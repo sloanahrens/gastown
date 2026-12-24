@@ -582,8 +582,8 @@ func TestImagePreflightWarnsOnTheUpstreamWithoutFailing(t *testing.T) {
 				t.Fatalf("run exited %d, stderr %q", code, got)
 			case tc.warning == "" && got != "":
 				t.Errorf("stderr = %q, want no warning for a live upstream", got)
-			case tc.warning != "" && (strings.Count(got, "\n") != 1 || !strings.Contains(got, templates.SweepDockerUpstreamImage) || !strings.Contains(got, tc.warning)):
-				t.Errorf("stderr = %q, want one warning line naming %s and %q", got, templates.SweepDockerUpstreamImage, tc.warning)
+			case tc.warning != "" && (strings.Count(got, "\n") != 1 || !strings.HasPrefix(got, templates.SweepDockerUpstreamWarningMarker+" "+templates.SweepDockerUpstreamImage) || !strings.Contains(got, tc.warning)):
+				t.Errorf("stderr = %q, want one warning line starting with %q and naming %q", got, templates.SweepDockerUpstreamWarningMarker+" "+templates.SweepDockerUpstreamImage, tc.warning)
 			}
 		})
 	}

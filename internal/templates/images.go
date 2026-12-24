@@ -76,6 +76,11 @@ const (
 	// another host.
 	SweepDockerUpstreamImage = "docker.io/library/docker@sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c"
 
+	// SweepDockerUpstreamWarningMarker starts every warning the images preflight
+	// prints about SweepDockerUpstreamImage, so a build log's line is found by
+	// this text alone.
+	SweepDockerUpstreamWarningMarker = "warning: the upstream source"
+
 	// DindImage is the Docker engine the daemon's own compose service runs in
 	// every render, pinned by digest rather than tag so a restart runs the
 	// engine the ladder proved. It is the town's mirror of the dind tag's image
