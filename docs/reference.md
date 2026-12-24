@@ -2025,7 +2025,7 @@ A line's `rule` names every rule that set a label, space-separated. The report's
 context counts the reviews that labeled submissions and the findings those
 reviews carried.
 
-#### Dispatch battery (`gt jev dispatch`)
+#### Dispatch battery
 
 `internal/jev/dispatch` predicts, for each bead just placed on a seat, whether
 it lands on the first merge attempt, fits twenty minutes, has tickable
@@ -2054,7 +2054,6 @@ Each pass appends one line per bead to `.runtime/jev/dispatch.jsonl`:
 holds a probability for each noul question and `size: {score, confidence}`;
 lines at `question_version` 1 also hold `lands_first_try`. `model` is the
 versioned model the API answered with, so a model upgrade shows in a scorecard.
-`gt jev dispatch --recent N` prints the last N lines.
 
 A question that fails logs no line, and its cause never reaches the log. The
 placement goes into `.runtime/jev/dispatch.retries.json` with an attempt count
@@ -2096,17 +2095,6 @@ reads the rig's beads and never writes. A source that cannot be read fails the
 report, and a bead the store no longer has is unlabeled. Lines are not split by
 `question_version`: a line at version 1 is scored as a current one, with its
 `lands_first_try` answer.
-
-The daemon patrol `jev_dispatch` (heartbeat step `jev-dispatch`) is off unless
-`daemon.json` sets it on, and runs every 15 minutes:
-
-```json
-{"patrols": {"jev_dispatch": {"enabled": true, "max_usd_per_day": 1, "usd_per_billion_tokens": 4}}}
-```
-
-`usd_per_billion_tokens` is required; `max_usd_per_day` defaults to 1 and is
-the town-wide cap above, so the dispatch battery draws on one day's room.
-`gt jev dispatch` reads the same keys whether or not the patrol is on.
 
 ### Scorecard cache and its daemon patrol (`jev_scorecard`)
 
