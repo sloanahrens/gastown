@@ -405,7 +405,13 @@ func TestCollectRecordsEachSourceDuration(t *testing.T) {
 	returns := func(context.Context, Env) (map[string]any, error) { return map[string]any{"open": 3}, nil }
 	fails := func(context.Context, Env) (map[string]any, error) { return nil, errors.New("no reading") }
 	panics := func(context.Context, Env) (map[string]any, error) { panic("no reading") }
-	ignores := func(context.Context, Env) (map[string]any, error) { <-release; return nil, nil }
+	ignores := func(context.Context, Env) (map[string]any, error) {
+		select {
+		case <-release:
+		case <-time.After(time.Minute): //testpolicy:allow no-sleep — a hang guard only: the deadline is already spent, so Collect abandons the source at once, and cleanup closes release, so this arm does not run
+		}
+		return nil, nil
+	}
 	tests := []struct {
 		name     string
 		group    string
