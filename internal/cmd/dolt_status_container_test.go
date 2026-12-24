@@ -717,7 +717,7 @@ func TestDoltHistoryDocStartsTheServerAfterTheCopy(t *testing.T) {
 	// Step 2 already reads gt dolt status, so search for the restart only
 	// after the copy.
 	after := prose[copyAt:]
-	start := strings.Index(after, "`gt dolt start`")
+	start := strings.Index(after, "`docker start gt-dolt`")
 	status := strings.Index(after, "read `gt dolt status`")
 	rows := strings.Index(after, "Record row counts")
 	if start < 0 || status < 0 || rows < 0 {
@@ -727,7 +727,7 @@ func TestDoltHistoryDocStartsTheServerAfterTheCopy(t *testing.T) {
 		t.Errorf("\"Before any rewrite\" does not start the server and read status after the copy, before the row counts:\n%s", section)
 	}
 	if !strings.Contains(after[status:rows], "every database") {
-		t.Errorf("the status read after `gt dolt start` does not name every database:\n%s", after[status:rows])
+		t.Errorf("the status read after `docker start gt-dolt` does not name every database:\n%s", after[status:rows])
 	}
 
 	body, err := os.ReadFile(filepath.Join("..", "..", "docs", "dolt-history-offline.md"))
@@ -739,11 +739,41 @@ func TestDoltHistoryDocStartsTheServerAfterTheCopy(t *testing.T) {
 	if flatten < 0 {
 		t.Fatal("docs/dolt-history-offline.md has no CALL DOLT_RESET flatten SQL")
 	}
-	if strings.Index(doc, "`gt dolt start`") > flatten {
+	if strings.Index(doc, "`docker start gt-dolt`") > flatten {
 		t.Errorf("the flatten SQL runs before the runbook starts the server again")
 	}
-	if strings.Index(doc, "`gt dolt start`") < 0 {
-		t.Fatal("docs/dolt-history-offline.md has no `gt dolt start` step, so the flatten order cannot be checked")
+	if strings.Index(doc, "`docker start gt-dolt`") < 0 {
+		t.Fatal("docs/dolt-history-offline.md has no `docker start gt-dolt` step, so the flatten order cannot be checked")
+	}
+}
+
+// TestDoltHistoryDocStopsAndStartsTheContainerByName: gt dolt cannot reach the
+// container gt-dolt from the Mac, so step 3 of "Before any rewrite", the rollback
+// and the read-only recovery name the docker commands. Step 3 says once, at its
+// first use, that a host-mode town uses the gt dolt verbs (gt-l4obq6).
+func TestDoltHistoryDocStopsAndStartsTheContainerByName(t *testing.T) {
+	t.Parallel()
+	const hostSentence = "A town whose Dolt runs on the host uses `gt dolt stop`, `gt dolt start` and `gt dolt restart` instead."
+
+	step3 := strings.Join(strings.Fields(historyDocStep(t, "## Before any rewrite", "\n3. ", "\n4. ")), " ")
+	if !strings.Contains(step3, "`docker stop gt-dolt`") || !strings.Contains(step3, "`docker start gt-dolt`") {
+		t.Errorf("step 3 of \"Before any rewrite\" does not stop and start the container by name:\n%s", step3)
+	}
+	if n := strings.Count(step3, hostSentence); n != 1 {
+		t.Errorf("step 3 of \"Before any rewrite\" carries the host-mode sentence %d times, want once:\n%s", n, step3)
+	}
+	if rest := strings.Replace(step3, hostSentence, "", 1); strings.Contains(rest, "`gt dolt stop`") || strings.Contains(rest, "`gt dolt start`") {
+		t.Errorf("step 3 of \"Before any rewrite\" stops or starts the server with a gt dolt verb outside the host-mode sentence:\n%s", step3)
+	}
+
+	rollback := strings.Join(strings.Fields(historyDocSection(t, "## Rollback: restore `.beads` from a migration backup")), " ")
+	if !strings.Contains(rollback, "1. `docker stop gt-dolt`,") || !strings.Contains(rollback, "3. `docker start gt-dolt`, then check") {
+		t.Errorf("the rollback steps do not stop and start the container by name:\n%s", rollback)
+	}
+
+	recovery := strings.Join(strings.Fields(historyDocSection(t, "## Recover: a server stuck read-only")), " ")
+	if !strings.Contains(recovery, "`docker restart gt-dolt`") || strings.Contains(recovery, "`gt dolt restart`") {
+		t.Errorf("the read-only recovery does not restart the container by name with `docker restart gt-dolt`:\n%s", recovery)
 	}
 }
 

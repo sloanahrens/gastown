@@ -11,8 +11,11 @@ gt never creates the container. `gt dolt container plan` prints one `docker
 create` command, and the operator reads, reviews and runs it. Once
 `dolt.external_container` names the container in `~/gt/mayor/town.json`, `gt
 dolt start`, `gt dolt stop` and `gt dolt restart` run `docker start` and
-`docker stop` on it; the entry is described under "A Dolt server in a Docker
-container" in [Dolt storage](../design/dolt-storage.md).
+`docker stop` on it, but only where gt has a docker socket. In this town gt has
+none: every `gt dolt` call from the Mac runs in the daemon pod, which cannot
+reach the container, so stop and start the container on the Mac with `docker
+stop gt-dolt` and `docker start gt-dolt`. The entry is described under "A Dolt
+server in a Docker container" in [Dolt storage](../design/dolt-storage.md).
 
 Run every step from the town root (`cd ~/gt`), in one shell: later steps use the
 shell variables set earlier.
