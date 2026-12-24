@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/steveyegge/gastown/deploy/k8s"
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
 )
 
@@ -51,14 +52,31 @@ func TestClusterShapeDriftObjectsHoldsAClusterInStep(t *testing.T) {
 			read: "persistentvolumeclaim/" + k8sdaemon.TownStateClaim,
 		},
 		{
-			name: "a hand-applied CronJob that differs only in its image and arguments",
-			mutate: func(_ *testing.T, live map[string]any) {
+			name: "a hand-applied CronJob that differs only in its image",
+			mutate: func(t *testing.T, live map[string]any) {
 				if live["kind"] != "CronJob" || driftObjectAt(live, "metadata")["name"] != "gt-csr-approver" {
 					return
 				}
-				driftObjectAt(live, "spec", "jobTemplate", "spec", "template", "spec")["containers"] = []any{map[string]any{"name": "approve", "image": "other:1", "args": []any{"other"}}}
+				driftCronJobContainer(t, live, "approve")["image"] = "other:1"
 			},
 			read: "cronjob/gt-csr-approver",
+		},
+		{
+			name: "a registry prune CronJob that differs only in its image and keep-digest",
+			mutate: func(t *testing.T, live map[string]any) {
+				if live["kind"] != "CronJob" || driftObjectAt(live, "metadata")["name"] != registryPruneCronJob {
+					return
+				}
+				container := driftCronJobContainer(t, live, registryPruneContainer)
+				container["image"] = "other:1"
+				args := container["args"].([]any)
+				for i, arg := range args {
+					if arg == pruneKeepDigestFlag && i+1 < len(args) {
+						args[i+1] = "sha256:" + strings.Repeat("9", 64)
+					}
+				}
+			},
+			read: "cronjob/" + registryPruneCronJob,
 		},
 	}
 	for _, tc := range cases {
@@ -87,6 +105,7 @@ func TestClusterShapeDriftObjectsHoldsAClusterInStep(t *testing.T) {
 // the derived value changes a render carrying it (gt-03u02a, gt-d6izyk).
 func TestClusterShapeDriftObjectsReportsADifference(t *testing.T) {
 	t.Parallel()
+	pruneArgs, olderIdx := driftPruneIfOlderThan(t)
 	cases := []struct {
 		name     string
 		resource string
@@ -161,6 +180,42 @@ func TestClusterShapeDriftObjectsReportsADifference(t *testing.T) {
 				driftObjectAt(live, "spec")["schedule"] = "0 0 * * *"
 			},
 		},
+		{
+			name:     "a registry prune CronJob whose --if-older-than differs",
+			resource: "cronjob/" + registryPruneCronJob,
+			path: "spec.jobTemplate.spec.template.spec.containers[name=" + registryPruneContainer +
+				"].args[" + strconv.Itoa(olderIdx) + "]",
+			rendered: func(k8sdaemon.Manifests) any { return pruneArgs[olderIdx] },
+			observed: func(k8sdaemon.Manifests) any { return "1h" },
+			mutate: func(t *testing.T, live map[string]any) {
+				if live["kind"] != "CronJob" || driftObjectAt(live, "metadata")["name"] != registryPruneCronJob {
+					return
+				}
+				driftCronJobContainer(t, live, registryPruneContainer)["args"].([]any)[olderIdx] = "1h"
+			},
+		},
+		{
+			name:     "a hand-applied CronJob whose command differs",
+			resource: "cronjob/gt-csr-approver", path: "spec.jobTemplate.spec.template.spec.containers[name=approve].command[0]",
+			rendered: func(k8sdaemon.Manifests) any { return "gt" }, observed: func(k8sdaemon.Manifests) any { return "other" },
+			mutate: func(t *testing.T, live map[string]any) {
+				if live["kind"] != "CronJob" || driftObjectAt(live, "metadata")["name"] != "gt-csr-approver" {
+					return
+				}
+				driftCronJobContainer(t, live, "approve")["command"] = []any{"other"}
+			},
+		},
+		{
+			name:     "a hand-applied CronJob whose deadline differs",
+			resource: "cronjob/gt-csr-approver", path: "spec.startingDeadlineSeconds",
+			rendered: func(k8sdaemon.Manifests) any { return 120 }, observed: func(k8sdaemon.Manifests) any { return 60 },
+			mutate: func(_ *testing.T, live map[string]any) {
+				if live["kind"] != "CronJob" || driftObjectAt(live, "metadata")["name"] != "gt-csr-approver" {
+					return
+				}
+				driftObjectAt(live, "spec")["startingDeadlineSeconds"] = 60
+			},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -225,6 +280,45 @@ func TestClusterShapeDriftObjectsRefusesAnObjectItCannotRead(t *testing.T) {
 			}
 		})
 	}
+}
+
+// driftCronJobContainer returns the named container of a live CronJob's pod template.
+func driftCronJobContainer(t *testing.T, live map[string]any, name string) map[string]any {
+	t.Helper()
+	for _, entry := range driftObjectAt(live, "spec", "jobTemplate", "spec", "template", "spec")["containers"].([]any) {
+		if container, ok := entry.(map[string]any); ok && container["name"] == name {
+			return container
+		}
+	}
+	t.Fatalf("the live CronJob has no container %q", name)
+	return nil
+}
+
+// driftPruneIfOlderThan locates the value after --if-older-than in the embedded
+// registry prune manifest's args, so the row follows the manifest's argument
+// layout rather than a fixed index.
+func driftPruneIfOlderThan(t *testing.T) ([]any, int) {
+	t.Helper()
+	for file, raw := range k8s.HandAppliedCronJobDocs() {
+		parsed, err := parsePolicyFile(file, raw)
+		if err != nil {
+			t.Fatalf("reading the embedded CronJob documents: %v", err)
+		}
+		for _, doc := range parsed {
+			if doc.name != registryPruneCronJob {
+				continue
+			}
+			args := driftCronJobContainer(t, doc.body, registryPruneContainer)["args"].([]any)
+			for i, arg := range args {
+				if arg == "--if-older-than" && i+1 < len(args) {
+					return args, i + 1
+				}
+			}
+			t.Fatal("the registry prune args hold no --if-older-than with a value")
+		}
+	}
+	t.Fatalf("the embedded CronJob documents hold no %s", registryPruneCronJob)
+	return nil, -1
 }
 
 // TestClusterShapeDriftObjectsNeverPrintsAValue holds a Service port and a claim
