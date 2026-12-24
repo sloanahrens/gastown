@@ -15,7 +15,6 @@ import (
 
 	"github.com/jonboulle/clockwork"
 
-	jevattention "github.com/steveyegge/gastown/internal/jev/attention"
 	jevconflict "github.com/steveyegge/gastown/internal/jev/conflict"
 	jevdispatch "github.com/steveyegge/gastown/internal/jev/dispatch"
 )
@@ -72,21 +71,6 @@ func assertFailedSaveSuppressesTheRerun(t *testing.T, trigger func(), running *a
 }
 
 var errSkipPass = errors.New("pass skipped by the test")
-
-func TestJevAttentionFailedSaveSuppressesTheRerun(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, testJevAttentionFailedSaveSuppressesTheRerun)
-}
-
-func testJevAttentionFailedSaveSuppressesTheRerun(t *testing.T) {
-	d, clk, logs := failedSaveDaemon(t, &PatrolsConfig{JevAttention: &JevAttentionConfig{Enabled: true}})
-	opens := 0
-	d.jevAttentionOpen = func(string, jevattention.Settings, io.Writer) (*jevattention.Pass, error) {
-		opens++
-		return nil, errSkipPass
-	}
-	assertFailedSaveSuppressesTheRerun(t, d.triggerJevAttention, &d.jevAttentionRunning, &opens, clk, logs, jevAttentionInterval)
-}
 
 func TestJevConflictFailedSaveSuppressesTheRerun(t *testing.T) {
 	t.Parallel()

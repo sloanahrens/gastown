@@ -37,7 +37,6 @@ import (
 	gitpkg "github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/installpending"
 	"github.com/steveyegge/gastown/internal/intent"
-	jevattention "github.com/steveyegge/gastown/internal/jev/attention"
 	jevconflict "github.com/steveyegge/gastown/internal/jev/conflict"
 	jevdispatch "github.com/steveyegge/gastown/internal/jev/dispatch"
 	"github.com/steveyegge/gastown/internal/jev/progress"
@@ -1353,24 +1352,15 @@ type Daemon struct {
 	// rebuildHMAlert is the job's failure alert state (rebuild_hm.go).
 	rebuildHMAlert rebuildHMAlertState
 
-	// jevAttentionRunning is the jev_attention pass's single-flight guard
-	// (jev_attention.go), kept apart from the other passes' so they run
-	// independently.
-	jevAttentionRunning atomic.Bool
-	// jevAttentionOpen builds the pass a run executes. Nil means
-	// jevattention.Open; a test sets it to hand the run a pass over fakes.
-	jevAttentionOpen func(townRoot string, s jevattention.Settings, warnings io.Writer) (*jevattention.Pass, error)
-
 	// jevSubmissionRunning and jevSubmissionOpen are the jev_submission
-	// pass's single-flight guard and test seam (jev_submission.go), as
-	// jevAttentionRunning and jevAttentionOpen are for jev_attention.
+	// pass's single-flight guard and test seam (jev_submission.go).
 	// jevSubmissionRun is its in-memory last-run time.
 	jevSubmissionRunning atomic.Bool
 	jevSubmissionOpen    func(townRoot string, s submission.Settings, warnings io.Writer) (*submission.Pass, error)
 	jevSubmissionRun     patrolLastRunMemory
 
 	// jevDispatchRunning is the jev_dispatch pass's single-flight guard
-	// (jev_dispatch.go), for the same reason as jevAttentionRunning.
+	// (jev_dispatch.go), for the same reason as jevSubmissionRunning.
 	jevDispatchRunning atomic.Bool
 	// jevDispatchOpen builds the pass a run executes. Nil means jevdispatch.Open;
 	// a test sets it to hand the run a pass over fakes.
@@ -1422,7 +1412,6 @@ type Daemon struct {
 	// The in-memory last-run times of the patrols below: each outranks the
 	// persisted record when a save failed, so an unwritable daemon directory
 	// cannot make the patrol due on every heartbeat (gt-th2am, gt-cekkh).
-	jevAttentionRun    patrolLastRunMemory
 	jevConflictRun     patrolLastRunMemory
 	jevDispatchRun     patrolLastRunMemory
 	wispReaperRun      patrolLastRunMemory
@@ -3331,12 +3320,6 @@ var heartbeatSteps = []heartbeatStep{
 	// hm as behind (gt-bllo8). Opt-in. lifecycle: the swap changes the hm binary
 	// on the machine, which the town E-stop holds.
 	{name: "rebuild-hm", lifecycle: true, run: (*Daemon).triggerRebuildHM},
-
-	// Ask Jev the attention question set about each new attention item and
-	// log every answer (internal/jev/attention). Opt-in, and lifecycle: each
-	// pass spends on Jev, so the town E-stop holds it along with the other
-	// paid work.
-	{name: "jev-attention", lifecycle: true, run: (*Daemon).triggerJevAttention},
 
 	// Ask Jev about each branch submitted for landing and log every answer
 	// (internal/jev/submission). Opt-in and lifecycle, like jev-dedupe.

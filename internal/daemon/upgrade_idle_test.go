@@ -143,10 +143,10 @@ func TestInstallLockHeldProbe(t *testing.T) {
 }
 
 // TestDaemonWorkHoldsIncludesTheOtherJevPasses covers gt-tevxz: an upgrade
-// restart killed the Jev call a jev_attention, jev_submission or
+// restart killed the Jev call a jev_submission or
 // jev_dispatch pass had in flight before its line was recorded, and the next
 // pass asked — and billed — that item again; gt-dlnkz adds jev_progress. Each
-// is soft work, as jev_attention's is, and holds the restart only up to
+// is soft work, as jev_submission's is, and holds the restart only up to
 // housekeepingRestartCap.
 func TestDaemonWorkHoldsIncludesTheOtherJevPasses(t *testing.T) {
 	t.Parallel()
@@ -154,7 +154,6 @@ func TestDaemonWorkHoldsIncludesTheOtherJevPasses(t *testing.T) {
 		name string
 		flag func(*Daemon) *atomic.Bool
 	}{
-		{"jev_attention", func(d *Daemon) *atomic.Bool { return &d.jevAttentionRunning }},
 		{"jev_submission", func(d *Daemon) *atomic.Bool { return &d.jevSubmissionRunning }},
 		{"jev_dispatch", func(d *Daemon) *atomic.Bool { return &d.jevDispatchRunning }},
 		{"jev_progress", func(d *Daemon) *atomic.Bool { return &d.jevProgressRunning }},

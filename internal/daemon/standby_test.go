@@ -285,7 +285,7 @@ func TestStandbyExceptions(t *testing.T) {
 	t.Parallel()
 	wantLifecycle := []string{
 		"ghost-sessions", "plugins", "polecat-health", "idle-reap", "orphan-processes", "sandbox-request",
-		"dispatch", "spec-split", "rebuild-gt", "update", "rebuild-om", "rebuild-hm", "jev-attention",
+		"dispatch", "spec-split", "rebuild-gt", "update", "rebuild-om", "rebuild-hm",
 		"jev-submission", "jev-dispatch",
 		"jev-conflict", "jev-progress",
 		"jev-stale", "jev-scorecard",

@@ -246,11 +246,11 @@ func TestJevHealthRefusesAnUnreadableLedger(t *testing.T) {
 func TestJevHealthRefusesAnUnreadableLog(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
-	require.NoError(t, os.MkdirAll(filepath.Join(jevHealthDir(t, town), "attention.jsonl"), 0o700))
+	require.NoError(t, os.MkdirAll(filepath.Join(jevHealthDir(t, town), "conflict.jsonl"), 0o700))
 
 	err := runJevHealthError(t, townFinder(town), nil)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "attention.jsonl")
+	assert.Contains(t, err.Error(), "conflict.jsonl")
 }
 
 // TestJevHealthRefusesAnUnreadableCursor covers the cursor stat's failure
@@ -260,11 +260,11 @@ func TestJevHealthRefusesAnUnreadableCursor(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	// A symlink to itself: the stat fails with ELOOP, not with "not there".
-	require.NoError(t, os.Symlink("attention.cursor.json", filepath.Join(jevHealthDir(t, town), "attention.cursor.json")))
+	require.NoError(t, os.Symlink("conflict.cursor.json", filepath.Join(jevHealthDir(t, town), "conflict.cursor.json")))
 
 	err := runJevHealthError(t, townFinder(town), nil)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "attention.cursor.json")
+	assert.Contains(t, err.Error(), "conflict.cursor.json")
 }
 
 // TestJevHealthReportsAWriteFailure covers both write paths: the table's flush
@@ -608,11 +608,11 @@ func TestJevHealthRefusesAnUnreadableBatteryLog(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	// A symlink to itself: the read fails with ELOOP, not with "not there".
-	require.NoError(t, os.Symlink("attention.jsonl", filepath.Join(jevHealthDir(t, town), "attention.jsonl")))
+	require.NoError(t, os.Symlink("conflict.jsonl", filepath.Join(jevHealthDir(t, town), "conflict.jsonl")))
 
 	err := runJevHealthError(t, townFinder(town), nil)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "attention.jsonl")
+	assert.Contains(t, err.Error(), "conflict.jsonl")
 }
 
 // TestJevHealthStillPrintsNormalOutputWhenTheAgeReadFails fails the copy's stat
@@ -660,16 +660,16 @@ func TestJevCopyAgeCountsOnlyEnabledBatteriesAndNeverReturnsAnError(t *testing.T
 		town := newJevHealthTown(t, now, 5*time.Minute)
 		conflict := filepath.Join(jevHealthDir(t, town), "conflict.jsonl")
 		jevSetModTime(t, conflict, now.Add(-3*time.Hour))
-		// attention is not enabled in the fixture, so its fresh write is not the copy.
-		attention := filepath.Join(jevHealthDir(t, town), "attention.jsonl")
-		require.NoError(t, os.WriteFile(attention, nil, 0o600))
-		jevSetModTime(t, attention, now.Add(-time.Minute))
+		// submission is not enabled in the fixture, so its fresh write is not the copy.
+		submissionLog := filepath.Join(jevHealthDir(t, town), "submission.jsonl")
+		require.NoError(t, os.WriteFile(submissionLog, nil, 0o600))
+		jevSetModTime(t, submissionLog, now.Add(-time.Minute))
 		jevSetModTime(t, jev.UsageLedgerPath(town), now.Add(-4*time.Hour))
 
 		note := jevCopyAge(town, now, os.Stat, "")
 		require.NotNil(t, note.Doc)
 		assert.Equal(t, conflict, note.Doc.Path, "the enabled conflict log is the copy's newest write")
-		assert.True(t, note.Doc.At.Equal(now.Add(-3*time.Hour)), "the conflict log's write, not the attention log's")
+		assert.True(t, note.Doc.At.Equal(now.Add(-3*time.Hour)), "the conflict log's write, not the submission log's")
 		assert.True(t, note.Stale, "three hours old is past three passes")
 	})
 
