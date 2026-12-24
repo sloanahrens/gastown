@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,7 +17,7 @@ import (
 // submission. origin's own refusals carry no Refusal text, so they raise nothing
 // (gt-ezxl3r). An unchecked-boxes refusal also comments on the bead (gt-yb4nf2),
 // and when the bead still holds unticked boxes it is handed back to the seat, not
-// escalated: the seat is resumed once (gt-txmk1c).
+// escalated: the seat is resumed once (gt-ynp95h).
 func (h *patrolScanHost) escalateSeatRefusal(beadID, actor string, issue *beads.Issue, r outbox.Result, tip outbox.OriginTip) error {
 	if tip.Refusal == "" {
 		return nil
@@ -37,16 +38,20 @@ func (h *patrolScanHost) escalateSeatRefusal(beadID, actor string, issue *beads.
 }
 
 // handBackRefusal settles a refusal for the unticked boxes by the last hand-back
-// the record holds for the bead and boxes. The first is handed back: its
-// escalation is filed and closed at once and the bead is noted. A later
-// submission's refusal opens an escalation a person answers. A submission already
-// judged files nothing. The record is written last, so a failed step is returned
-// and records nothing.
+// the record holds for the bead and boxes. The first is handed back: its entry
+// is written, then its escalation is filed and closed at once, then the bead is
+// noted. A failed escalation takes the entry back, so nothing was handed back; a
+// failed note keeps it, so the same submission files nothing again. A later
+// submission's refusal opens an escalation a person answers, then is recorded. A
+// submission already judged files nothing. handBackMu is held throughout, so one
+// submission is never judged first by two passes.
 func (h *patrolScanHost) handBackRefusal(beadID, actor, refusal string, boxes []string, s *outbox.Submission) error {
-	rec, err := handBackRecordFor(h.town())
+	rec, err := h.openHandBack()
 	if err != nil {
 		return err
 	}
+	handBackMu.Lock()
+	defer handBackMu.Unlock()
 	kind, err := rec.classify(beadID, boxes, s.Head, s.SubmittedAt)
 	if err != nil {
 		return err
@@ -58,18 +63,28 @@ func (h *patrolScanHost) handBackRefusal(beadID, actor, refusal string, boxes []
 		if err := h.fileSeatEscalation(beadID, actor, refusal); err != nil {
 			return err
 		}
-	case handBackFirst:
-		if err := h.handBackEscalation(beadID, actor, refusal); err != nil {
+		return rec.record(beadID, boxes, s.Head, s.SubmittedAt)
+	default:
+		if err := rec.record(beadID, boxes, s.Head, s.SubmittedAt); err != nil {
 			return err
+		}
+		if err := h.handBackEscalation(beadID, actor, refusal); err != nil {
+			return errors.Join(err, rec.forget(beadID, boxes))
 		}
 		comment := func(id, text string) error {
 			return h.recoveryBeads().AddCommentAs(id, patrolscan.Actor, text)
 		}
-		if err := handBackNotice(h.d.logger, comment, beadID, boxes); err != nil {
-			return err
-		}
+		return handBackNotice(h.d.logger, comment, beadID, boxes)
 	}
-	return rec.record(beadID, boxes, s.Head, s.SubmittedAt)
+}
+
+// openHandBack opens the hand-back record of the town: the seam's when set, else
+// handBackRecordFor's.
+func (h *patrolScanHost) openHandBack() (*handBackRecord, error) {
+	if h.openHandBackRecord != nil {
+		return h.openHandBackRecord(h.town())
+	}
+	return handBackRecordFor(h.town())
 }
 
 // handBackRecordFor opens the hand-back record of townRoot, creating its

@@ -410,6 +410,9 @@ type patrolScanHost struct {
 	// openRecoveryBeads is the routed bd client when nil: a seam for the unit
 	// tier, which cannot start bd.
 	openRecoveryBeads func(env []string) beads.Client
+	// openHandBackRecord is handBackRecordFor(h.town()) when nil: a seam for the
+	// unit tier, which needs a record whose write fails.
+	openHandBackRecord func(townRoot string) (*handBackRecord, error)
 	// gitState is polecat.ProbeLiveGitState when nil: a seam for the unit
 	// tier, which cannot start git.
 	gitState func(worktreePath string) polecat.LiveGitState

@@ -31,8 +31,12 @@ const (
 type handBackRecord struct {
 	path  string
 	write func(path string, v any) error
-	mu    sync.Mutex
 }
+
+// handBackMu is held by handBackRefusal from classify to the last write. Each
+// pass opens its own record, so the lock is shared by the process, not kept on
+// the record; the record's methods do not lock.
+var handBackMu sync.Mutex
 
 func newHandBackRecord(path string) *handBackRecord {
 	return &handBackRecord{path: path, write: func(p string, v any) error {
@@ -70,8 +74,6 @@ func (r *handBackRecord) load() (map[string]string, error) {
 
 // classify says how the submission (head, submittedAt) of bead, refused for boxes, compares with the last hand-back.
 func (r *handBackRecord) classify(bead string, boxes []string, head string, submittedAt time.Time) (handBackKind, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	entries, err := r.load()
 	if err != nil {
 		return handBackFirst, err
@@ -88,13 +90,25 @@ func (r *handBackRecord) classify(bead string, boxes []string, head string, subm
 
 // record stores the submission as handed back for bead and boxes. A failed read or write is returned.
 func (r *handBackRecord) record(bead string, boxes []string, head string, submittedAt time.Time) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	return r.update(func(entries map[string]string) {
+		entries[handBackKey(bead, boxes)] = handBackSubmissionID(head, submittedAt)
+	})
+}
+
+// forget removes the entry of bead and boxes, so a hand-back that did not happen is not remembered. A failed read or write is returned.
+func (r *handBackRecord) forget(bead string, boxes []string) error {
+	return r.update(func(entries map[string]string) {
+		delete(entries, handBackKey(bead, boxes))
+	})
+}
+
+// update applies change to the entries and writes them back. A failed read or write is returned.
+func (r *handBackRecord) update(change func(entries map[string]string)) error {
 	entries, err := r.load()
 	if err != nil {
 		return err
 	}
-	entries[handBackKey(bead, boxes)] = handBackSubmissionID(head, submittedAt)
+	change(entries)
 	if err := r.write(r.path, entries); err != nil {
 		return fmt.Errorf("writing the hand-back record %s: %w", r.path, err)
 	}
