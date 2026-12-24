@@ -33,7 +33,7 @@ func (h *Hub) Handler() http.Handler {
 	// polls this often costs the same poll work as a page left open.
 	mux.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(h.answerState(r.Context()))
+		_ = json.NewEncoder(w).Encode(h.answerState(r.Context(), r.URL.Query().Get("wait") == "health"))
 	})
 	mux.HandleFunc("/api/bead", h.serveBead)
 	mux.HandleFunc("/api/birds", h.serveBirds)

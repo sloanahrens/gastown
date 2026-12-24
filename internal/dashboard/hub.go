@@ -45,7 +45,12 @@ type Hub struct {
 	subs     map[*Sub]struct{}
 	gating   map[string]bool // beads the landing worker is gating right now
 	polecats []Polecat
+	seatsAt  time.Time            // when the last seat read ended, successful or failed
 	jevGood  map[string]time.Time // battery -> when its line last read good
+
+	// seatsGaveUp is when a /api/state wait for a seat read ran out its bound with
+	// no seat read ending in it, so a request within SummaryEvery does not wait again.
+	seatsGaveUp time.Time
 
 	// cloudAt is the last cloud read and cloudMissing whether that machine had
 	// no cloud patrol and no app power line, which is what re-reads one at the
@@ -120,6 +125,9 @@ type Hub struct {
 // watching. At the default HealthEvery (5s), the next health poll falls inside it
 // even when the wake is lost.
 const apiStateBound = 6 * time.Second
+
+// apiSeatsBound bounds /api/state's wait for a fresh seat read.
+const apiSeatsBound = 30 * time.Second
 
 // Sub is one open page.
 type Sub struct {
@@ -506,32 +514,61 @@ func (h *Hub) State() State {
 // never receive the read) does not end the wait: the request takes one more
 // subscription and keeps waiting, so a dropped page does not turn a live request
 // into a blank answer. If that page is dropped too, the request waits out the
-// bound with no page. A hub with no health reader has no read to wait for, so it
-// answers at once.
-func (h *Hub) answerState(ctx context.Context) State {
+// bound with no page. A hub with no health reader answers at once unless the
+// table is due (below), and then waits only for the seat read.
+//
+// When Config.Summary is set and the held polecats table is old (SummaryAt zero
+// or SummaryEvery before the request) and due, it subscribes even while a page
+// is open and waits under apiSeatsBound for a health read and a seat read ending
+// after the request started; a failed seat read counts. The table is due when
+// neither the last seat read (failed or not) nor the last seat wait that ran out
+// its bound is less than SummaryEvery old, so a failed or hung read is not waited
+// for again until SummaryEvery has passed. An old table that is not due answers
+// at once. healthOnly (wait=health) keeps the health-only wait.
+//
+// Every answer sets SeatsOld when its table is old, wait=health included. A
+// request that waited for a seat read and answers with SeatsOld logs one line
+// (logSeatsWait).
+func (h *Hub) answerState(ctx context.Context, healthOnly bool) State {
+	start := h.cfg.Now()
 	h.mu.Lock()
 	watched := len(h.subs) > 0 && !h.state.Health.ReadAt.IsZero()
+	old := !healthOnly && h.cfg.Summary != nil && stale(h.state.SummaryAt, start, h.cfg.SummaryEvery)
+	due := old && stale(h.seatsAt, start, h.cfg.SummaryEvery) && stale(h.seatsGaveUp, start, h.cfg.SummaryEvery)
 	h.mu.Unlock()
-	if watched {
-		return h.State()
+	if watched && !due {
+		return h.answerSeats(h.State(), start, false)
 	}
-	start := h.cfg.Now()
 	sub, _ := h.Subscribe()
 	defer func() { h.Unsubscribe(sub) }()
-	if h.cfg.Health == nil {
-		return h.State()
+	if h.cfg.Health == nil && !due {
+		return h.answerSeats(h.State(), start, false)
 	}
-	timeout, stop := h.after(apiStateBound)
+	bound := apiStateBound
+	if due {
+		bound = apiSeatsBound
+	}
+	waitDone := func() bool {
+		if !due {
+			return h.healthReadSince(start)
+		}
+		return h.seatsReadSince(start) && (h.cfg.Health == nil || h.healthReadSince(start))
+	}
+	timeout, stop := h.after(bound)
 	defer stop()
 	frames := sub.C
 	replaced := false
-	for !h.healthReadSince(start) {
+	for !waitDone() {
 		select {
 		case <-ctx.Done():
-			return unreadHealth(h.State())
+			return h.answerSeats(unreadHealth(h.State()), start, due)
 		case <-timeout:
-			h.logBoundWait()
-			return unreadHealth(h.State())
+			if due {
+				h.rememberSeatsWait(start)
+			} else {
+				h.logBoundWait()
+			}
+			return h.answerSeats(unreadHealth(h.State()), start, due)
 		case _, ok := <-frames:
 			if ok {
 				continue
@@ -546,7 +583,48 @@ func (h *Hub) answerState(ctx context.Context) State {
 			frames = sub.C
 		}
 	}
-	return unreadHealth(h.State())
+	return h.answerSeats(unreadHealth(h.State()), start, due)
+}
+
+// stale reports whether a time last stamped at is zero, or every or more before
+// start: the test every seat-table age in answerState applies.
+func stale(at, start time.Time, every time.Duration) bool {
+	return at.IsZero() || start.Sub(at) >= every
+}
+
+// answerSeats stamps SeatsOld on a state /api/state answers with: the table it
+// carries is old when there is a Summary reader and the table is stale for a
+// request that started at start. A request that waited for a seat read (waited)
+// and answers with SeatsOld logs the one line logSeatsWait writes.
+func (h *Hub) answerSeats(st State, start time.Time, waited bool) State {
+	st.SeatsOld = h.cfg.Summary != nil && stale(st.SummaryAt, start, h.cfg.SummaryEvery)
+	if waited && st.SeatsOld {
+		h.logSeatsWait(st.SummaryAt)
+	}
+	return st
+}
+
+// rememberSeatsWait records that a /api/state wait for a seat read ran out its
+// bound with no seat read ending since start, so requests within SummaryEvery of
+// it answer at once instead of waiting out apiSeatsBound again.
+func (h *Hub) rememberSeatsWait(start time.Time) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if at := h.seatsAt; at.IsZero() || at.Before(start) {
+		h.seatsGaveUp = h.cfg.Now()
+	}
+}
+
+// logSeatsWait writes the one line a /api/state request that waited for a seat
+// read earns when the table it answers with is still old: the time that table
+// was last read, and the last pollSummary's wait for a gate slot and its run,
+// which say whether the seat read was starved or failed.
+func (h *Hub) logSeatsWait(summaryAt time.Time) {
+	h.mu.Lock()
+	timing := h.state.Polls["pollSummary"]
+	h.mu.Unlock()
+	h.logf("/api/state answered with seats_old: summary_at %s, pollSummary waited %d ms, ran %d ms",
+		summaryAt.Format(time.RFC3339), timing.WaitMS, timing.RunMS)
 }
 
 // unreadHealth names the health of a state whose health reader has never run:
@@ -580,6 +658,15 @@ func (h *Hub) healthReadSince(start time.Time) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	at := h.state.Health.ReadAt
+	return !at.IsZero() && !at.Before(start)
+}
+
+// seatsReadSince reports whether a seat read, successful or failed, ended at
+// or after start. A zero time never counts.
+func (h *Hub) seatsReadSince(start time.Time) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	at := h.seatsAt
 	return !at.IsZero() && !at.Before(start)
 }
 
@@ -1647,6 +1734,7 @@ func (h *Hub) pollSummary() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	prev := h.state.Summary
+	h.seatsAt = h.cfg.Now()
 	if s.SeatsError {
 		h.readFailedLocked(SourceSeats, h.cfg.SummaryEvery)
 		if prev != nil {
@@ -1654,7 +1742,7 @@ func (h *Hub) pollSummary() {
 		}
 	} else {
 		h.polecats = s.Polecats
-		h.state.SummaryAt = h.cfg.Now()
+		h.state.SummaryAt = h.seatsAt
 		h.readOKLocked(SourceSeats, h.cfg.SummaryEvery)
 	}
 	if s.ReadyError {
