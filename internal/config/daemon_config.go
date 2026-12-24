@@ -527,10 +527,12 @@ type PatrolsConfig struct {
 	// (internal/daemon/jev_scorecard_patrol.go).
 	JevScorecard *JevScorecardConfig `json:"jev_scorecard,omitempty"`
 
-	// JevLogtriage asks Jev about each group of the daemon log's warning and
-	// error lines, every fifteen minutes, and logs every answer
-	// (internal/jev/logtriage). It acts on nothing. Opt-in, like JevDedupe.
-	JevLogtriage *JevLogtriageConfig `json:"jev_logtriage,omitempty"`
+	// JevLogtriage is retired (gt-3mtm3j): the daemon-log triage patrol is gone
+	// and no code reads the block. It is declared, like the other retired keys,
+	// so a daemon.json or settings/config.json that still carries it keeps
+	// loading under strict decoding and is kept verbatim through a rewrite.
+	// Delete the key by hand.
+	JevLogtriage json.RawMessage `json:"jev_logtriage,omitempty"`
 
 	// JevRework asks Jev, for each om review that refused a landing, why it
 	// failed and whether the landing will need a rework commit, and logs both
@@ -2959,22 +2961,6 @@ type JevDriftConfig struct {
 	Enabled bool `json:"enabled"`
 
 	// MaxUSDPerDay stops the pass for the day once the town's Jev spend
-	// reaches it. Zero takes the default of one dollar.
-	MaxUSDPerDay float64 `json:"max_usd_per_day,omitempty"`
-
-	// USDPerBillionTokens prices input and output tokens alike.
-	USDPerBillionTokens float64 `json:"usd_per_billion_tokens,omitempty"`
-
-	JevScrub
-}
-
-// JevLogtriageConfig switches on the daemon-log triage battery and prices its
-// Jev spend. The battery is off unless Enabled is true, and an enabled one needs
-// USDPerBillionTokens: the usage ledger stores tokens, not dollars.
-type JevLogtriageConfig struct {
-	Enabled bool `json:"enabled"`
-
-	// MaxUSDPerDay stops the battery for the day once the town's Jev spend
 	// reaches it. Zero takes the default of one dollar.
 	MaxUSDPerDay float64 `json:"max_usd_per_day,omitempty"`
 

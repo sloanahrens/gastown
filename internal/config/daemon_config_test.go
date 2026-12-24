@@ -203,6 +203,24 @@ func TestDaemonPatrolConfigDecodesRetiredRestartTracker(t *testing.T) {
 	}
 }
 
+// jev_logtriage is retired (gt-3mtm3j): the daemon-log triage patrol is gone,
+// so a daemon.json that still carries the block must keep loading under strict
+// decoding, and the block survives a rewrite verbatim.
+func TestDaemonPatrolConfigDecodesRetiredJevLogtriage(t *testing.T) {
+	t.Parallel()
+	block := `{"enabled":true,"max_usd_per_day":2.5,"usd_per_billion_tokens":1,` +
+		`"scrub":true,"scrub_check":true,"model":"jev-1.13.0","confidence_floor":0.7}`
+	var cfg DaemonPatrolConfig
+	err := DecodeJSONFile("daemon.json",
+		[]byte(`{"patrols":{"jev_logtriage":`+block+`}}`), &cfg)
+	if err != nil {
+		t.Fatalf("retired jev_logtriage = %v, want it to decode", err)
+	}
+	if got := string(cfg.Patrols.JevLogtriage); got != block {
+		t.Errorf("jev_logtriage = %s, want it kept verbatim as %s", got, block)
+	}
+}
+
 // attention.jev_triage is retired (gt-3ey5j): the triage it switched on was
 // replaced by the attention battery, so a daemon.json that still carries the
 // block must keep loading, and the block survives a rewrite verbatim.
