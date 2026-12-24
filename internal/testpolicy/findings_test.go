@@ -100,3 +100,46 @@ func TestAfterRun(t *testing.T) {
 		})
 	}
 }
+
+func TestWriteFindingsPlainLines(t *testing.T) {
+	t.Parallel() // unit tier: an in-memory buffer and store
+	for _, tc := range []struct {
+		name  string
+		store func(*findingStore)
+		want  string
+	}{
+		{"plain line without path and line number gets FAIL: prefix", func(s *findingStore) { s.ls = append(s.ls, "realgit.txt lists gone/x_test.go") }, "FAIL: realgit.txt lists gone/x_test.go\n"},
+		{"plain line with path and line number is written unchanged", func(s *findingStore) { s.ls = append(s.ls, "helpers/b_test.go:9:2: [no-git] calls initRepo") }, "helpers/b_test.go:9:2: [no-git] calls initRepo\n"},
+		{"violation keeps its String form", func(s *findingStore) {
+			s.Add(Violation{Pos: token.Position{Filename: "d/d_test.go", Line: 3, Column: 1}, Rule: RuleNoEnv, Msg: "calls os.Setenv"})
+		}, "d/d_test.go:3:1: [no-env] calls os.Setenv\n"},
+	} {
+		var buf strings.Builder
+		var s findingStore
+		tc.store(&s)
+		afterRun(func() int { return 0 }, &s, &buf)
+		if got := buf.String(); got != tc.want {
+			t.Errorf("%s: afterRun wrote %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestReportFindings(t *testing.T) {
+	t.Parallel() // unit tier: a recording fail and an in-memory store
+	for _, tc := range []struct {
+		name     string
+		lines    []string
+		wantFail string
+	}{
+		{"no findings stores nothing and does not fail", nil, ""},
+		{"one finding is stored and fails once with its count", []string{"one finding"}, "1 finding(s), listed after the package's tests"},
+		{"two findings are stored and fail once with their count", []string{"one", "two"}, "2 finding(s), listed after the package's tests"},
+	} {
+		var s findingStore
+		var fails []string
+		reportFindings(func(format string, args ...any) { fails = append(fails, fmt.Sprintf(format, args...)) }, &s, tc.lines)
+		if len(s.ls) != len(tc.lines) || strings.Join(fails, "|") != tc.wantFail {
+			t.Errorf("%s: stored %d findings, fails %q; want %d, %q", tc.name, len(s.ls), fails, len(tc.lines), tc.wantFail)
+		}
+	}
+}

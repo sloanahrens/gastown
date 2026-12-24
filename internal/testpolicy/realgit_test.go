@@ -22,6 +22,8 @@ const maxRealGit = 0
 // counts a package with a baseline file as unconverted.
 func TestRealGit(t *testing.T) {
 	t.Parallel()
+	var findings []string
+	defer func() { reportFindings(t.Errorf, &policyFindings, findings) }() // also runs on t.Fatal
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
@@ -47,15 +49,13 @@ func TestRealGit(t *testing.T) {
 		return
 	}
 	if len(baseline) > maxRealGit {
-		t.Errorf("realgit.txt has %d entries, want at most %d: the list only shrinks", len(baseline), maxRealGit)
+		findings = append(findings, fmt.Sprintf("realgit.txt has %d entries, want at most %d: the list only shrinks", len(baseline), maxRealGit))
 	}
 	unconverted, err := ReadList("unconverted.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range CheckRealGit(root, found, baseline, unconverted) {
-		t.Error(f)
-	}
+	findings = append(findings, CheckRealGit(root, found, baseline, unconverted)...)
 	perPkg := map[string]int{}
 	for f := range found {
 		perPkg[filepath.ToSlash(filepath.Dir(f))]++

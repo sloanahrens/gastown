@@ -3,20 +3,31 @@ package testpolicy
 import (
 	"fmt"
 	"io"
+	"regexp"
 	"sync"
 )
 
-// writeFindings prints each violation unindented and in order, so the gate excerpt names it.
-func writeFindings(w io.Writer, vs []Violation) {
+// findingLineRE matches the path-and-line form isFailureMarker (internal/land) reads as a failure on its own.
+var findingLineRE = regexp.MustCompile(`^[A-Za-z0-9_./-]+\.[A-Za-z0-9_]+:[0-9]+(?::[0-9]+)?:`)
+
+// writeFindings prints each violation and plain finding unindented and in order, so the gate excerpt names it.
+func writeFindings(w io.Writer, vs []Violation, lines ...string) {
 	for _, v := range vs {
 		fmt.Fprintln(w, v.String())
 	}
+	for _, line := range lines {
+		if !findingLineRE.MatchString(line) {
+			line = "FAIL: " + line
+		}
+		fmt.Fprintln(w, line)
+	}
 }
 
-// findingStore holds the violations parallel tests report; Add is safe for concurrent use.
+// findingStore holds the violations and plain findings parallel tests report; Add is safe for concurrent use.
 type findingStore struct {
 	mu sync.Mutex
 	vs []Violation
+	ls []string
 }
 
 func (s *findingStore) Add(vs ...Violation) {
@@ -36,11 +47,22 @@ func reportViolations(fail func(format string, args ...any), s *findingStore, vs
 	fail("%d violation(s), listed after the package's tests", len(vs))
 }
 
-// afterRun calls run, then writes the stored violations after run's output, and returns run's code.
+// reportFindings stores lines in s and fails once through fail with their count; with none it stores nothing and does not fail.
+func reportFindings(fail func(format string, args ...any), s *findingStore, lines []string) {
+	if len(lines) == 0 {
+		return
+	}
+	s.mu.Lock()
+	s.ls = append(s.ls, lines...)
+	s.mu.Unlock()
+	fail("%d finding(s), listed after the package's tests", len(lines))
+}
+
+// afterRun calls run, then writes the stored violations and plain findings after run's output, and returns run's code.
 func afterRun(run func() int, s *findingStore, w io.Writer) int {
 	code := run()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	writeFindings(w, s.vs)
+	writeFindings(w, s.vs, s.ls...)
 	return code
 }
