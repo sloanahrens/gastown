@@ -79,15 +79,19 @@ func TestDoltContainerCommandsSurfaceDockerFailures(t *testing.T) {
 	//testpolicy:allow no-env — PATH is the lookup that makes docker unfindable, so the test runs no engine
 	t.Setenv("PATH", t.TempDir())
 
+	// refusal is the whole line doltserver.RefuseUnreachableDocker returns for verb.
+	refusal := func(verb string) string {
+		return "gt dolt " + verb + ": the server runs in container gt-dolt on the host and this gt has no docker socket; on the Mac run: docker " + verb + " gt-dolt"
+	}
 	tests := []struct {
 		name string
 		run  func() error
 		want string
 	}{
-		{"start", func() error { return runDoltStart(nil, nil) }, "docker start"},
-		{"stop", func() error { return runDoltStop(nil, nil) }, "docker stop"},
-		{"restart", func() error { return runDoltRestart(nil, nil) }, "docker stop"},
-		{"kill-imposters", func() error { return runDoltKillImposters(nil, nil) }, "gt never signals a process"},
+		{"start", func() error { return runDoltStart(nil, nil) }, refusal("start")},
+		{"stop", func() error { return runDoltStop(nil, nil) }, refusal("stop")},
+		{"restart", func() error { return runDoltRestart(nil, nil) }, refusal("restart")},
+		{"kill-imposters", func() error { return runDoltKillImposters(nil, nil) }, `dolt.external_container = "gt-dolt": a container's port is held by its own docker forward, and gt never signals a process it did not start — nothing to kill`},
 	}
 	for _, tt := range tests {
 		err := tt.run()
@@ -95,8 +99,9 @@ func TestDoltContainerCommandsSurfaceDockerFailures(t *testing.T) {
 			t.Errorf("gt dolt %s with no docker succeeded, want an error", tt.name)
 			continue
 		}
-		if !strings.Contains(err.Error(), tt.want) {
-			t.Errorf("gt dolt %s error %q does not name %q", tt.name, err, tt.want)
+		// Exact match: a wrapped error (a "restart failed: " prefix) is not the refusal line.
+		if err.Error() != tt.want {
+			t.Errorf("gt dolt %s error = %q, want %q", tt.name, err, tt.want)
 		}
 	}
 }
