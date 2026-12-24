@@ -187,6 +187,10 @@ type Executor struct {
 	childCalls   atomic.Uint64
 	runner       processRunner
 	after        func(d time.Duration) (<-chan time.Time, func() bool)
+	// windowMu guards closed, so the stats route reads the window last closed
+	// with the sequence number that goes with it.
+	windowMu sync.Mutex
+	closed   closedWindow
 }
 
 // New builds an executor. A field bd cannot run without is refused by name
@@ -288,18 +292,34 @@ type CapSnapshot struct {
 	InFlight uint64 `json:"in_flight"`
 	// PeakInFlight is the most calls that held a slot at once since start.
 	PeakInFlight uint64 `json:"peak_in_flight"`
+	// WindowSeq counts the windows TakeWindowStats has closed; WindowPeak is the
+	// peak of the last one. Capacity is the slots the executor admits at once.
+	WindowSeq  uint64 `json:"window_seq"`
+	WindowPeak uint64 `json:"window_peak"`
+	Capacity   uint64 `json:"capacity"`
+}
+
+// closedWindow is the window TakeWindowStats closed last.
+type closedWindow struct {
+	seq  uint64
+	peak uint64
 }
 
 // CapStats returns a snapshot of the concurrency-cap counters. A zero-value
-// executor answers zeros, since it holds no slots to read.
+// executor answers zeros, since it holds no slots to read. It resets nothing.
 func (e *Executor) CapStats() CapSnapshot {
 	if e == nil || e.slots == nil {
 		return CapSnapshot{}
 	}
+	e.windowMu.Lock()
+	defer e.windowMu.Unlock()
 	return CapSnapshot{
 		TooManyCalls: e.capRefusals.Load(),
 		InFlight:     uint64(len(e.slots)),
 		PeakInFlight: e.peakInFlight.Load(),
+		WindowSeq:    e.closed.seq,
+		WindowPeak:   e.closed.peak,
+		Capacity:     uint64(cap(e.slots)),
 	}
 }
 
@@ -309,13 +329,17 @@ func (e *Executor) CapStats() CapSnapshot {
 // the executor admits at once, and refused how many calls the cap has turned
 // away since start. A call in flight now starts in the next window too, since it
 // is still running; a zero-value executor answers zeros, since it holds no slots
-// to read.
+// to read. The window it closes is kept for CapStats.
 func (e *Executor) TakeWindowStats() (peak, inFlight, capacity, refused uint64) {
 	if e == nil || e.slots == nil {
 		return 0, 0, 0, 0
 	}
 	inFlight = uint64(len(e.slots))
-	return e.windowPeak.Swap(inFlight), inFlight, uint64(cap(e.slots)), e.capRefusals.Load()
+	e.windowMu.Lock()
+	defer e.windowMu.Unlock()
+	peak = e.windowPeak.Swap(inFlight)
+	e.closed = closedWindow{seq: e.closed.seq + 1, peak: peak}
+	return peak, inFlight, uint64(cap(e.slots)), e.capRefusals.Load()
 }
 
 // TakeChildMemStats returns the bd children's peak memory since the last call
