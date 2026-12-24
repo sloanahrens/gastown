@@ -220,10 +220,10 @@ func landOmStatsRecurrenceReportFrom(fsys landOmStatsFS, findTown func() (string
 	return writeLandOmStatsRecurrenceTable(out, recurrence(records, landOmStatsHeldOutKeys(data), now))
 }
 
-// writeLandOmStatsRecurrenceTable prints each hold-out class's two sides and the
-// note when either side is too small to compare.
+// writeLandOmStatsRecurrenceTable prints the held-out definition, each class's two sides and the too-small note.
 func writeLandOmStatsRecurrenceTable(w io.Writer, rows []landOmStatsRecurrenceClass) error {
 	fmt.Fprintln(w, "\nRecurrence of minor findings within 28 days of their own review")
+	fmt.Fprintln(w, "Held out: findings a reviews log skips line records with reason hold-out. All others are filed side. Figures made before dd5038a1 used the bead's hold-out bucket and do not compare.")
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "Class\tHeld out\tHeld followed\tHeld rate\tFiled\tFiled followed\tFiled rate\tNote")
 	for _, row := range rows {

@@ -363,6 +363,24 @@ func TestLandOmStatsRecurrenceTextAndJSONAgree(t *testing.T) {
 	}
 }
 
+// TestLandOmStatsRecurrenceHeldOutDefinition: the text report prints the held-out definition under its title; JSON omits it (gt-g0ynvs).
+func TestLandOmStatsRecurrenceHeldOutDefinition(t *testing.T) {
+	t.Parallel()
+	text, raw := landOmStatsRecurrenceOutputs(t)
+	const definition = "Held out: findings a reviews log skips line records with reason hold-out. All others are filed side. Figures made before dd5038a1 used the bead's hold-out bucket and do not compare."
+	for _, c := range []struct {
+		out, search string
+		want        bool
+	}{
+		{text, "\nRecurrence of minor findings within 28 days of their own review\n" + definition, true},
+		{raw, definition, false},
+	} {
+		if got := strings.Contains(c.out, c.search); got != c.want {
+			t.Errorf("report contains %q = %t, want %t", c.search, got, c.want)
+		}
+	}
+}
+
 // landOmStatsRecurrenceBeadsMax bounds the search for beads of each side: the
 // hold-out puts about a fifth of beads on the held side, so a few hundred
 // candidates fill a side of thirty, and a search that runs out fails the test
