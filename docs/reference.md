@@ -2058,9 +2058,9 @@ It is off unless `daemon.json` enables it, and it reads the same three keys as
 
 ### Review-targeting battery (`jev_targets`)
 
-`gt jev review-targets --run <bead> --ranked <rows> --history <file>` asks Jev
-about each file in a deep-review rotation slice and appends one line per file
-to `.runtime/jev/targets.jsonl`. It reads the ranked slice rows
+The review-targeting battery (`internal/jev/targets`) asks Jev about each file
+in a deep-review rotation slice and appends one line per file to
+`.runtime/jev/targets.jsonl`. It reads the ranked slice rows
 `scripts/deep-review.sh` writes (tier, last review date, risk score, bytes,
 path, highest risk first) and the history that ranked them
 (`git log --name-only --format=@%s`, which tells each file its recent commit
@@ -2079,36 +2079,8 @@ with its `confidence`. `question_version` is `targets.Version`.
 The state Jev reads is the file's path, tier, last review date, risk score,
 line count, its last ten commit subjects and its exported function, method and
 type names (at most 40). Each value is JSON-quoted. The body is read from the
-repository at the ranked ref (`--repo`, `--ref`) for the line count and the
-names, and never sent.
-
-`scripts/deep-review.sh plan --mode slice` calls the command once, after it
-builds the slice, when `patrols.jev_targets.enabled` is true. It passes
-`slice-rows.txt` and `history.txt`, sends the command's output to stderr and
-ignores its exit status, so the slice is the same whether the battery runs,
-fails or is off. The run stops for the day once the town's Jev spend reaches
-`patrols.jev_targets.max_usd_per_day` (default 1) and needs
-`patrols.jev_targets.usd_per_billion_tokens` to price that spend. The
-command reads the keys whether or not the battery is enabled, so a manual run
-works before it is switched on. They live under `patrols.jev_targets` (the
-`daemon` section of `settings/config.json`, the legacy `daemon.json` on an
-unmigrated town):
-
-```json
-"patrols": {
-  "jev_targets": {
-    "enabled": true,
-    "max_usd_per_day": 1.0,
-    "usd_per_billion_tokens": 3.0
-  }
-}
-```
-
-| Key | Meaning |
-|-----|---------|
-| `enabled` | Turns the battery on. Default `false`. |
-| `max_usd_per_day` | The town-wide daily cap the run checks with `Cap.Allows` before every call. `0` takes the default of 1. |
-| `usd_per_billion_tokens` | Prices the ledger's tokens. Required: a run without it refuses to run. |
+repository at the ranked ref for the line count and the names, and never
+sent.
 
 ### Scorecard (`gt jev scorecard`)
 
