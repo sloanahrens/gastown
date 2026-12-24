@@ -142,9 +142,8 @@ type ReviewFindingText struct {
 }
 
 // IsQueueLine reports whether raw is a bookkeeping line rather than a verdict:
-// a queue line (followup_queue, gt-3arxj) or an old skips line (followup_skips,
-// gt-plcst6), kept readable after the skip policy was deleted (gt-wjcj00).
-// Every reader decides here, so none drifts.
+// a queue line (followup_queue, gt-3arxj) or a skips line (followup_skips,
+// gt-plcst6). Every reader decides here, so none drifts.
 //
 // A null payload names neither line: it carries no findings, and the readers
 // that decode the record read it the same way. The loaders therefore report such

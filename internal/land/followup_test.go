@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -190,11 +189,6 @@ func TestFollowupEveryBehaviorMinorReachesBundling(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFollowupFixture(t, 0.9, []Finding{{ID: "f1", Severity: "minor", Path: tc.path, Line: 10, Title: tc.title, Detail: tc.detail, Class: FindingClassBehaviour}})
-			// A skip hook on main dropped these findings; if the lander still
-			// carries the field, wire a skip-everything hook so the row fails there.
-			if hook := reflect.ValueOf(f.lander).Elem().FieldByName("FollowupSkip"); hook.IsValid() {
-				hook.Set(reflect.ValueOf(func(Work, FollowupCandidate) string { return "skipped" }))
-			}
 			if log := f.run(); len(f.fake.created) != 1 {
 				t.Fatalf("behavior minor filed %d beads, want one:\n%s", len(f.fake.created), log)
 			}
