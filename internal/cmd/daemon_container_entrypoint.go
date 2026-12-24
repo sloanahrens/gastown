@@ -214,8 +214,8 @@ type containerEntrypoint struct {
 	// repo at the image's commit; it runs after installMango and before the daemon
 	// is exec'd. Its missing-commit error is a warning, not a refusal.
 	deployDirectives func(townRoot string) error
-	// deployRigDirectives writes each rig's directive layer in the town from that
-	// rig's repo main; it runs right after deployDirectives, and its error refuses.
+	// deployRigDirectives writes each rig's layer: the build rig from the build
+	// commit, others from their main; it runs after deployDirectives, and its error refuses.
 	deployRigDirectives func(townRoot string) error
 	// syncFormulas writes the image's formulas into the town before the daemon
 	// is exec'd; a failure refuses the start.
@@ -283,9 +283,7 @@ func runDaemonContainerEntrypoint(flags entrypointFlags) error {
 			return deployImageDirectives(config.DeployCentralDirectives, townRoot)
 		},
 		deployRigDirectives: func(townRoot string) error {
-			return deployAllRigDirectives(townRoot, listDirNames, entrypointPathExists, func(townRoot, rigName string) ([]string, error) {
-				return rig.DeployRigDirectives(rig.OpenRepoFile, townRoot, rigName)
-			}, entrypointLogf)
+			return deployAllRigDirectives(townRoot, listDirNames, entrypointPathExists, rigDirectiveDeployer(rig.OpenRepoFile, version.FullBuildCommit), entrypointLogf)
 		},
 		syncFormulas: func(townRoot string) error {
 			return syncDaemonFormulas(formula.UpdateFormulas, townRoot, entrypointLogf)
