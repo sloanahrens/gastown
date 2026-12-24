@@ -31,9 +31,10 @@ func TestRunnerRows(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			cur := RunnerSample{Reading: RunnerReading{CurrentBytes: 536870912, PeakBytes: 2147483648, CPUUsec: tc.cpuUsec}, At: at}
+			cur := RunnerSample{Reading: RunnerReading{CurrentBytes: 536870912, PeakBytes: 2147483648, AnonBytes: 268435456, CPUUsec: tc.cpuUsec}, At: at}
 			want := []Row{runnerRowWant("dep-ctr", tc.interval, tc.cpuPct, 536870912),
-				runnerRowWant("dep-ctr-peak", tc.interval, nil, 2147483648)}
+				runnerRowWant("dep-ctr-peak", tc.interval, nil, 2147483648),
+				runnerRowWant("dep-ctr-anon", tc.interval, nil, 268435456)}
 			if got := RunnerRows("dep", "ctr", cur, tc.prev); !reflect.DeepEqual(got, want) {
 				t.Fatalf("RunnerRows(%s) = %+v; want %+v", tc.name, got, want)
 			}
@@ -52,4 +53,18 @@ func TestRunnerRows(t *testing.T) {
 			t.Fatalf("no limit gave %p, %p; want nil", rows[0].MemLimitBytes, rows[1].MemLimitBytes)
 		}
 	})
+}
+
+func TestRunnerRowsAnon(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, time.December, 12, 5, 56, 7, 0, time.UTC)
+	for _, tc := range []struct{ dep, ctr string }{{"forgejo-runner", "dind"}, {"forgejo-runner", "runner"}, {"forgejo-runner-aux", "dind"}, {"forgejo-runner-aux", "runner"}} {
+		t.Run(tc.dep+"/"+tc.ctr, func(t *testing.T) {
+			t.Parallel()
+			rows := RunnerRows(tc.dep, tc.ctr, RunnerSample{Reading: RunnerReading{AnonBytes: 3221225472}, At: at}, nil)
+			if len(rows) != 3 || rows[2].Component != tc.dep+"-"+tc.ctr+"-anon" || rows[2].MemBytes != 3221225472 || rows[2].Name != tc.dep || rows[2].CPUPct != nil {
+				t.Fatalf("RunnerRows(%s, %s) = %+v; want an anon row with %d bytes", tc.dep, tc.ctr, rows, 3221225472)
+			}
+		})
+	}
 }
