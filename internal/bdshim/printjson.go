@@ -77,30 +77,32 @@ type bdShowAnswer struct {
 
 // bdShowIssue is one issue as bd's show prints it. bd's show carries more than
 // its list does: each dependency with its target's fields, the comment count
-// with the comments themselves left out, and a revision.
+// with the comments printed only when --include-comments asks for them, and a
+// revision.
 type bdShowIssue struct {
-	ID                 string      `json:"id"`
-	Title              string      `json:"title"`
-	Description        string      `json:"description"`
-	Design             string      `json:"design,omitempty"`
-	AcceptanceCriteria string      `json:"acceptance_criteria,omitempty"`
-	Notes              string      `json:"notes,omitempty"`
-	Status             string      `json:"status"`
-	Priority           int         `json:"priority"`
-	Type               string      `json:"issue_type"`
-	Assignee           string      `json:"assignee,omitempty"`
-	CreatedAt          string      `json:"created_at"`
-	UpdatedAt          string      `json:"updated_at"`
-	ClosedAt           string      `json:"closed_at,omitempty"`
-	CloseReason        string      `json:"close_reason,omitempty"`
-	Labels             []string    `json:"labels,omitempty"`
-	Dependencies       []bdShowDep `json:"dependencies,omitempty"`
-	Parent             string      `json:"parent,omitempty"`
-	DependentCount     int         `json:"dependent_count"`
-	DependencyCount    int         `json:"dependency_count"`
-	CommentCount       int         `json:"comment_count"`
-	CommentsOmitted    bool        `json:"comments_omitted"`
-	Revision           int         `json:"revision"`
+	ID                 string          `json:"id"`
+	Title              string          `json:"title"`
+	Description        string          `json:"description"`
+	Design             string          `json:"design,omitempty"`
+	AcceptanceCriteria string          `json:"acceptance_criteria,omitempty"`
+	Notes              string          `json:"notes,omitempty"`
+	Status             string          `json:"status"`
+	Priority           int             `json:"priority"`
+	Type               string          `json:"issue_type"`
+	Assignee           string          `json:"assignee,omitempty"`
+	CreatedAt          string          `json:"created_at"`
+	UpdatedAt          string          `json:"updated_at"`
+	ClosedAt           string          `json:"closed_at,omitempty"`
+	CloseReason        string          `json:"close_reason,omitempty"`
+	Labels             []string        `json:"labels,omitempty"`
+	Dependencies       []bdShowDep     `json:"dependencies,omitempty"`
+	Comments           []beads.Comment `json:"comments,omitempty"`
+	Parent             string          `json:"parent,omitempty"`
+	DependentCount     int             `json:"dependent_count"`
+	DependencyCount    int             `json:"dependency_count"`
+	CommentCount       int             `json:"comment_count"`
+	CommentsOmitted    bool            `json:"comments_omitted,omitempty"`
+	Revision           int             `json:"revision"`
 }
 
 // bdShowDep is one dependency as bd's show prints it: the target's fields with
@@ -167,9 +169,10 @@ func bdShowRow(is *beads.Issue, targets map[string]*beads.Issue, commentCount in
 		ClosedAt: is.ClosedAt, CloseReason: is.CloseReason, Labels: is.Labels, Dependencies: deps,
 		Parent: is.Parent, DependentCount: len(is.Dependents), DependencyCount: len(is.Dependencies),
 		CommentCount: commentCount,
-		// The shim answers without fetching the comments, as bd does unless
-		// --comments is given, and the tracker keeps no revision counter, so
-		// the row carries bd's initial revision.
+		// bdShowRow leaves the comments it counted out and marks
+		// comments_omitted; showRows prints them instead when --include-comments
+		// asks for them. The tracker keeps no revision counter, so the row
+		// carries bd's initial revision.
 		CommentsOmitted: true, Revision: 0,
 	}, nil
 }
