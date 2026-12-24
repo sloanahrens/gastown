@@ -15,7 +15,6 @@ import (
 	"github.com/steveyegge/gastown/internal/jev/dedupe"
 	"github.com/steveyegge/gastown/internal/jev/dispatch"
 	"github.com/steveyegge/gastown/internal/jev/drift"
-	"github.com/steveyegge/gastown/internal/jev/failcause"
 	"github.com/steveyegge/gastown/internal/jev/landing"
 	"github.com/steveyegge/gastown/internal/jev/notes"
 	"github.com/steveyegge/gastown/internal/jev/progress"
@@ -102,13 +101,6 @@ func TestShadowScrubWiredInEveryBattery(t *testing.T) {
 		}},
 		{"drift", func(town string, check bool) (any, error) {
 			p, err := drift.Open(town, drift.Settings{USDPerBillionTokens: 3, ScrubCheck: check}, nil)
-			if err != nil {
-				return nil, err
-			}
-			return p.Asker, nil
-		}},
-		{"failcause", func(town string, check bool) (any, error) {
-			p, err := failcause.Open(town, failcause.Settings{USDPerBillionTokens: 3, ScrubCheck: check}, nil)
 			if err != nil {
 				return nil, err
 			}

@@ -21,9 +21,8 @@ const LabelFlakyTest = "flaky-test"
 // test failing on two different beads inside it is the daemon's to escalate.
 const ciFailureWindow = 24 * time.Hour
 
-// ciFailureRetention is how long the ledger keeps a record. It covers the
-// cause battery's fourteen-day will_recur window; failcause.CIFailureRetention
-// must match it.
+// ciFailureRetention is how long the ledger keeps a record: fourteen days, so a
+// failure is still in the ledger that long after it lands.
 const ciFailureRetention = 14 * 24 * time.Hour
 
 // ciFailure is one line of the ledger: one failing (package, test) of one

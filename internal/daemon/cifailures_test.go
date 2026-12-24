@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
-	"github.com/steveyegge/gastown/internal/jev/failcause"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/specdispatch"
 )
@@ -192,7 +191,7 @@ func TestCITestWatchDoesNotFileATestThatPassesOnMain(t *testing.T) {
 	if len(w.beads.created) != 0 {
 		t.Errorf("created = %v, want no repair bead", w.beads.created)
 	}
-	// The cause battery reads every failure, so the ledger keeps both.
+	// The ledger keeps every failure, so it keeps both.
 	recs := readLedger(t, w.ciTestWatch.Ledger)
 	if len(recs) != 2 || recs[0].Bead != "gt-one" || recs[1].Bead != "gt-two" ||
 		recs[0].Package != "github.com/x/a" || recs[1].Test != "TestAlpha" {
@@ -352,7 +351,7 @@ func TestCITestWatchFilesWhenTheRigHasNoStatusLine(t *testing.T) {
 	if len(w.alerts) != 1 || len(w.beads.created) != 1 {
 		t.Fatalf("alerts = %v, created = %v, want the repair filed: a missing status is an unknown main", w.alerts, w.beads.created)
 	}
-	// The cause battery reads every failure, so the ledger keeps both.
+	// The ledger keeps every failure, so it keeps both.
 	if recs := readLedger(t, w.ciTestWatch.Ledger); len(recs) != 2 {
 		t.Errorf("ledger = %+v, want both failures recorded", recs)
 	}
@@ -546,17 +545,21 @@ func TestCITestWatchPrunesTheLedger(t *testing.T) {
 	}
 }
 
-// A failure must stay in the ledger for the whole will_recur window, or the
-// cause scorecard adapter cannot see a repeat that lands near the window's end.
-func TestCITestWatchKeepsAFailureForTheWillRecurWindow(t *testing.T) {
+// repeatWindow is the fourteen days a failure stays in the ledger, so a repeat
+// on another bead can still be seen.
+const repeatWindow = 14 * 24 * time.Hour
+
+// A failure must stay in the ledger for the whole repeat window, or a repeat
+// that lands near the window's end cannot be seen.
+func TestCITestWatchKeepsAFailureForTheRepeatWindow(t *testing.T) {
 	t.Parallel()
 	w := newWatch(t)
 	w.fail("gt-old", test("github.com/x/a", "TestAlpha"))
-	w.now = w.now.Add(failcause.WillRecurWindow - time.Hour)
+	w.now = w.now.Add(repeatWindow - time.Hour)
 	w.fail("gt-new", test("github.com/x/b", "TestBeta"))
 	recs := readLedger(t, w.ciTestWatch.Ledger)
 	if len(recs) != 2 {
-		t.Errorf("ledger = %v, want the failure still inside the will_recur window", recs)
+		t.Errorf("ledger = %v, want the failure still inside the repeat window", recs)
 	}
 }
 

@@ -61,8 +61,8 @@ days before, its calls in the usage ledger, the share of its last day's lines
 that carry no answers, and how many of its log lines did not parse.
 
 A battery is ok; disabled, when the town has not turned it on under
-patrols.<name>; idle by design, for the batteries only an event writes
-(progress and failcause), where a quiet log is expected; stale, for a
+patrols.<name>; idle by design, for the battery only an event writes
+(progress), where a quiet log is expected; stale, for a
 quarter-hour battery whose patrol has not run for more than %s; late, for a
 weekly battery more than %s behind; low, when a battery with a median of %d
 or more lines a day wrote under %s of it; unanswered, when over %s of its
