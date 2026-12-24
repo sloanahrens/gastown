@@ -474,39 +474,6 @@ func TestMoleculeDepsReadsAnOmittedCandidateAlone(t *testing.T) {
 	})
 }
 
-func TestIsSlingConfigError(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name string
-		err  error
-		want bool
-	}{
-		{"nil error", nil, false},
-		{"not initialized", fmt.Errorf("database not initialized"), true},
-		{"no such table", fmt.Errorf("no such table: issues"), true},
-		{"table not found", fmt.Errorf("table not found: issues"), true},
-		{"issue_prefix missing", fmt.Errorf("issue_prefix not configured"), true},
-		{"no database", fmt.Errorf("no database found"), true},
-		{"database not found", fmt.Errorf("database not found"), true},
-		{"connection refused", fmt.Errorf("connection refused"), true},
-		{"circuit breaker", fmt.Errorf("Dolt circuit breaker is open: server appears down"), true},
-		{"server appears down", fmt.Errorf("server appears down"), true},
-		{"server down", fmt.Errorf("server down"), true},
-		{"server not running", fmt.Errorf("Dolt server is not running"), true},
-		{"server may not be running", fmt.Errorf("Dolt server may not be running"), true},
-		{"transient error", fmt.Errorf("optimistic lock failed"), false},
-		{"generic error", fmt.Errorf("something else"), false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := isSlingConfigError(tt.err); got != tt.want {
-				t.Errorf("isSlingConfigError(%v) = %v, want %v", tt.err, got, tt.want)
-			}
-		})
-	}
-}
-
 // updateFailsStore is a sling store whose every Update fails with err.
 type updateFailsStore struct {
 	slingFake
@@ -604,6 +571,24 @@ func TestHookWithRetryHeldRefusalMakesOneCallWithNoBackoff(t *testing.T) {
 	err := stores.hookWithRetryOn(func(time.Duration) { sleeps++ }, nil, "gt-x", "gastown/polecats/rust", t.TempDir(), nil)
 	if !errors.Is(err, ErrBeadHeld) || !strings.Contains(err.Error(), "coordinate with the holder") || calls != 1 || sleeps != 0 {
 		t.Fatalf("error %v after %d calls and %d backoffs, want ErrBeadHeld with bd's text after one call and no backoff", err, calls, sleeps)
+	}
+}
+
+// TestHookWithRetryConfigErrorMakesOneCallWithNoBackoff: a config error that
+// polecat spawn also refuses to retry is one write with no backoff, so the sling
+// hook write shares polecat.IsDoltConfigError (gt-345x1f).
+func TestHookWithRetryConfigErrorMakesOneCallWithNoBackoff(t *testing.T) {
+	t.Parallel()
+	for _, msg := range []string{"configure custom types in /path: exit 1", "identity mismatch: local project_id != database project_id", "Unknown database 'gastown'"} {
+		calls, sleeps := 0, 0
+		db := beadsfake.New()
+		db.Seed(beads.Issue{ID: "gt-x", Title: "t", Status: "open"})
+		store := updateFailsStore{slingFake{db}, errors.New(msg), &calls}
+		stores := slingStores{pinned: func(string) slingStore { return store }}
+		err := stores.hookWithRetryOn(func(time.Duration) { sleeps++ }, nil, "gt-x", "gastown/polecats/rust", t.TempDir(), nil)
+		if err == nil || calls != 1 || sleeps != 0 {
+			t.Errorf("%q: error %v after %d calls and %d backoffs, want a refusal after one call and no backoff", msg, err, calls, sleeps)
+		}
 	}
 }
 

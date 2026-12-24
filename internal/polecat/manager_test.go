@@ -993,13 +993,15 @@ func TestIsDoltConfigError(t *testing.T) {
 		{"identity mismatch", fmt.Errorf("identity mismatch: local project_id != database project_id"), true},
 		{"Unknown database", fmt.Errorf("Unknown database 'gastown'"), true},
 		{"generic error", fmt.Errorf("something else failed"), false},
+		{"transient error", fmt.Errorf("optimistic lock failed"), false},
+		{"bare generic error", fmt.Errorf("something else"), false},
 		{"wrapped not initialized", fmt.Errorf("bd create failed: %w", fmt.Errorf("database not initialized")), true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := isDoltConfigError(tt.err); got != tt.want {
-				t.Errorf("isDoltConfigError(%v) = %v, want %v", tt.err, got, tt.want)
+			if got := IsDoltConfigError(tt.err); got != tt.want {
+				t.Errorf("IsDoltConfigError(%v) = %v, want %v", tt.err, got, tt.want)
 			}
 		})
 	}

@@ -94,11 +94,12 @@ func isDoltOptimisticLockError(err error) bool {
 		strings.Contains(msg, "cannot update manifest")
 }
 
-// isDoltConfigError returns true if the error indicates a configuration or initialization
+// IsDoltConfigError returns true if the error indicates a configuration or initialization
 // problem rather than a transient failure. Config errors should NOT be retried because
 // they will fail identically on every attempt, wasting ~3 minutes in the retry loop.
-// See gt-2ra: polecat spawn hang when Dolt DB not initialized.
-func isDoltConfigError(err error) bool {
+// The sling hook write shares this list (gt-345x1f). See gt-2ra: polecat spawn hang
+// when Dolt DB not initialized.
+func IsDoltConfigError(err error) bool {
 	if err == nil {
 		return false
 	}
@@ -624,7 +625,7 @@ func (m *Manager) CheckDoltHealth() error {
 		_, err := m.beads.Show("__health_check_nonexistent__")
 		// Only bd's own not-found answer proves the DB responded. The text
 		// "not found" is also what Dolt prints for a missing database or
-		// table, which isDoltConfigError must catch below.
+		// table, which IsDoltConfigError must catch below.
 		if err == nil || errors.Is(err, beads.ErrNotFound) {
 			return nil
 		}
@@ -640,7 +641,7 @@ func (m *Manager) CheckDoltHealth() error {
 			return nil
 		}
 		// Fail fast on config/init errors — retrying won't help (gt-2ra, gas-tc4)
-		if isDoltConfigError(err) {
+		if IsDoltConfigError(err) {
 			return fmt.Errorf("%w: %v\n\nRecovery: run 'gt doctor' to see the failing check, then 'gt doctor fix <check>' to repair just that one.\n"+
 				"If that doesn't help, try: bd init --force --server", ErrDoltUnhealthy, err)
 		}
