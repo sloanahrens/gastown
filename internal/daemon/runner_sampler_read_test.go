@@ -17,7 +17,7 @@ func TestRunnerContainerReading(t *testing.T) {
 		want    resourcesampler.RunnerReading
 		wantErr string
 	}{
-		{"reads", cliReply{stdout: "@@ memory.current @@\n10\n@@ memory.peak @@\n20\n@@ memory.max @@\nmax\n@@ cpu.stat @@\nusage_usec 30\n@@ end @@\n"}, resourcesampler.RunnerReading{CurrentBytes: 10, PeakBytes: 20, CPUUsec: 30}, ""},
+		{"reads", cliReply{stdout: "@@ memory.current @@\n10\n@@ memory.peak @@\n20\n@@ memory.max @@\nmax\n@@ memory.stat @@\nanon 25\nfile 40\n@@ cpu.stat @@\nusage_usec 30\n@@ end @@\n"}, resourcesampler.RunnerReading{CurrentBytes: 10, PeakBytes: 20, AnonBytes: 25, CPUUsec: 30}, ""},
 		{"failed exec", cliReply{stderr: "warning: stale\nconnection refused\n", code: 1}, resourcesampler.RunnerReading{}, "connection refused"},
 		{"unparseable reply", cliReply{stdout: "no markers"}, resourcesampler.RunnerReading{}, "the read prints no memory.current"},
 	} {

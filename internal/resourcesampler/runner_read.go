@@ -6,11 +6,12 @@ import (
 )
 
 // RunnerCgroupFiles are the cgroup files one runner container read prints, in order.
-var RunnerCgroupFiles = []string{"memory.current", "memory.peak", "memory.max", "cpu.stat"}
+var RunnerCgroupFiles = []string{"memory.current", "memory.peak", "memory.max", "memory.stat", "cpu.stat"}
 
 // RunnerReading is one read of a runner container's cgroup memory and CPU files; LimitBytes is nil for no limit.
 type RunnerReading struct {
 	CurrentBytes, PeakBytes int64
+	AnonBytes               int64
 	LimitBytes              *int64
 	CPUUsec                 int64
 }
@@ -42,8 +43,24 @@ func ParseRunnerCgroup(text string) (reading RunnerReading, err error) {
 	if reading.LimitBytes, err = parseMemoryMax(bodies[2]); err != nil {
 		return RunnerReading{}, err
 	}
-	if reading.CPUUsec, err = parseUsageUsec(bodies[3]); err != nil {
+	if reading.AnonBytes, err = parseMemoryStatAnon(bodies[3]); err != nil {
+		return RunnerReading{}, err
+	}
+	if reading.CPUUsec, err = parseUsageUsec(bodies[4]); err != nil {
 		return RunnerReading{}, err
 	}
 	return reading, nil
+}
+
+// parseMemoryStatAnon reads memory.stat's anon line: anonymous memory, without the reclaimable file cache memory.current counts.
+func parseMemoryStatAnon(text string) (int64, error) {
+	for _, line := range strings.Split(text, "\n") {
+		if fields := strings.Fields(line); len(fields) > 0 && fields[0] == "anon" {
+			if len(fields) != 2 {
+				return 0, fmt.Errorf("memory.stat's anon line has %d fields, want 2", len(fields))
+			}
+			return parseCgroupBytes("memory.stat's anon", fields[1])
+		}
+	}
+	return 0, fmt.Errorf("memory.stat carries no anon line")
 }

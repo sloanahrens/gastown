@@ -30,13 +30,13 @@ func TestRunnerSamplerRecord(t *testing.T) {
 		require.NoError(t, s.record(ciCacheGateRunner, "dind", reading(1_000_000), now))
 		dep := ciCacheGateRunner.deployment
 		rows := sandboxSamplerDayRows(t, metrics, now)
-		if len(rows) != 2 || rows[0].Component != dep+"-dind" || rows[1].Component != dep+"-dind-peak" || rows[0].CPUPct != nil || rows[1].CPUPct != nil {
-			t.Fatalf("first rows = %+v, want %s-dind and %s-dind-peak without cpu_pct", rows, dep, dep)
+		if len(rows) != 3 || rows[0].Component != dep+"-dind" || rows[1].Component != dep+"-dind-peak" || rows[2].Component != dep+"-dind-anon" || rows[0].CPUPct != nil || rows[1].CPUPct != nil {
+			t.Fatalf("first rows = %+v, want %s-dind, %s-dind-peak and %s-dind-anon without cpu_pct", rows, dep, dep, dep)
 		}
 		require.NoError(t, s.record(ciCacheGateRunner, "dind", reading(31_000_000), now.Add(time.Minute)))
 		rows = sandboxSamplerDayRows(t, metrics, now)
-		if len(rows) != 4 || rows[2].CPUPct == nil || *rows[2].CPUPct != 50 {
-			t.Fatalf("second rows = %+v, want a fourth row carrying cpu_pct 50", rows)
+		if len(rows) != 6 || rows[3].CPUPct == nil || *rows[3].CPUPct != 50 {
+			t.Fatalf("second rows = %+v, want the second call's current row carrying cpu_pct 50", rows)
 		}
 	})
 	t.Run("append fails", func(t *testing.T) {
@@ -47,8 +47,8 @@ func TestRunnerSamplerRecord(t *testing.T) {
 		require.ErrorContains(t, s.record(ciCacheGateRunner, "dind", reading(1_000_000), now), "dind")
 		require.NoError(t, os.Remove(metrics))
 		require.NoError(t, s.record(ciCacheGateRunner, "dind", reading(31_000_000), now.Add(time.Minute)))
-		if rows := sandboxSamplerDayRows(t, metrics, now); len(rows) != 2 || rows[0].CPUPct != nil {
-			t.Fatalf("rows after failed append = %+v, want two rows without cpu_pct", rows)
+		if rows := sandboxSamplerDayRows(t, metrics, now); len(rows) != 3 || rows[0].CPUPct != nil {
+			t.Fatalf("rows after failed append = %+v, want three rows without cpu_pct", rows)
 		}
 	})
 }
@@ -58,7 +58,7 @@ func TestRunnerSamplerSampleRunner(t *testing.T) {
 	now := time.Date(2026, 12, 12, 0, 56, 7, 0, time.UTC)
 	dep := ciCacheGateRunner.deployment
 	podList := `{"items":[{"metadata":{"name":"` + ciCacheTestPod + `"},"status":{"containerStatuses":[{"name":"dind","state":{"running":{}}},{"name":"runner","state":{"running":{}}}]}}]}`
-	const cgroup = "@@ memory.current @@\n10\n@@ memory.peak @@\n20\n@@ memory.max @@\nmax\n@@ cpu.stat @@\nusage_usec 30\n@@ end @@\n"
+	const cgroup = "@@ memory.current @@\n10\n@@ memory.peak @@\n20\n@@ memory.max @@\nmax\n@@ memory.stat @@\nanon 15\n@@ cpu.stat @@\nusage_usec 30\n@@ end @@\n"
 	for _, tt := range []struct {
 		name      string
 		pods      cliReply
@@ -67,8 +67,8 @@ func TestRunnerSamplerSampleRunner(t *testing.T) {
 		wantRows  []string
 		wantErr   string
 	}{
-		{"both containers", cliReply{stdout: podList}, "", []string{"dind", "runner"}, []string{dep + "-dind", dep + "-dind-peak", dep + "-runner", dep + "-runner-peak"}, ""},
-		{"dind exec fails", cliReply{stdout: podList}, "dind", []string{"dind", "runner"}, []string{dep + "-runner", dep + "-runner-peak"}, "dind container"},
+		{"both containers", cliReply{stdout: podList}, "", []string{"dind", "runner"}, []string{dep + "-dind", dep + "-dind-peak", dep + "-dind-anon", dep + "-runner", dep + "-runner-peak", dep + "-runner-anon"}, ""},
+		{"dind exec fails", cliReply{stdout: podList}, "dind", []string{"dind", "runner"}, []string{dep + "-runner", dep + "-runner-peak", dep + "-runner-anon"}, "dind container"},
 		{"pod listing fails", cliReply{stderr: "boom\n", code: 1}, "", nil, nil, "the runner's pods could not be read"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -114,7 +114,7 @@ func TestRunnerSamplerSampleRunner(t *testing.T) {
 
 func TestRunnerSamplerTick(t *testing.T) {
 	t.Parallel()
-	const cgroup = "@@ memory.current @@\n10\n@@ memory.peak @@\n20\n@@ memory.max @@\nmax\n@@ cpu.stat @@\nusage_usec 30\n@@ end @@\n"
+	const cgroup = "@@ memory.current @@\n10\n@@ memory.peak @@\n20\n@@ memory.max @@\nmax\n@@ memory.stat @@\nanon 15\n@@ cpu.stat @@\nusage_usec 30\n@@ end @@\n"
 	t.Run("no kubernetes runner", func(t *testing.T) {
 		t.Parallel()
 		cli := newFakeCLIFor(func(cliCall) cliReply { return cliReply{} })
@@ -133,8 +133,8 @@ func TestRunnerSamplerTick(t *testing.T) {
 		f.pods, f.exec = cliReply{stderr: "boom\n", code: 1}, cliReply{stdout: cgroup}
 		require.ErrorContains(t, newRunnerSampler(f.d).tick(context.Background()), "runner sampler: "+ciCacheGateRunner.deployment+": ")
 		rows := sandboxSamplerDayRows(t, filepath.Join(f.d.config.TownRoot, ".runtime", "metrics"), f.now)
-		if len(rows) != 4 || !slices.EqualFunc(rows, []string{"dind", "dind-peak", "runner", "runner-peak"}, func(r resourcesampler.Row, c string) bool { return r.Component == ciCacheAuxDeployment+"-"+c }) {
-			t.Fatalf("rows = %+v, want the aux runner's dind and runner rows", rows)
+		if len(rows) != 6 || !slices.EqualFunc(rows, []string{"dind", "dind-peak", "dind-anon", "runner", "runner-peak", "runner-anon"}, func(r resourcesampler.Row, c string) bool { return r.Component == ciCacheAuxDeployment+"-"+c }) {
+			t.Fatalf("rows = %+v, want the aux runner's dind and runner current, peak and anon rows", rows)
 		}
 		if got := f.callsWith("get pods "); len(got) != 2 || !slices.Contains(got[0].args, ciCacheGateRunner.podLabel()) || !slices.Contains(got[1].args, ciCacheAuxRunner.podLabel()) {
 			t.Fatalf("pod listings = %+v, want gate then aux", got)

@@ -4,7 +4,7 @@ import "testing"
 
 func TestRunnerCgroupScript(t *testing.T) {
 	t.Parallel()
-	bodies := map[string]string{"memory.current": "1073741824\n", "memory.peak": "2147483648\n", "memory.max": "1073741824\n", "cpu.stat": "usage_usec 4567890\n"}
+	bodies := map[string]string{"memory.current": "1073741824\n", "memory.peak": "2147483648\n", "memory.max": "1073741824\n", "memory.stat": "anon 536870912\n", "cpu.stat": "usage_usec 4567890\n"}
 	var script, output []byte
 	for _, name := range RunnerCgroupFiles {
 		script = append(script, "printf '@@ "+name+" @@\\n'; cat /sys/fs/cgroup/"+name+"\n"...)
