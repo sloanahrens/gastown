@@ -36,8 +36,8 @@ func skipsLines(t *testing.T, f *ReviewsFile) []FollowupSkips {
 // none (gt-vl0bl6).
 func TestFollowupSkipsRecordCarriesNoText(t *testing.T) {
 	t.Parallel()
-	docNit := Finding{ID: "1", Severity: "minor", Path: "internal/land/note.go", Line: 230, Title: "wording nit", Detail: "the sentence reads badly"}
-	protected := Finding{ID: "2", Severity: "minor", Path: "internal/land/hook.go", Line: 12, Title: "rename the hook", Detail: "the name is unclear"}
+	docNit := Finding{ID: "1", Severity: "minor", Path: "internal/land/note.go", Line: 230, Title: "wording nit", Detail: "the sentence reads badly", Class: FindingClassBehaviour}
+	protected := Finding{ID: "2", Severity: "minor", Path: "internal/land/hook.go", Line: 12, Title: "rename the hook", Detail: "the name is unclear", Class: FindingClassBehaviour}
 	for _, tc := range []struct {
 		name     string
 		findings []Finding

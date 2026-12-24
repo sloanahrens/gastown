@@ -161,9 +161,10 @@ A rejection note the bead write cannot append is kept in
 once bd answers. It drops a note the bead already carries. It leaves in place a
 note that still fails.
 
-A comment or test-style minor becomes one note on the landing's bead. The other
-minor findings of an approved landing go in one follow-up bead per source file
-and UTC day. An open bead takes more findings while it is open. The feed
+Only a behaviour minor of an approved landing is filed: the minor findings of
+class `behaviour` go in one follow-up bead per source file and UTC day. A minor
+of any other class stays in the reviews log, with no bead and no note. An open
+bead takes more findings while it is open. The feed
 de-duplicates against earlier beads. It pauses while the open count is at
 `merge_queue.followup_backpressure` (40 by default). A follow-up's own landing
 files none.

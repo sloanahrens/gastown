@@ -127,7 +127,7 @@ func TestFollowupBudgetLandedSince(t *testing.T) {
 func TestFollowupBudgetCountsThisPass(t *testing.T) {
 	t.Parallel()
 	other := ReviewFindingText{Severity: "minor", File: "internal/queue/panel.go", Line: 20,
-		Title: "close the loop", Claim: "the loop never closes"}
+		Title: "close the loop", Claim: "the loop never closes", Class: FindingClassBehaviour}
 	// Eight landings: the week's first five beads are the floor and the sixth is
 	// over 25 percent. Each queue line files one bead, so with four already
 	// filed the second line is over the share once it counts the first's bead.

@@ -14,11 +14,11 @@ import (
 	"github.com/steveyegge/gastown/internal/specdispatch"
 )
 
-// The post-landing follow-up feed: after a landing om approved at or above the
-// rig's own bar, the worker files shaped beads for the minor findings om raised
-// and did not block on, de-duplicated against the beads earlier landings filed
-// (gt-s01pn); a comment or test_style minor becomes one note on the bead instead
-// (gt-u643bb). A finding that really must be fixed refuses the landing instead;
+// The post-landing follow-up feed: after a landing om approved, the worker files
+// shaped beads for the behavior minors om raised and did not block on,
+// de-duplicated against the beads earlier landings filed (gt-s01pn). A minor of
+// any other class stays in the reviews log, with no bead and no note
+// (gt-wjtfzj). A finding that really must be fixed refuses the landing instead;
 // this feed is for the ones worth fixing and not worth holding the queue for
 // (gt-4ty22).
 
@@ -240,37 +240,22 @@ func (l *Lander) fileFollowups(repo Repo, base string, w Work, res Result) {
 	if res.Verdict.Verdict != VerdictApprove {
 		return
 	}
-	// The floor is the rig's own threshold at base, read the way the review read
-	// it: the landing om approved at its bar is the one worth a follow-up. There
-	// is no ceiling — a landing that risks a great deal and still passes leaves
-	// as many minors as one that barely passes, and the review stays strictest
-	// when every finding of a passing landing is written down (gt-4ty22).
-	threshold, err := OMThresholdAt(repo, base)
-	if err != nil {
-		l.logf("%s: could not read the .om.json threshold the follow-up feed floors on (%v); reading it as 0", w.BeadID, err)
-	}
-	var findings []FollowupCandidate
-	var noted []Finding
+	// There is no score floor: a rework round can approve below the bar, and its
+	// behavior minors are still worth the bead (gt-wjtfzj). There is no ceiling
+	// either: a landing that risks a great deal and still passes leaves as many
+	// minors as one that barely passes, and the review stays strictest when every
+	// finding of a passing landing is written down (gt-4ty22).
 	skips := newFollowupSkips()
-	if res.Verdict.Score >= threshold {
-		// A comment or test_style minor is a note on this landing's own bead
-		// rather than a follow-up bead, and the split comes before the
-		// de-duplication, so it is never filed and never queued (gt-u643bb).
-		filed, notes := splitNoted(followupFindings(res.Verdict.Findings))
-		noted = notes
-		findings = l.skippedCandidates(w, followupCandidates(filed), skips)
-	}
+	findings := l.skippedCandidates(w, followupCandidates(followupFindings(res.Verdict.Findings)), skips)
 	// The feed runs for a landing with nothing of its own to file too, because
 	// that landing is the room a held landing was waiting for (gt-3arxj), and
 	// when the policy skipped everything: the line is the only record (gt-3v8jno).
-	// A landing whose minors are all notes runs for the note alone (gt-u643bb).
-	if len(findings) == 0 && len(noted) == 0 && l.Reviews == nil && skips.count == 0 {
+	if len(findings) == 0 && l.Reviews == nil && skips.count == 0 {
 		return
 	}
-	// The pod-engine doc is read once for the whole feed run, at the base the
-	// threshold was read at, and every group the run files is checked against
-	// that one read (gt-nlw44e). A doc that cannot be read pins nothing, and the
-	// line says so once.
+	// The pod-engine doc is read once for the whole feed run, at base, and every
+	// group the run files is checked against that one read (gt-nlw44e). A doc that
+	// cannot be read pins nothing, and the line says so once.
 	pinDoc, err := readPodEngineDoc(repo, base)
 	if err != nil {
 		l.logf("%s: could not read %s at %s to see which files it pins (%v); no follow-up group is marked pinned", w.BeadID, podEngineDocFile, base, err)
@@ -280,7 +265,7 @@ func (l *Lander) fileFollowups(repo Repo, base string, w Work, res Result) {
 	// outlives the timeout cannot interleave with the next landing's log
 	// (gt-s01pn).
 	done := make(chan []string, 1)
-	go func() { done <- l.followupFeed(w, res, findings, noted, skips, pinDoc, base) }()
+	go func() { done <- l.followupFeed(w, res, findings, skips, pinDoc, base) }()
 	select {
 	case lines := <-done:
 		for _, line := range lines {
@@ -295,7 +280,7 @@ func (l *Lander) fileFollowups(repo Repo, base string, w Work, res Result) {
 // comments a repeat earns, and the beads the new findings earn. It returns the
 // lines it wants logged and never returns an error — every failure is a line
 // the caller logs and the landing does not see.
-func (l *Lander) followupFeed(w Work, res Result, findings []FollowupCandidate, noted []Finding, skips *followupSkips, pinDoc, base string) (lines []string) {
+func (l *Lander) followupFeed(w Work, res Result, findings []FollowupCandidate, skips *followupSkips, pinDoc, base string) (lines []string) {
 	// Logged on every path, including a feed that files nothing (gt-3v8jno), and
 	// through these lines rather than written directly, so a feed the landing
 	// abandons on its timeout cannot interleave with the next landing's log
@@ -329,7 +314,7 @@ func (l *Lander) followupFeed(w Work, res Result, findings []FollowupCandidate, 
 	if err != nil {
 		lines = append(lines, fmt.Sprintf("could not read the %s queue the reviews log keeps (%v); filing nothing from it for this landing", FollowUpLabel, err))
 	}
-	if len(findings) == 0 && len(noted) == 0 && len(queued) == 0 {
+	if len(findings) == 0 && len(queued) == 0 {
 		return lines
 	}
 	issue, err := l.Beads.Show(w.BeadID)
@@ -341,13 +326,6 @@ func (l *Lander) followupFeed(w Work, res Result, findings []FollowupCandidate, 
 	}
 	if beads.HasLabel(issue, FollowUpLabel) {
 		return append(lines, fmt.Sprintf("the bead is a %s follow-up itself, and a follow-up of a follow-up never drains the feed; filing nothing", FollowUpLabel))
-	}
-	if len(noted) > 0 {
-		// The note needs no de-duplication read, and a failed write is a line
-		// and nothing else (gt-u643bb).
-		if err := l.Beads.AddComment(w.BeadID, followupNoteComment(w, res, noted)); err != nil {
-			lines = append(lines, fmt.Sprintf("could not note the %s on %s (%v)", findingsPhrase(len(noted)), w.BeadID, err))
-		}
 	}
 	existing, err := l.Followups.ListFollowups(FollowUpLabel)
 	if err != nil {
@@ -718,16 +696,17 @@ func (l *Lander) queueHeld(w Work, res Result, held []FollowupCandidate) []strin
 }
 
 // queuedCandidates is a queue line's findings as the feed files them: the
-// minors om raised that file a bead at all, that FollowupSkip keeps and that no
-// bead already carries (gt-3arxj, gt-3v8jno). A noted finding is dropped here
-// too, so an old queue line never files one (gt-u643bb).
+// behavior minors om raised that file a bead at all, that FollowupSkip keeps
+// and that no bead already carries (gt-3arxj, gt-3v8jno). A finding of any other
+// class is dropped here too, so an old queue line never files one (gt-u643bb,
+// gt-wjtfzj).
 //
 // base is this landing's base: each finding the queue would file is marked with
 // the short commits that touched its file in the queue line's landing..base, so
 // a body says the file changed since the landing (gt-vn8dhf).
 func (l *Lander) queuedCandidates(q QueuedFollowup, base string, existing []ExistingFollowup, skips *followupSkips) []FollowupCandidate {
 	// The queue line keeps the landing's bead and rig, not its branch or head.
-	filed, _ := splitNoted(followupFindings(queuedFindings(q.Findings)))
+	filed := followupFindings(queuedFindings(q.Findings))
 	cands := l.skippedCandidates(Work{BeadID: q.Bead, Rig: q.Rig}, followupCandidates(filed), skips)
 	var fresh []FollowupCandidate
 	for _, c := range cands {
@@ -899,14 +878,15 @@ func followupPackage(fpath string) string {
 	return ""
 }
 
-// followupFindings keeps the findings a follow-up bead is for: the minors. Any
-// other severity is either info, which om already decided is not worth fixing,
-// or a major or critical, which refuses the landing back to the author rather
-// than reaching a recorded landing (gt-oi4je).
+// followupFindings keeps the findings a follow-up bead is for: the behavior
+// minors. Any other severity is either info, which om already decided is not
+// worth fixing, or a major or critical, which refuses the landing back to the
+// author rather than reaching a recorded landing (gt-oi4je). A minor of any
+// other class, class-less ones included, is not filed (gt-wjtfzj).
 func followupFindings(findings []Finding) []Finding {
 	var out []Finding
 	for _, f := range findings {
-		if omSeverity(f.Severity) == omSeverityMinor {
+		if omSeverity(f.Severity) == omSeverityMinor && f.Class == FindingClassBehaviour {
 			out = append(out, f)
 		}
 	}

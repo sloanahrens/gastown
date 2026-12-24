@@ -28,7 +28,7 @@ const (
 // queuedFinding is the finding every queue case is about: one minor with every
 // field the record keeps.
 var queuedFinding = ReviewFindingText{
-	ID: "f-9", Severity: "minor", File: "internal/land/note.go", Line: 12,
+	ID: "f-9", Severity: "minor", File: "internal/land/note.go", Line: 12, Class: FindingClassBehaviour,
 	Title: "name the error", Claim: queuedClaim,
 }
 
@@ -44,7 +44,7 @@ func queueLine(bead, rig string, findings ...ReviewFindingText) QueuedFollowup {
 func TestFollowupFeedQueuesHeldFindings(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.8, []Finding{{
-		ID: "f-1", Severity: "minor", Path: "internal/land/note.go", Line: 260,
+		ID: "f-1", Severity: "minor", Path: "internal/land/note.go", Line: 260, Class: FindingClassBehaviour,
 		Title: "name the error", Detail: queuedClaim,
 	}})
 	f.fake.existing = openFollowupBeads(DefaultFollowupBackpressure)
@@ -64,7 +64,7 @@ func TestFollowupFeedQueuesHeldFindings(t *testing.T) {
 	}
 	queued[0].At = time.Time{}
 	want := queueLine(f.work.BeadID, f.work.Rig, ReviewFindingText{
-		ID: "f-1", Severity: "minor", File: "internal/land/note.go", Line: 260,
+		ID: "f-1", Severity: "minor", File: "internal/land/note.go", Line: 260, Class: FindingClassBehaviour,
 		Title: "name the error", Claim: queuedClaim,
 	})
 	want.Landed, want.Score, want.At = f.result.LandedCommit, 0.8, time.Time{}
@@ -312,13 +312,13 @@ func TestFollowupFeedSurvivesAnUnwritableQueue(t *testing.T) {
 func TestFollowupFeedDrainsAQueueLineInParts(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.9, nil)
-	first := ReviewFindingText{ID: "f-1", Severity: "minor", File: "internal/land/note.go", Line: 12,
+	first := ReviewFindingText{ID: "f-1", Severity: "minor", File: "internal/land/note.go", Line: 12, Class: FindingClassBehaviour,
 		Title: "name the error", Claim: queuedClaim}
-	second := ReviewFindingText{ID: "f-2", Severity: "minor", File: "internal/metrics/panel.go", Line: 40,
+	second := ReviewFindingText{ID: "f-2", Severity: "minor", File: "internal/metrics/panel.go", Line: 40, Class: FindingClassBehaviour,
 		Title: "count the row", Claim: "the row is skipped"}
 	// A line the bound can file whole, so the compaction runs in the same pass.
 	if err := f.reviews.AppendQueue(queueLine("gt-drained", f.work.Rig, ReviewFindingText{
-		ID: "f-3", Severity: "minor", File: "internal/cmd/note.go", Line: 30,
+		ID: "f-3", Severity: "minor", File: "internal/cmd/note.go", Line: 30, Class: FindingClassBehaviour,
 		Title: "swap the nil check", Claim: "the map is never nil"})); err != nil {
 		t.Fatal(err)
 	}
@@ -697,7 +697,7 @@ func TestReviewRecordWithoutFindingTextStillParses(t *testing.T) {
 
 // TestQueueKeepsTheClass: a held finding's class goes through the queue line and
 // reads back with it, and a line written before the chain carried a class reads
-// back empty, which files as behaviour (gt-iwyb13).
+// back empty, and files nothing unless it is behavior (gt-iwyb13, gt-wjtfzj).
 func TestQueueKeepsTheClass(t *testing.T) {
 	t.Parallel()
 	held := followupCandidates([]Finding{{ID: "f1", Severity: "minor", Path: "a.go", Title: "t", Detail: "d", Class: FindingClassTestStyle}})
@@ -885,7 +885,7 @@ func TestFollowupTouched(t *testing.T) {
 	})
 	t.Run("a landing's own finding is not marked", func(t *testing.T) {
 		var calls int
-		f := newFollowupFixture(t, 0.9, []Finding{{ID: "f-9", Severity: "minor", Path: path, Line: 12,
+		f := newFollowupFixture(t, 0.9, []Finding{{ID: "f-9", Severity: "minor", Path: path, Line: 12, Class: FindingClassBehaviour,
 			Title: "name the error", Detail: queuedClaim}})
 		f.lander.PathTouched = func(string, string, string) []string {
 			calls++
@@ -996,18 +996,20 @@ func TestQueueReplayFilesIntoTheBundle(t *testing.T) {
 	}
 }
 
-// TestQueueReplayOldLineIsBehaviour: a queue line written before om gave a class
-// carries findings with none, and replays as behaviour: it files a bead, where a
-// line whose findings are class comment is noted and files none (gt-bsyzhk).
-func TestQueueReplayOldLineIsBehaviour(t *testing.T) {
+// TestQueueReplayFilesOnlyBehavior: a queue line replays as a bead only when its
+// findings are class behavior. A line written before om gave a class carries
+// findings with none, and a line of class comment is a leftover too: replay
+// consumes both and files nothing (gt-bsyzhk, gt-wjtfzj).
+func TestQueueReplayFilesOnlyBehavior(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name        string
 		class       string
 		wantCreated int
 	}{
-		{"an old line with no class", "", 1},
-		{"a line of class comment", "comment", 0},
+		{"a line of class behavior", FindingClassBehaviour, 1},
+		{"an old line with no class", "", 0},
+		{"a line of class comment", FindingClassComment, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -1017,15 +1019,12 @@ func TestQueueReplayOldLineIsBehaviour(t *testing.T) {
 			if len(f.fake.created) != tc.wantCreated {
 				t.Errorf("created %d beads, want %d:\n%s", len(f.fake.created), tc.wantCreated, log)
 			}
-			// A queued comment-class line is a leftover: replay consumes it and
-			// writes no note, the note was written at the landing that raised the
-			// finding (followup.go: splitNoted at line 204 splits it off before it
-			// can be queued, AddComment at line 271 writes the note on that
-			// landing's own bead, and queuedCandidates at line 596 discards the
-			// noted ones). Asserting a note at replay would pin a double write.
-			if tc.class == "comment" {
+			// A line whose findings are not behavior is a leftover: replay consumes
+			// it and files nothing, and writes no note on the landing's bead, since
+			// the feed leaves no note for a finding it does not file (gt-wjtfzj).
+			if tc.wantCreated == 0 {
 				if queued, err := f.reviews.Queued(); err != nil || len(queued) != 0 {
-					t.Errorf("queue = %+v (%v), want the leftover comment line consumed", queued, err)
+					t.Errorf("queue = %+v (%v), want the leftover line consumed", queued, err)
 				}
 				if comments, err := f.bd.Comments("gt-held"); err != nil || len(comments) != 0 {
 					t.Errorf("comments on gt-held = %v (%v), want none written at replay", commentTexts(comments), err)

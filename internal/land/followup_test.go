@@ -88,8 +88,8 @@ var followupDay = time.Date(2026, 11, 21, 9, 0, 0, 0, time.UTC)
 
 func newFollowupFixture(t *testing.T, score float64, findings []Finding) *followupFixture {
 	t.Helper()
-	// The band's floor is the rig's own .om.json threshold at the landing's
-	// base, the bar the review was held to (gt-uhuw9).
+	// The rig's own .om.json threshold at the landing's base is the bar the review
+	// was held to (gt-uhuw9); the feed does not read it (gt-wjtfzj).
 	repo := baseRepo{omJSON: `{"threshold": 0.6}`}
 	bd := beadsfake.New(beadsfake.WithPrefix("gt"))
 	bd.Seed(
@@ -135,7 +135,7 @@ func majorFinding(title string) Finding {
 }
 
 func minorFinding(title string) Finding {
-	return Finding{ID: "2", Severity: "minor", Path: "internal/land/note.go", Line: 260, Title: title}
+	return Finding{ID: "2", Severity: "minor", Path: "internal/land/note.go", Line: 260, Title: title, Class: FindingClassBehaviour}
 }
 
 // minorAt is a minor finding in a named file, for the cases that split a
@@ -144,19 +144,20 @@ func minorAt(fpath string, line int, title string) Finding {
 	return Finding{ID: "3", Severity: "minor", Path: fpath, Line: line, Title: title, Class: FindingClassBehaviour}
 }
 
-// TestFollowupFeedHasNoUpperCap: a landing om approved at or above the rig's own
-// threshold earns a follow-up whatever it scored. The review stays strict
-// because every minor it raises is written down, not because a high score buys
-// silence (gt-4ty22).
-func TestFollowupFeedHasNoUpperCap(t *testing.T) {
+// TestFollowupFeedHasNoFloorOrCap: a landing om approved earns a follow-up
+// whatever it scored, below the rig's threshold as much as above it, since a
+// rework round can approve below the bar and its behavior minors are still
+// worth the bead (gt-wjtfzj). The review stays strict because every minor it
+// raises is written down, not because a high score buys silence (gt-4ty22).
+func TestFollowupFeedHasNoFloorOrCap(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		score float64
 		want  int
 	}{
-		{"below the rig's floor", 0.59, 0},
-		{"at the rig's floor", followupThreshold, 1},
+		{"an approval below the rig's threshold", 0.59, 1},
+		{"at the rig's threshold", followupThreshold, 1},
 		{"inside the band", 0.8, 1},
 		{"at the score the band used to stop at", 0.9, 1},
 		{"a landing approved at 0.93", 0.93, 1},
@@ -230,8 +231,9 @@ func TestFollowupFeedCommentsTheFiledBeadsOntoTheWorkBead(t *testing.T) {
 	}
 }
 
-// TestFeedNotesDocWordingAndFilesNothing: a comment minor files and queues nothing, and leaves one note (gt-u643bb).
-func TestFeedNotesDocWordingAndFilesNothing(t *testing.T) {
+// TestFeedFilesNoBeadOrNoteForACommentMinor: a comment minor files and queues
+// nothing, and leaves no note on the landing's bead (gt-wjtfzj).
+func TestFeedFilesNoBeadOrNoteForACommentMinor(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.8, []Finding{{ID: "3", Severity: "minor", Path: "internal/land/followup.go",
 		Line: 14, Title: "the doc wording repeats the function name", Class: FindingClassComment}})
@@ -243,58 +245,46 @@ func TestFeedNotesDocWordingAndFilesNothing(t *testing.T) {
 	if queued, err := f.reviews.Queued(); err != nil || len(queued) != 0 {
 		t.Fatalf("queue = %+v, %v; want the finding queued nowhere", queued, err)
 	}
-	comments, err := f.bd.Comments("gt-abc")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(comments) != 1 || !strings.Contains(comments[0].Text, "the doc wording repeats the function name") ||
-		!strings.Contains(comments[0].Text, "internal/land/followup.go:14, comment") {
-		t.Fatalf("comments on gt-abc = %v, want exactly one note naming the finding", commentTexts(comments))
+	if comments, err := f.bd.Comments("gt-abc"); err != nil || len(comments) != 0 {
+		t.Fatalf("comments on gt-abc = %v, %v; want no note", commentTexts(comments), err)
 	}
 }
 
-// TestFeedSplitsNotesFromBeads: one bead for the behaviour minor and one note
-// for the comment minor (gt-u643bb).
-func TestFeedSplitsNotesFromBeads(t *testing.T) {
+// TestFeedFilesOnlyABehaviorMinor: one minor finding per class, and only the
+// behavior one is filed. A minor of any other class leaves no note on the
+// landing's bead either (gt-wjtfzj).
+func TestFeedFilesOnlyABehaviorMinor(t *testing.T) {
 	t.Parallel()
-	f := newFollowupFixture(t, 0.8, []Finding{
-		{ID: "3", Severity: "minor", Path: "internal/land/followup.go", Line: 14, Title: "the doc wording repeats the function name", Class: FindingClassComment},
-		{ID: "2", Severity: "minor", Path: "internal/land/note.go", Line: 260, Title: "name the error", Class: FindingClassBehaviour},
-	})
-	log := f.run()
-	if len(f.fake.created) != 1 {
-		t.Fatalf("filed %d beads, want one for the behaviour finding:\n%s", len(f.fake.created), log)
-	}
-	spec := f.fake.created[0]
-	beadText := spec.Title + "\n" + spec.Body + "\n" + spec.Acceptance
-	if !strings.Contains(beadText, "name the error") || strings.Contains(beadText, "the doc wording repeats the function name") {
-		t.Errorf("the bead carries the wrong findings:\n%s", beadText)
-	}
-	comments, err := f.bd.Comments("gt-abc")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if text := strings.Join(commentTexts(comments), "\n"); strings.Count(text, "the doc wording repeats the function name") != 1 ||
-		!strings.Contains(text, "minor notes om raised on gt-abc") {
-		t.Errorf("comments = %v, want one note naming the comment finding", commentTexts(comments))
-	}
-}
-
-// TestFeedNotesWithoutAReviewsLog: a feed with no reviews log still leaves the
-// note, which needs no queue or de-duplication read (gt-u643bb).
-func TestFeedNotesWithoutAReviewsLog(t *testing.T) {
-	t.Parallel()
-	f := newFollowupFixture(t, 0.8, []Finding{{ID: "3", Severity: "minor", Path: "internal/land/followup.go", Line: 14, Title: "the doc wording repeats the function name", Class: FindingClassComment}})
-	f.lander.Reviews = nil
-	f.run()
-	if comments, err := f.bd.Comments("gt-abc"); err != nil || len(comments) != 1 ||
-		!strings.HasPrefix(strings.TrimSpace(comments[0].Text), "minor notes om raised on gt-abc") {
-		t.Fatalf("comments = %v, %v; want the one note", comments, err)
+	for _, tc := range []struct {
+		name, class string
+		wantFiled   int
+	}{
+		{"behavior", FindingClassBehaviour, 1},
+		{"comment", FindingClassComment, 0},
+		{"test_style", FindingClassTestStyle, 0},
+		{"no class", "", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFollowupFixture(t, 0.8, []Finding{{ID: "3", Severity: "minor", Path: "internal/land/note.go", Line: 260, Title: "name the error", Class: tc.class}})
+			log := f.run()
+			if len(f.fake.created) != tc.wantFiled {
+				t.Fatalf("filed %d beads for class %q, want %d:\n%s", len(f.fake.created), tc.class, tc.wantFiled, log)
+			}
+			comments, err := f.bd.Comments("gt-abc")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if text := strings.Join(commentTexts(comments), "\n"); strings.Contains(text, "minor notes om raised") {
+				t.Errorf("comments = %v, want no note for class %q", commentTexts(comments), tc.class)
+			}
+		})
 	}
 }
 
-// TestFollowupFeedQueueFilesNoBeadForANotedFinding: an old queue line files nothing for a noted finding (gt-u643bb).
-func TestFollowupFeedQueueFilesNoBeadForANotedFinding(t *testing.T) {
+// TestFollowupFeedQueueFilesNoBeadForANonBehaviorFinding: an old queue line of
+// a class other than behavior files no bead (gt-u643bb, gt-wjtfzj).
+func TestFollowupFeedQueueFilesNoBeadForANonBehaviorFinding(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.9, nil) // nothing of its own to file
 	held := queuedFinding
@@ -564,7 +554,7 @@ func TestFollowupAcceptanceStatesTheFix(t *testing.T) {
 	f := newFollowupFixture(t, 0.8, []Finding{
 		minorAt("internal/land/note.go", 230, "swap the nil check"),
 		minorAt("internal/land/note.go", 0, "name the error"),
-		{ID: "4", Severity: "minor", Path: "internal/land/note_test.go", Title: "document the hook"},
+		{ID: "4", Severity: "minor", Path: "internal/land/note_test.go", Title: "document the hook", Class: FindingClassBehaviour},
 	})
 	f.run()
 	if len(f.fake.created) != 1 {
@@ -586,7 +576,7 @@ func TestFollowupFiledAcceptanceFieldIsTheSectionBoxes(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.8, []Finding{
 		minorAt("internal/land/note.go", 230, "swap the nil check"),
-		{ID: "4", Severity: "minor", Path: "internal/land/note_test.go", Title: "document the hook"},
+		{ID: "4", Severity: "minor", Path: "internal/land/note_test.go", Title: "document the hook", Class: FindingClassBehaviour},
 	})
 	f.run()
 	if len(f.fake.created) != 1 {
@@ -1020,14 +1010,6 @@ func TestFollowupFeedFailuresAreLoggedAndDropped(t *testing.T) {
 			t.Errorf("log = %q, want the failed comment named", log)
 		}
 	})
-	t.Run("the note fails", func(t *testing.T) {
-		t.Parallel()
-		f := newFollowupFixture(t, 0.8, []Finding{{ID: "3", Severity: "minor", Path: "internal/land/followup.go", Line: 14, Title: "the doc wording repeats the function name", Class: FindingClassComment}})
-		f.lander.Beads = &commentBeads{Fake: f.bd, failComment: true}
-		if log := f.run(); len(f.fake.created) != 0 || !strings.Contains(log, "could not note the 1 finding on gt-abc") {
-			t.Fatalf("filed %d beads, log = %q; want no bead and the failed note named", len(f.fake.created), log)
-		}
-	})
 }
 
 // TestFollowupFeedIsOffWithoutABeadsSurface: the feed is off unless a rig's
@@ -1049,13 +1031,13 @@ func TestFollowupFeedIsOffWithoutABeadsSurface(t *testing.T) {
 func TestLandSurvivesAFollowupFeedFailure(t *testing.T) {
 	t.Parallel()
 	// The reviewer raises the finding the feed files on, at a score inside the
-	// band: below the top of it and above the rig's own floor of 0. It is a
-	// minor, because a major refuses the landing before the feed runs
+	// band: below the top of it. It is a minor, because a major refuses the
+	// landing before the feed runs
 	// (gt-oi4je), and the feed's own filters are not what this test is about.
 	withFindings := func(f *landFixture) {
 		f.review = &fakeReviewer{fn: func(string) (Verdict, error) {
 			return Verdict{Verdict: VerdictApprove, Score: 0.8,
-				Findings: []Finding{{ID: "1", Severity: "minor", Path: "b.txt", Line: 1, Title: "name the error"}}}, nil
+				Findings: []Finding{{ID: "1", Severity: "minor", Path: "b.txt", Line: 1, Title: "name the error", Class: FindingClassBehaviour}}}, nil
 		}}
 	}
 	control := newLandFixture(t)
@@ -1276,7 +1258,7 @@ func TestFollowupBodyNamesTheFileItsFixIsIn(t *testing.T) {
 		},
 		{
 			name:    "no key",
-			finding: Finding{ID: "4", Severity: "minor", Title: "name the error"},
+			finding: Finding{ID: "4", Severity: "minor", Title: "name the error", Class: FindingClassBehaviour},
 			edits:   "Only the files the findings name.",
 		},
 		{

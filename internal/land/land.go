@@ -199,9 +199,9 @@ type Lander struct {
 	Out          io.Writer
 	Now          func() time.Time
 	// Followups, when set, is the beads surface the post-landing follow-up
-	// feed files through: a landing om approved at or above the rig's bar gets
-	// shaped beads for the minor findings that were not worth blocking on, or a
-	// comment on the bead an earlier landing filed for one (gt-s01pn). Nil
+	// feed files through: a landing om approved gets shaped beads for the behavior
+	// minor findings that were not worth blocking on, or a comment on the bead an
+	// earlier landing filed for one (gt-s01pn, gt-wjtfzj). Nil
 	// means off, and off means nothing in the feed runs.
 	Followups FollowupBeads
 	// FollowupBackpressure is the open om-followup count at which the feed

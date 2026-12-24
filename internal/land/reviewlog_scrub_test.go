@@ -191,7 +191,7 @@ func TestReviewLogScrubHeldFindingTitleAndPath(t *testing.T) {
 	rawPath := "internal/land/" + scrubTestFamilies["slack"]
 	logf := &ReviewsFile{Path: filepath.Join(t.TempDir(), ReviewsFileName)}
 	queue := QueuedFollowup{Bead: "gt-x", Rig: "gastown", Findings: heldFindingTexts([]FollowupCandidate{{
-		ID: "f-1", Severity: omSeverityMinor, Path: rawPath, Title: rawTitle, Claim: "the key reaches the log",
+		ID: "f-1", Severity: omSeverityMinor, Path: rawPath, Title: rawTitle, Claim: "the key reaches the log", Class: FindingClassBehaviour,
 	}})}
 	if err := logf.AppendQueue(queue); err != nil {
 		t.Fatalf("AppendQueue: %v", err)
