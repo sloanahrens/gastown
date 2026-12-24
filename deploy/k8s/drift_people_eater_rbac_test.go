@@ -15,11 +15,15 @@ import (
 // NetworkPolicies, and nothing else.
 const peopleEaterRBACManifest = "drift-people-eater-rbac.yaml"
 
+// peopleEaterAPIVersion is the API version both documents must carry.
+const peopleEaterAPIVersion = "rbac.authorization.k8s.io/v1"
+
 // peopleEaterDoc is the part of each document the grant's checks read.
 type peopleEaterDoc struct {
-	Kind     string
-	Metadata map[string]string
-	Rules    []struct {
+	APIVersion string `yaml:"apiVersion"`
+	Kind       string
+	Metadata   map[string]string
+	Rules      []struct {
 		APIGroups     []string `yaml:"apiGroups"`
 		Resources     []string
 		ResourceNames []string `yaml:"resourceNames"`
@@ -58,10 +62,10 @@ func peopleEaterGranted(docs []peopleEaterDoc) bool {
 	slices.Sort(names)
 	const name = "gt-drift-reader-people-eater"
 	subject := map[string]string{"kind": "ServiceAccount", "name": driftDaemonSA, "namespace": driftDaemonNS}
-	return role.Kind == "Role" && role.Metadata["name"] == name && role.Metadata["namespace"] == driftDaemonNS &&
+	return role.APIVersion == peopleEaterAPIVersion && role.Kind == "Role" && role.Metadata["name"] == name && role.Metadata["namespace"] == driftDaemonNS &&
 		slices.Equal(rule.APIGroups, []string{"networking.k8s.io"}) && slices.Equal(rule.Resources, []string{"networkpolicies"}) &&
 		slices.Equal(names, []string{"people-eater", "people-eater-funnel"}) && slices.Equal(rule.Verbs, []string{"get"}) &&
-		bind.Kind == "RoleBinding" && bind.Metadata["name"] == name && bind.Metadata["namespace"] == driftDaemonNS &&
+		bind.APIVersion == peopleEaterAPIVersion && bind.Kind == "RoleBinding" && bind.Metadata["name"] == name && bind.Metadata["namespace"] == driftDaemonNS &&
 		bind.RoleRef["apiGroup"] == "rbac.authorization.k8s.io" && bind.RoleRef["kind"] == "Role" && bind.RoleRef["name"] == name &&
 		len(bind.Subjects) == 1 && maps.Equal(bind.Subjects[0], subject)
 }
@@ -88,6 +92,8 @@ func TestDriftPeopleEaterRBACIsOnlyTheGrant(t *testing.T) {
 		{"a wildcard API group", func(d []peopleEaterDoc) { d[0].Rules[0].APIGroups = []string{"*"} }},
 		{"a second rule", func(d []peopleEaterDoc) { d[0].Rules = append(d[0].Rules, d[0].Rules[0]) }},
 		{"a ClusterRole", func(d []peopleEaterDoc) { d[0].Kind = "ClusterRole" }},
+		{"a Role on another API version", func(d []peopleEaterDoc) { d[0].APIVersion = "rbac.authorization.k8s.io/v1beta1" }},
+		{"a RoleBinding on another API version", func(d []peopleEaterDoc) { d[1].APIVersion = "rbac.authorization.k8s.io/v1beta1" }},
 		{"a second subject", func(d []peopleEaterDoc) { d[1].Subjects = append(d[1].Subjects, d[1].Subjects[0]) }},
 		{"another subject", func(d []peopleEaterDoc) { d[1].Subjects[0]["name"] = "gt-update" }},
 	}

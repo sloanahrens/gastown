@@ -1,7 +1,7 @@
 # The drift compare's read of people-eater's two NetworkPolicies: get on those
-# names and nothing else, for the daemon in gt. Its own file, so the operator can
-# apply it alone: drift-rbac.yaml also holds gt-update-drift-reader, which must not
-# be applied. TestDriftPeopleEaterRBACIsOnlyTheGrant holds this file to that grant.
+# names and nothing else, for the daemon in gt. Its own file, because
+# drift-rbac.yaml also holds gt-update-drift-reader, which must not be applied.
+# TestDriftPeopleEaterRBACIsOnlyTheGrant holds this file to that grant.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
