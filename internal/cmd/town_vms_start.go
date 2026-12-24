@@ -70,6 +70,8 @@ the DNS of both VMs and the Mac's registry forward, and last start the gt-kind
 VM when colima lists it. A gt-kind VM that is not listed is left alone: devops
 jobhost up creates it.
 
+Last, the pods step scales deploy/daemon and deploy/dashboard back to one replica.
+
 Each step the run performed is printed as one line: the VM profile, the command
 and "ok" or its error. A failed step is recorded and the steps that can still
 run are still tried; the command exits 1 when any step failed.
@@ -95,10 +97,10 @@ Examples:
 	return cmd
 }
 
-// runTownVMsStart refuses in a pod, resolves home, runs vmstart.Start and
-// prints its report; the Start error is returned after the report, so the
-// caller exits 1 with the lines that show which step failed. A dry run prints
-// the step order and resolves no home, since it runs no command that reads one.
+// runTownVMsStart refuses in a pod, resolves home, runs vmstart.Start and then
+// vmstart.ScalePods even when Start failed, and prints both reports; the errors
+// are returned after them. A dry run prints the step order and resolves no
+// home, since it runs no command that reads one.
 func runTownVMsStart(cmd *cobra.Command, env townVMsStartEnv, flagHome string, dryRun bool) error {
 	if env.getenv(podEnv) != "" {
 		return fmt.Errorf("gt town vms start runs on the Mac, where colima exists, and this is a pod (%s is set); run it on the Mac instead, where the host command set runs: %s", podEnv, gtwrap.GTHostCommandList())
@@ -111,21 +113,25 @@ func runTownVMsStart(cmd *cobra.Command, env townVMsStartEnv, flagHome string, d
 		return err
 	}
 	report, startErr := vmstart.Start(cmd.Context(), env.runner, env.sleep, env.now, home)
-	_, writeErr := io.WriteString(cmd.OutOrStdout(), report.String())
+	pods, podsErr := vmstart.ScalePods(cmd.Context(), env.runner, env.sleep, home)
+	_, writeErr := io.WriteString(cmd.OutOrStdout(), report.String()+pods.String())
 	if writeErr != nil {
 		writeErr = fmt.Errorf("writing the start report: %w", writeErr)
 	}
-	return errors.Join(startErr, writeErr)
+	return errors.Join(startErr, podsErr, writeErr)
 }
 
 // printTownVMsStartOrder prints one line per step of vmstart.StartPlan(), in
-// the order Start runs them, so a printed order cannot disagree with the run
-// the dry run previews (gt-sp84je).
+// the order Start runs them, then the pods step ScalePods runs last, so a
+// printed order cannot disagree with the run the dry run previews (gt-sp84je).
 func printTownVMsStartOrder(out io.Writer) error {
 	for _, step := range vmstart.StartPlan() {
 		if _, err := fmt.Fprintln(out, step.Name); err != nil {
 			return fmt.Errorf("printing the start step order: %w", err)
 		}
+	}
+	if _, err := fmt.Fprintln(out, "pods"); err != nil {
+		return fmt.Errorf("printing the start step order: %w", err)
 	}
 	return nil
 }
