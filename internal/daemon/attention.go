@@ -955,6 +955,8 @@ func (s *attentionSources) collectors() []attentionCollector {
 		{kind: attention.KindDeployPairGoListDegraded, collect: s.collectPairGoListDegraded},
 		// The devops input list's gaps, from the same pass, with their own collector (gt-6yzk6r).
 		{kind: attention.KindDeployPairInputListGap, collect: s.collectPairInputListGap},
+		// The upstream warning from the same pass, with a collector of its own (gt-auieir).
+		{kind: attention.KindDeployPairUpstreamWarn, collect: s.collectPairUpstreamWarn},
 		{kind: attention.KindConfigEnvShadowed, collect: s.collectConfigEnvShadowed},
 		// The patrol config that does not load is raised beside the env item
 		// (gt-6frjqf).

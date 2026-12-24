@@ -23,7 +23,7 @@ func upstreamWarnHeld(prev []attention.Item, rig string) []attention.Item {
 // images build's log holds the preflight's warning about docker-mirror's recovery
 // source, and gone only when that log was read and lacks it. An empty listing keeps
 // a held item, and a read that fails keeps it and adds the unreadable item, so an
-// unread rig never looks clean. It has no caller until the collector lands.
+// unread rig never looks clean.
 func upstreamWarnItems(ctx context.Context, r pairReadyRig, prev []attention.Item) []attention.Item {
 	run, log, empty, err := newestImagesBuildLog(ctx, r, "for the upstream warning")
 	if err != nil {

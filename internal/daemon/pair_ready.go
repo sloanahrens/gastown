@@ -409,6 +409,7 @@ func (c *pairReadyCheck) run(ctx context.Context, townRoot string, now time.Time
 			}
 			out[r.Rig] = append(items, goListUnreadOnce(items, goListDegradedItems(ctx, r, pinAt, prev[r.Rig]))...)
 			out[r.Rig] = append(out[r.Rig], inputGapItems(ctx, r, prev[r.Rig])...)
+			out[r.Rig] = append(out[r.Rig], goListUnreadOnce(out[r.Rig], upstreamWarnItems(ctx, r, prev[r.Rig]))...)
 		}
 		carryFailedRuns(nextFailed, failed, out[r.Rig])
 	}
@@ -691,7 +692,7 @@ func goListUnreadOnce(scanned, streak []attention.Item) []attention.Item {
 // rig's own unreadable item is rebuilt beside these and is not one of them.
 func pairReadyKeptItem(it attention.Item) bool {
 	return pairReadyCommitItem(it.Kind) || it.Kind == attention.KindDeployPairGoListDegraded ||
-		it.Kind == attention.KindDeployPairInputListGap ||
+		it.Kind == attention.KindDeployPairInputListGap || it.Kind == attention.KindDeployPairUpstreamWarn ||
 		strings.HasPrefix(it.Key, pairReadySkewUnreadableKeyPrefix)
 }
 
@@ -1911,6 +1912,11 @@ func (s *attentionSources) collectPairGoListDegraded(context.Context) ([]attenti
 // finds, one per rig whose newest images build's log holds the guard's note (gt-6yzk6r).
 func (s *attentionSources) collectPairInputListGap(context.Context) ([]attention.Item, error) {
 	return s.pairReadyItemsOfKind(attention.KindDeployPairInputListGap), nil
+}
+
+// collectPairUpstreamWarn returns the held upstream-warning items the same read finds (gt-auieir).
+func (s *attentionSources) collectPairUpstreamWarn(context.Context) ([]attention.Item, error) {
+	return s.pairReadyItemsOfKind(attention.KindDeployPairUpstreamWarn), nil
 }
 
 // pairReadyItemsOfKind is the pair check's held items of one kind.
