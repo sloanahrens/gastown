@@ -31,6 +31,17 @@ const (
 	CloudCheckAppsPath = "ops/cloud-check.apps"
 )
 
+// DevopsPluginsPath is the devops plugin directory read at the devops pin;
+// DevopsPluginsName is the build-context directory it is staged in.
+const (
+	DevopsPluginsName = "devops-plugins"
+	DevopsPluginsPath = "ops/plugins"
+)
+
+// devopsPluginModes maps the git modes of a regular plugin file to the mode it is
+// staged with; any other mode is refused.
+var devopsPluginModes = map[string]os.FileMode{"100644": 0o644, "100755": 0o755}
+
 // releaseReporterVersionShape is the form of version run.sh accepts from
 // release-reporter: vMAJOR.MINOR.PATCH with an optional pre-release. run.sh is not
 // in this repo; BuildTools reads the binary's version against this pattern before
@@ -61,8 +72,9 @@ func hmLdflags(versionVar, commit string) string {
 }
 
 // BuildTools writes hm, devops-reporter, release-reporter and cloudcheck to
-// b.Out and returns their paths in that order, and stages the cloud check's app
-// list beside its binary. Each is built for linux/arm64 in a clean worktree of
+// b.Out and returns their paths in that order, stages the cloud check's app
+// list beside its binary, and stages the devops plugins under devops-plugins.
+// Each is built for linux/arm64 in a clean worktree of
 // its pinned commit, as BuildBinaries builds gt, bd and om: hm from HMSrc at
 // HMCommit, and the devops binaries from DevopsSrc at DevopsCommit. A source
 // with no checkout named is fetched from its pin into b.Out first, and the
@@ -145,6 +157,14 @@ func (b Builder) BuildTools(ctx context.Context) ([]string, error) {
 	if err := os.WriteFile(filepath.Join(stage, CloudCheckAppsName), apps, 0o644); err != nil { //nolint:gosec // the app list is public configuration, not a credential
 		return nil, fmt.Errorf("daemonimage: cannot stage %s: %w", CloudCheckAppsName, err)
 	}
+	// The plugin tree is data read from the same commit, as the app list is.
+	plugins, err := b.devopsPlugins(devopsSrc, devopsCommit)
+	if err != nil {
+		return nil, err
+	}
+	if err := b.stageDevopsPlugins(stage, plugins); err != nil {
+		return nil, err
+	}
 	paths := make([]string, 0, len(builds))
 	for _, build := range builds {
 		path := filepath.Join(b.Out, build.name)
@@ -156,7 +176,77 @@ func (b Builder) BuildTools(ctx context.Context) ([]string, error) {
 	if err := os.Rename(filepath.Join(stage, CloudCheckAppsName), filepath.Join(b.Out, CloudCheckAppsName)); err != nil {
 		return nil, fmt.Errorf("daemonimage: cannot move %s into %s: %w", CloudCheckAppsName, b.Out, err)
 	}
+	if err := os.Rename(filepath.Join(stage, DevopsPluginsName), filepath.Join(b.Out, DevopsPluginsName)); err != nil {
+		return nil, fmt.Errorf("daemonimage: cannot move %s into %s: %w", DevopsPluginsName, b.Out, err)
+	}
 	return paths, nil
+}
+
+// devopsPluginFile is one plugin file: its path under ops/plugins, mode and bytes.
+type devopsPluginFile struct {
+	rel  string
+	mode os.FileMode
+	body []byte
+}
+
+// devopsPlugins reads every file under ops/plugins at commit, listed and shown by
+// git. A tree with no file, or an entry that is not a regular file under the
+// directory, is refused.
+func (b Builder) devopsPlugins(src, commit string) ([]devopsPluginFile, error) {
+	listing, err := b.Git(src, "ls-tree", "-r", "-z", commit, "--", DevopsPluginsPath+"/")
+	if err != nil {
+		return nil, fmt.Errorf("daemonimage: cannot list %s at %s: %w", DevopsPluginsPath, commit, err)
+	}
+	var files []devopsPluginFile
+	for _, entry := range strings.Split(string(listing), "\x00") {
+		if entry == "" {
+			continue
+		}
+		meta, path, ok := strings.Cut(entry, "\t")
+		fields := strings.Fields(meta)
+		if !ok || len(fields) != 3 {
+			return nil, fmt.Errorf("daemonimage: cannot read the listing of %s at %s: entry %q", DevopsPluginsPath, commit, entry)
+		}
+		rel, inDir := strings.CutPrefix(path, DevopsPluginsPath+"/")
+		if !inDir {
+			return nil, fmt.Errorf("daemonimage: %s at %s lists %s, outside %s", DevopsPluginsPath, commit, path, DevopsPluginsPath)
+		}
+		mode, regular := devopsPluginModes[fields[0]]
+		if fields[1] != "blob" || !regular {
+			return nil, fmt.Errorf("daemonimage: %s at %s is a %s of mode %s, not a regular file the image can copy", path, commit, fields[1], fields[0])
+		}
+		body, err := b.Git(src, "show", commit+":"+path)
+		if err != nil {
+			return nil, fmt.Errorf("daemonimage: cannot read %s at %s: %w", path, commit, err)
+		}
+		files = append(files, devopsPluginFile{rel: rel, mode: mode, body: body})
+	}
+	if len(files) == 0 {
+		return nil, fmt.Errorf("daemonimage: no files under %s at %s: the image would carry no devops plugins", DevopsPluginsPath, commit)
+	}
+	return files, nil
+}
+
+// stageDevopsPlugins writes each file at its pinned mode and fixed modification
+// time. The mode is set after the write, which the umask would otherwise trim.
+func (b Builder) stageDevopsPlugins(stage string, files []devopsPluginFile) error {
+	ops := b.fileOps()
+	for _, f := range files {
+		path := filepath.Join(stage, DevopsPluginsName, f.rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return fmt.Errorf("daemonimage: cannot stage %s: %w", path, err)
+		}
+		if err := ops.writeFile(path, f.body, f.mode); err != nil {
+			return fmt.Errorf("daemonimage: cannot stage %s: %w", path, err)
+		}
+		if err := ops.chmod(path, f.mode); err != nil {
+			return fmt.Errorf("daemonimage: cannot set the mode of %s: %w", path, err)
+		}
+		if err := setPinnedInputMtime(ops, path); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // checkToolInputs refuses the inputs BuildTools cannot build from, before anything
@@ -297,5 +387,6 @@ func (b Builder) toolPlanLines(hmSrc, devopsSrc string) []string {
 		fmt.Sprintf("build cloudcheck: %s   (clean worktree of %s at %s)", cloud, devopsSrc, strings.TrimSpace(b.DevopsCommit)),
 		fmt.Sprintf("check release-reporter: go version -m %s   (refused unless vMAJOR.MINOR.PATCH[-pre])", filepath.Join(b.Out, "release-reporter")),
 		fmt.Sprintf("stage %s: git show %s:%s -> %s", CloudCheckAppsName, strings.TrimSpace(b.DevopsCommit), CloudCheckAppsPath, filepath.Join(b.Out, CloudCheckAppsName)),
+		fmt.Sprintf("stage %s: git ls-tree -r %s -- %s/, then git show each file -> %s", DevopsPluginsName, strings.TrimSpace(b.DevopsCommit), DevopsPluginsPath, filepath.Join(b.Out, DevopsPluginsName)),
 	}
 }

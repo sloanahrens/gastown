@@ -798,6 +798,7 @@ build release-reporter: go build -trimpath -ldflags -s -w -o <tmp>/out/release-r
 build cloudcheck: go build -trimpath -ldflags -s -w -o <tmp>/out/cloudcheck ./cmd/cloudcheck   (clean worktree of <tmp>/devops at 1234567890abcdef1234567890abcdef12345678)
 check release-reporter: go version -m <tmp>/out/release-reporter   (refused unless vMAJOR.MINOR.PATCH[-pre])
 stage cloud-check.apps: git show 1234567890abcdef1234567890abcdef12345678:ops/cloud-check.apps -> <tmp>/out/cloud-check.apps
+stage devops-plugins: git ls-tree -r 1234567890abcdef1234567890abcdef12345678 -- ops/plugins/, then git show each file -> <tmp>/out/devops-plugins
 build mango: docker --context desktop-linux run --rm --platform linux/arm64 -v mango_worktree:/src -v mango_stage:/out -w /src/go-api golang:1.27-bookworm sh -c apt-get update && apt-get install -y --no-install-recommends gcc g++ && CGO_ENABLED=1 GOOS=linux go build -trimpath -buildvcs=false -ldflags="-w -s" -o /out/mango ./cmd/mango   (clean worktree of <tmp>/mango at 2233445566778899aabbccddeeff001122334455)
 fetch claude: GET http://forgejo:3000/api/packages/bot-registry/generic/claude-cli/2.1.314/claude -> <tmp>/out/claude   (sha256 a66c0a8f5d0c87a439953d797985192bbcbaefbce2e0d7b2eaa8df30ef0f3ef2)
 fetch openshell: GET http://forgejo:3000/api/packages/bot-registry/generic/openshell/v0.1.12/openshell-aarch64-unknown-linux-musl.tar.gz -> <tmp>/out/openshell   (sha256 8eb74835466f39ca82d053462441680704b858410eacc42a9d5d9b735ea9f6bd)

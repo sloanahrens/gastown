@@ -181,12 +181,14 @@ type Builder struct {
 
 	// The fields below are test seams for the filesystem calls the plugin,
 	// mango and gateway moves and their rollbacks make, the write the gateway's
-	// policy file is staged with, and the fixed modification time a pinned
-	// input is given; nil means the os function of the same shape.
+	// policy file is staged with, the mode a staged devops plugin file is given,
+	// and the fixed modification time a pinned input is given; nil means the os
+	// function of the same shape.
 	rename    func(oldpath, newpath string) error
 	remove    func(path string) error
 	lstat     func(path string) (os.FileInfo, error)
 	writeFile func(name string, data []byte, perm os.FileMode) error
+	chmod     func(name string, mode os.FileMode) error
 	chtimes   func(name string, atime, mtime time.Time) error
 }
 
@@ -199,13 +201,14 @@ type fileOps struct {
 	remove    func(path string) error
 	lstat     func(path string) (os.FileInfo, error)
 	writeFile func(name string, data []byte, perm os.FileMode) error
+	chmod     func(name string, mode os.FileMode) error
 	chtimes   func(name string, atime, mtime time.Time) error
 }
 
 // fileOps returns b's filesystem, with the os functions filling any seam b
 // leaves nil.
 func (b Builder) fileOps() fileOps {
-	ops := fileOps{rename: os.Rename, remove: os.Remove, lstat: os.Lstat, writeFile: os.WriteFile, chtimes: os.Chtimes}
+	ops := fileOps{rename: os.Rename, remove: os.Remove, lstat: os.Lstat, writeFile: os.WriteFile, chmod: os.Chmod, chtimes: os.Chtimes}
 	if b.rename != nil {
 		ops.rename = b.rename
 	}
@@ -217,6 +220,9 @@ func (b Builder) fileOps() fileOps {
 	}
 	if b.writeFile != nil {
 		ops.writeFile = b.writeFile
+	}
+	if b.chmod != nil {
+		ops.chmod = b.chmod
 	}
 	if b.chtimes != nil {
 		ops.chtimes = b.chtimes
@@ -236,10 +242,10 @@ func (b Builder) fileOps() fileOps {
 // build time: it names no capability and no release.
 //
 // It covers the inputs this package stages: the claude CLI, the client tools,
-// ssh_known_hosts, and the binaries built from pins (bd, om, hm,
-// devops-reporter, release-reporter, cloudcheck). The binaries built from a
-// gastown commit (gt, gt-wrap, trackerd, trackerbackup), the plugins and the
-// mango files keep the time the build gave them. The image CI pushes is built
+// ssh_known_hosts, the devops plugins, and the binaries built from pins (bd, om,
+// hm, devops-reporter, release-reporter, cloudcheck). The binaries built from a
+// gastown commit (gt, gt-wrap, trackerd, trackerbackup), the gastown plugins and
+// the mango files keep the time the build gave them. The image CI pushes is built
 // by the images workflow, whose "build mango for the daemon image" step stages
 // mango too; that workflow needs its own fixed modification time for the files
 // it writes.

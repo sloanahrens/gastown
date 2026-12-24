@@ -2,15 +2,15 @@ package daemonimage
 
 // devopsInputPaths is what the daemon image builds from the devops repository:
 // the three commands, the packages they import, the cloud-check file staged
-// beside cloudcheck, and the module files. TestDevopsInputPaths enforces only
-// that the list holds the command packages and the cloud-check file that
-// tools.go names (devopsBuildPaths). The packages the commands import and the
-// module files are kept by hand: when cmd/reporter, cmd/release-reporter or
-// cmd/cloudcheck changes its imports, read them in the devops repository and
-// update this list (gt-f3rjtl).
+// beside cloudcheck, the plugin tree staged beside them, and the module files.
+// TestDevopsInputPaths enforces only that the list holds the command packages,
+// the cloud-check file and the plugin tree that tools.go names
+// (devopsBuildPaths). The packages the commands import and the module files are
+// kept by hand: when cmd/reporter, cmd/release-reporter or cmd/cloudcheck changes
+// its imports, read them in the devops repository and update this list (gt-f3rjtl).
 var devopsInputPaths = []string{
 	"cmd/reporter", "cmd/release-reporter", "cmd/cloudcheck", "apps", "internal/forgeowner", "internal/ledgerdb",
-	"internal/runnerlive", "pkg/appregistry", "pkg/manifest", "pkg/patrol", "pkg/releasebot", "ops/cloud-check.apps", "go.mod", "go.sum",
+	"internal/runnerlive", "pkg/appregistry", "pkg/manifest", "pkg/patrol", "pkg/releasebot", "ops/cloud-check.apps", "ops/plugins", "go.mod", "go.sum",
 }
 
 // PinInputPaths returns the repository paths the image builds the named pin
