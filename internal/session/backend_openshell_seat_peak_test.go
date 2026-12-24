@@ -212,18 +212,16 @@ func TestSeatPeakProductionBoundIsTheDefault(t *testing.T) {
 	fake := &sandbox.Fake{}
 	b, _ := opsBackend(t, fake, newSandboxProbe(t, true))
 	writeOpsRecord(t, b)
-	// The baseline is read before the call under test, so the bound measured
-	// from it holds the default plus whatever the end did before the read; the
-	// band below still tells the production default from a test's own value.
+	// The deadline is set between start and inside, so whatever the delete takes
+	// it lies within seatPeakTimeout of both: the production default, not a
+	// test's own value (gt-nyiu1v).
 	start := time.Now()
-	var bound time.Duration
+	var inside time.Time
+	var deadline time.Time
 	var bounded bool
 	b.seatPeak = func(ctx context.Context, _ string, _ SeatPeakExec, _ SandboxRecord, _ time.Time) error {
-		deadline, ok := ctx.Deadline()
-		bounded = ok
-		if ok {
-			bound = deadline.Sub(start)
-		}
+		inside = time.Now()
+		deadline, bounded = ctx.Deadline()
 		return nil
 	}
 
@@ -233,8 +231,14 @@ func TestSeatPeakProductionBoundIsTheDefault(t *testing.T) {
 	if !bounded {
 		t.Fatal("the read ran with no bound, want the production default")
 	}
-	if bound <= seatPeakTimeout/2 || bound >= 2*seatPeakTimeout {
-		t.Errorf("the read was bounded at %s, want the production default %s", bound, seatPeakTimeout)
+	if deadline.Before(start.Add(seatPeakTimeout)) {
+		t.Errorf("the read's deadline %s is before start plus %s = %s, want the production default", deadline, seatPeakTimeout, start.Add(seatPeakTimeout))
+	}
+	if deadline.After(inside.Add(seatPeakTimeout)) {
+		t.Errorf("the read's deadline %s is after inside plus %s = %s, want the production default", deadline, seatPeakTimeout, inside.Add(seatPeakTimeout))
+	}
+	if got := b.seatPeakBound(); got != seatPeakTimeout {
+		t.Errorf("seatPeakBound() = %s, want the production default %s", got, seatPeakTimeout)
 	}
 }
 
