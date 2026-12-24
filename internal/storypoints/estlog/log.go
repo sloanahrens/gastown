@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/steveyegge/gastown/internal/lock"
 )
 
 // ErrNoTownRoot reports a call with no town root, which names no log.
@@ -97,16 +99,14 @@ func Append(townRoot string, r Record) error {
 // a second writer keeps the lines the first wrote. Truncating would lose them.
 const appendFlags = os.O_WRONLY | os.O_APPEND | os.O_CREATE
 
-// logFS is the two filesystem calls an append makes: the directory the log
-// lives in, and the handle the line goes through. Production passes osLogFS; a
-// test passes an in-memory fake that sees the open flags, so every failure
-// branch runs without a disk and the append mode is still asserted.
+// logFS is the filesystem calls an append makes and the lock beside the log.
 type logFS interface {
 	// MkdirAll creates dir and the parents it needs.
 	MkdirAll(dir string, perm os.FileMode) error
 	// OpenAppend opens path with flags, which the caller chooses so a test can
 	// read back that it asked for append.
 	OpenAppend(path string, flags int) (io.WriteCloser, error)
+	Lock(path string) (func(), error)
 }
 
 // osLogFS is the host filesystem.
@@ -119,6 +119,8 @@ func (osLogFS) MkdirAll(dir string, perm os.FileMode) error { return os.MkdirAll
 func (osLogFS) OpenAppend(path string, flags int) (io.WriteCloser, error) {
 	return os.OpenFile(path, flags, 0o644)
 }
+
+func (osLogFS) Lock(path string) (func(), error) { return lock.FlockAcquire(path) }
 
 // appendRecord is Append through fsys, so a test can drive the directory, open,
 // write, short-write and close failures a healthy host does not offer.
@@ -135,6 +137,11 @@ func appendRecord(fsys logFS, townRoot string, r Record) error {
 	if err := fsys.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("storypoints/estlog: creating the directory for %s: %w", path, err)
 	}
+	unlock, err := fsys.Lock(path + ".lock")
+	if err != nil {
+		return fmt.Errorf("storypoints/estlog: locking %s: %w", path, err)
+	}
+	defer unlock()
 	f, err := fsys.OpenAppend(path, appendFlags)
 	if err != nil {
 		return fmt.Errorf("storypoints/estlog: opening %s: %w", path, err)
