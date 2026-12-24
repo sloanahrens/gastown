@@ -83,160 +83,108 @@ import (
 // This is recovery-focused: normal wake is handled by feed subscription (bd activity --follow).
 // The daemon is the safety net for dead sessions, GUPP violations, and orphaned work.
 type Daemon struct {
-	// gateRunLog is the last failed append to the gate-run log, which the
-	// gate-run-log attention item reads (gt-nwea8n).
+	// gateRunLog is the last failed append to the gate-run log (gt-nwea8n).
 	gateRunLog gateRunLogFailure
 
-	// outboxApply is the ended seats whose outbox apply failed, which the
-	// outbox-apply-failed attention item reads (gt-eduqxx).
+	// outboxApply holds the ended seats whose outbox apply failed (gt-eduqxx).
 	outboxApply outboxApplyFails
 
-	// heartbeatPanics is the newest recovered panic per heartbeat step, which
-	// the heartbeat-step-panic attention item reads for an hour (gt-2gtjpn).
+	// heartbeatPanics is the newest recovered panic per heartbeat step (gt-2gtjpn).
 	heartbeatPanics heartbeatPanicRecords
 
-	// overrunCursorBead is the first seat the last overrun pass's budget did not reach, whose
-	// bead the next pass starts its reads at; empty starts at the first seat (gt-va12ze). Only
-	// the overrun pass, one at a time, reads and writes it.
+	// overrunCursorBead is the seat the next overrun pass starts at; empty starts at the first.
+	// Only the overrun pass, one at a time, reads and writes it (gt-va12ze).
 	overrunCursorBead string
 
-	// sweepInClusterFn decides whether the sweep's kubectl steps use the pod's
-	// service account; nil reads this process (sweeprunner.HostInClusterWithoutContext).
-	// sweepInClusterLog logs that decision once (gt-2by0ke).
+	// sweepInClusterFn decides whether the sweep's kubectl steps use the pod's service account;
+	// nil reads this process. sweepInClusterLog logs that decision once (gt-2by0ke).
 	sweepInClusterFn  func(context string) bool
 	sweepInClusterLog logLatch
 
-	// crashSkipLog logs a polecat's "Skipping crash detection" reason once
-	// per state, not every heartbeat (gt tail noise).
+	// crashSkipLog logs a polecat's crash-detection skip reason once per state.
 	crashSkipLog logLatch
 
-	// seatShadowLog logs a seat's agentbead_shadow disagreement when it starts
-	// or changes, not once per patrol tick: each tick builds a fresh
-	// patrolScanHost, so the latch lives on the Daemon the host reads
-	// (gt-eyph71).
+	// seatShadowLog logs a seat's agentbead_shadow disagreement on change (gt-eyph71).
 	seatShadowLog logLatch
 
-	// promoteViaLog logs a rig's promote_via opt-out once, not on every
-	// verdict and tier-sweep call that builds its promoter (gt-mxa3op).
+	// promoteViaLog logs a rig's promote_via opt-out once (gt-mxa3op).
 	promoteViaLog logLatch
 
-	// rigGitLocks maps a rig name to that rig's lander lock (lander.WithGitLock), so a daemon
-	// write to the rig's shared bare repository runs beside the landing worker's git calls, not
-	// through them (gt-h6epz6). A zero sync.Map is ready to use.
+	// rigGitLocks maps a rig to its lander lock; daemon writes to the rig's bare repo hold it.
+	// A zero value is ready to use (gt-h6epz6).
 	rigGitLocks sync.Map
 
-	// redHoldUnread holds the rigs whose sweep record the last red hold step
-	// could not read, so an outage logs once, not every heartbeat (gt-583rx6).
+	// redHoldUnread names the rigs whose sweep record the red hold could not read (gt-583rx6).
 	redHoldUnread map[string]bool
 
-	// townStateNightlyLog logs the nightly town-state backup's off reason once
-	// per day, so a cycle that runs twice in one day (a request and the
-	// window) does not repeat it (gt-5dgbcy).
+	// townStateNightlyLog logs the nightly backup's off reason once per day (gt-5dgbcy).
 	townStateNightlyLog logLatch
 
-	// deprecatedMaintenanceLog logs the retired scheduled_maintenance keys
-	// once per distinct key set on every tick (gt-o5qf65).
+	// deprecatedMaintenanceLog logs retired scheduled_maintenance keys once per key set (gt-o5qf65).
 	deprecatedMaintenanceLog logLatch
 
 	// flagHeldLog logs a held maintenance flag's refusal (gt-y93ft9).
 	flagHeldLog logLatch
 
-	// townStateNightlyStep, when a test sets it, replaces the night's export so
-	// the wiring tests count the step's calls; production leaves it nil and the
-	// step runs maintenanceTownStateBackup (gt-i3880l).
+	// townStateNightlyStep replaces the night's town-state export in tests; nil runs the backup (gt-i3880l).
 	townStateNightlyStep func(root string, now time.Time) error
 
-	// omConfigRead, when a test sets it, replaces the rig .om.json read so the
-	// unit tier starts no git; nil reads the production bare repo (gt-qhk1ri).
+	// omConfigRead replaces the rig .om.json read in tests; nil reads the production bare repo (gt-qhk1ri).
 	omConfigRead func(rig string) ([]byte, error)
 
-	// sandboxRecordCursor is the name the last sandbox record pass ended on.
-	// The next pass starts after it, so the walk rotates over the records and
-	// survives records coming and going between ticks.
+	// sandboxRecordCursor is the name the last sandbox record pass ended on; the next starts after it.
 	sandboxRecordCursor string
 
-	// sandboxRequestEndedMarker asks a sandbox whether its ended marker is set
-	// for the sandbox CPU request step; nil asks the gateway (gt-y3lxve). A seam
-	// for the unit tier, which has no gateway to exec in.
+	// sandboxRequestEndedMarker reports a sandbox's ended marker; nil asks the gateway (gt-y3lxve).
 	sandboxRequestEndedMarker func(gateway, name string) (bool, error)
-	// sandboxRequestLowered remembers the seats whose pod CPU request the
-	// request step has lowered, so a later heartbeat does not lower them again
-	// (gt-y3lxve).
+	// sandboxRequestLowered holds the seats whose pod CPU request was lowered (gt-y3lxve).
 	sandboxRequestLowered map[string]bool
-	// sandboxRequestRefused remembers the seats refused for a name no retry can fix (gt-dg31ij).
+	// sandboxRequestRefused holds the seats refused for a name no retry can fix (gt-dg31ij).
 	sandboxRequestRefused map[string]bool
-	// podOOMRead remembers the kills whose pod row was written (gt-locdrl).
+	// podOOMRead holds the kills whose pod row was written (gt-locdrl).
 	podOOMRead map[podOOMKey]bool
 
-	// movedOnCursor is the rig/name of the last kept record the moved-on pass
-	// read, so the next tick starts after it and a kept record cannot spend
-	// every tick's budget.
+	// movedOnCursor is the rig/name the last moved-on pass read; the next tick starts after it.
 	movedOnCursor string
 
-	// keptDropCursor is the rig/name the last kept-record drop pass ended on, so
-	// the next pass starts after it and a bounded pass cannot starve a record.
+	// keptDropCursor is the rig/name the last drop pass ended on; the next pass starts after it.
 	keptDropCursor string
-	// keptDropLogged is the last keep message logged for each kept record the
-	// drop pass left, so an unchanged keep is logged once and not on every tick.
+	// keptDropLogged is the last keep message logged per kept record, so an unchanged keep logs once.
 	keptDropLogged map[string]string
 
-	// gatewayTallies counts, per kept sandbox seat, the patrol ticks its gateway
-	// has stayed silent, in memory so the alarm does not depend on the kept
-	// record being written (sandbox_gateway_retry.go, gt-7h38pd).
+	// gatewayTallies counts each kept sandbox seat's silent patrol ticks, in memory (gt-7h38pd).
 	gatewayTalliesMu sync.Mutex
 	gatewayTallies   map[string]gatewayTally
 
-	// hb is the heartbeat in flight: its step and the lock between an
-	// abandoned heartbeat and shutdown (heartbeat_signal.go, gt-lbqgz).
+	// hb is the heartbeat in flight: its step and the lock shutdown takes against it (gt-lbqgz).
 	// hbGrace overrides heartbeatSignalGrace in tests.
 	hb      heartbeatRun
 	hbGrace time.Duration
-	// draining is set by a SIGTERM drain (shutdown_drain.go): no spec-dispatch
-	// tick or tier sweep starts while the landing pass in flight finishes.
-	// drainBound and onDrainHold are test seams on the drain (drainBound
-	// overrides ShutdownDrainBound; onDrainHold runs once the hold is taken and
-	// the in-flight counts are read).
+	// draining is set by a SIGTERM drain: no spec-dispatch tick or tier sweep starts until the
+	// landing pass in flight finishes. drainBound and onDrainHold are test seams.
 	draining    atomic.Bool
 	drainBound  time.Duration
 	drainPoll   time.Duration
 	onDrainHold func()
-	// attention is the background attention tick (attention_background.go,
-	// gt-zszj0).
+	// attention is the background attention tick (gt-zszj0).
 	attention attentionRun
-	// bookQueues are the rigs' deferred-bookkeeping queues (landing_bookqueue.go),
-	// keyed by queue so rebuilding a rig's worker keeps an older busy one: shutdown
-	// waits for each, so the exit does not kill a job mid-record (gt-yzgory).
-	// bookQueueBound and bookQueueWaitFn are test seams (the bound, and a hook that
-	// must not block, run once the wait has begun).
+	// bookQueues are the rigs' deferred-bookkeeping queues, keyed by queue so a rebuilt worker keeps an older busy one; shutdown waits for each (gt-yzgory).
+	// bookQueueBound and bookQueueWaitFn are test seams; the hook must not block.
 	bookQueuesMu    sync.Mutex
 	bookQueues      map[*landworker.BookQueue]string
 	bookQueueBound  time.Duration
 	bookQueueWaitFn func()
-	// sweepSmoke is the start-time smoke launch goroutine (tier_sweep_smoke.go),
-	// so a wait can join it (gt-fgglou). sweepSmokeWait and sweepSmokeWaitBegun
-	// are test seams (the bound, and a hook that must not block, run once the
-	// wait has begun).
+	// sweepSmoke is the smoke launch goroutine a wait can join (gt-fgglou).
 	sweepSmoke          sync.WaitGroup
 	sweepSmokeWait      time.Duration
 	sweepSmokeWaitBegun func()
-	// reviewPoolEnv is the environment the review-pool wiring reads om's config
-	// location through (landing_review_pool.go). The zero value is production:
-	// os.LookupEnv, os.UserHomeDir and os.Stat. A unit test sets it so om's
-	// config file is the test's own (gt-lmflya).
+	// reviewPoolEnv is the environment om's config is read through; zero is production (gt-lmflya).
 	reviewPoolEnv reviewPoolEnv
-	// bootGate is the boot standby (boot_gate.go, gt-niooz0): the poller's last
-	// answer, which standbyReason reads. New builds it from the real probe set;
-	// a daemon built without one (a test that does not set it) reads healthy.
+	// bootGate is the boot standby's last answer; a daemon built without one reads healthy (gt-niooz0).
 	bootGate *bootGate
-	// keptEventsMu serializes appends to the town dashboard events file, so each
-	// keepEvents call folds onto the file the one before it left rather than
-	// writing back a stale read that drops the other's alert (kept_events.go,
-	// gt-t82cc5).
+	// keptEventsMu serializes appends to the town dashboard events file (gt-t82cc5).
 	keptEventsMu sync.Mutex
-	// alerter turns the attention transitions into the wake alerts keepEvents
-	// keeps (attentionTick, gt-n3lyiq). It is created on the first tick that
-	// needs it, so a daemon built as a literal needs no setup; only the tick
-	// goroutine reads or writes it.
+	// alerter builds the wake alerts keepEvents keeps; only the tick goroutine uses it (gt-n3lyiq).
 	alerter *dashboard.Alerter
 
 	config       *Config
@@ -247,53 +195,33 @@ type Daemon struct {
 	cancel       context.CancelFunc
 	doltServer   *DoltServerManager
 
-	// patrolMu guards patrolConfig and patrolFailure, which the patrol-config
-	// heartbeat step swaps on an edit (patrol_reload.go). Readers take the
-	// config through patrol(), never the field.
+	// patrolMu guards patrolConfig and patrolFailure, which the patrol-config step swaps on an edit.
+	// Read the config through patrol(), not the field (patrol_reload.go).
 	patrolMu      sync.RWMutex
 	patrolFailure *patrolLoadFailure
-	// patrolStamp is what the patrol config's files looked like when they were
-	// last read. Heartbeat goroutine only, and New.
+	// patrolStamp is the patrol config files' state when last read; heartbeat goroutine only, and New.
 	patrolStamp patrolStamp
-	// onPatrolRead is a test seam: it runs after each patrol() read, outside
-	// the lock, so a test can swap the config between a reader's check and its
-	// next read.
+	// onPatrolRead is a test seam, run outside the lock after each patrol() read.
 	onPatrolRead    func()
 	tickerCadenceMu sync.Mutex
 	tickerCadence   map[string]time.Duration
 
-	// disabledPatrols is loaded from town settings (disabled_patrols field).
-	// Provides a simple way to disable individual patrol dogs without editing
-	// the daemon patrol config (settings/config.json's "daemon" section; the
-	// legacy mayor/daemon.json on a town gt config migrate has not moved).
-	// Checked by
-	// isPatrolActive alongside patrolConfig.
+	// disabledPatrols is loaded from town settings (disabled_patrols), checked beside patrolConfig.
 	disabledPatrols map[string]bool
 
-	// updateStarter starts the prepared update command and returns the wait
-	// that reaps it; nil starts the command and waits with exec's own Start
-	// and Wait. A test injects one to prove the reap runs on its own goroutine
-	// (update_trigger.go).
+	// updateStarter starts the update command and returns the wait that reaps it; nil execs it.
 	updateStarter updateProcessStarter
-	// updateRemoteRun runs the git command that reads main's tip from origin
-	// for the failed-run hold; nil is update.ExecRun. A test answers it so no
-	// test reaches a remote (update_trigger.go).
+	// updateRemoteRun reads main's tip from origin for the failed-run hold; nil is update.ExecRun.
 	updateRemoteRun update.RunFunc
-	// updateTrigger is the update block's own state: the launch seam (New wires
-	// it to (*Daemon).launchUpdate; a test replaces it), the launch and refusal
-	// clocks, and the last settings error logged.
+	// updateTrigger is the update block's own state: launch seam, clocks, last settings error.
 	updateTrigger updateTriggerState
-	// updateJob creates the roll's Job in the cluster when the daemon runs as a
-	// pod (update_job.go). New wires the kubectl client; nil refuses a launch.
+	// updateJob creates the roll's Job when the daemon runs as a pod; nil refuses a launch.
 	updateJob updateJobClient
-	// updateJobEncode writes the rendered Job; nil is updatejob.YAML. A test
-	// injects a failing encoder to drive the encode refusal.
+	// updateJobEncode writes the rendered Job; nil is updatejob.YAML.
 	updateJobEncode updateJobEncoder
-	// updateAlerts is the update job's alert latch (update_alerts.go): the
-	// keys this daemon run has raised and not yet cleared.
+	// updateAlerts is the update job's alert latch: keys raised and not yet cleared.
 	updateAlerts updateAlertLatch
-	// rollMaintMu guards rollMaint, the pod's pre-roll maintenance outcome
-	// (update_maintenance_before_roll.go), and rollMaintSet; the attention item reads them (gt-b3dag7).
+	// rollMaintMu guards rollMaint and rollMaintSet, the pod's pre-roll maintenance outcome.
 	rollMaintMu  sync.Mutex
 	rollMaint    update.MaintenanceOutcome
 	rollMaintSet bool
@@ -302,257 +230,166 @@ type Daemon struct {
 	deathsMu     sync.Mutex
 	recentDeaths []sessionDeath
 
-	// PATCH-006: Resolved binary paths to avoid PATH issues in subprocesses.
+	// gtPath and bdPath are resolved binary paths, so subprocesses do not depend on PATH.
 	gtPath string
 	bdPath string
 
-	// notifier sends mail, nudges and escalations; nil means gt run as the
-	// daemon (see notify()).
+	// notifier sends mail, nudges and escalations; nil runs gt as the daemon.
 	notifier notify.Notifier
 
-	// escalationCloseRefresh rewrites a live idle seat's TASK.md before its close nudge (gt-qgqtwt); nil writes nothing, and only New sets it.
+	// escalationCloseRefresh rewrites a live seat's TASK.md before its close nudge; nil writes nothing (gt-qgqtwt).
 	escalationCloseRefresh func(rig, name, beadID string) (session.SandboxTaskRefreshResult, error)
 
-	// clock times the daemon's own waits (see clk()); nil is the real clock.
+	// clock times the daemon's own waits; nil is the real clock.
 	clock clockwork.Clock
 
-	// execCmd runs the gt, bd and helper subprocesses the daemon builds (see
-	// runCmd); nil runs them for real. Tests set it to a fakeCLI.
+	// execCmd runs the subprocesses the daemon builds; nil runs them for real.
 	execCmd cmdRunFunc
 
-	// pluginRuns is the plugin run ledger dispatchPlugins reads cooldown gates
-	// from and records runs to; nil reads the town's beads database
-	// (plugin.NewRecorder). Tests set it to count a tick's ledger reads
-	// (gt-3bqfy).
+	// pluginRuns is the plugin run ledger; nil reads the town's beads database (gt-3bqfy).
 	pluginRuns pluginRunSource
 
-	// cloudReportsDir names the cloud patrol's reports directory the
-	// cloud-check plugin's failure key reads finding ids from; nil reads
-	// config.CloudReportsDir. Tests inject a fixture directory (gt-ggd75).
+	// cloudReportsDir names the cloud reports directory; nil reads config.CloudReportsDir (gt-ggd75).
 	cloudReportsDir func() string
 
-	// cloudDSN is what the cloud-check run remembers of the Postgres ledger's
-	// DSN file: its empty-file attention item and the hour's log hold (see
-	// checkCloudDSN).
+	// cloudDSN watches the Postgres DSN file: its empty-file state and the hour's log hold.
 	cloudDSN cloudDSNWatch
 
-	// getenv reads the environment the start names its owner from
-	// (DetectSelf) and the gateway URL the pod roll's Job is given; nil reads the
-	// process environment. Tests set it so a start and a launch run under an
-	// environment fixture.
+	// getenv reads the environment DetectSelf and the pod roll read; nil reads the process environment.
 	getenv func(string) string
 
-	// lookupHost resolves the gateway host name a pod roll's Job is given (see
-	// gatewayURLForJob); nil is net.DefaultResolver. The lookup is bounded by
-	// updateJobLookupTimeout. Tests set it so no test reaches a resolver.
+	// lookupHost resolves the gateway host a pod roll's Job is given; nil is net.DefaultResolver.
 	lookupHost lookupHostName
 
-	// hostname names the host a manual owner's id carries (see
-	// hostnameOrOS); nil reads os.Hostname. Tests set it to drive the failed
-	// read, which refuses a manual start.
+	// hostname names the host a manual owner's id carries; nil reads os.Hostname.
 	hostname func() (string, error)
 
-	// ownerProbe reads whether the owner a state.json records is running (see
-	// guardStartup); nil reads docker, launchd and systemd for real. Tests set
-	// it so a start never runs a supervisor command.
+	// ownerProbe reads whether the recorded owner runs; nil reads docker, launchd and systemd.
 	ownerProbe OwnerProbe
 
-	// logPreexisted is whether daemon.log existed before New wrote to it. New
-	// logs the patrol config and PATH before Run starts, so the startup guard
-	// reads this snapshot rather than the file's presence (gt-qpeei.27).
+	// logPreexisted is whether daemon.log existed before New wrote to it; the startup guard reads this, not the file (gt-qpeei.27).
 	logPreexisted bool
 
-	// owner is what started this daemon (DetectSelf), named once at the start
-	// and stamped onto every state this process saves (see saveState), so no
-	// writer drops it. nil before the start names it.
+	// owner is what started this daemon, named once at the start and stamped on every saved state; nil before then.
 	owner *Owner
 
-	// cpuIdleFn replaces the production read of the host's CPU idle percent
-	// in checkPressure (pressure.go); nil runs top. It returns an error for a
-	// reading that could not be taken.
+	// cpuIdleFn replaces the host CPU idle read in checkPressure; nil runs top.
 	cpuIdleFn func() (float64, error)
 
-	// hostTop replaces the top probe hostCPUIdle samples and parses; nil runs
-	// top on the host. A test injects a canned sample so its outcome does not
-	// depend on the host's load (gt-fbf5n).
+	// hostTop replaces the top probe hostCPUIdle parses; nil runs top on the host (gt-fbf5n).
 	hostTop func(context.Context) ([]byte, error)
 
-	// loadSample replaces the one-minute load the load-history step reads; nil
-	// reads hoststat.SampleLoad on the host. A test injects a fixed reading so
-	// the history it writes does not depend on the host's load (gt-63actu).
+	// loadSample replaces the one-minute load read; nil reads hoststat.SampleLoad (gt-63actu).
 	loadSample func(context.Context) *float64
 
-	// pressureScaleWarn makes checkPressure warn once that the configured
-	// CPU threshold is past the 1.0 a busy share can reach.
+	// pressureScaleWarn makes checkPressure warn once the threshold passes the 1.0 a busy share reaches.
 	pressureScaleWarn sync.Once
 
-	// openWorkBeads opens the beads client the daemon's work-bead reads go
-	// through, given bd's whole environment (see workBeads) and the deadline
-	// for one read; nil is bd at bdPath run from the town root. Tests answer
-	// from a beadsfake.
+	// openWorkBeads opens the beads client for work-bead reads; nil is bd at bdPath.
 	openWorkBeads func(env []string, timeout time.Duration) workBeadReader
 
-	// releaseQuestionHold removes the question-held label from one bead in the
-	// bead's own database; nil writes it through beads.New (gt-oel22l).
+	// releaseQuestionHold removes the question-held label from one bead; nil writes it through beads.New (gt-oel22l).
 	releaseQuestionHold func(id string) error
 
-	// openRecoveryBeads opens the agent-bead client the crash path's stale
-	// hook reap reads and resets (see patrolScanHost.recoveryBeads); nil is
-	// the routed bd. Tests answer from a beadsfake.
+	// openRecoveryBeads opens the agent-bead client the crash path reads; nil is the routed bd.
 	openRecoveryBeads func(env []string) beads.Client
 
-	// openUsageRecords opens the town's usage_records store the seat-end and
-	// om-review writers file each record's row in (see usageRecords). It has no
-	// default: nil opens nothing, so a daemon a test builds reaches no database
-	// and its writers report the row not written. New wires bd against the town
-	// database; tests answer from a beadsfake.
+	// openUsageRecords opens the usage_records store the writers file rows in; nil opens nothing.
+	// New wires bd against the town database.
 	openUsageRecords func() usageRecordStore
 
-	// openOverrunBeads opens the store the overrun stop's ownership re-check
-	// reads the stopped seat's bead through (overrunStopSeams); nil is the
-	// routed bd. Tests answer from a beadsfake.
+	// openOverrunBeads opens the store the overrun ownership re-check reads; nil is the routed bd.
 	openOverrunBeads func() overrunHandBackStore
 
-	// readSandboxRecord reads the sandbox record of a session (see
-	// readSandboxRecordFor); nil reads session.ReadSandboxRecord. Tests
-	// inject a counting reader so a step that reads the record twice fails.
+	// readSandboxRecord reads a session's sandbox record; nil reads session.ReadSandboxRecord.
 	readSandboxRecord func(townRoot, session string) (session.SandboxRecord, bool, error)
 
-	// sandboxOutboxResultPresent answers whether a sandbox seat's outbox holds
-	// the result it left; nil is session.SandboxOutboxResultPresent.
+	// sandboxOutboxResultPresent reports a sandbox seat's outbox result; nil is session.SandboxOutboxResultPresent.
 	sandboxOutboxResultPresent func(gateway, name string) (bool, error)
 
 	// sandboxOutboxMoveAside moves a sandbox seat's leftover outbox aside; nil is session.SandboxOutboxMoveAside.
 	sandboxOutboxMoveAside func(gateway, name, tag string) error
 
-	// sandboxGitRunnerFn builds the in-sandbox git runner the overrun stop saves
-	// a sandbox seat's work through (see sandboxGitRunnerFor); nil is
-	// session.SandboxGitRunner. Tests hand it a scripted runner.
+	// sandboxGitRunnerFn builds the in-sandbox git runner that saves work; nil is session.SandboxGitRunner.
 	sandboxGitRunnerFn func(townRoot string, rec session.SandboxRecord) (func(dir string, args ...string) ([]byte, error), error)
 
-	// sandboxStreamCutFn answers whether a sandbox seat's newest transcript ends
-	// in a cut stream (see sandboxStreamCutFor); nil asks the sandbox backend.
-	// Tests answer from a fake.
+	// sandboxStreamCutFn reports whether a seat's newest transcript ends in a cut stream; nil asks the backend.
 	sandboxStreamCutFn func(townRoot string, rec session.SandboxRecord) (bool, error)
 
-	// sandboxStreamCutAtFn answers whether a sandbox seat's newest transcript
-	// ends in a cut stream and when that cut was written (see
-	// sandboxStreamCutAtFor); nil asks the sandbox backend. Tests answer from a fake.
+	// sandboxStreamCutAtFn is sandboxStreamCutFn plus when the cut was written; nil asks the backend.
 	sandboxStreamCutAtFn func(townRoot string, rec session.SandboxRecord) (bool, time.Time, error)
 
-	// sandboxExists asks a gateway whether it has a sandbox of that name (see
-	// patrolScanHost.sandboxStillExists); nil asks the real gateway. Tests
-	// answer from a stub.
+	// sandboxExists asks a gateway whether it has a sandbox of that name; nil is the real gateway.
 	sandboxExists func(gateway, name string) (bool, error)
 
-	// patrolScanGateRunner is one database's `bd gate check --type=<gateType>`
-	// for the daemon's own patrol_scan tick (see runPatrolScan); nil means the
-	// real `bd gate check`. A seam for the unit tier, which cannot start bd.
+	// patrolScanGateRunner runs one database's bd gate check for patrol_scan; nil runs the real one.
 	patrolScanGateRunner func(rig, gateType string) (string, error)
 
-	// schedulerDeps are the collaborators scheduled dispatch runs on (the
-	// sling and the polecat-capacity probe, both in package cmd). Set through
-	// SetSchedulerDeps; empty means this daemon does not dispatch.
+	// schedulerDeps are the collaborators scheduled dispatch runs on; empty means no dispatch.
 	schedulerDeps schedulerrun.Deps
 
-	// schedulerPass runs one scheduled-dispatch pass; nil means
-	// schedulerrun.Run. Tests replace it to drive a report without a store
-	// (gt-5jgv7r).
+	// schedulerPass runs one scheduled-dispatch pass; nil means schedulerrun.Run.
 	schedulerPass func(ctx context.Context, opts schedulerrun.Options, deps schedulerrun.Deps) (schedulerrun.Report, error)
 
-	// schedulerStore is the stores the last scheduled-dispatch pass skipped,
-	// the record the attention collector reads. The dispatch heartbeat and the
-	// attention tick share it, so it is built once under schedulerStoreMu.
+	// schedulerStore holds the stores the last pass skipped, which the attention collector reads.
+	// Built once under schedulerStoreMu, which the heartbeat and the attention tick share.
 	schedulerStore   *schedulerStoreCollector
 	schedulerStoreMu sync.Mutex
 
-	// specSplitDeps are the collaborators the spec_split step runs on. The
-	// apply lives in package cmd, which starts this daemon, so it arrives
-	// through SetSpecSplitDeps rather than the daemon reaching back for it
-	// (gt-tal4li). A test also replaces the candidate reader here.
+	// specSplitDeps are the collaborators spec_split runs on; set through SetSpecSplitDeps (gt-tal4li).
 	specSplitDeps SpecSplitDeps
 
-	// lastTownHealth is the previous health report, the baseline for the
-	// heartbeat advance check. Heartbeat goroutine only.
+	// lastTownHealth is the previous health report, the heartbeat's advance baseline. Heartbeat goroutine only.
 	lastTownHealth *townhealth.Report
 
-	// ticksUnknown are the patrols whose tick the previous health read found
-	// UNKNOWN, so the tick log carries one line per change rather than one per
-	// heartbeat (townhealth.go, gt-gg176y). Heartbeat goroutine only.
+	// ticksUnknown are the patrols the previous health read found UNKNOWN (gt-gg176y). Heartbeat goroutine only.
 	ticksUnknown map[string]bool
 
-	// lastAttention is the previous attention tick: the queue state it wrote
-	// and the rejection-note cache (see attentionCache). Heartbeat goroutine
-	// only.
+	// lastAttention is the previous attention tick's queue state and cache. Heartbeat goroutine only.
 	lastAttention *attentionCache
 
-	// idleUnderHoldEscalatedMu guards the idle-under-hold escalation state, so
-	// one continuous hold escalates once per oldest-reason start and a later
-	// tick sends nothing more (gt-mgaetw). idleUnderHoldEscalated holds the
-	// sent keys; the key itself is derived from the hold record each tick.
+	// idleUnderHoldEscalatedMu guards idleUnderHoldEscalated; one hold escalates once per start (gt-mgaetw).
 	idleUnderHoldEscalatedMu sync.Mutex
 	idleUnderHoldEscalated   map[string]bool
 
-	// clusterDriftCache keeps the drift collector's last answer across
-	// attention ticks, which rebuild their sources each heartbeat, so the
-	// compare runs once per clusterDriftInterval (cluster_drift_cache.go,
-	// gt-menvlj).
+	// clusterDriftCache keeps the drift compare's last answer across attention ticks, so the compare runs once per interval (gt-menvlj).
 	clusterDriftCache clusterDriftCache
-	// clusterDriftCompare is the drift collector's compare, injected so it
-	// reads no cluster. New wires the real one (gt-v49mtr); a daemon a test
-	// builds without that step keeps the unreadable answer for a nil compare
-	// (gt-menvlj).
+	// clusterDriftCompare is the drift compare, injected so it reads no cluster; nil keeps the unreadable answer (gt-v49mtr).
 	clusterDriftCompare func(ctx context.Context) (clusterDriftResult, error)
-	// clusterDriftRunMem is the drift patrol's last-run time as this process
-	// recorded it, written by each real compare run (gt-djod2x).
+	// clusterDriftRunMem is the drift patrol's last-run time as this process recorded it (gt-djod2x).
 	clusterDriftRunMem patrolLastRunMemory
 
-	// seatUnreachable is the polecat-health pass's outage tracker, and the
-	// items the attention tick's collector reads from it
-	// (seat_unreachable_patrol.go, gt-q6hafz). The pass and the collector run
-	// on different goroutines, so the watch takes its own lock.
+	// seatUnreachable is the polecat-health outage tracker, read by the attention collector (gt-q6hafz).
+	// The pass and the collector run on different goroutines; the watch takes its own lock.
 	seatUnreachable seatUnreachableWatch
 
-	// controlNodes holds the control cluster's node names between attention
-	// ticks, for controlNodeNameReuse (see controlNodeNames). Readings are never
-	// held here.
+	// controlNodes holds the control cluster's node names between attention ticks.
 	controlNodes controlNodeNames
 
-	// hostProbes replaces the production reads of the attention host
-	// collectors (attention_host.go); nil is production.
+	// hostProbes replaces the production attention host collectors' reads; nil is production.
 	hostProbes hostProbes
-	// forgejoBaseURL replaces the production townForgejoBaseURL source of the
-	// attention host collectors; nil is production. Tests set it so an
-	// attentionSources built over a daemon never reads a rig's settings.
+	// forgejoBaseURL replaces the production Forgejo base URL source; nil is production.
 	forgejoBaseURL func() (string, error)
 
-	// deployW is the deploy watch (deploy_watch.go), stored once it starts.
-	// Its collector runs on the heartbeat goroutine and the watch itself on
-	// its own, so the pointer is what they share. deployWatchMu guards the
-	// start, which a town that cannot build a watch at first is allowed to
-	// retry; deployWatchHold is the reason it last could not, logged once.
+	// deployW is the deploy watch, stored once it starts; the heartbeat collector and the watch share it.
+	// deployWatchMu guards the start; deployWatchHold is the reason the last start failed.
 	deployW         atomic.Pointer[deployWatch]
 	deployWatchMu   sync.Mutex
 	deployWatchHold string
 
-	// deployWatchBuild replaces the production builder (deploy_watch.go) in
-	// tests; nil builds the real one.
+	// deployWatchBuild replaces the production builder in tests; nil builds the real one.
 	deployWatchBuild func() (*deployWatch, string)
 
-	// townHealthSources replaces the health report's outside probes (Dolt
-	// ping, backup root, slot status) in tests; nil probes for real.
+	// townHealthSources replaces the health report's outside probes in tests; nil probes for real.
 	townHealthSources func(s *healthSources)
 
-	// notifyRun runs the operator's health notify command with its argv (see
-	// runNotifyCommand); nil execs it. Tests record the argv.
+	// notifyRun runs the health notify command's argv; nil execs it.
 	notifyRun func(ctx context.Context, argv []string) error
 
-	// openNoticeBeads opens the client the health-transition notice bead is
-	// created through (see noticeBeads); nil is bd against the town database.
+	// openNoticeBeads opens the client the notice bead is created through; nil is bd.
 	openNoticeBeads func() notifyBeadWriter
 
-	// prefixRegistryFn replaces the process-wide rig-prefix registry (see
-	// prefixRegistry) in tests; nil reads session.DefaultRegistry().
+	// prefixRegistryFn replaces the process-wide rig-prefix registry in tests; nil reads session.DefaultRegistry().
 	prefixRegistryFn func() *session.PrefixRegistry
 
 	// openGitFn opens the git repository at a directory (see gitAt); nil
