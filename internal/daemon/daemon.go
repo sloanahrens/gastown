@@ -38,7 +38,6 @@ import (
 	"github.com/steveyegge/gastown/internal/installpending"
 	"github.com/steveyegge/gastown/internal/intent"
 	jevconflict "github.com/steveyegge/gastown/internal/jev/conflict"
-	jevdispatch "github.com/steveyegge/gastown/internal/jev/dispatch"
 	"github.com/steveyegge/gastown/internal/jev/progress"
 	"github.com/steveyegge/gastown/internal/jev/stale"
 	"github.com/steveyegge/gastown/internal/jev/submission"
@@ -1359,13 +1358,6 @@ type Daemon struct {
 	jevSubmissionOpen    func(townRoot string, s submission.Settings, warnings io.Writer) (*submission.Pass, error)
 	jevSubmissionRun     patrolLastRunMemory
 
-	// jevDispatchRunning is the jev_dispatch pass's single-flight guard
-	// (jev_dispatch.go), for the same reason as jevSubmissionRunning.
-	jevDispatchRunning atomic.Bool
-	// jevDispatchOpen builds the pass a run executes. Nil means jevdispatch.Open;
-	// a test sets it to hand the run a pass over fakes.
-	jevDispatchOpen func(townRoot string, s jevdispatch.Settings, warnings io.Writer) (*jevdispatch.Pass, error)
-
 	// jevConflictRunning is the jev_conflict pass's single-flight guard
 	// (jev_conflict.go), and jevConflictOpen builds the pass a run executes.
 	// Nil means jevconflict.Open; a test sets it to hand the run fakes.
@@ -1413,7 +1405,6 @@ type Daemon struct {
 	// persisted record when a save failed, so an unwritable daemon directory
 	// cannot make the patrol due on every heartbeat (gt-th2am, gt-cekkh).
 	jevConflictRun     patrolLastRunMemory
-	jevDispatchRun     patrolLastRunMemory
 	wispReaperRun      patrolLastRunMemory
 	tierSweepRun       patrolLastRunMemory
 	rebuildOMRun       patrolLastRunMemory
@@ -3325,16 +3316,11 @@ var heartbeatSteps = []heartbeatStep{
 	// (internal/jev/submission). Opt-in and lifecycle, like jev-dedupe.
 	{name: "jev-submission", lifecycle: true, run: (*Daemon).triggerJevSubmission},
 
-	// Predict, for each bead just placed on a seat, how it will land, and log
-	// every prediction (internal/jev/dispatch). Opt-in and lifecycle, like
-	// jev-dedupe, and under the same town-wide daily cap.
-	{name: "jev-dispatch", lifecycle: true, run: (*Daemon).triggerJevDispatch},
-
 	// Ask Jev whether each bead just placed would touch the same files and
 	// function as the beads in flight beside it, and log every answer
-	// (internal/jev/conflict). Opt-in and lifecycle, like jev-dispatch, and
+	// (internal/jev/conflict). Opt-in and lifecycle, like jev-submission, and
 	// under the same town-wide daily cap. It reads placements and writes only
-	// its own log, so dispatch is the same with it on or off.
+	// its own log.
 	{name: "jev-conflict", lifecycle: true, run: (*Daemon).triggerJevConflict},
 
 	// Ask Jev whether each polecat the overrun guard nudged is making progress,

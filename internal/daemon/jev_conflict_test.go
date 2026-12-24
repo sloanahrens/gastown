@@ -6,7 +6,6 @@ import (
 	"io"
 	"log"
 	"os"
-	"reflect"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -18,7 +17,6 @@ import (
 	"github.com/steveyegge/gastown/internal/jev"
 	"github.com/steveyegge/gastown/internal/jev/battery"
 	jevconflict "github.com/steveyegge/gastown/internal/jev/conflict"
-	jevdispatch "github.com/steveyegge/gastown/internal/jev/dispatch"
 )
 
 func TestJevConflictPatrolIsOptIn(t *testing.T) {
@@ -36,11 +34,6 @@ func TestJevConflictPatrolIsOptIn(t *testing.T) {
 	on := &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevConflict: &JevConflictConfig{Enabled: true}}}
 	if !IsPatrolEnabled(on, "jev_conflict") {
 		t.Error("an explicit enabled=true must turn jev_conflict on")
-	}
-	// Turning the dispatch patrol on leaves the conflict patrol off.
-	dispatchOnly := &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevDispatch: &JevDispatchConfig{Enabled: true}}}
-	if IsPatrolEnabled(dispatchOnly, "jev_conflict") {
-		t.Error("enabling jev_dispatch must not enable jev_conflict")
 	}
 }
 
@@ -269,81 +262,4 @@ func TestJevConflictRunLogsEachPairOnce(t *testing.T) {
 	if r.asker.calls != 3 {
 		t.Errorf("a second pass asked %d pairs in total, want still 3", r.asker.calls)
 	}
-}
-
-// The dispatch pass reads the same placements and writes the same log, whether
-// or not the conflict patrol runs over them. The conflict pass writes only its
-// own files.
-func TestJevConflictLeavesDispatchUnchanged(t *testing.T) {
-	t.Parallel()
-	off := runDispatchOver(t, false)
-	on := runDispatchOver(t, true)
-
-	if !reflect.DeepEqual(off.summary, on.summary) {
-		t.Errorf("dispatch summary with the conflict patrol on = %+v, off = %+v", on.summary, off.summary)
-	}
-	if !bytes.Equal(off.log, on.log) {
-		t.Errorf("dispatch log with the conflict patrol on differs:\non:  %s\noff: %s", on.log, off.log)
-	}
-	if off.summary.Asked != 3 {
-		t.Errorf("dispatch asked %d beads, want the three placements", off.summary.Asked)
-	}
-}
-
-// dispatchRun is what one dispatch pass left behind.
-type dispatchRun struct {
-	summary jevdispatch.Summary
-	log     []byte
-}
-
-// runDispatchOver runs one dispatch pass over the in-flight beads in a fresh
-// town. With conflictOn it also runs one conflict pass over the same beads
-// first, so the two share the placements and nothing else.
-func runDispatchOver(t *testing.T, conflictOn bool) dispatchRun {
-	t.Helper()
-	town := t.TempDir()
-	lister := stubPlaced{all: inFlightBeads()}
-	cursor := battery.Cursor{Time: time.Date(2026, 10, 21, 9, 0, 0, 0, time.UTC)}
-	now := func() time.Time { return time.Date(2026, 10, 21, 12, 0, 0, 0, time.UTC) }
-
-	dispatch := &jevdispatch.Pass{
-		Asker:      &dispatchCountingAsker{},
-		Lister:     lister,
-		LogPath:    jevdispatch.LogPath(town),
-		CursorPath: jevdispatch.CursorPath(town),
-		RetryPath:  jevdispatch.RetryPath(town),
-		Allows:     func() (bool, error) { return true, nil },
-		Now:        now,
-	}
-	if err := battery.WriteCursor(dispatch.CursorPath, cursor); err != nil {
-		t.Fatal(err)
-	}
-
-	if conflictOn {
-		conflict := &jevconflict.Pass{
-			Asker:      &conflictCountingAsker{},
-			Lister:     lister,
-			LogPath:    jevconflict.LogPath(town),
-			CursorPath: jevconflict.CursorPath(town),
-			PairsPath:  jevconflict.PairsPath(town),
-			Allows:     func() (bool, error) { return true, nil },
-			Now:        now,
-		}
-		if err := battery.WriteCursor(conflict.CursorPath, cursor); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := conflict.Run(context.Background()); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	sum, err := dispatch.Run(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, err := os.ReadFile(dispatch.LogPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return dispatchRun{summary: sum, log: raw}
 }

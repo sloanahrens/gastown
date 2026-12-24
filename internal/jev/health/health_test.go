@@ -221,6 +221,17 @@ func TestReportHasNoTargetsRow(t *testing.T) {
 	}
 }
 
+// TestReportHasNoDispatchRow: the dispatch battery is deleted, so a report over
+// an empty config has no row named dispatch.
+func TestReportHasNoDispatchRow(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	rows := health.Report(health.Config{}, nil, nil, now)
+	for _, r := range rows {
+		assert.NotEqual(t, "dispatch", r.Name, "a row named dispatch came back (status %s)", r.Status)
+	}
+}
+
 // answeredLines builds n answered lines inside the last day.
 func answeredLines(now time.Time, n int) []string {
 	lines := make([]string, 0, n)
