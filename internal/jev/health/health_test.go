@@ -353,73 +353,15 @@ func TestParseLogCountsAnsweredLines(t *testing.T) {
 	})
 }
 
-// TestDriftBatteryReadsSectionAnswers checks the drift row end to end: a log
-// whose lines answer only through sections[].answers shows no unanswered share
-// and judges ok, while a log whose sections carry nothing reads unanswered.
-func TestDriftBatteryReadsSectionAnswers(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
-
-	// driftRow judges the drift battery over the given log lines.
-	driftRow := func(t *testing.T, lines ...string) health.Row {
-		t.Helper()
-		rows := health.Report(health.Config{Enabled: enabled("jev_drift")}, map[string]health.Input{
-			"drift": cursorInput(now, 5*time.Minute, lines...),
-		}, nil, now)
-		for _, r := range rows {
-			if r.Name == "drift" {
-				return r
-			}
-		}
-		t.Fatal("no drift row")
-		return health.Row{}
-	}
-
-	const answeredSections = `[{"doc":"docs/a.md","heading":"A","answers":{"q":{"noul":0.5}}}]`
-	const emptySections = `[{"doc":"docs/a.md","heading":"A","answers":null}]`
-
-	t.Run("sections answered", func(t *testing.T) {
-		t.Parallel()
-		drift := driftRow(t,
-			sectionLine(now.Add(-time.Hour), answeredSections),
-			sectionLine(now.Add(-2*time.Hour), answeredSections),
-		)
-		assert.Equal(t, 2, drift.Lines24)
-		assert.Zero(t, drift.NoAnswerShare, "every line answers through its sections")
-		assert.Equal(t, health.OK, drift.Status, "reason %q", drift.Reason)
-	})
-
-	t.Run("mixed", func(t *testing.T) {
-		t.Parallel()
-		drift := driftRow(t,
-			sectionLine(now.Add(-time.Hour), answeredSections),
-			sectionLine(now.Add(-2*time.Hour), emptySections),
-		)
-		assert.InDelta(t, 0.5, drift.NoAnswerShare, 1e-9, "one of the two lines answers")
-		assert.Equal(t, health.OK, drift.Status, "exactly half unanswered is not over the share; reason %q", drift.Reason)
-	})
-
-	t.Run("sections unanswered", func(t *testing.T) {
-		t.Parallel()
-		drift := driftRow(t,
-			sectionLine(now.Add(-time.Hour), emptySections),
-			sectionLine(now.Add(-2*time.Hour), emptySections),
-		)
-		assert.InDelta(t, 1.0, drift.NoAnswerShare, 1e-9)
-		assert.Equal(t, health.Unanswered, drift.Status, "reason %q", drift.Reason)
-	})
-}
-
-// TestSectionsAnswerForEveryBattery checks that the sections rule is not
-// drift's alone: a battery other than drift whose lines answer only through
-// sections[].answers shows no unanswered share and judges ok, while the same
-// battery's lines with empty sections read unanswered.
+// TestSectionsAnswerForEveryBattery checks that any battery whose lines answer
+// only through sections[].answers shows no unanswered share and judges ok,
+// while the same battery's lines with empty sections read unanswered.
 func TestSectionsAnswerForEveryBattery(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 
-	// nonDriftRow judges a battery that is not drift over the given log lines.
-	nonDriftRow := func(t *testing.T, lines ...string) health.Row {
+	// sectionRow judges the conflict battery over the given log lines.
+	sectionRow := func(t *testing.T, lines ...string) health.Row {
 		t.Helper()
 		rows := health.Report(health.Config{Enabled: enabled("jev_conflict")}, map[string]health.Input{
 			"conflict": cursorInput(now, 5*time.Minute, lines...),
@@ -438,7 +380,7 @@ func TestSectionsAnswerForEveryBattery(t *testing.T) {
 
 	t.Run("sections answered", func(t *testing.T) {
 		t.Parallel()
-		row := nonDriftRow(t,
+		row := sectionRow(t,
 			sectionLine(now.Add(-time.Hour), answeredSections),
 			sectionLine(now.Add(-2*time.Hour), answeredSections),
 		)
@@ -447,9 +389,19 @@ func TestSectionsAnswerForEveryBattery(t *testing.T) {
 		assert.Equal(t, health.OK, row.Status, "reason %q", row.Reason)
 	})
 
+	t.Run("mixed", func(t *testing.T) {
+		t.Parallel()
+		row := sectionRow(t,
+			sectionLine(now.Add(-time.Hour), answeredSections),
+			sectionLine(now.Add(-2*time.Hour), emptySections),
+		)
+		assert.InDelta(t, 0.5, row.NoAnswerShare, 1e-9, "one of the two lines answers")
+		assert.Equal(t, health.OK, row.Status, "exactly half unanswered is not over the share; reason %q", row.Reason)
+	})
+
 	t.Run("sections unanswered", func(t *testing.T) {
 		t.Parallel()
-		row := nonDriftRow(t,
+		row := sectionRow(t,
 			sectionLine(now.Add(-time.Hour), emptySections),
 			sectionLine(now.Add(-2*time.Hour), emptySections),
 		)
@@ -934,6 +886,18 @@ func TestReportHasNoNotesRow(t *testing.T) {
 	for _, r := range health.Report(health.Config{}, nil, nil, now) {
 		if r.Name == "notes" {
 			t.Fatalf("Report row %+v: the notes battery has no health row", r)
+		}
+	}
+}
+
+// TestReportHasNoDriftRow: a report over an empty config judges every battery
+// in the table, and none of its rows is the drift battery.
+func TestReportHasNoDriftRow(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
+	for _, r := range health.Report(health.Config{}, nil, nil, now) {
+		if r.Name == "drift" {
+			t.Fatalf("Report row %+v: the drift battery has no health row", r)
 		}
 	}
 }

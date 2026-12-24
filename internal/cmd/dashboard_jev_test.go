@@ -352,7 +352,7 @@ func writeJevPatrolConfig(t *testing.T, town, body string) {
 }
 
 // A battery is off in the payload when its patrol key is not enabled: a config
-// that turns attention on leaves drift off, and the payload names drift only.
+// that turns attention on leaves conflict off and attention on.
 func TestDashboardJevScorecardMarksDisabledPatrols(t *testing.T) {
 	t.Parallel()
 
@@ -370,8 +370,8 @@ func TestDashboardJevScorecardMarksDisabledPatrols(t *testing.T) {
 	if sc.ConfigUnreadable {
 		t.Error("a readable patrol config reads as unreadable")
 	}
-	if !slices.Contains(sc.Disabled, "drift") {
-		t.Errorf("Disabled = %q, want drift: its patrol is unset", sc.Disabled)
+	if !slices.Contains(sc.Disabled, "conflict") {
+		t.Errorf("Disabled = %q, want conflict: its patrol is unset", sc.Disabled)
 	}
 	if slices.Contains(sc.Disabled, "attention") {
 		t.Errorf("Disabled = %q, want no attention: its patrol is enabled", sc.Disabled)
@@ -396,7 +396,7 @@ func TestDashboardJevScorecardNoPatrolConfigIsAllOff(t *testing.T) {
 	if sc.ConfigUnreadable {
 		t.Error("a town with no patrol config reads as unreadable")
 	}
-	if !slices.Contains(sc.Disabled, "attention") || !slices.Contains(sc.Disabled, "drift") {
+	if !slices.Contains(sc.Disabled, "attention") || !slices.Contains(sc.Disabled, "conflict") {
 		t.Errorf("Disabled = %q, want every battery off", sc.Disabled)
 	}
 }
