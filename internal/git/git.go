@@ -691,6 +691,7 @@ var hookedSubcommands = map[string]bool{
 	"count-objects":   true,
 	"diff":            true,
 	"fetch":           true,
+	"for-each-ref":    true,
 	"gc":              true,
 	"grep":            true,
 	"init":            true,
