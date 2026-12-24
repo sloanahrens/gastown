@@ -742,7 +742,8 @@ const followupNoChangeNote = "If no finding needs a change, change nothing and m
 // file is worked as that file and its test, not the package's other files
 // (gt-pdjkig). The test file is named with "create ... if it does not exist"
 // because a source file need not have one on the target branch, and the
-// dispatcher refuses a bead whose Constraints name a file the branch lacks. An
+// dispatcher refuses a bead whose Constraints name a file the branch lacks; the
+// sentence then adds that the seat may add to it when it already exists. An
 // empty key names no file, so it keeps the sentence that sends the seat to the
 // findings.
 func followupEditsNote(key string) string {
@@ -751,7 +752,7 @@ func followupEditsNote(key string) string {
 	case key == "":
 		return "Only the files the findings name." + rest
 	case strings.HasSuffix(key, ".go"):
-		return "Edit only " + key + ", and create " + strings.TrimSuffix(key, ".go") + "_test.go if it does not exist." + rest
+		return "Edit only " + key + ", and create " + strings.TrimSuffix(key, ".go") + "_test.go if it does not exist; add to it if it does." + rest
 	}
 	return "Edit only " + key + "." + rest
 }
