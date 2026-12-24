@@ -2445,39 +2445,27 @@ func (d *Daemon) startTickerGroup3(pc *DaemonPatrolConfig) (startTickerGroup3Cha
 // startTickerGroup4Chans are the channels startTickerGroup4 makes.
 type startTickerGroup4Chans struct {
 	diskMaint  <-chan time.Time
-	hmSync     <-chan time.Time
 	cloudCheck <-chan time.Time
 }
 
-// startTickerGroup4 makes the tickers of disk_maintenance, hm_sync and
-// cloud_check whether or not each is on (gt-509cxf, gt-rekuf3). A tick while the
-// patrol is off does nothing: each run checks isPatrolActive. The returned stop
-// func stops all three tickers.
+// startTickerGroup4 makes the tickers of disk_maintenance and cloud_check
+// whether or not each is on (gt-509cxf, gt-rekuf3). A tick while the patrol is
+// off does nothing: each run checks isPatrolActive. The returned stop func stops
+// both tickers. The hm_sync patrol has no ticker here: the hm-sync plugin runs
+// the sync.
 //
 // The disk_maintenance pass is due once a day in its window and checks that
-// itself (disk_maintenance.go). hm_sync's ticker only asks whether a sync is due
-// (hm_sync.go, gt-z6qre.15). A refused interval cannot come from a config file,
+// itself (disk_maintenance.go). A refused interval cannot come from a config file,
 // because the decoder refuses it; if one reaches here, the ticker runs at the
 // shortest check cadence and the run refuses each tick.
 func (d *Daemon) startTickerGroup4(pc *DaemonPatrolConfig) (startTickerGroup4Chans, func()) {
 	var chans startTickerGroup4Chans
-	var stopDisk, stopHMSync, stopCloudCheck func()
+	var stopDisk, stopCloudCheck func()
 
 	chans.diskMaint, stopDisk = d.patrolTicker("disk_maintenance", diskMaintCheckInterval)
 	if d.isPatrolActive("disk_maintenance") {
 		d.logger.Printf("Disk maintenance check every %v (window %s, mode %s)",
 			diskMaintCheckInterval, diskMaintenanceWindow(pc), diskMaintenanceModeOrDefault(pc))
-	}
-
-	hmEvery, hmErr := hmSyncInterval(pc)
-	hmTick := hmSyncTick(pc)
-	chans.hmSync, stopHMSync = d.patrolTicker("hm_sync", hmTick)
-	if d.isPatrolActive("hm_sync") {
-		if hmErr != nil {
-			d.logger.Printf("HM sync patrol refused: %v", hmErr)
-		} else {
-			d.logger.Printf("HM sync check every %v, run interval %v", hmTick, hmEvery)
-		}
 	}
 
 	cloudEvery, cloudErr := cloudCheckInterval(pc)
@@ -2489,7 +2477,6 @@ func (d *Daemon) startTickerGroup4(pc *DaemonPatrolConfig) (startTickerGroup4Cha
 
 	return chans, func() {
 		stopDisk()
-		stopHMSync()
 		stopCloudCheck()
 	}
 }
@@ -2820,8 +2807,8 @@ func (d *Daemon) Run() (err error) {
 		defer stopReconciler()
 	}
 
-	// The tickers of disk_maintenance, hm_sync and cloud_check are made whether
-	// or not each is on (startTickerGroup4).
+	// The tickers of disk_maintenance and cloud_check are made whether or not
+	// each is on (startTickerGroup4).
 	tickerGroup4, stopTickerGroup4 := d.startTickerGroup4(pc)
 	defer stopTickerGroup4()
 
@@ -3055,13 +3042,6 @@ func (d *Daemon) Run() (err error) {
 			// own on that cadence; it applies a plan only in apply mode.
 			if !d.isShutdownInProgress() {
 				d.runDiskMaintenance()
-			}
-
-		case <-tickerGroup4.hmSync:
-			// HM sync — runs the configured sync once per interval, off the
-			// loop goroutine.
-			if !d.isShutdownInProgress() {
-				d.runHMSync()
 			}
 
 		case <-tickerGroup4.cloudCheck:

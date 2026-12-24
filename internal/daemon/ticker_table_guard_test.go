@@ -61,7 +61,6 @@ var tickerGuardExempt = map[string]string{
 	"scheduled_slings":      "records no run under its name, so its reading is never_run and it catches up from bead history at start",
 	"overseer_report":       "runs once at start",
 	"reconciler":            "runs once at start",
-	"hm_sync":               "keeps its last sync in memory, zero after a start, so its first check tick (at most five minutes after start) runs it",
 	"image_pin_layers":      "decides each tick from a day record and runs on the first tick when none is recorded",
 	"rework_numbers":        "decides each tick from a week record and runs on the first tick when none is recorded",
 	"scheduled_maintenance": "is a calendar window patrol, which stays out of the table",
