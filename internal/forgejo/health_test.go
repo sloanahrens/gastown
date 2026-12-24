@@ -179,11 +179,11 @@ func runList(runs ...string) string {
 }
 
 // pageOf is n runs of one status and workflow, started and stopped long before
-// the deploy window: the page a busy repository lists.
+// the deploy window: the page a busy repository lists, ids newest first.
 func pageOf(n int, status, workflow string) []string {
 	runs := make([]string, 0, n)
 	for i := range n {
-		runs = append(runs, fmt.Sprintf(`{"id":%d,"status":%q,"workflow_id":%q,"created":"2026-10-05T10:00:00Z","started":"2026-10-05T10:00:00Z","stopped":"2026-10-05T10:05:00Z"}`, 1000+i, status, workflow))
+		runs = append(runs, fmt.Sprintf(`{"id":%d,"status":%q,"workflow_id":%q,"created":"2026-10-05T10:00:00Z","started":"2026-10-05T10:00:00Z","stopped":"2026-10-05T10:05:00Z"}`, 1000+n-1-i, status, workflow))
 	}
 	return runs
 }
@@ -234,6 +234,9 @@ func TestWaitingRunDeployGroupQueue(t *testing.T) {
 			true, 37937, "2026-10-05T11:50:00Z"},
 		{"a queued gate run behind a deploy run in flight keeps its creation time", []string{deployQueued, gateQueued},
 			`{"workflow_runs":[{"id":37913,"status":"running","workflow_id":"staging.yml","started":"2026-10-05T11:45:00Z"},{"id":37912,"status":"failure","workflow_id":"deploy.yml","stopped":"2026-10-05T11:58:00Z"}]}`,
+			true, 37935, "2026-10-05T11:55:00Z"},
+		{"a queued gate run is older than a queued deploy run aged to a finished deploy run's stop", []string{deployQueued, gateQueued},
+			`{"workflow_runs":[{"id":37912,"status":"success","workflow_id":"deploy.yml","stopped":"2026-10-05T11:58:00Z"}]}`,
 			true, 37935, "2026-10-05T11:55:00Z"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -318,6 +321,20 @@ func TestWaitingRunFinishedRunsErrorsAreErrors(t *testing.T) {
 			require.Error(t, err)
 		})
 	}
+}
+
+// TestWaitingRunFinishedPageNotNewestFirstIsAnError: Forgejo's run list does not
+// document an order, so a finished page whose run ids are not strictly descending
+// may hide a newer stop behind an older run and is refused (gt-akmp9r).
+func TestWaitingRunFinishedPageNotNewestFirstIsAnError(t *testing.T) {
+	t.Parallel()
+	h := &queueClient{queued: runList(deployQueued), running: runList(
+		`{"id":37912,"status":"success","workflow_id":"deploy.yml","stopped":"2026-10-05T11:58:00Z"}`,
+		`{"id":37913,"status":"failure","workflow_id":"deploy.yml","stopped":"2026-10-05T11:57:00Z"}`,
+	)}
+	_, err := newTestClient(t, h).WaitingRun(deployQueueCtx(), "gastown", "gastown")
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "not newest first")
 }
 
 // TestWaitingRunFinishedGateRunsDoNotHideTheRunningDeployRun: a page of finished

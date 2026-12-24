@@ -145,6 +145,19 @@ func newestDeployStop(runs []ActionRun) (time.Time, error) {
 	return newest, nil
 }
 
+// finishedPageNewestFirst returns an error when runs are not in strictly
+// descending run id order. Forgejo's run list does not document its order (its
+// API spec has no sort parameter), and only the first page is read, so an older
+// run listed ahead of newer ones could hide the newest stop.
+func finishedPageNewestFirst(runs []ActionRun) error {
+	for i := 1; i < len(runs); i++ {
+		if runs[i].ID >= runs[i-1].ID {
+			return fmt.Errorf("finished runs are not newest first: run %d listed after run %d", runs[i].ID, runs[i-1].ID)
+		}
+	}
+	return nil
+}
+
 // finishedDeployStop is the newest stopped time of a finished deploy-group run,
 // read one workflow at a time so one workflow's page never hides another's. It
 // is five list calls, one per deploy workflow, made only when a queued
@@ -156,6 +169,9 @@ func (c *Client) finishedDeployStop(ctx context.Context, owner, repo string) (ti
 			WorkflowID: workflow, Status: finishedRunStatuses, Page: 1, Limit: finishedRunPage,
 		})
 		if err != nil {
+			return time.Time{}, err
+		}
+		if err := finishedPageNewestFirst(list.Runs); err != nil {
 			return time.Time{}, err
 		}
 		stop, err := newestDeployStop(list.Runs)
