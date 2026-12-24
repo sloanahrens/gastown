@@ -2649,36 +2649,6 @@ first landing of the bead after the refusal's own time. A line at question set
 `cause` has no mechanical label. It is logged so a person can read which kinds
 of work fail most.
 
-### Thrash battery (`jev_thrash`)
-
-Each bead the spec dispatcher places on a seat is asked about once per placement
-(a bead placed twice earns a line for each), including a bead that closed before
-the pass ran. The state is the bead's title, its Goal, Constraints, Acceptance and
-Size sections and its agent, each cut to a length cap. Jev answers two noul
-questions: `will_respawn`, whether the polecat will be respawned at least once on
-this bead, and `needs_split`, whether the overrun guard will stop the polecat for
-running long. A pass appends one line per placement to
-`.runtime/jev/thrash.jsonl`: `{ts, bead, attached_at, agent, answers, model,
-question_version}`. The line holds bead ids, the agent name and numbers, never
-the bead's text. The pass edits, labels, holds and splits no bead. A bead whose
-own request Jev refuses is skipped for good; any other Jev failure stops the
-pass, so the next one asks again.
-
-`gt jev scorecard --battery thrash` labels each line from two files under
-`.runtime/`, in the scorecard's `internal/jev/scorecard/thrash.go`:
-
-- `will_respawn` from `bead-respawn-counts.json`: a count below 2 is a first run,
-  false (`respawn-count`). A respawn stamped after the placement is true. A later
-  placement of the same bead settles an earlier one as false; the newest
-  placement stays unlabeled until a respawn follows it.
-- `needs_split` from `overrun-guard/<bead>.json`: a record with `stopped_at` is
-  true (`overrun-stop`), a record with no stop stamp is false
-  (`overrun-no-stop`), and a stop that has begun but not finished is left
-  unlabeled (`overrun-stop-pending`).
-
-A missing file labels nothing. A file that exists but cannot be read leaves its
-question unlabeled, and the report says so.
-
 ### Standing-rules battery (`jev_rules`)
 
 After `gt done` submits a bead for landing, the battery reads the last 4000

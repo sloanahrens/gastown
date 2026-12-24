@@ -145,7 +145,7 @@ func TestScorecardOpenUnknownBatteryListsRegistered(t *testing.T) {
 	if err == nil {
 		t.Fatal("Open of an unknown battery succeeded")
 	}
-	if !strings.Contains(err.Error(), "registered batteries: attention, conflict, dispatch, drift, landing, notes, progress, rework, rules, stale, submission, thrash") {
+	if !strings.Contains(err.Error(), "registered batteries: attention, conflict, dispatch, drift, landing, notes, progress, rework, rules, stale, submission") {
 		t.Errorf("error %q does not list the registered batteries", err)
 	}
 	if strings.Contains(err.Error(), FixtureBattery) {
@@ -215,6 +215,17 @@ func TestFindingNotRegistered(t *testing.T) {
 	for _, name := range Registered() {
 		if name == "finding" {
 			t.Fatalf("Registered() lists the deleted finding battery: %v", Registered())
+		}
+	}
+}
+
+// The thrash battery is deleted (gt-9cdrhe): no adapter registers it, so
+// neither a refresh nor the unknown-battery error lists it.
+func TestThrashNotRegistered(t *testing.T) {
+	t.Parallel()
+	for _, name := range Registered() {
+		if name == "thrash" {
+			t.Fatalf("Registered() lists the deleted thrash battery: %v", Registered())
 		}
 	}
 }

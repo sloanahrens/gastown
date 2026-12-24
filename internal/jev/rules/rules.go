@@ -1,6 +1,6 @@
-// Package rules is the standing-rules battery: an advisory pass, like the
-// thrash battery. A pass takes each submission gt done made for landing since
-// the last pass, reads the tail of the session that submitted it, asks Jev
+// Package rules is the standing-rules battery: an advisory pass. A pass takes
+// each submission gt done made for landing since the last pass, reads the tail
+// of the session that submitted it, asks Jev
 // whether that session broke a standing rule and which rule, and appends one
 // line per submission to a log. It never edits, labels, holds, blocks or
 // punishes a seat or a bead: the log is the only thing it writes.

@@ -196,7 +196,7 @@ func Default(dirs DirNames) *Manifest {
 		{Path: ".runtime/composer_pending", Owner: OwnerDaemon, Why: "the composer stall clock the daemon heartbeat and the witness patrol write (internal/tmux/pending_input_clock.go)"},
 		{Path: ".runtime/nudge_queue", Owner: OwnerDaemon, Why: "the queued nudges gt nudge writes (internal/nudge/queue.go Enqueue) and the target session's hook drains; owner as the .runtime/agents row says"},
 		{Path: ".runtime/seat-refill.json", Owner: OwnerDaemon, Why: "the seat-refill plugin's episode state, read by internal/report/hour.go refillEpisodes"},
-		{Path: ".runtime/bead-respawn-counts.json", Owner: OwnerDaemon, Why: "the per-bead respawn counts gt sling records (internal/polecat/respawn_count.go RecordBeadRespawnMark), read by the jev scorecard (internal/jev/scorecard/thrash.go)"},
+		{Path: ".runtime/bead-respawn-counts.json", Owner: OwnerDaemon, Why: "the per-bead respawn counts gt sling records (internal/polecat/respawn_count.go RecordBeadRespawnMark), read by gt metrics (internal/metrics/respawn_read.go ReadRespawns)"},
 		{Path: ".runtime/bead-respawn-counts.json.flock", Owner: OwnerDaemon, Why: "the flock internal/polecat/respawn_count.go takes beside bead-respawn-counts.json"},
 		{Path: ".runtime/claude-plan", Owner: OwnerDaemon, Why: "the Claude plan samples ~/.claude/statusline-command.sh appends, with the closeouts and trim gt dashboard writes (internal/dashboard/claude_plan_month.go)"},
 		{Path: ".runtime/watch", Owner: OwnerDaemon, Why: "the watch feed gt tail and gt report read (internal/cmd/tail_sources.go); the daemon's balance patrol rewrites spend.json there (internal/dashboard/spend_watch.go WriteSpendReading)"},

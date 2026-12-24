@@ -21,7 +21,6 @@ import (
 	"github.com/steveyegge/gastown/internal/jev/rules"
 	"github.com/steveyegge/gastown/internal/jev/stale"
 	"github.com/steveyegge/gastown/internal/jev/submission"
-	"github.com/steveyegge/gastown/internal/jev/thrash"
 )
 
 // writeKey puts a synthetic API key where the client's key search finds one, so
@@ -145,13 +144,6 @@ func TestShadowScrubWiredInEveryBattery(t *testing.T) {
 		}},
 		{"submission", func(town string, check bool) (any, error) {
 			p, err := submission.Open(town, submission.Settings{USDPerBillionTokens: 3, ScrubCheck: check}, nil)
-			if err != nil {
-				return nil, err
-			}
-			return p.Asker, nil
-		}},
-		{"thrash", func(town string, check bool) (any, error) {
-			p, err := thrash.Open(town, thrash.Settings{USDPerBillionTokens: 3, ScrubCheck: check}, nil)
 			if err != nil {
 				return nil, err
 			}
