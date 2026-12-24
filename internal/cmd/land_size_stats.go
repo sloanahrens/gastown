@@ -111,7 +111,8 @@ type landSizeStatsReport struct {
 	// NoLandingTime counts the records with no landed_at: a week is read from
 	// that field, so such a record folds into no week.
 	NoLandingTime int `json:"no_landing_time"`
-	// Unreadable counts the ledger lines that are not records.
+	// Unreadable counts the ledger lines that are not records, and with --by-seat
+	// the review log lines the reader could not use.
 	Unreadable int `json:"unreadable_lines"`
 	// Seats is the --by-seat table; the JSON form leaves it out.
 	Seats []reworkstats.SeatRow `json:"-"`
@@ -187,10 +188,11 @@ func landSizeStatsFromTownFor(findTown func() (string, error), now time.Time, we
 	var seatReviews []land.ReviewRecord
 	if bySeat {
 		// A missing review log reads as no reviews; a read error stops the run.
-		reviews, _, err := reworkstats.ReadReviews(land.TownReviewsFile(town).Path)
+		reviews, bad, err := reworkstats.ReadReviews(land.TownReviewsFile(town).Path)
 		if err != nil {
 			return landSizeStatsReport{}, err
 		}
+		unreadable += bad
 		agents := map[string]map[string]bool{}
 		for _, r := range reviews {
 			if r.BeadID != "" && r.Agent != "" {

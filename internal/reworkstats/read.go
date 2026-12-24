@@ -63,7 +63,7 @@ func ReadReviews(path string) ([]land.ReviewRecord, int, error) {
 	defer func() { _ = fh.Close() }()
 	var recs []land.ReviewRecord
 	unreadable := 0
-	_, err = land.ScanReviewLines(fh, func(raw []byte) {
+	tooLong, err := land.ScanReviewLines(fh, func(raw []byte) {
 		// The scanner hands a blank final line to every reader of a file that
 		// ends in a newline; a blank line is no record, not an unreadable one.
 		if len(raw) == 0 || land.IsQueueLine(raw) {
@@ -79,5 +79,5 @@ func ReadReviews(path string) ([]land.ReviewRecord, int, error) {
 	if err != nil {
 		return nil, 0, fmt.Errorf("reading the review records %s: %w", path, err)
 	}
-	return recs, unreadable, nil
+	return recs, unreadable + tooLong, nil
 }
