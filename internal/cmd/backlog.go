@@ -41,9 +41,11 @@ var backlogCmd = &cobra.Command{
 var backlogDigestCmd = &cobra.Command{
 	Use:   "digest",
 	Short: "Print each rig's stale backlog, oldest first",
-	Long: `Print, per rig, the open work beads (task, bug or feature) whose last update
-is more than 14 days old: the rig's count by priority, then each bead's id,
-priority, assignee, age in days and title, oldest first. A rig lists at most
+	Long: `Print, per rig, the work beads (task, bug or feature) in open, in_progress,
+blocked or hooked status whose last update is more than 14 days old: the rig's
+count by priority, then each bead's id, priority, assignee, age in days and
+title, oldest first. Deferred beads are left out, and so is any bead labeled
+handoff: a crew session's handoff bead is its resume record. A rig lists at most
 20 beads; the count covers every stale bead of the rig.
 
 A rig whose beads cannot be read prints one "rig <name>: unavailable" line
@@ -107,12 +109,40 @@ func readBacklogRigs(townRoot string, read func(beadsDir string) ([]*beads.Issue
 	return rigs, nil
 }
 
+// backlogStatuses are the states of work to report: open work and work somebody
+// claimed and left behind. Deferred beads are parked on purpose and stay out.
+const backlogStatuses = "open,in_progress,blocked,hooked"
+
+// backlogBeadLister is the one call listStaleWork makes on a rig's store, so a
+// test stands a fake in for bd.
+type backlogBeadLister interface {
+	List(beads.ListOptions) ([]*beads.Issue, error)
+}
+
+// listStaleWork reads a rig's open, in_progress, blocked and hooked beads and
+// drops beads labeled handoff: a crew session's handoff bead is its resume
+// record, stays in progress by design and is not work to pick up. A failed List
+// returns its error and no beads.
+func listStaleWork(lister backlogBeadLister) ([]*beads.Issue, error) {
+	issues, err := lister.List(beads.ListOptions{Status: backlogStatuses})
+	if err != nil {
+		return nil, err
+	}
+	work := make([]*beads.Issue, 0, len(issues))
+	for _, is := range issues {
+		if !slices.Contains(is.Labels, "handoff") {
+			work = append(work, is)
+		}
+	}
+	return work, nil
+}
+
 // readRigBeads is the production read: bd pinned to the rig's own database (no
 // prefix routing), bounded at backlogRigTimeout.
 func readRigBeads(beadsDir string) ([]*beads.Issue, error) {
 	env := append(os.Environ(), "BEADS_DIR="+beadsDir)
-	return beads.NewPlain(filepath.Dir(beadsDir), env).WithTimeout(backlogRigTimeout).
-		List(beads.ListOptions{Status: "open"})
+	store := beads.NewPlain(filepath.Dir(beadsDir), env).WithTimeout(backlogRigTimeout)
+	return listStaleWork(store)
 }
 
 // runBacklogDigest builds the digest from what the lister reports and writes
