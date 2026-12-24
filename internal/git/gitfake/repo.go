@@ -37,6 +37,7 @@ type Repo interface {
 	PatchID(base, head string) (string, error)
 	PatchIDZeroContext(base, head string) (string, error)
 	FetchRefspecWithTimeout(remote, refspec string, timeout time.Duration) error
+	FetchRefWithoutTracking(remote, ref string, timeout time.Duration) error
 	FetchRefspecWithEnv(remote, refspec string, env []string) error
 	RemoteBranchTip(remote, branch string) (string, error)
 	PushRemoteBranchTip(remote, branch string) (string, error)
@@ -548,6 +549,12 @@ func (h *handle) patchID(base, head string, ctx int) (string, error) {
 		}
 	}
 	return hex.EncodeToString(sum.Sum(nil)), nil
+}
+
+// FetchRefWithoutTracking is FetchRefspecWithTimeout: the fake models no
+// refmap, so it answers the fetch the same way.
+func (h *handle) FetchRefWithoutTracking(remote, ref string, timeout time.Duration) error {
+	return h.FetchRefspecWithTimeout(remote, ref, timeout)
 }
 
 // FetchRefspecWithEnv is FetchRefspecWithTimeout; the fake models no process

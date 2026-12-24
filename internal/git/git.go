@@ -1401,6 +1401,16 @@ func (g *Git) FetchRefspecWithTimeout(remote, refspec string, timeout time.Durat
 	return err
 }
 
+// FetchRefWithoutTracking fetches one ref from remote, killing git after
+// timeout, and writes no remote-tracking ref. --refmap= with an empty value
+// makes git ignore the configured refspecs, so the fetch leaves FETCH_HEAD and
+// the objects only. A fetch that writes a tracking ref can lose a lock race
+// with another git process fetching the same repository (gt-mjdmpk).
+func (g *Git) FetchRefWithoutTracking(remote, ref string, timeout time.Duration) error {
+	_, err := g.runWithTimeout(timeout, "fetch", "--no-tags", "--refmap=", remote, ref)
+	return err
+}
+
 // FetchRefspecWithEnv fetches one refspec from remote with additional
 // environment variables (PushWithEnv's counterpart for reads), bounded by the
 // read-only remote-query timeout. A caller that authenticates with a deploy
