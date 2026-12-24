@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/tracker/api"
@@ -1337,6 +1338,86 @@ func TestHandlersUpdateReadsTheBodyFileThroughTheSeam(t *testing.T) {
 	}
 	if len(answer.Data) != 1 || answer.Data[0].Description != "from the file" {
 		t.Errorf("update --body-file: data = %+v, want fx-1 read back with the file's description", answer.Data)
+	}
+}
+
+// TestShimReadsBodyFromStdin: a tracker rig reads --body-file - and comments
+// add -f - from Env.Stdin, writes the text read, and refuses a blank body, a
+// read error or one over maxStdinBytes before any write.
+func TestShimReadsBodyFromStdin(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	const text = "body from stdin\nsecond line"
+	tests := []struct {
+		name      string
+		argv      []string
+		stdin     io.Reader
+		wantTitle string
+		want      string
+		wantErr   string
+	}{
+		{name: "update --body-file -", argv: []string{"update", "--json", "--body-file", "-", "fx-1"}, stdin: strings.NewReader(text), wantTitle: "fixture bead one", want: text},
+		{name: "create --body-file -", argv: []string{"create", "--json", "--title", "spec-created", "--body-file", "-"}, stdin: strings.NewReader(text), wantTitle: "spec-created", want: text},
+		{name: "comments add -f -", argv: []string{"comments", "add", "--author", "fixture", "-f", "-", "fx-2"}, stdin: strings.NewReader(text), want: text},
+		{name: "update refuses a blank body", argv: []string{"update", "--json", "--body-file", "-", "fx-1"}, stdin: strings.NewReader(" \n\t"), wantErr: "refusing an empty --description for fx-1"},
+		{name: "create refuses a blank body", argv: []string{"create", "--json", "--title", "spec-created", "--body-file", "-"}, stdin: strings.NewReader("\n"), wantErr: "refusing an empty --body-file description"},
+		{name: "comments add refuses a blank body", argv: []string{"comments", "add", "--author", "fixture", "-f", "-", "fx-2"}, stdin: strings.NewReader("  "), wantErr: "comment text cannot be empty"},
+		{name: "a body over the cap", argv: []string{"update", "--json", "--body-file", "-", "fx-1"}, stdin: strings.NewReader(strings.Repeat("x", maxStdinBytes+1)), wantErr: "stdin is over"},
+		{name: "a stdin read error", argv: []string{"comments", "add", "--author", "fixture", "-f", "-", "fx-2"}, stdin: iotest.ErrReader(errors.New("broken pipe")), wantErr: "reading stdin: broken pipe"},
+		{name: "no stdin wired", argv: []string{"comments", "add", "--author", "fixture", "-f", "-", "fx-2"}, wantErr: "stdin is not wired"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env, stdout, stderr, st := fixtureEnvWithStore(t, town, fixture, tc.argv)
+			env.Stdin = tc.stdin
+			env = withActors(env, map[string]string{"BD_ACTOR": "fixture"})
+			if tc.wantErr != "" {
+				// With no tracker endpoint a refusal that came after the store
+				// was opened would name TRACKER_URL instead of the refusal.
+				inner := env.Getenv
+				env.Getenv = func(name string) string {
+					if name == "TRACKER_URL" {
+						return ""
+					}
+					return inner(name)
+				}
+			}
+			code := Main(env)
+			if tc.wantErr != "" {
+				if code != 1 {
+					t.Fatalf("exit code is %d, want 1 (stderr %q)", code, stderr.String())
+				}
+				if !strings.Contains(stderr.String(), tc.wantErr) {
+					t.Errorf("stderr = %q, want it to name %q", stderr.String(), tc.wantErr)
+				}
+				if stdout.Len() != 0 {
+					t.Errorf("stdout = %q, want nothing before a refusal", stdout.String())
+				}
+				return
+			}
+			if code != 0 {
+				t.Fatalf("exit code is %d, want 0 (stderr %q)", code, stderr.String())
+			}
+			if tc.wantTitle == "" {
+				after, err := st.Comments(t.Context(), "fx-2")
+				if err != nil || len(after) != 1 || after[0].Text != tc.want {
+					t.Fatalf("comments on fx-2 = %+v, %v; want one comment holding %q", after, err, tc.want)
+				}
+				return
+			}
+			page, err := st.ListIssues(t.Context(), api.ListFilter{})
+			if err != nil {
+				t.Fatalf("listing the issues after the write: %v", err)
+			}
+			for _, is := range page.Issues {
+				if is.Title == tc.wantTitle && is.Description == tc.want {
+					return
+				}
+			}
+			t.Errorf("no issue titled %q holds the stdin text %q", tc.wantTitle, tc.want)
+		})
 	}
 }
 
