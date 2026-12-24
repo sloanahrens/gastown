@@ -62,7 +62,7 @@ func TestNativeVersionCheck(t *testing.T) {
 		{"nil runner", "d4cb00d29", "", "no runner configured", nil, true, false},
 		{"exec error", "d4cb00d29", "", "exec gt version in the daemon pod: unreachable", errors.New("unreachable"), false, false},
 		{"unparseable", "d4cb00d29", "gt version 1.2", "the daemon pod's gt version line names no commit", nil, false, false},
-		{"behind", "1465e623", "gt version 1.2 (dev: d4cb00d29)", "gt-native 1465e623 trails the pod's d4cb00d29", nil, false, false},
+		{"differs", "1465e623", "gt version 1.2 (dev: d4cb00d29)", "gt-native 1465e623 differs from the daemon pod's d4cb00d29: rebuild gt-native when the pod is newer, or wait for the roll when gt-native is newer", nil, false, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
