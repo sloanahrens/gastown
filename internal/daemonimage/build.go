@@ -232,30 +232,31 @@ func (b Builder) fileOps() fileOps {
 
 // PinnedInputMtimeUnix is the modification time, as a Unix second, that every
 // input fetched or built from a pin is staged with: 2020-01-01T00:00:00Z. A
-// COPY layer's tar carries its files' modification times, so a pinned input
-// staged at the time the build ran gets a new layer digest after a builder
-// cache prune even when its bytes are the same as the previous tag's. One fixed
-// second makes that layer's digest depend on the input's bytes alone.
+// COPY layer's tar carries its files' and directories' modification times, so
+// a pinned input staged at the time the build ran gets a new layer digest after
+// a builder cache prune even when its bytes are the same as the previous
+// tag's. One fixed second makes that layer's digest depend on the input's bytes
+// alone.
 //
 // It is a constant, not the time the build staged the file: a build time would
 // change with every run and defeat the cache. It is not a secret and not a
 // build time: it names no capability and no release.
 //
 // It covers the inputs this package stages: the claude CLI, the client tools,
-// ssh_known_hosts, the devops plugins, and the binaries built from pins (bd, om,
-// hm, devops-reporter, release-reporter, cloudcheck). The binaries built from a
-// gastown commit (gt, gt-wrap, trackerd, trackerbackup), the gastown plugins and
-// the mango files keep the time the build gave them. The image CI pushes is built
-// by the images workflow, whose "build mango for the daemon image" step stages
-// mango too; that workflow needs its own fixed modification time for the files
-// it writes.
+// ssh_known_hosts, the devops plugin tree including its directories, and the
+// binaries built from pins (bd, om, hm, devops-reporter, release-reporter,
+// cloudcheck). The binaries built from a gastown commit (gt, gt-wrap, trackerd,
+// trackerbackup), the gastown plugins and the mango files keep the time the
+// build gave them. The image CI pushes is built by the images workflow, whose
+// "build mango for the daemon image" step stages mango too; that workflow needs
+// its own fixed modification time for the files it writes.
 const PinnedInputMtimeUnix int64 = 1577836800
 
 // pinnedInputMtime is PinnedInputMtimeUnix as a UTC instant.
 func pinnedInputMtime() time.Time { return time.Unix(PinnedInputMtimeUnix, 0).UTC() }
 
 // setPinnedInputMtime gives path the fixed modification time every pinned input
-// is staged with. Its failure is returned, never dropped: a file left at the
+// is staged with. Its failure is returned, never dropped: a path left at the
 // build time is the defect this pins, so a caller must stage nothing instead.
 func setPinnedInputMtime(ops fileOps, path string) error {
 	at := pinnedInputMtime()

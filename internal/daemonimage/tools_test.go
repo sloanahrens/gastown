@@ -109,6 +109,9 @@ func (g *toolsGit) git(dir string, args ...string) ([]byte, error) {
 		if g.lsErr != nil {
 			return nil, g.lsErr
 		}
+		if len(args) != 6 || args[1] != "-r" || args[2] != "-z" || args[3] != testDevopsCommit || args[4] != "--" || args[5] != DevopsPluginsPath+"/" {
+			return nil, errors.New("fake git: unexpected ls-tree " + strings.Join(args, " "))
+		}
 		var listing string
 		for _, e := range g.plugins {
 			if e.raw != "" {
@@ -580,7 +583,8 @@ func atStageOnce(t *testing.T, out string, do func(stage string) error) func() {
 
 // TestDeployStagesTheDevopsPlugins: each file under ops/plugins lands under
 // devops-plugins with the mode git records for it (0755 or 0644), its bytes and
-// the fixed modification time.
+// the fixed modification time, and the directories it is staged in carry the
+// fixed time too.
 func TestDeployStagesTheDevopsPlugins(t *testing.T) {
 	t.Parallel()
 	b, _, _ := toolsBuilder(t)
@@ -606,6 +610,18 @@ func TestDeployStagesTheDevopsPlugins(t *testing.T) {
 		}
 		if body, err := os.ReadFile(path); err != nil || string(body) != e.body {
 			t.Errorf("%s = %q, %v; want the file at the pin %q", e.path, body, err, e.body)
+		}
+	}
+	for _, dir := range []string{root, filepath.Join(root, "sweep")} {
+		info, err := os.Stat(dir)
+		if err != nil {
+			t.Fatalf("staged directory %s: %v", dir, err)
+		}
+		if !info.IsDir() {
+			t.Errorf("staged %s is not a directory", dir)
+		}
+		if !info.ModTime().Equal(pinnedInputMtime()) {
+			t.Errorf("directory %s has modification time %v, want the fixed %v", dir, info.ModTime(), pinnedInputMtime())
 		}
 	}
 }
@@ -647,8 +663,8 @@ func TestDeployRefusesADevopsPluginTree(t *testing.T) {
 
 // TestDeployRefusesADevopsPluginFileItCannotStage: a plugin file whose staging
 // step fails is refused and named, and the build context is left empty. The first
-// two rows block the file's path in the staging directory; the last two fail the
-// mode and the fixed modification time.
+// two rows block the file's path in the staging directory; the last three fail
+// the mode, the file's fixed modification time and a directory's.
 func TestDeployRefusesADevopsPluginFileItCannotStage(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -675,6 +691,14 @@ func TestDeployRefusesADevopsPluginFileItCannotStage(t *testing.T) {
 				return nil
 			}
 		}, "cannot give "},
+		{"a directory modification time that cannot be set", func(t *testing.T, b *Builder, _ *toolsGit) {
+			b.chtimes = func(name string, _, _ time.Time) error {
+				if strings.HasSuffix(name, DevopsPluginsName+"/sweep") {
+					return errors.New("chtimes refused")
+				}
+				return nil
+			}
+		}, "devops-plugins/sweep the fixed modification time"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

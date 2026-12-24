@@ -74,17 +74,16 @@ func hmLdflags(versionVar, commit string) string {
 // BuildTools writes hm, devops-reporter, release-reporter and cloudcheck to
 // b.Out and returns their paths in that order, stages the cloud check's app
 // list beside its binary, and stages the devops plugins under devops-plugins.
-// Each is built for linux/arm64 in a clean worktree of
-// its pinned commit, as BuildBinaries builds gt, bd and om: hm from HMSrc at
-// HMCommit, and the devops binaries from DevopsSrc at DevopsCommit. A source
-// with no checkout named is fetched from its pin into b.Out first, and the
-// fetched tree is removed when the call returns. A checkout that is not at its
-// commit, or has uncommitted changes, is refused before any build runs.
-// release-reporter's version is the one the go command stamps from the
-// checkout; it is read back from the built binary and refused unless it has the
-// form run.sh accepts. An empty HMVersionVar is refused before any build runs,
-// so hm is never built unstamped. Staging and the move into b.Out follow
-// BuildBinaries.
+// Each is built for linux/arm64 in a clean worktree of its pinned commit, as
+// BuildBinaries builds gt, bd and om: hm from HMSrc at HMCommit, and the devops
+// binaries from DevopsSrc at DevopsCommit. A source with no checkout named is
+// fetched from its pin into b.Out first, and the fetched tree is removed when
+// the call returns. A checkout that is not at its commit, or has uncommitted
+// changes, is refused before any build runs. release-reporter's version is the
+// one the go command stamps from the checkout; it is read back from the built
+// binary and refused unless it has the form run.sh accepts. An empty
+// HMVersionVar is refused before any build runs, so hm is never built unstamped.
+// Staging and the move into b.Out follow BuildBinaries.
 func (b Builder) BuildTools(ctx context.Context) ([]string, error) {
 	if b.Run == nil {
 		return nil, errors.New("daemonimage: no runner to build the tools with")
@@ -228,13 +227,21 @@ func (b Builder) devopsPlugins(src, commit string) ([]devopsPluginFile, error) {
 }
 
 // stageDevopsPlugins writes each file at its pinned mode and fixed modification
-// time. The mode is set after the write, which the umask would otherwise trim.
+// time, and gives the directories it makes the fixed time too: a COPY layer's
+// tar carries directory times as well as file times. The mode is set after the
+// write, which the umask would otherwise trim. Directories are stamped after
+// the files, since adding a file to one leaves it at the build time.
 func (b Builder) stageDevopsPlugins(stage string, files []devopsPluginFile) error {
 	ops := b.fileOps()
+	root := filepath.Join(stage, DevopsPluginsName)
+	dirs := map[string]bool{root: true}
 	for _, f := range files {
-		path := filepath.Join(stage, DevopsPluginsName, f.rel)
+		path := filepath.Join(root, f.rel)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return fmt.Errorf("daemonimage: cannot stage %s: %w", path, err)
+		}
+		for dir := filepath.Dir(path); strings.HasPrefix(dir, root+string(filepath.Separator)); dir = filepath.Dir(dir) {
+			dirs[dir] = true
 		}
 		if err := ops.writeFile(path, f.body, f.mode); err != nil {
 			return fmt.Errorf("daemonimage: cannot stage %s: %w", path, err)
@@ -243,6 +250,11 @@ func (b Builder) stageDevopsPlugins(stage string, files []devopsPluginFile) erro
 			return fmt.Errorf("daemonimage: cannot set the mode of %s: %w", path, err)
 		}
 		if err := setPinnedInputMtime(ops, path); err != nil {
+			return err
+		}
+	}
+	for dir := range dirs {
+		if err := setPinnedInputMtime(ops, dir); err != nil {
 			return err
 		}
 	}
