@@ -34,7 +34,7 @@ var (
 	updateFlags = readFlagSpec{
 		"--json": {}, "--status": {}, "-s": {}, "--title": {}, "--description": {}, "-d": {}, "--acceptance": {},
 		"--body-file": {}, "--append-notes": {}, "--priority": {}, "-p": {}, "--assignee": {}, "-a": {},
-		"--add-label": {}, "--remove-label": {}, "--set-labels": {}, "--claim": {},
+		"--add-label": {}, "--remove-label": {}, "--set-labels": {}, "--claim": {}, "--if-assignee": {},
 	}
 	closeFlags  = readFlagSpec{"--reason": {}}
 	reopenFlags = readFlagSpec{}
@@ -264,8 +264,9 @@ func readPriority(fl parsedRead) (int, error) {
 // updateHandler answers bd update for a tracker rig: --status (or -s), --title,
 // --description (or -d), --body-file, --acceptance, --append-notes,
 // --priority (or -p), --assignee (or -a), --add-label, --remove-label and
-// --set-labels, each setting its own field. --claim takes the beads for the
-// caller instead (updateClaim).
+// --set-labels, each setting its own field, and --if-assignee guards the
+// write on the holder. --claim takes the beads for the caller instead
+// (updateClaim).
 func updateHandler(env Env, d Decision) int {
 	fl, err := parseReadArgs("update", env.Args)
 	if err != nil {
@@ -355,8 +356,10 @@ var updateFieldFlags = []string{
 // updateOptions maps the flags an update names to the fields it writes, each set
 // only when its flag was given. A title that is blank after trimming, a blank
 // description, a priority outside 0-4 and an update that names no field are
-// refused here, before the store is opened, so none of them reaches a write. The
-// description from --body-file is set by updateHandler, not here.
+// refused here, before the store is opened, so none of them reaches a write.
+// --if-assignee sets the write's guard, not a field, so it does not count as the
+// field an update changes. The description from --body-file is set by
+// updateHandler, not here.
 func updateOptions(fl parsedRead) (beads.UpdateOptions, error) {
 	var opts beads.UpdateOptions
 	if !slices.ContainsFunc(updateFieldFlags, fl.has) {
@@ -432,6 +435,10 @@ func updateOptions(fl parsedRead) (beads.UpdateOptions, error) {
 		return opts, err
 	}
 	opts.Priority = priority
+	if fl.has("--if-assignee") {
+		guard := fl.last("--if-assignee")
+		opts.IfAssignee = &guard
+	}
 	return opts, nil
 }
 

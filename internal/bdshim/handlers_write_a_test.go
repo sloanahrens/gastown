@@ -83,7 +83,8 @@ func TestHandlersRefuseAWriteTheyCannotMake(t *testing.T) {
 		{name: "update --claim refuses --json by name", argv: []string{"update", "--claim", "--json", "fx-1"}, want: "update --claim with --json is not implemented"},
 		{name: "update --claim refuses --assignee by name", argv: []string{"update", "--claim", "--assignee", "bob", "fx-1"}, want: "update --claim with --assignee is not implemented"},
 		{name: "update refuses --force", argv: []string{"update", "--force", "--status", "open", "fx-1"}, want: "--force"},
-		{name: "update refuses --if-assignee", argv: []string{"update", "--if-assignee", "me", "--assignee", "you", "fx-1"}, want: "--if-assignee"},
+		{name: "update --if-assignee names no field", argv: []string{"update", "--if-assignee", "me", "fx-1"}, want: "update needs a field to change"},
+		{name: "update --claim refuses --if-assignee by name", argv: []string{"update", "--claim", "--if-assignee", "me", "fx-1"}, want: "update --claim with --if-assignee is not implemented"},
 		{name: "close with no id", argv: []string{"close", "--reason", "done"}, want: "close needs an issue id"},
 		{name: "close refuses --force", argv: []string{"close", "--force", "fx-1"}, want: "--force"},
 		{name: "reopen with no id", argv: []string{"reopen"}, want: "reopen needs an issue id"},
@@ -1154,6 +1155,62 @@ func TestUpdateIssuesPrintsTheStoresRefusalOfAnAssigneeChange(t *testing.T) {
 	}
 	if stdout.Len() != 0 {
 		t.Errorf("stdout = %q, want no answer for the bead the store refused", stdout.String())
+	}
+}
+
+// TestUpdateIfAssigneeGuardsTheWrite: update --if-assignee guards the write on
+// the bead's holder. A guard that holds lets the write land; one that does not
+// hold writes nothing and exits bd's guard code 13. The flag is a guard, not a
+// field, so naming it alone changes nothing, and --claim sets its own guard so
+// it refuses --if-assignee by name. Every row claims fx-1 to holder first.
+func TestUpdateIfAssigneeGuardsTheWrite(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	tests := []struct {
+		name   string
+		argv   []string
+		code   int
+		stderr string
+		title  string
+	}{
+		{name: "--if-assignee holds and writes", argv: []string{"update", "--if-assignee", "holder", "--title", "corrected", "fx-1"}, code: 0, title: "corrected"},
+		{name: "--if-assignee= holds and writes", argv: []string{"update", "--if-assignee=holder", "--title", "corrected", "fx-1"}, code: 0, title: "corrected"},
+		{name: "a guard that does not hold exits 13 and writes nothing", argv: []string{"update", "--if-assignee", "other", "--title", "corrected", "fx-1"}, code: bdGuardExit, stderr: "guard_failed", title: "fixture bead one"},
+		{name: "--if-assignee alone names no field", argv: []string{"update", "--if-assignee", "holder", "fx-1"}, code: bdFailureExit, stderr: "update needs a field to change", title: "fixture bead one"},
+		{name: "--claim beside --if-assignee is refused naming both flags", argv: []string{"update", "--claim", "--if-assignee", "holder", "fx-1"}, code: bdFailureExit, stderr: "update --claim with --if-assignee is not implemented", title: "fixture bead one"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env, stdout, stderr, st := fixtureEnvWithStore(t, town, fixture, tc.argv)
+			if err := st.Claim(api.WithIdentity(t.Context(), api.Identity{Actor: "holder", Scope: api.ScopeAdmin}), "fx-1"); err != nil {
+				t.Fatalf("claiming fx-1: %v", err)
+			}
+			if code := Main(env); code != tc.code {
+				t.Fatalf("%v: exit code is %d, want %d (stderr %q)", tc.argv, code, tc.code, stderr.String())
+			}
+			if tc.stderr != "" && !strings.Contains(stderr.String(), tc.stderr) {
+				t.Errorf("%v: stderr = %q, want it to name %q", tc.argv, stderr.String(), tc.stderr)
+			}
+			if tc.code != 0 && stdout.Len() != 0 {
+				t.Errorf("%v: wrote %q, want nothing", tc.argv, stdout.String())
+			}
+			got, err := st.GetIssues(t.Context(), []string{"fx-1"})
+			if err != nil {
+				t.Fatalf("%v: reading fx-1 back: %v", tc.argv, err)
+			}
+			is, ok := got["fx-1"]
+			if !ok {
+				t.Fatalf("%v: the store holds no bead fx-1", tc.argv)
+			}
+			if is.Title != tc.title {
+				t.Errorf("%v: fx-1 title = %q, want %q", tc.argv, is.Title, tc.title)
+			}
+			if is.Status != "in_progress" || is.Assignee != "holder" {
+				t.Errorf("%v: fx-1 is status %q assignee %q, want its claim unchanged", tc.argv, is.Status, is.Assignee)
+			}
+		})
 	}
 }
 
