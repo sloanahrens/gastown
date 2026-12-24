@@ -129,6 +129,18 @@ func mayReassign(next *string, holder, actor string, scope api.Scope) bool {
 	return scope.MayActForOthers()
 }
 
+// mayRewriteDescription reports whether a write may set the description to
+// next (nil when the patch leaves it alone) over current, as actor with scope.
+// A seat-scope actor must be a crew address: exactly three non-empty segments
+// whose middle segment is "crew". An empty scope is not restricted.
+func mayRewriteDescription(next *string, current, actor string, scope api.Scope) bool {
+	if next == nil || *next == current || scope != api.ScopeSeat {
+		return true
+	}
+	parts := strings.Split(actor, "/")
+	return len(parts) == 3 && parts[0] != "" && parts[1] == "crew" && parts[2] != ""
+}
+
 // acceptanceGuard refuses a write whose if_acceptance digest is not the digest
 // of the acceptance text the row now holds, so a caller that read the criteria
 // before they were amended writes nothing. A nil digest is no guard.
@@ -155,6 +167,9 @@ func updateInTx(ctx context.Context, tx pgx.Tx, id string, patch api.UpdatePatch
 	}
 	if !mayReassign(patch.Assignee, cur.assignee, patch.Actor, api.ScopeFrom(ctx)) {
 		return api.GuardFailed(fmt.Sprintf("%s is held by %q; only the holder can reassign it", id, cur.assignee))
+	}
+	if !mayRewriteDescription(patch.Description, cur.description, api.ActorFrom(ctx), api.ScopeFrom(ctx)) {
+		return api.GuardFailed(fmt.Sprintf("%s: this actor may not change a description", id))
 	}
 
 	var sets []string
