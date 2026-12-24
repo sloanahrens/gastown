@@ -521,11 +521,12 @@ type PatrolsConfig struct {
 	// (internal/jev/stale). It acts on nothing. Opt-in, like JevDedupe.
 	JevStale *JevStaleConfig `json:"jev_stale,omitempty"`
 
-	// JevNotes asks Jev, once a week, whether each memory note and the operator
-	// handbook still describes the town, and logs every answer beside a
-	// mechanical label (internal/jev/notes). It edits no note. Opt-in, like
-	// JevDedupe.
-	JevNotes *JevNotesConfig `json:"jev_notes,omitempty"`
+	// JevNotes is retired: no code reads the block now that the notes
+	// patrol is gone. It is declared, like the other retired keys, so a
+	// daemon.json or settings/config.json that still carries it keeps
+	// loading under strict decoding and is kept verbatim through a rewrite.
+	// Delete the key by hand.
+	JevNotes json.RawMessage `json:"jev_notes,omitempty"`
 
 	// JevScorecard refreshes the cached scorecard on a schedule
 	// (internal/daemon/jev_scorecard_patrol.go).
@@ -2938,22 +2939,6 @@ type JevStaleConfig struct {
 
 	// MaxUSDPerDay stops the read for the day once the town's Jev spend
 	// reaches it. Zero takes the default of one dollar.
-	MaxUSDPerDay float64 `json:"max_usd_per_day,omitempty"`
-
-	// USDPerBillionTokens prices input and output tokens alike.
-	USDPerBillionTokens float64 `json:"usd_per_billion_tokens,omitempty"`
-
-	JevScrub
-}
-
-// JevNotesConfig switches on the notes read and prices its Jev spend. The read
-// is off unless Enabled is true, and an enabled read needs USDPerBillionTokens:
-// the usage ledger stores tokens, not dollars.
-type JevNotesConfig struct {
-	Enabled bool `json:"enabled"`
-
-	// MaxUSDPerDay stops the read for the day once the town's Jev spend, every
-	// caller counted, reaches it. Zero takes the default of one dollar.
 	MaxUSDPerDay float64 `json:"max_usd_per_day,omitempty"`
 
 	// USDPerBillionTokens prices input and output tokens alike.

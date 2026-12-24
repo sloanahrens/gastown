@@ -120,17 +120,17 @@ func TestHealthStatuses(t *testing.T) {
 		},
 		{
 			name:    "late",
-			enabled: []string{"jev_notes"},
-			inputs:  map[string]health.Input{"notes": logInput(logLine(now.Add(-9*health.Window), `{"q":"a"}`))},
-			want:    map[string]health.Status{"notes": health.Late},
+			enabled: []string{"jev_stale"},
+			inputs:  map[string]health.Input{"stale": logInput(logLine(now.Add(-9*health.Window), `{"q":"a"}`))},
+			want:    map[string]health.Status{"stale": health.Late},
 			fails:   true,
 		},
 		{
 			name:    "no pass recorded",
-			enabled: []string{"jev_conflict", "jev_notes"},
+			enabled: []string{"jev_conflict", "jev_stale"},
 			want: map[string]health.Status{
 				"conflict": health.Stale,
-				"notes":    health.Late,
+				"stale":    health.Late,
 			},
 			fails: true,
 		},
@@ -541,42 +541,42 @@ func TestFutureLinesNameNoPass(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 
-	// notesRow judges a weekly battery over the given log lines.
-	notesRow := func(t *testing.T, lines ...string) health.Row {
+	// staleRow judges a weekly battery over the given log lines.
+	staleRow := func(t *testing.T, lines ...string) health.Row {
 		t.Helper()
-		rows := health.Report(health.Config{Enabled: enabled("jev_notes")}, map[string]health.Input{
-			"notes": logInput(lines...),
+		rows := health.Report(health.Config{Enabled: enabled("jev_stale")}, map[string]health.Input{
+			"stale": logInput(lines...),
 		}, nil, now)
 		for _, r := range rows {
-			if r.Name == "notes" {
+			if r.Name == "stale" {
 				return r
 			}
 		}
-		t.Fatal("no notes row")
+		t.Fatal("no stale row")
 		return health.Row{}
 	}
 
 	t.Run("a future line alone names no pass", func(t *testing.T) {
 		t.Parallel()
-		notes := notesRow(t,
+		stale := staleRow(t,
 			logLine(now.Add(time.Hour), `{"q":"a"}`),
 			logLine(now.Add(2*time.Hour), `{"q":"a"}`),
 		)
-		assert.Nil(t, notes.LastPass, "no line exists before now to name a pass")
-		assert.Equal(t, health.Late, notes.Status, "reason %q", notes.Reason)
-		assert.Equal(t, "no pass recorded", notes.Reason)
+		assert.Nil(t, stale.LastPass, "no line exists before now to name a pass")
+		assert.Equal(t, health.Late, stale.Status, "reason %q", stale.Reason)
+		assert.Equal(t, "no pass recorded", stale.Reason)
 	})
 
 	t.Run("a future line does not shadow a past one", func(t *testing.T) {
 		t.Parallel()
-		notes := notesRow(t,
+		stale := staleRow(t,
 			logLine(now.Add(-9*health.Window), `{"q":"a"}`),
 			logLine(now.Add(time.Hour), `{"q":"a"}`),
 		)
-		require.NotNil(t, notes.LastPass)
-		assert.WithinDuration(t, now.Add(-9*health.Window), *notes.LastPass, time.Second)
-		assert.Equal(t, health.Late, notes.Status, "reason %q", notes.Reason)
-		assert.Equal(t, "last pass 9d ago", notes.Reason)
+		require.NotNil(t, stale.LastPass)
+		assert.WithinDuration(t, now.Add(-9*health.Window), *stale.LastPass, time.Second)
+		assert.Equal(t, health.Late, stale.Status, "reason %q", stale.Reason)
+		assert.Equal(t, "last pass 9d ago", stale.Reason)
 	})
 }
 
@@ -738,7 +738,7 @@ func TestJudgeLastRunWeekly(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			row := judgeRow(t, now, "notes", "jev_notes", tc.in)
+			row := judgeRow(t, now, "stale", "jev_stale", tc.in)
 			assert.Equal(t, tc.want, row.Status, "reason %q", row.Reason)
 			if tc.reason != "" {
 				assert.Equal(t, tc.reason, row.Reason)
@@ -796,8 +796,8 @@ func TestJudgeLastRunUnreadable(t *testing.T) {
 		},
 		{
 			name:       "a weekly battery with an unreadable record and a fresh cursor is unknown and names the file",
-			battery:    "notes",
-			key:        "jev_notes",
+			battery:    "stale",
+			key:        "jev_stale",
 			in:         withRecordErr(cursorInput(now, time.Hour), missing),
 			want:       health.Unknown,
 			reason:     "last pass 1h ago; last-run file unreadable: patrol_last_run.json is missing",
@@ -922,6 +922,18 @@ func TestReportHasNoRulesRow(t *testing.T) {
 	for _, r := range health.Report(health.Config{}, nil, nil, now) {
 		if r.Name == "rules" {
 			t.Fatalf("Report row %+v: the rules battery has no health row", r)
+		}
+	}
+}
+
+// TestReportHasNoNotesRow: a report over an empty config judges every battery
+// in the table, and none of its rows is the notes battery.
+func TestReportHasNoNotesRow(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
+	for _, r := range health.Report(health.Config{}, nil, nil, now) {
+		if r.Name == "notes" {
+			t.Fatalf("Report row %+v: the notes battery has no health row", r)
 		}
 	}
 }

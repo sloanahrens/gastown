@@ -19,7 +19,6 @@ import (
 	jevconflict "github.com/steveyegge/gastown/internal/jev/conflict"
 	jevdispatch "github.com/steveyegge/gastown/internal/jev/dispatch"
 	"github.com/steveyegge/gastown/internal/jev/landing"
-	jevnotes "github.com/steveyegge/gastown/internal/jev/notes"
 )
 
 // A patrol whose last-run save fails must still not be due on the next
@@ -118,21 +117,6 @@ func testJevConflictFailedSaveSuppressesTheRerun(t *testing.T) {
 		return nil, errSkipPass
 	}
 	assertFailedSaveSuppressesTheRerun(t, d.triggerJevConflict, &d.jevConflictRunning, &opens, clk, logs, jevConflictInterval)
-}
-
-func TestJevNotesFailedSaveSuppressesTheRerun(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, testJevNotesFailedSaveSuppressesTheRerun)
-}
-
-func testJevNotesFailedSaveSuppressesTheRerun(t *testing.T) {
-	d, clk, logs := failedSaveDaemon(t, &PatrolsConfig{JevNotes: &JevNotesConfig{Enabled: true}})
-	opens := 0
-	d.jevNotesOpen = func(string, jevnotes.Settings, io.Writer) (*jevnotes.Pass, error) {
-		opens++
-		return nil, errSkipPass
-	}
-	assertFailedSaveSuppressesTheRerun(t, d.triggerJevNotes, &d.jevNotesRunning, &opens, clk, logs, jevNotesInterval)
 }
 
 func TestJevDispatchFailedSaveSuppressesTheRerun(t *testing.T) {

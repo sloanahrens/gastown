@@ -160,7 +160,6 @@ func TestDaemonWorkHoldsIncludesTheOtherJevPasses(t *testing.T) {
 		{"jev_dispatch", func(d *Daemon) *atomic.Bool { return &d.jevDispatchRunning }},
 		{"jev_drift", func(d *Daemon) *atomic.Bool { return &d.jevDriftRunning }},
 		{"jev_progress", func(d *Daemon) *atomic.Bool { return &d.jevProgressRunning }},
-		{"jev_notes", func(d *Daemon) *atomic.Bool { return &d.jevNotesRunning }},
 		{"jev_stale", func(d *Daemon) *atomic.Bool { return &d.jevStaleRunning }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
