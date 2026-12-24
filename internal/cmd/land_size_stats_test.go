@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,8 +13,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/landings"
+	"github.com/steveyegge/gastown/internal/metrics"
 	"github.com/steveyegge/gastown/internal/reworkstats"
 )
 
@@ -100,7 +104,7 @@ func landSizeStatsFixture(t *testing.T) string {
 func landSizeStatsTable(t *testing.T, town string, weeks int) string {
 	t.Helper()
 	var out bytes.Buffer
-	if err := landSizeStatsReportFrom(landReworkStatsTown(town), &out, landSizeStatsNow, weeks, false); err != nil {
+	if err := landSizeStatsReportFrom(landReworkStatsTown(town), &out, landSizeStatsNow, weeks, nil, false); err != nil {
 		t.Fatalf("the report failed: %v", err)
 	}
 	return out.String()
@@ -110,7 +114,7 @@ func landSizeStatsTable(t *testing.T, town string, weeks int) string {
 func landSizeStatsReportOf(t *testing.T, town string, weeks int) landSizeStatsReport {
 	t.Helper()
 	var out bytes.Buffer
-	if err := landSizeStatsReportFrom(landReworkStatsTown(town), &out, landSizeStatsNow, weeks, true); err != nil {
+	if err := landSizeStatsReportFrom(landReworkStatsTown(town), &out, landSizeStatsNow, weeks, nil, true); err != nil {
 		t.Fatalf("the report failed: %v", err)
 	}
 	var report landSizeStatsReport
@@ -366,7 +370,7 @@ func TestRunawayBeadSizeStatsRefusals(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			var out bytes.Buffer
-			err := landSizeStatsReportFrom(tc.find(t), &out, landSizeStatsNow, tc.weeks, false)
+			err := landSizeStatsReportFrom(tc.find(t), &out, landSizeStatsNow, tc.weeks, nil, false)
 			if err == nil {
 				t.Fatalf("no error; output:\n%s", out.String())
 			}
@@ -387,7 +391,7 @@ func TestRunawayBeadSizeStatsWeeksRefusedBeforeTheTown(t *testing.T) {
 		return "", errors.New("not in a town")
 	}
 	var out bytes.Buffer
-	err := landSizeStatsReportFrom(resolve, &out, landSizeStatsNow, 0, false)
+	err := landSizeStatsReportFrom(resolve, &out, landSizeStatsNow, 0, nil, false)
 	if err == nil || !strings.Contains(err.Error(), "want at least 1") {
 		t.Fatalf("error = %v, want the --weeks refusal", err)
 	}
@@ -405,8 +409,10 @@ func TestRunawayBeadSizeStatsWeekRefusals(t *testing.T) {
 	writeLandReworkStatsReviews(t, filepath.Join(dir, land.ReviewsFileName), []land.ReviewRecord{
 		{BeadID: "gt-a", Agent: "sbx-flash", Verdict: land.VerdictApprove, At: landSizeStatsNow},
 	})
+	sinceNoon := "2026-11-12T12:00:00Z"
 	cases := []struct {
 		name    string
+		since   *string
 		weekOf  func(string) (string, error)
 		bySeat  bool
 		wantErr string
@@ -415,11 +421,12 @@ func TestRunawayBeadSizeStatsWeekRefusals(t *testing.T) {
 		{name: "the window's first day", weekOf: weekOfOnCall(2, "", errors.New("no clock")), wantErr: "the window's first day"},
 		{name: "a landing's week", weekOf: weekOfOnCall(3, "", errors.New("no ledger date")), wantErr: "the week of gt-a's landing"},
 		{name: "a review's week", weekOf: weekOfOnCall(4, "", errors.New("no review date")), bySeat: true, wantErr: "the week of gt-a's review"},
+		{name: "the since week", since: &sinceNoon, weekOf: weekOfOnCall(2, "", errors.New("no since date")), wantErr: "the week of --since"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := landSizeStatsFromTownFor(landReworkStatsTown(town), landSizeStatsNow, 4, tc.weekOf, tc.bySeat)
+			_, err := landSizeStatsFromTownFor(landReworkStatsTown(town), landSizeStatsNow, 4, tc.since, tc.weekOf, tc.bySeat)
 			if err == nil {
 				t.Fatal("no error: the report named a week it could not read")
 			}
@@ -438,7 +445,7 @@ func TestRunawayBeadSizeStatsUnwritableOutput(t *testing.T) {
 	for _, asJSON := range []bool{false, true} {
 		t.Run(fmt.Sprintf("json=%t", asJSON), func(t *testing.T) {
 			t.Parallel()
-			err := landSizeStatsReportFrom(landReworkStatsTown(t.TempDir()), refusingWriter{err: errDiskFull}, landSizeStatsNow, 1, asJSON)
+			err := landSizeStatsReportFrom(landReworkStatsTown(t.TempDir()), refusingWriter{err: errDiskFull}, landSizeStatsNow, 1, nil, asJSON)
 			if !errors.Is(err, errDiskFull) {
 				t.Fatalf("error = %v, want the write's error", err)
 			}
@@ -492,7 +499,7 @@ func TestRunawayBeadSeatStatsUnwritableOutput(t *testing.T) {
 func TestRunawayBeadSeatStatsByFlag(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
-	if err := landSizeStatsRun(landReworkStatsTown(landSizeStatsFixture(t)), &out, landSizeStatsNow, 4, false, true); err != nil {
+	if err := landSizeStatsRun(landReworkStatsTown(landSizeStatsFixture(t)), &out, landSizeStatsNow, 4, nil, false, true); err != nil {
 		t.Fatalf("the report failed: %v", err)
 	}
 	table := out.String()
@@ -523,7 +530,7 @@ func TestRunawayBeadSeatStatsByFlagUnwritableOutput(t *testing.T) {
 	t.Parallel()
 	errDiskFull := errors.New("disk full")
 	for _, asJSON := range []bool{false, true} {
-		err := landSizeStatsRun(landReworkStatsTown(t.TempDir()), refusingWriter{err: errDiskFull}, landSizeStatsNow, 1, asJSON, true)
+		err := landSizeStatsRun(landReworkStatsTown(t.TempDir()), refusingWriter{err: errDiskFull}, landSizeStatsNow, 1, nil, asJSON, true)
 		if !errors.Is(err, errDiskFull) {
 			t.Fatalf("json=%t: error = %v, want the write's error", asJSON, err)
 		}
@@ -536,7 +543,7 @@ func TestRunawayBeadSeatStatsTownRefused(t *testing.T) {
 	t.Parallel()
 	town := func() (string, error) { return "", errors.New("not in a town") }
 	var out bytes.Buffer
-	err := landSizeStatsRun(town, &out, landSizeStatsNow, 4, false, true)
+	err := landSizeStatsRun(town, &out, landSizeStatsNow, 4, nil, false, true)
 	if err == nil || !strings.Contains(err.Error(), "resolving the town: not in a town") || out.Len() != 0 {
 		t.Fatalf("error = %v, output %q: want a resolving-the-town error and no output", err, out.String())
 	}
@@ -564,10 +571,10 @@ func TestRunawayBeadSeatStatsJSONMatchesTable(t *testing.T) {
 	t.Parallel()
 	town := landSeatJSONFixture(t)
 	var table, js bytes.Buffer
-	if err := landSizeStatsRun(landReworkStatsTown(town), &table, landSizeStatsNow, 4, false, true); err != nil {
+	if err := landSizeStatsRun(landReworkStatsTown(town), &table, landSizeStatsNow, 4, nil, false, true); err != nil {
 		t.Fatalf("the table failed: %v", err)
 	}
-	if err := landSizeStatsRun(landReworkStatsTown(town), &js, landSizeStatsNow, 4, true, true); err != nil {
+	if err := landSizeStatsRun(landReworkStatsTown(town), &js, landSizeStatsNow, 4, nil, true, true); err != nil {
 		t.Fatalf("the JSON failed: %v", err)
 	}
 	var doc landSeatStatsReport
@@ -598,7 +605,7 @@ func TestRunawayBeadSeatStatsWithoutFlagUnchanged(t *testing.T) {
 	t.Parallel()
 	town := landSizeStatsFixture(t)
 	var out bytes.Buffer
-	if err := landSizeStatsRun(landReworkStatsTown(town), &out, landSizeStatsNow, 4, false, false); err != nil {
+	if err := landSizeStatsRun(landReworkStatsTown(town), &out, landSizeStatsNow, 4, nil, false, false); err != nil {
 		t.Fatalf("the report failed: %v", err)
 	}
 	if want := landSizeStatsTable(t, town, 4); out.String() != want {
@@ -620,7 +627,7 @@ func TestRunawayBeadSeatStatsMixedAgents(t *testing.T) {
 	reviews := filepath.Join(dir, land.ReviewsFileName)
 	report := func(asJSON bool) string {
 		var out bytes.Buffer
-		if err := landSizeStatsRun(landReworkStatsTown(town), &out, landSizeStatsNow, 4, asJSON, true); err != nil {
+		if err := landSizeStatsRun(landReworkStatsTown(town), &out, landSizeStatsNow, 4, nil, asJSON, true); err != nil {
 			t.Fatalf("the report failed: %v", err)
 		}
 		return out.String()
@@ -708,7 +715,158 @@ func TestRunawayBeadSeatStatsMixedAgents(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(landReworkStatsTownDir(t, badTown), land.ReviewsFileName), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := landSizeStatsRun(landReworkStatsTown(badTown), new(bytes.Buffer), landSizeStatsNow, 4, false, true); err == nil || !strings.Contains(err.Error(), "reading the review records") {
+	if err := landSizeStatsRun(landReworkStatsTown(badTown), new(bytes.Buffer), landSizeStatsNow, 4, nil, false, true); err == nil || !strings.Contains(err.Error(), "reading the review records") {
 		t.Fatalf("error = %v, want the review read error", err)
+	}
+}
+
+// landSizeStatsSinceTown writes three landings on 2026-11-12 and four reviews of
+// them. gt-edge lands at the boundary the cases use and has one review before
+// it, so the (mixed) rule has to read every review.
+func landSizeStatsSinceTown(t *testing.T) string {
+	t.Helper()
+	town := t.TempDir()
+	dir := landReworkStatsTownDir(t, town)
+	at := func(h, m int) time.Time { return time.Date(2026, 11, 12, h, m, 0, 0, time.UTC) }
+	writeLandReworkStatsLedger(t, filepath.Join(dir, "gastown.jsonl"), []landings.Record{
+		{Bead: "gt-early", Rig: "gastown", Agent: "sbx-flash", AddedLines: 10, PolecatSecs: 600, LandedAt: at(8, 0)},
+		{Bead: "gt-edge", Rig: "gastown", Agent: "sbx-haiku", AddedLines: 60, PolecatSecs: 300, LandedAt: at(9, 0)},
+		{Bead: "gt-late", Rig: "gastown", Agent: "sbx-haiku", AddedLines: 200, PolecatSecs: 1800, LandedAt: at(10, 0)},
+	})
+	writeLandReworkStatsReviews(t, filepath.Join(dir, land.ReviewsFileName), []land.ReviewRecord{
+		{BeadID: "gt-early", Agent: "sbx-flash", Verdict: land.VerdictApprove, At: at(8, 0)},
+		{BeadID: "gt-edge", Agent: "sbx-flash", Verdict: land.VerdictApprove, At: at(8, 30)},
+		{BeadID: "gt-edge", Agent: "sbx-haiku", Verdict: land.VerdictApprove, At: at(9, 0)},
+		{BeadID: "gt-late", Agent: "sbx-haiku", Verdict: land.VerdictApprove, At: at(10, 0)},
+	})
+	return town
+}
+
+// TestRunawayBeadSizeStatsSince: --since keeps the landings at or after the time,
+// the boundary included, and with --by-seat the reviews at or after it; the
+// earlier landings count in outside_window.
+func TestRunawayBeadSizeStatsSince(t *testing.T) {
+	t.Parallel()
+	town := landSizeStatsSinceTown(t)
+	cases := []struct {
+		name    string
+		since   string
+		outside int
+		beads   map[string]int
+		seats   map[string][2]int // landings and verdicts per seat row
+	}{
+		{name: "the boundary is kept", since: "2026-11-12T09:00:00Z", outside: 1,
+			beads: map[string]int{"50 to 149": 1, "150 to 299": 1}, seats: map[string][2]int{"(mixed)": {1, 0}, "sbx-haiku": {1, 2}}},
+		{name: "a time after the boundary drops it", since: "2026-11-12T09:00:01Z", outside: 2,
+			beads: map[string]int{"150 to 299": 1}, seats: map[string][2]int{"sbx-haiku": {1, 1}}},
+		{name: "a time before every landing keeps all", since: "2026-11-12T07:00:00Z", outside: 0,
+			beads: map[string]int{"under 50": 1, "50 to 149": 1, "150 to 299": 1}, seats: map[string][2]int{"(mixed)": {1, 0}, "sbx-flash": {1, 2}, "sbx-haiku": {1, 2}}},
+		{name: "a time equal to now is accepted and keeps none", since: "2026-11-13T09:00:00Z", outside: 3},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			report, err := landSizeStatsFromTownFor(landReworkStatsTown(town), landSizeStatsNow, 4, &tc.since, metrics.WeekOf, false)
+			if err != nil {
+				t.Fatalf("the report failed: %v", err)
+			}
+			if report.Outside != tc.outside {
+				t.Errorf("outside_window = %d, want %d", report.Outside, tc.outside)
+			}
+			for _, b := range report.Buckets {
+				if b.Beads != tc.beads[b.Label] {
+					t.Errorf("%s: beads = %d, want %d", b.Label, b.Beads, tc.beads[b.Label])
+				}
+			}
+			seats, err := landSizeStatsFromTownFor(landReworkStatsTown(town), landSizeStatsNow, 4, &tc.since, metrics.WeekOf, true)
+			if err != nil {
+				t.Fatalf("the seat report failed: %v", err)
+			}
+			got := map[string][2]int{}
+			for _, row := range seats.Seats {
+				got[row.Agent] = [2]int{row.Landings, row.Verdicts}
+			}
+			if !maps.Equal(got, tc.seats) {
+				t.Errorf("seat rows = %v, want %v", got, tc.seats)
+			}
+		})
+	}
+}
+
+// TestRunawayBeadSizeStatsSinceRefusedBeforeTheTown: a --since that is not an
+// RFC 3339 time is refused before the town is resolved, naming the value.
+func TestRunawayBeadSizeStatsSinceRefusedBeforeTheTown(t *testing.T) {
+	t.Parallel()
+	resolve := func() (string, error) {
+		t.Error("a bad --since resolved the town")
+		return "", errors.New("not in a town")
+	}
+	bad := "2026-12-23 22:43"
+	err := landSizeStatsRun(resolve, new(bytes.Buffer), landSizeStatsNow, 4, &bad, false, false)
+	if err == nil || !strings.Contains(err.Error(), `"2026-12-23 22:43"`) {
+		t.Fatalf("error = %v, want the --since refusal naming the value", err)
+	}
+}
+
+// TestRunawayBeadSizeStatsSinceAfterNowRefused: a --since after now is refused
+// before the town is resolved, naming the value.
+func TestRunawayBeadSizeStatsSinceAfterNowRefused(t *testing.T) {
+	t.Parallel()
+	resolve := func() (string, error) {
+		t.Error("a --since after now resolved the town")
+		return "", errors.New("not in a town")
+	}
+	future := "2026-11-13T09:00:01Z"
+	err := landSizeStatsRun(resolve, new(bytes.Buffer), landSizeStatsNow, 4, &future, false, false)
+	if err == nil || !strings.Contains(err.Error(), `"2026-11-13T09:00:01Z": is after now`) {
+		t.Fatalf("error = %v, want the refusal naming the value", err)
+	}
+}
+
+// TestRunawayBeadSizeStatsSinceWithWeeksRefused: --since and --weeks together are
+// refused by the flag group the command registers. The flags are bound to this
+// test's own variables on a command of its own, so no shared state is written.
+func TestRunawayBeadSizeStatsSinceWithWeeksRefused(t *testing.T) {
+	t.Parallel()
+	var weeks int
+	var since string
+	var asJSON, bySeat bool
+	c := &cobra.Command{}
+	landSizeStatsBindFlags(c, &weeks, &since, &asJSON, &bySeat)
+	if err := c.Flags().Set("weeks", "2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Flags().Set("since", "2026-11-12T09:00:00Z"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.ValidateFlagGroups(); err == nil || !strings.Contains(err.Error(), "none of the others can be") {
+		t.Fatalf("error = %v, want --weeks and --since refused together", err)
+	}
+}
+
+// TestRunawayBeadSizeStatsSinceJSON: the JSON form carries since, and the week it
+// falls in as first_week, with the flag and leaves since out without it.
+func TestRunawayBeadSizeStatsSinceJSON(t *testing.T) {
+	t.Parallel()
+	town := landSizeStatsSinceTown(t)
+	noon := "2026-11-12T09:00:00Z"
+	for _, bySeat := range []bool{false, true} {
+		for _, since := range []*string{nil, &noon} {
+			var out bytes.Buffer
+			if err := landSizeStatsRun(landReworkStatsTown(town), &out, landSizeStatsNow, 4, since, true, bySeat); err != nil {
+				t.Fatalf("the report failed: %v", err)
+			}
+			var doc map[string]any
+			if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+				t.Fatalf("decoding the report: %v\n%s", err, out.String())
+			}
+			got, has := doc["since"]
+			if has != (since != nil) || (has && got != noon) {
+				t.Errorf("bySeat=%t: since = %v (present %t)", bySeat, got, has)
+			}
+			if since != nil && doc["first_week"] != "2026-11-09" {
+				t.Errorf("bySeat=%t: first_week = %v, want the week of since, 2026-11-09", bySeat, doc["first_week"])
+			}
+		}
 	}
 }
