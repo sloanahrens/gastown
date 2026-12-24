@@ -140,6 +140,8 @@ flowchart TB
         DASH["Deployment: dashboard<br/>same image, serves a read-only page"]
         TRK["Deployment: trackerd"]
         BDG["Deployment: bd-gateway<br/>serves bd calls over HTTP"]
+        PE["Deployment: people-eater<br/>1 replica, strategy Recreate"]
+        PECJ["CronJob: people-eater-funnel<br/>Mondays 06:00 UTC"]
         UPD["Job: update<br/>rolls the images, started by the daemon"]
         PRUNE["CronJob: gt-registry-prune<br/>hourly"]
         TBK["CronJob: tracker-backup<br/>nightly"]
@@ -169,6 +171,9 @@ flowchart TB
     DASH --> TS
     DAEMON -->|"bd calls"| BDG
     DASH -->|"bd calls"| BDG
+    DAEMON -->|"status, ideas, proposals"| PE
+    DASH -->|"weekly report"| PE
+    PECJ -->|"scores ideas"| PE
     DAEMON -->|"creates"| UPD
     DAEMON -->|"git push, PR merge, status"| FORGEJO
     RUNNER -->|"runs CI workflows"| FORGEJO
@@ -212,6 +217,16 @@ The dashboard is a second Kubernetes Deployment (a workload that keeps pods runn
 ### The tracker
 
 The tracker is an issue service the town owns. It runs as its own Deployment beside the daemon and the dashboard, with its own Postgres database server. The tracker program is deferred, so no rig is routed to the tracker yet. The [dashboard and tracker guide](guides/dashboard-and-tracker.md#the-tracker) covers its secret and resources, and [restoring the tracker database from a nightly dump](tracker-restore.md) covers the backup.
+
+### people-eater
+
+people-eater is a Deployment and a Service in namespace `gt`. Its pod runs the `serve` command: one replica under the `Recreate` strategy, so two pods never open its SQLite ledger at once, serving HTTP on port 8080 with a `/healthz` health check. Its ledger, execution files and Claude config live on a ReadWriteOnce claim, and its Secret holds the DeepSeek key, the caller list, prices, a Claude token and the funnel's token and profile. Callers authenticate with a bearer token. It reports the month's spend against its soft and hard caps at `/v1/status`, the weekly report of drafts, scored ideas and held cards at `/v1/weekly`, and held proposals at `/v1/proposals`, where `POST /v1/proposals/<id>/decision` records an approved or rejected decision. Its NetworkPolicy admits only the daemon, dashboard and funnel pods on the service port, and egress reaches cluster DNS and public TCP 443 only.
+
+The CronJob `people-eater-funnel` runs every Monday at 06:00 UTC in namespace `gt` from the same image, with `Forbid` concurrency and a 30-minute deadline. It fetches Hacker News candidates, scores them through the people-eater Service, and writes candidates, scores and the seen list to the shared data claim. Nothing may connect to the funnel pod; its egress reaches only cluster DNS, public TCP 443 for the Hacker News API, and the people-eater Service port.
+
+The daemon patrol `people_eater` reads the token file and fetches `/v1/status`; when the token file is absent it logs that the town is unconfigured and checks nothing. It raises an alert under the key `people_eater:soft` when the month's spend has reached the soft threshold, and `people_eater:unreachable` after three consecutive failed checks; a good reading clears those two keys when it did not raise them. When idea filing is on, it files the week's try-rated ideas as beads, at most five per week; when proposal filing is on, it files held proposals as beads, and a token refused on `/v1/proposals` raises `people_eater:proposals_auth`, which a proposals step without an auth refusal clears.
+
+The dashboard reads the weekly report through its executive reader and shows it in the Executive section: the month's spend against its cap, the week's drafts and scored ideas, and the held cards.
 
 ## The data plane and the agents
 
