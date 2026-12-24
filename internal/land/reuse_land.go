@@ -17,7 +17,8 @@ import (
 // input is a follow-up (in.FollowUp), or the stored review was itself a rework
 // round (Verdict.Rework: its om argv carried --prior-findings), approved with
 // only minor and info findings, as reviewOnce makes (gt-dz7a2d, gt-rta88o,
-// gt-fez0de).
+// gt-fez0de). The previous round's open blocking findings are carried into
+// it too (openPriors, gt-4r42bd).
 // rec is that record, so a caller reads the verdict and a miss can name the
 // record it refused. key is the work's current key whenever it could be
 // computed, hit or miss.
@@ -71,7 +72,7 @@ func (l *Lander) reuseAhead(ctx context.Context, g, wt Repo, w Work, in ReviewIn
 		l.logf("%s: the stored review is not reused: the rig's bar at %s could not be read (%v)", w.BeadID, shortSHA(base), err)
 		return rec, key, false, err
 	}
-	rec.Verdict = applyBar(rec.Verdict, bar, in.FollowUp)
+	rec.Verdict = openPriors(applyBar(rec.Verdict, bar, in.FollowUp), in.PriorFindings)
 	return rec, key, true, nil
 }
 

@@ -93,6 +93,9 @@ type Verdict struct {
 	// check and stored nowhere (gt-pwvv4).
 	Bead     string    `json:"bead,omitempty"`
 	Findings []Finding `json:"findings"`
+	// PriorFindings is om's classification of the previous round's findings.
+	// openPriors carries an open blocking one into Findings (gt-4r42bd).
+	PriorFindings *PriorClassification `json:"prior_findings,omitempty"`
 	// Rework says the review's om argv carried --prior-findings, so the round
 	// is a rework round (gt-fez0de). It is the landing's own record, set from
 	// the flag's file rather than from om's JSON, so om cannot set it and a
@@ -739,8 +742,10 @@ func (r OMReviewer) reviewOnce(ctx context.Context, in ReviewInput) (Verdict, er
 	// a request for changes, whatever om's exit code said, unless the review
 	// was a follow-up or a rework round and om found nothing above minor or
 	// info. The rule is applyBar's, which a reused verdict takes too
-	// (gt-rta88o, gt-fez0de).
+	// (gt-rta88o, gt-fez0de). An open prior of blocking severity is carried
+	// after it (openPriors, gt-4r42bd).
 	v = applyBar(v, bar, followupFlag)
+	v = openPriors(v, in.PriorFindings)
 	return v, nil
 }
 
