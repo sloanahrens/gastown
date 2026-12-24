@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/attention"
+	"github.com/steveyegge/gastown/internal/constants"
 	jevattention "github.com/steveyegge/gastown/internal/jev/attention"
-	"github.com/steveyegge/gastown/internal/jev/landing"
 )
 
 // attentionTown is a fixture town root the workspace resolver accepts.
@@ -242,7 +242,7 @@ func TestDashboardPublishedQueueIgnoresJevAnswers(t *testing.T) {
 		{"needs_human answers", jevattention.LogPath,
 			raw(map[string]any{"key": "slot:gastown", "first_seen": events[0].TS, "answers": map[string]any{"needs_human": 0.1}}) +
 				raw(map[string]any{"key": "bd-slow:gastown", "first_seen": events[2].TS, "answers": map[string]any{"needs_human": 0.9}})},
-		{"landing risk answers", landing.LogPath,
+		{"landing risk answers", func(town string) string { return filepath.Join(town, constants.DirRuntime, "jev", "landing.jsonl") },
 			raw(map[string]any{"bead": "gt-a", "head": "aaaaaaaaaaaa", "answers": map[string]any{"risk": map[string]any{"score": 1}}}) +
 				raw(map[string]any{"bead": "gt-b", "head": "bbbbbbbbbbbb", "answers": map[string]any{"risk": map[string]any{"score": 3}}})},
 	} {

@@ -1,19 +1,14 @@
 package scorecard
 
 import (
-	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
-	"slices"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
-	"github.com/steveyegge/gastown/internal/beadsql"
 	"github.com/steveyegge/gastown/internal/doltserver"
-	"github.com/steveyegge/gastown/internal/jev/landing"
 	"github.com/steveyegge/gastown/internal/land"
 )
 
@@ -22,36 +17,11 @@ import (
 // from a bead missing in a rig that has a directory.
 var errNoRigBeads = fmt.Errorf("no beads directory: %w", beads.ErrNotFound)
 
-// LandingBattery is the landing adapter's name: the --battery value.
-const LandingBattery = "landing"
-
-// Refs the landing adapter keeps in Item.Refs.
+// Refs in Item.Refs the adapters keep.
 const (
 	refRig  = "rig"
 	refHead = "head"
 )
-
-// Rules the landing adapter names in the --json report's lines. Each names the
-// first attempt's om verdict that set needs_review_now and risk.
-const (
-	ruleLandingFirstAttemptRejected = "landing:first-attempt-rejected"
-	ruleLandingFirstAttemptApproved = "landing:first-attempt-approved"
-)
-
-func init() {
-	Register(LandingBattery, func(townRoot string) Adapter {
-		return newLandingAdapter(townRoot)
-	})
-}
-
-// newLandingAdapter builds the landing adapter for the town at townRoot. Its
-// labels come from the town's om review log.
-func newLandingAdapter(townRoot string) *landingAdapter {
-	return &landingAdapter{
-		log:     landing.LogPath(townRoot),
-		reviews: land.TownReviewsFile(townRoot),
-	}
-}
 
 // landingNotes reads one bead's notes from its rig's beads store.
 type landingNotes interface {
@@ -110,90 +80,6 @@ type rigShowAller interface {
 	ShowAll(rig string, ids []string) (map[string]*beads.Issue, error)
 }
 
-// commentColumns are the columns Comments reads, in the order the query
-// selects them.
-var commentColumns = []string{"issue_id", "commented", "author", "text", "created_at"}
-
-// Comments reads the comments of several of a rig's beads in one query, and
-// returns them by bead. ids is one chunk; the caller keeps it inside
-// commentChunk. Every bead the rig's issues table holds has an entry, empty
-// when the bead has no comments, so the caller reads none of those again. An id
-// the table does not hold (a wisp, say) is absent, and the caller reads that
-// one on its own. A tracker rig has no bd sql, so it reads each id through
-// Comments instead, with the same absent answer.
-func (t *townNotes) Comments(rig string, ids []string) (map[string][]beads.Comment, error) {
-	if len(ids) == 0 {
-		return nil, nil
-	}
-	b, err := t.store(rig)
-	if err != nil {
-		return nil, fmt.Errorf("opening %s's beads: %w", rig, err)
-	}
-	onTracker, err := beads.RigOnTracker(t.town, rig)
-	if err != nil {
-		return nil, fmt.Errorf("reading %s's comments: %w", rig, err)
-	}
-	if onTracker {
-		return trackerComments(b, rig, ids)
-	}
-	records, err := b.SQLCSV(beadsql.CommentsOf(ids))
-	if err != nil {
-		return nil, fmt.Errorf("reading %s's comments: %w", rig, err)
-	}
-	// An answer the read was not written for must not come back as "no
-	// comments": every bead would then be read as having no stand-down record.
-	if len(records) == 0 {
-		return nil, fmt.Errorf("reading %s's comments: no header row", rig)
-	}
-	if !slices.Equal(records[0], commentColumns) {
-		return nil, fmt.Errorf("reading %s's comments: columns %q, want %q", rig, records[0], commentColumns)
-	}
-	// SQLCSV reads the rows with encoding/csv's default field count, so every
-	// row has the header's five fields or ReadAll has already failed.
-	comments := make(map[string][]beads.Comment, len(ids))
-	for _, row := range records[1:] {
-		id := row[0]
-		if _, ok := comments[id]; !ok {
-			comments[id] = nil
-		}
-		// The left join answers a bead with no comments with commented 0 and
-		// empty comment columns. Any other value is an answer this read was not
-		// written for, so it fails rather than pass the bead as silent.
-		switch row[1] {
-		case "0":
-			continue
-		case "1":
-		default:
-			return nil, fmt.Errorf("reading %s's comments: bead %s answered commented %q, want 0 or 1", rig, id, row[1])
-		}
-		comments[id] = append(comments[id], beads.Comment{
-			IssueID:   id,
-			Author:    row[2],
-			Text:      row[3],
-			CreatedAt: row[4],
-		})
-	}
-	return comments, nil
-}
-
-// trackerComments reads each id's comments through the tracker store's Comments.
-// A bead the store does not hold is left out of the answer; any other read error
-// is returned.
-func trackerComments(b *beads.Beads, rig string, ids []string) (map[string][]beads.Comment, error) {
-	comments := make(map[string][]beads.Comment, len(ids))
-	for _, id := range ids {
-		got, err := b.Comments(id)
-		if errors.Is(err, beads.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return nil, fmt.Errorf("reading %s's comments of %s: %w", rig, id, err)
-		}
-		comments[id] = got
-	}
-	return comments, nil
-}
-
 // List reads the rig's beads matching opts. A rig with no beads directory fails
 // the listing rather than listing none: a rule that reads an empty list would
 // label as if it had looked.
@@ -219,96 +105,6 @@ func (t *townNotes) store(rig string) (*beads.Beads, error) {
 	b := beads.New(dir)
 	t.stores[rig] = b
 	return b, nil
-}
-
-// landingAdapter labels each logged landing from the om verdict its bead's first
-// attempt drew: needs_review_now and risk are both true when that attempt
-// rejected the work and both false when it approved it. The landing log writes
-// landing.Line, whose answers carry the fields Answer reads; its confidence is
-// not scored.
-type landingAdapter struct {
-	log string
-	// reviews is the town's om review log, which Label reads once.
-	reviews *land.ReviewsFile
-	// rows is the review log grouped by bead, in log order. It is loaded on the
-	// first label.
-	rows map[string][]land.ReviewRecord
-}
-
-func (a *landingAdapter) Battery() string { return LandingBattery }
-func (a *landingAdapter) LogPath() string { return a.log }
-
-// landingLine is the part of a landing.Line the scorecard reads.
-type landingLine struct {
-	TS      time.Time             `json:"ts"`
-	Bead    string                `json:"bead"`
-	Rig     string                `json:"rig"`
-	Head    string                `json:"head"`
-	Model   string                `json:"model"`
-	Answers map[QuestionID]Answer `json:"answers"`
-}
-
-func (a *landingAdapter) Parse(raw []byte) (Item, error) {
-	var line landingLine
-	if err := json.Unmarshal(raw, &line); err != nil {
-		return Item{}, err
-	}
-	if line.Bead == "" || line.Head == "" || line.TS.IsZero() {
-		return Item{}, errors.New("landing line needs a bead, a head and a ts")
-	}
-	rig := line.Rig
-	if rig == "" {
-		rig = landing.RigName
-	}
-	return Item{
-		ID:      line.Bead,
-		Time:    line.TS,
-		Model:   line.Model,
-		Answers: line.Answers,
-		Refs:    map[string]string{refRig: rig, refHead: line.Head},
-	}, nil
-}
-
-// Label labels needs_review_now and risk from the om verdict of the bead's
-// first attempt, as firstAttemptRejected reads it: a rejection labels both
-// true, an approval both false. A landing logged at or after that verdict, a
-// bead with no first attempt in the review log and a first attempt that is
-// neither an approval nor a rejection are unlabeled. A review log that cannot
-// be read fails the report, which would otherwise read every landing as
-// unlabeled with a clean exit.
-func (a *landingAdapter) Label(_ context.Context, item Item) (Labeling, error) {
-	if err := a.loadReviews(); err != nil {
-		return Labeling{}, err
-	}
-	rejected, ok := firstAttemptRejected(a.rows[item.ID], item.Time)
-	if !ok {
-		return Labeling{}, nil
-	}
-	rule := ruleLandingFirstAttemptApproved
-	if rejected {
-		rule = ruleLandingFirstAttemptRejected
-	}
-	return Labeling{
-		Labeled: true,
-		Labels: map[QuestionID]bool{
-			QuestionID(landing.QNeedsReviewNow): rejected,
-			QuestionID(landing.QRisk):           rejected,
-		},
-		Rule: rule,
-	}, nil
-}
-
-// loadReviews reads the review log once, grouped by bead.
-func (a *landingAdapter) loadReviews() error {
-	if a.rows != nil {
-		return nil
-	}
-	rows, err := reviewsByBead(a.reviews)
-	if err != nil {
-		return err
-	}
-	a.rows = rows
-	return nil
 }
 
 // reviewsByBead reads the whole review log, grouped by bead in log order.

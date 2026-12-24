@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/steveyegge/gastown/internal/jev/landing"
 	"github.com/steveyegge/gastown/internal/jev/submission"
 	"github.com/steveyegge/gastown/internal/land"
 )
@@ -33,6 +32,25 @@ func submissionItem(t *testing.T, a Adapter, bead string, at time.Time) Item {
 		t.Fatal(err)
 	}
 	return it
+}
+
+// fakeLandingNotes returns scripted notes per bead and records every read.
+type fakeLandingNotes struct {
+	byBead map[string]string
+	err    error
+	reads  []string
+}
+
+func (f *fakeLandingNotes) Notes(rig, bead string) (string, error) {
+	f.reads = append(f.reads, rig+"/"+bead)
+	if f.err != nil {
+		return "", f.err
+	}
+	notes, ok := f.byBead[bead]
+	if !ok {
+		return "", errors.New("no bead " + bead)
+	}
+	return notes, nil
 }
 
 // reviewFile writes rows to a fresh review log through the real writer and
@@ -841,11 +859,10 @@ func TestSubmissionLabelRulesForTheClaimsBoxesAndOutcome(t *testing.T) {
 	}
 }
 
-// TestSubmissionRiskUsesTheSameJoin labels submission.risk from the bead's first
-// attempt by the join the landing adapter uses, whatever the submission's own
-// review window joins. The first of two submissions has its window closed by
-// the second before the verdict, so the window joins no review for it, and its
-// risk still matches the landing's risk for the same line time.
+// TestSubmissionRiskUsesTheSameJoin labels submission.risk from the bead's
+// first attempt, whatever the submission's own review window joins. The first
+// of two submissions has its window closed by the second before the verdict,
+// so the window joins no review for it, and its risk is still labeled.
 func TestSubmissionRiskUsesTheSameJoin(t *testing.T) {
 	t.Parallel()
 	rows := []land.ReviewRecord{review("gt-a", 1, land.VerdictRequestChanges, submissionAt(11, 0))}
@@ -863,15 +880,6 @@ func TestSubmissionRiskUsesTheSameJoin(t *testing.T) {
 	}
 	if lab.Rule != ruleSubmissionFirstAttemptRejected {
 		t.Errorf("submission rule = %q, want %q", lab.Rule, ruleSubmissionFirstAttemptRejected)
-	}
-
-	la := &landingAdapter{reviews: &land.ReviewsFile{Path: reviewFile(t, rows...)}}
-	landed, err := la.Label(context.Background(), landingItemAt(t, la, "gt-a", submissionAt(10, 0)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := lab.Labels[QuestionID(submission.QRisk)], landed.Labels[QuestionID(landing.QRisk)]; got != want {
-		t.Errorf("submission risk = %v, landing risk = %v for the same line time, want them equal", got, want)
 	}
 }
 

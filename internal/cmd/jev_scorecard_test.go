@@ -126,7 +126,7 @@ func TestScorecardUnknownBatteryListsRegistered(t *testing.T) {
 	if err == nil {
 		t.Fatal("an unknown battery exited cleanly")
 	}
-	if !strings.Contains(err.Error(), `"no-such-battery"`) || !strings.Contains(err.Error(), "landing, progress") {
+	if !strings.Contains(err.Error(), `"no-such-battery"`) || !strings.Contains(err.Error(), "progress, stale") {
 		t.Errorf("error %q does not name the battery and list the registered ones", err)
 	}
 	// The test-only fixture battery is not offered to the operator.

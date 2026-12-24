@@ -82,8 +82,8 @@ func TestJevSummaryListsEarningQuestionsWithLiftAndConsumer(t *testing.T) {
 		t.Errorf("a noul question says it has no lift: %q", got.NoLift)
 	}
 
-	if got := s.Earning[1]; got.UsedBy != "risk-path order" {
-		t.Errorf("landing risk used by %q, want risk-path order", got.UsedBy)
+	if got := s.Earning[1]; got.UsedBy != "none" {
+		t.Errorf("landing risk used by %q, want none", got.UsedBy)
 	}
 	if got := s.Earning[2]; got.UsedBy != "none" {
 		t.Errorf("finding used by %q, want none", got.UsedBy)

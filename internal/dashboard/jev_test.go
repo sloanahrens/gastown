@@ -1155,7 +1155,7 @@ func TestJevPageMarksAnEarningRowWithNoConsumer(t *testing.T) {
 	s := jevSummaryState(now)
 	s["jev_summary"].(map[string]any)["earning"] = []any{
 		map[string]any{"battery": "finding", "id": "fix_worthy", "labeled": 140, "positives": 70, "base_rate": 0.5, "precision_at_cut": 0.75, "lift": 0.25, "used_by": "none"},
-		map[string]any{"battery": "landing", "id": "risk", "labeled": 80, "positives": 30, "base_rate": 0.4, "precision_at_cut": 0.55, "lift": 0.15, "used_by": "risk-path order"},
+		map[string]any{"battery": "landing", "id": "risk", "labeled": 80, "positives": 30, "base_rate": 0.4, "precision_at_cut": 0.55, "lift": 0.15, "used_by": "gt attention and dashboard queue order"},
 		map[string]any{"battery": "progress", "id": "looping", "labeled": 50, "positives": 25, "no_lift": "a score question has no base rate to lift over", "used_by": "none"},
 	}
 	dom := newPageDOM(t)
@@ -1169,7 +1169,7 @@ func TestJevPageMarksAnEarningRowWithNoConsumer(t *testing.T) {
 	if used := cells[0][3]; used.Class != "warnc" || used.Text != "none" || used.Title != "no gate or queue reads this question: it needs a consumer" {
 		t.Errorf("the row with no consumer drew its used-by cell as %+v, want the warning colour and the reason", used)
 	}
-	if used := cells[1][3]; used.Class != "" || used.Text != "risk-path order" {
+	if used := cells[1][3]; used.Class != "" || used.Text != "gt attention and dashboard queue order" {
 		t.Errorf("the row with a consumer drew its used-by cell as %+v, want it plain", used)
 	}
 	if lift := cells[2][1]; lift.Class != "empty" || lift.Text != "a score question has no base rate to lift over" {

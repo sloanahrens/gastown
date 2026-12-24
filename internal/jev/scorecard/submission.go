@@ -212,7 +212,7 @@ func (a *submissionAdapter) Label(_ context.Context, item Item) (Labeling, error
 }
 
 // labelRisk labels risk from the bead's first attempt, by the rule
-// firstAttemptRejected states; the landing adapter labels its questions by it too.
+// firstAttemptRejected states.
 func (a *submissionAdapter) labelRisk(item Item) Labeling {
 	rejected, ok := firstAttemptRejected(a.rows[item.ID], item.Time)
 	if !ok {

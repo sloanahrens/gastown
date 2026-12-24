@@ -13,7 +13,6 @@ import (
 	"github.com/steveyegge/gastown/internal/jev/attention"
 	"github.com/steveyegge/gastown/internal/jev/conflict"
 	"github.com/steveyegge/gastown/internal/jev/dispatch"
-	"github.com/steveyegge/gastown/internal/jev/landing"
 	"github.com/steveyegge/gastown/internal/jev/progress"
 	"github.com/steveyegge/gastown/internal/jev/stale"
 	"github.com/steveyegge/gastown/internal/jev/submission"
@@ -84,13 +83,6 @@ func TestShadowScrubWiredInEveryBattery(t *testing.T) {
 		}},
 		{"dispatch", func(town string, check bool) (any, error) {
 			p, err := dispatch.Open(town, dispatch.Settings{USDPerBillionTokens: 3, ScrubCheck: check}, nil)
-			if err != nil {
-				return nil, err
-			}
-			return p.Asker, nil
-		}},
-		{"landing", func(town string, check bool) (any, error) {
-			p, err := landing.Open(town, landing.Settings{USDPerBillionTokens: 3, ScrubCheck: check}, nil)
 			if err != nil {
 				return nil, err
 			}

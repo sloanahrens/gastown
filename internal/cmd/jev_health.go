@@ -209,9 +209,9 @@ func jevReadCopy(townRoot string, cfg health.Config, stat jevStatFunc, only stri
 // jevCopyStaleAfter is how old a live copy may look: health.StaleAfter, three
 // quarter-hour passes, when an enabled battery is a quarter-hour one. Only the
 // quarter-hour patrols write a line every pass. A weekly battery writes only the
-// notes or beads it has not asked about yet, an event battery writes when its
-// event arrives, and a landing battery writes when the town lands, so none of
-// them bounds a live copy's age and none is counted. ok is false when no enabled
+// notes or beads it has not asked about yet, and an event battery writes when
+// its event arrives, so none of them bounds a live copy's age and none is
+// counted. ok is false when no enabled
 // battery is a quarter-hour one; the bool is then false, and no age makes the
 // copy stale.
 func jevCopyStaleAfter(cfg health.Config) (time.Duration, bool) {
