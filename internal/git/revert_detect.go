@@ -5,6 +5,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // This file holds git-content-based revert detection: it reports whether a
@@ -272,14 +273,27 @@ func DetectRevertedMergesFrom(g RevertReader, target, headCommit, headTreeRef st
 // revertLimit is how many commits of target the scan reads: back to the branch's
 // cut when that is further than revertScanCommits, and never fewer. A count that
 // cannot be read keeps the floor, and the note says the check was bounded and
-// why: the error's text follows on one line, since the daemon logs the note as one.
+// why: the error's text follows as one line of printable text, since the daemon
+// logs the note as one, and a text with none says so instead.
 func revertLimit(g RevertReader, target, headCommit, mergeBase string) (int, string) {
 	n, err := g.CommitsSinceCut(target, headCommit, mergeBase)
 	if err != nil {
-		reason := strings.Join(strings.Fields(err.Error()), " ")
+		reason := oneLine(err.Error())
+		if reason == "" {
+			reason = "the error had no text"
+		}
 		return revertScanCommits, fmt.Sprintf("the revert check was bounded to the last %d commits of %s, because the commits since this branch was cut could not be counted: %s", revertScanCommits, target, reason)
 	}
 	return max(revertScanCommits, n), ""
+}
+
+// oneLine is text with every run of characters the log cannot show (control
+// characters, terminal escapes, line and paragraph separators, and whitespace)
+// collapsed to one space, so it reads as one printable line.
+func oneLine(text string) string {
+	return strings.Join(strings.FieldsFunc(text, func(r rune) bool {
+		return !unicode.IsPrint(r) || unicode.IsSpace(r)
+	}), " ")
 }
 
 // DetectRevertedMerges is DetectRevertedMergesFrom with "HEAD" as headCommit.

@@ -274,3 +274,31 @@ func TestDetectRevertedMergesFrom(t *testing.T) {
 		}
 	}
 }
+
+// TestDetectRevertedMergesNoteIsOneLine: the bounded-scan note carries the count
+// error's text as one line of printable text: a text with nothing printable in
+// it says so rather than ending on a dangling separator, and characters the log
+// cannot show (escapes, NUL, line separators) read as spaces (gt-ppl5lo).
+func TestDetectRevertedMergesNoteIsOneLine(t *testing.T) {
+	t.Parallel()
+	const prefix = "the revert check was bounded to the last 2000 commits of main, because the commits since this branch was cut could not be counted: "
+	for _, tt := range []struct {
+		name       string
+		commitsErr error
+		wantNote   string
+	}{
+		{"empty error text", errors.New(""), prefix + "the error had no text"},
+		{"whitespace only", errors.New(" \t\n "), prefix + "the error had no text"},
+		{"escapes, NUL and separators", errors.New("log failed:\x1b[31m fatal\x00 bad revision\tend"), prefix + "log failed: [31m fatal bad revision end"},
+		{"printable non-ASCII kept", errors.New("ref “main” missing"), prefix + "ref “main” missing"},
+	} {
+		g := fakeRevertTree{commitsErr: tt.commitsErr}
+		report, err := DetectRevertedMerges(g, "main", "tree")
+		if err != nil {
+			t.Fatalf("%s: DetectRevertedMerges: %v; want the check to run", tt.name, err)
+		}
+		if report.Note != tt.wantNote {
+			t.Errorf("%s: Note = %q, want %q", tt.name, report.Note, tt.wantNote)
+		}
+	}
+}
