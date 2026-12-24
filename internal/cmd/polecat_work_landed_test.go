@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/steveyegge/gastown/internal/git/gitfake"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/polecat"
+	"github.com/steveyegge/gastown/internal/rig"
 )
 
 const landedSeatBranch = "polecat/nitro/gt-seat+x1"
@@ -212,6 +214,70 @@ func TestBuildPolecatInventoryItemClearsALandedSeat(t *testing.T) {
 			d := item.Disposition
 			if d.SafeToNuke != tt.wantSafe || d.Reason != tt.wantReason {
 				t.Fatalf("disposition = %+v; want safe_to_nuke=%v reason=%q", d, tt.wantSafe, tt.wantReason)
+			}
+		})
+	}
+}
+
+// supersededSafety runs the no-record nuke safety check on a seat whose
+// worktree holds a superseded head of a landed bead (gt-9va816).
+func supersededSafety(t *testing.T, status string, unreadable bool, gitState *GitState) *SafetyCheckResult {
+	t.Helper()
+	fake := gitfake.New()
+	worktree := filepath.Join(t.TempDir(), "seat")
+	fake.InitBare(t, worktree)
+	base := fake.Commit(t, worktree, "main", "main: seed", map[string]string{"a.txt": "one\n"})
+	fake.SetRef(t, worktree, "refs/remotes/origin/main", base)
+	fake.SetRef(t, worktree, "refs/heads/seat", base)
+	earlier := fake.Commit(t, worktree, "seat", "feat: earlier attempt", map[string]string{"b.txt": "work\n"})
+	fake.SetRef(t, worktree, "refs/heads/"+landedSeatBranch, base)
+	other := fake.Commit(t, worktree, landedSeatBranch, "feat: rework", map[string]string{"b.txt": "different\n"})
+	fake.SetHead(t, worktree, "seat")
+	notes := land.FormatReadyNote(land.Work{Branch: landedSeatBranch, Head: earlier, Target: "main", Worker: "ember"}) + "\n" +
+		land.LandingRecord{BeadID: "gt-seat", Head: other, LandedCommit: other, Target: "main"}.NoteBlock()
+	bd := mrlessBeads{beadsfake.New()}
+	bd.Seed(beads.Issue{ID: "gt-seat", Title: "the work", Status: status, Notes: notes})
+	if unreadable {
+		bd.FailWith("show", errors.New("bd unavailable"))
+	}
+	env := sandboxSeatEnv{
+		gitState: func(string) (*GitState, error) { return gitState, nil },
+		gits:     polecat.SandboxSeatGitOpener{Open: func(string) polecat.SandboxSeatGitRepo { return fake.OpenBranchRepo(worktree) }},
+	}
+	get := func(string) (*polecat.Polecat, error) {
+		return &polecat.Polecat{Name: "ember", Branch: landedSeatBranch, ClonePath: worktree}, nil
+	}
+	return checkPolecatSafetyWith("gastown", "ember", &rig.Rig{Name: "gastown", Path: filepath.Join(t.TempDir(), "gastown")}, get, bd, env)
+}
+
+func TestPolecatSafetyNoRecordClearsALandedSupersededHead(t *testing.T) {
+	t.Parallel()
+	result := supersededSafety(t, string(beads.StatusClosed), false, &GitState{Clean: false, UnpushedCommits: 1})
+	if result.Blocked || len(result.Reasons) != 0 {
+		t.Fatalf("blocked = %v reasons = %q, want the landed evidence to clear the unpushed seat", result.Blocked, result.Reasons)
+	}
+}
+
+func TestPolecatSafetyNoRecordRefusesWithoutLandedEvidence(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		status     string
+		unreadable bool
+		gitState   *GitState
+		wantReason string
+	}{
+		{"open bead", string(beads.StatusOpen), false, &GitState{Clean: false, UnpushedCommits: 1}, "has 1 unpushed commit(s)"},
+		{"unreadable bead", string(beads.StatusClosed), true, &GitState{Clean: false, UnpushedCommits: 1}, "has 1 unpushed commit(s)"},
+		{"uncommitted files", string(beads.StatusClosed), false, &GitState{Clean: false, UnpushedCommits: 1, UncommittedFiles: []string{"dirty.txt"}}, "has 1 uncommitted file(s)"},
+		{"stashes", string(beads.StatusClosed), false, &GitState{Clean: false, UnpushedCommits: 1, StashCount: 1}, "has 1 stash(es)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			result := supersededSafety(t, tt.status, tt.unreadable, tt.gitState)
+			if !result.Blocked || len(result.Reasons) != 1 || result.Reasons[0] != tt.wantReason {
+				t.Fatalf("blocked = %v reasons = %q, want exactly [%s]", result.Blocked, result.Reasons, tt.wantReason)
 			}
 		})
 	}

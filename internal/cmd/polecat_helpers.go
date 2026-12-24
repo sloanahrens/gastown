@@ -153,7 +153,18 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 			if gitErr != nil {
 				result.Reasons = append(result.Reasons, "cannot check git state")
 			} else if !gitState.Clean {
-				if gitState.UnpushedCommits > 0 {
+				unpushedCleared := gitState.UnpushedCommits == 0
+				if !unpushedCleared {
+					// Landed evidence clears the unpushed reason only (gt-9va816).
+					facts := polecat.WorkstateFacts{UnpushedCommits: gitState.UnpushedCommits}
+					repo := openWorkLandedGit(polecatInfo.ClonePath)
+					if sandboxEnv.gits.Open != nil {
+						repo = sandboxEnv.gits.Open(polecatInfo.ClonePath)
+					}
+					polecat.ApplyWorkLanded(&facts, repo, bd, r.Path, "", polecatInfo.Branch)
+					unpushedCleared = facts.WorkLanded
+				}
+				if !unpushedCleared {
 					result.Reasons = append(result.Reasons, fmt.Sprintf("has %d unpushed commit(s)", gitState.UnpushedCommits))
 				} else if len(gitState.UncommittedFiles) > 0 {
 					result.Reasons = append(result.Reasons, fmt.Sprintf("has %d uncommitted file(s)", len(gitState.UncommittedFiles)))
