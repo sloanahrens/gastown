@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -78,6 +79,30 @@ func TestParseStatusRejectsUnreadableStatus(t *testing.T) {
 			got, err := ParseStatus([]byte(in))
 			if err == nil {
 				t.Fatalf("ParseStatus(%q) = %+v, want an error", in, got)
+			}
+		})
+	}
+}
+
+func TestProblemsReturnsWhatTheReportLists(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		in   string
+		want []string
+	}{
+		"lists problems in order": {
+			in:   `{"sources":[],"problems":["1445 chunks unembedded for 59m0s","index behind"]}`,
+			want: []string{"1445 chunks unembedded for 59m0s", "index behind"},
+		},
+		"no problems key":       {in: `{"sources":[]}`},
+		"empty problems list":   {in: `{"problems":[]}`},
+		"problems are not text": {in: `{"problems":[{"text":"index behind"}]}`},
+		"output does not parse": {in: `{"problems":["index behind"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := Problems([]byte(tc.in)); !slices.Equal(got, tc.want) {
+				t.Fatalf("Problems(%q) = %q, want %q", tc.in, got, tc.want)
 			}
 		})
 	}
