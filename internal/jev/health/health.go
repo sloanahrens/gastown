@@ -40,9 +40,6 @@ const (
 	QuarterHour Cadence = "15m"
 	// Weekly is a battery the daemon runs once a week.
 	Weekly Cadence = "weekly"
-	// OnLanding is a battery only a landing's gate writes, so a day without a
-	// landing leaves it quiet by design.
-	OnLanding Cadence = "landing"
 	// OnEvent is a battery that writes only when an event it watches happens.
 	OnEvent Cadence = "event"
 )
@@ -74,10 +71,8 @@ const (
 	// lines do not: part of what it collects can no longer be read, and
 	// counting only the readable part would pass a half-broken log as ok.
 	Drifted Status = "drifted"
-	// Unknown means the evidence a rule needs cannot be read: a battery only a
-	// landing writes, judged against a landing clock the town has not recorded,
-	// or a battery whose patrol last-run record cannot be read while its cursor
-	// is fresh.
+	// Unknown means the evidence a rule needs cannot be read: a battery whose
+	// patrol last-run record cannot be read while its cursor is fresh.
 	Unknown Status = "unknown"
 )
 
@@ -244,17 +239,6 @@ type Input struct {
 	PatrolRunErr error
 }
 
-// landingClockKnown is whether the landing battery's log can say when the town
-// last landed: one line per landing, and no readable line (or no file at all)
-// leaves a battery only a landing writes with no day to be quiet against.
-func landingClockKnown(in Input, now time.Time) bool {
-	if !in.LogPresent {
-		return false
-	}
-	_, ok := newestLine(in.Log, now)
-	return ok
-}
-
 // Line is the part of one log line health reads.
 type Line struct {
 	// TS is when the line was logged.
@@ -285,20 +269,12 @@ type Row struct {
 	Reason        string     `json:"reason,omitempty"`
 }
 
-// landingsBattery is the battery whose log records each landing the town
-// reviewed; its last day is the landing clock an OnLanding battery is judged
-// against.
-const landingsBattery = "landing"
-
 // Report judges every battery in Batteries, in table order, from each
 // battery's files in inputs and each caller's calls in the last day in ledger.
 func Report(cfg Config, inputs map[string]Input, ledger map[string]int, now time.Time) []Row {
-	landingInput := inputs[landingsBattery]
-	landings24 := countBetween(landingInput.Log, now.Add(-Window), now)
-	landingKnown := landingClockKnown(landingInput, now)
 	rows := make([]Row, 0, len(Batteries))
 	for _, b := range Batteries {
-		rows = append(rows, judge(b, cfg, inputs[b.Name], ledger, landingKnown, landings24, now))
+		rows = append(rows, judge(b, cfg, inputs[b.Name], ledger, now))
 	}
 	return rows
 }
@@ -315,7 +291,7 @@ func ExitFails(rows []Row) bool {
 }
 
 // judge builds one battery's row.
-func judge(b Battery, cfg Config, in Input, ledger map[string]int, landingKnown bool, landings24 int, now time.Time) Row {
+func judge(b Battery, cfg Config, in Input, ledger map[string]int, now time.Time) Row {
 	row := Row{
 		Name:          b.Name,
 		Enabled:       cfg.Enabled[b.ConfigKey],
@@ -332,7 +308,7 @@ func judge(b Battery, cfg Config, in Input, ledger map[string]int, landingKnown 
 	if t, ok := lastPass(b, in, now); ok {
 		row.LastPass = &t
 	}
-	row.judgeStatus(b, cfg, in, landingKnown, landings24, now)
+	row.judgeStatus(b, cfg, in, now)
 	if row.Status == OK && unparsedShare(in) > DriftShare {
 		row.Status = Drifted
 		row.Reason = fmt.Sprintf("%d of %d log lines did not parse", in.Unparsed, in.Unparsed+len(in.Log))
@@ -368,7 +344,7 @@ func reasonWith(reason, note string) string {
 // judgeStatus sets the first rule the row breaks, reading the config and the
 // freshness of the last pass before the counts: a stale battery also logs
 // nothing, and naming the missed pass says more than naming the empty count.
-func (r *Row) judgeStatus(b Battery, cfg Config, in Input, landingKnown bool, landings24 int, now time.Time) {
+func (r *Row) judgeStatus(b Battery, cfg Config, in Input, now time.Time) {
 	switch {
 	case !r.Enabled:
 		r.Status, r.Reason = Disabled, "patrols."+b.ConfigKey+" is off"
@@ -386,11 +362,6 @@ func (r *Row) judgeStatus(b Battery, cfg Config, in Input, landingKnown bool, la
 	// battery, so no freshness or count rule below can be read from it.
 	if in.LogPresent && len(in.Log) == 0 && in.Unparsed > 0 {
 		r.Status, r.Reason = Unparseable, "none of the log's lines parse"
-		return
-	}
-
-	if b.Cadence == OnLanding {
-		r.judgeLanding(landingKnown, landings24)
 		return
 	}
 
@@ -432,8 +403,8 @@ func (r *Row) judgeStatus(b Battery, cfg Config, in Input, landingKnown bool, la
 }
 
 // readsPatrolRun is whether a battery's patrol writes an entry to the daemon's
-// last-run record. The quarter-hour and weekly patrols do; an event or landing
-// battery is written by its events, so its pass is its last event.
+// last-run record. The quarter-hour and weekly patrols do; an event battery is
+// written by its events, so its pass is its last event.
 func readsPatrolRun(b Battery) bool {
 	return b.Cadence == QuarterHour || b.Cadence == Weekly
 }
@@ -465,26 +436,6 @@ func (r *Row) passReason(b Battery, in Input, age time.Duration) string {
 		return "no events recorded; " + last
 	}
 	return "no events since " + r.LastEvent.UTC().Format("15:04") + "Z; " + last
-}
-
-// judgeLanding judges a battery only a landing writes by whether the town kept
-// landing while the battery stopped logging: a day with landings and no line
-// here is a gate that stopped calling it, and a day with no landing is quiet.
-// Without a landing clock there is no day to be quiet against, so the row says
-// so rather than passing as ok.
-func (r *Row) judgeLanding(landingKnown bool, landings24 int) {
-	switch {
-	case !landingKnown:
-		r.Status = Unknown
-		r.Reason = "no landing clock: the landing battery has logged no landing"
-	case landings24 == 0:
-		r.Status, r.Reason = OK, "no landing in the last day"
-	case r.Lines24 == 0:
-		r.Status = Stale
-		r.Reason = fmt.Sprintf("%d landings in the last day, none logged here", landings24)
-	default:
-		r.judgeCounts()
-	}
 }
 
 // judgeCounts sets low or unanswered from the row's counts, ok otherwise.
