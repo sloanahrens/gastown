@@ -800,7 +800,6 @@ func TestKeptSeatReSlingWithholds(t *testing.T) {
 		{name: "no reason", reason: "", want: false},
 		{name: "the seat works its own branch", reason: seatWorksKeepPrefix + "gt-new1", want: false},
 		{name: "a gateway with no answer", reason: gatewayNoAnswerKeepReason(keptSeatAttentionNow), want: false},
-		{name: "rules still to ask", reason: rulesPendingReason, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

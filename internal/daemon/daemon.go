@@ -43,7 +43,6 @@ import (
 	"github.com/steveyegge/gastown/internal/jev/drift"
 	"github.com/steveyegge/gastown/internal/jev/landing"
 	"github.com/steveyegge/gastown/internal/jev/progress"
-	jevrules "github.com/steveyegge/gastown/internal/jev/rules"
 	"github.com/steveyegge/gastown/internal/jev/stale"
 	"github.com/steveyegge/gastown/internal/jev/submission"
 	"github.com/steveyegge/gastown/internal/land"
@@ -436,12 +435,6 @@ type Daemon struct {
 	// nil runs sandboxSeatEndHost().endRejectedSeatSandbox (gt-i1hxzr). bead is
 	// the rejected landing's, and a seat still hooked to it is freed too.
 	endRejectedSandbox func(rig, name, branch, bead string)
-
-	// rulesCursorAt reads the stamp of the jev_rules battery's cursor (see
-	// readRulesCursor) when set; nil reads it with battery.ReadCursor. A seam
-	// for the unit tier, and for the unreadable cursor a real file need not
-	// produce (gt-381oj).
-	rulesCursorAt func(path string) (time.Time, bool, error)
 
 	// sandboxSeatEndMu guards sandboxSeatEndStopped together with the count
 	// below, so no seat end is added to the wait shutdown joins (see
@@ -1399,13 +1392,6 @@ type Daemon struct {
 	// a test sets it to hand the run a pass over fakes.
 	jevDispatchOpen func(townRoot string, s jevdispatch.Settings, warnings io.Writer) (*jevdispatch.Pass, error)
 
-	// jevRulesRunning is the jev_rules pass's single-flight guard
-	// (jev_rules.go), for the same reason as jevDispatchRunning.
-	jevRulesRunning atomic.Bool
-	// jevRulesOpen builds the pass a run executes. Nil means jevrules.Open; a
-	// test sets it to hand the run a pass over fakes.
-	jevRulesOpen func(townRoot string, s jevrules.Settings, warnings io.Writer) (*jevrules.Pass, error)
-
 	// jevConflictRunning is the jev_conflict pass's single-flight guard
 	// (jev_conflict.go), and jevConflictOpen builds the pass a run executes.
 	// Nil means jevconflict.Open; a test sets it to hand the run fakes.
@@ -1463,7 +1449,6 @@ type Daemon struct {
 	jevLandingRun      patrolLastRunMemory
 	jevConflictRun     patrolLastRunMemory
 	jevNotesRun        patrolLastRunMemory
-	jevRulesRun        patrolLastRunMemory
 	jevDispatchRun     patrolLastRunMemory
 	wispReaperRun      patrolLastRunMemory
 	tierSweepRun       patrolLastRunMemory
@@ -3303,10 +3288,10 @@ var heartbeatSteps = []heartbeatStep{
 	// E-stop holds.
 	{name: "sandbox-request", lifecycle: true, outside: true, run: (*Daemon).sandboxRequestStep},
 
-	// Offer every sandbox seat whose end waits for the jev_rules battery to
-	// ask about its submission again, so the seat goes once the ask has
-	// happened or its one-hour window has closed (gt-381oj). Non-lifecycle:
-	// it removes leftovers, and an E-stopped town still wants them gone.
+	// Offer every recorded pending sandbox seat end to the seat end again, so
+	// a seat whose record an earlier pass left goes once its facts allow it or
+	// its one-hour window has closed (gt-381oj). Non-lifecycle: it removes
+	// leftovers, and an E-stopped town still wants them gone.
 	{name: "sandbox-seat-ends", outside: true, run: (*Daemon).retryPendingSandboxSeatEnds},
 
 	// Dispatch scheduled work (capacity-controlled polecat dispatch).
@@ -3395,13 +3380,6 @@ var heartbeatSteps = []heartbeatStep{
 	// every prediction (internal/jev/dispatch). Opt-in and lifecycle, like
 	// jev-dedupe, and under the same town-wide daily cap.
 	{name: "jev-dispatch", lifecycle: true, run: (*Daemon).triggerJevDispatch},
-
-	// Ask Jev, for each submission gt done made (a READY TO LAND block or a
-	// revert-guard refusal), whether the session broke a standing rule and
-	// which rule, and log both answers (internal/jev/rules). Opt-in and
-	// lifecycle, like jev-dispatch, and under the same town-wide daily cap. It
-	// reads submissions and transcripts and writes only its own log.
-	{name: "jev-rules", lifecycle: true, run: (*Daemon).triggerJevRules},
 
 	// Ask Jev whether each bead just placed would touch the same files and
 	// function as the beads in flight beside it, and log every answer

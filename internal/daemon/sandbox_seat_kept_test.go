@@ -41,8 +41,8 @@ func keptSeatScenario(t *testing.T, now time.Time) (*seatEndFake, *clockwork.Fak
 	return f, clk
 }
 
-// keptSeatLanding is the landing the seat's end runs for. Submitted is left zero,
-// so no jev_rules ask can be pending and only the seat's own facts decide.
+// keptSeatLanding is the landing the seat's end runs for. Submitted is left
+// zero, so only the seat's own facts decide.
 func keptSeatLanding() sandboxSeatLanding {
 	return sandboxSeatLanding{BeadID: endBead, Branch: endBranch, Landed: true}
 }
@@ -214,34 +214,6 @@ func TestKeptSeatRecordGoesWhenTheSeatIsRemoved(t *testing.T) {
 				t.Errorf("kept seats after the seat was settled = %+v, want none", seats)
 			}
 		})
-	}
-}
-
-// A seat kept for the jev_rules ask leaves no non-rules record behind: its keep
-// reason is now the rules ask, which has its own record, so an older unpushed
-// record would name a reason the seat no longer has.
-func TestKeptSeatRecordGoesWhenTheKeepBecomesTheRulesAsk(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, 11, 12, 14, 0, 0, 0, time.UTC)
-	f, _ := keptSeatScenario(t, now)
-	f.host.endFinishedSandboxSeat(endRig, endPolecat, keptSeatLanding())
-	if seats, _, _ := KeptSandboxSeats(f.town); len(seats) != 1 {
-		t.Fatalf("the first pass kept %+v, want the seat recorded", seats)
-	}
-
-	f.seatFields.CleanupStatus = string(polecat.CleanupClean)
-	f.setAgent()
-	f.host.d.patrolConfig = jevRulesOnly()
-	f.cursorAt = now.Add(-11 * time.Minute)
-	landing := keptSeatLanding()
-	landing.Submitted = now.Add(-10 * time.Minute)
-	if f.host.endFinishedSandboxSeat(endRig, endPolecat, landing) {
-		t.Fatal("a seat whose rules ask is outstanding was removed")
-	}
-
-	seats, _, err := KeptSandboxSeats(f.town)
-	if err != nil || len(seats) != 0 {
-		t.Errorf("kept seats = %+v, %v; want none, the rules keep has its own record", seats, err)
 	}
 }
 
