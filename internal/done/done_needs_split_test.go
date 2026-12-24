@@ -60,8 +60,8 @@ func TestNeedsSplitResult(t *testing.T) {
 	}
 }
 
-// TestNeedsSplitBranch: the branch comes back from the tail needsSplitReason builds,
-// even when the refusal is cut to fit; a reason without that tail names none.
+// TestNeedsSplitBranch: the branch comes back from the tail needsSplitReason
+// builds; a reason without that tail, or naming an invalid ref, gives nothing.
 func TestNeedsSplitBranch(t *testing.T) {
 	t.Parallel()
 	const branch, sha = "polecat/morsov/gt-kxwe5s", "0123abc"
@@ -80,6 +80,9 @@ func TestNeedsSplitBranch(t *testing.T) {
 		"a tail with no sha":                     {"two packages\n\nbranch " + branch + " at ", ""},
 		"a tail with no branch":                  {"two packages\n\nbranch  at " + sha, ""},
 		"a branch with a space":                  {"two packages\n\nbranch polecat/a b at " + sha, ""},
+		"a branch with '..'":                     {"two packages\n\nbranch polecat/morsov/gt-kxwe5s+.. at " + sha, ""},
+		"a branch with a ref character":          {"two packages\n\nbranch polecat/morsov/gt-kxwe5s+x~1 at " + sha, ""},
+		"a branch part ending in .lock":          {"two packages\n\nbranch polecat/morsov/gt-kxwe5s.lock at " + sha, ""},
 		"a sha with a space":                     {"two packages\n\nbranch " + branch + " at 0123 abc", ""},
 		"a branch line above the last paragraph": {"branch " + branch + " at " + sha + "\n\nthe refusal ends here", ""},
 	} {

@@ -1968,18 +1968,77 @@ func TestNoBeadAccessSeatEndNeedsSplitRecordsResumeBranch(t *testing.T) {
 	}
 }
 
-// A needs-split reason with no branch tail labels and comments the bead but adds no rework label and no resume_branch note.
+// A needs-split reason with no branch tail labels and comments the bead but adds no rework label and no resume_branch note, and logs that no branch was named.
 func TestNoBeadAccessSeatEndNeedsSplitWithoutBranch(t *testing.T) {
 	t.Parallel()
 	const seat = endRig + "/polecats/" + endPolecat
 	f := slungSeatEnd(t, `{"bead_id":"`+endBead+`","status":"deferred","needs_split":"two packages"}`)
 	setHolder(t, f, seat)
+	var logs strings.Builder
+	f.host.d.logger = log.New(&logs, "", 0)
 	f.host.openRecoveryBeads = func([]string) beads.Client { return f.agentDB }
 	require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead))
 	issue, err := f.agentDB.Show(endBead)
 	require.NoError(t, err)
 	require.True(t, beads.HasLabel(issue, polecat.NeedsSplitLabel) && !beads.HasLabel(issue, polecat.ReworkLabel), "labels %v, want %s and no %s", issue.Labels, polecat.NeedsSplitLabel, polecat.ReworkLabel)
 	require.NotContains(t, issue.Notes, patrolscan.ResumeBranchKey)
+	require.Contains(t, logs.String(), "no branch named")
+	require.Contains(t, logs.String(), endBead)
+}
+
+// needsSplitOutbox is the outbox result holding a needs-split reason for branch.
+func needsSplitOutbox(branch string) string {
+	return `{"bead_id":"` + endBead + `","status":"deferred","needs_split":"two packages\n\nbranch ` + branch + ` at 0123abc"}`
+}
+
+// TestNoBeadAccessSeatEndNeedsSplitBranchChecks: a branch of another bead or
+// shape or not on origin records no resume_branch note or rework label and logs
+// which; the needs-split label and comment are still written, and a failed
+// origin read keeps the split pending (gt-cq2r9m).
+func TestNoBeadAccessSeatEndNeedsSplitBranchChecks(t *testing.T) {
+	t.Parallel()
+	const seat = endRig + "/polecats/" + endPolecat
+	for name, tc := range map[string]struct {
+		branch, why string
+		refs        []git.RemoteRef
+		originErr   error
+	}{
+		"another bead's branch":                {"polecat/agate/gt-other+x1", "not this bead's polecat branch", []git.RemoteRef{{Name: "refs/heads/polecat/agate/gt-other+x1", Hash: endSubmittedHead}}, nil},
+		"a branch of wrong shape":              {"polecat/agate/" + endBead, "not this bead's polecat branch", []git.RemoteRef{{Name: "refs/heads/polecat/agate/" + endBead, Hash: endSubmittedHead}}, nil},
+		"a branch not on origin":               {endBranch, "not on origin", nil, nil},
+		"a branch origin lists with no commit": {endBranch, "not on origin", []git.RemoteRef{{Name: "refs/heads/" + endBranch}}, nil},
+		"a failed origin read stays pending":   {endBranch, "", nil, errors.New("ls-remote failed")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := slungSeatEnd(t, needsSplitOutbox(tc.branch))
+			setHolder(t, f, seat)
+			f.origin.originRefs, f.origin.originErr = tc.refs, tc.originErr
+			var logs strings.Builder
+			f.host.d.logger = log.New(&logs, "", 0)
+			f.host.openRecoveryBeads = func([]string) beads.Client { return f.agentDB }
+			kept := f.host.applySeatOutbox(endRig, endPolecat, endBead)
+			issue, err := f.agentDB.Show(endBead)
+			require.NoError(t, err)
+			require.NotContains(t, issue.Notes, patrolscan.ResumeBranchKey)
+			require.False(t, beads.HasLabel(issue, polecat.ReworkLabel), "labels %v, want no %s", issue.Labels, polecat.ReworkLabel)
+			if tc.originErr != nil {
+				require.True(t, strings.HasPrefix(kept, outboxApplyReason), "kept = %q, want %q", kept, outboxApplyReason)
+				rec, _, err := readAppliedSeatOutbox(f.town, endRig, endPolecat)
+				require.NoError(t, err)
+				require.Equal(t, []string{seatOutboxSplitWrite, seatOutboxStatusWrite}, rec.Pending)
+				return
+			}
+			require.Empty(t, kept, "seat end kept its outbox: %s", kept)
+			require.True(t, beads.HasLabel(issue, polecat.NeedsSplitLabel), "labels %v, want %s", issue.Labels, polecat.NeedsSplitLabel)
+			comments, err := f.agentDB.Comments(endBead)
+			require.NoError(t, err)
+			require.Len(t, comments, 1)
+			for _, want := range []string{endBead, tc.branch, tc.why} {
+				require.Contains(t, logs.String(), want)
+			}
+		})
+	}
 }
 
 // unreadableShowClient refuses the bead read a branch's resume_branch note makes first.
@@ -1989,14 +2048,19 @@ func (unreadableShowClient) Show(string) (*beads.Issue, error) {
 	return nil, errors.New("dolt unavailable")
 }
 
-// A needs-split write whose bead cannot be read returns its error and records no resume_branch note.
+// A needs-split write whose bead cannot be read returns its error, keeps the split label written, and records no resume_branch note; a store with no origin check wired refuses the branch and keeps the split pending.
 func TestNoBeadAccessSeatEndNeedsSplitUnreadableBead(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
 	seedSeatBead(t, f, "")
-	store := &seatOutboxStore{bd: unreadableShowClient{f.agentDB}}
+	store := &seatOutboxStore{bd: unreadableShowClient{f.agentDB}, branchOnOrigin: func(string) (bool, error) { return true, nil }}
 	require.Error(t, store.MarkNeedsSplit(endBead, "two packages\n\nbranch "+endBranch+" at 0123abc"))
 	issue, err := f.agentDB.Show(endBead)
 	require.NoError(t, err)
+	require.True(t, beads.HasLabel(issue, polecat.NeedsSplitLabel), "labels %v, want %s", issue.Labels, polecat.NeedsSplitLabel)
 	require.NotContains(t, issue.Notes, patrolscan.ResumeBranchKey)
+
+	unwired := &seatOutboxStore{bd: f.agentDB}
+	require.Error(t, unwired.MarkNeedsSplit(endBead, "two packages\n\nbranch "+endBranch+" at 0123abc"))
+	require.Equal(t, []string{seatOutboxSplitWrite, seatOutboxStatusWrite}, unwired.pending)
 }

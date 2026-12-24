@@ -70,7 +70,7 @@ func needsSplitReason(refusal, branch, sha string) (string, error) {
 }
 
 // NeedsSplitBranch returns the branch in the "branch <b> at <sha>" tail of a
-// needs-split reason, or "" when there is no tail or a name holds a space.
+// needs-split reason, or "" when it names none git accepts.
 func NeedsSplitBranch(reason string) string {
 	tail := reason
 	if i := strings.LastIndex(reason, "\n\n"); i >= 0 {
@@ -78,8 +78,25 @@ func NeedsSplitBranch(reason string) string {
 	}
 	rest, ok := strings.CutPrefix(tail, "branch ")
 	branch, sha, found := strings.Cut(rest, " at ")
-	if !ok || !found || branch == "" || sha == "" || strings.ContainsAny(branch+sha, " \t\r\n") {
+	if !ok || !found || branch == "" || sha == "" || strings.ContainsAny(branch+sha, " \t\r\n") || !validBranchRef(branch) {
 		return ""
 	}
 	return branch
+}
+
+// validBranchRef reports whether b follows git check-ref-format --branch, so a
+// value read from a reason never reaches git or a bead note as a malformed ref.
+func validBranchRef(b string) bool {
+	if b == "" || b == "HEAD" || b == "@" || strings.HasPrefix(b, "-") ||
+		strings.Contains(b, "..") || strings.Contains(b, "//") || strings.Contains(b, "@{") ||
+		strings.HasPrefix(b, "/") || strings.HasSuffix(b, "/") || strings.HasSuffix(b, ".") ||
+		strings.ContainsFunc(b, func(r rune) bool { return r < 0x20 || r == 0x7f || strings.ContainsRune(" ~^:?*[\\", r) }) {
+		return false
+	}
+	for _, part := range strings.Split(b, "/") {
+		if part == "" || strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".lock") {
+			return false
+		}
+	}
+	return true
 }
