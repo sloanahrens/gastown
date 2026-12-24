@@ -68,3 +68,18 @@ func needsSplitReason(refusal, branch, sha string) (string, error) {
 	}
 	return refusal + "\n\n" + tail, nil
 }
+
+// NeedsSplitBranch returns the branch in the "branch <b> at <sha>" tail of a
+// needs-split reason, or "" when there is no tail or a name holds a space.
+func NeedsSplitBranch(reason string) string {
+	tail := reason
+	if i := strings.LastIndex(reason, "\n\n"); i >= 0 {
+		tail = reason[i+len("\n\n"):]
+	}
+	rest, ok := strings.CutPrefix(tail, "branch ")
+	branch, sha, found := strings.Cut(rest, " at ")
+	if !ok || !found || branch == "" || sha == "" || strings.ContainsAny(branch+sha, " \t\r\n") {
+		return ""
+	}
+	return branch
+}

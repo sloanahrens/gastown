@@ -26,6 +26,7 @@ import (
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/notify"
 	"github.com/steveyegge/gastown/internal/outbox"
+	"github.com/steveyegge/gastown/internal/patrolscan"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/seatship"
 	"github.com/steveyegge/gastown/internal/session"
@@ -1504,10 +1505,21 @@ func (s *seatOutboxStore) AddComment(beadID, author, text string) error {
 }
 
 // MarkNeedsSplit adds the needs-split label and comments reason as the seat, keeping status pending on failure.
+// A reason with a branch tail also gets the rework label and the resume_branch note a size-ok rework resumes from (gt-cq2r9m).
 func (s *seatOutboxStore) MarkNeedsSplit(beadID, reason string) error {
+	branch := done.NeedsSplitBranch(reason)
 	err := s.write(seatOutboxSplitWrite, func() error {
-		if err := s.bd.Update(beadID, beads.UpdateOptions{AddLabels: []string{polecat.NeedsSplitLabel}}); err != nil {
+		labels := []string{polecat.NeedsSplitLabel}
+		if branch != "" {
+			labels = append(labels, polecat.ReworkLabel)
+		}
+		if err := s.bd.Update(beadID, beads.UpdateOptions{AddLabels: labels}); err != nil {
 			return err
+		}
+		if branch != "" {
+			if err := s.recordResumeBranch(beadID, branch); err != nil {
+				return err
+			}
 		}
 		return s.bd.AddCommentAs(beadID, s.actor, reason)
 	})
@@ -1515,6 +1527,19 @@ func (s *seatOutboxStore) MarkNeedsSplit(beadID, reason string) error {
 		s.pending = append(s.pending, seatOutboxStatusWrite)
 	}
 	return err
+}
+
+// recordResumeBranch appends the resume_branch note for branch unless the bead's
+// newest one already names it, so a retry after a later failed write does not repeat it.
+func (s *seatOutboxStore) recordResumeBranch(beadID, branch string) error {
+	issue, err := s.bd.Show(beadID)
+	if err != nil {
+		return err
+	}
+	if patrolscan.ResumeBranchFromNotes(issue.Notes) == branch {
+		return nil
+	}
+	return s.bd.AppendNotes(beadID, patrolscan.ResumeBranchNote(branch))
 }
 
 // SetStatus sets the bead's status, the seat's deferred result. A deferred
