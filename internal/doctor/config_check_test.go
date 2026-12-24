@@ -677,6 +677,46 @@ func TestCustomTypesCheck_FixesMissingInfraTypes(t *testing.T) {
 	}
 }
 
+func TestLegacyGastownCheck_IgnoresRigDirectives(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		townDir bool
+		want    CheckStatus
+		details string
+	}{
+		{true, StatusWarning, ".gastown/ (town root)"},
+		{false, StatusOK, ""},
+	}
+	for _, tc := range cases {
+		townRoot := t.TempDir()
+		rigFile := writeDoctorTownFile(t, townRoot, "myrig/.gastown/directives/polecat.md", "# polecat\n")
+		writeDoctorTownFile(t, townRoot, "myrig/crew/README", "")
+		if tc.townDir {
+			writeDoctorTownFile(t, townRoot, ".gastown/old", "")
+		}
+		check := NewLegacyGastownCheck()
+		got := check.Run(&CheckContext{TownRoot: townRoot})
+		if got.Status != tc.want || strings.Join(got.Details, ";") != tc.details {
+			t.Fatalf("Run = %v %q, want %v %q", got.Status, got.Details, tc.want, tc.details)
+		}
+		if err := check.Fix(&CheckContext{TownRoot: townRoot}); err != nil {
+			t.Fatalf("Fix: %v", err)
+		}
+		if _, err := os.Stat(rigFile); err != nil {
+			t.Fatalf("rig directive removed: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(townRoot, ".gastown")); !os.IsNotExist(err) {
+			t.Fatalf("town .gastown/ exists after Fix: %v", err)
+		}
+	}
+	bad := filepath.Join(writeDoctorTownFile(t, t.TempDir(), "blocker", "x"), "sub")
+	check := NewLegacyGastownCheck()
+	check.legacyDirs = []string{bad}
+	if err := check.Fix(&CheckContext{}); err == nil || !strings.Contains(err.Error(), bad) {
+		t.Fatalf("Fix error = %v, want it to name %s", err, bad)
+	}
+}
+
 func TestCustomStatusesCheck_UsesRigScopedBeadsDir(t *testing.T) {
 	t.Parallel()
 	bd := newFakeBD()
