@@ -865,9 +865,8 @@ func (d *Daemon) maintenanceArchiveEventsAt(parent context.Context, dir, db stri
 		return 0, 0, wm, err
 	}
 	s := d.maintenance()
-	// The run's cursor is captured once per batch: the loop's re-read happens
-	// only for a full page of already archived rows, which the production read
-	// removes itself.
+	// The run's cursor, for the first read of this batch; a re-read past an
+	// archived page drops it and reads from since.
 	start := eventsArchiveCursor{}
 	if cursor != nil {
 		start = *cursor
@@ -943,6 +942,7 @@ func (d *Daemon) maintenanceArchiveEventsAt(parent context.Context, dir, db stri
 				return 0, 0, wm, exp.fail(fmt.Errorf("events at created_at %s fill more than one page of %d rows and the archive cannot read past them; raise archive_events_limit", newestText, limit))
 			}
 			since, sinceAt = newestText, newestAt
+			start = eventsArchiveCursor{}
 			continue
 		}
 		if exp.existed && exp.start > 0 {
@@ -1497,6 +1497,9 @@ func (d *Daemon) doltArchiveEventsAfter(ctx context.Context, db, since string, c
 	if since != "" {
 		at, id = since, eventsArchiveFirstID
 	}
+	if cursor.At != "" {
+		at, id = cursor.At, cursor.ID
+	}
 	if _, err := eventsArchivePageQuery(db, at, id); err != nil {
 		return archiveEvents{}, err
 	}
@@ -1528,10 +1531,7 @@ func (d *Daemon) doltArchiveEventsAfter(ctx context.Context, db, since string, c
 		defer rows.Close()
 		return eventsArchiveBatch(rows, nil, eventsArchivePageSize)
 	}
-	if cursor.At != "" {
-		return eventsArchivePagesAfter(read, cursor.At, cursor.ID, archived, limit)
-	}
-	return eventsArchivePages(read, since, archived, limit)
+	return eventsArchivePagesAfter(read, at, id, archived, limit)
 }
 
 // eventsArchiveBatch reads the columns of an open events result set and the
