@@ -66,7 +66,8 @@ func subtractLines(from, minus map[string]int) map[string]int {
 
 // TestDetectRevertedMergesWindow: the scan reads back to the branch's cut when
 // that is further than revertScanCommits, never fewer, and notes it when the cut
-// cannot be counted instead of failing the check (gt-3pmcxi).
+// cannot be counted instead of failing the check, with the error's text on one
+// line (gt-3pmcxi, gt-ppl5lo).
 func TestDetectRevertedMergesWindow(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -74,11 +75,12 @@ func TestDetectRevertedMergesWindow(t *testing.T) {
 		commits    int
 		commitsErr error
 		wantLimit  int
-		wantNote   bool
+		wantNote   string
 	}{
-		{"cut further back than the floor", 3000, nil, 3000, false},
-		{"young branch keeps the floor", 40, nil, 2000, false},
-		{"cut cannot be counted", 0, errors.New("log failed"), 2000, true},
+		{"cut further back than the floor", 3000, nil, 3000, ""},
+		{"young branch keeps the floor", 40, nil, 2000, ""},
+		{"cut cannot be counted", 0, errors.New("log failed:\n  fatal:   bad  revision"), 2000,
+			"the revert check was bounded to the last 2000 commits of main, because the commits since this branch was cut could not be counted: log failed: fatal: bad revision"},
 	} {
 		var limit int
 		g := fakeRevertTree{commits: tt.commits, commitsErr: tt.commitsErr, limit: &limit}
@@ -89,8 +91,8 @@ func TestDetectRevertedMergesWindow(t *testing.T) {
 		if limit != tt.wantLimit {
 			t.Errorf("%s: CommitFileChanges limit = %d, want %d", tt.name, limit, tt.wantLimit)
 		}
-		if (report.Note != "") != tt.wantNote {
-			t.Errorf("%s: Note = %q, want a note: %v", tt.name, report.Note, tt.wantNote)
+		if report.Note != tt.wantNote {
+			t.Errorf("%s: Note = %q, want %q", tt.name, report.Note, tt.wantNote)
 		}
 	}
 }

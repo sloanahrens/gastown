@@ -271,11 +271,13 @@ func DetectRevertedMergesFrom(g RevertReader, target, headCommit, headTreeRef st
 
 // revertLimit is how many commits of target the scan reads: back to the branch's
 // cut when that is further than revertScanCommits, and never fewer. A count that
-// cannot be read keeps the floor, and the note says the check was bounded.
+// cannot be read keeps the floor, and the note says the check was bounded and
+// why: the error's text follows on one line, since the daemon logs the note as one.
 func revertLimit(g RevertReader, target, headCommit, mergeBase string) (int, string) {
 	n, err := g.CommitsSinceCut(target, headCommit, mergeBase)
 	if err != nil {
-		return revertScanCommits, fmt.Sprintf("the revert check was bounded to the last %d commits of %s, because the commits since this branch was cut could not be counted", revertScanCommits, target)
+		reason := strings.Join(strings.Fields(err.Error()), " ")
+		return revertScanCommits, fmt.Sprintf("the revert check was bounded to the last %d commits of %s, because the commits since this branch was cut could not be counted: %s", revertScanCommits, target, reason)
 	}
 	return max(revertScanCommits, n), ""
 }
