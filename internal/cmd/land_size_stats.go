@@ -265,3 +265,29 @@ func landSizeStatsShareCell(share *float64) string {
 	}
 	return fmt.Sprintf("%.1f%%", *share*100)
 }
+
+// writeLandSeatStatsTable prints one row per seat, in the order given, with its
+// landings, one-round share and median polecat minutes; a missing reviewed or
+// timed record prints "-".
+func writeLandSeatStatsTable(w io.Writer, rows []reworkstats.SeatRow) error {
+	var b strings.Builder
+	tw := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "Agent\tLandings\tOne-round\tMedian min")
+	for _, row := range rows {
+		fmt.Fprintf(tw, "%s\t%d\t%s\t%s\n", row.Agent, row.Landings,
+			landSeatStatsShareCell(row.OneRound, row.Reviewed),
+			landSizeStatsMinutesCell(row.MedianPolecatMinutes))
+	}
+	_ = tw.Flush()
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
+// landSeatStatsShareCell renders the one-round share of reviewed landings, or "-".
+func landSeatStatsShareCell(oneRound, reviewed int) string {
+	if reviewed == 0 {
+		return "-"
+	}
+	share := float64(oneRound) / float64(reviewed)
+	return landSizeStatsShareCell(&share)
+}
