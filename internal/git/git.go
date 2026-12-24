@@ -691,6 +691,7 @@ var hookedSubcommands = map[string]bool{
 	"count-objects":   true,
 	"diff":            true,
 	"fetch":           true,
+	"for-each-ref":    true,
 	"gc":              true,
 	"grep":            true,
 	"init":            true,
@@ -3593,6 +3594,34 @@ func (g *Git) ListBranches(pattern string) ([]string, error) {
 		return nil, nil
 	}
 	return strings.Split(out, "\n"), nil
+}
+
+// LocalBranchTip is a local branch and the commit at its tip.
+type LocalBranchTip struct{ Name, Tip string }
+
+// MergedPolecatBranches lists the local polecat branches contained in ref that
+// no worktree has checked out, with their tips, in one for-each-ref call.
+// %(worktreepath) needs git 2.23 or later; older git fails with an unknown
+// field name and returns that error.
+func (g *Git) MergedPolecatBranches(ref string) ([]LocalBranchTip, error) {
+	out, err := g.run("for-each-ref", "--merged="+ref, "--format=%(objectname)%09%(worktreepath)%09%(refname)", "refs/heads/polecat/")
+	if err != nil {
+		return nil, err
+	}
+	var tips []LocalBranchTip
+	for _, line := range strings.Split(out, "\n") {
+		if line == "" {
+			continue
+		}
+		f := strings.Split(line, "\t")
+		if len(f) != 3 || !strings.HasPrefix(f[2], "refs/heads/") {
+			return nil, fmt.Errorf("MergedPolecatBranches: malformed for-each-ref line")
+		}
+		if f[1] == "" {
+			tips = append(tips, LocalBranchTip{Name: strings.TrimPrefix(f[2], "refs/heads/"), Tip: f[0]})
+		}
+	}
+	return tips, nil
 }
 
 // ResetBranch force-updates a branch to point to a ref.
