@@ -764,8 +764,74 @@ func TestScheduledMaintenanceBackupCountFailureKeepsNight(t *testing.T) {
 			if len(f.escalations) != 1 || !strings.Contains(f.escalations[0], "backup of hq") {
 				t.Errorf("escalations = %v, want one naming hq", f.escalations)
 			}
-			if log := logs.String(); !strings.Contains(log, "WARNING") || !strings.Contains(log, "row counts for hq") {
-				t.Errorf("log lacks a row-count WARNING naming hq:\n%s", log)
+			log := logs.String()
+			if i := strings.Index(log, "WARNING: backup row counts"); i < 0 {
+				t.Errorf("log lacks a row-count WARNING:\n%s", log)
+			} else if line, _, _ := strings.Cut(log[i:], "\n"); !strings.Contains(line, "row counts for hq") || strings.Count(line, "hq") != 1 {
+				t.Errorf("row-count WARNING must name hq once, got %q", line)
+			}
+		})
+	}
+}
+
+// Row-count reads are bounded by the count timeout, the marker's until and the copy's deadline.
+func TestScheduledMaintenanceBackupBoundsRowCounts(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		advance time.Duration
+		calls   int
+		want    string
+	}{
+		{name: "within bounds", calls: 2},
+		{name: "past copy deadline", advance: maintenanceBackupTimeout + time.Second, calls: 1, want: "copy's deadline"},
+		{name: "past marker until", advance: maintenanceBackupTimeout + maintenancePauseSlack + time.Second, calls: 1, want: "pause marker's until"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, logs := gcTestDaemon(t)
+			f := withGCFakes(t, d)
+			now := gcTestNow
+			d.maint.now = func() time.Time { return now }
+			var calls []string
+			d.maint.backupCounts = func(ctx context.Context, _ *Daemon, db string) (doltbackup.RowCounts, error) {
+				if dl, ok := ctx.Deadline(); !ok || time.Until(dl) <= 0 || time.Until(dl) > maintenanceBackupCountsTimeout {
+					t.Errorf("row-count read of %s deadline = %v (set %v), want at most %v away", db, dl, ok, maintenanceBackupCountsTimeout)
+				}
+				calls = append(calls, db)
+				return doltbackup.RowCounts{Issues: 10, Events: 20}, nil
+			}
+			d.maint.backupExec = func(_ context.Context, _ *Daemon, db, dest string) error {
+				now = now.Add(tc.advance)
+				return os.MkdirAll(dest, 0o755)
+			}
+			if res := d.maintenanceBackup([]string{"gt"}); res.outcome != gcOutcomeCompleted {
+				t.Fatalf("outcome = %v (%s), want completed", res.outcome, res.reason)
+			}
+			if len(calls) != tc.calls {
+				t.Errorf("row-count reads = %v, want %d", calls, tc.calls)
+			}
+			b, ok, err := doltbackup.Newest(f.backupRoot)
+			if err != nil || !ok || !b.Has("gt") {
+				t.Fatalf("night not committed with gt: %+v (ok %v, err %v)", b, ok, err)
+			}
+			if tc.want == "" {
+				if c, ok := b.Manifest.Counts["gt"]; !ok || c.Before.Issues != 10 || c.After.Events != 20 {
+					t.Errorf("counts[gt] = %+v (ok %v), want the before/after pair", c, ok)
+				}
+				if len(f.escalations) != 0 {
+					t.Errorf("escalations = %v, want none", f.escalations)
+				}
+				return
+			}
+			if _, ok := b.Manifest.Counts["gt"]; ok {
+				t.Errorf("counts = %+v, want no entry for gt", b.Manifest.Counts)
+			}
+			if len(f.escalations) != 1 || !strings.Contains(f.escalations[0], "backup of gt") {
+				t.Errorf("escalations = %v, want one naming gt", f.escalations)
+			}
+			if log := logs.String(); !strings.Contains(log, tc.want) {
+				t.Errorf("log does not say the bound that passed (%s):\n%s", tc.want, log)
 			}
 		})
 	}

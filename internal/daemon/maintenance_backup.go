@@ -116,7 +116,7 @@ func (d *Daemon) maintenanceBackup(databases []string) maintenanceGCResult {
 			return d.maintenanceBackupFailed(err, db)
 		}
 		if countErr != nil {
-			d.logger.Printf("scheduled_maintenance: WARNING: backup row counts for %s: %v — %s copied without counts", db, countErr, db)
+			d.logger.Printf("scheduled_maintenance: WARNING: backup row counts for %s: %v — copied without counts", db, countErr)
 			s.escalate(d, "scheduled_maintenance", fmt.Sprintf(
 				"scheduled_maintenance: nightly backup of %s recorded no row counts: %v\n"+
 					"The database is copied with no counts entry, so a restore check cannot compare its rows.", db, countErr))
@@ -233,16 +233,45 @@ func (d *Daemon) maintenanceBackupOne(parent context.Context, db, dest string) (
 		}
 	}()
 
-	// A count failure never fails the copy: both are read, then reported once.
-	before, beforeErr := s.backupCounts(parent, d, db)
+	count := func(markerUntil, copyDeadline time.Time) (doltbackup.RowCounts, error) {
+		budget, err := backupCountBudget(s.now(), markerUntil, copyDeadline)
+		if err != nil {
+			return doltbackup.RowCounts{}, err
+		}
+		ctx, cancel := context.WithTimeout(parent, budget)
+		defer cancel()
+		return s.backupCounts(ctx, d, db)
+	}
+	// doltBackupCounts (maintenance_backup_counts.go) already bounds each read
+	// by maintenanceBackupCountsTimeout; the caller adds the marker's until and
+	// the copy's deadline. A count failure never fails the copy.
+	before, beforeErr := count(marker.Until, time.Time{})
 	ctx, cancel := context.WithTimeout(parent, maintenanceBackupTimeout)
 	defer cancel()
+	copyDeadline := s.now().Add(maintenanceBackupTimeout)
 	if err := s.backupExec(ctx, d, db, dest); err != nil {
 		return doltbackup.CopyCounts{}, nil, err
 	}
-	after, afterErr := s.backupCounts(parent, d, db)
+	after, afterErr := count(marker.Until, copyDeadline)
 	d.logger.Printf("scheduled_maintenance: backup %s: done in %v", db, s.now().Sub(start).Round(time.Millisecond))
 	return doltbackup.CopyCounts{Before: before, After: after}, errors.Join(beforeErr, afterErr), nil
+}
+
+// backupCountBudget returns how long one row-count read may run: the smallest
+// of maintenanceBackupCountsTimeout, marker.Until minus now and, after the
+// copy, the copy's deadline minus now; a passed bound returns its error.
+func backupCountBudget(now, markerUntil, copyDeadline time.Time) (time.Duration, error) {
+	budget := min(maintenanceBackupCountsTimeout, markerUntil.Sub(now))
+	if !copyDeadline.IsZero() {
+		budget = min(budget, copyDeadline.Sub(now))
+	}
+	if budget > 0 {
+		return budget, nil
+	}
+	if !now.Before(markerUntil) {
+		return 0, fmt.Errorf("the pause marker's until %s has passed", markerUntil.Format(time.RFC3339))
+	}
+	return 0, fmt.Errorf("the copy's deadline %s has passed", copyDeadline.Format(time.RFC3339))
 }
 
 // maintenanceBackupFailed escalates a failed backup and ends the night's
