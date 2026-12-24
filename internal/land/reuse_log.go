@@ -75,16 +75,16 @@ func (l *Lander) commentReused(w Work, v Verdict, rec AheadRecord) bool {
 
 // applyBar applies the rig's bar to v: an approve scored below bar becomes a
 // request for changes, with the summary prefix reviewOnce writes. Any other
-// verdict is returned unchanged. A follow-up or rework-round approve below the
-// bar is kept when every finding is minor or info (gt-rta88o, gt-fez0de).
-// followup and rework say the review was one of those; reviewOnce and
-// reuseAhead both call this, and TestVerdictReuseApplyBarMatchesReviewOnce pins
-// them.
-func applyBar(v Verdict, bar float64, followup, rework bool) Verdict {
+// verdict is returned unchanged. A follow-up (followup) or rework-round
+// (v.Rework) approve below the bar is kept when every finding is minor or info
+// (gt-rta88o, gt-fez0de). reviewOnce and reuseAhead both call this, so a reused
+// verdict is judged the way a fresh one is and
+// TestVerdictReuseApplyBarMatchesReviewOnce pins them.
+func applyBar(v Verdict, bar float64, followup bool) Verdict {
 	if v.Verdict != VerdictApprove || v.Score >= bar {
 		return v
 	}
-	if (followup || rework) && onlyMinorOrInfoFindings(v.Findings) {
+	if (followup || v.Rework) && onlyMinorOrInfoFindings(v.Findings) {
 		return v
 	}
 	v.Verdict = VerdictRequestChanges
@@ -92,9 +92,10 @@ func applyBar(v Verdict, bar float64, followup, rework bool) Verdict {
 	return v
 }
 
-// onlyMinorOrInfoFindings reports whether every finding is one a follow-up
-// approval below the bar may stand on: a minor, info, or nothing. A major, a
-// critical, or a severity this review does not know refuses the land (gt-rta88o).
+// onlyMinorOrInfoFindings reports whether every finding is one a follow-up or
+// rework approval below the bar may stand on: a minor, info, or nothing. A
+// major, a critical, or a severity this review does not know refuses the land
+// (gt-rta88o).
 func onlyMinorOrInfoFindings(findings []Finding) bool {
 	for _, f := range findings {
 		switch omSeverity(f.Severity) {

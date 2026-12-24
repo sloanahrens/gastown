@@ -3,6 +3,7 @@ package land
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -55,7 +56,7 @@ func TestVerdictReuseApplyBar(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := applyBar(tc.in, tc.bar, false, false)
+			got := applyBar(tc.in, tc.bar, false)
 			if got.Verdict != tc.want || got.Summary != tc.wantSum {
 				t.Fatalf("applyBar = %q %q, want %q %q", got.Verdict, got.Summary, tc.want, tc.wantSum)
 			}
@@ -79,7 +80,7 @@ func TestVerdictReuseApplyBarMatchesReviewOnce(t *testing.T) {
 	if inline.Verdict != VerdictRequestChanges {
 		t.Fatalf("reviewOnce verdict = %q, want %q: the scenario is not below the bar", inline.Verdict, VerdictRequestChanges)
 	}
-	reused := applyBar(Verdict{Verdict: VerdictApprove, Score: 0.5, Summary: "looks fine"}, 0.8, false, false)
+	reused := applyBar(Verdict{Verdict: VerdictApprove, Score: 0.5, Summary: "looks fine"}, 0.8, false)
 	if reused.Verdict != inline.Verdict || reused.Summary != inline.Summary {
 		t.Fatalf("applyBar = %q %q, reviewOnce = %q %q", reused.Verdict, reused.Summary, inline.Verdict, inline.Summary)
 	}
@@ -104,37 +105,44 @@ func TestApplyBarRework(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := applyBar(Verdict{Verdict: VerdictApprove, Score: 0.5, Findings: tc.findings}, 0.8, false, tc.rework).Verdict; got != tc.want {
+			if got := applyBar(Verdict{Verdict: VerdictApprove, Score: 0.5, Findings: tc.findings, Rework: tc.rework}, 0.8, false).Verdict; got != tc.want {
 				t.Fatalf("applyBar verdict = %q, want %q", got, tc.want)
 			}
 		})
 	}
 }
 
-// TestVerdictReuseReworkBar: a rework round is judged the same fresh (reviewOnce)
-// and reused (reuseAhead) (gt-fez0de).
+// TestVerdictReuseReworkBar: a rework round is judged the same fresh
+// (reviewOnce) and reused (reuseAhead); a stored verdict without Rework is
+// judged by the ordinary bar even with prior findings in the input, and one
+// with Rework stays an approval through the store (gt-fez0de).
 func TestVerdictReuseReworkBar(t *testing.T) {
 	t.Parallel()
 	prior := []Finding{{ID: "f-3c4d", Severity: "major", Title: "the retry runs on a canceled context"}}
 	for _, tc := range []struct {
-		name     string
-		findings []Finding
-		want     string
+		name         string
+		storedRework bool
+		fresh        bool
+		findings     []Finding
+		want         string
 	}{
-		{"minors and info stay approve", []Finding{{Severity: "minor"}, {Severity: "info"}}, VerdictApprove},
-		{"a major is request_changes", []Finding{{Severity: "major"}}, VerdictRequestChanges},
+		{"rework, minors and info stay approve", true, true, []Finding{{Severity: "minor"}, {Severity: "info"}}, VerdictApprove},
+		{"rework, a major is request_changes", true, true, []Finding{{Severity: "major"}}, VerdictRequestChanges},
+		{"stored without Rework, prior findings in the input, ordinary bar", false, false, []Finding{{Severity: "minor"}}, VerdictRequestChanges},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			body, err := json.Marshal(tc.findings)
-			if err != nil {
-				t.Fatal(err)
-			}
-			r := OMReviewer{OutDir: t.TempDir(), run: fakeOM(t, `{"score":0.5,"verdict":"approve","summary":"looks fine","findings":`+string(body)+`}`, 0, nil, new([]string))}
-			fresh, err := r.reviewOnce(context.Background(), ReviewInput{Dir: t.TempDir(), Base: "aaa", Head: "bbb",
-				PriorFindings: prior, Repo: baseRepo{omJSON: `{"threshold":0.8}`}})
-			if err != nil || fresh.Verdict != tc.want {
-				t.Fatalf("fresh verdict = %q, %v; want %q", fresh.Verdict, err, tc.want)
+			if tc.fresh {
+				body, err := json.Marshal(tc.findings)
+				if err != nil {
+					t.Fatal(err)
+				}
+				r := OMReviewer{OutDir: t.TempDir(), run: fakeOM(t, `{"score":0.5,"verdict":"approve","summary":"looks fine","findings":`+string(body)+`}`, 0, nil, new([]string))}
+				fresh, err := r.reviewOnce(context.Background(), ReviewInput{Dir: t.TempDir(), Base: "aaa", Head: "bbb",
+					PriorFindings: prior, Repo: baseRepo{omJSON: `{"threshold":0.8}`}})
+				if err != nil || fresh.Verdict != tc.want || !fresh.Rework {
+					t.Fatalf("fresh verdict = %q (Rework %v), %v; want %q, Rework true", fresh.Verdict, fresh.Rework, err, tc.want)
+				}
 			}
 			f, l, wt := keyFixture(t)
 			store := TownAheadStore(f.town, "gastown")
@@ -146,15 +154,44 @@ func TestVerdictReuseReworkBar(t *testing.T) {
 			}
 			rec := AheadRecord{Bead: key.Bead, Head: key.Head, PatchID: key.PatchID, OMVersion: key.OMVersion,
 				OMConfigHash: key.OMConfigHash, InputDigest: key.InputDigest, Base: f.base, Outcome: aheadOutcomeVerdict,
-				ReviewedAt: l.now().Add(-time.Minute), Verdict: Verdict{Verdict: VerdictApprove, Score: 0.5, Findings: tc.findings}}
+				ReviewedAt: l.now().Add(-time.Minute),
+				Verdict:    Verdict{Verdict: VerdictApprove, Score: 0.5, Findings: tc.findings, Rework: tc.storedRework}}
 			if err := store.Put(rec); err != nil {
 				t.Fatalf("Put: %v", err)
+			}
+			stored, ok, err := store.Get(key.Bead)
+			if err != nil || !ok || stored.Verdict.Rework != tc.storedRework {
+				t.Fatalf("stored Rework = %v (ok %v, err %v); want %v", stored.Verdict.Rework, ok, err, tc.storedRework)
 			}
 			reused, _, hit, err := l.reuseAhead(context.Background(), wt, wt, f.work, in, f.base, f.work.Head)
 			if err != nil || !hit || reused.Verdict.Verdict != tc.want {
 				t.Fatalf("reused verdict = %q (hit %v, err %v); want %q", reused.Verdict.Verdict, hit, err, tc.want)
 			}
 		})
+	}
+}
+
+// TestReviewOnceColdWhenPriorFindingsWriteFails: a round whose prior findings
+// file cannot be written is reviewed cold: no --prior-findings, Rework false,
+// and the ordinary bar refuses a below-bar minors-only approval (gt-fez0de).
+func TestReviewOnceColdWhenPriorFindingsWriteFails(t *testing.T) {
+	t.Parallel()
+	var argv []string
+	r := OMReviewer{OutDir: t.TempDir(), run: fakeOM(t, `{"score":0.5,"verdict":"approve","summary":"looks fine","findings":[{"severity":"minor"}],"rework":true}`, 0, nil, &argv)}
+	r.priorFindingsWriter = func(ReviewInput) (string, error) { return "", errors.New("no space left on device") }
+	v, err := r.reviewOnce(context.Background(), ReviewInput{Dir: t.TempDir(), Base: "aaa", Head: "bbb",
+		PriorFindings: []Finding{{ID: "f-3c4d", Severity: "major", Title: "the retry runs on a canceled context"}},
+		Repo:          baseRepo{omJSON: `{"threshold":0.8}`}})
+	if err != nil {
+		t.Fatalf("reviewOnce: %v", err)
+	}
+	if v.Verdict != VerdictRequestChanges || v.Rework {
+		t.Fatalf("verdict = %q, Rework = %v; want %q, false", v.Verdict, v.Rework, VerdictRequestChanges)
+	}
+	for _, a := range argv {
+		if a == "--prior-findings" {
+			t.Fatalf("argv = %v carries --prior-findings though the findings file was not written", argv)
+		}
 	}
 }
 
