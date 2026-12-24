@@ -104,7 +104,7 @@ func (r *dashQuestionsReader) readRows(now time.Time) (*dashboard.Questions, err
 			return nil, err
 		}
 		c.row.Comments = len(comments)
-		c.row.State = questionState(comments)
+		c.row.State = questionState(c.issue, comments)
 		c.row.AgeSec = question.AgeSec(now, c.askedAt)
 		out.Rows = append(out.Rows, c.row)
 	}
@@ -113,6 +113,7 @@ func (r *dashQuestionsReader) readRows(now time.Time) (*dashboard.Questions, err
 
 // questionCandidate is one listed bead and the time the queue orders it by.
 type questionCandidate struct {
+	issue   *beads.Issue
 	row     dashboard.QuestionRow
 	askedAt time.Time // zero when the bead's creation time does not parse
 }
@@ -122,6 +123,7 @@ type questionCandidate struct {
 func questionRow(issue *beads.Issue) questionCandidate {
 	f := question.Parse(issue)
 	return questionCandidate{
+		issue: issue,
 		row: dashboard.QuestionRow{
 			ID:          issue.ID,
 			Title:       f.Title,
@@ -159,9 +161,10 @@ func sortQuestionRows(candidates []questionCandidate) {
 	})
 }
 
-// questionState reads a question's standing off its newest comment.
-func questionState(comments []beads.Comment) string {
-	if question.Answered(comments) {
+// questionState reads a question's standing off the one rule the attention queue
+// and gt questions share, question.Answered.
+func questionState(issue *beads.Issue, comments []beads.Comment) string {
+	if question.Answered(issue, comments) {
 		return dashboard.QuestionAnswered
 	}
 	return dashboard.QuestionAwaiting

@@ -8,6 +8,7 @@
 package question
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
 	"time"
@@ -22,10 +23,9 @@ const (
 	// Statuses are the statuses a question can still be answered in.
 	Statuses = "open,in_progress,blocked"
 
-	// OverseerPrefix marks a comment as the overseer's own. A question is
-	// waiting while the newest comment carries it, and answered once the
-	// operator has replied without it: bead authors are the git committer, the
-	// same for both, so the prefix is the only way to tell them apart.
+	// OverseerPrefix marks a comment as the overseer's own. Bead authors are the
+	// git committer for both, so the prefix tells the overseer's note from the
+	// operator's reply.
 	OverseerPrefix = "[overseer]"
 
 	// FieldMax caps a parsed field in runes. The description is the
@@ -130,31 +130,52 @@ func Parse(issue *beads.Issue) Fields {
 	}
 }
 
-// Answered reports whether a question's newest comment is the operator's: the
-// newest comment without the overseer prefix is their answer, and the
-// overseer is to act on it. A question with no comment, or whose newest
-// comment is the overseer's, is still the operator's to answer.
-func Answered(comments []beads.Comment) bool {
-	newest, ok := NewestComment(comments)
-	return ok && !strings.HasPrefix(newest.Text, OverseerPrefix)
+// Answered reports whether the operator has answered since the overseer's
+// newest note, so the overseer is to act on it. The reply is a person's comment
+// without the prefix, or the answered_at record gt answer sets, after that note;
+// with no note, any reply counts. An agent's comment counts for nothing.
+func Answered(issue *beads.Issue, comments []beads.Comment) bool {
+	var since time.Time // the newest overseer note's time, zero when there is none
+	for _, c := range comments {
+		if at := commentTime(c); strings.HasPrefix(c.Text, OverseerPrefix) && at.After(since) {
+			since = at
+		}
+	}
+	for _, c := range comments {
+		if isPerson(c.Author) && !strings.HasPrefix(c.Text, OverseerPrefix) && commentTime(c).After(since) {
+			return true
+		}
+	}
+	at, ok := answeredAt(issue)
+	return ok && !at.Before(since)
 }
 
-// NewestComment is the comment a question's state is read from: the latest by
-// its own time, and the last one listed when no time parses, which is the
-// newest when bd lists them oldest first.
-func NewestComment(comments []beads.Comment) (beads.Comment, bool) {
-	if len(comments) == 0 {
-		return beads.Comment{}, false
+// commentTime is a comment's time, the zero time when it does not parse.
+func commentTime(c beads.Comment) time.Time {
+	at, _ := time.Parse(time.RFC3339, c.CreatedAt)
+	return at
+}
+
+// isPerson reports whether an author is a person: an agent's author is a path
+// with a "/", the daemon writes as "daemon", and an empty author names no one.
+func isPerson(author string) bool {
+	return author != "" && !strings.Contains(author, "/") && author != "daemon"
+}
+
+// answeredAt reads the answered_at record, false when it is absent or unparsed.
+// Each key decodes on its own, so a sibling key that is not a string does not
+// hide the record.
+func answeredAt(issue *beads.Issue) (time.Time, bool) {
+	var meta map[string]json.RawMessage
+	if issue == nil || json.Unmarshal(issue.Metadata, &meta) != nil {
+		return time.Time{}, false
 	}
-	newest, newestAt := comments[len(comments)-1], time.Time{}
-	for _, c := range comments {
-		at, err := time.Parse(time.RFC3339, c.CreatedAt)
-		if err != nil || at.Before(newestAt) {
-			continue
-		}
-		newest, newestAt = c, at
+	var s string
+	if json.Unmarshal(meta[AnsweredAtKey], &s) != nil {
+		return time.Time{}, false
 	}
-	return newest, true
+	at, err := time.Parse(time.RFC3339, s)
+	return at, err == nil
 }
 
 // AskedAt is when a question bead was created, and the zero time for a bead

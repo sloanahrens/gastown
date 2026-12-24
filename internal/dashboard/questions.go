@@ -10,13 +10,14 @@ package dashboard
 // through internal/beads' typed client, which the dashboard package does not
 // import.
 
-// A question's state, read from its newest comment.
+// A question's state, read from the operator's reply since the overseer's last
+// comment.
 const (
-	// QuestionAwaiting is the overseer's own newest comment, or no comment at
-	// all: the question is still the operator's to answer.
+	// QuestionAwaiting is no reply from the operator since the overseer last
+	// spoke, or no comment at all: the question is still the operator's to answer.
 	QuestionAwaiting = "awaiting"
-	// QuestionAnswered is a newest comment that is not the overseer's, which is
-	// the operator's reply, and the overseer is acting on it.
+	// QuestionAnswered is a reply from the operator since the overseer's last
+	// comment, and the overseer is to act on it.
 	QuestionAnswered = "answered"
 )
 
@@ -48,8 +49,8 @@ type QuestionRow struct {
 	AgeSec *int64 `json:"age_sec,omitempty"`
 	// Comments is how many comments the bead carries.
 	Comments int `json:"comments"`
-	// State is awaiting while the newest comment is the overseer's own, and
-	// answered once the operator has replied.
+	// State is answered once the operator has replied since the overseer's last
+	// comment, and awaiting otherwise.
 	State string `json:"state"`
 	// Malformed marks a description without both sections the pane draws. The
 	// row is still shown, with the title alone: a question the operator cannot

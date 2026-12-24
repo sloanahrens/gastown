@@ -1652,13 +1652,17 @@ dashboard's Questions payload order by priority and then by how long the questio
 has waited, and each row carries the priority, the count of beads depending on
 the question and its effort tag.
 
-A question is waiting on the operator while its newest comment is the overseer's or
-there is none, and answered once its newest comment lacks the `[overseer]`
-prefix. The attention queue raises three rules for it (flags in `ruleFlags`):
+A question is answered once the operator has replied after the newest `[overseer]`
+comment (any reply counts when there is none): a person's comment without the
+prefix, or the `answered_at` record `gt answer` sets. An agent's comment (an author
+with a `/`, or `daemon`) counts for nothing, so a crew bird's comment never reads as
+the operator's answer. The attention queue, `gt questions` and the dashboard all
+call `question.Answered`. The attention queue raises three rules for it (flags in
+`ruleFlags`):
 
 - `question.new` wakes once for a question nobody has commented on.
-- `question.answered` wakes for an open question whose newest comment is not
-  the overseer's, and again every 20 minutes until the overseer comments.
+- `question.answered` wakes for an open question the operator has answered, and
+  again every 20 minutes until the overseer comments.
 - `question.stale` is info for a question open over 24 hours, repeated every 6
   hours.
 

@@ -35,11 +35,21 @@ func (l *questionLedger) ask(id, title string, at time.Time) {
 	})
 }
 
+// comment is the operator's comment, a person's.
 func (l *questionLedger) comment(id, text string, at time.Time) {
+	l.commentBy(id, "the-operator", text, at)
+}
+
+// agentComment is a crew bird's comment, whose author is a path with a "/".
+func (l *questionLedger) agentComment(id, text string, at time.Time) {
+	l.commentBy(id, "town/crew/bird", text, at)
+}
+
+func (l *questionLedger) commentBy(id, author, text string, at time.Time) {
 	if l.comments == nil {
 		l.comments = map[string][]beads.Comment{}
 	}
-	l.comments[id] = append(l.comments[id], beads.Comment{Text: text, CreatedAt: at.Format(time.RFC3339)})
+	l.comments[id] = append(l.comments[id], beads.Comment{Author: author, Text: text, CreatedAt: at.Format(time.RFC3339)})
 }
 
 // questionItems runs the three question collectors against the ledger at now
@@ -95,6 +105,27 @@ func TestQuestionCollectorRaisesAnsweredUntilTheOverseerComments(t *testing.T) {
 	l.comment("hq-q1", question.OverseerPrefix+" acting on it", now.Add(-time.Minute))
 	if items := questionItems(t, f, now)[attention.KindQuestionAnswered]; len(items) != 0 {
 		t.Errorf("answered items = %+v, want none once the overseer has commented", items)
+	}
+}
+
+// A crew bird's comment is not the operator's answer: on a question the overseer
+// asked, it raises no answered item, and the operator's reply still does.
+func TestQuestionCollectorRaisesNoAnsweredItemForACrewComment(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
+	f := newAttentionFixture(t, now)
+	l := &questionLedger{}
+	l.ask("hq-q1", "retry policy", now.Add(-2*time.Hour))
+	l.comment("hq-q1", question.OverseerPrefix+" asked", now.Add(-110*time.Minute))
+	l.agentComment("hq-q1", "I can take this", now.Add(-5*time.Minute))
+	f.src.questions = l.reads()
+	if items := questionItems(t, f, now)[attention.KindQuestionAnswered]; len(items) != 0 {
+		t.Fatalf("answered items = %+v, want none for a crew bird's comment", items)
+	}
+
+	l.comment("hq-q1", "yes, once", now.Add(-time.Minute))
+	if items := questionItems(t, f, now)[attention.KindQuestionAnswered]; len(items) != 1 {
+		t.Errorf("answered items = %+v, want hq-q1 once the operator replies", items)
 	}
 }
 

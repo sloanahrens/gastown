@@ -143,14 +143,14 @@ func questionNewItems(snap *questionSnapshot, _ time.Time) []attention.Item {
 	return out
 }
 
-// questionAnsweredItems raises question.answered for each open question whose
-// newest comment is not the overseer's: the operator has answered, and the
-// overseer has yet to act on it. It clears when the overseer comments, and the
-// daemon says it again every attention.RepeatEvery until then.
+// questionAnsweredItems raises question.answered for each open question the
+// operator has answered since the overseer last spoke: the overseer has yet to
+// act on it. It clears when the overseer comments, and the daemon says it again
+// every attention.RepeatEvery until then.
 func questionAnsweredItems(snap *questionSnapshot, _ time.Time) []attention.Item {
 	var out []attention.Item
 	for _, q := range snap.questions {
-		if !question.Answered(q.comments) {
+		if !question.Answered(q.issue, q.comments) {
 			continue
 		}
 		out = append(out, questionItem(attention.KindQuestionAnswered, "answered", q.issue, attention.SeverityHigh,
