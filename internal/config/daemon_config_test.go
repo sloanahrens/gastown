@@ -348,6 +348,26 @@ func TestDaemonPatrolConfigDecodesRetiredJevThrash(t *testing.T) {
 	}
 }
 
+// jev_rework is retired: its patrol and config type are gone, so a daemon.json
+// that still carries the block must keep loading under strict decoding and keep
+// the block byte for byte. The keys inside it are ones no struct declares,
+// which is what the typed decode used to refuse.
+func TestDaemonPatrolConfigDecodesRetiredJevRework(t *testing.T) {
+	t.Parallel()
+	block := `{"enabled":true,"max_usd_per_day":1,"usd_per_billion_tokens":3,"model":"jev-1.13.0","confidence_floor":0.7}`
+	path := filepath.Join(t.TempDir(), "daemon.json")
+	if err := os.WriteFile(path, []byte(`{"patrols":{"jev_rework":`+block+`}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadDaemonPatrolConfig(path)
+	if err != nil {
+		t.Fatalf("retired jev_rework = %v, want it to decode", err)
+	}
+	if got := string(cfg.Patrols.JevRework); got != block {
+		t.Errorf("jev_rework = %s, want it kept verbatim as %s", got, block)
+	}
+}
+
 // A dolt_server duration that is malformed or not positive reads as the
 // default, like the worktree_cleanup durations: a zero restart_delay would
 // restart with no backoff at all, and an unset knob must not differ from a bad

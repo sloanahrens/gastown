@@ -20,7 +20,6 @@ import (
 	jevdispatch "github.com/steveyegge/gastown/internal/jev/dispatch"
 	"github.com/steveyegge/gastown/internal/jev/landing"
 	jevnotes "github.com/steveyegge/gastown/internal/jev/notes"
-	"github.com/steveyegge/gastown/internal/jev/rework"
 	jevrules "github.com/steveyegge/gastown/internal/jev/rules"
 )
 
@@ -105,21 +104,6 @@ func testJevLandingFailedSaveSuppressesTheRerun(t *testing.T) {
 		return nil, errSkipPass
 	}
 	assertFailedSaveSuppressesTheRerun(t, d.triggerJevLanding, &d.jevLandingRunning, &opens, clk, logs, jevLandingInterval)
-}
-
-func TestJevReworkFailedSaveSuppressesTheRerun(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, testJevReworkFailedSaveSuppressesTheRerun)
-}
-
-func testJevReworkFailedSaveSuppressesTheRerun(t *testing.T) {
-	d, clk, logs := failedSaveDaemon(t, &PatrolsConfig{JevRework: &JevReworkConfig{Enabled: true}})
-	opens := 0
-	d.jevReworkOpen = func(string, rework.Settings, io.Writer) (*rework.Pass, error) {
-		opens++
-		return nil, errSkipPass
-	}
-	assertFailedSaveSuppressesTheRerun(t, d.triggerJevRework, &d.jevReworkRunning, &opens, clk, logs, jevReworkInterval)
 }
 
 func TestJevConflictFailedSaveSuppressesTheRerun(t *testing.T) {

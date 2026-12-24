@@ -21,7 +21,6 @@ import (
 	"github.com/steveyegge/gastown/internal/jev/landing"
 	"github.com/steveyegge/gastown/internal/jev/notes"
 	"github.com/steveyegge/gastown/internal/jev/progress"
-	"github.com/steveyegge/gastown/internal/jev/rework"
 	"github.com/steveyegge/gastown/internal/jev/rules"
 	"github.com/steveyegge/gastown/internal/jev/stale"
 	"github.com/steveyegge/gastown/internal/jev/submission"
@@ -157,10 +156,6 @@ var Batteries = []Battery{
 		Name: "progress", ConfigKey: "jev_progress", Cadence: OnEvent,
 		Caller: progress.Caller, LogPath: progress.LogPath,
 		IdleReason: "only the overrun guard nudging a polecat writes this",
-	},
-	{
-		Name: "rework", ConfigKey: "jev_rework", Cadence: QuarterHour,
-		Caller: rework.Caller, LogPath: rework.LogPath, CursorPath: rework.CursorPath,
 	},
 	{
 		Name: "rules", ConfigKey: "jev_rules", Cadence: QuarterHour,
