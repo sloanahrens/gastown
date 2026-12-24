@@ -182,10 +182,6 @@ func TestJevHealthCommand(t *testing.T) {
 		assert.Equal(t, health.OK, dedupe.Status)
 		assert.Equal(t, 1, dedupe.Lines24)
 		assert.Equal(t, 1, dedupe.LedgerCalls, "only the dedupe caller's call counts")
-
-		targets := jevHealthRow(t, doc.Batteries, "targets")
-		assert.False(t, targets.Enabled, "a battery the config does not turn on is disabled")
-		assert.Equal(t, health.Disabled, targets.Status)
 	})
 
 	t.Run("stale fixture exits 1", func(t *testing.T) {

@@ -62,14 +62,13 @@ that carry no answers, and how many of its log lines did not parse.
 
 A battery is ok; disabled, when the town has not turned it on under
 patrols.<name>; idle by design, for the batteries only an event writes
-(progress, failcause, and targets while scheduled_slings is off), where a
-quiet log is expected; stale, for a quarter-hour battery whose patrol has not
-run for more than %s; late, for a weekly battery more than %s behind; low, when a
-battery with a median of %d or more lines a day wrote under %s of it;
-unanswered, when over %s of its last day's lines carry no answers;
-unparseable, when its log holds lines and none of them parses; or unknown,
-when a battery's patrol last-run record cannot be read and its cursor is not
-stale.
+(progress and failcause), where a quiet log is expected; stale, for a
+quarter-hour battery whose patrol has not run for more than %s; late, for a
+weekly battery more than %s behind; low, when a battery with a median of %d
+or more lines a day wrote under %s of it; unanswered, when over %s of its
+last day's lines carry no answers; unparseable, when its log holds lines and
+none of them parses; or unknown, when a battery's patrol last-run record
+cannot be read and its cursor is not stale.
 
 The exit status is 1 when any enabled battery that is not idle by design is
 stale, late, low, unanswered, unparseable or unknown, and 0 otherwise, so one
@@ -365,8 +364,7 @@ func jevHealthReport(out io.Writer, townRoot string, asJSON bool, now time.Time,
 // there and nowhere else.
 func jevHealthConfig(cfg *daemon.DaemonPatrolConfig) health.Config {
 	out := health.Config{
-		Enabled:         make(map[string]bool, len(health.Batteries)),
-		ScheduledSlings: daemon.IsPatrolEnabled(cfg, "scheduled_slings"),
+		Enabled: make(map[string]bool, len(health.Batteries)),
 	}
 	for _, b := range health.Batteries {
 		out.Enabled[b.ConfigKey] = daemon.IsPatrolEnabled(cfg, b.ConfigKey)

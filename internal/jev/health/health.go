@@ -28,7 +28,6 @@ import (
 	"github.com/steveyegge/gastown/internal/jev/rules"
 	"github.com/steveyegge/gastown/internal/jev/stale"
 	"github.com/steveyegge/gastown/internal/jev/submission"
-	"github.com/steveyegge/gastown/internal/jev/targets"
 	"github.com/steveyegge/gastown/internal/jev/thrash"
 )
 
@@ -130,9 +129,6 @@ type Battery struct {
 	// IdleReason is why a battery that writes only on an event is idle by
 	// design, "" for a battery expected on a schedule.
 	IdleReason string
-	// DeepReviewIdle marks the battery only the deep-review schedule writes:
-	// while scheduled_slings is off nothing calls it.
-	DeepReviewIdle bool
 }
 
 // Batteries is every battery health judges, in name order.
@@ -196,10 +192,6 @@ var Batteries = []Battery{
 		Caller: submission.Caller, LogPath: submission.LogPath, CursorPath: submission.CursorPath,
 	},
 	{
-		Name: "targets", ConfigKey: "jev_targets", Cadence: OnEvent,
-		Caller: targets.Caller, LogPath: targets.LogPath, DeepReviewIdle: true,
-	},
-	{
 		Name: "thrash", ConfigKey: "jev_thrash", Cadence: QuarterHour,
 		Caller: thrash.Caller, LogPath: thrash.LogPath, CursorPath: thrash.CursorPath,
 	},
@@ -209,8 +201,6 @@ var Batteries = []Battery{
 type Config struct {
 	// Enabled maps a daemon.patrols key to whether the town turned it on.
 	Enabled map[string]bool
-	// ScheduledSlings is daemon.patrols.scheduled_slings.enabled.
-	ScheduledSlings bool
 }
 
 // Input is the state the caller read for one battery.
@@ -308,7 +298,7 @@ func judge(b Battery, cfg Config, in Input, ledger map[string]int, now time.Time
 	if t, ok := lastPass(b, in, now); ok {
 		row.LastPass = &t
 	}
-	row.judgeStatus(b, cfg, in, now)
+	row.judgeStatus(b, in, now)
 	if row.Status == OK && unparsedShare(in) > DriftShare {
 		row.Status = Drifted
 		row.Reason = fmt.Sprintf("%d of %d log lines did not parse", in.Unparsed, in.Unparsed+len(in.Log))
@@ -341,17 +331,13 @@ func reasonWith(reason, note string) string {
 	return reason + "; " + note
 }
 
-// judgeStatus sets the first rule the row breaks, reading the config and the
-// freshness of the last pass before the counts: a stale battery also logs
-// nothing, and naming the missed pass says more than naming the empty count.
-func (r *Row) judgeStatus(b Battery, cfg Config, in Input, now time.Time) {
+// judgeStatus sets the first rule the row breaks, reading the freshness of the
+// last pass before the counts: a stale battery also logs nothing, and naming
+// the missed pass says more than naming the empty count.
+func (r *Row) judgeStatus(b Battery, in Input, now time.Time) {
 	switch {
 	case !r.Enabled:
 		r.Status, r.Reason = Disabled, "patrols."+b.ConfigKey+" is off"
-		return
-	case b.DeepReviewIdle && !cfg.ScheduledSlings:
-		r.Status = Idle
-		r.Reason = "only the deep-review schedule writes this, and scheduled_slings is off"
 		return
 	case b.IdleReason != "":
 		r.Status, r.Reason = Idle, b.IdleReason
