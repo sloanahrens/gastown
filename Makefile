@@ -645,8 +645,7 @@ gate-test:
 	cover=$$(mktemp) || { echo "gate: FAILED at cover profile" >&2; exit 1; }; \
 	stream=$$(mktemp); \
 	rbout=$$(mktemp) || { echo "gate: FAILED at redbase" >&2; exit 1; }; \
-	rb0=$$(date +%s); \
-	{ nice -n 19 go run ./internal/presubmit/cmd/redbase -base $(PRESUBMIT_BASE) & rbpid=$$!; } >"$$rbout" 2>&1; \
+	{ ( rb0=$$(date +%s); nice -n 19 go run ./internal/presubmit/cmd/redbase -base $(PRESUBMIT_BASE); rc=$$?; echo "gate: check redbase $$(( $$(date +%s) - rb0 ))s" >&2; exit $$rc ) & rbpid=$$!; } >"$$rbout" 2>&1; \
 	trap 'if [ -n "$$rbpid" ]; then wait $$rbpid 2>/dev/null; fi; rm -f "$$rbout"' EXIT; \
 	go run ./internal/testpolicy/cmd/integrationvet & vet=$$!; \
 	$(CPU_CLASS) GOMAXPROCS=$$q GT_TEST_DOCKER=0 go test -p $$q -timeout 20m ./... -ldflags='-s -w' -coverprofile="$$cover" -json >"$$stream" & gt=$$!; \
@@ -659,7 +658,7 @@ gate-test:
 	eb=0; if [ $$go_rc -eq 0 ] && [ $$vet_rc -eq 0 ]; then t0=$$(date +%s); go run ./internal/presubmit/cmd/errbranch -base $(PRESUBMIT_BASE) -cover "$$cover" || eb=$$?; echo "gate: check errbranch $$(( $$(date +%s) - t0 ))s" >&2; fi; \
 	rm -f "$$cover"; \
 	if [ $$eb -ne 0 ]; then echo "gate: FAILED at errbranch" >&2; exit 1; fi; \
-	rb=0; wait $$rbpid || rb=$$?; cat "$$rbout" >&2; echo "gate: check redbase $$(( $$(date +%s) - rb0 ))s" >&2; rm -f "$$rbout"; \
+	rb=0; wait $$rbpid || rb=$$?; cat "$$rbout" >&2; rm -f "$$rbout"; \
 	if [ $$go_rc -eq 0 ] && [ $$vet_rc -eq 0 ] && [ $$rb -ne 0 ]; then echo "gate: FAILED at redbase" >&2; exit 1; fi; \
 	wall=$$(( $$(date +%s) - $(GATE_START) )); \
 	go run ./internal/testpolicy/cmd/gateverdict -unit $$go_rc -vet $$vet_rc -wall $$wall
