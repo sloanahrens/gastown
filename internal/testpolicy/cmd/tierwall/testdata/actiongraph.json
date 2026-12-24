@@ -1,0 +1,11 @@
+[
+{"ID":0,"Mode":"build check cache","Package":"internal/cmd","TimeStart":"2026-12-24T10:00:00Z","TimeDone":"2026-12-24T10:00:30Z"},
+{"ID":1,"Mode":"build","Package":"internal/cmd","TimeStart":"2026-12-24T10:00:01Z","TimeDone":"2026-12-24T10:00:09Z"},
+{"ID":2,"Mode":"vet","Package":"internal/y","TimeStart":"2026-12-24T10:00:00.5Z","TimeDone":"2026-12-24T10:00:06.5Z"},
+{"ID":3,"Mode":"link","Package":"cmd/gt","TimeStart":"2026-12-24T10:00:09Z","TimeDone":"2026-12-24T10:00:14Z"},
+{"ID":4,"Mode":"build","Package":"internal/x","TimeStart":"2026-12-24T10:00:00Z","TimeDone":"2026-12-24T10:00:03Z"},
+{"ID":5,"Mode":"vet","Package":"internal/daemon","TimeStart":"2026-12-24T10:00:02Z","TimeDone":"2026-12-24T10:00:04.5Z"},
+{"ID":6,"Mode":"build","Package":"internal/z","TimeStart":"2026-12-24T10:00:04Z","TimeDone":"2026-12-24T10:00:04.5Z"},
+{"ID":7,"Mode":"build","Package":"internal/w","TimeStart":"2026-12-24T10:00:05Z","TimeDone":"2026-12-24T10:00:05.8Z"},
+{"ID":8,"Mode":"build","Package":"internal/cached","TimeStart":"0001-01-01T00:00:00Z","TimeDone":"0001-01-01T00:00:00Z"}
+]

@@ -57,6 +57,12 @@
 // the run had, so a gate log shows the limits it ran under (gt-50ujsx). It
 // prints on every run and fails nothing.
 //
+// -actiongraph <file> prints, after the report, the five longest build, link and
+// vet actions of a go -debug-actiongraph file, longest first, with start and end
+// in seconds from its first start, so the gate log shows what fills the time
+// before the packages' tests start (gt-9i86t3). A graph that is missing,
+// unreadable or malformed prints one line and changes nothing else.
+//
 // A package over 40 percent of the tier wall gets a WARNING line after the tier
 // line (gt-3k1qoy). It changes no exit code.
 package main
@@ -171,6 +177,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, h host) int {
 	runID := fs.String("run", "", "the run id each -jsonl line carries")
 	slowTests := fs.Bool("slow-tests", false, "list each test of 5s or more under its package, and tag them in -jsonl")
 	probe := fs.Bool("probe", false, "print the host line at=start and exit without reading stdin")
+	graphFile := fs.String("actiongraph", "", "after the report, print the five longest build, link and vet actions of this go -debug-actiongraph file")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -242,6 +249,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, h host) int {
 	if err := r.print(*bar, hostLine("end", h), cpuLine(h), cpuTimeLine(h), seriesLog); err != nil {
 		fmt.Fprintln(stderr, "tierwall:", err)
 		return 2
+	}
+	if *graphFile != "" {
+		printActionGraph(stdout, h.readFile, *graphFile)
 	}
 	if slowErr != nil {
 		fmt.Fprintln(stderr, "tierwall: slow tests:", slowErr)
@@ -981,4 +991,58 @@ func seconds(elapsed float64) time.Duration {
 func secs(d time.Duration) string {
 	s := strconv.FormatFloat(d.Round(100*time.Millisecond).Seconds(), 'f', 1, 64)
 	return strings.TrimSuffix(s, ".0") + "s"
+}
+
+// actionGraphTop is how many of the longest actions -actiongraph prints.
+const actionGraphTop = 5
+
+// graphAction is the part of one action in the go command's -debug-actiongraph
+// file that -actiongraph reads; the file is a JSON array of these. A zero
+// TimeStart is an action that never ran, such as a cache hit.
+type graphAction struct {
+	Mode, Package       string
+	TimeStart, TimeDone time.Time
+}
+
+// printActionGraph prints the longest build, link and vet actions of a graph
+// file, longest first, each with its start and end in seconds from the first
+// start of any action that ran. A graph that is missing, unreadable or
+// malformed prints one line and nothing else: the exit code never depends on it.
+func printActionGraph(out io.Writer, readFile func(string) ([]byte, error), path string) {
+	data, err := readFile(path)
+	if err != nil {
+		what := "unreadable"
+		if errors.Is(err, fs.ErrNotExist) {
+			what = "missing"
+		}
+		fmt.Fprintf(out, "tierwall: actiongraph: %s is %s\n", path, what)
+		return
+	}
+	var acts []graphAction
+	if json.Unmarshal(data, &acts) != nil || acts == nil {
+		fmt.Fprintf(out, "tierwall: actiongraph: %s is malformed\n", path)
+		return
+	}
+	var first time.Time
+	var timed []graphAction
+	for _, a := range acts {
+		if a.TimeStart.IsZero() || a.TimeDone.IsZero() {
+			continue
+		}
+		if first.IsZero() || a.TimeStart.Before(first) {
+			first = a.TimeStart
+		}
+		if a.Mode == "build" || a.Mode == "link" || a.Mode == "vet" {
+			timed = append(timed, a)
+		}
+	}
+	took := func(a graphAction) time.Duration { return a.TimeDone.Sub(a.TimeStart) }
+	sort.SliceStable(timed, func(i, j int) bool { return took(timed[i]) > took(timed[j]) })
+	if len(timed) > actionGraphTop {
+		timed = timed[:actionGraphTop]
+	}
+	for _, a := range timed {
+		fmt.Fprintf(out, "tierwall: actiongraph: %s %s start=%s end=%s took=%s\n",
+			a.Mode, a.Package, secs(a.TimeStart.Sub(first)), secs(a.TimeDone.Sub(first)), secs(took(a)))
+	}
 }
