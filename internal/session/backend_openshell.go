@@ -768,6 +768,7 @@ type pushGit interface {
 	CommitsAhead(base, branch string) (int, error)
 	Cherry(upstream, head string) (string, error)
 	UpdateRef(ref, commit string) error
+	PushRemoteBranchExists(remote, branch string) (bool, error)
 }
 
 // The production push step hands in *git.Git, so this fails the build if its
@@ -800,7 +801,8 @@ func isNonFastForwardRejection(err error) bool {
 // from a lost one; a failed record is reported on stderr, never failing the
 // push (gt-iiwpry). A diverged host branch whose published tip origin has since
 // replaced is moved to origin's tip in workDir, the old tip kept at a backup ref
-// (gt-bcizpl).
+// (gt-bcizpl). A push that recreates a deleted published branch is still made
+// for the sandbox clone and warns naming the branch and head (gt-gjbcu2).
 func pushOrAcceptRemoteAhead(g pushGit, workDir, branch string) error {
 	return pushOrAcceptRemoteAheadTo(g, workDir, branch, os.Stderr)
 }
@@ -809,8 +811,13 @@ func pushOrAcceptRemoteAhead(g pushGit, workDir, branch string) error {
 // lines are reported to, so a test reads them instead of replacing the
 // process's os.Stderr.
 func pushOrAcceptRemoteAheadTo(g pushGit, workDir, branch string, warn io.Writer) error {
+	head, recreated := originBranchDeleted(g, branch)
 	if err := pushAfterRefusal(g, hostWorktree(workDir), branch, g.Push("origin", branch, false), true, warn); err != nil {
 		return err
+	}
+	if recreated {
+		fmt.Fprintf(warn, "branch %s: origin had no branch before the push and %s records it published; the push recreated the deleted remote branch at %s\n",
+			branch, publishedRef(branch), shortSHA(head))
 	}
 	if err := markPublished(g, branch); err != nil {
 		// markPublished names the branch already; report the cause it wraps so
@@ -945,6 +952,25 @@ func markPublished(g publishedGit, branch string) error {
 		return fmt.Errorf("branch %s: mark published tip: %w", branch, err)
 	}
 	return nil
+}
+
+// originBranchDeleted reports the host head to name when branch was published
+// and origin holds no such branch before the push: the remote branch was
+// deleted and this push recreates it. A missing published ref or a failed read
+// of origin reports false, so a branch never published warns nothing and a
+// failed read does not stop the push.
+func originBranchDeleted(g pushGit, branch string) (string, bool) {
+	if _, err := g.Rev(publishedRef(branch)); err != nil {
+		return "", false
+	}
+	if exists, err := g.PushRemoteBranchExists("origin", branch); err != nil || exists {
+		return "", false
+	}
+	head, err := g.Rev("refs/heads/" + branch)
+	if err != nil {
+		return "", false
+	}
+	return head, true
 }
 
 // supersedeGit is the part of *git.Git hostTipSuperseded reads.
