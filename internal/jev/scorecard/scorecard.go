@@ -96,7 +96,7 @@ type Reading struct {
 // Read parses the adapter's log and labels every item, the pass Build scores
 // and a caller that needs the answers themselves reads instead.
 func Read(ctx context.Context, a Adapter, since time.Time) (Reading, error) {
-	items, skipped, found, err := readItems(a.LogPath(), parseLines(a), since)
+	items, skipped, found, err := readItems(a.LogPath(), a, since)
 	if err != nil {
 		return Reading{}, err
 	}
@@ -161,24 +161,9 @@ func Build(ctx context.Context, a Adapter, since time.Time) (Report, error) {
 	return rep, nil
 }
 
-// parseLines reads a line into its items: an Expander's ParseLines, or the one
-// item its Parse returns.
-func parseLines(a Adapter) func([]byte) ([]Item, error) {
-	if e, ok := a.(Expander); ok {
-		return e.ParseLines
-	}
-	return func(raw []byte) ([]Item, error) {
-		it, err := a.Parse(raw)
-		if err != nil {
-			return nil, err
-		}
-		return []Item{it}, nil
-	}
-}
-
 // readItems returns the items in the log at path. found is false when there is
 // no log at all, which is not an error.
-func readItems(path string, parse func([]byte) ([]Item, error), since time.Time) (items []Item, skipped int, found bool, err error) {
+func readItems(path string, a Adapter, since time.Time) (items []Item, skipped int, found bool, err error) {
 	f, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, 0, false, nil
@@ -195,17 +180,15 @@ func readItems(path string, parse func([]byte) ([]Item, error), since time.Time)
 		if len(raw) == 0 {
 			continue
 		}
-		its, err := parse(raw)
+		it, err := a.Parse(raw)
 		if err != nil {
 			skipped++
 			continue
 		}
-		for _, it := range its {
-			if !since.IsZero() && it.Time.Before(since) {
-				continue
-			}
-			items = append(items, it)
+		if !since.IsZero() && it.Time.Before(since) {
+			continue
 		}
+		items = append(items, it)
 	}
 	if err := sc.Err(); err != nil {
 		return nil, 0, false, fmt.Errorf("reading the log: %w", err)

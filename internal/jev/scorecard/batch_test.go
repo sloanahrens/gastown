@@ -315,6 +315,25 @@ func TestShowAllChecksNothingWhenNothingIsListed(t *testing.T) {
 	}
 }
 
+// splitLogBlocks cuts `git log -p` output at its \x01 commit headers: each
+// block is a header line followed by its patch.
+func splitLogBlocks(log string) []string {
+	var blocks []string
+	for log != "" {
+		rest, ok := strings.CutPrefix(log, "\x01")
+		if !ok {
+			return blocks
+		}
+		next := strings.Index(rest, "\n\x01")
+		if next < 0 {
+			return append(blocks, rest)
+		}
+		blocks = append(blocks, rest[:next+1])
+		log = rest[next+1:]
+	}
+	return blocks
+}
+
 // The log's blocks are cut at lines that start with \x01, and a patch cannot
 // have one: its lines start with a space, + or -. A \x01 inside a line, at the
 // start of a changed line, or in a path stays in its block.
