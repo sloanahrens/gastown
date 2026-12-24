@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -302,6 +303,45 @@ func TestRigNamesToScanExcludesTownAgentDirs(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestRigNamesToScanCountsADirectiveLayer(t *testing.T) {
+	t.Parallel()
+
+	// A directive layer without config.json makes a rig; a town-level dir with
+	// the same layout stays out of the scan.
+	townRoot := t.TempDir()
+	for _, dir := range []string{"gastown", "myrig", "mayor"} {
+		if err := os.MkdirAll(RigDirectiveDir(townRoot, dir), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := rigNamesToScan(townRoot, "")
+	if err != nil {
+		t.Fatalf("rigNamesToScan: %v", err)
+	}
+	if want := []string{"gastown", "myrig"}; !equalStrings(got, want) {
+		t.Errorf("rigNamesToScan = %v, want %v", got, want)
+	}
+
+	// A file where .gastown belongs makes the directive layer stat fail with
+	// ENOTDIR rather than ErrNotExist.
+	brokenRoot := t.TempDir()
+	broken := filepath.Join(brokenRoot, "broken")
+	if err := os.MkdirAll(broken, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(broken, ".gastown"), []byte("x"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	_, err = rigNamesToScan(brokenRoot, "")
+	path := RigDirectiveDir(brokenRoot, "broken")
+	if err == nil {
+		t.Fatalf("rigNamesToScan = nil error, want one naming %s", path)
+	}
+	if !strings.Contains(err.Error(), path) {
+		t.Errorf("error %q does not name %s", err, path)
+	}
 }
 
 func TestScanDirectiveFiles(t *testing.T) {
