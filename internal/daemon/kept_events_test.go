@@ -233,12 +233,12 @@ func TestKeepEventsFromALandingRejection(t *testing.T) {
 		t.Parallel()
 		var logs bytes.Buffer
 		d, lander := rejectionFixture(t, &logs)
-		// A regular file where the ledger's landings directory belongs makes the append fail.
+		// A regular file where the ledger's directory belongs makes the append fail.
 		if err := os.MkdirAll(filepath.Join(d.config.TownRoot, ".runtime"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(d.config.TownRoot, ".runtime", "landings"), []byte("x"), 0o644); err != nil {
-			t.Fatalf("plant a file at landings: %v", err)
+		if err := os.WriteFile(filepath.Join(d.config.TownRoot, ".runtime", "rejections"), []byte("x"), 0o644); err != nil {
+			t.Fatalf("plant a file at rejections: %v", err)
 		}
 
 		lander.Rejected(land.Work{BeadID: bead, Rig: "gastown"}, land.Rejection{Kind: land.RejectGate, Reason: "gate red"})

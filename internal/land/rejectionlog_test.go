@@ -36,7 +36,7 @@ func TestRejectionsFileAppendRefusesUnencodableRecord(t *testing.T) {
 
 func TestTownRejectionsFilePath(t *testing.T) {
 	t.Parallel()
-	if got, want := TownRejectionsFile("/town").Path, filepath.Join("/town", ".runtime", "landings", "rejections.jsonl"); got != want {
+	if got, want := TownRejectionsFile("/town").Path, filepath.Join("/town", ".runtime", "rejections", "rejections.jsonl"); got != want {
 		t.Errorf("TownRejectionsFile path = %s, want %s", got, want)
 	}
 }
