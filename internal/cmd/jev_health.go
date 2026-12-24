@@ -62,14 +62,13 @@ that carry no answers, and how many of its log lines did not parse.
 
 A battery is ok; disabled, when the town has not turned it on under
 patrols.<name>; idle by design, for the batteries only an event writes
-(progress and failcause), where a
-quiet log is expected; stale, for a quarter-hour battery whose patrol has not
-run for more than %s; late, for a weekly battery more than %s behind; low, when a
-battery with a median of %d or more lines a day wrote under %s of it;
-unanswered, when over %s of its last day's lines carry no answers;
-unparseable, when its log holds lines and none of them parses; or unknown,
-when a battery's patrol last-run record cannot be read and its cursor is not
-stale.
+(progress and failcause), where a quiet log is expected; stale, for a
+quarter-hour battery whose patrol has not run for more than %s; late, for a
+weekly battery more than %s behind; low, when a battery with a median of %d
+or more lines a day wrote under %s of it; unanswered, when over %s of its
+last day's lines carry no answers; unparseable, when its log holds lines and
+none of them parses; or unknown, when a battery's patrol last-run record
+cannot be read and its cursor is not stale.
 
 The exit status is 1 when any enabled battery that is not idle by design is
 stale, late, low, unanswered, unparseable or unknown, and 0 otherwise, so one
