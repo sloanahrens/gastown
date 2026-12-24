@@ -408,6 +408,7 @@ type archiveFakeServer struct {
 	queryErr   error
 	columns    []string
 	rows       [][]driver.Value
+	answer     func(query string) ([][]driver.Value, error)
 	nextErr    error
 	query      string
 	args       []driver.NamedValue
@@ -452,6 +453,13 @@ func (c archiveFakeConn) QueryContext(_ context.Context, query string, args []dr
 	c.server.args = args
 	if c.server.queryErr != nil {
 		return nil, c.server.queryErr
+	}
+	if c.server.answer != nil {
+		rows, err := c.server.answer(query)
+		if err != nil {
+			return nil, err
+		}
+		c.server.rows = rows
 	}
 	return &archiveFakeRows{server: c.server}, nil
 }

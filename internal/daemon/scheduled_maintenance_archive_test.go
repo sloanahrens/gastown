@@ -2324,10 +2324,43 @@ func archiveEventRows(total int, base time.Time) [][]driver.Value {
 	rows := make([][]driver.Value, 0, total)
 	for i := 1; i <= total; i++ {
 		rows = append(rows, []driver.Value{
-			fmt.Sprintf("h%05d", i), base.Add(time.Duration(i) * time.Second).Format("2006-01-02 15:04:05"),
+			archiveEventUUID(i), base.Add(time.Duration(i) * time.Second).Format("2006-01-02 15:04:05"),
 		})
 	}
 	return rows
+}
+
+// archiveEventUUID is an events id in the UUID form every events fixture uses,
+// because the keyset page statement refuses any other cursor.
+func archiveEventUUID(i int) string {
+	return fmt.Sprintf("%08x-0000-0000-0000-000000000000", i)
+}
+
+// eventsArchiveEngineAnswer serves an archiveFakeServer from an in-process
+// events engine, formatting datetimes the way Dolt renders them.
+func eventsArchiveEngineAnswer(ctx *gmssql.Context, engine *sqle.Engine) func(query string) ([][]driver.Value, error) {
+	return func(query string) ([][]driver.Value, error) {
+		_, iter, _, err := engine.Query(ctx, query)
+		if err != nil {
+			return nil, err
+		}
+		rows, err := gmssql.RowIterToRows(ctx, iter)
+		if err != nil {
+			return nil, err
+		}
+		out := make([][]driver.Value, 0, len(rows))
+		for _, row := range rows {
+			values := make([]driver.Value, len(row))
+			for i, value := range row {
+				if at, ok := value.(time.Time); ok {
+					value = at.Format("2006-01-02 15:04:05")
+				}
+				values[i] = value
+			}
+			out = append(out, values)
+		}
+		return out, nil
+	}
 }
 
 // TestArchiveLimitsDefaultTo5000: with neither setting present the archive step
@@ -2420,7 +2453,7 @@ func TestArchiveLimitsComeFromConfig(t *testing.T) {
 			t.Fatalf("export wrote %d row(s), want %d and one header", len(got)-1, limit)
 		}
 		for i, row := range got[1:] {
-			if want := fmt.Sprintf("h%05d", i+1); row[0] != want {
+			if want := archiveEventUUID(i + 1); row[0] != want {
 				t.Errorf("row %d = %s, want %s", i, row[0], want)
 			}
 		}
@@ -2439,7 +2472,7 @@ func TestArchiveLimitsComeFromConfig(t *testing.T) {
 		sort.Strings(ids)
 		want := make([]string, 0, limit)
 		for i := 1; i <= limit; i++ {
-			want = append(want, fmt.Sprintf("h%05d", i))
+			want = append(want, archiveEventUUID(i))
 		}
 		if !slices.Equal(ids, want) {
 			t.Errorf("watermark ids = %v, want %v", ids, want)
@@ -2590,7 +2623,7 @@ func TestArchiveEventsLoopTakesSeveralBatchesInOneCycle(t *testing.T) {
 		t.Fatalf("archive holds %d row(s) and a header, want all 12 rows once", len(got)-1)
 	}
 	for i, row := range got[1:] {
-		if want := fmt.Sprintf("h%05d", i+1); row[0] != want {
+		if want := archiveEventUUID(i + 1); row[0] != want {
 			t.Errorf("row %d = %s, want %s", i, row[0], want)
 		}
 	}
@@ -2604,6 +2637,125 @@ func TestArchiveEventsLoopTakesSeveralBatchesInOneCycle(t *testing.T) {
 	}
 	if len(wm.Archived) != 12 {
 		t.Errorf("watermark holds %d id(s), want all 12 written rows", len(wm.Archived))
+	}
+}
+
+// TestEventsArchiveRunCursorResumesAndResetsPerRun: one run's second batch
+// starts paging after the first batch's last row, so a row backdated before
+// row 1 is not read by that run; a new run starts again from the watermark
+// minus the lookback, so it reads that row then (gt-1fj2lv).
+func TestEventsArchiveRunCursorResumesAndResetsPerRun(t *testing.T) {
+	t.Parallel()
+	d, _ := gcTestDaemon(t)
+	withGCFakes(t, d)
+	dir := t.TempDir()
+	d.patrolConfig = archiveConfig(dir)
+	limit := 5
+	d.patrolConfig.Patrols.ScheduledMaintenance.ArchiveEventsLimit = &limit
+	d.maint.now = func() time.Time { return gcTestNow }
+	d.maint.archiveRead = func(context.Context, *Daemon, string, map[string]struct{}) ([]archiveCommit, error) {
+		return nil, nil // no commits: this test drives the events export
+	}
+	ctx, engine := newEventsArchiveEngine(t)
+	base := gcTestNow.Add(-2 * time.Hour)
+	for _, row := range archiveEventRows(10, base) {
+		archiveEngineExec(t, ctx, engine, fmt.Sprintf(
+			"INSERT INTO events (id, created_at) VALUES ('%s', '%s')", row[0].(string), row[1].(string)))
+	}
+	server := &archiveFakeServer{columns: []string{"id", "created_at"}}
+	server.answer = eventsArchiveEngineAnswer(ctx, engine)
+	open := archiveFakeOpener(t, server)
+	opens := 0
+	d.maint.archiveOpenDB = func(dsn string) (*sql.DB, error) {
+		opens++
+		if opens == 2 {
+			backdatedID := archiveEventUUID(99)
+			backdatedAt := base.Add(-time.Hour).Format("2006-01-02 15:04:05")
+			archiveEngineExec(t, ctx, engine, fmt.Sprintf(
+				"INSERT INTO events (id, created_at) VALUES ('%s', '%s')", backdatedID, backdatedAt))
+		}
+		return open(dsn)
+	}
+
+	if unarchived, _ := d.maintenanceArchive([]string{"gt"}); len(unarchived) != 0 {
+		t.Fatalf("first run unarchived = %v; want none", unarchived)
+	}
+	if opens != 3 {
+		t.Errorf("events read opened %d time(s), want 3 batches (5, 5 and the empty 0)", opens)
+	}
+	got := readArchiveCSV(t, eventsArchiveFile(dir, "gt"))
+	if len(got) != 11 {
+		t.Fatalf("first run wrote %d row(s), want ids 1..10 once each", len(got)-1)
+	}
+	for i := 1; i < len(got); i++ {
+		if want := archiveEventUUID(i); got[i][0] != want {
+			t.Errorf("row %d = %s, want %s", i, got[i][0], want)
+		}
+	}
+	if unarchived, _ := d.maintenanceArchive([]string{"gt"}); len(unarchived) != 0 {
+		t.Fatalf("second run unarchived = %v; want none", unarchived)
+	}
+	got = readArchiveCSV(t, eventsArchiveFile(dir, "gt"))
+	if len(got) != 12 {
+		t.Fatalf("second run archive holds %d row(s), want ids 1..10 and the backdated 99", len(got)-1)
+	}
+	seen := make(map[string]int, len(got)-1)
+	for _, row := range got[1:] {
+		seen[row[0]]++
+	}
+	for i := 1; i <= 10; i++ {
+		if id := archiveEventUUID(i); seen[id] != 1 {
+			t.Errorf("archive holds %s %d time(s), want once", id, seen[id])
+		}
+	}
+	if id := archiveEventUUID(99); seen[id] != 1 {
+		t.Errorf("archive holds the backdated %s %d time(s), want once", id, seen[id])
+	}
+}
+
+// TestEventsArchiveReReadDropsRunCursor: when a batch's first page is all
+// archived by the watermark, the re-read past it starts from that page's newest
+// created_at instead of the run's cursor, so the rows after the page are still
+// archived (gt-1fj2lv).
+func TestEventsArchiveReReadDropsRunCursor(t *testing.T) {
+	t.Parallel()
+	d, _ := gcTestDaemon(t)
+	withGCFakes(t, d)
+	dir := t.TempDir()
+	d.patrolConfig = archiveConfig(dir)
+	limit := 5
+	d.patrolConfig.Patrols.ScheduledMaintenance.ArchiveEventsLimit = &limit
+	d.maint.now = func() time.Time { return gcTestNow }
+	ctx, engine := newEventsArchiveEngine(t)
+	base := gcTestNow.Add(-2 * time.Hour)
+	rows := archiveEventRows(8, base)
+	for _, row := range rows {
+		archiveEngineExec(t, ctx, engine, fmt.Sprintf(
+			"INSERT INTO events (id, created_at) VALUES ('%s', '%s')", row[0].(string), row[1].(string)))
+	}
+	server := &archiveFakeServer{columns: []string{"id", "created_at"}, answer: eventsArchiveEngineAnswer(ctx, engine)}
+	d.maint.archiveOpenDB = archiveFakeOpener(t, server)
+	wm := EventsArchiveWatermark{CreatedAt: rows[4][1].(string)}
+	for _, row := range rows[:5] {
+		wm.Archived = append(wm.Archived, ArchivedEventsRow{CreatedAt: row[1].(string), ID: row[0].(string)})
+	}
+	cursor := eventsArchiveCursor{At: base.Format("2006-01-02 15:04:05"), ID: eventsArchiveFirstID}
+
+	_, wrote, _, err := d.maintenanceArchiveEventsAt(context.Background(), dir, "gt", wm, &cursor)
+	if err != nil {
+		t.Fatalf("maintenanceArchiveEventsAt: %v", err)
+	}
+	if wrote != 3 {
+		t.Errorf("wrote %d row(s), want the 3 after the archived page", wrote)
+	}
+	got := readArchiveCSV(t, eventsArchiveFile(dir, "gt"))
+	if len(got) != 4 {
+		t.Fatalf("archive holds %d row(s) and a header, want ids 6, 7 and 8", len(got)-1)
+	}
+	for i := 6; i <= 8; i++ {
+		if want := archiveEventUUID(i); got[i-5][0] != want {
+			t.Errorf("row %d = %s, want %s", i-5, got[i-5][0], want)
+		}
 	}
 }
 
