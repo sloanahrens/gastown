@@ -110,6 +110,15 @@ func (w ArchiveWatermark) Validate() error {
 // is the usual cause.
 const eventsArchiveLookback = 24 * time.Hour
 
+// eventsArchiveCursor is where one run's events paging resumes: the
+// (created_at, id) of the last row the previous batch read. It lives for one
+// run of one database only; the next run starts from the watermark's lookback
+// window again, so a backdated row is still read.
+type eventsArchiveCursor struct {
+	At string
+	ID string
+}
+
 // ArchivedEventsRow is one events row the archive has written, kept so the
 // lookback re-read can skip it.
 type ArchivedEventsRow struct {
@@ -478,9 +487,10 @@ func (d *Daemon) maintenanceArchive(databases []string) (map[string]bool, map[st
 			}
 			logArchiveStop(d.logger, db, "dolt_log", commitStop, budget, s.archiveMaxBatches)
 		}
+		cursor := eventsArchiveCursor{}
 		eventsStop, eventsArchived, eventsErr := archiveUntilCaughtUp(st.ArchiveEventsWatermarks[db], eventsLimit, s.archiveMaxBatches, deadline, s.now, sameEventsArchiveWatermark,
 			func(wm EventsArchiveWatermark) (int, int, EventsArchiveWatermark, error) {
-				return d.maintenanceArchiveEvents(ctx, dir, db, wm)
+				return d.maintenanceArchiveEventsAt(ctx, dir, db, wm, &cursor)
 			})
 		outcome := outcomes[db]
 		outcome.events = archiveExportOutcome{archived: eventsArchived, stop: eventsStop, err: eventsErr}
@@ -836,6 +846,14 @@ func archiveWatermarkAfter(prev ArchiveWatermark, commits []archiveCommit) (Arch
 // holds still keep a re-read row from being appended twice. On a failure it
 // returns wm, because the rollback leaves the archive where it was.
 func (d *Daemon) maintenanceArchiveEvents(parent context.Context, dir, db string, wm EventsArchiveWatermark) (read, wrote int, next EventsArchiveWatermark, err error) {
+	return d.maintenanceArchiveEventsAt(parent, dir, db, wm, nil)
+}
+
+// maintenanceArchiveEventsAt is maintenanceArchiveEvents with the run's paging
+// cursor: nil starts from the watermark's lookback window. On a successful
+// batch cursor advances to the last row the batch read, so the next batch of
+// this run pages on from there instead of re-reading the window.
+func (d *Daemon) maintenanceArchiveEventsAt(parent context.Context, dir, db string, wm EventsArchiveWatermark, cursor *eventsArchiveCursor) (read, wrote int, next EventsArchiveWatermark, err error) {
 	if err := validMaintenanceDBName(db); err != nil {
 		return 0, 0, wm, err
 	}
@@ -847,6 +865,18 @@ func (d *Daemon) maintenanceArchiveEvents(parent context.Context, dir, db string
 		return 0, 0, wm, err
 	}
 	s := d.maintenance()
+	start := eventsArchiveCursor{}
+	if cursor != nil {
+		start = *cursor
+	}
+	readEvents := s.archiveEventsRead
+	if d.maint.archiveEventsRead == nil {
+		// The production read resumes after this run's cursor; an injected test
+		// seam keeps its (ctx, d, db, since) signature.
+		readEvents = func(ctx context.Context, d *Daemon, db, since string) (archiveEvents, error) {
+			return d.doltArchiveEventsAfter(ctx, db, since, start)
+		}
+	}
 	ctx, cancel := context.WithTimeout(parent, maintenanceArchiveExportTimeout)
 	defer cancel()
 
@@ -867,7 +897,7 @@ func (d *Daemon) maintenanceArchiveEvents(parent context.Context, dir, db string
 	}
 	archived := wm.ArchivedIDs()
 	for {
-		batch, err := s.archiveEventsRead(ctx, d, db, since)
+		batch, err := readEvents(ctx, d, db, since)
 		if err != nil {
 			return 0, 0, wm, exp.fail(fmt.Errorf("reading events: %w", err))
 		}
@@ -933,6 +963,10 @@ func (d *Daemon) maintenanceArchiveEvents(parent context.Context, dir, db string
 		}
 		d.logger.Printf("scheduled_maintenance: archive %s events: %d row(s) to %s, through %s (%d id(s) in the window)",
 			db, len(fresh), path, next.CreatedAt, len(next.Archived))
+		if cursor != nil {
+			last := batch.Rows[len(batch.Rows)-1]
+			*cursor = eventsArchiveCursor{At: last[createdAtColumn], ID: last[idColumn]}
+		}
 		return len(batch.Rows), len(fresh), next, nil
 	}
 }
@@ -1440,6 +1474,13 @@ func (d *Daemon) doltArchiveLog(ctx context.Context, db string, archived map[str
 // the cursor. The caller keeps filtering the ids too, so an injected read (the
 // export's seam) still never writes a row twice.
 func (d *Daemon) doltArchiveEvents(ctx context.Context, db, since string) (archiveEvents, error) {
+	return d.doltArchiveEventsAfter(ctx, db, since, eventsArchiveCursor{})
+}
+
+// doltArchiveEventsAfter is doltArchiveEvents starting after cursor when one is
+// set, so a later batch of the same run continues past the rows the previous
+// batch read instead of re-paging the window from its start.
+func (d *Daemon) doltArchiveEventsAfter(ctx context.Context, db, since string, cursor eventsArchiveCursor) (archiveEvents, error) {
 	if err := validMaintenanceDBName(db); err != nil {
 		return archiveEvents{}, err
 	}
@@ -1452,6 +1493,9 @@ func (d *Daemon) doltArchiveEvents(ctx context.Context, db, since string) (archi
 	at, id := "", ""
 	if since != "" {
 		at, id = since, eventsArchiveFirstID
+	}
+	if cursor.At != "" {
+		at, id = cursor.At, cursor.ID
 	}
 	if _, err := eventsArchivePageQuery(db, at, id); err != nil {
 		return archiveEvents{}, err
@@ -1469,7 +1513,7 @@ func (d *Daemon) doltArchiveEvents(ctx context.Context, db, since string) (archi
 	defer conn.Close()
 	conn.SetMaxOpenConns(1)
 
-	return eventsArchivePages(func(afterCreatedAt, afterID string) (archiveEvents, error) {
+	read := func(afterCreatedAt, afterID string) (archiveEvents, error) {
 		query, err := eventsArchivePageQuery(db, afterCreatedAt, afterID)
 		if err != nil {
 			return archiveEvents{}, err
@@ -1483,7 +1527,11 @@ func (d *Daemon) doltArchiveEvents(ctx context.Context, db, since string) (archi
 		}
 		defer rows.Close()
 		return eventsArchiveBatch(rows, nil, eventsArchivePageSize)
-	}, since, archived, limit)
+	}
+	if cursor.At != "" {
+		return eventsArchivePagesAfter(read, at, id, archived, limit)
+	}
+	return eventsArchivePages(read, since, archived, limit)
 }
 
 // eventsArchiveBatch reads the columns of an open events result set and the

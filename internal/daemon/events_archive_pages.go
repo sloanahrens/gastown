@@ -13,11 +13,17 @@ const (
 // page is after the last row read. It stops at the bound or a short page, and
 // a page error returns no rows.
 func eventsArchivePages(read func(at, id string) (archiveEvents, error), since string, archived map[string]bool, limit int) (archiveEvents, error) {
-	var out archiveEvents
 	at, id := "", ""
 	if since != "" {
 		at, id = since, eventsArchiveFirstID
 	}
+	return eventsArchivePagesAfter(read, at, id, archived, limit)
+}
+
+// eventsArchivePagesAfter is eventsArchivePages whose first page starts after
+// the cursor (at, id): both empty is unbounded.
+func eventsArchivePagesAfter(read func(at, id string) (archiveEvents, error), at, id string, archived map[string]bool, limit int) (archiveEvents, error) {
+	var out archiveEvents
 	for len(out.Rows) < limit {
 		page, err := read(at, id)
 		if err != nil {
