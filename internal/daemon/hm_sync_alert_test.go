@@ -5,12 +5,17 @@ import (
 	"context"
 	"errors"
 	"log"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/hmsync"
 )
+
+// hmSyncNow is a fixed instant: every case that does not move the clock reads
+// the same time.
+var hmSyncNow = time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)
 
 // The status fixtures below are what `hm status --json` answers with, trimmed
 // to the fields the evaluator reads. They are not live captures: no test runs
@@ -41,49 +46,36 @@ type hmSyncClearCall struct {
 	keys   []string
 }
 
-// hmSyncHealthFakes are the patrol's clock, the run seam's answers and the
-// alert functions' record.
+// hmSyncHealthFakes are the health check's clock, the run seam's status answers
+// and the alert functions' record.
 type hmSyncHealthFakes struct {
 	now       time.Time
-	syncs     int
 	statuses  int
 	statusCmd []string
 	// statusOut and statusErr are what `hm status --json` answers.
 	statusOut []byte
 	statusErr error
-	// syncErr is what `hm sync` returns.
-	syncErr  error
-	raised   []hmSyncAlertCall
-	cleared  []hmSyncClearCall
-	raiseErr error
-	clearErr error
+	raised    []hmSyncAlertCall
+	cleared   []hmSyncClearCall
+	raiseErr  error
+	clearErr  error
 }
 
-// hmSyncHealthTestDaemon builds a daemon whose patrol runs inline on the fake
-// clock, with the run seam answering sync and status separately and the alert
-// functions recorded rather than delivered.
+// hmSyncHealthTestDaemon builds a daemon whose run seam answers status and
+// whose alert functions are recorded rather than delivered.
 func hmSyncHealthTestDaemon(t *testing.T) (*Daemon, *bytes.Buffer, *hmSyncHealthFakes) {
 	t.Helper()
 	f := &hmSyncHealthFakes{now: hmSyncNow}
 	var buf bytes.Buffer
 	d := &Daemon{
-		config:       &Config{TownRoot: t.TempDir()},
-		logger:       log.New(&buf, "", 0),
-		patrolConfig: hmSyncConfig(true, "30m", "hm"),
+		config: &Config{TownRoot: t.TempDir()},
+		logger: log.New(&buf, "", 0),
 	}
-	d.hmSync.now = func() time.Time { return f.now }
 	d.hmSync.run = func(_ context.Context, name string, args ...string) ([]byte, error) {
-		if len(args) == 2 && args[0] == hmSyncStatusArg && args[1] == hmSyncStatusJSON {
-			f.statuses++
-			f.statusCmd = append([]string{name}, args...)
-			return f.statusOut, f.statusErr
-		}
-		f.syncs++
-		return nil, f.syncErr
+		f.statuses++
+		f.statusCmd = append([]string{name}, args...)
+		return f.statusOut, f.statusErr
 	}
-	// A sync and its health check run inline: a test asserts what they did, so
-	// they must have done it by the time the call driving them returns.
-	d.hmSync.dispatch = func(fn func()) { fn() }
 	d.hmSyncAlerts.raise = func(key, source, message string) error {
 		f.raised = append(f.raised, hmSyncAlertCall{key: key, source: source, message: message})
 		return f.raiseErr
@@ -309,46 +301,6 @@ func TestHMSyncHealthClearsAnUnreadableAlertOnceTheStatusIsFresh(t *testing.T) {
 	}
 }
 
-// TestHMSyncHealthChecksAfterAFailedSync: a sync that failed is still followed
-// by the status read, and a stale town raises through it. A failure is not a
-// reason to skip the alarm.
-func TestHMSyncHealthChecksAfterAFailedSync(t *testing.T) {
-	t.Parallel()
-	d, logs, f := hmSyncHealthTestDaemon(t)
-	f.syncErr = exitErr(3)
-	f.statusOut = []byte(hmSyncHealthStale)
-
-	d.runHMSync()
-
-	if f.syncs != 1 {
-		t.Fatalf("ran %d syncs, want 1", f.syncs)
-	}
-	if f.statuses != 1 {
-		t.Fatalf("read the status %d times after a failed sync, want 1", f.statuses)
-	}
-	if len(f.raised) != 1 {
-		t.Errorf("raised %+v, want the alert a failed sync makes likelier", f.raised)
-	}
-	if got := logs.String(); !strings.Contains(got, "exit 3") {
-		t.Errorf("log = %q, want the failed sync's summary line as well", got)
-	}
-}
-
-// TestHMSyncHealthReadsTheConfiguredCommand: the status read uses the town's
-// hm command, not a name of its own.
-func TestHMSyncHealthReadsTheConfiguredCommand(t *testing.T) {
-	t.Parallel()
-	d, _, f := hmSyncHealthTestDaemon(t)
-	d.patrolConfig = hmSyncConfig(true, "30m", "/opt/hm/bin/hm")
-	f.statusOut = []byte(hmSyncHealthFresh)
-
-	d.runHMSync()
-
-	if got, want := strings.Join(f.statusCmd, " "), "/opt/hm/bin/hm status --json"; got != want {
-		t.Errorf("status command = %q, want %q", got, want)
-	}
-}
-
 // TestHMSyncHealthUndeliveredRaiseIsRaisedAgain: an alert the notifier refused
 // is not recorded as open, so the next interval raises it again instead of
 // leaving the condition silently unannounced.
@@ -528,5 +480,66 @@ func TestHMSyncHealthNamesTheProblemOfAnUnhealthyExit(t *testing.T) {
 				t.Errorf("raised %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestRetiredHMSyncPatrolReadsDisabled: IsPatrolEnabled keeps an explicit
+// hm_sync case returning false; a name with no case reads as enabled.
+func TestRetiredHMSyncPatrolReadsDisabled(t *testing.T) {
+	t.Parallel()
+	cfgs := []*DaemonPatrolConfig{
+		nil,
+		{Patrols: &PatrolsConfig{}},
+	}
+	for _, cfg := range cfgs {
+		if IsPatrolEnabled(cfg, "hm_sync") {
+			t.Errorf("IsPatrolEnabled(%+v, hm_sync) = true, want false", cfg)
+		}
+	}
+}
+
+// TestHMSyncRunSeam: success returns stdout; a failure names the program, not stderr.
+func TestHMSyncRunSeam(t *testing.T) {
+	t.Parallel()
+	t.Run("success returns stdout", func(t *testing.T) {
+		t.Parallel()
+		var argv []string
+		d := &Daemon{execCmd: func(cmd *exec.Cmd) ([]byte, []byte, error) {
+			argv = cmd.Args
+			return []byte("indexed 3 sources\n"), nil, nil
+		}}
+		if out, err := d.hmSyncRun(context.Background(), "hm", hmSyncStatusArg, hmSyncStatusJSON); err != nil || string(out) != "indexed 3 sources\n" {
+			t.Fatalf("hmSyncRun = %q, %v; want the stdout and a nil error", out, err)
+		}
+		if got, want := strings.Join(argv, " "), "hm status --json"; got != want {
+			t.Errorf("ran %q, want %q", got, want)
+		}
+	})
+	t.Run("failure names the program and not its stderr", func(t *testing.T) {
+		t.Parallel()
+		d := &Daemon{execCmd: func(*exec.Cmd) ([]byte, []byte, error) {
+			return nil, []byte("cannot open /srv/hm/index: permission denied\n"), exitErr(4)
+		}}
+		if _, err := d.hmSyncRun(context.Background(), "hm", hmSyncStatusArg, hmSyncStatusJSON); err == nil || !strings.HasPrefix(err.Error(), "hm:") || strings.Contains(err.Error(), "permission denied") {
+			t.Fatalf("hmSyncRun error = %v, want the program named and no stderr", err)
+		}
+	})
+}
+
+// TestRunExitStatus names a child's exit status, a killed run, and no status.
+func TestRunExitStatus(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		err  error
+		want string
+	}{
+		{nil, "exit 0"},
+		{exitErr(4), "exit 4"},
+		{exitErr(-1), "killed"},
+		{errors.New("exec: hm: not found"), "no exit status"},
+	} {
+		if got := runExitStatus(tt.err); got != tt.want {
+			t.Errorf("runExitStatus(%v) = %q, want %q", tt.err, got, tt.want)
+		}
 	}
 }

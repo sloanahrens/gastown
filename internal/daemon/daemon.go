@@ -608,17 +608,11 @@ type Daemon struct {
 	// pass, which runs on its own interval whatever the town is doing.
 	sweepRunsPruneRunning atomic.Bool
 
-	// hmSync replaces the hm_sync patrol's clock and run seam in tests (see
+	// hmSync replaces the hm_sync health check's run seam in tests (see
 	// hmSyncSeams); the zero value is production.
 	hmSync hmSyncSeams
-	// hmSyncRunning is that patrol's single-flight guard.
-	hmSyncRunning atomic.Bool
-	// hmSyncLastRun is when it last finished a sync, as UnixNano: the pass runs
-	// off the loop goroutine, so the marker it writes is atomic and the loop
-	// only reads it.
-	hmSyncLastRun atomic.Int64
-	// hmSyncAlerts is that patrol's memory of whether hmsync:stale is open, and
-	// the alert functions a test replaces (see hm_sync_alert.go).
+	// hmSyncAlerts is the health check's memory of whether hmsync:stale is open,
+	// and the alert functions a test replaces (see hm_sync_alert.go).
 	hmSyncAlerts hmSyncAlerts
 
 	// cloudCheck replaces the cloud_check patrol's clock, runner, key lookup and
@@ -1531,7 +1525,6 @@ type Daemon struct {
 	reconcilerRun      patrolLastRunMemory
 	doctorDogRun       patrolLastRunMemory
 	overseerReportRun  patrolLastRunMemory
-	hmSyncPatrolRun    patrolLastRunMemory
 	// patrolScanRun and specDispatchRun hold patrol_scan's and spec_dispatch's
 	// last completed pass. gt jobs reads each key as never_run until one is
 	// recorded there (gt-y872pt).
@@ -2451,8 +2444,7 @@ type startTickerGroup4Chans struct {
 // startTickerGroup4 makes the tickers of disk_maintenance and cloud_check
 // whether or not each is on (gt-509cxf, gt-rekuf3). A tick while the patrol is
 // off does nothing: each run checks isPatrolActive. The returned stop func stops
-// both tickers. The hm_sync patrol has no ticker here: the hm-sync plugin runs
-// the sync.
+// both tickers.
 //
 // The disk_maintenance pass is due once a day in its window and checks that
 // itself (disk_maintenance.go). A refused interval cannot come from a config file,

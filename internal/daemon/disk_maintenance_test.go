@@ -210,16 +210,6 @@ func TestTickWhileOffT3(t *testing.T) {
 			}
 		}
 	})
-	t.Run("hm_sync", func(t *testing.T) {
-		t.Parallel()
-		for on, want := range rows {
-			d, _, f := hmSyncTestDaemon(t, hmSyncConfig(on, "30m", "hm"))
-			d.runHMSync()
-			if len(f.calls) != want {
-				t.Errorf("on=%v: ran %d syncs, want %d", on, len(f.calls), want)
-			}
-		}
-	})
 	t.Run("cloud_check", func(t *testing.T) {
 		t.Parallel()
 		for on, want := range rows {

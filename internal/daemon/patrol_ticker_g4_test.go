@@ -38,18 +38,6 @@ func TestPatrolTickerGroup4(t *testing.T) {
 	}
 }
 
-// The daemon makes no hm_sync ticker, even with the block on: the hm-sync plugin
-// runs the sync, so startTickerGroup4 never asks patrolTicker for one.
-func TestStartTickerGroup4MakesNoHMSyncTicker(t *testing.T) {
-	t.Parallel()
-	d, _, _ := hmSyncTestDaemon(t, hmSyncConfig(true, "30m", "hm"))
-	_, stop := d.startTickerGroup4(d.patrol())
-	defer stop()
-	if c, ok := d.runningTickerCadences()["hm_sync"]; ok {
-		t.Errorf("startTickerGroup4 made an hm_sync ticker at cadence %v, want none", c)
-	}
-}
-
 // A reload to on logs the next-tick line and the next tick runs the pass; a reload
 // to off then does nothing on the next tick, and a reload on again runs it (gt-2xzsts).
 func TestPatrolTickerReloadGroup4(t *testing.T) {
