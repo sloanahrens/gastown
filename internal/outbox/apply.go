@@ -164,7 +164,8 @@ func submissionOnOrigin(s *Submission, origin OriginTip) error {
 // beads.AcceptanceBoxes: an index outside that list is an error and no
 // acceptance text is written for it. The acceptance is written only when the
 // replacement or the ticks change the block the host read, and a note only when
-// r.Notes is not empty. An origin marked Unchecked writes no tick (gt-5cc67i).
+// r.Notes is not empty; its every line is appended quoted, so none starts a
+// town block (gt-6l1adr). An origin marked Unchecked writes no tick (gt-5cc67i).
 func Apply(store Store, beadID string, seat Seat, acceptance string, r Result, origin OriginTip) error {
 	var errs []error
 	if r.Title != nil {
@@ -175,7 +176,7 @@ func Apply(store Store, beadID string, seat Seat, acceptance string, r Result, o
 		}
 	}
 	if r.Notes != "" {
-		if err := store.AppendNotes(beadID, r.Notes); err != nil {
+		if err := store.AppendNotes(beadID, quoteNotes(r.Notes)); err != nil {
 			errs = append(errs, fmt.Errorf("outbox: append notes to %s: %w", beadID, err))
 		}
 	}
@@ -297,6 +298,21 @@ func MarkReady(store Store, beadID string, seat Seat, r Result, origin OriginTip
 		return fmt.Errorf("outbox: mark %s ready to land: %w", beadID, err)
 	}
 	return nil
+}
+
+// quoteNotes puts every line of a seat's notes under a ">" marker, so no line
+// of them starts a block the host writes and reads back (gt-6l1adr). An empty
+// line becomes ">".
+func quoteNotes(notes string) string {
+	lines := strings.Split(notes, "\n")
+	for i, line := range lines {
+		if line == "" {
+			lines[i] = ">"
+			continue
+		}
+		lines[i] = "> " + line
+	}
+	return strings.Join(lines, "\n")
 }
 
 // ticked returns acceptance with the checkbox lines named by ticks ticked.

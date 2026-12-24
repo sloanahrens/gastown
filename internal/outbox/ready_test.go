@@ -232,7 +232,7 @@ func TestNoBeadAccessApplyFailedReadyWriteIsReported(t *testing.T) {
 		t.Fatalf("Apply() error = %v, want it to name the ready write and its failure", err)
 	}
 	want := []storeCall{
-		{op: "AppendNotes", beadID: testBead, text: "a note"},
+		{op: "AppendNotes", beadID: testBead, text: "> a note"},
 		{op: "MarkReadyToLand", beadID: testBead, text: "READY TO LAND\nBranch: polecat/capable/gt-swfo9e\nHead: 0123456789abcdef\nTarget: main\nWorker: capable"},
 	}
 	if !reflect.DeepEqual(store.calls, want) {
