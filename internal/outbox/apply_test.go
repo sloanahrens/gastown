@@ -535,10 +535,10 @@ func TestApplyRefusedTick(t *testing.T) {
 }
 
 // TestUncheckedAfterTicks: the host refuses a submission whose boxes the seat
-// left unticked, so the function judges the block Apply would write, the
-// replacement when the result sets one, and returns nil wherever Apply would
-// write no unchecked box (a tick outside the boxes, a block with no box, a box
-// that is only example text).
+// left unticked, so the function judges the block the host read, refuses a
+// replacement that changes the criteria, and returns nil when no box is
+// unchecked and no criteria change was refused (a tick outside the boxes, a
+// block with no box, a box that is only example text).
 func TestUncheckedAfterTicks(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -566,14 +566,20 @@ func TestUncheckedAfterTicks(t *testing.T) {
 			want:       []string{"- [ ] the first criterion"},
 		},
 		{
-			name:       "the replacement block is judged, not the block the host read",
+			name:       "a rewritten all-ticked block reports the host's unchecked box",
 			acceptance: "- [ ] the criterion the host read",
 			result: Result{
 				Status:     StatusDone,
-				Acceptance: strPtr("- [ ] the first replaced criterion\n- [ ] the second replaced criterion"),
-				Ticked:     []int{0},
+				Acceptance: strPtr("- [x] the first replaced criterion\n- [x] the second replaced criterion"),
+				Ticked:     []int{0, 1},
 			},
-			want: []string{"- [ ] the second replaced criterion"},
+			want: []string{"- [ ] the criterion the host read"},
+		},
+		{
+			name:       "a rewritten block over a fully ticked host is still refused",
+			acceptance: "- [x] the criterion the host read",
+			result:     Result{Status: StatusDone, Acceptance: strPtr("- [x] a rewritten criterion")},
+			want:       []string{replacedCriteria},
 		},
 		{
 			name:       "a tick index past the last box returns nil",
@@ -600,6 +606,34 @@ func TestUncheckedAfterTicks(t *testing.T) {
 			got := UncheckedAfterTicks(tt.acceptance, tt.result)
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("UncheckedAfterTicks() = %#v, want %#v", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestSeatAcceptance: a seat result judges only the criteria the host read, with new marks as ticks.
+func TestSeatAcceptance(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name        string
+		host        string
+		result      Result
+		wantBlock   string
+		wantTicks   []int
+		wantRefused bool
+	}{
+		{"unchanged text with new marks returns ticks and never unticks", "- [x] one\n- [ ] two", Result{Acceptance: strPtr("- [ ] one\n- [x] two")}, "- [x] one\n- [ ] two", []int{1}, false},
+		{"ticked_boxes on unchanged text", "- [ ] one\n- [ ] two", Result{Acceptance: strPtr("- [ ] one\n- [ ] two"), Ticked: []int{1}}, "- [ ] one\n- [ ] two", []int{1}, false},
+		{"a reworded box is refused", "- [ ] one", Result{Acceptance: strPtr("- [ ] a reworded box")}, "- [ ] one", nil, true},
+		{"an added box is refused", "- [ ] one", Result{Acceptance: strPtr("- [ ] one\n- [ ] two")}, "- [ ] one", nil, true},
+		{"no replacement returns the host block and r.Ticked", "- [ ] one", Result{Ticked: []int{0}}, "- [ ] one", []int{0}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			block, ticks, refused := seatAcceptance(tt.host, tt.result)
+			if block != tt.wantBlock || !reflect.DeepEqual(ticks, tt.wantTicks) || refused != tt.wantRefused {
+				t.Errorf("seatAcceptance() = (%q, %#v, %t), want (%q, %#v, %t)", block, ticks, refused, tt.wantBlock, tt.wantTicks, tt.wantRefused)
 			}
 		})
 	}
