@@ -140,6 +140,7 @@ func TestDoltContainerPlanCommand(t *testing.T) {
 			"-v '" + planTestData + ":" + planTestData + "' " +
 			"-v '" + planTestBackup + ":" + planTestBackup + "' " +
 			"-v " + config + ":" + config + ":ro " +
+			"--env GOMEMLIMIT=6GiB " +
 			"--label org.gastown.keep=true " +
 			"dolt:test --config " + config + "\n"
 		if out != want {
