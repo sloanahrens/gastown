@@ -3,8 +3,9 @@
 // (gt-tpg0p.5 through gt-tpg0p.7). plugin.md beside this program is the
 // contract; run.sh beside it is the exec shim.
 //
-// It is also the trim helper a cache volume's short-lived container runs, which
-// is why the image ships this binary.
+// It also carries the helper subcommands the Kubernetes cache Jobs run from the
+// image (trim-cache, trim-paths, seed-clone, seed-cache), which is why the image
+// ships this binary.
 package main
 
 import (

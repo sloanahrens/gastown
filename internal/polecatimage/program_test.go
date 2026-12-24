@@ -393,8 +393,9 @@ func TestProgramTrimsAfterAFinishedRun(t *testing.T) {
 }
 
 // TestProgramPrunesDanglingImagesAfterTheBuildCache pins where the dangling-image
-// prune and the registry retention sit in the trims: after the build-cache trim,
-// and the retention last (gt-n0tfr).
+// prune sits in the trims: after the build-cache trim (gt-n0tfr). The registry
+// retention's place is pinned by TestProgramCallsPruneRegistryAfterTrims, which
+// orders the recorded calls too.
 func TestProgramPrunesDanglingImagesAfterTheBuildCache(t *testing.T) {
 	t.Parallel()
 	tr := newTestRun(t)
@@ -420,14 +421,6 @@ func TestProgramPrunesDanglingImagesAfterTheBuildCache(t *testing.T) {
 	images := at("docker image prune -f")
 	if !(builder < images) {
 		t.Errorf("trims ran builder=%d image=%d, want builder < image: %v", builder, images, callLines(tr, "docker"))
-	}
-	// The registry retention makes no docker call here (no registry is set), so
-	// its own log line marks where it ran: after the build-cache trim's line.
-	out := tr.output()
-	built := strings.Index(out, "build cache trimmed to the newest 8GB")
-	retention := strings.Index(out, "registry: retention skipped, no registry is configured")
-	if built < 0 || retention < built {
-		t.Errorf("the registry retention ran before the build-cache trim, or did not run: %s", out)
 	}
 }
 
