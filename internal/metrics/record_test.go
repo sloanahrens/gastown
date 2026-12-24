@@ -172,7 +172,7 @@ func TestRecordUnmarshalRejectsBrokenInput(t *testing.T) {
 	}{
 		{"a group that is not an object", `{"v":1,"host":7}`, `"host"`},
 		{"a line that is not an object", `[]`, "snapshot record"},
-		{"durations that is not a map of milliseconds", `{"v":1,"durations":{"host":"slow"}}`, `"durations"`},
+		{"durations that is not a map of milliseconds", `{"v":1,"durations":{"host":"slow"}}`, "snapshot durations:"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
