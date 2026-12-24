@@ -71,14 +71,14 @@ func heldEditCheck(verb string, argv []string, class TokenClass, actor string, r
 	return ""
 }
 
-// isHeldTextFlag reports whether tok is a flag that sets bead text: -d with its
-// value attached (-dx), or a text flag bare or as name=value.
+// isHeldTextFlag reports whether tok is a flag that sets bead text: -d or -m with
+// its value attached (-dx, -mx), or a text flag bare or as name=value.
 func isHeldTextFlag(tok string) bool {
-	if strings.HasPrefix(tok, "-d") && !strings.HasPrefix(tok, "--") {
+	if (strings.HasPrefix(tok, "-d") || strings.HasPrefix(tok, "-m")) && !strings.HasPrefix(tok, "--") {
 		return true
 	}
 	switch name, _, _ := strings.Cut(tok, "="); name {
-	case "--description", "--body-file", "--design", "--design-file", "--acceptance":
+	case "--description", "--body-file", "--body", "--message", "--description-file", "--design", "--design-file", "--acceptance", "--acceptance-criteria", "--stdin":
 		return true
 	}
 	return false
