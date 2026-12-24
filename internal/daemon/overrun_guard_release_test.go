@@ -604,6 +604,11 @@ func (g *pushStubGit) FetchRefspecWithTimeout(remote, refspec string, timeout ti
 	return g.fetchErr
 }
 
+func (g *pushStubGit) FetchRefWithoutTracking(remote, ref string, _ time.Duration) error {
+	g.fetches = append(g.fetches, remote+" "+ref)
+	return g.fetchErr
+}
+
 func (g *pushStubGit) ListRemoteRefsWithHashes(remote, prefix string) ([]git.RemoteRef, error) {
 	return g.originRefs, g.originErr
 }

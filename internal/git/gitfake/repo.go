@@ -551,8 +551,10 @@ func (h *handle) patchID(base, head string, ctx int) (string, error) {
 	return hex.EncodeToString(sum.Sum(nil)), nil
 }
 
-// FetchRefWithoutTracking is FetchRefspecWithTimeout: the fake models no
-// refmap, so it answers the fetch the same way.
+// FetchRefWithoutTracking copies ref's objects and writes no tracking ref. The
+// fake keeps no remote.<name>.fetch mapping, so a bare ref writes none here
+// either; the Contract row for this method checks that against git, where the
+// mapping writes one unless --refmap= empties it.
 func (h *handle) FetchRefWithoutTracking(remote, ref string, timeout time.Duration) error {
 	return h.FetchRefspecWithTimeout(remote, ref, timeout)
 }
