@@ -739,9 +739,9 @@ func TestStartScriptPlugin_FailureEscalatesAndRecoveryClears(t *testing.T) {
 	}
 }
 
-// With the hm_sync patrol off (no patrol config), the hm-sync plugin's run is
-// the only sync, so the daemon reads hm status after each of its runs, failed
-// or not. Any other plugin's run reads no status (gt-teo3n1).
+// The hm-sync plugin's run is the only sync, so the daemon reads hm status
+// after each of its runs, failed or not. Any other plugin's run reads no
+// status (gt-teo3n1).
 func TestStartScriptPlugin_HMSyncRunChecksHealth(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// AlertKey is the attention alert key the hm sync patrol raises when any
+// AlertKey is the attention alert key the history health check raises when any
 // configured source is stale or failing, or when no source is configured.
 const AlertKey = "hmsync:stale"
 

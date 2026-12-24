@@ -593,12 +593,12 @@ func TestJobOverdueTickerAfterStart(t *testing.T) {
 }
 
 // doctor_dog is in the table, so its reading last run before the start raises
-// nothing inside the bound; hm_sync, a job outside the table, raises (gt-puc4qk).
+// nothing inside the bound; unlisted_patrol, a job outside the table, raises (gt-puc4qk).
 func TestJobOverdueTickerTableHoldsDoctorDog(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ job, wantKey string }{
 		{"doctor_dog", ""},
-		{"hm_sync", "job-overdue:hm_sync"},
+		{"unlisted_patrol", "job-overdue:unlisted_patrol"},
 	} {
 		t.Run(tc.job, func(t *testing.T) {
 			t.Parallel()
@@ -640,10 +640,10 @@ func TestJobOverdueTickerStartGraceLeavesOtherCases(t *testing.T) {
 	t.Parallel()
 	base := JobReading{Name: "image_pins", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-40 * time.Minute), Cadence: 30 * time.Minute, Grace: 10 * time.Minute}
 	baseStart := jobOverdueNow.Add(-17 * time.Minute)
-	failed, afterStart, hmSync, gc := base, base, base, base
+	failed, afterStart, unlisted, gc := base, base, base, base
 	failed.Outcome = jobOutcomeFailed
 	afterStart.LastRun = jobOverdueNow.Add(-10 * time.Minute)
-	hmSync.Name = "hm_sync"
+	unlisted.Name = "unlisted_patrol"
 	gc.Name = "dolt_gc"
 	gc.LastRun = jobOverdueNow.Add(-3 * base.Cadence)
 	for _, tc := range []struct {
@@ -655,7 +655,7 @@ func TestJobOverdueTickerStartGraceLeavesOtherCases(t *testing.T) {
 		{name: "failed outcome", reading: failed, start: baseStart, wantKey: "job-overdue:image_pins"},
 		{name: "zero start", reading: base, start: time.Time{}, wantKey: "job-overdue:image_pins"},
 		{name: "run after the start", reading: afterStart, start: baseStart, wantKey: "job-overdue:image_pins"},
-		{name: "job outside the table", reading: hmSync, start: baseStart, wantKey: "job-overdue:hm_sync"},
+		{name: "job outside the table", reading: unlisted, start: baseStart, wantKey: "job-overdue:unlisted_patrol"},
 		{name: "wake job three cadences old", reading: gc, start: baseStart, wantKey: jobOverdueWakePrefix + "dolt_gc"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

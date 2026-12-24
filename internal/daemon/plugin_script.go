@@ -71,9 +71,9 @@ const scriptExitDeferred = 3
 // satisfies the cooldown gate, and escalates nothing.
 const scriptSkippedMarker = "[plugin-result skipped]"
 
-// hmSyncPlugin is the script plugin that runs history-man's sync. With the
-// hm_sync patrol off it is the only sync, so the daemon reads hm status after
-// each of its runs, failed or not, and raises or clears hmsync:stale (gt-teo3n1).
+// hmSyncPlugin is the script plugin that runs history-man's sync. It is the
+// only sync, so the daemon reads hm status after each of its runs, failed or
+// not, and raises or clears hmsync:stale (gt-teo3n1).
 const hmSyncPlugin = "hm-sync"
 
 // scriptRunner tracks plugins whose run.sh is executing in-process so a
