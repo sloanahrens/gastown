@@ -65,7 +65,7 @@ const (
 	StateStalled       = "stalled"        // assigned work but no session: nothing is doing it
 	StateReviewNeeded  = "review-needed"  // a live session holding uncommitted or unpushed state
 	StateRecovery      = "recovery"       // idle, but its worktree needs recovery before reuse
-	StateKept          = "kept (jev)"     // finished, and the daemon keeps its seat until the jev_rules battery has asked
+	StateKept          = "kept (jev)"     // finished, and the daemon keeps its seat past its submission
 	StateNeedsHuman    = "needs-human"    // its bead carries the old needs-human label
 	StateNeedsOverseer = "needs-overseer" // its bead is labeled needs-overseer: the overseer acts or vets first
 	StateNeedsOperator = "needs-operator" // its bead is labeled needs-operator: only the operator can settle it
@@ -299,9 +299,9 @@ type Summary struct {
 	// MainWhy names why the main picture read failed: the first line of its error.
 	MainWhy string `json:"main_why,omitempty"`
 
-	// KeptError names the failed read of the seats the daemon keeps for the
-	// jev_rules battery. The seats still read; they read as they did without
-	// that fact, and the page says so beside the table (gt-ddg96x).
+	// KeptError names the failed read of the seats the daemon keeps. The seats
+	// still read; they read as they did without that fact, and the page says so
+	// beside the table (gt-ddg96x).
 	KeptError string `json:"kept_error,omitempty"`
 }
 

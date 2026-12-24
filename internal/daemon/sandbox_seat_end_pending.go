@@ -14,10 +14,10 @@ import (
 	"github.com/steveyegge/gastown/internal/polecat"
 )
 
-// A seat kept because the jev_rules battery had not asked about its submission
-// yet is offered to the end again on later passes (gt-381oj). The landing's
-// own run of the end happens once, so the seat's landing facts — the bead, the
-// branch, and the stamp the rules cursor is compared against — are recorded
+// A seat kept for a fact the end could not measure is offered to the end again
+// on later passes (gt-381oj). The landing's own run of the end happens once,
+// so the seat's landing facts — the bead, the branch, and the submission
+// stamp are recorded
 // here, one file per seat under the town's runtime directory. The record is
 // removed the moment an end decides anything else about the seat: removed,
 // kept for a fact that stays true, or not a sandbox seat any more. A record an
@@ -118,7 +118,7 @@ func readPendingSandboxSeatEnds(townRoot string) (records []pendingSandboxSeatEn
 	return records, bad, nil
 }
 
-// PendingSandboxSeat is one seat the daemon keeps for the jev_rules battery: its
+// PendingSandboxSeat is one seat the daemon keeps: its
 // rig and polecat name, and the submission stamp its record holds.
 type PendingSandboxSeat struct {
 	Rig       string
@@ -126,8 +126,8 @@ type PendingSandboxSeat struct {
 	Submitted time.Time
 }
 
-// PendingSandboxSeatEnds is the seats the daemon keeps for the jev_rules battery
-// under town, read from their records. A record that cannot be read or decoded
+// PendingSandboxSeatEnds is the seats the daemon keeps under town, read from
+// their records. A record that cannot be read or decoded
 // is returned in bad, by path, never skipped; a directory that cannot be listed
 // is the error. A town with no records is an empty result, not an error.
 func PendingSandboxSeatEnds(townRoot string) (seats []PendingSandboxSeat, bad []string, err error) {

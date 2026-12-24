@@ -845,7 +845,7 @@ func applyMainPicture(s *dashboard.Summary, tip, installed string, behind int, e
 }
 
 // dashboardPolecats fills the summary's polecat table from the seats. The seats
-// the daemon keeps for the jev_rules battery are read with them: a kept record
+// the daemon keeps are read with them: a kept record
 // that cannot be read leaves every seat readable, the seats read as they did
 // before the kept fact, and the summary names the failed read so the page can
 // show it beside the table (gt-ddg96x). Only a failed seats read sets

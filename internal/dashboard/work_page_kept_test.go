@@ -6,9 +6,9 @@ import (
 	"time"
 )
 
-// A seat the daemon keeps for the jev_rules battery draws in the live seats,
-// not in the needs-a-look fold, and its age is the wait since its submit: it
-// holds no bead, so the age is drawn from its state's own clock (gt-ddg96x).
+// A seat the daemon keeps draws in the live seats, not in the needs-a-look
+// fold, and its age is the wait since its submit: it holds no bead, so the age
+// is drawn from its state's own clock (gt-ddg96x).
 func TestTheWorkPanelKeepsAKeptSeatOutOfTheLookFold(t *testing.T) {
 	t.Parallel()
 
