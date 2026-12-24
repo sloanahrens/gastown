@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/steveyegge/gastown/internal/beads"
 )
 
 const (
@@ -111,15 +113,43 @@ func constraintFilePaths(constraints string) []string {
 	return out
 }
 
-// pathTokens splits a prose body into the tokens a path can be read from.
+// pathTokens splits a prose body into the tokens a path can be read from. In a
+// closed yaml or yml fence a mapping key (a token ending in ":") is a label, not
+// a repo file, so it is dropped; a fence that never closes is prose (gt-84vs56).
 func pathTokens(text string) []string {
-	return strings.FieldsFunc(text, func(r rune) bool {
-		switch r {
-		case ' ', '\t', '\n', '\r', ',', ';':
+	var tokens []string
+	lines := strings.Split(text, "\n")
+	fence, inYAML := "", false
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		marker := beads.FenceMarker(trimmed)
+		if fence != "" && marker != "" && strings.HasPrefix(marker, fence) {
+			fence, inYAML = "", false
+		} else if fence == "" && marker != "" {
+			info := strings.TrimSpace(trimmed[len(marker):])
+			fence, inYAML = marker, (info == "yaml" || info == "yml") && fenceCloses(lines[i+1:], marker)
+		}
+		for _, token := range strings.FieldsFunc(line, isTokenBreak) {
+			if !inYAML || !strings.HasSuffix(token, ":") {
+				tokens = append(tokens, token)
+			}
+		}
+	}
+	return tokens
+}
+
+// isTokenBreak reports the separators between prose tokens.
+func isTokenBreak(r rune) bool { return strings.ContainsRune(" \t\r,;", r) }
+
+// fenceCloses reports whether lines hold the line that closes a fence opened by
+// marker, read the way the section splitter reads it (lint.go).
+func fenceCloses(lines []string, marker string) bool {
+	for _, line := range lines {
+		if closer := beads.FenceMarker(strings.TrimSpace(line)); closer != "" && strings.HasPrefix(closer, marker) {
 			return true
 		}
-		return false
-	})
+	}
+	return false
 }
 
 // targetPathOf reads one prose token as a repo-relative file path. Only the
