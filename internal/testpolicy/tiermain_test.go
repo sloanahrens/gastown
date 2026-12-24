@@ -1,6 +1,7 @@
 package testpolicy
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -96,6 +97,8 @@ const maxAllowedTools = 3
 // with -v to see what each package still starts.
 func TestAllowedTools(t *testing.T) {
 	t.Parallel()
+	var findings []string
+	defer func() { reportFindings(t.Errorf, &policyFindings, findings) }() // also runs on t.Fatal
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
@@ -111,7 +114,7 @@ func TestAllowedTools(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, v := range vs {
-			t.Error(v)
+			findings = append(findings, v.String())
 		}
 		if len(names) > 0 {
 			t.Logf("%s: %s", relPath(root, dir), strings.Join(names, " "))
@@ -119,9 +122,9 @@ func TestAllowedTools(t *testing.T) {
 		total += len(names)
 	}
 	if total > maxAllowedTools {
-		t.Errorf("AllowTools names %d tools across the tree, want at most %d: the baseline only shrinks; answer the new tool through a seam instead", total, maxAllowedTools)
+		findings = append(findings, fmt.Sprintf("AllowTools names %d tools across the tree, want at most %d: the baseline only shrinks; answer the new tool through a seam instead", total, maxAllowedTools))
 	}
 	if total < maxAllowedTools {
-		t.Errorf("AllowTools names %d tools across the tree, but maxAllowedTools is %d: lower it to %d", total, maxAllowedTools, total)
+		findings = append(findings, fmt.Sprintf("AllowTools names %d tools across the tree, but maxAllowedTools is %d: lower it to %d", total, maxAllowedTools, total))
 	}
 }
