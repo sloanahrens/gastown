@@ -65,6 +65,10 @@ const (
 	updateImagesPruneOutcomeFailed = "failed"
 	// updateImagesPruneOutcomeDeferred is a run whose listing changed under it.
 	updateImagesPruneOutcomeDeferred = "deferred"
+	// updateImagesPruneOutcomeErrored is a scheduled run whose plan failed
+	// before any delete; internal/jobs reads the unknown outcome as failed,
+	// which raises job.overdue.
+	updateImagesPruneOutcomeErrored = "errored"
 	// updateImagesPrunePeriod is how long an ok run schedules before the next
 	// apply is due without --if-older-than.
 	updateImagesPrunePeriod = 24 * time.Hour
@@ -438,10 +442,12 @@ func runUpdateImagesPrune(cmd *cobra.Command, seams updateImagesSeams, apply boo
 // the run with no request sent. With --if-older-than a run that is not due, or
 // that follows a failed run, parks before the credential. The registry bot's
 // credential is read before the plan, so a missing file makes no request; a plan
-// that fails ends the run before any delete. The deleted lines print as each
-// delete succeeds, and the skipped lines and counts print even when a delete
-// fails, so a run that stops names what it changed. Every run that reaches the
-// deletes appends its run; an append that fails keeps an apply error alongside.
+// that fails ends the run before any delete, and under --if-older-than records
+// one errored run (deferred when the listing changed). The deleted lines print
+// as each delete succeeds, and the skipped lines and counts print even when a
+// delete fails, so a run that stops names what it changed. Every run that
+// reaches the deletes appends its run; an append that fails joins the run's
+// error rather than hiding it.
 func runUpdateImagesPruneApply(cmd *cobra.Command, seams updateImagesSeams, maxDeletes int, ifOlderThan time.Duration, keepDigests []string) error {
 	ctx := cmd.Context()
 	// A negative --max is refused before any read, so a mistyped flag sends no
@@ -505,16 +511,22 @@ func runUpdateImagesPruneApply(cmd *cobra.Command, seams updateImagesSeams, maxD
 	}
 	plan, _, err := planUpdateImagesPruneAt(ctx, seams, townRoot, keepDigests)
 	if err != nil {
-		// A publish during the read is normal: a scheduled run records it as deferred, one missed slot, and still exits with the error.
-		if ifOlderThan > 0 && errors.Is(err, update.ErrListingChanged) {
+		// A publish during the read is normal: a scheduled run records it as
+		// deferred, one missed slot. Any other plan error records errored, so
+		// the job raises; both exit with the error and keep the last ok due.
+		if ifOlderThan > 0 {
 			ended := seams.Now()
 			due := ended.Add(updateImagesPruneDueSlack)
 			if lastGood != nil && lastGood.NextDue != nil {
 				due = lastGood.NextDue.Add(time.Hour)
 			}
-			run := jobledger.Run{Job: updateImagesPruneJob, StartedAt: started, EndedAt: ended, Outcome: updateImagesPruneOutcomeDeferred, NextDue: &due,
+			outcome := updateImagesPruneOutcomeErrored
+			if errors.Is(err, update.ErrListingChanged) {
+				outcome = updateImagesPruneOutcomeDeferred
+			}
+			run := jobledger.Run{Job: updateImagesPruneJob, StartedAt: started, EndedAt: ended, Outcome: outcome, NextDue: &due,
 				Stats: map[string]int64{"deleted": 0, "skipped": 0}}
-			// A failed append joins the listing error rather than hiding it.
+			// A failed append joins the planning error rather than hiding it.
 			err = errors.Join(err, ledger.Append(run))
 		}
 		return fmt.Errorf("gt update images prune: %w", err)
