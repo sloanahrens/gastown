@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// TestBackupUpload: a reading carries the four kind times, a file without the
+// TestBackupUpload: a reading carries the six kind times, a file without the
 // key reads nil, and a non-object value, an unknown kind or a bad time is refused.
 func TestBackupUpload(t *testing.T) {
 	t.Parallel()
@@ -16,11 +16,13 @@ func TestBackupUpload(t *testing.T) {
 		name, fields, wantErr string
 		want                  *BackupUpload
 	}{
-		{"present", `"backup_upload":{"value":{"forgejo-dump":"2026-11-27T03:15:00Z","forgejo-repos":"2026-11-27T03:20:00Z","dolt":"2026-11-27T03:30:00Z","ledger":"2026-11-27T03:40:00Z"},"err":""}`, "", &BackupUpload{
-			ForgejoDump:  time.Date(2026, 11, 27, 3, 15, 0, 0, time.UTC),
-			ForgejoRepos: time.Date(2026, 11, 27, 3, 20, 0, 0, time.UTC),
-			Dolt:         time.Date(2026, 11, 27, 3, 30, 0, 0, time.UTC),
-			Ledger:       time.Date(2026, 11, 27, 3, 40, 0, 0, time.UTC),
+		{"present", `"backup_upload":{"value":{"forgejo-dump":"2026-11-27T03:15:00Z","forgejo-repos":"2026-11-27T03:20:00Z","dolt":"2026-11-27T03:30:00Z","ledger":"2026-11-27T03:40:00Z","tracker":"2026-11-27T03:50:00Z","forgejo-packages":"2026-11-27T04:00:00Z"},"err":""}`, "", &BackupUpload{
+			ForgejoDump:     time.Date(2026, 11, 27, 3, 15, 0, 0, time.UTC),
+			ForgejoRepos:    time.Date(2026, 11, 27, 3, 20, 0, 0, time.UTC),
+			Dolt:            time.Date(2026, 11, 27, 3, 30, 0, 0, time.UTC),
+			Ledger:          time.Date(2026, 11, 27, 3, 40, 0, 0, time.UTC),
+			Tracker:         time.Date(2026, 11, 27, 3, 50, 0, 0, time.UTC),
+			ForgejoPackages: time.Date(2026, 11, 27, 4, 0, 0, 0, time.UTC),
 		}},
 		{"ledger alone", `"backup_upload":{"value":{"ledger":"2026-11-27T03:40:00Z"},"err":""}`, "", &BackupUpload{
 			Ledger: time.Date(2026, 11, 27, 3, 40, 0, 0, time.UTC),
@@ -56,7 +58,7 @@ func TestBackupUpload(t *testing.T) {
 				t.Errorf("BackupUpload.Err = %q, want the reading to decode", got.BackupUpload.Err)
 			}
 			v := got.BackupUpload.Value
-			if !v.ForgejoDump.Equal(tc.want.ForgejoDump) || !v.ForgejoRepos.Equal(tc.want.ForgejoRepos) || !v.Dolt.Equal(tc.want.Dolt) || !v.Ledger.Equal(tc.want.Ledger) {
+			if !v.ForgejoDump.Equal(tc.want.ForgejoDump) || !v.ForgejoRepos.Equal(tc.want.ForgejoRepos) || !v.Dolt.Equal(tc.want.Dolt) || !v.Ledger.Equal(tc.want.Ledger) || !v.Tracker.Equal(tc.want.Tracker) || !v.ForgejoPackages.Equal(tc.want.ForgejoPackages) {
 				t.Errorf("BackupUpload.Value = %+v, want %+v", v, *tc.want)
 			}
 		})
