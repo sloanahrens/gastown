@@ -215,8 +215,8 @@ func TestHealthStatuses(t *testing.T) {
 	}
 }
 
-// TestReportHasNoTargetsRow: the targets battery is deleted, so no row names it
-// even when the town turns on every patrol key that was ever read.
+// TestReportHasNoTargetsRow: the targets battery is deleted, so a report over an
+// empty config has no row named targets.
 func TestReportHasNoTargetsRow(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)

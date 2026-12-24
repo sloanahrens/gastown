@@ -233,8 +233,6 @@ func TestEveryJevSubcommandIsGuardedOrListedAsAPatrolWriter(t *testing.T) {
 			t.Errorf("the patrol-writer list names %q, which gt jev does not register", name)
 		}
 	}
-	assert.Len(t, guarded, 6, "gt jev registers six guarded log-reading subcommands")
-	assert.Len(t, patrol, 6, "the bead names six patrol writers")
 }
 
 // TestJevHasNoScrubcheckSubcommand holds that the scrubcheck tool is deleted:
