@@ -81,7 +81,7 @@ func TestEveryTreeScanningTestIsRegistered(t *testing.T) {
 		{name: "one line per offender", repo: tree(exemptHeader, "internal/b", "internal/c"), wantMsg: "tree-scanning tests are neither registered nor exempt:\n" + finding("internal/b") + "\n" + finding("internal/c")},
 		{name: "a missing exemption file is an error", repo: tree("", "internal/b"), wantErr: "reading the exemption file"},
 		{name: "an exemption line without a reason is an error", repo: tree("internal/b TestScan\n", "internal/b"), wantErr: "parsing the exemption file"},
-		{name: "an unparseable test file is an error", repo: fstest.MapFS{scanningExemptionsPath: {Data: []byte(exemptHeader)}, "internal/b/x_test.go": {Data: []byte("package p\nfunc TestScan( {\n")}}, wantErr: "scanning the source tree"},
+		{name: "an unparseable test file is an error", repo: fstest.MapFS{scanningExemptionsPath: {Data: []byte(exemptHeader)}, "internal/b/x_test.go": {Data: []byte("package p\nfunc TestScan() { // Walk\n")}}, wantErr: "scanning the source tree"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			lines, err := treeScanningRegistryFailures(tc.repo, tc.registry)

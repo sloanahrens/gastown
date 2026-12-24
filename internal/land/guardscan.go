@@ -1,6 +1,7 @@
 package land
 
 import (
+	"bytes"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -79,6 +80,12 @@ func bodyListsFiles(body *ast.BlockStmt) bool {
 		return !found
 	})
 	return found
+}
+
+// hasScanMarker reports whether src holds a substring scanFile can match:
+// a walker ("Walk", "ReadDir") or the "ls-files" string literal.
+func hasScanMarker(src []byte) bool {
+	return bytes.Contains(src, []byte("Walk")) || bytes.Contains(src, []byte("ReadDir")) || bytes.Contains(src, []byte("ls-files"))
 }
 
 // scanFile returns, in source order, the names of the top-level test functions
@@ -165,8 +172,9 @@ var scanSkipDirs = map[string]bool{"testdata": true, "vendor": true, "node_modul
 // ScanningTests returns, sorted by package then name, the tests in fsys that
 // walk the tree from a parent or hold a string literal containing "ls-files",
 // directly or through a same-file helper. It reads every _test.go file except
-// under testdata, vendor, node_modules and dot directories, and returns the
-// first error from reading a file or from scanFile.
+// under testdata, vendor, node_modules and dot directories, parses only those
+// whose bytes hold a marker scanFile can match, and returns the first error from
+// reading a file or from scanFile.
 func ScanningTests(fsys fs.FS) ([]ScanningTest, error) {
 	var found []ScanningTest
 	err := fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
@@ -186,6 +194,9 @@ func ScanningTests(fsys fs.FS) ([]ScanningTest, error) {
 		src, err := fs.ReadFile(fsys, p)
 		if err != nil {
 			return err
+		}
+		if !hasScanMarker(src) {
+			return nil
 		}
 		names, err := scanFile(p, src)
 		if err != nil {
