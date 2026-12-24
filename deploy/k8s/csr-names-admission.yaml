@@ -8,9 +8,8 @@
 # approver's approval update pass as they do now. The subject is not checked here; the
 # approver checks it (gt-h2nvvr).
 #
-# UNPROVEN: that this cluster's admin user carries system:masters. The setup sitting
-# proves it before the policy is relied on. Applied once with the admin credential in the
-# setup sitting, not by the daemon: kubectl apply -f deploy/k8s/csr-names-admission.yaml
+# Applied once with the admin credential in the setup sitting, which proved the cluster's
+# admin user carries system:masters, not by the daemon: kubectl apply -f deploy/k8s/csr-names-admission.yaml
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
