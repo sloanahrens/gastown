@@ -22,6 +22,7 @@ internal/git TestRunawayBeadAddedLinesSinceEmptyUntrackedFileCountsZero # a stub
 internal/git TestRunawayBeadAddedLinesSinceFailsWithoutCount # a stubbed git runner answers the git ls-files call from a table; it walks no real tree
 internal/git TestRunawayBeadAddedLinesSincePathWithNewlineCounts # a stubbed git runner answers the git ls-files call from a table; it walks no real tree
 internal/git TestRunawayBeadAddedLinesSinceRejectsBadOutput # a stubbed git runner answers the git ls-files call from a table; it walks no real tree
+internal/git TestRunawayBeadAddedLinesSinceSkipsUntrackedLockFiles # a stubbed git runner answers the git ls-files call from a table; it walks no real tree
 internal/git TestRunawayBeadAddedLinesSinceSplitsBatchAtByteBound # a stubbed git runner answers the git ls-files call from a table; it walks no real tree
 internal/git TestRunawayBeadAddedLinesSinceUntrackedPathsAreLiteral # a stubbed git runner answers the git ls-files call from a table; it walks no real tree
 internal/git TestRuntimeArtifactPathspecs_ReadsEachRootOnce # a stubbed git runner answers the git ls-files call from a table; it walks no real tree
