@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/steveyegge/gastown/internal/jev"
-	"github.com/steveyegge/gastown/internal/jev/dedupe"
+	jevattention "github.com/steveyegge/gastown/internal/jev/attention"
 	"github.com/steveyegge/gastown/internal/jev/jevtest"
 )
 
@@ -28,23 +28,23 @@ func TestJevPatrolScrubKey(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name   string
-		config *JevDedupeConfig
+		config *JevAttentionConfig
 		scrubs bool
 	}{
 		{
 			name:   "left out, the state goes as the battery built it",
-			config: &JevDedupeConfig{Enabled: true, USDPerBillionTokens: 3},
+			config: &JevAttentionConfig{Enabled: true, USDPerBillionTokens: 3},
 		},
 		{
 			name:   "set, the state is scrubbed before it is sent",
-			config: &JevDedupeConfig{Enabled: true, USDPerBillionTokens: 3, JevScrub: JevScrub{Scrub: true}},
+			config: &JevAttentionConfig{Enabled: true, USDPerBillionTokens: 3, JevScrub: JevScrub{Scrub: true}},
 			scrubs: true,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			settings := jevDedupeSettingsFrom(t, tt.config)
+			settings := jevAttentionSettingsFrom(t, tt.config)
 			require.Equal(t, tt.scrubs, settings.Scrub)
 
 			body := patrolBody(t, settings)
@@ -65,22 +65,22 @@ func TestJevPatrolScrubCheckKey(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name   string
-		config *JevDedupeConfig
+		config *JevAttentionConfig
 		check  bool
 		scrub  bool
 	}{
 		{
 			name:   "left out, no shadow check",
-			config: &JevDedupeConfig{Enabled: true, USDPerBillionTokens: 3},
+			config: &JevAttentionConfig{Enabled: true, USDPerBillionTokens: 3},
 		},
 		{
 			name:   "set, the check is on and the scrub key stays off",
-			config: &JevDedupeConfig{Enabled: true, USDPerBillionTokens: 3, JevScrub: JevScrub{ScrubCheck: true}},
+			config: &JevAttentionConfig{Enabled: true, USDPerBillionTokens: 3, JevScrub: JevScrub{ScrubCheck: true}},
 			check:  true,
 		},
 		{
 			name:   "set beside the scrub key, both are on",
-			config: &JevDedupeConfig{Enabled: true, USDPerBillionTokens: 3, JevScrub: JevScrub{Scrub: true, ScrubCheck: true}},
+			config: &JevAttentionConfig{Enabled: true, USDPerBillionTokens: 3, JevScrub: JevScrub{Scrub: true, ScrubCheck: true}},
 			check:  true,
 			scrub:  true,
 		},
@@ -88,20 +88,20 @@ func TestJevPatrolScrubCheckKey(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			settings := jevDedupeSettingsFrom(t, tt.config)
+			settings := jevAttentionSettingsFrom(t, tt.config)
 			assert.Equal(t, tt.check, settings.ScrubCheck)
 			assert.Equal(t, tt.scrub, settings.Scrub)
 		})
 	}
 }
 
-// jevDedupeSettingsFrom writes config as the town's patrol config, runs one
-// jev_dedupe pass, and returns the settings the daemon handed the pass
+// jevAttentionSettingsFrom writes config as the town's patrol config, runs one
+// jev_attention pass, and returns the settings the daemon handed the pass
 // builder.
-func jevDedupeSettingsFrom(t *testing.T, config *JevDedupeConfig) dedupe.Settings {
+func jevAttentionSettingsFrom(t *testing.T, config *JevAttentionConfig) jevattention.Settings {
 	t.Helper()
 	town := t.TempDir()
-	require.NoError(t, SavePatrolConfig(town, &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevDedupe: config}}))
+	require.NoError(t, SavePatrolConfig(town, &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevAttention: config}}))
 	read, err := ReadPatrolConfig(town)
 	require.NoError(t, err)
 
@@ -110,12 +110,12 @@ func jevDedupeSettingsFrom(t *testing.T, config *JevDedupeConfig) dedupe.Setting
 		logger:       log.New(io.Discard, "", 0),
 		patrolConfig: read,
 	}
-	var settings dedupe.Settings
-	d.jevDedupeOpen = func(_ string, s dedupe.Settings, _ io.Writer) (*dedupe.Pass, error) {
+	var settings jevattention.Settings
+	d.jevAttentionOpen = func(_ string, s jevattention.Settings, _ io.Writer) (*jevattention.Pass, error) {
 		settings = s
 		return nil, errors.New("the test reads the settings and stops the pass")
 	}
-	d.runJevDedupe()
+	d.runJevAttention()
 	return settings
 }
 
@@ -124,10 +124,10 @@ func jevDedupeSettingsFrom(t *testing.T, config *JevDedupeConfig) dedupe.Setting
 // transport answers 502, so the call must fail with that status and the
 // transport must have received exactly one request: a client that sends
 // nothing fails here, not in the body checks.
-func patrolBody(t *testing.T, settings dedupe.Settings) string {
+func patrolBody(t *testing.T, settings jevattention.Settings) string {
 	t.Helper()
 	sink := &jevtest.PostedBody{}
-	opts := append(jev.BatteryOptions(t.TempDir(), dedupe.Caller, nil, jev.BatteryScrub{Scrub: settings.Scrub}),
+	opts := append(jev.BatteryOptions(t.TempDir(), jevattention.Caller, nil, jev.BatteryScrub{Scrub: settings.Scrub}),
 		jev.WithKey("test-key"),
 		jev.WithBaseURL("http://jev.test/v1/systemone"),
 		jev.WithHTTPClient(&http.Client{Transport: sink}))
