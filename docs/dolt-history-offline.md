@@ -228,13 +228,17 @@ back to this runbook once the overseer's restart has run and the check passes.
    Stop too when no database line shows an archive line, and when any
    database line says `archive state unreadable`.
 3. Stop the server, then take the backup: copy the database directory while
-   the server is stopped. Take the copy only after step 2's checks pass, so
-   the copy and the archive describe the same moment. The nightly backups
-   under `~/gt-backups/dolt` are the other copy, see `docs/dolt-restore.md`.
+   the server is stopped. In a Mac terminal, stop the container with
+   `docker stop gt-dolt`. A town whose Dolt runs on the host uses `gt dolt
+   stop`, `gt dolt start` and `gt dolt restart` instead.
+   Take the copy only after step 2's checks pass, so the copy and the archive
+   describe the same moment. The nightly backups under `~/gt-backups/dolt` are
+   the other copy, see `docs/dolt-restore.md`.
 
-   Then start the server again with `gt dolt start`, and read `gt dolt status`
-   until it shows the server running and lists every database. The flatten
-   runs on the live server, so do not run it until that status shows them all.
+   Then start the container again with `docker start gt-dolt`, and read `gt
+   dolt status` until it shows the server running and lists every database. The
+   flatten runs on the live server, so do not run it until that status shows
+   them all.
 4. Record row counts for every table so you can verify afterwards:
 
    ```sql
@@ -321,13 +325,13 @@ migration-backup-YYYYMMDD-HHMMSS/
 └── <rig>-beads/       -> <town>/<rig>/.beads
 ```
 
-1. `gt dolt stop`.
+1. `docker stop gt-dolt`, in a Mac terminal.
 2. For each directory in the backup, move the live `.beads` aside (do not
    delete it) and copy the backup's directory into its place. The backup's
    `metadata.json` is the pre-migration one, so copying the directory resets
    it too.
-3. `gt dolt start`, then check each restored rig with `bd list` from that
-   rig's directory.
+3. `docker start gt-dolt`, then check each restored rig with `bd list` from
+   that rig's directory.
 
 Never touch anything inside a `.dolt/` directory while doing this.
 
@@ -335,5 +339,6 @@ Never touch anything inside a `.dolt/` directory while doing this.
 
 This is what `gt dolt recover` did, and the daemon already does it on its
 health tick. To do it by hand, collect diagnostics first (town CLAUDE.md,
-"If you detect Dolt trouble"), then run `gt dolt restart` and confirm a write
-succeeds, for example with `bd create` on a scratch bead that you then close.
+"If you detect Dolt trouble"), then run `docker restart gt-dolt` and confirm a
+write succeeds, for example with `bd create` on a scratch bead that you then
+close.
