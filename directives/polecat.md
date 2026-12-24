@@ -1,5 +1,6 @@
 ## Changelog
 
+- 2026-12-24 gt-cqzp4e: rule 14 names what a comment must keep (what nil or zero means, thread and lock rules, must-nots) and says update every sentence that cites what an edited doc or comment says; paid for by cutting the serialise lint clause from the spelling bullet and shortening that citing sentence, rendered size 11,386 to 11,383 and the ceiling lowered (seventeen rules).
 - 2026-12-24 gt-yaf4rl: rule 9's line-limit bullet becomes the cap line: a branch `gt done` returns for a split ends the seat's work, pushed and taken by the host; paid for by cutting ", not only the lines a finding named" from rule 15, rendered size 11,395 to 11,386 and the ceiling lowered (seventeen rules).
 - 2026-12-24 gt-5swylf: rule 14 says a comment states the promise and the constraints a reader would otherwise break, and that history stays in the bead, which an id may name; paid for by shortening rule 14's cross-reference sentence and cutting the tap-guard clause from the bead text rule, rendered size 11,401 to 11,395 and the ceiling lowered (seventeen rules).
 - 2026-12-23 gt-otlzxe: three town rules that lived only in the town CLAUDE.md, which no seat receives, are under "Town rules that always apply": secrets, names, and a timeout or kill is a defect.
@@ -148,9 +149,9 @@ Anything cached, held or waited on has an owner and an end: state read once is r
 
 ## 14. Docs and comments say what the code does
 
-Re-read every comment, doc or help line you add against the code. No line numbers, no dated measured figure, no claim of a check or fallback the code does not make, no placeholder text. When an edit changes what a doc or comment states, make every sentence that cites it agree in the same change.
-- A comment states the promise and the constraints a reader would otherwise break; history stays in the bead, which an id may name.
-- Write US spelling in code, comments and strings (-ize, -or, one l); the gate's lint fails `serialise`.
+Re-read every comment, doc or help line you add against the code. No line numbers, no dated measured figure, no claim of a check or fallback the code does not make, no placeholder text. If an edit changes what a doc or comment says, update every sentence that cites it.
+- A comment states the promise and the constraints a reader would otherwise break (what nil or zero means, thread and lock rules, must-nots); history stays in the bead, which an id may name.
+- Write US spelling in code, comments and strings (-ize, -or, one l).
 - om flags: "comment claims a walk that does not exist"; "placeholder template".
 
 ## 15. Rework: answer every open finding
