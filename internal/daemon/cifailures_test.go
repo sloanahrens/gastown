@@ -547,7 +547,7 @@ func TestCITestWatchPrunesTheLedger(t *testing.T) {
 }
 
 // A failure must stay in the ledger for the whole will_recur window, or the
-// cause battery cannot see a repeat that lands near the window's end.
+// cause scorecard adapter cannot see a repeat that lands near the window's end.
 func TestCITestWatchKeepsAFailureForTheWillRecurWindow(t *testing.T) {
 	t.Parallel()
 	w := newWatch(t)

@@ -823,7 +823,7 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 	if err != nil {
 		return nil, err
 	}
-	lander.Candidate = d.jevFailcauseCandidate(rigName, candidate)
+	lander.Candidate = candidate
 	lander.Merger = merger
 	// The follow-up feed files beads nobody is waiting on (gt-s01pn). Its budget
 	// is read first: an unloadable settings file must not read as the default

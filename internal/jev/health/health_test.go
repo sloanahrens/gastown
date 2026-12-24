@@ -140,11 +140,6 @@ func TestHealthStatuses(t *testing.T) {
 			want:    map[string]health.Status{"progress": health.Idle},
 		},
 		{
-			name:    "idle by design, failcause",
-			enabled: []string{"jev_failcause"},
-			want:    map[string]health.Status{"failcause": health.Idle},
-		},
-		{
 			name:    "stale wins over low",
 			enabled: []string{"jev_dedupe"},
 			inputs: map[string]health.Input{
@@ -855,6 +850,18 @@ func TestReportHasNoTestselRow(t *testing.T) {
 	for _, r := range health.Report(health.Config{}, nil, nil, now) {
 		if r.Name == "testsel" {
 			t.Fatalf("Report row %+v: the testsel battery has no health row", r)
+		}
+	}
+}
+
+// TestReportHasNoFailcauseRow: a report over an empty config judges every
+// battery in the table, and none of its rows is the failcause battery.
+func TestReportHasNoFailcauseRow(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
+	for _, r := range health.Report(health.Config{}, nil, nil, now) {
+		if r.Name == "failcause" {
+			t.Fatalf("Report row %+v: the failcause battery has no health row", r)
 		}
 	}
 }
