@@ -238,6 +238,24 @@ func TestDaemonPatrolConfigDecodesRetiredAttentionJevTriage(t *testing.T) {
 	}
 }
 
+// jev_attention is retired (gt-3mc2bg): its daemon patrol and config type are
+// gone, so a daemon.json that still carries the block must keep loading under
+// strict decoding, and the block survives a rewrite verbatim. The keys inside
+// it are ones no struct declares, which is what the typed decode used to refuse.
+func TestDaemonPatrolConfigDecodesRetiredJevAttention(t *testing.T) {
+	t.Parallel()
+	block := `{"enabled":true,"max_usd_per_day":1,"usd_per_billion_tokens":3,"model":"jev-1.13.0","confidence_floor":0.7}`
+	var cfg DaemonPatrolConfig
+	err := DecodeJSONFile("daemon.json",
+		[]byte(`{"patrols":{"jev_attention":`+block+`}}`), &cfg)
+	if err != nil {
+		t.Fatalf("retired jev_attention = %v, want it to decode", err)
+	}
+	if got := string(cfg.Patrols.JevAttention); got != block {
+		t.Errorf("jev_attention = %s, want it kept verbatim as %s", got, block)
+	}
+}
+
 // jev_testsel is retired: its patrol and config type are gone, so a daemon.json
 // that still carries the block must keep loading under strict decoding, and the
 // block survives a rewrite verbatim. The keys inside it are ones no struct

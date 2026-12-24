@@ -39,11 +39,6 @@ func TestJevDispatchPatrolIsOptIn(t *testing.T) {
 	if !IsPatrolEnabled(on, "jev_dispatch") {
 		t.Error("an explicit enabled=true must turn jev_dispatch on")
 	}
-	// Turning the attention patrol on leaves the dispatch patrol off.
-	attentionOnly := &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevAttention: &JevAttentionConfig{Enabled: true}}}
-	if IsPatrolEnabled(attentionOnly, "jev_dispatch") {
-		t.Error("enabling jev_attention must not enable jev_dispatch")
-	}
 }
 
 func TestJevDispatchIntervalIsFifteenMinutes(t *testing.T) {

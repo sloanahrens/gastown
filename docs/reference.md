@@ -1838,27 +1838,19 @@ is advisory and log-only: it never acks, hides, wakes or changes an item, and it
 writes nothing under `.runtime/attention`.
 
 The attention battery replaced the three-way Jev triage of the attention queue
-and its replay (`gt attention jev-replay`, gt-3ey5j, now retired). Use
-`gt jev attention` for the answers and `gt jev scorecard --battery attention`
-to score them.
+and its replay (gt-3ey5j). The daemon runs no attention pass (gt-3mc2bg). To
+score the answers, run `gt jev scorecard --battery attention`.
 
-Keys live under `patrols.jev_attention` in `daemon.json`. `enabled` defaults to
-false, `max_usd_per_day` to 1, and `usd_per_billion_tokens` is required. The
-daily cap is the town-wide one described under Jev Batteries: it counts every
-Jev caller's spend, so other batteries' calls today use up this pass's room.
-The daemon runs a pass every 15 minutes when enabled. The first pass only sets
-the cursor, so it asks about no raise before it. The pass reads only the current
-`events.jsonl`: a cursor older than that file's first line logs one warning and
-the pass continues from the file's start. `gt jev attention --recent N` prints
-the last N lines.
+The first pass only sets the cursor, so it asks about no raise before it. The
+pass reads only the current `events.jsonl`: a cursor older than that file's
+first line logs one warning and the pass continues from the file's start.
 
 A failed call is held until a later call in the same pass succeeds. Then the
 failure was about the item, so the item is logged with `answers: null` and not
 asked again. If three calls in a row fail the pass stops as an outage: those
 items are not logged, the cursor stays before them, and the next pass asks them
-again. The pass summary and the daemon log count answered items, null-answer
-lines and held calls apart, so a pass where Jev was down does not read like one
-where it answered.
+again. The pass summary counts answered items, null-answer lines and held calls
+apart, so a pass where Jev was down does not read like one where it answered.
 
 ### Submission battery (`jev_submission`)
 

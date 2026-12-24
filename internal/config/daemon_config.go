@@ -458,10 +458,12 @@ type PatrolsConfig struct {
 	// Delete the key by hand.
 	JevDedupe json.RawMessage `json:"jev_dedupe,omitempty"`
 
-	// JevAttention asks Jev the question set about each new attention item and
-	// logs every answer (internal/jev/attention). Opt-in, for the same reason
-	// as JevDedupe.
-	JevAttention *JevAttentionConfig `json:"jev_attention,omitempty"`
+	// JevAttention is retired: no code reads the block now that the attention
+	// patrol is gone (gt-3mc2bg). It is declared, like the other retired keys,
+	// so a daemon.json or settings/config.json that still carries it keeps
+	// loading under strict decoding and is kept verbatim through a rewrite.
+	// Delete the key by hand.
+	JevAttention json.RawMessage `json:"jev_attention,omitempty"`
 
 	// JevLanding is retired: no code reads the block now that the landing
 	// patrol is gone. It is declared, like the other retired keys, so a
@@ -2852,22 +2854,6 @@ type JevScrub struct {
 	// unscrubbed and the scrubbed answers to scrubcheck.jsonl, so the signal
 	// cost of Scrub is measured before the battery switches to it (gt-jb20i).
 	ScrubCheck bool `json:"scrub_check,omitempty"`
-}
-
-// JevAttentionConfig switches on the attention-item pass and prices its Jev
-// spend. The pass is off unless Enabled is true, and an enabled pass needs
-// USDPerBillionTokens: the usage ledger stores tokens, not dollars.
-type JevAttentionConfig struct {
-	Enabled bool `json:"enabled"`
-
-	// MaxUSDPerDay stops the pass for the day once the job's spend reaches
-	// it. Zero takes the default of one dollar.
-	MaxUSDPerDay float64 `json:"max_usd_per_day,omitempty"`
-
-	// USDPerBillionTokens prices input and output tokens alike.
-	USDPerBillionTokens float64 `json:"usd_per_billion_tokens,omitempty"`
-
-	JevScrub
 }
 
 // JevSubmissionConfig switches on the submission battery and prices its Jev
