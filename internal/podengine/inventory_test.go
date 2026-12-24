@@ -559,7 +559,7 @@ type engineRow struct {
 	Symbol string
 	// Line is the Line cell: a hint the guard does not read; 0 when the cell is blank.
 	Line int
-	// Source is the quoted text; a row names the call whose line holds it.
+	// Source is the quoted text; a row names the call whose whole line it is.
 	Source      string
 	Asks        string
 	Disposition string
@@ -679,7 +679,7 @@ func tableCells(line string) []string {
 
 // compareInventory reports every call site the table does not classify and
 // every row that names no call. A row names the call in its File and Function
-// whose line holds its quoted text (rowForSite), so a Line that drifted still
+// whose line is its quoted text (rowForSite), so a Line that drifted still
 // matches, and two identical calls in one function need a row each. An
 // unresolved program in the daemon's closure needs a row, or a class that names
 // its function and holds no other such program without a row. An unresolved
@@ -736,7 +736,7 @@ func compareInventory(sites []engineSite, rows []engineRow, classes []docFunc) [
 	}
 	for i, r := range rows {
 		if !placed[i] {
-			problems = append(problems, fmt.Sprintf("row %d (%s %s): names no docker CLI call in its function whose line holds %q", r.DocLine, r.File, r.Symbol, r.Source))
+			problems = append(problems, fmt.Sprintf("row %d (%s %s): names no docker CLI call in its function whose line is %q", r.DocLine, r.File, r.Symbol, r.Source))
 		}
 	}
 	for _, c := range classes {
@@ -749,39 +749,29 @@ func compareInventory(sites []engineSite, rows []engineRow, classes []docFunc) [
 
 // rowForSite pairs each site with the row that names it, or -1 for a site no
 // row names. A row names a site when the two share a file and function and the
-// row's quoted text is on the site's line. A site takes one row, so the pairing
-// is a maximum matching: a row that fits a site another row also fits is not
-// left out for want of the site it fits second.
+// row's quoted text is the site's whole line. Each row takes the first unclaimed
+// site it names; identical lines are interchangeable, so no site is left out.
 func rowForSite(sites []engineSite, rows []engineRow) []int {
 	holder := make([]int, len(sites))
 	for i := range holder {
 		holder[i] = -1
 	}
-	var place func(r int, tried []bool) bool
-	place = func(r int, tried []bool) bool {
+	for r := range rows {
 		for s := range sites {
-			if tried[s] || !rowNamesSite(rows[r], sites[s]) {
-				continue
-			}
-			tried[s] = true
-			if holder[s] < 0 || place(holder[s], tried) {
+			if holder[s] < 0 && rowNamesSite(rows[r], sites[s]) {
 				holder[s] = r
-				return true
+				break
 			}
 		}
-		return false
-	}
-	for r := range rows {
-		place(r, make([]bool, len(sites)))
 	}
 	return holder
 }
 
 // rowNamesSite reports whether row names site: the same file and function, and
-// the row's quoted text on the site's line. A blank quote names no site.
+// the row's quoted text is the site's whole line. A blank quote names no site.
 func rowNamesSite(r engineRow, s engineSite) bool {
 	want := normalize(r.Source)
-	return want != "" && r.File == s.File && r.Symbol == s.Symbol && strings.Contains(s.Text, want)
+	return want != "" && r.File == s.File && r.Symbol == s.Symbol && want == s.Text
 }
 
 // compareOutOfClosure holds the unresolved programs outside the daemon's closure
@@ -853,16 +843,21 @@ func lineOf(root, file string, n int) (string, error) {
 	return normalize(lines[n-1]), nil
 }
 
-// fileHolds reports whether some line of root/file holds text. A gated citation's
-// line is a hint, so the condition counts on any line of the cited file.
-func fileHolds(root, file, text string) (bool, error) {
+// fileLines returns root/file's lines, or a refusal naming the file.
+func fileLines(root, file string) ([]string, error) {
 	src, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(file)))
 	if err != nil {
-		return false, fmt.Errorf("cites %s, which cannot be read: %w", file, err)
+		return nil, fmt.Errorf("cites %s, which cannot be read: %w", file, err)
 	}
-	return slices.ContainsFunc(strings.Split(string(src), "\n"), func(l string) bool {
+	return strings.Split(string(src), "\n"), nil
+}
+
+// fileHolds reports whether some line holds text; a gated condition counts on
+// any line of the cited file, a comment included.
+func fileHolds(lines []string, text string) bool {
+	return slices.ContainsFunc(lines, func(l string) bool {
 		return strings.Contains(normalize(l), text)
-	}), nil
+	})
 }
 
 // checkRowCitations holds each row to the tree by its file, function and quoted
@@ -965,10 +960,9 @@ func renumberGated(root string, r engineRow, row string, w io.Writer) (string, b
 	return strings.Replace(row, "gated "+f[1], "gated "+m[1]+":"+strconv.Itoa(at[0]), 1), true
 }
 
-// rowHoldsText reports whether the row's cited line still holds its quoted text,
-// the test checkRowCitations makes on a strict run. A row that passes it is
-// valid, whatever uniqueLineInFunc says about its function, so the rewrite has
-// nothing to report for it.
+// rowHoldsText reports whether the row's cited line still holds its quoted text.
+// A row that passes it is valid, whatever uniqueLineInFunc says about its
+// function, so the rewrite has nothing to report for it.
 func rowHoldsText(root string, r engineRow) bool {
 	if r.Source == "" {
 		return false
@@ -1149,10 +1143,9 @@ func evidenceLineProblems(where, evidence string) []string {
 // gateProblems checks a gated or degrades disposition: a file:line citation
 // that exists, then the condition (gated) or the effect (degrades) in words.
 // A gated condition is text some line of the cited file must hold, so a gate
-// that moved within its file passes and one gone from the file fails: the line
-// number is a hint the guard does not read. A degrades citation's line must
-// exist, and its effect is a static claim the guard does not read; the document
-// says so.
+// that moved within its file passes and one gone from the file fails; the cited
+// line must still exist. A degrades effect is a static claim the guard does not
+// read; the document says so.
 func gateProblems(root, where string, fields []string) []string {
 	if len(fields) < 3 {
 		return []string{fmt.Sprintf("%s: %s wants a file:line citation and the %s in words", where, fields[0], map[string]string{"gated": "condition", "degrades": "effect"}[fields[0]])}
@@ -1161,22 +1154,22 @@ func gateProblems(root, where string, fields []string) []string {
 	if m == nil || m[0] != fields[1] {
 		return []string{fmt.Sprintf("%s: %s names %q, which is not a file:line citation", where, fields[0], fields[1])}
 	}
+	n, _ := strconv.Atoi(m[2])
+	lines, err := fileLines(root, m[1])
+	if err != nil {
+		return []string{where + ": " + err.Error()}
+	}
+	if n < 1 || n > len(lines) {
+		return []string{fmt.Sprintf("%s: cites %s:%d, but the file has %d lines", where, m[1], n, len(lines))}
+	}
 	if fields[0] != "gated" {
-		n, _ := strconv.Atoi(m[2])
-		if _, err := lineOf(root, m[1], n); err != nil {
-			return []string{where + ": " + err.Error()}
-		}
 		return nil
 	}
 	if fields[2] != "when" || len(fields) < 4 {
 		return []string{where + `: gated wants "when" and the condition in words after the citation`}
 	}
 	condition := strings.Join(fields[3:], " ")
-	holds, err := fileHolds(root, m[1], condition)
-	if err != nil {
-		return []string{where + ": " + err.Error()}
-	}
-	if !holds {
+	if !fileHolds(lines, condition) {
 		return []string{fmt.Sprintf("%s: %s does not hold the gate's condition %q on any line of %s", where, fields[1], condition, m[1])}
 	}
 	return nil
@@ -1750,10 +1743,9 @@ func TestScanRefusesATreeWhoseClosureIsUnknown(t *testing.T) {
 }
 
 // TestEveryRowHoldsItsTextInItsFunction checks each row's file, function and
-// quoted text against the tree, and each gate or effect citation the rows
-// carry. A row whose file or function is gone, or whose text is on no line of
-// its function, fails naming the row. The Line column is a hint: a blank or
-// stale value passes (gt-cd5rqa, gt-1id353).
+// quoted text against the tree. A row whose file or function is gone, or whose
+// text is on no line of its function, fails naming the row. The Line column is
+// a hint: a blank or stale value passes (gt-cd5rqa, gt-1id353).
 func TestEveryRowHoldsItsTextInItsFunction(t *testing.T) {
 	t.Parallel()
 	t.Run("the tree", func(t *testing.T) {
@@ -1843,7 +1835,7 @@ const updateFixtureSource = "package x\n\nimport \"os/exec\"\n\nfunc Run() error
 // updateFixtureRow is the Run row for updateFixtureSource, with its Line
 // column set by the caller.
 func updateFixtureRow(line int) engineRow {
-	return engineRow{File: "internal/x/x.go", Symbol: "Run", Line: line, Source: `exec.Command("docker", "ps").Run()`, Asks: "ps", Disposition: "mac-job", Evidence: "`internal/x/x.go:6`"}
+	return engineRow{File: "internal/x/x.go", Symbol: "Run", Line: line, Source: `return exec.Command("docker", "ps").Run()`, Asks: "ps", Disposition: "mac-job", Evidence: "`internal/x/x.go:6`"}
 }
 
 // TestUpdateEngineDocLinesRenumbersGatedCitations holds the second half of the
@@ -1935,7 +1927,7 @@ func TestUpdateEngineDocLines(t *testing.T) {
 		},
 		{
 			name: "a text on two lines of the function is ambiguous and left",
-			src:  "package x\n\nimport \"os/exec\"\n\nfunc Run() error {\n\tif err := exec.Command(\"docker\", \"ps\").Run(); err != nil {\n\t\treturn err\n\t}\n\treturn exec.Command(\"docker\", \"ps\").Run()\n}\n",
+			src:  "package x\n\nimport \"os/exec\"\n\nfunc Run() error {\n\treturn exec.Command(\"docker\", \"ps\").Run()\n\treturn exec.Command(\"docker\", \"ps\").Run()\n}\n",
 			row:  updateFixtureRow(4),
 			want: updateFixtureRow(4),
 			out:  "occurs on 2 lines of Run, so it is ambiguous",
@@ -1993,7 +1985,7 @@ func TestUpdateEngineDocLines(t *testing.T) {
 // (gt-lrkmdj).
 func TestAmbiguousRowThatHoldsItsTextIsLeftSilently(t *testing.T) {
 	t.Parallel()
-	src := "package x\n\nimport \"os/exec\"\n\nfunc Run() error {\n\tif err := exec.Command(\"docker\", \"ps\").Run(); err != nil {\n\t\treturn err\n\t}\n\treturn exec.Command(\"docker\", \"ps\").Run()\n}\n"
+	src := "package x\n\nimport \"os/exec\"\n\nfunc Run() error {\n\treturn exec.Command(\"docker\", \"ps\").Run()\n\treturn exec.Command(\"docker\", \"ps\").Run()\n}\n"
 	root := fixtureTree(t, map[string]string{
 		"internal/x/x.go": src,
 		engineDoc:         renderEngineDoc(updateFixtureRow(6)),
@@ -2040,10 +2032,8 @@ func TestSetLineCell(t *testing.T) {
 	}
 }
 
-// TestStrictRunAcceptsADriftedRowAndTheFlagStillRewritesIt holds the two halves
-// of the Line column: the strict run passes a row whose Line has drifted, since
-// the guard reads its text, and -update-lines still moves the hint to that text
-// (gt-cru7h3, gt-1id353).
+// TestStrictRunAcceptsADriftedRowAndTheFlagStillRewritesIt holds the Line
+// column: a drifted row passes, and -update-lines still moves the hint (gt-cru7h3, gt-1id353).
 func TestStrictRunAcceptsADriftedRowAndTheFlagStillRewritesIt(t *testing.T) {
 	t.Parallel()
 	root := fixtureTree(t, map[string]string{
@@ -2070,9 +2060,8 @@ func TestStrictRunAcceptsADriftedRowAndTheFlagStillRewritesIt(t *testing.T) {
 	}
 }
 
-// TestRowWithStaleLineMatchesByFunctionAndText holds the match to the call: a
-// row's File, Function and Source decide it, so a Line that names another line,
-// or none, passes every check while the Source is in the function (gt-1id353).
+// TestRowWithStaleLineMatchesByFunctionAndText holds the match to File,
+// Function and Source: a Line naming another line, or none, passes (gt-1id353).
 func TestRowWithStaleLineMatchesByFunctionAndText(t *testing.T) {
 	t.Parallel()
 	for _, line := range []int{0, 2, 4, 6, 99} {
@@ -2089,96 +2078,86 @@ func TestRowWithStaleLineMatchesByFunctionAndText(t *testing.T) {
 	}
 }
 
-// TestTwoIdenticalCallsNeedTwoRows holds one row per site: two calls with the
-// same text in one function pass with a row each, and with one row the second
-// call is named. A row whose text is on no line of its function fails, and a row
-// that fits a site another row also fits takes the other one (gt-1id353).
+// TestTwoIdenticalCallsNeedTwoRows holds one row per site and one Source per
+// whole line: identical lines need a row each, a missing line fails, and a partial row names no call (gt-1id353).
 func TestTwoIdenticalCallsNeedTwoRows(t *testing.T) {
 	t.Parallel()
-	const src = "package x\n\nimport \"os/exec\"\n\nfunc Run() error {\n\tif err := exec.Command(\"docker\", \"ps\").Run(); err != nil {\n\t\treturn err\n\t}\n\treturn exec.Command(\"docker\", \"ps\").Run()\n}\n"
+	const same = "package x\n\nimport \"os/exec\"\n\nfunc Run() error {\n\texec.Command(\"docker\", \"ps\").Run()\n\texec.Command(\"docker\", \"ps\").Run()\n\treturn nil\n}\n"
+	const split = "package x\n\nimport \"os/exec\"\n\nfunc Run() error {\n\trun := exec.Command(\"docker\", \"ps\").Run()\n\treturn exec.Command(\"docker\", \"ps\").Run()\n}\n"
 	const call = `exec.Command("docker", "ps").Run()`
 	row := func(source string, line int) engineRow {
 		return engineRow{File: "internal/x/x.go", Symbol: "Run", Line: line, Source: source, Asks: "ps", Disposition: "mac-job", Evidence: "`internal/x/x.go:6`"}
 	}
-	t.Run("a row for each call passes", func(t *testing.T) {
-		t.Parallel()
-		root := fixtureTree(t, map[string]string{
-			"internal/x/x.go": src,
-			engineDoc:         renderEngineDoc(row(call, 6), row(call, 9)),
-		})
-		if problems := inventoryProblems(t, root); len(problems) != 0 {
-			t.Fatalf("a row for each of two identical calls was refused: %v", problems)
-		}
-	})
-	t.Run("one row leaves the second call unnamed", func(t *testing.T) {
-		t.Parallel()
-		root := fixtureTree(t, map[string]string{
-			"internal/x/x.go": src,
-			engineDoc:         renderEngineDoc(row(call, 6)),
-		})
-		problems := inventoryProblems(t, root)
-		if len(problems) != 1 || !strings.Contains(problems[0], "internal/x/x.go:9") {
-			t.Fatalf("the second identical call was not named: %v", problems)
-		}
-	})
-	t.Run("a row whose text is on no line of its function fails", func(t *testing.T) {
-		t.Parallel()
-		root := fixtureTree(t, map[string]string{
-			"internal/x/x.go": src,
-			engineDoc:         renderEngineDoc(row(call, 6), row(call, 9), row(`exec.Command("docker", "info").Run()`, 9)),
-		})
-		problems := inventoryProblems(t, root)
-		if len(problems) == 0 {
-			t.Fatal("a row whose text is on no line of its function passed")
-		}
-		for _, p := range problems {
-			if !strings.Contains(p, "row 9 (internal/x/x.go Run)") {
-				t.Errorf("the failure does not name row 9: %q", p)
+	for _, tc := range []struct {
+		name string
+		src  string
+		rows []engineRow
+		want []string
+	}{
+		{"a row for each call passes", same, []engineRow{row(call, 6), row(call, 7)}, nil},
+		{"one row leaves the second call unnamed", same, []engineRow{row(call, 6)}, []string{"internal/x/x.go:7"}},
+		{"a row whose text is on no line of its function fails", same, []engineRow{row(call, 6), row(call, 7), row(`exec.Command("docker", "info").Run()`, 7)}, []string{"row 9 (internal/x/x.go Run)"}},
+		{"rows quoting part of the line name no call", split, []engineRow{row(call, 0), row(call, 0)}, []string{"row 7 (internal/x/x.go Run): names no docker CLI call", "row 8 (internal/x/x.go Run): names no docker CLI call"}},
+		{"rows quoting both whole lines pass", split, []engineRow{row(`run := `+call, 6), row(`return `+call, 7)}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := fixtureTree(t, map[string]string{
+				"internal/x/x.go": tc.src,
+				engineDoc:         renderEngineDoc(tc.rows...),
+			})
+			problems := inventoryProblems(t, root)
+			if tc.want == nil {
+				if len(problems) != 0 {
+					t.Fatalf("the fixture was refused: %v", problems)
+				}
+				return
 			}
-		}
-	})
-	t.Run("a row that fits a site another row also fits takes the other one", func(t *testing.T) {
-		t.Parallel()
-		root := fixtureTree(t, map[string]string{
-			"internal/x/x.go": src,
-			engineDoc:         renderEngineDoc(row(call, 9), row(`if err := `+call, 6)),
+			for _, want := range tc.want {
+				if !strings.Contains(strings.Join(problems, "\n"), want) {
+					t.Errorf("no problem names %q: %v", want, problems)
+				}
+			}
 		})
-		if problems := inventoryProblems(t, root); len(problems) != 0 {
-			t.Fatalf("a row that fits both sites took the first and left the other unnamed: %v", problems)
-		}
-	})
+	}
 }
 
-// TestGatedConditionMayMoveWithinItsFile holds a gated citation to its file: the
-// condition on any line of the cited file passes, whatever line the citation
-// names, and a condition gone from the file fails (gt-1id353).
+// TestGatedConditionMayMoveWithinItsFile holds a gated citation to its file:
+// a condition on any line passes, one gone fails, and the cited line must exist (gt-1id353).
 func TestGatedConditionMayMoveWithinItsFile(t *testing.T) {
 	t.Parallel()
 	const gate = "func Gate(cfg Cfg) bool {\n\treturn cfg.On != \"\"\n}\n"
-	gatedRow := func() engineRow {
-		return engineRow{File: "internal/x/x.go", Symbol: "Run", Line: 6, Source: `exec.Command("docker", "ps").Run()`, Asks: "ps", Disposition: `gated internal/x/x.go:3 when cfg.On != ""`, Evidence: "`internal/x/x.go`"}
+	gatedRow := func(line int) engineRow {
+		return engineRow{File: "internal/x/x.go", Symbol: "Run", Line: 6, Source: `return exec.Command("docker", "ps").Run()`, Asks: "ps", Disposition: fmt.Sprintf(`gated internal/x/x.go:%d when cfg.On != ""`, line), Evidence: "`internal/x/x.go`"}
 	}
-	t.Run("a condition moved within its file passes", func(t *testing.T) {
-		t.Parallel()
-		root := fixtureTree(t, map[string]string{
-			"internal/x/x.go": updateFixtureSource + gate,
-			engineDoc:         renderEngineDoc(gatedRow()),
+	for _, tc := range []struct {
+		name string
+		src  string
+		line int
+		want string
+	}{
+		{"a condition moved within its file passes", updateFixtureSource + gate, 3, ""},
+		{"a condition gone from the file fails", updateFixtureSource, 3, "does not hold the gate's condition"},
+		{"a citation past the end of the file fails", updateFixtureSource + gate, 99, "the file has"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := fixtureTree(t, map[string]string{
+				"internal/x/x.go": tc.src,
+				engineDoc:         renderEngineDoc(gatedRow(tc.line)),
+			})
+			problems := inventoryProblems(t, root)
+			if tc.want == "" {
+				if len(problems) != 0 {
+					t.Fatalf("a gate moved within its file was refused: %v", problems)
+				}
+				return
+			}
+			if len(problems) != 1 || !strings.Contains(problems[0], tc.want) {
+				t.Fatalf("want one problem with %q, got %v", tc.want, problems)
+			}
 		})
-		if problems := inventoryProblems(t, root); len(problems) != 0 {
-			t.Fatalf("a gate moved within its file was refused: %v", problems)
-		}
-	})
-	t.Run("a condition gone from the file fails", func(t *testing.T) {
-		t.Parallel()
-		root := fixtureTree(t, map[string]string{
-			"internal/x/x.go": updateFixtureSource,
-			engineDoc:         renderEngineDoc(gatedRow()),
-		})
-		problems := inventoryProblems(t, root)
-		if len(problems) != 1 || !strings.Contains(problems[0], "does not hold the gate's condition") {
-			t.Fatalf("a gate gone from its file was not named: %v", problems)
-		}
-	})
+	}
 }
 
 // TestDispositionRules holds the disposition grammar: the six dispositions,
@@ -2220,7 +2199,7 @@ func TestDispositionRules(t *testing.T) {
 		{name: "container-off with an unknown step", disposition: "container-off mystery-step", evidence: "`internal/x/x.go`", want: "audit"},
 		{name: "gated without a citation", disposition: "gated when the flag is set", evidence: "`internal/x/x.go`", want: "file:line citation"},
 		{name: "gated without a condition", disposition: "gated internal/x/x.go:3", evidence: "`internal/x/x.go`", want: "condition in words"},
-		{name: "gated on a condition no line of the file holds", disposition: "gated internal/x/x.go:99 when X", evidence: "`internal/x/x.go`", want: "does not hold the gate's condition"},
+		{name: "gated citing a line past the end", disposition: "gated internal/x/x.go:99 when X", evidence: "`internal/x/x.go`", want: "the file has"},
 		{name: "gated citing a file the tree does not hold", disposition: "gated internal/x/gone.go:3 when X", evidence: "`internal/x/x.go`", want: "cannot be read"},
 		{name: "gated on a line that does not hold its condition", disposition: `gated internal/x/x.go:4 when prog == "git"`, evidence: "`internal/x/x.go`", want: "does not hold the gate's condition"},
 		{name: "gated without the word when", disposition: `gated internal/x/x.go:4 prog == "docker"`, evidence: "`internal/x/x.go`", want: `wants "when"`},
@@ -2324,7 +2303,7 @@ func TestEvidenceHasNoLineNumberWhereNothingChecksIt(t *testing.T) {
 
 // TestTierSweepGateIsTheRegistrySetting checks the document's tier sweep rows
 // against the code: the key the document cites is a field of the runner config,
-// the gate line the rows cite holds the condition they quote, and the runner
+// the file the rows cite holds the condition they quote, and the runner
 // backend the document claims is the one sweeprunner reports (gt-cd5rqa).
 func TestTierSweepGateIsTheRegistrySetting(t *testing.T) {
 	t.Parallel()
@@ -2367,12 +2346,12 @@ func TestTierSweepGateIsTheRegistrySetting(t *testing.T) {
 				t.Errorf("row %d (%s %s): the gate is cited to %q, not to %s", r.DocLine, r.File, r.Symbol, fields[1], tierSweepFile)
 				continue
 			}
-			holds, err := fileHolds(repoRoot, tierSweepFile, normalize(condition))
+			lines, err := fileLines(repoRoot, tierSweepFile)
 			if err != nil {
 				t.Errorf("row %d (%s %s): %v", r.DocLine, r.File, r.Symbol, err)
 				continue
 			}
-			if !holds {
+			if !fileHolds(lines, normalize(condition)) {
 				t.Errorf("row %d (%s %s): no line of %s holds the condition %q", r.DocLine, r.File, r.Symbol, tierSweepFile, condition)
 			}
 		}

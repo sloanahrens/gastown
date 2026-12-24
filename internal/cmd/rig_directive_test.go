@@ -9,8 +9,9 @@ import (
 )
 
 // TestRigDirectiveNamesTheEngineInventory checks the committed gastown rig
-// directive sends a change moving a docker call site or a listed line to
-// docs/design/pod-engine.md and names the guard test that checks the table.
+// directive sends a change to a docker call site or its line text to
+// docs/design/pod-engine.md, names the guard test, and asks for no Line cell or
+// shifted lines.
 func TestRigDirectiveNamesTheEngineInventory(t *testing.T) {
 	t.Parallel()
 
@@ -22,6 +23,11 @@ func TestRigDirectiveNamesTheEngineInventory(t *testing.T) {
 	for _, want := range []string{"docs/design/pod-engine.md", "TestEveryEngineSiteHasARowPerFunction"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("rig directive does not name %q: a seat cannot learn the inventory must be updated", want)
+		}
+	}
+	for _, deny := range []string{"shifts lines", "Line cell", "Line and Source"} {
+		if strings.Contains(body, deny) {
+			t.Errorf("rig directive asks for %q, which the engine inventory guard does not read", deny)
 		}
 	}
 	if regexp.MustCompile(`\d|gt-[a-z0-9]`).MatchString(body) {
