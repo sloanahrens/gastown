@@ -93,6 +93,11 @@ type Verdict struct {
 	// check and stored nowhere (gt-pwvv4).
 	Bead     string    `json:"bead,omitempty"`
 	Findings []Finding `json:"findings"`
+	// Rework says the review's om argv carried --prior-findings, so the round
+	// is a rework round (gt-fez0de). It is the landing's own record, set from
+	// the flag's file rather than from om's JSON, so om cannot set it and a
+	// stored verdict keeps whether its own run was a rework round.
+	Rework bool `json:"rework,omitempty"`
 	// Version is the om that reached the verdict, read from `om version` and
 	// never from om's verdict file. A landing records it on the work bead
 	// beside the verdict, so a bead names the reviewer that judged it
@@ -453,6 +458,10 @@ type OMReviewer struct {
 	// acceptedRisksWriter is the same seam for the context file; nil means
 	// writeAcceptedRisks (gt-lauly).
 	acceptedRisksWriter func(in ReviewInput) (string, error)
+	// priorFindingsWriter is the same seam for the previous round's findings
+	// file; nil means writePriorFindings (gt-fez0de). A write that fails leaves
+	// the round cold: no --prior-findings and Rework false.
+	priorFindingsWriter func(in ReviewInput) (string, error)
 }
 
 // Review runs om once and returns its verdict. A run that produces none
@@ -607,7 +616,7 @@ func (r OMReviewer) reviewOnce(ctx context.Context, in ReviewInput) (Verdict, er
 	// review.
 	priorPath := ""
 	if len(in.PriorFindings) > 0 {
-		p, err := r.writePriorFindings(in)
+		p, err := r.priorFindingsFile(in)
 		if err != nil {
 			r.warnf(in, "could not write the previous round's findings (%v); om reviews this round cold", err)
 		} else {
@@ -711,6 +720,10 @@ func (r OMReviewer) reviewOnce(ctx context.Context, in ReviewInput) (Verdict, er
 	if err := json.Unmarshal(data, &v); err != nil {
 		return Verdict{}, fmt.Errorf("om review verdict is not JSON: %w", err)
 	}
+	// A rework round is one whose om argv carried --prior-findings, and only
+	// that: a round whose findings file could not be written was reviewed cold.
+	// The assignment follows the parse, so om cannot set the field (gt-fez0de).
+	v.Rework = priorPath != ""
 	want := VerdictApprove
 	if code == 1 {
 		want = VerdictRequestChanges
@@ -724,8 +737,9 @@ func (r OMReviewer) reviewOnce(ctx context.Context, in ReviewInput) (Verdict, er
 	v.Flags = slices.Sorted(slices.Values(flagNames(argv)))
 	// The rig's own threshold at base decides too: an approve scored below it is
 	// a request for changes, whatever om's exit code said, unless the review
-	// carried --followup and om found nothing above minor or info. The rule is
-	// applyBar's, which a reused verdict takes too (gt-rta88o).
+	// was a follow-up or a rework round and om found nothing above minor or
+	// info. The rule is applyBar's, which a reused verdict takes too
+	// (gt-rta88o, gt-fez0de).
 	v = applyBar(v, bar, followupFlag)
 	return v, nil
 }
@@ -923,6 +937,14 @@ func (r OMReviewer) acceptedRisksFile(in ReviewInput) (string, error) {
 		return r.acceptedRisksWriter(in)
 	}
 	return r.writeAcceptedRisks(in)
+}
+
+// priorFindingsFile is criteriaFile's counterpart for the prior findings file.
+func (r OMReviewer) priorFindingsFile(in ReviewInput) (string, error) {
+	if r.priorFindingsWriter != nil {
+		return r.priorFindingsWriter(in)
+	}
+	return r.writePriorFindings(in)
 }
 
 // writeCriteria writes the review's acceptance text to a 0600 temp file in
