@@ -79,6 +79,19 @@ func TestIssueConversionCarriesFieldsTimesAndDependencies(t *testing.T) {
 	}
 }
 
+// TestIssueConversionCarriesTheOwnerTheTrackerSends: the owner the tracker
+// sends is the bead's owner after the conversion, and an issue the tracker
+// sends with no owner converts to an empty one.
+func TestIssueConversionCarriesTheOwnerTheTrackerSends(t *testing.T) {
+	t.Parallel()
+	if got := issue(api.Issue{ID: "gt-a", Owner: "town/crew/owner-man"}).Owner; got != "town/crew/owner-man" {
+		t.Errorf("Owner = %q, want the owner the tracker sent", got)
+	}
+	if got := issue(api.Issue{ID: "gt-z"}).Owner; got != "" {
+		t.Errorf("Owner = %q for an issue with no owner, want empty", got)
+	}
+}
+
 // patchServer is a client whose requests all go to handler, in process.
 func patchServer(t *testing.T, handler http.HandlerFunc) *Client {
 	t.Helper()

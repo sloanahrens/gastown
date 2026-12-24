@@ -30,7 +30,7 @@ func issue(a api.Issue) *beads.Issue {
 		Status: a.Status, Priority: a.Priority, Type: a.Type,
 		CreatedAt: ts(a.CreatedAt), CreatedBy: a.CreatedBy, UpdatedAt: ts(a.UpdatedAt), ClosedAt: tsPtr(a.ClosedAt),
 		DeferUntil:  tsPtr(a.DeferUntil),
-		CloseReason: a.CloseReason, Parent: a.Parent, Assignee: a.Assignee,
+		CloseReason: a.CloseReason, Parent: a.Parent, Assignee: a.Assignee, Owner: a.Owner,
 		Children: a.Children, DependsOn: a.DependsOn, BlockedBy: a.BlockedBy, Labels: a.Labels,
 		Ephemeral: a.Ephemeral, WispType: a.WispType, EventKind: a.EventKind, Payload: compactJSON(a.Payload),
 		AcceptanceCriteria: a.AcceptanceCriteria, Metadata: metadataOf(a.Metadata),

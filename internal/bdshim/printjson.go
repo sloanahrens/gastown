@@ -45,7 +45,9 @@ type bdListIssue struct {
 	Priority           int         `json:"priority"`
 	Type               string      `json:"issue_type"`
 	Assignee           string      `json:"assignee,omitempty"`
+	Owner              string      `json:"owner,omitempty"`
 	CreatedAt          string      `json:"created_at"`
+	CreatedBy          string      `json:"created_by,omitempty"`
 	UpdatedAt          string      `json:"updated_at"`
 	ClosedAt           string      `json:"closed_at,omitempty"`
 	CloseReason        string      `json:"close_reason,omitempty"`
@@ -90,7 +92,9 @@ type bdShowIssue struct {
 	Priority           int             `json:"priority"`
 	Type               string          `json:"issue_type"`
 	Assignee           string          `json:"assignee,omitempty"`
+	Owner              string          `json:"owner,omitempty"`
 	CreatedAt          string          `json:"created_at"`
+	CreatedBy          string          `json:"created_by,omitempty"`
 	UpdatedAt          string          `json:"updated_at"`
 	ClosedAt           string          `json:"closed_at,omitempty"`
 	CloseReason        string          `json:"close_reason,omitempty"`
@@ -132,8 +136,8 @@ func bdListRow(is *beads.Issue, commentCount int) bdListIssue {
 	return bdListIssue{
 		ID: is.ID, Title: is.Title, Description: is.Description,
 		Design: is.Design, AcceptanceCriteria: is.AcceptanceCriteria, Notes: is.Notes,
-		Status: is.Status, Priority: is.Priority, Type: is.Type, Assignee: is.Assignee,
-		CreatedAt: is.CreatedAt, UpdatedAt: is.UpdatedAt,
+		Status: is.Status, Priority: is.Priority, Type: is.Type, Assignee: is.Assignee, Owner: is.Owner,
+		CreatedAt: is.CreatedAt, CreatedBy: is.CreatedBy, UpdatedAt: is.UpdatedAt,
 		ClosedAt: is.ClosedAt, CloseReason: is.CloseReason, Labels: is.Labels, Dependencies: deps,
 		DependencyCount: countWorkRelations(is.Dependencies), DependentCount: countWorkRelations(is.Dependents),
 		CommentCount: commentCount, Parent: is.Parent,
@@ -164,8 +168,8 @@ func bdShowRow(is *beads.Issue, targets map[string]*beads.Issue, commentCount in
 	return bdShowIssue{
 		ID: is.ID, Title: is.Title, Description: is.Description,
 		Design: is.Design, AcceptanceCriteria: is.AcceptanceCriteria, Notes: is.Notes,
-		Status: is.Status, Priority: is.Priority, Type: is.Type, Assignee: is.Assignee,
-		CreatedAt: is.CreatedAt, UpdatedAt: is.UpdatedAt,
+		Status: is.Status, Priority: is.Priority, Type: is.Type, Assignee: is.Assignee, Owner: is.Owner,
+		CreatedAt: is.CreatedAt, CreatedBy: is.CreatedBy, UpdatedAt: is.UpdatedAt,
 		ClosedAt: is.ClosedAt, CloseReason: is.CloseReason, Labels: is.Labels, Dependencies: deps,
 		Parent: is.Parent, DependentCount: len(is.Dependents), DependencyCount: len(is.Dependencies),
 		CommentCount: commentCount,

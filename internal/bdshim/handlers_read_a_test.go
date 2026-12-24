@@ -164,6 +164,77 @@ func TestShowAndListOmitEmptyDesignAcceptanceNotesAndAssignee(t *testing.T) {
 	}
 }
 
+// TestShowAndListPrintOwnerAndCreatedBy: show --json and list --json print a
+// bead's owner and created_by with their values, in bd's member order:
+// issue_type, assignee, owner, created_at, created_by, updated_at.
+func TestShowAndListPrintOwnerAndCreatedBy(t *testing.T) {
+	t.Parallel()
+	fields := ownerTestFields()
+	tests := []struct {
+		name string
+		argv []string
+	}{
+		{name: "show", argv: []string{"show", "--json", "fx-1"}},
+		{name: "list", argv: []string{"list", "--json", "--id", "fx-1"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			stdout := runSpecFieldRow(t, tc.argv, fields)
+			if want := wantOwnerRowOrder(fields); !strings.Contains(stdout, want) {
+				t.Errorf("%s: answer = %q, want it to hold %q", tc.name, stdout, want)
+			}
+		})
+	}
+}
+
+// TestShowAndListOmitOwnerAndCreatedBy: a bead with neither prints neither
+// owner nor created_by, in the show row and in the list row.
+func TestShowAndListOmitOwnerAndCreatedBy(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		argv []string
+	}{
+		{name: "show", argv: []string{"show", "--json", "fx-1"}},
+		{name: "list", argv: []string{"list", "--json", "--id", "fx-1"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			stdout := runSpecFieldRow(t, tc.argv, api.Issue{})
+			for _, member := range []string{`"owner"`, `"created_by"`} {
+				if strings.Contains(stdout, member) {
+					t.Errorf("%s with neither: answer = %q, want no %s member", tc.name, stdout, member)
+				}
+			}
+		})
+	}
+}
+
+// ownerTestFields are the assignee, owner and creator a show or list row
+// prints for the owner tests.
+func ownerTestFields() api.Issue {
+	return api.Issue{
+		Assignee:  "town/crew/history-man",
+		Owner:     "town/crew/owner-man",
+		CreatedBy: "town/crew/creator-man",
+	}
+}
+
+// wantOwnerRowOrder is the contiguous member lines a row prints for issue_type,
+// assignee, owner, created_at, created_by and updated_at, in bd's order.
+func wantOwnerRowOrder(fields api.Issue) string {
+	return strings.Join([]string{
+		`"issue_type": "task",`,
+		fmt.Sprintf(`"assignee": %q,`, fields.Assignee),
+		fmt.Sprintf(`"owner": %q,`, fields.Owner),
+		`"created_at": "2026-01-01T00:00:00Z",`,
+		fmt.Sprintf(`"created_by": %q,`, fields.CreatedBy),
+		`"updated_at": "2026-01-01T00:00:00Z",`,
+	}, "\n      ")
+}
+
 // specTestFields are the four values a show or list row prints.
 func specTestFields() api.Issue {
 	return api.Issue{
@@ -243,10 +314,12 @@ func (s *specFieldStore) ListIssues(ctx context.Context, filter api.ListFilter) 
 	return page, nil
 }
 
-// withSpecFields copies the four spec fields onto an issue the store answers.
+// withSpecFields copies the four spec fields, and the owner and creator the
+// owner tests set, onto an issue the store answers.
 func withSpecFields(is, fields api.Issue) api.Issue {
 	is.Design, is.AcceptanceCriteria, is.Notes, is.Assignee =
 		fields.Design, fields.AcceptanceCriteria, fields.Notes, fields.Assignee
+	is.Owner, is.CreatedBy = fields.Owner, fields.CreatedBy
 	return is
 }
 
