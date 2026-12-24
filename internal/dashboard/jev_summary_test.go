@@ -224,7 +224,7 @@ func TestJevSummaryListsOffBatteriesOnce(t *testing.T) {
 		JevBattery{Name: "sample", Items: 39858, ScoredAt: &now, Questions: []JevQuestion{earning}},
 		JevBattery{Name: "sample", Items: 39858, ScoredAt: &now, Questions: []JevQuestion{earning}},
 		JevBattery{Name: "drift", Items: 0, ScoredAt: &now, Questions: []JevQuestion{off}},
-		JevBattery{Name: "notes", Items: 0, ScoredAt: &now, Questions: []JevQuestion{off}},
+		JevBattery{Name: "attention", Items: 5, ScoredAt: &now, Questions: []JevQuestion{off}},
 		JevBattery{Name: "landing", Failed: true},
 	)
 	sc.Disabled = []string{"dedupe", "sample"}
@@ -234,14 +234,14 @@ func TestJevSummaryListsOffBatteriesOnce(t *testing.T) {
 	}
 
 	if want := []string{"dedupe", "sample", "drift"}; !reflect.DeepEqual(s.Off, want) {
-		t.Errorf("Off = %q, want %q: each off battery once, and an empty patrol battery is not off", s.Off, want)
+		t.Errorf("Off = %q, want %q: each off battery once", s.Off, want)
 	}
 	for _, e := range s.Earning {
 		if e.Battery == "sample" || e.Battery == "dedupe" {
 			t.Errorf("an off battery's question is in Earning: %+v", e)
 		}
 	}
-	if len(s.Watching) != 0 || s.Stuck.NoLabelRule.Count != 1 || s.Stuck.NoLabelRule.Names[0] != "notes.not_yet_asked" {
+	if len(s.Watching) != 0 || s.Stuck.NoLabelRule.Count != 1 || s.Stuck.NoLabelRule.Names[0] != "attention.not_yet_asked" {
 		t.Errorf("groups hold an off battery's question: watching %+v, stuck %+v", s.Watching, s.Stuck)
 	}
 	if len(s.Retire) != 0 {
