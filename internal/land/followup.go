@@ -730,12 +730,12 @@ func followupAcceptance(findings []FollowupCandidate) string {
 const followupCheckMainNote = "Check each finding against origin/main before you start; one already fixed there needs no change, " +
 	"so say so in the commit body and tick its box.\n"
 
-// followupNoChangeNote ends a seat with nothing to change without a commit and
-// without releasing the bead: DEFERRED hands it to another seat, so the seat
-// escalates and ends ESCALATED for the overseer to close. The id is not known
-// when the body is built, so the note names the bead as "this bead".
+// followupNoChangeNote ends a seat with nothing to change without a commit: the
+// seat escalates NO CHANGE NEEDED and ends DEFERRED, and the town closes the bead
+// with its reason. The id is not known when the body is built, so the note names
+// the bead as "this bead".
 const followupNoChangeNote = "If no finding needs a change, change nothing and make no commit: run gt escalate \"NO CHANGE NEEDED this bead: <why, per finding>\", " +
-	"then gt done --status ESCALATED. The overseer closes the bead. Do not use --status DEFERRED, which releases it to another seat.\n"
+	"then gt done --status DEFERRED. The town closes the bead with your reason.\n"
 
 // followupEditsNote is the Constraints sentence naming the files a group's fix
 // edits: the group's key, and its test file for a Go key. A bead titled by one
