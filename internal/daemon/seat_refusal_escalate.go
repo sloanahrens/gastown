@@ -3,7 +3,6 @@ package daemon
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/outbox"
@@ -26,29 +25,42 @@ func (h *patrolScanHost) escalateSeatRefusal(beadID, actor string, issue *beads.
 	return nil
 }
 
+// uncheckedReadAndBuild is the sentence the unchecked-boxes comment carries: the
+// bead changed under the seat, so it reads its task again and ticks each box
+// whose work its branch already holds (gt-yb4nf2).
+const uncheckedReadAndBuild = "The bead changed after your check. Read TASK.md again, build what each box below names if your branch lacks it, then tick it; never tick a box for work that is not there."
+
 // commentUncheckedBoxes comments, as the patrol, each box still unticked on the
-// bead with its tick command: the seat's ticks are not written. A bead already
-// holding this submission's marker (head and submitted_at) gets no second comment.
+// bead with its tick command: the seat's ticks are not written. A bead with no
+// box left unticked gets none, and a bead already holding a comment with this
+// text gets no second one.
 func (h *patrolScanHost) commentUncheckedBoxes(beadID string, issue *beads.Issue, s *outbox.Submission) error {
+	var unticked []beads.AcceptanceItem
+	for _, item := range beads.AcceptanceItems(beads.AcceptanceText(issue)) {
+		if item.Boxed && !item.Checked {
+			unticked = append(unticked, item)
+		}
+	}
+	if len(unticked) == 0 {
+		return nil
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "refused submission head %s\n%s\n", s.Head, uncheckedReadAndBuild)
+	for _, item := range unticked {
+		fmt.Fprintf(&b, "- [ ] %s\n  tick: %s\n", item.Box, uncheckedTickCommand(beadID, item.Box))
+	}
+	text := b.String()
 	bd := h.recoveryBeads()
-	marker := fmt.Sprintf("refused submission %s submitted_at %s", s.Head, s.SubmittedAt.UTC().Format(time.RFC3339))
 	comments, err := bd.Comments(beadID)
 	if err != nil {
 		return fmt.Errorf("reading the comments on %s: %w", beadID, err)
 	}
 	for _, c := range comments {
-		if strings.Contains(c.Text, marker) {
+		if c.Text == text {
 			return nil
 		}
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s, its unchecked boxes are still unticked on the bead:\n", marker)
-	for _, item := range beads.AcceptanceItems(beads.AcceptanceText(issue)) {
-		if item.Boxed && !item.Checked {
-			fmt.Fprintf(&b, "- [ ] %s\n  tick: %s\n", item.Box, uncheckedTickCommand(beadID, item.Box))
-		}
-	}
-	if err := bd.AddCommentAs(beadID, patrolscan.Actor, b.String()); err != nil {
+	if err := bd.AddCommentAs(beadID, patrolscan.Actor, text); err != nil {
 		return fmt.Errorf("commenting the unchecked boxes on %s: %w", beadID, err)
 	}
 	return nil
