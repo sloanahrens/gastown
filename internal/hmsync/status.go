@@ -7,10 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 )
 
-// AlertKey is the attention alert key the hm sync patrol raises when no
-// configured source is fresh.
+// AlertKey is the attention alert key the hm sync patrol raises when any
+// configured source is stale or failing, or when no source is configured.
 const AlertKey = "hmsync:stale"
 
 // Source is one history-man source as `hm status --json` reports it; the
@@ -52,12 +53,15 @@ func ParseStatus(data []byte) ([]Source, error) {
 }
 
 // Evaluate returns the change to apply to the alert: Raise when it is inactive
-// and every configured source is stale or failing, Clear when it is active and
-// any configured source is fresh, and neither otherwise. A status naming no
+// and any configured source is stale or failing, Clear when it is active and
+// every configured source is fresh, and neither otherwise. A status naming no
 // configured source raises whenever the alert is inactive, since nothing is
-// receiving updates, and never clears, since no source can be fresh.
+// receiving updates, and never clears, since no source can be fresh. When any
+// configured source is stale or failing, Detail appends those sources as
+// rig/source in status order, naming at most five and counting the rest.
 func Evaluate(sources []Source, active bool) Verdict {
-	var configured, stale, failing, fresh, down int
+	var configured, stale, failing, fresh int
+	var down []string
 	for _, s := range sources {
 		if !s.Configured {
 			continue
@@ -70,7 +74,7 @@ func Evaluate(sources []Source, active bool) Verdict {
 			failing++
 		}
 		if s.Stale || s.Failing {
-			down++
+			down = append(down, s.Rig+"/"+s.Source)
 			continue
 		}
 		fresh++
@@ -81,14 +85,20 @@ func Evaluate(sources []Source, active bool) Verdict {
 			Detail: "no configured hm source: nothing is syncing",
 		}
 	}
-	v := Verdict{
-		Detail: fmt.Sprintf("%d stale, %d failing, %d fresh of %d configured hm sources",
-			stale, failing, fresh, configured),
+	detail := fmt.Sprintf("%d stale, %d failing, %d fresh of %d configured hm sources",
+		stale, failing, fresh, configured)
+	if len(down) > 0 {
+		named := strings.Join(down[:min(len(down), 5)], ", ")
+		if more := len(down) - 5; more > 0 {
+			named += fmt.Sprintf(", and %d more", more)
+		}
+		detail += ": " + named
 	}
+	v := Verdict{Detail: detail}
 	switch {
-	case !active && down == configured:
+	case !active && len(down) > 0:
 		v.Raise = true
-	case active && fresh > 0:
+	case active && len(down) == 0:
 		v.Clear = true
 	}
 	return v

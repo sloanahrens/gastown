@@ -1,6 +1,7 @@
 package hmsync
 
 import (
+	"fmt"
 	"os"
 	"reflect"
 	"strings"
@@ -100,9 +101,19 @@ func TestEvaluate(t *testing.T) {
 	unconfiguredFresh := Source{Source: "forgejo", Rig: "gamma"}
 
 	const (
-		allDownDetail  = "2 stale, 2 failing, 0 fresh of 3 configured hm sources"
+		allDownDetail  = "2 stale, 2 failing, 0 fresh of 3 configured hm sources: alpha/github, beta/gitlab, gamma/forgejo"
 		noSourceDetail = "no configured hm source: nothing is syncing"
 	)
+
+	sevenDown := make([]Source, 0, 7)
+	for i := 1; i <= 7; i++ {
+		sevenDown = append(sevenDown, Source{
+			Source:     "github",
+			Rig:        fmt.Sprintf("rig%d", i),
+			Configured: true,
+			Stale:      true,
+		})
+	}
 
 	for name, tc := range map[string]struct {
 		sources []Source
@@ -118,18 +129,28 @@ func TestEvaluate(t *testing.T) {
 			active:  true,
 			want:    Verdict{Detail: allDownDetail},
 		},
-		"one fresh source clears an active alert": {
+		"one failing source among fresh ones raises": {
+			sources: []Source{fresh, failing},
+			want:    Verdict{Raise: true, Detail: "0 stale, 1 failing, 1 fresh of 2 configured hm sources: beta/gitlab"},
+		},
+		"an active alert stays open while one configured source is down": {
 			sources: []Source{stale, fresh},
 			active:  true,
-			want:    Verdict{Clear: true, Detail: "1 stale, 0 failing, 1 fresh of 2 configured hm sources"},
+			want:    Verdict{Detail: "1 stale, 0 failing, 1 fresh of 2 configured hm sources: alpha/github"},
 		},
-		"a fresh source leaves an inactive alert alone": {
-			sources: []Source{stale, fresh},
-			want:    Verdict{Detail: "1 stale, 0 failing, 1 fresh of 2 configured hm sources"},
+		"an active alert clears when every configured source is fresh": {
+			sources: []Source{fresh},
+			active:  true,
+			want:    Verdict{Clear: true, Detail: "0 stale, 0 failing, 1 fresh of 1 configured hm sources"},
 		},
 		"clearing an inactive alert is false": {
 			sources: []Source{fresh},
 			want:    Verdict{Detail: "0 stale, 0 failing, 1 fresh of 1 configured hm sources"},
+		},
+		"seven down sources name five and count the rest": {
+			sources: sevenDown,
+			want: Verdict{Raise: true, Detail: "7 stale, 0 failing, 0 fresh of 7 configured hm sources: " +
+				"rig1/github, rig2/github, rig3/github, rig4/github, rig5/github, and 2 more"},
 		},
 		"unconfigured sources are ignored": {
 			sources: []Source{unconfiguredStale, unconfiguredFailing, fresh},
@@ -138,7 +159,7 @@ func TestEvaluate(t *testing.T) {
 		"an unconfigured fresh source does not clear": {
 			sources: []Source{unconfiguredFresh, stale},
 			active:  true,
-			want:    Verdict{Detail: "1 stale, 0 failing, 0 fresh of 1 configured hm sources"},
+			want:    Verdict{Detail: "1 stale, 0 failing, 0 fresh of 1 configured hm sources: alpha/github"},
 		},
 		"no configured source raises": {
 			sources: []Source{unconfiguredStale, unconfiguredFailing},
