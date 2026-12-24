@@ -825,11 +825,9 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 	}
 	lander.Candidate = d.jevFailcauseCandidate(rigName, candidate)
 	lander.Merger = merger
-	// The follow-up feed files beads nobody is waiting on, so it runs only for
-	// a rig whose own settings turn it on (gt-s01pn). Its budget is read before
-	// that gate: an unloadable settings file must not read as the feed's default
-	// share, so its error is escalated and the gate below leaves the feed off
-	// (gt-sgy4a9).
+	// The follow-up feed files beads nobody is waiting on (gt-s01pn). Its budget
+	// is read first: an unloadable settings file must not read as the default
+	// share, so its error is escalated and the feed stays unwired (gt-sgy4a9).
 	budget, budgetErr := rigFollowupBudgetPercent(rigPath)
 	if budgetErr != nil {
 		// A dropped alert is recorded on the escalation_dropped feed; the wiring has no next action.
@@ -837,15 +835,25 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 			fmt.Sprintf("rig %s: followup_budget_percent is unknown, so its feed is off: %s does not load: %v",
 				rigName, config.RigSettingsPath(rigPath), budgetErr))
 	}
-	if rigFollowupsEnabled(rigPath) {
+	if budgetErr == nil {
+		// Wired on or off: FollowupSwitch rereads landing.followups at each landing.
+		sw := &followupSwitch{rigPath: rigPath}
+		var switchErr error
+		sw.last, switchErr = rigFollowupsEnabled(rigPath)
+		if switchErr != nil {
+			d.logger.Printf("landing_worker: %s: landing.followups did not read at start: %v", rigName, switchErr)
+		}
 		lander.Followups = followupBeads{client: bd}
+		lander.FollowupSwitch = sw.read
 		lander.FollowupBackpressure = rigFollowupBackpressure(rigPath)
 		lander.FollowupBudgetPercent = budget
 		// The backpressure holds findings back silently otherwise, so the day
 		// it does, the loss reaches a human as a low attention item (gt-4ty22).
 		lander.FollowupAlert = d.followupBackpressureAlert(rigName)
-		d.logger.Printf("landing_worker: %s: om follow-up feed on (landing.followups; %d open %s beads stop it)",
-			rigName, land.FollowupBackpressureOrDefault(lander.FollowupBackpressure), land.FollowUpLabel)
+		if sw.last {
+			d.logger.Printf("landing_worker: %s: om follow-up feed on (landing.followups; %d open %s beads stop it)",
+				rigName, land.FollowupBackpressureOrDefault(lander.FollowupBackpressure), land.FollowUpLabel)
+		}
 	}
 	// Every use of an accepted risk reaches the overseer, whether or not the
 	// follow-up feed is on (gt-tvhg8).
@@ -1746,13 +1754,39 @@ func (d *Daemon) newPostLandRunner(rigName, rigPath string, w postLandWiring) *l
 // rigFollowupsEnabled is landing.followups from the rig's own
 // settings/config.json only, for the reason rigPostLandCommand reads its file:
 // the feed files beads, so which rig feeds is the operator's call and never
-// merged repo content's (gt-s01pn).
-func rigFollowupsEnabled(rigPath string) bool {
+// merged repo content's (gt-s01pn). A missing file is off with no error.
+func rigFollowupsEnabled(rigPath string) (bool, error) {
 	settings, err := config.LoadRigSettings(config.RigSettingsPath(rigPath))
-	if err != nil || settings == nil || settings.Landing == nil {
-		return false
+	if errors.Is(err, config.ErrNotFound) {
+		return false, nil
 	}
-	return settings.Landing.Followups
+	if err != nil {
+		return false, fmt.Errorf("reading landing.followups: %w", err)
+	}
+	if settings == nil || settings.Landing == nil {
+		return false, nil
+	}
+	return settings.Landing.Followups, nil
+}
+
+// followupSwitch is landing.followups as the feed reads it at each landing. A
+// failed read returns the last value read, so it never turns an off feed on.
+type followupSwitch struct {
+	rigPath string
+	mu      sync.Mutex
+	last    bool
+}
+
+// read is the land.Lander's FollowupSwitch and is safe for concurrent calls.
+func (s *followupSwitch) read() (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	on, err := rigFollowupsEnabled(s.rigPath)
+	if err != nil {
+		return s.last, err
+	}
+	s.last = on
+	return on, nil
 }
 
 // rigFollowupBackpressure is merge_queue.followup_backpressure from the rig's
