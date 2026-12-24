@@ -283,9 +283,7 @@ func landSeatStatsReportFrom(findTown func() (string, error), out io.Writer, now
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "seat stats: %s to %s\n", report.FirstWeek, report.LastWeek)
-	if err := writeLandSeatStatsTable(&b, report.Seats); err != nil {
-		return err
-	}
+	_ = writeLandSeatStatsTable(&b, report.Seats) // a strings.Builder write never fails
 	if notes := landSizeStatsCountNotes(report); len(notes) > 0 {
 		fmt.Fprintf(&b, "\n%s\n", strings.Join(notes, "\n"))
 	}
