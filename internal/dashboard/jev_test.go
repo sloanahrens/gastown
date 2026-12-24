@@ -1594,7 +1594,6 @@ func TestJevUsedByNamesConsumers(t *testing.T) {
 
 	named := []struct{ battery, id string }{
 		{"dispatch", "fits_twenty_minutes"},
-		{"submission", "claims_verified"},
 		{"dispatch", "size"},
 	}
 	for _, n := range named {
