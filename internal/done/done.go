@@ -1530,12 +1530,6 @@ func submitForLanding(r *doneRun) error {
 		return err
 	}
 
-	// Jev's claims_verified flag shows the polecat its own risk before the
-	// rebase and the gate. It never blocks the submission (gt-b9j3o.11).
-	if g, ok := repo.(claimsGit); ok && r.deps.claims != nil {
-		showClaimsFlags(context.Background(), os.Stdout, os.Stderr, g, r.deps.claims, sub.sourceIssue, baseRef)
-	}
-
 	if err := rebaseOntoTarget(repo, baseRef); err != nil {
 		return err
 	}

@@ -272,7 +272,6 @@ var jevUsedBy = map[string]string{
 	"attention.needs_human":        "gt attention and dashboard queue order",
 	"landing.risk":                 "risk-path order",
 	"dispatch.fits_twenty_minutes": "the metrics landings table's jev_fits20 column (internal/metrics/tables.go)",
-	"submission.claims_verified":   "the gt done claims flag (internal/done/claims_battery.go)",
 	"dispatch.size":                "the metrics landings table's jev_size column (internal/metrics/tables.go)",
 }
 

@@ -1594,7 +1594,6 @@ func TestJevUsedByNamesConsumers(t *testing.T) {
 
 	named := []struct{ battery, id string }{
 		{"dispatch", "fits_twenty_minutes"},
-		{"submission", "claims_verified"},
 		{"dispatch", "size"},
 	}
 	for _, n := range named {
@@ -1613,6 +1612,9 @@ func TestJevUsedByNamesConsumers(t *testing.T) {
 
 	if got := jevEarningOf("dispatch", JevQuestion{ID: "lands_first_try", Verdict: "earning"}).UsedBy; got != "none" {
 		t.Errorf("a question no entry names reads used by %q, want none", got)
+	}
+	if got := jevEarningOf("submission", JevQuestion{ID: "claims_verified", Verdict: "earning"}).UsedBy; got != "none" {
+		t.Errorf("claims_verified was removed from gt done and reads used by %q, want none", got)
 	}
 
 	file := regexp.MustCompile(`internal/[A-Za-z0-9_/]+\.go`)
