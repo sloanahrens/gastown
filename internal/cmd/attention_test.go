@@ -14,7 +14,6 @@ import (
 
 	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/constants"
-	jevattention "github.com/steveyegge/gastown/internal/jev/attention"
 )
 
 // attentionTown is a fixture town root the workspace resolver accepts.
@@ -60,7 +59,7 @@ func writeAttentionLines(t *testing.T, town string, lines []attentionAnswer) {
 	for i, l := range lines {
 		out[i] = l.line()
 	}
-	appendJSONLines(t, jevattention.LogPath(town), out)
+	appendJSONLines(t, filepath.Join(town, constants.DirRuntime, "jev", "attention.jsonl"), out)
 }
 
 // appendJSONLines appends one JSON line per value to path, creating the log's
@@ -239,7 +238,7 @@ func TestDashboardPublishedQueueIgnoresJevAnswers(t *testing.T) {
 		logPath func(string) string
 		content string
 	}{
-		{"needs_human answers", jevattention.LogPath,
+		{"needs_human answers", func(town string) string { return filepath.Join(town, constants.DirRuntime, "jev", "attention.jsonl") },
 			raw(map[string]any{"key": "slot:gastown", "first_seen": events[0].TS, "answers": map[string]any{"needs_human": 0.1}}) +
 				raw(map[string]any{"key": "bd-slow:gastown", "first_seen": events[2].TS, "answers": map[string]any{"needs_human": 0.9}})},
 		{"landing risk answers", func(town string) string { return filepath.Join(town, constants.DirRuntime, "jev", "landing.jsonl") },
@@ -727,9 +726,8 @@ func TestAttentionAckHelpNamesTheRequiredFlag(t *testing.T) {
 	}
 }
 
-// The jev-replay subcommand is retired (gt-3ey5j): the attention battery and
-// its scorecard adapter replaced the three-way triage it replayed, so
-// `gt attention jev-replay` is an unknown command.
+// The jev-replay subcommand is retired (gt-3ey5j): `gt attention jev-replay`
+// is an unknown command.
 func TestAttentionJevReplayIsRetired(t *testing.T) {
 	t.Parallel()
 	for _, c := range attentionCmd.Commands() {

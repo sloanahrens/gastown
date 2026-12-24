@@ -1216,7 +1216,7 @@ func execSpend(ctx context.Context, argv []string) ([]byte, error) {
 const defaultJevSpendCmd = "gt jev spend --json --hours 24"
 
 // defaultJevUSDPerBillionTokens is --jev-usd-per-billion-tokens's default, the
-// $42 per billion the Jev attention design prices a call at.
+// $42 per billion the Jev experiments price a call at.
 const defaultJevUSDPerBillionTokens = 42
 
 // jevSpendArgv turns --jev-spend-cmd into the argv the dashboard runs: the

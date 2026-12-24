@@ -34,12 +34,11 @@ func TestLandedAcceptsLandedOnReason(t *testing.T) {
 	}
 }
 
-// ClosingVerdict is the one reading of a close reason: the stale pass, the
-// scorecard's stale and dispatch batteries and the attention battery all take
-// what it says, so a reason cannot be landed to one of them and superseded to
-// another. A person's wording is matched whatever its case, and the reason's
-// first line decides: detail under it can quote a landing record without
-// making the bead landed.
+// ClosingVerdict is the one reading of a close reason: the stale pass and the
+// scorecard's stale and dispatch batteries all take what it says, so a reason
+// cannot be landed to one of them and superseded to another. A person's wording
+// is matched whatever its case, and the reason's first line decides: detail
+// under it can quote a landing record without making the bead landed.
 func TestClosingVerdict(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

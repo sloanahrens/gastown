@@ -48,7 +48,7 @@ func jevScorecardTestCache(t *testing.T, town string, scoredAt time.Time) {
 	doc := scorecard.CacheDoc{
 		ScoredAt:  scoredAt,
 		Since:     "7d",
-		Batteries: []scorecard.BatteryBlock{{Name: scorecard.AttentionBattery, ScoredAt: scoredAt}},
+		Batteries: []scorecard.BatteryBlock{{Name: scorecard.ProgressBattery, ScoredAt: scoredAt}},
 	}
 	if err := (scorecard.Cache{}).Write(scorecard.CachePath(town), doc); err != nil {
 		t.Fatalf("writing the scorecard cache: %v", err)
@@ -93,7 +93,7 @@ func TestJevScorecardPatrolIsOptIn(t *testing.T) {
 		t.Error("jev_scorecard must be off when daemon.json does not mention it")
 	}
 	off := &DaemonPatrolConfig{Patrols: &PatrolsConfig{
-		JevScorecard: &JevScorecardConfig{Enabled: false, Batteries: []string{scorecard.AttentionBattery}},
+		JevScorecard: &JevScorecardConfig{Enabled: false, Batteries: []string{scorecard.ProgressBattery}},
 	}}
 	if IsPatrolEnabled(off, "jev_scorecard") {
 		t.Error("an explicit enabled=false must keep jev_scorecard off")
@@ -144,7 +144,7 @@ func TestJevScorecardPatrolConfigDecodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := `{"type":"daemon-patrol-config","version":1,"patrols":{"jev_scorecard":{` +
-		`"enabled":true,"hour":"03:15","interval":"12h","batteries":["attention"]}}}`
+		`"enabled":true,"hour":"03:15","interval":"12h","batteries":["progress"]}}}`
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -157,8 +157,8 @@ func TestJevScorecardPatrolConfigDecodes(t *testing.T) {
 	if c == nil || !c.Enabled || c.Hour != "03:15" || c.IntervalStr != "12h" {
 		t.Fatalf("jev_scorecard = %+v, want enabled at 03:15 every 12h", c)
 	}
-	if got := c.BatteriesValue(); len(got) != 1 || got[0] != scorecard.AttentionBattery {
-		t.Errorf("batteries = %v, want [%s]", got, scorecard.AttentionBattery)
+	if got := c.BatteriesValue(); len(got) != 1 || got[0] != scorecard.ProgressBattery {
+		t.Errorf("batteries = %v, want [%s]", got, scorecard.ProgressBattery)
 	}
 }
 
@@ -174,7 +174,7 @@ func TestJevScorecardPatrolConfigLoadsWithARetiredBattery(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := `{"type":"daemon-patrol-config","version":1,"patrols":{"jev_scorecard":{` +
-		`"enabled":true,"batteries":["attention","retired_battery"]}}}`
+		`"enabled":true,"batteries":["progress","retired_battery"]}}}`
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func TestJevScorecardPatrolRunsAtTheHourOnceADay(t *testing.T) {
 	start := monday.Add(3 * time.Hour)
 	logs := &bytes.Buffer{}
 	runner := &jevScorecardTestRunner{}
-	d, clk := jevScorecardTestDaemon(t, start, jevScorecardEnabled(scorecard.AttentionBattery), runner, logs)
+	d, clk := jevScorecardTestDaemon(t, start, jevScorecardEnabled(scorecard.ProgressBattery), runner, logs)
 	jevScorecardTestCache(t, d.config.TownRoot, lastRun)
 	runner.onSuccess = func() { jevScorecardTestCache(t, d.config.TownRoot, clk.Now()) }
 	if err := savePatrolLastRun(d.config.TownRoot, "jev_scorecard", lastRun); err != nil {
@@ -253,7 +253,7 @@ func TestJevScorecardPatrolAtStartLeavesAFreshCacheAlone(t *testing.T) {
 	start := time.Date(2026, 11, 2, 10, 0, 0, 0, jevScorecardTestZone)
 	logs := &bytes.Buffer{}
 	runner := &jevScorecardTestRunner{}
-	d, clk := jevScorecardTestDaemon(t, start, jevScorecardEnabled(scorecard.AttentionBattery), runner, logs)
+	d, clk := jevScorecardTestDaemon(t, start, jevScorecardEnabled(scorecard.ProgressBattery), runner, logs)
 	jevScorecardTestCache(t, d.config.TownRoot, start.Add(-23*time.Hour))
 
 	d.triggerJevScorecard()
@@ -277,7 +277,7 @@ func TestJevScorecardPatrolAtStartIgnoresAHourThatPassedWhileDown(t *testing.T) 
 	start := sunday.Add(24*time.Hour + 10*time.Hour)    // Monday 10:00
 	logs := &bytes.Buffer{}
 	runner := &jevScorecardTestRunner{}
-	d, _ := jevScorecardTestDaemon(t, start, jevScorecardEnabled(scorecard.AttentionBattery), runner, logs)
+	d, _ := jevScorecardTestDaemon(t, start, jevScorecardEnabled(scorecard.ProgressBattery), runner, logs)
 	jevScorecardTestCache(t, d.config.TownRoot, start.Add(-time.Hour)) // a fresh cache from 09:00
 	if err := savePatrolLastRun(d.config.TownRoot, "jev_scorecard", lastRun); err != nil {
 		t.Fatal(err)
@@ -297,7 +297,7 @@ func TestJevScorecardPatrolAtStartRefreshesAStaleCache(t *testing.T) {
 	start := time.Date(2026, 11, 2, 10, 0, 0, 0, jevScorecardTestZone)
 	logs := &bytes.Buffer{}
 	runner := &jevScorecardTestRunner{}
-	d, _ := jevScorecardTestDaemon(t, start, jevScorecardEnabled(scorecard.AttentionBattery), runner, logs)
+	d, _ := jevScorecardTestDaemon(t, start, jevScorecardEnabled(scorecard.ProgressBattery), runner, logs)
 	jevScorecardTestCache(t, d.config.TownRoot, start.Add(-25*time.Hour))
 
 	d.triggerJevScorecard()
@@ -317,7 +317,7 @@ func TestJevScorecardPatrolRefreshesWhenTheCacheIsMissing(t *testing.T) {
 	start := time.Date(2026, 11, 2, 10, 0, 0, 0, jevScorecardTestZone)
 	logs := &bytes.Buffer{}
 	runner := &jevScorecardTestRunner{}
-	d, _ := jevScorecardTestDaemon(t, start, jevScorecardEnabled(scorecard.AttentionBattery), runner, logs)
+	d, _ := jevScorecardTestDaemon(t, start, jevScorecardEnabled(scorecard.ProgressBattery), runner, logs)
 
 	d.triggerJevScorecard()
 
@@ -334,7 +334,7 @@ func TestJevScorecardPatrolSkipsATickWhileARefreshRuns(t *testing.T) {
 	start := time.Date(2026, 11, 2, 10, 0, 0, 0, jevScorecardTestZone)
 	logs := &bytes.Buffer{}
 	runner := &jevScorecardTestRunner{}
-	d, clk := jevScorecardTestDaemon(t, start, jevScorecardEnabled(scorecard.AttentionBattery), runner, logs)
+	d, clk := jevScorecardTestDaemon(t, start, jevScorecardEnabled(scorecard.ProgressBattery), runner, logs)
 	jevScorecardTestCache(t, d.config.TownRoot, start.Add(-25*time.Hour))
 	d.jevScorecardRunning.Store(true) // a refresh that started on an earlier tick
 
@@ -367,8 +367,8 @@ func TestJevScorecardPatrolAFailedRefreshIsLoggedOnce(t *testing.T) {
 	monday := time.Date(2026, 11, 2, 0, 0, 0, 0, jevScorecardTestZone)
 	start := monday.Add(3 * time.Hour)
 	logs := &bytes.Buffer{}
-	runner := &jevScorecardTestRunner{err: errors.New("scoring failed for attention")}
-	d, clk := jevScorecardTestDaemon(t, start, jevScorecardEnabled(scorecard.AttentionBattery), runner, logs)
+	runner := &jevScorecardTestRunner{err: errors.New("scoring failed for progress")}
+	d, clk := jevScorecardTestDaemon(t, start, jevScorecardEnabled(scorecard.ProgressBattery), runner, logs)
 	jevScorecardTestCache(t, d.config.TownRoot, start.Add(-25*time.Hour))
 
 	d.triggerJevScorecard()
@@ -428,7 +428,7 @@ func TestJevScorecardPatrolUnknownBatteryIsRefused(t *testing.T) {
 	start := time.Date(2026, 11, 2, 10, 0, 0, 0, jevScorecardTestZone)
 	logs := &bytes.Buffer{}
 	runner := &jevScorecardTestRunner{}
-	d, _ := jevScorecardTestDaemon(t, start, jevScorecardEnabled("attention", "retired_battery"), runner, logs)
+	d, _ := jevScorecardTestDaemon(t, start, jevScorecardEnabled("progress", "retired_battery"), runner, logs)
 	jevScorecardTestCache(t, d.config.TownRoot, start.Add(-25*time.Hour))
 
 	if _, err := jevScorecardSettingsOf(d.patrolConfig); err == nil || !strings.Contains(err.Error(), `"retired_battery"`) {
@@ -453,7 +453,7 @@ func TestJevScorecardPatrolAFailedRefreshOverACorruptCacheNamesTheRemedy(t *test
 	start := time.Date(2026, 11, 2, 10, 0, 0, 0, jevScorecardTestZone)
 	logs := &bytes.Buffer{}
 	runner := &jevScorecardTestRunner{err: errors.New("exit status 1")}
-	d, _ := jevScorecardTestDaemon(t, start, jevScorecardEnabled(scorecard.AttentionBattery), runner, logs)
+	d, _ := jevScorecardTestDaemon(t, start, jevScorecardEnabled(scorecard.ProgressBattery), runner, logs)
 	path := scorecard.CachePath(d.config.TownRoot)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
@@ -484,7 +484,7 @@ func TestJevScorecardPatrolATimedOutRefreshIsADistinctOutcome(t *testing.T) {
 	start := time.Date(2026, 11, 2, 10, 0, 0, 0, jevScorecardTestZone)
 	logs := &bytes.Buffer{}
 	runner := &jevScorecardTestRunner{err: fmt.Errorf("gt jev scorecard --refresh: %w", context.DeadlineExceeded)}
-	d, clk := jevScorecardTestDaemon(t, start, jevScorecardEnabled(scorecard.AttentionBattery), runner, logs)
+	d, clk := jevScorecardTestDaemon(t, start, jevScorecardEnabled(scorecard.ProgressBattery), runner, logs)
 	jevScorecardTestCache(t, d.config.TownRoot, start.Add(-25*time.Hour))
 
 	d.triggerJevScorecard()
@@ -610,7 +610,7 @@ func TestJevScorecardPatrolADeadlineKilledRefreshIsATimeout(t *testing.T) {
 		logger:             log.New(logs, "", 0),
 		clock:              clockwork.NewFakeClockAt(start),
 		gtPath:             "/nonexistent/gt",
-		patrolConfig:       &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevScorecard: jevScorecardEnabled(scorecard.AttentionBattery)}},
+		patrolConfig:       &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevScorecard: jevScorecardEnabled(scorecard.ProgressBattery)}},
 		jevScorecardBudget: time.Nanosecond,
 		jevScorecardSeams: jevScorecardSeams{
 			loc:      func() *time.Location { return jevScorecardTestZone },
@@ -677,7 +677,7 @@ func testJevScorecardPatrolDefaultDispatchReturnsBeforeTheRefresh(t *testing.T) 
 		config:       &Config{TownRoot: t.TempDir()},
 		logger:       log.New(logs, "", 0),
 		clock:        clockwork.NewFakeClockAt(start),
-		patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevScorecard: jevScorecardEnabled(scorecard.AttentionBattery)}},
+		patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevScorecard: jevScorecardEnabled(scorecard.ProgressBattery)}},
 		jevScorecardSeams: jevScorecardSeams{
 			loc: func() *time.Location { return jevScorecardTestZone },
 			refresh: func(context.Context, string) error {
@@ -719,7 +719,7 @@ func TestPatrolGuardJevScorecardSurvivesAPanic(t *testing.T) {
 			config:       &Config{TownRoot: t.TempDir()},
 			logger:       discardLogger,
 			clock:        clockwork.NewFakeClockAt(start),
-			patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevScorecard: jevScorecardEnabled(scorecard.AttentionBattery)}},
+			patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevScorecard: jevScorecardEnabled(scorecard.ProgressBattery)}},
 			jevScorecardSeams: jevScorecardSeams{
 				loc: func() *time.Location { return jevScorecardTestZone },
 				refresh: func(context.Context, string) error {

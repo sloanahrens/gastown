@@ -46,9 +46,8 @@ const (
 var closeLandedOnLower = strings.ToLower(closeLandedOn)
 
 // Verdict is what a closed bead's close reason says about the bead. The stale
-// pass, the scorecard's stale and dispatch batteries and the attention
-// battery's mechanism labeling all read a reason through ClosingVerdict, so
-// they cannot disagree about the same bead.
+// pass and the scorecard's stale and dispatch batteries all read a reason
+// through ClosingVerdict, so they cannot disagree about the same bead.
 type Verdict int
 
 const (

@@ -264,7 +264,6 @@ var jevPatrolBatteries = map[string]bool{}
 // jevUsedBy names what reads a question's answer, keyed battery.question. A
 // question not named here is read by none.
 var jevUsedBy = map[string]string{
-	"attention.needs_human":        "gt attention and dashboard queue order",
 	"dispatch.fits_twenty_minutes": "the metrics landings table's jev_fits20 column (internal/metrics/tables.go)",
 	"dispatch.size":                "the metrics landings table's jev_size column (internal/metrics/tables.go)",
 }
