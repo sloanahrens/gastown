@@ -78,12 +78,12 @@ VALUES ($1, $2, $3, $4, $5, $6, (SELECT jsonb_build_object('status', status) FRO
 	return nil
 }
 
-// writeLockKey is the transaction advisory lock every write takes first, so
+// WriteLockKey is the transaction advisory lock every write takes first, so
 // tracker.events seq order is commit order.
-const writeLockKey int64 = 7261002
+const WriteLockKey int64 = 7261002
 
 // inTx runs fn in a transaction: committed when fn returns nil, rolled back
-// otherwise. It takes writeLockKey first, before any other lock, so event seq
+// otherwise. It takes WriteLockKey first, before any other lock, so event seq
 // order is commit order. The rollback uses a context that outlives ctx's
 // cancellation so a canceled request does not leave the transaction open.
 func (p *Postgres) inTx(ctx context.Context, fn func(tx pgx.Tx) error) error {
@@ -91,7 +91,7 @@ func (p *Postgres) inTx(ctx context.Context, fn func(tx pgx.Tx) error) error {
 	if err != nil {
 		return fmt.Errorf("store: begin: %w", err)
 	}
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", writeLockKey); err != nil {
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", WriteLockKey); err != nil {
 		_ = tx.Rollback(context.WithoutCancel(ctx))
 		return fmt.Errorf("store: lock writes: %w", err)
 	}

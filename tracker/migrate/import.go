@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/steveyegge/gastown/tracker/api"
+	"github.com/steveyegge/gastown/tracker/store"
 )
 
 // Options tunes Import.
@@ -55,6 +56,12 @@ func Import(ctx context.Context, pool *pgxpool.Pool, ds *Dataset, opt Options) (
 		return rep, fmt.Errorf("migrate: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	// Take the store's write lock first so the events copied here get seq
+	// values in commit order; a writer committing during the import cannot
+	// make a feed reader skip the import's rows.
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", store.WriteLockKey); err != nil {
+		return Report{}, fmt.Errorf("migrate: lock writes: %w", err)
+	}
 	if err := importAll(ctx, tx, ds, opt, &rep); err != nil {
 		return Report{}, err
 	}
