@@ -165,6 +165,10 @@ const (
 	// against an incomplete list (gt-l5ysx3).
 	RuleDeployPairInputListGap = "deploy.pair_input_list_gap"
 
+	// RuleDeployPairUpstreamWarn is the upstream-warn rule: the recovery source
+	// of docker-mirror did not check out in the last images build (gt-89sxw5).
+	RuleDeployPairUpstreamWarn = "deploy.pair_upstream_warn"
+
 	// RuleDeployPairSkew is the skewed-pair rule: the bd commit a green
 	// commit's deploy image pins carries a schema level the live database does
 	// not, so the roll would start a daemon its handshake refuses (gt-qnjuqp).
@@ -507,6 +511,9 @@ var ruleFlags = map[string]RuleFlags{
 	// The input list missing imported directories is worth a look, not a wake:
 	// no roll is blocked and the item names the file to update (gt-l5ysx3).
 	RuleDeployPairInputListGap: flagsInfo,
+	// A recovery source that did not check out is worth a look, not a wake: no
+	// roll is blocked (gt-89sxw5).
+	RuleDeployPairUpstreamWarn: flagsInfo,
 	// A skewed pair cannot roll and nothing retries it by itself: the overseer
 	// is woken to move the bd pin or run the migration (gt-qnjuqp).
 	RuleDeployPairSkew: flagsWake,
@@ -794,6 +801,7 @@ var kindRules = map[Kind]string{
 	KindDeployPairRefused:             RuleDeployPairRefused,
 	KindDeployPairGoListDegraded:      RuleDeployPairGoListDegraded,
 	KindDeployPairInputListGap:        RuleDeployPairInputListGap,
+	KindDeployPairUpstreamWarn:        RuleDeployPairUpstreamWarn,
 	KindDeployPairSkew:                RuleDeployPairSkew,
 	KindImagesFailed:                  RuleImagesFailed,
 	KindImagesUnknown:                 RuleImagesUnknown,

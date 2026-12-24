@@ -33,6 +33,7 @@ func TestPreRollGuardDeployPairKindsResolveToTheirRulesAndOverseer(t *testing.T)
 		{"refused", KindDeployPairRefused, RuleDeployPairRefused, true, HandledOperatorAction, OwnerOverseer},
 		{"golist degraded", KindDeployPairGoListDegraded, RuleDeployPairGoListDegraded, false, HandledInfo, OwnerOverseer},
 		{"input list gap", KindDeployPairInputListGap, RuleDeployPairInputListGap, false, HandledInfo, OwnerOverseer},
+		{"upstream warn", KindDeployPairUpstreamWarn, RuleDeployPairUpstreamWarn, false, HandledInfo, OwnerOverseer},
 	} {
 		it := Item{Kind: tc.kind, Key: string(tc.kind) + ":gastown:0123456789ab"}
 		rule := RuleFor(it)

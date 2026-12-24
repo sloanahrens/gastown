@@ -164,6 +164,10 @@ var ruleOwners = map[string]Owner{
 	// update: the item names the file, and the overseer fixes it before a
 	// person is woken (gt-l5ysx3).
 	RuleDeployPairInputListGap: OwnerOverseer,
+	// The recovery source of docker-mirror missing a checkout is the town's own
+	// image build input to fix, which the overseer does before a person is
+	// woken (gt-89sxw5).
+	RuleDeployPairUpstreamWarn: OwnerOverseer,
 	// A pair whose bd schema level the database does not carry is the town's own
 	// pin or migration to fix: the overseer acts on it before a person is woken
 	// (gt-qnjuqp).
