@@ -13,10 +13,9 @@ import (
 const revertWindowSlack = 24 * time.Hour
 
 // CommitsSinceCut counts the commits reachable from target whose committer time
-// is no older than the branch's cut less revertWindowSlack. The cut is the
-// earlier of mergeBase's committer time and the oldest committer time among the
-// commits of target..head, so the window covers the branch wherever its own
-// history says it was cut.
+// is no older than the branch's cut less revertWindowSlack.
+// The cut is the earlier of mergeBase's committer time and the oldest committer
+// time in target..head.
 func (g *Git) CommitsSinceCut(target, head, mergeBase string) (int, error) {
 	cut, err := g.CommitTime(mergeBase)
 	if err != nil {

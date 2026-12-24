@@ -2,6 +2,7 @@ package done
 
 import (
 	"errors"
+	"io"
 	"os"
 	"slices"
 	"strings"
@@ -54,7 +55,7 @@ func TestRelandedMergesAcceptsARevertOfTheBeadMergedOnTheTarget(t *testing.T) {
 	os.Stdout = f                      //testpolicy:allow no-global-swap — the re-landing line is printed to the process's os.Stdout
 	defer func() { os.Stdout = old }() //testpolicy:allow no-global-swap — restores stdout for later tests
 
-	got, reportErr := revertedMergesReport(g, detected(relandReport(), nil), "origin/main", revertWaiver{bead: relandBead})
+	got, reportErr := revertedMergesReport(io.Discard, g, detected(relandReport(), nil), "origin/main", revertWaiver{bead: relandBead})
 	if closeErr := f.Close(); closeErr != nil {
 		t.Fatalf("close stdout: %v", closeErr)
 	}
@@ -104,7 +105,7 @@ func TestRelandedMergesKeepsWhatIsNotARevertOfTheBeadMergedOnTheTarget(t *testin
 			t.Parallel()
 			g := relandFake(tc.subject, tc.ancestors)
 			g.ancestorErr = tc.ancestorErr
-			if _, err := revertedMergesReport(g, detected(relandReport(), nil), "origin/main", revertWaiver{bead: tc.bead}); err == nil {
+			if _, err := revertedMergesReport(io.Discard, g, detected(relandReport(), nil), "origin/main", revertWaiver{bead: tc.bead}); err == nil {
 				t.Errorf("%s: accepted, want refused", tc.name)
 			}
 			if !slices.Equal(g.ancestorCalls, tc.wantCalls) {
@@ -119,7 +120,7 @@ func TestRelandedMergesKeepsWhatIsNotARevertOfTheBeadMergedOnTheTarget(t *testin
 func TestRelandedMergesAcceptsGitsOwnRevertSubject(t *testing.T) {
 	t.Parallel()
 	g := relandFake(`Revert "update: trackerd move (gt-ohe0hs)"`, map[string]bool{relandCommit: true})
-	got, err := revertedMergesReport(g, detected(relandReport(), nil), "origin/main", revertWaiver{bead: relandBead})
+	got, err := revertedMergesReport(io.Discard, g, detected(relandReport(), nil), "origin/main", revertWaiver{bead: relandBead})
 	if err != nil || len(got.Reverted) != 0 {
 		t.Errorf("git's own revert subject: refused or still listed: err=%v, reverted=%d", err, len(got.Reverted))
 	}
@@ -140,7 +141,7 @@ func TestRelandedMergesRefusesOnlyTheEntriesNotRelanded(t *testing.T) {
 		{Commit: "bbbbbbbbbbbb", Paths: []string{"trackerd.go"}},
 		{Commit: "aaaaaaaaaaaa", Paths: []string{"keep.txt"}},
 	}}
-	_, err := revertedMergesReport(g, detected(report, nil), "origin/main", revertWaiver{bead: relandBead})
+	_, err := revertedMergesReport(io.Discard, g, detected(report, nil), "origin/main", revertWaiver{bead: relandBead})
 	if err == nil {
 		t.Fatal("a branch that also undoes other merged work was accepted")
 	}

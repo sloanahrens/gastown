@@ -35,7 +35,7 @@ func fileModeRevertCheck(g revertReportGit, detect func() (git.RevertReport, err
 	if err != nil {
 		return err
 	}
-	if _, err := revertedMergesReport(g, detect, baseRef, waive); err != nil {
+	if _, err := revertedMergesReport(os.Stderr, g, detect, baseRef, waive); err != nil {
 		return fmt.Errorf("%w\nIf the task asks for this deletion, gt escalate: the bead's description must name every deleted path.\n"+
 			"If the bead was changed to allow this after your session started, run gt done --allow-reverts.", err)
 	}
