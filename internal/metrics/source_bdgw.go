@@ -14,11 +14,12 @@ import (
 // The bdgw group: how near the bd gateway came to its slot cap in the last hour,
 // and how many calls it refused. The daemon appends a row per closed window to
 // <town>/.runtime/metrics/bdgw/<UTC date>.jsonl. refused counts from the
-// gateway's start, so a fall is a restart and the new value counts from zero.
+// gateway's start, so a fall in window_seq or refused is a restart and the new
+// value counts from zero.
 //
 //	bdgw_slot_peak_1h   the largest window_peak of the hour's rows
 //	bdgw_slot_capacity  the newest row's capacity
-//	bdgw_refused_1h     the rises in refused between the hour's rows
+//	bdgw_refused_1h     the rises in refused over the hour, from the last row before it
 type bdgwSource struct{}
 
 func (bdgwSource) Group() string { return "bdgw" }
@@ -58,18 +59,21 @@ func (bdgwSource) Collect(_ context.Context, env Env) (map[string]any, error) {
 // bdgwRow is one line the daemon writes; a nil pointer is a field the row lacks.
 type bdgwRow struct {
 	TS         string  `json:"ts"`
+	WindowSeq  *uint64 `json:"window_seq"`
 	WindowPeak *uint64 `json:"window_peak"`
 	Capacity   *uint64 `json:"capacity"`
 	Refused    *uint64 `json:"refused"`
 }
 
-// bdgwRollup folds the rows, oldest first, into the hour's columns. The hour's
-// first row is the baseline for the rises, so a rise from a row before the hour
-// is not counted.
+// bdgwRollup folds the rows, oldest first, into the hour's columns. The last
+// row before the hour is the baseline for the rises, so a rise from a row
+// before the hour is counted and a restart's whole new count is counted.
 type bdgwRollup struct {
-	from, to                      time.Time
-	rows                          int
-	peak, capacity, refused, last uint64
+	from, to                time.Time
+	rows                    int
+	peak, capacity, refused uint64
+	seen                    bool
+	lastSeq, lastRefused    uint64
 }
 
 // addFile folds one file's rows in, dropping the segment after its last newline.
@@ -92,20 +96,25 @@ func (r *bdgwRollup) addRow(line []byte) error {
 	if err != nil {
 		return err
 	}
-	if row.WindowPeak == nil || row.Capacity == nil || row.Refused == nil {
-		return errors.New("window_peak, capacity or refused missing")
+	if row.WindowSeq == nil || row.WindowPeak == nil || row.Capacity == nil || row.Refused == nil {
+		return errors.New("window_seq, window_peak, capacity or refused missing")
 	}
-	if at.Before(r.from) || at.After(r.to) {
+	if at.After(r.to) {
 		return nil
 	}
-	if r.rows == 0 {
-		r.last = *row.Refused
+	var rise uint64
+	switch {
+	case !r.seen: // no row before this one: it is the baseline
+	case *row.WindowSeq < r.lastSeq || *row.Refused < r.lastRefused:
+		rise = *row.Refused // a restart: all of the new count is new
+	default:
+		rise = *row.Refused - r.lastRefused
 	}
-	if *row.Refused < r.last {
-		r.last = 0 // a restart: the new count is all refusals since it
+	r.seen, r.lastSeq, r.lastRefused = true, *row.WindowSeq, *row.Refused
+	if at.Before(r.from) {
+		return nil // only the baseline
 	}
-	r.refused += *row.Refused - r.last
-	r.last = *row.Refused
+	r.refused += rise
 	r.peak = max(r.peak, *row.WindowPeak)
 	r.capacity = *row.Capacity
 	r.rows++
