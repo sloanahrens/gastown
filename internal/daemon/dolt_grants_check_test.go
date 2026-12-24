@@ -3,6 +3,8 @@ package daemon
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -186,19 +188,75 @@ func wantDoltGrantsItem(t *testing.T, check *doltGrantsCheck, want string) {
 	}
 }
 
+// TestDoltGrantsCheckLog: every successful read logs one summary line naming the
+// accounts whose grants were read, the databases read and the missing grants;
+// a failed read logs only its failure line.
+func TestDoltGrantsCheckLog(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 23, 13, 0, 0, 0, time.UTC)
+	noAccounts := doltGrantsRead{
+		Databases: []string{"hq", "pe"},
+		Grants:    map[string][]string{},
+	}
+	tests := []struct {
+		name string
+		read doltGrantsRead
+		err  error
+		want []string
+	}{
+		{
+			name: "clean read",
+			read: doltGrantsClean(),
+			want: []string{"dolt grants check: accounts checked bdgw@%, bdgwsql@%; databases read 2; missing grants 0"},
+		},
+		{
+			name: "read with a missing grant",
+			read: doltGrantsMissingPE(),
+			want: []string{"dolt grants check: accounts checked bdgw@%, bdgwsql@%; databases read 2; missing grants 1"},
+		},
+		{
+			name: "read with no accounts",
+			read: noAccounts,
+			want: []string{"dolt grants check: accounts checked none; databases read 2; missing grants 0"},
+		},
+		{
+			name: "failed read",
+			err:  errors.New("permission denied"),
+			want: []string{"dolt grants check: reading the grants: permission denied"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fake := &doltGrantsFakeRead{read: tc.read, err: tc.err}
+			check := &doltGrantsCheck{read: fake.Read}
+			var got []string
+			check.run(context.Background(), now, func(format string, args ...any) {
+				got = append(got, fmt.Sprintf(format, args...))
+			})
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("log lines = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestDoltGrantsCheckItemHoldsMissingGrant: a read with bdgwsql missing pe holds
 // one item of the grants kind, with the text doltGrantsMissing gives, and logs
-// nothing.
+// one summary line.
 func TestDoltGrantsCheckItemHoldsMissingGrant(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 23, 13, 0, 0, 0, time.UTC)
 	fake := &doltGrantsFakeRead{read: doltGrantsMissingPE()}
 	check := &doltGrantsCheck{read: fake.Read}
-	logs := 0
-	check.run(context.Background(), now, func(string, ...any) { logs++ })
+	var got []string
+	check.run(context.Background(), now, func(format string, args ...any) {
+		got = append(got, fmt.Sprintf(format, args...))
+	})
 	wantDoltGrantsItem(t, check, "Dolt databases with no SELECT grant: bdgwsql@%: pe")
-	if logs != 0 {
-		t.Errorf("logf called %d times on a clean read, want 0", logs)
+	want := []string{"dolt grants check: accounts checked bdgw@%, bdgwsql@%; databases read 2; missing grants 1"}
+	if !slices.Equal(got, want) {
+		t.Errorf("log lines = %q, want %q", got, want)
 	}
 }
 
