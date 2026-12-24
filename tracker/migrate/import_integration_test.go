@@ -10,9 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/steveyegge/gastown/tracker/api"
+	"github.com/steveyegge/gastown/tracker/store"
 	"github.com/steveyegge/gastown/tracker/store/pgtest"
 )
 
@@ -464,6 +466,49 @@ func TestImportLinksADottedChildWithNoParentRowAndVerifies(t *testing.T) {
 	diff, err := Verify(ctx, pool, ds)
 	if err != nil || !diff.Equal() {
 		t.Fatalf("Verify = %v, %v; want equal", diff.Problems, err)
+	}
+}
+
+// TestImportTakesTheWriteLock holds the store's write lock open in its own
+// transaction and runs Import synchronously on a pool with lock_timeout set:
+// taking the lock fails (55P03) and the import writes nothing; once the lock
+// is released, the import succeeds. Without the import taking the lock, the
+// import would commit while the lock is held.
+func TestImportTakesTheWriteLock(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	pool, ds := pgtest.New(t, "migrated"), sample()
+	cfg := pool.Config()
+	cfg.ConnConfig.RuntimeParams["lock_timeout"] = "100ms"
+	locked, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(locked.Close)
+	holder, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := holder.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", store.WriteLockKey); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Import(ctx, locked, ds, Options{})
+	var pe *pgconn.PgError
+	if !errors.As(err, &pe) || pe.Code != "55P03" {
+		t.Fatalf("Import with the write lock held = %v, want SQLSTATE 55P03", err)
+	}
+	var n int
+	if err := pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM tracker.issues) + (SELECT count(*) FROM tracker.events)").Scan(&n); err != nil || n != 0 {
+		t.Errorf("rows after the refused import = %d, %v; want 0", n, err)
+	}
+	if err := holder.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Import(ctx, pool, ds, Options{}); err != nil {
+		t.Fatalf("Import after the lock was released: %v", err)
+	}
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM tracker.events").Scan(&n); err != nil || n != 4 {
+		t.Errorf("events after the unlocked import = %d, %v; want 4", n, err)
 	}
 }
 
