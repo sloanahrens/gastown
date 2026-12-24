@@ -784,6 +784,57 @@ func TestNewRigLandingWorker_WiresTheFollowupSwitch(t *testing.T) {
 	}
 }
 
+// TestNewRigLandingWorker_WiresSourceSections: the wired worker's
+// SourceSections returns a fake bead's Constraints and Gate, "" for a section
+// the bead lacks, and the error of a failed Show (gt-tmdnp9).
+func TestNewRigLandingWorker_WiresSourceSections(t *testing.T) {
+	t.Parallel()
+	const constraints = "Keep the nil check in place."
+	const gate = "go vet ./internal/daemon"
+	for _, tc := range []struct {
+		name, description, wantConstraints, wantGate, wantErr string
+		fail                                                  bool
+	}{
+		{"both sections", "## Goal\nship it\n\n## Constraints\n" + constraints + "\n\n## Gate\n" + gate + "\n", constraints, gate, "", false},
+		{"no gate section", "## Goal\nship it\n\n## Constraints\n" + constraints + "\n", constraints, "", "", false},
+		{"a failed show", "", "", "", "bead gone", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot := t.TempDir()
+			promoteRigConfig(t, townRoot, "gastown", filepath.Join(t.TempDir(), "promote-gastown.key"))
+			writeRigsJSON(t, townRoot, []string{"gastown"})
+			writeRigSettingsFile(t, townRoot, "gastown", `{"type":"rig-settings","version":1,"landing":{"followups":true}}`)
+			d := newForgejoPromoteDaemon(t, townRoot, "")
+			rig := beadsfake.New()
+			rig.Seed(beads.Issue{ID: "gt-src", Title: "work", Description: tc.description, Status: "open", Type: "task"})
+			d.landingBeads = rig
+			if tc.fail {
+				d.landingBeads = failedShow{rig}
+			}
+			w, err := d.newRigLandingWorker("gastown")
+			if err != nil {
+				t.Fatalf("newRigLandingWorker: %v", err)
+			}
+			lander, ok := w.Lander.(*land.Lander)
+			if !ok || lander.SourceSections == nil {
+				t.Fatalf("worker Lander = %T; want *land.Lander with SourceSections", w.Lander)
+			}
+			gotConstraints, gotGate, err := lander.SourceSections("gt-src")
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Errorf("SourceSections error = %v; want %q", err, tc.wantErr)
+				}
+			} else if err != nil {
+				t.Fatalf("SourceSections: %v", err)
+			}
+			if gotConstraints != tc.wantConstraints || gotGate != tc.wantGate {
+				t.Errorf("SourceSections = (%q, %q); want (%q, %q)", gotConstraints, gotGate, tc.wantConstraints, tc.wantGate)
+			}
+		})
+	}
+}
+
 // TestRigFollowupSwitchFailedReadKeepsLastValue: a failed read returns the last
 // value read with its error, so an off feed never turns on because a settings
 // file did not load (gt-s01pn).

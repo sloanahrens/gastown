@@ -36,6 +36,7 @@ import (
 	"github.com/steveyegge/gastown/internal/polecat/spans"
 	"github.com/steveyegge/gastown/internal/promote"
 	"github.com/steveyegge/gastown/internal/rig"
+	"github.com/steveyegge/gastown/internal/specdispatch"
 	"github.com/steveyegge/gastown/internal/supervisor"
 	"github.com/steveyegge/gastown/internal/version"
 )
@@ -843,7 +844,9 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 		if switchErr != nil {
 			d.logger.Printf("landing_worker: %s: landing.followups did not read at start: %v", rigName, switchErr)
 		}
-		lander.Followups = followupBeads{client: bd}
+		feed := followupBeads{client: bd}
+		lander.Followups = feed
+		lander.SourceSections = feed.SourceSections
 		lander.FollowupSwitch = sw.read
 		lander.FollowupBackpressure = rigFollowupBackpressure(rigPath)
 		lander.FollowupBudgetPercent = budget
@@ -1968,6 +1971,17 @@ func (b followupBeads) AppendFollowup(id string, add land.FollowupAddition) erro
 		return fmt.Errorf("follow-up bundle %s changed since it was read: nothing appended: %w", id, err)
 	}
 	return err
+}
+
+// SourceSections returns the "constraints" and "gate" sections of beadID's
+// description; a missing section is "" and a failed Show returns its error.
+func (b followupBeads) SourceSections(beadID string) (string, string, error) {
+	issue, err := b.client.Show(beadID)
+	if err != nil {
+		return "", "", err
+	}
+	sections := specdispatch.Sections(issue.Description)
+	return sections["constraints"], sections["gate"], nil
 }
 
 func (b followupBeads) ListFollowups(label string) ([]land.ExistingFollowup, error) {
