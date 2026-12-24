@@ -1029,7 +1029,8 @@ func runnerKubernetesDaemon(t *testing.T, now time.Time) (*Daemon, sweeprunner.S
 // priority answers the priority preflight's listing instead of the healthy one,
 // so a cycle can be driven from a protected pod the sweep outranks to a healthy
 // cluster and back. progress is what the Progress step prints, and failProgress
-// fails that step; progressStderr is the stderr that failure prints, defaulting
+// fails that step; failProgressN fails only the first that many Progress
+// execs; progressStderr is the stderr that failure prints, defaulting
 // to a kubectl exec error when nil. An exec is the only command that step runs.
 // goingReads answers the first that many status reads with no status: the run is
 // still going.
@@ -1063,6 +1064,8 @@ type runnerCluster struct {
 	priority       []byte
 	progress       []byte
 	failProgress   bool
+	failProgressN  int
+	progressReads  int
 	progressStderr []byte
 }
 
@@ -1183,7 +1186,11 @@ func (c *runnerCluster) answer(argv []string) ([]byte, []byte, error) {
 	case slices.Contains(argv, "exec"):
 		// The sync stage's exec runs before the loop and must succeed: failProgress
 		// fails only the exec into the Job, which is the Progress step.
-		if c.failProgress && slices.ContainsFunc(argv, func(arg string) bool { return strings.HasPrefix(arg, "job/") }) {
+		progress := slices.ContainsFunc(argv, func(arg string) bool { return strings.HasPrefix(arg, "job/") })
+		if progress {
+			c.progressReads++
+		}
+		if progress && (c.failProgress || c.progressReads <= c.failProgressN) {
 			// The step prints a whole record and still fails: it must not be stored.
 			stderr := c.progressStderr
 			if stderr == nil {
@@ -2278,9 +2285,9 @@ func TestTierSweepRunnerProgress(t *testing.T) {
 }
 
 // TestTierSweepRunnerProgressLoop is the copy the wait makes on each poll while
-// the run goes on. A failing Progress step is logged once for the run and changes
-// nothing: the wait still reaches the result. A run that has ended does not call
-// the step (gt-8rk2ql).
+// the run goes on. Two failing Progress steps in a row are logged once for the
+// run and change nothing: the wait still reaches the result. A single failing
+// step logs nothing. A run that has ended does not call the step (gt-8rk2ql).
 func TestTierSweepRunnerProgressLoop(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -2288,6 +2295,7 @@ func TestTierSweepRunnerProgressLoop(t *testing.T) {
 		goingReads    int
 		flakyStatus   int
 		progressFails bool
+		failProgressN int
 		wantExecs     int
 		wantLogs      int
 	}{
@@ -2295,6 +2303,8 @@ func TestTierSweepRunnerProgressLoop(t *testing.T) {
 		{name: "a healthy Progress step on each poll logs nothing", goingReads: 2, wantExecs: 2},
 		{name: "a run that has ended on the first read does not call the step", progressFails: true},
 		{name: "a status read that fails does not call the step", flakyStatus: 1, progressFails: true},
+		{name: "one failing read followed by a good one logs nothing", goingReads: 2, failProgressN: 1, wantExecs: 2, wantLogs: 0},
+		{name: "one failing read and then the run has ended logs nothing", goingReads: 1, failProgressN: 1, wantExecs: 1, wantLogs: 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -2302,7 +2312,7 @@ func TestTierSweepRunnerProgressLoop(t *testing.T) {
 			now := atHour(time.Now(), 15)
 			d, spec, st := runnerKubernetesDaemon(t, now)
 			result := runnerTestResult(spec, now)
-			cluster := &runnerCluster{t: t, status: "Complete", result: &result, goingReads: tc.goingReads, flakyStatus: tc.flakyStatus, progress: []byte(`{"tiers":["integration"]}`), failProgress: tc.progressFails}
+			cluster := &runnerCluster{t: t, status: "Complete", result: &result, goingReads: tc.goingReads, flakyStatus: tc.flakyStatus, progress: []byte(`{"tiers":["integration"]}`), failProgress: tc.progressFails, failProgressN: tc.failProgressN}
 			cmds := &runnerFakeCmds{answer: cluster.answer}
 			d.execCmd = cmds.run
 			var logs bytes.Buffer
