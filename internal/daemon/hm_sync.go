@@ -54,14 +54,16 @@ func (d *Daemon) hmSyncSeamsOf() hmSyncSeams {
 }
 
 // hmSyncRun runs one hm command through the daemon's exec seam, so the unit
-// tier never launches the program. A failure carries the program's exit status,
-// never its output: hm prints the repository it indexed, which an error line
-// has no use for.
+// tier never launches the program. It returns the program's stdout even when
+// the run fails: `hm status --json` prints its report and then exits 1 while a
+// source is unhealthy, and the caller reads that report. A failure's error
+// carries the program's exit status, never its output: hm prints the repository
+// it indexed, which an error line has no use for.
 func (d *Daemon) hmSyncRun(ctx context.Context, name string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec // G204: the program is the operator's configured command
 	stdout, _, err := d.runCmd(cmd)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
+		return stdout, fmt.Errorf("%s: %w", name, err)
 	}
 	return stdout, nil
 }
