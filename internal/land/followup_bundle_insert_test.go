@@ -62,7 +62,7 @@ func TestInsertFollowupLinesKeepsOMAccountUnderItsBullet(t *testing.T) {
 			want := "- " + findingLine(f1) + " (from gt-abc, landed " + bundleFirst + ")\n"
 			want += map[bool]string{true: "  om: First account.\n", false: ""}[first]
 			want += "- " + findingLine(f2) + " (from gt-def, landed " + bundleSecond + ")\n  om: Second account.\n"
-			if !strings.Contains(got, want) || strings.Count(got, "The om: lines are the reviewer's notes. They may hold a guess nobody ran or a wrong example: check each against origin/main before you change anything, and keep the source bead's constraints.") != 1 {
+			if !strings.Contains(got, want) || strings.Count(got, "The om: lines are the reviewer's notes. They may hold a guess nobody ran or a wrong example: check each against origin/main before you change anything. A behavior a note calls intended stays.") != 1 {
 				t.Errorf("om lines or warning wrong:\n%s", got)
 			}
 		})

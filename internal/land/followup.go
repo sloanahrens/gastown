@@ -628,6 +628,7 @@ func followupBody(w Work, res Result, g followupGroup, acceptance string) string
 	}
 	b.WriteString("\n")
 	b.WriteString(followupCheckMainNote)
+	b.WriteString(followupNoChangeNote)
 	if hasClaim {
 		b.WriteString("\n" + followupClaimWarning + "\n")
 	}
@@ -654,7 +655,7 @@ const followupClaimLimit = 1200
 // followupClaimWarning warns a seat that om's notes are unverified, added once
 // to a Goal carrying any om: line.
 const followupClaimWarning = "The om: lines are the reviewer's notes. They may hold a guess nobody ran or a wrong example: " +
-	"check each against origin/main before you change anything, and keep the source bead's constraints."
+	"check each against origin/main before you change anything. A behavior a note calls intended stays."
 
 // followupClaimLine flattens om's account onto one indented line under its Goal
 // bullet, so it can add no section or box; an empty account has no line.
@@ -691,6 +692,13 @@ func followupAcceptance(findings []FollowupCandidate) string {
 // rather than reworked (gt-pdjkig).
 const followupCheckMainNote = "Check each finding against origin/main before you start; one already fixed there needs no change, " +
 	"so say so in the commit body and tick its box.\n"
+
+// followupNoChangeNote ends a seat with nothing to change without a commit and
+// without releasing the bead: DEFERRED hands it to another seat, so the seat
+// escalates and ends ESCALATED for the overseer to close. The id is not known
+// when the body is built, so the note names the bead as "this bead".
+const followupNoChangeNote = "If no finding needs a change, change nothing and make no commit: run gt escalate \"NO CHANGE NEEDED this bead: <why, per finding>\", " +
+	"then gt done --status ESCALATED. The overseer closes the bead. Do not use --status DEFERRED, which releases it to another seat.\n"
 
 // followupEditsNote is the Constraints sentence naming the files a group's fix
 // edits: the group's key, and its test file for a Go key. A bead titled by one
