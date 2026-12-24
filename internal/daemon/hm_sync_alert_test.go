@@ -82,7 +82,7 @@ func hmSyncHealthTestDaemon(t *testing.T) (*Daemon, *bytes.Buffer, *hmSyncHealth
 		return nil, f.syncErr
 	}
 	// A sync and its health check run inline: a test asserts what they did, so
-	// they must have done it by the time runHMSync returns.
+	// they must have done it by the time the call driving them returns.
 	d.hmSync.dispatch = func(fn func()) { fn() }
 	d.hmSyncAlerts.raise = func(key, source, message string) error {
 		f.raised = append(f.raised, hmSyncAlertCall{key: key, source: source, message: message})
@@ -95,8 +95,8 @@ func hmSyncHealthTestDaemon(t *testing.T) (*Daemon, *bytes.Buffer, *hmSyncHealth
 	return d, &buf, f
 }
 
-// hmSyncHealthNextInterval moves the clock past the interval, so the next tick
-// runs the sync and its health check again.
+// hmSyncHealthNextInterval moves the clock past the patrol interval between
+// checks.
 func hmSyncHealthNextInterval(f *hmSyncHealthFakes) {
 	f.now = f.now.Add(30 * time.Minute)
 }
@@ -111,7 +111,7 @@ func TestHMSyncHealthRaisesOnceWhenEverySourceIsStale(t *testing.T) {
 	d, logs, f := hmSyncHealthTestDaemon(t)
 	f.statusOut = []byte(hmSyncHealthStale)
 
-	d.runHMSync()
+	d.checkHMSyncHealth()
 
 	if len(f.raised) != 1 {
 		t.Fatalf("raised %+v, want one alert", f.raised)
@@ -138,7 +138,7 @@ func TestHMSyncHealthRaisesOnceWhenEverySourceIsStale(t *testing.T) {
 	}
 
 	hmSyncHealthNextInterval(f)
-	d.runHMSync()
+	d.checkHMSyncHealth()
 
 	if len(f.raised) != 1 {
 		t.Errorf("raised %d times for one condition, want once: %+v", len(f.raised), f.raised)
@@ -155,7 +155,7 @@ func TestHMSyncHealthRaisesWhenNoSourceIsConfigured(t *testing.T) {
 	d, _, f := hmSyncHealthTestDaemon(t)
 	f.statusOut = []byte(`{"sources":[]}`)
 
-	d.runHMSync()
+	d.checkHMSyncHealth()
 
 	if len(f.raised) != 1 {
 		t.Fatalf("raised %+v, want one alert", f.raised)
@@ -173,14 +173,14 @@ func TestHMSyncHealthClearsWhenASourceIsFresh(t *testing.T) {
 	d, _, f := hmSyncHealthTestDaemon(t)
 	f.statusOut = []byte(hmSyncHealthStale)
 
-	d.runHMSync()
+	d.checkHMSyncHealth()
 	if len(f.raised) != 1 {
 		t.Fatalf("raised %+v, want the alert open before the clear", f.raised)
 	}
 
 	f.statusOut = []byte(hmSyncHealthFresh)
 	hmSyncHealthNextInterval(f)
-	d.runHMSync()
+	d.checkHMSyncHealth()
 
 	if len(f.cleared) != 1 {
 		t.Fatalf("cleared %+v, want one clear", f.cleared)
@@ -190,7 +190,7 @@ func TestHMSyncHealthClearsWhenASourceIsFresh(t *testing.T) {
 	}
 
 	hmSyncHealthNextInterval(f)
-	d.runHMSync()
+	d.checkHMSyncHealth()
 	if len(f.cleared) != 1 {
 		t.Errorf("cleared %d times, want once: the second healthy interval has nothing to clear", len(f.cleared))
 	}
@@ -204,9 +204,9 @@ func TestHMSyncHealthStaysQuietWhileFresh(t *testing.T) {
 	d.hmSyncAlerts.mark(hmSyncAlertClosed)
 	f.statusOut = []byte(hmSyncHealthFresh)
 
-	d.runHMSync()
+	d.checkHMSyncHealth()
 	hmSyncHealthNextInterval(f)
-	d.runHMSync()
+	d.checkHMSyncHealth()
 
 	if len(f.raised) != 0 || len(f.cleared) != 0 {
 		t.Errorf("raised %+v, cleared %+v, want neither for a fresh town", f.raised, f.cleared)
@@ -252,7 +252,7 @@ func TestHMSyncHealthUnreadableStatusRaises(t *testing.T) {
 			d, logs, f := hmSyncHealthTestDaemon(t)
 			f.statusOut, f.statusErr = tt.out, tt.err
 
-			d.runHMSync()
+			d.checkHMSyncHealth()
 
 			if len(f.raised) != 1 {
 				t.Fatalf("raised %+v, want one alert", f.raised)
@@ -272,7 +272,7 @@ func TestHMSyncHealthUnreadableStatusRaises(t *testing.T) {
 			// nothing; it is still reported, since the alert's detail is now an
 			// older reading.
 			hmSyncHealthNextInterval(f)
-			d.runHMSync()
+			d.checkHMSyncHealth()
 			if len(f.raised) != 1 {
 				t.Errorf("raised %d times for one unreadable status, want once", len(f.raised))
 			}
@@ -291,7 +291,7 @@ func TestHMSyncHealthClearsAnUnreadableAlertOnceTheStatusIsFresh(t *testing.T) {
 	d, _, f := hmSyncHealthTestDaemon(t)
 	f.statusErr = errors.New("hm: exit status 2")
 
-	d.runHMSync()
+	d.checkHMSyncHealth()
 	if len(f.raised) != 1 {
 		t.Fatalf("raised %+v, want the unreadable alert open", f.raised)
 	}
@@ -299,7 +299,7 @@ func TestHMSyncHealthClearsAnUnreadableAlertOnceTheStatusIsFresh(t *testing.T) {
 	f.statusErr = nil
 	f.statusOut = []byte(hmSyncHealthFresh)
 	hmSyncHealthNextInterval(f)
-	d.runHMSync()
+	d.checkHMSyncHealth()
 
 	if len(f.cleared) != 1 {
 		t.Fatalf("cleared %+v, want one clear", f.cleared)
@@ -358,7 +358,7 @@ func TestHMSyncHealthUndeliveredRaiseIsRaisedAgain(t *testing.T) {
 	f.statusOut = []byte(hmSyncHealthStale)
 	f.raiseErr = errors.New("gt escalate: exit status 1")
 
-	d.runHMSync()
+	d.checkHMSyncHealth()
 	if len(f.raised) != 1 {
 		t.Fatalf("raised %+v, want one attempt", f.raised)
 	}
@@ -368,14 +368,14 @@ func TestHMSyncHealthUndeliveredRaiseIsRaisedAgain(t *testing.T) {
 
 	f.raiseErr = nil
 	hmSyncHealthNextInterval(f)
-	d.runHMSync()
+	d.checkHMSyncHealth()
 	if len(f.raised) != 2 {
 		t.Fatalf("raised %d times, want the retry after the refused delivery", len(f.raised))
 	}
 
 	// The delivered raise is remembered, so a third interval is quiet.
 	hmSyncHealthNextInterval(f)
-	d.runHMSync()
+	d.checkHMSyncHealth()
 	if len(f.raised) != 2 {
 		t.Errorf("raised %d times, want the delivered alert raised once", len(f.raised))
 	}
@@ -387,7 +387,7 @@ func TestHMSyncHealthUndeliveredClearKeepsTheAlertOpen(t *testing.T) {
 	t.Parallel()
 	d, logs, f := hmSyncHealthTestDaemon(t)
 	f.statusOut = []byte(hmSyncHealthStale)
-	d.runHMSync()
+	d.checkHMSyncHealth()
 	if len(f.raised) != 1 {
 		t.Fatalf("raised %+v, want the alert open before the clear", f.raised)
 	}
@@ -395,7 +395,7 @@ func TestHMSyncHealthUndeliveredClearKeepsTheAlertOpen(t *testing.T) {
 	f.statusOut = []byte(hmSyncHealthFresh)
 	f.clearErr = errors.New("gt escalate clear: exit status 1")
 	hmSyncHealthNextInterval(f)
-	d.runHMSync()
+	d.checkHMSyncHealth()
 	if len(f.cleared) != 1 {
 		t.Fatalf("cleared %+v, want one attempt", f.cleared)
 	}
@@ -405,14 +405,14 @@ func TestHMSyncHealthUndeliveredClearKeepsTheAlertOpen(t *testing.T) {
 
 	f.clearErr = nil
 	hmSyncHealthNextInterval(f)
-	d.runHMSync()
+	d.checkHMSyncHealth()
 	if len(f.cleared) != 2 {
 		t.Fatalf("cleared %d times, want the retry after the refused clear", len(f.cleared))
 	}
 
 	// The clear landed, so a third healthy interval has nothing to do.
 	hmSyncHealthNextInterval(f)
-	d.runHMSync()
+	d.checkHMSyncHealth()
 	if len(f.cleared) != 2 {
 		t.Errorf("cleared %d times, want the alert cleared once", len(f.cleared))
 	}
@@ -426,7 +426,7 @@ func TestHMSyncHealthHealthyAfterRestartClearsOnce(t *testing.T) {
 	d, _, f := hmSyncHealthTestDaemon(t)
 	f.statusOut = []byte(hmSyncHealthFresh)
 
-	d.runHMSync()
+	d.checkHMSyncHealth()
 	if len(f.cleared) != 1 {
 		t.Fatalf("cleared %+v, want the first healthy read after the boot to clear", f.cleared)
 	}
@@ -435,7 +435,7 @@ func TestHMSyncHealthHealthyAfterRestartClearsOnce(t *testing.T) {
 	}
 
 	hmSyncHealthNextInterval(f)
-	d.runHMSync()
+	d.checkHMSyncHealth()
 	if len(f.cleared) != 1 {
 		t.Errorf("cleared %d times, want once: the alert is known closed after the first clear", len(f.cleared))
 	}
@@ -482,7 +482,7 @@ func TestHMSyncHealthNamesTheSourcesOfAnUnhealthyExit(t *testing.T) {
 			d, _, f := hmSyncHealthTestDaemon(t)
 			f.statusOut, f.statusErr = []byte(tt.out), exitErr(1)
 
-			d.runHMSync()
+			d.checkHMSyncHealth()
 
 			if len(f.raised) != 1 {
 				t.Fatalf("raised %+v, want one alert", f.raised)
