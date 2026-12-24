@@ -2207,45 +2207,6 @@ A line's `rule` names every rule that set a label, space-separated. The report's
 context counts the reviews that labeled submissions and the findings those
 reviews carried.
 
-The `finding` battery is described next.
-
-##### Finding adapter (`--battery finding`)
-
-`internal/jev/scorecard/finding.go` scores the dedupe log
-(`.runtime/jev/dedupe.jsonl`). Each line is labeled from its finding bead, read
-through the beads store, by the bead's close reason (case-insensitive). A bead
-still open, or no longer in the store, leaves the line logged but unlabeled.
-`--json` names the rule as the close reason's class: `close:landed`,
-`close:no-changes`, `close:superseded-duplicate-wontfix` or, when none of those
-applies, `close:names-candidate`.
-
-| Close reason | Labels |
-|--------------|--------|
-| starts with `landed` | `fix_worthy` true, `report_only` false, `any_duplicate` false |
-| starts with `no-changes` | `fix_worthy` false, `report_only` true |
-| contains a not-fix-worthy word (the list is `notFixWorthyWords` in `internal/jev/scorecard/finding.go`) | `fix_worthy` false |
-| names a candidate the line offered, as a whole bead id | `any_duplicate` true |
-| any other reason | no label |
-
-`any_duplicate` is false only for a `landed` or `no-changes` reason that names
-no candidate and has no duplicate wording. A reason that says duplicate or
-superseded without naming an offered candidate leaves it unlabeled, because the
-duplicate may be one the search did not offer.
-
-The `duplicate` Choice is labeled whenever `any_duplicate` is. It is correct
-when it chose a candidate the reason names, or `none` when the reason names no
-candidate. The adapter reads the Choice's chosen option as its positive option
-and its confidence as the probability, so the question's precision is how often
-the chosen option was right and its calibration bands read confidence against
-that rate.
-
-The `severity` Score is labeled only for a `landed` reason that carries a
-`landed_commit:` (or `commit_sha:`) line. The label is the commit's lines added
-plus removed against its first parent: under 50 is false, over 300 is true, and
-50 to 300 is unlabeled. A commit the rig repo no longer holds leaves it
-unlabeled; a repo that cannot be read fails the report. `test_only` has no
-label.
-
 #### Dispatch battery (`gt jev dispatch`)
 
 `internal/jev/dispatch` predicts, for each bead just placed on a seat, whether
@@ -2326,8 +2287,8 @@ The daemon patrol `jev_dispatch` (heartbeat step `jev-dispatch`) is off unless
 ```
 
 `usd_per_billion_tokens` is required; `max_usd_per_day` defaults to 1 and is
-the town-wide cap above, so the dedupe and dispatch batteries draw on one day's
-room. `gt jev dispatch` reads the same keys whether or not the patrol is on.
+the town-wide cap above, so the dispatch battery draws on one day's room.
+`gt jev dispatch` reads the same keys whether or not the patrol is on.
 
 ### Scorecard cache and its daemon patrol (`jev_scorecard`)
 

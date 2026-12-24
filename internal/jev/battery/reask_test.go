@@ -50,7 +50,7 @@ func TestReaskPathSitsBesideTheBatteryLog(t *testing.T) {
 	t.Parallel()
 	cases := map[string]string{
 		filepath.Join("/town/.runtime/jev", "progress.jsonl"): filepath.Join("/town/.runtime/jev", "progress.reask.jsonl"),
-		filepath.Join("/town/.runtime/jev", "dedupe.jsonl"):   filepath.Join("/town/.runtime/jev", "dedupe.reask.jsonl"),
+		filepath.Join("/town/.runtime/jev", "notes.jsonl"):    filepath.Join("/town/.runtime/jev", "notes.reask.jsonl"),
 	}
 	for logPath, want := range cases {
 		if got := ReaskPath(logPath); got != want {

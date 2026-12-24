@@ -1,18 +1,12 @@
 package scorecard
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
-	"github.com/steveyegge/gastown/internal/jev/dedupe"
 )
 
 // thinLister lists its beads without the fields it names, as a bd list that
@@ -337,48 +331,6 @@ func TestSplitLogBlocksCutsOnlyAtHeaderLines(t *testing.T) {
 	}
 	if !strings.HasPrefix(blocks[1], "ccc ddd\n") || !strings.Contains(blocks[1], "+plain") {
 		t.Errorf("second block = %q", blocks[1])
-	}
-}
-
-// gitCounter counts the git calls rigDiffs makes and fails each of them the way
-// git fails when it cannot read the repo: an exit that is not status 1.
-type gitCounter struct {
-	mu    sync.Mutex
-	calls [][]string
-}
-
-func (g *gitCounter) run(_ context.Context, _ string, args ...string) ([]byte, error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.calls = append(g.calls, append([]string(nil), args...))
-	return nil, &exec.ExitError{ProcessState: &os.ProcessState{}}
-}
-
-// A prefetch whose git call fails records nothing and says so, and the
-// commits are then sized by their own calls: the run costs time, not a label.
-func TestPrefetchLinesGitFailureLeavesTheCommitsToTheirOwnCalls(t *testing.T) {
-	t.Parallel()
-	town := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(town, dedupe.RigName, ".repo.git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	git := &gitCounter{}
-	sizes := &diffSizes{}
-	d := rigDiffs{town: town, sizes: sizes, run: git.run}
-
-	d.PrefetchLines(context.Background(), []string{"abc1234", "def5678", "abc1234"})
-	if len(git.calls) != 1 || !strings.Contains(strings.Join(git.calls[0], " "), "cat-file") {
-		t.Errorf("a failing prefetch made git calls %v, want the one cat-file", git.calls)
-	}
-	if len(sizes.lines) != 0 || len(sizes.absent) != 0 {
-		t.Errorf("a failed prefetch recorded %v and %v", sizes.lines, sizes.absent)
-	}
-
-	if _, err := d.ChangedLines(context.Background(), "abc1234"); err == nil || errors.Is(err, ErrNoCommit) {
-		t.Errorf("ChangedLines after a failed prefetch = %v, want the git failure and not ErrNoCommit", err)
-	}
-	if len(git.calls) != 2 || !strings.Contains(strings.Join(git.calls[1], " "), "rev-parse") {
-		t.Errorf("git calls after the fallback = %v, want it to ask git itself", git.calls)
 	}
 }
 

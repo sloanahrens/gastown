@@ -126,7 +126,7 @@ func TestScorecardUnknownBatteryListsRegistered(t *testing.T) {
 	if err == nil {
 		t.Fatal("an unknown battery exited cleanly")
 	}
-	if !strings.Contains(err.Error(), `"no-such-battery"`) || !strings.Contains(err.Error(), "finding, landing") {
+	if !strings.Contains(err.Error(), `"no-such-battery"`) || !strings.Contains(err.Error(), "landing, notes") {
 		t.Errorf("error %q does not name the battery and list the registered ones", err)
 	}
 	// The test-only fixture battery is not offered to the operator.
@@ -199,7 +199,7 @@ func TestJevScorecardPrintsTheLogCopyAge(t *testing.T) {
 	writeScorecardFixture(t, town)
 	now := time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
 	// A newer write in another battery's log must not become the copy line.
-	other := filepath.Join(town, ".runtime", "jev", "dedupe.jsonl")
+	other := filepath.Join(town, ".runtime", "jev", "notes.jsonl")
 	if err := os.WriteFile(other, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
