@@ -23,6 +23,9 @@ func InsertFollowupLines(body string, add FollowupAddition) (string, bool) {
 		switch {
 		case section == "Goal" && strings.HasPrefix(line, "- "):
 			goalAt = i
+		case section == "Goal" && strings.HasPrefix(line, "  om: ") && goalAt >= 0:
+			// Appended bullets go after the om: line of the bullet above it.
+			goalAt = i
 		case section == "Acceptance" && strings.HasPrefix(line, "- [ ] "):
 			boxAt = i
 			boxes++
@@ -43,6 +46,8 @@ func InsertFollowupLines(body string, add FollowupAddition) (string, bool) {
 		added := add.Lines
 		if i == boxAt {
 			added = add.Boxes
+		} else if i == goalAt && !strings.Contains(body, followupClaimWarning) && strings.Contains(strings.Join(added, "\n"), "  om: ") {
+			added = append(append([]string{}, added...), "", followupClaimWarning)
 		}
 		for _, l := range added {
 			b.WriteString(l)

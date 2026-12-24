@@ -39,6 +39,36 @@ func TestInsertFollowupLines(t *testing.T) {
 	}
 }
 
+// TestInsertFollowupLinesKeepsOMAccountUnderItsBullet: appends keep each om: line under its bullet (gt-cav5pz).
+func TestInsertFollowupLinesKeepsOMAccountUnderItsBullet(t *testing.T) {
+	t.Parallel()
+	day := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	for _, first := range []bool{true, false} {
+		t.Run(map[bool]string{true: "both landings carry one", false: "only the appended landing carries one"}[first], func(t *testing.T) {
+			t.Parallel()
+			f1 := minorAt("internal/land/note.go", 10, "first finding")
+			f2 := minorAt("internal/land/note.go", 20, "second finding")
+			f2.Detail = "Second account."
+			if first {
+				f1.Detail = "First account."
+			}
+			w1, res1 := bundleLanding("gt-abc", bundleFirst, 0.8)
+			w2, res2 := bundleLanding("gt-def", bundleSecond, 0.9)
+			body := bundleSpec(w1, res1, day, bundleGroupAt("internal/land", f1)).Body
+			got, ok := InsertFollowupLines(body, bundleAddition(w2, res2, bundleGroupAt("internal/land", f2)))
+			if !ok {
+				t.Fatal("InsertFollowupLines refused a bundle body")
+			}
+			want := "- " + findingLine(f1) + " (from gt-abc, landed " + bundleFirst + ")\n"
+			want += map[bool]string{true: "  om: First account.\n", false: ""}[first]
+			want += "- " + findingLine(f2) + " (from gt-def, landed " + bundleSecond + ")\n  om: Second account.\n"
+			if !strings.Contains(got, want) || strings.Count(got, "The om: lines are the reviewer's notes. They may hold a guess nobody ran or a wrong example: check each against origin/main before you change anything, and keep the source bead's constraints.") != 1 {
+				t.Errorf("om lines or warning wrong:\n%s", got)
+			}
+		})
+	}
+}
+
 // TestInsertFollowupLinesStopsAtMaxAcceptance: a bundle never outgrows what one
 // worker's landing carries: one-box appends in a loop stop at exactly
 // MaxAcceptance boxes with every step linting clean, and an addition of two more
