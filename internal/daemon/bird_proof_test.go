@@ -12,35 +12,33 @@ func TestStaleBirdProofs(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
 	const current, old, hour = "0123456789ab", "ba9876543210", time.Hour
-	bead := func(id, assignee, status string, age time.Duration, notes string) *beads.Issue {
-		return &beads.Issue{ID: id, Assignee: assignee, Status: status, UpdatedAt: now.Add(-age).Format(time.RFC3339Nano), Notes: notes}
+	at := func(age time.Duration) string { return now.Add(-age).Format(time.RFC3339Nano) }
+	line := func(hash string) string { return "Directives: sha256 " + hash + " 2026-12-23" }
+	raw := func(id, assignee, status, updated, notes string) *beads.Issue {
+		return &beads.Issue{ID: id, Assignee: assignee, Status: status, UpdatedAt: updated, Notes: notes}
 	}
 	cases := []struct {
 		name string
 		list []*beads.Issue
 		want []string
 	}{
-		{"current last line is not named", []*beads.Issue{
-			bead("gt-capable", "town/crew/capable", "in_progress", hour, "Directives: sha256 "+current+" 2026-12-23"),
-		}, nil},
-		{"old last line after a current one is named", []*beads.Issue{
-			bead("gt-toast", "town/crew/toast", "in_progress", hour,
-				"Directives: sha256 "+current+" 2026-12-22\nDirectives: sha256 "+old+" 2026-12-23"),
-		}, []string{"toast"}},
-		{"no proof line is named", []*beads.Issue{bead("gt-fox", "town/crew/fox", "in_progress", hour, "handed off")}, []string{"fox"}},
+		{"current last line is not named", []*beads.Issue{raw("gt-capable", "town/crew/capable", "in_progress", at(hour), line(current))}, nil},
+		{"old last line after a current one is named", []*beads.Issue{raw("gt-toast", "town/crew/toast", "in_progress", at(hour), line(current)+"\n"+line(old))}, []string{"toast"}},
+		{"no proof line is named", []*beads.Issue{raw("gt-fox", "town/crew/fox", "in_progress", at(hour), "handed off")}, []string{"fox"}},
+		{"one char past a current hash is named", []*beads.Issue{raw("gt-jay", "town/crew/jay", "in_progress", at(hour), line(current+"c"))}, []string{"jay"}},
+		{"empty updated_at is named unreadable", []*beads.Issue{raw("gt-elm", "town/crew/elm", "in_progress", "", line(current))}, []string{"elm (updated_at unreadable)"}},
+		{"malformed updated_at is named unreadable", []*beads.Issue{raw("gt-ash", "town/crew/ash", "in_progress", "not-a-time", line(current))}, []string{"ash (updated_at unreadable)"}},
 		{"overseer, wrong assignee, open and 8 days old are not named", []*beads.Issue{
-			bead("gt-overseer", "town/overseer", "in_progress", hour, ""),
-			bead("gt-eagle", "town/crew/fox", "in_progress", hour, ""),
-			bead("gt-kite", "town/crew/kite", "open", hour, ""),
-			bead("gt-owl", "town/crew/owl", "in_progress", 8*24*hour, ""),
+			raw("gt-overseer", "town/overseer", "in_progress", at(hour), ""),
+			raw("gt-eagle", "town/crew/fox", "in_progress", at(hour), ""),
+			raw("gt-kite", "town/crew/kite", "open", at(hour), ""),
+			raw("gt-owl", "town/crew/owl", "in_progress", at(8*24*hour), ""),
 		}, nil},
-		{"bead exactly 7 days old is named", []*beads.Issue{
-			bead("gt-heron", "town/crew/heron", "in_progress", 7*24*hour, ""),
-		}, []string{"heron"}},
+		{"bead exactly 7 days old is named", []*beads.Issue{raw("gt-heron", "town/crew/heron", "in_progress", at(7*24*hour), "")}, []string{"heron"}},
 		{"nil bead and list order", []*beads.Issue{
 			nil,
-			bead("gt-toast", "town/crew/toast", "in_progress", hour, "Directives: sha256 "+old+" 2026-12-23"),
-			bead("gt-fox", "town/crew/fox", "in_progress", hour, ""),
+			raw("gt-toast", "town/crew/toast", "in_progress", at(hour), line(old)),
+			raw("gt-fox", "town/crew/fox", "in_progress", at(hour), ""),
 		}, []string{"toast", "fox"}},
 	}
 	for _, tc := range cases {
