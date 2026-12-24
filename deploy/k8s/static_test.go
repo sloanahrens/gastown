@@ -43,7 +43,7 @@ func docObject(t *testing.T, doc []byte) (apiVersion, kind, name, namespace stri
 	return parsed.APIVersion, parsed.Kind, parsed.Metadata.Name, parsed.Metadata.Namespace
 }
 
-// The control cluster's static set: every document of the eight embedded files,
+// The control cluster's static set: every document of the nine embedded files,
 // in file order. sweep-rbac.yaml holds nine documents, not the eight the bead
 // first counted: its eight "---" separators sit between nine documents.
 func TestStaticObjectsDocuments(t *testing.T) {
@@ -108,6 +108,8 @@ func TestStaticObjectsDocuments(t *testing.T) {
 		{"deployer-rbac.yaml", rbac, "RoleBinding", deployerHookRole, deployerOpsForgejoNamespace, false, false},
 		{"deployer-rbac.yaml", rbac, "Role", deployerApplyRunnerRole, deployerOpsForgejoNamespace, false, false},
 		{"deployer-rbac.yaml", rbac, "RoleBinding", deployerApplyRunnerRole, deployerOpsForgejoNamespace, false, false},
+		{"drift-people-eater-rbac.yaml", rbac, "Role", "gt-drift-reader-people-eater", "gt", false, false},
+		{"drift-people-eater-rbac.yaml", rbac, "RoleBinding", "gt-drift-reader-people-eater", "gt", false, false},
 	}
 
 	objects, err := Static()

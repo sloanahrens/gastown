@@ -27,9 +27,10 @@ var staticFileNames = []string{
 	"priority-classes.yaml",
 	"drift-rbac.yaml",
 	"deployer-rbac.yaml",
+	"drift-people-eater-rbac.yaml",
 }
 
-//go:embed bd-gateway-service-admission.yaml update-admission.yaml update-rbac.yaml sweep-rbac.yaml mac-watch-rbac.yaml priority-classes.yaml drift-rbac.yaml deployer-rbac.yaml
+//go:embed bd-gateway-service-admission.yaml update-admission.yaml update-rbac.yaml sweep-rbac.yaml mac-watch-rbac.yaml priority-classes.yaml drift-rbac.yaml deployer-rbac.yaml drift-people-eater-rbac.yaml
 var staticManifests embed.FS
 
 //go:embed csr-approver.yaml
@@ -65,7 +66,7 @@ type StaticObject struct {
 	Doc          []byte
 }
 
-// Static returns every object the eight embedded manifests hold, in file order
+// Static returns every object the nine embedded manifests hold, in file order
 // and then document order.
 func Static() ([]StaticObject, error) {
 	return staticObjects(staticManifests, staticFileNames)
