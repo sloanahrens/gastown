@@ -355,48 +355,6 @@ func TestSeatEndUsageFailureNeverBlocks(t *testing.T) {
 	}
 }
 
-// TestSeatEndPendingRulesWritesAtRealRemoval: a seat kept for the rules ask
-// writes nothing at the deferral, one record at its real removal, and a second
-// removal attempt for the same session leaves that record as it was.
-func TestSeatEndPendingRulesWritesAtRealRemoval(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
-	start := now.Add(-2 * time.Hour)
-	f, _, landing := seatEndWaitingForRules(t, now)
-	usageDir := filepath.Join(f.town, ".runtime", "usage")
-	record := filepath.Join(usageDir, "beads", endBead+".work.json")
-	if _, err := os.Stat(usageDir); err == nil {
-		t.Fatal("the deferral wrote a usage tree")
-	}
-
-	// The seat's record and transcript exist from here on, and the real usage
-	// writer runs against the town's usage tree.
-	f.writeSeatRecordAt(start)
-	seat := filepath.Join(f.town, "transcripts", "seat.jsonl")
-	writeUsageTranscript(t, seat, now.Add(-time.Hour), seatCallLine("ok", 100, 0, 20))
-	f.host.seatUsage.list = func(_, _ string) ([]string, error) { return []string{seat}, nil }
-
-	// The rules ask has happened: the cursor is past the submission, so the seat
-	// goes at this pass.
-	f.cursorAt = landing.Submitted.Add(time.Minute)
-	if !f.host.endFinishedSandboxSeat(endRig, endPolecat, landing) {
-		t.Fatal("the seat was not removed once its rules ask had happened")
-	}
-	first, err := os.ReadFile(record)
-	if err != nil {
-		t.Fatalf("no usage record at the removal: %v", err)
-	}
-
-	f.host.endFinishedSandboxSeat(endRig, endPolecat, landing)
-	second, err := os.ReadFile(record)
-	if err != nil {
-		t.Fatalf("usage record gone after a second removal attempt: %v", err)
-	}
-	if !bytes.Equal(first, second) {
-		t.Errorf("a second removal attempt changed the usage record:\nfirst:\n%s\nsecond:\n%s", first, second)
-	}
-}
-
 // TestSandboxSeatEndUsageReadsTheStartBeforeAnErroredSandboxGoes: an errored
 // sandbox's removal deletes the record that names the seat's start, so the
 // start is read before it, and the usage record still counts from it.

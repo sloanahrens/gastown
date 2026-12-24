@@ -21,8 +21,6 @@ import (
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/done"
 	"github.com/steveyegge/gastown/internal/intent"
-	"github.com/steveyegge/gastown/internal/jev/battery"
-	jevrules "github.com/steveyegge/gastown/internal/jev/rules"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/notify"
 	"github.com/steveyegge/gastown/internal/outbox"
@@ -35,11 +33,9 @@ import (
 )
 
 // A sandbox seat is single-use. Its work lives in the sandbox: the sling's host
-// worktree is a snapshot the seat's commits never reach, and once the sandbox
-// is gone and the work has landed the only host reader left is the rules
-// battery, which asks about the session by reading its transcript. The step
-// below removes the worktree once that last ask has happened, and a tmux seat
-// keeps its worktree and is never touched here (gt-sefzt).
+// worktree is a snapshot the seat's commits never reach, so once the sandbox is
+// gone and the work has landed the step below removes the worktree, and a tmux
+// seat keeps its worktree and is never touched here (gt-sefzt).
 
 // sandboxSeatLanding is the landing that finished a sandbox seat: the bead, the
 // branch its work was on, when the seat submitted it, and whether the rig's
@@ -49,9 +45,7 @@ type sandboxSeatLanding struct {
 	BeadID string
 	Branch string
 	// Submitted is when the seat submitted the bead for landing: the landing
-	// worker already holds it, and it is the stamp the rules battery's cursor
-	// is compared against (gt-381oj). Zero when the bead carries no
-	// submission stamp.
+	// worker already holds it. Zero when the bead carries no submission stamp.
 	Submitted time.Time
 	Landed    bool
 	// AgentNotDone is set on an assignee-only offer whose intent record had not
@@ -98,10 +92,6 @@ type sandboxSeatEnd struct {
 	OtherBead string
 	// CleanupStatus is the git state the seat's intent record holds.
 	CleanupStatus polecat.CleanupStatus
-	// RulesPending is whether the jev_rules patrol may still ask about the
-	// seat's last submission: the battery reads the transcript out of the
-	// host worktree this step removes (gt-381oj).
-	RulesPending bool
 	// SeatRecord is the newest SEAT-END comment the seat shipped on its bead,
 	// when HasSeatRecord is set. The end stores it and skips the outbox and
 	// transcript pulls, but only when it is this seat's: a pool seat reuses
@@ -109,12 +99,6 @@ type sandboxSeatEnd struct {
 	SeatRecord    seatship.Payload
 	HasSeatRecord bool
 }
-
-// rulesPendingReason is the keep reason of a seat whose only outstanding fact
-// is the rules battery's ask: every other keep reason names a fact that stays
-// true, and this one is answered with time, so the end offers the seat again
-// on later passes until it is (gt-381oj).
-const rulesPendingReason = "jev_rules has not yet asked about this submission"
 
 // sandboxNotGoneReason is the keep reason of a seat whose measured sandbox the
 // gateway has not confirmed gone. The landing's own end deletes such a sandbox
@@ -178,8 +162,6 @@ func (e sandboxSeatEnd) keepReason() string {
 		return "no landing record proves its work landed (unlanded)"
 	case !e.CleanupStatus.IsSafe():
 		return "cleanup_status=" + orMissing(e.CleanupStatus) + ": unpushed or unrecorded work keeps the seat"
-	case e.RulesPending:
-		return rulesPendingReason
 	case strings.TrimSpace(e.HookBead) != "":
 		return "hook_bead=" + e.HookBead + " is still set"
 	case strings.TrimSpace(e.Branch) == "" && strings.TrimSpace(e.OtherBead) != "":
@@ -356,16 +338,10 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		}
 		if why := end.keepReason(); why != "" {
 			kept = why
-			// The record and the decision that wrote it are one fact, so both
-			// go under the seat lock the removal below is decided under: a
-			// heartbeat pass never reads a record this end has already
-			// discarded, nor misses one it has just decided to keep
-			// (gt-381oj).
-			if why == rulesPendingReason {
-				h.recordPendingSeatEnd(rig, name, landing)
-			} else {
-				h.clearPendingSeatEnd(rig, name)
-			}
+			// A pending record from an earlier pass is cleared under the seat
+			// lock the decision was made under, so a heartbeat pass never
+			// reads a record this end has already discarded (gt-381oj).
+			h.clearPendingSeatEnd(rig, name)
 			return nil
 		}
 		// Every guard has let the seat go, so its errored sandbox holds no work
@@ -456,15 +432,6 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		h.expirePendingSeatEnd(rig, name)
 		log("kept: %s", unmeasured)
 		return false
-	case kept == rulesPendingReason:
-		// The landing's own run of this step is spent, so the seat was
-		// recorded under the lock with its landing facts and is offered again
-		// on later passes until the ask has happened or the window has closed
-		// (gt-381oj). A kept record from an earlier pass names a reason the
-		// seat no longer has, so it goes; the rules keep has its own record.
-		h.clearKeptSeat(rig, name)
-		log("kept: %s", kept)
-		return false
 	case kept != "":
 		// A seat whose branch guard keep rests on a bead the seat no longer
 		// works has moved on: no later pass can satisfy the keep, so the
@@ -487,23 +454,6 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		log("removed its host directories: the seat is finished (landed %s)", landing.BeadID)
 	}
 	return removed
-}
-
-// recordPendingSeatEnd leaves the seat's landing facts for a later pass, which
-// offers the same end again. The stamp is clamped to now, so a seat whose
-// submission the landing worker stamped in the future still waits only
-// rulesPendingWindow from here (gt-8yk78, gt-381oj). A write that fails is
-// logged: the seat stays, and nothing but a later landing on the same polecat
-// will offer it again.
-func (h *patrolScanHost) recordPendingSeatEnd(rig, name string, landing sandboxSeatLanding) {
-	landing.Submitted = rulesAskStamp(h.d.clk().Now(), landing.Submitted)
-	write := h.writePendingSeatEnd
-	if write == nil {
-		write = writePendingSandboxSeatEnd
-	}
-	if err := write(h.town(), rig, name, landing); err != nil {
-		h.d.logger.Printf("sandbox seat end %s/%s: cannot record the seat for a later rules pass: %v; the seat is kept, and only a later landing on the same polecat offers it a pass again", rig, name, err)
-	}
 }
 
 // clearPendingSeatEnd forgets a record this end has just decided on.
@@ -561,12 +511,11 @@ func (h *patrolScanHost) forgetKeptSeat(rig, name string) error {
 	return h.removeKeptSeatRecord(rig, name)
 }
 
-// expirePendingSeatEnd forgets a record once its one-hour window has closed. An
-// end that measured nothing keeps the seat, but that answer cannot wait for the
-// rules ask: past rulesPendingWindow the ask can no longer be pending, so a
-// record left behind could never end the seat and would only be offered again
-// on every heartbeat for ever. A record still inside its window stays, so the
-// next pass retries an end that could not be measured this time (gt-381oj).
+// expirePendingSeatEnd forgets a pending record once its one-hour window has
+// closed. An end that measured nothing keeps the seat, but a record left
+// behind could not be settled and would only be offered again on every
+// heartbeat for ever. A record still inside its window stays, so the next pass
+// retries an end that could not be measured this time (gt-381oj).
 func (h *patrolScanHost) expirePendingSeatEnd(rig, name string) {
 	path, err := pendingSandboxSeatEndPath(h.town(), rig, name)
 	if err != nil {
@@ -576,8 +525,8 @@ func (h *patrolScanHost) expirePendingSeatEnd(rig, name string) {
 	if !ok {
 		return // no record, or one this pass cannot read (reported when the store is listed)
 	}
-	if h.d.clk().Now().Sub(rec.Landing.Submitted) < rulesPendingWindow {
-		return // the ask can still happen: the next heartbeat offers the seat again
+	if h.d.clk().Now().Sub(rec.Landing.Submitted) < pendingSeatEndWindow {
+		return // still inside its window: the next heartbeat offers the seat again
 	}
 	h.clearPendingSeatEnd(rig, name)
 }
@@ -675,7 +624,6 @@ func (h *patrolScanHost) measureSandboxSeatEnd(rig, name string, landing sandbox
 		return sandboxSeatEnd{}, "cannot read its intent record: " + err.Error()
 	}
 	end.Retired = !rec.Held() && rec.EffectiveDesired() == intent.DesiredStop
-	end.RulesPending = h.rulesPending(rig, name, landing.Submitted)
 	// The record is read here so both seat-end entry points, the landing's
 	// startSandboxSeatEnd and the patrol's, reach it through this measurement.
 	// A bead whose comments cannot be read takes the pull, the behavior
@@ -698,75 +646,11 @@ func seatNamesLandedBead(fields *beads.AgentFields, hookBead, beadID string) boo
 	return strings.TrimSpace(hookBead) == beadID || strings.TrimSpace(fields.LastSourceIssue) == beadID
 }
 
-// rulesPendingWindow is how long after its submission a seat waits for the
-// rules battery to ask about it. Past it the seat goes whatever the cursor
-// says, so a stuck rules patrol cannot leave directories behind for ever
-// (gt-381oj).
-const rulesPendingWindow = time.Hour
-
-// rulesAskStamp is the stamp the rules wait counts from: a seat's clock may run
-// ahead of the daemon's, so a stamp in the future is clamped to now. That is the
-// rule closeSubmittedSpan applies to a landing's stamp (gt-8yk78), and it is
-// what stops a future stamp keeping the seat past rulesPendingWindow from now
-// (gt-381oj).
-func rulesAskStamp(now, submitted time.Time) time.Time {
-	if submitted.After(now) {
-		return now
-	}
-	return submitted
-}
-
-// rulesPending reports whether the jev_rules patrol may still ask about a
-// submission stamped submitted: the patrol is on, the stamp is inside
-// rulesPendingWindow, and the battery's cursor has not reached it. The battery
-// reads the transcript out of the host worktree, so a submission it has not
-// asked about yet is the only thing that worktree is still wanted for
-// (gt-381oj).
-//
-// A submission with no stamp is not pending: the seat is kept only on a fact
-// this step measured, never on the absence of one.
-//
-// A cursor this town cannot read is not pending either, and it says so on
-// every measurement, with a line naming the seat and the error, so an
-// unreadable cursor never looks like a clean one. Releasing the seat on that
-// answer is deliberate and the bead asks for it: only a fact this step measured
-// keeps a seat, and the seat that is released here loses its transcript for the
-// rules battery. A cursor not written yet is not pending and says nothing: the
-// battery has asked about nothing, and there is no fact to report (gt-381oj).
-func (h *patrolScanHost) rulesPending(rig, name string, submitted time.Time) bool {
-	if submitted.IsZero() || !h.d.isPatrolActive("jev_rules") {
-		return false
-	}
-	now := h.d.clk().Now()
-	submitted = rulesAskStamp(now, submitted)
-	if now.Sub(submitted) >= rulesPendingWindow {
-		return false
-	}
-	at, ok, err := h.d.readRulesCursor()
-	if err != nil {
-		h.d.logger.Printf("sandbox seat end %s/%s: jev_rules cursor unreadable: %v; the seat is not held for rules", rig, name, err)
-		return false
-	}
-	if !ok {
-		return false
-	}
-	return at.Before(submitted)
-}
-
-// readRulesCursor reads the stamp of the jev_rules battery's cursor, through
-// the daemon's seam when it has one, and reports whether the town has written
-// one.
-func (d *Daemon) readRulesCursor() (time.Time, bool, error) {
-	path := jevrules.CursorPath(d.config.TownRoot)
-	if d.rulesCursorAt != nil {
-		return d.rulesCursorAt(path)
-	}
-	cur, ok, err := battery.ReadCursor(path)
-	if err != nil || !ok {
-		return time.Time{}, ok, err
-	}
-	return cur.Time, true, nil
-}
+// pendingSeatEndWindow is how long after its submission a recorded pending
+// seat end may keep a seat whose end measured nothing, so a record that cannot
+// settle yet is retried for at most this long rather than offered on every
+// heartbeat for ever (gt-381oj).
+const pendingSeatEndWindow = time.Hour
 
 // seatAgentFields answers the seat's fields from its intent record alone. An
 // answered record is polecat.AgentFieldsFromFacts, with HookBead from
@@ -2051,12 +1935,9 @@ func (d *Daemon) startSandboxSeatEndStep(subject string, run func()) {
 	}()
 }
 
-// retryPendingSandboxSeatEnds offers every recorded seat to the end again. The
-// end measures the rules ask afresh, so a seat whose ask has happened, or whose
-// window has closed, is removed here; one still waiting is kept and recorded
-// again for the next pass. Without this a seat kept for the ask would wait for
-// its polecat name to be slung again, and the transcript the battery reads
-// would sit there unread (gt-381oj).
+// retryPendingSandboxSeatEnds offers every recorded seat to the end again, so
+// a seat whose record an earlier pass left is removed once its facts allow it
+// or its window has closed (gt-381oj).
 func (d *Daemon) retryPendingSandboxSeatEnds() {
 	if d.config == nil {
 		return

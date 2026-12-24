@@ -495,11 +495,6 @@ type patrolScanHost struct {
 	// (gt-0vb2fy). A seam for a lock that is busy, which the unit tier cannot
 	// wait out.
 	sandboxSeatLock func(rigPath, name string, fn func() error) error
-	// writePendingSeatEnd is writePendingSandboxSeatEnd when nil: it records a
-	// seat kept for the jev_rules ask so a later pass offers its end again
-	// (gt-381oj). A seam for the write that fails, which a town's filesystem
-	// need not produce.
-	writePendingSeatEnd func(townRoot, rig, name string, landing sandboxSeatLanding) error
 	// landedTurnEnd is recordLandedTurnEnd when nil: it records a landed
 	// file-mode seat's finished turn. A seam for the write that fails, which a
 	// town's filesystem need not produce (gt-an1h38).
