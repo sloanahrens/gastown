@@ -79,6 +79,27 @@ func TestBuildSkipsNonWorkAndCrewSeatBeads(t *testing.T) {
 	}
 }
 
+func TestBuildSkipsAgentSeatBeads(t *testing.T) {
+	t.Parallel()
+	polecat := issue("gt-gastown-polecat-nux", "task", 2, 40)
+	polecat.Labels = []string{"gt:agent"}
+	crew := issue("gt-gastown-crew-dunlin", "task", 1, 40)
+	crew.Labels = []string{"gt:agent"}
+	got := Build([]RigBeads{{Rig: "gastown", Beads: []*beads.Issue{
+		polecat,
+		crew,
+		issue("gt-fix-crew-1", "task", 3, 20),
+	}}}, clock, 14)
+
+	r := got.Rigs[0]
+	if want := []string{"gt-fix-crew-1"}; !slices.Equal(ids(r.Beads), want) {
+		t.Fatalf("listed %q, want %q: agent seat beads are skipped, a work bead whose id contains crew is listed", ids(r.Beads), want)
+	}
+	if r.Count != 1 || !maps.Equal(r.ByPriority, map[int]int{3: 1}) {
+		t.Errorf("count %d by priority %v, want 1 with one at P3", r.Count, r.ByPriority)
+	}
+}
+
 func TestBuildListsAtMost20PerRigCountingAll(t *testing.T) {
 	t.Parallel()
 	// 25 stale beads aged 15..39 days, priorities cycling 1, 2, 3.
