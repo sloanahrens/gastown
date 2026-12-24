@@ -488,7 +488,30 @@ func stopOnNewComments(root, taskText string) error {
 	if err := os.WriteFile(digestPath, []byte(want+"\n"), 0o644); err != nil {
 		return fmt.Errorf("cannot submit: recording the shown-comments digest: %w", err)
 	}
-	return fmt.Errorf("cannot submit: comments were written since this seat started and have not been shown:\n\n%s\n\nAct on them, then run gt done again", section)
+	msg := "cannot submit: comments were written since this seat started and have not been shown:\n\n" + section
+	if limit := taskLimitLine(taskText); limit != "" {
+		msg += "\n\n" + limit
+	}
+	return errors.New(msg + "\n\nAct on them, then run gt done again")
+}
+
+// taskLimitLine names the added-line limit TASK.md states, with the refusal
+// threshold done.RefusalThreshold gives. A declared 0 or a TASK.md with no limit
+// line says no limit applies, as done.SeatLineLimit runs no check for them; any
+// other limit line taskfile.LineLimit cannot read returns "", so the stop adds nothing.
+func taskLimitLine(taskText string) string {
+	lines := strings.Split(taskText, "\n")
+	if len(lines) < 3 || !strings.HasPrefix(lines[2], "Added-line limit:") {
+		return "no added-line limit applies"
+	}
+	if declared, floor, ok := taskfile.LineLimit(taskText); ok {
+		return fmt.Sprintf("Added-line limit in force: declared %d, floor %d; gt done refuses past %d added lines.", declared, floor, done.RefusalThreshold(declared, floor))
+	}
+	var declared, floor int
+	if _, err := fmt.Sscanf(lines[2], "Added-line limit: declared %d, floor %d.", &declared, &floor); err == nil && declared == 0 {
+		return "no added-line limit applies"
+	}
+	return ""
 }
 
 // fileModeTaskLimit reads the added-line limit the seat's TASK.md states. A
