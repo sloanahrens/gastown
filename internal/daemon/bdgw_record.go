@@ -61,28 +61,35 @@ func (r *bdgwRecorder) record(ctx context.Context) error {
 	return nil
 }
 
-// seedLastSeq reads lastSeq from the last line of the day's file. An unreadable
-// or unparsable file is an error and leaves the recorder unseeded, so it retries.
+// seedLastSeq sets lastSeq from today's last complete line, or yesterday's when
+// today's has none; a torn tail is truncated and an unparsable line is an error.
 func (r *bdgwRecorder) seedLastSeq(now time.Time) error {
 	if r.metricsDir == "" {
 		r.seeded = true
 		return nil
 	}
-	path := filepath.Join(r.metricsDir, "bdgw", now.UTC().Format("2006-01-02")+".jsonl")
-	data, err := os.ReadFile(path)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	text := strings.TrimRight(string(data), "\n")
-	if text != "" {
-		last := text[strings.LastIndex(text, "\n")+1:]
-		var entry struct {
-			WindowSeq uint64 `json:"window_seq"`
+	for _, d := range []time.Time{now.UTC(), now.UTC().AddDate(0, 0, -1)} {
+		path := filepath.Join(r.metricsDir, "bdgw", d.Format("2006-01-02")+".jsonl")
+		data, err := os.ReadFile(path)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
 		}
-		if err := json.Unmarshal([]byte(last), &entry); err != nil {
-			return fmt.Errorf("bdgw record: parse last line of %s: %w", path, err)
+		if end := strings.LastIndexByte(string(data), '\n'); end < len(data)-1 {
+			if err := os.Truncate(path, int64(end+1)); err != nil {
+				return err
+			}
+			data = data[:end+1]
 		}
-		r.lastSeq = entry.WindowSeq
+		if text := strings.TrimRight(string(data), "\n"); text != "" {
+			var e struct {
+				WindowSeq uint64 `json:"window_seq"`
+			}
+			if err := json.Unmarshal([]byte(text[strings.LastIndex(text, "\n")+1:]), &e); err != nil {
+				return fmt.Errorf("bdgw record: parse last line of %s: %w", path, err)
+			}
+			r.lastSeq = e.WindowSeq
+			break
+		}
 	}
 	r.seeded = true
 	return nil
