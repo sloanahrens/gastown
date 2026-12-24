@@ -110,6 +110,7 @@ type clusterDriftDeps struct {
 	render        clusterRenderDeps
 	runner        func() ([]driftTarget, error)
 	policyTargets func() ([]driftTarget, error)
+	cronJobs      func() ([]driftTarget, error)
 	staticObjects func() ([]k8s.StaticObject, error)
 	forgejo       func() ([]map[string]any, error)
 	exceptions    func() []byte
@@ -132,6 +133,7 @@ func realClusterDriftDeps(out io.Writer) clusterDriftDeps {
 		render:        realClusterRenderDeps(out),
 		runner:        realRunnerDriftTargets,
 		policyTargets: policyDriftTargets,
+		cronJobs:      func() ([]driftTarget, error) { return cronJobDriftTargetsFrom(k8s.HandAppliedCronJobDocs()) },
 		staticObjects: k8s.Static,
 		forgejo:       func() ([]map[string]any, error) { return forgejoObjectsFrom(k8s.ControlHostsYAML) },
 		exceptions:    func() []byte { return k8s.DriftExceptionsYAML },
@@ -390,6 +392,14 @@ func compareClusterDrift(ctx context.Context, d clusterDriftDeps) error {
 		return fmt.Errorf("cannot build the static objects' targets to compare: %w", err)
 	}
 	targets = append(targets, staticObjects...)
+	if d.cronJobs == nil {
+		return errors.New("no embedded CronJob targets are wired, so the hand-applied CronJobs cannot be compared")
+	}
+	cronJobs, err := d.cronJobs()
+	if err != nil {
+		return fmt.Errorf("cannot read the embedded CronJob documents to compare: %w", err)
+	}
+	targets = append(targets, cronJobs...)
 	// A namespaced resource two or more targets carry prints with its namespace; a cluster-scoped one has none to add (gt-4005zg).
 	counts := make(map[string]int, len(targets))
 	for _, target := range targets {

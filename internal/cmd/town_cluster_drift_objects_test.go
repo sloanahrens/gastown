@@ -50,6 +50,16 @@ func TestClusterShapeDriftObjectsHoldsAClusterInStep(t *testing.T) {
 			},
 			read: "persistentvolumeclaim/" + k8sdaemon.TownStateClaim,
 		},
+		{
+			name: "a hand-applied CronJob that differs only in its image and arguments",
+			mutate: func(_ *testing.T, live map[string]any) {
+				if live["kind"] != "CronJob" || driftObjectAt(live, "metadata")["name"] != "gt-csr-approver" {
+					return
+				}
+				driftObjectAt(live, "spec", "jobTemplate", "spec", "template", "spec")["containers"] = []any{map[string]any{"name": "approve", "image": "other:1", "args": []any{"other"}}}
+			},
+			read: "cronjob/gt-csr-approver",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -123,10 +133,32 @@ func TestClusterShapeDriftObjectsReportsADifference(t *testing.T) {
 			rendered: func(m k8sdaemon.Manifests) any { return m.TrackerBackupCronJob.Spec.Schedule },
 			observed: func(k8sdaemon.Manifests) any { return "0 4 * * *" },
 			mutate: func(_ *testing.T, live map[string]any) {
-				if live["kind"] != "CronJob" {
+				if live["kind"] != "CronJob" || driftObjectAt(live, "metadata")["name"] != k8sdaemon.TrackerBackupName {
 					return
 				}
 				driftObjectAt(live, "spec")["schedule"] = "0 4 * * *"
+			},
+		},
+		{
+			name:     "a hand-applied CronJob whose suspend differs",
+			resource: "cronjob/gt-csr-approver", path: "spec.suspend",
+			rendered: func(k8sdaemon.Manifests) any { return false }, observed: func(k8sdaemon.Manifests) any { return true },
+			mutate: func(_ *testing.T, live map[string]any) {
+				if live["kind"] != "CronJob" || driftObjectAt(live, "metadata")["name"] != "gt-csr-approver" {
+					return
+				}
+				driftObjectAt(live, "spec")["suspend"] = true
+			},
+		},
+		{
+			name:     "a hand-applied CronJob whose schedule differs",
+			resource: "cronjob/gt-csr-approver", path: "spec.schedule",
+			rendered: func(k8sdaemon.Manifests) any { return "*/5 * * * *" }, observed: func(k8sdaemon.Manifests) any { return "0 0 * * *" },
+			mutate: func(_ *testing.T, live map[string]any) {
+				if live["kind"] != "CronJob" || driftObjectAt(live, "metadata")["name"] != "gt-csr-approver" {
+					return
+				}
+				driftObjectAt(live, "spec")["schedule"] = "0 0 * * *"
 			},
 		},
 	}

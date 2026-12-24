@@ -42,6 +42,7 @@ func driftTestSeams(t *testing.T, adjust func(*clusterRenderFlags)) (clusterDrif
 		render:        clusterRenderDepsAt(t, town, io.Discard),
 		runner:        realRunnerDriftTargets,
 		policyTargets: policyDriftTargets,
+		cronJobs:      func() ([]driftTarget, error) { return cronJobDriftTargetsFrom(k8s.HandAppliedCronJobDocs()) },
 		staticObjects: k8s.Static,
 		forgejo:       func() ([]map[string]any, error) { return nil, nil },
 		exceptions:    func() []byte { return k8s.DriftExceptionsYAML },
@@ -142,6 +143,13 @@ func driftAnswering(t *testing.T, m k8sdaemon.Manifests, mutate func(*testing.T,
 		t.Fatalf("reading the embedded admission and RBAC documents: %v", err)
 	}
 	for _, target := range policyTargets {
+		put(target.resource, target.namespace, target.object)
+	}
+	cronJobTargets, err := cronJobDriftTargetsFrom(k8s.HandAppliedCronJobDocs())
+	if err != nil {
+		t.Fatalf("reading the embedded CronJob documents: %v", err)
+	}
+	for _, target := range cronJobTargets {
 		put(target.resource, target.namespace, target.object)
 	}
 	// Every other static object is answered from its embedded document too, so
@@ -484,6 +492,7 @@ func TestTownClusterDriftComparesTrackerdAndTheBdGateway(t *testing.T) {
 	}
 	wantReads = append(wantReads, driftPolicyReads(t)...)
 	wantReads = append(wantReads, driftStaticReads(t)...)
+	wantReads = append(wantReads, "cronjob/gt-csr-approver", "cronjob/gt-registry-prune")
 	if !slices.Equal(reads, wantReads) {
 		t.Errorf("read %q, want %q", reads, wantReads)
 	}
@@ -678,6 +687,7 @@ func TestTownClusterDriftReadsOnlyTheObjectsTheFlagsRender(t *testing.T) {
 	}
 	wantReads = append(wantReads, driftPolicyReads(t)...)
 	wantReads = append(wantReads, driftStaticReads(t)...)
+	wantReads = append(wantReads, "cronjob/gt-csr-approver", "cronjob/gt-registry-prune")
 	if !slices.Equal(reads, wantReads) {
 		t.Errorf("read %q, want %q", reads, wantReads)
 	}
@@ -1005,6 +1015,12 @@ func TestTownClusterDriftRefusesAnUnreadableLiveDeployment(t *testing.T) {
 // compared and found a difference, and never 0.
 func TestTownClusterDriftExits2ForEachInputItCannotRead(t *testing.T) {
 	t.Parallel()
+	cronDoc := func(raw string) func() ([]driftTarget, error) {
+		return func() ([]driftTarget, error) {
+			return cronJobDriftTargetsFrom(map[string][]byte{"deploy/k8s/test.yaml": []byte(raw)})
+		}
+	}
+	cronErr := func() ([]driftTarget, error) { return nil, errors.New("gone") }
 	cases := []struct {
 		name    string
 		prepare func(t *testing.T, d *clusterDriftDeps, town string)
@@ -1075,6 +1091,28 @@ func TestTownClusterDriftExits2ForEachInputItCannotRead(t *testing.T) {
 			want: "no embedded static objects are wired",
 		},
 		{
+			name:    "the embedded CronJob documents cannot be read",
+			prepare: func(_ *testing.T, d *clusterDriftDeps, _ string) { d.cronJobs = cronErr },
+			want:    "cannot read the embedded CronJob documents to compare",
+		},
+		{
+			name:    "an embedded CronJob document does not parse",
+			prepare: func(_ *testing.T, d *clusterDriftDeps, _ string) { d.cronJobs = cronDoc("kind: [") },
+			want:    "reading deploy/k8s/test.yaml document 1",
+		},
+		{
+			name: "an embedded CronJob document lacks a compared field",
+			prepare: func(_ *testing.T, d *clusterDriftDeps, _ string) {
+				d.cronJobs = cronDoc("kind: CronJob\nmetadata: {name: x}")
+			},
+			want: "does not hold one namespaced CronJob with spec.schedule and spec.suspend",
+		},
+		{
+			name:    "no embedded CronJob targets are wired",
+			prepare: func(_ *testing.T, d *clusterDriftDeps, _ string) { d.cronJobs = nil },
+			want:    "no embedded CronJob targets are wired",
+		},
+		{
 			name: "the live Deployment cannot be read",
 			prepare: func(t *testing.T, d *clusterDriftDeps, _ string) {
 				t.Helper()
@@ -1102,6 +1140,29 @@ func TestTownClusterDriftExits2ForEachInputItCannotRead(t *testing.T) {
 				t.Errorf("printed %q beside the refusal, want nothing", got)
 			}
 		})
+	}
+}
+
+func TestTownClusterDriftCronJobsReportsAnAbsentCronJob(t *testing.T) {
+	t.Parallel()
+	const resource = "cronjob/gt-registry-prune"
+	d, out, town := driftTestSeams(t, nil)
+	answer := driftAnswering(t, driftTestRendered(t, d, driftTestFlags(t, town)), nil)
+	d.kubectl = func(ctx context.Context, dir string, env []string, name string, args ...string) (string, int, error) {
+		if len(args) > 1 && args[1] == resource {
+			return "", 0, nil
+		}
+		return answer(ctx, dir, env, name, args...)
+	}
+	err := runClusterDrift(context.Background(), d)
+	if driftExit(err) != 1 || !strings.Contains(out.String(), resource+": ") {
+		t.Fatalf("exit = %d (err: %v), printed:\n%s; want %s reported absent", driftExit(err), err, out.String(), resource)
+	}
+	secret := driftSecretLines(t)
+	for _, line := range driftLines(out) {
+		if !slices.Contains(secret, line) && (!strings.HasPrefix(line, resource+": ") || !strings.HasSuffix(line, "observed absent"+driftHiddenMarker)) {
+			t.Errorf("line %q is not %s reported absent", line, resource)
+		}
 	}
 }
 
