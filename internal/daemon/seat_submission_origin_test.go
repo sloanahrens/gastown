@@ -215,6 +215,37 @@ func TestSeatSubmissionOriginUncheckedBoxes(t *testing.T) {
 	}
 }
 
+// TestUncheckedMark (gt-5cc67i): only the unchecked-boxes refusal is marked.
+func TestUncheckedMark(t *testing.T) {
+	t.Parallel()
+	const branch, oneBox = "polecat/furiosa/gt-5cc67i+x1", "- [ ] Run the gate"
+	history, _, head := seatOriginFixture(t)
+	held := []git.RemoteRef{{Name: "refs/heads/" + branch, Hash: head}}
+	sub := &outbox.Submission{Branch: branch, Head: head, Target: "main"}
+	cases := []struct {
+		name   string
+		issue  *beads.Issue
+		result outbox.Result
+		want   bool
+	}{
+		{"unticked box", &beads.Issue{ID: "gt-box", Status: "open", AcceptanceCriteria: oneBox}, outbox.Result{Status: outbox.StatusDone, Submission: sub}, true},
+		{"closed bead", &beads.Issue{ID: "gt-closed", Status: "closed", AcceptanceCriteria: oneBox}, outbox.Result{Status: outbox.StatusDone, Submission: sub}, false},
+		{"ticked box", &beads.Issue{ID: "gt-box", Status: "open", AcceptanceCriteria: oneBox}, outbox.Result{Status: outbox.StatusDone, Submission: sub, Ticked: []int{0}}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}}
+			w := &seatOriginGit{&pushStubGit{daemonGit: history, originRefs: held}}
+			d.openGitFn = func(string) daemonGit { return w }
+			got := (&patrolScanHost{d: d}).seatSubmissionOrigin("gastown", tc.issue, tc.result)
+			if got.Unchecked != tc.want {
+				t.Errorf("Unchecked = %v, want %v (Refusal %q)", got.Unchecked, tc.want, got.Refusal)
+			}
+		})
+	}
+}
+
 // TestSeatSubmissionOriginUnchangedHead (gt-2308ik): a rework bead whose rejection names the submitted head is refused before the fetch, while a moved head and a rejection the diff did not cause pass to the fetch as before.
 func TestSeatSubmissionOriginUnchangedHead(t *testing.T) {
 	t.Parallel()
