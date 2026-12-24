@@ -32,6 +32,12 @@ func (landOmStatsWireFS) Open(name string) (io.ReadCloser, error) {
 	return io.NopCloser(landOmStatsFailIO{err: errors.New("the log cannot be read")}), nil
 }
 
+// landOmStatsSkipLine is a reviews log skips line recording bead's finding skipped for reason (gt-plcst6).
+func landOmStatsSkipLine(bead, path, title, reason string, at time.Time) string {
+	return fmt.Sprintf(`{"bead":%q,"at":%q,"followup_skips":{"findings":[{"reason":%q,"fingerprint":%q}]}}`,
+		bead, at.Format(time.RFC3339Nano), reason, land.Fingerprint(path, title))
+}
+
 // TestLandOmStatsRecurrenceFollowCounts: generated held-out and filed beads,
 // each with one minor finding, are restated in time by a later record of another
 // bead, so each side tallies two findings and follows both.
@@ -55,13 +61,14 @@ func TestLandOmStatsRecurrenceFollowCounts(t *testing.T) {
 	if len(heldBeads) < 2 || len(filedBeads) < 2 {
 		t.Fatalf("generated %d held-out and %d filed beads, want two of each", len(heldBeads), len(filedBeads))
 	}
+	heldOut := map[string]bool{heldBeads[0] + "\x00" + land.Fingerprint(doc.File, doc.Title): true, heldBeads[1] + "\x00" + land.Fingerprint(doc.File, doc.Title): true}
 	var records []land.ReviewRecord
 	for _, bead := range append(heldBeads, filedBeads...) {
 		records = append(records,
 			land.ReviewRecord{BeadID: bead, At: in, FindingText: []land.ReviewFindingText{doc}},
 			land.ReviewRecord{BeadID: bead + "-later", At: in.Add(time.Hour), FindingText: []land.ReviewFindingText{restated}})
 	}
-	row := recurrence(records, now)[0]
+	row := recurrence(records, heldOut, now)[0]
 	if row.ID != class || row.HeldOut.Findings != 2 || row.HeldOut.Followed != 2 || row.Filed.Findings != 2 || row.Filed.Followed != 2 {
 		t.Errorf("row = %+v, want %q with two held out and two filed, all followed", row, class)
 	}
@@ -85,6 +92,7 @@ func TestLandOmStatsRecurrenceFollowExcludes(t *testing.T) {
 	restated := land.ReviewFindingText{Severity: "major", File: "internal/cmd/foo.go", Title: "the documentation says the flag defaults to true"}
 	elsewhere := land.ReviewFindingText{Severity: "major", File: "internal/cmd/bar.go", Title: "the documentation says the flag defaults to true"}
 	inTime := in.Add(time.Hour)
+	heldOut := map[string]bool{held + "\x00" + land.Fingerprint(base.File, base.Title): true}
 	records := func(candidate land.ReviewRecord) []land.ReviewRecord {
 		return []land.ReviewRecord{
 			{BeadID: held, At: in, FindingText: []land.ReviewFindingText{base}},
@@ -105,7 +113,7 @@ func TestLandOmStatsRecurrenceFollowExcludes(t *testing.T) {
 		{"restating record after now", in.Add(2 * time.Hour), land.ReviewRecord{BeadID: other, At: in.Add(3 * time.Hour), FindingText: []land.ReviewFindingText{restated}}, 0},
 	}
 	for _, c := range cases {
-		row := recurrence(records(c.candidate), c.now)[0]
+		row := recurrence(records(c.candidate), heldOut, c.now)[0]
 		if row.ID != class || row.HeldOut.Findings != 1 || row.HeldOut.Followed != c.want {
 			t.Errorf("%s: row = %+v, want %q with one held out and %d followed", c.name, row, class, c.want)
 		}
@@ -131,7 +139,8 @@ func TestLandOmStatsRecurrenceTalliesCounts(t *testing.T) {
 		{At: in, FindingText: []land.ReviewFindingText{doc}},
 		{BeadID: filed, At: in, FindingText: []land.ReviewFindingText{doc, major}},
 	}
-	row := recurrence(records, in)[0]
+	heldOut := map[string]bool{held + "\x00" + land.Fingerprint(doc.File, doc.Title): true}
+	row := recurrence(records, heldOut, in)[0]
 	if row.ID != class || row.HeldOut.Findings != 2 || row.Filed.Findings != 1 ||
 		row.HeldOut.Followed != 0 || row.Filed.Followed != 0 {
 		t.Errorf("row = %+v, want %q with 2 held out, 1 filed, none followed", row, class)
@@ -152,7 +161,7 @@ func TestLandOmStatsRecurrenceClock(t *testing.T) {
 		{BeadID: "gt-rec-0000", At: now.Add(time.Hour), FindingText: []land.ReviewFindingText{doc}},       // after now
 	}
 	count := func(at time.Time) int {
-		row := recurrence(records, at)[0]
+		row := recurrence(records, nil, at)[0]
 		return row.HeldOut.Findings + row.Filed.Findings
 	}
 	if got := count(now); got != 2 {
@@ -177,10 +186,32 @@ func TestLandOmStatsRecurrenceTalliesWindow(t *testing.T) {
 		at   time.Time
 		want int
 	}{{start.Add(-time.Second), 0}, {start, 1}, {end.Add(-time.Second), 1}, {end, 0}} {
-		row := recurrence([]land.ReviewRecord{{BeadID: "gt-rec-0000", At: c.at, FindingText: []land.ReviewFindingText{doc}}}, end)[0]
+		row := recurrence([]land.ReviewRecord{{BeadID: "gt-rec-0000", At: c.at, FindingText: []land.ReviewFindingText{doc}}}, nil, end)[0]
 		if got := row.HeldOut.Findings + row.Filed.Findings; got != c.want || row.ID != class {
 			t.Errorf("finding at %s: %d counted, want %d", c.at, got, c.want)
 		}
+	}
+}
+
+// TestLandOmStatsRecurrenceHeldOutIsRecorded: a finding counts as held out only
+// when a skips line names it with reason hold-out; others are filed, even on a bead the hold-out rule names.
+// A skips line with no fingerprint or one that does not parse names none.
+func TestLandOmStatsRecurrenceHeldOutIsRecorded(t *testing.T) {
+	t.Parallel()
+	class, in := omlessons.HoldOutClasses()[0], omlessons.HoldOutStart().Add(time.Hour)
+	c1 := land.ReviewFindingText{Severity: "minor", File: "internal/cmd/foo.go", Title: "the documentation says the flag defaults to true"}
+	c2, c3 := c1, c1
+	c2.Title, c3.Title = "the documentation says the flag is required", "the documentation says the flag is set"
+	records := []land.ReviewRecord{{BeadID: "gt-rec-0004", At: in, FindingText: []land.ReviewFindingText{c1, c2, c3}}}
+	skips := strings.Join([]string{
+		landOmStatsSkipLine("gt-rec-0004", c1.File, c1.Title, "hold-out", in),
+		landOmStatsSkipLine("gt-rec-0004", c3.File, c3.Title, "doc-nit", in),
+		`{"bead":"gt-rec-0004","followup_skips":{"findings":[{"reason":"hold-out"}]}}`,
+		`{"bead":"gt-rec-0004"`,
+	}, "\n")
+	row := recurrence(records, landOmStatsHeldOutKeys([]byte(skips)), in.Add(time.Hour))[0]
+	if row.ID != class || row.HeldOut.Findings != 1 || row.Filed.Findings != 2 {
+		t.Errorf("row = %+v, want %q with one held out and two filed", row, class)
 	}
 }
 
@@ -210,6 +241,7 @@ func landOmStatsRecurrenceOutputs(t *testing.T) (text, raw string) {
 			lines = append(lines, string(line))
 		}
 	}
+	lines = append(lines, landOmStatsSkipLine("gt-rec-0004", doc.File, doc.Title, "hold-out", in))
 	return landOmStatsRecurrenceRun(t, lines, in.Add(time.Hour))
 }
 
@@ -395,6 +427,9 @@ func TestLandOmStatsRecurrenceSmallSample(t *testing.T) {
 				t.Fatalf("marshal: %v", err)
 			}
 			lines = append(lines, string(line))
+		}
+		for _, bead := range held {
+			lines = append(lines, landOmStatsSkipLine(bead, f.File, f.Title, "hold-out", in))
 		}
 		text, raw := landOmStatsRecurrenceRun(t, lines, in.Add(time.Hour))
 		var got landOmStatsRecurrenceDoc

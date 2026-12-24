@@ -860,29 +860,6 @@ func TestFollowupTouched(t *testing.T) {
 		f := queuedReplayFixture(t, func(string, string, string) []string { panic("the hook broke") })
 		unchanged(t, f)
 	})
-	t.Run("the skip hook sees no mark", func(t *testing.T) {
-		f := queuedReplayFixture(t, func(string, string, string) []string { return []string{shaA, shaB} })
-		var seen []int
-		f.lander.FollowupSkip = func(_ Work, c FollowupCandidate) string {
-			seen = append(seen, len(c.Touched))
-			return ""
-		}
-		f.run()
-		if len(seen) == 0 {
-			t.Fatal("the skip hook was never asked")
-		}
-		for _, n := range seen {
-			if n != 0 {
-				t.Errorf("the skip hook saw %d touched commits, want none: the mark is set after it answers", n)
-			}
-		}
-		if len(f.fake.created) != 1 {
-			t.Fatalf("filed %d beads, want one", len(f.fake.created))
-		}
-		if bullet, want := goalBullet(t, f.fake.created[0].Body), touchedNote(shaA, shaB); !strings.HasSuffix(bullet, want) {
-			t.Errorf("Goal bullet = %q, want it to end with %q", bullet, want)
-		}
-	})
 	t.Run("a landing's own finding is not marked", func(t *testing.T) {
 		var calls int
 		f := newFollowupFixture(t, 0.9, []Finding{{ID: "f-9", Severity: "minor", Path: path, Line: 12, Class: FindingClassBehaviour,

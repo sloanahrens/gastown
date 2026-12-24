@@ -70,6 +70,7 @@ func TestIsQueueLine(t *testing.T) {
 	}{
 		{"a queue line with findings", `{"bead":"gt-q","at":"2026-10-20T12:00:00Z","followup_queue":{"findings":[{"title":"name the error"}]}}`, true},
 		{"a queue line with an empty payload", `{"bead":"gt-q","followup_queue":{}}`, true},
+		{"an old skips line", `{"bead":"gt-s","at":"2026-10-20T12:00:00Z","followup_skips":{"findings":[{"reason":"doc-nit"}]}}`, true},
 		{"a null payload", `{"bead":"gt-q","followup_queue":null}`, false},
 		{"a verdict", `{"bead":"gt-v","verdict":"approve","score":0.9,"at":"2026-10-20T12:00:00Z"}`, false},
 		{"a line that is not JSON", `{"bead":"gt-broken"`, false},
@@ -190,6 +191,7 @@ func TestCompactKeepsEveryLineItDoesNotDrop(t *testing.T) {
 		t.Fatal(err)
 	}
 	countOnly := `{"bead":"gt-old","rig":"gastown","attempt":1,"score":0.8,"verdict":"approve","findings":4,"bar":0.7,"at":"2026-10-01T00:00:00Z"}`
+	skipsLine := `{"bead":"gt-s","rig":"gastown","at":"2026-10-20T12:00:00Z","followup_skips":{"findings":[{"reason":"doc-nit"}]}}`
 	done, err := json.Marshal(ReviewRecord{BeadID: "gt-done", Rig: "gastown", At: time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC),
 		Queue: &FollowupQueue{Landed: queuedLanded, Score: 0.7, Findings: []ReviewFindingText{{Title: "done"}}}})
 	if err != nil {
@@ -200,8 +202,13 @@ func TestCompactKeepsEveryLineItDoesNotDrop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(f.Path, []byte(countOnly+"\n"+string(done)+"\n"+string(waiting)+"\n"), 0o600); err != nil {
+	if err := os.WriteFile(f.Path, []byte(countOnly+"\n"+skipsLine+"\n"+string(done)+"\n"+string(waiting)+"\n"), 0o600); err != nil {
 		t.Fatal(err)
+	}
+	recs, err := f.Since(time.Time{})
+	must(t, err)
+	if len(recs) != 1 || recs[0].BeadID != "gt-old" {
+		t.Fatalf("Since = %+v, want the verdict around the skips line", recs)
 	}
 	res, err := f.Compact(func(q QueuedFollowup) bool { return q.Bead == "gt-done" })
 	if err != nil || res != (CompactResult{Dropped: 1}) {
@@ -211,7 +218,7 @@ func TestCompactKeepsEveryLineItDoesNotDrop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := countOnly + "\n" + string(waiting) + "\n"; string(raw) != want {
+	if want := countOnly + "\n" + skipsLine + "\n" + string(waiting) + "\n"; string(raw) != want {
 		t.Errorf("compacted log =\n%s\nwant\n%s", raw, want)
 	}
 }

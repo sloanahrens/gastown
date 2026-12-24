@@ -62,15 +62,15 @@ type landOmStatsRecurrenceClass struct {
 }
 
 // recurrence tallies each hold-out class's minor findings whose record time
-// falls inside the half-open hold-out window: held out or filed by where
-// omlessons.HeldOut puts the review's bead (Q37), counted when minor and
+// falls inside the half-open hold-out window: held out when a skips line
+// records it withheld for the hold-out, and filed otherwise, counted when minor and
 // Classify names the class, the only severity the follow-up feed files a bead
 // for (gt-oi4je). A record is evidence when it names a bead, is not a queue
 // line (gt-3arxj), and its time is not after now: a record the report cannot
 // yet have seen is no evidence, and now is the only clock (gt-c9sr9p). A
 // counted finding is followed when a later evidence record of another bead
 // restates it (gt-o5uvti).
-func recurrence(records []land.ReviewRecord, now time.Time) []landOmStatsRecurrenceClass {
+func recurrence(records []land.ReviewRecord, heldOut map[string]bool, now time.Time) []landOmStatsRecurrenceClass {
 	start, end := omlessons.HoldOutStart(), omlessons.HoldOutStart().AddDate(0, 0, omlessons.HoldOutDays)
 	index := landOmStatsRecurrenceIndex(records, now)
 	rows := make([]landOmStatsRecurrenceClass, 0, len(omlessons.HoldOutClasses()))
@@ -80,13 +80,13 @@ func recurrence(records []land.ReviewRecord, now time.Time) []landOmStatsRecurre
 			if rec.Queue != nil || rec.BeadID == "" || rec.At.After(now) || rec.At.Before(start) || !rec.At.Before(end) {
 				continue
 			}
-			side := &row.Filed
-			if omlessons.HeldOut(rec.BeadID, class, rec.At) {
-				side = &row.HeldOut
-			}
 			for _, f := range rec.FindingText {
 				if strings.ToLower(strings.TrimSpace(f.Severity)) != "minor" || omlessons.Classify(f) != class {
 					continue
+				}
+				side := &row.Filed
+				if heldOut[rec.BeadID+"\x00"+land.Fingerprint(f.File, f.Title)] {
+					side = &row.HeldOut
 				}
 				side.Findings++
 				if landOmStatsRecurrenceFollowed(f, rec, index) {
@@ -99,6 +99,28 @@ func recurrence(records []land.ReviewRecord, now time.Time) []landOmStatsRecurre
 		rows = append(rows, row)
 	}
 	return rows
+}
+
+// landOmStatsHeldOutKeys returns the findings a reviews log records withheld by
+// the hold-out: each finding on a skips line with reason hold-out, keyed by
+// landing bead and finding fingerprint.
+func landOmStatsHeldOutKeys(data []byte) map[string]bool {
+	held := map[string]bool{}
+	for _, line := range bytes.Split(data, []byte("\n")) {
+		var rec struct {
+			Bead  string                         `json:"bead"`
+			Skips map[string][]map[string]string `json:"followup_skips"`
+		}
+		if json.Unmarshal(line, &rec) != nil {
+			continue
+		}
+		for _, f := range rec.Skips["findings"] {
+			if f["reason"] == "hold-out" {
+				held[rec.Bead+"\x00"+f["fingerprint"]] = true
+			}
+		}
+	}
+	return held
 }
 
 // landOmStatsRecurrenceEvidence is one finding an evidence record named, with
@@ -189,13 +211,13 @@ func landOmStatsRecurrenceReportFrom(fsys landOmStatsFS, findTown func() (string
 	if asJSON {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
-		if err := enc.Encode(landOmStatsRecurrenceDoc{OmStats: stats, Recurrence: recurrence(records, now)}); err != nil {
+		if err := enc.Encode(landOmStatsRecurrenceDoc{OmStats: stats, Recurrence: recurrence(records, landOmStatsHeldOutKeys(data), now)}); err != nil {
 			return fmt.Errorf("writing the report: %w", err)
 		}
 		return nil
 	}
 	writeLandOmStatsTable(out, stats, since)
-	return writeLandOmStatsRecurrenceTable(out, recurrence(records, now))
+	return writeLandOmStatsRecurrenceTable(out, recurrence(records, landOmStatsHeldOutKeys(data), now))
 }
 
 // writeLandOmStatsRecurrenceTable prints each hold-out class's two sides and the
