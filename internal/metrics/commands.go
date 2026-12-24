@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/storypoints"
+	"github.com/steveyegge/gastown/internal/storypoints/estlog"
 )
 
 // The command layer: Main, the four steps it runs (extract, mango, backtest,
@@ -201,7 +202,7 @@ func Run(ctx context.Context, command string, c Commands) error {
 		}
 	}
 	if command == CommandStoryPointsTrain {
-		if err := c.runStoryPointsTrain(ctx, real, env); err != nil {
+		if _, err := c.runStoryPointsTrain(ctx, real, env); err != nil {
 			return fmt.Errorf("storypoints-train: %w", err)
 		}
 	}
@@ -581,7 +582,7 @@ func (c Commands) RunStoryPointsWeekly(ctx context.Context) error {
 	train.Embedder = embedder
 	// The progress line goes out after the train returns and before the
 	// adoption, so a run the hour kills after it still says how far it got.
-	trainErr := train.runStoryPointsTrain(ctx, real, env)
+	trained, trainErr := train.runStoryPointsTrain(ctx, real, env)
 	progressErr := c.writeStoryPointsWeeklyProgress(cachePath, cached)
 	if trainErr != nil && weeklyBudgetEnded(parent, ctx) {
 		return errors.Join(c.receipt(storyPointsWeeklyWait, budget, "retraining"), progressErr)
@@ -593,7 +594,7 @@ func (c Commands) RunStoryPointsWeekly(ctx context.Context) error {
 		if err := c.recordStoryPointsWeeklyRun(stampPath, now); err != nil {
 			return err
 		}
-		return errors.Join(c.clearStoryPointsWeeklyFailed(stampPath),
+		return errors.Join(c.compactStoryPointsLog(real.Town, trained, now), c.clearStoryPointsWeeklyFailed(stampPath),
 			c.receipt("story points weekly: skipped: %v", err))
 	}
 	// The adoption step's own line is the decision, reason and file; the week's
@@ -635,7 +636,7 @@ func (c Commands) RunStoryPointsWeekly(ctx context.Context) error {
 	if err := c.recordStoryPointsWeeklyRun(stampPath, now); err != nil {
 		return err
 	}
-	return errors.Join(c.clearStoryPointsWeeklyFailed(stampPath),
+	return errors.Join(c.compactStoryPointsLog(real.Town, trained, now), c.clearStoryPointsWeeklyFailed(stampPath),
 		c.receipt("story points weekly: %s",
 			strings.TrimPrefix(strings.TrimSpace(decision.String()), storyPointsAdoptReceipt)))
 }
@@ -645,6 +646,45 @@ func (c Commands) RunStoryPointsWeekly(ctx context.Context) error {
 func (c Commands) writeStoryPointsWeeklyProgress(cachePath string, cached *storypoints.CachedEmbedder) error {
 	hits, misses := cached.Stats()
 	_, err := fmt.Fprintf(c.Progress, "story points weekly: embeddings hits=%d misses=%d cache=%s\n", hits, misses, cachePath)
+	return err
+}
+
+// compactStoryPointsLog compacts the estimate log once the week's decision is
+// recorded, dropping the superseded records older than 14 days, and prints the
+// result to Progress. A compaction that fails is printed, not returned: the
+// decision stands. Only a Progress write that fails is returned.
+func (c Commands) compactStoryPointsLog(town string, trained trainCounts, now time.Time) error {
+	res, err := estlog.Compact(town, now.Add(-14*24*time.Hour), now)
+	if err != nil {
+		return c.progressLine("story points weekly: estimate log not compacted: %v", err)
+	}
+	summary := fmt.Sprintf("story points weekly: estimate log compacted: bytes %d -> %d, lines %d -> %d, dropped %d",
+		res.BytesBefore, res.BytesAfter, res.LinesBefore, res.LinesAfter, len(res.Dropped))
+	if len(res.Dropped) == 0 {
+		return c.progressLine("%s, no pre-compact file", summary)
+	}
+	// estlog keeps the replaced log as <log>.pre-compact-<UTC stamp of the run>.
+	pre := filepath.Base(estlog.Path(town)) + ".pre-compact-" + now.UTC().Format("20060102T150405")
+	logged, _, err := estlog.Read(town)
+	if err != nil {
+		return c.progressLine("%s, pre-compact file %s, the current-text count is not known: %v", summary, pre, err)
+	}
+	latest := make(map[string]string, len(logged))
+	for _, r := range logged {
+		latest[r.BeadID] = r.DescriptionHash
+	}
+	current := 0
+	for _, d := range res.Dropped {
+		if h, read := trained.textHashes[d.BeadID]; read && d.DescriptionHash == h && latest[d.BeadID] != h {
+			current++
+		}
+	}
+	return c.progressLine("%s, pre-compact file %s, dropped with the current text %d", summary, pre, current)
+}
+
+// progressLine writes one line to Progress, as receipt writes one to Out.
+func (c Commands) progressLine(format string, args ...any) error {
+	_, err := fmt.Fprintf(c.Progress, format+"\n", args...)
 	return err
 }
 
