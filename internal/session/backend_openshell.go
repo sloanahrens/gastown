@@ -971,7 +971,7 @@ func deletedBranchCheck(g pushGit, branch string, warn io.Writer) (string, bool)
 	}
 	exists, err := g.PushRemoteBranchExists("origin", branch)
 	if err != nil {
-		fmt.Fprintf(warn, "branch %s: could not check whether the remote branch was deleted: %v\n", branch, err)
+		fmt.Fprintf(warn, "branch %s: could not check whether the remote branch was deleted: reading origin failed: %v\n", branch, err)
 		return "", false
 	}
 	if exists {

@@ -1872,6 +1872,7 @@ func (seatRetireRemote) BranchLandedOn(string, string, string) (bool, error)   {
 func (seatRetireRemote) CommitTime(string) (time.Time, error)                  { return time.Time{}, nil }
 func (seatRetireRemote) DeleteRemoteBranchIfAt(string, string) error           { return nil }
 func (seatRetireRemote) LocalBranchTip(string) (string, error)                 { return "", nil }
+func (seatRetireRemote) IsAncestor(string, string) (bool, error)               { return false, nil }
 func (seatRetireRemote) DeleteLocalBranch(string, string) (bool, error)        { return false, nil }
 
 // seatRetireLander records the agent each landing request carries, so the test

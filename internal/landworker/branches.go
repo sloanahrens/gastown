@@ -146,15 +146,16 @@ func polecatBranchesIn(notes string) []string {
 
 // deleteLocalBranch deletes the rig repository's copy of a polecat branch
 // whose origin copy has just been reaped (gt-kne58), keeping the branch
-// unless it is still a copy of the commit that landed. The landing reap and
+// unless its tip holds nothing the landed head lacks. The landing reap and
 // the leftover sweep both come through here, so the rig repository loses a
 // branch only by one rule; logf is the caller's, because the sweep reports a
 // branch at most once a run and the reap reports every bead once.
 //
 // A branch goes only while its tip is the landed head — the commit whose
-// content the landing took, so the delete drops nothing the target does not
-// already hold — and the delete is pinned at that head: a seat that committed
-// past the head it landed carries work no landing took, and the rig
+// content the landing took — or an ancestor of it (gt-jczy2c): either way the
+// head already holds every commit the delete takes, so nothing the target
+// does not hold is dropped. The delete is pinned at that tip: a seat that
+// committed past the head it landed carries work no landing took, and the rig
 // repository's copy is then the only one left, while a branch that moves
 // between the check and the delete fails the pin and is kept (gt-xpmr7).
 // Git's own merged test can stand in for neither:
@@ -180,10 +181,17 @@ func (w *Worker) deleteLocalBranch(beadID, branch, hash string, provenByCaller b
 		return
 	}
 	if tip != head {
-		logf("%s: kept local %s: its tip %s is not the landed head %s", beadID, branch, short(tip), short(head))
-		return
+		behind, err := w.Remote.IsAncestor(tip, head)
+		if err != nil {
+			logf("%s: kept local %s: reading whether its tip %s is behind the landed head %s: %v", beadID, branch, short(tip), short(head), err)
+			return
+		}
+		if !behind {
+			logf("%s: kept local %s: its tip %s is not the landed head %s", beadID, branch, short(tip), short(head))
+			return
+		}
 	}
-	deleted, err := w.Remote.DeleteLocalBranch(branch, head)
+	deleted, err := w.Remote.DeleteLocalBranch(branch, tip)
 	if err != nil {
 		logf("%s: keeping the local %s: %v", beadID, branch, err)
 		return

@@ -57,6 +57,10 @@ type Remote interface {
 	// LocalBranchTip returns the rig repository's own tip of branch, or ""
 	// when it holds no such branch.
 	LocalBranchTip(branch string) (string, error)
+	// IsAncestor reports whether ancestor is an ancestor of descendant in the
+	// rig's own repository, the read that tells a local branch behind the
+	// landed head from one that has diverged (gt-jczy2c).
+	IsAncestor(ancestor, descendant string) (bool, error)
 	// DeleteLocalBranch deletes branch from the rig's own repository — the
 	// local half of reaping it on origin — and reports whether a branch was
 	// there to delete, an absent one being (false, nil). The delete is pinned

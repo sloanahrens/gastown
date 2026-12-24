@@ -1191,6 +1191,54 @@ func TestLocalDeleteKeepsTheBranchItCannotRead(t *testing.T) {
 	}
 }
 
+// deleteLocalBranch keeps the rig repository's copy of a branch unless its tip
+// is the landed head or an ancestor of it: a tip behind the head is a commit the
+// head already holds, so the delete is pinned at that tip and drops nothing.
+// A tip ahead of or diverged from the head, and a failed ancestry read, keep
+// the branch and are logged (gt-jczy2c).
+func TestLocalDeleteByTipAgainstTheLandedHead(t *testing.T) {
+	t.Parallel()
+	const (
+		behindTip   = "3333333333333333333333333333333333333333"
+		divergedTip = "4444444444444444444444444444444444444444"
+	)
+	cases := []struct {
+		name        string
+		tip         string
+		ancestryErr error
+		deleted     bool
+		logged      string
+	}{
+		{"a tip equal to the landed head is deleted", tipHead, nil, true, "deleted the local polecat branch"},
+		{"a tip behind the landed head is deleted, pinned at the tip", behindTip, nil, true, "deleted the local polecat branch"},
+		{"a diverged tip is kept", divergedTip, nil, false, "is not the landed head"},
+		{"a tip ahead of the landed head is kept", noteHead, nil, false, "is not the landed head"},
+		{"a failed ancestry read keeps the branch and logs it", behindTip, errors.New("repository is locked"), false, "repository is locked"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t)
+			h.remote.localBranches = map[string]string{branch: c.tip}
+			h.remote.ancestors = map[string]bool{behindTip: true}
+			h.remote.ancestryErr = c.ancestryErr
+			h.files.recs = []land.LandingRecord{{BeadID: "gt-abc", Head: tipHead}}
+			var logs []string
+			h.w.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+
+			h.w.deleteLocalBranch("gt-abc", branch, tipHead, false, h.w.logf)
+
+			_, held := h.remote.localBranches[branch]
+			if held == c.deleted {
+				t.Fatalf("branch held = %v; want it deleted = %v", held, c.deleted)
+			}
+			if !logged(logs, c.logged) {
+				t.Fatalf("logs %q; want one containing %q", logs, c.logged)
+			}
+		})
+	}
+}
+
 // sweepFixture seeds n closed, merged leftover branches (gt-sw00 ... ) and
 // returns the harness: the sweep's reads of their beads are the subject of the
 // rows below (gt-f5os6z).

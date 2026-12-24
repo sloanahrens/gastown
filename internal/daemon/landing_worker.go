@@ -2382,6 +2382,13 @@ func (r gitRemote) LocalBranchTip(branch string) (string, error) {
 	return r.g.Rev(ref)
 }
 
+// IsAncestor reads the rig repository's own history: whether ancestor is
+// reachable from descendant, which the local reap asks of a branch's tip and
+// the landed head (gt-jczy2c).
+func (r gitRemote) IsAncestor(ancestor, descendant string) (bool, error) {
+	return r.g.IsAncestor(ancestor, descendant)
+}
+
 // DeleteLocalBranch deletes the rig repository's own branch of that name,
 // which update-ref does only while the branch is still at expectedHash. The
 // two branches a reap must never take are guarded here rather than left to
