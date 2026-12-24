@@ -304,3 +304,34 @@ func TestRotateKeepsABackupWithAnUnreadableManifest(t *testing.T) {
 		t.Errorf("a dated directory with no manifest survived rotation: %v", err)
 	}
 }
+
+// TestManifestCountsRoundTrip: the counts a manifest carries come back
+// unchanged, and a backup.json written without counts reads with no entry for
+// any database. An absent entry is unknown, never zero.
+func TestManifestCountsRoundTrip(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	commitNight(t, root, 1, "hq")
+	if err := os.MkdirAll(filepath.Join(PartialDir(root, night), "hq"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]CopyCounts{
+		"hq": {Before: RowCounts{Issues: 407, Events: 9000}, After: RowCounts{Issues: 1671, Events: 9400}},
+	}
+	if _, err := Commit(root, Manifest{Started: night, Finished: night.Add(time.Minute), Databases: []string{"hq"}, Method: "test", Counts: want}); err != nil {
+		t.Fatalf("Commit: %v", err)
+	}
+	all, err := List(root)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(all) != 2 {
+		t.Fatalf("List found %d backups, want 2", len(all))
+	}
+	if _, ok := all[0].Manifest.Counts["hq"]; ok {
+		t.Errorf("a backup.json without counts reads an entry for hq: %+v", all[0].Manifest.Counts)
+	}
+	if got := all[1].Manifest.Counts; !reflect.DeepEqual(got, want) {
+		t.Errorf("Counts = %+v, want %+v", got, want)
+	}
+}

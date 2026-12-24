@@ -679,6 +679,15 @@ func BackupTable(database, table string) Query {
 	return declared(fmt.Sprintf("SELECT * FROM `%s`.`%s` ORDER BY 1", database, table))
 }
 
+// BackupRowCounts counts database's issues and events tables in one row, the
+// counts a backup manifest records per database (Manifest.Counts).
+func BackupRowCounts(database string) Query {
+	if err := ident(database); err != nil {
+		return Query{err: err}
+	}
+	return declared("SELECT (SELECT COUNT(*) FROM `" + database + "`.issues), (SELECT COUNT(*) FROM `" + database + "`.events)")
+}
+
 // eventsTimestamp matches the forms Dolt emits for a datetime column (the two
 // internal/tracker/migrate/rows.go parses), so a boundary read back from an
 // exported row can be compared against the column as a literal.

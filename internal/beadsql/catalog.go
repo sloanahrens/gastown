@@ -62,6 +62,7 @@ func catalogExemplars() []Query {
 		BackupEvents("gastown", "2026-12-22 10:00:00"),
 		BackupEventsPage("gastown", "", "", 100),
 		BackupEventsPage("gastown", "2026-12-22 10:00:00", "0c7d9e2a-5b1f-4e8a-9d3c-6a2b1f0e4d7c", 100),
+		BackupRowCounts("gastown"),
 	}
 }
 
