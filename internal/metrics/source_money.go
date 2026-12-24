@@ -55,10 +55,9 @@ import (
 //	                   when the directory names the model but no complete
 //	                   record for it ended in the hour
 //
-// The token columns follow the models the directory holds rather than the
-// hour's data: a model's column is nil, not absent, while its records are
-// outside the window, so the columns a snapshot carries do not change as a
-// model's use moves in and out of the hour.
+// The token columns follow the records of the last 24 h rather than the hour's
+// data: a model unused for a day has no column in that snapshot. The snapshots
+// table takes the union of all columns, so its cell is empty as a nil was.
 //
 // Three columns count what the group could not use, so a nil column that came
 // from a broken input is distinguishable from one whose file is simply not
@@ -97,6 +96,10 @@ var (
 	moneySpendFile      = filepath.Join("watch", "spend.json")
 	moneyUsageDir       = filepath.Join("usage", "beads")
 )
+
+// moneyRecordMaxAge bounds the records read: a record is written at or after
+// its end, so one older than this cannot have ended in the hour.
+const moneyRecordMaxAge = 24 * time.Hour
 
 func (moneySource) Group() string { return "money" }
 
@@ -226,13 +229,23 @@ func moneyAddTokens(env Env, cols map[string]any, gaps *moneyGaps) {
 	}
 	now := env.Now()
 	cutoff := now.Add(-time.Hour)
+	oldest := now.Add(-moneyRecordMaxAge)
 	tokens := map[string]int64{}
 	named := map[string]bool{}
 	for _, entry := range entries {
 		if entry.IsDir || !strings.HasSuffix(entry.Name, ".json") {
 			continue
 		}
-		data, err := env.ReadFile(filepath.Join(dir, entry.Name))
+		path := filepath.Join(dir, entry.Name)
+		if env.ModTime != nil {
+			at, err := env.ModTime(path)
+			// An unknown write time reads as now; a gone record is skipped
+			// at the read.
+			if err == nil && at.Before(oldest) {
+				continue
+			}
+		}
+		data, err := env.ReadFile(path)
 		if err != nil {
 			// A record that went away since the listing is not a gap: its
 			// data is no longer in the directory to count. A read that failed

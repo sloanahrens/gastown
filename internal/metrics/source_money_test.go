@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
@@ -449,6 +450,67 @@ func TestSourceMoneyTokenColumnsFollowTheDirectoryNotTheHour(t *testing.T) {
 	if cols["money_unparsed_inputs"] != 0 || cols["money_unreadable_records"] != 0 {
 		t.Errorf("gap counts = %v, %v; want 0, 0 from records that all decoded",
 			cols["money_unparsed_inputs"], cols["money_unreadable_records"])
+	}
+}
+
+// A record written two days ago cannot have ended in the last hour: it is
+// skipped unread and its model gets no column, while the minute-old one counts.
+func TestSourceMoneySkipsARecordOlderThanADayUnread(t *testing.T) {
+	t.Parallel()
+	_, _, usage := moneyTestPaths()
+	now := fixedNow()
+	oldPath := filepath.Join(usage, "gt-old.work.json")
+	newPath := filepath.Join(usage, "gt-a1.work.json")
+	dirs := map[string][]DirEntry{usage: {{Name: "gt-old.work.json"}, {Name: "gt-a1.work.json"}}}
+	files := map[string]string{
+		oldPath: usageRecord(now.Add(-10*time.Minute), true, map[string][3]int64{"claude-sonnet-5-5": {999, 999, 999}}),
+		newPath: usageRecord(now.Add(-time.Minute), true, map[string][3]int64{"claude-opus-4-6": {100, 50, 10}}),
+	}
+	env := moneyTestEnv(t, files, dirs, nil)
+	readFile := env.ReadFile
+	env.ReadFile = func(path string) ([]byte, error) {
+		if path == oldPath {
+			t.Errorf("read %s; want a record written two days ago skipped unread", path)
+		}
+		return readFile(path)
+	}
+	env.ModTime = func(path string) (time.Time, error) {
+		if path == oldPath {
+			return now.Add(-48 * time.Hour), nil
+		}
+		return now.Add(-time.Minute), nil
+	}
+	cols, err := moneySource{}.Collect(context.Background(), env)
+	if err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	if cols["tokens_claude-opus-4-6_1h"] != int64(160) {
+		t.Errorf("tokens_claude-opus-4-6_1h = %v, want 160 from the record written a minute ago", cols["tokens_claude-opus-4-6_1h"])
+	}
+	if value, ok := cols["tokens_claude-sonnet-5-5_1h"]; ok {
+		t.Errorf("tokens_claude-sonnet-5-5_1h = %v; want no column from a record written two days ago", value)
+	}
+	if cols["money_unreadable_records"] != 0 || cols["money_unparsed_inputs"] != 0 {
+		t.Errorf("gap counts = %v, %v; want 0, 0 for a skipped record", cols["money_unreadable_records"], cols["money_unparsed_inputs"])
+	}
+}
+
+// An unknown write time reads as now, so the record is read and its tokens count.
+func TestSourceMoneyReadsARecordWhoseModTimeFails(t *testing.T) {
+	t.Parallel()
+	_, _, usage := moneyTestPaths()
+	now := fixedNow()
+	path := filepath.Join(usage, "gt-a1.work.json")
+	dirs := map[string][]DirEntry{usage: {{Name: "gt-a1.work.json"}}}
+	files := map[string]string{path: usageRecord(now.Add(-time.Minute), true, map[string][3]int64{"claude-opus-4-6": {100, 50, 10}})}
+	env := moneyTestEnv(t, files, dirs, nil)
+	env.ModTime = func(string) (time.Time, error) { return time.Time{}, errors.New("stat failed") }
+	cols, err := moneySource{}.Collect(context.Background(), env)
+	if err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	if cols["tokens_claude-opus-4-6_1h"] != int64(160) {
+		t.Errorf("tokens_claude-opus-4-6_1h = %v; want 160 from a record whose mod time could not be read", cols["tokens_claude-opus-4-6_1h"])
 	}
 }
 
