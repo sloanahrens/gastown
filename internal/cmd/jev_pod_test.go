@@ -58,9 +58,6 @@ var jevGuardedCommands = []struct {
 	{"dataset", []string{"--all"}, func(findTown func() (string, error), getenv func(string) string) *cobra.Command {
 		return newJevDatasetCmd(jevDatasetDeps{findTownRoot: findTown, getenv: getenv})
 	}},
-	{"noise", []string{"--json"}, func(findTown func() (string, error), getenv func(string) string) *cobra.Command {
-		return newJevNoiseCmd(jevNoiseDeps{findTownRoot: findTown, getenv: getenv})
-	}},
 	{"requests", nil, func(findTown func() (string, error), getenv func(string) string) *cobra.Command {
 		return newJevRequestsCmd(jevRequestsDeps{findTownRoot: findTown, getenv: getenv})
 	}},
@@ -237,7 +234,7 @@ func TestEveryJevSubcommandIsGuardedOrListedAsAPatrolWriter(t *testing.T) {
 			t.Errorf("the patrol-writer list names %q, which gt jev does not register", name)
 		}
 	}
-	assert.Len(t, guarded, 7, "gt jev registers seven guarded log-reading subcommands")
+	assert.Len(t, guarded, 6, "gt jev registers six guarded log-reading subcommands")
 	assert.Len(t, patrol, 6, "the bead names six patrol writers")
 }
 
@@ -249,6 +246,18 @@ func TestJevHasNoScrubcheckSubcommand(t *testing.T) {
 	for _, sub := range jevCmd.Commands() {
 		if sub.Name() == "scrubcheck" {
 			t.Fatal("gt jev still registers the deleted scrubcheck subcommand")
+		}
+	}
+}
+
+// TestJevHasNoNoiseSubcommand holds that the noise tool is deleted: gt jev
+// registers no subcommand named noise.
+//
+//testpolicy:allow parallel — it reads the shared cobra tree, whose first Commands() call sorts it in place.
+func TestJevHasNoNoiseSubcommand(t *testing.T) {
+	for _, sub := range jevCmd.Commands() {
+		if sub.Name() == "noise" {
+			t.Fatal("gt jev still registers the deleted noise subcommand")
 		}
 	}
 }
@@ -370,17 +379,6 @@ func TestJevCommandsRunUnchangedInsideThePod(t *testing.T) {
 		assert.Contains(t, out.String(), "wrote")
 		_, err := os.Stat(filepath.Join(outDir, "fixture.needs.csv"))
 		assert.NoError(t, err)
-	})
-
-	t.Run("noise", func(t *testing.T) {
-		town := jevPodTestTown(t)
-		var out bytes.Buffer
-		cmd := newJevNoiseCmd(jevNoiseDeps{findTownRoot: townFinder(town), getenv: inPodEnv()})
-		cmd.SetOut(&out)
-
-		require.NoError(t, cmd.Execute())
-
-		assert.Contains(t, out.String(), "no repeat log")
 	})
 
 	t.Run("requests", func(t *testing.T) {
