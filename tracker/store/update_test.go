@@ -162,6 +162,23 @@ func TestUpdateTickOnlyAcceptance(t *testing.T) {
 	}
 }
 
+// TestDescriptionAcceptance reads the Acceptance section as gt does: a heading
+// inside a fenced code block is body text, so it neither opens nor ends a section.
+func TestDescriptionAcceptance(t *testing.T) {
+	t.Parallel() // unit tier: pure
+	for _, tc := range []struct{ name, desc, want string }{
+		{"fenced heading inside the section", "## Acceptance\n- [ ] one\n```\n## example\nmore\n```\n- [ ] two", "- [ ] one\n```\n## example\nmore\n```\n- [ ] two"},
+		{"fenced acceptance example before the heading", "```\n## Acceptance\nexample\n```\n\n## Acceptance\n- [ ] one", "- [ ] one"},
+		{"tilde fence inside the section", "## Acceptance\n~~~\n## code\n~~~\n- [ ] one", "~~~\n## code\n~~~\n- [ ] one"},
+		{"a different marker does not close the fence", "## Acceptance\n~~~\n```\n## example\n~~~\n- [ ] one", "~~~\n```\n## example\n~~~\n- [ ] one"},
+		{"inline backticks are not a fence", "## Acceptance\n```inline```\n## Notes\n- [ ] one", "```inline```"},
+	} {
+		if got := descriptionAcceptance(tc.desc); got != tc.want {
+			t.Errorf("%s: descriptionAcceptance = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestAppendNote(t *testing.T) {
 	t.Parallel() // unit tier: pure
 	for _, tc := range []struct{ have, add, want string }{
