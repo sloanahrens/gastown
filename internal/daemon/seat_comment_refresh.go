@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -73,10 +74,14 @@ func (d *Daemon) refreshSeatComment(rec session.SandboxRecord) error {
 		}
 		if !newest.IsZero() {
 			res, err := d.escalationCloseRefresh(rec.Rig, rec.Polecat, rec.WorkBead)
-			if err != nil || res == session.SandboxTaskRefreshNothing {
-				return fmt.Errorf("TASK.md refresh failed")
+			if err != nil {
+				return fmt.Errorf("TASK.md refresh failed: %w", err)
+			}
+			if res == session.SandboxTaskRefreshNothing {
+				return errors.New("TASK.md refresh wrote nothing")
 			}
 			d.seatCommentAt[rec.Session] = newest
+			d.logger.Printf("seat_comments: %s: bead %s: TASK.md refreshed for the comment at %s", rec.Session, rec.WorkBead, newest.Format(time.RFC3339))
 		}
 	}
 	return nil

@@ -627,3 +627,26 @@ func TestTaskFileSinceNamesOnlyTheNewerComments(t *testing.T) {
 		}
 	}
 }
+
+// taskFileSince keeps the bead assignee's own comments out of the new-comments
+// section but under Comments (gt-o30ezq).
+func TestTaskFileSinceLeavesOutTheAssigneesOwnComment(t *testing.T) {
+	t.Parallel()
+	const seat = "gastown/polecats/Toast"
+	reader := &steeringBeads{Client: beadsfake.New(), comments: []beads.Comment{
+		{Author: seat, Text: "prompt 0123 (10 bytes)", CreatedAt: "2026-12-24T01:10:00Z"},
+		{Author: "overseer", Text: "written after the seat", CreatedAt: "2026-12-24T01:20:00Z"},
+	}}
+	m := &SessionManager{rig: &rig.Rig{Name: "gastown", Path: filepath.Join(t.TempDir(), "gastown")}, beadsAt: func(string) beads.Client { return reader }}
+	text := string(m.taskFileSince(&beads.Issue{ID: "gt-abc1", Assignee: seat}, t.TempDir(), time.Date(2026, 12, 24, 0, 45, 0, 0, time.UTC)))
+	section, ok := taskfile.NewComments(text)
+	if !ok || !strings.Contains(section, "written after the seat") {
+		t.Fatalf("NewComments(TASK.md) = %q, %v; want the overseer's comment in the section", section, ok)
+	}
+	if strings.Contains(section, seat+": prompt 0123") {
+		t.Errorf("NewComments(TASK.md) = %q; want the assignee's own comment left out", section)
+	}
+	if !strings.Contains(text, seat+": prompt 0123 (10 bytes)") {
+		t.Errorf("TASK.md = %q, want the assignee's own comment still under Comments", text)
+	}
+}
