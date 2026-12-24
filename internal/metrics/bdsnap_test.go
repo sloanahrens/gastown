@@ -111,6 +111,63 @@ const bdDailyListing = `[
   "status":"closed","issue_type":"bug","priority":4,"labels":[],"dependency_count":0}
 ]`
 
+// bdDailyEstimatedListing is a rig whose beads carry sp: labels: one closed with
+// an estimate, one open without.
+const bdDailyEstimatedListing = `[
+ {"id":"gt-1","created_at":"2026-10-31T02:00:00Z","closed_at":"2026-10-31T03:00:00Z","status":"closed","issue_type":"task","priority":2,"labels":["sp:8"],"dependency_count":0},
+ {"id":"gt-2","created_at":"2026-10-30T12:00:00Z","closed_at":null,"status":"open","issue_type":"task","priority":1,"labels":["sp:5"],"dependency_count":1}
+]`
+
+// TestBdDailyRigIsOneListCallWhateverItsEstimates: a rig with sp: labels is
+// listed once and its comments are never read.
+func TestBdDailyRigIsOneListCallWhateverItsEstimates(t *testing.T) {
+	t.Parallel()
+	env := bdDailyEnvAt(t, t.TempDir(), bdDailyNow, bdDailyRigs("gastown"), bdDailyEstimatedListing)
+	var calls [][]string
+	env.RunDir = func(_ context.Context, _ string, argv []string) ([]byte, error) {
+		calls = append(calls, argv)
+		return []byte(bdDailyEstimatedListing), nil
+	}
+	if _, err := RunBdDaily(context.Background(), env); err != nil {
+		t.Fatalf("RunBdDaily: %v", err)
+	}
+	if want := [][]string{{"bd", "list", "--all", "--limit", "0", "--json"}}; !reflect.DeepEqual(calls, want) {
+		t.Errorf("bd calls = %v, want one list of the rig %v", calls, want)
+	}
+}
+
+// TestBdDailyLineIsTheSameAsWithTheEstimateReads: the line a rig with sp: labels
+// writes counts what the estimate-reading loader counts.
+func TestBdDailyLineIsTheSameAsWithTheEstimateReads(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	shows := map[string]string{"gt-1": `[{"text": "SP ESTIMATE v1 sp:8", "created_at": "2026-10-30T10:00:00Z"}]`}
+	var calls []bdCall
+	want, err := bdDailyAggregate("gastown", LoadBeads(routedBd(bdDailyEstimatedListing, shows, &calls), []string{filepath.Join(town, "gastown")}, &Dropped{}), bdDailyNow)
+	if err != nil {
+		t.Fatalf("aggregating with the estimate reads: %v", err)
+	}
+	daily := routedBd(bdDailyEstimatedListing, shows, &calls)
+	env := bdDailyEnvAt(t, town, bdDailyNow, bdDailyRigs("gastown"), bdDailyEstimatedListing)
+	env.RunDir = func(_ context.Context, dir string, argv []string) ([]byte, error) {
+		return daily(dir, argv[1:])
+	}
+	if _, err := RunBdDaily(context.Background(), env); err != nil {
+		t.Fatalf("RunBdDaily: %v", err)
+	}
+	data, err := os.ReadFile(BdDailyPath(town))
+	if err != nil {
+		t.Fatalf("reading the daily log: %v", err)
+	}
+	var got BdDailyLine
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("decoding the daily line: %v", err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("daily line = %+v, want the estimate loader's %+v", got, want)
+	}
+}
+
 func TestBdDailyCountsByStatusPriorityAndLabel(t *testing.T) {
 	t.Parallel()
 	env := bdDailyEnv(t, bdDailyNow, bdDailyRigs("gastown"), bdDailyListing)
