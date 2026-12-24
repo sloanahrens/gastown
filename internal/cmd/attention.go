@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
 	"text/tabwriter"
@@ -41,30 +42,8 @@ var attentionCmd = &cobra.Command{
 	GroupID: GroupDiag,
 	Short:   "Show the attention queue the daemon maintains, and acknowledge its items",
 	Long: `Show the queue of conditions that need a human or overseer judgment, as
-the daemon last wrote it, ranked by Jev's needs_human answer. Ack an item to
-hide it until its condition clears.
-
-The NEEDS column is the probability that a person has to look at or decide the
-item, read from <town>/.runtime/jev/attention.jsonl. The highest score leads;
-items at one score keep arrival order, and an item Jev has not answered sorts
-last. The score orders the queue and clears nothing, so every item stays
-listed; docs/reference.md says why the score is not read as a clear.
-
-A "-" is an item no answer names yet, and a log that has never been written is
-no answers. A log that exists but cannot be read is different: the table then
-says so in a header, and the NEEDS cells read "?" rather than claiming Jev
-never answered the item.
-
-The risk-path items, the post-landing reviews, are ranked among themselves by
-the landing battery's risk answer instead: the risk level it gave the landing,
-highest first, read from <town>/.runtime/jev/landing.jsonl. An item with no
-answer there sorts after the answered ones, and the risk keeps each item in the
-place the needs_human score gave it, so every other kind keeps its order.
-
-With patrols.jev_attention off, no new item gets an answer: its NEEDS cell reads
-"-" and it sorts after every answered item, the unanswered ones in arrival order.
-With patrols.jev_landing off, a new risk-path item gets no risk answer, so it
-sorts after the answered risk-path items and the other kinds keep their order.
+the daemon last wrote it, oldest item first. Ack an item to hide it until its
+condition clears.
 
 The queue is four files under <town>/.runtime/attention/:
 
@@ -105,7 +84,7 @@ DURATION first replays the events from that long ago. It follows the file
 across its rotation and exits 0 on SIGINT or SIGTERM.
 
 Examples:
-  gt attention                 # the queue, highest needs_human score first
+  gt attention                 # the queue, oldest item first
   gt attention --all           # include acked items
   gt attention --json          # state.json
   gt attention ack esc:hq-123 --disposition needed-human  # ack, saying why
@@ -151,25 +130,10 @@ func init() {
 type attentionView struct {
 	State attention.State
 	Acks  attention.Acks
-	// Scores is Jev's needs_human answer per item life. An item with no entry
-	// has no answer and is listed last rather than dropped.
-	Scores attention.Scores
-	// ScoresErr is set when the answers log exists and could not be read. The
-	// queue is the daemon's file and still prints; the table names the failed
-	// read rather than drawing its items as unanswered (gt-b9j3o.2).
-	ScoresErr error
-	// Risks is the landing battery's risk answer per risk-path item key. An
-	// item with no entry has no answer, so it keeps today's order.
-	Risks attention.LandingRisks
-	// RisksErr is set when the landing log exists and could not be read: the
-	// queue prints, and the risk-path items keep the order of the last answers.
-	RisksErr error
-	Stale    bool
+	Stale bool
 }
 
-// buildAttention reads the queue for a town at now, with the answers its Jev
-// log holds. A missing log leaves every item unscored; an unreadable one is
-// recorded in ScoresErr, so the table can say the scores could not be read.
+// buildAttention reads the queue for a town at now.
 func buildAttention(townRoot string, now time.Time) (attentionView, error) {
 	state, err := attention.ReadState(townRoot)
 	if err != nil {
@@ -179,16 +143,10 @@ func buildAttention(townRoot string, now time.Time) (attentionView, error) {
 	if err != nil {
 		return attentionView{}, err
 	}
-	scores, scoresErr := attention.NewScoreReader(attention.AnswersPath(townRoot)).Scores()
-	risks, risksErr := attention.NewLandingRiskReader(attention.LandingRiskPath(townRoot)).Risks()
 	return attentionView{
-		State:     state,
-		Acks:      acks,
-		Scores:    scores,
-		ScoresErr: scoresErr,
-		Risks:     risks,
-		RisksErr:  risksErr,
-		Stale:     attention.Stale(state, now, attention.StaleAfter),
+		State: state,
+		Acks:  acks,
+		Stale: attention.Stale(state, now, attention.StaleAfter),
 	}, nil
 }
 
@@ -277,8 +235,7 @@ func ackAttention(townRoot, key string, now time.Time, d attention.Disposition) 
 }
 
 // renderAttention prints the table: a STALE header when the state is old, then
-// one row per unacked item (all items with --all), highest needs_human score
-// first.
+// one row per unacked item (all items with --all), oldest first.
 func renderAttention(w io.Writer, v attentionView, all bool, now time.Time) {
 	if v.Stale {
 		fmt.Fprintf(w, "STALE: the daemon has not written attention state since %s (%s ago)\n",
@@ -288,37 +245,24 @@ func renderAttention(w io.Writer, v attentionView, all bool, now time.Time) {
 		fmt.Fprintln(w, "No attention state yet: the daemon has not written one.")
 		return
 	}
-	if v.ScoresErr != nil {
-		// The queue is the daemon's file and prints anyway; what failed is the
-		// answers behind the NEEDS column, which then reads "?" instead of "-"
-		// (gt-b9j3o.2).
-		fmt.Fprintf(w, "NEEDS unavailable: the Jev answers log could not be read: %v\n", v.ScoresErr)
-	}
-	if v.RisksErr != nil {
-		// The order the risk-path items keep is the last answers read; the
-		// landing log itself failed, so the table says so rather than letting
-		// its risk order pass as this read's (gt-n8tmf).
-		fmt.Fprintf(w, "RISK unavailable: the Jev landing log could not be read: %v\n", v.RisksErr)
-	}
 	rows := attentionRows(v, all)
 	if len(rows) == 0 {
 		fmt.Fprintln(w, "No attention items.")
 		return
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "KIND\tKEY\tNEEDS\tBEAD/SHA\tAGE\tSUMMARY")
+	fmt.Fprintln(tw, "KIND\tKEY\tBEAD/SHA\tAGE\tSUMMARY")
 	for _, it := range rows {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n",
-			it.Kind, it.Key, needsHumanCell(v, it), beadOrSHA(it),
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n",
+			it.Kind, it.Key, beadOrSHA(it),
 			townhealth.Short(now.Sub(it.FirstSeen)), it.Summary)
 	}
 	_ = tw.Flush()
 }
 
-// attentionRows returns the items to show, highest needs_human score first and
-// the risk-path items ordered among themselves by the landing risk, hiding
-// acked ones unless all is set. An item is acked if state.json marks it or
-// acks.json names its key, so an ack shows before the daemon's next tick.
+// attentionRows returns the items to show, oldest first and ties by key,
+// hiding acked ones unless all is set. An item is acked if state.json marks it
+// or acks.json names its key, so an ack shows before the daemon's next tick.
 func attentionRows(v attentionView, all bool) []attention.Item {
 	rows := make([]attention.Item, 0, len(v.State.Items))
 	for _, it := range v.State.Items {
@@ -327,21 +271,13 @@ func attentionRows(v attentionView, all bool) []attention.Item {
 		}
 		rows = append(rows, it)
 	}
-	return attention.OrderByLandingRisk(rows, v.Scores, v.Risks)
-}
-
-// needsHumanCell is the NEEDS column: the item's answer to two decimals, a dash
-// for an item Jev has not answered yet, and a question mark when the answers
-// log could not be read, where a dash would claim the item went unanswered.
-func needsHumanCell(v attentionView, it attention.Item) string {
-	score, ok := v.Scores[attention.LifeKey(it.Key, it.FirstSeen)]
-	if !ok {
-		if v.ScoresErr != nil {
-			return "?"
+	sort.SliceStable(rows, func(i, j int) bool {
+		if !rows[i].FirstSeen.Equal(rows[j].FirstSeen) {
+			return rows[i].FirstSeen.Before(rows[j].FirstSeen)
 		}
-		return "-"
-	}
-	return fmt.Sprintf("%.2f", score)
+		return rows[i].Key < rows[j].Key
+	})
+	return rows
 }
 
 // beadOrSHA is the BEAD/SHA column: the bead when the item names one, else

@@ -1518,7 +1518,7 @@ the path that reads it.
 overseer judgment, and acknowledges an item.
 
 ```bash
-gt attention                 # the queue, highest needs_human score first (risk-path rows: see below)
+gt attention                 # the queue, oldest item first
 gt attention --all           # include acked items
 gt attention --json          # state.json
 gt attention -f              # stream new transitions as they append
@@ -1526,29 +1526,7 @@ gt attention --follow --wake-only   # only the events that need a decision
 gt attention ack <key> --disposition needed-human  # hide it until it clears
 ```
 
-The `NEEDS` column is Jev's `needs_human` probability for the item, read from
-`<town>/.runtime/jev/attention.jsonl` (see **Attention battery**); `gt attention
---help` states the order it gives the queue. The score clears nothing, because
-its precision (43.8% at 98% recall over 228 labels, as `gt jev scorecard
---battery attention` reports it) is too low for that: every item stays listed
-and a low score only sinks it. The dashboard's Attention panel draws the same
-number beside each queue item and orders each alert level by it. Its risk-path
-rows (post-landing reviews) are the exception: they are ranked among themselves
-by the landing battery's risk answer, read from
-`<town>/.runtime/jev/landing.jsonl` (see **Landing battery**).
-
-A `-` in `NEEDS` is an item no answer names yet, and a log that was never
-written leaves every item at `-`. A log that exists but cannot be read is a
-different state: the table prints a `NEEDS unavailable` header and its cells
-read `?`, so an unread answers log never looks like a queue Jev declined to
-score. A failed read has one cause to look for — the file's mode, or a
-directory where the log should be.
-
-With `patrols.jev_attention` off, no new item gets an answer: its `NEEDS` cell
-reads `-` and it sorts after every answered item, the unanswered ones in arrival
-order. With `patrols.jev_landing` off, a new risk-path item gets no risk answer,
-so it sorts after the answered risk-path items and the other kinds keep their
-order.
+Items are listed oldest first (`first_seen`), ties by key.
 
 An ack must say what the item needed: `needed-human`, `fixed-by-overseer` or
 `noise`. `gt attention ack` records it in `acks-history.jsonl`. `--disposition`
