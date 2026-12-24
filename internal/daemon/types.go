@@ -155,7 +155,6 @@ type (
 	JevLandingConfig           = agentconfig.JevLandingConfig
 	JevSubmissionConfig        = agentconfig.JevSubmissionConfig
 	JevDriftConfig             = agentconfig.JevDriftConfig
-	JevReworkConfig            = agentconfig.JevReworkConfig
 	JevDispatchConfig          = agentconfig.JevDispatchConfig
 	JevRulesConfig             = agentconfig.JevRulesConfig
 	JevConflictConfig          = agentconfig.JevConflictConfig
@@ -436,13 +435,6 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 			return false
 		}
 		return config.Patrols.JevDrift.Enabled
-	}
-	// jev_rework is opt-in for the same reason.
-	if patrol == "jev_rework" {
-		if config == nil || config.Patrols == nil || config.Patrols.JevRework == nil {
-			return false
-		}
-		return config.Patrols.JevRework.Enabled
 	}
 	// jev_dispatch is opt-in for the same reason.
 	if patrol == "jev_dispatch" {

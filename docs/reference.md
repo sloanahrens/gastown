@@ -2625,14 +2625,6 @@ A refusal is a review the landing refused the work on: `request_changes`, or an
 approval whose findings blocked it. A pass reads refusals in order and moves its
 cursor past each one before the next, so a refusal is asked about once. The
 pass reads the logs, the beads and the rig's repository, and changes no landing.
-The patrol is off unless `daemon.json` enables it:
-
-```json
-{"patrols": {"jev_rework": {"enabled": true, "max_usd_per_day": 1, "usd_per_billion_tokens": 4}}}
-```
-
-`usd_per_billion_tokens` is required. `max_usd_per_day` is optional and draws on
-the same town-wide cap as the other batteries.
 
 `gt jev scorecard --battery rework` labels `reworked_to_land` from the rig's
 landings file, in the scorecard's `internal/jev/scorecard/rework.go`, by the

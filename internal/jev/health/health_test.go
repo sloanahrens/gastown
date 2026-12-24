@@ -901,3 +901,15 @@ func TestReportHasNoThrashRow(t *testing.T) {
 		}
 	}
 }
+
+// TestReportHasNoReworkRow: a report over an empty config judges every battery
+// in the table, and none of its rows is the rework battery.
+func TestReportHasNoReworkRow(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
+	for _, r := range health.Report(health.Config{}, nil, nil, now) {
+		if r.Name == "rework" {
+			t.Fatalf("Report row %+v: the rework battery has no health row", r)
+		}
+	}
+}

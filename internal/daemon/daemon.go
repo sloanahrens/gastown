@@ -43,7 +43,6 @@ import (
 	"github.com/steveyegge/gastown/internal/jev/drift"
 	"github.com/steveyegge/gastown/internal/jev/landing"
 	"github.com/steveyegge/gastown/internal/jev/progress"
-	"github.com/steveyegge/gastown/internal/jev/rework"
 	jevrules "github.com/steveyegge/gastown/internal/jev/rules"
 	"github.com/steveyegge/gastown/internal/jev/stale"
 	"github.com/steveyegge/gastown/internal/jev/submission"
@@ -1393,12 +1392,6 @@ type Daemon struct {
 	jevDriftOpen    func(townRoot string, s drift.Settings, warnings io.Writer) (*drift.Pass, error)
 	jevDriftRun     patrolLastRunMemory
 
-	// jevReworkRunning and jevReworkOpen are the jev_rework pass's
-	// single-flight guard and test seam (jev_rework.go), as
-	// jevDriftRunning and jevDriftOpen are for jev_drift.
-	jevReworkRunning atomic.Bool
-	jevReworkOpen    func(townRoot string, s rework.Settings, warnings io.Writer) (*rework.Pass, error)
-
 	// jevDispatchRunning is the jev_dispatch pass's single-flight guard
 	// (jev_dispatch.go), for the same reason as jevAttentionRunning.
 	jevDispatchRunning atomic.Bool
@@ -1468,7 +1461,6 @@ type Daemon struct {
 	// heartbeat (gt-th2am, gt-cekkh).
 	jevAttentionRun    patrolLastRunMemory
 	jevLandingRun      patrolLastRunMemory
-	jevReworkRun       patrolLastRunMemory
 	jevConflictRun     patrolLastRunMemory
 	jevNotesRun        patrolLastRunMemory
 	jevRulesRun        patrolLastRunMemory
@@ -3398,12 +3390,6 @@ var heartbeatSteps = []heartbeatStep{
 	// stale, and log every answer (internal/jev/drift). Opt-in and lifecycle,
 	// like jev-dedupe.
 	{name: "jev-drift", lifecycle: true, run: (*Daemon).triggerJevDrift},
-
-	// Ask Jev, for each om review that refused a landing, why it failed and
-	// whether the landing will need a rework commit, and log both answers
-	// (internal/jev/rework). Opt-in and lifecycle, like jev-dedupe: the pass
-	// changes no landing.
-	{name: "jev-rework", lifecycle: true, run: (*Daemon).triggerJevRework},
 
 	// Predict, for each bead just placed on a seat, how it will land, and log
 	// every prediction (internal/jev/dispatch). Opt-in and lifecycle, like
