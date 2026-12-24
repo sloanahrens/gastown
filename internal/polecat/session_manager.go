@@ -1603,6 +1603,17 @@ func (m *SessionManager) warnTaskFile(format string, args ...any) {
 // than half-written: a seat must not read a file that silently omits what the
 // bead says.
 func (m *SessionManager) taskFileFor(issue *beads.Issue, workDir string) []byte {
+	return m.renderTaskFile(issue, workDir, nil)
+}
+
+// taskFileSince is taskFileFor with the comments created after since in their own
+// section, for a running seat (gt-zbjl53). Unreadable times are left out of it.
+func (m *SessionManager) taskFileSince(issue *beads.Issue, workDir string, since time.Time) []byte {
+	return m.renderTaskFile(issue, workDir, &since)
+}
+
+// renderTaskFile is the body taskFileFor and taskFileSince share.
+func (m *SessionManager) renderTaskFile(issue *beads.Issue, workDir string, since *time.Time) []byte {
 	if issue == nil {
 		return nil
 	}
@@ -1632,6 +1643,13 @@ func (m *SessionManager) taskFileFor(issue *beads.Issue, workDir string) []byte 
 		}
 	}
 	in := taskInputFromBead(fields)
+	if since != nil {
+		for _, c := range in.Comments {
+			if !c.Time.IsZero() && c.Time.After(*since) {
+				in.NewComments = append(in.NewComments, c)
+			}
+		}
+	}
 	// The limit and floor are the values the host's line check holds the landing to.
 	for _, n := range specdispatch.DeclaredLineLimits(issue.Description) {
 		in.DeclaredLines = max(in.DeclaredLines, n)
