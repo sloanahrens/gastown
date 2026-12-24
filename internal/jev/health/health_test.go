@@ -889,3 +889,15 @@ func TestReportHasNoDedupeRow(t *testing.T) {
 		}
 	}
 }
+
+// TestReportHasNoThrashRow: a report over an empty config judges every battery
+// in the table, and none of its rows is the thrash battery.
+func TestReportHasNoThrashRow(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
+	for _, r := range health.Report(health.Config{}, nil, nil, now) {
+		if r.Name == "thrash" {
+			t.Fatalf("Report row %+v: the thrash battery has no health row", r)
+		}
+	}
+}

@@ -47,7 +47,6 @@ import (
 	jevrules "github.com/steveyegge/gastown/internal/jev/rules"
 	"github.com/steveyegge/gastown/internal/jev/stale"
 	"github.com/steveyegge/gastown/internal/jev/submission"
-	jevthrash "github.com/steveyegge/gastown/internal/jev/thrash"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/landworker"
 	"github.com/steveyegge/gastown/internal/liveness"
@@ -1407,13 +1406,6 @@ type Daemon struct {
 	// a test sets it to hand the run a pass over fakes.
 	jevDispatchOpen func(townRoot string, s jevdispatch.Settings, warnings io.Writer) (*jevdispatch.Pass, error)
 
-	// jevThrashRunning is the jev_thrash pass's single-flight guard
-	// (jev_thrash.go), for the same reason as jevDispatchRunning.
-	jevThrashRunning atomic.Bool
-	// jevThrashOpen builds the pass a run executes. Nil means jevthrash.Open;
-	// a test sets it to hand the run a pass over fakes.
-	jevThrashOpen func(townRoot string, s jevthrash.Settings, warnings io.Writer) (*jevthrash.Pass, error)
-
 	// jevRulesRunning is the jev_rules pass's single-flight guard
 	// (jev_rules.go), for the same reason as jevDispatchRunning.
 	jevRulesRunning atomic.Bool
@@ -1481,7 +1473,6 @@ type Daemon struct {
 	jevNotesRun        patrolLastRunMemory
 	jevRulesRun        patrolLastRunMemory
 	jevDispatchRun     patrolLastRunMemory
-	jevThrashRun       patrolLastRunMemory
 	wispReaperRun      patrolLastRunMemory
 	tierSweepRun       patrolLastRunMemory
 	rebuildOMRun       patrolLastRunMemory
@@ -3419,17 +3410,10 @@ var heartbeatSteps = []heartbeatStep{
 	// jev-dedupe, and under the same town-wide daily cap.
 	{name: "jev-dispatch", lifecycle: true, run: (*Daemon).triggerJevDispatch},
 
-	// Ask Jev, for each bead just placed on a seat, whether the polecat will be
-	// respawned on it and whether the overrun guard will stop it, and log both
-	// answers (internal/jev/thrash). Opt-in and lifecycle, like jev-dispatch,
-	// and under the same town-wide daily cap. It reads placements and writes
-	// only its own log.
-	{name: "jev-thrash", lifecycle: true, run: (*Daemon).triggerJevThrash},
-
 	// Ask Jev, for each submission gt done made (a READY TO LAND block or a
 	// revert-guard refusal), whether the session broke a standing rule and
 	// which rule, and log both answers (internal/jev/rules). Opt-in and
-	// lifecycle, like jev-thrash, and under the same town-wide daily cap. It
+	// lifecycle, like jev-dispatch, and under the same town-wide daily cap. It
 	// reads submissions and transcripts and writes only its own log.
 	{name: "jev-rules", lifecycle: true, run: (*Daemon).triggerJevRules},
 

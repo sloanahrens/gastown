@@ -551,12 +551,12 @@ type PatrolsConfig struct {
 	// key by hand.
 	JevOMClass json.RawMessage `json:"jev_omclass,omitempty"`
 
-	// JevThrash asks Jev, for each bead just placed on a seat, whether the
-	// polecat will be respawned on it and whether the overrun guard will stop
-	// it for running long, and logs both answers (internal/jev/thrash). It
-	// changes no bead. Opt-in and under the same town-wide daily cap as
-	// JevDispatch.
-	JevThrash *JevThrashConfig `json:"jev_thrash,omitempty"`
+	// JevThrash is retired: no code reads the block now that the thrash
+	// patrol is gone. It is declared, like the other retired keys, so a
+	// daemon.json or settings/config.json that still carries it keeps
+	// loading under strict decoding and is kept verbatim through a rewrite.
+	// Delete the key by hand.
+	JevThrash json.RawMessage `json:"jev_thrash,omitempty"`
 
 	// JevRules asks Jev, for each submission gt done made, whether the polecat
 	// session broke a standing rule and which rule, and logs both answers
@@ -3094,22 +3094,6 @@ type JevReworkConfig struct {
 // The pass is off unless Enabled is true, and an enabled pass needs
 // USDPerBillionTokens: the usage ledger stores tokens, not dollars.
 type JevDispatchConfig struct {
-	Enabled bool `json:"enabled"`
-
-	// MaxUSDPerDay stops the pass for the day once the town's Jev spend, every
-	// caller counted, reaches it. Zero takes the default of one dollar.
-	MaxUSDPerDay float64 `json:"max_usd_per_day,omitempty"`
-
-	// USDPerBillionTokens prices input and output tokens alike.
-	USDPerBillionTokens float64 `json:"usd_per_billion_tokens,omitempty"`
-
-	JevScrub
-}
-
-// JevThrashConfig switches on the thrash battery and prices its Jev spend. The
-// pass is off unless Enabled is true, and an enabled pass needs
-// USDPerBillionTokens: the usage ledger stores tokens, not dollars.
-type JevThrashConfig struct {
 	Enabled bool `json:"enabled"`
 
 	// MaxUSDPerDay stops the pass for the day once the town's Jev spend, every
