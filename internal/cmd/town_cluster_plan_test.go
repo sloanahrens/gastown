@@ -963,6 +963,15 @@ const planOmittedSecretLine = "Secret gt-sweeps/sweep-runner-token is not planne
 // apply although it compares it.
 const planOmittedSweepRunnerLine = "ServiceAccount gt-sweeps/sweep-runner is not planned and is applied by hand"
 
+// planNotPlannedLines is the not planned line the plan prints for each StaticExcluded row, in the list's order.
+func planNotPlannedLines() string {
+	var b strings.Builder
+	for _, row := range k8s.StaticExcluded {
+		fmt.Fprintf(&b, "not planned: %s (%s): %s\n", row.File, row.Owner, row.Reason)
+	}
+	return b.String()
+}
+
 // planStaticServiceAccounts counts the static set's ServiceAccounts: inRender are
 // phase W, and elsewhere are the hand apply's, so neither is phase P.
 func planStaticServiceAccounts(t *testing.T) (inRender, elsewhere int) {
@@ -1025,8 +1034,8 @@ func TestClusterShapePlanPhases(t *testing.T) {
 		t.Fatal("plan.json holds no phase W file, so the workloads are missing from the plan")
 	}
 	_, short := planID(files)
-	want := fmt.Sprintf("Phases in apply order: P (static, %d files), then W (workloads, %d files)\n%s\n%s\n%s\n%s\n",
-		counts[planPhaseStatic], counts[planPhaseWorkloads], planOmittedSweepRunnerLine, planOmittedSecretLine, planPriorityClassLine(), short)
+	want := fmt.Sprintf("Phases in apply order: P (static, %d files), then W (workloads, %d files)\n%s\n%s\n%s%s\n%s\n",
+		counts[planPhaseStatic], counts[planPhaseWorkloads], planOmittedSweepRunnerLine, planOmittedSecretLine, planNotPlannedLines(), planPriorityClassLine(), short)
 	if got := out.String(); got != want {
 		t.Fatalf("the plan printed %q, want the phases in order P then W, the omitted ServiceAccount and Secret, the static difference and the short id:\n%s", got, want)
 	}
@@ -1073,9 +1082,28 @@ func TestClusterShapePlanPhasesPOmitted(t *testing.T) {
 	if rec.ID != full {
 		t.Fatalf("plan.json id = %q, want the id of the listed files %q", rec.ID, full)
 	}
-	want := fmt.Sprintf("Phases in apply order: W (workloads, %d files)\n%s\n%s\n%s\n", len(listed), planOmittedSweepRunnerLine, planOmittedSecretLine, short)
+	want := fmt.Sprintf("Phases in apply order: W (workloads, %d files)\n%s\n%s\n%s%s\n", len(listed), planOmittedSweepRunnerLine, planOmittedSecretLine, planNotPlannedLines(), short)
 	if got := out.String(); got != want {
 		t.Fatalf("the plan printed %q, want only the W phase, the omitted Secret and the short id:\n%s", got, want)
+	}
+}
+
+// TestClusterShapePlanStaticExcluded: the plan prints one not planned line per
+// StaticExcluded row, with its file, owner and reason, in the list's order, and the
+// short id stays the last line.
+func TestClusterShapePlanStaticExcluded(t *testing.T) {
+	t.Parallel()
+	dir, out := planOut(t), &bytes.Buffer{}
+	if err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTown(t), io.Discard), planKubectlRendered(t, dir, planStaticLive(t), nil), out, dir, planTestKubeconfigs, atomicfile.WriteJSON); err != nil {
+		t.Fatalf("running the plan: %v", err)
+	}
+	_, short := planID(planListedFiles(t, dir))
+	got := out.String()
+	if !strings.Contains(got, planNotPlannedLines()) {
+		t.Fatalf("the plan printed %q, want a not planned line for each StaticExcluded row, in the list's order:\n%s", got, planNotPlannedLines())
+	}
+	if !strings.HasSuffix(got, "\n"+short+"\n") {
+		t.Fatalf("the plan printed %q, want the short id %q as the last line", got, short)
 	}
 }
 
