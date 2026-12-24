@@ -141,3 +141,46 @@ func TestBDGWRecordWriteRefusals(t *testing.T) {
 type errWriter struct{}
 
 func (errWriter) Write([]byte) (int, error) { return 0, errors.New("disk full") }
+
+func TestBDGWRecordResumesAfterRestart(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), ".runtime", "metrics")
+	day := filepath.Join(dir, "bdgw", "2026-12-24.jsonl")
+	if err := os.MkdirAll(filepath.Dir(day), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	existing := `{"ts":"2026-12-24T12:00:00Z","window_seq":1,"window_peak":2,"capacity":4,"refused":1}` + "\n"
+	if err := os.WriteFile(day, []byte(existing), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := &bdgwRecorder{metricsDir: dir, now: func() time.Time { return time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC) },
+		read: func(context.Context) (bdgateway.GatewayStats, error) { return windowStats(1, 9, 4, 5), nil }}
+	if err := r.record(context.Background()); err != nil {
+		t.Fatalf("record of the window already on disk: %v", err)
+	}
+	r.read = func(context.Context) (bdgateway.GatewayStats, error) { return windowStats(2, 3, 4, 6), nil }
+	if err := r.record(context.Background()); err != nil {
+		t.Fatalf("record of a new window: %v", err)
+	}
+	want := existing + `{"ts":"2026-12-24T12:00:00Z","window_seq":2,"window_peak":3,"capacity":4,"refused":6}` + "\n"
+	if got, err := os.ReadFile(day); err != nil || string(got) != want {
+		t.Errorf("file = %q, err = %v, want %q", got, err, want)
+	}
+}
+
+func TestBDGWRecordRefusesUnparsableDayFile(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), ".runtime", "metrics")
+	day := filepath.Join(dir, "bdgw", "2026-12-24.jsonl")
+	if err := os.MkdirAll(filepath.Dir(day), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(day, []byte(`{"ts":"2026-12-24T12:00:00Z","window_se`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := &bdgwRecorder{metricsDir: dir, now: func() time.Time { return time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC) },
+		read: func(context.Context) (bdgateway.GatewayStats, error) { return windowStats(1, 2, 4, 1), nil }}
+	if err := r.record(context.Background()); err == nil {
+		t.Error("a day file with an unparsable last line returned no error")
+	}
+}

@@ -2,10 +2,13 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/bdgateway"
@@ -20,6 +23,7 @@ type bdgwRecorder struct {
 	read       func(context.Context) (bdgateway.GatewayStats, error)
 	now        func() time.Time
 	lastSeq    uint64
+	seeded     bool
 }
 
 func newBDGWRecorder(d *Daemon) *bdgwRecorder {
@@ -39,6 +43,11 @@ func (r *bdgwRecorder) record(ctx context.Context) error {
 		return nil
 	}
 	seq := *stats.WindowSeq
+	if !r.seeded {
+		if err := r.seedLastSeq(r.now()); err != nil {
+			return err
+		}
+	}
 	if seq == 0 || seq == r.lastSeq {
 		return nil
 	}
@@ -49,6 +58,33 @@ func (r *bdgwRecorder) record(ctx context.Context) error {
 		return err
 	}
 	r.lastSeq = seq
+	return nil
+}
+
+// seedLastSeq reads lastSeq from the last line of the day's file. An unreadable
+// or unparsable file is an error and leaves the recorder unseeded, so it retries.
+func (r *bdgwRecorder) seedLastSeq(now time.Time) error {
+	if r.metricsDir == "" {
+		r.seeded = true
+		return nil
+	}
+	path := filepath.Join(r.metricsDir, "bdgw", now.UTC().Format("2006-01-02")+".jsonl")
+	data, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	text := strings.TrimRight(string(data), "\n")
+	if text != "" {
+		last := text[strings.LastIndex(text, "\n")+1:]
+		var entry struct {
+			WindowSeq uint64 `json:"window_seq"`
+		}
+		if err := json.Unmarshal([]byte(last), &entry); err != nil {
+			return fmt.Errorf("bdgw record: parse last line of %s: %w", path, err)
+		}
+		r.lastSeq = entry.WindowSeq
+	}
+	r.seeded = true
 	return nil
 }
 
