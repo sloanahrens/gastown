@@ -71,3 +71,44 @@ func TestDoltRestoreDocFollowable(t *testing.T) {
 		t.Errorf("the not-covered list does not name .runtime/dolt-container/config.yaml:\n%s", notCovered)
 	}
 }
+
+// TestDoltRestoreDocStopsAnOlderClient: the guide warns before section 1, stops
+// section 2 after its version checks, and puts the Mac's dolt above section 3's
+// restore (gt-3f31e8).
+func TestDoltRestoreDocStopsAnOlderClient(t *testing.T) {
+	t.Parallel()
+	body, err := os.ReadFile(filepath.Join("..", "..", "docs", "dolt-restore.md"))
+	if err != nil {
+		t.Fatalf("reading docs/dolt-restore.md: %v", err)
+	}
+	head, rest, _ := strings.Cut(string(body), "## 1. Pick a night")
+	sec2, rest, _ := strings.Cut(rest, "## 3. Replace a live database (operator only)")
+	sec3, _, _ := strings.Cut(rest, "## What the backup does not cover")
+
+	flatHead := strings.Join(strings.Fields(head), " ")
+	for _, want := range []string{"STOP", "older than the server", "Q83"} {
+		if !strings.Contains(flatHead, want) {
+			t.Errorf("the warning before section 1 does not carry %q:\n%s", want, head)
+		}
+	}
+	flat2 := strings.Join(strings.Fields(sec2), " ")
+	v, stop, next := strings.Index(flat2, "docker exec gt-dolt dolt version"), strings.Index(flat2, "STOP"), strings.Index(flat2, "Restore under")
+	if v < 0 || stop < v || next < stop {
+		t.Fatalf("section 2 does not say STOP after its version checks and before the restore:\n%s", sec2)
+	}
+	for _, want := range []string{"older than the server", "Restore nothing", "section 3", "Q83"} {
+		if !strings.Contains(flat2[v:next], want) {
+			t.Errorf("section 2's STOP does not carry %q:\n%s", want, sec2)
+		}
+	}
+
+	flat3 := strings.Join(strings.Fields(sec3), " ")
+	if !strings.Contains(flat3, "the Mac's own `dolt` writing into `~/gt/.dolt-data`") {
+		t.Errorf("section 3 does not say its dolt backup restore is the Mac's own dolt writing into ~/gt/.dolt-data:\n%s", sec3)
+	}
+	above, _, found := strings.Cut(sec3, "\ndolt backup restore")
+	lines := strings.Split(strings.TrimRight(above, " \t\n"), "\n")
+	if n := len(lines); !found || n < 2 || strings.TrimSpace(lines[n-2]) != "command -v dolt" || strings.TrimSpace(lines[n-1]) != "dolt version" {
+		t.Errorf("section 3 does not put command -v dolt and dolt version directly above its dolt backup restore:\n%s", sec3)
+	}
+}
