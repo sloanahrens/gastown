@@ -179,11 +179,12 @@ func TestScanningTestsFollowsSameFileHelpers(t *testing.T) {
 		fsys fstest.MapFS
 		want []ScanningTest
 	}{
-		"one helper":            {files(`func TestA(t *testing.T) { helper() }; func helper() { os.ReadDir("..") }`), []ScanningTest{{".", "TestA"}}},
-		"two helpers":           {files(`func TestA(t *testing.T) { one() }; func one() { two() }; func two() { filepath.WalkDir("../..", f) }`), []ScanningTest{{".", "TestA"}}},
-		"helper lists files":    {files(`func TestA(t *testing.T) { list() }; func list() { exec.Command("git", "ls-files") }`), []ScanningTest{{".", "TestA"}}},
-		"recursive helper pair": {files(`func TestA(t *testing.T) { ping() }; func ping() { pong() }; func pong() { ping() }`), nil},
-		"another file's helper": {files(`func TestA(t *testing.T) { helper() }`, `func helper() { os.ReadDir("..") }`), nil},
+		"one helper":              {files(`func TestA(t *testing.T) { helper() }; func helper() { os.ReadDir("..") }`), []ScanningTest{{".", "TestA"}}},
+		"two helpers":             {files(`func TestA(t *testing.T) { one() }; func one() { two() }; func two() { filepath.WalkDir("../..", f) }`), []ScanningTest{{".", "TestA"}}},
+		"helper lists files":      {files(`func TestA(t *testing.T) { list() }; func list() { exec.Command("git", "ls-files") }`), []ScanningTest{{".", "TestA"}}},
+		"recursive helper pair":   {files(`func TestA(t *testing.T) { ping() }; func ping() { pong() }; func pong() { ping() }`), nil},
+		"another file's helper":   {files(`func TestA(t *testing.T) { helper() }`, `func helper() { os.ReadDir("..") }`), nil},
+		"no marker is not parsed": {files(`func (`), nil},
 	} {
 		if got, err := ScanningTests(tc.fsys); err != nil || !slices.Equal(got, tc.want) {
 			t.Errorf("%s: ScanningTests = %v, %v; want %v", name, got, err, tc.want)
@@ -197,7 +198,7 @@ func TestScanningTestsReturnsTheFirstError(t *testing.T) {
 		fsys fs.FS
 		want string
 	}{
-		"a file scanFile cannot parse": {fstest.MapFS{"a/bad_test.go": {Data: []byte("package p\n\nfunc (")}}, "a/bad_test.go"},
+		"a file scanFile cannot parse": {fstest.MapFS{"a/bad_test.go": {Data: []byte("package p\n\nfunc Walk() {")}}, "a/bad_test.go"},
 		"a file that cannot be read":   {fstest.MapFS{"a_test.go": {Mode: fs.ModeSymlink, Data: []byte("gone")}}, "open a_test.go"},
 		"a directory that cannot list": {unreadableDir{fstest.MapFS{"a_test.go": {Data: walkTest("A")}}}, "no listing"},
 	} {
