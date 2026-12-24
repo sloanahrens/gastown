@@ -624,10 +624,9 @@ func TestCandidateGateNoteNamesAFailurePastTheTailCap(t *testing.T) {
 			want: "TestThing",
 		},
 		{
-			// The verdict rested on the failure in the tail, so that is the one
-			// the note carries: an earlier one would send the polecat to a
-			// failure this red already answered.
-			name: "the tail's failure is the note's, not an earlier one",
+			// The first failure opens the note and the excerpt is the tail's:
+			// the polecat reads both.
+			name: "the first failure opens the note and the excerpt is the tail's",
 			log: gateJobLog(
 				"⭐ Run Main actions/checkout@v4", "--- FAIL: TestEarly (0.01s)", "FAIL\tgithub.com/x/a\t0.1s") +
 				strings.Repeat(gateJobLog("ok  \tgithub.com/x/filler\t0.1s"), candidateTailBytes/40+1) +
@@ -661,8 +660,11 @@ func TestCandidateGateNoteNamesAFailurePastTheTailCap(t *testing.T) {
 			if !strings.Contains(res.Tail, tt.want) {
 				t.Fatalf("tail %q; want it to carry %q", res.Tail, tt.want)
 			}
-			if tt.notWant != "" && strings.Contains(res.Tail, tt.notWant) {
-				t.Fatalf("tail %q; want none of %q", res.Tail, tt.notWant)
+			if tt.notWant != "" {
+				head, excerpt, ok := strings.Cut(res.Tail, "\n...\n")
+				if !ok || head != "--- FAIL: TestEarly (0.01s)" || strings.Contains(excerpt, tt.notWant) {
+					t.Fatalf("tail %q; want the first failure, then an excerpt without it", res.Tail)
+				}
 			}
 			if !slices.Equal(client.limits, []int64{candidateFullLogBytes}) {
 				t.Fatalf("log fetches %v; want the one read at the full-log cap", client.limits)
@@ -937,7 +939,8 @@ func TestFailureExcerptKeepsTheStalePinLines(t *testing.T) {
 // TestFailureExcerptKeepsATailThatHoldsATestFailure: the excerpt is still read
 // from the capped tail while that tail names a failing test -- a "--- FAIL"
 // block, a bare panic, a FAIL package line, or a unit-tier rule report -- so an
-// earlier failure this red already answered stays out of the note (gt-8bpwpx).
+// earlier failure this red already answered stays out of the excerpt, though
+// the raw log's first failure opens the tail ahead of it (gt-8bpwpx).
 func TestFailureExcerptKeepsATailThatHoldsATestFailure(t *testing.T) {
 	t.Parallel()
 	rule := strings.Repeat("=", 72)
@@ -995,8 +998,9 @@ func TestFailureExcerptKeepsATailThatHoldsATestFailure(t *testing.T) {
 					t.Errorf("tail %q; want it to carry %q", res.Tail, want)
 				}
 			}
-			if strings.Contains(res.Tail, "TestEarly") {
-				t.Errorf("tail %q; want the tail's failure, not the one above it", res.Tail)
+			head, excerpt, ok := strings.Cut(res.Tail, "\n...\n")
+			if !ok || head != "--- FAIL: TestEarly (0.01s)" || strings.Contains(excerpt, "TestEarly") {
+				t.Fatalf("tail %q; want the first failure, then an excerpt without it", res.Tail)
 			}
 		})
 	}
