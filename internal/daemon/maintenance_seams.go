@@ -57,6 +57,10 @@ type maintenanceSeams struct {
 	backupRoot func() (string, error)
 	// backupExec copies one database into the backup directory dest.
 	backupExec func(ctx context.Context, d *Daemon, db, dest string) error
+	// backupCounts reads one database's issue and event row counts.
+	backupCounts func(ctx context.Context, d *Daemon, db string) (doltbackup.RowCounts, error)
+	// countsOpenDB opens the pool a backup row-count read runs on.
+	countsOpenDB func(dsn string) (*sql.DB, error)
 	// archiveRead reads a database's dolt_log rows whose hashes no archive file
 	// holds, oldest first (a read-only SELECT).
 	archiveRead func(ctx context.Context, d *Daemon, db string, archived map[string]struct{}) ([]archiveCommit, error)
@@ -180,6 +184,11 @@ func (d *Daemon) maintenance() maintenanceSeams {
 			return d.doltBackupSyncURL(ctx, db, dest)
 		}
 	}
+	if s.backupCounts == nil {
+		s.backupCounts = func(ctx context.Context, d *Daemon, db string) (doltbackup.RowCounts, error) {
+			return d.doltBackupCounts(ctx, db)
+		}
+	}
 	if s.archiveRead == nil {
 		s.archiveRead = func(ctx context.Context, d *Daemon, db string, archived map[string]struct{}) ([]archiveCommit, error) {
 			return d.doltArchiveLog(ctx, db, archived)
@@ -192,6 +201,9 @@ func (d *Daemon) maintenance() maintenanceSeams {
 	}
 	if s.archiveOpenDB == nil {
 		s.archiveOpenDB = func(dsn string) (*sql.DB, error) { return sql.Open("mysql", dsn) }
+	}
+	if s.countsOpenDB == nil {
+		s.countsOpenDB = s.archiveOpenDB
 	}
 	if s.squashOpenDB == nil {
 		s.squashOpenDB = func(dsn string) (*sql.DB, error) { return sql.Open("mysql", dsn) }

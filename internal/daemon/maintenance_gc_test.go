@@ -984,6 +984,9 @@ func withGCFakes(t *testing.T, d *Daemon) *gcFakes {
 		// What the server's sync-url leaves behind.
 		return os.MkdirAll(dest, 0o755)
 	}
+	d.maint.backupCounts = func(context.Context, *Daemon, string) (doltbackup.RowCounts, error) {
+		return doltbackup.RowCounts{}, nil
+	}
 	d.maint.quiet = func(*Daemon) (bool, string) {
 		f.quietCalls++
 		if f.quietUntil >= 0 && f.quietCalls > f.quietUntil {
