@@ -33,8 +33,9 @@ gateway's when the recorded flags name each, from the flags the last live render
 recorded and the image values file. Render each runner's Deployment and its
 ConfigMap from its checked-in values. The Services, the claims, the
 ServiceAccount and the tracker backup CronJob are compared beside the
-Deployments, each one the flags render. The people-eater service is compared when the
-flags name its image, and its NetworkPolicies are named as not compared. Read each live
+Deployments, each one the flags render. The people-eater objects are compared when the
+flags name its image, its NetworkPolicies included; a NetworkPolicy the cluster refuses as
+Forbidden is named as not compared until deploy/k8s/drift-people-eater-rbac.yaml is applied. Read each live
 object through kubectl and print every field the render names and the live object carries
 differently.
 
@@ -399,13 +400,12 @@ func compareClusterDrift(ctx context.Context, d clusterDriftDeps) error {
 		return fmt.Errorf("cannot build the static objects' targets to compare: %w", err)
 	}
 	targets = append(targets, staticObjects...)
-	// The people-eater service the recorded image renders (gt-8j8584).
-	peTargets, peNotCompared, err := peopleEaterDriftTargets(flags)
+	// The people-eater objects the recorded image renders (gt-8j8584, gt-f9cloj).
+	peTargets, err := peopleEaterDriftTargets(flags)
 	if err != nil {
 		return fmt.Errorf("cannot render the people-eater service to compare: %w", err)
 	}
 	targets = append(targets, peTargets...)
-	notCompared = append(notCompared, peNotCompared...)
 	if d.cronJobs == nil {
 		return errors.New("no embedded CronJob targets are wired, so the hand-applied CronJobs cannot be compared")
 	}
@@ -422,6 +422,12 @@ func compareClusterDrift(ctx context.Context, d clusterDriftDeps) error {
 	differed := false
 	for _, target := range targets {
 		lines, absent, err := target.differencesAndAbsence(ctx, d)
+		// A read refused as Forbidden is named as not compared, not a difference (gt-f9cloj).
+		var forbidden forbiddenRead
+		if target.forbiddenLine != "" && errors.As(err, &forbidden) {
+			notCompared = append(notCompared, target.forbiddenLine)
+			continue
+		}
 		if err != nil {
 			return err
 		}
@@ -494,29 +500,27 @@ func deploymentTarget(name string, deployment k8sdaemon.Deployment) driftTarget 
 	}
 }
 
-// peopleEaterDriftTargets is the claim, Service, Deployment and funnel CronJob the
-// recorded image renders, with absence as drift. Each NetworkPolicy is named as not
-// compared instead, since drift-rbac.yaml grants no read of it (gt-8j8584).
-func peopleEaterDriftTargets(f clusterRenderFlags) ([]driftTarget, []string, error) {
+// peopleEaterDriftTargets is the claim, Services, Deployment, NetworkPolicies and
+// funnel CronJob the recorded image renders, with absence as drift. A NetworkPolicy
+// the cluster refuses as Forbidden is named as not compared (gt-8j8584, gt-f9cloj).
+func peopleEaterDriftTargets(f clusterRenderFlags) ([]driftTarget, error) {
 	if f.peopleEaterImage == "" {
-		return nil, nil, nil
+		return nil, nil
 	}
 	namespace, docs, err := peopleEaterDocuments(f)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	var targets []driftTarget
-	var notCompared []string
 	for _, doc := range docs {
-		if doc.Kind == "NetworkPolicy" {
-			notCompared = append(notCompared, "NetworkPolicy/"+doc.Name+": not compared: drift-rbac.yaml grants no read of NetworkPolicies")
-			continue
-		}
 		target := namespacedDriftTarget(doc.Kind, doc.Name, namespace, doc.Value)
 		target.absentIsDrift = true
+		if doc.Kind == "NetworkPolicy" {
+			target.forbiddenLine = "NetworkPolicy/" + doc.Name + ": not compared: apply deploy/k8s/drift-people-eater-rbac.yaml"
+		}
 		targets = append(targets, target)
 	}
-	return targets, notCompared, nil
+	return targets, nil
 }
 
 // driftTarget is one object a drift run compares: what kind it is, so a refusal
@@ -533,6 +537,9 @@ type driftTarget struct {
 	// difference to report, not an input that could not be read. A hand-applied
 	// static object sets it; a rendered workload does not.
 	absentIsDrift bool
+	// forbiddenLine, when set, is the not-compared line a read the cluster refuses as
+	// Forbidden prints in place of an error (gt-f9cloj).
+	forbiddenLine string
 	object        any
 
 	extraDifferences func(rendered, live map[string]any) ([]string, error)
@@ -577,6 +584,13 @@ func (t driftTarget) exceptionObject() string {
 	return t.kind + "/" + t.namespace + "/" + name
 }
 
+// forbiddenRead is a read the cluster refused as Forbidden. It unwraps to its
+// update.UnreadableError, so every caller that reads an unreadable input still does.
+type forbiddenRead struct{ unreadable update.UnreadableError }
+
+func (e forbiddenRead) Error() string { return e.unreadable.Error() }
+func (e forbiddenRead) Unwrap() error { return e.unreadable }
+
 // decodeRenderedObject decodes the rendered object to the field tree a live
 // answer is compared in.
 func decodeRenderedObject(d clusterDriftDeps, object any) (map[string]any, error) {
@@ -620,7 +634,11 @@ func readLiveObject(ctx context.Context, d clusterDriftDeps, resource, namespace
 		return nil, false, update.UnreadableError{Resource: resource, Err: fmt.Errorf("reading the live %s: %w", resource, err)}
 	}
 	if exit != 0 {
-		return nil, false, update.UnreadableError{Resource: resource, Err: fmt.Errorf("the live %s could not be read: kubectl exited %d", resource, exit)}
+		unreadable := update.UnreadableError{Resource: resource, Err: fmt.Errorf("the live %s could not be read: kubectl exited %d", resource, exit)}
+		if strings.Contains(out, "(Forbidden)") {
+			return nil, false, forbiddenRead{unreadable: unreadable}
+		}
+		return nil, false, unreadable
 	}
 	if strings.TrimSpace(out) == "" {
 		return nil, true, nil

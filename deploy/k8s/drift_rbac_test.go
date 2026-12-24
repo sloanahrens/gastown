@@ -53,6 +53,10 @@ var driftGranted = map[string]string{
 	"rolebindings":                      "rbac.authorization.k8s.io",
 }
 
+// driftRoleGranted is the API group of each resource another Role grants the compare
+// a read of: the people-eater Role's NetworkPolicies (gt-f9cloj). The ClusterRole never grants them.
+var driftRoleGranted = map[string]string{"networkpolicies": "networking.k8s.io"}
+
 // driftGrantedVerbs is every verb the ClusterRole may grant. The compare reads
 // each object by name, which is get; list is granted beside it because a `get`
 // with no object name is a list, so the grant holds the read whichever form the
@@ -216,6 +220,17 @@ func driftRoleRules(t *testing.T, docs []driftRBACDoc) []driftRBACRule {
 		t.Fatalf("%s has no ClusterRole %q", driftRBACManifest, driftReaderRole)
 	}
 	return role.Rules
+}
+
+// driftReadRules returns every rule that grants the compare's reads: the ClusterRole's,
+// and the people-eater Role's one rule, which reads the two NetworkPolicies by name.
+func driftReadRules(t *testing.T) []driftRBACRule {
+	t.Helper()
+	rules := driftRoleRules(t, loadDriftRBAC(t))
+	for _, rule := range loadPeopleEaterRBAC(t)[0].Rules {
+		rules = append(rules, driftRBACRule{APIGroups: rule.APIGroups, Resources: rule.Resources, Verbs: rule.Verbs})
+	}
+	return rules
 }
 
 // driftWideningKind names one way a rule grants more than the bound.
@@ -451,7 +466,7 @@ func loadDriftReads(t *testing.T) [][2]string {
 // driftCoverageProblems holds the golden and the ClusterRole together: it
 // reports a golden read the grant does not allow, a grant the golden lists no
 // read of, a verb the grant may not name, a resource with no API group in
-// driftGranted, and an empty golden, so neither side can move alone.
+// driftGranted or driftRoleGranted, and an empty golden, so neither side can move alone.
 func driftCoverageProblems(reads [][2]string, rules []driftRBACRule) []string {
 	if len(reads) == 0 {
 		return []string{fmt.Sprintf("%s lists no read, so it covers nothing", driftReadsGolden)}
@@ -466,6 +481,9 @@ func driftCoverageProblems(reads [][2]string, rules []driftRBACRule) []string {
 			continue
 		}
 		group, known := driftGranted[resource]
+		if !known {
+			group, known = driftRoleGranted[resource]
+		}
 		if !known {
 			problems = append(problems, fmt.Sprintf("%s lists %q, which has no API group", driftReadsGolden, resource))
 			continue
@@ -488,7 +506,7 @@ func driftCoverageProblems(reads [][2]string, rules []driftRBACRule) []string {
 // has a row that turns it red. The unmutated pair passes.
 func TestDriftRBACCoverageProblemsReportsEachFailingBranch(t *testing.T) {
 	t.Parallel()
-	rules := driftRoleRules(t, loadDriftRBAC(t))
+	rules := driftReadRules(t)
 	reads := loadDriftReads(t)
 	if problems := driftCoverageProblems(reads, rules); len(problems) > 0 {
 		t.Fatalf("the golden and ClusterRole disagree: %q", problems)

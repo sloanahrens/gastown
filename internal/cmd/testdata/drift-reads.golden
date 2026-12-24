@@ -5,7 +5,8 @@
 # the update Job's Roles and RoleBindings (gt-aar839), and every other object the
 # static manifests hold (gt-w6g6ok), through the daemon's service account. One
 # line per read as `<verb> <resource>`, granted by the one ClusterRole in
-# deploy/k8s/drift-rbac.yaml, which reads in every namespace.
+# deploy/k8s/drift-rbac.yaml, which reads in every namespace, except the people-eater
+# NetworkPolicies, which the Role in deploy/k8s/drift-people-eater-rbac.yaml grants by name.
 #
 # A kind the compare comes to read joins this file and the ClusterRole together;
 # TestTownClusterDriftReadsMatchTheGolden fails if the compare gains a kind without
@@ -18,6 +19,7 @@ get services
 get persistentvolumeclaims
 get serviceaccounts
 get cronjobs
+get networkpolicies
 get validatingadmissionpolicies
 get validatingadmissionpolicybindings
 get clusterroles
