@@ -48,7 +48,12 @@ func (c *Client) Transfer(ctx context.Context, id, status, assignee string) erro
 // Close closes all of ids with reason, or none; force closes past open
 // children and live blockers.
 func (c *Client) Close(ctx context.Context, ids []string, reason string, force bool) error {
-	return c.do(ctx, http.MethodPost, "/v1/issues:close", api.CloseRequest{IDs: ids, Reason: reason, Force: force}, nil, false)
+	return c.CloseAs(ctx, "", ids, reason, force)
+}
+
+// CloseAs closes like Close, recorded under actor; only a proxy or admin names another actor.
+func (c *Client) CloseAs(ctx context.Context, actor string, ids []string, reason string, force bool) error {
+	return c.do(ctx, http.MethodPost, "/v1/issues:close", api.CloseRequest{Actor: actor, IDs: ids, Reason: reason, Force: force}, nil, false)
 }
 
 // Delete deletes all of ids with their labels, comments and links, or none.

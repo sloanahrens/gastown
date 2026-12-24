@@ -92,6 +92,28 @@ func TestWriteMethodsSendTheRightRequestsAndHandle201And204(t *testing.T) {
 	}
 }
 
+func TestCloseAs(t *testing.T) {
+	t.Parallel()
+	var bodies []map[string]any
+	c, _ := newClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var got map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("close body is not JSON: %v", err)
+		}
+		bodies = append(bodies, got)
+		w.WriteHeader(204)
+	}), nil)
+	if err := errors.Join(c.CloseAs(t.Context(), "town/crew/overseer", []string{"gt-a"}, "done", false), c.Close(t.Context(), []string{"gt-a"}, "done", false)); err != nil {
+		t.Fatal(err)
+	}
+	if len(bodies) != 2 || bodies[0]["actor"] != "town/crew/overseer" {
+		t.Fatalf("CloseAs sent %v, want actor town/crew/overseer", bodies)
+	}
+	if _, ok := bodies[1]["actor"]; ok {
+		t.Errorf("Close sent %v, want no actor", bodies[1])
+	}
+}
+
 // containsAll reports whether got has every key of want with an equal value,
 // recursing into nested objects.
 func containsAll(got, want map[string]any) bool {
