@@ -461,15 +461,14 @@ func newManager(r *rig.Rig, g gitRepo, t sessionProbe, open func(beadsSite) pole
 	// Set town root for custom theme resolution in themeNames()
 	pool.SetTownRoot(townRoot)
 
-	// Per-seat Forgejo accounts have no account for a numbered name, so the
-	// pool refuses overflow before any worktree or sandbox exists (gt-5es1wm).
-	// Town settings that do not load refuse too and say why; a missing file is off.
+	// Per-seat accounts give a numbered name no Forgejo account, so the pool
+	// refuses overflow (gt-5es1wm). Settings that do not load refuse too; no file is off.
 	townSettingsPath := config.TownSettingsPath(townRoot)
 	townSettings, tsErr := config.LoadTownSettings(townSettingsPath)
 	switch {
 	case tsErr != nil:
 		pool.RefuseOverflow = true
-		pool.overflowRefusal = fmt.Errorf("rig %s: town settings %s did not load, so a numbered seat name cannot be allowed: %w", r.Name, townSettingsPath, tsErr)
+		pool.overflowRefusal = fmt.Errorf("%w: rig %s: town settings %s did not load, so a numbered seat name cannot be allowed: %w", ErrSeatNamesSpent, r.Name, townSettingsPath, tsErr)
 	case townSettings != nil:
 		for _, profile := range townSettings.Sandboxes {
 			pool.RefuseOverflow = pool.RefuseOverflow || profile.ForgejoPerSeat

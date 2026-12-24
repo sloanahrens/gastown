@@ -134,8 +134,7 @@ type NamePool struct {
 	// ErrSeatNamesSpent instead of handing out an overflow number (gt-5es1wm).
 	RefuseOverflow bool `json:"-"`
 
-	// overflowRefusal, when non-nil, is the refusal error AllocateFor returns
-	// instead of its ErrSeatNamesSpent message (set when town settings fail).
+	// overflowRefusal, when non-nil, replaces the spent message (town settings failed).
 	overflowRefusal error
 
 	// Avoid, when non-nil, reports a name this pool must not draw: the caller's

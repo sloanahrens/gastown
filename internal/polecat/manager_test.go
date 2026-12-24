@@ -358,6 +358,7 @@ func TestManagerSeatNamesRefuseOverflow(t *testing.T) {
 	}{
 		{"per-seat accounts on refuses", perSeat, "", "", true},
 		{"no town settings draws a number", "", "51", "", false},
+		{"per-seat off draws a number", `{"type":"town-settings","version":1,"sandboxes":{"polecat-k8s":{"driver":"kubernetes","gateway":"k8s","image":"i","policy":"p.yaml","providers":["forgejo-polecat"],"forgejo_per_seat":false}}}`, "51", "", false},
 		{"unreadable town settings refuses", `{not json`, "", "does not parse", false},
 	}
 	for _, tt := range tests {
@@ -380,7 +381,7 @@ func TestManagerSeatNamesRefuseOverflow(t *testing.T) {
 					t.Fatalf("Allocate = %q, %v; want ErrSeatNamesSpent", name, err)
 				}
 			case tt.wantReason != "":
-				if err == nil || name != "" || !strings.Contains(err.Error(), tt.wantReason) || !strings.Contains(err.Error(), "town settings") {
+				if !errors.Is(err, ErrSeatNamesSpent) || name != "" || !strings.Contains(err.Error(), tt.wantReason) || !strings.Contains(err.Error(), "town settings") {
 					t.Fatalf("Allocate = %q, %v; want refusal saying %q about town settings", name, err, tt.wantReason)
 				}
 			default:
