@@ -4,7 +4,25 @@ import (
 	"fmt"
 
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/doctor"
 )
+
+// seatNameRoomRooms counts each registered rig's seat names; any failure returns no rooms.
+func seatNameRoomRooms(root string) ([]doctor.SeatNameRoom, error) {
+	rigNames, err := knownRigNames(root)
+	if err != nil {
+		return nil, err
+	}
+	rooms := make([]doctor.SeatNameRoom, 0, len(rigNames))
+	for _, rig := range rigNames {
+		names, err := rigSeatNames(root, rig, nil)
+		if err != nil {
+			return nil, fmt.Errorf("rig %s: counting seat names: %w", rig, err)
+		}
+		rooms = append(rooms, doctor.SeatNameRoom{Rig: rig, Count: len(names)})
+	}
+	return rooms, nil
+}
 
 // seatNameRoomPerSeat reports whether any sandbox profile in the town settings
 // at root asks for a seat of its own. A settings file that does not load, or is
