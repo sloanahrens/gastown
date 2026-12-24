@@ -63,8 +63,9 @@ func TestReadLandingsReadsLedgersAndSkipsTheReviewLogAndDirectories(t *testing.T
 }
 
 // TestReadLandingsDoesNotReadTheTownRejectionsLedger: a rejection appended for
-// the town is written outside the landings directory, so the landing reader
-// returns only the one landing in the rig's ledger.
+// the town is written in a rejections subdirectory of the landings directory,
+// which the landing reader skips, so it returns only the one landing in the
+// rig's ledger.
 func TestReadLandingsDoesNotReadTheTownRejectionsLedger(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
