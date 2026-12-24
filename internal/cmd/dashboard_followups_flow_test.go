@@ -129,44 +129,58 @@ func TestDashFollowupsZeroAndFailure(t *testing.T) {
 }
 
 // The flow carries how many rigs feed it: a rig counts when its settings turn
-// landing.followups on, and one with no settings file is off. A settings file
-// that does not load makes the flow nil (gt-my7eh0).
+// landing.followups on; a failed rig-list or settings read leaves it unknown (gt-my7eh0).
 func TestDashFollowupsFeedingRigs(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
 	on := `{"type":"rig-settings","version":1,"landing":{"followups":true}}`
 	off := `{"type":"rig-settings","version":1,"landing":{"followups":false}}`
+	twoRigs := `{"version":1,"rigs":{"alpha":{},"beta":{}}}`
 	rows := []struct {
-		name     string
-		settings map[string]string // a rig missing here has no settings file
-		want     int
-		wantNil  bool
+		name, rigs string
+		settings   map[string]string // a rig missing here has no settings file
+		want       int
+		known      bool
 	}{
-		{name: "one of two rigs on", settings: map[string]string{"alpha": on, "beta": off}, want: 1},
-		{name: "none on", settings: map[string]string{"alpha": off, "beta": off}, want: 0},
-		{name: "no settings files", settings: map[string]string{}, want: 0},
-		{name: "settings file that does not load", settings: map[string]string{"alpha": on, "beta": "{not json"}, wantNil: true},
+		{"one of two rigs on", twoRigs, map[string]string{"alpha": on, "beta": off}, 1, true},
+		{"none on", twoRigs, map[string]string{"alpha": off, "beta": off}, 0, true},
+		{"no settings files", twoRigs, map[string]string{}, 0, true},
+		{"settings file that does not load", twoRigs, map[string]string{"alpha": on, "beta": "{not json"}, 0, false},
+		{"rig list that does not load", "", map[string]string{}, 0, false},
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
 			town := t.TempDir()
-			for rig, body := range row.settings {
-				if err := os.MkdirAll(filepath.Join(town, rig, "settings"), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(config.RigSettingsPath(filepath.Join(town, rig)), []byte(body), 0o644); err != nil {
+			for _, dir := range []string{"mayor", "alpha/settings", "beta/settings"} {
+				if err := os.MkdirAll(filepath.Join(town, dir), 0o755); err != nil {
 					t.Fatal(err)
 				}
 			}
-			r := &dashFollowupReader{
+			if row.rigs != "" {
+				writeTestFile(t, filepath.Join(town, "mayor", "rigs.json"), row.rigs)
+			}
+			for rig, body := range row.settings {
+				writeTestFile(t, config.RigSettingsPath(filepath.Join(town, rig)), body)
+			}
+			feeding := func() (int, error) { return dashFeedingRigs(town) }
+			if _, err := dashFeedingRigs(town); row.known != (err == nil) {
+				t.Fatalf("dashFeedingRigs error = %v, want known %t", err, row.known)
+			}
+			got := (&dashFollowupReader{
 				list:    func() ([]*beads.Issue, error) { return followupNine(now), nil },
 				since:   landingsOf(0, nil),
-				feeding: func() (int, error) { return countFeedingRigs(town, []string{"alpha", "beta"}) },
+				feeding: feeding,
+			}).read(now)
+			if got == nil || got.Open != 3 || got.FiledWeek != 5 || got.LandedWeek != 0 {
+				t.Fatalf("read = %+v, want Open 3 FiledWeek 5 LandedWeek 0", got)
 			}
-			got := r.read(now)
-			if row.wantNil != (got == nil) || (got != nil && got.FeedingRigs != row.want) {
-				t.Fatalf("read = %+v, want FeedingRigs %d (nil %t)", got, row.want, row.wantNil)
+			if row.known {
+				if got.FeedingRigs == nil || *got.FeedingRigs != row.want {
+					t.Fatalf("FeedingRigs = %v, want %d", got.FeedingRigs, row.want)
+				}
+			} else if got.FeedingRigs != nil {
+				t.Fatalf("FeedingRigs = %d, want nil (unknown)", *got.FeedingRigs)
 			}
 		})
 	}

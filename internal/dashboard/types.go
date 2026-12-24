@@ -793,15 +793,14 @@ type LandingsPause struct {
 // FollowupFlow is the follow-up flow the Landings pane draws in one line: open
 // follow-up beads, follow-ups filed and landings taken in the last seven days,
 // and the filed share of those landings in whole percent (Q37). FeedingRigs is
-// how many rigs have the feed on (landing.followups); at zero the line says
-// filing is off rather than drawing zeros. A nil one is left out of the state,
-// never shown as a zero flow.
+// how many rigs have the feed on (landing.followups); nil is unknown and zero
+// is off. A nil flow is left out of the state, never shown as a zero flow.
 type FollowupFlow struct {
-	Open        int `json:"open"`
-	FiledWeek   int `json:"filed_week"`
-	LandedWeek  int `json:"landed_week"`
-	SharePct    int `json:"share_pct"`
-	FeedingRigs int `json:"feeding_rigs"`
+	Open        int  `json:"open"`
+	FiledWeek   int  `json:"filed_week"`
+	LandedWeek  int  `json:"landed_week"`
+	SharePct    int  `json:"share_pct"`
+	FeedingRigs *int `json:"feeding_rigs,omitempty"`
 }
 
 // Velocity is the story-point velocity of the landings: points landed per hour,

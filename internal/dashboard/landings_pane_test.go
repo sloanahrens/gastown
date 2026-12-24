@@ -777,6 +777,30 @@ func TestLandingsPaneOmitsFollowupFlowWhenNil(t *testing.T) {
 	}
 }
 
+// The follow-up line says filing is off with no feeding rig, says the state is
+// unknown when feeding_rigs is absent, and keeps the counts line otherwise (gt-my7eh0).
+func TestLandingsPaneFollowupFeedingWording(t *testing.T) {
+	t.Parallel()
+	for _, row := range []struct {
+		name string
+		flow map[string]any
+		want string
+	}{
+		{"no rig feeds", map[string]any{"open": 3, "filed_week": 0, "share_pct": 0, "feeding_rigs": 0}, "follow-ups: filing is off in every rig, 3 open"},
+		{"count unknown", map[string]any{"open": 3, "filed_week": 1, "share_pct": 25}, "follow-ups: 3 open, 1 filed this week, 25% of landings, filing state unknown"},
+		{"rigs feed", map[string]any{"open": 3, "filed_week": 1, "share_pct": 25, "feeding_rigs": 2}, "follow-ups: 3 open, 1 filed this week, 25% of landings"},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			p := newPageDOM(t)
+			p.call(t, "renderTrend", landingsPaneWithFollowups(t, row.flow))
+			if got := drawnFollowupLine(t, p); got != row.want {
+				t.Errorf("follow-up line = %q, want %q", got, row.want)
+			}
+		})
+	}
+}
+
 // TestLandingsAttemptsLandedTile pins the Landings share figure to its own
 // words: "first pass" names the om review header's share, a different thing
 // (gt-wlq3ww).

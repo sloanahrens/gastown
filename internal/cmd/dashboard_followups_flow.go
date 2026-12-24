@@ -68,9 +68,9 @@ func dashFollowupClosed(status string) bool { return status == "closed" }
 
 // read counts the open follow-ups, the ones filed within followupWeek of now,
 // the landings of that week, the filed share of them in whole percent (zero
-// landings give a share of zero) and the rigs feeding the flow. A failed list,
-// landings or feeding read, or a created_at that does not parse, is nil: a
-// partial flow would draw as a real, smaller one.
+// landings give a share of zero) and the rigs feeding the flow. A failed
+// feeding read leaves that count unknown (nil), never zero; a failed list or
+// landings read, or a created_at that does not parse, is nil.
 func (r *dashFollowupReader) read(now time.Time) *dashboard.FollowupFlow {
 	issues, err := r.list()
 	if err != nil {
@@ -93,14 +93,12 @@ func (r *dashFollowupReader) read(now time.Time) *dashboard.FollowupFlow {
 	if err != nil {
 		return nil
 	}
-	feeding, err := r.feeding()
-	if err != nil {
-		return nil
-	}
-	flow.FeedingRigs = feeding
 	flow.LandedWeek = len(landings)
 	if flow.LandedWeek > 0 {
 		flow.SharePct = flow.FiledWeek * 100 / flow.LandedWeek
+	}
+	if feeding, err := r.feeding(); err == nil {
+		flow.FeedingRigs = &feeding
 	}
 	return flow
 }
