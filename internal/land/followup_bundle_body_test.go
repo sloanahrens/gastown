@@ -186,7 +186,7 @@ func TestFollowupBodyCarriesOMAccount(t *testing.T) {
 			if !strings.Contains(body, want) {
 				t.Errorf("body lacks the expected bullet and account:\n%s", body)
 			}
-			if got := strings.Contains(body, "[cut: "); got != tc.cut || strings.Count(body, "The om: lines are the reviewer's notes. They may hold a guess nobody ran or a wrong example: check each against origin/main before you change anything, and keep the source bead's constraints.") != 1 {
+			if got := strings.Contains(body, "[cut: "); got != tc.cut || strings.Count(body, "The om: lines are the reviewer's notes. They may hold a guess nobody ran or a wrong example: check each against origin/main before you change anything. A behavior a note calls intended stays.") != 1 {
 				t.Errorf("cut mark = %v, want %v or warning count is not 1:\n%s", got, tc.cut, body)
 			}
 			sections := specdispatch.Sections(body)
@@ -194,6 +194,20 @@ func TestFollowupBodyCarriesOMAccount(t *testing.T) {
 				t.Errorf("sections or boxes changed:\n%s", body)
 			}
 		})
+	}
+}
+
+// TestFollowupBodyEndsANoChangeSeatWithoutCommit: the filed body's Goal tells a
+// seat with nothing to change to escalate and end ESCALATED, never DEFERRED,
+// which would release the bead (gt-c94fvn).
+func TestFollowupBodyEndsANoChangeSeatWithoutCommit(t *testing.T) {
+	t.Parallel()
+	const noChange = "If no finding needs a change, change nothing and make no commit: run gt escalate \"NO CHANGE NEEDED this bead: <why, per finding>\", then gt done --status ESCALATED. The overseer closes the bead. Do not use --status DEFERRED, which releases it to another seat."
+	w, res := bundleLanding("gt-abc", bundleFirst, 0.8)
+	g := bundleGroupAt("internal/land", minorAt("internal/land/note.go", 230, "swap the nil check"))
+	body := bundleSpec(w, res, time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC), g).Body
+	if goal := specdispatch.Sections(body)["goal"]; !strings.Contains(goal, noChange) {
+		t.Errorf("the Goal does not say how a seat with nothing to change ends the bead:\n%s", body)
 	}
 }
 
