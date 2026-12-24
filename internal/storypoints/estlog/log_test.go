@@ -134,11 +134,11 @@ func TestPath(t *testing.T) {
 	}
 }
 
-// TestAppendWritesOneWholeLine: one append is one write of one
+// TestAppendWritesOneWholeLineUnderTheLock: one append takes the lock and writes one
 // newline-terminated JSON line, and that line decodes to the record in every
 // field, including the absent embedding and component of a shape-only
 // estimate.
-func TestAppendWritesOneWholeLine(t *testing.T) {
+func TestAppendWritesOneWholeLineUnderTheLock(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name   string
@@ -175,6 +175,9 @@ func TestAppendWritesOneWholeLine(t *testing.T) {
 				t.Errorf("opened %q, want once on %q", opened, Path("/town"))
 			}
 			assertOpensForAppend(t, fsys.openFlagCalls())
+			if want := []string{Path("/town") + ".lock"}; !slices.Equal(fsys.locked, want) {
+				t.Errorf("locked %q, want %q", fsys.locked, want)
+			}
 		})
 	}
 }
@@ -323,6 +326,7 @@ func TestAppendTwoWritersAskForAppendAndWriteOneLineEach(t *testing.T) {
 func TestAppendFailuresNameTheLogPath(t *testing.T) {
 	t.Parallel()
 	errMkdir := errors.New("mkdir refused")
+	errLock := errors.New("lock refused")
 	errOpen := errors.New("open refused")
 	errWrite := errors.New("disk full")
 	errClose := errors.New("close failed")
@@ -333,6 +337,7 @@ func TestAppendFailuresNameTheLogPath(t *testing.T) {
 		wantText string
 	}{
 		{"the log directory cannot be made", &fakeLogFS{mkdirErr: errMkdir}, []error{errMkdir}, ""},
+		{"the log cannot be locked", &fakeLogFS{lockErr: errLock}, []error{errLock}, ""},
 		{"the log cannot be opened", &fakeLogFS{openErr: errOpen}, []error{errOpen}, ""},
 		{"write fails", &fakeLogFS{writeErr: errWrite}, []error{errWrite}, ""},
 		{"write and close fail", &fakeLogFS{writeErr: errWrite, closeErr: errClose}, []error{errWrite, errClose}, ""},
@@ -414,7 +419,9 @@ type fakeLogFS struct {
 	writes   [][]byte
 	opened   []openCall
 	mkdirs   []string
+	locked   []string
 	mkdirErr error
+	lockErr  error
 	openErr  error
 	writeErr error
 	closeErr error
@@ -450,6 +457,16 @@ func (f *fakeLogFS) OpenAppend(path string, flags int) (io.WriteCloser, error) {
 		f.log.Reset()
 	}
 	return &fakeLogFile{fs: f}, nil
+}
+
+func (f *fakeLogFS) Lock(path string) (func(), error) {
+	if f.lockErr != nil {
+		return nil, f.lockErr
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.locked = append(f.locked, path)
+	return func() {}, nil
 }
 
 // fakeLogFile is one handle fakeLogFS hands out. Its writes land end to end in
@@ -585,5 +602,81 @@ func TestDeclaredLinesOldLineDecodes(t *testing.T) {
 	}
 	if got[0].BeadID != "gt-old" || got[0].DeclaredLines != 0 {
 		t.Errorf("old line read as %+v, want bead gt-old with no declared size", got[0])
+	}
+}
+func assertLog(t *testing.T, town string, want []string) {
+	t.Helper()
+	raw, err := os.ReadFile(Path(town))
+	if err != nil {
+		t.Fatalf("read the log: %v", err)
+	}
+	if got := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n"); !slices.Equal(got, want) {
+		t.Fatalf("log = %q, want %q", got, want)
+	}
+}
+func TestCompactKeepsLatestCutoffAndUndecodableInOrder(t *testing.T) {
+	t.Parallel()
+	cutoff := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
+	rec := func(bead string, off time.Duration) string {
+		r := sampleRecord(bead)
+		r.Time = cutoff.Add(off)
+		return logLine(t, r)
+	}
+	tests := []struct {
+		name     string
+		in, want []string
+	}{
+		{"latest per bead in order", []string{rec("gt-a", -2*time.Hour), rec("gt-b", -2*time.Hour), rec("gt-a", -time.Hour), rec("gt-b", -time.Hour)}, []string{rec("gt-a", -time.Hour), rec("gt-b", -time.Hour)}},
+		{"at and after cutoff kept", []string{rec("gt-a", -2*time.Hour), rec("gt-a", 0), rec("gt-a", time.Hour)}, []string{rec("gt-a", 0), rec("gt-a", time.Hour)}},
+		{"undecodable line kept in order", []string{rec("gt-b", -2*time.Hour), rec("gt-b", -time.Hour), "{not json", rec("gt-c", -time.Hour)}, []string{rec("gt-b", -time.Hour), "{not json", rec("gt-c", -time.Hour)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := writeLog(t, tt.in...)
+			if err := Compact(town, cutoff); err != nil {
+				t.Fatalf("Compact: %v", err)
+			}
+			assertLog(t, town, tt.want)
+		})
+	}
+}
+func TestCompactFailedTempWriteOrRenameLeavesLogAsItWas(t *testing.T) {
+	t.Parallel()
+	cutoff := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
+	lines := []string{logLine(t, sampleRecord("gt-a")), logLine(t, sampleRecord("gt-a"))}
+	town := writeLog(t, lines...)
+	if err := os.MkdirAll(filepath.Join(filepath.Dir(Path(town)), ".estimates.jsonl.tmp"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := Compact(town, cutoff); err == nil || !strings.Contains(err.Error(), Path(town)) {
+		t.Fatalf("Compact = %v, want error naming %s", err, Path(town))
+	}
+	assertLog(t, town, lines)
+	town = writeLog(t, lines...)
+	errRename := errors.New("rename refused")
+	if err := compactLog(osLogFS{}, town, cutoff, func(string, string) error { return errRename }); !errors.Is(err, errRename) {
+		t.Fatalf("compactLog = %v, want %v", err, errRename)
+	}
+	assertLog(t, town, lines)
+}
+func TestCompactRefusals(t *testing.T) {
+	t.Parallel()
+	if err := Compact("", time.Time{}); !errors.Is(err, ErrNoTownRoot) {
+		t.Errorf("no town root = %v, want ErrNoTownRoot", err)
+	}
+	if err := Compact(t.TempDir(), time.Time{}); err != nil {
+		t.Errorf("missing log = %v, want nil", err)
+	}
+	town := writeLog(t, logLine(t, sampleRecord("gt-a")))
+	if err := compactLog(&fakeLogFS{lockErr: errors.New("lock refused")}, town, time.Time{}, os.Rename); err == nil || !strings.Contains(err.Error(), "locking") {
+		t.Errorf("lock refusal = %v, want a locking error", err)
+	}
+	dir := t.TempDir()
+	if err := os.MkdirAll(Path(dir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := Compact(dir, time.Time{}); err == nil || !strings.Contains(err.Error(), Path(dir)) {
+		t.Errorf("read refusal = %v, want error naming %s", err, Path(dir))
 	}
 }
