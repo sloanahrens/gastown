@@ -65,6 +65,48 @@ func TestRunawayBeadAddedLinesSinceCountsTrackedAndUntracked(t *testing.T) {
 	}
 }
 
+// TestNumstatSizeSkipsLockFilesWhileCountingFiles: lock files add no lines,
+// nested or not, but still count as files; a look-alike name counts its lines.
+func TestNumstatSizeSkipsLockFilesWhileCountingFiles(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name                 string
+		numstat              string
+		wantAdded, wantFiles int
+	}{
+		{"nested package-lock and go.sum beside a go file", "10\t0\tweb/package-lock.json\n20\t0\tgo.sum\n3\t0\tweb/app.go\n", 3, 3},
+		{"look-alike name counts", "4\t0\tnotpackage-lock.json\n", 4, 1},
+		{"every lock file name, nested included", "1\t0\tpackage-lock.json\n1\t0\tnpm-shrinkwrap.json\n1\t0\tyarn.lock\n" +
+			"1\t0\tpnpm-lock.yaml\n1\t0\tweb/go.sum\n1\t0\tCargo.lock\n1\t0\tuv.lock\n1\t0\tweb/poetry.lock\n", 0, 8},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			added, files, err := NumstatSize(tc.numstat)
+			if err != nil || added != tc.wantAdded || files != tc.wantFiles {
+				t.Errorf("NumstatSize(%q) = %d added, %d files, %v; want %d, %d, nil",
+					tc.numstat, added, files, err, tc.wantAdded, tc.wantFiles)
+			}
+		})
+	}
+}
+
+// TestRunawayBeadAddedLinesSinceSkipsUntrackedLockFiles: an untracked lock
+// file adds no lines and is never passed to git grep; a non-lock file beside
+// it still counts.
+func TestRunawayBeadAddedLinesSinceSkipsUntrackedLockFiles(t *testing.T) {
+	t.Parallel()
+	s := newScripted(map[string]reply{
+		"diff --numstat --no-renames --merge-base --end-of-options main": ok("2\t0\tmain.go\n"),
+		"ls-files --others --exclude-standard -z":                        ok("web/package-lock.json\x00go.sum\x00notes/new.go\x00"),
+		grepCallKey("notes/new.go"):                                      ok("notes/new.go\x005\n"),
+	})
+	got, err := NewGitWithExec(t.TempDir(), s.run).AddedLinesSince("main")
+	if err != nil || got != 7 {
+		t.Fatalf("AddedLinesSince = %d, %v; want 7, nil", got, err)
+	}
+	s.noUnscripted(t)
+}
+
 // TestRunawayBeadAddedLinesSinceFailsWithoutCount: a git command that fails
 // returns an error naming the command and no count, for each of the three
 // commands the method runs.

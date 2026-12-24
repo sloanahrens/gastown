@@ -61,6 +61,19 @@ func TestOverLimitLineTellsTheSeatToPushFirst(t *testing.T) {
 	}
 }
 
+// TestLineLimitRefusalSaysLockFilesAreNotCounted: the refusal past twice the
+// limit tells the seat that lock files are not counted.
+func TestLineLimitRefusalSaysLockFilesAreNotCounted(t *testing.T) {
+	t.Parallel()
+	err := reportLineLimit(new(bytes.Buffer), new(bytes.Buffer), func() (int, error) { return 141, nil }, "Change: at most 70 added lines in 2 files.", nil, true)
+	if err == nil {
+		t.Fatal("reportLineLimit accepted 141 added lines against a declared limit of 70")
+	}
+	if !strings.Contains(err.Error(), "Lock files are not counted.") {
+		t.Errorf("refusal %q does not say lock files are not counted", err)
+	}
+}
+
 // TestOverLimitLineWording: the refusal tells a finished seat to report the
 // measured count and the limit and stop, and never calls the limit one the bead
 // declares, which the band floor can raise (gt-8f4y1k, gt-3mcn7b).
