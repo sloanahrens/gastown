@@ -753,3 +753,62 @@ func TestFileModeLineLimitMalformed(t *testing.T) {
 		})
 	}
 }
+
+// TestFileModeNewComments: a file-mode COMPLETED exit stops once on an unshown
+// new-comments section, printing it with no push; the same section submits next
+// run and a changed one stops again. A deferred exit never stops, and a digest
+// that cannot be read or written refuses.
+func TestFileModeNewComments(t *testing.T) {
+	t.Parallel()
+	mkTask := func(text string) string {
+		return taskfile.Assemble(taskfile.Input{BeadID: doneFileSeatBead, Title: "a task", NewComments: []taskfile.Comment{{Author: "overseer", Text: text}}})
+	}
+	first, second := mkTask("fix the retry counter"), mkTask("also cover the refusal")
+	firstSection, _ := taskfile.NewComments(first)
+	secondSection, _ := taskfile.NewComments(second)
+	root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+	taskPath := filepath.Join(root, taskfile.SeatTaskDir, seatTaskFile)
+	writeDoneSeatFile(t, taskPath, first)
+	const branch, head = "polecat/furiosa/gt-seat2+abc", "abababababababababababababababababababab"
+	g := &fakeDoneSeatGit{branch: branch, head: head, defaultBranch: "main"}
+	run := func(status string) (bool, error) {
+		return runDoneFileMode(worktree, status, g, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0))
+	}
+	if handled, err := run(ExitCompleted); handled || err == nil || !strings.Contains(err.Error(), firstSection) || !strings.Contains(err.Error(), "run gt done again") || g.pushes != 0 {
+		t.Fatalf("first run = (handled %v, err %v, pushes %d), want a stop printing the section and instruction with no push", handled, err, g.pushes)
+	}
+	assertNoResult(t, root)
+	if handled, err := run(ExitCompleted); !handled || err != nil || g.pushes != 1 {
+		t.Fatalf("second run = (handled %v, err %v, pushes %d), want the submission", handled, err, g.pushes)
+	}
+	resultPath := filepath.Join(root, outbox.Dir, outbox.ResultFile)
+	raw, readErr := os.ReadFile(resultPath)
+	if got, verr := outbox.Validate(raw, nil, doneFileSeatBead); readErr != nil || verr != nil || got.Status != outbox.StatusDone || got.Submission == nil {
+		t.Fatalf("result = %+v (read %v, validate %v), want done with a submission", got, readErr, verr)
+	}
+	writeDoneSeatFile(t, taskPath, second)
+	if handled, err := run(ExitCompleted); handled || err == nil || !strings.Contains(err.Error(), secondSection) || g.pushes != 1 {
+		t.Fatalf("changed-section run = (handled %v, err %v, pushes %d), want a stop printing the new section with no push", handled, err, g.pushes)
+	}
+	if after, err := os.ReadFile(resultPath); err != nil || !bytes.Equal(after, raw) {
+		t.Errorf("result.json = %q (err %v), want the earlier %q kept", after, err, raw)
+	}
+	droot, dwork := newDoneFileSeat(t, taskfile.ModeFiles)
+	writeDoneSeatFile(t, filepath.Join(droot, taskfile.SeatTaskDir, seatTaskFile), first)
+	if handled, err := runDoneFileMode(dwork, ExitDeferred, g, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0)); !handled || err != nil || g.pushes != 1 {
+		t.Fatalf("deferred = (handled %v, err %v, pushes %d), want handled with no stop or push", handled, err, g.pushes)
+	}
+	for name, setup := range map[string]func(root, digest string) error{
+		"unreadable": func(_, digest string) error { return os.MkdirAll(digest, 0o755) },
+		"unwritable": func(root, digest string) error { return os.Symlink(filepath.Join(root, "missing", "digest"), digest) },
+	} {
+		r, w := newDoneFileSeat(t, taskfile.ModeFiles)
+		writeDoneSeatFile(t, filepath.Join(r, taskfile.SeatTaskDir, seatTaskFile), first)
+		if err := setup(r, filepath.Join(r, filepath.Dir(outbox.Dir), commentsShownDigestFile)); err != nil {
+			t.Fatalf("%s setup: %v", name, err)
+		}
+		if handled, err := runDoneFileMode(w, ExitCompleted, g, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0)); handled || err == nil || !strings.Contains(err.Error(), "shown-comments digest") || g.pushes != 1 {
+			t.Fatalf("%s = (handled %v, err %v, pushes %d), want a digest refusal with no new push", name, handled, err, g.pushes)
+		}
+	}
+}
