@@ -302,7 +302,8 @@ quoted, in task G2, from three sources that exist on main:
    included only if the census shows a daemon caller, and then as `daemon`
    class pass-through to bd.real.
 
-The result is `deploy/bd/verbs.json` (verb path, class, flags refused), checked
+The result is `deploy/bd/verbs.json` (verb path, class, flags refused; `history`
+is a read verb for a bead's commit snapshots and events rows, gt-l4tc8c), checked
 by a test against `internal/cmdtree/bd-command-tree.json` (every allowed verb
 exists in the tree; every shim handler verb is allowed) so a bd upgrade that
 renames a verb fails the gate instead of the daemon.

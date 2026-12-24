@@ -319,6 +319,42 @@ func TestVerbsFilePrime(t *testing.T) {
 	}
 }
 
+// TestVerbsFileHistory: the gateway serves bd history as a read verb for a
+// bead's commit snapshots and events rows, while --db stays refused (gt-l4tc8c).
+func TestVerbsFileHistory(t *testing.T) {
+	t.Parallel()
+	p := loadDeployPolicy(t)
+	cases := []struct {
+		name     string
+		class    TokenClass
+		argv     []string
+		wantErr  error
+		wantVerb string
+	}{
+		{"read token reads commit snapshots", TokenRead, []string{"history", "be-tjpm"}, nil, "history"},
+		{"read token reads events rows", TokenRead, []string{"history", "be-tjpm", "--events"}, nil, "history"},
+		{"read token cannot choose another database", TokenRead, []string{"history", "be-tjpm", "--db", "x"}, ErrFlagRefused, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			v, err := p.Authorize(tc.class, tc.argv)
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) {
+					t.Fatalf("Authorize(%q, %q) = %v, want %v", tc.class, tc.argv, err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Authorize(%q, %q) = %v, want it allowed", tc.class, tc.argv, err)
+			}
+			if v.Name() != tc.wantVerb || v.Class != ClassRead {
+				t.Errorf("Authorize(%q, %q) matched %q (%s), want %q (read)", tc.class, tc.argv, v.Name(), v.Class, tc.wantVerb)
+			}
+		})
+	}
+}
+
 // TestAuthorizeSample: the file the gateway image ships allows bd sample add
 // for the daemon and operator classes only, bd sample list for every class,
 // and still refuses a verb the file does not name.
