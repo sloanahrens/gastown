@@ -5,28 +5,20 @@ import (
 	"testing"
 )
 
-// TestBirdDirectiveItemEmpty pins that an empty list raises no item (gt-0r15s5).
-func TestBirdDirectiveItemEmpty(t *testing.T) {
+// TestBirdDirectiveItem pins one key per bird, the :unreadable key for an entry
+// whose updated_at cannot be read, and a summary naming the bird (gt-0r15s5).
+func TestBirdDirectiveItem(t *testing.T) {
 	t.Parallel()
 
-	if _, ok := BirdDirectiveItem(nil); ok {
-		t.Errorf("BirdDirectiveItem(nil) raised an item, want none")
-	}
-}
-
-// TestBirdDirectiveItemSummary pins the count, the sorted names and that the
-// caller's slice keeps its order (gt-0r15s5).
-func TestBirdDirectiveItemSummary(t *testing.T) {
-	t.Parallel()
-
-	birds := []string{"gt-zed", "gt-amy"}
-	item, ok := BirdDirectiveItem(birds)
-	const want = "2 birds have not proved they read the current build rules: gt-amy, gt-zed"
-	if !ok || item.Summary != want {
-		t.Errorf("Summary = %q (ok %v), want %q", item.Summary, ok, want)
-	}
-	if !slices.Equal(birds, []string{"gt-zed", "gt-amy"}) {
-		t.Errorf("caller's slice reordered to %v", birds)
+	for _, tc := range []struct{ bird, key, summary string }{
+		{"owl", "bird-directives:owl", "owl has not proved it read the current build rules"},
+		{"bat (updated_at unreadable)", "bird-directives:bat:unreadable",
+			"bat has not proved it read the current build rules: its updated_at is unreadable"},
+	} {
+		if item := BirdDirectiveItem(tc.bird); item.Key != tc.key || item.Summary != tc.summary {
+			t.Errorf("BirdDirectiveItem(%q) = key %q summary %q, want key %q summary %q",
+				tc.bird, item.Key, item.Summary, tc.key, tc.summary)
+		}
 	}
 }
 
