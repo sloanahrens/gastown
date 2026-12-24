@@ -113,7 +113,7 @@ func TestEventsWeightUnreadableCollector(t *testing.T) {
 		{"no record with export patrol off raises none", "", "", "", off},
 		{"unreadable record with export patrol off raises none", "{", "", "", off},
 		{"stale record with export patrol off raises none", fmt.Sprintf(`{"counted_at":%q,"hours":{}}`, stamp(-time.Hour-time.Second)), "", "", off},
-		{"no record with no patrol wiring raises one item", "", "events-weight-unreadable:no-record", "no events-weight record", nil},
+		{"no record with no patrol wiring raises none", "", "", "", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

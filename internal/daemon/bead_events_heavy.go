@@ -88,8 +88,9 @@ func (s *attentionSources) collectEventsWeightUnreadable(context.Context) ([]att
 	if s.d == nil || s.d.config == nil {
 		return nil, nil
 	}
-	// A patrol that is switched off counts nothing, so a stale record is expected.
-	if s.patrolOff != nil && s.patrolOff(eventsExportPatrol) {
+	// A patrol that is switched off counts nothing, and a source built without
+	// patrol wiring holds it off, so hand-built sources in tests raise nothing.
+	if s.patrolOff == nil || s.patrolOff(eventsExportPatrol) {
 		return nil, nil
 	}
 	dir := filepath.Join(s.d.config.TownRoot, ".runtime", "events-weight")

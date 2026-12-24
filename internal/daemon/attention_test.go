@@ -89,8 +89,6 @@ func newAttentionFixture(t *testing.T, now time.Time) *attentionFixture {
 		escalationBead: func(context.Context, string) (*beads.Issue, error) { return nil, nil },
 		// A temp town has no formulas directory, which the real plan reads as every formula to install; answer an empty plan so ticks raise nothing (gt-u661sv).
 		formulasStalePlan: func(string) (*formula.SyncPlan, error) { return &formula.SyncPlan{}, nil },
-		// A temp town has no events-weight records; keep the export patrol off so ticks raise no no-record item (gt-ic48c4).
-		patrolOff: func(name string) bool { return name == eventsExportPatrol },
 	}
 	return &attentionFixture{d: d, logs: logs, now: now, src: src}
 }
