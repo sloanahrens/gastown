@@ -1300,7 +1300,7 @@ func daemonImageSwap(seams updateSeams, townRoot string, deps update.Deps, pod *
 			Sleep:                 deps.Sleep,
 			Now:                   deps.Clock.Now,
 			Out:                   out,
-			ReadPruneManifest: func(commit string) ([]byte, error) {
+			readPruneManifest: func(commit string) ([]byte, error) {
 				return git.NewGit(constants.RigBareRepoPath(filepath.Join(townRoot, "gastown"))).ShowFileBytesAtRev(commit, registryPruneManifestRelPath)
 			},
 		}

@@ -88,8 +88,11 @@ type podDaemonSwap struct {
 	Out io.Writer
 	// marshal encodes the patch. Nil means json.Marshal; a test replaces it, since
 	// the patch holds only strings and no value of it fails to encode.
-	marshal           func(any) ([]byte, error)
-	ReadPruneManifest func(commit string) ([]byte, error) // reads deploy/k8s/registry-prune.yaml at commit; nil refuses a committed pair (gt-6010kr)
+	marshal func(any) ([]byte, error)
+
+	// readPruneManifest reads deploy/k8s/registry-prune.yaml at commit. Nil
+	// refuses a committed pair (gt-6010kr).
+	readPruneManifest func(commit string) ([]byte, error)
 }
 
 var _ update.ImageSwap = podDaemonSwap{}
@@ -103,8 +106,14 @@ const dashboardAbsentLine = "dashboard Deployment not found; not moved"
 // prune CronJob, so the operator can see the CronJob was not moved.
 const registryPruneAbsentLine = "registry prune CronJob not found; not moved"
 
-const registryPruneManifestRelPath = "deploy/k8s/registry-prune.yaml"                                             // compared with the live pod template at the rolled commit (gt-6010kr)
-const registryPruneNoCommitLine = "registry prune CronJob pod template compare skipped: the pair names no commit" // printed when the pair names no commit (gt-6010kr)
+// registryPruneManifestRelPath is the manifest the roll compares the live prune
+// pod template with, read at the rolled commit (gt-6010kr).
+const registryPruneManifestRelPath = "deploy/k8s/registry-prune.yaml"
+
+// registryPruneNoCommitLine is what Apply prints when the pair names no commit,
+// so the pod template compare is skipped (gt-6010kr).
+const registryPruneNoCommitLine = "registry prune CronJob pod template compare skipped: the pair names no commit"
+
 // gatewayRolloutTimeout is the bound a digest install wires for the bd gateway's
 // rollout, the wait between the gateway's patch and the daemon's. The gateway
 // must be new and Ready before the daemon that needs it moves, so a gateway that
@@ -523,6 +532,7 @@ func (s podDaemonSwap) pruneCronJob(ctx context.Context, pair update.ImagePair) 
 	if !imagevalues.ValidRef(pair.Daemon) {
 		return cronJobMove{}, fmt.Errorf("the daemon image %q is not one the registry prune CronJob takes, so the CronJob is not moved", pair.Daemon)
 	}
+	// Only a CronJob the existence read named gets here: an absent one returned above, unread and unpatched.
 	if err := s.checkPruneCronJobTemplate(ctx, pair); err != nil {
 		return cronJobMove{}, err
 	}
@@ -550,7 +560,7 @@ func (s podDaemonSwap) checkPruneCronJobTemplate(ctx context.Context, pair updat
 		fmt.Fprintln(s.out(), registryPruneNoCommitLine)
 		return nil
 	}
-	rolled, err := pruneManifestTemplate(pair.Commit, s.ReadPruneManifest)
+	rolled, err := pruneManifestTemplate(pair.Commit, s.readPruneManifest)
 	if err != nil {
 		return err
 	}
