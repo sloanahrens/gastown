@@ -66,8 +66,8 @@ func TestNukeSupersededHeadRefThroughTheWholeNuke(t *testing.T) {
 				t.Errorf("preserve push ran %d time(s), want %d", pushes, tt.wantPushes)
 			}
 			report := out.String()
-			if n := strings.Count(report, "⚠"); n != tt.wantWarnings {
-				t.Errorf("report has %d warning line(s), want %d:\n%s", n, tt.wantWarnings, report)
+			if n := strings.Count(report, "could not keep superseded head"); n != tt.wantWarnings {
+				t.Errorf("report has %d ref-write warning(s), want %d:\n%s", n, tt.wantWarnings, report)
 			}
 			if tt.wantPushes == 1 && !strings.Contains(report, "preserved branch "+supersededSeatBranch+" as origin/"+supersededSeatBranch) {
 				t.Errorf("report lost the closing branch line:\n%s", report)
