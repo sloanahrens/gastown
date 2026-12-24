@@ -1,7 +1,7 @@
 // Package polecatimage is the polecat-image plugin: it keeps the
 // gastown-polecat:dev image at the installed gt's and bd's commits, publishes
-// what it builds, and trims the image tags, build cache and per-rig cache
-// volumes that runs accumulate (gt-tpg0p.5 through gt-tpg0p.7).
+// what it builds, and trims the image tags and build cache that runs
+// accumulate (gt-tpg0p.5 through gt-tpg0p.7).
 // plugins/polecat-image/plugin.md is the contract.
 package polecatimage
 
@@ -69,9 +69,6 @@ type Config struct {
 	// BuilderKeep is how much of the build cache the trim leaves, as docker's
 	// --keep-storage value (POLECAT_IMAGE_BUILDER_KEEP).
 	BuilderKeep string
-	// CacheCap bounds each per-rig cache volume, as written: a value that is not
-	// a size stops the cache trim alone (POLECAT_CACHE_CAP).
-	CacheCap string
 	// RegistryKeep is how many of the newest per-commit tags the registry
 	// retention leaves, carried as the operator wrote it: a value that is not a
 	// count stops that prune alone (POLECAT_IMAGE_REGISTRY_KEEP).

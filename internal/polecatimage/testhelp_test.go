@@ -63,7 +63,6 @@ func newTestRun(t *testing.T) *testRun {
 			PID:            4242,
 			Keep:           "3",
 			BuilderKeep:    "8GB",
-			CacheCap:       "10GB",
 		},
 		run: tr.record,
 		now: func() time.Time { return tr.now },
