@@ -8,4 +8,4 @@
 bd http://forgejo:3000/{owner}/beads.git 6fb439519f886466af167b69c4bdc276d24d6737
 om http://forgejo:3000/{owner}/organic-mechanic.git 7d0b44a28758f376e4994420e9afb7807fbe3fa9
 hm http://forgejo:3000/{owner}/history-man.git caea62e853cf66ca5b3b8e85dadd350f4755f8e2
-devops http://forgejo:3000/{owner}/devops.git c2d5ce86f20346139271cc7672358a29954f49ad
+devops http://forgejo:3000/{owner}/devops.git 0fa5802dbe20aefeff3ab8434e5ffda383828865
