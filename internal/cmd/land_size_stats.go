@@ -224,7 +224,7 @@ func landSizeStatsFromTownFor(findTown func() (string, error), now time.Time, we
 		Outside:       outside,
 		NoLandingTime: noTime,
 		Unreadable:    unreadable,
-		Seats:         reworkstats.SeatStats(kept, seatReviews),
+		Seats:         reworkstats.SeatStats(kept, seatReviews, nil),
 	}
 	if sinceAt != nil {
 		report.Since = sinceAt.Format(time.RFC3339Nano)

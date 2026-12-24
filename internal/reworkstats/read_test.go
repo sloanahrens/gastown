@@ -3,6 +3,7 @@ package reworkstats
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -108,5 +109,69 @@ func TestReadReviewsMissingLogIsATownNeverReviewed(t *testing.T) {
 	recs, unreadable, err := ReadReviews(filepath.Join(t.TempDir(), "absent.jsonl"))
 	if err != nil || len(recs) != 0 || unreadable != 0 {
 		t.Fatalf("ReadReviews(absent) = %d, %d, %v; want none and no error", len(recs), unreadable, err)
+	}
+}
+
+// TestReadRejections: a missing ledger is no records, a blank line is no
+// record, an unreadable line is counted and a ledger that cannot be opened or
+// read is an error.
+func TestReadRejections(t *testing.T) {
+	t.Parallel()
+	valid := `{"bead":"gt-a","rig":"gastown","kind":"gate","agent":"sbx-flash","branch":"b","head":"h1"}` + "\n"
+	tests := []struct {
+		name    string
+		path    func(t *testing.T) string
+		want    []land.RejectionRecord
+		wantBad int
+		wantErr string
+	}{
+		{
+			name: "missing ledger is no records",
+			path: func(t *testing.T) string { return filepath.Join(t.TempDir(), "absent.jsonl") },
+		},
+		{
+			name: "unreadable line is counted and blank line skipped",
+			path: func(t *testing.T) string {
+				return writeReadFile(t, t.TempDir(), "rejections.jsonl", valid+"\ngarbage\n\n")
+			},
+			want:    []land.RejectionRecord{{BeadID: "gt-a", Rig: "gastown", Kind: "gate", Agent: "sbx-flash", Branch: "b", Head: "h1"}},
+			wantBad: 1,
+		},
+		{
+			name: "a path that cannot be opened is an error",
+			path: func(t *testing.T) string {
+				return filepath.Join(writeReadFile(t, t.TempDir(), "file", "x"), "rejections.jsonl")
+			},
+			wantErr: "opening the rejection records",
+		},
+		{
+			name: "a ledger that cannot be read is an error",
+			path: func(t *testing.T) string {
+				path := filepath.Join(t.TempDir(), "rejections.jsonl")
+				if err := os.Mkdir(path, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				return path
+			},
+			wantErr: "reading the rejection records",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			recs, bad, err := ReadRejections(tt.path(t))
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("error = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(recs, tt.want) || bad != tt.wantBad {
+				t.Errorf("ReadRejections = %+v, %d unreadable, want %+v, %d", recs, bad, tt.want, tt.wantBad)
+			}
+		})
 	}
 }
