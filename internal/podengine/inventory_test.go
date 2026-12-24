@@ -677,6 +677,15 @@ func tableCells(line string) []string {
 	return cells
 }
 
+// engineRowLine is the inventory row for a site, its three judgment cells left
+// as placeholders and any pipe in Source escaped as the table parser reads it.
+func engineRowLine(s engineSite) string {
+	return fmt.Sprintf("| `%s` | `%s` | %d | `%s` | <what it asks> | <disposition> | <evidence> |", s.File, s.Symbol, s.Line, strings.ReplaceAll(s.Text, "|", `\|`))
+}
+
+// funcBullet is a function list entry in the form parseEngineDoc reads.
+func funcBullet(file, symbol string) string { return fmt.Sprintf("- `%s` `%s`", file, symbol) }
+
 // compareInventory reports every call site the table does not classify and
 // every row that names no call. A row names the call in its File and Function
 // whose line is its quoted text (rowForSite), so a Line that drifted still
@@ -725,14 +734,14 @@ func compareInventory(sites []engineSite, rows []engineRow, classes []docFunc) [
 			continue
 		}
 		if s.Unresolved && classed[fn] {
-			problems = append(problems, fmt.Sprintf("%s:%d: %s runs a command whose program is %s, and the runner list covers one program per function, so %s needs a row for it: %s", s.File, s.Line, s.Symbol, unresolvedProgram, engineDoc, s.Text))
+			problems = append(problems, fmt.Sprintf("%s:%d: %s runs a command whose program is %s, and the runner list covers one program per function, so %s needs a row for it: %s\npaste into %s:\n%s", s.File, s.Line, s.Symbol, unresolvedProgram, engineDoc, s.Text, engineDoc, engineRowLine(s)))
 			continue
 		}
 		what := "runs the docker CLI"
 		if s.Unresolved {
 			what = "runs a command whose program is " + unresolvedProgram
 		}
-		problems = append(problems, fmt.Sprintf("%s:%d: %s %s and %s has no row or class for it: %s", s.File, s.Line, s.Symbol, what, engineDoc, s.Text))
+		problems = append(problems, fmt.Sprintf("%s:%d: %s %s and %s has no row or class for it: %s\npaste into %s:\n%s", s.File, s.Line, s.Symbol, what, engineDoc, s.Text, engineDoc, engineRowLine(s)))
 	}
 	for i, r := range rows {
 		if !placed[i] {
@@ -791,12 +800,12 @@ func compareOutOfClosure(sites []engineSite, listed []docFunc) []string {
 		}
 		found[fn{s.File, s.Symbol}] = true
 		if !have[fn{s.File, s.Symbol}] {
-			problems = append(problems, fmt.Sprintf("%s:%d: %s runs a command whose program is %s outside the daemon's closure, and %s does not list it: %s", s.File, s.Line, s.Symbol, unresolvedProgram, engineDoc, s.Text))
+			problems = append(problems, fmt.Sprintf("%s:%d: %s runs a command whose program is %s outside the daemon's closure, and %s does not list it: %s\nadd under %s:\n%s", s.File, s.Line, s.Symbol, unresolvedProgram, engineDoc, s.Text, outOfClosureHeading, funcBullet(s.File, s.Symbol)))
 		}
 	}
 	for _, l := range listed {
 		if !found[fn{l.File, l.Symbol}] {
-			problems = append(problems, fmt.Sprintf("the out-of-closure list names %s %s, which holds no unresolved program outside the daemon's closure", l.File, l.Symbol))
+			problems = append(problems, fmt.Sprintf("the out-of-closure list names %s %s, which holds no unresolved program outside the daemon's closure\nremove from %s:\n%s", l.File, l.Symbol, outOfClosureHeading, funcBullet(l.File, l.Symbol)))
 		}
 	}
 	return problems
@@ -818,12 +827,12 @@ func compareNamedFiles(files []string, rows []engineRow, named []string) []strin
 	for _, f := range files {
 		holds[f] = true
 		if !known[f] {
-			problems = append(problems, fmt.Sprintf("%s holds the docker program literal and %s names it neither in its table nor in its not-a-call-site list", f, engineDoc))
+			problems = append(problems, fmt.Sprintf("%s holds the docker program literal and %s names it neither in its table nor in its not-a-call-site list\nadd under %s:\n- `%s`", f, engineDoc, notCallSiteHeading, f))
 		}
 	}
 	for _, n := range named {
 		if !holds[n] {
-			problems = append(problems, fmt.Sprintf("the not-a-call-site list names %s, which holds no docker literal", n))
+			problems = append(problems, fmt.Sprintf("the not-a-call-site list names %s, which holds no docker literal\nremove from %s:\n- `%s`", n, notCallSiteHeading, n))
 		}
 	}
 	return problems
@@ -2463,6 +2472,77 @@ func TestDispositionsFailClosedWhenTheDaemonPackageCannotBeRead(t *testing.T) {
 			problems := checkDispositions(root, doc.Rows)
 			if len(problems) != 1 || !strings.Contains(problems[0], tc.want) {
 				t.Fatalf("checkDispositions = %v, want one problem containing %q", problems, tc.want)
+			}
+		})
+	}
+}
+
+// TestMissingRowHintParsesBackIntoTheDoc holds that a missing-row failure ends
+// with the row to paste: filling its three placeholders and adding it to the
+// document parses back and clears the failure.
+func TestMissingRowHintParsesBackIntoTheDoc(t *testing.T) {
+	t.Parallel()
+	src := "package x\n\nimport \"os/exec\"\n\nfunc Run() error {\n\tok := exec.Command(\"docker\", \"ps\").Run() != nil || true\n\t_ = ok\n\treturn nil\n}\n"
+	root := fixtureTree(t, map[string]string{"internal/x/x.go": src, engineDoc: renderEngineDoc()})
+	var hint string
+	for _, p := range inventoryProblems(t, root) {
+		if strings.Contains(p, "has no row or class") {
+			hint = p[strings.LastIndex(p, "\n")+1:]
+		}
+	}
+	if !strings.HasPrefix(hint, "| `internal/x/x.go` | `Run` | 6 | ") {
+		t.Fatalf("the missing-row failure does not end with the row to paste: %q", hint)
+	}
+	row := strings.NewReplacer("<what it asks>", "ps", "<disposition>", "mac-job", "<evidence>", "`internal/x/x.go:6`").Replace(hint)
+	if err := os.WriteFile(filepath.Join(root, engineDoc), []byte(renderEngineDoc()+row+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := parseEngineDoc(filepath.Join(root, engineDoc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Rows) != 1 || doc.Rows[0].Source != `ok := exec.Command("docker", "ps").Run() != nil || true` {
+		t.Fatalf("the printed row parsed to %+v", doc.Rows)
+	}
+	if got := inventoryProblems(t, root); len(got) != 0 {
+		t.Fatalf("filling the printed row left problems: %v", got)
+	}
+}
+
+// TestListHintsNameTheBulletAndSection holds the out-of-closure and
+// not-a-call-site failures: each names the bullet to add or remove under its
+// section heading, and adding the printed bullet clears the failure.
+func TestListHintsNameTheBulletAndSection(t *testing.T) {
+	t.Parallel()
+	outside := "package y\n\nimport \"os/exec\"\n\nfunc Run(name string) error {\n\treturn exec.Command(name, \"ps\").Run()\n}\n"
+	listed := renderEngineDoc() + "\n" + outOfClosureHeading + "\n\n- `internal/y/y.go` `Run`\n"
+	named := renderEngineDoc() + "\n" + notCallSiteHeading + "\n\n- `internal/y/y.go`\n"
+	for _, tc := range []struct {
+		name, src, doc, heading, bullet string
+		clears                          bool
+	}{
+		{"a missing out-of-closure entry", outside, renderEngineDoc(), outOfClosureHeading, "- `internal/y/y.go` `Run`", true},
+		{"a stale out-of-closure entry", "package y\n\nfunc Run() {}\n", listed, outOfClosureHeading, "- `internal/y/y.go` `Run`", false},
+		{"a missing not-a-call-site file", "package y\n\nconst Program = \"docker\"\n", renderEngineDoc(), notCallSiteHeading, "- `internal/y/y.go`", true},
+		{"a stale not-a-call-site file", "package y\n\nfunc Run() {}\n", named, notCallSiteHeading, "- `internal/y/y.go`", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := fixtureTree(t, map[string]string{"internal/y/y.go": tc.src, engineDoc: tc.doc})
+			problems := inventoryProblems(t, root)
+			if len(problems) != 1 || !strings.Contains(problems[0], tc.heading) || !strings.HasSuffix(problems[0], tc.bullet) {
+				t.Fatalf("the failure does not name the bullet and section: %v", problems)
+			}
+			if !tc.clears {
+				return
+			}
+			bullet := problems[0][strings.LastIndex(problems[0], "\n")+1:]
+			doc := renderEngineDoc() + "\n" + tc.heading + "\n\n" + bullet + "\n"
+			if err := os.WriteFile(filepath.Join(root, engineDoc), []byte(doc), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if got := inventoryProblems(t, root); len(got) != 0 {
+				t.Fatalf("the printed bullet did not clear the failure: %v", got)
 			}
 		})
 	}
