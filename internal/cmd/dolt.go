@@ -377,6 +377,10 @@ func runDoltStart(cmd *cobra.Command, args []string) error {
 		// The container serves its own databases, so the host filesystem guard
 		// below says nothing about this town, and the endpoint may well be a
 		// remote docker host: gt still starts the container it named (gt-xeb1x).
+		// Refuse before starting anything when docker is unreachable (gt-rva8by).
+		if err := doltserver.RefuseUnreachableDocker(townRoot, "start"); err != nil {
+			return err
+		}
 		if err := doltserver.Start(townRoot); err != nil {
 			return err
 		}
@@ -491,6 +495,10 @@ func runDoltStop(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if container != "" {
+		// Refuse before stopping anything when docker is unreachable (gt-rva8by).
+		if err := doltserver.RefuseUnreachableDocker(townRoot, "stop"); err != nil {
+			return err
+		}
 		if err := doltserver.Stop(townRoot); err != nil {
 			return err
 		}
@@ -526,6 +534,10 @@ func runDoltRestart(cmd *cobra.Command, args []string) error {
 		// Container mode has no pid to stop, no imposter to kill and no host
 		// data dir to inspect: the restart is docker stop then docker start
 		// through internal/doltserver (gt-xeb1x).
+		// Refuse before stopping anything when docker is unreachable (gt-rva8by).
+		if err := doltserver.RefuseUnreachableDocker(townRoot, "restart"); err != nil {
+			return err
+		}
 		if err := doltserver.Restart(townRoot); err != nil {
 			return fmt.Errorf("restart failed: %w", err)
 		}
