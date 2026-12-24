@@ -167,9 +167,10 @@ func (v Verb) Name() string { return strings.Join(v.Path, " ") }
 var rootHelpVerb = Verb{Path: []string{"help"}, Class: ClassRead}
 
 // rootHelpRequest reports whether argv asks bd for its root help: its first
-// non-empty argument is "--help" or the help command. probe is true when that
-// argument is the whole of argv. A help request carrying any other word or flag
-// asks for more than the root help the gateway serves, so it is not the probe.
+// non-empty argument is "--help", "-h" or the help command. probe is true when
+// that argument is the whole of argv. A help request carrying any other word or
+// flag asks for more than the root help the gateway serves, so it is not the
+// probe.
 func rootHelpRequest(argv []string) (isHelp, probe bool) {
 	seen := 0
 	first := ""
@@ -182,7 +183,7 @@ func rootHelpRequest(argv []string) (isHelp, probe bool) {
 		}
 		seen++
 	}
-	if first != "--help" && first != "help" {
+	if first != "--help" && first != "-h" && first != "help" {
 		return false, false
 	}
 	return true, seen == 1

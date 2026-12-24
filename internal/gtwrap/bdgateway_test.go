@@ -390,6 +390,10 @@ func TestBdGatewayTranslation(t *testing.T) {
 			argv: []string{"bd", "--help"}, env: nil, dir: inside, wantRig: "", wantCwd: "gastown/crew/dipper",
 		},
 		{
+			name: "-h without BEADS_DIR",
+			argv: []string{"bd", "-h"}, env: nil, dir: inside, wantRig: "", wantCwd: "gastown/crew/dipper",
+		},
+		{
 			name: "help without BEADS_DIR",
 			argv: []string{"bd", "help"}, env: nil, dir: inside, wantRig: "", wantCwd: "gastown/crew/dipper",
 		},
@@ -404,6 +408,10 @@ func TestBdGatewayTranslation(t *testing.T) {
 		{
 			name: "--help with another word without BEADS_DIR",
 			argv: []string{"bd", "--help", "show"}, env: nil, dir: inside, wantErr: "sets no BEADS_DIR",
+		},
+		{
+			name: "-h with another word without BEADS_DIR",
+			argv: []string{"bd", "-h", "show"}, env: nil, dir: inside, wantErr: "sets no BEADS_DIR",
 		},
 		{
 			name: "version with a BEADS_DIR outside the town",

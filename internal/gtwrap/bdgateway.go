@@ -561,7 +561,7 @@ func readsNoDatabase(words []string) bool {
 	if slices.Equal(words, []string{"version"}) || slices.Equal(words, []string{"version", "--json"}) {
 		return true
 	}
-	return len(words) == 1 && (words[0] == "--help" || words[0] == "help")
+	return len(words) == 1 && (words[0] == "--help" || words[0] == "-h" || words[0] == "help")
 }
 
 // bdReadsStdin reports whether a bd call reads the caller's stdin, so its bytes
