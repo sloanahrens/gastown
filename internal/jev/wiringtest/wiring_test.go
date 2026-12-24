@@ -23,7 +23,6 @@ import (
 	"github.com/steveyegge/gastown/internal/jev/rules"
 	"github.com/steveyegge/gastown/internal/jev/stale"
 	"github.com/steveyegge/gastown/internal/jev/submission"
-	"github.com/steveyegge/gastown/internal/jev/targets"
 	"github.com/steveyegge/gastown/internal/jev/thrash"
 )
 
@@ -159,13 +158,6 @@ func TestShadowScrubWiredInEveryBattery(t *testing.T) {
 		}},
 		{"submission", func(town string, check bool) (any, error) {
 			p, err := submission.Open(town, submission.Settings{USDPerBillionTokens: 3, ScrubCheck: check}, nil)
-			if err != nil {
-				return nil, err
-			}
-			return p.Asker, nil
-		}},
-		{"targets", func(town string, check bool) (any, error) {
-			p, err := targets.Open(town, targets.Settings{USDPerBillionTokens: 3, ScrubCheck: check}, nil)
 			if err != nil {
 				return nil, err
 			}
