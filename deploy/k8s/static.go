@@ -32,6 +32,19 @@ var staticFileNames = []string{
 //go:embed bd-gateway-service-admission.yaml update-admission.yaml update-rbac.yaml sweep-rbac.yaml mac-watch-rbac.yaml priority-classes.yaml drift-rbac.yaml deployer-rbac.yaml
 var staticManifests embed.FS
 
+//go:embed csr-approver.yaml
+var csrApproverYAML []byte
+
+//go:embed registry-prune.yaml
+var registryPruneYAML []byte
+
+// HandAppliedCronJobDocs returns the embedded manifests of the two hand-applied
+// CronJobs (csr-approver.yaml and registry-prune.yaml), keyed by each file's
+// path under deploy/k8s. Both stay in StaticExcluded, so Static returns no object for them.
+func HandAppliedCronJobDocs() map[string][]byte {
+	return map[string][]byte{staticPath("csr-approver.yaml"): csrApproverYAML, staticPath("registry-prune.yaml"): registryPruneYAML}
+}
+
 // driftExceptionsFile is the checked-in exceptions file: the live differences
 // the operator has explained. It is not a manifest, so Static returns no object
 // for it, and the accounting test names it as embedded rather than excluded.
