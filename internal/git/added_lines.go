@@ -3,9 +3,28 @@ package git
 import (
 	"errors"
 	"fmt"
+	"path"
 	"strconv"
 	"strings"
 )
+
+// lockFileNames are the package-manager lock files whose added lines are left
+// out of the added-line count while the file still counts as a file.
+var lockFileNames = map[string]bool{
+	"package-lock.json":   true,
+	"npm-shrinkwrap.json": true,
+	"yarn.lock":           true,
+	"pnpm-lock.yaml":      true,
+	"go.sum":              true,
+	"Cargo.lock":          true,
+	"uv.lock":             true,
+	"poetry.lock":         true,
+}
+
+// isLockFile reports whether p's base name is a package-manager lock file.
+func isLockFile(p string) bool {
+	return lockFileNames[path.Base(p)]
+}
 
 // AddedLinesSince returns the number of lines the working tree adds over the
 // merge base of base and HEAD: the added column of `git diff --numstat
@@ -56,8 +75,9 @@ func sumNumstatAdded(out string) (int, error) {
 // added column summed, files is one count per line. A binary file's "-" adds
 // no lines and still counts as a file, and a path git quotes (a name with a
 // space or a non-ASCII character) stays one tab-separated field, so it counts
-// once. A line that is not three tab-separated fields, or whose added count is
-// neither "-" nor an integer, is an error and no size, never a partial sum.
+// once. A lock file's added lines are left out and the file still counts. A
+// line that is not three tab-separated fields, or whose added count is neither
+// "-" nor an integer, is an error and no size, never a partial sum.
 func NumstatSize(out string) (added, files int, err error) {
 	for i, line := range strings.Split(out, "\n") {
 		if line == "" {
@@ -72,7 +92,9 @@ func NumstatSize(out string) (added, files int, err error) {
 			if err != nil {
 				return 0, 0, fmt.Errorf("parsing added count of git diff --numstat line %d: %w", i+1, err)
 			}
-			added += n
+			if !isLockFile(fields[2]) {
+				added += n
+			}
 		}
 		files++
 	}
@@ -80,8 +102,9 @@ func NumstatSize(out string) (added, files int, err error) {
 }
 
 // addedLinesInUntrackedFiles counts the lines of the files git reports as
-// untracked. A clone with no untracked file adds nothing, and git grep is not
-// run: with no path it would search the worktree.
+// untracked, leaving out untracked lock files. A clone with no untracked file
+// adds nothing, and git grep is not run: with no path it would search the
+// worktree.
 func (g *Git) addedLinesInUntrackedFiles() (int, error) {
 	// Raw output, not run's trimmed: a path may begin or end with a space, and
 	// TrimSpace would eat it. -z keeps a name that holds a space, a quote or a
@@ -92,7 +115,7 @@ func (g *Git) addedLinesInUntrackedFiles() (int, error) {
 	}
 	var paths []string
 	for _, p := range strings.Split(out, "\x00") {
-		if p != "" {
+		if p != "" && !isLockFile(p) {
 			paths = append(paths, p)
 		}
 	}
