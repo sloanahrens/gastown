@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -42,11 +43,24 @@ func compactFixture(t *testing.T) (trainTestFixture, []byte) {
 	return fix, before
 }
 
+// onlyCompactionRecord decodes the compactions log of town, which must hold one line.
+func onlyCompactionRecord(t *testing.T, town string) storyPointsCompaction {
+	t.Helper()
+	var r storyPointsCompaction
+	if err := json.Unmarshal([]byte(readAt(t, filepath.Join(town, ".runtime", "storypoints", "compactions.jsonl"))), &r); err != nil {
+		t.Fatalf("the compactions log is not one record: %v", err)
+	}
+	return r
+}
+
 // compactRun runs the weekly step on fix with auto-adopt on and returns its Progress.
 func compactRun(t *testing.T, fix trainTestFixture) string {
 	t.Helper()
 	var out, progress strings.Builder
 	c := weeklyCommands(t, fix, &out, weeklyNow, weeklyBase(t), trainTestEmbedder{})
+	// Each read moves the clock 250 ms on, so the compaction's two reads are 250 ms apart.
+	at := weeklyNow
+	c.Now = func() time.Time { now := at; at = at.Add(250 * time.Millisecond); return now }
 	c.Progress = &progress
 	c.StoryPointsAutoAdopt = true
 	if err := c.RunStoryPointsWeekly(context.Background()); err != nil {
@@ -86,7 +100,8 @@ func TestStoryPointsWeeklyCompactDropsOnlyTheRecordsOlderThanFourteenDays(t *tes
 
 // TestStoryPointsWeeklyCompactPrintsItsCounts: the line names the bytes and lines
 // before and after, the pre-compact file, and the dropped records whose bead's
-// current text the kept record does not name: one, gt-t000's.
+// current text the kept record does not name: one, gt-t000's. The run's record holds
+// the same counts, the injected clock's milliseconds and a heap peak.
 func TestStoryPointsWeeklyCompactPrintsItsCounts(t *testing.T) {
 	t.Parallel()
 	fix, before := compactFixture(t)
@@ -95,9 +110,14 @@ func TestStoryPointsWeeklyCompactPrintsItsCounts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read the log after the run: %v", err)
 	}
+	rec := onlyCompactionRecord(t, fix.town)
+	if !rec.At.Equal(weeklyNow) || rec.Milliseconds != 250 || rec.BytesBefore != len(before) || rec.BytesAfter != len(after) ||
+		rec.LinesBefore != 10 || rec.LinesAfter != 7 || rec.Dropped != 3 || rec.HeapPeak == 0 || rec.Error != "" {
+		t.Errorf("compaction record = %+v, want the run's counts, 250 ms and a heap peak", rec)
+	}
 	name := filepath.Base(estlog.Path(fix.town)) + ".pre-compact-" + compactStamp
-	want := fmt.Sprintf("story points weekly: estimate log compacted: bytes %d -> %d, lines 10 -> 7, dropped 3, pre-compact file %s, dropped with the current text 1\n",
-		len(before), len(after), name)
+	want := fmt.Sprintf("story points weekly: estimate log compacted: bytes %d -> %d, lines 10 -> 7, dropped 3, took 250 ms, heap peak %d, pre-compact file %s, dropped with the current text 1\n",
+		len(before), len(after), rec.HeapPeak, name)
 	if !strings.Contains(progress, want) {
 		t.Errorf("progress = %q, want the compaction line %q", progress, want)
 	}
@@ -119,5 +139,23 @@ func TestStoryPointsWeeklyCompactPrintsAFailureAndSucceeds(t *testing.T) {
 	}
 	if stamp := weeklyLastRun(t, fix.town); stamp != weeklyNow.Format(time.RFC3339) {
 		t.Errorf("last run = %q, want the run that decided", stamp)
+	}
+	rec := onlyCompactionRecord(t, fix.town)
+	if !rec.At.Equal(weeklyNow) || rec.Milliseconds != 250 || !strings.Contains(rec.Error, "keeping") || !strings.Contains(progress, rec.Error) {
+		t.Errorf("compaction record = %+v, want the failed run's time, 250 ms and the error progress %q prints", rec, progress)
+	}
+}
+
+// TestStoryPointsWeeklyCompactPrintsAnAppendFailureAndSucceeds: a compactions log that
+// cannot be appended to is printed, and the compaction and the run still succeed.
+func TestStoryPointsWeeklyCompactPrintsAnAppendFailureAndSucceeds(t *testing.T) {
+	t.Parallel()
+	fix, _ := compactFixture(t)
+	if err := os.MkdirAll(filepath.Join(fix.town, ".runtime", "storypoints", "compactions.jsonl"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if progress := compactRun(t, fix); !strings.Contains(progress, "story points weekly: compaction record not written: ") ||
+		!strings.Contains(progress, "estimate log compacted") {
+		t.Errorf("progress = %q, want the append failure printed beside the compaction", progress)
 	}
 }

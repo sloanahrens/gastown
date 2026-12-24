@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -26,6 +27,8 @@ type CompactResult struct {
 	BytesBefore, BytesAfter int
 	LinesBefore, LinesAfter int
 	Dropped                 []DroppedRecord
+	// HeapPeak is the larger heap in use around the read-back check; zero when nothing was rewritten.
+	HeapPeak uint64
 }
 
 // Compact rewrites the log of townRoot without records that a later line names
@@ -92,6 +95,7 @@ func compactLog(fsys compactFS, townRoot string, cutoff, now time.Time) (Compact
 	if err := fsys.WriteFile(tmp, kept.Bytes()); err != nil {
 		return fail(fmt.Errorf("storypoints/estlog: writing the temp file for %s: %w", path, err))
 	}
+	heapBefore := heapInUse()
 	back, err := os.ReadFile(tmp) //nolint:gosec // G304: the temp file is under the town root
 	if err != nil {
 		return fail(fmt.Errorf("storypoints/estlog: reading back the temp file for %s: %w", path, err))
@@ -102,6 +106,7 @@ func compactLog(fsys compactFS, townRoot string, cutoff, now time.Time) (Compact
 	if err := keepsLastRecords(raw, back); err != nil {
 		return fail(fmt.Errorf("storypoints/estlog: refusing the rewrite of %s: %w", path, err))
 	}
+	res.HeapPeak = max(heapBefore, heapInUse())
 	pre := path + ".pre-compact-" + now.UTC().Format(preCompactStamp)
 	if err := os.Link(path, pre); err != nil {
 		return fail(fmt.Errorf("storypoints/estlog: keeping %s as %s: %w", path, pre, err))
@@ -169,6 +174,12 @@ func recordOf(line []byte) *Record {
 		return nil
 	}
 	return r
+}
+
+func heapInUse() uint64 {
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return m.HeapInuse
 }
 
 // countLines counts the lines of b, a final line with or without its newline.
