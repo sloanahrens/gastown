@@ -89,8 +89,8 @@ type PackageResult struct {
 	// Elapsed is the wall time go test reported for the package; Timed says
 	// whether the line carried one at all. A cached package's line carries
 	// "(cached)" instead, but a fast one reports "0.000s": Timed separates
-	// that zero from no duration, so the test-selection scorecard prices it
-	// as no gate minutes rather than as untimed (gt-1d8u0, gt-t92f5).
+	// that zero from no duration, so the gate's minutes count it as none
+	// rather than as untimed (gt-1d8u0, gt-t92f5).
 	Elapsed time.Duration
 	Timed   bool
 }

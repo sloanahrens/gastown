@@ -122,9 +122,7 @@ battery: its items logged, how many of them are labeled, how many the report
 skipped as unanswered, and each question's verdict (earning, not-yet or
 no-signal), such as finding 212/140 fix_worthy:earning any_duplicate:not-yet,
 and how long ago that battery's score was computed. A battery with no log in
-the window shows -. The test-selection battery counts packages rather than
-items: its line says packages and the title line leaves it out, so its packages
-cannot swamp a headline about items. A battery whose refresh failed draws the
+the window shows -. A battery whose refresh failed draws the
 last good block the cache kept and says so; one with no block to keep shows
 unavailable and the title names it. A missing cache reads "no scorecard yet: run
 gt jev scorecard --refresh". A cache that cannot be read shows the scorecard
@@ -1386,9 +1384,6 @@ func jevBatteryFromCache(block scorecard.BatteryBlock) dashboard.JevBattery {
 	b.Items = block.Report.Items
 	b.Labeled = block.Report.Labeled
 	b.Unanswered = block.Report.LinesSkipped
-	if b.Name == dashboard.JevPackagesBattery {
-		b.Unit = "packages"
-	}
 	for _, q := range block.Report.Questions {
 		b.Questions = append(b.Questions, dashboard.JevQuestion{
 			ID: q.ID, Verdict: q.Verdict, Kind: q.Kind, Labeled: q.Labeled,

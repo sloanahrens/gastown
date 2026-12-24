@@ -37,7 +37,6 @@ type jevScorecardFlags struct {
 	since    string
 	question string
 	asJSON   bool
-	lines    bool
 	refresh  bool
 	history  bool
 }
@@ -66,11 +65,9 @@ battery is read-only; only --refresh writes.
 --battery is required, and an unknown name is an error that lists the
 registered batteries. --since keeps only the lines stamped in the window ending
 now, given as Nd for days or a Go duration such as 36h. --json prints the same
-report as JSON. The testsel battery asks about every package of every change, so
-its --json report leaves out the per-item rows (the totals stay); --lines prints
-them.
+report as JSON, per-item rows included.
 
---refresh replaces --battery, --json and --lines: it scores every registered
+--refresh replaces --battery and --json: it scores every registered
 battery over --since (7d when empty), except that it reuses a battery's cached
 block when the log holds the same number of lines and bytes as when that block
 was scored, the block is under three days old, and it was scored over the same
@@ -106,7 +103,6 @@ Examples:
 				Battery:  f.battery,
 				Since:    f.since,
 				JSON:     f.asJSON,
-				Lines:    f.lines,
 				Refresh:  f.refresh,
 				History:  f.history,
 				Question: f.question,
@@ -117,7 +113,6 @@ Examples:
 	fl.StringVar(&f.battery, "battery", "", "Battery to score (required unless --refresh)")
 	fl.StringVar(&f.since, "since", "", "Score only lines from this window ending now: Nd or a Go duration (default: all time, or 7d with --refresh)")
 	fl.BoolVar(&f.asJSON, "json", false, "Print the report as JSON")
-	fl.BoolVar(&f.lines, "lines", false, "With --json, print every item's labeling for a battery that leaves them out by default")
 	fl.BoolVar(&f.refresh, "refresh", false, "Score every registered battery and write <town>/.runtime/jev/scorecard.json")
 	fl.BoolVar(&f.history, "history", false, "Print each question's counts and verdicts across the refreshes in <town>/.runtime/jev/scorecard.history.jsonl")
 	fl.StringVar(&f.question, "question", "", "With --history, show only this question")
@@ -149,7 +144,6 @@ type jevScorecardOptions struct {
 	Battery  string
 	Since    string
 	JSON     bool
-	Lines    bool
 	Refresh  bool
 	History  bool
 	Question string
@@ -173,13 +167,13 @@ func jevScorecardRun(ctx context.Context, w io.Writer, townRoot string, o jevSco
 		if o.Battery == "" {
 			return fmt.Errorf("--battery is required unless --refresh is given")
 		}
-		return jevScorecardWithFlags(ctx, w, townRoot, o.Battery, o.Since, o.JSON, o.Lines, now)
+		return jevScorecardWithFlags(ctx, w, townRoot, o.Battery, o.Since, o.JSON, now)
 	}
 	if o.Battery != "" {
 		return fmt.Errorf("--refresh scores every registered battery; drop --battery %q", o.Battery)
 	}
-	if o.JSON || o.Lines {
-		return fmt.Errorf("--refresh writes the scorecard cache; --json and --lines apply only to --battery")
+	if o.JSON {
+		return fmt.Errorf("--refresh writes the scorecard cache; --json applies only to --battery")
 	}
 	// The declared list is what the patrol checks against this command's
 	// registry; a name the binary does not register is refused here, naming
@@ -197,8 +191,8 @@ func jevScorecardHistoryRun(w io.Writer, townRoot string, o jevScorecardOptions,
 	if o.Refresh {
 		return fmt.Errorf("--history reads the scorecard history; drop --refresh")
 	}
-	if o.JSON || o.Lines {
-		return fmt.Errorf("--history prints a text view; drop --json and --lines")
+	if o.JSON {
+		return fmt.Errorf("--history prints a text view; drop --json")
 	}
 	if o.Since != "" {
 		return fmt.Errorf("--history reads every refresh on record; drop --since")
@@ -316,14 +310,14 @@ func jevScorecardRefreshWith(ctx context.Context, w io.Writer, townRoot, since s
 
 // jevScorecardWithFlags resolves the window and the battery, then prints the
 // report for the town at townRoot.
-func jevScorecardWithFlags(ctx context.Context, w io.Writer, townRoot, battery, since string, asJSON, withLines bool, now time.Time) error {
-	return jevScorecardWithOpener(ctx, w, townRoot, battery, since, asJSON, withLines, now, scorecard.Open)
+func jevScorecardWithFlags(ctx context.Context, w io.Writer, townRoot, battery, since string, asJSON bool, now time.Time) error {
+	return jevScorecardWithOpener(ctx, w, townRoot, battery, since, asJSON, now, scorecard.Open)
 }
 
 // jevScorecardWithOpener is jevScorecardWithFlags with the adapter opener
 // passed in, so a test can put fakes behind an adapter that reads the rig's
 // beads.
-func jevScorecardWithOpener(ctx context.Context, w io.Writer, townRoot, battery, since string, asJSON, withLines bool, now time.Time,
+func jevScorecardWithOpener(ctx context.Context, w io.Writer, townRoot, battery, since string, asJSON bool, now time.Time,
 	open func(battery, townRoot string) (scorecard.Adapter, error)) error {
 	from, err := parseSince(since, now)
 	if err != nil {
@@ -343,9 +337,6 @@ func jevScorecardWithOpener(ctx context.Context, w io.Writer, townRoot, battery,
 		return err
 	}
 	if asJSON {
-		if _, bulky := a.(scorecard.Bulky); bulky && !withLines {
-			rep.Lines, rep.LinesOmitted = nil, true
-		}
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
 		return enc.Encode(jevScorecardDoc{

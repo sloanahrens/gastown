@@ -24,12 +24,6 @@ type Prefetcher interface {
 	Prefetch(ctx context.Context, items []Item)
 }
 
-// Bulky is an Adapter whose item rows are too many to print by default: the
-// --json report leaves Lines out unless asked, and keeps its totals.
-type Bulky interface {
-	BulkyLines()
-}
-
 // beadBatcher reads several beads in one call. *beads.Beads is one.
 type beadBatcher interface {
 	ShowMultiple(ids []string) (map[string]*beads.Issue, error)

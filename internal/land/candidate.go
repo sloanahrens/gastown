@@ -819,8 +819,7 @@ func (g *CandidateGate) gateJobID(ctx context.Context, wf GateWorkflow, run forg
 
 // Packages reads the per-package ok or FAIL lines of the gate job's log for
 // res's commit, up to the full-log cap. It is read only: no verdict depends on
-// it. The test-selection shadow battery reads it beside the gate (gt-bp9qd).
-// dir is the gated tree, where the gate workflow is read from.
+// it. dir is the gated tree, where the gate workflow is read from.
 func (g *CandidateGate) Packages(parent context.Context, dir string, res CandidateResult) ([]PackageResult, error) {
 	wf, err := LoadGateWorkflow(dir, g.workflow())
 	if err != nil {
