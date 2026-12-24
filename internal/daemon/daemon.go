@@ -608,7 +608,7 @@ type Daemon struct {
 	// pass, which runs on its own interval whatever the town is doing.
 	sweepRunsPruneRunning atomic.Bool
 
-	// hmSync replaces the hm_sync health check's run seam in tests (see
+	// hmSync replaces the hm sync health check's run seam in tests (see
 	// hmSyncSeams); the zero value is production.
 	hmSync hmSyncSeams
 	// hmSyncAlerts is the health check's memory of whether hmsync:stale is open,

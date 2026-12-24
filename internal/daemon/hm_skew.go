@@ -31,8 +31,8 @@ const (
 	// owns. Each skewed reading goes out under it, so gt escalate records a
 	// persisting skew as a repeat on the bead the key names (gt-vwry).
 	hmSkewAlertKey = "hm-skew"
-	// hmSkewSource names the hm owner the escalation is filed under: the
-	// hm_sync patrol, which runs hm.
+	// hmSkewSource is the hm owner the escalation is filed under. Its value is
+	// the retired patrol's name, kept so the escalation's source does not change.
 	hmSkewSource = "hm_sync"
 
 	// hmSkewInterval is the gap between checks after the first.

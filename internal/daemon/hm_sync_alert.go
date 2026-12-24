@@ -1,12 +1,12 @@
 package daemon
 
-// hm_sync_alert is the attention half of the hm sync patrol (gt-z6qre.16):
+// hm_sync_alert is the attention half of the hm-sync plugin, not of a patrol (gt-z6qre.16):
 // after every sync it reads `hm status --json`, asks the hmsync evaluator
-// whether any configured source is stale or failing, and raises or clears hmsync:stale.
+// whether any configured source is stale or failing, and raises or clears hmsync:stale (its open flag is keyed by that alert).
 // Without it a sync that has been failing for days is one log line per interval
 // that nobody reads.
 //
-// A status the patrol cannot read raises the same alert with the unreadable
+// A status the plugin cannot read raises the same alert with the unreadable
 // detail instead of leaving the last readable verdict standing: an unreadable
 // index is an unknown, and an unknown is never healthy.
 //
