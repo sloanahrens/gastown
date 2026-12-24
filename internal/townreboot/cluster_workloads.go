@@ -35,8 +35,9 @@ type replicasList struct {
 }
 
 // forwardProbeURL is the dashboard's state feed on the Mac's local port, the
-// address the forward serves while its job holds it (docs/architecture.md).
-const forwardProbeURL = "http://127.0.0.1:8787/api/state"
+// address the forward serves while its job holds it (docs/architecture.md),
+// asking for the health-only wait.
+const forwardProbeURL = "http://127.0.0.1:8787/api/state?wait=health"
 
 // forwardFix is the repair when the forward does not answer: print the job
 // whose reload restarts it; the reload itself runs on the Mac.
@@ -130,9 +131,9 @@ func ForwardCheck(run Runner) Check {
 				// would hide every check after it.
 				return Result{Detail: "no runner configured"}
 			}
-			// The bound exceeds the dashboard's own /api/state wait
-			// (internal/dashboard/hub.go, apiStateBound), so a cold dashboard
-			// with no page subscribed still answers before curl gives up; an
+			// The query keeps the answer within the health wait
+			// (internal/dashboard/hub.go, apiStateBound), which curl's 8 s bound
+			// exceeds, so a cold dashboard still answers before curl gives up; an
 			// error after it is a forward that is not answering (gt-8e94ah).
 			out, err := run(ctx, "curl", "--max-time", "8", "-s", "-o", "/dev/null",
 				"-w", "%{http_code}", forwardProbeURL)
