@@ -98,10 +98,10 @@ func (b *openshellBackend) pushWork(rec SandboxRecord) error {
 // replaceEndedSeat's refusal.
 func (b *openshellBackend) pushEndedSeat(name string) error {
 	rec, ok, err := ReadSandboxRecord(b.townRoot, name)
-	if err != nil {
-		return fmt.Errorf("reading the record of the sandbox holding the name before its push: %w", err)
-	}
-	if !ok || rec.Gateway != b.profile.Gateway || rec.Session != name {
+	// A record that cannot be read is nothing to push here, as a missing one is:
+	// replaceEndedSeat reads the same record and refuses to delete a held sandbox
+	// it cannot read, so no commit is lost.
+	if err != nil || !ok || rec.Gateway != b.profile.Gateway || rec.Session != name {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), sandboxPhaseTimeout)

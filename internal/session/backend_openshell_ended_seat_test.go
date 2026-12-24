@@ -261,7 +261,7 @@ func TestOpenShellPrepareCreateOverAHeldSeatRefusals(t *testing.T) {
 			name:        "the held sandbox's record cannot be read",
 			opts:        replacedSeatOpts{held: true, corruptRecord: true},
 			wantErr:     "reading the record of the sandbox holding the name",
-			wantCreates: 0,
+			wantCreates: 1,
 		},
 		{
 			name:        "the record names another gateway",
