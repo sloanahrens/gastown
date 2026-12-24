@@ -218,7 +218,7 @@ func TestPlanDefaultsTheOperatorActor(t *testing.T) {
 				t.Fatalf("Plan(%q) returned an error: %v", tt.tool, err)
 			}
 			if !slices.Equal(call.Env, tt.want) {
-				t.Fatalf("Plan(%q) forwarded %q, want %q", tt.tool, call.Env, tt.want)
+				t.Fatalf("Plan(%q) forwarded %d entries that differ from the %d wanted", tt.tool, len(call.Env), len(tt.want))
 			}
 		})
 	}
