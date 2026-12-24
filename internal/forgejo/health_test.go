@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -103,8 +104,7 @@ func TestWaitingRunForbiddenIsAnError(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, apiErr.StatusCode)
 }
 
-// queueClient answers WaitingRun's two run-list calls: running for the running
-// filter, queued for the waiting/blocked filter.
+// queueClient answers a filter that includes running with running, else queued.
 type queueClient struct {
 	queued        string
 	running       string
@@ -115,7 +115,7 @@ type queueClient struct {
 func (q *queueClient) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	query := req.URL.Query()
 	q.queries = append(q.queries, query)
-	if len(query["status"]) == 1 && query["status"][0] == RunStatusRunning {
+	if slices.Contains(query["status"], RunStatusRunning) {
 		if q.runningStatus != 0 {
 			w.WriteHeader(q.runningStatus)
 		}
@@ -162,6 +162,14 @@ func TestWaitingRunDeployGroupQueue(t *testing.T) {
 		{"deploy queued behind a gate run started 15 minutes ago", []string{deployQueued},
 			`{"workflow_runs":[{"id":37913,"status":"running","workflow_id":"gate.yml","started":"2026-10-05T11:45:00Z"}]}`,
 			true, 37937, "2026-10-05T11:50:00Z"},
+		{"deploy queued after a cancelled deploy run stopped later than it was created", []string{deployQueued},
+			`{"workflow_runs":[{"id":37912,"status":"cancelled","workflow_id":"deploy.yml","stopped":"2026-10-05T11:58:00Z"}]}`, true, 37937, "2026-10-05T11:58:00Z"},
+		{"deploy queued after a success deploy run stopped before it was created", []string{deployQueued},
+			`{"workflow_runs":[{"id":37912,"status":"success","workflow_id":"deploy.yml","stopped":"2026-10-05T11:40:00Z"}]}`, true, 37937, "2026-10-05T11:50:00Z"},
+		{"deploy queued after a failed gate run stopped later than it was created", []string{deployQueued},
+			`{"workflow_runs":[{"id":37912,"status":"failure","workflow_id":"gate.yml","stopped":"2026-10-05T11:58:00Z"}]}`, true, 37937, "2026-10-05T11:50:00Z"},
+		{"a queued gate run behind a deploy run in flight keeps its creation time", []string{deployQueued, gateQueued},
+			`{"workflow_runs":[{"id":37913,"status":"running","workflow_id":"staging.yml","started":"2026-10-05T11:45:00Z"},{"id":37912,"status":"failure","workflow_id":"deploy.yml","stopped":"2026-10-05T11:58:00Z"}]}`, true, 37935, "2026-10-05T11:55:00Z"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -199,6 +207,27 @@ func TestWaitingRunRunningReadFailureIsAnError(t *testing.T) {
 	require.Error(t, err)
 	require.ErrorAs(t, err, &apiErr)
 	assert.Equal(t, http.StatusForbidden, apiErr.StatusCode)
+}
+
+// TestWaitingRunFinishedRunsErrorsAreErrors: a failed finished-runs read or an
+// unparseable stop is an error, not a queue aged from creation (gt-akmp9r).
+func TestWaitingRunFinishedRunsErrorsAreErrors(t *testing.T) {
+	t.Parallel()
+	queued := `{"workflow_runs":[{"id":37937,"status":"waiting","workflow_id":"deploy.yml","created":"2026-10-05T11:50:00Z","started":"0001-01-01T00:00:00Z"}]}`
+	for _, tc := range []struct {
+		name, body string
+		status     int
+	}{
+		{"a failed read", "", http.StatusInternalServerError},
+		{"an unreadable stop", `{"workflow_runs":[{"id":37912,"status":"success","workflow_id":"deploy.yml","stopped":"yesterday"}]}`, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := &queueClient{queued: queued, running: tc.body, runningStatus: tc.status}
+			_, err := newTestClient(t, h).WaitingRun(deployQueueCtx(), "gastown", "gastown")
+			require.Error(t, err)
+		})
+	}
 }
 
 // holdClient answers a run-holder read's two calls, the run list and that
