@@ -18,6 +18,12 @@ const noLimitLine = "no limit declared in the bead's Size or Constraints: the ad
 // overseer to decide whether to raise the limit or split the bead.
 const overLimitLine = "The measured added lines are over twice the limit the gate applies. Push the branch first with a plain git push origin HEAD:refs/heads/<your branch> (never --force), read git ls-remote origin <your branch> and check the tip is your HEAD, then comment both shas, the measured added lines and the limit on the bead and stop: the overseer decides whether to raise the limit or split the bead. Do not propose a split and do not run gt done again with the same change. gt done ends your turn as ESCALATED."
 
+// RefusalThreshold is the added-line count past which the gate refuses: twice the
+// larger of declared and floor, the limit lineLimitVerdict applies.
+func RefusalThreshold(declared, floor int) int {
+	return 2 * max(declared, floor)
+}
+
 // lineLimitVerdict decides whether added is too many for the limit the gate
 // applies — the larger of the limits the bead declares (the largest of several
 // numbers) and floor, the band median specdispatch.LineFloor reads for the
@@ -49,7 +55,7 @@ func lineLimitVerdict(limits []int, floor, added int) (refuse bool, lines []stri
 	}
 	line := fmt.Sprintf("Change exceeds the %d-added-line constraint: %d added lines against %d declared (%sthe refusal is at twice the limit).",
 		limit, added, declared, stated)
-	if added > 2*limit {
+	if added > RefusalThreshold(declared, floor) {
 		return true, []string{line, overLimitLine}
 	}
 	if added > limit {

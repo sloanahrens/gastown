@@ -953,15 +953,26 @@ func TestFileModeNewComments(t *testing.T) {
 }
 
 // TestFileModeNewCommentsNamesLimit: a new-comments stop names the limit TASK.md
-// states, or says none applies; an unreadable limit line names nothing, and the stop still happens.
+// states, or says no limit applies for no limit line or a declared 0; an
+// unreadable limit line adds nothing, not even a blank line. Each row asserts the
+// whole stop message.
 func TestFileModeNewCommentsNamesLimit(t *testing.T) {
 	t.Parallel()
 	comments := []taskfile.Comment{{Author: "overseer", Text: "fix the retry counter"}}
 	noLimit := taskfile.Assemble(taskfile.Input{BeadID: doneFileSeatBead, Title: "a task", NewComments: comments})
-	for name, tc := range map[string]struct{ task, want, absent string }{
-		"a stated limit":      {task: taskfile.Assemble(taskfile.Input{BeadID: doneFileSeatBead, Title: "a task", DeclaredLines: 45, FloorLines: 30, NewComments: comments}), want: "Added-line limit in force: declared 45, floor 30; gt done refuses past 90 added lines."},
-		"no limit":            {task: noLimit, want: "no added-line limit applies", absent: "in force"},
-		"an unreadable limit": {task: strings.Replace(noLimit, "\n\n## ", "\n\nAdded-line limit: declared sixty, floor 0.\n\n## ", 1), absent: "in force"},
+	// The limit line is TASK.md's third line, directly after the heading and its blank line.
+	withLimitLine := func(line string) string {
+		return strings.Replace(noLimit, "\n\n## ", "\n\n"+line+"\n\n## ", 1)
+	}
+	const act = "\n\nAct on them, then run gt done again"
+	for name, tc := range map[string]struct{ task, limit string }{
+		"a stated limit": {
+			task:  taskfile.Assemble(taskfile.Input{BeadID: doneFileSeatBead, Title: "a task", DeclaredLines: 45, FloorLines: 30, NewComments: comments}),
+			limit: "\n\nAdded-line limit in force: declared 45, floor 30; gt done refuses past 90 added lines.",
+		},
+		"no limit":            {task: noLimit, limit: "\n\nno added-line limit applies"},
+		"a declared 0":        {task: withLimitLine("Added-line limit: declared 0, floor 0. gt done refuses past twice the larger."), limit: "\n\nno added-line limit applies"},
+		"an unreadable limit": {task: withLimitLine("Added-line limit: declared sixty, floor 0. gt done refuses past twice the larger."), limit: ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -969,8 +980,10 @@ func TestFileModeNewCommentsNamesLimit(t *testing.T) {
 			writeDoneSeatFile(t, filepath.Join(root, taskfile.SeatTaskDir, seatTaskFile), tc.task)
 			g := &fakeDoneSeatGit{branch: "polecat/furiosa/gt-seat2+abc", head: strings.Repeat("ab", 20), defaultBranch: "main"}
 			handled, err := runDoneFileMode(worktree, ExitCompleted, g, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0))
-			if handled || err == nil || g.pushes != 0 || !strings.Contains(err.Error(), "run gt done again") || !strings.Contains(err.Error(), tc.want) || (tc.absent != "" && strings.Contains(err.Error(), tc.absent)) {
-				t.Errorf("runDoneFileMode = (handled %v, err %v, pushes %d), want a comments stop with no push naming %q and not %q", handled, err, g.pushes, tc.want, tc.absent)
+			section, _ := taskfile.NewComments(tc.task)
+			want := "cannot submit: comments were written since this seat started and have not been shown:\n\n" + section + tc.limit + act
+			if handled || err == nil || err.Error() != want || g.pushes != 0 {
+				t.Errorf("runDoneFileMode = (handled %v, err %q, pushes %d), want (false, %q, 0)", handled, err, g.pushes, want)
 			}
 		})
 	}
