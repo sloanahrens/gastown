@@ -151,7 +151,6 @@ type (
 	PatrolScanConfig           = agentconfig.PatrolScanConfig
 	EventsPruneConfig          = agentconfig.EventsPruneConfig
 	TownStateBackupConfig      = agentconfig.TownStateBackupConfig
-	JevDedupeConfig            = agentconfig.JevDedupeConfig
 	JevAttentionConfig         = agentconfig.JevAttentionConfig
 	JevLandingConfig           = agentconfig.JevLandingConfig
 	JevSubmissionConfig        = agentconfig.JevSubmissionConfig
@@ -410,14 +409,6 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 			return true
 		}
 		return config.Patrols.EventsPrune.Enabled
-	}
-	// jev_dedupe is opt-in: each pass pays for Jev calls, so only an explicit
-	// enabled:true turns it on.
-	if patrol == "jev_dedupe" {
-		if config == nil || config.Patrols == nil || config.Patrols.JevDedupe == nil {
-			return false
-		}
-		return config.Patrols.JevDedupe.Enabled
 	}
 	// jev_attention is opt-in for the same reason: each pass pays for Jev calls.
 	if patrol == "jev_attention" {

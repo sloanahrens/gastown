@@ -2211,7 +2211,7 @@ The `finding` battery is described next.
 
 ##### Finding adapter (`--battery finding`)
 
-`internal/jev/scorecard/finding.go` scores the log `gt jev dedupe` writes
+`internal/jev/scorecard/finding.go` scores the dedupe log
 (`.runtime/jev/dedupe.jsonl`). Each line is labeled from its finding bead, read
 through the beads store, by the bead's close reason (case-insensitive). A bead
 still open, or no longer in the store, leaves the line logged but unlabeled.
