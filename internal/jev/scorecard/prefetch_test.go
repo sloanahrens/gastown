@@ -2,7 +2,6 @@ package scorecard
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
-	jevattention "github.com/steveyegge/gastown/internal/jev/attention"
 	"github.com/steveyegge/gastown/internal/jev/submission"
 )
 
@@ -46,23 +44,6 @@ func (b *batchBeads) ShowMultiple(ids []string) (map[string]*beads.Issue, error)
 		}
 	}
 	return out, nil
-}
-
-// withoutPrefetch hides an adapter's Prefetch, so Build labels it one item at
-// a time: the path every adapter took before batching.
-type withoutPrefetch struct{ Adapter }
-
-func reportJSON(t *testing.T, a Adapter) string {
-	t.Helper()
-	rep, err := Build(context.Background(), a, time.Time{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	data, err := json.Marshal(rep)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(data)
 }
 
 func TestShowAllBatchesDedupesAndFallsBack(t *testing.T) {
@@ -237,31 +218,6 @@ func (s *staleBatch) ShowAll(_ string, ids []string) (map[string]*beads.Issue, e
 	}
 	return out, nil
 }
-
-func TestAttentionPrefetchFillsTheBeadCache(t *testing.T) {
-	t.Parallel()
-	store := &batchBeads{issues: map[string]*beads.Issue{"gt-x": {ID: "gt-x"}, "gt-y": {ID: "gt-y"}}}
-	a := newAttentionTestAdapter(t.TempDir(), store)
-	items := []Item{{ID: "i1"}, {ID: "i2"}, {ID: "i3"}, {ID: "i4"}}
-	for id, bead := range map[string]string{"i1": "gt-x", "i2": "gt-y", "i3": "gt-x", "i4": ""} {
-		a.lines[id] = attentionLine(bead)
-	}
-	a.Prefetch(context.Background(), items)
-
-	for _, bead := range []string{"gt-x", "gt-y", "gt-x"} {
-		if issue, err := a.bead(bead); err != nil || issue == nil || issue.ID != bead {
-			t.Errorf("bead(%s) = %v, %v", bead, issue, err)
-		}
-	}
-	if len(store.batches) != 1 || len(store.batches[0]) != 2 {
-		t.Errorf("batches = %v, want one batch of the 2 distinct beads", store.batches)
-	}
-	if len(store.shows) != 0 {
-		t.Errorf("beads read one at a time: %v, want none", store.shows)
-	}
-}
-
-func attentionLine(bead string) jevattention.Line { return jevattention.Line{Bead: bead} }
 
 // listingBeads is a store that also answers one list query for many ids.
 type listingBeads struct {

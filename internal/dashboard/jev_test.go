@@ -858,7 +858,7 @@ func jevSummaryState(now time.Time) map[string]any {
 		"refreshed": now.Add(-5 * time.Hour).UTC().Format(time.RFC3339),
 		"off":       []any{"retired"},
 		"earning": []any{
-			map[string]any{"battery": "finding", "id": "fix_worthy", "labeled": 140, "positives": 70, "base_rate": 0.5, "precision_at_cut": 0.75, "lift": 0.25, "used_by": "gt attention and dashboard queue order"},
+			map[string]any{"battery": "finding", "id": "fix_worthy", "labeled": 140, "positives": 70, "base_rate": 0.5, "precision_at_cut": 0.75, "lift": 0.25, "used_by": "the metrics landings table's jev_fits20 column (internal/metrics/tables.go)"},
 		},
 		"watching": []any{
 			map[string]any{"name": "finding.any_duplicate", "labeled": 40, "positives": 4, "negatives": 36},
@@ -1003,7 +1003,7 @@ func TestJevPageShowsHeaderSpendAndEarningTable(t *testing.T) {
 	for _, c := range cells[0] {
 		got = append(got, c.Text)
 	}
-	if want := []string{"finding.fix_worthy", "+25.0%", "140", "gt attention and dashboard queue order"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"finding.fix_worthy", "+25.0%", "140", "the metrics landings table's jev_fits20 column (internal/metrics/tables.go)"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("EARNING row = %q, want %q", got, want)
 	}
 
@@ -1155,7 +1155,7 @@ func TestJevPageMarksAnEarningRowWithNoConsumer(t *testing.T) {
 	s := jevSummaryState(now)
 	s["jev_summary"].(map[string]any)["earning"] = []any{
 		map[string]any{"battery": "finding", "id": "fix_worthy", "labeled": 140, "positives": 70, "base_rate": 0.5, "precision_at_cut": 0.75, "lift": 0.25, "used_by": "none"},
-		map[string]any{"battery": "attention", "id": "needs_human", "labeled": 80, "positives": 30, "base_rate": 0.4, "precision_at_cut": 0.55, "lift": 0.15, "used_by": "gt attention and dashboard queue order"},
+		map[string]any{"battery": "dispatch", "id": "fits_twenty_minutes", "labeled": 80, "positives": 30, "base_rate": 0.4, "precision_at_cut": 0.55, "lift": 0.15, "used_by": "the metrics landings table's jev_fits20 column (internal/metrics/tables.go)"},
 		map[string]any{"battery": "progress", "id": "looping", "labeled": 50, "positives": 25, "no_lift": "a score question has no base rate to lift over", "used_by": "none"},
 	}
 	dom := newPageDOM(t)
@@ -1169,7 +1169,7 @@ func TestJevPageMarksAnEarningRowWithNoConsumer(t *testing.T) {
 	if used := cells[0][3]; used.Class != "warnc" || used.Text != "none" || used.Title != "no gate or queue reads this question: it needs a consumer" {
 		t.Errorf("the row with no consumer drew its used-by cell as %+v, want the warning colour and the reason", used)
 	}
-	if used := cells[1][3]; used.Class != "" || used.Text != "gt attention and dashboard queue order" {
+	if used := cells[1][3]; used.Class != "" || used.Text != "the metrics landings table's jev_fits20 column (internal/metrics/tables.go)" {
 		t.Errorf("the row with a consumer drew its used-by cell as %+v, want it plain", used)
 	}
 	if lift := cells[2][1]; lift.Class != "empty" || lift.Text != "a score question has no base rate to lift over" {

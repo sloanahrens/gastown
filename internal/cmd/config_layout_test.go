@@ -89,7 +89,7 @@ func TestConfigValidateNamesARetiredScorecardBattery(t *testing.T) {
 	var out bytes.Buffer
 	e := townConfigCmdEnv(town, &out)
 	body := `{"type":"daemon-patrol-config","version":1,"patrols":{"jev_scorecard":{` +
-		`"enabled":true,"batteries":["attention","retired_battery"]}}}`
+		`"enabled":true,"batteries":["progress","retired_battery"]}}}`
 	if err := os.WriteFile(filepath.Join(town, "mayor", "daemon.json"), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}

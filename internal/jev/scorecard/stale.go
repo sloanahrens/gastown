@@ -116,9 +116,8 @@ func (a *staleAdapter) Parse(raw []byte) (Item, error) {
 //  1. closed as wontfix, obsolete or no longer sets obsolete true;
 //  2. closed as superseded or duplicate sets superseded true;
 //  3. landed sets worth_doing true and obsolete and superseded false. Which of
-//     the two a reason says is stale.ClosingVerdict's, the verdict the
-//     attention battery reads too. If its description changed since the ask,
-//     it also sets needs_reshaping true (stale:reshaped);
+//     the two a reason says is stale.ClosingVerdict's. If its description
+//     changed since the ask, it also sets needs_reshaping true (stale:reshaped);
 //  4. a priority changed since the ask sets priority_fit: raised is true (the
 //     bead should rank higher), lowered is false (it should rank lower).
 //

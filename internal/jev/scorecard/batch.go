@@ -106,8 +106,8 @@ func dropGone(err error) error {
 // A chunk whose read fails because the store no longer holds some of its ids is
 // read again one id at a time: the beads it finds stay in the map and the
 // missing ones are counted in a *GoneError. That is the answer a single read
-// gives (attention.go's bead turns not-found into no bead), so the batch agrees
-// with it. A failure that does not wrap beads.ErrNotFound is reported as it is.
+// gives (it turns not-found into no bead), so the batch agrees with it. A
+// failure that does not wrap beads.ErrNotFound is reported as it is.
 //
 // The error is the *GoneError, when beads are gone, joined with the calls that
 // failed for another reason and a list that did not agree with a show; the map
@@ -210,6 +210,11 @@ func showAll(r any, ids []string) (map[string]*beads.Issue, error) {
 		errs = append([]error{&GoneError{N: len(gone)}}, errs...)
 	}
 	return found, errors.Join(errs...)
+}
+
+// beadShower reads one bead by id. *beads.Beads is one.
+type beadShower interface {
+	Show(id string) (*beads.Issue, error)
 }
 
 // checkListAgainstShow reads one listed bead the one-at-a-time way and compares

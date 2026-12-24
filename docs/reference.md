@@ -1588,9 +1588,8 @@ ever writes `acks.json` and `acks-history.jsonl`:
   neither process races the other's file.
 - `acks-history.jsonl` — one line per ack, `{ts, key, kind, rule, disposition}`,
   appended under the same flock and rotated to `acks-history.jsonl.1` at 1 MB.
-  Unlike `acks.json` it outlives the item, so the attention battery's scorecard
-  adapter can label a cleared item by what the human did; a line without a
-  `disposition` predates the field and reads as `needed-human`.
+  Unlike `acks.json` it outlives the item; a line without a `disposition`
+  predates the field and reads as `needed-human`.
 
 The one table of each rule's owner, the human or the overseer, is `ruleOwners`
 in `internal/attention/owner.go`.
@@ -1824,34 +1823,6 @@ without parsing the table.
 
 The rules are pure functions in `internal/jev/health`, one unit test per status; `gt jev health --help` lists the statuses.
 
-### Attention battery
-
-`internal/jev/attention` asks one Jev call per raise: each `new` transition in
-the attention queue's event log (`.runtime/attention/events.jsonl`) past the
-cursor, whether or not the item still stands. Each call asks four questions
-(needs a person, clears on its own, repeats an open item, and an urgency score),
-and the pass appends one line per raise to
-`.runtime/jev/attention.jsonl`. The line's `live` says whether `state.json` still
-held the item when the pass asked. A raise that cleared first is asked with
-`live: false`, no rig, bead or SHA, and no other open items beside it. The pass
-is advisory and log-only: it never acks, hides, wakes or changes an item, and it
-writes nothing under `.runtime/attention`.
-
-The attention battery replaced the three-way Jev triage of the attention queue
-and its replay (gt-3ey5j). The daemon runs no attention pass (gt-3mc2bg). To
-score the answers, run `gt jev scorecard --battery attention`.
-
-The first pass only sets the cursor, so it asks about no raise before it. The
-pass reads only the current `events.jsonl`: a cursor older than that file's
-first line logs one warning and the pass continues from the file's start.
-
-A failed call is held until a later call in the same pass succeeds. Then the
-failure was about the item, so the item is logged with `answers: null` and not
-asked again. If three calls in a row fail the pass stops as an outage: those
-items are not logged, the cursor stays before them, and the next pass asks them
-again. The pass summary counts answered items, null-answer lines and held calls
-apart, so a pass where Jev was down does not read like one where it answered.
-
 ### Submission battery (`jev_submission`)
 
 `gt jev submission` asks Jev about each gastown work bead submitted for landing.
@@ -2000,24 +1971,6 @@ live battery reads it.
 
 The `dispatch` battery reads `.runtime/jev/dispatch.jsonl`, and its labels are
 described under the dispatch battery below.
-
-The `attention` battery reads `.runtime/jev/attention.jsonl`, the attention
-battery's log. A line whose call failed, or that was asked under a question set
-newer than the scorecard reads, is skipped; an older set is read, and its
-answers to the questions the battery still asks are scored. Labels come from
-the attention queue's retained files (`.runtime/attention`: events, acks and the
-acks history) and the beads each item names. An item's first matching rule
-labels it; the rules in the order they apply, the labels each sets and the rule
-id `--json` reports are in `internal/jev/scorecard/attention.go`. A rule that
-labels `routine_action_fixes` is not counted on a line that gave no answer for
-it: the battery dropped the question at set 2.
-
-An item still standing with no disposition is `clears_on_its_own` false once its
-15-minute self-clear window has passed (`still-open-past-window`), and unlabeled
-inside it. The window is read against the daemon's last tick in `state.json`, not
-the clock at scoring; a `state.json` with no tick leaves the item unlabeled. One
-whose life the queue files no longer hold is unlabeled. A bead read that fails for
-any reason other than not-found fails the report.
 
 The `submission` battery reads `.runtime/jev/submission.jsonl`, the submission
 battery's log. Each line is joined to the om review that judged it: the first
@@ -2176,7 +2129,7 @@ cache fresh. It is off unless `daemon.json` enables it:
 ```json
 {"patrols": {"jev_scorecard": {
   "enabled": true, "hour": "04:30", "interval": "24h",
-  "batteries": ["attention", "progress", "submission"]}}}
+  "batteries": ["progress", "submission"]}}}
 ```
 
 `hour` is the local time of day the refresh runs, default `04:30`. `interval`
