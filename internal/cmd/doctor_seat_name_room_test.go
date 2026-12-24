@@ -1,6 +1,51 @@
 package cmd
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/steveyegge/gastown/internal/doctor"
+)
+
+func TestSeatNameRoomRooms(t *testing.T) {
+	t.Parallel()
+	const registry = `{"version":1,"rigs":{"alpha":{"git_url":"https://example.invalid/alpha.git"},"beta":{"git_url":"https://example.invalid/beta.git"}}}`
+	for _, tt := range []struct {
+		name     string
+		registry string
+		broken   string // a rig whose config.json is overwritten with unreadable JSON
+		want     []doctor.SeatNameRoom
+		wantErr  string
+	}{
+		{"each rig's room", registry, "", []doctor.SeatNameRoom{{Rig: "alpha", Count: 2}, {Rig: "beta", Count: 1}}, ""},
+		{"no rigs is an empty list", `{"version":1,"rigs":{}}`, "", []doctor.SeatNameRoom{}, ""},
+		{"a registry that does not load is an error", `{"version":1,`, "", nil, "loading the rig registry"},
+		{"a rig whose names cannot be read is an error naming it", registry, "beta", nil, "rig beta"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := townSeatNamesTown(t, tt.registry, "")
+			if tt.broken != "" {
+				if err := os.WriteFile(filepath.Join(town, tt.broken, "config.json"), []byte("{not json"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := seatNameRoomRooms(town)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) || got != nil {
+					t.Errorf("rooms = %v, error %v; want no rooms and an error containing %q", got, err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("rooms = %v, error %v; want %v", got, err, tt.want)
+			}
+		})
+	}
+}
 
 func TestSeatNameRoomPerSeat(t *testing.T) {
 	t.Parallel()

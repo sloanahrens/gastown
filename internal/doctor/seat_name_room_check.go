@@ -4,7 +4,8 @@ import "fmt"
 
 const seatNameRoomCheckName = "seat-name-room"
 
-type seatNameRoom struct {
+// SeatNameRoom is one rig's count of the seat names it can hand out.
+type SeatNameRoom struct {
 	Rig   string
 	Count int
 }
@@ -15,7 +16,7 @@ func seatNameRoomUnverified(err error) *CheckResult {
 
 // seatNameRoomVerdict errors naming each rig whose room is below the pool total,
 // with both numbers; equal or above is OK.
-func seatNameRoomVerdict(total int, rooms []seatNameRoom) *CheckResult {
+func seatNameRoomVerdict(total int, rooms []SeatNameRoom) *CheckResult {
 	var details []string
 	for _, r := range rooms {
 		if r.Count < total {
@@ -36,11 +37,11 @@ type SeatNameRoomCheck struct {
 	BaseCheck
 	perSeat   func() (bool, error)
 	poolTotal func() (int, error)
-	rooms     func() ([]seatNameRoom, error)
+	rooms     func() ([]SeatNameRoom, error)
 }
 
 // NewSeatNameRoomCheck creates the check over its per-seat, pool-total and room seams.
-func NewSeatNameRoomCheck(perSeat func() (bool, error), poolTotal func() (int, error), rooms func() ([]seatNameRoom, error)) *SeatNameRoomCheck {
+func NewSeatNameRoomCheck(perSeat func() (bool, error), poolTotal func() (int, error), rooms func() ([]SeatNameRoom, error)) *SeatNameRoomCheck {
 	return &SeatNameRoomCheck{
 		BaseCheck: BaseCheck{
 			CheckName:        seatNameRoomCheckName,
