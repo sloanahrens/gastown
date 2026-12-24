@@ -39,6 +39,23 @@ type fakePushGit struct {
 	// updates records each UpdateRef call; updateErr is its failure.
 	updates   []string
 	updateErr error
+	// remoteExists and remoteErr are what the origin branch read answers.
+	remoteExists bool
+	remoteErr    error
+	// refExistsErr is the failure of the published-marker read.
+	refExistsErr error
+}
+
+func (f *fakePushGit) RefExists(ref string) (bool, error) {
+	if f.refExistsErr != nil {
+		return false, f.refExistsErr
+	}
+	_, ok := f.revs[ref]
+	return ok, nil
+}
+
+func (f *fakePushGit) PushRemoteBranchExists(_, _ string) (bool, error) {
+	return f.remoteExists, f.remoteErr
 }
 
 // originMove is the origin head a retry finds: the remote sha and the relation,
@@ -391,7 +408,11 @@ func TestPushDivergedRefusedWhenCloneHasUniqueCommit(t *testing.T) {
 // TestPushRecordsThePublishedTip pins that every accepted push records the host
 // head at refs/gt/published/<branch>, a refused push records nothing, and a
 // failed record is reported to the warning writer without failing the push
-// (gt-iiwpry).
+// (gt-iiwpry). A push that recreates a published branch origin deleted warns
+// naming the branch and head, while a new or still-present branch warns
+// nothing. A failed read of the published marker, of origin or of the host head
+// keeps the push and writes its own line naming the branch and the error
+// (gt-gjbcu2).
 func TestPushRecordsThePublishedTip(t *testing.T) {
 	t.Parallel()
 	rejected := errors.New(" ! [rejected]        b -> b (non-fast-forward)")
@@ -401,9 +422,15 @@ func TestPushRecordsThePublishedTip(t *testing.T) {
 		git         fakePushGit
 		wantRefused bool
 		wantUpdates string // UpdateRef calls, joined with commas
-		wantWarn    string // the record-failure line; "" wants none
+		wantWarn    string // the warning lines; "" wants none
 	}{
 		{"clean_push", fakePushGit{revs: map[string]string{"refs/heads/b": "aaa"}}, false, "refs/gt/published/b=aaa", ""},
+		{"new_branch_no_published_ref", fakePushGit{revs: map[string]string{"refs/heads/b": "aaa"}}, false, "refs/gt/published/b=aaa", ""},
+		{"deleted_remote_branch_recreated", fakePushGit{revs: map[string]string{"refs/heads/b": "aaa", "refs/gt/published/b": "aaa"}}, false, "refs/gt/published/b=aaa", "branch b: origin had no branch before the push and refs/gt/published/b records it published; the push recreated the deleted remote branch at aaa\n"},
+		{"published_ref_read_failed_keeps_the_push", fakePushGit{revs: map[string]string{"refs/heads/b": "aaa"}, refExistsErr: errors.New("show-ref failed")}, false, "refs/gt/published/b=aaa", "branch b: could not check whether the remote branch was deleted: reading refs/gt/published/b failed: show-ref failed\n"},
+		{"origin_read_failed_keeps_the_push", fakePushGit{revs: map[string]string{"refs/heads/b": "aaa", "refs/gt/published/b": "aaa"}, remoteErr: errors.New("ls-remote failed")}, false, "refs/gt/published/b=aaa", "branch b: could not check whether the remote branch was deleted: ls-remote failed\n"},
+		{"published_branch_still_on_origin", fakePushGit{revs: map[string]string{"refs/heads/b": "aaa", "refs/gt/published/b": "aaa"}, remoteExists: true}, false, "refs/gt/published/b=aaa", ""},
+		{"head_read_failed_keeps_the_push", fakePushGit{revs: map[string]string{"refs/gt/published/b": "aaa"}}, false, "", "branch b: could not read the host head for the deleted-branch warning: unknown revision refs/heads/b\nbranch b: recording the published tip failed: unknown revision refs/heads/b\n"},
 		{"origin_equal", fakePushGit{pushErr: rejected, revs: map[string]string{"refs/heads/b": "aaa", "refs/remotes/origin/b": "aaa"}}, false, "refs/gt/published/b=aaa", ""},
 		{"origin_ahead", fakePushGit{pushErr: rejected, revs: revs, ancestors: map[[2]string]bool{{"aaa", "bbb"}: true}}, false, "refs/gt/published/b=aaa", ""},
 		{"local_commits_on_origin_by_patch_identity", fakePushGit{pushErr: rejected, revs: revs, mergeBase: "mmm", localOnly: 1, remoteOnly: 17, cherryOut: "- aaa\n"}, false, "refs/gt/published/b=aaa", ""},
@@ -418,6 +445,9 @@ func TestPushRecordsThePublishedTip(t *testing.T) {
 			pushErr := pushOrAcceptRemoteAheadTo(&g, "", "b", &warn)
 			if gotRefused := pushErr != nil; gotRefused != tc.wantRefused {
 				t.Fatalf("error = %v, want refused = %v", pushErr, tc.wantRefused)
+			}
+			if g.pushes != 1 {
+				t.Errorf("push calls = %d, want 1", g.pushes)
 			}
 			if got := strings.Join(g.updates, ","); got != tc.wantUpdates {
 				t.Errorf("UpdateRef calls = %q, want %q", got, tc.wantUpdates)
