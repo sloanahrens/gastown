@@ -2662,15 +2662,7 @@ running long. A pass appends one line per placement to
 question_version}`. The line holds bead ids, the agent name and numbers, never
 the bead's text. The pass edits, labels, holds and splits no bead. A bead whose
 own request Jev refuses is skipped for good; any other Jev failure stops the
-pass, so the next one asks again. The patrol is off unless `daemon.json` enables
-it:
-
-```json
-{"patrols": {"jev_thrash": {"enabled": true, "max_usd_per_day": 1, "usd_per_billion_tokens": 4}}}
-```
-
-`usd_per_billion_tokens` is required; the daily cap is the town-wide one
-described under Jev Batteries.
+pass, so the next one asks again.
 
 `gt jev scorecard --battery thrash` labels each line from two files under
 `.runtime/`, in the scorecard's `internal/jev/scorecard/thrash.go`:

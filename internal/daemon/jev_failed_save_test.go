@@ -22,7 +22,6 @@ import (
 	jevnotes "github.com/steveyegge/gastown/internal/jev/notes"
 	"github.com/steveyegge/gastown/internal/jev/rework"
 	jevrules "github.com/steveyegge/gastown/internal/jev/rules"
-	jevthrash "github.com/steveyegge/gastown/internal/jev/thrash"
 )
 
 // A patrol whose last-run save fails must still not be due on the next
@@ -181,19 +180,4 @@ func testJevDispatchFailedSaveSuppressesTheRerun(t *testing.T) {
 		return nil, errSkipPass
 	}
 	assertFailedSaveSuppressesTheRerun(t, d.triggerJevDispatch, &d.jevDispatchRunning, &opens, clk, logs, jevDispatchInterval)
-}
-
-func TestJevThrashFailedSaveSuppressesTheRerun(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, testJevThrashFailedSaveSuppressesTheRerun)
-}
-
-func testJevThrashFailedSaveSuppressesTheRerun(t *testing.T) {
-	d, clk, logs := failedSaveDaemon(t, &PatrolsConfig{JevThrash: &JevThrashConfig{Enabled: true}})
-	opens := 0
-	d.jevThrashOpen = func(string, jevthrash.Settings, io.Writer) (*jevthrash.Pass, error) {
-		opens++
-		return nil, errSkipPass
-	}
-	assertFailedSaveSuppressesTheRerun(t, d.triggerJevThrash, &d.jevThrashRunning, &opens, clk, logs, jevThrashInterval)
 }

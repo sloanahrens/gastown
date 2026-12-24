@@ -25,7 +25,6 @@ import (
 	"github.com/steveyegge/gastown/internal/jev/rules"
 	"github.com/steveyegge/gastown/internal/jev/stale"
 	"github.com/steveyegge/gastown/internal/jev/submission"
-	"github.com/steveyegge/gastown/internal/jev/thrash"
 )
 
 // Cadence is how often a battery is expected to write a line.
@@ -174,10 +173,6 @@ var Batteries = []Battery{
 	{
 		Name: "submission", ConfigKey: "jev_submission", Cadence: QuarterHour,
 		Caller: submission.Caller, LogPath: submission.LogPath, CursorPath: submission.CursorPath,
-	},
-	{
-		Name: "thrash", ConfigKey: "jev_thrash", Cadence: QuarterHour,
-		Caller: thrash.Caller, LogPath: thrash.LogPath, CursorPath: thrash.CursorPath,
 	},
 }
 
