@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -40,5 +41,9 @@ func TestRunReportsTheSynthesizedParentChildLink(t *testing.T) {
 	want := "synthesized parent-child link: gt-p.1 -> gt-p\n"
 	if !strings.Contains(out.String(), want) {
 		t.Errorf("output %q lacks the line %q", out.String(), strings.TrimSpace(want))
+	}
+	txLine := regexp.MustCompile(`import transaction: (\d+(?:\.\d+)?(?:ns|µs|ms|s|m|h))+ \(\d+ rows written\)\n`)
+	if !txLine.MatchString(out.String()) {
+		t.Errorf("output %q lacks an import transaction line with a duration and row count", out.String())
 	}
 }

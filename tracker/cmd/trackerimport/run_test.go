@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -51,7 +52,7 @@ func TestDryRunReadsReportsAndWritesNothing(t *testing.T) {
 			t.Errorf("output %q lacks %q", out.String(), want)
 		}
 	}
-	if strings.Contains(out.String(), "written:") || strings.Contains(out.String(), "verified") {
+	if strings.Contains(out.String(), "written:") || strings.Contains(out.String(), "verified") || strings.Contains(out.String(), "import transaction") {
 		t.Errorf("a dry run reported writing: %q", out.String())
 	}
 }
@@ -78,6 +79,9 @@ func TestAnUnreachableTrackerFailsWithoutLeakingItsDSN(t *testing.T) {
 	}
 	if all := err.Error() + out.String() + errb.String(); strings.Contains(all, "hunter2") || strings.Contains(all, "pgpass") {
 		t.Errorf("output leaks a password: %q", all)
+	}
+	if !regexp.MustCompile(`import transaction: \S+ \(0 rows written\)\n`).MatchString(out.String()) {
+		t.Errorf("a refused import did not report its transaction: %q", out.String())
 	}
 }
 
