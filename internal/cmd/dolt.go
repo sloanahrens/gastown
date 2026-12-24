@@ -1741,11 +1741,21 @@ func runDoltSQL(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("not in a Gas Town workspace: %w", err)
 	}
 
+	return runDoltSQLInTown(townRoot)
+}
+
+// runDoltSQLInTown opens the SQL shell for a resolved town root, so a test
+// drives it with a temp town without moving the process's directory.
+func runDoltSQLInTown(townRoot string) error {
 	config := doltserver.DefaultConfig(townRoot)
 
 	// Check if server is running - if so, connect via Dolt SQL client
-	running, _, _ := doltserver.IsRunning(townRoot)
-	if running {
+	running, pid, isRunningErr := doltserver.IsRunning(townRoot)
+	mode, err := doltSQLModeFor(running, pid, isRunningErr)
+	if err != nil {
+		return err
+	}
+	if mode == doltSQLClient {
 		// Connect to running server using dolt sql client
 		// Using --no-tls since server doesn't have TLS configured
 		host := config.Host
