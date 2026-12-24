@@ -201,9 +201,9 @@ func TestLineLimitSeatVerdict(t *testing.T) {
 	}{
 		{"past the limit warns", 70, 0, 71, nil, true, false, "the 70-added-line constraint: 71 added lines", ""},
 		{"at twice the limit warns", 70, 0, 140, nil, true, false, "the 70-added-line constraint: 140 added lines", ""},
-		{"past twice the limit refuses", 70, 0, 141, nil, true, true, "the 70-added-line constraint: 141 added lines", overLimitLine},
+		{"past twice the limit refuses", 70, 0, 141, nil, true, true, "the 70-added-line constraint: 141 added lines", "the 70-added-line constraint: 141 added lines"},
 		{"floor over declared, at twice warns", 40, 109, 218, nil, true, false, "the 109-added-line constraint: 218 added lines", ""},
-		{"floor over declared, past twice refuses", 40, 109, 219, nil, true, true, "the 109-added-line constraint: 219 added lines", overLimitLine},
+		{"floor over declared, past twice refuses", 40, 109, 219, nil, true, true, "the 109-added-line constraint: 219 added lines", "the 109-added-line constraint: 219 added lines"},
 		{"declared 0 prints no-limit without counting", 0, 109, 500, nil, false, false, noLimitLine, ""},
 		{"count error is returned wrapped", 70, 0, 0, countErr, true, false, "", "numstat failed"},
 		{"negative declared limit is refused", -70, 0, 0, nil, false, false, "", "declared limit -70"},
@@ -228,5 +228,24 @@ func TestLineLimitSeatVerdict(t *testing.T) {
 				t.Errorf("count called = %v, want %v", called, tc.wantCalled)
 			}
 		})
+	}
+}
+
+// TestSeatLineLimitRefusalHoldsOnlyTheMeasuredLine: a file-mode seat past
+// twice the limit is told the measured line and never the host path's
+// push-and-stop instruction, which does not apply after its push (gt-yh4t7l).
+func TestSeatLineLimitRefusalHoldsOnlyTheMeasuredLine(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	err := SeatLineLimit(&out, func() (int, error) { return 141, nil }, 70, 0)
+	var refusal sizeRefusalError
+	if !errors.As(err, &refusal) {
+		t.Fatalf("SeatLineLimit error = %v, want a sizeRefusalError", err)
+	}
+	if out.String() != err.Error()+"\n" || !strings.Contains(err.Error(), "141 added lines") {
+		t.Errorf("out %q, err %q; want the one measured line", out.String(), err)
+	}
+	if strings.Contains(out.String(), overLimitLine) || strings.Contains(err.Error(), overLimitLine) {
+		t.Errorf("refusal %q holds the host path's push-and-stop instruction", err)
 	}
 }

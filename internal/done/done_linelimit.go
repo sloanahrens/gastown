@@ -120,8 +120,10 @@ func reportLineLimit(out, errOut io.Writer, count func() (int, error), descripti
 }
 
 // SeatLineLimit is the added-line check for a file-mode seat, which has the
-// numbers but no bead: it refuses past twice the larger of declared and floor,
-// and a declared 0 prints the no-limit line without calling count (gt-sun0fl).
+// numbers but no bead: it refuses past twice the larger of declared and floor
+// with only the measured line, since the seat has already pushed and its
+// gt done submits or returns the bead for a split; a declared 0 prints the
+// no-limit line without calling count (gt-sun0fl, gt-yh4t7l).
 func SeatLineLimit(out io.Writer, count func() (int, error), declared, floor int) error {
 	if declared < 0 || floor < 0 {
 		return fmt.Errorf("added-line check: declared limit %d or band floor %d is negative", declared, floor)
@@ -135,11 +137,14 @@ func SeatLineLimit(out io.Writer, count func() (int, error), declared, floor int
 		return fmt.Errorf("added-line check: %w", err)
 	}
 	refuse, lines := lineLimitVerdict([]int{declared}, floor, added)
+	if refuse {
+		// overLimitLine is the host path's push-and-stop instruction and does
+		// not apply to a file-mode seat.
+		fmt.Fprintln(out, lines[0])
+		return sizeRefusalError(lines[0])
+	}
 	for _, line := range lines {
 		fmt.Fprintln(out, line)
-	}
-	if refuse {
-		return sizeRefusalError(strings.Join(lines, "\n"))
 	}
 	return nil
 }
