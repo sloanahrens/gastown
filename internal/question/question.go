@@ -49,6 +49,11 @@ const (
 	// EffortPrefix leads the label an effort tag is written as, so the tag
 	// rides the bead's own labels and needs no new store.
 	EffortPrefix = "effort:"
+
+	// AnsweredAtKey is the bead metadata key gt answer sets to the RFC 3339
+	// UTC time it recorded the operator's answer; the answered rule reads it
+	// instead of guessing from comment text.
+	AnsweredAtKey = "answered_at"
 )
 
 // The description's section headings, as the parse keys them (lowercased).

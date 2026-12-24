@@ -32,6 +32,10 @@ var (
 	askEffort      string
 )
 
+// answerActorGuard ends the answer refusal: the actor is only the name the
+// caller reports, so the check stops a mistake, not a determined caller.
+const answerActorGuard = "refuses by the actor name the caller reports; it stops an accident, not a determined caller"
+
 var askCmd = &cobra.Command{
 	Use:     "ask <title>",
 	GroupID: GroupComm,
@@ -89,9 +93,10 @@ var answerCmd = &cobra.Command{
 	GroupID: GroupComm,
 	Short:   "Answer an overseer question with a comment on its bead",
 	Long: `Comment on an overseer question. Without a flag the comment is the
-operator's answer, and the daemon wakes the overseer to act on it. With
---overseer the comment carries the "[overseer]" prefix: the overseer's own
-note, which is how a question goes back to waiting on the operator.
+operator's answer: the daemon wakes the overseer to act on it, and gt answer
+also writes the bead's answered_at metadata. With --overseer the comment
+carries the "[overseer]" prefix: the overseer's own note, which is how a
+question goes back to waiting on the operator, and writes no record.
 
 The text is the second argument, or stdin when there is none. gt answer does
 not close the question; the overseer does, once it has acted.
@@ -303,6 +308,15 @@ func answerCommand(id string) string {
 	return fmt.Sprintf(`gt answer %s "<answer>"`, id)
 }
 
+// answerActor names the caller as bd does: BEADS_ACTOR, then BD_ACTOR when
+// BEADS_ACTOR is empty.
+func answerActor(getenv func(string) string) string {
+	if actor := strings.TrimSpace(getenv("BEADS_ACTOR")); actor != "" {
+		return actor
+	}
+	return strings.TrimSpace(getenv("BD_ACTOR"))
+}
+
 func runAnswer(cmd *cobra.Command, args []string) error {
 	text := ""
 	if len(args) == 2 {
@@ -318,7 +332,7 @@ func runAnswer(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := answerQuestion(store, args[0], text, answerOverseer); err != nil {
+	if err := answerQuestion(store, args[0], text, answerOverseer, answerActor(os.Getenv), time.Now()); err != nil {
 		return err
 	}
 	who := "answer"
@@ -331,11 +345,17 @@ func runAnswer(cmd *cobra.Command, args []string) error {
 
 // answerQuestion comments on a question: the operator's answer, or with
 // asOverseer the overseer's own note. The comment's prefix is the whole
-// difference, since both are authored by the same committer.
-func answerQuestion(s questionStore, id, text string, asOverseer bool) error {
+// difference, since both are authored by the same committer. Without
+// asOverseer it records the answer time on the bead and, before any write,
+// refuses an agent other than the overseer: it refuses by the actor name the
+// caller reports; it stops an accident, not a determined caller.
+func answerQuestion(s questionStore, id, text string, asOverseer bool, actor string, now time.Time) error {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return fmt.Errorf("gt answer: empty comment")
+	}
+	if !asOverseer && strings.Contains(actor, "/") && actor != overseerActor {
+		return fmt.Errorf("gt answer: %s is an agent other than the overseer; use --overseer for the overseer's note; it %s", actor, answerActorGuard)
 	}
 	issue, err := s.Show(id)
 	if err != nil {
@@ -355,6 +375,13 @@ func answerQuestion(s questionStore, id, text string, asOverseer bool) error {
 	}
 	if err := s.AddComment(id, text); err != nil {
 		return fmt.Errorf("gt answer: commenting on %s: %w", id, err)
+	}
+	if asOverseer {
+		return nil
+	}
+	record := fmt.Sprintf("%s=%s", question.AnsweredAtKey, now.UTC().Format(time.RFC3339))
+	if err := s.Update(id, beads.UpdateOptions{SetMetadata: []string{record}}); err != nil {
+		return fmt.Errorf("gt answer: the comment was added to %s, but the answer is not recorded: %w", id, err)
 	}
 	return nil
 }

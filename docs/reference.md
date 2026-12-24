@@ -1640,6 +1640,10 @@ ids, `stub: <title>`, or `none`) and `## Facts` are optional. A held bead is mad
 to depend on the question, so it leaves `bd ready` until the question is closed.
 Nothing closes a question automatically.
 
+A `gt answer` without `--overseer` also records `answered_at` on the question.
+It refuses an agent other than the overseer by the actor name the caller
+reports; it stops an accident, not a determined caller.
+
 A question is a bead like any other, so `gt ask --priority 0-4` (default 2) files
 one that can stop the town above one that can wait, and `--effort quick|session`
 tags what answering takes as an `effort:` label. `gt questions` and the
