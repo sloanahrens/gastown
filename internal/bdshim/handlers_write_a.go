@@ -73,6 +73,11 @@ type writeStore interface {
 	CloseWithReason(reason string, ids ...string) error
 }
 
+// actorCloser is a store that records a close under a named actor.
+type actorCloser interface {
+	CloseAs(actor, reason string, ids ...string) error
+}
+
 // isGuardFailure reports whether err is the tracker's guard_failed: an
 // if_assignee, if_status or if_acceptance guard did not hold and nothing was
 // written (tracker/api/errors.go), which bd answers with its guard exit code.
@@ -695,12 +700,32 @@ func closeHandler(env Env, d Decision) int {
 
 // closeIssues closes ids the way bd does: every id the store accepts is
 // reported, every id it refuses is reported and the rest still close, and a
-// batch that closed some of its ids but not all exits 0.
+// batch that closed some of its ids but not all exits 0. A caller from the
+// environment closes as that actor; a store that cannot name one is refused.
 func closeIssues(env Env, st writeStore, ids []string, reason string) int {
 	if reason == "" {
 		reason = closeReasonDefault
 	}
-	err := st.CloseWithReason(reason, ids...)
+	caller := ""
+	if env.Getenv != nil {
+		caller = env.Getenv("BD_ACTOR")
+		if caller == "" {
+			caller = env.Getenv("BEADS_ACTOR")
+		}
+	}
+	closer, canName := st.(actorCloser)
+	if v, ok := st.(bdView); ok {
+		closer, canName = v.Store.(actorCloser)
+	}
+	var err error
+	if caller == "" {
+		err = st.CloseWithReason(reason, ids...)
+	} else if canName {
+		err = closer.CloseAs(caller, reason, ids...)
+	} else {
+		fmt.Fprintf(env.Stderr, "bdshim: close %s: the store cannot close issues as actor %q\n", strings.Join(ids, " "), caller)
+		return bdFailureExit
+	}
 	var partial *beads.PartialCloseError
 	switch {
 	case err == nil:
