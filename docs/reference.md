@@ -2102,24 +2102,6 @@ set when Jev was not asked: `too_large`, `tree_wide`, `nothing_to_ask`,
 `cap_unreadable` (the spend ledger could not be read, so the cap is unknown),
 `cap_reached`, `unreadable_tree` or `ask_failed`.
 
-`patrols.jev_testsel` in `daemon.json`:
-
-```json
-"patrols": {
-  "jev_testsel": {
-    "enabled": true,
-    "max_usd_per_day": 1.0,
-    "usd_per_billion_tokens": 3.0
-  }
-}
-```
-
-| Key | Meaning |
-|-----|---------|
-| `enabled` | Turns the battery on. Default `false`. |
-| `max_usd_per_day` | The town-wide daily cap every Jev battery shares. `0` takes the default of 1. |
-| `usd_per_billion_tokens` | Prices the ledger's tokens. Required: without it the battery logs an error and the gate runs unwrapped. |
-
 `gt jev scorecard --battery testsel` scores the log in `internal/jev/scorecard/testsel.go`.
 A line answers each package Jev was asked about, so each asked package is one item
 on the `affects_tests` question (`noul`: could the change affect the package's tests).

@@ -159,7 +159,6 @@ type (
 	JevDriftConfig             = agentconfig.JevDriftConfig
 	JevReworkConfig            = agentconfig.JevReworkConfig
 	JevOMClassConfig           = agentconfig.JevOMClassConfig
-	JevTestselConfig           = agentconfig.JevTestselConfig
 	JevFailcauseConfig         = agentconfig.JevFailcauseConfig
 	JevTargetsConfig           = agentconfig.JevTargetsConfig
 	JevDispatchConfig          = agentconfig.JevDispatchConfig
@@ -466,14 +465,6 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 			return false
 		}
 		return config.Patrols.JevOMClass.Enabled
-	}
-	// jev_testsel is opt-in for the same reason. It is read at each landing's
-	// gate, not on a ticker.
-	if patrol == "jev_testsel" {
-		if config == nil || config.Patrols == nil || config.Patrols.JevTestsel == nil {
-			return false
-		}
-		return config.Patrols.JevTestsel.Enabled
 	}
 	// jev_failcause is opt-in for the same reason. It is read at each red
 	// candidate verdict, not on a ticker.
