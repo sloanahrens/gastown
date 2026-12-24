@@ -39,3 +39,31 @@ func TestWriteFindings(t *testing.T) {
 		})
 	}
 }
+
+func TestAfterRun(t *testing.T) {
+	t.Parallel() // unit tier: a fake run and an in-memory buffer
+	cases := []struct {
+		name, runOut, want string
+		stored             []Violation
+		runCode            int
+	}{
+		{"nothing stored writes only the run's output", "run: ok\n", "run: ok\n", nil, 0},
+		{"stored violations follow the run's output and the run's code is returned", "run: FAIL\n", "run: FAIL\nc/c_test.go:4:1: [no-sleep] calls time.Sleep\nc/c_test.go:9:1: [no-sleep] calls time.Sleep\n", []Violation{{Pos: token.Position{Filename: "c/c_test.go", Line: 4, Column: 1}, Rule: RuleNoSleep, Msg: "calls time.Sleep"}, {Pos: token.Position{Filename: "c/c_test.go", Line: 9, Column: 1}, Rule: RuleNoSleep, Msg: "calls time.Sleep"}}, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var buf strings.Builder
+			var s findingStore
+			s.Add(tc.stored...)
+			run := func() int {
+				buf.WriteString(tc.runOut)
+				return tc.runCode
+			}
+			code := afterRun(run, &s, &buf)
+			if got := buf.String(); got != tc.want || code != tc.runCode {
+				t.Errorf("afterRun wrote %q and returned %d, want %q and %d", got, code, tc.want, tc.runCode)
+			}
+		})
+	}
+}
