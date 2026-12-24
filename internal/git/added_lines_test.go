@@ -78,6 +78,7 @@ func TestNumstatSizeSkipsLockFilesWhileCountingFiles(t *testing.T) {
 		{"look-alike name counts", "4\t0\tnotpackage-lock.json\n", 4, 1},
 		{"every lock file name, nested included", "1\t0\tpackage-lock.json\n1\t0\tnpm-shrinkwrap.json\n1\t0\tyarn.lock\n" +
 			"1\t0\tpnpm-lock.yaml\n1\t0\tweb/go.sum\n1\t0\tCargo.lock\n1\t0\tuv.lock\n1\t0\tweb/poetry.lock\n", 0, 8},
+		{"quoted path under non-ASCII subfolder", "6\t0\t\"caf\\303\\251/package-lock.json\"\n", 0, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -87,6 +88,19 @@ func TestNumstatSizeSkipsLockFilesWhileCountingFiles(t *testing.T) {
 					tc.numstat, added, files, err, tc.wantAdded, tc.wantFiles)
 			}
 		})
+	}
+}
+
+// TestNumstatSizeRejectsUnquotablePath: a quoted path field that does not
+// unquote is an error and no size, never a count taken from a partial parse.
+func TestNumstatSizeRejectsUnquotablePath(t *testing.T) {
+	t.Parallel()
+	added, files, err := NumstatSize("3\t0\t\"caf\\303\n")
+	if err == nil {
+		t.Fatalf("NumstatSize = %d added, %d files, nil; want an error", added, files)
+	}
+	if added != 0 || files != 0 {
+		t.Errorf("NumstatSize = %d added, %d files with an error; want 0, 0", added, files)
 	}
 }
 

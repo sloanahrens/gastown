@@ -75,9 +75,10 @@ func sumNumstatAdded(out string) (int, error) {
 // added column summed, files is one count per line. A binary file's "-" adds
 // no lines and still counts as a file, and a path git quotes (a name with a
 // space or a non-ASCII character) stays one tab-separated field, so it counts
-// once. A lock file's added lines are left out and the file still counts. A
-// line that is not three tab-separated fields, or whose added count is neither
-// "-" nor an integer, is an error and no size, never a partial sum.
+// once, unquoted before the lock-file check. A lock file's added lines are
+// left out and the file still counts. A line that is not three tab-separated
+// fields, whose added count is neither "-" nor an integer, or whose quoted
+// path does not unquote is an error and no size, never a partial sum.
 func NumstatSize(out string) (added, files int, err error) {
 	for i, line := range strings.Split(out, "\n") {
 		if line == "" {
@@ -92,7 +93,13 @@ func NumstatSize(out string) (added, files int, err error) {
 			if err != nil {
 				return 0, 0, fmt.Errorf("parsing added count of git diff --numstat line %d: %w", i+1, err)
 			}
-			if !isLockFile(fields[2]) {
+			p := fields[2]
+			if strings.HasPrefix(p, `"`) {
+				if p, err = strconv.Unquote(p); err != nil {
+					return 0, 0, fmt.Errorf("parsing path of git diff --numstat line %d: %w", i+1, err)
+				}
+			}
+			if !isLockFile(p) {
 				added += n
 			}
 		}
