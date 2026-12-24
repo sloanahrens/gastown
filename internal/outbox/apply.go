@@ -344,19 +344,45 @@ func ticked(acceptance string, ticks []int) (string, error) {
 	return strings.Join(lines, "\n"), nil
 }
 
-// UncheckedAfterTicks returns the trimmed text of each boxed item that is still
-// unchecked once r's replacement block and ticks are applied, in order. It
-// judges the block Apply would write: r.Acceptance when set, else acceptance,
-// the block the host read. A tick index outside the boxes returns nil, because
-// Apply reports that error itself. A block with no box returns nil. A host
-// reads it before it marks a submitted bead ready to land, so a seat that left
-// a box unticked is refused rather than handed to the landing worker.
-func UncheckedAfterTicks(acceptance string, r Result) []string {
-	block := acceptance
-	if r.Acceptance != nil {
-		block = *r.Acceptance
+// seatAcceptance returns the block a seat result is judged on, the ticks to apply and whether a
+// replacement was refused: criteria match only when trimmed with checkbox marks blanked they
+// equal host (then host, r.Ticked and its checked boxes, never unticking a box); else host, no
+// ticks and refused true, or host and r.Ticked with no replacement.
+func seatAcceptance(host string, r Result) (block string, ticks []int, refused bool) {
+	if r.Acceptance == nil {
+		return host, r.Ticked, false
 	}
-	updated, err := ticked(block, r.Ticked)
+	if blankBoxes(strings.TrimSpace(host)) != blankBoxes(strings.TrimSpace(*r.Acceptance)) {
+		return host, nil, true
+	}
+	ticks = r.Ticked
+	for i, box := range beads.AcceptanceBoxes(*r.Acceptance) {
+		if box.Checked {
+			ticks = append(ticks[:len(ticks):len(ticks)], i)
+		}
+	}
+	return host, ticks, false
+}
+
+// blankBoxes returns text with every criteria checkbox mark blanked to a space.
+func blankBoxes(text string) string {
+	lines := strings.Split(text, "\n")
+	for _, box := range beads.AcceptanceBoxes(text) {
+		if box.Checked {
+			lines[box.Line] = lines[box.Line][:box.At+1] + " " + lines[box.Line][box.At+2:]
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// UncheckedAfterTicks returns the trimmed text of each boxed item that is still
+// unchecked once the seat's ticks are applied to the block the host read; a
+// replacement that changes the criteria is refused and its ticks ignored, and
+// an index outside the boxes or a block with no box returns nil. A host reads
+// it before marking a submitted bead ready to land.
+func UncheckedAfterTicks(acceptance string, r Result) []string {
+	block, ticks, _ := seatAcceptance(acceptance, r)
+	updated, err := ticked(block, ticks)
 	if err != nil {
 		return nil
 	}
