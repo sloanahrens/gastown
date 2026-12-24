@@ -55,6 +55,24 @@ func RoleDirectiveSources(role, townRoot, rigName string) []string {
 	return sources
 }
 
+// RenderRoleDirective returns the exact bytes gt directive show prints for role,
+// or ("", false) when no directive file renders for role.
+func RenderRoleDirective(role, townRoot, rigName string) (string, bool) {
+	sources := RoleDirectiveSources(role, townRoot, rigName)
+	if len(sources) == 0 {
+		return "", false
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "# Directive: %s\n", role)
+	for _, path := range sources {
+		fmt.Fprintf(&b, "# Source: %s\n", path)
+	}
+	b.WriteString("\n")
+	b.WriteString(LoadRoleDirective(role, townRoot, rigName))
+	b.WriteString("\n")
+	return b.String(), true
+}
+
 // RoleDirective is one directive file that renders for a role: its scope (the
 // word "town", or the rig's name), its file stem ("_common" or the role), the
 // file's path, and its full text, unchanged.

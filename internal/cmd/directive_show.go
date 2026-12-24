@@ -46,8 +46,8 @@ func runDirectiveShow(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	sources := config.RoleDirectiveSources(role, townRoot, rigName)
-	if len(sources) == 0 {
+	rendered, ok := config.RenderRoleDirective(role, townRoot, rigName)
+	if !ok {
 		fmt.Printf("No directive found for role %q\n", role)
 		for _, p := range config.DirectivePaths(role, townRoot, rigName) {
 			if filepath.Base(p) == role+".md" {
@@ -59,13 +59,7 @@ func runDirectiveShow(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	fmt.Printf("# Directive: %s\n", role)
-	for _, path := range sources {
-		fmt.Printf("# Source: %s\n", path)
-	}
-	fmt.Println()
-	fmt.Println(config.LoadRoleDirective(role, townRoot, rigName))
-
+	fmt.Print(rendered)
 	return nil
 }
 
