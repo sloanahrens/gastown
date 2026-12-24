@@ -368,6 +368,9 @@ const (
 	KindBirdRejections Kind = "bird-rejections"
 	// KindBirdDirectives: a bird has not proved it read the build rules (gt-0r15s5).
 	KindBirdDirectives Kind = "bird-directives"
+	// KindBeadEventsHeavy: a bead wrote over 5 MB of events in the last 24 hours,
+	// so it is pushing the Dolt database toward its cap (gt-0ark2i).
+	KindBeadEventsHeavy Kind = "bead-events-heavy"
 )
 
 // Kinds is every kind an item may carry, in one place for tests and readers
@@ -410,6 +413,7 @@ func Kinds() []Kind {
 		KindHeartbeatStepPanic,
 		KindBirdRejections,
 		KindBirdDirectives,
+		KindBeadEventsHeavy,
 	}
 }
 

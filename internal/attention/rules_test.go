@@ -230,3 +230,19 @@ func TestSeatOOMKindIsTheOverseers(t *testing.T) {
 		}
 	}
 }
+
+// TestBeadEventsHeavyKind pins the heavy-writer kind in the kind, rule, owner
+// and flags tables (gt-0ark2i).
+func TestBeadEventsHeavyKind(t *testing.T) {
+	t.Parallel()
+	listed := false
+	for _, k := range Kinds() {
+		listed = listed || k == KindBeadEventsHeavy
+	}
+	got := RuleFor(Item{Kind: KindBeadEventsHeavy, Key: "gt/gt-1"})
+	f, ok := Flags(got)
+	if !listed || got != RuleBeadEventsHeavy || !ok || f != flagsAsk || RuleOwner(got) != OwnerOverseer {
+		t.Fatalf("bead-events-heavy: listed %v, rule %q, flags %+v (%v), owner %q; want listed, %q, %+v, %q",
+			listed, got, f, ok, RuleOwner(got), RuleBeadEventsHeavy, flagsAsk, OwnerOverseer)
+	}
+}
