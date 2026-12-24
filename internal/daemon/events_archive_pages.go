@@ -21,7 +21,7 @@ func eventsArchivePages(read func(at, id string) (archiveEvents, error), since s
 }
 
 // eventsArchivePagesAfter is eventsArchivePages whose first page starts after
-// the cursor (at, id): both empty is unbounded.
+// the cursor (at, id); with at and id both empty it reads from the oldest row.
 func eventsArchivePagesAfter(read func(at, id string) (archiveEvents, error), at, id string, archived map[string]bool, limit int) (archiveEvents, error) {
 	var out archiveEvents
 	for len(out.Rows) < limit {

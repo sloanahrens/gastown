@@ -865,6 +865,9 @@ func (d *Daemon) maintenanceArchiveEventsAt(parent context.Context, dir, db stri
 		return 0, 0, wm, err
 	}
 	s := d.maintenance()
+	// The run's cursor is captured once per batch: the loop's re-read happens
+	// only for a full page of already archived rows, which the production read
+	// removes itself.
 	start := eventsArchiveCursor{}
 	if cursor != nil {
 		start = *cursor
@@ -1494,9 +1497,6 @@ func (d *Daemon) doltArchiveEventsAfter(ctx context.Context, db, since string, c
 	if since != "" {
 		at, id = since, eventsArchiveFirstID
 	}
-	if cursor.At != "" {
-		at, id = cursor.At, cursor.ID
-	}
 	if _, err := eventsArchivePageQuery(db, at, id); err != nil {
 		return archiveEvents{}, err
 	}
@@ -1529,7 +1529,7 @@ func (d *Daemon) doltArchiveEventsAfter(ctx context.Context, db, since string, c
 		return eventsArchiveBatch(rows, nil, eventsArchivePageSize)
 	}
 	if cursor.At != "" {
-		return eventsArchivePagesAfter(read, at, id, archived, limit)
+		return eventsArchivePagesAfter(read, cursor.At, cursor.ID, archived, limit)
 	}
 	return eventsArchivePages(read, since, archived, limit)
 }
