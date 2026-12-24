@@ -3379,6 +3379,10 @@ type nukeDeps struct {
 	// a test can plant a sling claim. Its zero value keeps the production read
 	// and clock (gt-hbcl4d).
 	ClaimEnv sandboxSeatEnv
+	// Polecat is the seat's record at Step 2: its branch and clone path. nil:
+	// mgr.Get. A test answers a branch that names a bead, which the Manager's
+	// own git reads cannot be set to (gt-e2968o).
+	Polecat func(name string) (*polecat.Polecat, error)
 	// Sessions stops the seat's tmux session. nil: the operator supervisor's
 	// polecat session manager over a fresh tmux.
 	Sessions polecatSessionStopper
@@ -3712,7 +3716,11 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 	}
 
 	// Step 2: Get polecat info before deletion (for branch name + hooked work bead)
-	polecatInfo, getErr := mgr.Get(polecatName)
+	getPolecat := deps.Polecat
+	if getPolecat == nil {
+		getPolecat = mgr.Get
+	}
+	polecatInfo, getErr := getPolecat(polecatName)
 	var branchToDelete string
 	if getErr == nil && polecatInfo != nil {
 		branchToDelete = polecatInfo.Branch
