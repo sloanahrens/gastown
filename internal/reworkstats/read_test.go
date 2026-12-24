@@ -6,8 +6,10 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/land"
+	"github.com/steveyegge/gastown/internal/landings"
 )
 
 // writeReadFile writes body at dir/name for a reader test.
@@ -57,6 +59,43 @@ func TestReadLandingsReadsLedgersAndSkipsTheReviewLogAndDirectories(t *testing.T
 	}
 	if bad != 1 {
 		t.Errorf("bad lines = %d, want the one line that is not a record", bad)
+	}
+}
+
+// TestReadLandingsDoesNotReadTheTownRejectionsLedger: a rejection appended for
+// the town is written in a rejections subdirectory of the landings directory,
+// which the landing reader skips, so it returns only the one landing in the
+// rig's ledger.
+func TestReadLandingsDoesNotReadTheTownRejectionsLedger(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	ledger, err := landings.Path(town, "gastown")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Dir(ledger)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeReadFile(t, dir, filepath.Base(ledger), `{"bead":"gt-a","rig":"gastown","landed_at":"2026-11-02T12:00:00Z"}`+"\n")
+	err = land.TownRejectionsFile(town).Append(land.RejectionRecord{
+		BeadID: "gt-b",
+		Rig:    "gastown",
+		Kind:   "gate",
+		Agent:  "nux",
+		Branch: "polecat/nux/gt-b",
+		Head:   "h1",
+		At:     time.Date(2026, 12, 24, 1, 2, 3, 0, time.UTC),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recs, bad, err := ReadLandings(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(recs) != 1 || recs[0].Bead != "gt-a" || bad != 0 {
+		t.Fatalf("ReadLandings = %+v, %d bad, want only the landing gt-a", recs, bad)
 	}
 }
 

@@ -27,9 +27,11 @@ type RejectionsFile struct{ Path string }
 // rejectionsMu serializes this process's writes to the rejection ledger.
 var rejectionsMu sync.Mutex
 
-// TownRejectionsFile is <town>/.runtime/landings/rejections.jsonl.
+// TownRejectionsFile is <town>/.runtime/landings/rejections/rejections.jsonl.
+// It sits in a subdirectory of the landings directory: the landing readers
+// skip directories, and the manifest entry for landings backs it up and rolls it back.
 func TownRejectionsFile(townRoot string) *RejectionsFile {
-	return &RejectionsFile{Path: filepath.Join(constants.TownRuntimePath(townRoot), "landings", "rejections.jsonl")}
+	return &RejectionsFile{Path: filepath.Join(constants.TownRuntimePath(townRoot), "landings", "rejections", "rejections.jsonl")}
 }
 
 // Append writes rec as one line with appendJSONLine's guarantees.
