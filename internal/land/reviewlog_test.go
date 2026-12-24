@@ -341,9 +341,9 @@ func seedReviewRejections(t *testing.T, f *landFixture, n int) {
 // TestLogReviewAttemptMatchesTheBlockAtTheCeiling is gt-k10bq: a refused round
 // above MaxReworkAttempts is recorded under the attempt its MERGE REJECTION
 // block carries. The block's header stops at the ceiling (gt-ern0y), so a line
-// that kept counting named an attempt no block has, and the rework pass — which
-// matches a refusal to its block by number (internal/jev/rework) — read the
-// refusal as unreadable and skipped it. Both shapes of refusal count: om's own
+// that kept counting named an attempt no block has, so a reader matching a
+// refusal to its block by number (RejectionForAttempt) read the refusal as
+// unreadable and skipped it. Both shapes of refusal count: om's own
 // request_changes and an approval its findings turn away.
 func TestLogReviewAttemptMatchesTheBlockAtTheCeiling(t *testing.T) {
 	t.Parallel()
