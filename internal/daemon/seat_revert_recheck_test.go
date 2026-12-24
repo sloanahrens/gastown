@@ -38,7 +38,7 @@ func TestSeatRevertRecheck(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := seatRevertRecheck(func() (git.RevertReport, error) { return tc.report, tc.err }, tc.issue, &fakeSeatRevertGit{}, target)
+			got := seatRevertRecheck(func() (git.RevertReport, error) { return tc.report, tc.err }, tc.issue, &fakeSeatRevertGit{}, target, func(string) {})
 			if got != tc.want {
 				t.Errorf("seatRevertRecheck() = %q, want %q", got, tc.want)
 			}
@@ -61,6 +61,25 @@ func (f *fakeSeatRevertGit) CommitSubject(rev string) (string, error) {
 func (f *fakeSeatRevertGit) IsAncestor(ancestor, descendant string) (bool, error) {
 	f.asked = append(f.asked, ancestor)
 	return f.onTarget[ancestor], nil
+}
+
+// TestSeatRevertRecheckRevertNote (gt-nsdfjq): the Note reaches the log and the refusal is unchanged.
+func TestSeatRevertRecheckRevertNote(t *testing.T) {
+	t.Parallel()
+	const target = "refs/remotes/origin/main"
+	const note = "the revert check was bounded to the last 2000 commits of origin/main, because the commits since this branch was cut could not be counted"
+	full := git.RevertReport{Reverted: []git.RevertedMerge{{Commit: "abc1234", Paths: []string{"internal/old/a.go"}}}}
+	bounded := git.RevertReport{Reverted: full.Reverted, Note: note}
+	issue := &beads.Issue{ID: "gt-b", Description: "Delete the trackerd files."}
+	var logged []string
+	want := seatRevertRecheck(func() (git.RevertReport, error) { return full, nil }, issue, &fakeSeatRevertGit{}, target, func(string) {})
+	got := seatRevertRecheck(func() (git.RevertReport, error) { return bounded, nil }, issue, &fakeSeatRevertGit{}, target, func(n string) { logged = append(logged, n) })
+	if want == "" || got != want {
+		t.Errorf("seatRevertRecheck() with a Note = %q, want the full read's %q", got, want)
+	}
+	if len(logged) != 1 || logged[0] != note {
+		t.Errorf("logged %q, want the Note once", logged)
+	}
 }
 
 // TestSeatRevertRecheckRelanded (gt-dkufgx): a revert naming the labeled bead and
@@ -100,7 +119,7 @@ func TestSeatRevertRecheckRelanded(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			g := &fakeSeatRevertGit{subjects: tc.subjects, onTarget: tc.onTarget}
-			got := seatRevertRecheck(func() (git.RevertReport, error) { return tc.report, nil }, tc.issue, g, target)
+			got := seatRevertRecheck(func() (git.RevertReport, error) { return tc.report, nil }, tc.issue, g, target, func(string) {})
 			if got != tc.want {
 				t.Errorf("seatRevertRecheck() = %q, want %q", got, tc.want)
 			}

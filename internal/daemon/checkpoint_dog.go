@@ -483,6 +483,9 @@ func (d *Daemon) checkpointRevertGuard(g daemonGit, rigName, polecatName string)
 	if err != nil {
 		return true, fmt.Sprintf("could not verify the pending checkpoint against %s: %v", target, err)
 	}
+	if report.Note != "" {
+		d.logger.Printf("checkpoint_dog: %s/%s: revert check of %s: %s", rigName, polecatName, target, report.Note)
+	}
 	// Relocations are not a reason to block a checkpoint: the code they move
 	// survives in the package, so the checkpoint cannot delete merged work
 	// (gt-x748o).
@@ -574,6 +577,9 @@ func (d *Daemon) revertsNow(g daemonGit, target string) ([]gtgit.RevertedMerge, 
 	report, err := gtgit.DetectRevertedMerges(g, target, tree)
 	if err != nil {
 		return nil, fmt.Errorf("verifying the pending checkpoint against %s: %w", target, err)
+	}
+	if report.Note != "" {
+		d.logger.Printf("checkpoint_dog: revert check of %s: %s", target, report.Note)
 	}
 	return report.Reverted, nil
 }
