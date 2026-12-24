@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"reflect"
 	"strconv"
@@ -171,7 +172,25 @@ func rigSettingsSet(e rigCmdEnv, args []string) error {
 
 	fmt.Fprintf(e.out, "%s Set %s=%v in settings for rig %s\n",
 		style.Success.Render("✓"), keyPath, formatValueForDisplay(value), rigName)
+	printRestartNotice(e.out, keyPath)
 	return nil
+}
+
+// followupRestartKeys are the follow-up feed keys the daemon reads once, when
+// it builds the rig's landing worker (newRigLandingWorker). A running worker is
+// not rebuilt, so a set or unset of one takes effect at the next daemon restart.
+var followupRestartKeys = map[string]bool{
+	"landing.followups":                   true,
+	"merge_queue.followup_backpressure":   true,
+	"merge_queue.followup_budget_percent": true,
+}
+
+// printRestartNotice adds the restart line after a set or unset of a key in
+// followupRestartKeys, and prints nothing for any other key.
+func printRestartNotice(out io.Writer, keyPath string) {
+	if followupRestartKeys[keyPath] {
+		fmt.Fprintln(out, "  takes effect at the next daemon restart")
+	}
 }
 
 func runRigSettingsUnset(cmd *cobra.Command, args []string) error {
@@ -210,6 +229,7 @@ func rigSettingsUnset(e rigCmdEnv, args []string) error {
 
 	fmt.Fprintf(e.out, "%s Unset %s from settings for rig %s\n",
 		style.Success.Render("✓"), keyPath, rigName)
+	printRestartNotice(e.out, keyPath)
 	return nil
 }
 
