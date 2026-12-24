@@ -173,3 +173,53 @@ func TestNoBeadAccessSeatEndRetryKeepsALaterClaim(t *testing.T) {
 		t.Errorf("bead assignee %q after the retry; want the later claim %q kept", issue.Assignee, other)
 	}
 }
+
+// staleReadClient answers its first Show and fails the reads after it (gt-mo86jg).
+type staleReadClient struct {
+	beads.Client
+	reads int
+}
+
+func (c *staleReadClient) Show(id string) (*beads.Issue, error) {
+	c.reads--
+	if c.reads < 0 {
+		return nil, errors.New("dolt unavailable")
+	}
+	return c.Client.Show(id)
+}
+
+// A retry's status write reads the bead first: a failed read keeps it pending (gt-mo86jg).
+func TestNoBeadAccessSeatEndRetryReadsTheBeadAtItsStatusWrite(t *testing.T) {
+	t.Parallel()
+	f := newSeatEndFake(t)
+	seedSeatBead(t, f, "")
+	seat := endRig + "/polecats/" + endPolecat
+	setHolder(t, f, seat)
+	writeSeatOutbox(t, f.town, `{"bead_id":"`+endBead+`","status":"deferred"}`, "the seat's note\n")
+	f.host.openRecoveryBeads = func([]string) beads.Client {
+		return &raceClient{Client: f.agentDB, seen: seat, refuse: true}
+	}
+	f.host.applySeatOutbox(endRig, endPolecat, endBead) // the first pass's release is refused: the status write stays pending
+	f.host.openRecoveryBeads = func([]string) beads.Client { return &staleReadClient{Client: f.agentDB, reads: 1} }
+	if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); !strings.HasPrefix(reason, outboxApplyReason) {
+		t.Fatalf("failed re-read reason = %q, want it kept for %q", reason, outboxApplyReason)
+	}
+	if applied, _, err := readAppliedSeatOutbox(f.town, endRig, endPolecat); err != nil || len(applied.Pending) != 1 || applied.Pending[0] != seatOutboxStatusWrite {
+		t.Fatalf("pending writes = %v (read %v); want the status write kept", applied.Pending, err)
+	}
+	setStatus(t, f, beads.StatusClosed)
+	f.host.openRecoveryBeads = func([]string) beads.Client { return f.agentDB }
+	if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); reason != "" {
+		t.Fatalf("retry pass kept the seat: %s", reason)
+	}
+	if applied, _, err := readAppliedSeatOutbox(f.town, endRig, endPolecat); err != nil || len(applied.Pending) != 0 {
+		t.Fatalf("pending writes = %v (read %v); want the status write cleared", applied.Pending, err)
+	}
+	issue, err := f.agentDB.Show(endBead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if issue.Status != string(beads.StatusClosed) || issue.Assignee != seat {
+		t.Errorf("closed between the passes: bead status %q, assignee %q; want both kept", issue.Status, issue.Assignee)
+	}
+}
