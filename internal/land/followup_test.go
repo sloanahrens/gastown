@@ -1304,8 +1304,8 @@ func TestFollowupBodyDeclaresBudget(t *testing.T) {
 // and its Constraints name the group's key file and that file's test as the
 // only files to edit, so a bead titled by one file does not read as licence to
 // edit the package. A key outside Go names its file alone, and a Go key's test
-// file is named as one to create, so a branch without it still dispatches
-// (gt-pdjkig).
+// file is named as one to create or add to, so a branch without it still
+// dispatches and a test file that already exists is editable (gt-pdjkig).
 func TestFollowupBodyNamesTheFileItsFixIsIn(t *testing.T) {
 	t.Parallel()
 	const checkMain = "Check each finding against origin/main before you start; one already fixed there needs no change, so say so in the commit body and tick its box."
@@ -1318,7 +1318,7 @@ func TestFollowupBodyNamesTheFileItsFixIsIn(t *testing.T) {
 		{
 			name:    "a source file",
 			finding: minorAt("internal/cmd/spec.go", 42, "name the error"),
-			edits:   "Edit only internal/cmd/spec.go, and create internal/cmd/spec_test.go if it does not exist.",
+			edits:   "Edit only internal/cmd/spec.go, and create internal/cmd/spec_test.go if it does not exist; add to it if it does.",
 			// The test file is absent on purpose: the body must stay
 			// dispatchable for a source file main has no test for.
 			files: []string{"internal/cmd/spec.go"},
