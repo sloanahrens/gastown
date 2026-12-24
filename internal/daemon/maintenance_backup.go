@@ -92,9 +92,10 @@ func (d *Daemon) maintenanceBackup(databases []string) maintenanceGCResult {
 	if parent == nil {
 		parent = context.Background()
 	}
+	counts := make(map[string]doltbackup.CopyCounts)
 	for _, db := range databases {
 		dest := filepath.Join(partial, db)
-		err := d.maintenanceBackupOne(parent, db, dest)
+		c, ok, err := d.maintenanceBackupOne(parent, db, dest)
 		if err == nil {
 			err = backupVisible(root, dest)
 		}
@@ -114,10 +115,13 @@ func (d *Daemon) maintenanceBackup(databases []string) maintenanceGCResult {
 			}
 			return d.maintenanceBackupFailed(err, db)
 		}
+		if ok {
+			counts[db] = c
+		}
 	}
 
 	final, err := doltbackup.Commit(root, doltbackup.Manifest{
-		Started: started, Finished: s.now(), Databases: databases, Method: maintenanceBackupMethod,
+		Started: started, Finished: s.now(), Databases: databases, Method: maintenanceBackupMethod, Counts: counts,
 	})
 	if err != nil {
 		return d.maintenanceBackupFailed(fmt.Errorf("commit %s: %w", partial, err), "")
@@ -200,10 +204,11 @@ func (d *Daemon) maintenanceServerDatabases() ([]string, error) {
 	return out, nil
 }
 
-// maintenanceBackupOne copies one database under its own pause marker. The
-// marker is removed whatever the outcome; one the daemon cannot remove lapses
-// at its until.
-func (d *Daemon) maintenanceBackupOne(parent context.Context, db, dest string) error {
+// maintenanceBackupOne copies one database under its own pause marker, reading
+// its row counts before and after the copy while the marker is held. The marker
+// is removed whatever the outcome; one the daemon cannot remove lapses at its
+// until. A failed count leaves ok false: the copy stands with no counts entry.
+func (d *Daemon) maintenanceBackupOne(parent context.Context, db, dest string) (counts doltbackup.CopyCounts, ok bool, err error) {
 	s := d.maintenance()
 	start := s.now()
 	marker := doltpause.Marker{
@@ -213,7 +218,7 @@ func (d *Daemon) maintenanceBackupOne(parent context.Context, db, dest string) e
 		Until:  start.Add(maintenanceBackupTimeout + maintenancePauseSlack),
 	}
 	if err := s.pauseWrite(d.config.TownRoot, marker); err != nil {
-		return fmt.Errorf("cannot write pause marker, backup not run: %w", err)
+		return counts, false, fmt.Errorf("cannot write pause marker, backup not run: %w", err)
 	}
 	defer func() {
 		if _, err := s.pauseRemove(d.config.TownRoot); err != nil {
@@ -222,13 +227,23 @@ func (d *Daemon) maintenanceBackupOne(parent context.Context, db, dest string) e
 		}
 	}()
 
+	// A count failure never fails the copy: both are read, then reported once.
+	before, beforeErr := s.backupCounts(parent, d, db)
 	ctx, cancel := context.WithTimeout(parent, maintenanceBackupTimeout)
 	defer cancel()
 	if err := s.backupExec(ctx, d, db, dest); err != nil {
-		return err
+		return doltbackup.CopyCounts{}, false, err
 	}
+	after, afterErr := s.backupCounts(parent, d, db)
 	d.logger.Printf("scheduled_maintenance: backup %s: done in %v", db, s.now().Sub(start).Round(time.Millisecond))
-	return nil
+	if err := errors.Join(beforeErr, afterErr); err != nil {
+		d.logger.Printf("scheduled_maintenance: WARNING: backup row counts for %s: %v — %s copied without counts", db, err, db)
+		s.escalate(d, "scheduled_maintenance", fmt.Sprintf(
+			"scheduled_maintenance: nightly backup of %s recorded no row counts: %v\n"+
+				"The database is copied with no counts entry, so a restore check cannot compare its rows.", db, err))
+		return doltbackup.CopyCounts{}, false, nil
+	}
+	return doltbackup.CopyCounts{Before: before, After: after}, true, nil
 }
 
 // maintenanceBackupFailed escalates a failed backup and ends the night's

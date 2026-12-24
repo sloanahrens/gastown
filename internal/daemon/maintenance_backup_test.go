@@ -694,3 +694,79 @@ func TestScheduledMaintenanceExternalServerKeepsNewestFourteen(t *testing.T) {
 		t.Errorf("oldest kept = %s, want 2026-09-18 (the 14th night back is removed)", first)
 	}
 }
+
+// A committed night's backup.json holds each database's counts read just before
+// and just after its copy, under its pause marker.
+func TestScheduledMaintenanceBackupRecordsRowCounts(t *testing.T) {
+	t.Parallel()
+	d, _ := gcTestDaemon(t)
+	f := withGCFakes(t, d)
+	f.sizes = map[string]gcMeasure{"gt": {}, "hq": {}}
+	d.patrolConfig = gcModeConfig()
+	next := map[string]int64{"gt": 10, "hq": 100}
+	d.maint.backupCounts = func(_ context.Context, _ *Daemon, db string) (doltbackup.RowCounts, error) {
+		f.events = append(f.events, "count "+db)
+		n := next[db]
+		next[db] += 5
+		return doltbackup.RowCounts{Issues: n, Events: n * 2}, nil
+	}
+	dueCycleTick(t, d)
+	wantEvents := "write nightly backup of gt,count gt,backup gt,count gt,remove," +
+		"write nightly backup of hq,count hq,backup hq,count hq,remove"
+	if got := strings.Join(f.events, ","); !strings.HasPrefix(got, wantEvents) {
+		t.Errorf("events = %s, want prefix %s", got, wantEvents)
+	}
+	b, ok, err := doltbackup.Newest(f.backupRoot)
+	if err != nil || !ok {
+		t.Fatalf("no backup committed: %v", err)
+	}
+	want := map[string]doltbackup.CopyCounts{
+		"gt": {Before: doltbackup.RowCounts{Issues: 10, Events: 20}, After: doltbackup.RowCounts{Issues: 15, Events: 30}},
+		"hq": {Before: doltbackup.RowCounts{Issues: 100, Events: 200}, After: doltbackup.RowCounts{Issues: 105, Events: 210}},
+	}
+	for db, w := range want {
+		if got := b.Manifest.Counts[db]; got != w {
+			t.Errorf("counts[%s] = %+v, want %+v", db, got, w)
+		}
+	}
+}
+
+// A failed count never fails or drops the night: the database keeps its copy,
+// gets no Counts entry, logs a WARNING and raises one escalation naming it.
+func TestScheduledMaintenanceBackupCountFailureKeepsNight(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name                  string
+		failBefore, failAfter bool
+	}{{"before fails", true, false}, {"after fails", false, true}, {"both fail", true, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, logs := gcTestDaemon(t)
+			f := withGCFakes(t, d)
+			calls := map[string]int{}
+			d.maint.backupCounts = func(_ context.Context, _ *Daemon, db string) (doltbackup.RowCounts, error) {
+				calls[db]++
+				if db == "hq" && ((calls[db] == 1 && tc.failBefore) || (calls[db] == 2 && tc.failAfter)) {
+					return doltbackup.RowCounts{}, errors.New("row-count read failed")
+				}
+				return doltbackup.RowCounts{Issues: 10, Events: 20}, nil
+			}
+			if res := d.maintenanceBackup([]string{"gt", "hq"}); res.outcome != gcOutcomeCompleted {
+				t.Fatalf("outcome = %v (%s), want completed", res.outcome, res.reason)
+			}
+			b, ok, err := doltbackup.Newest(f.backupRoot)
+			if err != nil || !ok || !b.Has("gt") || !b.Has("hq") {
+				t.Fatalf("night not committed with gt and hq: %+v (ok %v, err %v)", b, ok, err)
+			}
+			if c := b.Manifest.Counts; len(c) != 1 || c["gt"].Before.Issues != 10 || c["gt"].After.Events != 20 {
+				t.Errorf("counts = %+v, want gt's pair only", c)
+			}
+			if len(f.escalations) != 1 || !strings.Contains(f.escalations[0], "backup of hq") {
+				t.Errorf("escalations = %v, want one naming hq", f.escalations)
+			}
+			if log := logs.String(); !strings.Contains(log, "WARNING") || !strings.Contains(log, "row counts for hq") {
+				t.Errorf("log lacks a row-count WARNING naming hq:\n%s", log)
+			}
+		})
+	}
+}
