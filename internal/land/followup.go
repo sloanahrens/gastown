@@ -106,124 +106,6 @@ type FollowupBeads interface {
 // reports any other error as the failure it is.
 var ErrBundleFull = errors.New("follow-up bundle has no room for the addition")
 
-// followupSkips is what a landing's feed dropped because FollowupSkip named a
-// reason: how many findings, each reason once (gt-3v8jno), and one audit entry per
-// finding, with its class, file, reason and fingerprint, in the order skipped
-// (gt-xwdiiy). A finding is keyed by its fingerprint because the feed reads a queue
-// line more than once while it decides whether the line is covered.
-type followupSkips struct {
-	// answers is the hook's answer for each finding of a landing's pass, by the
-	// finding's bead and fingerprint: the drain and the compaction read a queue
-	// line up to three times, and a stateful hook that answered differently on a
-	// second ask left the line half consumed (gt-r66hk7).
-	answers    map[followupAnswerKey]string
-	entries    []FollowupSkipped // one per skipped finding, in the order skipped (gt-xwdiiy)
-	findings   map[string]bool
-	reasons    map[string]bool
-	count      int
-	reasonList []string
-	// failure is the first panic of the landing's FollowupSkip, rendered for the
-	// one log line that reports it: the hook is asked more than once per queued
-	// finding, so a policy that panics every call is still named once per landing
-	// rather than once per call (gt-g97vlb).
-	failure string
-}
-
-// skipped is the audit entry of each finding the hook dropped this pass, in the
-// order they were dropped (gt-xwdiiy).
-func (s *followupSkips) skipped() []FollowupSkipped { return s.entries }
-
-// guarded runs one call of a policy function the daemon sets, on the feed
-// goroutine, which has no recover of its own: a panic must end neither the feed nor
-// the landing worker, so it gives the empty answer, and the first panic of the
-// landing is kept as the one line that reports it (gt-g97vlb, gt-xwdiiy).
-func (s *followupSkips) guarded(what, then string, call func() string) (answer string) {
-	defer func() {
-		if v := recover(); v != nil && s.failure == "" {
-			s.failure = fmt.Sprintf("the follow-up %s failed (%v); %s", what, v, then)
-		}
-	}()
-	return call()
-}
-
-// followupAnswerKey is what the skip hook is asked about: the landing and the whole
-// candidate, every field the hook can read. A coarser key (the fingerprint
-// normalizes the title) let two candidates the hook answers differently share the
-// first one's answer; every field is a string or an int, so it is a valid key and
-// one hook input is one answer (gt-5evt7q). Touched is left out because a slice
-// would make the key non-comparable, and because the feed sets it on a replay
-// after the hook has answered, so the hook never reads it (gt-vn8dhf).
-type followupAnswerKey struct {
-	bead                                            string
-	id, path, title, detail, claim, severity, class string
-	line                                            int
-}
-
-// answerKey is the key c's answer is kept under for the landing bead.
-func answerKey(bead string, c FollowupCandidate) followupAnswerKey {
-	return followupAnswerKey{bead: bead, id: c.ID, path: c.Path, title: c.Title, detail: c.Detail,
-		claim: c.Claim, severity: c.Severity, class: c.Class, line: c.Line}
-}
-
-func newFollowupSkips() *followupSkips {
-	return &followupSkips{answers: map[followupAnswerKey]string{}, findings: map[string]bool{}, reasons: map[string]bool{}}
-}
-
-// record counts a finding the policy skipped, keeps its reason once and, the first
-// time it sees the finding's fingerprint, keeps its audit entry: classOf is called
-// only then, so the class function is asked once per skipped finding of a pass
-// (gt-xwdiiy).
-func (s *followupSkips) record(c FollowupCandidate, reason string, classOf func() string) {
-	if key := Fingerprint(c.Path, c.Title); !s.findings[key] {
-		s.findings[key] = true
-		s.count++
-		// The entry names the finding by its fingerprint and file, never its title
-		// or its claim: the text stays in the landing that raised it (gt-xwdiiy).
-		s.entries = append(s.entries, FollowupSkipped{Class: classOf(), File: c.Path, Reason: reason, Fingerprint: key})
-	}
-	if !s.reasons[reason] {
-		s.reasons[reason] = true
-		s.reasonList = append(s.reasonList, reason)
-	}
-}
-
-// skippedCandidates drops the candidates FollowupSkip names a reason for,
-// before the de-duplication decision, the queue or a bead body sees them, and
-// records each so the feed logs it (gt-3v8jno). A nil hook keeps every
-// candidate, which is how every rig behaves until the daemon sets one, and a
-// hook that panics keeps the candidate it was asked about too (gt-g97vlb).
-func (l *Lander) skippedCandidates(w Work, cands []FollowupCandidate, skips *followupSkips) []FollowupCandidate {
-	if l.FollowupSkip == nil {
-		return cands
-	}
-	kept := make([]FollowupCandidate, 0, len(cands))
-	for _, c := range cands {
-		// The hook is a policy the daemon sets, and the feed goroutine it is
-		// asked on has no recover of its own: a panic must keep the finding
-		// rather than end the landing worker with the landing it was filing for.
-		// It is kept like an empty reason and named once per landing, and the
-		// hook is still asked exactly once per candidate (gt-g97vlb), and once
-		// per finding in a pass: the answer, a panic's included, is kept.
-		key := answerKey(w.BeadID, c)
-		reason, asked := skips.answers[key]
-		if !asked {
-			reason = skips.guarded("skip policy", "keeping the finding", func() string { return l.FollowupSkip(w, c) })
-			skips.answers[key] = reason
-		}
-		if reason == "" {
-			kept = append(kept, c)
-			continue
-		}
-		skips.record(c, reason, func() string {
-			if l.FollowupClass == nil {
-				return ""
-			}
-			return skips.guarded("class function", "recording the empty class", func() string { return l.FollowupClass(c) })
-		})
-	}
-	return kept
-}
-
 // fileFollowups files the follow-up beads this landing earns, or comments on
 // the bead an earlier landing already filed for one of its findings, and files
 // what an earlier landing's backpressure bound held back (gt-s01pn, gt-3arxj).
@@ -245,12 +127,10 @@ func (l *Lander) fileFollowups(repo Repo, base string, w Work, res Result) {
 	// either: a landing that risks a great deal and still passes leaves as many
 	// minors as one that barely passes, and the review stays strictest when every
 	// finding of a passing landing is written down (gt-4ty22).
-	skips := newFollowupSkips()
-	findings := l.skippedCandidates(w, followupCandidates(followupFindings(res.Verdict.Findings)), skips)
+	findings := followupCandidates(followupFindings(res.Verdict.Findings))
 	// The feed runs for a landing with nothing of its own to file too, because
-	// that landing is the room a held landing was waiting for (gt-3arxj), and
-	// when the policy skipped everything: the line is the only record (gt-3v8jno).
-	if len(findings) == 0 && l.Reviews == nil && skips.count == 0 {
+	// that landing is the room a held landing was waiting for (gt-3arxj).
+	if len(findings) == 0 && l.Reviews == nil {
 		return
 	}
 	// The pod-engine doc is read once for the whole feed run, at base, and every
@@ -265,7 +145,7 @@ func (l *Lander) fileFollowups(repo Repo, base string, w Work, res Result) {
 	// outlives the timeout cannot interleave with the next landing's log
 	// (gt-s01pn).
 	done := make(chan []string, 1)
-	go func() { done <- l.followupFeed(w, res, findings, skips, pinDoc, base) }()
+	go func() { done <- l.followupFeed(w, res, findings, pinDoc, base) }()
 	select {
 	case lines := <-done:
 		for _, line := range lines {
@@ -280,33 +160,7 @@ func (l *Lander) fileFollowups(repo Repo, base string, w Work, res Result) {
 // comments a repeat earns, and the beads the new findings earn. It returns the
 // lines it wants logged and never returns an error — every failure is a line
 // the caller logs and the landing does not see.
-func (l *Lander) followupFeed(w Work, res Result, findings []FollowupCandidate, skips *followupSkips, pinDoc, base string) (lines []string) {
-	// Logged on every path, including a feed that files nothing (gt-3v8jno), and
-	// through these lines rather than written directly, so a feed the landing
-	// abandons on its timeout cannot interleave with the next landing's log
-	// (gt-g97vlb).
-	defer func() {
-		// The pass's skipped findings are written once, here, after both the
-		// landing's own and the queue's were asked. A failed append is a line and is
-		// never retried: a later chunk can fail after earlier ones are on disk
-		// (gt-vl0bl6).
-		// A nil Reviews is a Lander with no reviews log: the daemon always sets it
-		// (landing_worker.go, landings.go), and every other use of it in the feed
-		// is nil-guarded the same way (queuedForRig, the queue writes), so there is
-		// nowhere to record and no line to log.
-		if got := skips.skipped(); len(got) > 0 && l.Reviews != nil {
-			rec := FollowupSkipsRecord{BeadID: w.BeadID, Rig: w.Rig, At: l.now().UTC(), Findings: got}
-			if err := l.Reviews.AppendSkipsChunked(rec); err != nil {
-				lines = append(lines, fmt.Sprintf("could not record %s for %s in the reviews log (%v); the landing is unaffected and the write is not retried", findingsPhrase(len(got)), w.BeadID, err))
-			}
-		}
-		if skips.failure != "" {
-			lines = append(lines, skips.failure)
-		}
-		if skips.count > 0 {
-			lines = append(lines, fmt.Sprintf("skipped %s: %s", findingsPhrase(skips.count), strings.Join(skips.reasonList, "; ")))
-		}
-	}()
+func (l *Lander) followupFeed(w Work, res Result, findings []FollowupCandidate, pinDoc, base string) (lines []string) {
 	// The queue is read first, so a landing with nothing of its own to file and
 	// no queue behind it costs one read of the review log and nothing else
 	// (gt-3arxj).
@@ -338,9 +192,9 @@ func (l *Lander) followupFeed(w Work, res Result, findings []FollowupCandidate, 
 	// landing's findings, so it goes out first, while the bound leaves it room
 	// (gt-3arxj).
 	var waiting []QueuedFollowup
-	lines, existing, waiting = l.drainQueue(queued, existing, lines, skips, pinDoc, base)
+	lines, existing, waiting = l.drainQueue(queued, existing, lines, pinDoc, base)
 	if len(waiting) < len(queued) {
-		lines = append(lines, l.compactQueue(w.Rig, existing, skips, base)...)
+		lines = append(lines, l.compactQueue(w.Rig, existing, base)...)
 	}
 	// The bead bound counts beads, so it can hold at 40 while held findings pile
 	// up behind it with no bead of their own: a queue longer than
@@ -439,7 +293,7 @@ func queuedFindingCount(queued []QueuedFollowup) int {
 // tail of the queue — a held line can sit ahead of a consumed one — so the alert
 // counts them rather than the lines after the consumed ones (gt-3arxj,
 // gt-rkew3w).
-func (l *Lander) drainQueue(queued []QueuedFollowup, existing []ExistingFollowup, lines []string, skips *followupSkips, pinDoc, base string) ([]string, []ExistingFollowup, []QueuedFollowup) {
+func (l *Lander) drainQueue(queued []QueuedFollowup, existing []ExistingFollowup, lines []string, pinDoc, base string) ([]string, []ExistingFollowup, []QueuedFollowup) {
 	bound := l.followupBackpressure()
 	var waiting []QueuedFollowup
 	for i, q := range queued {
@@ -448,7 +302,7 @@ func (l *Lander) drainQueue(queued []QueuedFollowup, existing []ExistingFollowup
 			// waits for the count to fall.
 			return lines, existing, append(waiting, queued[i:]...)
 		}
-		fresh := l.queuedCandidates(q, base, existing, skips)
+		fresh := l.queuedCandidates(q, base, existing)
 		if len(fresh) == 0 {
 			continue
 		}
@@ -466,7 +320,7 @@ func (l *Lander) drainQueue(queued []QueuedFollowup, existing []ExistingFollowup
 		// A line is consumed only once every finding on it is covered: a bead
 		// that could not be filed leaves its line waiting, whatever the feed
 		// logged about it (gt-3arxj).
-		if len(l.queuedCandidates(q, base, existing, skips)) > 0 {
+		if len(l.queuedCandidates(q, base, existing)) > 0 {
 			waiting = append(waiting, q)
 		}
 	}
@@ -484,12 +338,12 @@ func (l *Lander) drainQueue(queued []QueuedFollowup, existing []ExistingFollowup
 // lines can be judged covered: another rig's line whose findings read like one
 // of this rig's beads is still waiting to be filed in its own rig, and
 // dropping it would lose the finding (gt-3arxj).
-func (l *Lander) compactQueue(rig string, existing []ExistingFollowup, skips *followupSkips, base string) []string {
+func (l *Lander) compactQueue(rig string, existing []ExistingFollowup, base string) []string {
 	if l.Reviews == nil {
 		return nil
 	}
 	res, err := l.Reviews.Compact(func(q QueuedFollowup) bool {
-		return q.Rig == rig && len(l.queuedCandidates(q, base, existing, skips)) == 0
+		return q.Rig == rig && len(l.queuedCandidates(q, base, existing)) == 0
 	})
 	if err != nil {
 		return []string{fmt.Sprintf("could not compact the %s of its consumed queue lines (%v)", ReviewsFileName, err)}
@@ -695,26 +549,22 @@ func (l *Lander) queueHeld(w Work, res Result, held []FollowupCandidate) []strin
 	return []string{fmt.Sprintf("queued the %s the bound held back in the %s, to file when the open count falls", findingsPhrase(len(held)), ReviewsFileName)}
 }
 
-// queuedCandidates is a queue line's findings as the feed files them: the
-// behavior minors om raised that file a bead at all, that FollowupSkip keeps
-// and that no bead already carries (gt-3arxj, gt-3v8jno). A finding of any other
-// class is dropped here too, so an old queue line never files one (gt-u643bb,
-// gt-wjtfzj).
+// queuedCandidates is a queue line's findings the feed files: behavior minors
+// no bead already carries (gt-3arxj, gt-3v8jno, gt-u643bb, gt-wjtfzj).
 //
 // base is this landing's base: each finding the queue would file is marked with
 // the short commits that touched its file in the queue line's landing..base, so
 // a body says the file changed since the landing (gt-vn8dhf).
-func (l *Lander) queuedCandidates(q QueuedFollowup, base string, existing []ExistingFollowup, skips *followupSkips) []FollowupCandidate {
+func (l *Lander) queuedCandidates(q QueuedFollowup, base string, existing []ExistingFollowup) []FollowupCandidate {
 	// The queue line keeps the landing's bead and rig, not its branch or head.
 	filed := followupFindings(queuedFindings(q.Findings))
-	cands := l.skippedCandidates(Work{BeadID: q.Bead, Rig: q.Rig}, followupCandidates(filed), skips)
+	cands := followupCandidates(filed)
 	var fresh []FollowupCandidate
 	for _, c := range cands {
 		if Decide(c, existing, 0).Action == DedupeComment {
 			continue
 		}
-		// The mark is set after the skip hook and the decision, so neither reads
-		// it and the answer it caches is keyed without it (gt-vn8dhf).
+		// The mark is set after the decision, so the decision never reads it.
 		c.Touched = l.pathTouched(q.Landed, base, c.Path)
 		fresh = append(fresh, c)
 	}

@@ -126,7 +126,7 @@ The landing worker opens a pull request from `land/<bead>` to `main` and merges 
 
 ### Rejection
 
-The landing worker writes a rejection on the bead with the findings. For a polecat's landing the daemon ends the rejected seat's held sandbox and releases its claim. A crew or overseer submission keeps its bead and hears of it from a `rejected:<bead>` attention item. The bead goes back for rework. A bead rejected twice raises a *rejected twice* item in the attention queue. The overseer decides what the seat does next. A landing refused `land.MaxReworkAttempts` times for one kind of reason is escalated instead of reworked again. The overseer takes the bead over. The minor findings of an approved landing become follow-up beads labeled `om-followup`, unless the skip policy drops them. The queue for a note the bead write could not take, the follow-up bundling and the skip policy are in [the rejection record](#a-rejection).
+The landing worker writes a rejection on the bead with the findings. For a polecat's landing the daemon ends the rejected seat's held sandbox and releases its claim. A crew or overseer submission keeps its bead and hears of it from a `rejected:<bead>` attention item. The bead goes back for rework. A bead rejected twice raises a *rejected twice* item in the attention queue. The overseer decides what the seat does next. A landing refused `land.MaxReworkAttempts` times for one kind of reason is escalated instead of reworked again. The overseer takes the bead over. The minor findings of an approved landing become follow-up beads labeled `om-followup`. The queue for a note the bead write could not take and the follow-up bundling are in [the rejection record](#a-rejection).
 
 ### Post-land
 
@@ -168,13 +168,6 @@ bead takes more findings while it is open. The feed
 de-duplicates against earlier beads. It pauses while the open count is at
 `merge_queue.followup_backpressure` (40 by default). A follow-up's own landing
 files none.
-
-Before a minor finding becomes a bead it meets the skip policy. A finding whose
-title names a comment that the lessons table classes as a comment claim is
-skipped as `doc-nit`. So is a finding whose title asks for a typo, spelling,
-grammar or wording fix. One under `.forgejo/workflows/` is skipped as
-`protected-path`, because an agent push may not change a workflow file. The feed
-logs each skip and its reason.
 
 ## What protects the workflow files
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -170,6 +171,32 @@ func TestFollowupFeedHasNoFloorOrCap(t *testing.T) {
 			f.run()
 			if len(f.fake.created) != tc.want {
 				t.Fatalf("filed %d beads at score %.2f, want %d", len(f.fake.created), tc.score, tc.want)
+			}
+		})
+	}
+}
+
+// TestFollowupEveryBehaviorMinorReachesBundling: the class rule alone decides,
+// so a doc-nit, comment-form, workflow-path or held-out-class behavior minor
+// reaches the bundling step; a skip hook still on the lander would drop them.
+func TestFollowupEveryBehaviorMinorReachesBundling(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, path, title, detail string }{
+		{"doc nit", "internal/land/note.go", "comment wording", ""},
+		{"comment form", "internal/land/note.go", "comment restates the loop", "the comment describes a loop the caller no longer runs"},
+		{"workflow path", ".forgejo/workflows/gate.yml", "swap the nil check", ""},
+		{"held-out class", "internal/land/note.go", "the doc says the policy is off by default", "the parser reads it as on, so the sentence is no longer true"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFollowupFixture(t, 0.9, []Finding{{ID: "f1", Severity: "minor", Path: tc.path, Line: 10, Title: tc.title, Detail: tc.detail, Class: FindingClassBehaviour}})
+			// A skip hook on main dropped these findings; if the lander still
+			// carries the field, wire a skip-everything hook so the row fails there.
+			if hook := reflect.ValueOf(f.lander).Elem().FieldByName("FollowupSkip"); hook.IsValid() {
+				hook.Set(reflect.ValueOf(func(Work, FollowupCandidate) string { return "skipped" }))
+			}
+			if log := f.run(); len(f.fake.created) != 1 {
+				t.Fatalf("behavior minor filed %d beads, want one:\n%s", len(f.fake.created), log)
 			}
 		})
 	}

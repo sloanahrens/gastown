@@ -853,7 +853,6 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 		lander.Followups = followupBeads{client: bd}
 		lander.FollowupBackpressure = rigFollowupBackpressure(rigPath)
 		lander.FollowupBudgetPercent = budget
-		applyFollowupPolicy(lander)
 		// The backpressure holds findings back silently otherwise, so the day
 		// it does, the loss reaches a human as a low attention item (gt-4ty22).
 		lander.FollowupAlert = d.followupBackpressureAlert(rigName)

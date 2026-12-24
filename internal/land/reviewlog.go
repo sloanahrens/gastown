@@ -121,8 +121,6 @@ type ReviewRecord struct {
 	// is a line about the feed's own work rather than a verdict, so the readers
 	// that count verdicts skip it (gt-3arxj).
 	Queue *FollowupQueue `json:"followup_queue,omitempty"`
-	// Skips is set on a skips line: an audit of what the skip policy dropped (gt-plcst6).
-	Skips *FollowupSkips `json:"followup_skips,omitempty"`
 	// Bar is the review threshold in the reviewed tree's .om.json, 0 when the
 	// tree names none.
 	Bar float64   `json:"bar"`
@@ -144,8 +142,9 @@ type ReviewFindingText struct {
 }
 
 // IsQueueLine reports whether raw is a bookkeeping line rather than a verdict:
-// a queue line (followup_queue, gt-3arxj) or a skips line (followup_skips, what
-// the skip policy dropped, gt-plcst6). Every reader decides here, so none drifts.
+// a queue line (followup_queue, gt-3arxj) or an old skips line (followup_skips,
+// gt-plcst6), kept readable after the skip policy was deleted (gt-wjcj00).
+// Every reader decides here, so none drifts.
 //
 // A null payload names neither line: it carries no findings, and the readers
 // that decode the record read it the same way. The loaders therefore report such
@@ -409,27 +408,6 @@ type QueuedFollowup struct {
 	Findings []ReviewFindingText
 }
 
-// FollowupSkipped is one dropped finding: class, file, reason and fingerprint, no title or claim (gt-plcst6).
-type FollowupSkipped struct {
-	Class       string `json:"class,omitempty"`
-	File        string `json:"file,omitempty"`
-	Reason      string `json:"reason,omitempty"`
-	Fingerprint string `json:"fingerprint,omitempty"`
-}
-
-// FollowupSkips is a skips line's payload (gt-plcst6).
-type FollowupSkips struct {
-	Findings []FollowupSkipped `json:"findings"`
-}
-
-// FollowupSkipsRecord is one skips line as AppendSkips writes it (gt-plcst6).
-type FollowupSkipsRecord struct {
-	BeadID   string
-	Rig      string
-	At       time.Time
-	Findings []FollowupSkipped
-}
-
 // IsRejection reports whether the landing refused the work on this verdict:
 // om asked for changes, or the worker turned an approval away on its findings.
 func (r ReviewRecord) IsRejection() bool {
@@ -502,21 +480,6 @@ func (f *ReviewsFile) AppendQueue(q QueuedFollowup) error {
 	return nil
 }
 
-// AppendSkips appends one skips line (gt-plcst6), refusing a line past the log's bound.
-func (f *ReviewsFile) AppendSkips(rec FollowupSkipsRecord) error {
-	line, err := json.Marshal(ReviewRecord{BeadID: rec.BeadID, Rig: rec.Rig, At: rec.At,
-		Skips: &FollowupSkips{Findings: rec.Findings}})
-	if err == nil && len(line)+1 > maxReviewLineBytes {
-		err = fmt.Errorf("skips record for %s past the %d-byte line bound", rec.BeadID, maxReviewLineBytes)
-	}
-	if err != nil {
-		return err
-	}
-	reviewsMu.Lock()
-	defer reviewsMu.Unlock()
-	return appendJSONLine(f.Path, append(line, '\n'), nil)
-}
-
 // queueChunks splits a landing's held findings into the lines the queue keeps:
 // as many findings as fit under maxReviewLineBytes, at most
 // maxQueueLineFindings of them, with each claim bounded first.
@@ -541,52 +504,6 @@ func queueChunks(q QueuedFollowup) [][]ReviewFindingText {
 		chunks = append(chunks, cur)
 	}
 	return chunks
-}
-
-// AppendSkipsChunked appends a pass's skipped findings as one skips line per chunk
-// of findings that fits under three quarters of maxReviewLineBytes, in order: a
-// line past the bound is one every reader skips unseen. A finding that alone does
-// not fit is an error, returned before any chunk is written (gt-p1tafj).
-func (f *ReviewsFile) AppendSkipsChunked(rec FollowupSkipsRecord) error {
-	chunks, err := skipChunks(rec.Findings, maxReviewLineBytes)
-	if err != nil {
-		return err
-	}
-	for _, chunk := range chunks {
-		part := rec
-		part.Findings = chunk
-		if err := f.AppendSkips(part); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// skipChunks cuts findings into chunks that each fit under three quarters of limit,
-// the margin queueChunks keeps for the line's other fields. The loop is bounded by
-// the number of findings.
-func skipChunks(findings []FollowupSkipped, limit int) ([][]FollowupSkipped, error) {
-	room := limit - limit/4
-	var chunks [][]FollowupSkipped
-	var cur []FollowupSkipped
-	size := 0
-	for _, s := range findings {
-		raw, _ := json.Marshal(s) // four strings: it cannot fail
-		n := len(raw) + 1
-		if n > room {
-			return nil, fmt.Errorf("a skipped finding does not fit a review line: %s is %d bytes against %d", s.Fingerprint, n, room)
-		}
-		if len(cur) > 0 && size+n > room {
-			chunks = append(chunks, cur)
-			cur, size = nil, 0
-		}
-		cur = append(cur, s)
-		size += n
-	}
-	if len(cur) > 0 {
-		chunks = append(chunks, cur)
-	}
-	return chunks, nil
 }
 
 // Queued returns the queue lines, oldest first. A torn or unparsable line is
@@ -695,44 +612,6 @@ func (f *ReviewsFile) Since(t time.Time) ([]ReviewRecord, error) {
 		return nil, fmt.Errorf("reading reviews file %s: %w", f.Path, err)
 	}
 	return recs, nil
-}
-
-// SkipCounts counts the findings the skip policy dropped at or after since, keyed
-// reason/class, each fingerprint once per bead (gt-aknjq7). A line it cannot parse
-// is counted in no key and does not fail the read, as Queued reads one; a finding
-// with no fingerprint is counted as it comes, and a nil file is an error naming it. A
-// skips line past the line cap is not counted, as Queued does not count one.
-func (f *ReviewsFile) SkipCounts(since time.Time) (map[string]int, error) {
-	if f == nil {
-		return nil, errors.New("reviews file is nil, so SkipCounts cannot count the skipped findings")
-	}
-	fh, err := os.Open(f.Path)
-	if errors.Is(err, os.ErrNotExist) {
-		return map[string]int{}, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("opening reviews file: %w", err)
-	}
-	defer func() { _ = fh.Close() }()
-	counts, seen := map[string]int{}, map[string]bool{}
-	_, err = ScanReviewLines(fh, func(raw []byte) {
-		var rec ReviewRecord
-		if json.Unmarshal(raw, &rec) != nil || rec.Skips == nil || rec.At.Before(since) {
-			return
-		}
-		for _, s := range rec.Skips.Findings {
-			key := rec.BeadID + "\x00" + s.Fingerprint
-			if s.Fingerprint != "" && seen[key] {
-				continue
-			}
-			seen[key] = true
-			counts[s.Reason+"/"+s.Class]++
-		}
-	})
-	if err != nil {
-		return nil, fmt.Errorf("reading reviews file %s: %w", f.Path, err)
-	}
-	return counts, nil
 }
 
 // CompactResult is what one compaction did.

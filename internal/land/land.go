@@ -217,22 +217,6 @@ type Lander struct {
 	// lander holds no state between landings, so how often the loss reaches a
 	// human is the sink's own business (gt-4ty22). Nil reports nothing.
 	FollowupAlert func(message string)
-	// FollowupSkip, when set, is asked about every minor finding the feed is
-	// about to file; a non-empty reason drops it before the de-duplication
-	// decision, the queue and the bead body, and the feed logs the reasons
-	// once (gt-3v8jno). A landing's own finding is asked with the landing's
-	// whole Work; a finding read back from a queue line is asked with only
-	// its BeadID and Rig, because the queue keeps no branch or head
-	// (gt-u7qgi0). It is asked again for a held finding on each later pass and
-	// must be pure: the same Work and candidate give the same answer on every
-	// call. It runs in the feed path: keep it cheap and free of state. Nil skips
-	// nothing.
-	FollowupSkip func(w Work, c FollowupCandidate) string
-	// FollowupClass names the class of a finding the skip hook dropped, for the
-	// skips audit line. Nil gives the empty class (the daemon sets it in a later
-	// bead). It is called once per skipped finding of a pass and must be safe to
-	// call from the feed goroutine, which has no recover of its own (gt-xwdiiy).
-	FollowupClass func(c FollowupCandidate) string
 	// PathTouched, when set, is asked about every fresh finding the feed reads
 	// back from a queue line: it returns the short commits that touched the
 	// finding's file in landed..base, where landed is the commit the queue
