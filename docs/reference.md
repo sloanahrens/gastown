@@ -2013,8 +2013,6 @@ root. The adapter implements:
 - `Parse(raw) (Item, error)`: one log line as an `Item` (id, time, model, the
   answers keyed by question id, and any adapter refs it needs to label). An
   error skips the line and counts it in `lines_skipped`.
-- `ParseLines(raw) ([]Item, error)`, for an adapter whose line answers more than
-  one item. The scorecard reads such a line through it in place of `Parse`.
 - `Label(ctx, item) (Labeling, error)`: the item's labels, whether it is labeled
   at all, the rule that set them, and their source when an adapter draws labels
   from more than one. An unlabeled item counts as logged but not
