@@ -1,10 +1,15 @@
 package store
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"slices"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/steveyegge/gastown/tracker/api"
 )
@@ -62,6 +67,64 @@ func TestUpdateAcceptanceGuard(t *testing.T) {
 		if tc.refused != errors.Is(err, api.ErrGuardFailed) || (!tc.refused && err != nil) {
 			t.Errorf("%s: acceptanceGuard = %v, want refused=%v", tc.name, err, tc.refused)
 		}
+	}
+}
+
+// TestUpdateMayRewriteDescription: a seat-scope polecat may not change a description; unchanged, absent, crew, proxy and admin pass.
+func TestUpdateMayRewriteDescription(t *testing.T) {
+	t.Parallel() // unit tier: pure
+	str := func(s string) *string { return &s }
+	for _, tc := range []struct {
+		name    string
+		next    *string
+		current string
+		actor   string
+		scope   api.Scope
+		want    bool
+	}{
+		{"a polecat seat changing the description", str("after"), "before", "gastown/polecats/furiosa", api.ScopeSeat, false},
+		{"a polecat seat sending the unchanged description", str("before"), "before", "gastown/polecats/furiosa", api.ScopeSeat, true},
+		{"a patch with no description", nil, "before", "gastown/polecats/furiosa", api.ScopeSeat, true},
+		{"a crew seat changing the description", str("after"), "before", "town/crew/seagull", api.ScopeSeat, true},
+		{"a proxy changing the description", str("after"), "before", "gastown/polecats/furiosa", api.ScopeProxy, true},
+		{"an admin changing the description", str("after"), "before", "gastown/polecats/furiosa", api.ScopeAdmin, true},
+	} {
+		if got := mayRewriteDescription(tc.next, tc.current, tc.actor, tc.scope); got != tc.want {
+			t.Errorf("%s: mayRewriteDescription = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// guardTx serves the row lockIssue reads; a write fails the test, and the nil pgx.Tx panics on any other statement.
+type guardTx struct {
+	pgx.Tx
+	t *testing.T
+}
+
+func (g *guardTx) QueryRow(context.Context, string, ...any) pgx.Row { return g }
+func (g *guardTx) Scan(dest ...any) error {
+	*dest[0].(*string), *dest[1].(*string) = "title", "before"
+	*dest[2].(*string), *dest[3].(*string), *dest[5].(*string) = "", "", ""
+	*dest[4].(*string) = "open"
+	*dest[6].(*int), *dest[7].(*bool) = 0, false
+	*dest[8].(**time.Time) = nil
+	*dest[9].(*[]byte) = []byte("{}")
+	return nil
+}
+func (g *guardTx) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	g.t.Fatal("updateInTx wrote before the guard refusal")
+	return pgconn.CommandTag{}, nil
+}
+
+// updateInTx refuses a polecat seat's description change from the context actor, not patch.Actor, before any write.
+func TestUpdateRefusesPolecatDescriptionBeforeWriting(t *testing.T) {
+	t.Parallel() // unit tier: no database
+	after := "after"
+	ctx := api.WithIdentity(context.Background(), api.Identity{Actor: "gastown/polecats/furiosa", Scope: api.ScopeSeat})
+	tx := &guardTx{t: t}
+	err := updateInTx(ctx, tx, "gt-a", api.UpdatePatch{Description: &after, Actor: "town/crew/seagull"}, api.Guard{})
+	if !errors.Is(err, api.ErrGuardFailed) {
+		t.Errorf("updateInTx = %v, want api.ErrGuardFailed", err)
 	}
 }
 
