@@ -467,6 +467,32 @@ func TestConstraintFilePaths(t *testing.T) {
 	}
 }
 
+// A mapping key in a closed yaml fence is a label, not a repo file; the same
+// key elsewhere, or in a fence that is not yaml or never closes, is still read
+// (gt-84vs56).
+func TestConstraintFilePathsYAMLKeys(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, body string
+		want       []string
+	}{
+		{"a mapping key in a yaml fence is not a path", "```yaml\nexample.io/meta.name: kube-system\n```\n", nil},
+		{"a path as a value in a yaml fence is still read", "```yaml\nfile: internal/cmd/spec.go\n```\n", []string{"internal/cmd/spec.go"}},
+		{"the same key in prose is still read", "Keep example.io/meta.name: kube-system out of it.", []string{"example.io/meta.name"}},
+		{"the same key in a fence with no info string is still read", "```\nexample.io/meta.name: kube-system\n```\n", []string{"example.io/meta.name"}},
+		{"the same key after a yaml fence that never closes is still read", "```yaml\nexample.io/meta.name: kube-system\n", []string{"example.io/meta.name"}},
+		{"a yml fence holds mapping keys too", "```yml\nexample.io/meta.name: kube-system\n```\n", nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got, want := strings.Join(constraintFilePaths(tc.body), ","), strings.Join(tc.want, ","); got != want {
+				t.Errorf("constraintFilePaths(%q) = %q, want %q", tc.body, got, want)
+			}
+		})
+	}
+}
+
 // The display lint asks the shape alone: a caller with no inventory — the
 // dashboard's queue badge, the sweep's reshape — reads a file-naming bead as
 // shape-clean, which is why the dispatcher asks Lint instead (gt-7t1im).
