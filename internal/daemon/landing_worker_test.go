@@ -578,32 +578,33 @@ func TestRigFollowupsEnabledReadsRigSettingsOnly(t *testing.T) {
 	}
 	t.Run("no settings file", func(t *testing.T) {
 		t.Parallel()
-		if rigFollowupsEnabled(t.TempDir()) {
-			t.Fatal("the feed is on with no settings file")
+		on, err := rigFollowupsEnabled(t.TempDir())
+		if err != nil || on {
+			t.Fatal("the feed is on, or unreadable, with no settings file")
 		}
 	})
 	t.Run("settings without a landing block", func(t *testing.T) {
 		t.Parallel()
 		rigPath := t.TempDir()
 		write(t, rigPath, `{"type":"rig-settings","version":1,"merge_queue":{"post_land_command":"make test-slow"}}`)
-		if rigFollowupsEnabled(rigPath) {
-			t.Fatal("the feed is on without a landing block")
+		if on, err := rigFollowupsEnabled(rigPath); err != nil || on {
+			t.Fatal("the feed is on, or unreadable, without a landing block")
 		}
 	})
 	t.Run("an empty landing block", func(t *testing.T) {
 		t.Parallel()
 		rigPath := t.TempDir()
 		write(t, rigPath, `{"type":"rig-settings","version":1,"landing":{}}`)
-		if rigFollowupsEnabled(rigPath) {
-			t.Fatal("the feed is on with landing.followups unset")
+		if on, err := rigFollowupsEnabled(rigPath); err != nil || on {
+			t.Fatal("the feed is on, or unreadable, with landing.followups unset")
 		}
 	})
 	t.Run("landing.followups true", func(t *testing.T) {
 		t.Parallel()
 		rigPath := t.TempDir()
 		write(t, rigPath, `{"type":"rig-settings","version":1,"landing":{"followups":true}}`)
-		if !rigFollowupsEnabled(rigPath) {
-			t.Fatal("the feed is off with landing.followups true")
+		if on, err := rigFollowupsEnabled(rigPath); err != nil || !on {
+			t.Fatal("the feed is off, or unreadable, with landing.followups true")
 		}
 	})
 }
@@ -739,6 +740,71 @@ func TestNewRigLandingWorker_WiresTheFollowupBudget(t *testing.T) {
 				t.Errorf("escalation reason %q does not name %s", esc[0].Escalation.Reason, settingsPath)
 			}
 		})
+	}
+}
+
+// followupSwitchWorker starts the gastown rig's landing worker over a settings
+// file holding settings, and returns the town root and the worker's Lander.
+func followupSwitchWorker(t *testing.T, settings string) (string, *land.Lander) {
+	t.Helper()
+	townRoot := t.TempDir()
+	promoteRigConfig(t, townRoot, "gastown", filepath.Join(t.TempDir(), "promote-gastown.key"))
+	writeRigsJSON(t, townRoot, []string{"gastown"})
+	writeRigSettingsFile(t, townRoot, "gastown", settings)
+	w, err := newForgejoPromoteDaemon(t, townRoot, "").newRigLandingWorker("gastown")
+	if err != nil {
+		t.Fatalf("newRigLandingWorker: %v", err)
+	}
+	lander, ok := w.Lander.(*land.Lander)
+	if !ok {
+		t.Fatalf("worker Lander = %T, want *land.Lander", w.Lander)
+	}
+	return townRoot, lander
+}
+
+// TestNewRigLandingWorker_WiresTheFollowupSwitch: a worker started with
+// landing.followups off is still wired, and its switch rereads the settings,
+// so a change takes effect at the next landing with no restart (gt-s01pn).
+func TestNewRigLandingWorker_WiresTheFollowupSwitch(t *testing.T) {
+	t.Parallel()
+	const off = `{"type":"rig-settings","version":1,"landing":{"followups":false}}`
+	const on = `{"type":"rig-settings","version":1,"landing":{"followups":true}}`
+	townRoot, lander := followupSwitchWorker(t, off)
+	if lander.Followups == nil || lander.FollowupSwitch == nil {
+		t.Fatal("the feed is unwired with landing.followups off at start; a later change could not reach it")
+	}
+	for _, step := range []struct {
+		settings string
+		want     bool
+	}{{on, true}, {off, false}} {
+		writeRigSettingsFile(t, townRoot, "gastown", step.settings)
+		if got, err := lander.FollowupSwitch(); err != nil || got != step.want {
+			t.Errorf("FollowupSwitch() = %v, %v; want %v, nil", got, err, step.want)
+		}
+	}
+}
+
+// TestRigFollowupSwitchFailedReadKeepsLastValue: a failed read returns the last
+// value read with its error, so an off feed never turns on because a settings
+// file did not load (gt-s01pn).
+func TestRigFollowupSwitchFailedReadKeepsLastValue(t *testing.T) {
+	t.Parallel()
+	const off = `{"type":"rig-settings","version":1,"landing":{"followups":false}}`
+	const on = `{"type":"rig-settings","version":1,"landing":{"followups":true}}`
+	const broken = `{"type":"rig-settings","version":1,"landing":`
+	townRoot, lander := followupSwitchWorker(t, off)
+	if lander.FollowupSwitch == nil {
+		t.Fatal("the feed has no switch to read")
+	}
+	for _, step := range []struct {
+		settings string
+		want     bool
+		wantErr  bool
+	}{{off, false, false}, {broken, false, true}, {on, true, false}, {broken, true, true}, {off, false, false}} {
+		writeRigSettingsFile(t, townRoot, "gastown", step.settings)
+		if got, err := lander.FollowupSwitch(); got != step.want || (err != nil) != step.wantErr {
+			t.Errorf("FollowupSwitch() = %v, %v; want %v, error %v", got, err, step.want, step.wantErr)
+		}
 	}
 }
 

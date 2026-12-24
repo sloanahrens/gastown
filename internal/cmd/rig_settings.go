@@ -176,11 +176,11 @@ func rigSettingsSet(e rigCmdEnv, args []string) error {
 	return nil
 }
 
-// followupRestartKeys are the follow-up feed keys the daemon reads once, when
-// it builds the rig's landing worker (newRigLandingWorker). A running worker is
-// not rebuilt, so a set or unset of one takes effect at the next daemon restart.
+// followupRestartKeys are the merge_queue follow-up keys the daemon reads once,
+// when it builds the rig's landing worker (newRigLandingWorker). A running
+// worker is not rebuilt, so a set or unset of one takes effect at the next
+// daemon restart. landing.followups is read at each landing, so it has no line.
 var followupRestartKeys = map[string]bool{
-	"landing.followups":                   true,
 	"merge_queue.followup_backpressure":   true,
 	"merge_queue.followup_budget_percent": true,
 }

@@ -8,7 +8,8 @@ import (
 )
 
 // TestRigSettingsRestartNotice pins the restart line a set or unset prints for
-// the follow-up feed keys, which the daemon reads once. theme.name prints none.
+// the merge_queue follow-up keys, which the daemon reads once. landing.followups,
+// read at each landing, and theme.name print none.
 func TestRigSettingsRestartNotice(t *testing.T) {
 	t.Parallel()
 	const notice = "takes effect at the next daemon restart"
@@ -16,7 +17,7 @@ func TestRigSettingsRestartNotice(t *testing.T) {
 		keyPath, value string
 		want           bool
 	}{
-		{"landing.followups", "true", true},
+		{"landing.followups", "true", false},
 		{"merge_queue.followup_backpressure", "12", true},
 		{"merge_queue.followup_budget_percent", "25", true},
 		{"theme.name", "forest", false},
