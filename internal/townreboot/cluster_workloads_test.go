@@ -236,7 +236,7 @@ func TestRebootCheckReplicasAbsentSpec(t *testing.T) {
 
 // forwardProbeCall is the one read the forward check makes: curl prints the
 // dashboard's status code and nothing else.
-const forwardProbeCall = `curl --max-time 8 -s -o /dev/null -w %{http_code} http://127.0.0.1:8787/api/state`
+const forwardProbeCall = `curl --max-time 8 -s -o /dev/null -w %{http_code} http://127.0.0.1:8787/api/state?wait=health`
 
 // wantForwardFix is the Fix text the row carries, written out rather than read
 // from the package's constant so a changed Fix fails here.
@@ -267,25 +267,25 @@ func TestRebootCheckClusterForwardRows(t *testing.T) {
 			name:       "the dashboard answers 200",
 			out:        "200",
 			wantOK:     true,
-			wantDetail: "the dashboard answered 200 on http://127.0.0.1:8787/api/state",
+			wantDetail: "the dashboard answered 200 on http://127.0.0.1:8787/api/state?wait=health",
 		},
 		{
 			name:       "the dashboard answers 503",
 			out:        "503",
-			wantDetail: "the dashboard answered 503 on http://127.0.0.1:8787/api/state",
+			wantDetail: "the dashboard answered 503 on http://127.0.0.1:8787/api/state?wait=health",
 			wantFix:    wantForwardFix,
 		},
 		{
 			name:       "curl cannot reach the forward",
 			out:        "000",
 			err:        exitStatus(7),
-			wantDetail: "probe http://127.0.0.1:8787/api/state: exit status 7",
+			wantDetail: "probe http://127.0.0.1:8787/api/state?wait=health: exit status 7",
 			wantFix:    wantForwardFix,
 		},
 		{
 			name:       "curl times out with no answer",
 			err:        exitStatus(28),
-			wantDetail: "probe http://127.0.0.1:8787/api/state: exit status 28",
+			wantDetail: "probe http://127.0.0.1:8787/api/state?wait=health: exit status 28",
 			wantFix:    wantForwardFix,
 		},
 		{
@@ -334,7 +334,7 @@ func TestRebootCheckClusterForwardRows(t *testing.T) {
 func TestRebootCheckClusterForwardCommands(t *testing.T) {
 	t.Parallel()
 	want := []string{"curl", "--max-time", "8", "-s", "-o", "/dev/null",
-		"-w", "%{http_code}", "http://127.0.0.1:8787/api/state"}
+		"-w", "%{http_code}", "http://127.0.0.1:8787/api/state?wait=health"}
 	if got := strings.Join(want, " "); got != forwardProbeCall {
 		t.Fatalf("test fixture command = %q, want %q", got, forwardProbeCall)
 	}
@@ -405,7 +405,7 @@ func TestRebootCheckClusterOrder(t *testing.T) {
 		{"kubectl", "--context", "colima-gt-control", "-n", "gt",
 			"get", "deploy", "daemon", "dashboard", "-o", "json"},
 		{"curl", "--max-time", "8", "-s", "-o", "/dev/null",
-			"-w", "%{http_code}", "http://127.0.0.1:8787/api/state"},
+			"-w", "%{http_code}", "http://127.0.0.1:8787/api/state?wait=health"},
 	}
 	if !reflect.DeepEqual(calls, wantCalls) {
 		t.Fatalf("runner calls = %q, want only %q", calls, wantCalls)
