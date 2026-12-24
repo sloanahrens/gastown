@@ -12,7 +12,7 @@ import (
 // --no-renames --merge-base base` (a binary file's "-" counts 0) plus the line
 // count of every untracked file, or the error of the git command that failed,
 // never a partial count. Lines base deleted after the branch forked are not
-// counted as added by the branch.
+// counted as added by the branch. diff --merge-base needs git 2.30 or later.
 func (g *Git) AddedLinesSince(base string) (int, error) {
 	// --merge-base diffs from the merge base of base and HEAD, not from base's
 	// tip, so a line base deleted since the fork is not charged to the branch.
