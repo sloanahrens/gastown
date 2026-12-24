@@ -17,6 +17,7 @@ func Sources() []Source {
 		resourcesSource{},
 		placementSource{},
 		sweepSource{},
+		bdgwSource{},
 	}
 }
 
