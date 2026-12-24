@@ -707,8 +707,8 @@ func TestPreFlattenCheckCountsLogHashesNotInTheArchive(t *testing.T) {
 // TestArchiveEventsBehindQueryReadsTheLookbackWindow runs the production query text
 // (eventsBehindQuery) against an in-process MySQL engine, not a fake that
 // repeats its WHERE clause: the count with no watermark covers the whole
-// table, and the windowed read returns only rows at or after the lookback
-// start, ordered by created_at then id (gt-98eug rework).
+// table, and the windowed read selects only id and created_at of the rows at
+// or after the lookback start, in any order (gt-98eug rework).
 func TestArchiveEventsBehindQueryReadsTheLookbackWindow(t *testing.T) {
 	t.Parallel()
 	ctx, engine := newStatusArchiveEngine(t)
@@ -745,10 +745,14 @@ func TestArchiveEventsBehindQueryReadsTheLookbackWindow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("building the window query: %v", err)
 	}
+	if windowQuery != "SELECT id, created_at FROM `gt`.events WHERE created_at >= '2026-10-01 00:00:00'" {
+		t.Errorf("window query = %s; want only id and created_at", windowQuery)
+	}
 	got := statusEngineIDs(t, ctx, engine, windowQuery)
+	slices.Sort(got)
 	want := []string{"at-start", "inside-a", "inside-b"}
 	if !slices.Equal(got, want) {
-		t.Errorf("window rows = %v, want %v (the inclusive 24h lookback, created_at then id)", got, want)
+		t.Errorf("window rows = %v, want %v (the inclusive 24h lookback, in any order)", got, want)
 	}
 }
 

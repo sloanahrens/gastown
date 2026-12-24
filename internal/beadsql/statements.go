@@ -734,6 +734,23 @@ func BackupEvents(database, since string) Query {
 	return declared(text + " ORDER BY created_at, id")
 }
 
+// BackupEventIDs reads only id and created_at of database's events rows at or
+// after since, the columns eventsWatermarkColumns needs, never the old and new
+// values. It applies BackupEvents's checks and leaves the order unspecified.
+func BackupEventIDs(database, since string) Query {
+	if err := ident(database); err != nil {
+		return Query{err: err}
+	}
+	text := "SELECT id, created_at FROM `" + database + "`.events"
+	if since != "" {
+		if !TimestampLiteral(since) {
+			return Query{err: fmt.Errorf("beadsql: invalid events bound %q", since)}
+		}
+		text += " WHERE created_at >= " + quote(since)
+	}
+	return declared(text)
+}
+
 // maxEventsPage caps one page, so a read is never the whole table at once.
 const maxEventsPage = 100000
 
