@@ -221,23 +221,23 @@ func TestJevSummaryListsOffBatteriesOnce(t *testing.T) {
 	earning.BaseRate, earning.PrecisionAtBest = ptrFloat(0.5), ptrFloat(0.8)
 	sc := jevSummaryScored(now,
 		JevBattery{Name: "dedupe", Items: 0, Questions: []JevQuestion{off}},
-		JevBattery{Name: "rules", Items: 39858, ScoredAt: &now, Questions: []JevQuestion{earning}},
-		JevBattery{Name: "rules", Items: 39858, ScoredAt: &now, Questions: []JevQuestion{earning}},
+		JevBattery{Name: "sample", Items: 39858, ScoredAt: &now, Questions: []JevQuestion{earning}},
+		JevBattery{Name: "sample", Items: 39858, ScoredAt: &now, Questions: []JevQuestion{earning}},
 		JevBattery{Name: "drift", Items: 0, ScoredAt: &now, Questions: []JevQuestion{off}},
 		JevBattery{Name: "notes", Items: 0, ScoredAt: &now, Questions: []JevQuestion{off}},
 		JevBattery{Name: "landing", Failed: true},
 	)
-	sc.Disabled = []string{"dedupe", "rules"}
+	sc.Disabled = []string{"dedupe", "sample"}
 	s := BuildJevSummary(sc, nil, nil)
 	if s == nil {
 		t.Fatal("a scorecard built no summary")
 	}
 
-	if want := []string{"dedupe", "rules", "drift"}; !reflect.DeepEqual(s.Off, want) {
+	if want := []string{"dedupe", "sample", "drift"}; !reflect.DeepEqual(s.Off, want) {
 		t.Errorf("Off = %q, want %q: each off battery once, and an empty patrol battery is not off", s.Off, want)
 	}
 	for _, e := range s.Earning {
-		if e.Battery == "rules" || e.Battery == "dedupe" {
+		if e.Battery == "sample" || e.Battery == "dedupe" {
 			t.Errorf("an off battery's question is in Earning: %+v", e)
 		}
 	}

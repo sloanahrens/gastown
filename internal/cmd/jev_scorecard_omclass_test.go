@@ -42,7 +42,7 @@ func TestJevScorecardOMClass(t *testing.T) {
 
 	var out bytes.Buffer
 	now := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
-	if err := jevScorecardWithFlags(context.Background(), &out, town, "omclass", "", now); err != nil {
+	if err := jevScorecardWithFlags(context.Background(), &out, town, "omclass", "", false, false, now); err != nil {
 		t.Fatalf("scorecard: %v", err)
 	}
 	for _, want := range []string{

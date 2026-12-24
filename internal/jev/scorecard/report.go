@@ -30,6 +30,9 @@ type Report struct {
 	// Lines is each parsed item's labeling and the rule that set it. The text
 	// report leaves it out; the JSON report names the rule for every line.
 	Lines []LineReport `json:"lines,omitempty"`
+	// LinesOmitted is set when the report leaves Lines out on purpose, as for a
+	// Bulky battery; --lines prints them.
+	LinesOmitted bool `json:"lines_omitted,omitempty"`
 }
 
 // LineReport is one parsed item's labeling: whether a rule labeled it, which

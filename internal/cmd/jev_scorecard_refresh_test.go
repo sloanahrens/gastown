@@ -369,6 +369,7 @@ func TestJevScorecardRefreshRefusesTheSingleBatteryFlags(t *testing.T) {
 	}{
 		{"battery", jevScorecardOptions{Refresh: true, Battery: "finding"}},
 		{"json", jevScorecardOptions{Refresh: true, JSON: true}},
+		{"lines", jevScorecardOptions{Refresh: true, Lines: true}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

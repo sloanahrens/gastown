@@ -49,7 +49,7 @@ func TestJevScorecardLowTail(t *testing.T) {
 
 	var out bytes.Buffer
 	now := time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
-	if err := jevScorecardWithFlags(context.Background(), &out, town, scorecard.FixtureBattery, "", now); err != nil {
+	if err := jevScorecardWithFlags(context.Background(), &out, town, scorecard.FixtureBattery, "", false, false, now); err != nil {
 		t.Fatal(err)
 	}
 
