@@ -37,4 +37,8 @@ func TestCommitsSinceCutCountsFromTheCut(t *testing.T) {
 			t.Errorf("%s: CommitsSinceCut succeeded, want an error", tt.name)
 		}
 	}
+	bare := f.Open(t.TempDir()).(*handle)
+	if _, err := bare.CommitsSinceCut("main", topic, cut); err == nil {
+		t.Error("no repository: CommitsSinceCut succeeded, want an error")
+	}
 }
