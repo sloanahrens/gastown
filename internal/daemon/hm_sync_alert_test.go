@@ -12,6 +12,10 @@ import (
 	"github.com/steveyegge/gastown/internal/hmsync"
 )
 
+// hmSyncNow is a fixed instant: every case that does not move the clock reads
+// the same time.
+var hmSyncNow = time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)
+
 // The status fixtures below are what `hm status --json` answers with, trimmed
 // to the fields the evaluator reads. They are not live captures: no test runs
 // hm.
@@ -41,49 +45,36 @@ type hmSyncClearCall struct {
 	keys   []string
 }
 
-// hmSyncHealthFakes are the patrol's clock, the run seam's answers and the
-// alert functions' record.
+// hmSyncHealthFakes are the health check's clock, the run seam's status answers
+// and the alert functions' record.
 type hmSyncHealthFakes struct {
 	now       time.Time
-	syncs     int
 	statuses  int
 	statusCmd []string
 	// statusOut and statusErr are what `hm status --json` answers.
 	statusOut []byte
 	statusErr error
-	// syncErr is what `hm sync` returns.
-	syncErr  error
-	raised   []hmSyncAlertCall
-	cleared  []hmSyncClearCall
-	raiseErr error
-	clearErr error
+	raised    []hmSyncAlertCall
+	cleared   []hmSyncClearCall
+	raiseErr  error
+	clearErr  error
 }
 
-// hmSyncHealthTestDaemon builds a daemon whose patrol runs inline on the fake
-// clock, with the run seam answering sync and status separately and the alert
-// functions recorded rather than delivered.
+// hmSyncHealthTestDaemon builds a daemon whose run seam answers status and
+// whose alert functions are recorded rather than delivered.
 func hmSyncHealthTestDaemon(t *testing.T) (*Daemon, *bytes.Buffer, *hmSyncHealthFakes) {
 	t.Helper()
 	f := &hmSyncHealthFakes{now: hmSyncNow}
 	var buf bytes.Buffer
 	d := &Daemon{
-		config:       &Config{TownRoot: t.TempDir()},
-		logger:       log.New(&buf, "", 0),
-		patrolConfig: hmSyncConfig(true, "30m", "hm"),
+		config: &Config{TownRoot: t.TempDir()},
+		logger: log.New(&buf, "", 0),
 	}
-	d.hmSync.now = func() time.Time { return f.now }
 	d.hmSync.run = func(_ context.Context, name string, args ...string) ([]byte, error) {
-		if len(args) == 2 && args[0] == hmSyncStatusArg && args[1] == hmSyncStatusJSON {
-			f.statuses++
-			f.statusCmd = append([]string{name}, args...)
-			return f.statusOut, f.statusErr
-		}
-		f.syncs++
-		return nil, f.syncErr
+		f.statuses++
+		f.statusCmd = append([]string{name}, args...)
+		return f.statusOut, f.statusErr
 	}
-	// A sync and its health check run inline: a test asserts what they did, so
-	// they must have done it by the time the call driving them returns.
-	d.hmSync.dispatch = func(fn func()) { fn() }
 	d.hmSyncAlerts.raise = func(key, source, message string) error {
 		f.raised = append(f.raised, hmSyncAlertCall{key: key, source: source, message: message})
 		return f.raiseErr
@@ -306,46 +297,6 @@ func TestHMSyncHealthClearsAnUnreadableAlertOnceTheStatusIsFresh(t *testing.T) {
 	}
 	if got := f.cleared[0]; len(got.keys) != 1 || got.keys[0] != hmsync.AlertKey {
 		t.Errorf("cleared %+v, want %q", got, hmsync.AlertKey)
-	}
-}
-
-// TestHMSyncHealthChecksAfterAFailedSync: a sync that failed is still followed
-// by the status read, and a stale town raises through it. A failure is not a
-// reason to skip the alarm.
-func TestHMSyncHealthChecksAfterAFailedSync(t *testing.T) {
-	t.Parallel()
-	d, logs, f := hmSyncHealthTestDaemon(t)
-	f.syncErr = exitErr(3)
-	f.statusOut = []byte(hmSyncHealthStale)
-
-	d.runHMSync()
-
-	if f.syncs != 1 {
-		t.Fatalf("ran %d syncs, want 1", f.syncs)
-	}
-	if f.statuses != 1 {
-		t.Fatalf("read the status %d times after a failed sync, want 1", f.statuses)
-	}
-	if len(f.raised) != 1 {
-		t.Errorf("raised %+v, want the alert a failed sync makes likelier", f.raised)
-	}
-	if got := logs.String(); !strings.Contains(got, "exit 3") {
-		t.Errorf("log = %q, want the failed sync's summary line as well", got)
-	}
-}
-
-// TestHMSyncHealthReadsTheConfiguredCommand: the status read uses the town's
-// hm command, not a name of its own.
-func TestHMSyncHealthReadsTheConfiguredCommand(t *testing.T) {
-	t.Parallel()
-	d, _, f := hmSyncHealthTestDaemon(t)
-	d.patrolConfig = hmSyncConfig(true, "30m", "/opt/hm/bin/hm")
-	f.statusOut = []byte(hmSyncHealthFresh)
-
-	d.runHMSync()
-
-	if got, want := strings.Join(f.statusCmd, " "), "/opt/hm/bin/hm status --json"; got != want {
-		t.Errorf("status command = %q, want %q", got, want)
 	}
 }
 

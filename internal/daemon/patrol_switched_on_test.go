@@ -24,11 +24,11 @@ func TestPatrolsSwitchedOn(t *testing.T) {
 		{"on to off", &DaemonPatrolConfig{Patrols: on}, off, nil},
 		{"off to off", off, off, nil},
 		{"nil old with the patrol on", nil, &DaemonPatrolConfig{Patrols: on}, []string{"deepseek_balance"}},
-		// Struct order is hm_sync then cloud_check; the result is sorted.
+		// Struct order is disk_maintenance then cloud_check; the result is sorted.
 		{"two patrols sorted", off, &DaemonPatrolConfig{Patrols: &PatrolsConfig{
-			HMSync:     &HMSyncConfig{Enabled: true},
-			CloudCheck: &config.CloudCheckConfig{Enabled: true},
-		}}, []string{"cloud_check", "hm_sync"}},
+			DiskMaintenance: &DiskMaintenanceConfig{Enabled: true},
+			CloudCheck:      &config.CloudCheckConfig{Enabled: true},
+		}}, []string{"cloud_check", "disk_maintenance"}},
 	}
 	for _, tt := range tests {
 		if got := patrolsSwitchedOn(tt.old, tt.now); !slices.Equal(got, tt.want) {

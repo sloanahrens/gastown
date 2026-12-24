@@ -344,14 +344,6 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		}
 		return config.Patrols.DiskMaintenance.Enabled
 	}
-	// hm_sync is opt-in: it runs a program on a timer, so only an explicit
-	// enabled:true turns it on (gt-z6qre.15).
-	if patrol == "hm_sync" {
-		if config == nil || config.Patrols == nil || config.Patrols.HMSync == nil {
-			return false
-		}
-		return config.Patrols.HMSync.Enabled
-	}
 	// cloud_check is opt-in for the same reason: it runs a program on a timer,
 	// so only an explicit enabled:true turns it on (gt-c57pax).
 	if patrol == "cloud_check" {

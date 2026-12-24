@@ -104,10 +104,10 @@ func overseerRecorderDaemon(t *testing.T, enabled bool, clock clockwork.Clock) *
 	}
 }
 
-// TestPatrolLastRunRecordersOverseerReportAndHMSync pins gt-x5dwpe: one run of
-// each patrol leaves its entry in patrol_last_run.json, so gt jobs reads the
-// row as run-at-last instead of never_run; a disabled patrol records none.
-func TestPatrolLastRunRecordersOverseerReportAndHMSync(t *testing.T) {
+// TestPatrolLastRunRecordersOverseerReport pins gt-x5dwpe: one run of the
+// patrol leaves its entry in patrol_last_run.json, so gt jobs reads the row as
+// run-at-last instead of never_run; a disabled patrol records none.
+func TestPatrolLastRunRecordersOverseerReport(t *testing.T) {
 	t.Parallel()
 
 	t.Run("an overseer_report run records a run", func(t *testing.T) {
@@ -143,46 +143,6 @@ func TestPatrolLastRunRecordersOverseerReportAndHMSync(t *testing.T) {
 			t.Fatalf("ReadPatrolLastRuns: %v", err)
 		}
 		if got, ok := runs["overseer_report"]; ok {
-			t.Errorf("a disabled patrol recorded a run at %v; it made no run", got)
-		}
-	})
-
-	t.Run("an hm_sync pass records a run", func(t *testing.T) {
-		t.Parallel()
-		d, _, f := hmSyncTestDaemon(t, hmSyncConfig(true, "", ""))
-
-		d.runHMSync()
-
-		if len(f.calls) != 1 {
-			t.Fatalf("ran %v, want one sync before the record proves anything", f.calls)
-		}
-		runs, err := ReadPatrolLastRuns(d.config.TownRoot)
-		if err != nil {
-			t.Fatalf("ReadPatrolLastRuns: %v", err)
-		}
-		got, ok := runs["hm_sync"]
-		if !ok {
-			t.Fatal("hm_sync recorded no run; gt jobs reads it as never_run")
-		}
-		if !got.Equal(hmSyncNow) {
-			t.Errorf("hm_sync last run = %v, want the pass's completion on its clock (%v)", got, hmSyncNow)
-		}
-	})
-
-	t.Run("a disabled hm_sync records no run", func(t *testing.T) {
-		t.Parallel()
-		d, _, f := hmSyncTestDaemon(t, hmSyncConfig(false, "", ""))
-
-		d.runHMSync()
-
-		if len(f.calls) != 0 {
-			t.Fatalf("ran %v with the patrol off, so this row proves nothing", f.calls)
-		}
-		runs, err := ReadPatrolLastRuns(d.config.TownRoot)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			t.Fatalf("ReadPatrolLastRuns: %v", err)
-		}
-		if got, ok := runs["hm_sync"]; ok {
 			t.Errorf("a disabled patrol recorded a run at %v; it made no run", got)
 		}
 	})
