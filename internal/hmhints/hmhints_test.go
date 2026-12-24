@@ -182,6 +182,43 @@ func TestQueryRejectsANonPositiveLimit(t *testing.T) {
 	}
 }
 
+// TestCallerEnv covers CallerEnv's rule: HM_CALLER is added when the
+// environment has none or an empty one, and a non-empty one is kept. The
+// prefix row shows a different name does not count as set.
+func TestCallerEnv(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		in   []string
+		want []string
+	}{
+		{"nil", nil, []string{"HM_CALLER=gt"}},
+		{"absent", []string{"PATH=/bin"}, []string{"PATH=/bin", "HM_CALLER=gt"}},
+		{"empty", []string{"HM_CALLER=", "PATH=/bin"}, []string{"PATH=/bin", "HM_CALLER=gt"}},
+		{"non-empty kept", []string{"HM_CALLER=jev", "PATH=/bin"}, []string{"HM_CALLER=jev", "PATH=/bin"}},
+		{"prefix only", []string{"HM_CALLER_EXTRA=x"}, []string{"HM_CALLER_EXTRA=x", "HM_CALLER=gt"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := CallerEnv(tt.in, "gt"); !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("CallerEnv row %q = %q, want %q", tt.name, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestCallerEnvLeavesInputAlone: the caller's slice is not written to, so the
+// os.Environ copy handed in stays as it was read.
+func TestCallerEnvLeavesInputAlone(t *testing.T) {
+	t.Parallel()
+	in := []string{"HM_CALLER=", "PATH=/bin"}
+	CallerEnv(in, "gt")
+	if want := []string{"HM_CALLER=", "PATH=/bin"}; !reflect.DeepEqual(in, want) {
+		t.Fatalf("CallerEnv changed its input slice to %q, want %q", in, want)
+	}
+}
+
 func TestExecRunnerRejectsEmptyArgv(t *testing.T) {
 	t.Parallel()
 	if _, err := ExecRunner(context.Background(), nil); err == nil {

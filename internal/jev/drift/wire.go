@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/hmhints"
 	"github.com/steveyegge/gastown/internal/jev"
 	"github.com/steveyegge/gastown/internal/jev/battery"
 	"github.com/steveyegge/gastown/internal/jev/submission"
@@ -197,6 +199,7 @@ func (hmRanker) Closest(ctx context.Context, patch string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, hmTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "hm", "context", "--diff", "-", "--json")
+	cmd.Env = hmhints.CallerEnv(os.Environ(), "gt-jev-drift")
 	cmd.Stdin = strings.NewReader(patch)
 	out, err := cmd.Output()
 	if err != nil {

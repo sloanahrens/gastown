@@ -125,6 +125,7 @@ These runners are in the daemon's closure. Each runs the program its caller pass
 - `internal/daemon/rebuild_hm.go` `Daemon.rebuildHMBuiltSHA`
 - `internal/doltserver/doltserver.go` `NewSQLServerCommand`
 - `internal/exectax/exectax.go` `runFile`
+- `internal/hmhints/hmhints.go` `ExecRunner` — runs the program its caller passes (`Query` passes hm); never docker
 - `internal/imagebuild/supervisor.go` `realSystem`
 - `internal/installer/contract.go` `Contract.exec`
 - `internal/installer/execute.go` `RealExecute`
@@ -192,7 +193,6 @@ These unresolved programs are in packages the daemon does not reach, so the daem
 - `internal/gtwrap/docker.go` `OSShell.AttachStreams`
 - `internal/gtwrap/docker.go` `OSShell.Capture`
 - `internal/gtwrap/native.go` `OSProcess.Run`
-- `internal/hmhints/hmhints.go` `ExecRunner`
 - `internal/holdclaim/holdclaim.go` `Kubectl`
 - `internal/polecat/imagectx/imagectx.go` `runArgv`
 - `internal/procutil/run.go` `Output`

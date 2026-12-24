@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"sort"
+	"strings"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -42,6 +43,29 @@ type Hit struct {
 // no process starts.
 type Runner func(ctx context.Context, argv []string) ([]byte, error)
 
+// CallerEnv returns the child environment for an hm run: env with HM_CALLER set
+// to caller, so hm's query log names who asked. A non-empty HM_CALLER already
+// in env is kept; an empty one is replaced. env itself is not modified.
+func CallerEnv(env []string, caller string) []string {
+	out := make([]string, 0, len(env)+1)
+	held := false
+	for _, kv := range env {
+		name, value, _ := strings.Cut(kv, "=")
+		if name == "HM_CALLER" {
+			if value != "" {
+				held = true
+			} else {
+				continue
+			}
+		}
+		out = append(out, kv)
+	}
+	if !held {
+		out = append(out, "HM_CALLER="+caller)
+	}
+	return out
+}
+
 // maxOutputBytes bounds what ExecRunner reads from hm. A runaway hm must not
 // grow the caller's memory, so an answer past the bound is an error and never
 // a truncated hit list.
@@ -67,6 +91,7 @@ func ExecRunner(ctx context.Context, argv []string) ([]byte, error) {
 		return nil, errors.New("hmhints: ExecRunner called with an empty argv")
 	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Env = CallerEnv(os.Environ(), "gt")
 	// Its own process group, so a deadline that kills hm also reaches a child
 	// it started that holds the output pipe. The cancel is set here rather
 	// than by util.SetProcessGroup: that helper waits out
