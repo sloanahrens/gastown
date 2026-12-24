@@ -118,6 +118,11 @@ inclusive. A night with no entry for `$DB`, or no `counts` object at all, has
 unknown counts, not zero: it cannot be checked this way, so restore a night
 that has the entry, or check the rows by hand as below.
 
+If a restored count differs from an equal before and after, or falls outside
+the two, the copy is not good. Do not use that night in section 3. Run
+`gt escalate -s high "Dolt restore check failed: $DB $NIGHT"` and check an
+older night, from step 1.
+
 Check the rows you care about are there. To recover a few rows rather than a
 whole database, read them from the scratch server before the `kill` and
 `rm -rf` lines above and write them through `bd`.
@@ -125,9 +130,15 @@ whole database, read them from the scratch server before the `kill` and
 ## 3. Replace a live database (operator only)
 
 Replacing a database under the live server loses every write since that
-night. Do it only with the operator's approval, with the town down. Collect
-diagnostics first if Dolt is misbehaving (`gt dolt status`, `gt dolt dump`;
+night. Replace a database only with a night that passed section 2. Do it only with
+the operator's approval, with the town down. Collect diagnostics first if Dolt
+is misbehaving (`gt dolt status`, `gt dolt dump`, `docker logs gt-dolt --since 1h`;
 see `~/gt/CLAUDE.md`). The `dolt backup restore` below is the Mac's own `dolt` writing into `~/gt/.dolt-data`.
+
+Run the stop and start in a Mac terminal, with `docker stop gt-dolt` and
+`docker start gt-dolt`. `gt dolt stop` and `gt dolt start` are not used: every
+`gt dolt` call from the Mac runs in the daemon pod, which has no docker socket,
+so it cannot reach the container.
 
 ```bash
 NIGHT=2026-10-01
@@ -135,7 +146,7 @@ DB=hq
 ASIDE=~/gt-backups/replaced-$(date +%Y%m%d-%H%M%S)
 
 gt dolt pause --reason "restore $DB from $NIGHT" --until 1h
-gt dolt stop
+docker stop gt-dolt
 
 # Keep the damaged copy, outside the town. Never delete it in place.
 mkdir -p "$ASIDE"
@@ -146,7 +157,7 @@ command -v dolt
 dolt version
 dolt backup restore "file://$HOME/gt-backups/dolt/$NIGHT/$DB" "$DB"
 
-gt dolt start
+docker start gt-dolt
 gt dolt status
 (cd ~/gt && bd list --limit 1 --json)  # for hq; cd to the rig's repo for a rig database
 gt dolt unpause
