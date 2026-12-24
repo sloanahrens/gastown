@@ -600,3 +600,56 @@ func TestRunawayBeadSeatStatsWithoutFlagUnchanged(t *testing.T) {
 		t.Errorf("without --by-seat the output changed:\n%s\nwant\n%s", out.String(), want)
 	}
 }
+
+// TestRunawayBeadSeatStatsMixedAgents: reviews under two seat types count a bead
+// in "(mixed)", reviews under one keep it there, no review log leaves rows
+// unchanged, and an unreadable review log returns the read error.
+func TestRunawayBeadSeatStatsMixedAgents(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	dir := landReworkStatsTownDir(t, town)
+	writeLandReworkStatsLedger(t, filepath.Join(dir, "gastown.jsonl"), []landings.Record{
+		{Bead: "gt-mix", Rig: "gastown", Agent: "sbx-flash", PolecatSecs: 600, OMRounds: 2, LandedAt: landSizeStatsNow},
+		{Bead: "gt-same", Rig: "gastown", Agent: "sbx-haiku", PolecatSecs: 1200, OMRounds: 2, LandedAt: landSizeStatsNow},
+	})
+	reviews := filepath.Join(dir, land.ReviewsFileName)
+	report := func(asJSON bool) string {
+		var out bytes.Buffer
+		if err := landSizeStatsRun(landReworkStatsTown(town), &out, landSizeStatsNow, 4, asJSON, true); err != nil {
+			t.Fatalf("the report failed: %v", err)
+		}
+		return out.String()
+	}
+	check := func(table, agent string, want ...string) {
+		for _, line := range strings.Split(table, "\n") {
+			if c := strings.Fields(line); len(c) > 0 && c[0] == agent && !slices.Equal(c[1:], want) {
+				t.Errorf("%s row = %v, want %v:\n%s", agent, c[1:], want, table)
+			}
+		}
+	}
+	noLog := report(false)
+	check(noLog, "sbx-flash", "1", "0.0%", "10.0")
+	check(noLog, "sbx-haiku", "1", "0.0%", "20.0")
+	check(noLog, "(mixed)")
+	writeLandReworkStatsReviews(t, reviews, []land.ReviewRecord{
+		{BeadID: "gt-mix", Attempt: 1, Agent: "sbx-haiku"},
+		{BeadID: "gt-mix", Attempt: 2, Agent: "sbx-flash"},
+		{BeadID: "gt-same", Attempt: 1, Agent: "sbx-haiku"},
+		{BeadID: "gt-same", Attempt: 2, Agent: "sbx-haiku"},
+		{BeadID: "gt-same", Attempt: 3},
+	})
+	reviewed := report(false)
+	check(reviewed, "(mixed)", "1", "0.0%", "10.0")
+	check(reviewed, "sbx-haiku", "1", "0.0%", "20.0")
+	check(reviewed, "sbx-flash")
+	if js := report(true); !strings.Contains(js, `"agent": "(mixed)"`) || strings.Contains(js, `"agent": "sbx-flash"`) {
+		t.Errorf("JSON rows are not (mixed) only:\n%s", js)
+	}
+	badTown := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(landReworkStatsTownDir(t, badTown), land.ReviewsFileName), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := landSizeStatsRun(landReworkStatsTown(badTown), new(bytes.Buffer), landSizeStatsNow, 4, false, true); err == nil || !strings.Contains(err.Error(), "reading the review records") {
+		t.Fatalf("error = %v, want the review read error", err)
+	}
+}

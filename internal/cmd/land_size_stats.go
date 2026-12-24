@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/landings"
 	"github.com/steveyegge/gastown/internal/metrics"
 	"github.com/steveyegge/gastown/internal/reworkstats"
@@ -24,6 +25,9 @@ var (
 
 // landSizeStatsDefaultWeeks is the window a run reports without --weeks.
 const landSizeStatsDefaultWeeks = 4
+
+// landSizeStatsMixedAgent is the seat row for a bead reviewed under more than one seat type.
+const landSizeStatsMixedAgent = "(mixed)"
 
 var landSizeStatsCmd = &cobra.Command{
 	Use:   "size-stats",
@@ -40,7 +44,7 @@ a short sample as a complete one. The count left out is printed under the
 table, along with the landings outside the window and the record lines that
 would not read, so a reader can tell a thin table from a complete one.
 
---by-seat prints one row per agent in place of the buckets.
+--by-seat prints one row per agent, with a (mixed) row for beads reviewed under more than one seat type, in place of the buckets.
 
 Reads the rig landing ledgers the other gt land commands read, keeping the
 landings in the last --weeks weeks ending with the current one, and writes no
@@ -57,7 +61,7 @@ Examples:
 func init() {
 	landSizeStatsCmd.Flags().IntVar(&landSizeStatsWeeks, "weeks", landSizeStatsDefaultWeeks, "weeks of landings to report, ending with the current one")
 	landSizeStatsCmd.Flags().BoolVar(&landSizeStatsJSON, "json", false, "print the report as JSON")
-	landSizeStatsCmd.Flags().BoolVar(&landSizeStatsBySeat, "by-seat", false, "print the seat table in place of the size buckets")
+	landSizeStatsCmd.Flags().BoolVar(&landSizeStatsBySeat, "by-seat", false, "print the seat table in place of the size buckets; a bead reviewed under two or more seat types counts in (mixed), and a seat switch that left no review (a seat that ended before om saw its work) is not detected")
 	landCmd.AddCommand(landSizeStatsCmd)
 }
 
@@ -123,6 +127,12 @@ func landSizeStatsReportFrom(findTown func() (string, error), out io.Writer, now
 // records landed in the window. weekOf names a timestamp's week; the command
 // passes metrics.WeekOf, and a test passes one that fails, to drive the refusal.
 func landSizeStatsFromTown(findTown func() (string, error), now time.Time, weeks int, weekOf func(string) (string, error)) (landSizeStatsReport, error) {
+	return landSizeStatsFromTownFor(findTown, now, weeks, weekOf, false)
+}
+
+// landSizeStatsFromTownFor is landSizeStatsFromTown; with bySeat it reads the
+// review log and moves a bead reviewed under more than one seat type to (mixed).
+func landSizeStatsFromTownFor(findTown func() (string, error), now time.Time, weeks int, weekOf func(string) (string, error), bySeat bool) (landSizeStatsReport, error) {
 	// The flag is refused before the town is resolved and its ledgers read, so
 	// a bad --weeks fails on the flag rather than on a town.
 	if weeks < 1 {
@@ -143,6 +153,27 @@ func landSizeStatsFromTown(findTown func() (string, error), now time.Time, weeks
 	kept, outside, noTime, err := landSizeStatsInWindow(recs, firstWeek, lastWeek, weekOf)
 	if err != nil {
 		return landSizeStatsReport{}, err
+	}
+	if bySeat {
+		// A missing review log reads as no reviews; a read error stops the run.
+		reviews, _, err := reworkstats.ReadReviews(land.TownReviewsFile(town).Path)
+		if err != nil {
+			return landSizeStatsReport{}, err
+		}
+		agents := map[string]map[string]bool{}
+		for _, r := range reviews {
+			if r.BeadID != "" && r.Agent != "" {
+				if agents[r.BeadID] == nil {
+					agents[r.BeadID] = map[string]bool{}
+				}
+				agents[r.BeadID][r.Agent] = true
+			}
+		}
+		for i := range kept {
+			if len(agents[kept[i].Bead]) > 1 {
+				kept[i].Agent = landSizeStatsMixedAgent
+			}
+		}
 	}
 	buckets, skipped := reworkstats.SizeStats(kept)
 	return landSizeStatsReport{
@@ -284,7 +315,7 @@ type landSeatStatsReport struct {
 // landSeatStatsReportFrom is the --by-seat form: the seat table, or with asJSON
 // the same numbers as one document, over the same town, ledgers and window.
 func landSeatStatsReportFrom(findTown func() (string, error), out io.Writer, now time.Time, weeks int, asJSON bool) error {
-	report, err := landSizeStatsFromTown(findTown, now, weeks, metrics.WeekOf)
+	report, err := landSizeStatsFromTownFor(findTown, now, weeks, metrics.WeekOf, true)
 	if err != nil {
 		return err
 	}
