@@ -7,17 +7,21 @@ import (
 	"strings"
 )
 
-// AddedLinesSince returns the number of lines the working tree adds over base:
-// the added column of `git diff --numstat --no-renames base` (a binary file's
-// "-" counts 0) plus the line count of every untracked file, or the error of
-// the git command that failed, never a partial count.
+// AddedLinesSince returns the number of lines the working tree adds over the
+// merge base of base and HEAD: the added column of `git diff --numstat
+// --no-renames --merge-base base` (a binary file's "-" counts 0) plus the line
+// count of every untracked file, or the error of the git command that failed,
+// never a partial count. Lines base deleted after the branch forked are not
+// counted as added by the branch.
 func (g *Git) AddedLinesSince(base string) (int, error) {
+	// --merge-base diffs from the merge base of base and HEAD, not from base's
+	// tip, so a line base deleted since the fork is not charged to the branch.
 	// --end-of-options makes git refuse a base that begins with "-" instead of
 	// reading it as an option: --output= would write a file, --ext-diff would
 	// run a program. The call fails, so no count comes back.
-	out, err := g.run("diff", "--numstat", "--no-renames", "--end-of-options", base)
+	out, err := g.run("diff", "--numstat", "--no-renames", "--merge-base", "--end-of-options", base)
 	if err != nil {
-		return 0, fmt.Errorf("git diff --numstat --no-renames --end-of-options %s: %w", base, err)
+		return 0, fmt.Errorf("git diff --numstat --no-renames --merge-base --end-of-options %s: %w", base, err)
 	}
 	tracked, err := sumNumstatAdded(out)
 	if err != nil {
