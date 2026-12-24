@@ -75,8 +75,9 @@ type doltGrantsCheck struct {
 	read func(ctx context.Context) (doltGrantsRead, error)
 }
 
-// run makes the check when it is due at now, and does nothing otherwise. It
-// reports a failed read through logf, once per run.
+// run makes the check when it is due at now, and does nothing otherwise. A read
+// that succeeds logs one summary line through logf; a read that fails logs its
+// failure line, once per run.
 //
 // The grants are read with the seam; a nil seam is a failed read, so the item
 // says the read is not wired. A read that fails replaces the held item, even
@@ -97,6 +98,22 @@ func (c *doltGrantsCheck) run(ctx context.Context, now time.Time, logf func(stri
 		})
 		return
 	}
+	var checked []string
+	missing := 0
+	for _, user := range []string{doltserver.GatewayUser, doltserver.GatewaySQLUser} {
+		lines, ok := grants.Grants[user]
+		if !ok {
+			continue
+		}
+		checked = append(checked, user+"@"+doltserver.GatewayAccountHost)
+		missing += len(doltserver.UngrantedDatabases(grants.Databases, lines))
+	}
+	list := strings.Join(checked, ", ")
+	if list == "" {
+		list = "none"
+	}
+	logf("dolt grants check: accounts checked %s; databases read %d; missing grants %d",
+		list, len(grants.Databases), missing)
 	text := doltGrantsMissing(grants)
 	if text == "" {
 		c.set(nil)

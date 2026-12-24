@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"testing"
 	"time"
 
@@ -194,36 +193,20 @@ func wantDoltGrantsItem(t *testing.T, check *doltGrantsCheck, want string) {
 func TestDoltGrantsCheckLog(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 23, 13, 0, 0, 0, time.UTC)
-	noAccounts := doltGrantsRead{
-		Databases: []string{"hq", "pe"},
-		Grants:    map[string][]string{},
-	}
 	tests := []struct {
 		name string
 		read doltGrantsRead
 		err  error
-		want []string
+		want string
 	}{
-		{
-			name: "clean read",
-			read: doltGrantsClean(),
-			want: []string{"dolt grants check: accounts checked bdgw@%, bdgwsql@%; databases read 2; missing grants 0"},
-		},
-		{
-			name: "read with a missing grant",
-			read: doltGrantsMissingPE(),
-			want: []string{"dolt grants check: accounts checked bdgw@%, bdgwsql@%; databases read 2; missing grants 1"},
-		},
-		{
-			name: "read with no accounts",
-			read: noAccounts,
-			want: []string{"dolt grants check: accounts checked none; databases read 2; missing grants 0"},
-		},
-		{
-			name: "failed read",
-			err:  errors.New("permission denied"),
-			want: []string{"dolt grants check: reading the grants: permission denied"},
-		},
+		{"clean read", doltGrantsClean(), nil,
+			"dolt grants check: accounts checked bdgw@%, bdgwsql@%; databases read 2; missing grants 0"},
+		{"missing grant", doltGrantsMissingPE(), nil,
+			"dolt grants check: accounts checked bdgw@%, bdgwsql@%; databases read 2; missing grants 1"},
+		{"no accounts", doltGrantsRead{Databases: []string{"hq", "pe"}, Grants: map[string][]string{}}, nil,
+			"dolt grants check: accounts checked none; databases read 2; missing grants 0"},
+		{"failed read", doltGrantsRead{}, errors.New("permission denied"),
+			"dolt grants check: reading the grants: permission denied"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -234,8 +217,8 @@ func TestDoltGrantsCheckLog(t *testing.T) {
 			check.run(context.Background(), now, func(format string, args ...any) {
 				got = append(got, fmt.Sprintf(format, args...))
 			})
-			if !slices.Equal(got, tc.want) {
-				t.Errorf("log lines = %q, want %q", got, tc.want)
+			if len(got) != 1 || got[0] != tc.want {
+				t.Errorf("log lines = %q, want [%q]", got, tc.want)
 			}
 		})
 	}
@@ -254,9 +237,9 @@ func TestDoltGrantsCheckItemHoldsMissingGrant(t *testing.T) {
 		got = append(got, fmt.Sprintf(format, args...))
 	})
 	wantDoltGrantsItem(t, check, "Dolt databases with no SELECT grant: bdgwsql@%: pe")
-	want := []string{"dolt grants check: accounts checked bdgw@%, bdgwsql@%; databases read 2; missing grants 1"}
-	if !slices.Equal(got, want) {
-		t.Errorf("log lines = %q, want %q", got, want)
+	want := "dolt grants check: accounts checked bdgw@%, bdgwsql@%; databases read 2; missing grants 1"
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("log lines = %q, want [%q]", got, want)
 	}
 }
 
