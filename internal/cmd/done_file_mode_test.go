@@ -951,3 +951,27 @@ func TestFileModeNewComments(t *testing.T) {
 		}
 	}
 }
+
+// TestFileModeNewCommentsNamesLimit: a new-comments stop names the limit TASK.md
+// states, or says none applies; an unreadable limit line names nothing, and the stop still happens.
+func TestFileModeNewCommentsNamesLimit(t *testing.T) {
+	t.Parallel()
+	comments := []taskfile.Comment{{Author: "overseer", Text: "fix the retry counter"}}
+	noLimit := taskfile.Assemble(taskfile.Input{BeadID: doneFileSeatBead, Title: "a task", NewComments: comments})
+	for name, tc := range map[string]struct{ task, want, absent string }{
+		"a stated limit":      {task: taskfile.Assemble(taskfile.Input{BeadID: doneFileSeatBead, Title: "a task", DeclaredLines: 45, FloorLines: 30, NewComments: comments}), want: "Added-line limit in force: declared 45, floor 30; gt done refuses past 90 added lines."},
+		"no limit":            {task: noLimit, want: "no added-line limit applies", absent: "in force"},
+		"an unreadable limit": {task: strings.Replace(noLimit, "\n\n## ", "\n\nAdded-line limit: declared sixty, floor 0.\n\n## ", 1), absent: "in force"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+			writeDoneSeatFile(t, filepath.Join(root, taskfile.SeatTaskDir, seatTaskFile), tc.task)
+			g := &fakeDoneSeatGit{branch: "polecat/furiosa/gt-seat2+abc", head: strings.Repeat("ab", 20), defaultBranch: "main"}
+			handled, err := runDoneFileMode(worktree, ExitCompleted, g, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0))
+			if handled || err == nil || g.pushes != 0 || !strings.Contains(err.Error(), "run gt done again") || !strings.Contains(err.Error(), tc.want) || (tc.absent != "" && strings.Contains(err.Error(), tc.absent)) {
+				t.Errorf("runDoneFileMode = (handled %v, err %v, pushes %d), want a comments stop with no push naming %q and not %q", handled, err, g.pushes, tc.want, tc.absent)
+			}
+		})
+	}
+}

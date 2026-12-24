@@ -488,7 +488,20 @@ func stopOnNewComments(root, taskText string) error {
 	if err := os.WriteFile(digestPath, []byte(want+"\n"), 0o644); err != nil {
 		return fmt.Errorf("cannot submit: recording the shown-comments digest: %w", err)
 	}
-	return fmt.Errorf("cannot submit: comments were written since this seat started and have not been shown:\n\n%s\n\nAct on them, then run gt done again", section)
+	return fmt.Errorf("cannot submit: comments were written since this seat started and have not been shown:\n\n%s\n\n%s\n\nAct on them, then run gt done again", section, taskLimitLine(taskText))
+}
+
+// taskLimitLine names the added-line limit TASK.md states, and its refusal
+// threshold (twice the larger figure). An unreadable limit names nothing.
+func taskLimitLine(taskText string) string {
+	declared, floor, hasLimit, err := fileModeTaskLimit(taskText)
+	if err != nil {
+		return ""
+	}
+	if !hasLimit {
+		return "no added-line limit applies"
+	}
+	return fmt.Sprintf("Added-line limit in force: declared %d, floor %d; gt done refuses past %d added lines.", declared, floor, 2*max(declared, floor))
 }
 
 // fileModeTaskLimit reads the added-line limit the seat's TASK.md states. A
