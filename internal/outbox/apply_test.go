@@ -244,7 +244,7 @@ func TestApplyUncheckedMarkWritesNoTicks(t *testing.T) {
 	}{
 		{"a marked refusal writes no tick", tick, marked, nil},
 		{"an unmarked refusal writes the tick", tick, held, []storeCall{{op: "SetAcceptance", beadID: testBead, text: withTick}}},
-		{"a marked refusal writes the replacement unticked", Result{Status: StatusDone, Ticked: []int{0}, Submission: submitted, Acceptance: strPtr("## Acceptance\n- [ ] the replaced criterion")}, marked, []storeCall{{op: "SetAcceptance", beadID: testBead, text: "## Acceptance\n- [ ] the replaced criterion"}}},
+		{"a marked refusal writes the replacement unticked", Result{Status: StatusDone, Ticked: []int{0}, Submission: submitted, Acceptance: strPtr("## Acceptance\n- [x] the first criterion\n- [x] the second criterion\n- [ ] the third criterion")}, marked, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -317,7 +317,7 @@ func TestApply(t *testing.T) {
 			},
 		},
 		{
-			name:       "a title and a replacement acceptance are written before the notes and the acceptance whole",
+			name:       "a title is written and a rewritten acceptance refused before the notes",
 			acceptance: acceptance,
 			result: Result{
 				Status:     StatusDone,
@@ -328,21 +328,12 @@ func TestApply(t *testing.T) {
 			want: []storeCall{
 				{op: "SetTitle", beadID: testBead, text: "DISPROVEN: the retry resets; the counter is reset at the call site"},
 				{op: "AppendNotes", beadID: testBead, text: "> The title was disproved.\n>"},
-				{op: "SetAcceptance", beadID: testBead, text: "- [ ] the refusal names the verb"},
+				{op: "AddComment", beadID: testBead, author: testSeat.Actor, text: replacedCriteria},
 			},
 		},
-		{
-			name:       "a tick indexes into the replacement acceptance, not the block the host read",
-			acceptance: acceptance,
-			result: Result{
-				Status:     StatusDone,
-				Acceptance: strPtr("- [ ] the first of the new block\n- [ ] the second of the new block"),
-				Ticked:     []int{1},
-			},
-			want: []storeCall{
-				{op: "SetAcceptance", beadID: testBead, text: "- [ ] the first of the new block\n- [x] the second of the new block"},
-			},
-		},
+		{name: "a replacement that rewords a box writes no acceptance and adds the refusal comment", acceptance: acceptance, result: Result{Status: StatusDone, Acceptance: strPtr("## Acceptance\n- [ ] the first criterion, reworded\n- [x] the second criterion\n- [ ] the third criterion"), Ticked: []int{0}}, want: []storeCall{{op: "AddComment", beadID: testBead, author: testSeat.Actor, text: replacedCriteria}}},
+		{name: "a replacement that adds a box writes no acceptance and adds the refusal comment", acceptance: acceptance, result: Result{Status: StatusDone, Acceptance: strPtr(acceptance + "\n- [ ] a fourth criterion"), Ticked: []int{0}}, want: []storeCall{{op: "AddComment", beadID: testBead, author: testSeat.Actor, text: replacedCriteria}}},
+		{name: "ticks on unchanged text write the host's block ticked", acceptance: acceptance, result: Result{Status: StatusDone, Acceptance: strPtr("## Acceptance\n- [x] the first criterion\n- [x] the second criterion\n- [ ] the third criterion"), Ticked: []int{2}}, want: []storeCall{{op: "SetAcceptance", beadID: testBead, text: tickedOneAndThree}}},
 		{
 			name:       "a replacement identical to the block the host read writes no acceptance",
 			acceptance: acceptance,
@@ -473,6 +464,34 @@ func TestApply(t *testing.T) {
 				t.Errorf("Apply() calls = %#v, want %#v", store.calls, tt.want)
 			}
 		})
+	}
+}
+
+// TestApplyRefusedReplacementCommentsAfterFindings: a rewritten acceptance adds
+// its refusal comment after the findings, so their write keys do not move, and
+// a failed refusal comment write is returned while no acceptance is written
+// (gt-7r6ifm).
+func TestApplyRefusedReplacementCommentsAfterFindings(t *testing.T) {
+	t.Parallel()
+	const finding = "a finding"
+	commentErr := errors.New("the comment store is read-only")
+	want := []storeCall{
+		{op: "AddComment", beadID: testBead, author: testSeat.Actor, text: finding},
+		{op: "AddComment", beadID: testBead, author: testSeat.Actor, text: replacedCriteria},
+	}
+	store := &fakeStore{fail: func(c storeCall) error {
+		if c.text == replacedCriteria {
+			return commentErr
+		}
+		return nil
+	}}
+	r := Result{Status: StatusDone, Acceptance: strPtr("- [ ] a reworded criterion"), Ticked: []int{0}, Findings: []string{finding}}
+	err := Apply(store, testBead, testSeat, acceptance, r, originHoldsTheSubmission)
+	if !errors.Is(err, commentErr) {
+		t.Fatalf("Apply() error = %v, want %v", err, commentErr)
+	}
+	if !reflect.DeepEqual(store.calls, want) {
+		t.Errorf("Apply() calls = %#v, want %#v", store.calls, want)
 	}
 }
 
@@ -890,9 +909,9 @@ func TestNoBeadAccessApplyEscalationOnlyWhenTheRequestHasText(t *testing.T) {
 
 // TestNoBeadAccessApplyWritesTheTitleAndAcceptanceOfAValidatedOutbox: a
 // file-mode seat reports a `gt bead update` through its outbox, and the host
-// writes the title and the acceptance block it decoded, in Apply's order. A
-// tick the decoded outbox carries indexes into the replacement block, not the
-// block the host read (gt-pm55bt, gt-htwlio).
+// writes the title it decoded and refuses a rewritten acceptance in Apply's
+// order, while ticks on unchanged acceptance text are written on the host's
+// block (gt-pm55bt, gt-htwlio, gt-7r6ifm).
 func TestNoBeadAccessApplyWritesTheTitleAndAcceptanceOfAValidatedOutbox(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -901,19 +920,19 @@ func TestNoBeadAccessApplyWritesTheTitleAndAcceptanceOfAValidatedOutbox(t *testi
 		want []storeCall
 	}{
 		{
-			name: "the title and the replacement acceptance are written",
+			name: "the title is written and a rewritten acceptance refused",
 			raw:  `{"bead_id": "gt-swfo9e", "status": "deferred", "title": "DISPROVEN: the retry resets", "acceptance": "- [ ] the refusal names the verb"}`,
 			want: []storeCall{
 				{op: "SetTitle", beadID: testBead, text: "DISPROVEN: the retry resets"},
-				{op: "SetAcceptance", beadID: testBead, text: "- [ ] the refusal names the verb"},
+				{op: "AddComment", beadID: testBead, author: testSeat.Actor, text: replacedCriteria},
 				{op: "SetStatus", beadID: testBead, status: "deferred"},
 			},
 		},
 		{
-			name: "a tick indexes into the acceptance block the outbox carries",
-			raw:  `{"bead_id": "gt-swfo9e", "status": "deferred", "acceptance": "- [ ] the first of the new block\n- [ ] the second of the new block", "ticked_boxes": [1]}`,
+			name: "a tick on unchanged acceptance writes the host's block ticked",
+			raw:  `{"bead_id": "gt-swfo9e", "status": "deferred", "acceptance": "## Acceptance\n- [ ] the first criterion\n- [x] the second criterion\n- [ ] the third criterion", "ticked_boxes": [0]}`,
 			want: []storeCall{
-				{op: "SetAcceptance", beadID: testBead, text: "- [ ] the first of the new block\n- [x] the second of the new block"},
+				{op: "SetAcceptance", beadID: testBead, text: "## Acceptance\n- [x] the first criterion\n- [x] the second criterion\n- [ ] the third criterion"},
 				{op: "SetStatus", beadID: testBead, status: "deferred"},
 			},
 		},

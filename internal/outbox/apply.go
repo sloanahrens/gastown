@@ -121,10 +121,10 @@ func submissionOnOrigin(s *Submission, origin OriginTip) error {
 }
 
 // Apply writes the parts of r that change the bead through store: the seat's
-// title, its notes, its acceptance (the block it replaced or the boxes it
-// ticked), its findings, a deferred status, its escalation request and its
-// submission. seat.Actor is the author every finding is commented under and the
-// one the escalation is raised from.
+// title, its notes, its acceptance (only the boxes it ticks), its findings, a
+// criteria refusal comment, a deferred status, its escalation request and its
+// submission. seat.Actor is the author every finding and the refusal comment are
+// commented under and the one the escalation is raised from.
 //
 // A deferred result sets the bead's status to deferred, after the other writes.
 // A needs_split reason is recorded through SplitStore before that status write,
@@ -158,14 +158,17 @@ func submissionOnOrigin(s *Submission, origin OriginTip) error {
 // and neither does one that arrives with a status other than StatusDone: a
 // deferred seat submits nothing.
 //
-// r.Acceptance, when set, is the block that replaces the bead's, and r.Ticked
-// holds zero-based indexes into it. When it is not set the ticks index into
-// acceptance, the block the host read. The indexes are read in order by
-// beads.AcceptanceBoxes: an index outside that list is an error and no
-// acceptance text is written for it. The acceptance is written only when the
-// replacement or the ticks change the block the host read, and a note only when
-// r.Notes is not empty; its every line is appended quoted, so none starts a
-// town block (gt-6l1adr). An origin marked Unchecked writes no tick (gt-5cc67i).
+// r.Acceptance, when set, is the block that replaces the bead's only when it
+// differs from acceptance, the host's block, in checkbox marks alone; any other
+// replacement is refused: no acceptance written, no tick applied, and one
+// comment after the findings says the criteria are unchanged and a seat with a
+// wrong criterion runs gt escalate (gt-7r6ifm). r.Ticked holds zero-based
+// indexes into it, or into acceptance when none is set; a box ticked in a
+// replacement is a tick too. An index outside beads.AcceptanceBoxes is an
+// error, and an origin marked Unchecked writes no tick (gt-5cc67i). The
+// acceptance is written only when the ticks change the host's block, and a note
+// only when r.Notes is not empty; its every line is appended quoted, so none
+// starts a town block (gt-6l1adr).
 func Apply(store Store, beadID string, seat Seat, acceptance string, r Result, origin OriginTip) error {
 	var errs []error
 	if r.Title != nil {
@@ -181,15 +184,12 @@ func Apply(store Store, beadID string, seat Seat, acceptance string, r Result, o
 		}
 	}
 	var acceptanceErr error
-	block := acceptance
-	if r.Acceptance != nil {
-		block = *r.Acceptance
-	}
-	ticks := r.Ticked
+	block, ticks, refused := seatAcceptance(acceptance, r)
 	if origin.Unchecked {
 		ticks = nil
 	}
-	if r.Acceptance != nil && strings.TrimSpace(block) == "" {
+	if r.Acceptance != nil && strings.TrimSpace(*r.Acceptance) == "" {
+		refused = false
 		errs = append(errs, fmt.Errorf("outbox: set acceptance of %s: the result's acceptance is empty, so the criteria are not replaced", beadID))
 	} else if updated, err := ticked(block, ticks); err != nil {
 		errs = append(errs, fmt.Errorf("outbox: tick acceptance of %s: %w", beadID, err))
@@ -202,6 +202,11 @@ func Apply(store Store, beadID string, seat Seat, acceptance string, r Result, o
 	for i, finding := range r.Findings {
 		if err := store.AddComment(beadID, seat.Actor, finding); err != nil {
 			errs = append(errs, fmt.Errorf("outbox: add finding %d to %s: %w", i, beadID, err))
+		}
+	}
+	if refused {
+		if err := store.AddComment(beadID, seat.Actor, replacedCriteria); err != nil {
+			errs = append(errs, fmt.Errorf("outbox: add criteria refusal to %s: %w", beadID, err))
 		}
 	}
 	switch r.Status {
