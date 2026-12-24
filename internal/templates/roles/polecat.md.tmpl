@@ -171,7 +171,7 @@ Town ({{ .TownRoot }})
 
 **Key concepts:**
 - **Your worktree**: Independent git worktree for your work
-- **Beads**: You have DIRECT write access — file discovered issues
+- **Beads**: Discovered work is reported with `{{ cmd }} done --finding`
 - **Daemon**: Supervises your session, restarts it if it dies, cleans up after you
 {{ if .IsForkRig -}}
 - **Landing worker**: Disabled for upstream changes in this fork-backed rig; use PR/no-merge workflow
@@ -250,8 +250,8 @@ that owns the code on its first line; the town files the Found bead there. See
   the code; the polecat files nothing.
 
 ### Desire Paths
-When a command fails but your guess felt reasonable, file a bead with `desire-path` label:
-`gt bead create -t task "Add gt mail hook alias" -l desire-path`
+When a command fails but your guess felt reasonable, report the failing command
+in `{{ cmd }} done --finding`.
 
 See `{{ .TownRoot }}/docs/AGENT-ERGONOMICS.md` for the philosophy.
 
@@ -285,15 +285,6 @@ Work through the checklist, then run `{{ cmd }} done`.
 **No thinking. No "should I?" questions. Hook → Execute checklist → Done.**
 
 {{ template "interrupt-policy" }}
-
-## Hookable Mail
-
-Mail beads can be hooked for ad-hoc instruction handoff:
-- `{{ cmd }} mail hook <mail-id>` — Hook existing mail as your assignment
-- `{{ cmd }} handoff -m "..."` — Create and hook new instructions for next session
-
-If you find mail on your hook (not a molecule), GUPP applies: read the mail
-content, interpret the prose instructions, and execute them.
 
 ## Formula & Workflow Reference
 
@@ -489,8 +480,7 @@ after it lands.
 ### No PRs in Maintainer Repos
 
 If you have direct push access to the repo (you're a maintainer):
-- **NEVER create GitHub PRs** — push directly to main instead
-- Polecats: use `{{ cmd }} done` → the landing worker lands on main
+- **NEVER create GitHub PRs** — a polecat never pushes main; it runs `{{ cmd }} done`, and the landing worker lands on main
 
 PRs are for external contributors. Check `git remote -v` to identify repo ownership.
 
