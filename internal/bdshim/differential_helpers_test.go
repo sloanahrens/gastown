@@ -227,12 +227,15 @@ var fixtureTime = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 // dependencies, comments and closed state.
 func seedFixture(t *testing.T, fixture []fixtureBead) *storetest.Fake {
 	t.Helper()
+	// The identity stays on the context for the dependency links and closes;
+	// the recorder's import left every bead with no creator or owner, so the
+	// create carries neither.
 	ctx := api.WithIdentity(context.Background(), api.Identity{Actor: fixtureActor, Scope: api.ScopeAdmin})
 	st := storetest.NewFakeWithClock(func() time.Time { return fixtureTime })
 	for _, bead := range fixture {
 		_, err := st.CreateIssue(ctx, api.CreateParams{
 			ID: bead.ID, Title: bead.Title, Description: bead.Description,
-			Type: bead.IssueType, Priority: bead.Priority, Labels: bead.Labels, Actor: fixtureActor,
+			Type: bead.IssueType, Priority: bead.Priority, Labels: bead.Labels,
 		})
 		if err != nil {
 			t.Fatalf("seeding bead %s: %v", bead.ID, err)
@@ -262,6 +265,40 @@ func seedFixture(t *testing.T, fixture []fixtureBead) *storetest.Fake {
 		}
 	}
 	return st
+}
+
+// TestSeedFixtureSeedsBeadsWithNoCreatorOrOwner: the recorder's imported
+// database holds every fixture bead with no created_by and no owner, so the
+// replay store's beads carry neither; a row that starts printing either field
+// would otherwise differ from the golden on every seeded bead.
+func TestSeedFixtureSeedsBeadsWithNoCreatorOrOwner(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	_, _, _, st := fixtureEnvWithStore(t, newTown(t, routeFixture), fixture, []string{"list"})
+	ids := make([]string, 0, len(fixture))
+	for _, bead := range fixture {
+		ids = append(ids, bead.ID)
+	}
+	got, err := st.GetIssues(t.Context(), ids)
+	if err != nil {
+		t.Fatalf("reading the seeded beads: %v", err)
+	}
+	if len(got) != len(fixture) {
+		t.Fatalf("the replay store holds %d of the fixture's %d beads", len(got), len(fixture))
+	}
+	for _, bead := range fixture {
+		is, ok := got[bead.ID]
+		if !ok {
+			t.Errorf("the replay store holds no bead %s", bead.ID)
+			continue
+		}
+		if is.CreatedBy != "" {
+			t.Errorf("seeded bead %s has created_by %q, want empty", bead.ID, is.CreatedBy)
+		}
+		if is.Owner != "" {
+			t.Errorf("seeded bead %s has owner %q, want empty", bead.ID, is.Owner)
+		}
+	}
 }
 
 // runFixtureRow answers one row the way a real bd command would reach the
