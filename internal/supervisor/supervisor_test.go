@@ -833,6 +833,82 @@ func TestRespawnRecordsBeforeRunAndSpendsNoBudget(t *testing.T) {
 	}
 }
 
+// Respawn records its start in flight before run, so the record reads a start
+// in flight while run executes.
+func TestRespawnMarksItsStartInFlight(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	var during bool
+	if err := h.sup().Respawn(flint, "crew restart", "gt crew restart/overseer", func() error {
+		rec, _ := intent.Read(h.town, IntentSeat(flint))
+		during = rec.StartInFlight(h.now)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !during {
+		t.Fatal("StartInFlight during run = false, want true")
+	}
+}
+
+// Respawn gives its start stamp back after run returns, whether run succeeded
+// or failed.
+func TestRespawnClearsStartStampAfterRun(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		runErr  error
+		wantErr bool
+	}{
+		{"success", nil, false},
+		{"failed run", errors.New("pane gone"), true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t)
+			var during bool
+			err := h.sup().Respawn(flint, "crew restart", "gt crew restart/overseer", func() error {
+				rec, _ := intent.Read(h.town, IntentSeat(flint))
+				during = rec.StartInFlight(h.now)
+				return tc.runErr
+			})
+			rec, rerr := intent.Read(h.town, IntentSeat(flint))
+			if rerr != nil {
+				t.Fatal(rerr)
+			}
+			if !during || rec.StartInFlight(h.now) {
+				t.Fatalf("in flight during = %v, after = %v; want true, false", during, rec.StartInFlight(h.now))
+			}
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("Respawn = %v, want error = %v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+// A failed stamp removal is logged and does not change what Respawn returns.
+func TestRespawnRemovalFailureDoesNotChangeReturn(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	var logged bool
+	s := h.sup()
+	s.o.Logf = func(string, ...any) { logged = true }
+	err := s.Respawn(flint, "handoff", "gt handoff", func() error {
+		path := IntentSeat(flint).Path(h.town)
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return nil
+	})
+	if err != nil || !logged {
+		t.Fatalf("Respawn with an unwritable record = %v, logged = %v; want nil and a log", err, logged)
+	}
+}
+
 // A start stays in flight through a Kill recorded during its executor.
 func TestStartIsInFlightThroughAKill(t *testing.T) {
 	t.Parallel()

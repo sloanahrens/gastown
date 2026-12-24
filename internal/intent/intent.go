@@ -148,7 +148,7 @@ type Record struct {
 	LastAction *Action     `json:"last_action,omitempty"`
 	Progress   *Progress   `json:"progress,omitempty"`
 
-	// Starting has one stamp per running start, taken and given back by Restart.
+	// Starting has one stamp per running start, taken and given back by Restart and Respawn.
 	// LastAction cannot carry it: a kill or refusal overwrites it mid-start.
 	Starting []time.Time `json:"starting,omitempty"`
 
