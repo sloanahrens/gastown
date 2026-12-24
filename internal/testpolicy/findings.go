@@ -7,7 +7,7 @@ import (
 	"sync"
 )
 
-// FindingLineRE matches the path-and-line form isFailureMarker (internal/land) reads as a failure on its own, and TestFindingLinePatternMatchesTheExcerpt in internal/land holds it equal to the rejection excerpt's fileLineRE.
+// FindingLineRE matches the path-and-line form at the start of a finding line.
 var FindingLineRE = regexp.MustCompile(`^[A-Za-z0-9_./-]+\.[A-Za-z0-9_]+:[0-9]+(?::[0-9]+)?:`)
 
 // writeFindings prints each violation and plain finding unindented and in order, so the gate excerpt names it.
