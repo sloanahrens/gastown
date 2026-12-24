@@ -387,6 +387,10 @@ const (
 	// RuleHeartbeatStepPanic is a heartbeat step that panicked for the tick; the
 	// overseer is woken to read the panic value (gt-h32bvx).
 	RuleHeartbeatStepPanic = "heartbeat.step_panic"
+
+	// RuleBirdRejections is a crew bird over the om rejection line for seven
+	// days; the overseer is told, not woken (gt-r38lj7).
+	RuleBirdRejections = "bird.rejections"
 )
 
 var (
@@ -710,6 +714,7 @@ var ruleFlags = map[string]RuleFlags{
 	// A heartbeat step that panicked skipped its work for the tick: the overseer
 	// is woken to read the panic value (gt-h32bvx).
 	RuleHeartbeatStepPanic: flagsWake,
+	RuleBirdRejections:     flagsAsk,
 }
 
 // DiskWarnPromoteBeats is how many consecutive heartbeats host.disk_warn must
@@ -844,6 +849,7 @@ var kindRules = map[Kind]string{
 	KindSchedulerStoreUnreadable:      RuleSchedulerStoreUnreadable,
 	KindNotifyEmailUnconfigured:       RuleNotifyEmailUnconfigured,
 	KindHeartbeatStepPanic:            RuleHeartbeatStepPanic,
+	KindBirdRejections:                RuleBirdRejections,
 }
 
 // jobOverdueWakePrefix is the key a job that missed two cadences raises under

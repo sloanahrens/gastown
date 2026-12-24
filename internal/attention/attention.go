@@ -364,6 +364,8 @@ const (
 	// KindHeartbeatStepPanic: a heartbeat step panicked and skipped its work for
 	// the tick; it runs again on the next (gt-h32bvx).
 	KindHeartbeatStepPanic Kind = "heartbeat-step-panic"
+	// KindBirdRejections: a crew bird is over the om rejection line (gt-r38lj7).
+	KindBirdRejections Kind = "bird-rejections"
 )
 
 // Kinds is every kind an item may carry, in one place for tests and readers
@@ -404,6 +406,7 @@ func Kinds() []Kind {
 		KindSchedulerStoreUnreadable,
 		KindNotifyEmailUnconfigured,
 		KindHeartbeatStepPanic,
+		KindBirdRejections,
 	}
 }
 

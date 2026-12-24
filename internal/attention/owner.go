@@ -323,6 +323,8 @@ var ruleOwners = map[string]Owner{
 	// A heartbeat step that panicked is the overseer's to read: the panic value
 	// names the step to look at before the next tick runs it again (gt-h32bvx).
 	RuleHeartbeatStepPanic: OwnerOverseer,
+	// A bird over the rejection line is the overseer's to act on (gt-r38lj7).
+	RuleBirdRejections: OwnerOverseer,
 }
 
 // humanFamilies are the rule families the table gives the human as a whole:
