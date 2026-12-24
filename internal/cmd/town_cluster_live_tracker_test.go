@@ -35,6 +35,10 @@ func TestLiveTracker(t *testing.T) {
 		{name: "a CronJob that is not a CronJob is refused", deploy: trackerd, backup: `{"spec":{}}`, wantErr: "spec.template.spec is missing or not an object"},
 		{name: "a dump CronJob without the dump container is refused", deploy: trackerd, backup: `{"spec":{"jobTemplate":{"spec":{"template":{"spec":{"containers":[{"name":"tracker-copy"}]}}}}}}`, wantErr: `no "trackerbackup" container, so the dump image is not read`},
 		{name: "a dump with no image is refused", deploy: trackerd, backup: `{"spec":{"jobTemplate":{"spec":{"template":{"spec":{"containers":[{"name":"trackerbackup"}]}}}}}}`, wantErr: `no "trackerbackup" container image`},
+		{name: "a hostPath dump volume answers its path", deploy: trackerd, backup: backupCronJob(`[{"name":"tracker-backup","hostPath":{"path":"/var/lib/gt/tracker-backups"}}]`), want: liveTrackerFlags{tracker: true, trackerDSNSecret: "tracker-dsn", trackerBackup: true, trackerBackupImage: "postgres:17", trackerBackupHostPath: "/var/lib/gt/tracker-backups"}},
+		{name: "a claim dump volume answers no path", deploy: trackerd, backup: backupCronJob(`[{"name":"tracker-backup","persistentVolumeClaim":{"claimName":"tracker-backup"}}]`), want: liveTrackerFlags{tracker: true, trackerDSNSecret: "tracker-dsn", trackerBackup: true, trackerBackupImage: "postgres:17"}},
+		{name: "a hostPath dump volume with no path is refused", deploy: trackerd, backup: backupCronJob(`[{"name":"tracker-backup","hostPath":{"path":""}}]`), wantErr: `volume is a hostPath volume with no path`},
+		{name: "dump volumes that are not a list are refused", deploy: trackerd, backup: backupCronJob(`"tracker-backup"`), wantErr: "spec.template.spec.volumes is not a list"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -48,6 +52,34 @@ func TestLiveTracker(t *testing.T) {
 			}
 			if err != nil || got != tc.want {
 				t.Fatalf("liveTracker() = %+v, %v; want %+v, no error", got, err, tc.want)
+			}
+		})
+	}
+}
+
+// backupCronJob is a dump CronJob answer with the given volumes list.
+func backupCronJob(volumes string) string {
+	return `{"spec":{"jobTemplate":{"spec":{"template":{"spec":{"containers":[{"name":"` + k8sdaemon.TrackerBackupDumpContainer + `","image":"postgres:17"}],"volumes":` + volumes + `}}}}}}`
+}
+
+// TestLiveTrackerReadsTheDumpHostPath holds liveFlagsFromObjects to the dump
+// CronJob's hostPath path, and a claim yields none.
+func TestLiveTrackerReadsTheDumpHostPath(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, volumes, want string }{
+		{"a hostPath dump volume yields its path", `[{"name":"tracker-backup","hostPath":{"path":"/var/lib/gt/tracker-backups"}}]`, "/var/lib/gt/tracker-backups"},
+		{"a claim dump volume yields no path", `[{"name":"tracker-backup","persistentVolumeClaim":{"claimName":"tracker-backup"}}]`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			objs := liveClusterObjects(t)
+			objs.backup = liveDecoded(t, backupCronJob(tc.volumes))
+			got, err := liveFlagsFromObjects(objs, "gt", liveObjectsXDG, liveObjectsNoHome)
+			if err != nil {
+				t.Fatalf("liveFlagsFromObjects: %v", err)
+			}
+			if got.trackerBackupHostPath != tc.want {
+				t.Fatalf("trackerBackupHostPath = %q; want %q", got.trackerBackupHostPath, tc.want)
 			}
 		})
 	}
