@@ -188,8 +188,8 @@ func wantDoltGrantsItem(t *testing.T, check *doltGrantsCheck, want string) {
 }
 
 // TestDoltGrantsCheckLog: every successful read logs one summary line naming the
-// accounts whose grants were read, the databases read and the missing grants;
-// a failed read logs only its failure line.
+// accounts whose grants were read, the absent accounts, the databases read and
+// the missing grants; a failed read logs only its failure line.
 func TestDoltGrantsCheckLog(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 23, 13, 0, 0, 0, time.UTC)
@@ -200,11 +200,14 @@ func TestDoltGrantsCheckLog(t *testing.T) {
 		want string
 	}{
 		{"clean read", doltGrantsClean(), nil,
-			"dolt grants check: accounts checked bdgw@%, bdgwsql@%; databases read 2; missing grants 0"},
+			"dolt grants check: accounts checked bdgw@%, bdgwsql@%; absent none; databases read 2; missing grants 0"},
 		{"missing grant", doltGrantsMissingPE(), nil,
-			"dolt grants check: accounts checked bdgw@%, bdgwsql@%; databases read 2; missing grants 1"},
+			"dolt grants check: accounts checked bdgw@%, bdgwsql@%; absent none; databases read 2; missing grants 1"},
+		{"bdgwsql absent", doltGrantsRead{Databases: []string{"hq", "pe"}, Grants: map[string][]string{
+			"bdgw": {"GRANT SELECT ON *.* TO 'bdgw'@'%'"}}}, nil,
+			"dolt grants check: accounts checked bdgw@%; absent bdgwsql@%; databases read 2; missing grants 0"},
 		{"no accounts", doltGrantsRead{Databases: []string{"hq", "pe"}, Grants: map[string][]string{}}, nil,
-			"dolt grants check: accounts checked none; databases read 2; missing grants 0"},
+			"dolt grants check: accounts checked none; absent bdgw@%, bdgwsql@%; databases read 2; missing grants 0"},
 		{"failed read", doltGrantsRead{}, errors.New("permission denied"),
 			"dolt grants check: reading the grants: permission denied"},
 	}
@@ -237,7 +240,7 @@ func TestDoltGrantsCheckItemHoldsMissingGrant(t *testing.T) {
 		got = append(got, fmt.Sprintf(format, args...))
 	})
 	wantDoltGrantsItem(t, check, "Dolt databases with no SELECT grant: bdgwsql@%: pe")
-	want := "dolt grants check: accounts checked bdgw@%, bdgwsql@%; databases read 2; missing grants 1"
+	want := "dolt grants check: accounts checked bdgw@%, bdgwsql@%; absent none; databases read 2; missing grants 1"
 	if len(got) != 1 || got[0] != want {
 		t.Errorf("log lines = %q, want [%q]", got, want)
 	}
@@ -256,6 +259,48 @@ func TestDoltGrantsCheckItemClearsWhenNothingMissing(t *testing.T) {
 	if got := check.observed(); len(got) != 0 {
 		t.Errorf("observed = %+v after a clean read, want none", got)
 	}
+}
+
+// TestDoltGrantsCheckAbsent: a read with a gateway account absent from Grants
+// holds one item naming each absent account, alongside any missing grant; a
+// later read with both accounts granted clears the item.
+func TestDoltGrantsCheckAbsent(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 23, 13, 0, 0, 0, time.UTC)
+	bdgwFull := []string{"GRANT SELECT ON `hq`.* TO 'bdgw'@'%'", "GRANT SELECT ON `pe`.* TO 'bdgw'@'%'"}
+	bdgwHqOnly := []string{"GRANT SELECT ON `hq`.* TO 'bdgw'@'%'"}
+	tests := []struct {
+		name string
+		read doltGrantsRead
+		want string
+	}{
+		{"bdgwsql absent", doltGrantsRead{Databases: []string{"hq", "pe"}, Grants: map[string][]string{"bdgw": bdgwFull}},
+			"Dolt gateway accounts absent: bdgwsql@%"},
+		{"both absent", doltGrantsRead{Databases: []string{"hq", "pe"}, Grants: map[string][]string{}},
+			"Dolt gateway accounts absent: bdgw@%, bdgwsql@%"},
+		{"bdgwsql absent with bdgw missing a grant", doltGrantsRead{Databases: []string{"hq", "pe"}, Grants: map[string][]string{"bdgw": bdgwHqOnly}},
+			"Dolt databases with no SELECT grant: bdgw@%: pe; Dolt gateway accounts absent: bdgwsql@%"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fake := &doltGrantsFakeRead{read: tc.read}
+			check := &doltGrantsCheck{read: fake.Read}
+			check.run(context.Background(), now, func(string, ...any) {})
+			wantDoltGrantsItem(t, check, tc.want)
+		})
+	}
+	t.Run("later read with both granted clears the item", func(t *testing.T) {
+		t.Parallel()
+		fake := &doltGrantsFakeRead{read: tests[2].read}
+		check := &doltGrantsCheck{read: fake.Read}
+		check.run(context.Background(), now, func(string, ...any) {})
+		fake.read = doltGrantsClean()
+		check.run(context.Background(), now.Add(time.Hour), func(string, ...any) {})
+		if got := check.observed(); len(got) != 0 {
+			t.Errorf("observed = %+v after a clean read, want none", got)
+		}
+	})
 }
 
 // TestDoltGrantsCheckItemWaitsForDueRun: a run before the next due time returns

@@ -42,9 +42,22 @@ func doltGrantsMissing(read doltGrantsRead) string {
 	return "Dolt databases with no SELECT grant: " + strings.Join(accounts, "; ")
 }
 
+// doltGrantsAbsent names the gateway accounts with no entry in read.Grants, in
+// order bdgw then bdgwsql, each user@host; "" when both are present.
+func doltGrantsAbsent(read doltGrantsRead) string {
+	var accounts []string
+	for _, user := range []string{doltserver.GatewayUser, doltserver.GatewaySQLUser} {
+		if _, ok := read.Grants[user]; !ok {
+			accounts = append(accounts, user+"@"+doltserver.GatewayAccountHost)
+		}
+	}
+	return strings.Join(accounts, ", ")
+}
+
 // The Dolt grants check: once an hour the daemon reads the grants of the two
 // gateway accounts, and holds one low attention item while a served database
-// has no SELECT grant for one of them. The item clears when none is missing.
+// has no SELECT grant for one of them or a gateway account is absent. The item
+// clears when none is missing and neither is absent.
 // A read that fails, or is not wired, raises one item that says so: a check
 // that cannot read the grants must not look clean.
 const (
@@ -112,9 +125,21 @@ func (c *doltGrantsCheck) run(ctx context.Context, now time.Time, logf func(stri
 	if list == "" {
 		list = "none"
 	}
-	logf("dolt grants check: accounts checked %s; databases read %d; missing grants %d",
-		list, len(grants.Databases), missing)
+	absent := doltGrantsAbsent(grants)
+	absentLog := absent
+	if absentLog == "" {
+		absentLog = "none"
+	}
+	logf("dolt grants check: accounts checked %s; absent %s; databases read %d; missing grants %d",
+		list, absentLog, len(grants.Databases), missing)
 	text := doltGrantsMissing(grants)
+	if absent != "" {
+		if text == "" {
+			text = "Dolt gateway accounts absent: " + absent
+		} else {
+			text += "; Dolt gateway accounts absent: " + absent
+		}
+	}
 	if text == "" {
 		c.set(nil)
 		return
