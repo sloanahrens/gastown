@@ -1,6 +1,7 @@
 package question
 
 import (
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -35,27 +36,47 @@ func TestQuestionHeldIDs(t *testing.T) {
 	}
 }
 
-// A question is answered when its newest comment is not the overseer's.
+// A question is answered when the operator's reply comes after the newest
+// overseer note: a person's comment without the prefix, or the answered_at
+// record gt answer sets. An agent's comment counts for nothing.
 func TestQuestionAnsweredReadsTheNewestComment(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
+	when := func(min int) string { return at.Add(time.Duration(min) * time.Minute).Format(time.RFC3339) }
 	c := func(text string, min int) beads.Comment {
-		return beads.Comment{Text: text, CreatedAt: at.Add(time.Duration(min) * time.Minute).Format(time.RFC3339)}
+		return beads.Comment{Author: "the-operator", Text: text, CreatedAt: when(min)}
+	}
+	a := func(text string, min int) beads.Comment {
+		return beads.Comment{Author: "town/crew/bird", Text: text, CreatedAt: when(min)}
+	}
+	rec := func(min int) *beads.Issue {
+		return &beads.Issue{Metadata: json.RawMessage(`{"answered_at":"` + when(min) + `"}`)}
 	}
 	cases := []struct {
 		name     string
+		issue    *beads.Issue
 		comments []beads.Comment
 		want     bool
 	}{
-		{"no comment", nil, false},
-		{"overseer note only", []beads.Comment{c("[overseer] asked", 0)}, false},
-		{"the operator after the overseer", []beads.Comment{c("[overseer] asked", 0), c("yes", 5)}, true},
-		{"overseer after the operator", []beads.Comment{c("[overseer] asked", 0), c("yes", 5), c("[overseer] on it", 9)}, false},
-		{"listed out of order, newest by time wins", []beads.Comment{c("yes", 5), c("[overseer] asked", 0)}, true},
-		{"same second, the one listed last wins", []beads.Comment{c("yes", 5), c("[overseer] on it", 5)}, false},
+		{"no comment", nil, nil, false},
+		{"overseer note only", nil, []beads.Comment{c("[overseer] asked", 0)}, false},
+		{"the operator after the overseer", nil, []beads.Comment{c("[overseer] asked", 0), c("yes", 5)}, true},
+		{"overseer after the operator", nil, []beads.Comment{c("[overseer] asked", 0), c("yes", 5), c("[overseer] on it", 9)}, false},
+		{"listed out of order, newest by time wins", nil, []beads.Comment{c("yes", 5), c("[overseer] asked", 0)}, true},
+		{"a reply in the same second as the note does not count", nil, []beads.Comment{c("yes", 5), c("[overseer] on it", 5)}, false},
+		{"a crew bird's comment on an open question", nil, []beads.Comment{a("yes", 5)}, false},
+		{"a crew bird's comment after the overseer", nil, []beads.Comment{c("[overseer] asked", 0), a("yes", 5)}, false},
+		{"a person's reply stays counted after a crew bird's", nil, []beads.Comment{c("[overseer] asked", 0), c("yes", 5), a("noted", 9)}, true},
+		{"an unnamed author's reply", nil, []beads.Comment{c("[overseer] asked", 0), {Text: "yes", CreatedAt: when(5)}}, false},
+		{"the daemon's reply", nil, []beads.Comment{c("[overseer] asked", 0), {Author: "daemon", Text: "yes", CreatedAt: when(5)}}, false},
+		{"the overseer's gt answer: record and agent comment", rec(5), []beads.Comment{a("yes", 5)}, true},
+		{"a newer overseer note clears the gt answer", rec(5), []beads.Comment{a("yes", 5), c("[overseer] on it", 9)}, false},
+		{"a record before the overseer's note", rec(-1), []beads.Comment{c("[overseer] asked", 0), a("yes", 5)}, false},
+		{"a record beside a non-string key", &beads.Issue{Metadata: json.RawMessage(`{"holder":{"slot":1},"answered_at":"` + when(5) + `"}`)}, []beads.Comment{a("yes", 5)}, true},
+		{"an unreadable record", &beads.Issue{Metadata: json.RawMessage(`{"answered_at":"soon"}`)}, []beads.Comment{a("yes", 5)}, false},
 	}
 	for _, tc := range cases {
-		if got := Answered(tc.comments); got != tc.want {
+		if got := Answered(tc.issue, tc.comments); got != tc.want {
 			t.Errorf("%s: Answered = %v, want %v", tc.name, got, tc.want)
 		}
 	}

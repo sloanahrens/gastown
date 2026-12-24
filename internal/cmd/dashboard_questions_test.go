@@ -68,8 +68,14 @@ func questionAt(id string, priority int, at time.Time) *beads.Issue {
 }
 
 // comment is one comment as bd holds it.
+// comment is the operator's, a person's; agentComment is a crew bird's, whose
+// author is a path with a "/".
 func comment(text string, at time.Time) beads.Comment {
-	return beads.Comment{Text: text, CreatedAt: at.Format(time.RFC3339)}
+	return beads.Comment{Author: "the-operator", Text: text, CreatedAt: at.Format(time.RFC3339)}
+}
+
+func agentComment(text string, at time.Time) beads.Comment {
+	return beads.Comment{Author: "town/crew/bird", Text: text, CreatedAt: at.Format(time.RFC3339)}
 }
 
 func questionIDs(rows []dashboard.QuestionRow) []string {
@@ -214,8 +220,8 @@ func TestQuestionsKeepsARowWhoseDescriptionIsMalformed(t *testing.T) {
 	}
 }
 
-// A question is answered once the operator replies: the newest comment is what
-// decides it, and the overseer's own comments are the ones that do not.
+// A question is answered once the operator replies after the overseer's last
+// comment; the overseer's own comments and a crew bird's do not answer it.
 func TestQuestionsReadsAnsweredAndAwaitingFromTheNewestComment(t *testing.T) {
 	t.Parallel()
 
@@ -242,6 +248,13 @@ func TestQuestionsReadsAnsweredAndAwaitingFromTheNewestComment(t *testing.T) {
 		}, dashboard.QuestionAwaiting},
 		{"the overseer's prefix mid-comment", []beads.Comment{
 			comment("the [overseer] said so", late),
+		}, dashboard.QuestionAnswered},
+		{"a crew bird's comment on an open question", []beads.Comment{
+			agentComment("I can take this", late),
+		}, dashboard.QuestionAwaiting},
+		{"a crew bird's comment after the operator's reply", []beads.Comment{
+			comment("yes, do that", early),
+			agentComment("on it", late),
 		}, dashboard.QuestionAnswered},
 	} {
 		f := &fakeQuestions{

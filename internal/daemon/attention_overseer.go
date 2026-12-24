@@ -118,12 +118,12 @@ func (s *attentionSources) collectOverseerSilent(ctx context.Context, read func(
 
 // overseerOwedQuestions counts the open questions the overseer owes a move on:
 // none commented on yet, or answered by the operator and not yet acted on. A
-// question whose newest comment is the overseer's waits on the operator, not
-// on the overseer.
+// question the overseer last spoke on, with no reply since, waits on the
+// operator, not on the overseer.
 func overseerOwedQuestions(snap *questionSnapshot) int {
 	n := 0
 	for _, q := range snap.questions {
-		if len(q.comments) == 0 || question.Answered(q.comments) {
+		if len(q.comments) == 0 || question.Answered(q.issue, q.comments) {
 			n++
 		}
 	}

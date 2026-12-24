@@ -96,7 +96,7 @@ func (m *memQuestionStore) AddLabel(id, label string) error {
 }
 
 func (m *memQuestionStore) AddComment(id, text string) error {
-	m.comments[id] = append(m.comments[id], beads.Comment{Text: text, CreatedAt: m.now.Format(time.RFC3339)})
+	m.comments[id] = append(m.comments[id], beads.Comment{Author: "the-operator", Text: text, CreatedAt: m.now.Format(time.RFC3339)})
 	return nil
 }
 
@@ -394,7 +394,7 @@ func TestAnswerAddsTheCommentTheConventionReads(t *testing.T) {
 	if got := store.comments["hq-t1"]; len(got) != 1 || got[0].Text != "yes, once" {
 		t.Fatalf("comments = %+v, want the operator's answer with no prefix", got)
 	}
-	if state := questionState(store.comments["hq-t1"]); state != dashboard.QuestionAnswered {
+	if state := questionState(store.find("hq-t1"), store.comments["hq-t1"]); state != dashboard.QuestionAnswered {
 		t.Errorf("state = %q, want answered", state)
 	}
 
@@ -410,7 +410,7 @@ func TestAnswerAddsTheCommentTheConventionReads(t *testing.T) {
 	if got := store.comments["hq-t1"][2].Text; got != "[overseer] already prefixed" {
 		t.Errorf("overseer comment = %q, want the prefix once", got)
 	}
-	if state := questionState(store.comments["hq-t1"]); state != dashboard.QuestionAwaiting {
+	if state := questionState(store.find("hq-t1"), store.comments["hq-t1"]); state != dashboard.QuestionAwaiting {
 		t.Errorf("state = %q, want awaiting after the overseer's note", state)
 	}
 }
