@@ -149,6 +149,8 @@ type Options struct {
 // build one with New.
 type Supervisor struct {
 	o Options
+	// hookAfterCount, if set, runs after Restart counts an attempt; tests park the seat there.
+	hookAfterCount func()
 }
 
 // New returns a Supervisor with defaults filled in.
@@ -554,6 +556,7 @@ func (s *Supervisor) Restart(seat Seat, reason, actor string) error {
 			return nil
 		}
 		r.Restarts = append(r.Restarts, now)
+		r.Starting = append(pruneBefore(r.Starting, now.Add(-intent.StartWindow)), now)
 		r.Desired = intent.DesiredRun
 		r.IncarnationID = newIncarnationID()
 		r.Progress = nil
@@ -577,10 +580,13 @@ func (s *Supervisor) Restart(seat Seat, reason, actor string) error {
 		s.mirror(seat, rec, nil)
 		return s.refuse(l, ErrBudgetExhausted, rec.Reason)
 	}
+	if s.hookAfterCount != nil {
+		s.hookAfterCount()
+	}
 
 	// Re-check the hold just before the executor, which may take minutes and
 	// so runs outside the seat lock: a pause that landed after the budget
-	// was counted still wins, and the stamp is given back.
+	// was counted still wins, and the stamps are given back.
 	if rec, err := intent.Read(s.o.TownRoot, IntentSeat(seat)); err != nil || rec.Held() {
 		s.releaseStamp(seat, now)
 		if err != nil {
@@ -607,6 +613,8 @@ func (s *Supervisor) Restart(seat Seat, reason, actor string) error {
 			// Nothing was started: give back the stamp this attempt took.
 			r.Restarts = withoutStamp(r.Restarts, now)
 		}
+		// The start is over, whatever its outcome.
+		r.Starting = withoutStamp(r.Starting, now)
 		return nil
 	})
 	l.Outcome = outcome
@@ -702,10 +710,11 @@ func ShutdownInProgress(townRoot string) bool {
 	return true
 }
 
-// releaseStamp gives back the budget stamp a refused attempt took.
+// releaseStamp gives back the stamps a restart that did not start took.
 func (s *Supervisor) releaseStamp(seat Seat, at time.Time) {
 	_, _ = intent.Update(s.o.TownRoot, IntentSeat(seat), func(r *intent.Record) error {
 		r.Restarts = withoutStamp(r.Restarts, at)
+		r.Starting = withoutStamp(r.Starting, at)
 		return nil
 	})
 }

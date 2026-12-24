@@ -148,6 +148,10 @@ type Record struct {
 	LastAction *Action     `json:"last_action,omitempty"`
 	Progress   *Progress   `json:"progress,omitempty"`
 
+	// Starting has one stamp per running start, taken and given back by Restart.
+	// LastAction cannot carry it: a kill or refusal overwrites it mid-start.
+	Starting []time.Time `json:"starting,omitempty"`
+
 	// SubmittedAt is when MarkSubmitted recorded WorkBead. UpdatedAt moves on
 	// any change to the record, so it cannot tell one submission from a later
 	// one; this can. Each clear of WorkBead in this package clears it too.
@@ -652,6 +656,19 @@ func (r Record) RestartsSince(since time.Time) int {
 		}
 	}
 	return n
+}
+
+// StartWindow is how long a start stamp counts as in flight; an older one is a dead start.
+const StartWindow = 30 * time.Minute
+
+// StartInFlight reports whether a start stamp is younger than StartWindow at now.
+func (r Record) StartInFlight(now time.Time) bool {
+	for _, t := range r.Starting {
+		if now.Sub(t) < StartWindow {
+			return true
+		}
+	}
+	return false
 }
 
 // unreadableReason and malformedReason name a record that could not be read.
