@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -152,6 +153,76 @@ func TestBacklogDigestRefusesOutsideATown(t *testing.T) {
 // TestBacklogDigestRefusesAnUnreadableOrEmptyTown: a rig list that cannot be
 // read, and a town with no rigs, are both refused with nothing printed; an
 // empty registry is not a clean backlog.
+// backlogFakeStore answers List from its fixed beads, keeping only the statuses
+// opts.Status names (several joined by commas), as bd does. When err is set it
+// returns both its beads and err, as a failing store might.
+type backlogFakeStore struct {
+	beads []*beads.Issue
+	err   error
+}
+
+func (s backlogFakeStore) List(opts beads.ListOptions) ([]*beads.Issue, error) {
+	if s.err != nil {
+		return s.beads, s.err
+	}
+	want := strings.Split(opts.Status, ",")
+	var out []*beads.Issue
+	for _, is := range s.beads {
+		if slices.Contains(want, is.Status) {
+			out = append(out, is)
+		}
+	}
+	return out, nil
+}
+
+// TestBacklogDigestListsClaimedWorkButNotDeferredClosedOrHandoff pins the read
+// contract: open, in_progress, blocked and hooked beads come back, deferred and
+// closed ones stay out, and a handoff bead is dropped though it stays in
+// progress by design.
+func TestBacklogDigestListsClaimedWorkButNotDeferredClosedOrHandoff(t *testing.T) {
+	t.Parallel()
+	beadWith := func(id, status string, labels ...string) *beads.Issue {
+		return &beads.Issue{ID: id, Status: status, Labels: labels}
+	}
+	store := backlogFakeStore{beads: []*beads.Issue{
+		beadWith("open-1", "open"),
+		beadWith("progress-1", "in_progress"),
+		beadWith("blocked-1", "blocked"),
+		beadWith("hooked-1", "hooked"),
+		beadWith("deferred-1", "deferred"),
+		beadWith("closed-1", "closed"),
+		beadWith("handoff-1", "in_progress", "handoff"),
+	}}
+	got, err := listStaleWork(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, is := range got {
+		ids = append(ids, is.ID)
+	}
+	want := []string{"open-1", "progress-1", "blocked-1", "hooked-1"}
+	if !slices.Equal(ids, want) {
+		t.Errorf("ids = %v, want %v", ids, want)
+	}
+}
+
+func TestBacklogDigestReportsAFailedListWithNoBeads(t *testing.T) {
+	t.Parallel()
+	wantErr := errors.New("connection refused")
+	store := backlogFakeStore{
+		beads: []*beads.Issue{{ID: "partial-1", Status: "open"}},
+		err:   wantErr,
+	}
+	got, err := listStaleWork(store)
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("error = %v, want %v", err, wantErr)
+	}
+	if len(got) != 0 {
+		t.Errorf("beads = %v, want none", got)
+	}
+}
+
 func TestBacklogDigestRefusesAnUnreadableOrEmptyTown(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
