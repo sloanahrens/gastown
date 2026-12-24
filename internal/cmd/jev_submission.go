@@ -149,3 +149,22 @@ func printRecentSubmission(w io.Writer, path string, n int) error {
 	}
 	return tw.Flush()
 }
+
+// noulCell is a noul answer's probability, or "-" when the line has none.
+func noulCell(noul *float64) string {
+	if noul == nil {
+		return "-"
+	}
+	return fmt.Sprintf("%.2f", *noul)
+}
+
+// riskCell is the risk score and Jev's confidence in it, or "-".
+func riskCell(score, confidence *float64) string {
+	if score == nil {
+		return "-"
+	}
+	if confidence == nil {
+		return fmt.Sprintf("%.0f", *score)
+	}
+	return fmt.Sprintf("%.0f (%.2f)", *score, *confidence)
+}

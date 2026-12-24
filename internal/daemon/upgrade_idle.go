@@ -16,7 +16,7 @@ import (
 // isIdleForUpgrade reports whether restarting the daemon now would kill no
 // in-flight work: no script plugin, compactor, boot triage, scheduled
 // slings or patrol watchdog run, no landing-worker pass, no paid Jev pass
-// (jev_attention, jev_landing, jev_submission, jev_dispatch), no
+// (jev_attention, jev_submission, jev_dispatch), no
 // scheduled_maintenance gc cycle, and no
 // install holding install-gt.lock. The Dolt goroutines are not counted: they
 // are short or restartable. Post-landing runs and tier sweep cycles are not
@@ -174,7 +174,6 @@ func (d *Daemon) daemonWorkHolds() []*daemonWork {
 		name    string
 	}{
 		{&d.jevAttentionRunning, "jev_attention"},
-		{&d.jevLandingRunning, "jev_landing"},
 		{&d.jevSubmissionRunning, "jev_submission"},
 		{&d.jevDispatchRunning, "jev_dispatch"},
 		{&d.jevConflictRunning, "jev_conflict"},

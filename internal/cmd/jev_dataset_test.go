@@ -500,7 +500,7 @@ func TestEnabledJevBatteriesFollowsThePatrolConfig(t *testing.T) {
 		JevLanding:   &daemon.JevLandingConfig{Enabled: true},
 	}}
 	got := enabledJevBatteries(cfg)
-	want := []string{"attention", "landing"}
+	want := []string{"attention"}
 	if !slices.Equal(got, want) {
 		t.Errorf("enabledJevBatteries = %v, want %v", got, want)
 	}
