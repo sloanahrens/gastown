@@ -398,6 +398,8 @@ func (c *steppingClock) Now() time.Time {
 func TestCollectRecordsEachSourceDuration(t *testing.T) {
 	t.Parallel()
 	const step = 250 * time.Millisecond
+	// overdue is already spent and not zero, so a recorded duration is seen.
+	const overdue = -3 * time.Second
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	returns := func(context.Context, Env) (map[string]any, error) { return map[string]any{"open": 3}, nil }
@@ -414,7 +416,7 @@ func TestCollectRecordsEachSourceDuration(t *testing.T) {
 		{"returns", "queue", returns, noDeadline, step.Milliseconds()},
 		{"errors", "bad", fails, noDeadline, step.Milliseconds()},
 		{"panics", "bad", panics, noDeadline, step.Milliseconds()},
-		{"misses its deadline", "bad", ignores, expired, expired.Milliseconds()},
+		{"misses its deadline", "bad", ignores, overdue, overdue.Milliseconds()},
 		{"is the placement source", PlacementGroup, returns, noDeadline, step.Milliseconds()},
 	}
 	for _, tc := range tests {
