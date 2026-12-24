@@ -51,6 +51,7 @@ type staleHookOpts struct {
 	hook         string // the agent bead's hook_bead
 	workStatus   string // the work bead's status, "" for no work bead
 	workAssignee string
+	workReason   string   // the work bead's close reason
 	labels       []string // the work bead's labels
 	record       bool     // a sandbox registry record exists
 	exists       bool     // the gateway has the sandbox
@@ -103,6 +104,11 @@ func newStaleHook(t *testing.T, o staleHookOpts) *staleHook {
 		status := o.workStatus
 		if err := bd.db.Update(staleHookWork, beads.UpdateOptions{Status: &status}); err != nil {
 			t.Fatal(err)
+		}
+		if o.workReason != "" {
+			if err := bd.db.CloseWithReason(o.workReason, staleHookWork); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	if o.record {
@@ -474,6 +480,8 @@ func TestReapStaleSandboxHookRecordsCleanStatusForRejectedWork(t *testing.T) {
 		{"needs_overseer_released_is_clean", staleHookOpts{agent: sandboxAgent, hook: staleHookWork, workStatus: "open", labels: []string{land.LabelNeedsOverseer}}, true, string(polecat.CleanupClean)},
 		{"unlabelled_released_records_nothing", staleHookOpts{agent: sandboxAgent, hook: staleHookWork, workStatus: "open"}, true, ""},
 		{"closed_rework_released_records_nothing", staleHookOpts{agent: sandboxAgent, hook: staleHookWork, workStatus: "closed", labels: []string{land.LabelRework}}, true, ""},
+		{"closed_no_changes_released_is_clean", staleHookOpts{agent: sandboxAgent, hook: staleHookWork, workStatus: "closed", workReason: "no-changes: nothing to implement"}, true, string(polecat.CleanupClean)},
+		{"closed_another_reason_released_records_nothing", staleHookOpts{agent: sandboxAgent, hook: staleHookWork, workStatus: "closed", workReason: "egret"}, true, ""},
 		{"not_released_records_nothing", staleHookOpts{agent: sandboxAgent, hook: staleHookWork, workStatus: "open", labels: []string{land.LabelRework}, exists: true}, false, ""},
 		{"closed_submitted_copy_records_clean", staleHookOpts{agent: sandboxAgent, hook: staleHookWork, workStatus: "closed", outbox: submittedResult}, true, string(polecat.CleanupClean)},
 		{"closed_no_copy_records_nothing", staleHookOpts{agent: sandboxAgent, hook: staleHookWork, workStatus: "closed"}, true, ""},
@@ -491,6 +499,66 @@ func TestReapStaleSandboxHookRecordsCleanStatusForRejectedWork(t *testing.T) {
 			}
 			if got := staleHookClaim(t, s).CleanupStatus; got != tt.wantStatus {
 				t.Errorf("cleanup status = %q, want %q", got, tt.wantStatus)
+			}
+		})
+	}
+}
+
+// A no-changes closed bead frees its seat: outbox copied, sandbox and record
+// deleted, hook and claim released, cleanup recorded clean (gt-isz1lu). Any
+// other closed bead keeps the sandbox, hook and claim.
+func TestNoChangeClosedBeadReleasesTheSeat(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name         string
+		closeReason  string
+		wantReleased bool
+	}{
+		{"no-changes close releases the seat", "no-changes: nothing to implement", true},
+		{"another close keeps the seat", "egret", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newSeatEndFake(t)
+			f.seatFields.AgentState, f.seatFields.HookBead, f.seatFields.CleanupStatus = "working", endBead, ""
+			f.seedAgent()
+			f.agentDB.Seed(beads.Issue{ID: endBead, Title: "work", Status: "closed",
+				Assignee: endRig + "/polecats/" + endPolecat, CloseReason: tt.closeReason})
+			f.host.sandboxEndedMarker = func(string, string) (bool, error) { return true, nil }
+			rec := writeEndListedRecord(t, f)
+			f.host.endListedSandbox(rec.Session, rec, f.host.endHeldSandboxCopyingOutbox)
+			seat := intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat}
+			record, err := intent.Read(f.town, seat)
+			if err != nil {
+				t.Fatal(err)
+			}
+			agent, err := f.host.AgentRecord(endRig, endPolecat)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, recorded, err := session.ReadSandboxRecord(f.town, rec.Session)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantHook, wantClaim, wantCleanup, wantDeleted, wantRecorded := endBead, endBead, "", 0, true
+			if tt.wantReleased {
+				wantHook, wantClaim, wantCleanup, wantDeleted, wantRecorded = "", "", string(polecat.CleanupClean), 1, false
+			}
+			if agent.HookBead != wantHook {
+				t.Errorf("hook = %q after the pass, want %q", agent.HookBead, wantHook)
+			}
+			if record.SlungBead != wantClaim {
+				t.Errorf("claim = %q after the pass, want %q", record.SlungBead, wantClaim)
+			}
+			if record.CleanupStatus != wantCleanup {
+				t.Errorf("cleanup status = %q after the pass, want %q", record.CleanupStatus, wantCleanup)
+			}
+			if len(f.deleted) != wantDeleted {
+				t.Errorf("sandboxes deleted = %v, want %d deletion(s)", f.deleted, wantDeleted)
+			}
+			if recorded != wantRecorded {
+				t.Errorf("sandbox record present = %v after the pass, want %v", recorded, wantRecorded)
 			}
 		})
 	}

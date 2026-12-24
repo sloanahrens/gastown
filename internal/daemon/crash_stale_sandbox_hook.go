@@ -29,7 +29,9 @@ const staleSandboxHookTimeout = 15 * time.Second
 // claim. A condition it cannot answer leaves the claim alone. A released claim
 // on an open rejected bead also records the seat's clean cleanup status, so a
 // lost rejection end does not leave the rework's resume refused (gt-gw4l9o). A
-// closed bead's claim records it on a submission in the outbox copy (gt-qmxmpa).
+// released claim on a bead closed through the no-changes route records clean
+// too, with no submission needed (gt-isz1lu). Any other closed bead's claim
+// records it on a submission in the outbox copy (gt-qmxmpa).
 func (h *patrolScanHost) reapStaleSandboxHook(rig, name, sessionName, hookBead string) bool {
 	log := func(format string, args ...any) {
 		h.d.logger.Printf("Stale sandbox hook of %s/%s (%s): "+format, append([]any{rig, name, hookBead}, args...)...)
@@ -79,7 +81,8 @@ func (h *patrolScanHost) reapStaleSandboxHook(rig, name, sessionName, hookBead s
 	}
 	if released {
 		log("claim on %s released: the sandbox is gone and %s", hookBead, reason)
-		if issue.Status != "closed" && (beads.HasLabel(issue, land.LabelRework) || beads.HasLabel(issue, land.LabelNeedsOverseer)) ||
+		if noChangesClose(issue) ||
+			issue.Status != "closed" && (beads.HasLabel(issue, land.LabelRework) || beads.HasLabel(issue, land.LabelNeedsOverseer)) ||
 			issue.Status == "closed" && h.outboxProvesSubmission(rig, name, hookBead, log) {
 			h.recordRejectedCleanStatus(rig, name)
 		}
