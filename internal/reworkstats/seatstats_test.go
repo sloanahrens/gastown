@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/landings"
 )
 
@@ -38,9 +39,26 @@ func TestSeatStats(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got := SeatStats(tt.recs); !reflect.DeepEqual(got, tt.want) {
+			if got := SeatStats(tt.recs, nil); !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("SeatStats = %+v, want %+v", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestSeatStatsVerdicts: verdicts and rejections count per review Agent, a flagged
+// approval is rejected, a no-agent review counts for no one and a verdict-only seat keeps a row.
+func TestSeatStatsVerdicts(t *testing.T) {
+	t.Parallel()
+	got := SeatStats([]landings.Record{{Agent: "sbx-flash"}}, []land.ReviewRecord{
+		{Agent: "sbx-flash", Verdict: land.VerdictApprove},
+		{Agent: "sbx-flash", Verdict: land.VerdictRequestChanges},
+		{Agent: "sbx-flash", Verdict: land.VerdictApprove, Rejected: true},
+		{Agent: "sbx-haiku", Verdict: land.VerdictApprove},
+		{Agent: "", Verdict: land.VerdictRequestChanges},
+	})
+	want := []SeatRow{{Agent: "sbx-flash", Landings: 1, Verdicts: 3, Rejected: 2}, {Agent: "sbx-haiku", Verdicts: 1}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("SeatStats = %+v, want %+v", got, want)
 	}
 }

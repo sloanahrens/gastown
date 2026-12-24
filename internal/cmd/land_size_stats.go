@@ -44,7 +44,7 @@ a short sample as a complete one. The count left out is printed under the
 table, along with the landings outside the window and the record lines that
 would not read, so a reader can tell a thin table from a complete one.
 
---by-seat prints one row per agent, with a (mixed) row for beads reviewed under more than one seat type, in place of the buckets.
+--by-seat prints one row per agent, with a (mixed) row for beads reviewed under more than one seat type, in place of the buckets. Verdicts and Rejected count om verdicts only, so gate and conflict rejections are not in them.
 
 Reads the rig landing ledgers the other gt land commands read, keeping the
 landings in the last --weeks weeks ending with the current one, and writes no
@@ -61,7 +61,7 @@ Examples:
 func init() {
 	landSizeStatsCmd.Flags().IntVar(&landSizeStatsWeeks, "weeks", landSizeStatsDefaultWeeks, "weeks of landings to report, ending with the current one")
 	landSizeStatsCmd.Flags().BoolVar(&landSizeStatsJSON, "json", false, "print the report as JSON")
-	landSizeStatsCmd.Flags().BoolVar(&landSizeStatsBySeat, "by-seat", false, "print the seat table in place of the size buckets; a bead reviewed under two or more seat types counts in (mixed), and a seat switch that left no review (a seat that ended before om saw its work) is not detected")
+	landSizeStatsCmd.Flags().BoolVar(&landSizeStatsBySeat, "by-seat", false, "print the seat table in place of the size buckets; a bead reviewed under two or more seat types counts in (mixed), and a seat switch that left no review (a seat that ended before om saw its work) is not detected; Verdicts and Rejected are om verdicts only, so gate and conflict rejections are not in them")
 	landCmd.AddCommand(landSizeStatsCmd)
 }
 
@@ -154,6 +154,7 @@ func landSizeStatsFromTownFor(findTown func() (string, error), now time.Time, we
 	if err != nil {
 		return landSizeStatsReport{}, err
 	}
+	var seatReviews []land.ReviewRecord
 	if bySeat {
 		// A missing review log reads as no reviews; a read error stops the run.
 		reviews, _, err := reworkstats.ReadReviews(land.TownReviewsFile(town).Path)
@@ -167,6 +168,13 @@ func landSizeStatsFromTownFor(findTown func() (string, error), now time.Time, we
 					agents[r.BeadID] = map[string]bool{}
 				}
 				agents[r.BeadID][r.Agent] = true
+			}
+			week, err := weekOf(r.At.Format(time.RFC3339Nano))
+			if err != nil {
+				return landSizeStatsReport{}, fmt.Errorf("the week of %s's review: %w", r.BeadID, err)
+			}
+			if week >= firstWeek && week <= lastWeek {
+				seatReviews = append(seatReviews, r)
 			}
 		}
 		for i := range kept {
@@ -184,7 +192,7 @@ func landSizeStatsFromTownFor(findTown func() (string, error), now time.Time, we
 		Outside:       outside,
 		NoLandingTime: noTime,
 		Unreadable:    unreadable,
-		Seats:         reworkstats.SeatStats(kept),
+		Seats:         reworkstats.SeatStats(kept, seatReviews),
 	}, nil
 }
 
@@ -362,15 +370,16 @@ func landSizeStatsShareCell(share *float64) string {
 
 // writeLandSeatStatsTable prints one row per seat, in the order given, with its
 // landings, one-round share and median polecat minutes; a missing reviewed or
-// timed record prints "-".
+// timed record prints "-"; Verdicts and Rejected are om verdict counts.
 func writeLandSeatStatsTable(w io.Writer, rows []reworkstats.SeatRow) error {
 	var b strings.Builder
 	tw := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "Agent\tLandings\tOne-round\tMedian min")
+	fmt.Fprintln(tw, "Agent\tLandings\tOne-round\tMedian min\tVerdicts\tRejected")
 	for _, row := range rows {
-		fmt.Fprintf(tw, "%s\t%d\t%s\t%s\n", row.Agent, row.Landings,
+		fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%d\t%d\n", row.Agent, row.Landings,
 			landSeatStatsShareCell(row.OneRound, row.Reviewed),
-			landSizeStatsMinutesCell(row.MedianPolecatMinutes))
+			landSizeStatsMinutesCell(row.MedianPolecatMinutes),
+			row.Verdicts, row.Rejected)
 	}
 	_ = tw.Flush()
 	_, err := io.WriteString(w, b.String())
