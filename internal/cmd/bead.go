@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -576,6 +577,8 @@ type seatOutbox struct {
 	beadID string
 	// dir is the outbox directory.
 	dir string
+	// taskText is TASK.md as fileOutbox read it, for the acceptance check.
+	taskText string
 }
 
 // seatRoot returns the file-mode seat root above dir through the shared walk,
@@ -614,7 +617,7 @@ func (v *beadVerbs) fileOutbox() (*seatOutbox, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &seatOutbox{beadID: id, dir: filepath.Join(root, outbox.Dir)}, nil
+	return &seatOutbox{beadID: id, dir: filepath.Join(root, outbox.Dir), taskText: string(data)}, nil
 }
 
 // taskBeadID reads the bead id from TASK.md's first line, which
@@ -864,6 +867,11 @@ func (v *beadVerbs) outboxResultWithUpdate(seat *seatOutbox, opts beads.UpdateOp
 		return nil, fmt.Errorf("not updating %s: the outbox already reports ticked boxes, which name lines of the acceptance block this update replaces",
 			seat.beadID)
 	}
+	if opts.Acceptance != nil {
+		if err := outboxAcceptanceMismatch(seat, *opts.Acceptance); err != nil {
+			return nil, err
+		}
+	}
 	if opts.Title != nil {
 		existing.Title = opts.Title
 	}
@@ -878,6 +886,47 @@ func (v *beadVerbs) outboxResultWithUpdate(seat *seatOutbox, opts beads.UpdateOp
 		return nil, fmt.Errorf("not updating %s: %w", seat.beadID, err)
 	}
 	return next, nil
+}
+
+// outboxAcceptanceMismatch refuses an acceptance block whose boxes are not
+// TASK.md's (marks may differ): the host refuses a rewritten criterion at seat
+// end, when the seat is gone, so the update refuses now and names gt escalate.
+func outboxAcceptanceMismatch(seat *seatOutbox, block string) error {
+	boxes, err := taskfile.ParseBoxes(seat.taskText)
+	if err != nil {
+		return fmt.Errorf("not updating %s: TASK.md's acceptance boxes cannot be read: %w", seat.beadID, err)
+	}
+	want := make([]string, len(boxes))
+	for i, box := range boxes {
+		want[i] = strings.TrimSpace(tickBoxFirstLine(box.Text))
+	}
+	var got []string
+	for _, box := range tickBoxes(nil, outbox.Result{Acceptance: &block}) {
+		got = append(got, box.Text)
+	}
+	if line, ok := outboxAcceptanceExtraLine(block); ok {
+		return fmt.Errorf("not updating %s: the acceptance block holds a line that is not a box, %q; a file-mode seat ticks TASK.md's boxes but cannot change a criterion: run gt escalate to ask for it", seat.beadID, line)
+	}
+	if slices.Equal(want, got) {
+		return nil
+	}
+	return fmt.Errorf("not updating %s: the acceptance block's boxes are %q, TASK.md's are %q; a file-mode seat ticks TASK.md's boxes but cannot change a criterion: run gt escalate to ask for it", seat.beadID, got, want)
+}
+
+// outboxAcceptanceExtraLine returns the first line of block that is neither blank, the Acceptance
+// heading nor a box: TASK.md holds one line per box, so it is text the seat added or rewrote.
+func outboxAcceptanceExtraLine(block string) (string, bool) {
+	boxLine := map[int]bool{}
+	for _, box := range beads.AcceptanceBoxes(block) {
+		boxLine[box.Line] = true
+	}
+	for i, line := range strings.Split(block, "\n") {
+		t := strings.TrimSpace(line)
+		if t != "" && !strings.HasPrefix(t, "## Acceptance") && !boxLine[i] {
+			return t, true
+		}
+	}
+	return "", false
 }
 
 // readSeatOutboxFile reads a file in a seat's outbox, returning nothing when it

@@ -55,8 +55,9 @@ func writeOutboxResult(t *testing.T, root, previous string) string {
 func TestNoBeadAccessUpdateAppendsToTheOutbox(t *testing.T) {
 	t.Parallel()
 	root := newNoteSeat(t, "gt-own1")
+	writeSeatTaskBoxes(t, root, "gt-own1", "the refusal names the verb")
 	v, store, out := seatVerbs(t, root)
-	if err := v.update("gt-own1", beads.UpdateOptions{Acceptance: strPtr("- [ ] the refusal names the verb")}); err != nil {
+	if err := v.update("gt-own1", beads.UpdateOptions{Acceptance: strPtr("- [x] the refusal names the verb")}); err != nil {
 		t.Fatal(err)
 	}
 	if err := v.update("gt-own1", beads.UpdateOptions{Title: strPtr("DISPROVEN: the retry resets")}); err != nil {
@@ -72,7 +73,7 @@ func TestNoBeadAccessUpdateAppendsToTheOutbox(t *testing.T) {
 	if r.Title == nil || *r.Title != "DISPROVEN: the retry resets" {
 		t.Errorf("title = %v, want the title the second call set", r.Title)
 	}
-	if r.Acceptance == nil || *r.Acceptance != "- [ ] the refusal names the verb" {
+	if r.Acceptance == nil || *r.Acceptance != "- [x] the refusal names the verb" {
 		t.Errorf("acceptance = %v, want the block the first call set", r.Acceptance)
 	}
 	// A seat that has not ended has reported no finished run.
@@ -87,6 +88,39 @@ func TestNoBeadAccessUpdateAppendsToTheOutbox(t *testing.T) {
 	}
 	if got, want := out.String(), "✓ Updated gt-own1 in its outbox\n✓ Updated gt-own1 in its outbox\n"; got != want {
 		t.Errorf("output = %q, want %q", got, want)
+	}
+}
+
+// A file-mode seat may tick TASK.md's boxes but not reword, add or drop one:
+// the update refuses it now with gt escalate, where the host refuses at seat end (hq-jkmzk).
+func TestNoBeadAccessUpdateRefusesAnAcceptanceThatChangesTheBoxes(t *testing.T) {
+	t.Parallel()
+	const previous = `{"bead_id":"gt-own1","status":"deferred","title":"the title before"}`
+	const boxed = "# TASK gt-own1: a task\n\n## Acceptance\n\n- [ ] the refusal names the verb\n- [ ] the retry resets its counter\n"
+	cases := map[string]struct{ task, block, want string }{
+		"reworded":    {boxed, "- [ ] the refusal names the verb\n- [ ] the retry never resets its counter", "TASK.md's are"},
+		"added":       {boxed, "- [ ] the refusal names the verb\n- [ ] the retry resets its counter\n- [ ] an added box", "TASK.md's are"},
+		"continued":   {boxed, "- [ ] the refusal names the verb\n  only on Tuesdays\n- [ ] the retry resets its counter", "is not a box"},
+		"unparseable": {"# TASK gt-own1: a task\n\n## Acceptance\n\nnot a box\n", "- [ ] the refusal names the verb", "cannot be read"},
+	}
+	for name, tc := range cases {
+		name, tc := name, tc
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := newNoteSeat(t, "gt-own1")
+			if err := os.WriteFile(filepath.Join(root, seatTaskFilePath), []byte(tc.task), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			resultPath := writeOutboxResult(t, root, previous)
+			v, _, _ := seatVerbs(t, root)
+			err := v.update("gt-own1", beads.UpdateOptions{Acceptance: strPtr(tc.block)})
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("an acceptance block %q: error = %v, want one holding %q", tc.block, err, tc.want)
+			}
+			if got, readErr := os.ReadFile(resultPath); readErr != nil || string(got) != previous {
+				t.Errorf("result.json = %q after a refused update (read error %v), want %q", got, readErr, previous)
+			}
+		})
 	}
 }
 
@@ -251,8 +285,10 @@ func TestNoBeadAccessUpdateRefusesAnUnreadableOutbox(t *testing.T) {
 func TestNoBeadAccessUpdateRefusesAnAcceptanceOverTheCap(t *testing.T) {
 	t.Parallel()
 	root := newNoteSeat(t, "gt-own1")
+	long := strings.Repeat("x", 64<<10)
+	writeSeatTaskBoxes(t, root, "gt-own1", long)
 	v, store, _ := seatVerbs(t, root)
-	err := v.update("gt-own1", beads.UpdateOptions{Acceptance: strPtr(strings.Repeat("x", 64<<10))})
+	err := v.update("gt-own1", beads.UpdateOptions{Acceptance: strPtr("- [ ] " + long)})
 	if err == nil {
 		t.Fatal("an acceptance over the outbox's cap was accepted")
 	}
@@ -273,6 +309,7 @@ func TestNoBeadAccessUpdateRefusesAnAcceptanceOverTheCap(t *testing.T) {
 func TestNoBeadAccessUpdateKeepsWhatTheOutboxAlreadyCarries(t *testing.T) {
 	t.Parallel()
 	root := newNoteSeat(t, "gt-own1")
+	writeSeatTaskBoxes(t, root, "gt-own1", "the first box", "the second box", "the third box")
 	const previous = `{"bead_id":"gt-own1","status":"deferred","ticked_boxes":[0,2],` +
 		`"findings":["the retry never resets its counter"],` +
 		`"escalation":{"text":"HELP: the third criterion needs a decision"}}`
