@@ -18,6 +18,7 @@ import (
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/sandbox"
 	"github.com/steveyegge/gastown/internal/seattoken"
@@ -1062,11 +1063,15 @@ func TestEnsureCanonicalSessionBranch_KeepsCurrentIssueBranch(t *testing.T) {
 // without moving the checkout or a local branch.
 func TestEnsureCanonicalSessionBranch_DetachedWorktree(t *testing.T) {
 	t.Parallel()
-	const kept = "polecat/toast/gt-9qb+kept"
+	const kept, other = "polecat/toast/gt-9qb+kept", "polecat/toast/gt-9qb+other"
+	rejected := func(attempt int, branch string) string {
+		return land.FormatRejectionNote(land.RejectionNote{Attempt: attempt, Reason: "gate", Branch: branch})
+	}
 	tests := []struct {
 		name       string
 		issue      string   // the bound bead; "" means gt-9qb
 		kept       []string // branches on origin under the seat's name
+		notes      string   // the bead's notes, read for the rejection that names a kept branch
 		localTip   bool     // a local branch of kept holds a commit origin lacks
 		strand     bool     // origin is gone, so the fetch fails
 		failList   bool     // origin's branch listing fails
@@ -1078,7 +1083,10 @@ func TestEnsureCanonicalSessionBranch_DetachedWorktree(t *testing.T) {
 	}{
 		{name: "one kept branch resumes", kept: []string{kept}, wantBranch: kept},
 		{name: "no kept branch cuts a fresh branch", wantFresh: true},
-		{name: "two kept branches are refused", kept: []string{kept, "polecat/toast/gt-9qb+other"}, wantErr: "found 2"},
+		{name: "two kept branches are refused", kept: []string{kept, other}, wantErr: "found 2"},
+		{name: "two kept branches, the newest rejection names one: that one resumes", kept: []string{kept, other}, notes: rejected(1, other) + "\n" + rejected(2, kept), wantBranch: kept},
+		{name: "two kept branches, the older rejection names one: the newest's branch resumes", kept: []string{kept, other}, notes: rejected(1, kept) + "\n" + rejected(2, other), wantBranch: other},
+		{name: "two kept branches, no rejection names either is refused", kept: []string{kept, other}, notes: rejected(1, "polecat/toast/gt-9qb+third"), wantErr: "found 2"},
 		{name: "failed fetch is refused", kept: []string{kept}, strand: true, wantErr: "refresh origin"},
 		{name: "failed listing is refused", kept: []string{kept}, failList: true, wantErr: "list kept branches"},
 		{name: "failed kept-branch fetch is refused", kept: []string{kept}, failFetch: true, wantErr: "fetch " + kept},
@@ -1119,7 +1127,7 @@ func TestEnsureCanonicalSessionBranch_DetachedWorktree(t *testing.T) {
 			}
 			counted := &countingGit{gitRepo: repoGit, failList: tt.failList, failFetch: tt.failFetch}
 			sm := newTestSessionManager(&rig.Rig{Name: "gastown", Path: workDir})
-			branch, err := sm.ensureCanonicalSessionBranch(counted, "toast", SessionStartOptions{Issue: issue})
+			branch, err := sm.ensureCanonicalSessionBranch(counted, "toast", SessionStartOptions{Issue: issue, issueNotes: tt.notes})
 			if tt.wantErr != "" {
 				if !errors.Is(err, ErrBaseBranchRepair) || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("err = %v, want ErrBaseBranchRepair naming %q", err, tt.wantErr)
