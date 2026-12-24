@@ -304,11 +304,11 @@ func updateHandler(env Env, d Decision) int {
 var errBodyFileConflict = errors.New("cannot specify both --body-file and --description/--body/--message")
 
 // readBodyFile reads the description --body-file names through the file seam,
-// so a long description can come from a file rather than a flag. It refuses
-// stdin (-), which the shim does not answer, and a file that cannot be read,
-// naming the path. The text is returned as written.
+// so a long description can come from a file rather than a flag. "-" reads
+// stdin when Env wires it and is refused when it carries no Stdin; a file that
+// cannot be read is refused naming the path. The text is returned as written.
 func readBodyFile(env Env, path string) (string, error) {
-	if path == "-" {
+	if path == "-" && env.Stdin == nil {
 		return "", errors.New("--body-file - reads stdin, which the shim does not answer; pass a file path")
 	}
 	data, err := env.readFile(path)

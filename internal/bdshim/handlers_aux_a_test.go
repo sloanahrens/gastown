@@ -626,7 +626,7 @@ func TestProcessEnvWiresTheFileSeam(t *testing.T) {
 	env := processEnv(nil, nil, nil, nil, nil, func(path string) ([]byte, error) {
 		read = append(read, path)
 		return []byte("scripted"), nil
-	}, &bytes.Buffer{}, &bytes.Buffer{})
+	}, nil, &bytes.Buffer{}, &bytes.Buffer{})
 	got, err := env.ReadFile("notes.txt")
 	if err != nil || string(got) != "scripted" {
 		t.Errorf("ReadFile = %q, %v; want the scripted reader's answer", got, err)

@@ -71,6 +71,9 @@ type Env struct {
 	// -f; nil is os.ReadFile. A test injects its own, so a row reads no file it
 	// did not script.
 	ReadFile func(string) ([]byte, error)
+	// Stdin is the process's stdin, read for a file argument of "-" up to
+	// maxStdinBytes; nil means the shim has no stdin to answer from.
+	Stdin io.Reader
 	// Handlers is the tracker verb registry.
 	Handlers map[string]Handler
 	// Stdout takes a tracker handler's answer, in bd's shape; a command a
@@ -81,8 +84,26 @@ type Env struct {
 	Stderr io.Writer
 }
 
+// maxStdinBytes caps the body read from stdin for a "-" file argument, the same
+// 1 MiB cap the gateway applies to one call's stdin body.
+const maxStdinBytes = 1 << 20
+
 // readFile reads path through the file seam, os.ReadFile when Env sets none.
+// A path of "-" reads Env.Stdin instead, refusing a body over maxStdinBytes.
 func (env Env) readFile(path string) ([]byte, error) {
+	if path == "-" {
+		if env.Stdin == nil {
+			return nil, errors.New("stdin is not wired")
+		}
+		data, err := io.ReadAll(io.LimitReader(env.Stdin, maxStdinBytes+1))
+		if err != nil {
+			return nil, fmt.Errorf("reading stdin: %w", err)
+		}
+		if len(data) > maxStdinBytes {
+			return nil, fmt.Errorf("stdin is over %d bytes", maxStdinBytes)
+		}
+		return data, nil
+	}
 	if env.ReadFile == nil {
 		return os.ReadFile(path) //nolint:gosec // the path is the one the caller named
 	}

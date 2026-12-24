@@ -65,6 +65,9 @@ func TestOSEnvIsTheProductionSurface(t *testing.T) {
 	if e.Stderr != os.Stderr {
 		t.Errorf("Stderr = %v, want the process's own", e.Stderr)
 	}
+	if e.Stdin != os.Stdin {
+		t.Errorf("Stdin = %v, want the process's own", e.Stdin)
+	}
 }
 
 func TestRealCommandInheritsTheProcess(t *testing.T) {
@@ -97,7 +100,7 @@ func processRun(t *testing.T, cwd, beadsDir string, proc *fakeProcess, args ...s
 	e := processEnv(args, beadsDirOnly(beadsDir),
 		func() (string, error) { return cwd, nil },
 		func() (string, error) { return shimPath, nil },
-		proc.run, nil, io.Discard, stderr)
+		proc.run, nil, nil, io.Discard, stderr)
 	return Main(e), stderr, shimPath
 }
 
