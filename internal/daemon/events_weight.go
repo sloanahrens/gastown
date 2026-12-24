@@ -20,9 +20,21 @@ type EventsWeight struct {
 	Hours     map[time.Time]map[string]int64 `json:"hours"`
 }
 
+// eventsWeightPath returns db's record path under townRoot, refusing a database name that is not a single path element.
+func eventsWeightPath(townRoot, db string) (string, error) {
+	if err := validMaintenanceDBName(db); err != nil {
+		return "", fmt.Errorf("events weight: %w", err)
+	}
+	return filepath.Join(townRoot, ".runtime", "events-weight", db+".json"), nil
+}
+
 // LoadEventsWeight reads db's record from townRoot; a missing file is a new record.
 func LoadEventsWeight(townRoot, db string) (*EventsWeight, error) {
-	data, err := os.ReadFile(filepath.Join(townRoot, ".runtime", "events-weight", db+".json"))
+	path, err := eventsWeightPath(townRoot, db)
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return &EventsWeight{TownRoot: townRoot, DB: db, Hours: map[time.Time]map[string]int64{}}, nil
 	}
@@ -37,6 +49,9 @@ func LoadEventsWeight(townRoot, db string) (*EventsWeight, error) {
 		return nil, fmt.Errorf("%s: events weight has no hours", db)
 	}
 	for hour, beads := range w.Hours {
+		if hour != hour.UTC().Truncate(time.Hour) {
+			return nil, fmt.Errorf("%s: events weight bucket %s is not a UTC hour", db, hour)
+		}
 		for bead, n := range beads {
 			if bead == "" || n < 0 {
 				return nil, fmt.Errorf("%s: events weight bucket %s: bead %q, %d bytes", db, hour, bead, n)
@@ -85,5 +100,12 @@ func (w *EventsWeight) Add(now time.Time, lines []string) error {
 
 // Save atomically writes the record to <townRoot>/.runtime/events-weight/<db>.json.
 func (w *EventsWeight) Save() error {
-	return atomicfile.EnsureDirAndWriteJSON(filepath.Join(w.TownRoot, ".runtime", "events-weight", w.DB+".json"), w)
+	path, err := eventsWeightPath(w.TownRoot, w.DB)
+	if err != nil {
+		return err
+	}
+	if w.Hours == nil {
+		w.Hours = map[time.Time]map[string]int64{}
+	}
+	return atomicfile.EnsureDirAndWriteJSON(path, w)
 }
