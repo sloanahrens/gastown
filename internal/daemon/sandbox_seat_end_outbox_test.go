@@ -1572,8 +1572,14 @@ func TestNoBeadAccessSeatEndMarksTheSeatSubmitted(t *testing.T) {
 // closed when closed is set, so a submission for it is refused.
 func refusedSeatFake(t *testing.T, closed bool, result string) *seatEndFake {
 	t.Helper()
+	return refusedSeatFakeAccepting(t, closed, "", result)
+}
+
+// refusedSeatFakeAccepting is refusedSeatFake for a bead whose acceptance text is acceptance.
+func refusedSeatFakeAccepting(t *testing.T, closed bool, acceptance, result string) *seatEndFake {
+	t.Helper()
 	f := newSeatEndFake(t)
-	seedSeatBead(t, f, "")
+	seedSeatBead(t, f, acceptance)
 	if closed {
 		require.NoError(t, f.agentDB.Close(endBead))
 	}
@@ -1587,9 +1593,10 @@ func refusedSeatFake(t *testing.T, closed bool, result string) *seatEndFake {
 	return f
 }
 
-// A submission the host refuses records the seat's turn end for its bead, as a
-// landing does; an accepted submission and a HELP stop record none here, and a
-// failed write is logged while the apply keeps its result. A pass after a failed
+// A submission the host refuses on a closed bead records the seat's turn end for
+// its bead, as a landing does (an open bead records the escalation stop instead:
+// TestApplySeatOutboxRefusedOpenBead); an accepted submission and a HELP stop
+// record none here, and a failed write is logged while the apply keeps its result. A pass after a failed
 // write records the turn end again, and a pass over an applied outbox whose bead
 // cannot be read keeps its result (gt-spa805).
 func TestApplySeatOutboxRefusedSubmission(t *testing.T) {
@@ -1667,6 +1674,75 @@ func TestApplySeatOutboxRefusedSubmission(t *testing.T) {
 		require.Equal(t, 0, writes, "the refusal cannot be judged without its bead, so no turn end is recorded")
 		require.Equal(t, 1, strings.Count(logs.String(), "\n"), "log = %q, want one line", logs.String())
 		require.Contains(t, logs.String(), "cannot be read")
+	})
+}
+
+// A submission refused on an open bead leaves the seat hooked: its record gets the
+// escalation stop (TurnState stuck, ExitType ESCALATED), not a done turn, so the
+// sandbox is kept while the escalation is open. A HELP stop's record is not
+// overwritten, a bead that cannot be read records nothing, and a closed bead keeps
+// its done turn end (gt-hl294y).
+func TestApplySeatOutboxRefusedOpenBead(t *testing.T) {
+	t.Parallel()
+	const unticked = "- [ ] the seat's box"
+	seat := intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat}
+	t.Run("a refusal on an open bead records the escalation stop, not a done turn", func(t *testing.T) {
+		t.Parallel()
+		f := refusedSeatFakeAccepting(t, false, unticked, seatOutboxSubmission())
+		f.host.d.logger = log.New(io.Discard, "", 0)
+		ends := 0
+		f.host.landedTurnEnd = func(string, intent.Seat, string, time.Time) error { ends++; return nil }
+		require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead), "the apply keeps its usual result")
+		require.Zero(t, ends, "an open bead's refusal records no done turn")
+		rec, err := intent.Read(f.town, seat)
+		require.NoError(t, err)
+		require.Equal(t, done.DoneTurnState(done.ExitEscalated), rec.TurnState)
+		require.Equal(t, done.ExitEscalated, rec.ExitType)
+		require.Equal(t, endBead, rec.LastWorkBead)
+	})
+	t.Run("a HELP stop's ESCALATED record is not overwritten by a refusal", func(t *testing.T) {
+		t.Parallel()
+		f := refusedSeatFakeAccepting(t, false, unticked, seatOutboxSubmission())
+		f.host.d.logger = log.New(io.Discard, "", 0)
+		_, err := intent.Update(f.town, seat, func(r *intent.Record) error {
+			r.TurnState, r.ExitType, r.LastWorkBead = done.DoneTurnState(done.ExitEscalated), done.ExitEscalated, endBead
+			return nil
+		})
+		require.NoError(t, err)
+		ends := 0
+		f.host.landedTurnEnd = func(string, intent.Seat, string, time.Time) error { ends++; return nil }
+		require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead), "the apply keeps its usual result")
+		require.Zero(t, ends, "a refusal over a stop writes no turn end")
+		rec, err := intent.Read(f.town, seat)
+		require.NoError(t, err)
+		require.Equal(t, done.DoneTurnState(done.ExitEscalated), rec.TurnState)
+		require.Equal(t, done.ExitEscalated, rec.ExitType)
+	})
+	t.Run("a refusal on a closed bead records the done turn end", func(t *testing.T) {
+		t.Parallel()
+		f := refusedSeatFake(t, true, seatOutboxSubmission())
+		f.host.d.logger = log.New(io.Discard, "", 0)
+		require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead), "the apply keeps its usual result")
+		rec, err := intent.Read(f.town, seat)
+		require.NoError(t, err)
+		require.Equal(t, string(beads.AgentStateDone), rec.TurnState)
+	})
+	t.Run("a bead that cannot be read records no turn end and logs it", func(t *testing.T) {
+		t.Parallel()
+		f := refusedSeatFake(t, false, seatOutboxSubmission())
+		var logs strings.Builder
+		f.host.d.logger = log.New(&logs, "", 0)
+		f.host.openRecoveryBeads = func([]string) beads.Client {
+			return failingShowClient{Client: f.agentDB, err: errors.New("dolt unavailable")}
+		}
+		ends := 0
+		f.host.landedTurnEnd = func(string, intent.Seat, string, time.Time) error { ends++; return nil }
+		require.Error(t, f.host.recordRefusedSeatTurn(endRig, endPolecat, endBead))
+		require.Zero(t, ends, "an unreadable bead records no done turn")
+		rec, err := intent.Read(f.town, seat)
+		require.NoError(t, err)
+		require.Empty(t, rec.TurnState, "an unreadable bead records no turn state")
+		require.Contains(t, logs.String(), "cannot read its bead: dolt unavailable")
 	})
 }
 
