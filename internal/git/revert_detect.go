@@ -88,11 +88,11 @@ import (
 // and only a removal the branch leaves nothing comparable in place of takes the
 // change back.
 
-// revertScanCommits bounds how far back through target's history the check
-// looks. A candidate can only revert commits merged after its checkout was
-// cut, so the revert candidates are always recent; this window is the
-// allowance for how long a single worktree may have sat stale, not a limit on
-// history depth.
+// revertScanCommits is the floor of how far back through target's history the
+// check looks. A candidate can only revert commits merged after its checkout was
+// cut, so the revert candidates are recent; the floor is the allowance for how
+// long a worktree may have sat stale. A branch cut further back than the floor
+// is read back to its cut instead (revertLimit), never less than the floor.
 const revertScanCommits = 2000
 
 // RevertedMerge is one commit on target and the paths where the candidate no
@@ -120,12 +120,17 @@ type RevertReport struct {
 	// those lines carry survives the submission. These are reported for the
 	// operator's benefit and are not a reason to refuse.
 	Relocated []RevertedMerge
+
+	// Note says the check was bounded to revertScanCommits rather than read back
+	// to the branch's cut, and why. Empty when the window was read in full.
+	Note string
 }
 
 // RevertReader is the git surface DetectRevertedMerges reads: *Git, or a
 // consumer's fake of it.
 type RevertReader interface {
 	MergeBase(a, b string) (string, error)
+	CommitsSinceCut(target, head, mergeBase string) (int, error)
 	TreeFileBlobs(rev string) (map[string]string, error)
 	CommitFileChanges(rev string, limit int) ([]CommitFileChange, error)
 	BlobContent(sha string) (string, error)
@@ -193,12 +198,13 @@ func DetectRevertedMergesFrom(g RevertReader, target, headCommit, headTreeRef st
 	if err != nil {
 		return RevertReport{}, fmt.Errorf("reading tree of %s: %w", headTreeRef, err)
 	}
-	changes, err := g.CommitFileChanges(target, revertScanCommits)
+	limit, note := revertLimit(g, target, headCommit, mergeBase)
+	changes, err := g.CommitFileChanges(target, limit)
 	if err != nil {
 		return RevertReport{}, fmt.Errorf("reading history of %s: %w", target, err)
 	}
 
-	var report RevertReport
+	report := RevertReport{Note: note}
 	revertedAt := make(map[string]int)  // commit -> index in report.Reverted
 	relocatedAt := make(map[string]int) // commit -> index in report.Relocated
 	content := newCandidateContent(g, baseBlobs, targetBlobs, headBlobs)
@@ -261,6 +267,17 @@ func DetectRevertedMergesFrom(g RevertReader, target, headCommit, headTreeRef st
 		report.Reverted = addPath(report.Reverted, revertedAt, ch.Commit, ch.Path)
 	}
 	return report, nil
+}
+
+// revertLimit is how many commits of target the scan reads: back to the branch's
+// cut when that is further than revertScanCommits, and never fewer. A count that
+// cannot be read keeps the floor, and the note says the check was bounded.
+func revertLimit(g RevertReader, target, headCommit, mergeBase string) (int, string) {
+	n, err := g.CommitsSinceCut(target, headCommit, mergeBase)
+	if err != nil {
+		return revertScanCommits, fmt.Sprintf("the revert check was bounded to the last %d commits of %s, because the commits since this branch was cut could not be counted", revertScanCommits, target)
+	}
+	return max(revertScanCommits, n), ""
 }
 
 // DetectRevertedMerges is DetectRevertedMergesFrom with "HEAD" as headCommit.

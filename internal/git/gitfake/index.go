@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/git"
 )
@@ -686,6 +687,44 @@ func (h *handle) CommitFileChanges(rev string, limit int) ([]git.CommitFileChang
 		}
 	}
 	return changes, nil
+}
+
+// CommitsSinceCut counts the commits reachable from target whose committer time
+// is no older than the cut less a day, as git.Git's CommitsSinceCut does.
+func (h *handle) CommitsSinceCut(target, head, mergeBase string) (int, error) {
+	h.f.mu.Lock()
+	defer h.f.mu.Unlock()
+	args := []string{"rev-list", "--count", target}
+	r, wt, err := h.locate(args...)
+	if err != nil {
+		return 0, err
+	}
+	tid, ok := h.resolve(r, wt, target)
+	if !ok {
+		return 0, unknownRevision(target, args...)
+	}
+	hd, ok := h.resolve(r, wt, head)
+	if !ok {
+		return 0, unknownRevision(head, args...)
+	}
+	mb, ok := h.resolve(r, wt, mergeBase)
+	if !ok || h.f.objects[mb] == nil {
+		return 0, unknownRevision(mergeBase, args...)
+	}
+	cut := commitTime(h.f.objects[mb])
+	for _, c := range h.f.rangeCommits(tid, hd) {
+		if t := commitTime(c); t.Before(cut) {
+			cut = t
+		}
+	}
+	since := cut.Add(-24 * time.Hour)
+	n := 0
+	for _, c := range h.f.rangeCommits("", tid) {
+		if !commitTime(c).Before(since) {
+			n++
+		}
+	}
+	return n, nil
 }
 
 // MergeBase returns a best common ancestor of a and b; git exits 1 when

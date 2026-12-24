@@ -3,6 +3,7 @@
 package git
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -13,15 +14,27 @@ type fakeRevertTree struct {
 	blobs   map[string]string            // blob sha -> content
 	trees   map[string]map[string]string // tree name -> path -> blob sha
 	changes []CommitFileChange
+	// commits is what CommitsSinceCut counts, and commitsErr fails it.
+	commits    int
+	commitsErr error
+	// limit, when set, records the limit CommitFileChanges was given.
+	limit *int
 }
 
 func (f fakeRevertTree) MergeBase(a, b string) (string, error) { return "base", nil }
+
+func (f fakeRevertTree) CommitsSinceCut(target, head, mergeBase string) (int, error) {
+	return f.commits, f.commitsErr
+}
 
 func (f fakeRevertTree) TreeFileBlobs(rev string) (map[string]string, error) {
 	return f.trees[rev], nil
 }
 
 func (f fakeRevertTree) CommitFileChanges(rev string, limit int) ([]CommitFileChange, error) {
+	if f.limit != nil {
+		*f.limit = limit
+	}
 	return f.changes, nil
 }
 
@@ -49,6 +62,89 @@ func subtractLines(from, minus map[string]int) map[string]int {
 		}
 	}
 	return left
+}
+
+// TestDetectRevertedMergesWindow: the scan reads back to the branch's cut when
+// that is further than revertScanCommits, never fewer, and notes it when the cut
+// cannot be counted instead of failing the check (gt-3pmcxi).
+func TestDetectRevertedMergesWindow(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name       string
+		commits    int
+		commitsErr error
+		wantLimit  int
+		wantNote   bool
+	}{
+		{"cut further back than the floor", 3000, nil, 3000, false},
+		{"young branch keeps the floor", 40, nil, 2000, false},
+		{"cut cannot be counted", 0, errors.New("log failed"), 2000, true},
+	} {
+		var limit int
+		g := fakeRevertTree{commits: tt.commits, commitsErr: tt.commitsErr, limit: &limit}
+		report, err := DetectRevertedMerges(g, "main", "tree")
+		if err != nil {
+			t.Fatalf("%s: DetectRevertedMerges: %v; want the check to run", tt.name, err)
+		}
+		if limit != tt.wantLimit {
+			t.Errorf("%s: CommitFileChanges limit = %d, want %d", tt.name, limit, tt.wantLimit)
+		}
+		if (report.Note != "") != tt.wantNote {
+			t.Errorf("%s: Note = %q, want a note: %v", tt.name, report.Note, tt.wantNote)
+		}
+	}
+}
+
+// TestRevertWindow: the window reaches back from the older of mergeBase's
+// committer time and the oldest commit of target..head, less a day, and is
+// passed to log --since, whose commit lines are counted (gt-3pmcxi).
+func TestRevertWindow(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name, mergeBase, commits, since, hashes string
+		want                                    int
+	}{
+		{"merge base is the older cut", "2026-09-30T13:36:05-05:00", "2026-10-01T09:00:00-05:00\n",
+			"2026-09-29T13:36:05-05:00", "aaa\nbbb\n", 2},
+		{"oldest branch commit is the older cut", "2026-09-30T13:36:05-05:00",
+			"2026-09-28T08:00:00-05:00\n2026-10-01T09:00:00-05:00\n", "2026-09-27T08:00:00-05:00", "aaa\nbbb\nccc\n", 3},
+		{"branch has no commits of its own", "2026-09-30T13:36:05-05:00", "",
+			"2026-09-29T13:36:05-05:00", "aaa\n", 1},
+	} {
+		s := newScripted(map[string]reply{
+			"log -1 --format=%cI base":                      ok(tt.mergeBase + "\n"),
+			"log --format=%cI main..HEAD":                   ok(tt.commits),
+			"log --format=%H --since=" + tt.since + " main": ok(tt.hashes),
+		})
+		got, err := newTestGit(t, s).CommitsSinceCut("main", "HEAD", "base")
+		if err != nil || got != tt.want {
+			t.Errorf("%s: CommitsSinceCut = %d, %v; want %d", tt.name, got, err, tt.want)
+		}
+	}
+}
+
+// TestRevertWindowRefusesUnreadableHistory: a cut or a count git cannot read is
+// an error, never a guessed window (gt-3pmcxi).
+func TestRevertWindowRefusesUnreadableHistory(t *testing.T) {
+	t.Parallel()
+	const mergeBase = "2026-09-30T13:36:05-05:00\n"
+	const count = "log --format=%H --since=2026-09-29T13:36:05-05:00 main"
+	for _, tt := range []struct {
+		name    string
+		answers map[string]reply
+	}{
+		{"merge base has no time", map[string]reply{"log -1 --format=%cI base": fail(128, "bad revision")}},
+		{"range unreadable", map[string]reply{
+			"log -1 --format=%cI base": ok(mergeBase), "log --format=%cI main..HEAD": fail(128, "bad range")}},
+		{"range date garbled", map[string]reply{
+			"log -1 --format=%cI base": ok(mergeBase), "log --format=%cI main..HEAD": ok("not a time\n")}},
+		{"count fails", map[string]reply{
+			"log -1 --format=%cI base": ok(mergeBase), "log --format=%cI main..HEAD": ok(""), count: fail(128, "bad count")}},
+	} {
+		if got, err := newTestGit(t, newScripted(tt.answers)).CommitsSinceCut("main", "HEAD", "base"); err == nil {
+			t.Errorf("%s: CommitsSinceCut = %d, nil; want an error", tt.name, got)
+		}
+	}
 }
 
 // detectFixReverted runs DetectRevertedMerges over a target commit that turned

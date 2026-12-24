@@ -77,14 +77,15 @@ type revertReportGit interface {
 // reportRevertedMergesWith is reportRevertedMerges with the detection given,
 // for a caller with no source bead to claim anything.
 func reportRevertedMergesWith(g revertReportGit, detect func() (git.RevertReport, error), target string) error {
-	_, err := revertedMergesReport(g, detect, target, revertWaiver{})
+	_, err := revertedMergesReport(os.Stderr, g, detect, target, revertWaiver{})
 	return err
 }
 
 // revertedMergesReport is reportRevertedMergesWith returning the report it
 // acted on, so the submit path can record what it refused. The waiver is the
-// source bead's deletes-by-spec claim, if any.
-func revertedMergesReport(g revertReportGit, detect func() (git.RevertReport, error), target string, waive revertWaiver) (git.RevertReport, error) {
+// source bead's deletes-by-spec claim, if any; warn receives a Note saying the
+// scan was bounded.
+func revertedMergesReport(warn io.Writer, g revertReportGit, detect func() (git.RevertReport, error), target string, waive revertWaiver) (git.RevertReport, error) {
 	if stat, err := g.DiffStatThreeDot(target, "HEAD"); err != nil {
 		style.PrintWarning("could not compute branch diff against %s: %v", target, err)
 	} else if strings.TrimSpace(stat) != "" {
@@ -103,6 +104,9 @@ func revertedMergesReport(g revertReportGit, detect func() (git.RevertReport, er
 		return report, fmt.Errorf("cannot verify branch against %s: %w\n"+
 			"Refusing to submit rather than risk reverting merged work. "+
 			"Run `git fetch origin && git rebase %s`, then re-run gt done.", target, err, target)
+	}
+	if report.Note != "" {
+		style.FprintWarning(warn, "%s", report.Note)
 	}
 	if note := relocatedMergesNote(g, report.Relocated); note != "" {
 		fmt.Print(note)
@@ -166,7 +170,7 @@ func reportRevertedMergesRecording(r *doneRun, target string) error {
 func reportRevertedMergesRecordingTo(warn io.Writer, r *doneRun, g revertReportGit, detect func() (git.RevertReport, error), target string) error {
 	waive := waiverFromIssue(r.sourceIssue)
 	waive.bead = r.issueID
-	report, err := revertedMergesReport(g, detect, target, waive)
+	report, err := revertedMergesReport(warn, g, detect, target, waive)
 	if err == nil && waive.claimed && len(report.Reverted) > 0 {
 		recordDeletesBySpecWaiver(warn, r, report.Reverted)
 	}

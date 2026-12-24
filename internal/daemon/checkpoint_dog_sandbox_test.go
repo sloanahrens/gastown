@@ -58,6 +58,7 @@ func TestCheckpointRevertGuardSandboxRunsOnlyAllowedVerbs(t *testing.T) {
 		targetSHA = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d"
 		treeSHA   = "2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e"
 		baseSHA   = "3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f"
+		sinceCall = "log --format=%H --since=2026-11-30T12:00:00Z origin/main"
 	)
 	script := &revertGuardSandboxScript{
 		t: t,
@@ -71,6 +72,10 @@ func TestCheckpointRevertGuardSandboxRunsOnlyAllowedVerbs(t *testing.T) {
 			"rev-parse origin/main":       {out: targetSHA + "\n"},
 			"write-tree":                  {out: treeSHA + "\n"},
 			"merge-base origin/main HEAD": {out: baseSHA + "\n"},
+			// The branch's cut: the base's committer time and no commits of its own.
+			"log -1 --format=%cI " + baseSHA:     {out: "2026-12-01T12:00:00Z\n"},
+			"log --format=%cI origin/main..HEAD": {},
+			sinceCall:                            {},
 			// The merge base, the target (by ref, as the guard names it) and
 			// the pending tree.
 			"ls-tree -r -z --full-tree " + baseSHA:  {},
@@ -111,5 +116,8 @@ func TestCheckpointRevertGuardSandboxRunsOnlyAllowedVerbs(t *testing.T) {
 	// calls unrecorded and this pin would pass vacuously.
 	if !slices.Contains(script.calls, "write-tree") {
 		t.Fatalf("in-sandbox git calls = %v, want the guard to write the pending tree", script.calls)
+	}
+	if !slices.Contains(script.calls, sinceCall) {
+		t.Fatalf("in-sandbox git calls = %v, want the window read %q", script.calls, sinceCall)
 	}
 }

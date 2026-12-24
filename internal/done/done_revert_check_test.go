@@ -1,6 +1,7 @@
 package done
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -127,6 +128,24 @@ func TestReportRevertedMergesNamesTheRewriteRemedy(t *testing.T) {
 		if got := rewritesLineRemedy(tc.reverted); got != tc.want {
 			t.Errorf("%s: remedy = %q, want %q", tc.name, got, tc.want)
 		}
+	}
+}
+
+// TestRevertedMergesReportPrintsTheNote: a bounded revert scan warns with its
+// Note through the writer it was given, so the submit path's caller sees it.
+func TestRevertedMergesReportPrintsTheNote(t *testing.T) {
+	t.Parallel()
+	const note = "the revert check was bounded to the last 2000 commits of origin/main, because the commits since this branch was cut could not be counted"
+	var warn bytes.Buffer
+	report, err := revertedMergesReport(&warn, fakeRevertGit{}, detected(git.RevertReport{Note: note}, nil), "origin/main", revertWaiver{})
+	if err != nil {
+		t.Fatalf("revertedMergesReport: %v; want a bounded check accepted", err)
+	}
+	if report.Note != note {
+		t.Errorf("report.Note = %q, want %q", report.Note, note)
+	}
+	if !strings.Contains(warn.String(), note) {
+		t.Errorf("warning writer lacks the Note %q:\n%s", note, warn.String())
 	}
 }
 

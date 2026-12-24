@@ -672,6 +672,12 @@ func (g *pushStubGit) CommitFileChanges(rev string, limit int) ([]git.CommitFile
 	return nil, nil
 }
 
+// CommitsSinceCut reports no commits in the window, so the revert scan stays at
+// its floor. The embedded daemonGit is nil here, so this must not fall through.
+func (g *pushStubGit) CommitsSinceCut(target, head, mergeBase string) (int, error) {
+	return 0, nil
+}
+
 func (g *pushStubGit) CleanDefaultBranchBaseRef(remote, defaultBranch string) string {
 	return remote + "/" + defaultBranch
 }
