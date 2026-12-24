@@ -72,13 +72,15 @@ dolt version
 docker exec gt-dolt dolt version
 ```
 
-Restore under `~/gt/.runtime/dolt-restore`; set a Dolt author under a scratch
-`DOLT_ROOT_PATH` for this run only, never on the live server.
+Restore under `~/gt/.runtime/dolt-restore`, in this run's own directory
+(`$SCRATCH` below): the `rm -rf` lines remove only that, never anything else
+kept there. Set a Dolt author under a scratch `DOLT_ROOT_PATH` for this run
+only, never on the live server.
 
 ```bash
 NIGHT=2026-10-01
 DB=hq
-SCRATCH=$HOME/gt/.runtime/dolt-restore
+SCRATCH=$HOME/gt/.runtime/dolt-restore/$NIGHT-$DB-$$
 rm -rf "$SCRATCH"
 mkdir -p "$SCRATCH/data"
 cd "$SCRATCH/data"
@@ -97,11 +99,20 @@ dolt sql-server --host 127.0.0.1 --port "$PORT" --data-dir "$SCRATCH/data" &
 SERVER_PID=$!
 
 dolt --host 127.0.0.1 --port "$PORT" --user root --password "" --no-tls \
-  --use-db "$DB" sql -q "SELECT COUNT(*) FROM issues; SELECT * FROM dolt_log LIMIT 3"
+  --use-db "$DB" sql -q "SELECT COUNT(*) FROM issues; SELECT COUNT(*) FROM events; SELECT * FROM dolt_log LIMIT 3"
 
 kill "$SERVER_PID"
 rm -rf "$SCRATCH"
 ```
+
+Compare the two counts with the night's entry for `$DB` in `backup.json`: under
+`counts`, then `$DB`, `before` is each table's row count as that database's
+copy started and `after` is its count as the copy ended, each with `issues`
+and `events`. For each table, if `before` equals `after` the restored count
+must equal it exactly; otherwise the restored count must lie between the two,
+inclusive. A night with no entry for `$DB`, or no `counts` object at all, has
+unknown counts, not zero: it cannot be checked this way, so restore a night
+that has the entry, or check the rows by hand as below.
 
 Check the rows you care about are there. To recover a few rows rather than a
 whole database, read them from the scratch server before the `kill` and
