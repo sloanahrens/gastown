@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/steveyegge/gastown/tracker/api"
 	"github.com/steveyegge/gastown/tracker/store/pgtest"
 )
 
@@ -19,47 +20,46 @@ func mustOK(t *testing.T, err error) {
 	}
 }
 
-// TestEventsAfterNeverSkipsALateCommit holds write A open after its appendEvent, runs B, reads while B committed or waits for the write lock, then releases A and reads from the cursor: both events appear once, in commit order.
+// TestEventsAfterNeverSkipsALateCommit runs write B from inside open write A
+// with lock_timeout set: with the write lock B is refused (55P03) and runs again
+// after A commits; without it B commits first and the cursor skips A's event.
 func TestEventsAfterNeverSkipsALateCommit(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	p := NewPostgres(pgtest.New(t, "migrated"))
-	txA, err := p.pool.Begin(ctx)
+	pool := pgtest.New(t, "migrated")
+	_, err := pool.Exec(ctx, "INSERT INTO tracker.rigs (prefix, name) VALUES ('gt', 'gastown'); INSERT INTO tracker.issues (id, rig, issue_type, status, title) VALUES ('gt-a', 'gt', 'task', 'open', 'a'), ('gt-b', 'gt', 'task', 'open', 'b')")
 	mustOK(t, err)
-	defer func() { _ = txA.Rollback(context.WithoutCancel(ctx)) }()
-	_, err = txA.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", writeLockKey)
+	p := NewPostgres(pool)
+	cfg := pool.Config()
+	cfg.ConnConfig.RuntimeParams["lock_timeout"] = "100ms"
+	waitPool, err := pgxpool.NewWithConfig(ctx, cfg)
 	mustOK(t, err)
-	v := "a"
-	mustOK(t, appendEvent(ctx, txA, "updated", "gt-aaaaa", "writer-a", nil, &v, nil))
-	done := make(chan error, 1)
-	go func() {
-		done <- p.inTx(ctx, func(tx pgx.Tx) error {
-			v := "b"
-			return appendEvent(ctx, tx, "updated", "gt-bbbbb", "writer-b", nil, &v, nil)
-		})
-	}()
-	for settled := false; !settled; {
-		mustOK(t, p.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND objsubid = 1 AND database = (SELECT oid FROM pg_database WHERE datname = current_database())) OR EXISTS (SELECT 1 FROM tracker.events WHERE issue_id = 'gt-bbbbb')`).Scan(&settled))
-	}
-	first, err := p.EventsAfter(ctx, 0, 0)
-	mustOK(t, err)
-	mustOK(t, txA.Commit(ctx))
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatalf("write B = %v", err)
+	t.Cleanup(waitPool.Close)
+	b := NewPostgres(waitPool)
+
+	var first api.EventsPage
+	var errB error
+	mustOK(t, p.inTx(ctx, func(tx pgx.Tx) error {
+		v := "a"
+		if err := appendEvent(ctx, tx, "updated", "gt-a", "writer-a", nil, &v, nil); err != nil {
+			return err
 		}
-	case <-ctx.Done():
-		t.Fatal(ctx.Err())
+		errB = b.AddComment(ctx, "gt-b", "writer-b", "b")
+		var err error
+		first, err = p.EventsAfter(ctx, 0, 0)
+		return err
+	}))
+	if errB != nil {
+		if code, _ := pgCode(errB); code != "55P03" {
+			t.Fatalf("write B = %v (SQLSTATE %q), want 55P03 lock not available", errB, code)
+		}
+		mustOK(t, b.AddComment(ctx, "gt-b", "writer-b", "b"))
 	}
 	second, err := p.EventsAfter(ctx, first.NextAfter, 0)
 	mustOK(t, err)
-	var seen []string
-	for _, e := range append(first.Events, second.Events...) {
-		seen = append(seen, e.IssueID)
-	}
-	if len(seen) != 2 || seen[0] != "gt-aaaaa" || seen[1] != "gt-bbbbb" {
-		t.Errorf("events across both reads = %v, want gt-aaaaa then gt-bbbbb once each", seen)
+	all := append(first.Events, second.Events...)
+	if len(all) != 2 || all[0].IssueID != "gt-a" || all[1].IssueID != "gt-b" {
+		t.Errorf("first read %v, second read %v; want gt-a then gt-b exactly once across both", first.Events, second.Events)
 	}
 }
 
