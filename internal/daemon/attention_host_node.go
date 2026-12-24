@@ -219,6 +219,27 @@ func parseControlNodeNames(out []byte) ([]string, error) {
 	return names, nil
 }
 
+// controlNodeList returns the control cluster's node names through kubeContext,
+// reusing the names held inside controlNodeNameReuse or listing once and
+// holding them. A listing or parse error is returned unchanged, nothing held.
+func (d *Daemon) controlNodeList(ctx context.Context, kubeconfig, kubeContext string, now time.Time) ([]string, error) {
+	if names := d.controlNodes.held(kubeContext, now); names != nil {
+		return names, nil
+	}
+	lctx, lcancel := d.hostNodeReadContext(ctx)
+	listing, _, err := d.ciCacheTrimKubectlRun(lctx, kubeconfig, kubeContext, "get", "nodes", "-o", "name")
+	lcancel()
+	if err != nil {
+		return nil, fmt.Errorf("listing the control cluster's nodes: %w", err)
+	}
+	names, err := parseControlNodeNames(listing)
+	if err != nil {
+		return nil, err
+	}
+	d.controlNodes.hold(kubeContext, names, now)
+	return names, nil
+}
+
 // controlNodeDisk reads the control node's image filesystem through the control
 // cluster the tier sweep runner names: the same context the CI cache trim
 // resolves. A town with no kubernetes runner has no control node and reports
@@ -252,19 +273,9 @@ func (d *Daemon) controlNodeDisk(ctx context.Context) ([]hostNodeRead, error) {
 	}
 	kubeconfig := diskMaintKubeconfig(d.config.TownRoot, d.diskMaintenanceSeams().getenv)
 	now := d.clk().Now()
-	names := d.controlNodes.held(kubeContext, now)
-	if names == nil {
-		lctx, lcancel := d.hostNodeReadContext(ctx)
-		listing, _, err := d.ciCacheTrimKubectlRun(lctx, kubeconfig, kubeContext, "get", "nodes", "-o", "name")
-		lcancel()
-		if err != nil {
-			return nil, fmt.Errorf("listing the control cluster's nodes: %w", err)
-		}
-		names, err = parseControlNodeNames(listing)
-		if err != nil {
-			return nil, err
-		}
-		d.controlNodes.hold(kubeContext, names, now)
+	names, err := d.controlNodeList(ctx, kubeconfig, kubeContext, now)
+	if err != nil {
+		return nil, err
 	}
 	// A daemon pod on a one-node control cluster reads that node's own root (gt-bzlk5g).
 	podRoot := d.podMode && len(names) == 1
