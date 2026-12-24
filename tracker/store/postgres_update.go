@@ -148,14 +148,27 @@ func isCrew(actor string) bool {
 }
 
 // descriptionAcceptance is the body under description's first "Acceptance"
-// heading ("## Acceptance" exact wins), up to the next "## " heading. A tick on
-// a blank field writes it into the field (internal/cmd/bead.go).
+// heading ("## Acceptance" exact wins), up to the next "## " heading. Headings
+// inside a fenced code block are body text, as gt's acceptanceSection reads
+// them. A tick on a blank field writes it into the field (internal/cmd/bead.go).
 func descriptionAcceptance(desc string) string {
 	lines := strings.Split(desc, "\n")
+	fence, fenced := "", make([]bool, len(lines))
+	for i, l := range lines {
+		t := strings.TrimSpace(l)
+		if fence != "" {
+			fenced[i] = true
+			if m := fenceMarker(t); m != "" && strings.HasPrefix(m, fence) {
+				fence = ""
+			}
+		} else if m := fenceMarker(t); m != "" {
+			fenced[i], fence = true, m
+		}
+	}
 	start := -1
 	for i, l := range lines {
 		t := strings.TrimSpace(l)
-		if !strings.HasPrefix(t, "## ") {
+		if fenced[i] || !strings.HasPrefix(t, "## ") {
 			continue
 		}
 		k := strings.ToLower(strings.TrimSpace(t[3:]))
@@ -171,10 +184,22 @@ func descriptionAcceptance(desc string) string {
 		return ""
 	}
 	end := start + 1
-	for end < len(lines) && !strings.HasPrefix(strings.TrimSpace(lines[end]), "## ") {
+	for end < len(lines) && (fenced[end] || !strings.HasPrefix(strings.TrimSpace(lines[end]), "## ")) {
 		end++
 	}
 	return strings.TrimSpace(strings.Join(lines[start+1:end], "\n"))
+}
+
+// fenceMarker is the fence marker at the start of trimmed line t: three or more
+// backticks or tildes, or "" (a later backtick makes it inline code).
+func fenceMarker(t string) string {
+	for _, c := range []string{"`", "~"} {
+		n := len(t) - len(strings.TrimLeft(t, c))
+		if n >= 3 && (c == "~" || !strings.Contains(t[n:], "`")) {
+			return t[:n]
+		}
+	}
+	return ""
 }
 
 // acceptanceBoxRe matches a checkbox mark in acceptance criteria.
