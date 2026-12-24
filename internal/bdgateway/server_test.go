@@ -2184,6 +2184,53 @@ func TestActorlessWrite(t *testing.T) {
 	}
 }
 
+// TestServerActorlessWriteRefused: an update that names no actor is answered 403
+// with a refusal naming BD_ACTOR and --actor, the executor does not run, and the
+// line is a write refusal; the same call with BD_ACTOR set runs.
+func TestServerActorlessWriteRefused(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	log := newTestCallLogWithDir(t, dir)
+	runner := &stubRunner{}
+	g := newTestGateway(t, mustStore(t), log, runner)
+	argv := []string{"update", "gt-abc", "--status=open"}
+	rec := httptest.NewRecorder()
+	g.ServeHTTP(rec, execRequest(t, testDaemonToken, Request{Argv: argv}, ""))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403; body %s", rec.Code, rec.Body.String())
+	}
+	var payload ErrorPayload
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("body %q: %v", rec.Body.String(), err)
+	}
+	if payload.Code != codeForbidden || !strings.Contains(payload.Message, "BD_ACTOR") || !strings.Contains(payload.Message, "--actor") {
+		t.Errorf("body = %+v, want code %q and a message naming BD_ACTOR and --actor", payload, codeForbidden)
+	}
+	if runner.ran {
+		t.Error("the executor ran for a write that names no actor")
+	}
+	head := Request{Argv: argv, Env: map[string]string{"BD_ACTOR": "town/crew/dipper"}}
+	rec = httptest.NewRecorder()
+	g.ServeHTTP(rec, execRequest(t, testDaemonToken, head, ""))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status with BD_ACTOR = %d, want 200; body %s", rec.Code, rec.Body.String())
+	}
+	if !runner.ran {
+		t.Fatal("the executor did not run for a write that names BD_ACTOR")
+	}
+	lines := closedCallLines(t, log, dir)
+	if len(lines) != 2 {
+		t.Fatalf("call log = %q, want the refusal and the served call", lines)
+	}
+	e := decodeEntry(t, lines[0])
+	if e.Write == nil || !*e.Write {
+		t.Errorf("write = %v, want true in line %q", e.Write, lines[0])
+	}
+	if e.Refusal != codeForbidden || e.Verb != "update" || e.Class != "daemon" || e.ExitCode != ExitRefused {
+		t.Errorf("call log line = %+v, want forbidden update refusal, class daemon, exit %d", e, ExitRefused)
+	}
+}
+
 // actorPlacements are the three ways a call names its actor. CallActor reads each
 // one, so each gets its own row.
 var actorPlacements = []string{"BEADS_ACTOR", "BD_ACTOR", "--actor"}
