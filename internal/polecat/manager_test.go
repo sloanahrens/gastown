@@ -346,6 +346,53 @@ func TestNewManager_NamepoolFromRigConfig(t *testing.T) {
 	}
 }
 
+// TestManagerSeatNamesRefuseOverflow: per-seat on refuses, no settings draws a
+// number, and settings that do not load refuse with the reason.
+func TestManagerSeatNamesRefuseOverflow(t *testing.T) {
+	t.Parallel()
+	const rigSettings = `{"type":"rig-settings","version":1,"namepool":{"names":["alpha"]}}`
+	const perSeat = `{"type":"town-settings","version":1,"sandboxes":{"polecat-k8s":{"driver":"kubernetes","gateway":"k8s","image":"i","policy":"p.yaml","providers":["forgejo-polecat"],"forgejo_per_seat":true}}}`
+	tests := []struct {
+		name, townSettings, wantName, wantReason string
+		wantSentinel                             bool
+	}{
+		{"per-seat accounts on refuses", perSeat, "", "", true},
+		{"no town settings draws a number", "", "51", "", false},
+		{"per-seat off draws a number", `{"type":"town-settings","version":1,"sandboxes":{"polecat-k8s":{"driver":"kubernetes","gateway":"k8s","image":"i","policy":"p.yaml","providers":["forgejo-polecat"],"forgejo_per_seat":false}}}`, "51", "", false},
+		{"unreadable town settings refuses", `{not json`, "", "does not parse", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot := t.TempDir()
+			rigPath := filepath.Join(townRoot, "myrig")
+			writeNamepoolFile(t, filepath.Join(rigPath, "settings", "config.json"), rigSettings)
+			if tt.townSettings != "" {
+				writeNamepoolFile(t, filepath.Join(townRoot, "settings", "config.json"), tt.townSettings)
+			}
+			pool := newTestManager(&rig.Rig{Name: "myrig", Path: rigPath}, nil, nil, newNoDatabaseDB()).GetNamePool()
+			if got, err := pool.Allocate(); err != nil || got != "alpha" {
+				t.Fatalf("first Allocate = %q, %v; want alpha", got, err)
+			}
+			name, err := pool.Allocate()
+			switch {
+			case tt.wantSentinel:
+				if !errors.Is(err, ErrSeatNamesSpent) || name != "" {
+					t.Fatalf("Allocate = %q, %v; want ErrSeatNamesSpent", name, err)
+				}
+			case tt.wantReason != "":
+				if !errors.Is(err, ErrSeatNamesSpent) || name != "" || !strings.Contains(err.Error(), tt.wantReason) || !strings.Contains(err.Error(), "town settings") {
+					t.Fatalf("Allocate = %q, %v; want refusal saying %q about town settings", name, err, tt.wantReason)
+				}
+			default:
+				if err != nil || name != tt.wantName {
+					t.Fatalf("Allocate = %q, %v; want %q", name, err, tt.wantName)
+				}
+			}
+		})
+	}
+}
+
 // Note: State persistence tests removed - state is now derived from beads assignee field.
 // Integration tests should verify beads-based state management.
 

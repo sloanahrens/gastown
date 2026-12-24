@@ -130,6 +130,13 @@ type NamePool struct {
 	// Configuration from polecat_pool.seats, never persisted (SetSeatNames).
 	SeatNames map[string][]string `json:"-"`
 
+	// RefuseOverflow makes a draw with no free seat name fail with
+	// ErrSeatNamesSpent instead of handing out an overflow number (gt-5es1wm).
+	RefuseOverflow bool `json:"-"`
+
+	// overflowRefusal, when non-nil, replaces the spent message (town settings failed).
+	overflowRefusal error
+
 	// Avoid, when non-nil, reports a name this pool must not draw: the caller's
 	// live view of names it cannot use, such as the dispatcher's stale-seat
 	// guard. An avoided name is not eligible, so the draw skips it in a seat's
@@ -189,6 +196,10 @@ func (p *NamePool) SetTownRoot(townRoot string) {
 // substitutes the built-in names in its place: those names are shared across
 // rigs, so a rig with a missing theme file gets no name until the file is back.
 var ErrThemeUnresolved = errors.New("namepool theme unresolved")
+
+// ErrSeatNamesSpent is what AllocateFor returns when the pool refuses
+// overflow with every seat name held (gt-5es1wm).
+var ErrSeatNamesSpent = errors.New("namepool seat names spent")
 
 // themeNames returns the names the pool's theme draws from, reserved
 // infrastructure agent names filtered out. Custom names take precedence over the
@@ -332,7 +343,8 @@ func (p *NamePool) Allocate() (string, error) {
 // AllocateFor returns a name for a seat on model, binding the name to it.
 // A name bound to another model is never handed out, and an unbound name is
 // bound by being allocated. Names are taken in theme order; overflow names
-// back the pool when no eligible themed name is free.
+// back the pool when no eligible themed name is free, unless RefuseOverflow
+// is set: the draw then fails with ErrSeatNamesSpent and OverflowNext stays put.
 func (p *NamePool) AllocateFor(model string) (string, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -371,7 +383,16 @@ func (p *NamePool) AllocateFor(model string) (string, error) {
 		return name, nil
 	}
 
-	// Pool exhausted, use overflow naming. An overflow name is drawn once and
+	// Pool exhausted: refuse when per-seat accounts are on or settings failed.
+	if p.RefuseOverflow {
+		if p.overflowRefusal != nil {
+			return "", p.overflowRefusal
+		}
+		return "", fmt.Errorf("%w: rig %s: every name is held; a numbered name has no Forgejo account: free a seat with gt polecat list %s, or raise namepool.max_before_numbering and provision the new names",
+			ErrSeatNamesSpent, p.RigName, p.RigName)
+	}
+
+	// Use overflow naming. An overflow name is drawn once and
 	// never handed out again (Release is a no-op for it), so it is not bound:
 	// a binding could only grow the state file, never protect the name
 	// (gt-m9dty).

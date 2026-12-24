@@ -461,6 +461,20 @@ func newManager(r *rig.Rig, g gitRepo, t sessionProbe, open func(beadsSite) pole
 	// Set town root for custom theme resolution in themeNames()
 	pool.SetTownRoot(townRoot)
 
+	// Per-seat accounts give a numbered name no Forgejo account, so the pool
+	// refuses overflow (gt-5es1wm). Settings that do not load refuse too; no file is off.
+	townSettingsPath := config.TownSettingsPath(townRoot)
+	townSettings, tsErr := config.LoadTownSettings(townSettingsPath)
+	switch {
+	case tsErr != nil:
+		pool.RefuseOverflow = true
+		pool.overflowRefusal = fmt.Errorf("%w: rig %s: town settings %s did not load, so a numbered seat name cannot be allowed: %w", ErrSeatNamesSpent, r.Name, townSettingsPath, tsErr)
+	case townSettings != nil:
+		for _, profile := range townSettings.Sandboxes {
+			pool.RefuseOverflow = pool.RefuseOverflow || profile.ForgejoPerSeat
+		}
+	}
+
 	_ = pool.Load() // non-fatal: state file may not exist for new rigs
 
 	// Spawn grace, resolved once: the window the Witness uses before it will
