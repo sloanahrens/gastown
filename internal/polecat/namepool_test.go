@@ -164,6 +164,31 @@ func TestNamePool_OverflowNotReusable(t *testing.T) {
 	}
 }
 
+// TestNamePool_RefuseOverflow pins the refusal message and that OverflowNext
+// does not move when a draw is refused.
+func TestNamePool_RefuseOverflow(t *testing.T) {
+	t.Parallel()
+	pool := NewNamePoolWithConfig(t.TempDir(), "gastown", "mad-max", nil, 2)
+	pool.RefuseOverflow = true
+	for i := 0; i < 2; i++ {
+		if _, err := pool.Allocate(); err != nil {
+			t.Fatalf("Allocate %d: %v", i, err)
+		}
+	}
+	before := pool.OverflowNext
+	name, err := pool.AllocateFor("claude-sonnet")
+	if name != "" || !errors.Is(err, ErrSeatNamesSpent) {
+		t.Fatalf("AllocateFor = %q, %v; want no name and ErrSeatNamesSpent", name, err)
+	}
+	if pool.OverflowNext != before {
+		t.Errorf("OverflowNext = %d after refusal, want %d", pool.OverflowNext, before)
+	}
+	const want = "namepool seat names spent: rig gastown: every name is held; a numbered name has no Forgejo account: free a seat with gt polecat list gastown, or raise namepool.max_before_numbering and provision the new names"
+	if err.Error() != want {
+		t.Errorf("refusal = %q, want %q", err, want)
+	}
+}
+
 func TestNamePool_SaveLoad(t *testing.T) {
 	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "namepool-test-*")
