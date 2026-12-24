@@ -152,7 +152,6 @@ type (
 	EventsPruneConfig          = agentconfig.EventsPruneConfig
 	TownStateBackupConfig      = agentconfig.TownStateBackupConfig
 	JevSubmissionConfig        = agentconfig.JevSubmissionConfig
-	JevDispatchConfig          = agentconfig.JevDispatchConfig
 	JevConflictConfig          = agentconfig.JevConflictConfig
 	JevProgressConfig          = agentconfig.JevProgressConfig
 	JevStaleConfig             = agentconfig.JevStaleConfig
@@ -409,13 +408,6 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 			return false
 		}
 		return config.Patrols.JevSubmission.Enabled
-	}
-	// jev_dispatch is opt-in for the same reason.
-	if patrol == "jev_dispatch" {
-		if config == nil || config.Patrols == nil || config.Patrols.JevDispatch == nil {
-			return false
-		}
-		return config.Patrols.JevDispatch.Enabled
 	}
 	// jev_conflict is opt-in for the same reason.
 	if patrol == "jev_conflict" {

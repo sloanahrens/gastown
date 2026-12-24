@@ -1387,21 +1387,31 @@ func jevBatteryFromCache(block scorecard.BatteryBlock) dashboard.JevBattery {
 }
 
 // dashboardJevCap reads the town's daily Jev cap from the daemon's patrol
-// config: the dispatch battery's max_usd_per_day, which the config's comments
-// name the town-wide cap every Jev caller shares. A config that names no cap
-// takes the dispatch default. A town with no patrol config, or none with a
-// dispatch battery, has no configured cap and reads nil with no error. A config
-// that cannot be read is an error, so the summary says the cap is unknown.
+// config: max_usd_per_day in the retired dispatch block, the town-wide cap
+// every Jev caller shares. The block is kept raw by the config kernel, so it
+// is decoded here. A block that names no cap takes the dispatch default. A
+// town with no patrol config or dispatch block has no configured cap and reads
+// nil with no error. A config that cannot be read, or a dispatch block that
+// does not unmarshal, is an error, so the summary says the cap is unknown.
 func dashboardJevCap(townRoot string) func() (*float64, error) {
 	return func() (*float64, error) {
 		cfg, err := daemon.ReadPatrolConfig(townRoot)
 		if err != nil {
 			return nil, fmt.Errorf("reading the Jev cap from the patrol config: %w", err)
 		}
-		if cfg == nil || cfg.Patrols == nil || cfg.Patrols.JevDispatch == nil {
+		if cfg == nil || cfg.Patrols == nil || len(cfg.Patrols.JevDispatch) == 0 {
 			return nil, nil
 		}
-		capUSD := cfg.Patrols.JevDispatch.MaxUSDPerDay
+		var block *struct {
+			MaxUSDPerDay float64 `json:"max_usd_per_day"`
+		}
+		if err := json.Unmarshal(cfg.Patrols.JevDispatch, &block); err != nil {
+			return nil, fmt.Errorf("decoding patrols.jev_dispatch: %w", err)
+		}
+		if block == nil {
+			return nil, nil
+		}
+		capUSD := block.MaxUSDPerDay
 		if capUSD == 0 {
 			capUSD = dispatch.DefaultMaxUSDPerDay
 		}

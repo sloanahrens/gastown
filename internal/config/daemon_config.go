@@ -503,10 +503,12 @@ type PatrolsConfig struct {
 	// verbatim through a rewrite. Delete the key by hand.
 	JevTargets json.RawMessage `json:"jev_targets,omitempty"`
 
-	// JevDispatch asks Jev to predict, for each bead just placed on a seat,
-	// whether it lands first try, its size and the model it needs, and logs
-	// every answer (internal/jev/dispatch). Opt-in, like JevDedupe.
-	JevDispatch *JevDispatchConfig `json:"jev_dispatch,omitempty"`
+	// JevDispatch is retired (gt-rb2vvq): the dispatch patrol is gone, and
+	// only the dashboard's Jev cap read decodes max_usd_per_day from it. It
+	// is declared, like the other retired keys, so a daemon.json or
+	// settings/config.json that still carries it keeps loading under strict
+	// decoding and is kept verbatim through a rewrite. Delete the key by hand.
+	JevDispatch json.RawMessage `json:"jev_dispatch,omitempty"`
 
 	// JevConflict asks Jev, for each bead just placed while others were in
 	// flight, whether the two will touch the same files and the same function,
@@ -3015,22 +3017,6 @@ func (c *JevScorecardConfig) UnmarshalJSON(data []byte) error {
 	}
 	*c = cfg
 	return nil
-}
-
-// JevDispatchConfig switches on the dispatch battery and prices its Jev spend.
-// The pass is off unless Enabled is true, and an enabled pass needs
-// USDPerBillionTokens: the usage ledger stores tokens, not dollars.
-type JevDispatchConfig struct {
-	Enabled bool `json:"enabled"`
-
-	// MaxUSDPerDay stops the pass for the day once the town's Jev spend, every
-	// caller counted, reaches it. Zero takes the default of one dollar.
-	MaxUSDPerDay float64 `json:"max_usd_per_day,omitempty"`
-
-	// USDPerBillionTokens prices input and output tokens alike.
-	USDPerBillionTokens float64 `json:"usd_per_billion_tokens,omitempty"`
-
-	JevScrub
 }
 
 // JevConflictConfig switches on the conflict battery and prices its Jev spend.
