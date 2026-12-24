@@ -521,3 +521,17 @@ func TestRunawayBeadSeatStatsWithJSONRefused(t *testing.T) {
 		t.Fatalf("error = %v, output %q: want a refusal naming --by-seat and --json, and no output", err, out.String())
 	}
 }
+
+// TestRunawayBeadSeatStatsWithoutFlagUnchanged: without --by-seat the command
+// prints the size report byte for byte, the same as the size report function.
+func TestRunawayBeadSeatStatsWithoutFlagUnchanged(t *testing.T) {
+	t.Parallel()
+	town := landSizeStatsFixture(t)
+	var out bytes.Buffer
+	if err := landSizeStatsRun(landReworkStatsTown(town), &out, landSizeStatsNow, 4, false, false); err != nil {
+		t.Fatalf("the report failed: %v", err)
+	}
+	if want := landSizeStatsTable(t, town, 4); out.String() != want {
+		t.Errorf("without --by-seat the output changed:\n%s\nwant\n%s", out.String(), want)
+	}
+}
