@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 
 	"github.com/steveyegge/gastown/internal/resourcesampler"
 )
@@ -27,4 +28,50 @@ func (d *Daemon) readNodeContainerRows(ctx context.Context, kubeconfig, kubeCont
 	}
 	rows, keep := resourcesampler.ContainerRows(cur, prev, d.clk().Now())
 	return rows, keep, nil
+}
+
+// nodeContainerPrev holds each control node's last container readings by node
+// name, so a later call measures cpu_pct against the same node's previous read.
+type nodeContainerPrev map[string][]resourcesampler.ContainerReading
+
+// appendNodeContainerRows appends every control node's container rows to the
+// resource sampler file through AppendRow, returning prev updated with each
+// node's readings for the next call. Node names come from controlNodeList and
+// each node's read from readNodeContainerRows. A failed listing, read or write
+// is logged and the rest still runs; with no control cluster context it does
+// nothing.
+func (d *Daemon) appendNodeContainerRows(ctx context.Context, prev nodeContainerPrev) nodeContainerPrev {
+	if prev == nil {
+		prev = nodeContainerPrev{}
+	}
+	kubeContext, configured, err := ciCacheTrimContext(d.patrol())
+	if !configured {
+		return prev
+	}
+	if err != nil {
+		d.logger.Printf("control node containers: %v", err)
+		return prev
+	}
+	kubeconfig := diskMaintKubeconfig(d.config.TownRoot, d.diskMaintenanceSeams().getenv)
+	now := d.clk().Now()
+	names, err := d.controlNodeList(ctx, kubeconfig, kubeContext, now)
+	if err != nil {
+		d.logger.Printf("control node containers: %v", err)
+		return prev
+	}
+	metricsDir := filepath.Join(d.config.TownRoot, ".runtime", "metrics")
+	for _, name := range names {
+		rows, keep, err := d.readNodeContainerRows(ctx, kubeconfig, kubeContext, name, prev[name])
+		if err != nil {
+			d.logger.Printf("control node containers %s: %v", name, err)
+			continue
+		}
+		for _, row := range rows {
+			if err := resourcesampler.AppendRow(metricsDir, row, now); err != nil {
+				d.logger.Printf("control node containers %s: appending %s: %v", name, row.Name, err)
+			}
+		}
+		prev[name] = keep
+	}
+	return prev
 }
