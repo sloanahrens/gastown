@@ -524,6 +524,47 @@ func TestRunawayBeadSeatStatsByFlag(t *testing.T) {
 	}
 }
 
+// TestRunawayBeadSeatStatsCountsUnreadableReviewLines: with --by-seat an
+// unparsable and an over-long review line count in the table note and
+// unreadable_lines; without --by-seat the review log is not read.
+func TestRunawayBeadSeatStatsCountsUnreadableReviewLines(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	dir := landReworkStatsTownDir(t, town)
+	writeLandReworkStatsLedger(t, filepath.Join(dir, "gastown.jsonl"), []landings.Record{
+		{Bead: "gt-a", Rig: "gastown", Agent: "alice", PolecatSecs: 600, LandedAt: landSizeStatsNow},
+	})
+	writeLandReworkStatsReviews(t, filepath.Join(dir, land.ReviewsFileName), []land.ReviewRecord{
+		{BeadID: "gt-a", Agent: "alice", Verdict: land.VerdictApprove, At: landSizeStatsNow},
+	}, "not a review record", strings.Repeat("x", (1<<20)+1))
+	for _, tc := range []struct {
+		bySeat bool
+		want   int
+	}{{true, 2}, {false, 0}} {
+		var table, js bytes.Buffer
+		if err := landSizeStatsRun(landReworkStatsTown(town), &table, landSizeStatsNow, 4, nil, false, tc.bySeat); err != nil {
+			t.Fatalf("table bySeat=%t: %v", tc.bySeat, err)
+		}
+		note := fmt.Sprintf("%d unreadable record line(s) skipped", tc.want)
+		hasNote := strings.Contains(table.String(), note)
+		if tc.want > 0 && !hasNote || tc.want == 0 && strings.Contains(table.String(), "unreadable") {
+			t.Errorf("bySeat=%t: table notes unreadable lines = %t, want %d:\n%s", tc.bySeat, hasNote, tc.want, table.String())
+		}
+		if err := landSizeStatsRun(landReworkStatsTown(town), &js, landSizeStatsNow, 4, nil, true, tc.bySeat); err != nil {
+			t.Fatalf("json bySeat=%t: %v", tc.bySeat, err)
+		}
+		var doc struct {
+			Unreadable int `json:"unreadable_lines"`
+		}
+		if err := json.Unmarshal(js.Bytes(), &doc); err != nil {
+			t.Fatalf("bySeat=%t decoding: %v\n%s", tc.bySeat, err, js.String())
+		}
+		if doc.Unreadable != tc.want {
+			t.Errorf("bySeat=%t: unreadable_lines = %d, want %d", tc.bySeat, doc.Unreadable, tc.want)
+		}
+	}
+}
+
 // TestRunawayBeadSeatStatsByFlagUnwritableOutput: a refused write in the
 // --by-seat form, table or JSON, is the run's error, not a silent success.
 func TestRunawayBeadSeatStatsByFlagUnwritableOutput(t *testing.T) {

@@ -3,6 +3,7 @@ package reworkstats
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/land"
@@ -77,6 +78,26 @@ func TestReadReviewsSkipsQueueAndBlankLinesAndCountsTheUnreadable(t *testing.T) 
 	}
 	if unreadable != 1 {
 		t.Errorf("unreadable = %d, want only the garbage line", unreadable)
+	}
+}
+
+// TestReadReviewsCountsAnOverLongLineBetweenVerdicts: a line past the scan bound
+// counts as unreadable and the verdicts around it still read.
+func TestReadReviewsCountsAnOverLongLineBetweenVerdicts(t *testing.T) {
+	t.Parallel()
+	long := `{"bead":"gt-long","verdict":"approve","pad":"` + strings.Repeat("x", (1<<20)+1) + `"}`
+	path := writeReadFile(t, t.TempDir(), land.ReviewsFileName,
+		`{"bead":"gt-a","verdict":"approve"}`+"\n"+long+"\n"+
+			`{"bead":"gt-b","verdict":"approve"}`+"\n")
+	recs, unreadable, err := ReadReviews(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(recs) != 2 || recs[0].BeadID != "gt-a" || recs[1].BeadID != "gt-b" {
+		t.Errorf("records = %+v, want the verdicts gt-a and gt-b", recs)
+	}
+	if unreadable != 1 {
+		t.Errorf("unreadable = %d, want the one over-long line", unreadable)
 	}
 }
 
