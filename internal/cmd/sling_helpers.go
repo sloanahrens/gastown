@@ -1661,7 +1661,7 @@ func (s slingStores) hookWithRetryOn(sleep func(time.Duration), verify func(bead
 				return fail(fmt.Errorf("hooking bead refused: %s changed status from %s while its seat was being built: %w", beadID, opts.IfStatus, errSlingBeadMoved))
 			}
 			// Fail fast on config/init errors — retrying won't help (gt-2ra)
-			if isSlingConfigError(err) {
+			if polecat.IsDoltConfigError(err) {
 				return fail(fmt.Errorf("hooking bead failed (non-retryable Dolt/beads failure — not retrying): %w\nSafe next action: run `gt dolt status` and `bd show %s` to verify whether a durable hook exists before re-slinging", err, beadID))
 			}
 			// A held refusal stands until its holder lets go, so a retry cannot change it (gt-hdgr3q).
@@ -1739,28 +1739,6 @@ func slingBackoffWith(attempt int, base, max time.Duration, jitter func() float6
 		result = max
 	}
 	return result
-}
-
-// isSlingConfigError returns true if the error indicates a configuration or
-// initialization problem rather than a transient failure. Config errors should
-// NOT be retried because they will fail identically on every attempt (gt-2ra).
-func isSlingConfigError(err error) bool {
-	if err == nil {
-		return false
-	}
-	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "not initialized") ||
-		strings.Contains(msg, "no such table") ||
-		strings.Contains(msg, "table not found") ||
-		strings.Contains(msg, "issue_prefix") ||
-		strings.Contains(msg, "no database") ||
-		strings.Contains(msg, "database not found") ||
-		strings.Contains(msg, "connection refused") ||
-		strings.Contains(msg, "circuit breaker") ||
-		strings.Contains(msg, "server appears down") ||
-		strings.Contains(msg, "server down") ||
-		strings.Contains(msg, "server is not running") ||
-		strings.Contains(msg, "server may not be running")
 }
 
 // ErrBeadHeld is the sentinel a hook write wraps when another actor holds the bead.
