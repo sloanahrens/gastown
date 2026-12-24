@@ -42,8 +42,8 @@ func handBackKey(bead string, boxes []string) string {
 	return fmt.Sprintf("%q", append([]string{bead}, boxes...))
 }
 
-// submission identifies one submission by its head and submitted_at.
-func submission(head string, submittedAt time.Time) string {
+// handBackSubmissionID identifies one submission by its head and submitted_at.
+func handBackSubmissionID(head string, submittedAt time.Time) string {
 	return head + "@" + submittedAt.UTC().Format(time.RFC3339Nano)
 }
 
@@ -77,7 +77,7 @@ func (r *handBackRecord) classify(bead string, boxes []string, head string, subm
 	switch {
 	case !ok:
 		return handBackFirst, nil
-	case last == submission(head, submittedAt):
+	case last == handBackSubmissionID(head, submittedAt):
 		return handBackSameSubmission, nil
 	}
 	return handBackLaterSubmission, nil
@@ -91,7 +91,7 @@ func (r *handBackRecord) record(bead string, boxes []string, head string, submit
 	if err != nil {
 		return err
 	}
-	entries[handBackKey(bead, boxes)] = submission(head, submittedAt)
+	entries[handBackKey(bead, boxes)] = handBackSubmissionID(head, submittedAt)
 	if err := r.write(r.path, entries); err != nil {
 		return fmt.Errorf("writing the hand-back record %s: %w", r.path, err)
 	}
