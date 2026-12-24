@@ -542,11 +542,12 @@ type PatrolsConfig struct {
 	// same reason as JevDedupe.
 	JevRework *JevReworkConfig `json:"jev_rework,omitempty"`
 
-	// JevOMClass asks Jev, for each new om finding, which lesson class of the
-	// class table it belongs to, and logs the answer beside the keyword class
-	// (internal/jev/omclass). It acts on nothing. Opt-in for the same reason as
-	// JevDedupe.
-	JevOMClass *JevOMClassConfig `json:"jev_omclass,omitempty"`
+	// JevOMClass is retired: no code reads the block now that the lesson-class
+	// battery's patrol is gone. It is declared, like the other retired keys, so
+	// a daemon.json or settings/config.json that still carries it keeps loading
+	// under strict decoding and is kept verbatim through a rewrite. Delete the
+	// key by hand.
+	JevOMClass json.RawMessage `json:"jev_omclass,omitempty"`
 
 	// JevThrash asks Jev, for each bead just placed on a seat, whether the
 	// polecat will be respawned on it and whether the overrun guard will stop
@@ -3091,22 +3092,6 @@ func (c *JevScorecardConfig) UnmarshalJSON(data []byte) error {
 // Jev spend. The pass is off unless Enabled is true, and an enabled pass needs
 // USDPerBillionTokens: the usage ledger stores tokens, not dollars.
 type JevReworkConfig struct {
-	Enabled bool `json:"enabled"`
-
-	// MaxUSDPerDay stops the pass for the day once the town's Jev spend
-	// reaches it. Zero takes the default of one dollar.
-	MaxUSDPerDay float64 `json:"max_usd_per_day,omitempty"`
-
-	// USDPerBillionTokens prices input and output tokens alike.
-	USDPerBillionTokens float64 `json:"usd_per_billion_tokens,omitempty"`
-
-	JevScrub
-}
-
-// JevOMClassConfig switches on the lesson-class battery and prices its Jev
-// spend. The pass is off unless Enabled is true, and an enabled pass needs
-// USDPerBillionTokens: the usage ledger stores tokens, not dollars.
-type JevOMClassConfig struct {
 	Enabled bool `json:"enabled"`
 
 	// MaxUSDPerDay stops the pass for the day once the town's Jev spend

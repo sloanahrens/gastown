@@ -2711,15 +2711,6 @@ each one before the next. The first pass only sets the cursor, so the findings
 written before it are not billed. The pass reads the review log and writes only
 its own log and cursor: no landing, class table or bead changes.
 
-The patrol is off unless `daemon.json` enables it:
-
-```json
-{"patrols": {"jev_omclass": {"enabled": true, "max_usd_per_day": 1, "usd_per_billion_tokens": 4}}}
-```
-
-`usd_per_billion_tokens` is required. `max_usd_per_day` is optional and draws on
-the same town-wide cap as the other batteries.
-
 `gt jev scorecard --battery omclass` leaves every finding unlabeled, since the
 keyword class is not a yes or a no. Its report instead gives a headline
 agreement, then one line per keyword class with findings: how often Jev's pick
