@@ -37,7 +37,7 @@ type Coverage struct {
 // Join appends to every landing the snapshot in force when it landed: the
 // latest snapshot taken no more than maxAge before the landing's landed_at,
 // never one taken after it. Snapshot groups become snap_<group>_<column>,
-// placement becomes snap_place_<component>, and the lag becomes snap_age_min;
+// placement becomes snap_place_<component>, durations snap_durations_<group>, and the lag becomes snap_age_min;
 // a landing with no snapshot in force keeps every snap_ cell empty.
 //
 // The output header is columns in their order, then every other column the
@@ -83,15 +83,18 @@ func flattenSnapshots(snaps []Record) []flatSnap {
 }
 
 // flattenCells is one snapshot's cells keyed by output column. Two cells can
-// flatten to one name: a group named place reaches into the placement
-// namespace, and an underscore inside a group or column name is
-// indistinguishable from the separator. Placement is written first and the
-// groups in sorted order, each keeping a name an earlier one took, so every
-// run on one snapshot resolves the collision the same way.
+// flatten to one name: a group named place or durations reaches into a fixed
+// key's namespace, and an underscore inside a group or column name is
+// indistinguishable from the separator. Placement and durations are written
+// first and the groups in sorted order, each keeping a name an earlier one
+// took, so every run on one snapshot resolves the collision the same way.
 func flattenCells(rec Record) map[string]string {
-	cells := make(map[string]string, len(rec.Groups)+len(rec.Placement))
+	cells := make(map[string]string, len(rec.Groups)+len(rec.Placement)+len(rec.Durations))
 	for component, place := range rec.Placement {
 		cells[placePrefix+component] = cell(place)
+	}
+	for group, ms := range rec.Durations {
+		cells[snapPrefix+"durations_"+group] = strconv.FormatInt(ms, 10)
 	}
 	for _, group := range slices.Sorted(maps.Keys(rec.Groups)) {
 		cols := rec.Groups[group]
