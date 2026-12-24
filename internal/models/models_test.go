@@ -344,3 +344,31 @@ func TestSaveThenLoadRoundTripsTheTable(t *testing.T) {
 		t.Errorf("loaded after Save = default %q, roles %v; want sonnet and crew haiku", again.Default, again.Roles)
 	}
 }
+
+// A null or "" table-only role is dropped by Load; any other null or "" is refused (gt-m9akjl).
+func TestLoadDropsEmptyTableOnlyRoles(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, body string
+		wantRoles  int
+		wantErr    bool
+	}{
+		{"polecat null", `{"roles":{"polecat":null}}`, 0, false},
+		{"deep-review empty", `{"roles":{"deep-review":""}}`, 0, false},
+		{"crew null", `{"roles":{"crew":null}}`, 1, true},
+	}
+	for _, tt := range tests {
+		path := filepath.Join(t.TempDir(), "models.json")
+		writeModelFile(t, path, tt.body)
+		table, err := Load(path, testBuiltins)
+		if err != nil {
+			t.Fatalf("%s: Load: %v", tt.name, err)
+		}
+		if len(table.Roles) != tt.wantRoles {
+			t.Errorf("%s: Roles = %v, want %d", tt.name, table.Roles, tt.wantRoles)
+		}
+		if err := table.Validate(); (err != nil) != tt.wantErr {
+			t.Errorf("%s: Validate = %v, want an error: %v", tt.name, err, tt.wantErr)
+		}
+	}
+}

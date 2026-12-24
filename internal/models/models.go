@@ -134,6 +134,12 @@ func Load(path string, builtin map[string]Profile) (*Table, error) {
 	if t.Roles == nil {
 		t.Roles = map[string]string{}
 	}
+	// A table-only role null or "" declares nothing: drop it (gt-m9akjl).
+	for role, name := range t.Roles {
+		if _, only := TableOnlyOf(role); only && name == "" {
+			delete(t.Roles, role)
+		}
+	}
 	return t, nil
 }
 
