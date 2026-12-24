@@ -220,10 +220,6 @@ func TestDashboardJevScorecardReadsTheCachedScorecard(t *testing.T) {
 				{ID: "any_duplicate", Verdict: "not-yet", Labeled: 40},
 			},
 		}},
-		{Name: "testsel", ScoredAt: scored, Report: &scorecard.Report{
-			Battery: "testsel", Items: 39858, Labeled: 30000,
-			Questions: []scorecard.QuestionReport{{ID: "affects_tests", Verdict: "earning"}},
-		}},
 	}}
 	writeJevCache(t, town, doc)
 
@@ -231,7 +227,7 @@ func TestDashboardJevScorecardReadsTheCachedScorecard(t *testing.T) {
 	if sc == nil {
 		t.Fatal("the cache read as a failure")
 	}
-	if sc.NoScorecard || sc.Window != "7d" || len(sc.Batteries) != 2 {
+	if sc.NoScorecard || sc.Window != "7d" || len(sc.Batteries) != 1 {
 		t.Fatalf("scorecard = %+v", *sc)
 	}
 	b := sc.Batteries[0]
@@ -244,10 +240,7 @@ func TestDashboardJevScorecardReadsTheCachedScorecard(t *testing.T) {
 		b.Questions[0].Precision == nil || *b.Questions[0].Precision != precision || b.Questions[1].BaseRate != nil {
 		t.Errorf("finding questions = %+v", b.Questions)
 	}
-	if tsel := sc.Batteries[1]; tsel.Unit != "packages" || tsel.Items != 39858 {
-		t.Errorf("testsel line = %+v, want a package count", tsel)
-	}
-	if want := (dashboard.JevTotals{Batteries: 1, Items: 212, Labeled: 140, Earning: 2, NotYet: 1}); sc.Totals != want {
+	if want := (dashboard.JevTotals{Batteries: 1, Items: 212, Labeled: 140, Earning: 1, NotYet: 1}); sc.Totals != want {
 		t.Errorf("Totals = %+v, want %+v", sc.Totals, want)
 	}
 }
@@ -503,16 +496,5 @@ func TestDashboardJevScorecardWiringStartsNoProcess(t *testing.T) {
 		if strings.Contains(string(src), "os/exec") {
 			t.Errorf("%s imports os/exec: the dashboard package starts no process", f)
 		}
-	}
-}
-
-// The dashboard leaves the packages battery out of the JEV title line by name,
-// so its name must be the one the scorecard registry gives the test-selection
-// battery.
-func TestDashboardJevPackagesBatteryIsTheTestselBattery(t *testing.T) {
-	t.Parallel()
-
-	if dashboard.JevPackagesBattery != scorecard.TestselBattery {
-		t.Errorf("dashboard.JevPackagesBattery = %q, want the scorecard's %q", dashboard.JevPackagesBattery, scorecard.TestselBattery)
 	}
 }

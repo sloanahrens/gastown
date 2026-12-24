@@ -35,7 +35,7 @@ func TestIntegrationChangedPackagesNamesNonASCIIAndQuotedFiles(t *testing.T) {
 	gitT(t, dir, "add", "-A")
 	gitT(t, dir, "commit", "-q", "-m", "branch")
 
-	// Run the argument list exactly as changedpkgs and testsel do, and keep
+	// Run the argument list exactly as changedpkgs does, and keep
 	// the output byte for byte: the NUL separators are the point.
 	cmd := exec.Command("git", append([]string{"-C", dir}, NameStatusArgs(base+"...HEAD")...)...)
 	out, err := cmd.Output()

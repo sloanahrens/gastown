@@ -66,9 +66,8 @@ battery is read-only; only --refresh writes.
 --battery is required, and an unknown name is an error that lists the
 registered batteries. --since keeps only the lines stamped in the window ending
 now, given as Nd for days or a Go duration such as 36h. --json prints the same
-report as JSON. The testsel battery asks about every package of every change, so
-its --json report leaves out the per-item rows (the totals stay); --lines prints
-them.
+report as JSON. A battery with too many rows to print by default leaves the
+per-item rows out of --json (the totals stay); --lines prints them.
 
 --refresh replaces --battery, --json and --lines: it scores every registered
 battery over --since (7d when empty), except that it reuses a battery's cached

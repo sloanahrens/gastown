@@ -195,11 +195,6 @@ func (sc *JevScorecard) Tally() {
 	sc.Totals = t
 }
 
-// JevPackagesBattery is the battery whose items are packages rather than log
-// lines: the test-selection battery asks one question per package the change
-// would have run.
-const JevPackagesBattery = "testsel"
-
 // JevBattery is one battery's line: how many items its log holds in the
 // window, how many of them a label rule could label, how many its report could
 // not answer for, and each question's verdict.
@@ -210,9 +205,9 @@ type JevBattery struct {
 	// Unanswered is how many of the battery's lines the report counted in
 	// lines_skipped: they carried no answer the scorecard could score.
 	Unanswered int `json:"unanswered,omitempty"`
-	// Unit names what Items counts when it is not the other batteries' items:
-	// JevPackagesBattery counts packages, so its row says so and Tally leaves it
-	// out of the title line.
+	// Unit names what Items counts when it is not log lines, such as packages:
+	// the row says so, and Tally leaves a battery with a Unit out of the title
+	// line.
 	Unit      string        `json:"unit,omitempty"`
 	Questions []JevQuestion `json:"questions,omitempty"`
 	// ScoredAt is when the report behind this line was scored, from the cache

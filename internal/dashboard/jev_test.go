@@ -657,9 +657,9 @@ func TestJevPanelDrawsOneRowPerBatteryInNameOrder(t *testing.T) {
 	}
 }
 
-// The packages battery's row says what its items are, and the title line leaves
-// it out so one battery's packages cannot swamp a headline about items.
-func TestJevPanelSaysThePackagesBatteryInItsOwnRow(t *testing.T) {
+// A battery whose items are counted in a unit says so in its own row, and the
+// title line leaves it out so its units cannot swamp a headline about items.
+func TestJevPanelSaysItemUnitInItsOwnRow(t *testing.T) {
 	t.Parallel()
 
 	now := time.Now()
@@ -667,7 +667,7 @@ func TestJevPanelSaysThePackagesBatteryInItsOwnRow(t *testing.T) {
 	sc := s["jev_scorecard"].(map[string]any)
 	sc["batteries"] = []any{
 		map[string]any{"name": "finding", "items": 212, "labeled": 140},
-		map[string]any{"name": "testsel", "items": 39858, "labeled": 30000, "unit": "packages",
+		map[string]any{"name": "units", "items": 39858, "labeled": 30000, "unit": "packages",
 			"questions": []any{map[string]any{"id": "affects_tests", "verdict": "earning"}}},
 	}
 	sc["totals"] = map[string]any{"batteries": 1, "items": 212, "labeled": 140, "earning": 1}
@@ -675,7 +675,7 @@ func TestJevPanelSaysThePackagesBatteryInItsOwnRow(t *testing.T) {
 	dom := newPageDOM(t)
 	pageExpr(t, dom, "__epoch = "+strconv.FormatInt(now.UnixMilli(), 10))
 	rows, note, _ := drawJevIn(t, dom, s)
-	if got, want := jevRowTexts(rows), []string{"finding212140", "testsel39858 packages30000affects_tests"}; !reflect.DeepEqual(got, want) {
+	if got, want := jevRowTexts(rows), []string{"finding212140", "units39858 packages30000affects_tests"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("JEV rows = %q, want %q", got, want)
 	}
 	if got, want := jevHeadCells(t, dom), []string{"battery", "items", "labeled", "questions"}; !reflect.DeepEqual(got, want) {
@@ -685,7 +685,7 @@ func TestJevPanelSaysThePackagesBatteryInItsOwnRow(t *testing.T) {
 		t.Errorf("JEV title line = %q, want %q", note.Text, wantNote)
 	}
 	if strings.Contains(note.Text, "39858") {
-		t.Errorf("the packages battery is counted in the title line: %q", note.Text)
+		t.Errorf("the unit battery is counted in the title line: %q", note.Text)
 	}
 }
 
@@ -1526,15 +1526,16 @@ func TestJevScorecardTallyCountsTheTitleLine(t *testing.T) {
 	}
 }
 
-// The packages battery dwarfs the rest and is still no part of the title line's
-// batteries, items or labeled count: its packages are not items. Its question
-// verdicts count, since the chips count questions rather than volume.
-func TestJevScorecardTallyLeavesThePackagesBatteryOut(t *testing.T) {
+// A battery with a Unit counts in units the title line does not total, so it is
+// no part of the title line's batteries, items or labeled count: its units are
+// not items. Its question verdicts count, since the chips count questions rather
+// than volume.
+func TestJevScorecardTallyLeavesAUnitBatteryOut(t *testing.T) {
 	t.Parallel()
 
 	sc := JevScorecard{Batteries: []JevBattery{
 		{Name: "rules", Items: 25, Labeled: 25, Unanswered: 53},
-		{Name: JevPackagesBattery, Items: 39858, Labeled: 30000, Unit: "packages",
+		{Name: "drift", Items: 39858, Labeled: 30000, Unit: "packages",
 			Questions: []JevQuestion{{ID: "affects_tests", Verdict: "earning"}}},
 	}}
 	sc.Tally()
