@@ -144,7 +144,6 @@ type (
 	ScheduledMaintenanceConfig = agentconfig.ScheduledMaintenanceConfig
 	DiskMaintenanceConfig      = agentconfig.DiskMaintenanceConfig
 	DiskMaintenanceTarget      = agentconfig.DiskMaintenanceTarget
-	HMSyncConfig               = agentconfig.HMSyncConfig
 	SpecDispatchConfig         = agentconfig.SpecDispatchConfig
 	OverseerReportConfig       = agentconfig.OverseerReportConfig
 	BirdReportsConfig          = agentconfig.BirdReportsConfig

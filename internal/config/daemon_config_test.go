@@ -716,10 +716,6 @@ func TestForgejoTokenDirDefault(t *testing.T) {
 	}
 }
 
-// TestHMSyncConfigRefusesWhatThePatrolCannotActOn: the block decodes as
-// written, and an interval or key the patrol cannot schedule is an error when
-// the document is decoded rather than the default later. A mistyped interval
-// must not read as 30m.
 // review_pool is the landing worker's review switch (gt-i6giwl). The daemon
 // document is decoded strictly, so the key must be declared for config set and
 // validation to accept it, and a key under it that the struct does not name is
@@ -879,71 +875,21 @@ func TestReviewPoolConfigExpiryIgnored(t *testing.T) {
 	}
 }
 
-func TestHMSyncConfigRefusesWhatThePatrolCannotActOn(t *testing.T) {
+// hm_sync is retired (gt-wvx115): the patrol is gone and the hm-sync plugin
+// runs the sync, but a town's daemon.json still holds the block, disabled. It
+// must keep decoding under strict decoding, with its bytes kept, or the daemon
+// stops on a file the operator never touched.
+func TestRetiredHMSyncPatrolBlockStillLoads(t *testing.T) {
 	t.Parallel()
-
-	var cfg PatrolsConfig
-	design := `{"hm_sync": {"enabled": true, "interval": "15m", "command": "hm"}}`
-	if err := json.Unmarshal([]byte(design), &cfg); err != nil {
-		t.Fatalf("the block does not decode: %v", err)
+	block := `{"enabled":false,"interval":"30m","command":"hm"}`
+	var cfg DaemonPatrolConfig
+	err := DecodeJSONFile("daemon.json",
+		[]byte(`{"patrols":{"hm_sync":`+block+`}}`), &cfg)
+	if err != nil {
+		t.Fatalf("retired hm_sync = %v, want it to decode", err)
 	}
-	hc := cfg.HMSync
-	if hc == nil || !hc.Enabled || hc.Interval != "15m" || hc.Command != "hm" {
-		t.Fatalf("decoded %+v, want the block as written", hc)
-	}
-
-	bad := map[string]string{
-		"not an object":     `{"hm_sync": "on"}`,
-		"unknown key":       `{"hm_sync": {"enable": true}}`,
-		"not a duration":    `{"hm_sync": {"interval": "every half hour"}}`,
-		"zero interval":     `{"hm_sync": {"interval": "0s"}}`,
-		"negative interval": `{"hm_sync": {"interval": "-5m"}}`,
-	}
-	for name, doc := range bad {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			var p PatrolsConfig
-			if err := json.Unmarshal([]byte(doc), &p); err == nil {
-				t.Fatalf("%s decoded without an error: %+v", name, p.HMSync)
-			}
-		})
-	}
-}
-
-// TestHMSyncIntervalDuration: an empty block or one with no interval is the
-// 30m default, a set interval is that duration, and a value the patrol cannot
-// schedule is refused with its key named rather than read as the default.
-func TestHMSyncIntervalDuration(t *testing.T) {
-	t.Parallel()
-	for _, tt := range []struct {
-		name  string
-		block *HMSyncConfig
-		want  time.Duration
-	}{
-		{"no block", nil, 30 * time.Minute},
-		{"no interval", &HMSyncConfig{}, 30 * time.Minute},
-		{"a set interval", &HMSyncConfig{Interval: "45s"}, 45 * time.Second},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			got, err := tt.block.IntervalDuration()
-			if err != nil || got != tt.want {
-				t.Errorf("IntervalDuration = %v, %v; want %v and no error", got, err, tt.want)
-			}
-		})
-	}
-	for _, tt := range []struct{ name, interval string }{
-		{"unparseable", "every half hour"},
-		{"zero", "0s"},
-		{"negative", "-5m"},
-	} {
-		t.Run("refused: "+tt.name, func(t *testing.T) {
-			t.Parallel()
-			got, err := (&HMSyncConfig{Interval: tt.interval}).IntervalDuration()
-			if err == nil || got != 0 || !strings.Contains(err.Error(), "patrols.hm_sync.interval") {
-				t.Errorf("IntervalDuration(%q) = %v, %v; want a refusal naming the key", tt.interval, got, err)
-			}
-		})
+	if got := string(cfg.Patrols.HMSyncRetired); got != block {
+		t.Errorf("hm_sync = %s, want it kept verbatim as %s", got, block)
 	}
 }
 
