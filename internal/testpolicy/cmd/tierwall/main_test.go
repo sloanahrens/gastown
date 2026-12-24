@@ -961,6 +961,96 @@ func TestSecs_RendersTenthsOfASecond(t *testing.T) {
 	}
 }
 
+// actionGraphLines returns the lines of a report that -actiongraph wrote.
+func actionGraphLines(report string) []string {
+	var lines []string
+	for _, line := range strings.Split(report, "\n") {
+		if strings.HasPrefix(line, "tierwall: actiongraph: ") {
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}
+
+// -actiongraph lists the five longest build, link and vet actions of the go
+// command's graph, longest first. A cache check and an action that never ran
+// are not listed, and start and end count from the earliest start in the graph.
+func TestActionGraph_PrintsTheFiveLongestLongestFirst(t *testing.T) {
+	t.Parallel()
+	const path = "testdata/actiongraph.json"
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := fixedHost()
+	h.readFile = func(name string) ([]byte, error) {
+		if name == path {
+			return data, nil
+		}
+		return nil, fs.ErrNotExist
+	}
+	var out, errOut bytes.Buffer
+	code := run([]string{"-actiongraph", path}, strings.NewReader(""), &out, &errOut, h)
+	if code != 0 {
+		t.Fatalf("exit code = %d, want 0", code)
+	}
+	want := strings.Join([]string{
+		"tierwall: actiongraph: build internal/cmd start=1s end=9s took=8s",
+		"tierwall: actiongraph: vet internal/y start=0.5s end=6.5s took=6s",
+		"tierwall: actiongraph: link cmd/gt start=9s end=14s took=5s",
+		"tierwall: actiongraph: build internal/x start=0s end=3s took=3s",
+		"tierwall: actiongraph: vet internal/daemon start=2s end=4.5s took=2.5s",
+	}, "\n")
+	if got := strings.Join(actionGraphLines(out.String()), "\n"); got != want {
+		t.Errorf("actiongraph lines:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// A graph that is missing, unreadable or malformed prints one line saying so
+// and changes nothing else: the exit code is go test's verdict, 1 for a failing
+// stream and 0 otherwise.
+func TestActionGraph_BadGraphPrintsOneLineAndKeepsTheExitCode(t *testing.T) {
+	t.Parallel()
+	const path = "gate.actiongraph.json"
+	const failing = `{"Action":"fail","Package":"example.com/p","Elapsed":0.1}` + "\n"
+	missing := &fs.PathError{Op: "open", Path: path, Err: fs.ErrNotExist}
+	for _, tc := range []struct {
+		name    string
+		readErr error
+		data    []byte
+		stream  string
+		code    int
+		what    string
+	}{
+		{"missing", missing, nil, "", 0, "missing"},
+		{"unreadable", errors.New("permission denied"), nil, "", 0, "unreadable"},
+		{"truncated", nil, []byte("[{"), "", 0, "malformed"},
+		{"object", nil, []byte(`{"Mode":"build"}`), "", 0, "malformed"},
+		{"null", nil, []byte("null"), "", 0, "malformed"},
+		{"missing under a failing stream", missing, nil, failing, 1, "missing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := fixedHost()
+			h.readFile = func(name string) ([]byte, error) {
+				if name != path {
+					return nil, fs.ErrNotExist
+				}
+				return tc.data, tc.readErr
+			}
+			var out, errOut bytes.Buffer
+			code := run([]string{"-actiongraph", path}, strings.NewReader(tc.stream), &out, &errOut, h)
+			if code != tc.code {
+				t.Errorf("exit code = %d, want %d", code, tc.code)
+			}
+			want := "tierwall: actiongraph: " + path + " is " + tc.what
+			if got := actionGraphLines(out.String()); len(got) != 1 || got[0] != want {
+				t.Errorf("actiongraph lines = %q, want [%q]", got, want)
+			}
+		})
+	}
+}
+
 // A series failure never hides a verdict: a failed package still exits 1, and
 // an over-wall tier still exits 3, with the series unwritable as well.
 func TestJSONLSeriesFailureDoesNotMaskTheVerdict(t *testing.T) {
