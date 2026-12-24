@@ -1,6 +1,7 @@
 package specdispatch
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/steveyegge/gastown/internal/revertwaiver"
@@ -32,4 +33,93 @@ func namesWaivablePath(description string) bool {
 		}
 	}
 	return false
+}
+
+// directedDeletionRefusal refuses a Constraints section whose delete lists name
+// paths the revert waiver would not cover (gt-b4lbxg). It reads no tree.
+func directedDeletionRefusal(constraints string, labeled bool) (Refusal, bool) {
+	var problems []string
+	for _, raw := range strings.Split(constraints, "\n") {
+		line := strings.TrimSpace(raw)
+		if strings.HasPrefix(line, "- This bead removes merged code by design.") {
+			if i := strings.LastIndexByte(line, ':'); i >= 0 {
+				var list []string
+				for _, f := range strings.Fields(line[i+1:]) {
+					if t := cleanToken(f); isPathToken(t) {
+						list = append(list, t)
+					}
+				}
+				problems = append(problems, deleteListProblems(list, labeled)...)
+			}
+		}
+		fields := strings.Fields(line)
+		for i, f := range fields {
+			if cleanToken(f) == "Delete" {
+				problems = append(problems, deleteListProblems(deleteListAfter(fields[i+1:]), labeled)...)
+			}
+		}
+	}
+	if len(problems) == 0 {
+		return Refusal{}, false
+	}
+	return Refusal{Field: constraintsField, Reason: strings.Join(problems, "; ")}, true
+}
+
+// deleteListAfter collects the path tokens directly after Delete, joined by
+// commas, "and" or spaces, ending at the first other word.
+func deleteListAfter(fields []string) []string {
+	var list []string
+	for _, f := range fields {
+		t := cleanToken(f)
+		if t == "" || t == "and" {
+			continue
+		}
+		if !isPathToken(t) {
+			break
+		}
+		list = append(list, t)
+	}
+	return list
+}
+func cleanToken(t string) string {
+	return strings.TrimRight(strings.TrimLeft(t, "`\"'([{<*"), "`\"')]}>,.;:!?*")
+}
+func isPathToken(t string) bool { return strings.Contains(t, "/") || hasExt(t) }
+func hasExt(name string) bool {
+	dot := strings.LastIndexByte(name, '.')
+	return dot > 0 && dot < len(name)-1
+}
+
+// deleteListProblems names each uncovered token and the form to write.
+func deleteListProblems(list []string, labeled bool) []string {
+	firstSlash, hasSlash := "", false
+	for _, t := range list {
+		if strings.Contains(t, "/") {
+			firstSlash, hasSlash = t, true
+			break
+		}
+	}
+	var out []string
+	for _, t := range list {
+		switch {
+		case !labeled:
+			if strings.Contains(t, "/") {
+				out = append(out, fmt.Sprintf("%s: add the %s label and name each deleted file from the repo root (cmd/a/x.go) or a directory two components deep with its trailing slash (internal/old/)", t, revertwaiver.Label))
+			}
+		case !strings.Contains(t, "/"):
+			if hasSlash {
+				out = append(out, fmt.Sprintf("%s: bare file name beside a slashed path, write its path from the repo root (%s)", t, firstSlash[:strings.LastIndexByte(firstSlash, '/')+1]+t))
+			}
+		case strings.HasSuffix(t, "/"):
+			if strings.Count(strings.Trim(t, "/"), "/") < 1 {
+				out = append(out, fmt.Sprintf("%s: directory less than two components deep, write a directory two components deep with its trailing slash (internal/old/)", t))
+			}
+		default:
+			base := t[strings.LastIndexByte(t, '/')+1:]
+			if !hasExt(base) && !(base != "" && base[0] >= 'A' && base[0] <= 'Z') {
+				out = append(out, fmt.Sprintf("%s: no extension and no trailing slash, write a directory with its trailing slash (%s/) or a file path with its extension", t, t))
+			}
+		}
+	}
+	return out
 }

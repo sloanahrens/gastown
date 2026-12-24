@@ -940,6 +940,11 @@ func lintShape(s Spec, t Template, paths bool, opts LintOptions) LintVerdict {
 	}
 	failures = append(failures, otherRigRefusals(s, sections)...)
 	failures = append(failures, creatorCiteRefusals(s)...)
+	// A directed deletion the revert waiver would not cover is refused here at
+	// filing, before a seat builds it (gt-b4lbxg).
+	if r, refused := directedDeletionRefusal(sections["constraints"], s.HasLabel(revertwaiver.Label)); refused {
+		failures = append(failures, r)
+	}
 	// A deletes-by-spec bead naming no path the revert waiver matches is
 	// refused here at filing, not after the work is done (gt-5ewgov).
 	if s.HasLabel(revertwaiver.Label) {

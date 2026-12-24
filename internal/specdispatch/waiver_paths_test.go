@@ -34,3 +34,38 @@ func TestDeletesBySpec(t *testing.T) {
 		}
 	}
 }
+func TestDirectedDeletionWaiver(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, constraints string
+		labels            []string
+		refuse            bool
+		wants             []string
+	}{
+		{"labeled bare sibling", "Delete cmd/a/reconcile.go and reconcile_test.go, the branch in cmd/a/main.go", []string{revertwaiver.Label}, true, []string{"reconcile_test.go", "cmd/a/reconcile_test.go"}},
+		{"unlabeled full path", "Delete cmd/a/reconcile.go and reconcile_test.go, the branch in cmd/a/main.go", nil, true, []string{"cmd/a/reconcile.go", revertwaiver.Label}},
+		{"labeled dir without slash", "Delete internal/llm", []string{revertwaiver.Label}, true, []string{"internal/llm", "internal/llm/"}},
+		{"labeled shallow dir", "Delete internal/", []string{revertwaiver.Label}, true, []string{"internal/: directory less than two components deep", "internal/old/"}},
+		{"labeled deep dir", "Delete internal/llm/x/", []string{revertwaiver.Label}, false, nil},
+		{"labeled root file", "Delete README.md", []string{revertwaiver.Label}, false, nil},
+		{"labeled uppercase basename", "Delete cmd/Makefile", []string{revertwaiver.Label}, false, nil},
+		{"labeled removes line full paths", "- This bead removes merged code by design. Deleted: cmd/a/reconcile.go, internal/old/x.go", []string{revertwaiver.Label}, false, nil},
+		{"labeled removes line bad path", "- This bead removes merged code by design. Deleted: internal/llm", []string{revertwaiver.Label}, true, []string{"internal/llm", "internal/llm/"}},
+		{"unlabeled deletes a function or row", "- Delete the legacy helper function and its row.", nil, false, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := specNaming(t, "A thing exists.", tc.constraints)
+			s.Labels = tc.labels
+			s.Target = targetOf("cmd/a/reconcile.go", "cmd/a/reconcile_test.go", "cmd/a/main.go", "cmd/Makefile", "internal/old/x.go")
+			v := Lint(s, defaultTemplate())
+			if (v.Route == RouteRefuse) != tc.refuse {
+				t.Fatalf("verdict %s, want refuse %t: %s", v.Route, tc.refuse, v.Line(s.ID))
+			}
+			if _, ok := refusalNaming(v, tc.wants...); tc.refuse && !ok {
+				t.Errorf("no refusal names %v: %+v", tc.wants, v.Refusals)
+			}
+		})
+	}
+}
