@@ -615,18 +615,6 @@ func newRigLander(rigPath, townRoot string) *land.Lander {
 	}
 }
 
-// landingRemoteGitAt opens the base handle a rig's other daemon reads go
-// through (the path-touched feed): landingRemoteGitFn's when a test set one,
-// else the rig repository with the config-read retry. The landing worker's
-// remote is built by landingRemoteGitAtWith, which is where a test runner
-// reaches it.
-func (d *Daemon) landingRemoteGitAt(dir string) *git.Git {
-	if d.landingRemoteGitFn != nil {
-		return d.landingRemoteGitFn(dir)
-	}
-	return d.landingRemoteGitAtWith(dir, nil)
-}
-
 // landingRemoteGitAtWith opens the rig repository's handle on dir for a landing
 // worker's remote, running every git call through runGit; a nil runGit is
 // NewGit, the real git on PATH, so production is unchanged. The handle keeps
@@ -856,7 +844,6 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 		// The backpressure holds findings back silently otherwise, so the day
 		// it does, the loss reaches a human as a low attention item (gt-4ty22).
 		lander.FollowupAlert = d.followupBackpressureAlert(rigName)
-		lander.PathTouched = d.pathTouchedHook(repo)
 		d.logger.Printf("landing_worker: %s: om follow-up feed on (landing.followups; %d open %s beads stop it)",
 			rigName, land.FollowupBackpressureOrDefault(lander.FollowupBackpressure), land.FollowUpLabel)
 	}

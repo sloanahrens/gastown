@@ -36,7 +36,8 @@ const (
 	// maxReviewLineBytes (gt-3arxj).
 	maxRecordedClaimBytes = 8 << 10
 
-	// maxCompactLineBytes is the longest line the scrub examines; a longer line is only raw-scanned (gt-3arxj).
+	// maxCompactLineBytes is the longest line the scrub examines. A longer line
+	// is only raw-scanned (gt-3arxj).
 	maxCompactLineBytes = 16 << 20
 )
 
@@ -405,9 +406,9 @@ type ReviewsFile struct {
 	// window a second process's append would fall in.
 	beforeReplace func()
 
-	// lineLimit overrides maxCompactLineBytes; a test sets a small bound here
-	// rather than write a 16 MiB line to drive the oversize path. Zero means
-	// maxCompactLineBytes.
+	// lineLimit overrides the longest line the scrub examines
+	// (maxCompactLineBytes); a test sets a small bound here rather than write a
+	// 16 MiB line to drive the raw-scan path. Zero means maxCompactLineBytes.
 	lineLimit int
 }
 

@@ -217,9 +217,6 @@ type Lander struct {
 	// lander holds no state between landings, so how often the loss reaches a
 	// human is the sink's own business (gt-4ty22). Nil reports nothing.
 	FollowupAlert func(message string)
-	// PathTouched, when set, returns the short commits that touched a finding's
-	// file in landed..base. The feed no longer reads it (gt-h80mxo, gt-ls7r1o).
-	PathTouched func(landed, base, path string) []string
 	// AcceptedRiskAlert, when set, raises the attention item the overseer sees
 	// for a review that was given an accepted risk (gt-tvhg8): key names the
 	// work bead and the head reviewed, so a repeat of the same review keeps

@@ -197,7 +197,7 @@ func (l *Lander) followupFeed(w Work, res Result, findings []FollowupCandidate, 
 	if len(fresh) == 0 {
 		return lines
 	}
-	_, _, filed := l.fileFollowupBeads(w, res, fresh, existing, pinDoc)
+	_, filed := l.fileFollowupBeads(w, res, fresh, existing, pinDoc)
 	return append(lines, filed...)
 }
 
@@ -209,8 +209,9 @@ func (l *Lander) followupFeed(w Work, res Result, findings []FollowupCandidate, 
 // carrying the open count past it (gt-4ty22). The week's budget is applied the same
 // way: a plan that would carry the feed past its share of the week's landings
 // is held back with the findings below it (gt-y5wvum). It returns the beads it
-// filed, the findings the bound held back, and the lines it wants logged.
-func (l *Lander) fileFollowupBeads(w Work, res Result, fresh []FollowupCandidate, existing []ExistingFollowup, pinDoc string) (filed []ExistingFollowup, held []FollowupCandidate, lines []string) {
+// filed and the lines it wants logged, which name how many findings the bound
+// held back.
+func (l *Lander) fileFollowupBeads(w Work, res Result, fresh []FollowupCandidate, existing []ExistingFollowup, pinDoc string) (filed []ExistingFollowup, lines []string) {
 	day := l.now().UTC()
 	plans := FollowupPlans(w, res, day, fresh)
 	bound := l.followupBackpressure()
@@ -246,6 +247,7 @@ func (l *Lander) fileFollowupBeads(w Work, res Result, fresh []FollowupCandidate
 		budget = DefaultFollowupBudgetPercent
 	}
 	var ids, appended []string
+	var held []FollowupCandidate
 	// stop is the line that says why the feed stopped creating beads, once it has:
 	// an append never counts against the bound or the budget, so the plans below
 	// the stop that have an open bundle still append (gt-n9v7r7).
@@ -359,7 +361,7 @@ func (l *Lander) fileFollowupBeads(w Work, res Result, fresh []FollowupCandidate
 		lines = append(lines, stop(len(held)))
 	}
 	if len(ids)+len(appended) == 0 {
-		return filed, held, lines
+		return filed, lines
 	}
 	// The work bead is where a reader of the landing finds what its minors
 	// became, so the beads filed or appended to are named there and nowhere else
@@ -367,7 +369,7 @@ func (l *Lander) fileFollowupBeads(w Work, res Result, fresh []FollowupCandidate
 	if err := l.Beads.AddComment(w.BeadID, followupFiledComment(ids, appended, res)); err != nil {
 		lines = append(lines, fmt.Sprintf("could not comment the filed follow-up onto %s (%v)", w.BeadID, err))
 	}
-	return filed, held, lines
+	return filed, lines
 }
 
 // holdBack is what the feed says and does when the backpressure bound keeps
