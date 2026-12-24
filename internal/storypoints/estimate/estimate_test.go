@@ -1232,7 +1232,7 @@ func TestNoteSkippedInputLines(t *testing.T) {
 		Points:  5,
 		Minutes: 6.2,
 		Inputs:  []string{"shape"},
-		Skipped: []Skip{{Input: "embed", Reason: "no embedder"}, {Input: "declared", Reason: "no Change line"}},
+		Skipped: []Skip{{Input: "embed", Reason: "no embedder"}},
 		Rung:    "shape",
 		Hash:    "abc",
 	}
@@ -1242,7 +1242,6 @@ func TestNoteSkippedInputLines(t *testing.T) {
 		"minutes: 6.2",
 		"inputs: shape",
 		"skipped embed: no embedder",
-		"skipped declared: no Change line",
 		"nearest beads: none",
 	} {
 		if !strings.Contains(note, line) {

@@ -105,7 +105,7 @@ type ComponentMinutes struct {
 	// or the blend could not average it.
 	Declared *float64
 	// Jev is the minutes the fits_twenty_minutes probability maps to. Estimate
-	// builds no Jev input, so it is nil and the log row omits minutes.jev.
+	// sets none, so it is nil and the log row omits minutes.jev.
 	Jev *float64
 }
 

@@ -6,8 +6,8 @@ import (
 	"math"
 )
 
-// shapeEmbedScale scales the blend of shape and embedding alone; 0.92 keeps the
-// 22.8% flag rate that the blend with Jev had at 10 minutes (gt-gl12sr).
+// shapeEmbedScale scales the blend of shape and embedding alone; 0.92 keeps 22.8%
+// of the logged estimates at or over 10 minutes (gt-gl12sr).
 const shapeEmbedScale = 0.92
 
 // declaredScale scales the blend of shape, embedding and declared lines. 0.89 is
