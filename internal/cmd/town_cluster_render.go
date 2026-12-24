@@ -245,6 +245,20 @@ const (
 // peopleEaterSecretName is the Secret the people-eater Deployment mounts and the deployer-secret-names Role names.
 const peopleEaterSecretName = "people-eater" //nolint:gosec // a Secret name, not a credential
 
+// peopleEaterDocuments is the namespace and objects the recorded image renders, built
+// once for the render and the drift compare so the two cannot differ (gt-8j8584).
+func peopleEaterDocuments(f clusterRenderFlags) (string, []k8speopleeater.Object, error) {
+	namespace := f.namespace
+	if namespace == "" {
+		namespace = k8sdaemon.DefaultNamespace
+	}
+	pe := k8speopleeater.Config{Namespace: namespace, Image: f.peopleEaterImage, SecretName: peopleEaterSecretName, ClaimName: "people-eater-data"}
+	if err := pe.Validate(); err != nil {
+		return "", nil, err
+	}
+	return namespace, k8speopleeater.Documents(pe, "1Gi", k8sdaemon.DefaultStorageClass), nil
+}
+
 var clusterRender clusterRenderFlags
 
 // defaultBdGatewayTokenSecret is the Secret the bd gateway reads its tokens from
@@ -953,11 +967,11 @@ func runClusterRender(d clusterRenderDeps, f clusterRenderFlags) error {
 		objects = append(objects, applyObject{rank: applyRank["Pod"], kind: "Pod", name: k8sdaemon.HelperName, body: body.Bytes()})
 	}
 	if f.peopleEaterImage != "" {
-		pe := k8speopleeater.Config{Namespace: namespace, Image: f.peopleEaterImage, SecretName: peopleEaterSecretName, ClaimName: "people-eater-data"}
-		if err := pe.Validate(); err != nil {
+		_, docs, err := peopleEaterDocuments(f)
+		if err != nil {
 			return fmt.Errorf("cannot render the people-eater service, and no file was written: %w", err)
 		}
-		for _, obj := range k8speopleeater.Documents(pe, "1Gi", k8sdaemon.DefaultStorageClass) {
+		for _, obj := range docs {
 			var body bytes.Buffer
 			if err := d.encode(&body, obj.Value); err != nil {
 				return fmt.Errorf("cannot encode the people-eater service, and no file was written: %w", err)
