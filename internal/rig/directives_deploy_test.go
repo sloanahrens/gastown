@@ -17,16 +17,16 @@ type directiveRepo struct {
 	ref   string
 }
 
-func (d *directiveRepo) ShowFileAtRev(ref, path string) (string, error) {
+func (d *directiveRepo) ShowFileBytesAtRev(ref, path string) ([]byte, error) {
 	d.ref = ref
 	if err := d.errs[path]; err != nil {
-		return "", err
+		return nil, err
 	}
 	data, ok := d.files[path]
 	if !ok {
-		return "", git.ErrNotAtRef
+		return nil, git.ErrNotAtRef
 	}
-	return data, nil
+	return []byte(data), nil
 }
 func (d *directiveRepo) open(string) RepoFileReader { return d }
 func TestReadRigDirectivesReadsTheRepoMain(t *testing.T) {
@@ -99,6 +99,44 @@ func TestDeployRigDirectivesWritesTheRepoMainFiles(t *testing.T) {
 		if b, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(b) != data {
 			t.Errorf("%s = %q, %v; want the repo's bytes %q", name, b, err, data)
 		}
+	}
+}
+
+// TestDeployRigDirectivesKeepsBytes: the town copy is the repo file's exact bytes,
+// final newline included, so a checksum of the two holds.
+func TestDeployRigDirectivesKeepsBytes(t *testing.T) {
+	t.Parallel()
+	const repoBytes = "shared rules\n"
+	for _, tc := range []struct {
+		name      string
+		town      map[string]string
+		wantWrite bool
+	}{
+		{name: "no town copy gets the repo's final newline", wantWrite: true},
+		{name: "a town copy missing the final newline is rewritten", town: map[string]string{"_common.md": "shared rules"}, wantWrite: true},
+		{name: "a town copy already equal is not rewritten", town: map[string]string{"_common.md": repoBytes}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot := t.TempDir()
+			rigRepoDir(t, townRoot, "mango")
+			dir := seedRigLayer(t, townRoot, tc.town)
+			repo := &directiveRepo{files: map[string]string{".gastown/directives/_common.md": repoBytes}}
+			got, err := DeployRigDirectives(repo.open, townRoot, "mango")
+			if err != nil {
+				t.Fatalf("DeployRigDirectives: %v", err)
+			}
+			var want []string
+			if tc.wantWrite {
+				want = []string{filepath.Join(dir, "_common.md")}
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("DeployRigDirectives wrote %q; want %q", got, want)
+			}
+			if b, err := os.ReadFile(filepath.Join(dir, "_common.md")); err != nil || string(b) != repoBytes {
+				t.Errorf("_common.md = %q, %v; want the repo's exact bytes %q", b, err, repoBytes)
+			}
+		})
 	}
 }
 func TestDeployRigDirectivesKeepsWhatTheRepoDoesNotHold(t *testing.T) {

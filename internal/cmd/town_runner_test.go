@@ -1254,7 +1254,9 @@ func TestRollForgejoRepos(t *testing.T) {
 // repo tier of a rig's settings names nothing and only the rig-local tiers count.
 type noRepoFile struct{}
 
-func (noRepoFile) ShowFileAtRev(string, string) (string, error) { return "", errors.New("not tracked") }
+func (noRepoFile) ShowFileBytesAtRev(string, string) ([]byte, error) {
+	return nil, errors.New("not tracked")
+}
 
 // TestProductionRunsSeamReadsStrictSettings drives the production seam's resolver
 // (rig.ResolveForgejoConfigWithError) on a temp town root: a rig whose settings tier

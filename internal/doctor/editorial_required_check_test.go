@@ -136,8 +136,8 @@ var errRigRepoUnreadable = errors.New("fatal: not a git repository")
 
 func (unreadableRefs) RefExists(string) (bool, error) { return false, errRigRepoUnreadable }
 
-func (unreadableRefs) ShowFileAtRev(string, string) (string, error) {
-	return "", errRigRepoUnreadable
+func (unreadableRefs) ShowFileBytesAtRev(string, string) ([]byte, error) {
+	return nil, errRigRepoUnreadable
 }
 
 // TestEditorialRequiredCheck_UnreadableRepoWarnsNamingRig: a rig repo the run

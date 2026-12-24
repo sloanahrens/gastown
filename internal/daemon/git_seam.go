@@ -82,11 +82,13 @@ type daemonGit interface {
 	// gt-fn9e6.9).
 	Remotes() ([]string, error)
 
-	// RefExists and ShowFileAtRev read a rig repository's tracked files, which
-	// is how a rig's repo-committed .gastown/settings.json tier is read
-	// (gt-yj6g1).
+	// RefExists, ShowFileAtRev and ShowFileBytesAtRev read a rig repository's
+	// tracked files, which is how a rig's repo-committed .gastown/settings.json
+	// tier is read (gt-yj6g1); the rig's directive files are read byte for byte
+	// through ShowFileBytesAtRev.
 	RefExists(ref string) (bool, error)
 	ShowFileAtRev(ref, path string) (string, error)
+	ShowFileBytesAtRev(ref, path string) ([]byte, error)
 	// TreeFileBlobs lists every file of a rev's tree, so the workflow files a
 	// rig's main carries are found by listing, not by guessing their names
 	// (gt-gg9hv.7.4).
