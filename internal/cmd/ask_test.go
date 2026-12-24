@@ -502,7 +502,7 @@ func TestAnswerQuestionRecordsTheAnswer(t *testing.T) {
 // naming --overseer.
 func TestAnswerQuestionRefusesAnAgentThatIsNotTheOverseer(t *testing.T) {
 	t.Parallel()
-	for _, actor := range []string{"gastown/polecats/slit", "gastown/crew/max"} {
+	for _, actor := range []string{"gastown/polecats/other", "gastown/crew/other"} {
 		store := newMemQuestionStore(askNow)
 		if err := askQuestion(strings.NewReader(askTestBody), &bytes.Buffer{}, "Retry policy", askDefault(), openMem(store), questionPush{}); err != nil {
 			t.Fatal(err)

@@ -89,12 +89,10 @@ var answerCmd = &cobra.Command{
 	GroupID: GroupComm,
 	Short:   "Answer an overseer question with a comment on its bead",
 	Long: `Comment on an overseer question. Without a flag the comment is the
-operator's answer, and the daemon wakes the overseer to act on it. The answer
-also records when it was given under the bead's answered_at metadata; with
---overseer the comment carries the "[overseer]" prefix: the overseer's own
-note, which is how a question goes back to waiting on the operator, and writes
-no record. Only the operator's shell and the overseer session may answer
-without --overseer; another agent is refused.
+operator's answer: the daemon wakes the overseer to act on it, and gt answer
+also writes the bead's answered_at metadata. With --overseer the comment
+carries the "[overseer]" prefix: the overseer's own note, which is how a
+question goes back to waiting on the operator, and writes no record.
 
 The text is the second argument, or stdin when there is none. gt answer does
 not close the question; the overseer does, once it has acted.
@@ -336,16 +334,17 @@ func runAnswer(cmd *cobra.Command, args []string) error {
 // answerQuestion comments on a question: the operator's answer, or with
 // asOverseer the overseer's own note. The comment's prefix is the whole
 // difference, since both are authored by the same committer. Without
-// asOverseer it records the answer time on the bead; only the operator's shell
-// and the overseer session may do that, since an agent's comment could
-// otherwise pass for an answer the operator gave in chat.
+// asOverseer it records the answer time on the bead and refuses an actor
+// string naming an agent other than the overseer. That check trusts the
+// caller-set BD_ACTOR: it catches a misrouted agent answer, not a caller that
+// changes the variable.
 func answerQuestion(s questionStore, id, text string, asOverseer bool, actor string, now time.Time) error {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return fmt.Errorf("gt answer: empty comment")
 	}
 	if !asOverseer && strings.Contains(actor, "/") && actor != overseerActor {
-		return fmt.Errorf("gt answer: %s is another agent; only the operator's shell or the overseer may record an answer (use --overseer for the overseer's note)", actor)
+		return fmt.Errorf("gt answer: %s is an agent other than the overseer; an agent's answer is not recorded (use --overseer for the overseer's note)", actor)
 	}
 	issue, err := s.Show(id)
 	if err != nil {
