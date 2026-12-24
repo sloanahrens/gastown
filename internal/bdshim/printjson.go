@@ -14,9 +14,9 @@ import (
 //
 // The shapes below are bd's: a {"data": [...], "schema_version": 1} envelope,
 // the members of each row in the order bd printed them in the recorded goldens
-// (cmd/bdshim/testdata/golden), and no member bd left out. The rows carry the
-// fields a golden holds; a bead field no golden holds yet (assignee, notes,
-// design) is left out until the bead that records it adds a row.
+// (cmd/bdshim/testdata/golden), and no member bd left out. A bead's design,
+// acceptance criteria, notes and assignee are printed when set, in bd's order,
+// and left out when empty, as bd leaves them out (gt-6sv7vz).
 
 // bdSchemaVersion is the schema_version bd writes on every --json answer.
 const bdSchemaVersion = 1
@@ -35,22 +35,26 @@ type bdListAnswer struct {
 
 // bdListIssue is one issue as bd's list and children print it.
 type bdListIssue struct {
-	ID              string      `json:"id"`
-	Title           string      `json:"title"`
-	Description     string      `json:"description"`
-	Status          string      `json:"status"`
-	Priority        int         `json:"priority"`
-	Type            string      `json:"issue_type"`
-	CreatedAt       string      `json:"created_at"`
-	UpdatedAt       string      `json:"updated_at"`
-	ClosedAt        string      `json:"closed_at,omitempty"`
-	CloseReason     string      `json:"close_reason,omitempty"`
-	Labels          []string    `json:"labels,omitempty"`
-	Dependencies    []bdListDep `json:"dependencies,omitempty"`
-	DependencyCount int         `json:"dependency_count"`
-	DependentCount  int         `json:"dependent_count"`
-	CommentCount    int         `json:"comment_count"`
-	Parent          string      `json:"parent,omitempty"`
+	ID                 string      `json:"id"`
+	Title              string      `json:"title"`
+	Description        string      `json:"description"`
+	Design             string      `json:"design,omitempty"`
+	AcceptanceCriteria string      `json:"acceptance_criteria,omitempty"`
+	Notes              string      `json:"notes,omitempty"`
+	Status             string      `json:"status"`
+	Priority           int         `json:"priority"`
+	Type               string      `json:"issue_type"`
+	Assignee           string      `json:"assignee,omitempty"`
+	CreatedAt          string      `json:"created_at"`
+	UpdatedAt          string      `json:"updated_at"`
+	ClosedAt           string      `json:"closed_at,omitempty"`
+	CloseReason        string      `json:"close_reason,omitempty"`
+	Labels             []string    `json:"labels,omitempty"`
+	Dependencies       []bdListDep `json:"dependencies,omitempty"`
+	DependencyCount    int         `json:"dependency_count"`
+	DependentCount     int         `json:"dependent_count"`
+	CommentCount       int         `json:"comment_count"`
+	Parent             string      `json:"parent,omitempty"`
 }
 
 // bdListDep is one link in a listed issue's dependencies array, as bd stores
@@ -75,24 +79,28 @@ type bdShowAnswer struct {
 // its list does: each dependency with its target's fields, the comment count
 // with the comments themselves left out, and a revision.
 type bdShowIssue struct {
-	ID              string      `json:"id"`
-	Title           string      `json:"title"`
-	Description     string      `json:"description"`
-	Status          string      `json:"status"`
-	Priority        int         `json:"priority"`
-	Type            string      `json:"issue_type"`
-	CreatedAt       string      `json:"created_at"`
-	UpdatedAt       string      `json:"updated_at"`
-	ClosedAt        string      `json:"closed_at,omitempty"`
-	CloseReason     string      `json:"close_reason,omitempty"`
-	Labels          []string    `json:"labels,omitempty"`
-	Dependencies    []bdShowDep `json:"dependencies,omitempty"`
-	Parent          string      `json:"parent,omitempty"`
-	DependentCount  int         `json:"dependent_count"`
-	DependencyCount int         `json:"dependency_count"`
-	CommentCount    int         `json:"comment_count"`
-	CommentsOmitted bool        `json:"comments_omitted"`
-	Revision        int         `json:"revision"`
+	ID                 string      `json:"id"`
+	Title              string      `json:"title"`
+	Description        string      `json:"description"`
+	Design             string      `json:"design,omitempty"`
+	AcceptanceCriteria string      `json:"acceptance_criteria,omitempty"`
+	Notes              string      `json:"notes,omitempty"`
+	Status             string      `json:"status"`
+	Priority           int         `json:"priority"`
+	Type               string      `json:"issue_type"`
+	Assignee           string      `json:"assignee,omitempty"`
+	CreatedAt          string      `json:"created_at"`
+	UpdatedAt          string      `json:"updated_at"`
+	ClosedAt           string      `json:"closed_at,omitempty"`
+	CloseReason        string      `json:"close_reason,omitempty"`
+	Labels             []string    `json:"labels,omitempty"`
+	Dependencies       []bdShowDep `json:"dependencies,omitempty"`
+	Parent             string      `json:"parent,omitempty"`
+	DependentCount     int         `json:"dependent_count"`
+	DependencyCount    int         `json:"dependency_count"`
+	CommentCount       int         `json:"comment_count"`
+	CommentsOmitted    bool        `json:"comments_omitted"`
+	Revision           int         `json:"revision"`
 }
 
 // bdShowDep is one dependency as bd's show prints it: the target's fields with
@@ -120,8 +128,10 @@ func bdListRow(is *beads.Issue, commentCount int) bdListIssue {
 		})
 	}
 	return bdListIssue{
-		ID: is.ID, Title: is.Title, Description: is.Description, Status: is.Status,
-		Priority: is.Priority, Type: is.Type, CreatedAt: is.CreatedAt, UpdatedAt: is.UpdatedAt,
+		ID: is.ID, Title: is.Title, Description: is.Description,
+		Design: is.Design, AcceptanceCriteria: is.AcceptanceCriteria, Notes: is.Notes,
+		Status: is.Status, Priority: is.Priority, Type: is.Type, Assignee: is.Assignee,
+		CreatedAt: is.CreatedAt, UpdatedAt: is.UpdatedAt,
 		ClosedAt: is.ClosedAt, CloseReason: is.CloseReason, Labels: is.Labels, Dependencies: deps,
 		DependencyCount: countWorkRelations(is.Dependencies), DependentCount: countWorkRelations(is.Dependents),
 		CommentCount: commentCount, Parent: is.Parent,
@@ -150,8 +160,10 @@ func bdShowRow(is *beads.Issue, targets map[string]*beads.Issue, commentCount in
 		})
 	}
 	return bdShowIssue{
-		ID: is.ID, Title: is.Title, Description: is.Description, Status: is.Status,
-		Priority: is.Priority, Type: is.Type, CreatedAt: is.CreatedAt, UpdatedAt: is.UpdatedAt,
+		ID: is.ID, Title: is.Title, Description: is.Description,
+		Design: is.Design, AcceptanceCriteria: is.AcceptanceCriteria, Notes: is.Notes,
+		Status: is.Status, Priority: is.Priority, Type: is.Type, Assignee: is.Assignee,
+		CreatedAt: is.CreatedAt, UpdatedAt: is.UpdatedAt,
 		ClosedAt: is.ClosedAt, CloseReason: is.CloseReason, Labels: is.Labels, Dependencies: deps,
 		Parent: is.Parent, DependentCount: len(is.Dependents), DependencyCount: len(is.Dependencies),
 		CommentCount: commentCount,
