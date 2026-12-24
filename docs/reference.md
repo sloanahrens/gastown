@@ -1164,8 +1164,7 @@ The writers that fetch, and the checkout each one fetches in:
 - `gt crew` and `gt crew fresh` fetch `origin main` in the crew clone they work
   in, and `gt mol status` fetches for its divergence warning in the caller's
   current directory.
-- The bare clone under `.runtime/jev/repos/` serves the submission and drift
-  batteries.
+- The bare clone under `.runtime/jev/repos/` serves the submission battery.
 
 A new fetch caller belongs in this list.
 
@@ -1997,51 +1996,6 @@ heartbeat. It is off unless `patrols.jev_submission.enabled` is true in
 `daemon.json`. The cap and pricing keys are in `gt jev submission --help`; the
 command reads them whether or not the patrol is on.
 
-### Drift battery (`jev_drift`)
-
-`internal/jev/drift` asks Jev whether each landing left the docs behind. A pass
-takes every landing since its cursor, risk path or not, and for each one reads
-the doc sections closest to the landing's diff. It asks Jev once per section and
-appends one line per landing to `.runtime/jev/drift.jsonl`. The pass is advisory
-and log-only: it edits no doc, files no bead, adds no attention item and never
-holds up a landing.
-
-The pass reads the diff with `git diff --numstat` and a zero-context `git diff`
-over `base..head`, leaving out Markdown and `_test.go` files. It reads the docs
-at the landing's target branch, `refs/heads/<target>`, from the bare clone the
-submission battery owns at `.runtime/jev/repos/gastown.git`. It never reads
-a rig's own checkout or a town worktree. The pass syncs that clone once, before its first
-landing, and a failed sync stops the pass with the cursor unmoved.
-
-Sections are chosen in one of two ways. When `hm` is on the PATH, the pass runs
-`hm context --diff - --json` and takes the doc paths its hits name, and it
-searches those docs first. When hm is missing, its reply names no doc with a
-matching section, or the call fails, the pass greps every `docs/**/*.md` for the
-diff's identifiers: flags such as `--recent`, snake_case or kebab-case names such
-as `jev_drift`, and `gt <command>` phrases. Only the changed lines count. Each
-section is cut to 1500 runes, and at most five sections are asked per landing.
-
-Each section gets one Jev call with three questions. `doc_now_stale` and
-`needs_new_section` are `noul` probabilities. `drift_kind` is a `choice` over
-`command`, `flag`, `config_key`, `behavior`, `none` and `unclear`. The state
-holds the changed paths with counts, up to 3000 runes of diff hunks, and the
-section's path, heading and text, each value JSON-quoted.
-
-Each line is `{ts, bead, rig, head, landed_at, agent, sections, unanswered,
-question_version, model}`. `sections` holds one entry per section that got an
-answer, each `{doc, heading, answers}`. `unanswered` counts the sections Jev
-gave an unusable response for, and the pass does not ask them again. The log
-holds paths, headings, numbers and answers, never diff or doc text. A landing
-whose diff names no docs-relevant change gets a line with an empty `sections`
-list.
-
-A git read that fails for any reason other than a refused ref stops the pass
-with the cursor on that landing, so the next pass reads it again. A landing
-whose refs or doc paths the pass refuses before git runs, or whose every section
-returns an unusable response, is skipped with no line. A spend cap reached
-mid-landing stops the pass without writing that landing, so the next pass asks
-it again in full.
-
 ### Scorecard (`gt jev scorecard`)
 
 `gt jev scorecard --battery <name>` scores a battery's log against the labels
@@ -2060,8 +2014,7 @@ root. The adapter implements:
   answers keyed by question id, and any adapter refs it needs to label). An
   error skips the line and counts it in `lines_skipped`.
 - `ParseLines(raw) ([]Item, error)`, for an adapter whose line answers more than
-  one item. The scorecard reads such a line through it in place of `Parse`; a
-  drift line answers each doc section it names.
+  one item. The scorecard reads such a line through it in place of `Parse`.
 - `Label(ctx, item) (Labeling, error)`: the item's labels, whether it is labeled
   at all, the rule that set them, and their source when an adapter draws labels
   from more than one. An unlabeled item counts as logged but not
@@ -2501,33 +2454,6 @@ rules are in `internal/jev/scorecard/stale.go`:
 
 A bead still open with its priority unchanged is unlabeled. Its logged answers
 still appear in the report, with no labels.
-
-`gt jev scorecard --battery drift` scores the drift log against the docs' history
-on `refs/heads/main`, read from the bare clone the submission battery owns. A
-drift line answers each doc section it names, so each section is one item. The
-scorecard does not fetch the clone: the drift pass's sync keeps it current. The
-rules are in `internal/jev/scorecard/drift.go`. The window is 30 days after the
-ask, from just after the ask's instant through the 30th day:
-
-- a commit on the docs branch within the window touches the section:
-  `doc_now_stale` true (`drift:docs-edit`). The section's lines are those from
-  its heading to the next heading in the doc before the commit. A hunk whose old
-  lines fall in them touches it, and so does a hunk that adds the heading line.
-- a bead closed as landed within the window, with a close reason `landed` or
-  `Landed on ...`, whose title or description names the doc file as a whole path
-  (`old/docs/a.md` does not name `docs/a.md`): `doc_now_stale` true
-  (`drift:docs-bead-landed`). The rule names the file, not the section. A rig
-  with no beads directory, or a closed bead whose close time does not parse,
-  fails the report rather than labeling the section.
-- no such commit or bead, and the window has passed: `doc_now_stale` false
-  (`drift:no-edit-30d`). Inside the window with neither, the section is unlabeled.
-- `drift_kind` is labeled only when a commit touched the section. It is true when
-  the kind Jev picked is one the touching hunks name (`drift:kind-in-edit`). A
-  `--flag` names a flag, a `gt <command>` phrase a command, and a snake_case or
-  kebab-case name a config key. A hunk that names none is a `behavior`. `none`
-  and `unclear` are never right for an edit. The probability scored is the one
-  Jev gave the option it picked.
-- `needs_new_section` is never labeled.
 
 ## Beads Commands (bd)
 
