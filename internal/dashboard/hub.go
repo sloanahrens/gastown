@@ -269,7 +269,7 @@ func (h *Hub) Run(ctx context.Context) {
 		start(h.cfg.DispatchEvery, h.pollDispatch)
 	}
 	if h.cfg.Attention != nil {
-		start(h.cfg.AttentionEvery, h.pollAttention)
+		start(h.cfg.AttentionEvery, h.PollAttention)
 	}
 	if h.cfg.Models != nil {
 		start(h.cfg.ModelsEvery, h.pollModels)
@@ -1336,34 +1336,13 @@ func (h *Hub) pollFollowups() {
 // past. publishLocked calls it, so every published list is drawn from the
 // readers as they stand at that instant.
 func (h *Hub) attentionLocked() {
-	scores, err := h.needsHuman()
-	risks, riskErr := h.landingRisk()
 	h.state.Attention = buildAttention(h.state.Escalations, h.state.Questions, h.alerts.Standing(),
-		AttentionQueue{Items: h.queueItems, Failed: h.queueFailed}, ScoresRead{Scores: scores, Err: err},
-		LandingRiskRead{Risks: risks, Err: riskErr}, h.cfg.Now())
+		AttentionQueue{Items: h.queueItems, Failed: h.queueFailed}, h.cfg.Now())
 }
 
-// needsHuman reads Jev's needs_human answers, with no reader leaving every item
-// unscored: the panel then shows the queue by its alert levels as before. An
-// error says the answers log exists but could not be read, which the panel
-// names among the failed reads rather than drawing every row as unanswered.
-func (h *Hub) needsHuman() (attention.Scores, error) {
-	if h.cfg.NeedsHuman == nil {
-		return nil, nil
-	}
-	return h.cfg.NeedsHuman()
-}
-
-// landingRisk reads the landing battery's risk answers, with no reader leaving
-// every risk-path row unranked: the panel then keeps the queue's own order. An
-// error says the landing log exists but could not be read, which the panel
-// names rather than drawing the last answers as this read's.
-func (h *Hub) landingRisk() (attention.LandingRisks, error) {
-	if h.cfg.LandingRisk == nil {
-		return nil, nil
-	}
-	return h.cfg.LandingRisk()
-}
+// PollAttention polls the attention queue once and publishes the panel, as Run
+// does every AttentionEvery, without starting the hub's other pollers.
+func (h *Hub) PollAttention() { h.pollAttention() }
 
 func (h *Hub) pollDispatch() {
 	d := h.cfg.Dispatch()

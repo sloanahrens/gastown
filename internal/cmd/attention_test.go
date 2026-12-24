@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -57,7 +58,7 @@ func writeAttentionLines(t *testing.T, town string, lines []attentionAnswer) {
 	for i, l := range lines {
 		out[i] = l.line()
 	}
-	appendJSONLines(t, attention.AnswersPath(town), out)
+	appendJSONLines(t, filepath.Join(town, ".runtime", "jev", "attention.jsonl"), out)
 }
 
 // appendJSONLines appends one JSON line per value to path, creating the log's
@@ -174,6 +175,77 @@ func TestAttentionTableHidesAckedAndKeepsArrivalWithoutAnswers(t *testing.T) {
 	}
 	if !strings.Contains(all.String(), "stall:gastown/opal") {
 		t.Errorf("--all did not show the acked item:\n%s", all.String())
+	}
+}
+
+// The dashboard publishes the same queue whether or not Jev's answer logs
+// exist: every item is unscored, so the longest wait leads inside its alert
+// level.
+func TestDashboardPublishedQueueIgnoresJevAnswers(t *testing.T) {
+	t.Parallel()
+
+	base := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	ev := func(rule, key string, class attention.Kind, at time.Time) attention.Event {
+		return attention.Event{TS: at, Class: class, Severity: attention.SeverityHigh, Text: key, Key: key,
+			State: attention.EventNew, Rule: rule, Handled: attention.HandledOperatorAction, Wake: true}
+	}
+	events := []attention.Event{
+		ev(attention.RuleSlotHeld, "slot:gastown", attention.KindSlotHeld, base.Add(-4*time.Minute)),
+		ev(attention.RuleRiskPath, "risk:gt-a:aaaaaaaaaaaa", attention.KindRiskPath, base.Add(-3*time.Minute)),
+		ev(attention.RuleBDSlow, "bd-slow:gastown", attention.KindBDSlow, base.Add(-2*time.Minute)),
+		ev(attention.RuleRiskPath, "risk:gt-b:bbbbbbbbbbbb", attention.KindRiskPath, base.Add(-time.Minute)),
+	}
+	order := func(t *testing.T, file, content string) []string {
+		t.Helper()
+		town := attentionTown(t)
+		appendAttention(t, town, events...)
+		if file != "" {
+			path := filepath.Join(town, ".runtime", "jev", file)
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		hub, closeSources, err := newDashboardHub(town, base, time.UTC, "", nil, 0, 1, "", io.Discard)
+		if err != nil {
+			t.Fatalf("building the dashboard's hub: %v", err)
+		}
+		defer closeSources()
+		hub.PollAttention()
+		at := hub.State().Attention
+		if at == nil || len(at.Rows) != len(events) {
+			t.Fatalf("the panel holds %+v, want the %d queue items", at, len(events))
+		}
+		var ids []string
+		for _, r := range at.Rows {
+			ids = append(ids, r.ID)
+		}
+		return ids
+	}
+	raw := func(v any) string {
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b) + "\n"
+	}
+	want := order(t, "", "")
+	for _, tc := range []struct{ name, file, content string }{
+		{"needs_human answers", "attention.jsonl",
+			raw(map[string]any{"key": "slot:gastown", "first_seen": events[0].TS, "answers": map[string]any{"needs_human": 0.1}}) +
+				raw(map[string]any{"key": "bd-slow:gastown", "first_seen": events[2].TS, "answers": map[string]any{"needs_human": 0.9}})},
+		{"landing risk answers", "landing.jsonl",
+			raw(map[string]any{"bead": "gt-a", "head": "aaaaaaaaaaaa", "answers": map[string]any{"risk": map[string]any{"score": 1}}}) +
+				raw(map[string]any{"bead": "gt-b", "head": "bbbbbbbbbbbb", "answers": map[string]any{"risk": map[string]any{"score": 3}}})},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := order(t, tc.file, tc.content); strings.Join(got, ",") != strings.Join(want, ",") {
+				t.Errorf("the published queue is %v, want the no-answers queue %v", got, want)
+			}
+		})
 	}
 }
 

@@ -9,20 +9,20 @@ import (
 	"github.com/steveyegge/gastown/internal/jev/battery"
 )
 
-// scoreBase is the raise time the fixture item shares.
-var scoreBase = time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
+// logBase is the raise time the fixture item shares.
+var logBase = time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
 
-// The score joins the life both surfaces draw. The queue matches an item on the
-// key and first_seen in state.json, and the dashboard matches a row on the raise
-// event's key and ts in events.jsonl; either join silently shows a dash if the
-// daemon's raise, the pass's log line and the reader's timestamp shape disagree
-// about that instant. This runs the production writers and readers end to end,
-// so a disagreement fails here rather than in the panel (gt-b9j3o.2).
-func TestScoreJoinsTheLifeTheQueueAndThePanelDraw(t *testing.T) {
+// The logged line names the life both surfaces draw. The queue matches an item
+// on the key and first_seen in state.json, and the dashboard matches a row on
+// the raise event's key and ts in events.jsonl; either join silently shows a
+// dash if the daemon's raise, the pass's log line and the reader's timestamp
+// shape disagree about that instant. This runs the production writers end to
+// end, so a disagreement fails here rather than in the panel (gt-b9j3o.2).
+func TestLogLineJoinsTheLifeTheQueueAndThePanelDraw(t *testing.T) {
 	t.Parallel()
 
 	town := t.TempDir()
-	raised := scoreBase
+	raised := logBase
 	res := attention.Reconcile(attention.State{}, []attention.Item{{
 		Key:      "red-main:gastown",
 		Kind:     attention.KindRedMain,
@@ -50,10 +50,14 @@ func TestScoreJoinsTheLifeTheQueueAndThePanelDraw(t *testing.T) {
 		t.Fatalf("writing the cursor: %v", err)
 	}
 	mustRun(t, pass)
-	scores, err := attention.NewScoreReader(pass.LogPath).Scores()
+	lines, err := ReadRecent(pass.LogPath, 1)
 	if err != nil {
-		t.Fatalf("reading the answers: %v", err)
+		t.Fatalf("reading the logged line: %v", err)
 	}
+	if len(lines) != 1 {
+		t.Fatalf("the log holds %d lines, want the one written", len(lines))
+	}
+	line := lines[0]
 
 	// The queue's row: the item's own life as state.json names it.
 	state, err := attention.ReadState(town)
@@ -64,8 +68,8 @@ func TestScoreJoinsTheLifeTheQueueAndThePanelDraw(t *testing.T) {
 		t.Fatalf("state.json holds %d items, want the one raised", len(state.Items))
 	}
 	it := state.Items[0]
-	if got := scores[attention.LifeKey(it.Key, it.FirstSeen)]; got != 0.73 {
-		t.Errorf("the queue's row joins on %s@%s to %v, want 0.73", it.Key, it.FirstSeen, got)
+	if line.Key != it.Key || !line.FirstSeen.Equal(it.FirstSeen) {
+		t.Errorf("the log line names %s@%s, want the queue's %s@%s", line.Key, line.FirstSeen, it.Key, it.FirstSeen)
 	}
 
 	// The panel's row: the raise as the dashboard's follower reads events.jsonl.
@@ -79,8 +83,8 @@ func TestScoreJoinsTheLifeTheQueueAndThePanelDraw(t *testing.T) {
 			continue
 		}
 		raisedOnce = true
-		if got := scores[attention.LifeKey(ev.Key, ev.TS)]; got != 0.73 {
-			t.Errorf("the panel's row joins on %s@%s to %v, want 0.73", ev.Key, ev.TS, got)
+		if line.Key != ev.Key || !line.FirstSeen.Equal(ev.TS) {
+			t.Errorf("the log line names %s@%s, want the raise's %s@%s", line.Key, line.FirstSeen, ev.Key, ev.TS)
 		}
 	}
 	if !raisedOnce {

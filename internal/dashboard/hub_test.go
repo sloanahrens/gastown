@@ -1119,8 +1119,8 @@ func TestHubPollsFollowupsNilReadClearsTheFlow(t *testing.T) {
 }
 
 // A hub with no follow-up reader starts no follow-up worker: the flow the state
-// holds survives the polls the connected page drives. Every publish reads
-// NeedsHuman under the hub's lock, so a publish that finds the flow clear can
+// holds survives the polls the connected page drives. Every publish reads the
+// hub's clock under its lock, so a clock read that finds the flow clear can
 // only be a follow-up poll with no reader, failed there by name. Both tickers
 // start with Run, so a worker a mistake started ticks no later than the hold
 // worker's second poll, which is waited for.
@@ -1132,7 +1132,7 @@ func TestHubPollsFollowupsNilReaderStartsNoPoll(t *testing.T) {
 	var h *Hub
 	h = NewHub(Config{
 		Hold: func() *Hold { return &Hold{} },
-		NeedsHuman: func() (attention.Scores, error) {
+		Now: func() time.Time {
 			if h.state.Followups == nil {
 				t.Error("Run started a follow-up poll with no reader wired")
 			}
@@ -1140,7 +1140,7 @@ func TestHubPollsFollowupsNilReaderStartsNoPoll(t *testing.T) {
 			case published <- struct{}{}:
 			default:
 			}
-			return nil, nil
+			return time.Now()
 		},
 		HoldEvery:      time.Millisecond,
 		FollowupsEvery: time.Millisecond,
