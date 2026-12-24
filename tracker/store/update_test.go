@@ -99,22 +99,24 @@ func TestUpdateMayRewriteDescription(t *testing.T) {
 	}
 }
 
-// guardTx serves the row lockIssue reads; a write fails the test, and the nil pgx.Tx panics on any other statement.
+// guardTx serves the row lockIssue reads and counts writes; the nil pgx.Tx panics on any other statement.
 type guardTx struct {
 	pgx.Tx
-	t *testing.T
+	description string
+	acceptance  string
+	writes      int
 }
 
 func (g *guardTx) QueryRow(context.Context, string, ...any) pgx.Row { return g }
 func (g *guardTx) Scan(dest ...any) error {
-	*dest[0].(*string), *dest[1].(*string), *dest[4].(*string) = "title", "before", "open"
-	*dest[2].(*string), *dest[3].(*string), *dest[5].(*string) = "", "", ""
+	*dest[0].(*string), *dest[1].(*string), *dest[4].(*string) = "title", g.description, "open"
+	*dest[2].(*string), *dest[3].(*string), *dest[5].(*string) = g.acceptance, "", ""
 	*dest[6].(*int), *dest[7].(*bool) = 0, false
 	*dest[9].(*[]byte) = []byte("{}")
 	return nil
 }
 func (g *guardTx) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
-	g.t.Fatal("updateInTx wrote before the guard refusal")
+	g.writes++
 	return pgconn.CommandTag{}, nil
 }
 
@@ -123,10 +125,40 @@ func TestUpdateRefusesPolecatDescriptionBeforeWriting(t *testing.T) {
 	t.Parallel() // unit tier: no database
 	after := "after"
 	ctx := api.WithIdentity(context.Background(), api.Identity{Actor: "gastown/polecats/furiosa", Scope: api.ScopeSeat})
-	tx := &guardTx{t: t}
+	tx := &guardTx{}
 	err := updateInTx(ctx, tx, "gt-a", api.UpdatePatch{Description: &after, Actor: "town/crew/seagull"}, api.Guard{})
 	if !errors.Is(err, api.ErrGuardFailed) {
 		t.Errorf("updateInTx = %v, want api.ErrGuardFailed", err)
+	}
+}
+
+// TestUpdateTickOnlyAcceptance drives the seat acceptance rule through
+// updateInTx: only crew and an empty scope rewrite criteria without ticking.
+func TestUpdateTickOnlyAcceptance(t *testing.T) {
+	t.Parallel() // unit tier: no database
+	const b = "- [ ] one\n- [x] two"
+	for _, tc := range []struct {
+		name, desc, cur, next, actor string
+		scope                        api.Scope
+		refused                      bool
+	}{
+		{"tick", "", b, "- [x] one\n- [x] two", "gastown/polecats/furiosa", api.ScopeSeat, false},
+		{"reworded", "", b, "- [x] one!\n- [x] two", "gastown/polecats/furiosa", api.ScopeSeat, true},
+		{"added", "", b, "- [x] one\n- [x] two\n- [ ] three", "gastown/polecats/furiosa", api.ScopeSeat, true},
+		{"unticked", "", b, "- [ ] one\n- [ ] two", "gastown/polecats/furiosa", api.ScopeSeat, true},
+		{"malformed actor", "", b, "- [ ] new", "town/crew", api.ScopeSeat, true},
+		{"a//b actor", "", b, "- [ ] new", "a//b", api.ScopeSeat, true},
+		{"crew rewrites", "", b, "- [ ] new", "town/crew/seagull", api.ScopeSeat, false},
+		{"empty scope rewrites", "", b, "- [ ] new", "gastown/polecats/furiosa", "", false},
+		{"blank field ticks section", "x\n\n## Acceptance\n- [ ] one\n", "", "- [x] one", "gastown/polecats/furiosa", api.ScopeSeat, false},
+		{"blank field refuses other", "x\n\n## Acceptance\n- [ ] one\n", "", "- [ ] other", "gastown/polecats/furiosa", api.ScopeSeat, true},
+	} {
+		tx := &guardTx{description: tc.desc, acceptance: tc.cur}
+		ctx := api.WithIdentity(context.Background(), api.Identity{Actor: tc.actor, Scope: tc.scope})
+		err := updateInTx(ctx, tx, "gt-a", api.UpdatePatch{Acceptance: &tc.next}, api.Guard{})
+		if tc.refused != errors.Is(err, api.ErrGuardFailed) || (!tc.refused && err != nil) || tc.refused != (tx.writes == 0) {
+			t.Errorf("%s: updateInTx = %v, writes = %d, want refused %v", tc.name, err, tx.writes, tc.refused)
+		}
 	}
 }
 
