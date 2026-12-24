@@ -314,6 +314,7 @@ func TestNoBeadAccessFileModeEscalateKeepsTheSeatsEarlierResult(t *testing.T) {
 func TestNoBeadAccessFileModeEscalateKeepsTheSeatsUpdate(t *testing.T) {
 	t.Parallel()
 	root := newNoteSeat(t, "gt-abc1")
+	writeSeatTaskBoxes(t, root, "gt-abc1", "the refusal names the verb")
 	v, store, _ := seatVerbs(t, root)
 	updated := beads.UpdateOptions{
 		Title:      strPtr("DISPROVEN: the retry resets"),

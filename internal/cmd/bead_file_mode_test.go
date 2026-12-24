@@ -23,7 +23,7 @@ import (
 
 // newNoteSeat returns the root of a seat in file mode whose TASK.md names
 // beadID, with the runtime archive's marker and task file written under it.
-// TASK.md has no acceptance boxes; writeSeatTaskBoxes adds them.
+// TASK.md has no acceptance boxes; writeSeatTaskBoxes overwrites it with one that has them.
 func newNoteSeat(t *testing.T, beadID string) string {
 	t.Helper()
 	root := t.TempDir()
