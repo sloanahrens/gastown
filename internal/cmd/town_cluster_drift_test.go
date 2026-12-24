@@ -1247,7 +1247,7 @@ func TestTownClusterDriftNamesAForbiddenPeopleEaterPolicyAsNotCompared(t *testin
 	t.Parallel()
 	image := "registry.example.test/people-eater@sha256:" + strings.Repeat("5", 64)
 	policy := "networkpolicy/" + k8speopleeater.Name
-	line := "NetworkPolicy/" + k8speopleeater.Name + ": not compared: apply deploy/k8s/drift-people-eater-rbac.yaml"
+	line := "NetworkPolicy/" + k8speopleeater.Name + ": not compared: the read grant is not applied; run gt town cluster plan and apply (docs/guides/cluster-deploy.md, Plan)"
 	rows := []struct {
 		name, output string
 		want         int
