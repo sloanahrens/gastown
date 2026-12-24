@@ -48,7 +48,7 @@ const (
 const (
 	RunStatusSuccess   = "success"
 	RunStatusFailure   = "failure"
-	RunStatusCancelled = "cancelled"
+	RunStatusCancelled = "cancelled" //nolint:misspell // the status the Forgejo API reports
 	RunStatusSkipped   = "skipped"
 )
 
