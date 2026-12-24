@@ -99,14 +99,14 @@ func TitleSimilarity(a, b string) float64 {
 
 // ExistingFollowup is the part of an open or closed Found: bead the decision
 // reads. The body is scanned for the candidate's path, and the labels for its
-// fingerprint; Status and CreatedAt are carried but not consulted. CreatedAt is
-// when the bead was filed, and the zero time when the store's timestamp does not
-// parse.
+// fingerprint; Status, Assignee and CreatedAt are carried for the feed's stale
+// close. CreatedAt is when the bead was filed, or zero when its stamp does not parse.
 type ExistingFollowup struct {
 	ID          string
 	Title       string
 	Description string
 	Status      string
+	Assignee    string
 	Labels      []string
 	CreatedAt   time.Time
 }

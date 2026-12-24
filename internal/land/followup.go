@@ -95,6 +95,8 @@ type FollowupBeads interface {
 	// AppendFollowup adds a landing's lines, boxes and labels to the open bundle
 	// id, wrapping ErrBundleFull when it has no room for them.
 	AppendFollowup(id string, add FollowupAddition) error
+	// CloseFollowup closes follow-up id with reason.
+	CloseFollowup(id, reason string) error
 }
 
 // ErrBundleFull is what appending to an open bundle reports, wrapped, when the
@@ -189,6 +191,7 @@ func (l *Lander) followupFeed(ctx context.Context, w Work, res Result, findings 
 		// files nothing.
 		return append(lines, fmt.Sprintf("could not list the %s beads (%v); filing nothing for this landing", FollowUpLabel, err))
 	}
+	lines = append(lines, l.closeStaleUnvetted(existing)...)
 	// The beads an earlier attempt at this landing filed. They are this
 	// landing's own work, so a retry says nothing to them — the "seen again"
 	// comment is for a finding another landing raised (gt-4ty22).
@@ -219,6 +222,28 @@ func (l *Lander) followupFeed(ctx context.Context, w Work, res Result, findings 
 	}
 	_, filed := l.fileFollowupBeads(ctx, w, res, fresh, existing, pinDoc)
 	return append(lines, filed...)
+}
+
+// closeStaleUnvetted closes open, unassigned LabelUnvetted follow-ups older than
+// 72 hours and marks them closed in existing; a failed close or zero stamp stays open and logs one line (gt-3wjmmr).
+func (l *Lander) closeStaleUnvetted(existing []ExistingFollowup) (lines []string) {
+	cutoff := l.now().Add(-72 * time.Hour)
+	for i := range existing {
+		e := &existing[i]
+		if e.Status != "open" || strings.TrimSpace(e.Assignee) != "" || !slices.Contains(e.Labels, constants.LabelUnvetted) {
+			continue
+		}
+		if e.CreatedAt.IsZero() {
+			lines = append(lines, fmt.Sprintf("follow-up %s wears %s with no created stamp; left open", e.ID, constants.LabelUnvetted))
+		} else if e.CreatedAt.Before(cutoff) {
+			if err := l.Followups.CloseFollowup(e.ID, "no-changes: not vetted within 3 days; the finding stays in om's record"); err != nil {
+				lines = append(lines, fmt.Sprintf("could not close the unvetted follow-up %s (%v); it stays open", e.ID, err))
+			} else {
+				e.Status = "closed"
+			}
+		}
+	}
+	return lines
 }
 
 // fileFollowupBeads files the beads the fresh findings of one landing earn —

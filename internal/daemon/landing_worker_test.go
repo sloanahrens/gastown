@@ -1066,6 +1066,32 @@ func TestFollowupBeadsListsCreatedAt(t *testing.T) {
 	}
 }
 
+// TestFollowupBeadsAssigneeAndClose: ListFollowups carries Assignee and CloseFollowup records the reason through the store's close (gt-3wjmmr).
+func TestFollowupBeadsAssigneeAndClose(t *testing.T) {
+	t.Parallel()
+	bd := beadsfake.New(beadsfake.WithPrefix("gt"))
+	bd.Seed(beads.Issue{ID: "gt-b", Status: "open", Type: "task", Labels: []string{land.FollowUpLabel}}, beads.Issue{ID: "gt-a", Status: "open", Type: "task", Assignee: "somepolecat", Labels: []string{land.FollowUpLabel}})
+	feed := followupBeads{client: bd}
+	existing, err := feed.ListFollowups(land.FollowUpLabel)
+	if err != nil {
+		t.Fatalf("ListFollowups: %v", err)
+	}
+	if len(existing) != 2 || existing[0].Assignee != "somepolecat" || existing[1].Assignee != "" {
+		t.Fatalf("ListFollowups = %+v, want assignee somepolecat on gt-a and empty on gt-b", existing)
+	}
+	const reason = "no-changes: not vetted within 3 days; the finding stays in om's record"
+	if err := feed.CloseFollowup("gt-b", reason); err != nil {
+		t.Fatalf("CloseFollowup: %v", err)
+	}
+	issue, err := bd.Show("gt-b")
+	if err != nil {
+		t.Fatalf("Show: %v", err)
+	}
+	if issue.Status != "closed" || issue.CloseReason != reason {
+		t.Errorf("gt-b = %s %q, want closed with the reason", issue.Status, issue.CloseReason)
+	}
+}
+
 // TestFollowupBeadsFilesTheAcceptanceField: the filed bead's acceptance field is
 // the spec's Acceptance, the box lines gt done reads, so a follow-up filed
 // without it leaves the worker nothing to tick (gt-ejsl5v).

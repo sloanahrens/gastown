@@ -25,6 +25,8 @@ type followupFake struct {
 	appended   []followupAppend // each AppendFollowup call, in order
 	appendErr  error            // returned by every AppendFollowup call
 	appendErrs map[string]error // returned for one bundle id, before appendErr
+	closed     []followupClose  // each CloseFollowup call, in order
+	closeErrs  map[string]error // returned by CloseFollowup for one id
 	failFrom   int              // when above 0, creates numbered failFrom and later fail with createErr
 }
 
@@ -32,6 +34,16 @@ type followupFake struct {
 type followupAppend struct {
 	ID  string
 	Add FollowupAddition
+}
+
+type followupClose struct{ ID, Reason string }
+
+func (f *followupFake) CloseFollowup(id, reason string) error {
+	if err := f.closeErrs[id]; err != nil {
+		return err
+	}
+	f.closed = append(f.closed, followupClose{id, reason})
+	return nil
 }
 
 func (f *followupFake) AppendFollowup(id string, add FollowupAddition) error {
