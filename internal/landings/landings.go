@@ -69,6 +69,8 @@ type Record struct {
 	// (gt-9bkhff).
 	AddedLines   int `json:"added_lines,omitempty"`
 	FilesChanged int `json:"files_changed,omitempty"`
+	// OMRounds is the review rounds the landed bead took; zero means no count.
+	OMRounds int `json:"om_rounds,omitempty"`
 }
 
 // Path is <town>/.runtime/landings/<rig>.jsonl, the file the landing worker
