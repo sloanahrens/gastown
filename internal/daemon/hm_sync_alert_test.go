@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -479,5 +480,67 @@ func TestHMSyncHealthNamesTheProblemOfAnUnhealthyExit(t *testing.T) {
 				t.Errorf("raised %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestRetiredHMSyncPatrolReadsDisabled: IsPatrolEnabled keeps an explicit
+// hm_sync case returning false; a name with no case reads as enabled.
+func TestRetiredHMSyncPatrolReadsDisabled(t *testing.T) {
+	t.Parallel()
+	cfgs := []*DaemonPatrolConfig{
+		nil,
+		{Patrols: &PatrolsConfig{}},
+		{Patrols: &PatrolsConfig{HMSync: &HMSyncConfig{Enabled: true}}},
+	}
+	for _, cfg := range cfgs {
+		if IsPatrolEnabled(cfg, "hm_sync") {
+			t.Errorf("IsPatrolEnabled(%+v, hm_sync) = true, want false", cfg)
+		}
+	}
+}
+
+// TestHMSyncRunSeam: success returns stdout; a failure names the program, not stderr.
+func TestHMSyncRunSeam(t *testing.T) {
+	t.Parallel()
+	t.Run("success returns stdout", func(t *testing.T) {
+		t.Parallel()
+		var argv []string
+		d := &Daemon{execCmd: func(cmd *exec.Cmd) ([]byte, []byte, error) {
+			argv = cmd.Args
+			return []byte("indexed 3 sources\n"), nil, nil
+		}}
+		if out, err := d.hmSyncRun(context.Background(), "hm", hmSyncStatusArg, hmSyncStatusJSON); err != nil || string(out) != "indexed 3 sources\n" {
+			t.Fatalf("hmSyncRun = %q, %v; want the stdout and a nil error", out, err)
+		}
+		if got, want := strings.Join(argv, " "), "hm status --json"; got != want {
+			t.Errorf("ran %q, want %q", got, want)
+		}
+	})
+	t.Run("failure names the program and not its stderr", func(t *testing.T) {
+		t.Parallel()
+		d := &Daemon{execCmd: func(*exec.Cmd) ([]byte, []byte, error) {
+			return nil, []byte("cannot open /srv/hm/index: permission denied\n"), exitErr(4)
+		}}
+		if _, err := d.hmSyncRun(context.Background(), "hm", hmSyncStatusArg, hmSyncStatusJSON); err == nil || !strings.HasPrefix(err.Error(), "hm:") || strings.Contains(err.Error(), "permission denied") {
+			t.Fatalf("hmSyncRun error = %v, want the program named and no stderr", err)
+		}
+	})
+}
+
+// TestRunExitStatus names a child's exit status, a killed run, and no status.
+func TestRunExitStatus(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		err  error
+		want string
+	}{
+		{nil, "exit 0"},
+		{exitErr(4), "exit 4"},
+		{exitErr(-1), "killed"},
+		{errors.New("exec: hm: not found"), "no exit status"},
+	} {
+		if got := runExitStatus(tt.err); got != tt.want {
+			t.Errorf("runExitStatus(%v) = %q, want %q", tt.err, got, tt.want)
+		}
 	}
 }

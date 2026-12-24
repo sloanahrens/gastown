@@ -185,12 +185,11 @@ func runTownStateProfileIn(env townStateProfileEnv) error {
 const rehearsalWrittenPrefix = "rehearsal profile written to "
 
 // retiredPatrolKeys are the patrol keys the daemon ignores: the refinery was
-// deleted (gt-v4ssj.6) and the schema says to remove its key from the file;
-// the hm_sync patrol code was deleted (gt-s6d159). The profile neither adds
-// them nor reads them back. IsPatrolEnabled answers true for a key it does not
-// handle, so reading back a profiled file that lacks one would report it still
-// on.
-var retiredPatrolKeys = []string{"refinery", "hm_sync"}
+// deleted (gt-v4ssj.6) and the schema says to remove its key from the file. The
+// profile neither adds them nor reads them back. IsPatrolEnabled answers true for
+// a key it does not handle, so reading back a profiled file that lacks one would
+// report it still on.
+var retiredPatrolKeys = []string{"refinery"}
 
 // profilePatrolKeys are the patrol keys the profile disables and --check reads
 // back: knownPatrolKeys less the retired ones.

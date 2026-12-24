@@ -344,6 +344,13 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		}
 		return config.Patrols.DiskMaintenance.Enabled
 	}
+	// hm_sync is retired: its patrol code is deleted (gt-s6d159) and the
+	// hm-sync plugin runs the sync. The case stays although the patrol is
+	// deleted: a name with no case reads as enabled whatever the lifecycle
+	// default says, so removing it switches hm_sync on.
+	if patrol == "hm_sync" {
+		return false
+	}
 	// cloud_check is opt-in for the same reason: it runs a program on a timer,
 	// so only an explicit enabled:true turns it on (gt-c57pax).
 	if patrol == "cloud_check" {
