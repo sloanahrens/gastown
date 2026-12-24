@@ -1673,8 +1673,10 @@ func (m *SessionManager) renderTaskFile(issue *beads.Issue, workDir string, sinc
 	}
 	in := taskInputFromBead(fields)
 	if since != nil {
+		// The assignee's own comments (the seat's prompt stamp) stay out of the section (gt-o30ezq).
 		for _, c := range in.Comments {
-			if !c.Time.IsZero() && c.Time.After(*since) {
+			own := issue.Assignee != "" && c.Author == issue.Assignee
+			if !own && !c.Time.IsZero() && c.Time.After(*since) {
 				in.NewComments = append(in.NewComments, c)
 			}
 		}

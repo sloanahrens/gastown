@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"log"
@@ -72,5 +73,38 @@ func TestSeatCommentRefresh(t *testing.T) {
 				t.Fatalf("after %d ticks: %d refreshes, want %d", tt.ticks, calls, tt.want)
 			}
 		})
+	}
+}
+
+// A delivery logs one line naming the seat, bead and newest comment's time, and a
+// failed refresh logs its error on the retry line (gt-o30ezq).
+func TestSeatCommentRefreshLogsEachDelivery(t *testing.T) {
+	t.Parallel()
+	reader := &seatCommentReader{comments: []beads.Comment{{ID: "c1", Author: "overseer", CreatedAt: "2026-01-02T04:04:00Z"}}}
+	town := t.TempDir()
+	if err := session.WriteSandboxRecord(town, session.SandboxRecord{Session: "gastown-toast", Rig: "gastown", Polecat: "toast", WorkBead: "gt-work", CreatedAt: time.Date(2026, 1, 2, 3, 4, 0, 0, time.UTC)}); err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	fail := false
+	d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(&logs, "", 0), openWorkBeads: func([]string, time.Duration) workBeadReader { return reader }}
+	d.escalationCloseRefresh = func(string, string, string) (session.SandboxTaskRefreshResult, error) {
+		if fail {
+			return session.SandboxTaskRefreshNothing, errors.New("boom")
+		}
+		return session.SandboxTaskRefreshWritten, nil
+	}
+	d.refreshSeatComments()
+	d.refreshSeatComments()
+	reader.comments = append(reader.comments, beads.Comment{ID: "c2", Author: "overseer", CreatedAt: "2026-01-02T05:04:00Z"})
+	fail = true
+	d.refreshSeatComments()
+	fail = false
+	d.refreshSeatComments()
+	const want = "seat_comments: gastown-toast: bead gt-work: TASK.md refreshed for the comment at 2026-01-02T04:04:00Z\n" +
+		"seat_comments: gastown-toast: TASK.md refresh failed: boom; will retry\n" +
+		"seat_comments: gastown-toast: bead gt-work: TASK.md refreshed for the comment at 2026-01-02T05:04:00Z\n"
+	if got := logs.String(); got != want {
+		t.Errorf("daemon log = %q; want one line per delivery and the refresh error on the retry line:\n%q", got, want)
 	}
 }
