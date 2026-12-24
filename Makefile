@@ -640,25 +640,29 @@ gate-test:
 	@# it drops the symbol table and DWARF from each test link (gt-oorsoj), and
 	@# panics and goroutine dumps keep function names and line numbers, which the
 	@# pclntab carries. -coverprofile="$$cover" sits after it, its profile judged
-	@# below. The last line is gateverdict's:
+	@# below. -debug-actiongraph writes the go action graph to a mktemp file
+	@# after ./...; a failed mktemp leaves its variable empty and turns the flag
+	@# off (gt-p11qnl). The file goes to tierwall -actiongraph and is removed
+	@# with the stream. The last line is gateverdict's:
 	@# it names a red stage, exits 1, and keeps the PASSED wording (gt-w3aby).
 	@# -p and each test binary's GOMAXPROCS are the CPU quota, read once here
 	@# (gt-g9fnsa): a job sees NumCPU under a narrower cgroup quota and goes
 	@# throttled, so its wall must track the quota. A failed run stops the gate.
-	@umask 022; trap 'killtree() { cs=$$(pgrep -P "$$1" 2>/dev/null); kill "$$1" 2>/dev/null; for c in $$cs; do killtree "$$c"; done; }; for c in $$(pgrep -P $$$$ 2>/dev/null); do killtree "$$c"; done; [ -n "$$stream" ] && rm -f "$$stream"; [ -n "$$cover" ] && rm -f "$$cover"; [ -n "$$rbout" ] && rm -f "$$rbout"; exit 130' INT TERM; \
+	@umask 022; trap 'killtree() { cs=$$(pgrep -P "$$1" 2>/dev/null); kill "$$1" 2>/dev/null; for c in $$cs; do killtree "$$c"; done; }; for c in $$(pgrep -P $$$$ 2>/dev/null); do killtree "$$c"; done; [ -n "$$stream" ] && rm -f "$$stream"; [ -n "$$graph" ] && rm -f "$$graph"; [ -n "$$cover" ] && rm -f "$$cover"; [ -n "$$rbout" ] && rm -f "$$rbout"; exit 130' INT TERM; \
 	q=$$(go run ./internal/testpolicy/cmd/cpuquota) || { echo "gate: FAILED at cpuquota" >&2; exit 1; }; \
 	case $$q in ''|*[!0-9]*) echo "gate: FAILED at cpuquota" >&2; exit 1;; esac; \
 	cover=$$(mktemp) || { echo "gate: FAILED at cover profile" >&2; exit 1; }; \
 	stream=$$(mktemp); \
+	graph=$$(mktemp) || graph=; \
 	go run ./internal/testpolicy/cmd/tierwall -probe || echo "tierwall: host: at=start probe failed"; \
 	rbout=$$(mktemp) || { echo "gate: FAILED at redbase" >&2; exit 1; }; \
 	{ ( rb0=$$(date +%s); nice -n 19 go run ./internal/presubmit/cmd/redbase -base $(PRESUBMIT_BASE); rc=$$?; echo "gate: check redbase $$(( $$(date +%s) - rb0 ))s" >&2; exit $$rc ) & rbpid=$$!; } >"$$rbout" 2>&1; \
 	trap 'if [ -n "$$rbpid" ]; then wait $$rbpid 2>/dev/null; fi; rm -f "$$rbout"' EXIT; \
 	go run ./internal/testpolicy/cmd/integrationvet & vet=$$!; \
-	$(CPU_CLASS) GOMAXPROCS=$$q GT_TEST_DOCKER=0 go test -p $$q -timeout 20m ./... -ldflags='-s -w' -coverprofile="$$cover" -json >"$$stream" & gt=$$!; \
+	$(CPU_CLASS) GOMAXPROCS=$$q GT_TEST_DOCKER=0 go test -p $$q -timeout 20m ./... -ldflags='-s -w' -coverprofile="$$cover" $${graph:+-debug-actiongraph="$$graph"} -json >"$$stream" & gt=$$!; \
 	wait $$gt; go_rc=$$?; \
-	go run ./internal/testpolicy/cmd/tierwall -slow-tests $(GATE_WALLS) <"$$stream"; tw_rc=$$?; \
-	rm -f "$$stream"; \
+	go run ./internal/testpolicy/cmd/tierwall -slow-tests $(GATE_WALLS) $${graph:+-actiongraph="$$graph"} <"$$stream"; tw_rc=$$?; \
+	rm -f "$$stream"; [ -n "$$graph" ] && rm -f "$$graph"; \
 	if [ $$go_rc -eq 0 ] && [ $$tw_rc -ne 0 ]; then echo "gate: tierwall exited $$tw_rc, so the wall series may be incomplete; the Go suite's verdict stands" >&2; fi; \
 	if [ $$go_rc -eq 0 ]; then for m in $(TESTED_MODULES); do echo "gate: vet and unit tier in $$m" >&2; ($(CPU_CLASS) go -C "$$m" vet ./... && $(CPU_CLASS) GT_TEST_DOCKER=0 go -C "$$m" test ./...) || { go_rc=$$?; break; }; done; fi; \
 	wait $$vet; vet_rc=$$?; \
