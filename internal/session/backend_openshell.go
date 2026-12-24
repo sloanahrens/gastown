@@ -1385,6 +1385,7 @@ func (b *openshellBackend) populate(ctx context.Context, spec SpawnSpec, workDir
 			Branch:    spec.Branch,
 			WorkDir:   workDir,
 			WorkBead:  spec.WorkBeadID,
+			TaskAt:    spec.TaskAt,
 		})
 	})
 }

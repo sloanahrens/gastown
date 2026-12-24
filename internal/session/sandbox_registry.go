@@ -46,6 +46,9 @@ type SandboxRecord struct {
 	// to it without a bead read per tick (gt-nf49je). Empty on a record
 	// written before the field existed, or on a polecat that was slung none.
 	WorkBead string `json:"work_bead,omitempty"`
+	// TaskAt is when the seat's TASK.md started rendering (SpawnSpec.TaskAt); zero
+	// on an older record, where a refresh starts at CreatedAt.
+	TaskAt time.Time `json:"task_at"`
 }
 
 // SandboxRegistryDir is where the records live.

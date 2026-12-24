@@ -969,6 +969,8 @@ func (m *SessionManager) launch(polecat, sessionID string, opts SessionStartOpti
 		// bead validateIssue read, so this makes no read of its own. With Issue
 		// empty it reads opts.TaskBead; an unusable bead leaves WorkBeadID empty.
 		taskID, taskIssue := m.taskBead(opts, workIssue, workDir)
+		// Taken before TASK.md renders, so a comment made during the spawn is not missed (gt-sodcn5).
+		taskAt := time.Now().UTC()
 		prep, perr := b.Prepare(context.Background(), session.SpawnSpec{
 			TownRoot:    townRoot,
 			Rig:         m.rig.Name,
@@ -983,6 +985,7 @@ func (m *SessionManager) launch(polecat, sessionID string, opts SessionStartOpti
 			LocalExcludePatterns: rig.LocalExcludePatterns(),
 			WorkBeadID:           taskID,
 			TaskFile:             m.taskFileFor(taskIssue, workDir),
+			TaskAt:               taskAt,
 			WaiverFile:           waiverFileFor(taskIssue),
 			Env:                  envVars,
 			Trace:                opts.Trace,
