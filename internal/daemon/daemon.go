@@ -161,7 +161,8 @@ type Daemon struct {
 	hb      heartbeatRun
 	hbGrace time.Duration
 	// draining is set by a SIGTERM drain: no spec-dispatch tick or tier sweep starts until the
-	// landing pass in flight finishes. drainBound and onDrainHold are test seams.
+	// landing pass in flight finishes. drainBound overrides ShutdownDrainBound; zero or less
+	// keeps it. drainBound and onDrainHold are test seams.
 	draining    atomic.Bool
 	drainBound  time.Duration
 	drainPoll   time.Duration
@@ -175,6 +176,8 @@ type Daemon struct {
 	bookQueueBound  time.Duration
 	bookQueueWaitFn func()
 	// sweepSmoke is the smoke launch goroutine a wait can join (gt-fgglou).
+	// sweepSmokeWait and sweepSmokeWaitBegun are test seams: the wait's bound (zero or less is
+	// sweepSmokeWaitBound) and a hook, run once the wait has begun, that must not block.
 	sweepSmoke          sync.WaitGroup
 	sweepSmokeWait      time.Duration
 	sweepSmokeWaitBegun func()
@@ -295,7 +298,8 @@ type Daemon struct {
 	// releaseQuestionHold removes the question-held label from one bead; nil writes it through beads.New (gt-oel22l).
 	releaseQuestionHold func(id string) error
 
-	// openRecoveryBeads opens the agent-bead client the crash path reads; nil is the routed bd.
+	// openRecoveryBeads opens the client patrolScanHost.recoveryBeads reads and writes beads
+	// through (release, reopen, comment); nil is the routed bd.
 	openRecoveryBeads func(env []string) beads.Client
 
 	// openUsageRecords opens the usage_records store the writers file rows in; nil opens nothing.
@@ -368,6 +372,7 @@ type Daemon struct {
 	seatUnreachable seatUnreachableWatch
 
 	// controlNodes holds the control cluster's node names between attention ticks.
+	// Only node names are held here, never a reading.
 	controlNodes controlNodeNames
 
 	// hostProbes replaces the production attention host collectors' reads; nil is production.
