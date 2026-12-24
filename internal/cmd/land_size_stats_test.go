@@ -600,3 +600,106 @@ func TestRunawayBeadSeatStatsWithoutFlagUnchanged(t *testing.T) {
 		t.Errorf("without --by-seat the output changed:\n%s\nwant\n%s", out.String(), want)
 	}
 }
+
+// TestRunawayBeadSeatStatsMixedAgents: reviews under two seat types count a bead
+// in "(mixed)", reviews under one keep it there, no review log leaves rows
+// unchanged, and an unreadable review log returns the read error.
+func TestRunawayBeadSeatStatsMixedAgents(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	dir := landReworkStatsTownDir(t, town)
+	writeLandReworkStatsLedger(t, filepath.Join(dir, "gastown.jsonl"), []landings.Record{
+		{Bead: "gt-mix", Rig: "gastown", Agent: "sbx-flash", PolecatSecs: 600, OMRounds: 2, LandedAt: landSizeStatsNow},
+		{Bead: "gt-same", Rig: "gastown", Agent: "sbx-haiku", PolecatSecs: 1200, OMRounds: 2, LandedAt: landSizeStatsNow},
+	})
+	reviews := filepath.Join(dir, land.ReviewsFileName)
+	report := func(asJSON bool) string {
+		var out bytes.Buffer
+		if err := landSizeStatsRun(landReworkStatsTown(town), &out, landSizeStatsNow, 4, asJSON, true); err != nil {
+			t.Fatalf("the report failed: %v", err)
+		}
+		return out.String()
+	}
+	// seatRow returns an error unless the agent's row in table matches want; with
+	// no want the agent's row must be absent.
+	seatRow := func(table, agent string, want ...string) error {
+		for _, line := range strings.Split(table, "\n") {
+			c := strings.Fields(line)
+			if len(c) == 0 || c[0] != agent {
+				continue
+			}
+			if want == nil {
+				return fmt.Errorf("%s has a row %v, want none:\n%s", agent, c[1:], table)
+			}
+			if !slices.Equal(c[1:], want) {
+				return fmt.Errorf("%s row = %v, want %v:\n%s", agent, c[1:], want, table)
+			}
+			return nil
+		}
+		if want == nil {
+			return nil
+		}
+		return fmt.Errorf("%s has no row, want %v:\n%s", agent, want, table)
+	}
+	noLog := report(false)
+	if err := seatRow(noLog, "sbx-flash", "1", "0.0%", "10.0"); err != nil {
+		t.Error(err)
+	}
+	if err := seatRow(noLog, "sbx-haiku", "1", "0.0%", "20.0"); err != nil {
+		t.Error(err)
+	}
+	if err := seatRow(noLog, "(mixed)"); err != nil {
+		t.Error(err)
+	}
+	writeLandReworkStatsReviews(t, reviews, []land.ReviewRecord{
+		{BeadID: "gt-mix", Attempt: 1, Agent: "sbx-haiku"},
+		{BeadID: "gt-mix", Attempt: 2, Agent: "sbx-flash"},
+		{BeadID: "gt-same", Attempt: 1, Agent: "sbx-haiku"},
+		{BeadID: "gt-same", Attempt: 2, Agent: "sbx-haiku"},
+		{BeadID: "gt-same", Attempt: 3},
+	})
+	reviewed := report(false)
+	if err := seatRow(reviewed, "(mixed)", "1", "0.0%", "10.0"); err != nil {
+		t.Error(err)
+	}
+	if err := seatRow(reviewed, "sbx-haiku", "1", "0.0%", "20.0"); err != nil {
+		t.Error(err)
+	}
+	if err := seatRow(reviewed, "sbx-flash"); err != nil {
+		t.Error(err)
+	}
+	// The helper must fail on each mismatch it is meant to catch.
+	if seatRow(reviewed, "sbx-flash", "1", "0.0%", "10.0") == nil {
+		t.Error("seatRow accepted a missing sbx-flash row")
+	}
+	if seatRow(reviewed, "(mixed)") == nil {
+		t.Error("seatRow accepted a (mixed) row when none was wanted")
+	}
+	if seatRow(reviewed, "sbx-haiku", "1", "0.0%", "10.0") == nil {
+		t.Error("seatRow accepted sbx-haiku with the wrong median")
+	}
+	var doc landSeatStatsReport
+	if err := json.Unmarshal([]byte(report(true)), &doc); err != nil {
+		t.Fatalf("decoding the JSON report: %v", err)
+	}
+	if len(doc.Seats) != 2 {
+		t.Fatalf("JSON has %d seat rows, want (mixed) and sbx-haiku only", len(doc.Seats))
+	}
+	for i, want := range []struct {
+		agent                        string
+		landings, reviewed, oneRound int
+		median                       float64
+	}{{"(mixed)", 1, 1, 0, 10}, {"sbx-haiku", 1, 1, 0, 20}} {
+		got := doc.Seats[i]
+		if got.Agent != want.agent || got.Landings != want.landings || got.Reviewed != want.reviewed || got.OneRound != want.oneRound || got.MedianPolecatMinutes == nil || *got.MedianPolecatMinutes != want.median {
+			t.Errorf("JSON row %d = %+v, want %s with %d landings, %d reviewed, %d one-round, median %v", i, got, want.agent, want.landings, want.reviewed, want.oneRound, want.median)
+		}
+	}
+	badTown := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(landReworkStatsTownDir(t, badTown), land.ReviewsFileName), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := landSizeStatsRun(landReworkStatsTown(badTown), new(bytes.Buffer), landSizeStatsNow, 4, false, true); err == nil || !strings.Contains(err.Error(), "reading the review records") {
+		t.Fatalf("error = %v, want the review read error", err)
+	}
+}
