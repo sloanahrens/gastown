@@ -18,6 +18,7 @@ import (
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/events"
+	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/polecat/cachevol"
@@ -292,6 +293,9 @@ type SessionStartOptions struct {
 	// Issue is an optional issue ID to work on.
 	Issue string
 
+	// issueNotes holds the Issue bead's notes for the kept-branch resume.
+	issueNotes string
+
 	// TaskBead names the bead a seat was given when Issue is empty. The helper
 	// taskBead reads it; no launch sets it yet.
 	TaskBead string
@@ -523,7 +527,7 @@ func (m *SessionManager) ensureCanonicalSessionBranch(g gitRepo, polecat string,
 	if currentBranch == "HEAD" && opts.Issue != "" {
 		// A detached worktree names no branch, so the sandbox backend would
 		// refuse "HEAD". Resume the bead's one kept branch, or cut a fresh one if none.
-		branch, err := resumeKeptBranch(g, polecat, opts.Issue)
+		branch, err := resumeKeptBranch(g, polecat, opts.Issue, opts.issueNotes)
 		if err == nil {
 			return branch, nil
 		}
@@ -589,12 +593,11 @@ func (m *SessionManager) cutOwnBranchAtTip(g gitRepo, polecat string, opts Sessi
 
 var errNoKeptBranch = errors.New("no kept branch")
 
-// resumeKeptBranch checks out the one origin branch the bead kept under the
-// seat's name. Several are refused rather than guessed at: a fresh branch would
-// strand the kept work, and no name says which one is the seat's. None returns
-// errNoKeptBranch. A local branch of that name is never moved, since it may hold
-// commits origin lacks; the checkout fails on it instead.
-func resumeKeptBranch(g gitRepo, polecat, issue string) (string, error) {
+// resumeKeptBranch checks out the origin branch the bead kept under the seat's
+// name. Several are refused unless keptBranchToResume picks one from notes: a
+// fresh branch would strand the kept work. None returns errNoKeptBranch. A local
+// branch of that name is never moved; the checkout fails on it instead.
+func resumeKeptBranch(g gitRepo, polecat, issue, notes string) (string, error) {
 	// The issue is spliced into the ls-remote glob, so only a bead id, which
 	// holds no glob characters, may reach it.
 	if !beads.IsBeadIDToken(issue) {
@@ -610,10 +613,10 @@ func resumeKeptBranch(g gitRepo, polecat, issue string) (string, error) {
 	if len(refs) == 0 {
 		return "", errNoKeptBranch
 	}
-	if len(refs) != 1 {
+	branch, ok := keptBranchToResume(refs, notes)
+	if !ok {
 		return "", fmt.Errorf("found %d kept branches for %s, want 1", len(refs), issue)
 	}
-	branch := strings.TrimPrefix(refs[0].Name, "refs/heads/")
 	if err := g.FetchBranch("origin", branch); err != nil {
 		return "", fmt.Errorf("fetch %s: %w", branch, err)
 	}
@@ -621,6 +624,26 @@ func resumeKeptBranch(g gitRepo, polecat, issue string) (string, error) {
 		return "", fmt.Errorf("check out %s: %w", branch, err)
 	}
 	return branch, nil
+}
+
+// keptBranchToResume names the kept branch a resume checks out: the one ref, or
+// with several, the branch the newest MERGE REJECTION in notes names when origin
+// holds it. A rework that moved branches can leave the old one behind.
+func keptBranchToResume(refs []git.RemoteRef, notes string) (string, bool) {
+	if len(refs) == 1 {
+		return strings.TrimPrefix(refs[0].Name, "refs/heads/"), true
+	}
+	rejections := land.Rejections(notes)
+	if len(rejections) == 0 {
+		return "", false
+	}
+	newest := rejections[len(rejections)-1].Branch
+	for _, ref := range refs {
+		if strings.TrimPrefix(ref.Name, "refs/heads/") == newest {
+			return newest, true
+		}
+	}
+	return "", false
 }
 
 // baseBranchRepairError reports a repair that was needed, was attempted, and
@@ -887,6 +910,9 @@ func (m *SessionManager) launch(polecat, sessionID string, opts SessionStartOpti
 	// these env vars allow branch detection and path resolution without a
 	// working directory.
 	polecatGitBranch := ""
+	if workIssue != nil {
+		opts.issueNotes = workIssue.Notes
+	}
 	if g := m.gits.Open(workDir); g != nil {
 		branch, err := m.ensureCanonicalSessionBranch(g, polecat, opts)
 		if err != nil {
