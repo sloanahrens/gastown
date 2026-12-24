@@ -2688,24 +2688,6 @@ first landing of the bead after the refusal's own time. A line at question set
 `cause` has no mechanical label. It is logged so a person can read which kinds
 of work fail most.
 
-### Lesson-class battery (`jev_omclass`)
-
-For each new om finding in the review log, the battery asks Jev one question,
-`omclass.rule_class`: which lesson class of the class table in
-`internal/omlessons` the finding belongs to. The options are the table's class
-ids and `none`. The state Jev reads is the finding's rig, bead, attempt, file,
-title and claim, and nothing else. It appends one line per finding to
-`.runtime/jev/omclass.jsonl`: `{ts, at, rig, bead, attempt, finding, keyword,
-answers, failure, model, question_version}`. `keyword` is the class the table's
-keywords give the finding (`none` when no row matches), so the scorecard can
-compare Jev's pick with it. The finding's text is never logged.
-
-`gt jev scorecard --battery omclass` leaves every finding unlabeled, since the
-keyword class is not a yes or a no. Its report instead gives a headline
-agreement, then one line per keyword class with findings: how often Jev's pick
-matches it, and what Jev picks instead. A `none` keyword with a class picked
-is a class the keywords miss.
-
 ### Thrash battery (`jev_thrash`)
 
 Each bead the spec dispatcher places on a seat is asked about once per placement
