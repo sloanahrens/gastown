@@ -51,7 +51,7 @@ func NewSeatNameRoomCheck(perSeat func() (bool, error), poolTotal func() (int, e
 	}
 }
 
-// Run returns the verdict; a failed read or a negative pool total is unverified.
+// Run returns the verdict; a failed read, a pool total of zero or less, or an empty room list is unverified.
 func (c *SeatNameRoomCheck) Run(_ *CheckContext) *CheckResult {
 	on, err := c.perSeat()
 	if err != nil {
@@ -64,12 +64,15 @@ func (c *SeatNameRoomCheck) Run(_ *CheckContext) *CheckResult {
 	if err != nil {
 		return seatNameRoomUnverified(fmt.Errorf("reading pool total: %w", err))
 	}
-	if total < 0 {
-		return seatNameRoomUnverified(fmt.Errorf("pool total %d is negative", total))
+	if total <= 0 {
+		return seatNameRoomUnverified(fmt.Errorf("pool total is %d", total))
 	}
 	rooms, err := c.rooms()
 	if err != nil {
 		return seatNameRoomUnverified(fmt.Errorf("reading rig rooms: %w", err))
+	}
+	if len(rooms) == 0 {
+		return seatNameRoomUnverified(fmt.Errorf("no rig read"))
 	}
 	return seatNameRoomVerdict(total, rooms)
 }
