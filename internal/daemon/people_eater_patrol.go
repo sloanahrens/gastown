@@ -270,7 +270,7 @@ func (d *Daemon) onPeopleEaterBeat() {
 }
 
 // peopleEaterState is the patrol's state across ticks: mu guards failures (the count
-// of failed fetches since the daemon started, not a run of consecutive failures), unconfiguredSaid (the unconfigured line was said for this absence) (gt-wyq1ud), ideas (the week last filed) and checked (the last tick fetched the status, so it checked the spend).
+// of consecutive failed fetches, reset to zero by a good reading), unconfiguredSaid (the unconfigured line was said for this absence) (gt-wyq1ud), ideas (the week last filed) and checked (the last tick fetched the status, so it checked the spend).
 type peopleEaterState struct {
 	mu               sync.Mutex
 	failures         int

@@ -23,7 +23,8 @@ var sandboxPerSeatCmd = &cobra.Command{
 	Long: `Set forgejo_per_seat on a named sandbox profile in settings/config.json,
 keeping a .bak- copy. off asks nothing. on asks the profile's gateway whether every
 seat name the town may hand out has its forgejo-seat provider, and refuses when
-one is missing. A numbered overflow name is not covered, and a hand edit of
+one is missing. A numbered overflow name is not covered: with per-seat on, the pool
+refuses a draw when every seat name is held rather than hand out an overflow name. A hand edit of
 settings/config.json skips the check.
 
 gt sandbox per-seat polecat-k8s on`,
