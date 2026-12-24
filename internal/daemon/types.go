@@ -159,7 +159,6 @@ type (
 	JevReworkConfig            = agentconfig.JevReworkConfig
 	JevOMClassConfig           = agentconfig.JevOMClassConfig
 	JevFailcauseConfig         = agentconfig.JevFailcauseConfig
-	JevTargetsConfig           = agentconfig.JevTargetsConfig
 	JevDispatchConfig          = agentconfig.JevDispatchConfig
 	JevThrashConfig            = agentconfig.JevThrashConfig
 	JevRulesConfig             = agentconfig.JevRulesConfig
@@ -528,15 +527,6 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 			return false
 		}
 		return config.Patrols.JevScorecard.Enabled
-	}
-	// jev_targets is opt-in for the same reason: each deep-review run it
-	// serves pays for Jev calls. It is called by the deep-review schedule, not
-	// on a ticker, so this key alone does not call it.
-	if patrol == "jev_targets" {
-		if config == nil || config.Patrols == nil || config.Patrols.JevTargets == nil {
-			return false
-		}
-		return config.Patrols.JevTargets.Enabled
 	}
 	// rebuild_om is opt-in: it swaps the om binary the landing worker execs,
 	// so only an explicit enabled:true turns it on (gt-0f228).
