@@ -242,7 +242,7 @@ func TestBdgwServeEndToEnd(t *testing.T) {
 	if code := postExec(t, g, testReadToken, Request{Argv: []string{"sql"}}); code != http.StatusForbidden {
 		t.Errorf("unlisted verb status = %d, want 403", code)
 	}
-	if code := postExec(t, g, testReadToken, Request{Argv: []string{"create", "--title=x"}}); code != http.StatusForbidden {
+	if code := postExec(t, g, testReadToken, Request{Argv: []string{"create", "--title=x"}, Env: map[string]string{"BD_ACTOR": "gastown/polecats/nux"}}); code != http.StatusForbidden {
 		t.Errorf("write verb with a read token status = %d, want 403", code)
 	}
 	if code := postExec(t, g, "not-a-token", Request{Argv: []string{"show"}}); code != http.StatusUnauthorized {
@@ -426,7 +426,7 @@ func TestBdgwServerRefusals(t *testing.T) {
 		{name: "no token", token: "", head: &Request{Argv: []string{"show"}}, want: http.StatusUnauthorized},
 		{name: "bad token", token: "wrong", head: &Request{Argv: []string{"show"}}, want: http.StatusUnauthorized},
 		{name: "unlisted verb", token: testReadToken, head: &Request{Argv: []string{"sql"}}, want: http.StatusForbidden},
-		{name: "write verb on a read token", token: testReadToken, head: &Request{Argv: []string{"create"}}, want: http.StatusForbidden},
+		{name: "write verb on a read token", token: testReadToken, head: &Request{Argv: []string{"create"}, Env: map[string]string{"BD_ACTOR": "gastown/polecats/nux"}}, want: http.StatusForbidden},
 		{name: "refused flag", token: testReadToken, head: &Request{Argv: []string{"show", "--db", "/x"}}, want: http.StatusForbidden},
 		{name: "stdin over the cap", token: testReadToken, runner: ErrStdinTooLarge, head: &Request{Argv: []string{"show"}}, want: http.StatusRequestEntityTooLarge},
 		{name: "concurrency cap", token: testReadToken, runner: ErrTooManyCalls, head: &Request{Argv: []string{"show"}}, want: http.StatusTooManyRequests},
@@ -757,6 +757,7 @@ func TestBdgwTimeoutCap(t *testing.T) {
 	cases := []struct {
 		name string
 		argv []string
+		env  map[string]string
 		ms   int
 		want int
 	}{
@@ -765,7 +766,7 @@ func TestBdgwTimeoutCap(t *testing.T) {
 		{name: "list keeps its large cap", argv: []string{"list"}, ms: 120000, want: 120000},
 		{name: "list over its large cap", argv: []string{"list"}, ms: 600000, want: 120000},
 		{name: "ready keeps its large cap", argv: []string{"ready"}, ms: 120000, want: 120000},
-		{name: "write over the cap", argv: []string{"create"}, ms: 120000, want: 60000},
+		{name: "write over the cap", argv: []string{"create"}, env: map[string]string{"BD_ACTOR": "gastown/polecats/nux"}, ms: 120000, want: 60000},
 		{name: "zero is the executor's default", argv: []string{"show"}, ms: 0, want: 0},
 		{name: "negative is the executor's refusal", argv: []string{"show"}, ms: -5, want: -5},
 	}
@@ -775,7 +776,7 @@ func TestBdgwTimeoutCap(t *testing.T) {
 			stub := &stubRunner{exit: 0}
 			g := newTestGateway(t, mustStore(t), newTestCallLog(t), stub)
 			rec := httptest.NewRecorder()
-			g.ServeHTTP(rec, execRequest(t, testDaemonToken, Request{Argv: tc.argv, TimeoutMS: tc.ms}, ""))
+			g.ServeHTTP(rec, execRequest(t, testDaemonToken, Request{Argv: tc.argv, Env: tc.env, TimeoutMS: tc.ms}, ""))
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body.String())
 			}
@@ -1967,6 +1968,7 @@ func TestCallActorLineWrite(t *testing.T) {
 		name   string
 		token  string
 		argv   []string
+		env    map[string]string
 		runner CallRunner
 		status int
 		want   bool
@@ -1983,6 +1985,7 @@ func TestCallActorLineWrite(t *testing.T) {
 			name:   "write verb",
 			token:  testDaemonToken,
 			argv:   []string{"create", "--title=x"},
+			env:    map[string]string{"BD_ACTOR": "gastown/polecats/nux"},
 			runner: &stubRunner{},
 			status: http.StatusOK,
 			want:   true,
@@ -1991,6 +1994,7 @@ func TestCallActorLineWrite(t *testing.T) {
 			name:   "admin verb",
 			token:  testOperatorToken,
 			argv:   []string{"config", "set", "k", "v"},
+			env:    map[string]string{"BD_ACTOR": "gastown/polecats/nux"},
 			runner: &stubRunner{},
 			status: http.StatusOK,
 			want:   true,
@@ -1999,6 +2003,7 @@ func TestCallActorLineWrite(t *testing.T) {
 			name:   "refused write verb",
 			token:  testDaemonToken,
 			argv:   []string{"create", "--title=x"},
+			env:    map[string]string{"BD_ACTOR": "gastown/polecats/nux"},
 			runner: &stubRunner{err: errors.New("bd did not start")},
 			status: http.StatusInternalServerError,
 			want:   true,
@@ -2010,7 +2015,7 @@ func TestCallActorLineWrite(t *testing.T) {
 			log, lines := newRawCallLog(t)
 			g := newTestGateway(t, mustStore(t), log, tc.runner)
 			rec := httptest.NewRecorder()
-			g.ServeHTTP(rec, execRequest(t, tc.token, Request{Argv: tc.argv}, ""))
+			g.ServeHTTP(rec, execRequest(t, tc.token, Request{Argv: tc.argv, Env: tc.env}, ""))
 			if rec.Code != tc.status {
 				t.Fatalf("status = %d, want %d; body %s", rec.Code, tc.status, rec.Body.String())
 			}
@@ -2382,7 +2387,7 @@ func TestServerReservedAuthorRefused(t *testing.T) {
 			runner := &stubRunner{}
 			g := newAuthorTestGateway(t, newTestCallLog(t), runner)
 			rec := httptest.NewRecorder()
-			g.ServeHTTP(rec, execRequest(t, tc.token, Request{Argv: tc.argv}, ""))
+			g.ServeHTTP(rec, execRequest(t, tc.token, Request{Argv: tc.argv, Env: map[string]string{"BD_ACTOR": "gastown/polecats/nux"}}, ""))
 			if rec.Code != http.StatusForbidden {
 				t.Fatalf("status = %d, want 403; body %s", rec.Code, rec.Body.String())
 			}
@@ -2425,7 +2430,7 @@ func TestServerReservedAuthorAllowed(t *testing.T) {
 			runner := &stubRunner{}
 			g := newAuthorTestGateway(t, newTestCallLog(t), runner)
 			rec := httptest.NewRecorder()
-			g.ServeHTTP(rec, execRequest(t, tc.token, Request{Argv: tc.argv}, ""))
+			g.ServeHTTP(rec, execRequest(t, tc.token, Request{Argv: tc.argv, Env: map[string]string{"BD_ACTOR": "gastown/polecats/nux"}}, ""))
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body.String())
 			}
@@ -2460,7 +2465,7 @@ func TestServerReservedAuthorNotRefused(t *testing.T) {
 			runner := &stubRunner{}
 			g := newAuthorTestGateway(t, newTestCallLog(t), runner)
 			rec := httptest.NewRecorder()
-			g.ServeHTTP(rec, execRequest(t, testDaemonToken, Request{Argv: tc.argv}, ""))
+			g.ServeHTTP(rec, execRequest(t, testDaemonToken, Request{Argv: tc.argv, Env: map[string]string{"BD_ACTOR": "gastown/polecats/nux"}}, ""))
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body.String())
 			}
@@ -2561,7 +2566,7 @@ func TestServerProvenRefusal(t *testing.T) {
 			log, lines := newRawCallLog(t)
 			g := newTestGateway(t, mustStore(t), log, &stubRunner{})
 			rec := httptest.NewRecorder()
-			g.ServeHTTP(rec, execRequest(t, tc.token, Request{Argv: tc.argv}, ""))
+			g.ServeHTTP(rec, execRequest(t, tc.token, Request{Argv: tc.argv, Env: map[string]string{"BD_ACTOR": "gastown/polecats/nux"}}, ""))
 			if rec.Code != tc.status {
 				t.Fatalf("status = %d, want %d; body %s", rec.Code, tc.status, rec.Body.String())
 			}
