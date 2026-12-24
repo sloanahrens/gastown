@@ -513,13 +513,15 @@ func TestRunawayBeadSeatStatsByFlag(t *testing.T) {
 }
 
 // TestRunawayBeadSeatStatsByFlagUnwritableOutput: a refused write in the
-// --by-seat form is the run's error, not a silent success.
+// --by-seat form, table or JSON, is the run's error, not a silent success.
 func TestRunawayBeadSeatStatsByFlagUnwritableOutput(t *testing.T) {
 	t.Parallel()
 	errDiskFull := errors.New("disk full")
-	err := landSizeStatsRun(landReworkStatsTown(t.TempDir()), refusingWriter{err: errDiskFull}, landSizeStatsNow, 1, false, true)
-	if !errors.Is(err, errDiskFull) {
-		t.Fatalf("error = %v, want the write's error", err)
+	for _, asJSON := range []bool{false, true} {
+		err := landSizeStatsRun(landReworkStatsTown(t.TempDir()), refusingWriter{err: errDiskFull}, landSizeStatsNow, 1, asJSON, true)
+		if !errors.Is(err, errDiskFull) {
+			t.Fatalf("json=%t: error = %v, want the write's error", asJSON, err)
+		}
 	}
 }
 
@@ -535,18 +537,53 @@ func TestRunawayBeadSeatStatsTownRefused(t *testing.T) {
 	}
 }
 
-// TestRunawayBeadSeatStatsWithJSONRefused: --by-seat --json names both flags and
-// is refused before the town is read.
-func TestRunawayBeadSeatStatsWithJSONRefused(t *testing.T) {
+// landSeatJSONFixture writes alice's timed landings and bob's untimed one, plus
+// a landing outside the window, a record with no landed_at and a raw line.
+func landSeatJSONFixture(t *testing.T) string {
+	t.Helper()
+	town := t.TempDir()
+	writeLandReworkStatsLedger(t, filepath.Join(landReworkStatsTownDir(t, town), "gastown.jsonl"), []landings.Record{
+		{Bead: "gt-s1", Rig: "gastown", Agent: "alice", PolecatSecs: 600, OMRounds: 1, LandedAt: landSizeStatsNow},
+		{Bead: "gt-s2", Rig: "gastown", Agent: "alice", PolecatSecs: 1200, OMRounds: 2, LandedAt: landSizeStatsNow},
+		{Bead: "gt-s3", Rig: "gastown", Agent: "bob", LandedAt: landSizeStatsNow},
+		{Bead: "gt-old", Rig: "gastown", Agent: "alice", LandedAt: time.Date(2026, 10, 5, 10, 0, 0, 0, time.UTC)},
+		{Bead: "gt-nodate", Rig: "gastown", Agent: "bob"},
+	}, "this line is not a landing record")
+	return town
+}
+
+// TestRunawayBeadSeatStatsJSONMatchesTable: --by-seat --json carries the window,
+// the rows the table prints, the counts it notes, and a null median for a row
+// with no timed record.
+func TestRunawayBeadSeatStatsJSONMatchesTable(t *testing.T) {
 	t.Parallel()
-	town := func() (string, error) {
-		t.Error("--by-seat --json resolved the town")
-		return "", errors.New("not in a town")
+	town := landSeatJSONFixture(t)
+	var table, js bytes.Buffer
+	if err := landSizeStatsRun(landReworkStatsTown(town), &table, landSizeStatsNow, 4, false, true); err != nil {
+		t.Fatalf("the table failed: %v", err)
 	}
-	var out bytes.Buffer
-	err := landSizeStatsRun(town, &out, landSizeStatsNow, 4, true, true)
-	if err == nil || !strings.Contains(err.Error(), "--by-seat") || !strings.Contains(err.Error(), "--json") || out.Len() != 0 {
-		t.Fatalf("error = %v, output %q: want a refusal naming --by-seat and --json, and no output", err, out.String())
+	if err := landSizeStatsRun(landReworkStatsTown(town), &js, landSizeStatsNow, 4, true, true); err != nil {
+		t.Fatalf("the JSON failed: %v", err)
+	}
+	var doc landSeatStatsReport
+	if err := json.Unmarshal(js.Bytes(), &doc); err != nil {
+		t.Fatalf("decoding the report: %v\n%s", err, js.String())
+	}
+	// The table's rows are rendered from the JSON's rows: same agents, same numbers.
+	var rows bytes.Buffer
+	if err := writeLandSeatStatsTable(&rows, doc.Seats); err != nil {
+		t.Fatalf("rendering the JSON rows: %v", err)
+	}
+	if !strings.Contains(table.String(), rows.String()) || len(doc.Seats) != 2 {
+		t.Errorf("the JSON rows %d, rendered as %q; the table is:\n%s", len(doc.Seats), rows.String(), table.String())
+	}
+	if doc.FirstWeek != "2026-10-19" || doc.LastWeek != "2026-11-09" || doc.Outside != 1 || doc.NoLandingTime != 1 || doc.Unreadable != 1 {
+		t.Errorf("window %s to %s, outside/no_landing_time/unreadable %d/%d/%d", doc.FirstWeek, doc.LastWeek, doc.Outside, doc.NoLandingTime, doc.Unreadable)
+	}
+	for _, row := range doc.Seats {
+		if row.Timed == 0 && row.MedianPolecatMinutes != nil {
+			t.Errorf("%s has no timed record but median %v, want null", row.Agent, *row.MedianPolecatMinutes)
+		}
 	}
 }
 

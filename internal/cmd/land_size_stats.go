@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -66,13 +65,10 @@ func runLandSizeStats(cmd *cobra.Command, _ []string) error {
 	return landSizeStatsRun(workspace.FindFromCwdOrError, cmd.OutOrStdout(), time.Now(), landSizeStatsWeeks, landSizeStatsJSON, landSizeStatsBySeat)
 }
 
-// landSizeStatsRun picks the form the flags name; --json has no seat form yet.
+// landSizeStatsRun picks the form the flags name.
 func landSizeStatsRun(findTown func() (string, error), out io.Writer, now time.Time, weeks int, asJSON, bySeat bool) error {
-	if bySeat && asJSON {
-		return errors.New("--by-seat and --json cannot be combined: the seat table has no JSON form yet")
-	}
 	if bySeat {
-		return landSeatStatsReportFrom(findTown, out, now, weeks)
+		return landSeatStatsReportFrom(findTown, out, now, weeks, asJSON)
 	}
 	return landSizeStatsReportFrom(findTown, out, now, weeks, asJSON)
 }
@@ -274,12 +270,26 @@ func landSizeStatsCountNotes(report landSizeStatsReport) []string {
 	return notes
 }
 
-// landSeatStatsReportFrom is the --by-seat form: the seat table over the
-// landings the size table buckets, in the same town, ledgers and window.
-func landSeatStatsReportFrom(findTown func() (string, error), out io.Writer, now time.Time, weeks int) error {
+// landSeatStatsReport is the --by-seat --json document: the window, the seat rows
+// and the counts the table notes.
+type landSeatStatsReport struct {
+	FirstWeek     string                `json:"first_week"`
+	LastWeek      string                `json:"last_week"`
+	Seats         []reworkstats.SeatRow `json:"seats"`
+	Outside       int                   `json:"outside_window"`
+	NoLandingTime int                   `json:"no_landing_time"`
+	Unreadable    int                   `json:"unreadable_lines"`
+}
+
+// landSeatStatsReportFrom is the --by-seat form: the seat table, or with asJSON
+// the same numbers as one document, over the same town, ledgers and window.
+func landSeatStatsReportFrom(findTown func() (string, error), out io.Writer, now time.Time, weeks int, asJSON bool) error {
 	report, err := landSizeStatsFromTown(findTown, now, weeks, metrics.WeekOf)
 	if err != nil {
 		return err
+	}
+	if asJSON {
+		return writeLandSeatStatsJSON(out, report)
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "seat stats: %s to %s\n", report.FirstWeek, report.LastWeek)
@@ -289,6 +299,16 @@ func landSeatStatsReportFrom(findTown func() (string, error), out io.Writer, now
 	}
 	_, err = io.WriteString(out, b.String())
 	return err
+}
+
+// writeLandSeatStatsJSON prints the seat rows and the counts the table notes.
+func writeLandSeatStatsJSON(w io.Writer, report landSizeStatsReport) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(landSeatStatsReport{report.FirstWeek, report.LastWeek, report.Seats, report.Outside, report.NoLandingTime, report.Unreadable}); err != nil {
+		return fmt.Errorf("writing the seat report: %w", err)
+	}
+	return nil
 }
 
 // landSizeStatsMinutesCell renders a bucket's median minutes, or "-" for a
