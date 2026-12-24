@@ -306,8 +306,9 @@ func refuseUncommittedSeatWork(g doneSeatGit) error {
 // host learns why the seat did not submit; a rework whose refused non-fast-forward
 // push cannot be recovered moves to a fresh branch at HEAD without force. Every refusal before the push writes
 // nothing. The added-line check runs after the push: a count error is returned
-// and writes no result.json, while a size refusal is printed and the submission
-// is still written. A malformed added-line limit refuses before the push.
+// and writes no result.json, while a size refusal writes the needs-split result,
+// returning a failed write's error and otherwise no error. A malformed added-line
+// limit refuses before the push.
 // findings are the --finding values, recorded in result.json by doneFileFindings.
 func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef string) error, warn io.Writer, target string, findings []string, now time.Time) (handled bool, err error) {
 	if s := strings.ToUpper(status); s != ExitCompleted && s != ExitDeferred {
@@ -366,6 +367,9 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 	// rework that cannot move to a new branch; SubmitAfterPush's deferred writer
 	// writes nothing for the base fetch, branch check and branch read refusals.
 	var pushFailed error
+	// sizeRefusal is the added-line refusal text past twice the limit, set once
+	// the branch is pushed so the submission write routes to the needs-split result.
+	var sizeRefusal string
 	// A rework seat's TASK.md carries this heading line; prose mentioning it does not.
 	rework := strings.Contains("\n"+string(data)+"\n", "\n## Earlier rejections\n")
 	push := func() error {
@@ -415,8 +419,9 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 		branch = pushed
 		// The added-line check runs after the push, so the sandbox never holds the
 		// only copy (gt-oq8lc). A count error returned here writes no result.json; a
-		// size refusal is printed and the submission is written as today.
-		return fileModeLineLimit(warn, g, base, declared, floor, hasLimit)
+		// size refusal is handed to the submission write as the needs-split result.
+		sizeRefusal, err = fileModeLineLimit(warn, g, base, declared, floor, hasLimit)
+		return err
 	}
 	// The findings are cleaned once here, so a warning for an empty one prints once.
 	recorded := doneFileFindings(warn, findings)
@@ -427,6 +432,13 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 		head, err := g.Rev("HEAD")
 		if err != nil {
 			return fmt.Errorf("reading the pushed head: %w", err)
+		}
+		if sizeRefusal != "" {
+			if err := writeNeedsSplitResult(seat, sizeRefusal, branch, done.ShortSHA(head)); err != nil {
+				return err
+			}
+			fmt.Fprintln(warn, "the branch is over twice the limit, so the bead goes back for a split; the result is deferred in the outbox")
+			return nil
 		}
 		sub := outbox.Submission{Branch: branch, Head: head, Target: base, SubmittedAt: now}
 		var next []byte
@@ -498,12 +510,12 @@ var errLineLimitCount = errors.New("added-line count failed")
 
 // fileModeLineLimit runs the added-line check of a file-mode submission against
 // the limit its TASK.md states, counting origin/<base> after the push. No limit
-// runs no count. A size refusal is printed by done.SeatLineLimit and returns nil,
-// so the submission is written as today; a count that fails is returned so no
-// result.json is written.
-func fileModeLineLimit(warn io.Writer, g doneSeatGit, base string, declared, floor int, hasLimit bool) error {
+// runs no count. A size refusal printed by done.SeatLineLimit is returned as its
+// text with a nil error, so the submission write leaves the needs-split result;
+// a count that fails is returned as an error so no result.json is written.
+func fileModeLineLimit(warn io.Writer, g doneSeatGit, base string, declared, floor int, hasLimit bool) (string, error) {
 	if !hasLimit {
-		return nil
+		return "", nil
 	}
 	err := done.SeatLineLimit(warn, func() (int, error) {
 		added, err := g.AddedLinesSince("origin/" + base)
@@ -513,11 +525,25 @@ func fileModeLineLimit(warn io.Writer, g doneSeatGit, base string, declared, flo
 		return added, nil
 	}, declared, floor)
 	if errors.Is(err, errLineLimitCount) {
-		return err
+		return "", err
 	}
-	// The limit was validated before the push, so any other error is the size
-	// refusal done.SeatLineLimit printed.
-	return nil
+	if err != nil {
+		return err.Error(), nil
+	}
+	return "", nil
+}
+
+// writeNeedsSplitResult writes a file-mode seat's needs-split result under
+// writeOutboxFile, the same lock and rename as the submitted result. A failed
+// write is returned.
+func writeNeedsSplitResult(seat *seatOutbox, refusal, branch, sha string) error {
+	return (&beadVerbs{}).writeOutboxFile(seat, "deferring", outbox.ResultFile, func(fsys outboxFS) ([]byte, error) {
+		var next []byte
+		err := done.WriteNeedsSplitResult(func() ([]byte, error) {
+			return fsys.ReadFile(filepath.Join(seat.dir, outbox.ResultFile))
+		}, func(data []byte) error { next = data; return nil }, seat.beadID, refusal, branch, sha)
+		return next, err
+	})
 }
 
 // pushReworkBranch moves a refused rework push to a fresh branch at HEAD, pushes it without force, and resets the old branch to origin's tip.
