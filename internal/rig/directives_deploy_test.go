@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/git"
+	"github.com/steveyegge/gastown/internal/git/gitfake"
 )
 
 type directiveRepo struct {
@@ -184,6 +185,72 @@ func TestDeployRigDirectivesRefusals(t *testing.T) {
 			}
 			if _, serr := os.Stat(dir); tc.block == nil && !os.IsNotExist(serr) {
 				t.Errorf("a failed read left %s behind", dir)
+			}
+		})
+	}
+}
+
+// TestDeployRigDirectivesAtWritesTheNamedCommit: origin/main holds other bytes
+// than the named commit, and the town gets the named commit's bytes.
+func TestDeployRigDirectivesAtWritesTheNamedCommit(t *testing.T) {
+	t.Parallel()
+	f := gitfake.New()
+	townRoot := t.TempDir()
+	repoDir := rigRepoDir(t, townRoot, "mango")
+	f.InitBare(t, repoDir)
+	const relPath = ".gastown/directives/_common.md"
+	built := f.Commit(t, repoDir, "main", "built", map[string]string{relPath: "built\n"})
+	ahead := f.Commit(t, repoDir, "main", "ahead", map[string]string{relPath: "main ahead\n"})
+	f.SetRef(t, repoDir, "refs/remotes/origin/main", ahead)
+	dir := seedRigLayer(t, townRoot, map[string]string{"_common.md": "old\n"})
+	file := filepath.Join(dir, "_common.md")
+	got, err := DeployRigDirectivesAt(fakeRepoOpener(f), townRoot, "mango", built)
+	if err != nil || !slices.Equal(got, []string{file}) {
+		t.Fatalf("DeployRigDirectivesAt = %q, %v; want %q", got, err, file)
+	}
+	if b, err := os.ReadFile(file); err != nil || string(b) != "built\n" {
+		t.Errorf("_common.md = %q, %v; want the named commit's bytes", b, err)
+	}
+}
+
+// TestDeployRigDirectivesAtRefusals: a revision the repo does not hold is an
+// error and the town copy unchanged; an absent file, no .repo.git and an empty
+// revision are refused or not found as they are under main.
+func TestDeployRigDirectivesAtRefusals(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, rev, wantErr string
+		wantIs             error
+		files              map[string]string // nil: no .repo.git
+	}{
+		{name: "missing revision is an error, never not found", rev: "0123456789012345678901234567890123456789", wantErr: git.ErrRefNotFound.Error(), wantIs: git.ErrRefNotFound, files: map[string]string{".gastown/directives/_common.md": "main ahead\n"}},
+		{name: "file absent at the revision", rev: "main", files: map[string]string{"README.md": "no directives\n"}},
+		{name: "no .repo.git", rev: "main"},
+		{name: "empty revision", rev: "", wantErr: "no revision", files: map[string]string{".gastown/directives/_common.md": "main ahead\n"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := gitfake.New()
+			townRoot := t.TempDir()
+			if tc.files != nil {
+				repoDir := filepath.Join(townRoot, "mango", ".repo.git")
+				f.InitBare(t, repoDir)
+				ahead := f.Commit(t, repoDir, "main", "ahead", tc.files)
+				f.SetRef(t, repoDir, "refs/remotes/origin/main", ahead)
+			}
+			dir := seedRigLayer(t, townRoot, map[string]string{"_common.md": "old\n"})
+			got, err := DeployRigDirectivesAt(fakeRepoOpener(f), townRoot, "mango", tc.rev)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || len(got) != 0 || (tc.wantIs != nil && !errors.Is(err, tc.wantIs)) {
+					t.Fatalf("DeployRigDirectivesAt = %q, %v; want an error naming %q", got, err, tc.wantErr)
+				}
+				if b, rerr := os.ReadFile(filepath.Join(dir, "_common.md")); rerr != nil || string(b) != "old\n" {
+					t.Errorf("_common.md = %q, %v; want the town copy unchanged", b, rerr)
+				}
+				return
+			}
+			if err != nil || len(got) != 0 {
+				t.Fatalf("DeployRigDirectivesAt = %q, %v; want no paths and no error", got, err)
 			}
 		})
 	}

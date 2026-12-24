@@ -55,6 +55,20 @@ type RepoFile struct {
 // copy of the file to serve, and the rig's working copy is never read in their
 // place (gt-yj6g1). A repo this run cannot read is an error naming the rig.
 func ReadRepoFile(open RepoFileOpener, townRoot, rigName, relPath string) (RepoFile, error) {
+	return readRepoFile(open, townRoot, rigName, "", relPath)
+}
+
+// ReadRepoFileAt returns relPath as the rig repo has it at rev, which the repo
+// must hold: an unresolved revision is an error, never not found.
+func ReadRepoFileAt(open RepoFileOpener, townRoot, rigName, rev, relPath string) (RepoFile, error) {
+	if rev == "" {
+		return RepoFile{}, fmt.Errorf("rig %s: reading %s: no revision named", rigName, relPath)
+	}
+	return readRepoFile(open, townRoot, rigName, rev, relPath)
+}
+
+// readRepoFile is ReadRepoFile and ReadRepoFileAt; a named rev is strict.
+func readRepoFile(open RepoFileOpener, townRoot, rigName, rev, relPath string) (RepoFile, error) {
 	if townRoot == "" || rigName == "" || relPath == "" {
 		return RepoFile{}, nil
 	}
@@ -68,31 +82,29 @@ func ReadRepoFile(open RepoFileOpener, townRoot, rigName, relPath string) (RepoF
 		return RepoFile{}, fmt.Errorf("rig %s: reading %s: %w", rigName, repoDir, err)
 	}
 
-	branch := defaultBranch(rigPath)
-	ref := "refs/remotes/origin/" + branch
+	ref, label := rev, rev
+	if ref == "" {
+		branch := defaultBranch(rigPath)
+		ref, label = "refs/remotes/origin/"+branch, "origin/"+branch
+	}
 	repo := open(repoDir)
 	unreadable := func(err error) (RepoFile, error) {
-		return RepoFile{}, fmt.Errorf("rig %s: reading %s at origin/%s in %s: %w", rigName, relPath, branch, repoDir, err)
+		return RepoFile{}, fmt.Errorf("rig %s: reading %s at %s in %s: %w", rigName, relPath, label, repoDir, err)
 	}
 	data, err := repo.ShowFileBytesAtRev(ref, relPath)
 	switch {
 	case err == nil:
-		return RepoFile{
-			Data:   data,
-			Source: "origin/" + branch + " in " + repoDir,
-			Found:  true,
-		}, nil
+		return RepoFile{Data: data, Source: label + " in " + repoDir, Found: true}, nil
 	case errors.Is(err, git.ErrNotAtRef):
-		// main answered for this path, and its answer is that it holds no such
-		// file.
+		// the revision holds no such file.
 		return RepoFile{}, nil
-	case errors.Is(err, git.ErrRefNotFound):
+	case errors.Is(err, git.ErrRefNotFound) && rev == "":
 		// no fetched main: ShowFileBytesAtRev names the unresolved ref itself, so the
 		// reader asks no second question about it (gt-iuzcez).
 		return RepoFile{}, nil
 	default:
-		// Any other failure is a repo this run cannot read, which no answer
-		// may paper over.
+		// an unresolved named rev or any other failure is a repo this run
+		// cannot read.
 		return unreadable(err)
 	}
 }

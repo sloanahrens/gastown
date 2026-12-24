@@ -4,10 +4,16 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/steveyegge/gastown/internal/git"
+	"github.com/steveyegge/gastown/internal/git/gitfake"
+	"github.com/steveyegge/gastown/internal/rig"
 )
 
 func TestDeployAllRigDirectivesCallsEveryRig(t *testing.T) {
@@ -76,5 +82,68 @@ func TestDeployAllRigDirectivesRefusesAnUnlistableTown(t *testing.T) {
 		func(_, _ string) ([]string, error) { calls++; return nil, nil },
 		func(string, ...any) { calls++ }); !errors.Is(err, errList) || !strings.Contains(err.Error(), "/gt") || calls != 0 {
 		t.Errorf("err = %v after %d calls; want the listing error naming /gt and no call", err, calls)
+	}
+}
+
+// seedDirectiveTown makes rigName's town directive layer with old bytes.
+func seedDirectiveTown(t *testing.T, townRoot, rigName string) string {
+	t.Helper()
+	dir := filepath.Join(townRoot, rigName, ".gastown", "directives")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "_common.md")
+	if err := os.WriteFile(path, []byte("old rules\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// TestRigDirectiveDeployerPinsGastownToTheBuildCommit: gastown deploys the
+// binary's build commit even with main ahead of it, another rig reads its
+// main, and a missing built commit or build-commit error returns an error for
+// gastown leaving the town copy unchanged, never falling back to main.
+func TestRigDirectiveDeployerPinsGastownToTheBuildCommit(t *testing.T) {
+	t.Parallel()
+	const relPath = ".gastown/directives/_common.md"
+	errBuild := errors.New("the binary records no vcs.revision")
+	for _, tc := range []struct {
+		name, rig, mainBytes string
+		buildCommit          func() (string, error) // nil: use the repo's built commit
+		want                 string                 // town copy after deploy
+		wantErr              error
+	}{
+		{name: "gastown reads the built commit while main is ahead", rig: "gastown", mainBytes: "gastown main ahead rules\n", want: "rolled rules\n"},
+		{name: "another rig reads its main", rig: "beads", mainBytes: "beads main rules\n", want: "beads main rules\n"},
+		{name: "built commit the repo does not hold", rig: "gastown", mainBytes: "main ahead rules\n", buildCommit: func() (string, error) { return "2222222222222222222222222222222222222222", nil }, want: "old rules\n", wantErr: git.ErrRefNotFound},
+		{name: "build commit cannot be named", rig: "gastown", mainBytes: "main ahead rules\n", buildCommit: func() (string, error) { return "", errBuild }, want: "old rules\n", wantErr: errBuild},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := gitfake.New()
+			townRoot := t.TempDir()
+			repoDir := filepath.Join(townRoot, tc.rig, ".repo.git")
+			f.InitBare(t, repoDir)
+			built := f.Commit(t, repoDir, "main", "built", map[string]string{relPath: "rolled rules\n"})
+			ahead := f.Commit(t, repoDir, "main", "ahead", map[string]string{relPath: tc.mainBytes})
+			f.SetRef(t, repoDir, "refs/remotes/origin/main", ahead)
+			file := seedDirectiveTown(t, townRoot, tc.rig)
+			buildCommit := tc.buildCommit
+			if buildCommit == nil {
+				buildCommit = func() (string, error) { return built, nil }
+			}
+			deploy := rigDirectiveDeployer(func(p string) rig.RepoFileReader { return f.Open(p) }, buildCommit)
+			got, err := deploy(townRoot, tc.rig)
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) || len(got) != 0 {
+					t.Fatalf("deploy = %q, %v; want an error wrapping %v and no paths", got, err, tc.wantErr)
+				}
+			} else if err != nil || !slices.Equal(got, []string{file}) {
+				t.Fatalf("deploy = %q, %v; want %q written", got, err, file)
+			}
+			if b, rerr := os.ReadFile(file); rerr != nil || string(b) != tc.want {
+				t.Errorf("_common.md = %q, %v; want %q", b, rerr, tc.want)
+			}
+		})
 	}
 }
