@@ -631,6 +631,48 @@ func TestFindingsFilerSameSubjectOnOneBead(t *testing.T) {
 	}
 }
 
+// TestFindingsFilerSameTextInOnePass pins duplicate findings in one pass: two
+// identical findings on one bead make one Found bead and two marks naming it;
+// a finding whose text begins another's still files its own bead.
+func TestFindingsFilerSameTextInOnePass(t *testing.T) {
+	t.Parallel()
+	town := newFindingsFilerTown(t, "gastown")
+	source := town.sourceBead(t, "gastown", "closed", "the widget leaks a byte")
+	if err := town.stores["gastown"].Fake.AddComment(source, findingsFilerMarker+"\nthe widget leaks a byte"); err != nil {
+		t.Fatalf("record the second identical finding: %v", err)
+	}
+	if got := town.pass(5).Filed; got != 1 {
+		t.Fatalf("filed %d Found beads for two identical findings, want 1", got)
+	}
+	found := town.foundBeads(t, "gastown")
+	if len(found) != 1 {
+		t.Fatalf("found %d Found beads, want 1", len(found))
+	}
+	marks := town.marks(t, "gastown", source)
+	if want := "FINDING-FILED: " + found[0].ID; len(marks) != 2 || marks[0] != want || marks[1] != want {
+		t.Errorf("marks = %q, want two copies of %q", marks, want)
+	}
+	if got := town.pass(5).Filed; got != 0 {
+		t.Errorf("the later pass filed %d Found beads, want 0", got)
+	}
+	if n := len(town.foundBeads(t, "gastown")); n != 1 {
+		t.Errorf("after the later pass there are %d Found beads, want 1", n)
+	}
+
+	// A finding whose text begins another's is its own finding.
+	prefix := newFindingsFilerTown(t, "gastown")
+	prefixSource := prefix.sourceBead(t, "gastown", "closed", "the widget leaks")
+	if err := prefix.stores["gastown"].Fake.AddComment(prefixSource, findingsFilerMarker+"\nthe widget leaks a byte"); err != nil {
+		t.Fatalf("record the longer finding: %v", err)
+	}
+	if got := prefix.pass(5).Filed; got != 2 {
+		t.Fatalf("filed %d Found beads for a finding and its extension, want 2", got)
+	}
+	if n := len(prefix.foundBeads(t, "gastown")); n != 2 {
+		t.Errorf("found %d Found beads, want 2", n)
+	}
+}
+
 // TestFindingsFilerFailureIsNotAnEmptyPass pins the pass's outcome: a pass
 // whose reads or writes failed says so, so a caller cannot read it as a pass
 // that found nothing to file.
