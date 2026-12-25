@@ -427,6 +427,17 @@ var (
 	tierSweepStopRE = regexp.MustCompile(`^(=== |--- |FAIL|ok )`)
 )
 
+// tierSweepRaceCascadeLine is go test's assertion for a test that ran after a
+// data race; tierSweepRaceKeep is how many such failures stay when a race
+// report names none, so the bead still names tests to fix (gt-dgp4bz).
+const (
+	tierSweepRaceCascadeLine = "race detected during execution of test"
+	tierSweepRaceKeep        = 5
+)
+
+// tierSweepRaceTestRE finds a Go test name in a race report.
+var tierSweepRaceTestRE = regexp.MustCompile(`\bTest[A-Z_0-9][A-Za-z0-9_]*`)
+
 // tierSweepLogReports returns the first WARNING: DATA RACE report, through its
 // closing rule line, capped by tierSweepCapRace, then the first panic block, up
 // to its stop line, capped at tierSweepReportLines lines.
@@ -521,6 +532,8 @@ type tierSweepUnitRed struct {
 	Findings []string
 	// Reports holds the quoted blocks: the first data race and first panic in the unit's logs.
 	Reports []string
+	// RaceCascade is how many failures were dropped as a data race's cascade.
+	RaceCascade int
 	// BuildTag is the build tag the unit's runs used, empty for the untagged
 	// docker list and for the race tier's all-packages entry, which runs -race
 	// alone.
@@ -582,6 +595,44 @@ func tierSweepReadUnitRed(ts tierSweepTierResult, tier, unit string) tierSweepUn
 	red.Names = tierSweepUnique(red.Names)
 	red.Findings = tierSweepUnique(red.Findings)
 	red.Failures = tierSweepMergeFailures(failures, red.Names)
+	return tierSweepDropRaceCascade(red)
+}
+
+// tierSweepDropRaceCascade drops and counts the failures a held data race
+// report caused only as a cascade: a failure whose assertion is the race line
+// and whose test no report names (gt-dgp4bz). Without a held race report
+// nothing changes; when nothing would be left it keeps the first
+// tierSweepRaceKeep. A second race's tests are dropped and counted too.
+func tierSweepDropRaceCascade(red tierSweepUnitRed) tierSweepUnitRed {
+	if !slices.ContainsFunc(red.Reports, tierSweepIsRaceReport) {
+		return red
+	}
+	named := map[string]bool{}
+	for _, report := range red.Reports {
+		for _, name := range tierSweepRaceTestRE.FindAllString(report, -1) {
+			named[name] = true
+		}
+	}
+	var kept []tierSweepFailure
+	for _, f := range red.Failures {
+		if !strings.Contains(f.Assertion, tierSweepRaceCascadeLine) || named[f.Name] {
+			kept = append(kept, f)
+		}
+	}
+	if len(kept) == len(red.Failures) {
+		return red
+	}
+	red.RaceCascade = len(red.Failures) - len(kept)
+	if len(kept) == 0 {
+		kept = append(kept, red.Failures[:min(tierSweepRaceKeep, len(red.Failures))]...)
+		red.RaceCascade -= len(kept)
+	}
+	red.Failures = kept
+	keptNames := map[string]bool{}
+	for _, f := range kept {
+		keptNames[f.Name] = true
+	}
+	red.Names = slices.DeleteFunc(slices.Clone(red.Names), func(n string) bool { return !keptNames[n] })
 	return red
 }
 
@@ -657,6 +708,9 @@ func tierSweepProofItem(tier, subject string, red tierSweepUnitRed) string {
 	item += "."
 	if len(names) < total {
 		item += fmt.Sprintf(" The check names the first %d of %d failing tests.", len(names), total)
+	}
+	if red.RaceCascade > 0 {
+		item += fmt.Sprintf(" %d failed only from the race and are not listed.", red.RaceCascade)
 	}
 	return item + fmt.Sprintf(" The commit body names the cause and the change that fixes it. No run is asked of the seat: the next %s sweep is the check, and it closes this bead when the tier is green and files it again when it is red. When neither this bead nor the code shows the cause, escalate.", tier)
 }
@@ -813,6 +867,9 @@ func tierSweepFailuresBlock(tier, unit string, red tierSweepUnitRed) string {
 	}
 	for _, line := range lines {
 		b.WriteString(line + "\n")
+	}
+	if red.RaceCascade > 0 {
+		b.WriteString(fmt.Sprintf("  ... %d failed only from the race and are not listed\n", red.RaceCascade))
 	}
 	return strings.TrimRight(b.String(), "\n")
 }

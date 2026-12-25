@@ -27,6 +27,31 @@ func tierSweepWriteTestLog(t *testing.T, body string) string {
 	return path
 }
 
+// tierSweepRaceBead shapes a race unit whose log holds report and the listed
+// failures: "Name" is a cascade failure and "Name=assertion" has its own.
+func tierSweepRaceBead(t *testing.T, report string, failures ...string) (string, string) {
+	t.Helper()
+	const unit, cascade = "./internal/pkg~integration-walk", "testing.go:1398: race detected during execution of test"
+	var u, s strings.Builder
+	u.WriteString(report)
+	s.WriteString("tier-sweep: race " + unit + " ...\n")
+	for _, f := range failures {
+		name, assertion, ok := strings.Cut(f, "=")
+		if !ok {
+			assertion = cascade
+		}
+		fmt.Fprintf(&u, "--- FAIL: %s (0.01s)\n    %s\n", name, assertion)
+		fmt.Fprintf(&s, "    --- FAIL: %s (0.01s)\n", name)
+	}
+	stageLog := tierSweepWriteTestLog(t, s.String())
+	dir := filepath.Dir(stageLog)
+	if err := os.WriteFile(filepath.Join(dir, tiersweep.LogName("race", unit)), []byte(u.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ts := tierSweepTierResult{Verdict: tierSweepRed, Passed: 1, Failed: 1, FailedNames: []string{unit}, Log: stageLog, LogDir: dir}
+	return tierSweepBeadShape("race", unit, "abc1234", ts, specdispatch.Template{Sections: specdispatch.DefaultSections, Source: "built-in"})
+}
+
 // lintTierSweepBead is the shape check `gt spec lint` runs: the built-in
 // template's sections, the acceptance items and the Size. It is LintShape, the
 // check the sweep itself asks: the target-path half needs a rig's repo, which
@@ -1751,5 +1776,96 @@ func TestTierSweepBead_FitsNamesEveryTest(t *testing.T) {
 	}
 	if strings.Contains(item, "The check names the first") {
 		t.Errorf("acceptance = %q, want no left-out sentence for a list that fits", item)
+	}
+}
+
+// A held data race report names its two tests and counts the cascade line's
+// failures instead of listing them (gt-dgp4bz).
+func TestTierSweepRaceCascadeIsCountedNotListed(t *testing.T) {
+	t.Parallel()
+	const report = "WARNING: DATA RACE\n  example.com/pkg.TestRaceAlpha()\n  example.com/pkg.TestRaceBeta.func1()\n==================\n"
+	failures := []string{"TestRaceAlpha", "TestRaceBeta"}
+	for i := 1; i <= 10; i++ {
+		failures = append(failures, fmt.Sprintf("TestCascade%d", i))
+	}
+	desc, acc := tierSweepRaceBead(t, report, failures...)
+	const count = "10 failed only from the race and are not listed"
+	_, block, _ := strings.Cut(desc, "Failing tests in this unit's log")
+	block, _, _ = strings.Cut(block, "\n\n## ")
+	if !strings.Contains(block, count) || !strings.Contains(block, "  --- FAIL: TestRaceAlpha\n") || !strings.Contains(block, "  --- FAIL: TestRaceBeta\n") || strings.Contains(block, "TestCascade") {
+		t.Errorf("failures block is wrong:\n%s", block)
+	}
+	if want := ": `TestRaceAlpha`, `TestRaceBeta`. " + count + "."; !strings.Contains(acc, want) {
+		t.Errorf("acceptance = %q, want it to carry %q", acc, want)
+	}
+}
+
+// A test failing with its own assertion stays beside a race report, a second
+// race is counted not named, and without a race report every name is listed
+// as before (gt-dgp4bz).
+func TestTierSweepRaceCascadeKeepsOwnAssertionAndListsWithoutRace(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, report string
+		dropped      bool
+		absent       string
+	}{
+		{"own assertion beside a race report", "WARNING: DATA RACE\n  example.com/pkg.TestRaceAlpha()\n==================\n", true, "TestCascadeA"},
+		{"no report", "", false, ""},
+		{"panic report only", "panic: boom\n\ngoroutine 1 [running]:\n", false, ""},
+		{"second race counted not named", "WARNING: DATA RACE\n  example.com/pkg.TestRaceAlpha()\n==================\nWARNING: DATA RACE\n  example.com/pkg.TestSecondRace()\n==================\n", true, "TestSecondRace"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			desc, acc := tierSweepRaceBead(t, tc.report, "TestRaceAlpha", "TestCascadeA", "TestSecondRace", "TestOwn=own_test.go:7: want 2, got 3")
+			for _, got := range []string{desc, acc} {
+				if !strings.Contains(got, "TestRaceAlpha") || !strings.Contains(got, "TestOwn") {
+					t.Errorf("text lacks a kept test:\n%s", got)
+				}
+				if tc.dropped && (strings.Contains(got, tc.absent) || !strings.Contains(got, "2 failed only from the race")) {
+					t.Errorf("dropped case is wrong:\n%s", got)
+				}
+				if !tc.dropped && (!strings.Contains(got, "TestCascadeA") || !strings.Contains(got, "TestSecondRace") || strings.Contains(got, "failed only from the race")) {
+					t.Errorf("unchanged case is wrong:\n%s", got)
+				}
+			}
+		})
+	}
+}
+
+// A race report that names none of the failing tests still leaves the first
+// five names, so the bead has tests to name (gt-dgp4bz).
+func TestTierSweepRaceCascadeKeepsFiveWhenReportNamesNone(t *testing.T) {
+	t.Parallel()
+	var failures []string
+	for i := 1; i <= 8; i++ {
+		failures = append(failures, fmt.Sprintf("TestCascade%d", i))
+	}
+	desc, acc := tierSweepRaceBead(t, "WARNING: DATA RACE\n  example.com/pkg.TestOther()\n==================\n", failures...)
+	for _, got := range []string{desc, acc} {
+		for i, name := range failures {
+			if listed := strings.Contains(got, name); listed != (i < 5) {
+				t.Errorf("%s listed = %v:\n%s", name, listed, got)
+			}
+		}
+		if !strings.Contains(got, "3 failed only from the race and are not listed") {
+			t.Errorf("text lacks the count:\n%s", got)
+		}
+	}
+}
+
+// A failing subtest is named by its top-level test in the logs, so a race
+// report naming that test keeps it listed while another test is counted as
+// cascade (gt-dgp4bz).
+func TestTierSweepRaceCascadeKeepsARacingSubtest(t *testing.T) {
+	t.Parallel()
+	const report = "WARNING: DATA RACE\n  example.com/pkg.TestRaceAlpha()\n==================\n"
+	desc, acc := tierSweepRaceBead(t, report, "TestRaceAlpha/case", "TestCascade")
+	const count = "1 failed only from the race and are not listed"
+	if !strings.Contains(desc, "  --- FAIL: TestRaceAlpha\n") || strings.Contains(desc, "TestCascade") || !strings.Contains(desc, count) {
+		t.Errorf("failures block is wrong:\n%s", desc)
+	}
+	if !strings.Contains(acc, ": `TestRaceAlpha`. "+count+".") || strings.Contains(acc, "TestCascade") {
+		t.Errorf("acceptance is wrong:\n%s", acc)
 	}
 }
