@@ -583,6 +583,9 @@ func storeFieldsInBeadFromTownRoot(stores slingStores, townRoot, beadID string, 
 	}
 	// Write only while the holder read above still holds the bead (gt-l0jqwx).
 	holder := issue.Assignee
+	if issue.RevisionGuard() == nil {
+		stores.noteUnguarded(beadID)
+	}
 	for writes := 1; ; writes++ {
 		newDesc := applyBeadFieldUpdates(issue, updates)
 		// Guard on the revision read, so an edit between the read and the write survives.
@@ -1665,6 +1668,9 @@ func (s slingStores) hookWithRetryOn(sleep func(time.Duration), verify func(bead
 				desc := applyBeadFieldUpdates(issue, *fields)
 				opts.Description = &desc
 				opts.IfRevision = issue.RevisionGuard()
+				if opts.IfRevision == nil {
+					s.noteUnguarded(beadID)
+				}
 			}
 		}
 		if err == nil {

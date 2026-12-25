@@ -31,6 +31,9 @@ type SandboxTrace struct {
 	// w and reportErr are set by ReportTo; reportErr is the first failed write.
 	w         io.Writer
 	reportErr error
+	// unguarded are the beads whose description write went out with no
+	// revision guard, in the order the writes ran.
+	unguarded []string
 }
 
 type tracePhase struct {
@@ -155,6 +158,22 @@ func (t *SandboxTrace) CountGit() {
 		return
 	}
 	t.git.Add(1)
+}
+
+// Unguarded records that a description write on beadID had no revision guard,
+// so an edit made in between is overwritten. A nil trace records nothing.
+func (t *SandboxTrace) Unguarded(beadID string) {
+	if t != nil {
+		t.unguarded = append(t.unguarded, beadID)
+	}
+}
+
+// UnguardedBeads is the beads Unguarded recorded, in order; a nil trace has none.
+func (t *SandboxTrace) UnguardedBeads() []string {
+	if t == nil {
+		return nil
+	}
+	return t.unguarded
 }
 
 func (t *SandboxTrace) record(name string, from time.Time) {
