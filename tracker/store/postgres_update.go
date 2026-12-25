@@ -42,13 +42,14 @@ type current struct {
 	ephemeral                                               bool
 	startedAt                                               *time.Time
 	metadata                                                map[string]json.RawMessage
+	revision                                                int64
 }
 
 func lockIssue(ctx context.Context, tx pgx.Tx, id string) (current, error) {
 	var c current
 	var meta []byte
-	err := tx.QueryRow(ctx, `SELECT title, description, acceptance_criteria, notes, status, assignee, priority, ephemeral, started_at, metadata
-FROM tracker.issues WHERE id = $1 FOR UPDATE`, id).Scan(&c.title, &c.description, &c.acceptance, &c.notes, &c.status, &c.assignee, &c.priority, &c.ephemeral, &c.startedAt, &meta)
+	err := tx.QueryRow(ctx, `SELECT title, description, acceptance_criteria, notes, status, assignee, priority, ephemeral, started_at, metadata, revision
+FROM tracker.issues WHERE id = $1 FOR UPDATE`, id).Scan(&c.title, &c.description, &c.acceptance, &c.notes, &c.status, &c.assignee, &c.priority, &c.ephemeral, &c.startedAt, &meta, &c.revision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, api.NotFound(id)
 	}
@@ -238,13 +239,14 @@ func acceptanceGuard(id string, ifAcceptance *string, current string) error {
 	return api.GuardFailed(fmt.Sprintf("%s acceptance criteria changed since they were read", id))
 }
 
-// revisionGuard refuses any if_revision because this store keeps no revision
-// to check it against; nil is no guard and 0 is a value, not "none".
-func revisionGuard(id string, ifRevision *int64) error {
-	if ifRevision == nil {
+// revisionGuard refuses a write whose if_revision is not the revision the row
+// carries now, so a write from a caller that read the issue earlier changes
+// nothing. A nil guard is no guard and 0 is a value to compare, not "none".
+func revisionGuard(id string, ifRevision *int64, current int64) error {
+	if ifRevision == nil || *ifRevision == current {
 		return nil
 	}
-	return api.GuardFailed(fmt.Sprintf("%s: this store keeps no revision", id))
+	return api.GuardFailed(fmt.Sprintf("%s is at revision %d, not the guarded %d", id, current, *ifRevision))
 }
 
 func updateInTx(ctx context.Context, tx pgx.Tx, id string, patch api.UpdatePatch, g api.Guard) error {
@@ -258,7 +260,7 @@ func updateInTx(ctx context.Context, tx pgx.Tx, id string, patch api.UpdatePatch
 	if g.IfStatus != nil && cur.status != *g.IfStatus {
 		return api.GuardFailed(fmt.Sprintf("%s has status %q, not %q", id, cur.status, *g.IfStatus))
 	}
-	if err := errors.Join(revisionGuard(id, g.IfRevision), acceptanceGuard(id, g.IfAcceptance, cur.acceptance)); err != nil {
+	if err := errors.Join(revisionGuard(id, g.IfRevision, cur.revision), acceptanceGuard(id, g.IfAcceptance, cur.acceptance)); err != nil {
 		return err
 	}
 	if !mayReassign(patch.Assignee, cur.assignee, patch.Actor, api.ScopeFrom(ctx)) {
