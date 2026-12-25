@@ -46,14 +46,15 @@ func TestDashboardJevScorecardCarriesTheSummaryFields(t *testing.T) {
 	}
 }
 
-// The cap is the retired dispatch block's max_usd_per_day, the town-wide cap
-// the config names. A town with no cap configured reads no cap and no error. A
-// config that cannot be read, or a dispatch block that does not decode, is an
-// error, never a quiet no cap.
-func TestDashboardJevCapReadsTheDispatchCap(t *testing.T) {
+// The cap is the jev_progress block's max_usd_per_day, the town-wide cap the
+// town's one Jev patrol enforces. A progress block with no cap takes the
+// default whether or not the patrol is enabled. A town with no progress block
+// reads no cap and no error. A config that cannot be read, or a progress block
+// that does not decode, is an error, never a quiet no cap.
+func TestDashboardJevCapReadsTheProgressCap(t *testing.T) {
 	t.Parallel()
 
-	const noDispatch = `{"type":"daemon-patrol-config","version":1,"patrols":{}}`
+	const noProgress = `{"type":"daemon-patrol-config","version":1,"patrols":{}}`
 	cases := []struct {
 		name    string
 		body    string // "" writes no patrol config at all
@@ -61,10 +62,12 @@ func TestDashboardJevCapReadsTheDispatchCap(t *testing.T) {
 		wantErr bool
 	}{
 		{"no patrol config", "", nil, false},
-		{"no dispatch block", noDispatch, nil, false},
-		{"a configured cap", `{"type":"daemon-patrol-config","version":1,"patrols":{"jev_dispatch":{"enabled":true,"max_usd_per_day":2.5,"usd_per_billion_tokens":42}}}`, ptrFloat(2.5), false},
-		{"a dispatch block with no cap takes the default", `{"type":"daemon-patrol-config","version":1,"patrols":{"jev_dispatch":{"enabled":true,"usd_per_billion_tokens":42}}}`, ptrFloat(defaultMaxUSDPerDay), false},
-		{"a dispatch block that is not an object", `{"type":"daemon-patrol-config","version":1,"patrols":{"jev_dispatch":"off"}}`, nil, true},
+		{"no progress block", noProgress, nil, false},
+		{"only a retired dispatch block reads no cap", `{"type":"daemon-patrol-config","version":1,"patrols":{"jev_dispatch":{"enabled":true,"max_usd_per_day":3}}}`, nil, false},
+		{"a configured cap", `{"type":"daemon-patrol-config","version":1,"patrols":{"jev_progress":{"enabled":true,"max_usd_per_day":3,"usd_per_billion_tokens":42}}}`, ptrFloat(3), false},
+		{"a disabled block still names its cap", `{"type":"daemon-patrol-config","version":1,"patrols":{"jev_progress":{"enabled":false,"max_usd_per_day":3}}}`, ptrFloat(3), false},
+		{"a progress block with no cap takes the default", `{"type":"daemon-patrol-config","version":1,"patrols":{"jev_progress":{"enabled":true,"usd_per_billion_tokens":42}}}`, ptrFloat(defaultMaxUSDPerDay), false},
+		{"a progress block that is not an object", `{"type":"daemon-patrol-config","version":1,"patrols":{"jev_progress":"off"}}`, nil, true},
 		{"an unreadable config", `not json`, nil, true},
 	}
 	for _, tc := range cases {

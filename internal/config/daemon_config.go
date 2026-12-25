@@ -505,11 +505,11 @@ type PatrolsConfig struct {
 	// verbatim through a rewrite. Delete the key by hand.
 	JevTargets json.RawMessage `json:"jev_targets,omitempty"`
 
-	// JevDispatch is retired (gt-rb2vvq): the dispatch patrol is gone, and
-	// only the dashboard's Jev cap read decodes max_usd_per_day from it. It
-	// is declared, like the other retired keys, so a daemon.json or
-	// settings/config.json that still carries it keeps loading under strict
-	// decoding and is kept verbatim through a rewrite. Delete the key by hand.
+	// JevDispatch is retired (gt-rb2vvq): the dispatch patrol is gone, so no
+	// code reads the block. It is declared, like the other retired keys, so a
+	// daemon.json or settings/config.json that still carries it keeps loading
+	// under strict decoding and is kept verbatim through a rewrite. Delete the
+	// key by hand.
 	JevDispatch json.RawMessage `json:"jev_dispatch,omitempty"`
 
 	// JevConflict is retired (gt-d7eyfm): the conflict patrol is gone, so no
