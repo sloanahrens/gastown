@@ -168,12 +168,8 @@ VALUES ($1, $2, $3, 'open', $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13)`,
 			return api.Issue{}, fmt.Errorf("store: create %s: link to parent: %w", id, err)
 		}
 	}
-	title := p.Title
-	if err := appendEvent(ctx, tx, "created", id, p.Actor, nil, &title, nil); err != nil {
-		return api.Issue{}, err
-	}
-	for _, label := range uniqueStrings(p.Labels) {
-		if err := appendEvent(ctx, tx, "label_added", id, p.Actor, nil, &label, nil); err != nil {
+	for _, ev := range createEvents(p, id) {
+		if err := appendEvent(ctx, tx, ev.op, ev.issueID, p.Actor, ev.oldValue, ev.newValue, ev.comment); err != nil {
 			return api.Issue{}, err
 		}
 	}
@@ -186,6 +182,32 @@ VALUES ($1, $2, $3, 'open', $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13)`,
 		is.Labels = nil
 	}
 	return is, nil
+}
+
+// createEvent is one tracker.events row a create appends.
+type createEvent struct {
+	op       string
+	issueID  string
+	oldValue *string
+	newValue *string
+	comment  *string
+}
+
+// createEvents returns the events a create of issue id with p appends, in
+// order: "created" with the title, an updated comment "description" when the
+// description is set, then one label_added per distinct non-empty label. It
+// reads no database; the description is the whole new value, for gt tracker replay.
+func createEvents(p api.CreateParams, id string) []createEvent {
+	title := p.Title
+	events := []createEvent{{op: "created", issueID: id, newValue: &title}}
+	if p.Description != "" {
+		desc, field := p.Description, "description"
+		events = append(events, createEvent{op: "updated", issueID: id, newValue: &desc, comment: &field})
+	}
+	for _, label := range uniqueStrings(p.Labels) {
+		events = append(events, createEvent{op: "label_added", issueID: id, newValue: &label})
+	}
+	return events
 }
 
 // GetIssues returns the issues that exist among ids, with their labels.
