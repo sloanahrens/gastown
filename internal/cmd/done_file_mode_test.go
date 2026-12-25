@@ -98,6 +98,7 @@ type fakeDoneSeatGit struct {
 	changedErr error
 	files      map[string][]byte
 	readErr    error
+	workDir    string
 }
 
 func (f *fakeDoneSeatGit) CurrentBranch() (string, error) { return f.branch, f.branchErr }
@@ -184,6 +185,19 @@ func (f *fakeDoneSeatGit) ShowFileBytesAtRev(_ string, path string) ([]byte, err
 		return data, nil
 	}
 	return nil, git.ErrNotAtRef
+}
+func (f *fakeDoneSeatGit) WorkDir() string { return f.workDir }
+
+func setGoWorktree(t *testing.T, g *fakeDoneSeatGit, files map[string][]byte) {
+	g.workDir = t.TempDir()
+	for p, data := range files {
+		if err := os.MkdirAll(filepath.Join(g.workDir, filepath.Dir(p)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(g.workDir, p), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func goFileSeatGit(changed []string, files map[string][]byte) fakeDoneSeatGit {
@@ -1058,20 +1072,50 @@ func TestFileModeDoneSubmitsGoFilesThatParse(t *testing.T) {
 // TestFileModeDoneRefusesUnformattedGo: an unformatted Go file refuses the submission naming each file, its first differing line and that line as gofmt writes it, and pushes nothing.
 func TestFileModeDoneRefusesUnformattedGo(t *testing.T) {
 	t.Parallel()
-	g := goFileSeatGit([]string{"internal/cmd/x.go", "internal/cmd/y.go"}, map[string][]byte{
+	files := map[string][]byte{
 		"internal/cmd/x.go": []byte("package cmd\n\nvar x=1\n"),
 		"internal/cmd/y.go": []byte("package cmd\n\nfunc f(){}\n"),
-	})
+	}
+	g := goFileSeatGit([]string{"internal/cmd/x.go", "internal/cmd/y.go"}, files)
+	setGoWorktree(t, &g, files)
 	root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
 	handled, err := runDoneFileMode(worktree, ExitCompleted, &g, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0).UTC())
 	_, statErr := os.Stat(filepath.Join(root, outbox.Dir, outbox.ResultFile))
 	if !handled || err == nil || g.pushes != 0 || !os.IsNotExist(statErr) {
 		t.Fatalf("runDoneFileMode = (handled %v, err %v, pushes %d, result.json %v), want an unpushed refusal", handled, err, g.pushes, statErr)
 	}
-	for _, want := range []string{"internal/cmd/x.go line 3", "var x = 1", "internal/cmd/y.go line 3", "func f() {}"} {
+	for _, want := range []string{"internal/cmd/x.go line 3", "var x = 1", "internal/cmd/y.go line 3", "func f() {}", "formatted them in the worktree"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("refusal %q does not name %q", err, want)
 		}
+	}
+	file := filepath.Join(g.workDir, "internal/cmd/x.go")
+	got, _ := os.ReadFile(file)
+	if info, err := os.Stat(file); err != nil || string(got) != "package cmd\n\nvar x = 1\n" || info.Mode().Perm() != 0o600 {
+		t.Errorf("worktree x.go = %q (%v), want the formatted bytes at mode 0600", got, err)
+	}
+}
+
+// TestFileModeDoneRefusesAFailedGoWrite: a formatted file the worktree cannot take refuses the submission naming it and pushes nothing. The y.go makes internal/cmd exist.
+func TestFileModeDoneRefusesAFailedGoWrite(t *testing.T) {
+	t.Parallel()
+	src := []byte("package cmd\n\nvar x=1\n")
+	for name, link := range map[string]bool{"a missing file": false, "a symlink out of the worktree": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g := goFileSeatGit([]string{"internal/cmd/x.go"}, map[string][]byte{"internal/cmd/x.go": src})
+			setGoWorktree(t, &g, map[string][]byte{"internal/cmd/y.go": src})
+			if link {
+				if err := os.Symlink(filepath.Join(t.TempDir(), "x.go"), filepath.Join(g.workDir, "internal/cmd/x.go")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+			handled, err := runDoneFileMode(worktree, ExitCompleted, &g, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0).UTC())
+			if !handled || err == nil || !strings.Contains(err.Error(), "internal/cmd/x.go") || g.pushes != 0 {
+				t.Errorf("runDoneFileMode = (handled %v, err %v, pushes %d), want a refusal naming the file, unpushed", handled, err, g.pushes)
+			}
+		})
 	}
 }
 
