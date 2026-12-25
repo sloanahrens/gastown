@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strings"
@@ -9,6 +10,9 @@ import (
 
 	"github.com/steveyegge/gastown/internal/attention"
 )
+
+// landingQueuedPrefix keys every landing-queued item, so a failed read keeps only them (gt-k4xkmx).
+const landingQueuedPrefix = "landing-queued:"
 
 // landingQueuedEntry is one landing past alarm_after waiting for a runner.
 type landingQueuedEntry struct {
@@ -86,11 +90,23 @@ func landingQueuedItems(entries []landingQueuedEntry, now time.Time) []attention
 			ids[i] = e.bead
 		}
 		out = append(out, attention.Item{
-			Key:      "landing-queued:" + runner,
+			Key:      landingQueuedPrefix + runner,
 			Kind:     attention.KindLandingQueued,
 			Severity: attention.SeverityLow,
 			Summary:  fmt.Sprintf("%d landings past alarm_after waiting for the %s runner, longest %dm: %s", len(queued), runner, longest, strings.Join(ids, ", ")),
 		})
 	}
 	return out
+}
+
+// landingQueuedOwned picks the landing-queued items out of the previous items a
+// failed read keeps: the kind and the key prefix both have to match (gt-k4xkmx).
+func landingQueuedOwned(it attention.Item) bool {
+	return it.Kind == attention.KindLandingQueued && strings.HasPrefix(it.Key, landingQueuedPrefix)
+}
+
+// collectLandingQueued returns the record's items at this tick's time. The
+// record is the daemon's own memory, so the read cannot fail (gt-k4xkmx).
+func (s *attentionSources) collectLandingQueued(context.Context) ([]attention.Item, error) {
+	return s.d.landingQueued.items(s.now), nil
 }

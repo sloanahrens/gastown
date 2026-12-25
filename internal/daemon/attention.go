@@ -1032,6 +1032,10 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// The slow gate the last runs of a rig show (gt-l0t2tg). The owns
 		// predicate keeps only its own items when the run log cannot be read.
 		{kind: attention.KindGateSlow, collect: s.collectGateSlow, owns: gateSlowOwned},
+		// The landings queued past alarm_after, one item per runner, from the
+		// daemon's record (gt-k4xkmx). The owns predicate keeps only its own
+		// items when a read fails.
+		{kind: attention.KindLandingQueued, collect: s.collectLandingQueued, owns: landingQueuedOwned},
 		// A rig whose last gate runs could not read the runner throttle
 		// (gt-hnd1kj). The owns predicate keeps only its own items when the run
 		// log cannot be read.
