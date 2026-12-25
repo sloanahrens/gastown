@@ -2283,13 +2283,29 @@ func (g *Git) ShowFileBytesAtRev(ref, path string) ([]byte, error) {
 		return nil, fmt.Errorf("resolving %s: %w", ref, err)
 	}
 	if _, err := g.run("cat-file", "-e", ref+":"+path); err != nil {
-		return nil, ErrNotAtRef
+		return nil, g.missingAtRef(ref, path, err)
 	}
 	out, err := g.runOutput("show", ref+":"+path)
 	if err != nil {
 		return nil, err
 	}
 	return []byte(out), nil
+}
+
+// missingAtRef turns a failed cat-file -e into its answer. cat-file exits
+// non-zero for an absent path and for a read that failed, so ls-tree decides:
+// ErrNotAtRef only when it succeeds and lists nothing, and any other outcome
+// is an error that wraps catErr and does not match ErrNotAtRef.
+func (g *Git) missingAtRef(ref, path string, catErr error) error {
+	args := append([]string{"ls-tree", "-z", ref, "--"}, literalPathspecs([]string{path})...)
+	listed, err := g.runOutput(args...)
+	if err != nil {
+		return fmt.Errorf("reading %s at %s: %w; ls-tree: %w", path, ref, catErr, err)
+	}
+	if listed != "" {
+		return fmt.Errorf("reading %s at %s: %w", path, ref, catErr)
+	}
+	return ErrNotAtRef
 }
 
 // CheckoutFileFromRef restores a file from a given ref (e.g., "origin/main").
