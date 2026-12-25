@@ -69,6 +69,9 @@ func (d *Daemon) takeTownStateNight(root string, now time.Time, rotate func(stri
 	if err := preparePartialNightDir(partial, os.Chmod); err != nil {
 		return err
 	}
+	if err := removeStaleSpills(partial, os.Remove); err != nil {
+		return failedTownStateNight(partial, err)
+	}
 	archive := filepath.Join(partial, townbackup.ArchiveName)
 	// The date, never the path: the log avoids naming the town's files, and the
 	// path tells a reader nothing the configured backup root does not (gt-18rrbw).
@@ -180,6 +183,26 @@ func preparePartialNightDir(partial string, chmod func(string, fs.FileMode) erro
 	}
 	if err := chmod(partial, 0o700); err != nil {
 		return failedTownStateNight(partial, fmt.Errorf("setting the mode of %s: %w", partial, err))
+	}
+	return nil
+}
+
+// removeStaleSpills removes every entry of partial named with
+// townstate.SpillPrefix, a spill a killed run left; other entries stay. remove
+// is os.Remove in production and a refusing stub in a test.
+func removeStaleSpills(partial string, remove func(string) error) error {
+	entries, err := os.ReadDir(partial)
+	if err != nil {
+		return fmt.Errorf("reading %s for stale spills: %w", partial, err)
+	}
+	for _, entry := range entries {
+		if !strings.HasPrefix(entry.Name(), townstate.SpillPrefix) {
+			continue
+		}
+		path := filepath.Join(partial, entry.Name())
+		if err := remove(path); err != nil {
+			return fmt.Errorf("removing stale spill %s: %w", path, err)
+		}
 	}
 	return nil
 }

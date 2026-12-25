@@ -7,6 +7,10 @@ import (
 	"time"
 )
 
+// SpillPrefix prefixes the temporary files Export writes in SpillDir for an
+// over-bound .jsonl stream.
+const SpillPrefix = "townstate-jsonl-"
+
 // townOps is the filesystem seam an export or import runs through. The zero
 // value resolves to the host filesystem; a test replaces one operation so it
 // can drive that failure path without an unwritable directory on the host.
@@ -52,7 +56,7 @@ func osOps() townOps {
 		symlink: os.Symlink,
 		remove:  os.Remove,
 		createTemp: func(dir string) (spillFile, error) {
-			return os.CreateTemp(dir, "townstate-jsonl-*")
+			return os.CreateTemp(dir, SpillPrefix+"*")
 		},
 	}
 }
