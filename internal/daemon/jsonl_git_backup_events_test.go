@@ -43,6 +43,24 @@ type eventsValues struct{ oldValue, newValue, comment string }
 // eventsSizesTable is the table name the page-size read exports under.
 const eventsSizesTable = "event_sizes"
 
+// writeEventsLast writes the last-row query's answer for lines: the newest (created_at, id) row, or none.
+func writeEventsLast(dir string, lines []string) (int, error) {
+	var newest eventsRow
+	for i, line := range lines {
+		row, err := parseEventRow(line)
+		if err != nil {
+			return 0, err
+		}
+		if i == 0 || eventsRowLess(newest, row) {
+			newest = row
+		}
+	}
+	if len(lines) == 0 {
+		return 0, os.WriteFile(filepath.Join(dir, "event_last.jsonl"), nil, 0644)
+	}
+	return 1, os.WriteFile(filepath.Join(dir, "event_last.jsonl"), []byte(eventsLine(newest.id, newest.createdAt)+"\n"), 0644)
+}
+
 // eventsSizeRow is one row of the page-size read: id, created_at and value_bytes.
 type eventsSizeRow struct {
 	ID         string `json:"id"`
@@ -74,13 +92,11 @@ func eventsSizeLines(lines []string) ([]string, error) {
 	return out, nil
 }
 
-// exporter is the fake's jsonlTableExportFn: an events read lands in dir as
-// the rows the query admits (its created_at bound, or its page keyset, and its
-// page limit), and every other table as empty lines.
+// exporter is the fake's jsonlTableExportFn: events queries, the last row, and other tables.
 func (f *eventsTableFake) exporter(t *testing.T, others map[string]int) jsonlTableExporter {
 	t.Helper()
 	return func(table string, q beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
-		if table != "events" && table != eventsSizesTable {
+		if table != "events" && table != eventsSizesTable && table != "event_last" {
 			writeNLines(t, filepath.Join(dir, table+".jsonl"), others[table])
 			return others[table], nil
 		}
@@ -89,6 +105,17 @@ func (f *eventsTableFake) exporter(t *testing.T, others map[string]int) jsonlTab
 			t.Fatalf("events query: %v", err)
 		}
 		f.queries = append(f.queries, text)
+		if table == "event_last" {
+			var lines []string
+			for _, row := range f.rows {
+				lines = append(lines, eventsLine(row.id, row.createdAt))
+			}
+			n, err := writeEventsLast(dir, lines)
+			if err != nil {
+				t.Fatalf("writing the fake last-row read: %v", err)
+			}
+			return n, nil
+		}
 		bound, bounded := eventsQueryBound(text)
 		var read []eventsTestRow
 		for _, row := range f.rows {
@@ -222,6 +249,29 @@ func TestEventsFakeAnswersSizeQuery(t *testing.T) {
 		}
 		if !slices.Equal(got, tc.want) {
 			t.Errorf("%s: size rows = %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestFakeExportersAnswerLastRowQuery(t *testing.T) {
+	t.Parallel()
+	const id, newest = "00000000-0000-0000-0000-00000000000", "00000000-0000-0000-0000-000000000002"
+	for i, tc := range []struct {
+		export jsonlTableExporter
+		want   string
+	}{
+		{(&eventsTableFake{rows: []eventsTestRow{{id + "1", "2026-10-31 10:00:00"}, {id + "3", "2026-10-31 10:00:02"}, {id + "2", "2026-10-31 10:00:01"}}}).exporter(t, nil), eventsLine(id+"3", "2026-10-31 10:00:02") + "\n"},
+		{(&eventsTableFake{}).exporter(t, nil), ""},
+		{(&eventsPageExport{rows: []string{eventsLine(id+"1", "2026-10-31 10:00:00"), eventsLine(id+"3", "2026-10-31 10:00:02"), eventsLine(id+"2", "2026-10-31 10:00:01")}}).export, eventsLine(id+"3", "2026-10-31 10:00:02") + "\n"},
+		{tableRowsFake(t, map[string]int{"events": 3}, nil), eventsLine(newest, "2026-10-21 12:00:00") + "\n"},
+		{samplesExportFake(t, clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 10, 0, 0, 0, time.UTC)), map[string]int{"events": 3}, 0, nil), eventsLine(newest, "2026-10-21 12:00:00") + "\n"},
+		{ratioExportFake(t, clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 10, 0, 0, 0, time.UTC)), map[string]int{"events": 3}, nil, nil), eventsLine(newest, "2026-10-21 12:00:00") + "\n"},
+	} {
+		dir := t.TempDir()
+		n, err := tc.export("event_last", beadsql.BackupEventsLast("hq"), dir, "/data", time.Minute)
+		body, readErr := os.ReadFile(filepath.Join(dir, "event_last.jsonl"))
+		if err != nil || readErr != nil || string(body) != tc.want || n != strings.Count(tc.want, "\n") {
+			t.Errorf("case %d: wrote %d rows %q (%v, %v), want %q", i, n, body, err, readErr, tc.want)
 		}
 	}
 }

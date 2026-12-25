@@ -352,6 +352,14 @@ func (f *eventsPageExport) export(table string, q beadsql.Query, dir, _ string, 
 		return 0, err
 	}
 	f.queries = append(f.queries, inline)
+	switch {
+	case table == "event_last" && f.err != nil:
+		return 0, f.err
+	case table == "event_last" && f.skipWrite:
+		return min(len(f.rows), 1), nil
+	case table == "event_last":
+		return writeEventsLast(dir, f.rows)
+	}
 	rows := f.rows
 	if table == eventsSizesTable {
 		if rows, err = eventsSizeLines(f.rows); err != nil {
