@@ -1907,6 +1907,21 @@ func (b *openshellBackend) stageDir() (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
+	// A killed Prepare leaves its scratch directory behind; drop the ones
+	// older than a day, which no live Prepare can be. Best effort: a list or
+	// remove failure must not stop this Prepare.
+	if entries, err := os.ReadDir(dir); err == nil {
+		for _, e := range entries {
+			if !e.IsDir() || !strings.HasPrefix(e.Name(), "openshell-prepare-") {
+				continue
+			}
+			info, err := e.Info()
+			if err != nil || time.Since(info.ModTime()) <= 24*time.Hour {
+				continue
+			}
+			os.RemoveAll(filepath.Join(dir, e.Name()))
+		}
+	}
 	stage, err := os.MkdirTemp(dir, "openshell-prepare-")
 	if err != nil {
 		return "", err
