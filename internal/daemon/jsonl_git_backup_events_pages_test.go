@@ -940,3 +940,104 @@ func TestExportEventsFullPagedEmptyTable(t *testing.T) {
 		t.Errorf("written = %d, error = %v; want no rows and no error", written, err)
 	}
 }
+
+// TestEventsLastRowFailures: every failure branch of eventsLastRow returns no
+// keys and an error naming the database or the bad name, before a page is read
+// (gt-t3qxlo).
+func TestEventsLastRowFailures(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		db       string
+		budget   time.Duration
+		block    bool // a file where the database's repo directory belongs
+		export   jsonlTableExporter
+		noExport bool // the exporter must not be called
+		wantErr  string
+	}{
+		{
+			name:     "an invalid database name",
+			db:       "bad;name",
+			budget:   time.Minute,
+			noExport: true,
+			wantErr:  `invalid database name "bad;name"`,
+		},
+		{
+			name:     "no budget left",
+			db:       "hq",
+			budget:   0,
+			noExport: true,
+			wantErr:  "hq: the last-row read of the events table has no budget left",
+		},
+		{
+			name:    "a stage that cannot be created",
+			db:      "hq",
+			budget:  time.Minute,
+			block:   true,
+			wantErr: "hq: creating the events last-row stage",
+		},
+		{
+			name:   "a stage that cannot be listed",
+			db:     "hq",
+			budget: time.Minute,
+			export: func(_ string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
+				return 0, os.RemoveAll(dir)
+			},
+			wantErr: "hq: reading the last row of the events table",
+		},
+		{
+			name:   "a staged row that cannot be read",
+			db:     "hq",
+			budget: time.Minute,
+			export: func(_ string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
+				if err := os.Mkdir(filepath.Join(dir, "event_last.jsonl"), 0755); err != nil {
+					return 0, err
+				}
+				return 1, nil
+			},
+			wantErr: "hq: reading the last row of the events table",
+		},
+		{
+			name:   "a row that has no keys",
+			db:     "hq",
+			budget: time.Minute,
+			export: func(_ string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
+				return 1, os.WriteFile(filepath.Join(dir, "event_last.jsonl"), []byte("{}\n"), 0644)
+			},
+			wantErr: "hq: the last row of the events table",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			repo, _ := JsonlBackupRepo(town, nil)
+			if tc.block {
+				if err := os.MkdirAll(repo, 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(repo, tc.db), []byte("in the way"), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			calls := 0
+			exportTable := func(table string, q beadsql.Query, dir, dataDir string, budget time.Duration) (int, error) {
+				calls++
+				if tc.export == nil {
+					return 0, nil
+				}
+				return tc.export(table, q, dir, dataDir, budget)
+			}
+			d := &Daemon{config: &Config{TownRoot: town}}
+			createdAt, id, err := d.eventsLastRow(tc.db, "/data", tc.budget, exportTable)
+			if createdAt != "" || id != "" {
+				t.Errorf("keys = (%q, %q), want empty", createdAt, id)
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("error = %v, want one containing %q", err, tc.wantErr)
+			}
+			if tc.noExport && calls != 0 {
+				t.Errorf("the exporter was called %d time(s), want none", calls)
+			}
+		})
+	}
+}
