@@ -4,7 +4,7 @@ import "strings"
 
 // aboutTable is the hover sentence of each job; a key ending in ":" is a prefix rule.
 var aboutTable = map[string]string{
-	"polecat-image": "Rebuilds the worker image at the installed commits, publishes it, and trims old images.", "hm-sync": "Refreshes the history index on a schedule so searches see the newest records.", "hm-eval": "Runs the history tool's evaluation and records what it finds.", "cloud-check": "Checks the town's cloud deployments on an interval and reports what it finds.",
+	"polecat-image": "The images workflow builds the worker image, watched by images-failed and deploy-pair-stuck.", "hm-sync": "Refreshes the history index on a schedule so searches see the newest records.", "hm-eval": "Runs the history tool's evaluation and records what it finds.", "cloud-check": "Checks the town's cloud deployments on an interval and reports what it finds.",
 	"app-promote": "Promotes each app's newest proven release commit to its GitHub target.", "devops-reporter": "Writes the devops status report for the town on each run.", "release-reporter": "Writes the release status report for the town on each run.",
 	"town-metrics": "Records an hourly snapshot of the town and runs its daily analysis when it is due.", "landing_worker": "Lands finished work on the main branch once its checks pass.", "rebuild_gt": "Rebuilds the town's own command from the latest source and installs it.",
 	"update": "Installs the latest build of the town's command and restarts the daemon.", "rebuild_om": "Rebuilds the code review tool from the latest source.", "rebuild_hm": "Rebuilds the history tool from the latest source.",
