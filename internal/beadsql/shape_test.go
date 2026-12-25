@@ -331,6 +331,7 @@ func TestInCatalogAdmitsOtherArgumentsOfACatalogConstructor(t *testing.T) {
 		{"other database for BackupTable", BackupTable("rigb", "events")},
 		{"other since for BackupEvents", BackupEvents("rigb", "2026-01-02T03:04:05Z")},
 		{"other page for BackupEventsPage", BackupEventsPage("rigb", "2026-01-02 03:04:05", "0c7d9e2a-5b1f-4e8a-9d3c-6a2b1f0e4d7c", 5)},
+		{"other page for BackupEventsPageSizes", BackupEventsPageSizes("rigb", "2026-01-02 03:04:05", "0c7d9e2a-5b1f-4e8a-9d3c-6a2b1f0e4d7c", 5)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
