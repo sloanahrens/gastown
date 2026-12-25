@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/steveyegge/gastown/internal/jev/dispatch"
 	"github.com/steveyegge/gastown/internal/jev/scorecard"
 )
 
@@ -62,9 +61,9 @@ func TestDashboardJevCapReadsTheDispatchCap(t *testing.T) {
 		wantErr bool
 	}{
 		{"no patrol config", "", nil, false},
-		{"no dispatch battery", noDispatch, nil, false},
+		{"no dispatch block", noDispatch, nil, false},
 		{"a configured cap", `{"type":"daemon-patrol-config","version":1,"patrols":{"jev_dispatch":{"enabled":true,"max_usd_per_day":2.5,"usd_per_billion_tokens":42}}}`, ptrFloat(2.5), false},
-		{"a dispatch battery with no cap takes the default", `{"type":"daemon-patrol-config","version":1,"patrols":{"jev_dispatch":{"enabled":true,"usd_per_billion_tokens":42}}}`, ptrFloat(dispatch.DefaultMaxUSDPerDay), false},
+		{"a dispatch block with no cap takes the default", `{"type":"daemon-patrol-config","version":1,"patrols":{"jev_dispatch":{"enabled":true,"usd_per_billion_tokens":42}}}`, ptrFloat(defaultMaxUSDPerDay), false},
 		{"a dispatch block that is not an object", `{"type":"daemon-patrol-config","version":1,"patrols":{"jev_dispatch":"off"}}`, nil, true},
 		{"an unreadable config", `not json`, nil, true},
 	}

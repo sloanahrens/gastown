@@ -261,13 +261,6 @@ type JevQuestion struct {
 // empty, so the page shows it as quiet rather than as off.
 var jevPatrolBatteries = map[string]bool{}
 
-// jevUsedBy names what reads a question's answer, keyed battery.question. A
-// question not named here is read by none.
-var jevUsedBy = map[string]string{
-	"dispatch.fits_twenty_minutes": "the metrics landings table's jev_fits20 column (internal/metrics/tables.go)",
-	"dispatch.size":                "the metrics landings table's jev_size column (internal/metrics/tables.go)",
-}
-
 // jevReusedAfter is how much older than the cache's scored_at a battery's
 // block must be before the summary names it as reused. A block the refresh
 // scored carries the refresh's own instant; a reused one keeps the instant it
@@ -445,13 +438,11 @@ func jevIsOff(b JevBattery, disabled []string) bool {
 }
 
 // jevEarningOf is one earning question's row. A question with no precision at
-// its cut, or a score question, has no lift, and the row says why.
+// its cut, or a score question, has no lift, and the row says why. No question
+// has a consumer, so UsedBy reads none.
 func jevEarningOf(battery string, q JevQuestion) JevEarning {
 	e := JevEarning{Battery: battery, ID: q.ID, Labeled: q.Labeled, Positives: q.Positives,
 		BaseRate: q.BaseRate, PrecisionAtCut: q.PrecisionAtBest, UsedBy: "none"}
-	if u, ok := jevUsedBy[battery+"."+q.ID]; ok {
-		e.UsedBy = u
-	}
 	switch {
 	case q.Kind == "score":
 		e.NoLift = "a score question has no precision, so it has no lift"

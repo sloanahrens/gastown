@@ -88,50 +88,6 @@ func TestShowAllBatchesDedupesAndFallsBack(t *testing.T) {
 	}
 }
 
-func TestDispatchPrefetchReadsEachBeadOnce(t *testing.T) {
-	t.Parallel()
-	issues := map[string]*beads.Issue{
-		"gt-d1": {ID: "gt-d1", Status: "closed", CloseReason: "Landed on main\nlanded_commit: abc123"},
-		"gt-d2": {ID: "gt-d2", Status: "open"},
-	}
-	store := &batchBeads{issues: issues}
-	a := dispatchAdapterFor(t.TempDir(), store)
-	// gt-d1 is placed twice; gt-d3 does not exist.
-	a.Prefetch(context.Background(), []Item{{ID: "gt-d1"}, {ID: "gt-d2"}, {ID: "gt-d1"}, {ID: "gt-d3"}})
-
-	if len(store.batches) != 1 || len(store.batches[0]) != 3 {
-		t.Fatalf("batches = %v, want one batch of the 3 distinct beads", store.batches)
-	}
-	for _, id := range []string{"gt-d1", "gt-d2", "gt-d1"} {
-		issue, err := a.showBead(id)
-		if err != nil || issue == nil || issue.ID != id {
-			t.Errorf("showBead(%s) = %v, %v", id, issue, err)
-		}
-	}
-	if len(store.shows) != 0 {
-		t.Errorf("beads read one at a time: %v, want none", store.shows)
-	}
-	if issue, err := a.showBead("gt-d3"); err != nil || issue != nil {
-		t.Errorf("showBead(missing) = %v, %v; want nil, nil", issue, err)
-	}
-	if len(store.shows) != 1 {
-		t.Errorf("a bead the batch lacked was read %d times, want once", len(store.shows))
-	}
-}
-
-func TestDispatchPrefetchOpensNothingForAnEmptyLog(t *testing.T) {
-	t.Parallel()
-	opened := 0
-	a := newDispatchAdapter(t.TempDir(), func() (beadReader, error) {
-		opened++
-		return &batchBeads{}, nil
-	})
-	a.Prefetch(context.Background(), nil)
-	if opened != 0 {
-		t.Errorf("an empty log opened the beads store %d times", opened)
-	}
-}
-
 // batchNotes serves notes through the rig-wide batch read and counts its calls.
 type batchNotes struct {
 	fakeLandingNotes

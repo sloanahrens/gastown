@@ -11,7 +11,7 @@ import (
 
 // landingsFixture is testdata/landings.v5.csv, the header this join writes,
 // bytes included: its CRLF line endings are the extract's and the round trip is
-// measured against them. v5 is v4 with the polecat_work column appended.
+// measured against them.
 func landingsFixture(t *testing.T) []byte {
 	t.Helper()
 	data, err := os.ReadFile("testdata/landings.v5.csv")
@@ -22,8 +22,9 @@ func landingsFixture(t *testing.T) []byte {
 }
 
 // TestReadLandingsReadsAPreJevFile: landings.v2.csv is the 34-column file the
-// extract wrote before the Jev columns appended. It reads under its own header,
-// and its rows carry no Jev keys rather than empty ones.
+// extract wrote before the stage join and polecat time appended theirs. It
+// reads under its own header, and its rows carry no later keys rather than
+// empty ones.
 func TestReadLandingsReadsAPreJevFile(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("testdata/landings.v2.csv")
@@ -40,8 +41,8 @@ func TestReadLandingsReadsAPreJevFile(t *testing.T) {
 	if len(rows) != 3 {
 		t.Fatalf("rows = %d, want the fixture's 3", len(rows))
 	}
-	if _, ok := rows[0]["jev_fits20"]; ok {
-		t.Errorf("rows[0] carries jev_fits20 = %q, want no such key for a pre-Jev row", rows[0]["jev_fits20"])
+	if _, ok := rows[0]["sp"]; ok {
+		t.Errorf("rows[0] carries sp = %q, want no such key for a pre-v2 row", rows[0]["sp"])
 	}
 }
 
@@ -118,7 +119,7 @@ func TestLandingColumnsKeepThePinnedHeader(t *testing.T) {
 	if got := landingColumns[:len(legacy)]; !slices.Equal(got, legacy) {
 		t.Errorf("landingColumns starts %v, want the pinned header %v", got, legacy)
 	}
-	want := slices.Concat(appendedLandingColumns, jevLandingColumns, storyPointLandingColumns, omLandingColumns, eraLandingColumns, polecatWorkLandingColumns)
+	want := slices.Concat(appendedLandingColumns, storyPointLandingColumns, omLandingColumns, eraLandingColumns, polecatWorkLandingColumns)
 	if got := landingColumns[len(legacy):]; !slices.Equal(got, want) {
 		t.Errorf("appended columns = %v, want %v", got, want)
 	}
@@ -323,7 +324,7 @@ func TestSeatClassFromTheAgentName(t *testing.T) {
 func buildLedgerLandings(t *testing.T, ledger []LedgerRow, beads map[string]BeadRow, usage map[string]Usage, stamps StageStamps) []Row {
 	t.Helper()
 	rows, err := BuildLandings(context.Background(), ledger, nil, fakeDiffSource{},
-		beads, usage, nil, nil, nil, nil, stamps, nil, defaultEraCuts(), &Dropped{})
+		beads, usage, nil, nil, nil, nil, stamps, defaultEraCuts(), &Dropped{})
 	if err != nil {
 		t.Fatalf("BuildLandings: %v", err)
 	}
@@ -345,7 +346,7 @@ func TestLedgerNewColumnsAppendAtTheEnd(t *testing.T) {
 	appended := []string{
 		"created_at", "dispatched_at", "submitted_at", "time_to_land_s",
 		"polecat_secs", "polecat_lower_bound", "agent", "seat_class", "sp_actual",
-		"jev_fits20", "jev_size", "sp", "sp_rung", "sp_minutes", "sp_estimated_at",
+		"sp", "sp_rung", "sp_minutes", "sp_estimated_at",
 		"om_rounds", "polecat_attempts", "runtime_era", "polecat_work",
 	}
 	if len(landingColumns) != len(legacy)+len(appended) {

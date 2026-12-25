@@ -34,7 +34,6 @@ import (
 	"github.com/steveyegge/gastown/internal/doltserver"
 	"github.com/steveyegge/gastown/internal/events"
 	"github.com/steveyegge/gastown/internal/forgejo"
-	"github.com/steveyegge/gastown/internal/jev/dispatch"
 	"github.com/steveyegge/gastown/internal/jev/health"
 	"github.com/steveyegge/gastown/internal/jev/scorecard"
 	"github.com/steveyegge/gastown/internal/jev/scrub"
@@ -1386,13 +1385,18 @@ func jevBatteryFromCache(block scorecard.BatteryBlock) dashboard.JevBattery {
 	return b
 }
 
+// defaultMaxUSDPerDay is the daily cap when the patrol config names none. The
+// cap is town-wide: it counts every Jev caller in the usage ledger, not one job
+// alone.
+const defaultMaxUSDPerDay = 1.0
+
 // dashboardJevCap reads the town's daily Jev cap from the daemon's patrol
 // config: max_usd_per_day in the retired dispatch block, the town-wide cap
 // every Jev caller shares. The block is kept raw by the config kernel, so it
-// is decoded here. A block that names no cap takes the dispatch default. A
-// town with no patrol config or dispatch block has no configured cap and reads
-// nil with no error. A config that cannot be read, or a dispatch block that
-// does not unmarshal, is an error, so the summary says the cap is unknown.
+// is decoded here. A block that names no cap takes the default. A town with no
+// patrol config or dispatch block has no configured cap and reads nil with no
+// error. A config that cannot be read, or a dispatch block that does not
+// unmarshal, is an error, so the summary says the cap is unknown.
 func dashboardJevCap(townRoot string) func() (*float64, error) {
 	return func() (*float64, error) {
 		cfg, err := daemon.ReadPatrolConfig(townRoot)
@@ -1413,7 +1417,7 @@ func dashboardJevCap(townRoot string) func() (*float64, error) {
 		}
 		capUSD := block.MaxUSDPerDay
 		if capUSD == 0 {
-			capUSD = dispatch.DefaultMaxUSDPerDay
+			capUSD = defaultMaxUSDPerDay
 		}
 		return &capUSD, nil
 	}

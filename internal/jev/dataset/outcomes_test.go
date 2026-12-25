@@ -9,10 +9,10 @@ import (
 	"github.com/steveyegge/gastown/internal/jev/scorecard"
 )
 
-// outcomeReading is fixtureReading with the dispatch battery's two outcomes
-// declared. The first item carries both outcomes, the second only a
-// ran_over_twenty, so needed_second_round is unreadable there, and the third is
-// unlabeled and has no row.
+// outcomeReading is fixtureReading with the export's two outcomes declared.
+// The first item carries both outcomes, the second only a ran_over_twenty, so
+// needed_second_round is unreadable there, and the third is unlabeled and has
+// no row.
 func outcomeReading() scorecard.Reading {
 	read := fixtureReading()
 	read.Outcomes = []scorecard.Outcome{"ran_over_twenty", "needed_second_round"}
@@ -21,10 +21,10 @@ func outcomeReading() scorecard.Reading {
 	return read
 }
 
-// The dispatch battery's dataset carries its two outcomes after label_source,
-// true, false and empty cells alike, and the dict names both with their source
-// and the twenty-minute threshold.
-func TestDispatchDatasetCarriesTheTwoOutcomeColumns(t *testing.T) {
+// A dataset carries its two declared outcomes after label_source, true, false
+// and empty cells alike, and the dict names both with their source and the
+// twenty-minute threshold.
+func TestDatasetCarriesTheTwoOutcomeColumns(t *testing.T) {
 	t.Parallel()
 	table, err := Build(outcomeReading(), "needs")
 	if err != nil {
@@ -37,10 +37,10 @@ func TestDispatchDatasetCarriesTheTwoOutcomeColumns(t *testing.T) {
 	if got := writeCSV(t, table); got != want {
 		t.Errorf("CSV = %q, want %q", got, want)
 	}
-	dict := string(table.Dict("dispatch", "needs"))
-	// The threshold is the scorecard's own value, so a second copy of the
-	// number in the dict would fail here once OverTwentySecs changed.
-	threshold := fmt.Sprintf("over %d minutes (%d seconds)", scorecard.OverTwentySecs/60, scorecard.OverTwentySecs)
+	dict := string(table.Dict("fixture", "needs"))
+	// The threshold is the export's own value, so a second copy of the number in
+	// the dict would fail here once overTwentySecs changed.
+	threshold := fmt.Sprintf("over %d minutes (%d seconds)", overTwentySecs/60, overTwentySecs)
 	for _, want := range []string{
 		"| ran_over_twenty | boolean |",
 		"| needed_second_round | boolean |",

@@ -15,7 +15,6 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/events"
-	"github.com/steveyegge/gastown/internal/jev/dispatch"
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
@@ -305,7 +304,6 @@ func RealEnv(ctx context.Context, opts RealEnvOptions) (RealTown, error) {
 		HandoffCache:  handoff,
 		EstimateCache: estimates,
 		BdShowCap:     defaultBdShowCap,
-		JevLog:        dispatch.LogPath(town),
 		TownRoot:      town,
 		EraCuts:       readEraCuts(OSEnv(town)),
 	}
