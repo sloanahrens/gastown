@@ -821,6 +821,183 @@ func TestEventsFullExportCarriesTheByteBound(t *testing.T) {
 	}
 }
 
+// TestEventsFullExportStopsAtTheByteBound: a full pass stops after the page
+// whose value bytes reach the bound and reports the export in progress, and
+// the next call continues it from the checkpoint; a first page over the bound
+// is still appended, and a table that ends on the page reaching the bound
+// completes in that call (gt-xcvoz4).
+func TestEventsFullExportStopsAtTheByteBound(t *testing.T) {
+	t.Parallel()
+	id := func(n int) string { return fmt.Sprintf("11111111-1111-1111-1111-11111111111%d", n) }
+	newPass := func(t *testing.T, rowCount, width int) (*Daemon, string, jsonlTableExporter, *int) {
+		t.Helper()
+		d, dir := eventsPageReaderDaemon(t)
+		d.clock = clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC))
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		rows := make([]eventsTestRow, rowCount)
+		values := make(map[string]eventsValues, rowCount)
+		for i := range rows {
+			rows[i] = eventsTestRow{id(i + 1), fmt.Sprintf("2026-10-31 10:00:%02d", i)}
+			values[id(i+1)] = eventsValues{oldValue: strings.Repeat("v", width)}
+		}
+		table := (&eventsTableFake{rows: rows, values: values}).exporter(t, nil)
+		reads := 0
+		return d, dir, func(name string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
+			if name == "events" {
+				reads++
+			}
+			return table(name, q, stage, dataDir, budget)
+		}, &reads
+	}
+
+	t.Run("stops at the bound and continues next call", func(t *testing.T) {
+		t.Parallel()
+		// Seven rows in pages of two: 10-byte pages 1-3 and a 5-byte page 4; a 15-byte bound stops after page 2.
+		d, dir, exportTable, reads := newPass(t, 7, 5)
+		written, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, 15, exportTable)
+		if written != 4 || !errors.Is(err, errEventsExportPartial) {
+			t.Fatalf("first call = %d rows, %v; want 4 rows and errEventsExportPartial", written, err)
+		}
+		if *reads != 2 {
+			t.Errorf("first call read %d page(s), want 2", *reads)
+		}
+		if got, want := eventsExportIDs(t, dir), []string{id(1), id(2), id(3), id(4)}; !slices.Equal(got, want) {
+			t.Errorf("export after the stop holds %v, want %v", got, want)
+		}
+		written, err = d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, 15, exportTable)
+		if written != 7 || err != nil {
+			t.Fatalf("second call = %d rows, %v; want 7 rows and no error", written, err)
+		}
+		if *reads != 4 {
+			t.Errorf("the pass read %d page(s), want 4", *reads)
+		}
+		if got, want := eventsExportIDs(t, dir), []string{id(1), id(2), id(3), id(4), id(5), id(6), id(7)}; !slices.Equal(got, want) {
+			t.Errorf("export after the second call holds %v, want %v", got, want)
+		}
+	})
+
+	t.Run("a first page larger than the bound is still appended", func(t *testing.T) {
+		t.Parallel()
+		// Pages of 200 value bytes against a 50-byte bound: the first page is appended and the call stops.
+		d, dir, exportTable, reads := newPass(t, 4, 100)
+		written, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, 50, exportTable)
+		if written != 2 || !errors.Is(err, errEventsExportPartial) {
+			t.Fatalf("call = %d rows, %v; want 2 rows and errEventsExportPartial", written, err)
+		}
+		if *reads != 1 {
+			t.Errorf("the call read %d page(s), want 1", *reads)
+		}
+		if got, want := eventsExportIDs(t, dir), []string{id(1), id(2)}; !slices.Equal(got, want) {
+			t.Errorf("export holds %v, want %v", got, want)
+		}
+	})
+
+	t.Run("a table ending on the page reaching the bound completes", func(t *testing.T) {
+		t.Parallel()
+		// Pages of 10 and 5 value bytes: the 15-byte bound is reached on the last, short page.
+		d, dir, exportTable, reads := newPass(t, 3, 5)
+		written, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, 15, exportTable)
+		if written != 3 || err != nil {
+			t.Fatalf("call = %d rows, %v; want 3 rows and no error", written, err)
+		}
+		if *reads != 2 {
+			t.Errorf("the call read %d page(s), want 2", *reads)
+		}
+	})
+
+	t.Run("a full-size last page reaching the bound completes", func(t *testing.T) {
+		t.Parallel()
+		// Four rows in pages of two, each page 10 value bytes: the 20-byte bound is reached on the full-size last page.
+		d, dir, exportTable, reads := newPass(t, 4, 5)
+		written, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, 20, exportTable)
+		if written != 4 || err != nil {
+			t.Fatalf("call = %d rows, %v; want 4 rows and no error", written, err)
+		}
+		if *reads != 2 {
+			t.Errorf("the call read %d page(s), want 2", *reads)
+		}
+	})
+}
+
+// TestExportAllEventsAtTheByteBound: through exportAllEventsToJsonlWith, the
+// cycle's value bound completes a pass whose full-size last page reaches it and
+// leaves the state in progress when one more row follows (gt-xcvoz4).
+func TestExportAllEventsAtTheByteBound(t *testing.T) {
+	t.Parallel()
+	base := time.Date(2026, 10, 31, 10, 0, 0, 0, time.UTC)
+	stamp := func(sec int) string { return base.Add(time.Duration(sec) * time.Second).Format("2006-01-02 15:04:05") }
+	uuid := func(i int) string { return fmt.Sprintf("00000000-0000-0000-0000-%012d", i) }
+	for _, tc := range []struct {
+		name     string
+		rowCount int
+		wantFull bool
+	}{
+		{"a full-size last page reaching the bound completes", eventsFullPageRows, true},
+		{"one row more stays in progress", eventsFullPageRows + 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			rows := make([]eventsTestRow, tc.rowCount)
+			for i := range rows {
+				rows[i] = eventsTestRow{uuid(i), stamp(i)}
+			}
+			d, dir := eventsPageReaderDaemon(t)
+			d.clock = clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 16, 0, 0, 0, time.UTC))
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			table := (&eventsTableFake{rows: rows}).exporter(t, nil)
+			exportTable := func(name string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
+				n, err := table(name, q, stage, dataDir, budget)
+				if err != nil || name != eventsSizesTable {
+					return n, err
+				}
+				path := filepath.Join(stage, eventsSizesTable+".jsonl")
+				body, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatalf("reading the fake size read: %v", err)
+				}
+				// One row of 1 GiB reaches the cycle bound; over the statement
+				// bound, it is read alone.
+				if !strings.Contains(string(body), `"value_bytes":0`) {
+					t.Fatalf("the fake size read holds no zero row")
+				}
+				body = []byte(strings.Replace(string(body), `"value_bytes":0`, `"value_bytes":1073741824`, 1))
+				if err := os.WriteFile(path, body, 0644); err != nil {
+					t.Fatalf("rewriting the fake size read: %v", err)
+				}
+				return n, nil
+			}
+
+			n, err := d.exportAllEventsToJsonlWith(osEventsExportOps(), "gt", dir, "/data", time.Minute, exportTable)
+			state, stateErr := readEventsExportState(dir)
+			if stateErr != nil {
+				t.Fatalf("reading the state: %v", stateErr)
+			}
+			if state.Rows != eventsFullPageRows {
+				t.Errorf("state.Rows = %d, want the %d rows of the first page", state.Rows, eventsFullPageRows)
+			}
+			if tc.wantFull {
+				if err != nil || n != tc.rowCount {
+					t.Fatalf("export = %d rows, %v; want %d rows and no error", n, err, tc.rowCount)
+				}
+				if state.FullExportedAt.IsZero() {
+					t.Errorf("state = %+v, want FullExportedAt set", state)
+				}
+				return
+			}
+			if !errors.Is(err, errEventsExportPartial) {
+				t.Fatalf("export = %d rows, %v; want errEventsExportPartial", n, err)
+			}
+			if !state.FullExportedAt.IsZero() {
+				t.Errorf("state.FullExportedAt = %v, want zero for an export in progress", state.FullExportedAt)
+			}
+		})
+	}
+}
+
 // TestExportEventsFullPaged: the full export reads the table page by page into
 // dir's shards, and every page is charged to the one budget (gt-zchz8m).
 func TestExportEventsFullPaged(t *testing.T) {
