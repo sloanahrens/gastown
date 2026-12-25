@@ -144,7 +144,8 @@ func TestIntegrationRedGreenClosesPassed(t *testing.T) {
 	}{
 		{"pass closes one; skip, other package and no-test close nothing", false,
 			"landed-test: PASS pkgA TestOne\nlanded-test: SKIP pkgB TestTwo\nlanded-test: PASS pkgC TestOne\n", nil, "", []string{"pkgA TestOne:true"}, ""},
-		{"empty log closes none", false, "", nil, "", nil, ""},
+		{"empty log closes none", false, "", nil, "", nil, "no test outcome"},
+		{"no integration test changed closes none", false, "no integration test changed", nil, "", nil, "no test outcome"},
 		{"nil log", true, "", nil, "", nil, "reading"},
 		{"unreadable log", false, "", errors.New("open log: permission denied"), "", nil, "reading"},
 		{"unparsable log", false, "landed-test: PASS\n", nil, "", nil, "parsing"},
