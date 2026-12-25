@@ -1375,7 +1375,8 @@ const eventValueBackupCap = 8 * 1024
 // A row may carry <key>_bytes, the stored length of a value the query already
 // cut to a prefix; the marker counts from that length, so the dropped bytes are
 // still named. The helper key is removed either way. A helper that is not an
-// integer, or is shorter than its value, is an error.
+// integer, is shorter than its value, or is longer than a value under the limit
+// is an error; a helper whose value key is absent is an error naming that key.
 func capEventRowValues(row json.RawMessage, limit int) (json.RawMessage, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(row, &fields); err != nil {
@@ -1413,6 +1414,8 @@ func capEventValue(fields map[string]json.RawMessage, key string, limit int) (bo
 			return false, fmt.Errorf("%s: %w", helper, err)
 		}
 		switch {
+		case !hasValue:
+			return false, fmt.Errorf("%s: %s is absent", helper, key)
 		case !isString:
 			return false, fmt.Errorf("%s: %s is not a string", helper, key)
 		case n < len(value):
@@ -1433,7 +1436,8 @@ func capEventValue(fields map[string]json.RawMessage, key string, limit int) (bo
 	}
 	marked, err := json.Marshal(value[:cut] + fmt.Sprintf("...[truncated %d bytes in backup; full value in Dolt]", stored-cut))
 	if err != nil {
-		return false, err
+		// Encoding a Go string cannot fail; a failure is a bug in this file.
+		panic("encoding a capped event value: " + err.Error())
 	}
 	fields[key] = marked
 	return true, nil
@@ -1444,8 +1448,8 @@ func capEventValue(fields map[string]json.RawMessage, key string, limit int) (bo
 func parseValueLength(raw json.RawMessage) (int, error) {
 	text := string(raw)
 	if len(raw) > 0 && raw[0] == '"' {
-		if err := json.Unmarshal(raw, &text); err != nil {
-			return 0, err
+		if unquoted, err := strconv.Unquote(text); err == nil {
+			text = unquoted
 		}
 	}
 	if text == "" || strings.Trim(text, "0123456789") != "" {

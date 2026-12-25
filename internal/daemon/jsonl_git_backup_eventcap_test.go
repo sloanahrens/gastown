@@ -93,6 +93,8 @@ func TestCapEventRowValuesRefusesBadHelper(t *testing.T) {
 		{"old_value": long, "old_value_bytes": "100"},
 		{"old_value_bytes": 9000},
 		{"old_value": "short", "old_value_bytes": 9000},
+		{"old_value": 12345, "old_value_bytes": 5},
+		{"old_value": long, "old_value_bytes": strings.Repeat("9", 40)},
 	} {
 		row, err := json.Marshal(fields)
 		if err != nil {
@@ -101,6 +103,27 @@ func TestCapEventRowValuesRefusesBadHelper(t *testing.T) {
 		if _, err := capEventRowValues(row, 8192); err == nil {
 			t.Errorf("old_value_bytes %v: want an error, got none", fields["old_value_bytes"])
 		}
+	}
+}
+
+// A value under the limit with a matching helper keeps its bytes; only the
+// helper key is dropped.
+func TestCapEventRowValuesWithinLimitHelper(t *testing.T) {
+	t.Parallel()
+	for _, helper := range []any{5, "5"} {
+		got := capRow(t, map[string]any{"old_value": "short", "old_value_bytes": helper})
+		if got != `{"old_value":"short"}` {
+			t.Errorf("helper %v: got %s, want the value unchanged and the helper key gone", helper, got)
+		}
+	}
+}
+
+// A helper whose value key is absent is refused, naming the absent key.
+func TestCapEventRowValuesHelperWithoutValue(t *testing.T) {
+	t.Parallel()
+	_, err := capEventRowValues(json.RawMessage(`{"id":"e4","old_value_bytes":9000}`), 8192)
+	if err == nil || !strings.Contains(err.Error(), "old_value is absent") {
+		t.Fatalf("error = %v, want one naming the absent old_value key", err)
 	}
 }
 
