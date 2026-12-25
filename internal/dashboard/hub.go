@@ -102,8 +102,8 @@ type Hub struct {
 	// pollGate holds one slot per poll that is running, so at most
 	// maxParallelPolls run at once (see runPoll).
 	pollGate chan struct{}
-	// pollers is each poller Run started, by its runPoll name; guarded by mu.
-	pollers map[string]bool
+	// pollers is each poller Run started, by its runPoll name and interval; guarded by mu.
+	pollers map[string]time.Duration
 
 	// costProviders builds the Cost panel's provider rows, in order. Nil is the
 	// default list (BuildCostProviders); a test injects its own list here.
@@ -151,7 +151,7 @@ func NewHub(cfg Config) *Hub {
 		listSent: map[string][]byte{},
 		wake:     make(chan struct{}),
 		pollGate: make(chan struct{}, maxParallelPolls),
-		pollers:  map[string]bool{},
+		pollers:  map[string]time.Duration{},
 		alerts:   NewAlerter(cfg.Now),
 		logf:     warnf,
 		after: func(d time.Duration) (<-chan time.Time, func()) {
@@ -180,7 +180,7 @@ func (h *Hub) Run(ctx context.Context) {
 		if fn == nil {
 			return
 		}
-		h.notePoller(fn)
+		h.notePoller(fn, every)
 		wake := h.wakeChan()
 		wg.Add(1)
 		go func() {
@@ -385,11 +385,11 @@ func (h *Hub) recordPoll(name string, waitStart, start, end time.Time) {
 	h.state.Polls = polls
 }
 
-// notePoller records that Run started fn's poller, under its runPoll name.
-func (h *Hub) notePoller(fn func()) {
+// notePoller records that Run started fn's poller at interval every, under its runPoll name.
+func (h *Hub) notePoller(fn func(), every time.Duration) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.pollers[pollName(fn)] = true
+	h.pollers[pollName(fn)] = every
 }
 
 // unreadPolls is the sorted started pollers with no run in polls, nil if none.
@@ -404,6 +404,21 @@ func (h *Hub) unreadPolls(polls map[string]PollTiming) []string {
 	}
 	sort.Strings(unread)
 	return unread
+}
+
+// oldPolls is the sorted started pollers whose last run ended more than twice their interval before start, nil if none.
+// A poll that never ran is not old.
+func (h *Hub) oldPolls(polls map[string]PollTiming, start time.Time) []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var old []string
+	for name, every := range h.pollers {
+		if timing, ran := polls[name]; ran && start.Sub(timing.At) > 2*every {
+			old = append(old, name)
+		}
+	}
+	sort.Strings(old)
+	return old
 }
 
 // pollName is the name a poll is recorded under in State.Polls: the method name
@@ -628,10 +643,11 @@ func stale(at, start time.Time, every time.Duration) bool {
 // carries is old when there is a Summary reader and the table is stale for a
 // request that started at start. A request that waited for a seat read (waited)
 // and answers with SeatsOld logs the one line logSeatsWait writes. It also stamps
-// Unread, and every answerState return goes through it.
+// Unread and Old, and every answerState return goes through it.
 func (h *Hub) answerSeats(st State, start time.Time, waited bool) State {
 	st.SeatsOld = h.cfg.Summary != nil && stale(st.SummaryAt, start, h.cfg.SummaryEvery)
 	st.Unread = h.unreadPolls(st.Polls)
+	st.Old = h.oldPolls(st.Polls, start)
 	if waited && st.SeatsOld {
 		h.logSeatsWait(st.SummaryAt)
 	}
