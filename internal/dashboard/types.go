@@ -65,7 +65,6 @@ const (
 	StateStalled       = "stalled"        // assigned work but no session: nothing is doing it
 	StateReviewNeeded  = "review-needed"  // a live session holding uncommitted or unpushed state
 	StateRecovery      = "recovery"       // idle, but its worktree needs recovery before reuse
-	StateKept          = "kept (jev)"     // finished, and the daemon keeps its seat past its submission
 	StateNeedsHuman    = "needs-human"    // its bead carries the old needs-human label
 	StateNeedsOverseer = "needs-overseer" // its bead is labeled needs-overseer: the overseer acts or vets first
 	StateNeedsOperator = "needs-operator" // its bead is labeled needs-operator: only the operator can settle it
@@ -135,8 +134,7 @@ type Polecat struct {
 	// StateSince is when the seat entered the state State names, for the one
 	// state whose clock is not the hook: a bead submitted for landing entered
 	// queued at its last write, which is the wait the Landings panel ages
-	// (gt-iv7jf). A kept seat entered kept at its submit, the stamp its record
-	// holds (gt-ddg96x). Empty for every other state, whose clock is Slung.
+	// (gt-iv7jf). Empty for every other state, whose clock is Slung.
 	StateSince *time.Time `json:"state_since,omitempty"`
 	// GateSec is the time the seat's bead spent inside its own gate and
 	// WorkingSec the time it counted as work, from the overrun guard's record
@@ -298,11 +296,6 @@ type Summary struct {
 	ReadyWhy string `json:"ready_why,omitempty"`
 	// MainWhy names why the main picture read failed: the first line of its error.
 	MainWhy string `json:"main_why,omitempty"`
-
-	// KeptError names the failed read of the seats the daemon keeps. The seats
-	// still read; they read as they did without that fact, and the page says so
-	// beside the table (gt-ddg96x).
-	KeptError string `json:"kept_error,omitempty"`
 }
 
 // Machine is the host's busyness.

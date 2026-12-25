@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
-	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/dashboard"
 	gtevents "github.com/steveyegge/gastown/internal/events"
 	"github.com/steveyegge/gastown/internal/intent"
@@ -1094,19 +1093,11 @@ func TestDashBeadSummary(t *testing.T) {
 	}
 }
 
-// A pending seat-end record is not read: the daemon writes none now, so a
-// finished seat with a stale record reads as the state its git facts give,
-// never as kept (jev), in the table the dashboard draws (gt-1liriv).
-func TestDashboardPolecatsIgnoresPendingSeatEndRecords(t *testing.T) {
+// A finished seat with no bead reads with no state clock: the table draws it
+// without a since time, from the state its git facts give (gt-1liriv).
+func TestDashboardPolecatsGivesASeatWithNoBeadNoStateClock(t *testing.T) {
 	t.Parallel()
 	town := dashSeatRigTown(t)
-	record := filepath.Join(town, constants.DirRuntime, "sandbox-seat-ends", "gastown", "nux.json")
-	if err := os.MkdirAll(filepath.Dir(record), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(record, []byte(`{"landing":{"BeadID":"gt-1","Submitted":"2026-11-10T09:08:00Z"}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	cache := newDashSeatCache()
 	cache.seatRead = func(_, _, _ string, _ *beads.AgentFields) (*beads.AgentFields, error) {
 		return &beads.AgentFields{CleanupStatus: "has_uncommitted"}, nil
@@ -1122,8 +1113,8 @@ func TestDashboardPolecatsIgnoresPendingSeatEndRecords(t *testing.T) {
 	if len(s.Polecats) != 1 || s.Polecats[0].Name != "nux" {
 		t.Fatalf("polecats = %+v, want the one nux seat", s.Polecats)
 	}
-	if p := s.Polecats[0]; p.State == dashboard.StateKept || p.StateSince != nil {
-		t.Errorf("nux = state %q since %v, want no kept row and no state clock", p.State, p.StateSince)
+	if p := s.Polecats[0]; p.StateSince != nil {
+		t.Errorf("nux = state %q since %v, want no state clock", p.State, p.StateSince)
 	}
 }
 

@@ -431,7 +431,7 @@ func dashStateRank(state string) int {
 		return 4
 	case dashboard.StateGating:
 		return 5
-	case dashboard.StateQueued, dashboard.StateKept:
+	case dashboard.StateQueued:
 		return 6
 	case dashboard.StateParked:
 		return 7
