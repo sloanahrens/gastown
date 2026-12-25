@@ -54,8 +54,11 @@ func unavailableGate(g Gate) bool { return g.Verdict == GateUnavailable }
 func notOKSling(s Sling) bool { return s.Outcome != SlingOK }
 
 // notPassingGate reports a gate that failed or carries a verdict the run never
-// records: only an unavailable gate is missing data rather than a failure.
-func notPassingGate(g Gate) bool { return g.Verdict != GatePass && g.Verdict != GateUnavailable }
+// records: an unavailable gate is missing data and a sandbox gate ran no local
+// gate, so neither counts as a failure.
+func notPassingGate(g Gate) bool {
+	return g.Verdict != GatePass && g.Verdict != GateUnavailable && g.Verdict != GateSandbox
+}
 
 // ciFailures counts the landings that failed CI.
 func ciFailures(r Record) int {

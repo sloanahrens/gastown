@@ -98,3 +98,15 @@ func TestRehearsalCompareZeroWallGates(t *testing.T) {
 		{"zeros beside measured gates", "gate p90: 500 | 500"},
 	})
 }
+
+// TestRehearsalCompareSandboxGates: a sandbox gate ran no local gate, so it
+// counts neither as unavailable nor as not passing.
+func TestRehearsalCompareSandboxGates(t *testing.T) {
+	t.Parallel()
+	before := Record{RunID: "run-before", ChangeSet: "abc123", Gates: gatesOf(GateSandbox, 0, 0)}
+	after := Record{RunID: "run-after", ChangeSet: "def456", Gates: gatesOf(GateSandbox, 0)}
+	assertCompareLines(t, Compare(before, after), []struct{ name, want string }{
+		{"gates unavailable", "gates unavailable: 0 | 0"},
+		{"gates not passing", "gates not passing: 0 | 0"},
+	})
+}

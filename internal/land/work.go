@@ -70,6 +70,12 @@ const (
 	// ReadyNoteMarker opens the notes block gt done writes to say what to land.
 	ReadyNoteMarker = "READY TO LAND"
 
+	// SandboxSeatGate is the Gate line a sandbox seat's READY TO LAND block
+	// carries: the seat ran no local presubmit, only Go parse and format checks.
+	// Rehearsal GateFacts reads this exact line as its own sandbox verdict
+	// rather than an unavailable gate (gt-mffinx).
+	SandboxSeatGate = "sandbox seat: Go parse and format only; presubmit not run"
+
 	// EscalatedEndMarker opens the notes block gt done appends to the work bead
 	// when a seat exits ESCALATED (gt-ntvac). It is the durable run end for that
 	// exit: the seat's done event can be lost with a sandbox seat's town

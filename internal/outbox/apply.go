@@ -299,7 +299,7 @@ func MarkReady(store Store, beadID string, seat Seat, r Result, origin OriginTip
 		Target:    r.Submission.Target,
 		Worker:    seat.Worker,
 		Submitted: r.Submission.SubmittedAt,
-		Gate:      "sandbox seat: Go parse and format only; presubmit not run",
+		Gate:      land.SandboxSeatGate,
 	})
 	if err := ready.MarkReadyToLand(beadID, note); err != nil {
 		return fmt.Errorf("outbox: mark %s ready to land: %w", beadID, err)
