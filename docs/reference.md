@@ -1811,17 +1811,6 @@ caller name plus `-scrubcheck` and honors the daily cap. A capped day is said
 once in the warnings, with its count, when the next day's first capped check
 arrives.
 
-### Collection health (`gt jev health`)
-
-`gt jev health` is the one command that answers whether Jev collected today: it
-judges every battery from the files each one writes, the patrol config and
-`usage.jsonl`. The statuses, thresholds and row fields are in `gt jev health
---help`, and `--json` prints the same rows. The exit status is 1 when an
-enabled battery is not collecting, so a cron or a morning check reads it
-without parsing the table.
-
-The rules are pure functions in `internal/jev/health`, one unit test per status; `gt jev health --help` lists the statuses.
-
 ### Scorecard (`gt jev scorecard`)
 
 `gt jev scorecard --battery <name>` scores a battery's log against the labels
