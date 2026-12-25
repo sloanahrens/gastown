@@ -34,6 +34,11 @@ type jsonlErrWriter struct{ err error }
 
 func (w jsonlErrWriter) Write([]byte) (int, error) { return 0, w.err }
 
+// jsonlPrefix returns a clean JSON line of n bytes ending in a newline.
+func jsonlPrefix(n int) string {
+	return `{"pad":"` + strings.Repeat("a", n-11) + `"}` + "\n"
+}
+
 func gzipBytes(t *testing.T, data []byte) []byte {
 	t.Helper()
 	var buf bytes.Buffer
@@ -142,21 +147,58 @@ func TestJudgeWhy(t *testing.T) {
 	}
 }
 
-// TestFilterJSONLLinesChunks: several chunks keep clean lines in order with a
-// marker in place of a flagged one.
-func TestFilterJSONLLinesChunks(t *testing.T) {
+// TestFilterJSONLLinesLineByLine: whole lines keep in order with a marker in
+// place of each flagged or non-JSON line, and a blank line is kept.
+func TestFilterJSONLLinesLineByLine(t *testing.T) {
 	t.Parallel()
 	clean := `{"k":"a"}` + "\n"
-	clean6 := strings.Repeat(clean, 6)
-	in := clean6 + `{"note":"` + flaggedToken + `"}` + "\n" + clean6
-	want := clean6 + `{"backup_omitted_line":7,"rules":"value:shape"}` + "\n" + clean6
+	token := `{"note":"` + flaggedToken + `"}` + "\n"
+	in := clean + token + `{"theme":"dark"}` + "\n" + "\n" + "api_key: hunter2\n" + "the build ran\n"
+	want := clean + `{"backup_omitted_line":2,"rules":"value:shape"}` + "\n" +
+		`{"theme":"dark"}` + "\n" + "\n" +
+		`{"backup_omitted_line":5,"rules":"yaml"}` + "\n" +
+		`{"backup_omitted_line":6,"rules":"not a JSON line"}` + "\n"
 	var out bytes.Buffer
-	left, total, rules, err := filterJSONLLines(strings.NewReader(in), &out, 40)
+	left, total, rules, err := filterJSONLLines(strings.NewReader(in), &out, 64)
 	if err != nil {
 		t.Fatalf("filterJSONLLines: %v", err)
 	}
-	if out.String() != want || left != 1 || total != 13 || !slices.Equal(rules, []string{"value:shape"}) {
-		t.Errorf("output %q, left %d, total %d, rules %v; want %q, 1, 13, [value:shape]", out.String(), left, total, rules, want)
+	wantRules := []string{"not a JSON line", "value:shape", "yaml"}
+	if out.String() != want || left != 3 || total != 6 || !slices.Equal(rules, wantRules) {
+		t.Errorf("output %q, left %d, total %d, rules %v; want %q, 3, 6, %v", out.String(), left, total, rules, want, wantRules)
+	}
+}
+
+// TestFilterJSONLLinesLineEdge: a token line crossing the buffer edge at byte
+// bound, or starting at bound-1, is judged whole and left out; the two lines of
+// a YAML block scalar are both left out.
+func TestFilterJSONLLinesLineEdge(t *testing.T) {
+	t.Parallel()
+	tokenLine := `{"note":"` + flaggedToken + `"}` + "\n"
+	tokenMarker := `{"backup_omitted_line":2,"rules":"value:shape"}` + "\n"
+	notJSON1 := `{"backup_omitted_line":1,"rules":"not a JSON line"}` + "\n"
+	notJSON2 := `{"backup_omitted_line":2,"rules":"not a JSON line"}` + "\n"
+	cases := []struct {
+		label, in, want    string
+		bound, left, total int
+		rules              []string
+	}{
+		{"token straddles bound", jsonlPrefix(21) + tokenLine, jsonlPrefix(21) + tokenMarker, 40, 1, 2, []string{"value:shape"}},
+		{"token starts on bound minus 1", jsonlPrefix(30) + tokenLine, jsonlPrefix(30) + tokenMarker, 40, 1, 2, []string{"value:shape"}},
+		{"yaml block scalar lines", "password: |\n  hunter2\n", notJSON1 + notJSON2, 64, 2, 2, []string{"not a JSON line"}},
+	}
+	for _, c := range cases {
+		t.Run(c.label, func(t *testing.T) {
+			t.Parallel()
+			var out bytes.Buffer
+			left, total, rules, err := filterJSONLLines(strings.NewReader(c.in), &out, c.bound)
+			if err != nil {
+				t.Fatalf("filterJSONLLines: %v", err)
+			}
+			if out.String() != c.want || left != c.left || total != c.total || !slices.Equal(rules, c.rules) {
+				t.Errorf("output %q, left %d, total %d, rules %v; want %q, %d, %d, %v", out.String(), left, total, rules, c.want, c.left, c.total, c.rules)
+			}
+		})
 	}
 }
 
@@ -187,25 +229,8 @@ func TestFilterJSONLLinesOverBound(t *testing.T) {
 	}
 }
 
-// TestFilterJSONLLinesChunkFailsWholeContent: a chunk holding a credential only
-// across lines is left out whole, each line marked and counted.
-func TestFilterJSONLLinesChunkFailsWholeContent(t *testing.T) {
-	t.Parallel()
-	clean1 := `{"k":"a"}` + "\n"
-	clean2 := `{"k":"b"}` + "\n"
-	var out bytes.Buffer
-	left, total, rules, err := filterJSONLLines(strings.NewReader(clean1+clean2+"password: |\n  hunter2\n"), &out, 22)
-	if err != nil {
-		t.Fatalf("filterJSONLLines: %v", err)
-	}
-	want := clean1 + clean2 + `{"backup_omitted_line":3,"rules":"yaml"}` + "\n" + `{"backup_omitted_line":4,"rules":"yaml"}` + "\n"
-	if out.String() != want || left != 2 || total != 4 || !slices.Equal(rules, []string{"yaml"}) {
-		t.Errorf("output %q, left %d, total %d, rules %v; want %q, 2, 4, [yaml]", out.String(), left, total, rules, want)
-	}
-}
-
 // TestFilterJSONLLinesErrors: read, write and bound errors come back; a filter
-// error omits the file whole in memory.
+// error keeps no bytes in memory.
 func TestFilterJSONLLinesErrors(t *testing.T) {
 	t.Parallel()
 	fail := errors.New("the jsonl side failed")
@@ -216,14 +241,14 @@ func TestFilterJSONLLinesErrors(t *testing.T) {
 	if _, _, _, err := filterJSONLLines(strings.NewReader(`{"k":"a"}`+"\n"), jsonlErrWriter{fail}, 64); !errors.Is(err, fail) {
 		t.Errorf("writer error = %v, want %v", err, fail)
 	}
-	if _, _, _, err := filterJSONLLines(strings.NewReader(strings.Repeat(`{"k":"a"}`+"\n", 2)), jsonlErrWriter{fail}, 10); !errors.Is(err, fail) {
-		t.Errorf("mid-stream writer error = %v, want %v", err, fail)
-	}
 	if _, _, _, err := filterJSONLLines(strings.NewReader(""), io.Discard, 0); err == nil || !strings.Contains(err.Error(), "bound") {
 		t.Errorf("zero bound error = %v, want it to name the bound", err)
 	}
 	if kept, left, total, ok := keptJSONLLines(jsonlErrReader{fail}, 64); ok || kept != nil || left != 0 || total != 0 {
 		t.Errorf("keptJSONLLines on a failing reader = %q, %d, %d, %v; want omitted whole", kept, left, total, ok)
+	}
+	if kept, _, _, ok := keptJSONLLines(strings.NewReader(`{"k":"a"}`+"\n"), 0); ok || kept != nil {
+		t.Errorf("keptJSONLLines with a zero bound = %q, %v; want omitted whole", kept, ok)
 	}
 	if kept, left, total, ok := keptJSONLLines(strings.NewReader(`{"k":"a"}`+"\n"), 64); ok || kept != nil || left != 0 || total != 1 {
 		t.Errorf("keptJSONLLines with no drop = %q, %d, %d, %v; want omitted whole", kept, left, total, ok)

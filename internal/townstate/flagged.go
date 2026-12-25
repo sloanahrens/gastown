@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"compress/gzip"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -129,22 +130,13 @@ func credentialWhy(data []byte) (guard.Result, string) {
 	return guard.FailErr(errors.New("the content holds a credential")), strings.Join(rules[:min(len(rules), 3)], ", ")
 }
 
-// jsonlChunkLine is one line of a chunk: its 1-based number and joined rule
-// classes, or empty when the line itself passed.
-type jsonlChunkLine struct {
-	num    int
-	reason string
-}
-
-// jsonlMarker is the marker line a backup writes in place of a dropped .jsonl
-// line; rule classes and chunk reasons hold letters, spaces, commas and colons,
-// so %q is valid JSON.
+// jsonlMarker is the marker line a backup writes in place of a dropped .jsonl line.
 func jsonlMarker(num int, rules string) []byte {
 	return fmt.Appendf(nil, "{\"backup_omitted_line\":%d,\"rules\":%q}\n", num, rules)
 }
 
-// readJSONLLine reads one line, holding at most bound bytes and dropping a line
-// over bound's bytes as they arrive; io.EOF ends after any final line.
+// readJSONLLine reads one line holding at most bound bytes; a longer line is
+// consumed to its newline and reported over without holding it.
 func readJSONLLine(br *bufio.Reader, bound int) (line []byte, over bool, err error) {
 	for {
 		frag, rerr := br.ReadSlice('\n')
@@ -155,70 +147,34 @@ func readJSONLLine(br *bufio.Reader, bound int) (line []byte, over bool, err err
 				line = append(line, frag...)
 			}
 		}
-		if rerr == nil || (errors.Is(rerr, io.EOF) && (over || len(line) > 0)) {
+		switch {
+		case rerr == nil:
 			return line, over, nil
-		}
-		if errors.Is(rerr, bufio.ErrBufferFull) {
+		case errors.Is(rerr, bufio.ErrBufferFull):
 			continue
-		}
-		if errors.Is(rerr, io.EOF) {
+		case errors.Is(rerr, io.EOF) && (over || len(line) > 0):
+			return line, over, nil
+		case errors.Is(rerr, io.EOF):
 			return nil, false, io.EOF
+		default:
+			return nil, false, rerr
 		}
-		return nil, false, rerr
 	}
 }
 
-// filterJSONLLines filters a .jsonl stream into w one chunk of at most bound
-// bytes of whole lines at a time. A chunk failing judgeWhy, and a line over
-// bound, are left out and counted, each line replaced by its marker. left and
-// total count lines left out and read; rules are the sorted distinct classes
-// left out; a read or write error is returned; bound must be positive.
+// filterJSONLLines filters a .jsonl stream into w one whole line at a time,
+// holding at most bound bytes. A line is kept only when it is blank or one
+// complete JSON value and jsonlLineRules finds nothing; any other line is left
+// out with its rule classes, or "not a JSON line" when there are none, and a
+// line over bound is left out as "over the bound". left and total count lines
+// left out and read; rules are the sorted distinct classes; a read or write
+// error is returned; bound must be positive.
 func filterJSONLLines(r io.Reader, w io.Writer, bound int) (left, total int, rules []string, err error) {
 	if bound <= 0 {
 		return 0, 0, nil, fmt.Errorf("townstate: jsonl filter bound %d is not positive", bound)
 	}
 	br := bufio.NewReaderSize(r, max(16, min(bound, 32<<10)))
-	var chunk []byte
-	var lines []jsonlChunkLine
-	var chunkIn int
-	var werr error
-	flush := func() {
-		if werr != nil || len(lines) == 0 {
-			return
-		}
-		res, why := judgeWhy(chunk)
-		out := chunk
-		if !res.IsPass() {
-			out = out[:0]
-			for _, cl := range lines {
-				reason := cl.reason
-				if reason == "" {
-					reason = why
-				}
-				out = append(out, jsonlMarker(cl.num, reason)...)
-			}
-		}
-		if _, err := w.Write(out); err != nil {
-			werr = err
-			return
-		}
-		for _, cl := range lines {
-			if res.IsPass() && cl.reason == "" {
-				continue
-			}
-			left++
-			reason := cl.reason
-			if reason == "" {
-				reason = why
-			}
-			rules = append(rules, strings.Split(reason, ", ")...)
-		}
-		chunk, lines, chunkIn = chunk[:0], lines[:0], 0
-	}
 	for {
-		if werr != nil {
-			break
-		}
 		line, over, rerr := readJSONLLine(br, bound)
 		if errors.Is(rerr, io.EOF) {
 			break
@@ -227,36 +183,35 @@ func filterJSONLLines(r io.Reader, w io.Writer, bound int) (left, total int, rul
 			return left, total, nil, rerr
 		}
 		total++
+		var reason string
 		if over {
-			flush()
-			lines = append(lines, jsonlChunkLine{num: total, reason: "over the bound"})
-			chunk = append(chunk, jsonlMarker(total, "over the bound")...)
-			chunkIn = bound
-			continue
+			reason = "over the bound"
+		} else {
+			rs := jsonlLineRules(line)
+			if len(rs) > 0 {
+				reason = strings.Join(rs, ", ")
+			} else if len(bytes.TrimSpace(line)) == 0 || json.Valid(line) {
+				if _, err := w.Write(line); err != nil {
+					return left, total, nil, err
+				}
+				continue
+			} else {
+				reason = "not a JSON line"
+			}
 		}
-		reason := strings.Join(jsonlLineRules(line), ", ")
-		out := line
-		if reason != "" {
-			out = jsonlMarker(total, reason)
+		left++
+		rules = append(rules, strings.Split(reason, ", ")...)
+		if _, err := w.Write(jsonlMarker(total, reason)); err != nil {
+			return left, total, nil, err
 		}
-		if chunkIn > 0 && chunkIn+len(line) > bound {
-			flush()
-		}
-		lines = append(lines, jsonlChunkLine{num: total, reason: reason})
-		chunk = append(chunk, out...)
-		chunkIn += len(line)
-	}
-	flush()
-	if werr != nil {
-		return left, total, nil, werr
 	}
 	slices.Sort(rules)
 	return left, total, slices.Compact(rules), nil
 }
 
 // keptJSONLLines filters a .jsonl stream into memory for a backup: kept are the
-// bytes to write, left and total are the counts left out and read, and ok false
-// omits the file whole (no drop, no clean line, or a filter error).
+// bytes to write, left and total count left out and read, and ok is false to
+// omit the file whole (no drop, no clean line, or a filter error).
 func keptJSONLLines(r io.Reader, bound int) (kept []byte, left, total int, ok bool) {
 	var buf bytes.Buffer
 	left, total, _, err := filterJSONLLines(r, &buf, bound)
