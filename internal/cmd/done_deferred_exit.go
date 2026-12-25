@@ -3,6 +3,7 @@ package cmd
 import (
 	"io"
 	"path/filepath"
+	"strings"
 
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/done"
@@ -43,13 +44,18 @@ func (v *beadVerbs) writeEscalatedExitOutboxResult(seat *seatOutbox, escalation 
 
 // escalatedExitRequest is the request raised for a seat that exited ESCALATED
 // without gt escalate: high severity, then the findings the seat met, one per
-// line. It is built with escalationRequestText, as gt escalate builds its own.
+// line, under a "Findings:" heading that is added only when a finding follows
+// it. It is built with escalationRequestText, as gt escalate builds its own.
 func escalatedExitRequest(findings []string) string {
-	text := escalationRequestText("The seat exited ESCALATED without gt escalate, so it asked for a human and raised no escalation of its own.", config.SeverityHigh, "") + "\nFindings:"
+	text := escalationRequestText("The seat exited ESCALATED without gt escalate, so it asked for a human and raised no escalation of its own.", config.SeverityHigh, "")
+	var lines []string
 	for _, finding := range findings {
 		if clean := sanitizeDoneFinding(finding); clean != "" {
-			text += "\n- " + clean
+			lines = append(lines, "- "+clean)
 		}
+	}
+	if len(lines) > 0 {
+		text += "\nFindings:\n" + strings.Join(lines, "\n")
 	}
 	return text
 }

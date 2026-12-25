@@ -321,10 +321,16 @@ func refuseUncommittedSeatWork(g doneSeatGit) error {
 }
 
 // fileModeSeatError returns err for a non-escalated exit; on an ESCALATED exit
-// it warns and returns nil, so a failed finding write never stops the exit.
-func fileModeSeatError(warn io.Writer, status string, err error) error {
+// it warns that the escalation is not recorded in the outbox, naming the
+// --finding values only when some were given, and returns nil, so a failed
+// write never stops the exit.
+func fileModeSeatError(warn io.Writer, status string, findings []string, err error) error {
 	if status == ExitEscalated {
-		fmt.Fprintf(warn, "gt done: the --finding values are not recorded in the outbox: %v\n", err)
+		if len(findings) > 0 {
+			fmt.Fprintf(warn, "gt done: the escalation and the --finding values are not recorded in the outbox: %v\n", err)
+		} else {
+			fmt.Fprintf(warn, "gt done: the escalation is not recorded in the outbox: %v\n", err)
+		}
 		return nil
 	}
 	return fmt.Errorf("cannot submit: %w", err)
@@ -358,18 +364,18 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 	}
 	root, err := taskfile.FindSeatRoot(cwd)
 	if err != nil {
-		return false, fileModeSeatError(warn, s, err)
+		return false, fileModeSeatError(warn, s, findings, err)
 	}
 	if root == "" {
 		return false, nil
 	}
 	data, err := os.ReadFile(filepath.Join(root, taskfile.SeatTaskDir, seatTaskFile))
 	if err != nil {
-		return false, fileModeSeatError(warn, s, fmt.Errorf("reading the seat's task file: %w", err))
+		return false, fileModeSeatError(warn, s, findings, fmt.Errorf("reading the seat's task file: %w", err))
 	}
 	beadID, err := taskBeadID(string(data))
 	if err != nil {
-		return false, fileModeSeatError(warn, s, err)
+		return false, fileModeSeatError(warn, s, findings, err)
 	}
 	// An ESCALATED exit writes the escalation request and any findings to the
 	// outbox and stays unhandled so the escalated path still runs. Once the

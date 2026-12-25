@@ -228,6 +228,9 @@ type doneFileSeatCase struct {
 	// push leaves the deferred result, so its bytes are read rather than
 	// compared with the earlier ones.
 	wantDeferred bool
+	// wantEscalation asserts an unhandled exit wrote a deferred result.json
+	// holding an escalation and no submission; checked before the left-alone branch.
+	wantEscalation bool
 	// wantTicked, when set, is the ticked_boxes the written submission must hold.
 	wantTicked []int
 	// taskText replaces the seat's TASK.md; wantBranch overrides the submitted
@@ -300,7 +303,7 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 		"an unreadable marker errors before the push":       {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "badmarker", wantText: "marker"},
 		"an empty marker leaves the dolt path":              {status: ExitCompleted, git: okGit, wantHandled: false},
 		"a deferred exit is handled by the file-mode seat":  {marker: taskfile.ModeFiles, status: ExitDeferred, git: okGit, wantHandled: true, wantPush: 0, wantStripSet: true},
-		"an escalated exit leaves the dolt path":            {marker: taskfile.ModeFiles, status: ExitEscalated, git: okGit, wantHandled: false},
+		"an escalated exit leaves the dolt path":            {marker: taskfile.ModeFiles, status: ExitEscalated, git: okGit, wantHandled: false, wantEscalation: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -366,6 +369,16 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 				}
 				if got.Status != outbox.StatusDeferred || got.Submission != nil || got.Escalation == nil || !strings.Contains(got.Escalation.Text, tc.git.pushErr.Error()) || (tc.wantErr != nil && !strings.Contains(got.Escalation.Text, tc.wantErr.Error())) {
 					t.Errorf("the deferred result = %+v, want deferred with no submission and an escalation naming %q and %v", got, tc.git.pushErr.Error(), tc.wantErr)
+				}
+				return
+			}
+			if tc.wantEscalation {
+				got, verr := outbox.Validate(raw, nil, doneFileSeatBead)
+				if verr != nil {
+					t.Fatalf("the escalated exit's result.json does not validate: %v", verr)
+				}
+				if got.Status != outbox.StatusDeferred || got.Submission != nil || got.Escalation == nil {
+					t.Errorf("the escalated exit's result = %+v, want deferred with an escalation and no submission", got)
 				}
 				return
 			}

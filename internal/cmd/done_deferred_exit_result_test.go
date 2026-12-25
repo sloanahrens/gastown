@@ -271,9 +271,11 @@ func TestFileModeEscalatedWritesTheEscalation(t *testing.T) {
 		wantText     string
 		wantTicks    []int
 		wantWarn     string
+		wantWarnNot  string
 		wantResult   bool
 		refused      bool
 		noFindings   bool
+		missingTask  bool
 		lockDir      bool
 	}{
 		"no result.json starts a deferred one with the escalation": {
@@ -313,14 +315,23 @@ func TestFileModeEscalatedWritesTheEscalation(t *testing.T) {
 			marker: taskfile.ModeFiles, noFindings: true, lockDir: true,
 			wantWarn: "the escalation is not recorded in the outbox",
 		},
+		"no --finding with a missing task file warns the escalation is not recorded": {
+			marker: taskfile.ModeFiles, noFindings: true, missingTask: true,
+			wantWarn: "the escalation is not recorded in the outbox", wantWarnNot: "--finding",
+		},
 		"no --finding over a dolt-mode seat writes no result.json": {marker: "dolt", noFindings: true},
 		"a dolt-mode seat writes no result.json":                   {marker: "dolt"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			root, worktree := newDoneFileSeat(t, tc.marker)
+			if tc.missingTask {
+				if err := os.Remove(filepath.Join(root, taskfile.SeatTaskDir, seatTaskFile)); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if tc.lockDir {
-				if err := os.MkdirAll(filepath.Join(root, outbox.Dir, "..", outboxLockFile), 0o755); err != nil {
+				if err := os.MkdirAll(filepath.Join(filepath.Dir(filepath.Join(root, outbox.Dir)), outboxLockFile), 0o755); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -342,6 +353,9 @@ func TestFileModeEscalatedWritesTheEscalation(t *testing.T) {
 			}
 			if tc.wantWarn != "" && !strings.Contains(warn.String(), tc.wantWarn) {
 				t.Errorf("warnings = %q, want them naming %q", warn.String(), tc.wantWarn)
+			}
+			if tc.wantWarnNot != "" && strings.Contains(warn.String(), tc.wantWarnNot) {
+				t.Errorf("warnings = %q, want them not naming %q", warn.String(), tc.wantWarnNot)
 			}
 			if tc.refused {
 				if !strings.Contains(warn.String(), "the --finding values are not recorded in the outbox") {
@@ -380,6 +394,13 @@ func TestFileModeEscalatedWritesTheEscalation(t *testing.T) {
 				if !strings.Contains(got.Escalation.Text, part) {
 					t.Errorf("escalation = %q, want it to hold %q", got.Escalation.Text, part)
 				}
+			}
+			if tc.noFindings {
+				if strings.Contains(got.Escalation.Text, "Findings:") {
+					t.Errorf("escalation = %q, want no Findings: heading with no --finding", got.Escalation.Text)
+				}
+			} else if !strings.Contains(got.Escalation.Text, "Findings:") {
+				t.Errorf("escalation = %q, want a Findings: heading before the findings", got.Escalation.Text)
 			}
 		})
 	}
