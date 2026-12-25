@@ -104,7 +104,8 @@ const (
 // refused save. Before the sandbox is removed (step 2a) the worktree is read
 // again: one dirty since the save is saved once more, a refused re-save counts
 // toward the same cap, and a worktree that cannot be read counts there too: at
-// the cap the seat is parked with the late check named in the note.
+// the cap the seat is parked with the late check named in the note. Whether that
+// check runs is decided by overrunSandboxRecordState.
 //
 // submittedNow is read before step 1 and before step 4: a seat that has
 // submitted (gt done running, or gt:ready-to-land) is not stopped, and a bead
@@ -358,7 +359,11 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 		// that cannot read the worktree is refused like a save, toward the same
 		// cap. A seat with no resolvable worktree is refused too, not read as
 		// clean: its work cannot be seen, so the sandbox that may hold it stays.
-		if s.saveWork != nil {
+		// overrunSandboxRecordState decides whether this check runs.
+		if s.saveWork != nil && d.overrunSandboxRecordState(seat) == overrunRecordGone {
+			// Step 2a runs only after the save step, so the save stands.
+			d.logger.Printf("overrun_guard: stop %s on %s: the sandbox record is gone and the save stands; the state after the save was NOT read; skipping the late check", who, st.Bead)
+		} else if s.saveWork != nil {
 			dirty, err := d.overrunWorktreeDirty(seat)
 			if err != nil {
 				st.SaveFailures++
@@ -1463,6 +1468,46 @@ func (d *Daemon) overrunWorktreeDirty(seat overrunSeat) (bool, error) {
 	return !status.Clean, nil
 }
 
+// overrunRecordState is what the stop knows of a seat's sandbox record. The
+// zero value is overrunRecordUnknown, so a lookup or read that did not answer
+// keeps the late check.
+type overrunRecordState int
+
+const (
+	overrunRecordUnknown overrunRecordState = iota
+	// overrunRecordGone: the seat is a sandbox seat with no record, so an earlier
+	// pass removed its sandbox.
+	overrunRecordGone
+	overrunRecordPresent
+)
+
+// overrunSandboxRecordState reports whether the seat's sandbox record is gone.
+// Only overrunRecordGone lets step 2a skip the late check: a failed lookup or
+// read, a seat that is not openshell and an unnamed session are unknown, and a
+// seat no record names or whose record reads absent is gone.
+func (d *Daemon) overrunSandboxRecordState(seat overrunSeat) overrunRecordState {
+	if _, sandboxed, err := (&patrolScanHost{d: d}).openshellSeat(seat.Rig, seat.Polecat); err != nil || !sandboxed {
+		return overrunRecordUnknown
+	}
+	sb, err := d.overrunSandboxSession(seat)
+	switch {
+	case err != nil, sb.Unnamed:
+		return overrunRecordUnknown
+	case sb.NoRecord:
+		return overrunRecordGone
+	case sb.Read:
+		return overrunRecordPresent
+	}
+	_, present, err := d.readSandboxRecordFor(d.config.TownRoot, sb.Session)
+	switch {
+	case err != nil:
+		return overrunRecordUnknown
+	case !present:
+		return overrunRecordGone
+	}
+	return overrunRecordPresent
+}
+
 // overrunTipAddsNothing reports whether tip adds no patch origin lacks: its
 // commits are already in the commit origin holds now for the branch, or in the
 // commit origin holds now for its default branch. Both come from ls-remote, so
@@ -2249,6 +2294,10 @@ type overrunSandbox struct {
 	Record session.SandboxRecord
 	// Read reports that Record holds the record the lookup read.
 	Read bool
+	// NoRecord: the scan of an unlisted rig found no record naming the seat.
+	NoRecord bool
+	// Unnamed: a listed rig's session name is not a sandbox record name.
+	Unnamed bool
 }
 
 // readSandboxRecordFor is the sandbox record read of the stop: every record the
@@ -2278,7 +2327,7 @@ func (d *Daemon) overrunSandboxSession(seat overrunSeat) (overrunSandbox, error)
 	name := session.PolecatSessionName(reg.PrefixForRig(seat.Rig), seat.Polecat)
 	if !session.ValidSandboxSessionName(name) {
 		d.logger.Printf("overrun_guard: WARNING: sandbox of %s: session name %q is not a sandbox record name, so the sandbox step is skipped", seat.Polecat, name)
-		return overrunSandbox{}, nil
+		return overrunSandbox{Unnamed: true}, nil
 	}
 	return overrunSandbox{Session: name}, nil
 }
@@ -2324,7 +2373,7 @@ func (d *Daemon) overrunScanSandboxSession(seat overrunSeat) (overrunSandbox, er
 	switch len(found) {
 	case 0:
 		d.logger.Printf("overrun_guard: WARNING: sandbox of %s: rig %s has no beads prefix in the registry and no sandbox record names it; nothing removed (set the prefix in mayor/rigs.json if this seat ran in a sandbox)", seat.Polecat, seat.Rig)
-		return overrunSandbox{}, nil
+		return overrunSandbox{NoRecord: true}, nil
 	case 1:
 		return overrunSandbox{Session: found[0], Record: foundRec, Read: true}, nil
 	default:
