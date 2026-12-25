@@ -350,6 +350,45 @@ func TestFilterJSONLLinesKeptOutputPassesWhole(t *testing.T) {
 	}
 }
 
+// TestCheckJSONL: a .jsonl stream judged under a small bound is Pass when every
+// line is blank or one clean JSON value, Fail when a line holds a token, and
+// Unknown when the reader fails.
+func TestCheckJSONL(t *testing.T) {
+	t.Parallel()
+	clean := `{"k":"a"}` + "\n" + `{"n":1}` + "\n"
+	cases := []struct {
+		label string
+		in    io.Reader
+		want  string // "pass", "fail" or "unknown"
+	}{
+		{"clean stream", strings.NewReader(clean), "pass"},
+		{"token line", strings.NewReader(clean + `{"note":"` + flaggedToken + `"}` + "\n"), "fail"},
+		{"failing reader", refuseReader{}, "unknown"},
+	}
+	for _, c := range cases {
+		t.Run(c.label, func(t *testing.T) {
+			t.Parallel()
+			res := CheckJSONL(c.in, 64)
+			got := "unknown"
+			switch {
+			case res.IsPass():
+				got = "pass"
+			case res.IsFail():
+				got = "fail"
+			}
+			if got != c.want {
+				t.Fatalf("CheckJSONL(%s) = %v, want %s", c.label, res, c.want)
+			}
+			if res.IsFail() && res.Err().Error() == "a .jsonl line is left out: " {
+				t.Errorf("CheckJSONL(%s) names no rule: %v", c.label, res)
+			}
+			if !res.IsPass() && strings.Contains(res.Err().Error(), flaggedToken) {
+				t.Errorf("CheckJSONL(%s) reason holds the credential: %v", c.label, res)
+			}
+		})
+	}
+}
+
 // TestWriteJSONLMarkerDecodesBack: a quote, a control byte and a non-ASCII letter decode back.
 func TestWriteJSONLMarkerDecodesBack(t *testing.T) {
 	t.Parallel()

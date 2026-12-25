@@ -68,8 +68,9 @@ func gzipTarFlushed(t *testing.T, entries ...arcEntry) []byte {
 }
 
 // gzipTarDeclared builds a gzip tar archive holding the identity file and then
-// hdr, without hdr's body: Verify refuses an entry whose declared size is over
-// the scan bound before it reads the body, so the fixture need not carry it.
+// hdr, without hdr's body: an over-bound non-.jsonl entry is refused unread and
+// an over-bound .jsonl entry is read as a stream and fails on the missing body,
+// so the fixture need not carry it.
 func gzipTarDeclared(t *testing.T, hdr *tar.Header) []byte {
 	t.Helper()
 	var buf bytes.Buffer
@@ -399,8 +400,8 @@ func verifyRefused(t *testing.T, data []byte, wantErr, notIn string) {
 }
 
 // TestVerifyScansLargeFiles pins that a regular file over 256 KiB is scanned
-// whole, that a file over the scan bound is refused, and that a gzip member is
-// decompressed and scanned through the same bound.
+// whole, that a file other than .jsonl over the scan bound is refused, and that
+// a gzip member is decompressed and scanned through the same bound.
 func TestVerifyScansLargeFiles(t *testing.T) {
 	t.Parallel()
 	t.Run("clean file of the same size passes", func(t *testing.T) {
@@ -484,6 +485,91 @@ func TestVerifyScansLargeFiles(t *testing.T) {
 		verifyRefused(t, gzipTar(t, identity, arcEntry{name: "logs/export.json.gz", data: string(gzipZeros(t, townstate.MaxFlaggedBytes+1))}),
 			"entry logs/export.json.gz: the decompressed content is over the bound", "")
 	})
+}
+
+// judgeBound is the small bound the judgeOverBound tests run under.
+const judgeBound = 64
+
+// TestJudgeOverBound pins that a .jsonl file over the bound passes only when every
+// line is clean, and that every other file over the bound is refused unread.
+func TestJudgeOverBound(t *testing.T) {
+	t.Parallel()
+	clean := strings.Repeat("{\"n\":1}\n", 10) // ten lines under judgeBound, over it whole
+	cases := []struct {
+		desc, name, body string
+		wantErr          string // empty: the file passes
+		notIn            string // a credential's value the refusal must not print
+	}{
+		{"clean jsonl passes", "settings/log.jsonl", clean, "", ""},
+		{"marker line passes", "logs/review.jsonl", strings.Repeat(`{"backup_omitted_line":3,"rules":"over the bound"}`+"\n", 2), "", ""},
+		{"token line refused", "settings/log.jsonl", clean + `{"note":"` + backupExportToken + `"}` + "\n",
+			"entry settings/log.jsonl: a .jsonl line is left out", backupExportToken},
+		{"line over the bound refused", "logs/big.jsonl", strings.Repeat("x", judgeBound+1) + "\n",
+			"entry logs/big.jsonl: a .jsonl line is left out", ""},
+		{"over-bound non-jsonl refused", "settings/x.json", clean, "entry settings/x.json is too large to scan", ""},
+		{"a .jsonl.gz name is not jsonl", "logs/x.jsonl.gz", clean, "entry logs/x.jsonl.gz is too large to scan", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.desc, func(t *testing.T) {
+			t.Parallel()
+			err := judgeOverBound(c.name, int64(len(c.body)), strings.NewReader(c.body), judgeBound)
+			if c.wantErr == "" {
+				if err != nil {
+					t.Fatalf("judgeOverBound refused a clean file: %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("judgeOverBound accepted the file")
+			}
+			if !strings.Contains(err.Error(), c.wantErr) {
+				t.Errorf("error %q does not name %q", err, c.wantErr)
+			}
+			if c.notIn != "" && strings.Contains(err.Error(), c.notIn) {
+				t.Errorf("error %q prints the credential value %q", err, c.notIn)
+			}
+		})
+	}
+}
+
+// TestVerifyAcceptsACleanOverBoundJSONLEntry drives Verify down the accepting
+// path for an over-bound .jsonl entry: under a 4096-byte bound, an archive
+// holding the identity file and a clean .jsonl entry over the bound returns nil
+// and counts both files.
+func TestVerifyAcceptsACleanOverBoundJSONLEntry(t *testing.T) {
+	t.Parallel()
+	const bound = 4096
+	body := strings.Repeat(`{"n":1}`+"\n", 600)
+	if len(body) <= bound {
+		t.Fatalf("fixture: .jsonl body is %d bytes, want more than %d", len(body), bound)
+	}
+	archive := writeArchive(t, gzipTar(t, identity, arcEntry{name: "settings/log.jsonl", data: body}))
+	got, err := verify(archive, bound)
+	if err != nil {
+		t.Fatalf("verify refused a clean over-bound .jsonl entry: %v", err)
+	}
+	want := Result{Files: 2, Bytes: int64(len(identity.data) + len(body))}
+	if got != want {
+		t.Errorf("Result = %+v, want %+v", got, want)
+	}
+}
+
+// TestVerifyJudgesAnOverBoundJSONLEntry pins that Verify sends an over-bound .jsonl
+// entry to the line judge, not to the size refusal: a missing body fails its read,
+// and the whole refusal names the archive, the entry and the read error.
+func TestVerifyJudgesAnOverBoundJSONLEntry(t *testing.T) {
+	t.Parallel()
+	const entry = "settings/log.jsonl"
+	hdr := &tar.Header{Name: entry, Mode: 0o644, Typeflag: tar.TypeReg, Size: townstate.MaxFlaggedBytes + 1}
+	archive := writeArchive(t, gzipTarDeclared(t, hdr))
+	_, err := Verify(archive)
+	if err == nil {
+		t.Fatal("Verify accepted an over-bound .jsonl entry with no body")
+	}
+	want := archive + ": entry " + entry + ": townstate: reading the .jsonl content: unexpected EOF"
+	if err.Error() != want {
+		t.Errorf("error = %q, want %q", err, want)
+	}
 }
 
 // backupExportToken is token-shaped and built from parts, so no credential
