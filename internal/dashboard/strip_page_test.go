@@ -2,6 +2,8 @@ package dashboard
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
@@ -101,7 +103,7 @@ func TestTheStripAccountsForEveryStateTheReaderSends(t *testing.T) {
 	// Every state this package can put on a row (types.go).
 	states := []string{
 		StateWorking, StateQuiet, StateGating, StateQueued, StateSpawning, StateStalled,
-		StateReviewNeeded, StateRecovery, StateKept, StateNeedsHuman, StateNeedsOverseer, StateNeedsOperator,
+		StateReviewNeeded, StateRecovery, StateNeedsHuman, StateNeedsOverseer, StateNeedsOperator,
 		StateParked, StateIdle, StateUnknown,
 	}
 	working, words := pageTable(t, "POLE_WORKING"), pageTable(t, "POLE_WORD")
@@ -150,7 +152,7 @@ func TestTheStripAccountsForEveryStateTheReaderSends(t *testing.T) {
 	// in progress and the quiet ones, but never the working number's own states,
 	// which the number already counts.
 	for _, state := range []string{StateQueued, StateSpawning, StateStalled, StateReviewNeeded,
-		StateRecovery, StateKept, StateNeedsHuman, StateNeedsOverseer, StateNeedsOperator, StateParked, StateUnknown, StateQuiet} {
+		StateRecovery, StateNeedsHuman, StateNeedsOverseer, StateNeedsOperator, StateParked, StateUnknown, StateQuiet} {
 		if words[state] == "" {
 			t.Errorf("POLE_WORD names %q nothing, so its polecats would vanish from the title", state)
 		}
@@ -494,6 +496,23 @@ func TestTheAwaitingFactNamesTheOldestBeads(t *testing.T) {
 				t.Errorf("the awaiting tip is %q, want it to end %q with the oldest beads named %v", tip, tc.wantTail, tc.ids != nil)
 			}
 		})
+	}
+}
+
+// The served page holds no kept (jev) state: the command no longer produces
+// those seats, so their state entry, help text and error note are gone.
+func TestThePageHoldsNoKeptJevState(t *testing.T) {
+	t.Parallel()
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Host = "127.0.0.1:8787"
+	NewHub(Config{}).Handler().ServeHTTP(rec, req)
+	page := rec.Body.String()
+	for _, gone := range []string{"kept (jev)", "KEPT_MEANING", "kept_error"} {
+		if strings.Contains(page, gone) {
+			t.Errorf("the served page still holds %q, which the kept state owned", gone)
+		}
 	}
 }
 
