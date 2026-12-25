@@ -98,14 +98,16 @@ type UpdatePatch struct {
 }
 
 // Guard makes a write conditional: it applies only while the issue's assignee
-// (and, if set, status and acceptance criteria) still equal the expected
-// values. IfAcceptance is the AcceptanceDigest of the acceptance text the
-// caller read. A guard that does not hold returns a guard_failed error and
-// writes nothing. The zero Guard is no guard.
+// (and, if set, status, acceptance criteria and revision) still equal the
+// expected values. IfAcceptance is the AcceptanceDigest of the acceptance text
+// the caller read. IfRevision is the Issue.Revision the caller read, so a write
+// after any move of the issue is refused. A guard that does not hold returns a
+// guard_failed error and writes nothing. The zero Guard is no guard.
 type Guard struct {
 	IfAssignee   *string `json:"if_assignee,omitempty"`
 	IfStatus     *string `json:"if_status,omitempty"`
 	IfAcceptance *string `json:"if_acceptance,omitempty"`
+	IfRevision   *int64  `json:"if_revision,omitempty"`
 }
 
 // AcceptanceDigest is the hex sha256 of an acceptance text: the value a

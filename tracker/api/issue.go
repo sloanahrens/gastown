@@ -8,7 +8,8 @@ import (
 // Issue is an issue or wisp on the wire. The JSON names are beads.Issue's, so
 // the gt-side adapter is a field copy; times are RFC3339 here where beads.Issue
 // carries strings. Fields no caller reads (external_ref, blocks, event_kind
-// on the bead itself, blocked_by_count) are not carried.
+// on the bead itself, blocked_by_count) are not carried. Revision is a pointer,
+// so a server that keeps none answers nil, which is not revision 0.
 type Issue struct {
 	ID                 string     `json:"id"`
 	Title              string     `json:"title"`
@@ -24,6 +25,7 @@ type Issue struct {
 	CreatedBy          string     `json:"created_by,omitempty"`
 	CreatedAt          time.Time  `json:"created_at"`
 	UpdatedAt          time.Time  `json:"updated_at"`
+	Revision           *int64     `json:"revision,omitempty"`
 	ClosedAt           *time.Time `json:"closed_at,omitempty"`
 	DeferUntil         *time.Time `json:"defer_until,omitempty"`
 	CloseReason        string     `json:"close_reason,omitempty"`
