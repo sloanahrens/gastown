@@ -481,8 +481,10 @@ func (f *jsonFrame) stepInto() pathSeg {
 // exempt at the key's path. A number in either place is a key hit too, under the
 // value rules isSecret applies; a boolean and a null are not. Every other string
 // value, in an object, an array or at the top, is a key hit when it is a URL with a
-// userinfo password, and is otherwise checked by shape. The walk is linear in the
-// document: opening a container costs O(1) and the path test reads three steps.
+// userinfo password, and is otherwise checked by shape. An object key is checked by
+// shape too, so a token-shaped key is a value:shape finding (gt-eksa5j). The walk is
+// linear in the document: opening a container costs O(1) and the path test reads three
+// steps.
 func jsonHits(data []byte) ([]hit, error) {
 	var stack []*jsonFrame
 	var out []hit
@@ -560,6 +562,8 @@ func jsonHits(data []byte) ([]hit, error) {
 				}
 			}
 		case top.wantKey:
+			// A key is judged by shape as a value is, whatever its name (gt-eksa5j).
+			out = appendValueShape(out, data, s, end)
 			top.key, top.cred, top.wantKey = s, credentialName(s), false
 		default:
 			owner, owned := top.ownerKey()
@@ -630,8 +634,8 @@ func stringStart(data []byte, end int) int {
 // Valid JSON is walked: a string or a number under a credential-named key, or nested
 // anywhere inside the value that key owns, is a json:key finding unless its path is
 // exempt, a string value that is a URL with a userinfo password is a json:key finding
-// under any key, and a token-shaped word in any other string value is a value:shape
-// finding. Anything else is scanned for
+// under any key, and a token-shaped word in any other string value or object key is a
+// value:shape finding. Anything else is scanned for
 // NAME=value, "key": "value", a TOML or INI key = value entry, a YAML name: value
 // entry and each pair of a single-line YAML flow mapping, whose last dotted segment
 // decides the name; an env value or a quoted JSON
