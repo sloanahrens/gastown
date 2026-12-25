@@ -721,10 +721,30 @@ func TimestampLiteral(s string) bool { return eventsTimestamp.MatchString(s) }
 // timestamp is refused rather than spliced in, because a literal Dolt cannot
 // compare would match no row and read as "nothing new".
 func BackupEvents(database, since string) Query {
+	return eventsBackup(database, "*", since)
+}
+
+// eventsCutSelect is the backup's cut select list: 8193 characters always
+// holds the first 8192 bytes and the start of the next rune, and each _bytes
+// column carries the stored LENGTH when the value was longer, NULL when it was
+// whole so Dolt leaves the field out of the row's JSON.
+const eventsCutSelect = "id, issue_id, event_type, actor, created_at, comment" +
+	", LEFT(old_value, 8193) AS old_value, IF(LENGTH(old_value) > 8192, LENGTH(old_value), NULL) AS old_value_bytes" +
+	", LEFT(new_value, 8193) AS new_value, IF(LENGTH(new_value) > 8192, LENGTH(new_value), NULL) AS new_value_bytes"
+
+// BackupEventsCut reads database's events table as BackupEvents does, with
+// old_value and new_value cut at 8192 bytes and their stored lengths in
+// old_value_bytes and new_value_bytes when cut.
+func BackupEventsCut(database, since string) Query {
+	return eventsBackup(database, eventsCutSelect, since)
+}
+
+// eventsBackup builds BackupEvents's statement with columns as its select list.
+func eventsBackup(database, columns, since string) Query {
 	if err := ident(database); err != nil {
 		return Query{err: err}
 	}
-	text := "SELECT * FROM `" + database + "`.events"
+	text := "SELECT " + columns + " FROM `" + database + "`.events"
 	if since != "" {
 		if !TimestampLiteral(since) {
 			return Query{err: fmt.Errorf("beadsql: invalid events bound %q", since)}
@@ -768,6 +788,13 @@ func BackupEventsPage(database, afterCreatedAt, afterID string, limit int) Query
 	return eventsPage(database, "*", afterCreatedAt, afterID, limit)
 }
 
+// BackupEventsPageCut reads one page of database's events table as
+// BackupEventsPage does, with old_value and new_value cut at 8192 bytes and
+// their stored lengths in old_value_bytes and new_value_bytes when cut.
+func BackupEventsPageCut(database, afterCreatedAt, afterID string, limit int) Query {
+	return eventsPage(database, eventsCutSelect, afterCreatedAt, afterID, limit)
+}
+
 // eventsValueBytes is the stored length of the three text columns a page's
 // values come from, summed per row.
 const eventsValueBytes = "COALESCE(LENGTH(old_value),0) + COALESCE(LENGTH(new_value),0) + COALESCE(LENGTH(comment),0) AS value_bytes"
@@ -777,6 +804,17 @@ const eventsValueBytes = "COALESCE(LENGTH(old_value),0) + COALESCE(LENGTH(new_va
 // so a caller can bound a page by bytes without the values leaving the server.
 func BackupEventsPageSizes(database, afterCreatedAt, afterID string, limit int) Query {
 	return eventsPage(database, "id, created_at, "+eventsValueBytes, afterCreatedAt, afterID, limit)
+}
+
+// eventsCutValueBytes is the cut page's value_bytes: the stored lengths of the
+// two cut values and of comment, summed per row.
+const eventsCutValueBytes = "COALESCE(LENGTH(LEFT(old_value, 8193)),0) + COALESCE(LENGTH(LEFT(new_value, 8193)),0) + COALESCE(LENGTH(comment),0) AS value_bytes"
+
+// BackupEventsPageCutSizes reads the page BackupEventsPageCut reads, with the
+// same bounds, refusals and order, but only id, created_at and value_bytes per
+// row, summing the lengths of the cut values and of comment.
+func BackupEventsPageCutSizes(database, afterCreatedAt, afterID string, limit int) Query {
+	return eventsPage(database, "id, created_at, "+eventsCutValueBytes, afterCreatedAt, afterID, limit)
 }
 
 // eventsPage builds one keyset page of database's events table with columns as
