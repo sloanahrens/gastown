@@ -24,7 +24,7 @@ func recordPoll(t *testing.T, cache *dashSeatCache, work string) dashSeat {
 		}
 		return []byte(work), nil, nil
 	})}
-	seats, err := dashSeats(townRoot, nil, true, cache, gtevents.NewDispatchReader(townRoot), fakeSessionLister{}, nil)
+	seats, err := dashSeats(townRoot, nil, true, cache, gtevents.NewDispatchReader(townRoot), fakeSessionLister{})
 	if err != nil {
 		t.Fatalf("dashSeats: %v", err)
 	}

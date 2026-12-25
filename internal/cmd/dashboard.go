@@ -835,44 +835,30 @@ func applyMainPicture(s *dashboard.Summary, tip, installed string, behind int, e
 	s.Behind = &behind
 }
 
-// dashboardPolecats fills the summary's polecat table from the seats. The seats
-// the daemon keeps are read with them: a kept record
-// that cannot be read leaves every seat readable, the seats read as they did
-// before the kept fact, and the summary names the failed read so the page can
-// show it beside the table (gt-ddg96x). Only a failed seats read sets
-// SeatsError, which hides the table.
+// dashboardPolecats fills the summary's polecat table from the seats. Only a
+// failed seats read sets SeatsError, which hides the table.
 func dashboardPolecats(s *dashboard.Summary, townRoot string, names []string, sessions map[string]time.Time, sessionsKnown bool, ready map[string]bool, recs *dashLandings, seatCache *dashSeatCache, dispatches *events.DispatchReader, lister sessionLister) {
 	dashboardPolecatsWith(defaultDashPolecatReaders, s, townRoot, names, sessions, sessionsKnown, ready, recs, seatCache, dispatches, lister)
 }
 
 // dashPolecatReaders are the reads dashboardPolecats makes before it builds
-// the table: the records of the seats the daemon keeps, then the seats
-// themselves, then the session heartbeat of each running seat the host tmux
-// does not clock. A test injects them, so a failed kept read is shown to leave
-// the seats drawn and to hand the seats reader no kept set (gt-ddg96x).
+// the table: the seats themselves, then the session heartbeat of each running
+// seat the host tmux does not clock. A test injects them.
 type dashPolecatReaders struct {
-	kept  func(townRoot string) (map[string]time.Time, error)
-	seats func(townRoot string, names []string, sessionsKnown bool, cache *dashSeatCache, dispatches *events.DispatchReader, lister sessionLister, kept map[string]time.Time) ([]dashSeat, error)
+	seats func(townRoot string, names []string, sessionsKnown bool, cache *dashSeatCache, dispatches *events.DispatchReader, lister sessionLister) ([]dashSeat, error)
 	// readHeartbeat reads a polecat session's heartbeat file, nil when there is
 	// none or it does not read (gt-09j5gz).
 	readHeartbeat func(townRoot, session string) *polecat.SessionHeartbeat
 }
 
-// defaultDashPolecatReaders are the real reads: the daemon's seat-end records,
-// the rigs' seats, and the session heartbeat files.
-var defaultDashPolecatReaders = dashPolecatReaders{kept: dashKeptSeats, seats: dashSeats, readHeartbeat: polecat.ReadSessionHeartbeat}
+// defaultDashPolecatReaders are the real reads: the rigs' seats and the session
+// heartbeat files.
+var defaultDashPolecatReaders = dashPolecatReaders{seats: dashSeats, readHeartbeat: polecat.ReadSessionHeartbeat}
 
-// dashboardPolecatsWith is dashboardPolecats with its reads injected. A
-// kept read that fails is named in KeptError and the seats are still read and
-// drawn, with no kept set, so every kept seat shows as the recovery it is kept
-// from; only a failed seats read hides the table (SeatsError).
+// dashboardPolecatsWith is dashboardPolecats with its reads injected. Only a
+// failed seats read hides the table (SeatsError).
 func dashboardPolecatsWith(r dashPolecatReaders, s *dashboard.Summary, townRoot string, names []string, sessions map[string]time.Time, sessionsKnown bool, ready map[string]bool, recs *dashLandings, seatCache *dashSeatCache, dispatches *events.DispatchReader, lister sessionLister) {
-	kept, keptErr := r.kept(townRoot)
-	if keptErr != nil {
-		s.KeptError = keptErr.Error()
-		kept = nil
-	}
-	seats, err := r.seats(townRoot, names, sessionsKnown, seatCache, dispatches, lister, kept)
+	seats, err := r.seats(townRoot, names, sessionsKnown, seatCache, dispatches, lister)
 	if err != nil {
 		// The hub keeps the last good list and the page says unavailable rather
 		// than "no polecats" (gt-q6h8e). The page names why (gt-6qc3nw.2).

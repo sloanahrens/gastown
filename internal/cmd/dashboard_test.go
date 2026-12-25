@@ -11,7 +11,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/dashboard"
@@ -377,8 +376,7 @@ func TestWhyTextIsSafe(t *testing.T) {
 	hostile := errors.New("bd list \x1b[2J failed\ntoken=hunter2 " + strings.Repeat("x", 300))
 	var s dashboard.Summary
 	dashboardPolecatsWith(dashPolecatReaders{
-		kept: func(string) (map[string]time.Time, error) { return nil, nil },
-		seats: func(_ string, _ []string, _ bool, _ *dashSeatCache, _ *gtevents.DispatchReader, _ sessionLister, _ map[string]time.Time) ([]dashSeat, error) {
+		seats: func(_ string, _ []string, _ bool, _ *dashSeatCache, _ *gtevents.DispatchReader, _ sessionLister) ([]dashSeat, error) {
 			return nil, hostile
 		},
 	}, &s, town, nil, nil, true, nil, newDashLandings(town), newDashSeatCache(), gtevents.NewDispatchReader(town), fakeSessionLister{})
@@ -411,8 +409,7 @@ func TestDashboardWhyLoggedOncePerChange(t *testing.T) {
 	poll := func(err error) {
 		var s dashboard.Summary
 		dashboardPolecatsWith(dashPolecatReaders{
-			kept: func(string) (map[string]time.Time, error) { return nil, nil },
-			seats: func(_ string, _ []string, _ bool, _ *dashSeatCache, _ *gtevents.DispatchReader, _ sessionLister, _ map[string]time.Time) ([]dashSeat, error) {
+			seats: func(_ string, _ []string, _ bool, _ *dashSeatCache, _ *gtevents.DispatchReader, _ sessionLister) ([]dashSeat, error) {
 				return nil, err
 			},
 		}, &s, town, nil, nil, true, nil, newDashLandings(town), newDashSeatCache(), gtevents.NewDispatchReader(town), fakeSessionLister{})
