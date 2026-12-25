@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// TestBackupUpload: a reading carries the six kind times, a file without the
+// TestBackupUpload: a reading carries the kind times, a file without the
 // key reads nil, and a non-object value, an unknown kind or a bad time is refused.
 func TestBackupUpload(t *testing.T) {
 	t.Parallel()
@@ -27,9 +27,13 @@ func TestBackupUpload(t *testing.T) {
 		{"ledger alone", `"backup_upload":{"value":{"ledger":"2026-11-27T03:40:00Z"},"err":""}`, "", &BackupUpload{
 			Ledger: time.Date(2026, 11, 27, 3, 40, 0, 0, time.UTC),
 		}},
+		{"town-state alone", `"backup_upload":{"value":{"town-state":"2026-11-27T04:10:00Z"},"err":""}`, "", &BackupUpload{
+			TownState: time.Date(2026, 11, 27, 4, 10, 0, 0, time.UTC),
+		}},
 		{"absent", `"mem_free_pct":{"value":94}`, "", nil},
 		{"a value that is not an object", `"backup_upload":{"value":"oops","err":""}`, "value does not decode", nil},
 		{"a bad time", `"backup_upload":{"value":{"dolt":"yesterday"},"err":""}`, `backup upload kind "dolt"`, nil},
+		{"a bad town-state time", `"backup_upload":{"value":{"town-state":"yesterday"},"err":""}`, `backup upload kind "town-state"`, nil},
 		{"an unknown kind", `"backup_upload":{"value":{"forgejo-restic":"2026-11-27T03:15:00Z"},"err":""}`, "unknown backup upload kind", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -58,7 +62,7 @@ func TestBackupUpload(t *testing.T) {
 				t.Errorf("BackupUpload.Err = %q, want the reading to decode", got.BackupUpload.Err)
 			}
 			v := got.BackupUpload.Value
-			if !v.ForgejoDump.Equal(tc.want.ForgejoDump) || !v.ForgejoRepos.Equal(tc.want.ForgejoRepos) || !v.Dolt.Equal(tc.want.Dolt) || !v.Ledger.Equal(tc.want.Ledger) || !v.Tracker.Equal(tc.want.Tracker) || !v.ForgejoPackages.Equal(tc.want.ForgejoPackages) {
+			if !v.ForgejoDump.Equal(tc.want.ForgejoDump) || !v.ForgejoRepos.Equal(tc.want.ForgejoRepos) || !v.Dolt.Equal(tc.want.Dolt) || !v.Ledger.Equal(tc.want.Ledger) || !v.Tracker.Equal(tc.want.Tracker) || !v.ForgejoPackages.Equal(tc.want.ForgejoPackages) || !v.TownState.Equal(tc.want.TownState) {
 				t.Errorf("BackupUpload.Value = %+v, want %+v", v, *tc.want)
 			}
 		})
