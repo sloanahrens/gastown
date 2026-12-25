@@ -805,3 +805,12 @@ func eventsPage(database, columns, afterCreatedAt, afterID string, limit int) Qu
 	}
 	return declared(text + " ORDER BY created_at, id LIMIT " + strconv.Itoa(limit))
 }
+
+// BackupEventsLast returns the id and created_at of the newest events row, so
+// a full export can tell the end of the table from a page that came back short.
+func BackupEventsLast(database string) Query {
+	if err := ident(database); err != nil {
+		return Query{err: err}
+	}
+	return declared("SELECT id, created_at FROM `" + database + "`.events ORDER BY created_at DESC, id DESC LIMIT 1")
+}
