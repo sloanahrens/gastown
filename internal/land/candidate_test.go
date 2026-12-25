@@ -64,6 +64,7 @@ type fakeForgejo struct {
 	running    []forgejo.ActionRun
 	runningErr error
 	jobs       []forgejo.ActionRunJob
+	jobsErr    error
 	log        string
 	// limits is the maxBytes of every log fetch, in order: what the gate asked
 	// the server for.
@@ -119,7 +120,7 @@ func (f *fakeForgejo) ListRuns(_ context.Context, _, _ string, filter forgejo.Ru
 }
 
 func (f *fakeForgejo) ListRunJobs(context.Context, string, string, int64) ([]forgejo.ActionRunJob, error) {
-	return f.jobs, nil
+	return f.jobs, f.jobsErr
 }
 
 // JobLogsTail is the server's read of a job log's last maxBytes bytes.
@@ -2721,5 +2722,78 @@ func TestCandidateRunReadsAnEarlierRun(t *testing.T) {
 				t.Fatalf("pushes = %d, status reads = %d; want %d pushes and %d reads", repo.pushes, tt.client.polls, tt.pushes, tt.polls)
 			}
 		})
+	}
+}
+
+// TestCandidateRunNamesStatusStartAndRunner: CandidateRun reports a run's
+// status, its Started time and its first job's first runner label; a waiting
+// run has no Started yet.
+func TestCandidateRunNamesStatusStartAndRunner(t *testing.T) {
+	t.Parallel()
+	const sha = "abc123"
+	started := time.Date(2026, 12, 5, 18, 0, 45, 0, time.UTC)
+	tests := []struct {
+		name string
+		run  forgejo.ActionRun
+		want CandidateRun
+	}{
+		{"a running run", forgejo.ActionRun{ID: 7, CommitSHA: sha, Status: forgejo.RunStatusRunning, Started: started.Format(time.RFC3339)}, CandidateRun{Status: forgejo.RunStatusRunning, Started: started, Runner: "ci-aux"}},
+		{"a waiting run has zero Started", forgejo.ActionRun{ID: 7, CommitSHA: sha, Status: forgejo.RunStatusWaiting}, CandidateRun{Status: forgejo.RunStatusWaiting, Runner: "ci-aux"}},
+		{"an unparsable Started is zero", forgejo.ActionRun{ID: 7, CommitSHA: sha, Status: forgejo.RunStatusRunning, Started: "2026-12-05 18:00:45"}, CandidateRun{Status: forgejo.RunStatusRunning, Runner: "ci-aux"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := &fakeForgejo{runs: []forgejo.ActionRun{tt.run}, jobs: []forgejo.ActionRunJob{
+				{ID: 3, Name: "gate", RunsOn: []string{"ci-aux", "ci"}},
+				{ID: 4, Name: "other", RunsOn: []string{"other-runner"}},
+			}}
+			got, err := fastGate(client).CandidateRun(context.Background(), sha)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("CandidateRun = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestCandidateRunJobReadFailuresAreUnknown: a failed job read or an empty
+// runs_on label leaves the runner "unknown" and is no error.
+func TestCandidateRunJobReadFailuresAreUnknown(t *testing.T) {
+	t.Parallel()
+	run := forgejo.ActionRun{ID: 7, CommitSHA: "abc123", Status: forgejo.RunStatusRunning}
+	tests := []struct {
+		name   string
+		client *fakeForgejo
+	}{
+		{"a failed job read", &fakeForgejo{runs: []forgejo.ActionRun{run}, jobsErr: errors.New("job list unavailable")}},
+		{"an empty first label", &fakeForgejo{runs: []forgejo.ActionRun{run}, jobs: []forgejo.ActionRunJob{{ID: 3, Name: "gate", RunsOn: []string{"", "ci-aux"}}}}},
+		{"a job with no runs_on", &fakeForgejo{runs: []forgejo.ActionRun{run}, jobs: []forgejo.ActionRunJob{{ID: 3, Name: "gate"}}}},
+		{"no jobs", &fakeForgejo{runs: []forgejo.ActionRun{run}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := fastGate(tt.client).CandidateRun(context.Background(), "abc123")
+			if err != nil {
+				t.Fatalf("CandidateRun error = %v, want nil", err)
+			}
+			if got.Runner != candidateRunUnknown {
+				t.Errorf("Runner = %q, want %q", got.Runner, candidateRunUnknown)
+			}
+		})
+	}
+}
+
+// TestCandidateRunRunReadFailureIsTheError: a failed run read is returned as
+// the error, and so is a commit no run tested.
+func TestCandidateRunRunReadFailureIsTheError(t *testing.T) {
+	t.Parallel()
+	readErr := errors.New("connection refused")
+	if _, err := fastGate(&fakeForgejo{runsErr: readErr}).CandidateRun(context.Background(), "abc123"); !errors.Is(err, readErr) {
+		t.Errorf("failed run read: error = %v, want %v", err, readErr)
+	}
+	if _, err := fastGate(&fakeForgejo{runs: []forgejo.ActionRun{{ID: 7, CommitSHA: "other"}}}).CandidateRun(context.Background(), "abc123"); err == nil {
+		t.Error("no run for the commit: error = nil, want an error")
 	}
 }
