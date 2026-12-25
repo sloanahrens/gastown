@@ -4,6 +4,7 @@ package daemon
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"log"
 	"os"
@@ -126,6 +127,11 @@ func hmSkewRealDaemon(t *testing.T, town string, installed *string) (*Daemon, *n
 		},
 	}
 	d.hmSkew.pathFn = func() string { return hmSkewTestPath }
+	checkout := t.TempDir()
+	d.imagePinsEnsureFn = func(context.Context, string, string, string) (string, error) {
+		writeHMPins(t, checkout, *installed)
+		return checkout, nil
+	}
 	return d, rec, &logs
 }
 
