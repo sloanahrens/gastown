@@ -729,8 +729,20 @@ func TestExportEventsFullPaged(t *testing.T) {
 				t.Fatal(err)
 			}
 			var budgets []time.Duration
-			var queries, wantQueries []string
+			lastQuery, err := beadsql.BackupEventsLast("gt").Inline()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var queries []string
+			wantQueries := []string{lastQuery}
 			exportTable := func(table string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
+				if table == "event_last" {
+					// The last-row read is not a page: it spends none of the pages' budget.
+					last := &eventsPageExport{rows: rows}
+					n, err := last.export(table, q, stage, dataDir, budget)
+					queries = append(queries, last.queries...)
+					return n, err
+				}
 				// The sizes read and the events read share one page's budget and clock.
 				from := min(2*(len(budgets)/2), len(rows))
 				page := &eventsPageExport{rows: rows[from:min(from+2, len(rows))]}
@@ -813,6 +825,9 @@ func TestExportEventsFullPagedPageFails(t *testing.T) {
 			}
 			exported := 0
 			exportTable := func(table string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
+				if table == "event_last" {
+					return (&eventsPageExport{rows: rows}).export(table, q, stage, dataDir, budget)
+				}
 				pageIdx := exported / 2
 				exported++
 				if pageIdx+1 == tc.failAt {
@@ -843,5 +858,85 @@ func TestExportEventsFullPagedPageFails(t *testing.T) {
 				t.Errorf("the state file was written after the failed page: %v", err)
 			}
 		})
+	}
+}
+
+// TestExportAllEventsShortReadRefused: a full export whose pages end before the
+// events table's last row fails with the guard's error and writes no state, so
+// the next cycle reads the table again (gt-t3qxlo).
+func TestExportAllEventsShortReadRefused(t *testing.T) {
+	t.Parallel()
+	id := func(n int) string { return fmt.Sprintf("11111111-1111-1111-1111-11111111111%d", n) }
+	rows := []eventsTestRow{{id(1), "2026-10-31 10:00:00"}, {id(2), "2026-10-31 10:00:01"}, {id(3), "2026-10-31 10:00:02"}, {id(4), "2026-10-31 10:00:03"}}
+	// The pages read a filtered table without its last row; the last-row read sees all of it.
+	pages, all := &eventsTableFake{rows: rows[:3]}, &eventsTableFake{rows: rows}
+	exportTable := func(table string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
+		if table == "event_last" {
+			return all.exporter(t, nil)(table, q, stage, dataDir, budget)
+		}
+		return pages.exporter(t, nil)(table, q, stage, dataDir, budget)
+	}
+	d, dir := eventsPageReaderDaemon(t)
+	d.clock = clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC))
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := d.exportAllEventsToJsonlWith(osEventsExportOps(), "gt", dir, "/data", time.Minute, exportTable); err == nil || !strings.Contains(err.Error(), "before its last row") {
+		t.Errorf("error = %v, want the guard's refusal of the short page", err)
+	}
+	if _, err := os.Stat(eventsExportStatePath(dir)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the state file was written: %v", err)
+	}
+}
+
+// TestExportEventsFullPagedLastRowFails: a last-row read that fails, reports a
+// row it did not stage, or stages two rows fails the export before any page is
+// read (gt-t3qxlo).
+func TestExportEventsFullPagedLastRowFails(t *testing.T) {
+	t.Parallel()
+	readErr := errors.New("the dolt read timed out")
+	line1 := eventsLine("11111111-1111-1111-1111-111111111111", "2026-10-31 10:00:00")
+	line2 := eventsLine("11111111-1111-1111-1111-111111111112", "2026-10-31 10:00:01")
+	for _, tc := range []struct {
+		name string
+		last jsonlTableExporter
+	}{
+		{"the read fails", func(string, beadsql.Query, string, string, time.Duration) (int, error) { return 0, readErr }},
+		{"a row is reported but not staged", func(string, beadsql.Query, string, string, time.Duration) (int, error) { return 1, nil }},
+		{"two rows are staged", func(_ string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
+			return 2, os.WriteFile(filepath.Join(dir, "event_last.jsonl"), []byte(line1+"\n"+line2+"\n"), 0644)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, dir := eventsPageReaderDaemon(t)
+			d.clock = clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC))
+			pageReads := 0
+			exportTable := func(table string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
+				if table != "event_last" {
+					pageReads++
+					return 0, nil
+				}
+				return tc.last(table, q, stage, dataDir, budget)
+			}
+			if _, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, exportTable); err == nil || !strings.Contains(err.Error(), "events table") {
+				t.Errorf("error = %v, want the last-row failure naming the events table", err)
+			}
+			if pageReads != 0 {
+				t.Errorf("the read asked for %d page(s), want none", pageReads)
+			}
+		})
+	}
+}
+
+// TestExportEventsFullPagedEmptyTable: a table with no rows exports no rows and
+// no error (gt-t3qxlo).
+func TestExportEventsFullPagedEmptyTable(t *testing.T) {
+	t.Parallel()
+	d, dir := eventsPageReaderDaemon(t)
+	d.clock = clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC))
+	if written, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, (&eventsTableFake{}).exporter(t, nil)); err != nil || written != 0 {
+		t.Errorf("written = %d, error = %v; want no rows and no error", written, err)
 	}
 }

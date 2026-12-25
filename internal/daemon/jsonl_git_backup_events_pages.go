@@ -140,12 +140,63 @@ func (d *Daemon) exportEventsPagesWith(ctx context.Context, ops eventsExportOps,
 	}
 }
 
+// eventsLastRow reads the events table's newest row through exportTable as
+// event_last, into a stage of its own that is removed after the read. An empty
+// table returns no keys. A read with no budget left, a failed read, or staged
+// rows that do not match the count it reported or are more than one is an error
+// naming the database and the events table.
+func (d *Daemon) eventsLastRow(db, dataDir string, budget time.Duration, exportTable jsonlTableExporter) (createdAt, id string, err error) {
+	if !validDBName.MatchString(db) {
+		return "", "", fmt.Errorf("events last row: invalid database name %q", db)
+	}
+	if budget <= 0 {
+		return "", "", fmt.Errorf("%s: the last-row read of the events table has no budget left", db)
+	}
+	repo, _ := JsonlBackupRepo(d.config.TownRoot, d.patrol())
+	stage := filepath.Join(repo, db, eventsIncomingDir, "last")
+	if err := os.MkdirAll(stage, 0755); err != nil {
+		return "", "", fmt.Errorf("%s: creating the events last-row stage: %w", db, err)
+	}
+	defer func() { _ = os.RemoveAll(stage) }()
+	n, err := exportTable("event_last", beadsql.BackupEventsLast(db), stage, dataDir, budget)
+	if err != nil {
+		return "", "", fmt.Errorf("%s: reading the last row of the events table: %w", db, err)
+	}
+	paths, err := jsonlShardPaths(stage, "event_last")
+	if err != nil {
+		return "", "", fmt.Errorf("%s: reading the last row of the events table: %w", db, err)
+	}
+	var lines []string
+	for _, path := range paths {
+		got, err := readEventLines(path)
+		if err != nil {
+			return "", "", fmt.Errorf("%s: reading the last row of the events table: %w", db, err)
+		}
+		lines = append(lines, got...)
+	}
+	if n != len(lines) || len(lines) > 1 {
+		return "", "", fmt.Errorf("%s: the last-row read of the events table reported %d rows and staged %d, want at most one", db, n, len(lines))
+	}
+	if len(lines) == 0 {
+		return "", "", nil
+	}
+	createdAt, id, err = eventsPageKeyset(json.RawMessage(lines[0]))
+	if err != nil {
+		return "", "", fmt.Errorf("%s: the last row of the events table: %w", db, err)
+	}
+	return createdAt, id, nil
+}
+
 // exportEventsFullPaged replaces dir's events export with a read of the whole
 // events table in pages of pageRows. budget is the whole time that read may
-// run, as it is for a single read: each page is given what is left of it, and a
-// page with none left is refused. The read also stops before a page when the
-// daemon's context is done; a Daemon built without one (tests) has only its
-// budget to end it.
+// run, as it is for a single read: the last-row read and each page are given
+// what is left of it, and a read with none left is refused. The read also stops
+// before a page when the daemon's context is done; a Daemon built without one
+// (tests) has only its budget to end it.
+//
+// The events table's last row is read before the first page, and guardEventsEnd
+// refuses a short page that ends before it, so a filtered or mis-keyed read
+// cannot pass as the end of the table. A failed last-row read reads no page.
 //
 // A read that stops or fails returns the error and leaves the export partial,
 // as exportEventsPagesWith does. The backup cycle unstages a database whose
@@ -156,11 +207,15 @@ func (d *Daemon) exportEventsFullPaged(ops eventsExportOps, db, dir, dataDir str
 		ctx = context.Background()
 	}
 	start := d.clk().Now()
-	return d.exportEventsPagesWith(ctx, ops, db, dir, pageRows, func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error) {
+	lastCreatedAt, lastID, err := d.eventsLastRow(db, dataDir, budget-d.clk().Now().Sub(start), exportTable)
+	if err != nil {
+		return 0, err
+	}
+	return d.exportEventsPagesWith(ctx, ops, db, dir, pageRows, guardEventsEnd(func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error) {
 		remaining := budget - d.clk().Now().Sub(start)
 		if remaining <= 0 {
 			return nil, fmt.Errorf("the events full export spent its %s budget", budget)
 		}
 		return d.eventsPageReader(db, dataDir, remaining, exportTable)(afterCreatedAt, afterID, limit)
-	})
+	}, lastCreatedAt, lastID))
 }
