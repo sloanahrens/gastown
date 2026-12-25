@@ -52,9 +52,6 @@ var jevGuardedCommands = []struct {
 	{"scorecard", []string{"--battery", scorecard.FixtureBattery, "--json"}, func(findTown func() (string, error), getenv func(string) string) *cobra.Command {
 		return newJevScorecardCmd(jevScorecardDeps{findTownRoot: findTown, getenv: getenv})
 	}},
-	{"conflict-report", []string{"--json"}, func(findTown func() (string, error), getenv func(string) string) *cobra.Command {
-		return newJevConflictReportCmd(jevConflictReportDeps{findTownRoot: findTown, getenv: getenv})
-	}},
 	{"dataset", []string{"--all"}, func(findTown func() (string, error), getenv func(string) string) *cobra.Command {
 		return newJevDatasetCmd(jevDatasetDeps{findTownRoot: findTown, getenv: getenv})
 	}},
@@ -341,21 +338,6 @@ func TestJevCommandsRunUnchangedInsideThePod(t *testing.T) {
 		require.NoError(t, cmd.Execute())
 
 		assert.Contains(t, out.String(), scorecard.FixtureBattery)
-	})
-
-	t.Run("conflict-report", func(t *testing.T) {
-		town := jevPodTestTown(t)
-		writeJevConflictLog(t, town, jevConflictLogLine(t, "a", "b", time.Now().Add(-time.Hour), 0.9))
-		// The landings file exists and records no landing, so the pair is
-		// unlabeled and the report needs no clone.
-		require.NoError(t, os.WriteFile(jevConflictLandingsPath(t, town), nil, 0o644))
-		var out bytes.Buffer
-		cmd := newJevConflictReportCmd(jevConflictReportDeps{findTownRoot: townFinder(town), getenv: inPodEnv()})
-		cmd.SetOut(&out)
-
-		require.NoError(t, cmd.Execute())
-
-		assert.Contains(t, out.String(), "cut 0.6")
 	})
 
 	t.Run("dataset", func(t *testing.T) {

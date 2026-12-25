@@ -2064,14 +2064,7 @@ an hour and refreshes nothing), each naming the battery. The check stays off
 the shared patrol-config load, so a retired name never fails an unrelated
 patrol's read. The refresh itself scores every registered battery.
 
-### Conflict battery (`jev_conflict`)
-
-The daemon patrol `jev_conflict` (heartbeat step `jev-conflict`) is off unless
-`daemon.json` sets it on, and runs every 15 minutes:
-
-```json
-{"patrols": {"jev_conflict": {"enabled": true, "max_usd_per_day": 1, "usd_per_billion_tokens": 4}}}
-```
+### Conflict battery
 
 For each bead placed since the last pass, the pass pairs it with the beads that
 were in flight when it was placed, at most five, and asks Jev about each pair

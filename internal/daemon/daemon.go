@@ -37,7 +37,6 @@ import (
 	gitpkg "github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/installpending"
 	"github.com/steveyegge/gastown/internal/intent"
-	jevconflict "github.com/steveyegge/gastown/internal/jev/conflict"
 	"github.com/steveyegge/gastown/internal/jev/progress"
 	"github.com/steveyegge/gastown/internal/jev/submission"
 	"github.com/steveyegge/gastown/internal/land"
@@ -1357,12 +1356,6 @@ type Daemon struct {
 	jevSubmissionOpen    func(townRoot string, s submission.Settings, warnings io.Writer) (*submission.Pass, error)
 	jevSubmissionRun     patrolLastRunMemory
 
-	// jevConflictRunning is the jev_conflict pass's single-flight guard
-	// (jev_conflict.go), and jevConflictOpen builds the pass a run executes.
-	// Nil means jevconflict.Open; a test sets it to hand the run fakes.
-	jevConflictRunning atomic.Bool
-	jevConflictOpen    func(townRoot string, s jevconflict.Settings, warnings io.Writer) (*jevconflict.Pass, error)
-
 	// jevProgressQueue holds the nudges the overrun guard delivered and the
 	// progress pass has not yet asked about (jev_progress.go). jevProgressRunning
 	// is the pass's single-flight guard. jevProgressOpen builds the pass a run
@@ -1395,7 +1388,6 @@ type Daemon struct {
 	// The in-memory last-run times of the patrols below: each outranks the
 	// persisted record when a save failed, so an unwritable daemon directory
 	// cannot make the patrol due on every heartbeat (gt-th2am, gt-cekkh).
-	jevConflictRun     patrolLastRunMemory
 	wispReaperRun      patrolLastRunMemory
 	tierSweepRun       patrolLastRunMemory
 	rebuildOMRun       patrolLastRunMemory
@@ -3306,13 +3298,6 @@ var heartbeatSteps = []heartbeatStep{
 	// Ask Jev about each branch submitted for landing and log every answer
 	// (internal/jev/submission). Opt-in and lifecycle, like jev-dedupe.
 	{name: "jev-submission", lifecycle: true, run: (*Daemon).triggerJevSubmission},
-
-	// Ask Jev whether each bead just placed would touch the same files and
-	// function as the beads in flight beside it, and log every answer
-	// (internal/jev/conflict). Opt-in and lifecycle, like jev-submission, and
-	// under the same town-wide daily cap. It reads placements and writes only
-	// its own log.
-	{name: "jev-conflict", lifecycle: true, run: (*Daemon).triggerJevConflict},
 
 	// Ask Jev whether each polecat the overrun guard nudged is making progress,
 	// and log every answer (internal/jev/progress). Opt-in and lifecycle, like
