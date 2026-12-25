@@ -112,9 +112,12 @@ func TestCommandMapsEachReplayableEventToItsBdCall(t *testing.T) {
 			ev:   api.Event{Seq: 4, Op: "label_added", IssueID: "gt-1", NewValue: str("gt:agent")},
 			want: []string{"update", "gt-1", "--add-label=gt:agent"},
 		},
+		// The store writes a removed label in new_value, like an added one, with
+		// no old value (gt-akiu0s).
 		"label removed": {
-			ev:   api.Event{Seq: 5, Op: "label_removed", IssueID: "gt-1", OldValue: str("gt:agent")},
-			want: []string{"update", "gt-1", "--remove-label=gt:agent"},
+			ev:     api.Event{Seq: 11706, Op: "label_removed", IssueID: "al-3i4tu", NewValue: str("sp-minutes:5.6"), Actor: "daemon"},
+			prefix: "al-",
+			want:   []string{"update", "al-3i4tu", "--remove-label=sp-minutes:5.6"},
 		},
 		"closed with a reason": {
 			ev:   api.Event{Seq: 6, Op: "closed", IssueID: "gt-1", Comment: str("done")},
@@ -245,6 +248,12 @@ func TestCommandRefusesWhatTheFeedCannotReplayAndNamesKindAndSeq(t *testing.T) {
 		},
 		"label removed without its name": {
 			ev:   api.Event{Seq: 29, Op: "label_removed", IssueID: "gt-1"},
+			kind: "label_removed",
+		},
+		// The store has never written a removed label to old_value, so a
+		// replay does not fall back to it (gt-akiu0s).
+		"label removed with its name only in old_value": {
+			ev:   api.Event{Seq: 65, Op: "label_removed", IssueID: "gt-1", OldValue: str("gt:agent")},
 			kind: "label_removed",
 		},
 		"dependency added without its target": {

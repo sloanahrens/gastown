@@ -237,7 +237,8 @@ func Command(ev api.Event, prefix string) ([]string, error) {
 		}
 		return []string{"update", id, "--add-label=" + label}, nil
 	case "label_removed":
-		label, err := value(ev, ev.OldValue, "label")
+		// The store writes a removed label in new_value, as it does an added one.
+		label, err := value(ev, ev.NewValue, "label")
 		if err != nil {
 			return nil, err
 		}
