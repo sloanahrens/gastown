@@ -383,18 +383,19 @@ func TestJobsPluginCadence(t *testing.T) {
 }
 
 // TestJobsPluginCadenceUnreadable is bead gt-o8ok33: an unlistable town or rig
-// plugins directory (forced through the injected reader) or an unreadable
-// rigs.json gives one unknown failed row with its error text; List returns no
-// error and the other rows are listed as usual.
+// plugins directory (forced through the injected reader), an unparseable
+// plugin.md (gt-969wev) or an unreadable rigs.json gives one unknown failed
+// row with its error text; List returns no error and the other rows hold.
 func TestJobsPluginCadenceUnreadable(t *testing.T) {
 	t.Parallel()
 	denied := errors.New("directory denied")
 	cases := []struct {
-		name, rigsJSON, failDir, wantRow, wantErr string
+		name, rigsJSON, failDir, wantRow, wantErr, md string
 	}{
-		{"unlistable town plugins directory", "", "plugins", "plugins:plugins", denied.Error()},
-		{"unlistable rig plugins directory", `{"version":1,"rigs":{"rig":{}}}`, "rig/plugins", "plugins:rig/plugins", denied.Error()},
-		{"unreadable rigs.json", `{"version":1,"rigs":{`, "", rigsConfigRow, "read rigs config"},
+		{"unlistable town plugins directory", "", "plugins", "plugins:plugins", denied.Error(), ""},
+		{"unlistable rig plugins directory", `{"version":1,"rigs":{"rig":{}}}`, "rig/plugins", "plugins:rig/plugins", denied.Error(), ""},
+		{"unparseable plugin.md", "", "", "app-promote", "missing TOML frontmatter", "+++\nname = \"app-promote\"\n[gate"},
+		{"unreadable rigs.json", `{"version":1,"rigs":{`, "", rigsConfigRow, "read rigs config", ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -405,6 +406,9 @@ func TestJobsPluginCadenceUnreadable(t *testing.T) {
 			writeLastRun(t, root, map[string]time.Time{"landing_infra": testNow.Add(-2 * time.Hour)})
 			if c.rigsJSON != "" {
 				writeFile(t, filepath.Join(root, "mayor", "rigs.json"), c.rigsJSON)
+			}
+			if c.md != "" {
+				writeFile(t, filepath.Join(root, "plugins", "app-promote", "plugin.md"), c.md)
 			}
 			opts := Options{Getenv: containerEnv(false)}
 			if c.failDir != "" {
