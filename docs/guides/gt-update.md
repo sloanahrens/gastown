@@ -272,12 +272,14 @@ whose levels agree.
 
 The Job's init container records the pair's digests in
 `.runtime/update/images.yaml`. Its `update` container moves up to four
-Deployments. The bd gateway's moves first, when the cluster has one and the pair
-names its image, because a gateway change runs with the previous daemon for one
-roll. The daemon's moves next. Its container takes the daemon image. Its pod
-template takes the polecat image annotation. The dashboard's moves after it,
-when the cluster has one. The trackerd's moves last, after the dashboard's, and
-a cluster with none skips it without a printed line. The Job waits for each
+Deployments. The trackerd's moves first, when the cluster has one, and the Job
+waits for its rollout: it is new and Ready before the bd gateway moves. A
+cluster with none skips it without a printed line, and a trackerd step that
+fails moves nothing else. The bd gateway's moves after it, when the cluster has
+one and the pair names its image, because a gateway change runs with the
+previous daemon for one roll. The daemon's moves next. Its container takes the
+daemon image. Its pod template takes the polecat image annotation. The
+dashboard's moves after it, when the cluster has one. The Job waits for each
 rollout, so the daemon is not patched until the gateway is new and Ready. A step
 that fails, the gateway's included, puts the recorded previous pair back on all
 four Deployments. The run then verifies the installed build and the town's
