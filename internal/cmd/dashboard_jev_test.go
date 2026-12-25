@@ -351,8 +351,8 @@ func writeJevPatrolConfig(t *testing.T, town, body string) {
 	}
 }
 
-// A battery is off in the payload when its patrol key is not enabled: a config
-// that turns progress on leaves submission off and progress on.
+// A battery whose patrol key is enabled is not named in the payload's Disabled
+// list.
 func TestDashboardJevScorecardMarksDisabledPatrols(t *testing.T) {
 	t.Parallel()
 
@@ -369,9 +369,6 @@ func TestDashboardJevScorecardMarksDisabledPatrols(t *testing.T) {
 	}
 	if sc.ConfigUnreadable {
 		t.Error("a readable patrol config reads as unreadable")
-	}
-	if !slices.Contains(sc.Disabled, "submission") {
-		t.Errorf("Disabled = %q, want submission: its patrol is unset", sc.Disabled)
 	}
 	if slices.Contains(sc.Disabled, "progress") {
 		t.Errorf("Disabled = %q, want no progress: its patrol is enabled", sc.Disabled)
@@ -396,7 +393,7 @@ func TestDashboardJevScorecardNoPatrolConfigIsAllOff(t *testing.T) {
 	if sc.ConfigUnreadable {
 		t.Error("a town with no patrol config reads as unreadable")
 	}
-	if !slices.Contains(sc.Disabled, "progress") || !slices.Contains(sc.Disabled, "submission") {
+	if !slices.Contains(sc.Disabled, "progress") {
 		t.Errorf("Disabled = %q, want every battery off", sc.Disabled)
 	}
 }

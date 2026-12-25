@@ -13,6 +13,13 @@ import (
 	"github.com/steveyegge/gastown/internal/jev/health"
 )
 
+// sampleBatteries is the made-up battery these fixtures judge: a quarter-hour
+// battery that keeps a cursor. health.ReportFor judges it, so no row of the
+// production table is needed to test the rules.
+var sampleBatteries = []health.Battery{
+	{Name: "sample", ConfigKey: "jev_sample", Cadence: health.QuarterHour, Caller: "jev-sample"},
+}
+
 // logLine renders one fixture log line: a stamp and the answers field as
 // written, "null" for a line whose call came back empty.
 func logLine(ts time.Time, answers string) string {
@@ -81,112 +88,136 @@ func enabled(keys ...string) map[string]bool {
 	return out
 }
 
+// answeredLines builds n answered lines inside the last day.
+func answeredLines(now time.Time, n int) []string {
+	lines := make([]string, 0, n)
+	for i := 0; i < n; i++ {
+		lines = append(lines, answered(now, time.Duration(i+1)*time.Minute))
+	}
+	return lines
+}
+
 // TestHealthStatuses drives each status rule from a fixture: the status the
-// row reports and whether that status fails the command.
+// row reports and whether that status fails the command. The sample cases judge
+// the made-up battery through ReportFor; the progress cases judge the real table.
 func TestHealthStatuses(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 
 	cases := []struct {
-		name    string
-		enabled []string
-		inputs  map[string]health.Input
-		want    map[string]health.Status
-		fails   bool
+		name      string
+		batteries []health.Battery
+		enabled   []string
+		inputs    map[string]health.Input
+		want      map[string]health.Status
+		fails     bool
 	}{
 		{
-			name:    "ok",
-			enabled: []string{"jev_submission"},
-			inputs:  map[string]health.Input{"submission": cursorInput(now, 5*time.Minute)},
-			want:    map[string]health.Status{"submission": health.OK},
+			name:      "ok",
+			batteries: sampleBatteries,
+			enabled:   []string{"jev_sample"},
+			inputs:    map[string]health.Input{"sample": cursorInput(now, 5*time.Minute)},
+			want:      map[string]health.Status{"sample": health.OK},
 		},
 		{
-			name:    "ok at the stale bound",
-			enabled: []string{"jev_submission"},
-			inputs:  map[string]health.Input{"submission": cursorInput(now, health.StaleAfter)},
-			want:    map[string]health.Status{"submission": health.OK},
+			name:      "ok at the stale bound",
+			batteries: sampleBatteries,
+			enabled:   []string{"jev_sample"},
+			inputs:    map[string]health.Input{"sample": cursorInput(now, health.StaleAfter)},
+			want:      map[string]health.Status{"sample": health.OK},
 		},
 		{
-			name:    "stale",
-			enabled: []string{"jev_submission"},
-			inputs:  map[string]health.Input{"submission": cursorInput(now, health.StaleAfter+time.Second)},
-			want:    map[string]health.Status{"submission": health.Stale},
-			fails:   true,
+			name:      "stale",
+			batteries: sampleBatteries,
+			enabled:   []string{"jev_sample"},
+			inputs:    map[string]health.Input{"sample": cursorInput(now, health.StaleAfter+time.Second)},
+			want:      map[string]health.Status{"sample": health.Stale},
+			fails:     true,
 		},
 		{
-			name:   "disabled",
-			inputs: map[string]health.Input{"submission": cursorInput(now, time.Minute)},
-			want:   map[string]health.Status{"submission": health.Disabled},
+			name:      "no pass recorded",
+			batteries: sampleBatteries,
+			enabled:   []string{"jev_sample"},
+			want:      map[string]health.Status{"sample": health.Stale},
+			fails:     true,
 		},
 		{
-			name:    "no pass recorded",
-			enabled: []string{"jev_submission"},
-			want:    map[string]health.Status{"submission": health.Stale},
-			fails:   true,
+			name:      "stale wins over low",
+			batteries: sampleBatteries,
+			enabled:   []string{"jev_sample"},
+			inputs: map[string]health.Input{
+				"sample": cursorInput(now, 2*time.Hour, baselineLines(now, 100)...),
+			},
+			want:  map[string]health.Status{"sample": health.Stale},
+			fails: true,
+		},
+		{
+			name:      "low",
+			batteries: sampleBatteries,
+			enabled:   []string{"jev_sample"},
+			inputs: map[string]health.Input{"sample": cursorInput(now, 5*time.Minute,
+				append(baselineLines(now, 100), answered(now, time.Hour))...)},
+			want:  map[string]health.Status{"sample": health.Low},
+			fails: true,
+		},
+		{
+			name:      "ok at a quarter of the median",
+			batteries: sampleBatteries,
+			enabled:   []string{"jev_sample"},
+			inputs: map[string]health.Input{
+				"sample": cursorInput(now, 5*time.Minute,
+					append(baselineLines(now, 100), answeredLines(now, 25)...)...),
+			},
+			want: map[string]health.Status{"sample": health.OK},
+		},
+		{
+			name:      "unparseable when no log line parses",
+			batteries: sampleBatteries,
+			enabled:   []string{"jev_sample"},
+			inputs:    map[string]health.Input{"sample": cursorInput(now, 5*time.Minute, `{"ts":`, `{"answers":{"q":"a"}}`)},
+			want:      map[string]health.Status{"sample": health.Unparseable},
+			fails:     true,
+		},
+		{
+			name:      "unanswered",
+			batteries: sampleBatteries,
+			enabled:   []string{"jev_sample"},
+			inputs: map[string]health.Input{"sample": cursorInput(now, 5*time.Minute,
+				answered(now, time.Hour), logLine(now.Add(-2*time.Hour), "null"),
+				logLine(now.Add(-3*time.Hour), `{}`))},
+			want:  map[string]health.Status{"sample": health.Unanswered},
+			fails: true,
+		},
+		{
+			name:      "ok at half unanswered",
+			batteries: sampleBatteries,
+			enabled:   []string{"jev_sample"},
+			inputs: map[string]health.Input{"sample": cursorInput(now, 5*time.Minute,
+				answered(now, time.Hour), answered(now, 2*time.Hour),
+				logLine(now.Add(-3*time.Hour), "null"), logLine(now.Add(-4*time.Hour), "null"))},
+			want: map[string]health.Status{"sample": health.OK},
+		},
+		{
+			name: "disabled",
+			want: map[string]health.Status{"progress": health.Disabled},
 		},
 		{
 			name:    "idle by design, progress",
 			enabled: []string{"jev_progress"},
 			want:    map[string]health.Status{"progress": health.Idle},
 		},
-		{
-			name:    "stale wins over low",
-			enabled: []string{"jev_submission"},
-			inputs: map[string]health.Input{
-				"submission": cursorInput(now, 2*time.Hour, baselineLines(now, 100)...),
-			},
-			want:  map[string]health.Status{"submission": health.Stale},
-			fails: true,
-		},
-		{
-			name:    "low",
-			enabled: []string{"jev_submission"},
-			inputs: map[string]health.Input{"submission": cursorInput(now, 5*time.Minute,
-				append(baselineLines(now, 100), answered(now, time.Hour))...)},
-			want:  map[string]health.Status{"submission": health.Low},
-			fails: true,
-		},
-		{
-			name:    "ok at a quarter of the median",
-			enabled: []string{"jev_submission"},
-			inputs: map[string]health.Input{
-				"submission": cursorInput(now, 5*time.Minute,
-					append(baselineLines(now, 100), answeredLines(now, 25)...)...),
-			},
-			want: map[string]health.Status{"submission": health.OK},
-		},
-		{
-			name:    "unparseable when no log line parses",
-			enabled: []string{"jev_submission"},
-			inputs:  map[string]health.Input{"submission": cursorInput(now, 5*time.Minute, `{"ts":`, `{"answers":{"q":"a"}}`)},
-			want:    map[string]health.Status{"submission": health.Unparseable},
-			fails:   true,
-		},
-		{
-			name:    "unanswered",
-			enabled: []string{"jev_submission"},
-			inputs: map[string]health.Input{"submission": cursorInput(now, 5*time.Minute,
-				answered(now, time.Hour), logLine(now.Add(-2*time.Hour), "null"),
-				logLine(now.Add(-3*time.Hour), `{}`))},
-			want:  map[string]health.Status{"submission": health.Unanswered},
-			fails: true,
-		},
-		{
-			name:    "ok at half unanswered",
-			enabled: []string{"jev_submission"},
-			inputs: map[string]health.Input{"submission": cursorInput(now, 5*time.Minute,
-				answered(now, time.Hour), answered(now, 2*time.Hour),
-				logLine(now.Add(-3*time.Hour), "null"), logLine(now.Add(-4*time.Hour), "null"))},
-			want: map[string]health.Status{"submission": health.OK},
-		},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			rows := health.Report(health.Config{
-				Enabled: enabled(tc.enabled...),
-			}, tc.inputs, nil, now)
+			cfg := health.Config{Enabled: enabled(tc.enabled...)}
+			var rows []health.Row
+			if tc.batteries != nil {
+				rows = health.ReportFor(tc.batteries, cfg, tc.inputs, nil, now)
+			} else {
+				rows = health.Report(cfg, tc.inputs, nil, now)
+			}
 
 			byName := make(map[string]health.Row, len(rows))
 			for _, r := range rows {
@@ -233,13 +264,15 @@ func TestReportHasNoConflictRow(t *testing.T) {
 	}
 }
 
-// answeredLines builds n answered lines inside the last day.
-func answeredLines(now time.Time, n int) []string {
-	lines := make([]string, 0, n)
-	for i := 0; i < n; i++ {
-		lines = append(lines, answered(now, time.Duration(i+1)*time.Minute))
+// TestReportHasNoSubmissionRow: the submission battery's health row is deleted,
+// so a report over an empty config has no row named submission.
+func TestReportHasNoSubmissionRow(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	rows := health.Report(health.Config{}, nil, nil, now)
+	for _, r := range rows {
+		assert.NotEqual(t, "submission", r.Name, "a row named submission came back (status %s)", r.Status)
 	}
-	return lines
 }
 
 // TestHealthRowCounts checks the counts a row's verdict rests on, including
@@ -269,23 +302,23 @@ func TestHealthRowCounts(t *testing.T) {
 	lines = append(lines, dayLines(now, 6, 7)...)
 	lines = append(lines, dayLines(now, 7, 8)...)
 
-	inputs := map[string]health.Input{"submission": cursorInput(now, 5*time.Minute, lines...)}
-	ledger := map[string]int{"jev-submission": 2, "jev-thrash": 1}
+	inputs := map[string]health.Input{"sample": cursorInput(now, 5*time.Minute, lines...)}
+	ledger := map[string]int{"jev-sample": 2, "jev-thrash": 1}
 
-	rows := health.Report(health.Config{Enabled: enabled("jev_submission")}, inputs, ledger, now)
+	rows := health.ReportFor(sampleBatteries, health.Config{Enabled: enabled("jev_sample")}, inputs, ledger, now)
 
-	var submission health.Row
+	var sample health.Row
 	for _, r := range rows {
-		if r.Name == "submission" {
-			submission = r
+		if r.Name == "sample" {
+			sample = r
 		}
 	}
 
-	assert.Equal(t, 4, submission.Lines24, "the four lines in the window count, the line just outside does not")
-	assert.Equal(t, 5, submission.Median7, "the median of [2 4 4 5 6 7 8] lines a day")
-	assert.Equal(t, 2, submission.LedgerCalls, "only the battery's own caller's calls count")
-	assert.InDelta(t, 0.25, submission.NoAnswerShare, 1e-9, "one of the four window lines carries no answers")
-	assert.Equal(t, health.OK, submission.Status, "reason %q", submission.Reason)
+	assert.Equal(t, 4, sample.Lines24, "the four lines in the window count, the line just outside does not")
+	assert.Equal(t, 5, sample.Median7, "the median of [2 4 4 5 6 7 8] lines a day")
+	assert.Equal(t, 2, sample.LedgerCalls, "only the battery's own caller's calls count")
+	assert.InDelta(t, 0.25, sample.NoAnswerShare, 1e-9, "one of the four window lines carries no answers")
+	assert.Equal(t, health.OK, sample.Status, "reason %q", sample.Reason)
 }
 
 // TestParseLogCountsAnsweredLines checks what makes a line answered: a
@@ -372,18 +405,18 @@ func TestSectionsAnswerForEveryBattery(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 
-	// sectionRow judges the submission battery over the given log lines.
+	// sectionRow judges the sample battery over the given log lines.
 	sectionRow := func(t *testing.T, lines ...string) health.Row {
 		t.Helper()
-		rows := health.Report(health.Config{Enabled: enabled("jev_submission")}, map[string]health.Input{
-			"submission": cursorInput(now, 5*time.Minute, lines...),
+		rows := health.ReportFor(sampleBatteries, health.Config{Enabled: enabled("jev_sample")}, map[string]health.Input{
+			"sample": cursorInput(now, 5*time.Minute, lines...),
 		}, nil, now)
 		for _, r := range rows {
-			if r.Name == "submission" {
+			if r.Name == "sample" {
 				return r
 			}
 		}
-		t.Fatal("no submission row")
+		t.Fatal("no sample row")
 		return health.Row{}
 	}
 
@@ -437,24 +470,24 @@ func TestUnparsedLinesAreReported(t *testing.T) {
 	assert.Len(t, lines, 1, "the one readable line")
 	assert.Equal(t, 2, unparsed, "the truncated line and the one with no stamp")
 
-	rows := health.Report(health.Config{Enabled: enabled("jev_submission")}, map[string]health.Input{
-		"submission": {
+	rows := health.ReportFor(sampleBatteries, health.Config{Enabled: enabled("jev_sample")}, map[string]health.Input{
+		"sample": {
 			Cursor: now.Add(-5 * time.Minute), HasCursor: true,
 			Log: lines, Unparsed: unparsed, LogPresent: true,
 		},
 	}, nil, now)
 
-	var submission health.Row
+	var sample health.Row
 	for _, r := range rows {
-		if r.Name == "submission" {
-			submission = r
+		if r.Name == "sample" {
+			sample = r
 		}
 	}
-	assert.Equal(t, 2, submission.Unparsed, "the count reaches the row")
-	assert.Contains(t, submission.Reason, "2 of 3 log lines did not parse", "a drifting log is named, not read as quiet")
-	assert.NotEqual(t, health.Unparseable, submission.Status, "a log with a readable line is still judged")
-	assert.Equal(t, health.Drifted, submission.Status, "two thirds of the log unreadable is a drift, not ok")
-	assert.True(t, submission.Status.Fails(), "a drifted battery fails the command's exit status")
+	assert.Equal(t, 2, sample.Unparsed, "the count reaches the row")
+	assert.Contains(t, sample.Reason, "2 of 3 log lines did not parse", "a drifting log is named, not read as quiet")
+	assert.NotEqual(t, health.Unparseable, sample.Status, "a log with a readable line is still judged")
+	assert.Equal(t, health.Drifted, sample.Status, "two thirds of the log unreadable is a drift, not ok")
+	assert.True(t, sample.Status.Fails(), "a drifted battery fails the command's exit status")
 }
 
 // TestDriftShareSeparatesStrayLinesFromADrift checks the line DriftShare draws:
@@ -471,18 +504,18 @@ func TestDriftShareSeparatesStrayLinesFromADrift(t *testing.T) {
 			parsed, _ := health.ParseLog([]byte(answered(now, time.Duration(i+1)*time.Minute)))
 			lines = append(lines, parsed...)
 		}
-		rows := health.Report(health.Config{Enabled: enabled("jev_submission")}, map[string]health.Input{
-			"submission": {
+		rows := health.ReportFor(sampleBatteries, health.Config{Enabled: enabled("jev_sample")}, map[string]health.Input{
+			"sample": {
 				Cursor: now.Add(-5 * time.Minute), HasCursor: true,
 				Log: lines, Unparsed: unreadable, LogPresent: true,
 			},
 		}, nil, now)
 		for _, r := range rows {
-			if r.Name == "submission" {
+			if r.Name == "sample" {
 				return r
 			}
 		}
-		t.Fatal("no submission row")
+		t.Fatal("no sample row")
 		return health.Row{}
 	}
 
@@ -505,25 +538,25 @@ func TestFutureLinesNameNoPass(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 
-	// submissionRow judges the submission battery, which keeps no cursor here, over
-	// the given log lines.
-	submissionRow := func(t *testing.T, lines ...string) health.Row {
+	// sampleRow judges the sample battery, which keeps no cursor here, over the
+	// given log lines.
+	sampleRow := func(t *testing.T, lines ...string) health.Row {
 		t.Helper()
-		rows := health.Report(health.Config{Enabled: enabled("jev_submission")}, map[string]health.Input{
-			"submission": logInput(lines...),
+		rows := health.ReportFor(sampleBatteries, health.Config{Enabled: enabled("jev_sample")}, map[string]health.Input{
+			"sample": logInput(lines...),
 		}, nil, now)
 		for _, r := range rows {
-			if r.Name == "submission" {
+			if r.Name == "sample" {
 				return r
 			}
 		}
-		t.Fatal("no submission row")
+		t.Fatal("no sample row")
 		return health.Row{}
 	}
 
 	t.Run("a future line alone names no pass", func(t *testing.T) {
 		t.Parallel()
-		row := submissionRow(t,
+		row := sampleRow(t,
 			logLine(now.Add(time.Hour), `{"q":"a"}`),
 			logLine(now.Add(2*time.Hour), `{"q":"a"}`),
 		)
@@ -534,7 +567,7 @@ func TestFutureLinesNameNoPass(t *testing.T) {
 
 	t.Run("a future line does not shadow a past one", func(t *testing.T) {
 		t.Parallel()
-		row := submissionRow(t,
+		row := sampleRow(t,
 			logLine(now.Add(-9*health.Window), `{"q":"a"}`),
 			logLine(now.Add(time.Hour), `{"q":"a"}`),
 		)
@@ -559,16 +592,16 @@ func withRecordErr(in health.Input, err error) health.Input {
 	return in
 }
 
-// judgeRow judges one battery over its input and returns that battery's row.
-func judgeRow(t *testing.T, now time.Time, battery, key string, in health.Input) health.Row {
+// judgeRow judges the sample battery over its input and returns its row.
+func judgeRow(t *testing.T, now time.Time, in health.Input) health.Row {
 	t.Helper()
-	rows := health.Report(health.Config{Enabled: enabled(key)}, map[string]health.Input{battery: in}, nil, now)
+	rows := health.ReportFor(sampleBatteries, health.Config{Enabled: enabled("jev_sample")}, map[string]health.Input{"sample": in}, nil, now)
 	for _, r := range rows {
-		if r.Name == battery {
+		if r.Name == "sample" {
 			return r
 		}
 	}
-	t.Fatalf("no %s row", battery)
+	t.Fatal("no sample row")
 	return health.Row{}
 }
 
@@ -639,7 +672,7 @@ func TestJudgeLastRun(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			row := judgeRow(t, now, "submission", "jev_submission", tc.in)
+			row := judgeRow(t, now, tc.in)
 			assert.Equal(t, tc.want, row.Status, "reason %q", row.Reason)
 			if tc.reason != "" {
 				assert.Equal(t, tc.reason, row.Reason)
@@ -662,8 +695,6 @@ func TestJudgeLastRunUnreadable(t *testing.T) {
 
 	cases := []struct {
 		name       string
-		battery    string
-		key        string
 		in         health.Input
 		want       health.Status
 		reason     string
@@ -671,8 +702,6 @@ func TestJudgeLastRunUnreadable(t *testing.T) {
 	}{
 		{
 			name:       "a missing record with a fresh cursor is unknown, not ok",
-			battery:    "submission",
-			key:        "jev_submission",
 			in:         withRecordErr(cursorInput(now, 5*time.Minute), missing),
 			want:       health.Unknown,
 			reason:     "last pass 5m ago; last-run file unreadable: patrol_last_run.json is missing",
@@ -680,27 +709,23 @@ func TestJudgeLastRunUnreadable(t *testing.T) {
 		},
 		{
 			name:       "a corrupt record with a stale cursor is stale and names the record",
-			battery:    "submission",
-			key:        "jev_submission",
 			in:         withRecordErr(cursorInput(now, 2*time.Hour), corrupt),
 			want:       health.Stale,
 			reason:     "last pass 2h ago; last-run file unreadable: patrol_last_run.json is not valid JSON",
 			lastPassAt: now.Add(-2 * time.Hour),
 		},
 		{
-			name:    "a corrupt record with no cursor and no lines is stale",
-			battery: "submission",
-			key:     "jev_submission",
-			in:      withRecordErr(logInput(), corrupt),
-			want:    health.Stale,
-			reason:  "no pass recorded; last-run file unreadable: patrol_last_run.json is not valid JSON",
+			name:   "a corrupt record with no cursor and no lines is stale",
+			in:     withRecordErr(logInput(), corrupt),
+			want:   health.Stale,
+			reason: "no pass recorded; last-run file unreadable: patrol_last_run.json is not valid JSON",
 		},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			row := judgeRow(t, now, tc.battery, tc.key, tc.in)
+			row := judgeRow(t, now, tc.in)
 			assert.Equal(t, tc.want, row.Status, "reason %q", row.Reason)
 			if tc.reason != "" {
 				assert.Equal(t, tc.reason, row.Reason)

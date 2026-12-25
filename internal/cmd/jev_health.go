@@ -352,6 +352,12 @@ func jevHealthReport(out io.Writer, townRoot string, asJSON bool, now time.Time,
 			return err
 		}
 	}
+	return jevHealthExit(rows)
+}
+
+// jevHealthExit turns the rows into the command's exit status: a silent exit of
+// 1 when any row fails, nil when none does.
+func jevHealthExit(rows []health.Row) error {
 	if health.ExitFails(rows) {
 		return NewSilentExit(1)
 	}

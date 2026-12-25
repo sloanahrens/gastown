@@ -1825,7 +1825,7 @@ The rules are pure functions in `internal/jev/health`, one unit test per status;
 
 ### Submission battery (`jev_submission`)
 
-`gt jev submission` asks Jev about each gastown work bead submitted for landing.
+The submission battery asks Jev about each gastown work bead submitted for landing.
 The pass reads the first-sight records the landing worker wrote (see below), past
 the cursor by seen time, and each waiting bead with a READY TO LAND block that no
 record names at its head. The records are what keep a fast landing in the log:
@@ -1833,8 +1833,7 @@ the landing worker removes the label and prunes the branch when it lands the
 bead. It asks eight questions in one call and appends one line per submission to
 `.runtime/jev/submission.jsonl`. The
 pass is advisory and log-only: it adds no bead comment, no attention item and
-nothing under `.runtime/landings`, and it never holds up a landing. Read the
-log with `gt jev submission --recent N`.
+nothing under `.runtime/landings`, and it never holds up a landing.
 
 The log line is `{ts, bead, branch, head, target, submitted, agent, answers,
 question_version, model}`. `answers` maps each question id to its answer:
@@ -1883,7 +1882,7 @@ Skipped: nothing is asked and no spend is charged. The key is the bead and its
 head, so a submission listed under two seen times is asked once. A repeat reaches
 a pass when the waiting bead is asked before the landing worker writes its
 first-sight record, and a later pass lists that record too (gt-v419b). The pass
-prints the count in `gt jev submission` output and the daemon log line.
+prints the count in the daemon log line.
 
 The landing worker writes `.runtime/jev/submissions-seen.jsonl`, one line per
 submission the first time it sees a bead's READY TO LAND block at a head:
@@ -1903,8 +1902,7 @@ records appear.
 
 The daemon patrol `jev_submission` runs the pass every 15 minutes, off the
 heartbeat. It is off unless `patrols.jev_submission.enabled` is true in
-`daemon.json`. The cap and pricing keys are in `gt jev submission --help`; the
-command reads them whether or not the patrol is on.
+`daemon.json`.
 
 ### Scorecard (`gt jev scorecard`)
 

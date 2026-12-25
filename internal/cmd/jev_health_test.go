@@ -23,36 +23,27 @@ import (
 	"github.com/steveyegge/gastown/internal/jev/scorecard"
 )
 
-// newJevHealthTown writes a fixture town whose only enabled battery is
-// submission: a cursor written cursorAge ago, one answered line a minute old and a
-// day of ledger calls from two callers.
-func newJevHealthTown(t *testing.T, now time.Time, cursorAge time.Duration) string {
+// newJevHealthTown writes a fixture town whose only battery is progress,
+// enabled, with an answered log line written logAge ago and a day of ledger
+// calls from two callers.
+func newJevHealthTown(t *testing.T, now time.Time, logAge time.Duration) string {
 	t.Helper()
 	town := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(town, "mayor"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(town, "mayor", "town.json"), []byte("{}\n"), 0o644))
 	require.NoError(t, os.MkdirAll(filepath.Join(town, "settings"), 0o755))
-	cfg := `{"daemon":{"patrols":{"jev_submission":{"enabled":true,"max_usd_per_day":1,"usd_per_billion_tokens":42}}}}`
+	cfg := `{"daemon":{"patrols":{"jev_progress":{"enabled":true}}}}`
 	require.NoError(t, os.WriteFile(filepath.Join(town, "settings", "config.json"), []byte(cfg), 0o644))
 
 	jevDir := filepath.Join(town, ".runtime", "jev")
 	require.NoError(t, os.MkdirAll(jevDir, 0o700))
-	cursor := filepath.Join(jevDir, "submission.cursor.json")
-	require.NoError(t, os.WriteFile(cursor, []byte(`{"time":"2026-10-30T11:00:00Z","id":"gt-x"}`), 0o600))
-	at := now.Add(-cursorAge)
-	require.NoError(t, os.Chtimes(cursor, at, at))
-
-	line := fmt.Sprintf(`{"ts":%q,"answers":{"q":"a"}}`, now.Add(-time.Minute).UTC().Format(time.RFC3339))
-	logPath := filepath.Join(jevDir, "submission.jsonl")
+	line := fmt.Sprintf(`{"ts":%q,"answers":{"q":"a"}}`, now.Add(-logAge).UTC().Format(time.RFC3339))
+	logPath := filepath.Join(jevDir, "progress.jsonl")
 	require.NoError(t, os.WriteFile(logPath, []byte(line+"\n"), 0o600))
-	jevSetModTime(t, logPath, now.Add(-time.Minute))
-
-	// The daemon's last-run record: submission's patrol ran as often as the cursor
-	// was last written, so a stale cursor here is also a stale patrol.
-	writeJevPatrolRuns(t, town, map[string]time.Time{"jev_submission": now.Add(-cursorAge)})
+	jevSetModTime(t, logPath, now.Add(-logAge))
 
 	writeJevSpendLedger(t, town,
-		jevSpendLine(now.Add(-30*time.Minute), "jev-submission", 100, 50),
+		jevSpendLine(now.Add(-30*time.Minute), "jev-progress", 100, 50),
 		jevSpendLine(now.Add(-20*time.Minute), "jev-thrash", 100, 50),
 	)
 	return town
@@ -138,62 +129,6 @@ func jevHealthTableRow(t *testing.T, table, name string) string {
 	return ""
 }
 
-// jevHealthRow finds a battery's row in the --json document.
-func jevHealthRow(t *testing.T, rows []health.Row, name string) health.Row {
-	t.Helper()
-	for _, r := range rows {
-		if r.Name == name {
-			return r
-		}
-	}
-	t.Fatalf("no row for %s", name)
-	return health.Row{}
-}
-
-// TestJevHealthCommand runs gt jev health against a fixture town: a healthy
-// town prints an ok submission row and exits 0, and a town whose cursor is two
-// hours old prints stale and exits 1. The command reads the fixed now the
-// fixture's timestamps are built from, so no wall clock reaches the verdict.
-func TestJevHealthCommand(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
-	healthy := newJevHealthTown(t, now, 5*time.Minute)
-	stale := newJevHealthTown(t, now, 2*time.Hour)
-
-	t.Run("healthy table", func(t *testing.T) {
-		out, err := runJevHealthCommand(t, healthy, now, false)
-		require.NoError(t, err)
-		assert.Contains(t, out, "BATTERY")
-		row := jevHealthTableRow(t, out, "submission")
-		assert.Contains(t, row, " ok")
-		assert.NotContains(t, row, "stale")
-	})
-
-	t.Run("healthy json rows", func(t *testing.T) {
-		out, err := runJevHealthCommand(t, healthy, now, true)
-		require.NoError(t, err)
-
-		var doc jevHealthDoc
-		require.NoError(t, json.Unmarshal([]byte(out), &doc))
-		require.Len(t, doc.Batteries, len(health.Batteries))
-
-		submission := jevHealthRow(t, doc.Batteries, "submission")
-		assert.True(t, submission.Enabled)
-		assert.Equal(t, health.OK, submission.Status)
-		assert.Equal(t, 1, submission.Lines24)
-		assert.Equal(t, 1, submission.LedgerCalls, "only the submission caller's call counts")
-	})
-
-	t.Run("stale fixture exits 1", func(t *testing.T) {
-		out, err := runJevHealthCommand(t, stale, now, false)
-
-		code, ok := IsSilentExit(err)
-		require.True(t, ok, "want a silent coded exit, got %v", err)
-		assert.Equal(t, 1, code)
-		assert.Contains(t, jevHealthTableRow(t, out, "submission"), " stale")
-	})
-}
-
 // jevHealthFixedNow is the instant every fixture is judged at, so no test
 // reaches the wall clock.
 func jevHealthFixedNow() time.Time {
@@ -246,11 +181,11 @@ func TestJevHealthRefusesAnUnreadableLedger(t *testing.T) {
 func TestJevHealthRefusesAnUnreadableLog(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
-	require.NoError(t, os.MkdirAll(filepath.Join(jevHealthDir(t, town), "submission.jsonl"), 0o700))
+	require.NoError(t, os.MkdirAll(filepath.Join(jevHealthDir(t, town), "progress.jsonl"), 0o700))
 
 	err := runJevHealthError(t, townFinder(town), nil)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "submission.jsonl")
+	assert.Contains(t, err.Error(), "progress.jsonl")
 }
 
 // TestJevHealthRefusesAnUnreadableCursor covers the cursor stat's failure
@@ -259,12 +194,39 @@ func TestJevHealthRefusesAnUnreadableLog(t *testing.T) {
 func TestJevHealthRefusesAnUnreadableCursor(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
+	dir := jevHealthDir(t, town)
 	// A symlink to itself: the stat fails with ELOOP, not with "not there".
-	require.NoError(t, os.Symlink("submission.cursor.json", filepath.Join(jevHealthDir(t, town), "submission.cursor.json")))
+	require.NoError(t, os.Symlink("sample.cursor.json", filepath.Join(dir, "sample.cursor.json")))
+	b := health.Battery{
+		Name: "sample", ConfigKey: "jev_sample", Cadence: health.QuarterHour, Caller: "jev-sample",
+		LogPath:    func(root string) string { return filepath.Join(root, ".runtime", "jev", "sample.jsonl") },
+		CursorPath: func(root string) string { return filepath.Join(root, ".runtime", "jev", "sample.cursor.json") },
+	}
 
-	err := runJevHealthError(t, townFinder(town), nil)
+	_, err := jevHealthInput(town, b)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "submission.cursor.json")
+	assert.Contains(t, err.Error(), "sample.cursor.json")
+}
+
+// TestJevHealthInputsReadThePatrolRecord: a last-run entry for the progress
+// patrol reaches its battery's input, and a town with no record file names the
+// missing record on the input.
+func TestJevHealthInputsReadThePatrolRecord(t *testing.T) {
+	t.Parallel()
+	at := jevHealthFixedNow().Add(-3 * time.Minute)
+
+	town := t.TempDir()
+	writeJevPatrolRuns(t, town, map[string]time.Time{"jev_progress": at})
+	inputs, err := jevHealthInputs(town)
+	require.NoError(t, err)
+	in := inputs["progress"]
+	assert.True(t, in.HasPatrolRun, "the progress entry reaches its input")
+	assert.True(t, in.PatrolRun.Equal(at), "the recorded time, got %s", in.PatrolRun)
+	assert.NoError(t, in.PatrolRunErr)
+
+	inputs, err = jevHealthInputs(t.TempDir())
+	require.NoError(t, err)
+	assert.Error(t, inputs["progress"].PatrolRunErr, "a town with no record file is an error on the input")
 }
 
 // TestJevHealthReportsAWriteFailure covers both write paths: the table's flush
@@ -279,49 +241,6 @@ func TestJevHealthReportsAWriteFailure(t *testing.T) {
 			require.Error(t, err)
 		})
 	}
-}
-
-// TestJevHealthJSON reads the --json rows for a quiet battery: its cursor is
-// nine hours old, but the daemon recorded its patrol's last run three minutes
-// ago. The row carries both times, names the quiet stretch, and reads ok.
-func TestJevHealthJSON(t *testing.T) {
-	t.Parallel()
-	now := jevHealthFixedNow()
-	town := newJevHealthTown(t, now, 9*time.Hour)
-	writeJevPatrolRuns(t, town, map[string]time.Time{"jev_submission": now.Add(-3 * time.Minute)})
-
-	out, err := runJevHealthCommand(t, town, now, true)
-	require.NoError(t, err)
-	assert.Contains(t, out, `"last_event"`)
-	assert.Contains(t, out, `"last_pass"`)
-
-	var doc jevHealthDoc
-	require.NoError(t, json.Unmarshal([]byte(out), &doc))
-	submission := jevHealthRow(t, doc.Batteries, "submission")
-	assert.Equal(t, health.OK, submission.Status, "reason %q", submission.Reason)
-	assert.Equal(t, "no events since 03:00Z; last pass 3m ago", submission.Reason)
-	require.NotNil(t, submission.LastEvent)
-	require.NotNil(t, submission.LastPass)
-	assert.WithinDuration(t, now.Add(-9*time.Hour), *submission.LastEvent, time.Second)
-	assert.WithinDuration(t, now.Add(-3*time.Minute), *submission.LastPass, time.Second)
-}
-
-// TestJevHealthMissingPatrolRecordIsNotOK removes the daemon's last-run record
-// from an otherwise healthy town: submission reads unknown, not ok, and the command
-// exits 1.
-func TestJevHealthMissingPatrolRecordIsNotOK(t *testing.T) {
-	t.Parallel()
-	now := jevHealthFixedNow()
-	town := newJevHealthTown(t, now, 5*time.Minute)
-	require.NoError(t, os.Remove(filepath.Join(town, "daemon", patrolLastRunFile)))
-
-	out, err := runJevHealthCommand(t, town, now, false)
-	code, ok := IsSilentExit(err)
-	require.True(t, ok, "want a silent coded exit, got %v", err)
-	assert.Equal(t, 1, code)
-	row := jevHealthTableRow(t, out, "submission")
-	assert.Contains(t, row, " unknown")
-	assert.Contains(t, row, "last-run file unreadable: patrol_last_run.json is missing")
 }
 
 // TestJevHealthPatrolRuns reads the daemon's last-run record: a valid record
@@ -357,7 +276,7 @@ func TestJevHealthPatrolRuns(t *testing.T) {
 		{
 			name: "valid",
 			write: func(t *testing.T, town string) {
-				writeJevPatrolRuns(t, town, map[string]time.Time{"jev_submission": now.Add(-3 * time.Minute)})
+				writeJevPatrolRuns(t, town, map[string]time.Time{"jev_progress": now.Add(-3 * time.Minute)})
 			},
 		},
 	}
@@ -377,7 +296,7 @@ func TestJevHealthPatrolRuns(t *testing.T) {
 				return
 			}
 			require.NoError(t, runs.err)
-			assert.WithinDuration(t, now.Add(-3*time.Minute), runs.at["jev_submission"], time.Second)
+			assert.WithinDuration(t, now.Add(-3*time.Minute), runs.at["jev_progress"], time.Second)
 		})
 	}
 }
@@ -395,8 +314,8 @@ func TestJevHealthPrintsTheLogCopyAge(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 	town := newJevHealthTown(t, now, 5*time.Minute)
-	// The ledger's write is the newest, a minute after the submission log's.
-	jevSetModTime(t, filepath.Join(jevHealthDir(t, town), "submission.jsonl"), now.Add(-3*time.Minute))
+	// The ledger's write is the newest, a minute after the progress log's.
+	jevSetModTime(t, filepath.Join(jevHealthDir(t, town), "progress.jsonl"), now.Add(-3*time.Minute))
 	ledger := jev.UsageLedgerPath(town)
 	jevSetModTime(t, ledger, now.Add(-2*time.Minute))
 
@@ -405,25 +324,6 @@ func TestJevHealthPrintsTheLogCopyAge(t *testing.T) {
 	assert.Contains(t, out, "log copy: newest write 2026-10-30 11:58Z (2m ago) at "+ledger)
 	assert.NotContains(t, out, "WARNING")
 	assert.Less(t, strings.Index(out, "log copy:"), strings.Index(out, "BATTERY"), "the line sits above the table")
-}
-
-// TestJevHealthWarnsWhenTheCopyHasGoneQuiet warns when the newest write is
-// older than three passes of an enabled quarter-hour battery, and keeps the
-// rows' verdicts as they were: the Mac's 26-hour-old copy read as a stale town
-// without saying the copy was the wrong one (gt-bgimh9).
-func TestJevHealthWarnsWhenTheCopyHasGoneQuiet(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
-	town := newJevHealthTown(t, now, 5*time.Minute)
-	quiet := now.Add(-26 * time.Hour)
-	jevSetModTime(t, filepath.Join(jevHealthDir(t, town), "submission.jsonl"), quiet)
-	jevSetModTime(t, jev.UsageLedgerPath(town), quiet)
-
-	out, err := runJevHealthCommand(t, town, now, false)
-	require.NoError(t, err, "the copy's age is not a row's verdict")
-	assert.Contains(t, out, "log copy: WARNING: newest write 2026-10-29 10:00Z (26h ago)")
-	assert.Contains(t, out, "may not be the one the daemon writes")
-	assert.Contains(t, jevHealthTableRow(t, out, "submission"), " ok", "health keeps its rows as today")
 }
 
 // TestJevHealthSaysWhenNoScheduledBatteryExistsToJudgeTheCopy covers the town
@@ -484,7 +384,7 @@ func TestJevJSONCarriesCopyFieldsAndKeepsTheOldOnes(t *testing.T) {
 	t.Run("health", func(t *testing.T) {
 		t.Parallel()
 		town := newJevHealthTown(t, now, 5*time.Minute)
-		jevSetModTime(t, filepath.Join(jevHealthDir(t, town), "submission.jsonl"), now.Add(-6*time.Minute))
+		jevSetModTime(t, filepath.Join(jevHealthDir(t, town), "progress.jsonl"), now.Add(-6*time.Minute))
 		ledger := jev.UsageLedgerPath(town)
 		jevSetModTime(t, ledger, now.Add(-2*time.Minute))
 
@@ -492,6 +392,8 @@ func TestJevJSONCarriesCopyFieldsAndKeepsTheOldOnes(t *testing.T) {
 		require.NoError(t, err)
 		raw := decode(t, []byte(out))
 		assert.Contains(t, raw, "batteries")
+		assert.Contains(t, out, "last_event", "each battery row keeps its last event")
+		assert.Contains(t, out, "last_pass", "each battery row keeps its last pass")
 
 		var doc jevHealthDoc
 		require.NoError(t, json.Unmarshal([]byte(out), &doc))
@@ -550,11 +452,11 @@ func TestJevHealthRefusesAnUnreadableBatteryLog(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	// A symlink to itself: the read fails with ELOOP, not with "not there".
-	require.NoError(t, os.Symlink("submission.jsonl", filepath.Join(jevHealthDir(t, town), "submission.jsonl")))
+	require.NoError(t, os.Symlink("progress.jsonl", filepath.Join(jevHealthDir(t, town), "progress.jsonl")))
 
 	err := runJevHealthError(t, townFinder(town), nil)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "submission.jsonl")
+	assert.Contains(t, err.Error(), "progress.jsonl")
 }
 
 // TestJevHealthStillPrintsNormalOutputWhenTheAgeReadFails fails the copy's stat
@@ -565,7 +467,7 @@ func TestJevHealthStillPrintsNormalOutputWhenTheAgeReadFails(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 	town := newJevHealthTown(t, now, 5*time.Minute)
-	logPath := filepath.Join(jevHealthDir(t, town), "submission.jsonl")
+	logPath := filepath.Join(jevHealthDir(t, town), "progress.jsonl")
 	failing := func(name string) (fs.FileInfo, error) {
 		if name == logPath {
 			return nil, errors.New("the stat was refused")
@@ -576,7 +478,7 @@ func TestJevHealthStillPrintsNormalOutputWhenTheAgeReadFails(t *testing.T) {
 	out, err := runJevHealthCommandWithStat(t, town, now, false, failing)
 	require.NoError(t, err, "the copy's read is not a row's verdict")
 	assert.Contains(t, out, "log copy: WARNING: cannot be read: reading "+logPath+": the stat was refused")
-	assert.Contains(t, jevHealthTableRow(t, out, "submission"), " ok", "health keeps its rows as today")
+	assert.Contains(t, jevHealthTableRow(t, out, "progress"), " idle by design", "health keeps its row as today")
 	assert.Contains(t, out, "BATTERY", "the table is printed")
 
 	js, err := runJevHealthCommandWithStat(t, town, now, true, failing)
@@ -589,31 +491,12 @@ func TestJevHealthStillPrintsNormalOutputWhenTheAgeReadFails(t *testing.T) {
 	assert.NotEmpty(t, doc.Batteries, "the rows are in the document")
 }
 
-// TestJevCopyAgeCountsOnlyEnabledBatteriesAndNeverReturnsAnError covers the one
-// helper all three commands call. A disabled battery's newer log does not
-// become the copy's newest write, and a patrol config or a file that cannot be
+// TestJevCopyAgeReportsUnreadableInputAndNeverReturnsAnError covers the one
+// helper all three commands call: a patrol config or a file that cannot be
 // read is the note's warning, never an error the caller must handle.
-func TestJevCopyAgeCountsOnlyEnabledBatteriesAndNeverReturnsAnError(t *testing.T) {
+func TestJevCopyAgeReportsUnreadableInputAndNeverReturnsAnError(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
-
-	t.Run("a disabled battery's log is left out of the copy", func(t *testing.T) {
-		t.Parallel()
-		town := newJevHealthTown(t, now, 5*time.Minute)
-		submission := filepath.Join(jevHealthDir(t, town), "submission.jsonl")
-		jevSetModTime(t, submission, now.Add(-3*time.Hour))
-		// progress is not enabled in the fixture, so its fresh write is not the copy.
-		progressLog := filepath.Join(jevHealthDir(t, town), "progress.jsonl")
-		require.NoError(t, os.WriteFile(progressLog, nil, 0o600))
-		jevSetModTime(t, progressLog, now.Add(-time.Minute))
-		jevSetModTime(t, jev.UsageLedgerPath(town), now.Add(-4*time.Hour))
-
-		note := jevCopyAge(town, now, os.Stat, "")
-		require.NotNil(t, note.Doc)
-		assert.Equal(t, submission, note.Doc.Path, "the enabled submission log is the copy's newest write")
-		assert.True(t, note.Doc.At.Equal(now.Add(-3*time.Hour)), "the submission log's write, not the progress log's")
-		assert.True(t, note.Stale, "three hours old is past three passes")
-	})
 
 	t.Run("a patrol config that does not parse is the warning", func(t *testing.T) {
 		t.Parallel()
@@ -631,13 +514,13 @@ func TestJevCopyAgeCountsOnlyEnabledBatteriesAndNeverReturnsAnError(t *testing.T
 	t.Run("a file that cannot be read is the warning, and the other files still count", func(t *testing.T) {
 		t.Parallel()
 		town := newJevHealthTown(t, now, 5*time.Minute)
-		submission := filepath.Join(jevHealthDir(t, town), "submission.jsonl")
-		require.NoError(t, os.Remove(submission))
+		logPath := filepath.Join(jevHealthDir(t, town), "progress.jsonl")
+		require.NoError(t, os.Remove(logPath))
 		// A symlink to itself: the stat fails with ELOOP, not with "not there".
-		require.NoError(t, os.Symlink("submission.jsonl", submission))
+		require.NoError(t, os.Symlink("progress.jsonl", logPath))
 
 		note := jevCopyAge(town, now, os.Stat, "")
-		assert.Contains(t, note.Warning, "submission.jsonl")
+		assert.Contains(t, note.Warning, "progress.jsonl")
 		assert.Nil(t, note.Doc)
 		assert.True(t, note.Stale)
 	})
@@ -664,5 +547,41 @@ func TestJevCopyAgeCountsOnlyEnabledBatteriesAndNeverReturnsAnError(t *testing.T
 		note := jevCopyAge(town, now, os.Stat, logPath)
 		require.NotNil(t, note.Doc)
 		assert.Equal(t, logPath, note.Doc.Path)
+	})
+
+	t.Run("a disabled battery's log is left out of the copy", func(t *testing.T) {
+		t.Parallel()
+		town := newJevHealthTown(t, now, 5*time.Minute)
+		// Turn progress off, so its log is not the daemon's live copy.
+		off := `{"daemon":{"patrols":{"jev_progress":{"enabled":false}}}}`
+		require.NoError(t, os.WriteFile(filepath.Join(town, "settings", "config.json"), []byte(off), 0o644))
+		ledger := jev.UsageLedgerPath(town)
+		jevSetModTime(t, ledger, now.Add(-10*time.Minute))
+		// The disabled battery's log is newer than the ledger, so it would be the
+		// copy's newest write if it were counted.
+		jevSetModTime(t, filepath.Join(jevHealthDir(t, town), "progress.jsonl"), now.Add(-time.Minute))
+
+		note := jevCopyAge(town, now, os.Stat, "")
+		require.NotNil(t, note.Doc)
+		assert.Equal(t, ledger, note.Doc.Path, "the ledger is the copy's newest write")
+	})
+}
+
+// TestJevHealthExit: a failing row makes the command exit 1 as a silent exit, so
+// cobra prints no error; rows that do not fail exit nil.
+func TestJevHealthExit(t *testing.T) {
+	t.Parallel()
+	t.Run("a stale row exits 1", func(t *testing.T) {
+		t.Parallel()
+		code, ok := IsSilentExit(jevHealthExit([]health.Row{{Name: "sample", Status: health.Stale}}))
+		require.True(t, ok, "a failing row is a silent exit")
+		assert.Equal(t, 1, code)
+	})
+	t.Run("idle and disabled rows exit nil", func(t *testing.T) {
+		t.Parallel()
+		assert.NoError(t, jevHealthExit([]health.Row{
+			{Name: "sample", Status: health.Idle},
+			{Name: "other", Status: health.Disabled},
+		}))
 	})
 }
