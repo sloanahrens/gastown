@@ -4,16 +4,19 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/daemonimage"
 )
 
-// skewPinnedDaemon is a daemon over a temp checkout holding body as its pins
-// file, or over an ensure seam that fails with ensureErr when it is set.
-func skewPinnedDaemon(t *testing.T, body []byte, ensureErr error) *Daemon {
+// skewPinnedDaemon is a daemon over a temp checkout that place prepares at the
+// pins path, or over an ensure seam that fails with ensureErr when it is set. A
+// nil place leaves the checkout with no pins file.
+func skewPinnedDaemon(t *testing.T, place func(t *testing.T, path string), ensureErr error) *Daemon {
 	t.Helper()
 	d := imagePinsTestDaemonFor(&Config{TownRoot: t.TempDir()}, io.Discard)
 	if ensureErr != nil {
@@ -24,11 +27,11 @@ func skewPinnedDaemon(t *testing.T, body []byte, ensureErr error) *Daemon {
 	}
 	checkout := t.TempDir()
 	path := filepath.Join(checkout, filepath.FromSlash(daemonimage.PinsPath))
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, body, 0o644); err != nil {
-		t.Fatal(err)
+	if place != nil {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		place(t, path)
 	}
 	d.imagePinsEnsureFn = func(context.Context, string, string, string) (string, error) {
 		return checkout, nil
@@ -36,11 +39,21 @@ func skewPinnedDaemon(t *testing.T, body []byte, ensureErr error) *Daemon {
 	return d
 }
 
+// writePinsFile returns a place that writes body at the pins path.
+func writePinsFile(body []byte) func(*testing.T, string) {
+	return func(t *testing.T, path string) {
+		t.Helper()
+		if err := os.WriteFile(path, body, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // TestSkewPinnedReadsTheNamedLine: skewPinned returns the commit the pins file
 // pins for hm and for om, each its own fixture commit.
 func TestSkewPinnedReadsTheNamedLine(t *testing.T) {
 	t.Parallel()
-	d := skewPinnedDaemon(t, pinsReadFixture(pinsReadPinURL), nil)
+	d := skewPinnedDaemon(t, writePinsFile(pinsReadFixture(pinsReadPinURL)), nil)
 	for _, tc := range []struct{ tool, want string }{
 		{"hm", pinsReadHMCommit},
 		{"om", pinsReadOMCommit},
@@ -55,29 +68,72 @@ func TestSkewPinnedReadsTheNamedLine(t *testing.T) {
 	}
 }
 
-// TestSkewPinnedFailures: an unresolvable checkout, a pins file that does not
-// parse and a tool the file does not name each return an error and no commit.
+// TestSkewPinnedFailures: each failure returns an error with no commit, and the
+// error names its cause. Every row but the unresolved checkout also names the
+// pins path, so an operator can find the file the error is about.
 func TestSkewPinnedFailures(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name      string
-		body      []byte
+		place     func(*testing.T, string)
 		ensureErr error
 		tool      string
+		wantIs    error    // the sentinel the error wraps, when there is one
+		wantText  []string // substrings the error must carry
 	}{
-		{name: "a checkout that cannot be resolved", ensureErr: errors.New("rig gastown has no bare repo"), tool: "hm"},
-		{name: "a pins file that does not parse", body: []byte("not a pin line\n"), tool: "hm"},
-		{name: "a tool the file does not name", body: pinsReadFixture(pinsReadPinURL), tool: "gt"},
+		{
+			name:      "a checkout that cannot be resolved",
+			ensureErr: errors.New("rig gastown has no bare repo"),
+			tool:      "hm",
+			wantText:  []string{"rig gastown has no bare repo"},
+		},
+		{
+			name:     "a checkout with no pins file",
+			tool:     "hm",
+			wantIs:   fs.ErrNotExist,
+			wantText: []string{daemonimage.PinsPath},
+		},
+		{
+			name: "a pins path that is a directory",
+			place: func(t *testing.T, path string) {
+				t.Helper()
+				if err := os.Mkdir(path, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			},
+			tool:     "hm",
+			wantText: []string{daemonimage.PinsPath, "is a directory"},
+		},
+		{
+			name:     "a pins file that does not parse",
+			place:    writePinsFile([]byte("not a pin line\n")),
+			tool:     "hm",
+			wantText: []string{daemonimage.PinsPath, "want \"<name> <url> <commit>\""},
+		},
+		{
+			name:     "a tool the file does not name",
+			place:    writePinsFile(pinsReadFixture(pinsReadPinURL)),
+			tool:     "gt",
+			wantText: []string{daemonimage.PinsPath, "does not name that tool"},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			d := skewPinnedDaemon(t, tc.body, tc.ensureErr)
+			d := skewPinnedDaemon(t, tc.place, tc.ensureErr)
 			got, err := d.skewPinned(context.Background(), tc.tool)
 			if err == nil {
-				t.Errorf("skewPinned(%q) = (%q, nil), want an error", tc.tool, got)
+				t.Fatalf("skewPinned(%q) = (%q, nil), want an error", tc.tool, got)
 			}
 			if got != "" {
 				t.Errorf("skewPinned(%q) commit = %q, want empty on error", tc.tool, got)
+			}
+			if tc.wantIs != nil && !errors.Is(err, tc.wantIs) {
+				t.Errorf("skewPinned(%q) error = %v, want it to wrap %v", tc.tool, err, tc.wantIs)
+			}
+			for _, want := range tc.wantText {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("skewPinned(%q) error = %q, want it to contain %q", tc.tool, err, want)
+				}
 			}
 		})
 	}
