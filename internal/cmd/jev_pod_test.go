@@ -43,9 +43,6 @@ var jevGuardedCommands = []struct {
 	refusalArgs []string
 	newCmd      func(findTown func() (string, error), getenv func(string) string) *cobra.Command
 }{
-	{"health", []string{"--json"}, func(findTown func() (string, error), getenv func(string) string) *cobra.Command {
-		return newJevHealthCmd(findTown, jevHealthFixedNow, os.Stat, getenv)
-	}},
 	{"spend", []string{"--usd-per-billion-tokens", "3", "--json"}, func(findTown func() (string, error), getenv func(string) string) *cobra.Command {
 		return newJevSpendCmd(jevSpendDeps{findTownRoot: findTown, getenv: getenv})
 	}},
@@ -262,6 +259,18 @@ func TestJevHasNoNoiseSubcommand(t *testing.T) {
 	}
 }
 
+// TestJevHasNoHealthSubcommand holds that the health command is deleted: gt jev
+// registers no subcommand named health.
+//
+//testpolicy:allow parallel — it reads the shared cobra tree, whose first Commands() call sorts it in place.
+func TestJevHasNoHealthSubcommand(t *testing.T) {
+	for _, sub := range jevCmd.Commands() {
+		if sub.Name() == "health" {
+			t.Fatal("gt jev still registers the deleted health subcommand")
+		}
+	}
+}
+
 // TestJevPodCommandQuotesFlagValues holds the pod line's shell quoting: a value
 // holding a space, quote, dollar sign or backtick reaches the pod command as
 // one word, and a value the shell reads plainly stays bare.
@@ -316,13 +325,6 @@ func newJevPodFlagCmd(t *testing.T, args []string) *cobra.Command {
 // appears.
 func TestJevCommandsRunUnchangedInsideThePod(t *testing.T) {
 	t.Parallel()
-
-	t.Run("health", func(t *testing.T) {
-		now := jevHealthFixedNow()
-		out, err := runJevHealthCommand(t, newJevHealthTown(t, now, 5*time.Minute), now, false)
-		require.NoError(t, err)
-		assert.Contains(t, out, "BATTERY")
-	})
 
 	t.Run("spend", func(t *testing.T) {
 		town := jevPodTestTown(t)
