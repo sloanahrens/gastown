@@ -778,13 +778,21 @@ func TestHookRevisionEditBetweenReadAndWriteSurvives(t *testing.T) {
 // TestHookRevisionStatusMoveRefuses: a status move between the read and the write still returns errSlingBeadMoved and writes nothing.
 func TestHookRevisionStatusMoveRefuses(t *testing.T) {
 	t.Parallel()
-	db := revisionDB()
-	closed := "closed"
-	store := &hookEditStore{slingFake: slingFake{db}, mutate: func(id string) error { return db.Update(id, beads.UpdateOptions{Status: &closed}) }}
-	err := hookRevision(t, store, func(time.Duration) {})
-	got, _ := db.Show("gt-r")
-	if !errors.Is(err, errSlingBeadMoved) || hookWriteLanded(err) || got.Assignee != "" || got.Description != "Goal: do it" {
-		t.Fatalf("err %v, bead %+v, want errSlingBeadMoved and no hook write", err, got)
+	for _, tt := range []struct{ name, status string }{
+		{"closed", "closed"},
+		{"blocked", "blocked"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			db := revisionDB()
+			status := tt.status
+			store := &hookEditStore{slingFake: slingFake{db}, mutate: func(id string) error { return db.Update(id, beads.UpdateOptions{Status: &status}) }}
+			err := hookRevision(t, store, func(time.Duration) {})
+			got, _ := db.Show("gt-r")
+			if !errors.Is(err, errSlingBeadMoved) || hookWriteLanded(err) || got.Assignee != "" || got.Description != "Goal: do it" || got.Status != tt.status {
+				t.Fatalf("err %v, bead %+v, want errSlingBeadMoved, status %q and no hook write", err, got, tt.status)
+			}
+		})
 	}
 }
 
