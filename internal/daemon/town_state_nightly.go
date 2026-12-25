@@ -35,6 +35,8 @@ const (
 	omittedNameMax = 80
 	// townStateOmittedWithheldName replaces a credential-shaped omitted name.
 	townStateOmittedWithheldName = "<name withheld: credential-shaped>"
+	// townStateOmittedUnknown is the record's rules for a file with no reason.
+	townStateOmittedUnknown = "unknown"
 )
 
 // The nightly town-state backup (gt-xg1avw): one date's backup set, exported
@@ -145,14 +147,24 @@ type townStateOmittedRecord struct {
 
 // writeTownStateOmitted records the night's omitted files for the attention
 // item: every file, names in full and withheld when credential-shaped, with the
-// rules the log renders. A clean night writes an empty list (gt-dpg7so).
+// rules the log renders. A clean night writes an empty list (gt-dpg7so). An
+// empty name is refused before anything is written, and a file with no reason
+// is written as unknown, since the collector reads an empty field as an error.
 func writeTownStateOmitted(townRoot string, now time.Time, sum townstate.ExportSummary) error {
 	files := make([]attention.TownStateOmittedFile, 0, len(sum.Omitted))
 	for _, name := range sum.Omitted {
+		if name == "" {
+			return fmt.Errorf("an omitted file has no name; the record was left as it was")
+		}
+		// The rules are looked up by the real name; only the listed name is withheld.
+		rules := townStateOmittedReason(sum.OmittedWhy[name])
+		if rules == "" {
+			rules = townStateOmittedUnknown
+		}
 		if townstate.NameHoldsCredential(name) {
 			name = townStateOmittedWithheldName
 		}
-		files = append(files, attention.TownStateOmittedFile{Name: name, Rules: townStateOmittedReason(sum.OmittedWhy[name])})
+		files = append(files, attention.TownStateOmittedFile{Name: name, Rules: rules})
 	}
 	rec := townStateOmittedRecord{Date: now.Format(time.DateOnly), Files: files}
 	return atomicfile.EnsureDirAndWriteJSON(filepath.Join(attention.Dir(townRoot), "town-state-omitted.json"), rec)

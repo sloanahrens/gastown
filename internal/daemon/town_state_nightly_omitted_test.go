@@ -12,6 +12,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/townbackup"
+	"github.com/steveyegge/gastown/internal/townstate"
 )
 
 // omittedNightlyToken is token-shaped and built from parts, so no credential
@@ -56,15 +57,17 @@ func TestTownStateNightlyOmittedRecord(t *testing.T) {
 	}
 	writeTownFile(t, town, "settings/api-notes.json", `{"api_key":"hunter2"}`)
 	root, now := t.TempDir(), nightlyTestNow()
-	d, _ := nightlyOmittedDaemon(t, town, new(strings.Builder))
+	var logs strings.Builder
+	d, _ := nightlyOmittedDaemon(t, town, &logs)
 	if err := d.maintenanceTownStateBackup(root, now); err != nil {
 		t.Fatalf("maintenanceTownStateBackup: %v", err)
 	}
 	rec := readOmittedRecord(t, town)
+	const withheld = "<name withheld: credential-shaped>"
 	want := map[string]string{
 		"settings/a-notes.json": "value:shape", "settings/api-notes.json": "json:api_key",
 		long: "value:shape", ".runtime/usage/seat-7.jsonl": "value:shape",
-		"<name withheld: credential-shaped>": "value:shape",
+		withheld: "value:shape",
 	}
 	if rec.Date != now.Format(time.DateOnly) || len(rec.Files) != len(want) {
 		t.Fatalf("record = %+v, want date %s and %d files", rec, now.Format(time.DateOnly), len(want))
@@ -73,6 +76,10 @@ func TestTownStateNightlyOmittedRecord(t *testing.T) {
 		if want[f.Name] != f.Rules {
 			t.Errorf("file %q has rules %q, want %q", f.Name, f.Rules, want[f.Name])
 		}
+	}
+	// The withheld entry carries the same rules the log prints for that file.
+	if line := `"` + withheld + `" (` + want[withheld] + `)`; !strings.Contains(logs.String(), line) {
+		t.Errorf("the log does not carry the withheld file's rules as the record does (want %q): %q", line, logs.String())
 	}
 	for _, name := range omitted {
 		if err := os.Remove(filepath.Join(town, filepath.FromSlash(name))); err != nil {
@@ -131,6 +138,36 @@ func TestTownStateNightlyOmittedRecordWriteFails(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "omitted-files record was not written") {
 		t.Errorf("the log does not name the failed record write: %q", logs.String())
+	}
+}
+
+// TestTownStateOmittedRecordUnknownReason: a file with no reason is written with
+// the rules unknown, never an empty field the collector would refuse (gt-dpg7so).
+func TestTownStateOmittedRecordUnknownReason(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	sum := townstate.ExportSummary{Omitted: []string{"settings/a-notes.json"}, OmittedWhy: map[string]string{}}
+	if err := writeTownStateOmitted(town, nightlyTestNow(), sum); err != nil {
+		t.Fatalf("writeTownStateOmitted: %v", err)
+	}
+	rec := readOmittedRecord(t, town)
+	if len(rec.Files) != 1 || rec.Files[0].Name != "settings/a-notes.json" || rec.Files[0].Rules != "unknown" {
+		t.Errorf("record files = %+v, want the file with rules unknown", rec.Files)
+	}
+}
+
+// TestTownStateOmittedRecordRefusesAnEmptyName: a listed file with no name fails
+// the write and leaves no record, so no entry is written with an empty name
+// (gt-dpg7so).
+func TestTownStateOmittedRecordRefusesAnEmptyName(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	sum := townstate.ExportSummary{Omitted: []string{""}, OmittedWhy: map[string]string{"": "value:shape"}}
+	if err := writeTownStateOmitted(town, nightlyTestNow(), sum); err == nil {
+		t.Fatal("writeTownStateOmitted with an empty name = nil, want the write refused")
+	}
+	if _, err := os.Stat(filepath.Join(town, ".runtime", "attention", "town-state-omitted.json")); err == nil {
+		t.Error("a record was written for an empty name")
 	}
 }
 
