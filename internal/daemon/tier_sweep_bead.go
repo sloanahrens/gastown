@@ -623,7 +623,9 @@ func tierSweepReadUnitRed(ts tierSweepTierResult, tier, unit string) tierSweepUn
 // report caused only as a cascade: a failure whose assertion is the race line
 // and whose test no report names (gt-dgp4bz). Without a held race report
 // nothing changes; when nothing would be left it keeps the first
-// tierSweepRaceKeep. A second race's tests are dropped and counted too.
+// tierSweepRaceKeep. A second race's tests are dropped and counted too. The
+// names matched are those in the quoted reports and in RaceNames, the whole
+// first race report of each unit log, so a name the cap cut still counts.
 func tierSweepDropRaceCascade(red tierSweepUnitRed) tierSweepUnitRed {
 	if !slices.ContainsFunc(red.Reports, tierSweepIsRaceReport) {
 		return red

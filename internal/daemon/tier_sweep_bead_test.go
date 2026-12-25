@@ -1934,7 +1934,7 @@ func TestTierSweepRaceCascadeKeepsARacingSubtest(t *testing.T) {
 // the quoted report is still cut (gt-85smt9).
 func TestTierSweepRaceCascadeKeepsANameTheCapCut(t *testing.T) {
 	t.Parallel()
-	const report = "WARNING: DATA RACE\n  example.com/pkg.TestRaceAlpha()\n" +
+	report := "WARNING: DATA RACE\n  example.com/pkg.TestRaceAlpha()\n" +
 		strings.Repeat("  frame line\n", 90) + "  example.com/pkg.TestRaceCut()\n==================\n"
 	desc, acc := tierSweepRaceBead(t, report, "TestRaceAlpha", "TestRaceCut", "TestCascade")
 	const count = "1 failed only from the race and are not listed"
