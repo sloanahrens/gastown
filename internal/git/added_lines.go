@@ -38,9 +38,9 @@ func (g *Git) AddedLinesSince(base string) (int, error) {
 	// --end-of-options makes git refuse a base that begins with "-" instead of
 	// reading it as an option: --output= would write a file, --ext-diff would
 	// run a program. The call fails, so no count comes back.
-	out, err := g.runOutput("diff", "--numstat", "-z", "-M", "--merge-base", "--end-of-options", base)
+	out, err := g.numstatZ("--merge-base", "--end-of-options", base)
 	if err != nil {
-		return 0, fmt.Errorf("git diff --numstat -z -M --merge-base --end-of-options %s: %w", base, err)
+		return 0, err
 	}
 	tracked, err := sumNumstatZAdded(out)
 	if err != nil {
@@ -57,18 +57,32 @@ func (g *Git) AddedLinesSince(base string) (int, error) {
 // base and HEAD, or the error of the git command that failed. Untracked files and
 // unstaged edits add nothing.
 func (g *Git) CommittedLinesSince(base string) (int, error) {
-	out, err := g.runOutput("diff", "--numstat", "-z", "-M", "--merge-base", "--end-of-options", base, "HEAD")
+	out, err := g.numstatZ("--merge-base", "--end-of-options", base, "HEAD")
 	if err != nil {
-		return 0, fmt.Errorf("git diff --numstat -z -M --merge-base --end-of-options %s HEAD: %w", base, err)
+		return 0, err
 	}
 	return sumNumstatZAdded(out)
 }
 
-// sumNumstatZAdded adds the added column of `git diff --numstat -z` output: a
-// plain record is "added\tdeleted\tpath\0", and a rename record has an empty
-// third field before the NUL with its old and new paths after; none is quoted.
-// The lock-file rule reads the new path, a binary "-" adds no lines, and a
-// record of any other shape is an error and no count.
+// numstatZ runs `git diff --numstat -z -M` with args and returns its raw output
+// for sumNumstatZAdded. -M is passed explicitly so a diff.renames setting cannot
+// change the count: a pure move adds 0. -C is not passed, so a copy counts in
+// full. The error names the command that failed.
+func (g *Git) numstatZ(args ...string) (string, error) {
+	argv := append([]string{"diff", "--numstat", "-z", "-M"}, args...)
+	out, err := g.runOutput(argv...)
+	if err != nil {
+		return "", fmt.Errorf("git %s: %w", strings.Join(argv, " "), err)
+	}
+	return out, nil
+}
+
+// sumNumstatZAdded adds the added column of `git diff --numstat -z` output. A
+// plain record is "added\tdeleted\tpath\0". A rename record has an empty third
+// field, then its old and new paths as two NUL-terminated fields; git writes
+// neither quoted nor in brace form, so the paths are read as they are. The
+// lock-file rule reads the new path, a binary "-" adds no lines, and a record of
+// any other shape is an error and no count.
 func sumNumstatZAdded(out string) (int, error) {
 	added := 0
 	for record := 1; out != ""; record++ {
@@ -76,21 +90,25 @@ func sumNumstatZAdded(out string) (int, error) {
 		if !found {
 			return 0, fmt.Errorf("parsing git diff --numstat -z record %d: no NUL terminator", record)
 		}
-		out = rest
 		fields := strings.SplitN(head, "\t", 3)
 		if len(fields) != 3 {
 			return 0, fmt.Errorf("parsing git diff --numstat -z record %d: %d tab-separated fields, want 3", record, len(fields))
 		}
 		p := fields[2]
 		if p == "" {
-			if _, rest, found = strings.Cut(out, "\x00"); !found {
+			var oldPath, newPath string
+			if oldPath, rest, found = strings.Cut(rest, "\x00"); !found {
 				return 0, fmt.Errorf("parsing git diff --numstat -z rename record %d: no NUL after old path", record)
 			}
-			if p, rest, found = strings.Cut(rest, "\x00"); !found {
+			if newPath, rest, found = strings.Cut(rest, "\x00"); !found {
 				return 0, fmt.Errorf("parsing git diff --numstat -z rename record %d: no NUL after new path", record)
 			}
-			out = rest
+			if oldPath == "" || newPath == "" {
+				return 0, fmt.Errorf("parsing git diff --numstat -z rename record %d: empty old or new path", record)
+			}
+			p = newPath
 		}
+		out = rest
 		if fields[1] != "-" {
 			if _, err := strconv.Atoi(fields[1]); err != nil {
 				return 0, fmt.Errorf("parsing deleted count of git diff --numstat -z record %d: %w", record, err)
@@ -102,6 +120,9 @@ func sumNumstatZAdded(out string) (int, error) {
 		n, err := strconv.Atoi(fields[0])
 		if err != nil {
 			return 0, fmt.Errorf("parsing added count of git diff --numstat -z record %d: %w", record, err)
+		}
+		if n < 0 {
+			return 0, fmt.Errorf("parsing added count of git diff --numstat -z record %d: %d is negative", record, n)
 		}
 		if !isLockFile(p) {
 			added += n

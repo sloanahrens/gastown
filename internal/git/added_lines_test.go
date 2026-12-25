@@ -214,6 +214,9 @@ func TestAddedLinesSinceNumstatZRenames(t *testing.T) {
 		{"rename record cut short before its old path", "4\t290\t\x00old name.txt", 0, true},
 		{"rename record cut short before its new path", "4\t290\t\x00old name.txt\x00", 0, true},
 		{"deleted count is not a number", "3\tmany\tx.go\x00", 0, true},
+		{"rename with an empty old path", "4\t290\t\x00\x00new.txt\x00", 0, true},
+		{"rename with an empty new path", "4\t290\t\x00old.txt\x00\x00", 0, true},
+		{"added count is negative", "-3\t0\tx.go\x00", 0, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

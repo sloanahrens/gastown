@@ -24,7 +24,7 @@ func TestOverrunSizeCountSandboxRunsOnlyAllowedCalls(t *testing.T) {
 			calls = append(calls, overrunSandboxGitCall{dir: dir, args: append([]string(nil), args...)})
 			switch {
 			case len(args) > 0 && args[0] == "diff":
-				return []byte("1\t0\tinternal/foo.go\n"), nil
+				return []byte("1\t0\tinternal/foo.go\x00"), nil
 			case len(args) > 0 && args[0] == "--literal-pathspecs":
 				return []byte("scratch/notes.txt\x001\n"), nil
 			}

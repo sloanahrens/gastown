@@ -55,7 +55,7 @@ func TestRunawayBeadAddedLinesReadsTheSeatsHandle(t *testing.T) {
 				calls = append(calls, overrunSandboxGitCall{dir: dir, args: append([]string(nil), args...)})
 				switch {
 				case len(args) > 0 && args[0] == "diff":
-					return []byte("120\t0\tinternal/foo.go\n"), nil
+					return []byte("120\t0\tinternal/foo.go\x00"), nil
 				case len(args) > 0 && args[0] == "ls-files":
 					return nil, nil
 				}
