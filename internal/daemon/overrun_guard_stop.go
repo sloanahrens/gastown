@@ -1096,11 +1096,18 @@ func overrunSaveMessage(bead string) string {
 // that is not the kept branch, cannot reach that branch, so it is refused
 // rather than left unpushed. A refused commit or push is an error, and the stop keeps the
 // sandbox. A sandbox that reports it is gone is errSandboxGone, never a
-// successful save.
+// successful save. A sandbox seat read through a handle that is not its sandbox
+// clone is refused at the read stage (overrunUnreadSandbox).
 func (d *Daemon) overrunSaveWork(seat overrunSeat) (overrunSave, error) {
 	g, err := d.overrunSeatGit(seat)
 	if err != nil {
 		return overrunSave{}, err
+	}
+	// A sandbox seat is saved only through a handle on its sandbox clone. With
+	// no sandbox record the handle is the host stub, clean at main, and the save
+	// would report work saved that never left the sandbox.
+	if err := d.overrunUnreadSandbox(g, seat); err != nil {
+		return overrunSave{}, &overrunSaveStageError{Stage: "read", Err: err}
 	}
 	// The checkpoint reads a failed status as a refusal, not an error, so a
 	// sandbox that has gone would come back as "uncommitted work could not be
@@ -1183,6 +1190,7 @@ func (d *Daemon) overrunSaveWork(seat overrunSeat) (overrunSave, error) {
 }
 
 // overrunSaveStageError is a save failure that names the step that failed,
+// "read" for a sandbox seat read through a handle that is not its clone,
 // "commit" or "push". Unwrap keeps the wrapped error matchable, so
 // pushFailureReason still finds an *overrunPushDivergedError through it.
 type overrunSaveStageError struct {
