@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -190,14 +191,18 @@ const (
 	eventsResumeRefusedCompletedExport    = "events resume refused: completed export"
 	eventsResumeRefusedMismatch           = "events resume refused: export mismatch"
 	eventsResumeRefusedUnreadableLastLine = "events resume refused: unreadable last line"
+	eventsResumeRefusedBoundaryDisagrees  = "events resume refused: boundary disagrees with the last line"
 )
 
 // eventsResumePoint reports whether dir's events export can continue an
 // unfinished full pass: the in-progress state, the created_at and id of the last
 // line of the last shard, and whether to continue. It continues only a state
 // whose row count equals the lines in the shards, with no shard over the size
-// limit. A state or shard it cannot read, count or parse is a refusal with its
-// reason, beginning with one of the eventsResumeRefused constants.
+// limit, and whose boundary is that last line: its created_at is the state's
+// LastCreatedAt and its id is one of the state's BoundaryIDs. A boundary that
+// disagrees is refused, not continued, and the reason names both values. A state
+// or shard it cannot read, count or parse is a refusal with its reason, beginning
+// with one of the eventsResumeRefused constants.
 func eventsResumePoint(dir string) (st *eventsExportState, createdAt, id string, ok bool, reason string) {
 	st, err := readEventsExportState(dir)
 	if err != nil {
@@ -212,6 +217,12 @@ func eventsResumePoint(dir string) (st *eventsExportState, createdAt, id string,
 	boundary, ids, err := eventsExportBoundary(dir)
 	if err != nil {
 		return nil, "", "", false, fmt.Sprintf("%s: %v", eventsResumeRefusedUnreadableLastLine, err)
+	}
+	if boundary != st.LastCreatedAt {
+		return nil, "", "", false, fmt.Sprintf("%s: the last line is stamped %q, the state records %q", eventsResumeRefusedBoundaryDisagrees, boundary, st.LastCreatedAt)
+	}
+	if !slices.Contains(st.BoundaryIDs, ids[0]) {
+		return nil, "", "", false, fmt.Sprintf("%s: the last line's id %q is not among the state's boundary ids %q", eventsResumeRefusedBoundaryDisagrees, ids[0], st.BoundaryIDs)
 	}
 	return st, boundary, ids[0], true, ""
 }
