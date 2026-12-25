@@ -19,7 +19,6 @@ var trackedShellTests = []string{
 	"deploy/k8s/kind/kind_test.sh",
 	"scripts/deep-review_test.sh",
 	"scripts/gate-vs-load_test.sh",
-	"scripts/resource-sampler_test.sh",
 }
 
 // trackedLister is the fake git: it lists the tracked scripts and nothing else.

@@ -14,9 +14,9 @@ import (
 )
 
 // peakFields is the contract between a peak row the sampler writes and the
-// landing column it fills. The key is the field in scripts/resource-sampler.py's
-// PEAK_FIELDS; the column is the name the joined landings carry. A column is
-// never renamed.
+// landing column it fills. The key is the field of the peak row
+// internal/resourcesampler writes; the column is the name the joined landings
+// carry. A column is never renamed.
 var peakFields = []struct{ key, column string }{
 	{"peak_mem_bytes", "sandbox_peak_mem_bytes"},
 	{"peak_cpu_pct", "sandbox_peak_cpu_pct"},
