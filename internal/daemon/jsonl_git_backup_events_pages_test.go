@@ -912,6 +912,19 @@ func TestEventsFullExportStopsAtTheByteBound(t *testing.T) {
 			t.Errorf("state = %+v (%v), want a completed export", state, err)
 		}
 	})
+
+	t.Run("a full-size last page reaching the bound completes", func(t *testing.T) {
+		t.Parallel()
+		// Four rows in pages of two, each page 10 value bytes: the 20-byte bound is reached on the full-size last page.
+		d, dir, exportTable, reads := newPass(t, 4, 5)
+		written, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, 20, exportTable)
+		if written != 4 || err != nil {
+			t.Fatalf("call = %d rows, %v; want 4 rows and no error", written, err)
+		}
+		if *reads != 2 {
+			t.Errorf("the call read %d page(s), want 2", *reads)
+		}
+	})
 }
 
 // TestExportEventsFullPaged: the full export reads the table page by page into

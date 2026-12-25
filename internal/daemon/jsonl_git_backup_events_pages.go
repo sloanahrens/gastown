@@ -23,7 +23,9 @@ const eventsFullPageByteBound int64 = 128 << 20
 
 // eventsFullCycleByteBound is the most event values one cycle's full export
 // reads: once the appended pages reach it the pass stops in progress and a
-// later cycle continues it.
+// later cycle continues it, unless that page ended the table. It comes from
+// gt-sdyn3v's second switch-on, when gt's full export wrote 17 pages, 340,000
+// rows, and gt-dolt's memory peaked at 4.965 GiB.
 const eventsFullCycleByteBound int64 = 1 << 30
 
 // errEventsPageBudget marks a paged events read refused because its time
@@ -128,7 +130,7 @@ func (d *Daemon) eventsPageReaderWithValueBytes(db, dataDir string, budget time.
 // first page is read before any shard is removed or written, so a first page
 // that fails returns its error with dir untouched.
 func (d *Daemon) exportEventsPagesWith(ctx context.Context, ops eventsExportOps, db, dir string, pageRows int, readPage func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error)) (int, error) {
-	return d.exportEventsPagesFromWith(ctx, ops, db, dir, pageRows, 0, nil, "", "", readPage, nil, nil)
+	return d.exportEventsPagesFromWith(ctx, ops, db, dir, pageRows, 0, "", "", nil, "", "", readPage, nil, nil)
 }
 
 // exportEventsPagesFromWith continues resume's in-progress pass from the row
@@ -138,9 +140,14 @@ func (d *Daemon) exportEventsPagesWith(ctx context.Context, ops eventsExportOps,
 // byteBound is the pass's value-byte bound, 0 for none; pageBytes reports the
 // value bytes of the page just read, nil as zero. Once the pages this call
 // appended reach byteBound, no further page is read and the call returns
-// errEventsExportPartial, unless the appended page was the table's last; at
-// least one page is appended whatever its size.
-func (d *Daemon) exportEventsPagesFromWith(ctx context.Context, ops eventsExportOps, db, dir string, pageRows int, byteBound int64, resume *eventsExportState, resumeCreatedAt, resumeID string, readPage func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error), onAppend func(rows int), pageBytes func() int64) (int, error) {
+// errEventsExportPartial, unless the appended page reached the table's last
+// row (lastCreatedAt, lastID; both empty for no last row): it then returns the
+// rows written and no error, reading no further page. At least one page is
+// appended whatever its size. A pass can exceed the bound by at most the one
+// page that crosses it, which is at most eventsFullPageRows rows: eventsFullPageByteBound
+// limits each statement, not the page (on 2026-12-25 pages of gt needed up to 4
+// chunks, so up to 512 MiB).
+func (d *Daemon) exportEventsPagesFromWith(ctx context.Context, ops eventsExportOps, db, dir string, pageRows int, byteBound int64, lastCreatedAt, lastID string, resume *eventsExportState, resumeCreatedAt, resumeID string, readPage func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error), onAppend func(rows int), pageBytes func() int64) (int, error) {
 	if pageRows < 1 {
 		return 0, fmt.Errorf("%s: an events page of %d rows cannot be read", db, pageRows)
 	}
@@ -182,11 +189,13 @@ func (d *Daemon) exportEventsPagesFromWith(ctx context.Context, ops eventsExport
 
 	var appendedBytes int64
 	for {
+		pageCreatedAt, pageID := "", ""
 		if len(rows) > 0 {
 			createdAt, id, err := eventsPageKeyset(rows[len(rows)-1])
 			if err != nil {
 				return written, fmt.Errorf("%s: %w", db, err)
 			}
+			pageCreatedAt, pageID = createdAt, id
 			// A full page that ends where it was read from is never followed
 			// by a shorter one, so the loop would not end.
 			if len(rows) == pageRows && afterID != "" && !eventsRowLess(eventsRow{createdAt: afterCreatedAt, id: afterID}, eventsRow{createdAt: createdAt, id: id}) {
@@ -212,6 +221,11 @@ func (d *Daemon) exportEventsPagesFromWith(ctx context.Context, ops eventsExport
 			return written, nil
 		}
 		if byteBound > 0 && appendedBytes >= byteBound {
+			if lastCreatedAt != "" || lastID != "" {
+				if !eventsRowLess(eventsRow{createdAt: pageCreatedAt, id: pageID}, eventsRow{createdAt: lastCreatedAt, id: lastID}) {
+					return written, nil
+				}
+			}
 			return written, fmt.Errorf("%s: the events export reached its %d-byte bound: %w", db, byteBound, errEventsExportPartial)
 		}
 		if err := ctx.Err(); err != nil {
@@ -274,7 +288,8 @@ func (d *Daemon) eventsLastRow(db, dataDir string, budget time.Duration, exportT
 // exportEventsFullPaged replaces dir's events export with a read of the whole
 // events table in pages of pageRows. byteBound is the pass's value-byte bound,
 // 0 for none, handed to the page loop: a call stops in progress once its
-// appended pages reach it. budget is the whole time that read may
+// appended pages reach it, unless that page was the table's last. budget is
+// the whole time that read may
 // run, as it is for a single read: the last-row read and each page are given
 // what is left of it, and a read with none left is refused. The read also stops
 // before a page when the daemon's context is done; a Daemon built without one
@@ -339,7 +354,7 @@ func (d *Daemon) exportEventsFullPagedWithResume(ops eventsExportOps, db, dir, d
 	if ok {
 		fullStartedAt = st.FullStartedAt
 	}
-	n, err := d.exportEventsPagesFromWith(ctx, ops, db, dir, pageRows, byteBound, resume, resumeCreatedAt, resumeID, guardEventsEnd(func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error) {
+	n, err := d.exportEventsPagesFromWith(ctx, ops, db, dir, pageRows, byteBound, lastCreatedAt, lastID, resume, resumeCreatedAt, resumeID, guardEventsEnd(func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error) {
 		remaining := budget - d.clk().Now().Sub(start)
 		if remaining <= 0 {
 			return nil, fmt.Errorf("the events full export spent its %s budget: %w", budget, errEventsPageBudget)
