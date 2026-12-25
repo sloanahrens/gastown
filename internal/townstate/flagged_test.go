@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/steveyegge/gastown/internal/guard"
 )
@@ -259,6 +260,26 @@ func TestFilterJSONLLinesErrors(t *testing.T) {
 	}
 	if kept, left, total, ok := keptJSONLLines(strings.NewReader(`{"k":"a"}`+"\n"), 64, judgeWhy); ok || kept != nil || left != 0 || total != 1 {
 		t.Errorf("keptJSONLLines with no drop = %q, %d, %d, %v; want omitted whole", kept, left, total, ok)
+	}
+}
+
+// TestFilterJSONLLinesReadErrorAfterLines: a reader that gives two clean lines
+// and then fails returns that error from filterJSONLLines, which kept the two
+// lines before the error, and keptJSONLLines keeps no bytes.
+func TestFilterJSONLLinesReadErrorAfterLines(t *testing.T) {
+	t.Parallel()
+	fail := errors.New("the jsonl stream failed after two lines")
+	two := `{"k":"a"}` + "\n" + `{"k":"b"}` + "\n"
+	stream := func() io.Reader {
+		return io.MultiReader(strings.NewReader(two), iotest.ErrReader(fail))
+	}
+	var out bytes.Buffer
+	left, total, _, err := filterJSONLLines(stream(), &out, 64)
+	if !errors.Is(err, fail) || left != 0 || total != 2 || out.String() != two {
+		t.Errorf("filterJSONLLines = %d, %d, %q, %v; want 0, 2, %q and %v", left, total, out.String(), err, two, fail)
+	}
+	if kept, left, total, ok := keptJSONLLines(stream(), 64, judgeWhy); ok || len(kept) != 0 || left != 0 || total != 2 {
+		t.Errorf("keptJSONLLines = %q, %d, %d, %v; want no bytes kept after the error", kept, left, total, ok)
 	}
 }
 
