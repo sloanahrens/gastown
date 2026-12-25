@@ -197,6 +197,10 @@ func (c *Client) EventsTail(since int64, limit int) (*beads.EventsPage, error) {
 		events, out.More = events[:limit], true
 	}
 	for _, e := range events {
+		if createTimeEvent(e) {
+			out.NextSince = e.Seq
+			continue
+		}
 		op := journalOps[e.Op]
 		if op == "" {
 			op = "update"
@@ -205,6 +209,19 @@ func (c *Client) EventsTail(since int64, limit int) (*beads.EventsPage, error) {
 		out.NextSince = e.Seq
 	}
 	return out, nil
+}
+
+// createTimeEvent reports whether e is a create-time row: an update with no
+// old value setting a field the create fills. Notes keeps its own record.
+func createTimeEvent(e api.Event) bool {
+	if e.Op != "updated" || e.OldValue != nil || e.NewValue == nil || e.Comment == nil {
+		return false
+	}
+	switch *e.Comment {
+	case "description", "acceptance_criteria", "priority", "issue_type", "assignee":
+		return true
+	}
+	return false
 }
 
 // eventStatus is the issue's status after the change, which the tracker

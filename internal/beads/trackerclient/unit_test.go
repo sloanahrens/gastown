@@ -727,6 +727,46 @@ func TestEventsTailMapsOpsStatusAndPaging(t *testing.T) {
 	}
 }
 
+func TestEventsTailLeavesCreateTimeRowsOut(t *testing.T) {
+	t.Parallel()
+	str := func(s string) *string { return &s }
+	createRows := []api.Event{
+		{Seq: 5, Op: "created", IssueID: "gt-a", NewValue: str("title"), Payload: json.RawMessage(`{"status":"open"}`)},
+		{Seq: 6, Op: "updated", IssueID: "gt-a", NewValue: str("a"), Comment: str("acceptance_criteria")},
+		{Seq: 7, Op: "updated", IssueID: "gt-a", NewValue: str("bug"), Comment: str("issue_type")},
+		{Seq: 8, Op: "updated", IssueID: "gt-a", NewValue: str("me"), Comment: str("assignee")},
+		{Seq: 9, Op: "updated", IssueID: "gt-a", NewValue: str("1"), Comment: str("priority")},
+		{Seq: 10, Op: "updated", IssueID: "gt-a", NewValue: str("d"), Comment: str("description")},
+	}
+	c := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(api.EventsPage{Events: createRows, NextAfter: 10, FirstSeq: 5})
+	})
+	page, err := c.EventsTail(4, 0)
+	if err != nil {
+		t.Fatalf("EventsTail: %v", err)
+	}
+	if len(page.Records) != 1 || page.Records[0].Seq != 5 || page.Records[0].Op != "create" {
+		t.Errorf("create-time events = %+v, want one create record at seq 5", page.Records)
+	}
+	if page.NextSince != 10 {
+		t.Errorf("NextSince = %d, want 10: a skipped row still advances the cursor past the last row", page.NextSince)
+	}
+	changeRows := []api.Event{
+		{Seq: 11, Op: "updated", IssueID: "gt-a", OldValue: str(""), NewValue: str("2"), Comment: str("priority")},
+		{Seq: 12, Op: "updated", IssueID: "gt-a", NewValue: str("note"), Comment: str("notes")},
+	}
+	c = serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(api.EventsPage{Events: changeRows, NextAfter: 12, FirstSeq: 5})
+	})
+	changed, err := c.EventsTail(10, 0)
+	if err != nil {
+		t.Fatalf("EventsTail update: %v", err)
+	}
+	if len(changed.Records) != 2 || changed.Records[0].Seq != 11 || changed.Records[0].Op != "update" || changed.Records[1].Seq != 12 || changed.Records[1].Op != "update" {
+		t.Errorf("real-change records = %+v, want updates at seq 11 and 12: an empty old value is a real change and notes with no old value is kept", changed.Records)
+	}
+}
+
 func TestEventsTailReportsAPrunedPast(t *testing.T) {
 	t.Parallel()
 	c := serve(t, func(w http.ResponseWriter, _ *http.Request) {
