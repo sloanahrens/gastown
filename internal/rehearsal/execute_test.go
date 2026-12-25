@@ -40,9 +40,9 @@ func TestRehearsalExecuteRun(t *testing.T) {
 		wantOut       string
 		wantCode      int
 	}{
-		{name: "a passing run with no intervention prints pass and returns 0", wantOut: "pass\n", wantCode: 0},
-		{name: "a run with one intervention prints fail and its reason and returns 1", interventions: []string{"held dispatch"}, wantOut: "fail\nintervention: held dispatch\n", wantCode: 1},
-		{name: "a run with no gate figure prints fail and its reason and returns 1", noGate: true, wantOut: "fail\nno gate figure: the run is unmeasured\n", wantCode: 1},
+		{name: "a passing run with no intervention prints pass and returns 0", wantOut: "pass\nlanding CI p90: none (not judged)\n", wantCode: 0},
+		{name: "a run with one intervention prints fail and its reason and returns 1", interventions: []string{"held dispatch"}, wantOut: "fail\nintervention: held dispatch\nlanding CI p90: none (not judged)\n", wantCode: 1},
+		{name: "a run with no gate figure prints fail and its reason and returns 1", noGate: true, wantOut: "fail\nno gate figure: the run is unmeasured\nlanding CI p90: none (not judged)\n", wantCode: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

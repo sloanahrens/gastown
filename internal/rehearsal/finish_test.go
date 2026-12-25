@@ -21,8 +21,12 @@ func TestRehearsalFinish(t *testing.T) {
 		code int
 		want string
 	}{
-		{name: "passing record prints pass and returns 0", want: "pass\n"},
-		{name: "failing record prints each reason and returns 1", code: 1, edit: func(r *Record) { r.Stranded, r.FailedCalls = []string{"seat-3"}, []string{"sling: boom"} }, want: "fail\nstranded seat seat-3\nfailed call: sling: boom\n"},
+		{name: "passing record prints pass and returns 0", want: "pass\nlanding CI p90: unmeasured (not judged)\n"},
+		{name: "failing record prints each reason and returns 1", code: 1, edit: func(r *Record) { r.Stranded, r.FailedCalls = []string{"seat-3"}, []string{"sling: boom"} }, want: "fail\nstranded seat seat-3\nfailed call: sling: boom\nlanding CI p90: unmeasured (not judged)\n"},
+		{name: "measured walls print the nearest-rank seconds", edit: func(r *Record) { r.CIMeasured, r.CIWalls = true, []float64{60, 120, 90, 45, 75, 110, 80, 100, 70, 400} }, want: "pass\nlanding CI p90: 120 s (not judged)\n"},
+		{name: "a pass stays a pass with a very large CI wall", edit: func(r *Record) { r.CIMeasured, r.CIWalls = true, append(rep(9, 90000), 30) }, want: "pass\nlanding CI p90: 90000 s (not judged)\n"},
+		{name: "a pass stays a pass with CI unmeasured", edit: func(r *Record) { r.CIWalls = []float64{90000} }, want: "pass\nlanding CI p90: unmeasured (not judged)\n"},
+		{name: "measured with no wall prints none", edit: func(r *Record) { r.CIMeasured = true }, want: "pass\nlanding CI p90: none (not judged)\n"},
 		{name: "a refused write returns 1", w: failWriter{}, code: 1},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
