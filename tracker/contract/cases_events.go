@@ -57,7 +57,7 @@ func eventsLifecycle(t *testing.T, s store.Store) {
 	mustUpdate(t, s, a.ID, api.UpdatePatch{Status: str("open"), Actor: "dave"}, api.Guard{})
 
 	got := eventsFor(t, s, a.ID)
-	want := []string{"created", "label_added", "label_added", "updated", "updated", "updated", "status_changed", "label_removed", "label_added", "commented", "dependency_added", "dependency_removed", "closed", "reopened"}
+	want := []string{"created", "updated", "label_added", "label_added", "updated", "updated", "updated", "status_changed", "label_removed", "label_added", "commented", "dependency_added", "dependency_removed", "closed", "reopened"}
 	if !slices.Equal(ops(got), want) {
 		t.Fatalf("ops = %v\nwant  %v", ops(got), want)
 	}
@@ -153,8 +153,8 @@ func eventsPaging(t *testing.T, s store.Store) {
 		}
 		after = page.NextAfter
 	}
-	if len(all) != 5 || !slices.IsSorted(all) || len(slices.Compact(slices.Clone(all))) != 5 {
-		t.Errorf("paged seqs = %v, want 5 distinct ascending", all)
+	if len(all) != 10 || !slices.IsSorted(all) || len(slices.Compact(slices.Clone(all))) != 10 {
+		t.Errorf("paged seqs = %v, want 10 distinct ascending", all)
 	}
 }
 
@@ -208,7 +208,7 @@ func eventsCarryStatus(t *testing.T, s store.Store) {
 			got = append(got, e.Op+":"+eventStatus(t, e))
 		}
 	}
-	want := []string{"created:open", "closed:closed", "reopened:open", "updated:open", "deleted:"}
+	want := []string{"created:open", "updated:open", "closed:closed", "reopened:open", "updated:open", "deleted:"}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Errorf("events for %s = %v, want %v (status after each change; a delete has none)", is.ID, got, want)
 	}
