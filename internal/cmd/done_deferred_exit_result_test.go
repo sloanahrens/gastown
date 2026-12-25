@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -83,4 +84,66 @@ func TestFileModeDeferredRefusesASubmittedResult(t *testing.T) {
 	if readErr != nil || !bytes.Equal(raw, earlier) {
 		t.Fatalf("result.json = %q (read error %v), want it byte for byte as it was %q", raw, readErr, earlier)
 	}
+}
+
+// TestFileModeDeferredRecordsFindings: a DEFERRED exit records its --finding under
+// the FINDING: marker in result.json, after any finding already held.
+func TestFileModeDeferredRecordsFindings(t *testing.T) {
+	t.Parallel()
+	const finding = doneFindingMarker + "\na defect"
+	held := doneFindingMarker + "\nthe held finding"
+	for name, tc := range map[string]struct {
+		earlier, wantFindings []string
+	}{
+		"no result":                  {wantFindings: []string{finding}},
+		"a held finding stays ahead": {earlier: []string{held}, wantFindings: []string{held, finding}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var raw []byte
+			if tc.earlier != nil {
+				raw = outbox.Encode(doneFileSeatBead, outbox.Result{Status: outbox.StatusDone, Findings: tc.earlier})
+			}
+			worktree, path := stageDeferredExitResult(t, raw)
+			var warn strings.Builder
+			handled, err := runDoneFileMode(worktree, ExitDeferred, &fakeDoneSeatGit{}, passingBranchCheck, &warn, "", []string{"a defect"}, time.Unix(1, 0).UTC())
+			if !handled || err != nil {
+				t.Fatalf("runDoneFileMode = (handled %v, %v), want the deferred exit handled with no error", handled, err)
+			}
+			got, err := readOutboxResult(path)
+			if err != nil || got.Status != outbox.StatusDeferred || !slices.Equal(got.Findings, tc.wantFindings) {
+				t.Errorf("result = status %q, findings %q (error %v); want deferred with findings %q", got.Status, got.Findings, err, tc.wantFindings)
+			}
+		})
+	}
+}
+
+// TestFileModeNeedsSplitRecordsFindings: a branch past twice the limit writes the
+// needs-split result with the finding recorded under the FINDING: marker.
+func TestFileModeNeedsSplitRecordsFindings(t *testing.T) {
+	t.Parallel()
+	root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+	writeDoneSeatFile(t, filepath.Join(root, taskfile.SeatTaskDir, seatTaskFile), fileModeLimitTask(60, 100))
+	g := fileModeLimitGit(250, nil)
+	var warn strings.Builder
+	handled, err := runDoneFileMode(worktree, ExitCompleted, g, passingBranchCheck, &warn, "", []string{"the finding"}, time.Unix(1, 0).UTC())
+	if !handled || err != nil || g.pushes != 1 {
+		t.Fatalf("runDoneFileMode = (handled %v, %v, pushes %d), want the needs-split result after one push", handled, err, g.pushes)
+	}
+	got, err := readOutboxResult(filepath.Join(root, outbox.Dir, outbox.ResultFile))
+	if err != nil || got.Status != outbox.StatusDeferred || got.NeedsSplit == "" || got.Submission != nil {
+		t.Fatalf("result = %+v, error %v; want the deferred needs-split result", got, err)
+	}
+	if want := []string{doneFindingMarker + "\nthe finding"}; !slices.Equal(got.Findings, want) {
+		t.Errorf("findings = %q, want %q", got.Findings, want)
+	}
+}
+
+// readOutboxResult reads and validates the result.json at path.
+func readOutboxResult(path string) (outbox.Result, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return outbox.Result{}, err
+	}
+	return outbox.Validate(raw, nil, doneFileSeatBead)
 }

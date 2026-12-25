@@ -350,10 +350,12 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 	if err != nil {
 		return false, fmt.Errorf("cannot submit: %w", err)
 	}
+	// The findings are cleaned once here for a deferred exit and a submission, so a warning prints once.
+	recorded := doneFileFindings(warn, findings)
 	// A deferred exit submits nothing, so it records the deferral and skips the submission checks.
 	if strings.ToUpper(status) == ExitDeferred {
 		seat := &seatOutbox{beadID: beadID, dir: filepath.Join(root, outbox.Dir)}
-		if err := (&beadVerbs{}).writeDeferredExitOutboxResult(seat); err != nil {
+		if err := (&beadVerbs{}).writeDeferredExitOutboxResultWithFindings(seat, recorded, warn); err != nil {
 			return false, err
 		}
 		fmt.Fprintln(warn, "deferred: the result is in the outbox; the daemon applies it when it next reads the outbox, so a bead still showing hooked is expected and neither gt done nor an escalation should be repeated")
@@ -447,8 +449,6 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 		sizeRefusal, err = fileModeLineLimit(warn, g, base, declared, floor, hasLimit)
 		return err
 	}
-	// The findings are cleaned once here, so a warning for an empty one prints once.
-	recorded := doneFileFindings(warn, findings)
 	// A file-mode seat gets the same stale-base warning as a dolt seat.
 	return true, done.SubmitAfterPush(func() error {
 		return submitWithStaleBaseWarning(warn, g, push)
@@ -458,7 +458,7 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 			return fmt.Errorf("reading the pushed head: %w", err)
 		}
 		if sizeRefusal != "" {
-			if err := writeNeedsSplitResult(seat, sizeRefusal, branch, done.ShortSHA(head)); err != nil {
+			if err := writeNeedsSplitResult(seat, sizeRefusal, branch, done.ShortSHA(head), recorded, warn); err != nil {
 				return err
 			}
 			fmt.Fprintln(warn, "the branch is over twice the limit, so the bead goes back for a split; the result is deferred in the outbox")
@@ -581,14 +581,14 @@ func fileModeLineLimit(warn io.Writer, g doneSeatGit, base string, declared, flo
 }
 
 // writeNeedsSplitResult writes a file-mode seat's needs-split result under
-// writeOutboxFile, the same lock and rename as the submitted result. A failed
-// write is returned.
-func writeNeedsSplitResult(seat *seatOutbox, refusal, branch, sha string) error {
+// writeOutboxFile, the same lock and rename as the submitted result, with the
+// cleaned findings appended to those held. A failed write is returned.
+func writeNeedsSplitResult(seat *seatOutbox, refusal, branch, sha string, findings []string, warn io.Writer) error {
 	return (&beadVerbs{}).writeOutboxFile(seat, "deferring", outbox.ResultFile, func(fsys outboxFS) ([]byte, error) {
 		var next []byte
-		err := done.WriteNeedsSplitResult(func() ([]byte, error) {
+		err := done.WriteNeedsSplitResultWithFindings(func() ([]byte, error) {
 			return fsys.ReadFile(filepath.Join(seat.dir, outbox.ResultFile))
-		}, func(data []byte) error { next = data; return nil }, seat.beadID, refusal, branch, sha)
+		}, func(data []byte) error { next = data; return nil }, seat.beadID, refusal, branch, sha, findings, warn)
 		return next, err
 	})
 }
