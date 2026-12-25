@@ -85,6 +85,54 @@ func TestQuestionAnsweredReadsTheNewestComment(t *testing.T) {
 	}
 }
 
+// OperatorReplied is the reply check Answered makes, with the note's time and
+// whether there is a note passed in so a caller with no note asks the same
+// question.
+func TestOperatorReplied(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
+	when := func(min int) string { return at.Add(time.Duration(min) * time.Minute).Format(time.RFC3339) }
+	c := func(author, text string, min int) beads.Comment {
+		return beads.Comment{Author: author, Text: text, CreatedAt: when(min)}
+	}
+	rec := func(min int) *beads.Issue {
+		return &beads.Issue{Metadata: json.RawMessage(`{"answered_at":"` + when(min) + `"}`)}
+	}
+	note := at.Add(5 * time.Minute)
+	cases := []struct {
+		name     string
+		issue    *beads.Issue
+		comments []beads.Comment
+		noteAt   time.Time
+		hasNote  bool
+		want     bool
+	}{
+		{"no note: a person's comment", nil, []beads.Comment{c("the-operator", "yes", 0)}, time.Time{}, false, true},
+		{"no note: answered_at alone", rec(0), nil, time.Time{}, false, true},
+		{"no note: a prefixed person's comment", nil, []beads.Comment{c("the-operator", "[overseer] asked", 0)}, time.Time{}, false, false},
+		{"no note: the overseer agent's comment", nil, []beads.Comment{c("town/crew/overseer", "yes", 0)}, time.Time{}, false, false},
+		{"no note: another agent's comment", nil, []beads.Comment{c("town/crew/bird", "yes", 0)}, time.Time{}, false, false},
+		{"no note: the daemon's comment", nil, []beads.Comment{c("daemon", "yes", 0)}, time.Time{}, false, false},
+		{"no note: an empty author's comment", nil, []beads.Comment{c("", "yes", 0)}, time.Time{}, false, false},
+		{"no note: unparseable answered_at", &beads.Issue{Metadata: json.RawMessage(`{"answered_at":"soon"}`)}, nil, time.Time{}, false, false},
+		{"no note: invalid metadata", &beads.Issue{Metadata: json.RawMessage(`{`)}, nil, time.Time{}, false, false},
+		{"no note: a reply whose time does not parse", nil, []beads.Comment{{Author: "the-operator", Text: "yes"}}, time.Time{}, false, true},
+		{"a note: a comment after it", nil, []beads.Comment{c("the-operator", "yes", 6)}, note, true, true},
+		{"a note: a comment at its second", nil, []beads.Comment{c("the-operator", "yes", 5)}, note, true, false},
+		{"a note: a comment before it", nil, []beads.Comment{c("the-operator", "yes", 4)}, note, true, false},
+		{"a note: an agent's comment after it", nil, []beads.Comment{c("town/crew/overseer", "yes", 6)}, note, true, false},
+		{"a note: a record after it", rec(6), nil, note, true, true},
+		{"a note: a record at its second", rec(5), nil, note, true, false},
+		{"a note whose time does not parse: unparseable reply", nil, []beads.Comment{{Author: "the-operator", Text: "yes"}}, time.Time{}, true, false},
+		{"a note whose time does not parse: valid-time reply", nil, []beads.Comment{c("the-operator", "yes", 6)}, time.Time{}, true, true},
+	}
+	for _, tc := range cases {
+		if got := OperatorReplied(tc.issue, tc.comments, tc.noteAt, tc.hasNote); got != tc.want {
+			t.Errorf("%s: OperatorReplied = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 const askBody = "## Question\nRetry once?\n\n## Recommended answer\nYes.\n\n## Held work\n- gt-abc1 (the rework)\n- stub: split the landing gate\nnone\n\n## Facts\nTwo of ten passed on retry.\n"
 
 func TestAskParsesTheBodyGtAskFiles(t *testing.T) {

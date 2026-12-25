@@ -147,13 +147,21 @@ func Answered(issue *beads.Issue, comments []beads.Comment) bool {
 			since = at
 		}
 	}
+	return OperatorReplied(issue, comments, since, noted)
+}
+
+// OperatorReplied reports whether the operator has replied to issue with a
+// person's comment without the overseer prefix or the answered_at record gt
+// answer sets, counting only replies strictly after noteAt when hasNote is set;
+// with no note any reply counts, even one whose time does not parse.
+func OperatorReplied(issue *beads.Issue, comments []beads.Comment, noteAt time.Time, hasNote bool) bool {
 	for _, c := range comments {
-		if isPerson(c.Author) && !strings.HasPrefix(c.Text, OverseerPrefix) && (!noted || commentTime(c).After(since)) {
+		if isPerson(c.Author) && !strings.HasPrefix(c.Text, OverseerPrefix) && (!hasNote || commentTime(c).After(noteAt)) {
 			return true
 		}
 	}
 	at, ok := answeredAt(issue)
-	return ok && (!noted || at.After(since))
+	return ok && (!hasNote || at.After(noteAt))
 }
 
 // commentTime is a comment's time, the zero time when it does not parse.
