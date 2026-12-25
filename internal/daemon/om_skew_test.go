@@ -47,6 +47,8 @@ func omSkewDaemon(t *testing.T) (*Daemon, *notifyfake.Recorder) {
 	checkout := t.TempDir()
 	writeOMPins(t, checkout, omSkewInstalledSHA)
 	// Pins om at the installed sha with no open refresh bead, so a past-bar skew still escalates.
+	// An unfiled skew already seen once, so a past-bar reading keeps its escalation.
+	d.omSkew.unfiled = true
 	d.imagePinsEnsureFn = func(context.Context, string, string, string) (string, error) {
 		return checkout, nil
 	}
@@ -1338,6 +1340,55 @@ func TestOMSkewRefreshesBeforeItReads(t *testing.T) {
 			d.omSkewOnce()
 			if got := len(rec.Escalations()) == 1; got != tc.fail || tried != (tc.remote != omSkewInstalledSHA) {
 				t.Errorf("alert %t, refresh attempted %t; want %t and %t", got, tried, tc.fail, tc.remote != omSkewInstalledSHA)
+			}
+		})
+	}
+}
+
+// TestOMSkewEscalatesOnlyAnUnfiledSkewSeenTwice: a past-bar skew with no
+// landed pin and no open refresh bead is held back on its first check and
+// escalates on the second; an in-hand or current reading restarts the count
+// (gt-11fo57).
+func TestOMSkewEscalatesOnlyAnUnfiledSkewSeenTwice(t *testing.T) {
+	t.Parallel()
+	beads := func(listJSON string) func(context.Context, string, []string, []string) ([]byte, []byte, error) {
+		return func(context.Context, string, []string, []string) ([]byte, []byte, error) {
+			return []byte(listJSON), nil, nil
+		}
+	}
+	openBead := beads(`[{"id":"gt-r2","status":"open","created_at":"2026-12-25T10:00:00Z"}]`)
+	for _, tc := range []struct {
+		name   string
+		middle func(*Daemon)
+	}{
+		{name: "no reading between them"},
+		{name: "an in-hand refresh bead starts the count again", middle: func(d *Daemon) { d.imagePinsBeadRunner = openBead }},
+		{name: "a current reading starts the count again", middle: func(d *Daemon) {
+			d.omHeadFn = func(string) (string, error) { return omSkewInstalledSHA, nil }
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			commits := imagePinsFileBehind
+			d, rec := omSkewLaggingDaemon(t, &commits)
+			d.omSkew.unfiled = false
+			d.omSkewOnce() // first sighting: held back, neither escalated nor cleared
+			if esc, clr := rec.Escalations(), rec.Clears(); len(esc) != 0 || len(clr) != 0 {
+				t.Fatalf("first check escalations = %+v, clears = %+v, want neither", esc, clr)
+			}
+			if tc.middle != nil {
+				tc.middle(d)
+				d.omSkewOnce() // in hand or current: clears the sighting
+				d.omHeadFn = func(string) (string, error) { return omSkewRemoteSHA, nil }
+				d.imagePinsBeadRunner = beads("[]")
+				d.omSkewOnce() // the count started again: held back
+			}
+			if n := len(rec.Escalations()); n != 0 {
+				t.Fatalf("checks before the second sighting escalated %d times, want none", n)
+			}
+			d.omSkewOnce()
+			if n := len(rec.Escalations()); n != 1 {
+				t.Fatalf("second sighting escalations = %d, want one", n)
 			}
 		})
 	}
