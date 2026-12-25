@@ -1057,7 +1057,7 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// gt-3y4ete).
 		{kind: attention.KindUpdateMaintenance, collect: s.collectUpdateMaintenance},
 		// An update roll the maintenance flag has held for the pre-roll bound,
-		// naming the holder and the step in flight (gt-b3v1zz).
+		// or a person's roll hold sat for the notice bound or unreadable (gt-b3v1zz, gt-l40n9t).
 		{kind: attention.KindUpdateRollHeld, collect: s.collectUpdateRollHeld},
 		// A parked update Job launch, naming the commit and its failure while
 		// the park is held; it raises nothing once the park clears (gt-76vc7o).
@@ -1124,23 +1124,29 @@ const updateMaintenanceItemMaxAge = 24 * time.Hour
 // backwards or a hand edit, and its age would be negative (gt-6gsggy).
 const updateMaintenanceFutureSlack = time.Minute
 
-// collectUpdateRollHeld raises the item while an update roll has seen the
-// maintenance flag held for maintenanceFlagAlarmBound or longer. It reads
-// memory only; a free flag clears the recorded hold (gt-b3v1zz).
+// collectUpdateRollHeld raises the maintenance-flag item past
+// maintenanceFlagAlarmBound (a free flag clears the hold, gt-b3v1zz) and the
+// sitting item when a person's roll hold is two hours old or unreadable (gt-l40n9t).
 func (s *attentionSources) collectUpdateRollHeld(context.Context) ([]attention.Item, error) {
 	if s.d == nil {
 		return nil, nil
 	}
-	if !s.d.maintenanceGCRunning.Load() {
-		s.d.maintenanceFlagHeld.clear()
-		return nil, nil
-	}
 	now := s.d.clk().Now()
-	since := s.d.maintenanceFlagHeld.heldSince()
-	if since.IsZero() || now.Sub(since) < maintenanceFlagAlarmBound {
-		return nil, nil
+	var items []attention.Item
+	if s.d.maintenanceGCRunning.Load() {
+		if since := s.d.maintenanceFlagHeld.heldSince(); !since.IsZero() && now.Sub(since) >= maintenanceFlagAlarmBound {
+			items = append(items, attention.UpdateRollHeldItem(s.d.maintenanceFlagHolderName(), s.d.maintenanceRunningStep(), now.Sub(since)))
+		}
+	} else {
+		s.d.maintenanceFlagHeld.clear()
 	}
-	return []attention.Item{attention.UpdateRollHeldItem(s.d.maintenanceFlagHolderName(), s.d.maintenanceRunningStep(), now.Sub(since))}, nil
+	hold, held, err := update.ReadRollHold(s.d.config.TownRoot)
+	if err != nil {
+		items = append(items, attention.UpdateRollHoldNoticeItem("", "", 0, err))
+	} else if held && now.Sub(hold.Since) >= 2*time.Hour {
+		items = append(items, attention.UpdateRollHoldNoticeItem(hold.Owner, hold.Reason, now.Sub(hold.Since), nil))
+	}
+	return items, nil
 }
 
 // collectUpdateMaintenance raises the item for the maintenance outcome the
