@@ -169,16 +169,18 @@ connection (gt-w0iqhu).
 The readiness probe is `bdgw ready` with the same `--tokens-dir`, `--verbs` and
 `--workspace` paths the serve command uses, the three flags `bdgw ready` requires.
 
-The update order is gateway first. The gateway's Deployment is patched and its
-rollout is waited on (three minutes at most, so its pods are Ready) before the
-daemon's Deployment is patched, and the dashboard's comes last. A Deployment
-that does not exist is skipped, and the gateway moves only when the pair names
-its image.
+The update order is `trackerd`, then the bd gateway, then the daemon and the
+dashboard. The trackerd's Deployment is patched and its rollout is waited on
+before anything else moves, and a trackerd step that fails moves nothing else.
+The gateway's Deployment is patched and its rollout is waited on (three minutes
+at most, so its pods are Ready) before the daemon's Deployment is patched, and
+the dashboard's moves after the daemon's. A Deployment that does not exist is
+skipped, and the gateway moves only when the pair names its image.
 
 The compatibility rule binds every change to the gateway wire (verbs, exit
 codes, frame kinds, headers) and to what the daemon and dashboard send. A new
 gateway must work with the previous daemon and dashboard for one roll, because
-the gateway moves first and runs beside them until their rollouts complete. A
+the gateway moves before them and runs beside them until their rollouts complete. A
 new daemon or dashboard must work with the previous gateway for one roll,
 because a rollback restores the old gateway before them, so they run against it
 until they roll back.
