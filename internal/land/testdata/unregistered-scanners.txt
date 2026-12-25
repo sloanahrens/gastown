@@ -12,6 +12,7 @@ internal/daemon TestOverrunSandboxCloneMidRebaseKeepsTheSandbox # a stubbed git 
 internal/daemon TestOverrunSandboxGitSaveCommitsAndPushesTheDirtyClone # a stubbed git runner answers the git ls-files listing of an overrun sandbox clone; it walks no real tree
 internal/daemon TestRunawayBeadAddedLinesReadsTheSeatsHandle # a stubbed git runner answers the git ls-files listing of an overrun sandbox clone; it walks no real tree
 internal/done TestLineLimitWiringRefusesAPolecatPastTwiceTheLimit # a stubbed git exec answers the git ls-files call for a temp dir; it walks no real tree
+internal/git TestAddedLinesSinceNumstatZRenames # a stubbed git runner answers the git ls-files call from a table; it walks no real tree
 internal/git TestCheckUncommittedWorkExcludesMarkerBearingCLAUDEmd # a stubbed git runner answers the git ls-files call from a table; it walks no real tree
 internal/git TestInitSubmodules # a stubbed git runner answers the git ls-files call from a table; it walks no real tree
 internal/git TestPathQueries # a stubbed git runner answers the git ls-files call from a table; it walks no real tree

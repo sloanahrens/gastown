@@ -25,7 +25,7 @@ func TestLineLimitWiringRefusesAPolecatPastTwiceTheLimit(t *testing.T) {
 		calls = append(calls, strings.Join(args, " "))
 		switch {
 		case len(args) >= 2 && args[0] == "diff" && args[1] == "--numstat":
-			return "141\t0\tinternal/done/done.go\n", "", nil
+			return "141\t0\tinternal/done/done.go\x00", "", nil
 		case len(args) >= 1 && args[0] == "ls-files":
 			return "", "", nil
 		}
@@ -77,7 +77,7 @@ func pastLimitHarness(t *testing.T, backend string, polecat, countFails bool) *s
 			if countFails {
 				return "", "", errors.New("numstat failed")
 			}
-			return "141\t0\tinternal/done/done.go\n", "", nil
+			return "141\t0\tinternal/done/done.go\x00", "", nil
 		}
 		return "", "", nil
 	})
@@ -239,7 +239,7 @@ func TestLineLimitWiringReadsTheBandFloor(t *testing.T) {
 	h.r.out = new(bytes.Buffer)
 	h.r.g = git.NewGitWithExec(t.TempDir(), func(c git.ExecCall) (string, string, error) {
 		if args := c.Args(); len(args) >= 2 && args[0] == "diff" && args[1] == "--numstat" {
-			return "190\t0\tinternal/done/done.go\n", "", nil
+			return "190\t0\tinternal/done/done.go\x00", "", nil
 		}
 		return "", "", nil
 	})
