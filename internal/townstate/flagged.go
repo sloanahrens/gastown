@@ -228,14 +228,17 @@ func keptJSONLLines(r io.Reader, bound int) (kept []byte, left, total int, ok bo
 	return buf.Bytes(), left, total, true
 }
 
-// CheckJSONL judges a .jsonl stream one line at a time under bound, passing when the export's line filter leaves no line out, failing when one is left out, and returning Unknown on a read error.
+// CheckJSONL judges a .jsonl stream one line at a time under bound. It passes
+// when the export's line filter leaves no line out, fails when one is left out,
+// naming the rules that left lines out (rule names, never the line), and
+// returns Unknown on a read error.
 func CheckJSONL(r io.Reader, bound int) guard.Result {
-	left, _, _, err := filterJSONLLines(r, io.Discard, bound)
+	left, _, rules, err := filterJSONLLines(r, io.Discard, bound)
 	if err != nil {
 		return guard.Unknown(fmt.Errorf("townstate: reading the .jsonl content: %w", err))
 	}
 	if left > 0 {
-		return guard.FailErr(errors.New("a .jsonl line is left out: it is over the bound, is not one JSON value, or holds a credential"))
+		return guard.FailErr(fmt.Errorf("a .jsonl line is left out: %s", strings.Join(rules, ", ")))
 	}
 	return guard.Pass()
 }

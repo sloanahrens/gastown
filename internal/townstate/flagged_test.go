@@ -379,6 +379,9 @@ func TestCheckJSONL(t *testing.T) {
 			if got != c.want {
 				t.Fatalf("CheckJSONL(%s) = %v, want %s", c.label, res, c.want)
 			}
+			if res.IsFail() && res.Err().Error() == "a .jsonl line is left out: " {
+				t.Errorf("CheckJSONL(%s) names no rule: %v", c.label, res)
+			}
 			if !res.IsPass() && strings.Contains(res.Err().Error(), flaggedToken) {
 				t.Errorf("CheckJSONL(%s) reason holds the credential: %v", c.label, res)
 			}
