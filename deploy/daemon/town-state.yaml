@@ -92,10 +92,10 @@ entries:
     why: directives a person writes and internal/config/directives.go reads as the rig's layer (two rigs of this town have it)
   - path: <rig>/scripts
     owner: shared
-    why: harness scripts a person writes by running the om repo's deploy.sh (contrib/gastown), which internal/doctor/harness_drift_check.go hashes; the refinery it deployed to is retired
+    why: harness scripts the retired om repo deploy.sh (contrib/gastown) wrote; nothing writes or reads them now, and internal/townstate/towncopy.go carries a town file only when a row names it
   - path: <rig>/.gastown-harness-manifest.json
     owner: shared
-    why: the deploy-managed file list the om repo's deploy.sh (contrib/gastown) writes and internal/doctor/harness_drift_check.go reads; the refinery it deployed to is retired
+    why: the deploy-managed file list the retired om repo deploy.sh (contrib/gastown) wrote; nothing writes or reads it now, and internal/townstate/towncopy.go carries a town file only when a row names it
   - path: <rig>/.runtime/namepool-state.json
     owner: daemon
     backup: true

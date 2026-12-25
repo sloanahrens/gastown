@@ -92,7 +92,6 @@ Rig checks (with --rig flag):
   - bare-repo-exists         Verify .repo.git exists when worktrees depend on it (fixable)
   - polecat-clones-valid     Verify polecat directories are valid clones
   - beads-config-valid       Verify beads configuration (fixable)
-  - harness-drift            Detect hand edits to deploy-managed harness files
   - editorial-required       Warn when a rig has an om rubric but review isn't required
 
 Routing checks (fixable):
