@@ -344,7 +344,7 @@ type eventsPageExport struct {
 	queries   []string
 }
 
-func (f *eventsPageExport) export(_ string, q beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
+func (f *eventsPageExport) export(table string, q beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
 	f.calls++
 	f.dirs = append(f.dirs, dir)
 	inline, err := q.Inline()
@@ -352,17 +352,23 @@ func (f *eventsPageExport) export(_ string, q beadsql.Query, dir, _ string, _ ti
 		return 0, err
 	}
 	f.queries = append(f.queries, inline)
+	rows := f.rows
+	if table == eventsSizesTable {
+		if rows, err = eventsSizeLines(f.rows); err != nil {
+			return 0, err
+		}
+	}
 	switch {
 	case f.err != nil:
 		return 0, f.err
-	case len(f.rows) == 0 || f.skipWrite:
-		return len(f.rows), nil
+	case len(rows) == 0 || f.skipWrite:
+		return len(rows), nil
 	}
-	body := strings.Join(f.rows, "\n") + "\n"
-	if err := os.WriteFile(filepath.Join(dir, "events.jsonl"), []byte(body), 0644); err != nil {
+	body := strings.Join(rows, "\n") + "\n"
+	if err := os.WriteFile(filepath.Join(dir, table+".jsonl"), []byte(body), 0644); err != nil {
 		return 0, err
 	}
-	return len(f.rows), nil
+	return len(rows), nil
 }
 
 // eventsPageReaderDaemon is a daemon on a temp town, and its gt events export dir.
