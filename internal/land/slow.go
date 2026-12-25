@@ -41,8 +41,9 @@ type SlowAlarm struct {
 	Escalate func(beadID, stage, message string)
 	// Queued, when set, takes a ci stage past After whose run is still queued
 	// for a runner: it is called with the bead, the runner label and the
-	// stage's start, and no evidence file or escalation is filed. Nil escalates
-	// every slow ci stage.
+	// stage's start, then again each time the delay the run's status gave has
+	// passed, until the stage ends. No evidence file or escalation is filed
+	// while the run is queued. Nil escalates every slow ci stage.
 	Queued func(beadID, runner string, since time.Time)
 	// EvidenceDir is the directory a landing's evidence file goes in; nil or
 	// "" means no file.
@@ -90,7 +91,7 @@ func (s *SlowAlarm) watch(ctx context.Context, l *Lander, w Work, dir, stage, sh
 	go func() {
 		select {
 		case <-timer.Chan():
-			s.raise(ctx, l, w, dir, stage, sha, start, pids.list())
+			s.raise(ctx, l, w, dir, stage, sha, start, pids.list(), done)
 		case <-done:
 		case <-ctx.Done():
 		}
@@ -124,9 +125,32 @@ func (s *SlowAlarm) askQueued(ctx context.Context, l *Lander, sha string, now ti
 	return queued, delay, runner
 }
 
+// awaitLook waits delay on the clock for the next look at a queued stage. It
+// reports false, with no look due, when done closes or ctx ends first; a stage
+// that ends as the look comes due is not asked about.
+func (s *SlowAlarm) awaitLook(ctx context.Context, done <-chan struct{}, delay time.Duration) bool {
+	timer := s.clock().NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-timer.Chan():
+	case <-done:
+	case <-ctx.Done():
+	}
+	select {
+	case <-done:
+		return false
+	case <-ctx.Done():
+		return false
+	default:
+		return true
+	}
+}
+
 // raise files the alarm for a stage of w that started at start. sha is the
-// commit the stage gates, read only for the queued check on the ci stage.
-func (s *SlowAlarm) raise(ctx context.Context, l *Lander, w Work, dir, stage, sha string, start time.Time, roots []int) {
+// commit the stage gates, read only for the queued check on the ci stage. A
+// queued ci stage is looked at again after each delay until done closes or ctx
+// ends, and files nothing while it is queued.
+func (s *SlowAlarm) raise(ctx context.Context, l *Lander, w Work, dir, stage, sha string, start time.Time, roots []int, done <-chan struct{}) {
 	elapsed := s.clock().Since(start).Round(time.Second)
 	l.logf("%s: SLOW %s %s", w.BeadID, stage, elapsed)
 	defer func() {
@@ -135,9 +159,15 @@ func (s *SlowAlarm) raise(ctx context.Context, l *Lander, w Work, dir, stage, sh
 		}
 	}()
 	if stage == StageCI && s.Queued != nil {
-		if queued, _, runner := s.askQueued(ctx, l, sha, s.clock().Now()); queued {
+		for {
+			queued, delay, runner := s.askQueued(ctx, l, sha, s.clock().Now())
+			if !queued {
+				break
+			}
 			s.Queued(w.BeadID, runner, start)
-			return
+			if !s.awaitLook(ctx, done, delay) {
+				return
+			}
 		}
 	}
 	// Detached from the landing: the evidence of a stage that just ended is
