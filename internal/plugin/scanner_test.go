@@ -1,10 +1,12 @@
 package plugin
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParsePluginMD(t *testing.T) {
@@ -964,5 +966,60 @@ wrapper = ["exitbox", "run", "--"]
 	}
 	if wrappers[0].Name != "sandbox" {
 		t.Errorf("expected wrapper name 'sandbox', got %q", wrappers[0].Name)
+	}
+}
+
+// TestScannerPluginCadenceUnlisted is bead gt-o8ok33: DiscoverAllWithErrors
+// reports every plugins directory it could not list beside the plugins it
+// could read, through the injected reader, while DiscoverAll keeps its own
+// error for a town directory. TestScriptTimeoutDefault pins the one default.
+func TestScannerPluginCadenceUnlisted(t *testing.T) {
+	t.Parallel()
+	denied := errors.New("directory denied")
+	root := t.TempDir()
+	writeTestPlugin(t, root, "good", "good", "Good plugin")
+	rigDir := filepath.Join(root, "rig", "plugins")
+	if err := os.MkdirAll(rigDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	scanner := NewScanner(root, []string{"rig"})
+	scanner.ReadDir = func(dir string) ([]os.DirEntry, error) {
+		if dir == rigDir {
+			return nil, denied
+		}
+		return os.ReadDir(dir)
+	}
+	plugins, unlisted := scanner.DiscoverAllWithErrors()
+	if len(plugins) != 1 || plugins[0].Name != "good" {
+		t.Errorf("plugins = %+v, want the town plugin good", plugins)
+	}
+	if len(unlisted) != 1 || unlisted[0].Dir != rigDir || !errors.Is(unlisted[0].Err, denied) {
+		t.Errorf("unlisted = %+v, want the rig plugins dir with %v", unlisted, denied)
+	}
+	if found, err := scanner.DiscoverAll(); err != nil || len(found) != 1 {
+		t.Errorf("DiscoverAll = %d plugins, %v; want the town plugin and no error", len(found), err)
+	}
+	townDir := filepath.Join(root, "plugins")
+	scanner.ReadDir = func(dir string) ([]os.DirEntry, error) {
+		if dir == townDir {
+			return nil, denied
+		}
+		return os.ReadDir(dir)
+	}
+	if _, err := scanner.DiscoverAll(); err == nil || !strings.Contains(err.Error(), "scanning town plugins") {
+		t.Errorf("DiscoverAll error = %v, want the town scan error", err)
+	}
+	_, unlisted = scanner.DiscoverAllWithErrors()
+	if len(unlisted) != 1 || unlisted[0].Dir != townDir {
+		t.Errorf("unlisted = %+v, want the town plugins dir", unlisted)
+	}
+}
+
+// TestScriptTimeoutDefault pins the one script timeout default the daemon and
+// the job list read (gt-o8ok33).
+func TestScriptTimeoutDefault(t *testing.T) {
+	t.Parallel()
+	if DefaultScriptTimeout != 10*time.Minute {
+		t.Errorf("DefaultScriptTimeout = %s, want 10m", DefaultScriptTimeout)
 	}
 }

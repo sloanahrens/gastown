@@ -6,14 +6,23 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
 )
+
+// DefaultScriptTimeout bounds a plugin script run whose plugin.md sets no
+// [execution] timeout. The daemon enforces it and the job list adds it to a
+// cooldown plugin's cadence.
+const DefaultScriptTimeout = 10 * time.Minute
 
 // Scanner discovers plugins in town and rig directories.
 type Scanner struct {
 	townRoot string
 	rigNames []string
+	// ReadDir lists one plugin directory; nil reads os.ReadDir. A caller sets
+	// it to surface a directory it cannot list.
+	ReadDir func(string) ([]os.DirEntry, error)
 }
 
 // NewScanner creates a new plugin scanner.
@@ -22,6 +31,21 @@ func NewScanner(townRoot string, rigNames []string) *Scanner {
 		townRoot: townRoot,
 		rigNames: rigNames,
 	}
+}
+
+// listDir lists dir through ReadDir when a caller set one, else os.ReadDir.
+func (s *Scanner) listDir(dir string) ([]os.DirEntry, error) {
+	if s.ReadDir != nil {
+		return s.ReadDir(dir)
+	}
+	return os.ReadDir(dir)
+}
+
+// DirError is a plugins directory the scanner could not list, with the error
+// the listing returned.
+type DirError struct {
+	Dir string
+	Err error
 }
 
 // DiscoverAll scans all plugin locations and returns discovered plugins.
@@ -61,6 +85,38 @@ func (s *Scanner) DiscoverAll() ([]*Plugin, error) {
 	return plugins, nil
 }
 
+// DiscoverAllWithErrors scans every plugin location like DiscoverAll and
+// returns the discovered plugins, deduplicated by name with rig-level
+// overriding town-level, plus each plugins directory it could not list with
+// the error that stopped it. A broken plugin.md is still warned and skipped.
+func (s *Scanner) DiscoverAllWithErrors() ([]*Plugin, []DirError) {
+	pluginMap := make(map[string]*Plugin)
+	var unlisted []DirError
+
+	townPlugins, err := s.scanTownPlugins()
+	if err != nil {
+		unlisted = append(unlisted, DirError{Dir: filepath.Join(s.townRoot, "plugins"), Err: err})
+	}
+	for _, p := range townPlugins {
+		pluginMap[p.Name] = p
+	}
+	for _, rigName := range s.rigNames {
+		rigPlugins, rigErr := s.scanRigPlugins(rigName)
+		if rigErr != nil {
+			unlisted = append(unlisted, DirError{Dir: filepath.Join(s.townRoot, rigName, "plugins"), Err: rigErr})
+			continue
+		}
+		for _, p := range rigPlugins {
+			pluginMap[p.Name] = p
+		}
+	}
+	plugins := make([]*Plugin, 0, len(pluginMap))
+	for _, p := range pluginMap {
+		plugins = append(plugins, p)
+	}
+	return plugins, unlisted
+}
+
 // scanTownPlugins scans the town-level plugins directory.
 func (s *Scanner) scanTownPlugins() ([]*Plugin, error) {
 	pluginsDir := filepath.Join(s.townRoot, "plugins")
@@ -88,7 +144,7 @@ func (s *Scanner) scanDirectory(dir string, location Location, rigName string) (
 	}
 
 	// List plugin directories
-	entries, err := os.ReadDir(dir)
+	entries, err := s.listDir(dir)
 	if err != nil {
 		return nil, err
 	}

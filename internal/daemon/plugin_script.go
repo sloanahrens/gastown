@@ -29,7 +29,7 @@ import (
 
 // defaultScriptTimeout bounds a run.sh whose plugin.md sets no
 // [execution] timeout.
-const defaultScriptTimeout = 10 * time.Minute
+const defaultScriptTimeout = plugin.DefaultScriptTimeout
 
 // scriptOutputTail is how much of the combined output is kept for the run
 // record and the failure mail. Scripts can be chatty; the end is what

@@ -1,10 +1,10 @@
 // Package jobs lists the town's maintenance jobs: every daemon step, the jobs
 // the daemon runs inside one (the Dolt gc), and each node's disk reading, with
 // the last completion, the outcome, the cadence, the due time and whether it is
-// overdue. The list is read-only. It reads the daemon's patrol config, last-run
-// record, maintenance state, update history, node disk record, disk maintenance
-// ledger and run ledger, and it writes nothing, contacts no running daemon and
-// runs no bd.
+// overdue. The list is read-only. It reads the daemon's patrol config, the
+// town's and rigs' plugin definitions, last-run record, maintenance state,
+// update history, node disk record, disk maintenance ledger and run ledger, and
+// it writes nothing, contacts no running daemon and runs no bd.
 package jobs
 
 import (
@@ -14,12 +14,15 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/daemon"
 	"github.com/steveyegge/gastown/internal/jobledger"
+	"github.com/steveyegge/gastown/internal/plugin"
 )
 
 // State is where a job stands against its cadence.
@@ -87,6 +90,9 @@ type Job struct {
 	// Outcome is how the last run ended, empty when no run is recorded or the
 	// row's reader has no outcome for it.
 	Outcome Outcome `json:"outcome,omitempty"`
+	// Error is the text of a definition the row could not read, empty when its
+	// inputs were read. A row with an error reads unknown and failed.
+	Error string `json:"error,omitempty"`
 	// Stats are the row's headline numbers, keyed by the name the dashboard
 	// reads (duration_ms, databases, reclaimed_bytes): the row's own reader's,
 	// with the newest ledger run's laid over them. Nil when neither has any.
@@ -113,6 +119,10 @@ type Options struct {
 	// through, rooted at the town root. A nil field reads the town root itself;
 	// a test hands it an fstest.MapFS, which cannot be written.
 	diskmaintFS fs.FS
+	// pluginReadDir lists a plugin directory; nil reads os.ReadDir. A test
+	// injects one that fails on a path so an unlistable directory needs no
+	// chmod.
+	pluginReadDir func(string) ([]os.DirEntry, error)
 }
 
 // diskmaintLedgerFS returns the filesystem the disk maintenance ledger is read
@@ -146,7 +156,11 @@ func (o Options) daemonStart(townRoot string) time.Time {
 // state, node disk record, disk maintenance ledger or run ledger is not: its
 // rows come back as StateUnknown. A patrol config that parses as JSON but that
 // the daemon cannot decode (an undeclared key, say) is not an error: it adds one
-// failed patrol_config row, and no step reads off from it.
+// failed patrol_config row, and no step reads off from it. An unparseable
+// cooldown duration on a plugin, an unreadable rigs registry or an unlistable
+// plugins directory is not an error either: it adds a failed row (the plugin's
+// own row, rigs_config or plugins:<dir>) with its error text, and every other
+// row is listed as usual.
 func List(townRoot string, opts Options, now time.Time) ([]Job, error) {
 	return list(townRoot, opts, config.DaemonSteps(), now)
 }
@@ -167,6 +181,7 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 	if err != nil {
 		return nil, err
 	}
+	pluginCads, pluginProblems := readPluginCadences(townRoot, opts.pluginReadDir)
 	start := opts.daemonStart(townRoot)
 	cfg, cfgErr := daemon.ReadPatrolConfig(townRoot)
 	getenv := opts.Getenv
@@ -193,6 +208,17 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 		}
 		j := Job{Name: s.Name, Kind: s.Kind, Source: source, off: off}
 		cadence, cadErr := cadenceOf(cadences, s.Name)
+		// A patrol config entry for the name wins; otherwise a cooldown
+		// plugin's gate duration plus script timeout sets the cadence (gt-o8ok33).
+		if _, inConfig := cadences[s.Name]; !inConfig {
+			if pc, ok := pluginCads[s.Name]; ok {
+				cadence, cadErr = pc.duration, pc.err != nil
+				if pc.err != nil {
+					j.Error = pc.err.Error()
+					j.Outcome = OutcomeFailed
+				}
+			}
+		}
 		j.Cadence = cadence
 		if s.Name == "cluster_drift" && cadence == 0 && !cadErr {
 			// The drift patrol's cadence is a constant in the daemon, not a
@@ -225,6 +251,9 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 	}
 	if cfgErr != nil {
 		jobs = append(jobs, Job{Name: patrolConfigRow, Kind: config.DaemonStepPatrol, Source: source, State: StateUnknown, Outcome: OutcomeFailed})
+	}
+	for _, p := range pluginProblems {
+		jobs = append(jobs, Job{Name: p.name, Kind: config.DaemonStepPatrol, Source: p.source, State: StateUnknown, Outcome: OutcomeFailed, Error: p.err})
 	}
 	jobs = append(jobs, doltGCRows(townRoot, now)...)
 	jobs = append(jobs, dutyRows(townRoot, now)...)
@@ -607,6 +636,86 @@ func readCadences(townRoot string) (cadences map[string]cadenceEntry, source str
 		cadences[name] = cadenceEntry{interval: entry.Interval, enabled: enabled}
 	}
 	return cadences, source, nil
+}
+
+// rigsConfigRow names the row for a rigs registry the list cannot read.
+const rigsConfigRow = "rigs_config"
+
+// pluginProblem is one definition the list could not read, shown as its own
+// unknown failed row beside the steps.
+type pluginProblem struct {
+	name   string
+	source string
+	err    string
+}
+
+// pluginCadence is a cooldown plugin's cadence: its gate duration plus its
+// script timeout, because the daemon records the run when it ends. err is set
+// when the duration does not parse or is negative, so the row reads unknown
+// and failed with that text.
+type pluginCadence struct {
+	duration time.Duration
+	err      error
+}
+
+// readPluginCadences reads every cooldown plugin the scanner finds under the
+// town and the rigs in its registry. A step with no plugin.md, another gate
+// type or a zero duration has no entry; an unparseable or negative duration is
+// that plugin's error. A rigs registry or plugins directory that cannot be
+// read is its own problem, and the plugins it would hold are not read.
+func readPluginCadences(townRoot string, readDir func(string) ([]os.DirEntry, error)) (map[string]pluginCadence, []pluginProblem) {
+	var problems []pluginProblem
+	rigsPath := constants.MayorRigsPath(townRoot)
+	rigs, err := config.LoadRigsConfigOrEmpty(rigsPath)
+	var rigNames []string
+	if err != nil {
+		problems = append(problems, pluginProblem{
+			name:   rigsConfigRow,
+			source: config.SourcePathRel(townRoot, rigsPath),
+			err:    fmt.Sprintf("read rigs config: %v", err),
+		})
+	} else {
+		rigNames = slices.Sorted(maps.Keys(rigs.Rigs))
+	}
+	scanner := plugin.NewScanner(townRoot, rigNames)
+	scanner.ReadDir = readDir
+	plugins, unlisted := scanner.DiscoverAllWithErrors()
+	for _, u := range unlisted {
+		rel, err := filepath.Rel(townRoot, u.Dir)
+		if err != nil {
+			rel = u.Dir
+		}
+		problems = append(problems, pluginProblem{
+			name: "plugins:" + filepath.ToSlash(rel),
+			err:  u.Err.Error(),
+		})
+	}
+	out := make(map[string]pluginCadence, len(plugins))
+	for _, p := range plugins {
+		if p.Gate == nil || p.Gate.Type != plugin.GateCooldown {
+			continue
+		}
+		d, err := time.ParseDuration(p.Gate.Duration)
+		if err != nil {
+			out[p.Name] = pluginCadence{err: fmt.Errorf("plugin %s: gate duration %q: %w", p.Name, p.Gate.Duration, err)}
+			continue
+		}
+		if d < 0 {
+			out[p.Name] = pluginCadence{err: fmt.Errorf("plugin %s: gate duration %q is negative", p.Name, p.Gate.Duration)}
+			continue
+		}
+		if d == 0 {
+			continue
+		}
+		timeout := plugin.DefaultScriptTimeout
+		if p.Execution != nil && p.Execution.Timeout != "" {
+			if t, err := time.ParseDuration(p.Execution.Timeout); err == nil && t > 0 {
+				timeout = t
+			}
+		}
+		out[p.Name] = pluginCadence{duration: d + timeout}
+	}
+	return out, problems
 }
 
 // readLastRuns reads the daemon's last-run record. A missing record is no

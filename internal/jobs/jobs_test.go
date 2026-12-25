@@ -2,10 +2,12 @@ package jobs
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -317,6 +319,113 @@ func TestJobsDisabledPatrolIsNotOverdue(t *testing.T) {
 			}
 			if c.want == StateOff && job.Due != nil {
 				t.Errorf("Due = %v, want none: nothing is due for a patrol turned off", *job.Due)
+			}
+		})
+	}
+}
+
+// TestJobsPluginCadence is bead gt-o8ok33: a cooldown plugin's row takes its
+// cadence from its plugin.md gate duration plus its script timeout, so a plugin
+// that stopped running reads overdue like a patrol. No plugin.md or another
+// gate type stays no_cadence, container_off stays off, a patrol config entry
+// wins, and a duration that does not parse reads unknown and failed with its
+// error text.
+func TestJobsPluginCadence(t *testing.T) {
+	t.Parallel()
+	md := func(gate, duration string) string {
+		return fmt.Sprintf("+++\nname = \"p\"\n[gate]\ntype = %q\nduration = %q\n[execution]\ntimeout = \"15m\"\n+++\n", gate, duration)
+	}
+	cases := []struct {
+		name, md, patrols, off, rig string
+		container                   bool
+		ago, cadence                time.Duration
+		want                        State
+		wantOutcome                 Outcome
+		wantErr                     string
+	}{
+		{"overdue past duration plus timeout plus grace", md("cooldown", "60m"), "{}", "[]", "", false, 94 * time.Minute, 75 * time.Minute, StateOverdue, "", ""},
+		{"ok inside duration plus timeout plus grace", md("cooldown", "60m"), "{}", "[]", "", false, 90 * time.Minute, 75 * time.Minute, StateOK, "", ""},
+		{"no timeout uses the 10m default", "+++\nname = \"p\"\n[gate]\ntype = \"cooldown\"\nduration = \"60m\"\n+++\n", "{}", "[]", "", false, 88 * time.Minute, 70 * time.Minute, StateOverdue, "", ""},
+		{"no plugin.md stays no_cadence", "", "{}", "[]", "", false, 94 * time.Minute, 0, StateNoCadence, "", ""},
+		{"another gate type stays no_cadence", md("cron", "60m"), "{}", "[]", "", false, 94 * time.Minute, 0, StateNoCadence, "", ""},
+		{"plugin in container_off stays off", md("cooldown", "60m"), "{}", `["p"]`, "", true, 94 * time.Minute, 75 * time.Minute, StateOff, "", ""},
+		{"patrol config interval wins", md("cooldown", "60m"), `{"p":{"interval":"2h"}}`, "[]", "", false, 94 * time.Minute, 2 * time.Hour, StateOK, "", ""},
+		{"unparseable duration reads unknown and failed", md("cooldown", "banana"), "{}", "[]", "", false, 94 * time.Minute, 0, StateUnknown, OutcomeFailed, "gate duration"},
+		{"negative duration reads unknown and failed", md("cooldown", "-10m"), "{}", "[]", "", false, 94 * time.Minute, 0, StateUnknown, OutcomeFailed, "negative"},
+		{"rig plugin is read", md("cooldown", "60m"), "{}", "[]", "rig", false, 94 * time.Minute, 75 * time.Minute, StateOverdue, "", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			writeFile(t, filepath.Join(root, "mayor", "daemon.json"),
+				`{"type":"daemon-patrol-config","version":1,"container_off":`+c.off+`,"patrols":`+c.patrols+`}`)
+			dir := "."
+			if c.rig != "" {
+				dir = c.rig
+				writeFile(t, filepath.Join(root, "mayor", "rigs.json"), `{"version":1,"rigs":{"rig":{"prefix":"r"}}}`)
+			}
+			if c.md != "" {
+				writeFile(t, filepath.Join(root, dir, "plugins", "p", "plugin.md"), c.md)
+			}
+			writeLastRun(t, root, map[string]time.Time{"p": testNow.Add(-c.ago)})
+			job := jobsRow(t, root, Options{Getenv: containerEnv(c.container)}, []config.DaemonStep{{Name: "p", Kind: config.DaemonStepPlugin}}, "p")
+			if job.Cadence != c.cadence || job.State != c.want || job.Outcome != c.wantOutcome || !strings.Contains(job.Error, c.wantErr) || (c.wantErr == "" && job.Error != "") {
+				t.Errorf("Cadence = %v, State = %q, Outcome = %q, Error = %q; want %v, %q, %q, error containing %q",
+					job.Cadence, job.State, job.Outcome, job.Error, c.cadence, c.want, c.wantOutcome, c.wantErr)
+			}
+		})
+	}
+}
+
+// TestJobsPluginCadenceUnreadable is bead gt-o8ok33: an unlistable town or rig
+// plugins directory (forced through the injected reader) or an unreadable
+// rigs.json gives one unknown failed row with its error text; List returns no
+// error and the other rows are listed as usual.
+func TestJobsPluginCadenceUnreadable(t *testing.T) {
+	t.Parallel()
+	denied := errors.New("directory denied")
+	cases := []struct {
+		name, rigsJSON, failDir, wantRow, wantErr string
+	}{
+		{"unlistable town plugins directory", "", "plugins", "plugins:plugins", denied.Error()},
+		{"unlistable rig plugins directory", `{"version":1,"rigs":{"rig":{"prefix":"r"}}}`, "rig/plugins", "plugins:rig/plugins", denied.Error()},
+		{"unreadable rigs.json", `{"version":1,"rigs":{`, "", rigsConfigRow, "read rigs config"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			writeFile(t, filepath.Join(root, "mayor", "daemon.json"),
+				`{"type":"daemon-patrol-config","version":1,"patrols":{"landing_infra":{"interval":"1h"}}}`)
+			writeLastRun(t, root, map[string]time.Time{"landing_infra": testNow.Add(-2 * time.Hour)})
+			if c.rigsJSON != "" {
+				writeFile(t, filepath.Join(root, "mayor", "rigs.json"), c.rigsJSON)
+			}
+			opts := Options{Getenv: containerEnv(false)}
+			if c.failDir != "" {
+				dir := filepath.Join(root, c.failDir)
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				opts.pluginReadDir = func(dir string) ([]os.DirEntry, error) {
+					if dir == filepath.Join(root, c.failDir) {
+						return nil, denied
+					}
+					return os.ReadDir(dir)
+				}
+			}
+			rows, err := List(root, opts, testNow)
+			if err != nil {
+				t.Fatalf("List: %v", err)
+			}
+			row, ok := findJob(rows, c.wantRow)
+			if !ok || row.State != StateUnknown || row.Outcome != OutcomeFailed || !strings.Contains(row.Error, c.wantErr) {
+				t.Errorf("%q = %+v (found %t); want unknown, failed, error containing %q", c.wantRow, row, ok, c.wantErr)
+			}
+			other, ok := findJob(rows, "landing_infra")
+			if !ok || other.State != StateOverdue || other.Outcome != "" || other.Error != "" {
+				t.Errorf("landing_infra = %+v (found %t); want overdue and untouched", other, ok)
 			}
 		})
 	}
