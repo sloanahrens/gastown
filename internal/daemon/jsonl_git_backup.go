@@ -240,6 +240,9 @@ func (d *Daemon) syncJsonlGitBackup() {
 		d.logger.Printf("jsonl_git_backup: repo %s (git_repo setting %s)", gitRepo, source)
 	})
 
+	// A cycle killed mid-git leaves ref and config locks; clear stale ones first (gt-8nx4os).
+	d.clearAbandonedGitLocks(gitRepo)
+
 	// Ensure the backup repo exists, initializing it on first run instead of
 	// silently no-op'ing forever. A missing repo used to mean this patrol
 	// never ran a single cycle (0 successes across every dispatch) with no
@@ -2167,6 +2170,42 @@ func (d *Daemon) removeIndexLock(lockPath string) bool {
 		return false
 	}
 	return true
+}
+
+// clearAbandonedGitLocks removes and logs stale locks under gitRepo/.git while
+// the cycle holds jsonlGitBackupRunning; .dolt path elements are refused (gt-8nx4os).
+func (d *Daemon) clearAbandonedGitLocks(gitRepo string) {
+	for _, elem := range strings.Split(filepath.Clean(gitRepo), string(filepath.Separator)) {
+		if elem == ".dolt" {
+			d.logger.Printf("jsonl_git_backup: repo %s is under a .dolt directory; refusing to remove git locks", gitRepo)
+			return
+		}
+	}
+	gitDir := filepath.Join(gitRepo, ".git")
+	paths := []string{filepath.Join(gitDir, "HEAD.lock"), filepath.Join(gitDir, "config.lock")}
+	for _, dir := range []string{filepath.Join(gitDir, "refs", "heads"), filepath.Join(gitDir, "refs", "remotes", "origin")} {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				d.logger.Printf("jsonl_git_backup: cannot list %s for git locks: %v", dir, err)
+			}
+			continue
+		}
+		for _, entry := range entries {
+			if strings.HasSuffix(entry.Name(), ".lock") {
+				paths = append(paths, filepath.Join(dir, entry.Name()))
+			}
+		}
+	}
+	for _, path := range paths {
+		info, err := os.Lstat(path)
+		if err != nil || time.Since(info.ModTime()) < gitIndexLockGracePeriod {
+			continue
+		}
+		if d.removeIndexLock(path) {
+			d.logger.Printf("jsonl_git_backup: cleared stale %s", path)
+		}
+	}
 }
 
 // isIndexLockExistsError reports whether git refused to run because the index
