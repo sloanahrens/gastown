@@ -238,6 +238,15 @@ func acceptanceGuard(id string, ifAcceptance *string, current string) error {
 	return api.GuardFailed(fmt.Sprintf("%s acceptance criteria changed since they were read", id))
 }
 
+// revisionGuard refuses any if_revision because this store keeps no revision
+// to check it against; nil is no guard and 0 is a value, not "none".
+func revisionGuard(id string, ifRevision *int64) error {
+	if ifRevision == nil {
+		return nil
+	}
+	return api.GuardFailed(fmt.Sprintf("%s: this store keeps no revision", id))
+}
+
 func updateInTx(ctx context.Context, tx pgx.Tx, id string, patch api.UpdatePatch, g api.Guard) error {
 	cur, err := lockIssue(ctx, tx, id)
 	if err != nil {
@@ -249,7 +258,7 @@ func updateInTx(ctx context.Context, tx pgx.Tx, id string, patch api.UpdatePatch
 	if g.IfStatus != nil && cur.status != *g.IfStatus {
 		return api.GuardFailed(fmt.Sprintf("%s has status %q, not %q", id, cur.status, *g.IfStatus))
 	}
-	if err := acceptanceGuard(id, g.IfAcceptance, cur.acceptance); err != nil {
+	if err := errors.Join(revisionGuard(id, g.IfRevision), acceptanceGuard(id, g.IfAcceptance, cur.acceptance)); err != nil {
 		return err
 	}
 	if !mayReassign(patch.Assignee, cur.assignee, patch.Actor, api.ScopeFrom(ctx)) {

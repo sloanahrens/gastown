@@ -69,6 +69,34 @@ func TestUpdateAcceptanceGuard(t *testing.T) {
 	}
 }
 
+// TestUpdateRevisionGuard: this store keeps no revision, so any if_revision,
+// 0 included, is refused as api.ErrGuardFailed, plain or joined with a nil guard,
+// while no guard passes revisionGuard and updateInTx and writes nothing.
+func TestUpdateRevisionGuard(t *testing.T) {
+	t.Parallel() // unit tier: no database
+	zero, one := int64(0), int64(1)
+	for _, tc := range []struct {
+		name    string
+		guard   *int64
+		refused bool
+	}{
+		{"no guard", nil, false},
+		{"a revision", &one, true},
+		{"zero is a value", &zero, true},
+	} {
+		err := revisionGuard("gt-a", tc.guard)
+		joined := errors.Join(err, nil)
+		if tc.refused != errors.Is(err, api.ErrGuardFailed) || tc.refused != errors.Is(joined, api.ErrGuardFailed) || (!tc.refused && (err != nil || joined != nil)) {
+			t.Errorf("%s: revisionGuard = %v, joined = %v, want refused=%v", tc.name, err, joined, tc.refused)
+		}
+		tx := &guardTx{}
+		err = updateInTx(context.Background(), tx, "gt-a", api.UpdatePatch{}, api.Guard{IfRevision: tc.guard})
+		if tc.refused != errors.Is(err, api.ErrGuardFailed) || (!tc.refused && err != nil) || tx.writes != 0 {
+			t.Errorf("%s: updateInTx = %v, writes = %d, want refused=%v", tc.name, err, tx.writes, tc.refused)
+		}
+	}
+}
+
 // TestUpdateMayRewriteDescription: a seat-scope polecat or malformed seat path may not change a description; unchanged, absent, crew, empty scope, proxy and admin pass.
 func TestUpdateMayRewriteDescription(t *testing.T) {
 	t.Parallel() // unit tier: pure
