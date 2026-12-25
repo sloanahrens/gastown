@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+
+	"github.com/steveyegge/gastown/docs/standards"
 )
 
 //go:embed om-policy.md
@@ -15,12 +17,20 @@ var block string
 
 // MaxBytes bounds PolicyBlock: om keeps a context file up to this size and
 // truncates past it, so policy text that outgrew the bound would reach a
-// review cut short without the write failing (gt-lcpej).
-const MaxBytes = 8 << 10
+// review cut short without the write failing (gt-lcpej). It holds om-policy.md
+// plus the town test standard (gt-2igr1k).
+const MaxBytes = 16 << 10
 
-// PolicyBlock returns the embedded town-policy text.
+// standardHeading separates om-policy.md from the standard after it: an om
+// that still cuts the block at 8 KiB shortens only the standard, never today's
+// policy (gt-2igr1k).
+const standardHeading = "\n## The town test standard follows and judges test debt\n\n"
+
+// PolicyBlock returns the embedded town-policy text followed by the town test
+// standard (docs/standards/test-engineering.md) that om judges test debt by
+// (gt-2igr1k).
 func PolicyBlock() string {
-	return block
+	return block + standardHeading + standards.TestEngineering
 }
 
 // tempFile is the part of an open temp file WriteBlock uses; a test passes a
@@ -47,7 +57,7 @@ func writeBlock(dir string, create func(dir, pattern string) (tempFile, error)) 
 		return "", fmt.Errorf("policy block: creating temp file: %w", err)
 	}
 	name := f.Name()
-	if _, err := io.WriteString(f, block); err != nil {
+	if _, err := io.WriteString(f, PolicyBlock()); err != nil {
 		_ = f.Close()
 		_ = os.Remove(name)
 		return "", fmt.Errorf("policy block: writing %s: %w", name, err)

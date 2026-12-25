@@ -28,6 +28,7 @@ func TestAffectsBuild(t *testing.T) {
 		{"internal/config/roles/worker.toml", true},
 		{"internal/birdreports/daily-request.md", true},
 		{"internal/land/policy/om-policy.md", true},
+		{"docs/standards/test-engineering.md", true},
 		// A test source is never compiled in, embed directory or not.
 		{"internal/templates/townroot_test.go", false},
 		// Source is compiled, scripts and plugins are run, markdown in their
