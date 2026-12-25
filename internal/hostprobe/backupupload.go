@@ -7,8 +7,8 @@ import (
 )
 
 // BackupUpload is when this host last uploaded each kind of backup (forgejo-dump,
-// forgejo-repos, dolt, ledger, tracker and forgejo-packages), published in the
-// backup_upload field; a kind with no key reads as the zero time.
+// forgejo-repos, dolt, ledger, tracker, forgejo-packages and town-state),
+// published in the backup_upload field; a kind with no key reads as the zero time.
 type BackupUpload struct {
 	ForgejoDump     time.Time `json:"forgejo-dump"`
 	ForgejoRepos    time.Time `json:"forgejo-repos"`
@@ -16,6 +16,7 @@ type BackupUpload struct {
 	Ledger          time.Time `json:"ledger"`
 	Tracker         time.Time `json:"tracker"`
 	ForgejoPackages time.Time `json:"forgejo-packages"`
+	TownState       time.Time `json:"town-state"`
 }
 
 // UnmarshalJSON refuses a kind this type does not know and a time that is not
@@ -42,6 +43,8 @@ func (b *BackupUpload) UnmarshalJSON(data []byte) error {
 			at = &upload.Tracker
 		case "forgejo-packages":
 			at = &upload.ForgejoPackages
+		case "town-state":
+			at = &upload.TownState
 		default:
 			return fmt.Errorf("unknown backup upload kind %q", kind)
 		}
