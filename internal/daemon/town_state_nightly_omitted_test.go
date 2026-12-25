@@ -522,6 +522,21 @@ func TestTownStateNightlyOmittedNamesCarryTheReasonEndToEnd(t *testing.T) {
 	}
 }
 
+// TestTownStateNightOptionsSpillDir is the acceptance box: for an archive path
+// in a named directory the night's export options carry Backup set and that
+// directory as SpillDir.
+func TestTownStateNightOptionsSpillDir(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), "2026-11-19.partial")
+	opts := townStateNightOptions(filepath.Join(dir, townbackup.ArchiveName))
+	if !opts.Backup {
+		t.Error("townStateNightOptions.Backup = false, want true")
+	}
+	if opts.SpillDir != dir {
+		t.Errorf("townStateNightOptions.SpillDir = %q, want %q", opts.SpillDir, dir)
+	}
+}
+
 // TestTownStateOmittedReason drives each branch of townStateOmittedReason: a
 // rule name is shown as given, a reason holding a byte a quote escapes is shown
 // escaped so it stays one token, and a reason holding a credential-shaped value
