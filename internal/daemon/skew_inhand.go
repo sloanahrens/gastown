@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -40,6 +41,21 @@ func (d *Daemon) skewOpenRefresh() (string, error) {
 		return "", nil
 	}
 	return fmt.Sprintf("the pins file's refresh bead %s is open", open.ID), nil
+}
+
+// skewFirstSighting holds back the first sighting of an unhandled skew so the
+// planner's tick gets a turn before the hourly monitor alarms: the first call
+// sets *unfiled and returns an error, and a call with *unfiled already set
+// returns nil. A nil flag is refused rather than dereferenced.
+func (d *Daemon) skewFirstSighting(unfiled *bool) error {
+	if unfiled == nil {
+		return errors.New("skewFirstSighting: unfiled flag is nil")
+	}
+	if *unfiled {
+		return nil
+	}
+	*unfiled = true
+	return errors.New("the skew has no landed pin and no open refresh bead; it escalates if the next check reads the same")
 }
 
 // hmSkewInHand applies the landed-pin rule to one hm reading: a behind reading
