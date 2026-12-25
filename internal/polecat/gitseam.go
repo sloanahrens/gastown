@@ -23,6 +23,7 @@ type gitRepo interface {
 	Rev(ref string) (string, error)
 	RefExists(ref string) (bool, error)
 	IsAncestor(ancestor, descendant string) (bool, error)
+	RemoteRefsContaining(sha string) ([]string, error)
 	// MergeBase, DiffNameOnly, DiffPathsNameOnly and CommitLandedOnTarget are
 	// what land.WorkLandedOnTarget reads to prove a seat's leftover commits
 	// actually landed (gt-jol0i).
