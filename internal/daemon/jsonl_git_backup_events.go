@@ -51,23 +51,25 @@ var errEventsBoundarySpansShards = errors.New("the boundary rows span shards")
 // since a mode that refuses a write to a normal user still accepts it when the
 // tests run as root (gt-l7eeb).
 type eventsExportOps struct {
-	writeFile func(name string, data []byte, perm os.FileMode) error
-	rename    func(oldpath, newpath string) error
-	remove    func(path string) error
-	removeAll func(path string) error
-	mkdirAll  func(path string, perm os.FileMode) error
-	saveFn    func(*EventsWeight) error
+	writeFile    func(name string, data []byte, perm os.FileMode) error
+	rename       func(oldpath, newpath string) error
+	remove       func(path string) error
+	removeAll    func(path string) error
+	mkdirAll     func(path string, perm os.FileMode) error
+	verifyShards func(table string, paths []string, wantRows int, maxFileBytes int64) error
+	saveFn       func(*EventsWeight) error
 }
 
 // osEventsExportOps is the export's real filesystem work.
 func osEventsExportOps() eventsExportOps {
 	return eventsExportOps{
-		writeFile: os.WriteFile,
-		rename:    os.Rename,
-		remove:    os.Remove,
-		removeAll: os.RemoveAll,
-		mkdirAll:  os.MkdirAll,
-		saveFn:    (*EventsWeight).Save,
+		writeFile:    os.WriteFile,
+		rename:       os.Rename,
+		remove:       os.Remove,
+		removeAll:    os.RemoveAll,
+		mkdirAll:     os.MkdirAll,
+		verifyShards: verifyShardPaths,
+		saveFn:       (*EventsWeight).Save,
 	}
 }
 
@@ -375,6 +377,10 @@ func (d *Daemon) exportAllEventsToJsonlWith(ops eventsExportOps, db, dir, dataDi
 	if err != nil {
 		return 0, err
 	}
+	// The whole export is checked once against the row count before the state records the pass complete (gt-nsefz0).
+	if err := verifyJsonlShards(dir, "events", n, jsonlShardHardLimit); err != nil {
+		return 0, err
+	}
 	if !continued {
 		d.recordJsonlSample(db, "events", n, d.clk().Since(start))
 	}
@@ -563,7 +569,12 @@ func appendEventRowsWith(ops eventsExportOps, dir string, rows []json.RawMessage
 	if err := publishEventShardsWith(ops, dir, lastNum, shards); err != nil {
 		return 0, err
 	}
-	if err := verifyJsonlShards(dir, "events", total, hardLimit); err != nil {
+	// Only the shards this append rewrote: eventsExportNeedsFull counted the whole export at the cycle start.
+	rewritten := make([]string, len(shards))
+	for i := range shards {
+		rewritten[i] = filepath.Join(dir, jsonlShardName("events", lastNum+i))
+	}
+	if err := ops.verifyShards("events", rewritten, len(existing)+len(fresh), hardLimit); err != nil {
 		return 0, err
 	}
 
