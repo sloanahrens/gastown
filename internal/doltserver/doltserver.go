@@ -1,29 +1,8 @@
 // Package doltserver manages the Dolt SQL server for Gas Town.
 //
-// The Dolt server provides multi-client access to beads databases,
-// avoiding the single-writer limitation of embedded Dolt mode.
-//
-// Server configuration:
-//   - Port: 3307 (avoids conflict with MySQL on 3306)
-//   - User: root (default Dolt user, no password for localhost)
-//   - Data directory: ~/gt/.dolt-data/ (contains all rig databases)
-//
-// Each rig (hq, gastown, beads) has its own database subdirectory:
-//
-//	~/gt/.dolt-data/
-//	├── hq/        # Town beads (hq-*)
-//	├── gastown/   # Gastown rig (gt-*)
-//	├── beads/     # Beads rig (bd-*)
-//	└── ...        # Other rigs
-//
-// Usage:
-//
-//	gt dolt start           # Start the server
-//	gt dolt stop            # Stop the server
-//	gt dolt status          # Check server status
-//	gt dolt logs            # View server logs
-//	gt dolt sql             # Open SQL shell
-//	gt dolt init-rig <name> # Initialize a new rig database
+// It provides multi-client access to beads databases, avoiding embedded Dolt's
+// single-writer limit. Defaults: port 3307 (3306 is MySQL), user root with no
+// local password, and one database subdirectory per rig under .dolt-data.
 package doltserver
 
 import (
@@ -62,14 +41,13 @@ import (
 	"github.com/steveyegge/gastown/internal/util"
 )
 
-// EnsureDoltIdentity configures dolt global identity (user.name, user.email)
-// if not already set. Copies values from git config as a sensible default.
-// dolt init requires an identity. InitRig calls this itself before it makes
-// the rig directory, so a rig add does not depend on gt install having run it.
-// gt install's preflight also calls it, and it must run before Start.
+// EnsureDoltIdentity configures dolt's global identity (user.name, user.email)
+// if unset, copying missing fields from git's global config. dolt init requires
+// an identity, so callers must run this before Start; InitRig calls it before
+// creating the rig directory.
 func (h *host) EnsureDoltIdentity() error {
-	// Check each field independently to avoid creating duplicates with --add.
-	// Distinguish "key not found" (exit code 1, empty output) from dolt crashes.
+	// Probe each field separately to avoid duplicates with --add, and tell a
+	// missing key (exit code 1, empty output) from a dolt crash.
 	needName, err := h.doltConfigMissing("user.name")
 	if err != nil {
 		return fmt.Errorf("probing dolt user.name: %w", err)
@@ -83,9 +61,8 @@ func (h *host) EnsureDoltIdentity() error {
 		return nil // already configured
 	}
 
-	// Copy missing fields from git global config.
-	// We read --global only (not repo-local) to avoid silently persisting
-	// a repo-scoped override into dolt's permanent global config.
+	// Copy missing fields from git's global config only (never repo-local,
+	// which would persist a repo-scoped override into dolt's global config).
 	if needName {
 		nameCmd := exec.Command("git", "config", "--global", "user.name")
 		setProcessGroup(nameCmd)
@@ -159,60 +136,47 @@ const (
 	// credential file cannot be read: no server has it, so a caller that never
 	// checks CredentialError fails to connect instead of connecting as root.
 	unreadableCredentialUser = "credential-unreadable" //nolint:gosec // G101: a reserved sentinel user name, not a credential
-	DefaultMaxConnections    = 1000                    // Dolt default; no reason to limit below (Tim Sehn confirmed 1k is fine)
+	DefaultMaxConnections    = 1000                    // Dolt default; no reason to limit below
 
 	defaultDoltSQLServerGoMemLimit = "16GiB"
 	defaultDoltSQLServerGOGC       = "50"
 
-	// DefaultReadTimeoutMs is the server-side timeout for reading a complete request from a client.
-	// Controls how long Dolt waits for a client to send a query on an idle connection.
-	// Prevents CLOSE_WAIT accumulation from abandoned connections: when a client times out
-	// and closes its end, Dolt will detect the dead connection within this window.
-	// 5 minutes matches the compactor GC timeout (compactorGCTimeout) so GC ops complete
-	// before the connection is considered stale.
+	// DefaultReadTimeoutMs is the server-side timeout for reading a request from a client:
+	// how long Dolt waits for a query on an idle connection, bounding CLOSE_WAIT
+	// accumulation from abandoned connections. 5 minutes matches compactorGCTimeout so
+	// GC ops complete before the connection is considered stale.
 	DefaultReadTimeoutMs = 5 * 60 * 1000 // 5 minutes in milliseconds
 
-	// DefaultWriteTimeoutMs is the server-side timeout for writing a response back to a client.
-	// When a client closes its TCP connection while a query is running (e.g. compactor GC),
-	// Dolt detects the dead connection within this timeout rather than holding CLOSE_WAIT
-	// for Dolt's default 8 hours. Set to match compactor GC timeout.
+	// DefaultWriteTimeoutMs is the server-side timeout for writing a response to a client.
+	// When a client closes its TCP connection during a query (e.g. compactor GC), Dolt
+	// detects the dead connection within this timeout instead of holding CLOSE_WAIT for
+	// Dolt's default 8 hours. Set to match compactorGCTimeout.
 	DefaultWriteTimeoutMs = 5 * 60 * 1000 // 5 minutes in milliseconds
 
-	// DefaultWaitTimeoutSec is how long Dolt keeps an idle session alive before
-	// closing it. Dolt's MySQL-compat default is 28800s (8 hours). Under Gas
-	// Town load (mayor + deacon + witness + refinery + N polecats, each polling
-	// through short-lived `bd` processes), those processes leak connections
-	// faster than the
-	// default timeout reclaims them, leading to a death spiral at the 1000-
-	// connection cap. 30s is aggressive but matches the documented workaround
-	// in gh-3623 and is far longer than any healthy bd query takes.
-	// Override with operational.dolt.wait_timeout.
+	// DefaultWaitTimeoutSec is how long Dolt keeps an idle session alive before closing
+	// it; Dolt's MySQL-compat default is 28800s (8 hours). Under Gas Town load,
+	// short-lived `bd` processes leak connections faster than that default reclaims
+	// them, reaching the 1000-connection cap. 30s is far longer than any healthy bd
+	// query (gh-3623). Override with operational.dolt.wait_timeout.
 	DefaultWaitTimeoutSec = 30
 
-	// DefaultTimeZone is the MySQL `time_zone` server variable, set after
-	// startup. UTC keeps server-side `NOW()`/`CURRENT_TIMESTAMP` consistent
-	// with Go-side `h.clockNow().UTC()` writes. Without this, columns populated
-	// by SQL (e.g. `closed_at = NOW()` in reaper.go) and columns populated
-	// by Go drivers disagree by the host TZ offset, breaking age comparisons
-	// in ad-hoc queries. The reaper itself binds Go-side UTC values so its
-	// math is unaffected, but humans triaging via `dolt sql` get misled.
-	// See hq-57jr8.
-	// Override with operational.dolt.time_zone; set to empty to skip the override.
+	// DefaultTimeZone is the MySQL `time_zone` server variable, set after startup.
+	// UTC keeps server-side `NOW()`/`CURRENT_TIMESTAMP` consistent with Go-side
+	// `h.clockNow().UTC()` writes; otherwise SQL-populated columns (e.g.
+	// `closed_at = NOW()`) and Go-populated columns disagree by the host TZ offset,
+	// breaking age comparisons in ad-hoc queries. Override with
+	// operational.dolt.time_zone; set to empty to skip the override (hq-57jr8).
 	DefaultTimeZone = "+00:00"
 
 	// doltAutoGCArchiveLevel is the auto_gc_behavior archive_level written in both
-	// branches of the managed config. 0 is Dolt's legacy chunk format; archive level
-	// 1 applies zStandard dictionary compression during gc. Measured on a restored
-	// gt backup (1.65 GB, 29,957 commits) with Dolt 2.3.2 (gt-hs4j3): a gc at
-	// level 1 peaked at 19.0 GiB (22.6 GiB with --full), the same gc at level 0
-	// peaked at 7.7 GiB (7.1 GiB with --full), both in 22 to 25 seconds, and the
-	// old generation at level 0 is about 30% larger (1.18 GB against 0.90 GB).
+	// branches of the managed config. 0 is Dolt's legacy chunk format; 1 applies
+	// zStandard dictionary compression during gc at a larger memory peak (gt-hs4j3).
 	doltAutoGCArchiveLevel = 0
 )
 
 // metadataMu provides per-path mutexes for EnsureMetadata goroutine synchronization.
-// flock is inter-process only and cannot reliably synchronize goroutines within the
-// same process (the same process may acquire the same flock twice without blocking).
+// flock is inter-process only and cannot reliably synchronize goroutines within one
+// process (the same process may acquire the same flock twice without blocking).
 var metadataMu sync.Map // map[string]*sync.Mutex
 
 // getMetadataMu returns a mutex for the given metadata file path, creating one if needed.
@@ -252,48 +216,43 @@ type Config struct {
 	PidFile string
 
 	// MaxConnections is the maximum number of simultaneous connections the server will accept.
-	// Set to 0 to use the Dolt default (1000). Gas Town defaults to 50 to prevent
-	// connection storms during mass polecat slings.
+	// Set to 0 to use the Dolt default (1000).
 	MaxConnections int
 
-	// ReadTimeoutMs is the server-side read timeout in milliseconds.
-	// Controls how long Dolt waits for a client to send a request on an idle connection.
-	// Prevents abandoned connections from staying in CLOSE_WAIT indefinitely.
+	// ReadTimeoutMs is the server-side read timeout in milliseconds: how long Dolt
+	// waits for a client to send a request on an idle connection, bounding CLOSE_WAIT.
 	// Set to 0 to use Dolt's default (28800000 = 8 hours — strongly discouraged).
 	ReadTimeoutMs int
 
-	// WriteTimeoutMs is the server-side write timeout in milliseconds.
-	// Controls how long Dolt waits to write response data back to a client.
-	// When a client closes its TCP connection while a query is running, Dolt
-	// detects the dead connection within WriteTimeoutMs instead of holding it
-	// open for up to 8 hours (Dolt default).
+	// WriteTimeoutMs is the server-side write timeout in milliseconds: how long Dolt
+	// waits to write a response, and how soon it detects a client that closed its TCP
+	// connection during a query instead of holding it up to 8 hours.
 	// Must be >= the longest expected query (e.g., compactor GC at 5 minutes).
 	// Set to 0 to use Dolt's default (28800000 = 8 hours — strongly discouraged).
 	WriteTimeoutMs int
 
 	// WaitTimeoutSec is the idle-session timeout (MySQL `wait_timeout` server
-	// variable) in seconds. Set after the server is reachable via
-	// `SET GLOBAL wait_timeout = N`. See gh-3623.
+	// variable) in seconds, set after the server is reachable via
+	// `SET GLOBAL wait_timeout = N` (gh-3623).
 	// Set to 0 to skip the override and let Dolt use its 8-hour default.
 	WaitTimeoutSec int
 
 	// TimeZone is the MySQL `time_zone` server variable, set via
-	// `SET GLOBAL time_zone = '...'` after the server is reachable. Empty
-	// string skips the override and lets Dolt inherit the host TZ.
+	// `SET GLOBAL time_zone = '...'` after the server is reachable.
+	// Empty string skips the override and lets Dolt inherit the host TZ.
 	// See hq-57jr8 and DefaultTimeZone.
 	TimeZone string
 
 	// LogLevel is the Dolt server log level (trace, debug, info, warning, error, fatal).
-	// Default is "warning" to suppress connection open/close noise. Set
-	// operational.dolt.log_level to info (or debug) for diagnostics.
-	// LogLevelOrDefault reads it when the setting supplied it.
+	// Default "warning" suppresses connection open/close noise; set it to info or debug
+	// for diagnostics. LogLevelOrDefault reads it when the setting supplied it.
 	LogLevel string
 
 	// logLevelSet records that operational.dolt.log_level supplied LogLevel,
 	// rather than LogLevel holding the "warning" default above. The
 	// daemon-managed server writes its own default of info, so it must tell an
-	// unset key from one set to the CLI default (gt-gbpvx). Only a level
-	// LogLevelSetting accepted reaches this assignment (gt-it0zt).
+	// unset key from one set to the CLI default (gt-gbpvx). Only an accepted
+	// LogLevelSetting reaches this assignment (gt-it0zt).
 	logLevelSet bool
 
 	// EventScheduler controls Dolt's MySQL event scheduler in managed config.
@@ -312,13 +271,12 @@ type Config struct {
 	// disable it without a source revert+rebuild — a runtime escape hatch.
 	AutoGC string
 
-	// ExternalContainer is the Docker container that runs this town's Dolt
-	// server (town.json dolt.external_container), "" when gt manages a host
-	// process. Set, the server is somebody else's process: gt starts and stops
-	// the container with docker and reads its health from a SQL ping, and no
-	// path writes a pid file, spawns dolt sql-server or signals a pid
-	// (gt-xeb1x). Read it through ExternalContainerSetting, which carries a
-	// setting that would not parse.
+	// ExternalContainer is the Docker container running this town's Dolt server
+	// (town.json dolt.external_container); "" means gt manages a host process.
+	// Set, the server is somebody else's process: gt starts and stops the container
+	// with docker and reads health from a SQL ping, and no path writes a pid file,
+	// spawns dolt sql-server or signals a pid (gt-xeb1x). Read it through
+	// ExternalContainerSetting, which carries a setting that would not parse.
 	ExternalContainer string
 
 	// externalContainerErr is the parse failure of a set but unusable
@@ -370,17 +328,13 @@ var ErrNoEndpoint = errors.New("town has no Dolt endpoint: mayor/town.json has n
 
 // DefaultConfig returns the town's Dolt server configuration.
 //
-// Host and Port are the town's endpoint (config.ResolveDoltEndpoint); Port
-// is 0 when the town has none.
-//
-// The server tunables (user, log level, idle-session timeout, time zone,
-// event scheduler, stats, auto-GC) and the password are settings facts read
-// from the town's operational.dolt config (gt-y3pgh.2.3, .2.4). The password
-// is a ${VAR} reference into settings/daemon.env, never an environment
-// variable of this process (config.ResolveDoltPassword). A town that sets
-// neither user nor password may hold both in the settings directory's
-// credential file instead; UserDSN carries them and CredentialError reports a
-// file that cannot be read.
+// Host and Port are the town's endpoint (config.ResolveDoltEndpoint); Port is 0
+// when the town has none. Tunables and password are settings facts read from
+// the town's operational.dolt config (gt-y3pgh.2.3, .2.4); the password is a
+// ${VAR} reference into settings/daemon.env, never an environment variable of
+// this process (config.ResolveDoltPassword). A town setting neither user nor
+// password may use the settings directory's credential file; UserDSN carries
+// its values and CredentialError reports an unreadable file.
 func (h *host) DefaultConfig(townRoot string) *Config {
 	daemonDir := filepath.Join(townRoot, "daemon")
 	config := &Config{
@@ -472,8 +426,7 @@ func DefaultConfig(townRoot string) *Config {
 
 // LogLevelOrDefault returns the town's configured Dolt log level, or def when
 // operational.dolt.log_level is unset. def is the caller's own default: the
-// daemon-managed server has always written info, where the CLI path writes this
-// config's warning default (gt-gbpvx).
+// daemon-managed server writes info, the CLI path this config's warning (gt-gbpvx).
 func (c *Config) LogLevelOrDefault(def string) string {
 	if c == nil || !c.logLevelSet {
 		return def
@@ -489,7 +442,6 @@ func (c *Config) IsRemote() bool {
 	case "", "127.0.0.1", "localhost", "::1", "[::1]":
 		return false
 	}
-	// Resolve hostname and check if it points to loopback.
 	lookup := net.LookupHost
 	if c.lookupHost != nil {
 		lookup = c.lookupHost
@@ -522,16 +474,14 @@ func (c *Config) SQLArgs() []string {
 
 // UserDSN returns the user[:password] portion of a MySQL DSN. Every Go
 // connection to the town's Dolt builds its DSN from it, so the password rule
-// lives here alone. The driver's own formatter writes it, so the user and
-// password are laid out the way mysql.ParseDSN reads them back. An empty User
-// is the default user: a bare ":password" would otherwise reach a caller that
-// reads an empty user part as root with no password.
+// lives here alone; mysql's formatter writes it as mysql.ParseDSN reads it.
+// An empty User is the default user: a bare ":password" would otherwise reach a
+// caller that reads an empty user part as root with no password.
 //
-// The town's credential file supplies the user and password when no explicit
-// operational.dolt setting does; its password is revealed here, at the point
-// of use, and nowhere else. A caller must check CredentialError first: an
-// unreadable file makes this name a user no server has, so a caller that
-// skips that check fails to connect instead of connecting as the default user.
+// The town's credential file supplies both when no explicit operational.dolt
+// setting does; its password is revealed here and nowhere else. A caller must
+// check CredentialError first: an unreadable file makes UserDSN name a user no
+// server has, so a caller skipping the check fails to connect as the default user.
 func (c *Config) UserDSN() string {
 	cfg := mysql.NewConfig()
 	cfg.User, cfg.Passwd = c.User, c.Password
@@ -570,12 +520,10 @@ func (c *Config) HostPort() string {
 	return net.JoinHostPort(host, strconv.Itoa(c.Port))
 }
 
-// tcpDSN returns the MySQL DSN for a connection that selects no database. The
-// address comes from HostPort, so an IPv6 host stays bracketed.
-//
-// A town whose credential file cannot be read gets the credential error and no
-// DSN: a connection built anyway would fall back to the default user with no
-// password.
+// tcpDSN returns the MySQL DSN for a connection selecting no database; the address
+// comes from HostPort, so an IPv6 host stays bracketed. A town whose credential
+// file cannot be read gets the credential error and no DSN: a connection built
+// anyway would fall back to the default user with no password.
 func (c *Config) tcpDSN() (string, error) {
 	if err := c.CredentialError(); err != nil {
 		return "", err
@@ -583,11 +531,9 @@ func (c *Config) tcpDSN() (string, error) {
 	return fmt.Sprintf("%s@tcp(%s)/", c.UserDSN(), c.HostPort()), nil
 }
 
-// buildDoltSQLCmd constructs a non-interactive dolt sql command that always
-// talks to the running SQL server over TCP.
-//
-// For local servers, this avoids embedded-mode auto-discovery, which can load
-// databases relative to cmd.Dir instead of querying the live shared server.
+// buildDoltSQLCmd constructs a non-interactive dolt sql command that always talks
+// to the running SQL server over TCP, avoiding embedded-mode auto-discovery, which
+// can load databases relative to cmd.Dir instead of querying the live shared server.
 func (h *host) buildDoltSQLCmd(ctx context.Context, config *Config, args ...string) *exec.Cmd {
 	fullArgs := make([]string, 0, 8+len(args))
 	fullArgs = append(fullArgs,
@@ -601,9 +547,9 @@ func (h *host) buildDoltSQLCmd(ctx context.Context, config *Config, args ...stri
 
 	cmd := exec.CommandContext(ctx, "dolt", fullArgs...)
 
-	// GH#2537: Always set cmd.Dir to prevent dolt from creating stray
-	// .doltcfg/privileges.db files in the caller's CWD. Even TCP client
-	// connections can trigger .doltcfg creation if CWD is uncontrolled.
+	// Always set cmd.Dir so dolt does not create stray .doltcfg/privileges.db
+	// files in the caller's CWD: even TCP client connections can trigger it
+	// if CWD is uncontrolled (GH#2537).
 	setClientDir(cmd, config)
 	setProcessGroup(cmd)
 
@@ -831,7 +777,6 @@ func countDoltDatabases(dataDir string) int {
 		if !e.IsDir() {
 			continue
 		}
-		// A Dolt database directory contains a .dolt subdirectory.
 		if _, statErr := os.Stat(filepath.Join(dataDir, e.Name(), ".dolt")); statErr == nil {
 			count++
 		}
