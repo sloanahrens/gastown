@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/steveyegge/gastown/internal/land"
 )
 
 // originHoldsTheSubmission is the tip these tests hand Apply: origin holds the
@@ -31,7 +33,7 @@ func TestNoBeadAccessApplyWritesTheReadyBlockFromASubmittedOutbox(t *testing.T) 
 					"target": "main", "submitted_at": "2026-11-16T18:40:48Z"}}`,
 			wantNote: "READY TO LAND\nBranch: polecat/capable/gt-swfo9e\n" +
 				"Head: 0123456789abcdef0123456789abcdef01234567\nTarget: main\n" +
-				"Worker: capable\nSubmitted: 2026-11-16T18:40:48Z",
+				"Worker: capable\nSubmitted: 2026-11-16T18:40:48Z\nGate: not run (sandbox seat: no local gate)",
 		},
 		{
 			// The worker line is the seat's bare name, which the host supplies
@@ -42,7 +44,7 @@ func TestNoBeadAccessApplyWritesTheReadyBlockFromASubmittedOutbox(t *testing.T) 
 				"submission": {"branch": "polecat/capable/gt-swfo9e",
 					"head": "0123456789abcdef", "target": "main"}}`,
 			wantNote: "READY TO LAND\nBranch: polecat/capable/gt-swfo9e\n" +
-				"Head: 0123456789abcdef\nTarget: main\nWorker: capable",
+				"Head: 0123456789abcdef\nTarget: main\nWorker: capable\nGate: not run (sandbox seat: no local gate)",
 		},
 	}
 	for _, tt := range tests {
@@ -177,7 +179,7 @@ func TestNoBeadAccessApplyRefusesABadSubmission(t *testing.T) {
 func TestMarkReadyHostRefusal(t *testing.T) {
 	t.Parallel()
 	const hostRefusal = "the host refuses the submission: its revert recheck failed"
-	const wantNote = "READY TO LAND\nBranch: polecat/capable/gt-swfo9e\nHead: 0123456789abcdef\nTarget: main\nWorker: capable"
+	const wantNote = "READY TO LAND\nBranch: polecat/capable/gt-swfo9e\nHead: 0123456789abcdef\nTarget: main\nWorker: capable\nGate: not run (sandbox seat: no local gate)"
 	submitted := &Submission{Branch: "polecat/capable/gt-swfo9e", Head: "0123456789abcdef", Target: "main"}
 	tests := []struct {
 		name        string
@@ -233,7 +235,7 @@ func TestNoBeadAccessApplyFailedReadyWriteIsReported(t *testing.T) {
 	}
 	want := []storeCall{
 		{op: "AppendNotes", beadID: testBead, text: "> a note"},
-		{op: "MarkReadyToLand", beadID: testBead, text: "READY TO LAND\nBranch: polecat/capable/gt-swfo9e\nHead: 0123456789abcdef\nTarget: main\nWorker: capable"},
+		{op: "MarkReadyToLand", beadID: testBead, text: "READY TO LAND\nBranch: polecat/capable/gt-swfo9e\nHead: 0123456789abcdef\nTarget: main\nWorker: capable\nGate: not run (sandbox seat: no local gate)"},
 	}
 	if !reflect.DeepEqual(store.calls, want) {
 		t.Errorf("Apply() calls = %#v, want %#v", store.calls, want)
@@ -343,5 +345,32 @@ func TestNoBeadAccessApplyRefusesASubmissionTheStoreCannotWrite(t *testing.T) {
 	err := Apply(store, testBead, testSeat, acceptance, r, originHoldsTheSubmission)
 	if err == nil || !strings.Contains(err.Error(), "cannot write a READY TO LAND block") {
 		t.Fatalf("Apply() error = %v, want the store's refusal to write the block", err)
+	}
+}
+
+// TestMarkReadyWritesTheSeatGateLine: a seat submits without a local gate, so the
+// block MarkReady writes says so as its last line, and land.ParseReadyNote reads
+// that Gate back. A block with no Gate line would read as one whose record was
+// lost (gt-3tg1va).
+func TestMarkReadyWritesTheSeatGateLine(t *testing.T) {
+	t.Parallel()
+	const wantGate = "not run (sandbox seat: no local gate)"
+	store := &fakeStore{}
+	r := Result{Status: StatusDone, Submission: &Submission{
+		Branch: "polecat/capable/gt-swfo9e", Head: "0123456789abcdef", Target: "main",
+	}}
+	if err := MarkReady(store, testBead, testSeat, r, originHoldsTheSubmission); err != nil {
+		t.Fatalf("MarkReady() error = %v, want nil", err)
+	}
+	if len(store.calls) != 1 {
+		t.Fatalf("MarkReady() made %d store calls, want the one ready write", len(store.calls))
+	}
+	note := store.calls[0].text
+	if !strings.HasSuffix(note, "\nGate: "+wantGate) {
+		t.Errorf("MarkReady() block = %q, want it to end with the Gate line %q", note, "Gate: "+wantGate)
+	}
+	w, ok := land.ParseReadyNote(note)
+	if !ok || w.Gate != wantGate {
+		t.Errorf("land.ParseReadyNote(%q) Gate = %q (ok %v), want %q", note, w.Gate, ok, wantGate)
 	}
 }
