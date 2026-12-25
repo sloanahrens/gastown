@@ -295,7 +295,7 @@ type nilBeadReader struct{}
 func (nilBeadReader) Show(string) (*beads.Issue, error) { return nil, nil }
 
 // The worker's one first-sight hook carries both records a submission is owed:
-// the submission's, read from the clone, and the done event a sandbox seat could
+// the submission's first-sight record and the done event a sandbox seat could
 // not write into this town's log (gt-1m9gr). The done recorder is built with
 // the daemon's town root and an assignee reader, so the seat's own word for who
 // it is never reaches the actor unbound.
@@ -336,6 +336,45 @@ func TestNewRigLandingWorker_WiresTheDoneEventRecorder(t *testing.T) {
 	}
 	if done.Assignee == nil {
 		t.Error("the done recorder has no assignee reader, so every seat's submission would be refused")
+	}
+}
+
+// TestNewRigLandingWorker_WiresTheTrimWarnToTheDaemonLog: the submission
+// recorder's Warn hook writes the failed-trim warning into the daemon log
+// naming the rig. A nil Warn would drop the alarm silently.
+func TestNewRigLandingWorker_WiresTheTrimWarnToTheDaemonLog(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	keyFile := filepath.Join(t.TempDir(), "promote-gastown.key")
+	promoteRigConfig(t, townRoot, "gastown", keyFile)
+	writeRigsJSON(t, townRoot, []string{"gastown"})
+	d := newForgejoPromoteDaemon(t, townRoot, "")
+
+	w, err := d.newRigLandingWorker("gastown")
+	if err != nil {
+		t.Fatalf("newRigLandingWorker: %v", err)
+	}
+	composite, ok := w.FirstSight.(*land.FirstSightComposite)
+	if !ok {
+		t.Fatalf("FirstSight = %T, want *land.FirstSightComposite", w.FirstSight)
+	}
+	var rec *land.SubmissionRecorder
+	for _, r := range composite.Recorders {
+		if s, ok := r.(*land.SubmissionRecorder); ok {
+			rec = s
+		}
+	}
+	if rec == nil {
+		t.Fatal("the composite has no submission recorder; the first-sight record would be lost")
+	}
+	if rec.Warn == nil {
+		t.Fatal("the submission recorder has no Warn; a failed trim would be dropped silently")
+	}
+	var out bytes.Buffer
+	d.logger = log.New(&out, "", 0)
+	rec.Warn("%s: probe", "gt-x")
+	if got := out.String(); !strings.Contains(got, "gastown") || !strings.Contains(got, "gt-x: probe") {
+		t.Errorf("daemon log = %q, want the trim warning naming gastown and gt-x: probe", got)
 	}
 }
 
