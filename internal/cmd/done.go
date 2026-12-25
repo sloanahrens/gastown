@@ -333,7 +333,8 @@ func fileModeSeatError(warn io.Writer, status string, err error) error {
 // runDoneFileMode handles a file-mode exit: COMPLETED pushes the seat's branch
 // with git once, then writes result.json; DEFERRED writes the deferred result
 // and stops, submitting nothing; ESCALATED with --finding values appends them
-// to result.json, calls onFindingsInOutbox when that write succeeds, and stays
+// to result.json (with the escalation request when it holds none), calls
+// onFindingsInOutbox when that write succeeds, and stays
 // unhandled, so the escalated path still runs. For
 // COMPLETED and DEFERRED it never runs the dolt submission, whose bead calls a
 // seat without bead access cannot make (gt-ekxgzt). handled reports that the
@@ -378,7 +379,7 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 	if s == ExitEscalated {
 		if cleaned := doneFileFindings(warn, findings); len(cleaned) > 0 {
 			seat := &seatOutbox{beadID: beadID, dir: filepath.Join(root, outbox.Dir)}
-			if err := (&beadVerbs{}).writeDeferredExitOutboxResultWithFindings(seat, cleaned, warn); err != nil {
+			if err := (&beadVerbs{}).writeEscalatedExitOutboxResult(seat, escalatedExitRequest(findings), cleaned, warn); err != nil {
 				fmt.Fprintf(warn, "gt done: the --finding values are not recorded in the outbox: %v\n", err)
 			} else if len(onFindingsInOutbox) > 0 && onFindingsInOutbox[0] != nil {
 				onFindingsInOutbox[0]()

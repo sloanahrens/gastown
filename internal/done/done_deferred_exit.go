@@ -18,6 +18,15 @@ func WriteDeferredExitResult(read func() ([]byte, error), write func([]byte) err
 // WriteDeferredExitResultWithFindings is WriteDeferredExitResult with findings
 // appended after those held, within the outbox's limits. A finding never blocks the write.
 func WriteDeferredExitResultWithFindings(read func() ([]byte, error), write func([]byte) error, beadID string, findings []string, warn io.Writer) error {
+	return WriteExitResultWithFindings(read, write, beadID, "", findings, warn)
+}
+
+// WriteExitResultWithFindings is WriteDeferredExitResultWithFindings with
+// escalation added when it is not empty and the result holds none: the request
+// the host raises for a seat that exited without gt escalate, so the host does
+// not release its bead as a plain deferral. A result that holds an escalation
+// keeps it.
+func WriteExitResultWithFindings(read func() ([]byte, error), write func([]byte) error, beadID, escalation string, findings []string, warn io.Writer) error {
 	raw, err := read()
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("the outbox result cannot be read, so no deferred result is written: %w", err)
@@ -33,6 +42,9 @@ func WriteDeferredExitResultWithFindings(read func() ([]byte, error), write func
 	}
 	existing.Status = outbox.StatusDeferred
 	existing.Findings = appendFindings(existing.Findings, findings, warn)
+	if escalation != "" && existing.Escalation == nil {
+		existing.Escalation = &outbox.Escalation{Text: escalation}
+	}
 	next := outbox.Encode(beadID, existing)
 	// The host would refuse this result at seat end, so refuse it here too.
 	if _, err := outbox.Validate(next, nil, beadID); err != nil {
