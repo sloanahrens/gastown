@@ -239,7 +239,7 @@ func TestWaitingRunDeployGroupQueue(t *testing.T) {
 			`{"workflow_runs":[{"id":37913,"status":"waiting","workflow_id":"gate.yml","started":"2026-10-05T11:45:00Z"}]}`,
 			true, 37937, "2026-10-05T11:50:00Z"},
 		{"deploy queued behind a blocked deploy run with no start time", []string{deployQueued},
-			`{"workflow_runs":[{"id":37913,"status":"blocked","workflow_id":"deploy.yml","started":"0001-01-01T00:00:00Z"}]}`,
+			`{"workflow_runs":[{"id":37913,"status":"blocked","workflow_id":"deploy.yml","created":"2026-10-05T11:55:00Z","started":"0001-01-01T00:00:00Z"}]}`,
 			true, 37937, "2026-10-05T11:50:00Z"},
 		{"deploy queued after a cancelled deploy run stopped later than it was created", []string{deployQueued},
 			`{"workflow_runs":[{"id":37912,"status":"cancelled","workflow_id":"deploy.yml","stopped":"2026-10-05T11:58:00Z"}]}`,
