@@ -743,15 +743,13 @@ func (d *Daemon) exportDatabaseToJsonlFor(db, gitRepo, dataDir string, scrub boo
 // replaces the old, so it compares against the previous read that completed,
 // not a partial one. A read that fails records nothing and adds no ratio.
 //
-// An events read passes through unsampled. The events table is read in pages by
-// a full export, which exportAllEventsToJsonlWith samples once as a whole, and
-// from a boundary by an incremental one, whose duration is not the same
-// quantity, so neither a page nor an incremental read is a sample (gt-mzkucw).
-// The full export is sampled once its read succeeds, even if recording its
-// state then fails.
+// An events read and its page-size read pass through unsampled. The events
+// table is read in pages by a full export, which exportAllEventsToJsonlWith
+// samples once as a whole; a page or an incremental read measures another
+// quantity and is not a sample (gt-mzkucw). Sampling waits for the full read.
 func (d *Daemon) recordJsonlExportSamples(db string, exportTable jsonlTableExporter) jsonlTableExporter {
 	return func(table string, q beadsql.Query, dir, dataDir string, budget time.Duration) (int, error) {
-		if table == "events" {
+		if table == "events" || table == "event_sizes" {
 			return exportTable(table, q, dir, dataDir, budget)
 		}
 		start := d.clk().Now()
