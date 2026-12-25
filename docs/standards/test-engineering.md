@@ -15,7 +15,7 @@ Applies to every test in every town repo, written by agents or by hand (operator
 7. **Cheap per case.** Do not rebuild a fixture, sandbox, checkout or tarball for every case: stage once, copy per case. Count the processes a case spawns; dozens per case across hundreds of cases is the cost (devops harness family: about 270 cases, 78 s user and 92 s system CPU, 54-67 s of every landing's gate). Do not copy-paste a case into a family that multiplies cost.
 8. **Hermetic.** No network except local fakes, no writes outside a temp directory, no shared mutable state between tests, no reading the developer's real home, no cloud. Tests run in any order and in parallel. `t.TempDir()` hands out a subdirectory made with mode 0777 minus the umask (0755 in a seat, 0777 in a CI job with an open umask): a test that needs a private directory chmods it to 0700 first.
 9. **A failure explains itself.** The message names the cause and carries the tail of the relevant output, so it can be fixed without a rerun.
-10. **Enforced, not remembered.** Where a repo has a policy test, a budget or a ratchet, new work meets it from its first commit. You never raise a timeout, budget or ratchet to land a change; the list only shrinks. If a limit is genuinely wrong, raising it is its own change with the measurement that shows it is wrong. The integration cap (`testpolicy.SlowTestCap`) needs no separate approval; every other limit still needs explicit human approval, recorded on the bead. Where a repo has none, the reviewer holds these rules.
+10. **Enforced, not remembered.** Where a repo has a policy test, a budget or a ratchet, new work meets it from its first commit. You never raise a timeout, budget or ratchet to land a change; the list only shrinks. If a limit is genuinely wrong, raising it is its own change with the measurement that shows it is wrong. The integration cap (`testpolicy.SlowTestCap`, devops) needs no separate approval; every other limit still needs explicit human approval, recorded on the bead. Where a repo has none, the reviewer holds these rules.
 
 ## Scripts are debt: write testable Go, not a script (operator, 2026-10-24)
 
@@ -25,7 +25,7 @@ General policy for every town repo, written by agents or by hand: **do not add a
 - **Allowed, with the reason in the bead:** a thin wrapper (a few lines) that only execs a Go binary or sets an environment; build and CI glue that is already a Makefile target; a bootstrap that must run before Go exists or inside a guest that has no Go; a file the platform dictates (a launchd plist, a hook entry, a Dockerfile). The reason names why Go cannot do it.
 - **A bead does not ask for a script deliverable** unless it states that reason. A polecat that finds the work would be a script files the question on the bead before writing it.
 - **Reviewers (om and humans):** a new script that holds logic is a MAJOR finding ("port to Go with unit tests"); a new bats/stub test for it is MINOR on top. An existing script is not ported by drive-by: file a bead per script, small enough to land (the list of candidates is kept on claude-hb9).
-- **Inventory first:** scripts added recently and now candidates to port: deploy/k8s/kind/{up,down,common}.sh (+ kind_test.sh), scripts/openshell-providers.sh, plugins/polecat-image/run.sh, scripts/install-gt.sh and its test, the devops release scripts (dv-fec7 is already porting them).
+- **Inventory first:** candidates still to port in gastown are the rows of `internal/repoguard/shell-scripts.txt` marked `port:`; the devops release port (dv-fec7) is closed, and fractals and beaver hold no release scripts.
 
 ## For authors
 
@@ -44,6 +44,6 @@ Phrase test findings as static hypotheses from the code ("this loop has no bound
 
 - Mechanically, today: gastown and devops have `internal/testpolicy` (the rules, an only-shrinking `unconverted.txt`, a user-CPU budget). Other repos rely on review.
 - By review: each repo's `.om.json` rubric has a `test-engineering` criterion with the reviewer list above. Rollout is tracked on claude-hb9; a repo without the criterion is held to these rules by its human or agent reviewer until it lands.
-- By instruction: `~/.claude/CLAUDE.md` (every interactive session), `~/gt/CLAUDE.md` and the town polecat directive (`~/gt/directives/polecat.md`, which carries a copy of the rules; this document wins if they differ).
+- By instruction: `~/.claude/CLAUDE.md` (every interactive session), `~/gt/CLAUDE.md` and the town polecat directive (`gt directive show polecat`, which carries a copy of the rules; this document wins if they differ).
 
 Evidence and history: `~/.claude/docs/lessons/slow-tests-recur-across-rigs.md`, `~/.claude/docs/research/claude-hb9/devops-test-speed-2026-10-23.md`.
