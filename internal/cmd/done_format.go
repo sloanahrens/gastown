@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"go/format"
+	"os"
 	"path"
 	"slices"
 	"strings"
@@ -14,15 +15,16 @@ import (
 
 // refuseUnparsedGoFiles refuses a submission whose changed Go files do not parse
 // or are not gofmt-formatted, before the push: a sandbox seat has no Go toolchain.
-// Each file is read at HEAD. An unformatted refusal names each file, its first
-// differing line and that line as gofmt writes it, so the seat can fix it with
-// no tool.
+// Every changed file is read and formatted first, and only then written; a file
+// that does not parse or read is not written. An unformatted refusal names each
+// file's first differing line and writes it formatted into the worktree.
 func refuseUnparsedGoFiles(g doneSeatGit, base string) error {
 	changed, err := g.DiffNameOnly(base, "HEAD")
 	if err != nil {
 		return fmt.Errorf("cannot submit: listing the files changed over %s: %w", base, err)
 	}
 	var unformatted []string
+	var formatted []formattedGoFile
 	for _, p := range changed {
 		elems := strings.Split(p, "/")
 		if path.Ext(p) != ".go" || slices.Contains(elems, "testdata") || slices.Contains(elems, "vendor") {
@@ -42,10 +44,42 @@ func refuseUnparsedGoFiles(g doneSeatGit, base string) error {
 		if !bytes.Equal(dst, src) {
 			line, text := firstFormattedDiff(src, dst)
 			unformatted = append(unformatted, fmt.Sprintf("%s line %d as gofmt formats it: %s", p, line, text))
+			formatted = append(formatted, formattedGoFile{path: p, data: dst})
 		}
 	}
 	if len(unformatted) > 0 {
-		return fmt.Errorf("cannot submit: Go files are not gofmt-formatted: %s", strings.Join(unformatted, "\n"))
+		if err := writeFormatted(g.WorkDir(), formatted); err != nil {
+			return fmt.Errorf("cannot submit: writing the gofmt-formatted files into the worktree: %w", err)
+		}
+		return fmt.Errorf("cannot submit: Go files are not gofmt-formatted, and gt done has formatted them in the worktree\nCommit them, then run gt done again\nFormatted: %s", strings.Join(unformatted, "\n"))
+	}
+	return nil
+}
+
+// formattedGoFile is a changed Go file's path and its gofmt-formatted bytes.
+type formattedGoFile struct {
+	path string
+	data []byte
+}
+
+// writeFormatted writes each file through an os.Root, which refuses a name leaving
+// workDir through a symlink at any component; each must be a regular file, mode kept.
+func writeFormatted(workDir string, files []formattedGoFile) error {
+	root, err := os.OpenRoot(workDir)
+	if err != nil {
+		return fmt.Errorf("opening the worktree for %s: %w", files[0].path, err)
+	}
+	defer func() { _ = root.Close() }()
+	for _, f := range files {
+		info, err := root.Lstat(f.path)
+		if err == nil && info.Mode().IsRegular() {
+			err = root.WriteFile(f.path, f.data, info.Mode().Perm())
+		} else if err == nil {
+			err = errors.New("not a regular file")
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", f.path, err)
+		}
 	}
 	return nil
 }

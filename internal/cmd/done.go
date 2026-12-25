@@ -265,6 +265,7 @@ type doneSeatGit interface {
 	// DiffNameOnly and ShowFileBytesAtRev feed the Go parse check (done_format.go).
 	DiffNameOnly(base, head string) ([]string, error)
 	ShowFileBytesAtRev(ref, path string) ([]byte, error)
+	WorkDir() string
 }
 
 // seatGitAdapter adds the recovery a file-mode push falls back to; *git.Git has
