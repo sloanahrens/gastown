@@ -297,13 +297,13 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 		"an unjudgeable comparison with a clean status pushes once":                 {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main", workErr: unjudged}, wantHandled: true, wantPush: 1},
 		"a runtime-only status pushes once":                                         {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main", work: runtimeOnly}, wantHandled: true, wantPush: 1},
 		// An undecodable result.json leaves the ticked boxes unknown, so the box check refuses before the push.
-		"an invalid earlier result writes no submission":    {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, olderRaw: []byte("{"), wantHandled: false, wantPush: 0, wantText: "result"},
-		"a missing task file errors before the push":        {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "missing", wantText: "task file"},
-		"a task file naming no bead errors before the push": {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "nobead", wantText: "TASK.md"},
-		"an unreadable marker errors before the push":       {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "badmarker", wantText: "marker"},
-		"an empty marker leaves the dolt path":              {status: ExitCompleted, git: okGit, wantHandled: false},
-		"a deferred exit is handled by the file-mode seat":  {marker: taskfile.ModeFiles, status: ExitDeferred, git: okGit, wantHandled: true, wantPush: 0, wantStripSet: true},
-		"an escalated exit leaves the dolt path":            {marker: taskfile.ModeFiles, status: ExitEscalated, git: okGit, wantHandled: false, wantEscalation: true},
+		"an invalid earlier result writes no submission":                          {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, olderRaw: []byte("{"), wantHandled: false, wantPush: 0, wantText: "result"},
+		"a missing task file errors before the push":                              {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "missing", wantText: "task file"},
+		"a task file naming no bead errors before the push":                       {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "nobead", wantText: "TASK.md"},
+		"an unreadable marker errors before the push":                             {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "badmarker", wantText: "marker"},
+		"an empty marker leaves the dolt path":                                    {status: ExitCompleted, git: okGit, wantHandled: false},
+		"a deferred exit is handled by the file-mode seat":                        {marker: taskfile.ModeFiles, status: ExitDeferred, git: okGit, wantHandled: true, wantPush: 0, wantStripSet: true},
+		"an escalated exit writes the escalation and stays on the escalated path": {marker: taskfile.ModeFiles, status: ExitEscalated, git: okGit, wantHandled: false, wantEscalation: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

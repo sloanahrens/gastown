@@ -317,7 +317,7 @@ func TestFileModeEscalatedWritesTheEscalation(t *testing.T) {
 		},
 		"no --finding with a missing task file warns the escalation is not recorded": {
 			marker: taskfile.ModeFiles, noFindings: true, missingTask: true,
-			wantWarn: "the escalation is not recorded in the outbox", wantWarnNot: "--finding",
+			wantWarn: "gt done: the escalation is not recorded in the outbox:", wantWarnNot: "the --finding values are not recorded",
 		},
 		"no --finding over a dolt-mode seat writes no result.json": {marker: "dolt", noFindings: true},
 		"a dolt-mode seat writes no result.json":                   {marker: "dolt"},
