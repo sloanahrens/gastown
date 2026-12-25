@@ -2725,6 +2725,43 @@ func TestOpenShellStageDirIsPrivate(t *testing.T) {
 	}
 }
 
+func TestOpenShellStageDirRemovesOnlyStaleStageDirs(t *testing.T) {
+	t.Parallel()
+	town, _ := openshellTown(t)
+	b, _ := openshellTestBackend(town, openshellTestProfile, &sandbox.Fake{})
+	runtimeDir := filepath.Join(town, ".runtime")
+	oldStage := filepath.Join(runtimeDir, "openshell-prepare-stale")
+	recentStage := filepath.Join(runtimeDir, "openshell-prepare-recent")
+	oldOther := filepath.Join(runtimeDir, "other-scratch")
+	for _, p := range []string{oldStage, recentStage, oldOther} {
+		if err := os.MkdirAll(p, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(oldStage, "config"), []byte("skeleton"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-48 * time.Hour)
+	for _, p := range []string{oldStage, oldOther} {
+		if err := os.Chtimes(p, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stage, err := b.stageDir()
+	if err != nil {
+		t.Fatalf("stageDir: %v", err)
+	}
+	t.Cleanup(func() { os.RemoveAll(stage) })
+	if _, err := os.Stat(oldStage); !os.IsNotExist(err) {
+		t.Fatalf("stale stage dir still present (stat err = %v), want it removed", err)
+	}
+	for _, kept := range []string{recentStage, oldOther} {
+		if _, err := os.Stat(kept); err != nil {
+			t.Fatalf("%s removed, want it kept: %v", filepath.Base(kept), err)
+		}
+	}
+}
+
 // The main process holds the tmux server under a fixed name; the session start
 // creates the polecat's session on the same server, and tmux refuses a
 // duplicate (found on a live sandbox, gt-t1798).
