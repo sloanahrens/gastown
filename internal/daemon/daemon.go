@@ -39,7 +39,6 @@ import (
 	"github.com/steveyegge/gastown/internal/intent"
 	jevconflict "github.com/steveyegge/gastown/internal/jev/conflict"
 	"github.com/steveyegge/gastown/internal/jev/progress"
-	"github.com/steveyegge/gastown/internal/jev/stale"
 	"github.com/steveyegge/gastown/internal/jev/submission"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/landworker"
@@ -1375,14 +1374,6 @@ type Daemon struct {
 	// nudge is queued. Nil means agentlog.LatestTranscript for the town root; a
 	// test sets it so the lookup does not reach the Claude config dir.
 	jevProgressLatest func(workDir string) (string, error)
-
-	// jevStaleRunning is the jev_stale read's single-flight guard
-	// (jev_stale.go). jevStaleOpen builds the pass a run executes; nil means
-	// stale.Open, and a test sets it to use fakes. jevStaleRun is its in-memory
-	// last-run time, as jevSubmissionRun is jev_submission's.
-	jevStaleRunning atomic.Bool
-	jevStaleOpen    func(townRoot string, rigs []string, s stale.Settings, warnings io.Writer) (*stale.Pass, error)
-	jevStaleRun     patrolLastRunMemory
 
 	// jevScorecardRunning is the jev_scorecard refresh's single-flight guard
 	// (jev_scorecard_patrol.go), and jevScorecardRun is its in-memory last-run
@@ -3328,11 +3319,6 @@ var heartbeatSteps = []heartbeatStep{
 	// jev-dedupe. It runs on the heartbeat that finds a nudge queued, not on an
 	// interval, so the answer lands while the seat is still inside its clock.
 	{name: "jev-progress", lifecycle: true, run: (*Daemon).triggerJevProgress},
-
-	// Ask Jev about each open bead untouched for fourteen days, once a week,
-	// and log every answer (internal/jev/stale). Opt-in and lifecycle, like
-	// jev-dedupe.
-	{name: "jev-stale", lifecycle: true, run: (*Daemon).triggerJevStale},
 
 	// Refresh the cached scorecard on its schedule
 	// (internal/daemon/jev_scorecard_patrol.go, gt-jk0162). Lifecycle: an

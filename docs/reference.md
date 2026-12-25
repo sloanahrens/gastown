@@ -2178,16 +2178,15 @@ The labels come from the bead's `LANDING RECORD` note and the overrun guard's
 
 The rules are in `internal/jev/scorecard/progress.go`.
 
-### Stale-bead battery (`jev_stale`)
+### Stale-bead battery
 
-The daemon patrol `jev_stale` (heartbeat step `jev-stale`) runs once a week over
-every operational rig. It takes each open bead untouched for 14 days, oldest
-first, up to 500 beads a run, and asks Jev one call per bead: the noul
+No daemon patrol writes this battery any more. Its log, `.runtime/jev/stale.jsonl`,
+holds one line per open bead untouched for 14 days that an earlier pass asked
+Jev about: `{ts, rig, bead, type, priority, updated_at, desc_hash,
+landed_offered, model, answers, question_version}`, with a `reason` and null
+`answers` when the bead could not be asked. The questions were the noul
 `obsolete`, `superseded`, `worth_doing` and `needs_reshaping`, and the score
-`priority_fit` over `much lower`, `lower`, `right` and `higher`. It appends one
-line per bead to `.runtime/jev/stale.jsonl`: `{ts, rig, bead, type, priority,
-updated_at, desc_hash, landed_offered, model, answers, question_version}`, with a
-`reason` and null `answers` when the bead could not be asked. `desc_hash` is the
+`priority_fit` over `much lower`, `lower`, `right` and `higher`. `desc_hash` is the
 SHA-256, in hex, of the bead's description when it was asked about: the log never
 holds the description's text. A line logged before the field existed has none.
 
@@ -2196,32 +2195,8 @@ the ten closest, in `hm query` rank order, among beads closed as `landed` in the
 last 30 days. With no `hm` on the PATH, or a failed search, it lists the ten
 most recent landed beads in the rig.
 
-A bead is asked at most once in 30 days; the pass reads that from the log, so a
-second pass inside the window asks nothing. A bead whose call got no reply
-(`ask_failed`) does not count, so the next pass asks it again.
-
-The battery reads work beads only: type `task`, `bug` or `feature`. It never
-asks about rig, molecule, agent, role, epic or wisp beads, any other type
-(including the ones the beads package marks infrastructure), a crew seat's bead
-(an ID containing `-crew-<name>`), or a bead labeled `human-only`, `overseer-only`,
-`operator-only`, `handoff`, `needs-human`, `needs-overseer`, `needs-operator`,
-`gt:needs-human`, `gt:needs-overseer` or `gt:needs-operator` (`human-only` and
-`needs-human` still hold until they are retired). A rig whose beads cannot be
-read is skipped and counted in the daemon log.
-
-The battery is log-only: it never changes a bead's status, labels, priority or
-comments. The E-stop holds the patrol and stops a running pass between Jev calls;
-a pass the E-stop stopped does not count as the week's run, so the next pass
-runs once the E-stop clears.
-
-The patrol is off unless `daemon.json` enables it:
-
-```json
-{"patrols": {"jev_stale": {"enabled": true, "max_usd_per_day": 1, "usd_per_billion_tokens": 4}}}
-```
-
-`usd_per_billion_tokens` is required. `max_usd_per_day` is optional and draws on
-the same town-wide cap as the other batteries.
+The battery was log-only: it never changed a bead's status, labels, priority or
+comments.
 
 `gt jev scorecard --battery stale` scores that log against each bead as it
 stands at scorecard time. A line whose bead no longer exists is unlabeled. A

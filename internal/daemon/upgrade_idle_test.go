@@ -155,7 +155,6 @@ func TestDaemonWorkHoldsIncludesTheOtherJevPasses(t *testing.T) {
 	}{
 		{"jev_submission", func(d *Daemon) *atomic.Bool { return &d.jevSubmissionRunning }},
 		{"jev_progress", func(d *Daemon) *atomic.Bool { return &d.jevProgressRunning }},
-		{"jev_stale", func(d *Daemon) *atomic.Bool { return &d.jevStaleRunning }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
