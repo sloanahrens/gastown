@@ -1464,7 +1464,7 @@ type updateRollHoldSeams struct {
 // newUpdateRollHoldCmd builds `gt update hold`, or `gt update release` when release is true.
 func newUpdateRollHoldCmd(seams updateRollHoldSeams, release bool) *cobra.Command {
 	var reason string
-	verb, short := "hold", "Set the roll hold that stops the update patrol on the town this command runs in, so run it where the daemon runs; the owner is BEADS_ACTOR and an empty owner or reason refuses without writing."
+	verb, short := "hold", "Set the roll hold that stops the update patrol on the town this command runs in, so run it where the daemon runs; the owner is BEADS_ACTOR, an empty owner or reason refuses without writing, and a second hold while one is set is refused."
 	if release {
 		verb, short = "release", "Lift the roll hold that stops the update patrol on the town this command runs in, so run it where the daemon runs; prints whether there was a hold."
 	}
