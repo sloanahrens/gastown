@@ -3777,6 +3777,31 @@ func TestExportDatabaseToJsonlSupplementalFailureIsReported(t *testing.T) {
 	}
 }
 
+// TestSupplementalError: only a lone partial events error matches errEventsExportPartial; any other failure matches nothing new (gt-ixh1fn).
+func TestSupplementalError(t *testing.T) {
+	t.Parallel()
+	partial := fmt.Errorf("hq: 4 rows so far: %w: %w", errEventsExportPartial, errors.New("context deadline exceeded"))
+	for _, tc := range []struct {
+		name        string
+		failures    []supplementalFailure
+		wantMsg     string
+		wantPartial bool
+	}{
+		{name: "events partial alone", failures: []supplementalFailure{{table: "events", err: partial}}, wantMsg: "supplemental table export failed (stale file kept): events: " + partial.Error(), wantPartial: true},
+		{name: "events partial beside another table", failures: []supplementalFailure{{table: "comments", err: errors.New("context deadline exceeded")}, {table: "events", err: partial}, {table: "metadata"}}, wantMsg: "supplemental table export failed (stale file kept): comments: context deadline exceeded; events: " + partial.Error() + "; metadata: not attempted, the supplemental export budget was spent"},
+		{name: "another table carrying the events sentinel", failures: []supplementalFailure{{table: "comments", err: partial}}, wantMsg: "supplemental table export failed (stale file kept): comments: " + partial.Error()},
+		{name: "events ordinary error alone", failures: []supplementalFailure{{table: "events", err: errors.New("context deadline exceeded")}}, wantMsg: "supplemental table export failed (stale file kept): events: context deadline exceeded"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := supplementalExportError(tc.failures)
+			if err.Error() != tc.wantMsg || errors.Is(err, errEventsExportPartial) != tc.wantPartial {
+				t.Errorf("error = %q (matches errEventsExportPartial: %v), want %q (want match %v)", err.Error(), errors.Is(err, errEventsExportPartial), tc.wantMsg, tc.wantPartial)
+			}
+		})
+	}
+}
+
 // TestExportDatabaseToJsonlSupplementalSuccess pins the happy path next to the
 // failure test: every table exporting returns the summed count and no error.
 func TestExportDatabaseToJsonlSupplementalSuccess(t *testing.T) {
