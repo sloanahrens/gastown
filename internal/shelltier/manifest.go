@@ -87,7 +87,6 @@ func Manifest() []Entry {
 	return []Entry{
 		{Path: "scripts/polecat-go-floor_test.sh", StubsGo: "stub: scripts/polecat-go-floor_test.sh:66 defines fake GO_BIN binaries",
 			Triggers: []string{"scripts/", "Makefile", "deploy/"}},
-		{Path: "scripts/install-local_test.sh", StubsGo: "none: names no go command"},
 		{Path: "scripts/deep-review_test.sh", StubsGo: "none: go test appears only in fixture text",
 			Triggers: []string{"scripts/", "Makefile", "internal/"}},
 		{Path: "scripts/gate-vs-load_test.sh", StubsGo: "none: names no go command"},

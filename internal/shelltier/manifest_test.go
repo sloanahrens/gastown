@@ -47,7 +47,7 @@ func TestManifestCoversEveryTrackedShellTest(t *testing.T) {
 		{"a tracked script with no entry is named", func() ([]string, error) {
 			return append(slices.Clone(trackedShellTests), "scripts/new_test.sh"), nil
 		}, Manifest(), "scripts/new_test.sh"},
-		{"a deleted entry leaves its script uncovered", trackedLister, without(Manifest(), "scripts/install-local_test.sh"), "scripts/install-local_test.sh"},
+		{"a deleted entry leaves its script uncovered", trackedLister, without(Manifest(), "scripts/deep-review_test.sh"), "scripts/deep-review_test.sh"},
 		{"a lister error is reported, not read as covered", failingLister, Manifest(), "boom"},
 		{"an empty listing is an error, not covered", func() ([]string, error) { return nil, nil }, Manifest(), "no tracked shell tests listed"},
 	}
@@ -77,11 +77,10 @@ func TestManifestEntriesExist(t *testing.T) {
 
 func TestManifestOrderIsToday(t *testing.T) {
 	t.Parallel()
-	// The first 6 are the order the tier inherited; the last is the entry the
+	// The first 5 are the order the tier inherited; the last is the entry the
 	// shell tier adds.
 	want := []string{
 		"scripts/polecat-go-floor_test.sh",
-		"scripts/install-local_test.sh",
 		"scripts/deep-review_test.sh",
 		"scripts/gate-vs-load_test.sh",
 		"deploy/k8s/kind/kind_test.sh",
