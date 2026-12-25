@@ -45,11 +45,17 @@ func TestDeclaredQueriesAreReadOnlyBdReads(t *testing.T) {
 		"BackupTable":                 BackupTable("hq", "labels"),
 		"BackupEvents":                BackupEvents("hq", ""),
 		"BackupEventsSince":           BackupEvents("hq", "2026-10-31 16:53:07"),
+		"BackupEventsCut":             BackupEventsCut("hq", ""),
+		"BackupEventsCutSince":        BackupEventsCut("hq", "2026-10-31 16:53:07"),
 		"BackupEventIDs":              BackupEventIDs("hq", "2026-10-31 16:53:07"),
 		"BackupEventsPage":            BackupEventsPage("hq", "", "", 100),
 		"BackupEventsPageAfter":       BackupEventsPage("hq", "2026-10-31 16:53:07", "0f8fad5b-d9cb-469f-a165-70867728950e", 100),
+		"BackupEventsPageCut":         BackupEventsPageCut("hq", "", "", 100),
+		"PageCutAfter":                BackupEventsPageCut("hq", "2026-10-31 16:53:07", "0f8fad5b-d9cb-469f-a165-70867728950e", 100),
 		"BackupEventsPageSizes":       BackupEventsPageSizes("hq", "", "", 100),
 		"BackupEventsPageSizesAfter":  BackupEventsPageSizes("hq", "2026-10-31 16:53:07", "0f8fad5b-d9cb-469f-a165-70867728950e", 100),
+		"PageCutSizes":                BackupEventsPageCutSizes("hq", "", "", 100),
+		"PageCutSizesAfter":           BackupEventsPageCutSizes("hq", "2026-10-31 16:53:07", "0f8fad5b-d9cb-469f-a165-70867728950e", 100),
 		"BackupEventsLast":            BackupEventsLast("hq"),
 		"BackupRowCounts":             BackupRowCounts("hq"),
 	} {
@@ -88,6 +94,8 @@ func TestQueriesRefuseBadIdentifiers(t *testing.T) {
 		"EventsPageBound":       BackupEventsPage("hq", "2026-10-31' OR '1'='1", "0f8fad5b-d9cb-469f-a165-70867728950e", 10),
 		"BackupEventsPageSizes": BackupEventsPageSizes("hq; DROP TABLE events", "", "", 10),
 		"EventsPageSizesBound":  BackupEventsPageSizes("hq", "2026-10-31' OR '1'='1", "0f8fad5b-d9cb-469f-a165-70867728950e", 10),
+		"EventsCutDB":           BackupEventsCut("hq; DROP TABLE events", ""),
+		"EventsCutBound":        BackupEventsCut("hq", "2026-10-31' OR '1'='1"),
 		"BackupEventsLast":      BackupEventsLast("hq; DROP TABLE events"),
 		"BackupRowCounts":       BackupRowCounts("hq; DROP TABLE events"),
 		// An empty list would build `IN ()`, which is not a statement, so it is
@@ -687,26 +695,36 @@ func TestBackupEventIDsPinsItsTextAndRefusals(t *testing.T) {
 	}
 }
 
+// cutSelectList is the cut select list the backup's cut reads render.
+const cutSelectList = "id, issue_id, event_type, actor, created_at, comment, LEFT(old_value, 8193) AS old_value, IF(LENGTH(old_value) > 8192, LENGTH(old_value), NULL) AS old_value_bytes, LEFT(new_value, 8193) AS new_value, IF(LENGTH(new_value) > 8192, LENGTH(new_value), NULL) AS new_value_bytes"
+
 // TestBackupEventsPageKeysetText: a page after a row takes the rows that sort
 // after its (created_at, id), in the append's order and bounded at limit; the
 // first page has no bound at all (gt-974eod); BackupEventsLast reads one row,
-// newest first, without the value columns (gt-a3u70d).
+// newest first, without the value columns (gt-a3u70d); the cut pages select
+// the cut list and the cut value_bytes.
 func TestBackupEventsPageKeysetText(t *testing.T) {
 	t.Parallel()
 	const ts = "2026-11-24 21:37:45"
 	const id = "0f8fad5b-d9cb-469f-a165-70867728950e"
 	const afterRow = "SELECT * FROM `gt`.events WHERE (created_at > '" + ts + "' OR (created_at = '" + ts + "' AND id > '" + id + "')) ORDER BY created_at, id LIMIT 500"
 	const sizesAfterRow = "SELECT id, created_at, COALESCE(LENGTH(old_value),0) + COALESCE(LENGTH(new_value),0) + COALESCE(LENGTH(comment),0) AS value_bytes FROM `gt`.events WHERE (created_at > '" + ts + "' OR (created_at = '" + ts + "' AND id > '" + id + "')) ORDER BY created_at, id LIMIT 500"
+	const cutAfterRow = "SELECT " + cutSelectList + " FROM `gt`.events WHERE (created_at > '" + ts + "' OR (created_at = '" + ts + "' AND id > '" + id + "')) ORDER BY created_at, id LIMIT 500"
+	const cutSizesAfterRow = "SELECT id, created_at, COALESCE(LENGTH(LEFT(old_value, 8193)),0) + COALESCE(LENGTH(LEFT(new_value, 8193)),0) + COALESCE(LENGTH(comment),0) AS value_bytes FROM `gt`.events WHERE (created_at > '" + ts + "' OR (created_at = '" + ts + "' AND id > '" + id + "')) ORDER BY created_at, id LIMIT 500"
 	for _, tc := range []struct {
-		name, after, afterID string
-		limit                int
-		sizes, last          bool
-		want                 string
+		name, after, afterID       string
+		limit                      int
+		sizes, cut, cutSizes, last bool
+		want                       string
 	}{
 		{name: "first page", limit: 500, want: "SELECT * FROM `gt`.events ORDER BY created_at, id LIMIT 500"},
 		{name: "after a row", after: ts, afterID: id, limit: 500, want: afterRow},
 		{name: "sizes first page", limit: 500, sizes: true, want: "SELECT id, created_at, COALESCE(LENGTH(old_value),0) + COALESCE(LENGTH(new_value),0) + COALESCE(LENGTH(comment),0) AS value_bytes FROM `gt`.events ORDER BY created_at, id LIMIT 500"},
 		{name: "sizes after a row", after: ts, afterID: id, limit: 500, sizes: true, want: sizesAfterRow},
+		{name: "cut first page", limit: 500, cut: true, want: "SELECT " + cutSelectList + " FROM `gt`.events ORDER BY created_at, id LIMIT 500"},
+		{name: "cut after a row", after: ts, afterID: id, limit: 500, cut: true, want: cutAfterRow},
+		{name: "cut sizes first page", limit: 500, cutSizes: true, want: "SELECT id, created_at, COALESCE(LENGTH(LEFT(old_value, 8193)),0) + COALESCE(LENGTH(LEFT(new_value, 8193)),0) + COALESCE(LENGTH(comment),0) AS value_bytes FROM `gt`.events ORDER BY created_at, id LIMIT 500"},
+		{name: "cut sizes after a row", after: ts, afterID: id, limit: 500, cutSizes: true, want: cutSizesAfterRow},
 		{name: "last row", last: true, want: "SELECT id, created_at FROM `gt`.events ORDER BY created_at DESC, id DESC LIMIT 1"},
 	} {
 		var got string
@@ -717,6 +735,10 @@ func TestBackupEventsPageKeysetText(t *testing.T) {
 			page := BackupEventsPage
 			if tc.sizes {
 				page = BackupEventsPageSizes
+			} else if tc.cut {
+				page = BackupEventsPageCut
+			} else if tc.cutSizes {
+				page = BackupEventsPageCutSizes
 			}
 			got, err = page("gt", tc.after, tc.afterID, tc.limit).Inline()
 		}
@@ -726,6 +748,17 @@ func TestBackupEventsPageKeysetText(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("%s:\n got %s\nwant %s", tc.name, got, tc.want)
 		}
+	}
+}
+
+// TestBackupEventsCutSelectsItsText pins BackupEventsCut's statement: the cut
+// select list, ordered and bounded as BackupEvents orders and bounds it.
+func TestBackupEventsCutSelectsItsText(t *testing.T) {
+	t.Parallel()
+	got, err := BackupEventsCut("gt", "2026-11-24 21:37:45").Inline()
+	want := "SELECT " + cutSelectList + " FROM `gt`.events WHERE created_at >= '2026-11-24 21:37:45' ORDER BY created_at, id"
+	if err != nil || got != want {
+		t.Errorf("BackupEventsCut = %s, %v; want %s", got, err, want)
 	}
 }
 
@@ -770,6 +803,24 @@ func TestBackupEventsPageRefusals(t *testing.T) {
 		"sizes limit over the cap":  {BackupEventsPageSizes("hq", "", "", 100001), "events page limit 100001"},
 		"sizes negative limit":      {BackupEventsPageSizes("hq", "", "", -1), "events page limit -1"},
 		"sizes bad database":        {BackupEventsPageSizes("hq; DROP TABLE events", "", "", 10), "invalid identifier"},
+		"cut non-timestamp bound":   {BackupEventsPageCut("hq", "yesterday", id, 10), "events page bound"},
+		"cut injected bound":        {BackupEventsPageCut("hq", "2026-10-31' OR '1'='1", id, 10), "events page bound"},
+		"cut non-uuid id":           {BackupEventsPageCut("hq", ts, "not-a-uuid", 10), "events page id"},
+		"cut id with a quote":       {BackupEventsPageCut("hq", ts, id[:35]+"'", 10), "events page id"},
+		"cut id without a bound":    {BackupEventsPageCut("hq", "", id, 10), "has no created_at bound"},
+		"cut limit zero":            {BackupEventsPageCut("hq", "", "", 0), "events page limit 0"},
+		"cut limit over the cap":    {BackupEventsPageCut("hq", "", "", 100001), "events page limit 100001"},
+		"cut negative limit":        {BackupEventsPageCut("hq", "", "", -1), "events page limit -1"},
+		"cut bad database":          {BackupEventsPageCut("hq; DROP TABLE events", "", "", 10), "invalid identifier"},
+		"cutSizes non-timestamp":    {BackupEventsPageCutSizes("hq", "yesterday", id, 10), "events page bound"},
+		"cutSizes injected bound":   {BackupEventsPageCutSizes("hq", "2026-10-31' OR '1'='1", id, 10), "events page bound"},
+		"cutSizes non-uuid id":      {BackupEventsPageCutSizes("hq", ts, "not-a-uuid", 10), "events page id"},
+		"cutSizes id with a quote":  {BackupEventsPageCutSizes("hq", ts, id[:35]+"'", 10), "events page id"},
+		"cutSizes id without bound": {BackupEventsPageCutSizes("hq", "", id, 10), "has no created_at bound"},
+		"cutSizes limit zero":       {BackupEventsPageCutSizes("hq", "", "", 0), "events page limit 0"},
+		"cutSizes limit over cap":   {BackupEventsPageCutSizes("hq", "", "", 100001), "events page limit 100001"},
+		"cutSizes negative limit":   {BackupEventsPageCutSizes("hq", "", "", -1), "events page limit -1"},
+		"cutSizes bad database":     {BackupEventsPageCutSizes("hq; DROP TABLE events", "", "", 10), "invalid identifier"},
 	} {
 		_, err := tc.q.Inline()
 		if err == nil {
