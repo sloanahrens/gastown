@@ -31,9 +31,9 @@ type Apply func(argv []string) error
 type Result struct {
 	Applied  int64
 	Commands int
-	// Defaulted counts the creations replayed with bd's defaults for priority,
-	// type and description, because the feed carries only the title at creation.
-	// The command reports it: a replayed create is never a silent fill-in.
+	// Defaulted counts the created issues, by id, replayed with bd's defaults: the
+	// feed left each bare, with no create-time priority update after it. The
+	// command reports it: a replayed create is never a silent fill-in.
 	Defaulted int
 	// Skipped counts the feed's events that belong to another rig, which a
 	// replay passes over so a foreign id never reaches bd.
@@ -97,6 +97,8 @@ func Replay(ctx context.Context, src Source, apply Apply, since int64, prefix st
 		return res, fmt.Errorf("replay needs a beads prefix to tell this rig's events from the others; got %q", prefix)
 	}
 	after := since
+	// awaiting holds the ids created in this run still waiting on a create-time priority.
+	awaiting := map[string]bool{}
 	for pages := 0; ; pages++ {
 		if pages == maxPages {
 			return res, fmt.Errorf("tracker events feed did not end within %d pages: stopped at seq %d", maxPages, after)
@@ -140,12 +142,23 @@ func Replay(ctx context.Context, src Source, apply Apply, since int64, prefix st
 				return res, &ApplyError{Seq: ev.Seq, Verb: argv[0], Err: err}
 			}
 			res.Applied, res.Commands = ev.Seq, res.Commands+1
-			if ev.Op == "created" {
+			switch {
+			case ev.Op == "created" && !awaiting[ev.IssueID]:
+				awaiting[ev.IssueID] = true
 				res.Defaulted++
+			case isCreateTimePriority(ev) && awaiting[ev.IssueID]:
+				delete(awaiting, ev.IssueID)
+				res.Defaulted--
 			}
 			after = ev.Seq
 		}
 	}
+}
+
+// isCreateTimePriority reports whether ev is a creation's create-time priority
+// write: a real priority change always carries its old value, so a nil one marks it.
+func isCreateTimePriority(ev api.Event) bool {
+	return ev.Op == "updated" && ev.Comment != nil && *ev.Comment == "priority" && ev.OldValue == nil
 }
 
 // feedEnded reports whether an empty page is the documented end of the feed,
@@ -202,8 +215,9 @@ func isWispID(id, prefix string) bool {
 // accepted that close, so the replay must reproduce it (gt-whwkd8).
 //
 // The feed carries an issue's title at creation, not its type, priority or
-// description, so a creation replays with bd's defaults for those: Result.Defaulted
-// counts them and the command says so, so the fill-in is never silent. A
+// description, so a creation replays with bd's defaults for those unless a
+// create-time priority update follows it: Result.Defaulted counts the rest and
+// the command says so, so the fill-in is never silent. A
 // creation whose id is a wisp id of prefix replays with --ephemeral: the feed
 // carries no ephemeral field, so the id is the only mark it was a wisp, and
 // without the flag a rollback would leave a persistent, versioned issue the rig
