@@ -114,6 +114,19 @@ func TestMinClientLevelWithinTheEmbeddedSet(t *testing.T) {
 	}
 }
 
+// TestRevisionMigrationKeepsLevelFiveClients: the revision migration is
+// additive, so the binary is at level 6 and still serves level-5 clients, and
+// a level-5 binary serves the level-6 database.
+func TestRevisionMigrationKeepsLevelFiveClients(t *testing.T) {
+	t.Parallel()
+	if got := SchemaLevel(); got != 6 {
+		t.Errorf("SchemaLevel() = %d, want 6", got)
+	}
+	if got := MinClientLevel(); got != 5 {
+		t.Errorf("MinClientLevel() = %d, want 5", got)
+	}
+}
+
 func TestCheckHistory(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {

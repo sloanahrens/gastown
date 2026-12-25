@@ -69,29 +69,31 @@ func TestUpdateAcceptanceGuard(t *testing.T) {
 	}
 }
 
-// TestUpdateRevisionGuard: this store keeps no revision, so any if_revision,
-// 0 included, is refused as api.ErrGuardFailed, plain or joined with a nil guard,
-// while no guard passes revisionGuard and updateInTx and writes nothing.
+// TestUpdateRevisionGuard drives if_revision in updateInTx against a row at
+// revision 1: the revision it read passes and writes, while a stale one and 0
+// are refused as api.ErrGuardFailed and write nothing.
 func TestUpdateRevisionGuard(t *testing.T) {
 	t.Parallel() // unit tier: no database
-	zero, one := int64(0), int64(1)
+	zero, one, two := int64(0), int64(1), int64(2)
+	title := "renamed"
 	for _, tc := range []struct {
 		name    string
 		guard   *int64
 		refused bool
 	}{
 		{"no guard", nil, false},
-		{"a revision", &one, true},
+		{"the revision the row carries", &one, false},
+		{"a stale revision", &two, true},
 		{"zero is a value", &zero, true},
 	} {
-		err := revisionGuard("gt-a", tc.guard)
+		err := revisionGuard("gt-a", tc.guard, 1)
 		joined := errors.Join(err, nil)
 		if tc.refused != errors.Is(err, api.ErrGuardFailed) || tc.refused != errors.Is(joined, api.ErrGuardFailed) || (!tc.refused && (err != nil || joined != nil)) {
 			t.Errorf("%s: revisionGuard = %v, joined = %v, want refused=%v", tc.name, err, joined, tc.refused)
 		}
-		tx := &guardTx{}
-		err = updateInTx(context.Background(), tx, "gt-a", api.UpdatePatch{}, api.Guard{IfRevision: tc.guard})
-		if tc.refused != errors.Is(err, api.ErrGuardFailed) || (!tc.refused && err != nil) || tx.writes != 0 {
+		tx := &guardTx{revision: 1}
+		err = updateInTx(context.Background(), tx, "gt-a", api.UpdatePatch{Title: &title}, api.Guard{IfRevision: tc.guard})
+		if tc.refused != errors.Is(err, api.ErrGuardFailed) || (!tc.refused && err != nil) || tc.refused != (tx.writes == 0) {
 			t.Errorf("%s: updateInTx = %v, writes = %d, want refused=%v", tc.name, err, tx.writes, tc.refused)
 		}
 	}
@@ -132,6 +134,7 @@ type guardTx struct {
 	pgx.Tx
 	description string
 	acceptance  string
+	revision    int64
 	writes      int
 }
 
@@ -141,6 +144,7 @@ func (g *guardTx) Scan(dest ...any) error {
 	*dest[2].(*string), *dest[3].(*string), *dest[5].(*string) = g.acceptance, "", ""
 	*dest[6].(*int), *dest[7].(*bool) = 0, false
 	*dest[9].(*[]byte) = []byte("{}")
+	*dest[10].(*int64) = g.revision
 	return nil
 }
 func (g *guardTx) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
