@@ -25,7 +25,9 @@ const eventsFullPageByteBound int64 = 128 << 20
 // eventsFullPageByteBound value bytes, planned from the page-size read first,
 // and returns the rows in file order. The chunks are staged under the events
 // export's own eventsIncomingDir and the stage is removed; a failed size read
-// fails the page and sends no events statement.
+// fails the page and sends no events statement. The page's statements, its size
+// read and each chunk, share budget: each is given what the ones before it left
+// on d.clk(), and a page with none left is refused before the next statement.
 func (d *Daemon) eventsPageReader(db, dataDir string, budget time.Duration, exportTable jsonlTableExporter) func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error) {
 	return func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error) {
 		if !validDBName.MatchString(db) {
@@ -42,8 +44,18 @@ func (d *Daemon) eventsPageReader(db, dataDir string, budget time.Duration, expo
 			return nil, fmt.Errorf("%s: creating the events page stage: %w", db, err)
 		}
 		defer func() { _ = os.RemoveAll(stage) }()
+		// statement ignores the budget it is called with: the page's budget is
+		// what is left of it at the call, measured from the page's start.
+		start := d.clk().Now()
+		statement := func(table string, q beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
+			remaining := budget - d.clk().Now().Sub(start)
+			if remaining <= 0 {
+				return 0, fmt.Errorf("%s: the events page spent its %s budget before the next statement", db, budget)
+			}
+			return exportTable(table, q, dir, dataDir, remaining)
+		}
 		readPage := func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error) {
-			n, err := exportTable("events", beadsql.BackupEventsPage(db, afterCreatedAt, afterID, limit), stage, dataDir, budget)
+			n, err := statement("events", beadsql.BackupEventsPage(db, afterCreatedAt, afterID, limit), stage, dataDir, budget)
 			if err != nil {
 				return nil, fmt.Errorf("%s: exporting the events page after %q: %w", db, afterID, err)
 			}
@@ -57,7 +69,7 @@ func (d *Daemon) eventsPageReader(db, dataDir string, budget time.Duration, expo
 			return rows, nil
 		}
 		readSizes := func() ([]int64, error) {
-			return d.eventsPageSizesReader(db, dataDir, budget, exportTable)(afterCreatedAt, afterID, limit)
+			return d.eventsPageSizesReader(db, dataDir, budget, statement)(afterCreatedAt, afterID, limit)
 		}
 		return readEventsPageByBytes(readSizes, readPage, afterCreatedAt, afterID, eventsFullPageByteBound, d.logger.Printf)
 	}
