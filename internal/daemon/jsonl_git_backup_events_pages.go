@@ -40,6 +40,12 @@ var errEventsExportPartial = errors.New("the events export is in progress")
 // read and each chunk, share budget: each is given what the ones before it left
 // on d.clk(), and a page with none left is refused before the next statement.
 func (d *Daemon) eventsPageReader(db, dataDir string, budget time.Duration, exportTable jsonlTableExporter) func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error) {
+	return d.eventsPageReaderWithValueBytes(db, dataDir, budget, exportTable, nil)
+}
+
+// eventsPageReaderWithValueBytes is eventsPageReader and, when report is not
+// nil, reports each page's sum of value_bytes once its read succeeds.
+func (d *Daemon) eventsPageReaderWithValueBytes(db, dataDir string, budget time.Duration, exportTable jsonlTableExporter, report func(int64)) func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error) {
 	return func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error) {
 		if !validDBName.MatchString(db) {
 			return nil, fmt.Errorf("events page reader: invalid database name %q", db)
@@ -79,10 +85,22 @@ func (d *Daemon) eventsPageReader(db, dataDir string, budget time.Duration, expo
 			}
 			return rows, nil
 		}
+		var valueBytes int64
 		readSizes := func() ([]int64, error) {
-			return d.eventsPageSizesReader(db, dataDir, budget, statement)(afterCreatedAt, afterID, limit)
+			sizes, err := d.eventsPageSizesReader(db, dataDir, budget, statement)(afterCreatedAt, afterID, limit)
+			if err != nil {
+				return nil, err
+			}
+			for _, size := range sizes {
+				valueBytes += size
+			}
+			return sizes, nil
 		}
-		return readEventsPageByBytes(readSizes, readPage, afterCreatedAt, afterID, eventsFullPageByteBound, d.logger.Printf)
+		rows, err := readEventsPageByBytes(readSizes, readPage, afterCreatedAt, afterID, eventsFullPageByteBound, d.logger.Printf)
+		if err == nil && report != nil {
+			report(valueBytes)
+		}
+		return rows, err
 	}
 }
 
@@ -105,13 +123,14 @@ func (d *Daemon) eventsPageReader(db, dataDir string, budget time.Duration, expo
 // first page is read before any shard is removed or written, so a first page
 // that fails returns its error with dir untouched.
 func (d *Daemon) exportEventsPagesWith(ctx context.Context, ops eventsExportOps, db, dir string, pageRows int, readPage func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error)) (int, error) {
-	return d.exportEventsPagesFromWith(ctx, ops, db, dir, pageRows, nil, "", "", readPage)
+	return d.exportEventsPagesFromWith(ctx, ops, db, dir, pageRows, nil, "", "", readPage, nil)
 }
 
 // exportEventsPagesFromWith continues resume's in-progress pass from the row
 // after resumeCreatedAt and resumeID when resume is non-nil, removing no shard
-// and keeping its FullStartedAt; a nil resume starts fresh.
-func (d *Daemon) exportEventsPagesFromWith(ctx context.Context, ops eventsExportOps, db, dir string, pageRows int, resume *eventsExportState, resumeCreatedAt, resumeID string, readPage func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error)) (int, error) {
+// and keeping its FullStartedAt; a nil resume starts fresh. After an append
+// succeeds, onAppend receives the rows it added; a nil onAppend skips it.
+func (d *Daemon) exportEventsPagesFromWith(ctx context.Context, ops eventsExportOps, db, dir string, pageRows int, resume *eventsExportState, resumeCreatedAt, resumeID string, readPage func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error), onAppend func(rows int)) (int, error) {
 	if pageRows < 1 {
 		return 0, fmt.Errorf("%s: an events page of %d rows cannot be read", db, pageRows)
 	}
@@ -167,6 +186,9 @@ func (d *Daemon) exportEventsPagesFromWith(ctx context.Context, ops eventsExport
 				return written, fmt.Errorf("%s: appending the events page ending at (%s, %s): %w", db, createdAt, id, err)
 			}
 			written += n
+			if onAppend != nil {
+				onAppend(n)
+			}
 			afterCreatedAt, afterID = createdAt, id
 			if err := writeEventsExportStateWith(ops, dir, state); err != nil {
 				return written, fmt.Errorf("%s: recording the events export: %w", db, err)
@@ -251,6 +273,9 @@ func (d *Daemon) eventsLastRow(db, dataDir string, budget time.Duration, exportT
 // stopped on the budget matches errEventsExportPartial, while one that appended
 // no page returns its ordinary error. The backup cycle unstages a database
 // whose export failed, so its committed copy stays.
+//
+// Each call that appended a page logs one line when it ends: the database, the
+// pages appended, their rows and the sum of their value_bytes.
 func (d *Daemon) exportEventsFullPaged(ops eventsExportOps, db, dir, dataDir string, budget time.Duration, pageRows int, exportTable jsonlTableExporter) (int, error) {
 	n, _, err := d.exportEventsFullPagedWithResume(ops, db, dir, dataDir, budget, pageRows, exportTable)
 	return n, err
@@ -262,6 +287,16 @@ func (d *Daemon) exportEventsFullPaged(ops eventsExportOps, db, dir, dataDir str
 // no shard and keeping its FullStartedAt; every refusal logs the database and
 // reason and starts a fresh pass from the first row.
 func (d *Daemon) exportEventsFullPagedWithResume(ops eventsExportOps, db, dir, dataDir string, budget time.Duration, pageRows int, exportTable jsonlTableExporter) (int, bool, error) {
+	var counts struct {
+		pages, rows int
+		valueBytes  int64
+	}
+	defer func() {
+		if counts.pages > 0 {
+			d.logger.Printf("jsonl_git_backup: %s/events: full export appended %d pages, %d rows, %d value bytes", db, counts.pages, counts.rows, counts.valueBytes)
+		}
+	}()
+	var pageValueBytes int64
 	ctx := d.ctx
 	if ctx == nil {
 		ctx = context.Background()
@@ -289,8 +324,12 @@ func (d *Daemon) exportEventsFullPagedWithResume(ops eventsExportOps, db, dir, d
 		if remaining <= 0 {
 			return nil, fmt.Errorf("the events full export spent its %s budget: %w", budget, errEventsPageBudget)
 		}
-		return d.eventsPageReader(db, dataDir, remaining, exportTable)(afterCreatedAt, afterID, limit)
-	}, lastCreatedAt, lastID))
+		return d.eventsPageReaderWithValueBytes(db, dataDir, remaining, exportTable, func(n int64) { pageValueBytes = n })(afterCreatedAt, afterID, limit)
+	}, lastCreatedAt, lastID), func(rows int) {
+		counts.pages++
+		counts.rows += rows
+		counts.valueBytes += pageValueBytes
+	})
 	if err != nil && n > prior && (errors.Is(err, errEventsPageBudget) || d.clk().Now().Sub(start) >= budget) {
 		return n, ok, fmt.Errorf("%s: %d rows so far, started %s: %w: %w", db, n, fullStartedAt.UTC().Format(time.RFC3339), errEventsExportPartial, err)
 	}
