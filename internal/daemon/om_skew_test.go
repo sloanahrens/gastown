@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/daemonimage"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 )
 
@@ -43,7 +44,25 @@ func omSkewDaemon(t *testing.T) (*Daemon, *notifyfake.Recorder) {
 	d.omVersionFn = func(string) (string, error) { return omSkewInstalledSHA, nil }
 	d.omHeadFn = func(string) (string, error) { return omSkewRemoteSHA, nil }
 	d.omSkew.refresh = func(string) (string, error) { return "", nil } // no shared fake answers its git
+	checkout := t.TempDir()
+	writeOMPins(t, checkout, omSkewInstalledSHA)
+	// Pins om at the installed sha with no open refresh bead, so a past-bar skew still escalates.
+	d.imagePinsEnsureFn = func(context.Context, string, string, string) (string, error) {
+		return checkout, nil
+	}
+	d.imagePinsBeadRunner = func(context.Context, string, []string, []string) ([]byte, []byte, error) {
+		return []byte("[]"), nil, nil
+	}
 	return d, rec
+}
+
+// writeOMPins writes the fixture pins file in checkout with om pinned at sha.
+func writeOMPins(t *testing.T, checkout, sha string) {
+	t.Helper()
+	path := filepath.Join(checkout, filepath.FromSlash(daemonimage.PinsPath))
+	mkdirs(t, filepath.Dir(path))
+	body := strings.Replace(string(pinsReadFixture(pinsReadPinURL)), pinsReadOMCommit, sha, 1)
+	writeFile(t, path, body)
 }
 
 // skewBareRunner answers a skew probe's git calls the way git answers a
