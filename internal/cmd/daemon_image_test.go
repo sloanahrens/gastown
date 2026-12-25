@@ -20,6 +20,7 @@ import (
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/daemon"
 	"github.com/steveyegge/gastown/internal/daemonimage"
+	"github.com/steveyegge/gastown/internal/templates"
 )
 
 const (
@@ -987,6 +988,60 @@ func TestDaemonImageFlagsAreWired(t *testing.T) {
 	if err := c2.Execute(); err != nil || !got.apply {
 		t.Errorf("--apply: err %v, apply %v, want it set", err, got.apply)
 	}
+}
+
+// TestDaemonImageUpstreamDownloads: --upstream-downloads is off by default, the
+// Builder carries it, and a dry run with it prints the publisher URLs.
+func TestDaemonImageUpstreamDownloads(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		args []string
+		want bool
+	}{
+		{"off by default", []string{"--pins", "/p"}, false},
+		{"set by the flag", []string{"--pins", "/p", "--upstream-downloads"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var f daemonImageFlags
+			c := newDaemonImageCmd(func(_ context.Context, _ io.Writer, got daemonImageFlags) error { f = got; return nil })
+			c.SetArgs(tc.args)
+			c.SilenceUsage, c.SilenceErrors = true, true
+			if err := c.Execute(); err != nil {
+				t.Fatalf("execute: %v", err)
+			}
+			if f.upstreamDownloads != tc.want {
+				t.Errorf("parsed --upstream-downloads = %v, want %v", f.upstreamDownloads, tc.want)
+			}
+			b := newDaemonImageBuilder(daemonImageFlags{upstreamDownloads: f.upstreamDownloads}, daemonImageDeps{}, nil)
+			if b.UpstreamDownloads != tc.want {
+				t.Errorf("builder UpstreamDownloads = %v, want %v", b.UpstreamDownloads, tc.want)
+			}
+		})
+	}
+	t.Run("dry run prints the upstream URLs", func(t *testing.T) {
+		t.Parallel()
+		r := newImageRig(t)
+		r.flags.upstreamDownloads = true
+		if err := runDaemonImage(context.Background(), r.flags, r.deps); err != nil {
+			t.Fatalf("runDaemonImage: %v", err)
+		}
+		out := r.out.String()
+		type pair struct{ upstream, registry string }
+		pairs := []pair{{fmt.Sprintf(templates.ClaudeCLIUpstreamURLFormat, templates.ClaudeCLIVersion), fmt.Sprintf(templates.ClaudeCLIURLFormat, templates.ClaudeCLIVersion)}}
+		for _, pin := range templates.DaemonClientTools {
+			pairs = append(pairs, pair{pin.UpstreamURL, pin.URL})
+		}
+		for _, p := range pairs {
+			if !strings.Contains(out, p.upstream) {
+				t.Errorf("dry run does not print upstream URL %q:\n%s", p.upstream, out)
+			}
+			if strings.Contains(out, p.registry) {
+				t.Errorf("dry run still prints registry URL %q:\n%s", p.registry, out)
+			}
+		}
+	})
 }
 
 // With --pins the command hands the Builder the four commits from the file: om

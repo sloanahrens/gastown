@@ -47,6 +47,8 @@ type daemonImageFlags struct {
 	apply       bool
 	contextOnly bool // stop after the staged build context, before any engine step
 	gateway     bool // with apply and contextOnly, stage the gt-bd image's context instead
+
+	upstreamDownloads bool // fetch the claude CLI and client tools from their publishers, not the town registry
 }
 
 // imageBuilder is the build's steps: the daemon build's, in the order they run,
@@ -165,6 +167,9 @@ source's main tip is fetched from the same pin URL for that check. A path that i
 a canonical clone (.../mayor/rig) is refused for --out and every source: the
 build adds worktrees to its sources.
 
+With --upstream-downloads the claude CLI and the client tools are fetched
+from their publishers' URLs instead of the town registry copies.
+
 With --apply and --context-only it stages the image's build context, the same
 binary, plugin, claude CLI and client tool steps, and stops there: neither the
 mango build nor the image build runs, so no container-engine command is issued.
@@ -199,6 +204,7 @@ line; none of the daemon build's steps run. --gateway without --apply and
 	fl.BoolVar(&f.apply, "apply", false, "run the build; without it only print the plan")
 	fl.BoolVar(&f.contextOnly, "context-only", false, "with --apply, stage the build context and stop before any container-engine step, printing its directory")
 	fl.BoolVar(&f.gateway, "gateway", false, "with --apply and --context-only, stage the gt-bd image's build context instead of the daemon's")
+	fl.BoolVar(&f.upstreamDownloads, "upstream-downloads", false, "fetch the claude CLI and the client tools from their publishers instead of the town registry (the registry is lost)")
 	return cmd
 }
 
@@ -486,6 +492,8 @@ func newDaemonImageBuilder(f daemonImageFlags, d daemonImageDeps, pins []daemoni
 		Pins:         pins,
 		PinsPath:     f.pins,
 		Dockerfile:   filepath.Join(f.gtSrc, daemonimage.DockerfilePath),
+
+		UpstreamDownloads: f.upstreamDownloads,
 	}
 }
 
