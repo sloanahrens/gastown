@@ -24,8 +24,10 @@ const (
 // measured wall whatever its verdict: a zero-second gate was never measured and
 // is left out. A record with fewer than setSize slings, no measured gate and no
 // host load sample is unmeasured and fails with a reason of its own for each: an
-// unmeasured run never passes. Landing CI time and the dispatcher tick are not
-// judged.
+// unmeasured run never passes. A record whose gates are all GateSandbox (at
+// least one) is not asked for a presubmit figure: a sandbox seat records the
+// presubmit as not run (gt-cdkih0). Landing CI time and the dispatcher tick are
+// not judged.
 func Judge(r Record) Verdict {
 	var reasons []string
 	var slingSecs, gateSecs []float64
@@ -35,7 +37,11 @@ func Judge(r Record) Verdict {
 		}
 		slingSecs = append(slingSecs, s.Seconds)
 	}
+	sandboxOnly := len(r.Gates) > 0
 	for _, g := range r.Gates {
+		if g.Verdict != GateSandbox {
+			sandboxOnly = false
+		}
 		if g.Seconds != 0 {
 			gateSecs = append(gateSecs, g.Seconds)
 		}
@@ -63,7 +69,7 @@ func Judge(r Record) Verdict {
 	if n := len(r.Slings); n < setSize {
 		reasons = append(reasons, fmt.Sprintf("only %d slings, want %d: the run is unmeasured", n, setSize))
 	}
-	if len(gateSecs) == 0 {
+	if len(gateSecs) == 0 && !sandboxOnly {
 		reasons = append(reasons, "no gate figure: the run is unmeasured")
 	}
 	if r.Load.Samples <= 0 {

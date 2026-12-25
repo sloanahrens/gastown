@@ -59,7 +59,7 @@ gt-rehearsal run \
 - `--intervention "<what a person did>"` records a person's step in the run and may repeat. Every intervention is a fail reason: a run a person had to step into is reported as failed. The standard setup above is not an intervention.
 - The driver closes the window when all sixteen beads have closed, and at most 60 minutes in. It prints `pass`, or `fail` and one reason per broken measure: exit 0 on a pass, 1 on a fail.
 
-A standard run is one a day, attended by the overseer. A run at 11 seats is allowed only on the operator's word: raise the total and the seat's cap to 11 for it, and keep its record apart from the standard series.
+A standard run is one a day, attended by the overseer. A run at 11 seats is allowed only on the operator's word: raise the total and the seat's cap to 11 for it, and keep its record apart from the standard series. A run on sandbox seats is not judged on a presubmit figure: such seats record the presubmit as not run, and every other measure stays.
 
 ## Stop
 
