@@ -139,6 +139,9 @@ type overrunSeat struct {
 	// attention item, which then name the reason rather than the rule
 	// (overrunStop).
 	StopReason string
+	// StopBeganAt is when a stop carries this seat, zero on the seat list; the
+	// stop removes the sandbox record before writing usage (gt-tz23db).
+	StopBeganAt time.Time
 	// ReworkSHA is set only on the seat handed to handBack, when the stopped
 	// seat's finished work was already on origin: the commit both hold for the
 	// kept branch. It turns the hand-back into rework (overrunStop, step 5).

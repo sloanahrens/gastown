@@ -498,7 +498,10 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 	// seat is pushed, handed back and released whatever the write did. The
 	// saved UsageLost keeps a retried stop from calling the seam again.
 	if s.writeUsage != nil && st.UsageWrittenAt.IsZero() && st.UsageLost == "" {
-		if err := s.writeUsage(seat); err != nil {
+		usageSeat := seat
+		// The stop has no submission: the seat's record was alive when it began.
+		usageSeat.StopBeganAt = st.StopBeganAt
+		if err := s.writeUsage(usageSeat); err != nil {
 			st.UsageLost = err.Error()
 			if !save() {
 				return
@@ -909,7 +912,7 @@ func (d *Daemon) overrunStopSeams(s overrunSeams) overrunSeams {
 	// run is never read from the host's project directories.
 	s.writeUsage = func(seat overrunSeat) error {
 		h := &patrolScanHost{d: d, seatUsage: seatUsageHook{store: d.usageRecords()}}
-		start, startErr := h.seatStartedAt(seat.Rig, seat.Polecat, time.Time{})
+		start, startErr := h.seatStartedAt(seat.Rig, seat.Polecat, seat.StopBeganAt)
 		_, _, err := h.writeSeatUsage(seat.Rig, seat.Polecat,
 			sandboxSeatLanding{BeadID: seat.Bead}, start, startErr, true)
 		return err
