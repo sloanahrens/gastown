@@ -38,6 +38,12 @@ var errEventsPageBudget = errors.New("the events export spent its budget")
 // and the next call resumes it from its checkpoint.
 var errEventsExportPartial = errors.New("the events export is in progress")
 
+// eventsExportPartialError carries the pass's FullStartedAt; errors.Is matches errEventsExportPartial.
+type eventsExportPartialError struct{ FullStartedAt time.Time }
+
+func (e eventsExportPartialError) Error() string        { return errEventsExportPartial.Error() }
+func (e eventsExportPartialError) Is(target error) bool { return target == errEventsExportPartial }
+
 // eventsPageReader is the readPage seam of exportEventsPagesWith for database
 // db: each call reads the page after the bound it is given in chunks of at most
 // eventsFullPageByteBound value bytes, planned from the page-size read first,
@@ -226,7 +232,7 @@ func (d *Daemon) exportEventsPagesFromWith(ctx context.Context, ops eventsExport
 					return written, nil
 				}
 			}
-			return written, fmt.Errorf("%s: the events export reached its %d-byte bound: %w", db, byteBound, errEventsExportPartial)
+			return written, fmt.Errorf("%s: the events export reached its %d-byte bound: %w", db, byteBound, eventsExportPartialError{FullStartedAt: state.FullStartedAt})
 		}
 		if err := ctx.Err(); err != nil {
 			return written, fmt.Errorf("%s: events: the paged read stopped after %d rows: %w", db, written, err)
@@ -366,7 +372,7 @@ func (d *Daemon) exportEventsFullPagedWithResume(ops eventsExportOps, db, dir, d
 		counts.valueBytes += pageValueBytes
 	}, func() int64 { return pageValueBytes })
 	if err != nil && n > prior && (errors.Is(err, errEventsPageBudget) || d.clk().Now().Sub(start) >= budget) {
-		return n, ok, fmt.Errorf("%s: %d rows so far, started %s: %w: %w", db, n, fullStartedAt.UTC().Format(time.RFC3339), errEventsExportPartial, err)
+		return n, ok, fmt.Errorf("%s: %d rows so far, started %s: %w: %w", db, n, fullStartedAt.UTC().Format(time.RFC3339), eventsExportPartialError{FullStartedAt: fullStartedAt}, err)
 	}
 	return n, ok, err
 }
