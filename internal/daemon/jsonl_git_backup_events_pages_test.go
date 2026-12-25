@@ -578,6 +578,72 @@ func TestEventsPageReader(t *testing.T) {
 	})
 }
 
+// TestEventsPageReaderSharesBudget: the size read and the chunks of one page
+// share the page's budget: each statement is given what the ones before it left
+// on the clock, and a page with none left starts no statement (gt-cqpufa).
+func TestEventsPageReaderSharesBudget(t *testing.T) {
+	t.Parallel()
+	const rowBytes = 80 << 20 // two rows this size are two chunks under the 128 MiB bound
+	lines := []string{
+		eventsLine("11111111-1111-1111-1111-111111111111", "2026-10-31 10:00:00"),
+		eventsLine("11111111-1111-1111-1111-111111111112", "2026-10-31 10:00:01"),
+	}
+	for _, tc := range []struct {
+		name        string
+		cost        time.Duration // what each statement takes on the fake clock
+		wantBudgets []time.Duration
+		wantErr     string
+	}{
+		{name: "a later chunk is given less than the first", cost: 10 * time.Second, wantBudgets: []time.Duration{time.Minute, 50 * time.Second, 40 * time.Second}},
+		{name: "a spent budget stops the page before the next statement", cost: time.Minute, wantBudgets: []time.Duration{time.Minute}, wantErr: "the events page spent its 1m0s budget"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, _ := eventsPageReaderDaemon(t)
+			clk := clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC))
+			d.clock = clk
+			paged := &eventsPagedRows{lines: lines}
+			var budgets []time.Duration
+			export := func(table string, q beadsql.Query, dir, _ string, budget time.Duration) (int, error) {
+				budgets = append(budgets, budget)
+				clk.Advance(tc.cost)
+				text, err := q.Inline()
+				if err != nil {
+					return 0, err
+				}
+				if table == eventsSizesTable {
+					body := strings.Repeat(fmt.Sprintf(`{"value_bytes":%d}`+"\n", rowBytes), len(lines))
+					return len(lines), os.WriteFile(filepath.Join(dir, "event_sizes.jsonl"), []byte(body), 0644)
+				}
+				limit, _ := eventsQueryLimit(text)
+				afterCreatedAt, afterID := "", ""
+				if m := eventsQueryKeysetPattern.FindStringSubmatch(text); m != nil {
+					afterCreatedAt, afterID = m[1], m[2]
+				}
+				page, err := paged.readPage(afterCreatedAt, afterID, limit)
+				if err != nil || len(page) == 0 {
+					return len(page), err
+				}
+				out := make([]string, len(page))
+				for i, row := range page {
+					out[i] = string(row)
+				}
+				return len(page), os.WriteFile(filepath.Join(dir, "events.jsonl"), []byte(strings.Join(out, "\n")+"\n"), 0644)
+			}
+			_, err := d.eventsPageReader("gt", "/data", time.Minute, export)("", "", len(lines))
+			switch {
+			case tc.wantErr == "" && err != nil:
+				t.Fatalf("read: %v", err)
+			case tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)):
+				t.Fatalf("read error = %v, want one containing %q", err, tc.wantErr)
+			}
+			if !slices.Equal(budgets, tc.wantBudgets) {
+				t.Errorf("statement budgets = %v, want %v", budgets, tc.wantBudgets)
+			}
+		})
+	}
+}
+
 // TestEventsPageReaderSizeQueryFailsNoFallback: a failed size query or a size row without value_bytes fails the page naming the events table, and no events page statement is sent (gt-65ttwz).
 func TestEventsPageReaderSizeQueryFailsNoFallback(t *testing.T) {
 	t.Parallel()
