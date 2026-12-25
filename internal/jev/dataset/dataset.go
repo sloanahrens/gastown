@@ -20,7 +20,7 @@ import (
 	"github.com/steveyegge/gastown/internal/jev/scorecard"
 )
 
-// The fixed columns, in written order. The ref_ and ans_ columns follow them.
+// The fixed columns, in written order. The ans_ columns follow them.
 const (
 	colRowID       = "row_id"
 	colDay         = "day"
@@ -42,11 +42,6 @@ var fixedColumns = []string{
 	colRowID, colDay, colHour, colDow, colModel, colAnswer, colAnswerBand,
 	colConfidence, colLabel, colLabelRule, colLabelSource,
 }
-
-// refAllow lists the ref names an export may write, in column order: the
-// adapter's own refs name the beads, sections and commits the labels were read
-// from, and only these few are features.
-var refAllow = []string{"rig", "agent", "attempt", "target"}
 
 // denyNames refuses a column source that may carry the text Jev judged: a
 // question named here would put prompts or passages in the file.
@@ -122,9 +117,8 @@ func Build(read scorecard.Reading, question scorecard.QuestionID) (Table, error)
 	}
 
 	var (
-		rows     []row
-		refsUsed = map[string]bool{}
-		others   = map[scorecard.QuestionID]bool{}
+		rows   []row
+		others = map[scorecard.QuestionID]bool{}
 	)
 	for i, it := range read.Items {
 		lab := read.Labelings[i]
@@ -167,13 +161,6 @@ func Build(read scorecard.Reading, question scorecard.QuestionID) (Table, error)
 		for _, o := range read.Outcomes {
 			cells[string(o)] = outcomeText(lab.Outcomes, o)
 		}
-		for name, v := range it.Refs {
-			if v == "" || !slices.Contains(refAllow, name) {
-				continue
-			}
-			refsUsed[name] = true
-			cells["ref_"+name] = refText(v)
-		}
 		for id, other := range it.Answers {
 			if id == question {
 				continue
@@ -194,11 +181,6 @@ func Build(read scorecard.Reading, question scorecard.QuestionID) (Table, error)
 			return Table{}, err
 		}
 		columns = append(columns, string(o))
-	}
-	for _, name := range refAllow {
-		if refsUsed[name] {
-			columns = append(columns, "ref_"+name)
-		}
 	}
 	otherIDs := make([]scorecard.QuestionID, 0, len(others))
 	for id := range others {
@@ -261,15 +243,14 @@ func refuseName(name string) error {
 }
 
 // refuseOutcome refuses an outcome whose name the dataset reserves: a fixed
-// column name, or one under the ref_ and ans_ prefixes the export uses for the
-// item's refs and its other answers. Cells are keyed by column name, so an
-// outcome named for one would replace that column's value and write its header
-// twice.
+// column name, or one under the ans_ prefix the export uses for the item's
+// other answers. Cells are keyed by column name, so an outcome named for one
+// would replace that column's value and write its header twice.
 func refuseOutcome(name string) error {
 	if err := refuseName(name); err != nil {
 		return err
 	}
-	if slices.Contains(fixedColumns, name) || strings.HasPrefix(name, "ref_") || strings.HasPrefix(name, "ans_") {
+	if slices.Contains(fixedColumns, name) || strings.HasPrefix(name, "ans_") {
 		return fmt.Errorf("refusing outcome %q: it takes a column name the dataset reserves", name)
 	}
 	return nil
@@ -299,8 +280,6 @@ func categorical(column string, question scorecard.QuestionID, kinds map[scoreca
 		return true
 	case column == colAnswer:
 		return kinds[question] == scorecard.KindChoice
-	case strings.HasPrefix(column, "ref_"):
-		return true
 	case strings.HasPrefix(column, "ans_"):
 		return kinds[scorecard.QuestionID(strings.TrimPrefix(column, "ans_"))] == scorecard.KindChoice
 	}
@@ -407,18 +386,6 @@ func confidence(ans scorecard.Answer) string {
 		return ""
 	}
 	return number(p)
-}
-
-// refText writes a ref's value: a boolean is written 1 or 0 so mango reads the
-// column as a feature, and anything else keeps the adapter's words.
-func refText(v string) string {
-	switch v {
-	case "true":
-		return "1"
-	case "false":
-		return "0"
-	}
-	return v
 }
 
 // number writes a float without an exponent and without trailing zeros, the
@@ -618,9 +585,6 @@ func meaning(column string, question scorecard.QuestionID) string {
 		return fmt.Sprintf("true when the latest landing's polecat time was over %d minutes (%d seconds), from the landing record; false at that threshold or under; empty when the bead has no landing record, a crew landing, or a time that is a bound or cannot be measured", secs/60, secs)
 	case outcomeNeededSecondRound:
 		return "true when the bead had an om verdict from attempt 2 or later, so it needed a second round; false when its only verdict was the first attempt; empty when the bead has no verdict"
-	}
-	if name, ok := strings.CutPrefix(column, "ref_"); ok {
-		return fmt.Sprintf("the %s the item's log line carried", name)
 	}
 	if id, ok := strings.CutPrefix(column, "ans_"); ok {
 		return fmt.Sprintf("Jev's answer to %s on the same item", id)

@@ -38,9 +38,6 @@ type Item struct {
 	Time    time.Time
 	Model   string
 	Answers map[QuestionID]Answer
-	// Refs holds an adapter's own values from the line, for its labeler and the
-	// dataset to read; no adapter sets it today, and the scorecard never reads it.
-	Refs map[string]string
 	// Context is a value per question to tally beside that question's block,
 	// such as the agent a seat ran on. It is printed, never scored or labeled,
 	// and it counts only the lines that gave the question a usable answer.

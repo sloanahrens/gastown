@@ -57,9 +57,8 @@ error rather than a silently dropped column.
 The columns are the opaque row id, the day, hour and weekday of the answer,
 the model, the answer (a noul probability, a score or the choice name), the
 answer's calibration band or score level, the choice's confidence, the label as
-true or false with its rule and source, a ref_ column for each ref the adapter
-put on the item (rig, agent, attempt and target only), and an ans_ column for
-each other question the same item answered. Rows are written in hash order,
+true or false with its rule and source, and an ans_ column for each other
+question the same item answered. Rows are written in hash order,
 not time order, so any leading hundred rows are a sample of the file. A
 categorical column with more than fifteen distinct values is dropped and named
 in the dict. An empty cell is a missing value.

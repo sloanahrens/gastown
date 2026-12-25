@@ -14,8 +14,7 @@ import (
 )
 
 // fixtureReading is the parse-and-label pass over a small battery: two labeled
-// items answering a noul and a choice, one unlabeled item, a ref the export
-// may write and one it may not.
+// items answering a noul and a choice, one unlabeled item.
 func fixtureReading() scorecard.Reading {
 	day := time.Date(2026, 10, 18, 0, 0, 0, 0, time.UTC)
 	choice := func(name string, yes float64) scorecard.Answer {
@@ -31,20 +30,17 @@ func fixtureReading() scorecard.Reading {
 				Answers: map[scorecard.QuestionID]scorecard.Answer{
 					"needs": {Noul: ptr(0.9)},
 					"route": choice("yes", 0.8),
-				},
-				Refs: map[string]string{"rig": "gastown", "agent": "polecat", "head": "a1a1a1a"}},
+				}},
 			{ID: "jb-2", Time: day.Add(10 * time.Hour), Model: "m2",
 				Answers: map[scorecard.QuestionID]scorecard.Answer{
 					"needs": {Noul: ptr(0.2)},
 					"route": choice("no", 0.3),
-				},
-				Refs: map[string]string{"rig": "gastown", "agent": "crew", "head": "b2b2b2b"}},
+				}},
 			{ID: "jb-3", Time: day.Add(11 * time.Hour), Model: "m1",
 				Answers: map[scorecard.QuestionID]scorecard.Answer{
 					"needs": {Noul: ptr(0.7)},
 					"route": choice("yes", 0.6),
-				},
-				Refs: map[string]string{"rig": "gastown"}},
+				}},
 		},
 		Labelings: []scorecard.Labeling{
 			{Labeled: true, Labels: map[scorecard.QuestionID]bool{"needs": true, "route": true}, Rule: "fixture-labels", Source: "overseer"},
@@ -63,16 +59,16 @@ func writeCSV(t *testing.T, table Table) string {
 }
 
 // The rows hold the labeled answers to the question, the other answers beside
-// them and the allow-listed refs, and leave the unlabeled item out.
+// them, and leave the unlabeled item out.
 func TestDatasetRows(t *testing.T) {
 	t.Parallel()
 	table, err := Build(fixtureReading(), "needs")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `row_id,day,hour,dow,model,answer,answer_band,confidence,label,label_rule,label_source,ref_rig,ref_agent,ans_route
-5de8462c2176,2026-10-18,10,0,m2,0.2,0.2-0.4,,false,fixture-labels,,gastown,crew,no
-2cde2b79325a,2026-10-18,9,0,m1,0.9,0.8-1.0,,true,fixture-labels,overseer,gastown,polecat,yes
+	want := `row_id,day,hour,dow,model,answer,answer_band,confidence,label,label_rule,label_source,ans_route
+5de8462c2176,2026-10-18,10,0,m2,0.2,0.2-0.4,,false,fixture-labels,,no
+2cde2b79325a,2026-10-18,9,0,m1,0.9,0.8-1.0,,true,fixture-labels,overseer,yes
 `
 	if got := writeCSV(t, table); got != want {
 		t.Errorf("CSV = %q, want %q", got, want)
@@ -92,9 +88,9 @@ func TestDatasetChoiceQuestion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `row_id,day,hour,dow,model,answer,answer_band,confidence,label,label_rule,label_source,ref_rig,ref_agent,ans_needs
-5de8462c2176,2026-10-18,10,0,m2,no,0.2-0.4,0.7,false,fixture-labels,,gastown,crew,0.2
-2cde2b79325a,2026-10-18,9,0,m1,yes,0.8-1.0,0.8,true,fixture-labels,overseer,gastown,polecat,0.9
+	want := `row_id,day,hour,dow,model,answer,answer_band,confidence,label,label_rule,label_source,ans_needs
+5de8462c2176,2026-10-18,10,0,m2,no,0.2-0.4,0.7,false,fixture-labels,,0.2
+2cde2b79325a,2026-10-18,9,0,m1,yes,0.8-1.0,0.8,true,fixture-labels,overseer,0.9
 `
 	if got := writeCSV(t, table); got != want {
 		t.Errorf("CSV = %q, want %q", got, want)
@@ -148,28 +144,10 @@ func key(rowID string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// A ref the allow-list leaves out never reaches the file, a question named for
-// text is an error, and a categorical with too many values is dropped and
-// named in the dict.
+// A question named for text is an error, and a categorical with too many
+// values is dropped and named in the dict.
 func TestDatasetRefusesTextColumns(t *testing.T) {
 	t.Parallel()
-
-	t.Run("refs outside the allow-list are dropped", func(t *testing.T) {
-		t.Parallel()
-		read := fixtureReading()
-		read.Items[0].Refs["title"] = "a prompt the file must not hold"
-		read.Items[0].Refs["samples"] = "a transcript"
-		table, err := Build(read, "needs")
-		if err != nil {
-			t.Fatal(err)
-		}
-		csv := writeCSV(t, table)
-		for _, name := range []string{"ref_title", "ref_samples", "a prompt the file", "a transcript"} {
-			if strings.Contains(csv, name) {
-				t.Errorf("CSV holds %q:\n%s", name, csv)
-			}
-		}
-	})
 
 	t.Run("a question named for text is an error", func(t *testing.T) {
 		t.Parallel()
