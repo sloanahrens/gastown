@@ -233,8 +233,7 @@ type Worker struct {
 	// new landing and each rework rejection. nil skips it.
 	Reverts RevertHooks
 	// FirstSight records each waiting submission the first time the worker
-	// sees it, so the submission battery still asks about one that lands
-	// within its interval and whose branch is then pruned. nil skips it.
+	// sees it, before a landing can prune its branch. nil skips it.
 	FirstSight FirstSight
 	// Pool is the review pool a later bead reads to review submissions ahead
 	// of the landing; nil, the only value today, leaves the worker exactly as
@@ -873,7 +872,7 @@ func (w *Worker) landReady(ctx context.Context) Report {
 			continue
 		}
 		// Before the landing, which is what removes the label: a submission
-		// that lands within the battery's interval must already be recorded.
+		// that lands in the pass that first sees it must already be recorded.
 		w.recordFirstSight(issue)
 		if _, pending := w.pendingRepair[issue.ID]; pending {
 			continue
@@ -1101,7 +1100,7 @@ func (w *Worker) recordSubmission(work land.Work) {
 	wrote, err := w.FirstSight.Record(work)
 	if err != nil {
 		if !w.firstSightFailing {
-			w.logf("%s: recording the submission for the jev battery: %v", work.BeadID, err)
+			w.logf("%s: recording the first sight of the submission: %v", work.BeadID, err)
 		}
 		w.firstSightFailing = true
 		return
@@ -1192,7 +1191,7 @@ func (w *Worker) sweepStored(ctx context.Context, issues []*beads.Issue, handled
 		before := *rep
 		// The loop records a submission before it lands and what it left the
 		// bead on after, so a swept landing leaves the same trail: the first-sight
-		// record the battery reads, and the outcome memo the next pass reads in
+		// record, and the outcome memo the next pass reads in
 		// place of the bead's row (gt-9nco9r).
 		w.recordFirstSight(issue)
 		w.processWith(ctx, issue, rep, true)
@@ -1306,8 +1305,8 @@ func (w *Worker) processWith(ctx context.Context, issue *beads.Issue, rep *Repor
 	}
 	if tip != work.Head && !strings.HasPrefix(tip, work.Head) {
 		w.logf("%s: %s moved from the submitted %s to %s; landing the tip", issue.ID, work.Branch, short(work.Head), short(tip))
-		// The battery reads the commits of the head this landing takes, so
-		// that head gets its own first-sight record before the landing.
+		// The record names the head this landing takes, so that head gets its
+		// own first-sight record before the landing.
 		moved := work
 		moved.Head = tip
 		w.recordSubmission(moved)

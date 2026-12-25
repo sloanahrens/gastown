@@ -151,7 +151,7 @@ func TestSubmissionRecorderSkipsARecordedSubmissionAfterRestart(t *testing.T) {
 }
 
 // A clone that lacks the commits writes the record with no subjects and no
-// stat, so the battery reads its own clone for that submission.
+// stat.
 func TestSubmissionRecorderWritesARecordWithoutSubjectsWhenTheCloneLacksTheCommits(t *testing.T) {
 	t.Parallel()
 	g := &fakeSubmissionGit{err: errors.New("bad revision 'h1'")}
@@ -272,7 +272,7 @@ func TestSubmissionRecordDoesNotFetchABranchGitWouldMisread(t *testing.T) {
 
 // TestSubmissionRecordFallsBackWhenTheFetchFails: a fetch that fails still
 // writes a record without commits, and the warning reports the fetch, so the
-// daemon log shows why the battery will read its own clone (gt-d87ubg).
+// daemon log shows why the record holds no commits (gt-d87ubg).
 func TestSubmissionRecordFallsBackWhenTheFetchFails(t *testing.T) {
 	t.Parallel()
 	g := &fakeSubmissionGit{err: errors.New("bad revision 'h1'"), fetchErr: errors.New("could not resolve host")}
@@ -297,8 +297,8 @@ func TestSubmissionRecordFallsBackWhenTheFetchFails(t *testing.T) {
 // TestSubmissionRecordFetchFailureWarnsAndWritesWithoutCommits: when the fetch
 // or the read that follows it fails, the record is still written without its
 // commits and the one warning names the step that failed, so the daemon log
-// says why the battery will read its own clone. A submission already on file
-// makes no read, no fetch and no warning (gt-mttq2m).
+// says why the record holds no commits. A submission already on file makes no
+// read, no fetch and no warning (gt-mttq2m).
 func TestSubmissionRecordFetchFailureWarnsAndWritesWithoutCommits(t *testing.T) {
 	t.Parallel()
 
@@ -386,8 +386,7 @@ func TestSubmissionRecordFetchFailureWarnsAndWritesWithoutCommits(t *testing.T) 
 	})
 }
 
-// A record holds at most 20 subjects and 80 numstat lines, the same caps the
-// battery puts on its state.
+// A record holds at most 20 subjects and 80 numstat lines.
 func TestSubmissionRecorderCapsSubjectsAndNumstat(t *testing.T) {
 	t.Parallel()
 	var msgs []git.CommitMessage
@@ -421,7 +420,7 @@ func TestSubmissionRecorderCapsSubjectsAndNumstat(t *testing.T) {
 }
 
 // A clone that cannot read the commits writes no subjects and says so through
-// Warn, so the daemon log shows why the battery will read its own clone.
+// Warn, so the daemon log shows why the record holds no commits.
 func TestSubmissionRecorderWarnsWhenTheCloneCannotReadTheCommits(t *testing.T) {
 	t.Parallel()
 	g := &fakeSubmissionGit{err: errors.New("bad revision 'h1'")}
@@ -441,8 +440,7 @@ func TestSubmissionRecorderWarnsWhenTheCloneCannotReadTheCommits(t *testing.T) {
 }
 
 // A stat that cannot be read drops the subjects with it: a record holds
-// subjects with their stat or neither, so the battery never asks about commits
-// against a diff it does not have.
+// subjects with their stat or neither.
 func TestSubmissionRecorderDropsSubjectsWhenTheStatCannotBeRead(t *testing.T) {
 	t.Parallel()
 	g := &fakeSubmissionGit{
