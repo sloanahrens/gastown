@@ -50,10 +50,13 @@ const (
 	// publisher's file, in the bot-registry Forgejo generic package claude-cli,
 	// so a DNS or network failure outside the town cannot fail the build. A
 	// version bump uploads the new binary to that package first; the publisher
-	// URL it comes from is https://downloads.claude.ai/claude-code-releases/%s/linux-arm64/claude
-	// (the manifest's download path for the platform). Keep it beside
+	// URL it comes from is ClaudeCLIUpstreamURLFormat. Keep it beside
 	// ClaudeCLIVersion so a version bump reads the URL it changes.
 	ClaudeCLIURLFormat = "http://forgejo:3000/api/packages/bot-registry/generic/claude-cli/%s/claude"
+
+	// ClaudeCLIUpstreamURLFormat is the publisher's URL for the same binary,
+	// with the version filled in: the manifest's download path for the platform.
+	ClaudeCLIUpstreamURLFormat = "https://downloads.claude.ai/claude-code-releases/%s/linux-arm64/claude"
 
 	// sweepDockerImageDigest is the digest of docker-mirror's image index in the
 	// town registry: the upstream dind image of that name, copied
@@ -147,6 +150,8 @@ type ClientToolPin struct {
 	URL    string
 	SHA256 string
 	Member string
+	// UpstreamURL is the publisher's URL, fetched when Builder.UpstreamDownloads is set.
+	UpstreamURL string
 }
 
 // DaemonClientTools are the client programs the daemon image carries beside gt,
@@ -159,7 +164,7 @@ type ClientToolPin struct {
 // Each download is the town's copy of the publisher's file, in a bot-registry
 // Forgejo generic package, so a DNS or network failure outside the town cannot
 // fail the build. A re-pin uploads the new file to that package first; the
-// publisher URL it comes from is named in the list below.
+// publisher URL it comes from is the pin's UpstreamURL, named in the list below.
 //
 //   - openshell is NVIDIA/OpenShell's v0.1.12 release asset (the version the
 //     gt-sbx gateway runs), from https://github.com/NVIDIA/OpenShell/releases/download/v0.1.12/
@@ -180,6 +185,8 @@ var DaemonClientTools = []ClientToolPin{
 		URL:    "http://forgejo:3000/api/packages/bot-registry/generic/openshell/v0.1.12/openshell-aarch64-unknown-linux-musl.tar.gz",
 		SHA256: "8eb74835466f39ca82d053462441680704b858410eacc42a9d5d9b735ea9f6bd",
 		Member: "openshell",
+
+		UpstreamURL: "https://github.com/NVIDIA/OpenShell/releases/download/v0.1.12/openshell-aarch64-unknown-linux-musl.tar.gz",
 	},
 	// Docker publishes no checksum file beside this tgz, so the docker sha256 is
 	// our own hash of the download, not a publisher digest (trust on first use;
@@ -189,10 +196,14 @@ var DaemonClientTools = []ClientToolPin{
 		URL:    "http://forgejo:3000/api/packages/bot-registry/generic/docker/29.8.2/docker-29.8.2.tgz",
 		SHA256: "76a624e4a8e5da654d1150e808175125efb5a6f1b6aa1cbd9caee18f51047a50", // docker-29.8.2.tgz, hashed after a direct download (2026-11-02)
 		Member: "docker/docker",
+
+		UpstreamURL: "https://download.docker.com/linux/static/stable/aarch64/docker-29.8.2.tgz",
 	},
 	{
 		Name:   "kubectl",
 		URL:    "http://forgejo:3000/api/packages/bot-registry/generic/kubectl/v1.37.0/kubectl",
 		SHA256: "922df28df248cc00a9e025f947704f1d1482de64ece54cfe57e61f19eaf1eef3", // equals dl.k8s.io/release/v1.37.0/bin/linux/arm64/kubectl.sha256 (2026-11-02)
+
+		UpstreamURL: "https://dl.k8s.io/release/v1.37.0/bin/linux/arm64/kubectl",
 	},
 }

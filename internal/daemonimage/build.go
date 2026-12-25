@@ -178,6 +178,9 @@ type Builder struct {
 	// Fetch downloads the claude CLI FetchClaudeCLI places in Out; nil refuses
 	// that fetch.
 	Fetch Fetcher
+	// UpstreamDownloads fetches the claude CLI and client tools from their
+	// publisher URLs instead of the town registry copies.
+	UpstreamDownloads bool
 
 	// The fields below are test seams for the filesystem calls the plugin,
 	// mango and gateway moves and their rollbacks make, the write the gateway's
@@ -900,10 +903,10 @@ func (b Builder) plan(rev string, contextOnly bool) ([]string, error) {
 			strings.Join(mangoArgv(planMangoWorktree, planMangoStage), " "), b.MangoSrc, mangoCommit))
 	}
 	lines = append(lines,
-		fmt.Sprintf("fetch claude: GET %s -> %s   (sha256 %s)", fmt.Sprintf(templates.ClaudeCLIURLFormat, templates.ClaudeCLIVersion), filepath.Join(b.Out, claudeCLIName), templates.ClaudeCLISHA256),
+		fmt.Sprintf("fetch claude: GET %s -> %s   (sha256 %s)", b.downloadURL(fmt.Sprintf(templates.ClaudeCLIURLFormat, templates.ClaudeCLIVersion), fmt.Sprintf(templates.ClaudeCLIUpstreamURLFormat, templates.ClaudeCLIVersion)), filepath.Join(b.Out, claudeCLIName), templates.ClaudeCLISHA256),
 	)
 	for _, t := range templates.DaemonClientTools {
-		lines = append(lines, fmt.Sprintf("fetch %s: GET %s -> %s   (sha256 %s)", t.Name, t.URL, filepath.Join(b.Out, t.Name), t.SHA256))
+		lines = append(lines, fmt.Sprintf("fetch %s: GET %s -> %s   (sha256 %s)", t.Name, b.downloadURL(t.URL, t.UpstreamURL), filepath.Join(b.Out, t.Name), t.SHA256))
 	}
 	if contextOnly {
 		lines = append(lines, ContextLine(b.Out))
@@ -980,7 +983,17 @@ var sha256Pin = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // an error and leaves no file in b.Out.
 func (b Builder) FetchClaudeCLI(ctx context.Context) (string, error) {
 	version := templates.ClaudeCLIVersion
-	return b.fetchClaudeCLI(ctx, fmt.Sprintf(templates.ClaudeCLIURLFormat, version), version, templates.ClaudeCLISHA256, claudeCLIMaxBytes)
+	return b.fetchClaudeCLI(ctx, b.downloadURL(fmt.Sprintf(templates.ClaudeCLIURLFormat, version), fmt.Sprintf(templates.ClaudeCLIUpstreamURLFormat, version)), version, templates.ClaudeCLISHA256, claudeCLIMaxBytes)
+}
+
+// downloadURL chooses a pinned download's URL: the publisher's upstream URL when
+// UpstreamDownloads is set, the town registry copy otherwise. Plan prints this
+// URL and the fetch requests it, so the two agree.
+func (b Builder) downloadURL(registry, upstream string) string {
+	if b.UpstreamDownloads {
+		return upstream
+	}
+	return registry
 }
 
 // claudeCLIMaxBytes bounds the claude CLI download. The pinned binary is far

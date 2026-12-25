@@ -2,6 +2,7 @@ package templates_test
 
 import (
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/templates"
@@ -74,5 +75,16 @@ func TestDaemonClientToolURLsAreTownCopies(t *testing.T) {
 				t.Errorf("%s URL = %q, want the town copy %q", name, got[name], wantURL)
 			}
 		})
+	}
+}
+
+// Every client tool pin's UpstreamURL is an https publisher URL naming no
+// forgejo host, and so is ClaudeCLIUpstreamURLFormat.
+func TestDaemonClientToolUpstreamURLsArePublishers(t *testing.T) {
+	t.Parallel()
+	for _, p := range append([]templates.ClientToolPin{{Name: "claude", UpstreamURL: templates.ClaudeCLIUpstreamURLFormat}}, templates.DaemonClientTools...) {
+		if !strings.HasPrefix(p.UpstreamURL, "https://") || strings.Contains(p.UpstreamURL, "forgejo") {
+			t.Errorf("%s UpstreamURL = %q, want an https URL naming no forgejo host", p.Name, p.UpstreamURL)
+		}
 	}
 }

@@ -48,7 +48,7 @@ func (b Builder) fetchClientTool(ctx context.Context, pin templates.ClientToolPi
 	if !sha256Pin.MatchString(pin.SHA256) {
 		return "", fmt.Errorf("daemonimage: the %s pin %q is not a sha256 of 64 lower-case hex digits", pin.Name, pin.SHA256)
 	}
-	return b.fetchPinned(ctx, pinnedFile{what: pin.Name, name: pin.Name, url: pin.URL, sha256: pin.SHA256, member: pin.Member, max: max}, createClaudeTemp)
+	return b.fetchPinned(ctx, pinnedFile{what: pin.Name, name: pin.Name, url: b.downloadURL(pin.URL, pin.UpstreamURL), sha256: pin.SHA256, member: pin.Member, max: max}, createClaudeTemp)
 }
 
 // extractMember returns the bytes of the one regular file named member in the
