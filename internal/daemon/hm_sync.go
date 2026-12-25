@@ -46,7 +46,7 @@ func hmSyncCommand() string {
 	return "hm"
 }
 
-// runExitStatus names the exit status of a patrol's child process, which is
+// runExitStatus names the exit status of a child process, which is
 // what its summary line reports alongside the duration. ExitCode reports -1 for
 // a command that never exited on its own — one the run timeout killed, or one a
 // shutdown stopped — and that is a killed run, not a status of -1.
