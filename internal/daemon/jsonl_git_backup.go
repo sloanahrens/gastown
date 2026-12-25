@@ -370,12 +370,18 @@ func (d *Daemon) syncJsonlGitBackup() {
 
 	exported := 0
 	var failed []string
+	var partial []string
 	var failures []string
 	var exportedDBs []string
 	counts := make(map[string]int)
 	for _, db := range databases {
 		n, err := export(db, gitRepo, cmdDir, scrub)
 		if err != nil {
+			if errors.Is(err, errEventsExportPartial) {
+				d.logger.Printf("jsonl_git_backup: %s: export in progress, holding back: %v", db, err)
+				partial = append(partial, db)
+				continue
+			}
 			d.logger.Printf("jsonl_git_backup: %s: export failed: %v", db, err)
 			failed = append(failed, db)
 			failures = append(failures, fmt.Sprintf("%s: %v", db, err))
@@ -402,10 +408,11 @@ func (d *Daemon) syncJsonlGitBackup() {
 		return
 	}
 
-	if exported == 0 {
+	if exported == 0 && len(failed) > 0 {
 		// The all-failed case escalates like the init and no-databases paths: a
 		// cycle that exports nothing is a backup an operator must hear about
-		// (gt-fxm2i).
+		// (gt-fxm2i). A cycle whose databases are only partial exports is held
+		// back on purpose, not failed.
 		d.logger.Printf("jsonl_git_backup: no databases exported successfully")
 		cycle.failStep("export", "no databases exported successfully")
 		// Forget the detail a partial cycle recorded: this raise replaces that
@@ -421,12 +428,13 @@ func (d *Daemon) syncJsonlGitBackup() {
 		// A partial failure keeps the alert raised: the failed database's
 		// offsite copy is the stale file already in the repo, and the commit
 		// subject that names it exists only when a commit happens for another
-		// reason. Only a tick where every database exported clears it.
+		// reason. Only a tick where every database exported, none held back as
+		// partial, clears it.
 		d.logger.Printf("jsonl_git_backup: %d/%d database export(s) failed: %s", len(failed), len(databases), strings.Join(failed, ", "))
 		d.raiseExportAlert(fmt.Sprintf(
 			"%d of %d database export(s) failed — the offsite copy of %s is stale:\n%s",
 			len(failed), len(databases), strings.Join(failed, ", "), strings.Join(failures, "\n")))
-	} else {
+	} else if len(partial) == 0 {
 		d.clearAlerts("every database export succeeded", alertKeyJSONLExport)
 		// The failure is over, and the detail that stood for it with it: the
 		// same failure returning later is a new alert, not a repeat of this
@@ -536,7 +544,7 @@ func (d *Daemon) syncJsonlGitBackup() {
 	// Commit and push if anything changed.
 	// Include failed databases in commit message so staleness is visible.
 	pushStatus := "ok"
-	if err := d.commitAndPushJsonlBackup(gitRepo, databases, counts, failed, spiking); err != nil {
+	if err := d.commitAndPushJsonlBackup(gitRepo, databases, counts, failed, spiking, partial...); err != nil {
 		d.logger.Printf("jsonl_git_backup: git operations failed: %v", err)
 		pushStatus = "failed"
 		cycle.failStep("push", err.Error())
@@ -578,7 +586,8 @@ func (d *Daemon) syncJsonlGitBackup() {
 // (gt-vwry, the write-per-tick maintenance_gc_stale.go and patrol_scan both
 // skip). A failure that changed — another database, another error — is raised
 // onto that same bead, which is what refreshes its text, and a cycle where
-// every database exported clears the alert and forgets the detail (gt-ga9hx).
+// every database exported, none held back as partial, clears the alert and
+// forgets the detail (gt-ga9hx).
 //
 // The detail is remembered only once the escalation landed, so an alert gt
 // escalate dropped is raised again next cycle rather than recorded as
@@ -1501,17 +1510,19 @@ func parseValueLength(raw json.RawMessage) (int, error) {
 }
 
 // commitAndPushJsonlBackup stages, commits, and pushes JSONL files. The commit
-// message includes counts for successful exports AND names of failed or
-// spike-withheld databases, so partial cycles are visible in git history.
+// message includes counts for successful exports AND names of failed,
+// spike-withheld or partial databases, so partial cycles are visible in git
+// history.
 //
 // A tick with nothing to commit still pushes (see pushJsonlBackup), so an
 // earlier tick's commit that failed to reach origin is retried rather than
 // reported as success (gt-fxm2i).
 //
-// failed and spiked are both unstaged whole, leaving the last verified copy in
-// the repo; spiked gets its own marker because an export that succeeded is not
-// a failed one (gt-5tpas2).
-func (d *Daemon) commitAndPushJsonlBackup(gitRepo string, databases []string, counts map[string]int, failed, spiked []string) error {
+// failed, spiked and partial are unstaged whole, leaving the last verified copy
+// in the repo; spiked gets its own marker because an export that succeeded is
+// not a failed one (gt-5tpas2), and partial names a database whose resumable
+// events export is still in progress (gt-j0xvc3).
+func (d *Daemon) commitAndPushJsonlBackup(gitRepo string, databases []string, counts map[string]int, failed, spiked []string, partial ...string) error {
 	// The local commands below share one deadline, so a single slow one can use
 	// the whole phase without the rest stacking past a tick.
 	localDeadline := time.Now().Add(d.jsonlLocalPhaseBudget())
@@ -1532,7 +1543,7 @@ func (d *Daemon) commitAndPushJsonlBackup(gitRepo string, databases []string, co
 	// checked and rejected: committing its files would advance its baseline past
 	// the halt. Unstage both kinds whole: their committed files stay as the last
 	// verified copy.
-	withheld := append(append([]string{}, failed...), spiked...)
+	withheld := append(append(append([]string{}, failed...), spiked...), partial...)
 	if len(withheld) > 0 {
 		var paths []string
 		for _, db := range withheld {
@@ -1567,6 +1578,10 @@ func (d *Daemon) commitAndPushJsonlBackup(gitRepo string, databases []string, co
 	if len(failed) > 0 {
 		sort.Strings(failed)
 		msg += fmt.Sprintf(" [FAILED: %s]", strings.Join(failed, ", "))
+	}
+	if len(partial) > 0 {
+		sort.Strings(partial)
+		msg += fmt.Sprintf(" [PARTIAL: %s]", strings.Join(partial, ", "))
 	}
 	if len(spiked) > 0 {
 		// Name the withheld database in history so a reader of the backup repo
@@ -2933,7 +2948,7 @@ func withoutStaleLevels(sb *spikeBaseline) *spikeBaseline {
 
 // parseCommitCounts extracts the "db=NNN" count pairs from a git commit's
 // subject line. Backup commits are always titled
-// "backup <timestamp> m<V>: db1=N1 db2=N2 [FAILED: ...] [SPIKE: ...]" (see
+// "backup <timestamp> m<V>: db1=N1 db2=N2 [FAILED: ...] [PARTIAL: ...] [SPIKE: ...]" (see
 // commitAndPushJsonlBackup), so the subject is the only count record surviving
 // an unpushed or halted cycle. Returns nil when no pairs are present.
 // jsonlBackupSubject is the subject a backup commit carries and the spike
