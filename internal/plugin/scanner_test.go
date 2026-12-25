@@ -989,7 +989,7 @@ func TestScannerPluginCadenceUnlisted(t *testing.T) {
 		}
 		return os.ReadDir(dir)
 	}
-	plugins, unlisted := scanner.DiscoverAllWithErrors()
+	plugins, unlisted, _ := scanner.DiscoverAllWithErrors()
 	if len(plugins) != 1 || plugins[0].Name != "good" {
 		t.Errorf("plugins = %+v, want the town plugin good", plugins)
 	}
@@ -1009,7 +1009,7 @@ func TestScannerPluginCadenceUnlisted(t *testing.T) {
 	if _, err := scanner.DiscoverAll(); err == nil || !strings.Contains(err.Error(), "scanning town plugins") {
 		t.Errorf("DiscoverAll error = %v, want the town scan error", err)
 	}
-	_, unlisted = scanner.DiscoverAllWithErrors()
+	_, unlisted, _ = scanner.DiscoverAllWithErrors()
 	if len(unlisted) != 1 || unlisted[0].Dir != townDir {
 		t.Errorf("unlisted = %+v, want the town plugins dir", unlisted)
 	}

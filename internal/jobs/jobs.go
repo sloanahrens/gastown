@@ -157,10 +157,10 @@ func (o Options) daemonStart(townRoot string) time.Time {
 // rows come back as StateUnknown. A patrol config that parses as JSON but that
 // the daemon cannot decode (an undeclared key, say) is not an error: it adds one
 // failed patrol_config row, and no step reads off from it. An unparseable
-// cooldown duration on a plugin, an unreadable rigs registry or an unlistable
-// plugins directory is not an error either: it adds a failed row (the plugin's
-// own row, rigs_config or plugins:<dir>) with its error text, and every other
-// row is listed as usual.
+// cooldown duration or a plugin.md that cannot be loaded on a plugin, an
+// unreadable rigs registry or an unlistable plugins directory is not an error
+// either: it adds a failed row (the plugin's own row, rigs_config or
+// plugins:<dir>) with its error text, and every other row is listed as usual.
 func List(townRoot string, opts Options, now time.Time) ([]Job, error) {
 	return list(townRoot, opts, config.DaemonSteps(), now)
 }
@@ -661,8 +661,10 @@ type pluginCadence struct {
 // readPluginCadences reads every cooldown plugin the scanner finds under the
 // town and the rigs in its registry. A step with no plugin.md, another gate
 // type or a zero duration has no entry; an unparseable or negative duration is
-// that plugin's error. A rigs registry or plugins directory that cannot be
-// read is its own problem, and the plugins it would hold are not read.
+// that plugin's error. A plugin.md the scanner could not load is that step's
+// error, keyed by its directory name. A rigs registry or plugins directory
+// that cannot be read is its own problem, and the plugins it would hold are
+// not read.
 func readPluginCadences(townRoot string, readDir func(string) ([]os.DirEntry, error)) (map[string]pluginCadence, []pluginProblem) {
 	var problems []pluginProblem
 	rigsPath := constants.MayorRigsPath(townRoot)
@@ -679,7 +681,7 @@ func readPluginCadences(townRoot string, readDir func(string) ([]os.DirEntry, er
 	}
 	scanner := plugin.NewScanner(townRoot, rigNames)
 	scanner.ReadDir = readDir
-	plugins, unlisted := scanner.DiscoverAllWithErrors()
+	plugins, unlisted, failed := scanner.DiscoverAllWithErrors()
 	for _, u := range unlisted {
 		rel, err := filepath.Rel(townRoot, u.Dir)
 		if err != nil {
@@ -690,8 +692,10 @@ func readPluginCadences(townRoot string, readDir func(string) ([]os.DirEntry, er
 			err:  u.Err.Error(),
 		})
 	}
+	loaded := make(map[string]bool, len(plugins))
 	out := make(map[string]pluginCadence, len(plugins))
 	for _, p := range plugins {
+		loaded[p.Name] = true
 		if p.Gate == nil || p.Gate.Type != plugin.GateCooldown {
 			continue
 		}
@@ -714,6 +718,11 @@ func readPluginCadences(townRoot string, readDir func(string) ([]os.DirEntry, er
 			}
 		}
 		out[p.Name] = pluginCadence{duration: d + timeout}
+	}
+	for _, f := range failed {
+		if name := filepath.Base(f.Dir); !loaded[name] {
+			out[name] = pluginCadence{err: f.Err}
+		}
 	}
 	return out, problems
 }

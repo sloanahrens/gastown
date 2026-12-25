@@ -48,6 +48,13 @@ type DirError struct {
 	Err error
 }
 
+// LoadError is a plugin directory whose plugin.md the scanner could not load,
+// with the error that stopped it.
+type LoadError struct {
+	Dir string
+	Err error
+}
+
 // DiscoverAll scans all plugin locations and returns discovered plugins.
 // Town-level plugins are scanned first, then rig-level plugins.
 // Plugins are deduplicated by name (rig-level overrides town-level).
@@ -55,7 +62,7 @@ func (s *Scanner) DiscoverAll() ([]*Plugin, error) {
 	pluginMap := make(map[string]*Plugin)
 
 	// Scan town-level plugins first
-	townPlugins, err := s.scanTownPlugins()
+	townPlugins, _, err := s.scanTownPlugins()
 	if err != nil {
 		return nil, fmt.Errorf("scanning town plugins: %w", err)
 	}
@@ -65,7 +72,7 @@ func (s *Scanner) DiscoverAll() ([]*Plugin, error) {
 
 	// Scan rig-level plugins (override town-level by name)
 	for _, rigName := range s.rigNames {
-		rigPlugins, err := s.scanRigPlugins(rigName)
+		rigPlugins, _, err := s.scanRigPlugins(rigName)
 		if err != nil {
 			// Log warning but continue with other rigs
 			fmt.Fprintf(os.Stderr, "Warning: scanning plugins for rig %q: %v\n", rigName, err)
@@ -87,25 +94,29 @@ func (s *Scanner) DiscoverAll() ([]*Plugin, error) {
 
 // DiscoverAllWithErrors scans every plugin location like DiscoverAll and
 // returns the discovered plugins, deduplicated by name with rig-level
-// overriding town-level, plus each plugins directory it could not list with
-// the error that stopped it. A broken plugin.md is still warned and skipped.
-func (s *Scanner) DiscoverAllWithErrors() ([]*Plugin, []DirError) {
+// overriding town-level, plus each plugins directory it could not list and
+// each plugin.md it could not load, with the error that stopped each. A broken
+// plugin.md is still warned and skipped.
+func (s *Scanner) DiscoverAllWithErrors() ([]*Plugin, []DirError, []LoadError) {
 	pluginMap := make(map[string]*Plugin)
 	var unlisted []DirError
+	var failed []LoadError
 
-	townPlugins, err := s.scanTownPlugins()
+	townPlugins, townFailed, err := s.scanTownPlugins()
 	if err != nil {
 		unlisted = append(unlisted, DirError{Dir: filepath.Join(s.townRoot, "plugins"), Err: err})
 	}
+	failed = append(failed, townFailed...)
 	for _, p := range townPlugins {
 		pluginMap[p.Name] = p
 	}
 	for _, rigName := range s.rigNames {
-		rigPlugins, rigErr := s.scanRigPlugins(rigName)
+		rigPlugins, rigFailed, rigErr := s.scanRigPlugins(rigName)
 		if rigErr != nil {
 			unlisted = append(unlisted, DirError{Dir: filepath.Join(s.townRoot, rigName, "plugins"), Err: rigErr})
 			continue
 		}
+		failed = append(failed, rigFailed...)
 		for _, p := range rigPlugins {
 			pluginMap[p.Name] = p
 		}
@@ -114,42 +125,43 @@ func (s *Scanner) DiscoverAllWithErrors() ([]*Plugin, []DirError) {
 	for _, p := range pluginMap {
 		plugins = append(plugins, p)
 	}
-	return plugins, unlisted
+	return plugins, unlisted, failed
 }
 
 // scanTownPlugins scans the town-level plugins directory.
-func (s *Scanner) scanTownPlugins() ([]*Plugin, error) {
+func (s *Scanner) scanTownPlugins() ([]*Plugin, []LoadError, error) {
 	pluginsDir := filepath.Join(s.townRoot, "plugins")
 	return s.scanDirectory(pluginsDir, LocationTown, "")
 }
 
 // scanRigPlugins scans a rig's plugins directory.
-func (s *Scanner) scanRigPlugins(rigName string) ([]*Plugin, error) {
+func (s *Scanner) scanRigPlugins(rigName string) ([]*Plugin, []LoadError, error) {
 	pluginsDir := filepath.Join(s.townRoot, rigName, "plugins")
 	return s.scanDirectory(pluginsDir, LocationRig, rigName)
 }
 
 // scanDirectory scans a plugins directory for plugin definitions.
-func (s *Scanner) scanDirectory(dir string, location Location, rigName string) ([]*Plugin, error) {
+func (s *Scanner) scanDirectory(dir string, location Location, rigName string) ([]*Plugin, []LoadError, error) {
 	// Check if directory exists
 	info, err := os.Stat(dir)
 	if os.IsNotExist(err) {
-		return nil, nil // No plugins directory is fine
+		return nil, nil, nil // No plugins directory is fine
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !info.IsDir() {
-		return nil, nil
+		return nil, nil, nil
 	}
 
 	// List plugin directories
 	entries, err := s.listDir(dir)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	var plugins []*Plugin
+	var failed []LoadError
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
@@ -163,6 +175,7 @@ func (s *Scanner) scanDirectory(dir string, location Location, rigName string) (
 		if err != nil {
 			// Log warning but continue with other plugins
 			fmt.Fprintf(os.Stderr, "Warning: loading plugin %q: %v\n", entry.Name(), err)
+			failed = append(failed, LoadError{Dir: pluginDir, Err: err})
 			continue
 		}
 		if plugin != nil {
@@ -170,7 +183,7 @@ func (s *Scanner) scanDirectory(dir string, location Location, rigName string) (
 		}
 	}
 
-	return plugins, nil
+	return plugins, failed, nil
 }
 
 // loadPlugin loads a plugin from its directory.

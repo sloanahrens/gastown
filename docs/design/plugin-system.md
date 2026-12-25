@@ -100,6 +100,14 @@ Manual-gate plugins are never auto-run; run them with `gt plugin run`.
 
 The old top-level `agent` key (per-plugin agent preset) is ignored.
 
+### Job List Rows
+
+`gt jobs` reads a cooldown plugin's gate `duration` as its overdue cadence: that
+duration plus the script timeout (`[execution] timeout`, or 10m when unset). A
+definition that cannot be read — a `plugin.md` the scanner could not load — is
+a failed row (state `unknown`, outcome `failed`, load error in `Job.error`),
+never `no_cadence`, and every other row is unchanged.
+
 ### State Tracking: Wisps on the Ledger
 
 Each plugin run creates a wisp:
