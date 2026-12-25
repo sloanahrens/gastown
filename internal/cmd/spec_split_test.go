@@ -1086,12 +1086,12 @@ func TestSpecSplitApplyRefusesABadDependentsPath(t *testing.T) {
 // command, so the dry run is what a user runs.
 func TestSpecSplitIsRegisteredUnderSpec(t *testing.T) {
 	t.Parallel()
-	cmd, _, err := rootCmd.Find([]string{"spec", "split"})
-	if err != nil {
-		t.Fatalf("Find(spec split) error = %v", err)
+	cmd := lookupCommand(rootCmd, []string{"spec", "split"})
+	if cmd == nil {
+		t.Fatal("lookupCommand(spec split) = nil, want split under spec")
 	}
 	if cmd.Name() != "split" || cmd.Parent() == nil || cmd.Parent().Name() != "spec" {
-		t.Errorf("Find(spec split) = %q under %v, want split under spec", cmd.Name(), cmd.Parent())
+		t.Errorf("lookupCommand(spec split) = %q under %v, want split under spec", cmd.Name(), cmd.Parent())
 	}
 	if cmd.Flags().Lookup("apply") == nil {
 		t.Error("gt spec split has no --apply flag")

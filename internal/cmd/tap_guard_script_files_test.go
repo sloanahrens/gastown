@@ -318,9 +318,12 @@ func TestScriptFileGuardCrewSession(t *testing.T) {
 // config registration: removing either fails here (gt-b43ra).
 func TestScriptFileGuardIsRegistered(t *testing.T) {
 	t.Parallel()
-	c, _, err := rootCmd.Find([]string{"tap", "guard", "script-files"})
-	if err != nil || c == nil || c.Name() != "script-files" {
-		t.Fatalf("gt tap guard script-files is not registered: %v", err)
+	c := lookupCommand(rootCmd, []string{"tap", "guard", "script-files"})
+	if c == nil {
+		t.Fatal("gt tap guard script-files is not registered: lookupCommand returned nil")
+	}
+	if c.Name() != "script-files" {
+		t.Fatalf("gt tap guard script-files is registered as %q, want script-files", c.Name())
 	}
 	for role, cfg := range hooks.DefaultOverrides() {
 		if role != "polecats" && role != "crew" {
