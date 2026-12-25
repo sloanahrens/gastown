@@ -259,8 +259,9 @@ func archiveFile(t *testing.T, data []byte, name string) (string, bool) {
 }
 
 // TestExportBackupKeepsTheCleanLinesOfAFlaggedJSONL: a flagged .jsonl file is written
-// without its flagged line, keeping the clean lines. The file is listed with the lines
-// left out and counts in Files and Bytes, not in Skipped[SkipSecret].
+// with each dropped line replaced by a marker naming its 1-based number and rule class,
+// so the line count is unchanged and the clean lines stay. The file is listed with the
+// lines left out and counts in Files and Bytes, markers included, not in Skipped[SkipSecret].
 func TestExportBackupKeepsTheCleanLinesOfAFlaggedJSONL(t *testing.T) {
 	t.Parallel()
 	clean1 := `{"theme":"dark"}` + "\n"
@@ -273,7 +274,7 @@ func TestExportBackupKeepsTheCleanLinesOfAFlaggedJSONL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Export: %v", err)
 	}
-	want := clean1 + clean2
+	want := clean1 + `{"backup_omitted_line":2,"rules":"value:shape"}` + "\n" + clean2
 	if got, ok := archiveFile(t, stream.Bytes(), "settings/ledger.jsonl"); !ok || got != want {
 		t.Errorf("archived ledger.jsonl = %q (present %v), want %q", got, ok, want)
 	}
@@ -289,8 +290,8 @@ func TestExportBackupKeepsTheCleanLinesOfAFlaggedJSONL(t *testing.T) {
 }
 
 // TestExportBackupDropsALineWithATokenKey: a token-shaped object key is found only when
-// the line is scanned as text, so the line is left out. The file is flagged by its
-// value line, so it is judged line by line.
+// the line is scanned as text, so the line is replaced by a marker. The file is flagged
+// by its value line, so both flagged lines get a marker and it is judged line by line.
 func TestExportBackupDropsALineWithATokenKey(t *testing.T) {
 	t.Parallel()
 	clean := `{"theme":"dark"}` + "\n"
@@ -302,16 +303,45 @@ func TestExportBackupDropsALineWithATokenKey(t *testing.T) {
 	if _, err := Export(&stream, town, omittedManifest(t), ExportOptions{Backup: true}); err != nil {
 		t.Fatalf("Export: %v", err)
 	}
-	if got, ok := archiveFile(t, stream.Bytes(), "settings/ledger.jsonl"); !ok || got != clean {
-		t.Errorf("archived ledger.jsonl = %q (present %v), want %q", got, ok, clean)
+	want := clean + `{"backup_omitted_line":2,"rules":"value:shape"}` + "\n" +
+		`{"backup_omitted_line":3,"rules":"value:shape"}` + "\n"
+	if got, ok := archiveFile(t, stream.Bytes(), "settings/ledger.jsonl"); !ok || got != want {
+		t.Errorf("archived ledger.jsonl = %q (present %v), want %q", got, ok, want)
 	}
 	if bytes.Contains(stream.Bytes(), []byte(omittedToken)) {
 		t.Error("the archive holds the token key")
 	}
 }
 
+// TestExportBackupMarkerOmitsLineKeys: a marker names the rule class only, so no
+// token-shaped or credential-named key from the line reaches the archive.
+func TestExportBackupMarkerOmitsLineKeys(t *testing.T) {
+	t.Parallel()
+	clean := `{"theme":"dark"}` + "\n"
+	for _, c := range []struct{ name, line, class, hide string }{
+		{"token key", `{"` + omittedToken + `":"x"}` + "\n", "value:shape", omittedToken},
+		{"credential json key", `{"api_key":"hunter2"}` + "\n", "json", "api_key"},
+		{"credential yaml key", "api_key: hunter2\n", "yaml", "api_key"},
+		{"credential env name", "API_KEY=hunter2\n", "env", "API_KEY"},
+		{"credential toml key", "api_key = hunter2\n", "toml", "api_key"},
+	} {
+		town := ledgerTown(t, "settings/ledger.jsonl", clean+c.line+clean)
+		var stream bytes.Buffer
+		if _, err := Export(&stream, town, omittedManifest(t), ExportOptions{Backup: true}); err != nil {
+			t.Fatalf("%s: Export: %v", c.name, err)
+		}
+		want := clean + `{"backup_omitted_line":2,"rules":"` + c.class + `"}` + "\n" + clean
+		if got, ok := archiveFile(t, stream.Bytes(), "settings/ledger.jsonl"); !ok || got != want {
+			t.Errorf("%s: archived ledger.jsonl = %q (present %v), want %q", c.name, got, ok, want)
+		}
+		if bytes.Contains(stream.Bytes(), []byte(c.hide)) {
+			t.Errorf("%s: the archive holds %q from the dropped line", c.name, c.hide)
+		}
+	}
+}
+
 // TestExportBackupOmitsAJSONLWithNoCleanLine: a .jsonl file whose every line is flagged
-// is omitted whole, as before the marker, with the whole file's reason.
+// is omitted whole, markers and all, with the whole file's reason.
 func TestExportBackupOmitsAJSONLWithNoCleanLine(t *testing.T) {
 	t.Parallel()
 	token := `{"note":"` + omittedToken + `"}` + "\n"
