@@ -107,8 +107,9 @@ func TestOverrunSaveRefusesASandboxSeatItDidNotRead(t *testing.T) {
 
 // TestOverrunStopResumesAfterItsSandboxIsGone: a resumed stop whose save is
 // recorded and whose openshell seat has no sandbox record skips the late check
-// and pushes. A record present, a failed read or lookup, an empty sandbox name
-// and a record the scan found keep the check.
+// and pushes, on a listed rig and on an unlisted one no record names. A record
+// present, a failed read or lookup, a session name that is not a sandbox name,
+// a record the scan found and a host seat keep the check.
 func TestOverrunStopResumesAfterItsSandboxIsGone(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -118,6 +119,7 @@ func TestOverrunStopResumesAfterItsSandboxIsGone(t *testing.T) {
 		record   bool
 		settings string
 		readErr  bool
+		host     bool // the seat records a host agent, so it is not an openshell seat
 		wantSkip bool
 	}{
 		{name: "sandbox record gone", settings: staleHookSettings, wantSkip: true},
@@ -125,8 +127,9 @@ func TestOverrunStopResumesAfterItsSandboxIsGone(t *testing.T) {
 		{name: "record read fails", settings: staleHookSettings, readErr: true},
 		{name: "seat lookup fails", settings: "{"},
 		{name: "listed rig, session name not a sandbox name", settings: staleHookSettings, prefix: "bad prefix"},
-		{name: "unlisted rig, no record", settings: staleHookSettings, unlisted: true},
+		{name: "unlisted rig, no record", settings: staleHookSettings, unlisted: true, wantSkip: true},
 		{name: "unlisted rig, record found by the scan", settings: staleHookSettings, unlisted: true, record: true},
+		{name: "host seat, no record", settings: staleHookSettings, host: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -144,7 +147,11 @@ func TestOverrunStopResumesAfterItsSandboxIsGone(t *testing.T) {
 			}
 			w.d.prefixRegistryFn = func() *session.PrefixRegistry { return reg }
 			writeTownFile(t, w.d.config.TownRoot, "settings/config.json", tc.settings)
-			seatrecord.Write(t, w.d.config.TownRoot, stopSeat.Rig, stopSeat.Polecat, seatrecord.Fields{Agent: "deepseek-flash-sandbox"})
+			agent := "deepseek-flash-sandbox"
+			if tc.host {
+				agent = "deepseek-flash"
+			}
+			seatrecord.Write(t, w.d.config.TownRoot, stopSeat.Rig, stopSeat.Polecat, seatrecord.Fields{Agent: agent})
 			if tc.record {
 				seedStopSandboxRecord(t, w.d)
 			}
@@ -184,6 +191,12 @@ func TestOverrunStopResumesAfterItsSandboxIsGone(t *testing.T) {
 				}
 				if !strings.Contains(w.log.String(), "the state after the save was NOT read") {
 					t.Errorf("log lacks the NOT read clause:\n%s", w.log.String())
+				}
+				return
+			}
+			if tc.host {
+				if saves != 1 || !pushed {
+					t.Errorf("saveWork called %d times, pushed %v, calls %q; want the host seat's late check to save once and go on to the push", saves, pushed, f.calls)
 				}
 				return
 			}
