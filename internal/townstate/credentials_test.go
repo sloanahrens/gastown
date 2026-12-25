@@ -66,6 +66,12 @@ func TestFindCredentials(t *testing.T) {
 		{"free text holds a token-shaped word", `{"note":"use sk-abcdefghijklmnopqrst for the build"}`, []string{"value:shape"}},
 		{"token-shaped words in a string and an array, one finding each", `{"a":"ghp_abcdefghijklmnopqr and AKIAABCDEFGHIJKLMNOP","list":["sk-abcdefghijklmnopqrst"]}`, []string{"value:shape", "value:shape", "value:shape"}},
 		{"top-level string holding a token-shaped word", `"sk-abcdefghijklmnopqrst"`, []string{"value:shape"}},
+		// An object key is judged by shape as a value is (gt-eksa5j).
+		{"a token as a top-level object key", `{"` + token + `":"x"}`, []string{"value:shape"}},
+		{"a token as a nested object key", `{"a":{"` + token + `":"x"}}`, []string{"value:shape"}},
+		{"a token inside a longer object key", `{"note ` + token + ` later":"x"}`, []string{"value:shape"}},
+		{"a token as an object key in the second line of a JSON stream", `{"theme":"dark"}` + "\n" + `{"` + token + `":"x"}` + "\n", []string{"value:shape"}},
+		{"a credential key with an empty object value stays clean", `{"api_key":{}}`, nil},
 		{"a sentence with no token-shaped word is not found", `{"note":"the build ran for twenty minutes without any error"}`, nil},
 		{"a URL is not found", `{"docs":"https://example.com/guide/getting-started"}`, nil},
 		{"a short prefix is not a token", `{"note":"sk-abc"}`, nil},

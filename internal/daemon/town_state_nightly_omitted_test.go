@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/townbackup"
 	"github.com/steveyegge/gastown/internal/townstate"
@@ -251,6 +252,34 @@ func TestTownStateNightlyOmittedConfigAlertsThenClears(t *testing.T) {
 	}
 	if got := len(rec.Escalations()); got != 1 {
 		t.Errorf("escalations = %d after the clean night, want the first night's one only", got)
+	}
+}
+
+// TestTownStateNightlyOmittedConfigKeyRaisesTheAlert: a town config whose only token
+// is an object key is omitted, so the night raises the config-omitted alert, its record
+// lists the file with rules value:shape, and the attention items over that record give
+// one item naming the file (gt-eksa5j).
+func TestTownStateNightlyOmittedConfigKeyRaisesTheAlert(t *testing.T) {
+	t.Parallel()
+	town := nightlyTestTown(t)
+	writeTownFile(t, town, townStateConfigName, `{"`+omittedNightlyToken+`":"x"}`)
+	root := t.TempDir()
+	var logs strings.Builder
+	d, rec := nightlyOmittedDaemon(t, town, &logs)
+
+	if err := d.maintenanceTownStateBackup(root, nightlyTestNow()); err != nil {
+		t.Fatalf("maintenanceTownStateBackup = %v, want the night to commit", err)
+	}
+	if raised := rec.Escalations(); len(raised) != 1 || raised[0].Escalation.Fingerprint != alertKeyTownStateConfigOmitted {
+		t.Fatalf("escalations = %+v, want one config-omitted alert", raised)
+	}
+	omitted := readOmittedRecord(t, town)
+	if len(omitted.Files) != 1 || omitted.Files[0].Name != townStateConfigName || omitted.Files[0].Rules != "value:shape" {
+		t.Fatalf("record files = %+v, want %s with rules value:shape", omitted.Files, townStateConfigName)
+	}
+	items := attention.TownStateOmittedItems(omitted.Files)
+	if len(items) != 1 || !strings.Contains(items[0].Summary, townStateConfigName) {
+		t.Errorf("attention items = %+v, want one item naming %s", items, townStateConfigName)
 	}
 }
 
