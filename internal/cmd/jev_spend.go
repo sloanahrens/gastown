@@ -63,8 +63,8 @@ ledger stores tokens and never dollars. A missing ledger prints zeros; a line
 that does not parse is skipped and counted in lines_skipped.
 
 The first line names the copy the numbers came from: the newest write among the
-enabled batteries' logs and the ledger. It warns when that write is older than a
-live copy may be, or when the copy cannot be read; the numbers are printed either way.
+enabled batteries' logs and the ledger. It warns when no file of the copy has been
+written or the copy cannot be read; the numbers are printed either way.
 
 --json prints {calls, input_tokens, output_tokens, usd, lines_skipped,
 by_caller, periods, copy_newest_write, copy_stale, copy_warning}, where by_caller
