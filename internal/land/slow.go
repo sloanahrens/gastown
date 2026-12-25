@@ -45,6 +45,10 @@ type SlowAlarm struct {
 	// passed, until the stage ends. No evidence file or escalation is filed
 	// while the run is queued. Nil escalates every slow ci stage.
 	Queued func(beadID, runner string, since time.Time)
+	// Unqueued, when set, is called once for a stage Queued was called for,
+	// when that stage ends or goes on to escalate. It runs outside the stage's
+	// lock, so it may make a network call.
+	Unqueued func(beadID string)
 	// EvidenceDir is the directory a landing's evidence file goes in; nil or
 	// "" means no file.
 	EvidenceDir func(ctx context.Context, dir string) string
@@ -60,6 +64,14 @@ type slowSnapshot struct {
 	PIDs []int
 	// Text is the evidence file's body.
 	Text string
+}
+
+// slowStage is the queue state of one watched stage. mu orders Queued against
+// the watch's end and is held across Queued, so Queued must not make a network
+// call.
+type slowStage struct {
+	mu            sync.Mutex
+	ended, queued bool // queued: Queued was called and Unqueued is still owed
 }
 
 func (s *SlowAlarm) clock() clockwork.Clock {
@@ -88,10 +100,11 @@ func (s *SlowAlarm) watch(ctx context.Context, l *Lander, w Work, dir, stage, sh
 	start := clk.Now()
 	timer := clk.NewTimer(s.After)
 	done := make(chan struct{})
+	st := &slowStage{}
 	go func() {
 		select {
 		case <-timer.Chan():
-			s.raise(ctx, l, w, dir, stage, sha, start, pids.list(), done)
+			s.raise(ctx, l, w, dir, stage, sha, start, pids.list(), done, st)
 		case <-done:
 		case <-ctx.Done():
 		}
@@ -101,7 +114,34 @@ func (s *SlowAlarm) watch(ctx context.Context, l *Lander, w Work, dir, stage, sh
 		once.Do(func() {
 			timer.Stop()
 			close(done)
+			s.unqueue(st, w.BeadID, true)
 		})
+	}
+}
+
+// queue calls Queued unless the watch has ended. mu is held across the call,
+// so the end func cannot return while Queued runs.
+func (s *SlowAlarm) queue(st *slowStage, beadID, runner string, since time.Time) bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.ended {
+		return false
+	}
+	st.queued = true
+	s.Queued(beadID, runner, since)
+	return true
+}
+
+// unqueue calls Unqueued once if Queued was called for the stage. With end set
+// it also marks the watch over, so no Queued call follows. mu is released
+// before Unqueued runs.
+func (s *SlowAlarm) unqueue(st *slowStage, beadID string, end bool) {
+	st.mu.Lock()
+	owed := st.queued
+	st.queued, st.ended = false, st.ended || end
+	st.mu.Unlock()
+	if owed && s.Unqueued != nil {
+		s.Unqueued(beadID)
 	}
 }
 
@@ -149,8 +189,9 @@ func (s *SlowAlarm) awaitLook(ctx context.Context, done <-chan struct{}, delay t
 // raise files the alarm for a stage of w that started at start. sha is the
 // commit the stage gates, read only for the queued check on the ci stage. A
 // queued ci stage is looked at again after each delay until done closes or ctx
-// ends, and files nothing while it is queued.
-func (s *SlowAlarm) raise(ctx context.Context, l *Lander, w Work, dir, stage, sha string, start time.Time, roots []int, done <-chan struct{}) {
+// ends, and files nothing while it is queued. st carries the stage's queue
+// state to Unqueued, which an escalation calls before it files.
+func (s *SlowAlarm) raise(ctx context.Context, l *Lander, w Work, dir, stage, sha string, start time.Time, roots []int, done <-chan struct{}, st *slowStage) {
 	elapsed := s.clock().Since(start).Round(time.Second)
 	l.logf("%s: SLOW %s %s", w.BeadID, stage, elapsed)
 	defer func() {
@@ -164,8 +205,7 @@ func (s *SlowAlarm) raise(ctx context.Context, l *Lander, w Work, dir, stage, sh
 			if !queued {
 				break
 			}
-			s.Queued(w.BeadID, runner, start)
-			if !s.awaitLook(ctx, done, delay) {
+			if !s.queue(st, w.BeadID, runner, start) || !s.awaitLook(ctx, done, delay) {
 				return
 			}
 		}
@@ -180,6 +220,7 @@ func (s *SlowAlarm) raise(ctx context.Context, l *Lander, w Work, dir, stage, sh
 	}
 	snap := snapshotProcesses(cctx, roots, run)
 	path, werr := s.writeEvidence(ctx, dir, stage, w, elapsed, snap)
+	s.unqueue(st, w.BeadID, false)
 	if s.Escalate == nil {
 		return
 	}
