@@ -268,7 +268,10 @@ func validateCommand(name string, e *Execution) error {
 	if e.Binary != "" {
 		return fmt.Errorf("plugin %q: [execution] command cannot be combined with binary", name)
 	}
-	if len(e.Command) == 0 || e.Command[0] == "" {
+	if len(e.Command) == 0 {
+		return fmt.Errorf("plugin %q: [execution] command names no program", name)
+	}
+	if e.Command[0] == "" {
 		return fmt.Errorf("plugin %q: [execution] command has an empty first element", name)
 	}
 	if strings.ContainsAny(e.Command[0], `/\`) {

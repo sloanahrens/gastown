@@ -890,6 +890,11 @@ func TestPluginCommandParse(t *testing.T) {
 			wantErr:   "cannot be combined with binary",
 		},
 		{
+			name:      "empty command list",
+			execution: "type = \"script\"\ncommand = []\n",
+			wantErr:   "names no program",
+		},
+		{
 			name:      "empty first element",
 			execution: "type = \"script\"\ncommand = [\"\", \"stale\"]\n",
 			wantErr:   "empty first element",
