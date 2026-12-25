@@ -38,6 +38,7 @@ type ActionRunJob struct {
 	Name   string   `json:"name"`
 	Status string   `json:"status"`
 	Needs  []string `json:"needs,omitempty"`
+	RunsOn []string `json:"runs_on"`
 }
 
 // RunList is a page of workflow runs.

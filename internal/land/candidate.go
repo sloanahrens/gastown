@@ -756,6 +756,38 @@ func (g *CandidateGate) runFor(parent context.Context, sha string) (forgejo.Acti
 	return forgejo.ActionRun{}, fmt.Errorf("no workflow run tested %s", shortSHA(sha))
 }
 
+// CandidateRun is what the candidate gate read about the run for a commit: its
+// status, when a runner started it (zero while it waits), and the runner label
+// its first job asks for.
+type CandidateRun struct {
+	Status  string
+	Started time.Time
+	Runner  string
+}
+
+// CandidateRun reads the run for sha: its status, its Started time (zero when
+// unset or unparsable) and the first runs_on label of its first job. A failed
+// job read or a missing or empty label leaves Runner "unknown" and is no
+// error; a failed run read is the error.
+func (g *CandidateGate) CandidateRun(parent context.Context, sha string) (CandidateRun, error) {
+	run, err := g.runFor(parent, sha)
+	if err != nil {
+		return CandidateRun{}, err
+	}
+	out := CandidateRun{Status: run.Status, Runner: candidateRunUnknown}
+	if started, err := time.Parse(time.RFC3339, run.Started); err == nil {
+		out.Started = started
+	}
+	ctx, cancel := context.WithTimeout(parent, g.callTimeout())
+	defer cancel()
+	jobs, err := g.Client.ListRunJobs(ctx, g.Owner, g.RepoName, run.ID)
+	if err != nil || len(jobs) == 0 || len(jobs[0].RunsOn) == 0 || jobs[0].RunsOn[0] == "" {
+		return out, nil
+	}
+	out.Runner = jobs[0].RunsOn[0]
+	return out, nil
+}
+
 // jobLog reads the gate job's log in run, bounded at candidateFullLogBytes: the
 // whole log the gate keeps for a rejection, and the source of the rework note's
 // excerpt. It also returns whether the read reached the log's start (the server
