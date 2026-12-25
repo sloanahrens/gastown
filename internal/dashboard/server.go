@@ -1,9 +1,11 @@
 package dashboard
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"log"
 	"net"
 	"net/http"
 	"strings"
@@ -32,8 +34,7 @@ func (h *Hub) Handler() http.Handler {
 	// Any loopback GET starts the pollers, not only an open page, so a script that
 	// polls this often costs the same poll work as a page left open.
 	mux.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(h.answerState(r.Context(), r.URL.Query().Get("wait") == "health"))
+		writeJSON(w, h.answerState(r.Context(), r.URL.Query().Get("wait") == "health"))
 	})
 	mux.HandleFunc("/api/bead", h.serveBead)
 	mux.HandleFunc("/api/birds", h.serveBirds)
@@ -140,6 +141,20 @@ func (h *Hub) serveBead(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bead unavailable", http.StatusBadGateway)
 		return
 	}
+	writeJSON(w, d)
+}
+
+// writeJSON answers v as one JSON document with a trailing newline. It encodes
+// into a buffer before it writes, so a value json cannot encode answers 500 and
+// never an empty 200. A write error means the client has gone, so it is not
+// reported to the caller.
+func writeJSON(w http.ResponseWriter, v any) {
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(v); err != nil {
+		log.Printf("dashboard: encoding JSON answer: %v", err)
+		http.Error(w, "answer could not be encoded", http.StatusInternalServerError)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(d)
+	_, _ = w.Write(buf.Bytes())
 }
