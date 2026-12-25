@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-const allowedBuildTags = " integration unix linux darwin windows race fixturecount "
+const allowedBuildTags = " integration unix linux darwin windows race "
 
 func TestTestFilesUseKnownBuildTags(t *testing.T) {
 	t.Parallel()
