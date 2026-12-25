@@ -16,6 +16,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/hmsync"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/plugin"
@@ -783,6 +784,55 @@ func TestStartScriptPlugin_HMSyncRunChecksHealth(t *testing.T) {
 			}
 			if !slices.Equal(raised, tt.raised) {
 				t.Errorf("raised %v, want %v", raised, tt.raised)
+			}
+		})
+	}
+}
+
+// TestPluginLastRun pins gt-s5sly2: a script plugin run that finishes with a
+// result records its completion time under the plugin's name in
+// patrol_last_run.json; an aborted or deferred run leaves no entry.
+func TestPluginLastRun(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 25, 14, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name          string
+		reply         cliReply
+		aborted       bool
+		allowDeferred bool
+		recorded      bool
+	}{
+		{"PluginLastRun success", cliReply{stdout: "did the work\n"}, false, false, true},
+		{"PluginLastRun skipped", cliReply{stdout: scriptSkippedMarker + "\n"}, false, false, true},
+		{"PluginLastRun failure", cliReply{stderr: "boom\n", code: 7}, false, false, true},
+		{"PluginLastRun aborted", cliReply{startErr: errors.New("signal: killed")}, true, false, false},
+		{"PluginLastRun deferred", cliReply{code: scriptExitDeferred}, false, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			bash := scriptBash(tc.reply)
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&lockedBuffer{}, "", 0),
+				ctx: context.Background(), execCmd: bash.run, notifier: notifyfake.New(),
+				clock: clockwork.NewFakeClockAt(now)}
+			if tc.aborted {
+				ctx, cancel := context.WithCancel(context.Background())
+				cancel()
+				d.ctx = ctx
+			}
+			p := scriptPlugin(t, "job-run", "exit 0\n")
+			p.Execution.AllowDeferredExit = tc.allowDeferred
+			d.startScriptPlugin(p, &fakeRecorder{})
+			d.scripts.wait()
+			runs, err := ReadPatrolLastRuns(d.config.TownRoot)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("ReadPatrolLastRuns: %v", err)
+			}
+			got, ok := runs["job-run"]
+			if tc.recorded && (!ok || !got.Equal(now)) {
+				t.Errorf("last run = %v (present %v), want %v", got, ok, now)
+			}
+			if !tc.recorded && ok {
+				t.Errorf("recorded a last run at %v; the run produced no result", got)
 			}
 		})
 	}

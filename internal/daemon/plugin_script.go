@@ -388,6 +388,10 @@ type scriptRunHooks struct {
 	// census is called once for every finished run, whatever its outcome;
 	// nil when the daemon records no census.
 	census func(plugin string)
+	// lastRun records the run's completion time in patrol_last_run.json; nil
+	// when the daemon records none. Only a run that produced a result calls
+	// it: aborted and deferred runs return before it.
+	lastRun func(name string)
 }
 
 // completeScriptRun records the result and, on failure, escalates it with
@@ -433,6 +437,9 @@ func completeScriptRun(p *plugin.Plugin, res scriptResult, h scriptRunHooks) {
 		Body:       body,
 	}); err != nil {
 		h.logf("Handler: failed to record script run for plugin %s: %v", p.Name, err)
+	}
+	if h.lastRun != nil {
+		h.lastRun(p.Name)
 	}
 	if res.ok() {
 		if res.skipped() {
@@ -485,6 +492,9 @@ func (d *Daemon) startScriptPlugin(p *plugin.Plugin, recorder runRecorder) {
 			onSuccess: d.clearPluginFailure,
 			logf:      d.logger.Printf,
 			census:    d.pluginCensusHook(townRoot),
+			lastRun: func(name string) {
+				d.recordPatrolRun(&patrolLastRunMemory{}, name, d.clk().Now())
+			},
 		})
 		if p.Name == cloudCheckPlugin {
 			d.checkCloudDSN()
