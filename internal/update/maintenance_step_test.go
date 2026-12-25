@@ -10,16 +10,15 @@ import (
 
 // stepSeams is a fixed MaintenanceSeams that records the calls the step made.
 type stepSeams struct {
-	live, due, running              bool
-	dueErr, startErr                error
-	dueCalls, startCalls, waitCalls int
+	live, due, running   bool
+	dueErr, startErr     error
+	dueCalls, startCalls int
 }
 
 func (s *stepSeams) Live() bool                        { return s.live }
 func (s *stepSeams) Due(context.Context) (bool, error) { s.dueCalls++; return s.due, s.dueErr }
 func (s *stepSeams) Start(context.Context) error       { s.startCalls++; return s.startErr }
 func (s *stepSeams) Running() bool                     { return s.running }
-func (s *stepSeams) Wait(context.Context)              { s.waitCalls++ }
 func (s *stepSeams) Now() time.Time                    { return time.Time{} }
 
 func TestMaintenanceStep(t *testing.T) {
@@ -61,8 +60,8 @@ func TestMaintenanceStep(t *testing.T) {
 			if tt.wantDetail != "" && !strings.Contains(got.Detail, tt.wantDetail) {
 				t.Errorf("Detail = %q, want it to hold %q", got.Detail, tt.wantDetail)
 			}
-			if f.dueCalls != tt.wantDue || f.startCalls != tt.wantStart || f.waitCalls != 0 {
-				t.Errorf("due, start, wait calls = %d, %d, %d, want %d, %d, 0", f.dueCalls, f.startCalls, f.waitCalls, tt.wantDue, tt.wantStart)
+			if f.dueCalls != tt.wantDue || f.startCalls != tt.wantStart {
+				t.Errorf("due, start calls = %d, %d, want %d, %d", f.dueCalls, f.startCalls, tt.wantDue, tt.wantStart)
 			}
 		})
 	}
@@ -72,7 +71,7 @@ func TestMaintenanceStepStartsOnce(t *testing.T) {
 	t.Parallel()
 	f := &stepSeams{live: true, due: true}
 	MaintenanceStep(context.Background(), f, true)
-	if f.dueCalls != 0 || f.startCalls != 0 || f.waitCalls != 0 {
-		t.Errorf("due, start, wait calls = %d, %d, %d, want 0, 0, 0", f.dueCalls, f.startCalls, f.waitCalls)
+	if f.dueCalls != 0 || f.startCalls != 0 {
+		t.Errorf("due, start calls = %d, %d, want 0, 0", f.dueCalls, f.startCalls)
 	}
 }
