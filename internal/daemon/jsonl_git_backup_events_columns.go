@@ -58,7 +58,7 @@ func (d *Daemon) eventsColumnsGuard(db, dataDir string, budget time.Duration, ex
 			Name *string `json:"name"`
 		}
 		if err := json.Unmarshal([]byte(line), &row); err != nil || row.Name == nil {
-			return fmt.Errorf("%s: a column row has no name", db)
+			return fmt.Errorf("%s: a column row is not JSON with a name", db)
 		}
 		seen[*row.Name] = true
 		if !slices.Contains(eventsCutColumns, *row.Name) {

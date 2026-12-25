@@ -35,7 +35,7 @@ func TestEventsColumnsGuard(t *testing.T) {
 	known := []string{"old_value", "id", "issue_id", "event_type", "actor", "created_at", "comment", "new_value"}
 	failed := func(string, beadsql.Query, string, string, time.Duration) (int, error) { return 0, errors.New("boom") }
 	removed := func(_ string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
-		return 0, os.RemoveAll(dir)
+		return 1, os.RemoveAll(dir)
 	}
 	dirShard := func(_ string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
 		return 1, os.Mkdir(filepath.Join(dir, "event_columns.jsonl"), 0755)
@@ -53,8 +53,9 @@ func TestEventsColumnsGuard(t *testing.T) {
 		{name: "a missing column", export: eventsColumnsExport("old_value", "id", "issue_id", "event_type", "actor", "created_at", "new_value"), wantErr: "gt: the events table's columns are not the cut's: not named by the cut [], missing from the table [comment]"},
 		{name: "no rows", export: eventsColumnsExport(), wantErr: "gt: the column read of the events table reported 0 rows and staged 0"},
 		{name: "a failed read", export: failed, wantErr: "gt: reading the columns of the events table: boom"},
-		{name: "more rows reported than staged", export: eventsColumnsFile(2, "{\"name\":\"id\"}\n"), wantErr: "gt: the column read of the events table reported 2 rows and staged 1"},
-		{name: "a row with no name", export: eventsColumnsFile(1, "{}\n"), wantErr: "gt: a column row has no name"},
+		{name: "a row reported and none written", export: eventsColumnsFile(1, ""), wantErr: "gt: the column read of the events table reported 1 rows and staged 0"},
+		{name: "a line that is not JSON", export: eventsColumnsFile(1, "not json\n"), wantErr: "gt: a column row is not JSON with a name"},
+		{name: "a row with no name", export: eventsColumnsFile(1, "{}\n"), wantErr: "gt: a column row is not JSON with a name"},
 		{name: "a staged row that cannot be read", export: dirShard, wantErr: "gt: reading the columns of the events table"},
 		{name: "a stage that cannot be listed", export: removed, wantErr: "gt: reading the columns of the events table"},
 		{name: "a stage that cannot be created", block: true, wantErr: "gt: creating the events columns stage"},
