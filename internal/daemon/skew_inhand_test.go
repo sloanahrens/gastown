@@ -193,3 +193,40 @@ func TestSkewInHandUnreadablePin(t *testing.T) {
 		t.Errorf("skewInHand line = %q, want empty on error", got)
 	}
 }
+
+// TestSkewFirstSighting: the first call sets the flag and returns an error
+// saying the skew has no landed pin and no open refresh bead and escalates if
+// the next check reads the same; the second call returns nil, and after the
+// flag is cleared the next call returns the error again.
+func TestSkewFirstSighting(t *testing.T) {
+	t.Parallel()
+	d := &Daemon{}
+	var unfiled bool
+	err := d.skewFirstSighting(&unfiled)
+	if err == nil {
+		t.Fatal("first skewFirstSighting = nil, want an error")
+	}
+	if !unfiled {
+		t.Error("first skewFirstSighting left unfiled false, want true")
+	}
+	for _, want := range []string{"no landed pin", "no open refresh bead", "escalates if the next check reads the same"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("first skewFirstSighting error = %q, want it to contain %q", err, want)
+		}
+	}
+	if err := d.skewFirstSighting(&unfiled); err != nil {
+		t.Errorf("second skewFirstSighting = %v, want nil", err)
+	}
+	unfiled = false
+	if err := d.skewFirstSighting(&unfiled); err == nil || !unfiled {
+		t.Errorf("after clearing the flag, skewFirstSighting = (%v, unfiled=%v), want the error and the flag set", err, unfiled)
+	}
+}
+
+// TestSkewFirstSightingNilFlag: a nil flag is refused, not dereferenced.
+func TestSkewFirstSightingNilFlag(t *testing.T) {
+	t.Parallel()
+	if err := (&Daemon{}).skewFirstSighting(nil); err == nil {
+		t.Error("skewFirstSighting(nil) = nil, want an error")
+	}
+}
