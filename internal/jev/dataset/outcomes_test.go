@@ -30,9 +30,9 @@ func TestDatasetCarriesTheTwoOutcomeColumns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `row_id,day,hour,dow,model,answer,answer_band,confidence,label,label_rule,label_source,ran_over_twenty,needed_second_round,ref_rig,ref_agent,ans_route
-5de8462c2176,2026-10-18,10,0,m2,0.2,0.2-0.4,,false,fixture-labels,,false,,gastown,crew,no
-2cde2b79325a,2026-10-18,9,0,m1,0.9,0.8-1.0,,true,fixture-labels,overseer,true,false,gastown,polecat,yes
+	want := `row_id,day,hour,dow,model,answer,answer_band,confidence,label,label_rule,label_source,ran_over_twenty,needed_second_round,ans_route
+5de8462c2176,2026-10-18,10,0,m2,0.2,0.2-0.4,,false,fixture-labels,,false,,no
+2cde2b79325a,2026-10-18,9,0,m1,0.9,0.8-1.0,,true,fixture-labels,overseer,true,false,yes
 `
 	if got := writeCSV(t, table); got != want {
 		t.Errorf("CSV = %q, want %q", got, want)
@@ -67,9 +67,9 @@ func TestOtherBatteriesDatasetsAreUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `row_id,day,hour,dow,model,answer,answer_band,confidence,label,label_rule,label_source,ref_rig,ref_agent,ans_route
-5de8462c2176,2026-10-18,10,0,m2,0.2,0.2-0.4,,false,fixture-labels,,gastown,crew,no
-2cde2b79325a,2026-10-18,9,0,m1,0.9,0.8-1.0,,true,fixture-labels,overseer,gastown,polecat,yes
+	want := `row_id,day,hour,dow,model,answer,answer_band,confidence,label,label_rule,label_source,ans_route
+5de8462c2176,2026-10-18,10,0,m2,0.2,0.2-0.4,,false,fixture-labels,,no
+2cde2b79325a,2026-10-18,9,0,m1,0.9,0.8-1.0,,true,fixture-labels,overseer,yes
 `
 	if got := writeCSV(t, table); got != want {
 		t.Errorf("CSV = %q, want %q", got, want)
@@ -114,8 +114,7 @@ func cellOf(t *testing.T, table Table, rowID, column string) string {
 func TestBuildRefusesOutcomeNamedForReservedColumn(t *testing.T) {
 	t.Parallel()
 	for _, name := range []scorecard.Outcome{
-		"row_id", "label", "model", "label_source",
-		"ref_rig", "ref_head", "ans_route",
+		"row_id", "label", "model", "label_source", "ans_route",
 	} {
 		t.Run(string(name), func(t *testing.T) {
 			t.Parallel()
