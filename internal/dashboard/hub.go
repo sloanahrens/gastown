@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -101,6 +102,8 @@ type Hub struct {
 	// pollGate holds one slot per poll that is running, so at most
 	// maxParallelPolls run at once (see runPoll).
 	pollGate chan struct{}
+	// pollers is each poller Run started, by its runPoll name; guarded by mu.
+	pollers map[string]bool
 
 	// costProviders builds the Cost panel's provider rows, in order. Nil is the
 	// default list (BuildCostProviders); a test injects its own list here.
@@ -148,6 +151,7 @@ func NewHub(cfg Config) *Hub {
 		listSent: map[string][]byte{},
 		wake:     make(chan struct{}),
 		pollGate: make(chan struct{}, maxParallelPolls),
+		pollers:  map[string]bool{},
 		alerts:   NewAlerter(cfg.Now),
 		logf:     warnf,
 		after: func(d time.Duration) (<-chan time.Time, func()) {
@@ -176,6 +180,7 @@ func (h *Hub) Run(ctx context.Context) {
 		if fn == nil {
 			return
 		}
+		h.notePoller(fn)
 		wake := h.wakeChan()
 		wg.Add(1)
 		go func() {
@@ -378,6 +383,27 @@ func (h *Hub) recordPoll(name string, waitStart, start, end time.Time) {
 		RunMS:  end.Sub(start).Milliseconds(),
 	}
 	h.state.Polls = polls
+}
+
+// notePoller records that Run started fn's poller, under its runPoll name.
+func (h *Hub) notePoller(fn func()) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.pollers[pollName(fn)] = true
+}
+
+// unreadPolls is the sorted started pollers with no run in polls, nil if none.
+func (h *Hub) unreadPolls(polls map[string]PollTiming) []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var unread []string
+	for name := range h.pollers {
+		if _, ran := polls[name]; !ran {
+			unread = append(unread, name)
+		}
+	}
+	sort.Strings(unread)
+	return unread
 }
 
 // pollName is the name a poll is recorded under in State.Polls: the method name
@@ -601,9 +627,11 @@ func stale(at, start time.Time, every time.Duration) bool {
 // answerSeats stamps SeatsOld on a state /api/state answers with: the table it
 // carries is old when there is a Summary reader and the table is stale for a
 // request that started at start. A request that waited for a seat read (waited)
-// and answers with SeatsOld logs the one line logSeatsWait writes.
+// and answers with SeatsOld logs the one line logSeatsWait writes. It also stamps
+// Unread, and every answerState return goes through it.
 func (h *Hub) answerSeats(st State, start time.Time, waited bool) State {
 	st.SeatsOld = h.cfg.Summary != nil && stale(st.SummaryAt, start, h.cfg.SummaryEvery)
+	st.Unread = h.unreadPolls(st.Polls)
 	if waited && st.SeatsOld {
 		h.logSeatsWait(st.SummaryAt)
 	}
