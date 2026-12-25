@@ -731,6 +731,59 @@ func TestEventsPageReaderSizeQueryFailsNoFallback(t *testing.T) {
 	}
 }
 
+// TestEventsFullExportLogsValueBytes: a full pass logs the pages, rows and
+// value bytes it appended when it completes or stops, counting only appended
+// pages.
+func TestEventsFullExportLogsValueBytes(t *testing.T) {
+	t.Parallel()
+	id := func(n int) string { return fmt.Sprintf("11111111-1111-1111-1111-11111111111%d", n) }
+	rows := []eventsTestRow{{id(1), "2026-10-31 10:00:00"}, {id(2), "2026-10-31 10:00:01"}, {id(3), "2026-10-31 10:00:02"}, {id(4), "2026-10-31 10:00:03"}}
+	values := map[string]eventsValues{
+		id(1): {oldValue: "a", newValue: "bb", comment: "ccc"}, // 6
+		id(2): {oldValue: "dddd"},                              // 4
+		id(3): {newValue: "eeeeeeeee"},                         // 9
+		id(4): {oldValue: "x", newValue: "y", comment: "z"},    // 3
+	}
+	// Pages of two rows: page 1 is 6+4=10 value bytes, page 2 is 9+3=12.
+	for _, tc := range []struct {
+		name        string
+		advance     bool // charge 10s per statement; the budget stops after page 1
+		wantErr     error
+		pages, rows int
+		valueBytes  int64
+	}{
+		{"completed", false, nil, 2, 4, 22},
+		{"stopped", true, errEventsExportPartial, 1, 2, 10},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, dir := eventsPageReaderDaemon(t)
+			clk := clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC))
+			d.clock = clk
+			var logs strings.Builder
+			d.logger = log.New(&logs, "", 0)
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			table := (&eventsTableFake{rows: rows, values: values}).exporter(t, nil)
+			exportTable := func(name string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
+				if tc.advance {
+					clk.Advance(10 * time.Second)
+				}
+				return table(name, q, stage, dataDir, budget)
+			}
+			_, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", 40*time.Second, 2, exportTable)
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("export error = %v, want %v", err, tc.wantErr)
+			}
+			want := fmt.Sprintf("jsonl_git_backup: gt/events: full export appended %d pages, %d rows, %d value bytes", tc.pages, tc.rows, tc.valueBytes)
+			if text := logs.String(); strings.Count(text, "full export appended") != 1 || !strings.Contains(text, want) {
+				t.Errorf("log = %q, want one line %q", text, want)
+			}
+		})
+	}
+}
+
 // TestExportEventsFullPaged: the full export reads the table page by page into
 // dir's shards, and every page is charged to the one budget (gt-zchz8m).
 func TestExportEventsFullPaged(t *testing.T) {
@@ -1244,8 +1297,8 @@ func TestEventsFullExportResumesFromCheckpoint(t *testing.T) {
 	if !state.FullStartedAt.Equal(started) || state.Rows != 5 || !state.FullExportedAt.IsZero() {
 		t.Errorf("continued state = %+v, want 5 rows started %v and unfinished", state, started)
 	}
-	if logs.Len() != 0 {
-		t.Errorf("resumed pass logged %q", logs.String())
+	if text := logs.String(); strings.Contains(text, "starting the full export") || !strings.Contains(text, "full export appended 1 pages, 1 rows, 0 value bytes") {
+		t.Errorf("resumed pass logged %q, want only the appended-page line", text)
 	}
 }
 
