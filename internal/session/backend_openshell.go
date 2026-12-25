@@ -1411,6 +1411,13 @@ func (b *openshellBackend) populate(ctx context.Context, spec SpawnSpec, workDir
 		if err := b.run(ctx, spec.Session, "ln", "-sfnT", workDir, sandboxCommonWork); err != nil {
 			return fmt.Errorf("linking %s to %s: %w", sandboxCommonWork, workDir, err)
 		}
+		// Any outbox copy here is an earlier run's; a vanished sandbox must not
+		// leave it read as this run's (gt-45ld75).
+		if plainPathName(spec.Rig) && plainPathName(spec.Polecat) {
+			if err := os.RemoveAll(SandboxOutboxCopyDir(b.townRoot, spec.Rig, spec.Polecat)); err != nil {
+				return fmt.Errorf("sandbox %s: clearing its outbox copy from an earlier run failed: %w", spec.Session, err)
+			}
+		}
 		return WriteSandboxRecord(b.townRoot, SandboxRecord{
 			Session:   spec.Session,
 			Rig:       spec.Rig,
