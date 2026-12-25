@@ -98,6 +98,7 @@ func TestQueriesRefuseBadIdentifiers(t *testing.T) {
 		"EventsCutBound":        BackupEventsCut("hq", "2026-10-31' OR '1'='1"),
 		"BackupEventsLast":      BackupEventsLast("hq; DROP TABLE events"),
 		"BackupRowCounts":       BackupRowCounts("hq; DROP TABLE events"),
+		"BackupEventsColumns":   BackupEventsColumns("hq; DROP TABLE events"),
 		// An empty list would build `IN ()`, which is not a statement, so it is
 		// refused rather than sent.
 		"CommentsOfNoIDs": CommentsOf(nil),
@@ -108,6 +109,17 @@ func TestQueriesRefuseBadIdentifiers(t *testing.T) {
 		if _, err := (&DB{}).Query(context.Background(), q); err == nil {
 			t.Errorf("%s: DB.Query accepted it", name)
 		}
+	}
+}
+
+// TestBackupEventsColumnsText: the column read names information_schema for the
+// events table and passes ReadOnly. It reads no bd table, so it is not in
+// TestDeclaredQueriesAreReadOnlyBdReads.
+func TestBackupEventsColumnsText(t *testing.T) {
+	t.Parallel()
+	const want = "SELECT column_name AS name FROM information_schema.columns WHERE table_schema = 'gastown' AND table_name = 'events' ORDER BY ordinal_position"
+	if got, err := BackupEventsColumns("gastown").Inline(); err != nil || got != want {
+		t.Errorf("BackupEventsColumns = %q, %v; want %q", got, err, want)
 	}
 }
 
