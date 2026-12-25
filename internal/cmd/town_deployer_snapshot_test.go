@@ -179,7 +179,8 @@ func TestDeployerSnapshotFilesRefusals(t *testing.T) {
 // fixture town, writing into out, with a pod copy equal to the Mac's file.
 func snapshotCommandEnv(root, out string, w io.Writer) townDeployerSnapshotEnv {
 	return townDeployerSnapshotEnv{out: out, getenv: func(string) string { return "" },
-		findTown: func() (string, error) { return root, nil }, chmod: os.Chmod, write: snapshotWrite, podReadFile: func(_ context.Context, _, path string) ([]byte, error) { return os.ReadFile(path) }, w: w}
+		findTown: func() (string, error) { return root, nil }, chmod: os.Chmod, write: snapshotWrite, podReadFile: func(_ context.Context, _, path string) ([]byte, error) { return os.ReadFile(path) },
+		podList: func(context.Context, string) ([]byte, error) { return []byte(`{"items":[]}`), nil }, w: w}
 }
 
 func TestTownDeployerSnapshotWrites(t *testing.T) {
@@ -426,4 +427,75 @@ func TestSnapshotPodReadRunsKubeconfigWithoutContext(t *testing.T) {
 	if !slices.Equal(argv, want) {
 		t.Errorf("the pod read ran %q, want %q", argv, want)
 	}
+}
+
+func TestDeployerSnapshotRefusesARunningRoll(t *testing.T) {
+	t.Parallel()
+	pod := func(name, phase string) string {
+		return `{"metadata":{"name":"` + name + `"},"status":{"phase":"` + phase + `"}}`
+	}
+	list := func(pods ...string) func() ([]byte, error) {
+		return func() ([]byte, error) { return []byte(`{"items":[` + strings.Join(pods, ",") + `]}`), nil }
+	}
+	tests := []struct {
+		name      string
+		list      func() ([]byte, error)
+		wantPod   string
+		wantPhase string
+		wantErr   string
+	}{
+		{"a Running gt-update pod", list(pod("gt-update-abc123", "Running")), "gt-update-abc123", "Running", ""},
+		{"a Pending gt-update pod", list(pod("gt-update-def456", "Pending")), "gt-update-def456", "Pending", ""},
+		{"a Completed gt-update pod", list(pod("gt-update-ghi789", "Succeeded")), "", "", ""},
+		{"another Running pod", list(pod("daemon-0", "Running")), "", "", ""},
+		{"a list error", func() ([]byte, error) { return nil, errors.New("list refused") }, "", "", "listing the pods in namespace gt"},
+		{"an unparseable list", func() ([]byte, error) { return []byte("{"), nil }, "", "", "does not parse"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root, out := snapshotFixture(t), t.TempDir()
+			calls := 0
+			var kubeconfig string
+			env := snapshotCommandEnv(root, out, io.Discard)
+			env.podList = func(_ context.Context, kube string) ([]byte, error) { kubeconfig = kube; return tc.list() }
+			env.write = func(path string, data []byte) error { calls++; return snapshotWrite(path, data) }
+			err := runTownDeployerSnapshotIn(env)
+			wantKube := filepath.Join(root, ".runtime", "overseer", "deployer-ops-current", "gt-deployer-ops.kubeconfig")
+			if kubeconfig != wantKube {
+				t.Errorf("the pod list ran through kubeconfig %q, want %q", kubeconfig, wantKube)
+			}
+			if tc.wantPod != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantPod) || !strings.Contains(err.Error(), tc.wantPhase) {
+					t.Fatalf("runTownDeployerSnapshotIn = %v, want a refusal naming %s in %s", err, tc.wantPod, tc.wantPhase)
+				}
+			} else if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("runTownDeployerSnapshotIn = %v, want a refusal naming %q", err, tc.wantErr)
+				}
+			} else if err != nil {
+				t.Fatalf("runTownDeployerSnapshotIn = %v, want the snapshot to write", err)
+			}
+			entries, readErr := os.ReadDir(out)
+			if readErr != nil {
+				t.Fatalf("reading --out: %v", readErr)
+			}
+			if tc.wantPod != "" || tc.wantErr != "" {
+				if calls != 0 || len(entries) != 0 {
+					t.Errorf("the refusal attempted %d writes and left %d entries in --out, want none", calls, len(entries))
+				}
+			} else if calls != 4 || len(entries) == 0 {
+				t.Errorf("the snapshot attempted %d writes and left %d entries, want 4 writes and files in --out", calls, len(entries))
+			}
+		})
+	}
+	t.Run("the kubectl call lists namespace gt pods", func(t *testing.T) {
+		t.Parallel()
+		var argv []string
+		_, _ = snapshotPodList(func(cmd *exec.Cmd) error { argv = cmd.Args; return nil })(context.Background(), "/abs/k")
+		want := []string{runnerKubeClient, "--kubeconfig", "/abs/k", "-n", "gt", "get", "pods", "-o", "json"}
+		if !slices.Equal(argv, want) {
+			t.Errorf("the pod list ran %q, want %q", argv, want)
+		}
+	})
 }

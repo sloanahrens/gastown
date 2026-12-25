@@ -112,6 +112,7 @@ type townDeployerSnapshotEnv struct {
 	chmod       func(string, fs.FileMode) error
 	write       func(path string, data []byte) error
 	podReadFile func(ctx context.Context, kubeconfig, path string) ([]byte, error)
+	podList     func(ctx context.Context, kubeconfig string) ([]byte, error)
 	w           io.Writer
 }
 
@@ -125,7 +126,7 @@ func runTownDeployerSnapshot(cmd *cobra.Command, _ []string) error {
 		return fmt.Errorf("reading --kubeconfig: %w", err)
 	}
 	return runTownDeployerSnapshotIn(townDeployerSnapshotEnv{out: out, kubeconfig: kubeconfig, getenv: os.Getenv,
-		findTown: workspace.FindFromCwdOrError, chmod: os.Chmod, write: snapshotWrite, podReadFile: snapshotPodRead((*exec.Cmd).Run), w: cmd.OutOrStdout()})
+		findTown: workspace.FindFromCwdOrError, chmod: os.Chmod, write: snapshotWrite, podReadFile: snapshotPodRead((*exec.Cmd).Run), podList: snapshotPodList((*exec.Cmd).Run), w: cmd.OutOrStdout()})
 }
 
 // snapshotPodRead reads a file in the daemon pod through the kubeconfig; run starts kubectl.
@@ -134,6 +135,16 @@ func snapshotPodRead(run func(*exec.Cmd) error) func(ctx context.Context, kubeco
 		ctx, cancel := context.WithTimeout(ctx, imageValuesReadWait)
 		defer cancel()
 		out, _, err := runKubeClient(ctx, kubeconfig, nil, []string{"-n", "gt", "exec", "-i", "deploy/daemon", "-c", "daemon", "--", "cat", "--", path}, run)
+		return out, err
+	}
+}
+
+// snapshotPodList lists the pods in namespace gt through the kubeconfig; run starts kubectl.
+func snapshotPodList(run func(*exec.Cmd) error) func(ctx context.Context, kubeconfig string) ([]byte, error) {
+	return func(ctx context.Context, kubeconfig string) ([]byte, error) {
+		ctx, cancel := context.WithTimeout(ctx, imageValuesReadWait)
+		defer cancel()
+		out, _, err := runKubeClient(ctx, kubeconfig, nil, []string{"-n", "gt", "get", "pods", "-o", "json"}, run)
 		return out, err
 	}
 }
@@ -185,6 +196,21 @@ func runTownDeployerSnapshotIn(env townDeployerSnapshotEnv) error {
 	kubeconfig := env.kubeconfig
 	if kubeconfig == "" {
 		kubeconfig = filepath.Join(townRoot, ".runtime", "overseer", "deployer-ops-current", "gt-deployer-ops.kubeconfig")
+	}
+	// A roll between plans and applies the images out from under the plan, so a
+	// gt-update pod still Pending or Running refuses before any write (gt-l6nlxq).
+	podList, err := env.podList(context.Background(), kubeconfig)
+	if err != nil {
+		return fmt.Errorf("gt town deployer snapshot: listing the pods in namespace gt: %w", err)
+	}
+	var pods podListing
+	if err := json.Unmarshal(podList, &pods); err != nil {
+		return fmt.Errorf("gt town deployer snapshot: the pod list in namespace gt does not parse: %w", err)
+	}
+	for _, pod := range pods.Items {
+		if strings.HasPrefix(pod.Metadata.Name, "gt-update-") && (pod.Status.Phase == "Pending" || pod.Status.Phase == "Running") {
+			return fmt.Errorf("gt town deployer snapshot: the roll pod %s is %s; wait for the roll to finish before taking the snapshot", pod.Metadata.Name, pod.Status.Phase)
+		}
 	}
 	podFile, err := env.podReadFile(context.Background(), kubeconfig, imagesPath)
 	if err != nil {
