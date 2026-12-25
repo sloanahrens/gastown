@@ -400,8 +400,7 @@ func TestExportDatabaseToJsonlDoltRigKeepsTheSQLExport(t *testing.T) {
 	var tables []string
 	d.jsonlTableExportFn = func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
 		tables = append(tables, table)
-		writeTableRows(t, dir, table, 1)
-		return 1, nil
+		return writeTableRows(t, dir, table, 1), nil
 	}
 
 	if _, err := d.exportDatabaseToJsonl("gt", t.TempDir(), t.TempDir(), true); err != nil {
@@ -499,8 +498,7 @@ func TestExportDatabaseToJsonlTrackerRouteTablePartlyUnreadable(t *testing.T) {
 	var tables []string
 	d.jsonlTableExportFn = func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
 		tables = append(tables, table)
-		writeTableRows(t, dir, table, 1)
-		return 1, nil
+		return writeTableRows(t, dir, table, 1), nil
 	}
 
 	if _, err := d.exportDatabaseToJsonl("gt", t.TempDir(), t.TempDir(), true); err != nil {
@@ -582,8 +580,7 @@ func TestExportDatabaseToJsonlRefusesADatabaseTwoTrackerRoutesName(t *testing.T)
 		return nil
 	}
 	d.jsonlTableExportFn = func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
-		writeTableRows(t, dir, table, 1)
-		return 1, nil
+		return writeTableRows(t, dir, table, 1), nil
 	}
 
 	if _, err := d.exportDatabaseToJsonl("al", t.TempDir(), t.TempDir(), true); err == nil ||

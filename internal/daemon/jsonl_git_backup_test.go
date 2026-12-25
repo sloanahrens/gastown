@@ -2278,6 +2278,13 @@ func itoa(i int) string {
 func writeTableRows(t *testing.T, dir, table string, n int) int {
 	t.Helper()
 	path := filepath.Join(dir, table+".jsonl")
+	if table == "event_columns" {
+		written, err := writeEventColumns(dir)
+		if err != nil {
+			t.Fatalf("writing %s: %v", path, err)
+		}
+		return written
+	}
 	if table != "events" && table != eventsSizesTable && table != "event_last" {
 		writeNLines(t, path, n)
 		return n
@@ -3809,12 +3816,15 @@ func TestExportDatabaseToJsonlSupplementalBudgetIsPerDatabase(t *testing.T) {
 	d.jsonlSupplementalTimeout = budget
 	var attempted []string
 	var stalled time.Duration
-	d.jsonlTableExportFn = func(table string, _ beadsql.Query, _ string, _ string, got time.Duration) (int, error) {
+	d.jsonlTableExportFn = func(table string, _ beadsql.Query, dir string, _ string, got time.Duration) (int, error) {
 		if got <= 0 {
 			t.Errorf("%s exported with a spent budget (%s)", table, got)
 		}
 		if table == "issues" {
 			return 0, nil
+		}
+		if table == "event_columns" {
+			return writeEventColumns(dir)
 		}
 		attempted = append(attempted, table)
 		// Every table stalls for its whole budget, the way a dolt that stops
@@ -3854,6 +3864,9 @@ func TestExportDatabaseToJsonlSlowTableLeavesTheRestTheirFloor(t *testing.T) {
 		if table == "issues" {
 			return 1, nil
 		}
+		if table == "event_columns" {
+			return writeEventColumns(dir)
+		}
 		attempted = append(attempted, table)
 		if got <= 0 {
 			t.Errorf("%s exported with a spent budget (%s)", table, got)
@@ -3862,8 +3875,7 @@ func TestExportDatabaseToJsonlSlowTableLeavesTheRestTheirFloor(t *testing.T) {
 			// Succeeds, but only after using everything it was given.
 			clk.Advance(got)
 		}
-		writeTableRows(t, dir, table, 1)
-		return 1, nil
+		return writeTableRows(t, dir, table, 1), nil
 	}
 
 	n, err := d.exportDatabaseToJsonl("hq", t.TempDir(), t.TempDir(), false)
@@ -4927,11 +4939,11 @@ func TestJSONLBackupIssuesBudgetNoSample(t *testing.T) {
 	d.clock = clockwork.NewFakeClockAt(time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC))
 	d.jsonlSupplementalTimeout = time.Hour
 	var issues time.Duration
-	d.jsonlTableExportFn = func(table string, _ beadsql.Query, _ string, _ string, got time.Duration) (int, error) {
+	d.jsonlTableExportFn = func(table string, _ beadsql.Query, dir string, _ string, got time.Duration) (int, error) {
 		if table == "issues" {
 			issues = got
 		}
-		return 0, nil
+		return writeTableRows(t, dir, table, 0), nil
 	}
 
 	if _, err := d.exportDatabaseToJsonl("hq", t.TempDir(), t.TempDir(), false); err != nil {
@@ -4956,11 +4968,11 @@ func TestJSONLBackupIssuesBudgetSeededSample(t *testing.T) {
 	d.jsonlRates.Record("hq", "issues", rows, perRow*rows)
 	d.jsonlRatios = append(d.jsonlRatios, 88, 140, 143)
 	var issues time.Duration
-	d.jsonlTableExportFn = func(table string, _ beadsql.Query, _ string, _ string, got time.Duration) (int, error) {
+	d.jsonlTableExportFn = func(table string, _ beadsql.Query, dir string, _ string, got time.Duration) (int, error) {
 		if table == "issues" {
 			issues = got
 		}
-		return 0, nil
+		return writeTableRows(t, dir, table, 0), nil
 	}
 
 	if _, err := d.exportDatabaseToJsonl("hq", t.TempDir(), t.TempDir(), false); err != nil {

@@ -393,7 +393,10 @@ func TestExportEventsSkipsTheFallbackWhenTheIncrementalReadSpendsItsBudget(t *te
 	seedEventsExport(t, dir, eventsTestRow{"e1", "2026-10-31 10:00:00"})
 	before := snapshotEventsExport(t, dir)
 	budget := 2 * time.Minute
-	spends := func(string, beadsql.Query, string, string, time.Duration) (int, error) {
+	spends := func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
+		if table == "event_columns" {
+			return writeEventColumns(dir)
+		}
 		clk.Advance(budget)
 		return 0, errors.New("the read was killed at its bound")
 	}
@@ -406,6 +409,43 @@ func TestExportEventsSkipsTheFallbackWhenTheIncrementalReadSpendsItsBudget(t *te
 		t.Errorf("error = %v, want the spent-budget fallback named", err)
 	}
 	before.assertHeld(t, dir)
+}
+
+// TestExportEventsChecksColumnsBeforeReading: a refused column read, or one that spends the budget, fails before any events statement (gt-dyr2j2).
+func TestExportEventsChecksColumnsBeforeReading(t *testing.T) {
+	t.Parallel()
+	cut := []string{"old_value", "id", "issue_id", "event_type", "actor", "created_at", "comment", "new_value"}
+	for _, tc := range []struct {
+		name    string
+		columns []string
+		spend   bool // the column read uses the whole budget
+		wantErr string
+	}{
+		{name: "a column the cut does not name", columns: append(slices.Clone(cut), "tenant"), wantErr: "[tenant]"},
+		{name: "a cut column the table lacks", columns: cut[1:], wantErr: "[old_value]"},
+		{name: "a column read that spends the budget", columns: cut, spend: true, wantErr: "spent its budget on the column read"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, _ := backupTestDaemon(t)
+			clk := clockwork.NewFakeClockAt(eventsFailureNow)
+			d.clock = clk
+			export := func(table string, q beadsql.Query, dir, dataDir string, b time.Duration) (int, error) {
+				if table == "events" {
+					t.Error("an events statement was sent")
+					return 0, nil
+				}
+				if tc.spend {
+					clk.Advance(b)
+				}
+				return eventsColumnsExport(tc.columns...)(table, q, dir, dataDir, b)
+			}
+			_, err := d.exportEventsToJsonl("hq", t.TempDir(), t.TempDir(), time.Minute, export)
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("error = %v, want one containing %q", err, tc.wantErr)
+			}
+		})
+	}
 }
 
 // TestExportAllEventsReportsItsFailures: a whole-table read that fails is an

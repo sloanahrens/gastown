@@ -43,6 +43,10 @@ type eventsValues struct{ oldValue, newValue, comment string }
 // eventsSizesTable is the table name the page-size read exports under.
 const eventsSizesTable = "event_sizes"
 
+func writeEventColumns(dir string) (int, error) {
+	return eventsColumnsExport("old_value", "id", "issue_id", "event_type", "actor", "created_at", "comment", "new_value")("event_columns", beadsql.Query{}, dir, "", 0)
+}
+
 // writeEventsLast writes the last-row query's answer for lines: the newest (created_at, id) row, or none.
 func writeEventsLast(dir string, lines []string) (int, error) {
 	var newest eventsRow
@@ -96,6 +100,9 @@ func eventsSizeLines(lines []string) ([]string, error) {
 func (f *eventsTableFake) exporter(t *testing.T, others map[string]int) jsonlTableExporter {
 	t.Helper()
 	return func(table string, q beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
+		if table == "event_columns" {
+			return writeEventColumns(dir)
+		}
 		if table != "events" && table != eventsSizesTable && table != "event_last" {
 			writeNLines(t, filepath.Join(dir, table+".jsonl"), others[table])
 			return others[table], nil
