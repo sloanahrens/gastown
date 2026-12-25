@@ -55,7 +55,7 @@ type DaemonStep struct {
 // Docker Desktop), so a fork that contributes upstream keeps them out of the
 // shared diff.
 var daemonSteps = []DaemonStep{
-	{"polecat-image", DaemonStepPlugin, DaemonStepHost, nil, "the host-side build program of the sandbox image until a CI job builds that image (gt-gg9hv.15)"},
+	{"polecat-image", DaemonStepPlugin, DaemonStepHost, nil, "off in the pod: the images workflow is a CI job that builds the worker image, watched by images-failed and deploy-pair-stuck; the program remains for a hand install on a Mac (gt-gg9hv.15)"},
 	{"hm-sync", DaemonStepPlugin, DaemonStepRuns, []string{"hm", "git", "bd"}, "runs in the container: the pod's receipt hq-wisp-8c6yl, 2026-11-19 23:41, 'exit 0 after 5m44s'"},
 	{"hm-eval", DaemonStepPlugin, DaemonStepRuns, []string{"hm"}, "run by the daemon like hm-sync, and not yet observed in the pod"},
 	{"cloud-check", DaemonStepPlugin, DaemonStepHost, nil, "replaced in the pod by the cloud_check patrol, which runs the cloudcheck binary the image carries; this plugin stays in daemon.container_off until its directory is deleted"},
