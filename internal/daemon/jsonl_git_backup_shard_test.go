@@ -624,6 +624,45 @@ func TestVerifyJsonlShards(t *testing.T) {
 	}
 }
 
+// verifyShardPaths checks just the paths it is handed, so the append can check
+// only the files it wrote. Each error return has its own row.
+func TestVerifyShardPaths(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	good := filepath.Join(dir, "events.jsonl")
+	if err := os.WriteFile(good, []byte(`{"id":1}`+"\n"), 0644); err != nil {
+		t.Fatalf("writing shard: %v", err)
+	}
+	rows := []struct {
+		name     string
+		paths    []string
+		wantRows int
+		limit    int64
+		wantErr  string
+	}{
+		{name: "ok", paths: []string{good}, wantRows: 1, limit: 100},
+		{name: "stat", paths: []string{filepath.Join(dir, "missing.jsonl")}, wantRows: 1, limit: 100, wantErr: "no such file"},
+		{name: "count", paths: []string{dir}, wantRows: 1, limit: 1 << 20, wantErr: "is a directory"},
+		{name: "size", paths: []string{good}, wantRows: 1, limit: 1, wantErr: "over the 1 byte limit"},
+		{name: "mismatch", paths: []string{good}, wantRows: 2, limit: 100, wantErr: "hold 1 rows, exported 2"},
+	}
+	for _, r := range rows {
+		t.Run(r.name, func(t *testing.T) {
+			t.Parallel()
+			err := verifyShardPaths("events", r.paths, r.wantRows, r.limit)
+			if r.wantErr == "" {
+				if err != nil {
+					t.Fatalf("err = %v, want nil", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), r.wantErr) {
+				t.Errorf("err = %v, want it to contain %q", err, r.wantErr)
+			}
+		})
+	}
+}
+
 func TestPollutionFilterAndVerifyCoverEveryIssuesShard(t *testing.T) {
 	t.Parallel()
 	d, _ := backupTestDaemon(t)

@@ -1337,6 +1337,12 @@ func verifyJsonlShards(dir, table string, wantRows int, maxFileBytes int64) erro
 	if err != nil {
 		return fmt.Errorf("verifying %s export: %w", table, err)
 	}
+	return verifyShardPaths(table, paths, wantRows, maxFileBytes)
+}
+
+// verifyShardPaths checks the given shard paths of table's export: together
+// they hold wantRows lines and none is over maxFileBytes.
+func verifyShardPaths(table string, paths []string, wantRows int, maxFileBytes int64) error {
 	got := 0
 	for _, path := range paths {
 		info, err := os.Stat(path)
