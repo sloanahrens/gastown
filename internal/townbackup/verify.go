@@ -59,7 +59,7 @@ func Verify(archive string) (res Result, err error) {
 
 // verify is Verify with the bound as a parameter, so a test can drive it with a
 // small one.
-func verify(archive string, bound int) (res Result, err error) {
+func verify(archive string, bound int64) (res Result, err error) {
 	f, err := os.Open(archive)
 	if err != nil {
 		return Result{}, fmt.Errorf("verifying %s: %w", archive, err)
@@ -162,11 +162,11 @@ func verify(archive string, bound int) (res Result, err error) {
 
 // judgeOverBound judges a file whose declared size is over bound: a .jsonl file is
 // streamed from body through townstate.CheckJSONL and must Pass; any other is refused unread.
-func judgeOverBound(name string, size int64, body io.Reader, bound int) error {
+func judgeOverBound(name string, size int64, body io.Reader, bound int64) error {
 	if !strings.HasSuffix(name, ".jsonl") {
 		return fmt.Errorf("entry %s is too large to scan (%d bytes, over the %d-byte limit)", name, size, bound)
 	}
-	if verdict := townstate.CheckJSONL(body, bound); !verdict.IsPass() {
+	if verdict := townstate.CheckJSONL(body, int(bound)); !verdict.IsPass() {
 		return fmt.Errorf("entry %s: %w", name, verdict.Err())
 	}
 	return nil

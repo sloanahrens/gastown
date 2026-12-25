@@ -228,9 +228,7 @@ func keptJSONLLines(r io.Reader, bound int) (kept []byte, left, total int, ok bo
 	return buf.Bytes(), left, total, true
 }
 
-// CheckJSONL judges a .jsonl stream one line at a time, holding at most bound bytes
-// of a line: Pass means the export's line filter left none out. A marker the export
-// wrote passes as a clean line does; a read error is Unknown. No reason holds content.
+// CheckJSONL judges a .jsonl stream one line at a time under bound, passing when the export's line filter leaves no line out, failing when one is left out, and returning Unknown on a read error.
 func CheckJSONL(r io.Reader, bound int) guard.Result {
 	left, _, _, err := filterJSONLLines(r, io.Discard, bound)
 	if err != nil {
