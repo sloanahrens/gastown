@@ -3,6 +3,7 @@ package land
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -566,5 +567,64 @@ func TestFirstSeenInReportsALogItCannotRead(t *testing.T) {
 
 	if _, err := FirstSeenIn(path)("gt-a", "h1"); err == nil {
 		t.Fatal("FirstSeenIn on an unreadable log = nil, want an error")
+	}
+}
+
+func fillToBound(t *testing.T, path string) {
+	t.Helper()
+	for range submissionLogBound/(64<<10) + 1 {
+		if err := battery.Append(path, SubmissionRecord{SeenAt: recordAt, Bead: "gt-fill", Head: "h", Numstat: strings.Repeat("x", 64<<10)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A log over the bound loses only records seen more than 30 days before now.
+func TestSubmissionRecorderTrimsOnlyTheRecordsOlderThanTheRetain(t *testing.T) {
+	t.Parallel()
+	rec, path := newRecorder(t, &fakeSubmissionGit{})
+	for bead, days := range map[string]int{"gt-old": -31, "gt-edge": -30, "gt-recent": -29} {
+		if err := battery.Append(path, SubmissionRecord{SeenAt: recordAt.AddDate(0, 0, days), Bead: bead, Head: "h"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fillToBound(t, path)
+	if wrote, err := rec.Record(recordWork("gt-a", "h1")); err != nil || !wrote {
+		t.Fatalf("Record = %v, %v; want a record written", wrote, err)
+	}
+	got := map[string]int{}
+	for _, r := range readRecords(t, path) {
+		got[r.Bead]++
+	}
+	want := map[string]int{"gt-edge": 1, "gt-recent": 1, "gt-fill": submissionLogBound/(64<<10) + 1, "gt-a": 1}
+	if !maps.Equal(got, want) {
+		t.Errorf("records by bead = %v, want %v: only gt-old is past the retain", got, want)
+	}
+}
+
+func TestSubmissionRecorderDoesNotTrimALogUnderTheBound(t *testing.T) {
+	t.Parallel()
+	rec, _ := newRecorder(t, &fakeSubmissionGit{})
+	rec.trim = func(string, func(SubmissionRecord) bool) (int, error) {
+		return 0, errors.New("trimmed under the bound")
+	}
+	if wrote, err := rec.Record(recordWork("gt-a", "h1")); err != nil || !wrote {
+		t.Fatalf("Record = %v, %v; want a record written", wrote, err)
+	}
+}
+
+func TestSubmissionRecorderReportsAFailedTrimWithTheRecordOnFile(t *testing.T) {
+	t.Parallel()
+	rec, path := newRecorder(t, &fakeSubmissionGit{})
+	fillToBound(t, path)
+	errFull := errors.New("disk full")
+	rec.trim = func(string, func(SubmissionRecord) bool) (int, error) { return 0, errFull }
+
+	wrote, err := rec.Record(recordWork("gt-a", "h1"))
+	if !wrote || !errors.Is(err, errFull) {
+		t.Fatalf("Record = %v, %v; want wrote with the trim's error", wrote, err)
+	}
+	if recs := readRecords(t, path); len(recs) == 0 || recs[len(recs)-1].Bead != "gt-a" {
+		t.Errorf("the gt-a submission is not on file: %+v", recs)
 	}
 }

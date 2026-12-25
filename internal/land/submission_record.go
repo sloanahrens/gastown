@@ -25,6 +25,10 @@ const (
 	submissionSubjectLimit = 20
 	// submissionNumstatLimit caps the numstat lines a record holds.
 	submissionNumstatLimit = 80
+	// submissionLogBound is the first-sight log's size past which an append trims it.
+	submissionLogBound = 8 << 20
+	// submissionRetain is how old a record is before a trim drops it.
+	submissionRetain = 30 * 24 * time.Hour
 )
 
 // SubmissionRecord is the first-sight record of one submission: what was
@@ -202,6 +206,8 @@ type SubmissionRecorder struct {
 	// Warn reports a clone read that failed, so a record written without its
 	// commits is visible in the daemon log. Nil drops the report.
 	Warn func(format string, args ...any)
+	// trim drops records from the log. Nil means TrimSubmissionRecords.
+	trim func(path string, keep func(SubmissionRecord) bool) (int, error)
 
 	keys   map[string]bool
 	loaded bool
@@ -269,7 +275,31 @@ func (r *SubmissionRecorder) Record(w Work) (bool, error) {
 		return false, fmt.Errorf("appending to %s: %w", r.Path, err)
 	}
 	r.keys[key] = true
+	// The record is on file, so a failed trim returns wrote true.
+	if err := r.trimOverBound(); err != nil {
+		return true, err
+	}
 	return true, nil
+}
+
+// trimOverBound drops the records seen more than submissionRetain before now once
+// the log is over submissionLogBound. A log it cannot size is an error.
+func (r *SubmissionRecorder) trimOverBound() error {
+	info, err := os.Stat(r.Path)
+	if err != nil {
+		return fmt.Errorf("sizing %s: %w", r.Path, err)
+	}
+	if info.Size() <= submissionLogBound {
+		return nil
+	}
+	trim := TrimSubmissionRecords
+	if r.trim != nil {
+		trim = r.trim
+	}
+	if _, err := trim(r.Path, func(rec SubmissionRecord) bool { return !rec.SeenAt.Before(r.now().Add(-submissionRetain)) }); err != nil {
+		return fmt.Errorf("trimming the first-sight log: %w", err)
+	}
+	return nil
 }
 
 // fetchableBranch reports whether branch can be handed to git fetch as a plain
