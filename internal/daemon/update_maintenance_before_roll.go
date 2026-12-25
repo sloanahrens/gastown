@@ -16,10 +16,6 @@ import (
 // long-hold alarm wakes the overseer (collectUpdateRollHeld); the pre-roll step does not wait.
 const maintenanceFlagAlarmBound = 10 * time.Minute
 
-// rollMaintenancePoll is the sleep between polls of update.MaintenanceBeforeRoll's
-// bounded loop, the only caller of Wait; the pre-roll step never sleeps.
-const rollMaintenancePoll = 10 * time.Second
-
 const rollMaintenanceFile = "roll-maintenance.json"
 
 type rollMaintenanceRecord struct {
@@ -127,9 +123,5 @@ func (r *rollMaintenance) Start(context.Context) error {
 }
 
 func (r *rollMaintenance) Running() bool { return r.d.maintenanceGCRunning.Load() }
-
-// Wait sleeps one poll step for update.MaintenanceBeforeRoll's loop. The pre-roll
-// step never calls it, so the heartbeat never sleeps here.
-func (r *rollMaintenance) Wait(context.Context) { r.d.clk().Sleep(rollMaintenancePoll) }
 
 func (r *rollMaintenance) Now() time.Time { return r.d.clk().Now() }
