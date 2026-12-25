@@ -1152,6 +1152,10 @@ type State struct {
 	// reader ran, so a poll holding the gate can be told from a slow read
 	// (gt-uywol3). A poll missing from it has not run since the hub started.
 	Polls map[string]PollTiming `json:"polls,omitempty"`
+	// Unread names the pollers Run started that have no run in Polls yet, sorted,
+	// so a reader can tell a section not loaded from one with nothing to report.
+	// Only an /api/state answer sets it; State() and the stream frames leave it nil.
+	Unread []string `json:"unread,omitempty"`
 	// Reads is one entry per poller that keeps a last good value, keyed by
 	// source, so the page can tell a reading that failed or went old from one
 	// that is merely unchanged. A source missing from it has not reported.
