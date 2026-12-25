@@ -5,7 +5,7 @@
 # behind it, or whose oldest missing commit is more than 7 days older than its tip.
 # A pin bump moves only the source revision a pin names. No docs/architecture.md
 # section records a pinned revision, so a bump changes no section.
-bd http://forgejo:3000/{owner}/beads.git b7256c40f082cfc3a40a9a00872f2d90295507b0
+bd http://forgejo:3000/{owner}/beads.git 10630ad1ce99db9fb1dc9d841f639fba91e74b21
 om http://forgejo:3000/{owner}/organic-mechanic.git 1aa0bc1651159ab52c92a841828a651b070c7b15
 hm http://forgejo:3000/{owner}/history-man.git 72a0af929a8f9695aeaba8b6acd6c1eab1d25a70
 devops http://forgejo:3000/{owner}/devops.git d160688f0bfef61da555c76c34e6cd6a95abb40e
