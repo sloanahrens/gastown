@@ -203,7 +203,7 @@ func (d *Daemon) exportTownStateArchive(archive string, chmod func(string, fs.Fi
 	digest := sha256.New()
 	gz := gzip.NewWriter(io.MultiWriter(f, digest))
 	m := &townstate.Manifest{Entries: townstate.Default().Backup()}
-	sum, err := townstate.Export(gz, d.config.TownRoot, m, townstate.ExportOptions{Backup: true})
+	sum, err := townstate.Export(gz, d.config.TownRoot, m, townStateNightOptions(archive))
 	// Close both writers whatever the export did, so nothing below runs behind
 	// an open descriptor; a close error is the night's only if the export
 	// itself did not fail.
@@ -220,6 +220,13 @@ func (d *Daemon) exportTownStateArchive(archive string, chmod func(string, fs.Fi
 		return sum, "", err
 	}
 	return sum, fmt.Sprintf("%x", digest.Sum(nil)), nil
+}
+
+// townStateNightOptions is the export options for a night's archive: the backup
+// rows, with any over-bound .jsonl file spilled into the archive's own
+// directory, the night's 0700 directory, so the file is filtered and kept.
+func townStateNightOptions(archive string) townstate.ExportOptions {
+	return townstate.ExportOptions{Backup: true, SpillDir: filepath.Dir(archive)}
 }
 
 // failedTownStateNight removes an uncommitted partial night and returns cause,
