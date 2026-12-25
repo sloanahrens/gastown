@@ -3,6 +3,7 @@ package townstate
 import (
 	"bytes"
 	"compress/gzip"
+	"encoding/json"
 	"errors"
 	"io"
 	"slices"
@@ -186,6 +187,7 @@ func TestFilterJSONLLinesLineEdge(t *testing.T) {
 		{"token straddles bound", jsonlPrefix(21) + tokenLine, jsonlPrefix(21) + tokenMarker, 40, 1, 2, []string{"value:shape"}},
 		{"token starts on bound minus 1", jsonlPrefix(30) + tokenLine, jsonlPrefix(30) + tokenMarker, 40, 1, 2, []string{"value:shape"}},
 		{"yaml block scalar lines", "password: |\n  hunter2\n", notJSON1 + notJSON2, 64, 2, 2, []string{"not a JSON line"}},
+		{"line of exactly the bound", jsonlPrefix(40), jsonlPrefix(40), 40, 0, 1, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.label, func(t *testing.T) {
@@ -241,6 +243,9 @@ func TestFilterJSONLLinesErrors(t *testing.T) {
 	if _, _, _, err := filterJSONLLines(strings.NewReader(`{"k":"a"}`+"\n"), jsonlErrWriter{fail}, 64); !errors.Is(err, fail) {
 		t.Errorf("writer error = %v, want %v", err, fail)
 	}
+	if _, _, _, err := filterJSONLLines(strings.NewReader("the build ran\n"), jsonlErrWriter{fail}, 64); !errors.Is(err, fail) {
+		t.Errorf("marker write error = %v, want %v", err, fail)
+	}
 	if _, _, _, err := filterJSONLLines(strings.NewReader(""), io.Discard, 0); err == nil || !strings.Contains(err.Error(), "bound") {
 		t.Errorf("zero bound error = %v, want it to name the bound", err)
 	}
@@ -252,5 +257,22 @@ func TestFilterJSONLLinesErrors(t *testing.T) {
 	}
 	if kept, left, total, ok := keptJSONLLines(strings.NewReader(`{"k":"a"}`+"\n"), 64); ok || kept != nil || left != 0 || total != 1 {
 		t.Errorf("keptJSONLLines with no drop = %q, %d, %d, %v; want omitted whole", kept, left, total, ok)
+	}
+}
+
+// TestWriteJSONLMarkerDecodesBack: a quote, a control byte and a non-ASCII letter decode back.
+func TestWriteJSONLMarkerDecodesBack(t *testing.T) {
+	t.Parallel()
+	const rules = "a\"b\x01é"
+	var buf bytes.Buffer
+	if err := writeJSONLMarker(&buf, 7, rules); err != nil {
+		t.Fatalf("writeJSONLMarker: %v", err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
+		t.Fatalf("marker %q does not decode: %v", buf.String(), err)
+	}
+	if got["backup_omitted_line"] != float64(7) || got["rules"] != rules {
+		t.Errorf("marker decoded to %v; want line 7, rules %q", got, rules)
 	}
 }

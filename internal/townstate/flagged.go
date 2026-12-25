@@ -130,9 +130,13 @@ func credentialWhy(data []byte) (guard.Result, string) {
 	return guard.FailErr(errors.New("the content holds a credential")), strings.Join(rules[:min(len(rules), 3)], ", ")
 }
 
-// jsonlMarker is the marker line a backup writes in place of a dropped .jsonl line.
-func jsonlMarker(num int, rules string) []byte {
-	return fmt.Appendf(nil, "{\"backup_omitted_line\":%d,\"rules\":%q}\n", num, rules)
+// writeJSONLMarker writes the marker a backup puts in place of a dropped .jsonl line.
+// The rules are JSON-encoded, so no rule text can break the marker line.
+func writeJSONLMarker(w io.Writer, num int, rules string) error {
+	return json.NewEncoder(w).Encode(struct {
+		Num   int    `json:"backup_omitted_line"`
+		Rules string `json:"rules"`
+	}{num, rules})
 }
 
 // readJSONLLine reads one line holding at most bound bytes; a longer line is
@@ -201,7 +205,7 @@ func filterJSONLLines(r io.Reader, w io.Writer, bound int) (left, total int, rul
 		}
 		left++
 		rules = append(rules, strings.Split(reason, ", ")...)
-		if _, err := w.Write(jsonlMarker(total, reason)); err != nil {
+		if err := writeJSONLMarker(w, total, reason); err != nil {
 			return left, total, nil, err
 		}
 	}
