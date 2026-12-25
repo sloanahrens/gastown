@@ -20,6 +20,9 @@ func TestTownStateOmittedItems(t *testing.T) {
 	}{
 		{"a file outside usage", []TownStateOmittedFile{{Name: "settings/config.json", Rules: "size-cap"}}, one("settings/config.json")},
 		{"a name that only shares the usage prefix", []TownStateOmittedFile{{Name: ".runtime/usage-notes/x.json", Rules: "size-cap"}}, one(".runtime/usage-notes/x.json")},
+		{"two entries with the same name", []TownStateOmittedFile{{Name: "settings/config.json", Rules: "size-cap"}, {Name: "settings/config.json", Rules: "size-cap"}},
+			append(one("settings/config.json"), Item{Key: RuleTownStateOmitted + ":settings/config.json#2", Kind: KindTownStateOmitted, Severity: SeverityMedium,
+				Summary: "the nightly town-state backup left out settings/config.json (rules: size-cap)"})},
 		{"a usage name", []TownStateOmittedFile{{Name: ".runtime/usage/seat-7.jsonl", Rules: "size-cap"}}, nil},
 		{"a usage name with a leading dot segment", []TownStateOmittedFile{{Name: "./.runtime/usage/seat-7.jsonl", Rules: "size-cap"}}, nil},
 		{"no list", nil, nil},

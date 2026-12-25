@@ -65,7 +65,7 @@ func TestTownStateNightlyOmittedRecord(t *testing.T) {
 	rec := readOmittedRecord(t, town)
 	const withheld = "<name withheld: credential-shaped>"
 	want := map[string]string{
-		"settings/a-notes.json": "value:shape", "settings/api-notes.json": "json:api_key",
+		"settings/a-notes.json": "value:shape", "settings/api-notes.json": "json",
 		long: "value:shape", ".runtime/usage/seat-7.jsonl": "value:shape",
 		withheld: "value:shape",
 	}
@@ -471,8 +471,8 @@ func TestTownStateNightlyOmittedNamesCarryTheirReason(t *testing.T) {
 }
 
 // TestTownStateNightlyOmittedNamesCarryTheReasonEndToEnd: a night that omits a file
-// for a credential-name assignment logs the rule in parentheses after the name, and
-// the flagged value never reaches the log.
+// for a credential-name assignment logs the rule class in parentheses after the
+// name, and the flagged value never reaches the log.
 func TestTownStateNightlyOmittedNamesCarryTheReasonEndToEnd(t *testing.T) {
 	t.Parallel()
 	town := nightlyTestTown(t)
@@ -485,7 +485,7 @@ func TestTownStateNightlyOmittedNamesCarryTheReasonEndToEnd(t *testing.T) {
 	}
 
 	logged := logs.String()
-	if want := `"settings/api-notes.json" (json:api_key)`; !strings.Contains(logged, want) {
+	if want := `"settings/api-notes.json" (json)`; !strings.Contains(logged, want) {
 		t.Errorf("the log does not carry %q: %q", want, logged)
 	}
 	if strings.Contains(logged, "hunter2") {

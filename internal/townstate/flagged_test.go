@@ -91,8 +91,9 @@ func TestFlaggedContent(t *testing.T) {
 }
 
 // TestJudgeWhy: each failure path of judgeWhy names its reason and the guard's
-// message; a credential names up to three of its sorted distinct rules, and its
-// exact reason is the oracle that no value reached it; a clean file has no reason.
+// message; a credential names up to three of its sorted distinct rule classes, and
+// its exact reason is the oracle that no key or value reached it; a clean file has
+// no reason.
 func TestJudgeWhy(t *testing.T) {
 	t.Parallel()
 	truncated := gzipBytes(t, []byte("the build ran for twenty minutes\n"))
@@ -108,9 +109,10 @@ func TestJudgeWhy(t *testing.T) {
 		{label: "gzip that does not decompress", in: []byte{0x1f, 0x8b, 0x00, 0x00}, why: "gzip does not decompress"},
 		{label: "truncated gzip", in: truncated, why: "gzip does not decompress to its end"},
 		{label: "gzip inside gzip", in: gzipBytes(t, gzipBytes(t, []byte("API_KEY="+flaggedToken+"\n"))), why: "gzip inside gzip"},
-		{label: "credential-name assignment", in: []byte("DEEPSEEK_API_KEY=abc\n"), why: "env:DEEPSEEK_API_KEY"},
+		{label: "credential-name assignment", in: []byte("DEEPSEEK_API_KEY=abc\n"), why: "env"},
 		{label: "token-shaped word", in: []byte(`{"note":"run with ` + flaggedToken + ` please"}`), why: "value:shape"},
-		{label: "four distinct rules", in: []byte(`{"password":"p","token":"on","api_key":"12345","secret":"s"}`), why: "json:api_key, json:password, json:secret"},
+		{label: "credential key holding a token-shaped part", in: []byte(`{"api_key":"` + flaggedToken + `"} trailing`), why: "json, value:shape"},
+		{label: "four keys in one class", in: []byte(`{"password":"p","token":"on","api_key":"12345","secret":"s"}`), why: "json"},
 		{label: "clean file", in: []byte("the build ran for twenty minutes\n"), pass: true},
 	}
 	for _, c := range cases {

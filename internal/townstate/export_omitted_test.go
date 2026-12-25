@@ -379,8 +379,8 @@ func TestExportBackupOmitsAJSONLWhoseKeptLinesFailTogether(t *testing.T) {
 	if _, ok := archiveFile(t, stream.Bytes(), "settings/ledger.jsonl"); ok {
 		t.Error("the archive holds a .jsonl file whose kept lines fail together")
 	}
-	if !slices.Equal(sum.Omitted, []string{"settings/ledger.jsonl"}) || sum.OmittedWhy["settings/ledger.jsonl"] != "yaml:password" {
-		t.Errorf("Omitted = %v, OmittedWhy = %q; want the file omitted whole for yaml:password", sum.Omitted, sum.OmittedWhy["settings/ledger.jsonl"])
+	if !slices.Equal(sum.Omitted, []string{"settings/ledger.jsonl"}) || sum.OmittedWhy["settings/ledger.jsonl"] != "yaml" {
+		t.Errorf("Omitted = %v, OmittedWhy = %q; want the file omitted whole for yaml", sum.Omitted, sum.OmittedWhy["settings/ledger.jsonl"])
 	}
 }
 
@@ -425,10 +425,10 @@ func TestExportBackupOmittedWhyNamesTheRule(t *testing.T) {
 	truncated := gzipBytes(t, []byte(`{"api_key":"hunter2"}`))
 	truncated = truncated[:len(truncated)-4]
 	for _, c := range []struct{ rel, content, want string }{
-		{"settings/env-notes.txt", "DEEPSEEK_API_KEY=abc\n", "env:DEEPSEEK_API_KEY"},
-		{"settings/many.json", `{"password":"p","token":"on","api_key":"12345","secret":"s"}`, "json:api_key, json:password, json:secret"},
+		{"settings/env-notes.txt", "DEEPSEEK_API_KEY=abc\n", "env"},
+		{"settings/many.json", `{"password":"p","token":"on","api_key":"12345","secret":"s"}`, "json"},
 		{"settings/shape-notes.json", `{"note":"` + omittedToken + `"}`, "value:shape"},
-		{"settings/zipped.json.gz", zipped.String(), "json:api_key"},
+		{"settings/zipped.json.gz", zipped.String(), "json"},
 		{"settings/broken.json", "\x1f\x8b\x08garbage", "gzip does not decompress"},
 		{"settings/truncated.json.gz", string(truncated), "gzip does not decompress to its end"},
 		{"settings/tidy.json", `{"theme":"dark"}`, ""},
