@@ -269,9 +269,13 @@ func TestFileModeEscalatedWritesTheEscalation(t *testing.T) {
 		wantFindings []string
 		wantText     string
 		wantResult   bool
+		refused      bool
 	}{
 		"no result.json starts a deferred one with the escalation": {
 			marker: taskfile.ModeFiles, wantFindings: []string{finding}, wantResult: true,
+		},
+		"a result.json that does not validate warns and is left as it was": {
+			marker: taskfile.ModeFiles, earlier: []byte("{"), refused: true,
 		},
 		"a result with no escalation keeps its findings and gains one": {
 			marker:       taskfile.ModeFiles,
@@ -302,6 +306,16 @@ func TestFileModeEscalatedWritesTheEscalation(t *testing.T) {
 			handled, err := runDoneFileMode(worktree, ExitEscalated, &fakeDoneSeatGit{}, passingBranchCheck, &warn, "", []string{"a defect"}, time.Unix(1, 0).UTC())
 			if handled || err != nil {
 				t.Fatalf("runDoneFileMode = (handled %v, %v), want the escalated path left to run with no error", handled, err)
+			}
+			if tc.refused {
+				if !strings.Contains(warn.String(), "the --finding values are not recorded in the outbox") {
+					t.Errorf("warnings = %q, want them saying the values are not recorded in the outbox", warn.String())
+				}
+				raw, err := os.ReadFile(path)
+				if err != nil || !bytes.Equal(raw, tc.earlier) {
+					t.Fatalf("result.json = %q (read error %v), want it byte for byte as it was %q", raw, err, tc.earlier)
+				}
+				return
 			}
 			if !tc.wantResult {
 				if _, err := os.Stat(path); !os.IsNotExist(err) {
