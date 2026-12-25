@@ -540,6 +540,30 @@ func TestDaemonPatrolConfigDecodesRetiredJevConflict(t *testing.T) {
 	}
 }
 
+// jev_submission is retired (gt-jh8410): its daemon patrol and config type are
+// gone, so a daemon.json in a town that still carries the block must keep
+// loading under strict decoding, and the block survives a rewrite byte for
+// byte. The keys inside it are ones no struct declares, which the typed decode
+// used to refuse.
+func TestDaemonPatrolConfigDecodesRetiredJevSubmission(t *testing.T) {
+	t.Parallel()
+	block := `{"enabled":true,"max_usd_per_day":1,"usd_per_billion_tokens":3,"model":"jev-1.13.0","confidence_floor":0.7}`
+	path := DaemonPatrolConfigPath(t.TempDir())
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"patrols":{"jev_submission":`+block+`}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadDaemonPatrolConfig(path)
+	if err != nil {
+		t.Fatalf("retired jev_submission = %v, want it to decode", err)
+	}
+	if got := string(cfg.Patrols.JevSubmission); got != block {
+		t.Errorf("jev_submission = %s, want it kept verbatim as %s", got, block)
+	}
+}
+
 // A dolt_server duration that is malformed or not positive reads as the
 // default, like the worktree_cleanup durations: a zero restart_delay would
 // restart with no backoff at all, and an unset knob must not differ from a bad

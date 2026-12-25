@@ -38,7 +38,6 @@ import (
 	"github.com/steveyegge/gastown/internal/installpending"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/jev/progress"
-	"github.com/steveyegge/gastown/internal/jev/submission"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/landworker"
 	"github.com/steveyegge/gastown/internal/liveness"
@@ -1348,13 +1347,6 @@ type Daemon struct {
 	rebuildHMRenameFn rebuildHMRenameFunc
 	// rebuildHMAlert is the job's failure alert state (rebuild_hm.go).
 	rebuildHMAlert rebuildHMAlertState
-
-	// jevSubmissionRunning and jevSubmissionOpen are the jev_submission
-	// pass's single-flight guard and test seam (jev_submission.go).
-	// jevSubmissionRun is its in-memory last-run time.
-	jevSubmissionRunning atomic.Bool
-	jevSubmissionOpen    func(townRoot string, s submission.Settings, warnings io.Writer) (*submission.Pass, error)
-	jevSubmissionRun     patrolLastRunMemory
 
 	// jevProgressQueue holds the nudges the overrun guard delivered and the
 	// progress pass has not yet asked about (jev_progress.go). jevProgressRunning
@@ -3294,10 +3286,6 @@ var heartbeatSteps = []heartbeatStep{
 	// hm as behind (gt-bllo8). Opt-in. lifecycle: the swap changes the hm binary
 	// on the machine, which the town E-stop holds.
 	{name: "rebuild-hm", lifecycle: true, run: (*Daemon).triggerRebuildHM},
-
-	// Ask Jev about each branch submitted for landing and log every answer
-	// (internal/jev/submission). Opt-in and lifecycle, like jev-dedupe.
-	{name: "jev-submission", lifecycle: true, run: (*Daemon).triggerJevSubmission},
 
 	// Ask Jev whether each polecat the overrun guard nudged is making progress,
 	// and log every answer (internal/jev/progress). Opt-in and lifecycle, like

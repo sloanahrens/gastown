@@ -472,10 +472,12 @@ type PatrolsConfig struct {
 	// Delete the key by hand.
 	JevLanding json.RawMessage `json:"jev_landing,omitempty"`
 
-	// JevSubmission asks Jev about each branch submitted for landing and logs
-	// the answers (internal/jev/submission). Opt-in for the same reason as
-	// JevDedupe.
-	JevSubmission *JevSubmissionConfig `json:"jev_submission,omitempty"`
+	// JevSubmission is retired (gt-jh8410): no code reads the block now that
+	// the submission patrol is gone. It is declared, like the other retired
+	// keys, so a daemon.json or settings/config.json that still carries it
+	// keeps loading under strict decoding and is kept verbatim through a
+	// rewrite. Delete the key by hand.
+	JevSubmission json.RawMessage `json:"jev_submission,omitempty"`
 
 	// JevDrift is retired: no code reads the block now that the drift patrol
 	// is gone. It is declared, like the other retired keys, so a daemon.json
@@ -2857,22 +2859,6 @@ type JevScrub struct {
 	// unscrubbed and the scrubbed answers to scrubcheck.jsonl, so the signal
 	// cost of Scrub is measured before the battery switches to it (gt-jb20i).
 	ScrubCheck bool `json:"scrub_check,omitempty"`
-}
-
-// JevSubmissionConfig switches on the submission battery and prices its Jev
-// spend. The pass is off unless Enabled is true, and an enabled pass needs
-// USDPerBillionTokens: the usage ledger stores tokens, not dollars.
-type JevSubmissionConfig struct {
-	Enabled bool `json:"enabled"`
-
-	// MaxUSDPerDay stops the pass for the day once the town's Jev spend
-	// reaches it. Zero takes the default of one dollar.
-	MaxUSDPerDay float64 `json:"max_usd_per_day,omitempty"`
-
-	// USDPerBillionTokens prices input and output tokens alike.
-	USDPerBillionTokens float64 `json:"usd_per_billion_tokens,omitempty"`
-
-	JevScrub
 }
 
 // JevProgressConfig switches on the polecat progress battery and prices its Jev
