@@ -333,21 +333,23 @@ func fileModeSeatError(warn io.Writer, status string, err error) error {
 // runDoneFileMode handles a file-mode exit: COMPLETED pushes the seat's branch
 // with git once, then writes result.json; DEFERRED writes the deferred result
 // and stops, submitting nothing; ESCALATED with --finding values appends them
-// to result.json, calls onFindingsInOutbox when that write succeeds, and stays
-// unhandled, so the escalated path still runs. For
-// COMPLETED and DEFERRED it never runs the dolt submission, whose bead calls a
-// seat without bead access cannot make (gt-ekxgzt). handled reports that the
-// seat owns the exit, so the caller skips
-// the dolt push; a refusal returns false beside its error, checked first. check
-// refuses a branch that adds throwaway files or executables: it runs on the
-// fetched base (origin/<base>) before the push, and a refusal pushes nothing.
-// A push that fails and cannot be recovered writes the deferred result, so the
-// host learns why the seat did not submit; a rework whose refused non-fast-forward
-// push cannot be recovered moves to a fresh branch at HEAD without force. Every refusal before the push writes
-// nothing. The added-line check runs after the push: a count error is returned
-// and writes no result.json, while a size refusal writes the needs-split result,
-// returning a failed write's error and otherwise no error. A malformed added-line
-// limit refuses before the push.
+// to result.json (with the escalation request when it holds none), calls
+// onFindingsInOutbox when that write succeeds, and stays unhandled, so the
+// escalated path still runs. The findings are in both the escalation text and
+// result.Findings on purpose, and the two change together. For COMPLETED and
+// DEFERRED it never runs the dolt submission, whose bead calls a seat without
+// bead access cannot make (gt-ekxgzt). handled reports that the seat owns the
+// exit, so the caller skips the dolt push; a refusal returns false beside its
+// error, checked first. check refuses a branch that adds throwaway files or
+// executables: it runs on the fetched base (origin/<base>) before the push, and
+// a refusal pushes nothing. A push that fails and cannot be recovered writes the
+// deferred result, so the host learns why the seat did not submit; a rework
+// whose refused non-fast-forward push cannot be recovered moves to a fresh
+// branch at HEAD without force. Every refusal before the push writes nothing.
+// The added-line check runs after the push: a count error is returned and writes
+// no result.json, while a size refusal writes the needs-split result, returning
+// a failed write's error and otherwise no error. A malformed added-line limit
+// refuses before the push.
 // findings are the --finding values, recorded in result.json by doneFileFindings.
 func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef string) error, warn io.Writer, target string, findings []string, now time.Time, onFindingsInOutbox ...func()) (handled bool, err error) {
 	s := strings.ToUpper(status)
@@ -378,7 +380,7 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 	if s == ExitEscalated {
 		if cleaned := doneFileFindings(warn, findings); len(cleaned) > 0 {
 			seat := &seatOutbox{beadID: beadID, dir: filepath.Join(root, outbox.Dir)}
-			if err := (&beadVerbs{}).writeDeferredExitOutboxResultWithFindings(seat, cleaned, warn); err != nil {
+			if err := (&beadVerbs{}).writeEscalatedExitOutboxResult(seat, escalatedExitRequest(findings), cleaned, warn); err != nil {
 				fmt.Fprintf(warn, "gt done: the --finding values are not recorded in the outbox: %v\n", err)
 			} else if len(onFindingsInOutbox) > 0 && onFindingsInOutbox[0] != nil {
 				onFindingsInOutbox[0]()
