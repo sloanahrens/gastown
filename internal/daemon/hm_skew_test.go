@@ -211,6 +211,8 @@ func hmSkewDaemon(t *testing.T, a hmSkewAnswers) (*Daemon, *notifyfake.Recorder,
 		execCmd:  hmSkewRunner(t, a),
 	}
 	d.hmSkew.pathFn = func() string { return hmSkewTestPath }
+	// An unfiled skew already seen once, so a behind reading keeps its escalation.
+	d.hmSkew.unfiled = true
 	d.imagePinsEnsureFn = func(context.Context, string, string, string) (string, error) {
 		return checkout, nil
 	}
@@ -378,6 +380,32 @@ func TestHMSkewEscalatesWhenBehindOnACodePath(t *testing.T) {
 		if !strings.Contains(got.Reason+" "+got.Description, want) {
 			t.Errorf("alert %q / %q does not name %q", got.Description, got.Reason, want)
 		}
+	}
+}
+
+// TestHMSkewEscalatesOnlyAnUnfiledSkewSeenTwice: with no landed pin and no
+// open refresh bead, the first check neither escalates nor clears, and the
+// second raises one MEDIUM hm-skew escalation (gt-udqp2y).
+func TestHMSkewEscalatesOnlyAnUnfiledSkewSeenTwice(t *testing.T) {
+	t.Parallel()
+	d, rec, _ := hmSkewDaemon(t, hmSkewBehindAnswers())
+	d.hmSkew.unfiled = false
+
+	d.hmSkewOnce()
+	if esc := rec.Escalations(); len(esc) != 0 {
+		t.Fatalf("first check escalations = %+v, want none before a second sighting", esc)
+	}
+	if clears := rec.Clears(); len(clears) != 0 {
+		t.Fatalf("first check clears = %+v, want none", clears)
+	}
+
+	d.hmSkewOnce()
+	esc := rec.Escalations()
+	if len(esc) != 1 {
+		t.Fatalf("second check escalations = %+v, want one", esc)
+	}
+	if got := esc[0].Escalation; got.Fingerprint != hmSkewAlertKey || got.Severity != "MEDIUM" {
+		t.Errorf("escalation = %+v, want %s at MEDIUM", got, hmSkewAlertKey)
 	}
 }
 
