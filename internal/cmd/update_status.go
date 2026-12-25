@@ -26,6 +26,14 @@ type updateStatusSeams struct {
 	Now          func() time.Time
 }
 
+// updateStatusJSON is the --json report: the recorded state plus the roll hold,
+// or why the hold file cannot be read.
+type updateStatusJSON struct {
+	update.State
+	RollHold      *update.RollHold `json:"roll_hold,omitempty"`
+	RollHoldError string           `json:"roll_hold_error,omitempty"`
+}
+
 // newUpdateStatusCmd builds `gt update status` over seams.
 func newUpdateStatusCmd(seams updateStatusSeams) *cobra.Command {
 	var asJSON bool
@@ -63,17 +71,30 @@ func runUpdateStatus(cmd *cobra.Command, seams updateStatusSeams, asJSON bool) e
 	if err != nil {
 		return fmt.Errorf("reading the update state: %w", err)
 	}
+	hold, held, holdErr := update.ReadRollHold(townRoot)
+	hold.Owner, hold.Reason = printableUpdateStatusText(hold.Owner), printableUpdateStatusText(hold.Reason)
+	var writeErr error
 	if asJSON {
-		return writeUpdateJSON(cmd.OutOrStdout(), st)
+		report := updateStatusJSON{State: st}
+		if holdErr != nil {
+			report.RollHoldError = printableUpdateStatusText(holdErr.Error())
+		} else if held {
+			report.RollHold = &hold
+		}
+		writeErr = writeUpdateJSON(cmd.OutOrStdout(), report)
+	} else {
+		writeUpdateStatusText(cmd.OutOrStdout(), st, seams.Now(), hold, held, holdErr)
 	}
-	writeUpdateStatusText(cmd.OutOrStdout(), st, seams.Now())
-	return nil
+	if holdErr != nil {
+		holdErr = fmt.Errorf("reading the roll hold: %w", holdErr)
+	}
+	return errors.Join(writeErr, holdErr)
 }
 
 // writeUpdateStatusText is the one-line-per-fact report: the run and its
 // outcome, when it started with a live heartbeat age or when it ended, the
-// build it set out to install, the hold it owns, and every step.
-func writeUpdateStatusText(w io.Writer, st update.State, now time.Time) {
+// build it set out to install, the hold it owns, the roll hold, and every step.
+func writeUpdateStatusText(w io.Writer, st update.State, now time.Time, hold update.RollHold, held bool, holdErr error) {
 	st = printableUpdateStatus(st)
 	fmt.Fprintf(w, "run %s (%s): %s\n", st.RunID, st.Source, st.Outcome)
 	if st.Outcome == update.OutcomeRunning {
@@ -86,6 +107,12 @@ func writeUpdateStatusText(w io.Writer, st update.State, now time.Time) {
 		shortUpdateStatusSHA(st.Target.SHA), shortUpdateStatusSHA(st.Target.InstalledSHA))
 	if st.Hold.Owned {
 		fmt.Fprintf(w, "hold: %s\n", st.Hold.Note)
+	}
+	switch {
+	case holdErr != nil:
+		fmt.Fprintf(w, "roll hold: cannot be read: %s\n", printableUpdateStatusText(holdErr.Error()))
+	case held:
+		fmt.Fprintf(w, "roll hold: %s since %s: %s\n", hold.Owner, formatUpdateStatusTime(hold.Since), hold.Reason)
 	}
 	for _, step := range st.Steps {
 		fmt.Fprintf(w, "  %s: %s", step.Name, step.Result)
