@@ -119,8 +119,8 @@ const (
 	// KindHostProbe: a host probe (disk, memory, docker or Forgejo health)
 	// failed, so its rule could not be judged this tick.
 	KindHostProbe Kind = "host-probe"
-	// KindQuestionNew: an overseer question has been filed and nobody has
-	// commented on it yet.
+	// KindQuestionNew: an overseer question has been filed and the operator has
+	// not replied to it yet.
 	KindQuestionNew Kind = "question-new"
 	// KindQuestionAnswered: the operator answered an overseer question and the
 	// overseer has not yet commented on the answer.

@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -75,8 +76,8 @@ func TestQuestionCollectorRaisesNewForAQuestionNobodyHasCommentedOn(t *testing.T
 	f.src.questions = l.reads()
 
 	items := questionItems(t, f, now)[attention.KindQuestionNew]
-	if len(items) != 1 {
-		t.Fatalf("new items = %+v, want the one question with no comment", items)
+	if len(items) != 2 || items[1].Key != "question:new:hq-q2" {
+		t.Fatalf("new items = %+v, want both questions, the overseer-noted one included", items)
 	}
 	got := items[0]
 	if got.Key != "question:new:hq-q1" || got.Bead != "hq-q1" || got.Severity != attention.SeverityHigh {
@@ -84,6 +85,54 @@ func TestQuestionCollectorRaisesNewForAQuestionNobodyHasCommentedOn(t *testing.T
 	}
 	if rule := attention.RuleFor(got); rule != attention.RuleQuestionNew {
 		t.Errorf("rule = %q, want %q", rule, attention.RuleQuestionNew)
+	}
+}
+
+// A filer's or other agent's comment clears nothing: question.new stays raised (gt-50a5c0).
+func TestQuestionCollectorKeepsNewRaisedForAgentComments(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
+	f := newAttentionFixture(t, now)
+	l := &questionLedger{}
+	l.ask("hq-prefixed", "filer note", now.Add(-time.Minute))
+	l.commentBy("hq-prefixed", "town/crew/overseer", question.OverseerPrefix+" noted a fact", now.Add(-30*time.Second))
+	l.ask("hq-plain", "filer plain note", now.Add(-time.Minute))
+	l.commentBy("hq-plain", "town/crew/overseer", "noted a fact", now.Add(-30*time.Second))
+	l.ask("hq-agent", "agent note", now.Add(-time.Minute))
+	l.agentComment("hq-agent", "I looked at it", now.Add(-30*time.Second))
+	f.src.questions = l.reads()
+
+	items := questionItems(t, f, now)[attention.KindQuestionNew]
+	want := map[string]bool{
+		"question:new:hq-prefixed": true,
+		"question:new:hq-plain":    true,
+		"question:new:hq-agent":    true,
+	}
+	if len(items) != len(want) {
+		t.Fatalf("new items = %+v, want the three agent-commented questions", items)
+	}
+	for _, it := range items {
+		if !want[it.Key] {
+			t.Errorf("unexpected item %+v, want only the agent-commented questions", it)
+		}
+	}
+}
+
+// question.new clears on a person's reply or answered_at, including a relayed answer.
+func TestQuestionCollectorClearsNewOnTheOperatorsReply(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
+	f := newAttentionFixture(t, now)
+	l := &questionLedger{}
+	l.ask("hq-replied", "operator replied", now.Add(-time.Hour))
+	l.comment("hq-replied", "yes, do it", now.Add(-10*time.Minute))
+	l.ask("hq-recorded", "relayed answer", now.Add(-time.Hour))
+	l.commentBy("hq-recorded", "town/crew/overseer", "relaying the operator's answer: yes", now.Add(-10*time.Minute))
+	l.issues[len(l.issues)-1].Metadata = json.RawMessage(`{"answered_at":"` + now.Add(-9*time.Minute).Format(time.RFC3339) + `"}`)
+	f.src.questions = l.reads()
+
+	if items := questionItems(t, f, now)[attention.KindQuestionNew]; len(items) != 0 {
+		t.Errorf("new items = %+v, want none for questions the operator has replied to", items)
 	}
 }
 
