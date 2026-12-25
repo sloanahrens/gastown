@@ -20,11 +20,17 @@ import (
 	"github.com/steveyegge/gastown/internal/update"
 )
 
-// instantSleepClock is the rig's fake clock with a Sleep that advances it at
-// once, so the step's ten-minute bound passes with no real wait.
-type instantSleepClock struct{ *clockwork.FakeClock }
+// instantSleepClock is the rig's fake clock with a Sleep that advances it at once
+// and counts the sleeps, so a test asserts the pre-roll step never sleeps.
+type instantSleepClock struct {
+	*clockwork.FakeClock
+	sleeps *int
+}
 
-func (c instantSleepClock) Sleep(d time.Duration) { c.Advance(d) }
+func (c instantSleepClock) Sleep(d time.Duration) {
+	*c.sleeps = *c.sleeps + 1
+	c.Advance(d)
+}
 
 // maintenanceRollRig watches the cycle the pre-roll step starts: cycles counts
 // dispatches and jobsAtCycleStart is the update Jobs the cluster held at the
@@ -34,7 +40,8 @@ type maintenanceRollRig struct {
 	*updateJobRig
 	cycles           int
 	jobsAtCycleStart int
-	holdCycle        bool // dispatch the cycle without running it, for the timeout
+	sleeps           int
+	holdCycle        bool // dispatch the cycle without running it
 	notifier         *notifyfake.Recorder
 }
 
@@ -56,7 +63,7 @@ func newMaintenanceRollRig(t *testing.T) *maintenanceRollRig {
 	r.d.ctx = context.Background()
 	f := withGCFakes(t, r.d)
 	f.sizes, f.serverDBs = map[string]gcMeasure{"hq": {mib, mib}}, []string{"hq"}
-	r.d.clock = instantSleepClock{r.clock}
+	r.d.clock = instantSleepClock{FakeClock: r.clock, sleeps: &r.sleeps}
 	r.d.maint.dispatch = func(fn func()) {
 		r.cycles++
 		if r.jobsAtCycleStart < 0 {
@@ -101,9 +108,10 @@ func TestDaemonMaintenanceBeforeRoll(t *testing.T) {
 		wantAlert  bool
 		wantRecord bool
 		wantHold   bool // the held flag stops the roll before the step runs
+		wantWait   bool // the started cycle stays running: the roll waits for a later check
 	}{
 		{name: "no duty record: Start writes it and runs the cycle", want: update.MaintenanceDone, wantStart: true, wantAlert: true, wantRecord: true},
-		{name: "a cycle still running at the bound times out", want: update.MaintenanceTimedOut, wantStart: true,
+		{name: "a cycle that stays running waits for a later check", wantStart: true, wantWait: true,
 			setup: func(_ *testing.T, r *maintenanceRollRig) { r.holdCycle = true }},
 		{name: "an unreadable backup root fails", want: update.MaintenanceFailed, setup: func(_ *testing.T, r *maintenanceRollRig) {
 			r.d.maint.backupRoot = func() (string, error) { return "", errors.New("backup root unreadable") }
@@ -147,6 +155,21 @@ func TestDaemonMaintenanceBeforeRoll(t *testing.T) {
 				}
 				if logs := r.logs.String(); !strings.Contains(logs, "the maintenance flag is held") {
 					t.Errorf("log does not hold the flag-held line:\n%s", logs)
+				}
+				return
+			}
+			if tt.wantWait {
+				if len(r.cluster.calls) != 0 {
+					t.Errorf("Jobs created = %q, want none while the cycle runs", r.cluster.calls)
+				}
+				if r.cycles != 1 {
+					t.Errorf("maintenance cycles dispatched = %d, want 1", r.cycles)
+				}
+				if _, err := os.Stat(filepath.Join(update.Dir(r.d.config.TownRoot), rollMaintenanceFile)); !errors.Is(err, fs.ErrNotExist) {
+					t.Errorf("maintenance record: stat error = %v, want no record while the cycle runs", err)
+				}
+				if logs := r.logs.String(); !strings.Contains(logs, "update: maintenance before the roll: started; the roll waits for the next check") {
+					t.Errorf("log does not hold the wait line:\n%s", logs)
 				}
 				return
 			}
@@ -195,6 +218,50 @@ func TestDaemonMaintenanceBeforeRoll(t *testing.T) {
 	}
 }
 
+// TestPodUpdateDoesNotWaitForMaintenance: a cycle that stays running returns the
+// heartbeat at once with no Job created and no sleep on the clock (gt-k6n3iv).
+func TestPodUpdateDoesNotWaitForMaintenance(t *testing.T) {
+	t.Parallel()
+	r := newMaintenanceRollRig(t)
+	r.holdCycle = true
+	r.d.triggerUpdate()
+	r.d.triggerUpdate()
+	if len(r.cluster.calls) != 0 {
+		t.Errorf("Jobs created = %q, want none while the maintenance cycle runs", r.cluster.calls)
+	}
+	if r.sleeps != 0 {
+		t.Errorf("clock slept %d time(s), want no sleep while the maintenance cycle runs", r.sleeps)
+	}
+	if r.cycles != 1 {
+		t.Errorf("maintenance cycles dispatched = %d, want 1", r.cycles)
+	}
+	if n := strings.Count(r.logs.String(), "update: maintenance before the roll: started"); n != 1 {
+		t.Errorf("wait line logged %d time(s) over two checks, want 1 (the check that started the cycle)", n)
+	}
+}
+
+// TestPodUpdateLaunchesAfterMaintenance: once the started cycle ends, the next
+// check launches the Job and starts no second cycle even with the duty still due
+// (gt-k6n3iv).
+func TestPodUpdateLaunchesAfterMaintenance(t *testing.T) {
+	t.Parallel()
+	r := newMaintenanceRollRig(t)
+	r.holdCycle = true
+	r.d.triggerUpdate()
+	if len(r.cluster.calls) != 0 {
+		t.Fatalf("Jobs created = %q, want none while the maintenance cycle runs", r.cluster.calls)
+	}
+	r.d.maintenanceGCRunning.Store(false) // the cycle's cleanup releases the flag
+	r.d.triggerUpdate()
+	name := "gt-update-" + r.commits[2][:12]
+	if len(r.cluster.calls) != 1 || r.cluster.calls[0] != name {
+		t.Errorf("Jobs created = %q, want %q on the check after the cycle ended", r.cluster.calls, name)
+	}
+	if r.cycles != 1 {
+		t.Errorf("maintenance cycles dispatched = %d, want 1: a duty still due must not start a second cycle", r.cycles)
+	}
+}
+
 func readRollMaintenance(t *testing.T, town string) (rollMaintenanceRecord, os.FileMode) {
 	info, serr := os.Stat(filepath.Join(update.Dir(town), rollMaintenanceFile))
 	data, rerr := os.ReadFile(filepath.Join(update.Dir(town), rollMaintenanceFile))
@@ -217,14 +284,13 @@ func TestMaintenanceBeforeRollRecordsEachOutcome(t *testing.T) {
 		{"failed", update.MaintenanceFailed, func(r *maintenanceRollRig) {
 			r.d.maint.backupRoot = func() (string, error) { return "", errors.New("unreadable") }
 		}},
-		{"timed out", update.MaintenanceTimedOut, func(r *maintenanceRollRig) { r.holdCycle = true }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			r := newMaintenanceRollRig(t)
 			tt.setup(r)
-			out := r.d.maintenanceBeforeRoll(r.d.ctx, updateMaintenanceBeforeRollBound)
+			out, _ := r.d.maintenanceBeforeRoll(r.d.ctx)
 			rec, mode := readRollMaintenance(t, r.d.config.TownRoot)
 			if out.Outcome != tt.want || rec.Outcome != tt.want || rec.Detail != out.Detail || !rec.At.Equal(r.d.clk().Now()) || mode != 0o600 {
 				t.Errorf("record = %q %q at %v mode %v, want %q %q at the clock's %v mode 0600", rec.Outcome, rec.Detail, rec.At, mode, tt.want, out.Detail, r.d.clk().Now())
@@ -240,7 +306,7 @@ func TestMaintenanceBeforeRollWriteFailureIsLogged(t *testing.T) {
 	if err := errors.Join(os.MkdirAll(filepath.Dir(update.Dir(r.d.config.TownRoot)), 0o755), os.WriteFile(update.Dir(r.d.config.TownRoot), nil, 0o600)); err != nil {
 		t.Fatal(err)
 	}
-	out := r.d.maintenanceBeforeRoll(r.d.ctx, updateMaintenanceBeforeRollBound)
+	out, _ := r.d.maintenanceBeforeRoll(r.d.ctx)
 	if out.Outcome != update.MaintenanceDone || !strings.Contains(r.logs.String(), "update: maintenance outcome not recorded: ") {
 		t.Errorf("outcome %q, log:\n%s", out.Outcome, r.logs.String())
 	}
@@ -264,7 +330,7 @@ func TestMaintenanceBeforeRollWriteFailureStillRaisesTheItem(t *testing.T) {
 		if err := errors.Join(os.MkdirAll(filepath.Dir(update.Dir(r.d.config.TownRoot)), 0o755), os.WriteFile(update.Dir(r.d.config.TownRoot), nil, 0o600)); err != nil {
 			t.Fatal(err)
 		}
-		if out := r.d.maintenanceBeforeRoll(r.d.ctx, updateMaintenanceBeforeRollBound); out.Outcome != update.MaintenanceFailed {
+		if out, _ := r.d.maintenanceBeforeRoll(r.d.ctx); out.Outcome != update.MaintenanceFailed {
 			t.Fatalf("outcome = %q, want %q", out.Outcome, update.MaintenanceFailed)
 		}
 		items, err := collect(t, r)
@@ -291,7 +357,7 @@ func TestMaintenanceBeforeRollWriteFailureStillRaisesTheItem(t *testing.T) {
 		//testpolicy:allow no-exec-files — the target is the fixture directory: restores its write bit for t.TempDir cleanup
 		t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 		r.d.maint.backupRoot = unreadable
-		if out := r.d.maintenanceBeforeRoll(r.d.ctx, updateMaintenanceBeforeRollBound); out.Outcome != update.MaintenanceFailed {
+		if out, _ := r.d.maintenanceBeforeRoll(r.d.ctx); out.Outcome != update.MaintenanceFailed {
 			t.Fatalf("outcome = %q, want %q", out.Outcome, update.MaintenanceFailed)
 		}
 		if !strings.Contains(r.logs.String(), "update: maintenance outcome not recorded: ") {
@@ -309,9 +375,9 @@ func TestMaintenanceBeforeRollOverwritesTheRecord(t *testing.T) {
 	t.Parallel()
 	r := newMaintenanceRollRig(t)
 	r.d.maintenanceGCRunning.Store(true)
-	first := r.d.maintenanceBeforeRoll(r.d.ctx, updateMaintenanceBeforeRollBound)
+	first, _ := r.d.maintenanceBeforeRoll(r.d.ctx)
 	r.d.maintenanceGCRunning.Store(false)
-	second := r.d.maintenanceBeforeRoll(r.d.ctx, updateMaintenanceBeforeRollBound)
+	second, _ := r.d.maintenanceBeforeRoll(r.d.ctx)
 	rec, _ := readRollMaintenance(t, r.d.config.TownRoot)
 	if first.Outcome == second.Outcome || rec.Outcome != second.Outcome || rec.Detail != second.Detail {
 		t.Errorf("first %q, second %q, record %q %q: want the record to hold the second run whole", first.Outcome, second.Outcome, rec.Outcome, rec.Detail)

@@ -593,10 +593,13 @@ func (d *Daemon) triggerPodUpdate(now time.Time, settings config.UpdateSettings,
 		d.clearUpdateJobPark()
 	}
 	d.clearUpdateNotDue()
+	// The pod's due maintenance runs before the roll replaces the daemon. Its
+	// cycle runs on its own goroutine, so the heartbeat never waits: the roll
+	// waits for a later check once the cycle has ended (gt-k6n3iv).
+	if _, waiting := d.maintenanceBeforeRoll(d.ctx); waiting {
+		return
+	}
 	d.logger.Printf("update: due (%s); pair-ready %s; starting the update Job", reason, greenRefShortSHA(sha))
-	// The pod's due maintenance runs before the roll replaces the daemon; the
-	// roll launches on every outcome of that step.
-	d.maintenanceBeforeRoll(d.ctx, updateMaintenanceBeforeRollBound)
 	err = d.launchUpdateJobBounded(settings, sha)
 	switch {
 	case errors.Is(err, errUpdateJobExists):
@@ -644,12 +647,12 @@ func (d *Daemon) updateRollHold(now time.Time, facts UpdateFacts, rig string) st
 	}
 	// No bound on how long the flag may stay held, by choice: a flag stuck held
 	// surfaces through the town's drift red hold (3 hours or 100 landings behind),
-	// and the gc cycle has its own timeouts. A hold past updateMaintenanceBeforeRollBound
+	// and the gc cycle has its own timeouts. A hold past maintenanceFlagAlarmBound
 	// also wakes the overseer (collectUpdateRollHeld).
 	if d.maintenanceGCRunning.Load() {
 		holder := d.maintenanceFlagHolderName()
 		at := d.clk().Now()
-		if held := at.Sub(d.maintenanceFlagHeld.start(at)); held >= updateMaintenanceBeforeRollBound && d.maintenanceFlagHeld.announce() {
+		if held := at.Sub(d.maintenanceFlagHeld.start(at)); held >= maintenanceFlagAlarmBound && d.maintenanceFlagHeld.announce() {
 			d.logger.Printf("update: a roll has been held %s by %s (step %s)", held, holder, d.maintenanceRunningStep())
 		}
 		return "the maintenance flag is held by " + holder + "; not starting a roll"

@@ -210,10 +210,12 @@ type Daemon struct {
 	updateJobEncode updateJobEncoder
 	// updateAlerts is the update job's alert latch: keys raised and not yet cleared.
 	updateAlerts updateAlertLatch
-	// rollMaintMu guards rollMaint and rollMaintSet, the pod's pre-roll maintenance outcome.
-	rollMaintMu  sync.Mutex
-	rollMaint    update.MaintenanceOutcome
-	rollMaintSet bool
+	// rollMaintMu guards rollMaint, rollMaintSet and rollMaintStarted, the pod's
+	// pre-roll maintenance outcome and when this daemon started that cycle.
+	rollMaintMu      sync.Mutex
+	rollMaint        update.MaintenanceOutcome
+	rollMaintSet     bool
+	rollMaintStarted time.Time
 
 	// Mass death detection: track recent session deaths
 	deathsMu     sync.Mutex

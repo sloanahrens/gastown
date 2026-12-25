@@ -43,6 +43,7 @@ func newUpdateTriggerTestDaemon(t *testing.T, cfg *config.UpdateConfig) (*Daemon
 	launches := 0
 	var reason string
 	d := &Daemon{
+		ctx:    context.Background(),
 		config: DefaultConfig(town),
 		logger: log.New(&logs, "", 0),
 		clock:  clockwork.NewFakeClockAt(updateTriggerTestTime),

@@ -12,10 +12,12 @@ import (
 	"github.com/steveyegge/gastown/internal/update"
 )
 
-// updateMaintenanceBeforeRollBound bounds the pod's pre-roll maintenance; a cycle still running then is left to the daemon.
-const updateMaintenanceBeforeRollBound = 10 * time.Minute
+// maintenanceFlagAlarmBound is how long the maintenance flag may be held before the
+// long-hold alarm wakes the overseer (collectUpdateRollHeld); the pre-roll step does not wait.
+const maintenanceFlagAlarmBound = 10 * time.Minute
 
-// rollMaintenancePoll is one wait step of the step's loop on the cycle.
+// rollMaintenancePoll is the sleep between polls of update.MaintenanceBeforeRoll's
+// bounded loop, the only caller of Wait; the pre-roll step never sleeps.
 const rollMaintenancePoll = 10 * time.Second
 
 const rollMaintenanceFile = "roll-maintenance.json"
@@ -26,18 +28,40 @@ type rollMaintenanceRecord struct {
 	At      time.Time `json:"at"`
 }
 
-// maintenanceBeforeRoll runs the maintenance due before the pod's roll, inside bound,
-// logs the outcome, records it for the attention item (gt-b3dag7), keeps it in memory
-// until this daemon exits so a failed record write still raises the item, and lets the
-// roll launch on every outcome. ctx is the daemon's, which New sets before Run starts.
-func (d *Daemon) maintenanceBeforeRoll(ctx context.Context, bound time.Duration) update.MaintenanceOutcome {
-	out := update.MaintenanceBeforeRoll(ctx, &rollMaintenance{d: d}, bound)
+// maintenanceBeforeRoll advances the maintenance due before the pod's roll one
+// step and never waits: waiting is true while the cycle it started runs, so the
+// caller returns and launches the roll on a later check once the cycle ended.
+// started stays set from the check that started the cycle until a step finds it
+// ended, so a duty still due after a failed cycle starts no second one. Every
+// outcome that ends the step is logged, recorded for the attention item
+// (gt-b3dag7), kept in memory until this daemon exits so a failed record write
+// still raises the item, and lets the roll launch. ctx is the daemon's, which
+// New sets before Run starts (gt-k6n3iv).
+func (d *Daemon) maintenanceBeforeRoll(ctx context.Context) (update.MaintenanceOutcome, bool) {
+	d.rollMaintMu.Lock()
+	started := !d.rollMaintStarted.IsZero()
+	d.rollMaintMu.Unlock()
+	out, waiting := update.MaintenanceStep(ctx, &rollMaintenance{d: d}, started)
+	if waiting {
+		// Only the check that starts the cycle logs and stamps it; a later check
+		// that finds it still running returns quietly.
+		if !started {
+			d.rollMaintMu.Lock()
+			d.rollMaintStarted = d.clk().Now()
+			d.rollMaintMu.Unlock()
+			d.logger.Printf("update: maintenance before the roll: started; the roll waits for the next check")
+		}
+		return out, true
+	}
+	d.rollMaintMu.Lock()
+	d.rollMaintStarted = time.Time{}
+	d.rollMaintMu.Unlock()
 	d.logger.Printf("update: maintenance before the roll: %s", out.Outcome)
 	d.writeRollMaintenance(out)
 	d.rollMaintMu.Lock()
 	d.rollMaint, d.rollMaintSet = out, true
 	d.rollMaintMu.Unlock()
-	return out
+	return out, false
 }
 
 // writeRollMaintenance replaces the record with out; a failed write is logged, never returned.
@@ -104,9 +128,8 @@ func (r *rollMaintenance) Start(context.Context) error {
 
 func (r *rollMaintenance) Running() bool { return r.d.maintenanceGCRunning.Load() }
 
-// Wait waits one poll step. The loop that calls it checks the context and the
-// bound before every step, so a canceled context ends the step at its next
-// check; the wait itself only sleeps.
+// Wait sleeps one poll step for update.MaintenanceBeforeRoll's loop. The pre-roll
+// step never calls it, so the heartbeat never sleeps here.
 func (r *rollMaintenance) Wait(context.Context) { r.d.clk().Sleep(rollMaintenancePoll) }
 
 func (r *rollMaintenance) Now() time.Time { return r.d.clk().Now() }
