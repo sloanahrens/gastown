@@ -372,6 +372,37 @@ func TestReplayDryRunPrintsAWispCreationAsEphemeral(t *testing.T) {
 	}
 }
 
+// A creation's priority follows "created" in the feed only when the store
+// carries it, and a nil old value marks that write. pageSize 1 puts each
+// marker on a later page than its creation (gt-4h7juv).
+func TestReplayCountsACreationDefaultedOnlyWhenTheFeedLeftItBare(t *testing.T) {
+	t.Parallel()
+	created := api.Event{Seq: 1, Op: "created", IssueID: "gt-1", NewValue: str("a")}
+	cases := map[string]struct {
+		events []api.Event
+		want   int
+	}{
+		"created alone is defaulted":                             {events: []api.Event{created}, want: 1},
+		"create-time priority after created is not defaulted":    {events: []api.Event{created, {Seq: 2, Op: "updated", IssueID: "gt-1", Comment: str("priority"), NewValue: str("1")}}, want: 0},
+		"priority change with an old value is defaulted":         {events: []api.Event{created, {Seq: 2, Op: "updated", IssueID: "gt-1", Comment: str("priority"), OldValue: str("0"), NewValue: str("1")}}, want: 1},
+		"another issue's create-time priority does not clear it": {events: []api.Event{created, {Seq: 2, Op: "updated", IssueID: "gt-2", Comment: str("priority"), NewValue: str("1")}}, want: 1},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			src := &fakeSource{events: tc.events, pageSize: 1}
+			run := &recorder{}
+			res, err := Replay(context.Background(), src, run.apply, 0, "gt-", false, nil)
+			if err != nil {
+				t.Fatalf("Replay: %v", err)
+			}
+			if res.Defaulted != tc.want {
+				t.Errorf("Defaulted = %d, want %d", res.Defaulted, tc.want)
+			}
+		})
+	}
+}
+
 func TestReplayStopsAtTheFirstFailingCommandAndKeepsItsErrorOutOfTheMessage(t *testing.T) {
 	t.Parallel()
 	src := &fakeSource{events: []api.Event{
