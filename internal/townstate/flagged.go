@@ -3,6 +3,7 @@ package townstate
 import (
 	"bytes"
 	"compress/gzip"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -123,10 +124,10 @@ func credentialWhy(data []byte) (guard.Result, string) {
 	return guard.FailErr(errors.New("the content holds a credential")), strings.Join(rules[:min(len(rules), 3)], ", ")
 }
 
-// keptJSONLLines returns the bytes a backup writes for a flagged .jsonl file: the
-// lines keepJSONLLine keeps, in order. left counts the lines left out and total the
-// lines in data. ok is false when the file is omitted whole instead: it is gzip or
-// over the bound, no line is left, or the kept lines fail the same check as a whole.
+// keptJSONLLines returns the bytes a backup writes for a flagged .jsonl file: each
+// clean line, and a marker naming the 1-based line and rule classes for each dropped
+// line. left and total count dropped and all lines. ok is false to omit the file whole:
+// gzip or over the bound, no drop or no clean line, or the kept bytes fail as a whole.
 func keptJSONLLines(data []byte) (kept []byte, left, total int, ok bool) {
 	if len(data) > maxFlaggedBytes || bytes.HasPrefix(data, gzipMagic) {
 		return nil, 0, 0, false
@@ -139,13 +140,23 @@ func keptJSONLLines(data []byte) (kept []byte, left, total int, ok bool) {
 		line := rest[:end]
 		rest = rest[end:]
 		total++
-		if keepJSONLLine(line) {
+		rules := jsonlLineRules(line)
+		if len(rules) == 0 {
 			kept = append(kept, line...)
-		} else {
-			left++
+			continue
 		}
+		left++
+		marker, err := json.Marshal(struct {
+			Line  int    `json:"backup_omitted_line"`
+			Rules string `json:"rules"`
+		}{total, strings.Join(rules, ", ")})
+		if err != nil {
+			return nil, 0, total, false
+		}
+		kept = append(kept, marker...)
+		kept = append(kept, '\n')
 	}
-	if left == 0 || len(kept) == 0 {
+	if left == 0 || left == total {
 		return nil, 0, total, false
 	}
 	if res, _ := judgeWhy(kept); !res.IsPass() {
@@ -154,15 +165,27 @@ func keptJSONLLines(data []byte) (kept []byte, left, total int, ok bool) {
 	return kept, left, total, true
 }
 
-// keepJSONLLine reports whether FindCredentials finds nothing in line as it stands
-// and nothing in it scanned as text. The text scan ends the line with "\n}": a
-// stray close brace makes the decoder refuse the line as JSON, so FindCredentials
-// judges its words, where a token-shaped object key is found. "{}" would not do:
-// the decoder reads a second object after the first as a value.
-func keepJSONLLine(line []byte) bool {
-	if len(FindCredentials(line)) > 0 {
-		return false
+// RuleClass returns a rule's class: the prefix before the colon for json:, yaml:, env: or toml:, else rule.
+func RuleClass(rule string) string {
+	for _, p := range []string{"json", "yaml", "env", "toml"} {
+		if strings.HasPrefix(rule, p+":") {
+			return p
+		}
 	}
+	return rule
+}
+
+// jsonlLineRules returns the sorted distinct classes of the rules that drop line:
+// FindCredentials on line as it stands and on it scanned as text, with "\n}" appended
+// so a stray close brace makes the decoder refuse it as JSON and judge its words for a
+// token-shaped object key; "{}" would let a second object read. An empty result keeps line.
+func jsonlLineRules(line []byte) []string {
+	rules := FindCredentials(line)
 	text := append(bytes.Clone(bytes.TrimSuffix(line, []byte("\n"))), "\n}"...)
-	return len(FindCredentials(text)) == 0
+	rules = append(rules, FindCredentials(text)...)
+	for i, rule := range rules {
+		rules[i] = RuleClass(rule)
+	}
+	slices.Sort(rules)
+	return slices.Compact(rules)
 }
