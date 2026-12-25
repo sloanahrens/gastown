@@ -33,12 +33,32 @@ func plantLock(t *testing.T, path string, age time.Duration) {
 	}
 }
 
+// emptyProcTable returns an empty process table under t.TempDir() so the cycle
+// never reads the host's.
+func emptyProcTable(t *testing.T) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "proc")
+	must(t, os.MkdirAll(dir, 0o755))
+	return dir
+}
+
+// ranOn reports whether the cycle moved past the lock check into
+// ensureGitRepoInitialized: the retained config.lock stops its git config
+// write, or the cycle goes on to export.
+func ranOn(t *testing.T, logText string) {
+	t.Helper()
+	if !strings.Contains(logText, "cannot initialize git repo") && !strings.Contains(logText, "exported 2/2 database(s)") {
+		t.Errorf("cycle stopped at the lock check instead of running on: %q", logText)
+	}
+}
+
 func TestJSONLBackupClearsAbandonedGitLocks(t *testing.T) {
 	t.Parallel()
 
 	t.Run("clears old locks and keeps a fresh one", func(t *testing.T) {
 		t.Parallel()
 		d, _ := partialExportDaemon(t, &partialExportFaults{})
+		d.procDir = emptyProcTable(t)
 		repo := d.patrolConfig.Patrols.JsonlGitBackup.GitRepo
 		paths := lockPaths(repo)
 		fresh := filepath.Join(repo, ".git", "refs", "heads", "feature.lock")
@@ -64,6 +84,7 @@ func TestJSONLBackupClearsAbandonedGitLocks(t *testing.T) {
 	t.Run("logs an unremovable lock and clears the rest", func(t *testing.T) {
 		t.Parallel()
 		d, _ := partialExportDaemon(t, &partialExportFaults{})
+		d.procDir = emptyProcTable(t)
 		repo := d.patrolConfig.Patrols.JsonlGitBackup.GitRepo
 		paths := lockPaths(repo)
 		head := paths[0]
@@ -93,6 +114,7 @@ func TestJSONLBackupClearsAbandonedGitLocks(t *testing.T) {
 	t.Run("leaves locks under a .dolt path element", func(t *testing.T) {
 		t.Parallel()
 		d, _ := partialExportDaemon(t, &partialExportFaults{})
+		d.procDir = emptyProcTable(t)
 		repo := d.patrolConfig.Patrols.JsonlGitBackup.GitRepo
 		doltRepo := filepath.Join(filepath.Dir(repo), ".dolt", "repo")
 		d.patrolConfig.Patrols.JsonlGitBackup.GitRepo = doltRepo
@@ -107,5 +129,51 @@ func TestJSONLBackupClearsAbandonedGitLocks(t *testing.T) {
 		if !strings.Contains(buf.String(), ".dolt directory") {
 			t.Errorf("log missing .dolt refusal: %q", buf.String())
 		}
+	})
+	t.Run("keeps old locks while a git process works in the repo", func(t *testing.T) {
+		t.Parallel()
+		d, _ := partialExportDaemon(t, &partialExportFaults{})
+		repo := d.patrolConfig.Patrols.JsonlGitBackup.GitRepo
+		paths := lockPaths(repo)
+		for _, p := range paths {
+			plantLock(t, p, 2*gitIndexLockGracePeriod)
+		}
+		procDir := emptyProcTable(t)
+		writeFakeProcess(t, procDir, fakeProc{name: "101", comm: "git\n", cwd: "repo"}, map[string]string{"repo": repo})
+		d.procDir = procDir
+		var buf strings.Builder
+		d.logger = log.New(&buf, "", 0)
+		d.syncJsonlGitBackup()
+		for _, p := range paths {
+			if _, err := os.Lstat(p); err != nil {
+				t.Errorf("old lock %s removed while git works in the repo: %v", p, err)
+			}
+		}
+		if !strings.Contains(buf.String(), "fail:") {
+			t.Errorf("log missing fail result: %q", buf.String())
+		}
+		ranOn(t, buf.String())
+	})
+	t.Run("keeps old locks when the process table cannot be listed", func(t *testing.T) {
+		t.Parallel()
+		d, _ := partialExportDaemon(t, &partialExportFaults{})
+		repo := d.patrolConfig.Patrols.JsonlGitBackup.GitRepo
+		paths := lockPaths(repo)
+		for _, p := range paths {
+			plantLock(t, p, 2*gitIndexLockGracePeriod)
+		}
+		d.procDir = filepath.Join(t.TempDir(), "absent")
+		var buf strings.Builder
+		d.logger = log.New(&buf, "", 0)
+		d.syncJsonlGitBackup()
+		for _, p := range paths {
+			if _, err := os.Lstat(p); err != nil {
+				t.Errorf("old lock %s removed with an unlistable process table: %v", p, err)
+			}
+		}
+		if !strings.Contains(buf.String(), "unknown:") {
+			t.Errorf("log missing unknown result: %q", buf.String())
+		}
+		ranOn(t, buf.String())
 	})
 }

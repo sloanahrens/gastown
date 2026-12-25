@@ -713,6 +713,11 @@ type Daemon struct {
 	// limit (jsonlPushFileLimitBytes).
 	jsonlPushFileLimit int64
 
+	// procDir is the process table directory noGitRunningIn reads; empty means
+	// /proc. Tests set it under t.TempDir() so they never read the host's
+	// (gt-ipnkop).
+	procDir string
+
 	// jsonlExportFn replaces exportDatabaseToJsonl in tests, so a JSONL backup
 	// cycle's own bookkeeping (counts, failures, alerts) can be driven without
 	// running dolt; nil is the real export.
