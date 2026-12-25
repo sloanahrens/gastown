@@ -43,6 +43,7 @@ type Fake struct {
 	tokens    map[string]fakeToken
 	next      int
 	nextToken int
+	revision  int64
 	// kv holds the key-value pairs a kv write sets.
 	kv map[string]string
 }
@@ -115,7 +116,7 @@ func (f *Fake) createLocked(p api.CreateParams) (api.Issue, error) {
 	is := api.Issue{
 		ID: id, Title: p.Title, Description: p.Description, AcceptanceCriteria: p.Acceptance,
 		Status: "open", Priority: p.Priority, Type: typ, Assignee: p.Assignee, CreatedBy: p.Actor,
-		CreatedAt: now, UpdatedAt: now, Parent: p.Parent, Labels: labels, Ephemeral: p.Ephemeral,
+		CreatedAt: now, UpdatedAt: now, Revision: f.revisionLocked(), Parent: p.Parent, Labels: labels, Ephemeral: p.Ephemeral,
 		EventKind: p.EventKind, Payload: p.EventPayload,
 	}
 	f.issues[id] = is
@@ -275,6 +276,15 @@ func (*Fake) Assigned(context.Context, api.AssignedRequest) (api.AssignedPage, e
 // stored.
 var builtinStatuses = []string{"open", "in_progress", "blocked", "closed", "deferred", "hooked", "pinned"}
 
+// revisionLocked allocates the revision of a write that moves an issue, with
+// f.mu held. It returns a new int64 each time: a read hands out a copy of the
+// Issue, and a copy a caller holds must keep the revision it read.
+func (f *Fake) revisionLocked() *int64 {
+	f.revision++
+	rev := f.revision
+	return &rev
+}
+
 // UpdateIssue applies the fields of patch the fake models while g holds: the
 // status the bd shim's update, close and reopen handlers write (gt-p85pw.96),
 // the title, description, acceptance criteria and appended notes its delete
@@ -304,6 +314,9 @@ func (f *Fake) UpdateIssue(_ context.Context, id string, patch api.UpdatePatch, 
 	}
 	if g.IfAcceptance != nil && api.AcceptanceDigest(is.AcceptanceCriteria) != *g.IfAcceptance {
 		return api.GuardFailed(fmt.Sprintf("%s acceptance criteria changed since they were read", id))
+	}
+	if g.IfRevision != nil && (is.Revision == nil || *is.Revision != *g.IfRevision) {
+		return api.GuardFailed(fmt.Sprintf("%s is not at revision %d", id, *g.IfRevision))
 	}
 	changed := false
 	now := f.now()
@@ -347,7 +360,7 @@ func (f *Fake) UpdateIssue(_ context.Context, id string, patch api.UpdatePatch, 
 	if !changed {
 		return nil
 	}
-	is.UpdatedAt = now
+	is.UpdatedAt, is.Revision = now, f.revisionLocked()
 	f.issues[id] = is
 	return nil
 }
@@ -493,7 +506,7 @@ func (f *Fake) Claim(ctx context.Context, id string) error {
 		if is.Assignee == actor && is.Status == "in_progress" {
 			return nil // nothing changes, so nothing is written
 		}
-		is.Status, is.Assignee, is.UpdatedAt = "in_progress", actor, f.now()
+		is.Status, is.Assignee, is.UpdatedAt, is.Revision = "in_progress", actor, f.now(), f.revisionLocked()
 		return nil
 	})
 }
@@ -504,7 +517,7 @@ func (f *Fake) Release(ctx context.Context, id string) error {
 		if is.Assignee != actor {
 			return api.GuardFailed(fmt.Sprintf("%s is assigned to another actor", id))
 		}
-		is.Status, is.Assignee, is.UpdatedAt = "open", "", f.now()
+		is.Status, is.Assignee, is.UpdatedAt, is.Revision = "open", "", f.now(), f.revisionLocked()
 		return nil
 	})
 }
@@ -528,7 +541,7 @@ func (f *Fake) Transfer(ctx context.Context, id, status, assignee string) error 
 		if is.Status == status && is.Assignee == assignee {
 			return nil // nothing changes, so nothing is written
 		}
-		is.Status, is.Assignee, is.UpdatedAt = status, assignee, f.now()
+		is.Status, is.Assignee, is.UpdatedAt, is.Revision = status, assignee, f.now(), f.revisionLocked()
 		return nil
 	})
 }
@@ -562,7 +575,7 @@ func (f *Fake) CloseIssues(ctx context.Context, ids []string, reason string, for
 			continue
 		}
 		closedAt := now
-		is.Status, is.CloseReason, is.ClosedAt, is.UpdatedAt = "closed", reason, &closedAt, now
+		is.Status, is.CloseReason, is.ClosedAt, is.UpdatedAt, is.Revision = "closed", reason, &closedAt, now, f.revisionLocked()
 		f.issues[id] = is
 	}
 	return nil

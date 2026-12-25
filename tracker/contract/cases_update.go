@@ -28,6 +28,45 @@ func init() {
 	register(Case{Name: "a status write alone obeys the guards, the close fences and the reopen clear", Fake: true, Run: updateStatusOnly})
 	register(Case{Name: "update writes the title, description, acceptance and appended notes the shim's delete and defer send", Fake: true, Run: updateTextFields})
 	register(Case{Name: "a label patch sets, then adds, then removes labels, and a patch that changes none leaves the issue alone", Fake: true, Run: updateLabelOrder})
+	register(Case{Name: "a write with the revision it read applies and moves the revision, and a stale one is refused and writes nothing", Fake: true, Run: updateRevision})
+}
+
+// updateRevision is the lost-update check the revision guard makes: a write
+// with the revision it read applies and moves the revision, and a second write
+// with the old one is refused and writes nothing. The JSON checks hold the
+// wire to omitting a nil revision and naming the guard's field if_revision. A
+// store that reports no revision (Postgres until its migration lands) skips
+// the case after them.
+func updateRevision(t *testing.T, s store.Store) {
+	if b, err := json.Marshal(api.Issue{ID: "gt-1"}); err != nil || strings.Contains(string(b), `"revision"`) {
+		t.Errorf("an Issue with no revision marshals as %s, want no revision key", b)
+	}
+	if b, err := json.Marshal(api.Guard{}); err != nil || string(b) != "{}" {
+		t.Errorf("the zero Guard marshals as %s, want {}", b)
+	}
+	is := mustCreate(t, s, api.CreateParams{Rig: "gt", Title: "t"})
+	first := mustGet(t, s, is.ID)
+	if first.Revision == nil {
+		t.Skip("the store reports no issue revision")
+	}
+	old := *first.Revision
+	if b, err := json.Marshal(first); err != nil || !strings.Contains(string(b), fmt.Sprintf(`"revision":%d`, old)) {
+		t.Errorf("the read's wire %s, want revision %d", b, old)
+	}
+	if b, err := json.Marshal(api.Guard{IfRevision: &old}); err != nil || string(b) != fmt.Sprintf(`{"if_revision":%d}`, old) {
+		t.Errorf("a guard on revision %d marshals as %s", old, b)
+	}
+	mustUpdate(t, s, is.ID, api.UpdatePatch{Title: str("renamed")}, api.Guard{IfRevision: &old})
+	next := mustGet(t, s, is.ID)
+	if next.Revision == nil || *next.Revision == old {
+		t.Fatalf("revision after a write = %v, want a revision other than %d", next.Revision, old)
+	}
+	if err := s.UpdateIssue(ctx(), is.ID, api.UpdatePatch{Title: str("stale")}, api.Guard{IfRevision: &old}); !errors.Is(err, api.ErrGuardFailed) {
+		t.Errorf("a stale revision = %v, want api.ErrGuardFailed", err)
+	}
+	if got := mustGet(t, s, is.ID); got.Title != "renamed" || got.Revision == nil || *got.Revision != *next.Revision {
+		t.Errorf("a refused write changed the issue: %+v", got)
+	}
 }
 
 // updateLabelOrder is the label write the bd shim's label handler makes
