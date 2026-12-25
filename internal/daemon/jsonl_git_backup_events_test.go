@@ -227,7 +227,7 @@ func eventsQueryLimit(text string) (int, bool) {
 // events page or the full export's last-row read, which is not a page.
 func rowQueries(queries []string) []string {
 	return slices.DeleteFunc(slices.Clone(queries), func(q string) bool {
-		return strings.Contains(q, "value_bytes") || strings.Contains(q, "ORDER BY created_at DESC")
+		return strings.Contains(q, " AS value_bytes FROM") || strings.Contains(q, "ORDER BY created_at DESC")
 	})
 }
 
@@ -379,6 +379,13 @@ func TestExportEventsAppendsOnlyTheRowsSinceItsBoundary(t *testing.T) {
 	}
 	if bound, ok := eventsQueryBound(rowQueries(fake.queries)[1]); !ok || bound != "2026-10-31 10:01:00" {
 		t.Errorf("the second export read from bound %q (bounded %v), want 2026-10-31 10:01:00:\n%s", bound, ok, rowQueries(fake.queries)[1])
+	}
+	wantIncremental, err := beadsql.BackupEventsCut("hq", "2026-10-31 10:01:00").Inline()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := rowQueries(fake.queries)[1]; got != wantIncremental {
+		t.Errorf("the incremental read asked %q, want the cut statement %q", got, wantIncremental)
 	}
 	if got, want := eventsExportIDs(t, dbDir), []string{"e1", "e2", "e3a", "e3b", "e3c", "e4"}; !slices.Equal(got, want) {
 		t.Errorf("the export holds %v, want every row once in created_at, id order: %v", got, want)
@@ -853,7 +860,7 @@ func TestExportAllEventsIsPaged(t *testing.T) {
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("export = (%d, %v), want an error: %v", n, err, tt.wantErr)
 			}
-			page, err := beadsql.BackupEventsPage("hq", "", "", len(fake.rows)).Inline()
+			page, err := beadsql.BackupEventsPageCut("hq", "", "", len(fake.rows)).Inline()
 			if err != nil {
 				t.Fatalf("the page query: %v", err)
 			}

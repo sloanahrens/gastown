@@ -467,11 +467,11 @@ func TestEventsPageReader(t *testing.T) {
 		if _, err := d.eventsPageReader("gt", "/data", time.Minute, exp.export)(bound, id, 3); err != nil {
 			t.Fatalf("read: %v", err)
 		}
-		wantPage, err := beadsql.BackupEventsPage("gt", bound, id, 3).Inline()
+		wantPage, err := beadsql.BackupEventsPageCut("gt", bound, id, 3).Inline()
 		if err != nil {
 			t.Fatal(err)
 		}
-		wantSizes, err := beadsql.BackupEventsPageSizes("gt", bound, id, 3).Inline()
+		wantSizes, err := beadsql.BackupEventsPageCutSizes("gt", bound, id, 3).Inline()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -825,11 +825,11 @@ func TestExportEventsFullPaged(t *testing.T) {
 			}
 			after := []eventsPageCall{{"", "", 2}, {"2026-10-31 10:00:01", id(2), 2}, {"2026-10-31 10:00:02", id(4), 2}}
 			for i, c := range after[:min(len(tc.wantBudgets)/2, len(after))] {
-				sizes, err := beadsql.BackupEventsPageSizes("gt", c.afterCreatedAt, c.afterID, c.limit).Inline()
+				sizes, err := beadsql.BackupEventsPageCutSizes("gt", c.afterCreatedAt, c.afterID, c.limit).Inline()
 				if err != nil {
 					t.Fatal(err)
 				}
-				page, err := beadsql.BackupEventsPage("gt", c.afterCreatedAt, c.afterID, min(2, len(rows)-2*i)).Inline()
+				page, err := beadsql.BackupEventsPageCut("gt", c.afterCreatedAt, c.afterID, min(2, len(rows)-2*i)).Inline()
 				if err != nil {
 					t.Fatal(err)
 				}

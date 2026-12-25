@@ -309,7 +309,7 @@ func (d *Daemon) appendNewEventsWith(ops eventsExportOps, db, dir, dataDir strin
 	}
 	defer func() { _ = ops.removeAll(stage) }()
 
-	if _, err := exportTable("events", beadsql.BackupEvents(db, state.LastCreatedAt), stage, dataDir, budget); err != nil {
+	if _, err := exportTable("events", beadsql.BackupEventsCut(db, state.LastCreatedAt), stage, dataDir, budget); err != nil {
 		return 0, err
 	}
 	rows, err := readStagedEvents(stage)

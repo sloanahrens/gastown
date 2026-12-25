@@ -61,7 +61,7 @@ func (d *Daemon) eventsPageReader(db, dataDir string, budget time.Duration, expo
 			return exportTable(table, q, dir, dataDir, remaining)
 		}
 		readPage := func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error) {
-			n, err := statement("events", beadsql.BackupEventsPage(db, afterCreatedAt, afterID, limit), stage, dataDir, budget)
+			n, err := statement("events", beadsql.BackupEventsPageCut(db, afterCreatedAt, afterID, limit), stage, dataDir, budget)
 			if err != nil {
 				return nil, fmt.Errorf("%s: exporting the events page after %q: %w", db, afterID, err)
 			}
