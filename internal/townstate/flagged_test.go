@@ -282,13 +282,11 @@ func TestFilterJSONLLinesReadErrorAfterLines(t *testing.T) {
 }
 
 // TestFilterJSONLLinesSpanningRules: each rule of credentials.go that spans lines
-// needs a first line that is not one complete JSON value, so filterJSONLLines
+// needs a first line that is not one complete JSON object, so filterJSONLLines
 // leaves the lines out and no two kept lines can join into a finding. The two
 // lines sit between clean lines: a YAML block scalar and an empty-value entry
 // leave both lines out; a JSON member split after its colon leaves the key line
-// out and keeps the second line, a bare JSON string with no name. That is what
-// main does today, and the whole judgement could not see it either, because
-// each kept line is itself one JSON value.
+// out as not a JSON line and its bare JSON string value as not a JSON object.
 func TestFilterJSONLLinesSpanningRules(t *testing.T) {
 	t.Parallel()
 	clean := `{"k":"a"}` + "\n"
@@ -297,10 +295,11 @@ func TestFilterJSONLLinesSpanningRules(t *testing.T) {
 	cases := []struct {
 		label, in, want string
 		left            int
+		rules           []string
 	}{
-		{"yaml block scalar", clean + "password: |\n" + "  hunter2\n" + clean, clean + notJSON2 + notJSON3 + clean, 2},
-		{"empty-value entry", clean + "password:\n" + "  hunter2\n" + clean, clean + notJSON2 + notJSON3 + clean, 2},
-		{"json member split after its colon", clean + "\"password\":\n" + "\"hunter2\"\n" + clean, clean + notJSON2 + "\"hunter2\"\n" + clean, 1},
+		{"yaml block scalar", clean + "password: |\n" + "  hunter2\n" + clean, clean + notJSON2 + notJSON3 + clean, 2, []string{"not a JSON line"}},
+		{"empty-value entry", clean + "password:\n" + "  hunter2\n" + clean, clean + notJSON2 + notJSON3 + clean, 2, []string{"not a JSON line"}},
+		{"json member split after its colon", clean + "\"password\":\n" + "\"hunter2\"\n" + clean, clean + notJSON2 + `{"backup_omitted_line":3,"rules":"not a JSON object"}` + "\n" + clean, 2, []string{"not a JSON line", "not a JSON object"}},
 	}
 	for _, c := range cases {
 		t.Run(c.label, func(t *testing.T) {
@@ -310,8 +309,37 @@ func TestFilterJSONLLinesSpanningRules(t *testing.T) {
 			if err != nil {
 				t.Fatalf("filterJSONLLines: %v", err)
 			}
-			if out.String() != c.want || left != c.left || total != 4 || !slices.Equal(rules, []string{"not a JSON line"}) {
-				t.Errorf("output %q, left %d, total %d, rules %v; want %q, %d, 4, [not a JSON line]", out.String(), left, total, rules, c.want, c.left)
+			if out.String() != c.want || left != c.left || total != 4 || !slices.Equal(rules, c.rules) {
+				t.Errorf("output %q, left %d, total %d, rules %v; want %q, %d, 4, %v", out.String(), left, total, rules, c.want, c.left, c.rules)
+			}
+		})
+	}
+}
+
+// TestFilterJSONLLinesKeepsOnlyObjects: only blank and JSON object lines are kept.
+func TestFilterJSONLLinesKeepsOnlyObjects(t *testing.T) {
+	t.Parallel()
+	notObject := `{"backup_omitted_line":1,"rules":"not a JSON object"}` + "\n"
+	cases := []struct{ label, in, want string }{
+		{"bare string", "\"hunter2\"\n", notObject},
+		{"number", "42\n", notObject},
+		{"true", "true\n", notObject},
+		{"null", "null\n", notObject},
+		{"array", "[1,2]\n", notObject},
+		{"object", "{\"k\":\"a\"}\n", "{\"k\":\"a\"}\n"},
+		{"object with leading spaces", "  {\"k\":\"a\"}\n", "  {\"k\":\"a\"}\n"},
+		{"blank line", "\n", "\n"},
+	}
+	for _, c := range cases {
+		t.Run(c.label, func(t *testing.T) {
+			t.Parallel()
+			var out bytes.Buffer
+			_, total, _, err := filterJSONLLines(strings.NewReader(c.in), &out, 64)
+			if err != nil {
+				t.Fatalf("filterJSONLLines: %v", err)
+			}
+			if out.String() != c.want || total != 1 {
+				t.Errorf("output %q, total %d; want %q, 1", out.String(), total, c.want)
 			}
 		})
 	}
@@ -351,8 +379,8 @@ func TestFilterJSONLLinesKeptOutputPassesWhole(t *testing.T) {
 }
 
 // TestCheckJSONL: a .jsonl stream judged under a small bound is Pass when every
-// line is blank or one clean JSON value, Fail when a line holds a token, and
-// Unknown when the reader fails.
+// line is blank or one clean JSON object, Fail when a line is not an object or
+// holds a token, and Unknown when the reader fails.
 func TestCheckJSONL(t *testing.T) {
 	t.Parallel()
 	clean := `{"k":"a"}` + "\n" + `{"n":1}` + "\n"
@@ -363,6 +391,7 @@ func TestCheckJSONL(t *testing.T) {
 	}{
 		{"clean stream", strings.NewReader(clean), "pass"},
 		{"token line", strings.NewReader(clean + `{"note":"` + flaggedToken + `"}` + "\n"), "fail"},
+		{"bare string line", strings.NewReader(clean + "\"hunter2\"\n"), "fail"},
 		{"failing reader", refuseReader{}, "unknown"},
 	}
 	for _, c := range cases {
@@ -381,6 +410,9 @@ func TestCheckJSONL(t *testing.T) {
 			}
 			if res.IsFail() && res.Err().Error() == "a .jsonl line is left out: " {
 				t.Errorf("CheckJSONL(%s) names no rule: %v", c.label, res)
+			}
+			if c.label == "bare string line" && !strings.Contains(res.Err().Error(), "not a JSON object") {
+				t.Errorf("CheckJSONL(%s) = %v, want it to name not a JSON object", c.label, res)
 			}
 			if !res.IsPass() && strings.Contains(res.Err().Error(), flaggedToken) {
 				t.Errorf("CheckJSONL(%s) reason holds the credential: %v", c.label, res)
