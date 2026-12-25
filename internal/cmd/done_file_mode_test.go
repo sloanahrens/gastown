@@ -93,6 +93,11 @@ type fakeDoneSeatGit struct {
 	// worktreeCalls counts AddedLinesSince, which the file-mode check must not call.
 	worktreeCalls int
 	worktree      int
+	// changed and changedErr are DiffNameOnly's result; files is each path's bytes at HEAD (absent is deleted); readErr fails every read.
+	changed    []string
+	changedErr error
+	files      map[string][]byte
+	readErr    error
 }
 
 func (f *fakeDoneSeatGit) CurrentBranch() (string, error) { return f.branch, f.branchErr }
@@ -166,6 +171,23 @@ func (f *fakeDoneSeatGit) CheckUncommittedWork() (*git.UncommittedWorkStatus, er
 		return &git.UncommittedWorkStatus{}, f.workErr
 	}
 	return f.work, f.workErr
+}
+
+func (f *fakeDoneSeatGit) DiffNameOnly(string, string) ([]string, error) {
+	return f.changed, f.changedErr
+}
+func (f *fakeDoneSeatGit) ShowFileBytesAtRev(_ string, path string) ([]byte, error) {
+	if f.readErr != nil {
+		return nil, f.readErr
+	}
+	if data, ok := f.files[path]; ok {
+		return data, nil
+	}
+	return nil, git.ErrNotAtRef
+}
+
+func goFileSeatGit(changed []string, files map[string][]byte) fakeDoneSeatGit {
+	return fakeDoneSeatGit{branch: "polecat/furiosa/gt-seat2+abc", head: strings.Repeat("ab", 20), defaultBranch: "main", changed: changed, files: files}
 }
 
 // passingBranchCheck is the branch check of a submission that is not refused.
@@ -984,6 +1006,50 @@ func TestFileModeNewCommentsNamesLimit(t *testing.T) {
 			want := "cannot submit: comments were written since this seat started and have not been shown:\n\n" + section + tc.limit + act
 			if handled || err == nil || err.Error() != want || g.pushes != 0 {
 				t.Errorf("runDoneFileMode = (handled %v, err %q, pushes %d), want (false, %q, 0)", handled, err, g.pushes, want)
+			}
+		})
+	}
+}
+
+// TestFileModeDoneRefusesAGoFileThatDoesNotParse: each refusal pushes nothing and writes no result.json.
+func TestFileModeDoneRefusesAGoFileThatDoesNotParse(t *testing.T) {
+	t.Parallel()
+	listFails, readFails := goFileSeatGit(nil, nil), goFileSeatGit([]string{"internal/cmd/x.go"}, nil)
+	listFails.changedErr, readFails.readErr = errors.New("diff refused"), errors.New("object unreadable")
+	for name, tc := range map[string]struct {
+		git      fakeDoneSeatGit
+		wantText string
+	}{
+		"a changed Go file that does not parse": {git: goFileSeatGit([]string{"internal/cmd/x.go"}, map[string][]byte{"internal/cmd/x.go": []byte("package cmd\n\nfunc broken( {\n")}), wantText: "internal/cmd/x.go"},
+		"a failed path list":                    {git: listFails, wantText: "diff refused"},
+		"a failed read":                         {git: readFails, wantText: "object unreadable"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+			handled, err := runDoneFileMode(worktree, ExitCompleted, &tc.git, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0).UTC())
+			_, statErr := os.Stat(filepath.Join(root, outbox.Dir, outbox.ResultFile))
+			if !handled || err == nil || !strings.Contains(err.Error(), tc.wantText) || tc.git.pushes != 0 || !os.IsNotExist(statErr) {
+				t.Errorf("runDoneFileMode = (handled %v, err %v, pushes %d, result.json %v), want a refusal naming %q, unpushed", handled, err, tc.git.pushes, statErr, tc.wantText)
+			}
+		})
+	}
+}
+
+// TestFileModeDoneSubmitsGoFilesThatParse: a parsing or deleted Go file, and a non-Go or testdata/vendor file holding unparsable text, are submitted once.
+func TestFileModeDoneSubmitsGoFilesThatParse(t *testing.T) {
+	t.Parallel()
+	bad := []byte("package cmd\n\nfunc broken( {\n")
+	for name, g := range map[string]fakeDoneSeatGit{
+		"a parsing Go file and a deleted Go file": goFileSeatGit([]string{"internal/cmd/x.go", "internal/cmd/gone.go"}, map[string][]byte{"internal/cmd/x.go": []byte("package cmd\n\nvar x = 1\n")}),
+		"a non-Go, testdata or vendor file":       goFileSeatGit([]string{"notes.txt", "internal/cmd/testdata/bad.go", "vendor/x/bad.go"}, map[string][]byte{"notes.txt": bad, "internal/cmd/testdata/bad.go": bad, "vendor/x/bad.go": bad}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+			handled, err := runDoneFileMode(worktree, ExitCompleted, &g, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0).UTC())
+			if !handled || err != nil || g.pushes != 1 {
+				t.Errorf("runDoneFileMode = (handled %v, err %v, pushes %d), want (true, nil, 1)", handled, err, g.pushes)
 			}
 		})
 	}

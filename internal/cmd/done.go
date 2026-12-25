@@ -262,6 +262,9 @@ type doneSeatGit interface {
 	AddedLinesSince(base string) (int, error)
 	// CommittedLinesSince counts the lines the submission's commits add over base.
 	CommittedLinesSince(base string) (int, error)
+	// DiffNameOnly and ShowFileBytesAtRev feed the Go parse check (done_format.go).
+	DiffNameOnly(base, head string) ([]string, error)
+	ShowFileBytesAtRev(ref, path string) ([]byte, error)
 }
 
 // seatGitAdapter adds the recovery a file-mode push falls back to; *git.Git has
@@ -387,6 +390,9 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 		// The branch check reads the branch against the base just fetched; a
 		// refusal returns before the push, so nothing is pushed or written.
 		if err := check("origin/" + base); err != nil {
+			return err
+		}
+		if err := refuseUnparsedGoFiles(g, "origin/"+base); err != nil {
 			return err
 		}
 		// The strip rewrites only origin/<base>..HEAD, so a rework whose earlier
