@@ -320,11 +320,24 @@ func refuseUncommittedSeatWork(g doneSeatGit) error {
 	return nil
 }
 
+// escalatedExitNotRecordedWarning is the warning for an ESCALATED exit whose
+// outbox write or seat read failed: it names the escalation and, only when
+// findings were given, the --finding values, so the warning says what was not
+// recorded.
+func escalatedExitNotRecordedWarning(findings []string, err error) string {
+	if len(findings) > 0 {
+		return fmt.Sprintf("gt done: the escalation and the --finding values are not recorded in the outbox: %v", err)
+	}
+	return fmt.Sprintf("gt done: the escalation is not recorded in the outbox: %v", err)
+}
+
 // fileModeSeatError returns err for a non-escalated exit; on an ESCALATED exit
-// it warns and returns nil, so a failed finding write never stops the exit.
-func fileModeSeatError(warn io.Writer, status string, err error) error {
+// it warns that the escalation is not recorded in the outbox, naming the
+// --finding values only when some were given, and returns nil, so a failed
+// read never stops the exit.
+func fileModeSeatError(warn io.Writer, status string, findings []string, err error) error {
 	if status == ExitEscalated {
-		fmt.Fprintf(warn, "gt done: the --finding values are not recorded in the outbox: %v\n", err)
+		fmt.Fprintln(warn, escalatedExitNotRecordedWarning(findings, err))
 		return nil
 	}
 	return fmt.Errorf("cannot submit: %w", err)
@@ -332,9 +345,9 @@ func fileModeSeatError(warn io.Writer, status string, err error) error {
 
 // runDoneFileMode handles a file-mode exit: COMPLETED pushes the seat's branch
 // with git once, then writes result.json; DEFERRED writes the deferred result
-// and stops, submitting nothing; ESCALATED with --finding values appends them
-// to result.json (with the escalation request when it holds none), calls
-// onFindingsInOutbox when that write succeeds, and stays unhandled, so the
+// and stops, submitting nothing; ESCALATED writes the escalation request to
+// result.json when it holds none, appends any --finding values, calls
+// onFindingsInOutbox when that write records findings, and stays unhandled, so the
 // escalated path still runs. The findings are in both the escalation text and
 // result.Findings on purpose, and the two change together. For COMPLETED and
 // DEFERRED it never runs the dolt submission, whose bead calls a seat without
@@ -353,38 +366,36 @@ func fileModeSeatError(warn io.Writer, status string, err error) error {
 // findings are the --finding values, recorded in result.json by doneFileFindings.
 func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef string) error, warn io.Writer, target string, findings []string, now time.Time, onFindingsInOutbox ...func()) (handled bool, err error) {
 	s := strings.ToUpper(status)
-	if s == ExitEscalated && len(findings) == 0 {
-		return false, nil
-	}
 	if s != ExitCompleted && s != ExitDeferred && s != ExitEscalated {
 		return false, nil
 	}
 	root, err := taskfile.FindSeatRoot(cwd)
 	if err != nil {
-		return false, fileModeSeatError(warn, s, err)
+		return false, fileModeSeatError(warn, s, findings, err)
 	}
 	if root == "" {
 		return false, nil
 	}
 	data, err := os.ReadFile(filepath.Join(root, taskfile.SeatTaskDir, seatTaskFile))
 	if err != nil {
-		return false, fileModeSeatError(warn, s, fmt.Errorf("reading the seat's task file: %w", err))
+		return false, fileModeSeatError(warn, s, findings, fmt.Errorf("reading the seat's task file: %w", err))
 	}
 	beadID, err := taskBeadID(string(data))
 	if err != nil {
-		return false, fileModeSeatError(warn, s, err)
+		return false, fileModeSeatError(warn, s, findings, err)
 	}
-	// An ESCALATED exit records its findings in the outbox and stays unhandled so
-	// the escalated path still runs. Once they are in result.json the callback
-	// drops them from that path; a failed write leaves them for the bead store.
+	// An ESCALATED exit writes the escalation request and any findings to the
+	// outbox and stays unhandled so the escalated path still runs. Once the
+	// findings are in result.json the callback drops them from that path; a
+	// failed write warns that the escalation and any findings were not recorded
+	// and leaves the findings for the bead store.
 	if s == ExitEscalated {
-		if cleaned := doneFileFindings(warn, findings); len(cleaned) > 0 {
-			seat := &seatOutbox{beadID: beadID, dir: filepath.Join(root, outbox.Dir)}
-			if err := (&beadVerbs{}).writeEscalatedExitOutboxResult(seat, escalatedExitRequest(findings), cleaned, warn); err != nil {
-				fmt.Fprintf(warn, "gt done: the --finding values are not recorded in the outbox: %v\n", err)
-			} else if len(onFindingsInOutbox) > 0 && onFindingsInOutbox[0] != nil {
-				onFindingsInOutbox[0]()
-			}
+		cleaned := doneFileFindings(warn, findings)
+		seat := &seatOutbox{beadID: beadID, dir: filepath.Join(root, outbox.Dir)}
+		if err := (&beadVerbs{}).writeEscalatedExitOutboxResult(seat, escalatedExitRequest(findings), cleaned, warn); err != nil {
+			fmt.Fprintln(warn, escalatedExitNotRecordedWarning(cleaned, err))
+		} else if len(cleaned) > 0 && len(onFindingsInOutbox) > 0 && onFindingsInOutbox[0] != nil {
+			onFindingsInOutbox[0]()
 		}
 		return false, nil
 	}
