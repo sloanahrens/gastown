@@ -592,7 +592,8 @@ func storeFieldsInBeadFromTownRoot(stores slingStores, townRoot, beadID string, 
 		if err == nil {
 			return nil
 		}
-		if !errors.Is(err, beads.ErrGuardNotHeld) || writes >= 3 {
+		// A nil revision writes on the holder guard alone; its refusal is final, not retried.
+		if issue.RevisionGuard() == nil || !errors.Is(err, beads.ErrGuardNotHeld) || writes >= 3 {
 			return fmt.Errorf("updating bead description: %w", err)
 		}
 		next, readErr := stores.show(townRoot, beadID)
