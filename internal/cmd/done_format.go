@@ -9,8 +9,6 @@ import (
 	"path"
 	"slices"
 	"strings"
-
-	"github.com/steveyegge/gastown/internal/git"
 )
 
 // refuseUnparsedGoFiles refuses a submission whose changed Go files do not parse
@@ -19,7 +17,7 @@ import (
 // that does not parse or read is not written. An unformatted refusal names each
 // file's first differing line and writes it formatted into the worktree.
 func refuseUnparsedGoFiles(g doneSeatGit, base string) error {
-	changed, err := g.DiffNameOnly(base, "HEAD")
+	changed, err := g.DiffNamesKept(base, "HEAD")
 	if err != nil {
 		return fmt.Errorf("cannot submit: listing the files changed over %s: %w", base, err)
 	}
@@ -31,9 +29,6 @@ func refuseUnparsedGoFiles(g doneSeatGit, base string) error {
 			continue
 		}
 		src, err := g.ShowFileBytesAtRev("HEAD", p)
-		if errors.Is(err, git.ErrNotAtRef) {
-			continue
-		}
 		if err != nil {
 			return fmt.Errorf("cannot submit: reading %s at HEAD: %w", p, err)
 		}

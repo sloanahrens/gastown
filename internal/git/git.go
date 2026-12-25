@@ -2313,7 +2313,20 @@ func (g *Git) RmCached(paths ...string) error {
 // against a rule sees the path that left it (gt-j8m6g).
 // Equivalent to: git diff --name-only --no-renames <base>...<head>
 func (g *Git) DiffNameOnly(base, head string) ([]string, error) {
-	out, err := g.run("diff", "--name-only", "--no-renames", base+"..."+head)
+	return g.diffNames(base, head)
+}
+
+// DiffNamesKept is DiffNameOnly without the paths the range deletes (--diff-filter=d),
+// so a caller reading each listed path at head never asks for a path that is gone.
+// Equivalent to: git diff --name-only --no-renames --diff-filter=d <base>...<head>
+func (g *Git) DiffNamesKept(base, head string) ([]string, error) {
+	return g.diffNames(base, head, "--diff-filter=d")
+}
+
+// diffNames lists the paths base...head changed, with flags placed before the range.
+func (g *Git) diffNames(base, head string, flags ...string) ([]string, error) {
+	args := append([]string{"diff", "--name-only", "--no-renames"}, flags...)
+	out, err := g.run(append(args, base+"..."+head)...)
 	if err != nil {
 		return nil, err
 	}

@@ -262,8 +262,8 @@ type doneSeatGit interface {
 	AddedLinesSince(base string) (int, error)
 	// CommittedLinesSince counts the lines the submission's commits add over base.
 	CommittedLinesSince(base string) (int, error)
-	// DiffNameOnly and ShowFileBytesAtRev feed the Go parse check (done_format.go).
-	DiffNameOnly(base, head string) ([]string, error)
+	// DiffNamesKept and ShowFileBytesAtRev feed the Go parse check (done_format.go).
+	DiffNamesKept(base, head string) ([]string, error)
 	ShowFileBytesAtRev(ref, path string) ([]byte, error)
 	WorkDir() string
 }
