@@ -172,8 +172,10 @@ func TestIntegrationAllocateAndAddGitProcesses(t *testing.T) {
 	if _, _, err := m.AllocateAndAdd(AddOptions{}); err != nil {
 		t.Fatalf("AllocateAndAdd: %v", err)
 	}
+	// The one ls-tree is the absent-path check ShowFileBytesAtRev runs after
+	// cat-file -e misses the rig's repo-committed settings file at origin/main.
 	table := []commandCount{
-		{"cat-file", 1}, {"config", 2}, {"fetch", 1}, {"rev-parse", 3},
+		{"cat-file", 1}, {"config", 2}, {"fetch", 1}, {"ls-tree", 1}, {"rev-parse", 3},
 		{"show-ref", 0}, {"worktree", 2},
 	}
 	if msgs := pinProblems(table, rec); len(msgs) > 0 {
