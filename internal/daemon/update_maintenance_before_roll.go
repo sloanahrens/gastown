@@ -12,7 +12,7 @@ import (
 	"github.com/steveyegge/gastown/internal/update"
 )
 
-// updateMaintenanceBeforeRollBound bounds the pod's pre-roll maintenance; a cycle still running then is left to the daemon.
+// updateMaintenanceBeforeRollBound is how long the maintenance flag may be held before the long-hold alarm wakes the overseer; the pre-roll step itself does not wait.
 const updateMaintenanceBeforeRollBound = 10 * time.Minute
 
 // rollMaintenancePoll is one wait step of the step's loop on the cycle.
@@ -26,18 +26,38 @@ type rollMaintenanceRecord struct {
 	At      time.Time `json:"at"`
 }
 
-// maintenanceBeforeRoll runs the maintenance due before the pod's roll, inside bound,
-// logs the outcome, records it for the attention item (gt-b3dag7), keeps it in memory
-// until this daemon exits so a failed record write still raises the item, and lets the
-// roll launch on every outcome. ctx is the daemon's, which New sets before Run starts.
-func (d *Daemon) maintenanceBeforeRoll(ctx context.Context, bound time.Duration) update.MaintenanceOutcome {
-	out := update.MaintenanceBeforeRoll(ctx, &rollMaintenance{d: d}, bound)
+// maintenanceBeforeRoll advances the maintenance due before the pod's roll one
+// step and never waits: waiting is true while the cycle it started runs, so the
+// caller returns and launches the roll on a later check once the cycle ended.
+// started stays set from the check that started the cycle until a step finds it
+// ended, so a duty still due after a failed cycle starts no second one. Every
+// outcome that ends the step is logged, recorded for the attention item
+// (gt-b3dag7), kept in memory until this daemon exits so a failed record write
+// still raises the item, and lets the roll launch. ctx is the daemon's, which
+// New sets before Run starts (gt-k6n3iv).
+func (d *Daemon) maintenanceBeforeRoll(ctx context.Context) (update.MaintenanceOutcome, bool) {
+	d.rollMaintMu.Lock()
+	started := !d.rollMaintStarted.IsZero()
+	d.rollMaintMu.Unlock()
+	out, waiting := update.MaintenanceStep(ctx, &rollMaintenance{d: d}, started)
+	if waiting {
+		d.rollMaintMu.Lock()
+		if d.rollMaintStarted.IsZero() {
+			d.rollMaintStarted = d.clk().Now()
+		}
+		d.rollMaintMu.Unlock()
+		d.logger.Printf("update: maintenance before the roll: started; the roll waits for the next check")
+		return out, true
+	}
+	d.rollMaintMu.Lock()
+	d.rollMaintStarted = time.Time{}
+	d.rollMaintMu.Unlock()
 	d.logger.Printf("update: maintenance before the roll: %s", out.Outcome)
 	d.writeRollMaintenance(out)
 	d.rollMaintMu.Lock()
 	d.rollMaint, d.rollMaintSet = out, true
 	d.rollMaintMu.Unlock()
-	return out
+	return out, false
 }
 
 // writeRollMaintenance replaces the record with out; a failed write is logged, never returned.

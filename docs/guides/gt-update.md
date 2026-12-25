@@ -17,17 +17,18 @@ below.
 The run decides a plan from the town's state — the installed build against
 main, whether the image is published — and prints one line per step saying
 whether it will run and why. `gt update` never runs the maintenance step: the
-daemon's reconciler is the trigger for the maintenance. A daemon
-running as a pod (`--pod-context` or `--pod-in-cluster`) already ran its due
-maintenance before launching the roll — done, deferred, failed or timed out,
-the outcome is logged and the roll launches either way. While the reconciler
-is off or shadow, no maintenance cycle starts. `--dry-run` stops after the
-plan.
+daemon's reconciler is the trigger for the maintenance. A daemon running as a
+pod (`--pod-context` or `--pod-in-cluster`) starts its due maintenance on the
+check that finds the roll due, returns instead of blocking, and launches the
+roll on a later check once the cycle has ended. Every outcome that ends the
+step — done, deferred or failed — is logged and the roll launches either way.
+While the reconciler is off or shadow, no maintenance cycle starts. `--dry-run`
+stops after the plan.
 
 | Step | What it does | When it skips |
 |------|--------------|---------------|
 | drain | Takes the dispatch hold if no hold exists, then waits up to 30 minutes for working polecats to finish. A working seat silent for 5 minutes counts as drained; no seat is ever stopped. | No install is planned; or the daemon runs as a pod, which drains itself on stop. |
-| maintenance | Nothing: `gt update` starts no maintenance cycle. The daemon's reconciler runs the maintenance when a duty is due; a pod ran its own before the roll. | Always. |
+| maintenance | Nothing: `gt update` starts no maintenance cycle. The daemon's reconciler runs the maintenance when a duty is due; a pod starts its due maintenance before the roll and launches the roll on a later check once the cycle has ended. | Always. |
 | install | Builds and installs the target build and publishes its sandbox image. | The installed build is main and its image is published. |
 | restart | Waits up to 15 minutes for the daemon to report the new build. | No install is planned. |
 | verify | Checks the installed gt, the running daemon and the image label against the target build, and that the town health line reads green. | No install is planned, or the restart timed out. |
@@ -233,6 +234,11 @@ finds the first and starts nothing.
   created again. A newer pair-ready commit un-parks it, and so does an update Job
   for the commit in the cluster, created by the daemon or by hand; a restart
   drops the park.
+- The pre-roll maintenance cycle runs in the daemon process; the flag that marks
+  it running, the time the daemon started it and the hold it puts on the roll
+  are memory only. A restart mid-cycle ends the cycle and clears all three. The
+  new daemon judges the duties again, and a cycle that did not complete is still
+  due.
 - A daemon outside a pod keeps the detached `gt update --from-daemon` child.
 
 The Job's pod runs the commit's images through `gt update images` and then
