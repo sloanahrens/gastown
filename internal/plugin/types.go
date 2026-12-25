@@ -111,8 +111,8 @@ const (
 	// runs them automatically since the dog pack was retired (gt-ckunw).
 	ExecTypeAgent ExecutionType = "agent"
 
-	// ExecTypeScript means the daemon executes the plugin's run.sh, or the
-	// binary its [execution] block names, directly.
+	// ExecTypeScript means the daemon executes the plugin's command, binary,
+	// or run.sh directly.
 	ExecTypeScript ExecutionType = "script"
 
 	// ExecTypeExecWrapper wraps session startup commands.
@@ -132,6 +132,14 @@ type Execution struct {
 	// leaves the plugin directory, directly or through a symlink, fails
 	// parsing.
 	Binary string `json:"binary,omitempty" toml:"binary,omitempty"`
+
+	// Command is the command line the daemon runs in place of run.sh for a
+	// script-type plugin, with no shell and the plugin directory as its
+	// working directory. Command[0] is found on the daemon's PATH and must
+	// not hold a path separator; a relative path among the arguments is read
+	// from the plugin directory. Command together with Binary, an empty first
+	// element, or a first element holding a path separator fails parsing.
+	Command []string `json:"command,omitempty" toml:"command,omitempty"`
 
 	// Timeout is the maximum execution time (e.g., "5m").
 	Timeout string `json:"timeout,omitempty" toml:"timeout,omitempty"`

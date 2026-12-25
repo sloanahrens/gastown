@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -860,6 +861,59 @@ func TestParsePluginMD_RefusesBinaryThatEscapesThroughASymlink(t *testing.T) {
 	content = []byte("+++\nname = \"go-plugin\"\n[execution]\ntype = \"script\"\nbinary = \"bin/work\"\n+++\n")
 	if _, err := parsePluginMD(content, dir, LocationTown, ""); err != nil {
 		t.Fatalf("a binary under the plugin directory must parse: %v", err)
+	}
+}
+
+// A script plugin can name its command line in [execution] command instead of
+// shipping run.sh. The program is found on the daemon's PATH, so a path
+// separator, an empty program, and a duplicate binary are each refused at
+// parse, naming the plugin.
+func TestPluginCommandParse(t *testing.T) {
+	t.Parallel()
+	content := []byte("+++\nname = \"cmd-plugin\"\n[execution]\ntype = \"script\"\ncommand = [\"gt\", \"stale\", \"state/stale.json\"]\n+++\n")
+	p, err := parsePluginMD(content, "/town/plugins/cmd-plugin", LocationTown, "")
+	if err != nil {
+		t.Fatalf("parsePluginMD failed: %v", err)
+	}
+	if p.Execution == nil || !slices.Equal(p.Execution.Command, []string{"gt", "stale", "state/stale.json"}) {
+		t.Fatalf("execution = %+v, want command [gt stale state/stale.json]", p.Execution)
+	}
+
+	for _, tc := range []struct {
+		name      string
+		execution string
+		wantErr   string
+	}{
+		{
+			name:      "command with binary",
+			execution: "type = \"script\"\ncommand = [\"gt\", \"stale\"]\nbinary = \"bin/work\"\n",
+			wantErr:   "cannot be combined with binary",
+		},
+		{
+			name:      "empty first element",
+			execution: "type = \"script\"\ncommand = [\"\", \"stale\"]\n",
+			wantErr:   "empty first element",
+		},
+		{
+			name:      "first element with a path separator",
+			execution: "type = \"script\"\ncommand = [\"/usr/bin/gt\", \"stale\"]\n",
+			wantErr:   "path separator",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			md := []byte("+++\nname = \"cmd-plugin\"\n[execution]\n" + tc.execution + "+++\n")
+			_, err := parsePluginMD(md, "/town/plugins/cmd-plugin", LocationTown, "")
+			if err == nil {
+				t.Fatal("command must be refused at parse time")
+			}
+			if !strings.Contains(err.Error(), "cmd-plugin") {
+				t.Errorf("error %q does not name the plugin", err)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("error %q does not say %q", err, tc.wantErr)
+			}
+		})
 	}
 }
 
