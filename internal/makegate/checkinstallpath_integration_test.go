@@ -19,6 +19,8 @@ import (
 func TestIntegrationCheckInstallPath(t *testing.T) {
 	t.Parallel()
 	root := repoRoot(t)
+	// The recipe reads the Makefile; reading it here puts it in go test's cache key.
+	makefileText(t, root)
 	base := t.TempDir()
 	install := filepath.Join(base, "home", ".local", "bin")
 	brew := filepath.Join(base, "usr", "local", "bin")

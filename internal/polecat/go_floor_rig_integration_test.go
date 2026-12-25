@@ -26,6 +26,10 @@ func TestIntegrationGoFloorRig(t *testing.T) {
 		}
 	}
 	script := filepath.Join(modroot.Root(t), "deploy", "polecat", "go-floor.sh")
+	// The child runs this script; reading it here puts it in go test's cache key.
+	if _, err := os.ReadFile(script); err != nil {
+		t.Fatalf("read %s: %v", script, err)
+	}
 	tests := []struct {
 		name              string
 		files             []string
