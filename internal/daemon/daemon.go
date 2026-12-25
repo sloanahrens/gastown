@@ -832,6 +832,9 @@ type Daemon struct {
 	// the name after its take of the flag and clears it before the release
 	// (reconcilerStartCycle, runSquashDatabaseExclusive).
 	maintenanceFlagHolder atomic.Value // string
+	// maintenanceFlagHeld is when an update roll first found the flag held, and
+	// whether its long-hold line is logged (updateRollHold, gt-b3v1zz).
+	maintenanceFlagHeld maintenanceFlagHold
 	// maintenanceStep names the maintenance step in flight; empty when no cycle runs.
 	maintenanceStep atomic.Value // string
 	// maintenanceGCRequestRunID is the run id of the update job's maintenance

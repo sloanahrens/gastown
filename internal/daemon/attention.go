@@ -1049,6 +1049,9 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// than updateMaintenanceItemMaxAge raises nothing (gt-b3dag7,
 		// gt-3y4ete).
 		{kind: attention.KindUpdateMaintenance, collect: s.collectUpdateMaintenance},
+		// An update roll the maintenance flag has held for the pre-roll bound,
+		// naming the holder and the step in flight (gt-b3v1zz).
+		{kind: attention.KindUpdateRollHeld, collect: s.collectUpdateRollHeld},
 		// A parked update Job launch, naming the commit and its failure while
 		// the park is held; it raises nothing once the park clears (gt-76vc7o).
 		{kind: attention.KindUpdateJobParked, collect: s.collectUpdateJobParked},
@@ -1113,6 +1116,25 @@ const updateMaintenanceItemMaxAge = 24 * time.Hour
 // may be stamped and still count as now: a stamp past it is a clock step
 // backwards or a hand edit, and its age would be negative (gt-6gsggy).
 const updateMaintenanceFutureSlack = time.Minute
+
+// collectUpdateRollHeld raises the item while an update roll has seen the
+// maintenance flag held for updateMaintenanceBeforeRollBound or longer. It reads
+// memory only; a free flag clears the recorded hold (gt-b3v1zz).
+func (s *attentionSources) collectUpdateRollHeld(context.Context) ([]attention.Item, error) {
+	if s.d == nil {
+		return nil, nil
+	}
+	if !s.d.maintenanceGCRunning.Load() {
+		s.d.maintenanceFlagHeld.clear()
+		return nil, nil
+	}
+	now := s.d.clk().Now()
+	since := s.d.maintenanceFlagHeld.heldSince()
+	if since.IsZero() || now.Sub(since) < updateMaintenanceBeforeRollBound {
+		return nil, nil
+	}
+	return []attention.Item{attention.UpdateRollHeldItem(s.d.maintenanceFlagHolderName(), s.d.maintenanceRunningStep(), now.Sub(since))}, nil
+}
 
 // collectUpdateMaintenance raises the item for the maintenance outcome the
 // pre-roll step recorded, and nothing when the outcome is done or none ran.

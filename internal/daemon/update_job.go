@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
@@ -643,14 +644,17 @@ func (d *Daemon) updateRollHold(now time.Time, facts UpdateFacts, rig string) st
 	}
 	// No bound on how long the flag may stay held, by choice: a flag stuck held
 	// surfaces through the town's drift red hold (3 hours or 100 landings behind),
-	// and the gc cycle has its own timeouts.
+	// and the gc cycle has its own timeouts. A hold past updateMaintenanceBeforeRollBound
+	// also wakes the overseer (collectUpdateRollHeld).
 	if d.maintenanceGCRunning.Load() {
-		holder, ok := d.maintenanceFlagHolder.Load().(string)
-		if !ok || holder == "" {
-			holder = "a maintenance cycle"
+		holder := d.maintenanceFlagHolderName()
+		at := d.clk().Now()
+		if held := at.Sub(d.maintenanceFlagHeld.start(at)); held >= updateMaintenanceBeforeRollBound && d.maintenanceFlagHeld.announce() {
+			d.logger.Printf("update: a roll has been held %s by %s (step %s)", held, holder, d.maintenanceRunningStep())
 		}
 		return "the maintenance flag is held by " + holder + "; not starting a roll"
 	}
+	d.maintenanceFlagHeld.clear()
 	active, err := d.activeUpdateJobs()
 	if err != nil {
 		return "the update Jobs cannot be read: " + err.Error() + "; not starting a roll"
@@ -662,6 +666,59 @@ func (d *Daemon) updateRollHold(now time.Time, facts UpdateFacts, rig string) st
 		return "no rig names the pair-ready commit, so main's verdict cannot be read; not starting a roll"
 	}
 	return d.mainVerdictHold(now, rig)
+}
+
+// maintenanceFlagHolderName names the maintenance flag's holder for a hold reason
+// and the held item.
+func (d *Daemon) maintenanceFlagHolderName() string {
+	if holder, _ := d.maintenanceFlagHolder.Load().(string); holder != "" {
+		return holder
+	}
+	return "a maintenance cycle"
+}
+
+// maintenanceFlagHold is when an update roll first saw the maintenance flag held,
+// and whether its long-hold line is logged. The trigger and the attention pass
+// both read it, so a lock guards it.
+type maintenanceFlagHold struct {
+	mu        sync.Mutex
+	since     time.Time // zero when no hold is recorded
+	announced bool
+}
+
+// start records a hold first seen at now unless one is recorded, and returns the
+// recorded start.
+func (h *maintenanceFlagHold) start(now time.Time) time.Time {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.since.IsZero() {
+		h.since = now
+	}
+	return h.since
+}
+
+// clear forgets the recorded hold: the flag is free.
+func (h *maintenanceFlagHold) clear() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.since, h.announced = time.Time{}, false
+}
+
+// heldSince returns the recorded start, zero when none is recorded.
+func (h *maintenanceFlagHold) heldSince() time.Time {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.since
+}
+
+// announce reports whether the long-hold line is owed for the recorded hold, and
+// marks it given.
+func (h *maintenanceFlagHold) announce() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	owed := !h.announced
+	h.announced = true
+	return owed
 }
 
 // updatePendingVerdictBound is how long main's tip may stay pending before a roll
