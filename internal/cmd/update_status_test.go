@@ -348,3 +348,41 @@ hold: hold\rover
 		t.Errorf("status report:\n%s\nwant:\n%s", stdout, want)
 	}
 }
+
+// TestUpdateStatusRollHold proves a set roll hold shows owner, reason and since in text and JSON, reports an unreadable hold file, and adds nothing when none is set.
+func TestUpdateStatusRollHold(t *testing.T) {
+	t.Parallel()
+	townRoot := writeUpdateStatusState(t, runningUpdateStatusState())
+	code, plain, _ := runUpdateStatusCommand(t, updateStatusSeamsFor(townRoot, nil))
+	if code != 0 || strings.Contains(plain, "roll hold") {
+		t.Errorf("no hold: report = %q (code %d), want no roll hold line", plain, code)
+	}
+	if _, out, _ := runUpdateStatusCommand(t, updateStatusSeamsFor(townRoot, nil), "--json"); strings.Contains(out, "roll_hold") {
+		t.Errorf("no hold: JSON = %q, want no roll_hold", out)
+	}
+	if err := update.WriteRollHold(townRoot, update.RollHold{Owner: "op\x1b", Reason: "deploy\nsit", Since: updateStatusTestNow.Add(-time.Hour)}); err != nil {
+		t.Fatalf("writing the roll hold: %v", err)
+	}
+	_, text, stderr := runUpdateStatusCommand(t, updateStatusSeamsFor(townRoot, nil))
+	if want := "roll hold: op\\x1b since 2026-11-03T19:00:00Z: deploy\\nsit\n"; !strings.Contains(text, want) || stderr != "" {
+		t.Errorf("text = %q, stderr %q, want the line %q", text, stderr, want)
+	}
+	code, out, _ := runUpdateStatusCommand(t, updateStatusSeamsFor(townRoot, nil), "--json")
+	var got struct {
+		RollHold *update.RollHold `json:"roll_hold"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil || code != 0 || got.RollHold == nil || got.RollHold.Owner != "op\\x1b" || got.RollHold.Reason != "deploy\\nsit" || !got.RollHold.Since.Equal(updateStatusTestNow.Add(-time.Hour)) {
+		t.Errorf("JSON = %q (code %d), want the cleaned roll hold", out, code)
+	}
+	if err := os.WriteFile(filepath.Join(update.Dir(townRoot), "roll-hold.json"), []byte("{not json"), 0o600); err != nil {
+		t.Fatalf("writing a garbled hold: %v", err)
+	}
+	code, text, stderr = runUpdateStatusCommand(t, updateStatusSeamsFor(townRoot, nil))
+	if code == 0 || !strings.Contains(text, "roll hold: cannot be read:") || !strings.Contains(stderr, "reading the roll hold") {
+		t.Errorf("garbled text = %q, stderr %q (code %d), want the read error", text, stderr, code)
+	}
+	code, out, _ = runUpdateStatusCommand(t, updateStatusSeamsFor(townRoot, nil), "--json")
+	if code == 0 || !strings.Contains(out, `"roll_hold_error"`) {
+		t.Errorf("garbled JSON = %q (code %d), want roll_hold_error", out, code)
+	}
+}
