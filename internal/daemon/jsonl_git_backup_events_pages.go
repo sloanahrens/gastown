@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -19,6 +20,11 @@ const eventsFullPageRows = 20000
 // export reads: rows are cut into chunks whose value bytes sum to at most this
 // bound, and a row over it is read alone.
 const eventsFullPageByteBound int64 = 128 << 20
+
+// errEventsPageBudget marks a paged events read refused because its time
+// budget was spent, so a caller can tell it from any other failure with
+// errors.Is.
+var errEventsPageBudget = errors.New("the events export spent its budget")
 
 // eventsPageReader is the readPage seam of exportEventsPagesWith for database
 // db: each call reads the page after the bound it is given in chunks of at most
@@ -50,7 +56,7 @@ func (d *Daemon) eventsPageReader(db, dataDir string, budget time.Duration, expo
 		statement := func(table string, q beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
 			remaining := budget - d.clk().Now().Sub(start)
 			if remaining <= 0 {
-				return 0, fmt.Errorf("%s: the events page spent its %s budget before the next statement", db, budget)
+				return 0, fmt.Errorf("%s: the events page spent its %s budget before the next statement: %w", db, budget, errEventsPageBudget)
 			}
 			return exportTable(table, q, dir, dataDir, remaining)
 		}
@@ -269,7 +275,7 @@ func (d *Daemon) exportEventsFullPagedWithResume(ops eventsExportOps, db, dir, d
 	n, err := d.exportEventsPagesFromWith(ctx, ops, db, dir, pageRows, resume, resumeCreatedAt, resumeID, guardEventsEnd(func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error) {
 		remaining := budget - d.clk().Now().Sub(start)
 		if remaining <= 0 {
-			return nil, fmt.Errorf("the events full export spent its %s budget", budget)
+			return nil, fmt.Errorf("the events full export spent its %s budget: %w", budget, errEventsPageBudget)
 		}
 		return d.eventsPageReader(db, dataDir, remaining, exportTable)(afterCreatedAt, afterID, limit)
 	}, lastCreatedAt, lastID))
