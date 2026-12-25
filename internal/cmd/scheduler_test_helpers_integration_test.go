@@ -1,8 +1,8 @@
-//go:build integration || e2e_agent
+//go:build integration
 
 package cmd
 
-// Shared helpers for scheduler integration and e2e_agent tests: they run the
+// Shared helpers for scheduler integration tests: they run the
 // real gt and bd binaries, taking explicit paths and env slices so callers
 // control isolation.
 
