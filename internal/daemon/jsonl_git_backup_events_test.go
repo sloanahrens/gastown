@@ -205,9 +205,12 @@ func eventsQueryLimit(text string) (int, bool) {
 	return n, err == nil
 }
 
-// rowQueries is queries without the page-size reads that plan the chunks of an events page.
+// rowQueries is queries without the page-size reads that plan the chunks of an
+// events page or the full export's last-row read, which is not a page.
 func rowQueries(queries []string) []string {
-	return slices.DeleteFunc(slices.Clone(queries), func(q string) bool { return strings.Contains(q, "value_bytes") })
+	return slices.DeleteFunc(slices.Clone(queries), func(q string) bool {
+		return strings.Contains(q, "value_bytes") || strings.Contains(q, "ORDER BY created_at DESC")
+	})
 }
 
 // TestEventsFakeAnswersSizeQuery: a fake given the page-size query writes one size row per page row, in page
@@ -811,10 +814,10 @@ func TestExportAllEventsIsPaged(t *testing.T) {
 				return table(name, q, dir, dataDir, budget)
 			})
 			if tt.readErr != nil {
-				// The size read succeeds so the events page read is the one that fails.
+				// The last-row and size reads succeed so the events page read is the one that fails.
 				read = func(name string, q beadsql.Query, dir, dataDir string, budget time.Duration) (int, error) {
 					clk.Advance(time.Second)
-					if name == eventsSizesTable {
+					if name == eventsSizesTable || name == "event_last" {
 						return table(name, q, dir, dataDir, budget)
 					}
 					text, err := q.Inline()

@@ -3832,7 +3832,7 @@ func TestExportDatabaseToJsonlSupplementalBudgetIsPerDatabase(t *testing.T) {
 		t.Errorf("the tables held the export for %s, past the %s budget shared by the database", stalled, budget)
 	}
 	wantAttempted := slices.Clone(supplementalTables)
-	wantAttempted[slices.Index(wantAttempted, "events")] = eventsSizesTable // the events page's size read is its first statement
+	wantAttempted[slices.Index(wantAttempted, "events")] = "event_last" // the events table's first statement is its last-row read
 	if !slices.Equal(attempted, wantAttempted) {
 		t.Errorf("export attempted %v, want every table %v", attempted, wantAttempted)
 	}
@@ -3873,7 +3873,7 @@ func TestExportDatabaseToJsonlSlowTableLeavesTheRestTheirFloor(t *testing.T) {
 	if want := 1 + len(supplementalTables); n != want {
 		t.Errorf("total = %d, want %d", n, want)
 	}
-	wantAttempted := slices.Insert(slices.Clone(supplementalTables), slices.Index(supplementalTables, "events"), eventsSizesTable)
+	wantAttempted := slices.Insert(slices.Clone(supplementalTables), slices.Index(supplementalTables, "events"), "event_last", eventsSizesTable)
 	if !slices.Equal(attempted, wantAttempted) {
 		t.Errorf("export attempted %v, want every table %v", attempted, wantAttempted)
 	}
