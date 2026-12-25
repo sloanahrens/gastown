@@ -32,7 +32,7 @@ func TestExportBackupOmitsAJSONWhoseOnlyTokenIsAKey(t *testing.T) {
 
 // TestExportBackupKeepsTheCleanLinesOfAJSONLWithATokenKey: a .jsonl file of two clean
 // lines around a line whose only token is an object key keeps the two clean lines and
-// leaves out the key line, so the token never reaches the archive.
+// replaces the key line with its marker, so the token never reaches the archive.
 func TestExportBackupKeepsTheCleanLinesOfAJSONLWithATokenKey(t *testing.T) {
 	t.Parallel()
 	const rel = "settings/ledger.jsonl"
@@ -45,8 +45,9 @@ func TestExportBackupKeepsTheCleanLinesOfAJSONLWithATokenKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Export with Backup: %v", err)
 	}
-	if got, ok := archiveFile(t, stream.Bytes(), rel); !ok || got != clean+clean {
-		t.Errorf("archived %s = %q (present %v), want the two clean lines %q", rel, got, ok, clean+clean)
+	want := clean + `{"backup_omitted_line":2,"rules":"value:shape"}` + "\n" + clean
+	if got, ok := archiveFile(t, stream.Bytes(), rel); !ok || got != want {
+		t.Errorf("archived %s = %q (present %v), want %q", rel, got, ok, want)
 	}
 	if bytes.Contains(stream.Bytes(), []byte(omittedToken)) {
 		t.Error("the archive holds the token key")

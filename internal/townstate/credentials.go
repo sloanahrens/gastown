@@ -562,7 +562,6 @@ func jsonHits(data []byte) ([]hit, error) {
 				}
 			}
 		case top.wantKey:
-			// A key is judged by shape as a value is, whatever its name (gt-eksa5j).
 			out = appendValueShape(out, data, s, end)
 			top.key, top.cred, top.wantKey = s, credentialName(s), false
 		default:
