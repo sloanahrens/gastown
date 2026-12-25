@@ -29,6 +29,7 @@ func init() {
 	register(Case{Name: "update writes the title, description, acceptance and appended notes the shim's delete and defer send", Fake: true, Run: updateTextFields})
 	register(Case{Name: "a label patch sets, then adds, then removes labels, and a patch that changes none leaves the issue alone", Fake: true, Run: updateLabelOrder})
 	register(Case{Name: "a write with the revision it read applies and moves the revision, and a stale one is refused and writes nothing", Fake: true, Run: updateRevision})
+	register(Case{Name: "claim, release, transfer and close each move the revision", Fake: true, Run: updateRevisionVerbs})
 }
 
 // updateRevision is the lost-update check the revision guard makes: a write
@@ -66,6 +67,35 @@ func updateRevision(t *testing.T, s store.Store) {
 	}
 	if got := mustGet(t, s, is.ID); got.Title != "renamed" || got.Revision == nil || *got.Revision != *next.Revision {
 		t.Errorf("a refused write changed the issue: %+v", got)
+	}
+}
+
+// updateRevisionVerbs: claim, release, transfer and close each move the issue's
+// revision. A store that reports no revision (Postgres until its migration
+// lands) skips the case.
+func updateRevisionVerbs(t *testing.T, s store.Store) {
+	is := mustCreate(t, s, api.CreateParams{Rig: "gt", Title: "t"})
+	prev := mustGet(t, s, is.ID).Revision
+	if prev == nil {
+		t.Skip("the store reports no issue revision")
+	}
+	for _, step := range []struct {
+		name string
+		do   func() error
+	}{
+		{"claim", func() error { return s.Claim(as("alice"), is.ID) }},
+		{"transfer", func() error { return s.Transfer(as("alice"), is.ID, "", "bob") }},
+		{"release", func() error { return s.Release(as("bob"), is.ID) }},
+		{"close", func() error { return s.CloseIssues(ctx(), []string{is.ID}, "done", false) }},
+	} {
+		if err := step.do(); err != nil {
+			t.Fatalf("%s = %v, want nil", step.name, err)
+		}
+		got := mustGet(t, s, is.ID)
+		if got.Revision == nil || *got.Revision == *prev {
+			t.Fatalf("revision after %s = %v, want a revision other than %d", step.name, got.Revision, *prev)
+		}
+		prev = got.Revision
 	}
 }
 
