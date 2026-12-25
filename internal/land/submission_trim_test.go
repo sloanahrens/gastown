@@ -27,9 +27,9 @@ func TestReadRecentSubmissionRecordsReadsOnlyTheNewest(t *testing.T) {
 	}
 }
 
-// Trim drops the records keep rejects and copies every other line byte for
+// Trim drops the oldest half of the log's lines and copies the rest byte for
 // byte, including a line that does not parse.
-func TestTrimSubmissionRecordsKeepsKeptLinesByteForByte(t *testing.T) {
+func TestTrimSubmissionRecordsKeepsTheNewerHalfByteForByte(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), SubmissionsSeenFile)
 	for _, bead := range []string{"gt-a", "gt-b", "gt-c"} {
@@ -53,18 +53,18 @@ func TestTrimSubmissionRecordsKeepsKeptLinesByteForByte(t *testing.T) {
 	}
 	lines := strings.Split(strings.TrimSuffix(string(before), "\n"), "\n")
 
-	dropped, err := TrimSubmissionRecords(path, func(rec SubmissionRecord) bool { return rec.Bead != "gt-b" })
+	dropped, err := TrimSubmissionRecords(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if dropped != 1 {
-		t.Errorf("dropped = %d, want 1", dropped)
+	if dropped != 2 {
+		t.Errorf("dropped = %d, want 2", dropped)
 	}
 	after, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := lines[0] + "\n" + lines[2] + "\n" + lines[3] + "\n"
+	want := lines[2] + "\n" + lines[3] + "\n"
 	if string(after) != want {
 		t.Errorf("trimmed log =\n%s\nwant\n%s", after, want)
 	}
@@ -76,7 +76,7 @@ func TestTrimSubmissionRecordsLeavesAMissingLogAlone(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, SubmissionsSeenFile)
 
-	dropped, err := TrimSubmissionRecords(path, func(SubmissionRecord) bool { return false })
+	dropped, err := TrimSubmissionRecords(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,24 +92,24 @@ func TestTrimSubmissionRecordsLeavesAMissingLogAlone(t *testing.T) {
 	}
 }
 
-// A line over the scanner's limit is kept byte for byte, and the record after it
-// is still trimmed, so one long record cannot stop the log from shrinking.
+// A line over the scanner's limit is kept byte for byte when it is in the newer
+// half, so one long record cannot stop the log from shrinking.
 func TestTrimSubmissionRecordsCopiesALineOverTheScannerLimit(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), SubmissionsSeenFile)
-	if err := battery.Append(path, SubmissionRecord{Bead: "gt-long", Head: "h", Numstat: strings.Repeat("x", 2<<20)}); err != nil {
+	if err := battery.Append(path, SubmissionRecord{Bead: "gt-short", Head: "h"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := battery.Append(path, SubmissionRecord{Bead: "gt-drop", Head: "h"}); err != nil {
+	if err := battery.Append(path, SubmissionRecord{Bead: "gt-long", Head: "h", Numstat: strings.Repeat("x", 70<<10)}); err != nil {
 		t.Fatal(err)
 	}
 	before, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	long := strings.SplitAfter(string(before), "\n")[0]
+	long := strings.SplitAfter(string(before), "\n")[1]
 
-	dropped, err := TrimSubmissionRecords(path, func(rec SubmissionRecord) bool { return rec.Bead != "gt-drop" })
+	dropped, err := TrimSubmissionRecords(path)
 	if err != nil {
 		t.Fatal(err)
 	}

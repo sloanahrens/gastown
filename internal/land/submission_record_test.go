@@ -568,3 +568,86 @@ func TestFirstSeenInReportsALogItCannotRead(t *testing.T) {
 		t.Fatal("FirstSeenIn on an unreadable log = nil, want an error")
 	}
 }
+
+// In-process, a log past its bound drops its older half and keeps the record
+// just appended.
+func TestSubmissionRecorderKeepsTheRecordJustAppendedInProcess(t *testing.T) {
+	t.Parallel()
+	rec, path := newRecorder(t, &fakeSubmissionGit{})
+	rec.bound = 1
+	for _, bead := range []string{"gt-1", "gt-2", "gt-3", "gt-4"} {
+		if err := battery.Append(path, SubmissionRecord{SeenAt: recordAt, Bead: bead, Head: "h"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if wrote, err := rec.Record(recordWork("gt-a", "h1")); err != nil || !wrote {
+		t.Fatalf("Record = %v, %v; want a record written", wrote, err)
+	}
+	var got []string
+	for _, r := range readRecords(t, path) {
+		got = append(got, r.Bead)
+	}
+	want := []string{"gt-3", "gt-4", "gt-a"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("records = %v, want %v: the older half is dropped and the fifth is kept", got, want)
+	}
+}
+
+func TestSubmissionRecorderDoesNotTrimALogUnderTheBound(t *testing.T) {
+	t.Parallel()
+	rec, _ := newRecorder(t, &fakeSubmissionGit{})
+	rec.trim = func(string) (int, error) {
+		return 0, errors.New("trimmed under the bound")
+	}
+	if wrote, err := rec.Record(recordWork("gt-a", "h1")); err != nil || !wrote {
+		t.Fatalf("Record = %v, %v; want a record written", wrote, err)
+	}
+}
+
+func TestSubmissionRecorderWarnsOfAFailedTrimWithTheRecordOnFile(t *testing.T) {
+	t.Parallel()
+	rec, path := newRecorder(t, &fakeSubmissionGit{})
+	rec.bound = 1
+	rec.trim = func(string) (int, error) { return 0, errors.New("disk full") }
+	var warned []string
+	rec.Warn = func(format string, args ...any) { warned = append(warned, fmt.Sprintf(format, args...)) }
+
+	wrote, err := rec.Record(recordWork("gt-a", "h1"))
+	if !wrote || err != nil {
+		t.Fatalf("Record = %v, %v; want the record written and no error: a failed trim is not a failed record", wrote, err)
+	}
+	if len(warned) != 1 || !strings.Contains(warned[0], "gt-a") || !strings.Contains(warned[0], "disk full") {
+		t.Errorf("warnings = %q, want one naming the bead and the trim's error", warned)
+	}
+	if recs := readRecords(t, path); len(recs) == 0 || recs[len(recs)-1].Bead != "gt-a" {
+		t.Errorf("the gt-a submission is not on file: %+v", recs)
+	}
+}
+
+// A log trimOverBound cannot size or read is an error naming the log, never a
+// silent skip: the caller must not read a failed trim as a trim.
+func TestTrimOverBoundReportsALogItCannotSizeOrRead(t *testing.T) {
+	t.Parallel()
+	missing := filepath.Join(t.TempDir(), SubmissionsSeenFile)
+	dir := filepath.Join(t.TempDir(), SubmissionsSeenFile)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name  string
+		path  string
+		bound int64
+	}{
+		{"missing path fails the stat", missing, 0},
+		{"directory fails the read", dir, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			rec := &SubmissionRecorder{Path: tt.path, bound: tt.bound}
+			err := rec.trimOverBound()
+			if err == nil || !strings.Contains(err.Error(), tt.path) {
+				t.Fatalf("trimOverBound = %v, want an error naming %s", err, tt.path)
+			}
+		})
+	}
+}
