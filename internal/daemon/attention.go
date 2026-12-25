@@ -678,6 +678,10 @@ func (d *Daemon) attentionTick(ctx context.Context, src *attentionSources, prev 
 	// is the signal, not a per-beat heartbeat. It says what the append just
 	// made durable, so the tick that delivered nothing says nothing here.
 	for _, e := range res.Events {
+		if e.State == attention.EventCleared {
+			d.logger.Printf("attention: %s %s (last read: %s)", attentionWord(e.State), e.Key, e.Text)
+			continue
+		}
 		d.logger.Printf("attention: %s %s %s", attentionWord(e.State), e.Key, e.Text)
 	}
 	if err := attention.WriteState(d.config.TownRoot, res.State); err != nil {
@@ -742,8 +746,8 @@ func diskWarnPromotion(state attention.State, beats int, now time.Time) (attenti
 }
 
 // attentionWord is the transition's word in the daemon log. A cleared line
-// repeats the raised line's text verbatim, so a bare sign reads as a fresh
-// failure (gt-t4n5r).
+// labels its text as the last read, so repeated text does not read as a fresh
+// failure (gt-t4n5r, gt-vv4v9y).
 func attentionWord(s attention.EventState) string {
 	if s == attention.EventCleared {
 		return "cleared"
