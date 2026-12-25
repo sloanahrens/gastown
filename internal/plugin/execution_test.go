@@ -229,6 +229,36 @@ func TestBinaryPathRefusesUncheckableBuild(t *testing.T) {
 	}
 }
 
+// TestPluginRunnable holds the one predicate the daemon dispatcher and gt jobs
+// both read: a script-type plugin is runnable with run.sh, a binary or a
+// command line, and nothing else is.
+func TestPluginRunnable(t *testing.T) {
+	t.Parallel()
+	script := &Execution{Type: ExecTypeScript}
+	cases := []struct {
+		name string
+		p    *Plugin
+		want bool
+	}{
+		{"nil plugin", nil, false},
+		{"no [execution] block", &Plugin{}, false},
+		{"script type with run.sh", &Plugin{HasRunScript: true, Execution: script}, true},
+		{"script type with a binary", &Plugin{Execution: &Execution{Type: ExecTypeScript, Binary: "bin/work"}}, true},
+		{"script type with a command", &Plugin{Execution: &Execution{Type: ExecTypeScript, Command: []string{"gt", "stale"}}}, true},
+		{"script type with nothing to run", &Plugin{Execution: script}, false},
+		{"agent type with run.sh", &Plugin{HasRunScript: true, Execution: &Execution{Type: ExecTypeAgent}}, false},
+		{"exec-wrapper type with run.sh", &Plugin{HasRunScript: true, Execution: &Execution{Type: ExecTypeExecWrapper}}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			if got := c.p.Runnable(); got != c.want {
+				t.Errorf("Runnable() = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
 func mustBinaryPath(t *testing.T, p *Plugin) string {
 	t.Helper()
 	got, err := p.BinaryPath()

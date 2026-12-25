@@ -106,7 +106,10 @@ The old top-level `agent` key (per-plugin agent preset) is ignored.
 duration plus the script timeout (`[execution] timeout`, or 10m when unset). A
 definition that cannot be read — a `plugin.md` the scanner could not load — is
 a failed row (state `unknown`, outcome `failed`, load error in `Job.error`),
-never `no_cadence`, and every other row is unchanged.
+never `no_cadence`, and every other row is unchanged. A loaded cooldown plugin
+the daemon has nothing to run — no `run.sh`, binary or command — reads the same
+failed row naming the plugin, not `never_run`; a plugin `container_off` lists
+stays `off` in container mode, and other gate types are unchanged.
 
 ### State Tracking: Wisps on the Ledger
 
