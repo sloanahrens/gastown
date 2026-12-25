@@ -20,8 +20,7 @@ import (
 // that reason began, and the landing facts the end decided with, so the patrol
 // can offer the seat's end again once it has deleted the sandbox that kept it.
 // One file per seat under the town's runtime directory. The record is removed
-// when the end decides the seat is no longer kept. A pending seat end has its
-// own record (sandbox_seat_end_pending.go) and is not written here (gt-464nw6).
+// when the end decides the seat is no longer kept.
 
 // KeptSandboxSeat is one seat the daemon keeps: its rig and polecat name, the
 // bead it finished, the keep reason the end gave, and when that reason began.

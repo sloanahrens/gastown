@@ -247,7 +247,7 @@ entries:
     why: the per-rig ready-to-land stamp internal/land/readystamp.go TouchReadyStamp writes and the dock stamp internal/rig/dockstamp.go writes
   - path: .runtime/sandbox-seat-ends
     owner: daemon
-    why: the pending sandbox seat ends internal/daemon/sandbox_seat_end_pending.go writes
+    why: the directory the removed pending seat-end store wrote (internal/daemon/sandbox_seat_end.go no longer writes or reads it); nothing writes it now, so existing towns may still hold it
   - path: .runtime/sbx-k8s
     owner: daemon
     private: true

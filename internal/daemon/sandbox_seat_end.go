@@ -219,26 +219,20 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 	// takes no lock and asks nothing.
 	fields, err := h.seatAgentFields(rig, name)
 	if err != nil {
-		// Nothing was measured, so no pass may still offer this seat's end; a
-		// record it left goes with the window that could have kept the seat.
-		h.expirePendingSeatEnd(rig, name)
 		log("kept: %v", err)
 		return false
 	}
 	if fields == nil {
 		log("kept: its seat record is silent, so this town does not track it as a seat")
-		h.clearPendingSeatEnd(rig, name)
 		h.clearKeptSeat(rig, name)
 		return false
 	}
 	if _, ok, err := h.openshellSeatFor(fields.Agent); err != nil {
-		h.expirePendingSeatEnd(rig, name)
 		log("kept: %v", err)
 		return false
 	} else if !ok {
 		// A tmux seat keeps today's behavior, silently. Whatever a later
 		// pass recorded about the seat is answered: it is not a sandbox seat.
-		h.clearPendingSeatEnd(rig, name)
 		h.clearKeptSeat(rig, name)
 		return false
 	}
@@ -262,7 +256,6 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		// below; a sandbox that is gone or failed has no marker to read (gt-xb20n9).
 		if landing.AgentNotDone && (end.SandboxGone || end.SandboxErrored) {
 			kept = "its seat record is not done, and no held sandbox's ended marker shows the seat finished"
-			h.clearPendingSeatEnd(rig, name)
 			return nil
 		}
 		// A seat that shipped a SEAT-END comment has its usage and outbox there:
@@ -284,7 +277,6 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 			if storeErr != nil {
 				// The record is the seat's only copy of what it shipped.
 				kept = "its SEAT-END record is not stored: " + storeErr.Error()
-				h.clearPendingSeatEnd(rig, name)
 				return nil
 			}
 			recordPath = path
@@ -305,7 +297,6 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		if !movedOn && !hasRecord && !end.SandboxGone {
 			if why := h.copySeatOutbox(rig, name, end.Gateway); why != "" {
 				kept = why
-				h.clearPendingSeatEnd(rig, name)
 				return nil
 			}
 		}
@@ -316,7 +307,6 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		if !movedOn {
 			if why := h.applySeatOutbox(rig, name, landing.BeadID); why != "" {
 				kept = why
-				h.clearPendingSeatEnd(rig, name)
 				return nil
 			}
 		}
@@ -331,17 +321,12 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		if held {
 			if why := h.endHeldSandboxAtLanding(rig, name); why != "" {
 				kept = why
-				h.clearPendingSeatEnd(rig, name)
 				return nil
 			}
 			end.SandboxGone = true
 		}
 		if why := end.keepReason(); why != "" {
 			kept = why
-			// A pending record from an earlier pass is cleared under the seat
-			// lock the decision was made under, so a heartbeat pass never
-			// reads a record this end has already discarded (gt-381oj).
-			h.clearPendingSeatEnd(rig, name)
 			return nil
 		}
 		// Every guard has let the seat go, so its errored sandbox holds no work
@@ -350,7 +335,6 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		if end.SandboxErrored {
 			if why := h.removeErroredSeatSandbox(rig, name, end.Gateway); why != "" {
 				kept = why
-				h.clearPendingSeatEnd(rig, name)
 				return nil
 			}
 		}
@@ -397,26 +381,22 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		if err != nil {
 			// A removal that deleted something and then failed has not kept
 			// the seat: saying so would send an operator looking for a seat
-			// that is half gone (gt-sefzt). Either way nothing is left to
-			// wait for, so the record goes.
+			// that is half gone (gt-sefzt). Only a removal that deleted nothing
+			// keeps the seat.
 			if deleted {
 				partial = err.Error()
 			} else {
 				kept = "removing its host directories: " + err.Error()
 			}
-			h.clearPendingSeatEnd(rig, name)
 			return nil
 		}
 		removed = true
-		h.clearPendingSeatEnd(rig, name)
 		return nil
 	})
 	switch {
 	case err != nil:
 		// The lock itself failed, so nothing was measured: the seat is neither
-		// kept nor removed, and its record goes with the window that could
-		// have kept it, so it is not offered for ever (gt-381oj).
-		h.expirePendingSeatEnd(rig, name)
+		// kept nor removed.
 		log("kept: %v", err)
 		return false
 	case partial != "":
@@ -427,9 +407,8 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		log("its host directories were partly removed, then the removal failed: %s (the seat is finished: landed %s)", partial, landing.BeadID)
 		return false
 	case unmeasured != "":
-		// A fact that could not be read is retried by a later pass, but only
-		// while the window that would have kept the seat is open (gt-381oj).
-		h.expirePendingSeatEnd(rig, name)
+		// A fact that could not be read keeps the seat, and nothing is decided
+		// from a partial read.
 		log("kept: %s", unmeasured)
 		return false
 	case kept != "":
@@ -454,13 +433,6 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		log("removed its host directories: the seat is finished (landed %s)", landing.BeadID)
 	}
 	return removed
-}
-
-// clearPendingSeatEnd forgets a record this end has just decided on.
-func (h *patrolScanHost) clearPendingSeatEnd(rig, name string) {
-	if err := removePendingSandboxSeatEnd(h.town(), rig, name); err != nil {
-		h.d.logger.Printf("sandbox seat end %s/%s: cannot remove its pending record: %v", rig, name, err)
-	}
 }
 
 // recordKeptSeat leaves the record of a keep: the bead, the reason the end gave,
@@ -509,26 +481,6 @@ func (h *patrolScanHost) clearKeptSeat(rig, name string) {
 func (h *patrolScanHost) forgetKeptSeat(rig, name string) error {
 	h.d.clearGatewayTally(rig, name)
 	return h.removeKeptSeatRecord(rig, name)
-}
-
-// expirePendingSeatEnd forgets a pending record once its one-hour window has
-// closed. An end that measured nothing keeps the seat, but a record left
-// behind could not be settled and would only be offered again on every
-// heartbeat for ever. A record still inside its window stays, so the next pass
-// retries an end that could not be measured this time (gt-381oj).
-func (h *patrolScanHost) expirePendingSeatEnd(rig, name string) {
-	path, err := pendingSandboxSeatEndPath(h.town(), rig, name)
-	if err != nil {
-		return // a name no path can hold has no record
-	}
-	rec, ok := readPendingSandboxSeatEnd(path)
-	if !ok {
-		return // no record, or one this pass cannot read (reported when the store is listed)
-	}
-	if h.d.clk().Now().Sub(rec.Landing.Submitted) < pendingSeatEndWindow {
-		return // still inside its window: the next heartbeat offers the seat again
-	}
-	h.clearPendingSeatEnd(rig, name)
 }
 
 // measureSandboxSeatEnd reads the facts the seat's end decides on. It runs
@@ -645,12 +597,6 @@ func seatNamesLandedBead(fields *beads.AgentFields, hookBead, beadID string) boo
 	}
 	return strings.TrimSpace(hookBead) == beadID || strings.TrimSpace(fields.LastSourceIssue) == beadID
 }
-
-// pendingSeatEndWindow is how long after its submission a recorded pending
-// seat end may keep a seat whose end measured nothing, so a record that cannot
-// settle yet is retried for at most this long rather than offered on every
-// heartbeat for ever (gt-381oj).
-const pendingSeatEndWindow = time.Hour
 
 // seatAgentFields answers the seat's fields from its intent record alone. An
 // answered record is polecat.AgentFieldsFromFacts, with HookBead from
@@ -1943,30 +1889,6 @@ func (d *Daemon) startSandboxSeatEndStep(subject string, run func()) {
 		}()
 		run()
 	}()
-}
-
-// retryPendingSandboxSeatEnds offers every recorded seat to the end again, so
-// a seat whose record an earlier pass left is removed once its facts allow it
-// or its window has closed (gt-381oj).
-func (d *Daemon) retryPendingSandboxSeatEnds() {
-	if d.config == nil {
-		return
-	}
-	records, bad, err := readPendingSandboxSeatEnds(d.config.TownRoot)
-	for _, path := range bad {
-		// An unreadable record is reported, never silently skipped: its seat
-		// is not offered again until someone can read the record.
-		d.logger.Printf("sandbox seat end: cannot read the record %s, so its seat is not offered again", path)
-	}
-	if err != nil {
-		d.logger.Printf("sandbox seat end: cannot list the pending ends: %v", err)
-		return
-	}
-	for _, rec := range records {
-		d.startSandboxSeatEndStep(rec.Rig+"/"+rec.Name, func() {
-			d.sandboxSeatEnder()(rec.Rig, rec.Name, rec.Landing)
-		})
-	}
 }
 
 // stopSandboxSeatEnds refuses new seat ends and waits, bounded, for the ones in
