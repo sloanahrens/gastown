@@ -35,6 +35,7 @@ type BranchRepo interface {
 	CurrentBranch() (string, error)
 	ListBranches(pattern string) ([]string, error)
 	MergedPolecatBranches(ref string) ([]git.LocalBranchTip, error)
+	RemoteRefsContaining(sha string) ([]string, error)
 	DeleteBranch(name string, force bool) error
 	DeleteLocalBranchIfAt(branch, expectedHash string) error
 	RemoteDefaultBranch() string
@@ -361,6 +362,39 @@ func RunBranchContract(t *testing.T, newEnv func(t *testing.T) BranchEnv) {
 		}
 		if err := g.Push("origin", "polecat/y", true); err != nil {
 			t.Errorf("forced push: %v", err)
+		}
+	})
+
+	t.Run("remote branches containing a commit", func(t *testing.T) {
+		t.Parallel()
+		fx, g := newWtFixture(t, newEnv(t))
+		if got, err := g.RemoteRefsContaining("HEAD"); err != nil || !reflect.DeepEqual(got, []string{"origin/" + fixtureBranch, "origin/main"}) {
+			t.Errorf("RemoteRefsContaining(HEAD) = %v, %v; want origin/%s and origin/main", got, err, fixtureBranch)
+		}
+		if got, err := g.RemoteRefsContaining(fx.head); err != nil || !reflect.DeepEqual(got, []string{"origin/" + fixtureBranch}) {
+			t.Errorf("RemoteRefsContaining(remote tip) = %v, %v; want [origin/%s]", got, err, fixtureBranch)
+		}
+		if err := g.CheckoutNewBranch("local-only", "main"); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(fx.clone, "local.txt"), "local\n")
+		local := fx.env.(BranchEnv).CommitWorktree(t, fx.clone, "local only")
+		if got, err := g.RemoteRefsContaining(local); err != nil || len(got) != 0 {
+			t.Errorf("RemoteRefsContaining(unpushed commit) = %v, %v; want none", got, err)
+		}
+		if err := g.Push("origin", "local-only", false); err != nil {
+			t.Fatalf("Push: %v", err)
+		}
+		if got, err := g.RemoteRefsContaining(local); err != nil || !reflect.DeepEqual(got, []string{"origin/local-only"}) {
+			t.Errorf("RemoteRefsContaining(pushed commit) = %v, %v; want [origin/local-only]", got, err)
+		}
+		for _, rev := range []string{"", "no-such-revision"} {
+			if got, err := g.RemoteRefsContaining(rev); err == nil {
+				t.Errorf("RemoteRefsContaining(%q) = %v, want an error", rev, got)
+			}
+		}
+		if got, err := env.OpenBranchRepo(t.TempDir()).RemoteRefsContaining(fx.head); err == nil {
+			t.Errorf("RemoteRefsContaining outside a repository = %v, want an error", got)
 		}
 	})
 

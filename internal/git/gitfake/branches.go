@@ -139,6 +139,32 @@ func (h *handle) MergedPolecatBranches(ref string) ([]git.LocalBranchTip, error)
 	return tips, nil
 }
 
+// RemoteRefsContaining is git branch -r --contains: the "remote/name" refs whose history contains sha.
+func (h *handle) RemoteRefsContaining(sha string) ([]string, error) {
+	if strings.TrimSpace(sha) == "" {
+		return nil, fmt.Errorf("RemoteRefsContaining: empty sha")
+	}
+	h.f.mu.Lock()
+	defer h.f.mu.Unlock()
+	args := []string{"branch", "-r", "--contains", sha}
+	r, wt, err := h.locate(args...)
+	if err != nil {
+		return nil, err
+	}
+	id, ok := h.resolve(r, wt, sha)
+	if !ok {
+		return nil, unknownRevision(sha, args...)
+	}
+	var refs []string
+	for ref, tip := range r.refs {
+		if b, ok := strings.CutPrefix(ref, "refs/remotes/"); ok && !strings.HasSuffix(b, "/HEAD") && h.f.isAncestor(id, tip) {
+			refs = append(refs, b)
+		}
+	}
+	sort.Strings(refs)
+	return refs, nil
+}
+
 func (h *handle) DeleteBranch(name string, force bool) error {
 	h.f.mu.Lock()
 	defer h.f.mu.Unlock()
