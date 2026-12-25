@@ -83,3 +83,28 @@ func planEventsChunks(sizes []int64, maxBytes int64) []int {
 	}
 	return chunks
 }
+
+// readEventsChunks reads one events page as the chunks planEventsChunks cut it,
+// each chunk after the last row of the one before. A chunk that is empty, short
+// or long, or whose last row is not an events row, is refused.
+func readEventsChunks(chunks []int, afterCreatedAt, afterID string, readPage func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error)) ([]json.RawMessage, error) {
+	var rows []json.RawMessage
+	for i, planned := range chunks {
+		if planned < 1 {
+			return nil, fmt.Errorf("events chunk %d of %d rows cannot be read", i, planned)
+		}
+		page, err := readPage(afterCreatedAt, afterID, planned)
+		if err != nil {
+			return nil, fmt.Errorf("reading events chunk %d after %q: %w", i, afterID, err)
+		}
+		if len(page) != planned {
+			return nil, fmt.Errorf("events chunk %d planned %d rows, read %d", i, planned, len(page))
+		}
+		afterCreatedAt, afterID, err = eventsPageKeyset(page[len(page)-1])
+		if err != nil {
+			return nil, fmt.Errorf("events chunk %d: %w", i, err)
+		}
+		rows = append(rows, page...)
+	}
+	return rows, nil
+}

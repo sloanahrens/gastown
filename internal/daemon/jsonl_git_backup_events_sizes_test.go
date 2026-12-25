@@ -1,10 +1,13 @@
 package daemon
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -142,5 +145,88 @@ func TestPlanEventsChunksOversizeRow(t *testing.T) {
 		if total != len(tc.sizes) {
 			t.Errorf("chunks %v of %v cover %d rows, want %d", got, tc.sizes, total, len(tc.sizes))
 		}
+	}
+}
+
+type eventsChunkCall struct {
+	afterCreatedAt, afterID string
+	limit                   int
+}
+
+func eventsChunkRows(n int) []json.RawMessage {
+	var rows []json.RawMessage
+	for i := 1; i <= n; i++ {
+		rows = append(rows, json.RawMessage(fmt.Sprintf(`{"id":"e%d","created_at":"2026-10-31 10:00:%02d"}`, i, i)))
+	}
+	return rows
+}
+
+// TestReadEventsChunks: each chunk reads after the row before it, every row comes back once in order, and no chunks read nothing (gt-zkz0g3).
+func TestReadEventsChunks(t *testing.T) {
+	t.Parallel()
+	const at2, at4, at5 = "2026-10-31 10:00:02", "2026-10-31 10:00:04", "2026-10-31 10:00:05"
+	for _, tc := range []struct {
+		name                    string
+		chunks                  []int
+		afterCreatedAt, afterID string
+		from, to                int // the rows wanted, as rows[from:to]
+		calls                   []eventsChunkCall
+	}{
+		{"no chunks read nothing", nil, "", "", 0, 0, nil},
+		{"each chunk reads after the row before it", []int{2, 3, 1}, "", "", 0, 6,
+			[]eventsChunkCall{{"", "", 2}, {at2, "e2", 3}, {at5, "e5", 1}}},
+		{"the first chunk reads after the given keyset", []int{2, 2}, at2, "e2", 2, 6,
+			[]eventsChunkCall{{at2, "e2", 2}, {at4, "e4", 2}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			rows := eventsChunkRows(6)
+			var calls []eventsChunkCall
+			read := func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error) {
+				calls = append(calls, eventsChunkCall{afterCreatedAt, afterID, limit})
+				start, _ := strconv.Atoi(strings.TrimPrefix(afterID, "e")) // "" starts at row 0
+				return rows[start:min(start+limit, len(rows))], nil
+			}
+			got, err := readEventsChunks(tc.chunks, tc.afterCreatedAt, tc.afterID, read)
+			if err != nil {
+				t.Fatalf("readEventsChunks: %v", err)
+			}
+			if want := fmt.Sprintf("%s", rows[tc.from:tc.to]); fmt.Sprintf("%s", got) != want {
+				t.Errorf("rows = %s, want %s", got, want)
+			}
+			if !slices.Equal(calls, tc.calls) {
+				t.Errorf("readPage calls = %+v, want %+v", calls, tc.calls)
+			}
+		})
+	}
+}
+
+// TestReadEventsChunksRefusals: an empty, short or long chunk, a failed read and a last row that is not an events row are refused, naming the cause (gt-zkz0g3).
+func TestReadEventsChunksRefusals(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("the dolt read timed out")
+	page := func(rows []json.RawMessage, err error) func(string, string, int) ([]json.RawMessage, error) {
+		return func(string, string, int) ([]json.RawMessage, error) { return rows, err }
+	}
+	for _, tc := range []struct {
+		name   string
+		chunks []int
+		read   func(string, string, int) ([]json.RawMessage, error)
+		err    error
+		want   string
+	}{
+		{"an empty chunk", []int{0}, page(nil, nil), nil, "cannot be read"},
+		{"a short chunk", []int{3}, page(eventsChunkRows(1), nil), nil, "planned 3 rows, read 1"},
+		{"a long chunk", []int{1}, page(eventsChunkRows(2), nil), nil, "planned 1 rows, read 2"},
+		{"a failed read", []int{2}, page(nil, boom), boom, "reading events chunk 0"},
+		{"a last row that is not an events row", []int{1}, page([]json.RawMessage{json.RawMessage("nope")}, nil), nil, "the page's last row"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := readEventsChunks(tc.chunks, "", "", tc.read)
+			if err == nil || (tc.err != nil && !errors.Is(err, tc.err)) || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error = %v; want one naming %q and wrapping %v", err, tc.want, tc.err)
+			}
+		})
 	}
 }
