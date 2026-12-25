@@ -19,8 +19,8 @@ const (
 
 	// maxParallelPolls is how many polls may run at once. The workers all start
 	// their tickers in the same instant, so the polls of one period fire together
-	// and each starts its own bd reads (gt-aezsy6). pollHealth is exempt and
-	// takes no slot (gt-8j4bci).
+	// and each starts its own bd reads (gt-aezsy6). pollHealth and pollSummary
+	// are exempt and take no slot (gt-8j4bci, gt-97bdqv).
 	maxParallelPolls = 3
 )
 
@@ -336,16 +336,16 @@ func (h *Hub) workFrom(ctx context.Context, ticks <-chan time.Time, wake <-chan 
 }
 
 // runPoll runs fn once a slot of pollGate is free, and gives the slot back when
-// fn returns. pollHealth takes no slot: it is the poll an /api/state request
-// waits for, so it must not queue behind the other polls (gt-8j4bci). A poll
-// whose ctx ends before it runs does not run, so Run returning still means no
-// poll is left waiting on the gate. Each run that starts records how long it
-// waited for the slot and how long fn ran, under the poll's name in State.Polls
-// (gt-uywol3).
+// fn returns. pollHealth and pollSummary take no slot: they are the polls an
+// /api/state request waits for, so they must not queue behind the other polls
+// (gt-8j4bci, gt-97bdqv). A poll whose ctx ends before it runs does not run, so
+// Run returning still means no poll is left waiting on the gate. Each run that
+// starts records how long it waited for the slot and how long fn ran, under the
+// poll's name in State.Polls (gt-uywol3).
 func (h *Hub) runPoll(ctx context.Context, fn func()) {
 	waitStart := h.cfg.Now()
 	name := pollName(fn)
-	if name != "pollHealth" {
+	if name != "pollHealth" && name != "pollSummary" {
 		select {
 		case <-ctx.Done():
 			return
