@@ -337,19 +337,16 @@ func (c *DaemonPatrolConfig) ValidateContainerNames() error {
 
 // PatrolsConfig holds configuration for all patrols.
 type PatrolsConfig struct {
-	// Refinery is ignored: the refinery was deleted (gt-v4ssj.6) and the
-	// landing worker replaced it. It stays in the schema only so existing
+	// Refinery is ignored (gt-v4ssj.6): it stays in the schema only so existing
 	// daemon.json files, which the kernel decodes strictly, still load.
 	// Deprecated: remove "patrols.refinery" from the daemon patrol config
 	// (settings/config.json's "daemon" section on a two-file town,
 	// mayor/daemon.json on a five-file one).
 	Refinery *PatrolConfig `json:"refinery,omitempty"`
-	// Mayor and MayorDispatch are retired (gt-rwp7z.3): the role's supervision
-	// and the idle-seat patrol are gone and nothing reads these keys. They are
-	// declared, like the other retired keys below, so a daemon.json or
-	// settings/config.json that still carries them decodes under strict
-	// decoding and is kept verbatim through a rewrite. A retired patrol is
-	// simply absent from the schema's active fields, so it has no effect.
+	// Mayor and MayorDispatch are retired (gt-rwp7z.3): nothing reads them. They
+	// are declared, like the other retired keys, so a daemon.json or
+	// settings/config.json carrying them still decodes under strict decoding and
+	// is kept verbatim on rewrite; absent from the active schema, no effect.
 	Mayor         json.RawMessage `json:"mayor,omitempty"`
 	MayorDispatch json.RawMessage `json:"mayor_dispatch,omitempty"`
 
@@ -372,321 +369,237 @@ type PatrolsConfig struct {
 	EventsPrune          *EventsPruneConfig          `json:"events_prune,omitempty"`
 	TownStateBackup      *TownStateBackupConfig      `json:"town_state_backup,omitempty"`
 
-	// SpecSplit runs the daemon step that splits the beads carrying the split
-	// label (internal/daemon/spec_split_step.go, gt-tal4li). Off when absent:
-	// a split rewrites the bead's scope into two new beads, so the operator
-	// turns the route on rather than an upgrade.
+	// SpecSplit splits the beads carrying the split label (gt-tal4li). Off when
+	// absent: a split rewrites the bead's scope into two new beads, so the
+	// operator turns the route on rather than an upgrade.
 	SpecSplit *PatrolConfig `json:"spec_split,omitempty"`
 
-	// WorkspaceReconcile sets how often the daemon re-pushes the town's
-	// workspace to the bd gateway. It acts only when BD_GATEWAY_URL is set
-	// (internal/daemon/workspace_reconcile.go). It is classified in the audit
-	// table (daemonSteps) as a patrol; it runs on its own timer loop, not as a
-	// heartbeat step.
+	// WorkspaceReconcile sets how often the daemon re-pushes the town's workspace
+	// to the bd gateway; it acts only when BD_GATEWAY_URL is set. Classified in
+	// the audit table (daemonSteps) as a patrol, it runs on its own timer loop,
+	// not as a heartbeat step.
 	WorkspaceReconcile *WorkspaceReconcileConfig `json:"workspace_reconcile,omitempty"`
 
-	// ResourceSampler appends the host's CPU and memory rows every interval,
-	// which the metrics snapshot's resources group reads
-	// (internal/daemon/resource_sampler.go, gt-qqwey). On when absent: the
-	// snapshot reports a silent sampler as an error, so a sampler that must be
-	// switched on would leave every new town with that error.
+	// ResourceSampler appends the host's CPU and memory rows every interval
+	// (gt-qqwey). On when absent: the metrics snapshot reports a silent sampler
+	// as an error, so a must-be-on sampler would leave every new town with that error.
 	ResourceSampler *PatrolConfig `json:"resource_sampler,omitempty"`
 
-	// SandboxSampler appends one row per live sandbox seat every interval, the
-	// sandbox series beside the host's in the metrics day file
-	// (internal/daemon/sandbox_sampler.go, gt-7d7jvn). Off when absent: each
-	// tick pays one exec per live seat through the sandbox gateway, so a town
+	// SandboxSampler appends one row per live sandbox seat every interval, the sandbox
+	// series beside the host's in the metrics day file (gt-7d7jvn). Off when absent:
+	// each tick pays one exec per live seat through the sandbox gateway, so a town
 	// must ask for it.
 	SandboxSampler *PatrolConfig `json:"sandbox_sampler,omitempty"`
 
-	// ImagePins reads the image pins file and each pin's source tip every
-	// interval, and files one refresh bead for the pins that trail their tip
-	// (internal/daemon/image_pins_patrol.go, gt-01lcq2). Off when absent: each
-	// tick reaches git and the town's Forgejo with four tip reads and up to
-	// four compares, so a town turns it on rather than an upgrade.
+	// ImagePins reads the image pins file and each pin's source tip every interval,
+	// and files one refresh bead for pins trailing their tip (gt-01lcq2). Off when
+	// absent: each tick reaches git and the town's Forgejo with four tip reads and
+	// up to four compares, so a town turns it on rather than an upgrade.
 	ImagePins *PatrolConfig `json:"image_pins,omitempty"`
 
 	// ImagePinLayers checks every digest-pinned image's layers once a day, so a
 	// layer a registry no longer serves is found before the next images build
-	// (internal/daemon/image_pin_layers.go, gt-rhrbyd). Off when absent: the
-	// check reads every pin from its registry, so a town turns it on rather
-	// than an upgrade.
+	// (gt-rhrbyd). Off when absent: the check reads every pin from its registry,
+	// so a town turns it on rather than an upgrade.
 	ImagePinLayers *ImagePinLayersConfig `json:"image_pin_layers,omitempty"`
 
-	// DeepSeekBalance reads the DeepSeek account balance every interval, from
-	// the key file its block names (internal/daemon/deepseek_balance_patrol.go,
-	// gt-whaxw7). Off when absent: each tick spends one request against the
-	// account's key, so a town turns it on rather than an upgrade.
+	// DeepSeekBalance reads the DeepSeek account balance every interval from the
+	// key file its block names (gt-whaxw7). Off when absent: each tick spends
+	// one request against the account's key, so a town turns it on rather than an
+	// upgrade.
 	DeepSeekBalance *DeepSeekBalanceConfig `json:"deepseek_balance,omitempty"`
 
-	// PeopleEater reads the people-eater service status every interval with
-	// the token its token file names (gt-2ne6ai). Off when absent: each tick
-	// sends one request, so a town turns it on.
+	// PeopleEater reads the people-eater service status every interval with the
+	// token its token file names (gt-2ne6ai). Off when absent: each tick sends
+	// one request, so a town turns it on.
 	PeopleEater *PeopleEaterConfig `json:"people_eater,omitempty"`
 
-	// OmLessons runs the om-lessons pass: the rework program's lever 3, which
-	// turns a week of om review records into draft directive-edit beads
-	// (internal/daemon/om_lessons_patrol.go, gt-vdy9do). Read OmLessonsConfig
-	// for the block and why the patrol is off when absent.
+	// OmLessons turns a week of om review records into draft directive-edit beads
+	// (gt-vdy9do). Read OmLessonsConfig for the block and why the patrol is off
+	// when absent.
 	OmLessons *OmLessonsConfig `json:"om_lessons,omitempty"`
 
-	// ReworkNumbers runs the rework program's weekly numbers step: one document
-	// under .runtime holding the program's two numbers and each lever's deltas
-	// (internal/daemon/rework_numbers.go, gt-2232t4). Read ReworkNumbersConfig
+	// ReworkNumbers writes one weekly document under .runtime holding the program's
+	// two numbers and each lever's deltas (gt-2232t4). Read ReworkNumbersConfig
 	// for the block and why the patrol is off when absent.
 	ReworkNumbers *ReworkNumbersConfig `json:"rework_numbers,omitempty"`
 
-	// OutboxPoll reads each running sandbox seat's outbox on a cadence of its
-	// own, so an escalation request reaches the host while the seat still runs
-	// rather than only at the seat's end (internal/daemon/outbox_poll.go, plan
-	// O4). Off when absent: the patrol's tick reads every running seat through
-	// the sandbox gateway (gt-dq4ce6), so a town turns it on rather than an
-	// upgrade.
+	// OutboxPoll reads each running sandbox seat's outbox on its own cadence, so
+	// an escalation request reaches the host while the seat still runs, not only
+	// at its end (gt-dq4ce6). Off when absent: each tick reads every running seat
+	// through the sandbox gateway, so a town turns it on rather than an upgrade.
 	OutboxPoll *OutboxPollConfig `json:"outbox_poll,omitempty"`
 
-	// ClusterDrift is the cluster_drift patrol's block: whether the daemon
-	// compares the live control cluster with a render of the green commit and
-	// raises cluster.drift when they differ (gt-b6j1k5). Off when absent: the
-	// compare reads the cluster, so the operator turns it on rather than an
-	// upgrade.
+	// ClusterDrift decides whether the daemon compares the live control cluster
+	// with a render of the green commit and raises cluster.drift when they differ
+	// (gt-b6j1k5). Off when absent: the compare reads the cluster, so the operator
+	// turns it on rather than an upgrade.
 	ClusterDrift *ClusterDriftPatrolConfig `json:"cluster_drift,omitempty"`
 
-	// JevDedupe is retired: no code reads the block now that the dedupe
-	// patrol is gone. It is declared, like the other retired keys, so a
-	// daemon.json or settings/config.json that still carries it keeps
-	// loading under strict decoding and is kept verbatim through a rewrite.
-	// Delete the key by hand.
+	// JevDedupe is retired: no code reads it. Declared so a daemon.json or
+	// settings/config.json carrying it decodes strictly, is kept verbatim on rewrite; delete by hand.
 	JevDedupe json.RawMessage `json:"jev_dedupe,omitempty"`
 
-	// JevAttention is retired: no code reads the block now that the attention
-	// patrol is gone (gt-3mc2bg). It is declared, like the other retired keys,
-	// so a daemon.json or settings/config.json that still carries it keeps
-	// loading under strict decoding and is kept verbatim through a rewrite.
-	// Delete the key by hand.
+	// JevAttention is retired (gt-3mc2bg): no code reads it. Declared so a daemon.json or
+	// settings/config.json carrying it decodes strictly, is kept verbatim on rewrite; delete by hand.
 	JevAttention json.RawMessage `json:"jev_attention,omitempty"`
 
-	// JevLanding is retired: no code reads the block now that the landing
-	// patrol is gone. It is declared, like the other retired keys, so a
-	// daemon.json or settings/config.json that still carries it keeps
-	// loading under strict decoding and is kept verbatim through a rewrite.
-	// Delete the key by hand.
+	// JevLanding is retired: no code reads it. Declared so a daemon.json or
+	// settings/config.json carrying it decodes strictly, is kept verbatim on rewrite; delete by hand.
 	JevLanding json.RawMessage `json:"jev_landing,omitempty"`
 
-	// JevSubmission is retired (gt-jh8410): no code reads the block now that
-	// the submission patrol is gone. It is declared, like the other retired
-	// keys, so a daemon.json or settings/config.json that still carries it
-	// keeps loading under strict decoding and is kept verbatim through a
-	// rewrite. Delete the key by hand.
+	// JevSubmission is retired (gt-jh8410): no code reads it. Declared so a daemon.json or
+	// settings/config.json carrying it decodes strictly, is kept verbatim on rewrite; delete by hand.
 	JevSubmission json.RawMessage `json:"jev_submission,omitempty"`
 
-	// JevDrift is retired: no code reads the block now that the drift patrol
-	// is gone. It is declared, like the other retired keys, so a daemon.json
-	// or settings/config.json that still carries it keeps loading under strict
-	// decoding and is kept verbatim through a rewrite. Delete the key by hand.
+	// JevDrift is retired: no code reads it. Declared so a daemon.json or
+	// settings/config.json carrying it decodes strictly, is kept verbatim on rewrite; delete by hand.
 	JevDrift json.RawMessage `json:"jev_drift,omitempty"`
-	// JevTestsel is retired: no code reads the block now that the
-	// test-selection battery's patrol is gone. It is declared, like the
-	// other retired keys, so a daemon.json or settings/config.json that
-	// still carries it keeps loading under strict decoding and is kept
-	// verbatim through a rewrite. Delete the key by hand.
+	// JevTestsel is retired: no code reads it. Declared so a daemon.json or
+	// settings/config.json carrying it decodes strictly, is kept verbatim on rewrite; delete by hand.
 	JevTestsel json.RawMessage `json:"jev_testsel,omitempty"`
 
-	// JevFailcause is retired: no code reads the block now that the
-	// failing-test cause battery's patrol is gone. It is declared, like the
-	// other retired keys, so a daemon.json or settings/config.json that
-	// still carries it keeps loading under strict decoding and is kept
-	// verbatim through a rewrite. Delete the key by hand.
+	// JevFailcause is retired: no code reads it. Declared so a daemon.json or
+	// settings/config.json carrying it decodes strictly, is kept verbatim on rewrite; delete by hand.
 	JevFailcause json.RawMessage `json:"jev_failcause,omitempty"`
 
-	// JevTargets is retired: no code reads the block now that the
-	// review-targeting battery's patrol is gone. It is declared, like the
-	// other retired keys, so a daemon.json or settings/config.json that
-	// still carries it keeps loading under strict decoding and is kept
-	// verbatim through a rewrite. Delete the key by hand.
+	// JevTargets is retired: no code reads it. Declared so a daemon.json or
+	// settings/config.json carrying it decodes strictly, is kept verbatim on rewrite; delete by hand.
 	JevTargets json.RawMessage `json:"jev_targets,omitempty"`
 
-	// JevDispatch is retired (gt-rb2vvq): the dispatch patrol is gone, so no
-	// code reads the block. It is declared, like the other retired keys, so a
-	// daemon.json or settings/config.json that still carries it keeps loading
-	// under strict decoding and is kept verbatim through a rewrite. Delete the
-	// key by hand.
+	// JevDispatch is retired (gt-rb2vvq): no code reads it. Declared so a daemon.json or
+	// settings/config.json carrying it decodes strictly, is kept verbatim on rewrite; delete by hand.
 	JevDispatch json.RawMessage `json:"jev_dispatch,omitempty"`
 
-	// JevConflict is retired (gt-d7eyfm): the conflict patrol is gone, so no
-	// code reads the block. It is declared, like the other retired keys, so a
-	// daemon.json or settings/config.json that still carries it keeps loading
-	// under strict decoding and is kept verbatim through a rewrite. Delete the
-	// key by hand.
+	// JevConflict is retired (gt-d7eyfm): no code reads it. Declared so a daemon.json or
+	// settings/config.json carrying it decodes strictly, is kept verbatim on rewrite; delete by hand.
 	JevConflict json.RawMessage `json:"jev_conflict,omitempty"`
 
 	// JevProgress asks Jev whether a polecat the overrun guard nudged is making
-	// progress, from the last fifteen minutes of its transcript, and logs every
-	// answer (internal/jev/progress). It acts on nothing. Opt-in, like
-	// JevDedupe.
+	// progress from the last fifteen minutes of its transcript, and logs every
+	// answer. It acts on nothing. Opt-in.
 	JevProgress *JevProgressConfig `json:"jev_progress,omitempty"`
 
-	// JevStale is retired: the stale-bead patrol is gone, so no code reads the
-	// block. It is declared, like the other retired keys, so a daemon.json or
-	// settings/config.json that still carries it keeps loading under strict
-	// decoding and is kept verbatim through a rewrite. Delete the key by hand.
+	// JevStale is retired: no code reads it. Declared so a daemon.json or
+	// settings/config.json carrying it decodes strictly, is kept verbatim on rewrite; delete by hand.
 	JevStale json.RawMessage `json:"jev_stale,omitempty"`
 
-	// JevNotes is retired: no code reads the block now that the notes
-	// patrol is gone. It is declared, like the other retired keys, so a
-	// daemon.json or settings/config.json that still carries it keeps
-	// loading under strict decoding and is kept verbatim through a rewrite.
-	// Delete the key by hand.
+	// JevNotes is retired: no code reads it. Declared so a daemon.json or
+	// settings/config.json carrying it decodes strictly, is kept verbatim on rewrite; delete by hand.
 	JevNotes json.RawMessage `json:"jev_notes,omitempty"`
 
-	// JevScorecard refreshes the cached scorecard on a schedule
-	// (internal/daemon/jev_scorecard_patrol.go).
+	// JevScorecard refreshes the cached scorecard on a schedule.
 	JevScorecard *JevScorecardConfig `json:"jev_scorecard,omitempty"`
 
-	// JevLogtriage is retired (gt-3mtm3j): the daemon-log triage patrol is gone
-	// and no code reads the block. It is declared, like the other retired keys,
-	// so a daemon.json or settings/config.json that still carries it keeps
-	// loading under strict decoding and is kept verbatim through a rewrite.
-	// Delete the key by hand.
+	// JevLogtriage is retired (gt-3mtm3j): no code reads it. Declared so a daemon.json or
+	// settings/config.json carrying it decodes strictly, is kept verbatim on rewrite; delete by hand.
 	JevLogtriage json.RawMessage `json:"jev_logtriage,omitempty"`
 
-	// JevRework is retired: no code reads the block now that the rework
-	// patrol is gone. It is declared, like the other retired keys, so a
-	// daemon.json or settings/config.json that still carries it keeps
-	// loading under strict decoding and is kept verbatim through a rewrite.
-	// Delete the key by hand.
+	// JevRework is retired: no code reads it. Declared so a daemon.json or
+	// settings/config.json carrying it decodes strictly, is kept verbatim on rewrite; delete by hand.
 	JevRework json.RawMessage `json:"jev_rework,omitempty"`
 
-	// JevOMClass is retired: no code reads the block now that the lesson-class
-	// battery's patrol is gone. It is declared, like the other retired keys, so
-	// a daemon.json or settings/config.json that still carries it keeps loading
-	// under strict decoding and is kept verbatim through a rewrite. Delete the
-	// key by hand.
+	// JevOMClass is retired: no code reads it. Declared so a daemon.json or
+	// settings/config.json carrying it decodes strictly, is kept verbatim on rewrite; delete by hand.
 	JevOMClass json.RawMessage `json:"jev_omclass,omitempty"`
 
-	// JevThrash is retired: no code reads the block now that the thrash
-	// patrol is gone. It is declared, like the other retired keys, so a
-	// daemon.json or settings/config.json that still carries it keeps
-	// loading under strict decoding and is kept verbatim through a rewrite.
-	// Delete the key by hand.
+	// JevThrash is retired: no code reads it. Declared so a daemon.json or
+	// settings/config.json carrying it decodes strictly, is kept verbatim on rewrite; delete by hand.
 	JevThrash json.RawMessage `json:"jev_thrash,omitempty"`
 
-	// JevRules is retired: no code reads the block now that the rules patrol
-	// is gone. It is declared, like the other retired keys, so a daemon.json
-	// or settings/config.json that still carries it keeps loading under strict
-	// decoding and is kept verbatim through a rewrite. Delete the key by hand.
+	// JevRules is retired: no code reads it. Declared so a daemon.json or
+	// settings/config.json carrying it decodes strictly, is kept verbatim on rewrite; delete by hand.
 	JevRules json.RawMessage `json:"jev_rules,omitempty"`
 
-	// RestartTracker is retired (gt-gqftr): no code read the block. It is
-	// declared, like the other retired keys, so a daemon.json that still
-	// carries it keeps loading under strict decoding and is kept verbatim.
-	// Delete the key by hand.
+	// RestartTracker is retired (gt-gqftr): no code reads it. Declared so a daemon.json
+	// carrying it still loads under strict decoding, is kept verbatim on rewrite; delete by hand.
 	RestartTracker json.RawMessage `json:"restart_tracker,omitempty"`
 
-	// GitHygiene cleans merged and orphaned branches and runs git gc in each
-	// rig's repository (internal/daemon/git_hygiene.go). On when absent.
+	// GitHygiene cleans merged and orphaned branches and runs git gc in each rig's
+	// repository. On when absent.
 	GitHygiene *PatrolConfig `json:"git_hygiene,omitempty"`
 
-	// RebuildGT brings the installed gt binary in force from main when it
-	// falls behind (internal/daemon/rebuild_gt.go, was the rebuild-gt plugin).
-	// On when absent: a patrol that has to be switched on cannot prevent the
-	// staleness it exists for (gt-oqbw).
+	// RebuildGT brings the installed gt binary in force from main when it falls
+	// behind (gt-oqbw). On when absent: a patrol that has to be switched on cannot
+	// prevent the staleness it exists for.
 	RebuildGT *PatrolConfig `json:"rebuild_gt,omitempty"`
 
 	// Update lets the daemon decide when `gt update` (install, image and
-	// maintenance as one job) is due (internal/daemon/update_due.go). Off when
-	// absent: the job swaps the running binary and holds dispatch, so a town
-	// that has not asked for it must not get it from a default. Read through
-	// UpdateConfig.Settings, which parses the durations.
+	// maintenance as one job) is due. Off when absent: the job swaps the running
+	// binary and holds dispatch, so a town that has not asked for it must not get
+	// it by default. Read through UpdateConfig.Settings, which parses durations.
 	Update *UpdateConfig `json:"update,omitempty"`
 
-	// RebuildOM keeps the installed om at the om origin's main
-	// (internal/daemon/rebuild_om.go). Opt-in: it builds and swaps a binary
-	// the landing worker execs, so the operator turns it on.
+	// RebuildOM keeps the installed om at the om origin's main. Opt-in: it builds
+	// and swaps a binary the landing worker execs, so the operator turns it on.
 	RebuildOM *PatrolConfig `json:"rebuild_om,omitempty"`
 
 	// RebuildHM installs the hm origin's main when the hm-skew monitor reads the
-	// installed hm as behind (internal/daemon/rebuild_hm.go). Opt-in: it swaps
-	// the hm binary on the machine, so the operator turns it on.
+	// installed hm as behind. Opt-in: it swaps the hm binary on the machine, so the
+	// operator turns it on.
 	RebuildHM *PatrolConfig `json:"rebuild_hm,omitempty"`
 
-	// MainBranchTest is the deleted main_branch_test patrol's key
-	// (gt-v4ssj.4: the landing worker's post-landing run owns red main). It is
-	// accepted and ignored so a daemon.json that still carries it parses.
+	// MainBranchTest is retired (gt-v4ssj.4): it is accepted and ignored so a
+	// daemon.json that still carries it parses.
 	MainBranchTest json.RawMessage `json:"main_branch_test,omitempty"`
 
-	// ScheduledSlings dispatches a formula onto a rig on an interval, one bead
-	// per run; the open bead is the double-dispatch guard (gt-nj23).
+	// ScheduledSlings dispatches a formula onto a rig on an interval, one bead per
+	// run; the open bead is the double-dispatch guard (gt-nj23).
 	ScheduledSlings *ScheduledSlingsConfig `json:"scheduled_slings,omitempty"`
 
-	// LandingWorker lands work beads labeled gt:ready-to-land, one worker per
-	// rig (ADR 0004, gt-v4ssj.2). Opt-in: absent or enabled=false never lands.
+	// LandingWorker lands work beads labeled gt:ready-to-land, one worker per rig
+	// (ADR 0004, gt-v4ssj.2). Opt-in: absent or enabled=false never lands.
 	LandingWorker *LandingWorkerConfig `json:"landing_worker,omitempty"`
 
-	// Steward and StewardPlan are the retired job-runner patrols' keys: the
-	// job runner was removed (gt-4rizh) and nothing reads them. Declared as
-	// raw values, like the other retired keys above, so a daemon.json or
-	// settings/config.json that still carries a patrols.steward block decodes
-	// under strict decoding and is kept verbatim through a rewrite.
+	// Steward and StewardPlan are retired job-runner patrol keys (gt-4rizh): nothing
+	// reads them. Declared as raw values, like the other retired keys, so a daemon.json
+	// or settings/config.json carrying a patrols.steward block still decodes strictly
+	// and is kept verbatim through a rewrite.
 	Steward     json.RawMessage `json:"steward,omitempty"`
 	StewardPlan json.RawMessage `json:"steward_plan,omitempty"`
 
-	// HMSyncRetired is the retired hm_sync patrol's key (gt-wvx115): the patrol
-	// is gone, the hm-sync plugin runs the sync, and nothing reads this block.
-	// It is raw so a town's patrols.hm_sync block, which the live town holds
-	// disabled, still decodes under strict decoding and is kept verbatim
-	// through a rewrite. Delete the key from daemon.json by hand.
+	// HMSyncRetired is the retired hm_sync patrol's key (gt-wvx115): nothing reads
+	// it. It is raw so a patrols.hm_sync block still decodes strictly and is kept
+	// verbatim through a rewrite. Delete the key from daemon.json by hand.
 	HMSyncRetired json.RawMessage `json:"hm_sync,omitempty"`
 
-	// LandingInfra probes the Forgejo instance and CI runners a cut-over rig
-	// lands through, so an outage shows on the town health line instead of
-	// only as a landing that never finishes (internal/daemon/landing_infra.go,
-	// gt-fn9e6.11). On when absent: it only observes, and it makes no request
-	// where no rig carries merge_queue.forgejo.
+	// LandingInfra probes the Forgejo instance and CI runners a cut-over rig lands
+	// through, so an outage shows on the town health line instead of only as a
+	// landing that never finishes (gt-fn9e6.11). On when absent: it only observes,
+	// and it makes no request where no rig carries merge_queue.forgejo.
 	LandingInfra *LandingInfraConfig `json:"landing_infra,omitempty"`
 
-	// TierSweep runs the shell tier and the integration and race tiers (the
-	// Go command, cmd/tier-sweep, and the shell runner it calls,
-	// internal/shelltier) against origin/main on an interval, the tiers
-	// `make gate` does not run (internal/daemon/tier_sweep.go, gt-vsct7.5).
+	// TierSweep runs the shell tier and the integration and race tiers against
+	// origin/main on an interval, the tiers `make gate` does not run (gt-vsct7.5).
 	// Opt-in: it runs the town's expensive suites.
 	TierSweep *TierSweepConfig `json:"tier_sweep,omitempty"`
 
-	// DoltBackup is retired: the 15-minute dolt_backup patrol (dolt backup
-	// sync into <town>/.dolt-backup plus an iCloud rsync) was replaced by the
-	// nightly backup in scheduled_maintenance (gt-8z769.5) and nothing reads
-	// this key. It is declared so a daemon.json that still carries it decodes
-	// under strict decoding, and kept verbatim. Delete the key by hand.
+	// DoltBackup is retired (gt-8z769.5): nothing reads it. Declared so a daemon.json
+	// carrying it still loads under strict decoding, is kept verbatim on rewrite; delete by hand.
 	DoltBackup json.RawMessage `json:"dolt_backup,omitempty"`
 
-	// DoltRemotes is retired: the dolt_remotes push patrol was removed
-	// (ADR 0002) and nothing reads this key. It is declared so a daemon.json
-	// that still carries it decodes under strict decoding, and it is kept
-	// verbatim so a rewrite does not drop operator data. Delete the key from
-	// daemon.json by hand.
+	// DoltRemotes is retired (ADR 0002): nothing reads it. Declared so a daemon.json
+	// carrying it still loads under strict decoding, is kept verbatim on rewrite (no operator
+	// data dropped); delete the key from daemon.json by hand.
 	DoltRemotes json.RawMessage `json:"dolt_remotes,omitempty"`
 
-	// QuotaDog and QuotaResume are retired: the quota patrols were deleted
-	// with gt quota (gt-638go.2) and nothing reads these keys. They are
-	// declared so a daemon.json that still carries them decodes under strict
-	// decoding, and kept verbatim so a rewrite does not drop operator data.
-	// Delete the keys from daemon.json by hand.
+	// QuotaDog and QuotaResume are retired (gt-638go.2): nothing reads them.
+	// Declared so a daemon.json carrying them still decodes strictly and stays
+	// verbatim through a rewrite so operator data is not dropped; delete by hand.
 	QuotaDog    json.RawMessage `json:"quota_dog,omitempty"`
 	QuotaResume json.RawMessage `json:"quota_resume,omitempty"`
 
-	// Witness, Deacon and PatrolWatchdog are retired: the witness and deacon
-	// roles and the watchdog over their patrols were deleted when the
-	// patrol_scan tick replaced them (gt-4k3fj.6.1, ADR 0005), and nothing
-	// reads these keys. They are declared so a daemon.json that still
-	// carries them decodes under strict decoding, and kept verbatim so a
-	// rewrite does not drop operator data. Delete the keys from daemon.json
-	// by hand.
+	// Witness, Deacon and PatrolWatchdog are retired (gt-4k3fj.6.1, ADR 0005):
+	// nothing reads them. Declared so a daemon.json carrying them still decodes
+	// strictly and is kept verbatim through a rewrite so operator data is not
+	// dropped; delete by hand.
 	Witness        json.RawMessage `json:"witness,omitempty"`
 	Deacon         json.RawMessage `json:"deacon,omitempty"`
 	PatrolWatchdog json.RawMessage `json:"patrol_watchdog,omitempty"`
 
-	// Reconciler judges every maintenance duty by the age of its last good
-	// result against a freshness limit (gt-709ssw). Read ReconcilerConfig for
-	// the block, which is off when absent and ships in shadow when set.
+	// Reconciler judges every maintenance duty by the age of its last good result
+	// against a freshness limit (gt-709ssw). Read ReconcilerConfig for the block,
+	// which is off when absent and ships in shadow when set.
 	Reconciler *ReconcilerConfig `json:"reconciler,omitempty"`
 }
 
