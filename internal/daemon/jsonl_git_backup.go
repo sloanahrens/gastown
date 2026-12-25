@@ -1371,6 +1371,11 @@ const eventValueBackupCap = 8 * 1024
 // capEventRowValues returns row with old_value and new_value cut to at most
 // limit bytes plus a marker naming how much was dropped. Other fields, and
 // values already within the limit, pass through unchanged.
+//
+// A row may carry <key>_bytes, the stored length of a value the query already
+// cut to a prefix; the marker counts from that length, so the dropped bytes are
+// still named. The helper key is removed either way. A helper that is not an
+// integer, or is shorter than its value, is an error.
 func capEventRowValues(row json.RawMessage, limit int) (json.RawMessage, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(row, &fields); err != nil {
@@ -1378,30 +1383,75 @@ func capEventRowValues(row json.RawMessage, limit int) (json.RawMessage, error) 
 	}
 	changed := false
 	for _, key := range []string{"old_value", "new_value"} {
-		raw, ok := fields[key]
-		if !ok || len(raw) <= limit {
-			continue
-		}
-		var value string
-		if err := json.Unmarshal(raw, &value); err != nil || len(value) <= limit {
-			continue // not a string, or its escaping alone crossed the limit
-		}
-		cut := limit
-		for cut > 0 && !utf8.RuneStart(value[cut]) {
-			cut--
-		}
-		value = value[:cut] + fmt.Sprintf("...[truncated %d bytes in backup; full value in Dolt]", len(value)-cut)
-		encoded, err := json.Marshal(value)
+		did, err := capEventValue(fields, key, limit)
 		if err != nil {
 			return nil, err
 		}
-		fields[key] = encoded
-		changed = true
+		if did {
+			changed = true
+		}
 	}
 	if !changed {
 		return row, nil
 	}
 	return json.Marshal(fields)
+}
+
+// capEventValue caps fields[key] as capEventRowValues describes and reports
+// whether fields changed.
+func capEventValue(fields map[string]json.RawMessage, key string, limit int) (bool, error) {
+	helper := key + "_bytes"
+	rawLen, hasHelper := fields[helper]
+	delete(fields, helper)
+	raw, hasValue := fields[key]
+	var value string
+	isString := hasValue && len(raw) > 0 && raw[0] == '"' && json.Unmarshal(raw, &value) == nil
+	stored := len(value)
+	if hasHelper {
+		n, err := parseValueLength(rawLen)
+		if err != nil {
+			return false, fmt.Errorf("%s: %w", helper, err)
+		}
+		switch {
+		case !isString:
+			return false, fmt.Errorf("%s: %s is not a string", helper, key)
+		case n < len(value):
+			return false, fmt.Errorf("%s is %d, smaller than the %d-byte %s", helper, n, len(value), key)
+		case len(value) <= limit && n > len(value):
+			return false, fmt.Errorf("%s is %d, but %s is only %d bytes, under the %d-byte limit", helper, n, key, len(value), limit)
+		}
+		stored = n
+	} else if !isString || len(value) <= limit {
+		return false, nil // absent, not a string, or within the limit
+	}
+	if len(value) <= limit {
+		return true, nil
+	}
+	cut := limit
+	for cut > 0 && !utf8.RuneStart(value[cut]) {
+		cut--
+	}
+	marked, err := json.Marshal(value[:cut] + fmt.Sprintf("...[truncated %d bytes in backup; full value in Dolt]", stored-cut))
+	if err != nil {
+		return false, err
+	}
+	fields[key] = marked
+	return true, nil
+}
+
+// parseValueLength reads a helper length written as a JSON number or as a
+// string of digits (Dolt's client mode writes integers as strings).
+func parseValueLength(raw json.RawMessage) (int, error) {
+	text := string(raw)
+	if len(raw) > 0 && raw[0] == '"' {
+		if err := json.Unmarshal(raw, &text); err != nil {
+			return 0, err
+		}
+	}
+	if text == "" || strings.Trim(text, "0123456789") != "" {
+		return 0, errors.New("not a non-negative integer")
+	}
+	return strconv.Atoi(text)
 }
 
 // commitAndPushJsonlBackup stages, commits, and pushes JSONL files. The commit
