@@ -706,6 +706,15 @@ func BackupRowCounts(database string) Query {
 	return declared("SELECT (SELECT COUNT(*) FROM `" + database + "`.issues), (SELECT COUNT(*) FROM `" + database + "`.events)")
 }
 
+// BackupEventsColumns lists the column names of database's events table, so the
+// backup can refuse a column its cut statements do not name.
+func BackupEventsColumns(database string) Query {
+	if err := ident(database); err != nil {
+		return Query{err: err}
+	}
+	return declared("SELECT column_name AS name FROM information_schema.columns WHERE table_schema = " + quote(database) + " AND table_name = 'events' ORDER BY ordinal_position")
+}
+
 // eventsTimestamp matches the forms Dolt emits for a datetime column (the two
 // internal/tracker/migrate/rows.go parses), so a boundary read back from an
 // exported row can be compared against the column as a literal.
