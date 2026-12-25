@@ -1162,6 +1162,7 @@ func (d *Daemon) overrunSaveWork(seat overrunSeat) (overrunSave, error) {
 		}
 	}
 	if !committed && originBranchSHA(g, branch) == sha {
+		d.logger.Printf("overrun_guard: %s/%s: save read the %s, branch %s at %s", seat.Rig, seat.Polecat, overrunWorktreeLabel(g), branch, sha)
 		return overrunSave{}, nil
 	}
 	pushSeat := seat
@@ -1184,8 +1185,10 @@ func (d *Daemon) overrunSaveWork(seat overrunSeat) (overrunSave, error) {
 		}
 		d.logger.Printf("overrun_guard: %s/%s: origin refused the push of %s as diverged; pushed the saved head %s to the rescue branch %s, kept branch left as it was",
 			seat.Rig, seat.Polecat, branch, sha, rescue)
+		d.logger.Printf("overrun_guard: %s/%s: save read the %s, branch %s at %s", seat.Rig, seat.Polecat, overrunWorktreeLabel(g), branch, sha)
 		return overrunSave{Head: sha, Committed: committed, Rescue: rescue}, nil
 	}
+	d.logger.Printf("overrun_guard: %s/%s: save read the %s, branch %s at %s", seat.Rig, seat.Polecat, overrunWorktreeLabel(g), branch, sha)
 	return overrunSave{Head: sha, Committed: committed}, nil
 }
 
@@ -1625,7 +1628,14 @@ func (d *Daemon) overrunResetWorktree(seat overrunSeat) error {
 	if err := g.DeleteBranch(branch, true); err != nil {
 		return fmt.Errorf("delete branch %s: %w", branch, err)
 	}
-	d.logger.Printf("overrun_guard: %s: worktree reset to %s, branch %s dropped (origin holds %s, in the %s)", who, base, branch, tip, overrunWorktreeLabel(g))
+	extra := ""
+	if overrunWorktreeLabel(g) != overrunSandboxCloneLabel {
+		if _, ok, err := (&patrolScanHost{d: d}).openshellSeat(seat.Rig, seat.Polecat); err == nil && ok {
+			extra = "; host stub of a sandbox seat, not the seat's work"
+		}
+	}
+	d.logger.Printf("overrun_guard: %s: worktree reset to %s, branch %s dropped: the local branch of the %s, its tip %s, the commit origin still holds for that branch %s%s (in the %s)",
+		who, base, branch, overrunWorktreeLabel(g), tip, origin, extra, overrunWorktreeLabel(g))
 	return nil
 }
 

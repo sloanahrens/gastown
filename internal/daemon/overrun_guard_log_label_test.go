@@ -10,6 +10,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/testutil/modroot"
+	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
 // seatGitForLogTest gives d the git handle a seat of the named kind gets: a host
@@ -300,4 +301,90 @@ func isCallTo(arg ast.Expr, name string) bool {
 	}
 	ident, ok := call.Fun.(*ast.Ident)
 	return ok && ident.Name == name
+}
+
+// TestOverrunSaveNamesWhatItRead: every successful save logs the worktree label, branch and sha it read (gt-6m7rs3).
+func TestOverrunSaveNamesWhatItRead(t *testing.T) {
+	t.Parallel()
+	rows := []struct {
+		name, label string
+		prep        func(w *resetWorld, t *testing.T)
+	}{
+		{"clean and already on origin", overrunHostWorktreeLabel, (*resetWorld).pushKeptBranch},
+		{"unpushed tip pushed", overrunHostWorktreeLabel, nil},
+		{"diverged tip rescued", overrunHostWorktreeLabel, (*resetWorld).divergeOriginBranch},
+		{"sandbox clone", overrunSandboxCloneLabel, func(w *resetWorld, _ *testing.T) {
+			w.d.overrunSeatGitFn = func(overrunSeat) (daemonGit, error) { return labelOverrunSandboxGit(w.git()), nil }
+		}},
+	}
+	for _, tc := range rows {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := newResetWorld(t)
+			if tc.prep != nil {
+				tc.prep(w, t)
+			}
+			if _, err := w.d.overrunSaveWork(stopSeat); err != nil {
+				t.Fatalf("save = %v, want nil", err)
+			}
+			sha, err := w.git().Rev("refs/heads/" + stopSeat.Branch)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "overrun_guard: " + stopSeat.Rig + "/" + stopSeat.Polecat + ": save read the " +
+				tc.label + ", branch " + stopSeat.Branch + " at " + sha
+			if got := w.log.String(); !strings.Contains(got, want) {
+				t.Errorf("log lacks %q:\n%s", want, got)
+			}
+		})
+	}
+}
+
+// TestOverrunResetNamesWhatItDropped: the dropped line names the local branch of the worktree, its tip and
+// origin's commit, and the host stub of a sandbox seat; a failed lookup still resets (gt-6m7rs3).
+func TestOverrunResetNamesWhatItDropped(t *testing.T) {
+	t.Parallel()
+	const hostStub = "host stub of a sandbox seat, not the seat's work"
+	rows := []struct {
+		name, agent string
+		prep        func(w *resetWorld, t *testing.T)
+		wantStub    bool
+	}{
+		{"host seat", "deepseek-flash", nil, false},
+		{"openshell seat on the host worktree", "deepseek-flash-sandbox", nil, true},
+		{"lookup fails", "deepseek-flash-sandbox", func(w *resetWorld, t *testing.T) {
+			w.pushKeptBranch(t)
+			writeTownFile(t, w.d.config.TownRoot, "settings/config.json", "{")
+		}, false},
+		{"origin holds a descendant", "deepseek-flash", func(w *resetWorld, t *testing.T) {
+			w.pushKeptBranch(t)
+			w.f.Commit(t, w.origin, stopSeat.Branch, "later work", map[string]string{"later.txt": "later\n"})
+		}, false},
+	}
+	for _, tc := range rows {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := newResetWorld(t)
+			writeTownFile(t, w.d.config.TownRoot, "settings/config.json", staleHookSettings)
+			seatrecord.Write(t, w.d.config.TownRoot, stopSeat.Rig, stopSeat.Polecat, seatrecord.Fields{Agent: tc.agent})
+			if tc.prep != nil {
+				tc.prep(w, t)
+			} else {
+				w.pushKeptBranch(t)
+			}
+			if err := w.d.overrunResetWorktree(stopSeat); err != nil {
+				t.Fatalf("reset = %v, want nil", err)
+			}
+			origin := w.f.Ref(w.origin, "refs/heads/"+stopSeat.Branch)
+			want := "worktree reset to origin/main, branch " + stopSeat.Branch + " dropped: the local branch of the " +
+				overrunHostWorktreeLabel + ", its tip " + w.tip + ", the commit origin still holds for that branch " + origin
+			got := w.log.String()
+			if !strings.Contains(got, want) {
+				t.Errorf("log lacks %q:\n%s", want, got)
+			}
+			if strings.Contains(got, hostStub) != tc.wantStub {
+				t.Errorf("log names the host stub = %v, want %v:\n%s", strings.Contains(got, hostStub), tc.wantStub, got)
+			}
+		})
+	}
 }
