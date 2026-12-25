@@ -832,6 +832,8 @@ type Daemon struct {
 	// the name after its take of the flag and clears it before the release
 	// (reconcilerStartCycle, runSquashDatabaseExclusive).
 	maintenanceFlagHolder atomic.Value // string
+	// maintenanceStep names the maintenance step in flight; empty when no cycle runs.
+	maintenanceStep atomic.Value // string
 	// maintenanceGCRequestRunID is the run id of the update job's maintenance
 	// request the in-flight cycle answers, empty for a scheduled cycle.
 	maintenanceGCRequestRunID atomic.Value // string
