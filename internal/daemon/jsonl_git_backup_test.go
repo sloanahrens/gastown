@@ -2276,21 +2276,42 @@ func itoa(i int) string {
 
 // writeTableRows writes dir's export of table as a fake exporter reporting n
 // rows does. Events rows are ones a paged read accepts, in keyset order: each
-// has its own UUID id, which the next page's query takes, and a created_at.
+// has its own UUID id, which the next page's query takes, and a created_at. The
+// page-size read writes the size row of each of those events rows.
 func writeTableRows(t *testing.T, dir, table string, n int) {
 	t.Helper()
 	path := filepath.Join(dir, table+".jsonl")
-	if table != "events" {
+	if table != "events" && table != eventsSizesTable {
 		writeNLines(t, path, n)
 		return
 	}
-	var buf strings.Builder
+	lines := make([]string, 0, n)
 	for i := range n {
-		buf.WriteString(eventsLine(fmt.Sprintf("00000000-0000-0000-0000-%012d", i), "2026-10-21 12:00:00") + "\n")
+		lines = append(lines, eventsLine(fmt.Sprintf("00000000-0000-0000-0000-%012d", i), "2026-10-21 12:00:00"))
 	}
-	if err := os.WriteFile(path, []byte(buf.String()), 0644); err != nil {
+	if table == eventsSizesTable {
+		sizes, err := eventsSizeLines(lines)
+		if err != nil {
+			t.Fatalf("sizing the events rows: %v", err)
+		}
+		lines = sizes
+	}
+	body := ""
+	if len(lines) > 0 {
+		body = strings.Join(lines, "\n") + "\n"
+	}
+	if err := os.WriteFile(path, []byte(body), 0644); err != nil {
 		t.Fatalf("writing %s: %v", path, err)
 	}
+}
+
+// fakeRowCount is the rows a fake exports for table. The page-size read carries
+// the events rows, so it counts those.
+func fakeRowCount(rows map[string]int, table string) int {
+	if table == eventsSizesTable {
+		return rows["events"]
+	}
+	return rows[table]
 }
 
 func TestBackupFakesServeAPagedRead(t *testing.T) {
@@ -2333,6 +2354,15 @@ func TestBackupFakesServeAPagedRead(t *testing.T) {
 			}
 			if got := eventsExportLines(t, dir); n != rows || len(got) != rows {
 				t.Errorf("paged read wrote %d rows, the export holds %q; want %d rows", n, got, rows)
+			}
+
+			// The page-size read answers from the same rows, one size row each.
+			sizeDir := t.TempDir()
+			if _, err := tc.fake(t)(eventsSizesTable, beadsql.BackupEventsPageSizes("gt", "", "", rows), sizeDir, "/data", time.Minute); err != nil {
+				t.Fatalf("size read over %s: %v", tc.name, err)
+			}
+			if got, err := readEventLines(filepath.Join(sizeDir, eventsSizesTable+".jsonl")); err != nil || len(got) != rows {
+				t.Errorf("size read over %s = %q (%v), want %d rows", tc.name, got, err, rows)
 			}
 		})
 	}
@@ -3712,8 +3742,8 @@ func tableRowsFake(t *testing.T, rows map[string]int, failing map[string]bool) f
 		if failing[table] {
 			return 0, errors.New("signal: killed: context deadline exceeded")
 		}
-		writeTableRows(t, dir, table, rows[table])
-		return rows[table], nil
+		writeTableRows(t, dir, table, fakeRowCount(rows, table))
+		return fakeRowCount(rows, table), nil
 	}
 }
 
@@ -3874,10 +3904,10 @@ func samplesExportFake(t *testing.T, clk *clockwork.FakeClock, rows map[string]i
 	return func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
 		clk.Advance(took)
 		if failing[table] {
-			return rows[table], errors.New("signal: killed: context deadline exceeded")
+			return fakeRowCount(rows, table), errors.New("signal: killed: context deadline exceeded")
 		}
-		writeTableRows(t, dir, table, rows[table])
-		return rows[table], nil
+		writeTableRows(t, dir, table, fakeRowCount(rows, table))
+		return fakeRowCount(rows, table), nil
 	}
 }
 
@@ -3975,10 +4005,10 @@ func ratioExportFake(t *testing.T, clk *clockwork.FakeClock, rows map[string]int
 	return func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
 		clk.Advance(took[table])
 		if failing[table] {
-			return rows[table], errors.New("signal: killed: context deadline exceeded")
+			return fakeRowCount(rows, table), errors.New("signal: killed: context deadline exceeded")
 		}
-		writeTableRows(t, dir, table, rows[table])
-		return rows[table], nil
+		writeTableRows(t, dir, table, fakeRowCount(rows, table))
+		return fakeRowCount(rows, table), nil
 	}
 }
 

@@ -33,7 +33,45 @@ type eventsTestRow struct {
 type eventsTableFake struct {
 	rows     []eventsTestRow
 	queries  []string
-	padBytes int // a payload of that many bytes on every row
+	padBytes int                     // a payload of that many bytes on every row
+	values   map[string]eventsValues // the value columns of the rows, by id
+}
+
+// eventsValues are a fake row's three text columns, which the page-size query sums.
+type eventsValues struct{ oldValue, newValue, comment string }
+
+// eventsSizesTable is the table name the page-size read exports under.
+const eventsSizesTable = "event_sizes"
+
+// eventsSizeRow is one row of the page-size read: id, created_at and value_bytes.
+type eventsSizeRow struct {
+	ID         string `json:"id"`
+	CreatedAt  string `json:"created_at"`
+	ValueBytes int64  `json:"value_bytes"`
+}
+
+// eventsSizeLines answers the page-size query for the page lines a fake would
+// serve: one size row per line, in the same order.
+func eventsSizeLines(lines []string) ([]string, error) {
+	out := make([]string, 0, len(lines))
+	for _, line := range lines {
+		var row struct {
+			eventsSizeRow
+			OldValue string `json:"old_value"`
+			NewValue string `json:"new_value"`
+			Comment  string `json:"comment"`
+		}
+		if err := json.Unmarshal([]byte(line), &row); err != nil {
+			return nil, err
+		}
+		row.ValueBytes = int64(len(row.OldValue) + len(row.NewValue) + len(row.Comment))
+		b, err := json.Marshal(row.eventsSizeRow)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, string(b))
+	}
+	return out, nil
 }
 
 // exporter is the fake's jsonlTableExportFn: an events read lands in dir as
@@ -42,7 +80,7 @@ type eventsTableFake struct {
 func (f *eventsTableFake) exporter(t *testing.T, others map[string]int) jsonlTableExporter {
 	t.Helper()
 	return func(table string, q beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
-		if table != "events" {
+		if table != "events" && table != eventsSizesTable {
 			writeNLines(t, filepath.Join(dir, table+".jsonl"), others[table])
 			return others[table], nil
 		}
@@ -77,17 +115,27 @@ func (f *eventsTableFake) exporter(t *testing.T, others map[string]int) jsonlTab
 			if f.padBytes > 0 {
 				fields["payload"] = strings.Repeat("x", f.padBytes)
 			}
+			if v, ok := f.values[row.id]; ok {
+				fields["old_value"], fields["new_value"], fields["comment"] = v.oldValue, v.newValue, v.comment
+			}
 			line, err := json.Marshal(fields)
 			if err != nil {
 				t.Fatalf("marshalling row %s: %v", row.id, err)
 			}
 			lines = append(lines, string(line))
 		}
+		if table == eventsSizesTable {
+			sizes, err := eventsSizeLines(lines)
+			if err != nil {
+				t.Fatalf("sizing the fake events rows: %v", err)
+			}
+			lines = sizes
+		}
 		body := ""
 		if len(lines) > 0 {
 			body = strings.Join(lines, "\n") + "\n"
 		}
-		if err := os.WriteFile(filepath.Join(dir, "events.jsonl"), []byte(body), 0644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, table+".jsonl"), []byte(body), 0644); err != nil {
 			t.Fatalf("writing the fake events read: %v", err)
 		}
 		return len(lines), nil
@@ -128,6 +176,62 @@ func eventsQueryLimit(text string) (int, bool) {
 	}
 	n, err := strconv.Atoi(m[1])
 	return n, err == nil
+}
+
+// TestEventsFakeAnswersSizeQuery: a fake given the page-size query writes one size row per page row, in page
+// order, with the summed bytes of its value columns, and honors the page's keyset and limit (gt-2q484d).
+func TestEventsFakeAnswersSizeQuery(t *testing.T) {
+	t.Parallel()
+	const id1, id2, id3 = "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000003"
+	fake := &eventsTableFake{
+		rows:   []eventsTestRow{{id1, "2026-10-31 10:00:00"}, {id2, "2026-10-31 10:00:01"}, {id3, "2026-10-31 10:00:01"}},
+		values: map[string]eventsValues{id1: {"abc", "de", "f"}, id3: {newValue: "xyz"}},
+	}
+	export := fake.exporter(t, nil)
+	for _, tc := range []struct {
+		name, after, afterID string
+		limit                int
+		want                 []eventsSizeRow
+	}{
+		{"the first page", "", "", 2, []eventsSizeRow{{id1, "2026-10-31 10:00:00", 6}, {id2, "2026-10-31 10:00:01", 0}}},
+		{"the rows after the first", "2026-10-31 10:00:00", id1, 5, []eventsSizeRow{{id2, "2026-10-31 10:00:01", 0}, {id3, "2026-10-31 10:00:01", 3}}},
+		{"no rows after the last", "2026-10-31 10:00:01", id3, 5, nil},
+	} {
+		dir := t.TempDir()
+		q := beadsql.BackupEventsPageSizes("hq", tc.after, tc.afterID, tc.limit)
+		if _, err := export(eventsSizesTable, q, dir, "/data", time.Minute); err != nil {
+			t.Fatalf("%s: size read: %v", tc.name, err)
+		}
+		paths, err := jsonlShardPaths(dir, eventsSizesTable)
+		if err != nil {
+			t.Fatalf("%s: listing the size read: %v", tc.name, err)
+		}
+		var got []eventsSizeRow
+		for _, path := range paths {
+			lines, err := readEventLines(path)
+			if err != nil {
+				t.Fatalf("%s: reading %s: %v", tc.name, filepath.Base(path), err)
+			}
+			for _, line := range lines {
+				var row eventsSizeRow
+				if err := json.Unmarshal([]byte(line), &row); err != nil {
+					t.Fatalf("%s: size row %q: %v", tc.name, line, err)
+				}
+				got = append(got, row)
+			}
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: size rows = %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestEventsSizeLinesRefusesAMalformedRow: a page line that is not JSON is refused, not sized as an empty row (gt-2q484d).
+func TestEventsSizeLinesRefusesAMalformedRow(t *testing.T) {
+	t.Parallel()
+	if got, err := eventsSizeLines([]string{`{"id":`}); err == nil {
+		t.Errorf("sizes = %q, want an error for a malformed row", got)
+	}
 }
 
 // eventsExportIDs is the ids the events export in dir holds, in file order.
