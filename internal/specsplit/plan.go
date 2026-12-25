@@ -120,6 +120,8 @@ func buildPiece(name string, groups, other, allGroups []FileGroup, dependsOn str
 		ownBoxes = append(ownBoxes, group.Boxes...)
 		constraints = append(constraints, group.Constraints...)
 	}
+	// A shared bullet is in every group the piece holds: keep one copy of each.
+	constraints = unique(constraints)
 	var otherBoxes []Box
 	shares := false
 	for _, group := range other {

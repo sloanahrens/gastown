@@ -176,6 +176,33 @@ func TestSplitPlanFirstHalfRoundedUp(t *testing.T) {
 	}
 }
 
+// TestSplitPlanSharedBullet: piece A holds two groups, and the shared bullet is
+// once in each piece's Text.
+func TestSplitPlanSharedBullet(t *testing.T) {
+	t.Parallel()
+	shared := "Read `~/.claude/docs/standards/test-engineering.md` first."
+	spec := Spec{
+		Constraints: "- " + shared + "\n- Edit internal/config/env.go.\n- Move the parser into internal/specsplit/.\n- Move the hook into internal/daemon/hook.go.",
+		Acceptance:  "- [ ] A. Run: go test ./internal/config -run TestEnv\n- [ ] B. Run: go test ./internal/specsplit -run TestSplitGroup\n- [ ] C. Run: go test ./internal/daemon -run TestHook",
+		Dirs:        []string{"internal/config", "internal/specsplit", "internal/daemon"},
+		BaseFiles:   map[string]bool{},
+		BaseSymbols: map[string]bool{},
+	}
+	groups, err := Group(spec)
+	if err != nil {
+		t.Fatalf("Group() error = %v, want none", err)
+	}
+	plan, err := Plan(spec, groups)
+	if err != nil || len(plan.A.Packages) != 2 {
+		t.Fatalf("Plan() = %+v, %v, want piece A holding two file groups", plan.A.Packages, err)
+	}
+	for _, piece := range []Piece{plan.A, plan.B} {
+		if n := strings.Count(piece.Text, "- "+shared); n != 1 {
+			t.Errorf("piece %s carries the shared bullet %d times, want once:\n%s", piece.Name, n, piece.Text)
+		}
+	}
+}
+
 // TestSplitPlanRefuses: each group set the pieces cannot carry is an error
 // naming the reason.
 func TestSplitPlanRefuses(t *testing.T) {
