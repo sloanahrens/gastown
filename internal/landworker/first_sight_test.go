@@ -40,7 +40,7 @@ func captureLogs(w *Worker) *[]string {
 // id, so a test counts the lines about its beads rather than any line whose
 // format happens to mention the phrase.
 func recordFailureLine(id string, err error) string {
-	return fmt.Sprintf("landing_worker: gastown: %s: recording the submission for the jev battery: %v", id, err)
+	return fmt.Sprintf("landing_worker: gastown: %s: recording the first sight of the submission: %v", id, err)
 }
 
 // errDiskFull is the error a first-sight record fails with when the store
@@ -145,8 +145,8 @@ func (f *keyedFirstSight) Record(w land.Work) (bool, error) {
 }
 
 // The branch moved past the READY head, so the landing takes the tip: the tip
-// gets its own first-sight record, written before the landing, so the battery
-// asks about the commits the landing adds.
+// gets its own first-sight record, written before the landing, so the record
+// holds the commits the landing adds.
 func TestPassRecordsTheTipWhenTheBranchMovedPastTheReadyHead(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

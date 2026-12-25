@@ -1074,7 +1074,7 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 		OnPanic: func(r any) { d.noteHeartbeatStepPanic("patrol:landing_worker", r) },
 		// The agent the seat record names, which the sling writes (gt-gznkza).
 		SeatAgentRecord: landworker.SeatAgentRecordReader(townRoot, rigName),
-		// The first-sight records the submission battery asks from, read from
+		// The first-sight record of each submission, read from
 		// the clone this worker lands through (gt-l7ciu), and the done event a
 		// sandbox seat could not write into this town's log (gt-1m9gr). The
 		// seat's Worker is trusted only once the bead's own assignee, which the

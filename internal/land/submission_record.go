@@ -21,8 +21,7 @@ import (
 )
 
 const (
-	// submissionSubjectLimit caps the commit subjects a record holds, the
-	// same cap the submission battery puts on its state.
+	// submissionSubjectLimit caps the commit subjects a record holds.
 	submissionSubjectLimit = 20
 	// submissionNumstatLimit caps the numstat lines a record holds.
 	submissionNumstatLimit = 80
@@ -30,10 +29,9 @@ const (
 
 // SubmissionRecord is the first-sight record of one submission: what was
 // submitted, and the commits the landing worker read from its clone at that
-// moment. The battery asks from it after the branch is pruned at landing.
+// moment, kept because the branch is pruned at landing.
 type SubmissionRecord struct {
-	// SeenAt is when the landing worker first saw the submission. The
-	// battery orders its asks by it.
+	// SeenAt is when the landing worker first saw the submission.
 	SeenAt time.Time `json:"seen_at"`
 	Bead   string    `json:"bead"`
 	Rig    string    `json:"rig"`
@@ -44,8 +42,7 @@ type SubmissionRecord struct {
 	// none.
 	Submitted time.Time `json:"submitted,omitzero"`
 	// Subjects are the commit subjects on target..head, newest first, at
-	// most submissionSubjectLimit. Empty when the clone could not read them,
-	// and the battery then reads its own clone.
+	// most submissionSubjectLimit. Empty when the clone could not read them.
 	Subjects []string `json:"subjects,omitempty"`
 	// Numstat is `git diff --numstat` for target..head, at most
 	// submissionNumstatLimit lines. Written only with Subjects.
@@ -57,7 +54,8 @@ type SubmissionRecord struct {
 const SubmissionsSeenFile = "submissions-seen.jsonl"
 
 // SubmissionsSeenPath is the first-sight log: one record per submission, written
-// by the landing worker and read by the submission battery.
+// by the landing worker. A landing reads its first-sight time from it, and the
+// dashboard the submitted branch.
 func SubmissionsSeenPath(townRoot string) string {
 	return filepath.Join(townRoot, constants.DirRuntime, "jev", SubmissionsSeenFile)
 }
@@ -215,8 +213,7 @@ type SubmissionRecorder struct {
 // fetches the work's branch once, because a submission can land in the pass
 // that first sees it, before the landing's own fetch (gt-d87ubg); a record
 // without commits stays the fallback when the fetch or the second read fails,
-// its warning naming the step that failed, and the battery then reads them from
-// its own clone instead (gt-mttq2m).
+// its warning naming the step that failed (gt-mttq2m).
 func (r *SubmissionRecorder) Record(w Work) (bool, error) {
 	if !r.loaded {
 		recs, err := ReadSubmissionRecords(r.Path)
@@ -257,12 +254,11 @@ func (r *SubmissionRecorder) Record(w Work) (bool, error) {
 		}
 	}
 	if err != nil {
-		r.warnf("%s: first-sight record written without commits, the battery reads its own clone: %v", w.BeadID, err)
+		r.warnf("%s: first-sight record written without commits, they could not be read: %v", w.BeadID, err)
 	} else if subjects := commitSubjects(msgs); len(subjects) > 0 {
 		out, err := r.Git.DiffNumstat(base, w.Head)
 		if err != nil {
-			// A record holds subjects with their stat or neither, so the
-			// battery never asks about commits against a diff it lacks.
+			// A record holds subjects with their stat or neither.
 			r.warnf("%s: first-sight record written without commits, the stat could not be read: %v", w.BeadID, err)
 		} else {
 			rec.Subjects = subjects

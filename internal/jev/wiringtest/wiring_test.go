@@ -11,7 +11,6 @@ import (
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/jev"
 	"github.com/steveyegge/gastown/internal/jev/progress"
-	"github.com/steveyegge/gastown/internal/jev/submission"
 )
 
 // writeKey puts a synthetic API key where the client's key search finds one, so
@@ -65,13 +64,6 @@ func TestShadowScrubWiredInEveryBattery(t *testing.T) {
 	}{
 		{"progress", func(town string, check bool) (any, error) {
 			p, err := progress.Open(town, new(progress.Queue), progress.Settings{USDPerBillionTokens: 3, ScrubCheck: check}, nil)
-			if err != nil {
-				return nil, err
-			}
-			return p.Asker, nil
-		}},
-		{"submission", func(town string, check bool) (any, error) {
-			p, err := submission.Open(town, submission.Settings{USDPerBillionTokens: 3, ScrubCheck: check}, nil)
 			if err != nil {
 				return nil, err
 			}
