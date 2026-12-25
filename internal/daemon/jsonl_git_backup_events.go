@@ -373,7 +373,7 @@ func (d *Daemon) exportAllEventsToJsonl(db, dir, dataDir string, budget time.Dur
 
 func (d *Daemon) exportAllEventsToJsonlWith(ops eventsExportOps, db, dir, dataDir string, budget time.Duration, exportTable jsonlTableExporter) (int, error) {
 	start := d.clk().Now()
-	n, continued, err := d.exportEventsFullPagedWithResume(ops, db, dir, dataDir, budget, eventsFullPageRows, 0, exportTable)
+	n, continued, err := d.exportEventsFullPagedWithResume(ops, db, dir, dataDir, budget, eventsFullPageRows, eventsFullCycleByteBound, exportTable)
 	if err != nil {
 		return 0, err
 	}

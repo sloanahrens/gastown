@@ -821,6 +821,99 @@ func TestEventsFullExportCarriesTheByteBound(t *testing.T) {
 	}
 }
 
+// TestEventsFullExportStopsAtTheByteBound: a full pass stops after the page
+// whose value bytes reach the bound and reports the export in progress, and
+// the next call continues it from the checkpoint; a first page over the bound
+// is still appended, and a table that ends on the page reaching the bound
+// completes in that call (gt-xcvoz4).
+func TestEventsFullExportStopsAtTheByteBound(t *testing.T) {
+	t.Parallel()
+	id := func(n int) string { return fmt.Sprintf("11111111-1111-1111-1111-11111111111%d", n) }
+	newPass := func(t *testing.T, rowCount, width int) (*Daemon, string, jsonlTableExporter, *int) {
+		t.Helper()
+		d, dir := eventsPageReaderDaemon(t)
+		d.clock = clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC))
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		rows := make([]eventsTestRow, rowCount)
+		values := make(map[string]eventsValues, rowCount)
+		for i := range rows {
+			rows[i] = eventsTestRow{id(i + 1), fmt.Sprintf("2026-10-31 10:00:%02d", i)}
+			values[id(i+1)] = eventsValues{oldValue: strings.Repeat("v", width)}
+		}
+		table := (&eventsTableFake{rows: rows, values: values}).exporter(t, nil)
+		reads := 0
+		return d, dir, func(name string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
+			if name == "events" {
+				reads++
+			}
+			return table(name, q, stage, dataDir, budget)
+		}, &reads
+	}
+
+	t.Run("stops at the bound and continues next call", func(t *testing.T) {
+		t.Parallel()
+		// Seven rows in pages of two: 10-byte pages 1-3 and a 5-byte page 4; a 15-byte bound stops after page 2.
+		d, dir, exportTable, reads := newPass(t, 7, 5)
+		written, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, 15, exportTable)
+		if written != 4 || !errors.Is(err, errEventsExportPartial) {
+			t.Fatalf("first call = %d rows, %v; want 4 rows and errEventsExportPartial", written, err)
+		}
+		if *reads != 2 {
+			t.Errorf("first call read %d page(s), want 2", *reads)
+		}
+		if got, want := eventsExportIDs(t, dir), []string{id(1), id(2), id(3), id(4)}; !slices.Equal(got, want) {
+			t.Errorf("export after the stop holds %v, want %v", got, want)
+		}
+		written, err = d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, 15, exportTable)
+		if written != 7 || err != nil {
+			t.Fatalf("second call = %d rows, %v; want 7 rows and no error", written, err)
+		}
+		if *reads != 4 {
+			t.Errorf("the pass read %d page(s), want 4", *reads)
+		}
+		if got, want := eventsExportIDs(t, dir), []string{id(1), id(2), id(3), id(4), id(5), id(6), id(7)}; !slices.Equal(got, want) {
+			t.Errorf("export after the second call holds %v, want %v", got, want)
+		}
+		if state, err := readEventsExportState(dir); err != nil || state.FullExportedAt.IsZero() {
+			t.Errorf("state = %+v (%v), want a completed export", state, err)
+		}
+	})
+
+	t.Run("a first page larger than the bound is still appended", func(t *testing.T) {
+		t.Parallel()
+		// Pages of 200 value bytes against a 50-byte bound: the first page is appended and the call stops.
+		d, dir, exportTable, reads := newPass(t, 4, 100)
+		written, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, 50, exportTable)
+		if written != 2 || !errors.Is(err, errEventsExportPartial) {
+			t.Fatalf("call = %d rows, %v; want 2 rows and errEventsExportPartial", written, err)
+		}
+		if *reads != 1 {
+			t.Errorf("the call read %d page(s), want 1", *reads)
+		}
+		if got, want := eventsExportIDs(t, dir), []string{id(1), id(2)}; !slices.Equal(got, want) {
+			t.Errorf("export holds %v, want %v", got, want)
+		}
+	})
+
+	t.Run("a table ending on the page reaching the bound completes", func(t *testing.T) {
+		t.Parallel()
+		// Pages of 10 and 5 value bytes: the 15-byte bound is reached on the last, short page.
+		d, dir, exportTable, reads := newPass(t, 3, 5)
+		written, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, 15, exportTable)
+		if written != 3 || err != nil {
+			t.Fatalf("call = %d rows, %v; want 3 rows and no error", written, err)
+		}
+		if *reads != 2 {
+			t.Errorf("the call read %d page(s), want 2", *reads)
+		}
+		if state, err := readEventsExportState(dir); err != nil || state.FullExportedAt.IsZero() {
+			t.Errorf("state = %+v (%v), want a completed export", state, err)
+		}
+	})
+}
+
 // TestExportEventsFullPaged: the full export reads the table page by page into
 // dir's shards, and every page is charged to the one budget (gt-zchz8m).
 func TestExportEventsFullPaged(t *testing.T) {
