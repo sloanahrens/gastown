@@ -334,19 +334,20 @@ func (d *Daemon) recordEventsWeight(ops eventsExportOps, db string, rows []event
 // exportAllEventsToJsonl reads the whole events table into dir in pages,
 // replacing the export, and records the boundary the new file ends at.
 // exportTable is the cycle's table exporter, the seam a test drives. A read
-// that succeeds is one timing sample of the events table, however many pages
-// it took.
+// that succeeds is one timing sample, unless it continued a checkpoint.
 func (d *Daemon) exportAllEventsToJsonl(db, dir, dataDir string, budget time.Duration, exportTable jsonlTableExporter) (int, error) {
 	return d.exportAllEventsToJsonlWith(osEventsExportOps(), db, dir, dataDir, budget, exportTable)
 }
 
 func (d *Daemon) exportAllEventsToJsonlWith(ops eventsExportOps, db, dir, dataDir string, budget time.Duration, exportTable jsonlTableExporter) (int, error) {
 	start := d.clk().Now()
-	n, err := d.exportEventsFullPaged(ops, db, dir, dataDir, budget, eventsFullPageRows, exportTable)
+	n, continued, err := d.exportEventsFullPagedWithResume(ops, db, dir, dataDir, budget, eventsFullPageRows, exportTable)
 	if err != nil {
 		return 0, err
 	}
-	d.recordJsonlSample(db, "events", n, d.clk().Since(start))
+	if !continued {
+		d.recordJsonlSample(db, "events", n, d.clk().Since(start))
+	}
 	state := eventsExportState{Version: eventsExportStateVersion, Rows: n, FullExportedAt: d.clk().Now()}
 	if n > 0 {
 		boundary, ids, err := eventsExportBoundary(dir)
