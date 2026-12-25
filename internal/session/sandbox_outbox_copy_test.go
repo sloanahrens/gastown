@@ -520,3 +520,73 @@ func TestNoBeadAccessSeatEndCopyRecordThatNamesNoSeatIsRefused(t *testing.T) {
 		t.Fatal("CopySandboxSeatOutbox copied for a record that names no seat")
 	}
 }
+
+// TestOpenShellPrepareClearsTheOutboxCopyOfAnEarlierRun: a seat starts with no
+// host outbox copy from an earlier run of its name, so a sandbox that vanishes
+// before its own copy-out leaves no earlier result to be read as this run's
+// (gt-45ld75).
+func TestOpenShellPrepareClearsTheOutboxCopyOfAnEarlierRun(t *testing.T) {
+	t.Parallel()
+	town, work := openshellTown(t)
+	fake := openshellPrepareFake(map[string]string{"get": openshellReadyReply})
+	b, _ := openshellTestBackend(town, openshellTestProfile, fake)
+	dest := SandboxOutboxCopyDir(town, openshellTestRig, openshellTestPolecat)
+	writeOpenshellFile(t, filepath.Join(dest, sandboxOutboxResult), `{"bead_id":"gt-old","status":"done"}`)
+
+	if _, err := b.Prepare(context.Background(), openshellSpawn(town, work)); err != nil {
+		t.Fatalf("Prepare: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, sandboxOutboxResult)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stat of the earlier run's result = %v, want it gone after the seat starts", err)
+	}
+	fake.Err = map[string]error{"exec": errors.New("exit status 1")}
+	fake.Stderr = map[string]string{"exec": "Error: sandbox not found: " + openshellTestSession}
+	if err := b.copySeatOutbox(outboxSeat()); err != nil {
+		t.Fatalf("copySeatOutbox for a gone sandbox = %v, want nothing to copy", err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, sandboxOutboxResult)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stat of the result after the gone sandbox's copy = %v, want none", err)
+	}
+}
+
+// TestSeatOutboxCopyOfAGoneSandboxKeepsAnExistingCopy: a copy that reads as not
+// found leaves the host copy alone, because before a new start it may be this
+// run's only one (gt-45ld75).
+func TestSeatOutboxCopyOfAGoneSandboxKeepsAnExistingCopy(t *testing.T) {
+	t.Parallel()
+	fake := &sandbox.Fake{
+		Err:    map[string]error{"exec": errors.New("exit status 1")},
+		Stderr: map[string]string{"exec": "Error: sandbox not found: " + openshellTestSession},
+	}
+	b, _ := opsBackend(t, fake, newSandboxProbe(t, true))
+	copied := filepath.Join(outboxCopyDir(b), sandboxOutboxResult)
+	writeOpenshellFile(t, copied, `{"bead_id":"gt-1","status":"done"}`)
+
+	if err := b.copySeatOutbox(outboxSeat()); err != nil {
+		t.Fatalf("copySeatOutbox = %v, want nothing to copy from a gone sandbox", err)
+	}
+	if _, err := os.Stat(copied); err != nil {
+		t.Fatalf("stat of the existing copy = %v, want it left in place", err)
+	}
+}
+
+// TestOpenShellPrepareRefusesWhenTheEarlierOutboxCopyCannotBeCleared: a copy
+// that cannot be removed fails Prepare naming the sandbox, and the rollback
+// writes no sandbox record (gt-45ld75).
+func TestOpenShellPrepareRefusesWhenTheEarlierOutboxCopyCannotBeCleared(t *testing.T) {
+	t.Parallel()
+	town, work := openshellTown(t)
+	fake := openshellPrepareFake(map[string]string{"get": openshellReadyReply})
+	b, _ := openshellTestBackend(town, openshellTestProfile, fake)
+	// A file where the rig's outbox directory would be makes the removal fail
+	// with ENOTDIR, whatever the test user's permissions.
+	writeOpenshellFile(t, filepath.Join(town, ".runtime", "outbox", openshellTestRig), "not a directory")
+
+	_, err := b.Prepare(context.Background(), openshellSpawn(town, work))
+	if err == nil || !strings.Contains(err.Error(), openshellTestSession) || !strings.Contains(err.Error(), "outbox") {
+		t.Fatalf("Prepare err = %v, want a failure clearing the outbox copy naming sandbox %s", err, openshellTestSession)
+	}
+	if _, ok, _ := ReadSandboxRecord(town, openshellTestSession); ok {
+		t.Fatal("a failed Prepare left a sandbox record behind")
+	}
+}
