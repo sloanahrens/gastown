@@ -11,26 +11,26 @@ import (
 func TestUpdateImagesCommandsAreBeadsExempt(t *testing.T) {
 	t.Parallel()
 
-	prune, _, err := rootCmd.Find([]string{"update", "images", "prune"})
-	if err != nil {
-		t.Fatalf("find update images prune: %v", err)
+	prune := lookupCommand(rootCmd, []string{"update", "images", "prune"})
+	if prune == nil {
+		t.Fatal("lookupCommand update images prune = nil, want prune")
 	}
 	if prune.Name() != "prune" {
-		t.Fatalf("find update images prune returned %q, want prune", prune.Name())
+		t.Fatalf("lookupCommand update images prune returned %q, want prune", prune.Name())
 	}
-	images, _, err := rootCmd.Find([]string{"update", "images"})
-	if err != nil {
-		t.Fatalf("find update images: %v", err)
+	images := lookupCommand(rootCmd, []string{"update", "images"})
+	if images == nil {
+		t.Fatal("lookupCommand update images = nil, want images")
 	}
 	if images.Name() != "images" {
-		t.Fatalf("find update images returned %q, want images", images.Name())
+		t.Fatalf("lookupCommand update images returned %q, want images", images.Name())
 	}
-	update, _, err := rootCmd.Find([]string{"update"})
-	if err != nil {
-		t.Fatalf("find update: %v", err)
+	update := lookupCommand(rootCmd, []string{"update"})
+	if update == nil {
+		t.Fatal("lookupCommand update = nil, want update")
 	}
 	if update.Name() != "update" {
-		t.Fatalf("find update returned %q, want update", update.Name())
+		t.Fatalf("lookupCommand update returned %q, want update", update.Name())
 	}
 	if !isCommandOrAncestorExempt(images, beadsExemptCommands) {
 		t.Error("gt update images must skip the bd version check: the prune Job runs it where bd cannot report a version")

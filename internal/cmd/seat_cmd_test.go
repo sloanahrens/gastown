@@ -12,12 +12,12 @@ import (
 // by its name, so the ship subcommand has a parent to hang under.
 func TestSeatCmdIsRegisteredUnderTheRoot(t *testing.T) {
 	t.Parallel()
-	got, _, err := rootCmd.Find([]string{"seat"})
-	if err != nil {
-		t.Fatalf("rootCmd.Find(seat) error = %v", err)
+	got := lookupCommand(rootCmd, []string{"seat"})
+	if got == nil {
+		t.Fatal("lookupCommand(seat) = nil, want seat")
 	}
 	if got.Name() != "seat" || got.Parent() != rootCmd {
-		t.Errorf("rootCmd.Find(seat) = %q under %v, want seat directly under the root", got.Name(), got.Parent())
+		t.Errorf("lookupCommand(seat) = %q under %v, want seat directly under the root", got.Name(), got.Parent())
 	}
 }
 

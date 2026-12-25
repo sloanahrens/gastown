@@ -569,9 +569,12 @@ func TestExecuteSandboxEndpoint(t *testing.T) {
 // the flags the provider script passes, and refuses to run without --gateway.
 func TestSandboxEndpointCommandWiring(t *testing.T) {
 	t.Parallel()
-	found, rest, err := rootCmd.Find([]string{"sandbox", "endpoint"})
-	if err != nil || found != sandboxEndpointCmd || len(rest) != 0 {
-		t.Fatalf("rootCmd.Find(sandbox endpoint) = %v, %v, %v; want the endpoint command", found, rest, err)
+	found := lookupCommand(rootCmd, []string{"sandbox", "endpoint"})
+	if found == nil {
+		t.Fatal("lookupCommand(sandbox endpoint) = nil, want the endpoint command")
+	}
+	if found != sandboxEndpointCmd {
+		t.Fatalf("lookupCommand(sandbox endpoint) = %v, want the endpoint command", found)
 	}
 	for _, flag := range []string{"gateway", "root", "json", "render", "from-export", "check"} {
 		if sandboxEndpointCmd.Flags().Lookup(flag) == nil {

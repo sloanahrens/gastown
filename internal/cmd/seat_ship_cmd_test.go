@@ -44,9 +44,12 @@ func seatShipExec(t *testing.T, open func() (beads.Client, error), r *seatShipRu
 // seat and takes --rig, --polecat and --bead, each required.
 func TestSeatShipCmdIsUnderSeatWithItsFlags(t *testing.T) {
 	t.Parallel()
-	got, _, err := rootCmd.Find([]string{"seat", "ship"})
-	if err != nil || got.Name() != "ship" || got.Parent() != seatCmd {
-		t.Fatalf("rootCmd.Find(seat ship) = %v, %v, want ship under seat", got, err)
+	got := lookupCommand(rootCmd, []string{"seat", "ship"})
+	if got == nil {
+		t.Fatal("lookupCommand(seat ship) = nil, want ship under seat")
+	}
+	if got.Name() != "ship" || got.Parent() != seatCmd {
+		t.Fatalf("lookupCommand(seat ship) = %q under %v, want ship under seat", got.Name(), got.Parent())
 	}
 	for _, name := range []string{"rig", "polecat", "bead"} {
 		f := got.Flags().Lookup(name)
