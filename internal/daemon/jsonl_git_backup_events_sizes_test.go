@@ -102,3 +102,45 @@ func TestReadEventsPageSizesRefusals(t *testing.T) {
 		})
 	}
 }
+
+type eventsChunkCase struct {
+	sizes    []int64
+	maxBytes int64
+	want     []int
+}
+
+// TestPlanEventsChunks: each chunk stays at or under maxBytes in row order, and no rows give no chunk (gt-hqzxsa).
+func TestPlanEventsChunks(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []eventsChunkCase{
+		{nil, 1000, nil},
+		{[]int64{400, 600, 300, 300, 300, 300, 300}, 1000, []int{2, 3, 2}},
+		{[]int64{400, 601}, 1000, []int{1, 1}},
+	} {
+		got := planEventsChunks(tc.sizes, tc.maxBytes)
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("planEventsChunks(%v, %d) = %v, want %v", tc.sizes, tc.maxBytes, got, tc.want)
+		}
+	}
+}
+
+// TestPlanEventsChunksOversizeRow: an oversize row is a chunk of one row and every row is in exactly one chunk (gt-hqzxsa).
+func TestPlanEventsChunksOversizeRow(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []eventsChunkCase{
+		{[]int64{200, 300, 1001, 200, 300}, 1000, []int{2, 1, 2}},
+		{[]int64{1001, 200, 1001}, 1000, []int{1, 1, 1}},
+	} {
+		got := planEventsChunks(tc.sizes, tc.maxBytes)
+		if !slices.Equal(got, tc.want) {
+			t.Fatalf("planEventsChunks(%v, %d) = %v, want %v", tc.sizes, tc.maxBytes, got, tc.want)
+		}
+		total := 0
+		for _, rows := range got {
+			total += rows
+		}
+		if total != len(tc.sizes) {
+			t.Errorf("chunks %v of %v cover %d rows, want %d", got, tc.sizes, total, len(tc.sizes))
+		}
+	}
+}

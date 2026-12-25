@@ -66,3 +66,20 @@ func readStagedEventSizes(stage string) ([]int64, error) {
 	}
 	return sizes, nil
 }
+
+// planEventsChunks cuts non-negative row sizes into consecutive chunks whose
+// rows sum to at most maxBytes, returning each chunk's row count in order. A
+// row over maxBytes is a chunk of its own, so every row is covered once.
+func planEventsChunks(sizes []int64, maxBytes int64) []int {
+	var chunks []int
+	for i := 0; i < len(sizes); {
+		used, end := sizes[i], i+1
+		for end < len(sizes) && sizes[end] <= maxBytes-used {
+			used += sizes[end]
+			end++
+		}
+		chunks = append(chunks, end-i)
+		i = end
+	}
+	return chunks
+}
