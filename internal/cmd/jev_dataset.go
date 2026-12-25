@@ -77,7 +77,6 @@ the command exits 1 when any failed.
 
 Examples:
   gt jev dataset --battery progress --question looping --since 30d
-  gt jev dataset --battery conflict --question same_files --out ./scratch
   gt jev dataset --all`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -262,11 +261,6 @@ func exportAllJevDatasets(ctx context.Context, townRoot, out string, batteries [
 		readStart := stamp()
 		read, err := scorecard.Read(ctx, a, from)
 		note(name, "read", readStart)
-		if d, ok := a.(scorecard.ReadDetailer); ok {
-			if detail := d.ReadDetail(); detail != "" {
-				printTimedLine(name, "read detail", fmt.Sprintf("[town-metrics] jev dataset %s read detail: %s\n", name, detail))
-			}
-		}
 		if err != nil {
 			failures = append(failures, fmt.Errorf("battery %q: reading its log: %w", name, err))
 			continue

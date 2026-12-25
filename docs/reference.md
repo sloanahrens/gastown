@@ -2064,23 +2064,6 @@ an hour and refreshes nothing), each naming the battery. The check stays off
 the shared patrol-config load, so a retired name never fails an unrelated
 patrol's read. The refresh itself scores every registered battery.
 
-### Conflict battery
-
-For each bead placed since the last pass, the pass pairs it with the beads that
-were in flight when it was placed, at most five, and asks Jev about each pair
-once. The answers are `same_files` and `same_function`, both `noul`, and `risk`,
-a `score` from 0 (no shared package) to 3 (the same function). Each pair appends
-one line to `.runtime/jev/conflict.jsonl`. The pass changes no bead and no
-dispatch decision, and it shares the town-wide cap with the other Jev batteries.
-
-`gt jev scorecard --battery conflict` labels a pair positive when one bead's
-conflict rejection was built on a target that held the other's landing, or when
-the two landings changed a file in common. It labels a pair negative when both
-landed and changed no file in common, and neither was rejected for a conflict
-it cannot attribute to the other bead. The rest are unlabeled: a rejection the
-clone cannot trace, such as one built on a tip it does not hold, settles
-nothing.
-
 ### Progress battery (`jev_progress`)
 
 When the overrun guard marks a polecat at its nudge threshold, it queues the
