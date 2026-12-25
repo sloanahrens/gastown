@@ -629,3 +629,54 @@ func TestPublishEventShardsReportsAFailedWrite(t *testing.T) {
 		t.Error("a shard that could not be written was reported as published")
 	}
 }
+
+// TestEventsResumePoint: a matching in-progress state resumes at the last line
+// of the last shard; a mismatch, a completed state and a state or shard it
+// cannot read or parse are refused with a reason (gt-jrc15s).
+func TestEventsResumePoint(t *testing.T) {
+	t.Parallel()
+	at, start := "2026-10-31 10:00:02", "2026-10-31 10:00:00"
+	for _, tc := range []struct {
+		name string
+		rows int
+		mode string
+		ok   bool
+	}{
+		{"matching", 2, "", true},
+		{"row count mismatch", 3, "", false},
+		{"completed state", 2, "completed", false},
+		{"shard is a directory", 2, "dir", false},
+		{"state missing", 2, "no-state", false},
+		{"export has no shards", 0, "no-shards", false},
+		{"last line is not a row", 1, "bad-line", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			if tc.mode == "dir" {
+				mustMkdirAll(t, filepath.Join(dir, "events.jsonl"))
+			} else if tc.mode == "bad-line" {
+				writeEventsShard(t, dir, "events.jsonl", "nope")
+			} else if tc.mode != "no-shards" {
+				writeEventsShard(t, dir, "events.jsonl", eventsLine("e1", start))
+				writeEventsShard(t, dir, "events.2.jsonl", eventsLine("e2", at))
+			}
+			if tc.mode != "no-state" {
+				state := eventsExportState{Version: eventsExportStateVersion, Rows: tc.rows, FullStartedAt: eventsFailureNow}
+				if tc.rows > 0 {
+					state.LastCreatedAt = at
+				}
+				if tc.mode == "completed" {
+					state.FullExportedAt = eventsFailureNow
+				}
+				if err := writeEventsExportState(dir, state); err != nil {
+					t.Fatal(err)
+				}
+			}
+			st, createdAt, id, ok, reason := eventsResumePoint(dir)
+			if ok != tc.ok || (ok && (st == nil || createdAt != at || id != "e2")) || (!ok && (st != nil || reason == "")) {
+				t.Errorf("resume = (%+v, %q, %q, %t, %q), want ok=%t", st, createdAt, id, ok, reason, tc.ok)
+			}
+		})
+	}
+}
