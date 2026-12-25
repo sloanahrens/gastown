@@ -339,15 +339,15 @@ func TestJevScorecardRefreshNeverScoredBatteryStaysFailed(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	now := time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)
-	scorer := &jevRefreshScorer{fail: map[string]error{"stale": errors.New("no labels")}}
+	scorer := &jevRefreshScorer{fail: map[string]error{"progress": errors.New("no labels")}}
 
 	err := jevScorecardRun(context.Background(), io.Discard, town,
 		jevScorecardOptions{Refresh: true}, now, scorer.score, scorecard.Cache{})
-	if err == nil || !strings.Contains(err.Error(), "stale") {
-		t.Fatalf("refresh error = %v, want one naming stale", err)
+	if err == nil || !strings.Contains(err.Error(), "progress") {
+		t.Fatalf("refresh error = %v, want one naming progress", err)
 	}
 
-	b := blockFor(t, readJevCache(t, town), "stale")
+	b := blockFor(t, readJevCache(t, town), "progress")
 	if !b.Failed {
 		t.Errorf("block failed false, want a failed block")
 	}
