@@ -227,9 +227,6 @@ func (r *SubmissionRecorder) Record(w Work) (bool, error) {
 		return false, fmt.Errorf("appending to %s: %w", r.Path, err)
 	}
 	r.keys[key] = true
-	// The record is on file, so a failed trim is a warning, never Record's
-	// error: the caller would read that error as a submission it could not
-	// record.
 	if err := r.trimOverBound(); err != nil {
 		r.warnf("%s: first-sight record written, the log could not be trimmed: %v", w.BeadID, err)
 	}
