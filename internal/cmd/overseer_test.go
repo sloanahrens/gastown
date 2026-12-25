@@ -99,9 +99,12 @@ func TestOverseerBeatWritesTheHeartbeat(t *testing.T) {
 func TestOverseerCommandsAreRegistered(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"beat", "log"} {
-		c, _, err := rootCmd.Find([]string{"overseer", name})
-		if err != nil || c == nil || c.Name() != name {
-			t.Errorf("gt overseer %s is not registered: %v", name, err)
+		c := lookupCommand(rootCmd, []string{"overseer", name})
+		if c == nil {
+			t.Fatalf("gt overseer %s is not registered", name)
+		}
+		if c.Name() != name {
+			t.Errorf("gt overseer %s resolves to %q", name, c.Name())
 		}
 	}
 	if overseerBeatCmd.Flags().Lookup("state") == nil || overseerLogCmd.Flags().Lookup("bead") == nil {

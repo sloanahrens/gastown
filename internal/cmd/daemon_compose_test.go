@@ -590,8 +590,12 @@ func TestDaemonComposeCommandIsWired(t *testing.T) {
 		t.Error("`gt daemon compose` with no subcommand ran")
 	}
 
-	if sub, _, err := daemonCmd.Find([]string{"compose"}); err != nil || sub.Name() != "compose" {
-		t.Errorf("compose is not registered under gt daemon (%v)", err)
+	sub := lookupCommand(daemonCmd, []string{"compose"})
+	if sub == nil {
+		t.Fatal("compose is not registered under gt daemon")
+	}
+	if sub.Name() != "compose" {
+		t.Errorf("gt daemon resolves compose to %q", sub.Name())
 	}
 }
 
