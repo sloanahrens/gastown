@@ -329,7 +329,7 @@ func TestJobsDisabledPatrolIsNotOverdue(t *testing.T) {
 // that stopped running reads overdue like a patrol. No plugin.md or another
 // gate type stays no_cadence, container_off stays off, a patrol config entry
 // wins, and a duration that does not parse reads unknown and failed with its
-// error text.
+// error text. A cooldown plugin with no last-run entry reads never_run.
 func TestJobsPluginCadence(t *testing.T) {
 	t.Parallel()
 	md := func(gate, duration string) string {
@@ -342,17 +342,19 @@ func TestJobsPluginCadence(t *testing.T) {
 		want                        State
 		wantOutcome                 Outcome
 		wantErr                     string
+		noLastRun                   bool
 	}{
-		{"overdue past duration plus timeout plus grace", md("cooldown", "60m"), "{}", "[]", "", false, 94 * time.Minute, 75 * time.Minute, StateOverdue, "", ""},
-		{"ok inside duration plus timeout plus grace", md("cooldown", "60m"), "{}", "[]", "", false, 90 * time.Minute, 75 * time.Minute, StateOK, "", ""},
-		{"no timeout uses the 10m default", "+++\nname = \"p\"\n[gate]\ntype = \"cooldown\"\nduration = \"60m\"\n+++\n", "{}", "[]", "", false, 88 * time.Minute, 70 * time.Minute, StateOverdue, "", ""},
-		{"no plugin.md stays no_cadence", "", "{}", "[]", "", false, 94 * time.Minute, 0, StateNoCadence, "", ""},
-		{"another gate type stays no_cadence", md("cron", "60m"), "{}", "[]", "", false, 94 * time.Minute, 0, StateNoCadence, "", ""},
-		{"plugin in container_off stays off", md("cooldown", "60m"), "{}", `["p"]`, "", true, 94 * time.Minute, 75 * time.Minute, StateOff, "", ""},
-		{"patrol config interval wins", md("cooldown", "60m"), `{"p":{"interval":"2h"}}`, "[]", "", false, 94 * time.Minute, 2 * time.Hour, StateOK, "", ""},
-		{"unparseable duration reads unknown and failed", md("cooldown", "banana"), "{}", "[]", "", false, 94 * time.Minute, 0, StateUnknown, OutcomeFailed, "gate duration"},
-		{"negative duration reads unknown and failed", md("cooldown", "-10m"), "{}", "[]", "", false, 94 * time.Minute, 0, StateUnknown, OutcomeFailed, "negative"},
-		{"rig plugin is read", md("cooldown", "60m"), "{}", "[]", "rig", false, 94 * time.Minute, 75 * time.Minute, StateOverdue, "", ""},
+		{"overdue past duration plus timeout plus grace", md("cooldown", "60m"), "{}", "[]", "", false, 94 * time.Minute, 75 * time.Minute, StateOverdue, "", "", false},
+		{"ok inside duration plus timeout plus grace", md("cooldown", "60m"), "{}", "[]", "", false, 90 * time.Minute, 75 * time.Minute, StateOK, "", "", false},
+		{"no timeout uses the 10m default", "+++\nname = \"p\"\n[gate]\ntype = \"cooldown\"\nduration = \"60m\"\n+++\n", "{}", "[]", "", false, 88 * time.Minute, 70 * time.Minute, StateOverdue, "", "", false},
+		{"no plugin.md stays no_cadence", "", "{}", "[]", "", false, 94 * time.Minute, 0, StateNoCadence, "", "", false},
+		{"another gate type stays no_cadence", md("cron", "60m"), "{}", "[]", "", false, 94 * time.Minute, 0, StateNoCadence, "", "", false},
+		{"plugin in container_off stays off", md("cooldown", "60m"), "{}", `["p"]`, "", true, 94 * time.Minute, 75 * time.Minute, StateOff, "", "", false},
+		{"patrol config interval wins", md("cooldown", "60m"), `{"p":{"interval":"2h"}}`, "[]", "", false, 94 * time.Minute, 2 * time.Hour, StateOK, "", "", false},
+		{"unparseable duration reads unknown and failed", md("cooldown", "banana"), "{}", "[]", "", false, 94 * time.Minute, 0, StateUnknown, OutcomeFailed, "gate duration", false},
+		{"negative duration reads unknown and failed", md("cooldown", "-10m"), "{}", "[]", "", false, 94 * time.Minute, 0, StateUnknown, OutcomeFailed, "negative", false},
+		{"rig plugin is read", md("cooldown", "60m"), "{}", "[]", "rig", false, 94 * time.Minute, 75 * time.Minute, StateOverdue, "", "", false},
+		{"a cooldown plugin that never ran reads never_run", md("cooldown", "60m"), "{}", "[]", "", false, 0, 75 * time.Minute, StateNeverRun, "", "", true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -363,12 +365,14 @@ func TestJobsPluginCadence(t *testing.T) {
 			dir := "."
 			if c.rig != "" {
 				dir = c.rig
-				writeFile(t, filepath.Join(root, "mayor", "rigs.json"), `{"version":1,"rigs":{"rig":{"prefix":"r"}}}`)
+				writeFile(t, filepath.Join(root, "mayor", "rigs.json"), `{"version":1,"rigs":{"rig":{}}}`)
 			}
 			if c.md != "" {
 				writeFile(t, filepath.Join(root, dir, "plugins", "p", "plugin.md"), c.md)
 			}
-			writeLastRun(t, root, map[string]time.Time{"p": testNow.Add(-c.ago)})
+			if !c.noLastRun {
+				writeLastRun(t, root, map[string]time.Time{"p": testNow.Add(-c.ago)})
+			}
 			job := jobsRow(t, root, Options{Getenv: containerEnv(c.container)}, []config.DaemonStep{{Name: "p", Kind: config.DaemonStepPlugin}}, "p")
 			if job.Cadence != c.cadence || job.State != c.want || job.Outcome != c.wantOutcome || !strings.Contains(job.Error, c.wantErr) || (c.wantErr == "" && job.Error != "") {
 				t.Errorf("Cadence = %v, State = %q, Outcome = %q, Error = %q; want %v, %q, %q, error containing %q",
@@ -389,7 +393,7 @@ func TestJobsPluginCadenceUnreadable(t *testing.T) {
 		name, rigsJSON, failDir, wantRow, wantErr string
 	}{
 		{"unlistable town plugins directory", "", "plugins", "plugins:plugins", denied.Error()},
-		{"unlistable rig plugins directory", `{"version":1,"rigs":{"rig":{"prefix":"r"}}}`, "rig/plugins", "plugins:rig/plugins", denied.Error()},
+		{"unlistable rig plugins directory", `{"version":1,"rigs":{"rig":{}}}`, "rig/plugins", "plugins:rig/plugins", denied.Error()},
 		{"unreadable rigs.json", `{"version":1,"rigs":{`, "", rigsConfigRow, "read rigs config"},
 	}
 	for _, c := range cases {
