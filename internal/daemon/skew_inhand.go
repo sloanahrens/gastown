@@ -9,10 +9,11 @@ import (
 	"github.com/steveyegge/gastown/internal/daemonimage"
 )
 
-// skewInHand reports whether the pins file already pins a newer commit than the
+// skewInHand reports whether the pins file pins a different commit than the
 // installed one: a pin that does not begin with installed is in hand, returned
 // as one line naming the tool and the pin's short sha; a pin that begins with
-// installed is an empty string. A pin that cannot be read is an error.
+// installed is an empty string. It compares commits rather than age, so a
+// rolled-back pin is in hand too. A pin that cannot be read is an error.
 func (d *Daemon) skewInHand(ctx context.Context, tool, installed string) (string, error) {
 	pin, err := d.skewPinned(ctx, tool)
 	if err != nil {
@@ -23,6 +24,35 @@ func (d *Daemon) skewInHand(ctx context.Context, tool, installed string) (string
 	}
 	return fmt.Sprintf("the installed %s is %s and the pins file already pins %s",
 		tool, shortOMSHA(installed), shortOMSHA(pin)), nil
+}
+
+// hmSkewInHand applies the landed-pin rule to one hm reading: a behind reading
+// whose pin on main names a different commit than the installed hm is in hand,
+// so it comes back not behind, and the line saying so is logged once per
+// change. A reading with an error, one not behind, or one whose pin is
+// installed passes through as it came; an unreadable pin becomes the reading's
+// error with behind false.
+func (d *Daemon) hmSkewInHand(r hmSkewReading) hmSkewReading {
+	if r.err != nil || !r.behind {
+		return r
+	}
+	line, err := d.skewInHand(d.ctx, "hm", r.installed)
+	if err != nil {
+		r.behind = false
+		r.err = err
+		return r
+	}
+	if line == "" {
+		d.hmSkew.lastInHand = "" // a later in-hand line is a new change
+		return r
+	}
+	// The monitor reads the pin each pass; lastInHand logs the line once per change.
+	if line != d.hmSkew.lastInHand {
+		d.hmSkew.lastInHand = line
+		d.logger.Printf("hm_skew: %s", line)
+	}
+	r.behind = false
+	return r
 }
 
 // skewPinned reads the pins file on main and returns the commit it pins for
