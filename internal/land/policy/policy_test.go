@@ -35,6 +35,61 @@ func TestPolicyBlockFitsTheContextFileCap(t *testing.T) {
 	}
 }
 
+// readRepoFile reads a file from the repo checkout rooted at the worktree top.
+func readRepoFile(t *testing.T, parts ...string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(append([]string{"..", "..", ".."}, parts...)...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// TestPolicyBlockCarriesTheWholeStandard checks the block ends with
+// docs/standards/test-engineering.md byte for byte and fits MaxBytes (gt-2igr1k).
+func TestPolicyBlockCarriesTheWholeStandard(t *testing.T) {
+	t.Parallel()
+	text := PolicyBlock()
+	standard := readRepoFile(t, "docs", "standards", "test-engineering.md")
+	if !strings.HasSuffix(text, standard) {
+		t.Error("policy block does not end with docs/standards/test-engineering.md byte for byte")
+	}
+	if !strings.Contains(text, "\n## The town test standard follows and judges test debt\n") {
+		t.Error("policy block lacks the heading naming the town test standard")
+	}
+	if len(text) > MaxBytes {
+		t.Errorf("policy block is %d bytes, over the %d-byte cap om reads", len(text), MaxBytes)
+	}
+}
+
+// TestPolicyBlockKeepsThePolicyAheadOfAnEightKiBCut pins the order: in a block
+// over 8 KiB the whole of om-policy.md is its start and ends inside the first
+// 8 KiB, so an om that still cuts at 8 KiB shortens only the standard (gt-2igr1k).
+func TestPolicyBlockKeepsThePolicyAheadOfAnEightKiBCut(t *testing.T) {
+	t.Parallel()
+	policyText := readRepoFile(t, "internal", "land", "policy", "om-policy.md")
+	tests := []struct {
+		name  string
+		block string
+	}{
+		{"policy plus standard over 8 KiB", PolicyBlock()},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if len(tc.block) <= 8<<10 {
+				t.Fatalf("block is %d bytes, want over 8 KiB", len(tc.block))
+			}
+			if !strings.HasPrefix(tc.block, policyText) {
+				t.Error("block does not start with the whole om-policy.md")
+			}
+			if len(policyText) >= 8<<10 {
+				t.Errorf("om-policy.md is %d bytes, not inside the first 8 KiB", len(policyText))
+			}
+		})
+	}
+}
+
 func TestWriteBlockLeavesTheBlockInDir(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
