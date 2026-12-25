@@ -10,8 +10,9 @@ import (
 // with both values. A count over an empty sling or gate list prints "none";
 // an empty seat, landing, call or intervention list is a measured zero. After
 // the counts come one line per figure with both values: the sling p90 over every
-// sling, the gate p90 over gates with a measured wall, each side run's wall in
-// order, and the load max and p90; a figure with no data prints "none".
+// sling, the gate p90 over gates with a measured wall, the landing CI p90 (not
+// judged; "unmeasured" when the record never read CI walls), each side run's
+// wall in order, and the load max and p90; a figure with no data prints "none".
 func Compare(before, after Record) string {
 	var b strings.Builder
 	for _, r := range []Record{before, after} {
@@ -32,6 +33,7 @@ func Compare(before, after Record) string {
 	pair("interventions", fmt.Sprint(len(before.Interventions)), fmt.Sprint(len(after.Interventions)))
 	pair("sling p90", p90Text(slingWalls(before)), p90Text(slingWalls(after)))
 	pair("gate p90", p90Text(measuredGateWalls(before)), p90Text(measuredGateWalls(after)))
+	pair("landing CI p90", ciP90Label(before, ""), ciP90Label(after, ""))
 	pair("side run walls", wallsText(before.SideRuns), wallsText(after.SideRuns))
 	pair("load max", loadText(before.Load, before.Load.Max1), loadText(after.Load, after.Load.Max1))
 	pair("load p90", loadText(before.Load, before.Load.P90One), loadText(after.Load, after.Load.P90One))

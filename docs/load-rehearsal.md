@@ -57,7 +57,7 @@ gt-rehearsal run \
 - `--agent` is the seat the run expects: the DeepSeek seat `gt pool show` lists.
 - `--record` is the run record's JSON file; its `.gocache` cache root beside it must be new, as Before step 10 checks.
 - `--intervention "<what a person did>"` records a person's step in the run and may repeat. Every intervention is a fail reason: a run a person had to step into is reported as failed. The standard setup above is not an intervention.
-- The driver closes the window when all sixteen beads have closed, and at most 60 minutes in. It prints `pass`, or `fail` and one reason per broken measure: exit 0 on a pass, 1 on a fail.
+- The driver closes the window when all sixteen beads have closed, and at most 60 minutes in. It prints `pass`, or `fail` and one reason per broken measure, then the landing CI p90 line marked `(not judged)`: the nearest-rank p90 seconds with ` s`, `none` when CI was read and there was no CI wall, or `unmeasured` when the record never read CI walls. It exits 0 on a pass, 1 on a fail.
 
 A standard run is one a day, attended by the overseer. A run at 11 seats is allowed only on the operator's word: raise the total and the seat's cap to 11 for it, and keep its record apart from the standard series. A run on sandbox seats is not judged on a presubmit figure: such seats record the presubmit as not run, and every other measure stays.
 
@@ -100,6 +100,6 @@ From the town root, `~/gt`, compare the two runs' records:
 gt-rehearsal compare .runtime/rehearsal/<before record> .runtime/rehearsal/<after record>
 ```
 
-It prints each record's run id, change set and verdict, then one line per count with both values: gates unavailable, slings not ok, gates not passing, stranded seats, CI failures, failed calls and interventions. Then one line per figure: sling p90, gate p90, side run walls, load max and load p90. A count over an empty sling or gate list, and a figure with no data, prints `none`; an empty list of seats, CI failures, calls or interventions prints 0. It exits 0 with the report, 1 for a record it cannot read and 2 for a wrong command line.
+It prints each record's run id, change set and verdict, then one line per count with both values: gates unavailable, slings not ok, gates not passing, stranded seats, CI failures, failed calls and interventions. Then one line per figure: sling p90, gate p90, landing CI p90 (not judged: `none` for a measured side with no CI wall, `unmeasured` when the record never read CI walls), side run walls, load max and load p90. A count over an empty sling or gate list, and a figure with no data, prints `none`; an empty list of seats, CI failures, calls or interventions prints 0. It exits 0 with the report, 1 for a record it cannot read and 2 for a wrong command line.
 
 The work is done when two standard runs in a row pass: run them under one change set (Before step 9), compare them, and read `pass` on both verdict lines.

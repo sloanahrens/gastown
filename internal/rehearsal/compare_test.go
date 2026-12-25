@@ -55,6 +55,7 @@ func TestRehearsalCompareReport(t *testing.T) {
 		{"interventions", "interventions: 0 | 1"},
 		{"sling p90", "sling p90: 100 | 110"},
 		{"gate p90", "gate p90: 400 | 500"},
+		{"landing CI p90", "landing CI p90: unmeasured | unmeasured"},
 		{"side run walls", "side run walls: 30, 40, 20 | 60, 90, 45"},
 		{"load max", "load max: 5 | 9"},
 		{"load p90", "load p90: 4 | 7"},
@@ -80,6 +81,7 @@ func TestRehearsalCompareEmptyLists(t *testing.T) {
 		{"interventions", "interventions: 0 | 0"},
 		{"sling p90", "sling p90: none | 100"},
 		{"gate p90", "gate p90: none | 400"},
+		{"landing CI p90", "landing CI p90: unmeasured | unmeasured"},
 		{"side run walls", "side run walls: none | 30, 40, 20"},
 		{"load max", "load max: none | 5"},
 		{"load p90", "load p90: none | 4"},
@@ -96,6 +98,26 @@ func TestRehearsalCompareZeroWallGates(t *testing.T) {
 	})
 	assertCompareLines(t, Compare(measured, padded), []struct{ name, want string }{
 		{"zeros beside measured gates", "gate p90: 500 | 500"},
+	})
+}
+
+// TestRehearsalCompareLandingCI: the landing CI p90 line prints the measured
+// side's nearest-rank seconds, unmeasured when the record never read CI walls,
+// and none when it read them and held no wall, after the gate p90 line.
+func TestRehearsalCompareLandingCI(t *testing.T) {
+	t.Parallel()
+	measured := Record{RunID: "run-measured", ChangeSet: "abc123", CIMeasured: true, CIWalls: []float64{60, 120, 90, 45, 75, 110, 80, 100, 70, 400}}
+	unmeasured := Record{RunID: "run-unmeasured", ChangeSet: "def456"}
+	none := Record{RunID: "run-none", ChangeSet: "ghi789", CIMeasured: true}
+	report := Compare(measured, unmeasured)
+	if strings.Index(report, "landing CI p90:") < strings.Index(report, "gate p90:") {
+		t.Errorf("Compare report puts landing CI p90 before the gate p90 line:\n%s", report)
+	}
+	assertCompareLines(t, report, []struct{ name, want string }{
+		{"measured side and unmeasured side", "landing CI p90: 120 | unmeasured"},
+	})
+	assertCompareLines(t, Compare(measured, none), []struct{ name, want string }{
+		{"measured side with no wall", "landing CI p90: 120 | none"},
 	})
 }
 
