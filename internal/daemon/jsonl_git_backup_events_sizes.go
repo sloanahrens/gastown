@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beadsql"
@@ -56,12 +57,32 @@ func readStagedEventSizes(stage string) ([]int64, error) {
 		}
 		for _, line := range lines {
 			var row map[string]json.RawMessage
-			uerr := json.Unmarshal([]byte(line), &row)
-			size, nerr := json.Number(row["value_bytes"]).Int64()
-			if uerr != nil || nerr != nil {
-				return nil, errors.New("the row has no value_bytes number")
+			if err := json.Unmarshal([]byte(line), &row); err != nil || row == nil {
+				return nil, errors.New("the row has no value_bytes number: found a row that is not a JSON object")
 			}
-			sizes = append(sizes, size)
+			raw, ok := row["value_bytes"]
+			if !ok {
+				return nil, errors.New("the row has no value_bytes number: value_bytes is missing")
+			}
+			// Dolt's client mode writes integers as JSON strings; an embedded read writes a number.
+			switch c := raw[0]; {
+			case c == '"':
+				if s, err := strconv.Unquote(string(raw)); err == nil {
+					if n, err := strconv.ParseInt(s, 10, 64); err == nil {
+						sizes = append(sizes, n)
+						continue
+					}
+				}
+				return nil, errors.New("the row has no value_bytes number: found a string that is not an integer")
+			case c == '-' || (c >= '0' && c <= '9'):
+				if n, err := json.Number(raw).Int64(); err == nil {
+					sizes = append(sizes, n)
+					continue
+				}
+				return nil, errors.New("the row has no value_bytes number: found a number that is not an integer")
+			default:
+				return nil, fmt.Errorf("the row has no value_bytes number: found %s", map[byte]string{'t': "a boolean", 'f': "a boolean", 'n': "null", '{': "an object", '[': "an array"}[c])
+			}
 		}
 	}
 	return sizes, nil
