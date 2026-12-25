@@ -63,3 +63,41 @@ func TestOverrunUnreadSandbox(t *testing.T) {
 		})
 	}
 }
+
+// TestOverrunSaveRefusesASandboxSeatItDidNotRead: the save of an openshell seat
+// with no sandbox record is refused at the read stage, though its handle reads
+// clean with origin at the branch tip, where the host stub would report the
+// work saved. A host seat with the same clean handle still saves.
+func TestOverrunSaveRefusesASandboxSeatItDidNotRead(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		agent   string // the agent the seat's intent record names
+		wantErr bool   // a read-stage refusal; false for a save that succeeds
+	}{
+		{name: "openshell seat with no sandbox record", agent: "deepseek-flash-sandbox", wantErr: true},
+		{name: "host seat", agent: "deepseek-flash"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := newResetWorld(t)
+			w.pushKeptBranch(t)
+			writeTownFile(t, w.d.config.TownRoot, "settings/config.json", staleHookSettings)
+			seatrecord.Write(t, w.d.config.TownRoot, stopSeat.Rig, stopSeat.Polecat, seatrecord.Fields{Agent: tc.agent})
+			clean := w.git()
+			w.d.overrunSeatGitFn = func(overrunSeat) (daemonGit, error) { return clean, nil }
+
+			_, err := w.d.overrunSaveWork(stopSeat)
+			if !tc.wantErr {
+				if err != nil {
+					t.Fatalf("save = %v, want nil", err)
+				}
+				return
+			}
+			if got := overrunFailedStage(err); got != "read" {
+				t.Fatalf("save = %v (stage %q), want a save refused at the read stage", err, got)
+			}
+		})
+	}
+}
