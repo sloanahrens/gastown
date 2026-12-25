@@ -229,6 +229,16 @@ func (d *Daemon) exportEventsToJsonlWith(ops eventsExportOps, db, dir, dataDir s
 		return 0, err
 	}
 
+	// The column read runs first: a table whose columns the cut does not name
+	// fails before any events statement (gt-dyr2j2).
+	columnsStart := d.clk().Now()
+	if err := d.eventsColumnsGuard(db, dataDir, budget, exportTable); err != nil {
+		return 0, err
+	}
+	budget -= d.clk().Now().Sub(columnsStart)
+	if budget <= 0 {
+		return 0, errors.New("events export spent its budget on the column read")
+	}
 	state, stateErr := readEventsExportState(dir)
 	if full, why := eventsExportNeedsFull(dir, state, stateErr, d.clk().Now()); full {
 		d.logger.Printf("jsonl_git_backup: %s/events: full export — %s", db, why)

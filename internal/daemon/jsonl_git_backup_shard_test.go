@@ -695,12 +695,12 @@ func TestSyncJsonlGitBackupCountsAndCommitsEveryShard(t *testing.T) {
 		JsonlGitBackup: &JsonlGitBackupConfig{Enabled: true, GitRepo: gitRepo, Databases: []string{"hq"}},
 	}}
 	rows := map[string]int{"issues": issues, "events": events}
-	d.jsonlTableExportFn = func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
+	d.jsonlTableExportFn = withEventColumns(func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
 		if table == "comments" {
 			return writeTableShards(dir, table, commentRows, 3000)
 		}
 		return writeTableRows(t, dir, table, fakeRowCount(rows, table)), nil
-	}
+	})
 
 	before := f.Ref(gitRepo, "refs/heads/main")
 	d.syncJsonlGitBackup()
@@ -750,10 +750,9 @@ func TestSyncJsonlGitBackupHaltsWhenAShardCannotBeRead(t *testing.T) {
 	d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{
 		JsonlGitBackup: &JsonlGitBackupConfig{Enabled: true, GitRepo: gitRepo, Databases: []string{"hq"}},
 	}}
-	d.jsonlTableExportFn = func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
-		writeTableRows(t, dir, table, 1)
-		return 1, nil
-	}
+	d.jsonlTableExportFn = withEventColumns(func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
+		return writeTableRows(t, dir, table, 1), nil
+	})
 	// An issues shard that is a directory: the check opens it and the read
 	// fails, which is the read error it must report rather than read past.
 	if err := os.MkdirAll(filepath.Join(gitRepo, "hq", "issues.2.jsonl"), 0755); err != nil {

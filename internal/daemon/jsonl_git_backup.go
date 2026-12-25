@@ -749,7 +749,7 @@ func (d *Daemon) exportDatabaseToJsonlFor(db, gitRepo, dataDir string, scrub boo
 // quantity and is not a sample (gt-mzkucw). Sampling waits for the full read.
 func (d *Daemon) recordJsonlExportSamples(db string, exportTable jsonlTableExporter) jsonlTableExporter {
 	return func(table string, q beadsql.Query, dir, dataDir string, budget time.Duration) (int, error) {
-		if table == "events" || table == "event_sizes" {
+		if table == "events" || table == "event_sizes" || table == "event_columns" {
 			return exportTable(table, q, dir, dataDir, budget)
 		}
 		start := d.clk().Now()
