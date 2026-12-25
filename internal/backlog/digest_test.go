@@ -138,3 +138,29 @@ func TestBuildListsAtMost20PerRigCountingAll(t *testing.T) {
 		t.Errorf("rig with exactly 20 stale beads listed %d and counted %d, want 20 and 20", len(exact.Beads), exact.Count)
 	}
 }
+
+// TestIsWorkType: the digest reads task, bug and feature in any case with
+// surrounding space, and no other type, the empty type included.
+func TestIsWorkType(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		typ  string
+		want bool
+	}{
+		{"task", true},
+		{"bug", true},
+		{"feature", true},
+		{" Task ", true},
+		{"BUG", true},
+		{"rig", false},
+		{"molecule", false},
+		{"agent", false},
+		{"epic", false},
+		{"role", false},
+		{"", false},
+	} {
+		if got := isWorkType(tc.typ); got != tc.want {
+			t.Errorf("isWorkType(%q) = %v, want %v", tc.typ, got, tc.want)
+		}
+	}
+}
