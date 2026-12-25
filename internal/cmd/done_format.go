@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"go/format"
@@ -11,13 +12,17 @@ import (
 	"github.com/steveyegge/gastown/internal/git"
 )
 
-// refuseUnparsedGoFiles refuses a submission whose changed Go files do not parse,
-// before the push: a sandbox seat has no Go toolchain. Each file is read at HEAD.
+// refuseUnparsedGoFiles refuses a submission whose changed Go files do not parse
+// or are not gofmt-formatted, before the push: a sandbox seat has no Go toolchain.
+// Each file is read at HEAD. An unformatted refusal names each file, its first
+// differing line and that line as gofmt writes it, so the seat can fix it with
+// no tool.
 func refuseUnparsedGoFiles(g doneSeatGit, base string) error {
 	changed, err := g.DiffNameOnly(base, "HEAD")
 	if err != nil {
 		return fmt.Errorf("cannot submit: listing the files changed over %s: %w", base, err)
 	}
+	var unformatted []string
 	for _, p := range changed {
 		elems := strings.Split(p, "/")
 		if path.Ext(p) != ".go" || slices.Contains(elems, "testdata") || slices.Contains(elems, "vendor") {
@@ -30,9 +35,34 @@ func refuseUnparsedGoFiles(g doneSeatGit, base string) error {
 		if err != nil {
 			return fmt.Errorf("cannot submit: reading %s at HEAD: %w", p, err)
 		}
-		if _, err := format.Source(src); err != nil {
+		dst, err := format.Source(src)
+		if err != nil {
 			return fmt.Errorf("cannot submit: %s does not parse as Go: %w", p, err)
 		}
+		if !bytes.Equal(dst, src) {
+			line, text := firstFormattedDiff(src, dst)
+			unformatted = append(unformatted, fmt.Sprintf("%s line %d as gofmt formats it: %s", p, line, text))
+		}
+	}
+	if len(unformatted) > 0 {
+		return fmt.Errorf("cannot submit: Go files are not gofmt-formatted: %s", strings.Join(unformatted, "\n"))
 	}
 	return nil
+}
+
+// firstFormattedDiff returns the 1-based line number of the first line where src
+// and gofmt's dst differ, and that line as dst writes it, empty when dst has no
+// such line.
+func firstFormattedDiff(src, dst []byte) (int, string) {
+	a, b := strings.Split(string(src), "\n"), strings.Split(string(dst), "\n")
+	for i := 0; i < len(a) || i < len(b); i++ {
+		if i < len(a) && i < len(b) && a[i] == b[i] {
+			continue
+		}
+		if i < len(b) {
+			return i + 1, b[i]
+		}
+		return i + 1, ""
+	}
+	return len(a), ""
 }
