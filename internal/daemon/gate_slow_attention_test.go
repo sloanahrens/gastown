@@ -69,6 +69,46 @@ func TestGateSlowAttentionItems(t *testing.T) {
 	}
 }
 
+// TestGateSlowSummaryLoad1: the summary names the median Load1 of the judged
+// runs that carry one, the mean when two do, and "load1 unread" when none do.
+func TestGateSlowSummaryLoad1(t *testing.T) {
+	t.Parallel()
+	load := func(v float64) *float64 { return &v }
+	cases := []struct {
+		name  string
+		loads []*float64
+		want  string
+	}{
+		{"three loads print the median, not the newest run's load",
+			[]*float64{load(12.4), load(8.6), load(3.2)},
+			"gastown: the last 3 gate runs were over the tier bar; tier 400s, median load1 9, pole ./internal/daemon 120s"},
+		{"one unread load prints the mean of the other two",
+			[]*float64{load(12.4), nil, load(3.2)},
+			"gastown: the last 3 gate runs were over the tier bar; tier 400s, median load1 8, pole ./internal/daemon 120s"},
+		{"no load reads load1 unread",
+			[]*float64{nil, nil, nil},
+			"gastown: the last 3 gate runs were over the tier bar; tier 400s, load1 unread, pole ./internal/daemon 120s"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var runs []land.GateRun
+			for _, l := range tc.loads {
+				r := gateSlowRun("gastown", true, 400, 120)
+				r.Load1 = l
+				runs = append(runs, r)
+			}
+			got := gateSlowItems(runs, "gastown")
+			if len(got) != 1 {
+				t.Fatalf("gateSlowItems returned %d items, want 1", len(got))
+			}
+			if got[0].Summary != tc.want {
+				t.Errorf("summary = %q, want %q", got[0].Summary, tc.want)
+			}
+		})
+	}
+}
+
 func TestGateSlowAttentionFailedRead(t *testing.T) {
 	t.Parallel()
 	f := newAttentionFixture(t, time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC))

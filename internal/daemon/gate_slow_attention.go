@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"fmt"
+	"sort"
 
 	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/land"
@@ -44,9 +45,29 @@ func gateSlowItems(runs []land.GateRun, rig string) []attention.Item {
 		Key:      gateSlowPrefix + rig,
 		Severity: attention.SeverityMedium,
 		Rig:      rig,
-		Summary: fmt.Sprintf("%s: the last %d gate runs were over the tier bar; tier %.0fs, pole %s %.0fs",
-			rig, gateSlowWindow, newest.TierS, pole, newest.PoleS),
+		Summary: fmt.Sprintf("%s: the last %d gate runs were over the tier bar; tier %.0fs, %s, pole %s %.0fs",
+			rig, gateSlowWindow, newest.TierS, gateSlowLoad1(last), pole, newest.PoleS),
 	}}
+}
+
+// gateSlowLoad1 names the median Load1 of the judged runs that carry one, or
+// the mean when two do, with no decimals; "load1 unread" when none do.
+func gateSlowLoad1(runs []land.GateRun) string {
+	var loads []float64
+	for _, r := range runs {
+		if r.Load1 != nil {
+			loads = append(loads, *r.Load1)
+		}
+	}
+	if len(loads) == 0 {
+		return "load1 unread"
+	}
+	sort.Float64s(loads)
+	mid := loads[len(loads)/2]
+	if len(loads)%2 == 0 {
+		mid = (loads[len(loads)/2-1] + mid) / 2
+	}
+	return fmt.Sprintf("median load1 %.0f", mid)
 }
 
 // collectGateSlow raises the gate-slow items of every rig the run log names. An
