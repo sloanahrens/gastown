@@ -9,6 +9,13 @@ import (
 	"strings"
 )
 
+// Runnable reports whether the daemon has something to execute for p: a
+// script-type plugin with a run.sh, a binary or a command line.
+func (p *Plugin) Runnable() bool {
+	return p != nil && p.Execution != nil && p.Execution.Type == ExecTypeScript &&
+		(p.HasRunScript || p.Execution.Binary != "" || len(p.Execution.Command) > 0)
+}
+
 // BinaryPath returns the program the plugin's [execution] block names,
 // preferring this platform's build beside it when that is a regular file under
 // the plugin directory, or "" when the block names none; a name that leaves

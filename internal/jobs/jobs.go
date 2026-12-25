@@ -181,14 +181,14 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 	if err != nil {
 		return nil, err
 	}
-	pluginCads, pluginProblems := readPluginCadences(townRoot, opts.pluginReadDir)
-	start := opts.daemonStart(townRoot)
 	cfg, cfgErr := daemon.ReadPatrolConfig(townRoot)
 	getenv := opts.Getenv
 	if getenv == nil {
 		getenv = os.Getenv
 	}
 	container := daemon.ContainerModeFromEnv(getenv)
+	pluginCads, pluginProblems := readPluginCadences(townRoot, opts.pluginReadDir, cfg, container)
+	start := opts.daemonStart(townRoot)
 	runs, runErr := readLastRuns(townRoot)
 	history, historyErr := updateHistory(townRoot)
 
@@ -651,21 +651,24 @@ type pluginProblem struct {
 
 // pluginCadence is a cooldown plugin's cadence: its gate duration plus its
 // script timeout, because the daemon records the run when it ends. err is set
-// when the duration does not parse or is negative, so the row reads unknown
-// and failed with that text.
+// when the duration does not parse or is negative, or when the plugin has
+// nothing the daemon can run, so the row reads unknown and failed with that
+// text.
 type pluginCadence struct {
 	duration time.Duration
 	err      error
 }
 
 // readPluginCadences reads every cooldown plugin the scanner finds under the
-// town and the rigs in its registry. A step with no plugin.md, another gate
-// type or a zero duration has no entry; an unparseable or negative duration is
-// that plugin's error. A plugin.md the scanner could not load is that step's
-// error, keyed by its directory name. A rigs registry or plugins directory
-// that cannot be read is its own problem, and the plugins it would hold are
-// not read.
-func readPluginCadences(townRoot string, readDir func(string) ([]os.DirEntry, error)) (map[string]pluginCadence, []pluginProblem) {
+// town and the rigs in its registry. A step with no plugin.md or another gate
+// type has no entry, and so does a runnable zero-duration plugin; an
+// unparseable or negative duration is that plugin's error. A loaded cooldown
+// plugin the daemon has nothing to run is that error too, unless container
+// mode turns the plugin off. A plugin.md the scanner could not load is that
+// step's error, keyed by its directory name. A rigs registry or plugins
+// directory that cannot be read is its own problem, and the plugins it would
+// hold are not read.
+func readPluginCadences(townRoot string, readDir func(string) ([]os.DirEntry, error), cfg *daemon.DaemonPatrolConfig, container bool) (map[string]pluginCadence, []pluginProblem) {
 	var problems []pluginProblem
 	rigsPath := constants.MayorRigsPath(townRoot)
 	rigs, err := config.LoadRigsConfigOrEmpty(rigsPath)
@@ -706,6 +709,10 @@ func readPluginCadences(townRoot string, readDir func(string) ([]os.DirEntry, er
 		}
 		if d < 0 {
 			out[p.Name] = pluginCadence{err: fmt.Errorf("plugin %s: gate duration %q is negative", p.Name, p.Gate.Duration)}
+			continue
+		}
+		if !p.Runnable() && !(container && slices.Contains(cfg.ContainerOff(), p.Name)) {
+			out[p.Name] = pluginCadence{err: fmt.Errorf("plugin %s: not runnable: the daemon has nothing to run", p.Name)}
 			continue
 		}
 		if d == 0 {

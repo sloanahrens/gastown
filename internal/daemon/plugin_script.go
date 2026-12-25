@@ -244,14 +244,10 @@ func (r scriptResult) status() string {
 	}
 }
 
-// runsAsScript reports whether the daemon should execute p itself: the
-// plugin declares [execution] type = "script" and ships a run.sh, names a
-// binary, or names a command line. A script-type plugin with none of them has
-// nothing to run; the handler logs it as skipped every heartbeat so the
-// mismatch stays visible.
+// runsAsScript reports whether the daemon should execute p itself; it reads
+// plugin.Runnable so the dispatcher and gt jobs judge a plugin the same way.
 func runsAsScript(p *plugin.Plugin) bool {
-	return p != nil && p.Execution != nil && p.Execution.Type == plugin.ExecTypeScript &&
-		(p.HasRunScript || p.Execution.Binary != "" || len(p.Execution.Command) > 0)
+	return p.Runnable()
 }
 
 // scriptTimeout returns the plugin's [execution] timeout, or the default
