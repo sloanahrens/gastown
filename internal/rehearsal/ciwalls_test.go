@@ -22,7 +22,11 @@ func TestRehearsalCIWalls(t *testing.T) {
 		{"a failed stage still gives its wall", head + "ci 2m0s (exit 1), om 16s\n", []float64{120}, ""},
 		{"a skipped stage gives no wall", head + "ci skipped (om rejected), om 16s\n", nil, ""},
 		{"another bead whose id has a run id as prefix gives no wall", "2026/11/27 10:39:20 landing_worker: [land] be-y6ig.1: stages: ci 1m0s, om 16s\n", nil, ""},
-		{"a line outside the window gives no wall", "2026/11/27 11:00:00 landing_worker: [land] be-y6ig: stages: ci 1m0s, om 16s\n", nil, ""},
+		{"a line at the window start gives its wall", "2026/11/27 10:00:00 landing_worker: [land] be-y6ig: stages: ci 1m0s, om 16s\n", []float64{60}, ""},
+		{"a line outside the window gives no wall", "2026/11/27 09:59:59 landing_worker: [land] be-y6ig: stages: ci 1m0s, om 16s\n" +
+			"2026/11/27 11:00:00 landing_worker: [land] be-y6ig: stages: ci 2m0s, om 16s\n" +
+			"2026/11/27 10:30:00 landing_worker: daemon started\n", nil, ""},
+		{"an uncovered window is an error", "2026/11/27 11:00:00 landing_worker: [land] be-y6ig: stages: ci 1m0s, om 16s\n", nil, "does not cover the window"},
 		{"a line with no stamp or no ci part gives no wall", "landing_worker: [land] be-y6ig: stages: ci 1m0s, om 16s\n" + head + "lint 18s, gate 92s, om 16s\n", nil, ""},
 		{"every attempt counts", head + "ci 1m0s, om 16s\n" + head + "ci 2m0s (exit 1), om 16s\n", []float64{60, 120}, ""},
 		{"an unreadable ci wall is an error naming the line", head + "ci soon, om 16s\n", nil, head + "ci soon, om 16s"},
