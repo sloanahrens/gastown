@@ -630,13 +630,16 @@ func TestEventsPageReaderSharesBudget(t *testing.T) {
 		eventsLine("11111111-1111-1111-1111-111111111112", "2026-10-31 10:00:01"),
 	}
 	for _, tc := range []struct {
-		name        string
-		cost        time.Duration // what each statement takes on the fake clock
-		wantBudgets []time.Duration
-		wantErr     string
+		name          string
+		cost          time.Duration // what each statement takes on the fake clock
+		statementErr  error         // returned by the events page statement
+		wantBudgets   []time.Duration
+		wantErr       string
+		wantBudgetErr bool
 	}{
 		{name: "a later chunk is given less than the first", cost: 10 * time.Second, wantBudgets: []time.Duration{time.Minute, 50 * time.Second, 40 * time.Second}},
-		{name: "a spent budget stops the page before the next statement", cost: time.Minute, wantBudgets: []time.Duration{time.Minute}, wantErr: "the events page spent its 1m0s budget"},
+		{name: "a spent budget stops the page before the next statement", cost: time.Minute, wantBudgets: []time.Duration{time.Minute}, wantErr: "the events page spent its 1m0s budget", wantBudgetErr: true},
+		{name: "a failed statement with budget left is not a budget refusal", cost: 10 * time.Second, statementErr: errors.New("the dolt read timed out"), wantBudgets: []time.Duration{time.Minute, 50 * time.Second}, wantErr: "the dolt read timed out"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -648,6 +651,9 @@ func TestEventsPageReaderSharesBudget(t *testing.T) {
 			export := func(table string, q beadsql.Query, dir, _ string, budget time.Duration) (int, error) {
 				budgets = append(budgets, budget)
 				clk.Advance(tc.cost)
+				if table == "events" && tc.statementErr != nil {
+					return 0, tc.statementErr
+				}
 				text, err := q.Inline()
 				if err != nil {
 					return 0, err
@@ -677,6 +683,9 @@ func TestEventsPageReaderSharesBudget(t *testing.T) {
 				t.Fatalf("read: %v", err)
 			case tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)):
 				t.Fatalf("read error = %v, want one containing %q", err, tc.wantErr)
+			}
+			if got := errors.Is(err, errEventsPageBudget); got != tc.wantBudgetErr {
+				t.Errorf("errors.Is(read error, errEventsPageBudget) = %v, want %v (error: %v)", got, tc.wantBudgetErr, err)
 			}
 			if !slices.Equal(budgets, tc.wantBudgets) {
 				t.Errorf("statement budgets = %v, want %v", budgets, tc.wantBudgets)
@@ -739,12 +748,13 @@ func TestExportEventsFullPaged(t *testing.T) {
 	stop()
 
 	for _, tc := range []struct {
-		name        string
-		ctx         context.Context // the daemon's; nil as in a daemon that never ran
-		pageTime    time.Duration   // what each page's export takes
-		wantBudgets []time.Duration
-		wantWritten int
-		wantErr     string
+		name          string
+		ctx           context.Context // the daemon's; nil as in a daemon that never ran
+		pageTime      time.Duration   // what each page's export takes
+		wantBudgets   []time.Duration
+		wantWritten   int
+		wantErr       string
+		wantBudgetErr bool
 	}{
 		{
 			name:        "five rows in pages of two",
@@ -753,11 +763,12 @@ func TestExportEventsFullPaged(t *testing.T) {
 			wantWritten: 5,
 		},
 		{
-			name:        "the pages spend the budget",
-			pageTime:    30 * time.Second,
-			wantBudgets: []time.Duration{time.Minute, time.Minute, 30 * time.Second, 30 * time.Second},
-			wantWritten: 4,
-			wantErr:     "spent its 1m0s budget",
+			name:          "the pages spend the budget",
+			pageTime:      30 * time.Second,
+			wantBudgets:   []time.Duration{time.Minute, time.Minute, 30 * time.Second, 30 * time.Second},
+			wantWritten:   4,
+			wantErr:       "spent its 1m0s budget",
+			wantBudgetErr: true,
 		},
 		{name: "the daemon is stopping", ctx: stopped, wantErr: context.Canceled.Error()},
 	} {
@@ -802,6 +813,9 @@ func TestExportEventsFullPaged(t *testing.T) {
 				t.Fatalf("export: %v", err)
 			case tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)):
 				t.Fatalf("export error = %v, want %q", err, tc.wantErr)
+			}
+			if got := errors.Is(err, errEventsPageBudget); got != tc.wantBudgetErr {
+				t.Errorf("errors.Is(export error, errEventsPageBudget) = %v, want %v (error: %v)", got, tc.wantBudgetErr, err)
 			}
 			if written != tc.wantWritten {
 				t.Errorf("written = %d, want %d", written, tc.wantWritten)
@@ -885,6 +899,9 @@ func TestExportEventsFullPagedPageFails(t *testing.T) {
 			}
 			if !errors.Is(err, readErr) {
 				t.Errorf("error %q does not wrap the page read error", err)
+			}
+			if errors.Is(err, errEventsPageBudget) {
+				t.Errorf("a failed page statement with budget left matched errEventsPageBudget: %v", err)
 			}
 			if !strings.Contains(err.Error(), "events") {
 				t.Errorf("error %q does not name events", err)
