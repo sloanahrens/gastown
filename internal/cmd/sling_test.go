@@ -495,6 +495,84 @@ func TestSlingStoreFieldsGuardsOnTheHolder(t *testing.T) {
 	}
 }
 
+// storeFieldTest opens store behind the pinned seam for one storeFields update.
+func storeFieldTest(t *testing.T, store slingStore, id string) error {
+	return storeFieldsInBeadFromTownRoot(slingStores{pinned: func(string) slingStore { return store }}, t.TempDir(), id, beadFieldUpdates{AttachedFormula: "mol-dog-reaper"})
+}
+
+func storeFieldBead(id string) *beadsfake.Fake {
+	work := beadsfake.New()
+	work.Seed(beads.Issue{ID: id, Status: "open", Description: "Body."})
+	return work
+}
+
+// TestSlingStoreFieldsKeepsEditBetweenReadAndWrite: an edit between read and write survives beside the fields (gt-7dlzj4).
+func TestSlingStoreFieldsKeepsEditBetweenReadAndWrite(t *testing.T) {
+	t.Parallel()
+	work := storeFieldBead("gt-storeedit")
+	edited := "Body.\n\nEdited by the holder."
+	store := &hookEditStore{slingFake: slingFake{work}, mutate: func(id string) error {
+		return work.Update(id, beads.UpdateOptions{Description: &edited})
+	}}
+	if err := storeFieldTest(t, store, "gt-storeedit"); err != nil {
+		t.Fatalf("storeFieldsInBeadFromTownRoot: %v", err)
+	}
+	got, _ := work.Show("gt-storeedit")
+	if fields := beads.ParseAttachmentFields(got); !strings.Contains(got.Description, edited) || fields == nil || fields.AttachedFormula != "mol-dog-reaper" {
+		t.Fatalf("description %q fields %+v, want the edit and the attachment fields", got.Description, fields)
+	}
+}
+
+// TestSlingStoreFieldsAssigneeChangeRefuses: a changed assignee returns the guard error and writes nothing.
+func TestSlingStoreFieldsAssigneeChangeRefuses(t *testing.T) {
+	t.Parallel()
+	work := storeFieldBead("gt-storeholder")
+	moved := "gastown/polecats/toast"
+	store := &hookEditStore{slingFake: slingFake{work}, mutate: func(id string) error {
+		return work.Update(id, beads.UpdateOptions{Assignee: &moved})
+	}}
+	err := storeFieldTest(t, store, "gt-storeholder")
+	got, _ := work.Show("gt-storeholder")
+	if !errors.Is(err, beads.ErrGuardNotHeld) || got.Description != "Body." || got.Assignee != moved {
+		t.Fatalf("err %v, bead %+v, want ErrGuardNotHeld and no field write", err, got)
+	}
+}
+
+// TestSlingStoreFieldsGuardRefusalsExhaust: a store refusing every write returns the guard error after 3 writes.
+func TestSlingStoreFieldsGuardRefusalsExhaust(t *testing.T) {
+	t.Parallel()
+	calls := 0
+	guard := fmt.Errorf("bd update gt-storerefuse: revision moved: %w", beads.ErrGuardNotHeld)
+	err := storeFieldTest(t, updateFailsStore{slingFake{storeFieldBead("gt-storerefuse")}, guard, &calls}, "gt-storerefuse")
+	if !errors.Is(err, beads.ErrGuardNotHeld) || calls != 3 {
+		t.Fatalf("err %v after %d writes, want ErrGuardNotHeld after 3 writes", err, calls)
+	}
+}
+
+// TestSlingStoreFieldsReReadFailureReturnsError: a failed re-read after a guard refusal is returned.
+func TestSlingStoreFieldsReReadFailureReturnsError(t *testing.T) {
+	t.Parallel()
+	work := storeFieldBead("gt-storeread")
+	edited := "Edited."
+	store := &hookEditStore{slingFake: slingFake{work}, failShow: 2, mutate: func(id string) error {
+		return work.Update(id, beads.UpdateOptions{Description: &edited})
+	}}
+	err := storeFieldTest(t, store, "gt-storeread")
+	if err == nil || !strings.Contains(err.Error(), "fetching bead") || !strings.Contains(err.Error(), "database is locked") {
+		t.Fatalf("err %v, want the failed re-read", err)
+	}
+}
+
+// TestSlingStoreFieldsNonGuardErrorReturnsImmediately: a non-guard write error is not retried.
+func TestSlingStoreFieldsNonGuardErrorReturnsImmediately(t *testing.T) {
+	t.Parallel()
+	calls := 0
+	err := storeFieldTest(t, updateFailsStore{slingFake{storeFieldBead("gt-storefail")}, errors.New("disk full"), &calls}, "gt-storefail")
+	if err == nil || !strings.Contains(err.Error(), "disk full") || calls != 1 {
+		t.Fatalf("err %v after %d writes, want the non-guard error after 1 write", err, calls)
+	}
+}
+
 // TestSlingFormulaRollsBackSpawnedPolecatOnWispFailure: a formula slung to a
 // rig spawns its polecat before the wisp exists, so a failed wisp create
 // rolls the polecat back, naming no bead and using the polecat's clone as the

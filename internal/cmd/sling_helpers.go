@@ -571,25 +571,39 @@ func storeFieldsInBead(beadID string, updates beadFieldUpdates) error {
 }
 
 func storeFieldsInBeadFromTownRoot(stores slingStores, townRoot, beadID string, updates beadFieldUpdates) error {
-	// Read the bead once, so the update is a single read-modify-write.
+	// Read the bead, then write guarded on the revision read.
 	issue, err := stores.show(townRoot, beadID)
 	if err != nil {
 		return fmt.Errorf("fetching bead: %w", err)
 	}
-
-	newDesc := applyBeadFieldUpdates(issue, updates)
 
 	updateDir := resolveBeadDir(beadID)
 	if townRoot != "" {
 		updateDir = resolveBeadDirFromTownRoot(townRoot, beadID)
 	}
 	// Write only while the holder read above still holds the bead (gt-l0jqwx).
-	assignee := issue.Assignee
-	if err := stores.pinnedAt(updateDir).Update(beadID, beads.UpdateOptions{Description: &newDesc, IfAssignee: &assignee}); err != nil {
-		return fmt.Errorf("updating bead description: %w", err)
+	holder := issue.Assignee
+	for writes := 1; ; writes++ {
+		newDesc := applyBeadFieldUpdates(issue, updates)
+		// Guard on the revision read, so an edit between the read and the write survives.
+		err := stores.pinnedAt(updateDir).Update(beadID, beads.UpdateOptions{
+			Description: &newDesc, IfAssignee: &holder, IfRevision: issue.RevisionGuard(),
+		})
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, beads.ErrGuardNotHeld) || writes >= 3 {
+			return fmt.Errorf("updating bead description: %w", err)
+		}
+		next, readErr := stores.show(townRoot, beadID)
+		if readErr != nil {
+			return fmt.Errorf("fetching bead: %w", readErr)
+		}
+		if next.Assignee != holder {
+			return fmt.Errorf("updating bead description: %w", err)
+		}
+		issue = next
 	}
-
-	return nil
 }
 
 // applyBeadFieldUpdates returns issue's description with updates applied to
