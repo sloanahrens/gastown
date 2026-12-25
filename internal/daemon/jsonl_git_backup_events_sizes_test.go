@@ -230,3 +230,76 @@ func TestReadEventsChunksRefusals(t *testing.T) {
 		})
 	}
 }
+
+// eventsBytesPage serves eventsChunkRows(n) after the keyset it is given and records each read.
+func eventsBytesPage(n int, calls *[]eventsChunkCall) func(string, string, int) ([]json.RawMessage, error) {
+	rows := eventsChunkRows(n)
+	return func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error) {
+		*calls = append(*calls, eventsChunkCall{afterCreatedAt, afterID, limit})
+		start, _ := strconv.Atoi(strings.TrimPrefix(afterID, "e"))
+		return rows[start:min(start+limit, len(rows))], nil
+	}
+}
+
+// TestReadEventsPageByBytes: a page of large rows is read in more than one call, every row comes back once in order, and nothing is logged (gt-ca3dhy).
+func TestReadEventsPageByBytes(t *testing.T) {
+	t.Parallel()
+	var calls []eventsChunkCall
+	reads := 0
+	sizes := func() ([]int64, error) { reads++; return []int64{400, 400, 400, 400, 400, 400}, nil }
+	logf := func(string, ...any) { t.Error("a row within the bound was logged") }
+	got, err := readEventsPageByBytes(sizes, eventsBytesPage(6, &calls), "", "", 1000, logf)
+	if err != nil || fmt.Sprintf("%s", got) != fmt.Sprintf("%s", eventsChunkRows(6)) {
+		t.Fatalf("rows = %s, error %v; want every row of the page", got, err)
+	}
+	if want := []eventsChunkCall{{"", "", 2}, {"2026-10-31 10:00:02", "e2", 2}, {"2026-10-31 10:00:04", "e4", 2}}; !slices.Equal(calls, want) || reads != 1 {
+		t.Errorf("readPage calls = %+v after %d size reads, want %+v after 1", calls, reads, want)
+	}
+}
+
+// TestReadEventsPageByBytesOversizeRow: a row over maxBytes is read alone, returned once and logged once with its bytes and the bound, and the read ends after it (gt-ca3dhy).
+func TestReadEventsPageByBytesOversizeRow(t *testing.T) {
+	t.Parallel()
+	var calls []eventsChunkCall
+	var logged []string
+	logf := func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
+	sizes := func() ([]int64, error) { return []int64{200, 1001, 200}, nil }
+	got, err := readEventsPageByBytes(sizes, eventsBytesPage(3, &calls), "", "", 1000, logf)
+	if err != nil || fmt.Sprintf("%s", got) != fmt.Sprintf("%s", eventsChunkRows(3)) {
+		t.Fatalf("rows = %s, error %v; want every row of the page once", got, err)
+	}
+	if want := []eventsChunkCall{{"", "", 1}, {"2026-10-31 10:00:01", "e1", 1}, {"2026-10-31 10:00:02", "e2", 1}}; !slices.Equal(calls, want) {
+		t.Errorf("readPage calls = %+v, want %+v", calls, want)
+	}
+	if want := []string{"events table: a row of 1001 bytes is over the 1000 byte bound and is read alone"}; !slices.Equal(logged, want) {
+		t.Errorf("logged %q, want %q", logged, want)
+	}
+}
+
+// TestReadEventsPageByBytesSizeError: a failed size read, a negative size or a bound under one byte is refused naming the events table, and no sizes is an empty page; no refusal reads a page (gt-ca3dhy).
+func TestReadEventsPageByBytesSizeError(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("the dolt read timed out")
+	for _, tc := range []struct {
+		name     string
+		sizes    []int64
+		err      error
+		maxBytes int64
+	}{
+		{"a failed size read", nil, boom, 1000},
+		{"a negative size", []int64{200, -1}, nil, 1000},
+		{"a bound under one byte", []int64{200}, nil, 0},
+	} {
+		var calls []eventsChunkCall
+		sizes := func() ([]int64, error) { return tc.sizes, tc.err }
+		_, err := readEventsPageByBytes(sizes, eventsBytesPage(2, &calls), "", "", tc.maxBytes, func(string, ...any) {})
+		if err == nil || (tc.err != nil && !errors.Is(err, tc.err)) || !strings.Contains(err.Error(), "events table") || len(calls) != 0 {
+			t.Errorf("%s: error = %v after %d page reads, want one naming the events table and wrapping %v, with no page read", tc.name, err, len(calls), tc.err)
+		}
+	}
+	var calls []eventsChunkCall
+	got, err := readEventsPageByBytes(func() ([]int64, error) { return nil, nil }, eventsBytesPage(2, &calls), "", "", 1000, func(string, ...any) {})
+	if err != nil || len(got) != 0 || len(calls) != 0 {
+		t.Errorf("no sizes gave %v, error %v and %d page reads; want an empty page and none", got, err, len(calls))
+	}
+}
