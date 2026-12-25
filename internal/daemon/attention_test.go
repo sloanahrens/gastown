@@ -1358,12 +1358,12 @@ func TestAttentionTick_LogsOneLinePerTransitionAndNothingOnNoChange(t *testing.T
 		t.Errorf("log = %q, want nothing on a tick with no change", got)
 	}
 
-	// A cleared item carries the raised item's text verbatim, so the word is
-	// the only thing distinguishing the two lines (gt-t4n5r).
+	// A cleared line labels the item's last held text as the last read, so it
+	// does not read as a fresh failure (gt-t4n5r, gt-vv4v9y).
 	f.logs.Reset()
 	f.src.redMain = gone
 	f.tick(t, now.Add(2*time.Minute))
-	want = "attention: cleared " + line + "\n"
+	want = "attention: cleared red-main:gastown:internal/cmd (last read: red main (gastown): internal/cmd)\n"
 	if got := f.logs.String(); got != want {
 		t.Errorf("log = %q, want %q", got, want)
 	}
