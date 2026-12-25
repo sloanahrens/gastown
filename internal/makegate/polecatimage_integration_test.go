@@ -124,15 +124,17 @@ func newPolecatScratch(t *testing.T, files map[string]string) *polecatScratch {
 }
 
 // newLabelScratch is the checkout the label family runs: the Makefile, a
-// compilable cmd/gt, the seed pins and the floor script the context carries. The
-// context command is stubbed, so the labels it prints come from the stub, and no
-// case reads a live rig or the host's toolchain.
+// compilable cmd/gt, the seed pins, the floor script and the test standard the
+// context carries. The context command is stubbed, so the labels it prints come
+// from the stub, and no case reads a live rig or the host's toolchain.
 func newLabelScratch(t *testing.T) *polecatScratch {
 	return newPolecatScratch(t, map[string]string{
 		"go.mod":                     scratchGoMod,
 		"cmd/gt/main.go":             scratchGTMain,
 		"deploy/polecat/seed-pins":   "fx 92b9e510ac2f9ff8c80b0291f312ac482bf96c38\n",
 		"deploy/polecat/go-floor.sh": "#!/bin/sh\necho 1.21\n",
+
+		"docs/standards/test-engineering.md": "# scratch test standard\n",
 	})
 }
 

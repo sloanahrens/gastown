@@ -141,6 +141,16 @@ func TestContextStopsOnAFailedStep(t *testing.T) {
 		{"go-floor.sh cannot be written", func(w *world, _ *Inputs) {
 			w.onGo = gtBuild(w)
 		}, "cannot write go-floor.sh"},
+		{"the test standard cannot be read", func(w *world, _ *Inputs) {
+			w.failGit = []string{"show " + gastownRev + ":docs/standards/test-engineering.md"}
+		}, "cannot read docs/standards/test-engineering.md"},
+		{"the test standard cannot be written", func(w *world, _ *Inputs) {
+			w.onGo = func(args []string) {
+				if contains(args, "./cmd/gt") {
+					w.makeDirAt("test-engineering.md")
+				}
+			}
+		}, "cannot write test-engineering.md"},
 		{"bd.commit cannot be written", func(w *world, _ *Inputs) {
 			w.onGo = func(args []string) {
 				if contains(args, "./cmd/gt") {

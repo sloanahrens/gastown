@@ -133,6 +133,7 @@ func newWorld(t *testing.T) *world {
 		"deploy/polecat/go-floor.sh": "# the image's Go floor check, as the commit holds it\n",
 		"cmd/gt/main.go":             "package main\n",
 	}
+	w.commits[gastownRev]["docs/standards/test-engineering.md"] = "# the test engineering standard, as the commit holds it\n"
 	w.commits[bdPin] = map[string]string{"go.mod": goMod("github.com/steveyegge/beads", "1.10.0")}
 	w.commits[devopsPin] = map[string]string{"go.mod": goMod("github.com/steveyegge/devops", "1.8.0", "example.invalid/dep v1.0.0")}
 	w.commits[beadsPin] = map[string]string{"go.mod": goMod("github.com/steveyegge/beads", "1.10.0", "example.invalid/dep v1.0.0")}
@@ -432,6 +433,41 @@ func TestContextFromPinsFetchesEverySourceByURL(t *testing.T) {
 			t.Errorf("a dirty tree still ran a build: %v", w.goCalls)
 		}
 	})
+}
+
+// TestBuildStagesTheTestStandard checks the context holds the test engineering
+// standard as the commit at --rev has it. Mutation: stage it from another
+// commit, or drop the write, and this goes red.
+func TestBuildStagesTheTestStandard(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	const text = "# the test standard at this commit\n"
+	w.commits[gastownRev]["docs/standards/test-engineering.md"] = text
+	out := t.TempDir()
+	if _, err := Build(context.Background(), w.inputs(out), w.seams()); err != nil {
+		t.Fatalf("Build: %v\n%s", err, w.dump())
+	}
+	if !w.saw("git " + srcDir + " show " + gastownRev + ":docs/standards/test-engineering.md") {
+		t.Errorf("the standard was not read from the checkout at --rev\n%s", w.dump())
+	}
+	if got, err := os.ReadFile(filepath.Join(out, "test-engineering.md")); err != nil || string(got) != text {
+		t.Errorf("test-engineering.md = %q (%v), want %q", got, err, text)
+	}
+}
+
+// TestPolecatImageCopiesTheTestStandard pins that the image carries the staged
+// standard at /etc/gt/test-engineering.md, readable by the seat user.
+// Mutation: drop the COPY or change its target or mode, and this goes red.
+func TestPolecatImageCopiesTheTestStandard(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "deploy", "polecat", "Dockerfile"))
+	if err != nil {
+		t.Fatalf("read Dockerfile: %v", err)
+	}
+	const want = "COPY --chmod=0644 test-engineering.md /etc/gt/test-engineering.md"
+	if !strings.Contains(string(data), "\n"+want+"\n") {
+		t.Errorf("deploy/polecat/Dockerfile has no %q: the image must carry the standard at /etc/gt/test-engineering.md", want)
+	}
 }
 
 // TestContextHoldsThePayloadTheDockerfileCopies checks the context holds every

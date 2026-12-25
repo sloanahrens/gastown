@@ -227,6 +227,9 @@ COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY go-floor.sh /usr/local/lib/gastown/go-floor.sh
 RUN bash /usr/local/lib/gastown/go-floor.sh check "$GO_FLOOR"
 
+# The test engineering standard (docs/standards/test-engineering.md at the build commit).
+COPY --chmod=0644 test-engineering.md /etc/gt/test-engineering.md
+
 # GNU Make 4.4.1 ahead of /usr/bin/make on PATH (see the make-build stage).
 COPY --from=make-build /usr/local/bin/make /usr/local/bin/make
 # The same binary as /usr/bin/make too, so a restricted PATH never finds Ubuntu's
