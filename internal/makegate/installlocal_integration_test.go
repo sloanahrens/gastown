@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	// The installer's packages run in the make child; this import keys the cache on them.
+	_ "github.com/steveyegge/gastown/internal/binaryinstall"
 )
 
 // runInstallLocal runs make install-local under a throwaway HOME, with a stale
@@ -20,6 +22,13 @@ import (
 // names a directory never created, so the installer signs ad hoc (gt-ykots).
 func runInstallLocal(t *testing.T, stale, installDir string) (home, out string) {
 	t.Helper()
+	root := repoRoot(t)
+	// make reads these in the child, which the test cache cannot see; reading
+	// them here declares them as inputs.
+	makefileText(t, root)
+	if _, err := os.ReadFile(filepath.Join(root, "cmd", "install-binary", "main.go")); err != nil {
+		t.Fatalf("read cmd/install-binary/main.go: %v", err)
+	}
 	base := t.TempDir()
 	// The installer leaves the binary OS-immutable (gt-vya0s), which blocks the
 	// TempDir removal. Cleanups run last in, first out, so this runs first. The
@@ -43,13 +52,17 @@ func runInstallLocal(t *testing.T, stale, installDir string) (home, out string) 
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), makeTestTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "make", "-C", repoRoot(t), "--no-print-directory",
+	// The build and module caches are HOME-relative by default, so go env names them.
+	caches, err := exec.Command("go", "env", "GOCACHE", "GOMODCACHE").Output()
+	dirs := strings.Split(strings.TrimSpace(string(caches)), "\n")
+	if err != nil || len(dirs) != 2 {
+		t.Fatalf("go env GOCACHE GOMODCACHE: err %v, %d lines", err, len(dirs))
+	}
+	cmd := exec.CommandContext(ctx, "make", "-C", root, "--no-print-directory",
 		"-o", "check-up-to-date", "-o", "check-forward-only", "-o", "build",
 		"install-local", "INSTALL_DIR="+filepath.Join(home, installDir), "BUILD_DIR="+build)
-	cmd.Env = append(os.Environ(),
-		"HOME="+home,
-		"INSTALL_GT_SIGN_DIR="+filepath.Join(home, "no-signing-material"),
-	)
+	cmd.Env = installLocalEnv(os.Getenv("PATH"), dirs[0], dirs[1], home,
+		filepath.Join(home, "no-signing-material"))
 	raw, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("make install-local: %v\n%s", err, raw)
