@@ -193,6 +193,10 @@ func TestCommandMapsEachReplayableEventToItsBdCall(t *testing.T) {
 			ev:   api.Event{Seq: 20, Op: "updated", IssueID: "gt-1", Comment: str("promoted to persistent")},
 			want: []string{"update", "gt-1", "--persistent", "--force", "--actor=tracker-replay"},
 		},
+		"issue type updated": {
+			ev:   api.Event{Seq: 21, Op: "updated", IssueID: "gt-1", NewValue: str("bug"), Comment: str("issue_type")},
+			want: []string{"update", "gt-1", "--type=bug", "--force", "--actor=tracker-replay"},
+		},
 	}
 	for name, tc := range cases {
 		prefix := tc.prefix
@@ -231,6 +235,10 @@ func TestCommandRefusesWhatTheFeedCannotReplayAndNamesKindAndSeq(t *testing.T) {
 		"notes update has no new value": {
 			ev:   api.Event{Seq: 63, Op: "updated", IssueID: "gt-1", Comment: str("notes")},
 			kind: "updated/notes",
+		},
+		"issue type update has no new value": {
+			ev:   api.Event{Seq: 66, Op: "updated", IssueID: "gt-1", Comment: str("issue_type")},
+			kind: "updated/issue_type",
 		},
 		"deferral update carries no replayable value": {
 			ev:   api.Event{Seq: 64, Op: "updated", IssueID: "gt-1", Comment: str("defer_until")},

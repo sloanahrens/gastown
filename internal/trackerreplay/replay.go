@@ -341,6 +341,8 @@ func updated(ev api.Event, id string) ([]string, error) {
 			return nil, unreplayable(ev, kind, fmt.Sprintf("priority %q is not 0-4", val))
 		}
 		return []string{"update", id, "--priority=" + strconv.Itoa(n)}, nil
+	case "issue_type":
+		return []string{"update", id, "--type=" + val}, nil
 	default:
 		return nil, unreplayable(ev, kind, "the feed carries no new value for this field")
 	}
