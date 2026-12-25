@@ -1,7 +1,6 @@
 package scorecard
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -9,7 +8,6 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
-	"github.com/steveyegge/gastown/internal/jev/submission"
 )
 
 // batchBeads serves beads from a map and counts the calls made to it, one at a
@@ -84,48 +82,6 @@ func TestShowAllBatchesDedupesAndFallsBack(t *testing.T) {
 	failing := &batchBeads{issues: issues, batchErr: errors.New("bd down")}
 	if got, err := showAll(failing, ids); len(got) != 0 || err == nil || !strings.Contains(err.Error(), "bd down") {
 		t.Errorf("a failed batch gave %d beads and error %v, want none and the batch error", len(got), err)
-	}
-}
-
-// batchNotes serves notes through the rig-wide batch read and counts its calls.
-type batchNotes struct {
-	fakeLandingNotes
-	batches int
-	issues  map[string]*beads.Issue
-}
-
-func (b *batchNotes) ShowAll(_ string, ids []string) (map[string]*beads.Issue, error) {
-	b.batches++
-	out := map[string]*beads.Issue{}
-	for _, id := range ids {
-		if issue, ok := b.issues[id]; ok {
-			out[id] = issue
-		}
-	}
-	return out, nil
-}
-
-func TestSubmissionPrefetchFillsTheNotesCache(t *testing.T) {
-	t.Parallel()
-	notes := &batchNotes{issues: map[string]*beads.Issue{
-		"gt-s1": {ID: "gt-s1", Notes: "n1"},
-		"gt-s2": {ID: "gt-s2", Notes: "n2"},
-	}}
-	notes.byBead = map[string]string{"gt-s3": "n3"}
-	a := &submissionAdapter{notes: notes}
-	a.Prefetch(context.Background(), []Item{{ID: "gt-s1"}, {ID: "gt-s2"}, {ID: "gt-s1"}, {ID: "gt-s3"}})
-
-	for bead, want := range map[string]string{"gt-s1": "n1", "gt-s2": "n2", "gt-s3": "n3"} {
-		got, err := a.notesFor(bead)
-		if err != nil || got != want {
-			t.Errorf("notesFor(%s) = %q, %v; want %q", bead, got, err, want)
-		}
-	}
-	if notes.batches != 1 {
-		t.Errorf("batch reads = %d, want 1", notes.batches)
-	}
-	if len(notes.reads) != 1 || notes.reads[0] != submission.RigName+"/gt-s3" {
-		t.Errorf("one-at-a-time reads = %v, want only the bead the batch lacked", notes.reads)
 	}
 }
 

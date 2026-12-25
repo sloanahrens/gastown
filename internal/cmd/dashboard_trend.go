@@ -328,9 +328,8 @@ const recentTitleRows = 10
 const recentExtraTitleLookups = 5
 
 // submissionNameRows bounds the first-sight records one page read keeps: the
-// newest few hundred submissions. The log is trimmed by the submission battery
-// (internal/jev/submission) to a window of its own, so this bound only bites
-// after a burst of submissions, and the rows past it draw a dash rather than
+// newest few hundred submissions. The log is append-only, so a long-lived town
+// can hold more than this bound, and the rows past it draw a dash rather than
 // costing a read each.
 const submissionNameRows = 500
 

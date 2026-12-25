@@ -38,8 +38,8 @@ type Item struct {
 	Time    time.Time
 	Model   string
 	Answers map[QuestionID]Answer
-	// Refs holds the adapter's own values from the line — the submission adapter
-	// keeps the submitted time and head of each line — and the scorecard never reads them.
+	// Refs holds the adapter's own values from the line, which its Parse sets
+	// for its labeler and the dataset to read; the scorecard never reads them.
 	Refs map[string]string
 	// Context is a value per question to tally beside that question's block,
 	// such as the agent a seat ran on. It is printed, never scored or labeled,

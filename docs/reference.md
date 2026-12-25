@@ -1164,7 +1164,6 @@ The writers that fetch, and the checkout each one fetches in:
 - `gt crew` and `gt crew fresh` fetch `origin main` in the crew clone they work
   in, and `gt mol status` fetches for its divergence warning in the caller's
   current directory.
-- The bare clone under `.runtime/jev/repos/` serves the submission battery.
 
 A new fetch caller belongs in this list.
 
@@ -1823,83 +1822,6 @@ without parsing the table.
 
 The rules are pure functions in `internal/jev/health`, one unit test per status; `gt jev health --help` lists the statuses.
 
-### Submission battery (`jev_submission`)
-
-The submission battery asks Jev about each gastown work bead submitted for landing.
-The pass reads the first-sight records the landing worker wrote (see below), past
-the cursor by seen time, and each waiting bead with a READY TO LAND block that no
-record names at its head. The records are what keep a fast landing in the log:
-the landing worker removes the label and prunes the branch when it lands the
-bead. It asks eight questions in one call and appends one line per submission to
-`.runtime/jev/submission.jsonl`. The
-pass is advisory and log-only: it adds no bead comment, no attention item and
-nothing under `.runtime/landings`, and it never holds up a landing.
-
-The log line is `{ts, bead, branch, head, target, submitted, agent, answers,
-question_version, model}`. `answers` maps each question id to its answer:
-`tests_cover_change`, `beyond_goal`, `commits_match_change`,
-`touches_town_machinery`, `will_pass_review`, `claims_verified` and
-`verification_applies` each hold a `noul` probability, and `risk` holds a `score`
-from 0 to 3 (the levels are in `internal/jev/submission/questions.go`) with its
-`confidence`. Lines at
-`question_version` 3 do not carry `will_pass_review`: the battery stopped asking
-it at version 3 and asks it on every submission again from version 4. Lines at
-`question_version` 2 or lower also carry `boxes_credible` and `outcome`, a
-`choice` over `complete`, `partial`, `blocked` and `unclear` with its
-`probabilities` and `positive` (`complete`); the battery stopped asking those at
-version 3. `question_version` is `submission.Version` and changes whenever a
-question or a rubric level does;
-`model` is the model ID the API returned. `agent` is the bead's `agent:` label,
-else its `agent=` attached var. The log holds ids, times, numbers and answers,
-never prompt, title or diff text.
-
-The state Jev reads is the bead's title, its `## Goal`, `## Acceptance` and MR
-notes. The sections are each cut to 1500 runes. The MR notes are the bead's
-notes from its last READY TO LAND block on, cut to 4000 runes, so an earlier
-attempt's rejection stays out. The state also carries the commit subjects on
-`target..head` (at most 20) and the changed paths from `git diff --numstat
-target..head` with added and removed counts (at most 80 files). Each value is
-JSON-quoted. No diff
-content is sent.
-
-A submission whose record holds its commits is asked from them, and the pass
-never touches the clone for it. Any other submission, a record with no subjects
-or a waiting bead with no record, reads its commits and stat from a bare clone
-the pass owns at `.runtime/jev/repos/gastown.git`. The pass creates the clone
-from the rig registry's `git_url` the first time it needs one and fetches
-`refs/heads/*` into it before each such read. The pass never runs git in the
-rig's own checkout or any town worktree. A fetch that fails stops the
-pass and leaves the cursor unmoved.
-
-The first pass sets the cursor to its own time and asks nothing. A submission
-the clone cannot read, or that Jev returns an unusable response for, is skipped
-with no line and counted as skipped; any other failure stops the pass, leaves
-the cursor, and is retried next pass.
-
-A submission the log already holds a line for, at the current `question_version`,
-is passed over before the daily cap is checked and counted as Repeated, not
-Skipped: nothing is asked and no spend is charged. The key is the bead and its
-head, so a submission listed under two seen times is asked once. A repeat reaches
-a pass when the waiting bead is asked before the landing worker writes its
-first-sight record, and a later pass lists that record too (gt-v419b). The pass
-prints the count in the daemon log line.
-
-The landing worker writes `.runtime/jev/submissions-seen.jsonl`, one line per
-submission the first time it sees a bead's READY TO LAND block at a head:
-one `land.SubmissionRecord` as JSON.
-`subjects` (at most 20, newest first) and `numstat` (at most 80 lines) are read
-from the rig's own clone, `.repo.git`, which the polecat worktrees share, so the
-write makes no fetch and no network call. A clone that lacks the commits writes
-the line with no subjects and logs the read error, and the battery reads its own
-clone for it. A stat that cannot be read drops the subjects too, so a line holds
-both or neither. The write
-happens before the worker lands the bead, so a landing that prunes the branch
-still leaves the submission for the battery to ask about. A write that fails is
-logged once per run of failures and never holds up a landing. The file is
-append-only, 0600 in a 0700 directory. The first run after the log is added
-starts it empty, so waiting beads with no record are asked from the label until
-records appear.
-
 ### Scorecard (`gt jev scorecard`)
 
 `gt jev scorecard --battery <name>` scores a battery's log against the labels
@@ -1963,59 +1885,6 @@ test-only `fixture` battery reads `.runtime/jev/fixture.jsonl` with labels from
 `fixture-labels.json`, and exists so tests can drive the command end to end. No
 live battery reads it.
 
-The `submission` battery reads `.runtime/jev/submission.jsonl`, the submission
-battery's log. Each line is joined to the om review that judged it: the first
-row in `.runtime/landings/reviews.jsonl` for the same bead, at or after the
-logged `submitted` time and before the bead's next submission. An `approve` row
-sets `will_pass_review` true (`submission:om-approve`), a `request_changes` row
-sets it false (`submission:om-request-changes`), and a line with no row, or a
-row with any other verdict, is unlabeled.
-
-When the joined row is the first attempt, its own findings set `tests_cover_change`
-by the class the lessons table gives each (`omlessons.Classify`, the table
-`gt land om-lessons` counts by). A finding in the `no-red-when-removed` class — a
-test the change added that still passes with the fix removed — sets it true
-(`submission:tests-cover-class`). So does a finding whose title or claim holds a
-`testBypassPhrases` entry (`bypass the real`, `bypasses the production`, and so on),
-a test that bypasses the real path; the class table has no row for that wording.
-A row whose findings are of neither sets it false. A row that carries no finding
-text, or a later attempt's row, labels nothing: an approval, or a line written
-before the review log kept finding text, carries no finding to read.
-
-The joined row's attempt names a `MERGE REJECTION` block in the bead's notes,
-and that block's findings set two more labels, by their titles, matched
-case-insensitively at a word start and through its inflection (`no test` matches
-`no testing` and `no tests`, but not the `no test` inside `piano test`):
-
-- a title that holds a missing-test phrase sets `tests_cover_change` false, after
-  the class rule, so it wins over a class label;
-- a title that holds a scope-beyond-the-bead phrase sets `beyond_goal` true.
-
-The phrase lists are `missingTestPhrases`, `beyondGoalPhrases` and
-`testBypassPhrases` in `internal/jev/scorecard/submission.go`, and nowhere else. A question neither the
-class rule nor a title names stays unlabeled on that line. A `request_changes`
-row whose attempt has no block in the notes adds `submission:no-rejection-block`
-to the line's rule, so a review whose findings could not be read differs from one
-that had none. The bead's notes are read once per report, however many
-submissions it has.
-
-That block's kind also sets labels. A `gate` refusal sets `boxes_credible` false
-(`submission:gate-rejected`). A `review` refusal whose findings include a major
-or critical sets `claims_verified` false (`submission:om-major`). A `conflict`
-refusal sets none of the four new questions.
-
-An approval the first attempt landed sets `claims_verified`, `boxes_credible`
-and `outcome` true (`submission:first-try-landing`). That needs four things:
-the joined row's verdict is `approve`, the row is the first attempt, the bead's
-`LANDING RECORD` names the submission's head, and no rejection block sits on
-that attempt. The outcome
-label is true for `complete`, the choice's positive option. A line that
-matches none of these leaves the four questions unlabeled.
-
-A line's `rule` names every rule that set a label, space-separated. The report's
-context counts the reviews that labeled submissions and the findings those
-reviews carried.
-
 ### Scorecard cache and its daemon patrol (`jev_scorecard`)
 
 `gt jev scorecard --refresh` scores every registered battery over the last 7
@@ -2037,7 +1906,7 @@ cache fresh. It is off unless `daemon.json` enables it:
 ```json
 {"patrols": {"jev_scorecard": {
   "enabled": true, "hour": "04:30", "interval": "24h",
-  "batteries": ["progress", "submission"]}}}
+  "batteries": ["progress"]}}}
 ```
 
 `hour` is the local time of day the refresh runs, default `04:30`. `interval`
