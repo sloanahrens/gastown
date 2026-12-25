@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -195,10 +196,12 @@ type createEvent struct {
 
 // createEvents returns the events a create of issue id with p appends, in
 // order: "created" with the title, then an updated comment "description",
-// "acceptance_criteria", "issue_type" (not "task" or empty) and "assignee", each
-// only when set, then a dependency_added "parent-child" when a parent is given,
-// then one label_added per distinct non-empty label. It reads no database; each
-// new value is the whole value, for gt tracker replay.
+// "acceptance_criteria", "priority" (0 included, with no old value, so a
+// rollback replay keeps a P0 or P1 rather than bd's default), "issue_type" (not
+// "task" or empty) and "assignee", each only when set, then a dependency_added
+// "parent-child" when a parent is given, then one label_added per distinct
+// non-empty label. It reads no database; each new value is the whole value, for
+// gt tracker replay.
 func createEvents(p api.CreateParams, id string) []createEvent {
 	title := p.Title
 	events := []createEvent{{op: "created", issueID: id, newValue: &title}}
@@ -210,6 +213,8 @@ func createEvents(p api.CreateParams, id string) []createEvent {
 		acc, field := p.Acceptance, "acceptance_criteria"
 		events = append(events, createEvent{op: "updated", issueID: id, newValue: &acc, comment: &field})
 	}
+	priority, field := strconv.Itoa(p.Priority), "priority"
+	events = append(events, createEvent{op: "updated", issueID: id, newValue: &priority, comment: &field})
 	if p.Type != "" && p.Type != "task" {
 		typ, field := p.Type, "issue_type"
 		events = append(events, createEvent{op: "updated", issueID: id, newValue: &typ, comment: &field})
