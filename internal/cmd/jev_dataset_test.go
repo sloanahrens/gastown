@@ -496,10 +496,10 @@ func TestEnabledJevBatteriesFollowsThePatrolConfig(t *testing.T) {
 		t.Errorf("enabledJevBatteries(nil) = %v, want none: every jev patrol is opt-in", got)
 	}
 	cfg := &daemon.DaemonPatrolConfig{Patrols: &daemon.PatrolsConfig{
-		JevConflict: &daemon.JevConflictConfig{Enabled: true},
+		JevProgress: &daemon.JevProgressConfig{Enabled: true},
 	}}
 	got := enabledJevBatteries(cfg)
-	want := []string{"conflict"}
+	want := []string{"progress"}
 	if !slices.Equal(got, want) {
 		t.Errorf("enabledJevBatteries = %v, want %v", got, want)
 	}
@@ -565,7 +565,7 @@ func TestJevDatasetAllExitsWithTheFailuresItNamed(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	cfg := &daemon.DaemonPatrolConfig{Patrols: &daemon.PatrolsConfig{
-		JevConflict: &daemon.JevConflictConfig{Enabled: true},
+		JevProgress: &daemon.JevProgressConfig{Enabled: true},
 	}}
 	if err := daemon.SavePatrolConfig(town, cfg); err != nil {
 		t.Fatal(err)
@@ -573,8 +573,8 @@ func TestJevDatasetAllExitsWithTheFailuresItNamed(t *testing.T) {
 	d := jevDatasetDeps{findTownRoot: func() (string, error) { return town, nil }}
 	var out bytes.Buffer
 	err := runJevDatasetAll(context.Background(), &out, d, jevDatasetFlags{all: true}, time.Now())
-	if err == nil || !strings.Contains(err.Error(), "conflict") || !strings.Contains(err.Error(), "log is missing") {
-		t.Errorf("runJevDatasetAll = %v, want the conflict battery's missing log named", err)
+	if err == nil || !strings.Contains(err.Error(), "progress") || !strings.Contains(err.Error(), "log is missing") {
+		t.Errorf("runJevDatasetAll = %v, want the progress battery's missing log named", err)
 	}
 	if !strings.Contains(out.String(), "wrote 0 dataset(s)") {
 		t.Errorf("output %q does not print the receipt", out.String())
