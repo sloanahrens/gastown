@@ -223,6 +223,24 @@ func TestWaitingRunDeployGroupQueue(t *testing.T) {
 		{"deploy queued behind a gate run started 15 minutes ago", []string{deployQueued},
 			`{"workflow_runs":[{"id":37913,"status":"running","workflow_id":"gate.yml","started":"2026-10-05T11:45:00Z"}]}`,
 			true, 37937, "2026-10-05T11:50:00Z"},
+		{"deploy queued behind a waiting health run started 15 minutes ago", []string{deployQueued},
+			`{"workflow_runs":[{"id":38911,"status":"waiting","workflow_id":"health.yml","started":"2026-10-05T11:45:00Z"}]}`,
+			false, 0, ""},
+		{"deploy queued behind a blocked health run started 15 minutes ago", []string{deployQueued},
+			`{"workflow_runs":[{"id":38911,"status":"blocked","workflow_id":"health.yml","started":"2026-10-05T11:45:00Z"}]}`,
+			false, 0, ""},
+		{"deploy queued behind a waiting health run started 30 minutes ago", []string{deployQueued},
+			`{"workflow_runs":[{"id":38911,"status":"waiting","workflow_id":"health.yml","started":"2026-10-05T11:30:00Z"}]}`,
+			true, 37937, "2026-10-05T11:50:00Z"},
+		{"deploy queued behind a blocked health run started 45 minutes ago", []string{deployQueued},
+			`{"workflow_runs":[{"id":38911,"status":"blocked","workflow_id":"health.yml","started":"2026-10-05T11:15:00Z"}]}`,
+			true, 37937, "2026-10-05T11:50:00Z"},
+		{"deploy queued behind a waiting gate run started 15 minutes ago", []string{deployQueued},
+			`{"workflow_runs":[{"id":37913,"status":"waiting","workflow_id":"gate.yml","started":"2026-10-05T11:45:00Z"}]}`,
+			true, 37937, "2026-10-05T11:50:00Z"},
+		{"deploy queued behind a blocked deploy run with no start time", []string{deployQueued},
+			`{"workflow_runs":[{"id":37913,"status":"blocked","workflow_id":"deploy.yml","created":"2026-10-05T11:55:00Z","started":"0001-01-01T00:00:00Z"}]}`,
+			true, 37937, "2026-10-05T11:50:00Z"},
 		{"deploy queued after a cancelled deploy run stopped later than it was created", []string{deployQueued},
 			`{"workflow_runs":[{"id":37912,"status":"cancelled","workflow_id":"deploy.yml","stopped":"2026-10-05T11:58:00Z"}]}`,
 			true, 37937, "2026-10-05T11:58:00Z"},
@@ -358,6 +376,18 @@ func TestWaitingRunFullInFlightPageIsAnError(t *testing.T) {
 	h := &queueClient{queued: runList(deployQueued), running: runList(pageOf(holdRunPage, RunStatusRunning, "gate.yml")...)}
 	_, err := newTestClient(t, h).WaitingRun(deployQueueCtx(), "gastown", "gastown")
 	require.Error(t, err)
+}
+
+// TestWaitingRunFullWaitingPageIsAnError: a full page of waiting or blocked runs
+// may hold a started deploy run past it, so WaitingRun refuses it rather than
+// read a shorter list (gt-yr2hvw).
+func TestWaitingRunFullWaitingPageIsAnError(t *testing.T) {
+	t.Parallel()
+	queued := append([]string{deployQueued}, pageOf(waitRunPage-1, RunStatusWaiting, "gate.yml")...)
+	h := &queueClient{queued: runList(queued...)}
+	_, err := newTestClient(t, h).WaitingRun(deployQueueCtx(), "gastown", "gastown")
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "fill the page")
 }
 
 // TestWaitingRunFullFinishedPageIsNotAnError: the group runs one run at a time, so
