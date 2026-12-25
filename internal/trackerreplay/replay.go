@@ -194,6 +194,11 @@ func isWispID(id, prefix string) bool {
 // prefix is prefix. Every replayable event is one bd call; an event the feed
 // cannot replay is an *UnreplayableError.
 //
+// Every update ends with --force and --actor=tracker-replay: a replay runs as
+// the caller (town/crew/<name>), and the gateway's held-edit check and bd's
+// hooked-seat guard both refuse a crew actor's edit of a held bead, while a
+// name without "/crew/" passes them (gt-ia808y).
+//
 // The feed carries an issue's title at creation, not its type, priority or
 // description, so a creation replays with bd's defaults for those: Result.Defaulted
 // counts them and the command says so, so the fill-in is never silent. A
@@ -204,6 +209,19 @@ func isWispID(id, prefix string) bool {
 // (defer_until, and the rows written before the store recorded values) is
 // refused rather than filled in with the old one.
 func Command(ev api.Event, prefix string) ([]string, error) {
+	argv, err := command(ev, prefix)
+	if err != nil {
+		return nil, err
+	}
+	if argv[0] == "update" {
+		argv = append(argv, "--force", "--actor=tracker-replay")
+	}
+	return argv, nil
+}
+
+// command builds the bd arguments for ev before Command appends the update
+// guard flags in one place.
+func command(ev api.Event, prefix string) ([]string, error) {
 	id, err := operand(ev, ev.IssueID, "issue id")
 	if err != nil {
 		return nil, err
@@ -294,7 +312,13 @@ func updated(ev api.Event, id string) ([]string, error) {
 	case "description":
 		return textUpdate(ev, field, id, "--description=", ev.NewValue)
 	case "acceptance_criteria":
-		return textUpdate(ev, field, id, "--acceptance=", ev.NewValue)
+		argv, err := textUpdate(ev, field, id, "--acceptance=", ev.NewValue)
+		if err != nil {
+			return nil, err
+		}
+		// bd refuses a replacement that unticks a box without --untick; the
+		// tracker's value is the one to reproduce.
+		return append(argv, "--untick"), nil
 	case "notes":
 		// The event is the line the store appended, so replaying it appends
 		// the same line rather than replacing the whole field.
