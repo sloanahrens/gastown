@@ -238,6 +238,146 @@ func TestExportBackupOmitsAFileOverTheBound(t *testing.T) {
 	}
 }
 
+// ledgerTown is a town whose settings holds one file, rel, with content and no other.
+func ledgerTown(t *testing.T, rel, content string) string {
+	t.Helper()
+	town := t.TempDir()
+	writeRegistry(t, town)
+	writeStateFile(t, town, rel, content, 0o644)
+	return town
+}
+
+// archiveFile returns the bytes the archive holds for name, and whether it holds one.
+func archiveFile(t *testing.T, data []byte, name string) (string, bool) {
+	t.Helper()
+	for _, e := range readArchive(t, data) {
+		if e.hdr.Name == name {
+			return string(e.data), true
+		}
+	}
+	return "", false
+}
+
+// TestExportBackupKeepsTheCleanLinesOfAFlaggedJSONL: a flagged .jsonl file is written
+// without its flagged line, keeping the clean lines. The file is listed with the lines
+// left out and counts in Files and Bytes, not in Skipped[SkipSecret].
+func TestExportBackupKeepsTheCleanLinesOfAFlaggedJSONL(t *testing.T) {
+	t.Parallel()
+	clean1 := `{"theme":"dark"}` + "\n"
+	clean2 := `{"theme":"light"}` + "\n"
+	token := `{"note":"` + omittedToken + `"}` + "\n"
+	town := ledgerTown(t, "settings/ledger.jsonl", clean1+token+clean2)
+
+	var stream bytes.Buffer
+	sum, err := Export(&stream, town, omittedManifest(t), ExportOptions{Backup: true})
+	if err != nil {
+		t.Fatalf("Export: %v", err)
+	}
+	want := clean1 + clean2
+	if got, ok := archiveFile(t, stream.Bytes(), "settings/ledger.jsonl"); !ok || got != want {
+		t.Errorf("archived ledger.jsonl = %q (present %v), want %q", got, ok, want)
+	}
+	if bytes.Contains(stream.Bytes(), []byte(omittedToken)) {
+		t.Error("the archive holds the credential")
+	}
+	if !slices.Equal(sum.Omitted, []string{"settings/ledger.jsonl"}) || sum.OmittedWhy["settings/ledger.jsonl"] != "value:shape; 1 of 3 lines left out" {
+		t.Errorf("Omitted = %v, OmittedWhy = %q; want the file listed with 1 of 3 lines left out", sum.Omitted, sum.OmittedWhy["settings/ledger.jsonl"])
+	}
+	if sum.Skipped[SkipSecret] != 0 || sum.Files != 1 || sum.Bytes != int64(len(want)) {
+		t.Errorf("Skipped[SkipSecret] = %d, Files = %d, Bytes = %d; want 0, 1, %d", sum.Skipped[SkipSecret], sum.Files, sum.Bytes, len(want))
+	}
+}
+
+// TestExportBackupDropsALineWithATokenKey: a token-shaped object key is found only when
+// the line is scanned as text, so the line is left out. The file is flagged by its
+// value line, so it is judged line by line.
+func TestExportBackupDropsALineWithATokenKey(t *testing.T) {
+	t.Parallel()
+	clean := `{"theme":"dark"}` + "\n"
+	keyLine := `{"` + omittedToken + `":"x"}` + "\n"
+	valueLine := `{"note":"` + omittedToken + `"}` + "\n"
+	town := ledgerTown(t, "settings/ledger.jsonl", clean+keyLine+valueLine)
+
+	var stream bytes.Buffer
+	if _, err := Export(&stream, town, omittedManifest(t), ExportOptions{Backup: true}); err != nil {
+		t.Fatalf("Export: %v", err)
+	}
+	if got, ok := archiveFile(t, stream.Bytes(), "settings/ledger.jsonl"); !ok || got != clean {
+		t.Errorf("archived ledger.jsonl = %q (present %v), want %q", got, ok, clean)
+	}
+	if bytes.Contains(stream.Bytes(), []byte(omittedToken)) {
+		t.Error("the archive holds the token key")
+	}
+}
+
+// TestExportBackupOmitsAJSONLWithNoCleanLine: a .jsonl file whose every line is flagged
+// is omitted whole, as before the marker, with the whole file's reason.
+func TestExportBackupOmitsAJSONLWithNoCleanLine(t *testing.T) {
+	t.Parallel()
+	token := `{"note":"` + omittedToken + `"}` + "\n"
+	town := ledgerTown(t, "settings/ledger.jsonl", token+token)
+
+	var stream bytes.Buffer
+	sum, err := Export(&stream, town, omittedManifest(t), ExportOptions{Backup: true})
+	if err != nil {
+		t.Fatalf("Export: %v", err)
+	}
+	if _, ok := archiveFile(t, stream.Bytes(), "settings/ledger.jsonl"); ok {
+		t.Error("the archive holds a .jsonl file whose every line is flagged")
+	}
+	if !slices.Equal(sum.Omitted, []string{"settings/ledger.jsonl"}) || sum.OmittedWhy["settings/ledger.jsonl"] != "value:shape" || sum.Skipped[SkipSecret] != 1 {
+		t.Errorf("Omitted = %v, OmittedWhy = %q, SkipSecret = %d; want the file omitted whole", sum.Omitted, sum.OmittedWhy["settings/ledger.jsonl"], sum.Skipped[SkipSecret])
+	}
+}
+
+// TestExportBackupOmitsAJSONLWhoseKeptLinesFailTogether: each line passes alone, and
+// the two lines together hold a block scalar's credential, so the file is omitted whole.
+func TestExportBackupOmitsAJSONLWhoseKeptLinesFailTogether(t *testing.T) {
+	t.Parallel()
+	town := ledgerTown(t, "settings/ledger.jsonl", "password: |\n  hunter2\n")
+
+	var stream bytes.Buffer
+	sum, err := Export(&stream, town, omittedManifest(t), ExportOptions{Backup: true})
+	if err != nil {
+		t.Fatalf("Export: %v", err)
+	}
+	if _, ok := archiveFile(t, stream.Bytes(), "settings/ledger.jsonl"); ok {
+		t.Error("the archive holds a .jsonl file whose kept lines fail together")
+	}
+	if !slices.Equal(sum.Omitted, []string{"settings/ledger.jsonl"}) || sum.OmittedWhy["settings/ledger.jsonl"] != "yaml:password" {
+		t.Errorf("Omitted = %v, OmittedWhy = %q; want the file omitted whole for yaml:password", sum.Omitted, sum.OmittedWhy["settings/ledger.jsonl"])
+	}
+}
+
+// TestExportBackupOmitsAFlaggedFileWholeWhenItIsNotALineFile: a flagged file whose name
+// does not end .jsonl, or whose content is gzip, is omitted whole, not split.
+func TestExportBackupOmitsAFlaggedFileWholeWhenItIsNotALineFile(t *testing.T) {
+	t.Parallel()
+	clean := `{"theme":"dark"}` + "\n"
+	token := `{"note":"` + omittedToken + `"}` + "\n"
+	for _, c := range []struct{ rel, content string }{
+		{"settings/ledger.json", clean + token + clean},
+		{"settings/packed.jsonl", string(gzipBytes(t, []byte(clean+token+clean)))},
+	} {
+		t.Run(c.rel, func(t *testing.T) {
+			t.Parallel()
+			town := ledgerTown(t, c.rel, c.content)
+
+			var stream bytes.Buffer
+			sum, err := Export(&stream, town, omittedManifest(t), ExportOptions{Backup: true})
+			if err != nil {
+				t.Fatalf("Export: %v", err)
+			}
+			if _, ok := archiveFile(t, stream.Bytes(), c.rel); ok {
+				t.Errorf("the archive holds %s, which is flagged and not split", c.rel)
+			}
+			if !slices.Equal(sum.Omitted, []string{c.rel}) || sum.OmittedWhy[c.rel] != "value:shape" {
+				t.Errorf("Omitted = %v, OmittedWhy = %q; want %s omitted whole for value:shape", sum.Omitted, sum.OmittedWhy[c.rel], c.rel)
+			}
+		})
+	}
+}
+
 // TestExportBackupOmittedWhyNamesTheRule: an omitted file's OmittedWhy entry is
 // exactly its rules (at most three) or the gzip failure that flagged it, so an exact
 // match also shows that no value reached the reason; a clean file has no entry.
