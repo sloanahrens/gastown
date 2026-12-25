@@ -813,6 +813,59 @@ func TestAttentionCollector_ReviewRejectedReadFailure(t *testing.T) {
 	}
 }
 
+// TestHeldRejectionBeads: an unlisted bead is read once, and listed, other-kind or other-rig items are not read (gt-e2xtd5).
+func TestHeldRejectionBeads(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
+	prevItems := []attention.Item{
+		{Key: "review-rejected:gt-listed:1", Kind: attention.KindReviewRejected, Rig: attentionRig, Bead: "gt-listed"},
+		{Key: "review-rejected:gt-held:1", Kind: attention.KindReviewRejected, Rig: attentionRig, Bead: "gt-held"},
+		{Key: "review-rejected:gt-held:2", Kind: attention.KindReviewRejected, Rig: attentionRig, Bead: "gt-held"},
+		{Key: "review-rejected:gt-gone:1", Kind: attention.KindReviewRejected, Rig: attentionRig, Bead: "gt-gone"},
+		{Key: "review-rejected:gt-nil:1", Kind: attention.KindReviewRejected, Rig: attentionRig, Bead: "gt-nil"},
+		{Key: "rework:gt-kind:2", Kind: attention.KindRejectedTwice, Rig: attentionRig, Bead: "gt-kind"},
+		{Key: "review-rejected:gt-other:1", Kind: attention.KindReviewRejected, Rig: "otherrig", Bead: "gt-other"},
+	}
+	t.Run("returns each held bead once and reads nothing else", func(t *testing.T) {
+		t.Parallel()
+		f := newAttentionFixture(t, now)
+		f.src.prev = attention.State{Updated: now, Items: prevItems}
+		var reads []string
+		f.src.holdBead = func(_ context.Context, rig, id string) (*beads.Issue, error) {
+			reads = append(reads, rig+"/"+id)
+			switch id {
+			case "gt-held":
+				return &beads.Issue{ID: id, Status: "closed"}, nil
+			case "gt-gone":
+				return nil, fmt.Errorf("bd show: %w", beads.ErrNotFound)
+			}
+			return nil, nil
+		}
+		got, err := f.src.heldRejectionBeads(context.Background(), attentionRig, []*beads.Issue{{ID: "gt-listed"}, nil})
+		if err != nil {
+			t.Fatalf("heldRejectionBeads: %v", err)
+		}
+		if len(got) != 1 || got[0].ID != "gt-held" {
+			t.Errorf("beads = %+v, want only gt-held, whatever its status", got)
+		}
+		if read := strings.Join(reads, " "); read != "gastown/gt-held gastown/gt-gone gastown/gt-nil" {
+			t.Errorf("reads = %q, want gt-held once, then gt-gone and gt-nil", read)
+		}
+	})
+
+	t.Run("another read error is returned naming the rig and the bead", func(t *testing.T) {
+		t.Parallel()
+		f := newAttentionFixture(t, now)
+		f.src.prev = attention.State{Updated: now, Items: prevItems}
+		errRead := errors.New("bd show: timeout")
+		f.src.holdBead = func(context.Context, string, string) (*beads.Issue, error) { return nil, errRead }
+		_, err := f.src.heldRejectionBeads(context.Background(), attentionRig, []*beads.Issue{{ID: "gt-listed"}, nil})
+		if !errors.Is(err, errRead) || !strings.Contains(err.Error(), "gastown") || !strings.Contains(err.Error(), "gt-held") {
+			t.Errorf("err = %v, want the read error wrapped with gastown and gt-held", err)
+		}
+	})
+}
+
 func TestAttentionCollector_RejectedTwice(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 2, 12, 0, 0, 0, time.UTC)
