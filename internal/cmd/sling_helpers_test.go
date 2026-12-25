@@ -721,6 +721,93 @@ func TestHookWithRetryGuardNotHeldAfterALandedWriteKeepsTheLandedWrapper(t *test
 	}
 }
 
+// hookEditStore scripts a slingFake: mutate on the first Show, fail one Show call, and refuse the first revision-guarded write.
+type hookEditStore struct {
+	slingFake
+	mutate   func(id string) error
+	failShow int
+	refuse   bool
+	shows    int
+}
+
+func (s *hookEditStore) Show(id string) (*beads.Issue, error) {
+	s.shows++
+	if s.shows == s.failShow {
+		return nil, fmt.Errorf("bd show %s: database is locked", id)
+	}
+	issue, err := s.slingFake.Show(id)
+	if err == nil && s.mutate != nil && s.shows == 1 {
+		err = s.mutate(id)
+	}
+	return issue, err
+}
+
+func (s *hookEditStore) Update(id string, opts beads.UpdateOptions) error {
+	if s.refuse && opts.IfRevision != nil {
+		s.refuse = false
+		return fmt.Errorf("bd update %s: revision moved: %w", id, beads.ErrGuardNotHeld)
+	}
+	return s.slingFake.Update(id, opts)
+}
+
+func revisionDB() *beadsfake.Fake {
+	db := beadsfake.New()
+	db.Seed(beads.Issue{ID: "gt-r", Title: "t", Status: "open", Description: "Goal: do it"})
+	return db
+}
+
+func hookRevision(t *testing.T, store slingStore, sleep func(time.Duration)) error {
+	return slingStores{pinned: func(string) slingStore { return store }}.hookWithRetryOn(sleep, nil, "gt-r", "gastown/polecats/rust", t.TempDir(), &beadFieldUpdates{Dispatcher: "daemon/spec-dispatch", AttachedFormula: "mol-polecat-work"})
+}
+
+// TestHookRevisionEditBetweenReadAndWriteSurvives: an edit between the hook's read and write is kept beside the attachment fields.
+func TestHookRevisionEditBetweenReadAndWriteSurvives(t *testing.T) {
+	t.Parallel()
+	db := revisionDB()
+	edited := "Goal: do it\n\nedited"
+	store := &hookEditStore{slingFake: slingFake{db}, mutate: func(id string) error { return db.Update(id, beads.UpdateOptions{Description: &edited}) }}
+	if err := hookRevision(t, store, func(time.Duration) {}); err != nil {
+		t.Fatalf("hook: %v", err)
+	}
+	got, _ := db.Show("gt-r")
+	if af := beads.ParseAttachmentFields(got); !strings.Contains(got.Description, "edited") || af == nil || af.AttachedFormula != "mol-polecat-work" || af.DispatchedBy != "daemon/spec-dispatch" {
+		t.Fatalf("description %q fields %+v, want the edit and the attachment fields", got.Description, af)
+	}
+}
+
+// TestHookRevisionStatusMoveRefuses: a status move between the read and the write still returns errSlingBeadMoved and writes nothing.
+func TestHookRevisionStatusMoveRefuses(t *testing.T) {
+	t.Parallel()
+	db := revisionDB()
+	closed := "closed"
+	store := &hookEditStore{slingFake: slingFake{db}, mutate: func(id string) error { return db.Update(id, beads.UpdateOptions{Status: &closed}) }}
+	err := hookRevision(t, store, func(time.Duration) {})
+	got, _ := db.Show("gt-r")
+	if !errors.Is(err, errSlingBeadMoved) || hookWriteLanded(err) || got.Assignee != "" || got.Description != "Goal: do it" {
+		t.Fatalf("err %v, bead %+v, want errSlingBeadMoved and no hook write", err, got)
+	}
+}
+
+// TestHookRevisionGuardRefusalsExhaust: refusing every guarded write with the status unchanged returns the guard error after 10 writes.
+func TestHookRevisionGuardRefusalsExhaust(t *testing.T) {
+	t.Parallel()
+	db := revisionDB()
+	calls, sleeps, guard := 0, 0, fmt.Errorf("bd update gt-r: revision moved: %w", beads.ErrGuardNotHeld)
+	err := hookRevision(t, updateFailsStore{slingFake{db}, guard, &calls}, func(time.Duration) { sleeps++ })
+	if !errors.Is(err, beads.ErrGuardNotHeld) || hookWriteLanded(err) || calls != 10 || sleeps != 9 {
+		t.Fatalf("err %v after %d writes and %d backoffs, want ErrGuardNotHeld after 10 writes", err, calls, sleeps)
+	}
+}
+
+// TestHookRevisionFailedReReadRetries: a failed re-read after a guard refusal goes on to the next attempt.
+func TestHookRevisionFailedReReadRetries(t *testing.T) {
+	t.Parallel()
+	store := &hookEditStore{slingFake: slingFake{revisionDB()}, failShow: 2, refuse: true}
+	if err := hookRevision(t, store, func(time.Duration) {}); err != nil || store.shows != 3 {
+		t.Fatalf("err %v after %d shows, want the hook landed on attempt 2", err, store.shows)
+	}
+}
+
 func TestIsHeldRefusal(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

@@ -1649,6 +1649,7 @@ func (s slingStores) hookWithRetryOn(sleep func(time.Duration), verify func(bead
 			if fields != nil {
 				desc := applyBeadFieldUpdates(issue, *fields)
 				opts.Description = &desc
+				opts.IfRevision = issue.RevisionGuard()
 			}
 		}
 		if err == nil {
@@ -1656,9 +1657,18 @@ func (s slingStores) hookWithRetryOn(sleep func(time.Duration), verify func(bead
 		}
 		if err != nil {
 			lastErr = err
-			// The status moved since the read; a retry would find the same thing.
+			// A status move is refused; a revision guard refusal needs a re-read
+			// to tell another edit (retry) from a status move (refuse).
 			if errors.Is(err, beads.ErrGuardNotHeld) {
-				return fail(fmt.Errorf("hooking bead refused: %s changed status from %s while its seat was being built: %w", beadID, opts.IfStatus, errSlingBeadMoved))
+				if opts.IfRevision == nil {
+					return fail(fmt.Errorf("hooking bead refused: %s changed status from %s while its seat was being built: %w", beadID, opts.IfStatus, errSlingBeadMoved))
+				}
+				info, reReadErr := store.Show(beadID)
+				if reReadErr != nil {
+					err = errors.Join(err, fmt.Errorf("re-reading bead after a guard refusal: %w", reReadErr))
+				} else if info.Status != opts.IfStatus {
+					return fail(fmt.Errorf("hooking bead refused: %s changed status from %s while its seat was being built: %w", beadID, opts.IfStatus, errSlingBeadMoved))
+				}
 			}
 			// Fail fast on config/init errors — retrying won't help (gt-2ra)
 			if polecat.IsDoltConfigError(err) {
