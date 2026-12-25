@@ -1054,3 +1054,34 @@ func TestFileModeDoneSubmitsGoFilesThatParse(t *testing.T) {
 		})
 	}
 }
+
+// TestFileModeDoneRefusesUnformattedGo: an unformatted Go file refuses the submission naming each file, its first differing line and that line as gofmt writes it, and pushes nothing.
+func TestFileModeDoneRefusesUnformattedGo(t *testing.T) {
+	t.Parallel()
+	g := goFileSeatGit([]string{"internal/cmd/x.go", "internal/cmd/y.go"}, map[string][]byte{
+		"internal/cmd/x.go": []byte("package cmd\n\nvar x=1\n"),
+		"internal/cmd/y.go": []byte("package cmd\n\nfunc f(){}\n"),
+	})
+	root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+	handled, err := runDoneFileMode(worktree, ExitCompleted, &g, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0).UTC())
+	_, statErr := os.Stat(filepath.Join(root, outbox.Dir, outbox.ResultFile))
+	if !handled || err == nil || g.pushes != 0 || !os.IsNotExist(statErr) {
+		t.Fatalf("runDoneFileMode = (handled %v, err %v, pushes %d, result.json %v), want an unpushed refusal", handled, err, g.pushes, statErr)
+	}
+	for _, want := range []string{"internal/cmd/x.go line 3", "var x = 1", "internal/cmd/y.go line 3", "func f() {}"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("refusal %q does not name %q", err, want)
+		}
+	}
+}
+
+// TestFileModeDoneSubmitsFormattedGo: a gofmt-clean Go file is submitted once.
+func TestFileModeDoneSubmitsFormattedGo(t *testing.T) {
+	t.Parallel()
+	g := goFileSeatGit([]string{"internal/cmd/x.go"}, map[string][]byte{"internal/cmd/x.go": []byte("package cmd\n\nvar x = 1\n")})
+	_, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+	handled, err := runDoneFileMode(worktree, ExitCompleted, &g, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0).UTC())
+	if !handled || err != nil || g.pushes != 1 {
+		t.Errorf("runDoneFileMode = (handled %v, err %v, pushes %d), want (true, nil, 1)", handled, err, g.pushes)
+	}
+}
