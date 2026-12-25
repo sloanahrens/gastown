@@ -93,13 +93,29 @@ func TestResourceSamplerScriptsAreGone(t *testing.T) {
 	}
 }
 
+// TestGateVsLoadScriptsAreGone holds the gate-vs-load report and its shell
+// test deleted: nothing ran the report, and its default daemon-log input
+// stopped being written when the daemon moved into a pod (gt-dti348.7).
+func TestGateVsLoadScriptsAreGone(t *testing.T) {
+	t.Parallel()
+	root := repoRoot(t)
+	for _, rel := range []string{
+		"scripts/gate-vs-load.py",
+		"scripts/gate-vs-load_test.sh",
+	} {
+		_, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel)))
+		if !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s: stat error = %v, want os.ErrNotExist: the script is deleted", rel, err)
+		}
+	}
+}
+
 func TestManifestOrderIsToday(t *testing.T) {
 	t.Parallel()
-	// The first 3 are the order the tier inherited; the last is the entry the
+	// The first 2 are the order the tier inherited; the last is the entry the
 	// shell tier adds.
 	want := []string{
 		"scripts/deep-review_test.sh",
-		"scripts/gate-vs-load_test.sh",
 		"deploy/k8s/kind/kind_test.sh",
 		".githooks/pre-push_test.sh",
 	}

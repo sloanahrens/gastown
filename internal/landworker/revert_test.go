@@ -184,9 +184,9 @@ func TestRedMainRevertsWhenTheLandingTouchedTheFailingScript(t *testing.T) {
 func TestRedMainBlamesAFailingScriptByItsOwnTriggers(t *testing.T) {
 	t.Parallel()
 	const (
-		// gate-vs-load declares no triggers, so it runs on scripts/ and the
-		// Makefile and not on the Go tree.
-		gateVsLoad = "scripts/gate-vs-load_test.sh"
+		// kind_test triggers on scripts/, the Makefile and deploy/, and so on
+		// no Go path.
+		kindTest = "deploy/k8s/kind/kind_test.sh"
 		// pre-push declares internal/, so it runs on the Go tree.
 		prePush = ".githooks/pre-push_test.sh"
 	)
@@ -196,10 +196,10 @@ func TestRedMainBlamesAFailingScriptByItsOwnTriggers(t *testing.T) {
 		script     string
 		wantRevert bool
 	}{
-		{name: "a Go change and a script that runs on no Go path", changed: []string{"internal/a/a.go"}, script: gateVsLoad},
+		{name: "a Go change and a script that runs on no Go path", changed: []string{"internal/a/a.go"}, script: kindTest},
 		{name: "a Go change and a script that runs on internal/", changed: []string{"internal/a/a.go"}, script: prePush, wantRevert: true},
-		{name: "the file a trigger names", changed: []string{"Makefile"}, script: gateVsLoad, wantRevert: true},
-		{name: "a file a file trigger only shares a prefix with", changed: []string{"Makefile.bak"}, script: gateVsLoad},
+		{name: "the file a trigger names", changed: []string{"Makefile"}, script: kindTest, wantRevert: true},
+		{name: "a file a file trigger only shares a prefix with", changed: []string{"Makefile.bak"}, script: kindTest},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -242,9 +242,9 @@ func TestRedMainRevertsWhenTheLandingTouchedTheShellTierRunner(t *testing.T) {
 			t.Parallel()
 			h := newRevertHarness(t, greenSHA)
 			h.changed = []string{changed}
-			// gate-vs-load declares no triggers, so nothing of its own covers
-			// the runner.
-			h.redShell(context.Background(), PostLand{BeadID: "gt-cul", Commit: redSHA, Target: "main"}, "scripts/gate-vs-load_test.sh")
+			// kind_test's own triggers name no Go path, so nothing of its own
+			// covers the runner.
+			h.redShell(context.Background(), PostLand{BeadID: "gt-cul", Commit: redSHA, Target: "main"}, "deploy/k8s/kind/kind_test.sh")
 
 			rv := h.revertBeads(t)
 			if len(h.reverts) != 1 || len(rv) != 1 {
@@ -270,20 +270,20 @@ func TestRedMainBlamesSeveralFailingScriptsByAnyOfTheirInputs(t *testing.T) {
 		{
 			name:       "one of the scripts runs on the changed path",
 			changed:    []string{"internal/a/a.go"},
-			scripts:    []string{"scripts/gate-vs-load_test.sh", ".githooks/pre-push_test.sh"},
+			scripts:    []string{"deploy/k8s/kind/kind_test.sh", ".githooks/pre-push_test.sh"},
 			wantRevert: true,
 		},
 		{
 			name:       "a script the manifest does not list keeps the union rule",
 			changed:    []string{"internal/a/a.go"},
-			scripts:    []string{"scripts/gate-vs-load_test.sh", "scripts/test-makefile.sh"},
+			scripts:    []string{"deploy/k8s/kind/kind_test.sh", "scripts/test-makefile.sh"},
 			wantRevert: true,
 		},
 		{
 			name:    "no script runs on the changed path",
 			changed: []string{"tracker/api/actor.go"},
-			scripts: []string{"scripts/gate-vs-load_test.sh", ".githooks/pre-push_test.sh"},
-			wantStatus: "no revert: scripts/gate-vs-load_test.sh, .githooks/pre-push_test.sh: " +
+			scripts: []string{"deploy/k8s/kind/kind_test.sh", ".githooks/pre-push_test.sh"},
+			wantStatus: "no revert: deploy/k8s/kind/kind_test.sh, .githooks/pre-push_test.sh: " +
 				"the landing changed no input of the failing scripts (tracker/api/actor.go)",
 		},
 		{
@@ -292,8 +292,8 @@ func TestRedMainBlamesSeveralFailingScriptsByAnyOfTheirInputs(t *testing.T) {
 			// the whole set.
 			name:    "a listed and an unlisted script fail together",
 			changed: []string{"tracker/api/actor.go"},
-			scripts: []string{"scripts/gate-vs-load_test.sh", "scripts/test-makefile.sh"},
-			wantStatus: "no revert: scripts/gate-vs-load_test.sh, scripts/test-makefile.sh: " +
+			scripts: []string{"deploy/k8s/kind/kind_test.sh", "scripts/test-makefile.sh"},
+			wantStatus: "no revert: deploy/k8s/kind/kind_test.sh, scripts/test-makefile.sh: " +
 				"the landing changed no shell-tier input (tracker/api/actor.go)",
 		},
 	} {
