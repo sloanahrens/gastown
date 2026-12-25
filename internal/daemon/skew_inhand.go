@@ -9,18 +9,19 @@ import (
 	"github.com/steveyegge/gastown/internal/daemonimage"
 )
 
-// skewInHand reports whether the pins file pins a different commit than the
-// installed one: a pin that does not begin with installed is in hand, returned
-// as one line naming the tool and the pin's short sha; a pin that begins with
-// installed is an empty string. It compares commits rather than age, so a
-// rolled-back pin is in hand too. A pin that cannot be read is an error.
+// skewInHand reports whether a skew is in hand: a pin that does not begin with
+// installed is in hand, returned as one line naming the tool and the pin's
+// short sha; a pin that begins with installed returns what skewOpenRefresh
+// returns, one line naming the pins file's open refresh bead or an empty
+// string. It compares commits rather than age, so a rolled-back pin is in hand
+// too. A pin or refresh-bead lookup that cannot be read is an error.
 func (d *Daemon) skewInHand(ctx context.Context, tool, installed string) (string, error) {
 	pin, err := d.skewPinned(ctx, tool)
 	if err != nil {
 		return "", err
 	}
 	if strings.HasPrefix(pin, installed) {
-		return "", nil
+		return d.skewOpenRefresh()
 	}
 	return fmt.Sprintf("the installed %s is %s and the pins file already pins %s",
 		tool, shortOMSHA(installed), shortOMSHA(pin)), nil

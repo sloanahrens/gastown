@@ -214,6 +214,10 @@ func hmSkewDaemon(t *testing.T, a hmSkewAnswers) (*Daemon, *notifyfake.Recorder,
 	d.imagePinsEnsureFn = func(context.Context, string, string, string) (string, error) {
 		return checkout, nil
 	}
+	// The refresh-bead list answers empty, so no check runs a real bd.
+	d.imagePinsBeadRunner = func(context.Context, string, []string, []string) ([]byte, []byte, error) {
+		return []byte("[]"), nil, nil
+	}
 	return d, rec, &logs
 }
 
@@ -285,6 +289,49 @@ func TestHMSkewUnreadablePinLeavesTheAlert(t *testing.T) {
 	if !strings.Contains(logs.String(), "leaving the alert state as it is") {
 		t.Errorf("log = %q, want the unreadable pin leaving the alert state", logs.String())
 	}
+}
+
+// TestHMSkewOpenRefreshBeadIsInHand: with the pin on main naming the installed
+// hm and an open image-pins-refresh bead, a check raises no escalation and
+// clears hm-skew, logging the bead id; a bead list that fails gives no
+// escalation and no clear.
+func TestHMSkewOpenRefreshBeadIsInHand(t *testing.T) {
+	t.Parallel()
+	t.Run("an open refresh bead clears hm-skew", func(t *testing.T) {
+		t.Parallel()
+		d, rec, logs := hmSkewDaemon(t, hmSkewBehindAnswers())
+		d.imagePinsBeadRunner = func(context.Context, string, []string, []string) ([]byte, []byte, error) {
+			return []byte(`[{"id":"gt-r2","status":"open","created_at":"2026-12-25T10:00:00Z"}]`), nil, nil
+		}
+		d.hmSkewOnce()
+		if esc := rec.Escalations(); len(esc) != 0 {
+			t.Errorf("escalations = %+v, want none with a refresh bead in hand", esc)
+		}
+		clears := rec.Clears()
+		if len(clears) != 1 || !slices.Contains(clears[0].Fingerprints, hmSkewAlertKey) {
+			t.Errorf("clears = %+v, want exactly one under %s with a refresh bead in hand", clears, hmSkewAlertKey)
+		}
+		if !strings.Contains(logs.String(), "gt-r2") {
+			t.Errorf("log = %q, want the open refresh bead gt-r2 named", logs.String())
+		}
+	})
+	t.Run("a failed bead list leaves the alert state", func(t *testing.T) {
+		t.Parallel()
+		d, rec, logs := hmSkewDaemon(t, hmSkewBehindAnswers())
+		d.imagePinsBeadRunner = func(context.Context, string, []string, []string) ([]byte, []byte, error) {
+			return nil, nil, errors.New("bd unreachable")
+		}
+		d.hmSkewOnce()
+		if esc := rec.Escalations(); len(esc) != 0 {
+			t.Errorf("escalations = %+v, want none when the bead list fails", esc)
+		}
+		if clears := rec.Clears(); len(clears) != 0 {
+			t.Errorf("clears = %+v, want none when the bead list fails", clears)
+		}
+		if !strings.Contains(logs.String(), "leaving the alert state as it is") {
+			t.Errorf("log = %q, want the failed bead list leaving the alert state", logs.String())
+		}
+	})
 }
 
 // TestHMSkewLSPassesTheURLAfterADoubleDash: the hm probe's ls-remote passes the
