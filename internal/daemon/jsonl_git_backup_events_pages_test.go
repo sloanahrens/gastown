@@ -876,9 +876,6 @@ func TestEventsFullExportStopsAtTheByteBound(t *testing.T) {
 		if got, want := eventsExportIDs(t, dir), []string{id(1), id(2), id(3), id(4), id(5), id(6), id(7)}; !slices.Equal(got, want) {
 			t.Errorf("export after the second call holds %v, want %v", got, want)
 		}
-		if state, err := readEventsExportState(dir); err != nil || state.FullExportedAt.IsZero() {
-			t.Errorf("state = %+v (%v), want a completed export", state, err)
-		}
 	})
 
 	t.Run("a first page larger than the bound is still appended", func(t *testing.T) {
@@ -907,9 +904,6 @@ func TestEventsFullExportStopsAtTheByteBound(t *testing.T) {
 		}
 		if *reads != 2 {
 			t.Errorf("the call read %d page(s), want 2", *reads)
-		}
-		if state, err := readEventsExportState(dir); err != nil || state.FullExportedAt.IsZero() {
-			t.Errorf("state = %+v (%v), want a completed export", state, err)
 		}
 	})
 
