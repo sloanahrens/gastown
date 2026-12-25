@@ -20,6 +20,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/townbackup"
+	"github.com/steveyegge/gastown/internal/townstate"
 )
 
 // nightlyTestNow is the fixed clock every nightly backup test runs at: three
@@ -594,4 +595,85 @@ func nightlyTestFileSum(t *testing.T, path string) string {
 		t.Fatalf("reading %s: %v", path, err)
 	}
 	return fmt.Sprintf("%x", h.Sum(nil))
+}
+
+// TestTownStateNightlyRemovesStaleSpills is the first two acceptance boxes: a
+// spill file a killed run left in the partial is removed before the export, so
+// the night commits without it, while another file in the partial stays.
+func TestTownStateNightlyRemovesStaleSpills(t *testing.T) {
+	t.Parallel()
+	spill := townstate.SpillPrefix + "leftover"
+	for _, tt := range []struct {
+		name    string
+		entries []string
+		want    []string
+	}{
+		{name: "spill removed", entries: []string{spill}, want: []string{townbackup.ManifestName, townbackup.ArchiveName}},
+		{name: "other file kept", entries: []string{spill, "keep.txt"}, want: []string{townbackup.ManifestName, "keep.txt", townbackup.ArchiveName}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town, root, now := nightlyTestTown(t), t.TempDir(), nightlyTestNow()
+			partial := townbackup.PartialDir(root, now)
+			for _, name := range tt.entries {
+				writeTownFile(t, partial, name, "x")
+			}
+			d := nightlyTestDaemon(town, new(strings.Builder))
+			if err := d.maintenanceTownStateBackup(root, now); err != nil {
+				t.Fatalf("maintenanceTownStateBackup: %v", err)
+			}
+			entries, err := os.ReadDir(townbackup.Dir(root, now))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var names []string
+			for _, e := range entries {
+				names = append(names, e.Name())
+			}
+			if !slices.Equal(names, tt.want) {
+				t.Errorf("night entries = %v, want %v", names, tt.want)
+			}
+		})
+	}
+}
+
+// TestTownStateNightlyStaleSpillRemoveFails drives the removal call site: a
+// spill-named directory os.Remove cannot remove fails the night and its
+// partial is removed.
+func TestTownStateNightlyStaleSpillRemoveFails(t *testing.T) {
+	t.Parallel()
+	town, root, now := nightlyTestTown(t), t.TempDir(), nightlyTestNow()
+	writeTownFile(t, townbackup.PartialDir(root, now), filepath.Join(townstate.SpillPrefix+"dir", "inside"), "x")
+	d := nightlyTestDaemon(town, new(strings.Builder))
+	if err := d.maintenanceTownStateBackup(root, now); err == nil {
+		t.Fatal("maintenanceTownStateBackup = nil, want the spill removal error")
+	}
+	if _, err := os.Stat(townbackup.PartialDir(root, now)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the failed night left its partial: %v", err)
+	}
+}
+
+// TestTownStateNightlyRemoveStaleSpillsFails is the third acceptance box: a
+// refusing remove returns its error, and a partial path that is a regular file
+// returns the read error.
+func TestTownStateNightlyRemoveStaleSpillsFails(t *testing.T) {
+	t.Parallel()
+	t.Run("remove refuses", func(t *testing.T) {
+		t.Parallel()
+		partial := t.TempDir()
+		writeTownFile(t, partial, townstate.SpillPrefix+"stale", "x")
+		refused := errors.New("permission denied")
+		if err := removeStaleSpills(partial, func(string) error { return refused }); !errors.Is(err, refused) {
+			t.Errorf("removeStaleSpills = %v, want the refused error", err)
+		}
+	})
+	t.Run("partial is a regular file", func(t *testing.T) {
+		t.Parallel()
+		path := writeTownFile(t, t.TempDir(), "partial", "x")
+		err := removeStaleSpills(path, os.Remove)
+		var pathErr *fs.PathError
+		if !errors.As(err, &pathErr) || pathErr.Path != path {
+			t.Errorf("removeStaleSpills = %v, want the read error for %s", err, path)
+		}
+	})
 }
