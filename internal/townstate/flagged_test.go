@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/steveyegge/gastown/internal/guard"
 )
 
 // flaggedToken is token-shaped and built from parts, so no credential literal
@@ -249,14 +251,43 @@ func TestFilterJSONLLinesErrors(t *testing.T) {
 	if _, _, _, err := filterJSONLLines(strings.NewReader(""), io.Discard, 0); err == nil || !strings.Contains(err.Error(), "bound") {
 		t.Errorf("zero bound error = %v, want it to name the bound", err)
 	}
-	if kept, left, total, ok := keptJSONLLines(jsonlErrReader{fail}, 64); ok || kept != nil || left != 0 || total != 0 {
+	if kept, left, total, ok := keptJSONLLines(jsonlErrReader{fail}, 64, judgeWhy); ok || kept != nil || left != 0 || total != 0 {
 		t.Errorf("keptJSONLLines on a failing reader = %q, %d, %d, %v; want omitted whole", kept, left, total, ok)
 	}
-	if kept, _, _, ok := keptJSONLLines(strings.NewReader(`{"k":"a"}`+"\n"), 0); ok || kept != nil {
+	if kept, _, _, ok := keptJSONLLines(strings.NewReader(`{"k":"a"}`+"\n"), 0, judgeWhy); ok || kept != nil {
 		t.Errorf("keptJSONLLines with a zero bound = %q, %v; want omitted whole", kept, ok)
 	}
-	if kept, left, total, ok := keptJSONLLines(strings.NewReader(`{"k":"a"}`+"\n"), 64); ok || kept != nil || left != 0 || total != 1 {
+	if kept, left, total, ok := keptJSONLLines(strings.NewReader(`{"k":"a"}`+"\n"), 64, judgeWhy); ok || kept != nil || left != 0 || total != 1 {
 		t.Errorf("keptJSONLLines with no drop = %q, %d, %d, %v; want omitted whole", kept, left, total, ok)
+	}
+}
+
+// TestKeptJSONLLinesJudgesTheKeptBytesWhole: whole is called once on the kept
+// bytes, the two clean lines around the marker. A failing whole omits the file
+// with no bytes; judgeWhy keeps it. The failing judge is injected because no real
+// input makes two kept lines fail together: each is one complete JSON value.
+func TestKeptJSONLLinesJudgesTheKeptBytesWhole(t *testing.T) {
+	t.Parallel()
+	clean := `{"k":"a"}` + "\n"
+	marker := `{"backup_omitted_line":2,"rules":"value:shape"}` + "\n"
+	in := clean + `{"note":"` + flaggedToken + `"}` + "\n" + clean
+	var judged []byte
+	calls := 0
+	fail := func(b []byte) (guard.Result, string) {
+		calls++
+		judged = bytes.Clone(b)
+		return guard.Fail("the kept bytes hold a credential"), "the kept bytes hold a credential"
+	}
+	kept, left, total, ok := keptJSONLLines(strings.NewReader(in), 64, fail)
+	if ok || kept != nil || left != 0 || total != 3 {
+		t.Errorf("failing whole: keptJSONLLines = %q, %d, %d, %v; want omitted whole", kept, left, total, ok)
+	}
+	if want := clean + marker + clean; calls != 1 || string(judged) != want {
+		t.Errorf("whole was called %d times with %q; want once with %q", calls, judged, want)
+	}
+	kept, left, total, ok = keptJSONLLines(strings.NewReader(in), 64, judgeWhy)
+	if want := clean + marker + clean; !ok || string(kept) != want || left != 1 || total != 3 {
+		t.Errorf("judgeWhy: keptJSONLLines = %q, %d, %d, %v; want %q, 1, 3, true", kept, left, total, ok, want)
 	}
 }
 

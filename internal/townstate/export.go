@@ -383,7 +383,7 @@ func (w *exportWalk) file(p, name string, info fs.FileInfo) error {
 		// or gzip, keeping the export's choices (gt-uxh1mi).
 		var partial string
 		if res.IsFail() && strings.HasSuffix(name, ".jsonl") && len(data) <= maxFlaggedBytes && !bytes.HasPrefix(data, gzipMagic) {
-			if kept, left, total, ok := keptJSONLLines(bytes.NewReader(data), maxFlaggedBytes); ok {
+			if kept, left, total, ok := keptJSONLLines(bytes.NewReader(data), maxFlaggedBytes, judgeWhy); ok {
 				data, partial = kept, fmt.Sprintf("; %d of %d lines left out", left, total)
 			}
 		}
