@@ -495,6 +495,123 @@ func TestSlingStoreFieldsGuardsOnTheHolder(t *testing.T) {
 	}
 }
 
+// storeFieldTest drives storeFieldsInBeadFromTownRoot with store pinned and an empty routed store, so a failed read never opens bd.
+func storeFieldTest(t *testing.T, store slingStore, id string) error {
+	stores := slingStores{
+		pinned: func(string) slingStore { return store },
+		routed: func(string) slingStore { return slingFake{beadsfake.New()} },
+	}
+	return storeFieldsInBeadFromTownRoot(stores, t.TempDir(), id, beadFieldUpdates{AttachedFormula: "mol-dog-reaper"})
+}
+
+func storeFieldBead(id string) *beadsfake.Fake {
+	work := beadsfake.New()
+	work.Seed(beads.Issue{ID: id, Status: "open", Description: "Body."})
+	return work
+}
+
+// nilRevisionStore reports no revision, as a tracker rig's store does, and counts its shows.
+type nilRevisionStore struct {
+	slingStore
+	shows int
+}
+
+func (s *nilRevisionStore) Show(id string) (*beads.Issue, error) {
+	s.shows++
+	issue, err := s.slingStore.Show(id)
+	if err == nil {
+		issue.Revision = nil
+	}
+	return issue, err
+}
+
+// TestSlingStoreFieldsKeepsEditBetweenReadAndWrite: an edit between read and write survives beside the fields (gt-7dlzj4).
+func TestSlingStoreFieldsKeepsEditBetweenReadAndWrite(t *testing.T) {
+	t.Parallel()
+	work := storeFieldBead("gt-storeedit")
+	edited := "Body.\n\nEdited by the holder."
+	store := &hookEditStore{slingFake: slingFake{work}, mutate: func(id string) error {
+		return work.Update(id, beads.UpdateOptions{Description: &edited})
+	}}
+	err := storeFieldTest(t, store, "gt-storeedit")
+	got, _ := work.Show("gt-storeedit")
+	if fields := beads.ParseAttachmentFields(got); err != nil || !strings.Contains(got.Description, edited) || fields == nil || fields.AttachedFormula != "mol-dog-reaper" {
+		t.Fatalf("err %v, description %q fields %+v, want the edit and the attachment fields", err, got.Description, fields)
+	}
+}
+
+// TestSlingStoreFieldsAssigneeChangeRefuses: a changed assignee returns the guard error and writes nothing.
+func TestSlingStoreFieldsAssigneeChangeRefuses(t *testing.T) {
+	t.Parallel()
+	work := storeFieldBead("gt-storeholder")
+	moved := "gastown/polecats/toast"
+	store := &hookEditStore{slingFake: slingFake{work}, mutate: func(id string) error {
+		return work.Update(id, beads.UpdateOptions{Assignee: &moved})
+	}}
+	err := storeFieldTest(t, store, "gt-storeholder")
+	got, _ := work.Show("gt-storeholder")
+	if !errors.Is(err, beads.ErrGuardNotHeld) || got.Description != "Body." || got.Assignee != moved {
+		t.Fatalf("err %v, bead %+v, want ErrGuardNotHeld and no field write", err, got)
+	}
+}
+
+// TestSlingStoreFieldsGuardRefusalsExhaust: a store refusing every write returns the guard error after 3 writes.
+func TestSlingStoreFieldsGuardRefusalsExhaust(t *testing.T) {
+	t.Parallel()
+	calls := 0
+	err := storeFieldTest(t, updateFailsStore{slingFake{storeFieldBead("gt-storerefuse")}, fmt.Errorf("bd update gt-storerefuse: refused: %w", beads.ErrGuardNotHeld), &calls}, "gt-storerefuse")
+	if !errors.Is(err, beads.ErrGuardNotHeld) || calls != 3 {
+		t.Fatalf("err %v after %d writes, want ErrGuardNotHeld after 3 writes", err, calls)
+	}
+}
+
+// TestSlingStoreFieldsReReadFailureReturnsError: a failed re-read after a guard refusal is returned.
+func TestSlingStoreFieldsReReadFailureReturnsError(t *testing.T) {
+	t.Parallel()
+	work := storeFieldBead("gt-storeread")
+	edited := "Edited."
+	store := &hookEditStore{slingFake: slingFake{work}, failShow: 2, mutate: func(id string) error {
+		return work.Update(id, beads.UpdateOptions{Description: &edited})
+	}}
+	err := storeFieldTest(t, store, "gt-storeread")
+	if err == nil || !strings.Contains(err.Error(), "fetching bead") || !strings.Contains(err.Error(), "database is locked") {
+		t.Fatalf("err %v, want the failed re-read", err)
+	}
+}
+
+// TestSlingStoreFieldsNonGuardErrorReturnsImmediately: a non-guard write error is not retried.
+func TestSlingStoreFieldsNonGuardErrorReturnsImmediately(t *testing.T) {
+	t.Parallel()
+	calls := 0
+	err := storeFieldTest(t, updateFailsStore{slingFake{storeFieldBead("gt-storefail")}, errors.New("disk full"), &calls}, "gt-storefail")
+	if err == nil || !strings.Contains(err.Error(), "disk full") || calls != 1 {
+		t.Fatalf("err %v after %d writes, want the non-guard error after 1 write", err, calls)
+	}
+}
+
+// TestSlingStoreFieldsNilRevisionWritesOnHolder: a nil-revision store writes with IfAssignee only.
+func TestSlingStoreFieldsNilRevisionWritesOnHolder(t *testing.T) {
+	t.Parallel()
+	var opts []beads.UpdateOptions
+	store := &nilRevisionStore{slingStore: updateRecordingStore{slingFake{storeFieldBead("gt-storenil")}, &opts}}
+	err := storeFieldTest(t, store, "gt-storenil")
+	if err != nil || store.shows != 1 || len(opts) != 1 || opts[0].IfRevision != nil || opts[0].IfAssignee == nil {
+		t.Fatalf("err %v, %d shows, updates %+v, want one write on IfAssignee alone", err, store.shows, opts)
+	}
+}
+
+// TestSlingStoreFieldsNilRevisionRefusalReturnsAtOnce: a nil-revision guard refusal writes once and re-reads nothing.
+func TestSlingStoreFieldsNilRevisionRefusalReturnsAtOnce(t *testing.T) {
+	t.Parallel()
+	calls := 0
+	guard := fmt.Errorf("bd update gt-storenilrefused: refused: %w", beads.ErrGuardNotHeld)
+	store := &nilRevisionStore{slingStore: updateFailsStore{slingFake{storeFieldBead("gt-storenilrefused")}, guard, &calls}}
+	err := storeFieldTest(t, store, "gt-storenilrefused")
+	if !errors.Is(err, beads.ErrGuardNotHeld) || calls != 1 || store.shows != 1 {
+		t.Fatalf("err %v after %d shows and %d writes, want ErrGuardNotHeld after 1 show and 1 write", err, store.shows, calls)
+	}
+}
+
 // TestSlingFormulaRollsBackSpawnedPolecatOnWispFailure: a formula slung to a
 // rig spawns its polecat before the wisp exists, so a failed wisp create
 // rolls the polecat back, naming no bead and using the polecat's clone as the
