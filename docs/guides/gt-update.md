@@ -91,6 +91,46 @@ gt update --force
 | 5 | another run holds the update lock; nothing ran |
 | 130 | the run was interrupted |
 
+## Holding rolls for a sitting
+
+To hold update rolls for a deployer sitting, set the roll hold instead of
+switching `daemon.patrols.update.enabled` off; leave `patrols.update.enabled`
+true throughout. Set it where the daemon runs; the owner is `BEADS_ACTOR`:
+
+```bash
+kubectl -n gt exec deploy/daemon -c daemon -- env BEADS_ACTOR=town/crew/<name> \
+  gt update hold --reason "<which sitting and why>"
+```
+
+An empty owner or reason, or a second hold while one is set, is refused and
+writes nothing.
+
+The hold stops the pod daemon from starting a new roll: it reads the hold
+before creating an update Job, and a daemon outside a pod does not read it.
+It does not stop an update Job already running, nor a hand-run `gt update`,
+and it is not the dispatch hold (`seat-refill.hold`). Check for a running Job
+and the `roll hold:` line of `gt update status`; wait for an active Job to end:
+
+```bash
+kubectl -n gt get jobs -l app.kubernetes.io/name=gt-update
+gt update status
+```
+
+`gt update status` prints a `roll hold: <owner> since <time>: <reason>` line
+while a hold is set. The hold is a file under the update state directory, so
+it stays across daemon restarts. After two hours `gt attention --all` shows a
+medium item naming the owner, the reason and the age; nothing lifts the hold
+by itself.
+
+Lift it when the sitting is done with the same exec:
+
+```bash
+kubectl -n gt exec deploy/daemon -c daemon -- env BEADS_ACTOR=town/crew/<name> \
+  gt update release
+```
+
+It prints `roll hold released` or `no roll hold was set`.
+
 ## Reading a run
 
 `gt update status` prints the current or last run's record. It takes no lock,
