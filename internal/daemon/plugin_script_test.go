@@ -18,6 +18,7 @@ import (
 
 	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/hmsync"
+	"github.com/steveyegge/gastown/internal/jobledger"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/plugin"
 	"github.com/steveyegge/gastown/internal/tmux"
@@ -898,6 +899,76 @@ func TestPluginLastRun(t *testing.T) {
 			}
 			if !tc.recorded && ok {
 				t.Errorf("recorded a last run at %v; the run produced no result", got)
+			}
+		})
+	}
+}
+
+// TestPluginRunLedger pins gt-btsyia: a finished script plugin run appends a
+// job-ledger row named for the plugin with its outcome, start and end times
+// and no next due; a deferral appends none, and a ledger error is logged while
+// the run's other hooks still run.
+func TestPluginRunLedger(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 25, 16, 30, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name, outcome       string
+		reply               cliReply
+		deferred, badLedger bool
+	}{
+		{"PluginRunLedger ok", "ok", cliReply{stdout: "did the work\n"}, false, false},
+		{"PluginRunLedger skipped", "ok", cliReply{stdout: scriptSkippedMarker + "\n"}, false, false},
+		{"PluginRunLedger failed", "failed", cliReply{stderr: "boom\n", code: 7}, false, false},
+		{"PluginRunLedger deferred", "", cliReply{code: scriptExitDeferred}, true, false},
+		{"PluginRunLedger ledger error", "", cliReply{stderr: "boom\n", code: 7}, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			if tc.badLedger {
+				jobs := filepath.Join(town, ".runtime", "jobs")
+				if err := os.MkdirAll(filepath.Dir(jobs), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(jobs, []byte("not a directory\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			logs, rec, notes := &lockedBuffer{}, &fakeRecorder{}, notifyfake.New()
+			d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(logs, "", 0),
+				ctx: context.Background(), execCmd: scriptBash(tc.reply).run,
+				notifier: notes, clock: clockwork.NewFakeClockAt(now)}
+			p := scriptPlugin(t, "job-run", "exit 0\n")
+			p.Execution.AllowDeferredExit = tc.deferred
+			d.startScriptPlugin(p, rec)
+			d.scripts.wait()
+			if tc.badLedger {
+				if len(rec.records()) != 1 || len(notes.Escalations()) != 1 || !strings.Contains(logs.String(), "job ledger") {
+					t.Errorf("ledger error: records=%+v escalations=%+v log=%s", rec.records(), notes.Escalations(), logs.String())
+				}
+				return
+			}
+			ledger, err := jobledger.NewLedger(town)
+			if err != nil {
+				t.Fatal(err)
+			}
+			runs, err := ledger.Tail("job-run", 10)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.outcome == "" {
+				if len(runs) != 0 {
+					t.Fatalf("deferred run appended %+v", runs)
+				}
+				return
+			}
+			if len(runs) != 1 {
+				t.Fatalf("ledger runs = %+v, want one", runs)
+			}
+			got := runs[0]
+			if got.Job != "job-run" || got.Outcome != tc.outcome || got.NextDue != nil ||
+				!got.StartedAt.Equal(now) || !got.EndedAt.Equal(now) {
+				t.Errorf("run = %+v, want job job-run outcome %q, no next due, times %v", got, tc.outcome, now)
 			}
 		})
 	}
