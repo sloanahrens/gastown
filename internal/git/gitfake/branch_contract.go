@@ -367,7 +367,8 @@ func RunBranchContract(t *testing.T, newEnv func(t *testing.T) BranchEnv) {
 
 	t.Run("remote branches containing a commit", func(t *testing.T) {
 		t.Parallel()
-		fx, g := newWtFixture(t, newEnv(t))
+		env := newEnv(t)
+		fx, g := newWtFixture(t, env)
 		if got, err := g.RemoteRefsContaining("HEAD"); err != nil || !reflect.DeepEqual(got, []string{"origin/" + fixtureBranch, "origin/main"}) {
 			t.Errorf("RemoteRefsContaining(HEAD) = %v, %v; want origin/%s and origin/main", got, err, fixtureBranch)
 		}
