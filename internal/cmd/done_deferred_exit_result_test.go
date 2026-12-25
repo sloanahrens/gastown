@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -157,8 +158,8 @@ func TestFileModeEscalatedRecordsFindings(t *testing.T) {
 		"a file-mode seat with no result starts a deferred one": {marker: taskfile.ModeFiles, wantResult: true},
 		"an escalation already in result.json is kept":          {marker: taskfile.ModeFiles, earlier: &outbox.Escalation{Text: "a blocker held"}, wantResult: true},
 		"a dolt-mode seat writes no result.json":                {marker: "dolt"},
-		"a missing task file warns and continues":               {marker: taskfile.ModeFiles, breakTask: "missing", wantWarn: "task file"},
-		"a failed outbox write warns and continues":             {marker: taskfile.ModeFiles, lockDir: true, wantWarn: "the outbox lock cannot be taken"},
+		"a missing task file warns and continues":               {marker: taskfile.ModeFiles, breakTask: "missing", wantWarn: "gt done: the escalation and the --finding values are not recorded in the outbox: reading the seat's task file"},
+		"a failed outbox write warns and continues":             {marker: taskfile.ModeFiles, lockDir: true, wantWarn: "gt done: the escalation and the --finding values are not recorded in the outbox:"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -358,8 +359,8 @@ func TestFileModeEscalatedWritesTheEscalation(t *testing.T) {
 				t.Errorf("warnings = %q, want them not naming %q", warn.String(), tc.wantWarnNot)
 			}
 			if tc.refused {
-				if !strings.Contains(warn.String(), "the --finding values are not recorded in the outbox") {
-					t.Errorf("warnings = %q, want them saying the values are not recorded in the outbox", warn.String())
+				if !strings.Contains(warn.String(), "the escalation and the --finding values are not recorded in the outbox") {
+					t.Errorf("warnings = %q, want them saying the escalation and the values are not recorded in the outbox", warn.String())
 				}
 				raw, err := os.ReadFile(path)
 				if err != nil || !bytes.Equal(raw, tc.earlier) {
@@ -401,6 +402,34 @@ func TestFileModeEscalatedWritesTheEscalation(t *testing.T) {
 				}
 			} else if !strings.Contains(got.Escalation.Text, "Findings:") {
 				t.Errorf("escalation = %q, want a Findings: heading before the findings", got.Escalation.Text)
+			}
+		})
+	}
+}
+
+// TestEscalatedExitNotRecordedWarning: the warning for an escalated exit whose
+// outbox write or seat read failed always names the escalation, adds the
+// --finding values only when findings were given, and carries the failure's
+// error.
+func TestEscalatedExitNotRecordedWarning(t *testing.T) {
+	t.Parallel()
+	cause := errors.New("outbox lock cannot be taken")
+	for name, tc := range map[string]struct {
+		findings []string
+		want     string
+	}{
+		"with findings names the escalation and the --finding values": {
+			findings: []string{"a defect"},
+			want:     "gt done: the escalation and the --finding values are not recorded in the outbox: " + cause.Error(),
+		},
+		"without findings names only the escalation": {
+			want: "gt done: the escalation is not recorded in the outbox: " + cause.Error(),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := escalatedExitNotRecordedWarning(tc.findings, cause); got != tc.want {
+				t.Errorf("escalatedExitNotRecordedWarning(%q, %v) = %q, want %q", tc.findings, cause, got, tc.want)
 			}
 		})
 	}
