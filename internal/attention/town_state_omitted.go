@@ -31,8 +31,13 @@ func TownStateOmittedItems(files []TownStateOmittedFile) []Item {
 		if n := seen[f.Name]; n > 1 {
 			key = fmt.Sprintf("%s#%d", f.Name, n)
 		}
+		summary := fmt.Sprintf("the nightly town-state backup left out %s (rules: %s)", f.Name, f.Rules)
+		if i := strings.LastIndex(f.Rules, "; "); i >= 0 && strings.HasSuffix(f.Rules, " lines left out") {
+			tail := strings.TrimSuffix(f.Rules[i+2:], " lines left out")
+			summary = fmt.Sprintf("the nightly town-state backup left out %s lines of %s (rules: %s)", tail, f.Name, f.Rules[:i])
+		}
 		items = append(items, Item{Key: RuleTownStateOmitted + ":" + key, Kind: KindTownStateOmitted, Severity: SeverityMedium,
-			Summary: fmt.Sprintf("the nightly town-state backup left out %s (rules: %s)", f.Name, f.Rules)})
+			Summary: summary})
 	}
 	return items
 }
