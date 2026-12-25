@@ -46,6 +46,7 @@ type edge struct {
 type record struct {
 	issue    beads.Issue
 	seq      int    // creation order
+	rev      int64  // revision, incremented on every Update
 	deps     []edge // what this issue depends on
 	comments []beads.Comment
 	children int // children minted from this ID
@@ -161,6 +162,8 @@ func (f *Fake) snapshot(r *record) *beads.Issue {
 		}
 	}
 	is.DependencyCount = len(is.Dependencies)
+	rev := r.rev
+	is.Revision = &rev
 	is.Comments = nil
 	is.Metadata = append([]byte(nil), r.issue.Metadata...)
 	return &is
@@ -184,7 +187,8 @@ func (f *Fake) ordered() []*record {
 
 // Show returns the issue, or an error wrapping beads.ErrNotFound. Its
 // Dependencies list what it depends on, with dependency_type "blocks" or
-// "parent-child", and Parent names its parent.
+// "parent-child", and Parent names its parent. Revision is non-nil and
+// changes on every Update.
 func (f *Fake) Show(id string) (*beads.Issue, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -598,6 +602,7 @@ func (f *Fake) Create(opts beads.CreateOptions) (*beads.Issue, error) {
 	now := f.now()
 	r := &record{
 		seq:  f.seq,
+		rev:  1,
 		deps: deps,
 		issue: beads.Issue{
 			ID:                 id,
@@ -771,8 +776,9 @@ func applyMetadata(raw json.RawMessage, set, unset []string) (json.RawMessage, e
 // open children or an open blocker. (Close's assignee refusal does not apply
 // to an update.) SetLabels replaces the labels; otherwise AddLabels and
 // RemoveLabels apply. Persistent promotes a wisp to a regular issue. A stale
-// IfAcceptance, IfStatus or IfAssignee guard wraps beads.ErrGuardNotHeld and
-// writes nothing.
+// IfAcceptance, IfStatus, IfAssignee or IfRevision guard wraps
+// beads.ErrGuardNotHeld and writes nothing; a successful Update changes the
+// revision Show reports.
 func (f *Fake) Update(id string, opts beads.UpdateOptions) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -795,6 +801,9 @@ func (f *Fake) Update(id string, opts beads.UpdateOptions) error {
 	}
 	if opts.IfAssignee != nil && r.issue.Assignee != *opts.IfAssignee {
 		return fmt.Errorf("update %s: assignee is %q, not %q: %w", id, r.issue.Assignee, *opts.IfAssignee, beads.ErrGuardNotHeld)
+	}
+	if opts.IfRevision != nil && r.rev != *opts.IfRevision {
+		return fmt.Errorf("update %s: revision is %d, not %d: %w", id, r.rev, *opts.IfRevision, beads.ErrGuardNotHeld)
 	}
 	f.tick()
 	if !opts.Force {
@@ -858,6 +867,7 @@ func (f *Fake) Update(id string, opts beads.UpdateOptions) error {
 		is.Labels = sortedSet(kept)
 	}
 	is.UpdatedAt = f.now()
+	r.rev++
 	f.journalWrite("update", id)
 	return nil
 }
@@ -1253,6 +1263,6 @@ func (f *Fake) Seed(issues ...beads.Issue) {
 		if is.Status == "" {
 			is.Status = string(beads.StatusOpen)
 		}
-		f.issues[is.ID] = &record{seq: f.seq, issue: is}
+		f.issues[is.ID] = &record{seq: f.seq, rev: 1, issue: is}
 	}
 }

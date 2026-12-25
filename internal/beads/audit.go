@@ -3,6 +3,7 @@ package beads
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -86,16 +87,27 @@ func DetachMoleculeWithAudit(c Client, pinnedBeadID string, opts DetachOptions) 
 		}
 	}
 
-	// Clear attachment fields by passing nil
-	newDesc := SetAttachmentFields(issue, nil)
-
-	// Update the issue
-	if err := c.Update(pinnedBeadID, UpdateOptions{Description: &newDesc}); err != nil {
-		return nil, fmt.Errorf("updating pinned bead: %w", err)
+	// Clear attachment fields. The revision guard keeps a lost race from
+	// overwriting an edit made since the read (gt-ywx0mw); retry from fresh text.
+	const maxWrites = 3
+	var updateErr error
+	for attempt := 0; attempt < maxWrites; attempt++ {
+		newDesc := SetAttachmentFields(issue, nil)
+		updateErr = c.Update(pinnedBeadID, UpdateOptions{Description: &newDesc, IfRevision: issue.RevisionGuard()})
+		if updateErr == nil {
+			return c.Show(pinnedBeadID)
+		}
+		if !errors.Is(updateErr, ErrGuardNotHeld) || attempt == maxWrites-1 {
+			break
+		}
+		if issue, err = c.Show(pinnedBeadID); err != nil {
+			return nil, fmt.Errorf("re-reading pinned bead: %w", err)
+		}
+		if ParseAttachmentFields(issue) == nil {
+			return issue, nil
+		}
 	}
-
-	// Re-fetch to return updated state
-	return c.Show(pinnedBeadID)
+	return nil, fmt.Errorf("updating pinned bead: %w", updateErr)
 }
 
 // logDetachAudit appends an audit entry to the audit log file.
