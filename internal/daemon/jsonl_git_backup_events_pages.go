@@ -123,14 +123,15 @@ func (d *Daemon) eventsPageReaderWithValueBytes(db, dataDir string, budget time.
 // first page is read before any shard is removed or written, so a first page
 // that fails returns its error with dir untouched.
 func (d *Daemon) exportEventsPagesWith(ctx context.Context, ops eventsExportOps, db, dir string, pageRows int, readPage func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error)) (int, error) {
-	return d.exportEventsPagesFromWith(ctx, ops, db, dir, pageRows, nil, "", "", readPage, nil)
+	return d.exportEventsPagesFromWith(ctx, ops, db, dir, pageRows, 0, nil, "", "", readPage, nil)
 }
 
 // exportEventsPagesFromWith continues resume's in-progress pass from the row
 // after resumeCreatedAt and resumeID when resume is non-nil, removing no shard
 // and keeping its FullStartedAt; a nil resume starts fresh. After an append
 // succeeds, onAppend receives the rows it added; a nil onAppend skips it.
-func (d *Daemon) exportEventsPagesFromWith(ctx context.Context, ops eventsExportOps, db, dir string, pageRows int, resume *eventsExportState, resumeCreatedAt, resumeID string, readPage func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error), onAppend func(rows int)) (int, error) {
+// byteBound is the pass's value-byte bound, 0 for none; nothing stops on it yet.
+func (d *Daemon) exportEventsPagesFromWith(ctx context.Context, ops eventsExportOps, db, dir string, pageRows int, byteBound int64, resume *eventsExportState, resumeCreatedAt, resumeID string, readPage func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error), onAppend func(rows int)) (int, error) { //nolint:unparam // the pass's byte bound reaches the page loop here; a later change adds the stop rule
 	if pageRows < 1 {
 		return 0, fmt.Errorf("%s: an events page of %d rows cannot be read", db, pageRows)
 	}
@@ -255,7 +256,8 @@ func (d *Daemon) eventsLastRow(db, dataDir string, budget time.Duration, exportT
 }
 
 // exportEventsFullPaged replaces dir's events export with a read of the whole
-// events table in pages of pageRows. budget is the whole time that read may
+// events table in pages of pageRows. byteBound is the pass's value-byte bound,
+// 0 for none, handed to the page loop. budget is the whole time that read may
 // run, as it is for a single read: the last-row read and each page are given
 // what is left of it, and a read with none left is refused. The read also stops
 // before a page when the daemon's context is done; a Daemon built without one
@@ -275,25 +277,26 @@ func (d *Daemon) eventsLastRow(db, dataDir string, budget time.Duration, exportT
 // whose export failed, so its committed copy stays.
 //
 // Each call that appended a page logs one line when it ends: the database, the
-// pages appended, their rows and the sum of their value_bytes.
-func (d *Daemon) exportEventsFullPaged(ops eventsExportOps, db, dir, dataDir string, budget time.Duration, pageRows int, exportTable jsonlTableExporter) (int, error) {
-	n, _, err := d.exportEventsFullPagedWithResume(ops, db, dir, dataDir, budget, pageRows, exportTable)
+// pages appended, their rows, the sum of their value_bytes and the byte bound.
+func (d *Daemon) exportEventsFullPaged(ops eventsExportOps, db, dir, dataDir string, budget time.Duration, pageRows int, byteBound int64, exportTable jsonlTableExporter) (int, error) {
+	n, _, err := d.exportEventsFullPagedWithResume(ops, db, dir, dataDir, budget, pageRows, byteBound, exportTable)
 	return n, err
 }
 
 // exportEventsFullPagedWithResume is exportEventsFullPaged and reports whether
-// the pass continued a checkpoint. It asks eventsResumePoint for the resume
-// point: an accepted point continues the pass from the row after it, removing
-// no shard and keeping its FullStartedAt; every refusal logs the database and
-// reason and starts a fresh pass from the first row.
-func (d *Daemon) exportEventsFullPagedWithResume(ops eventsExportOps, db, dir, dataDir string, budget time.Duration, pageRows int, exportTable jsonlTableExporter) (int, bool, error) {
+// the pass continued a checkpoint. byteBound, the pass's value-byte bound (0
+// for none), is handed to the page loop. It asks eventsResumePoint for the
+// resume point: an accepted point continues the pass from the row after it,
+// removing no shard and keeping its FullStartedAt; every refusal logs the
+// database and reason and starts a fresh pass from the first row.
+func (d *Daemon) exportEventsFullPagedWithResume(ops eventsExportOps, db, dir, dataDir string, budget time.Duration, pageRows int, byteBound int64, exportTable jsonlTableExporter) (int, bool, error) {
 	var counts struct {
 		pages, rows int
 		valueBytes  int64
 	}
 	defer func() {
 		if counts.pages > 0 {
-			d.logger.Printf("jsonl_git_backup: %s/events: full export appended %d pages, %d rows, %d value bytes", db, counts.pages, counts.rows, counts.valueBytes)
+			d.logger.Printf("jsonl_git_backup: %s/events: full export appended %d pages, %d rows, %d value bytes, byte bound %d", db, counts.pages, counts.rows, counts.valueBytes, byteBound)
 		}
 	}()
 	var pageValueBytes int64
@@ -319,7 +322,7 @@ func (d *Daemon) exportEventsFullPagedWithResume(ops eventsExportOps, db, dir, d
 	if ok {
 		fullStartedAt = st.FullStartedAt
 	}
-	n, err := d.exportEventsPagesFromWith(ctx, ops, db, dir, pageRows, resume, resumeCreatedAt, resumeID, guardEventsEnd(func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error) {
+	n, err := d.exportEventsPagesFromWith(ctx, ops, db, dir, pageRows, byteBound, resume, resumeCreatedAt, resumeID, guardEventsEnd(func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error) {
 		remaining := budget - d.clk().Now().Sub(start)
 		if remaining <= 0 {
 			return nil, fmt.Errorf("the events full export spent its %s budget: %w", budget, errEventsPageBudget)
