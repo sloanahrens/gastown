@@ -179,6 +179,11 @@ func runFindingsFilerPass(opts findingsFilerOptions) findingsFilerPassResult {
 	return result
 }
 
+// findingsFilerPassKey is a finding filed in a pass by rig and whole text.
+type findingsFilerPassKey struct {
+	rig, text string
+}
+
 // findingsFilerBead files the pending findings of one source bead, at most
 // remaining. A create that fails stops the bead, and so does a mark that does
 // not land: the marks count the front of the finding list on the next pass, so
@@ -200,6 +205,9 @@ func findingsFilerBead(opts findingsFilerOptions, logf func(string, ...any), sto
 	// produced. A mark the pass could not write leaves one, and the next pass
 	// must not file the finding again.
 	existing := map[string][]findingsFilerFiled{}
+	// Findings this pass filed, by destination rig and whole text: an identical
+	// later finding shares the bead and needs only its mark.
+	filedHere := map[findingsFilerPassKey]string{}
 	for _, finding := range pending {
 		if result.Filed >= remaining {
 			break
@@ -221,10 +229,15 @@ func findingsFilerBead(opts findingsFilerOptions, logf func(string, ...any), sto
 			}
 			existing[targetRig] = filed
 		}
-		if id, ok := findingsFilerFiledID(filed, finding); ok {
-			// Already filed by an earlier pass whose mark did not land. The
-			// mark is the only thing missing, so write it rather than file
-			// the same defect twice.
+		id, alreadyFiled := filedHere[findingsFilerPassKey{rig: targetRig, text: finding.text}]
+		if !alreadyFiled {
+			id, alreadyFiled = findingsFilerFiledID(filed, finding)
+		}
+		if alreadyFiled {
+			// Already filed: by an earlier pass whose mark did not land, or by
+			// an identical finding earlier in this pass. The mark is the only
+			// thing missing, so write it rather than file the same defect
+			// twice.
 			if err := store.AddComment(issue.ID, findingsFilerFiledComment(id)); err != nil {
 				logf("findings_filer: %s: marking the finding filed as %s: %v", issue.ID, id, err)
 				result.Failed++
@@ -246,6 +259,7 @@ func findingsFilerBead(opts findingsFilerOptions, logf func(string, ...any), sto
 			break
 		}
 		result.Filed++
+		filedHere[findingsFilerPassKey{rig: targetRig, text: finding.text}] = created.ID
 		if err := store.AddComment(issue.ID, findingsFilerFiledComment(created.ID)); err != nil {
 			logf("findings_filer: %s: marking the finding filed as %s: %v", issue.ID, created.ID, err)
 			result.Failed++
