@@ -138,3 +138,53 @@ func TestSkewPinnedFailures(t *testing.T) {
 		})
 	}
 }
+
+// TestSkewInHandByPin: a pin that does not begin with the installed sha is in
+// hand, one line naming the tool and the pin's short sha; a pin that begins
+// with it is an empty string, for hm and for om.
+func TestSkewInHandByPin(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ tool, installed string }{
+		{"hm", strings.Repeat("a", 40)},
+		{"hm", pinsReadHMCommit[:8]},
+		{"om", strings.Repeat("a", 40)},
+		{"om", pinsReadOMCommit[:12]},
+	} {
+		t.Run(tc.tool+"/"+tc.installed, func(t *testing.T) {
+			t.Parallel()
+			d := skewPinnedDaemon(t, writePinsFile(pinsReadFixture(pinsReadPinURL)), nil)
+			got, err := d.skewInHand(context.Background(), tc.tool, tc.installed)
+			if err != nil {
+				t.Fatalf("skewInHand(%q, %q): %v", tc.tool, tc.installed, err)
+			}
+			pin := map[string]string{"hm": pinsReadHMCommit, "om": pinsReadOMCommit}[tc.tool]
+			short := shortOMSHA(pin)
+			if strings.HasPrefix(pin, tc.installed) {
+				if got != "" {
+					t.Errorf("skewInHand(%q, %q) = %q, want empty", tc.tool, tc.installed, got)
+				}
+				return
+			}
+			if !strings.Contains(got, tc.tool) || !strings.Contains(got, short) || strings.Contains(got, "\n") {
+				t.Errorf("skewInHand(%q, %q) = %q, want one line naming %q and %q", tc.tool, tc.installed, got, tc.tool, short)
+			}
+		})
+	}
+}
+
+// TestSkewInHandUnreadablePin: a pins file that cannot be read returns the
+// error and an empty line.
+func TestSkewInHandUnreadablePin(t *testing.T) {
+	t.Parallel()
+	d := skewPinnedDaemon(t, nil, nil)
+	got, err := d.skewInHand(context.Background(), "hm", strings.Repeat("a", 40))
+	if err == nil {
+		t.Fatalf("skewInHand = (%q, nil), want an error", got)
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("skewInHand error = %v, want it to wrap %v", err, fs.ErrNotExist)
+	}
+	if got != "" {
+		t.Errorf("skewInHand line = %q, want empty on error", got)
+	}
+}
