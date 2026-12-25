@@ -73,12 +73,15 @@ func osEventsExportOps() eventsExportOps {
 // eventsExportState is what the next events export appends from: the newest
 // created_at already in the file, the ids that share it (a re-read of that
 // second must not add a row twice), the rows the file holds, and when the
-// export was last rebuilt from the whole table.
+// export was last rebuilt from the whole table. A full pass that began and has
+// not finished sets FullStartedAt and leaves FullExportedAt zero; such a state
+// is never appended to.
 type eventsExportState struct {
 	Version        int       `json:"version"`
 	LastCreatedAt  string    `json:"last_created_at"`
 	BoundaryIDs    []string  `json:"boundary_ids,omitempty"`
 	Rows           int       `json:"rows"`
+	FullStartedAt  time.Time `json:"full_started_at"`
 	FullExportedAt time.Time `json:"full_exported_at"`
 }
 
@@ -103,7 +106,7 @@ func readEventsExportState(dir string) (*eventsExportState, error) {
 		return nil, fmt.Errorf("%s: version %d, want %d", eventsExportStateName, st.Version, eventsExportStateVersion)
 	case st.Rows < 0:
 		return nil, fmt.Errorf("%s: %d rows", eventsExportStateName, st.Rows)
-	case st.FullExportedAt.IsZero():
+	case st.FullExportedAt.IsZero() && st.FullStartedAt.IsZero():
 		return nil, fmt.Errorf("%s: no full export time", eventsExportStateName)
 	case st.Rows > 0 && !beadsql.TimestampLiteral(st.LastCreatedAt):
 		return nil, fmt.Errorf("%s: %d rows but its boundary %q is not a timestamp", eventsExportStateName, st.Rows, st.LastCreatedAt)
@@ -152,6 +155,9 @@ func eventsExportNeedsFull(dir string, st *eventsExportState, stateErr error, no
 			return true, "there is no state file"
 		}
 		return true, fmt.Sprintf("the state file is unreadable: %v", stateErr)
+	}
+	if st.FullExportedAt.IsZero() {
+		return true, fmt.Sprintf("the full export is unfinished: %d rows so far", st.Rows)
 	}
 	paths, err := jsonlShardPaths(dir, "events")
 	if err != nil {
