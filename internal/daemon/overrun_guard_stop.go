@@ -104,8 +104,8 @@ const (
 // refused save. Before the sandbox is removed (step 2a) the worktree is read
 // again: one dirty since the save is saved once more, a refused re-save counts
 // toward the same cap, and a worktree that cannot be read counts there too: at
-// the cap the seat is parked with the late check named in the note. A resumed
-// stop whose openshell seat has no sandbox record skips that check: the save stands.
+// the cap the seat is parked with the late check named in the note. Whether that
+// check runs is decided by overrunSandboxRecordGone.
 //
 // submittedNow is read before step 1 and before step 4: a seat that has
 // submitted (gt done running, or gt:ready-to-land) is not stopped, and a bead
@@ -361,7 +361,7 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 		// clean: its work cannot be seen, so the sandbox that may hold it stays.
 		if s.saveWork != nil && d.overrunSandboxRecordGone(seat) {
 			// Step 2a runs only after the save step, so the save stands.
-			d.logger.Printf("overrun_guard: stop %s on %s: the sandbox record is gone and the save stands; skipping the late check", who, st.Bead)
+			d.logger.Printf("overrun_guard: stop %s on %s: the sandbox record is gone and the save stands; the state after the save was NOT read; skipping the late check", who, st.Bead)
 		} else if s.saveWork != nil {
 			dirty, err := d.overrunWorktreeDirty(seat)
 			if err != nil {
@@ -1469,13 +1469,15 @@ func (d *Daemon) overrunWorktreeDirty(seat overrunSeat) (bool, error) {
 
 // overrunSandboxRecordGone reports whether seat is an openshell seat whose
 // sandbox record is gone, so step 2a skips the late check after an earlier
-// pass removed the sandbox. A record present or a failed lookup or read keeps it.
+// pass removed the sandbox. A record present, a failed lookup or read, a record
+// the scan already read, and an empty session name keep the check: an empty
+// name is a seat that cannot be looked up, not one whose record is gone.
 func (d *Daemon) overrunSandboxRecordGone(seat overrunSeat) bool {
 	if _, sandboxed, err := (&patrolScanHost{d: d}).openshellSeat(seat.Rig, seat.Polecat); err != nil || !sandboxed {
 		return false
 	}
 	sb, err := d.overrunSandboxSession(seat)
-	if err != nil || sb.Read {
+	if err != nil || sb.Read || sb.Session == "" {
 		return false
 	}
 	_, present, err := d.readSandboxRecordFor(d.config.TownRoot, sb.Session)
