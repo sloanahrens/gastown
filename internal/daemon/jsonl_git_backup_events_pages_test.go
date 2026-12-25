@@ -336,12 +336,13 @@ func TestExportEventsPagesStops(t *testing.T) {
 // eventsPageExport is the page reader's table exporter: it records each call's
 // query and directory and writes the rows as one events.jsonl shard there.
 type eventsPageExport struct {
-	rows      []string
-	skipWrite bool // report the rows but write no shard
-	err       error
-	calls     int
-	dirs      []string
-	queries   []string
+	rows       []string
+	skipWrite  bool // report the rows but write no shard
+	skipEvents bool // report the events rows but write no events shard
+	err        error
+	calls      int
+	dirs       []string
+	queries    []string
 }
 
 func (f *eventsPageExport) export(table string, q beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
@@ -369,7 +370,7 @@ func (f *eventsPageExport) export(table string, q beadsql.Query, dir, _ string, 
 	switch {
 	case f.err != nil:
 		return 0, f.err
-	case len(rows) == 0 || f.skipWrite:
+	case len(rows) == 0 || f.skipWrite || (table == "events" && f.skipEvents):
 		return len(rows), nil
 	}
 	body := strings.Join(rows, "\n") + "\n"
@@ -425,12 +426,16 @@ func TestEventsPageReader(t *testing.T) {
 		if _, err := d.eventsPageReader("gt", "/data", time.Minute, exp.export)(bound, id, 3); err != nil {
 			t.Fatalf("read: %v", err)
 		}
-		want, err := beadsql.BackupEventsPage("gt", bound, id, 3).Inline()
+		wantPage, err := beadsql.BackupEventsPage("gt", bound, id, 3).Inline()
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(exp.queries) != 1 || exp.queries[0] != want {
-			t.Errorf("queries = %q, want one %q", exp.queries, want)
+		wantSizes, err := beadsql.BackupEventsPageSizes("gt", bound, id, 3).Inline()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := []string{wantSizes, wantPage}; !slices.Equal(exp.queries, want) {
+			t.Errorf("queries = %q, want the sizes read then the page read %q", exp.queries, want)
 		}
 	})
 
@@ -487,7 +492,7 @@ func TestEventsPageReader(t *testing.T) {
 	t.Run("an export reporting rows it did not write is refused", func(t *testing.T) {
 		t.Parallel()
 		d, _ := eventsPageReaderDaemon(t)
-		exp := &eventsPageExport{rows: rows, skipWrite: true}
+		exp := &eventsPageExport{rows: rows, skipEvents: true}
 		if _, err := d.eventsPageReader("gt", "/data", time.Minute, exp.export)(bound, id, 3); err == nil {
 			t.Error("an export that reported rows but wrote none was read as a page")
 		}
@@ -524,6 +529,90 @@ func TestEventsPageReader(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("large payloads are read in more than one page statement", func(t *testing.T) {
+		t.Parallel()
+		// The sizes report each row over half the 128 MiB bound, so one row fits a statement.
+		const rowBytes = 80 << 20
+		lines := []string{
+			eventsLine("11111111-1111-1111-1111-111111111111", "2026-10-31 10:00:00"),
+			eventsLine("11111111-1111-1111-1111-111111111112", "2026-10-31 10:00:01"),
+		}
+		d, _ := eventsPageReaderDaemon(t)
+		paged := &eventsPagedRows{lines: lines}
+		export := func(table string, q beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
+			text, err := q.Inline()
+			if err != nil {
+				return 0, err
+			}
+			if table == eventsSizesTable {
+				body := strings.Repeat(fmt.Sprintf(`{"value_bytes":%d}`+"\n", rowBytes), len(lines))
+				return len(lines), os.WriteFile(filepath.Join(dir, "event_sizes.jsonl"), []byte(body), 0644)
+			}
+			limit, _ := eventsQueryLimit(text)
+			afterCreatedAt, afterID := "", ""
+			if m := eventsQueryKeysetPattern.FindStringSubmatch(text); m != nil {
+				afterCreatedAt, afterID = m[1], m[2]
+			}
+			page, err := paged.readPage(afterCreatedAt, afterID, limit)
+			if err != nil || len(page) == 0 {
+				return len(page), err
+			}
+			out := make([]string, len(page))
+			for i, row := range page {
+				out[i] = string(row)
+			}
+			return len(page), os.WriteFile(filepath.Join(dir, "events.jsonl"), []byte(strings.Join(out, "\n")+"\n"), 0644)
+		}
+		page, err := d.eventsPageReader("gt", "/data", time.Minute, export)("", "", len(lines))
+		if err != nil {
+			t.Fatalf("read: %v", err)
+		}
+		var got []string
+		for _, row := range page {
+			got = append(got, string(row))
+		}
+		if !slices.Equal(got, lines) || len(paged.calls) < 2 {
+			t.Errorf("page = %q after %d events statement(s), want every row once in order %q and more than one statement", got, len(paged.calls), lines)
+		}
+	})
+}
+
+// TestEventsPageReaderSizeQueryFailsNoFallback: a failed size query or a size row without value_bytes fails the page naming the events table, and no events page statement is sent (gt-65ttwz).
+func TestEventsPageReaderSizeQueryFailsNoFallback(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("the size read timed out")
+	const row = `{"id":"e1","created_at":"2026-10-31 10:00:00"}`
+	for _, tc := range []struct {
+		name  string
+		sizes func(dir string) (int, error)
+		err   error
+	}{
+		{"a failed size query", func(string) (int, error) { return 0, boom }, boom},
+		{"a size row without value_bytes", func(dir string) (int, error) {
+			return 1, os.WriteFile(filepath.Join(dir, "event_sizes.jsonl"), []byte(row+"\n"), 0644)
+		}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, _ := eventsPageReaderDaemon(t)
+			eventsReads := 0
+			export := func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
+				if table == eventsSizesTable {
+					return tc.sizes(dir)
+				}
+				eventsReads++
+				return 0, nil
+			}
+			_, err := d.eventsPageReader("gt", "/data", time.Minute, export)("", "", 3)
+			if err == nil || (tc.err != nil && !errors.Is(err, tc.err)) || !strings.Contains(err.Error(), "events table") {
+				t.Fatalf("read error = %v, want one naming the events table and wrapping %v", err, tc.err)
+			}
+			if eventsReads != 0 {
+				t.Errorf("the events page query was sent %d time(s), want none", eventsReads)
+			}
+		})
+	}
 }
 
 // TestExportEventsFullPaged: the full export reads the table page by page into
@@ -553,13 +642,13 @@ func TestExportEventsFullPaged(t *testing.T) {
 		{
 			name:        "five rows in pages of two",
 			pageTime:    20 * time.Second,
-			wantBudgets: []time.Duration{time.Minute, 40 * time.Second, 20 * time.Second},
+			wantBudgets: []time.Duration{time.Minute, time.Minute, 40 * time.Second, 40 * time.Second, 20 * time.Second, 20 * time.Second},
 			wantWritten: 5,
 		},
 		{
 			name:        "the pages spend the budget",
 			pageTime:    30 * time.Second,
-			wantBudgets: []time.Duration{time.Minute, 30 * time.Second},
+			wantBudgets: []time.Duration{time.Minute, time.Minute, 30 * time.Second, 30 * time.Second},
 			wantWritten: 4,
 			wantErr:     "spent its 1m0s budget",
 		},
@@ -576,13 +665,15 @@ func TestExportEventsFullPaged(t *testing.T) {
 			var budgets []time.Duration
 			var queries, wantQueries []string
 			exportTable := func(table string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
-				// A call past the fixture gets an empty page, so the budgets compare fails it.
-				from := min(2*len(budgets), len(rows))
+				// The sizes read and the events read share one page's budget and clock.
+				from := min(2*(len(budgets)/2), len(rows))
 				page := &eventsPageExport{rows: rows[from:min(from+2, len(rows))]}
 				budgets = append(budgets, budget)
 				n, err := page.export(table, q, stage, dataDir, budget)
 				queries = append(queries, page.queries...)
-				clk.Advance(tc.pageTime)
+				if table == "events" {
+					clk.Advance(tc.pageTime)
+				}
 				return n, err
 			}
 
@@ -600,12 +691,16 @@ func TestExportEventsFullPaged(t *testing.T) {
 				t.Errorf("page budgets = %v, want %v", budgets, tc.wantBudgets)
 			}
 			after := []eventsPageCall{{"", "", 2}, {"2026-10-31 10:00:01", id(2), 2}, {"2026-10-31 10:00:02", id(4), 2}}
-			for _, c := range after[:min(len(tc.wantBudgets), len(after))] {
-				want, err := beadsql.BackupEventsPage("gt", c.afterCreatedAt, c.afterID, c.limit).Inline()
+			for i, c := range after[:min(len(tc.wantBudgets)/2, len(after))] {
+				sizes, err := beadsql.BackupEventsPageSizes("gt", c.afterCreatedAt, c.afterID, c.limit).Inline()
 				if err != nil {
 					t.Fatal(err)
 				}
-				wantQueries = append(wantQueries, want)
+				page, err := beadsql.BackupEventsPage("gt", c.afterCreatedAt, c.afterID, min(2, len(rows)-2*i)).Inline()
+				if err != nil {
+					t.Fatal(err)
+				}
+				wantQueries = append(wantQueries, sizes, page)
 			}
 			if !slices.Equal(queries, wantQueries) {
 				t.Errorf("queries = %q, want %q", queries, wantQueries)
@@ -652,11 +747,12 @@ func TestExportEventsFullPagedPageFails(t *testing.T) {
 			}
 			exported := 0
 			exportTable := func(table string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
+				pageIdx := exported / 2
 				exported++
-				if exported == tc.failAt {
+				if pageIdx+1 == tc.failAt {
 					return 0, readErr
 				}
-				from := (exported - 1) * pageRows
+				from := pageIdx * pageRows
 				page := &eventsPageExport{rows: rows[from:min(from+pageRows, len(rows))]}
 				return page.export(table, q, stage, dataDir, budget)
 			}

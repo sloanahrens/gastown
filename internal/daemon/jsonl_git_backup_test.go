@@ -3831,8 +3831,10 @@ func TestExportDatabaseToJsonlSupplementalBudgetIsPerDatabase(t *testing.T) {
 	if stalled > budget {
 		t.Errorf("the tables held the export for %s, past the %s budget shared by the database", stalled, budget)
 	}
-	if !slices.Equal(attempted, supplementalTables) {
-		t.Errorf("export attempted %v, want every table %v", attempted, supplementalTables)
+	wantAttempted := slices.Clone(supplementalTables)
+	wantAttempted[slices.Index(wantAttempted, "events")] = eventsSizesTable // the events page's size read is its first statement
+	if !slices.Equal(attempted, wantAttempted) {
+		t.Errorf("export attempted %v, want every table %v", attempted, wantAttempted)
 	}
 }
 
@@ -3871,8 +3873,9 @@ func TestExportDatabaseToJsonlSlowTableLeavesTheRestTheirFloor(t *testing.T) {
 	if want := 1 + len(supplementalTables); n != want {
 		t.Errorf("total = %d, want %d", n, want)
 	}
-	if !slices.Equal(attempted, supplementalTables) {
-		t.Errorf("export attempted %v, want every table %v", attempted, supplementalTables)
+	wantAttempted := slices.Insert(slices.Clone(supplementalTables), slices.Index(supplementalTables, "events"), eventsSizesTable)
+	if !slices.Equal(attempted, wantAttempted) {
+		t.Errorf("export attempted %v, want every table %v", attempted, wantAttempted)
 	}
 }
 

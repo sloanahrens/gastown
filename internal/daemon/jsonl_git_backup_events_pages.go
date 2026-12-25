@@ -15,11 +15,17 @@ import (
 // table asks for.
 const eventsFullPageRows = 20000
 
+// eventsFullPageByteBound is the most event values one statement of the full
+// export reads: rows are cut into chunks whose value bytes sum to at most this
+// bound, and a row over it is read alone.
+const eventsFullPageByteBound int64 = 128 << 20
+
 // eventsPageReader is the readPage seam of exportEventsPagesWith for database
-// db: each call exports one page of the events table, queried after the bound
-// it is given, into a fresh staging directory under the events export's own
-// eventsIncomingDir, reads the rows back in file order and removes the
-// directory. An export that reports no rows returns an empty page.
+// db: each call reads the page after the bound it is given in chunks of at most
+// eventsFullPageByteBound value bytes, planned from the page-size read first,
+// and returns the rows in file order. The chunks are staged under the events
+// export's own eventsIncomingDir and the stage is removed; a failed size read
+// fails the page and sends no events statement.
 func (d *Daemon) eventsPageReader(db, dataDir string, budget time.Duration, exportTable jsonlTableExporter) func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error) {
 	return func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error) {
 		if !validDBName.MatchString(db) {
@@ -28,29 +34,32 @@ func (d *Daemon) eventsPageReader(db, dataDir string, budget time.Duration, expo
 		// The stage is a fresh directory under the events export's own
 		// eventsIncomingDir, which the next cycle's clearEventsScratchWith
 		// removes whole. The paged read calls this serially and the exporter
-		// replaces the shards it is given, so one name serves every page.
+		// replaces the shards it is given, so one name serves every chunk; a
+		// stage a removal cannot delete is cleared with the export next cycle.
 		repo, _ := JsonlBackupRepo(d.config.TownRoot, d.patrol())
 		stage := filepath.Join(repo, db, eventsIncomingDir, "page")
 		if err := os.MkdirAll(stage, 0755); err != nil {
 			return nil, fmt.Errorf("%s: creating the events page stage: %w", db, err)
 		}
-		// The exporter replaces the stage's shards, so the next call reads only
-		// its own page; a stage a removal cannot delete is cleared with the
-		// export at the next cycle.
 		defer func() { _ = os.RemoveAll(stage) }()
-
-		n, err := exportTable("events", beadsql.BackupEventsPage(db, afterCreatedAt, afterID, limit), stage, dataDir, budget)
-		if err != nil {
-			return nil, fmt.Errorf("%s: exporting the events page after %q: %w", db, afterID, err)
+		readPage := func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error) {
+			n, err := exportTable("events", beadsql.BackupEventsPage(db, afterCreatedAt, afterID, limit), stage, dataDir, budget)
+			if err != nil {
+				return nil, fmt.Errorf("%s: exporting the events page after %q: %w", db, afterID, err)
+			}
+			if n == 0 {
+				return nil, nil
+			}
+			rows, err := readStagedEvents(stage)
+			if err != nil {
+				return nil, fmt.Errorf("%s: reading the exported events page after %q: %w", db, afterID, err)
+			}
+			return rows, nil
 		}
-		if n == 0 {
-			return nil, nil
+		readSizes := func() ([]int64, error) {
+			return d.eventsPageSizesReader(db, dataDir, budget, exportTable)(afterCreatedAt, afterID, limit)
 		}
-		rows, err := readStagedEvents(stage)
-		if err != nil {
-			return nil, fmt.Errorf("%s: reading the exported events page after %q: %w", db, afterID, err)
-		}
-		return rows, nil
+		return readEventsPageByBytes(readSizes, readPage, afterCreatedAt, afterID, eventsFullPageByteBound, d.logger.Printf)
 	}
 }
 

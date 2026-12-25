@@ -205,6 +205,11 @@ func eventsQueryLimit(text string) (int, bool) {
 	return n, err == nil
 }
 
+// rowQueries is queries without the page-size reads that plan the chunks of an events page.
+func rowQueries(queries []string) []string {
+	return slices.DeleteFunc(slices.Clone(queries), func(q string) bool { return strings.Contains(q, "value_bytes") })
+}
+
 // TestEventsFakeAnswersSizeQuery: a fake given the page-size query writes one size row per page row, in page
 // order, with the summed bytes of its value columns, and honors the page's keyset and limit (gt-2q484d).
 func TestEventsFakeAnswersSizeQuery(t *testing.T) {
@@ -332,7 +337,7 @@ func TestExportEventsAppendsOnlyTheRowsSinceItsBoundary(t *testing.T) {
 	if _, err := d.exportDatabaseToJsonl("hq", gitRepo, dataDir, false); err != nil {
 		t.Fatalf("first export: %v", err)
 	}
-	if bound, ok := eventsQueryBound(fake.queries[0]); ok {
+	if bound, ok := eventsQueryBound(rowQueries(fake.queries)[0]); ok {
 		t.Fatalf("the first export read from the bound %q; it has no boundary yet", bound)
 	}
 	if got, want := eventsExportIDs(t, dbDir), []string{"e1", "e2", "e3a", "e3b"}; !slices.Equal(got, want) {
@@ -348,11 +353,11 @@ func TestExportEventsAppendsOnlyTheRowsSinceItsBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second export: %v", err)
 	}
-	if len(fake.queries) != 2 {
-		t.Fatalf("the events table was read %d times, want 2", len(fake.queries))
+	if len(rowQueries(fake.queries)) != 2 {
+		t.Fatalf("the events table was read %d times, want 2", len(rowQueries(fake.queries)))
 	}
-	if bound, ok := eventsQueryBound(fake.queries[1]); !ok || bound != "2026-10-31 10:01:00" {
-		t.Errorf("the second export read from bound %q (bounded %v), want 2026-10-31 10:01:00:\n%s", bound, ok, fake.queries[1])
+	if bound, ok := eventsQueryBound(rowQueries(fake.queries)[1]); !ok || bound != "2026-10-31 10:01:00" {
+		t.Errorf("the second export read from bound %q (bounded %v), want 2026-10-31 10:01:00:\n%s", bound, ok, rowQueries(fake.queries)[1])
 	}
 	if got, want := eventsExportIDs(t, dbDir), []string{"e1", "e2", "e3a", "e3b", "e3c", "e4"}; !slices.Equal(got, want) {
 		t.Errorf("the export holds %v, want every row once in created_at, id order: %v", got, want)
@@ -431,10 +436,10 @@ func TestExportEventsFallsBackToTheWholeTable(t *testing.T) {
 				t.Fatalf("second export: %v", err)
 			}
 
-			if len(fake.queries) != 2 {
-				t.Fatalf("the events table was read %d times, want 2", len(fake.queries))
+			if len(rowQueries(fake.queries)) != 2 {
+				t.Fatalf("the events table was read %d times, want 2", len(rowQueries(fake.queries)))
 			}
-			if bound, ok := eventsQueryBound(fake.queries[1]); ok {
+			if bound, ok := eventsQueryBound(rowQueries(fake.queries)[1]); ok {
 				t.Errorf("the second export read from the bound %q; it cannot trust a state it could not check", bound)
 			}
 			if got, want := eventsExportIDs(t, dbDir), []string{"e1", "e2"}; !slices.Equal(got, want) {
@@ -473,10 +478,10 @@ func TestExportEventsRereadsTheWholeTableEveryDay(t *testing.T) {
 	if _, err := d.exportDatabaseToJsonl("hq", gitRepo, dataDir, false); err != nil {
 		t.Fatalf("second export: %v", err)
 	}
-	if len(fake.queries) != 2 {
-		t.Fatalf("the events table was read %d times, want 2", len(fake.queries))
+	if len(rowQueries(fake.queries)) != 2 {
+		t.Fatalf("the events table was read %d times, want 2", len(rowQueries(fake.queries)))
 	}
-	if bound, ok := eventsQueryBound(fake.queries[1]); ok {
+	if bound, ok := eventsQueryBound(rowQueries(fake.queries)[1]); ok {
 		t.Errorf("the daily export read from the bound %q, want the whole table", bound)
 	}
 	if got, want := eventsExportIDs(t, dbDir), []string{"e2"}; !slices.Equal(got, want) {
@@ -505,7 +510,7 @@ func TestExportEventsAppendNeverDuplicatesTheBoundary(t *testing.T) {
 	if got, want := eventsExportIDs(t, dbDir), []string{"e1"}; !slices.Equal(got, want) {
 		t.Errorf("the export holds %v after three cycles, want %v", got, want)
 	}
-	for i, q := range fake.queries[1:] {
+	for i, q := range rowQueries(fake.queries)[1:] {
 		if bound, ok := eventsQueryBound(q); !ok || bound != "2026-10-31 10:00:00" {
 			t.Errorf("cycle %d read from bound %q (bounded %v), want the boundary the file ends at", i+2, bound, ok)
 		}
@@ -556,7 +561,7 @@ func TestExportEventsKeepsTheBoundaryRowsWhenAnAppendStaysInTheSecond(t *testing
 	if state.LastCreatedAt != "2026-10-31 10:01:00" {
 		t.Errorf("state.LastCreatedAt = %q, want the second the file ends at", state.LastCreatedAt)
 	}
-	for i, q := range fake.queries[2:] {
+	for i, q := range rowQueries(fake.queries)[2:] {
 		if bound, ok := eventsQueryBound(q); !ok || bound != "2026-10-31 10:01:00" {
 			t.Errorf("cycle %d read from bound %q (bounded %v), want the boundary the file ends at", i+3, bound, ok)
 		}
@@ -686,10 +691,10 @@ func TestExportEventsRebuildsTheWholeTableWhenTheAppendFails(t *testing.T) {
 	if _, err := d.exportDatabaseToJsonl("hq", gitRepo, dataDir, false); err != nil {
 		t.Fatalf("second export: %v", err)
 	}
-	if len(fake.queries) != 2 {
-		t.Fatalf("the events table was read %d times, want 2", len(fake.queries))
+	if len(rowQueries(fake.queries)) != 2 {
+		t.Fatalf("the events table was read %d times, want 2", len(rowQueries(fake.queries)))
 	}
-	if bound, ok := eventsQueryBound(fake.queries[1]); ok {
+	if bound, ok := eventsQueryBound(rowQueries(fake.queries)[1]); ok {
 		t.Errorf("the fallback still read from bound %q, want the whole table", bound)
 	}
 	if got, want := eventsExportIDs(t, dbDir), []string{"e1", "e2"}; !slices.Equal(got, want) {
@@ -724,7 +729,7 @@ func TestFullExportCatchesALateCommittedRow(t *testing.T) {
 	if _, err := d.exportDatabaseToJsonl("hq", gitRepo, dataDir, false); err != nil {
 		t.Fatalf("incremental export: %v", err)
 	}
-	if bound, ok := eventsQueryBound(fake.queries[1]); !ok || bound != "2026-10-31 10:01:00" {
+	if bound, ok := eventsQueryBound(rowQueries(fake.queries)[1]); !ok || bound != "2026-10-31 10:01:00" {
 		t.Errorf("the incremental export read from bound %q (bounded %v), want 2026-10-31 10:01:00", bound, ok)
 	}
 	if got := eventsExportIDs(t, dbDir); slices.Contains(got, "late") {
@@ -735,7 +740,7 @@ func TestFullExportCatchesALateCommittedRow(t *testing.T) {
 	if _, err := d.exportDatabaseToJsonl("hq", gitRepo, dataDir, false); err != nil {
 		t.Fatalf("daily export: %v", err)
 	}
-	if bound, ok := eventsQueryBound(fake.queries[2]); ok {
+	if bound, ok := eventsQueryBound(rowQueries(fake.queries)[2]); ok {
 		t.Errorf("the daily export read from bound %q, want the whole table", bound)
 	}
 	want := []string{"late", "e1", "e2"}
@@ -806,8 +811,12 @@ func TestExportAllEventsIsPaged(t *testing.T) {
 				return table(name, q, dir, dataDir, budget)
 			})
 			if tt.readErr != nil {
-				read = func(_ string, q beadsql.Query, _, _ string, _ time.Duration) (int, error) {
+				// The size read succeeds so the events page read is the one that fails.
+				read = func(name string, q beadsql.Query, dir, dataDir string, budget time.Duration) (int, error) {
 					clk.Advance(time.Second)
+					if name == eventsSizesTable {
+						return table(name, q, dir, dataDir, budget)
+					}
 					text, err := q.Inline()
 					if err != nil {
 						t.Fatalf("events query: %v", err)
@@ -823,12 +832,12 @@ func TestExportAllEventsIsPaged(t *testing.T) {
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("export = (%d, %v), want an error: %v", n, err, tt.wantErr)
 			}
-			page, err := beadsql.BackupEventsPage("hq", "", "", eventsFullPageRows).Inline()
+			page, err := beadsql.BackupEventsPage("hq", "", "", len(fake.rows)).Inline()
 			if err != nil {
 				t.Fatalf("the page query: %v", err)
 			}
-			if want := []string{page}; !slices.Equal(fake.queries, want) {
-				t.Errorf("the export asked %q, want the first page only %q", fake.queries, want)
+			if want := []string{page}; !slices.Equal(rowQueries(fake.queries), want) {
+				t.Errorf("the export asked %q, want the first page only %q", rowQueries(fake.queries), want)
 			}
 			if _, _, sampled := d.jsonlRates.PerRow("hq", "events"); sampled != tt.wantSampled {
 				t.Errorf("events sampled = %v, want %v", sampled, tt.wantSampled)
@@ -887,8 +896,8 @@ func TestExportAllEventsPagedState(t *testing.T) {
 	if got != n {
 		t.Errorf("full export count = %d, want %d", got, n)
 	}
-	if len(fake.queries) != 2 {
-		t.Fatalf("the full export read %d page(s), want 2", len(fake.queries))
+	if len(rowQueries(fake.queries)) != 2 {
+		t.Fatalf("the full export read %d page(s), want 2", len(rowQueries(fake.queries)))
 	}
 	state, err := readEventsExportState(dbDir)
 	if err != nil {
@@ -918,10 +927,10 @@ func TestExportAllEventsPagedState(t *testing.T) {
 	if _, err := d.exportDatabaseToJsonl("hq", gitRepo, dataDir, false); err != nil {
 		t.Fatalf("incremental export: %v", err)
 	}
-	if len(fake.queries) != 3 {
-		t.Fatalf("the cycles read %d queries, want 2 pages then 1 incremental read", len(fake.queries))
+	if len(rowQueries(fake.queries)) != 3 {
+		t.Fatalf("the cycles read %d queries, want 2 pages then 1 incremental read", len(rowQueries(fake.queries)))
 	}
-	if bound, ok := eventsQueryBound(fake.queries[2]); !ok || bound != stamp(n-2) {
+	if bound, ok := eventsQueryBound(rowQueries(fake.queries)[2]); !ok || bound != stamp(n-2) {
 		t.Errorf("the incremental read came from bound %q (bounded %v), want the boundary %q", bound, ok, stamp(n-2))
 	}
 	if got := eventsExportIDs(t, dbDir); !slices.Equal(got, wantIDs) {
