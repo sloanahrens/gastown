@@ -959,12 +959,12 @@ func TestExportAllEventsAtTheByteBound(t *testing.T) {
 				if err != nil {
 					t.Fatalf("reading the fake size read: %v", err)
 				}
-				// One row of 1 GiB reaches the cycle bound; over the statement
-				// bound, it is read alone.
+				// One row of 512 MiB of cut value bytes reaches the cycle
+				// bound; over the statement bound, it is read alone.
 				if !strings.Contains(string(body), `"value_bytes":0`) {
 					t.Fatalf("the fake size read holds no zero row")
 				}
-				body = []byte(strings.Replace(string(body), `"value_bytes":0`, `"value_bytes":1073741824`, 1))
+				body = []byte(strings.Replace(string(body), `"value_bytes":0`, `"value_bytes":536870912`, 1))
 				if err := os.WriteFile(path, body, 0644); err != nil {
 					t.Fatalf("rewriting the fake size read: %v", err)
 				}
