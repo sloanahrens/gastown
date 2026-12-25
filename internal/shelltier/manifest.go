@@ -87,7 +87,6 @@ func Manifest() []Entry {
 	return []Entry{
 		{Path: "scripts/deep-review_test.sh", StubsGo: "none: go test appears only in fixture text",
 			Triggers: []string{"scripts/", "Makefile", "internal/"}},
-		{Path: "scripts/gate-vs-load_test.sh", StubsGo: "none: names no go command"},
 		{Path: "deploy/k8s/kind/kind_test.sh", StubsGo: "stub: deploy/k8s/kind/kind_test.sh:350 writes a fake go and gt into the stub bin",
 			Triggers: []string{"scripts/", "Makefile", "deploy/"}},
 		{Path: ".githooks/pre-push_test.sh", StubsGo: "none: names no go command",
