@@ -225,6 +225,9 @@ const (
 	// un-parks it (gt-we2wrr).
 	RuleUpdateJobParked = "update.job_parked"
 
+	// RuleUpdateRollHeld is an update roll the maintenance flag has held too long (gt-kyhgkv).
+	RuleUpdateRollHeld = "update.roll_held"
+
 	// RuleUpdateRunFailed is an update run that ended failed or aborted: the
 	// run stopped at that outcome and the daemon stays on the same commit until
 	// the next run replaces the record (gt-7xuvfi).
@@ -570,6 +573,8 @@ var ruleFlags = map[string]RuleFlags{
 	// commit, a hand-launched update Job or a daemon restart un-parks it: the
 	// overseer is woken to read the failure (gt-we2wrr).
 	RuleUpdateJobParked: flagsWake,
+	// The overseer is woken while the maintenance flag holds a roll too long (gt-kyhgkv).
+	RuleUpdateRollHeld: flagsWake,
 	// An update run that ended failed or aborted stops the roll at that outcome
 	// and the failed-run hold keeps the same commit from restarting: the
 	// overseer is woken to read the failure (gt-7xuvfi).
@@ -836,6 +841,7 @@ var kindRules = map[Kind]string{
 	KindUpdateRolledBack:              RuleUpdateRolledBack,
 	KindUpdateMaintenance:             RuleUpdateMaintenance,
 	KindUpdateJobParked:               RuleUpdateJobParked,
+	KindUpdateRollHeld:                RuleUpdateRollHeld,
 	KindUpdateRunFailed:               RuleUpdateRunFailed,
 	KindHoldStale:                     RuleHoldStale,
 	KindBdGatewayRefusals:             RuleBdGatewayRefusals,
