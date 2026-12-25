@@ -112,7 +112,7 @@ func ReadRecentSubmissionRecords(path string, n int) ([]SubmissionRecord, error)
 // caller's own append, so the guarantee is this: in-process, the record just
 // appended is in the kept half. Across processes it is kept unless more
 // records than that half are appended between the append and the trim; the
-// kept half is thousands of records and the gap is milliseconds.
+// kept half of an 8 MiB log is thousands of records.
 //
 // The log is rewritten in place, under the lock Append takes. Every reader and
 // writer locks the log's own inode, so the lock excludes all of them only while
@@ -291,10 +291,10 @@ func (r *SubmissionRecorder) Record(w Work) (bool, error) {
 }
 
 // trimOverBound drops the older half of the log's records once the log is over
-// its bound, so the log falls to about half the bound and the next rewrite is
-// about half a bound of appends away. A log it cannot size is an error.
+// its bound: half the records, and about half the bytes when records are of
+// similar size. A log it cannot size is an error.
 func (r *SubmissionRecorder) trimOverBound() error {
-	bound := submissionLogBound
+	bound := int64(submissionLogBound)
 	if r.bound != 0 {
 		bound = r.bound
 	}
