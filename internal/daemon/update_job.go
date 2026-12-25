@@ -636,6 +636,7 @@ func (d *Daemon) triggerPodUpdate(now time.Time, settings config.UpdateSettings,
 //     launched inside the suppression window), or a gt-update-* Job is still active;
 //   - the maintenance flag is held (a gc cycle, a squash run, or the archive pass),
 //     so a roll would kill it in flight;
+//   - a person set the roll hold (roll-hold.json); an unreadable hold record holds too;
 //   - main's verdict: the post-land verdict of main's tip (mainVerdictHold).
 //
 // The failed-run hold on main's target and the min_interval hold are updateDue's,
@@ -658,6 +659,13 @@ func (d *Daemon) updateRollHold(now time.Time, facts UpdateFacts, rig string) st
 		return "the maintenance flag is held by " + holder + "; not starting a roll"
 	}
 	d.maintenanceFlagHeld.clear()
+	hold, held, err := update.ReadRollHold(d.config.TownRoot)
+	if err != nil {
+		return "the roll hold cannot be read: " + err.Error() + "; not starting a roll"
+	}
+	if held {
+		return fmt.Sprintf("update rolls held by %s since %s: %s", hold.Owner, hold.Since.Format(time.RFC3339), hold.Reason)
+	}
 	active, err := d.activeUpdateJobs()
 	if err != nil {
 		return "the update Jobs cannot be read: " + err.Error() + "; not starting a roll"
