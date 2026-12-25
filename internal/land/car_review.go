@@ -61,7 +61,7 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 			return reviewed{}, l.reject(ctx, issue, w, rej, nil)
 		}
 		l.stage(w, StageOM)
-		omCtx, omDone := l.Slow.watch(ctx, l, w, dir, StageOM)
+		omCtx, omDone := l.Slow.watch(ctx, l, w, dir, StageOM, "")
 		// The input is assembled by the helper ReviewAhead calls too, so the
 		// pool's review is made for the input this stage would hand om
 		// (gt-ff359z). A lenient read never fails: the read it could not make

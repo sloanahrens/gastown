@@ -289,6 +289,66 @@ func TestLandSlowAlarmOffWithoutAThreshold(t *testing.T) {
 	}
 }
 
+// runCandidate is a Candidate that answers CandidateRun and records each sha asked.
+type runCandidate struct {
+	run   CandidateRun
+	err   error
+	asked []string
+}
+
+func (c *runCandidate) Run(context.Context, Repo, string, Work, string) CandidateResult {
+	return CandidateResult{}
+}
+
+func (c *runCandidate) Discard(context.Context, Work, CandidateResult) {}
+
+func (c *runCandidate) CandidateRun(_ context.Context, sha string) (CandidateRun, error) {
+	c.asked = append(c.asked, sha)
+	return c.run, c.err
+}
+
+// TestSlowAlarmAsksTheCandidateRun: a waiting run is queued with its runner
+// label, and a read error, an empty sha and a Candidate without CandidateRun
+// are not queued; the answer carries slowQueued's delay too.
+func TestSlowAlarmAsksTheCandidateRun(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	slow := &SlowAlarm{After: 8 * time.Minute}
+	sha := "0123456789abcdef0123456789abcdef01234567"
+	waiting := CandidateRun{Status: "waiting", Runner: "docker-runner"}
+	cases := []struct {
+		name       string
+		cand       Candidate
+		sha        string
+		wantQueued bool
+		wantDelay  time.Duration
+		wantRunner string
+		wantAsked  bool
+	}{
+		{"waiting run is queued with its label", &runCandidate{run: waiting}, sha, true, slowQueuePoll, "docker-runner", true},
+		{"read error is not queued", &runCandidate{run: waiting, err: errors.New("forgejo unavailable")}, sha, false, 0, "", true},
+		{"empty sha is not queued", &runCandidate{run: waiting}, "", false, 0, "", false},
+		{"candidate without CandidateRun is not queued", stageCandidate(func(context.Context) CandidateResult { return CandidateResult{} }), sha, false, 0, "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			queued, delay, runner := slow.askQueued(context.Background(), &Lander{Candidate: tc.cand}, tc.sha, now)
+			if queued != tc.wantQueued || delay != tc.wantDelay || runner != tc.wantRunner {
+				t.Errorf("askQueued(%q) = (%t, %s, %q), want (%t, %s, %q)",
+					tc.sha, queued, delay, runner, tc.wantQueued, tc.wantDelay, tc.wantRunner)
+			}
+			if c, ok := tc.cand.(*runCandidate); ok {
+				if asked := len(c.asked) > 0; asked != tc.wantAsked {
+					t.Errorf("CandidateRun called %d times, want asked=%t", len(c.asked), tc.wantAsked)
+				} else if asked && c.asked[0] != tc.sha {
+					t.Errorf("CandidateRun asked about %q, want %q", c.asked[0], tc.sha)
+				}
+			}
+		})
+	}
+}
+
 // TestSlowEscalationSaysWhenNothingRuns: a stage waiting on the container
 // slot has no child process, and the message says so instead of naming none.
 func TestSlowEscalationSaysWhenNothingRuns(t *testing.T) {

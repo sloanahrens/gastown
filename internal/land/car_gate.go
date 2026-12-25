@@ -36,7 +36,7 @@ func (l *Lander) gateCar(ctx context.Context, c *car, r reviewed) (gated, error)
 	// after an om pass is a gate refusal: the om verdict is already recorded
 	// on the bead, and it counts no review round.
 	l.stage(w, StageCI)
-	gateCtx, gateDone := l.Slow.watch(ctx, l, w, dir, StageCI)
+	gateCtx, gateDone := l.Slow.watch(ctx, l, w, dir, StageCI, merged)
 	var (
 		gateRes   GateResult
 		gateErr   error
@@ -108,7 +108,7 @@ func (l *Lander) gateCar(ctx context.Context, c *car, r reviewed) (gated, error)
 			l.stage(c.w, StageCI)
 			w2 := c.w
 			w2.PendingGate = ""
-			gctx, gdone := l.Slow.watch(ctx, l, w2, dir, StageCI)
+			gctx, gdone := l.Slow.watch(ctx, l, w2, dir, StageCI, commit)
 			run, second, err := l.candidateGate(gctx, c.wt, c.dir, w2, commit)
 			gdone()
 			if err != nil {
