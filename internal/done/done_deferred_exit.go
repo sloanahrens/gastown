@@ -3,6 +3,7 @@ package done
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 
 	"github.com/steveyegge/gastown/internal/outbox"
@@ -11,6 +12,12 @@ import (
 // WriteDeferredExitResult writes the result of a deliberate gt done --status
 // DEFERRED, keeping every existing field; an unreadable, invalid or submitted one is refused.
 func WriteDeferredExitResult(read func() ([]byte, error), write func([]byte) error, beadID string) error {
+	return WriteDeferredExitResultWithFindings(read, write, beadID, nil, io.Discard)
+}
+
+// WriteDeferredExitResultWithFindings is WriteDeferredExitResult with findings
+// appended after those held, within the outbox's limits. A finding never blocks the write.
+func WriteDeferredExitResultWithFindings(read func() ([]byte, error), write func([]byte) error, beadID string, findings []string, warn io.Writer) error {
 	raw, err := read()
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("the outbox result cannot be read, so no deferred result is written: %w", err)
@@ -25,6 +32,7 @@ func WriteDeferredExitResult(read func() ([]byte, error), write func([]byte) err
 		return fmt.Errorf("%s already submitted branch %s, so it is not deferred", beadID, existing.Submission.Branch)
 	}
 	existing.Status = outbox.StatusDeferred
+	existing.Findings = appendFindings(existing.Findings, findings, warn)
 	next := outbox.Encode(beadID, existing)
 	// The host would refuse this result at seat end, so refuse it here too.
 	if _, err := outbox.Validate(next, nil, beadID); err != nil {

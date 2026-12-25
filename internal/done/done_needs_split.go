@@ -3,6 +3,7 @@ package done
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"strings"
 	"unicode/utf8"
@@ -19,6 +20,12 @@ const needsSplitCap = 2 << 10
 // pushed short sha, and no submission or escalation is kept. It reads and writes
 // as WriteDeferredResult does; a refusal over the cap is cut, the branch and sha are not.
 func WriteNeedsSplitResult(read func() ([]byte, error), write func([]byte) error, beadID, refusal, branch, sha string) error {
+	return WriteNeedsSplitResultWithFindings(read, write, beadID, refusal, branch, sha, nil, io.Discard)
+}
+
+// WriteNeedsSplitResultWithFindings is WriteNeedsSplitResult with findings
+// appended after those held, within the outbox's limits. A finding never blocks the write.
+func WriteNeedsSplitResultWithFindings(read func() ([]byte, error), write func([]byte) error, beadID, refusal, branch, sha string, findings []string, warn io.Writer) error {
 	if strings.TrimSpace(branch) == "" || strings.TrimSpace(sha) == "" {
 		return errors.New("the needs-split result names no branch or sha, so it is not written")
 	}
@@ -37,6 +44,7 @@ func WriteNeedsSplitResult(read func() ([]byte, error), write func([]byte) error
 		}
 	}
 	next.Status, next.Submission, next.Escalation, next.NeedsSplit = outbox.StatusDeferred, nil, nil, reason
+	next.Findings = appendFindings(next.Findings, findings, warn)
 	encoded := outbox.Encode(beadID, next)
 	if _, err := outbox.Validate(encoded, nil, beadID); err != nil {
 		return fmt.Errorf("the needs-split result does not validate, so it is not written: %w", err)
