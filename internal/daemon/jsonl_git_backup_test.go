@@ -2278,13 +2278,6 @@ func itoa(i int) string {
 func writeTableRows(t *testing.T, dir, table string, n int) int {
 	t.Helper()
 	path := filepath.Join(dir, table+".jsonl")
-	if table == "event_columns" {
-		written, err := writeEventColumns(dir)
-		if err != nil {
-			t.Fatalf("writing %s: %v", path, err)
-		}
-		return written
-	}
 	if table != "events" && table != eventsSizesTable && table != "event_last" {
 		writeNLines(t, path, n)
 		return n
@@ -3750,12 +3743,12 @@ func exportAlertFailures(t *testing.T, reason string) (listed []string, failed m
 // file, as exportTableToJsonl does when dolt errors or times out.
 func tableRowsFake(t *testing.T, rows map[string]int, failing map[string]bool) func(string, beadsql.Query, string, string, time.Duration) (int, error) {
 	t.Helper()
-	return func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
+	return withEventColumns(func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
 		if failing[table] {
 			return 0, errors.New("signal: killed: context deadline exceeded")
 		}
 		return writeTableRows(t, dir, table, fakeRowCount(rows, table)), nil
-	}
+	})
 }
 
 // TestExportDatabaseToJsonlSupplementalFailureIsReported: a supplemental table
@@ -3816,15 +3809,12 @@ func TestExportDatabaseToJsonlSupplementalBudgetIsPerDatabase(t *testing.T) {
 	d.jsonlSupplementalTimeout = budget
 	var attempted []string
 	var stalled time.Duration
-	d.jsonlTableExportFn = func(table string, _ beadsql.Query, dir string, _ string, got time.Duration) (int, error) {
+	d.jsonlTableExportFn = withEventColumns(func(table string, _ beadsql.Query, _ string, _ string, got time.Duration) (int, error) {
 		if got <= 0 {
 			t.Errorf("%s exported with a spent budget (%s)", table, got)
 		}
 		if table == "issues" {
 			return 0, nil
-		}
-		if table == "event_columns" {
-			return writeEventColumns(dir)
 		}
 		attempted = append(attempted, table)
 		// Every table stalls for its whole budget, the way a dolt that stops
@@ -3832,7 +3822,7 @@ func TestExportDatabaseToJsonlSupplementalBudgetIsPerDatabase(t *testing.T) {
 		clk.Advance(got)
 		stalled += got
 		return 0, errors.New("signal: killed: context deadline exceeded")
-	}
+	})
 
 	n, err := d.exportDatabaseToJsonl("hq", t.TempDir(), t.TempDir(), false)
 	if err == nil {
@@ -3860,12 +3850,9 @@ func TestExportDatabaseToJsonlSlowTableLeavesTheRestTheirFloor(t *testing.T) {
 	d.clock = clk
 	d.jsonlSupplementalTimeout = budget
 	var attempted []string
-	d.jsonlTableExportFn = func(table string, _ beadsql.Query, dir string, _ string, got time.Duration) (int, error) {
+	d.jsonlTableExportFn = withEventColumns(func(table string, _ beadsql.Query, dir string, _ string, got time.Duration) (int, error) {
 		if table == "issues" {
 			return 1, nil
-		}
-		if table == "event_columns" {
-			return writeEventColumns(dir)
 		}
 		attempted = append(attempted, table)
 		if got <= 0 {
@@ -3876,7 +3863,7 @@ func TestExportDatabaseToJsonlSlowTableLeavesTheRestTheirFloor(t *testing.T) {
 			clk.Advance(got)
 		}
 		return writeTableRows(t, dir, table, 1), nil
-	}
+	})
 
 	n, err := d.exportDatabaseToJsonl("hq", t.TempDir(), t.TempDir(), false)
 	if err != nil {
@@ -3920,13 +3907,13 @@ func TestExportDatabaseToJsonlIssuesFailureIsReported(t *testing.T) {
 // makes "a failed export records nothing" go red when the guard is removed.
 func samplesExportFake(t *testing.T, clk *clockwork.FakeClock, rows map[string]int, took time.Duration, failing map[string]bool) jsonlTableExporter {
 	t.Helper()
-	return func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
+	return withEventColumns(func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
 		clk.Advance(took)
 		if failing[table] {
 			return fakeRowCount(rows, table), errors.New("signal: killed: context deadline exceeded")
 		}
 		return writeTableRows(t, dir, table, fakeRowCount(rows, table)), nil
-	}
+	})
 }
 
 // TestJSONLBackupRecordsSamples: a backup cycle remembers each table export it
@@ -4020,13 +4007,13 @@ func TestJSONLBackupRecordsSamples(t *testing.T) {
 // to record the boundary the next cycle appends from.
 func ratioExportFake(t *testing.T, clk *clockwork.FakeClock, rows map[string]int, took map[string]time.Duration, failing map[string]bool) jsonlTableExporter {
 	t.Helper()
-	return func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
+	return withEventColumns(func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
 		clk.Advance(took[table])
 		if failing[table] {
 			return fakeRowCount(rows, table), errors.New("signal: killed: context deadline exceeded")
 		}
 		return writeTableRows(t, dir, table, fakeRowCount(rows, table)), nil
-	}
+	})
 }
 
 // TestJSONLBackupCollectsRatios: each successful table export records the ratio
@@ -4339,6 +4326,41 @@ func TestSyncJsonlGitBackupSupplementalFailureNoFalseSpike(t *testing.T) {
 	}
 }
 
+// TestSyncJsonlGitBackupRaisesOnAColumnRefusal: a column read the guard refuses
+// fails the database's export and raises the export alert, naming the missing
+// column (gt-dyr2j2).
+func TestSyncJsonlGitBackupRaisesOnAColumnRefusal(t *testing.T) {
+	t.Parallel()
+	d, _ := backupTestDaemon(t)
+	townRoot := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(townRoot, ".dolt-data"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	rec := notifyfake.New()
+	d.config = &Config{TownRoot: townRoot}
+	d.notifier = rec
+	d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{
+		JsonlGitBackup: &JsonlGitBackupConfig{Enabled: true, Databases: []string{"hq"}},
+	}}
+	d.jsonlTableExportFn = func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
+		if table == "event_columns" {
+			return eventsColumnsExport("old_value", "id", "issue_id", "event_type", "actor", "created_at", "comment")(table, beadsql.Query{}, dir, "", 0)
+		}
+		return writeTableRows(t, dir, table, 10), nil
+	}
+
+	d.syncJsonlGitBackup()
+
+	open := rec.OpenEscalations(alertKeyJSONLExport)
+	if len(open) != 1 {
+		t.Fatalf("open %s escalations = %+v, want one", alertKeyJSONLExport, open)
+	}
+	if !strings.Contains(open[0].Reason, "hq: supplemental table export failed (stale file kept): events: hq: the events table's columns are not the cut's") ||
+		!strings.Contains(open[0].Reason, "missing from the table [new_value]") {
+		t.Errorf("escalation reason = %q, want the refused column read naming hq and the missing column", open[0].Reason)
+	}
+}
+
 // TestSyncJsonlGitBackupSupplementalFailureDoesNotCommitFreshIssues: a database
 // whose events export fails has no count, so the spike guard skips it. Its
 // issues.jsonl is already rewritten, so a mass drop there (3 rows against a
@@ -4372,7 +4394,7 @@ func TestSyncJsonlGitBackupSupplementalFailureDoesNotCommitFreshIssues(t *testin
 	}}
 	// hq's issues export is a 3-row mass drop and its events export fails; gt
 	// exports fully, so the cycle is a partial failure that reaches the commit.
-	d.jsonlTableExportFn = func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
+	d.jsonlTableExportFn = withEventColumns(func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
 		// A paged read hands the exporter a stage below the database's
 		// directory, so the database is the first part under the repo.
 		rel, err := filepath.Rel(gitRepo, dir)
@@ -4388,7 +4410,7 @@ func TestSyncJsonlGitBackupSupplementalFailureDoesNotCommitFreshIssues(t *testin
 			n = 3
 		}
 		return writeTableRows(t, dir, table, n), nil
-	}
+	})
 
 	before := f.Ref(gitRepo, "refs/heads/main")
 	d.syncJsonlGitBackup()
@@ -4448,12 +4470,12 @@ func TestSyncJsonlGitBackupIssuesFailureIsReported(t *testing.T) {
 		JsonlGitBackup: &JsonlGitBackupConfig{Enabled: true, GitRepo: gitRepo, Databases: []string{"hq", "gt"}},
 	}}
 	// hq's issues export fails; gt exports fully, so the cycle still commits.
-	d.jsonlTableExportFn = func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
+	d.jsonlTableExportFn = withEventColumns(func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
 		if filepath.Base(dir) == "hq" && table == "issues" {
 			return 0, errors.New("signal: killed: context deadline exceeded")
 		}
 		return writeTableRows(t, dir, table, 30), nil
-	}
+	})
 
 	before := f.Ref(gitRepo, "refs/heads/main")
 	d.syncJsonlGitBackup()
@@ -4939,12 +4961,12 @@ func TestJSONLBackupIssuesBudgetNoSample(t *testing.T) {
 	d.clock = clockwork.NewFakeClockAt(time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC))
 	d.jsonlSupplementalTimeout = time.Hour
 	var issues time.Duration
-	d.jsonlTableExportFn = func(table string, _ beadsql.Query, dir string, _ string, got time.Duration) (int, error) {
+	d.jsonlTableExportFn = withEventColumns(func(table string, _ beadsql.Query, dir string, _ string, got time.Duration) (int, error) {
 		if table == "issues" {
 			issues = got
 		}
 		return writeTableRows(t, dir, table, 0), nil
-	}
+	})
 
 	if _, err := d.exportDatabaseToJsonl("hq", t.TempDir(), t.TempDir(), false); err != nil {
 		t.Fatalf("exportDatabaseToJsonl: %v", err)
@@ -4968,12 +4990,12 @@ func TestJSONLBackupIssuesBudgetSeededSample(t *testing.T) {
 	d.jsonlRates.Record("hq", "issues", rows, perRow*rows)
 	d.jsonlRatios = append(d.jsonlRatios, 88, 140, 143)
 	var issues time.Duration
-	d.jsonlTableExportFn = func(table string, _ beadsql.Query, dir string, _ string, got time.Duration) (int, error) {
+	d.jsonlTableExportFn = withEventColumns(func(table string, _ beadsql.Query, dir string, _ string, got time.Duration) (int, error) {
 		if table == "issues" {
 			issues = got
 		}
 		return writeTableRows(t, dir, table, 0), nil
-	}
+	})
 
 	if _, err := d.exportDatabaseToJsonl("hq", t.TempDir(), t.TempDir(), false); err != nil {
 		t.Fatalf("exportDatabaseToJsonl: %v", err)

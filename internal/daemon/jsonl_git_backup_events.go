@@ -229,7 +229,8 @@ func (d *Daemon) exportEventsToJsonlWith(ops eventsExportOps, db, dir, dataDir s
 		return 0, err
 	}
 
-	// The column read runs first: a table whose columns the cut does not name fails before any events statement (gt-dyr2j2).
+	// The column read runs first: a table whose columns the cut does not name
+	// fails before any events statement (gt-dyr2j2).
 	columnsStart := d.clk().Now()
 	if err := d.eventsColumnsGuard(db, dataDir, budget, exportTable); err != nil {
 		return 0, err

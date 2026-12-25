@@ -398,10 +398,10 @@ func TestExportDatabaseToJsonlDoltRigKeepsTheSQLExport(t *testing.T) {
 		return nil
 	}
 	var tables []string
-	d.jsonlTableExportFn = func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
+	d.jsonlTableExportFn = withEventColumns(func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
 		tables = append(tables, table)
 		return writeTableRows(t, dir, table, 1), nil
-	}
+	})
 
 	if _, err := d.exportDatabaseToJsonl("gt", t.TempDir(), t.TempDir(), true); err != nil {
 		t.Fatalf("exportDatabaseToJsonl: %v", err)
@@ -496,10 +496,10 @@ func TestExportDatabaseToJsonlTrackerRouteTablePartlyUnreadable(t *testing.T) {
 		return nil
 	}
 	var tables []string
-	d.jsonlTableExportFn = func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
+	d.jsonlTableExportFn = withEventColumns(func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
 		tables = append(tables, table)
 		return writeTableRows(t, dir, table, 1), nil
-	}
+	})
 
 	if _, err := d.exportDatabaseToJsonl("gt", t.TempDir(), t.TempDir(), true); err != nil {
 		t.Fatalf("exportDatabaseToJsonl(gt) = %v, want the rig the table placed exported from Dolt", err)
@@ -579,9 +579,9 @@ func TestExportDatabaseToJsonlRefusesADatabaseTwoTrackerRoutesName(t *testing.T)
 		t.Error("the tracker export ran for a database the table refuses")
 		return nil
 	}
-	d.jsonlTableExportFn = func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
+	d.jsonlTableExportFn = withEventColumns(func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
 		return writeTableRows(t, dir, table, 1), nil
-	}
+	})
 
 	if _, err := d.exportDatabaseToJsonl("al", t.TempDir(), t.TempDir(), true); err == nil ||
 		!strings.Contains(err.Error(), "both name database al") {

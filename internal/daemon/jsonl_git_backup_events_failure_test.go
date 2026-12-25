@@ -393,13 +393,10 @@ func TestExportEventsSkipsTheFallbackWhenTheIncrementalReadSpendsItsBudget(t *te
 	seedEventsExport(t, dir, eventsTestRow{"e1", "2026-10-31 10:00:00"})
 	before := snapshotEventsExport(t, dir)
 	budget := 2 * time.Minute
-	spends := func(table string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
-		if table == "event_columns" {
-			return writeEventColumns(dir)
-		}
+	spends := withEventColumns(func(string, beadsql.Query, string, string, time.Duration) (int, error) {
 		clk.Advance(budget)
 		return 0, errors.New("the read was killed at its bound")
-	}
+	})
 
 	_, err := d.exportEventsToJsonl("hq", dir, t.TempDir(), budget, spends)
 	if err == nil {
