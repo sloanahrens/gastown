@@ -2274,20 +2274,24 @@ func itoa(i int) string {
 	return strconv.Itoa(i)
 }
 
-// writeTableRows writes dir's export of table as a fake exporter reporting n
-// rows does. Events rows are ones a paged read accepts, in keyset order: each
-// has its own UUID id, which the next page's query takes, and a created_at. The
-// page-size read writes the size row of each of those events rows.
-func writeTableRows(t *testing.T, dir, table string, n int) {
+// writeTableRows writes dir's export of table and returns the rows written; event reads derive from n events rows.
+func writeTableRows(t *testing.T, dir, table string, n int) int {
 	t.Helper()
 	path := filepath.Join(dir, table+".jsonl")
-	if table != "events" && table != eventsSizesTable {
+	if table != "events" && table != eventsSizesTable && table != "event_last" {
 		writeNLines(t, path, n)
-		return
+		return n
 	}
 	lines := make([]string, 0, n)
 	for i := range n {
 		lines = append(lines, eventsLine(fmt.Sprintf("00000000-0000-0000-0000-%012d", i), "2026-10-21 12:00:00"))
+	}
+	if table == "event_last" {
+		written, err := writeEventsLast(dir, lines)
+		if err != nil {
+			t.Fatalf("writing %s: %v", path, err)
+		}
+		return written
 	}
 	if table == eventsSizesTable {
 		sizes, err := eventsSizeLines(lines)
@@ -2303,12 +2307,13 @@ func writeTableRows(t *testing.T, dir, table string, n int) {
 	if err := os.WriteFile(path, []byte(body), 0644); err != nil {
 		t.Fatalf("writing %s: %v", path, err)
 	}
+	return len(lines)
 }
 
 // fakeRowCount is the rows a fake exports for table. The page-size read carries
 // the events rows, so it counts those.
 func fakeRowCount(rows map[string]int, table string) int {
-	if table == eventsSizesTable {
+	if table == eventsSizesTable || table == "event_last" {
 		return rows["events"]
 	}
 	return rows[table]
@@ -3742,8 +3747,7 @@ func tableRowsFake(t *testing.T, rows map[string]int, failing map[string]bool) f
 		if failing[table] {
 			return 0, errors.New("signal: killed: context deadline exceeded")
 		}
-		writeTableRows(t, dir, table, fakeRowCount(rows, table))
-		return fakeRowCount(rows, table), nil
+		return writeTableRows(t, dir, table, fakeRowCount(rows, table)), nil
 	}
 }
 
@@ -3906,8 +3910,7 @@ func samplesExportFake(t *testing.T, clk *clockwork.FakeClock, rows map[string]i
 		if failing[table] {
 			return fakeRowCount(rows, table), errors.New("signal: killed: context deadline exceeded")
 		}
-		writeTableRows(t, dir, table, fakeRowCount(rows, table))
-		return fakeRowCount(rows, table), nil
+		return writeTableRows(t, dir, table, fakeRowCount(rows, table)), nil
 	}
 }
 
@@ -4007,8 +4010,7 @@ func ratioExportFake(t *testing.T, clk *clockwork.FakeClock, rows map[string]int
 		if failing[table] {
 			return fakeRowCount(rows, table), errors.New("signal: killed: context deadline exceeded")
 		}
-		writeTableRows(t, dir, table, fakeRowCount(rows, table))
-		return fakeRowCount(rows, table), nil
+		return writeTableRows(t, dir, table, fakeRowCount(rows, table)), nil
 	}
 }
 
@@ -4370,8 +4372,7 @@ func TestSyncJsonlGitBackupSupplementalFailureDoesNotCommitFreshIssues(t *testin
 		if db == "hq" && table == "issues" {
 			n = 3
 		}
-		writeTableRows(t, dir, table, n)
-		return n, nil
+		return writeTableRows(t, dir, table, n), nil
 	}
 
 	before := f.Ref(gitRepo, "refs/heads/main")
@@ -4436,8 +4437,7 @@ func TestSyncJsonlGitBackupIssuesFailureIsReported(t *testing.T) {
 		if filepath.Base(dir) == "hq" && table == "issues" {
 			return 0, errors.New("signal: killed: context deadline exceeded")
 		}
-		writeTableRows(t, dir, table, 30)
-		return 30, nil
+		return writeTableRows(t, dir, table, 30), nil
 	}
 
 	before := f.Ref(gitRepo, "refs/heads/main")
