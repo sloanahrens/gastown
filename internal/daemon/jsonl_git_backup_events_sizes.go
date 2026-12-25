@@ -108,3 +108,26 @@ func readEventsChunks(chunks []int, afterCreatedAt, afterID string, readPage fun
 	}
 	return rows, nil
 }
+
+// readEventsPageByBytes reads one events page after the keyset in chunks of at
+// most maxBytes, planned from the row sizes readSizes returns once. A row over
+// maxBytes is read alone and logged. A readSizes error is returned with no page
+// read, never an unbounded fallback; no sizes is an empty page.
+func readEventsPageByBytes(readSizes func() ([]int64, error), readPage func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error), afterCreatedAt, afterID string, maxBytes int64, logf func(format string, args ...any)) ([]json.RawMessage, error) {
+	if maxBytes < 1 {
+		return nil, fmt.Errorf("events table: an events page of %d bytes cannot be read", maxBytes)
+	}
+	sizes, err := readSizes()
+	if err != nil {
+		return nil, fmt.Errorf("events table: reading the page sizes after %q: %w", afterID, err)
+	}
+	for i, size := range sizes {
+		if size < 0 {
+			return nil, fmt.Errorf("events table: row %d of the page has a size of %d bytes", i, size)
+		}
+		if size > maxBytes {
+			logf("events table: a row of %d bytes is over the %d byte bound and is read alone", size, maxBytes)
+		}
+	}
+	return readEventsChunks(planEventsChunks(sizes, maxBytes), afterCreatedAt, afterID, readPage)
+}
