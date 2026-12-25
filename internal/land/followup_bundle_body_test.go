@@ -320,3 +320,53 @@ func TestFeedReadsTheSourceSectionsOnce(t *testing.T) {
 		}
 	}
 }
+
+// TestFollowupBodyNamesSourceTestFile: a Go cut key whose source Constraints
+// name test files in its directory allows each and lints clean; other names leave the body as it was (gt-e2z5za).
+func TestFollowupBodyNamesSourceTestFile(t *testing.T) {
+	t.Parallel()
+	const (
+		dir = "internal/dashboard/"
+		key = dir + "hub.go"
+		row = "Add its row to the test file (" + dir + "hub_polls_ungated_test.go ...), see `" + dir +
+			"extra_test.go` and again " + dir + "hub_polls_ungated_test.go.\n"
+	)
+	day := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	w, res := bundleLanding("gt-oeznsi", bundleFirst, 0.8)
+	cases := []struct {
+		name, key, constraints, added string
+	}{
+		{"test files in the key's directory once in first-seen order", key, row,
+			"You may also edit internal/dashboard/hub_polls_ungated_test.go, which the constraints of gt-oeznsi name; create internal/dashboard/hub_polls_ungated_test.go if it does not exist.\n" +
+				"You may also edit internal/dashboard/extra_test.go, which the constraints of gt-oeznsi name; create internal/dashboard/extra_test.go if it does not exist.\n"},
+		{"test file of another directory", key, "Add its row to (internal/other/row_test.go).\n", ""},
+		{"bare file name", key, "Add its row to (hub_polls_ungated_test.go).\n", ""},
+		{"the key's default test file", key, "Edit " + dir + "hub_test.go.\n", ""},
+		{"a non-test Go path", key, "See " + dir + "hub_polls.go.\n", ""},
+		{"a path with a dot segment", key, "See " + dir + "./row_test.go.\n", ""},
+		{"a key that is not a Go file", dir + "hub.md", row, ""},
+		{"a path past the cut", key, strings.Repeat("a", followupSourceLimit) + " " + dir + "hub_polls_ungated_test.go\n", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			cg := followupGroup{Key: tc.key, Package: "internal/dashboard", Findings: followupCandidates([]Finding{minorAt(tc.key, 10, "name the error")})}
+			spec := bundleSpecFrom(w, res, day, cg, tc.constraints, "")
+			if tc.added != "" {
+				if !strings.Contains(spec.Body, followupEditsNote(tc.key)+tc.added) {
+					t.Errorf("body lacks %q after the edits note:\n%s", tc.added, spec.Body)
+				}
+				filed := specdispatch.Spec{ID: "gt-filed-0", Title: spec.Title, Type: "task", Status: "open", Description: spec.Body, Target: followupLintTarget(dir+"hub.go", dir+"hub_test.go")}
+				if v := specdispatch.Lint(filed, specdispatch.LoadTemplate("")); !v.Clean() {
+					t.Errorf("body does not lint clean without %s: %s\n%s", dir+"hub_polls_ungated_test.go", v.Line(filed.ID), spec.Body)
+				}
+			} else {
+				base := bundleSpecFrom(w, res, day, cg, "", "").Body
+				want := strings.Replace(base, "\n## Out of scope", "\n### Constraints of "+w.BeadID+", for reference\nThey bind where a fix touches what they cover. Work they ask for has already landed.\n"+followupSourceText(tc.constraints, w.BeadID, followupSourceLimit)+"\n## Out of scope", 1)
+				if spec.Body != want {
+					t.Errorf("the body changed:\ngot:\n%s\nwant:\n%s", spec.Body, want)
+				}
+			}
+		})
+	}
+}

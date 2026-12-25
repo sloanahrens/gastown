@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -693,13 +694,17 @@ func followupBody(w Work, res Result, g followupGroup, acceptance, constraints, 
 		b.WriteString("\n" + followupClaimWarning + "\n")
 	}
 	b.WriteString("\n## Constraints\n")
+	source := followupSourceText(constraints, w.BeadID, followupSourceLimit)
 	b.WriteString(followupEditsNote(g.Key))
+	for _, p := range followupSourceTestFiles(g.Key, source) {
+		fmt.Fprintf(&b, "You may also edit %s, which the constraints of %s name; create %s if it does not exist.\n", p, w.BeadID, p)
+	}
 	if g.Pinned {
 		b.WriteString(followupPinnedNote)
 	}
 	b.WriteString(followupRevertNote)
 	if constraints != "" {
-		fmt.Fprintf(&b, "\n### Constraints of %s, for reference\nThey bind where a fix touches what they cover. Work they ask for has already landed.\n%s", w.BeadID, followupSourceText(constraints, w.BeadID, followupSourceLimit))
+		fmt.Fprintf(&b, "\n### Constraints of %s, for reference\nThey bind where a fix touches what they cover. Work they ask for has already landed.\n%s", w.BeadID, source)
 	}
 	b.WriteString("\n## Out of scope\nAnything the findings do not name.\n")
 	b.WriteString("\n## Gate\n" + followupSourceText(gate, w.BeadID, 0) + "gt done presubmit; the landing runs make gate\n")
@@ -803,6 +808,29 @@ func followupEditsNote(key string) string {
 		return "Edit only " + key + ", and create " + strings.TrimSuffix(key, ".go") + "_test.go if it does not exist; add to it if it does." + rest
 	}
 	return "Edit only " + key + "." + rest
+}
+
+var followupTestPathRe = regexp.MustCompile(`^(?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.-]+_test\.go$`)
+
+// followupSourceTestFiles is the test files in a Go cut key's directory the
+// source Constraints reference text names, first-seen and once each, minus the
+// key's own test file (gt-e2z5za); quotes, brackets and a full stop are dropped.
+func followupSourceTestFiles(key, ref string) []string {
+	if !strings.HasSuffix(key, ".go") {
+		return nil
+	}
+	dir, own := path.Dir(key), strings.TrimSuffix(key, ".go")+"_test.go"
+	var out []string
+	seen := map[string]bool{}
+	const trim = " \t`'\"()[]<>{}:,"
+	for _, tok := range strings.FieldsFunc(ref, func(r rune) bool { return strings.ContainsRune(" \t\r\n,;", r) }) {
+		p := strings.TrimPrefix(strings.TrimRight(strings.TrimLeft(tok, trim), trim+"."), "./")
+		if followupTestPathRe.MatchString(p) && path.Clean(p) == p && p != own && !seen[p] && path.Dir(p) == dir {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // followupPinnedNote is the Constraints sentence a group whose file the
