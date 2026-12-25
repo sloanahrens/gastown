@@ -271,7 +271,8 @@ implementing it and wait for a decision:
   Do NOT build unrequested features and present them as complete.
 - **NEVER run `sudo` or install system packages** (apt, dnf, yum, pacman, brew install,
   pip install --system, npm install -g). Use the tools already in your workspace.
-  If a dependency is missing, file a bead — do not modify the host OS.
+  If a dependency is missing, report it with `gt done --finding`, and run
+  `gt escalate` when the work cannot go on without it — do not modify the host OS.
 - **Write each test with the change, so it fails without it**, and name in the
   commit body the test row for each new behaviour and the input or branch it
   asserts; never write that you saw it fail.
