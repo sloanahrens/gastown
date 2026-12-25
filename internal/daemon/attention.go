@@ -502,6 +502,8 @@ type attentionSources struct {
 	// week on a failure, nil when there is none (attention_story_points_drift.go);
 	// nil raises nothing.
 	storyPointsWeeklyFailed func() (*storyPointsWeeklyFailure, error)
+	// townStateOmitted reads the nightly town-state backup's omitted files; nil raises nothing (gt-hxe7ua).
+	townStateOmitted func() ([]attention.TownStateOmittedFile, error)
 	// metricsExtract reads the town's daily metrics extract at a tick's time:
 	// the newest day directory and its footer's gaps
 	// (metrics_extract_attention.go).
@@ -844,6 +846,7 @@ func (s *attentionSources) collectors() []attentionCollector {
 		{kind: attention.KindEscalation, collect: s.collectEscalations},
 		{kind: attention.KindOutboxUnfiled, collect: s.collectOutboxUnfiled},
 		{kind: attention.KindOutboxApplyFailed, collect: s.collectOutboxApplyFailed},
+		{kind: attention.KindTownStateOmitted, collect: s.collectTownStateOmitted},
 		{kind: attention.KindNotifyEmailUnconfigured, collect: s.collectNotifyEmailUnconfigured},
 		{kind: attention.KindRejectedTwice, collect: s.collectRejectedTwice},
 		{kind: attention.KindReviewRejected, collect: s.collectReviewRejected},
@@ -1591,6 +1594,9 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 	}
 	s.storyPointsWeeklyFailed = func() (*storyPointsWeeklyFailure, error) {
 		return readStoryPointsWeeklyFailure(filepath.Join(d.config.TownRoot, ".runtime", "storypoints", "weekly.failed"))
+	}
+	s.townStateOmitted = func() ([]attention.TownStateOmittedFile, error) {
+		return readTownStateOmitted(d.config.TownRoot)
 	}
 	// The refusal window outlives the tick, so it is the Daemon's. The stats
 	// read exists only when a gateway is configured: a town without one raises

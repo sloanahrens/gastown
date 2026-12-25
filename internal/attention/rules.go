@@ -63,6 +63,8 @@ const (
 	RuleHostProbe         = "host.probe_failed"
 	// RuleHostBackupUpload is the backup upload duty's rule (gt-58arok).
 	RuleHostBackupUpload = "host.backup_upload_stale"
+	// RuleTownStateOmitted is a file the nightly town-state backup left out (gt-hxe7ua).
+	RuleTownStateOmitted = "backup.town_state_omitted"
 	// RuleHostDeployerCert is the deployer client certificate rule: a
 	// certificate near expiry raises it (gt-icxlvd).
 	RuleHostDeployerCert = "host.deployer_cert_expiring"
@@ -458,6 +460,8 @@ var ruleFlags = map[string]RuleFlags{
 	RuleHostForgejoBackup: flagsAsk,
 	// A failed or late backup upload: the overseer reruns it (gt-58arok).
 	RuleHostBackupUpload: flagsAsk,
+	// The town's own backup, rerun before a person is woken (gt-hxe7ua).
+	RuleTownStateOmitted: flagsAsk,
 	// A deployer certificate near expiry is asked of the overseer before a
 	// person is woken (gt-icxlvd).
 	RuleHostDeployerCert: flagsAsk,
@@ -804,6 +808,7 @@ var kindRules = map[Kind]string{
 	KindHostForgejo:                   RuleHostForgejoDown,
 	KindHostForgejoBackup:             RuleHostForgejoBackup,
 	KindHostBackupUpload:              RuleHostBackupUpload,
+	KindTownStateOmitted:              RuleTownStateOmitted,
 	KindHostDeployerCert:              RuleHostDeployerCert,
 	KindOMRubric:                      RuleOMRubric,
 	KindOutboxUnfiled:                 RuleOutboxUnfiled,
