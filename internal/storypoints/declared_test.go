@@ -21,6 +21,10 @@ func TestDeclaredLines(t *testing.T) {
 			want:        80,
 			wantOK:      true,
 		},
+		{name: "one added line in one file", description: sizeBead("Change: at most 1 added line in 1 file."), want: 1, wantOK: true},
+		{name: "singular file after 20 lines", description: sizeBead("Change: at most 20 added lines in 1 file."), want: 20, wantOK: true},
+		{name: "singular line after a count over 1", description: sizeBead("Change: at most 80 added line in 2 files."), wantOK: false},
+		{name: "singular file after a count over 1", description: sizeBead("Change: at most 20 added lines in 2 file."), wantOK: false},
 		{
 			name:        "good line without the files clause",
 			description: sizeBead("Change: at most 80 added lines."),

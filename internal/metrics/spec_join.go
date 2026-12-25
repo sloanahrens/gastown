@@ -11,8 +11,9 @@ import (
 var specColumns = []string{"spec_change_lines", "spec_change_files", "spec_gate_runs"}
 
 // specChangeRE matches a Size section's declared change line on its trimmed
-// text, as written: the added lines and the files it declares.
-var specChangeRE = regexp.MustCompile(`^Change: at most (\d+) added lines in (\d+) files\.$`)
+// text, as written: the added lines and the files it declares. The singular
+// words "line" and "file" match only after the count 1.
+var specChangeRE = regexp.MustCompile(`^Change: at most (?:(1) added line|(\d+) added lines) in (?:(1) file|(\d+) files)\.$`)
 
 // specGateRunRE matches a gate command's named test run: "-run " followed by a
 // quote or a word character.
@@ -42,8 +43,8 @@ func specNumbers(text string) (lines, files int, gateRuns bool, ok bool) {
 		return 0, 0, false, false
 	}
 	var errLines, errFiles error
-	lines, errLines = strconv.Atoi(change[1])
-	files, errFiles = strconv.Atoi(change[2])
+	lines, errLines = strconv.Atoi(change[1] + change[2])
+	files, errFiles = strconv.Atoi(change[3] + change[4])
 	if errLines != nil || errFiles != nil {
 		return 0, 0, false, false
 	}
