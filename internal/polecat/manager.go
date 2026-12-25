@@ -1752,9 +1752,10 @@ func (m *Manager) CheckShellOutsideWorktree(name string) error {
 // stale tip and its push would be rejected non-fast-forward. clonePath is the
 // worktree already on the branch.
 //
-// Only a local tip that origin already contains moves. A local branch holding
-// commits origin lacks is left alone with a warning, since resetting would
-// discard them.
+// A local tip that origin already contains moves, and so does one origin
+// rewrote: origin/<branch> is not an ancestor of the tip and another
+// remote-tracking branch still holds it, so the move loses nothing. Any other
+// local tip is left alone with a warning, since resetting would discard its commits.
 func (m *Manager) advanceResumeBranch(clonePath, branch string) error {
 	g := m.gits.Open(clonePath)
 	remoteRef := "origin/" + branch
@@ -1766,8 +1767,19 @@ func (m *Manager) advanceResumeBranch(clonePath, branch string) error {
 		return fmt.Errorf("comparing resume branch %s with %s: %w", branch, remoteRef, err)
 	}
 	if !contained {
-		style.PrintWarning("resume branch %s has local commits not on %s; leaving it at its local tip", branch, remoteRef)
-		return nil
+		// origin's tip is an ancestor of the local tip: origin lags, it did not rewrite.
+		behind, err := g.IsAncestor(remoteRef, "HEAD")
+		if err != nil {
+			return fmt.Errorf("comparing resume branch %s with %s: %w", branch, remoteRef, err)
+		}
+		held, err := g.RemoteRefsContaining("HEAD")
+		if err != nil {
+			return fmt.Errorf("finding remote branches that hold resume branch %s: %w", branch, err)
+		}
+		if behind || len(held) == 0 {
+			style.PrintWarning("resume branch %s has local commits not on %s; leaving it at its local tip", branch, remoteRef)
+			return nil
+		}
 	}
 	// reset --hard, not checkout -B: the repair path's old worktree still holds
 	// the branch, and checkout -B refuses a branch another worktree has.

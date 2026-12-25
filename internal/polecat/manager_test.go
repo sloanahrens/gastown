@@ -1157,6 +1157,98 @@ func TestAddWithOptions_ResumeBranchStaleLocalTip(t *testing.T) {
 	}
 }
 
+// errProbeRefused is the error a failing rewrite probe returns.
+var errProbeRefused = errors.New("probe refused")
+
+// probeFailsRepo fails the rewrite probe that fail names: IsAncestor of
+// remoteRef against the local tip, or RemoteRefsContaining.
+type probeFailsRepo struct {
+	gitRepo
+	fail      string
+	remoteRef string
+}
+
+func (r probeFailsRepo) IsAncestor(ancestor, descendant string) (bool, error) {
+	if r.fail == "IsAncestor" && ancestor == r.remoteRef && descendant == "HEAD" {
+		return false, errProbeRefused
+	}
+	return r.gitRepo.IsAncestor(ancestor, descendant)
+}
+
+func (r probeFailsRepo) RemoteRefsContaining(sha string) ([]string, error) {
+	if r.fail == "RemoteRefsContaining" {
+		return nil, errProbeRefused
+	}
+	return r.gitRepo.RemoteRefsContaining(sha)
+}
+
+// A resume takes origin's head only when origin rewrote the branch and another
+// remote-tracking branch holds the local tip; otherwise it keeps the local tip.
+// A failing probe is returned, wrapped with the branch (gt-urh5bo).
+func TestAddWithOptions_ResumeBranchMovesOnlyWhenRewritten(t *testing.T) {
+	t.Parallel()
+	branch := "polecat/example/gh-1234@abcdef"
+	// rewrite moves origin's branch on; the local branch keeps the old head,
+	// which only the remote-tracking branch earlier-attempt still holds.
+	rewrite := func(t *testing.T, w *world, rig, remote, main string) string {
+		rewritten := w.branchAtNewCommit(t, remote, branch, main, "rewritten fix")
+		local := w.branchAtNewCommit(t, rig, branch, main, "earlier attempt")
+		w.SetRef(t, rig, "refs/remotes/origin/earlier-attempt", local)
+		return rewritten
+	}
+	tests := []struct {
+		name  string
+		fail  string
+		build func(t *testing.T, w *world, rig, remote, main string) string
+	}{
+		{"origin rewrote the branch", "", rewrite},
+		{"local commit on no remote branch", "", func(t *testing.T, w *world, rig, remote, main string) string {
+			w.branchAtNewCommit(t, remote, branch, main, "origin's rewritten head")
+			return w.branchAtNewCommit(t, rig, branch, main, "local only")
+		}},
+		{"origin's branch merely behind the local tip", "", func(t *testing.T, w *world, rig, remote, main string) string {
+			w.SetRef(t, remote, "refs/heads/"+branch, main)
+			ahead := w.branchAtNewCommit(t, rig, branch, main, "ahead of origin")
+			w.SetRef(t, rig, "refs/remotes/origin/ahead-attempt", ahead)
+			return ahead
+		}},
+		{"rewrite probe IsAncestor fails", "IsAncestor", rewrite},
+		{"rewrite probe RemoteRefsContaining fails", "RemoteRefsContaining", rewrite},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			mgr, rig, _, w := canonicalRig(t)
+			remote := filepath.Join(t.TempDir(), "origin")
+			w.InitRepo(t, remote)
+			main := w.rev(t, rig, "main")
+			w.SetRef(t, remote, "refs/heads/main", main)
+			w.AddRemote(t, rig, "origin", remote)
+			want := tc.build(t, w, rig, remote, main)
+			base := w.opener()
+			wrap := func(g gitRepo) gitRepo { return probeFailsRepo{g, tc.fail, "origin/" + branch} }
+			mgr.gits = gitOpener{
+				open:     func(dir string) gitRepo { return wrap(base.open(dir)) },
+				openDir:  func(gitDir, workDir string) gitRepo { return wrap(base.openDir(gitDir, workDir)) },
+				repoFile: base.repoFile,
+			}
+			polecat, err := mgr.AddWithOptions("toast", AddOptions{ResumeBranch: branch})
+			if tc.fail != "" {
+				if !errors.Is(err, errProbeRefused) || !strings.Contains(err.Error(), branch) {
+					t.Fatalf("AddWithOptions error = %v, want the probe error wrapped with branch %s", err, branch)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("AddWithOptions with ResumeBranch: %v", err)
+			}
+			if head := w.rev(t, polecat.ClonePath, "HEAD"); head != want {
+				t.Errorf("worktree HEAD = %s, want %s", head, want)
+			}
+		})
+	}
+}
+
 func TestIsCurrentHookedIssueForAssignee(t *testing.T) {
 	t.Parallel()
 	assignee := "testrig/polecats/toast"
