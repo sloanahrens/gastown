@@ -26,39 +26,23 @@ func isLockFile(p string) bool {
 	return lockFileNames[path.Base(p)]
 }
 
-// renameNewPath returns the new name of a numstat rename path: "old => new"
-// names "new" and "dir/{old => new}/file" names "dir/new/file".
-func renameNewPath(p string) string {
-	if prefix, rest, ok := strings.Cut(p, "{"); ok {
-		if old, suffix, ok := strings.Cut(rest, "}"); ok {
-			if _, to, ok := strings.Cut(old, " => "); ok {
-				return prefix + to + suffix
-			}
-		}
-	}
-	if _, to, ok := strings.Cut(p, " => "); ok {
-		return to
-	}
-	return p
-}
-
 // AddedLinesSince returns the number of lines the working tree adds over the
-// merge base of base and HEAD: the added column of `git diff --numstat
-// -M --merge-base base` (a binary file's "-" counts 0) plus the line
-// count of every untracked file, or the error of the git command that failed,
-// never a partial count. Lines base deleted after the branch forked are not
-// counted as added by the branch. diff --merge-base needs git 2.30 or later.
+// merge base of base and HEAD: the added column of `git diff --numstat -z -M
+// --merge-base base` (a binary file's "-" counts 0) plus the line count of
+// every untracked file, or the error of the git command that failed, never a
+// partial count. Lines base deleted after the branch forked are not counted as
+// added by the branch. diff --merge-base needs git 2.30 or later.
 func (g *Git) AddedLinesSince(base string) (int, error) {
 	// --merge-base diffs from the merge base of base and HEAD, not from base's
 	// tip, so a line base deleted since the fork is not charged to the branch.
 	// --end-of-options makes git refuse a base that begins with "-" instead of
 	// reading it as an option: --output= would write a file, --ext-diff would
 	// run a program. The call fails, so no count comes back.
-	out, err := g.run("diff", "--numstat", "-M", "--merge-base", "--end-of-options", base)
+	out, err := g.runOutput("diff", "--numstat", "-z", "-M", "--merge-base", "--end-of-options", base)
 	if err != nil {
-		return 0, fmt.Errorf("git diff --numstat -M --merge-base --end-of-options %s: %w", base, err)
+		return 0, fmt.Errorf("git diff --numstat -z -M --merge-base --end-of-options %s: %w", base, err)
 	}
-	tracked, err := sumNumstatAdded(out)
+	tracked, err := sumNumstatZAdded(out)
 	if err != nil {
 		return 0, err
 	}
@@ -73,29 +57,67 @@ func (g *Git) AddedLinesSince(base string) (int, error) {
 // base and HEAD, or the error of the git command that failed. Untracked files and
 // unstaged edits add nothing.
 func (g *Git) CommittedLinesSince(base string) (int, error) {
-	out, err := g.run("diff", "--numstat", "-M", "--merge-base", "--end-of-options", base, "HEAD")
+	out, err := g.runOutput("diff", "--numstat", "-z", "-M", "--merge-base", "--end-of-options", base, "HEAD")
 	if err != nil {
-		return 0, fmt.Errorf("git diff --numstat -M --merge-base --end-of-options %s HEAD: %w", base, err)
+		return 0, fmt.Errorf("git diff --numstat -z -M --merge-base --end-of-options %s HEAD: %w", base, err)
 	}
-	return sumNumstatAdded(out)
+	return sumNumstatZAdded(out)
 }
 
-// sumNumstatAdded adds the added column of numstat output. A line whose added
-// field is "-" is a binary file, which git reports no line count for.
-func sumNumstatAdded(out string) (int, error) {
-	added, _, err := NumstatSize(out)
-	return added, err
+// sumNumstatZAdded adds the added column of `git diff --numstat -z` output: a
+// plain record is "added\tdeleted\tpath\0", and a rename record has an empty
+// third field before the NUL with its old and new paths after; none is quoted.
+// The lock-file rule reads the new path, a binary "-" adds no lines, and a
+// record of any other shape is an error and no count.
+func sumNumstatZAdded(out string) (int, error) {
+	added := 0
+	for record := 1; out != ""; record++ {
+		head, rest, found := strings.Cut(out, "\x00")
+		if !found {
+			return 0, fmt.Errorf("parsing git diff --numstat -z record %d: no NUL terminator", record)
+		}
+		out = rest
+		fields := strings.SplitN(head, "\t", 3)
+		if len(fields) != 3 {
+			return 0, fmt.Errorf("parsing git diff --numstat -z record %d: %d tab-separated fields, want 3", record, len(fields))
+		}
+		p := fields[2]
+		if p == "" {
+			if _, rest, found = strings.Cut(out, "\x00"); !found {
+				return 0, fmt.Errorf("parsing git diff --numstat -z rename record %d: no NUL after old path", record)
+			}
+			if p, rest, found = strings.Cut(rest, "\x00"); !found {
+				return 0, fmt.Errorf("parsing git diff --numstat -z rename record %d: no NUL after new path", record)
+			}
+			out = rest
+		}
+		if fields[1] != "-" {
+			if _, err := strconv.Atoi(fields[1]); err != nil {
+				return 0, fmt.Errorf("parsing deleted count of git diff --numstat -z record %d: %w", record, err)
+			}
+		}
+		if fields[0] == "-" {
+			continue
+		}
+		n, err := strconv.Atoi(fields[0])
+		if err != nil {
+			return 0, fmt.Errorf("parsing added count of git diff --numstat -z record %d: %w", record, err)
+		}
+		if !isLockFile(p) {
+			added += n
+		}
+	}
+	return added, nil
 }
 
-// NumstatSize reads `git diff --numstat` output: added is the
+// NumstatSize reads `git diff --numstat --no-renames` output: added is the
 // added column summed, files is one count per line. A binary file's "-" adds
 // no lines and still counts as a file, and a path git quotes (a name with a
 // space or a non-ASCII character) stays one tab-separated field, so it counts
-// once, unquoted before the lock-file check on a rename's new name. A lock
-// file's added lines are left out and the file still counts. A line that is
-// not three tab-separated fields, whose added count is neither "-" nor an
-// integer, or whose quoted path does not unquote is an error and no size,
-// never a partial sum.
+// once, unquoted before the lock-file check. A lock file's added lines are
+// left out and the file still counts. A line that is not three tab-separated
+// fields, whose added count is neither "-" nor an integer, or whose quoted
+// path does not unquote is an error and no size, never a partial sum.
 func NumstatSize(out string) (added, files int, err error) {
 	for i, line := range strings.Split(out, "\n") {
 		if line == "" {
@@ -116,7 +138,7 @@ func NumstatSize(out string) (added, files int, err error) {
 					return 0, 0, fmt.Errorf("parsing path of git diff --numstat line %d: %w", i+1, err)
 				}
 			}
-			if !isLockFile(renameNewPath(p)) {
+			if !isLockFile(p) {
 				added += n
 			}
 		}

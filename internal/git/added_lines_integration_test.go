@@ -2,8 +2,10 @@
 
 package git
 
-import "strings"
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // TestIntegrationAddedLinesSinceCountsFromTheMergeBase: main commits a 5-line
 // file, a branch from it commits 2 new lines, main then deletes 3 lines of the
@@ -63,14 +65,16 @@ func TestIntegrationCommittedLinesSinceCountsCommitsOnly(t *testing.T) {
 	}
 }
 
-// TestIntegrationAddedLinesPureMoveCountsZero: a committed 300-line file moved
-// with git mv adds no line, while a copy of it adds its whole length.
+// TestIntegrationAddedLinesPureMoveCountsZero: a committed 300-line file and a
+// committed file whose name holds a space and a non-ASCII letter each add no
+// line when moved with git mv, while a copy adds its whole length.
 func TestIntegrationAddedLinesPureMoveCountsZero(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
 	body := strings.Repeat("line\n", 300)
 	addedWrite(t, dir, "old.txt", body)
-	addedGit(t, dir, "add", "old.txt")
+	addedWrite(t, dir, "café notes.txt", strings.Repeat("note\n", 300))
+	addedGit(t, dir, "add", "-A")
 	addedGit(t, dir, "commit", "-q", "-m", "300 lines")
 	addedGit(t, dir, "checkout", "-q", "-b", "feature")
 	addedGit(t, dir, "mv", "old.txt", "new.txt")
@@ -78,6 +82,11 @@ func TestIntegrationAddedLinesPureMoveCountsZero(t *testing.T) {
 	g := NewGit(dir)
 	if got, err := g.CommittedLinesSince(fixtureMainBranch); err != nil || got != 0 {
 		t.Fatalf("CommittedLinesSince after git mv = %d, %v; want 0, nil", got, err)
+	}
+	addedGit(t, dir, "mv", "café notes.txt", "café moved.txt")
+	addedGit(t, dir, "commit", "-q", "-m", "pure move with a space and a non-ASCII letter")
+	if got, err := g.CommittedLinesSince(fixtureMainBranch); err != nil || got != 0 {
+		t.Errorf("CommittedLinesSince after moving café notes.txt = %d, %v; want 0, nil", got, err)
 	}
 	addedWrite(t, dir, "copy.txt", body)
 	addedGit(t, dir, "add", "copy.txt")
