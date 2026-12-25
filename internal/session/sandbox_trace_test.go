@@ -384,6 +384,29 @@ func TestSandboxTraceNilCountsAreNoOps(t *testing.T) {
 	}
 }
 
+// An unguarded description write is kept on the trace in the order the writes
+// ran, with no phase needed for the record to be kept (gt-85xqli).
+func TestUnguardedRecordsEachBeadInOrderWithoutAPhase(t *testing.T) {
+	t.Parallel()
+	trace := NewSandboxTrace(newTraceClock().Now)
+	trace.Unguarded("gt-first")
+	trace.Unguarded("gt-second")
+	if got, want := strings.Join(trace.UnguardedBeads(), ","), "gt-first,gt-second"; got != want {
+		t.Fatalf("UnguardedBeads() = %q, want %q", got, want)
+	}
+}
+
+// A nil trace records nothing and has no beads, so a caller records without
+// guarding the trace.
+func TestUnguardedNilTraceRecordsNothing(t *testing.T) {
+	t.Parallel()
+	var trace *SandboxTrace
+	trace.Unguarded("gt-first")
+	if got := trace.UnguardedBeads(); len(got) != 0 {
+		t.Fatalf("nil trace UnguardedBeads() = %q, want none", got)
+	}
+}
+
 // failingWriter fails every write and counts them, to drive report's error path.
 type failingWriter struct {
 	count int

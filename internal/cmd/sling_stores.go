@@ -40,6 +40,9 @@ type slingStores struct {
 	// fake store (pinned or routed non-nil) answers its calls itself and takes
 	// none of them.
 	opts []beads.Option
+	// unguarded is told the bead of each description write that goes out with
+	// no revision guard, because its read gave no revision; nil does nothing.
+	unguarded func(beadID string)
 }
 
 // slingStoresOn is the stores one sling's bd calls count on: each store opened
@@ -48,7 +51,14 @@ type slingStores struct {
 // nothing, so a caller that is not timing a sling passes the zero slingStores
 // instead.
 func slingStoresOn(trace *session.SandboxTrace, extra ...beads.Option) slingStores {
-	return slingStores{opts: append([]beads.Option{beads.WithCallObserver(trace.CountBD)}, extra...)}
+	return slingStores{opts: append([]beads.Option{beads.WithCallObserver(trace.CountBD)}, extra...), unguarded: trace.Unguarded}
+}
+
+// noteUnguarded tells the unguarded hook beadID's write has no revision guard.
+func (s slingStores) noteUnguarded(beadID string) {
+	if s.unguarded != nil {
+		s.unguarded(beadID)
+	}
 }
 
 // open is the bd store at dir built with this sling's construction options.

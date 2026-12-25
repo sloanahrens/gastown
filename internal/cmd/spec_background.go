@@ -471,6 +471,9 @@ func specSlingEnvWith(townRoot, cacheOwner string, traces *specSlingTraces, phas
 			trace := newSpecSlingTrace(time.Now, phaseW)
 			name, err := makeSling(c, resume, seat, trace, staleSeats)
 			traces.add(specSlingTraceLine(c.Spec.ID, seat.Agent, trace, err))
+			if unguarded := trace.UnguardedBeads(); len(unguarded) > 0 {
+				traces.add(fmt.Sprintf("unguarded description write: rig %s bead %s: the store gives no revision", c.Rig, unguarded[0]))
+			}
 			return name, err
 		},
 		Sleep: time.Sleep,
