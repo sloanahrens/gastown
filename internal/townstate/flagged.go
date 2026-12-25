@@ -122,3 +122,47 @@ func credentialWhy(data []byte) (guard.Result, string) {
 	rules = slices.Compact(rules)
 	return guard.FailErr(errors.New("the content holds a credential")), strings.Join(rules[:min(len(rules), 3)], ", ")
 }
+
+// keptJSONLLines returns the bytes a backup writes for a flagged .jsonl file: the
+// lines keepJSONLLine keeps, in order. left counts the lines left out and total the
+// lines in data. ok is false when the file is omitted whole instead: it is gzip or
+// over the bound, no line is left, or the kept lines fail the same check as a whole.
+func keptJSONLLines(data []byte) (kept []byte, left, total int, ok bool) {
+	if len(data) > maxFlaggedBytes || bytes.HasPrefix(data, gzipMagic) {
+		return nil, 0, 0, false
+	}
+	for rest := data; len(rest) > 0; {
+		end := len(rest)
+		if i := bytes.IndexByte(rest, '\n'); i >= 0 {
+			end = i + 1
+		}
+		line := rest[:end]
+		rest = rest[end:]
+		total++
+		if keepJSONLLine(line) {
+			kept = append(kept, line...)
+		} else {
+			left++
+		}
+	}
+	if left == 0 || len(kept) == 0 {
+		return nil, 0, total, false
+	}
+	if res, _ := judgeWhy(kept); !res.IsPass() {
+		return nil, 0, total, false
+	}
+	return kept, left, total, true
+}
+
+// keepJSONLLine reports whether FindCredentials finds nothing in line as it stands
+// and nothing in it scanned as text. The text scan ends the line with "\n}": a
+// stray close brace makes the decoder refuse the line as JSON, so FindCredentials
+// judges its words, where a token-shaped object key is found. "{}" would not do:
+// the decoder reads a second object after the first as a value.
+func keepJSONLLine(line []byte) bool {
+	if len(FindCredentials(line)) > 0 {
+		return false
+	}
+	text := append(bytes.Clone(bytes.TrimSuffix(line, []byte("\n"))), "\n}"...)
+	return len(FindCredentials(text)) == 0
+}

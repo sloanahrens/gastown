@@ -86,13 +86,16 @@ type ExportSummary struct {
 	// Omitted are the town-root-relative names of the files a backup export left
 	// out because FlaggedContent failed their content, sorted when the export
 	// ends. A fail is not always a credential: the content may be over the bound
-	// or not decompress cleanly. String prints their count and never their names;
-	// the names are for the caller's log and alert.
+	// or not decompress cleanly. A flagged .jsonl file whose clean lines pass is
+	// written without its flagged lines and is listed here too. String prints
+	// their count and never their names; the names are for the caller's log and
+	// alert.
 	Omitted []string
 	// OmittedWhy maps each Omitted name to the reason judgeWhy failed it: up to
 	// three sorted credential rule names, comma-joined, or one of "over the bound",
 	// "gzip does not decompress", "gzip does not decompress to its end" and
-	// "gzip inside gzip".
+	// "gzip inside gzip". A partly written .jsonl file appends
+	// "; N of M lines left out".
 	OmittedWhy map[string]string
 }
 
@@ -375,14 +378,27 @@ func (w *exportWalk) file(p, name string, info fs.FileInfo) error {
 		// that grew or shrank meanwhile is still consistent.
 		data, res, why := checkedContent(f, info.Size())
 		_ = f.Close()
+		// A flagged .jsonl keeps its clean lines: it is written, and listed with the
+		// lines left out, when the kept lines pass together. Any other flagged file
+		// is omitted whole.
+		var partial string
+		if res.IsFail() && strings.HasSuffix(name, ".jsonl") {
+			if kept, left, total, ok := keptJSONLLines(data); ok {
+				data, partial = kept, fmt.Sprintf("; %d of %d lines left out", left, total)
+			}
+		}
 		switch {
-		case res.IsFail():
+		case res.IsFail() && partial == "":
 			w.sum.Skipped[SkipSecret]++
 			w.sum.Omitted = append(w.sum.Omitted, name)
 			w.sum.OmittedWhy[name] = why
 			return nil
-		case !res.IsPass():
+		case !res.IsPass() && !res.IsFail():
 			return fmt.Errorf("checking %s for a credential: %w", name, res.Err())
+		}
+		if partial != "" {
+			w.sum.Omitted = append(w.sum.Omitted, name)
+			w.sum.OmittedWhy[name] = why + partial
 		}
 		f, size = io.NopCloser(bytes.NewReader(data)), int64(len(data))
 	}
