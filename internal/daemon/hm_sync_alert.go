@@ -10,7 +10,7 @@ package daemon
 // detail instead of leaving the last readable verdict standing: an unreadable
 // index is an unknown, and an unknown is never healthy.
 //
-// The open flag lives in memory, keyed by the patrol rather than rebuilt from
+// The open flag lives in memory, keyed by the health check rather than rebuilt from
 // the open escalations at boot: a restart forgets it and re-raises an open
 // alert once, which costs a repeat rather than a silence.
 
@@ -26,11 +26,11 @@ import (
 
 const (
 	// hmSyncAlertSource is the source the stale-sources alert carries: the
-	// patrol that read the status.
+	// health check that read the status.
 	hmSyncAlertSource = "hm_sync"
 
 	// hmSyncHealthyReason is what a clear records, so the operator reading the
-	// closed escalation sees the patrol's verdict rather than an empty reason.
+	// closed escalation sees the health check's verdict rather than an empty reason.
 	hmSyncHealthyReason = "hm sync healthy"
 
 	// hmSyncStatusTimeout bounds one status read. It reads an index the sync
@@ -48,21 +48,21 @@ const (
 	hmSyncProblemMaxRunes = 200
 )
 
-// hmSyncAlertState is what the patrol knows of hmsync:stale. The zero value is
+// hmSyncAlertState is what the health check knows of hmsync:stale. The zero value is
 // unknown, which is the state after a boot.
 type hmSyncAlertState int
 
 const (
 	// hmSyncAlertUnknown: an alert an earlier run raised may still be open, and
-	// the patrol does not read that back.
+	// the health check does not read that back.
 	hmSyncAlertUnknown hmSyncAlertState = iota
-	// hmSyncAlertClosed: the patrol last saw the alert cleared or never raised.
+	// hmSyncAlertClosed: the health check last saw the alert cleared or never raised.
 	hmSyncAlertClosed
-	// hmSyncAlertOpen: the patrol raised the alert and has not cleared it.
+	// hmSyncAlertOpen: the health check raised the alert and has not cleared it.
 	hmSyncAlertOpen
 )
 
-// hmSyncAlerts is the patrol's memory of whether hmsync:stale is open, and the
+// hmSyncAlerts is the health check's memory of whether hmsync:stale is open, and the
 // two functions that carry it. A test replaces the functions with recorders;
 // the nil ones are the daemon's alert helpers, resolved per call so a Daemon
 // built as a literal needs no wiring.
@@ -75,14 +75,14 @@ type hmSyncAlerts struct {
 	clearFn func(reason string, keys ...string) error
 }
 
-// current returns what the patrol knows of the alert.
+// current returns what the health check knows of the alert.
 func (a *hmSyncAlerts) current() hmSyncAlertState {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.state
 }
 
-// mark records what the patrol now knows of the alert.
+// mark records what the health check now knows of the alert.
 func (a *hmSyncAlerts) mark(state hmSyncAlertState) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -123,7 +123,7 @@ func (d *Daemon) checkHMSyncHealth() {
 	d.applyHMSyncVerdict(verdict)
 }
 
-// hmSyncVerdict runs `hm status --json` through the patrol's run seam and
+// hmSyncVerdict runs `hm status --json` through the health check's run seam and
 // returns the change the evaluator calls for, with whether the status was
 // unreadable at all. A run that fails or output that does not parse raises
 // unless the alert is already open, so an unreadable status is reported once
@@ -139,7 +139,7 @@ func (d *Daemon) hmSyncVerdict() (hmsync.Verdict, bool) {
 	out, err := d.hmSyncSeamsOf().run(ctx, command, hmSyncStatusArg, hmSyncStatusJSON)
 	if err != nil && d.shuttingDown() {
 		// The daemon is stopping, so the run was cut short, not failed. Raising
-		// now would report a status the patrol never read.
+		// now would report a status the health check never read.
 		return hmsync.Verdict{}, false
 	}
 	sources, perr := hmsync.ParseStatus(out)
