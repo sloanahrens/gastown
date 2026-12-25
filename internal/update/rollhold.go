@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -44,8 +45,15 @@ func WriteRollHold(townRoot string, h RollHold) error {
 	if err := os.MkdirAll(dir, dirMode); err != nil {
 		return fmt.Errorf("create update state directory %s: %w", dir, err)
 	}
-	path := rollHoldPath(townRoot)
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fileMode)
+	return writeRollHoldFile(rollHoldPath(townRoot), data, func(path string) (io.WriteCloser, error) {
+		return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fileMode)
+	})
+}
+
+// writeRollHoldFile creates the roll hold file with create and writes data to
+// it, removing the file when the write or close fails so no partial hold stays.
+func writeRollHoldFile(path string, data []byte, create func(path string) (io.WriteCloser, error)) error {
+	f, err := create(path)
 	if err != nil {
 		return fmt.Errorf("create roll hold %s: %w", path, err)
 	}
@@ -60,8 +68,8 @@ func WriteRollHold(townRoot string, h RollHold) error {
 }
 
 // ReadRollHold returns the roll hold and whether one exists. An absent file is
-// reported as absent with no error; an unreadable or unparseable one is an
-// error, never absent.
+// reported as absent with no error; an unreadable, unparseable or blank record
+// is an error, never absent.
 func ReadRollHold(townRoot string) (RollHold, bool, error) {
 	path := rollHoldPath(townRoot)
 	data, err := os.ReadFile(path)
@@ -74,6 +82,12 @@ func ReadRollHold(townRoot string) (RollHold, bool, error) {
 	var h RollHold
 	if err := json.Unmarshal(data, &h); err != nil {
 		return RollHold{}, false, fmt.Errorf("parse roll hold %s: %w", path, err)
+	}
+	if strings.TrimSpace(h.Reason) == "" {
+		return RollHold{}, false, fmt.Errorf("read roll hold %s: blank reason", path)
+	}
+	if strings.TrimSpace(h.Owner) == "" {
+		return RollHold{}, false, fmt.Errorf("read roll hold %s: blank owner", path)
 	}
 	return h, true, nil
 }
