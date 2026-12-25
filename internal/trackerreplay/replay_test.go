@@ -102,22 +102,22 @@ func TestCommandMapsEachReplayableEventToItsBdCall(t *testing.T) {
 		},
 		"status changed": {
 			ev:   api.Event{Seq: 2, Op: "status_changed", IssueID: "gt-1", NewValue: str("in_progress")},
-			want: []string{"update", "gt-1", "--status=in_progress"},
+			want: []string{"update", "gt-1", "--status=in_progress", "--force", "--actor=tracker-replay"},
 		},
 		"reopened": {
 			ev:   api.Event{Seq: 3, Op: "reopened", IssueID: "gt-1", NewValue: str("open")},
-			want: []string{"update", "gt-1", "--status=open"},
+			want: []string{"update", "gt-1", "--status=open", "--force", "--actor=tracker-replay"},
 		},
 		"label added": {
 			ev:   api.Event{Seq: 4, Op: "label_added", IssueID: "gt-1", NewValue: str("gt:agent")},
-			want: []string{"update", "gt-1", "--add-label=gt:agent"},
+			want: []string{"update", "gt-1", "--add-label=gt:agent", "--force", "--actor=tracker-replay"},
 		},
 		// The store writes a removed label in new_value, like an added one, with
 		// no old value (gt-akiu0s).
 		"label removed": {
 			ev:     api.Event{Seq: 11706, Op: "label_removed", IssueID: "al-3i4tu", NewValue: str("sp-minutes:5.6"), Actor: "daemon"},
 			prefix: "al-",
-			want:   []string{"update", "al-3i4tu", "--remove-label=sp-minutes:5.6"},
+			want:   []string{"update", "al-3i4tu", "--remove-label=sp-minutes:5.6", "--force", "--actor=tracker-replay"},
 		},
 		"closed with a reason": {
 			ev:   api.Event{Seq: 6, Op: "closed", IssueID: "gt-1", Comment: str("done")},
@@ -141,15 +141,15 @@ func TestCommandMapsEachReplayableEventToItsBdCall(t *testing.T) {
 		},
 		"title updated": {
 			ev:   api.Event{Seq: 11, Op: "updated", IssueID: "gt-1", NewValue: str("New title"), Comment: str("title")},
-			want: []string{"update", "gt-1", "--title=New title"},
+			want: []string{"update", "gt-1", "--title=New title", "--force", "--actor=tracker-replay"},
 		},
 		"priority updated": {
 			ev:   api.Event{Seq: 12, Op: "updated", IssueID: "gt-1", NewValue: str("1"), Comment: str("priority")},
-			want: []string{"update", "gt-1", "--priority=1"},
+			want: []string{"update", "gt-1", "--priority=1", "--force", "--actor=tracker-replay"},
 		},
 		"assignee cleared": {
 			ev:   api.Event{Seq: 13, Op: "updated", IssueID: "gt-1", NewValue: str(""), Comment: str("assignee")},
-			want: []string{"update", "gt-1", "--assignee="},
+			want: []string{"update", "gt-1", "--assignee=", "--force", "--actor=tracker-replay"},
 		},
 		"commented": {
 			ev:   api.Event{Seq: 14, Op: "commented", IssueID: "gt-1", NewValue: str("working on it")},
@@ -161,23 +161,29 @@ func TestCommandMapsEachReplayableEventToItsBdCall(t *testing.T) {
 		},
 		"description updated": {
 			ev:   api.Event{Seq: 16, Op: "updated", IssueID: "gt-1", NewValue: str("new body"), Comment: str("description")},
-			want: []string{"update", "gt-1", "--description=new body"},
+			want: []string{"update", "gt-1", "--description=new body", "--force", "--actor=tracker-replay"},
 		},
 		"description cleared": {
 			ev:   api.Event{Seq: 17, Op: "updated", IssueID: "gt-1", NewValue: str(""), Comment: str("description")},
-			want: []string{"update", "gt-1", "--description="},
+			want: []string{"update", "gt-1", "--description=", "--force", "--actor=tracker-replay"},
+		},
+		// Seq 11679 is the first held-edit refusal: a crew actor's description update (gt-ia808y).
+		"description updated at seq 11679 by a crew actor": {
+			ev:     api.Event{Seq: 11679, Op: "updated", IssueID: "al-3i4tu", NewValue: str("new body"), Comment: str("description"), Actor: "town/crew/dipper"},
+			prefix: "al-",
+			want:   []string{"update", "al-3i4tu", "--description=new body", "--force", "--actor=tracker-replay"},
 		},
 		"acceptance updated": {
 			ev:   api.Event{Seq: 18, Op: "updated", IssueID: "gt-1", NewValue: str("[ ] a box"), Comment: str("acceptance_criteria")},
-			want: []string{"update", "gt-1", "--acceptance=[ ] a box"},
+			want: []string{"update", "gt-1", "--acceptance=[ ] a box", "--untick", "--force", "--actor=tracker-replay"},
 		},
 		"notes appended": {
 			ev:   api.Event{Seq: 19, Op: "updated", IssueID: "gt-1", NewValue: str("a line"), Comment: str("notes")},
-			want: []string{"update", "gt-1", "--append-notes=a line"},
+			want: []string{"update", "gt-1", "--append-notes=a line", "--force", "--actor=tracker-replay"},
 		},
 		"promoted to persistent": {
 			ev:   api.Event{Seq: 20, Op: "updated", IssueID: "gt-1", Comment: str("promoted to persistent")},
-			want: []string{"update", "gt-1", "--persistent"},
+			want: []string{"update", "gt-1", "--persistent", "--force", "--actor=tracker-replay"},
 		},
 	}
 	for name, tc := range cases {
@@ -318,7 +324,7 @@ func TestReplayDryRunPrintsEachBdCallAndRunsNone(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Replay dry run: %v", err)
 	}
-	want := "bd create --id=gt-1 '--title=Title with space'\nbd update gt-1 --status=in_progress\n"
+	want := "bd create --id=gt-1 '--title=Title with space'\nbd update gt-1 --status=in_progress --force --actor=tracker-replay\n"
 	if out.String() != want {
 		t.Errorf("dry run printed %q, want %q", out.String(), want)
 	}
@@ -435,7 +441,7 @@ func TestReplaySkipsEventsForOtherRigsAndCountsThem(t *testing.T) {
 	}
 	want := [][]string{
 		{"create", "--id=gt-1", "--title=a"},
-		{"update", "gt-1", "--status=in_progress"},
+		{"update", "gt-1", "--status=in_progress", "--force", "--actor=tracker-replay"},
 		{"close", "gt-2"},
 	}
 	if !reflect.DeepEqual(run.calls, want) {
