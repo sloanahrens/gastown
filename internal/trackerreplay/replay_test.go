@@ -119,13 +119,21 @@ func TestCommandMapsEachReplayableEventToItsBdCall(t *testing.T) {
 			prefix: "al-",
 			want:   []string{"update", "al-3i4tu", "--remove-label=sp-minutes:5.6", "--force", "--actor=tracker-replay"},
 		},
+		// bd refuses to close a bead assigned to another actor without --force
+		// (AssigneeMatches); the tracker already accepted these closes (gt-whwkd8).
 		"closed with a reason": {
 			ev:   api.Event{Seq: 6, Op: "closed", IssueID: "gt-1", Comment: str("done")},
-			want: []string{"close", "gt-1", "--reason=done"},
+			want: []string{"close", "gt-1", "--reason=done", "--force", "--actor=tracker-replay"},
 		},
 		"closed without a reason": {
 			ev:   api.Event{Seq: 7, Op: "closed", IssueID: "gt-1"},
-			want: []string{"close", "gt-1"},
+			want: []string{"close", "gt-1", "--force", "--actor=tracker-replay"},
+		},
+		// al-3i4tu was closed while still assigned to a polecat seat (seq 11724).
+		"closed while assigned to a polecat seat": {
+			ev:     api.Event{Seq: 11724, Op: "closed", IssueID: "al-3i4tu", Comment: str("done")},
+			prefix: "al-",
+			want:   []string{"close", "al-3i4tu", "--reason=done", "--force", "--actor=tracker-replay"},
 		},
 		"deleted": {
 			ev:   api.Event{Seq: 8, Op: "deleted", IssueID: "gt-1"},
@@ -442,7 +450,7 @@ func TestReplaySkipsEventsForOtherRigsAndCountsThem(t *testing.T) {
 	want := [][]string{
 		{"create", "--id=gt-1", "--title=a"},
 		{"update", "gt-1", "--status=in_progress", "--force", "--actor=tracker-replay"},
-		{"close", "gt-2"},
+		{"close", "gt-2", "--force", "--actor=tracker-replay"},
 	}
 	if !reflect.DeepEqual(run.calls, want) {
 		t.Errorf("applied %q, want only the gt- events in seq order: %q", run.calls, want)
@@ -469,7 +477,7 @@ func TestReplaySkipsAForeignEventItCouldNotReplay(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Replay over a foreign unreplayable kind and a foreign flag-like id = %v, want both skipped", err)
 	}
-	if want := [][]string{{"close", "gt-1"}}; !reflect.DeepEqual(run.calls, want) {
+	if want := [][]string{{"close", "gt-1", "--force", "--actor=tracker-replay"}}; !reflect.DeepEqual(run.calls, want) {
 		t.Errorf("applied %q, want %q: the foreign events must not reach Command", run.calls, want)
 	}
 	if res != (Result{Applied: 3, Commands: 1, Skipped: 2}) {
