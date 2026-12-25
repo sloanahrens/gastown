@@ -772,7 +772,7 @@ func TestEventsFullExportLogsValueBytes(t *testing.T) {
 				}
 				return table(name, q, stage, dataDir, budget)
 			}
-			_, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", 40*time.Second, 2, exportTable)
+			_, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", 40*time.Second, 2, 0, exportTable)
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("export error = %v, want %v", err, tc.wantErr)
 			}
@@ -781,6 +781,43 @@ func TestEventsFullExportLogsValueBytes(t *testing.T) {
 				t.Errorf("log = %q, want one line %q", text, want)
 			}
 		})
+	}
+}
+
+// TestEventsFullExportCarriesTheByteBound: a bound given to a full pass reaches
+// its page loop and is named in the pass's log line; rows are unchanged (gt-5j6k1n).
+func TestEventsFullExportCarriesTheByteBound(t *testing.T) {
+	t.Parallel()
+	id := func(n int) string { return fmt.Sprintf("11111111-1111-1111-1111-11111111111%d", n) }
+	rows := []eventsTestRow{
+		{id(1), "2026-10-31 10:00:00"}, {id(2), "2026-10-31 10:00:01"},
+		{id(3), "2026-10-31 10:00:02"}, {id(4), "2026-10-31 10:00:03"},
+	}
+	values := map[string]eventsValues{
+		id(1): {oldValue: "a", newValue: "bb", comment: "ccc"},
+		id(2): {oldValue: "dddd"},
+		id(3): {newValue: "eeeeeeeee"},
+		id(4): {oldValue: "x", newValue: "y", comment: "z"},
+	}
+	d, dir := eventsPageReaderDaemon(t)
+	clk := clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC))
+	d.clock = clk
+	var logs strings.Builder
+	d.logger = log.New(&logs, "", 0)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	table := (&eventsTableFake{rows: rows, values: values}).exporter(t, nil)
+	written, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", 40*time.Second, 2, 123, table)
+	if err != nil || written != 4 {
+		t.Fatalf("export = %d, %v; want 4 rows and no error", written, err)
+	}
+	if got, want := eventsExportIDs(t, dir), []string{id(1), id(2), id(3), id(4)}; !slices.Equal(got, want) {
+		t.Errorf("export holds %v, want every row once %v", got, want)
+	}
+	want := "jsonl_git_backup: gt/events: full export appended 2 pages, 4 rows, 22 value bytes, byte bound 123"
+	if text := logs.String(); strings.Count(text, "full export appended") != 1 || !strings.Contains(text, want) {
+		t.Errorf("log = %q, want one line %q", text, want)
 	}
 }
 
@@ -860,7 +897,7 @@ func TestExportEventsFullPaged(t *testing.T) {
 				return n, err
 			}
 
-			written, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, exportTable)
+			written, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, 0, exportTable)
 			switch {
 			case tc.wantErr == "" && err != nil:
 				t.Fatalf("export: %v", err)
@@ -946,7 +983,7 @@ func TestExportEventsFullPagedPageFails(t *testing.T) {
 				return page.export(table, q, stage, dataDir, budget)
 			}
 
-			written, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, pageRows, exportTable)
+			written, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, pageRows, 0, exportTable)
 			if err == nil {
 				t.Fatalf("a page that failed at position %d reported success", tc.failAt)
 			}
@@ -1035,7 +1072,7 @@ func TestExportEventsFullPagedLastRowFails(t *testing.T) {
 				}
 				return tc.last(table, q, stage, dataDir, budget)
 			}
-			if _, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, exportTable); err == nil || !strings.Contains(err.Error(), "events table") {
+			if _, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, 0, exportTable); err == nil || !strings.Contains(err.Error(), "events table") {
 				t.Errorf("error = %v, want the last-row failure naming the events table", err)
 			}
 			if pageReads != 0 {
@@ -1051,7 +1088,7 @@ func TestExportEventsFullPagedEmptyTable(t *testing.T) {
 	t.Parallel()
 	d, dir := eventsPageReaderDaemon(t)
 	d.clock = clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC))
-	if written, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, (&eventsTableFake{}).exporter(t, nil)); err != nil || written != 0 {
+	if written, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, 0, (&eventsTableFake{}).exporter(t, nil)); err != nil || written != 0 {
 		t.Errorf("written = %d, error = %v; want no rows and no error", written, err)
 	}
 	paths, err := jsonlShardPaths(dir, "events")
@@ -1263,7 +1300,7 @@ func TestEventsFullExportResumesFromCheckpoint(t *testing.T) {
 		}
 		return table(name, q, stage, dataDir, budget)
 	}
-	written, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, exportTable)
+	written, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, 0, exportTable)
 	if err == nil || !errors.Is(err, readErr) || written != 4 {
 		t.Fatalf("first pass = %d, %v; want 4 rows and %v", written, err, readErr)
 	}
@@ -1279,7 +1316,7 @@ func TestEventsFullExportResumesFromCheckpoint(t *testing.T) {
 	}
 	logs.Reset()
 	clk.Advance(5 * time.Minute)
-	written, err = d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, exportTable)
+	written, err = d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, 0, exportTable)
 	if err != nil || written != 5 {
 		t.Fatalf("continued pass = %d, %v; want 5 rows and no error", written, err)
 	}
@@ -1350,7 +1387,7 @@ func TestEventsDiscardedCheckpointStartsFreshAndLogs(t *testing.T) {
 			}
 			tc.setup(t, dir)
 			fake := &eventsTableFake{rows: []eventsTestRow{{fresh, at}}}
-			if _, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, fake.exporter(t, nil)); err != nil {
+			if _, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, 0, fake.exporter(t, nil)); err != nil {
 				t.Fatalf("fresh pass: %v", err)
 			}
 			if got := eventsExportIDs(t, dir); !slices.Equal(got, []string{fresh}) {
@@ -1446,7 +1483,7 @@ func TestEventsFullExportOverBudgetCompletesInCycles(t *testing.T) {
 			var err error
 			var written, calls int
 			for ; calls < len(rows)+1; calls++ {
-				written, err = d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", tc.budget, pageRows, exportTable)
+				written, err = d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", tc.budget, pageRows, 0, exportTable)
 				if err == nil || tc.wantOrd {
 					if tc.wantOrd && (errors.Is(err, errEventsExportPartial) || !errors.Is(err, tc.wantErr)) {
 						t.Fatalf("error = %v, want an ordinary error matching %v", err, tc.wantErr)
