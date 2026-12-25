@@ -215,16 +215,14 @@ func filterJSONLLines(r io.Reader, w io.Writer, bound int) (left, total int, rul
 
 // keptJSONLLines filters a .jsonl stream into memory for a backup: kept are the
 // bytes to write, left and total count left out and read, and ok is false to
-// omit the file whole (no drop, no clean line, a filter error, or whole not
-// passing the kept bytes). whole judges the kept bytes once, as a whole, outside
-// the line seam; export passes judgeWhy.
-func keptJSONLLines(r io.Reader, bound int, whole func([]byte) (guard.Result, string)) (kept []byte, left, total int, ok bool) {
+// omit the file whole (no drop, no clean line, or a filter error). The kept
+// bytes are not judged again as a whole: a kept line is blank or one complete
+// JSON value whose own judgement found nothing, and each rule of credentials.go
+// that spans lines needs a first line that is not one complete JSON value.
+func keptJSONLLines(r io.Reader, bound int) (kept []byte, left, total int, ok bool) {
 	var buf bytes.Buffer
 	left, total, _, err := filterJSONLLines(r, &buf, bound)
 	if err != nil || left == 0 || left == total {
-		return nil, 0, total, false
-	}
-	if res, _ := whole(buf.Bytes()); !res.IsPass() {
 		return nil, 0, total, false
 	}
 	return buf.Bytes(), left, total, true

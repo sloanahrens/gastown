@@ -10,8 +10,6 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
-
-	"github.com/steveyegge/gastown/internal/guard"
 )
 
 // flaggedToken is token-shaped and built from parts, so no credential literal
@@ -252,13 +250,13 @@ func TestFilterJSONLLinesErrors(t *testing.T) {
 	if _, _, _, err := filterJSONLLines(strings.NewReader(""), io.Discard, 0); err == nil || !strings.Contains(err.Error(), "bound") {
 		t.Errorf("zero bound error = %v, want it to name the bound", err)
 	}
-	if kept, left, total, ok := keptJSONLLines(jsonlErrReader{fail}, 64, judgeWhy); ok || kept != nil || left != 0 || total != 0 {
+	if kept, left, total, ok := keptJSONLLines(jsonlErrReader{fail}, 64); ok || kept != nil || left != 0 || total != 0 {
 		t.Errorf("keptJSONLLines on a failing reader = %q, %d, %d, %v; want omitted whole", kept, left, total, ok)
 	}
-	if kept, _, _, ok := keptJSONLLines(strings.NewReader(`{"k":"a"}`+"\n"), 0, judgeWhy); ok || kept != nil {
+	if kept, _, _, ok := keptJSONLLines(strings.NewReader(`{"k":"a"}`+"\n"), 0); ok || kept != nil {
 		t.Errorf("keptJSONLLines with a zero bound = %q, %v; want omitted whole", kept, ok)
 	}
-	if kept, left, total, ok := keptJSONLLines(strings.NewReader(`{"k":"a"}`+"\n"), 64, judgeWhy); ok || kept != nil || left != 0 || total != 1 {
+	if kept, left, total, ok := keptJSONLLines(strings.NewReader(`{"k":"a"}`+"\n"), 64); ok || kept != nil || left != 0 || total != 1 {
 		t.Errorf("keptJSONLLines with no drop = %q, %d, %d, %v; want omitted whole", kept, left, total, ok)
 	}
 }
@@ -278,37 +276,77 @@ func TestFilterJSONLLinesReadErrorAfterLines(t *testing.T) {
 	if !errors.Is(err, fail) || left != 0 || total != 2 || out.String() != two {
 		t.Errorf("filterJSONLLines = %d, %d, %q, %v; want 0, 2, %q and %v", left, total, out.String(), err, two, fail)
 	}
-	if kept, left, total, ok := keptJSONLLines(stream(), 64, judgeWhy); ok || len(kept) != 0 || left != 0 || total != 2 {
+	if kept, left, total, ok := keptJSONLLines(stream(), 64); ok || len(kept) != 0 || left != 0 || total != 2 {
 		t.Errorf("keptJSONLLines = %q, %d, %d, %v; want no bytes kept after the error", kept, left, total, ok)
 	}
 }
 
-// TestKeptJSONLLinesJudgesTheKeptBytesWhole: whole is called once on the kept
-// bytes, the two clean lines around the marker. A failing whole omits the file
-// with no bytes; judgeWhy keeps it. The failing judge is injected because no real
-// input makes two kept lines fail together: each is one complete JSON value.
-func TestKeptJSONLLinesJudgesTheKeptBytesWhole(t *testing.T) {
+// TestFilterJSONLLinesSpanningRules: each rule of credentials.go that spans lines
+// needs a first line that is not one complete JSON value, so filterJSONLLines
+// leaves the lines out and no two kept lines can join into a finding. The two
+// lines sit between clean lines: a YAML block scalar and an empty-value entry
+// leave both lines out; a JSON member split after its colon leaves the key line
+// out and keeps the second line, a bare JSON string with no name. That is what
+// main does today, and the whole judgement could not see it either, because
+// each kept line is itself one JSON value.
+func TestFilterJSONLLinesSpanningRules(t *testing.T) {
 	t.Parallel()
 	clean := `{"k":"a"}` + "\n"
-	marker := `{"backup_omitted_line":2,"rules":"value:shape"}` + "\n"
-	in := clean + `{"note":"` + flaggedToken + `"}` + "\n" + clean
-	var judged []byte
-	calls := 0
-	fail := func(b []byte) (guard.Result, string) {
-		calls++
-		judged = bytes.Clone(b)
-		return guard.Fail("the kept bytes hold a credential"), "the kept bytes hold a credential"
+	notJSON2 := `{"backup_omitted_line":2,"rules":"not a JSON line"}` + "\n"
+	notJSON3 := `{"backup_omitted_line":3,"rules":"not a JSON line"}` + "\n"
+	cases := []struct {
+		label, in, want string
+		left            int
+	}{
+		{"yaml block scalar", clean + "password: |\n" + "  hunter2\n" + clean, clean + notJSON2 + notJSON3 + clean, 2},
+		{"empty-value entry", clean + "password:\n" + "  hunter2\n" + clean, clean + notJSON2 + notJSON3 + clean, 2},
+		{"json member split after its colon", clean + "\"password\":\n" + "\"hunter2\"\n" + clean, clean + notJSON2 + "\"hunter2\"\n" + clean, 1},
 	}
-	kept, left, total, ok := keptJSONLLines(strings.NewReader(in), 64, fail)
-	if ok || kept != nil || left != 0 || total != 3 {
-		t.Errorf("failing whole: keptJSONLLines = %q, %d, %d, %v; want omitted whole", kept, left, total, ok)
+	for _, c := range cases {
+		t.Run(c.label, func(t *testing.T) {
+			t.Parallel()
+			var out bytes.Buffer
+			left, total, rules, err := filterJSONLLines(strings.NewReader(c.in), &out, 64)
+			if err != nil {
+				t.Fatalf("filterJSONLLines: %v", err)
+			}
+			if out.String() != c.want || left != c.left || total != 4 || !slices.Equal(rules, []string{"not a JSON line"}) {
+				t.Errorf("output %q, left %d, total %d, rules %v; want %q, %d, 4, [not a JSON line]", out.String(), left, total, rules, c.want, c.left)
+			}
+		})
 	}
-	if want := clean + marker + clean; calls != 1 || string(judged) != want {
-		t.Errorf("whole was called %d times with %q; want once with %q", calls, judged, want)
+}
+
+// TestFilterJSONLLinesKeptOutputPassesWhole: each adversarial pair, filtered to
+// kept lines and markers, passes judgeWhy as a whole, so no whole-file judgement
+// is needed. A form-feed line is blank to bytes.TrimSpace and kept between two
+// members.
+func TestFilterJSONLLinesKeptOutputPassesWhole(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		label, in string
+	}{
+		{"yaml block scalar", "password: |\n  hunter2\n"},
+		{"empty-value entry", "password:\n  hunter2\n"},
+		{"json member split after its colon", "\"password\":\n\"hunter2\"\n"},
+		{"json member split before its colon", "\"password\"\n:\"hunter2\"\n"},
+		{"json object split after its opening", "{\"password\":\n\"hunter2\"}\n"},
+		{"two members in separate lines", "{\"k\":\"password\"}\n{\"v\":\"hunter2\"}\n"},
+		{"two json strings", "\"password\"\n\"hunter2\"\n"},
+		{"quoted yaml block scalar", "\"password: |\"\n\"  hunter2\"\n"},
+		{"form feed line between members", "{\"k\":\"password\"}\n\f\n{\"v\":\"hunter2\"}\n"},
 	}
-	kept, left, total, ok = keptJSONLLines(strings.NewReader(in), 64, judgeWhy)
-	if want := clean + marker + clean; !ok || string(kept) != want || left != 1 || total != 3 {
-		t.Errorf("judgeWhy: keptJSONLLines = %q, %d, %d, %v; want %q, 1, 3, true", kept, left, total, ok, want)
+	for _, c := range cases {
+		t.Run(c.label, func(t *testing.T) {
+			t.Parallel()
+			var out bytes.Buffer
+			if _, _, _, err := filterJSONLLines(strings.NewReader(c.in), &out, 64); err != nil {
+				t.Fatalf("filterJSONLLines: %v", err)
+			}
+			if res, why := judgeWhy(out.Bytes()); !res.IsPass() {
+				t.Errorf("judgeWhy(%q) = %v, why %q; want Pass", out.String(), res, why)
+			}
+		})
 	}
 }
 
