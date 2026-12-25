@@ -699,9 +699,7 @@ func TestSyncJsonlGitBackupCountsAndCommitsEveryShard(t *testing.T) {
 		if table == "comments" {
 			return writeTableShards(dir, table, commentRows, 3000)
 		}
-		n := fakeRowCount(rows, table)
-		writeTableRows(t, dir, table, n)
-		return n, nil
+		return writeTableRows(t, dir, table, fakeRowCount(rows, table)), nil
 	}
 
 	before := f.Ref(gitRepo, "refs/heads/main")
