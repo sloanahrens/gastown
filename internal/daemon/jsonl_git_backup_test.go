@@ -3580,11 +3580,15 @@ func TestTriggerJsonlGitBackup_SkipsWhenNotDue(t *testing.T) {
 	}
 }
 
-// partialExportFaults decides what a tick's exports do: every database named
-// here returns the deadline error, and the others export ten rows each. A
-// caller flips the map between ticks to drive a failure, a recovery and a
-// relapse through one daemon.
-type partialExportFaults struct{ failing map[string]bool }
+// partialExportFaults decides what a tick's exports do: every database named in
+// failing returns the deadline error, every database named in partial writes a
+// short file and returns a partial-export error, and the others export ten rows
+// each. A caller flips the maps between ticks to drive a failure, a recovery
+// and a relapse through one daemon.
+type partialExportFaults struct {
+	failing map[string]bool
+	partial map[string]bool
+}
 
 // partialExportDaemon wires a daemon over a fake remote with a seeded baseline
 // and two databases, hq and gt.
@@ -3616,10 +3620,90 @@ func partialExportDaemon(t *testing.T, faults *partialExportFaults) (*Daemon, *n
 		if err := os.MkdirAll(dbDir, 0755); err != nil {
 			return 0, err
 		}
+		if faults.partial[db] {
+			writeNLines(t, filepath.Join(dbDir, "issues.jsonl"), 3)
+			return 0, fmt.Errorf("%s: 4 rows so far: %w", db, errEventsExportPartial)
+		}
 		writeNLines(t, filepath.Join(dbDir, "issues.jsonl"), 10)
 		return 10, nil
 	}
 	return d, rec
+}
+
+// TestBackupCycleWithholdsAPartialExport: a database whose full events export
+// is still in progress is held back like a failed one — its files unstaged and
+// the subject naming it [PARTIAL: db] — without raising the export alert or
+// clearing one that is standing (gt-j0xvc3).
+func TestBackupCycleWithholdsAPartialExport(t *testing.T) {
+	t.Parallel()
+
+	t.Run("holds back one database while another exports", func(t *testing.T) {
+		faults := &partialExportFaults{partial: map[string]bool{"hq": true}}
+		d, rec := partialExportDaemon(t, faults)
+		gitRepo := d.patrolConfig.Patrols.JsonlGitBackup.GitRepo
+
+		d.syncJsonlGitBackup()
+
+		if open := rec.OpenEscalations(alertKeyJSONLExport); len(open) != 0 {
+			t.Errorf("a partial export raised the export alert: %+v", open)
+		}
+		subjects := backupSubjects(t, d, gitRepo)
+		if len(subjects) < 2 {
+			t.Fatalf("subjects = %v, want a new backup commit for the exported database", subjects)
+		}
+		if !strings.Contains(subjects[0], "[PARTIAL: hq]") || strings.Contains(subjects[0], "[FAILED:") || strings.Contains(subjects[0], "hq=") {
+			t.Errorf("subject = %q, want [PARTIAL: hq], with no [FAILED:] marker and no hq count", subjects[0])
+		}
+		g := d.backupGitAt(gitRepo, 0)
+		head, err := g.Rev("HEAD")
+		if err != nil {
+			t.Fatalf("rev HEAD: %v", err)
+		}
+		sizes, err := g.TreeFileSizes(head)
+		if err != nil {
+			t.Fatalf("tree sizes: %v", err)
+		}
+		for path := range sizes {
+			if strings.HasPrefix(path, "hq/") || path == "hq.jsonl" {
+				t.Errorf("HEAD carries %s from the partial database, want its files unstaged", path)
+			}
+		}
+		if sizes["gt/issues.jsonl"] == 0 {
+			t.Errorf("HEAD = %v, want the exported gt/issues.jsonl committed", sizes)
+		}
+	})
+
+	t.Run("keeps a standing export alert", func(t *testing.T) {
+		faults := &partialExportFaults{failing: map[string]bool{"hq": true}}
+		d, rec := partialExportDaemon(t, faults)
+
+		d.syncJsonlGitBackup()
+		if open := rec.OpenEscalations(alertKeyJSONLExport); len(open) != 1 {
+			t.Fatalf("the failing tick left open escalations = %+v, want one", open)
+		}
+		delete(faults.failing, "hq")
+		faults.partial = map[string]bool{"hq": true}
+		d.syncJsonlGitBackup()
+
+		open := rec.OpenEscalations(alertKeyJSONLExport)
+		if len(open) != 1 {
+			t.Fatalf("after a partial cycle, open escalations = %+v, want the standing alert kept", open)
+		}
+		if open[0].Occurrences != 1 {
+			t.Errorf("escalation occurrences = %d, want 1 — the partial cycle raised or cleared the alert", open[0].Occurrences)
+		}
+	})
+
+	t.Run("only partial databases raises no export alert", func(t *testing.T) {
+		faults := &partialExportFaults{partial: map[string]bool{"hq": true, "gt": true}}
+		d, rec := partialExportDaemon(t, faults)
+
+		d.syncJsonlGitBackup()
+
+		if open := rec.OpenEscalations(alertKeyJSONLExport); len(open) != 0 {
+			t.Errorf("a cycle of only partial databases raised the export alert: %+v", open)
+		}
+	})
 }
 
 // TestSyncJsonlGitBackupPartialFailureKeepsAlert: a database that fails every
