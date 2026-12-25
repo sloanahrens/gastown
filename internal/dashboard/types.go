@@ -1156,6 +1156,10 @@ type State struct {
 	// so a reader can tell a section not loaded from one with nothing to report.
 	// Only an /api/state answer sets it; State() and the stream frames leave it nil.
 	Unread []string `json:"unread,omitempty"`
+	// Old names the started pollers whose last run ended more than twice their
+	// interval before the request, sorted; an unread poll is never in it. Only an
+	// /api/state answer sets it; State() and the stream frames leave it nil.
+	Old []string `json:"old,omitempty"`
 	// Reads is one entry per poller that keeps a last good value, keyed by
 	// source, so the page can tell a reading that failed or went old from one
 	// that is merely unchanged. A source missing from it has not reported.
