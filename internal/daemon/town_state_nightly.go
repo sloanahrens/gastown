@@ -15,6 +15,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/steveyegge/gastown/internal/atomicfile"
+	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/townbackup"
 	"github.com/steveyegge/gastown/internal/townstate"
 )
@@ -31,6 +33,10 @@ const (
 	omittedNamesShown = 20
 	// omittedNameMax bounds one name in that line, in bytes.
 	omittedNameMax = 80
+	// townStateOmittedWithheldName replaces a credential-shaped omitted name.
+	townStateOmittedWithheldName = "<name withheld: credential-shaped>"
+	// townStateOmittedUnknown is the record's rules for a file with no reason.
+	townStateOmittedUnknown = "unknown"
 )
 
 // The nightly town-state backup (gt-xg1avw): one date's backup set, exported
@@ -113,6 +119,12 @@ func (d *Daemon) takeTownStateNight(root string, now time.Time, rotate func(stri
 	d.logger.Printf("scheduled_maintenance: town-state backup complete: %s (%d files, %d bytes)",
 		now.Format(time.DateOnly), verified.Files, verified.Bytes)
 
+	// Written only once committed: a failed night leaves the record as it was, and
+	// a record that cannot be written never fails the night (gt-dpg7so).
+	if err := writeTownStateOmitted(d.config.TownRoot, now, sum); err != nil {
+		d.logger.Printf("town_state_backup: the omitted-files record was not written: %v", err)
+	}
+
 	removed, err := rotate(root, townbackup.Keep)
 	if len(removed) > 0 {
 		d.logger.Printf("scheduled_maintenance: town-state backup rotation removed %s (keeping %d)",
@@ -124,6 +136,38 @@ func (d *Daemon) takeTownStateNight(root string, now time.Time, rotate func(stri
 		d.logger.Printf("scheduled_maintenance: WARNING: town-state backup rotation: %v", err)
 	}
 	return alertErr
+}
+
+// townStateOmittedRecord is one night's omitted files as the attention collector
+// reads them: the night's date and one entry per file left out.
+type townStateOmittedRecord struct {
+	Date  string                           `json:"date"`
+	Files []attention.TownStateOmittedFile `json:"files"`
+}
+
+// writeTownStateOmitted records the night's omitted files for the attention
+// item: every file, names in full and withheld when credential-shaped, with the
+// rules the log renders. A clean night writes an empty list (gt-dpg7so). An
+// empty name is refused before anything is written, and a file with no reason
+// is written as unknown, since the collector reads an empty field as an error.
+func writeTownStateOmitted(townRoot string, now time.Time, sum townstate.ExportSummary) error {
+	files := make([]attention.TownStateOmittedFile, 0, len(sum.Omitted))
+	for _, name := range sum.Omitted {
+		if name == "" {
+			return fmt.Errorf("an omitted file has no name; the record was left as it was")
+		}
+		// The rules are looked up by the real name; only the listed name is withheld.
+		rules := townStateOmittedReason(sum.OmittedWhy[name])
+		if rules == "" {
+			rules = townStateOmittedUnknown
+		}
+		if townstate.NameHoldsCredential(name) {
+			name = townStateOmittedWithheldName
+		}
+		files = append(files, attention.TownStateOmittedFile{Name: name, Rules: rules})
+	}
+	rec := townStateOmittedRecord{Date: now.Format(time.DateOnly), Files: files}
+	return atomicfile.EnsureDirAndWriteJSON(filepath.Join(attention.Dir(townRoot), "town-state-omitted.json"), rec)
 }
 
 // preparePartialNightDir makes partial and sets its mode to 0700, which the
@@ -211,7 +255,7 @@ func townStateOmittedNames(omitted []string, why map[string]string) string {
 // before the cut (gt-ea3yjo).
 func townStateOmittedName(name string) string {
 	if townstate.NameHoldsCredential(name) {
-		return `"<name withheld: credential-shaped>"`
+		return strconv.Quote(townStateOmittedWithheldName)
 	}
 	if len(name) > omittedNameMax {
 		n := omittedNameMax

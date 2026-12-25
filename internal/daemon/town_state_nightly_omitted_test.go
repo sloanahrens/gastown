@@ -1,14 +1,18 @@
 package daemon
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/townbackup"
+	"github.com/steveyegge/gastown/internal/townstate"
 )
 
 // omittedNightlyToken is token-shaped and built from parts, so no credential
@@ -23,6 +27,148 @@ func nightlyOmittedDaemon(t *testing.T, town string, logs *strings.Builder) (*Da
 	rec := notifyfake.New()
 	d.notifier = rec
 	return d, rec
+}
+
+// readOmittedRecord decodes the attention record the night wrote.
+func readOmittedRecord(t *testing.T, town string) townStateOmittedRecord {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(town, ".runtime", "attention", "town-state-omitted.json"))
+	if err != nil {
+		t.Fatalf("reading the omitted-files record: %v", err)
+	}
+	var rec townStateOmittedRecord
+	if err := json.Unmarshal(data, &rec); err != nil {
+		t.Fatalf("parsing the omitted-files record: %v", err)
+	}
+	return rec
+}
+
+// TestTownStateNightlyOmittedRecord: an omitted night records the date, every
+// name in full (usage included) with its rules, a credential-shaped name
+// withheld; the next clean night records an empty list (gt-dpg7so).
+func TestTownStateNightlyOmittedRecord(t *testing.T) {
+	t.Parallel()
+	town := nightlyTestTown(t)
+	long := "settings/" + strings.Repeat("n", 90) + ".json"
+	tokenName := "settings/ghp_" + strings.Repeat("a", 36) + ".json"
+	omitted := []string{"settings/a-notes.json", long, tokenName, ".runtime/usage/seat-7.jsonl"}
+	for _, name := range omitted {
+		writeTownFile(t, town, name, `{"note":"`+omittedNightlyToken+`"}`)
+	}
+	writeTownFile(t, town, "settings/api-notes.json", `{"api_key":"hunter2"}`)
+	root, now := t.TempDir(), nightlyTestNow()
+	var logs strings.Builder
+	d, _ := nightlyOmittedDaemon(t, town, &logs)
+	if err := d.maintenanceTownStateBackup(root, now); err != nil {
+		t.Fatalf("maintenanceTownStateBackup: %v", err)
+	}
+	rec := readOmittedRecord(t, town)
+	const withheld = "<name withheld: credential-shaped>"
+	want := map[string]string{
+		"settings/a-notes.json": "value:shape", "settings/api-notes.json": "json:api_key",
+		long: "value:shape", ".runtime/usage/seat-7.jsonl": "value:shape",
+		withheld: "value:shape",
+	}
+	if rec.Date != now.Format(time.DateOnly) || len(rec.Files) != len(want) {
+		t.Fatalf("record = %+v, want date %s and %d files", rec, now.Format(time.DateOnly), len(want))
+	}
+	for _, f := range rec.Files {
+		if want[f.Name] != f.Rules {
+			t.Errorf("file %q has rules %q, want %q", f.Name, f.Rules, want[f.Name])
+		}
+	}
+	// The withheld entry carries the same rules the log prints for that file.
+	if line := `"` + withheld + `" (` + want[withheld] + `)`; !strings.Contains(logs.String(), line) {
+		t.Errorf("the log does not carry the withheld file's rules as the record does (want %q): %q", line, logs.String())
+	}
+	for _, name := range omitted {
+		if err := os.Remove(filepath.Join(town, filepath.FromSlash(name))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeTownFile(t, town, "settings/api-notes.json", `{"note":"clean"}`)
+	next := now.AddDate(0, 0, 1)
+	if err := d.maintenanceTownStateBackup(root, next); err != nil {
+		t.Fatalf("maintenanceTownStateBackup (clean night): %v", err)
+	}
+	if rec := readOmittedRecord(t, town); rec.Date != next.Format(time.DateOnly) || rec.Files == nil || len(rec.Files) != 0 {
+		t.Errorf("clean night record = %+v, want the next date and an empty list", rec)
+	}
+}
+
+// TestTownStateNightlyOmittedRecordSurvivesFailedNight: a failed night leaves
+// the record as it was (gt-dpg7so).
+func TestTownStateNightlyOmittedRecordSurvivesFailedNight(t *testing.T) {
+	t.Parallel()
+	town := nightlyTestTown(t)
+	writeTownFile(t, town, "settings/a-notes.json", `{"note":"`+omittedNightlyToken+`"}`)
+	root, now := t.TempDir(), nightlyTestNow()
+	d, _ := nightlyOmittedDaemon(t, town, new(strings.Builder))
+	if err := d.maintenanceTownStateBackup(root, now); err != nil {
+		t.Fatalf("maintenanceTownStateBackup: %v", err)
+	}
+	first := readOmittedRecord(t, town)
+	writeTownFile(t, town, "mayor/town.json", "{not json")
+	if err := d.maintenanceTownStateBackup(root, now.AddDate(0, 0, 1)); err == nil {
+		t.Fatal("maintenanceTownStateBackup on a broken town = nil, want the export to fail")
+	}
+	if got := readOmittedRecord(t, town); got.Date != first.Date || len(got.Files) != 1 || got.Files[0] != first.Files[0] {
+		t.Errorf("record after a failed night = %+v, want the earlier %+v", got, first)
+	}
+}
+
+// TestTownStateNightlyOmittedRecordWriteFails: a record that cannot be written
+// is logged and the night still succeeds (gt-dpg7so).
+func TestTownStateNightlyOmittedRecordWriteFails(t *testing.T) {
+	t.Parallel()
+	town := nightlyTestTown(t)
+	writeTownFile(t, town, "settings/a-notes.json", `{"note":"`+omittedNightlyToken+`"}`)
+	root := t.TempDir()
+	record := filepath.Join(town, ".runtime", "attention", "town-state-omitted.json")
+	if err := os.MkdirAll(record, 0o700); err != nil {
+		t.Fatalf("making a directory at the record path: %v", err)
+	}
+	var logs strings.Builder
+	d, _ := nightlyOmittedDaemon(t, town, &logs)
+	if err := d.maintenanceTownStateBackup(root, nightlyTestNow()); err != nil {
+		t.Fatalf("maintenanceTownStateBackup = %v, want the night to succeed", err)
+	}
+	if _, ok, err := townbackup.Newest(root); err != nil || !ok {
+		t.Fatalf("Newest = ok %v, %v; want the committed night", ok, err)
+	}
+	if !strings.Contains(logs.String(), "omitted-files record was not written") {
+		t.Errorf("the log does not name the failed record write: %q", logs.String())
+	}
+}
+
+// TestTownStateOmittedRecordUnknownReason: a file with no reason is written with
+// the rules unknown, never an empty field the collector would refuse (gt-dpg7so).
+func TestTownStateOmittedRecordUnknownReason(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	sum := townstate.ExportSummary{Omitted: []string{"settings/a-notes.json"}, OmittedWhy: map[string]string{}}
+	if err := writeTownStateOmitted(town, nightlyTestNow(), sum); err != nil {
+		t.Fatalf("writeTownStateOmitted: %v", err)
+	}
+	rec := readOmittedRecord(t, town)
+	if len(rec.Files) != 1 || rec.Files[0].Name != "settings/a-notes.json" || rec.Files[0].Rules != "unknown" {
+		t.Errorf("record files = %+v, want the file with rules unknown", rec.Files)
+	}
+}
+
+// TestTownStateOmittedRecordRefusesAnEmptyName: a listed file with no name fails
+// the write and leaves no record, so no entry is written with an empty name
+// (gt-dpg7so).
+func TestTownStateOmittedRecordRefusesAnEmptyName(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	sum := townstate.ExportSummary{Omitted: []string{""}, OmittedWhy: map[string]string{"": "value:shape"}}
+	if err := writeTownStateOmitted(town, nightlyTestNow(), sum); err == nil {
+		t.Fatal("writeTownStateOmitted with an empty name = nil, want the write refused")
+	}
+	if _, err := os.Stat(filepath.Join(town, ".runtime", "attention", "town-state-omitted.json")); err == nil {
+		t.Error("a record was written for an empty name")
+	}
 }
 
 // TestTownStateNightlyOmittedLogsTheFiles is the first acceptance box: a night
