@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -367,5 +368,68 @@ func TestFetchClaudeCLIAsksForThePinnedURL(t *testing.T) {
 	}
 	if got := dirNames(t, b.Out); len(got) != 0 {
 		t.Errorf("a mismatched FetchClaudeCLI left %q in the build context, want nothing", got)
+	}
+}
+
+// fetchURLs runs fetch on a fresh builder with UpstreamDownloads set and a fake
+// fetcher whose bytes cannot match a pinned sha256, and returns the URLs asked.
+func fetchURLs(t *testing.T, upstream bool, fetch func(Builder) error) []string {
+	f := &fakeFetcher{body: bytes.NewReader(claudeBytes)}
+	b := claudeBuilder(t, f)
+	b.UpstreamDownloads = upstream
+	if err := fetch(b); err == nil {
+		t.Fatal("a fetch succeeded on bytes that cannot match a pinned sha256")
+	}
+	return f.urls
+}
+
+// TestUpstreamDownloadsChooseThePublisherURLs: with UpstreamDownloads set the
+// claude CLI and client tools ask the fetcher only for publisher URLs, and with
+// it unset only for the town registry copies.
+func TestUpstreamDownloadsChooseThePublisherURLs(t *testing.T) {
+	t.Parallel()
+	for _, up := range []bool{false, true} {
+		pick := func(registry, upstream string) string {
+			if up {
+				return upstream
+			}
+			return registry
+		}
+		if got, want := fetchURLs(t, up, func(b Builder) error { _, err := b.FetchClaudeCLI(context.Background()); return err }), pick(fmt.Sprintf(templates.ClaudeCLIURLFormat, templates.ClaudeCLIVersion), fmt.Sprintf(templates.ClaudeCLIUpstreamURLFormat, templates.ClaudeCLIVersion)); !slices.Equal(got, []string{want}) {
+			t.Errorf("UpstreamDownloads=%v: FetchClaudeCLI asked for %q, want only %q", up, got, want)
+		}
+		if got, want := fetchURLs(t, up, func(b Builder) error { _, err := b.FetchClientTools(context.Background()); return err }), pick(templates.DaemonClientTools[0].URL, templates.DaemonClientTools[0].UpstreamURL); !slices.Equal(got, []string{want}) {
+			t.Errorf("UpstreamDownloads=%v: FetchClientTools asked for %q, want only %q", up, got, want)
+		}
+		for _, pin := range templates.DaemonClientTools {
+			if got, want := fetchURLs(t, up, func(b Builder) error {
+				_, err := b.fetchClientTool(context.Background(), pin, clientToolMaxBytes)
+				return err
+			}), pick(pin.URL, pin.UpstreamURL); !slices.Equal(got, []string{want}) {
+				t.Errorf("UpstreamDownloads=%v: %s asked for %q, want only %q", up, pin.Name, got, want)
+			}
+		}
+	}
+}
+
+// TestPlanUpstreamDownloadsNamesThePublisherURLs: a plan with UpstreamDownloads
+// set prints the four publisher URLs and no town registry package URL; the
+// registry plan is held unchanged by TestPlanNamesEachStepAndRunsNothing.
+func TestPlanUpstreamDownloadsNamesThePublisherURLs(t *testing.T) {
+	t.Parallel()
+	b := planBuilder(t)
+	b.UpstreamDownloads = true
+	lines, err := b.Plan(testRev)
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	plan := strings.Join(lines, "\n")
+	for _, u := range []string{fmt.Sprintf(templates.ClaudeCLIUpstreamURLFormat, templates.ClaudeCLIVersion), templates.DaemonClientTools[0].UpstreamURL, templates.DaemonClientTools[1].UpstreamURL, templates.DaemonClientTools[2].UpstreamURL} {
+		if !strings.Contains(plan, u) {
+			t.Errorf("plan does not name %q", u)
+		}
+	}
+	if strings.Contains(plan, "forgejo:3000/api/packages") {
+		t.Error("the upstream plan names a forgejo:3000/api/packages URL")
 	}
 }
