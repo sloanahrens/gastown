@@ -27,8 +27,6 @@ const (
 	submissionNumstatLimit = 80
 	// submissionLogBound is the first-sight log's size past which an append trims it.
 	submissionLogBound = 8 << 20
-	// submissionRetain is how old a record is before a trim drops it.
-	submissionRetain = 30 * 24 * time.Hour
 )
 
 // SubmissionRecord is the first-sight record of one submission: what was
@@ -208,6 +206,9 @@ type SubmissionRecorder struct {
 	Warn func(format string, args ...any)
 	// trim drops records from the log. Nil means TrimSubmissionRecords.
 	trim func(path string, keep func(SubmissionRecord) bool) (int, error)
+	// bound is the log's size past which an append trims it. Zero means
+	// submissionLogBound.
+	bound int64
 
 	keys   map[string]bool
 	loaded bool
@@ -282,21 +283,37 @@ func (r *SubmissionRecorder) Record(w Work) (bool, error) {
 	return true, nil
 }
 
-// trimOverBound drops the records seen more than submissionRetain before now once
-// the log is over submissionLogBound. A log it cannot size is an error.
+// trimOverBound drops the older half of the log's records once the log is over
+// its bound, so the log falls to about half the bound and the next rewrite is
+// about half a bound of appends away. A log it cannot size or read is an error.
 func (r *SubmissionRecorder) trimOverBound() error {
+	bound := submissionLogBound
+	if r.bound != 0 {
+		bound = r.bound
+	}
 	info, err := os.Stat(r.Path)
 	if err != nil {
 		return fmt.Errorf("sizing %s: %w", r.Path, err)
 	}
-	if info.Size() <= submissionLogBound {
+	if info.Size() <= bound {
 		return nil
 	}
+	recs, err := ReadSubmissionRecords(r.Path)
+	if err != nil {
+		return fmt.Errorf("reading %s: %w", r.Path, err)
+	}
+	// TrimSubmissionRecords calls keep once per parseable record, oldest
+	// first, and ReadSubmissionRecords returns the same parseable records.
+	drop := len(recs) / 2
+	seen := 0
 	trim := TrimSubmissionRecords
 	if r.trim != nil {
 		trim = r.trim
 	}
-	if _, err := trim(r.Path, func(rec SubmissionRecord) bool { return !rec.SeenAt.Before(r.now().Add(-submissionRetain)) }); err != nil {
+	if _, err := trim(r.Path, func(SubmissionRecord) bool {
+		seen++
+		return seen > drop
+	}); err != nil {
 		return fmt.Errorf("trimming the first-sight log: %w", err)
 	}
 	return nil
