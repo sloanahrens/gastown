@@ -378,6 +378,9 @@ const (
 	// or over an hour stale, or the export patrol is on with no record at all, so
 	// the bead-events-heavy count cannot be trusted (gt-ic48c4).
 	KindEventsWeightUnreadable Kind = "events-weight-unreadable"
+	// KindLandingQueued: a landing is queued on a runner, so the queue shows
+	// it per runner rather than per landing (gt-oveazq).
+	KindLandingQueued Kind = "landing-queued"
 )
 
 // Kinds is every kind an item may carry, in one place for tests and readers
@@ -422,6 +425,7 @@ func Kinds() []Kind {
 		KindBirdDirectives,
 		KindBeadEventsHeavy,
 		KindEventsWeightUnreadable,
+		KindLandingQueued,
 	}
 }
 
