@@ -398,6 +398,23 @@ func TestReadAllowlistMissingFile(t *testing.T) {
 	}
 }
 
+// TestShellScriptListNamesNoClosedProgram fails on any list line whose port
+// owner is gt-tpg0p, a closed epic. It reads the real file: the gate runs the unit tier only.
+func TestShellScriptListNamesNoClosedProgram(t *testing.T) {
+	t.Parallel()
+	text, err := os.ReadFile("shell-scripts.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, line := range strings.Split(string(text), "\n") {
+		path, reason, hasTab := strings.Cut(line, "\t")
+		owner, isPort := strings.CutPrefix(strings.TrimSpace(reason), "port:")
+		if hasTab && isPort && strings.TrimSpace(owner) == "gt-tpg0p" {
+			t.Errorf("shell-scripts.txt:%d: %s names gt-tpg0p, a closed epic, as its port owner", i+1, path)
+		}
+	}
+}
+
 func toSet(paths []string) map[string]bool {
 	set := make(map[string]bool, len(paths))
 	for _, p := range paths {
