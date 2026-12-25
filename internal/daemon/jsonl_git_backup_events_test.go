@@ -787,7 +787,7 @@ func TestEventsExportBoundaryCoversTheRunAcrossShards(t *testing.T) {
 
 // TestExportAllEventsIsPaged: a full export reads the events table through the
 // page query and never the whole-table one, and a read or a state write that
-// fails is an error. Only a read that succeeds is sampled.
+// fails is an error. Only a pass that finishes is sampled.
 func TestExportAllEventsIsPaged(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -798,7 +798,7 @@ func TestExportAllEventsIsPaged(t *testing.T) {
 		wantSampled bool
 	}{
 		{name: "a finished read", ops: osEventsExportOps(), wantSampled: true},
-		{name: "a state that cannot be written", ops: eventsOpsWithRename(errors.New("the state cannot be replaced")), wantErr: true, wantSampled: true},
+		{name: "a state that cannot be written", ops: eventsOpsWithRename(errors.New("the state cannot be replaced")), wantErr: true, wantSampled: false},
 		{name: "a page that fails", ops: osEventsExportOps(), readErr: errors.New("the read was cut off"), wantErr: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

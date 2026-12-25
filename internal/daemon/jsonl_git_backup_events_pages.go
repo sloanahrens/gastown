@@ -80,9 +80,13 @@ func (d *Daemon) eventsPageReader(db, dataDir string, budget time.Duration, expo
 // last row, and the read stops after a page shorter than pageRows. It returns
 // the rows written, and on an error the rows written before it.
 //
+// The pass records an in-progress state (FullStartedAt set, FullExportedAt
+// zero) after the first page is read and before any shard is removed, and after
+// each appended page with its rows, boundary and the same FullStartedAt; a
+// failed state write stops the pass. Completion's final state replaces it.
+//
 // A ctx that is done before a page stops the read there, returning ctx.Err()
-// with the rows written so far: no boundary is recorded for the partial file,
-// so the next cycle reads the table again rather than append from it.
+// with the rows written so far; the last page written left its state.
 //
 // The paged read replaces the export dir holds: a shard an older export left
 // would otherwise be appended to, and the file would hold the rows of both. The
@@ -99,9 +103,14 @@ func (d *Daemon) exportEventsPagesWith(ctx context.Context, ops eventsExportOps,
 	if err := ctx.Err(); err != nil {
 		return 0, fmt.Errorf("%s: events: the paged read stopped after %d rows: %w", db, 0, err)
 	}
+	fullStartedAt := d.clk().Now()
 	rows, err := readPage("", "", pageRows)
 	if err != nil {
 		return 0, fmt.Errorf("%s: reading the events page after %q: %w", db, "", err)
+	}
+	state := eventsExportState{Version: eventsExportStateVersion, FullStartedAt: fullStartedAt}
+	if err := writeEventsExportStateWith(ops, dir, state); err != nil {
+		return 0, fmt.Errorf("%s: recording the events export: %w", db, err)
 	}
 	for _, path := range paths {
 		if err := ops.remove(path); err != nil {
@@ -115,7 +124,6 @@ func (d *Daemon) exportEventsPagesWith(ctx context.Context, ops eventsExportOps,
 		return 0, fmt.Errorf("%s: creating %s: %w", db, filepath.Base(first), err)
 	}
 
-	state := eventsExportState{Version: eventsExportStateVersion}
 	written := 0
 	afterCreatedAt, afterID := "", ""
 	for {
@@ -135,6 +143,9 @@ func (d *Daemon) exportEventsPagesWith(ctx context.Context, ops eventsExportOps,
 			}
 			written += n
 			afterCreatedAt, afterID = createdAt, id
+			if err := writeEventsExportStateWith(ops, dir, state); err != nil {
+				return written, fmt.Errorf("%s: recording the events export: %w", db, err)
+			}
 		}
 		if len(rows) < pageRows {
 			return written, nil

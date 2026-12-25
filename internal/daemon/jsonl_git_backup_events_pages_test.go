@@ -233,7 +233,7 @@ func TestExportEventsPages(t *testing.T) {
 
 // TestExportEventsPagesReadError: a page read that fails after a page was
 // written returns the error with the rows already written, reads no further
-// page, and writes no state file (gt-t4eldj).
+// page, and leaves the in-progress state of the rows written (gt-t4eldj).
 func TestExportEventsPagesReadError(t *testing.T) {
 	t.Parallel()
 	rows := []string{
@@ -263,8 +263,8 @@ func TestExportEventsPagesReadError(t *testing.T) {
 	if len(fake.calls) != 2 {
 		t.Errorf("readPage was called %d time(s), want 2", len(fake.calls))
 	}
-	if _, statErr := os.Stat(eventsExportStatePath(dir)); !errors.Is(statErr, os.ErrNotExist) {
-		t.Errorf("the state file was written after the failed read (stat error %v)", statErr)
+	if state, stateErr := readEventsExportState(dir); stateErr != nil || state.Rows != written || !state.FullExportedAt.IsZero() {
+		t.Errorf("in-progress state = %+v (%v), want %d rows and no full export time", state, stateErr, written)
 	}
 }
 
@@ -308,8 +308,8 @@ func TestEventsFirstPageFailureKeepsTheExport(t *testing.T) {
 }
 
 // TestExportEventsPagesStops: the paged read stops before a page when its ctx
-// is done, returning the rows already written with no boundary recorded, so
-// the next cycle reads the table again (gt-lnz787).
+// is done, returning the rows already written with the in-progress state of the
+// last page written, so the next cycle reads the table again (gt-lnz787).
 func TestExportEventsPagesStops(t *testing.T) {
 	t.Parallel()
 	rows := []string{
@@ -345,8 +345,8 @@ func TestExportEventsPagesStops(t *testing.T) {
 		if len(fake.calls) != 1 {
 			t.Errorf("page reads = %d, want 1", len(fake.calls))
 		}
-		if _, err := os.Stat(eventsExportStatePath(dir)); !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("the state file was written: %v", err)
+		if state, stateErr := readEventsExportState(dir); stateErr != nil || state.Rows != written || !state.FullExportedAt.IsZero() {
+			t.Errorf("in-progress state = %+v (%v), want %d rows and no full export time", state, stateErr, written)
 		}
 	})
 
@@ -830,8 +830,8 @@ func TestExportEventsFullPaged(t *testing.T) {
 }
 
 // TestExportEventsFullPagedPageFails: a page that fails mid-read makes the full
-// export return that error, and the partial export keeps the rows of the pages
-// read before it for the cycle to unstage (gt-5gf9r5).
+// export return that error, keeps the rows of the pages read before it, and
+// leaves the in-progress state of those rows (gt-5gf9r5, gt-9vzmjf).
 func TestExportEventsFullPagedPageFails(t *testing.T) {
 	t.Parallel()
 	// A page's keyset id must be an events row id, a UUID.
@@ -893,8 +893,12 @@ func TestExportEventsFullPagedPageFails(t *testing.T) {
 			if got := eventsExportLines(t, dir); !slices.Equal(got, tc.wantLines) {
 				t.Errorf("the export holds %q, want %q", got, tc.wantLines)
 			}
-			if _, err := os.Stat(eventsExportStatePath(dir)); !errors.Is(err, os.ErrNotExist) {
-				t.Errorf("the state file was written after the failed page: %v", err)
+			state, stateErr := readEventsExportState(dir)
+			if tc.wantWritten == 0 && !errors.Is(stateErr, os.ErrNotExist) {
+				t.Errorf("a pass that read no page left state %+v (%v), want none", state, stateErr)
+			}
+			if tc.wantWritten > 0 && (stateErr != nil || state.Rows != tc.wantWritten || !state.FullExportedAt.IsZero()) {
+				t.Errorf("in-progress state = %+v (%v), want %d rows and no full export time", state, stateErr, tc.wantWritten)
 			}
 		})
 	}
@@ -1086,6 +1090,71 @@ func TestEventsLastRowFailures(t *testing.T) {
 			}
 			if tc.noExport && calls != 0 {
 				t.Errorf("the exporter was called %d time(s), want none", calls)
+			}
+		})
+	}
+}
+
+// TestEventsFullPassCheckpointsEachPage: a fresh full pass checkpoints every
+// page; failing on the third leaves the state of the two pages written.
+func TestEventsFullPassCheckpointsEachPage(t *testing.T) {
+	t.Parallel()
+	rows := []string{
+		eventsLine("e1", "2026-10-31 10:00:00"), eventsLine("e2", "2026-10-31 10:00:01"),
+		eventsLine("e3", "2026-10-31 10:00:01"), eventsLine("e4", "2026-10-31 10:00:02"),
+	}
+	now := time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC)
+	d := &Daemon{clock: clockwork.NewFakeClockAt(now)}
+	dir := t.TempDir()
+	readErr := errors.New("the third page read failed")
+	written, err := d.exportEventsPagesWith(context.Background(), osEventsExportOps(), "gt", dir, 2, (&eventsPagedRows{lines: rows, err: readErr, errAt: 3}).readPage)
+	if err == nil || !errors.Is(err, readErr) || written != 4 {
+		t.Fatalf("export = %d, %v; want 4 rows and an error wrapping %v", written, err, readErr)
+	}
+	state, err := readEventsExportState(dir)
+	if err != nil {
+		t.Fatalf("reading the in-progress state: %v", err)
+	}
+	lines := eventsExportLines(t, dir)
+	if state.Rows != len(lines) || len(lines) != 4 || state.LastCreatedAt != "2026-10-31 10:00:02" || !slices.Equal(state.BoundaryIDs, []string{"e4"}) ||
+		!state.FullStartedAt.Equal(now) || !state.FullExportedAt.IsZero() {
+		t.Errorf("state = %+v, want 4 rows ending at e4 (2026-10-31 10:00:02), started %v, not exported", state, now)
+	}
+}
+
+// TestEventsFullPassStateWriteFailsStopsPass: a failing state write stops the pass.
+func TestEventsFullPassStateWriteFailsStopsPass(t *testing.T) {
+	t.Parallel()
+	stateErr := errors.New("the state disk is full")
+	rows := []string{eventsLine("e1", "2026-10-31 10:00:00"), eventsLine("e2", "2026-10-31 10:00:01")}
+	writes := 0
+	pageFails := osEventsExportOps()
+	pageFails.writeFile = func(name string, data []byte, perm os.FileMode) error {
+		if filepath.Base(name) == eventsExportStateName+".tmp" {
+			if writes++; writes == 2 {
+				return stateErr
+			}
+		}
+		return os.WriteFile(name, data, perm)
+	}
+	for _, tc := range []struct {
+		name    string
+		ops     eventsExportOps
+		written int
+	}{
+		{"the first checkpoint fails", eventsOpsWithWriteFile(stateErr), 0},
+		{"a page checkpoint fails", pageFails, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			fake := &eventsPagedRows{lines: rows}
+			written, err := (&Daemon{}).exportEventsPagesWith(context.Background(), tc.ops, "gt", dir, 2, fake.readPage)
+			if err == nil || !errors.Is(err, stateErr) {
+				t.Fatalf("error = %v, want one wrapping %v", err, stateErr)
+			}
+			if written != tc.written || len(fake.calls) != 1 {
+				t.Errorf("written = %d after %d page reads, want %d and 1", written, len(fake.calls), tc.written)
 			}
 		})
 	}
