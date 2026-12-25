@@ -228,6 +228,20 @@ func keptJSONLLines(r io.Reader, bound int) (kept []byte, left, total int, ok bo
 	return buf.Bytes(), left, total, true
 }
 
+// CheckJSONL judges a .jsonl stream one line at a time, holding at most bound bytes
+// of a line: Pass means the export's line filter left none out. A marker the export
+// wrote passes as a clean line does; a read error is Unknown. No reason holds content.
+func CheckJSONL(r io.Reader, bound int) guard.Result {
+	left, _, _, err := filterJSONLLines(r, io.Discard, bound)
+	if err != nil {
+		return guard.Unknown(fmt.Errorf("townstate: reading the .jsonl content: %w", err))
+	}
+	if left > 0 {
+		return guard.FailErr(errors.New("a .jsonl line is left out: it is over the bound, is not one JSON value, or holds a credential"))
+	}
+	return guard.Pass()
+}
+
 // RuleClass returns a rule's class: the prefix before the colon for json:, yaml:, env: or toml:, else rule.
 func RuleClass(rule string) string {
 	for _, p := range []string{"json", "yaml", "env", "toml"} {

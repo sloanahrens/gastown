@@ -24,9 +24,10 @@ const identityFile = "mayor/town.json"
 const blockSize = 512
 
 // maxScanBytes is the bound townstate.FlaggedContent reads under: a regular file
-// larger than this is refused here before its body is read, and the rule would
-// refuse its content at the same size, so what the backup export writes and what
-// Verify accepts agree.
+// larger than this is refused here before its body is read, unless it is a .jsonl
+// file that townstate.CheckJSONL passes line by line. The rule would refuse its
+// content at the same size, so what the backup export writes and what Verify
+// accepts agree.
 const maxScanBytes = townstate.MaxFlaggedBytes
 
 // maxTrailing bounds what Verify reads past the tar stream's end blocks while
@@ -43,9 +44,10 @@ type Result struct {
 // Verify reads the gzip tar archive at archive and reports the regular files
 // it holds, refusing one it cannot read in full, one with no regular file or
 // no mayor/town.json, and one carrying a secret-shaped name, content the
-// backup export's rule flags, or a regular file too large to read. A file's
-// content is judged by townstate.FlaggedContent, the one rule the backup export
-// leaves a file out by, so an archive the export wrote is one Verify accepts.
+// backup export's rule flags, or a regular file too large to read unless it is a
+// .jsonl file that passes line by line. A file's content is judged by
+// townstate.FlaggedContent, the one rule the backup export leaves a file out by,
+// so an archive the export wrote is one Verify accepts.
 func Verify(archive string) (res Result, err error) {
 	f, err := os.Open(archive)
 	if err != nil {
@@ -104,9 +106,13 @@ func Verify(archive string) (res Result, err error) {
 			identity = true
 		}
 		// The declared size is what the tar reader will yield, so a file over
-		// the bound is refused before a byte of its body is read.
+		// the bound is judged before a byte of its body is read: a .jsonl file
+		// line by line, any other file refused.
 		if hdr.Size > maxScanBytes {
-			return Result{}, fmt.Errorf("%s: entry %s is too large to scan (%d bytes, over the %d-byte limit)", archive, name, hdr.Size, maxScanBytes)
+			if err := judgeOverBound(name, hdr.Size, tr, maxScanBytes); err != nil {
+				return Result{}, fmt.Errorf("%s: %w", archive, err)
+			}
+			continue
 		}
 		data, err := io.ReadAll(io.LimitReader(tr, maxScanBytes))
 		if err != nil {
@@ -141,6 +147,18 @@ func Verify(archive string) (res Result, err error) {
 		return Result{}, fmt.Errorf("%s: has no %s", archive, identityFile)
 	}
 	return res, nil
+}
+
+// judgeOverBound judges a file whose declared size is over bound: a .jsonl file is
+// streamed from body through townstate.CheckJSONL and must Pass; any other is refused unread.
+func judgeOverBound(name string, size int64, body io.Reader, bound int) error {
+	if !strings.HasSuffix(name, ".jsonl") {
+		return fmt.Errorf("entry %s is too large to scan (%d bytes, over the %d-byte limit)", name, size, bound)
+	}
+	if verdict := townstate.CheckJSONL(body, bound); !verdict.IsPass() {
+		return fmt.Errorf("entry %s: %w", name, verdict.Err())
+	}
+	return nil
 }
 
 // tailBuffer keeps the last len(b) bytes written through it, so Verify can
