@@ -26,6 +26,21 @@ func (d *Daemon) skewInHand(ctx context.Context, tool, installed string) (string
 		tool, shortOMSHA(installed), shortOMSHA(pin)), nil
 }
 
+// skewOpenRefresh reports whether the pins file's refresh bead is open: the
+// one open bead is in hand, returned as one line naming its id; no open bead
+// is an empty string. A lookup that fails, two open refresh beads, or an open
+// bead whose created time does not parse is an error with an empty line.
+func (d *Daemon) skewOpenRefresh() (string, error) {
+	open, err := imagePinsOpenRefreshBead(d.imagePinsBeads().List)
+	if err != nil {
+		return "", err
+	}
+	if open == nil {
+		return "", nil
+	}
+	return fmt.Sprintf("the pins file's refresh bead %s is open", open.ID), nil
+}
+
 // hmSkewInHand applies the landed-pin rule to one hm reading: a behind reading
 // whose pin on main names a different commit than the installed hm is in hand,
 // so it comes back not behind, and the line saying so is logged once per
