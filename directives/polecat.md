@@ -35,7 +35,7 @@
 - 2026-09-23 claude-9a8: an interrupt is a delivery artifact, not an operator stop (town policy section).
 - 2026-10-12 gt-3vgbi: no subagents, except the scheduled deep-review slices (town policy section, dated 2026-10-12).
 - 2026-10-14 gt-3vgbi: scratch files stay out of the worktree (town policy section, dated 2026-10-14).
-- 2026-10-23 gt-3vgbi: tests are engineered, not accumulated (town policy section, dated 2026-10-23; full standard in docs/standards/test-engineering.md).
+- 2026-10-23 gt-3vgbi: tests are engineered, not accumulated (town policy section, dated 2026-10-23; full standard in /etc/gt/test-engineering.md).
 - 2026-10-26 gt-3vgbi: tests stay hermetic, and no new shell scripts (town policy sections, dated 2026-10-26).
 - 2026-10-24 gt-3vgbi: no new scripts for testable logic (town policy section, dated 2026-10-24).
 - 2026-10-26 gt-3vgbi: the twelve rules in "What om rejects" were written from the day's om rejections; each cites its example bead (rules 1-12, unchanged).
@@ -66,7 +66,7 @@ gt bead note gt-abc 'the retry never resets its counter'
 
 ## Tests
 
-Full standard: `docs/standards/test-engineering.md`. om flags a breach as major, a new slow test as a finding.
+Full standard: `/etc/gt/test-engineering.md`. om flags a breach as major, a new slow test as a finding.
 
 - Never call `clockwork.NewFakeClock()` (use `NewFakeClockAt`) or another helper docs/testing.md bans; presubmit scans only the committed diff, so commit the test before you run it.
 - One reason to fail per test. Assert behaviour (outputs, errors, files), not source text or an implementation field.
