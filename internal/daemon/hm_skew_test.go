@@ -409,6 +409,71 @@ func TestHMSkewEscalatesOnlyAnUnfiledSkewSeenTwice(t *testing.T) {
 	}
 }
 
+// TestHMSkewInHandReadingRestartsTheCount: a current reading and an in-hand open
+// refresh bead clear the unfiled sighting, so the skew after either escalates on
+// its second check; an error reading keeps it, so the next skew escalates at
+// once (gt-udqp2y).
+func TestHMSkewInHandReadingRestartsTheCount(t *testing.T) {
+	t.Parallel()
+	const openBead = `[{"id":"gt-r2","status":"open","created_at":"2026-12-25T10:00:00Z"}]`
+	beads := func(listJSON string) func(context.Context, string, []string, []string) ([]byte, []byte, error) {
+		return func(context.Context, string, []string, []string) ([]byte, []byte, error) {
+			return []byte(listJSON), nil, nil
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		middle func(t *testing.T, d *Daemon)
+		want   int // escalations on the third check
+	}{
+		{
+			name:   "a current reading starts the count again",
+			middle: func(t *testing.T, d *Daemon) { d.execCmd = hmSkewRunner(t, hmSkewInStepAnswers()) },
+		},
+		{
+			name:   "an in-hand refresh bead starts the count again",
+			middle: func(_ *testing.T, d *Daemon) { d.imagePinsBeadRunner = beads(openBead) },
+		},
+		{
+			name: "an error reading keeps the count",
+			middle: func(t *testing.T, d *Daemon) {
+				a := hmSkewBehindAnswers()
+				a.versionErr = true
+				d.execCmd = hmSkewRunner(t, a)
+			},
+			want: 1,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, rec, _ := hmSkewDaemon(t, hmSkewBehindAnswers())
+			d.hmSkew.unfiled = false
+			d.hmSkewOnce() // first unfiled check: no escalation
+			if n := len(rec.Escalations()); n != 0 {
+				t.Fatalf("first check escalations = %d, want none", n)
+			}
+			tc.middle(t, d)
+			d.hmSkewOnce()
+			if n := len(rec.Escalations()); n != 0 {
+				t.Fatalf("middle check escalations = %d, want none", n)
+			}
+			d.execCmd = hmSkewRunner(t, hmSkewBehindAnswers())
+			d.imagePinsBeadRunner = beads("[]")
+			d.hmSkewOnce()
+			if n := len(rec.Escalations()); n != tc.want {
+				t.Fatalf("third check escalations = %d, want %d", n, tc.want)
+			}
+			if tc.want != 0 {
+				return
+			}
+			d.hmSkewOnce()
+			if n := len(rec.Escalations()); n != 1 {
+				t.Fatalf("fourth check escalations = %d, want one", n)
+			}
+		})
+	}
+}
+
 // TestHMSkewMessageNamesThePinRefresh: the skew message names the image pin and
 // the planner's refresh bead, not `make install`, which does nothing for a pod's
 // hm (gt-uweo7r). Both short shas stay in it.

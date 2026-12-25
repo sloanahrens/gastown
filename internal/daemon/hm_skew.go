@@ -73,7 +73,7 @@ type hmSkewMonitor struct {
 	// settled is true once this process has closed any hm-skew alert a previous
 	// process left open. raised lives only in memory, so a fresh daemon clears
 	// once on its first clean reading and never after.
-	settled, unfiled bool
+	settled, unfiled bool // unfiled is set once an unfiled skew has been seen; a current or in-hand reading clears it
 	// lastReadErr, lastUnderThreshold and lastInHand are the error, lag and in-hand
 	// line last logged; only the monitor writes the last two, so they need no lock.
 	lastReadErr, lastUnderThreshold, lastInHand string
