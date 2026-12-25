@@ -194,10 +194,12 @@ func isWispID(id, prefix string) bool {
 // prefix is prefix. Every replayable event is one bd call; an event the feed
 // cannot replay is an *UnreplayableError.
 //
-// Every update ends with --force and --actor=tracker-replay: a replay runs as
-// the caller (town/crew/<name>), and the gateway's held-edit check and bd's
-// hooked-seat guard both refuse a crew actor's edit of a held bead, while a
-// name without "/crew/" passes them (gt-ia808y).
+// Every update and close ends with --force and --actor=tracker-replay: a replay
+// runs as the caller (town/crew/<name>), and the gateway's held-edit check and
+// bd's hooked-seat guard both refuse a crew actor's edit of a held bead, while a
+// name without "/crew/" passes them (gt-ia808y). bd's close also refuses a bead
+// assigned to another actor unless --force is set, and the tracker already
+// accepted that close, so the replay must reproduce it (gt-whwkd8).
 //
 // The feed carries an issue's title at creation, not its type, priority or
 // description, so a creation replays with bd's defaults for those: Result.Defaulted
@@ -213,7 +215,7 @@ func Command(ev api.Event, prefix string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if argv[0] == "update" {
+	if argv[0] == "update" || argv[0] == "close" {
 		argv = append(argv, "--force", "--actor=tracker-replay")
 	}
 	return argv, nil
