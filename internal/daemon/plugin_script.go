@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/jobledger"
 	"github.com/steveyegge/gastown/internal/plugin"
 	"github.com/steveyegge/gastown/internal/tmux"
 	"github.com/steveyegge/gastown/internal/util"
@@ -396,14 +397,18 @@ type scriptRunHooks struct {
 	// when the daemon records none. Only a run that produced a result calls
 	// it: aborted and deferred runs return before it.
 	lastRun func(name string)
+	// jobRun appends a finished run to the job ledger; nil when none is kept.
+	jobRun func(name, outcome string) error
 }
 
 // completeScriptRun records the result and, on failure, escalates it with
 // the output attached. A failed record must not hide the failure: the
 // escalation runs regardless, and the record error is logged. A good run
 // (success or skipped) calls onSuccess, which closes an open escalation.
+// Every finished run also appends its outcome to the job ledger; a failed
+// append is logged and the run's other hooks still run.
 //
-// A deferral is the one outcome with no record: the record is what satisfies
+// A deferral writes no record and no ledger row: the record is what satisfies
 // the cooldown gate, and a run that accomplished nothing must not buy one
 // (see scriptExitDeferred). The log line is the whole of its trail.
 //
@@ -445,6 +450,15 @@ func completeScriptRun(p *plugin.Plugin, res scriptResult, h scriptRunHooks) {
 	if h.lastRun != nil {
 		h.lastRun(p.Name)
 	}
+	if h.jobRun != nil {
+		outcome := "failed"
+		if res.ok() {
+			outcome = "ok"
+		}
+		if err := h.jobRun(p.Name, outcome); err != nil {
+			h.logf("Handler: failed to append script plugin %s run to the job ledger: %v", p.Name, err)
+		}
+	}
 	if res.ok() {
 		if res.skipped() {
 			h.logf("Handler: script plugin %s skipped (%s); nothing to do this run", p.Name, res.status())
@@ -483,6 +497,7 @@ func (d *Daemon) startScriptPlugin(p *plugin.Plugin, recorder runRecorder) {
 	go func() {
 		defer d.scripts.finish(p.Name)
 		defer d.recoverPatrolPanic("plugin_script")
+		started := d.clk().Now()
 		res := runPluginScript(d.ctx, d.execCmd, daemonScriptEnv(d.containerMode), p, townRoot, timeout)
 		writeScriptLog(townRoot, p.Name, res)
 		completeScriptRun(p, res, scriptRunHooks{
@@ -498,6 +513,10 @@ func (d *Daemon) startScriptPlugin(p *plugin.Plugin, recorder runRecorder) {
 			census:    d.pluginCensusHook(townRoot),
 			lastRun: func(name string) {
 				d.recordPatrolRun(&patrolLastRunMemory{}, name, d.clk().Now())
+			},
+			jobRun: func(name, outcome string) error {
+				run := jobledger.Run{Job: name, StartedAt: started, EndedAt: d.clk().Now(), Outcome: outcome}
+				return d.appendJobRun(run)
 			},
 		})
 		if p.Name == cloudCheckPlugin {
