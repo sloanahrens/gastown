@@ -158,6 +158,10 @@ func TestRehearsalJudgeUnmeasured(t *testing.T) {
 		{name: "fifteen slings", edit: func(r *Record) { r.Slings = slingsOf(rep(setSize-1, 100)...) }, want: "only 15 slings, want 16: the run is unmeasured"},
 		{name: "no slings", edit: func(r *Record) { r.Slings = nil }, want: "only 0 slings, want 16: the run is unmeasured"},
 		{name: "no gate figure", edit: func(r *Record) { r.Gates = nil }, want: "no gate figure: the run is unmeasured"},
+		{name: "every gate is sandbox", edit: func(r *Record) { r.Gates = gatesOf(GateSandbox, 0, 0) }},
+		{name: "a sandbox gate beside an unavailable one", edit: func(r *Record) {
+			r.Gates = append(gatesOf(GateSandbox, 0), gatesOf(GateUnavailable, 0)...)
+		}, want: "no gate figure: the run is unmeasured"},
 		{name: "every gate zero seconds", edit: func(r *Record) { r.Gates = gatesOf(GatePass, rep(setSize, 0)...) }, want: "no gate figure: the run is unmeasured"},
 		{name: "no load samples", edit: func(r *Record) { r.Load = Load{} }, want: "no host load samples: the run is unmeasured"},
 		{name: "negative load samples", edit: func(r *Record) { r.Load = Load{Samples: -1} }, want: "no host load samples: the run is unmeasured"},
