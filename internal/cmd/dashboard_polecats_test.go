@@ -1,14 +1,18 @@
 package cmd
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/dashboard"
 	gtevents "github.com/steveyegge/gastown/internal/events"
 	"github.com/steveyegge/gastown/internal/intent"
@@ -48,7 +52,7 @@ func TestDashPolecatStateFollowsTheInventory(t *testing.T) {
 		"done":        {dashItem(polecat.StateDone, polecat.WorkstateDisposition{Reusable: true}), false, false, nil, dashboard.StateIdle},
 		"label no wk": {dashItem(polecat.StateIdle, polecat.WorkstateDisposition{}), false, false, []string{"needs-human"}, dashboard.StateIdle},
 	} {
-		got, _ := dashPolecatState(c.item, c.work, c.ready, false, c.labels)
+		got, _ := dashPolecatState(c.item, c.work, c.ready, c.labels)
 		if got != c.want {
 			t.Errorf("%s: state = %q, want %q", name, got, c.want)
 		}
@@ -75,7 +79,7 @@ func TestNeedsOverseerDashPolecatStateNamesThePersonLabel(t *testing.T) {
 		{"two labels read as the overseer's step", []string{"gt:needs-human", "gt:needs-operator", "gt:needs-overseer"},
 			dashboard.StateNeedsOverseer, "the bead is labeled needs-overseer"},
 	} {
-		got, reason := dashPolecatState(working, true, false, false, tc.labels)
+		got, reason := dashPolecatState(working, true, false, tc.labels)
 		if got != tc.want || reason != tc.reason {
 			t.Errorf("%s: %q %q, want %q %q", tc.name, got, reason, tc.want, tc.reason)
 		}
@@ -114,7 +118,7 @@ func TestDashPolecatStateInsideSpawnGrace(t *testing.T) {
 		{"parked inside grace reads parked", spawning(parked), true, false, nil,
 			dashboard.StateParked, ""},
 	} {
-		got, reason := dashPolecatState(tc.item, tc.work, tc.ready, false, tc.labels)
+		got, reason := dashPolecatState(tc.item, tc.work, tc.ready, tc.labels)
 		if got != tc.want || reason != tc.reason {
 			t.Errorf("%s: %q %q, want %q %q", tc.name, got, reason, tc.want, tc.reason)
 		}
@@ -184,7 +188,7 @@ func TestDashPolecatStateUnmeasured(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			item := buildPolecatInventoryItem("gastown", "topaz", tc.fields, nil, polecatSessionSet{}, tc.env)
-			state, reason := dashPolecatState(item, false, false, false, nil)
+			state, reason := dashPolecatState(item, false, false, nil)
 			if state != tc.state {
 				t.Fatalf("state = %q, want %q (disposition %+v)", state, tc.state, item.Disposition)
 			}
@@ -630,8 +634,7 @@ func TestDashboardPolecatsReadsHeartbeats(t *testing.T) {
 	beat := time.Date(2026, 11, 26, 8, 40, 0, 0, time.UTC)
 	var askedTown, askedSession string
 	readers := dashPolecatReaders{
-		kept: func(string) (map[string]time.Time, error) { return nil, nil },
-		seats: func(_ string, _ []string, _ bool, _ *dashSeatCache, _ *gtevents.DispatchReader, _ sessionLister, _ map[string]time.Time) ([]dashSeat, error) {
+		seats: func(_ string, _ []string, _ bool, _ *dashSeatCache, _ *gtevents.DispatchReader, _ sessionLister) ([]dashSeat, error) {
 			item := dashItem(polecat.StateStalled, polecat.WorkstateDisposition{CountsTowardCapacity: true})
 			item.SessionRunning = true
 			return []dashSeat{{Rig: "gastown", Name: "ember", Session: "gt-ember", Item: item,
@@ -669,8 +672,7 @@ func TestDashboardPolecatsReadsHeartbeatsOnlyForSandboxSeats(t *testing.T) {
 	}
 	asked := map[string]bool{}
 	readers := dashPolecatReaders{
-		kept: func(string) (map[string]time.Time, error) { return nil, nil },
-		seats: func(_ string, _ []string, _ bool, _ *dashSeatCache, _ *gtevents.DispatchReader, _ sessionLister, _ map[string]time.Time) ([]dashSeat, error) {
+		seats: func(_ string, _ []string, _ bool, _ *dashSeatCache, _ *gtevents.DispatchReader, _ sessionLister) ([]dashSeat, error) {
 			return []dashSeat{
 				seat("ember", true),  // running, tmux does not clock it: read, has a heartbeat
 				seat("cinder", true), // running, tmux does not clock it: read, no heartbeat
@@ -854,7 +856,7 @@ func TestDashSeatsReportsAnUnreadableDispatchRecord(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(town, gtevents.EventsFile), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := dashSeats(town, nil, false, newDashSeatCache(), gtevents.NewDispatchReader(town), fakeSessionLister{}, nil); err == nil {
+	if _, err := dashSeats(town, nil, false, newDashSeatCache(), gtevents.NewDispatchReader(town), fakeSessionLister{}); err == nil {
 		t.Fatal("dashSeats read an unreadable dispatch record as a town with no dispatches")
 	}
 }
@@ -883,7 +885,7 @@ func TestDashSeatsReadsSeatAgentFromIntentRecord(t *testing.T) {
 		openBeads := func(rigPath string) *beads.Beads {
 			return beads.New(rigPath, beads.WithDirRunner((&seatCallLog{}).run))
 		}
-		seats, err := dashSeatsWith(townRoot, nil, true, cache, gtevents.NewDispatchReader(townRoot), fakeSessionLister{}, nil, openBeads)
+		seats, err := dashSeatsWith(townRoot, nil, true, cache, gtevents.NewDispatchReader(townRoot), fakeSessionLister{}, openBeads)
 		if err != nil {
 			t.Fatalf("dashSeats: %v", err)
 		}
@@ -1089,5 +1091,80 @@ func TestDashBeadSummary(t *testing.T) {
 				t.Errorf("dashBeadSummary = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// A pending seat-end record is not read: the daemon writes none now, so a
+// finished seat with a stale record reads as the state its git facts give,
+// never as kept (jev), in the table the dashboard draws (gt-1liriv).
+func TestDashboardPolecatsIgnoresPendingSeatEndRecords(t *testing.T) {
+	t.Parallel()
+	town := dashSeatRigTown(t)
+	record := filepath.Join(town, constants.DirRuntime, "sandbox-seat-ends", "gastown", "nux.json")
+	if err := os.MkdirAll(filepath.Dir(record), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(record, []byte(`{"landing":{"BeadID":"gt-1","Submitted":"2026-11-10T09:08:00Z"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cache := newDashSeatCache()
+	cache.seatRead = func(_, _, _ string, _ *beads.AgentFields) (*beads.AgentFields, error) {
+		return &beads.AgentFields{CleanupStatus: "has_uncommitted"}, nil
+	}
+	cache.storeOpts = []beads.Option{beads.WithDirRunner(func(_ context.Context, _ string, args []string) ([]byte, []byte, error) {
+		if slices.Contains(args, "wisp") && slices.Contains(args, "list") {
+			return []byte(`{"wisps": [], "count": 0}`), nil, nil
+		}
+		return []byte("[]"), nil, nil
+	})}
+	var s dashboard.Summary
+	dashboardPolecats(&s, town, nil, nil, true, nil, newDashLandings(town), cache, gtevents.NewDispatchReader(town), fakeSessionLister{})
+	if len(s.Polecats) != 1 || s.Polecats[0].Name != "nux" {
+		t.Fatalf("polecats = %+v, want the one nux seat", s.Polecats)
+	}
+	if p := s.Polecats[0]; p.State == dashboard.StateKept || p.StateSince != nil {
+		t.Errorf("nux = state %q since %v, want no kept row and no state clock", p.State, p.StateSince)
+	}
+}
+
+// A seats read that fails hides the table and names its reason on the summary:
+// the first line of the error, with no path beyond the file name. The next read
+// that succeeds carries no reason, so the page's note clears on that read
+// (gt-6qc3nw.2).
+func TestDashboardSeatsErrorNamesWhy(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	breaker := errors.New("dolt circuit breaker is open: server appears down, failing fast\n" +
+		"  socket /sandbox/gt/.beads/dolt.sock")
+	readers := func(err error) dashPolecatReaders {
+		return dashPolecatReaders{
+			seats: func(_ string, _ []string, _ bool, _ *dashSeatCache, _ *gtevents.DispatchReader, _ sessionLister) ([]dashSeat, error) {
+				return nil, err
+			},
+		}
+	}
+	read := func(r dashPolecatReaders) dashboard.Summary {
+		var s dashboard.Summary
+		dashboardPolecatsWith(r, &s, town, nil, nil, true, nil, newDashLandings(town), newDashSeatCache(), gtevents.NewDispatchReader(town), fakeSessionLister{})
+		return s
+	}
+
+	failed := read(readers(breaker))
+	if !failed.SeatsError {
+		t.Fatalf("a failed seats read did not set SeatsError")
+	}
+	const want = "dolt circuit breaker is open: server appears down, failing fast"
+	if failed.SeatsWhy != want {
+		t.Errorf("SeatsWhy = %q, want the error's first line %q", failed.SeatsWhy, want)
+	}
+
+	blank := read(readers(errors.New("\n  stack line")))
+	if !blank.SeatsError || blank.SeatsWhy != dashWhyNoText {
+		t.Errorf("a failed seats read with no error text: SeatsError=%v SeatsWhy=%q, want the error flagged and %q", blank.SeatsError, blank.SeatsWhy, dashWhyNoText)
+	}
+
+	ok := read(readers(nil))
+	if ok.SeatsError || ok.SeatsWhy != "" {
+		t.Errorf("a successful seats read kept SeatsError=%v SeatsWhy=%q, want both cleared", ok.SeatsError, ok.SeatsWhy)
 	}
 }

@@ -58,7 +58,7 @@ func cacheKeySeatWithCache(t *testing.T) (*string, *dashSeatCache, func() poleca
 		return beads.ParseAgentFields(desc), nil
 	}
 	poll := func() polecatInventoryItem {
-		seats, err := dashSeats(townRoot, nil, true, cache, gtevents.NewDispatchReader(townRoot), fakeSessionLister{}, nil)
+		seats, err := dashSeats(townRoot, nil, true, cache, gtevents.NewDispatchReader(townRoot), fakeSessionLister{})
 		if err != nil || len(seats) != 1 {
 			t.Fatalf("dashSeats = %+v, %v; want the one seat", seats, err)
 		}
@@ -181,7 +181,7 @@ func beadRetirePoll(t *testing.T, seatRead seatFieldsReader, desc string) dashSe
 	cache := newDashSeatCache()
 	cache.storeOpts = []beads.Option{beads.WithDirRunner(run)}
 	cache.seatRead = seatRead
-	seats, err := dashSeats(townRoot, nil, true, cache, gtevents.NewDispatchReader(townRoot), fakeSessionLister{}, nil)
+	seats, err := dashSeats(townRoot, nil, true, cache, gtevents.NewDispatchReader(townRoot), fakeSessionLister{})
 	if err != nil || len(seats) != 1 || seats[0].Name != "nux" {
 		t.Fatalf("dashSeats = %+v, %v; want the one nux seat", seats, err)
 	}
