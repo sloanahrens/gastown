@@ -375,7 +375,7 @@ func TestDashboardJevScorecardMarksDisabledPatrols(t *testing.T) {
 	}
 }
 
-// A town with no patrol config has every battery off, as gt jev health reads it.
+// A town with no patrol config has every battery off: no patrol key is enabled.
 // The read succeeded, so the list is known and not unreadable.
 func TestDashboardJevScorecardNoPatrolConfigIsAllOff(t *testing.T) {
 	t.Parallel()

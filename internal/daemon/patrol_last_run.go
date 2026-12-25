@@ -52,8 +52,8 @@ type patrolLastRunState struct {
 // ReadPatrolLastRuns reads the whole last-run record: each patrol's last
 // completion time. A missing file is the read's own error and wraps
 // fs.ErrNotExist; a file that is not valid JSON wraps ErrPatrolLastRunCorrupt.
-// The daemon's per-patrol loader and the jev health command both read through
-// here, so they agree on what the record says.
+// The daemon's per-patrol loader and the jobs list both read through here, so
+// they agree on what the record says.
 func ReadPatrolLastRuns(townRoot string) (map[string]time.Time, error) {
 	state, err := readPatrolLastRunFile(townRoot)
 	if err != nil {
