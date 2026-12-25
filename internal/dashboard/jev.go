@@ -127,8 +127,8 @@ type JevScorecard struct {
 	// kept last good line.
 	Unavailable []string `json:"unavailable,omitempty"`
 	// Disabled names the batteries the town has turned off under patrols, read
-	// from the patrol config the way gt jev health reads it, in the order that
-	// command judges them. Empty when ConfigUnreadable is set.
+	// from the patrol config in health.Batteries order. Empty when
+	// ConfigUnreadable is set.
 	Disabled []string `json:"disabled,omitempty"`
 	// ConfigUnreadable is set when the patrol config cannot be read, so Disabled
 	// is not known: an empty list here would read as every battery on.

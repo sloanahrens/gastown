@@ -207,8 +207,7 @@ func jevDatasetHourFor(ctx context.Context, townRoot string, batteries []string,
 }
 
 // enabledJevBatteries names the batteries the town turned on, in health's table
-// order: the same patrol keys `gt jev health` reads, so the two agree on what
-// is running.
+// order: the patrol keys the table names and jevHealthConfig reads.
 func enabledJevBatteries(cfg *daemon.DaemonPatrolConfig) []string {
 	enabled := jevHealthConfig(cfg).Enabled
 	var names []string
