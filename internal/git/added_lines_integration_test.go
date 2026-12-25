@@ -2,6 +2,7 @@
 
 package git
 
+import "strings"
 import "testing"
 
 // TestIntegrationAddedLinesSinceCountsFromTheMergeBase: main commits a 5-line
@@ -59,5 +60,29 @@ func TestIntegrationCommittedLinesSinceCountsCommitsOnly(t *testing.T) {
 	}
 	if got != 2 {
 		t.Errorf("CommittedLinesSince = %d, want 2", got)
+	}
+}
+
+// TestIntegrationAddedLinesPureMoveCountsZero: a committed 300-line file moved
+// with git mv adds no line, while a copy of it adds its whole length.
+func TestIntegrationAddedLinesPureMoveCountsZero(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	body := strings.Repeat("line\n", 300)
+	addedWrite(t, dir, "old.txt", body)
+	addedGit(t, dir, "add", "old.txt")
+	addedGit(t, dir, "commit", "-q", "-m", "300 lines")
+	addedGit(t, dir, "checkout", "-q", "-b", "feature")
+	addedGit(t, dir, "mv", "old.txt", "new.txt")
+	addedGit(t, dir, "commit", "-q", "-m", "pure move")
+	g := NewGit(dir)
+	if got, err := g.CommittedLinesSince(fixtureMainBranch); err != nil || got != 0 {
+		t.Fatalf("CommittedLinesSince after git mv = %d, %v; want 0, nil", got, err)
+	}
+	addedWrite(t, dir, "copy.txt", body)
+	addedGit(t, dir, "add", "copy.txt")
+	addedGit(t, dir, "commit", "-q", "-m", "copy")
+	if got, err := g.CommittedLinesSince(fixtureMainBranch); err != nil || got != 300 {
+		t.Errorf("CommittedLinesSince after copy = %d, %v; want 300, nil", got, err)
 	}
 }

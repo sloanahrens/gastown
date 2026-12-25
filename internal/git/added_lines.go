@@ -26,9 +26,25 @@ func isLockFile(p string) bool {
 	return lockFileNames[path.Base(p)]
 }
 
+// renameNewPath returns the new name of a numstat rename path: "old => new"
+// names "new" and "dir/{old => new}/file" names "dir/new/file".
+func renameNewPath(p string) string {
+	if prefix, rest, ok := strings.Cut(p, "{"); ok {
+		if old, suffix, ok := strings.Cut(rest, "}"); ok {
+			if _, to, ok := strings.Cut(old, " => "); ok {
+				return prefix + to + suffix
+			}
+		}
+	}
+	if _, to, ok := strings.Cut(p, " => "); ok {
+		return to
+	}
+	return p
+}
+
 // AddedLinesSince returns the number of lines the working tree adds over the
 // merge base of base and HEAD: the added column of `git diff --numstat
-// --no-renames --merge-base base` (a binary file's "-" counts 0) plus the line
+// -M --merge-base base` (a binary file's "-" counts 0) plus the line
 // count of every untracked file, or the error of the git command that failed,
 // never a partial count. Lines base deleted after the branch forked are not
 // counted as added by the branch. diff --merge-base needs git 2.30 or later.
@@ -38,9 +54,9 @@ func (g *Git) AddedLinesSince(base string) (int, error) {
 	// --end-of-options makes git refuse a base that begins with "-" instead of
 	// reading it as an option: --output= would write a file, --ext-diff would
 	// run a program. The call fails, so no count comes back.
-	out, err := g.run("diff", "--numstat", "--no-renames", "--merge-base", "--end-of-options", base)
+	out, err := g.run("diff", "--numstat", "-M", "--merge-base", "--end-of-options", base)
 	if err != nil {
-		return 0, fmt.Errorf("git diff --numstat --no-renames --merge-base --end-of-options %s: %w", base, err)
+		return 0, fmt.Errorf("git diff --numstat -M --merge-base --end-of-options %s: %w", base, err)
 	}
 	tracked, err := sumNumstatAdded(out)
 	if err != nil {
@@ -57,9 +73,9 @@ func (g *Git) AddedLinesSince(base string) (int, error) {
 // base and HEAD, or the error of the git command that failed. Untracked files and
 // unstaged edits add nothing.
 func (g *Git) CommittedLinesSince(base string) (int, error) {
-	out, err := g.run("diff", "--numstat", "--no-renames", "--merge-base", "--end-of-options", base, "HEAD")
+	out, err := g.run("diff", "--numstat", "-M", "--merge-base", "--end-of-options", base, "HEAD")
 	if err != nil {
-		return 0, fmt.Errorf("git diff --numstat --no-renames --merge-base --end-of-options %s HEAD: %w", base, err)
+		return 0, fmt.Errorf("git diff --numstat -M --merge-base --end-of-options %s HEAD: %w", base, err)
 	}
 	return sumNumstatAdded(out)
 }
@@ -71,14 +87,15 @@ func sumNumstatAdded(out string) (int, error) {
 	return added, err
 }
 
-// NumstatSize reads `git diff --numstat --no-renames` output: added is the
+// NumstatSize reads `git diff --numstat` output: added is the
 // added column summed, files is one count per line. A binary file's "-" adds
 // no lines and still counts as a file, and a path git quotes (a name with a
 // space or a non-ASCII character) stays one tab-separated field, so it counts
-// once, unquoted before the lock-file check. A lock file's added lines are
-// left out and the file still counts. A line that is not three tab-separated
-// fields, whose added count is neither "-" nor an integer, or whose quoted
-// path does not unquote is an error and no size, never a partial sum.
+// once, unquoted before the lock-file check on a rename's new name. A lock
+// file's added lines are left out and the file still counts. A line that is
+// not three tab-separated fields, whose added count is neither "-" nor an
+// integer, or whose quoted path does not unquote is an error and no size,
+// never a partial sum.
 func NumstatSize(out string) (added, files int, err error) {
 	for i, line := range strings.Split(out, "\n") {
 		if line == "" {
@@ -99,7 +116,7 @@ func NumstatSize(out string) (added, files int, err error) {
 					return 0, 0, fmt.Errorf("parsing path of git diff --numstat line %d: %w", i+1, err)
 				}
 			}
-			if !isLockFile(p) {
+			if !isLockFile(renameNewPath(p)) {
 				added += n
 			}
 		}

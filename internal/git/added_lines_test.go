@@ -25,10 +25,10 @@ func grepRecords(paths []string) string {
 func TestCommittedLinesSinceFailsWithoutCount(t *testing.T) {
 	t.Parallel()
 	s := newScripted(map[string]reply{
-		"diff --numstat --no-renames --merge-base --end-of-options main HEAD": fail(128, "fatal: bad revision 'main'"),
+		"diff --numstat -M --merge-base --end-of-options main HEAD": fail(128, "fatal: bad revision 'main'"),
 	})
 	got, err := NewGitWithExec(t.TempDir(), s.run).CommittedLinesSince("main")
-	if err == nil || !strings.Contains(err.Error(), "git diff --numstat --no-renames --merge-base --end-of-options main HEAD") {
+	if err == nil || !strings.Contains(err.Error(), "git diff --numstat -M --merge-base --end-of-options main HEAD") {
 		t.Fatalf("CommittedLinesSince = %d, %v; want an error naming the diff", got, err)
 	}
 	if got != 0 {
@@ -42,9 +42,9 @@ func TestCommittedLinesSinceFailsWithoutCount(t *testing.T) {
 func TestRunawayBeadAddedLinesSinceCountsTrackedAndUntracked(t *testing.T) {
 	t.Parallel()
 	s := newScripted(map[string]reply{
-		"diff --numstat --no-renames --merge-base --end-of-options main": ok("3\t0\tinternal/git/a.go\n1\t2\tinternal/git/b.go\n-\t-\tlogo.png\n"),
-		"ls-files --others --exclude-standard -z":                        ok("notes/empty.txt\x00notes/new.go\x00"),
-		grepCallKey("notes/empty.txt", "notes/new.go"):                   ok("notes/new.go\x002\n"),
+		"diff --numstat -M --merge-base --end-of-options main": ok("3\t0\tinternal/git/a.go\n1\t2\tinternal/git/b.go\n-\t-\tlogo.png\n"),
+		"ls-files --others --exclude-standard -z":              ok("notes/empty.txt\x00notes/new.go\x00"),
+		grepCallKey("notes/empty.txt", "notes/new.go"):         ok("notes/new.go\x002\n"),
 	})
 	got, err := NewGitWithExec(t.TempDir(), s.run).AddedLinesSince("main")
 	if err != nil {
@@ -56,7 +56,7 @@ func TestRunawayBeadAddedLinesSinceCountsTrackedAndUntracked(t *testing.T) {
 	}
 	s.noUnscripted(t)
 	want := []string{
-		"diff --numstat --no-renames --merge-base --end-of-options main",
+		"diff --numstat -M --merge-base --end-of-options main",
 		"ls-files --others --exclude-standard -z",
 		grepCallKey("notes/empty.txt", "notes/new.go"),
 	}
@@ -79,6 +79,8 @@ func TestNumstatSizeSkipsLockFilesWhileCountingFiles(t *testing.T) {
 		{"every lock file name, nested included", "1\t0\tpackage-lock.json\n1\t0\tnpm-shrinkwrap.json\n1\t0\tyarn.lock\n" +
 			"1\t0\tpnpm-lock.yaml\n1\t0\tweb/go.sum\n1\t0\tCargo.lock\n1\t0\tuv.lock\n1\t0\tweb/poetry.lock\n", 0, 8},
 		{"quoted path under non-ASCII subfolder", "6\t0\t\"caf\\303\\251/package-lock.json\"\n", 0, 1},
+		{"rename with edits counts its added lines", "4\t290\tdir/{old.go => new.go}\n", 4, 1},
+		{"renamed lock file adds nothing", "5\t2\tdir/old.go => package-lock.json\n", 0, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -110,9 +112,9 @@ func TestNumstatSizeRejectsUnquotablePath(t *testing.T) {
 func TestRunawayBeadAddedLinesSinceSkipsUntrackedLockFiles(t *testing.T) {
 	t.Parallel()
 	s := newScripted(map[string]reply{
-		"diff --numstat --no-renames --merge-base --end-of-options main": ok("2\t0\tmain.go\n"),
-		"ls-files --others --exclude-standard -z":                        ok("web/package-lock.json\x00go.sum\x00notes/new.go\x00"),
-		grepCallKey("notes/new.go"):                                      ok("notes/new.go\x005\n"),
+		"diff --numstat -M --merge-base --end-of-options main": ok("2\t0\tmain.go\n"),
+		"ls-files --others --exclude-standard -z":              ok("web/package-lock.json\x00go.sum\x00notes/new.go\x00"),
+		grepCallKey("notes/new.go"):                            ok("notes/new.go\x005\n"),
 	})
 	got, err := NewGitWithExec(t.TempDir(), s.run).AddedLinesSince("main")
 	if err != nil || got != 7 {
@@ -133,23 +135,23 @@ func TestRunawayBeadAddedLinesSinceFailsWithoutCount(t *testing.T) {
 	}{
 		{
 			name:    "diff fails",
-			answers: map[string]reply{"diff --numstat --no-renames --merge-base --end-of-options main": fail(128, "fatal: bad revision 'main'")},
-			wantCmd: "git diff --numstat --no-renames --merge-base --end-of-options main",
+			answers: map[string]reply{"diff --numstat -M --merge-base --end-of-options main": fail(128, "fatal: bad revision 'main'")},
+			wantCmd: "git diff --numstat -M --merge-base --end-of-options main",
 		},
 		{
 			name: "ls-files fails",
 			answers: map[string]reply{
-				"diff --numstat --no-renames --merge-base --end-of-options main": ok("2\t0\tx.go\n"),
-				"ls-files --others --exclude-standard -z":                        fail(128, "fatal: not a git repository"),
+				"diff --numstat -M --merge-base --end-of-options main": ok("2\t0\tx.go\n"),
+				"ls-files --others --exclude-standard -z":              fail(128, "fatal: not a git repository"),
 			},
 			wantCmd: "git ls-files --others --exclude-standard",
 		},
 		{
 			name: "grep fails",
 			answers: map[string]reply{
-				"diff --numstat --no-renames --merge-base --end-of-options main": ok("2\t0\tx.go\n"),
-				"ls-files --others --exclude-standard -z":                        ok("y.txt\x00"),
-				grepCallKey("y.txt"): fail(2, "fatal: cannot use --no-index outside a repository"),
+				"diff --numstat -M --merge-base --end-of-options main": ok("2\t0\tx.go\n"),
+				"ls-files --others --exclude-standard -z":              ok("y.txt\x00"),
+				grepCallKey("y.txt"):                                   fail(2, "fatal: cannot use --no-index outside a repository"),
 			},
 			wantCmd: "git grep --no-index -c",
 		},
@@ -159,18 +161,18 @@ func TestRunawayBeadAddedLinesSinceFailsWithoutCount(t *testing.T) {
 			// either stream makes it a failure, never a zero count.
 			name: "grep exits 1 with a message on stderr",
 			answers: map[string]reply{
-				"diff --numstat --no-renames --merge-base --end-of-options main": ok("2\t0\tx.go\n"),
-				"ls-files --others --exclude-standard -z":                        ok("y.txt\x00"),
-				grepCallKey("y.txt"): fail(1, "error: sandbox exec failed"),
+				"diff --numstat -M --merge-base --end-of-options main": ok("2\t0\tx.go\n"),
+				"ls-files --others --exclude-standard -z":              ok("y.txt\x00"),
+				grepCallKey("y.txt"):                                   fail(1, "error: sandbox exec failed"),
 			},
 			wantCmd: "git grep --no-index -c",
 		},
 		{
 			name: "grep exits 1 with output on stdout",
 			answers: map[string]reply{
-				"diff --numstat --no-renames --merge-base --end-of-options main": ok("2\t0\tx.go\n"),
-				"ls-files --others --exclude-standard -z":                        ok("y.txt\x00"),
-				grepCallKey("y.txt"): {stdout: "y.txt\x001\n", code: 1},
+				"diff --numstat -M --merge-base --end-of-options main": ok("2\t0\tx.go\n"),
+				"ls-files --others --exclude-standard -z":              ok("y.txt\x00"),
+				grepCallKey("y.txt"):                                   {stdout: "y.txt\x001\n", code: 1},
 			},
 			wantCmd: "git grep --no-index -c",
 		},
@@ -193,14 +195,36 @@ func TestRunawayBeadAddedLinesSinceFailsWithoutCount(t *testing.T) {
 	}
 }
 
+// TestAddedLinesSincePureRenameCountsZero: both counters diff with -M, so a
+// 300-line file moved with no edit adds 0.
+func TestAddedLinesSincePureRenameCountsZero(t *testing.T) {
+	t.Parallel()
+	const rename = "0\t0\told.txt => new.txt\n"
+	s := newScripted(map[string]reply{
+		"diff --numstat -M --merge-base --end-of-options main":      ok(rename),
+		"diff --numstat -M --merge-base --end-of-options main HEAD": ok(rename),
+		"ls-files --others --exclude-standard -z":                   ok(""),
+	})
+	g := NewGitWithExec(t.TempDir(), s.run)
+	added, err := g.AddedLinesSince("main")
+	committed, cerr := g.CommittedLinesSince("main")
+	if err != nil || cerr != nil || added != 0 || committed != 0 {
+		t.Errorf("AddedLinesSince = %d, %v; CommittedLinesSince = %d, %v; want 0, 0", added, err, committed, cerr)
+	}
+	s.noUnscripted(t)
+	if !s.hasSent("diff --numstat -M --merge-base --end-of-options main") || !s.hasSent("diff --numstat -M --merge-base --end-of-options main HEAD") {
+		t.Errorf("git calls = %q, want both numstat diffs with -M", s.sent())
+	}
+}
+
 // TestRunawayBeadAddedLinesSinceCleanCloneIsZero: a clone that adds nothing
 // counts 0 and never runs git grep, which with no path would search the whole
 // worktree.
 func TestRunawayBeadAddedLinesSinceCleanCloneIsZero(t *testing.T) {
 	t.Parallel()
 	s := newScripted(map[string]reply{
-		"diff --numstat --no-renames --merge-base --end-of-options main": ok(""),
-		"ls-files --others --exclude-standard -z":                        ok(""),
+		"diff --numstat -M --merge-base --end-of-options main": ok(""),
+		"ls-files --others --exclude-standard -z":              ok(""),
 	})
 	got, err := NewGitWithExec(t.TempDir(), s.run).AddedLinesSince("main")
 	if err != nil || got != 0 {
@@ -220,7 +244,7 @@ func TestRunawayBeadAddedLinesSinceCleanCloneIsZero(t *testing.T) {
 func TestRunawayBeadAddedLinesSinceBaseIsNotAnOption(t *testing.T) {
 	t.Parallel()
 	const base = "--output=evil"
-	call := "diff --numstat --no-renames --merge-base --end-of-options " + base
+	call := "diff --numstat -M --merge-base --end-of-options " + base
 	s := newScripted(map[string]reply{
 		call: fail(128, "fatal: option '"+base+"' must come before non-option arguments"),
 	})
@@ -247,8 +271,8 @@ func TestRunawayBeadAddedLinesSinceUntrackedPathsAreLiteral(t *testing.T) {
 	t.Parallel()
 	const path = "star*.txt"
 	s := newScripted(map[string]reply{
-		"diff --numstat --no-renames --merge-base --end-of-options main": ok(""),
-		"ls-files --others --exclude-standard -z":                        ok(path + "\x00"),
+		"diff --numstat -M --merge-base --end-of-options main": ok(""),
+		"ls-files --others --exclude-standard -z":              ok(path + "\x00"),
 		grepCallKey(path): ok(path + "\x002\n"),
 	})
 	got, err := NewGitWithExec(t.TempDir(), s.run).AddedLinesSince("main")
@@ -271,8 +295,8 @@ func TestRunawayBeadAddedLinesSincePathWithNewlineCounts(t *testing.T) {
 	t.Parallel()
 	name := "we\nird.txt"
 	s := newScripted(map[string]reply{
-		"diff --numstat --no-renames --merge-base --end-of-options main": ok(""),
-		"ls-files --others --exclude-standard -z":                        ok(name + "\x00"),
+		"diff --numstat -M --merge-base --end-of-options main": ok(""),
+		"ls-files --others --exclude-standard -z":              ok(name + "\x00"),
 		grepCallKey(name): ok(name + "\x002\n"),
 	})
 	got, err := NewGitWithExec(t.TempDir(), s.run).AddedLinesSince("main")
@@ -293,10 +317,10 @@ func TestRunawayBeadAddedLinesSinceBatchesUntrackedPaths(t *testing.T) {
 	}
 	first, second := names[:grepBatchPaths], names[grepBatchPaths:]
 	s := newScripted(map[string]reply{
-		"diff --numstat --no-renames --merge-base --end-of-options main": ok(""),
-		"ls-files --others --exclude-standard -z":                        ok(strings.Join(names, "\x00") + "\x00"),
-		grepCallKey(first...):  ok(grepRecords(first)),
-		grepCallKey(second...): ok(grepRecords(second)),
+		"diff --numstat -M --merge-base --end-of-options main": ok(""),
+		"ls-files --others --exclude-standard -z":              ok(strings.Join(names, "\x00") + "\x00"),
+		grepCallKey(first...):                                  ok(grepRecords(first)),
+		grepCallKey(second...):                                 ok(grepRecords(second)),
 	})
 	got, err := NewGitWithExec(t.TempDir(), s.run).AddedLinesSince("main")
 	if err != nil {
@@ -328,8 +352,8 @@ func TestRunawayBeadAddedLinesSinceSplitsBatchAtByteBound(t *testing.T) {
 		t.Fatalf("test names total %d bytes, not over the %d-byte bound", len(a)+len(b)+2, grepBatchBytes)
 	}
 	s := newScripted(map[string]reply{
-		"diff --numstat --no-renames --merge-base --end-of-options main": ok(""),
-		"ls-files --others --exclude-standard -z":                        ok(a + "\x00" + b + "\x00"),
+		"diff --numstat -M --merge-base --end-of-options main": ok(""),
+		"ls-files --others --exclude-standard -z":              ok(a + "\x00" + b + "\x00"),
 		grepCallKey(a): ok(grepRecords([]string{a})),
 		grepCallKey(b): ok(grepRecords([]string{b})),
 	})
@@ -349,9 +373,9 @@ func TestRunawayBeadAddedLinesSinceSplitsBatchAtByteBound(t *testing.T) {
 func TestRunawayBeadAddedLinesSinceEmptyUntrackedFileCountsZero(t *testing.T) {
 	t.Parallel()
 	s := newScripted(map[string]reply{
-		"diff --numstat --no-renames --merge-base --end-of-options main": ok("4\t1\tx.go\n"),
-		"ls-files --others --exclude-standard -z":                        ok("empty.txt\x00"),
-		grepCallKey("empty.txt"):                                         fail(1, ""),
+		"diff --numstat -M --merge-base --end-of-options main": ok("4\t1\tx.go\n"),
+		"ls-files --others --exclude-standard -z":              ok("empty.txt\x00"),
+		grepCallKey("empty.txt"):                               fail(1, ""),
 	})
 	got, err := NewGitWithExec(t.TempDir(), s.run).AddedLinesSince("main")
 	if err != nil {
@@ -374,43 +398,43 @@ func TestRunawayBeadAddedLinesSinceRejectsBadOutput(t *testing.T) {
 		{
 			name: "numstat line lacks its fields",
 			answers: map[string]reply{
-				"diff --numstat --no-renames --merge-base --end-of-options main": ok("3\t0\tx.go\nnot numstat\n"),
+				"diff --numstat -M --merge-base --end-of-options main": ok("3\t0\tx.go\nnot numstat\n"),
 			},
 		},
 		{
 			name: "numstat added field is not a number",
 			answers: map[string]reply{
-				"diff --numstat --no-renames --merge-base --end-of-options main": ok("many\t0\tx.go\n"),
+				"diff --numstat -M --merge-base --end-of-options main": ok("many\t0\tx.go\n"),
 			},
 		},
 		{
 			name: "numstat line lacks its path",
 			answers: map[string]reply{
-				"diff --numstat --no-renames --merge-base --end-of-options main": ok("3\t0\tx.go\n4\t0\n"),
+				"diff --numstat -M --merge-base --end-of-options main": ok("3\t0\tx.go\n4\t0\n"),
 			},
 		},
 		{
 			name: "grep line has no count",
 			answers: map[string]reply{
-				"diff --numstat --no-renames --merge-base --end-of-options main": ok(""),
-				"ls-files --others --exclude-standard -z":                        ok("x.txt\x00"),
-				grepCallKey("x.txt"): ok("x.txt\n"),
+				"diff --numstat -M --merge-base --end-of-options main": ok(""),
+				"ls-files --others --exclude-standard -z":              ok("x.txt\x00"),
+				grepCallKey("x.txt"):                                   ok("x.txt\n"),
 			},
 		},
 		{
 			name: "grep count is not a number",
 			answers: map[string]reply{
-				"diff --numstat --no-renames --merge-base --end-of-options main": ok(""),
-				"ls-files --others --exclude-standard -z":                        ok("x.txt\x00"),
-				grepCallKey("x.txt"): ok("x.txt\x00lots\n"),
+				"diff --numstat -M --merge-base --end-of-options main": ok(""),
+				"ls-files --others --exclude-standard -z":              ok("x.txt\x00"),
+				grepCallKey("x.txt"):                                   ok("x.txt\x00lots\n"),
 			},
 		},
 		{
 			name: "grep line has an empty path",
 			answers: map[string]reply{
-				"diff --numstat --no-renames --merge-base --end-of-options main": ok(""),
-				"ls-files --others --exclude-standard -z":                        ok("x.txt\x00"),
-				grepCallKey("x.txt"): ok("\x005\n"),
+				"diff --numstat -M --merge-base --end-of-options main": ok(""),
+				"ls-files --others --exclude-standard -z":              ok("x.txt\x00"),
+				grepCallKey("x.txt"):                                   ok("\x005\n"),
 			},
 		},
 	}
