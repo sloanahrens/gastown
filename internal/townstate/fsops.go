@@ -11,16 +11,17 @@ import (
 // value resolves to the host filesystem; a test replaces one operation so it
 // can drive that failure path without an unwritable directory on the host.
 type townOps struct {
-	lstat    func(string) (fs.FileInfo, error)
-	readDir  func(string) ([]string, error)
-	readlink func(string) (string, error)
-	open     func(string) (io.ReadCloser, error)
-	mkdirAll func(string, fs.FileMode) error
-	openFile func(string, int, fs.FileMode) (io.WriteCloser, error)
-	chmod    func(string, fs.FileMode) error
-	chtimes  func(string, time.Time, time.Time) error
-	symlink  func(string, string) error
-	remove   func(string) error
+	lstat      func(string) (fs.FileInfo, error)
+	readDir    func(string) ([]string, error)
+	readlink   func(string) (string, error)
+	open       func(string) (io.ReadCloser, error)
+	mkdirAll   func(string, fs.FileMode) error
+	openFile   func(string, int, fs.FileMode) (io.WriteCloser, error)
+	chmod      func(string, fs.FileMode) error
+	chtimes    func(string, time.Time, time.Time) error
+	symlink    func(string, string) error
+	remove     func(string) error
+	createTemp func(string) (spillFile, error)
 }
 
 // osOps is the seam backed by the host filesystem.
@@ -50,6 +51,9 @@ func osOps() townOps {
 		chtimes: os.Chtimes,
 		symlink: os.Symlink,
 		remove:  os.Remove,
+		createTemp: func(dir string) (spillFile, error) {
+			return os.CreateTemp(dir, "townstate-jsonl-*")
+		},
 	}
 }
 
@@ -85,6 +89,9 @@ func (o townOps) withDefaults() townOps {
 	}
 	if o.remove == nil {
 		o.remove = d.remove
+	}
+	if o.createTemp == nil {
+		o.createTemp = d.createTemp
 	}
 	return o
 }
