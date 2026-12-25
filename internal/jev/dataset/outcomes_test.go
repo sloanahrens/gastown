@@ -131,6 +131,27 @@ func TestBuildRefusesOutcomeNamedForReservedColumn(t *testing.T) {
 	}
 }
 
+// An outcome named like a removed ref column is accepted, and the column is
+// written once.
+func TestBuildAcceptsAnOutcomeNamedLikeARemovedRefColumn(t *testing.T) {
+	t.Parallel()
+	read := outcomeReading()
+	read.Outcomes = []scorecard.Outcome{"ref_rig"}
+	table, err := Build(read, "needs")
+	if err != nil {
+		t.Fatalf("Build refused outcome ref_rig: %v", err)
+	}
+	count := 0
+	for _, c := range table.Columns {
+		if c == "ref_rig" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Errorf("ref_rig appears in columns %d times, want once: %v", count, table.Columns)
+	}
+}
+
 // An outcome column is a name the dataset writes, so the deny-list refuses a
 // name that may carry text just as it refuses a question's.
 func TestDatasetDenyListStillRefusesPromptTextInOutcomeColumns(t *testing.T) {
