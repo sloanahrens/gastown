@@ -44,7 +44,7 @@ func TestScorecardFixtureGolden(t *testing.T) {
 
 	var out bytes.Buffer
 	now := time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
-	if err := jevScorecardWithFlags(context.Background(), &out, town, scorecard.FixtureBattery, "", false, false, now); err != nil {
+	if err := jevScorecardWithFlags(context.Background(), &out, town, scorecard.FixtureBattery, "", false, now); err != nil {
 		t.Fatal(err)
 	}
 	// The copy line names the absolute fixture log path, and the town is a temp
@@ -74,7 +74,7 @@ func TestScorecardFixtureJSON(t *testing.T) {
 
 	var out bytes.Buffer
 	now := time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
-	if err := jevScorecardWithFlags(context.Background(), &out, town, scorecard.FixtureBattery, "", true, false, now); err != nil {
+	if err := jevScorecardWithFlags(context.Background(), &out, town, scorecard.FixtureBattery, "", true, now); err != nil {
 		t.Fatal(err)
 	}
 
@@ -107,7 +107,7 @@ func TestScorecardSinceNarrowsItems(t *testing.T) {
 	var out bytes.Buffer
 	// Ending 2026-10-18 12:30 with a 3h window starts at 09:30, so fx-1 is out.
 	now := time.Date(2026, 10, 18, 12, 30, 0, 0, time.UTC)
-	if err := jevScorecardWithFlags(context.Background(), &out, town, scorecard.FixtureBattery, "3h", true, false, now); err != nil {
+	if err := jevScorecardWithFlags(context.Background(), &out, town, scorecard.FixtureBattery, "3h", true, now); err != nil {
 		t.Fatal(err)
 	}
 	var rep scorecard.Report
@@ -122,7 +122,7 @@ func TestScorecardSinceNarrowsItems(t *testing.T) {
 func TestScorecardUnknownBatteryListsRegistered(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
-	err := jevScorecardWithFlags(context.Background(), &out, t.TempDir(), "no-such-battery", "", false, false, time.Now())
+	err := jevScorecardWithFlags(context.Background(), &out, t.TempDir(), "no-such-battery", "", false, time.Now())
 	if err == nil {
 		t.Fatal("an unknown battery exited cleanly")
 	}
@@ -164,15 +164,15 @@ func TestScorecardParseSince(t *testing.T) {
 	}
 }
 
-// A battery that is not bulky keeps its rows, and the report's labeled total
-// is the count of its labeled rows.
+// TestScorecardJSONLabeledTotalMatchesRows: the --json report keeps every item's
+// row, and the report's labeled total is the count of its labeled rows.
 func TestScorecardJSONLabeledTotalMatchesRows(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	writeScorecardFixture(t, town)
 	var out bytes.Buffer
 	now := time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
-	if err := jevScorecardWithFlags(context.Background(), &out, town, scorecard.FixtureBattery, "", true, false, now); err != nil {
+	if err := jevScorecardWithFlags(context.Background(), &out, town, scorecard.FixtureBattery, "", true, now); err != nil {
 		t.Fatal(err)
 	}
 	var rep scorecard.Report
@@ -185,8 +185,26 @@ func TestScorecardJSONLabeledTotalMatchesRows(t *testing.T) {
 			labeled++
 		}
 	}
-	if len(rep.Lines) != rep.Items || rep.LinesOmitted || rep.Labeled != labeled || labeled == 0 {
-		t.Errorf("rows %d of %d items, omitted %v, labeled total %d, labeled rows %d", len(rep.Lines), rep.Items, rep.LinesOmitted, rep.Labeled, labeled)
+	if len(rep.Lines) != rep.Items || rep.Labeled != labeled || labeled == 0 {
+		t.Errorf("rows %d of %d items, labeled total %d, labeled rows %d", len(rep.Lines), rep.Items, rep.Labeled, labeled)
+	}
+}
+
+// TestJevScorecardRefusesLinesFlag: the scorecard command has no --lines flag, so
+// parsing it is refused as an unknown flag before the command runs.
+func TestJevScorecardRefusesLinesFlag(t *testing.T) {
+	t.Parallel()
+	cmd := newJevScorecardCmd(jevScorecardDeps{
+		findTownRoot: func() (string, error) { return t.TempDir(), nil },
+		getenv:       func(string) string { return "" },
+	})
+	var sink bytes.Buffer
+	cmd.SetOut(&sink)
+	cmd.SetErr(&sink)
+	cmd.SetArgs([]string{"--battery", scorecard.FixtureBattery, "--lines"})
+	err := cmd.Execute()
+	if err == nil || !strings.Contains(err.Error(), "unknown flag: --lines") {
+		t.Fatalf("err = %v, want --lines refused as an unknown flag", err)
 	}
 }
 
@@ -206,7 +224,7 @@ func TestJevScorecardPrintsTheLogCopyAge(t *testing.T) {
 	jevSetModTime(t, other, now.Add(-time.Minute))
 
 	var out bytes.Buffer
-	if err := jevScorecardWithFlags(context.Background(), &out, town, scorecard.FixtureBattery, "", false, false, now); err != nil {
+	if err := jevScorecardWithFlags(context.Background(), &out, town, scorecard.FixtureBattery, "", false, now); err != nil {
 		t.Fatal(err)
 	}
 	want := "log copy: newest write 2026-10-20 11:55Z (5m ago) at " + scorecard.FixtureLogPath(town)
@@ -223,7 +241,7 @@ func TestJevScorecardWarnsWhenItsLogHasNeverBeenWritten(t *testing.T) {
 	now := time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
 
 	var out bytes.Buffer
-	if err := jevScorecardWithFlags(context.Background(), &out, town, scorecard.FixtureBattery, "", true, false, now); err != nil {
+	if err := jevScorecardWithFlags(context.Background(), &out, town, scorecard.FixtureBattery, "", true, now); err != nil {
 		t.Fatal(err)
 	}
 	var doc jevScorecardDoc
@@ -254,10 +272,10 @@ func TestJevScorecardStillPrintsNormalOutputWhenTheAgeReadFails(t *testing.T) {
 	}
 
 	var want, got bytes.Buffer
-	if err := jevScorecardWithFlags(context.Background(), &want, clean, scorecard.FixtureBattery, "", false, false, now); err != nil {
+	if err := jevScorecardWithFlags(context.Background(), &want, clean, scorecard.FixtureBattery, "", false, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := jevScorecardWithFlags(context.Background(), &got, broken, scorecard.FixtureBattery, "", false, false, now); err != nil {
+	if err := jevScorecardWithFlags(context.Background(), &got, broken, scorecard.FixtureBattery, "", false, now); err != nil {
 		t.Fatalf("the report must still print: %v", err)
 	}
 	firstLine, rest, _ := strings.Cut(got.String(), "\n")
@@ -270,7 +288,7 @@ func TestJevScorecardStillPrintsNormalOutputWhenTheAgeReadFails(t *testing.T) {
 	}
 
 	var js bytes.Buffer
-	if err := jevScorecardWithFlags(context.Background(), &js, broken, scorecard.FixtureBattery, "", true, false, now); err != nil {
+	if err := jevScorecardWithFlags(context.Background(), &js, broken, scorecard.FixtureBattery, "", true, now); err != nil {
 		t.Fatal(err)
 	}
 	var doc jevScorecardDoc
@@ -303,7 +321,7 @@ func TestJevScorecardRefusesAnUnreadableBatteryLog(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	err := jevScorecardWithFlags(context.Background(), &out, town, scorecard.FixtureBattery, "", false, false,
+	err := jevScorecardWithFlags(context.Background(), &out, town, scorecard.FixtureBattery, "", false,
 		time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC))
 	if err == nil || !strings.Contains(err.Error(), filepath.Base(logPath)) {
 		t.Fatalf("err = %v, want the copy read's failure", err)
@@ -317,7 +335,7 @@ func TestJevScorecardReportsAWriteFailure(t *testing.T) {
 	town := t.TempDir()
 	writeScorecardFixture(t, town)
 
-	err := jevScorecardWithFlags(context.Background(), jevHealthFailingWriter{}, town, scorecard.FixtureBattery, "", false, false,
+	err := jevScorecardWithFlags(context.Background(), jevHealthFailingWriter{}, town, scorecard.FixtureBattery, "", false,
 		time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC))
 	if err == nil {
 		t.Fatal("want the writer's failure")
