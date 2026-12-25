@@ -77,10 +77,9 @@ func TestManifestEntriesExist(t *testing.T) {
 
 func TestManifestOrderIsToday(t *testing.T) {
 	t.Parallel()
-	// The first 5 are the order the tier inherited; the last is the entry the
+	// The first 4 are the order the tier inherited; the last is the entry the
 	// shell tier adds.
 	want := []string{
-		"scripts/polecat-go-floor_test.sh",
 		"scripts/deep-review_test.sh",
 		"scripts/gate-vs-load_test.sh",
 		"deploy/k8s/kind/kind_test.sh",
