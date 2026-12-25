@@ -183,26 +183,35 @@ func eventsExportNeedsFull(dir string, st *eventsExportState, stateErr error, no
 	return false, ""
 }
 
+// Each refusal of eventsResumePoint begins with one of these constants, so a
+// caller or test tells the refusals apart without matching prose.
+const (
+	eventsResumeRefusedUnreadableState    = "events resume refused: unreadable state"
+	eventsResumeRefusedCompletedExport    = "events resume refused: completed export"
+	eventsResumeRefusedMismatch           = "events resume refused: export mismatch"
+	eventsResumeRefusedUnreadableLastLine = "events resume refused: unreadable last line"
+)
+
 // eventsResumePoint reports whether dir's events export can continue an
 // unfinished full pass: the in-progress state, the created_at and id of the last
 // line of the last shard, and whether to continue. It continues only a state
 // whose row count equals the lines in the shards, with no shard over the size
 // limit. A state or shard it cannot read, count or parse is a refusal with its
-// reason.
+// reason, beginning with one of the eventsResumeRefused constants.
 func eventsResumePoint(dir string) (st *eventsExportState, createdAt, id string, ok bool, reason string) {
 	st, err := readEventsExportState(dir)
 	if err != nil {
-		return nil, "", "", false, fmt.Sprintf("the state file is unreadable: %v", err)
+		return nil, "", "", false, fmt.Sprintf("%s: %v", eventsResumeRefusedUnreadableState, err)
 	}
 	if !st.FullExportedAt.IsZero() {
-		return nil, "", "", false, "the last full export completed"
+		return nil, "", "", false, eventsResumeRefusedCompletedExport
 	}
 	if err := verifyJsonlShards(dir, "events", st.Rows, jsonlShardHardLimit); err != nil {
-		return nil, "", "", false, fmt.Sprintf("the state does not match the export: %v", err)
+		return nil, "", "", false, fmt.Sprintf("%s: %v", eventsResumeRefusedMismatch, err)
 	}
 	boundary, ids, err := eventsExportBoundary(dir)
 	if err != nil {
-		return nil, "", "", false, fmt.Sprintf("the export's last line: %v", err)
+		return nil, "", "", false, fmt.Sprintf("%s: %v", eventsResumeRefusedUnreadableLastLine, err)
 	}
 	return st, boundary, ids[0], true, ""
 }

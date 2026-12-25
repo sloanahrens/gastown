@@ -632,7 +632,8 @@ func TestPublishEventShardsReportsAFailedWrite(t *testing.T) {
 
 // TestEventsResumePoint: a matching in-progress state resumes at the last line
 // of the last shard; a mismatch, a completed state and a state or shard it
-// cannot read or parse are refused with a reason (gt-jrc15s).
+// cannot read or parse are refused with a reason beginning with its constant
+// (gt-jrc15s).
 func TestEventsResumePoint(t *testing.T) {
 	t.Parallel()
 	at, start := "2026-10-31 10:00:02", "2026-10-31 10:00:00"
@@ -641,14 +642,16 @@ func TestEventsResumePoint(t *testing.T) {
 		rows int
 		mode string
 		ok   bool
+		want string
 	}{
-		{"matching", 2, "", true},
-		{"row count mismatch", 3, "", false},
-		{"completed state", 2, "completed", false},
-		{"shard is a directory", 2, "dir", false},
-		{"state missing", 2, "no-state", false},
-		{"export has no shards", 0, "no-shards", false},
-		{"last line is not a row", 1, "bad-line", false},
+		{"matching", 2, "", true, ""},
+		{"row count mismatch", 3, "", false, eventsResumeRefusedMismatch},
+		{"completed state", 2, "completed", false, eventsResumeRefusedCompletedExport},
+		{"shard is a directory", 2, "dir", false, eventsResumeRefusedMismatch},
+		{"state missing", 2, "no-state", false, eventsResumeRefusedUnreadableState},
+		{"state unreadable", 2, "bad-state", false, eventsResumeRefusedUnreadableState},
+		{"export has no shards", 0, "no-shards", false, eventsResumeRefusedUnreadableLastLine},
+		{"last line is not a row", 1, "bad-line", false, eventsResumeRefusedUnreadableLastLine},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -661,7 +664,11 @@ func TestEventsResumePoint(t *testing.T) {
 				writeEventsShard(t, dir, "events.jsonl", eventsLine("e1", start))
 				writeEventsShard(t, dir, "events.2.jsonl", eventsLine("e2", at))
 			}
-			if tc.mode != "no-state" {
+			if tc.mode == "bad-state" {
+				if err := os.WriteFile(eventsExportStatePath(dir), []byte("not json"), 0644); err != nil {
+					t.Fatal(err)
+				}
+			} else if tc.mode != "no-state" {
 				state := eventsExportState{Version: eventsExportStateVersion, Rows: tc.rows, FullStartedAt: eventsFailureNow}
 				if tc.rows > 0 {
 					state.LastCreatedAt = at
@@ -674,8 +681,8 @@ func TestEventsResumePoint(t *testing.T) {
 				}
 			}
 			st, createdAt, id, ok, reason := eventsResumePoint(dir)
-			if ok != tc.ok || (ok && (st == nil || createdAt != at || id != "e2")) || (!ok && (st != nil || reason == "")) {
-				t.Errorf("resume = (%+v, %q, %q, %t, %q), want ok=%t", st, createdAt, id, ok, reason, tc.ok)
+			if ok != tc.ok || (ok && (st == nil || createdAt != at || id != "e2")) || (!ok && (st != nil || reason == "" || !strings.HasPrefix(reason, tc.want))) {
+				t.Errorf("resume = (%+v, %q, %q, %t, %q), want ok=%t with reason starting %q", st, createdAt, id, ok, reason, tc.ok, tc.want)
 			}
 		})
 	}

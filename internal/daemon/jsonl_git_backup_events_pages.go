@@ -232,8 +232,8 @@ func (d *Daemon) eventsLastRow(db, dataDir string, budget time.Duration, exportT
 // refuses a short page that ends before it, so a filtered or mis-keyed read
 // cannot pass as the end of the table. A failed last-row read reads no page.
 //
-// A resumable checkpoint (eventsResumePoint) continues its pass; any other
-// state starts fresh, logging why a readable in-progress state is discarded.
+// A resumable checkpoint (eventsResumePoint) continues its pass; every refusal
+// logs the database and reason and starts fresh from the first row.
 //
 // A read that stops or fails returns the error and leaves the export partial,
 // as exportEventsPagesFromWith does. The backup cycle unstages a database whose
@@ -243,7 +243,11 @@ func (d *Daemon) exportEventsFullPaged(ops eventsExportOps, db, dir, dataDir str
 	return n, err
 }
 
-// exportEventsFullPagedWithResume reports whether the pass continued a checkpoint.
+// exportEventsFullPagedWithResume is exportEventsFullPaged and reports whether
+// the pass continued a checkpoint. It asks eventsResumePoint for the resume
+// point: an accepted point continues the pass from the row after it, removing
+// no shard and keeping its FullStartedAt; every refusal logs the database and
+// reason and starts a fresh pass from the first row.
 func (d *Daemon) exportEventsFullPagedWithResume(ops eventsExportOps, db, dir, dataDir string, budget time.Duration, pageRows int, exportTable jsonlTableExporter) (int, bool, error) {
 	ctx := d.ctx
 	if ctx == nil {
@@ -254,12 +258,13 @@ func (d *Daemon) exportEventsFullPagedWithResume(ops eventsExportOps, db, dir, d
 	if err != nil {
 		return 0, false, err
 	}
+	st, createdAt, id, ok, reason := eventsResumePoint(dir)
 	var resume *eventsExportState
 	resumeCreatedAt, resumeID := "", ""
-	if st, createdAt, id, ok, reason := eventsResumePoint(dir); ok {
+	if ok {
 		resume, resumeCreatedAt, resumeID = st, createdAt, id
-	} else if cur, err := readEventsExportState(dir); err == nil && cur.FullExportedAt.IsZero() && d.logger != nil {
-		d.logger.Printf("jsonl_git_backup: %s/events: discarding the in-progress full export: %s", db, reason)
+	} else {
+		d.logger.Printf("jsonl_git_backup: %s/events: starting the full export from the first row: %s", db, reason)
 	}
 	n, err := d.exportEventsPagesFromWith(ctx, ops, db, dir, pageRows, resume, resumeCreatedAt, resumeID, guardEventsEnd(func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error) {
 		remaining := budget - d.clk().Now().Sub(start)
@@ -268,5 +273,5 @@ func (d *Daemon) exportEventsFullPagedWithResume(ops eventsExportOps, db, dir, d
 		}
 		return d.eventsPageReader(db, dataDir, remaining, exportTable)(afterCreatedAt, afterID, limit)
 	}, lastCreatedAt, lastID))
-	return n, resume != nil, err
+	return n, ok, err
 }

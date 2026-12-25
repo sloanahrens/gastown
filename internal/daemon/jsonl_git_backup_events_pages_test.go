@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -425,7 +426,7 @@ func eventsPageReaderDaemon(t *testing.T) (*Daemon, string) {
 	t.Helper()
 	town := t.TempDir()
 	repo, _ := JsonlBackupRepo(town, nil)
-	return &Daemon{config: &Config{TownRoot: town}}, filepath.Join(repo, "gt")
+	return &Daemon{config: &Config{TownRoot: town}, logger: log.New(io.Discard, "", 0)}, filepath.Join(repo, "gt")
 }
 
 // TestEventsPageReader: the production page reader exports one events page
@@ -1192,25 +1193,23 @@ func TestEventsFullExportResumesFromCheckpoint(t *testing.T) {
 		}
 		return table(name, q, stage, dataDir, budget)
 	}
-	var checkpoint eventsExportState
-	ops := osEventsExportOps()
-	write := ops.writeFile
-	ops.writeFile = func(name string, data []byte, perm os.FileMode) error {
-		if strings.HasSuffix(name, eventsExportStateName+".tmp") {
-			var st eventsExportState
-			if json.Unmarshal(data, &st) == nil && st.FullExportedAt.IsZero() {
-				checkpoint = st
-			}
-		}
-		return write(name, data, perm)
-	}
-	written, err := d.exportEventsFullPaged(ops, "gt", dir, "/data", time.Minute, 2, exportTable)
+	written, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, exportTable)
 	if err == nil || !errors.Is(err, readErr) || written != 4 {
 		t.Fatalf("first pass = %d, %v; want 4 rows and %v", written, err, readErr)
 	}
+	state, err := readEventsExportState(dir)
+	if err != nil {
+		t.Fatalf("reading the checkpoint: %v", err)
+	}
+	if !state.FullStartedAt.Equal(started) || state.Rows != 4 || !state.FullExportedAt.IsZero() {
+		t.Errorf("checkpoint = %+v, want 4 rows started %v and unfinished", state, started)
+	}
+	if got := eventsExportIDs(t, dir); !slices.Equal(got, []string{id(1), id(2), id(3), id(4)}) {
+		t.Errorf("export after the failed pass holds %v, want the first two pages", got)
+	}
+	logs.Reset()
 	clk.Advance(5 * time.Minute)
-	checkpoint = eventsExportState{}
-	written, err = d.exportEventsFullPaged(ops, "gt", dir, "/data", time.Minute, 2, exportTable)
+	written, err = d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, exportTable)
 	if err != nil || written != 5 {
 		t.Fatalf("continued pass = %d, %v; want 5 rows and no error", written, err)
 	}
@@ -1221,40 +1220,70 @@ func TestEventsFullExportResumesFromCheckpoint(t *testing.T) {
 	if got := eventsExportIDs(t, dir); !slices.Equal(got, wantIDs) {
 		t.Errorf("export holds %v, want every row once %v", got, wantIDs)
 	}
-	if !checkpoint.FullStartedAt.Equal(started) || checkpoint.Rows != 5 || !checkpoint.FullExportedAt.IsZero() {
-		t.Errorf("continued checkpoint = %+v, want 5 rows started %v", checkpoint, started)
+	state, err = readEventsExportState(dir)
+	if err != nil {
+		t.Fatalf("reading the continued state: %v", err)
+	}
+	if !state.FullStartedAt.Equal(started) || state.Rows != 5 || !state.FullExportedAt.IsZero() {
+		t.Errorf("continued state = %+v, want 5 rows started %v and unfinished", state, started)
 	}
 	if logs.Len() != 0 {
 		t.Errorf("resumed pass logged %q", logs.String())
 	}
 }
 
-// TestEventsDiscardedCheckpointStartsFreshAndLogs: an in-progress state that
-// cannot be continued starts fresh and logs why.
+// TestEventsDiscardedCheckpointStartsFreshAndLogs: every checkpoint refusal
+// starts a fresh pass from the first row and logs the database and the
+// refusal's constant.
 func TestEventsDiscardedCheckpointStartsFreshAndLogs(t *testing.T) {
 	t.Parallel()
-	const id, at = "11111111-1111-1111-1111-111111111111", "2026-10-31 10:00:00"
+	const id, fresh, at = "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222", "2026-10-31 10:00:00"
 	now := time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC)
-	d, dir := eventsPageReaderDaemon(t)
-	d.clock = clockwork.NewFakeClockAt(now)
-	var logs strings.Builder
-	d.logger = log.New(&logs, "", 0)
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	writeEventsShard(t, dir, "events.jsonl", eventsLine(id, at))
-	if err := writeEventsExportState(dir, eventsExportState{Version: eventsExportStateVersion, LastCreatedAt: at, BoundaryIDs: []string{id}, Rows: 2, FullStartedAt: now}); err != nil {
-		t.Fatal(err)
-	}
-	fake := &eventsTableFake{rows: []eventsTestRow{{id, at}}}
-	if _, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, fake.exporter(t, nil)); err != nil {
-		t.Fatalf("fresh pass: %v", err)
-	}
-	if got := eventsExportIDs(t, dir); !slices.Equal(got, []string{id}) {
-		t.Errorf("export holds %v, want [%s]", got, id)
-	}
-	if text := logs.String(); !strings.Contains(text, "discarding the in-progress") || !strings.Contains(text, "does not match the export") {
-		t.Errorf("log = %q, want the discarded checkpoint's reason", text)
+	for _, tc := range []struct {
+		name   string
+		setup  func(t *testing.T, dir string)
+		reason string
+	}{
+		{"unreadable state", func(t *testing.T, dir string) {
+			writeEventsShard(t, dir, "events.jsonl", eventsLine(id, at))
+			if err := os.WriteFile(eventsExportStatePath(dir), []byte("not json"), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}, eventsResumeRefusedUnreadableState},
+		{"mismatch", func(t *testing.T, dir string) {
+			writeEventsShard(t, dir, "events.jsonl", eventsLine(id, at))
+			if err := writeEventsExportState(dir, eventsExportState{Version: eventsExportStateVersion, LastCreatedAt: at, Rows: 2, FullStartedAt: now}); err != nil {
+				t.Fatal(err)
+			}
+		}, eventsResumeRefusedMismatch},
+		{"unreadable last line", func(t *testing.T, dir string) {
+			writeEventsShard(t, dir, "events.jsonl", "not a row")
+			if err := writeEventsExportState(dir, eventsExportState{Version: eventsExportStateVersion, LastCreatedAt: at, Rows: 1, FullStartedAt: now}); err != nil {
+				t.Fatal(err)
+			}
+		}, eventsResumeRefusedUnreadableLastLine},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, dir := eventsPageReaderDaemon(t)
+			d.clock = clockwork.NewFakeClockAt(now)
+			var logs strings.Builder
+			d.logger = log.New(&logs, "", 0)
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			tc.setup(t, dir)
+			fake := &eventsTableFake{rows: []eventsTestRow{{fresh, at}}}
+			if _, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, fake.exporter(t, nil)); err != nil {
+				t.Fatalf("fresh pass: %v", err)
+			}
+			if got := eventsExportIDs(t, dir); !slices.Equal(got, []string{fresh}) {
+				t.Errorf("export holds %v, want a fresh pass [%s]", got, fresh)
+			}
+			if text := logs.String(); !strings.Contains(text, "gt/events") || !strings.Contains(text, tc.reason) {
+				t.Errorf("log = %q, want the database and %q", text, tc.reason)
+			}
+		})
 	}
 }
 
