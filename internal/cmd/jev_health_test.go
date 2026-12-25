@@ -135,7 +135,7 @@ func TestJevJSONCarriesCopyFieldsAndKeepsTheOldOnes(t *testing.T) {
 		writeScorecardFixture(t, town)
 
 		var out bytes.Buffer
-		require.NoError(t, jevScorecardWithFlags(context.Background(), &out, town, scorecard.FixtureBattery, "", true, false, now))
+		require.NoError(t, jevScorecardWithFlags(context.Background(), &out, town, scorecard.FixtureBattery, "", true, now))
 		raw := decode(t, out.Bytes())
 		assert.Contains(t, raw, "battery")
 

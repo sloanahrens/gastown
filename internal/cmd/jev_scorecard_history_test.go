@@ -170,7 +170,6 @@ func TestJevScorecardHistoryRefusesScoringFlags(t *testing.T) {
 	}{
 		{"refresh", jevScorecardOptions{History: true, Refresh: true}},
 		{"json", jevScorecardOptions{History: true, JSON: true}},
-		{"lines", jevScorecardOptions{History: true, Lines: true}},
 		{"since", jevScorecardOptions{History: true, Since: "7d"}},
 		{"question without history", jevScorecardOptions{Battery: "progress", Question: "risk"}},
 	}
