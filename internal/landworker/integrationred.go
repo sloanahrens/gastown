@@ -64,6 +64,10 @@ func (r *IntegrationRed) closePassed(pl PostLand, log string, readErr error) {
 		r.logf("closing passed: parsing the log: %v; closing nothing", err)
 		return
 	}
+	if len(outcomes) == 0 {
+		r.logf("closing passed: the run reported no test outcome at commit %s, so it passed nothing; closing none", pl.Commit)
+		return
+	}
 	open, err := openBeadsByTitle(r.Beads, LabelPostLandIntegrationRed, "post-land integration red: "+r.Rig+" ")
 	if err != nil {
 		r.logf("closing passed: listing open beads: %v; closing nothing", err)
