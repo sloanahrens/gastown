@@ -56,6 +56,7 @@ type eventsExportOps struct {
 	remove       func(path string) error
 	removeAll    func(path string) error
 	mkdirAll     func(path string, perm os.FileMode) error
+	readShard    func(path string) ([]string, error)
 	verifyShards func(table string, paths []string, wantRows int, maxFileBytes int64) error
 	saveFn       func(*EventsWeight) error
 }
@@ -68,6 +69,7 @@ func osEventsExportOps() eventsExportOps {
 		remove:       os.Remove,
 		removeAll:    os.RemoveAll,
 		mkdirAll:     os.MkdirAll,
+		readShard:    readEventLines,
 		verifyShards: verifyShardPaths,
 		saveFn:       (*EventsWeight).Save,
 	}
@@ -401,10 +403,51 @@ func (d *Daemon) exportAllEventsToJsonlWith(ops eventsExportOps, db, dir, dataDi
 	if err := writeEventsExportStateWith(ops, dir, state); err != nil {
 		return 0, fmt.Errorf("recording the events export: %w", err)
 	}
-	// A completed full pass refreshes counted_at without counting its rows,
-	// since Add would file them all under the current hour (gt-nuaj5d).
-	d.recordEventsWeight(ops, db, nil)
+	// A completed full pass counts only the rows newer than the record's
+	// counted_at and the last 24 hours; Add would file the whole export under
+	// the current hour (gt-nuaj5d, gt-yybw7m).
+	d.recordEventsWeight(ops, db, d.fullExportWeightRows(ops, db, dir, state.FullExportedAt))
 	return n, nil
+}
+
+// fullExportWeightRows returns the export's rows newer than both the record's
+// counted_at and 24 hours before now, read from the last shard backwards and
+// stopping at the first row not newer. A record that is missing or unreadable
+// uses now minus 24 hours. A shard or row it cannot read is logged with db and
+// ends the walk, so the export still completes (gt-yybw7m).
+func (d *Daemon) fullExportWeightRows(ops eventsExportOps, db, dir string, now time.Time) []eventsRow {
+	cutoff := now.Add(-eventsFullExportEvery)
+	if w, err := LoadEventsWeight(d.config.TownRoot, db); err == nil && w.CountedAt.After(cutoff) {
+		cutoff = w.CountedAt
+	}
+	cutoffAt := cutoff.UTC().Format("2006-01-02 15:04:05.999999999")
+	paths, err := jsonlShardPaths(dir, "events")
+	if err != nil {
+		d.logger.Printf("jsonl_git_backup: %s/events: listing the export for the events weight: %v", db, err)
+		return nil
+	}
+	var rows []eventsRow
+	for i := len(paths) - 1; i >= 0; i-- {
+		lines, readErr := ops.readShard(paths[i])
+		if readErr == nil {
+			for j := len(lines) - 1; j >= 0; j-- {
+				row, parseErr := parseEventRow(lines[j])
+				if parseErr != nil {
+					readErr = parseErr
+					break
+				}
+				if compareEventTimestamps(row.createdAt, cutoffAt) <= 0 {
+					return rows
+				}
+				rows = append(rows, row)
+			}
+		}
+		if readErr != nil {
+			d.logger.Printf("jsonl_git_backup: %s/events: reading %s for the events weight: %v", db, filepath.Base(paths[i]), readErr)
+			break
+		}
+	}
+	return rows
 }
 
 // readStagedEvents reads the rows an incremental read wrote to stage.
