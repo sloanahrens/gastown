@@ -2,9 +2,12 @@ package daemon
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
@@ -97,6 +100,80 @@ func TestOverrunSaveRefusesASandboxSeatItDidNotRead(t *testing.T) {
 			}
 			if got := overrunFailedStage(err); got != "read" {
 				t.Fatalf("save = %v (stage %q), want a save refused at the read stage", err, got)
+			}
+		})
+	}
+}
+
+// TestOverrunStopResumesAfterItsSandboxIsGone: a resumed stop whose save is
+// recorded and whose openshell seat has no sandbox record skips the late check
+// and pushes; a record present, a failed read or lookup keeps the check.
+func TestOverrunStopResumesAfterItsSandboxIsGone(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		record   bool
+		settings string
+		readErr  bool
+		wantSkip bool
+	}{
+		{name: "sandbox record gone", settings: staleHookSettings, wantSkip: true},
+		{name: "record present", settings: staleHookSettings, record: true},
+		{name: "record read fails", settings: staleHookSettings, readErr: true},
+		{name: "seat lookup fails", settings: "{"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := newResetWorld(t)
+			writeWorkFiles(t, w.work, map[string]string{"late.txt": "late\n"})
+			w.d.overrunSeatGitFn = func(overrunSeat) (daemonGit, error) { return labelOverrunHostGit(w.git()), nil }
+			reg := session.NewPrefixRegistry()
+			reg.Register(overrunStopPrefix, stopSeat.Rig)
+			w.d.prefixRegistryFn = func() *session.PrefixRegistry { return reg }
+			writeTownFile(t, w.d.config.TownRoot, "settings/config.json", tc.settings)
+			seatrecord.Write(t, w.d.config.TownRoot, stopSeat.Rig, stopSeat.Polecat, seatrecord.Fields{Agent: "deepseek-flash-sandbox"})
+			if tc.record {
+				seedStopSandboxRecord(t, w.d)
+			}
+			if tc.readErr {
+				w.d.readSandboxRecord = func(string, string) (session.SandboxRecord, bool, error) {
+					return session.SandboxRecord{}, false, errors.New("record unreadable")
+				}
+			}
+			f := newOverrunFake(20*time.Minute, stopSeat)
+			f.now = overrunSlung.Add(21 * time.Minute)
+			f.removeSandbox = func(overrunSeat) error { return nil }
+			at := overrunSlung.Add(20 * time.Minute)
+			st := overrunState{Bead: stopSeat.Bead, Rig: stopSeat.Rig, Polecat: stopSeat.Polecat, Branch: stopSeat.Branch,
+				Elapsed: 20 * time.Minute, StopBeganAt: at, SavedAt: at.Add(time.Second), SessionStoppedAt: at.Add(2 * time.Second)}
+			if err := writeOverrunState(w.d.config.TownRoot, st); err != nil {
+				t.Fatal(err)
+			}
+			saves := 0
+			s := f.seams()
+			s.saveWork = func(seat overrunSeat) (overrunSave, error) {
+				saves++
+				return w.d.overrunSaveWork(seat)
+			}
+
+			w.d.runOverrunGuard(s)
+
+			pushed := slices.Contains(f.calls, "push "+stopSeat.Rig+"/"+stopSeat.Polecat)
+			if tc.wantSkip {
+				if saves != 0 {
+					t.Errorf("saveWork called %d times, want none: the sandbox record is gone and the save stands", saves)
+				}
+				if !pushed {
+					t.Errorf("calls = %q, want the stop to go on to the push", f.calls)
+				}
+				if !strings.Contains(w.log.String(), "sandbox record is gone and the save stands") {
+					t.Errorf("log lacks the record-gone line:\n%s", w.log.String())
+				}
+				return
+			}
+			if saves != 1 || pushed {
+				t.Errorf("saveWork called %d times, pushed %v, calls %q; want the late check to call saveWork once and hold the stop", saves, pushed, f.calls)
 			}
 		})
 	}

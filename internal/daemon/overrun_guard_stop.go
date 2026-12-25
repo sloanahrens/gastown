@@ -104,7 +104,8 @@ const (
 // refused save. Before the sandbox is removed (step 2a) the worktree is read
 // again: one dirty since the save is saved once more, a refused re-save counts
 // toward the same cap, and a worktree that cannot be read counts there too: at
-// the cap the seat is parked with the late check named in the note.
+// the cap the seat is parked with the late check named in the note. A resumed
+// stop whose openshell seat has no sandbox record skips that check: the save stands.
 //
 // submittedNow is read before step 1 and before step 4: a seat that has
 // submitted (gt done running, or gt:ready-to-land) is not stopped, and a bead
@@ -358,7 +359,10 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 		// that cannot read the worktree is refused like a save, toward the same
 		// cap. A seat with no resolvable worktree is refused too, not read as
 		// clean: its work cannot be seen, so the sandbox that may hold it stays.
-		if s.saveWork != nil {
+		if s.saveWork != nil && d.overrunSandboxRecordGone(seat) {
+			// Step 2a runs only after the save step, so the save stands.
+			d.logger.Printf("overrun_guard: stop %s on %s: the sandbox record is gone and the save stands; skipping the late check", who, st.Bead)
+		} else if s.saveWork != nil {
 			dirty, err := d.overrunWorktreeDirty(seat)
 			if err != nil {
 				st.SaveFailures++
@@ -1461,6 +1465,21 @@ func (d *Daemon) overrunWorktreeDirty(seat overrunSeat) (bool, error) {
 		return false, overrunSandboxGone(fmt.Errorf("read status of %s/%s: %w", seat.Rig, seat.Polecat, err))
 	}
 	return !status.Clean, nil
+}
+
+// overrunSandboxRecordGone reports whether seat is an openshell seat whose
+// sandbox record is gone, so step 2a skips the late check after an earlier
+// pass removed the sandbox. A record present or a failed lookup or read keeps it.
+func (d *Daemon) overrunSandboxRecordGone(seat overrunSeat) bool {
+	if _, sandboxed, err := (&patrolScanHost{d: d}).openshellSeat(seat.Rig, seat.Polecat); err != nil || !sandboxed {
+		return false
+	}
+	sb, err := d.overrunSandboxSession(seat)
+	if err != nil || sb.Read {
+		return false
+	}
+	_, present, err := d.readSandboxRecordFor(d.config.TownRoot, sb.Session)
+	return err == nil && !present
 }
 
 // overrunTipAddsNothing reports whether tip adds no patch origin lacks: its
