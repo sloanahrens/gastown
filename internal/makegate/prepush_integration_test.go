@@ -16,6 +16,7 @@ import (
 func prepushEnv(home string) []string {
 	return []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home,
 		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull,
+		"GIT_CONFIG_SYSTEM=" + os.DevNull,
 		"GIT_AUTHOR_NAME=Test", "GIT_AUTHOR_EMAIL=test@example.com",
 		"GIT_COMMITTER_NAME=Test", "GIT_COMMITTER_EMAIL=test@example.com"}
 }
@@ -33,11 +34,11 @@ func prepushGit(dir string, env []string, args ...string) (string, error) {
 
 // prepushCase is one case of TestIntegrationPrePushRefs, after .githooks/pre-push_test.sh.
 type prepushCase struct {
-	branch     string // empty is the default branch
-	base       bool   // remote_sha is the initial commit rather than a new branch
-	upstream   bool
-	refuse     bool
-	noIdentity bool // drop git's author and committer to force a setup failure
+	branch    string // empty is the default branch
+	base      bool   // remote_sha is the initial commit rather than a new branch
+	upstream  bool
+	refuse    bool
+	setupFail bool // the branch name is invalid, so a setup git command fails
 }
 
 // runPrePushCase builds a bare remote and clone under t.TempDir(), pushes an
@@ -101,20 +102,19 @@ func TestIntegrationPrePushRefs(t *testing.T) {
 		{"case 3: integration branch", prepushCase{branch: "integration/epic-1"}},
 		{"case 4: feature branch without upstream", prepushCase{branch: "feature/thing", refuse: true}},
 		{"case 5: feature branch with upstream", prepushCase{branch: "feature/thing", upstream: true}},
-		{"setup git failure reports its output", prepushCase{branch: "polecat/worker1", noIdentity: true}},
+		// bad..name is refused by git checkout -b on every host, so the setup
+		// failure never depends on host identity auto-detection.
+		{"setup git failure reports its output", prepushCase{branch: "bad..name", setupFail: true}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			env := prepushEnv(t.TempDir())
-			if tc.noIdentity {
-				env = env[:4] // PATH, HOME, NOSYSTEM and GLOBAL only
-			}
 			out, hookErr, setupErr := runPrePushCase(t, hook, env, tc.prepushCase)
 			switch {
-			case tc.noIdentity:
-				if setupErr == nil || hookErr != nil || !strings.Contains(setupErr.Error(), "unable to auto-detect email address") {
-					t.Fatalf("want setup failure with git output, hookErr=%v setupErr=%v", hookErr, setupErr)
+			case tc.setupFail:
+				if setupErr == nil || !strings.Contains(setupErr.Error(), "not a valid branch name") || hookErr != nil || out != "" {
+					t.Fatalf("want setup failure carrying git output and no hook run, hookErr=%v out=%q setupErr=%v", hookErr, out, setupErr)
 				}
 			case setupErr != nil:
 				t.Fatal(setupErr)
