@@ -2177,14 +2177,30 @@ func (d *Daemon) removeIndexLock(lockPath string) bool {
 	return true
 }
 
+// resolveProcDir returns dir, or /proc when dir is empty. On a host without
+// /proc (macOS) noGitRunningIn's live-git check is Unknown, so no lock is
+// removed and a leftover lock stops the backup until a human removes it.
+func resolveProcDir(dir string) string {
+	if dir == "" {
+		return "/proc"
+	}
+	return dir
+}
+
 // clearAbandonedGitLocks removes and logs stale locks under gitRepo/.git while
-// the cycle holds jsonlGitBackupRunning; .dolt path elements are refused (gt-8nx4os).
+// the cycle holds jsonlGitBackupRunning; .dolt path elements are refused, and
+// no lock is removed unless noGitRunningIn passes for gitRepo (gt-8nx4os,
+// gt-ipnkop).
 func (d *Daemon) clearAbandonedGitLocks(gitRepo string) {
 	for _, elem := range strings.Split(filepath.Clean(gitRepo), string(filepath.Separator)) {
 		if elem == ".dolt" {
 			d.logger.Printf("jsonl_git_backup: repo %s is under a .dolt directory; refusing to remove git locks", gitRepo)
 			return
 		}
+	}
+	if res := noGitRunningIn(resolveProcDir(d.procDir), gitRepo); !res.IsPass() {
+		d.logger.Printf("jsonl_git_backup: leaving git locks in %s: %s", gitRepo, res)
+		return
 	}
 	gitDir := filepath.Join(gitRepo, ".git")
 	paths := []string{filepath.Join(gitDir, "HEAD.lock"), filepath.Join(gitDir, "config.lock")}
