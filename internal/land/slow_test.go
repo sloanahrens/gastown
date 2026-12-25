@@ -349,6 +349,74 @@ func TestSlowAlarmAsksTheCandidateRun(t *testing.T) {
 	}
 }
 
+// queuedCandidate is a stage Candidate whose run waits for a runner.
+type queuedCandidate struct{ stageCandidate }
+
+func (queuedCandidate) CandidateRun(context.Context, string) (CandidateRun, error) {
+	return CandidateRun{Status: "waiting", Runner: "docker-runner"}, nil
+}
+
+// queuedCall is one Queued call: the bead, the runner label and the stage's start.
+type queuedCall struct {
+	bead, runner string
+	since        time.Time
+}
+
+// TestLandSlowCIWaitingForARunnerIsQueuedNotEscalated: a ci stage past
+// alarm_after whose run waits for a runner gives one Queued call with the
+// runner label and the stage's start, and no escalation or evidence file; a
+// nil Queued escalates the same stage.
+func TestLandSlowCIWaitingForARunnerIsQueuedNotEscalated(t *testing.T) {
+	t.Parallel()
+	for _, set := range []bool{true, false} {
+		r, l := newSlowRig(t, 8*time.Minute)
+		close(r.omGo)
+		l.Candidate = queuedCandidate{l.Candidate.(stageCandidate)}
+		queued := make(chan queuedCall, 2)
+		if set {
+			l.Slow.Queued = func(bead, runner string, since time.Time) { queued <- queuedCall{bead, runner, since} }
+		}
+		done := make(chan error, 1)
+		go func() {
+			_, err := l.Land(context.Background(), r.f.work)
+			done <- err
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		r.awaitTimers(t, 1)
+		awaitClosed(t, r.gateUp)
+		start := r.clock.Now()
+		r.clock.Advance(8 * time.Minute)
+		if set {
+			select {
+			case c := <-queued:
+				if c.bead != "gt-abc" || c.runner != "docker-runner" || !c.since.Equal(start) {
+					t.Errorf("Queued(%q, %q, %s), want gt-abc, docker-runner, %s", c.bead, c.runner, c.since, start)
+				}
+			case <-ctx.Done():
+				t.Fatal("Queued never called")
+			}
+		} else if e := r.awaitEscalation(t); e.stage != StageCI {
+			t.Errorf("escalation stage = %q, want %q", e.stage, StageCI)
+		}
+		close(r.gateGo)
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("Land: %v", err)
+			}
+		case <-ctx.Done():
+			t.Fatal("Land never returned")
+		}
+		if _, err := os.Stat(r.evidence); set && err == nil {
+			t.Error("evidence written for a queued run")
+		}
+		if n := len(r.escalated); set && n != 0 {
+			t.Errorf("%d escalations for a queued run", n)
+		}
+	}
+}
+
 // TestSlowEscalationSaysWhenNothingRuns: a stage waiting on the container
 // slot has no child process, and the message says so instead of naming none.
 func TestSlowEscalationSaysWhenNothingRuns(t *testing.T) {

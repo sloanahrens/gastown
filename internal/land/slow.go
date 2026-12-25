@@ -29,9 +29,9 @@ const slowCaptureBudget = 5 * time.Second
 const maxSlowPIDs = 20
 
 // SlowAlarm reports a landing stage that outlives After: one "[land] SLOW"
-// line and one escalation per stage, with the stage's process tree and open
-// TCP peers saved beside the landing's gate logs. It only reports; the stage
-// deadlines kill (gt-b4w3y).
+// line and one escalation per stage (none for a queued ci stage, see Queued),
+// with the stage's process tree and open TCP peers saved beside the landing's
+// gate logs. It only reports; the stage deadlines kill (gt-b4w3y).
 type SlowAlarm struct {
 	// After is the stage run time that raises the alarm; 0 turns it off.
 	After time.Duration
@@ -39,6 +39,11 @@ type SlowAlarm struct {
 	// goroutine, which recovers a panic, so a broken alert path never reaches
 	// the landing.
 	Escalate func(beadID, stage, message string)
+	// Queued, when set, takes a ci stage past After whose run is still queued
+	// for a runner: it is called with the bead, the runner label and the
+	// stage's start, and no evidence file or escalation is filed. Nil escalates
+	// every slow ci stage.
+	Queued func(beadID, runner string, since time.Time)
 	// EvidenceDir is the directory a landing's evidence file goes in; nil or
 	// "" means no file.
 	EvidenceDir func(ctx context.Context, dir string) string
@@ -85,7 +90,7 @@ func (s *SlowAlarm) watch(ctx context.Context, l *Lander, w Work, dir, stage, sh
 	go func() {
 		select {
 		case <-timer.Chan():
-			s.raise(ctx, l, w, dir, stage, sha, clk.Since(start), pids.list())
+			s.raise(ctx, l, w, dir, stage, sha, start, pids.list())
 		case <-done:
 		case <-ctx.Done():
 		}
@@ -119,16 +124,22 @@ func (s *SlowAlarm) askQueued(ctx context.Context, l *Lander, sha string, now ti
 	return queued, delay, runner
 }
 
-// raise files the alarm for a stage of w. The commit the stage gates is passed
-// for the queued check and not read yet (gt-7z3gym).
-func (s *SlowAlarm) raise(ctx context.Context, l *Lander, w Work, dir, stage, _ string, elapsed time.Duration, roots []int) {
-	elapsed = elapsed.Round(time.Second)
+// raise files the alarm for a stage of w that started at start. sha is the
+// commit the stage gates, read only for the queued check on the ci stage.
+func (s *SlowAlarm) raise(ctx context.Context, l *Lander, w Work, dir, stage, sha string, start time.Time, roots []int) {
+	elapsed := s.clock().Since(start).Round(time.Second)
 	l.logf("%s: SLOW %s %s", w.BeadID, stage, elapsed)
 	defer func() {
 		if r := recover(); r != nil {
 			l.logf("%s: slow-landing alarm panicked: %v", w.BeadID, r)
 		}
 	}()
+	if stage == StageCI && s.Queued != nil {
+		if queued, _, runner := s.askQueued(ctx, l, sha, s.clock().Now()); queued {
+			s.Queued(w.BeadID, runner, start)
+			return
+		}
+	}
 	// Detached from the landing: the evidence of a stage that just ended is
 	// still worth the few seconds, and the budget caps them.
 	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), slowCaptureBudget)
