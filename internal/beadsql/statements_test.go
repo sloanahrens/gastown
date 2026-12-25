@@ -50,6 +50,7 @@ func TestDeclaredQueriesAreReadOnlyBdReads(t *testing.T) {
 		"BackupEventsPageAfter":       BackupEventsPage("hq", "2026-10-31 16:53:07", "0f8fad5b-d9cb-469f-a165-70867728950e", 100),
 		"BackupEventsPageSizes":       BackupEventsPageSizes("hq", "", "", 100),
 		"BackupEventsPageSizesAfter":  BackupEventsPageSizes("hq", "2026-10-31 16:53:07", "0f8fad5b-d9cb-469f-a165-70867728950e", 100),
+		"BackupEventsLast":            BackupEventsLast("hq"),
 		"BackupRowCounts":             BackupRowCounts("hq"),
 	} {
 		s, err := q.Inline()
@@ -87,6 +88,7 @@ func TestQueriesRefuseBadIdentifiers(t *testing.T) {
 		"EventsPageBound":       BackupEventsPage("hq", "2026-10-31' OR '1'='1", "0f8fad5b-d9cb-469f-a165-70867728950e", 10),
 		"BackupEventsPageSizes": BackupEventsPageSizes("hq; DROP TABLE events", "", "", 10),
 		"EventsPageSizesBound":  BackupEventsPageSizes("hq", "2026-10-31' OR '1'='1", "0f8fad5b-d9cb-469f-a165-70867728950e", 10),
+		"BackupEventsLast":      BackupEventsLast("hq; DROP TABLE events"),
 		"BackupRowCounts":       BackupRowCounts("hq; DROP TABLE events"),
 		// An empty list would build `IN ()`, which is not a statement, so it is
 		// refused rather than sent.
@@ -687,7 +689,8 @@ func TestBackupEventIDsPinsItsTextAndRefusals(t *testing.T) {
 
 // TestBackupEventsPageKeysetText: a page after a row takes the rows that sort
 // after its (created_at, id), in the append's order and bounded at limit; the
-// first page has no bound at all (gt-974eod).
+// first page has no bound at all (gt-974eod); BackupEventsLast reads one row,
+// newest first, without the value columns (gt-a3u70d).
 func TestBackupEventsPageKeysetText(t *testing.T) {
 	t.Parallel()
 	const ts = "2026-11-24 21:37:45"
@@ -697,19 +700,26 @@ func TestBackupEventsPageKeysetText(t *testing.T) {
 	for _, tc := range []struct {
 		name, after, afterID string
 		limit                int
-		sizes                bool
+		sizes, last          bool
 		want                 string
 	}{
 		{name: "first page", limit: 500, want: "SELECT * FROM `gt`.events ORDER BY created_at, id LIMIT 500"},
 		{name: "after a row", after: ts, afterID: id, limit: 500, want: afterRow},
 		{name: "sizes first page", limit: 500, sizes: true, want: "SELECT id, created_at, COALESCE(LENGTH(old_value),0) + COALESCE(LENGTH(new_value),0) + COALESCE(LENGTH(comment),0) AS value_bytes FROM `gt`.events ORDER BY created_at, id LIMIT 500"},
 		{name: "sizes after a row", after: ts, afterID: id, limit: 500, sizes: true, want: sizesAfterRow},
+		{name: "last row", last: true, want: "SELECT id, created_at FROM `gt`.events ORDER BY created_at DESC, id DESC LIMIT 1"},
 	} {
-		page := BackupEventsPage
-		if tc.sizes {
-			page = BackupEventsPageSizes
+		var got string
+		var err error
+		if tc.last {
+			got, err = BackupEventsLast("gt").Inline()
+		} else {
+			page := BackupEventsPage
+			if tc.sizes {
+				page = BackupEventsPageSizes
+			}
+			got, err = page("gt", tc.after, tc.afterID, tc.limit).Inline()
 		}
-		got, err := page("gt", tc.after, tc.afterID, tc.limit).Inline()
 		if err != nil {
 			t.Fatalf("%s: Inline: %v", tc.name, err)
 		}
