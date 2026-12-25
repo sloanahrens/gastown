@@ -97,3 +97,84 @@ func TestOverrunStopUsageWiringLandingStaysComplete(t *testing.T) {
 		t.Error("the landing's record is incomplete, want complete: its run finished")
 	}
 }
+
+// TestOverrunStopUsageAfterRecordRemoved: with the record removed and only the
+// ledger line left, writeUsage writes the stopped seat's record from its start.
+func TestOverrunStopUsageAfterRecordRemoved(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC)
+	d := overrunUsageDaemon(t)
+	seedOverrunUsageSeat(t, d, start)
+	if err := session.RemoveSandboxRecordAt(d.config.TownRoot, session.PolecatSessionName(overrunStopPrefix, stopSeat.Polecat), func() time.Time { return start.Add(25 * time.Minute) }); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(session.SandboxTranscriptCopyDir(d.config.TownRoot, stopSeat.Rig, stopSeat.Polecat), session.SandboxTranscriptFolder(stopSeat.Rig, stopSeat.Polecat))
+	writeUsageTranscript(t, filepath.Join(dir, "seat.jsonl"), start.Add(30*time.Minute), seatCallLine("run", 100, 50, 20))
+	seat := stopSeat
+	seat.StopBeganAt = start.Add(20 * time.Minute)
+	if err := d.overrunStopSeams(overrunSeams{}).writeUsage(seat); err != nil {
+		t.Fatalf("writeUsage: %v", err)
+	}
+	stored, err := usageattrib.ReadWork(filepath.Join(constants.TownRuntimePath(d.config.TownRoot), "usage"), stopSeat.Bead)
+	if err != nil {
+		t.Fatalf("reading the record: %v", err)
+	}
+	if rec := stored.Record; rec.Complete || rec.Bead != stopSeat.Bead || !rec.Start.Equal(start) {
+		t.Errorf("record = %+v, want bead %s start %v incomplete", rec, stopSeat.Bead, start)
+	}
+}
+
+// TestOverrunStopUsageCarriesStopTime: overrunStop calls writeUsage with the
+// stop's saved begin time, on a first tick and a resumed stop.
+func TestOverrunStopUsageCarriesStopTime(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		resume bool
+	}{{"first tick", false}, {"resumed stop", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, _ := newOverrunDaemon(t, false)
+			f := newOverrunFake(20*time.Minute, stopSeat)
+			if tc.resume {
+				f.removeSandbox = func(overrunSeat) error { return errors.New("sandbox busy") }
+				d.runOverrunGuard(f.seams())
+				f.seats, f.calls = nil, nil
+				f.removeSandbox = func(overrunSeat) error { return nil }
+				f.now = f.now.Add(time.Minute)
+			}
+			d.runOverrunGuard(f.seams())
+			if len(f.usageWrites) != 1 {
+				t.Fatalf("usage writes = %d, want 1", len(f.usageWrites))
+			}
+			if got, want := f.usageWrites[0].StopBeganAt, overrunSlung.Add(20*time.Minute); !got.Equal(want) {
+				t.Errorf("StopBeganAt = %v, want the stop's begin %v", got, want)
+			}
+		})
+	}
+}
+
+// TestOverrunStopUsageIgnoresPredecessor: an earlier seat's ledger line ended
+// before the stop is not its start, so the write is refused and recorded lost.
+func TestOverrunStopUsageIgnoresPredecessor(t *testing.T) {
+	t.Parallel()
+	d := overrunUsageDaemon(t)
+	f := newOverrunFake(20*time.Minute, stopSeat)
+	stopBegan := f.now
+	seedOverrunUsageSeat(t, d, stopBegan.Add(-2*time.Hour))
+	if err := session.RemoveSandboxRecordAt(d.config.TownRoot, session.PolecatSessionName(overrunStopPrefix, stopSeat.Polecat), func() time.Time { return stopBegan.Add(-time.Hour) }); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(session.SandboxTranscriptCopyDir(d.config.TownRoot, stopSeat.Rig, stopSeat.Polecat), session.SandboxTranscriptFolder(stopSeat.Rig, stopSeat.Polecat))
+	writeUsageTranscript(t, filepath.Join(dir, "seat.jsonl"), stopBegan.Add(10*time.Minute), seatCallLine("run", 100, 50, 20))
+	seams := f.seams()
+	seams.writeUsage = d.overrunStopSeams(overrunSeams{}).writeUsage
+	d.runOverrunGuard(seams)
+	st, err := readOverrunState(d.config.TownRoot, stopSeat.Bead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.UsageLost != errNoSeatStart.Error() || !st.UsageWrittenAt.IsZero() {
+		t.Errorf("usage-lost = %q, written = %v; want %q and no write", st.UsageLost, st.UsageWrittenAt, errNoSeatStart)
+	}
+}
