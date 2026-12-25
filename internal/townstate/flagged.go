@@ -80,8 +80,9 @@ func readSized(r io.Reader, size int64) ([]byte, error) {
 
 // judgeWhy is the verdict on data already read, and the reason for a Fail: the
 // bound, a gzip that does not decompress (to its end), a gzip inside a gzip, or up
-// to three sorted rule names from the FindCredentials call that decided. The reason
-// is empty for a Pass and names keys and shapes, never a value.
+// to three sorted rule classes from the FindCredentials call that decided. The
+// reason is empty for a Pass and names rule classes and shapes, never a key or a
+// value.
 func judgeWhy(data []byte) (guard.Result, string) {
 	if len(data) > maxFlaggedBytes {
 		return guard.Fail("the content is over the bound"), "over the bound"
@@ -112,12 +113,16 @@ func judgeWhy(data []byte) (guard.Result, string) {
 }
 
 // credentialWhy is Fail when FindCredentials finds anything in data, with the
-// sorted distinct names of up to three of its rules as the reason, and Pass
-// otherwise.
+// sorted distinct classes of up to three of its rules as the reason, and Pass
+// otherwise. Every rule is reduced to RuleClass first, so no key or variable name
+// from the file reaches the reason.
 func credentialWhy(data []byte) (guard.Result, string) {
 	rules := FindCredentials(data)
 	if len(rules) == 0 {
 		return guard.Pass(), ""
+	}
+	for i, rule := range rules {
+		rules[i] = RuleClass(rule)
 	}
 	slices.Sort(rules)
 	rules = slices.Compact(rules)
