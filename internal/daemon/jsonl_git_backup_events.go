@@ -401,6 +401,9 @@ func (d *Daemon) exportAllEventsToJsonlWith(ops eventsExportOps, db, dir, dataDi
 	if err := writeEventsExportStateWith(ops, dir, state); err != nil {
 		return 0, fmt.Errorf("recording the events export: %w", err)
 	}
+	// A completed full pass refreshes counted_at without counting its rows,
+	// since Add would file them all under the current hour (gt-nuaj5d).
+	d.recordEventsWeight(ops, db, nil)
 	return n, nil
 }
 

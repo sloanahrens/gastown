@@ -1,6 +1,8 @@
 package daemon
 
 import (
+	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -10,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jonboulle/clockwork"
+	"github.com/steveyegge/gastown/internal/beadsql"
 	"github.com/steveyegge/gastown/internal/testutil"
 )
 
@@ -197,6 +200,64 @@ func TestAppendNewEventsRecordsEventsWeight(t *testing.T) {
 			w, err := LoadEventsWeight(town, "hq")
 			if err != nil || !w.CountedAt.Equal(now) || !reflect.DeepEqual(w.Hours[now.Truncate(time.Hour)], tc.wantHours) {
 				t.Fatalf("LoadEventsWeight = %+v, %v; want counted_at %v and hours %v", w, err, now, tc.wantHours)
+			}
+		})
+	}
+}
+
+// TestExportAllEventsMovesCountedAt: a completed full export moves counted_at without counting rows; a partial pass leaves the record as it was (gt-nuaj5d).
+func TestExportAllEventsMovesCountedAt(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 31, 16, 0, 0, 0, time.UTC)
+	old := `{"counted_at":"2026-10-31T09:00:00Z","hours":{"2026-10-31T09:00:00Z":{"gt-1":7}}}`
+	base := time.Date(2026, 10, 31, 10, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name     string
+		rowCount int
+		partial  bool
+	}{
+		{"completed full pass moves counted_at", 2, false},
+		{"partial pass leaves the record as it was", eventsFullPageRows + 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			rows := make([]eventsTestRow, tc.rowCount)
+			for i := range rows {
+				rows[i] = eventsTestRow{fmt.Sprintf("00000000-0000-0000-0000-%012d", i), base.Add(time.Duration(i) * time.Second).Format("2006-01-02 15:04:05")}
+			}
+			d, _ := backupTestDaemon(t)
+			d.clock = clockwork.NewFakeClockAt(now)
+			town := d.config.TownRoot
+			recordPath := filepath.Join(town, ".runtime", "events-weight", "gt.json")
+			writeEventsWeight(t, recordPath, old)
+			table := (&eventsTableFake{rows: rows}).exporter(t, nil)
+			exportTable := func(name string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
+				n, err := table(name, q, stage, dataDir, budget)
+				if err != nil || !tc.partial || name != eventsSizesTable {
+					return n, err
+				}
+				path := filepath.Join(stage, eventsSizesTable+".jsonl")
+				body, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatalf("reading the fake size read: %v", err)
+				}
+				// One row of 1 GiB reaches the cycle byte bound mid-pass.
+				mustWrite(t, path, []byte(strings.Replace(string(body), `"value_bytes":0`, `"value_bytes":1073741824`, 1)))
+				return n, nil
+			}
+			_, err := d.exportAllEventsToJsonlWith(osEventsExportOps(), "gt", t.TempDir(), t.TempDir(), time.Minute, exportTable)
+			if tc.partial {
+				if !errors.Is(err, errEventsExportPartial) {
+					t.Fatalf("partial export = %v, want errEventsExportPartial", err)
+				}
+				if got, readErr := os.ReadFile(recordPath); readErr != nil || string(got) != old {
+					t.Fatalf("events weight after a partial pass = %q, %v; want %q unchanged", got, readErr, old)
+				}
+				return
+			}
+			w, loadErr := LoadEventsWeight(town, "gt")
+			if err != nil || loadErr != nil || !w.CountedAt.Equal(now) || !reflect.DeepEqual(w.Hours, map[time.Time]map[string]int64{time.Date(2026, 10, 31, 9, 0, 0, 0, time.UTC): {"gt-1": 7}}) {
+				t.Fatalf("export = %v; LoadEventsWeight = %+v, %v; want counted_at %v and hours only the old bucket", err, w, loadErr, now)
 			}
 		})
 	}
