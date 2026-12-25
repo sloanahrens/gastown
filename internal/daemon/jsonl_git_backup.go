@@ -213,7 +213,12 @@ func (d *Daemon) syncJsonlGitBackup() {
 	// same "attempted" semantics as the ticker firing before gt-ima2/gt-gxpwc.
 	// An unwritable daemon directory only means the next restart or tick
 	// re-checks; it does not fail the cycle itself.
+	// A cycle the daemon's shutdown canceled records no run, so the restarted
+	// daemon backs up at once instead of one interval later (gt-bv5wx5).
 	defer func() {
+		if d.ctx != nil && d.ctx.Err() != nil {
+			return
+		}
 		d.recordPatrolRun(&d.jsonlGitBackupRun, "jsonl_git_backup", time.Now())
 	}()
 

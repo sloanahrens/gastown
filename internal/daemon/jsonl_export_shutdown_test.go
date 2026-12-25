@@ -14,7 +14,9 @@ var errExportKilled = errors.New("signal: killed")
 // TestJSONLExportShutdown: a cycle the daemon's shutdown cancels during its
 // exports raises no export alert and clears none, because the exports it
 // canceled are not failures of their databases (gt-tlahhv). An export that
-// fails with the context live still raises the alert.
+// fails with the context live still raises the alert. A canceled cycle also
+// records no run, so the restarted daemon backs up at once (gt-bv5wx5); a
+// cycle that ran to its end does record one.
 func TestJSONLExportShutdown(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -22,10 +24,11 @@ func TestJSONLExportShutdown(t *testing.T) {
 		failing   map[string]bool
 		cancelDB  string
 		wantAlert bool
+		wantRun   bool
 	}{
 		{name: "every export canceled", cancelDB: "hq"},
 		{name: "one export succeeded, then one canceled", cancelDB: "gt"},
-		{name: "an export fails with the context live", failing: map[string]bool{"hq": true}, wantAlert: true},
+		{name: "an export fails with the context live", failing: map[string]bool{"hq": true}, wantAlert: true, wantRun: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -57,6 +60,9 @@ func TestJSONLExportShutdown(t *testing.T) {
 
 			if exports != 2 {
 				t.Fatalf("the cycle ran %d export(s), want both databases attempted", exports)
+			}
+			if got := d.jsonlGitBackupRun.last(); got.IsZero() == tc.wantRun {
+				t.Errorf("jsonlGitBackupRun.last() = %v, want a recorded run = %v", got, tc.wantRun)
 			}
 			if tc.wantAlert {
 				open := rec.OpenEscalations(alertKeyJSONLExport)
