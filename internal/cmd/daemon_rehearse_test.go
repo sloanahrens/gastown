@@ -788,10 +788,10 @@ func TestContainerRehearsalPluginsCheckNamesAMissingProgram(t *testing.T) {
 // Jev patrols are in-process readers and need no row each.
 func TestContainerRehearsalClassifiesJevPatrols(t *testing.T) {
 	t.Parallel()
-	if !stepNamed("jev_submission", kindPatrol) || slices.Contains(containerOffNames(), "jev_submission") {
-		t.Error("jev_submission must be known and run in the container")
+	if !stepNamed("jev_progress", kindPatrol) || slices.Contains(containerOffNames(), "jev_progress") {
+		t.Error("jev_progress must be known and run in the container")
 	}
-	if stepNamed("jevish", kindPatrol) || stepNamed("jev_submission", kindPlugin) {
+	if stepNamed("jevish", kindPatrol) || stepNamed("jev_progress", kindPlugin) {
 		t.Error("a name that only resembles the prefix was classified")
 	}
 }

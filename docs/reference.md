@@ -1900,10 +1900,6 @@ append-only, 0600 in a 0700 directory. The first run after the log is added
 starts it empty, so waiting beads with no record are asked from the label until
 records appear.
 
-The daemon patrol `jev_submission` runs the pass every 15 minutes, off the
-heartbeat. It is off unless `patrols.jev_submission.enabled` is true in
-`daemon.json`.
-
 ### Scorecard (`gt jev scorecard`)
 
 `gt jev scorecard --battery <name>` scores a battery's log against the labels
