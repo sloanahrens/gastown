@@ -20,9 +20,10 @@ func TestEventsPageSizesReader(t *testing.T) {
 	t.Parallel()
 	const bound, id = "2026-10-30 10:00:00", "11111111-1111-1111-1111-111111111111"
 	d, exportDir := eventsPageReaderDaemon(t)
-	body := `{"id":"e1","created_at":"2026-10-31 10:00:00","value_bytes":10}
-{"id":"e2","created_at":"2026-10-31 10:00:01","value_bytes":400}
-{"id":"e3","created_at":"2026-10-31 10:00:01","value_bytes":0}`
+	body := `{"id":"e1","created_at":"2026-12-25 02:00:00","value_bytes":"2"}
+{"id":"e2","created_at":"2026-10-31 10:00:00","value_bytes":10}
+{"id":"e3","created_at":"2026-10-31 10:00:01","value_bytes":400}
+{"id":"e4","created_at":"2026-10-31 10:00:01","value_bytes":0}`
 	var table, stage, query string
 	export := func(name string, q beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
 		table, stage = name, dir
@@ -31,16 +32,16 @@ func TestEventsPageSizesReader(t *testing.T) {
 			return 0, err
 		}
 		query = inline
-		return 3, os.WriteFile(filepath.Join(dir, "event_sizes.jsonl"), []byte(body), 0644)
+		return 4, os.WriteFile(filepath.Join(dir, "event_sizes.jsonl"), []byte(body), 0644)
 	}
-	sizes, err := d.eventsPageSizesReader("gt", "/data", time.Minute, export)(bound, id, 3)
+	sizes, err := d.eventsPageSizesReader("gt", "/data", time.Minute, export)(bound, id, 4)
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
-	if want := []int64{10, 400, 0}; !slices.Equal(sizes, want) {
+	if want := []int64{2, 10, 400, 0}; !slices.Equal(sizes, want) {
 		t.Errorf("sizes = %v, want %v", sizes, want)
 	}
-	want, err := beadsql.BackupEventsPageSizes("gt", bound, id, 3).Inline()
+	want, err := beadsql.BackupEventsPageSizes("gt", bound, id, 4).Inline()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,18 +72,25 @@ func TestReadEventsPageSizesRefusals(t *testing.T) {
 		export   jsonlTableExporter
 		err      error
 		block    bool
+		found    string
 	}{
-		{"a failed export", "gt", fail, boom, false},
-		{"a row without value_bytes", "gt", write(`{"id":"e1","created_at":"2026-10-31 10:00:00"}`), nil, false},
-		{"a bad database name", "../gt", write(`{"value_bytes":1}`), nil, false},
-		{"an export reporting rows it did not write", "gt", noWrite, nil, false},
+		{"a failed export", "gt", fail, boom, false, ""},
+		{"a row without value_bytes", "gt", write(`{"id":"e1","created_at":"2026-10-31 10:00:00"}`), nil, false, "missing"},
+		{"a bad database name", "../gt", write(`{"value_bytes":1}`), nil, false, ""},
+		{"an export reporting rows it did not write", "gt", noWrite, nil, false, ""},
 		{"a stage that cannot be listed", "gt", func(_ string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
 			return 1, os.RemoveAll(dir)
-		}, nil, false},
+		}, nil, false, ""},
 		{"an unreadable shard", "gt", func(_ string, _ beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
 			return 1, os.Mkdir(filepath.Join(dir, "event_sizes.jsonl"), 0755)
-		}, nil, false},
-		{"an incoming directory in the way", "gt", write(`{"value_bytes":1}`), nil, true},
+		}, nil, false, ""},
+		{"an incoming directory in the way", "gt", write(`{"value_bytes":1}`), nil, true, ""},
+		{"a fraction", "gt", write(`{"value_bytes":2.5}`), nil, false, "number"},
+		{"a non-numeric string", "gt", write(`{"value_bytes":"abc"}`), nil, false, "string"},
+		{"a string with a JSON-only escape", "gt", write(`{"value_bytes":"a\/b"}`), nil, false, "string"},
+		{"an object", "gt", write(`{"value_bytes":{}}`), nil, false, "object"},
+		{"a row that is not an object", "gt", write(`[1]`), nil, false, "JSON object"},
+		{"a null row", "gt", write(`null`), nil, false, "JSON object"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -101,6 +109,9 @@ func TestReadEventsPageSizesRefusals(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), tc.db) || !strings.Contains(err.Error(), "events table") {
 				t.Errorf("error %q does not name %q and the events table", err, tc.db)
+			}
+			if tc.found != "" && !strings.Contains(err.Error(), tc.found) {
+				t.Errorf("error %q does not name the found %q", err, tc.found)
 			}
 		})
 	}
