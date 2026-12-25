@@ -444,14 +444,8 @@ var tierSweepRaceTestRE = regexp.MustCompile(`\bTest[A-Z_0-9][A-Za-z0-9_]*`)
 func tierSweepLogReports(log string) []string {
 	lines := strings.Split(strings.TrimSuffix(log, "\n"), "\n")
 	var out []string
-	if i := slices.IndexFunc(lines, func(l string) bool {
-		return strings.HasPrefix(strings.TrimSpace(l), "WARNING: DATA RACE")
-	}); i >= 0 {
-		end := i + 1
-		for end < len(lines) && !tierSweepRuleRE.MatchString(lines[end]) {
-			end++
-		}
-		out = append(out, tierSweepCapRace(lines[i:min(end+1, len(lines))]))
+	if block := tierSweepFirstRaceBlock(lines); block != nil {
+		out = append(out, tierSweepCapRace(block))
 	}
 	if i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "panic:") }); i >= 0 {
 		end := i + 1
@@ -461,6 +455,24 @@ func tierSweepLogReports(log string) []string {
 		out = append(out, tierSweepCapReport(lines[i:end]))
 	}
 	return out
+}
+
+// tierSweepFirstRaceBlock returns the first WARNING: DATA RACE report's lines,
+// through the closing rule line, before tierSweepCapRace cuts it, so the
+// cascade drop can read test names the cap cuts away (gt-85smt9). nil when the
+// log holds no race report.
+func tierSweepFirstRaceBlock(lines []string) []string {
+	i := slices.IndexFunc(lines, func(l string) bool {
+		return strings.HasPrefix(strings.TrimSpace(l), "WARNING: DATA RACE")
+	})
+	if i < 0 {
+		return nil
+	}
+	end := i + 1
+	for end < len(lines) && !tierSweepRuleRE.MatchString(lines[end]) {
+		end++
+	}
+	return lines[i:min(end+1, len(lines))]
 }
 
 // tierSweepCapReport joins a report's lines, cut to tierSweepReportLines lines.
@@ -534,6 +546,9 @@ type tierSweepUnitRed struct {
 	Findings []string
 	// Reports holds the quoted blocks: the first data race and first panic in the unit's logs.
 	Reports []string
+	// RaceNames are the test names in the whole first race report of each unit
+	// log, read before tierSweepCapRace cuts it (gt-85smt9).
+	RaceNames []string
 	// RaceCascade is how many failures were dropped as a data race's cascade.
 	RaceCascade int
 	// BuildTag is the build tag the unit's runs used, empty for the untagged
@@ -576,6 +591,9 @@ func tierSweepReadUnitRed(ts tierSweepTierResult, tier, unit string) tierSweepUn
 				findings = tierSweepSlowcheckFindings(log)
 				logFailures = tierSweepLogFailures(log)
 				red.Reports = tierSweepFirstReports(red.Reports, tierSweepLogReports(log))
+				if block := tierSweepFirstRaceBlock(strings.Split(strings.TrimSuffix(log, "\n"), "\n")); block != nil {
+					red.RaceNames = append(red.RaceNames, tierSweepRaceTestRE.FindAllString(strings.Join(block, "\n"), -1)...)
+				}
 			}
 		}
 		if len(names) == 0 && len(findings) == 0 && len(logFailures) == 0 {
@@ -605,7 +623,9 @@ func tierSweepReadUnitRed(ts tierSweepTierResult, tier, unit string) tierSweepUn
 // report caused only as a cascade: a failure whose assertion is the race line
 // and whose test no report names (gt-dgp4bz). Without a held race report
 // nothing changes; when nothing would be left it keeps the first
-// tierSweepRaceKeep. A second race's tests are dropped and counted too.
+// tierSweepRaceKeep. A second race's tests are dropped and counted too. The
+// names matched are those in the quoted reports and in RaceNames, the whole
+// first race report of each unit log, so a name the cap cut still counts.
 func tierSweepDropRaceCascade(red tierSweepUnitRed) tierSweepUnitRed {
 	if !slices.ContainsFunc(red.Reports, tierSweepIsRaceReport) {
 		return red
@@ -615,6 +635,9 @@ func tierSweepDropRaceCascade(red tierSweepUnitRed) tierSweepUnitRed {
 		for _, name := range tierSweepRaceTestRE.FindAllString(report, -1) {
 			named[name] = true
 		}
+	}
+	for _, name := range red.RaceNames {
+		named[name] = true
 	}
 	var kept []tierSweepFailure
 	for _, f := range red.Failures {
