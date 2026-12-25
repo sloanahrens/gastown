@@ -197,11 +197,27 @@ func runDone(cmd *cobra.Command, args []string) error {
 		// in this process; the flags carry the facts the submission needs.
 		return done.Run(opts)
 	}
-	seatGit := git.NewGit(cwd)
+	seatGit := seatGitAtTop(cwd, done.GitTopLevel, os.Stderr)
 	check := fileModeBranchCheck(cwd, func(baseRef, taskDir string) error {
 		return done.CheckFileModeBranch(seatGit, baseRef, opts.AllowThrowawayPaths, opts.AllowReverts, taskDir)
 	})
 	return runDoneWork(cwd, opts, seatGitAdapter{seatGit}, check, done.Run, os.Stderr, time.Now().UTC())
+}
+
+// seatGitAtTop opens the seat's git handle at the worktree top level so every
+// pathspec judges the whole tree even when gt done runs from a subfolder. A
+// failed lookup keeps cwd and says so: outside a worktree every git call fails
+// by itself, and a refusal that makes no git call must still run.
+func seatGitAtTop(cwd string, topLevel func(string) (string, error), warn io.Writer) *git.Git {
+	top, err := topLevel(cwd)
+	if err == nil && top == "" {
+		err = errors.New("git top level is empty")
+	}
+	if err != nil {
+		fmt.Fprintf(warn, "gt done: git top level for %s: %s; keeping the git handle at %s\n", cwd, strings.Join(strings.Fields(err.Error()), " "), cwd)
+		return git.NewGit(cwd)
+	}
+	return git.NewGit(top)
 }
 
 // fileModeBranchCheck finds the seat root and hands check its task directory,
