@@ -23,11 +23,11 @@ const identityFile = "mayor/town.json"
 // keeps the last two blocks to tell a closed archive from a truncated one.
 const blockSize = 512
 
-// maxScanBytes is the bound townstate.FlaggedContent reads under: a regular file
-// larger than this is refused here before its body is read, unless it is a .jsonl
-// file that townstate.CheckJSONL passes line by line. The rule would refuse its
-// content at the same size, so what the backup export writes and what Verify
-// accepts agree.
+// maxScanBytes is the bound townstate.FlaggedContent reads under. A regular
+// file larger than this is refused unread unless its name ends in .jsonl; an
+// over-bound .jsonl file is read as a stream, line by line, holding at most
+// the bound per line. The rule would refuse its content at the same size, so
+// what the backup export writes and what Verify accepts agree.
 const maxScanBytes = townstate.MaxFlaggedBytes
 
 // maxTrailing bounds what Verify reads past the tar stream's end blocks while
@@ -44,11 +44,22 @@ type Result struct {
 // Verify reads the gzip tar archive at archive and reports the regular files
 // it holds, refusing one it cannot read in full, one with no regular file or
 // no mayor/town.json, and one carrying a secret-shaped name, content the
-// backup export's rule flags, or a regular file too large to read unless it is a
-// .jsonl file that passes line by line. A file's content is judged by
-// townstate.FlaggedContent, the one rule the backup export leaves a file out by,
-// so an archive the export wrote is one Verify accepts.
+// backup export's rule flags, or a regular file too large to read. A file
+// within the bound is judged whole by townstate.FlaggedContent, the one rule
+// the backup export leaves a file out by, so an archive the export wrote is
+// one Verify accepts. A .jsonl file over the bound is read as a stream, line
+// by line, holding at most the bound per line: it passes when
+// townstate.CheckJSONL passes it (each line blank or one JSON value with no
+// finding, as the export keeps lines), and there is no judgement of its
+// content as a whole, because it is streamed. Every other file over the bound
+// is refused unread.
 func Verify(archive string) (res Result, err error) {
+	return verify(archive, maxScanBytes)
+}
+
+// verify is Verify with the bound as a parameter, so a test can drive it with a
+// small one.
+func verify(archive string, bound int) (res Result, err error) {
 	f, err := os.Open(archive)
 	if err != nil {
 		return Result{}, fmt.Errorf("verifying %s: %w", archive, err)
@@ -105,16 +116,16 @@ func Verify(archive string) (res Result, err error) {
 		if name == identityFile {
 			identity = true
 		}
-		// The declared size is what the tar reader will yield, so a file over
-		// the bound is judged before a byte of its body is read: a .jsonl file
-		// line by line, any other file refused.
-		if hdr.Size > maxScanBytes {
-			if err := judgeOverBound(name, hdr.Size, tr, maxScanBytes); err != nil {
+		// The declared size is what the tar reader will yield. A .jsonl file
+		// over the bound is read as a stream, line by line, holding at most the
+		// bound per line; any other over-bound file is refused unread.
+		if hdr.Size > bound {
+			if err := judgeOverBound(name, hdr.Size, tr, bound); err != nil {
 				return Result{}, fmt.Errorf("%s: %w", archive, err)
 			}
 			continue
 		}
-		data, err := io.ReadAll(io.LimitReader(tr, maxScanBytes))
+		data, err := io.ReadAll(io.LimitReader(tr, bound))
 		if err != nil {
 			return Result{}, fmt.Errorf("%s: reading entry %s: %w", archive, name, err)
 		}
