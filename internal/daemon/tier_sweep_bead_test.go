@@ -1036,6 +1036,66 @@ func TestTierSweepBead_MixedTagsQuotesNoFailure(t *testing.T) {
 	}
 }
 
+// A readable unit log is named on its own line after the detail; the acceptance names no path (gt-ilshew).
+func TestTierSweepBeadNamesTheUnitLog(t *testing.T) {
+	t.Parallel()
+	const pkg = "./internal/cmd"
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, tiersweep.LogName("integration", pkg))
+	if err := os.WriteFile(logPath, []byte("--- FAIL: TestOne (0.00s)\n    one_test.go:4: nope\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ts := tierSweepTierResult{Verdict: tierSweepRed, Passed: 9, Failed: 1, FailedNames: []string{pkg}, Log: tierSweepWriteTestLog(t, ""), LogDir: dir}
+	d, _, bd, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
+	d.tierSweepSeams.beads = func(string) tierSweepBeadStore { return bd }
+	d.tierSweepRecordBeads("gastown", "abc1234", map[string]tierSweepTierResult{"integration": ts})
+	if len(bd.created) != 1 || !strings.Contains(bd.created[0].Description, "\nUnit log: "+logPath+"\n") {
+		t.Fatalf("created = %+v, want one bead naming %q", bd.created, logPath)
+	}
+	if strings.Contains(bd.created[0].Acceptance, logPath) {
+		t.Errorf("acceptance names the log path: %s", bd.created[0].Acceptance)
+	}
+}
+
+// An unreadable unit log, or a unit that ran both tagged and untagged, names no unit log (gt-ilshew).
+func TestTierSweepBeadNamesNoUnitLogWhenNoneIsRead(t *testing.T) {
+	t.Parallel()
+	const pkg, body = "./internal/cmd", "--- FAIL: TestOne (0.00s)\n    one_test.go:4: nope\n"
+	cases := map[string]func(t *testing.T, dir string){
+		"missing unit log": func(*testing.T, string) {},
+		// A directory at the log's path opens but fails to read, unlike a missing log.
+		"unreadable unit log": func(t *testing.T, dir string) {
+			if err := os.Mkdir(filepath.Join(dir, tiersweep.LogName("integration", pkg)), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"mixed unit": func(t *testing.T, dir string) {
+			for _, mtier := range []string{"integration", "integration-docker"} {
+				if err := os.WriteFile(filepath.Join(dir, tiersweep.LogName(mtier, pkg)), []byte(body), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+		},
+	}
+	for name, setup := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			setup(t, dir)
+			d, _, bd, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
+			d.tierSweepSeams.beads = func(string) tierSweepBeadStore { return bd }
+			red := map[string]tierSweepTierResult{"integration": {Verdict: tierSweepRed, Passed: 9, Failed: 1, FailedNames: []string{pkg}, Log: tierSweepWriteTestLog(t, ""), LogDir: dir}}
+			d.tierSweepRecordBeads("gastown", "abc1234", red)
+			if len(bd.created) != 1 {
+				t.Fatalf("created = %+v, want one bead", bd.created)
+			}
+			if opts := bd.created[0]; strings.Contains(opts.Description, "Unit log:") || !lintTierSweepBead(opts).Clean() {
+				t.Errorf("bead names a unit log or is unshaped:\n%s", opts.Description)
+			}
+		})
+	}
+}
+
 // The integration stage runs its tagged packages and its untagged docker ones
 // under the one daemon log, and the race tier shares that log too. A bead names
 // only the tests its own tier's run of its own unit failed, so a polecat
