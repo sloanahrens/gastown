@@ -314,23 +314,28 @@ func TestExportBackupDropsALineWithATokenKey(t *testing.T) {
 }
 
 // TestExportBackupMarkerOmitsLineKeys: a marker names the rule class only, so no
-// token-shaped or credential-named key from the line reaches the archive.
+// token-shaped or credential-named key from the line reaches the archive. A token key
+// is found only as text, and a file with no flagged value line passes whole, so the
+// token-key case adds a value line that flags the file; both lines then get a marker.
 func TestExportBackupMarkerOmitsLineKeys(t *testing.T) {
 	t.Parallel()
 	clean := `{"theme":"dark"}` + "\n"
-	for _, c := range []struct{ name, line, class, hide string }{
-		{"token key", `{"` + omittedToken + `":"x"}` + "\n", "value:shape", omittedToken},
-		{"credential json key", `{"api_key":"hunter2"}` + "\n", "json", "api_key"},
-		{"credential yaml key", "api_key: hunter2\n", "yaml", "api_key"},
-		{"credential env name", "API_KEY=hunter2\n", "env", "API_KEY"},
-		{"credential toml key", "api_key = hunter2\n", "toml", "api_key"},
+	for _, c := range []struct{ name, body, want, hide string }{
+		{"token key",
+			`{"` + omittedToken + `":"x"}` + "\n" + `{"note":"` + omittedToken + `"}` + "\n",
+			`{"backup_omitted_line":2,"rules":"value:shape"}` + "\n" + `{"backup_omitted_line":3,"rules":"value:shape"}` + "\n",
+			omittedToken},
+		{"credential json key", `{"api_key":"hunter2"}` + "\n", `{"backup_omitted_line":2,"rules":"json"}` + "\n", "api_key"},
+		{"credential yaml key", "api_key: hunter2\n", `{"backup_omitted_line":2,"rules":"yaml"}` + "\n", "api_key"},
+		{"credential env name", "API_KEY=hunter2\n", `{"backup_omitted_line":2,"rules":"env"}` + "\n", "API_KEY"},
+		{"credential toml key", "api_key = hunter2\n", `{"backup_omitted_line":2,"rules":"toml"}` + "\n", "api_key"},
 	} {
-		town := ledgerTown(t, "settings/ledger.jsonl", clean+c.line+clean)
+		town := ledgerTown(t, "settings/ledger.jsonl", clean+c.body+clean)
 		var stream bytes.Buffer
 		if _, err := Export(&stream, town, omittedManifest(t), ExportOptions{Backup: true}); err != nil {
 			t.Fatalf("%s: Export: %v", c.name, err)
 		}
-		want := clean + `{"backup_omitted_line":2,"rules":"` + c.class + `"}` + "\n" + clean
+		want := clean + c.want + clean
 		if got, ok := archiveFile(t, stream.Bytes(), "settings/ledger.jsonl"); !ok || got != want {
 			t.Errorf("%s: archived ledger.jsonl = %q (present %v), want %q", c.name, got, ok, want)
 		}
