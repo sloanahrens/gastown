@@ -190,6 +190,7 @@ var contractCases = []contractCase{
 	{"update acceptance guard", contractUpdateAcceptanceGuard},
 	{"update status guard", contractUpdateStatusGuard},
 	{"update assignee guard", contractUpdateAssigneeGuard},
+	{"update revision guard", contractUpdateRevisionGuard},
 	{"guarded transfer", contractGuardedTransfer},
 	{"guard and note edges", contractGuardEdges},
 	{"merge request blockers", contractMergeRequestBlockers},
@@ -1467,6 +1468,26 @@ func contractUpdateAssigneeGuard(t *testing.T, s *scope) {
 	err = s.Update(is.ID, beads.UpdateOptions{Title: ptr("stale"), IfAssignee: ptr(bob)})
 	if got := s.mustShow(t, is.ID); !errors.Is(err, beads.ErrGuardNotHeld) || got.Title != "held" || got.Assignee != alice {
 		t.Errorf("stale IfAssignee %s = %v, want beads.ErrGuardNotHeld and the issue unchanged (title %q, assignee %q)", bob, err, got.Title, got.Assignee)
+	}
+}
+
+// contractUpdateRevisionGuard: a write guarded on the revision just read
+// applies and moves the revision; a write guarded on the old revision is
+// refused whole. A store that reports no revision cannot guard, so it skips.
+func contractUpdateRevisionGuard(t *testing.T, s *scope) {
+	is := s.mustCreate(t, beads.CreateOptions{Title: "revision guard", Priority: -1})
+	if is.Revision == nil {
+		t.Skip("store reports no revision, so a write cannot be guarded on one")
+	}
+	read := *is.Revision
+	mustDo(t, "guarded write at the revision read", s.Update(is.ID, beads.UpdateOptions{Title: ptr("first"), IfRevision: ptr(read)}))
+	got := s.mustShow(t, is.ID)
+	if got.Title != "first" || got.Revision == nil || *got.Revision == read {
+		t.Fatalf("after the guarded write: title %q revision %v, want first and a revision other than %d", got.Title, got.Revision, read)
+	}
+	err := s.Update(is.ID, beads.UpdateOptions{Title: ptr("stale"), IfRevision: ptr(read)})
+	if after := s.mustShow(t, is.ID); !errors.Is(err, beads.ErrGuardNotHeld) || after.Title != "first" || after.Revision == nil || *after.Revision != *got.Revision {
+		t.Errorf("stale IfRevision %d = %v, want beads.ErrGuardNotHeld and the issue unchanged (title %q, revision %v)", read, err, after.Title, after.Revision)
 	}
 }
 

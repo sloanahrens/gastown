@@ -148,32 +148,6 @@ func TestDetachMoleculeWithAuditSendsNoGuardWithoutUsableRevision(t *testing.T) 
 	}
 }
 
-// TestFakeRevisionGuard: the fake's revision is never 0, changes on every
-// Update, and a stale IfRevision writes nothing with ErrGuardNotHeld.
-func TestFakeRevisionGuard(t *testing.T) {
-	t.Parallel()
-	f := beadsfake.New()
-	is, err := f.Create(beads.CreateOptions{Title: "rev"})
-	if err != nil || is.Revision == nil || *is.Revision == 0 {
-		t.Fatalf("Create = %+v, %v; want a non-zero revision", is, err)
-	}
-	first := *is.Revision
-	title := "first edit"
-	if err := f.Update(is.ID, beads.UpdateOptions{Title: &title, IfRevision: &first}); err != nil {
-		t.Fatalf("fresh guard: %v", err)
-	}
-	after, err := f.Show(is.ID)
-	if err != nil || after.Revision == nil || *after.Revision == first || *after.Revision == 0 {
-		t.Fatalf("Show = %+v, %v; want a changed non-zero revision", after, err)
-	}
-	stale := "stale edit"
-	err = f.Update(is.ID, beads.UpdateOptions{Title: &stale, IfRevision: &first})
-	got, showErr := f.Show(is.ID)
-	if !errors.Is(err, beads.ErrGuardNotHeld) || showErr != nil || got.Title != title || *got.Revision != *after.Revision {
-		t.Errorf("stale guard = %v, show %v, title %q rev %d; want ErrGuardNotHeld and no write", err, showErr, got.Title, *got.Revision)
-	}
-}
-
 // TestRevisionGuardArgvAndDecode: Show decodes a revision past float64 exactly,
 // RevisionGuard nil-hides 0, and Update sends --if-revision=<n> only when guarded.
 func TestRevisionGuardArgvAndDecode(t *testing.T) {
