@@ -237,6 +237,33 @@ func TestDiffNameOnlyNoRenames(t *testing.T) {
 	s.noUnscripted(t)
 }
 
+// DiffNamesKept asks git for --diff-filter=d, which drops the paths the range
+// deletes (gt-21ztyu). A failed diff is an error, not an empty list.
+func TestDiffNamesKept(t *testing.T) {
+	t.Parallel()
+	s := newScripted(map[string]reply{
+		"diff --name-only --no-renames --diff-filter=d main...feature": ok("internal/cmd/x.go\nREADME.md\n"),
+	})
+	got, err := newTestGit(t, s).DiffNamesKept("main", "feature")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"internal/cmd/x.go", "README.md"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("DiffNamesKept = %q, want %q", got, want)
+	}
+	s.noUnscripted(t)
+}
+
+func TestDiffNamesKeptFailureIsAnError(t *testing.T) {
+	t.Parallel()
+	s := newScripted(map[string]reply{
+		"diff --name-only --no-renames --diff-filter=d main...feature": fail(128, "fatal: bad revision\n"),
+	})
+	if got, err := newTestGit(t, s).DiffNamesKept("main", "feature"); err == nil || got != nil {
+		t.Fatalf("DiffNamesKept = %q, %v; want the diff failure and no paths", got, err)
+	}
+}
+
 // A coverage/ directory holding a committed report and no source file is not
 // an artifact directory: HEAD tracks the report, so the polecat's edit to it
 // is work, while generated output written beside it is still reset (gt-42qp3).

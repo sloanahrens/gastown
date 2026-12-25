@@ -93,7 +93,7 @@ type fakeDoneSeatGit struct {
 	// worktreeCalls counts AddedLinesSince, which the file-mode check must not call.
 	worktreeCalls int
 	worktree      int
-	// changed and changedErr are DiffNameOnly's result; files is each path's bytes at HEAD (absent is deleted); readErr fails every read.
+	// changed and changedErr are DiffNamesKept's result; files is each path's bytes at HEAD (a listed path absent from files reads as ErrNotAtRef); readErr fails every read.
 	changed    []string
 	changedErr error
 	files      map[string][]byte
@@ -174,7 +174,7 @@ func (f *fakeDoneSeatGit) CheckUncommittedWork() (*git.UncommittedWorkStatus, er
 	return f.work, f.workErr
 }
 
-func (f *fakeDoneSeatGit) DiffNameOnly(string, string) ([]string, error) {
+func (f *fakeDoneSeatGit) DiffNamesKept(string, string) ([]string, error) {
 	return f.changed, f.changedErr
 }
 func (f *fakeDoneSeatGit) ShowFileBytesAtRev(_ string, path string) ([]byte, error) {
@@ -1048,13 +1048,25 @@ func TestFileModeDoneRefusesAGoFileThatDoesNotParse(t *testing.T) {
 	}
 }
 
-// TestFileModeDoneSubmitsGoFilesThatParse: a parsing or deleted Go file, and a non-Go or testdata/vendor file holding unparsable text, are submitted once.
+// TestFileModeDoneRefusesAChangedGoFileItCannotRead: a listed Go file whose read answers ErrNotAtRef is refused, naming the file, unpushed.
+func TestFileModeDoneRefusesAChangedGoFileItCannotRead(t *testing.T) {
+	t.Parallel()
+	g := goFileSeatGit([]string{"internal/cmd/x.go"}, nil)
+	root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+	handled, err := runDoneFileMode(worktree, ExitCompleted, &g, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0).UTC())
+	_, statErr := os.Stat(filepath.Join(root, outbox.Dir, outbox.ResultFile))
+	if !handled || err == nil || !strings.Contains(err.Error(), "internal/cmd/x.go") || g.pushes != 0 || !os.IsNotExist(statErr) {
+		t.Errorf("runDoneFileMode = (handled %v, err %v, pushes %d, result.json %v), want a refusal naming internal/cmd/x.go, unpushed", handled, err, g.pushes, statErr)
+	}
+}
+
+// TestFileModeDoneSubmitsGoFilesThatParse: a parsing Go file, and a non-Go or testdata/vendor file holding unparsable text, are submitted once.
 func TestFileModeDoneSubmitsGoFilesThatParse(t *testing.T) {
 	t.Parallel()
 	bad := []byte("package cmd\n\nfunc broken( {\n")
 	for name, g := range map[string]fakeDoneSeatGit{
-		"a parsing Go file and a deleted Go file": goFileSeatGit([]string{"internal/cmd/x.go", "internal/cmd/gone.go"}, map[string][]byte{"internal/cmd/x.go": []byte("package cmd\n\nvar x = 1\n")}),
-		"a non-Go, testdata or vendor file":       goFileSeatGit([]string{"notes.txt", "internal/cmd/testdata/bad.go", "vendor/x/bad.go"}, map[string][]byte{"notes.txt": bad, "internal/cmd/testdata/bad.go": bad, "vendor/x/bad.go": bad}),
+		"a parsing Go file":                 goFileSeatGit([]string{"internal/cmd/x.go"}, map[string][]byte{"internal/cmd/x.go": []byte("package cmd\n\nvar x = 1\n")}),
+		"a non-Go, testdata or vendor file": goFileSeatGit([]string{"notes.txt", "internal/cmd/testdata/bad.go", "vendor/x/bad.go"}, map[string][]byte{"notes.txt": bad, "internal/cmd/testdata/bad.go": bad, "vendor/x/bad.go": bad}),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
