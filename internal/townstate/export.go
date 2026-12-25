@@ -165,6 +165,12 @@ type ExportOptions struct {
 	// holds for one line; zero keeps maxFlaggedBytes. A longer line is left out
 	// with a marker in its place.
 	JSONLLineBound int
+	// JSONLScanBound is the size over which a backup .jsonl file is filtered
+	// through a spill file in SpillDir instead of memory; zero keeps maxFlaggedBytes.
+	JSONLScanBound int64
+	// SpillDir is the directory for that spill; empty keeps today's in-memory
+	// path, where an over-bound .jsonl file is omitted as over the bound.
+	SpillDir string
 	// RollbackSettings adds the town's settings/config.json and each registered
 	// rig's <rig>/settings/config.json after the rows, so a replay carries the
 	// settings the pod edited after the cut-over. It also leaves the cut-over
@@ -374,6 +380,13 @@ func (w *exportWalk) file(p, name string, info fs.FileInfo) error {
 	}
 	size := info.Size()
 	if w.opts.Backup {
+		scanBound := w.opts.JSONLScanBound
+		if scanBound == 0 {
+			scanBound = maxFlaggedBytes
+		}
+		if w.opts.SpillDir != "" && strings.HasSuffix(name, ".jsonl") && size > scanBound {
+			return w.spilledJSONL(f, name, info)
+		}
 		// The file is read once and the bytes judged are the bytes written: a
 		// second open could return other bytes than the check saw, so a credential
 		// could pass between the two. Only a Pass writes it: a flagged file is
@@ -429,6 +442,50 @@ func (w *exportWalk) file(p, name string, info fs.FileInfo) error {
 	}
 	if err := f.Close(); err != nil {
 		return fmt.Errorf("closing %s after the copy: %w", name, err)
+	}
+	w.sum.Files++
+	w.sum.Bytes += hdr.Size
+	w.written[name] = info
+	return nil
+}
+
+// spilledJSONL writes a backup .jsonl file over the scan bound through a spill
+// file, so it is judged line by line without being held in memory. f is read once
+// up to its stat size, so every archived byte was judged; cleanup runs on every
+// path after a successful spill, and each error is named and joined.
+func (w *exportWalk) spilledJSONL(f io.ReadCloser, name string, info fs.FileInfo) (err error) {
+	bound := w.opts.JSONLLineBound
+	if bound == 0 {
+		bound = maxFlaggedBytes
+	}
+	sp, err := w.opts.ops.spillJSONL(w.opts.SpillDir, io.LimitReader(f, info.Size()), bound)
+	if err != nil {
+		return errors.Join(fmt.Errorf("spilling %s for the archive: %w", name, err), f.Close())
+	}
+	defer func() {
+		if cerr := sp.cleanup(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("cleaning up the spill for %s: %w", name, cerr))
+		}
+	}()
+	if cerr := f.Close(); cerr != nil {
+		return fmt.Errorf("closing %s after spilling: %w", name, cerr)
+	}
+	if sp.left > 0 && sp.left == sp.total {
+		w.sum.Skipped[SkipSecret]++
+		w.sum.Omitted = append(w.sum.Omitted, name)
+		w.sum.OmittedWhy[name] = strings.Join(sp.rules, ", ")
+		return nil
+	}
+	hdr := &tar.Header{Name: name, Mode: int64(info.Mode().Perm()), Size: sp.size, ModTime: info.ModTime(), Typeflag: tar.TypeReg}
+	if err := w.tw.WriteHeader(hdr); err != nil {
+		return fmt.Errorf("writing the archive header for %s: %w", name, err)
+	}
+	if _, err := io.CopyN(w.tw, sp.body, hdr.Size); err != nil {
+		return fmt.Errorf("copying %s into the archive: %w", name, err)
+	}
+	if sp.left > 0 {
+		w.sum.Omitted = append(w.sum.Omitted, name)
+		w.sum.OmittedWhy[name] = fmt.Sprintf("%s; %d of %d lines left out", strings.Join(sp.rules, ", "), sp.left, sp.total)
 	}
 	w.sum.Files++
 	w.sum.Bytes += hdr.Size

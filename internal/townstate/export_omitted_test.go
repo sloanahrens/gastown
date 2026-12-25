@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"errors"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -475,5 +476,176 @@ func TestExportBackupOmittedWhyNamesTheRule(t *testing.T) {
 				t.Errorf("OmittedWhy[%s] = %q (listed %v), want %q", c.rel, why, listed, c.want)
 			}
 		})
+	}
+}
+
+// TestExportBackupSpillsAnOverBoundJSONL: a backup .jsonl over JSONLScanBound with
+// SpillDir is filtered through the spill file and read once: flagged lines get a
+// marker and the file is listed with the rules and count, a file with no line left
+// out is archived and not listed, every line left out is omitted with no header, an
+// empty file is written empty, and a last line cut by the stat bound gets a marker.
+func TestExportBackupSpillsAnOverBoundJSONL(t *testing.T) {
+	t.Parallel()
+	clean1, clean2 := `{"theme":"dark"}`+"\n", `{"theme":"light"}`+"\n"
+	token := `{"note":"` + omittedToken + `"}` + "\n"
+	long := jsonlPrefix(160)
+	for _, c := range []struct {
+		name, content, read string
+		empty, archived     bool
+		want, why           string
+	}{
+		{"some lines left out", clean1 + token + clean2, "", false, true, clean1 + `{"backup_omitted_line":2,"rules":"value:shape"}` + "\n" + clean2, "value:shape; 1 of 3 lines left out"},
+		{"no line left out", clean1 + clean2, "", false, true, clean1 + clean2, ""},
+		{"every line left out", token + token, "", false, false, "", "value:shape"},
+		{"empty file", clean1, "", true, true, "", ""},
+		{"last line cut by the bound", clean1 + `{"pad":"aaaa`, clean1 + long + clean2, false, true, clean1 + `{"backup_omitted_line":2,"rules":"not a JSON line"}` + "\n", "not a JSON line; 1 of 2 lines left out"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			dir, opens := t.TempDir(), 0
+			realOpen := osOps().open
+			over := func(o *townOps) {
+				o.open = func(p string) (io.ReadCloser, error) {
+					if !strings.HasSuffix(filepath.ToSlash(p), "ledger.jsonl") {
+						return realOpen(p)
+					}
+					opens++
+					if c.empty || c.read != "" {
+						return io.NopCloser(strings.NewReader(c.read)), nil
+					}
+					return realOpen(p)
+				}
+			}
+			var stream bytes.Buffer
+			sum, err := Export(&stream, ledgerTown(t, "settings/ledger.jsonl", c.content), omittedManifest(t), ExportOptions{Backup: true, JSONLScanBound: 16, SpillDir: dir, ops: opsWith(over)})
+			if err != nil {
+				t.Fatalf("Export: %v", err)
+			}
+			got, ok := archiveFile(t, stream.Bytes(), "settings/ledger.jsonl")
+			listed := slices.Contains(sum.Omitted, "settings/ledger.jsonl")
+			wantSkipped := 0
+			if !c.archived {
+				wantSkipped = 1
+			}
+			if opens != 1 || ok != c.archived || got != c.want || listed != (c.why != "") || sum.OmittedWhy["settings/ledger.jsonl"] != c.why || sum.Skipped[SkipSecret] != wantSkipped {
+				t.Errorf("opens %d, archive %q (present %v), Omitted %v, why %q, SkipSecret %d; want once, %q (present %v), listed %v with %q, %d", opens, got, ok, sum.Omitted, sum.OmittedWhy["settings/ledger.jsonl"], sum.Skipped[SkipSecret], c.want, c.archived, c.why != "", c.why, wantSkipped)
+			}
+		})
+	}
+}
+
+// TestExportBackupSpilledJSONLErrors: every failure of a spilled .jsonl backup —
+// open, spill, source close, header write, body copy and cleanup — returns its
+// error naming the file, joined with an earlier one, and leaves SpillDir empty.
+func TestExportBackupSpilledJSONLErrors(t *testing.T) {
+	t.Parallel()
+	content := `{"theme":"dark"}` + "\n" + `{"theme":"light"}` + "\n"
+	errOpen, errSpill := errors.New("open failed"), errors.New("spill failed")
+	errClose, errWrite, errCleanup := errors.New("close failed"), errors.New("write failed"), errors.New("cleanup failed")
+	cleanupClose := func(o *townOps) { o.createTemp = spillOps(nil, nil, nil, errCleanup).createTemp }
+	for _, c := range []struct {
+		name  string
+		ops   func(*townOps)
+		w     io.Writer
+		wants []error
+	}{
+		{"open fails", func(o *townOps) {
+			real := o.open
+			o.open = func(p string) (io.ReadCloser, error) {
+				if strings.HasSuffix(filepath.ToSlash(p), "ledger.jsonl") {
+					return nil, errOpen
+				}
+				return real(p)
+			}
+		}, io.Discard, []error{errOpen}},
+		{"spill fails and close is joined", func(o *townOps) {
+			real := o.open
+			o.open = func(p string) (io.ReadCloser, error) {
+				if filepath.Base(p) == "ledger.jsonl" {
+					return closeFailer{strings.NewReader(content)}, nil
+				}
+				return real(p)
+			}
+			o.createTemp = func(string) (spillFile, error) { return nil, errSpill }
+		}, io.Discard, []error{errSpill, errClose}},
+		{"source close fails", func(o *townOps) {
+			real := o.open
+			o.open = func(p string) (io.ReadCloser, error) {
+				if filepath.Base(p) == "ledger.jsonl" {
+					return closeFailer{strings.NewReader(content)}, nil
+				}
+				return real(p)
+			}
+		}, io.Discard, []error{errClose}},
+		{"header write fails and cleanup is joined", cleanupClose, &failAfterWriter{n: 512}, []error{errWrite, errCleanup}},
+		{"body copy fails", func(*townOps) {}, &failAfterWriter{n: 1024}, []error{errWrite}},
+		{"cleanup fails", cleanupClose, io.Discard, []error{errCleanup}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			_, err := Export(c.w, ledgerTown(t, "settings/ledger.jsonl", content), omittedManifest(t), ExportOptions{Backup: true, JSONLScanBound: 16, SpillDir: dir, ops: opsWith(c.ops)})
+			if err == nil || !strings.Contains(err.Error(), "settings/ledger.jsonl") {
+				t.Fatalf("Export error = %v, want it to name settings/ledger.jsonl", err)
+			}
+			for _, want := range c.wants {
+				if !errors.Is(err, want) && !strings.Contains(err.Error(), want.Error()) {
+					t.Errorf("Export error = %v, want it to be %v", err, want)
+				}
+			}
+			if entries, rerr := os.ReadDir(dir); rerr != nil || len(entries) != 0 {
+				t.Errorf("SpillDir entries = %v, error %v; want empty", entries, rerr)
+			}
+		})
+	}
+}
+
+// TestExportBackupDoesNotSpillAFileAtTheBoundOrNotJSONL: with SpillDir set, a
+// .json file over JSONLScanBound and a .jsonl file exactly at it take the
+// in-memory path and are archived whole.
+func TestExportBackupDoesNotSpillAFileAtTheBoundOrNotJSONL(t *testing.T) {
+	t.Parallel()
+	clean := `{"theme":"dark"}` + "\n"
+	pretty := "{\n\t\"theme\": \"dark\"\n}\n"
+	for _, c := range []struct{ rel, content string }{
+		{"settings/ledger.json", pretty},
+		{"settings/ledger.jsonl", clean},
+	} {
+		t.Run(c.rel, func(t *testing.T) {
+			t.Parallel()
+			ops := opsWith(func(o *townOps) {
+				o.createTemp = func(string) (spillFile, error) {
+					t.Error("createTemp was called for a file the spill does not take")
+					return nil, errors.New("must not spill")
+				}
+			})
+			var stream bytes.Buffer
+			sum, err := Export(&stream, ledgerTown(t, c.rel, c.content), omittedManifest(t), ExportOptions{Backup: true, JSONLScanBound: int64(len(clean)), SpillDir: t.TempDir(), ops: ops})
+			if err != nil {
+				t.Fatalf("Export: %v", err)
+			}
+			if got, ok := archiveFile(t, stream.Bytes(), c.rel); !ok || got != c.content || len(sum.Omitted) != 0 {
+				t.Errorf("%s archived %q (present %v), Omitted %v; want the whole file", c.rel, got, ok, sum.Omitted)
+			}
+		})
+	}
+}
+
+// TestExportBackupOmitsAnOverBoundJSONLWithNoSpillDir: with no SpillDir an
+// over-bound .jsonl file is omitted as over the bound, as today.
+func TestExportBackupOmitsAnOverBoundJSONLWithNoSpillDir(t *testing.T) {
+	t.Parallel()
+	over := func(o *townOps) {
+		real := osOps().open
+		o.open = func(p string) (io.ReadCloser, error) {
+			if filepath.Base(p) == "ledger.jsonl" {
+				return io.NopCloser(io.LimitReader(zeroReader{}, maxFlaggedBytes+1)), nil
+			}
+			return real(p)
+		}
+	}
+	sum, err := Export(io.Discard, ledgerTown(t, "settings/ledger.jsonl", `{"theme":"dark"}`+"\n"), omittedManifest(t), ExportOptions{Backup: true, JSONLScanBound: 8, ops: opsWith(over)})
+	if err != nil || !slices.Equal(sum.Omitted, []string{"settings/ledger.jsonl"}) || sum.OmittedWhy["settings/ledger.jsonl"] != "over the bound" {
+		t.Fatalf("Export = %v, Omitted = %v, OmittedWhy = %q; want the file omitted over the bound", err, sum.Omitted, sum.OmittedWhy["settings/ledger.jsonl"])
 	}
 }
