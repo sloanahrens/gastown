@@ -375,9 +375,9 @@ type Issue struct {
 }
 
 // RevisionGuard returns Revision for UpdateOptions.IfRevision, or nil when the
-// store reports no revision or 0 (a tracker shim's answer, which it refuses to guard on).
+// store reports none. Any int64 is a revision, 0 included.
 func (i *Issue) RevisionGuard() *int64 {
-	if i == nil || i.Revision == nil || *i.Revision == 0 {
+	if i == nil || i.Revision == nil {
 		return nil
 	}
 	return i.Revision

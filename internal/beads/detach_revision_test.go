@@ -28,12 +28,8 @@ func (c *detachClient) Show(id string) (*beads.Issue, error) {
 	}
 	is, err := c.Client.Show(id)
 	if err == nil {
-		switch c.revMode {
-		case "nil":
+		if c.revMode == "nil" {
 			is.Revision = nil
-		case "zero":
-			zero := int64(0)
-			is.Revision = &zero
 		}
 	}
 	return is, err
@@ -129,27 +125,23 @@ func TestDetachMoleculeWithAuditWriteRefusals(t *testing.T) {
 	}
 }
 
-// TestDetachMoleculeWithAuditSendsNoGuardWithoutUsableRevision: nil or 0 rev sends no guard.
-func TestDetachMoleculeWithAuditSendsNoGuardWithoutUsableRevision(t *testing.T) {
+// TestDetachMoleculeWithAuditSendsNoGuardWithoutRevision: a read with no revision sends no guard.
+func TestDetachMoleculeWithAuditSendsNoGuardWithoutRevision(t *testing.T) {
 	t.Parallel()
-	for _, mode := range []string{"nil", "zero"} {
-		t.Run(mode, func(t *testing.T) {
-			t.Parallel()
-			f := beadsfake.New()
-			id := seededPinned(f)
-			c := &detachClient{Client: f, revMode: mode, update: beads.Client.Update}
-			if _, err := beads.DetachMoleculeWithAudit(c, id, beads.DetachOptions{}); err != nil {
-				t.Fatalf("DetachMoleculeWithAudit: %v", err)
-			}
-			if len(c.updates) != 1 || c.updates[0].IfRevision != nil {
-				t.Errorf("updates = %+v, want one write with nil IfRevision", c.updates)
-			}
-		})
+	f := beadsfake.New()
+	id := seededPinned(f)
+	c := &detachClient{Client: f, revMode: "nil", update: beads.Client.Update}
+	if _, err := beads.DetachMoleculeWithAudit(c, id, beads.DetachOptions{}); err != nil {
+		t.Fatalf("DetachMoleculeWithAudit: %v", err)
+	}
+	if len(c.updates) != 1 || c.updates[0].IfRevision != nil {
+		t.Errorf("updates = %+v, want one write with nil IfRevision", c.updates)
 	}
 }
 
 // TestRevisionGuardArgvAndDecode: Show decodes a revision past float64 exactly,
-// RevisionGuard nil-hides 0, and Update sends --if-revision=<n> only when guarded.
+// RevisionGuard keeps every int64 revision including 0, and Update sends
+// --if-revision=<n> only when guarded.
 func TestRevisionGuardArgvAndDecode(t *testing.T) {
 	t.Parallel()
 	const huge = int64(-6272386023739677187)
@@ -165,15 +157,19 @@ func TestRevisionGuardArgvAndDecode(t *testing.T) {
 	if err != nil || got.Revision == nil || *got.Revision != huge || got.RevisionGuard() == nil || *got.RevisionGuard() != huge {
 		t.Fatalf("Show revision = %+v, %v; want exact %d", got, err, huge)
 	}
-	for _, r := range []*int64{nil, new(int64)} {
-		if (&beads.Issue{Revision: r}).RevisionGuard() != nil {
-			t.Errorf("RevisionGuard(%v) is non-nil, want nil", r)
-		}
+	if (&beads.Issue{Revision: nil}).RevisionGuard() != nil || (*beads.Issue)(nil).RevisionGuard() != nil {
+		t.Error("RevisionGuard without an issue or revision is non-nil, want nil")
 	}
-	if (*beads.Issue)(nil).RevisionGuard() != nil {
-		t.Error("RevisionGuard on a nil issue is non-nil, want nil")
+	if zero := (&beads.Issue{Revision: new(int64)}).RevisionGuard(); zero == nil || *zero != 0 {
+		t.Errorf("RevisionGuard(0) = %v, want a guard on 0", zero)
 	}
 	status := "open"
+	if err := b.Update("gt-r", beads.UpdateOptions{Status: &status, IfRevision: (&beads.Issue{Revision: new(int64)}).RevisionGuard()}); err != nil {
+		t.Fatalf("Update at revision 0: %v", err)
+	}
+	if !slices.Contains(argv, "--if-revision=0") {
+		t.Errorf("argv = %q, want --if-revision=0 for revision 0", argv)
+	}
 	if err := b.Update("gt-r", beads.UpdateOptions{Status: &status, IfRevision: got.RevisionGuard()}); err != nil {
 		t.Fatalf("Update: %v", err)
 	}
