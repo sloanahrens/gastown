@@ -548,6 +548,7 @@ func TestExportBackupSpilledJSONLErrors(t *testing.T) {
 		ops   func(*townOps)
 		w     io.Writer
 		wants []error
+		msg   string
 	}{
 		{"open fails", func(o *townOps) {
 			real := o.open
@@ -557,7 +558,7 @@ func TestExportBackupSpilledJSONLErrors(t *testing.T) {
 				}
 				return real(p)
 			}
-		}, io.Discard, []error{errOpen}},
+		}, io.Discard, []error{errOpen}, ""},
 		{"spill fails and close is joined", func(o *townOps) {
 			real := o.open
 			o.open = func(p string) (io.ReadCloser, error) {
@@ -567,7 +568,7 @@ func TestExportBackupSpilledJSONLErrors(t *testing.T) {
 				return real(p)
 			}
 			o.createTemp = func(string) (spillFile, error) { return nil, errSpill }
-		}, io.Discard, []error{errSpill, errClose}},
+		}, io.Discard, []error{errSpill, errClose}, ""},
 		{"source close fails", func(o *townOps) {
 			real := o.open
 			o.open = func(p string) (io.ReadCloser, error) {
@@ -576,10 +577,12 @@ func TestExportBackupSpilledJSONLErrors(t *testing.T) {
 				}
 				return real(p)
 			}
-		}, io.Discard, []error{errClose}},
-		{"header write fails and cleanup is joined", cleanupClose, &failAfterWriter{n: 512}, []error{errWrite, errCleanup}},
-		{"body copy fails", func(*townOps) {}, &failAfterWriter{n: 1024}, []error{errWrite}},
-		{"cleanup fails", cleanupClose, io.Discard, []error{errCleanup}},
+		}, io.Discard, []error{errClose}, ""},
+		// The settings/ directory header takes the first 512 bytes, so n 512 fails
+		// the ledger's header write and n 1024 lets both headers through to the body.
+		{"header write fails and cleanup is joined", cleanupClose, &failAfterWriter{n: 512}, []error{errWrite, errCleanup}, "writing the archive header for settings/ledger.jsonl"},
+		{"body copy fails", func(*townOps) {}, &failAfterWriter{n: 1024}, []error{errWrite}, "copying settings/ledger.jsonl into the archive"},
+		{"cleanup fails", cleanupClose, io.Discard, []error{errCleanup}, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -592,6 +595,9 @@ func TestExportBackupSpilledJSONLErrors(t *testing.T) {
 				if !errors.Is(err, want) && !strings.Contains(err.Error(), want.Error()) {
 					t.Errorf("Export error = %v, want it to be %v", err, want)
 				}
+			}
+			if c.msg != "" && !strings.Contains(err.Error(), c.msg) {
+				t.Errorf("Export error = %v, want it to hold %q", err, c.msg)
 			}
 			if entries, rerr := os.ReadDir(dir); rerr != nil || len(entries) != 0 {
 				t.Errorf("SpillDir entries = %v, error %v; want empty", entries, rerr)
