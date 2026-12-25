@@ -33,7 +33,7 @@ func TestNoBeadAccessApplyWritesTheReadyBlockFromASubmittedOutbox(t *testing.T) 
 					"target": "main", "submitted_at": "2026-11-16T18:40:48Z"}}`,
 			wantNote: "READY TO LAND\nBranch: polecat/capable/gt-swfo9e\n" +
 				"Head: 0123456789abcdef0123456789abcdef01234567\nTarget: main\n" +
-				"Worker: capable\nSubmitted: 2026-11-16T18:40:48Z\nGate: not run (sandbox seat: no local gate)",
+				"Worker: capable\nSubmitted: 2026-11-16T18:40:48Z\nGate: sandbox seat: Go parse and format only; presubmit not run",
 		},
 		{
 			// The worker line is the seat's bare name, which the host supplies
@@ -44,7 +44,7 @@ func TestNoBeadAccessApplyWritesTheReadyBlockFromASubmittedOutbox(t *testing.T) 
 				"submission": {"branch": "polecat/capable/gt-swfo9e",
 					"head": "0123456789abcdef", "target": "main"}}`,
 			wantNote: "READY TO LAND\nBranch: polecat/capable/gt-swfo9e\n" +
-				"Head: 0123456789abcdef\nTarget: main\nWorker: capable\nGate: not run (sandbox seat: no local gate)",
+				"Head: 0123456789abcdef\nTarget: main\nWorker: capable\nGate: sandbox seat: Go parse and format only; presubmit not run",
 		},
 	}
 	for _, tt := range tests {
@@ -179,7 +179,7 @@ func TestNoBeadAccessApplyRefusesABadSubmission(t *testing.T) {
 func TestMarkReadyHostRefusal(t *testing.T) {
 	t.Parallel()
 	const hostRefusal = "the host refuses the submission: its revert recheck failed"
-	const wantNote = "READY TO LAND\nBranch: polecat/capable/gt-swfo9e\nHead: 0123456789abcdef\nTarget: main\nWorker: capable\nGate: not run (sandbox seat: no local gate)"
+	const wantNote = "READY TO LAND\nBranch: polecat/capable/gt-swfo9e\nHead: 0123456789abcdef\nTarget: main\nWorker: capable\nGate: sandbox seat: Go parse and format only; presubmit not run"
 	submitted := &Submission{Branch: "polecat/capable/gt-swfo9e", Head: "0123456789abcdef", Target: "main"}
 	tests := []struct {
 		name        string
@@ -235,7 +235,7 @@ func TestNoBeadAccessApplyFailedReadyWriteIsReported(t *testing.T) {
 	}
 	want := []storeCall{
 		{op: "AppendNotes", beadID: testBead, text: "> a note"},
-		{op: "MarkReadyToLand", beadID: testBead, text: "READY TO LAND\nBranch: polecat/capable/gt-swfo9e\nHead: 0123456789abcdef\nTarget: main\nWorker: capable\nGate: not run (sandbox seat: no local gate)"},
+		{op: "MarkReadyToLand", beadID: testBead, text: "READY TO LAND\nBranch: polecat/capable/gt-swfo9e\nHead: 0123456789abcdef\nTarget: main\nWorker: capable\nGate: sandbox seat: Go parse and format only; presubmit not run"},
 	}
 	if !reflect.DeepEqual(store.calls, want) {
 		t.Errorf("Apply() calls = %#v, want %#v", store.calls, want)
@@ -354,7 +354,7 @@ func TestNoBeadAccessApplyRefusesASubmissionTheStoreCannotWrite(t *testing.T) {
 // lost (gt-3tg1va).
 func TestMarkReadyWritesTheSeatGateLine(t *testing.T) {
 	t.Parallel()
-	const wantGate = "not run (sandbox seat: no local gate)"
+	const wantGate = "sandbox seat: Go parse and format only; presubmit not run"
 	store := &fakeStore{}
 	r := Result{Status: StatusDone, Submission: &Submission{
 		Branch: "polecat/capable/gt-swfo9e", Head: "0123456789abcdef", Target: "main",
