@@ -1024,6 +1024,64 @@ func TestNoBeadAccessSeatEndLeavesAMovedOnSeatsOutbox(t *testing.T) {
 	}
 }
 
+// seedRecordlessMovedOnSeat is a seat with no sandbox record whose intent record
+// names movedBead. Its outbox names the landed bead, so an end that reads it applies it.
+func seedRecordlessMovedOnSeat(t *testing.T, movedBead string) (*seatEndFake, *strings.Builder) {
+	t.Helper()
+	f := newSeatEndFake(t)
+	f.seatFields.Branch = ""
+	f.seedAgent()
+	f.retire(intent.DesiredStop)
+	seedRecordWorkBead(t, f.town, movedBead)
+	f.seatDirs()
+	seedSeatBead(t, f, "")
+	writeSeatOutbox(t, f.town, `{"bead_id":"`+endBead+`","status":"done",`+
+		`"escalation":{"text":"HELP: the seat needs a hand\n\nSeverity: high"}}`, "")
+	var logs strings.Builder
+	f.host.d.logger = log.New(&logs, "", 0)
+	return f, &logs
+}
+
+// A seat with no sandbox record whose intent record names another bead works
+// that bead, so the landed bead's end writes nothing from its outbox (gt-2jk2py).
+func TestNoBeadAccessSeatEndLeavesRecordlessMovedOnSeatsOutbox(t *testing.T) {
+	t.Parallel()
+	f, _ := seedRecordlessMovedOnSeat(t, "gt-moved")
+	landed := sandboxSeatLanding{BeadID: endBead, Branch: endBranch, Landed: true}
+	if f.host.endFinishedSandboxSeat(endRig, endPolecat, landed) {
+		t.Fatal("the seat end removed a seat that works another bead than the landed one")
+	}
+	path, err := appliedSeatOutboxPath(f.town, endRig, endPolecat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the end applied the outbox to the landed bead, want it left for the run it belongs to (stat: %v)", err)
+	}
+	escalations, err := beads.ListEscalations(f.agentDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(escalations) != 0 {
+		t.Errorf("the end filed %d escalation beads from another run's outbox, want none", len(escalations))
+	}
+}
+
+// The end of a recordless seat that works another bead says its outbox is left
+// for that run, and never that the outbox is not applied (gt-2jk2py).
+func TestNoBeadAccessSeatEndLogsRecordlessMovedOnOutboxLeft(t *testing.T) {
+	t.Parallel()
+	f, logs := seedRecordlessMovedOnSeat(t, "gt-moved")
+	landed := sandboxSeatLanding{BeadID: endBead, Branch: endBranch, Landed: true}
+	f.host.endFinishedSandboxSeat(endRig, endPolecat, landed)
+	if !strings.Contains(logs.String(), "its outbox is left for that run") {
+		t.Errorf("the end did not say its outbox is left for that run:\n%s", logs.String())
+	}
+	if strings.Contains(logs.String(), "its outbox is not applied") {
+		t.Errorf("the end read another run's outbox as the landed bead's:\n%s", logs.String())
+	}
+}
+
 // An outbox the validator refuses is reported and not applied, and it does not
 // keep the seat: the sandbox holds the same bytes, so a later pass would refuse
 // them the same way, and the copy stays on the host for an operator
