@@ -194,15 +194,33 @@ type createEvent struct {
 }
 
 // createEvents returns the events a create of issue id with p appends, in
-// order: "created" with the title, an updated comment "description" when the
-// description is set, then one label_added per distinct non-empty label. It
-// reads no database; the description is the whole new value, for gt tracker replay.
+// order: "created" with the title, then an updated comment "description",
+// "acceptance_criteria", "issue_type" (not "task" or empty) and "assignee", each
+// only when set, then a dependency_added "parent-child" when a parent is given,
+// then one label_added per distinct non-empty label. It reads no database; each
+// new value is the whole value, for gt tracker replay.
 func createEvents(p api.CreateParams, id string) []createEvent {
 	title := p.Title
 	events := []createEvent{{op: "created", issueID: id, newValue: &title}}
 	if p.Description != "" {
 		desc, field := p.Description, "description"
 		events = append(events, createEvent{op: "updated", issueID: id, newValue: &desc, comment: &field})
+	}
+	if p.Acceptance != "" {
+		acc, field := p.Acceptance, "acceptance_criteria"
+		events = append(events, createEvent{op: "updated", issueID: id, newValue: &acc, comment: &field})
+	}
+	if p.Type != "" && p.Type != "task" {
+		typ, field := p.Type, "issue_type"
+		events = append(events, createEvent{op: "updated", issueID: id, newValue: &typ, comment: &field})
+	}
+	if p.Assignee != "" {
+		assignee, field := p.Assignee, "assignee"
+		events = append(events, createEvent{op: "updated", issueID: id, newValue: &assignee, comment: &field})
+	}
+	if p.Parent != "" {
+		parent, field := p.Parent, "parent-child"
+		events = append(events, createEvent{op: "dependency_added", issueID: id, newValue: &parent, comment: &field})
 	}
 	for _, label := range uniqueStrings(p.Labels) {
 		events = append(events, createEvent{op: "label_added", issueID: id, newValue: &label})
