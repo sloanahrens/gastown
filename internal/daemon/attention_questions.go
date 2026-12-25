@@ -127,14 +127,13 @@ func (s *attentionSources) questionCollectors() []attentionCollector {
 	}
 }
 
-// questionNewItems raises question.new for each open question nobody has
-// commented on: a question appeared. It clears with the first comment, the
-// overseer's note or the operator's answer, since from then on the question is
-// being handled.
+// questionNewItems raises question.new for each open question the operator has
+// not replied to. A comment by the filer or any other agent leaves it raised,
+// so the filer's own note never hides the question (gt-50a5c0).
 func questionNewItems(snap *questionSnapshot, _ time.Time) []attention.Item {
 	var out []attention.Item
 	for _, q := range snap.questions {
-		if len(q.comments) > 0 {
+		if question.OperatorReplied(q.issue, q.comments, time.Time{}, false) {
 			continue
 		}
 		out = append(out, questionItem(attention.KindQuestionNew, "new", q.issue, attention.SeverityHigh,

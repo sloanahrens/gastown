@@ -1643,7 +1643,8 @@ the operator's answer. The attention queue, `gt questions` and the dashboard all
 call `question.Answered`. The attention queue raises three rules for it (flags in
 `ruleFlags`):
 
-- `question.new` wakes once for a question nobody has commented on.
+- `question.new` wakes once for a question the operator has not replied to; a
+  comment by the filer or another agent does not clear it.
 - `question.answered` wakes for an open question the operator has answered, and
   again every 20 minutes until the overseer comments.
 - `question.stale` is info for a question open over 24 hours, repeated every 6
