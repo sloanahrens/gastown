@@ -1,12 +1,5 @@
 // Package resourcesampler samples the host's CPU and memory into the schema v1
 // rows the town's metrics read (gt-bojte).
-//
-// This is the host half of scripts/resource-sampler.py in Go: one tick reads the
-// process list, turns each process's accumulated CPU time into percent of one
-// core since the previous tick, and appends one row per component to
-// <metrics>/resources/<UTC date>.jsonl. The docker, kubectl and bead-peak
-// sources, the daemon patrol and the script's deletion are later beads
-// (gt-qqwey).
 package resourcesampler
 
 import (

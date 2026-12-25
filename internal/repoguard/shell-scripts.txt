@@ -29,4 +29,3 @@ scripts/deep-review_test.sh	port: gt-dti348
 scripts/gate-vs-load_test.sh	port: gt-dti348
 scripts/lint-lock-wait.sh	glue: Makefile target
 scripts/refresh-bd-command-tree.sh	glue: Makefile target
-scripts/resource-sampler_test.sh	port: gt-dti348
