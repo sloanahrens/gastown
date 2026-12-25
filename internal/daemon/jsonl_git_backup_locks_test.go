@@ -42,10 +42,10 @@ func emptyProcTable(t *testing.T) string {
 	return dir
 }
 
-// ranOn reports whether the cycle moved past the lock check into
+// assertRanOn checks whether the cycle moved past the lock check into
 // ensureGitRepoInitialized: the retained config.lock stops its git config
 // write, or the cycle goes on to export.
-func ranOn(t *testing.T, logText string) {
+func assertRanOn(t *testing.T, logText string) {
 	t.Helper()
 	if !strings.Contains(logText, "cannot initialize git repo") && !strings.Contains(logText, "exported 2/2 database(s)") {
 		t.Errorf("cycle stopped at the lock check instead of running on: %q", logText)
@@ -152,7 +152,7 @@ func TestJSONLBackupClearsAbandonedGitLocks(t *testing.T) {
 		if !strings.Contains(buf.String(), "fail:") {
 			t.Errorf("log missing fail result: %q", buf.String())
 		}
-		ranOn(t, buf.String())
+		assertRanOn(t, buf.String())
 	})
 	t.Run("keeps old locks when the process table cannot be listed", func(t *testing.T) {
 		t.Parallel()
@@ -162,7 +162,8 @@ func TestJSONLBackupClearsAbandonedGitLocks(t *testing.T) {
 		for _, p := range paths {
 			plantLock(t, p, 2*gitIndexLockGracePeriod)
 		}
-		d.procDir = filepath.Join(t.TempDir(), "absent")
+		procDir := filepath.Join(t.TempDir(), "absent")
+		d.procDir = procDir
 		var buf strings.Builder
 		d.logger = log.New(&buf, "", 0)
 		d.syncJsonlGitBackup()
@@ -174,6 +175,19 @@ func TestJSONLBackupClearsAbandonedGitLocks(t *testing.T) {
 		if !strings.Contains(buf.String(), "unknown:") {
 			t.Errorf("log missing unknown result: %q", buf.String())
 		}
-		ranOn(t, buf.String())
+		if !strings.Contains(buf.String(), procDir) {
+			t.Errorf("log missing unlistable table path %s: %q", procDir, buf.String())
+		}
+		assertRanOn(t, buf.String())
+	})
+	t.Run("resolveProcDir defaults an empty directory to proc and keeps another path", func(t *testing.T) {
+		t.Parallel()
+		if got := resolveProcDir(""); got != "/proc" {
+			t.Errorf("resolveProcDir(\"\") = %q, want /proc", got)
+		}
+		dir := filepath.Join(t.TempDir(), "proc")
+		if got := resolveProcDir(dir); got != dir {
+			t.Errorf("resolveProcDir(%q) = %q, want it unchanged", dir, got)
+		}
 	})
 }
