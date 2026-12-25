@@ -81,7 +81,7 @@ type RunPickup struct {
 // long before its age crosses the red threshold.
 const waitRunPage = 50
 
-// deployHoldWindow is how long a running deploy-group run may hide the runs
+// deployHoldWindow is how long an in-flight deploy-group run may hide the runs
 // queued behind it; at or over it they age from creation.
 const deployHoldWindow = 30 * time.Minute
 
@@ -104,11 +104,15 @@ func deployGroupWorkflow(workflowID string) bool {
 	return slices.Contains(deployGroupWorkflows, path.Base(workflowID))
 }
 
-// freshDeployRun reports whether a deploy-group run is running that started
-// under deployHoldWindow ago; an unreadable start cannot show one is.
+// inFlightRunStatuses are the statuses a started run carries while it holds the
+// deploy group: a run between two of its jobs reads waiting or blocked.
+var inFlightRunStatuses = []string{RunStatusRunning, RunStatusWaiting, RunStatusBlocked}
+
+// freshDeployRun reports whether a deploy-group run is in flight that started
+// under deployHoldWindow ago; a run with no start time cannot show one is.
 func freshDeployRun(runs []ActionRun, now time.Time) bool {
 	for _, run := range runs {
-		if run.Status != RunStatusRunning || !deployGroupWorkflow(run.WorkflowID) {
+		if !slices.Contains(inFlightRunStatuses, run.Status) || !deployGroupWorkflow(run.WorkflowID) {
 			continue
 		}
 		started, err := time.Parse(time.RFC3339, run.Started)
@@ -191,10 +195,11 @@ func (c *Client) finishedDeployStop(ctx context.Context, owner, repo string) (ti
 // start time: a run a runner has started is not in the queue, whatever its
 // status says. A deploy-group run (deploy.yml, staging.yml, teardown.yml,
 // up.yml, health.yml — the workflows sharing the deploy-<repo> concurrency
-// group) queued behind a deploy-group run that is running and started under
-// 30 minutes ago is not counted as waiting: it is taking its turn in that
-// group. A running run 30 minutes or older hides nothing, so runs behind a
-// hung one age from creation. A queued deploy-group run ages from the newest
+// group) queued behind a deploy-group run that is in flight (running, waiting
+// or blocked) and started under 30 minutes ago is not counted as waiting: it
+// is taking its turn in that group. A run with no start time, or one started
+// 30 minutes or older, hides nothing, so runs behind a hung one age from
+// creation. A queued deploy-group run ages from the newest
 // stop of a finished deploy-group run when that is later (the group last freed).
 func (c *Client) WaitingRun(ctx context.Context, owner, repo string) (RunPickup, error) {
 	list, err := c.ListRuns(ctx, owner, repo, RunFilter{
@@ -223,7 +228,9 @@ func (c *Client) WaitingRun(ctx context.Context, owner, repo string) (RunPickup,
 		if len(running.Runs) >= holdRunPage {
 			return RunPickup{}, fmt.Errorf("%d runs in flight fill the page", len(running.Runs))
 		}
-		hideDeploy = freshDeployRun(running.Runs, healthNow(ctx))
+		// A started run between two jobs reads waiting or blocked and is on
+		// the first list; the runs in flight are on the second.
+		hideDeploy = freshDeployRun(slices.Concat(list.Runs, running.Runs), healthNow(ctx))
 		if !hideDeploy {
 			deployStop, err = c.finishedDeployStop(ctx, owner, repo)
 			if err != nil {
