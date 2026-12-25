@@ -569,9 +569,9 @@ func TestFirstSeenInReportsALogItCannotRead(t *testing.T) {
 	}
 }
 
-// A log past its bound drops the older half of its records, so the next
-// rewrite is about half a bound of appends away.
-func TestSubmissionRecorderDropsTheOlderHalfOfALogPastItsBound(t *testing.T) {
+// In-process, a log past its bound drops its older half and keeps the record
+// just appended.
+func TestSubmissionRecorderKeepsTheRecordJustAppendedInProcess(t *testing.T) {
 	t.Parallel()
 	rec, path := newRecorder(t, &fakeSubmissionGit{})
 	rec.bound = 1

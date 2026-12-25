@@ -27,8 +27,8 @@ func TestReadRecentSubmissionRecordsReadsOnlyTheNewest(t *testing.T) {
 	}
 }
 
-// Trim drops the oldest half of the log's lines and copies every other line
-// byte for byte, including a line that does not parse.
+// Trim drops the oldest half of the log's lines and copies the rest byte for
+// byte, including a line that does not parse.
 func TestTrimSubmissionRecordsKeepsTheNewerHalfByteForByte(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), SubmissionsSeenFile)
@@ -100,7 +100,7 @@ func TestTrimSubmissionRecordsCopiesALineOverTheScannerLimit(t *testing.T) {
 	if err := battery.Append(path, SubmissionRecord{Bead: "gt-short", Head: "h"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := battery.Append(path, SubmissionRecord{Bead: "gt-long", Head: "h", Numstat: strings.Repeat("x", 2<<20)}); err != nil {
+	if err := battery.Append(path, SubmissionRecord{Bead: "gt-long", Head: "h", Numstat: strings.Repeat("x", 70<<10)}); err != nil {
 		t.Fatal(err)
 	}
 	before, err := os.ReadFile(path)

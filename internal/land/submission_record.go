@@ -103,13 +103,16 @@ func ReadRecentSubmissionRecords(path string, n int) ([]SubmissionRecord, error)
 }
 
 // TrimSubmissionRecords drops the oldest half of the log's lines at path, and
-// returns how many it dropped. A kept line is copied byte for byte, and a line
-// that does not parse is kept, so the record shape never changes.
+// returns how many it dropped. A kept line is copied byte for byte, so the
+// record shape never changes. A line is kept or dropped by its place alone,
+// whether or not it parses.
 //
-// The trim makes its choice under the lock Append takes, from the lines it
-// reads there, so a concurrent append or trim cannot make it drop a line it
-// did not choose. The newest line is never dropped: the record the caller just
-// appended stays.
+// The trim reads, chooses and rewrites under the lock Append takes, and keeps
+// the newer half of the lines it reads there. The lock is not held from the
+// caller's own append, so the guarantee is this: in-process, the record just
+// appended is in the kept half. Across processes it is kept unless more
+// records than that half are appended between the append and the trim; the
+// kept half is thousands of records and the gap is milliseconds.
 //
 // The log is rewritten in place, under the lock Append takes. Every reader and
 // writer locks the log's own inode, so the lock excludes all of them only while
