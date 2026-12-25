@@ -2005,7 +2005,6 @@ func RigChecks() []Check {
 		NewBeadsConfigValidCheck(),
 		NewBeadsRedirectCheck(),
 		NewTestutilSymlinkCheck(),
-		NewHarnessDriftCheck(),
 		NewEditorialRequiredCheck(),
 	}
 }

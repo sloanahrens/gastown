@@ -131,10 +131,12 @@ func TestDoctorRegistersEditorialChecksWithRig(t *testing.T) {
 	t.Parallel()
 	d := newDoctorForCommand("testrig")
 	want := map[string]bool{
-		"harness-drift":      false,
 		"editorial-required": false,
 	}
 	for _, check := range d.Checks() {
+		if check.Name() == "harness-drift" {
+			t.Errorf("harness-drift must not be registered: no manifest writer remains")
+		}
 		if _, ok := want[check.Name()]; ok {
 			want[check.Name()] = true
 		}
