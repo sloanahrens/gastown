@@ -170,7 +170,7 @@ func Default(dirs DirNames) *Manifest {
 		{Path: ".runtime/polecat-image.lock.flock", Owner: OwnerDaemon, Why: "the flock internal/polecatimage/lock.go takes beside the polecat-image lock directory so two image runs cannot claim it"},
 		{Path: ".runtime/polecat-image.published", Owner: OwnerDaemon, Why: "the publish record internal/polecatimage/program.go writes and reads, so a push that did not finish is retried"},
 		{Path: ".runtime/rigs", Owner: OwnerDaemon, Why: "the per-rig ready-to-land stamp internal/land/readystamp.go TouchReadyStamp writes and the dock stamp internal/rig/dockstamp.go writes"},
-		{Path: ".runtime/sandbox-seat-ends", Owner: OwnerDaemon, Why: "the pending sandbox seat ends internal/daemon/sandbox_seat_end_pending.go writes"},
+		{Path: ".runtime/sandbox-seat-ends", Owner: OwnerDaemon, Why: "empty directories left by the removed pending seat-end store"},
 		{Path: ".runtime/sbx-k8s", Owner: OwnerDaemon, Private: true, Why: "the gt-sbx kind cluster's kubeconfig and manifests, written by deploy/k8s/kind/common.sh and read by internal/diskmaint/kubectl.go and internal/cmd/maint.go; the kubeconfig must keep its mode through a copy"},
 		{Path: ".runtime/scheduler-dispatch.lock", Owner: OwnerDaemon, Why: "the dispatch lock internal/schedulerrun/schedulerrun.go takes"},
 		{Path: ".runtime/signing", Owner: OwnerDaemon, Private: true, Why: "the keychain, its 0600 password file and the identity gt-installer signs with (internal/installer/sign.go ResolveSigning), which internal/binaryinstall/sign.go reads; the password file must keep its mode through a copy"},

@@ -3218,12 +3218,6 @@ var heartbeatSteps = []heartbeatStep{
 	// E-stop holds.
 	{name: "sandbox-request", lifecycle: true, outside: true, run: (*Daemon).sandboxRequestStep},
 
-	// Offer every recorded pending sandbox seat end to the seat end again, so
-	// a seat whose record an earlier pass left goes once its facts allow it or
-	// its one-hour window has closed (gt-381oj). Non-lifecycle: it removes
-	// leftovers, and an E-stopped town still wants them gone.
-	{name: "sandbox-seat-ends", outside: true, run: (*Daemon).retryPendingSandboxSeatEnds},
-
 	// Dispatch scheduled work (capacity-controlled polecat dispatch).
 	// Runs internal/schedulerrun in process; package cmd installs the deps.
 	// Pressure-gated: polecats are the primary resource consumers.

@@ -17,7 +17,7 @@ func TestHeartbeatOutsideSteps(t *testing.T) {
 	}
 	t.Run("the marked set", func(t *testing.T) {
 		t.Parallel()
-		if got := strings.Join(marked, ","); got != "sandbox-request,sandbox-seat-ends,unhandled-escalations,red-hold-push" {
+		if got := strings.Join(marked, ","); got != "sandbox-request,unhandled-escalations,red-hold-push" {
 			t.Errorf("%s: marked outside = %s", t.Name(), got)
 		}
 	})
@@ -31,5 +31,17 @@ func TestHeartbeatOutsideSteps(t *testing.T) {
 				t.Errorf("%s: steps ran as %s, want %s", t.Name(), got, strings.Join(want, ","))
 			}
 		})
+	}
+}
+
+// The pending seat-end store and the step that retried it are removed
+// (gt-guq8tj), so no heartbeat step is named sandbox-seat-ends. This fails on
+// a registration of that step, whatever its flags.
+func TestHeartbeatHasNoSandboxSeatEndsStep(t *testing.T) {
+	t.Parallel()
+	for _, s := range heartbeatSteps {
+		if s.name == "sandbox-seat-ends" {
+			t.Errorf("%s: heartbeat step %q is still registered, but the store it retried is removed", t.Name(), s.name)
+		}
 	}
 }
