@@ -229,8 +229,12 @@ func parsePluginMD(content []byte, pluginDir string, location Location, rigName 
 		return nil, err
 	}
 
-	// Refuse an escaping binary path here, where the scanner's warning names
-	// the plugin, instead of at the run that would exec it.
+	// Refuse an escaping binary path and a command the daemon cannot run
+	// without a shell here, where the scanner's warning names the plugin,
+	// instead of at the run that would exec it.
+	if err := validateCommand(fm.Name, fm.Execution); err != nil {
+		return nil, err
+	}
 	if fm.Execution != nil && fm.Execution.Binary != "" {
 		if _, err := resolveBinary(pluginDir, fm.Execution.Binary); err != nil {
 			return nil, err
@@ -251,6 +255,26 @@ func parsePluginMD(content []byte, pluginDir string, location Location, rigName 
 	}
 
 	return plugin, nil
+}
+
+// validateCommand refuses an [execution] command that cannot be run directly
+// on the daemon's PATH: a duplicate binary, no program, or a program given as
+// a path. name is the plugin's frontmatter name, so the scanner's warning
+// names the plugin.
+func validateCommand(name string, e *Execution) error {
+	if e == nil || e.Command == nil {
+		return nil
+	}
+	if e.Binary != "" {
+		return fmt.Errorf("plugin %q: [execution] command cannot be combined with binary", name)
+	}
+	if len(e.Command) == 0 || e.Command[0] == "" {
+		return fmt.Errorf("plugin %q: [execution] command has an empty first element", name)
+	}
+	if strings.ContainsAny(e.Command[0], `/\`) {
+		return fmt.Errorf("plugin %q: [execution] command %q must hold no path separator; the program is found on the daemon's PATH", name, e.Command[0])
+	}
+	return nil
 }
 
 // pluginFrontmatter splits a plugin.md into its decoded frontmatter and the

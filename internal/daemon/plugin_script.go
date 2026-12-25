@@ -245,12 +245,13 @@ func (r scriptResult) status() string {
 }
 
 // runsAsScript reports whether the daemon should execute p itself: the
-// plugin declares [execution] type = "script" and ships a run.sh or names a
-// binary. A script-type plugin with neither has nothing to run; the handler
-// logs it as skipped every heartbeat so the mismatch stays visible.
+// plugin declares [execution] type = "script" and ships a run.sh, names a
+// binary, or names a command line. A script-type plugin with none of them has
+// nothing to run; the handler logs it as skipped every heartbeat so the
+// mismatch stays visible.
 func runsAsScript(p *plugin.Plugin) bool {
 	return p != nil && p.Execution != nil && p.Execution.Type == plugin.ExecTypeScript &&
-		(p.HasRunScript || p.Execution.Binary != "")
+		(p.HasRunScript || p.Execution.Binary != "" || len(p.Execution.Command) > 0)
 }
 
 // scriptTimeout returns the plugin's [execution] timeout, or the default
@@ -284,22 +285,30 @@ func daemonScriptEnv(inContainer bool) scriptEnv {
 	}
 }
 
-// pluginProcess builds what a script-type plugin runs: the binary its
-// [execution] block names, with an empty argv and no shell in between, or
-// `bash run.sh`. A plugin that names a binary and still ships run.sh runs the
-// binary; the shim is a stepping stone, not a second entry point.
+// pluginProcess builds what a script-type plugin runs: the command line its
+// [execution] block names, the binary it names with an empty argv, or
+// `bash run.sh`, with no shell in between and cwd the plugin directory. A
+// plugin that names a command or binary and still ships run.sh runs that
+// instead; the shim is a stepping stone, not a second entry point.
 func pluginProcess(ctx context.Context, p *plugin.Plugin) (*exec.Cmd, error) {
-	if p.Execution != nil && p.Execution.Binary != "" {
+	var cmd *exec.Cmd
+	switch {
+	case p.Execution != nil && len(p.Execution.Command) > 0:
+		cmd = exec.CommandContext(ctx, p.Execution.Command[0], p.Execution.Command[1:]...) //nolint:gosec // G204: argv from [execution] command; the program is found on PATH, never a path
+	case p.Execution != nil && p.Execution.Binary != "":
 		bin, err := p.BinaryPath()
 		if err != nil {
 			return nil, err
 		}
-		return exec.CommandContext(ctx, bin), nil //nolint:gosec // G204: the argv is empty; BinaryPath refused a path that leaves the plugin directory
+		cmd = exec.CommandContext(ctx, bin) //nolint:gosec // G204: the argv is empty; BinaryPath refused a path that leaves the plugin directory
+	default:
+		cmd = exec.CommandContext(ctx, "bash", "run.sh") //nolint:gosec // G204: fixed argv, plugin dir from the scanner
 	}
-	return exec.CommandContext(ctx, "bash", "run.sh"), nil //nolint:gosec // G204: fixed argv, plugin dir from the scanner
+	cmd.Dir = p.Path
+	return cmd, nil
 }
 
-// runPluginScript executes the plugin's entry point — the binary its
+// runPluginScript executes the plugin's entry point — the command or binary its
 // [execution] block names, else <p.Path>/run.sh — with cwd = the plugin
 // directory and a process group of its own, so a timeout kills the whole tree
 // rather than the `bash` wrapper alone (gt-6t43 is the orphan this avoids).
@@ -320,7 +329,6 @@ func runPluginScript(ctx context.Context, run cmdRunFunc, env scriptEnv, p *plug
 	if err != nil {
 		return scriptResult{duration: time.Since(start), err: err}
 	}
-	cmd.Dir = p.Path
 	cmd.Env = append(childEnv,
 		"GT_ROOT="+townRoot,
 		"GT_TOWN_ROOT="+townRoot,
@@ -531,11 +539,14 @@ func pluginFailureAlertKey(name string) string {
 	return "plugin:" + name + ":failed"
 }
 
-// pluginTarget names the file the runner executed, for escalations: the
-// binary BinaryPath resolved (the per-OS build when one is present), else its
-// run.sh. A binary name BinaryPath refuses is shown as the plugin wrote it,
-// since the failed run never execed a path.
+// pluginTarget names the command or file the runner executed, for escalations:
+// the joined command, the binary BinaryPath resolved (the per-OS build when one
+// is present), else its run.sh. A binary name BinaryPath refuses is shown as
+// the plugin wrote it, since the failed run never execed a path.
 func pluginTarget(p *plugin.Plugin) string {
+	if p.Execution != nil && len(p.Execution.Command) > 0 {
+		return strings.Join(p.Execution.Command, " ")
+	}
 	if p.Execution != nil && p.Execution.Binary != "" {
 		if bin, err := p.BinaryPath(); err == nil {
 			return bin

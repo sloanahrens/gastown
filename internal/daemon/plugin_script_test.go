@@ -63,13 +63,17 @@ func TestRunsAsScript(t *testing.T) {
 	}
 	p.HasRunScript = false
 	if runsAsScript(p) {
-		t.Error("script type without run.sh or binary must not run")
+		t.Error("script type without run.sh, binary or command must not run")
 	}
 	p.Execution.Binary = "bin/work"
 	if !runsAsScript(p) {
 		t.Error("script plugin naming a binary must run without run.sh")
 	}
 	p.Execution.Binary = ""
+	p.Execution.Command = []string{"gt", "stale"}
+	if !runsAsScript(p) {
+		t.Error("script plugin naming a command must run without run.sh")
+	}
 	p.HasRunScript = true
 	p.Execution.Type = plugin.ExecTypeAgent
 	if runsAsScript(p) {
@@ -81,6 +85,67 @@ func TestRunsAsScript(t *testing.T) {
 	}
 	if runsAsScript(nil) {
 		t.Error("nil plugin")
+	}
+}
+
+// A plugin.md that names [execution] command and ships no run.sh runs as a
+// script: pluginProcess builds the argv directly with no shell and the plugin
+// directory as its working directory, and prefers the command to a run.sh the
+// plugin also ships. The test asserts the built exec.Cmd and starts no process.
+func TestPluginCommandProcess(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name          string
+		shipRunScript bool
+	}{
+		{"command and no run.sh", false},
+		{"command preferred to run.sh", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			dir := filepath.Join(town, "plugins", "cmd-plugin")
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			md := "+++\nname = \"cmd-plugin\"\n[execution]\ntype = \"script\"\ncommand = [\"gt\", \"stale\", \"state/stale.json\"]\n+++\n"
+			if err := os.WriteFile(filepath.Join(dir, "plugin.md"), []byte(md), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if tc.shipRunScript {
+				if err := os.WriteFile(filepath.Join(dir, "run.sh"), []byte("exit 0\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			plugins, err := plugin.NewScanner(town, nil).DiscoverAll()
+			if err != nil {
+				t.Fatalf("DiscoverAll: %v", err)
+			}
+			if len(plugins) != 1 {
+				t.Fatalf("discovered %d plugins, want 1", len(plugins))
+			}
+			p := plugins[0]
+			if p.HasRunScript != tc.shipRunScript {
+				t.Fatalf("HasRunScript = %v, want %v", p.HasRunScript, tc.shipRunScript)
+			}
+			if !runsAsScript(p) {
+				t.Fatal("a plugin.md naming a command must run as a script")
+			}
+			cmd, err := pluginProcess(context.Background(), p)
+			if err != nil {
+				t.Fatalf("pluginProcess: %v", err)
+			}
+			wantArgs := []string{"gt", "stale", "state/stale.json"}
+			if !slices.Equal(cmd.Args, wantArgs) {
+				t.Errorf("argv = %q, want %q", cmd.Args, wantArgs)
+			}
+			if cmd.Dir != dir {
+				t.Errorf("Dir = %q, want the plugin directory %q", cmd.Dir, dir)
+			}
+			if got := pluginTarget(p); got != "gt stale state/stale.json" {
+				t.Errorf("pluginTarget() = %q, want the joined command", got)
+			}
+		})
 	}
 }
 

@@ -205,11 +205,21 @@ labels = ["label:value", ...]  # Labels for execution wisps
 digest = true|false            # Include in daily digest
 
 [execution]
-type = "script"           # Daemon runs run.sh; required for auto-run
-timeout = "5m"            # Max execution time
-notify_on_failure = true  # Escalate on failure
-severity = "low"          # Escalation severity if failed
+type = "script"                # Daemon runs the entry point; required for auto-run
+command = ["gt", "stale"]      # Script: argv run with no shell, preferred to run.sh
+binary = "bin/work"            # Script: program inside the plugin directory, in place of run.sh
+timeout = "5m"                 # Max execution time
+notify_on_failure = true       # Escalate on failure
+severity = "low"               # Escalation severity if failed
 ```
+
+A script plugin names its entry point in `[execution]`. `command` is an argv
+list run directly with no shell in the plugin directory, preferred to `run.sh`;
+its first element is a program name found on the daemon's PATH and must not
+hold a path separator, and a relative path among the arguments is read from
+the plugin directory. `binary` names a program file inside the plugin
+directory, run with no arguments, also in place of `run.sh`. `command` and
+`binary` cannot both be set. A plugin with neither runs `bash run.sh`.
 
 ### Gate Types
 
@@ -223,7 +233,7 @@ severity = "low"          # Escalation severity if failed
 
 ### Instructions Section
 
-The markdown body after the frontmatter documents what `run.sh` does and how an operator runs or debugs it by hand. The daemon executes `run.sh`, not the markdown.
+The markdown body after the frontmatter documents what the entry point does and how an operator runs or debugs it by hand. The daemon executes the declared command, binary, or `run.sh`, not the markdown.
 
 Standard sections:
 - **Detection**: Check if action is needed
