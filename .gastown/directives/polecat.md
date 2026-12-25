@@ -29,6 +29,6 @@ case <-time.After(d): //testpolicy:allow no-sleep — a hang guard only
 }
 ```
 - The gate runs your new and changed tests against the code without your change; unless the change touches only tests and docs, at least one must fail there.
-- Run gt done last. It submits without checking your code.
+- Run gt done last. In a sandbox it refuses Go files that do not parse or are not gofmt-formatted, writes the formatted files for you to commit, and runs no lint, build or test: the landing gate does.
 - A rejected bead comes back with the failing lines in its notes. Fix from those lines and the code they name; you cannot reproduce them. Reread your whole diff before gt done. If the lines do not show the cause, gt escalate instead of guessing.
 - A failing test your diff does not touch: gt done --status DEFERRED --finding "<test name and the gate's lines>".
