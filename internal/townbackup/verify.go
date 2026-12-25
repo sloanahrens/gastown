@@ -49,7 +49,7 @@ type Result struct {
 // the backup export leaves a file out by, so an archive the export wrote is
 // one Verify accepts. A .jsonl file over the bound is read as a stream, line
 // by line, holding at most the bound per line: it passes when
-// townstate.CheckJSONL passes it (each line blank or one JSON value with no
+// townstate.CheckJSONL passes it (each line blank or one JSON object with no
 // finding, as the export keeps lines), and there is no judgement of its
 // content as a whole, because it is streamed. Every other file over the bound
 // is refused unread.

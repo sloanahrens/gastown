@@ -168,11 +168,11 @@ func readJSONLLine(br *bufio.Reader, bound int) (line []byte, over bool, err err
 
 // filterJSONLLines filters a .jsonl stream into w one whole line at a time,
 // holding at most bound bytes. A line is kept only when it is blank or one
-// complete JSON value and jsonlLineRules finds nothing; any other line is left
-// out with its rule classes, or "not a JSON line" when there are none, and a
-// line over bound is left out as "over the bound". left and total count lines
-// left out and read; rules are the sorted distinct classes; a read or write
-// error is returned; bound must be positive.
+// complete JSON object and jsonlLineRules finds nothing; a valid non-object
+// line is left out as "not a JSON object", an invalid one as "not a JSON line",
+// a line over bound as "over the bound", and any other left line names its rule
+// classes. left and total count lines left out and read; rules are the sorted
+// distinct classes; a read or write error is returned; bound must be positive.
 func filterJSONLLines(r io.Reader, w io.Writer, bound int) (left, total int, rules []string, err error) {
 	if bound <= 0 {
 		return 0, 0, nil, fmt.Errorf("townstate: jsonl filter bound %d is not positive", bound)
@@ -192,15 +192,20 @@ func filterJSONLLines(r io.Reader, w io.Writer, bound int) (left, total int, rul
 			reason = "over the bound"
 		} else {
 			rs := jsonlLineRules(line)
-			if len(rs) > 0 {
+			switch trimmed := bytes.TrimSpace(line); {
+			case len(rs) > 0:
 				reason = strings.Join(rs, ", ")
-			} else if len(bytes.TrimSpace(line)) == 0 || json.Valid(line) {
+			case len(trimmed) == 0:
+			case !json.Valid(line):
+				reason = "not a JSON line"
+			case trimmed[0] != '{':
+				reason = "not a JSON object"
+			}
+			if reason == "" {
 				if _, err := w.Write(line); err != nil {
 					return left, total, nil, err
 				}
 				continue
-			} else {
-				reason = "not a JSON line"
 			}
 		}
 		left++
@@ -217,8 +222,8 @@ func filterJSONLLines(r io.Reader, w io.Writer, bound int) (left, total int, rul
 // bytes to write, left and total count left out and read, and ok is false to
 // omit the file whole (no drop, no clean line, or a filter error). The kept
 // bytes are not judged again as a whole: a kept line is blank or one complete
-// JSON value whose own judgement found nothing, and each rule of credentials.go
-// that spans lines needs a first line that is not one complete JSON value.
+// JSON object whose own judgement found nothing, and each rule of credentials.go
+// that spans lines needs a first line that is not one complete JSON object.
 func keptJSONLLines(r io.Reader, bound int) (kept []byte, left, total int, ok bool) {
 	var buf bytes.Buffer
 	left, total, _, err := filterJSONLLines(r, &buf, bound)
