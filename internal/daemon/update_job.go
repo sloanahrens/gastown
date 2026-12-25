@@ -647,12 +647,12 @@ func (d *Daemon) updateRollHold(now time.Time, facts UpdateFacts, rig string) st
 	}
 	// No bound on how long the flag may stay held, by choice: a flag stuck held
 	// surfaces through the town's drift red hold (3 hours or 100 landings behind),
-	// and the gc cycle has its own timeouts. A hold past updateMaintenanceBeforeRollBound
+	// and the gc cycle has its own timeouts. A hold past maintenanceFlagAlarmBound
 	// also wakes the overseer (collectUpdateRollHeld).
 	if d.maintenanceGCRunning.Load() {
 		holder := d.maintenanceFlagHolderName()
 		at := d.clk().Now()
-		if held := at.Sub(d.maintenanceFlagHeld.start(at)); held >= updateMaintenanceBeforeRollBound && d.maintenanceFlagHeld.announce() {
+		if held := at.Sub(d.maintenanceFlagHeld.start(at)); held >= maintenanceFlagAlarmBound && d.maintenanceFlagHeld.announce() {
 			d.logger.Printf("update: a roll has been held %s by %s (step %s)", held, holder, d.maintenanceRunningStep())
 		}
 		return "the maintenance flag is held by " + holder + "; not starting a roll"

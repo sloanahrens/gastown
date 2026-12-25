@@ -225,6 +225,7 @@ func TestPodUpdateDoesNotWaitForMaintenance(t *testing.T) {
 	r := newMaintenanceRollRig(t)
 	r.holdCycle = true
 	r.d.triggerUpdate()
+	r.d.triggerUpdate()
 	if len(r.cluster.calls) != 0 {
 		t.Errorf("Jobs created = %q, want none while the maintenance cycle runs", r.cluster.calls)
 	}
@@ -233,6 +234,9 @@ func TestPodUpdateDoesNotWaitForMaintenance(t *testing.T) {
 	}
 	if r.cycles != 1 {
 		t.Errorf("maintenance cycles dispatched = %d, want 1", r.cycles)
+	}
+	if n := strings.Count(r.logs.String(), "update: maintenance before the roll: started"); n != 1 {
+		t.Errorf("wait line logged %d time(s) over two checks, want 1 (the check that started the cycle)", n)
 	}
 }
 

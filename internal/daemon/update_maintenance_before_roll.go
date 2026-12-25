@@ -12,10 +12,12 @@ import (
 	"github.com/steveyegge/gastown/internal/update"
 )
 
-// updateMaintenanceBeforeRollBound is how long the maintenance flag may be held before the long-hold alarm wakes the overseer; the pre-roll step itself does not wait.
-const updateMaintenanceBeforeRollBound = 10 * time.Minute
+// maintenanceFlagAlarmBound is how long the maintenance flag may be held before the
+// long-hold alarm wakes the overseer (collectUpdateRollHeld); the pre-roll step does not wait.
+const maintenanceFlagAlarmBound = 10 * time.Minute
 
-// rollMaintenancePoll is one wait step of the step's loop on the cycle.
+// rollMaintenancePoll is the sleep between polls of update.MaintenanceBeforeRoll's
+// bounded loop, the only caller of Wait; the pre-roll step never sleeps.
 const rollMaintenancePoll = 10 * time.Second
 
 const rollMaintenanceFile = "roll-maintenance.json"
@@ -41,12 +43,14 @@ func (d *Daemon) maintenanceBeforeRoll(ctx context.Context) (update.MaintenanceO
 	d.rollMaintMu.Unlock()
 	out, waiting := update.MaintenanceStep(ctx, &rollMaintenance{d: d}, started)
 	if waiting {
-		d.rollMaintMu.Lock()
-		if d.rollMaintStarted.IsZero() {
+		// Only the check that starts the cycle logs and stamps it; a later check
+		// that finds it still running returns quietly.
+		if !started {
+			d.rollMaintMu.Lock()
 			d.rollMaintStarted = d.clk().Now()
+			d.rollMaintMu.Unlock()
+			d.logger.Printf("update: maintenance before the roll: started; the roll waits for the next check")
 		}
-		d.rollMaintMu.Unlock()
-		d.logger.Printf("update: maintenance before the roll: started; the roll waits for the next check")
 		return out, true
 	}
 	d.rollMaintMu.Lock()
@@ -124,9 +128,8 @@ func (r *rollMaintenance) Start(context.Context) error {
 
 func (r *rollMaintenance) Running() bool { return r.d.maintenanceGCRunning.Load() }
 
-// Wait waits one poll step. The loop that calls it checks the context and the
-// bound before every step, so a canceled context ends the step at its next
-// check; the wait itself only sleeps.
+// Wait sleeps one poll step for update.MaintenanceBeforeRoll's loop. The pre-roll
+// step never calls it, so the heartbeat never sleeps here.
 func (r *rollMaintenance) Wait(context.Context) { r.d.clk().Sleep(rollMaintenancePoll) }
 
 func (r *rollMaintenance) Now() time.Time { return r.d.clk().Now() }

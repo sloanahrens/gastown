@@ -33,7 +33,7 @@ func TestUpdateRollHeldTooLongWakes(t *testing.T) {
 	}
 
 	assert.Empty(t, pass(0), "a hold collected an item before the bound")
-	assert.Empty(t, pass(updateMaintenanceBeforeRollBound-time.Minute), "a hold inside the bound collected an item")
+	assert.Empty(t, pass(maintenanceFlagAlarmBound-time.Minute), "a hold inside the bound collected an item")
 	items := pass(time.Minute)
 	require.Len(t, items, 1)
 	assert.Equal(t, "update-roll-held:maintenance", items[0].Key)
@@ -61,7 +61,7 @@ func TestUpdateRollHeldClears(t *testing.T) {
 	}
 
 	r.d.triggerUpdate()
-	r.clock.Advance(updateMaintenanceBeforeRollBound)
+	r.clock.Advance(maintenanceFlagAlarmBound)
 	r.d.triggerUpdate()
 	require.Len(t, collect(), 1)
 
@@ -72,7 +72,7 @@ func TestUpdateRollHeldClears(t *testing.T) {
 
 	r.d.maintenanceGCRunning.Store(true)
 	r.d.triggerUpdate()
-	r.clock.Advance(updateMaintenanceBeforeRollBound - time.Minute)
+	r.clock.Advance(maintenanceFlagAlarmBound - time.Minute)
 	r.d.triggerUpdate()
 	assert.Empty(t, collect(), "a later hold counted from the first hold's start")
 	r.clock.Advance(time.Minute)

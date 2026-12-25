@@ -1118,7 +1118,7 @@ const updateMaintenanceItemMaxAge = 24 * time.Hour
 const updateMaintenanceFutureSlack = time.Minute
 
 // collectUpdateRollHeld raises the item while an update roll has seen the
-// maintenance flag held for updateMaintenanceBeforeRollBound or longer. It reads
+// maintenance flag held for maintenanceFlagAlarmBound or longer. It reads
 // memory only; a free flag clears the recorded hold (gt-b3v1zz).
 func (s *attentionSources) collectUpdateRollHeld(context.Context) ([]attention.Item, error) {
 	if s.d == nil {
@@ -1130,7 +1130,7 @@ func (s *attentionSources) collectUpdateRollHeld(context.Context) ([]attention.I
 	}
 	now := s.d.clk().Now()
 	since := s.d.maintenanceFlagHeld.heldSince()
-	if since.IsZero() || now.Sub(since) < updateMaintenanceBeforeRollBound {
+	if since.IsZero() || now.Sub(since) < maintenanceFlagAlarmBound {
 		return nil, nil
 	}
 	return []attention.Item{attention.UpdateRollHeldItem(s.d.maintenanceFlagHolderName(), s.d.maintenanceRunningStep(), now.Sub(since))}, nil
