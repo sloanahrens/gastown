@@ -17,7 +17,6 @@ func TestMain(m *testing.M) {
 var trackedShellTests = []string{
 	".githooks/pre-push_test.sh",
 	"deploy/k8s/kind/kind_test.sh",
-	"scripts/check-install-path_test.sh",
 	"scripts/deep-review_test.sh",
 	"scripts/gate-vs-load_test.sh",
 	"scripts/install-local_test.sh",

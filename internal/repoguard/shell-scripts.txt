@@ -24,7 +24,6 @@ deploy/k8s/kind/up.sh	port: gt-dti348
 deploy/polecat/go-floor.sh	platform: image build step
 docker-entrypoint.sh	platform: container entrypoint
 gt-model-eval/scripts/results-to-discussion.sh	project: gt-model-eval
-scripts/check-install-path_test.sh	port: gt-dti348
 scripts/deep-review.sh	port: gt-dti348
 scripts/deep-review_test.sh	port: gt-dti348
 scripts/gate-vs-load_test.sh	port: gt-dti348
