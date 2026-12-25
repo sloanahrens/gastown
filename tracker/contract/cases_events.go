@@ -43,7 +43,7 @@ func ops(es []api.Event) []string {
 func eventsLifecycle(t *testing.T, s store.Store) {
 	a := mustCreate(t, s, api.CreateParams{Rig: "gt", Title: "a", Labels: []string{"x", "y"}, Actor: "alice"})
 	b := mustCreate(t, s, api.CreateParams{Rig: "gt", Title: "b"})
-	mustUpdate(t, s, a.ID, api.UpdatePatch{Status: str("in_progress"), Title: str("a2"), Description: str("body"), AppendNotes: "a line", AddLabels: []string{"z"}, Actor: "alice"}, api.Guard{})
+	mustUpdate(t, s, a.ID, api.UpdatePatch{Status: str("in_progress"), Title: str("a2"), Description: str("body"), AppendNotes: "a line", AddLabels: []string{"z"}, RemoveLabels: []string{"x"}, Actor: "alice"}, api.Guard{})
 	if err := s.AddComment(ctx(), a.ID, "bob", "hi"); err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func eventsLifecycle(t *testing.T, s store.Store) {
 	mustUpdate(t, s, a.ID, api.UpdatePatch{Status: str("open"), Actor: "dave"}, api.Guard{})
 
 	got := eventsFor(t, s, a.ID)
-	want := []string{"created", "label_added", "label_added", "updated", "updated", "updated", "status_changed", "label_added", "commented", "dependency_added", "dependency_removed", "closed", "reopened"}
+	want := []string{"created", "label_added", "label_added", "updated", "updated", "updated", "status_changed", "label_removed", "label_added", "commented", "dependency_added", "dependency_removed", "closed", "reopened"}
 	if !slices.Equal(ops(got), want) {
 		t.Fatalf("ops = %v\nwant  %v", ops(got), want)
 	}
@@ -101,6 +101,18 @@ func eventsLifecycle(t *testing.T, s store.Store) {
 	if e := updateFor("notes"); e.NewValue == nil || *e.NewValue != "a line" {
 		t.Errorf("updated/notes = %+v, want the line the store appended", e)
 	}
+	// A label event carries its label in new_value, the field a rollback replay
+	// reads for both kinds (gt tracker replay, gt-akiu0s).
+	labelEvent := func(op, label string) {
+		for _, e := range got {
+			if e.Op == op && e.NewValue != nil && *e.NewValue == label {
+				return
+			}
+		}
+		t.Errorf("no %s event with new_value %q", op, label)
+	}
+	labelEvent("label_removed", "x")
+	labelEvent("label_added", "z")
 	if e := byOp("reopened"); e.Actor != "dave" {
 		t.Errorf("reopened actor = %q, want dave", e.Actor)
 	}
