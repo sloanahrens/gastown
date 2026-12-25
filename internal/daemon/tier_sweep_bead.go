@@ -525,6 +525,8 @@ type tierSweepUnitRed struct {
 	Failures []tierSweepFailure
 	// LogRead is whether one of the unit's own logs could be read.
 	LogRead bool
+	// LogPaths are the unit's own logs that could be read, each named in the bead (gt-ilshew).
+	LogPaths []string
 	// Mixed is whether the unit ran both tagged and untagged in this tier. No one
 	// command re-runs both, so none of its failures is reported as one run's.
 	Mixed bool
@@ -570,6 +572,7 @@ func tierSweepReadUnitRed(ts tierSweepTierResult, tier, unit string) tierSweepUn
 		if path := tierSweepUnitLogPath(ts.LogDir, mtier, unit); path != "" {
 			if log, err := tierSweepReadLog(path); err == nil {
 				red.LogRead = true
+				red.LogPaths = append(red.LogPaths, path)
 				findings = tierSweepSlowcheckFindings(log)
 				logFailures = tierSweepLogFailures(log)
 				red.Reports = tierSweepFirstReports(red.Reports, tierSweepLogReports(log))
@@ -962,6 +965,10 @@ func tierSweepBeadShape(tier, unit, sha string, ts tierSweepTierResult, tmpl spe
 		parts = append(parts, "## "+name+"\n\n"+body)
 	}
 	detail := tierSweepBeadIntro + tierSweepRedDetail(tier, sha, ts)
+	// Each unit log read is named on the line after the detail (gt-ilshew).
+	for _, path := range red.LogPaths {
+		detail += "\nUnit log: " + path
+	}
 	// The failing tests and the findings follow the one-line detail, so a polecat
 	// that cannot read the host's unit log still has the names it must re-run and
 	// learns what tripped the cap (gt-1comao, gt-j6vlz).
