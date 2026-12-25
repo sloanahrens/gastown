@@ -378,12 +378,12 @@ func (w *exportWalk) file(p, name string, info fs.FileInfo) error {
 		// that grew or shrank meanwhile is still consistent.
 		data, res, why := checkedContent(f, info.Size())
 		_ = f.Close()
-		// A flagged .jsonl keeps its clean lines: it is written, and listed with the
-		// lines left out, when the kept lines pass together. Any other flagged file
-		// is omitted whole.
+		// A flagged .jsonl keeps its clean lines and is listed with those left out
+		// when they pass together. Any other flagged file is omitted whole, and so
+		// is a file over the bound or gzip, keeping the export's choices (gt-uxh1mi).
 		var partial string
-		if res.IsFail() && strings.HasSuffix(name, ".jsonl") {
-			if kept, left, total, ok := keptJSONLLines(data); ok {
+		if res.IsFail() && strings.HasSuffix(name, ".jsonl") && len(data) <= maxFlaggedBytes && !bytes.HasPrefix(data, gzipMagic) {
+			if kept, left, total, ok := keptJSONLLines(bytes.NewReader(data), maxFlaggedBytes); ok {
 				data, partial = kept, fmt.Sprintf("; %d of %d lines left out", left, total)
 			}
 		}
