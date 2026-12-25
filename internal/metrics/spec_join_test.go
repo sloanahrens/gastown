@@ -23,6 +23,10 @@ func TestSpecNumbers(t *testing.T) {
 		ok       bool
 	}{
 		{"a full shaped text", shaped, 90, 3, true, true},
+		{"one added line in one file", "Change: at most 1 added line in 1 file.", 1, 1, false, true},
+		{"many added lines in one file", "Change: at most 80 added lines in 1 file.", 80, 1, false, true},
+		{"a singular line after a count over 1", "Change: at most 2 added line in 2 files.", 0, 0, false, false},
+		{"a singular file after a count over 1", "Change: at most 2 added lines in 2 file.", 0, 0, false, false},
 		{"no Change line", "## Size\nOne worker.\n## Gate\ngo test -run 'SpecNumbers'\n", 0, 0, false, false},
 		{"a Gate with no -run", "## Size\nChange: at most 5 added lines in 1 files.\n## Gate\ngo test ./internal/x\n", 5, 1, false, true},
 		{"a Gate with -run 'X|Y'", "## Size\nChange: at most 5 added lines in 1 files.\n## Gate\ngo test -run 'X|Y' -count=1\n", 5, 1, true, true},

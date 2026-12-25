@@ -25,6 +25,8 @@ func TestRunawayBeadParsesTheChangeBudget(t *testing.T) {
 		{"the words in capitals", "CHANGE: AT MOST 80 ADDED LINES IN 2 FILES.", ChangeBudget{Lines: 80, Files: 2}},
 		{"the words in mixed case", "change: At Most 80 Added Lines In 2 Files", ChangeBudget{Lines: 80, Files: 2}},
 		{"one line and one file", "Change: at most 1 added lines in 1 files.", ChangeBudget{Lines: 1, Files: 1}},
+		{"one added line in one file", "Change: at most 1 added line in 1 file.", ChangeBudget{Lines: 1, Files: 1}},
+		{"many added lines in one file", "Change: at most 80 added lines in 1 file.", ChangeBudget{Lines: 80, Files: 1}},
 		{"padded with spaces", "   Change:   at most 80 added lines   in 2 files.   ", ChangeBudget{Lines: 80, Files: 2}},
 		{
 			"among the Size prose",
@@ -99,6 +101,7 @@ func TestRunawayBeadMalformedChangeLineRefuses(t *testing.T) {
 		"Change: at most 0 added lines in 2 files.",
 		"Change: at most 80 added lines in 0 files.",
 		"Change: at most 80 added lines in 2 file.",
+		"Change: at most 80 added line in 2 files.",
 		"Change: at most -5 added lines in 2 files.",
 		"Change: at most 80 added lines in 2 files, and no more.",
 		"Change: at most 99999999999999999999 added lines.",

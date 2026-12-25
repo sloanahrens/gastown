@@ -22,8 +22,10 @@ const changeBudgetPrefix = "change:"
 // changeBudgetRe is changeBudgetGrammar as a regular expression over one
 // trimmed line without its markdown decoration (budgetLineText).
 // [1-9][0-9]* spells "positive integer", so a stated zero is a line that does
-// not match rather than a budget of no lines.
-var changeBudgetRe = regexp.MustCompile(`(?i)^change:\s+at\s+most\s+([1-9][0-9]*)\s+added\s+lines(?:\s+in\s+([1-9][0-9]*)\s+files)?\.?$`)
+// not match rather than a budget of no lines. The singular words "line" and
+// "file" match only after the count 1; the plural words match after any
+// positive integer.
+var changeBudgetRe = regexp.MustCompile(`(?i)^change:\s+at\s+most\s+(?:(1)\s+added\s+line|([1-9][0-9]*)\s+added\s+lines)(?:\s+in\s+(?:(1)\s+file|([1-9][0-9]*)\s+files))?\.?$`)
 
 // declaredLineLimitRe matches every wording in which a bead declares its
 // added-line limit to the done gate (gt-obyuam, gt-uq5b9u). It is the one
@@ -70,13 +72,13 @@ func ParseChangeBudget(size string) (ChangeBudget, bool, error) {
 		if found {
 			continue
 		}
-		lines, err := strconv.Atoi(m[1])
+		lines, err := strconv.Atoi(m[1] + m[2])
 		if err != nil {
 			return ChangeBudget{}, false, changeBudgetError(line)
 		}
 		budget.Lines = lines
-		if m[2] != "" {
-			files, err := strconv.Atoi(m[2])
+		if digits := m[3] + m[4]; digits != "" {
+			files, err := strconv.Atoi(digits)
 			if err != nil {
 				return ChangeBudget{}, false, changeBudgetError(line)
 			}

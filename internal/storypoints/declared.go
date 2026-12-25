@@ -10,11 +10,12 @@ import (
 
 // declaredChangeRe is the Size section's change budget line, "Change: at
 // most N added lines in M files.", over one line with its markdown decoration
-// removed. N is a positive integer; the files clause is optional. It repeats
+// removed. N is a positive integer; the files clause is optional. The singular
+// words "line" and "file" match only after the count 1. It repeats
 // specdispatch's changeBudgetRe so this reader accepts the lines the done gate
 // reads. When no line starts "Change:", DeclaredLines falls back to
 // specdispatch.DeclaredLineLimits, the wordings spec lint reads.
-var declaredChangeRe = regexp.MustCompile(`(?i)^change:\s+at\s+most\s+([1-9][0-9]*)\s+added\s+lines(?:\s+in\s+[1-9][0-9]*\s+files)?\.?$`)
+var declaredChangeRe = regexp.MustCompile(`(?i)^change:\s+at\s+most\s+(?:(1)\s+added\s+line|([1-9][0-9]*)\s+added\s+lines)(?:\s+in\s+(?:1\s+file|[1-9][0-9]*\s+files))?\.?$`)
 
 // declaredEmphasis removes the characters that mark emphasized text, so
 // **Change:** reads as Change:.
@@ -40,7 +41,7 @@ func DeclaredLines(description string) (lines int, ok bool) {
 		if m == nil {
 			return 0, false
 		}
-		n, err := strconv.Atoi(m[1])
+		n, err := strconv.Atoi(m[1] + m[2])
 		if err != nil {
 			return 0, false
 		}
