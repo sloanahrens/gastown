@@ -3,7 +3,6 @@ package land
 import (
 	"bufio"
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -103,15 +102,20 @@ func ReadRecentSubmissionRecords(path string, n int) ([]SubmissionRecord, error)
 	return recs, nil
 }
 
-// TrimSubmissionRecords drops the records keep rejects from the log at path,
-// and returns how many it dropped. A kept line is copied byte for byte, and a
-// line that does not parse is kept, so the record shape never changes.
+// TrimSubmissionRecords drops the oldest half of the log's lines at path, and
+// returns how many it dropped. A kept line is copied byte for byte, and a line
+// that does not parse is kept, so the record shape never changes.
+//
+// The trim makes its choice under the lock Append takes, from the lines it
+// reads there, so a concurrent append or trim cannot make it drop a line it
+// did not choose. The newest line is never dropped: the record the caller just
+// appended stays.
 //
 // The log is rewritten in place, under the lock Append takes. Every reader and
 // writer locks the log's own inode, so the lock excludes all of them only while
 // the log stays that inode. A rename over the log would leave an Append that
 // had already opened the old inode holding a lock nobody else takes.
-func TrimSubmissionRecords(path string, keep func(SubmissionRecord) bool) (int, error) {
+func TrimSubmissionRecords(path string) (int, error) {
 	// FlockAcquire creates a missing lock file at 0644, and the log is 0600,
 	// so a missing log is left alone before the lock is taken.
 	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
@@ -136,18 +140,12 @@ func TrimSubmissionRecords(path string, keep func(SubmissionRecord) bool) (int, 
 	// never overwrites a line it has not read. Lines have no length cap: a
 	// record over a scanner's limit would stop the trim, and the log could
 	// then never shrink.
-	var kept bytes.Buffer
-	dropped := 0
+	var lines [][]byte
 	r := bufio.NewReader(f)
 	for {
 		line, err := r.ReadBytes('\n')
 		if len(line) > 0 {
-			var rec SubmissionRecord
-			if len(bytes.TrimSpace(line)) > 0 && json.Unmarshal(line, &rec) == nil && !keep(rec) {
-				dropped++
-			} else {
-				kept.Write(line)
-			}
+			lines = append(lines, line)
 		}
 		if errors.Is(err, io.EOF) {
 			break
@@ -156,8 +154,13 @@ func TrimSubmissionRecords(path string, keep func(SubmissionRecord) bool) (int, 
 			return 0, fmt.Errorf("reading %s: %w", path, err)
 		}
 	}
-	if dropped == 0 {
+	drop := len(lines) / 2
+	if drop == 0 {
 		return 0, nil
+	}
+	var kept bytes.Buffer
+	for _, line := range lines[drop:] {
+		kept.Write(line)
 	}
 	if _, err := f.WriteAt(kept.Bytes(), 0); err != nil {
 		return 0, fmt.Errorf("writing the trimmed log: %w", err)
@@ -165,7 +168,7 @@ func TrimSubmissionRecords(path string, keep func(SubmissionRecord) bool) (int, 
 	if err := f.Truncate(int64(kept.Len())); err != nil {
 		return 0, fmt.Errorf("trimming %s: %w", path, err)
 	}
-	return dropped, nil
+	return drop, nil
 }
 
 // SubmissionKey names one submission by its bead and head, so a resubmission at
@@ -204,8 +207,9 @@ type SubmissionRecorder struct {
 	// Warn reports a clone read that failed, so a record written without its
 	// commits is visible in the daemon log. Nil drops the report.
 	Warn func(format string, args ...any)
-	// trim drops records from the log. Nil means TrimSubmissionRecords.
-	trim func(path string, keep func(SubmissionRecord) bool) (int, error)
+	// trim drops the older half of the log's records. Nil means
+	// TrimSubmissionRecords.
+	trim func(path string) (int, error)
 	// bound is the log's size past which an append trims it. Zero means
 	// submissionLogBound.
 	bound int64
@@ -285,7 +289,7 @@ func (r *SubmissionRecorder) Record(w Work) (bool, error) {
 
 // trimOverBound drops the older half of the log's records once the log is over
 // its bound, so the log falls to about half the bound and the next rewrite is
-// about half a bound of appends away. A log it cannot size or read is an error.
+// about half a bound of appends away. A log it cannot size is an error.
 func (r *SubmissionRecorder) trimOverBound() error {
 	bound := submissionLogBound
 	if r.bound != 0 {
@@ -298,22 +302,11 @@ func (r *SubmissionRecorder) trimOverBound() error {
 	if info.Size() <= bound {
 		return nil
 	}
-	recs, err := ReadSubmissionRecords(r.Path)
-	if err != nil {
-		return fmt.Errorf("reading %s: %w", r.Path, err)
-	}
-	// TrimSubmissionRecords calls keep once per parseable record, oldest
-	// first, and ReadSubmissionRecords returns the same parseable records.
-	drop := len(recs) / 2
-	seen := 0
 	trim := TrimSubmissionRecords
 	if r.trim != nil {
 		trim = r.trim
 	}
-	if _, err := trim(r.Path, func(SubmissionRecord) bool {
-		seen++
-		return seen > drop
-	}); err != nil {
+	if _, err := trim(r.Path); err != nil {
 		return fmt.Errorf("trimming the first-sight log: %w", err)
 	}
 	return nil

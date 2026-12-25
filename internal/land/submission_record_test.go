@@ -596,7 +596,7 @@ func TestSubmissionRecorderDropsTheOlderHalfOfALogPastItsBound(t *testing.T) {
 func TestSubmissionRecorderDoesNotTrimALogUnderTheBound(t *testing.T) {
 	t.Parallel()
 	rec, _ := newRecorder(t, &fakeSubmissionGit{})
-	rec.trim = func(string, func(SubmissionRecord) bool) (int, error) {
+	rec.trim = func(string) (int, error) {
 		return 0, errors.New("trimmed under the bound")
 	}
 	if wrote, err := rec.Record(recordWork("gt-a", "h1")); err != nil || !wrote {
@@ -609,7 +609,7 @@ func TestSubmissionRecorderReportsAFailedTrimWithTheRecordOnFile(t *testing.T) {
 	rec, path := newRecorder(t, &fakeSubmissionGit{})
 	rec.bound = 1
 	errFull := errors.New("disk full")
-	rec.trim = func(string, func(SubmissionRecord) bool) (int, error) { return 0, errFull }
+	rec.trim = func(string) (int, error) { return 0, errFull }
 
 	wrote, err := rec.Record(recordWork("gt-a", "h1"))
 	if !wrote || !errors.Is(err, errFull) {
