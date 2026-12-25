@@ -224,6 +224,33 @@ func TestReadEventsExportStateRefusesAnUntrustworthyState(t *testing.T) {
 	}
 }
 
+// TestEventsInProgressStateNeedsFull: a full pass that began and never finished
+// is read back and rebuilds the export from the whole table, never appended to.
+func TestEventsInProgressStateNeedsFull(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	want := eventsExportState{
+		Version:       eventsExportStateVersion,
+		LastCreatedAt: "2026-10-31 10:00:00",
+		Rows:          340000,
+		FullStartedAt: eventsFailureNow,
+	}
+	if err := writeEventsExportState(dir, want); err != nil {
+		t.Fatalf("writeEventsExportState: %v", err)
+	}
+	got, err := readEventsExportState(dir)
+	if err != nil {
+		t.Fatalf("readEventsExportState refused an in-progress state: %v", err)
+	}
+	full, why := eventsExportNeedsFull(dir, got, nil, eventsFailureNow)
+	if !full {
+		t.Fatalf("an in-progress full export was appended to (%s)", why)
+	}
+	if !strings.Contains(why, "340000 rows so far") {
+		t.Errorf("reason = %q, want it to name the 340000 rows so far", why)
+	}
+}
+
 func TestWriteEventsExportStateReportsAFailedWrite(t *testing.T) {
 	t.Parallel()
 	state := eventsExportState{Version: eventsExportStateVersion, FullExportedAt: eventsFailureNow}
