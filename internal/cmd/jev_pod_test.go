@@ -87,16 +87,16 @@ func TestJevRequirePodRefusesOutsideThePodAndNamesThePodCommand(t *testing.T) {
 	t.Parallel()
 
 	t.Run("the message states where the logs live and names the command", func(t *testing.T) {
-		err := runJevPodCase(t, "health", nil)
+		err := runJevPodCase(t, "spend", nil)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "the Jev logs live in the daemon pod")
-		assert.True(t, strings.HasSuffix(err.Error(), jevPodCommandLine+"health"),
+		assert.True(t, strings.HasSuffix(err.Error(), jevPodCommandLine+"spend"),
 			"the refusal = %q, want it to end with the pod command", err)
 	})
 
 	t.Run("the subcommand's flags are the caller's", func(t *testing.T) {
-		assert.True(t, strings.HasSuffix(runJevPodCase(t, "health", []string{"--json"}).Error(),
-			jevPodCommandLine+"health --json"))
+		assert.True(t, strings.HasSuffix(runJevPodCase(t, "spend", []string{"--json"}).Error(),
+			jevPodCommandLine+"spend --json"))
 
 		got := runJevPodCase(t, "dataset", []string{"--battery", scorecard.FixtureBattery,
 			"--question", "needs", "--since", "30d"}).Error()
@@ -120,12 +120,12 @@ func TestJevRequirePodRefusesOutsideThePodAndNamesThePodCommand(t *testing.T) {
 	})
 
 	t.Run("inside the pod the guard passes", func(t *testing.T) {
-		cmd := newJevHealthCmd(townFinder(""), jevHealthFixedNow, os.Stat, inPodEnv())
+		cmd := newJevSpendCmd(jevSpendDeps{findTownRoot: townFinder(""), getenv: inPodEnv()})
 		assert.NoError(t, jevRequirePod(inPodEnv(), cmd))
 	})
 
 	t.Run("an unwired lookup refuses rather than reading a copy", func(t *testing.T) {
-		cmd := newJevHealthCmd(townFinder(""), jevHealthFixedNow, os.Stat, nil)
+		cmd := newJevSpendCmd(jevSpendDeps{findTownRoot: townFinder(""), getenv: nil})
 		err := jevRequirePod(nil, cmd)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "the Jev logs live in the daemon pod")
@@ -418,7 +418,7 @@ func TestJevPodHelpNamesNoHostOrDate(t *testing.T) {
 func TestJevRefusalNamesNoHostOrDate(t *testing.T) {
 	t.Parallel()
 
-	err := runJevPodCase(t, "health", nil)
+	err := runJevPodCase(t, "spend", nil)
 	require.Error(t, err)
 	for _, stale := range []string{"Mac", "cut-over", "2026", "launchd"} {
 		assert.NotContains(t, err.Error(), stale)
