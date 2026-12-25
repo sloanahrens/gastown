@@ -43,10 +43,44 @@ func riskPathWarnings(s Spec) []string {
 	if s.RiskPathsErr != "" {
 		return []string{fmt.Sprintf(riskPathsUnreadText, s.RiskPathsErr)}
 	}
-	if len(s.RiskPaths) < riskPathWarnMin || s.HasLabel(sizeOkLabel) {
+	paths := foldRiskPaths(s.RiskPaths)
+	if len(paths) < riskPathWarnMin || s.HasLabel(sizeOkLabel) {
 		return nil
 	}
-	return []string{fmt.Sprintf(riskPathWarnText, len(s.RiskPaths), strings.Join(s.RiskPaths, ", "))}
+	return []string{fmt.Sprintf(riskPathWarnText, len(paths), strings.Join(paths, ", "))}
+}
+
+// foldRiskPaths returns the places to review among paths, in order. A
+// directory holding another listed path is dropped: that path is the place to
+// review. An x_test.go is dropped when its x.go is listed: reviewing the source
+// covers its test.
+func foldRiskPaths(paths []string) []string {
+	listed := make(map[string]bool, len(paths))
+	for _, p := range paths {
+		listed[p] = true
+	}
+	var out []string
+	for _, p := range paths {
+		if dirHoldsListed(p, paths) {
+			continue
+		}
+		if src, ok := strings.CutSuffix(p, "_test.go"); ok && listed[src+".go"] {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// dirHoldsListed reports whether a path in paths lies under dir. The "/" keeps
+// "internal/land" from holding "internal/landing.go".
+func dirHoldsListed(dir string, paths []string) bool {
+	for _, p := range paths {
+		if strings.HasPrefix(p, dir+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // isPathTokenDelim reports whether r separates one path token from the next in

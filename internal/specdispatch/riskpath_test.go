@@ -57,6 +57,12 @@ func TestLintRiskPathWarnings(t *testing.T) {
 			want:  []string{"3 risk paths named (one risk path per bead): Makefile, internal/daemon/supervisor.go, internal/land/riskpaths.txt"},
 		},
 		{name: "two risk paths do not warn", paths: riskPathsThree[:2]},
+		{name: "a directory, a file under it and that file's test do not warn", paths: []string{"internal/specdispatch", "internal/specdispatch/riskpath.go", "internal/specdispatch/riskpath_test.go"}},
+		{
+			name:  "a directory with nothing under it and a test without its source count toward three",
+			paths: []string{"internal/land", "internal/specdispatch", "internal/specdispatch/riskpath.go", "internal/daemon/lock_test.go", "internal/specdispatch/riskpath_test.go"},
+			want:  []string{"3 risk paths named (one risk path per bead): internal/land, internal/specdispatch/riskpath.go, internal/daemon/lock_test.go"},
+		},
 		{name: "no risk paths do not warn"},
 		{name: "a size-ok bead is not warned", paths: riskPathsThree, labels: []string{"size-ok"}},
 		{name: "a size-ok label in any case is not warned", paths: riskPathsThree, labels: []string{" Size-OK "}},
