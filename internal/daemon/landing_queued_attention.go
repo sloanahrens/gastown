@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/attention"
@@ -14,6 +15,45 @@ type landingQueuedEntry struct {
 	bead   string
 	runner string
 	since  time.Time
+}
+
+// landingQueuedRecord is the set of landings queued now, safe for several
+// landing workers at once; it is in memory only (gt-56w8tv).
+type landingQueuedRecord struct {
+	mu      sync.Mutex
+	entries map[string]landingQueuedEntry
+}
+
+// add records bead waiting for runner since; a bead already recorded keeps
+// its first entry and since, so a repeated add never resets its wait.
+func (r *landingQueuedRecord) add(bead, runner string, since time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.entries[bead]; ok {
+		return
+	}
+	if r.entries == nil {
+		r.entries = make(map[string]landingQueuedEntry)
+	}
+	r.entries[bead] = landingQueuedEntry{bead: bead, runner: runner, since: since}
+}
+
+// remove drops bead once its landing drains; an unknown bead changes nothing.
+func (r *landingQueuedRecord) remove(bead string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.entries, bead)
+}
+
+// items returns the attention items for the queued landings at now.
+func (r *landingQueuedRecord) items(now time.Time) []attention.Item {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entries := make([]landingQueuedEntry, 0, len(r.entries))
+	for _, e := range r.entries {
+		entries = append(entries, e)
+	}
+	return landingQueuedItems(entries, now)
 }
 
 // landingQueuedItems returns one low-severity item per runner in runner name
