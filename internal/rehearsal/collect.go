@@ -8,13 +8,14 @@ import (
 )
 
 // Collect fills rec from the town: Gates and Landings from the rehearsal beads,
-// FailedCalls from the daemon log over [rec.Start, rec.End), then Stranded from
+// FailedCalls from the daemon log over [rec.Start, rec.End), CIWalls from that
+// log over the same window with CIMeasured, then Stranded from
 // the polecat listing of t.Rig, then Load from hostLoad over the same window and
 // SweepRan from the daemon log already read. A step assigns its fields only after
 // every read in it succeeds, so a failure wraps its error, stops Collect, and
-// leaves the fields of later steps unchanged. A failure also appends an
-// intervention naming the step, so Judge fails the record and it cannot pass
-// incomplete.
+// leaves the fields of the failed and later steps unchanged. A failure also
+// appends an intervention naming the step, so Judge fails the record and it cannot
+// pass incomplete.
 func Collect(ctx context.Context, t Town, rec *Record, ids []string, hostLoad io.Reader) error {
 	var gates []Gate
 	var landings []Landing
@@ -39,6 +40,11 @@ func Collect(ctx context.Context, t Town, rec *Record, ids []string, hostLoad io
 		return failStep(rec, "failed calls", fmt.Errorf("collect failed calls: %w", err))
 	}
 	rec.FailedCalls = failed
+	walls, err := CIWalls(bytes.NewReader(log), ids, rec.Start, rec.End)
+	if err != nil {
+		return failStep(rec, "ci walls", fmt.Errorf("collect ci walls: %w", err))
+	}
+	rec.CIWalls, rec.CIMeasured = walls, true
 	listing, err := t.Polecats(ctx)
 	if err != nil {
 		return failStep(rec, "stranded seats", fmt.Errorf("collect stranded seats: %w", err))
