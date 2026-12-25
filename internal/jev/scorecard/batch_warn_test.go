@@ -18,40 +18,6 @@ func warnLines(lines *[]string) func(format string, args ...any) {
 	}
 }
 
-// goneShowBeads answers Show one id at a time and fails any batch that names a
-// bead the store no longer holds with beads.ErrNotFound, as bd fails a show
-// whose line holds a missing id.
-type goneShowBeads struct {
-	issues  map[string]*beads.Issue
-	gone    map[string]bool
-	shows   []string
-	batches [][]string
-}
-
-func (g *goneShowBeads) Show(id string) (*beads.Issue, error) {
-	g.shows = append(g.shows, id)
-	if issue, ok := g.issues[id]; ok {
-		return issue, nil
-	}
-	return nil, fmt.Errorf("%w: %s", beads.ErrNotFound, id)
-}
-
-func (g *goneShowBeads) ShowMultiple(ids []string) (map[string]*beads.Issue, error) {
-	g.batches = append(g.batches, append([]string(nil), ids...))
-	for _, id := range ids {
-		if g.gone[id] {
-			return nil, fmt.Errorf("bd show: %w", beads.ErrNotFound)
-		}
-	}
-	out := map[string]*beads.Issue{}
-	for _, id := range ids {
-		if issue, ok := g.issues[id]; ok {
-			out[id] = issue
-		}
-	}
-	return out, nil
-}
-
 // warnShowErr says the count on one line, with the rig when it is given one,
 // and hands the errors a caller still has to warn about back to it; a count of
 // zero and an error holding no count are the caller's whole.
@@ -106,27 +72,6 @@ func TestWarnShowErr(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// The dispatch adapter says the count once too, and keeps the bead it read.
-func TestDispatchPrefetchSaysGoneBeadsOnce(t *testing.T) {
-	t.Parallel()
-	store := &goneShowBeads{
-		issues: map[string]*beads.Issue{"gt-d1": {ID: "gt-d1"}},
-		gone:   map[string]bool{"gt-d2": true},
-	}
-	a := newDispatchAdapter(t.TempDir(), func() (beadReader, error) { return store, nil })
-	var warnings []string
-	a.warn = warnLines(&warnings)
-
-	a.Prefetch(context.Background(), []Item{{ID: "gt-d1"}, {ID: "gt-d2"}})
-
-	if !reflect.DeepEqual(warnings, []string{"1 beads gone"}) {
-		t.Fatalf("warned %q, want one line %q", warnings, "1 beads gone")
-	}
-	if a.shown["gt-d1"] == nil {
-		t.Errorf("shown = %v, want the bead the store holds", a.shown)
 	}
 }
 

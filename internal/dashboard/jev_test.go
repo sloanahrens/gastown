@@ -858,7 +858,7 @@ func jevSummaryState(now time.Time) map[string]any {
 		"refreshed": now.Add(-5 * time.Hour).UTC().Format(time.RFC3339),
 		"off":       []any{"retired"},
 		"earning": []any{
-			map[string]any{"battery": "finding", "id": "fix_worthy", "labeled": 140, "positives": 70, "base_rate": 0.5, "precision_at_cut": 0.75, "lift": 0.25, "used_by": "the metrics landings table's jev_fits20 column (internal/metrics/tables.go)"},
+			map[string]any{"battery": "finding", "id": "fix_worthy", "labeled": 140, "positives": 70, "base_rate": 0.5, "precision_at_cut": 0.75, "lift": 0.25, "used_by": "a test consumer"},
 		},
 		"watching": []any{
 			map[string]any{"name": "finding.any_duplicate", "labeled": 40, "positives": 4, "negatives": 36},
@@ -1003,7 +1003,7 @@ func TestJevPageShowsHeaderSpendAndEarningTable(t *testing.T) {
 	for _, c := range cells[0] {
 		got = append(got, c.Text)
 	}
-	if want := []string{"finding.fix_worthy", "+25.0%", "140", "the metrics landings table's jev_fits20 column (internal/metrics/tables.go)"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"finding.fix_worthy", "+25.0%", "140", "a test consumer"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("EARNING row = %q, want %q", got, want)
 	}
 
@@ -1155,7 +1155,7 @@ func TestJevPageMarksAnEarningRowWithNoConsumer(t *testing.T) {
 	s := jevSummaryState(now)
 	s["jev_summary"].(map[string]any)["earning"] = []any{
 		map[string]any{"battery": "finding", "id": "fix_worthy", "labeled": 140, "positives": 70, "base_rate": 0.5, "precision_at_cut": 0.75, "lift": 0.25, "used_by": "none"},
-		map[string]any{"battery": "dispatch", "id": "fits_twenty_minutes", "labeled": 80, "positives": 30, "base_rate": 0.4, "precision_at_cut": 0.55, "lift": 0.15, "used_by": "the metrics landings table's jev_fits20 column (internal/metrics/tables.go)"},
+		map[string]any{"battery": "stale", "id": "obsolete", "labeled": 80, "positives": 30, "base_rate": 0.4, "precision_at_cut": 0.55, "lift": 0.15, "used_by": "a test consumer"},
 		map[string]any{"battery": "progress", "id": "looping", "labeled": 50, "positives": 25, "no_lift": "a score question has no base rate to lift over", "used_by": "none"},
 	}
 	dom := newPageDOM(t)
@@ -1169,7 +1169,7 @@ func TestJevPageMarksAnEarningRowWithNoConsumer(t *testing.T) {
 	if used := cells[0][3]; used.Class != "warnc" || used.Text != "none" || used.Title != "no gate or queue reads this question: it needs a consumer" {
 		t.Errorf("the row with no consumer drew its used-by cell as %+v, want the warning colour and the reason", used)
 	}
-	if used := cells[1][3]; used.Class != "" || used.Text != "the metrics landings table's jev_fits20 column (internal/metrics/tables.go)" {
+	if used := cells[1][3]; used.Class != "" || used.Text != "a test consumer" {
 		t.Errorf("the row with a consumer drew its used-by cell as %+v, want it plain", used)
 	}
 	if lift := cells[2][1]; lift.Class != "empty" || lift.Text != "a score question has no base rate to lift over" {
@@ -1586,43 +1586,21 @@ func TestJevScorecardServesTheCountUnderItsOldNameToo(t *testing.T) {
 	}
 }
 
-// The panel names a consumer for each question code reads, whatever verdict the
-// scorecard scores it at, and reads "none" for a question no entry names. Each
-// phrase checked here names the file that reads the answer, so a reader can
-// find it; the polecat reads that file before writing the phrase.
-func TestJevUsedByNamesConsumers(t *testing.T) {
+// The dispatch battery is deleted (gt-o7smjb), so no question has a consumer:
+// an earning question at any verdict reads used by none.
+func TestJevEarningReadsNoConsumer(t *testing.T) {
 	t.Parallel()
 
-	named := []struct{ battery, id string }{
-		{"dispatch", "fits_twenty_minutes"},
-		{"dispatch", "size"},
-	}
-	for _, n := range named {
-		key := n.battery + "." + n.id
-		want, ok := jevUsedBy[key]
-		if !ok {
-			t.Fatalf("%s has no reader in jevUsedBy", key)
-		}
-		for _, verdict := range []string{"earning", "not-yet", "no-signal"} {
-			got := jevEarningOf(n.battery, JevQuestion{ID: n.id, Verdict: verdict})
-			if got.UsedBy != want || got.UsedBy == "none" {
-				t.Errorf("%s at verdict %q reads used by %q, want %q", key, verdict, got.UsedBy, want)
+	for _, verdict := range []string{"earning", "not-yet", "no-signal"} {
+		for _, n := range []struct{ battery, id string }{
+			{"dispatch", "fits_twenty_minutes"},
+			{"dispatch", "size"},
+			{"progress", "looping"},
+		} {
+			key := n.battery + "." + n.id
+			if got := jevEarningOf(n.battery, JevQuestion{ID: n.id, Verdict: verdict}).UsedBy; got != "none" {
+				t.Errorf("%s at verdict %q reads used by %q, want none", key, verdict, got)
 			}
-		}
-	}
-
-	if got := jevEarningOf("dispatch", JevQuestion{ID: "lands_first_try", Verdict: "earning"}).UsedBy; got != "none" {
-		t.Errorf("a question no entry names reads used by %q, want none", got)
-	}
-	if got := jevEarningOf("submission", JevQuestion{ID: "claims_verified", Verdict: "earning"}).UsedBy; got != "none" {
-		t.Errorf("claims_verified was removed from gt done and reads used by %q, want none", got)
-	}
-
-	file := regexp.MustCompile(`internal/[A-Za-z0-9_/]+\.go`)
-	for _, n := range named {
-		key := n.battery + "." + n.id
-		if phrase := jevUsedBy[key]; !file.MatchString(phrase) {
-			t.Errorf("%s names no source file: %q", key, phrase)
 		}
 	}
 }

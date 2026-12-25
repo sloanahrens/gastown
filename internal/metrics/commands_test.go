@@ -54,7 +54,6 @@ func commandExtract(t *testing.T, town, outDir string) ExtractEnv {
 		}},
 		OutDir:   outDir,
 		Today:    commandToday,
-		JevLog:   jevLogFile(t),
 		TownRoot: town,
 	}
 }

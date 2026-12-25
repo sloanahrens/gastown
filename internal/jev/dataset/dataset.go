@@ -344,6 +344,14 @@ func labelText(label bool) string {
 	return "false"
 }
 
+// Outcome column names the dict explains, and the polecat time ran_over_twenty
+// reads as over, in the seconds a landing record carries it.
+const (
+	outcomeRanOverTwenty     = "ran_over_twenty"
+	outcomeNeededSecondRound = "needed_second_round"
+	overTwentySecs           = 20 * 60
+)
+
 // outcomeText spells an outcome the way labelText spells a label. An outcome
 // the item does not carry is an empty cell, never false.
 func outcomeText(outcomes map[scorecard.Outcome]bool, o scorecard.Outcome) string {
@@ -603,12 +611,12 @@ func meaning(column string, question scorecard.QuestionID) string {
 		return "the scorecard rule that set the label"
 	case colLabelSource:
 		return "where the label came from, such as the overseer's review, empty when the adapter names none"
-	case string(scorecard.OutcomeRanOverTwenty):
-		// The threshold is named from the scorecard's own value, so a change to
-		// it changes the dict rather than leaving it stating an old number.
-		secs := scorecard.OverTwentySecs
+	case outcomeRanOverTwenty:
+		// The threshold is named from the export's own value, so a change to it
+		// changes the dict rather than leaving it stating an old number.
+		secs := overTwentySecs
 		return fmt.Sprintf("true when the latest landing's polecat time was over %d minutes (%d seconds), from the landing record; false at that threshold or under; empty when the bead has no landing record, a crew landing, or a time that is a bound or cannot be measured", secs/60, secs)
-	case string(scorecard.OutcomeNeededSecondRound):
+	case outcomeNeededSecondRound:
 		return "true when the bead had an om verdict from attempt 2 or later, so it needed a second round; false when its only verdict was the first attempt; empty when the bead has no verdict"
 	}
 	if name, ok := strings.CutPrefix(column, "ref_"); ok {

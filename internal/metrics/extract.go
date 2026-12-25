@@ -114,10 +114,6 @@ type ExtractEnv struct {
 	// lines it could not parse; nil is land.ReadGateRuns. A test injects it to
 	// drive the gate-run columns from rows it holds, with no town on disk.
 	GateRunReader func(townRoot string) ([]land.GateRun, int, error)
-	// JevLog is the Jev dispatch log the landings' jev columns read, by path.
-	// A missing file leaves those columns empty and is named in the footer; it
-	// must be set, so an unwired log is never read as an absent one.
-	JevLog string
 	// LedgerLoader and ReviewLoader are the loaders the row-count assertion
 	// watches; nil means LoadLedger and LoadReviews. A test injects a loader
 	// that loses a row to drive the assertion.
@@ -161,10 +157,6 @@ func Extract(ctx context.Context, env ExtractEnv) (ExtractResult, error) {
 		return res, errors.New("extract: ExtractEnv.Diffs is unset")
 	case env.RunBd == nil:
 		return res, errors.New("extract: ExtractEnv.RunBd is unset")
-	case env.JevLog == "":
-		// An empty path would read as a missing log, so an unwired one is
-		// refused here rather than passed as a log with no answers.
-		return res, errors.New("extract: ExtractEnv.JevLog is unset")
 	case env.TownRoot == "":
 		// An empty root would read as a town with no gate runs, so an unwired
 		// one is refused here rather than passed as a town that never ran a gate.
@@ -282,15 +274,11 @@ func Extract(ctx context.Context, env ExtractEnv) (ExtractResult, error) {
 		}
 	}
 
-	jev, err := LoadJevFirst(env.JevLog, dropped)
-	if err != nil {
-		return res, err
-	}
 	cuts := env.EraCuts
 	if cuts == (EraCuts{}) {
 		cuts = defaultEraCuts()
 	}
-	landings, err := BuildLandings(ctx, ledger, rework, env.Diffs, beadsByID, usage, overrun, rounds, eras, shaped, stamps, jev, cuts, dropped)
+	landings, err := BuildLandings(ctx, ledger, rework, env.Diffs, beadsByID, usage, overrun, rounds, eras, shaped, stamps, cuts, dropped)
 	if err != nil {
 		return res, err
 	}

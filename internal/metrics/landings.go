@@ -36,12 +36,6 @@ var appendedLandingColumns = []string{
 	"polecat_secs", "polecat_lower_bound", "agent", "seat_class", "sp_actual",
 }
 
-// jevLandingColumns are the Jev dispatch answers a landing carries, from the
-// first line the dispatch log holds for its bead. They are not in
-// appendedLandingColumns: Jev answers before the landing, so they stay
-// predictors and are not explain-only.
-var jevLandingColumns = []string{"jev_fits20", "jev_size"}
-
 // storyPointLandingColumns are the bead's story-point cells as the landing
 // carries them. sp is the estimate (sp:N), sp_rung names the inputs it was made
 // from (sp-rung:<rung>) and sp_minutes is its pre-rounding minutes
@@ -49,7 +43,7 @@ var jevLandingColumns = []string{"jev_fits20", "jev_size"}
 // estimate never labeled keeps them empty. sp_estimated_at is the created time of
 // the bead's latest SP ESTIMATE v1 comment, the time the labels were written; it
 // is read from the comment, and the report compares it with dispatched_at. They
-// come after the Jev columns, append-only.
+// come after the appended columns, append-only.
 var storyPointLandingColumns = []string{"sp", "sp_rung", "sp_minutes", "sp_estimated_at"}
 
 // omLandingColumns are the om round count and the polecat attempts a landing
@@ -66,12 +60,11 @@ var eraLandingColumns = []string{"runtime_era"}
 var polecatWorkLandingColumns = []string{"polecat_work"}
 
 // landingColumns is the header landings.csv is written with: the legacy header
-// then the appended columns, then the Jev columns, then the story-point
-// columns, then the om columns, then the runtime era, then whether the landing
-// is polecat work. Columns are append-only: an existing column keeps its name
-// and its place, so a reader of an older file reads the new one under the same
-// names.
-var landingColumns = slices.Concat(legacyLandingColumns, appendedLandingColumns, jevLandingColumns, storyPointLandingColumns, omLandingColumns, eraLandingColumns, polecatWorkLandingColumns)
+// then the appended columns, then the story-point columns, then the om columns,
+// then the runtime era, then whether the landing is polecat work. Columns are
+// append-only: an existing column keeps its name, so a reader of an older file
+// reads the new one under the same names.
+var landingColumns = slices.Concat(legacyLandingColumns, appendedLandingColumns, storyPointLandingColumns, omLandingColumns, eraLandingColumns, polecatWorkLandingColumns)
 
 // polecatSecsCell is a landing's polecat time in seconds, "" when the ledger
 // line carries none. The writer omits a zero time, so a zero or negative value

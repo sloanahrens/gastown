@@ -39,12 +39,12 @@ func jevSummaryQuestion(id, verdict string, labeled, positives, negatives int) J
 	return JevQuestion{ID: id, Verdict: verdict, Kind: "noul", Labeled: labeled, Positives: positives, Negatives: negatives}
 }
 
-func TestJevSummaryListsEarningQuestionsWithLiftAndConsumer(t *testing.T) {
+func TestJevSummaryListsEarningQuestionsWithLift(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 11, 11, 12, 0, 0, 0, time.UTC)
-	dispatch := jevSummaryQuestion("fits_twenty_minutes", "earning", 60, 20, 40)
-	dispatch.BaseRate, dispatch.PrecisionAtBest = ptrFloat(0.25), ptrFloat(0.6)
+	stale := jevSummaryQuestion("obsolete", "earning", 60, 20, 40)
+	stale.BaseRate, stale.PrecisionAtBest = ptrFloat(0.25), ptrFloat(0.6)
 	landing := jevSummaryQuestion("risk", "earning", 80, 30, 50)
 	landing.BaseRate, landing.PrecisionAtBest = ptrFloat(0.4), ptrFloat(0.55)
 	finding := jevSummaryQuestion("fix_worthy", "earning", 140, 70, 70)
@@ -53,7 +53,7 @@ func TestJevSummaryListsEarningQuestionsWithLiftAndConsumer(t *testing.T) {
 	watching := jevSummaryQuestion("any_duplicate", "not-yet", 40, 4, 36)
 
 	sc := jevSummaryScored(now,
-		JevBattery{Name: "dispatch", Items: 100, Labeled: 60, ScoredAt: &now, Questions: []JevQuestion{dispatch}},
+		JevBattery{Name: "stale", Items: 100, Labeled: 60, ScoredAt: &now, Questions: []JevQuestion{stale}},
 		JevBattery{Name: "landing", Items: 80, Labeled: 80, ScoredAt: &now, Questions: []JevQuestion{landing}},
 		JevBattery{Name: "finding", Items: 140, Labeled: 140, ScoredAt: &now, Questions: []JevQuestion{finding, watching}},
 		JevBattery{Name: "progress", Items: 50, Labeled: 50, ScoredAt: &now, Questions: []JevQuestion{progress}},
@@ -67,16 +67,16 @@ func TestJevSummaryListsEarningQuestionsWithLiftAndConsumer(t *testing.T) {
 	}
 
 	got := s.Earning[0]
-	if got.Battery != "dispatch" || got.ID != "fits_twenty_minutes" || got.Labeled != 60 || got.Positives != 20 {
-		t.Errorf("dispatch row = %+v", got)
+	if got.Battery != "stale" || got.ID != "obsolete" || got.Labeled != 60 || got.Positives != 20 {
+		t.Errorf("stale row = %+v", got)
 	}
-	if !jevSummaryClose(jevSummaryFloat(t, "dispatch base rate", got.BaseRate), 0.25) ||
-		!jevSummaryClose(jevSummaryFloat(t, "dispatch precision at the cut", got.PrecisionAtCut), 0.6) ||
-		!jevSummaryClose(jevSummaryFloat(t, "dispatch lift", got.Lift), 0.35) {
-		t.Errorf("dispatch figures = base %v, precision %v, lift %v; want 0.25, 0.6, 0.35", got.BaseRate, got.PrecisionAtCut, got.Lift)
+	if !jevSummaryClose(jevSummaryFloat(t, "stale base rate", got.BaseRate), 0.25) ||
+		!jevSummaryClose(jevSummaryFloat(t, "stale precision at the cut", got.PrecisionAtCut), 0.6) ||
+		!jevSummaryClose(jevSummaryFloat(t, "stale lift", got.Lift), 0.35) {
+		t.Errorf("stale figures = base %v, precision %v, lift %v; want 0.25, 0.6, 0.35", got.BaseRate, got.PrecisionAtCut, got.Lift)
 	}
-	if got.UsedBy != "the metrics landings table's jev_fits20 column (internal/metrics/tables.go)" {
-		t.Errorf("dispatch used by %q", got.UsedBy)
+	if got.UsedBy != "none" {
+		t.Errorf("stale used by %q, want none", got.UsedBy)
 	}
 	if got.NoLift != "" {
 		t.Errorf("a noul question says it has no lift: %q", got.NoLift)

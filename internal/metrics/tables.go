@@ -8,7 +8,6 @@ import (
 	"io"
 	"strconv"
 
-	"github.com/steveyegge/gastown/internal/jev/dispatch"
 	"github.com/steveyegge/gastown/internal/storypoints"
 )
 
@@ -40,12 +39,11 @@ type DiffSource interface {
 // A landing whose diff cannot be read keeps its row, with empty size and spread
 // cells and unreadable=1, and is named in dropped. A landing with no rework
 // entry is a first attempt. A stage stamp or model no source supplies is an
-// empty cell, counted in the extract's footer rather than dropped. A landing
-// whose bead has no line in jev keeps empty Jev cells.
+// empty cell, counted in the extract's footer rather than dropped.
 func BuildLandings(ctx context.Context, ledger []LedgerRow, rework map[string]Rework, diffs DiffSource,
 	beadsByID map[string]BeadRow, usage map[string]Usage, overrun map[string]bool, rounds map[string]int,
 	eras map[string][]OMEra, shapedIDs map[string]bool, stamps StageStamps,
-	jev map[string]dispatch.Line, cuts EraCuts, dropped *Dropped) ([]Row, error) {
+	cuts EraCuts, dropped *Dropped) ([]Row, error) {
 	rows := make([]Row, 0, len(ledger))
 	for _, l := range ledger {
 		rw, ok := rework[l.Bead]
@@ -79,7 +77,6 @@ func BuildLandings(ctx context.Context, ledger []LedgerRow, rework map[string]Re
 
 		b := beadsByID[l.Bead]
 		model := landingModel(l, usage, stamps.Seats)
-		jevFits, jevSize := jevCells(jev, l.Bead)
 		sp, spRung, spMinutes := storyPointCells(l.Bead, b.Labels, dropped)
 		createdAt := stampCell(b.CreatedAt)
 		dispatchedAt := stampCell(stamps.Dispatched[l.Bead])
@@ -129,8 +126,6 @@ func BuildLandings(ctx context.Context, ledger []LedgerRow, rework map[string]Re
 			"agent":                   l.Agent,
 			"seat_class":              seatClassCell(l.Agent),
 			"sp_actual":               spActualCell(l),
-			"jev_fits20":              jevFits,
-			"jev_size":                jevSize,
 			"sp":                      sp,
 			"sp_rung":                 spRung,
 			"sp_minutes":              spMinutes,

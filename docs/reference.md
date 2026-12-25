@@ -1969,9 +1969,6 @@ test-only `fixture` battery reads `.runtime/jev/fixture.jsonl` with labels from
 `fixture-labels.json`, and exists so tests can drive the command end to end. No
 live battery reads it.
 
-The `dispatch` battery reads `.runtime/jev/dispatch.jsonl`, and its labels are
-described under the dispatch battery below.
-
 The `submission` battery reads `.runtime/jev/submission.jsonl`, the submission
 battery's log. Each line is joined to the om review that judged it: the first
 row in `.runtime/landings/reviews.jsonl` for the same bead, at or after the
@@ -2024,77 +2021,6 @@ matches none of these leaves the four questions unlabeled.
 A line's `rule` names every rule that set a label, space-separated. The report's
 context counts the reviews that labeled submissions and the findings those
 reviews carried.
-
-#### Dispatch battery
-
-`internal/jev/dispatch` predicts, for each bead just placed on a seat, whether
-it lands on the first merge attempt, fits twenty minutes, has tickable
-acceptance, needs a reasoning model and touches the daemon, and scores its size
-on a three-level rubric. It reads beads after the fact in its own pass and is
-never called from the spec dispatcher's tick or from a sling, so dispatch
-latency is unchanged. It is advisory and log-only: it never edits, labels or
-comments on a bead.
-
-A placement is a bead in `in_progress` or `hooked`, or one closed since the
-last pass, whose description carries an `attached_at` stamp later than the
-pass's cursor (`.runtime/jev/dispatch.cursor.json`, the stamp with the bead id
-as tie-break). The closed read keeps a placement that finishes between two
-passes in the battery; without it the log would sample only the slow ones. A
-bead slung again gets a new stamp and a new line. The first pass only starts
-the cursor.
-
-The state quotes the title, the `## Goal`, `## Constraints`, `## Acceptance` and
-`## Size` sections (each cut to 1500 runes), the labels and the agent (the
-`agent:` label, else the `agent=` entry in `attached_vars`), each as a JSON
-string. Raise `Version` in `questions.go` with any change to a question; every
-line carries it.
-
-Each pass appends one line per bead to `.runtime/jev/dispatch.jsonl`:
-`{ts, bead, attached_at, agent, answers, question_version, model}`. `answers`
-holds a probability for each noul question and `size: {score, confidence}`;
-lines at `question_version` 1 also hold `lands_first_try`. `model` is the
-versioned model the API answered with, so a model upgrade shows in a scorecard.
-
-A question that fails logs no line, and its cause never reaches the log. The
-placement goes into `.runtime/jev/dispatch.retries.json` with an attempt count
-and is asked again on the next pass, so a single transient failure costs time,
-not the prediction. A placement that fails three times is given up, and the
-daemon log names the bead and the cause.
-
-A failure that means Jev was out of reach — a timeout, a lost connection, a 401,
-a 5xx, a 429 that outlived its retry — is not the bead's fault. The pass stops
-at that placement and reports it, spending no attempt and dropping nothing, so
-an outage of any length leaves every pending bead for the next pass. Only a
-request Jev refused on its own terms (a 4xx other than 401) or answered
-unusably counts against a bead.
-
-`gt jev scorecard --battery dispatch` scores that log. Each line is one
-placement, stamped with its `attached_at`. The noul questions are scored as noul
-and `size` as a score. Labels come from three sources, and a question with no
-rule for a placement is unlabeled and left out of its counts:
-
-- `lands_first_try`: the bead's first attempt in
-  `.runtime/landings/reviews.jsonl`. Only lines at `question_version` 1 carry
-  its answer; the battery stopped asking it at version 2. approve is true
-  unless the landing refused it (`rejected`), and request_changes is false.
-  With no review, a bead closed as landed is true.
-- `fits_twenty_minutes`: the bead's `.runtime/overrun-guard/<bead>.json`. A
-  record with `stopped_at` is false. A bead closed as superseded, or labeled
-  `needs-split`, is false. A record still pending leaves it unlabeled. With
-  neither and a landed bead, it is true.
-- The bead itself, from the rig's beads: a bead closed with a landing close
-  reason is landed.
-
-The `--json` report names the rules that labeled each line, joined with `+`:
-`review:approve`, `review:refused`, `review:request-changes`,
-`landed:no-review`, `overrun:stopped`, `closed:superseded`, `label:needs-split`
-and `landed`.
-
-The seat's agent prints beside `needs_strong_model` as context. The adapter only
-reads the rig's beads and never writes. A source that cannot be read fails the
-report, and a bead the store no longer has is unlabeled. Lines are not split by
-`question_version`: a line at version 1 is scored as a current one, with its
-`lands_first_try` answer.
 
 ### Scorecard cache and its daemon patrol (`jev_scorecard`)
 
