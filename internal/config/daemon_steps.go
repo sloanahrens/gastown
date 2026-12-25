@@ -57,6 +57,7 @@ type DaemonStep struct {
 var daemonSteps = []DaemonStep{
 	{"polecat-image", DaemonStepPlugin, DaemonStepHost, nil, "the host-side build program of the sandbox image until a CI job builds that image (gt-gg9hv.15)"},
 	{"hm-sync", DaemonStepPlugin, DaemonStepRuns, []string{"hm", "git", "bd"}, "runs in the container: the pod's receipt hq-wisp-8c6yl, 2026-11-19 23:41, 'exit 0 after 5m44s'"},
+	{"hm-eval", DaemonStepPlugin, DaemonStepRuns, []string{"hm"}, "run by the daemon like hm-sync, and not yet observed in the pod"},
 	{"cloud-check", DaemonStepPlugin, DaemonStepHost, nil, "replaced in the pod by the cloud_check patrol, which runs the cloudcheck binary the image carries; this plugin stays in daemon.container_off until its directory is deleted"},
 	{"app-promote", DaemonStepPlugin, DaemonStepRuns, []string{"gt"}, "runs in the container: daemon.log 2026-11-08 12:52:16 'Handler: script plugin app-promote skipped (exit 0 after 0s); nothing to do this run', a clean skip, so the log shows no promotion; its one exec is gt"},
 	{"devops-reporter", DaemonStepPlugin, DaemonStepRuns, []string{"bd", "gt"}, "runs in the container: daemon.log 2026-11-08 12:46:00 'Handler: script plugin devops-reporter ok (exit 0 after 0s)', a clean exit with no work shown; the log does not show its reads of /Users/Shared/gt-cloud/reports, which the live compose does not mount"},

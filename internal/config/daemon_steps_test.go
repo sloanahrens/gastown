@@ -62,3 +62,26 @@ func TestDaemonStepsHMSync(t *testing.T) {
 		}
 	}
 }
+
+// TestDaemonStepsHMEval is the audit's hm-eval plugin row: the daemon runs the
+// plugin like hm-sync, so the row is runs-in-container and needs hm, the one
+// program the plugin execs.
+func TestDaemonStepsHMEval(t *testing.T) {
+	t.Parallel()
+	var row *DaemonStep
+	for _, s := range DaemonSteps() {
+		if s.Name == "hm-eval" && s.Kind == DaemonStepPlugin {
+			s := s
+			row = &s
+		}
+	}
+	if row == nil {
+		t.Fatal("daemonSteps has no hm-eval plugin row")
+	}
+	if row.Class != DaemonStepRuns {
+		t.Errorf("hm-eval class = %q, want %q", row.Class, DaemonStepRuns)
+	}
+	if !reflect.DeepEqual(row.Needs, []string{"hm"}) {
+		t.Errorf("hm-eval needs = %v, want [hm]", row.Needs)
+	}
+}

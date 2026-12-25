@@ -41,7 +41,7 @@ var wantFamily = map[string]string{
 	"node_disk": famDisk, "node_disk:control": famDisk, "node_disk:sandbox (highest-used node of the sandbox cluster only)": famDisk,
 	"diskmaint:registry": famDisk, "diskmaint:ledger": famDisk,
 	// Reporters and metrics
-	"hm-sync": famReporters, "app-promote": famReporters, "devops-reporter": famReporters,
+	"hm-sync": famReporters, "hm-eval": famReporters, "app-promote": famReporters, "devops-reporter": famReporters,
 	"release-reporter": famReporters, "town-metrics": famReporters, "overseer_report": famReporters, "bird_reports": famReporters,
 	"om_lessons": famReporters, "rework_numbers": famReporters, "deepseek_balance": famReporters, "people_eater": famReporters,
 	"cloud_check": famReporters, "cloud-check": famReporters, "image_pins": famReporters, "image_pin_layers": famReporters,
