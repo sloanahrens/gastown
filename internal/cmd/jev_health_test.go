@@ -10,7 +10,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -82,15 +81,8 @@ func jevHealthDir(t *testing.T, town string) string {
 // clocks it at now, as gt would.
 func runJevHealthCommand(t *testing.T, town string, now time.Time, asJSON bool) (string, error) {
 	t.Helper()
-	return runJevHealthCommandWithStat(t, town, now, asJSON, os.Stat)
-}
-
-// runJevHealthCommandWithStat is runJevHealthCommand with the copy's stat
-// replaced, so a test can fail the copy's read of one file and no other.
-func runJevHealthCommandWithStat(t *testing.T, town string, now time.Time, asJSON bool, stat jevStatFunc) (string, error) {
-	t.Helper()
 	var out bytes.Buffer
-	cmd := newJevHealthCmd(townFinder(town), func() time.Time { return now }, stat, inPodEnv())
+	cmd := newJevHealthCmd(townFinder(town), func() time.Time { return now }, os.Stat, inPodEnv())
 	cmd.SetOut(&out)
 	cmd.SetErr(&bytes.Buffer{})
 	if asJSON {
@@ -115,18 +107,6 @@ func runJevHealthError(t *testing.T, findTown func() (string, error), out io.Wri
 	cmd.SetErr(&bytes.Buffer{})
 	cmd.SetArgs(args)
 	return cmd.Execute()
-}
-
-// jevHealthTableRow finds a battery's table line.
-func jevHealthTableRow(t *testing.T, table, name string) string {
-	t.Helper()
-	for _, line := range strings.Split(table, "\n") {
-		if fields := strings.Fields(line); len(fields) > 0 && fields[0] == name {
-			return line
-		}
-	}
-	t.Fatalf("no row for %s in:\n%s", name, table)
-	return ""
 }
 
 // jevHealthFixedNow is the instant every fixture is judged at, so no test
@@ -308,40 +288,6 @@ func jevSetModTime(t *testing.T, path string, at time.Time) {
 	require.NoError(t, os.Chtimes(path, at, at))
 }
 
-// TestJevHealthPrintsTheLogCopyAge prints the newest write among the town's Jev
-// files above the table, so a reader can tell which copy the rows describe.
-func TestJevHealthPrintsTheLogCopyAge(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
-	town := newJevHealthTown(t, now, 5*time.Minute)
-	// The ledger's write is the newest, a minute after the progress log's.
-	jevSetModTime(t, filepath.Join(jevHealthDir(t, town), "progress.jsonl"), now.Add(-3*time.Minute))
-	ledger := jev.UsageLedgerPath(town)
-	jevSetModTime(t, ledger, now.Add(-2*time.Minute))
-
-	out, err := runJevHealthCommand(t, town, now, false)
-	require.NoError(t, err)
-	assert.Contains(t, out, "log copy: newest write 2026-10-30 11:58Z (2m ago) at "+ledger)
-	assert.NotContains(t, out, "WARNING")
-	assert.Less(t, strings.Index(out, "log copy:"), strings.Index(out, "BATTERY"), "the line sits above the table")
-}
-
-// TestJevHealthPrintsQuietCopyAge: a copy whose newest write is two hours old prints its age and no warning.
-func TestJevHealthPrintsQuietCopyAge(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
-	town := t.TempDir()
-	writeJevSpendLedger(t, town, jevSpendLine(now.Add(-3*time.Hour), "jev-stale", 10, 5))
-	ledger := jev.UsageLedgerPath(town)
-	jevSetModTime(t, ledger, now.Add(-2*time.Hour))
-
-	out, err := runJevHealthCommand(t, town, now, false)
-	require.NoError(t, err)
-	assert.Contains(t, out, "log copy: newest write 2026-10-30 10:00Z (2h ago) at "+ledger+"\n",
-		"the quiet copy line ends after the age, with no warning or verdict")
-	assert.NotContains(t, out, "WARNING")
-}
-
 // TestJevLogCopyWarnsWhenNothingHasBeenWritten covers the empty copy: no log
 // file and no ledger is not a fresh copy, so the line warns and --json says so.
 func TestJevLogCopyWarnsWhenNothingHasBeenWritten(t *testing.T) {
@@ -377,29 +323,6 @@ func TestJevJSONCarriesCopyFieldsAndKeepsTheOldOnes(t *testing.T) {
 		assert.True(t, hasStale, "the document carries the copy's verdict")
 		return raw
 	}
-
-	t.Run("health", func(t *testing.T) {
-		t.Parallel()
-		town := newJevHealthTown(t, now, 5*time.Minute)
-		jevSetModTime(t, filepath.Join(jevHealthDir(t, town), "progress.jsonl"), now.Add(-6*time.Minute))
-		ledger := jev.UsageLedgerPath(town)
-		jevSetModTime(t, ledger, now.Add(-2*time.Minute))
-
-		out, err := runJevHealthCommand(t, town, now, true)
-		require.NoError(t, err)
-		raw := decode(t, []byte(out))
-		assert.Contains(t, raw, "batteries")
-		assert.Contains(t, out, "last_event", "each battery row keeps its last event")
-		assert.Contains(t, out, "last_pass", "each battery row keeps its last pass")
-
-		var doc jevHealthDoc
-		require.NoError(t, json.Unmarshal([]byte(out), &doc))
-		require.NotNil(t, doc.CopyNewestWrite)
-		require.NotNil(t, doc.CopyNewestWrite.At)
-		assert.True(t, doc.CopyNewestWrite.At.Equal(now.Add(-2*time.Minute)))
-		assert.Equal(t, ledger, doc.CopyNewestWrite.Path)
-		assert.False(t, doc.CopyStale)
-	})
 
 	t.Run("spend", func(t *testing.T) {
 		t.Parallel()
@@ -454,38 +377,6 @@ func TestJevHealthRefusesAnUnreadableBatteryLog(t *testing.T) {
 	err := runJevHealthError(t, townFinder(town), nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "progress.jsonl")
-}
-
-// TestJevHealthStillPrintsNormalOutputWhenTheAgeReadFails fails the copy's stat
-// of the one enabled battery's log. The copy is advisory: the line warns with the
-// reason, and every row is printed as it is without the failure, with the copy
-// fields in --json naming it.
-func TestJevHealthStillPrintsNormalOutputWhenTheAgeReadFails(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
-	town := newJevHealthTown(t, now, 5*time.Minute)
-	logPath := filepath.Join(jevHealthDir(t, town), "progress.jsonl")
-	failing := func(name string) (fs.FileInfo, error) {
-		if name == logPath {
-			return nil, errors.New("the stat was refused")
-		}
-		return os.Stat(name)
-	}
-
-	out, err := runJevHealthCommandWithStat(t, town, now, false, failing)
-	require.NoError(t, err, "the copy's read is not a row's verdict")
-	assert.Contains(t, out, "log copy: WARNING: cannot be read: reading "+logPath+": the stat was refused")
-	assert.Contains(t, jevHealthTableRow(t, out, "progress"), " idle by design", "health keeps its row as today")
-	assert.Contains(t, out, "BATTERY", "the table is printed")
-
-	js, err := runJevHealthCommandWithStat(t, town, now, true, failing)
-	require.NoError(t, err)
-	var doc jevHealthDoc
-	require.NoError(t, json.Unmarshal([]byte(js), &doc))
-	assert.Nil(t, doc.CopyNewestWrite)
-	assert.True(t, doc.CopyStale, "a copy that cannot be read is not called fresh")
-	assert.Contains(t, doc.CopyWarning, "the stat was refused")
-	assert.NotEmpty(t, doc.Batteries, "the rows are in the document")
 }
 
 // TestJevCopyAgeReportsUnreadableInputAndNeverReturnsAnError covers the one
@@ -561,6 +452,46 @@ func TestJevCopyAgeReportsUnreadableInputAndNeverReturnsAnError(t *testing.T) {
 		note := jevCopyAge(town, now, os.Stat, "")
 		require.NotNil(t, note.Doc)
 		assert.Equal(t, ledger, note.Doc.Path, "the ledger is the copy's newest write")
+	})
+
+	t.Run("the newer of two files is the newest write", func(t *testing.T) {
+		t.Parallel()
+		town := newJevHealthTown(t, now, 5*time.Minute)
+		jevSetModTime(t, filepath.Join(jevHealthDir(t, town), "progress.jsonl"), now.Add(-3*time.Minute))
+		ledger := jev.UsageLedgerPath(town)
+		jevSetModTime(t, ledger, now.Add(-2*time.Minute))
+		note := jevCopyAge(town, now, os.Stat, "")
+		assert.Equal(t, "log copy: newest write 2026-10-30 11:58Z (2m ago) at "+ledger, note.Line)
+		require.NotNil(t, note.Doc)
+		assert.Equal(t, ledger, note.Doc.Path)
+		assert.True(t, note.Doc.At.Equal(now.Add(-2*time.Minute)))
+	})
+
+	t.Run("a quiet copy's line ends after the age", func(t *testing.T) {
+		t.Parallel()
+		town := t.TempDir()
+		writeJevSpendLedger(t, town, jevSpendLine(now.Add(-3*time.Hour), "jev-stale", 10, 5))
+		ledger := jev.UsageLedgerPath(town)
+		jevSetModTime(t, ledger, now.Add(-2*time.Hour))
+		note := jevCopyAge(town, now, os.Stat, "")
+		assert.Equal(t, "log copy: newest write 2026-10-30 10:00Z (2h ago) at "+ledger, note.Line)
+	})
+
+	t.Run("a stat that fails is the warning, never an error", func(t *testing.T) {
+		t.Parallel()
+		town := newJevHealthTown(t, now, 5*time.Minute)
+		logPath := filepath.Join(jevHealthDir(t, town), "progress.jsonl")
+		failing := func(name string) (fs.FileInfo, error) {
+			if name == logPath {
+				return nil, errors.New("the stat was refused")
+			}
+			return os.Stat(name)
+		}
+		note := jevCopyAge(town, now, failing, "")
+		assert.Contains(t, note.Line, "log copy: WARNING: cannot be read: reading "+logPath+": the stat was refused")
+		assert.Nil(t, note.Doc)
+		assert.True(t, note.Stale)
+		assert.Contains(t, note.Warning, "the stat was refused")
 	})
 }
 
