@@ -255,10 +255,11 @@ func TestFileModeEscalatedDropsRecordedFindings(t *testing.T) {
 	}
 }
 
-// TestFileModeEscalatedWritesTheEscalation: a file-mode ESCALATED exit with a
-// --finding leaves a result.json that holds an escalation, so a seat that exited
-// without gt escalate is not released as a plain deferral. A result that already
-// holds an escalation keeps exactly its text, and a dolt-mode seat writes nothing.
+// TestFileModeEscalatedWritesTheEscalation: a file-mode ESCALATED exit with or
+// without a --finding leaves a result.json that holds an escalation, keeping its
+// ticks, so a seat that exited without gt escalate is not released as a plain
+// deferral. A result that already holds an escalation keeps exactly its text, a
+// failed write warns without stopping the exit, and a dolt-mode seat writes nothing.
 func TestFileModeEscalatedWritesTheEscalation(t *testing.T) {
 	t.Parallel()
 	const finding = doneFindingMarker + "\na defect"
@@ -268,8 +269,12 @@ func TestFileModeEscalatedWritesTheEscalation(t *testing.T) {
 		earlier      []byte
 		wantFindings []string
 		wantText     string
+		wantTicks    []int
+		wantWarn     string
 		wantResult   bool
 		refused      bool
+		noFindings   bool
+		lockDir      bool
 	}{
 		"no result.json starts a deferred one with the escalation": {
 			marker: taskfile.ModeFiles, wantFindings: []string{finding}, wantResult: true,
@@ -290,11 +295,35 @@ func TestFileModeEscalatedWritesTheEscalation(t *testing.T) {
 			wantText:     "a blocker held",
 			wantResult:   true,
 		},
-		"a dolt-mode seat writes no result.json": {marker: "dolt"},
+		"no --finding over a deferred result without an escalation gains one and keeps its ticks": {
+			marker:     taskfile.ModeFiles,
+			earlier:    outbox.Encode(doneFileSeatBead, outbox.Result{Status: outbox.StatusDeferred, Ticked: []int{0, 2}}),
+			noFindings: true,
+			wantTicks:  []int{0, 2},
+			wantResult: true,
+		},
+		"no --finding over an escalation already held keeps it": {
+			marker:     taskfile.ModeFiles,
+			earlier:    outbox.Encode(doneFileSeatBead, outbox.Result{Status: outbox.StatusDeferred, Escalation: &outbox.Escalation{Text: "a blocker held"}}),
+			noFindings: true,
+			wantText:   "a blocker held",
+			wantResult: true,
+		},
+		"no --finding with a failed outbox write warns and continues": {
+			marker: taskfile.ModeFiles, noFindings: true, lockDir: true,
+			wantWarn: "the escalation is not recorded in the outbox",
+		},
+		"no --finding over a dolt-mode seat writes no result.json": {marker: "dolt", noFindings: true},
+		"a dolt-mode seat writes no result.json":                   {marker: "dolt"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			root, worktree := newDoneFileSeat(t, tc.marker)
+			if tc.lockDir {
+				if err := os.MkdirAll(filepath.Join(root, outbox.Dir, "..", outboxLockFile), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
 			path := filepath.Join(root, outbox.Dir, outbox.ResultFile)
 			if tc.earlier != nil {
 				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -302,10 +331,17 @@ func TestFileModeEscalatedWritesTheEscalation(t *testing.T) {
 				}
 				writeDoneSeatFile(t, path, string(tc.earlier))
 			}
+			findings := []string{"a defect"}
+			if tc.noFindings {
+				findings = nil
+			}
 			var warn strings.Builder
-			handled, err := runDoneFileMode(worktree, ExitEscalated, &fakeDoneSeatGit{}, passingBranchCheck, &warn, "", []string{"a defect"}, time.Unix(1, 0).UTC())
+			handled, err := runDoneFileMode(worktree, ExitEscalated, &fakeDoneSeatGit{}, passingBranchCheck, &warn, "", findings, time.Unix(1, 0).UTC())
 			if handled || err != nil {
 				t.Fatalf("runDoneFileMode = (handled %v, %v), want the escalated path left to run with no error", handled, err)
+			}
+			if tc.wantWarn != "" && !strings.Contains(warn.String(), tc.wantWarn) {
+				t.Errorf("warnings = %q, want them naming %q", warn.String(), tc.wantWarn)
 			}
 			if tc.refused {
 				if !strings.Contains(warn.String(), "the --finding values are not recorded in the outbox") {
@@ -327,13 +363,20 @@ func TestFileModeEscalatedWritesTheEscalation(t *testing.T) {
 			if err != nil || got.Status != outbox.StatusDeferred || got.Escalation == nil || !slices.Equal(got.Findings, tc.wantFindings) {
 				t.Fatalf("result = %+v (read error %v), want deferred with findings %q and an escalation", got, err, tc.wantFindings)
 			}
+			if tc.wantTicks != nil && !slices.Equal(got.Ticked, tc.wantTicks) {
+				t.Errorf("ticks = %v, want %v kept", got.Ticked, tc.wantTicks)
+			}
 			if tc.wantText != "" {
 				if got.Escalation.Text != tc.wantText {
 					t.Errorf("escalation = %q, want the text already held %q", got.Escalation.Text, tc.wantText)
 				}
 				return
 			}
-			for _, part := range []string{"ESCALATED without gt escalate", "Severity: high", "a defect"} {
+			parts := []string{"ESCALATED without gt escalate", "Severity: high"}
+			if !tc.noFindings {
+				parts = append(parts, "a defect")
+			}
+			for _, part := range parts {
 				if !strings.Contains(got.Escalation.Text, part) {
 					t.Errorf("escalation = %q, want it to hold %q", got.Escalation.Text, part)
 				}
