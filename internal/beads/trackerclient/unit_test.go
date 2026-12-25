@@ -92,6 +92,26 @@ func TestIssueConversionCarriesTheOwnerTheTrackerSends(t *testing.T) {
 	}
 }
 
+// TestIssueConversionCarriesTheRevisionTheTrackerSends: a shown issue carries the
+// server's revision, and nil, not 0, when the server sends none.
+func TestIssueConversionCarriesTheRevisionTheTrackerSends(t *testing.T) {
+	t.Parallel()
+	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"gt-rev","revision":7}`))
+	})
+	got, err := c.Show("gt-rev")
+	if err != nil {
+		t.Fatalf("Show: %v", err)
+	}
+	if got.Revision == nil || *got.Revision != 7 {
+		t.Errorf("Revision = %v, want 7", got.Revision)
+	}
+	if issue(api.Issue{ID: "gt-none"}).Revision != nil {
+		t.Error("an issue the server sent no revision for must have a nil Revision")
+	}
+}
+
 // patchServer is a client whose requests all go to handler, in process.
 func patchServer(t *testing.T, handler http.HandlerFunc) *Client {
 	t.Helper()
@@ -228,6 +248,61 @@ func TestUpdateIfAssigneeGuardsTheAssigneeWrite(t *testing.T) {
 			}
 			if !errors.Is(err, beads.ErrGuardNotHeld) || !errors.Is(err, api.ErrGuardFailed) || current != tc.current {
 				t.Errorf("stale guard: err = %v, issue assignee = %q; want beads.ErrGuardNotHeld with the API guard error reachable and assignee %q", err, current, tc.current)
+			}
+		})
+	}
+}
+
+// TestUpdateSendsIfRevisionAsGivenAndOmitsNil: 0 and negative revisions cross the
+// wire as given; a nil guard sends no if_revision, since a server that reports
+// no revision refuses the field.
+func TestUpdateSendsIfRevisionAsGivenAndOmitsNil(t *testing.T) {
+	t.Parallel()
+	zero, neg, title := int64(0), int64(-3), "t"
+	for _, rev := range []*int64{&zero, &neg, nil} {
+		var raw string
+		c := patchServer(t, func(w http.ResponseWriter, r *http.Request) {
+			b, _ := io.ReadAll(r.Body)
+			raw = string(b)
+			w.WriteHeader(204)
+		})
+		if err := c.Update("gt-v", beads.UpdateOptions{Title: &title, IfRevision: rev}); err != nil {
+			t.Fatal(err)
+		}
+		var got api.UpdateRequest
+		_ = json.Unmarshal([]byte(raw), &got)
+		switch {
+		case rev == nil && strings.Contains(raw, "if_revision"):
+			t.Errorf("no revision guard sent if_revision: %s", raw)
+		case rev != nil && (got.Guard.IfRevision == nil || *got.Guard.IfRevision != *rev):
+			t.Errorf("if_revision = %v, want %d", got.Guard.IfRevision, *rev)
+		}
+	}
+}
+
+// TestUpdateIfRevisionGuardRefusal: a stale revision guard is beads.ErrGuardNotHeld
+// with the API guard error reachable; another failure stays itself.
+func TestUpdateIfRevisionGuardRefusal(t *testing.T) {
+	t.Parallel()
+	rev, title := int64(4), "t"
+	for _, tc := range []struct {
+		name, body string
+		fail       int
+		want       error
+		held       bool
+	}{
+		{name: "stale revision", fail: 409, body: `{"kind":"guard_failed","message":"revision changed"}`, want: beads.ErrGuardNotHeld, held: true},
+		{name: "other failure", fail: 503, body: `{"kind":"unavailable","message":"database does not answer"}`, want: api.ErrUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			c := patchServer(t, func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.fail)
+				_, _ = w.Write([]byte(tc.body))
+			})
+			err := c.Update("gt-v", beads.UpdateOptions{Title: &title, IfRevision: &rev})
+			if !errors.Is(err, tc.want) || errors.Is(err, beads.ErrGuardNotHeld) != tc.held || (tc.held && !errors.Is(err, api.ErrGuardFailed)) {
+				t.Errorf("err = %v; want %v, ErrGuardNotHeld %v, and the API guard error reachable when held", err, tc.want, tc.held)
 			}
 		})
 	}
