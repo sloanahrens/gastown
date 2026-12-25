@@ -361,7 +361,7 @@ func jevScorecardWithOpener(ctx context.Context, w io.Writer, townRoot, battery,
 }
 
 // jevScorecardDoc is the --json document: the battery's report, the copy its
-// log was read from, and whether that copy looks older than a live one may.
+// log was read from, and whether the copy could not be measured.
 type jevScorecardDoc struct {
 	scorecard.Report
 	CopyNewestWrite *jevCopyWrite `json:"copy_newest_write"`

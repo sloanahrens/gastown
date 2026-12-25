@@ -198,7 +198,7 @@ func TestJevHealthRefusesAnUnreadableCursor(t *testing.T) {
 	// A symlink to itself: the stat fails with ELOOP, not with "not there".
 	require.NoError(t, os.Symlink("sample.cursor.json", filepath.Join(dir, "sample.cursor.json")))
 	b := health.Battery{
-		Name: "sample", ConfigKey: "jev_sample", Cadence: health.QuarterHour, Caller: "jev-sample",
+		Name: "sample", ConfigKey: "jev_sample", Cadence: health.Cadence("landing"), Caller: "jev-sample",
 		LogPath:    func(root string) string { return filepath.Join(root, ".runtime", "jev", "sample.jsonl") },
 		CursorPath: func(root string) string { return filepath.Join(root, ".runtime", "jev", "sample.cursor.json") },
 	}
@@ -326,11 +326,8 @@ func TestJevHealthPrintsTheLogCopyAge(t *testing.T) {
 	assert.Less(t, strings.Index(out, "log copy:"), strings.Index(out, "BATTERY"), "the line sits above the table")
 }
 
-// TestJevHealthSaysWhenNoScheduledBatteryExistsToJudgeTheCopy covers the town
-// whose enabled batteries all write only on their own item, event or landing:
-// with no quarter-hour battery there is no age to judge, so the line says that
-// in place of a verdict and does not warn.
-func TestJevHealthSaysWhenNoScheduledBatteryExistsToJudgeTheCopy(t *testing.T) {
+// TestJevHealthPrintsQuietCopyAge: a copy whose newest write is two hours old prints its age and no warning.
+func TestJevHealthPrintsQuietCopyAge(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 	town := t.TempDir()
@@ -340,8 +337,8 @@ func TestJevHealthSaysWhenNoScheduledBatteryExistsToJudgeTheCopy(t *testing.T) {
 
 	out, err := runJevHealthCommand(t, town, now, false)
 	require.NoError(t, err)
-	assert.Contains(t, out, "log copy: newest write 2026-10-30 10:00Z (2h ago) at "+ledger+
-		" — no scheduled battery, so the copy's age cannot be judged")
+	assert.Contains(t, out, "log copy: newest write 2026-10-30 10:00Z (2h ago) at "+ledger+"\n",
+		"the quiet copy line ends after the age, with no warning or verdict")
 	assert.NotContains(t, out, "WARNING")
 }
 

@@ -62,8 +62,8 @@ that carry no answers, and how many of its log lines did not parse.
 
 A battery is ok; disabled, when the town has not turned it on under
 patrols.<name>; idle by design, for the battery only an event writes
-(progress), where a quiet log is expected; stale, for a
-quarter-hour battery whose patrol has not run for more than %s; late, for a
+(progress), where a quiet log is expected; stale, for a continuous battery
+whose last pass is more than %s old; late, for a
 weekly battery more than %s behind; low, when a battery with a median of %d
 or more lines a day wrote under %s of it; unanswered, when over %s of its
 last day's lines carry no answers; unparseable, when its log holds lines and
@@ -75,17 +75,16 @@ stale, late, low, unanswered, unparseable or unknown, and 0 otherwise, so one
 command answers whether Jev is collecting today.
 
 The first line names the copy the rows were read from: the newest write among
-the enabled batteries' logs and the ledger. It warns when that write is older
-than %s, %d quarter-hour passes, so the copy may not be the daemon's. --json
-adds copy_newest_write {at, path}, copy_stale and copy_warning.
+the enabled batteries' logs and the ledger. It warns when no file of the copy
+has been written or the copy cannot be read. --json adds copy_newest_write
+{at, path}, copy_stale and copy_warning.
 `+jevPodHelp+`
 
 Examples:
   gt jev health
   gt jev health --json`,
 		briefDuration(health.StaleAfter), briefDuration(health.LateAfter),
-		health.LowMedian, shareText(health.LowShare), shareText(health.UnansweredShare),
-		briefDuration(health.StaleAfter), int(health.StaleAfter/(15*time.Minute)))
+		health.LowMedian, shareText(health.LowShare), shareText(health.UnansweredShare))
 }
 
 // briefDuration renders a threshold in the help's words.
@@ -206,22 +205,6 @@ func jevReadCopy(townRoot string, cfg health.Config, stat jevStatFunc, only stri
 	return newest, nil
 }
 
-// jevCopyStaleAfter is how old a live copy may look: health.StaleAfter, three
-// quarter-hour passes, when an enabled battery is a quarter-hour one. Only the
-// quarter-hour patrols write a line every pass. A weekly battery writes only the
-// notes or beads it has not asked about yet, and an event battery writes when
-// its event arrives, so none of them bounds a live copy's age and none is counted.
-// ok is false when no enabled battery is a quarter-hour one; the bool is then false,
-// and no age makes the copy stale.
-func jevCopyStaleAfter(cfg health.Config) (time.Duration, bool) {
-	for _, b := range health.Batteries {
-		if cfg.Enabled[b.ConfigKey] && b.Cadence == health.QuarterHour {
-			return health.StaleAfter, true
-		}
-	}
-	return 0, false
-}
-
 // jevCopyAge reads the copy a Jev command prints beside its output and judges how
 // old it is at now. The copy is jevReadCopy's: the enabled batteries' logs and
 // the ledger, or the one log only when a command reads just that file. It never
@@ -238,7 +221,7 @@ func jevCopyAge(townRoot string, now time.Time, stat jevStatFunc, only string) j
 	if err != nil {
 		return jevCopyUnread(err.Error())
 	}
-	line, stale := jevLogCopyText(c, cfgOut, now)
+	line, stale := jevLogCopyText(c, now)
 	return jevCopyNote{Line: line, Doc: c.doc(), Stale: stale}
 }
 
@@ -254,10 +237,8 @@ func jevCopyUnread(reason string) jevCopyNote {
 }
 
 // jevLogCopyText renders the line a command prints above its output, and reports
-// whether it is the warning form: the copy looks older than a live one may. With
-// no quarter-hour battery enabled there is no age to judge, and the line says so
-// in place of a verdict.
-func jevLogCopyText(c jevLogCopy, cfg health.Config, now time.Time) (line string, stale bool) {
+// whether it is the warning form: the copy has no write yet.
+func jevLogCopyText(c jevLogCopy, now time.Time) (line string, stale bool) {
 	if c.Newest == nil {
 		return jevCopyWarningLine("no file of the copy has been written"), true
 	}
@@ -267,15 +248,7 @@ func jevLogCopyText(c jevLogCopy, cfg health.Config, now time.Time) (line string
 		// ago it was written is unknown.
 		age = 0
 	}
-	after, bounded := jevCopyStaleAfter(cfg)
-	stale = bounded && age > after
 	body := fmt.Sprintf("newest write %s (%s ago) at %s", jevCopyStamp(*c.Newest), jevAgeText(age), c.Path)
-	switch {
-	case stale:
-		return jevCopyWarningLine(body), true
-	case !bounded:
-		return "log copy: " + body + " — no scheduled battery, so the copy's age cannot be judged", false
-	}
 	return "log copy: " + body, false
 }
 
@@ -310,8 +283,8 @@ type jevHealthDoc struct {
 	// CopyNewestWrite is the newest write of the copy the rows were read from,
 	// null when no file of the copy has been written.
 	CopyNewestWrite *jevCopyWrite `json:"copy_newest_write"`
-	// CopyStale is whether that copy looks older than a live one may, the same
-	// verdict the text line warns with.
+	// CopyStale is whether the copy could not be measured: no file was written
+	// or a file could not be read, the same verdict the text line warns with.
 	CopyStale bool `json:"copy_stale"`
 	// CopyWarning names why the copy could not be read; absent when it was.
 	CopyWarning string `json:"copy_warning,omitempty"`

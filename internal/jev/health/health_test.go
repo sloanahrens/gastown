@@ -13,11 +13,12 @@ import (
 	"github.com/steveyegge/gastown/internal/jev/health"
 )
 
-// sampleBatteries is the made-up battery these fixtures judge: a quarter-hour
-// battery that keeps a cursor. health.ReportFor judges it, so no row of the
-// production table is needed to test the rules.
+// sampleBatteries is the made-up battery these fixtures judge: a continuous
+// battery with no special cadence, "landing", so it takes StaleAfter, and a
+// cursor. health.ReportFor judges it, so no row of the production table is
+// needed to test the rules.
 var sampleBatteries = []health.Battery{
-	{Name: "sample", ConfigKey: "jev_sample", Cadence: health.QuarterHour, Caller: "jev-sample"},
+	{Name: "sample", ConfigKey: "jev_sample", Cadence: health.Cadence("landing"), Caller: "jev-sample"},
 }
 
 // logLine renders one fixture log line: a stamp and the answers field as
@@ -605,9 +606,9 @@ func judgeRow(t *testing.T, now time.Time, in health.Input) health.Row {
 	return health.Row{}
 }
 
-// TestJudgeLastRun judges a continuous battery by its patrol's recorded last
-// run: an idle pass moves no cursor, so a nine-hour-old cursor with a fresh
-// patrol run is ok, and a stale patrol run is stale whatever the cursor says.
+// TestJudgeLastRun judges a continuous battery that does not read the patrol
+// last-run record: its cursor is its last pass, so a fresh cursor is ok and an
+// old one is stale.
 func TestJudgeLastRun(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
@@ -620,48 +621,13 @@ func TestJudgeLastRun(t *testing.T) {
 		lastPassAt time.Time
 	}{
 		{
-			name:       "a quiet pass with an old cursor is ok, and the reason names both times",
-			in:         patrolInput(now, 9*time.Hour, 3*time.Minute),
-			want:       health.OK,
-			reason:     "no events since 03:00Z; last pass 3m ago",
-			lastPassAt: now.Add(-3 * time.Minute),
-		},
-		{
-			name:       "a patrol run two hours old is stale with a fresh cursor",
-			in:         patrolInput(now, 5*time.Minute, 2*time.Hour),
-			want:       health.Stale,
-			reason:     "no events since 11:55Z; last pass 2h ago",
-			lastPassAt: now.Add(-2 * time.Hour),
-		},
-		{
-			name:       "a patrol run two hours old is stale with an old cursor too",
-			in:         patrolInput(now, 9*time.Hour, 2*time.Hour),
-			want:       health.Stale,
-			reason:     "no events since 03:00Z; last pass 2h ago",
-			lastPassAt: now.Add(-2 * time.Hour),
-		},
-		{
-			name:       "a patrol run at the stale bound is ok",
-			in:         patrolInput(now, 9*time.Hour, health.StaleAfter),
-			want:       health.OK,
-			reason:     "no events since 03:00Z; last pass 45m ago",
-			lastPassAt: now.Add(-health.StaleAfter),
-		},
-		{
-			name:       "a patrol run just past the stale bound is stale",
-			in:         patrolInput(now, 5*time.Minute, health.StaleAfter+time.Second),
-			want:       health.Stale,
-			reason:     "no events since 11:55Z; last pass 45m ago",
-			lastPassAt: now.Add(-health.StaleAfter - time.Second),
-		},
-		{
-			name:       "no entry for the patrol falls back to a fresh cursor",
+			name:       "a fresh cursor is ok",
 			in:         cursorInput(now, 5*time.Minute),
 			want:       health.OK,
 			lastPassAt: now.Add(-5 * time.Minute),
 		},
 		{
-			name:       "no entry for the patrol falls back to an old cursor and is stale",
+			name:       "an old cursor is stale",
 			in:         cursorInput(now, 2*time.Hour),
 			want:       health.Stale,
 			reason:     "last pass 2h ago",
@@ -679,61 +645,6 @@ func TestJudgeLastRun(t *testing.T) {
 			}
 			require.NotNil(t, row.LastPass)
 			assert.WithinDuration(t, tc.lastPassAt, *row.LastPass, time.Second, "the last pass the row shows")
-		})
-	}
-}
-
-// TestJudgeLastRunUnreadable covers a missing or corrupt last-run record: the
-// continuous battery falls back to its cursor, says the record was unreadable,
-// and never reads as ok. A battery whose rule does not read the record is
-// judged as before.
-func TestJudgeLastRunUnreadable(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
-	missing := errors.New("patrol_last_run.json is missing")
-	corrupt := errors.New("patrol_last_run.json is not valid JSON")
-
-	cases := []struct {
-		name       string
-		in         health.Input
-		want       health.Status
-		reason     string
-		lastPassAt time.Time
-	}{
-		{
-			name:       "a missing record with a fresh cursor is unknown, not ok",
-			in:         withRecordErr(cursorInput(now, 5*time.Minute), missing),
-			want:       health.Unknown,
-			reason:     "last pass 5m ago; last-run file unreadable: patrol_last_run.json is missing",
-			lastPassAt: now.Add(-5 * time.Minute),
-		},
-		{
-			name:       "a corrupt record with a stale cursor is stale and names the record",
-			in:         withRecordErr(cursorInput(now, 2*time.Hour), corrupt),
-			want:       health.Stale,
-			reason:     "last pass 2h ago; last-run file unreadable: patrol_last_run.json is not valid JSON",
-			lastPassAt: now.Add(-2 * time.Hour),
-		},
-		{
-			name:   "a corrupt record with no cursor and no lines is stale",
-			in:     withRecordErr(logInput(), corrupt),
-			want:   health.Stale,
-			reason: "no pass recorded; last-run file unreadable: patrol_last_run.json is not valid JSON",
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			row := judgeRow(t, now, tc.in)
-			assert.Equal(t, tc.want, row.Status, "reason %q", row.Reason)
-			if tc.reason != "" {
-				assert.Equal(t, tc.reason, row.Reason)
-			}
-			if !tc.lastPassAt.IsZero() {
-				require.NotNil(t, row.LastPass)
-				assert.WithinDuration(t, tc.lastPassAt, *row.LastPass, time.Second)
-			}
 		})
 	}
 }

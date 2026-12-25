@@ -21,8 +21,6 @@ import (
 type Cadence string
 
 const (
-	// QuarterHour is a daemon patrol that runs every fifteen minutes.
-	QuarterHour Cadence = "15m"
 	// Weekly is a battery the daemon runs once a week.
 	Weekly Cadence = "weekly"
 	// OnEvent is a battery that writes only when an event it watches happens.
@@ -37,7 +35,7 @@ const (
 	OK Status = "ok"
 	// Disabled means the patrol config turns the battery off.
 	Disabled Status = "disabled"
-	// Stale means a fifteen-minute battery's last pass is over StaleAfter old.
+	// Stale means a battery's last pass is over StaleAfter old.
 	Stale Status = "stale"
 	// Late means a weekly battery's last pass is over LateAfter old.
 	Late Status = "late"
@@ -76,7 +74,7 @@ const (
 	// BaselineDays is the number of daily buckets the median is taken over.
 	BaselineDays = 7
 	// StaleAfter is how far behind a continuous battery may fall before it is
-	// stale: three missed fifteen-minute passes.
+	// stale.
 	StaleAfter = 45 * time.Minute
 	// LateAfter is how far behind a weekly battery may fall: a day past its
 	// week.
@@ -152,9 +150,8 @@ type Input struct {
 	PatrolRun    time.Time
 	HasPatrolRun bool
 	// PatrolRunErr is why the daemon's last-run record could not be read: it is
-	// missing, corrupt or unreadable. Nil when it was read. A quarter-hour or
-	// weekly battery judged with it set falls back to its cursor and never reads
-	// as ok.
+	// missing, corrupt or unreadable. Nil when it was read. A weekly battery
+	// judged with it set falls back to its cursor and never reads as ok.
 	PatrolRunErr error
 }
 
@@ -175,9 +172,9 @@ type Row struct {
 	// its newest log line for a battery that keeps no cursor. Nil when neither
 	// exists.
 	LastEvent *time.Time `json:"last_event"`
-	// LastPass is nil when no pass is recorded. For a quarter-hour or weekly
-	// battery it is the patrol's last run from the daemon's record, and for every
-	// other battery it is the last event.
+	// LastPass is nil when no pass is recorded. For a weekly battery it is the
+	// patrol's last run from the daemon's record, and for every other battery it
+	// is the last event.
 	LastPass      *time.Time `json:"last_pass"`
 	Lines24       int        `json:"lines_24h"`
 	Median7       int        `json:"median_7d"`
@@ -291,8 +288,8 @@ func (r *Row) judgeStatus(b Battery, in Input, now time.Time) {
 	}
 	age := now.Sub(*r.LastPass)
 	// A battery with no schedule (one that only an event writes and is not
-	// idle by design) is bounded only by the weekly limit: the fifteen-minute
-	// limit would call it stale between the events it waits for.
+	// idle by design) is bounded only by the weekly limit: the stale limit
+	// would call it stale between the events it waits for.
 	if b.Cadence == Weekly || b.Cadence == OnEvent {
 		if age > LateAfter {
 			r.Status, r.Reason = Late, reasonWith(r.passReason(b, in, age), unreadableNote(b, in))
@@ -318,10 +315,10 @@ func (r *Row) judgeStatus(b Battery, in Input, now time.Time) {
 }
 
 // readsPatrolRun is whether a battery's patrol writes an entry to the daemon's
-// last-run record. The quarter-hour and weekly patrols do; an event battery is
-// written by its events, so its pass is its last event.
+// last-run record. The weekly patrol does; an event battery is written by its
+// events, so its pass is its last event.
 func readsPatrolRun(b Battery) bool {
-	return b.Cadence == QuarterHour || b.Cadence == Weekly
+	return b.Cadence == Weekly
 }
 
 // patrolRecorded is whether a battery's pass time comes from the daemon's
@@ -368,9 +365,9 @@ func (r *Row) judgeCounts() {
 	r.Status = OK
 }
 
-// lastPass is the time the battery last ran. A quarter-hour or weekly battery's
-// pass is its patrol's recorded last run whenever that record can be read; every
-// other battery, and one with no readable record, reads its last event.
+// lastPass is the time the battery last ran. A weekly battery's pass is its
+// patrol's recorded last run whenever that record can be read; every other
+// battery, and one with no readable record, reads its last event.
 func lastPass(b Battery, in Input, now time.Time) (time.Time, bool) {
 	if patrolRecorded(b, in) {
 		return in.PatrolRun, true
