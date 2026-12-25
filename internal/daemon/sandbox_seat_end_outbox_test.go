@@ -1024,26 +1024,26 @@ func TestNoBeadAccessSeatEndLeavesAMovedOnSeatsOutbox(t *testing.T) {
 	}
 }
 
-// seedRecordlessMovedOnSeat is a seat with no sandbox record whose intent record
-// names movedBead. Its outbox names the landed bead, so an end that reads it applies it.
+// seedRecordlessMovedOnSeat is a seat with no sandbox record that finished
+// movedBead: no hook, movedBead is its last work bead. Its outbox names the
+// landed bead, so an end that reads it applies it.
 func seedRecordlessMovedOnSeat(t *testing.T, movedBead string) (*seatEndFake, *strings.Builder) {
 	t.Helper()
 	f := newSeatEndFake(t)
 	f.seatFields.Branch = ""
+	f.seatFields.LastSourceIssue = movedBead
 	f.seedAgent()
 	f.retire(intent.DesiredStop)
-	seedRecordWorkBead(t, f.town, movedBead)
 	f.seatDirs()
 	seedSeatBead(t, f, "")
-	writeSeatOutbox(t, f.town, `{"bead_id":"`+endBead+`","status":"done",`+
-		`"escalation":{"text":"HELP: the seat needs a hand\n\nSeverity: high"}}`, "")
+	writeSeatOutbox(t, f.town, seatOutboxEscalation(), "")
 	var logs strings.Builder
 	f.host.d.logger = log.New(&logs, "", 0)
 	return f, &logs
 }
 
-// A seat with no sandbox record whose intent record names another bead works
-// that bead, so the landed bead's end writes nothing from its outbox (gt-2jk2py).
+// A seat with no sandbox record that finished another bead moves on: the landed
+// bead's end writes nothing from its outbox (gt-2jk2py).
 func TestNoBeadAccessSeatEndLeavesRecordlessMovedOnSeatsOutbox(t *testing.T) {
 	t.Parallel()
 	f, _ := seedRecordlessMovedOnSeat(t, "gt-moved")
@@ -1074,11 +1074,9 @@ func TestNoBeadAccessSeatEndLogsRecordlessMovedOnOutboxLeft(t *testing.T) {
 	f, logs := seedRecordlessMovedOnSeat(t, "gt-moved")
 	landed := sandboxSeatLanding{BeadID: endBead, Branch: endBranch, Landed: true}
 	f.host.endFinishedSandboxSeat(endRig, endPolecat, landed)
-	if !strings.Contains(logs.String(), "its outbox is left for that run") {
-		t.Errorf("the end did not say its outbox is left for that run:\n%s", logs.String())
-	}
-	if strings.Contains(logs.String(), "its outbox is not applied") {
-		t.Errorf("the end read another run's outbox as the landed bead's:\n%s", logs.String())
+	if !strings.Contains(logs.String(), "its outbox is left for that run") ||
+		strings.Contains(logs.String(), "its outbox is not applied") {
+		t.Errorf("the end did not say its outbox is left for that run, or said it is not applied:\n%s", logs.String())
 	}
 }
 

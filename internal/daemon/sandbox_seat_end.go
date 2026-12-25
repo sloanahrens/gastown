@@ -286,10 +286,9 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		// copied nor applied here: the landed bead's end must not read another
 		// run's result as its own, even to refuse it (gt-wipy7q). With no branch,
 		// the intent record's bead decides (gt-2jk2py).
-		movedOn := seatMovedOn(end.Branch, landing.BeadID) ||
-			(strings.TrimSpace(end.Branch) == "" && strings.TrimSpace(end.OtherBead) != "")
+		movedOn := seatMovedOn(end.Branch, landing.BeadID) || (end.Branch == "" && end.OtherBead != "")
 		if movedOn {
-			log("its seat works another bead than the landed one: its outbox is left for that run")
+			log("its seat names another bead than the landed one: its outbox is left for that run")
 		}
 		// Everything the seat wrote leaves the sandbox before the sandbox does:
 		// its outbox here, and its transcripts in the delete below. Both calls
