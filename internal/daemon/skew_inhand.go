@@ -61,11 +61,16 @@ func (d *Daemon) skewFirstSighting(unfiled *bool) error {
 // hmSkewInHand applies the landed-pin rule to one hm reading: a behind reading
 // whose pin on main names a different commit than the installed hm is in hand,
 // so it comes back not behind, and the line saying so is logged once per
-// change. A reading with an error, one not behind, or one whose pin is
-// installed passes through as it came; an unreadable pin becomes the reading's
-// error with behind false.
+// change. A reading with an error passes through as it came and keeps the
+// unfiled flag; one not behind, or one in hand, clears it. A pin that is
+// installed with no open refresh bead is held by skewFirstSighting on its first
+// sighting; an unreadable pin becomes the reading's error with behind false.
 func (d *Daemon) hmSkewInHand(r hmSkewReading) hmSkewReading {
-	if r.err != nil || !r.behind {
+	if r.err != nil {
+		return r
+	}
+	if !r.behind {
+		d.hmSkew.unfiled = false
 		return r
 	}
 	line, err := d.skewInHand(d.ctx, "hm", r.installed)
@@ -76,6 +81,10 @@ func (d *Daemon) hmSkewInHand(r hmSkewReading) hmSkewReading {
 	}
 	if line == "" {
 		d.hmSkew.lastInHand = "" // a later in-hand line is a new change
+		if err := d.skewFirstSighting(&d.hmSkew.unfiled); err != nil {
+			r.behind = false
+			r.err = err
+		}
 		return r
 	}
 	// The monitor reads the pin each pass; lastInHand logs the line once per change.
@@ -83,6 +92,7 @@ func (d *Daemon) hmSkewInHand(r hmSkewReading) hmSkewReading {
 		d.hmSkew.lastInHand = line
 		d.logger.Printf("hm_skew: %s", line)
 	}
+	d.hmSkew.unfiled = false
 	r.behind = false
 	return r
 }

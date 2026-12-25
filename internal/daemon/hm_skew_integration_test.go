@@ -127,6 +127,9 @@ func hmSkewRealDaemon(t *testing.T, town string, installed *string) (*Daemon, *n
 		},
 	}
 	d.hmSkew.pathFn = func() string { return hmSkewTestPath }
+	// The tests read once and expect the escalation: an unfiled skew already
+	// seen once.
+	d.hmSkew.unfiled = true
 	checkout := t.TempDir()
 	d.imagePinsEnsureFn = func(context.Context, string, string, string) (string, error) {
 		writeHMPins(t, checkout, *installed)

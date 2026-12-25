@@ -211,6 +211,8 @@ func hmSkewDaemon(t *testing.T, a hmSkewAnswers) (*Daemon, *notifyfake.Recorder,
 		execCmd:  hmSkewRunner(t, a),
 	}
 	d.hmSkew.pathFn = func() string { return hmSkewTestPath }
+	// An unfiled skew already seen once, so a behind reading keeps its escalation.
+	d.hmSkew.unfiled = true
 	d.imagePinsEnsureFn = func(context.Context, string, string, string) (string, error) {
 		return checkout, nil
 	}
@@ -378,6 +380,97 @@ func TestHMSkewEscalatesWhenBehindOnACodePath(t *testing.T) {
 		if !strings.Contains(got.Reason+" "+got.Description, want) {
 			t.Errorf("alert %q / %q does not name %q", got.Description, got.Reason, want)
 		}
+	}
+}
+
+// TestHMSkewEscalatesOnlyAnUnfiledSkewSeenTwice: with no landed pin and no
+// open refresh bead, the first check neither escalates nor clears, and the
+// second raises one MEDIUM hm-skew escalation (gt-udqp2y).
+func TestHMSkewEscalatesOnlyAnUnfiledSkewSeenTwice(t *testing.T) {
+	t.Parallel()
+	d, rec, _ := hmSkewDaemon(t, hmSkewBehindAnswers())
+	d.hmSkew.unfiled = false
+
+	d.hmSkewOnce()
+	if esc := rec.Escalations(); len(esc) != 0 {
+		t.Fatalf("first check escalations = %+v, want none before a second sighting", esc)
+	}
+	if clears := rec.Clears(); len(clears) != 0 {
+		t.Fatalf("first check clears = %+v, want none", clears)
+	}
+
+	d.hmSkewOnce()
+	esc := rec.Escalations()
+	if len(esc) != 1 {
+		t.Fatalf("second check escalations = %+v, want one", esc)
+	}
+	if got := esc[0].Escalation; got.Fingerprint != hmSkewAlertKey || got.Severity != "MEDIUM" {
+		t.Errorf("escalation = %+v, want %s at MEDIUM", got, hmSkewAlertKey)
+	}
+}
+
+// TestHMSkewInHandReadingRestartsTheCount: a current reading and an in-hand open
+// refresh bead clear the unfiled sighting, so the skew after either escalates on
+// its second check; an error reading keeps it, so the next skew escalates at
+// once (gt-udqp2y).
+func TestHMSkewInHandReadingRestartsTheCount(t *testing.T) {
+	t.Parallel()
+	const openBead = `[{"id":"gt-r2","status":"open","created_at":"2026-12-25T10:00:00Z"}]`
+	beads := func(listJSON string) func(context.Context, string, []string, []string) ([]byte, []byte, error) {
+		return func(context.Context, string, []string, []string) ([]byte, []byte, error) {
+			return []byte(listJSON), nil, nil
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		middle func(t *testing.T, d *Daemon)
+		want   int // escalations on the third check
+	}{
+		{
+			name:   "a current reading starts the count again",
+			middle: func(t *testing.T, d *Daemon) { d.execCmd = hmSkewRunner(t, hmSkewInStepAnswers()) },
+		},
+		{
+			name:   "an in-hand refresh bead starts the count again",
+			middle: func(_ *testing.T, d *Daemon) { d.imagePinsBeadRunner = beads(openBead) },
+		},
+		{
+			name: "an error reading keeps the count",
+			middle: func(t *testing.T, d *Daemon) {
+				a := hmSkewBehindAnswers()
+				a.versionErr = true
+				d.execCmd = hmSkewRunner(t, a)
+			},
+			want: 1,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, rec, _ := hmSkewDaemon(t, hmSkewBehindAnswers())
+			d.hmSkew.unfiled = false
+			d.hmSkewOnce() // first unfiled check: no escalation
+			if n := len(rec.Escalations()); n != 0 {
+				t.Fatalf("first check escalations = %d, want none", n)
+			}
+			tc.middle(t, d)
+			d.hmSkewOnce()
+			if n := len(rec.Escalations()); n != 0 {
+				t.Fatalf("middle check escalations = %d, want none", n)
+			}
+			d.execCmd = hmSkewRunner(t, hmSkewBehindAnswers())
+			d.imagePinsBeadRunner = beads("[]")
+			d.hmSkewOnce()
+			if n := len(rec.Escalations()); n != tc.want {
+				t.Fatalf("third check escalations = %d, want %d", n, tc.want)
+			}
+			if tc.want != 0 {
+				return
+			}
+			d.hmSkewOnce()
+			if n := len(rec.Escalations()); n != 1 {
+				t.Fatalf("fourth check escalations = %d, want one", n)
+			}
+		})
 	}
 }
 

@@ -17,6 +17,8 @@ func hmSkewInHandDaemon(t *testing.T, place func(*testing.T, string)) (*Daemon, 
 	d := skewPinnedDaemon(t, place, nil)
 	d.logger = log.New(&logs, "", 0)
 	d.ctx = t.Context()
+	// An unfiled skew already seen once, so a behind reading keeps its meaning.
+	d.hmSkew.unfiled = true
 	return d, &logs
 }
 
