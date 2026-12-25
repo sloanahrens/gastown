@@ -377,8 +377,9 @@ func (d *Daemon) exportAllEventsToJsonlWith(ops eventsExportOps, db, dir, dataDi
 	if err != nil {
 		return 0, err
 	}
-	// The whole export is checked once against the row count before the state records the pass complete (gt-nsefz0).
-	if err := verifyJsonlShards(dir, "events", n, jsonlShardHardLimit); err != nil {
+	// Per page, appendEventRowsWith checks only the shards it rewrote; this
+	// checks the whole export once before the state records the pass complete (gt-nsefz0).
+	if err := verifyJsonlShardsWith(ops.verifyShards, dir, "events", n, jsonlShardHardLimit); err != nil {
 		return 0, err
 	}
 	if !continued {
@@ -497,9 +498,9 @@ func appendEventRowsWith(ops eventsExportOps, dir string, rows []json.RawMessage
 	}
 	last := paths[len(paths)-1]
 	// jsonlShardPaths lists the shards in number order, and a full export
-	// numbers them from one. An export missing a shard fails the row count
-	// above, so the list here is the whole file: the last path is shard
-	// len(paths).
+	// numbers them from one. The cycle start counted the whole export
+	// (eventsExportNeedsFull, or eventsResumePoint for a full pass), so a
+	// missing shard was refused and the last path is shard len(paths).
 	lastNum := len(paths)
 
 	fresh, err := freshEventRows(rows, state)
@@ -569,7 +570,8 @@ func appendEventRowsWith(ops eventsExportOps, dir string, rows []json.RawMessage
 	if err := publishEventShardsWith(ops, dir, lastNum, shards); err != nil {
 		return 0, err
 	}
-	// Only the shards this append rewrote: eventsExportNeedsFull counted the whole export at the cycle start.
+	// Only the shards this append rewrote: the whole export was counted at the
+	// cycle start (eventsExportNeedsFull, or eventsResumePoint on a full pass) (gt-nsefz0).
 	rewritten := make([]string, len(shards))
 	for i := range shards {
 		rewritten[i] = filepath.Join(dir, jsonlShardName("events", lastNum+i))

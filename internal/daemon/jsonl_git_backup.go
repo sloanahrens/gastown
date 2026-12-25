@@ -1333,11 +1333,17 @@ func removeShardTemps(remove func(path string) error, dir, table string) error {
 // verifyJsonlShards checks a table's export on disk: the shards hold wantRows
 // lines between them and none is over maxFileBytes.
 func verifyJsonlShards(dir, table string, wantRows int, maxFileBytes int64) error {
+	return verifyJsonlShardsWith(verifyShardPaths, dir, table, wantRows, maxFileBytes)
+}
+
+// verifyJsonlShardsWith lists table's export shards in dir and verifies them
+// with verify, so a caller can stand in for the check (gt-nsefz0).
+func verifyJsonlShardsWith(verify func(table string, paths []string, wantRows int, maxFileBytes int64) error, dir, table string, wantRows int, maxFileBytes int64) error {
 	paths, err := jsonlShardPaths(dir, table)
 	if err != nil {
 		return fmt.Errorf("verifying %s export: %w", table, err)
 	}
-	return verifyShardPaths(table, paths, wantRows, maxFileBytes)
+	return verify(table, paths, wantRows, maxFileBytes)
 }
 
 // verifyShardPaths checks the given shard paths of table's export: together

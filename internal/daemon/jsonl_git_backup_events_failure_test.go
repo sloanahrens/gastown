@@ -581,11 +581,45 @@ func TestAppendEventRowsReportsItsFailures(t *testing.T) {
 		dir := t.TempDir()
 		seedEventsExport(t, dir, eventsTestRow{"e1", "2026-10-31 10:00:00"})
 		ops := osEventsExportOps()
-		ops.verifyShards = func(string, []string, int, int64) error { return errors.New("verifying events export: short") }
-		if _, err := appendEventRowsWith(ops, dir, []json.RawMessage{newRow}, state(1), jsonlShardMaxBytes, jsonlShardHardLimit); err == nil {
-			t.Error("an append whose shards failed their count was accepted")
+		write := ops.writeFile
+		ops.writeFile = func(name string, data []byte, perm os.FileMode) error {
+			if filepath.Base(name) == "events.jsonl" {
+				data = []byte(eventsLine("e1", "2026-10-31 10:00:00") + "\n") // one line short
+			}
+			return write(name, data, perm)
+		}
+		_, err := appendEventRowsWith(ops, dir, []json.RawMessage{newRow}, state(1), jsonlShardMaxBytes, jsonlShardHardLimit)
+		if err == nil || !strings.Contains(err.Error(), "hold 1 rows, exported 2") {
+			t.Errorf("error = %v, want the short shard's count mismatch refused", err)
 		}
 	})
+}
+
+// TestVerifyJsonlShardsWith: the verify seam lists the table's shards and hands
+// them to verify; a directory it cannot list is refused (gt-nsefz0).
+func TestVerifyJsonlShardsWith(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeEventsShard(t, dir, "events.jsonl", eventsLine("e1", "2026-10-31 10:00:00"))
+	for _, r := range []struct{ name, dir, want, wantErr string }{
+		{"lists the shards", dir, filepath.Join(dir, "events.jsonl"), ""},
+		{"unlistable directory", filepath.Join(dir, "missing"), "", "no such file"},
+	} {
+		t.Run(r.name, func(t *testing.T) {
+			t.Parallel()
+			var got []string
+			err := verifyJsonlShardsWith(func(table string, paths []string, wantRows int, max int64) error {
+				got = slices.Clone(paths)
+				return verifyShardPaths(table, paths, wantRows, max)
+			}, r.dir, "events", 1, 100)
+			if r.wantErr == "" && (err != nil || !slices.Equal(got, []string{r.want})) {
+				t.Errorf("err = %v, shards = %v; want nil and [%s]", err, got, r.want)
+			}
+			if r.wantErr != "" && (err == nil || !strings.Contains(err.Error(), r.wantErr)) {
+				t.Errorf("err = %v, want it to contain %q", err, r.wantErr)
+			}
+		})
+	}
 }
 
 // TestEventsAppendCountsOnlyWhatItWrote: an append verifies only the shards it
@@ -621,25 +655,29 @@ func TestEventsAppendCountsOnlyWhatItWrote(t *testing.T) {
 // shards do not add up to its rows fails and writes no completed state (gt-nsefz0).
 func TestExportAllEventsChecksShardsBeforeState(t *testing.T) {
 	t.Parallel()
-	rows := []eventsTestRow{{"r1", "2026-10-31 10:00:00"}, {"r2", "2026-10-31 10:00:01"}, {"r3", "2026-10-31 10:00:02"}, {"r4", "2026-10-31 10:00:03"}, {"r5", "2026-10-31 10:00:04"}}
+	rows := []eventsTestRow{
+		{"11111111-1111-1111-1111-111111111111", "2026-10-31 10:00:00"}, {"11111111-1111-1111-1111-111111111112", "2026-10-31 10:00:01"},
+		{"11111111-1111-1111-1111-111111111113", "2026-10-31 10:00:02"}, {"11111111-1111-1111-1111-111111111114", "2026-10-31 10:00:03"},
+		{"11111111-1111-1111-1111-111111111115", "2026-10-31 10:00:04"},
+	}
 	d, dir := eventsPageReaderDaemon(t)
 	d.clock = clockwork.NewFakeClockAt(eventsFailureNow)
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	writeEventsShard(t, dir, "events.jsonl", eventsLine("r1", rows[0].createdAt), eventsLine("r2", rows[1].createdAt))
-	writeEventsShard(t, dir, "events.2.jsonl", eventsLine("r3", rows[2].createdAt), eventsLine("r4", rows[3].createdAt))
-	if err := writeEventsExportState(dir, eventsExportState{Version: eventsExportStateVersion, LastCreatedAt: rows[3].createdAt, BoundaryIDs: []string{"r4"}, Rows: 4, FullStartedAt: eventsFailureNow.Add(-time.Minute)}); err != nil {
+	writeEventsShard(t, dir, "events.jsonl", eventsLine(rows[0].id, rows[0].createdAt), eventsLine(rows[1].id, rows[1].createdAt))
+	writeEventsShard(t, dir, "events.2.jsonl", eventsLine(rows[2].id, rows[2].createdAt), eventsLine(rows[3].id, rows[3].createdAt))
+	if err := writeEventsExportState(dir, eventsExportState{Version: eventsExportStateVersion, LastCreatedAt: rows[3].createdAt, BoundaryIDs: []string{rows[3].id}, Rows: 4, FullStartedAt: eventsFailureNow.Add(-time.Minute)}); err != nil {
 		t.Fatal(err)
 	}
 	ops := osEventsExportOps()
-	ops.writeFile = func(name string, data []byte, perm os.FileMode) error {
-		if filepath.Base(name) == "events.2.jsonl" { // shard 1 sits unchecked by the append
-			if err := os.WriteFile(filepath.Join(dir, "events.jsonl"), []byte(eventsLine("r1", rows[0].createdAt)+"\n"), 0644); err != nil {
+	ops.verifyShards = func(table string, paths []string, wantRows int, max int64) error {
+		if slices.Contains(paths, filepath.Join(dir, "events.jsonl")) { // only the whole check lists shard 1
+			if err := os.WriteFile(filepath.Join(dir, "events.jsonl"), []byte(eventsLine(rows[0].id, rows[0].createdAt)+"\n"), 0644); err != nil {
 				return err
 			}
 		}
-		return os.WriteFile(name, data, perm)
+		return verifyShardPaths(table, paths, wantRows, max)
 	}
 	_, err := d.exportAllEventsToJsonlWith(ops, "gt", dir, "/data", time.Minute, (&eventsTableFake{rows: rows}).exporter(t, nil))
 	if err == nil || !strings.Contains(err.Error(), "hold 4 rows, exported 5") {
