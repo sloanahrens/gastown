@@ -765,13 +765,31 @@ var eventsID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}
 // timestamp, or an id that is not a UUID, is refused for the reason
 // BackupEvents refuses its bound.
 func BackupEventsPage(database, afterCreatedAt, afterID string, limit int) Query {
+	return eventsPage(database, "*", afterCreatedAt, afterID, limit)
+}
+
+// eventsValueBytes is the stored length of the three text columns a page's
+// values come from, summed per row.
+const eventsValueBytes = "COALESCE(LENGTH(old_value),0) + COALESCE(LENGTH(new_value),0) + COALESCE(LENGTH(comment),0) AS value_bytes"
+
+// BackupEventsPageSizes reads the page BackupEventsPage reads, with the same
+// bounds, refusals and order, but only id, created_at and value_bytes per row,
+// so a caller can bound a page by bytes without the values leaving the server.
+func BackupEventsPageSizes(database, afterCreatedAt, afterID string, limit int) Query {
+	return eventsPage(database, "id, created_at, "+eventsValueBytes, afterCreatedAt, afterID, limit)
+}
+
+// eventsPage builds one keyset page of database's events table with columns as
+// its select list. Every checked input is checked here, so each page constructor
+// refuses the same inputs.
+func eventsPage(database, columns, afterCreatedAt, afterID string, limit int) Query {
 	if err := ident(database); err != nil {
 		return Query{err: err}
 	}
 	if limit < 1 || limit > maxEventsPage {
 		return Query{err: fmt.Errorf("beadsql: events page limit %d is outside 1 to %d", limit, maxEventsPage)}
 	}
-	text := "SELECT * FROM `" + database + "`.events"
+	text := "SELECT " + columns + " FROM `" + database + "`.events"
 	switch {
 	case afterCreatedAt != "":
 		if !TimestampLiteral(afterCreatedAt) {

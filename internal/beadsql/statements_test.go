@@ -48,6 +48,8 @@ func TestDeclaredQueriesAreReadOnlyBdReads(t *testing.T) {
 		"BackupEventIDs":              BackupEventIDs("hq", "2026-10-31 16:53:07"),
 		"BackupEventsPage":            BackupEventsPage("hq", "", "", 100),
 		"BackupEventsPageAfter":       BackupEventsPage("hq", "2026-10-31 16:53:07", "0f8fad5b-d9cb-469f-a165-70867728950e", 100),
+		"BackupEventsPageSizes":       BackupEventsPageSizes("hq", "", "", 100),
+		"BackupEventsPageSizesAfter":  BackupEventsPageSizes("hq", "2026-10-31 16:53:07", "0f8fad5b-d9cb-469f-a165-70867728950e", 100),
 		"BackupRowCounts":             BackupRowCounts("hq"),
 	} {
 		s, err := q.Inline()
@@ -73,17 +75,19 @@ func TestDeclaredQueriesAreReadOnlyBdReads(t *testing.T) {
 func TestQueriesRefuseBadIdentifiers(t *testing.T) {
 	t.Parallel()
 	for name, q := range map[string]Query{
-		"TableProbe":       TableProbe("x`; DROP TABLE issues"),
-		"TableRowCount":    TableRowCount("hq`", "issues"),
-		"BackupIssues":     BackupIssues("a b", true, nil),
-		"BackupTable":      BackupTable("hq", "labels;"),
-		"BackupEvents":     BackupEvents("hq; DROP TABLE events", ""),
-		"BackupEventBound": BackupEvents("hq", "2026-10-31' OR '1'='1"),
-		"EventIDsDB":       BackupEventIDs("hq; DROP TABLE events", "2026-10-31 16:53:07"),
-		"EventIDsBound":    BackupEventIDs("hq", "2026-10-31' OR '1'='1"),
-		"BackupEventsPage": BackupEventsPage("hq; DROP TABLE events", "", "", 10),
-		"EventsPageBound":  BackupEventsPage("hq", "2026-10-31' OR '1'='1", "0f8fad5b-d9cb-469f-a165-70867728950e", 10),
-		"BackupRowCounts":  BackupRowCounts("hq; DROP TABLE events"),
+		"TableProbe":            TableProbe("x`; DROP TABLE issues"),
+		"TableRowCount":         TableRowCount("hq`", "issues"),
+		"BackupIssues":          BackupIssues("a b", true, nil),
+		"BackupTable":           BackupTable("hq", "labels;"),
+		"BackupEvents":          BackupEvents("hq; DROP TABLE events", ""),
+		"BackupEventBound":      BackupEvents("hq", "2026-10-31' OR '1'='1"),
+		"EventIDsDB":            BackupEventIDs("hq; DROP TABLE events", "2026-10-31 16:53:07"),
+		"EventIDsBound":         BackupEventIDs("hq", "2026-10-31' OR '1'='1"),
+		"BackupEventsPage":      BackupEventsPage("hq; DROP TABLE events", "", "", 10),
+		"EventsPageBound":       BackupEventsPage("hq", "2026-10-31' OR '1'='1", "0f8fad5b-d9cb-469f-a165-70867728950e", 10),
+		"BackupEventsPageSizes": BackupEventsPageSizes("hq; DROP TABLE events", "", "", 10),
+		"EventsPageSizesBound":  BackupEventsPageSizes("hq", "2026-10-31' OR '1'='1", "0f8fad5b-d9cb-469f-a165-70867728950e", 10),
+		"BackupRowCounts":       BackupRowCounts("hq; DROP TABLE events"),
 		// An empty list would build `IN ()`, which is not a statement, so it is
 		// refused rather than sent.
 		"CommentsOfNoIDs": CommentsOf(nil),
@@ -689,15 +693,23 @@ func TestBackupEventsPageKeysetText(t *testing.T) {
 	const ts = "2026-11-24 21:37:45"
 	const id = "0f8fad5b-d9cb-469f-a165-70867728950e"
 	const afterRow = "SELECT * FROM `gt`.events WHERE (created_at > '" + ts + "' OR (created_at = '" + ts + "' AND id > '" + id + "')) ORDER BY created_at, id LIMIT 500"
+	const sizesAfterRow = "SELECT id, created_at, COALESCE(LENGTH(old_value),0) + COALESCE(LENGTH(new_value),0) + COALESCE(LENGTH(comment),0) AS value_bytes FROM `gt`.events WHERE (created_at > '" + ts + "' OR (created_at = '" + ts + "' AND id > '" + id + "')) ORDER BY created_at, id LIMIT 500"
 	for _, tc := range []struct {
 		name, after, afterID string
 		limit                int
+		sizes                bool
 		want                 string
 	}{
 		{name: "first page", limit: 500, want: "SELECT * FROM `gt`.events ORDER BY created_at, id LIMIT 500"},
 		{name: "after a row", after: ts, afterID: id, limit: 500, want: afterRow},
+		{name: "sizes first page", limit: 500, sizes: true, want: "SELECT id, created_at, COALESCE(LENGTH(old_value),0) + COALESCE(LENGTH(new_value),0) + COALESCE(LENGTH(comment),0) AS value_bytes FROM `gt`.events ORDER BY created_at, id LIMIT 500"},
+		{name: "sizes after a row", after: ts, afterID: id, limit: 500, sizes: true, want: sizesAfterRow},
 	} {
-		got, err := BackupEventsPage("gt", tc.after, tc.afterID, tc.limit).Inline()
+		page := BackupEventsPage
+		if tc.sizes {
+			page = BackupEventsPageSizes
+		}
+		got, err := page("gt", tc.after, tc.afterID, tc.limit).Inline()
 		if err != nil {
 			t.Fatalf("%s: Inline: %v", tc.name, err)
 		}
@@ -730,15 +742,24 @@ func TestBackupEventsPageRefusals(t *testing.T) {
 		q    Query
 		want string
 	}{
-		"non-timestamp bound": {BackupEventsPage("hq", "yesterday", id, 10), "events page bound"},
-		"injected bound":      {BackupEventsPage("hq", "2026-10-31' OR '1'='1", id, 10), "events page bound"},
-		"non-uuid id":         {BackupEventsPage("hq", ts, "not-a-uuid", 10), "events page id"},
-		"id with a quote":     {BackupEventsPage("hq", ts, id[:35]+"'", 10), "events page id"},
-		"id without a bound":  {BackupEventsPage("hq", "", id, 10), "has no created_at bound"},
-		"limit zero":          {BackupEventsPage("hq", "", "", 0), "events page limit 0"},
-		"limit over the cap":  {BackupEventsPage("hq", "", "", 100001), "events page limit 100001"},
-		"negative limit":      {BackupEventsPage("hq", "", "", -1), "events page limit -1"},
-		"bad database":        {BackupEventsPage("hq; DROP TABLE events", "", "", 10), "invalid identifier"},
+		"non-timestamp bound":       {BackupEventsPage("hq", "yesterday", id, 10), "events page bound"},
+		"injected bound":            {BackupEventsPage("hq", "2026-10-31' OR '1'='1", id, 10), "events page bound"},
+		"non-uuid id":               {BackupEventsPage("hq", ts, "not-a-uuid", 10), "events page id"},
+		"id with a quote":           {BackupEventsPage("hq", ts, id[:35]+"'", 10), "events page id"},
+		"id without a bound":        {BackupEventsPage("hq", "", id, 10), "has no created_at bound"},
+		"limit zero":                {BackupEventsPage("hq", "", "", 0), "events page limit 0"},
+		"limit over the cap":        {BackupEventsPage("hq", "", "", 100001), "events page limit 100001"},
+		"negative limit":            {BackupEventsPage("hq", "", "", -1), "events page limit -1"},
+		"bad database":              {BackupEventsPage("hq; DROP TABLE events", "", "", 10), "invalid identifier"},
+		"sizes non-timestamp bound": {BackupEventsPageSizes("hq", "yesterday", id, 10), "events page bound"},
+		"sizes injected bound":      {BackupEventsPageSizes("hq", "2026-10-31' OR '1'='1", id, 10), "events page bound"},
+		"sizes non-uuid id":         {BackupEventsPageSizes("hq", ts, "not-a-uuid", 10), "events page id"},
+		"sizes id with a quote":     {BackupEventsPageSizes("hq", ts, id[:35]+"'", 10), "events page id"},
+		"sizes id without a bound":  {BackupEventsPageSizes("hq", "", id, 10), "has no created_at bound"},
+		"sizes limit zero":          {BackupEventsPageSizes("hq", "", "", 0), "events page limit 0"},
+		"sizes limit over the cap":  {BackupEventsPageSizes("hq", "", "", 100001), "events page limit 100001"},
+		"sizes negative limit":      {BackupEventsPageSizes("hq", "", "", -1), "events page limit -1"},
+		"sizes bad database":        {BackupEventsPageSizes("hq; DROP TABLE events", "", "", 10), "invalid identifier"},
 	} {
 		_, err := tc.q.Inline()
 		if err == nil {
