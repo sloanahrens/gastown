@@ -104,6 +104,7 @@ type omSkewMonitor struct {
 	lastLagErr string
 	// lastRefreshErr is the refresh's suppression: a success clears it for the next failure.
 	lastRefreshErr string
+	lastInHand     string // the in-hand line last logged, once per change
 }
 
 // startOMSkewMonitor starts the check, once per daemon, from the landing
@@ -139,7 +140,32 @@ func (d *Daemon) omSkewOnce() {
 	if d.config == nil || !d.isPatrolActive("landing_worker") || !landingReviewEnabled(d.patrol()) {
 		return
 	}
-	d.omSkewJudge(d.omSkewRead(d.config.TownRoot))
+	d.omSkewJudge(d.omSkewInHand(d.omSkewRead(d.config.TownRoot)))
+}
+
+// omSkewInHand applies the landed-pin rule to one om reading: a reading past
+// the bar whose skew is in hand comes back in hand, logged once per change. An
+// unreadable pin or refresh bead becomes the reading's error; any other reading
+// passes through as it came.
+func (d *Daemon) omSkewInHand(r omSkewReading) omSkewReading {
+	if r.err != nil || r.installed == r.remote || r.binaryUnchanged || r.belowThresholds {
+		return r
+	}
+	line, err := d.skewInHand(d.ctx, "om", r.installed)
+	if err != nil {
+		r.err = err
+		return r
+	}
+	if line == "" {
+		d.omSkew.lastInHand = "" // a later in-hand line is a new change
+		return r
+	}
+	if line != d.omSkew.lastInHand {
+		d.omSkew.lastInHand = line
+		d.logger.Printf("om_skew: %s", line)
+	}
+	r.inHand = true
+	return r
 }
 
 // omSkewReading is one comparison: the installed om's sha and the om rig's
@@ -154,6 +180,7 @@ type omSkewReading struct {
 	// belowThresholds is true when the installed om is under both of the
 	// image-pins planner's measures. It is false whenever that was not read.
 	belowThresholds bool
+	inHand          bool // a landed om pin waits for a roll or a refresh bead is open
 	err             error
 }
 
@@ -490,11 +517,12 @@ func (d *Daemon) omSkewChangedPaths(townRoot, installed, remote string) ([]strin
 }
 
 // omSkewJudge applies one reading to the alert state. A mismatch raises om-skew
-// once. An equal pair, or a differing one whose files cannot change the binary
-// or whose lag is under the image-pins planner's thresholds, clears an open
-// alert (one a previous daemon process left open too: this process's first such
-// reading clears once). A reading that could not be taken does neither: an
-// unreadable om or an unreachable remote is not evidence that a skew ended.
+// once. An equal pair, or a differing one whose files cannot change the binary,
+// whose lag is under the image-pins planner's thresholds, or whose skew is in
+// hand, clears an open alert (one a previous daemon process left open too: this
+// process's first such reading clears once). A reading that could not be taken
+// does neither: an unreadable om or an unreachable remote is not evidence that a
+// skew ended.
 func (d *Daemon) omSkewJudge(r omSkewReading) {
 	m := &d.omSkew
 	m.mu.Lock()
@@ -511,7 +539,7 @@ func (d *Daemon) omSkewJudge(r omSkewReading) {
 	}
 	m.lastReadErr = ""
 
-	if r.installed == r.remote || r.binaryUnchanged || r.belowThresholds {
+	if r.installed == r.remote || r.binaryUnchanged || r.belowThresholds || r.inHand {
 		if !m.raised && m.settled {
 			return
 		}
@@ -519,6 +547,9 @@ func (d *Daemon) omSkewJudge(r omSkewReading) {
 		if r.belowThresholds {
 			why = fmt.Sprintf("the installed om is behind the om rig's origin/main but within the image-pins planner's thresholds: under %d commits and under %s",
 				imagePinsFileBehind, imagePinsFileAge)
+		}
+		if r.inHand {
+			why = "the installed om is behind the om rig's origin/main but the skew is in hand (see the om_skew log line)"
 		}
 		if err := d.clearAlertsErr(why, omSkewAlertKey); err != nil {
 			// The clear never reached the town: stay raised so the next check
