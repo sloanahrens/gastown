@@ -2129,6 +2129,33 @@ func (s *attentionSources) collectReviewRejected(ctx context.Context) ([]attenti
 	return out, nil
 }
 
+// heldRejectionBeads reads the previous review-rejected beads of rig that listed
+// did not give: a re-slung bead is on no list, so its item and ack would be lost
+// (gt-e2xtd5).
+func (s *attentionSources) heldRejectionBeads(ctx context.Context, rig string, listed []*beads.Issue) ([]*beads.Issue, error) {
+	have := map[string]bool{}
+	for _, is := range listed {
+		if is != nil {
+			have[is.ID] = true
+		}
+	}
+	var out []*beads.Issue
+	for _, it := range s.prev.Items {
+		if it.Kind != attention.KindReviewRejected || it.Rig != rig || it.Bead == "" || have[it.Bead] {
+			continue
+		}
+		have[it.Bead] = true
+		is, err := s.holdBead(ctx, rig, it.Bead)
+		if err != nil && !errors.Is(err, beads.ErrNotFound) {
+			return nil, fmt.Errorf("%s: %s: %w", rig, it.Bead, err)
+		}
+		if err == nil && is != nil {
+			out = append(out, is)
+		}
+	}
+	return out, nil
+}
+
 // birdOwner is the bird an actor names when it has the form town/crew/NAME and
 // NAME is not the overseer. Any other actor, a polecat's or the overseer's, is
 // no bird, so an owner is never guessed from it (gt-r3vmgc).
