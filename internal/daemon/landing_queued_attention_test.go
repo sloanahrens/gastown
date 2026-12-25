@@ -1,8 +1,11 @@
 package daemon
 
 import (
+	"context"
 	"testing"
 	"time"
+
+	"github.com/steveyegge/gastown/internal/attention"
 )
 
 // TestLandingQueuedItemsOnePerRunner: two beads on ci-aux and one on ci-base
@@ -95,5 +98,52 @@ func TestLandingQueuedRecord(t *testing.T) {
 	rec.remove("gt-unknown")
 	if left := rec.items(at.Add(10 * time.Minute)); len(left) != 1 || left[0].Key != "landing-queued:ci-base" {
 		t.Errorf("after removing unknown bead, items = %+v, want only landing-queued:ci-base", left)
+	}
+}
+
+// TestLandingQueuedCollectorReturnsRecordItem: a landing added to the daemon's
+// record is the item the registered collector returns, counted from its since
+// to the tick's clock (gt-k4xkmx).
+func TestLandingQueuedCollectorReturnsRecordItem(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	f := newAttentionFixture(t, at.Add(10*time.Minute))
+	f.d.landingQueued.add("gt-a", "ci-aux", at)
+	c := collectorFor(t, f.src, attention.KindLandingQueued)
+	items, err := c.collect(context.Background())
+	if err != nil {
+		t.Fatalf("collect: %v", err)
+	}
+	want := "1 landings past alarm_after waiting for the ci-aux runner, longest 10m: gt-a"
+	if len(items) != 1 || items[0].Key != "landing-queued:ci-aux" || items[0].Summary != want {
+		t.Errorf("collect = %+v, want one item keyed landing-queued:ci-aux with summary %q", items, want)
+	}
+}
+
+// TestAttentionCollectorsLandingQueuedOwns: the landing-queued collector's owns
+// predicate keeps only landing-queued items under its key prefix, so a failed
+// read keeps its own items and no other kind's (gt-k4xkmx).
+func TestAttentionCollectorsLandingQueuedOwns(t *testing.T) {
+	t.Parallel()
+	f := newAttentionFixture(t, time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC))
+	c := collectorFor(t, f.src, attention.KindLandingQueued)
+	if c.owns == nil {
+		t.Fatal("the landing-queued collector has no owns predicate")
+	}
+	cases := []struct {
+		name string
+		it   attention.Item
+		want bool
+	}{
+		{"a landing-queued item is owned", attention.Item{Kind: attention.KindLandingQueued, Key: "landing-queued:ci-aux"}, true},
+		{"another kind under the landing-queued key is not", attention.Item{Kind: attention.KindGateSlow, Key: "landing-queued:ci-aux"}, false},
+		{"a landing-queued kind under another key is not", attention.Item{Kind: attention.KindLandingQueued, Key: "gate-slow:gastown"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := c.owns(tc.it); got != tc.want {
+				t.Errorf("owns(%+v) = %v, want %v", tc.it, got, tc.want)
+			}
+		})
 	}
 }

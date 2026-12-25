@@ -72,6 +72,10 @@ type Daemon struct {
 	// gateRunLog is the last failed append to the gate-run log (gt-nwea8n).
 	gateRunLog gateRunLogFailure
 
+	// landingQueued is the landings queued past alarm_after, read by the
+	// landing-queued collector (gt-k4xkmx).
+	landingQueued landingQueuedRecord
+
 	// outboxApply holds the ended seats whose outbox apply failed (gt-eduqxx).
 	outboxApply outboxApplyFails
 
