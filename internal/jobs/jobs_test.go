@@ -336,30 +336,29 @@ func TestJobsPluginCadence(t *testing.T) {
 	md := func(gate, duration string) string {
 		return fmt.Sprintf("+++\nname = \"p\"\n[gate]\ntype = %q\nduration = %q\n[execution]\ntype = \"script\"\ntimeout = \"15m\"\n+++\n", gate, duration)
 	}
-	// notRunnable is a cooldown script plugin.md whose directory ships no run.sh
-	// and names no binary or command.
-	notRunnable := "+++\nname = \"p\"\n[gate]\ntype = \"cooldown\"\nduration = \"60m\"\n[execution]\ntype = \"script\"\ntimeout = \"15m\"\n+++\n"
+	// noRunSh rows ship no run.sh, so the daemon has nothing to run.
 	cases := []struct {
 		name, md, patrols, off, rig string
-		container                   bool
+		container, noRunSh          bool
 		ago, cadence                time.Duration
 		want                        State
 		wantOutcome                 Outcome
 		wantErr                     string
 		noLastRun                   bool
 	}{
-		{"overdue past duration plus timeout plus grace", md("cooldown", "60m"), "{}", "[]", "", false, 94 * time.Minute, 75 * time.Minute, StateOverdue, "", "", false},
-		{"ok inside duration plus timeout plus grace", md("cooldown", "60m"), "{}", "[]", "", false, 90 * time.Minute, 75 * time.Minute, StateOK, "", "", false},
-		{"no timeout uses the 10m default", "+++\nname = \"p\"\n[gate]\ntype = \"cooldown\"\nduration = \"60m\"\n[execution]\ntype = \"script\"\n+++\n", "{}", "[]", "", false, 88 * time.Minute, 70 * time.Minute, StateOverdue, "", "", false},
-		{"no plugin.md stays no_cadence", "", "{}", "[]", "", false, 94 * time.Minute, 0, StateNoCadence, "", "", false},
-		{"another gate type stays no_cadence", md("cron", "60m"), "{}", "[]", "", false, 94 * time.Minute, 0, StateNoCadence, "", "", false},
-		{"plugin in container_off stays off", notRunnable, "{}", `["p"]`, "", true, 94 * time.Minute, 75 * time.Minute, StateOff, "", "", false},
-		{"patrol config interval wins", md("cooldown", "60m"), `{"p":{"interval":"2h"}}`, "[]", "", false, 94 * time.Minute, 2 * time.Hour, StateOK, "", "", false},
-		{"unparseable duration reads unknown and failed", md("cooldown", "banana"), "{}", "[]", "", false, 94 * time.Minute, 0, StateUnknown, OutcomeFailed, "gate duration", false},
-		{"negative duration reads unknown and failed", md("cooldown", "-10m"), "{}", "[]", "", false, 94 * time.Minute, 0, StateUnknown, OutcomeFailed, "negative", false},
-		{"rig plugin is read", md("cooldown", "60m"), "{}", "[]", "rig", false, 94 * time.Minute, 75 * time.Minute, StateOverdue, "", "", false},
-		{"a cooldown plugin that never ran reads never_run", md("cooldown", "60m"), "{}", "[]", "", false, 0, 75 * time.Minute, StateNeverRun, "", "", true},
-		{"a cooldown plugin with nothing to run reads unknown and failed", notRunnable, "{}", "[]", "", false, 0, 0, StateUnknown, OutcomeFailed, "plugin p: not runnable: the daemon has nothing to run", true},
+		{"overdue past duration plus timeout plus grace", md("cooldown", "60m"), "{}", "[]", "", false, false, 94 * time.Minute, 75 * time.Minute, StateOverdue, "", "", false},
+		{"ok inside duration plus timeout plus grace", md("cooldown", "60m"), "{}", "[]", "", false, false, 90 * time.Minute, 75 * time.Minute, StateOK, "", "", false},
+		{"no timeout uses the 10m default", "+++\nname = \"p\"\n[gate]\ntype = \"cooldown\"\nduration = \"60m\"\n[execution]\ntype = \"script\"\n+++\n", "{}", "[]", "", false, false, 88 * time.Minute, 70 * time.Minute, StateOverdue, "", "", false},
+		{"no plugin.md stays no_cadence", "", "{}", "[]", "", false, false, 94 * time.Minute, 0, StateNoCadence, "", "", false},
+		{"another gate type stays no_cadence", md("cron", "60m"), "{}", "[]", "", false, false, 94 * time.Minute, 0, StateNoCadence, "", "", false},
+		{"plugin in container_off stays off", md("cooldown", "60m"), "{}", `["p"]`, "", true, false, 94 * time.Minute, 75 * time.Minute, StateOff, "", "", false},
+		{"plugin with nothing to run in container_off stays off", md("cooldown", "60m"), "{}", `["p"]`, "", true, true, 94 * time.Minute, 75 * time.Minute, StateOff, "", "", false},
+		{"patrol config interval wins", md("cooldown", "60m"), `{"p":{"interval":"2h"}}`, "[]", "", false, false, 94 * time.Minute, 2 * time.Hour, StateOK, "", "", false},
+		{"unparseable duration reads unknown and failed", md("cooldown", "banana"), "{}", "[]", "", false, false, 94 * time.Minute, 0, StateUnknown, OutcomeFailed, "gate duration", false},
+		{"negative duration reads unknown and failed", md("cooldown", "-10m"), "{}", "[]", "", false, false, 94 * time.Minute, 0, StateUnknown, OutcomeFailed, "negative", false},
+		{"rig plugin is read", md("cooldown", "60m"), "{}", "[]", "rig", false, false, 94 * time.Minute, 75 * time.Minute, StateOverdue, "", "", false},
+		{"a cooldown plugin that never ran reads never_run", md("cooldown", "60m"), "{}", "[]", "", false, false, 0, 75 * time.Minute, StateNeverRun, "", "", true},
+		{"a cooldown plugin with nothing to run reads unknown and failed", md("cooldown", "60m"), "{}", "[]", "", false, true, 0, 0, StateUnknown, OutcomeFailed, "plugin p: not runnable: the daemon has nothing to run", true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -375,7 +374,7 @@ func TestJobsPluginCadence(t *testing.T) {
 			if c.md != "" {
 				pluginDir := filepath.Join(root, dir, "plugins", "p")
 				writeFile(t, filepath.Join(pluginDir, "plugin.md"), c.md)
-				if c.md != notRunnable {
+				if !c.noRunSh {
 					writeFile(t, filepath.Join(pluginDir, "run.sh"), "exit 0\n")
 				}
 			}
