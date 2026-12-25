@@ -1337,3 +1337,84 @@ func TestContinuedEventsFullExportIsNotSampled(t *testing.T) {
 		t.Error("a continued full export was sampled")
 	}
 }
+
+// TestEventsFullExportOverBudgetCompletesInCycles: budget-stopped calls partial, other errors ordinary (gt-piquja).
+func TestEventsFullExportOverBudgetCompletesInCycles(t *testing.T) {
+	t.Parallel()
+	id := func(n int) string { return fmt.Sprintf("11111111-1111-1111-1111-11111111111%d", n) }
+	rows := []eventsTestRow{
+		{id(1), "2026-10-31 10:00:00"}, {id(2), "2026-10-31 10:00:01"}, {id(3), "2026-10-31 10:00:01"},
+		{id(4), "2026-10-31 10:00:02"}, {id(5), "2026-10-31 10:00:03"},
+	}
+	const statementCost, pageRows = 10 * time.Second, 2
+	started := time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC)
+	pageErr := errors.New("the dolt read timed out")
+	for _, tc := range []struct {
+		name       string
+		budget     time.Duration
+		resume     bool // seed a one-row in-progress checkpoint first
+		failEvents int  // the 1-based events statement that fails
+		wantCalls  int
+		wantRows   int
+		wantErr    error
+		wantOrd    bool
+	}{
+		{name: "a budget of two pages completes in cycles", budget: 40 * time.Second, wantCalls: 3, wantRows: 5, wantErr: errEventsExportPartial},
+		{name: "budget spent before any page", budget: 5 * time.Second, wantCalls: 1, wantErr: errEventsPageBudget, wantOrd: true},
+		{name: "resumed budget spent before any page", budget: 5 * time.Second, resume: true, wantCalls: 1, wantRows: 1, wantErr: errEventsPageBudget, wantOrd: true},
+		{name: "a page error with budget left", budget: time.Hour, failEvents: 2, wantCalls: 1, wantRows: 2, wantErr: pageErr, wantOrd: true},
+		{name: "a page error once the budget is spent", budget: 45 * time.Second, failEvents: 2, wantCalls: 2, wantRows: 5, wantErr: pageErr},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, dir := eventsPageReaderDaemon(t)
+			clk := clockwork.NewFakeClockAt(started)
+			d.clock = clk
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if tc.resume {
+				writeEventsShard(t, dir, "events.jsonl", eventsLine(id(1), "2026-10-31 10:00:00"))
+				if err := writeEventsExportState(dir, eventsExportState{Version: eventsExportStateVersion, LastCreatedAt: "2026-10-31 10:00:00", BoundaryIDs: []string{id(1)}, Rows: 1, FullStartedAt: started}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			table := (&eventsTableFake{rows: rows}).exporter(t, nil)
+			eventsCalls := 0
+			exportTable := func(name string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
+				clk.Advance(statementCost)
+				if name == "events" {
+					if eventsCalls++; eventsCalls == tc.failEvents {
+						return 0, pageErr
+					}
+				}
+				return table(name, q, stage, dataDir, budget)
+			}
+			var err error
+			var written, calls int
+			for ; calls < len(rows)+1; calls++ {
+				written, err = d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", tc.budget, pageRows, exportTable)
+				if err == nil || tc.wantOrd {
+					if tc.wantOrd && (errors.Is(err, errEventsExportPartial) || !errors.Is(err, tc.wantErr)) {
+						t.Fatalf("error = %v, want an ordinary error matching %v", err, tc.wantErr)
+					}
+					calls++
+					break
+				}
+				if !errors.Is(err, errEventsExportPartial) || !errors.Is(err, tc.wantErr) {
+					t.Fatalf("call %d error = %v, want one matching errEventsExportPartial and %v", calls+1, err, tc.wantErr)
+				}
+				if !strings.HasPrefix(err.Error(), "gt: ") || !strings.Contains(err.Error(), fmt.Sprintf("%d rows so far", written)) ||
+					!strings.Contains(err.Error(), started.Add(statementCost).Format(time.RFC3339)) {
+					t.Errorf("call %d error = %v, want the database, %d rows so far and started %s", calls+1, err, written, started.Add(statementCost).Format(time.RFC3339))
+				}
+			}
+			if calls != tc.wantCalls || written != tc.wantRows || (!tc.wantOrd && err != nil) {
+				t.Errorf("completed in %d call(s) with %d rows and error %v, want %d call(s), %d rows and %v", calls, written, err, tc.wantCalls, tc.wantRows, tc.wantErr)
+			}
+			if got, want := eventsExportIDs(t, dir), []string{id(1), id(2), id(3), id(4), id(5)}[:tc.wantRows]; !slices.Equal(got, want) {
+				t.Errorf("export holds %v, want %v", got, want)
+			}
+		})
+	}
+}
