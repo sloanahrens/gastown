@@ -12,7 +12,6 @@ import (
 	"github.com/steveyegge/gastown/internal/jev"
 	"github.com/steveyegge/gastown/internal/jev/conflict"
 	"github.com/steveyegge/gastown/internal/jev/progress"
-	"github.com/steveyegge/gastown/internal/jev/stale"
 	"github.com/steveyegge/gastown/internal/jev/submission"
 )
 
@@ -30,7 +29,7 @@ func writeKey(t *testing.T) {
 	require.NoError(t, os.Chmod(path, 0o600))
 }
 
-// rigName is the rig the synthetic town names, the rig stale reads.
+// rigName is the rig the synthetic town names.
 const rigName = "gastown"
 
 // newTown lays out what a battery's Open reads from the town: the rig registry
@@ -74,13 +73,6 @@ func TestShadowScrubWiredInEveryBattery(t *testing.T) {
 		}},
 		{"progress", func(town string, check bool) (any, error) {
 			p, err := progress.Open(town, new(progress.Queue), progress.Settings{USDPerBillionTokens: 3, ScrubCheck: check}, nil)
-			if err != nil {
-				return nil, err
-			}
-			return p.Asker, nil
-		}},
-		{"stale", func(town string, check bool) (any, error) {
-			p, err := stale.Open(town, []string{rigName}, stale.Settings{USDPerBillionTokens: 3, ScrubCheck: check}, nil)
 			if err != nil {
 				return nil, err
 			}

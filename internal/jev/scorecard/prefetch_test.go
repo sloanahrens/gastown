@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
@@ -128,51 +127,6 @@ func TestSubmissionPrefetchFillsTheNotesCache(t *testing.T) {
 	if len(notes.reads) != 1 || notes.reads[0] != submission.RigName+"/gt-s3" {
 		t.Errorf("one-at-a-time reads = %v, want only the bead the batch lacked", notes.reads)
 	}
-}
-
-func TestStalePrefetchFillsTheBeadCache(t *testing.T) {
-	t.Parallel()
-	a := newFakeStaleAdapter(nil)
-	notes := &staleBatch{issues: map[string]*beads.Issue{"gt-a": {ID: "gt-a"}, "gt-b": {ID: "gt-b"}}}
-	a.issues = notes
-	var items []Item
-	for _, bead := range []string{"gt-a", "gt-b", "gt-c"} {
-		a.lines[bead] = staleLine(bead, 2, time.Date(2026, 10, 18, 9, 0, 0, 0, time.UTC), nil)
-		items = append(items, Item{ID: bead})
-	}
-	a.Prefetch(context.Background(), items)
-	for _, bead := range []string{"gt-a", "gt-b"} {
-		if issue, err := a.bead("gastown", bead); err != nil || issue == nil {
-			t.Errorf("bead(%s) = %v, %v", bead, issue, err)
-		}
-	}
-	if notes.shows != 0 {
-		t.Errorf("beads read one at a time: %d, want none", notes.shows)
-	}
-}
-
-// staleBatch is a stale bead reader that also answers batches.
-type staleBatch struct {
-	issues map[string]*beads.Issue
-	shows  int
-}
-
-func (s *staleBatch) Show(_, bead string) (*beads.Issue, error) {
-	s.shows++
-	if issue, ok := s.issues[bead]; ok {
-		return issue, nil
-	}
-	return nil, beads.ErrNotFound
-}
-
-func (s *staleBatch) ShowAll(_ string, ids []string) (map[string]*beads.Issue, error) {
-	out := map[string]*beads.Issue{}
-	for _, id := range ids {
-		if issue, ok := s.issues[id]; ok {
-			out[id] = issue
-		}
-	}
-	return out, nil
 }
 
 // listingBeads is a store that also answers one list query for many ids.

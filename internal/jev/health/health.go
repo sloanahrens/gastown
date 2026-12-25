@@ -271,8 +271,8 @@ func reasonWith(reason, note string) string {
 }
 
 // judgeStatus sets the first rule the row breaks, reading the freshness of the
-// last pass before the counts: a stale battery also logs nothing, and naming
-// the missed pass says more than naming the empty count.
+// last pass before the counts: a battery that has missed its passes also logs
+// nothing, and naming the missed pass says more than naming the empty count.
 func (r *Row) judgeStatus(b Battery, in Input, now time.Time) {
 	switch {
 	case !r.Enabled:
