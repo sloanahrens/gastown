@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -205,12 +206,12 @@ func TestAppendNewEventsRecordsEventsWeight(t *testing.T) {
 	}
 }
 
-// TestExportAllEventsMovesCountedAt: a completed full export moves counted_at without counting rows; a partial pass leaves the record as it was (gt-nuaj5d).
+// TestExportAllEventsMovesCountedAt: a completed full export moves counted_at with no row inside the last 24h to count; a partial pass leaves the record as it was (gt-nuaj5d).
 func TestExportAllEventsMovesCountedAt(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 31, 16, 0, 0, 0, time.UTC)
 	old := `{"counted_at":"2026-10-31T09:00:00Z","hours":{"2026-10-31T09:00:00Z":{"gt-1":7}}}`
-	base := time.Date(2026, 10, 31, 10, 0, 0, 0, time.UTC)
+	base := time.Date(2026, 10, 29, 10, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		name     string
 		rowCount int
@@ -258,6 +259,126 @@ func TestExportAllEventsMovesCountedAt(t *testing.T) {
 			w, loadErr := LoadEventsWeight(town, "gt")
 			if err != nil || loadErr != nil || !w.CountedAt.Equal(now) || !reflect.DeepEqual(w.Hours, map[time.Time]map[string]int64{time.Date(2026, 10, 31, 9, 0, 0, 0, time.UTC): {"gt-1": 7}}) {
 				t.Fatalf("export = %v; LoadEventsWeight = %+v, %v; want counted_at %v and hours only the old bucket", err, w, loadErr, now)
+			}
+		})
+	}
+}
+
+// TestExportAllEventsCountsNewRows: a completed full events export counts the
+// rows newer than both the record's counted_at and the last 24 hours, from the
+// end of the export backwards across shards; a missing record counts just the
+// last 24 hours; an unreadable shard or row or an unlistable export is logged
+// with the database and the export still succeeds (gt-yybw7m).
+func TestExportAllEventsCountsNewRows(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 31, 16, 0, 0, 0, time.UTC)
+	oldBucket := time.Date(2026, 10, 31, 10, 0, 0, 0, time.UTC)
+	old := `{"counted_at":"2026-10-31T10:00:00Z","hours":{"2026-10-31T10:00:00Z":{"gt-old":7}}}`
+	line := func(id, issue, at string) string {
+		b, err := json.Marshal(map[string]string{"id": id, "issue_id": issue, "created_at": at})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	skipped := line("e1", "gt-1", "2026-10-31 09:00:00")
+	dayOld := line("e4", "gt-4", "2026-10-30 10:00:00")
+	mid := line("e2", "gt-2", "2026-10-31 12:00:00")
+	newest := line("e3", "gt-3", "2026-10-31 15:00:00")
+	counted := map[time.Time]map[string]int64{now.Truncate(time.Hour): {"gt-2": int64(len(mid)), "gt-3": int64(len(newest))}}
+	kept := map[time.Time]map[string]int64{oldBucket: {"gt-old": 7}}
+	both := map[time.Time]map[string]int64{oldBucket: {"gt-old": 7}, now.Truncate(time.Hour): {"gt-2": int64(len(mid)), "gt-3": int64(len(newest))}}
+	for _, tc := range []struct {
+		name      string
+		record    string
+		rows      []string
+		split     int
+		prepare   func(ops *eventsExportOps, dir string)
+		wantLog   []string
+		wantHours map[time.Time]map[string]int64
+	}{
+		{"rows newer than counted_at across two shards", old, []string{skipped, mid, newest}, 2, nil, nil, both},
+		{"no record counts just the last 24 hours", "", []string{dayOld, mid, newest}, 0, nil, nil, counted},
+		{"an unreadable record counts just the last 24 hours", "{", []string{dayOld, mid, newest}, 0, nil, []string{"gt/events", "replacing the unparsable events weight"}, counted},
+		{
+			"an unreadable shard is logged and the export succeeds", old, []string{mid, newest}, 1,
+			func(ops *eventsExportOps, _ string) {
+				ops.readShard = func(path string) ([]string, error) {
+					if filepath.Base(path) == "events.2.jsonl" {
+						return nil, errors.New("the shard cannot be read")
+					}
+					return readEventLines(path)
+				}
+			},
+			[]string{"gt/events", "events.2.jsonl", "the shard cannot be read"}, kept,
+		},
+		{
+			"a row that cannot be read is logged and the export succeeds", old, []string{mid}, 0,
+			func(ops *eventsExportOps, _ string) {
+				ops.readShard = func(string) ([]string, error) { return []string{"not a row"}, nil }
+			},
+			[]string{"gt/events", "events.jsonl for the events weight"}, kept,
+		},
+		{
+			"an export that cannot be listed is logged and the export succeeds", old, []string{mid}, 0,
+			func(ops *eventsExportOps, dir string) {
+				rename := ops.rename
+				ops.rename = func(oldpath, newpath string) error {
+					completed, _ := os.ReadFile(oldpath)
+					if err := rename(oldpath, newpath); err != nil || newpath != eventsExportStatePath(dir) || !strings.Contains(string(completed), "full_exported_at\":\"2") {
+						return err
+					}
+					if err := os.RemoveAll(dir); err != nil {
+						return err
+					}
+					return os.WriteFile(dir, nil, 0644)
+				}
+			},
+			[]string{"gt/events", "listing the export for the events weight"}, kept,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, _ := backupTestDaemon(t)
+			d.clock = clockwork.NewFakeClockAt(now)
+			var logs strings.Builder
+			d.logger = log.New(&logs, "", 0)
+			if tc.record != "" {
+				writeEventsWeight(t, filepath.Join(d.config.TownRoot, ".runtime", "events-weight", "gt.json"), tc.record)
+			}
+			dir := t.TempDir()
+			ops := osEventsExportOps()
+			if tc.split > 0 {
+				split := false
+				ops.verifyShards = func(table string, paths []string, wantRows int, max int64) error {
+					if split {
+						return verifyShardPaths(table, paths, wantRows, max)
+					}
+					split = true
+					lines, err := readEventLines(paths[0])
+					if err != nil {
+						return err
+					}
+					writeEventsShard(t, dir, "events.jsonl", lines[:tc.split]...)
+					writeEventsShard(t, dir, "events.2.jsonl", lines[tc.split:]...)
+					return verifyShardPaths(table, append(paths, filepath.Join(dir, "events.2.jsonl")), wantRows, max)
+				}
+			}
+			if tc.prepare != nil {
+				tc.prepare(&ops, dir)
+			}
+			n, err := d.exportAllEventsToJsonlWith(ops, "gt", dir, t.TempDir(), time.Minute, withEventColumns((&eventsPageExport{rows: tc.rows}).export))
+			if err != nil || n != len(tc.rows) {
+				t.Fatalf("exportAllEventsToJsonlWith = %d, %v; want %d rows and no error", n, err, len(tc.rows))
+			}
+			for _, want := range tc.wantLog {
+				if !strings.Contains(logs.String(), want) {
+					t.Errorf("logs = %q, want it to name %q", logs.String(), want)
+				}
+			}
+			w, loadErr := LoadEventsWeight(d.config.TownRoot, "gt")
+			if loadErr != nil || !w.CountedAt.Equal(now) || !reflect.DeepEqual(w.Hours, tc.wantHours) {
+				t.Errorf("LoadEventsWeight = %+v, %v; want counted_at %v and hours %v", w, loadErr, now, tc.wantHours)
 			}
 		})
 	}
