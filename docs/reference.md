@@ -510,8 +510,10 @@ NaN has no point (`ErrNoMinutes`) and is never read as 1.
 - `sp:N` is the estimate. **Shadow mode** below says who writes it.
 - `sp-minutes:<n>` is the blended minutes behind `sp:N`, to one decimal place.
   It is written beside `sp:N`.
-- `sp-rung:<rung>` names the inputs that made the estimate: `all`, `shape-jev`,
-  `shape-embed`, `shape`, or `none` when no estimate could be made.
+- `sp-rung:<rung>` names the inputs that made the estimate: `all`,
+  `shape-embed`, `shape`, or `none` when no estimate could be made. `shape-jev`
+  appears only on labels of earlier estimates; the split route and lint still
+  accept it.
 - `sp-large` marks an estimate that predicts a landing over 300 added lines
   (10 minutes or more, on a rung other than `shape`). A person reads it; the
   dispatcher, the lint exit status and the split route do not (gt-ye1cil).
@@ -550,8 +552,7 @@ on the log scale with equal weight. The rung is set by which inputs were used:
 
 | Rung | Inputs used |
 |---|---|
-| `all` | shape, embedding, Jev |
-| `shape-jev` | shape, Jev |
+| `all` | shape, embedding, declared lines |
 | `shape-embed` | shape, embedding |
 | `shape` | shape only |
 | `none` | no estimate: the bead gets `sp-rung:none`, a comment with the reason, and the command exits 0 |
@@ -561,9 +562,15 @@ on the log scale with equal weight. The rung is set by which inputs were used:
 - **Embedding** embeds the Constraints and Acceptance text with an ollama
   embedder and reads the result through a ridge regression. It needs
   `embedder_url` and `embedder_model` below.
-- **Jev** is not built: `gt spec estimate` never asks it. The inputs built today
-  are shape and embedding, and the `all` and `shape-jev` rungs appear only on
-  labels made by earlier estimates.
+- **Declared lines** is the added-line count the Size section's `Change` line
+  declares. It has minutes only from 10 to 300 lines, and is averaged only when
+  the embedding input is present.
+- `shape-jev` appears only on labels of earlier estimates; the split route and
+  lint still accept it.
+
+A blend of shape and embedding is scaled by `shapeEmbedScale`; a blend that
+includes declared lines is scaled by `declaredScale` instead
+(`internal/storypoints/blend.go`).
 
 An input whose dependency is absent or fails is skipped and named in the note.
 A bead with no text has no estimate, and a canceled run has none either.
@@ -600,8 +607,9 @@ A bead with no text has no estimate, and a canceled run has none either.
   `storypoints-adopt` keeps the rank rule alone (gt-4p24dc).
 
 **Weights.** The model is `internal/storypoints/weights.json`, embedded in the
-binary. It holds the shape model, the Jev probability-to-minutes table, and the
-embedding ridge. The checked-in file changes only by a commit.
+binary. It holds the shape model, the embedding ridge and a fits-to-minutes knot
+table that training copies and no blend reads. The checked-in file changes only
+by a commit.
 
 **Shadow report.** Run `gt metrics extract`, then `gt metrics storypoints`. The
 report reads the landings table. Below 60 estimated landings with a measured
