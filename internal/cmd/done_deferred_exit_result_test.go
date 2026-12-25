@@ -139,6 +139,69 @@ func TestFileModeNeedsSplitRecordsFindings(t *testing.T) {
 	}
 }
 
+// TestFileModeEscalatedRecordsFindings: a file-mode ESCALATED exit appends its
+// --finding values to result.json under the FINDING: marker and still runs the
+// dolt path; an escalation already held is kept, a dolt-mode seat writes no
+// result.json, and a failed read or write warns without stopping the exit.
+func TestFileModeEscalatedRecordsFindings(t *testing.T) {
+	t.Parallel()
+	const finding = doneFindingMarker + "\na defect"
+	for name, tc := range map[string]struct {
+		marker, breakTask string
+		lockDir           bool
+		earlier           *outbox.Escalation
+		wantResult        bool
+		wantWarn          string
+	}{
+		"a file-mode seat with no result starts a deferred one": {marker: taskfile.ModeFiles, wantResult: true},
+		"an escalation already in result.json is kept":          {marker: taskfile.ModeFiles, earlier: &outbox.Escalation{Text: "a blocker held"}, wantResult: true},
+		"a dolt-mode seat writes no result.json":                {marker: "dolt"},
+		"a missing task file warns and continues":               {marker: taskfile.ModeFiles, breakTask: "missing", wantWarn: "task file"},
+		"a failed outbox write warns and continues":             {marker: taskfile.ModeFiles, lockDir: true, wantWarn: "the outbox lock cannot be taken"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root, worktree := newDoneFileSeat(t, tc.marker)
+			if tc.breakTask == "missing" {
+				if err := os.Remove(filepath.Join(root, taskfile.SeatTaskDir, seatTaskFile)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.lockDir {
+				if err := os.MkdirAll(filepath.Join(root, outbox.Dir, "..", outboxLockFile), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			path := filepath.Join(root, outbox.Dir, outbox.ResultFile)
+			if tc.earlier != nil {
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				writeDoneSeatFile(t, path, string(outbox.Encode(doneFileSeatBead, outbox.Result{Status: outbox.StatusDeferred, Escalation: tc.earlier})))
+			}
+			submits := 0
+			var warn strings.Builder
+			if err := runDoneFileModeOrPush(worktree, ExitEscalated, func() error { submits++; return nil }, &fakeDoneSeatGit{}, passingBranchCheck, &warn, "", []string{"a defect"}, time.Unix(1, 0).UTC()); err != nil || submits != 1 {
+				t.Fatalf("runDoneFileModeOrPush = (submits %d, err %v), want the escalated path to run once without stopping", submits, err)
+			}
+			if tc.wantWarn != "" && !strings.Contains(warn.String(), tc.wantWarn) {
+				t.Errorf("warnings = %q, want them naming %q", warn.String(), tc.wantWarn)
+			}
+			raw, err := os.ReadFile(path)
+			if !tc.wantResult {
+				if !os.IsNotExist(err) {
+					t.Fatalf("result.json = %q (read error %v), want no result written", raw, err)
+				}
+				return
+			}
+			got, verr := outbox.Validate(raw, nil, doneFileSeatBead)
+			if err != nil || verr != nil || got.Status != outbox.StatusDeferred || !slices.Equal(got.Findings, []string{finding}) || (tc.earlier != nil && (got.Escalation == nil || got.Escalation.Text != tc.earlier.Text)) {
+				t.Fatalf("result = %+v (read error %v, validate error %v), want deferred with findings %q and the escalation kept", got, err, verr, []string{finding})
+			}
+		})
+	}
+}
+
 // readOutboxResult reads and validates the result.json at path.
 func readOutboxResult(path string) (outbox.Result, error) {
 	raw, err := os.ReadFile(path)

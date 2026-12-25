@@ -315,11 +315,23 @@ func refuseUncommittedSeatWork(g doneSeatGit) error {
 	return nil
 }
 
+// fileModeSeatError returns err for a non-escalated exit; on an ESCALATED exit
+// it warns and returns nil, so a failed finding write never stops the exit.
+func fileModeSeatError(warn io.Writer, status string, err error) error {
+	if status == ExitEscalated {
+		fmt.Fprintf(warn, "gt done: the --finding values are not recorded in the outbox: %v\n", err)
+		return nil
+	}
+	return fmt.Errorf("cannot submit: %w", err)
+}
+
 // runDoneFileMode handles a file-mode exit: COMPLETED pushes the seat's branch
 // with git once, then writes result.json; DEFERRED writes the deferred result
-// and stops, submitting nothing. It never runs the dolt
-// submission, whose bead calls a seat without bead access cannot make
-// (gt-ekxgzt). handled reports that the seat owns the exit, so the caller skips
+// and stops, submitting nothing; ESCALATED with --finding values appends them
+// to result.json and stays unhandled, so the escalated path still runs. For
+// COMPLETED and DEFERRED it never runs the dolt submission, whose bead calls a
+// seat without bead access cannot make (gt-ekxgzt). handled reports that the
+// seat owns the exit, so the caller skips
 // the dolt push; a refusal returns false beside its error, checked first. check
 // refuses a branch that adds throwaway files or executables: it runs on the
 // fetched base (origin/<base>) before the push, and a refusal pushes nothing.
@@ -332,28 +344,43 @@ func refuseUncommittedSeatWork(g doneSeatGit) error {
 // limit refuses before the push.
 // findings are the --finding values, recorded in result.json by doneFileFindings.
 func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef string) error, warn io.Writer, target string, findings []string, now time.Time) (handled bool, err error) {
-	if s := strings.ToUpper(status); s != ExitCompleted && s != ExitDeferred {
+	s := strings.ToUpper(status)
+	if s == ExitEscalated && len(findings) == 0 {
+		return false, nil
+	}
+	if s != ExitCompleted && s != ExitDeferred && s != ExitEscalated {
 		return false, nil
 	}
 	root, err := taskfile.FindSeatRoot(cwd)
 	if err != nil {
-		return false, fmt.Errorf("cannot submit: %w", err)
+		return false, fileModeSeatError(warn, s, err)
 	}
 	if root == "" {
 		return false, nil
 	}
 	data, err := os.ReadFile(filepath.Join(root, taskfile.SeatTaskDir, seatTaskFile))
 	if err != nil {
-		return false, fmt.Errorf("cannot submit: reading the seat's task file: %w", err)
+		return false, fileModeSeatError(warn, s, fmt.Errorf("reading the seat's task file: %w", err))
 	}
 	beadID, err := taskBeadID(string(data))
 	if err != nil {
-		return false, fmt.Errorf("cannot submit: %w", err)
+		return false, fileModeSeatError(warn, s, err)
+	}
+	// An ESCALATED exit records its findings in the outbox; the exit stays
+	// unhandled so the escalated path runs and tries the bead store afterwards.
+	if s == ExitEscalated {
+		if recorded := doneFileFindings(warn, findings); len(recorded) > 0 {
+			seat := &seatOutbox{beadID: beadID, dir: filepath.Join(root, outbox.Dir)}
+			if err := (&beadVerbs{}).writeDeferredExitOutboxResultWithFindings(seat, recorded, warn); err != nil {
+				fmt.Fprintf(warn, "gt done: the --finding values are not recorded in the outbox: %v\n", err)
+			}
+		}
+		return false, nil
 	}
 	// The findings are cleaned once here for a deferred exit and a submission, so a warning prints once.
 	recorded := doneFileFindings(warn, findings)
 	// A deferred exit submits nothing, so it records the deferral and skips the submission checks.
-	if strings.ToUpper(status) == ExitDeferred {
+	if s == ExitDeferred {
 		seat := &seatOutbox{beadID: beadID, dir: filepath.Join(root, outbox.Dir)}
 		if err := (&beadVerbs{}).writeDeferredExitOutboxResultWithFindings(seat, recorded, warn); err != nil {
 			return false, err
