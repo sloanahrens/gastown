@@ -10,12 +10,15 @@ import (
 )
 
 // TestRigAuditRegistered: gt rig offers audit, it runs, and it takes no
-// argument. Without the AddCommand line in rig.go's init, Find fails.
+// argument. Without the AddCommand line in rig.go's init, the lookup finds nothing.
 func TestRigAuditRegistered(t *testing.T) {
 	t.Parallel()
-	found, rest, err := rigCmd.Find([]string{"audit"})
-	if err != nil || len(rest) != 0 || found.Name() != "audit" || found.Parent() != rigCmd || !found.Runnable() {
-		t.Fatalf("gt rig audit: found %q under %q with %q, runnable %v, err %v", found.Name(), found.Parent().Name(), rest, found.Runnable(), err)
+	found := lookupCommand(rigCmd, []string{"audit"})
+	if found == nil {
+		t.Fatal("gt rig does not offer audit")
+	}
+	if found.Name() != "audit" || found.Parent() != rigCmd || !found.Runnable() {
+		t.Fatalf("gt rig audit: found %q under %q, runnable %v", found.Name(), found.Parent().Name(), found.Runnable())
 	}
 	if err := found.Args(found, []string{"extra"}); err == nil {
 		t.Errorf("gt rig audit accepts an argument; want it refused")

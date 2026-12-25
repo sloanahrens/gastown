@@ -105,9 +105,9 @@ func runMetricsRepeatsOutput(t *testing.T, since string, asJSON bool) (string, *
 // as a subcommand with its two flags, refusing a positional argument.
 func TestMetricsRepeatsCommandRegistered(t *testing.T) {
 	t.Parallel()
-	sub, _, err := metricsCmd.Find([]string{"repeats"})
-	if err != nil {
-		t.Fatalf("gt metrics has no repeats subcommand: %v", err)
+	sub := lookupCommand(metricsCmd, []string{"repeats"})
+	if sub == nil {
+		t.Fatal("gt metrics has no repeats subcommand")
 	}
 	if sub.Name() != "repeats" {
 		t.Errorf("found %q, want repeats", sub.Name())

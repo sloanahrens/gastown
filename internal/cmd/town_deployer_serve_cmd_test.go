@@ -39,9 +39,12 @@ func (f *serveCtxSteps) Plan(ctx context.Context, id string) (clusterapproval.Pl
 // context (gt-p1ej8c). It drives the wrapper with a fixed deployer user, so the user check
 // that runs before the request is satisfied without reading the host's identity.
 func TestTownDeployerServeCommand(t *testing.T) { //testpolicy:allow parallel — it drives the process-wide serve command and the serveSteps seam init registers once
-	found, _, err := townDeployerCmd.Find([]string{"serve"})
-	if err != nil || found != townDeployerServeCmd || found.Use != "serve" {
-		t.Fatalf("gt town deployer Find(serve) = %v, %v; want the serve command", found, err)
+	found := lookupCommand(townDeployerCmd, []string{"serve"})
+	if found == nil {
+		t.Fatal("gt town deployer has no serve command")
+	}
+	if found != townDeployerServeCmd || found.Use != "serve" {
+		t.Fatalf("gt town deployer serve resolves to use %q; want the serve command", found.Use)
 	}
 	if err := found.Args(found, []string{"extra"}); err == nil {
 		t.Error("serve accepted an argument, want a command that takes none")

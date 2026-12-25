@@ -22,8 +22,8 @@ import (
 // line that did not parse.
 func TestJevDatasetCommand(t *testing.T) {
 	t.Parallel()
-	if found, _, err := jevCmd.Find([]string{"dataset"}); err != nil || found.Name() != "dataset" {
-		t.Fatalf("gt jev does not offer dataset: %v", err)
+	if found := lookupCommand(jevCmd, []string{"dataset"}); found == nil || found.Name() != "dataset" {
+		t.Fatal("gt jev does not offer dataset")
 	}
 	town := t.TempDir()
 	writeScorecardFixture(t, town)

@@ -744,9 +744,12 @@ func TestTakePatrolSeatKeys(t *testing.T) {
 // gt pool migrate is a verb of gt pool with a --dry-run flag.
 func TestPoolMigrateCommandIsRegistered(t *testing.T) {
 	t.Parallel()
-	cmd, _, err := poolCmd.Find([]string{"migrate"})
-	if err != nil || cmd != poolMigrateCmd {
-		t.Fatalf("gt pool migrate is not registered: %v", err)
+	cmd := lookupCommand(poolCmd, []string{"migrate"})
+	if cmd == nil {
+		t.Fatal("gt pool migrate is not registered")
+	}
+	if cmd != poolMigrateCmd {
+		t.Fatalf("gt pool migrate resolves to %q, not the registered command", cmd.Name())
 	}
 	if poolMigrateCmd.Flags().Lookup("dry-run") == nil {
 		t.Error("gt pool migrate has no --dry-run flag")

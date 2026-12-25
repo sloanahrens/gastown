@@ -471,9 +471,12 @@ func TestTownDeployerCSRFlagsRegistered(t *testing.T) {
 			t.Errorf("gt town deployer csr has no --%s flag", name)
 		}
 	}
-	found, _, err := townCmd.Find([]string{"deployer"})
-	if err != nil || found != townDeployerCmd {
-		t.Errorf("gt town Find(deployer) = %v, %v; want the deployer command", found, err)
+	found := lookupCommand(townCmd, []string{"deployer"})
+	if found == nil {
+		t.Fatal("gt town has no deployer command")
+	}
+	if found != townDeployerCmd {
+		t.Errorf("gt town deployer resolves to %q; want the deployer command", found.Name())
 	}
 }
 
@@ -864,8 +867,11 @@ func TestTownDeployerKubeconfigFlagsRegistered(t *testing.T) {
 			t.Errorf("gt town deployer kubeconfig has no --%s flag", name)
 		}
 	}
-	found, _, err := townCmd.Find([]string{"deployer", "kubeconfig"})
-	if err != nil || found != townDeployerKubeconfigCmd {
-		t.Errorf("gt town Find(deployer kubeconfig) = %v, %v; want the kubeconfig command", found, err)
+	found := lookupCommand(townCmd, []string{"deployer", "kubeconfig"})
+	if found == nil {
+		t.Fatal("gt town deployer has no kubeconfig command")
+	}
+	if found != townDeployerKubeconfigCmd {
+		t.Errorf("gt town deployer kubeconfig resolves to %q; want the kubeconfig command", found.Name())
 	}
 }

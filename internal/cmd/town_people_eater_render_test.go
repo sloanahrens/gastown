@@ -83,9 +83,12 @@ func TestTownPeopleEaterRenderRefusesEmptySize(t *testing.T) {
 // TestTownPeopleEaterRenderIsRegistered: the command is registered under town and needs --image.
 func TestTownPeopleEaterRenderIsRegistered(t *testing.T) {
 	t.Parallel()
-	cmd, _, err := townCmd.Find([]string{"people-eater-render"})
-	if err != nil || cmd != townPeopleEaterRenderCmd {
-		t.Fatalf("townCmd.Find(people-eater-render) = %v, %v; want the people-eater-render command", cmd, err)
+	cmd := lookupCommand(townCmd, []string{"people-eater-render"})
+	if cmd == nil {
+		t.Fatal("gt town has no people-eater-render command")
+	}
+	if cmd != townPeopleEaterRenderCmd {
+		t.Fatalf("townCmd people-eater-render resolves to %q; want the people-eater-render command", cmd.Name())
 	}
 	if err := cmd.ValidateRequiredFlags(); err == nil || !strings.Contains(err.Error(), "image") {
 		t.Errorf("ValidateRequiredFlags with no --image = %v, want an error naming it", err)

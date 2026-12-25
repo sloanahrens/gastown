@@ -375,9 +375,9 @@ func TestTownVMsStartHome(t *testing.T) {
 // --home flag, so the plist bead can point it at the Mac user's home.
 func TestTownVMsStartFlag(t *testing.T) {
 	t.Parallel()
-	start, _, err := townCmd.Find([]string{"vms", "start"})
-	if err != nil {
-		t.Fatalf("town vms start does not resolve: %v", err)
+	start := lookupCommand(townCmd, []string{"vms", "start"})
+	if start == nil {
+		t.Fatal("town vms start does not resolve")
 	}
 	if start.Flags().Lookup("home") == nil {
 		t.Error("town vms start has no --home flag")

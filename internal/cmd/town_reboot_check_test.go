@@ -151,9 +151,12 @@ func TestTownRebootCheckListOrder(t *testing.T) {
 // (gt-9lciim).
 func TestTownRebootCheckIsRegistered(t *testing.T) {
 	t.Parallel()
-	cmd, _, err := townCmd.Find([]string{"reboot-check"})
-	if err != nil || cmd != townRebootCheckCmd {
-		t.Fatalf("townCmd.Find(reboot-check) = %v, %v; want the reboot-check command", cmd, err)
+	cmd := lookupCommand(townCmd, []string{"reboot-check"})
+	if cmd == nil {
+		t.Fatal("gt town has no reboot-check command")
+	}
+	if cmd != townRebootCheckCmd {
+		t.Fatalf("townCmd reboot-check resolves to %q; want the reboot-check command", cmd.Name())
 	}
 	if err := cmd.Args(cmd, []string{"extra"}); err == nil {
 		t.Error("reboot-check accepted an argument, want none")

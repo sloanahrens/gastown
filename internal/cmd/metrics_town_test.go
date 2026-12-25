@@ -139,9 +139,9 @@ func TestStoryPointsEvalJSONFlagReachesTheStep(t *testing.T) {
 func TestTownMetricsSubcommandsAreRegistered(t *testing.T) {
 	t.Parallel()
 	for _, want := range townMetricsSteps() {
-		sub, _, err := metricsCmd.Find([]string{want})
-		if err != nil {
-			t.Fatalf("%s: %v", want, err)
+		sub := lookupCommand(metricsCmd, []string{want})
+		if sub == nil {
+			t.Fatalf("%s: not registered under gt metrics", want)
 		}
 		if sub.Name() != want {
 			t.Errorf("found %q, want %q", sub.Name(), want)
