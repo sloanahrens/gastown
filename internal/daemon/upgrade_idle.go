@@ -174,7 +174,6 @@ func (d *Daemon) daemonWorkHolds() []*daemonWork {
 		name    string
 	}{
 		{&d.jevSubmissionRunning, "jev_submission"},
-		{&d.jevConflictRunning, "jev_conflict"},
 		{&d.jevProgressRunning, "jev_progress"},
 	} {
 		if pass.running.Load() {

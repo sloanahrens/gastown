@@ -222,6 +222,17 @@ func TestReportHasNoDispatchRow(t *testing.T) {
 	}
 }
 
+// TestReportHasNoConflictRow: the conflict battery's patrol is deleted, so a
+// report over an empty config has no row named conflict.
+func TestReportHasNoConflictRow(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	rows := health.Report(health.Config{}, nil, nil, now)
+	for _, r := range rows {
+		assert.NotEqual(t, "conflict", r.Name, "a row named conflict came back (status %s)", r.Status)
+	}
+}
+
 // answeredLines builds n answered lines inside the last day.
 func answeredLines(now time.Time, n int) []string {
 	lines := make([]string, 0, n)

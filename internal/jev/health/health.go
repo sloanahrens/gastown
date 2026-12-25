@@ -14,7 +14,6 @@ import (
 	"sort"
 	"time"
 
-	"github.com/steveyegge/gastown/internal/jev/conflict"
 	"github.com/steveyegge/gastown/internal/jev/progress"
 	"github.com/steveyegge/gastown/internal/jev/submission"
 )
@@ -121,10 +120,6 @@ type Battery struct {
 
 // Batteries is every battery health judges, in name order.
 var Batteries = []Battery{
-	{
-		Name: "conflict", ConfigKey: "jev_conflict", Cadence: QuarterHour,
-		Caller: conflict.Caller, LogPath: conflict.LogPath, CursorPath: conflict.CursorPath,
-	},
 	{
 		Name: "progress", ConfigKey: "jev_progress", Cadence: OnEvent,
 		Caller: progress.Caller, LogPath: progress.LogPath,
