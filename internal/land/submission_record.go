@@ -177,6 +177,9 @@ type SubmissionRecorder struct {
 	Path string
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
+	// Warn reports a trim that failed, so it is visible in the daemon log. Nil
+	// drops the report.
+	Warn func(format string, args ...any)
 	// trim drops the older half of the log's records. Nil means
 	// TrimSubmissionRecords.
 	trim func(path string) (int, error)
@@ -191,8 +194,9 @@ type SubmissionRecorder struct {
 // Record writes w's first-sight record unless one already exists for its bead
 // and head, and reports whether it wrote one. The keys already written are read
 // from the log once. A failed read or append returns its error and writes
-// nothing, so the next pass tries it again. A failed trim returns its error
-// with wrote true, because the record is on file by then.
+// nothing, so the next pass tries it again. A failed trim is a warning, never
+// Record's error: the record is on file by then, and the caller would read an
+// error as a submission it could not record.
 func (r *SubmissionRecorder) Record(w Work) (bool, error) {
 	if !r.loaded {
 		recs, err := ReadSubmissionRecords(r.Path)
@@ -223,9 +227,11 @@ func (r *SubmissionRecorder) Record(w Work) (bool, error) {
 		return false, fmt.Errorf("appending to %s: %w", r.Path, err)
 	}
 	r.keys[key] = true
-	// The record is on file, so wrote is true even when the trim fails.
+	// The record is on file, so a failed trim is a warning, never Record's
+	// error: the caller would read that error as a submission it could not
+	// record.
 	if err := r.trimOverBound(); err != nil {
-		return true, err
+		r.warnf("%s: first-sight record written, the log could not be trimmed: %v", w.BeadID, err)
 	}
 	return true, nil
 }
@@ -253,6 +259,12 @@ func (r *SubmissionRecorder) trimOverBound() error {
 		return fmt.Errorf("trimming the first-sight log: %w", err)
 	}
 	return nil
+}
+
+func (r *SubmissionRecorder) warnf(format string, args ...any) {
+	if r.Warn != nil {
+		r.Warn(format, args...)
+	}
 }
 
 func (r *SubmissionRecorder) now() time.Time {

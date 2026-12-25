@@ -295,7 +295,7 @@ type nilBeadReader struct{}
 func (nilBeadReader) Show(string) (*beads.Issue, error) { return nil, nil }
 
 // The worker's one first-sight hook carries both records a submission is owed:
-// the submission's, read from the clone, and the done event a sandbox seat could
+// the submission's first-sight record and the done event a sandbox seat could
 // not write into this town's log (gt-1m9gr). The done recorder is built with
 // the daemon's town root and an assignee reader, so the seat's own word for who
 // it is never reaches the actor unbound.

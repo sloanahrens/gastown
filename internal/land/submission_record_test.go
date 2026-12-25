@@ -2,6 +2,7 @@ package land
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -250,17 +251,20 @@ func TestSubmissionRecorderDoesNotTrimALogUnderTheBound(t *testing.T) {
 	}
 }
 
-// A failed trim is Record's error, and the record is on file: wrote is true, so
-// the caller knows the submission was recorded.
-func TestSubmissionRecorderReturnsAFailedTrimWithTheRecordOnFile(t *testing.T) {
+func TestSubmissionRecorderWarnsOfAFailedTrimWithTheRecordOnFile(t *testing.T) {
 	t.Parallel()
 	rec, path := newRecorder(t)
 	rec.bound = 1
 	rec.trim = func(string) (int, error) { return 0, errors.New("disk full") }
+	var warned []string
+	rec.Warn = func(format string, args ...any) { warned = append(warned, fmt.Sprintf(format, args...)) }
 
 	wrote, err := rec.Record(recordWork("gt-a", "h1"))
-	if !wrote || err == nil || !strings.Contains(err.Error(), "disk full") {
-		t.Fatalf("Record = %v, %v; want the record written and the trim's error", wrote, err)
+	if !wrote || err != nil {
+		t.Fatalf("Record = %v, %v; want the record written and no error: a failed trim is not a failed record", wrote, err)
+	}
+	if len(warned) != 1 || !strings.Contains(warned[0], "gt-a") || !strings.Contains(warned[0], "disk full") {
+		t.Errorf("warnings = %q, want one naming the bead and the trim's error", warned)
 	}
 	if recs := readRecords(t, path); len(recs) == 0 || recs[len(recs)-1].Bead != "gt-a" {
 		t.Errorf("the gt-a submission is not on file: %+v", recs)
