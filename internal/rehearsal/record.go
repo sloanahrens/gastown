@@ -50,6 +50,8 @@ type Record struct {
 	Slings                []Sling
 	Gates                 []Gate
 	Landings              []Landing
+	CIWalls               []float64
+	CIMeasured            bool // true only when CIWalls was read from the daemon log; false reads as unmeasured
 	FailedCalls, Stranded []string
 	SideRuns              []SideRun
 	Load                  Load
