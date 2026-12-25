@@ -26,6 +26,11 @@ const eventsFullPageByteBound int64 = 128 << 20
 // errors.Is.
 var errEventsPageBudget = errors.New("the events export spent its budget")
 
+// errEventsExportPartial marks a full events export that appended at least one
+// page and stopped on its time budget: the export is in progress and the next
+// call resumes it from its checkpoint.
+var errEventsExportPartial = errors.New("the events export is in progress")
+
 // eventsPageReader is the readPage seam of exportEventsPagesWith for database
 // db: each call reads the page after the bound it is given in chunks of at most
 // eventsFullPageByteBound value bytes, planned from the page-size read first,
@@ -242,8 +247,10 @@ func (d *Daemon) eventsLastRow(db, dataDir string, budget time.Duration, exportT
 // logs the database and reason and starts fresh from the first row.
 //
 // A read that stops or fails returns the error and leaves the export partial,
-// as exportEventsPagesFromWith does. The backup cycle unstages a database whose
-// export failed, so its committed copy stays.
+// as exportEventsPagesFromWith does; a call that appended at least one page and
+// stopped on the budget matches errEventsExportPartial, while one that appended
+// no page returns its ordinary error. The backup cycle unstages a database
+// whose export failed, so its committed copy stays.
 func (d *Daemon) exportEventsFullPaged(ops eventsExportOps, db, dir, dataDir string, budget time.Duration, pageRows int, exportTable jsonlTableExporter) (int, error) {
 	n, _, err := d.exportEventsFullPagedWithResume(ops, db, dir, dataDir, budget, pageRows, exportTable)
 	return n, err
@@ -267,10 +274,15 @@ func (d *Daemon) exportEventsFullPagedWithResume(ops eventsExportOps, db, dir, d
 	st, createdAt, id, ok, reason := eventsResumePoint(dir)
 	var resume *eventsExportState
 	resumeCreatedAt, resumeID := "", ""
+	prior := 0
 	if ok {
-		resume, resumeCreatedAt, resumeID = st, createdAt, id
+		resume, resumeCreatedAt, resumeID, prior = st, createdAt, id, st.Rows
 	} else {
 		d.logger.Printf("jsonl_git_backup: %s/events: starting the full export from the first row: %s", db, reason)
+	}
+	fullStartedAt := d.clk().Now()
+	if ok {
+		fullStartedAt = st.FullStartedAt
 	}
 	n, err := d.exportEventsPagesFromWith(ctx, ops, db, dir, pageRows, resume, resumeCreatedAt, resumeID, guardEventsEnd(func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error) {
 		remaining := budget - d.clk().Now().Sub(start)
@@ -279,5 +291,8 @@ func (d *Daemon) exportEventsFullPagedWithResume(ops eventsExportOps, db, dir, d
 		}
 		return d.eventsPageReader(db, dataDir, remaining, exportTable)(afterCreatedAt, afterID, limit)
 	}, lastCreatedAt, lastID))
+	if err != nil && n > prior && (errors.Is(err, errEventsPageBudget) || d.clk().Now().Sub(start) >= budget) {
+		return n, ok, fmt.Errorf("%s: %d rows so far, started %s: %w: %w", db, n, fullStartedAt.UTC().Format(time.RFC3339), errEventsExportPartial, err)
+	}
 	return n, ok, err
 }
