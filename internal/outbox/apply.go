@@ -275,7 +275,8 @@ func markNeedsSplit(store Store, beadID, reason string) error {
 // final (gt-e1sd0v, gt-k20xw2). The Worker line
 // is seat.Worker, never a value from the outbox. The block is written through
 // the store's ReadyStore: a store that cannot write it refuses the submission
-// rather than dropping it.
+// rather than dropping it. The Gate line always says no local gate ran: a seat
+// submits without make presubmit, and the block must not read as an ungated one.
 //
 // Apply calls it for its last write, unless the acceptance write failed
 // (gt-9k6vnx). A host that recorded an earlier pass as having left the write
@@ -298,6 +299,7 @@ func MarkReady(store Store, beadID string, seat Seat, r Result, origin OriginTip
 		Target:    r.Submission.Target,
 		Worker:    seat.Worker,
 		Submitted: r.Submission.SubmittedAt,
+		Gate:      "not run (sandbox seat: no local gate)",
 	})
 	if err := ready.MarkReadyToLand(beadID, note); err != nil {
 		return fmt.Errorf("outbox: mark %s ready to land: %w", beadID, err)

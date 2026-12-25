@@ -720,7 +720,7 @@ func TestApplyHoldsTheReadyWriteWhenTheAcceptanceWriteFails(t *testing.T) {
 	t.Parallel()
 	acceptanceErr := errors.New("the acceptance store is read-only")
 	const tickedFirst = "## Acceptance\n- [x] the first criterion\n- [x] the second criterion\n- [ ] the third criterion"
-	const readyNote = "READY TO LAND\nBranch: polecat/capable/gt-swfo9e\nHead: 0123456789abcdef\nTarget: main\nWorker: capable"
+	const readyNote = "READY TO LAND\nBranch: polecat/capable/gt-swfo9e\nHead: 0123456789abcdef\nTarget: main\nWorker: capable\nGate: not run (sandbox seat: no local gate)"
 	submission := &Submission{Branch: "polecat/capable/gt-swfo9e", Head: "0123456789abcdef", Target: "main"}
 	tests := []struct {
 		name     string

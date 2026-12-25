@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/land"
+	"github.com/steveyegge/gastown/internal/outbox"
 )
 
 const readyNote = "READY TO LAND\nBranch: b\nHead: h\nTarget: main\nWorker: toast\nGate: "
@@ -75,5 +76,43 @@ func TestRehearsalFactsLanding(t *testing.T) {
 				t.Errorf("LandingFacts(%q) = %+v, want %+v", tt.notes, got, tt.want)
 			}
 		})
+	}
+}
+
+// seatReadyStore records the READY TO LAND block outbox.MarkReady writes. The
+// embedded nil outbox.Store satisfies the rest of the store interface, which
+// MarkReady does not call.
+type seatReadyStore struct {
+	outbox.Store
+	note string
+}
+
+func (s *seatReadyStore) MarkReadyToLand(_, note string) error {
+	s.note = note
+	return nil
+}
+
+// TestGateFactsReadsASandboxSeatReadyBlock: a sandbox seat runs no local gate,
+// so the block outbox.MarkReady writes carries a Gate line that is not a pass,
+// and GateFacts reads it as one unavailable gate rather than none. Without the
+// Gate field MarkReady writes no Gate line and GateFacts returns nil
+// (gt-3tg1va).
+func TestGateFactsReadsASandboxSeatReadyBlock(t *testing.T) {
+	t.Parallel()
+	const head = "0123456789abcdef0123456789abcdef01234567"
+	store := &seatReadyStore{}
+	r := outbox.Result{Status: outbox.StatusDone, Submission: &outbox.Submission{
+		Branch: "polecat/capable/gt-swfo9e", Head: head, Target: "main",
+	}}
+	origin := outbox.OriginTip{Head: head, Held: true}
+	if err := outbox.MarkReady(store, "gt-swfo9e", outbox.Seat{Worker: "capable"}, r, origin); err != nil {
+		t.Fatalf("outbox.MarkReady() error = %v, want nil", err)
+	}
+	if store.note == "" {
+		t.Fatal("outbox.MarkReady() wrote no READY TO LAND block")
+	}
+	want := []Gate{{Verdict: GateUnavailable}}
+	if got := GateFacts(store.note, nil); !reflect.DeepEqual(got, want) {
+		t.Errorf("GateFacts(%q, nil) = %+v, want %+v", store.note, got, want)
 	}
 }
