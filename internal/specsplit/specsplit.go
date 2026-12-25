@@ -66,8 +66,9 @@ func (g FileGroup) items() int { return len(g.Constraints) + len(g.Boxes) }
 // directory of the first token that names one of the spec's Dirs, and a box to
 // the package its go test Run: command tests. A bullet or box that names no
 // such package is an error naming it, because a bead the planner cannot place
-// cannot be split by file group. A spec whose items fall into one group returns
-// that group with an error saying there is nothing to split.
+// cannot be split by file group, unless it is a shared bullet (sharedBullet),
+// which every group holds. A spec whose items fall into one group returns that
+// group with an error saying there is nothing to split.
 func Group(spec Spec) ([]FileGroup, error) {
 	dirs, err := newDirIndex(spec.Dirs)
 	if err != nil {
@@ -84,9 +85,14 @@ func Group(spec Spec) ([]FileGroup, error) {
 		return &groups[len(groups)-1]
 	}
 
+	var shared []string
 	for _, bullet := range bullets(spec.Constraints) {
 		pkg, reason := dirs.bulletPackage(bullet)
 		if reason != "" {
+			if dirs.sharedBullet(bullet) {
+				shared = append(shared, bullet)
+				continue
+			}
 			return nil, fmt.Errorf("constraints bullet %q %s", bullet, reason)
 		}
 		g := group(pkg)
@@ -99,6 +105,9 @@ func Group(spec Spec) ([]FileGroup, error) {
 		}
 		g := group(pkg)
 		g.Boxes = append(g.Boxes, box)
+	}
+	for i := range groups {
+		groups[i].Constraints = append(groups[i].Constraints, shared...)
 	}
 
 	// The package breaks a tie so one spec always yields the same order.
@@ -274,6 +283,20 @@ func (d *dirIndex) bulletPackage(bullet string) (pkg, reason string) {
 		}
 	}
 	return "", "names no package the spec lists, so it cannot be grouped by package"
+}
+
+// sharedBullet reports whether a bullet that names no package is shared: it
+// starts "Read " and has a "~/" token, and no token names a listed package or
+// the root.
+func (d *dirIndex) sharedBullet(bullet string) bool {
+	home := false
+	for _, token := range strings.FieldsFunc(bullet, splitToken) {
+		if _, place := d.resolve(token); place != tokenIsProse {
+			return false
+		}
+		home = home || strings.HasPrefix(strings.Trim(token, " \t`'\"([<)]>,;:."), "~/")
+	}
+	return home && strings.HasPrefix(bullet, "Read ")
 }
 
 // boxPackage returns the package directory a box's Run: command tests, and a

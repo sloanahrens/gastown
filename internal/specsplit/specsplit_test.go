@@ -199,6 +199,7 @@ func TestSplitGroupRefuses(t *testing.T) {
 			},
 			wantErr: "names more than one package",
 		},
+		{name: "a Read bullet that names only an absolute path", spec: Spec{Constraints: "- Read /home/user/checkout/internal/config/env.go first.", Acceptance: "- [ ] A test shows it. Run: go test ./internal/config -run TestIt", Dirs: testDirs}, wantErr: "names no package the spec lists"},
 		{
 			name: "a bullet that names the root package",
 			spec: Spec{
@@ -280,6 +281,21 @@ func TestSplitGroupRefuses(t *testing.T) {
 				t.Errorf("Group() = %+v, want %+v", got, tc.wantGroup)
 			}
 		})
+	}
+}
+
+// TestSplitGroupSharedBullet: a shared Read ~/ bullet is held by every group.
+func TestSplitGroupSharedBullet(t *testing.T) {
+	t.Parallel()
+	shared := "Read `~/.claude/docs/standards/test-engineering.md` first."
+	spec := Spec{
+		Constraints: "- " + shared + "\n- Edit internal/config/env.go.\n- Move the parser into internal/specsplit/.",
+		Acceptance:  "- [ ] A. Run: go test ./internal/config -run TestEnv\n- [ ] B. Run: go test ./internal/specsplit -run TestSplitGroup",
+		Dirs:        testDirs,
+	}
+	got, err := Group(spec)
+	if err != nil || len(got) != 2 || !contains(got[0].Constraints, shared) || !contains(got[1].Constraints, shared) {
+		t.Fatalf("Group() = %+v, %v, want two groups that each hold %q", got, err, shared)
 	}
 }
 
