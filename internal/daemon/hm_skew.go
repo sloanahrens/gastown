@@ -109,7 +109,7 @@ func (d *Daemon) hmSkewOnce() {
 	if d.config == nil {
 		return
 	}
-	d.hmSkewJudge(d.hmSkewRead(d.config.TownRoot, imagePinsFileBehind, imagePinsFileAge))
+	d.hmSkewJudge(d.hmSkewInHand(d.hmSkewRead(d.config.TownRoot, imagePinsFileBehind, imagePinsFileAge)))
 }
 
 // hmSkewReading is one comparison: whether the installed hm is behind origin's
@@ -313,7 +313,7 @@ func (d *Daemon) hmSkewJudge(r hmSkewReading) {
 		if !m.raised && m.settled {
 			return
 		}
-		if err := d.clearAlertsErr("the installed hm is current with the hm rig's origin/main, or nothing between them changes the binary", hmSkewAlertKey); err != nil {
+		if err := d.clearAlertsErr("the installed hm is current with the hm rig's origin/main, or nothing between them changes the binary, or the skew is in hand (see the hm_skew log line)", hmSkewAlertKey); err != nil {
 			// The clear never reached the town: stay raised so the next check
 			// retries it, rather than leave an alert nothing will close.
 			d.logger.Printf("hm_skew: clearing the alert did not reach the town; retrying next check: %v", err)

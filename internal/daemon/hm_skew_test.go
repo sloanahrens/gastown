@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/daemonimage"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 )
 
@@ -199,6 +200,8 @@ func hmSkewDaemon(t *testing.T, a hmSkewAnswers) (*Daemon, *notifyfake.Recorder,
 	case !a.noClone:
 		mkdirs(t, filepath.Join(town, hmSkewCloneDir, ".git"))
 	}
+	checkout := t.TempDir()
+	writeHMPins(t, checkout, hmSkewTestInstalled)
 	d := &Daemon{
 		logger:   log.New(&logs, "", 0),
 		config:   &Config{TownRoot: town},
@@ -208,7 +211,80 @@ func hmSkewDaemon(t *testing.T, a hmSkewAnswers) (*Daemon, *notifyfake.Recorder,
 		execCmd:  hmSkewRunner(t, a),
 	}
 	d.hmSkew.pathFn = func() string { return hmSkewTestPath }
+	d.imagePinsEnsureFn = func(context.Context, string, string, string) (string, error) {
+		return checkout, nil
+	}
 	return d, rec, &logs
+}
+
+// hmSkewPinsWithHM is the fixture pins file with hm pinned at sha.
+func hmSkewPinsWithHM(sha string) []byte {
+	return []byte(strings.Replace(string(pinsReadFixture(pinsReadPinURL)), pinsReadHMCommit, sha, 1))
+}
+
+// writeHMPins writes the fixture pins file in checkout with hm pinned at sha.
+func writeHMPins(t *testing.T, checkout, sha string) {
+	t.Helper()
+	path := filepath.Join(checkout, filepath.FromSlash(daemonimage.PinsPath))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, hmSkewPinsWithHM(sha), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestHMSkewLandedPinWaitingForARollIsInHand: with the pin on main naming
+// another commit than the installed hm on a skew past the thresholds, a check
+// raises no escalation and clears an open hm-skew alert, logging the pin.
+func TestHMSkewLandedPinWaitingForARollIsInHand(t *testing.T) {
+	t.Parallel()
+	d, rec, logs := hmSkewDaemon(t, hmSkewBehindAnswers())
+	d.hmSkewOnce()
+	if len(rec.Escalations()) != 1 {
+		t.Fatalf("escalations before the pin landed = %+v, want 1", rec.Escalations())
+	}
+
+	checkout := t.TempDir()
+	writeHMPins(t, checkout, pinsReadHMCommit)
+	d.imagePinsEnsureFn = func(context.Context, string, string, string) (string, error) {
+		return checkout, nil
+	}
+	d.hmSkewOnce()
+
+	if esc := rec.Escalations(); len(esc) != 1 {
+		t.Errorf("escalations after the pin landed = %+v, want no new escalation", esc)
+	}
+	clears := rec.Clears()
+	if len(clears) != 1 || !slices.Contains(clears[0].Fingerprints, hmSkewAlertKey) {
+		t.Errorf("clears = %+v, want exactly one under %s once the pin waits for a roll", clears, hmSkewAlertKey)
+	}
+	if !strings.Contains(logs.String(), pinsReadHMCommit[:8]) {
+		t.Errorf("log = %q, want the in-hand line naming the landed pin %s", logs.String(), pinsReadHMCommit[:8])
+	}
+}
+
+// TestHMSkewUnreadablePinLeavesTheAlert: a check whose pins file cannot be
+// read gives no escalation and no clear.
+func TestHMSkewUnreadablePinLeavesTheAlert(t *testing.T) {
+	t.Parallel()
+	d, rec, logs := hmSkewDaemon(t, hmSkewBehindAnswers())
+	empty := t.TempDir()
+	d.imagePinsEnsureFn = func(context.Context, string, string, string) (string, error) {
+		return empty, nil
+	}
+
+	d.hmSkewOnce()
+
+	if esc := rec.Escalations(); len(esc) != 0 {
+		t.Errorf("escalations = %+v, want none when the pins file cannot be read", esc)
+	}
+	if clears := rec.Clears(); len(clears) != 0 {
+		t.Errorf("clears = %+v, want none when the pins file cannot be read", clears)
+	}
+	if !strings.Contains(logs.String(), "leaving the alert state as it is") {
+		t.Errorf("log = %q, want the unreadable pin leaving the alert state", logs.String())
+	}
 }
 
 // TestHMSkewLSPassesTheURLAfterADoubleDash: the hm probe's ls-remote passes the
