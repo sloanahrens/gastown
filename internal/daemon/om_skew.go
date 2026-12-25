@@ -105,6 +105,9 @@ type omSkewMonitor struct {
 	// lastRefreshErr is the refresh's suppression: a success clears it for the next failure.
 	lastRefreshErr string
 	lastInHand     string // the in-hand line last logged, once per change
+	// unfiled is set once an unfiled skew has been seen; a current or in-hand
+	// reading clears it, so the skew escalates only on its second check in a row.
+	unfiled bool
 }
 
 // startOMSkewMonitor starts the check, once per daemon, from the landing
@@ -144,11 +147,16 @@ func (d *Daemon) omSkewOnce() {
 }
 
 // omSkewInHand applies the landed-pin rule to one om reading: a reading past
-// the bar whose skew is in hand comes back in hand, logged once per change. An
-// unreadable pin or refresh bead becomes the reading's error; any other reading
-// passes through as it came.
+// the bar whose skew is in hand comes back in hand, logged once per change, and
+// one whose skew is unfiled comes back with skewFirstSighting's error on its
+// first sighting. An unreadable pin or refresh bead becomes the reading's
+// error; an in-hand or not-past-bar reading clears the unfiled flag.
 func (d *Daemon) omSkewInHand(r omSkewReading) omSkewReading {
-	if r.err != nil || r.installed == r.remote || r.binaryUnchanged || r.belowThresholds {
+	if r.err != nil {
+		return r
+	}
+	if r.installed == r.remote || r.binaryUnchanged || r.belowThresholds {
+		d.omSkew.unfiled = false
 		return r
 	}
 	line, err := d.skewInHand(d.ctx, "om", r.installed)
@@ -158,12 +166,16 @@ func (d *Daemon) omSkewInHand(r omSkewReading) omSkewReading {
 	}
 	if line == "" {
 		d.omSkew.lastInHand = "" // a later in-hand line is a new change
+		if err := d.skewFirstSighting(&d.omSkew.unfiled); err != nil {
+			r.err = err
+		}
 		return r
 	}
 	if line != d.omSkew.lastInHand {
 		d.omSkew.lastInHand = line
 		d.logger.Printf("om_skew: %s", line)
 	}
+	d.omSkew.unfiled = false
 	r.inHand = true
 	return r
 }
