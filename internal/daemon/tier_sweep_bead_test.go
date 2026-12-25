@@ -1929,3 +1929,26 @@ func TestTierSweepRaceCascadeKeepsARacingSubtest(t *testing.T) {
 		t.Errorf("acceptance is wrong:\n%s", acc)
 	}
 }
+
+// A racing test named only in race report lines the cap cuts stays listed, while
+// the quoted report is still cut (gt-85smt9).
+func TestTierSweepRaceCascadeKeepsANameTheCapCut(t *testing.T) {
+	t.Parallel()
+	const report = "WARNING: DATA RACE\n  example.com/pkg.TestRaceAlpha()\n" +
+		strings.Repeat("  frame line\n", 90) + "  example.com/pkg.TestRaceCut()\n==================\n"
+	desc, acc := tierSweepRaceBead(t, report, "TestRaceAlpha", "TestRaceCut", "TestCascade")
+	const count = "1 failed only from the race and are not listed"
+	for _, got := range []string{desc, acc} {
+		if !strings.Contains(got, "TestRaceAlpha") || !strings.Contains(got, "TestRaceCut") {
+			t.Errorf("racing tests are not both listed:\n%s", got)
+		}
+		if strings.Contains(got, "TestCascade") || !strings.Contains(got, count) {
+			t.Errorf("cascade test is not counted alone:\n%s", got)
+		}
+	}
+	_, rest, _ := strings.Cut(desc, "First data race and first panic")
+	quoted, _, _ := strings.Cut(rest, "Failing tests in this unit's log")
+	if strings.Contains(quoted, "TestRaceCut") || !strings.Contains(quoted, "... block cut at 80 lines") {
+		t.Errorf("the quoted race report is not capped:\n%s", quoted)
+	}
+}
