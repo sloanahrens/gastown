@@ -188,6 +188,47 @@ func TestJevHealthRefusesAnUnreadableLog(t *testing.T) {
 	assert.Contains(t, err.Error(), "progress.jsonl")
 }
 
+// TestJevHealthRefusesAnUnreadableCursor covers the cursor stat's failure
+// path: a cursor that cannot be statted must not read as a battery with no
+// pass.
+func TestJevHealthRefusesAnUnreadableCursor(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	dir := jevHealthDir(t, town)
+	// A symlink to itself: the stat fails with ELOOP, not with "not there".
+	require.NoError(t, os.Symlink("sample.cursor.json", filepath.Join(dir, "sample.cursor.json")))
+	b := health.Battery{
+		Name: "sample", ConfigKey: "jev_sample", Cadence: health.QuarterHour, Caller: "jev-sample",
+		LogPath:    func(root string) string { return filepath.Join(root, ".runtime", "jev", "sample.jsonl") },
+		CursorPath: func(root string) string { return filepath.Join(root, ".runtime", "jev", "sample.cursor.json") },
+	}
+
+	_, err := jevHealthInput(town, b)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "sample.cursor.json")
+}
+
+// TestJevHealthInputsReadThePatrolRecord: a last-run entry for the progress
+// patrol reaches its battery's input, and a town with no record file names the
+// missing record on the input.
+func TestJevHealthInputsReadThePatrolRecord(t *testing.T) {
+	t.Parallel()
+	at := jevHealthFixedNow().Add(-3 * time.Minute)
+
+	town := t.TempDir()
+	writeJevPatrolRuns(t, town, map[string]time.Time{"jev_progress": at})
+	inputs, err := jevHealthInputs(town)
+	require.NoError(t, err)
+	in := inputs["progress"]
+	assert.True(t, in.HasPatrolRun, "the progress entry reaches its input")
+	assert.True(t, in.PatrolRun.Equal(at), "the recorded time, got %s", in.PatrolRun)
+	assert.NoError(t, in.PatrolRunErr)
+
+	inputs, err = jevHealthInputs(t.TempDir())
+	require.NoError(t, err)
+	assert.Error(t, inputs["progress"].PatrolRunErr, "a town with no record file is an error on the input")
+}
+
 // TestJevHealthReportsAWriteFailure covers both write paths: the table's flush
 // and the JSON encoder's write.
 func TestJevHealthReportsAWriteFailure(t *testing.T) {
@@ -351,6 +392,8 @@ func TestJevJSONCarriesCopyFieldsAndKeepsTheOldOnes(t *testing.T) {
 		require.NoError(t, err)
 		raw := decode(t, []byte(out))
 		assert.Contains(t, raw, "batteries")
+		assert.Contains(t, out, "last_event", "each battery row keeps its last event")
+		assert.Contains(t, out, "last_pass", "each battery row keeps its last pass")
 
 		var doc jevHealthDoc
 		require.NoError(t, json.Unmarshal([]byte(out), &doc))
@@ -504,6 +547,23 @@ func TestJevCopyAgeReportsUnreadableInputAndNeverReturnsAnError(t *testing.T) {
 		note := jevCopyAge(town, now, os.Stat, logPath)
 		require.NotNil(t, note.Doc)
 		assert.Equal(t, logPath, note.Doc.Path)
+	})
+
+	t.Run("a disabled battery's log is left out of the copy", func(t *testing.T) {
+		t.Parallel()
+		town := newJevHealthTown(t, now, 5*time.Minute)
+		// Turn progress off, so its log is not the daemon's live copy.
+		off := `{"daemon":{"patrols":{"jev_progress":{"enabled":false}}}}`
+		require.NoError(t, os.WriteFile(filepath.Join(town, "settings", "config.json"), []byte(off), 0o644))
+		ledger := jev.UsageLedgerPath(town)
+		jevSetModTime(t, ledger, now.Add(-10*time.Minute))
+		// The disabled battery's log is newer than the ledger, so it would be the
+		// copy's newest write if it were counted.
+		jevSetModTime(t, filepath.Join(jevHealthDir(t, town), "progress.jsonl"), now.Add(-time.Minute))
+
+		note := jevCopyAge(town, now, os.Stat, "")
+		require.NotNil(t, note.Doc)
+		assert.Equal(t, ledger, note.Doc.Path, "the ledger is the copy's newest write")
 	})
 }
 
