@@ -539,6 +539,8 @@ Exit status: 0 for an ok run or a dry run, 1 failed, 3 partial, 4 aborted,
 	// The status reader shares the parent's town lookup, so both commands read
 	// the same town root, and it reads the wall clock for a heartbeat's age.
 	c.AddCommand(newUpdateStatusCmd(updateStatusSeams{FindTownRoot: seams.FindTownRoot, Now: time.Now}))
+	c.AddCommand(newUpdateRollHoldCmd(updateRollHoldSeams{FindTownRoot: seams.FindTownRoot, Environ: os.Getenv}, false))
+	c.AddCommand(newUpdateRollHoldCmd(updateRollHoldSeams{FindTownRoot: seams.FindTownRoot, Environ: os.Getenv}, true))
 	c.AddCommand(newUpdateImagesCmd(seams.Images))
 	c.AddCommand(newUpdateBdBaseCmd(seams.BdBase))
 	c.AddCommand(newUpdateRollbackCmd(seams))
@@ -1452,4 +1454,46 @@ func writeExclusive(open exclusiveOpener, path string, data []byte, mode os.File
 		return fmt.Errorf("close %s: %w", path, err)
 	}
 	return nil
+}
+
+type updateRollHoldSeams struct {
+	FindTownRoot func() (string, error)
+	Environ      func(string) string
+}
+
+// newUpdateRollHoldCmd builds `gt update hold`, or `gt update release` when release is true.
+func newUpdateRollHoldCmd(seams updateRollHoldSeams, release bool) *cobra.Command {
+	var reason string
+	verb, short := "hold", "Set the roll hold that stops the update patrol on the town this command runs in, so run it where the daemon runs; the owner is BEADS_ACTOR, an empty owner or reason refuses without writing, and a second hold while one is set is refused."
+	if release {
+		verb, short = "release", "Lift the roll hold that stops the update patrol on the town this command runs in, so run it where the daemon runs; prints whether there was a hold."
+	}
+	c := &cobra.Command{Use: verb, Short: short, Args: cobra.NoArgs, SilenceUsage: true, RunE: func(cmd *cobra.Command, _ []string) error {
+		root, err := seams.FindTownRoot()
+		if err != nil {
+			return fmt.Errorf("gt update %s: finding the town root: %w", verb, err)
+		}
+		if release {
+			had, err := update.RemoveRollHold(root)
+			if err != nil {
+				return fmt.Errorf("gt update release: %w", err)
+			}
+			msg := "no roll hold was set"
+			if had {
+				msg = "roll hold released"
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), msg)
+			return nil
+		}
+		h := update.RollHold{Reason: reason, Owner: strings.TrimSpace(seams.Environ("BEADS_ACTOR")), Since: time.Now()}
+		if err := update.WriteRollHold(root, h); err != nil {
+			return fmt.Errorf("gt update hold: %w", err)
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "roll hold set by %s: %s\n", h.Owner, h.Reason)
+		return nil
+	}}
+	if !release {
+		c.Flags().StringVar(&reason, "reason", "", "Why the roll is held (required)")
+	}
+	return c
 }
