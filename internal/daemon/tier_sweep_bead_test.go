@@ -1853,3 +1853,19 @@ func TestTierSweepRaceCascadeKeepsFiveWhenReportNamesNone(t *testing.T) {
 		}
 	}
 }
+
+// A failing subtest is named by its top-level test in the logs, so a race
+// report naming that test keeps it listed while another test is counted as
+// cascade (gt-dgp4bz).
+func TestTierSweepRaceCascadeKeepsARacingSubtest(t *testing.T) {
+	t.Parallel()
+	const report = "WARNING: DATA RACE\n  example.com/pkg.TestRaceAlpha()\n==================\n"
+	desc, acc := tierSweepRaceBead(t, report, "TestRaceAlpha/case", "TestCascade")
+	const count = "1 failed only from the race and are not listed"
+	if !strings.Contains(desc, "  --- FAIL: TestRaceAlpha\n") || strings.Contains(desc, "TestCascade") || !strings.Contains(desc, count) {
+		t.Errorf("failures block is wrong:\n%s", desc)
+	}
+	if !strings.Contains(acc, ": `TestRaceAlpha`. "+count+".") || strings.Contains(acc, "TestCascade") {
+		t.Errorf("acceptance is wrong:\n%s", acc)
+	}
+}
