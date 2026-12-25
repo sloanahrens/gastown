@@ -3,10 +3,11 @@
 # rebuild, in the sitting that creates the gt-sbx cluster (gt-sc0avn, option A);
 # neither the control cluster's static set nor the gt-sbx set embeds it.
 #
-# deploy/k8s/deployer-rbac.yaml states the same reach for the control cluster's
-# policy credential: escalate, bind and ClusterRoleBinding writes make this
-# credential cluster-admin in effect. Its bounds are the certificate's one-day
-# lifetime and the plan the operator approves.
+# deploy/k8s/deployer-rbac.yaml states the control cluster's policy credential
+# reach, where escalate and bind name only the gt roles (gt-924m6x). Here,
+# escalate, bind and ClusterRoleBinding writes make this credential cluster-admin
+# in effect. Its bounds are the certificate's one-day lifetime and the plan the
+# operator approves.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
