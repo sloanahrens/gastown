@@ -1,4 +1,4 @@
-.PHONY: build install gt-installer install-local uninstall check-forward-only check-no-downgrade check-version-tag check-install-path clean test test-slow test-integration test-integration-wall test-makefile test-e2e-container check-up-to-date lint lint-tools golangci-lint-version ci-base-image docs-lint bd-command-tree gate gate-lint gate-branch-checks gate-test tier-check presubmit exec-tax-preflight polecat-image polecat-seed-stage polecat-seed-pins polecat-caches polecat-node-prune openshell-providers
+.PHONY: build install gt-installer install-local uninstall check-forward-only check-no-downgrade check-version-tag check-install-path clean test test-slow test-integration test-integration-wall test-makefile check-up-to-date lint lint-tools golangci-lint-version ci-base-image docs-lint bd-command-tree gate gate-lint gate-branch-checks gate-test tier-check presubmit exec-tax-preflight polecat-image polecat-seed-stage polecat-seed-pins polecat-caches polecat-node-prune openshell-providers
 
 # The gate (docs/testing.md, "The gate"). Three tiers, each one target, and
 # every caller runs them verbatim: CI, gt done, the land path and a human at a
@@ -69,11 +69,6 @@
 BINARY := gt
 BUILD_DIR := .
 INSTALL_DIR := $(HOME)/.local/bin
-E2E_IMAGE ?= gastown-test
-E2E_BUILD_FLAGS ?=
-E2E_RUN_FLAGS ?= --rm
-E2E_BUILD_RETRIES ?= 1
-E2E_RUN_RETRIES ?= 1
 
 # Get version info for ldflags.
 # Dirty detection is aligned with the rebuild_gt job's guard (excludes
@@ -846,27 +841,3 @@ test-integration-wall:
 # `make test-slow` run less than this target advertised (gt-tqxdd).
 test-makefile:
 	GT_TEST_DOCKER=0 $(SHELL_TESTS)
-
-# Run e2e tests in isolated container (the only supported way to run them)
-test-e2e-container:
-ifeq ($(OS),Windows_NT)
-	@powershell -NoProfile -Command "$$max=$(E2E_BUILD_RETRIES); for($$i=1; $$i -le $$max; $$i++){ docker build $(E2E_BUILD_FLAGS) -f Dockerfile.e2e -t $(E2E_IMAGE) .; if($$LASTEXITCODE -eq 0){ break }; if($$i -eq $$max){ exit 1 }; Write-Host ('docker build failed (attempt ' + $$i + '), retrying...'); Start-Sleep -Seconds 2 }"
-	@powershell -NoProfile -Command "$$max=$(E2E_RUN_RETRIES); for($$i=1; $$i -le $$max; $$i++){ docker run $(E2E_RUN_FLAGS) $(E2E_IMAGE); if($$LASTEXITCODE -eq 0){ break }; if($$i -eq $$max){ exit 1 }; Write-Host ('docker run failed (attempt ' + $$i + '), retrying...'); Start-Sleep -Seconds 2 }"
-else
-	@attempt=1; \
-	while [ $$attempt -le $(E2E_BUILD_RETRIES) ]; do \
-		docker build $(E2E_BUILD_FLAGS) -f Dockerfile.e2e -t $(E2E_IMAGE) . && break; \
-		if [ $$attempt -eq $(E2E_BUILD_RETRIES) ]; then exit 1; fi; \
-		echo "docker build failed (attempt $$attempt), retrying..."; \
-		attempt=$$((attempt+1)); \
-		sleep 2; \
-	done
-	@attempt=1; \
-	while [ $$attempt -le $(E2E_RUN_RETRIES) ]; do \
-		docker run $(E2E_RUN_FLAGS) $(E2E_IMAGE) && break; \
-		if [ $$attempt -eq $(E2E_RUN_RETRIES) ]; then exit 1; fi; \
-		echo "docker run failed (attempt $$attempt), retrying..."; \
-		attempt=$$((attempt+1)); \
-		sleep 2; \
-	done
-endif

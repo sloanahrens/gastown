@@ -1,4 +1,4 @@
-//go:build e2e
+//go:build integration
 
 package cmd
 
@@ -19,9 +19,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// TestInstallCreatesCorrectStructure validates that a fresh gt install
+// TestIntegrationInstallCreatesCorrectStructure validates that a fresh gt install
 // creates the expected directory structure and configuration files.
-func TestInstallCreatesCorrectStructure(t *testing.T) {
+func TestIntegrationInstallCreatesCorrectStructure(t *testing.T) {
 	tmpDir := t.TempDir()
 	hqPath := filepath.Join(tmpDir, "test-hq")
 
@@ -84,9 +84,9 @@ func TestInstallCreatesCorrectStructure(t *testing.T) {
 	}
 }
 
-// TestInstallBeadsHasCorrectPrefix validates that beads is initialized
+// TestIntegrationInstallBeadsHasCorrectPrefix validates that beads is initialized
 // with the correct "hq-" prefix for town-level beads.
-func TestInstallBeadsHasCorrectPrefix(t *testing.T) {
+func TestIntegrationInstallBeadsHasCorrectPrefix(t *testing.T) {
 	tmpDir := t.TempDir()
 	hqPath := filepath.Join(tmpDir, "test-hq")
 
@@ -173,9 +173,9 @@ func TestInstallBeadsHasCorrectPrefix(t *testing.T) {
 	}
 }
 
-// TestInstallIdempotent validates that running gt install twice
+// TestIntegrationInstallIdempotent validates that running gt install twice
 // on the same directory fails without --force flag.
-func TestInstallIdempotent(t *testing.T) {
+func TestIntegrationInstallIdempotent(t *testing.T) {
 	tmpDir := t.TempDir()
 	hqPath := filepath.Join(tmpDir, "test-hq")
 
@@ -207,9 +207,9 @@ func TestInstallIdempotent(t *testing.T) {
 	}
 }
 
-// TestInstallForcePreservesConfigs validates that re-running gt install --force
+// TestIntegrationInstallForcePreservesConfigs validates that re-running gt install --force
 // preserves existing town.json and rigs.json rather than clobbering them.
-func TestInstallForcePreservesConfigs(t *testing.T) {
+func TestIntegrationInstallForcePreservesConfigs(t *testing.T) {
 	tmpDir := t.TempDir()
 	hqPath := filepath.Join(tmpDir, "test-hq")
 
@@ -304,9 +304,9 @@ func TestInstallForcePreservesConfigs(t *testing.T) {
 	}
 }
 
-// TestInstallForceRejectsNonRegularConfigs validates that gt install --force
+// TestIntegrationInstallForceRejectsNonRegularConfigs validates that gt install --force
 // errors when town.json or rigs.json exists as a directory instead of a file.
-func TestInstallForceRejectsNonRegularConfigs(t *testing.T) {
+func TestIntegrationInstallForceRejectsNonRegularConfigs(t *testing.T) {
 	tmpDir := t.TempDir()
 	hqPath := filepath.Join(tmpDir, "test-hq")
 
@@ -341,9 +341,9 @@ func TestInstallForceRejectsNonRegularConfigs(t *testing.T) {
 	}
 }
 
-// TestInstallFormulasProvisioned validates that embedded formulas are copied
+// TestIntegrationInstallFormulasProvisioned validates that embedded formulas are copied
 // to .beads/formulas/ during installation.
-func TestInstallFormulasProvisioned(t *testing.T) {
+func TestIntegrationInstallFormulasProvisioned(t *testing.T) {
 	tmpDir := t.TempDir()
 	hqPath := filepath.Join(tmpDir, "test-hq")
 
@@ -396,9 +396,9 @@ func TestInstallFormulasProvisioned(t *testing.T) {
 	}
 }
 
-// TestInstallWrappersInExistingTown validates that --wrappers works in an
+// TestIntegrationInstallWrappersInExistingTown validates that --wrappers works in an
 // existing town without requiring --force or recreating HQ structure.
-func TestInstallWrappersInExistingTown(t *testing.T) {
+func TestIntegrationInstallWrappersInExistingTown(t *testing.T) {
 	tmpDir := t.TempDir()
 	hqPath := filepath.Join(tmpDir, "test-hq")
 	binDir := filepath.Join(tmpDir, "bin")
@@ -451,8 +451,8 @@ func TestInstallWrappersInExistingTown(t *testing.T) {
 	}
 }
 
-// TestInstallNoBeadsFlag validates that --no-beads skips beads initialization.
-func TestInstallNoBeadsFlag(t *testing.T) {
+// TestIntegrationInstallNoBeadsFlag validates that --no-beads skips beads initialization.
+func TestIntegrationInstallNoBeadsFlag(t *testing.T) {
 	tmpDir := t.TempDir()
 	hqPath := filepath.Join(tmpDir, "test-hq")
 
@@ -523,7 +523,7 @@ func assertDoltConfigPort(t *testing.T, hqPath, wantPort string) {
 	}
 }
 
-// TestInstallDoctorClean validates that gt install creates a functional system.
+// TestIntegrationInstallDoctorClean validates that gt install creates a functional system.
 // This test verifies:
 // 1. gt install succeeds with proper structure
 // 2. gt rig add succeeds
@@ -536,7 +536,7 @@ func assertDoltConfigPort(t *testing.T, hqPath, wantPort string) {
 // - Test repos don't satisfy priming expectations (AGENTS.md length)
 //
 // TODO: Enable full doctor verification once these issues are resolved.
-func TestInstallDoctorClean(t *testing.T) {
+func TestIntegrationInstallDoctorClean(t *testing.T) {
 	tmpDir := t.TempDir()
 	hqPath := filepath.Join(tmpDir, "test-hq")
 	gtBinary := buildGT(t)
@@ -660,12 +660,12 @@ func TestInstallDoctorClean(t *testing.T) {
 	})
 }
 
-// TestInstallWithDaemon validates that gt install creates a functional system
-// with the daemon running. This extends TestInstallDoctorClean by:
+// TestIntegrationInstallWithDaemon validates that gt install creates a functional system
+// with the daemon running. This extends TestIntegrationInstallDoctorClean by:
 // 1. Starting the daemon after install
 // 2. Verifying the daemon is healthy
 // 3. Running basic operations with daemon support
-func TestInstallWithDaemon(t *testing.T) {
+func TestIntegrationInstallWithDaemon(t *testing.T) {
 	tmpDir := t.TempDir()
 	hqPath := filepath.Join(tmpDir, "test-hq")
 	gtBinary := buildGT(t)
@@ -839,9 +839,9 @@ func reapOwnedDoltOnCleanup(t testing.TB, townRoot string) {
 	})
 }
 
-// TestInstallForcePreservesEscalationConfig validates that re-running
+// TestIntegrationInstallForcePreservesEscalationConfig validates that re-running
 // gt install --force leaves a hand-edited settings/escalation.json alone.
-func TestInstallForcePreservesEscalationConfig(t *testing.T) {
+func TestIntegrationInstallForcePreservesEscalationConfig(t *testing.T) {
 	tmpDir := t.TempDir()
 	hqPath := filepath.Join(tmpDir, "test-hq")
 

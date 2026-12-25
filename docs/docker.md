@@ -2,7 +2,7 @@
 
 The Compose runtime (`Dockerfile`, `docker-compose.yml` and `docker-entrypoint.sh` at the repository root) hosts a separate, self-contained Gas Town workspace at `/gt`, for trying `gt` in isolation. It is not how the live town runs. The live town runs as the `daemon` and `dashboard` Deployments in the control cluster, described in [architecture.md](architecture.md). This page does not describe that setup.
 
-Gas Town ships two Docker images. The production runtime image hosts a sandboxed Gas Town workspace and is the focus of most of this document. The e2e testing image runs the integration tests on demand and is described in its own section near the end.
+Gas Town ships one Docker image. The production runtime image hosts a sandboxed Gas Town workspace and is the focus of this document.
 
 To try Gas Town on your own machine, you can use the Compose runtime described here or install `gt` directly on your host machine. [INSTALLING.md](INSTALLING.md) covers the native install. Pick one: Docker gives you stronger isolation and bundles every prerequisite, while the native install puts `gt` directly on your host.
 
@@ -15,7 +15,6 @@ The Docker tooling lives at the repository root.
 | `Dockerfile` | Production runtime image. The Dockerfile builds on Anthropic's claude-code sandbox template, installs Git, Go, Dolt, beads, plus utility tooling, and compiles `gt` from source. |
 | `docker-compose.yml` | Service definition for the runtime. The compose file sets capabilities, volumes, and the bind mount you point at a host directory. |
 | `docker-entrypoint.sh` | First-run bootstrap script. The script sets git and dolt identity from environment variables, then runs `gt install /gt --git` against the bind-mounted workspace. |
-| `Dockerfile.e2e` | Image that runs the e2e integration tests. The e2e image is Alpine-based, more minimal than the production image, and runs `go test` rather than a long-lived service. |
 | `.dockerignore` | Build-context exclusions. The ignore list keeps `.git`, `.beads`, Compose env files, Dolt state, agent state directories, and build artifacts out of the image. |
 
 ## Quick start
@@ -259,22 +258,6 @@ gt doctor fix claude-settings
 
 **Do not run a host `gt` and a container `gt` against the same workspace.** A docker container running against a `${FOLDER}` host path will spin up its own Dolt server and daemon. A native `gt` running against the same path will spin up a separate Dolt server. The two will write to the same workspace and clobber each other. Use distinct host paths if you need both installations.
 
-## E2E testing image (Dockerfile.e2e)
-
-`Dockerfile.e2e` serves a different purpose from the production image. The e2e image builds a minimal Alpine-based container whose only job is to run gastown's e2e integration tests and exit.
-
-```bash
-docker build -f Dockerfile.e2e -t gastown-test .
-docker run --rm gastown-test
-```
-
-The e2e image installs Go 1.26, a pinned Dolt version (built from source for reproducibility), a pinned `bd` version, and the system tools needed by `gt install` and `gt dolt start` — notably `procps` and `lsof`. The default `CMD` runs `go test -tags=e2e -run TestInstall ./internal/cmd/...` against the integration tests, with `-count=1 -parallel 1` to disable caching and avoid concurrency surprises.
-
-Common use cases for the e2e image:
-
-- A developer reproduces a CI failure locally. The same `Dockerfile.e2e`, build, and run produce the same isolated environment.
-- A developer tests changes to the install or workspace lifecycle without touching the host.
-
 ## CI integration
 
 The repository has two CI setups. No workflow builds the root `Dockerfile`, the production runtime image.
@@ -284,5 +267,3 @@ The repository has two CI setups. No workflow builds the root `Dockerfile`, the 
   - `gate.yml` runs `make gate` on pushes to `land/**`.
   - `images.yml` builds the daemon and polecat images from `deploy/daemon/Dockerfile` and `deploy/polecat/Dockerfile` on pushes to `green/**`.
   - `post-land.yml` runs `go run ./cmd/tier-sweep shell` with `GT_TEST_DOCKER=0` on pushes to `main`.
-
-No workflow runs `Dockerfile.e2e`. `make test-e2e-container` is the only target that builds and runs it, so it is run by hand.
