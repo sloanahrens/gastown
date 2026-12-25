@@ -27,17 +27,13 @@ import (
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
-// sessionNudgeLocks serializes nudges to the same session.
-// This prevents interleaving when multiple nudges arrive concurrently,
-// which can cause garbled input and missed Enter keys.
-// Uses channel-based semaphores instead of sync.Mutex to support
-// timed lock acquisition — preventing permanent lockout if a nudge hangs.
+// sessionNudgeLocks serializes nudges to the same session, so concurrent
+// nudges do not interleave and drop Enter keys. It uses channel semaphores so
+// acquisition can time out and a hung tmux cannot block future nudges.
 var sessionNudgeLocks sync.Map // map[string]chan struct{}
 
-// nudgeLockTimeout is how long to wait to acquire the per-session nudge lock.
-// If a previous nudge is still holding the lock after this duration, we give up
-// rather than blocking forever. This prevents a hung tmux from permanently
-// blocking all future nudges to that session.
+// nudgeLockTimeout bounds waiting for a session's nudge lock: after it, a
+// previous hung nudge is given up on rather than blocking forever.
 const nudgeLockTimeout = 30 * time.Second
 
 // validSessionNameRe validates session names to prevent shell injection
@@ -52,9 +48,9 @@ var (
 	ErrInvalidSessionName = errors.New("invalid session name")
 	ErrIdleTimeout        = errors.New("agent not idle before timeout")
 	// ErrPaneNotFound matches tmux's "can't find pane" / "can't find window",
-	// which is what a pane-targeted command (capture-pane, send-keys,
-	// respawn-pane, list-panes) reports when its session or pane is gone.
-	// The wrapped error keeps tmux's own text.
+	// which pane-targeted commands (capture-pane, send-keys, respawn-pane,
+	// list-panes) report when their session or pane is gone. The wrapped
+	// error keeps tmux's own text.
 	ErrPaneNotFound = errors.New("pane not found")
 )
 
@@ -62,9 +58,8 @@ var (
 // methods accept (ErrInvalidSessionName otherwise). tmuxfake applies it too.
 func ValidateSessionName(name string) error { return validateSessionName(name) }
 
-// validateSessionName checks that a session name contains only safe characters.
-// Returns ErrInvalidSessionName if the name contains dots, colons, or other
-// characters that cause tmux to silently fail or produce cryptic errors.
+// validateSessionName rejects a name outside validSessionNameRe with
+// ErrInvalidSessionName; such names make tmux silently fail or error obscurely.
 func validateSessionName(name string) error {
 	if name == "" || !validSessionNameRe.MatchString(name) {
 		return fmt.Errorf("%w %q: must match %s", ErrInvalidSessionName, name, validSessionNameRe.String())
@@ -72,13 +67,10 @@ func validateSessionName(name string) error {
 	return nil
 }
 
-// validateCommandBinary extracts the binary path from a tmux session command
-// and verifies it exists on disk. Handles common patterns:
-//   - "exec env VAR=val /path/to/binary --args"
-//   - "/path/to/binary --args"
-//   - "sh -c '...'" (skipped — shell will handle resolution)
-//
-// Only checks absolute paths to avoid false positives on shell builtins.
+// validateCommandBinary checks that the binary a session command runs exists
+// on disk. It skips "exec", "env" and KEY=VAL prefixes; a relative or bare
+// program name (e.g. "sh -c") is left to the shell. Only absolute paths are
+// checked, so shell builtins are not false positives.
 func validateCommandBinary(command string) error {
 	fields := strings.Fields(command)
 	if len(fields) == 0 {
@@ -126,16 +118,14 @@ func validateCommandBinary(command string) error {
 	return nil
 }
 
-// defaultSocket is the tmux socket name (-L flag) for multi-instance isolation.
-// When set, all tmux commands use this socket instead of the default server.
-// Access is protected by defaultSocketMu for concurrent test safety.
+// defaultSocket is the tmux socket name (-L flag); empty means the default
+// server. All tmux commands use it when set; defaultSocketMu guards access.
 var (
 	defaultSocket   string
 	defaultSocketMu sync.RWMutex
 )
 
 // SetDefaultSocket sets the package-level default tmux socket name.
-// Called during init to scope tmux to the current town.
 func SetDefaultSocket(name string) {
 	defaultSocketMu.Lock()
 	defaultSocket = name
@@ -149,16 +139,14 @@ func GetDefaultSocket() string {
 	return defaultSocket
 }
 
-// SocketDir returns the directory where tmux stores its socket files.
-// On macOS, tmux uses /tmp (not $TMPDIR which points to /var/folders/...),
-// so we must use /tmp directly rather than os.TempDir().
+// SocketDir returns the directory where tmux stores socket files. It uses /tmp
+// directly: on macOS $TMPDIR is /var/folders, but tmux uses /tmp.
 func SocketDir() string {
 	return filepath.Join("/tmp", fmt.Sprintf("tmux-%d", os.Getuid()))
 }
 
-// IsInSameSocket checks if the current process is inside a tmux session on the
-// same socket as the default town socket. Used to decide between switch-client
-// (same socket) and attach-session (different socket or outside tmux).
+// IsInSameSocket reports whether this process is inside a tmux session on the
+// default town socket; false selects attach-session over switch-client.
 func IsInSameSocket() bool {
 	tmuxEnv := os.Getenv("TMUX")
 	if tmuxEnv == "" {
@@ -200,25 +188,24 @@ type Tmux struct {
 	noRoute    bool                // set on a client a SessionRouter returned: it never routes again (router.go)
 }
 
-// noTownSocket is a sentinel socket name used when no town socket is configured.
-// Using a non-existent socket causes tmux operations to fail with a clear
-// "no server running" error instead of silently connecting to the wrong server.
+// noTownSocket is the sentinel socket name used when no town socket is
+// configured: a non-existent socket fails with "no server running" instead of
+// silently connecting to the wrong server.
 const noTownSocket = "gt-no-town-socket"
 
-// EnvAgentReady is the tmux session environment variable set by the agent's
-// SessionStart hook (gt prime --hook) to signal that the agent has started.
-// Used by WaitForCommand as a ZFC-compliant fallback for detecting wrapped
-// agents (where pane_current_command remains a shell). See gt-sk5u.
+// EnvAgentReady is the tmux session env var the agent's SessionStart hook
+// (gt prime --hook) sets to signal the agent has started. WaitForCommand uses
+// it as a ZFC-compliant fallback to detect wrapped agents whose
+// pane_current_command stays a shell (gt-sk5u).
 const EnvAgentReady = "GT_AGENT_READY"
 
-// AllowLiveTmuxEnv opts a test binary out of the guard below, for the rare
-// test that deliberately needs the live/default tmux socket. See gt-yav3.
+// AllowLiveTmuxEnv set to "1" opts a test binary out of the live-socket guards
+// (gt-yav3).
 const AllowLiveTmuxEnv = "BEADS_TEST_ALLOW_LIVE_TMUX"
 
-// refuseLiveSessionCreate fails a create that would land on the tmux server the
-// test process itself runs inside, where the session reads as a phantom polecat
-// (gt-2bj). Creation rather than NewTmux, so tests that only read keep working
-// without a harness.
+// refuseLiveSessionCreate refuses a create that would land on the tmux server
+// the test process itself runs inside, where it reads as a phantom polecat
+// (gt-2bj). It guards creation, not NewTmux, so read-only tests need no harness.
 func (t *Tmux) refuseLiveSessionCreate() error {
 	if !testing.Testing() {
 		return nil
@@ -227,14 +214,14 @@ func (t *Tmux) refuseLiveSessionCreate() error {
 }
 
 // liveCreateRefusal is refuseLiveSessionCreate's decision for a test binary:
-// socketName is the Tmux's socket, live the socket named by $TMUX, and
-// allowLive the AllowLiveTmuxEnv opt-out.
+// socketName is the Tmux's socket, live the socket named by $TMUX, allowLive
+// the AllowLiveTmuxEnv opt-out.
 func liveCreateRefusal(socketName, live string, allowLive bool) error {
 	if allowLive || live == "" {
 		return nil
 	}
 	// An empty socketName is not the default server: tmux honors $TMUX ahead of
-	// it, so the two both resolve to the server this process runs inside.
+	// it, so both resolve to the server this process runs inside.
 	if socketName != "" && socketName != live {
 		return nil
 	}
@@ -246,9 +233,9 @@ func liveCreateRefusal(socketName, live string, allowLive bool) error {
 		live, AllowLiveTmuxEnv)
 }
 
-// NewTmux creates a new Tmux wrapper using the initialized town socket.
-// Falls back to GT_TMUX_SOCKET env var (set by cross-socket tmux bindings).
-// Empty socket means use the default tmux server.
+// NewTmux creates a Tmux using the initialized town socket, else the
+// GT_TMUX_SOCKET env var; an empty socket means the default server. A refused
+// GT_TMUX_SOCKET in a test binary panics.
 func NewTmux() *Tmux {
 	sock, err := resolveNewTmuxSocket(GetDefaultSocket(), os.Getenv("GT_TMUX_SOCKET"),
 		testing.Testing() && os.Getenv(AllowLiveTmuxEnv) != "1")
@@ -259,21 +246,13 @@ func NewTmux() *Tmux {
 }
 
 // resolveNewTmuxSocket is NewTmux's choice of socket: the initialized default
-// socket, else GT_TMUX_SOCKET (tmuxEnv). refuseTmuxEnv is set for a test
-// binary that has not opted out with AllowLiveTmuxEnv.
-//
-// GT_TMUX_SOCKET is embedded in tmux bindings created by EnsureBindingsOnSocket
-// so that "gt agents menu" invoked from a personal terminal still
-// target the correct town server even when InitRegistry was not called.
-//
-// That fallback is meant for an interactive CLI process, not a `go test`
-// binary — but a test process started from inside a live polecat/agent shell
-// can inherit GT_TMUX_SOCKET from its ambient environment and silently attach
-// to the town's production tmux server, creating real (if oddly-named)
-// sessions there (gt-yav3). Refuse it in test binaries unless explicitly
-// overridden; hermetic test harnesses (internal/testutil) call
-// SetDefaultSocket to an isolated gt-test-* socket before this ever runs, so
-// this only fires for a test that bypasses that harness entirely.
+// socket, else GT_TMUX_SOCKET (tmuxEnv), which EnsureBindingsOnSocket embeds
+// in its bindings so an interactive CLI without InitRegistry still targets the
+// town server. For a test binary (refuseTmuxEnv) that fallback is refused,
+// since an inherited GT_TMUX_SOCKET would attach it to the production server
+// (gt-yav3); a hermetic harness (internal/testutil) sets an isolated gt-test-*
+// default socket with SetDefaultSocket before this runs, so only a test
+// bypassing that harness reaches the refusal.
 func resolveNewTmuxSocket(defaultSocket, tmuxEnv string, refuseTmuxEnv bool) (string, error) {
 	if defaultSocket != "" || tmuxEnv == "" {
 		return defaultSocket, nil
@@ -288,23 +267,18 @@ func resolveNewTmuxSocket(defaultSocket, tmuxEnv string, refuseTmuxEnv bool) (st
 	return tmuxEnv, nil
 }
 
-// NewTmuxWithSocket creates a Tmux wrapper that targets a named socket.
-// This creates/connects to an isolated tmux server, separate from the user's
-// default server. Primarily used in tests to prevent session name collisions
-// and keystroke leaks (e.g. Escape from NudgeSession hitting the user's prefix table).
+// NewTmuxWithSocket creates a Tmux targeting a named, isolated socket; tests
+// use it to avoid session name collisions and keystroke leaks (e.g. Escape
+// from NudgeSession reaching the user's prefix table).
 func NewTmuxWithSocket(socket string) *Tmux {
 	return &Tmux{socketName: socket}
 }
 
-// NewTmuxWithExecPrefix creates a Tmux that reaches the named socket from
-// inside a wrapper: every tmux, ps and kill call runs as prefix + program +
-// arguments. prefix's first element is the program that owns the sandbox and
-// the rest are its leading arguments, so {"openshell", "sandbox", "exec",
-// "-n", "gt-r-n", "--no-tty", "--no-login-shell", "--"} makes HasSession("gt-r-n")
-// run `openshell sandbox exec -n gt-r-n --no-tty --no-login-shell -- tmux -u
-// -L gt has-session -t =gt-r-n`. The socket lives inside the wrapper, so no
-// host-side socket check or socket-file cleanup applies to it. An empty prefix
-// runs commands directly, as NewTmuxWithSocket does.
+// NewTmuxWithExecPrefix creates a Tmux whose tmux, ps and kill calls run as
+// prefix + program + arguments: prefix[0] is the program that owns the sandbox
+// and the rest are its leading arguments; an empty prefix runs directly, as
+// NewTmuxWithSocket does. The socket lives inside the wrapper, so no host-side
+// socket check or socket-file cleanup applies to it.
 func NewTmuxWithExecPrefix(socket string, prefix []string) *Tmux {
 	return &Tmux{socketName: socket, execPrefix: append([]string(nil), prefix...)}
 }
@@ -315,9 +289,8 @@ func (t *Tmux) ExecPrefix() []string {
 	return append([]string(nil), t.execPrefix...)
 }
 
-// run executes a tmux command and returns stdout.
-// All commands include -u flag for UTF-8 support regardless of locale settings.
-// See: https://github.com/steveyegge/gastown/issues/1219
+// run executes a tmux command and returns its stdout; every command includes
+// -u for UTF-8 support regardless of locale settings.
 func (t *Tmux) run(args ...string) (string, error) {
 	return t.runContext(context.Background(), args...)
 }
@@ -364,7 +337,7 @@ func IsNoServerStderr(stderr string) bool {
 //
 //	Error:   × code: 'Some requested entity was not found', message: "sandbox not found"
 //
-// The quote is what tells the gateway's answer from other text that names a
+// The quote distinguishes the gateway's answer from other text naming a
 // missing sandbox.
 const sandboxNotFoundMessage = `message: "sandbox not found"`
 
@@ -372,27 +345,20 @@ const sandboxNotFoundMessage = `message: "sandbox not found"`
 func (t *Tmux) wrapError(err error, stderr string, args []string) error {
 	stderr = strings.TrimSpace(stderr)
 
-	// Detect specific error types
 	if IsNoServerStderr(stderr) {
 		return ErrNoServer
 	}
 	if strings.Contains(stderr, "duplicate session") {
 		return ErrSessionExists
 	}
-	// tmux names a missing target differently per subcommand family: the
-	// session-environment commands (set-environment, show-environment) say
-	// "no such session", while has-session and kill-session say "can't find
-	// session". Matching only the second left a gone session
-	// indistinguishable from a failed query (gt-jv0k3).
-	//
-	// A sandboxed session is reached through `openshell sandbox exec`; once its
-	// sandbox is gone the gateway answers its not-found status instead of
-	// tmux's own message, and a session in a sandbox that does not exist is a
-	// session that does not exist. Only the status's quoted message field
-	// counts: the same words in a proxy or log line are that line's report, not
-	// the gateway's answer, and reading them as a missing session would hide a
-	// live sandbox behind a false "gone" (gt-u0rwr). internal/sandbox.CLI
-	// draws the same line when it asks whether a sandbox exists.
+	// tmux names a missing target differently per subcommand family:
+	// set-environment and show-environment say "no such session", while
+	// has-session and kill-session say "can't find session" (gt-jv0k3).
+	// A sandboxed session is reached through `openshell sandbox exec`, whose
+	// gateway answers with its not-found status once the sandbox is gone; that
+	// is a session that does not exist. Only the status's quoted message field
+	// counts: the same words in a proxy or log line would hide a live sandbox
+	// behind a false "gone" (gt-u0rwr). internal/sandbox.CLI draws the same line.
 	if strings.Contains(stderr, "session not found") ||
 		strings.Contains(stderr, "can't find session") ||
 		strings.Contains(stderr, "no such session") ||
@@ -421,12 +387,10 @@ type tmuxTextError struct {
 func (e tmuxTextError) Error() string        { return e.msg }
 func (e tmuxTextError) Is(target error) bool { return target == e.is }
 
-// checkHostPaths validates workDir and the command's binary on this host
-// before a session starts. A prefixed Tmux cannot stat either: with an exec
-// prefix the session runs inside a wrapper (a sandbox), so workDir and the
-// binary exist only there and a host stat would refuse a session that starts
-// fine inside (gt-jqg8s). It still refuses a relative workDir, which has no
-// anchor inside the wrapper either.
+// checkHostPaths validates workDir and the command's binary on this host before
+// a session starts. A prefixed Tmux cannot stat either: the session runs inside
+// a wrapper (a sandbox) and a host stat would refuse a session that starts
+// there (gt-jqg8s). It still refuses a relative workDir, which has no anchor.
 func (t *Tmux) checkHostPaths(workDir, command string) error {
 	if len(t.execPrefix) != 0 {
 		if workDir != "" && !filepath.IsAbs(workDir) {
@@ -484,15 +448,11 @@ func (t *Tmux) NewSession(name, workDir string) error {
 	return t.createNewSession(name, workDir, nil)
 }
 
-// NewSessionWithCommand creates a new detached tmux session that immediately runs a command.
-// Unlike NewSession + SendKeys, this avoids race conditions where the shell isn't ready
-// or the command arrives before the shell prompt. The command runs directly as the
-// initial process of the pane.
-//
-// Validates workDir (if non-empty) exists and is a directory. After creation, performs
-// a brief health check to catch immediate command failures (binary not found, syntax
-// errors, etc.) so callers get an error instead of a silently dead session.
-// See: https://github.com/anthropics/gastown/issues/280
+// NewSessionWithCommand creates a detached tmux session that runs command
+// directly as the pane's initial process, avoiding the shell-not-ready race of
+// NewSession + SendKeys. It validates non-empty workDir, then briefly checks
+// the pane for an immediate command failure so callers get an error, not a dead
+// session.
 func (t *Tmux) NewSessionWithCommand(name, workDir, command string) error {
 	if err := validateSessionName(name); err != nil {
 		return err
@@ -510,16 +470,11 @@ func (t *Tmux) NewSessionWithCommand(name, workDir, command string) error {
 		return err
 	}
 
-	// Defense-in-depth: remove CLAUDECODE and agent-identity vars from the
-	// tmux server's global environment so new sessions don't inherit them.
-	// CLAUDECODE: Claude Code sets this on startup; causes nested-session
-	// detection failures if inherited (GH#1666).
-	// IdentityEnvVars (GT_ROLE, BD_ACTOR, GIT_AUTHOR_NAME, etc.): the daemon
-	// process sets BD_ACTOR=daemon; if the tmux server was started from the
-	// daemon's context the global env inherits that value. Polecat sessions
-	// then inherit BD_ACTOR=daemon and gt done rejects them with "you are daemon"
-	// (gt-xyr). Clearing these here ensures every session gets identity vars
-	// only from its own startup command / -e flags, not from a stale global.
+	// Defense-in-depth: unset CLAUDECODE and config.IdentityEnvVars from the tmux
+	// server's global environment so new sessions do not inherit them: CLAUDECODE
+	// breaks nested-session detection (GH#1666), and a BD_ACTOR=daemon global
+	// makes gt done reject a polecat with "you are daemon" (gt-xyr). Each session
+	// gets identity vars only from its own command or -e flags.
 	_, _ = t.run("set-environment", "-g", "-u", "CLAUDECODE")
 	for _, k := range config.IdentityEnvVars {
 		_, _ = t.run("set-environment", "-g", "-u", k)
@@ -535,9 +490,8 @@ func (t *Tmux) NewSessionWithCommand(name, workDir, command string) error {
 	// Enable remain-on-exit BEFORE command runs so we can inspect exit status
 	_, _ = t.run("set-option", "-t", name, "remain-on-exit", "on")
 
-	// Replace the initial shell with the actual command.
-	// On Windows (psmux), respawn-pane doesn't support passing a command
-	// argument, so we use send-keys to type the command into the shell.
+	// Replace the initial shell with the actual command. On Windows (psmux)
+	// respawn-pane takes no command argument, so send-keys types it instead.
 	if runtime.GOOS == "windows" {
 		if _, err := t.run("send-keys", "-t", name, command, "Enter"); err != nil {
 			_ = t.KillSession(name)
@@ -558,16 +512,10 @@ func (t *Tmux) NewSessionWithCommand(name, workDir, command string) error {
 	return t.checkSessionAfterCreate(name, command)
 }
 
-// NewSessionWithCommandAndEnv creates a new detached tmux session with environment
-// variables set via -e flags. This ensures the initial shell process inherits the
-// correct environment from the session, rather than inheriting from the tmux server
-// or parent process. The -e flags set session-level environment before the shell
-// starts, preventing stale env vars (e.g., GT_ROLE from a parent session)
-// from leaking into crew/polecat shells.
-//
-// The command should still use 'exec env' for WaitForCommand detection compatibility,
-// but -e provides defense-in-depth for the initial shell environment.
-// Requires tmux >= 3.2.
+// NewSessionWithCommandAndEnv creates a detached session with env set via -e
+// flags, so the initial shell inherits it rather than the tmux server's or
+// parent's stale values (e.g. GT_ROLE). The command should still use 'exec env'
+// for WaitForCommand detection compatibility. Requires tmux >= 3.2.
 func (t *Tmux) NewSessionWithCommandAndEnv(name, workDir, command string, env map[string]string) error {
 	if err := validateSessionName(name); err != nil {
 		return err
@@ -615,10 +563,9 @@ func (t *Tmux) NewSessionWithCommandAndEnv(name, workDir, command string, env ma
 	return t.checkSessionAfterCreate(name, command)
 }
 
-// checkSessionAfterCreate verifies that a newly created session's command didn't
-// fail immediately (binary not found, syntax error, etc.). Expects remain-on-exit
-// to already be enabled on the session. Checks the exit status after a brief delay.
-// Only returns an error for non-zero exits (command failures), not clean exits (status 0).
+// checkSessionAfterCreate verifies that a newly created session's command did
+// not fail immediately, expecting remain-on-exit already enabled. It returns
+// an error only for a non-zero exit status, not a clean exit 0.
 func (t *Tmux) checkSessionAfterCreate(name, command string) error {
 	checkPaneDead := func() (bool, error) {
 		paneDead, _ := t.run("display-message", "-p", "-t", name, "#{pane_dead}")
@@ -641,10 +588,8 @@ func (t *Tmux) checkSessionAfterCreate(name, command string) error {
 		return err
 	}
 
-	// Second check at 250ms: catches exec failures on loaded CI runners where
-	// process startup takes longer than 50ms. This is the fix for CI getting
-	// false negatives on TestNewSessionWithCommand_ExecEnvBadBinary. Normal
-	// long-lived sessions (Claude, shell) will still be alive here and return nil.
+	// Second check at 250ms catches exec failures on loaded CI runners, where
+	// startup takes longer than 50ms; long-lived sessions are still alive here.
 	t.clk().Sleep(200 * time.Millisecond)
 	if dead, err := checkPaneDead(); dead {
 		return err
@@ -655,19 +600,11 @@ func (t *Tmux) checkSessionAfterCreate(name, command string) error {
 	return nil
 }
 
-// EnsureSessionFresh ensures a session is available and healthy.
-// If the session exists but is a zombie (Claude not running), it kills the session first.
-// This prevents "session already exists" errors when trying to restart dead agents.
-//
-// A session is considered a zombie if:
-// - The tmux session exists
-// - But Claude (node process) is not running in it
-//
-// Uses create-first approach to avoid TOCTOU race conditions in multi-agent
-// environments where another agent could create the same session between a
-// check and create call.
-//
-// Returns nil if session was created successfully or already exists with a running agent.
+// EnsureSessionFresh ensures a session is available and healthy: if the
+// session exists but is a zombie (tmux alive, Claude/node not running in it),
+// it kills the session first. Create-first avoids the check-then-create TOCTOU
+// race between agents. Returns nil if the session was created, or already
+// exists with a running agent.
 func (t *Tmux) EnsureSessionFresh(name, workDir string) error {
 	if err := validateSessionName(name); err != nil {
 		return err
@@ -688,9 +625,8 @@ func (t *Tmux) EnsureSessionFresh(name, workDir string) error {
 		return nil
 	}
 
-	// Zombie session: tmux alive but agent dead
-	// Kill it so we can create a fresh one
-	// Use KillSessionWithProcesses to ensure all descendant processes are killed
+	// Zombie session: tmux alive but agent dead. Kill it and all descendant
+	// processes with KillSessionWithProcesses, then create a fresh one.
 	if err := t.KillSessionWithProcesses(name); err != nil {
 		return fmt.Errorf("killing zombie session: %w", err)
 	}
@@ -704,13 +640,10 @@ func (t *Tmux) EnsureSessionFresh(name, workDir string) error {
 	return err
 }
 
-// EnsureSessionFreshWithCommand is like EnsureSessionFresh but creates the
-// session with a command as the pane's initial process via NewSessionWithCommand.
-// This eliminates the race condition in the EnsureSessionFresh + SendKeys pattern
-// where the shell may not be ready to receive keystrokes, resulting in empty
-// windows. The command runs as the pane's initial process — no shell involved.
-//
-// If an existing session has a healthy agent, returns ErrSessionRunning.
+// EnsureSessionFreshWithCommand is EnsureSessionFresh but runs command as the
+// pane's initial process via NewSessionWithCommand, avoiding the shell-not-ready
+// race of EnsureSessionFresh + SendKeys. If an existing session has a healthy
+// agent, returns ErrSessionRunning.
 func (t *Tmux) EnsureSessionFreshWithCommand(name, workDir, command string) error {
 	if err := validateSessionName(name); err != nil {
 		return err
@@ -736,13 +669,10 @@ func (t *Tmux) EnsureSessionFreshWithCommand(name, workDir, command string) erro
 	return t.NewSessionWithCommand(name, workDir, command)
 }
 
-// EnsureSessionFreshWithCommandAndEnv is like EnsureSessionFreshWithCommand but
-// also seeds the session's environment via tmux -e flags. The -e flags set
-// session-level env BEFORE the shell starts, so the initial pane (and any
-// subprocesses the agent spawns, e.g. bd) inherit it. SetEnvironment after
-// creation only affects newly spawned panes — not the running pane's
-// subprocess tree (gt-neycp).
-//
+// EnsureSessionFreshWithCommandAndEnv is EnsureSessionFreshWithCommand but
+// also seeds session env via -e, which sets it before the shell starts so the
+// initial pane and its subprocesses (e.g. bd) inherit it; SetEnvironment after
+// creation reaches only new panes, not the running pane's tree (gt-neycp).
 // If an existing session has a healthy agent, returns ErrSessionRunning.
 func (t *Tmux) EnsureSessionFreshWithCommandAndEnv(name, workDir, command string, env map[string]string) error {
 	if err := validateSessionName(name); err != nil {
@@ -765,15 +695,11 @@ func (t *Tmux) EnsureSessionFreshWithCommandAndEnv(name, workDir, command string
 	return t.NewSessionWithCommandAndEnv(name, workDir, command, env)
 }
 
-// exactSessionTarget returns name as a tmux session target that matches that
-// session only.
-//
-// Given a name no session carries exactly, tmux resolves a session target by
-// prefix: "kx" also matches "kx-b". So a kill aimed at a session that has
-// already died lands on the neighbor sharing its prefix — kill-session -t kx
-// returns 0 having killed kx-b (gt-u4lr9). The "=" prefix restricts the lookup
-// to an exact match. psmux (the Windows tmux) does not support it, so Windows
-// keeps the bare session name.
+// exactSessionTarget returns name as a tmux session target matching that
+// session only: tmux resolves a session target by prefix, so "kx" also matches
+// "kx-b" and a kill aimed at a dead session can hit a neighbor (gt-u4lr9). The
+// "=" prefix restricts lookup to an exact match. psmux (the Windows tmux) does
+// not support it, so Windows keeps the bare session name.
 func exactSessionTarget(name string) string {
 	if runtime.GOOS == "windows" {
 		return name
@@ -781,12 +707,11 @@ func exactSessionTarget(name string) string {
 	return "=" + name
 }
 
-// exactPaneTarget is exactSessionTarget for the commands whose -t names a pane
-// or window (set-option, set-hook, display-message), where tmux reads a bare
-// name as a window name and rejects "=name" outright with "no such window:
-// =name". The trailing ":" is what makes the session part an exact session
-// lookup; callers append the window or pane they want after it. It survives
-// the Windows carve-out above — psmux lacks the "=", not the ":".
+// exactPaneTarget is exactSessionTarget for commands whose -t names a pane or
+// window (set-option, set-hook, display-message): tmux reads a bare name as a
+// window name and rejects "=name" with "no such window: =name". The trailing
+// ":" makes the session part an exact lookup and is kept on Windows, where
+// psmux lacks the "=" but not the ":".
 func exactPaneTarget(name string) string {
 	return exactSessionTarget(name) + ":"
 }
@@ -804,9 +729,8 @@ func (t *Tmux) KillSession(name string) (retErr error) {
 	return retErr
 }
 
-// processKillGracePeriod is how long to wait after SIGTERM before sending SIGKILL.
-// 2 seconds gives processes time to clean up gracefully. The previous 100ms was too short
-// and caused Claude processes to become orphans when they couldn't shut down in time.
+// processKillGracePeriod is how long to wait after SIGTERM before SIGKILL.
+// Processes need that time to shut down gracefully or are left as orphans.
 const processKillGracePeriod = 2 * time.Second
 
 // processGonePollInterval is how often waitGone checks whether a pid has exited.
