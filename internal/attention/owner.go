@@ -337,6 +337,9 @@ var ruleOwners = map[string]Owner{
 	// An untrusted events-weight count is the town's own record to repair, so
 	// the overseer fixes it before a person is woken (gt-ic48c4).
 	RuleEventsWeightUnreadable: OwnerOverseer,
+	// A landing queued on a runner is the town's own queue to clear, which the
+	// overseer does before a person is woken (gt-oveazq).
+	RuleLandingQueued: OwnerOverseer,
 }
 
 // humanFamilies are the rule families the table gives the human as a whole:

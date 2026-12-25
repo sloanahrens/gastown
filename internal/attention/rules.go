@@ -409,6 +409,10 @@ const (
 	// or is over an hour stale, or no record while the export patrol runs, so
 	// the heavy-writer count cannot be trusted (gt-ic48c4).
 	RuleEventsWeightUnreadable = "bead.events_weight_unreadable"
+
+	// RuleLandingQueued is a landing queued on a runner: the overseer reads
+	// the runner before a person is woken (gt-oveazq).
+	RuleLandingQueued = "landing.queued"
 )
 
 var (
@@ -744,6 +748,9 @@ var ruleFlags = map[string]RuleFlags{
 	// An untrusted heavy-writer count is the town's own record to repair, queued
 	// for the overseer's next look (gt-ic48c4).
 	RuleEventsWeightUnreadable: flagsAsk,
+	// A landing queued on a runner is the town's own runner to clear: the
+	// overseer is woken to read it (gt-oveazq).
+	RuleLandingQueued: flagsWake,
 }
 
 // DiskWarnPromoteBeats is how many consecutive heartbeats host.disk_warn must
@@ -884,6 +891,7 @@ var kindRules = map[Kind]string{
 	KindBirdDirectives:                RuleBirdDirectives,
 	KindBeadEventsHeavy:               RuleBeadEventsHeavy,
 	KindEventsWeightUnreadable:        RuleEventsWeightUnreadable,
+	KindLandingQueued:                 RuleLandingQueued,
 }
 
 // jobOverdueWakePrefix is the key a job that missed two cadences raises under
