@@ -522,11 +522,11 @@ type PatrolsConfig struct {
 	// JevDedupe.
 	JevProgress *JevProgressConfig `json:"jev_progress,omitempty"`
 
-	// JevStale asks Jev, once a week, whether each open bead untouched for
-	// fourteen days is obsolete, superseded, worth doing, in need of
-	// reshaping, and how its priority fits, and logs every answer
-	// (internal/jev/stale). It acts on nothing. Opt-in, like JevDedupe.
-	JevStale *JevStaleConfig `json:"jev_stale,omitempty"`
+	// JevStale is retired: the stale-bead patrol is gone, so no code reads the
+	// block. It is declared, like the other retired keys, so a daemon.json or
+	// settings/config.json that still carries it keeps loading under strict
+	// decoding and is kept verbatim through a rewrite. Delete the key by hand.
+	JevStale json.RawMessage `json:"jev_stale,omitempty"`
 
 	// JevNotes is retired: no code reads the block now that the notes
 	// patrol is gone. It is declared, like the other retired keys, so a
@@ -2881,22 +2881,6 @@ type JevProgressConfig struct {
 	Enabled bool `json:"enabled"`
 
 	// MaxUSDPerDay stops the pass for the day once the town's Jev spend
-	// reaches it. Zero takes the default of one dollar.
-	MaxUSDPerDay float64 `json:"max_usd_per_day,omitempty"`
-
-	// USDPerBillionTokens prices input and output tokens alike.
-	USDPerBillionTokens float64 `json:"usd_per_billion_tokens,omitempty"`
-
-	JevScrub
-}
-
-// JevStaleConfig switches on the stale-bead read and prices its Jev spend. The
-// read is off unless Enabled is true, and an enabled read needs
-// USDPerBillionTokens: the usage ledger stores tokens, not dollars.
-type JevStaleConfig struct {
-	Enabled bool `json:"enabled"`
-
-	// MaxUSDPerDay stops the read for the day once the town's Jev spend
 	// reaches it. Zero takes the default of one dollar.
 	MaxUSDPerDay float64 `json:"max_usd_per_day,omitempty"`
 

@@ -119,20 +119,10 @@ func TestHealthStatuses(t *testing.T) {
 			want:   map[string]health.Status{"conflict": health.Disabled},
 		},
 		{
-			name:    "late",
-			enabled: []string{"jev_stale"},
-			inputs:  map[string]health.Input{"stale": logInput(logLine(now.Add(-9*health.Window), `{"q":"a"}`))},
-			want:    map[string]health.Status{"stale": health.Late},
-			fails:   true,
-		},
-		{
 			name:    "no pass recorded",
-			enabled: []string{"jev_conflict", "jev_stale"},
-			want: map[string]health.Status{
-				"conflict": health.Stale,
-				"stale":    health.Late,
-			},
-			fails: true,
+			enabled: []string{"jev_conflict"},
+			want:    map[string]health.Status{"conflict": health.Stale},
+			fails:   true,
 		},
 		{
 			name:    "idle by design, progress",
@@ -504,42 +494,43 @@ func TestFutureLinesNameNoPass(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 
-	// staleRow judges a weekly battery over the given log lines.
-	staleRow := func(t *testing.T, lines ...string) health.Row {
+	// conflictRow judges the conflict battery, which keeps no cursor here, over
+	// the given log lines.
+	conflictRow := func(t *testing.T, lines ...string) health.Row {
 		t.Helper()
-		rows := health.Report(health.Config{Enabled: enabled("jev_stale")}, map[string]health.Input{
-			"stale": logInput(lines...),
+		rows := health.Report(health.Config{Enabled: enabled("jev_conflict")}, map[string]health.Input{
+			"conflict": logInput(lines...),
 		}, nil, now)
 		for _, r := range rows {
-			if r.Name == "stale" {
+			if r.Name == "conflict" {
 				return r
 			}
 		}
-		t.Fatal("no stale row")
+		t.Fatal("no conflict row")
 		return health.Row{}
 	}
 
 	t.Run("a future line alone names no pass", func(t *testing.T) {
 		t.Parallel()
-		stale := staleRow(t,
+		row := conflictRow(t,
 			logLine(now.Add(time.Hour), `{"q":"a"}`),
 			logLine(now.Add(2*time.Hour), `{"q":"a"}`),
 		)
-		assert.Nil(t, stale.LastPass, "no line exists before now to name a pass")
-		assert.Equal(t, health.Late, stale.Status, "reason %q", stale.Reason)
-		assert.Equal(t, "no pass recorded", stale.Reason)
+		assert.Nil(t, row.LastPass, "no line exists before now to name a pass")
+		assert.Equal(t, health.Stale, row.Status, "reason %q", row.Reason)
+		assert.Equal(t, "no pass recorded", row.Reason)
 	})
 
 	t.Run("a future line does not shadow a past one", func(t *testing.T) {
 		t.Parallel()
-		stale := staleRow(t,
+		row := conflictRow(t,
 			logLine(now.Add(-9*health.Window), `{"q":"a"}`),
 			logLine(now.Add(time.Hour), `{"q":"a"}`),
 		)
-		require.NotNil(t, stale.LastPass)
-		assert.WithinDuration(t, now.Add(-9*health.Window), *stale.LastPass, time.Second)
-		assert.Equal(t, health.Late, stale.Status, "reason %q", stale.Reason)
-		assert.Equal(t, "last pass 9d ago", stale.Reason)
+		require.NotNil(t, row.LastPass)
+		assert.WithinDuration(t, now.Add(-9*health.Window), *row.LastPass, time.Second)
+		assert.Equal(t, health.Stale, row.Status, "reason %q", row.Reason)
+		assert.Equal(t, "last pass 9d ago", row.Reason)
 	})
 }
 
@@ -648,70 +639,6 @@ func TestJudgeLastRun(t *testing.T) {
 	}
 }
 
-// TestJudgeLastRunWeekly judges a weekly battery by its patrol's recorded last
-// run, as a quarter-hour battery is judged. Its cursor is nine days old in every
-// case, so the cursor alone would call it late.
-func TestJudgeLastRunWeekly(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
-
-	cases := []struct {
-		name       string
-		in         health.Input
-		want       health.Status
-		reason     string
-		lastPassAt time.Time
-	}{
-		{
-			name:       "a patrol run a day old is ok with a nine-day-old cursor, and the reason names both",
-			in:         patrolInput(now, 9*24*time.Hour, 24*time.Hour),
-			want:       health.OK,
-			reason:     "no events since 12:00Z; last pass 24h ago",
-			lastPassAt: now.Add(-24 * time.Hour),
-		},
-		{
-			name:       "a patrol run exactly at LateAfter is still ok",
-			in:         patrolInput(now, time.Hour, health.LateAfter),
-			want:       health.OK,
-			reason:     "no events since 11:00Z; last pass 8d ago",
-			lastPassAt: now.Add(-health.LateAfter),
-		},
-		{
-			name:       "a patrol run just past LateAfter is late, whatever the cursor says",
-			in:         patrolInput(now, time.Hour, health.LateAfter+time.Second),
-			want:       health.Late,
-			reason:     "no events since 11:00Z; last pass 8d ago",
-			lastPassAt: now.Add(-health.LateAfter - time.Second),
-		},
-		{
-			name:       "no entry for the patrol falls back to a fresh cursor",
-			in:         cursorInput(now, 24*time.Hour),
-			want:       health.OK,
-			lastPassAt: now.Add(-24 * time.Hour),
-		},
-		{
-			name:       "no entry for the patrol falls back to an old cursor and is late",
-			in:         cursorInput(now, 9*24*time.Hour),
-			want:       health.Late,
-			reason:     "last pass 9d ago",
-			lastPassAt: now.Add(-9 * 24 * time.Hour),
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			row := judgeRow(t, now, "stale", "jev_stale", tc.in)
-			assert.Equal(t, tc.want, row.Status, "reason %q", row.Reason)
-			if tc.reason != "" {
-				assert.Equal(t, tc.reason, row.Reason)
-			}
-			require.NotNil(t, row.LastPass)
-			assert.WithinDuration(t, tc.lastPassAt, *row.LastPass, time.Second, "the last pass the row shows")
-		})
-	}
-}
-
 // TestJudgeLastRunUnreadable covers a missing or corrupt last-run record: the
 // continuous battery falls back to its cursor, says the record was unreadable,
 // and never reads as ok. A battery whose rule does not read the record is
@@ -756,24 +683,6 @@ func TestJudgeLastRunUnreadable(t *testing.T) {
 			in:      withRecordErr(logInput(), corrupt),
 			want:    health.Stale,
 			reason:  "no pass recorded; last-run file unreadable: patrol_last_run.json is not valid JSON",
-		},
-		{
-			name:       "a weekly battery with an unreadable record and a fresh cursor is unknown and names the file",
-			battery:    "stale",
-			key:        "jev_stale",
-			in:         withRecordErr(cursorInput(now, time.Hour), missing),
-			want:       health.Unknown,
-			reason:     "last pass 1h ago; last-run file unreadable: patrol_last_run.json is missing",
-			lastPassAt: now.Add(-time.Hour),
-		},
-		{
-			name:       "a weekly battery with an unreadable record and an old cursor is late and names the file",
-			battery:    "stale",
-			key:        "jev_stale",
-			in:         withRecordErr(cursorInput(now, 9*24*time.Hour), corrupt),
-			want:       health.Late,
-			reason:     "last pass 9d ago; last-run file unreadable: patrol_last_run.json is not valid JSON",
-			lastPassAt: now.Add(-9 * 24 * time.Hour),
 		},
 	}
 
@@ -934,5 +843,16 @@ func TestReportHasNoAttentionRow(t *testing.T) {
 		if r.Name == "attention" {
 			t.Fatalf("Report row %+v: the attention battery has no health row", r)
 		}
+	}
+}
+
+// TestReportHasNoStaleRow: the stale-bead battery's patrol is deleted, so a
+// report over every enabled key has no row named stale.
+func TestReportHasNoStaleRow(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	rows := health.Report(health.Config{Enabled: enabled("jev_stale")}, nil, nil, now)
+	for _, r := range rows {
+		assert.NotEqual(t, "stale", r.Name, "a row named stale came back (status %s)", r.Status)
 	}
 }

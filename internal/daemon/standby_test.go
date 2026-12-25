@@ -288,7 +288,7 @@ func TestStandbyExceptions(t *testing.T) {
 		"dispatch", "spec-split", "rebuild-gt", "update", "rebuild-om", "rebuild-hm",
 		"jev-submission",
 		"jev-conflict", "jev-progress",
-		"jev-stale", "jev-scorecard",
+		"jev-scorecard",
 	}
 	if got := standbyStepNames(true); !slices.Equal(got, wantLifecycle) {
 		t.Errorf("lifecycle steps = %v, want %v", got, wantLifecycle)

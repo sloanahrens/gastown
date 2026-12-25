@@ -154,7 +154,6 @@ type (
 	JevSubmissionConfig        = agentconfig.JevSubmissionConfig
 	JevConflictConfig          = agentconfig.JevConflictConfig
 	JevProgressConfig          = agentconfig.JevProgressConfig
-	JevStaleConfig             = agentconfig.JevStaleConfig
 	JevScorecardConfig         = agentconfig.JevScorecardConfig
 	JevScrub                   = agentconfig.JevScrub
 	ScheduledSlingsConfig      = agentconfig.ScheduledSlingsConfig
@@ -422,13 +421,6 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 			return false
 		}
 		return config.Patrols.JevProgress.Enabled
-	}
-	// jev_stale is opt-in for the same reason.
-	if patrol == "jev_stale" {
-		if config == nil || config.Patrols == nil || config.Patrols.JevStale == nil {
-			return false
-		}
-		return config.Patrols.JevStale.Enabled
 	}
 	// jev_scorecard is opt-in: only an explicit enabled:true turns it on
 	// (gt-jk0162; the cost rationale is on JevScorecardConfig).
