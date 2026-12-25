@@ -11,12 +11,15 @@ import (
 )
 
 // TestDoltRepackPlanIsRegistered: gt dolt offers repack-plan, which takes no
-// argument. Without the AddCommand line in dolt.go's init, Find fails.
+// argument. Without the AddCommand line in dolt.go's init, the lookup finds nothing.
 func TestDoltRepackPlanIsRegistered(t *testing.T) {
 	t.Parallel()
-	found, _, err := doltCmd.Find([]string{"repack-plan"})
-	if err != nil || found != doltRepackPlanCmd {
-		t.Fatalf("gt dolt does not offer repack-plan: found %q, err %v", found.Name(), err)
+	found := lookupCommand(doltCmd, []string{"repack-plan"})
+	if found == nil {
+		t.Fatal("gt dolt does not offer repack-plan")
+	}
+	if found != doltRepackPlanCmd {
+		t.Fatalf("gt dolt offers repack-plan as %q, not the registered command", found.Name())
 	}
 	noArg := found.Args(found, nil) == nil
 	takesArg := found.Args(found, []string{"extra"}) == nil

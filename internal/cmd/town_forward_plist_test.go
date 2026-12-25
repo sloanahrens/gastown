@@ -396,9 +396,9 @@ func runForwardBdGateway(out io.Writer, args []string) (string, error) {
 // bd-gateway` resolves to a command, so the subcommand is wired into the tree.
 func TestTownForwardBdGatewayIsRegisteredUnderForward(t *testing.T) {
 	t.Parallel()
-	c, _, err := townForwardCmd.Find([]string{"bd-gateway"})
-	if err != nil {
-		t.Fatalf("finding bd-gateway under forward: %v", err)
+	c := lookupCommand(townForwardCmd, []string{"bd-gateway"})
+	if c == nil {
+		t.Fatal("bd-gateway is not registered under forward")
 	}
 	if c.Name() != "bd-gateway" {
 		t.Errorf("forward resolves bd-gateway to %q, so the subcommand is not registered", c.Name())
