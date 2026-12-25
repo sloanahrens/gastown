@@ -253,6 +253,37 @@ func TestBundleBodyRewritesBulletsByPosition(t *testing.T) {
 	}
 }
 
+// TestFollowupBodyNamesPresubmitLineOnce: a Gate ending in the presubmit line carries it once; any other, empty included, ends with it once (gt-3w77xl).
+func TestFollowupBodyNamesPresubmitLineOnce(t *testing.T) {
+	t.Parallel()
+	const line = "gt done presubmit; the landing runs make gate"
+	day := time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
+	w, res := bundleLanding("gt-abc", bundleFirst, 0.8)
+	g := bundleGroupAt("internal/land", minorAt("internal/land/note.go", 230, "swap the nil check"))
+	for _, tc := range []struct {
+		name, gate string
+		count      int
+	}{
+		{"ends with the line", "go vet ./internal/land\n" + line + "\n", 1},
+		{"ends with the spaced line", "go vet ./internal/land\n  " + line + "  \n", 1},
+		{"without the line", "go vet ./internal/land\n", 1},
+		{"empty", "", 1},
+		{"earlier in the gate", line + "\ngo vet ./internal/land\n", 2},
+		{"other words on the line", "go vet && " + line + "\n", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			section := specdispatch.Sections(bundleSpecFrom(w, res, day, g, "", tc.gate).Body)["gate"]
+			if n := strings.Count(section, line); n != tc.count {
+				t.Errorf("gate names the presubmit line %d times, want %d:\n%s", n, tc.count, section)
+			}
+			if !strings.HasSuffix(strings.TrimSpace(section), line) {
+				t.Errorf("gate does not end with the presubmit line:\n%s", section)
+			}
+		})
+	}
+}
+
 // TestFeedFilesTheSourceSections: the bead carries the source Constraints under
 // their heading and the source Gate, and keeps six sections; a failed read files
 // today's body and logs why; a long Constraints text is cut with the mark (gt-m0pfuq).
