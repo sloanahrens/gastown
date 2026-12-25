@@ -25,7 +25,7 @@ type GateRun struct {
 	SetupS       float64          `json:"setup_s"`
 	LintS        float64          `json:"lint_s"`
 	BuildS       float64          `json:"build_s"`
-	UnitWallS    float64          `json:"unit_wall_s"`
+	UnitWallS    float64          `json:"unit_wall_s"` // wall of the whole make gate run as its verdict line reports it, not the unit tier; the tier's own time is TierS (tier_s). The name is kept because stored rows and the metrics column carry it.
 	VetS         float64          `json:"vet_s"`
 	TierS        float64          `json:"tier_s"`
 	TierBarS     float64          `json:"tier_bar_s"`
