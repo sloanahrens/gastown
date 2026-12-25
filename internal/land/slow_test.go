@@ -500,6 +500,77 @@ func TestSlowQueuedRunIsLookedAtAgain(t *testing.T) {
 	}
 }
 
+// TestSlowUnqueuedWhenAQueuedStageLeaves: a queued ci stage gets one Unqueued
+// when it ends and one when it escalates after queuing; a stage never queued
+// gets none.
+func TestSlowUnqueuedWhenAQueuedStageLeaves(t *testing.T) {
+	t.Parallel()
+	started := time.Date(2026, 10, 1, 9, 8, 0, 0, time.UTC)
+	waiting := runLook{run: CandidateRun{Status: "waiting", Runner: "docker-runner"}}
+	running := runLook{run: CandidateRun{Status: "running", Started: started}}
+	cases := []struct {
+		name      string
+		looks     []runLook // nil: the stage is never queued
+		steps     []time.Duration
+		escalates bool
+		want      int
+	}{
+		{"queued stage that ends", []runLook{waiting}, []time.Duration{8 * time.Minute}, false, 1},
+		{"queued stage that escalates", []runLook{waiting, running}, []time.Duration{8 * time.Minute, time.Minute, 7 * time.Minute}, true, 1},
+		{"stage never queued", nil, []time.Duration{8 * time.Minute}, true, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r, l := newSlowRig(t, 8*time.Minute)
+			close(r.omGo)
+			if tc.looks != nil {
+				l.Candidate = &lookCandidate{stageCandidate: l.Candidate.(stageCandidate), looks: tc.looks}
+			}
+			unqueued := make(chan string, 4)
+			l.Slow.Queued = func(string, string, time.Time) {}
+			l.Slow.Unqueued = func(bead string) { unqueued <- bead }
+			var landErr error
+			landed := make(chan struct{})
+			go func() {
+				defer close(landed)
+				_, landErr = l.Land(context.Background(), r.f.work)
+			}()
+			for _, d := range tc.steps {
+				r.awaitTimers(t, 1)
+				awaitClosed(t, r.gateUp)
+				r.clock.Advance(d)
+			}
+			if tc.escalates {
+				r.awaitEscalation(t)
+			} else {
+				// A look re-arms the timer only after its Queued call returns.
+				r.awaitTimers(t, 1)
+			}
+			close(r.gateGo)
+			awaitClosed(t, landed)
+			if landErr != nil {
+				t.Fatalf("Land: %v", landErr)
+			}
+			if n := len(unqueued); n != tc.want {
+				t.Errorf("Unqueued called %d times, want %d", n, tc.want)
+			}
+		})
+	}
+}
+
+// TestSlowQueuedAfterEndIsNotCalled: once a watch has ended, a look already on
+// its way does not call Queued.
+func TestSlowQueuedAfterEndIsNotCalled(t *testing.T) {
+	t.Parallel()
+	slow := &SlowAlarm{Queued: func(string, string, time.Time) { t.Error("Queued called after the watch ended") }}
+	st := &slowStage{}
+	slow.unqueue(st, "gt-abc", true)
+	if slow.queue(st, "gt-abc", "docker-runner", time.Time{}) {
+		t.Error("queue reported a call after the watch ended")
+	}
+}
+
 // TestSlowEscalationSaysWhenNothingRuns: a stage waiting on the container
 // slot has no child process, and the message says so instead of naming none.
 func TestSlowEscalationSaysWhenNothingRuns(t *testing.T) {
