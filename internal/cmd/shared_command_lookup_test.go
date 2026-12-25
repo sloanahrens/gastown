@@ -5,19 +5,30 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/steveyegge/gastown/internal/testutil"
 )
 
 // sharedCmdLookups reports each call X.Find( or X.Traverse( in src where X
-// is one of the package-level command names in names. It refuses an empty
-// name set; a call on a local variable is not reported.
+// is an identifier spelled like a name in names, so it matches by name and a
+// local variable sharing a name in names is reported too. It refuses an empty
+// name set. A nil src reads the file named name; non-nil src is parsed as source.
 func sharedCmdLookups(name string, src []byte, names map[string]bool) ([]string, error) {
 	if len(names) == 0 {
 		return nil, errors.New("no package-level var ending in Cmd found")
 	}
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, name, src, 0)
+	// A nil []byte boxed in any is not a nil any: the parser would parse an
+	// empty source instead of reading name.
+	var source any
+	if src != nil {
+		source = src
+	}
+	file, err := parser.ParseFile(fset, name, source, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -85,5 +96,22 @@ func TestNoTestLooksUpASharedCommandSynthetic(t *testing.T) {
 	}
 	if _, err := sharedCmdLookups("x_test.go", []byte("package cmd\nfunc f() {}\n"), nil); err == nil {
 		t.Error("empty package-level command set was accepted")
+	}
+}
+
+// TestSharedCmdLookupsReadsTheFileWhenSrcIsNil checks the nil-src contract:
+// the named file is read, not parsed as empty source.
+func TestSharedCmdLookupsReadsTheFileWhenSrcIsNil(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(testutil.PrivateTempDir(t), "x_test.go")
+	if err := os.WriteFile(path, []byte("package cmd\nfunc f() {\n\tsharedCmd.Find(nil)\n}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reports, err := sharedCmdLookups(path, nil, map[string]bool{"sharedCmd": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reports) != 1 || !strings.Contains(reports[0], "sharedCmd.Find") {
+		t.Errorf("reports = %v, want one sharedCmd.Find", reports)
 	}
 }
