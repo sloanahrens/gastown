@@ -13,12 +13,14 @@ const gateRunPrefix = "GATE RUN: "
 
 // GateFacts reads the gate figures recorded on one bead: the last READY TO LAND
 // block's Gate line, then one gate per "GATE RUN: " comment in comments order.
-// A Gate line that is not a pass with a wall in its third field, an empty one
-// included, gives an unavailable gate of zero seconds. So does a Gate line in a
-// block land.ParseReadyNote rejects, and a comment whose verdict is neither
-// fail nor unavailable. A fail or unavailable comment without a readable wall
-// keeps its verdict and zero seconds. A note with no Gate line and a comment
-// without the prefix record nothing.
+// A Gate line equal to land.SandboxSeatGate gives a sandbox gate of zero
+// seconds: a sandbox seat runs no local gate. A Gate line that is not a pass
+// with a wall in its third field, an empty one included, gives an unavailable
+// gate of zero seconds. So does a Gate line in a block land.ParseReadyNote
+// rejects, and a comment whose verdict is neither fail nor unavailable. A fail
+// or unavailable comment without a readable wall keeps its verdict and zero
+// seconds. A note with no Gate line and a comment without the prefix record
+// nothing.
 func GateFacts(notes string, comments []string) []Gate {
 	var gates []Gate
 	w, ok := land.ParseReadyNote(notes)
@@ -69,11 +71,15 @@ func gateLinePresent(notes string) bool {
 	return false
 }
 
-// readyGate reads a READY TO LAND Gate line, the verdict, step and wall that
-// localGateNote renders: "pass presubmit 3m5s, slot wait 0s". Only a pass with
-// a duration in its third field is a passing gate; every other line is
-// unavailable, so none is dropped or read as a verdict it did not give.
+// readyGate reads a READY TO LAND Gate line: land.SandboxSeatGate is a sandbox
+// gate of zero seconds, and the verdict, step and wall that localGateNote
+// renders, "pass presubmit 3m5s, slot wait 0s", a pass with that wall. Only a
+// pass with a duration in its third field is a passing gate; every other line
+// is unavailable, so none is dropped or read as a verdict it did not give.
 func readyGate(line string) Gate {
+	if line == land.SandboxSeatGate {
+		return Gate{Verdict: GateSandbox}
+	}
 	fields := strings.Fields(line)
 	if len(fields) >= 3 && fields[0] == GatePass {
 		if secs, ok := WallSeconds(fields[2]); ok {

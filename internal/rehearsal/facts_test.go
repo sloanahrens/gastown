@@ -28,6 +28,8 @@ func TestRehearsalFacts(t *testing.T) {
 		{"unknown GATE RUN verdict is unavailable with zero seconds", "", []string{"GATE RUN: pass 2m3s, slot wait 0s, head a"}, []Gate{{Verdict: GateUnavailable}}},
 		{"fail comment with an unparseable wall keeps fail with zero seconds", "", []string{"GATE RUN: fail soon, slot wait 0s, head a"}, []Gate{{Verdict: GateFail}}},
 		{"empty Gate line is unavailable with zero seconds", readyNote, nil, []Gate{{Verdict: GateUnavailable}}},
+		{"sandbox seat Gate line gives a sandbox gate", readyNote + land.SandboxSeatGate, nil, []Gate{{Verdict: GateSandbox}}},
+		{"a different not-run Gate line is unavailable, not sandbox", readyNote + "sandbox seat: Go parse and format only; presubmit skipped", nil, []Gate{{Verdict: GateUnavailable}}},
 		{"negative Gate wall is unavailable with zero seconds", readyNote + "pass presubmit -3m, slot wait 0s", nil, []Gate{{Verdict: GateUnavailable}}},
 		{"blank GATE RUN rest is unavailable with zero seconds", "", []string{"GATE RUN: "}, []Gate{{Verdict: GateUnavailable}}},
 		{"bare fail verdict keeps fail with zero seconds", "", []string{"GATE RUN: fail"}, []Gate{{Verdict: GateFail}}},
@@ -93,10 +95,10 @@ func (s *seatReadyStore) MarkReadyToLand(_, note string) error {
 }
 
 // TestGateFactsReadsASandboxSeatReadyBlock: a sandbox seat runs no local gate,
-// so the block outbox.MarkReady writes carries a Gate line that is not a pass,
-// and GateFacts reads it as one unavailable gate rather than none. Without the
-// Gate field MarkReady writes no Gate line and GateFacts returns nil
-// (gt-3tg1va).
+// so the block outbox.MarkReady writes carries land.SandboxSeatGate, and
+// GateFacts reads it as one sandbox gate of zero seconds rather than an
+// unavailable gate or none. Without the Gate field MarkReady writes no Gate
+// line and GateFacts returns nil (gt-3tg1va, gt-mffinx).
 func TestGateFactsReadsASandboxSeatReadyBlock(t *testing.T) {
 	t.Parallel()
 	const head = "0123456789abcdef0123456789abcdef01234567"
@@ -111,7 +113,7 @@ func TestGateFactsReadsASandboxSeatReadyBlock(t *testing.T) {
 	if store.note == "" {
 		t.Fatal("outbox.MarkReady() wrote no READY TO LAND block")
 	}
-	want := []Gate{{Verdict: GateUnavailable}}
+	want := []Gate{{Verdict: GateSandbox}}
 	if got := GateFacts(store.note, nil); !reflect.DeepEqual(got, want) {
 		t.Errorf("GateFacts(%q, nil) = %+v, want %+v", store.note, got, want)
 	}

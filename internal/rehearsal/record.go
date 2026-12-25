@@ -15,6 +15,7 @@ import (
 const (
 	SlingOK, SlingFailed, SlingKilled   = "ok", "failed", "killed"
 	GatePass, GateFail, GateUnavailable = "pass", "fail", "unavailable"
+	GateSandbox                         = "sandbox"
 )
 
 type Sling struct {
