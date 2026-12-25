@@ -63,10 +63,16 @@ func (s *SlowAlarm) clock() clockwork.Clock {
 	return clockwork.NewRealClock()
 }
 
-// watch arms the alarm for one stage of one landing. The returned context
-// must run the stage, so the processes it starts are known; the returned func
-// ends the watch and never waits on an alarm in flight.
-func (s *SlowAlarm) watch(ctx context.Context, l *Lander, w Work, dir, stage string) (context.Context, func()) {
+// slowRunReader is the optional CandidateRun read a Candidate may implement.
+type slowRunReader interface {
+	CandidateRun(ctx context.Context, sha string) (CandidateRun, error)
+}
+
+// watch arms the alarm for one stage of one landing; sha is the commit the
+// stage gates, "" when it gates none. The returned context must run the stage,
+// so the processes it starts are known; the returned func ends the watch and
+// never waits on an alarm in flight.
+func (s *SlowAlarm) watch(ctx context.Context, l *Lander, w Work, dir, stage, sha string) (context.Context, func()) {
 	if s == nil || s.After <= 0 {
 		return ctx, func() {}
 	}
@@ -79,7 +85,7 @@ func (s *SlowAlarm) watch(ctx context.Context, l *Lander, w Work, dir, stage str
 	go func() {
 		select {
 		case <-timer.Chan():
-			s.raise(ctx, l, w, dir, stage, clk.Since(start), pids.list())
+			s.raise(ctx, l, w, dir, stage, sha, clk.Since(start), pids.list())
 		case <-done:
 		case <-ctx.Done():
 		}
@@ -93,7 +99,29 @@ func (s *SlowAlarm) watch(ctx context.Context, l *Lander, w Work, dir, stage str
 	}
 }
 
-func (s *SlowAlarm) raise(ctx context.Context, l *Lander, w Work, dir, stage string, elapsed time.Duration, roots []int) {
+// askQueued asks the Lander's Candidate whether the run for sha is queued for
+// a runner as of now, returning slowQueued's answer, the delay until the next
+// look and the runner label. An empty sha, a Candidate without CandidateRun or
+// a read error is not queued with no runner label.
+func (s *SlowAlarm) askQueued(ctx context.Context, l *Lander, sha string, now time.Time) (queued bool, delay time.Duration, runner string) {
+	if sha == "" {
+		return false, 0, ""
+	}
+	reader, ok := l.Candidate.(slowRunReader)
+	if !ok {
+		return false, 0, ""
+	}
+	run, err := reader.CandidateRun(ctx, sha)
+	queued, delay = slowQueued(run, err, s.After, now)
+	if err == nil {
+		runner = run.Runner
+	}
+	return queued, delay, runner
+}
+
+// raise files the alarm for a stage of w. The commit the stage gates is passed
+// for the queued check and not read yet (gt-7z3gym).
+func (s *SlowAlarm) raise(ctx context.Context, l *Lander, w Work, dir, stage, _ string, elapsed time.Duration, roots []int) {
 	elapsed = elapsed.Round(time.Second)
 	l.logf("%s: SLOW %s %s", w.BeadID, stage, elapsed)
 	defer func() {
