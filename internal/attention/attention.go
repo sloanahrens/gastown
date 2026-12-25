@@ -114,6 +114,8 @@ const (
 	KindOutboxUnfiled Kind = "outbox-unfiled"
 	// KindOutboxApplyFailed: an ended seat's outbox result did not apply (gt-hiu6h7).
 	KindOutboxApplyFailed Kind = "outbox-apply-failed"
+	// KindTownStateOmitted: the nightly town-state backup left out a file (gt-hxe7ua).
+	KindTownStateOmitted Kind = "town-state-omitted"
 	// KindHostProbe: a host probe (disk, memory, docker or Forgejo health)
 	// failed, so its rule could not be judged this tick.
 	KindHostProbe Kind = "host-probe"
@@ -388,7 +390,7 @@ func Kinds() []Kind {
 		KindTierSweepStarved, KindTierSweepStuck, KindTierSweepGuardUnreadable,
 		KindRevertRefused, KindBlockedMail, KindOverrunStopped, KindScheduledGate,
 		KindHostDisk, KindHostNodeDisk, KindHostMem, KindHostGoCacheTrim, KindHostDesktopPrune, KindHostBeadTablePublish,
-		KindHostForgejo, KindHostForgejoBackup, KindHostBackupUpload, KindHostDeployerCert, KindOMRubric, KindOutboxUnfiled, KindOutboxApplyFailed, KindHostProbe,
+		KindHostForgejo, KindHostForgejoBackup, KindHostBackupUpload, KindHostDeployerCert, KindOMRubric, KindOutboxUnfiled, KindOutboxApplyFailed, KindHostProbe, KindTownStateOmitted,
 		KindQuestionNew, KindQuestionAnswered, KindQuestionStale,
 		KindOverseerSilent, KindDispatchIdle, KindDeployFailed, KindReviewBacklog,
 		KindBirdReportStale, KindPostLandUnknown, KindGreenRef, KindDoltImageBehind,
