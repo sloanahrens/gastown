@@ -398,6 +398,87 @@ func TestReadAllowlistMissingFile(t *testing.T) {
 	}
 }
 
+// closedPrograms lists the program epics that are closed. A test cannot ask bd
+// whether a bead is open, so a person adds an epic here when it closes.
+var closedPrograms = []string{"gt-tpg0p"}
+
+// closedProgramOwners returns one message per port line of a shell-scripts.txt
+// text whose reason has a token that is a closed bead or a child of one. Comment
+// lines are skipped.
+func closedProgramOwners(list string, closed []string) []string {
+	var msgs []string
+	for _, line := range strings.Split(list, "\n") {
+		path, reason, _ := strings.Cut(line, "\t")
+		if strings.HasPrefix(line, "#") || !strings.HasPrefix(strings.TrimSpace(reason), "port:") {
+			continue
+		}
+		for _, tok := range strings.Fields(reason) {
+			if bead := strings.Trim(tok, "(),"); isClosed(bead, closed) {
+				msgs = append(msgs, fmt.Sprintf("%s names %s, a closed program, as its port owner", path, bead))
+				break
+			}
+		}
+	}
+	return msgs
+}
+
+func isClosed(bead string, closed []string) bool {
+	for _, id := range closed {
+		if bead == id || strings.HasPrefix(bead, id+".") {
+			return true
+		}
+	}
+	return false
+}
+
+// TestShellScriptListNamesNoClosedProgram fails on any port line of the real list
+// that names a closed program.
+func TestShellScriptListNamesNoClosedProgram(t *testing.T) {
+	t.Parallel()
+	text, err := os.ReadFile("shell-scripts.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, msg := range closedProgramOwners(string(text), closedPrograms) {
+		t.Error(msg)
+	}
+}
+
+// TestClosedProgramOwnersReportsScriptAndBead drives closedProgramOwners with a
+// bare, an annotated and a child closed owner, and an open owner that reports nothing.
+func TestClosedProgramOwnersReportsScriptAndBead(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, line string
+		want       []string
+	}{
+		{"bare closed owner", "a.sh\tport: gt-tpg0p\n", []string{"a.sh", "gt-tpg0p"}},
+		{"annotated closed owner", "b.sh\tport: gt-tpg0p (kind scripts)\n", []string{"b.sh", "gt-tpg0p"}},
+		{"child of a closed owner", "c.sh\tport: gt-tpg0p.2\n", []string{"c.sh", "gt-tpg0p.2"}},
+		{"open owner", "d.sh\tport: gt-dti348\n", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := closedProgramOwners(tt.line, closedPrograms)
+			if len(tt.want) == 0 {
+				if len(got) != 0 {
+					t.Errorf("closedProgramOwners(%q) = %q, want no message", tt.line, got)
+				}
+				return
+			}
+			if len(got) != 1 {
+				t.Fatalf("closedProgramOwners(%q) = %q, want one message", tt.line, got)
+			}
+			for _, s := range tt.want {
+				if !strings.Contains(got[0], s) {
+					t.Errorf("message %q lacks %q", got[0], s)
+				}
+			}
+		})
+	}
+}
+
 func toSet(paths []string) map[string]bool {
 	set := make(map[string]bool, len(paths))
 	for _, p := range paths {
