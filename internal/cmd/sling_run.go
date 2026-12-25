@@ -236,6 +236,9 @@ func realSlingDeps() *slingDeps {
 // every other caller passes the zero slingStores, which is the bd on PATH and
 // counts nothing.
 func realSlingDepsFor(stores slingStores) *slingDeps {
+	stores = withUnguardedPrinter(stores, os.Stderr, func(beadID string) string {
+		return resolveRigForBead(townFromCwd(), beadID)
+	})
 	d := &slingDeps{
 		getenv:         os.Getenv,
 		out:            os.Stdout,

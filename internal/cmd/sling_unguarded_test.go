@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"io"
 	"strings"
 	"testing"
@@ -67,6 +68,38 @@ func TestUnguardedWritesReportAnUnrevisionedRead(t *testing.T) {
 				t.Fatalf("%s, revisioned=%v: unguarded beads = %q, want %q", w.name, revisioned, reported, want)
 			}
 		}
+	}
+}
+
+// TestUnguardedPrinterPrintsFirstCallOnce: a hand sling's printer writes the
+// notice once, naming the first unguarded bead and its rig (gt-7rm0z7).
+func TestUnguardedPrinterPrintsFirstCallOnce(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	rigs := map[string]string{"gt-first": "alpha", "gt-second": "beta"}
+	stores := withUnguardedPrinter(slingStores{}, &out, func(beadID string) string { return rigs[beadID] })
+	stores.noteUnguarded("gt-first")
+	stores.noteUnguarded("gt-second")
+	want := "unguarded description write: rig alpha bead gt-first: the store gives no revision\n"
+	if got := out.String(); got != want {
+		t.Fatalf("printed %q, want %q", got, want)
+	}
+}
+
+// TestUnguardedPrinterKeepsExistingReporter: a store set that already has an
+// unguarded func keeps it and prints nothing to the terminal (gt-7rm0z7).
+func TestUnguardedPrinterKeepsExistingReporter(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	var got []string
+	existing := slingStores{unguarded: func(beadID string) { got = append(got, beadID) }}
+	stores := withUnguardedPrinter(existing, &out, func(string) string { return "alpha" })
+	stores.noteUnguarded("gt-first")
+	if len(got) != 1 || got[0] != "gt-first" {
+		t.Fatalf("existing reporter got %v, want [gt-first]", got)
+	}
+	if out.Len() != 0 {
+		t.Fatalf("printed %q to w, want nothing", out.String())
 	}
 }
 
