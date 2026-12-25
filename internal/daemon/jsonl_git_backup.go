@@ -695,7 +695,7 @@ func (d *Daemon) exportDatabaseToJsonlFor(db, gitRepo, dataDir string, scrub boo
 	// Each table that is still to come keeps a floor of that budget back, so a
 	// table that is slow but succeeds cannot leave the later ones unattempted
 	// every cycle.
-	var tableErrs []string
+	var tableFailures []supplementalFailure
 	suppBudget := d.jsonlSupplementalExportBudget()
 	deadline := d.clk().Now().Add(suppBudget)
 	floor := suppBudget / time.Duration(2*len(supplementalTables))
@@ -704,7 +704,7 @@ func (d *Daemon) exportDatabaseToJsonlFor(db, gitRepo, dataDir string, scrub boo
 		if remaining <= 0 {
 			d.logger.Printf("jsonl_git_backup: %s/%s: not attempted — the %s supplemental export budget for the database is spent",
 				db, table, suppBudget)
-			tableErrs = append(tableErrs, fmt.Sprintf("%s: not attempted, the supplemental export budget was spent", table))
+			tableFailures = append(tableFailures, supplementalFailure{table: table})
 			continue
 		}
 		budget := remaining - floor*time.Duration(len(supplementalTables)-i-1)
@@ -723,17 +723,47 @@ func (d *Daemon) exportDatabaseToJsonlFor(db, gitRepo, dataDir string, scrub boo
 		}
 		if err != nil {
 			d.logger.Printf("jsonl_git_backup: %s/%s: export failed: %v", db, table, err)
-			tableErrs = append(tableErrs, fmt.Sprintf("%s: %v", table, err))
+			tableFailures = append(tableFailures, supplementalFailure{table: table, err: err})
 			continue
 		}
 		total += tn
 	}
-	if len(tableErrs) > 0 {
-		return 0, fmt.Errorf("supplemental table export failed (stale file kept): %s", strings.Join(tableErrs, "; "))
+	if len(tableFailures) > 0 {
+		return 0, supplementalExportError(tableFailures)
 	}
 
 	d.logger.Printf("jsonl_git_backup: %s: exported %d records across %d tables", db, total, 1+len(supplementalTables))
 	return total, nil
+}
+
+// supplementalFailure is one failed supplemental table and its error (nil when the budget was spent before it was attempted).
+type supplementalFailure struct {
+	table string
+	err   error
+}
+
+// supplementalTableError embeds the database message and unwraps to the table cause when one is kept.
+type supplementalTableError struct {
+	error
+	err error
+}
+
+func (e supplementalTableError) Unwrap() error { return e.err }
+
+// supplementalExportError joins failed supplemental tables as before; only a lone partial events pass matches errEventsExportPartial, any other matches nothing new (gt-ixh1fn).
+func supplementalExportError(failures []supplementalFailure) error {
+	parts := make([]string, len(failures))
+	for i, f := range failures {
+		parts[i] = fmt.Sprintf("%s: %v", f.table, f.err)
+		if f.err == nil {
+			parts[i] = f.table + ": not attempted, the supplemental export budget was spent"
+		}
+	}
+	e := supplementalTableError{error: errors.New("supplemental table export failed (stale file kept): " + strings.Join(parts, "; "))}
+	if len(failures) == 1 && failures[0].table == "events" && errors.Is(failures[0].err, errEventsExportPartial) {
+		e.err = failures[0].err
+	}
+	return e
 }
 
 // recordJsonlExportSamples wraps exportTable so a call that returns without an
