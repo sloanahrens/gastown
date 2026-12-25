@@ -378,6 +378,18 @@ func TestWaitingRunFullInFlightPageIsAnError(t *testing.T) {
 	require.Error(t, err)
 }
 
+// TestWaitingRunFullWaitingPageIsAnError: a full page of waiting or blocked runs
+// may hold a started deploy run past it, so WaitingRun refuses it rather than
+// read a shorter list (gt-yr2hvw).
+func TestWaitingRunFullWaitingPageIsAnError(t *testing.T) {
+	t.Parallel()
+	queued := append([]string{deployQueued}, pageOf(waitRunPage-1, RunStatusWaiting, "gate.yml")...)
+	h := &queueClient{queued: runList(queued...)}
+	_, err := newTestClient(t, h).WaitingRun(deployQueueCtx(), "gastown", "gastown")
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "fill the page")
+}
+
 // TestWaitingRunFullFinishedPageIsNotAnError: the group runs one run at a time, so
 // a full page of one deploy workflow's finished runs is expected, and only its
 // newest stop is used (gt-akmp9r).

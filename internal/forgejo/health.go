@@ -229,7 +229,11 @@ func (c *Client) WaitingRun(ctx context.Context, owner, repo string) (RunPickup,
 			return RunPickup{}, fmt.Errorf("%d runs in flight fill the page", len(running.Runs))
 		}
 		// A started run between two jobs reads waiting or blocked and is on
-		// the first list; the runs in flight are on the second.
+		// the first list, so a full first page may hold one past it: refuse too.
+		if len(list.Runs) >= waitRunPage {
+			return RunPickup{}, fmt.Errorf("%d runs waiting or blocked fill the page", len(list.Runs))
+		}
+		// The runs in flight are on the second list.
 		hideDeploy = freshDeployRun(slices.Concat(list.Runs, running.Runs), healthNow(ctx))
 		if !hideDeploy {
 			deployStop, err = c.finishedDeployStop(ctx, owner, repo)
