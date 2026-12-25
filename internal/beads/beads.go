@@ -364,11 +364,23 @@ type Issue struct {
 	Dependencies []IssueDep `json:"dependencies,omitempty"`
 	Dependents   []IssueDep `json:"dependents,omitempty"`
 
+	// Revision is bd's write counter for UpdateOptions.IfRevision; nil when unreported.
+	Revision *int64 `json:"revision,omitempty"`
+
 	// Arbitrary metadata blob (JSON object). Used for extension points such as
 	// delegation state (delegated_from key) and merge-slot state (holder/waiters).
 	// Populated by bd show --json.
 	Metadata json.RawMessage `json:"metadata,omitempty"`
 	Comments []Comment       `json:"comments,omitempty"`
+}
+
+// RevisionGuard returns Revision for UpdateOptions.IfRevision, or nil when the
+// store reports none. Any int64 is a revision, 0 included.
+func (i *Issue) RevisionGuard() *int64 {
+	if i == nil || i.Revision == nil {
+		return nil
+	}
+	return i.Revision
 }
 
 // Comment represents a beads issue comment needed by review evidence checks.
@@ -995,6 +1007,9 @@ type UpdateOptions struct {
 	// that assignee. A mismatch writes nothing and is ErrGuardNotHeld. Nil sends
 	// no guard. bd refuses the guard with --claim, so this never sends both.
 	IfAssignee *string
+	// IfRevision guards the write on the issue's revision (bd --if-revision):
+	// a stale revision is ErrGuardNotHeld with nothing written; nil sends no guard.
+	IfRevision *int64
 
 	// AppendNotes is appended to the existing notes, bd's own --append-notes
 	// semantics (a newline separates it from what is there). It rides in the
@@ -4640,6 +4655,9 @@ func (b *Beads) Update(id string, opts UpdateOptions) error {
 	}
 	if opts.IfAssignee != nil {
 		args = append(args, "--if-assignee="+*opts.IfAssignee)
+	}
+	if opts.IfRevision != nil {
+		args = append(args, fmt.Sprintf("--if-revision=%d", *opts.IfRevision))
 	}
 	if opts.Priority != nil {
 		args = append(args, fmt.Sprintf("--priority=%d", *opts.Priority))
