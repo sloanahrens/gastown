@@ -25,6 +25,15 @@ func TestTownStateOmittedItems(t *testing.T) {
 				Summary: "the nightly town-state backup left out settings/config.json (rules: size-cap)"})},
 		{"a usage name", []TownStateOmittedFile{{Name: ".runtime/usage/seat-7.jsonl", Rules: "size-cap"}}, nil},
 		{"a usage name with a leading dot segment", []TownStateOmittedFile{{Name: "./.runtime/usage/seat-7.jsonl", Rules: "size-cap"}}, nil},
+		{"a partly backed up file", []TownStateOmittedFile{{Name: "ledger.jsonl", Rules: "value:shape; 1 of 3 lines left out"}},
+			[]Item{{Key: RuleTownStateOmitted + ":ledger.jsonl", Kind: KindTownStateOmitted, Severity: SeverityMedium,
+				Summary: "the nightly town-state backup left out 1 of 3 lines of ledger.jsonl (rules: value:shape)"}}},
+		{"rules ending in the words with no semicolon", []TownStateOmittedFile{{Name: "ledger.jsonl", Rules: "1 of 3 lines left out"}},
+			[]Item{{Key: RuleTownStateOmitted + ":ledger.jsonl", Kind: KindTownStateOmitted, Severity: SeverityMedium,
+				Summary: "the nightly town-state backup left out ledger.jsonl (rules: 1 of 3 lines left out)"}}},
+		{"rules with two semicolons split at the last", []TownStateOmittedFile{{Name: "ledger.jsonl", Rules: "value:shape; secret:cap; 2 of 4 lines left out"}},
+			[]Item{{Key: RuleTownStateOmitted + ":ledger.jsonl", Kind: KindTownStateOmitted, Severity: SeverityMedium,
+				Summary: "the nightly town-state backup left out 2 of 4 lines of ledger.jsonl (rules: value:shape; secret:cap)"}}},
 		{"no list", nil, nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
