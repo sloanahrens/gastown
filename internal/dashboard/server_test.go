@@ -56,3 +56,39 @@ func TestStateCarriesNoReports(t *testing.T) {
 		}
 	}
 }
+
+// TestWriteJSONAnswers500ForUnencodableValue pins that a value json cannot
+// encode answers 500, so a caller can tell a broken answer from an empty one.
+func TestWriteJSONAnswers500ForUnencodableValue(t *testing.T) {
+	t.Parallel()
+
+	rec := httptest.NewRecorder()
+	writeJSON(rec, make(chan int))
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("writeJSON(chan): status %d, want 500 (body %q)", rec.Code, rec.Body.String())
+	}
+}
+
+// TestWriteJSONEncodesSmallStruct pins the success answer: 200, application/json,
+// and the encoded value followed by a newline.
+func TestWriteJSONEncodesSmallStruct(t *testing.T) {
+	t.Parallel()
+
+	type answer struct {
+		Name  string `json:"name"`
+		Count int    `json:"count"`
+	}
+	rec := httptest.NewRecorder()
+	writeJSON(rec, answer{Name: "dunlin", Count: 2})
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d, want 200 (body %q)", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Content-Type"); got != "application/json" {
+		t.Errorf("Content-Type %q, want application/json", got)
+	}
+	if want := "{\"name\":\"dunlin\",\"count\":2}\n"; rec.Body.String() != want {
+		t.Errorf("body %q, want %q", rec.Body.String(), want)
+	}
+}
