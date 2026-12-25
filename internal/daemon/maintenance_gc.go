@@ -1033,6 +1033,12 @@ func (d *Daemon) maintenanceDataDir() string {
 	return filepath.Join(d.config.TownRoot, ".dolt-data")
 }
 
+// maintenanceRunningStep returns the maintenance step in flight, empty when no cycle runs.
+func (d *Daemon) maintenanceRunningStep() string {
+	step, _ := d.maintenanceStep.Load().(string)
+	return step
+}
+
 // dispatchMaintenanceGC starts a maintenance cycle on its own goroutine and
 // logs its trigger. The caller MUST already hold maintenanceGCRunning; this
 // method does not take it, so a caller that does not hold it would run its
@@ -1056,10 +1062,11 @@ func (d *Daemon) dispatchMaintenanceGC(databases []string, localDataDir, backupO
 
 	d.maintenance().dispatch(func() {
 		defer func() {
-			// Clear the id and the holder before clearing the flag: a tick
+			// Clear the id, step and holder before clearing the flag: a tick
 			// that starts a new cycle once the flag is clear must not have its
-			// id or name erased by this cycle's cleanup.
+			// id, step or name erased by this cycle's cleanup.
 			d.maintenanceGCRequestRunID.Store("")
+			d.maintenanceStep.Store("")
 			d.maintenanceFlagHolder.CompareAndSwap(maintenanceGCHolder, "")
 			d.maintenanceGCRunning.Store(false)
 		}()
@@ -1069,20 +1076,24 @@ func (d *Daemon) dispatchMaintenanceGC(databases []string, localDataDir, backupO
 		// own quiet guard still holds for the write. The per-database
 		// outcomes also tell the park whether the step failed; the cycle's gc
 		// decisions need only the unarchived set.
+		d.maintenanceStep.Store("archive")
 		unarchived, outcomes := d.maintenanceArchive(databases)
 		// Backup next (maintenance_backup.go); the gc only runs once the
 		// night's backup is on disk, and only over the databases it holds
 		// (gcWindowBackedUp).
+		d.maintenanceStep.Store("backup")
 		res := d.maintenanceBackup(databases)
 		// The town-state night is a second, independent copy
 		// (scheduled_maintenance.go): it runs whether or not the Dolt backup
 		// above succeeded, since that failure leaves the town's configuration
 		// with no other off-pod copy (gt-5dgbcy).
+		d.maintenanceStep.Store("town-state backup")
 		town := d.runTownStateBackupStep(d.maintenance().now())
 		// Park the duties whose own step failed before the cycle ends, so a
 		// deferred or interrupted gc still reports them (gt-ebtwbh).
 		d.reconcilerParkSteps(archiveStepFailure(unarchived, outcomes), town)
 		if res.outcome == gcOutcomeCompleted && !backupOnly {
+			d.maintenanceStep.Store("gc")
 			gcDatabases := d.gcDatabasesAfterArchive(databases, unarchived)
 			res = d.gcWindowBackedUp(gcDatabases, res.backedUp, dataDir, localDataDir)
 		}
