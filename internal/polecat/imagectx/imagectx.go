@@ -1,9 +1,10 @@
 // Package imagectx stages the polecat image's build context from the pins
 // (gt-gg9hv.33): the cross-compiled gt, polecat-image, sweep-run and
-// gt-gocacheprog, the bd built at its pin, the seed sources at their pins and
-// the Go floor. Every source with no checkout is fetched by URL, and no
-// container engine runs here, so the CI job can stage the context and
-// `make polecat-image` does only the engine build and the push after it.
+// gt-gocacheprog, the bd built at its pin, the seed sources at their pins, the
+// Go floor and the test engineering standard. Every source with no checkout is
+// fetched by URL, and no container engine runs here, so the CI job can stage
+// the context and `make polecat-image` does only the engine build and the push
+// after it.
 //
 // Every command the build runs goes through one of the Seams, so a test sees
 // each argv and no engine can be reached from this package.
@@ -237,6 +238,13 @@ func Build(ctx context.Context, in Inputs, s Seams) (Result, error) {
 	}
 	if err := os.WriteFile(filepath.Join(in.Out, "go-floor.sh"), script, 0o755); err != nil {
 		return Result{}, fmt.Errorf("imagectx: cannot write go-floor.sh: %w", err)
+	}
+	standard, err := s.Git(in.Src, "show", in.Rev+":docs/standards/test-engineering.md")
+	if err != nil {
+		return Result{}, fmt.Errorf("imagectx: cannot read docs/standards/test-engineering.md at %s: %w", in.Rev, err)
+	}
+	if err := os.WriteFile(filepath.Join(in.Out, "test-engineering.md"), standard, 0o644); err != nil {
+		return Result{}, fmt.Errorf("imagectx: cannot write test-engineering.md: %w", err)
 	}
 	if err := os.WriteFile(filepath.Join(in.Out, "bd.commit"), []byte(bdCommit+"\n"), 0o644); err != nil {
 		return Result{}, fmt.Errorf("imagectx: cannot write bd.commit: %w", err)
