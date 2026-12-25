@@ -2178,51 +2178,6 @@ The labels come from the bead's `LANDING RECORD` note and the overrun guard's
 
 The rules are in `internal/jev/scorecard/progress.go`.
 
-### Stale-bead battery
-
-No daemon patrol writes this battery any more. Its log, `.runtime/jev/stale.jsonl`,
-holds one line per open bead untouched for 14 days that an earlier pass asked
-Jev about: `{ts, rig, bead, type, priority, updated_at, desc_hash,
-landed_offered, model, answers, question_version}`, with a `reason` and null
-`answers` when the bead could not be asked. The questions were the noul
-`obsolete`, `superseded`, `worth_doing` and `needs_reshaping`, and the score
-`priority_fit` over `much lower`, `lower`, `right` and `higher`. `desc_hash` is the
-SHA-256, in hex, of the bead's description when it was asked about: the log never
-holds the description's text. A line logged before the field existed has none.
-
-`landed_offered` lists the beads the question could weigh against `superseded`:
-the ten closest, in `hm query` rank order, among beads closed as `landed` in the
-last 30 days. With no `hm` on the PATH, or a failed search, it lists the ten
-most recent landed beads in the rig.
-
-The battery was log-only: it never changed a bead's status, labels, priority or
-comments.
-
-`gt jev scorecard --battery stale` scores that log against each bead as it
-stands at scorecard time. A line whose bead no longer exists is unlabeled. A
-line whose `type` is not `task`, `bug` or `feature` (an earlier pass asked
-about rig and molecule beads) is discarded and counted as a skipped line. The
-rules are in `internal/jev/scorecard/stale.go`:
-
-- closed as `wontfix`, `obsolete` or `no longer ...`: `obsolete` true
-  (`stale:closed-obsolete`).
-- closed as `superseded ...` or `duplicate ...`: `superseded` true
-  (`stale:closed-superseded`).
-- landed, either the close reason `landed` or a landing record's `Landed on ...`:
-  `worth_doing` true, and `obsolete` and `superseded` false (`stale:landed`).
-  When the description's hash no longer matches `desc_hash`, `needs_reshaping`
-  is also true (`stale:reshaped`). A line with no `desc_hash`, and a bead whose
-  description is empty now, are never labeled `needs_reshaping`: neither shows
-  text to compare. A bead asked about with no description and given one since
-  is labeled, because its `desc_hash` is the hash of the empty text.
-- priority changed since the ask: `priority_fit` true when it was raised (a
-  lower P number), false when it was lowered (`stale:priority-raised`,
-  `stale:priority-lowered`). The log does not record who changed it, so any
-  change counts.
-
-A bead still open with its priority unchanged is unlabeled. Its logged answers
-still appear in the report, with no labels.
-
 ## Beads Commands (bd)
 
 Read with `bd`:

@@ -353,8 +353,8 @@ func TestSplitLogBlocksCutsOnlyAtHeaderLines(t *testing.T) {
 	}
 }
 
-// Priority and Labels are read by the stale battery, so a list and a show that
-// differ only on either disagree, and the check says which.
+// Priority and Labels are checked between a list and a show, so a list and a
+// show that differ only on either disagree, and the check says which.
 func TestLabelFieldsDetectsPriorityAndLabelChange(t *testing.T) {
 	t.Parallel()
 	base := func() *beads.Issue {

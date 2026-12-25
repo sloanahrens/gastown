@@ -39,7 +39,7 @@ Every state goes to the hosted service (`api.typesafe.ai`). The vendor states it
 |---|---|
 | hm reranker | query and 30 passages, each cut to 800 characters |
 | progress | a tail of the seat's session transcript |
-| submission, conflict, stale | bead title, goal, acceptance, MR notes, commit subjects, file stat (diff stat, not diff text) |
+| submission, conflict | bead title, goal, acceptance, MR notes, commit subjects, file stat (diff stat, not diff text) |
 
 **Decision (operator, 2026-10-31, relayed by the overseer):** the progress battery keeps sending session-transcript tails to the hosted service, unscrubbed, until the 2026-11-20 read. This is an exception to the scrub program below for this sender: the scrub scope still covers every sender, but it is not switched to scrubbed input before that read, even if S4 reads `free` earlier. The read revisits it together with the keep-or-retire call on the battery.
 

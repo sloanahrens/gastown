@@ -1,7 +1,6 @@
 // Package backlog builds the weekly backlog digest: for each rig, the open work
 // beads nobody has touched for a number of days, oldest first, with their count
-// by priority. It replaces the advisory jev_stale read with a deterministic one
-// that needs no model. Build is pure.
+// by priority. Build is pure.
 package backlog
 
 import (
@@ -11,7 +10,6 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
-	"github.com/steveyegge/gastown/internal/jev/stale"
 )
 
 // RigBeads is one rig's open beads.
@@ -69,7 +67,7 @@ func Build(rigs []RigBeads, now time.Time, days int) Digest {
 	for _, r := range rigs {
 		rd := RigDigest{Rig: r.Rig, ByPriority: map[int]int{}}
 		for _, b := range r.Beads {
-			if b == nil || !stale.IsWorkType(b.Type) || isCrewSeat(b.ID) || beads.IsAgentBead(b) {
+			if b == nil || !isWorkType(b.Type) || isCrewSeat(b.ID) || beads.IsAgentBead(b) {
 				continue
 			}
 			e := Entry{ID: b.ID, Priority: b.Priority, Assignee: b.Assignee, Title: b.Title}
@@ -106,8 +104,26 @@ func Build(rigs []RigBeads, now time.Time, days int) Digest {
 
 // isCrewSeat reports whether a bead ID names a crew seat's task bead,
 // "<prefix>-crew-<name>": the marker counts only in the second segment, so a
-// work bead such as gt-fix-crew-1 is still listed (the rule of stale.isCrewSeat).
+// work bead such as gt-fix-crew-1 is still listed.
 func isCrewSeat(id string) bool {
 	_, rest, ok := strings.Cut(id, "-")
 	return ok && strings.HasPrefix(rest, "crew-") && len(rest) > len("crew-")
+}
+
+// workTypes are the issue types the digest reads. Every other type (rig,
+// molecule, agent, epic, wisp, and whatever the beads package marks
+// infrastructure) is bookkeeping, not work. An allowlist keeps a type added
+// later out of the read until it is named here.
+var workTypes = []string{"task", "bug", "feature"}
+
+// isWorkType reports whether an issue type is one the digest reads: task, bug
+// or feature.
+func isWorkType(issueType string) bool {
+	t := strings.ToLower(strings.TrimSpace(issueType))
+	for _, w := range workTypes {
+		if t == w {
+			return true
+		}
+	}
+	return false
 }
