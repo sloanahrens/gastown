@@ -64,9 +64,7 @@ var jevGuardedCommands = []struct {
 // reading them. They run as the daemon's patrols inside the pod, so they are
 // not guarded. A new writer added to gt jev must be listed here, and a new
 // reader must be in jevGuardedCommands, or the enumeration test fails.
-var jevPatrolWriters = map[string]bool{
-	"submission": true,
-}
+var jevPatrolWriters = map[string]bool{}
 
 // jevPodTestTown is a town root a command's tests resolve through their town
 // lookup, with no chdir and no other file: a command that needs logs writes
@@ -236,6 +234,18 @@ func TestJevHasNoScrubcheckSubcommand(t *testing.T) {
 	for _, sub := range jevCmd.Commands() {
 		if sub.Name() == "scrubcheck" {
 			t.Fatal("gt jev still registers the deleted scrubcheck subcommand")
+		}
+	}
+}
+
+// TestJevHasNoSubmissionSubcommand holds that the submission command is
+// deleted: gt jev registers no subcommand named submission.
+//
+//testpolicy:allow parallel — it reads the shared cobra tree, whose first Commands() call sorts it in place.
+func TestJevHasNoSubmissionSubcommand(t *testing.T) {
+	for _, sub := range jevCmd.Commands() {
+		if sub.Name() == "submission" {
+			t.Fatal("gt jev still registers the deleted submission subcommand")
 		}
 	}
 }

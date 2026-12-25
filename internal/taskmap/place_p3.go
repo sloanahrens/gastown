@@ -10,7 +10,6 @@ func init() {
 		Entry{Path: "jev requests", Group: "review", Use: "Use this when a Jev call failed or you need proof of what a battery sent, without its text."},
 		Entry{Path: "jev scorecard", Group: "review", Use: "Use this to see how well a battery's answers agree with its labels, with precision, recall and a verdict."},
 		Entry{Path: "jev spend", Group: "cost", Use: "Use this when you need to know what Jev calls cost over a recent window, by caller."},
-		Entry{Path: "jev submission", Group: "review", Use: "Use this to get Jev's answers on each branch submitted for landing, before it lands."},
 
 		Entry{Path: "metrics", Group: "host", Use: "Use this to find which gt commands are used, how often and by whom, before pruning dead ones."},
 		Entry{Path: "metrics all", Group: "host", Use: "Use this to refresh the whole metrics digest in one run: extract, mango, backtest and report."},

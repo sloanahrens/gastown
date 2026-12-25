@@ -214,31 +214,6 @@ func TestJevSpendPrintsTheLogCopyAge(t *testing.T) {
 		"the line sits above the table")
 }
 
-// TestJevSpendWarnsWhenTheCopyHasGoneQuiet warns when the enabled battery's log
-// and the ledger were last written more than three passes ago: the copy may not
-// be the daemon's, and the spend is printed as it is either way (gt-bgimh9).
-func TestJevSpendWarnsWhenTheCopyHasGoneQuiet(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
-	town := newJevHealthTown(t, now, 5*time.Minute)
-	quiet := now.Add(-26 * time.Hour)
-	jevSetModTime(t, filepath.Join(jevHealthDir(t, town), "submission.jsonl"), quiet)
-	jevSetModTime(t, jev.UsageLedgerPath(town), quiet)
-
-	var out bytes.Buffer
-	require.NoError(t, jevSpendWithFlags(&out, town, 24, 1e9, false, now))
-	assert.Contains(t, out.String(), "log copy: WARNING: newest write 2026-10-29 10:00Z (26h ago)")
-	assert.Contains(t, out.String(), "Calls", "the table is printed as before")
-
-	var js bytes.Buffer
-	require.NoError(t, jevSpendWithFlags(&js, town, 24, 1e9, true, now))
-	var doc jevSpendDoc
-	require.NoError(t, json.Unmarshal(js.Bytes(), &doc))
-	assert.True(t, doc.CopyStale)
-	assert.Empty(t, doc.CopyWarning, "a copy that was read carries no read warning")
-	assert.Equal(t, 2, doc.Calls, "the spend is printed as before")
-}
-
 // TestJevSpendStillPrintsNormalOutputWhenTheAgeReadFails covers the copy read's
 // advisory path. Spend's numbers come from the ledger, so a patrol config or a
 // log path that cannot be read is named as copy_warning and the command still
@@ -258,7 +233,7 @@ func TestJevSpendStillPrintsNormalOutputWhenTheAgeReadFails(t *testing.T) {
 		},
 		"enabled battery's log path is a directory": {
 			breakTown: func(t *testing.T, town string) {
-				logPath := filepath.Join(jevHealthDir(t, town), "submission.jsonl")
+				logPath := filepath.Join(jevHealthDir(t, town), "progress.jsonl")
 				require.NoError(t, os.Remove(logPath))
 				require.NoError(t, os.MkdirAll(logPath, 0o700))
 			},
@@ -268,7 +243,7 @@ func TestJevSpendStillPrintsNormalOutputWhenTheAgeReadFails(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			// newJevHealthTown enables submission and writes two ledger calls in the window.
+			// newJevHealthTown enables progress and writes two ledger calls in the window.
 			town := newJevHealthTown(t, now, 5*time.Minute)
 			tc.breakTown(t, town)
 

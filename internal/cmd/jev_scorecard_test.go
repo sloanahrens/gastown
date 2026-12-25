@@ -235,37 +235,6 @@ func TestJevScorecardWarnsWhenItsLogHasNeverBeenWritten(t *testing.T) {
 	}
 }
 
-// TestJevScorecardWarnsWhenTheCopyHasGoneQuiet warns when the battery's log is
-// older than three passes of an enabled quarter-hour battery. The score is
-// printed as it is, and --json names the copy as stale (gt-bgimh9).
-func TestJevScorecardWarnsWhenTheCopyHasGoneQuiet(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, 10, 21, 12, 0, 0, 0, time.UTC)
-	town := newJevHealthTown(t, now, 5*time.Minute)
-	writeScorecardFixture(t, town)
-
-	var out bytes.Buffer
-	if err := jevScorecardWithFlags(context.Background(), &out, town, scorecard.FixtureBattery, "", false, false, now); err != nil {
-		t.Fatal(err)
-	}
-	want := "log copy: WARNING: newest write 2026-10-20 11:55Z (24h ago) at " + scorecard.FixtureLogPath(town)
-	if !strings.Contains(out.String(), want) {
-		t.Errorf("output does not carry %q:\n%s", want, out.String())
-	}
-
-	var js bytes.Buffer
-	if err := jevScorecardWithFlags(context.Background(), &js, town, scorecard.FixtureBattery, "", true, false, now); err != nil {
-		t.Fatal(err)
-	}
-	var doc jevScorecardDoc
-	if err := json.Unmarshal(js.Bytes(), &doc); err != nil {
-		t.Fatal(err)
-	}
-	if !doc.CopyStale || doc.CopyWarning != "" {
-		t.Errorf("copy_stale = %v, copy_warning = %q; want true and no read warning", doc.CopyStale, doc.CopyWarning)
-	}
-}
-
 // TestJevScorecardStillPrintsNormalOutputWhenTheAgeReadFails covers the copy's
 // advisory path: a patrol config that does not parse is the line's warning and
 // the copy_warning field, and the report prints as it does with a good config.

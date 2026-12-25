@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/jev/progress"
-	"github.com/steveyegge/gastown/internal/jev/submission"
 )
 
 // Cadence is how often a battery is expected to write a line.
@@ -124,10 +123,6 @@ var Batteries = []Battery{
 		Name: "progress", ConfigKey: "jev_progress", Cadence: OnEvent,
 		Caller: progress.Caller, LogPath: progress.LogPath,
 		IdleReason: "only the overrun guard nudging a polecat writes this",
-	},
-	{
-		Name: "submission", ConfigKey: "jev_submission", Cadence: QuarterHour,
-		Caller: submission.Caller, LogPath: submission.LogPath, CursorPath: submission.CursorPath,
 	},
 }
 
