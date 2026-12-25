@@ -391,7 +391,7 @@ func (w *exportWalk) file(p, name string, info fs.FileInfo) error {
 			if bound == 0 {
 				bound = maxFlaggedBytes
 			}
-			if kept, left, total, ok := keptJSONLLines(bytes.NewReader(data), bound, judgeWhy); ok {
+			if kept, left, total, ok := keptJSONLLines(bytes.NewReader(data), bound); ok {
 				data, partial = kept, fmt.Sprintf("; %d of %d lines left out", left, total)
 			}
 		}
