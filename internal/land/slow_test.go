@@ -417,6 +417,89 @@ func TestLandSlowCIWaitingForARunnerIsQueuedNotEscalated(t *testing.T) {
 	}
 }
 
+// runLook is one CandidateRun answer.
+type runLook struct {
+	run CandidateRun
+	err error
+}
+
+// lookCandidate is a stage Candidate whose CandidateRun answers its looks in
+// order, then the last one again.
+type lookCandidate struct {
+	stageCandidate
+	looks []runLook
+	next  int
+}
+
+func (c *lookCandidate) CandidateRun(context.Context, string) (CandidateRun, error) {
+	c.next++
+	look := c.looks[min(c.next, len(c.looks))-1]
+	return look.run, look.err
+}
+
+// TestSlowQueuedRunIsLookedAtAgain: a ci stage past alarm_after whose run is
+// queued gets a Queued call at each look, and each look waits the delay the
+// one before returned. A run running past After since its Started, or a read
+// error on the third look, files the escalation once, with the evidence file.
+func TestSlowQueuedRunIsLookedAtAgain(t *testing.T) {
+	t.Parallel()
+	started := time.Date(2026, 10, 1, 9, 8, 0, 0, time.UTC)
+	cases := []struct {
+		name string
+		last runLook
+	}{
+		{"running past After since its start escalates", runLook{run: CandidateRun{Status: "running", Started: started}}},
+		{"a later read error escalates", runLook{err: errors.New("forgejo unavailable")}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r, l := newSlowRig(t, 8*time.Minute)
+			close(r.omGo)
+			waiting := CandidateRun{Status: "waiting", Runner: "docker-runner"}
+			running := CandidateRun{Status: "running", Started: started}
+			l.Candidate = &lookCandidate{
+				stageCandidate: l.Candidate.(stageCandidate),
+				looks:          []runLook{{run: waiting}, {run: running}, tc.last},
+			}
+			queued := make(chan queuedCall, 4)
+			l.Slow.Queued = func(bead, runner string, since time.Time) { queued <- queuedCall{bead, runner, since} }
+			done := make(chan error, 1)
+			go func() {
+				_, err := l.Land(context.Background(), r.f.work)
+				done <- err
+			}()
+			r.awaitTimers(t, 1)
+			awaitClosed(t, r.gateUp)
+			r.clock.Advance(8 * time.Minute) // look 1: waiting, Queued, wait 1m
+			r.awaitTimers(t, 1)
+			r.clock.Advance(time.Minute) // look 2: running 1m, Queued, wait 7m
+			r.awaitTimers(t, 1)
+			r.clock.Advance(7 * time.Minute) // look 3: running 8m, or a read error
+			if e := r.awaitEscalation(t); e.stage != StageCI {
+				t.Errorf("escalation stage = %q, want %q", e.stage, StageCI)
+			}
+			if n := len(queued); n != 2 {
+				t.Errorf("Queued called %d times, want 2 (looks 1 and 2)", n)
+			}
+			if _, err := os.Stat(filepath.Join(r.evidence, "slow-"+StageCI+".txt")); err != nil {
+				t.Errorf("evidence file for the escalated stage: %v", err)
+			}
+			close(r.gateGo)
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Fatalf("Land: %v", err)
+				}
+			case <-ctx.Done():
+				t.Fatal("Land never returned")
+			}
+		})
+	}
+}
+
 // TestSlowEscalationSaysWhenNothingRuns: a stage waiting on the container
 // slot has no child process, and the message says so instead of naming none.
 func TestSlowEscalationSaysWhenNothingRuns(t *testing.T) {
