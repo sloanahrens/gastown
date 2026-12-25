@@ -578,6 +578,57 @@ func TestAttentionTickRaisesReviewRejected(t *testing.T) {
 	}
 }
 
+// TestAttentionTick_ReviewRejectedAckSurvivesReworkSeat: a re-slung bead on no
+// list keeps its acked review-rejected item while it is hooked and its notes
+// hold the rejection, and a closed bead clears it (gt-fkd7jx).
+func TestAttentionTick_ReviewRejectedAckSurvivesReworkSeat(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
+	f := newAttentionFixture(t, now)
+	const key = "review-rejected:gt-r:1"
+	major := land.Finding{ID: "f1", Severity: "major", Path: "internal/x.go", Line: 12, Title: "nil map write in lander"}
+	notes := reviewRejection(1, major)
+	f.src.rework = func(context.Context, string) ([]*beads.Issue, error) {
+		return []*beads.Issue{
+			{ID: "gt-r", Status: "open", UpdatedAt: "t1", CreatedBy: "town/crew/dipper", Notes: notes},
+		}, nil
+	}
+	if _, ok := attention.Find(f.tick(t, now), key); !ok {
+		t.Fatalf("first tick lacks %s", key)
+	}
+	if err := attention.Acknowledge(f.d.config.TownRoot, key, now); err != nil {
+		t.Fatalf("Acknowledge: %v", err)
+	}
+
+	// The bead is re-slung: every list is empty and only the held read answers,
+	// hooked with no labels.
+	f.src.rework = func(context.Context, string) ([]*beads.Issue, error) { return nil, nil }
+	f.src.submitted = func(context.Context, string) ([]*beads.Issue, error) { return nil, nil }
+	held := func(status beads.IssueStatus) func(context.Context, string, string) (*beads.Issue, error) {
+		return func(_ context.Context, _ string, id string) (*beads.Issue, error) {
+			return &beads.Issue{ID: id, Status: string(status), UpdatedAt: "t1", CreatedBy: "town/crew/dipper", Notes: notes}, nil
+		}
+	}
+	f.src.holdBead = held(beads.IssueStatusHooked)
+	st := f.tick(t, now.Add(time.Minute))
+	kept, ok := attention.Find(st, key)
+	if !ok || kept.AckedAt == nil {
+		t.Fatalf("second tick = %+v, want %s kept and acked", st.Items, key)
+	}
+	if got := f.events(t); len(got) != 1 || got[0].Key != key || got[0].State != attention.EventNew {
+		t.Errorf("events = %+v, want only the first pass's raised event for %s", got, key)
+	}
+
+	// The bead closes: the held read no longer keeps the item.
+	f.src.holdBead = held("closed")
+	if _, ok := attention.Find(f.tick(t, now.Add(2*time.Minute)), key); ok {
+		t.Errorf("third tick still holds %s after the bead closed", key)
+	}
+	if got := f.events(t); len(got) != 2 || got[1].Key != key || got[1].State != attention.EventCleared {
+		t.Errorf("events = %+v, want a cleared event for %s after the raised one", got, key)
+	}
+}
+
 func TestAttentionCollector_ReviewRejectedOwnerUnknown(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 11, 12, 0, 0, 0, time.UTC)
@@ -797,6 +848,14 @@ func TestAttentionCollector_ReviewRejectedReadFailure(t *testing.T) {
 			}
 			f.src.reworkNote = func(context.Context, string, string) (string, error) {
 				return "", errors.New("bd show failed")
+			}
+		}},
+		{name: "a held bead cannot be read", setup: func(f *attentionFixture) {
+			f.src.prev = attention.State{Updated: now, Items: []attention.Item{{
+				Key: "review-rejected:gt-r:1", Kind: attention.KindReviewRejected, Rig: attentionRig, Bead: "gt-r",
+			}}}
+			f.src.holdBead = func(context.Context, string, string) (*beads.Issue, error) {
+				return nil, errors.New("bd show failed")
 			}
 		}},
 	}

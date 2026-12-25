@@ -2066,12 +2066,14 @@ func (s *attentionSources) collectRejectedTwice(ctx context.Context) ([]attentio
 	return out, nil
 }
 
-// collectReviewRejected raises one item per actionable bead the rework or the
-// submitted list names, whose notes record an om review rejection: the bead's
-// owner bird has findings to act on, and the overseer relays them the same hour
-// instead of reading the pod log (gt-r3vmgc). The key is per bead and rejection,
-// so a rejection is one item and the next rejection is a new one. It clears when
-// the bead lands or closes.
+// collectReviewRejected raises one item per actionable bead that the rework or
+// the submitted list names and whose notes record an om review rejection: the
+// bead's owner bird has findings to act on, and the overseer relays them the
+// same hour instead of reading the pod log (gt-r3vmgc). An item from the
+// previous pass is kept when no list gives its bead, so a re-slung bead
+// survives on no list and its ack is not dropped (gt-fkd7jx). The key is per
+// bead and rejection, so a rejection is one item and the next rejection is a
+// new one. It clears when the bead lands or closes.
 func (s *attentionSources) collectReviewRejected(ctx context.Context) ([]attention.Item, error) {
 	var out []attention.Item
 	for _, rig := range s.landingRigs() {
@@ -2088,6 +2090,13 @@ func (s *attentionSources) collectReviewRejected(ctx context.Context) ([]attenti
 			}
 			issues = append(issues, more...)
 		}
+		// A re-slung bead is on no list, so keep its previous item while its
+		// bead is actionable and its notes hold the review rejection (gt-fkd7jx).
+		held, err := s.heldRejectionBeads(ctx, rig, issues)
+		if err != nil {
+			return nil, err
+		}
+		issues = append(issues, held...)
 		seen := map[string]bool{}
 		for _, is := range issues {
 			if is == nil || seen[is.ID] || !beads.IssueStatus(strings.TrimSpace(is.Status)).IsActionable() {
