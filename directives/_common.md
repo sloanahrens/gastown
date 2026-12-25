@@ -1,5 +1,6 @@
 ## Changelog
 
+- 2026-12-25 gt-8emtv8: the "Run `gt done` last" bullet says a sandbox `gt done` checks only Go parse and gofmt, and no longer says it runs presubmit or lint; the fuller account is in the gastown polecat directive and the formula's submit step.
 - 2026-12-10 gt-2k4yyy: a lint, test or gate box is ticked once the code and test it names are written; the gate is the proof and a red gate unticks it (docs/guides/writing-a-bead.md, "Boxes when a seat runs nothing"); the go vet clause is gone.
 - 2026-11-30 gt-vg9sl3: dropped the Host Hygiene section; the Host Hygiene rule moved to ~/.claude/docs/bird-handbook.md (How you work); sandbox seats do not need it.
 - 2026-11-20 gt-d0rks4: the lint box is ticked after `go vet` and the Gate's test commands; the `gt done` and red-gate bullets merged into that rule.
@@ -20,9 +21,9 @@ Applies to every agent working this rig, whatever formula is running.
   no-env).
 - While you work, run only the one test or file that covers what you just
   changed. Never run the same command twice without an edit in between.
-- Run `gt done` last: runs presubmit (`docs/testing.md`), lint included;
-  fix what it names, rerun. Never run `make test`, `make lint` or
-  `make gate`: the landing runs the full gate; om weighs tests by `.om.json`.
+- Run `gt done` last: a sandbox checks only Go parse and gofmt (commit its
+  fixes); fix what it names, rerun. Never run `make test`,
+  `make lint` or `make gate`: the landing does; om weighs tests by `.om.json`.
   Tick a lint, test or gate box once its code and test are written; a red gate
   unticks it. Never leave a box unticked for a human.
 - A failing test your diff does not touch has a cause. Do not file a bead: run

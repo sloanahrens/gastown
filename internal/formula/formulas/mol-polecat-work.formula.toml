@@ -565,7 +565,7 @@ needs = ["pre-verify"]
 description = """
 Submit your work and clean up. You cease to exist after this step.
 
-**Run `gt done` last.** It runs the rig's configured pre-submit command, which may check nothing, then submits (see Who runs checks). If that command fails, fix what its output names, commit and run `gt done` again.
+**Run `gt done` last.** It runs the rig's configured pre-submit command, which may check nothing, then submits (see Who runs checks); a sandbox seat's `gt done` runs none of it. In a sandbox it refuses Go files that do not parse or are not gofmt-formatted, writes the formatted files for you to commit, and runs no lint, build or test: the landing gate does. If that command fails, fix what its output names, commit and run `gt done` again.
 
 **Self-Cleaning Model:**
 Once `gt done` succeeds, you're gone. The command:
