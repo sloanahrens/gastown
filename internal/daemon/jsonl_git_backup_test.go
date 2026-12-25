@@ -3588,6 +3588,7 @@ func TestTriggerJsonlGitBackup_SkipsWhenNotDue(t *testing.T) {
 type partialExportFaults struct {
 	failing map[string]bool
 	partial map[string]bool
+	started map[string]time.Time
 }
 
 // partialExportDaemon wires a daemon over a fake remote with a seeded baseline
@@ -3622,6 +3623,9 @@ func partialExportDaemon(t *testing.T, faults *partialExportFaults) (*Daemon, *n
 		}
 		if faults.partial[db] {
 			writeNLines(t, filepath.Join(dbDir, "issues.jsonl"), 3)
+			if started := faults.started[db]; !started.IsZero() {
+				return 0, fmt.Errorf("%s: 4 rows so far: %w", db, eventsExportPartialError{FullStartedAt: started})
+			}
 			return 0, fmt.Errorf("%s: 4 rows so far: %w", db, errEventsExportPartial)
 		}
 		writeNLines(t, filepath.Join(dbDir, "issues.jsonl"), 10)
@@ -3704,6 +3708,57 @@ func TestBackupCycleWithholdsAPartialExport(t *testing.T) {
 			t.Errorf("a cycle of only partial databases raised the export alert: %+v", open)
 		}
 	})
+}
+
+// TestBackupCycleAgedPartialExportIsFailed: a partial events pass in progress
+// for eventsFullExportEvery or more raises the export alert naming the database
+// and its start time; a younger pass raises none and is only held back.
+func TestBackupCycleAgedPartialExportIsFailed(t *testing.T) {
+	t.Parallel()
+	for age, wantAlert := range map[time.Duration]bool{eventsFullExportEvery: true, eventsFullExportEvery - time.Second: false} {
+		started := eventsFailureNow.Add(-age)
+		d, rec := partialExportDaemon(t, &partialExportFaults{
+			partial: map[string]bool{"hq": true},
+			started: map[string]time.Time{"hq": started},
+		})
+		d.clock = clockwork.NewFakeClockAt(eventsFailureNow)
+		d.syncJsonlGitBackup()
+		open := rec.OpenEscalations(alertKeyJSONLExport)
+		if wantAlert != (len(open) == 1) {
+			t.Fatalf("age %s: open %s escalations = %+v, want alert %v", age, alertKeyJSONLExport, open, wantAlert)
+		}
+		if !wantAlert {
+			continue
+		}
+		listed, failed := exportAlertFailures(t, open[0].Reason)
+		if at := started.UTC().Format(time.RFC3339); !slices.Equal(listed, []string{"hq"}) || !strings.Contains(failed["hq"], at) {
+			t.Errorf("reason = %q names %v with %q, want hq and start %s", open[0].Reason, listed, failed["hq"], at)
+		}
+	}
+}
+
+// TestFullEventsPartialErrorCarriesThePassStart: a resumed pass that stops
+// partial carries the FullStartedAt of the pass it continued and its checkpoint.
+func TestFullEventsPartialErrorCarriesThePassStart(t *testing.T) {
+	t.Parallel()
+	const id = "11111111-1111-1111-1111-111111111111"
+	started := time.Date(2026, 10, 30, 10, 5, 0, 0, time.UTC)
+	d, dir := eventsPageReaderDaemon(t)
+	d.clock = clockwork.NewFakeClockAt(started.Add(eventsFullExportEvery))
+	mustMkdirAll(t, dir)
+	writeEventsShard(t, dir, "events.jsonl", eventsLine(id, "2026-10-31 10:00:00"))
+	if err := writeEventsExportState(dir, eventsExportState{Version: eventsExportStateVersion, LastCreatedAt: "2026-10-31 10:00:00", BoundaryIDs: []string{id}, Rows: 1, FullStartedAt: started}); err != nil {
+		t.Fatal(err)
+	}
+	rows := []eventsTestRow{{id, "2026-10-31 10:00:00"}, {"b", "2026-10-31 10:00:01"}, {"c", "2026-10-31 10:00:02"}}
+	_, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 1, 1, (&eventsTableFake{rows: rows, values: map[string]eventsValues{"b": {oldValue: "55"}}}).exporter(t, nil))
+	var partial eventsExportPartialError
+	if !errors.As(err, &partial) || !partial.FullStartedAt.Equal(started) {
+		t.Fatalf("error = %v, want a partial error carrying start %v", err, started)
+	}
+	if state, err := readEventsExportState(dir); err != nil || state.Rows != 2 || !state.FullStartedAt.Equal(started) {
+		t.Errorf("checkpoint = %+v, err = %v; want 2 rows started %v", state, err, started)
+	}
 }
 
 // TestSyncJsonlGitBackupPartialFailureKeepsAlert: a database that fails every
