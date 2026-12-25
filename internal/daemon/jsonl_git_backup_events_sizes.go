@@ -1,0 +1,68 @@
+package daemon
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/steveyegge/gastown/internal/beadsql"
+)
+
+// eventsPageSizesReader returns the readPage seam for an events page's row
+// sizes from table "event_sizes", refusing any failure that names db.
+func (d *Daemon) eventsPageSizesReader(db, dataDir string, budget time.Duration, exportTable jsonlTableExporter) func(afterCreatedAt, afterID string, limit int) ([]int64, error) {
+	return func(afterCreatedAt, afterID string, limit int) ([]int64, error) {
+		if !validDBName.MatchString(db) {
+			return nil, fmt.Errorf("events table page sizes: invalid database name %q", db)
+		}
+		repo, _ := JsonlBackupRepo(d.config.TownRoot, d.patrol())
+		stage := filepath.Join(repo, db, eventsIncomingDir, "sizes")
+		if err := os.MkdirAll(stage, 0755); err != nil {
+			return nil, fmt.Errorf("%s: creating the events table page sizes stage: %w", db, err)
+		}
+		defer func() { _ = os.RemoveAll(stage) }()
+		n, err := exportTable("event_sizes", beadsql.BackupEventsPageSizes(db, afterCreatedAt, afterID, limit), stage, dataDir, budget)
+		if err != nil {
+			return nil, fmt.Errorf("%s: exporting the events table page sizes after %q: %w", db, afterID, err)
+		}
+		if n == 0 {
+			return nil, nil
+		}
+		sizes, err := readStagedEventSizes(stage)
+		if err != nil {
+			return nil, fmt.Errorf("%s: reading the exported events table page sizes: %w", db, err)
+		}
+		return sizes, nil
+	}
+}
+
+// readStagedEventSizes returns stage's value_bytes in file order, refusing a row without one.
+func readStagedEventSizes(stage string) ([]int64, error) {
+	paths, err := jsonlShardPaths(stage, "event_sizes")
+	if err == nil && len(paths) == 0 {
+		err = errors.New("the staged event_sizes read is missing")
+	}
+	if err != nil {
+		return nil, err
+	}
+	var sizes []int64
+	for _, path := range paths {
+		lines, err := readEventLines(path)
+		if err != nil {
+			return nil, err
+		}
+		for _, line := range lines {
+			var row map[string]json.RawMessage
+			uerr := json.Unmarshal([]byte(line), &row)
+			size, nerr := json.Number(row["value_bytes"]).Int64()
+			if uerr != nil || nerr != nil {
+				return nil, errors.New("the row has no value_bytes number")
+			}
+			sizes = append(sizes, size)
+		}
+	}
+	return sizes, nil
+}
