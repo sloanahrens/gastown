@@ -14,7 +14,7 @@ import (
 )
 
 // TestIntegrationGoFloorRig runs deploy/polecat/go-floor.sh rig over go.mod files in a temp dir,
-// carrying the six rig cases of scripts/polecat-go-floor_test.sh (gt-dti348.5).
+// carrying the six rig cases of the ported shell test (gt-dti348.5).
 func TestIntegrationGoFloorRig(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -68,6 +68,61 @@ func TestIntegrationGoFloorRig(t *testing.T) {
 			}
 			if tt.errSubstring != "" && !strings.Contains(stderr.String(), tt.errSubstring) {
 				t.Errorf("go-floor rig %v stderr %q lacks %q", tt.files, stderr.String(), tt.errSubstring)
+			}
+		})
+	}
+}
+
+// TestIntegrationGoFloorCheck runs deploy/polecat/go-floor.sh check against
+// stub GO_BIN scripts in a temp dir, plus the usage case.
+func TestIntegrationGoFloorCheck(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for _, v := range []string{"1.26.2", "1.27", "1.27.1"} {
+		if err := os.WriteFile(filepath.Join(dir, "go-"+v), []byte("#!/bin/sh\necho go"+v+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script := filepath.Join(modroot.Root(t), "deploy", "polecat", "go-floor.sh")
+	if _, err := os.ReadFile(script); err != nil {
+		t.Fatalf("read %s: %v", script, err)
+	}
+	tests := []struct {
+		name, goVersion string
+		args            []string
+		status          int
+		errSubstring    string
+	}{
+		{"refuses an image Go below the floor", "1.26.2", []string{"check", "1.27"}, 1, "image Go 1.26.2 is below GO_FLOOR 1.27"},
+		{"accepts an image Go above the floor", "1.27.1", []string{"check", "1.27"}, 0, ""},
+		{"accepts an image Go equal to the floor", "1.27", []string{"check", "1.27"}, 0, ""},
+		{"refuses a floor patch release the image Go lacks", "1.27", []string{"check", "1.27.1"}, 1, "below GO_FLOOR 1.27.1"},
+		{"compares versions numerically (1.9 is below 1.27)", "1.27.1", []string{"check", "1.9"}, 0, ""},
+		{"refuses an empty floor", "1.27.1", []string{"check", ""}, 2, "GO_FLOOR is empty"},
+		{"needs a floor argument", "1.27.1", []string{"check"}, 2, "GO_FLOOR is empty"},
+		{"no mode prints usage and exits 2", "", nil, 2, "usage: go-floor.sh"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			childEnv := []string{"PATH=" + os.Getenv("PATH")}
+			if tt.goVersion != "" {
+				childEnv = append(childEnv, "GO_BIN="+filepath.Join(dir, "go-"+tt.goVersion))
+			}
+			cmd := exec.Command("bash", append([]string{script}, tt.args...)...)
+			cmd.Env = childEnv
+			var stdout, stderr strings.Builder
+			cmd.Stdout, cmd.Stderr = &stdout, &stderr
+			err := cmd.Run()
+			if err != nil && !errors.As(err, new(*exec.ExitError)) {
+				t.Fatalf("running %s: %v", script, err)
+			}
+			if status := cmd.ProcessState.ExitCode(); status != tt.status || stdout.String() != "" {
+				t.Errorf("go-floor check %v = status %d stdout %q, want %d \"\" (stderr: %s)",
+					tt.args, status, stdout.String(), tt.status, stderr.String())
+			}
+			if tt.errSubstring != "" && !strings.Contains(stderr.String(), tt.errSubstring) {
+				t.Errorf("go-floor check %v stderr %q lacks %q", tt.args, stderr.String(), tt.errSubstring)
 			}
 		})
 	}
