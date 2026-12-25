@@ -289,6 +289,36 @@ func TestExportBackupKeepsTheCleanLinesOfAFlaggedJSONL(t *testing.T) {
 	}
 }
 
+// TestExportBackupFiltersJSONLLinesWithASmallBound: Export passes its JSONLLineBound
+// to the .jsonl line filter, so a clean line longer than the bound gets an over the
+// bound marker while the clean lines and the token marker stay, and the file is
+// listed with both dropped lines.
+func TestExportBackupFiltersJSONLLinesWithASmallBound(t *testing.T) {
+	t.Parallel()
+	clean1 := `{"theme":"dark"}` + "\n"
+	clean2 := `{"theme":"light"}` + "\n"
+	token := `{"note":"` + omittedToken + `"}` + "\n"
+	long := jsonlPrefix(160)
+	town := ledgerTown(t, "settings/ledger.jsonl", clean1+token+long+clean2)
+
+	var stream bytes.Buffer
+	sum, err := Export(&stream, town, omittedManifest(t), ExportOptions{Backup: true, JSONLLineBound: 128})
+	if err != nil {
+		t.Fatalf("Export: %v", err)
+	}
+	want := clean1 + `{"backup_omitted_line":2,"rules":"value:shape"}` + "\n" +
+		`{"backup_omitted_line":3,"rules":"over the bound"}` + "\n" + clean2
+	if got, ok := archiveFile(t, stream.Bytes(), "settings/ledger.jsonl"); !ok || got != want {
+		t.Errorf("archived ledger.jsonl = %q (present %v), want %q", got, ok, want)
+	}
+	if bytes.Contains(stream.Bytes(), []byte(omittedToken)) {
+		t.Error("the archive holds the credential")
+	}
+	if !slices.Equal(sum.Omitted, []string{"settings/ledger.jsonl"}) || sum.OmittedWhy["settings/ledger.jsonl"] != "value:shape; 2 of 4 lines left out" {
+		t.Errorf("Omitted = %v, OmittedWhy = %q; want the file listed with 2 of 4 lines left out", sum.Omitted, sum.OmittedWhy["settings/ledger.jsonl"])
+	}
+}
+
 // TestExportBackupDropsALineWithATokenKey: a token-shaped object key is found only when
 // the line is scanned as text, so the line is replaced by a marker. The file is flagged
 // by its value line, so both flagged lines get a marker and it is judged line by line.

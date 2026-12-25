@@ -161,6 +161,10 @@ type ExportOptions struct {
 	// (SecretShape) is left out beside Exclude, counted under SkipSecret and
 	// never named.
 	Backup bool
+	// JSONLLineBound is the number of bytes the backup's .jsonl line filter
+	// holds for one line; zero keeps maxFlaggedBytes. A longer line is left out
+	// with a marker in its place.
+	JSONLLineBound int
 	// RollbackSettings adds the town's settings/config.json and each registered
 	// rig's <rig>/settings/config.json after the rows, so a replay carries the
 	// settings the pod edited after the cut-over. It also leaves the cut-over
@@ -383,7 +387,11 @@ func (w *exportWalk) file(p, name string, info fs.FileInfo) error {
 		// or gzip, keeping the export's choices (gt-uxh1mi).
 		var partial string
 		if res.IsFail() && strings.HasSuffix(name, ".jsonl") && len(data) <= maxFlaggedBytes && !bytes.HasPrefix(data, gzipMagic) {
-			if kept, left, total, ok := keptJSONLLines(bytes.NewReader(data), maxFlaggedBytes, judgeWhy); ok {
+			bound := w.opts.JSONLLineBound
+			if bound == 0 {
+				bound = maxFlaggedBytes
+			}
+			if kept, left, total, ok := keptJSONLLines(bytes.NewReader(data), bound, judgeWhy); ok {
 				data, partial = kept, fmt.Sprintf("; %d of %d lines left out", left, total)
 			}
 		}
