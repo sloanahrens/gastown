@@ -892,3 +892,153 @@ func TestReportHasNoStaleRow(t *testing.T) {
 		assert.NotEqual(t, "stale", r.Name, "a row named stale came back (status %s)", r.Status)
 	}
 }
+
+// weeklySampleBatteries is the made-up battery the weekly cases judge: the daemon
+// runs it weekly, so it is late past LateAfter, not stale past StaleAfter.
+var weeklySampleBatteries = []health.Battery{
+	{Name: "sample", ConfigKey: "jev_sample", Cadence: health.Weekly, Caller: "jev-sample"},
+}
+
+// judgeWeeklyRow judges the weekly sample battery over its input and returns its
+// row.
+func judgeWeeklyRow(t *testing.T, now time.Time, in health.Input) health.Row {
+	t.Helper()
+	rows := health.ReportFor(weeklySampleBatteries, health.Config{Enabled: enabled("jev_sample")}, map[string]health.Input{"sample": in}, nil, now)
+	for _, r := range rows {
+		if r.Name == "sample" {
+			return r
+		}
+	}
+	t.Fatal("no sample row")
+	return health.Row{}
+}
+
+// TestJudgeWeeklyLastRun judges a weekly battery by its patrol's recorded last
+// run: a patrol run past the late bound is late whatever the cursor says.
+func TestJudgeWeeklyLastRun(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
+
+	cases := []struct {
+		name       string
+		in         health.Input
+		want       health.Status
+		reason     string
+		lastPassAt time.Time
+	}{
+		{
+			name:       "a quiet pass with an old cursor is ok, and the reason names both times",
+			in:         patrolInput(now, 9*time.Hour, 3*time.Minute),
+			want:       health.OK,
+			reason:     "no events since 03:00Z; last pass 3m ago",
+			lastPassAt: now.Add(-3 * time.Minute),
+		},
+		{
+			name:       "a patrol run nine days old is late with a fresh cursor",
+			in:         patrolInput(now, 5*time.Minute, 9*24*time.Hour),
+			want:       health.Late,
+			reason:     "no events since 11:55Z; last pass 9d ago",
+			lastPassAt: now.Add(-9 * 24 * time.Hour),
+		},
+		{
+			name:       "a patrol run nine days old is late with an old cursor too",
+			in:         patrolInput(now, 9*time.Hour, 9*24*time.Hour),
+			want:       health.Late,
+			reason:     "no events since 03:00Z; last pass 9d ago",
+			lastPassAt: now.Add(-9 * 24 * time.Hour),
+		},
+		{
+			name:       "a patrol run at the late bound is ok",
+			in:         patrolInput(now, 9*time.Hour, health.LateAfter),
+			want:       health.OK,
+			reason:     "no events since 03:00Z; last pass 8d ago",
+			lastPassAt: now.Add(-health.LateAfter),
+		},
+		{
+			name:       "a patrol run just past the late bound is late",
+			in:         patrolInput(now, 5*time.Minute, health.LateAfter+time.Second),
+			want:       health.Late,
+			reason:     "no events since 11:55Z; last pass 8d ago",
+			lastPassAt: now.Add(-health.LateAfter - time.Second),
+		},
+		{
+			name:       "no entry for the patrol falls back to a fresh cursor",
+			in:         cursorInput(now, 5*time.Minute),
+			want:       health.OK,
+			lastPassAt: now.Add(-5 * time.Minute),
+		},
+		{
+			name:       "no entry for the patrol falls back to an old cursor and is late",
+			in:         cursorInput(now, 9*24*time.Hour),
+			want:       health.Late,
+			reason:     "last pass 9d ago",
+			lastPassAt: now.Add(-9 * 24 * time.Hour),
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			row := judgeWeeklyRow(t, now, tc.in)
+			assert.Equal(t, tc.want, row.Status, "reason %q", row.Reason)
+			if tc.reason != "" {
+				assert.Equal(t, tc.reason, row.Reason)
+			}
+			require.NotNil(t, row.LastPass)
+			assert.WithinDuration(t, tc.lastPassAt, *row.LastPass, time.Second, "the last pass the row shows")
+		})
+	}
+}
+
+// TestJudgeWeeklyLastRunUnreadable covers a missing or corrupt last-run record
+// for a weekly battery: it falls back to the cursor, names the record, and is never ok.
+func TestJudgeWeeklyLastRunUnreadable(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
+	missing := errors.New("patrol_last_run.json is missing")
+	corrupt := errors.New("patrol_last_run.json is not valid JSON")
+
+	cases := []struct {
+		name       string
+		in         health.Input
+		want       health.Status
+		reason     string
+		lastPassAt time.Time
+	}{
+		{
+			name:       "a missing record with a fresh cursor is unknown, not ok",
+			in:         withRecordErr(cursorInput(now, 5*time.Minute), missing),
+			want:       health.Unknown,
+			reason:     "last pass 5m ago; last-run file unreadable: patrol_last_run.json is missing",
+			lastPassAt: now.Add(-5 * time.Minute),
+		},
+		{
+			name:       "a corrupt record with an old cursor is late and names the record",
+			in:         withRecordErr(cursorInput(now, 9*24*time.Hour), corrupt),
+			want:       health.Late,
+			reason:     "last pass 9d ago; last-run file unreadable: patrol_last_run.json is not valid JSON",
+			lastPassAt: now.Add(-9 * 24 * time.Hour),
+		},
+		{
+			name:   "a corrupt record with no cursor and no lines is late",
+			in:     withRecordErr(logInput(), corrupt),
+			want:   health.Late,
+			reason: "no pass recorded; last-run file unreadable: patrol_last_run.json is not valid JSON",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			row := judgeWeeklyRow(t, now, tc.in)
+			assert.Equal(t, tc.want, row.Status, "reason %q", row.Reason)
+			if tc.reason != "" {
+				assert.Equal(t, tc.reason, row.Reason)
+			}
+			if !tc.lastPassAt.IsZero() {
+				require.NotNil(t, row.LastPass)
+				assert.WithinDuration(t, tc.lastPassAt, *row.LastPass, time.Second)
+			}
+		})
+	}
+}
