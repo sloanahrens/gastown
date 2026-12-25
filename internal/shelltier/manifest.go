@@ -85,7 +85,6 @@ func hasGoDeclaration(s string) bool {
 // too wide is a spurious run.
 func Manifest() []Entry {
 	return []Entry{
-		{Path: "scripts/check-install-path_test.sh", StubsGo: "none: names no go command"},
 		{Path: "scripts/polecat-go-floor_test.sh", StubsGo: "stub: scripts/polecat-go-floor_test.sh:66 defines fake GO_BIN binaries",
 			Triggers: []string{"scripts/", "Makefile", "deploy/"}},
 		{Path: "scripts/install-local_test.sh", StubsGo: "none: names no go command"},
