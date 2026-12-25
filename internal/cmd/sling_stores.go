@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"io"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beadsql"
@@ -52,6 +53,24 @@ type slingStores struct {
 // instead.
 func slingStoresOn(trace *session.SandboxTrace, extra ...beads.Option) slingStores {
 	return slingStores{opts: append([]beads.Option{beads.WithCallObserver(trace.CountBD)}, extra...), unguarded: trace.Unguarded}
+}
+
+// withUnguardedPrinter returns s with an unguarded description write reported
+// on w once, naming the bead and the rig rigOf gives it. A store set that
+// already has an unguarded func keeps it, and nothing is written to w.
+func withUnguardedPrinter(s slingStores, w io.Writer, rigOf func(beadID string) string) slingStores {
+	if s.unguarded != nil {
+		return s
+	}
+	printed := false
+	s.unguarded = func(beadID string) {
+		if printed {
+			return
+		}
+		printed = true
+		fmt.Fprintf(w, "unguarded description write: rig %s bead %s: the store gives no revision\n", rigOf(beadID), beadID)
+	}
+	return s
 }
 
 // noteUnguarded tells the unguarded hook beadID's write has no revision guard.
