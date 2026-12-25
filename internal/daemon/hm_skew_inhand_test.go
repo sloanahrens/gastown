@@ -20,10 +20,8 @@ func hmSkewInHandDaemon(t *testing.T, place func(*testing.T, string)) (*Daemon, 
 	return d, &logs
 }
 
-// TestHMSkewInHandLandedPin: a behind reading whose pin on main names a commit
-// other than the installed hm comes back not behind, and the line naming the
-// pinned short sha is logged once over two calls on one daemon. A second daemon
-// has its own latch, so one call on it logs the line again.
+// TestHMSkewInHandLandedPin: a behind reading whose pin names another commit
+// comes back not behind; each daemon logs its short sha once over two calls.
 func TestHMSkewInHandLandedPin(t *testing.T) {
 	t.Parallel()
 	r := hmSkewReading{installed: strings.Repeat("1", 40), remote: strings.Repeat("2", 40), behind: true}

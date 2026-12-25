@@ -43,12 +43,10 @@ func (d *Daemon) hmSkewInHand(r hmSkewReading) hmSkewReading {
 		return r
 	}
 	if line == "" {
-		// The pin is installed again, so a later in-hand line is a new change.
-		d.hmSkew.lastInHand = ""
+		d.hmSkew.lastInHand = "" // a later in-hand line is a new change
 		return r
 	}
-	// The monitor reads the pin on every pass, so the same line would log on
-	// each one; lastInHand holds it until the line changes.
+	// The monitor reads the pin each pass; lastInHand logs the line once per change.
 	if line != d.hmSkew.lastInHand {
 		d.hmSkew.lastInHand = line
 		d.logger.Printf("hm_skew: %s", line)
