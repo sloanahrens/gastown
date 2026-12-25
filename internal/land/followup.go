@@ -666,6 +666,15 @@ func heldFollowupSpec(spec FollowupSpec) FollowupSpec {
 	return spec
 }
 
+// followupPresubmitLine is the Gate line every filed body ends with; a source Gate ending in it keeps it once (gt-3w77xl).
+const followupPresubmitLine = "gt done presubmit; the landing runs make gate"
+
+// endsWithPresubmitLine reports whether text's last non-blank line, trimmed, is followupPresubmitLine.
+func endsWithPresubmitLine(text string) bool {
+	lines := strings.Split(strings.TrimSpace(text), "\n")
+	return strings.TrimSpace(lines[len(lines)-1]) == followupPresubmitLine
+}
+
 // followupBody is the filed bead's description in the shape the spec
 // dispatcher lints: the findings with their location and om's id, and the five
 // sections a bead must carry to be dispatchable at all; constraints and gate are
@@ -707,7 +716,11 @@ func followupBody(w Work, res Result, g followupGroup, acceptance, constraints, 
 		fmt.Fprintf(&b, "\n### Constraints of %s, for reference\nThey bind where a fix touches what they cover. Work they ask for has already landed.\n%s", w.BeadID, source)
 	}
 	b.WriteString("\n## Out of scope\nAnything the findings do not name.\n")
-	b.WriteString("\n## Gate\n" + followupSourceText(gate, w.BeadID, 0) + "gt done presubmit; the landing runs make gate\n")
+	sourceGate := followupSourceText(gate, w.BeadID, 0)
+	b.WriteString("\n## Gate\n" + sourceGate)
+	if !endsWithPresubmitLine(sourceGate) {
+		b.WriteString(followupPresubmitLine + "\n")
+	}
 	fmt.Fprintf(&b, "\n## Size\none worker, one landing\nChange: at most %d added lines in %d files.\n",
 		DefaultFollowupMaxAddedLines, DefaultFollowupMaxFiles)
 	b.WriteString("\n## Acceptance\n")
