@@ -19,6 +19,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/daemon"
 	"github.com/steveyegge/gastown/internal/jev"
+	"github.com/steveyegge/gastown/internal/jev/health"
 	"github.com/steveyegge/gastown/internal/jev/scorecard"
 )
 
@@ -503,5 +504,24 @@ func TestJevCopyAgeReportsUnreadableInputAndNeverReturnsAnError(t *testing.T) {
 		note := jevCopyAge(town, now, os.Stat, logPath)
 		require.NotNil(t, note.Doc)
 		assert.Equal(t, logPath, note.Doc.Path)
+	})
+}
+
+// TestJevHealthExit: a failing row makes the command exit 1 as a silent exit, so
+// cobra prints no error; rows that do not fail exit nil.
+func TestJevHealthExit(t *testing.T) {
+	t.Parallel()
+	t.Run("a stale row exits 1", func(t *testing.T) {
+		t.Parallel()
+		code, ok := IsSilentExit(jevHealthExit([]health.Row{{Name: "sample", Status: health.Stale}}))
+		require.True(t, ok, "a failing row is a silent exit")
+		assert.Equal(t, 1, code)
+	})
+	t.Run("idle and disabled rows exit nil", func(t *testing.T) {
+		t.Parallel()
+		assert.NoError(t, jevHealthExit([]health.Row{
+			{Name: "sample", Status: health.Idle},
+			{Name: "other", Status: health.Disabled},
+		}))
 	})
 }

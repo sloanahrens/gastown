@@ -1,9 +1,8 @@
 // Package submission is the advisory battery on work waiting to land. A pass
 // takes the gastown submissions since the last pass, asks Jev one battery about
-// each, and appends one line per submission to a log that
-// `gt jev submission --recent` prints. It never comments on a bead, files an
-// attention item, blocks a landing or writes under .runtime/landings: the log
-// is the only thing it writes.
+// each, and appends one line per submission to a log. It never comments on a
+// bead, files an attention item, blocks a landing or writes under
+// .runtime/landings: the log is the only thing it writes.
 //
 // A submission comes from the first-sight record the landing worker wrote, so
 // it is asked about whether or not it has landed. A record with no commits is
