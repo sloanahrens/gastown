@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/done"
 	"github.com/steveyegge/gastown/internal/outbox"
 	"github.com/steveyegge/gastown/internal/taskfile"
 )
@@ -197,6 +198,58 @@ func TestFileModeEscalatedRecordsFindings(t *testing.T) {
 			got, verr := outbox.Validate(raw, nil, doneFileSeatBead)
 			if err != nil || verr != nil || got.Status != outbox.StatusDeferred || !slices.Equal(got.Findings, []string{finding}) || (tc.earlier != nil && (got.Escalation == nil || got.Escalation.Text != tc.earlier.Text)) {
 				t.Fatalf("result = %+v (read error %v, validate error %v), want deferred with findings %q and the escalation kept", got, err, verr, []string{finding})
+			}
+		})
+	}
+}
+
+// TestFileModeEscalatedDropsRecordedFindings: a file-mode ESCALATED exit whose
+// findings were written to result.json hands the dolt path none of them, so the
+// bead-store recorder is not asked to record them again; a dolt-mode seat and a
+// failed outbox write still hand the recorder the findings.
+func TestFileModeEscalatedDropsRecordedFindings(t *testing.T) {
+	t.Parallel()
+	findings := []string{"a defect"}
+	for name, tc := range map[string]struct {
+		marker  string
+		lockDir bool
+		want    bool
+	}{
+		"a file-mode seat hands the recorder none":       {marker: taskfile.ModeFiles, want: false},
+		"a dolt-mode seat still hands the findings":      {marker: "", want: true},
+		"a failed outbox write still hands the findings": {marker: taskfile.ModeFiles, lockDir: true, want: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root, worktree := newDoneFileSeat(t, tc.marker)
+			if tc.lockDir {
+				if err := os.MkdirAll(filepath.Join(root, outbox.Dir, "..", outboxLockFile), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var recorded [][]string
+			submit := func(o done.Options) error {
+				if len(o.Findings) > 0 && o.RecordFindings != nil {
+					o.RecordFindings(worktree, doneFileSeatBead, o.Findings)
+				}
+				return nil
+			}
+			opts := done.Options{
+				Status:   ExitEscalated,
+				Findings: findings,
+				RecordFindings: func(_, _ string, got []string) {
+					recorded = append(recorded, append([]string(nil), got...))
+				},
+			}
+			if err := runDoneWork(worktree, opts, &fakeDoneSeatGit{}, passingBranchCheck, submit, io.Discard, time.Unix(1, 0).UTC()); err != nil {
+				t.Fatalf("runDoneWork = %v, want the escalated exit recorded", err)
+			}
+			if tc.want {
+				if len(recorded) != 1 || !slices.Equal(recorded[0], findings) {
+					t.Errorf("bead-store recorder got %q, want the findings %q once", recorded, findings)
+				}
+			} else if len(recorded) != 0 {
+				t.Errorf("bead-store recorder got %q, want none: the findings are already in result.json", recorded)
 			}
 		})
 	}
