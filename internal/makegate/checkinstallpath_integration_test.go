@@ -48,7 +48,7 @@ func TestIntegrationCheckInstallPath(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), makeTestTimeout)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, "make", "-C", root, "--no-print-directory", "check-install-path", "INSTALL_DIR="+install)
-			cmd.Env = []string{"PATH=" + strings.Join(tc.path, string(os.PathListSeparator))}
+			cmd.Env = []string{"PATH=" + childPath(tc.path...)}
 			out, err := cmd.CombinedOutput()
 			if err != nil {
 				t.Fatalf("make check-install-path: %v", err)
