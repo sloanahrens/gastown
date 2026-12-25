@@ -268,6 +268,45 @@ func TestExportEventsPagesReadError(t *testing.T) {
 	}
 }
 
+// TestEventsFirstPageFailureKeepsTheExport: a full export whose first page read
+// fails returns that error with every events shard in dir byte for byte as it
+// was (gt-ncsugp).
+func TestEventsFirstPageFailureKeepsTheExport(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	shards := []struct{ name, line string }{
+		{"events.jsonl", `{"id":"old1","created_at":"2026-10-30 10:00:00"}`},
+		{"events.2.jsonl", `{"id":"old2","created_at":"2026-10-30 10:00:01"}`},
+	}
+	for _, s := range shards {
+		writeEventsShard(t, dir, s.name, s.line)
+	}
+	readErr := errors.New("the first page read failed")
+	written, err := (&Daemon{}).exportEventsPagesWith(context.Background(), osEventsExportOps(), "gt", dir, 2, (&eventsPagedRows{err: readErr}).readPage)
+	if err == nil || !errors.Is(err, readErr) {
+		t.Fatalf("export error = %v, want one wrapping %v", err, readErr)
+	}
+	if written != 0 {
+		t.Errorf("written = %d, want 0", written)
+	}
+	for _, s := range shards {
+		got, err := os.ReadFile(filepath.Join(dir, s.name))
+		if err != nil {
+			t.Fatalf("reading %s: %v", s.name, err)
+		}
+		if string(got) != s.line {
+			t.Errorf("%s = %q, want %q", s.name, got, s.line)
+		}
+	}
+	paths, err := jsonlShardPaths(dir, "events")
+	if err != nil {
+		t.Fatalf("listing the events export after the failure: %v", err)
+	}
+	if len(paths) != len(shards) {
+		t.Errorf("the export holds shards %v, want only the %d it had", paths, len(shards))
+	}
+}
+
 // TestExportEventsPagesStops: the paged read stops before a page when its ctx
 // is done, returning the rows already written with no boundary recorded, so
 // the next cycle reads the table again (gt-lnz787).
@@ -930,14 +969,24 @@ func TestExportEventsFullPagedLastRowFails(t *testing.T) {
 	}
 }
 
-// TestExportEventsFullPagedEmptyTable: a table with no rows exports no rows and
-// no error (gt-t3qxlo).
+// TestExportEventsFullPagedEmptyTable: a table with no rows exports no rows,
+// no error, and one empty shard (gt-t3qxlo, gt-ncsugp).
 func TestExportEventsFullPagedEmptyTable(t *testing.T) {
 	t.Parallel()
 	d, dir := eventsPageReaderDaemon(t)
 	d.clock = clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC))
 	if written, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, (&eventsTableFake{}).exporter(t, nil)); err != nil || written != 0 {
 		t.Errorf("written = %d, error = %v; want no rows and no error", written, err)
+	}
+	paths, err := jsonlShardPaths(dir, "events")
+	if err != nil {
+		t.Fatalf("listing the events export: %v", err)
+	}
+	if len(paths) != 1 || filepath.Base(paths[0]) != "events.jsonl" {
+		t.Fatalf("the empty export holds %v, want one events.jsonl shard", paths)
+	}
+	if data, err := os.ReadFile(paths[0]); err != nil || len(data) != 0 {
+		t.Errorf("events.jsonl holds %q (read error %v), want an empty shard", data, err)
 	}
 }
 

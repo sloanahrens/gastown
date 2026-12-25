@@ -85,7 +85,9 @@ func (d *Daemon) eventsPageReader(db, dataDir string, budget time.Duration, expo
 // so the next cycle reads the table again rather than append from it.
 //
 // The paged read replaces the export dir holds: a shard an older export left
-// would otherwise be appended to, and the file would hold the rows of both.
+// would otherwise be appended to, and the file would hold the rows of both. The
+// first page is read before any shard is removed or written, so a first page
+// that fails returns its error with dir untouched.
 func (d *Daemon) exportEventsPagesWith(ctx context.Context, ops eventsExportOps, db, dir string, pageRows int, readPage func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error)) (int, error) {
 	if pageRows < 1 {
 		return 0, fmt.Errorf("%s: an events page of %d rows cannot be read", db, pageRows)
@@ -93,6 +95,13 @@ func (d *Daemon) exportEventsPagesWith(ctx context.Context, ops eventsExportOps,
 	paths, err := jsonlShardPaths(dir, "events")
 	if err != nil {
 		return 0, fmt.Errorf("%s: listing the events export: %w", db, err)
+	}
+	if err := ctx.Err(); err != nil {
+		return 0, fmt.Errorf("%s: events: the paged read stopped after %d rows: %w", db, 0, err)
+	}
+	rows, err := readPage("", "", pageRows)
+	if err != nil {
+		return 0, fmt.Errorf("%s: reading the events page after %q: %w", db, "", err)
 	}
 	for _, path := range paths {
 		if err := ops.remove(path); err != nil {
@@ -110,13 +119,6 @@ func (d *Daemon) exportEventsPagesWith(ctx context.Context, ops eventsExportOps,
 	written := 0
 	afterCreatedAt, afterID := "", ""
 	for {
-		if err := ctx.Err(); err != nil {
-			return written, fmt.Errorf("%s: events: the paged read stopped after %d rows: %w", db, written, err)
-		}
-		rows, err := readPage(afterCreatedAt, afterID, pageRows)
-		if err != nil {
-			return written, fmt.Errorf("%s: reading the events page after %q: %w", db, afterID, err)
-		}
 		if len(rows) > 0 {
 			createdAt, id, err := eventsPageKeyset(rows[len(rows)-1])
 			if err != nil {
@@ -136,6 +138,13 @@ func (d *Daemon) exportEventsPagesWith(ctx context.Context, ops eventsExportOps,
 		}
 		if len(rows) < pageRows {
 			return written, nil
+		}
+		if err := ctx.Err(); err != nil {
+			return written, fmt.Errorf("%s: events: the paged read stopped after %d rows: %w", db, written, err)
+		}
+		rows, err = readPage(afterCreatedAt, afterID, pageRows)
+		if err != nil {
+			return written, fmt.Errorf("%s: reading the events page after %q: %w", db, afterID, err)
 		}
 	}
 }
