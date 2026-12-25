@@ -33,7 +33,7 @@ func TestTrimSubmissionRecordsKeepsTheNewerHalfByteForByte(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), SubmissionsSeenFile)
 	for _, bead := range []string{"gt-a", "gt-b", "gt-c"} {
-		if err := battery.Append(path, SubmissionRecord{Bead: bead, Head: "h", Subjects: []string{"fix: " + bead}}); err != nil {
+		if err := battery.Append(path, SubmissionRecord{Bead: bead, Head: "h", Branch: "polecat/" + bead}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -100,7 +100,7 @@ func TestTrimSubmissionRecordsCopiesALineOverTheScannerLimit(t *testing.T) {
 	if err := battery.Append(path, SubmissionRecord{Bead: "gt-short", Head: "h"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := battery.Append(path, SubmissionRecord{Bead: "gt-long", Head: "h", Numstat: strings.Repeat("x", 70<<10)}); err != nil {
+	if err := battery.Append(path, SubmissionRecord{Bead: "gt-long", Head: "h", Branch: strings.Repeat("x", 70<<10)}); err != nil {
 		t.Fatal(err)
 	}
 	before, err := os.ReadFile(path)

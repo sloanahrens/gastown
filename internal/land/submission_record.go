@@ -10,27 +10,22 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/constants"
-	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/jev/battery"
 	"github.com/steveyegge/gastown/internal/lock"
 )
 
 const (
-	// submissionSubjectLimit caps the commit subjects a record holds.
-	submissionSubjectLimit = 20
-	// submissionNumstatLimit caps the numstat lines a record holds.
-	submissionNumstatLimit = 80
 	// submissionLogBound is the first-sight log's size past which an append trims it.
 	submissionLogBound = 8 << 20
 )
 
 // SubmissionRecord is the first-sight record of one submission: what was
-// submitted, and the commits the landing worker read from its clone at that
-// moment, kept because the branch is pruned at landing.
+// submitted and when the landing worker first saw it. It holds no commit text.
+// A line written before the commit fields were dropped still decodes, and its
+// subjects and stat are ignored.
 type SubmissionRecord struct {
 	// SeenAt is when the landing worker first saw the submission.
 	SeenAt time.Time `json:"seen_at"`
@@ -42,12 +37,6 @@ type SubmissionRecord struct {
 	// Submitted is the READY TO LAND block's time, zero when the block has
 	// none.
 	Submitted time.Time `json:"submitted,omitzero"`
-	// Subjects are the commit subjects on target..head, newest first, at
-	// most submissionSubjectLimit. Empty when the clone could not read them.
-	Subjects []string `json:"subjects,omitempty"`
-	// Numstat is `git diff --numstat` for target..head, at most
-	// submissionNumstatLimit lines. Written only with Subjects.
-	Numstat string `json:"numstat,omitempty"`
 }
 
 // SubmissionsSeenFile is the name of the first-sight log under the town's jev
@@ -180,37 +169,14 @@ func SubmissionKey(bead, head string) string {
 	return bead + " " + head
 }
 
-// SubmissionGit reads a submission's commits from the rig's clone.
-// *git.Git is the production one.
-type SubmissionGit interface {
-	CommitMessages(base, head string) ([]git.CommitMessage, error)
-	DiffNumstat(base, head string) (string, error)
-	// FetchBranch brings a branch's objects into the clone, bounded by git's
-	// remote-query timeout, so a first-sight read can see a head the clone
-	// lacks (gt-d87ubg).
-	FetchBranch(remote, branch string) error
-}
-
-var _ SubmissionGit = (*git.Git)(nil)
-
 // SubmissionRecorder writes a submission's first-sight record the first time the
-// landing worker sees it. It is not safe for concurrent use: one goroutine calls
-// it.
+// landing worker sees it. The record is the work's own fields, so the recorder
+// reads no git. It is not safe for concurrent use: one goroutine calls it.
 type SubmissionRecorder struct {
 	// Path is the first-sight log, SubmissionsSeenPath in production.
 	Path string
-	// Git reads the commits, from the rig's clone the landing worker lands
-	// through: a polecat's branch is in it from the moment the polecat pushes.
-	Git SubmissionGit
-	// Remote is the remote whose target branch the commits are read against,
-	// the ref the landing merges onto. Empty means origin.
-	Remote string
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
-	// Warn reports a clone read that failed, so a record written without its
-	// commits is visible in the daemon log, and a trim that failed. Nil drops
-	// the report.
-	Warn func(format string, args ...any)
 	// trim drops the older half of the log's records. Nil means
 	// TrimSubmissionRecords.
 	trim func(path string) (int, error)
@@ -224,11 +190,9 @@ type SubmissionRecorder struct {
 
 // Record writes w's first-sight record unless one already exists for its bead
 // and head, and reports whether it wrote one. The keys already written are read
-// from the log once, so a recorded submission reads no commits. A failed read
-// fetches the work's branch once, because a submission can land in the pass
-// that first sees it, before the landing's own fetch (gt-d87ubg); a record
-// without commits stays the fallback when the fetch or the second read fails,
-// its warning naming the step that failed (gt-mttq2m).
+// from the log once. A failed read or append returns its error and writes
+// nothing, so the next pass tries it again. A failed trim returns its error
+// with wrote true, because the record is on file by then.
 func (r *SubmissionRecorder) Record(w Work) (bool, error) {
 	if !r.loaded {
 		recs, err := ReadSubmissionRecords(r.Path)
@@ -255,40 +219,13 @@ func (r *SubmissionRecorder) Record(w Work) (bool, error) {
 		Target:    w.Target,
 		Submitted: w.Submitted,
 	}
-	base := r.remote() + "/" + w.Target
-	msgs, err := r.Git.CommitMessages(base, w.Head)
-	if err != nil && fetchableBranch(w.Branch) {
-		// The submission can land in the pass that first sees it, before the
-		// landing's own fetch, so fetch the work's branch once and read
-		// again. The error the warning reports names the step that failed, so
-		// the daemon log says which one lost the commits (gt-mttq2m).
-		if ferr := r.Git.FetchBranch(r.remote(), w.Branch); ferr != nil {
-			err = fmt.Errorf("the fetch of %s failed: %w", w.Branch, ferr)
-		} else if msgs, err = r.Git.CommitMessages(base, w.Head); err != nil {
-			err = fmt.Errorf("the commits still cannot be read after the fetch: %w", err)
-		}
-	}
-	if err != nil {
-		r.warnf("%s: first-sight record written without commits, they could not be read: %v", w.BeadID, err)
-	} else if subjects := commitSubjects(msgs); len(subjects) > 0 {
-		out, err := r.Git.DiffNumstat(base, w.Head)
-		if err != nil {
-			// A record holds subjects with their stat or neither.
-			r.warnf("%s: first-sight record written without commits, the stat could not be read: %v", w.BeadID, err)
-		} else {
-			rec.Subjects = subjects
-			rec.Numstat = firstLines(out, submissionNumstatLimit)
-		}
-	}
 	if err := battery.Append(r.Path, rec); err != nil {
 		return false, fmt.Errorf("appending to %s: %w", r.Path, err)
 	}
 	r.keys[key] = true
-	// The record is on file, so a failed trim is a warning like the other
-	// reads this function can lose, never Record's error: the caller would
-	// read that error as a submission it could not record.
+	// The record is on file, so wrote is true even when the trim fails.
 	if err := r.trimOverBound(); err != nil {
-		r.warnf("%s: first-sight record written, the log could not be trimmed: %v", w.BeadID, err)
+		return true, err
 	}
 	return true, nil
 }
@@ -318,65 +255,9 @@ func (r *SubmissionRecorder) trimOverBound() error {
 	return nil
 }
 
-// fetchableBranch reports whether branch can be handed to git fetch as a plain
-// branch name rather than read as a refspec or an option. The branch is
-// agent-written in the bead's READY TO LAND note, and a colon is a refspec
-// destination that writes a ref in the landing clone while a leading dash is
-// an option (gt-d87ubg).
-func fetchableBranch(branch string) bool {
-	if branch == "" || branch == "@" || strings.HasPrefix(branch, "-") ||
-		strings.HasPrefix(branch, "/") || strings.HasSuffix(branch, "/") ||
-		strings.HasSuffix(branch, ".") || strings.Contains(branch, "..") ||
-		strings.Contains(branch, "//") || strings.Contains(branch, "@{") {
-		return false
-	}
-	for _, r := range branch {
-		if r <= ' ' || r == 0x7f || strings.ContainsRune(`~^:?*[\`, r) {
-			return false
-		}
-	}
-	return true
-}
-
-func (r *SubmissionRecorder) remote() string {
-	if r.Remote == "" {
-		return "origin"
-	}
-	return r.Remote
-}
-
-func (r *SubmissionRecorder) warnf(format string, args ...any) {
-	if r.Warn != nil {
-		r.Warn(format, args...)
-	}
-}
-
 func (r *SubmissionRecorder) now() time.Time {
 	if r.Now == nil {
 		return time.Now()
 	}
 	return r.Now()
-}
-
-// commitSubjects returns the first line of each message, newest first, at most
-// submissionSubjectLimit. Nil when there are none.
-func commitSubjects(msgs []git.CommitMessage) []string {
-	var out []string
-	for _, m := range msgs {
-		if len(out) == submissionSubjectLimit {
-			break
-		}
-		subject, _, _ := strings.Cut(strings.TrimSpace(m.Message), "\n")
-		out = append(out, strings.TrimSpace(subject))
-	}
-	return out
-}
-
-// firstLines keeps at most n lines of s, with no trailing newline.
-func firstLines(s string, n int) string {
-	lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
-	if len(lines) > n {
-		lines = lines[:n]
-	}
-	return strings.Join(lines, "\n")
 }
