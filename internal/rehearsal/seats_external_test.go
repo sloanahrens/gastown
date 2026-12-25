@@ -12,8 +12,8 @@ import (
 
 // TestRehearsalStrandedReadsListItemJSON encodes cmd.PolecatListItem, the type
 // `gt polecat list --json` writes, so a renamed or retagged field fails here.
-// It lives in the external test package so internal/cmd can import
-// internal/seatcheck, which imports this package, without a test import cycle.
+// It lives in the external test package to pin the exported JSON type, not this
+// package's internals.
 func TestRehearsalStrandedReadsListItemJSON(t *testing.T) {
 	t.Parallel()
 	listing, err := json.Marshal([]cmd.PolecatListItem{

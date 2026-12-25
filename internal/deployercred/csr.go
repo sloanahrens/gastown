@@ -27,7 +27,8 @@ const (
 	// allowlisted namespace, and nothing that grants permission.
 	IdentityApply Identity = "gt-deployer-apply"
 	// IdentityPolicy is the break-glass policy writer, issued per use because
-	// its role can bind cluster-admin to itself (gt-924m6x).
+	// it can write RBAC and admission policy, though its escalate and bind name
+	// only the gt roles (gt-924m6x).
 	IdentityPolicy Identity = "gt-deployer-policy"
 	// IdentityOps is the routine reader: exec, log and container reads in the
 	// daemon and forgejo namespaces, bound by its own Role. Not a writer (gt-rousx7).

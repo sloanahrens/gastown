@@ -316,8 +316,8 @@ one proof roll through the Job:
    `internal/daemon/update_job.go` lists by) through steps 3 and 4. If anything
    is wrong, the overseer sets it false again, which stops further launches.
 3. Watch it through the swap, `kubectl -n gt logs -f job/gt-update-<sha12>`,
-   through the rollout of both the `daemon` and `dashboard` Deployments, and
-   through the checks the run reports at its end.
+   through the rollout of the `trackerd`, `bd-gateway`, `daemon` and `dashboard`
+   Deployments, and through the checks the run reports at its end.
 4. Confirm the daemon came back at the new pair: `gt version` in the daemon pod
    reports the new build, and the dashboard runs the same image.
 5. Leave `patrols.update.enabled` true: the daemon picks the change up at its
