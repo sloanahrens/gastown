@@ -137,11 +137,12 @@ func TestPrefixMatchingDisabled(t *testing.T) {
 	if cobra.EnablePrefixMatching {
 		t.Fatal("cobra.EnablePrefixMatching is on")
 	}
-	// "stat" is a declared alias of status, so it still resolves; these are
-	// bare abbreviations. Find writes nothing on a word that matches no
-	// command, so this is safe beside the parallel walkers.
+	// Find runs on a tree built here, not on rootCmd: Find records the name
+	// each command was called as, a write the parallel walkers must not share.
+	root := &cobra.Command{Use: "gt"}
+	root.AddCommand(&cobra.Command{Use: "status"}, &cobra.Command{Use: "witness"})
 	for _, args := range [][]string{{"statu"}, {"witn"}} {
-		c, _, err := rootCmd.Find(args)
+		c, _, err := root.Find(args)
 		if err == nil {
 			t.Errorf("gt %s resolved to %q; an abbreviation must not resolve", strings.Join(args, " "), c.CommandPath())
 		}

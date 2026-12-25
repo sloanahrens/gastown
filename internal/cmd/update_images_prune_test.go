@@ -397,15 +397,12 @@ func TestUpdateImagesPruneSendsOnlyReads(t *testing.T) {
 
 	// Resolve the command the user types, not a detached one built for the test,
 	// so inherited flags exist on the chain.
-	prune, rest, err := rootCmd.Traverse([]string{"update", "images", "prune"})
-	if err != nil {
-		t.Fatalf("rootCmd.Traverse(update images prune): %v", err)
-	}
-	if len(rest) != 0 {
-		t.Fatalf("rootCmd.Traverse(update images prune) left %v unresolved", rest)
+	prune := lookupCommand(rootCmd, []string{"update", "images", "prune"})
+	if prune == nil {
+		t.Fatal("gt update images prune does not resolve to a command")
 	}
 	if prune.Name() != "prune" {
-		t.Fatalf("rootCmd.Traverse(update images prune) reached %q, want prune", prune.Name())
+		t.Fatalf("gt update images prune resolved to %q, want prune", prune.Name())
 	}
 
 	// One row per forbidden name: no command from prune up to the root shows a
