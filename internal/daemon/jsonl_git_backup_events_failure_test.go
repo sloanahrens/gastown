@@ -668,9 +668,10 @@ func TestPublishEventShardsReportsAFailedWrite(t *testing.T) {
 }
 
 // TestEventsResumePoint: a matching in-progress state resumes at the last line
-// of the last shard; a mismatch, a completed state and a state or shard it
-// cannot read or parse are refused with a reason beginning with its constant
-// (gt-jrc15s).
+// of the last shard; a mismatch, a completed state, a boundary that disagrees
+// with the last line and a state or shard it cannot read or parse are refused
+// with a reason beginning with its constant, and a boundary refusal names both
+// values (gt-jrc15s).
 func TestEventsResumePoint(t *testing.T) {
 	t.Parallel()
 	at, start := "2026-10-31 10:00:02", "2026-10-31 10:00:00"
@@ -684,6 +685,8 @@ func TestEventsResumePoint(t *testing.T) {
 		{"matching", 2, "", true, ""},
 		{"row count mismatch", 3, "", false, eventsResumeRefusedMismatch},
 		{"completed state", 2, "completed", false, eventsResumeRefusedCompletedExport},
+		{"created_at differs from the state's", 2, "other-stamp", false, eventsResumeRefusedBoundaryDisagrees},
+		{"id set lacks the last line's id", 2, "other-ids", false, eventsResumeRefusedBoundaryDisagrees},
 		{"shard is a directory", 2, "dir", false, eventsResumeRefusedMismatch},
 		{"state missing", 2, "no-state", false, eventsResumeRefusedUnreadableState},
 		{"state unreadable", 2, "bad-state", false, eventsResumeRefusedUnreadableState},
@@ -708,10 +711,14 @@ func TestEventsResumePoint(t *testing.T) {
 			} else if tc.mode != "no-state" {
 				state := eventsExportState{Version: eventsExportStateVersion, Rows: tc.rows, FullStartedAt: eventsFailureNow}
 				if tc.rows > 0 {
-					state.LastCreatedAt = at
+					state.LastCreatedAt, state.BoundaryIDs = at, []string{"e2"}
 				}
 				if tc.mode == "completed" {
 					state.FullExportedAt = eventsFailureNow
+				} else if tc.mode == "other-stamp" {
+					state.LastCreatedAt = start
+				} else if tc.mode == "other-ids" {
+					state.BoundaryIDs = []string{"e1"}
 				}
 				if err := writeEventsExportState(dir, state); err != nil {
 					t.Fatal(err)
@@ -720,6 +727,13 @@ func TestEventsResumePoint(t *testing.T) {
 			st, createdAt, id, ok, reason := eventsResumePoint(dir)
 			if ok != tc.ok || (ok && (st == nil || createdAt != at || id != "e2")) || (!ok && (st != nil || reason == "" || !strings.HasPrefix(reason, tc.want))) {
 				t.Errorf("resume = (%+v, %q, %q, %t, %q), want ok=%t with reason starting %q", st, createdAt, id, ok, reason, tc.ok, tc.want)
+			}
+			// A boundary refusal names the last line's value and the state's.
+			named := map[string][]string{"other-stamp": {at, start}, "other-ids": {"e2", "e1"}}[tc.mode]
+			for _, name := range named {
+				if !strings.Contains(reason, name) {
+					t.Errorf("reason = %q, want it to name %q", reason, name)
+				}
 			}
 		})
 	}

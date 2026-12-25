@@ -1262,6 +1262,12 @@ func TestEventsDiscardedCheckpointStartsFreshAndLogs(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, eventsResumeRefusedUnreadableLastLine},
+		{"boundary disagrees with the last line", func(t *testing.T, dir string) {
+			writeEventsShard(t, dir, "events.jsonl", eventsLine(id, at))
+			if err := writeEventsExportState(dir, eventsExportState{Version: eventsExportStateVersion, LastCreatedAt: "2026-10-31 10:00:01", BoundaryIDs: []string{id}, Rows: 1, FullStartedAt: now}); err != nil {
+				t.Fatal(err)
+			}
+		}, eventsResumeRefusedBoundaryDisagrees},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
