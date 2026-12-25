@@ -208,7 +208,8 @@ type SubmissionRecorder struct {
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
 	// Warn reports a clone read that failed, so a record written without its
-	// commits is visible in the daemon log. Nil drops the report.
+	// commits is visible in the daemon log, and a trim that failed. Nil drops
+	// the report.
 	Warn func(format string, args ...any)
 	// trim drops the older half of the log's records. Nil means
 	// TrimSubmissionRecords.
@@ -283,9 +284,11 @@ func (r *SubmissionRecorder) Record(w Work) (bool, error) {
 		return false, fmt.Errorf("appending to %s: %w", r.Path, err)
 	}
 	r.keys[key] = true
-	// The record is on file, so a failed trim returns wrote true.
+	// The record is on file, so a failed trim is a warning like the other
+	// reads this function can lose, never Record's error: the caller would
+	// read that error as a submission it could not record.
 	if err := r.trimOverBound(); err != nil {
-		return true, err
+		r.warnf("%s: first-sight record written, the log could not be trimmed: %v", w.BeadID, err)
 	}
 	return true, nil
 }

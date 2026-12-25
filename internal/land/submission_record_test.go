@@ -604,16 +604,20 @@ func TestSubmissionRecorderDoesNotTrimALogUnderTheBound(t *testing.T) {
 	}
 }
 
-func TestSubmissionRecorderReportsAFailedTrimWithTheRecordOnFile(t *testing.T) {
+func TestSubmissionRecorderWarnsOfAFailedTrimWithTheRecordOnFile(t *testing.T) {
 	t.Parallel()
 	rec, path := newRecorder(t, &fakeSubmissionGit{})
 	rec.bound = 1
-	errFull := errors.New("disk full")
-	rec.trim = func(string) (int, error) { return 0, errFull }
+	rec.trim = func(string) (int, error) { return 0, errors.New("disk full") }
+	var warned []string
+	rec.Warn = func(format string, args ...any) { warned = append(warned, fmt.Sprintf(format, args...)) }
 
 	wrote, err := rec.Record(recordWork("gt-a", "h1"))
-	if !wrote || !errors.Is(err, errFull) {
-		t.Fatalf("Record = %v, %v; want wrote with the trim's error", wrote, err)
+	if !wrote || err != nil {
+		t.Fatalf("Record = %v, %v; want the record written and no error: a failed trim is not a failed record", wrote, err)
+	}
+	if len(warned) != 1 || !strings.Contains(warned[0], "gt-a") || !strings.Contains(warned[0], "disk full") {
+		t.Errorf("warnings = %q, want one naming the bead and the trim's error", warned)
 	}
 	if recs := readRecords(t, path); len(recs) == 0 || recs[len(recs)-1].Bead != "gt-a" {
 		t.Errorf("the gt-a submission is not on file: %+v", recs)
