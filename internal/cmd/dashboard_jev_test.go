@@ -359,7 +359,7 @@ func TestDashboardJevScorecardMarksDisabledPatrols(t *testing.T) {
 	town := t.TempDir()
 	scored := time.Date(2026, 11, 6, 7, 0, 0, 0, time.UTC)
 	writeJevCache(t, town, scorecard.CacheDoc{ScoredAt: scored, Since: "7d", Batteries: []scorecard.BatteryBlock{
-		{Name: "conflict", ScoredAt: scored, Report: &scorecard.Report{Battery: "conflict", Items: 1}},
+		{Name: "progress", ScoredAt: scored, Report: &scorecard.Report{Battery: "progress", Items: 1}},
 	}})
 	writeJevPatrolConfig(t, town, `{"patrols":{"jev_progress":{"enabled":true}}}`)
 
@@ -386,7 +386,7 @@ func TestDashboardJevScorecardNoPatrolConfigIsAllOff(t *testing.T) {
 	town := t.TempDir()
 	scored := time.Date(2026, 11, 6, 7, 0, 0, 0, time.UTC)
 	writeJevCache(t, town, scorecard.CacheDoc{ScoredAt: scored, Since: "7d", Batteries: []scorecard.BatteryBlock{
-		{Name: "conflict", ScoredAt: scored, Report: &scorecard.Report{Battery: "conflict", Items: 1}},
+		{Name: "progress", ScoredAt: scored, Report: &scorecard.Report{Battery: "progress", Items: 1}},
 	}})
 
 	sc := dashboardJevScorecard(town)()
@@ -409,7 +409,7 @@ func TestDashboardJevScorecardConfigUnreadable(t *testing.T) {
 	town := t.TempDir()
 	scored := time.Date(2026, 11, 6, 7, 0, 0, 0, time.UTC)
 	writeJevCache(t, town, scorecard.CacheDoc{ScoredAt: scored, Since: "7d", Batteries: []scorecard.BatteryBlock{
-		{Name: "conflict", ScoredAt: scored, Report: &scorecard.Report{Battery: "conflict", Items: 1}},
+		{Name: "progress", ScoredAt: scored, Report: &scorecard.Report{Battery: "progress", Items: 1}},
 	}})
 	writeJevPatrolConfig(t, town, "{")
 

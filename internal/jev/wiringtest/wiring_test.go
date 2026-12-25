@@ -10,7 +10,6 @@ import (
 
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/jev"
-	"github.com/steveyegge/gastown/internal/jev/conflict"
 	"github.com/steveyegge/gastown/internal/jev/progress"
 	"github.com/steveyegge/gastown/internal/jev/submission"
 )
@@ -64,13 +63,6 @@ func TestShadowScrubWiredInEveryBattery(t *testing.T) {
 		name string
 		open open
 	}{
-		{"conflict", func(town string, check bool) (any, error) {
-			p, err := conflict.Open(town, conflict.Settings{USDPerBillionTokens: 3, ScrubCheck: check}, nil)
-			if err != nil {
-				return nil, err
-			}
-			return p.Asker, nil
-		}},
 		{"progress", func(town string, check bool) (any, error) {
 			p, err := progress.Open(town, new(progress.Queue), progress.Settings{USDPerBillionTokens: 3, ScrubCheck: check}, nil)
 			if err != nil {

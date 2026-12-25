@@ -145,11 +145,22 @@ func TestScorecardOpenUnknownBatteryListsRegistered(t *testing.T) {
 	if err == nil {
 		t.Fatal("Open of an unknown battery succeeded")
 	}
-	if !strings.Contains(err.Error(), "registered batteries: conflict, progress, submission") {
+	if !strings.Contains(err.Error(), "registered batteries: progress, submission") {
 		t.Errorf("error %q does not list the registered batteries", err)
 	}
 	if strings.Contains(err.Error(), FixtureBattery) {
 		t.Errorf("error %q lists the test-only %q battery", err, FixtureBattery)
+	}
+}
+
+// The conflict battery is deleted (gt-304n58): no adapter registers it, so
+// neither a refresh nor the unknown-battery error lists it.
+func TestConflictNotRegistered(t *testing.T) {
+	t.Parallel()
+	for _, name := range Registered() {
+		if name == "conflict" {
+			t.Fatalf("Registered() lists the deleted conflict battery: %v", Registered())
+		}
 	}
 }
 
