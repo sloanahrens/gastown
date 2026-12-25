@@ -1388,11 +1388,19 @@ func landingOMBudget(cfg *LandingWorkerConfig) time.Duration {
 
 // landingSlowAlarm is the rig's slow-landing alarm: evidence beside the
 // landing's gate logs, a low-severity escalation per slow stage (gt-lcu5p).
+// A ci stage waiting for a runner is recorded in the daemon's queued-landings
+// record until it drains (gt-t3vomm).
 func (d *Daemon) landingSlowAlarm(rigName string, cfg *LandingWorkerConfig) *land.SlowAlarm {
 	return &land.SlowAlarm{
 		After: landingWorkerDuration(cfg.AlarmAfterStr, land.DefaultSlowAfter),
 		Escalate: func(beadID, stage, message string) {
 			_ = d.escalateAlertSeverity("low", "landing-slow:"+beadID+":"+stage, "landing_worker", message)
+		},
+		Queued: func(beadID, runner string, since time.Time) {
+			d.landingQueued.add(beadID, runner, since)
+		},
+		Unqueued: func(beadID string) {
+			d.landingQueued.remove(beadID)
 		},
 		EvidenceDir: func(ctx context.Context, dir string) string {
 			return landingLogDir(ctx, d.landingLogRoot(rigName), dir)

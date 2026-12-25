@@ -147,3 +147,26 @@ func TestAttentionCollectorsLandingQueuedOwns(t *testing.T) {
 		})
 	}
 }
+
+// TestLandingQueuedAlarmFillsRecord: the slow-landing alarm's Queued hook adds
+// the bead to the daemon's record and its Unqueued hook removes it
+// (gt-t3vomm).
+func TestLandingQueuedAlarmFillsRecord(t *testing.T) {
+	t.Parallel()
+	d := &Daemon{}
+	alarm := d.landingSlowAlarm("gastown", &LandingWorkerConfig{})
+	if alarm.Queued == nil || alarm.Unqueued == nil {
+		t.Fatal("landingSlowAlarm left Queued or Unqueued nil")
+	}
+	since := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	alarm.Queued("gt-a", "ci-aux", since)
+	want := "1 landings past alarm_after waiting for the ci-aux runner, longest 2m: gt-a"
+	items := d.landingQueued.items(since.Add(2 * time.Minute))
+	if len(items) != 1 || items[0].Key != "landing-queued:ci-aux" || items[0].Summary != want {
+		t.Fatalf("after Queued, items = %+v, want one landing-queued:ci-aux item with summary %q", items, want)
+	}
+	alarm.Unqueued("gt-a")
+	if left := d.landingQueued.items(since.Add(2 * time.Minute)); len(left) != 0 {
+		t.Errorf("after Unqueued, items = %+v, want none", left)
+	}
+}
