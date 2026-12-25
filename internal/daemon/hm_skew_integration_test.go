@@ -132,6 +132,10 @@ func hmSkewRealDaemon(t *testing.T, town string, installed *string) (*Daemon, *n
 		writeHMPins(t, checkout, *installed)
 		return checkout, nil
 	}
+	// The refresh-bead list answers empty, so no check runs a real bd.
+	d.imagePinsBeadRunner = func(context.Context, string, []string, []string) ([]byte, []byte, error) {
+		return []byte("[]"), nil, nil
+	}
 	return d, rec, &logs
 }
 

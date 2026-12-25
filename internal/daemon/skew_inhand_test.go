@@ -36,6 +36,11 @@ func skewPinnedDaemon(t *testing.T, place func(t *testing.T, path string), ensur
 	d.imagePinsEnsureFn = func(context.Context, string, string, string) (string, error) {
 		return checkout, nil
 	}
+	// The refresh-bead list answers empty, so a pin at the installed commit
+	// never runs a real bd.
+	d.imagePinsBeadRunner = func(context.Context, string, []string, []string) ([]byte, []byte, error) {
+		return []byte("[]"), nil, nil
+	}
 	return d
 }
 
