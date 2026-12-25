@@ -3,12 +3,14 @@ package daemon
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"testing"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/session"
 )
 
@@ -106,6 +108,36 @@ func TestSeatCommentRefreshLogsEachDelivery(t *testing.T) {
 		"seat_comments: gastown-toast: bead gt-work: TASK.md refreshed for the comment at 2026-01-02T05:04:00Z\n"
 	if got := logs.String(); got != want {
 		t.Errorf("daemon log = %q; want one line per delivery and the refresh error on the retry line:\n%q", got, want)
+	}
+}
+
+// A comment on a closed bead logs one line and records the comment as handled;
+// a newer comment is judged again (gt-9xaaa5).
+func TestSeatCommentRefreshClosedBeadStopsRetrying(t *testing.T) {
+	t.Parallel()
+	reader := &seatCommentReader{comments: []beads.Comment{{ID: "c1", Author: "overseer", CreatedAt: "2026-01-02T04:04:00Z"}}}
+	town := t.TempDir()
+	if err := session.WriteSandboxRecord(town, session.SandboxRecord{Session: "gastown-toast", Rig: "gastown", Polecat: "toast", WorkBead: "gt-work", CreatedAt: time.Date(2026, 1, 2, 3, 4, 0, 0, time.UTC)}); err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	calls := 0
+	d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(&logs, "", 0), openWorkBeads: func([]string, time.Duration) workBeadReader { return reader }}
+	d.escalationCloseRefresh = func(string, string, string) (session.SandboxTaskRefreshResult, error) {
+		calls++
+		return session.SandboxTaskRefreshNothing, fmt.Errorf("refresh: %w", polecat.ErrIssueTerminal)
+	}
+	for i := 0; i < 3; i++ {
+		d.refreshSeatComments()
+	}
+	const closed = "seat_comments: gastown-toast: bead gt-work is closed, TASK.md not refreshed\n"
+	if calls != 1 || logs.String() != closed {
+		t.Fatalf("after three ticks: %d refreshes, log %q; want 1 and %q", calls, logs.String(), closed)
+	}
+	reader.comments = append(reader.comments, beads.Comment{ID: "c2", Author: "overseer", CreatedAt: "2026-01-02T05:04:00Z"})
+	d.refreshSeatComments()
+	if calls != 2 || logs.String() != closed+closed {
+		t.Errorf("after a newer comment: %d refreshes, log %q; want 2 and the closed line twice", calls, logs.String())
 	}
 }
 

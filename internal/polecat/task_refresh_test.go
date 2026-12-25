@@ -40,22 +40,22 @@ func TestRefreshTaskHandsHookTheCurrentTaskText(t *testing.T) {
 		t.Fatalf("RefreshTask = (%v, %v), calls %v; want BoxesChanged, the hook error, and %v", got, err, calls, want)
 	}
 }
-func refuseTaskCase(t *testing.T, name string, id string, client beads.Client, invalid bool) {
+func refuseTaskCase(t *testing.T, name string, id string, client beads.Client, invalid, terminal bool) {
 	var calls [][3]string
 	m, _ := refreshManager(t, client, refreshHook(session.SandboxTaskRefreshWritten, nil, &calls))
 	got, err := m.RefreshTask(t.Context(), "Toast", id)
-	if err == nil || errors.Is(err, ErrIssueInvalid) != invalid || len(calls) != 0 {
-		t.Errorf("%s: RefreshTask = (%v, %v), %d hook calls; want error ErrIssueInvalid=%v and no call", name, got, err, len(calls), invalid)
+	if err == nil || errors.Is(err, ErrIssueInvalid) != invalid || errors.Is(err, ErrIssueTerminal) != terminal || len(calls) != 0 {
+		t.Errorf("%s: RefreshTask = (%v, %v), %d hook calls; want ErrIssueInvalid=%v, ErrIssueTerminal=%v, and no call", name, got, err, len(calls), invalid, terminal)
 	}
 }
 func TestRefreshTaskRefusesUnusableBead(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()
 	issue := slungBead(t, db, spawnBead())
-	refuseTaskCase(t, "unreadable bead", issue.ID, &steeringBeads{Client: db, failShowAt: 1, showErr: errors.New("dolt is unavailable")}, true)
-	refuseTaskCase(t, "comments read fails", issue.ID, &steeringBeads{Client: db, commentsErr: errors.New("dolt is unavailable")}, false)
+	refuseTaskCase(t, "unreadable bead", issue.ID, &steeringBeads{Client: db, failShowAt: 1, showErr: errors.New("dolt is unavailable")}, true, false)
+	refuseTaskCase(t, "comments read fails", issue.ID, &steeringBeads{Client: db, commentsErr: errors.New("dolt is unavailable")}, false, false)
 	db.Seed(beads.Issue{ID: issue.ID, Status: string(beads.StatusClosed)})
-	refuseTaskCase(t, "terminal bead", issue.ID, db, true)
+	refuseTaskCase(t, "terminal bead", issue.ID, db, true, true)
 }
 func TestRefreshTaskNilHookWritesNothing(t *testing.T) {
 	t.Parallel()

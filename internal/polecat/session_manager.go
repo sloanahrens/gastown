@@ -57,6 +57,8 @@ var (
 	ErrSessionRunning  = errors.New("session already running")
 	ErrSessionNotFound = errors.New("session not found")
 	ErrIssueInvalid    = errors.New("issue not found or tombstoned")
+	// ErrIssueTerminal is ErrIssueInvalid for a terminal bead: it renders no task file, so a refresh retry cannot succeed (gt-9xaaa5).
+	ErrIssueTerminal = fmt.Errorf("%w", ErrIssueInvalid)
 
 	// ErrSandboxNotRemoved is what Stop wraps when the session is already
 	// stopped but its sandbox could not be removed, or its registry record could
@@ -2032,7 +2034,7 @@ func (m *SessionManager) validateIssue(issueID, workDir string) (*beads.Issue, e
 		return nil, fmt.Errorf("%w: %s", ErrIssueInvalid, issueID)
 	}
 	if beads.IssueStatus(issue.Status).IsTerminal() {
-		return nil, fmt.Errorf("%w: %s has terminal status %s", ErrIssueInvalid, issueID, issue.Status)
+		return nil, fmt.Errorf("%w: %s has terminal status %s", ErrIssueTerminal, issueID, issue.Status)
 	}
 	return issue, nil
 }

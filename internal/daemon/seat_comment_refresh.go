@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/promptstamp"
 	"github.com/steveyegge/gastown/internal/session"
 )
@@ -74,6 +75,12 @@ func (d *Daemon) refreshSeatComment(rec session.SandboxRecord) error {
 		}
 		if !newest.IsZero() {
 			res, err := d.escalationCloseRefresh(rec.Rig, rec.Polecat, rec.WorkBead)
+			if errors.Is(err, polecat.ErrIssueTerminal) {
+				// A closed bead renders no task file, so this comment is final and a retry cannot succeed (gt-9xaaa5).
+				d.seatCommentAt[rec.Session] = newest
+				d.logger.Printf("seat_comments: %s: bead %s is closed, TASK.md not refreshed", rec.Session, rec.WorkBead)
+				return nil
+			}
 			if err != nil {
 				return fmt.Errorf("TASK.md refresh failed: %w", err)
 			}
