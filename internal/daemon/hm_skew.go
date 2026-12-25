@@ -74,9 +74,9 @@ type hmSkewMonitor struct {
 	// process left open. raised lives only in memory, so a fresh daemon clears
 	// once on its first clean reading and never after.
 	settled bool
-	// lastReadErr and lastUnderThreshold are the error and lag line last logged;
-	// only the monitor writes the latter, so it needs no lock.
-	lastReadErr, lastUnderThreshold string
+	// lastReadErr, lastUnderThreshold and lastInHand are the error, lag and in-hand
+	// line last logged; only the monitor writes the last two, so they need no lock.
+	lastReadErr, lastUnderThreshold, lastInHand string
 }
 
 // startHMSkewMonitor starts the check, once per daemon, from the landing worker

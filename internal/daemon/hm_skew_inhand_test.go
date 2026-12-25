@@ -22,20 +22,28 @@ func hmSkewInHandDaemon(t *testing.T, place func(*testing.T, string)) (*Daemon, 
 
 // TestHMSkewInHandLandedPin: a behind reading whose pin on main names a commit
 // other than the installed hm comes back not behind, and the line naming the
-// pinned short sha is logged once over two calls.
+// pinned short sha is logged once over two calls on one daemon. A second daemon
+// has its own latch, so one call on it logs the line again.
 func TestHMSkewInHandLandedPin(t *testing.T) {
 	t.Parallel()
-	d, logs := hmSkewInHandDaemon(t, writePinsFile(pinsReadFixture(pinsReadPinURL)))
 	r := hmSkewReading{installed: strings.Repeat("1", 40), remote: strings.Repeat("2", 40), behind: true}
+	short := pinsReadHMCommit[:8]
+	d, logs := hmSkewInHandDaemon(t, writePinsFile(pinsReadFixture(pinsReadPinURL)))
 	for i := 0; i < 2; i++ {
 		got := d.hmSkewInHand(r)
 		if got.behind || got.err != nil || got.installed != r.installed || got.remote != r.remote {
 			t.Fatalf("call %d: hmSkewInHand = %+v, want not behind, no error and the same shas", i+1, got)
 		}
 	}
-	short := pinsReadHMCommit[:8]
 	if n := strings.Count(logs.String(), short); n != 1 {
 		t.Errorf("the log names the pinned short sha %s %d times, want once:\n%s", short, n, logs.String())
+	}
+	d2, logs2 := hmSkewInHandDaemon(t, writePinsFile(pinsReadFixture(pinsReadPinURL)))
+	if got := d2.hmSkewInHand(r); got.behind || got.err != nil {
+		t.Fatalf("second daemon: hmSkewInHand = %+v, want not behind and no error", got)
+	}
+	if n := strings.Count(logs2.String(), short); n != 1 {
+		t.Errorf("second daemon logs the pinned short sha %s %d times, want once:\n%s", short, n, logs2.String())
 	}
 }
 

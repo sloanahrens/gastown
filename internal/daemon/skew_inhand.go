@@ -26,10 +26,6 @@ func (d *Daemon) skewInHand(ctx context.Context, tool, installed string) (string
 		tool, shortOMSHA(installed), shortOMSHA(pin)), nil
 }
 
-// hmSkewInHandLog latches the last hm in-hand line logged, so the line logs
-// once per change. It lives here because the monitor file is line-pinned.
-var hmSkewInHandLog logLatch
-
 // hmSkewInHand applies the landed-pin rule to one hm reading: a behind reading
 // whose pin on main names a different commit than the installed hm is in hand,
 // so it comes back not behind, and the line saying so is logged once per
@@ -47,9 +43,16 @@ func (d *Daemon) hmSkewInHand(r hmSkewReading) hmSkewReading {
 		return r
 	}
 	if line == "" {
+		// The pin is installed again, so a later in-hand line is a new change.
+		d.hmSkew.lastInHand = ""
 		return r
 	}
-	hmSkewInHandLog.logf(d.logger.Printf, "hm", "hm_skew: %s", line)
+	// The monitor reads the pin on every pass, so the same line would log on
+	// each one; lastInHand holds it until the line changes.
+	if line != d.hmSkew.lastInHand {
+		d.hmSkew.lastInHand = line
+		d.logger.Printf("hm_skew: %s", line)
+	}
 	r.behind = false
 	return r
 }
