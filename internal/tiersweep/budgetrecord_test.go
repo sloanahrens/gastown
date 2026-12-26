@@ -31,6 +31,31 @@ func TestBudgetDue(t *testing.T) {
 	}
 }
 
+func TestBudgetRecordDue(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		name string
+		rec  BudgetRecord
+		sha  string
+		want bool
+	}{
+		{"unreadable new sha 5h59m", BudgetRecord{At: now.Add(-5*time.Hour - 59*time.Minute), SHA: "old", Unreadable: "x"}, "new", false},
+		{"unreadable new sha 6h", BudgetRecord{At: now.Add(-6 * time.Hour), SHA: "old", Unreadable: "x"}, "new", true},
+		{"unreadable same sha 7h", BudgetRecord{At: now.Add(-7 * time.Hour), SHA: "old", Unreadable: "x"}, "old", false},
+		{"readable new sha 7h", BudgetRecord{At: now.Add(-7 * time.Hour), SHA: "old"}, "new", false},
+		{"unreadable new sha 24h", BudgetRecord{At: now.Add(-24 * time.Hour), SHA: "old", Unreadable: "x"}, "new", true},
+		{"readable same sha 24h", BudgetRecord{At: now.Add(-24 * time.Hour), SHA: "old"}, "old", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			if got := c.rec.Due(c.sha, now); got != c.want {
+				t.Errorf("Due(%q, %v) = %v, want %v for %+v", c.sha, now, got, c.want, c.rec)
+			}
+		})
+	}
+}
+
 func TestBudgetRecord(t *testing.T) {
 	t.Parallel()
 	t.Run("written record reads back equal", func(t *testing.T) {
