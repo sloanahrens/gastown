@@ -367,6 +367,7 @@ func (d *Daemon) runCloudCheckPatrol() {
 // Only a pass that exited 0 and wrote its status is recorded as a last run.
 func (d *Daemon) cloudCheckPass(s cloudCheckSeams, started time.Time) {
 	d.cloudCheckLedger(s)
+	d.cloudCheckRunnerStopped(s)
 
 	pc := d.patrol()
 	settings := cloudCheckSettings(pc)
@@ -507,6 +508,39 @@ func (d *Daemon) cloudCheckLedger(s cloudCheckSeams) {
 	}
 	if raiseErr := s.escalate(cloudCheckLedgerAlertKey, line); raiseErr != nil {
 		d.logger.Printf("cloud_check: escalating %s: %v", cloudCheckLedgerAlertKey, raiseErr)
+	}
+}
+
+// cloudCheckRunnerStoppedKind is the patrol finding kind (devops dv-j1gt0);
+// cloudCheckRunnerStoppedAlertKey is raised while the report holds that kind.
+const (
+	cloudCheckRunnerStoppedKind     = "runner_restart_stopped"
+	cloudCheckRunnerStoppedAlertKey = "cloud_check:runner_stopped"
+)
+
+// cloudCheckRunnerStopped raises cloud_check:runner_stopped while the patrol's
+// report holds a runner_restart_stopped finding, naming each one's project and
+// resource through findingKind; an unreadable source or report raises nothing.
+func (d *Daemon) cloudCheckRunnerStopped(s cloudCheckSeams) {
+	source, err := s.source()
+	if err != nil {
+		return
+	}
+	defer d.closeCloudSource(source)
+	rep, err := readCloudReportFrom(source)
+	if err != nil {
+		return
+	}
+	var named []string
+	for _, f := range rep.Findings {
+		if strings.TrimSpace(f.Kind) == cloudCheckRunnerStoppedKind {
+			named = append(named, findingKind(f.Project)+"/"+findingKind(f.Resource))
+		}
+	}
+	if len(named) > 0 {
+		if err := s.escalate(cloudCheckRunnerStoppedAlertKey, "cloud_check: the patrol stopped restarting a runner: "+strings.Join(named, "; ")); err != nil {
+			d.logger.Printf("cloud_check: escalating %s: %v", cloudCheckRunnerStoppedAlertKey, err)
+		}
 	}
 }
 

@@ -1234,3 +1234,68 @@ func TestCloudCheckPassRecordsTheLastRun(t *testing.T) {
 		})
 	}
 }
+
+// LatestPatrolReport answers the report read with the fake's error and no findings.
+func (f fakeCloudLedgerSource) LatestPatrolReport(context.Context) (cloudledger.Report, error) {
+	return cloudledger.Report{}, f.err
+}
+
+// TestCloudCheckRunnerStopped: a runner_restart_stopped finding raises
+// cloud_check:runner_stopped once per tick naming each cleaned project and
+// resource; other kinds and unreadable input raise nothing, and a refusal logs.
+func TestCloudCheckRunnerStopped(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name       string
+		report     string
+		sourceErr  error
+		deliverErr error
+		want       []string
+	}{
+		{"one finding raises once per tick naming project and resource", `{"Findings":[{"Kind":"runner_restart_stopped","Severity":"normal","Project":"alpha","Resource":"runner/api"}]}`, nil, nil, []string{"alpha/runner/api"}},
+		{"each finding is named once", `{"Findings":[{"Kind":"runner_restart_stopped","Project":"alpha","Resource":"r1"},{"Kind":"runner_restart_stopped","Project":"beta","Resource":"r2"}]}`, nil, nil, []string{"alpha/r1", "beta/r2"}},
+		{"project and resource are cleaned and capped", `{"Findings":[{"Kind":"runner_restart_stopped","Project":"alpha\u0001beta","Resource":"` + strings.Repeat("x", 45) + `"}]}`, nil, nil, []string{"alphabeta/" + strings.Repeat("x", 40) + "…"}},
+		{"a refused escalation is logged", `{"Findings":[{"Kind":"runner_restart_stopped","Project":"alpha","Resource":"r1"}]}`, nil, errors.New("refused"), []string{"alpha/r1"}},
+		{"another kind raises nothing", `{"Findings":[{"Kind":"state_missing","Severity":"normal","Project":"alpha","Resource":"r1"}]}`, nil, nil, nil},
+		{"a failing source raises nothing", `{"Findings":[{"Kind":"runner_restart_stopped","Project":"alpha","Resource":"r1"}]}`, errors.New("reading town settings"), nil, nil},
+		{"an unreadable report raises nothing", `{"Findings":[`, nil, nil, nil},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, cloudReportFile), []byte(tt.report), 0o600); err != nil {
+				t.Fatalf("writing the report: %v", err)
+			}
+			d, logs, f := cloudCheckReleasebotDaemon(t)
+			f.source, f.sourceErr, f.deliverErr = cloudledger.NewFileSource(dir, ""), tt.sourceErr, tt.deliverErr
+			var raised []string
+			for tick := 0; tick < 2; tick++ {
+				d.runCloudCheckPatrol()
+				f.now = f.now.Add(10 * time.Minute)
+			}
+			for i, k := range f.escalationKeys {
+				if k == cloudCheckRunnerStoppedAlertKey {
+					raised = append(raised, f.escalations[i])
+				}
+			}
+			if tt.want == nil {
+				if len(raised) != 0 {
+					t.Errorf("two ticks raised %q, want no runner escalation", raised)
+				}
+				return
+			}
+			if len(raised) != 2 {
+				t.Fatalf("two ticks raised %q under the key, want once per tick", raised)
+			}
+			for _, w := range tt.want {
+				if !strings.Contains(strings.Join(raised, "\n"), w) {
+					t.Errorf("escalations = %q, want each to name %q", raised, w)
+				}
+			}
+			if tt.deliverErr != nil && !strings.Contains(logs.String(), cloudCheckRunnerStoppedAlertKey) {
+				t.Errorf("log = %q, want the failed delivery named", logs.String())
+			}
+		})
+	}
+}
