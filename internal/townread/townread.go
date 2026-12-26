@@ -3,11 +3,21 @@
 package townread
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
+)
+
+const (
+	// maxTail is the most lines Read writes.
+	maxTail = 5000
+	// maxLine is the longest line kept; the rest of a longer line is read and dropped.
+	maxLine = 64 << 10
 )
 
 // entry is one listed name: how many arguments it takes and the relative
@@ -129,4 +139,102 @@ func checkTarget(town, rel string) error {
 		}
 	}
 	return nil
+}
+
+// Read writes the last tail lines of the file that name and args resolve to,
+// one per line, in file order. With match nil every line counts; otherwise only
+// matching lines count, and match sees each line as kept (cut to maxLine). A
+// refusal, an open error or a read error writes nothing.
+func Read(w io.Writer, town, name string, args []string, tail int, match *regexp.Regexp) error {
+	path, err := Path(town, name, args)
+	if err != nil {
+		return err
+	}
+	return writeTail(w, path, tail, match)
+}
+
+// writeTail opens path, writes its last tail matching lines to w and closes
+// it. It returns the open, tail, read or write error it meets; an open, tail
+// or read error writes nothing.
+func writeTail(w io.Writer, path string, tail int, match *regexp.Regexp) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return fmt.Errorf("townread: open %s: %w", path, err)
+	}
+	defer f.Close()
+	lines, err := lastLines(f, tail, match)
+	if err != nil {
+		return err
+	}
+	for _, l := range lines {
+		if _, err := io.WriteString(w, l+"\n"); err != nil {
+			return fmt.Errorf("townread: write: %w", err)
+		}
+	}
+	return nil
+}
+
+// lastLines returns the last tail lines of r that match, in order, without
+// their newlines. It holds at most tail lines, each cut to maxLine bytes, so
+// its worst case is tail × 64 KiB whatever the size of r. A tail outside
+// 1 to maxTail and a read error both return no lines.
+func lastLines(r io.Reader, tail int, match *regexp.Regexp) ([]string, error) {
+	if tail < 1 || tail > maxTail {
+		return nil, fmt.Errorf("townread: tail %d outside 1-%d", tail, maxTail)
+	}
+	br := bufio.NewReader(r)
+	ring := make([]string, tail)
+	seen := 0
+	for {
+		line, err := nextLine(br)
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		if match != nil && !match.MatchString(line) {
+			continue
+		}
+		ring[seen%tail] = line
+		seen++
+	}
+	n := min(seen, tail)
+	out := make([]string, 0, n)
+	for i := seen - n; i < seen; i++ {
+		out = append(out, ring[i%tail])
+	}
+	return out, nil
+}
+
+// nextLine returns the next line of br without its newline, keeping at most
+// maxLine bytes and discarding the rest of a longer line. It returns io.EOF
+// once no bytes remain.
+func nextLine(br *bufio.Reader) (string, error) {
+	var line []byte
+	got := false
+	for {
+		chunk, err := br.ReadSlice('\n')
+		got = got || len(chunk) > 0
+		body := chunk
+		if err == nil {
+			body = chunk[:len(chunk)-1]
+		}
+		if room := maxLine - len(line); len(body) > room {
+			body = body[:room]
+		}
+		line = append(line, body...)
+		switch {
+		case err == nil:
+			return string(line), nil
+		case errors.Is(err, bufio.ErrBufferFull):
+			continue
+		case errors.Is(err, io.EOF) && got:
+			return string(line), nil
+		case errors.Is(err, io.EOF):
+			return "", io.EOF
+		default:
+			return "", err
+		}
+	}
 }
