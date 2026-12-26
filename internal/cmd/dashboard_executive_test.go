@@ -32,7 +32,7 @@ func TestExecutiveFetchReadsTheRecordedReport(t *testing.T) {
 func TestExecutiveFetchSaysNoReportYet(t *testing.T) {
 	t.Parallel()
 	view := dashboard.NewExecutiveReader(executiveFetch(t.TempDir())).Read(context.Background())
-	const want = "reading failed: no weekly report recorded yet"
+	const want = "no weekly report recorded yet"
 	if view.Note != want || view.Month != "" || !view.FetchedAt.IsZero() {
 		t.Errorf("view = %+v; want only the note %q", view, want)
 	}

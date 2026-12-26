@@ -16,7 +16,7 @@ func executiveFetch(townRoot string) func(ctx context.Context) (peopleeater.Week
 	return func(context.Context) (peopleeater.WeeklyRecord, error) {
 		rec, err := peopleeater.ReadWeekly(townRoot)
 		if errors.Is(err, fs.ErrNotExist) {
-			return peopleeater.WeeklyRecord{}, errors.New("no weekly report recorded yet")
+			return peopleeater.WeeklyRecord{}, dashboard.ErrNoWeeklyReport
 		}
 		return rec, err
 	}
