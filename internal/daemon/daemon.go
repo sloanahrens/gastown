@@ -242,6 +242,9 @@ type Daemon struct {
 	// clock times the daemon's own waits; nil is the real clock.
 	clock clockwork.Clock
 
+	// trackerReadyFn is the readiness probe waitForTrackerAtStart calls; nil probes the tracker from the environment.
+	trackerReadyFn func(ctx context.Context) error
+
 	// execCmd runs the subprocesses the daemon builds; nil runs them for real.
 	execCmd cmdRunFunc
 
@@ -2599,6 +2602,9 @@ func (d *Daemon) Run() (err error) {
 	if err := d.saveState(state); err != nil {
 		d.logger.Printf("Warning: failed to save state: %v", err)
 	}
+
+	// Wait, bounded, for the tracker when a route puts a rig on it (gt-k05wmu).
+	d.waitForTrackerAtStart()
 
 	// Clear a restart marker this binary already covers (the daemon may have
 	// been restarted onto it by launchd or an operator). Covered-only: startup
