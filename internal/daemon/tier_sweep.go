@@ -1985,6 +1985,13 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 	flaked := d.tierSweepNoteFlakes(rig, sha, prior, results)
 	d.tierSweepRecordFlakes(rig, sha, flaked)
 	d.tierSweepRecordBeads(rig, sha, results)
+	// The daily budget check runs last and holds nothing: its verdict never
+	// touches the sweep record, the green sha or the bead store (hq-jk295).
+	// The cycle does not wait for it: StartTierSweepBudget runs the check on
+	// its own goroutine under the daemon's context. The launcher runs one
+	// sweep Job per rig, so a gastown cycle that starts while the budget Job
+	// runs waits for it.
+	d.StartTierSweepBudget(rig, sha)
 	return !deferred
 }
 
