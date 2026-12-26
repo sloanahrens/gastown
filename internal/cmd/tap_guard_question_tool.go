@@ -20,17 +20,12 @@ import (
 // session has nobody to answer it, and the session still reads as running while
 // it waits, so nothing inside the town treats it as broken.
 //
-// gt-z83 built the recovery path: the witness sweeps polecat panes, recognizes
-// the selection dialog, sends Escape and nudges the agent on
-// (tmux.containsBlockingQuestionDialog, witness.recoverDialogBlockedPolecat).
-// That is a net, not a cure. It fires only when a patrol pass captures the
-// pane, and every gate in front of it is another way for the park to happen
-// again: a polecat under an operator pause or a dispatch hold is skipped by
-// design, a witness that is itself down runs no patrol at all, and gt-163k8
-// recorded 4h26m of the net not catching.
+// gt-z83 built a recovery path in the witness, which swept polecat panes for
+// this dialog, sent Escape and nudged the agent on. The witness is gone and
+// nothing sweeps a pane now; this guard is what prevents the park.
 //
 // A question dialog is a category error for an unattended session, so this
-// guard removes the tool rather than recovering from it. gt-8stz set the same
+// guard removes the tool. gt-8stz set the same
 // rule for PermissionRequest — an ask with nobody to answer it becomes a denial
 // naming a way forward (see tap_guard_permission_request.go). This applies that
 // rule to the tool the model calls on its own initiative, which the
@@ -39,10 +34,9 @@ import (
 //
 // The denial has to carry a way forward, because it removes the polecat's only
 // interactive channel. A message that only says "no" would trade a 4h26m park
-// for a dead end. Both halves of the guidance are what the witness's own dialog
-// recovery already nudges a parked polecat toward (gt-z83): decide it
-// autonomously, or escalate the decision to a human through the channel that
-// does reach one.
+// for a dead end. Both halves of the guidance are what the guard steers toward:
+// decide it autonomously, or escalate the decision to a human through the
+// channel that does reach one.
 const askUserQuestionTool = "AskUserQuestion"
 
 var tapGuardQuestionToolCmd = &cobra.Command{
