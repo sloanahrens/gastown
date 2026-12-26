@@ -645,6 +645,8 @@ const (
 	defaultCallsLimit = 200
 	// maxCallsLimit is the most entries one request may ask for.
 	maxCallsLimit = 500
+	// maxNewestCallsLimit is the most entries one newest=true request may ask for.
+	maxNewestCallsLimit = 5000
 	// callsLogUnreadableMessage is what GET /v1/calls answers when the log
 	// exists but cannot be read. It is fixed: the read error names the log's
 	// host path, which the caller does not carry. The operator reads the cause
@@ -661,6 +663,9 @@ const (
 type callsBody struct {
 	Calls   []CallEntry `json:"calls"`
 	Dropped uint64      `json:"dropped"`
+	// Newest is true only when newest=true was asked, so a client can tell a
+	// gateway that honored the parameter from one that ignored it.
+	Newest bool `json:"newest,omitempty"`
 }
 
 // serveCalls is GET /v1/calls: the recent entries the call log holds, which
@@ -678,12 +683,16 @@ func (g *Gateway) serveCalls(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusForbidden, codeForbidden, err.Error())
 		return
 	}
-	since, limit, err := callsQuery(r.URL.Query())
+	since, limit, newest, err := callsQuery(r.URL.Query())
 	if err != nil {
 		refuse(w, http.StatusBadRequest, codeBadRequest, err.Error())
 		return
 	}
-	calls, err := ReadCalls(g.callsDir, since, limit)
+	read := ReadCalls
+	if newest {
+		read = ReadNewestCalls
+	}
+	calls, err := read(g.callsDir, since, limit)
 	if err != nil {
 		// The caller reads the fixed message; the operator reads the cause in
 		// the call log, uncounted because no bd call ran. fsMsg drops the host
@@ -692,30 +701,38 @@ func (g *Gateway) serveCalls(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusInternalServerError, codeInternal, callsLogUnreadableMessage)
 		return
 	}
-	writeJSON(w, http.StatusOK, callsBody{Calls: calls, Dropped: g.log.Stats().Dropped})
+	writeJSON(w, http.StatusOK, callsBody{Calls: calls, Dropped: g.log.Stats().Dropped, Newest: newest})
 }
 
-// callsQuery reads GET /v1/calls's since and limit. An absent since is the zero
-// time, which every stamped entry follows; an absent limit is
-// defaultCallsLimit.
-func callsQuery(q url.Values) (time.Time, int, error) {
+// callsQuery reads GET /v1/calls's since, limit and newest. An absent since is
+// the zero time, which every stamped entry follows; an absent limit is
+// defaultCallsLimit. newest is only "true" or absent, raising the cap to 5000.
+func callsQuery(q url.Values) (time.Time, int, bool, error) {
 	var since time.Time
 	if s := q.Get("since"); s != "" {
 		parsed, err := time.Parse(time.RFC3339, s)
 		if err != nil {
-			return time.Time{}, 0, errors.New("since is not an RFC3339 time")
+			return time.Time{}, 0, false, errors.New("since is not an RFC3339 time")
 		}
 		since = parsed
 	}
+	newest := q.Get("newest") == "true"
+	if q.Has("newest") && !newest {
+		return time.Time{}, 0, false, errors.New("newest must be true or absent")
+	}
 	limit := defaultCallsLimit
+	maxLimit := maxCallsLimit
+	if newest {
+		maxLimit = maxNewestCallsLimit
+	}
 	if s := q.Get("limit"); s != "" {
 		n, err := strconv.Atoi(s)
-		if err != nil || n < 1 || n > maxCallsLimit {
-			return time.Time{}, 0, fmt.Errorf("limit is not a whole number from 1 to %d", maxCallsLimit)
+		if err != nil || n < 1 || n > maxLimit {
+			return time.Time{}, 0, false, fmt.Errorf("limit is not a whole number from 1 to %d", maxLimit)
 		}
 		limit = n
 	}
-	return since, limit, nil
+	return since, limit, newest, nil
 }
 
 // requireMethod answers 405 when the request's method is not want, and reports

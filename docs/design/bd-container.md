@@ -342,7 +342,9 @@ shows both pods' calls; a pod log it cannot read fails the request rather than
 answering with a partial window (gt-njdluo). The `GET /v1/stats` counters stay
 per process: each pod counts only the calls it served, so a read through the
 Service reports the pod the load balancer chose. The merged `GET /v1/calls`
-list carries the totals.
+list carries the totals. With `newest=true`, `GET /v1/calls` serves the newest
+entries after `since` up to a `limit` of 5000 and marks the answer
+`"newest": true`; any other `newest` value is refused.
 
 ## The workspace
 
