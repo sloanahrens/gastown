@@ -1790,9 +1790,6 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 		run = d.tierSweepRunStage
 	}
 	results := map[string]tierSweepTierResult{}
-	// notOffered names the tiers the rig's script declined to run, which have
-	// no verdict at all (gt-qgrdy).
-	notOffered := map[string]bool{}
 	// deferred is true when a stage never started or a deadline ended one
 	// without a verdict: the cycle is incomplete and the next heartbeat retries
 	// it.
@@ -1863,8 +1860,6 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 			deferred = true
 			continue
 		}
-		declined := tierSweepDeclined(st, res)
-		unreached := tierSweepUnreachedAfterDeclined(st.tiers, declined)
 		// The tier a cut-off stage's own output shows it ended in, and the tiers
 		// it never named, which therefore never started (gt-34r68). A stage
 		// whose result carried a reason has no output to read.
@@ -1882,18 +1877,6 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 		for _, tier := range st.tiers {
 			ts, ok := reported[tier]
 			if !ok {
-				if declined[tier] || unreached[tier] {
-					// The rig's own script says it has no such tier and exits
-					// 2 without a summary line. There is nothing to judge and
-					// nothing to fix, so the tier leaves the cycle's results
-					// (gt-qgrdy). Only the script's own line says so: a crash
-					// or a kill exits without it and stays RED below.
-					if !notOffered[tier] {
-						d.logger.Printf("tier_sweep: %s: %s not offered by the rig's script", rig, tier)
-					}
-					notOffered[tier] = true
-					continue
-				}
 				if neverStarted[tier] {
 					// The stage was cut off before this tier, so it never began
 					// and its silence is not a verdict against it. The record
@@ -1953,14 +1936,9 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 	}
 
 	if len(results) == 0 {
-		// Nothing ran at all: the record would be a lie. When the script
-		// declined every tier there is no verdict to record either, so the
-		// cycle is not green and the last record stands (gt-qgrdy).
-		reason := "no stage ran"
-		if len(notOffered) > 0 {
-			reason = "no tier offered by the rig's script"
-		}
-		d.logger.Print(tierSweepAbortedLine(rig, sha, reason))
+		// Nothing ran at all: the record would be a lie, so the cycle is not
+		// green and the last record stands.
+		d.logger.Print(tierSweepAbortedLine(rig, sha, "no stage ran"))
 		return false
 	}
 
@@ -1975,15 +1953,14 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 	// whose multi-tier stage was starved before its later tiers could print
 	// (gt-34r68). Neither says anything about the tiers it did not judge.
 	partial := deferred || len(starvedTiers) > 0
-	state.Tiers = tierSweepRecordedTiers(results, prior, stages, sha, partial, notOffered)
+	state.Tiers = tierSweepRecordedTiers(results, prior, stages, sha, partial)
 	state.LastSHA = sha
 	state.Partial = partial
 	state.Starved = tierSweepStarvedCycles(prior.Starved, results, starvedTiers, stages)
-	// LastGreenSHA advances only on a cycle whose every stage ran green over
-	// the tiers the script offers: a partial cycle ran fewer stages or tiers than
-	// it planned and says nothing about the rest, and a tier the script does not
-	// offer has no verdict to hold the tip back (gt-qgrdy).
-	green := !partial && tierSweepAllGreen(results, stages, notOffered)
+	// LastGreenSHA advances only on a cycle whose every stage ran green: a
+	// partial cycle ran fewer stages or tiers than it planned and says nothing
+	// about the rest.
+	green := !partial && tierSweepAllGreen(results, stages)
 	state.RedCycles = tierSweepRedCycles(prior.RedCycles, results, green)
 	if green {
 		state.LastGreenSHA = sha
@@ -2060,11 +2037,8 @@ func (d *Daemon) tierSweepNoteFlakes(rig, sha string, prior tierSweepState, resu
 // tier nothing re-ran has no new verdict, and dropping the old one reads as a
 // clear the sweep never took: the red tier's beads stay open while its
 // attention item retires (gt-euxf1). A tier the schedule no longer names is
-// dropped rather than carried, because no cycle would ever re-run it, and so is
-// a tier the rig's script declined this cycle: its earlier verdict was taken
-// when the script still offered it, and carrying it would show that verdict as
-// current (gt-qgrdy).
-func tierSweepRecordedTiers(results map[string]tierSweepTierResult, prior tierSweepState, stages []tierSweepStage, sha string, partial bool, notOffered map[string]bool) map[string]tierSweepTierResult {
+// dropped rather than carried, because no cycle would ever re-run it.
+func tierSweepRecordedTiers(results map[string]tierSweepTierResult, prior tierSweepState, stages []tierSweepStage, sha string, partial bool) map[string]tierSweepTierResult {
 	recorded := make(map[string]tierSweepTierResult, len(results))
 	for tier, res := range results {
 		res.SHA = sha
@@ -2078,7 +2052,7 @@ func tierSweepRecordedTiers(results map[string]tierSweepTierResult, prior tierSw
 	}
 	for _, st := range stages {
 		for _, tier := range st.tiers {
-			if _, ran := results[tier]; ran || notOffered[tier] {
+			if _, ran := results[tier]; ran {
 				continue
 			}
 			carried, ok := prior.Tiers[tier]
@@ -2136,18 +2110,13 @@ func tierSweepStageJudged(st tierSweepStage, reported map[string]tierSweepTierRe
 	return true
 }
 
-// tierSweepAllGreen reports whether every tier of every stage the rig's script
-// offers came back GREEN, with no stage left unrun. A cycle in which the script
-// offered no tier at all judged nothing, so it is not green.
-func tierSweepAllGreen(results map[string]tierSweepTierResult, stages []tierSweepStage, notOffered map[string]bool) bool {
+// tierSweepAllGreen reports whether every tier of every stage came back GREEN,
+// with no stage left unrun. A cycle that names no tier judged nothing, so it is
+// not green.
+func tierSweepAllGreen(results map[string]tierSweepTierResult, stages []tierSweepStage) bool {
 	judged := false
 	for _, st := range stages {
 		for _, tier := range st.tiers {
-			if notOffered[tier] {
-				// Not part of this rig's gate, so it has no verdict that could
-				// hold the green tip back (gt-qgrdy).
-				continue
-			}
 			if results[tier].Verdict != tierSweepGreen {
 				return false
 			}
@@ -4437,10 +4406,6 @@ var tierSweepSummaryRE = regexp.MustCompile(`^tier-sweep: (\S+) (GREEN|RED) pass
 // tier it does not offer, before exiting 2 without a summary for it (gt-qgrdy).
 var tierSweepUnknownTierRE = regexp.MustCompile(`^tier-sweep: unknown tier (\S+)`)
 
-// tierSweepDeclineExit is the exit status cmd/tier-sweep returns for a tier it
-// does not offer, after printing the unknown-tier line.
-const tierSweepDeclineExit = 2
-
 // parseTierSweepUnknownTiers reads the tiers a stage's output names as tiers
 // the rig's script does not offer.
 func parseTierSweepUnknownTiers(output string) map[string]bool {
@@ -4448,50 +4413,6 @@ func parseTierSweepUnknownTiers(output string) map[string]bool {
 	for _, line := range strings.Split(output, "\n") {
 		if m := tierSweepUnknownTierRE.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
 			out[m[1]] = true
-		}
-	}
-	return out
-}
-
-// tierSweepDeclined names the tiers a stage declined to run. Only the rig's
-// script declines, and only by exiting tierSweepDeclineExit at a tier it does
-// not offer. The Go command offers every tier the stage asks for, so a Go
-// stage's output never excuses a tier, whatever it prints.
-//
-// A script stage the sweep runner took never takes this shape: the run's result
-// holds a summary line for every tier it was asked for, and the fold exits 0 or
-// the RED exit, so neither the script's own unknown-tier line nor its exit
-// status reaches here (gt-rhwx1). A tier the script declined is then RED with
-// the runner's reason, which is the runner's contract for every off-host stage.
-func tierSweepDeclined(st tierSweepStage, res tierSweepStageResult) map[string]bool {
-	if !st.script || res.exitCode != tierSweepDeclineExit {
-		return map[string]bool{}
-	}
-	return parseTierSweepUnknownTiers(res.output)
-}
-
-// tierSweepUnreachedAfterDeclined names the stage's tiers a declined tier left
-// unrun. The script runs its tiers one at a time and exits 2 at a tier it does
-// not offer, so a decline ends the stage: any other tier with no summary line
-// was never judged, whichever order the rig's script runs its list in, and it
-// leaves the cycle's results as the declined tier does (gt-bdva9). The caller
-// reads this only for a tier with no line, so a tier that did report a verdict
-// keeps it. A stage with no declined tier of its own reaches nothing (gt-zlcl6).
-func tierSweepUnreachedAfterDeclined(tiers []string, declined map[string]bool) map[string]bool {
-	out := map[string]bool{}
-	ended := false
-	for _, tier := range tiers {
-		if declined[tier] {
-			ended = true
-			break
-		}
-	}
-	if !ended {
-		return out
-	}
-	for _, tier := range tiers {
-		if !declined[tier] {
-			out[tier] = true
 		}
 	}
 	return out

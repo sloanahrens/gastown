@@ -3108,9 +3108,6 @@ func TestTierSweepRigCycleGoCommandDeclineExcusesNothing(t *testing.T) {
 	if !slices.Contains(strings.Split(logs.String(), "\n"), wantLog) {
 		t.Errorf("log has no line %q:\n%s", wantLog, logs.String())
 	}
-	if strings.Contains(logs.String(), "not offered") {
-		t.Errorf("a tier was logged as not offered, want race judged RED:\n%s", logs.String())
-	}
 	var raceBeads int
 	for _, c := range bd.created {
 		if strings.HasPrefix(c.Title, tierSweepBeadPrefix("gastown", "race")) {
@@ -3565,19 +3562,17 @@ func TestTierSweepStateOldRecordLoads(t *testing.T) {
 	}
 }
 
-// gt-zlcl6: the rig's script runs its tiers in an order of its own, and a
-// decline is read as ending the stage rather than as a position in the stage's
-// list. A script that declines the tier the stage lists last and exits 2 never
-// reached the one listed before it, so that tier leaves the results too instead
-// of filing a RED "no verdict line" bead against a script that never ran it.
-func TestTierSweepRigCycleDeclinedTierEndsTheStageWhicheverOrderItRuns(t *testing.T) {
+// gt-0rsgrw: no rig ships scripts/tier-sweep.sh, so a script's unknown-tier line
+// with exit 2 excuses no tier. race has no verdict and is RED with the exit it
+// left, never dropped from the results as a declined tier.
+func TestTierSweepRigCycleScriptDeclineIsRed(t *testing.T) {
 	t.Parallel()
 	const (
 		shellSummary = "tier-sweep: shell GREEN passed=3 failed=0 skipped=0 (logs /tmp/tier-sweep.x)\n"
 		declinedRace = "tier-sweep: unknown tier race (want shell, integration or race)\n"
 	)
 	now := atHour(time.Now(), 15)
-	d, rec, bd, logs := newTierSweepDaemon(t, now, "gastown")
+	d, rec, _, _ := newTierSweepDaemon(t, now, "gastown")
 	d.tierSweepSeams.treeHas = treeWith("scripts/tier-sweep.sh")
 	d.tierSweepSeams.mainSHA = func(context.Context, string) (string, error) { return "tips1", nil }
 	d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) { return func() {}, nil }
@@ -3589,65 +3584,11 @@ func TestTierSweepRigCycleDeclinedTierEndsTheStageWhicheverOrderItRuns(t *testin
 	}
 	cycle := d.startDogCycle("tier_sweep")
 	defer cycle.close()
-	if !d.runTierSweepRig(context.Background(), cycle, "gastown", now) {
-		t.Fatal("the cycle deferred; a stage that ran and reported a verdict is a complete cycle")
-	}
+	d.runTierSweepRig(context.Background(), cycle, "gastown", now)
 
-	st := tierSweepTestState(t, d, "gastown")
-	for _, tier := range []string{"integration", "race"} {
-		if ts, has := st.Tiers[tier]; has {
-			t.Errorf("%s verdict = %+v, want none: the script declined race and exited at it", tier, ts)
-		}
-		if n := strings.Count(logs.String(), "gastown: "+tier+" not offered by the rig's script"); n != 1 {
-			t.Errorf("%s logged as not offered %d times in one cycle, want once:\n%s", tier, n, logs.String())
-		}
-		for _, c := range bd.created {
-			if strings.HasPrefix(c.Title, tierSweepBeadPrefix("gastown", tier)) {
-				t.Errorf("filed a bead for %s: %+v", tier, c)
-			}
-		}
-	}
-	if st.LastGreenSHA != "tips1" {
-		t.Errorf("LastGreenSHA = %q, want the offered tiers' green tip tips1", st.LastGreenSHA)
-	}
-}
-
-// gt-bdva9: the script exits at the first tier it declines, so the rest of its
-// stage was never reached. gt-zlcl6: which tiers those are does not follow the
-// stage's list, since the rig's script runs its own; a decline ends the stage,
-// so every other tier of it with no summary line is unreached. A declined tier
-// outside the stage names nothing.
-func TestTierSweepUnreachedAfterDeclined(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name     string
-		tiers    []string
-		declined []string
-		want     []string
-	}{
-		{name: "nothing declined", tiers: []string{"integration", "race"}, want: nil},
-		{name: "the last tier declined leaves the stage's other tier unreached", tiers: []string{"integration", "race"}, declined: []string{"race"}, want: []string{"integration"}},
-		{name: "first tier declined leaves the rest unreached", tiers: []string{"integration", "race"}, declined: []string{"integration"}, want: []string{"race"}},
-		{name: "the declined tier itself is not named", tiers: []string{"integration", "race"}, declined: []string{"integration", "race"}, want: nil},
-		{name: "a tier outside the stage reaches nothing", tiers: []string{"integration", "race"}, declined: []string{"shell"}, want: nil},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			declined := map[string]bool{}
-			for _, tier := range tc.declined {
-				declined[tier] = true
-			}
-			got := tierSweepUnreachedAfterDeclined(tc.tiers, declined)
-			if len(got) != len(tc.want) {
-				t.Fatalf("unreached = %v, want %v", got, tc.want)
-			}
-			for _, tier := range tc.want {
-				if !got[tier] {
-					t.Errorf("unreached = %v, want %v", got, tc.want)
-				}
-			}
-		})
+	race, ok := tierSweepTestState(t, d, "gastown").Tiers["race"]
+	if !ok || race.Verdict != tierSweepRed || len(race.FailedNames) != 1 || race.FailedNames[0] != "no verdict line (exit 2)" {
+		t.Errorf("race = %+v (present = %v), want RED %q: an unknown-tier line from a script excuses no tier", race, ok, "no verdict line (exit 2)")
 	}
 }
 
@@ -3702,22 +3643,8 @@ func TestTierSweepRecordedTiers(t *testing.T) {
 		prior    tierSweepState
 		results  map[string]tierSweepTierResult
 		deferred bool
-		// notOffered names the tiers the rig's script declined this cycle.
-		notOffered map[string]bool
-		want       string
+		want     string
 	}{{
-		// gt-qgrdy: the earlier verdict for a declined tier was taken when
-		// the script still offered it; carrying it would show it as current.
-		name: "a partial cycle does not carry the verdict of a tier the script declined",
-		prior: tierSweepState{LastSHA: "tipA", Tiers: map[string]tierSweepTierResult{
-			"integration": {Verdict: tierSweepGreen, SHA: "tipA"},
-			"race":        {Verdict: tierSweepRed, SHA: "tipA"},
-		}},
-		results:    map[string]tierSweepTierResult{"shell": {Verdict: tierSweepGreen}},
-		deferred:   true,
-		notOffered: map[string]bool{"race": true},
-		want:       "integration=GREEN@tipA shell=GREEN@tipB",
-	}, {
 		name:  "a full cycle keeps only its own verdicts",
 		prior: prior,
 		results: map[string]tierSweepTierResult{
@@ -3755,7 +3682,7 @@ func TestTierSweepRecordedTiers(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := tierSweepRecordedTiers(tc.results, tc.prior, stages, "tipB", tc.deferred, tc.notOffered)
+			got := tierSweepRecordedTiers(tc.results, tc.prior, stages, "tipB", tc.deferred)
 			if rendered := tierSweepVerdictsAt(got); rendered != tc.want {
 				t.Errorf("recorded = %s, want %s", rendered, tc.want)
 			}
@@ -3763,80 +3690,28 @@ func TestTierSweepRecordedTiers(t *testing.T) {
 	}
 }
 
-// gt-qgrdy: a tier the script does not offer cannot hold the green tip back,
-// but a cycle in which the script offered nothing judged nothing and is not
-// green.
+// A cycle is green only when every tier of every stage came back GREEN.
 func TestTierSweepAllGreen(t *testing.T) {
 	t.Parallel()
 	stages := []tierSweepStage{{tiers: []string{"shell"}}, {tiers: []string{"integration", "race"}}}
 	green := tierSweepTierResult{Verdict: tierSweepGreen}
 	red := tierSweepTierResult{Verdict: tierSweepRed}
 	tests := []struct {
-		name       string
-		results    map[string]tierSweepTierResult
-		notOffered map[string]bool
-		want       bool
+		name    string
+		results map[string]tierSweepTierResult
+		want    bool
 	}{
-		{"every tier green", map[string]tierSweepTierResult{"shell": green, "integration": green, "race": green}, nil, true},
-		{"a red tier", map[string]tierSweepTierResult{"shell": green, "integration": green, "race": red}, nil, false},
-		{"a declined tier is not held against the rest", map[string]tierSweepTierResult{"shell": green, "integration": green}, map[string]bool{"race": true}, true},
-		{"a red tier beside a declined one", map[string]tierSweepTierResult{"shell": red, "integration": green}, map[string]bool{"race": true}, false},
-		{"a tier with no result and no decline", map[string]tierSweepTierResult{"shell": green, "integration": green}, nil, false},
-		{"every tier declined judged nothing", map[string]tierSweepTierResult{}, map[string]bool{"shell": true, "integration": true, "race": true}, false},
+		{"every tier green", map[string]tierSweepTierResult{"shell": green, "integration": green, "race": green}, true},
+		{"a red tier", map[string]tierSweepTierResult{"shell": green, "integration": green, "race": red}, false},
+		{"a tier with no result", map[string]tierSweepTierResult{"shell": green, "integration": green}, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := tierSweepAllGreen(tc.results, stages, tc.notOffered); got != tc.want {
+			if got := tierSweepAllGreen(tc.results, stages); got != tc.want {
 				t.Errorf("tierSweepAllGreen = %v, want %v", got, tc.want)
 			}
 		})
-	}
-}
-
-// gt-qgrdy: when the script declines every tier of the cycle there is no
-// verdict anywhere, so the cycle is not green: it aborts with the reason named,
-// the last record stands (tip not advanced, nothing promoted) and no bead is
-// filed.
-func TestTierSweepRigCycleEveryTierDeclined(t *testing.T) {
-	t.Parallel()
-	now := atHour(time.Now(), 15)
-	d, rec, bd, logs := newTierSweepDaemon(t, now, "gastown")
-	// A decline is the rig's script's contract, so the tree ships the script.
-	d.tierSweepSeams.treeHas = treeWith("scripts/tier-sweep.sh")
-	d.tierSweepSeams.mainSHA = func(context.Context, string) (string, error) { return "tips1", nil }
-	d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) { return func() {}, nil }
-	if err := writeTierSweepState(d.config.TownRoot, "gastown", tierSweepState{
-		LastSHA: "tips0", LastGreenSHA: "tips0",
-		Tiers: map[string]tierSweepTierResult{"shell": {Verdict: tierSweepGreen, SHA: "tips0"}},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	rec.result = func(st tierSweepStage) tierSweepStageResult {
-		var out string
-		for _, tier := range st.tiers {
-			out += "tier-sweep: unknown tier " + tier + " (want nothing)\n"
-		}
-		return tierSweepStageResult{output: out, exitCode: 2, ran: true}
-	}
-	cycle := d.startDogCycle("tier_sweep")
-	defer cycle.close()
-	if d.runTierSweepRig(context.Background(), cycle, "gastown", now) {
-		t.Fatalf("the cycle reported complete with no tier offered:\n%s", logs.String())
-	}
-	if want := tierSweepAbortedLine("gastown", "tips1", "no tier offered by the rig's script"); !strings.Contains(logs.String(), want) {
-		t.Errorf("log lacks %q:\n%s", want, logs.String())
-	}
-
-	st := tierSweepTestState(t, d, "gastown")
-	if st.LastGreenSHA != "tips0" || st.LastSHA != "tips0" {
-		t.Errorf("record = last %q, last green %q, want the earlier record left as it was", st.LastSHA, st.LastGreenSHA)
-	}
-	if len(bd.created) != 0 {
-		t.Errorf("beads filed = %d, want none for tiers the script does not offer", len(bd.created))
-	}
-	if strings.Contains(logs.String(), " RED") {
-		t.Errorf("a declined tier was logged RED:\n%s", logs.String())
 	}
 }
 
