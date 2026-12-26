@@ -293,6 +293,41 @@ func TestTownClusterRollbackNoPlanRecord(t *testing.T) {
 	}
 }
 
+// TestTownClusterRollbackNamesChangedWorkloadObjects: a phase W object that is not
+// a Deployment and whose plan.json change is set and is not none is named as not
+// undone once on out and in the ledger line's not_undone; a phase W object whose
+// change is none is named in neither.
+func TestTownClusterRollbackNamesChangedWorkloadObjects(t *testing.T) {
+	t.Parallel()
+	docs, files := shapeDaemonPlan()
+	const cronJobName = "CronJob/people-eater"
+	const cronJobLine = "not undone: " + cronJobName + " (the rollback undoes Deployments only, so restore it by hand)"
+	cronJobDoc := shapeDoc("batch/v1", "CronJob", "people-eater", "gt")
+	configMapDoc := shapeDoc("v1", "ConfigMap", "daemon-config", "gt")
+	docs["w-cronjob-people-eater.yaml"] = cronJobDoc
+	docs["w-configmap-daemon-config.yaml"] = configMapDoc
+	files = append(files,
+		planRecordFile{Name: "w-cronjob-people-eater.yaml", Phase: planPhaseWorkloads, SHA256: clusterApplyFileSHA(cronJobDoc), Change: string(planChangeSpec)},
+		planRecordFile{Name: "w-configmap-daemon-config.yaml", Phase: planPhaseWorkloads, SHA256: clusterApplyFileSHA(configMapDoc), Change: string(planChangeNone)},
+	)
+	dir, _ := shapeWritePlan(t, docs, files)
+	kube := &shapeLiveKube{answer: shapeAnswering(shapeDaemonHeld(), "True")}
+	var out strings.Builder
+	if err := runTownClusterRollback(context.Background(), kube.run, &out, dir, "/keys/apply.kubeconfig"); err != nil {
+		t.Fatalf("runTownClusterRollback = %v, want nil", err)
+	}
+	if strings.Count(out.String(), cronJobLine+"\n") != 1 {
+		t.Errorf("the rollback printed %q, want exactly one %q line", out.String(), cronJobLine)
+	}
+	if strings.Contains(out.String(), "ConfigMap/") {
+		t.Errorf("the rollback printed %q, want the unchanged ConfigMap not named", out.String())
+	}
+	entry := rollbackLedgerLine(t, dir)
+	if !slices.Equal(entry.NotUndone, []string{cronJobName}) {
+		t.Errorf("the rollback ledger not_undone = %v, want [%s]", entry.NotUndone, cronJobName)
+	}
+}
+
 // TestTownClusterRollbackNamesPolicyObjectsItDoesNotUndo: a phase P object is named
 // as not undone on out before the first undo and in the ledger line's not_undone
 // whatever the outcome; a plan with no phase P file carries neither.

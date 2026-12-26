@@ -106,15 +106,53 @@ func TestTierSweepCycleBudget(t *testing.T) {
 	if notDue.budgetRuns != 0 || red.budgetRuns != 1 || red.atStep.LastGreenSHA != runnerTestSHA || red.atStep.LastSHA != runnerTestSHA {
 		t.Fatalf("budget stage launches: not due = %d, due = %d; record when it started = %+v", notDue.budgetRuns, red.budgetRuns, red.atStep)
 	}
-	want := tiersweep.BudgetRecord{At: now, SHA: runnerTestSHA, Unreadable: "budget exited 1 with no overrun line"}
-	if !reflect.DeepEqual(red.budget, want) {
-		t.Errorf("budget record after a RED stage = %+v, want %+v", red.budget, want)
+	// The RED stage printed no overrun line, so its record carries no overruns
+	// and names the non-zero exit exactly.
+	if want := []tiersweep.BudgetOver(nil); !reflect.DeepEqual(red.budget.Over, want) {
+		t.Errorf("RED budget record Over = %+v, want %+v", red.budget.Over, want)
+	}
+	const wantUnreadable = "budget exited 1 with no overrun line"
+	if red.budget.Unreadable != wantUnreadable {
+		t.Errorf("RED budget record Unreadable = %q, want %q", red.budget.Unreadable, wantUnreadable)
+	}
+	if red.budget.At != now || red.budget.SHA != runnerTestSHA {
+		t.Errorf("RED budget record At = %s, SHA = %s; want at %s for %s", red.budget.At, red.budget.SHA, now, runnerTestSHA)
 	}
 	if !reflect.DeepEqual(red.state, notDue.state) || red.state.LastGreenSHA != runnerTestSHA {
 		t.Errorf("sweep record after a RED stage = %+v (green sha %q), want the not-due cycle's %+v at %s", red.state, red.state.LastGreenSHA, notDue.state, runnerTestSHA)
 	}
 	if !reflect.DeepEqual(red.beads, notDue.beads) {
 		t.Errorf("bead store after a RED budget stage = %+v, want the not-due cycle's %+v", red.beads, notDue.beads)
+	}
+
+	// A cycle that returns before writing its record (the worktree seam fails)
+	// launches no budget stage, even while the check is due.
+	d, _, _ := budgetCycleDaemon(t, now)
+	var earlyRuns atomic.Int32
+	d.tierSweepSeams.launch = func(_ context.Context, st tierSweepStage, spec sweeprunner.Spec) tierSweepLaunch {
+		if slices.Contains(st.tiers, tiersweep.TierBudget) {
+			earlyRuns.Add(1)
+		}
+		return tierSweepLaunch{exitCode: 0}
+	}
+	d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) {
+		return nil, errors.New("no tree")
+	}
+	earlyPath := filepath.Join(filepath.Dir(tierSweepStatePath(d.config.TownRoot, "gastown")), "gastown-budget.json")
+	if _, err := os.Stat(earlyPath); !os.IsNotExist(err) {
+		t.Fatalf("budget record exists before the early-return cycle (err = %v), want the check due with none", err)
+	}
+	cycle := d.startDogCycle("tier_sweep")
+	defer cycle.close()
+	if d.runTierSweepRig(context.Background(), cycle, "gastown", now) {
+		t.Fatal("a cycle whose checkout failed reached a verdict")
+	}
+	within(t, signalWait, "the budget check", d.tierSweepBudgetCyclesDone())
+	if got := earlyRuns.Load(); got != 0 {
+		t.Errorf("budget stage launched %d time(s) by a cycle that returned before writing its record, want 0", got)
+	}
+	if _, err := os.Stat(earlyPath); !os.IsNotExist(err) {
+		t.Errorf("budget record exists after an early return (err = %v), want none", err)
 	}
 }
 
@@ -136,7 +174,14 @@ func TestTierSweepCycleBudgetDoesNotHold(t *testing.T) {
 			if starts.Add(1) == 1 {
 				close(started)
 			}
-			blockUntil(t, "the budget stage's release", release)
+			// This fake launch runs on the budget goroutine: t.Fatalf is not
+			// allowed there, so the bound reports an error and returns.
+			select {
+			case <-release:
+			case <-time.After(signalWait): //testpolicy:allow no-sleep — a hang guard only: the fake budget launch waits for the test to release it, and a release that never comes fails here rather than hanging the run
+				t.Error("the fake budget launch was not released within the wait")
+				return tierSweepLaunch{exitCode: -1, err: errors.New("the fake budget launch bound passed")}
+			}
 		}
 		writeRunnerResult(t, spec, now, budget)
 		return tierSweepLaunch{exitCode: 0}
@@ -174,7 +219,7 @@ func TestTierSweepCycleBudgetDoesNotHold(t *testing.T) {
 	if got := starts.Load(); got != 1 {
 		t.Errorf("budget stage launches while the first is blocked = %d, want 1", got)
 	}
-	if got := strings.Count(logged.String(), "daily budget check is still running"); got != 1 {
+	if got := strings.Count(logged.String(), "the previous budget check is still running"); got != 1 {
 		t.Errorf("skipped budget starts logged %d time(s), want one line: %q", got, logged.String())
 	}
 	if d.tierSweepRunning.Load() {
@@ -182,81 +227,4 @@ func TestTierSweepCycleBudgetDoesNotHold(t *testing.T) {
 	}
 	releaseBudget()
 	within(t, signalWait, "the budget check", d.tierSweepBudgetCyclesDone())
-}
-
-// TestTierSweepCycleBudgetStops: the budget stage runs on the daemon's
-// context, not the cycle's: the cycle's cancel leaves it live, and d.cancel
-// ends it before it writes a record.
-func TestTierSweepCycleBudgetStops(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, time.December, 26, 15, 0, 0, 0, time.UTC)
-	d, _, _ := budgetCycleDaemon(t, now)
-	d.tierSweepSeams.budgetTimer = runnerBudgetSpent
-	daemonCtx, cancelDaemon := context.WithCancel(context.Background())
-	d.ctx, d.cancel = daemonCtx, cancelDaemon
-	defer cancelDaemon()
-	stageCtx := make(chan context.Context, 1)
-	d.tierSweepSeams.launch = func(ctx context.Context, st tierSweepStage, spec sweeprunner.Spec) tierSweepLaunch {
-		if slices.Contains(st.tiers, tiersweep.TierBudget) {
-			stageCtx <- ctx
-			blockUntil(t, "the budget stage's context to end", ctx.Done())
-			return tierSweepLaunch{exitCode: -1, err: ctx.Err()}
-		}
-		writeRunnerResult(t, spec, now, false)
-		return tierSweepLaunch{exitCode: 0}
-	}
-	cycleCtx, cancelCycle := context.WithCancel(context.Background())
-	defer cancelCycle()
-	cycle := d.startDogCycle("tier_sweep")
-	defer cycle.close()
-	if !d.runTierSweepRig(cycleCtx, cycle, "gastown", now) {
-		t.Fatal("the cycle deferred; every stage ran")
-	}
-	cancelCycle()
-	ctx := within(t, signalWait, "the budget stage's start", stageCtx)
-	if err := ctx.Err(); err != nil {
-		t.Fatalf("the budget stage's context ended with the cycle's (%v), want live until d.cancel", err)
-	}
-	d.cancel()
-	reached(t, "the budget stage's context to end", ctx.Done())
-	within(t, signalWait, "the budget check", d.tierSweepBudgetCyclesDone())
-	path := filepath.Join(filepath.Dir(tierSweepStatePath(d.config.TownRoot, "gastown")), "gastown-budget.json")
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("budget record written for an ended context (err = %v), want none", err)
-	}
-}
-
-// TestTierSweepCycleBudgetEarlyReturn: a cycle that returns before writing its
-// record launches no budget stage, even while the check is due.
-func TestTierSweepCycleBudgetEarlyReturn(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, time.December, 26, 15, 0, 0, 0, time.UTC)
-	d, _, _ := budgetCycleDaemon(t, now)
-	d.tierSweepSeams.budgetTimer = runnerBudgetSpent
-	var runs atomic.Int32
-	d.tierSweepSeams.launch = func(_ context.Context, st tierSweepStage, spec sweeprunner.Spec) tierSweepLaunch {
-		if slices.Contains(st.tiers, tiersweep.TierBudget) {
-			runs.Add(1)
-		}
-		return tierSweepLaunch{exitCode: 0}
-	}
-	d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) {
-		return nil, errors.New("no tree")
-	}
-	path := filepath.Join(filepath.Dir(tierSweepStatePath(d.config.TownRoot, "gastown")), "gastown-budget.json")
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Fatalf("budget record exists before the cycle (err = %v), want the check due with none", err)
-	}
-	cycle := d.startDogCycle("tier_sweep")
-	defer cycle.close()
-	if d.runTierSweepRig(context.Background(), cycle, "gastown", now) {
-		t.Fatal("a cycle whose checkout failed reached a verdict")
-	}
-	within(t, signalWait, "the budget check", d.tierSweepBudgetCyclesDone())
-	if got := runs.Load(); got != 0 {
-		t.Errorf("budget stage launched %d time(s) by a cycle that returned before writing its record, want 0", got)
-	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("budget record exists after an early return (err = %v), want none", err)
-	}
 }

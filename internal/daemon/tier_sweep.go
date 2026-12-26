@@ -760,6 +760,9 @@ type tierSweepSeams struct {
 	// does not promote. Nil resolves to the daemon's own builder over the
 	// rig's repository and forgejo block.
 	promote func(rig, repo string) *promote.Promoter
+	// budget runs the daily budget check in place of TierSweepBudgetStep. Nil
+	// calls the step itself (gt-fk9qdl).
+	budget func(ctx context.Context, rig, sha string)
 	// makeDir creates a rig's timings and resume directory. Nil resolves to
 	// os.MkdirAll at 0700.
 	makeDir func(dir string) error
@@ -790,9 +793,6 @@ type tierSweepSeams struct {
 	resetRunDir func(dir string) error
 	// keepRunDir moves a RED run aside before its reset; nil is os.Rename (gt-frv9qc).
 	keepRunDir func(from, to string) error
-	// budget runs the daily budget check after the cycle's record. Nil is
-	// TierSweepBudgetStep.
-	budget func(ctx context.Context, rig, sha string)
 }
 
 // tierSweepImagesAnswer is what the sweep knows about the images run for a
@@ -1987,10 +1987,11 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 	d.tierSweepRecordBeads(rig, sha, results)
 	// The daily budget check runs last and holds nothing: its verdict never
 	// touches the sweep record, the green sha or the bead store (hq-jk295).
-	// The cycle does not wait for it: startTierSweepBudget runs the check on
-	// its own goroutine under the daemon's context, so the next rig, the next
-	// cycle and the upgrade restart do not wait on it.
-	d.startTierSweepBudget(rig, sha)
+	// The cycle does not wait for it: StartTierSweepBudget runs the check on
+	// its own goroutine under the daemon's context. The launcher runs one
+	// sweep Job per rig, so a gastown cycle that starts while the budget Job
+	// runs waits for it.
+	d.StartTierSweepBudget(rig, sha)
 	return !deferred
 }
 

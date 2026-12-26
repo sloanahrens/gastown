@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"os/user"
@@ -63,7 +64,7 @@ type realSteps struct {
 	// certStatus reads the apply certificate's state; nil is
 	// deployercred.CertStatus. It is a field, not a package variable, so a test
 	// sets it on its own realSteps and none overwrites shared state.
-	certStatus func(kubeconfig []byte, read func(path string) ([]byte, error), now time.Time, warn time.Duration) (deployercred.State, time.Time, error)
+	certStatus func(kubeconfig []byte, dir string, read func(path string) ([]byte, error), now time.Time, warn time.Duration) (deployercred.State, time.Time, error)
 
 	// warning is the near-expiry phrase checkApplyCredential stores for Warning;
 	// every credential check recomputes it and clears it when none is near.
@@ -85,9 +86,10 @@ var _ deployerinbox.DaemonHoldSetter = (*realSteps)(nil)
 
 // checkApplyCredential refuses when the gt-deployer-apply certificate is expired
 // or cannot be read, naming the credential and its not-after time so the answer
-// tells the overseer to reissue it (gt-fo061b). A gt-sbx run is checked the same
-// way: its apply kubeconfig is the same field. Only a fresh or near-expiry
-// state passes, so StateUnknown, the zero value, never does. Every error is a
+// tells the overseer to reissue it (gt-fo061b). An unreadable credential names
+// the failed check, with at most a file's base name (gt-vkhz2d). A gt-sbx run
+// is checked the same way: its apply kubeconfig is the same field. Only a fresh
+// or near-expiry state passes; StateUnknown never does. Every error is a
 // deployerinbox.CredentialError, which Handle answers as refused; the
 // kubeconfig's content and path are not quoted.
 func (s *realSteps) checkApplyCredential() error {
@@ -97,19 +99,24 @@ func (s *realSteps) checkApplyCredential() error {
 		now = time.Now
 	}
 	name := string(deployercred.IdentityApply)
-	unreadable := &deployerinbox.CredentialError{Name: name, Problem: "cannot be read"}
+	unreadable := func(reason string) error {
+		if reason != "" {
+			reason = ": " + reason
+		}
+		return &deployerinbox.CredentialError{Name: name, Problem: "cannot be read" + reason}
+	}
 	kubeconfig, err := os.ReadFile(s.kubeconfigs.applyKubeconfig)
 	if err != nil {
-		return unreadable
+		return unreadable(applyKubeconfigReadReason(err))
 	}
 	status := s.certStatus
 	if status == nil {
 		status = deployercred.CertStatus
 	}
-	state, notAfter, err := status(kubeconfig, os.ReadFile, now(), applyCredentialWarn)
+	state, notAfter, err := status(kubeconfig, filepath.Dir(s.kubeconfigs.applyKubeconfig), os.ReadFile, now(), applyCredentialWarn)
 	switch {
 	case err != nil:
-		return unreadable
+		return unreadable(err.Error())
 	case state == deployercred.StateExpired:
 		return &deployerinbox.CredentialError{Name: name, Problem: "expired " + notAfter.UTC().Format(time.RFC3339)}
 	case state == deployercred.StateFresh:
@@ -118,7 +125,20 @@ func (s *realSteps) checkApplyCredential() error {
 		s.warning = "the " + name + " credential expires " + notAfter.UTC().Format(time.RFC3339) + "; reissue it with the gt-negjz0 sitting before then"
 		return nil
 	default:
-		return unreadable
+		return unreadable("")
+	}
+}
+
+// applyKubeconfigReadReason names why the apply kubeconfig could not be opened
+// as a fixed phrase, never the os error text, which holds the path (gt-vkhz2d).
+func applyKubeconfigReadReason(err error) string {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return "the kubeconfig is missing"
+	case errors.Is(err, fs.ErrPermission):
+		return "the kubeconfig may not be opened"
+	default:
+		return "the kubeconfig could not be opened"
 	}
 }
 

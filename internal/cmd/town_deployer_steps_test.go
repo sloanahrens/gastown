@@ -12,6 +12,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"io"
+	"io/fs"
 	"maps"
 	"math/big"
 	"os"
@@ -1519,13 +1520,10 @@ func TestRealStepsRefuseAnExpiredApplyCredential(t *testing.T) {
 	}
 }
 
-// TestRealStepsRefuseAnUnreadableApplyCredential: an unreadable kubeconfig, a
-// kubeconfig holding other content, a missing certificate, a certificate that
-// does not parse and a CertStatus that returns StateUnknown with no error each
-// refuse Plan, LiveVersions, Apply and Rollback with the problem "cannot be
-// read", quoting neither the file's content nor its path (gt-fo061b). The
-// StateUnknown rows set certStatus on their own realSteps, so no test overwrites
-// shared state and every row runs in parallel.
+// TestRealStepsRefuseAnUnreadableApplyCredential: missing, directory,
+// other-content kubeconfig, missing or unparseable certificate and StateUnknown
+// with no error each refuse Plan, LiveVersions, Apply and Rollback naming the
+// failed check, quoting neither content nor path (gt-fo061b, gt-vkhz2d).
 func TestRealStepsRefuseAnUnreadableApplyCredential(t *testing.T) {
 	t.Parallel()
 	const secret = "the certificate bytes must never reach the answer"
@@ -1533,6 +1531,10 @@ func TestRealStepsRefuseAnUnreadableApplyCredential(t *testing.T) {
 	missing := filepath.Join(dir, "missing.kubeconfig")
 	withContent := filepath.Join(dir, "content.kubeconfig")
 	if err := os.WriteFile(withContent, []byte(secret), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	directory := filepath.Join(dir, "directory.kubeconfig")
+	if err := os.Mkdir(directory, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	missingCert := filepath.Join(dir, "missing-cert.kubeconfig")
@@ -1547,12 +1549,14 @@ func TestRealStepsRefuseAnUnreadableApplyCredential(t *testing.T) {
 	tests := []struct {
 		name, kubeconfig string
 		unknown          bool
+		want             string
 	}{
-		{"an unreadable kubeconfig", missing, false},
-		{"a kubeconfig that holds other content", withContent, false},
-		{"a missing certificate file", missingCert, false},
-		{"a certificate that does not parse", notParse, false},
-		{"a StateUnknown with no error", notParse, true},
+		{"a missing kubeconfig", missing, false, "cannot be read: the kubeconfig is missing"},
+		{"a kubeconfig path that is a directory", directory, false, "cannot be read: the kubeconfig could not be opened"},
+		{"a kubeconfig that holds other content", withContent, false, "cannot be read: the data is not a kubeconfig"},
+		{"a missing certificate file", missingCert, false, "cannot be read: could not read the certificate file missing-cert.kubeconfig.crt"},
+		{"a certificate that does not parse", notParse, false, "cannot be read: the certificate in not-parse.kubeconfig.crt does not parse"},
+		{"a StateUnknown with no error", notParse, true, "cannot be read"},
 	}
 	verbs := []struct {
 		name string
@@ -1579,20 +1583,41 @@ func TestRealStepsRefuseAnUnreadableApplyCredential(t *testing.T) {
 				t.Parallel()
 				s := &realSteps{state: t.TempDir(), kubeconfigs: planFlags{applyKubeconfig: tt.kubeconfig}, now: stepsNow}
 				if tt.unknown {
-					s.certStatus = func([]byte, func(string) ([]byte, error), time.Time, time.Duration) (deployercred.State, time.Time, error) {
+					s.certStatus = func([]byte, string, func(string) ([]byte, error), time.Time, time.Duration) (deployercred.State, time.Time, error) {
 						return deployercred.StateUnknown, time.Time{}, nil
 					}
 				}
 				err := verb.call(s, clusterapproval.Plan{})
 				var credential *deployerinbox.CredentialError
-				if !errors.As(err, &credential) || credential.Name != "gt-deployer-apply" || credential.Problem != "cannot be read" {
-					t.Fatalf("%s = %v, want a CredentialError naming gt-deployer-apply whose problem is cannot be read", verb.name, err)
+				if !errors.As(err, &credential) || credential.Name != "gt-deployer-apply" || credential.Problem != tt.want {
+					t.Fatalf("%s = %v, want a CredentialError naming gt-deployer-apply whose problem is %q", verb.name, err, tt.want)
 				}
 				if strings.Contains(err.Error(), secret) || strings.Contains(err.Error(), dir) {
 					t.Errorf("%s = %v, want neither the file's content nor its path quoted", verb.name, err)
 				}
 			})
 		}
+	}
+}
+
+// TestRealStepsKubeconfigReadReason: applyKubeconfigReadReason names each wrapped kubeconfig error by its sentinel (gt-vkhz2d).
+func TestRealStepsKubeconfigReadReason(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"missing", errors.Join(errors.New("open /secret/missing"), fs.ErrNotExist), "the kubeconfig is missing"},
+		{"permission", errors.Join(errors.New("open /secret/perm"), fs.ErrPermission), "the kubeconfig may not be opened"},
+		{"other", errors.New("open /secret/other: too many open files"), "the kubeconfig could not be opened"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := applyKubeconfigReadReason(tc.err); got != tc.want {
+				t.Errorf("applyKubeconfigReadReason = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -1647,7 +1672,7 @@ func TestRealStepsRecomputeTheNearExpiryWarning(t *testing.T) {
 			t.Parallel()
 			s, plan, _ := stepsCredentialSteps(t, near, new([]string))
 			calls := 0
-			s.certStatus = func(_ []byte, _ func(string) ([]byte, error), _ time.Time, _ time.Duration) (deployercred.State, time.Time, error) {
+			s.certStatus = func(_ []byte, _ string, _ func(string) ([]byte, error), _ time.Time, _ time.Duration) (deployercred.State, time.Time, error) {
 				if calls++; calls == 1 {
 					return deployercred.StateNear, near, nil
 				}
@@ -1699,5 +1724,34 @@ func TestRealStepsLetAUsableApplyCredentialThrough(t *testing.T) {
 				t.Errorf("Plan = %v, want the render step's error", err)
 			}
 		})
+	}
+}
+
+// TestRealStepsRelativeCertificate: a kubeconfig naming its client certificate
+// by a path relative to the kubeconfig's folder is resolved against that folder,
+// and Plan passes the credential check to reach the render step (gt-fefrud).
+func TestRealStepsRelativeCertificate(t *testing.T) {
+	t.Parallel()
+	dir := stepsTempDir(t)
+	certPath := filepath.Join(dir, "certs", "apply.crt")
+	if err := os.MkdirAll(filepath.Dir(certPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(certPath, stepsCertPEM(t, stepsClock.Add(60*24*time.Hour)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	kubeconfig := filepath.Join(dir, "gt-deployer-apply.kubeconfig")
+	doc := []byte("apiVersion: v1\nkind: Config\nusers:\n- name: gt-deployer-apply\n  user:\n    client-certificate: certs/apply.crt\n")
+	if err := os.WriteFile(kubeconfig, doc, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sentinel := errors.New("the render step ran")
+	s := &realSteps{state: filepath.Join(dir, "state"), kubeconfigs: planFlags{applyKubeconfig: kubeconfig}, now: stepsNow}
+	s.render = func(context.Context, update.RunFunc, io.Writer, string, planFlags) error { return sentinel }
+	if _, err := s.Plan(context.Background(), "2026-12-09-plan"); err != sentinel {
+		t.Fatalf("Plan = %v, want the render step reached", err)
+	}
+	if got := s.Warning(); got != "" {
+		t.Errorf("Warning = %q, want empty for a fresh certificate", got)
 	}
 }

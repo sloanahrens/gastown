@@ -52,13 +52,14 @@ func (r *realRunner) run(_ context.Context, dir string, argv []string) ([]byte, 
 	return r.answer(dir, argv)
 }
 
-// realFixture is the ported cases' town: gastown has a ledger with a blank line
-// and an .om.json history of two commits, one of which git show fails on; gt-a
-// has a usage file and an overrun stop; both caches hold one entry. Every other
-// rig has no ledger and no history.
+// realFixture is the ported cases' town: the registry holds gastown and devops;
+// gastown has a ledger with a blank line and an .om.json history of two commits,
+// one of which git show fails on; gt-a has a usage file and an overrun stop;
+// both caches hold one entry. devops has no ledger and no history.
 func realFixture(t *testing.T) (town, home string) {
 	t.Helper()
 	town, home = t.TempDir(), t.TempDir()
+	townFile(t, town, "mayor/rigs.json", `{"version":1,"rigs":{"gastown":{},"devops":{}}}`)
 	townFile(t, town, ".runtime/landings/gastown.jsonl", `{"bead":"gt-a"}`+"\n\n"+`{"bead":"gt-b"}`+"\n")
 	townFile(t, town, ".runtime/landings/reviews.jsonl", `{"bead":"gt-a"}`+"\n")
 	townFile(t, town, ".runtime/usage/beads/gt-a.work.json",
@@ -436,16 +437,7 @@ func TestRealEnvReadsTheTown(t *testing.T) {
 	if len(real.Extract.LedgerLines) != 1 {
 		t.Errorf("ledger holds %d rigs, want only gastown: %v", len(real.Extract.LedgerLines), real.Extract.LedgerLines)
 	}
-	wantUnreadable := make([]string, 0, len(Rigs))
-	for _, rig := range Rigs {
-		if rig != "gastown" {
-			wantUnreadable = append(wantUnreadable, "ledger:"+rig)
-		}
-	}
-	// The fixture town routes no claude beads and has no rig registry, so the
-	// footer names the route table and the town file the registry fell back to.
-	wantUnreadable = append(wantUnreadable, claudeSourceName+":"+filepath.Join(town, ".beads", beads.RoutesFileName))
-	wantUnreadable = append(wantUnreadable, "rigs:"+filepath.Join(town, "mayor", "town.json"))
+	wantUnreadable := []string{"ledger:devops", claudeSourceName + ":" + filepath.Join(town, ".beads", beads.RoutesFileName)}
 	if !reflect.DeepEqual(real.Extract.Unreadable, wantUnreadable) {
 		t.Errorf("Unreadable = %v, want %v", real.Extract.Unreadable, wantUnreadable)
 	}
@@ -473,14 +465,10 @@ func TestRealEnvReadsTheTown(t *testing.T) {
 	if len(real.Extract.HandoffCache) != 1 || real.Extract.HandoffCache["gt-a"] != 120 {
 		t.Errorf("HandoffCache = %v, want the cached gt-a", real.Extract.HandoffCache)
 	}
-	if want := map[string]string{"hq": "hq", "claude": "claude"}; !reflect.DeepEqual(real.Extract.PrefixToRig, want) {
-		t.Errorf("PrefixToRig = %v, want %v: the fixture registers no rig", real.Extract.PrefixToRig, want)
+	if want := map[string]string{"hq": "hq", "claude": "claude", "gastown": "gastown", "devops": "devops"}; !reflect.DeepEqual(real.Extract.PrefixToRig, want) {
+		t.Errorf("PrefixToRig = %v, want %v", real.Extract.PrefixToRig, want)
 	}
-	wantDirs := make([]string, 0, len(Rigs)+1)
-	for _, rig := range Rigs {
-		wantDirs = append(wantDirs, filepath.Join(town, rig))
-	}
-	wantDirs = append(wantDirs, town)
+	wantDirs := []string{filepath.Join(town, "devops"), filepath.Join(town, "gastown"), town}
 	if !reflect.DeepEqual(real.Extract.BeadDirs, wantDirs) {
 		t.Errorf("BeadDirs = %q, want %q", real.Extract.BeadDirs, wantDirs)
 	}
@@ -515,10 +503,10 @@ func TestRealEnvLivesWithNoSourceFiles(t *testing.T) {
 		t.Errorf("a town with no sources read %d ledgers, %d usage files and %d overrun states",
 			len(real.Extract.LedgerLines), len(real.Extract.UsageFiles), len(real.Extract.OverrunStates))
 	}
-	// The missing ledgers, reviews, the route table a town with no claude route
-	// leaves the claude workspace unread from, and the registry file.
-	if want := len(Rigs) + 3; len(real.Extract.Unreadable) != want {
-		t.Errorf("Unreadable = %v, want each of the %d missing ledgers, reviews, claude route and registry", real.Extract.Unreadable, want)
+	// The missing reviews, the route table a town with no claude route leaves the
+	// claude workspace unread from, and the registry file.
+	if want := 3; len(real.Extract.Unreadable) != want {
+		t.Errorf("Unreadable = %v, want reviews, claude route and registry", real.Extract.Unreadable)
 	}
 	if !slices.Contains(real.Extract.Unreadable, "rigs:"+filepath.Join(town, "mayor", "town.json")) {
 		t.Errorf("Unreadable = %q, want rigs: and the town file named", real.Extract.Unreadable)
@@ -557,7 +545,10 @@ func TestRealEnvPrefixMapFromTheRegistry(t *testing.T) {
 	})
 	t.Run("a town file with no registry section is an unregistered town", func(t *testing.T) {
 		t.Parallel()
-		real, err := seamWired(t, seamFiles{files: map[string]string{townPath: `{}`}})
+		real, err := seamWired(t, seamFiles{
+			files: map[string]string{townPath: `{}`},
+			errs:  map[string]error{rigsPath: fs.ErrNotExist},
+		})
 		if err != nil {
 			t.Fatalf("RealEnv: %v", err)
 		}
@@ -586,6 +577,44 @@ func TestRealEnvPrefixMapFromTheRegistry(t *testing.T) {
 			})
 		}
 	})
+}
+
+// TestRealEnvReadsTheRegisteredRigs: registry rigs drive ledgers, bead directories, om history and Unreadable.
+func TestRealEnvReadsTheRegisteredRigs(t *testing.T) {
+	t.Parallel()
+	rigsPath := filepath.Join(townOfSeam, "mayor", "rigs.json")
+	zephyrLedger := filepath.Join(townOfSeam, ".runtime", "landings", "zephyr.jsonl")
+	zephyrRepo := rigRepo(townOfSeam, "zephyr")
+	files := seamFiles{files: map[string]string{
+		rigsPath:     `{"version":1,"rigs":{"zephyr":{"parked":{"by":"the operator","reason":"test"}},"spruce":{}}}`,
+		zephyrLedger: `{"bead":"zp-a"}` + "\n",
+	}}
+	runner := &realRunner{answer: func(_ string, argv []string) ([]byte, error) {
+		if len(argv) > 7 && argv[5] == zephyrRepo && argv[6] == "log" {
+			return []byte("2026-09-01T00:00:00Z aaa1111\n"), nil
+		}
+		if len(argv) > 7 && argv[5] == zephyrRepo && argv[7] == "aaa1111:.om.json" {
+			return []byte(`{"threshold": 0.6}`), nil
+		}
+		return nil, nil
+	}}
+	real, err := RealEnv(context.Background(), RealEnvOptions{Today: "smoke", Town: townOfSeam, DocsDir: "/docs", Home: "/home",
+		Getenv: noEnv, Files: files.seam(), Run: runner.run, BdGateway: BdGatewayNone})
+	if err != nil {
+		t.Fatalf("RealEnv: %v", err)
+	}
+	if got, want := real.Extract.LedgerLines["zephyr"], []string{`{"bead":"zp-a"}`}; !reflect.DeepEqual(got, want) {
+		t.Errorf("zephyr ledger = %q, want %q", got, want)
+	}
+	if got, want := real.Extract.OMCommits["zephyr"], []OMCommit{{At: "2026-09-01T00:00:00Z", Text: `{"threshold": 0.6}`}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("zephyr OMCommits = %+v, want %+v", got, want)
+	}
+	if want := []string{filepath.Join(townOfSeam, "spruce"), filepath.Join(townOfSeam, "zephyr"), townOfSeam}; !reflect.DeepEqual(real.Extract.BeadDirs, want) {
+		t.Errorf("BeadDirs = %q, want %q", real.Extract.BeadDirs, want)
+	}
+	if !slices.Contains(real.Extract.Unreadable, "ledger:spruce") {
+		t.Errorf("Unreadable = %q, want the registered rig with no ledger named ledger:spruce", real.Extract.Unreadable)
+	}
 }
 
 func TestRealEnvRunsBdAtLowPriority(t *testing.T) {
@@ -972,9 +1001,10 @@ func (f seamFiles) seam() RealFiles {
 	}
 }
 
-// seamWired builds the wiring over files with one rig's ledger added, so every
-// case has a town to read and a case that reads the host's filesystem instead
-// finds nothing.
+// seamWired builds the wiring over files with one registered rig and its ledger
+// added, so every case has a town to read and a case that reads the host's
+// filesystem instead finds nothing. A case that names its own rigs file, or
+// marks it unreadable, keeps it.
 func seamWired(t *testing.T, files seamFiles) (RealTown, error) {
 	t.Helper()
 	if files.files == nil {
@@ -982,6 +1012,12 @@ func seamWired(t *testing.T, files seamFiles) (RealTown, error) {
 	}
 	if files.dirs == nil {
 		files.dirs = map[string][]DirEntry{}
+	}
+	rigsPath := filepath.Join(townOfSeam, "mayor", "rigs.json")
+	_, hasRigs := files.files[rigsPath]
+	_, rigsErr := files.errs[rigsPath]
+	if !hasRigs && !rigsErr {
+		files.files[rigsPath] = `{"version":1,"rigs":{"gastown":{}}}`
 	}
 	files.files[filepath.Join(townOfSeam, ".runtime", "landings", "gastown.jsonl")] = `{"bead":"gt-a"}` + "\n"
 	runner := &realRunner{answer: realGit(townOfSeam)}
@@ -1016,6 +1052,7 @@ func TestRealEnvReadsThroughItsFileSeam(t *testing.T) {
 	t.Parallel()
 	files := seamFiles{
 		files: map[string]string{
+			filepath.Join(townOfSeam, "mayor", "rigs.json"):                             `{"version":1,"rigs":{"gastown":{}}}`,
 			filepath.Join(townOfSeam, ".runtime", "landings", "reviews.jsonl"):          `{"bead":"gt-a"}` + "\n",
 			filepath.Join(townOfSeam, ".runtime", "usage", "beads", "gt-a.work.json"):   `{"models":{"m":{"calls":2}}}`,
 			filepath.Join(townOfSeam, ".runtime", "overrun-guard", "gt-a.json"):         `{"stop_began_at":"2026-10-01T00:00:00Z"}`,

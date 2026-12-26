@@ -43,10 +43,12 @@ var (
 // CertStatus reports whether the first user's client certificate is fresh, near
 // its not-after time, or expired. Embedded client-certificate-data wins over the
 // path, as kubectl does, so read is not called; otherwise the path is read
-// through read. A refusal returns StateUnknown and a zero time, and quotes no
-// data: yaml and read errors are dropped because they can quote the document or
-// the full path.
-func CertStatus(kubeconfig []byte, read func(path string) ([]byte, error), now time.Time, warn time.Duration) (State, time.Time, error) {
+// through read. A relative path is joined to dir, the kubeconfig's folder, as
+// kubectl resolves it, and is refused when dir is empty or not absolute; an
+// absolute path must be clean. A refusal returns StateUnknown and a zero time,
+// and quotes no data: yaml and read errors are dropped because they can quote
+// the document or the full path.
+func CertStatus(kubeconfig []byte, dir string, read func(path string) ([]byte, error), now time.Time, warn time.Duration) (State, time.Time, error) {
 	if read == nil {
 		return StateUnknown, time.Time{}, errors.New("the certificate reader is nil")
 	}
@@ -66,7 +68,10 @@ func CertStatus(kubeconfig []byte, read func(path string) ([]byte, error), now t
 	case certPath == "":
 		return StateUnknown, time.Time{}, errors.New("the kubeconfig's first user has no client-certificate path")
 	case !path.IsAbs(certPath):
-		return StateUnknown, time.Time{}, errors.New("the kubeconfig's client-certificate path is not absolute")
+		if dir == "" || !path.IsAbs(dir) {
+			return StateUnknown, time.Time{}, errors.New("the kubeconfig's client-certificate path is not absolute")
+		}
+		certPath = path.Join(dir, certPath)
 	case path.Clean(certPath) != certPath:
 		return StateUnknown, time.Time{}, errors.New("the kubeconfig's client-certificate path is not clean")
 	}
