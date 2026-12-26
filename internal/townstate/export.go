@@ -357,11 +357,12 @@ func (w *exportWalk) path(p, name string, info fs.FileInfo) error {
 	return nil
 }
 
-// redactInBackup reports whether a backup file is blanked in place instead of
-// omitted whole when flagged: a verdict file under .runtime/landings/ that is
-// not a .jsonl ledger (the ledgers follow in later beads).
+// redactInBackup reports whether a backup file is blanked in place when
+// flagged: a verdict file or a .jsonl review ledger under .runtime/landings/
+// (gt-5s1t7v, gt-iak970). A ledger line still flagged after redaction is left
+// out by the .jsonl line filter.
 func redactInBackup(name string) bool {
-	return strings.HasPrefix(name, ".runtime/landings/") && !strings.HasSuffix(name, ".jsonl")
+	return strings.HasPrefix(name, ".runtime/landings/")
 }
 
 // file writes a regular file, or counts it as older than --since.
@@ -402,9 +403,11 @@ func (w *exportWalk) file(p, name string, info fs.FileInfo) error {
 		// that grew or shrank meanwhile is still consistent.
 		data, res, why := checkedContent(f, info.Size())
 		_ = f.Close()
-		// A flagged non-.jsonl verdict under .runtime/landings/ keeps its file with
-		// the token-shaped words blanked; the result is judged again, so a file
-		// that still holds a credential is omitted whole (gt-5s1t7v).
+		// A flagged file under .runtime/landings/ keeps its token-shaped words
+		// blanked instead of being omitted whole; the result is judged again, so
+		// a file that still holds a credential is omitted and a still-flagged
+		// .jsonl ledger falls to the line filter below on the redacted bytes
+		// (gt-5s1t7v, gt-iak970).
 		if res.IsFail() && redactInBackup(name) && len(data) <= maxFlaggedBytes && !bytes.HasPrefix(data, gzipMagic) {
 			data = RedactShapedWords(data)
 			res, why = judgeWhy(data)
