@@ -12,12 +12,11 @@ import (
 	"github.com/steveyegge/gastown/internal/doltserver"
 )
 
-// EventsJournalCheck reports whether each store's config has bd's events
-// journal on. gt tail reads the journal, and bd writes one only when the
-// store's config.yaml turns it on (gt-7iwy0.7). A store that has it off is
-// named in the details, not failed; only a store whose setting cannot be read
-// fails the check. The value is read with any inherited BD_EVENTS_JOURNAL
-// removed.
+// EventsJournalCheck warns while any store's config has bd's events journal
+// on: nothing wants it on any more (Q135). bd writes a journal only when the
+// store's config.yaml turns it on (gt-7iwy0.7). Each store on or off is named
+// in the details; only a store whose setting cannot be read fails the check.
+// The value is read with any inherited BD_EVENTS_JOURNAL removed.
 type EventsJournalCheck struct {
 	BaseCheck
 	// environ is the environment bd runs under before the check pins it to
@@ -30,7 +29,7 @@ func NewEventsJournalCheck() *EventsJournalCheck {
 	return &EventsJournalCheck{
 		BaseCheck: BaseCheck{
 			CheckName:        "events-journal",
-			CheckDescription: "Report whether every beads store has the events journal on",
+			CheckDescription: "Warn while any beads store has the events journal on",
 			CheckCategory:    CategoryConfig,
 		},
 	}
@@ -76,6 +75,7 @@ func (c *EventsJournalCheck) Run(ctx *CheckContext) *CheckResult {
 			details = append(details, fmt.Sprintf("%s: cannot read %s: %s", name, beads.EventsJournalKey, bdOutput(err)))
 		case beads.EventsJournalOn(v):
 			on = append(on, name)
+			details = append(details, fmt.Sprintf("%s: %s is on in %s", name, beads.EventsJournalKey, configPath))
 		case strings.TrimSpace(v) == "":
 			off = append(off, name)
 			details = append(details, fmt.Sprintf("%s: %s is not set in %s; bd's default is off", name, beads.EventsJournalKey, configPath))
@@ -93,9 +93,13 @@ func (c *EventsJournalCheck) Run(ctx *CheckContext) *CheckResult {
 			Details: details,
 		}
 	}
+	status := StatusOK
+	if len(on) > 0 {
+		status = StatusWarning
+	}
 	return &CheckResult{
 		Name:    c.Name(),
-		Status:  StatusOK,
+		Status:  status,
 		Message: fmt.Sprintf("Events journal on in %d of %d store(s)", len(on), checked),
 		Details: details,
 	}
