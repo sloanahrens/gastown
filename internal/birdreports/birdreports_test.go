@@ -414,6 +414,27 @@ func TestEmbeddedRequestIsTheDocsCopy(t *testing.T) {
 	}
 }
 
+func TestRequestAsksForDecisionItems(t *testing.T) {
+	t.Parallel()
+	got := Request("dunlin", "/town/.runtime")
+	for _, want := range []string{
+		`"decision_items":[{"q":"<question>","rec":"<recommended answer>"}]`,
+		`--argjson items '[]'`,
+		`decision_items:$items,needs_operator:($items|length>0),decisions:($items|length)`,
+		"one item per decision in section 5",
+		"at most 8 items",
+		"at most 240 characters",
+		"[] when there is none",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the request does not ask for %q", want)
+		}
+	}
+	if strings.Contains(got, "needs_operator:false") || strings.Contains(got, "decisions:0") {
+		t.Error("the request still writes literal needs_operator or decisions instead of deriving them from decision_items")
+	}
+}
+
 // numberedSection is one of the DAILY profile's eight numbered sections.
 var numberedSection = regexp.MustCompile(`(?m)^[1-8]\. `)
 
