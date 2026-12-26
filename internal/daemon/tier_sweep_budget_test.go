@@ -18,24 +18,29 @@ func TestTierSweepBudgetStep(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
 	for _, c := range []struct {
-		name, rig, wantLog                    string
-		pre                                   *tiersweep.BudgetRecord
-		noRunner, bad, write, cancel, wantRec bool
-		launches                              int
+		name, rig, wantLog, notLog                                string
+		pre                                                       *tiersweep.BudgetRecord
+		noRunner, bad, write, cancel, wantRec, decline, badRunner bool
+		launches                                                  int
 	}{
-		{"due runs the budget stage and writes the judged record", "gastown", "", nil, false, false, true, false, true, 1},
-		{"not due runs nothing", "gastown", "", &tiersweep.BudgetRecord{At: now.Add(-time.Hour)}, false, false, true, false, false, 0},
-		{"another rig runs nothing", "devops", "", nil, false, false, true, false, false, 0},
-		{"no runner runs nothing", "gastown", "no sweep runner configured", nil, true, false, true, false, false, 0},
-		{"unreadable record runs nothing", "gastown", "budget record unreadable", nil, false, true, true, false, false, 0},
-		{"a stage that never ran writes no record", "gastown", "budget stage did not run", nil, false, false, false, true, false, 1},
-		{"a context that ended writes no record", "gastown", "budget stage did not run", nil, false, false, true, true, false, 1},
+		{"due runs the budget stage and writes the judged record", "gastown", "", "", nil, false, false, true, false, true, false, false, 1},
+		{"not due runs nothing", "gastown", "", "", &tiersweep.BudgetRecord{At: now.Add(-time.Hour)}, false, false, true, false, false, false, false, 0},
+		{"another rig runs nothing", "devops", "", "", nil, false, false, true, false, false, false, false, 0},
+		{"no runner runs nothing", "gastown", "no sweep runner configured", "", nil, true, false, true, false, false, false, false, 0},
+		{"a runner that cannot render logs its error", "gastown", "spec.cpus", "no sweep runner configured", nil, false, false, false, false, false, false, true, 0},
+		{"a corrupt record is replaced by the judged record", "gastown", "budget record unreadable", "", nil, false, true, true, false, true, false, false, 1},
+		{"a corrupt record with a stage that does not run keeps the Unreadable record", "gastown", "budget record unreadable", "", nil, false, true, false, false, false, true, false, 1},
+		{"a preflight-declined stage with a live context writes no record", "gastown", "budget stage did not run", "", nil, false, false, false, false, false, true, false, 1},
+		{"a stage that never ran before the context ended writes no record", "gastown", "budget stage did not run", "", nil, false, false, false, true, false, false, false, 1},
+		{"a context that ended writes no record", "gastown", "budget stage did not run", "", nil, false, false, true, true, false, false, false, 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			d, bd := runnerCycleDaemon(t, now, runnerTestConfig(t), "")
 			if c.noRunner {
 				d.patrolConfig.Patrols.TierSweep.Runner = nil
+			} else if c.badRunner {
+				d.patrolConfig.Patrols.TierSweep.Runner.CPUs = 0
 			}
 			var logs strings.Builder
 			d.logger = log.New(&logs, "", 0)
@@ -46,6 +51,9 @@ func TestTierSweepBudgetStep(t *testing.T) {
 				}
 			}
 			if c.bad {
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
 				if err := os.WriteFile(path, []byte("not json"), 0o644); err != nil {
 					t.Fatal(err)
 				}
@@ -68,26 +76,26 @@ func TestTierSweepBudgetStep(t *testing.T) {
 						t.Errorf("writing the fake result: %v", err)
 					}
 				}
-				return tierSweepLaunch{exitCode: 0}
+				return tierSweepLaunch{exitCode: -1, declined: c.decline}
 			}
 			d.TierSweepBudgetStep(ctx, c.rig, runnerTestSHA)
 			if launches != c.launches {
 				t.Errorf("launches = %d, want %d", launches, c.launches)
 			}
-			if !strings.Contains(logs.String(), c.wantLog) {
-				t.Errorf("log = %q, want %q", logs.String(), c.wantLog)
+			if !strings.Contains(logs.String(), c.wantLog) || (c.notLog != "" && strings.Contains(logs.String(), c.notLog)) {
+				t.Errorf("log = %q, want %q, not %q", logs.String(), c.wantLog, c.notLog)
 			}
 			rec, err := tiersweep.ReadBudgetRecord(path)
 			if c.wantRec {
-				if !slices.Equal(got.tiers, []string{"budget"}) || !got.slot || got.budget != 30*time.Minute || got.rig != "gastown" || got.tested != runnerTestSHA || !rec.At.Equal(now) || rec.SHA != runnerTestSHA || rec.Unreadable != "budget exited 1 with no overrun line" {
+				if !slices.Equal(got.tiers, []string{"budget"}) || !got.slot || got.budget != 30*time.Minute || got.rig != "gastown" || got.tested != runnerTestSHA || !rec.At.Equal(now) || rec.SHA != runnerTestSHA {
 					t.Errorf("stage = %+v, record = %+v (%v)", got, rec, err)
 				}
 				if _, err := os.Stat(tierSweepStatePath(d.config.TownRoot, "gastown")); !os.IsNotExist(err) || len(bd.created) != 0 {
 					t.Errorf("state err = %v, beads = %d; want no state and no bead", err, len(bd.created))
 				}
 			} else if c.bad {
-				if _, err := os.Stat(path); err != nil {
-					t.Errorf("corrupt record removed: %v", err)
+				if !rec.At.IsZero() || len(rec.Over) != 0 || rec.Unreadable == "" {
+					t.Errorf("record = %+v (%v), want the Unreadable record", rec, err)
 				}
 			} else if c.pre != nil {
 				if err != nil || !rec.At.Equal(c.pre.At) {

@@ -13,11 +13,12 @@ const tierSweepBudgetBudget = 30 * time.Minute
 
 // TierSweepBudgetStep runs gastown's daily time-budget check through the sweep
 // runner and writes the judged record beside the rig's sweep record. Only rig
-// gastown, a due check, and an off-host runner run it; a stage that never ran,
-// or a context that ended, writes nothing. Off-host the Job runs at class gt-ci
-// with the sweep's requests, below the gate runner's gt-ci-gate, and takes no
-// gates' CPU: their requests are reserved by the scheduler and this Job's are
-// small.
+// gastown, a due check, and an off-host runner run it; an unreadable record is
+// replaced with one naming the read failure and the check goes on as due, and
+// a stage that never ran, or a context that ended, writes no judged record.
+// Off-host the Job runs at class gt-ci with the sweep's requests, below the
+// gate runner's gt-ci-gate, and takes no gates' CPU: their requests are
+// reserved by the scheduler and this Job's are small.
 func (d *Daemon) TierSweepBudgetStep(ctx context.Context, rig, sha string) {
 	if rig != "gastown" {
 		return
@@ -25,15 +26,20 @@ func (d *Daemon) TierSweepBudgetStep(ctx context.Context, rig, sha string) {
 	path := filepath.Join(filepath.Dir(tierSweepStatePath(d.config.TownRoot, rig)), "gastown-budget.json")
 	prev, err := tiersweep.ReadBudgetRecord(path)
 	if err != nil {
-		d.logger.Printf("tier_sweep: %s: budget record unreadable, running nothing: %v", rig, err)
-		return
+		d.logger.Printf("tier_sweep: %s: budget record unreadable: %v; writing a fresh record", rig, err)
+		if werr := tiersweep.WriteBudgetRecord(path, tiersweep.BudgetRecord{Unreadable: err.Error()}); werr != nil {
+			d.logger.Printf("tier_sweep: %s: writing the budget record: %v", rig, werr)
+		}
 	}
 	if !tiersweep.BudgetDue(prev.At, d.clk().Now()) {
 		return
 	}
 	st := tierSweepStage{tiers: []string{tiersweep.TierBudget}, budget: tierSweepBudgetBudget, slot: true, rig: rig, tested: sha}
-	if _, offHost, err := d.tierSweepRunnerSpec(st); err != nil || !offHost {
-		d.logger.Printf("tier_sweep: %s: no sweep runner configured to take the budget stage off host (%v); running nothing", rig, err)
+	if _, offHost, err := d.tierSweepRunnerSpec(st); err != nil {
+		d.logger.Printf("tier_sweep: %s: the budget stage's runner cannot be rendered: %v; running nothing", rig, err)
+		return
+	} else if !offHost {
+		d.logger.Printf("tier_sweep: %s: no sweep runner configured to take the budget stage off host; running nothing", rig)
 		return
 	}
 	// Off-host the runner checks the tree out from the bare repository, not dir.
