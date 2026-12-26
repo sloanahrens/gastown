@@ -1,8 +1,10 @@
 package peopleeater
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"time"
@@ -32,6 +34,18 @@ func WriteWeekly(townRoot string, rec WeeklyRecord) error {
 		return fmt.Errorf("peopleeater: write weekly: %w", err)
 	}
 	return nil
+}
+
+// RecordWeekly fetches the weekly report and records it under townRoot with At
+// set to now. A fetch failure returns before writing, so an earlier file stays
+// unchanged; a write failure returns WriteWeekly's error. A fetch error never
+// holds the token.
+func RecordWeekly(ctx context.Context, client *http.Client, baseURL, token, townRoot string, now time.Time) error {
+	weekly, err := FetchWeekly(ctx, client, baseURL, token)
+	if err != nil {
+		return err
+	}
+	return WriteWeekly(townRoot, WeeklyRecord{At: now, Weekly: weekly})
 }
 
 // ReadWeekly reads the record WriteWeekly wrote; a missing file wraps fs.ErrNotExist.
