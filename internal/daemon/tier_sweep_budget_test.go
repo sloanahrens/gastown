@@ -16,6 +16,117 @@ import (
 	"github.com/steveyegge/gastown/internal/tiersweep"
 )
 
+// writeBudgetLog writes the budget check's own log into the run's logs
+// directory, as the runner does.
+func writeBudgetLog(t *testing.T, spec sweeprunner.Spec, body string) {
+	t.Helper()
+	dir := filepath.Join(spec.OutDir, sweeprunner.LogsDirName)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Errorf("creating the fake run's log directory: %v", err)
+		return
+	}
+	if err := os.WriteFile(filepath.Join(dir, tiersweep.BudgetLogName), []byte(body), 0o644); err != nil {
+		t.Errorf("writing the fake budget log: %v", err)
+	}
+}
+
+// writeBudgetResult writes the result a fake runner launch produces for the
+// budget stage: its only tier, GREEN or RED, with no BUDGET: or TIER: line.
+func writeBudgetResult(t *testing.T, spec sweeprunner.Spec, now time.Time, red bool) {
+	t.Helper()
+	verdict := "GREEN passed=1 failed=0 skipped=0"
+	if red {
+		verdict = "RED passed=0 failed=1 skipped=0"
+	}
+	r := sweeprunner.Result{Rig: spec.Rig, SHA: spec.SHA, Started: now, Finished: now,
+		Runner: sweeprunner.Runner{Backend: "docker", Image: spec.Image, CPUs: spec.CPUs},
+		Tiers:  []sweeprunner.Tier{{Tier: tiersweep.TierBudget, Summary: "tier-sweep: budget " + verdict + " (logs /out/logs) in 1s"}}}
+	if err := sweeprunner.Write(spec.OutDir, r); err != nil {
+		t.Errorf("writing the fake result: %v", err)
+	}
+}
+
+// TestTierSweepBudgetLog: the record is judged from the check's own log, and a
+// log that was not read says so whatever the exit code (hq-jk295).
+func TestTierSweepBudgetLog(t *testing.T) {
+	t.Parallel()
+	now := atHour(time.Now(), 15)
+	const (
+		cpuLine  = "BUDGET: internal/a used 11s user CPU (sys 1s, wall 12s) (limit 10s user CPU); slowest:\n"
+		wallLine = "TIER: internal/b took 45s of wall time, over the unit tier's 5s per package\n"
+	)
+	wantOver := []tiersweep.BudgetOver{
+		{Package: "internal/b", Kind: "wall", Seconds: 45},
+		{Package: "internal/a", Kind: "cpu", Firm: true, Confirmed: true, Seconds: 11},
+	}
+	for _, c := range []struct {
+		name                  string
+		red, missing, symlink bool
+		log                   string
+		wantOver              []tiersweep.BudgetOver
+		wantUnread            string
+	}{
+		{"a RED result with no overrun line is judged from the log", true, false, false, cpuLine + wallLine, wantOver, ""},
+		{"a missing log on a GREEN result is not read", false, true, false, "", nil, "budget log not read: sweeprunner: read run log "},
+		{"a missing log on a RED result is not read", true, true, false, "", nil, "budget log not read: sweeprunner: read run log "},
+		{"a symlinked log on a GREEN result is not read", false, false, true, "", nil, "budget log not read: sweeprunner: read run log "},
+		{"a symlinked log on a RED result is not read", true, false, true, "", nil, "budget log not read: sweeprunner: read run log "},
+		{"an empty log on a GREEN result is not read", false, false, false, "", nil, "budget log not read: empty"},
+		{"an empty log on a RED result is not read", true, false, false, "", nil, "budget log not read: empty"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			d, bd := runnerCycleDaemon(t, now, runnerTestConfig(t), "")
+			d.tierSweepSeams.beads = func(string) tierSweepBeadStore { return bd }
+			var logs strings.Builder
+			d.logger = log.New(&logs, "", 0)
+			d.tierSweepSeams.launch = func(_ context.Context, _ tierSweepStage, s sweeprunner.Spec) tierSweepLaunch {
+				writeBudgetResult(t, s, now, c.red)
+				switch {
+				case c.symlink:
+					target := filepath.Join(t.TempDir(), "target.log")
+					if err := os.WriteFile(target, []byte(cpuLine), 0o644); err != nil {
+						t.Errorf("writing the symlink target: %v", err)
+					}
+					dir := filepath.Join(s.OutDir, sweeprunner.LogsDirName)
+					if err := os.MkdirAll(dir, 0o755); err != nil {
+						t.Errorf("creating the fake run's log directory: %v", err)
+					} else if err := os.Symlink(target, filepath.Join(dir, tiersweep.BudgetLogName)); err != nil {
+						t.Errorf("linking the fake budget log: %v", err)
+					}
+				case !c.missing:
+					writeBudgetLog(t, s, c.log)
+				}
+				return tierSweepLaunch{exitCode: -1}
+			}
+			d.TierSweepBudgetStep(context.Background(), "gastown", runnerTestSHA)
+			path := filepath.Join(filepath.Dir(tierSweepStatePath(d.config.TownRoot, "gastown")), "gastown-budget.json")
+			rec, err := tiersweep.ReadBudgetRecord(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(rec.Over, c.wantOver) {
+				t.Errorf("Over = %+v, want %+v", rec.Over, c.wantOver)
+			}
+			if c.wantUnread == "" {
+				if rec.Unreadable != "" {
+					t.Errorf("Unreadable = %q, want empty", rec.Unreadable)
+				}
+			} else if !strings.HasPrefix(rec.Unreadable, c.wantUnread) ||
+				(strings.HasSuffix(c.wantUnread, "empty") && rec.Unreadable != c.wantUnread) {
+				t.Errorf("Unreadable = %q, want %q", rec.Unreadable, c.wantUnread)
+			}
+			wantLines := 0
+			if c.wantUnread != "" {
+				wantLines = 1
+			}
+			if got := strings.Count(logs.String(), "budget log not read"); got != wantLines {
+				t.Errorf("log = %q, want %d line(s) saying the budget log was not read", logs.String(), wantLines)
+			}
+		})
+	}
+}
+
 func TestTierSweepBudgetStep(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -71,12 +182,7 @@ func TestTierSweepBudgetStep(t *testing.T) {
 					cancel()
 				}
 				if c.write {
-					r := sweeprunner.Result{Rig: s.Rig, SHA: s.SHA, Started: now, Finished: now,
-						Runner: sweeprunner.Runner{Backend: "docker", Image: s.Image, CPUs: s.CPUs},
-						Tiers:  []sweeprunner.Tier{{Tier: "budget", Summary: "tier-sweep: budget RED passed=0 failed=1 skipped=0 (logs /out/logs) in 1s"}}}
-					if err := sweeprunner.Write(s.OutDir, r); err != nil {
-						t.Errorf("writing the fake result: %v", err)
-					}
+					writeRunnerResult(t, s, now, true)
 				}
 				return tierSweepLaunch{exitCode: -1, declined: c.decline}
 			}
@@ -138,7 +244,8 @@ func TestTierSweepBudgetStepFilesBeads(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			d.tierSweepSeams.launch = func(_ context.Context, _ tierSweepStage, _ sweeprunner.Spec) tierSweepLaunch {
+			d.tierSweepSeams.launch = func(_ context.Context, _ tierSweepStage, s sweeprunner.Spec) tierSweepLaunch {
+				writeBudgetLog(t, s, over)
 				return tierSweepLaunch{output: over, exitCode: 1, err: errors.New("the runner failed"), declined: c.decline}
 			}
 			d.TierSweepBudgetStep(context.Background(), "gastown", runnerTestSHA)

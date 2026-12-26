@@ -2,9 +2,11 @@ package daemon
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/sweeprunner"
 	"github.com/steveyegge/gastown/internal/tiersweep"
 )
 
@@ -60,6 +62,10 @@ func (d *Daemon) tierSweepBudgetCyclesDone() <-chan struct{} {
 // Off-host the Job runs at class gt-ci with the sweep's requests, below the
 // gate runner's gt-ci-gate, and takes no gates' CPU: their requests are
 // reserved by the scheduler and this Job's are small.
+//
+// The overruns are judged from the check's own log (tiersweep.BudgetLogName),
+// never the runner result; a log that cannot be read or is empty is recorded
+// unreadable whatever the exit code.
 func (d *Daemon) TierSweepBudgetStep(ctx context.Context, rig, sha string) {
 	if rig != "gastown" {
 		return
@@ -76,7 +82,8 @@ func (d *Daemon) TierSweepBudgetStep(ctx context.Context, rig, sha string) {
 		return
 	}
 	st := tierSweepStage{tiers: []string{tiersweep.TierBudget}, budget: tierSweepBudgetBudget, slot: true, rig: rig, tested: sha}
-	if _, offHost, err := d.tierSweepRunnerSpec(st); err != nil {
+	spec, offHost, err := d.tierSweepRunnerSpec(st)
+	if err != nil {
 		d.logger.Printf("tier_sweep: %s: the budget stage's runner cannot be rendered: %v; running nothing", rig, err)
 		return
 	} else if !offHost {
@@ -89,7 +96,19 @@ func (d *Daemon) TierSweepBudgetStep(ctx context.Context, rig, sha string) {
 		d.logger.Printf("tier_sweep: %s: budget stage did not run; no record written", rig)
 		return
 	}
-	rec := tiersweep.JudgeBudget(res.output, res.exitCode, prev)
+	root := filepath.Dir(filepath.Dir(spec.OutDir))
+	data, rerr := sweeprunner.ReadRunLog(root, spec.Rig, spec.RunID, tiersweep.BudgetLogName)
+	var rec tiersweep.BudgetRecord
+	switch {
+	case rerr != nil:
+		d.logger.Printf("tier_sweep: %s: budget log not read: %v", rig, rerr)
+		rec.Unreadable = fmt.Sprintf("budget log not read: %v", rerr)
+	case len(data) == 0:
+		d.logger.Printf("tier_sweep: %s: budget log not read: empty", rig)
+		rec.Unreadable = "budget log not read: empty"
+	default:
+		rec = tiersweep.JudgeBudget(string(data), res.exitCode, prev)
+	}
 	rec.At, rec.SHA = d.clk().Now(), sha
 	if err := tiersweep.WriteBudgetRecord(path, rec); err != nil {
 		d.logger.Printf("tier_sweep: %s: writing the budget record: %v", rig, err)
