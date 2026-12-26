@@ -138,10 +138,10 @@ func (d *Daemon) TierSweepBudgetStep(ctx context.Context, rig, sha string) {
 
 // tierBudgetExcerpt logs a failed budget check's scrubbed failure excerpt,
 // counting each whole log message toward tierBudgetExcerptBytes and stopping
-// before the line that would pass it with one cut notice, and returns the
-// scrubbed line Unreadable names: the first failing-test or panic line, else the
-// first FAIL line, else the last non-empty line that is not an exit status
-// (hq-jk295).
+// before the line that would pass it with one cut notice; the logger's own
+// date stamp is not counted. It returns the scrubbed line Unreadable names: the
+// first failing-test or panic line, else the first FAIL line, else the last
+// line that is not only white space and not an exit status (hq-jk295).
 func tierBudgetExcerpt(d *Daemon, rig string, lines []string) string {
 	var marker, fail, last string
 	prefix := fmt.Sprintf("tier_sweep: %s: budget check failure excerpt: ", rig)
