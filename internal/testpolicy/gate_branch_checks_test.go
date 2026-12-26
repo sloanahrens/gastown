@@ -20,6 +20,7 @@ var gateBranchChecks = []struct {
 	{"testwaits", false},
 	{"gomodrationale", false},
 	{"unwired", true},
+	{"hooktests", false},
 }
 
 // gateBranchChecksProblem returns why makefile does not run the three branch
@@ -85,6 +86,7 @@ func TestGateBranchChecks(t *testing.T) {
 		{"no seconds", `echo "gate: check testwaits $$(( $$(date +%s) - $$start ))s" >&2; `, ""},
 		{"testwaits exit unguarded", `[ $$rc -eq 0 ] || { echo "gate: FAILED at testwaits"`, `{ echo "gate: FAILED at testwaits"`},
 		{"gomodrationale exit unguarded", `[ $$rc -eq 0 ] || { echo "gate: FAILED at gomodrationale"`, `{ echo "gate: FAILED at gomodrationale"`},
+		{"hooktests exit unguarded", `[ $$rc -eq 0 ] || { echo "gate: FAILED at hooktests"`, `{ echo "gate: FAILED at hooktests"`},
 		{"testwaits exit removed", `"gate: FAILED at testwaits" >&2; exit 1; }`, `"gate: FAILED at testwaits" >&2; }`},
 		{"gomodrationale exit removed", `"gate: FAILED at gomodrationale" >&2; exit 1; }`, `"gate: FAILED at gomodrationale" >&2; }`},
 		{"testwaits exit 10", `"gate: FAILED at testwaits" >&2; exit 1; }`, `"gate: FAILED at testwaits" >&2; exit 10; }`},
