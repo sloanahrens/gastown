@@ -42,6 +42,7 @@ type holdTestRead struct {
 type fakeSlingDeps struct {
 	reads     []holdTestRead // consumed in order; the last entry repeats
 	agentDead bool           // what AgentDead answers, for the auto-force path
+	deadAsked []string       // every assignee AgentDead was asked about, in order
 	hooks     int
 	rollback  int
 	started   int
@@ -96,7 +97,10 @@ func (f *fakeSlingDeps) deps() *Deps {
 			f.branchDir = dir
 			return f.branch, f.branchErr
 		},
-		AgentDead:          func(string) bool { return f.agentDead },
+		AgentDead: func(assignee string) bool {
+			f.deadAsked = append(f.deadAsked, assignee)
+			return f.agentDead
+		},
 		SurvivingWorkGuard: func(string, string, string) error { return nil },
 		HookDir:            func(string, string, string) string { return "/town/hook" },
 		Hook:               func(string, string, string, string, *FieldUpdates) error { f.hooks++; return nil },
@@ -306,6 +310,70 @@ func TestRunAutoForceStillTakesAHookedBead(t *testing.T) {
 	}
 	if f.hooks != 1 || result == nil || !result.Success {
 		t.Fatalf("hooks = %d, result %+v, want the recovering dispatch to take the bead", f.hooks, result)
+	}
+}
+
+// TestRunRefusesAnOpenBeadSomeoneHolds is gt-e6sx6g: an open bead with a crew
+// assignee, held before the dispatch read it or while it spawned a seat, is
+// refused; a dead polecat's open bead and a forced sling still hook.
+func TestRunRefusesAnOpenBeadSomeoneHolds(t *testing.T) {
+	t.Parallel()
+	const crew = "town/crew/dunlin"
+	tests := []struct {
+		name                    string
+		reads                   []holdTestRead
+		dead, force             bool
+		refusedBy               string
+		spawns, rollback, hooks int
+	}{
+		{
+			name:      "crew assignee at the start",
+			reads:     []holdTestRead{{bead: &Bead{Status: "open", Assignee: crew}}},
+			refusedBy: crew,
+		},
+		{
+			name:      "crew assignee lands at the claim",
+			reads:     []holdTestRead{{bead: &Bead{Status: "open"}}, {bead: &Bead{Status: "open", Assignee: crew}}},
+			refusedBy: crew,
+			spawns:    1, rollback: 1,
+		},
+		{
+			name:   "dead polecat assignee still hooks",
+			reads:  []holdTestRead{{bead: &Bead{Status: "open", Assignee: "gastown/polecats/ghost"}}},
+			dead:   true,
+			spawns: 1, hooks: 1,
+		},
+		{
+			name:   "forced sling over a crew assignee still hooks",
+			reads:  []holdTestRead{{bead: &Bead{Status: "open", Assignee: crew}}},
+			force:  true,
+			spawns: 1, hooks: 1,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := &fakeSlingDeps{reads: tt.reads, agentDead: tt.dead}
+			opts := holdTestOptions()
+			opts.Force = tt.force
+			result, err := Run(context.Background(), f.deps(), opts)
+			if tt.refusedBy == "" {
+				if err != nil {
+					t.Fatalf("dispatch failed: %v", err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), dispatch.SlingRefusalMarker) || !strings.Contains(err.Error(), tt.refusedBy) {
+				t.Fatalf("result %+v, err = %v, want a refusal carrying %q naming %q", result, err, dispatch.SlingRefusalMarker, tt.refusedBy)
+			}
+			if f.spawns != tt.spawns || f.rollback != tt.rollback || f.hooks != tt.hooks {
+				t.Errorf("spawns/rollbacks/hooks = %d/%d/%d, want %d/%d/%d",
+					f.spawns, f.rollback, f.hooks, tt.spawns, tt.rollback, tt.hooks)
+			}
+			for _, id := range f.deadAsked {
+				if !strings.Contains(id, "/polecats/") {
+					t.Errorf("AgentDead asked about %q, want only polecat assignees", id)
+				}
+			}
+		})
 	}
 }
 

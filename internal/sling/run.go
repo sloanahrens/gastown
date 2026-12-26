@@ -195,6 +195,16 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 			dispatch.SlingRefusalMarker, opts.BeadID, reason)
 	}
 
+	// An open bead someone already holds is not a ready bead (gt-e6sx6g): a dead
+	// polecat's open bead is reclaimable, any other holder needs --force.
+	if !explicitForce {
+		if holder := openBeadHolder(info.Status, info.Assignee, d.AgentDead); holder != "" {
+			result.ErrMsg = "held by " + holder
+			return result, fmt.Errorf("%s %s is held by %s\nAnother agent holds this bead. Use --force to sling it to one anyway",
+				dispatch.SlingRefusalMarker, opts.BeadID, holder)
+		}
+	}
+
 	st.end()
 
 	st.begin("duplicate check")
@@ -554,7 +564,11 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 			// same --force. A hooked or pinned status is deliberately not
 			// re-read: those are the re-slings that --force, and a dead
 			// holder, are allowed to make.
-			hold = dispatch.SlingHoldFields(latest.Labels, latest.Assignee, latest.Design, latest.Notes, op)
+			// An open bead held by someone else is a hold too (gt-e6sx6g).
+			hold = openBeadHolder(latest.Status, latest.Assignee, d.AgentDead)
+			if hold == "" {
+				hold = dispatch.SlingHoldFields(latest.Labels, latest.Assignee, latest.Design, latest.Notes, op)
+			}
 			if hold == "" && IsDeferredBead(latest) {
 				hold = "deferred"
 			}
@@ -732,6 +746,20 @@ func buildFormulaVars(rigCmdVars, userVars []string, spawnBaseBranch, resumeBran
 // no longer refuses the bead (gt-1326mw).
 func IsDeferredBead(info *Bead) bool {
 	return info.Status == "deferred"
+}
+
+// openBeadHolder returns the assignee holding an open bead, or "" when the bead
+// is not open, has no assignee, or belongs to a dead polecat. Only a polecat
+// address is asked of agentDead (gt-e6sx6g).
+func openBeadHolder(status, assignee string, agentDead func(string) bool) string {
+	assignee = strings.TrimSpace(assignee)
+	if !strings.EqualFold(strings.TrimSpace(status), "open") || assignee == "" {
+		return ""
+	}
+	if strings.Contains(assignee, "/polecats/") && agentDead(assignee) {
+		return ""
+	}
+	return assignee
 }
 
 // RawMetadataRollbackReason marks the rollback of a dispatch that failed
