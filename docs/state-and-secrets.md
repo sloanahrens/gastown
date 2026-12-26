@@ -8,7 +8,7 @@ The *town-state claim* is a Kubernetes persistent volume claim, a request for di
 
 A call the wrapper's config covers under its `native` key runs on the Mac with that tool's own binary, not in the pod. Before editing which calls run natively, read [Native calls](design/gt-in-container.md#native-calls), which holds the set and why each call is on it.
 
-The daemon image's `bd` is the `gt-wrap` forwarder, and the real bd sits beside it as `/usr/local/bin/bd.real`: a bd call in the pod goes to the bd gateway when `BD_GATEWAY_URL` is set and to the local bd when it is not. The bd gateway image's `bd` is the real binary with no wrapper in front of it: `deploy/bd/Dockerfile.bd` copies the real bd into the image as `/usr/local/bin/bd.real` and links `/usr/local/bin/bd` to it. The bd shim that routes tracker rigs is deferred with the tracker program and ships in neither image.
+The daemon image's `bd` is the `gt-wrap` forwarder, and the real bd sits beside it as `/usr/local/bin/bd.real`: a bd call in the pod goes to the bd gateway when `BD_GATEWAY_URL` is set and to the local bd when it is not. In the bd gateway image (`gt-bd`), `/usr/local/bin/bd` is the bd shim and `/usr/local/bin/bd.real` is the real bd: `deploy/bd/Dockerfile.bd` copies the shim into the image as `bd` and the real bd as `bd.real`, and the shim passes a command to `bd.real` unless the command's rig is a tracker route.
 
 Before changing a row or a backup tag in the claim's manifest, read [the claim manifest](design/gt-in-container.md#the-claim-manifest), which lists the paths the claim holds, the rows a backup carries and the bare repositories it keeps.
 
