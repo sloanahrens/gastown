@@ -155,13 +155,14 @@ func TestTierSweepRunningJobIsWaitedOnThenLaunched(t *testing.T) {
 	t.Parallel()
 	g := newGuardFixture(t, atHour(time.Now(), 15))
 	running := otherRunJob(g)
-	// The first listing shows the running Job; every later one shows none, as
-	// the Job's end would. Other commands are answered by the healthy cluster.
+	// The first two listings show the running Job, so the wait polls once and
+	// meets it again; the third shows none, as the Job's end would. Other
+	// commands are answered by the healthy cluster.
 	listings := 0
 	g.cmds.answer = func(argv []string) ([]byte, []byte, error) {
 		if slices.Contains(argv, "get") && slices.Contains(argv, "jobs") {
 			listings++
-			if listings == 1 {
+			if listings <= 2 {
 				return []byte(running + "\n"), nil, nil
 			}
 			return nil, nil, nil
@@ -175,8 +176,12 @@ func TestTierSweepRunningJobIsWaitedOnThenLaunched(t *testing.T) {
 	if stage.reason != "" || !stage.ran {
 		t.Fatalf("stage = %+v, want the run launched after the wait and its result folded", stage)
 	}
-	if listings != 2 {
+	if listings != 3 {
 		t.Errorf("job listings = %d, want the launch asked again once the Job had ended", listings)
+	}
+	waitLine := "tier_sweep: gastown: waiting for sweep job " + running + " to end before launching"
+	if got := strings.Count(g.logs.String(), waitLine); got != 1 {
+		t.Errorf("wait lines for the running Job = %d, want one across every poll: %q", got, g.logs.String())
 	}
 	if !g.applied() {
 		t.Errorf("the run was not launched after the Job ended: %v", g.cmds.ran)

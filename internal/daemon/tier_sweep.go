@@ -3271,6 +3271,7 @@ func (d *Daemon) tierSweepWaitForActiveJob(ctx context.Context, st tierSweepStag
 	if !errors.As(started.err, &busy) {
 		return started
 	}
+	d.logger.Printf("tier_sweep: %s: waiting for sweep job %s to end before launching", spec.Rig, busy.Name)
 	newBudget := d.tierSweepSeams.budgetTimer
 	if newBudget == nil {
 		newBudget = func(wait time.Duration) (<-chan time.Time, func()) {
