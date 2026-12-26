@@ -5,6 +5,36 @@ import (
 	"testing"
 )
 
+// TestParseBudgetOversCPULoad pins the TIER wall note's CPU and load1 figures.
+func TestParseBudgetOversCPULoad(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		note      string
+		cpu, load float64
+		bad       bool
+	}{
+		{" [user CPU 12.3s; load1 7.4 at start]", 12.3, 7.4, false},
+		{"", 0, 0, false},
+		{" [user CPU not measured; load1 unknown at start]", 0, 0, false},
+		{" [user CPU fast; load1 7.4 at start]", 0, 0, true},
+		{" [user CPU 12.3s; load1 heavy at start]", 0, 0, true},
+		{" [user CPU 12.3s; load1 7.4]", 0, 0, true},
+	} {
+		line := "TIER: internal/c took 13.9s of wall time" + c.note
+		got, unread := ParseBudgetOvers(line + "\n")
+		if c.bad {
+			if len(got) != 0 || !slices.Equal(unread, []string{line}) {
+				t.Errorf("ParseBudgetOvers(%q) = %+v, unread %q; want the line unread", line, got, unread)
+			}
+			continue
+		}
+		want := []BudgetOver{{Package: "internal/c", Kind: "wall", Seconds: 13.9, CPUSeconds: c.cpu, Load1: c.load}}
+		if !slices.Equal(got, want) || len(unread) != 0 {
+			t.Errorf("ParseBudgetOvers(%q) = %+v, unread %q; want %+v", line, got, unread, want)
+		}
+	}
+}
+
 func TestParseBudgetOvers(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
