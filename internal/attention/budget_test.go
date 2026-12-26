@@ -10,10 +10,9 @@ import (
 	"github.com/steveyegge/gastown/internal/tiersweep"
 )
 
-// TestTierBudgetItem pins the item's cases: confirmed CPU and unmeasured
-// overruns in record order cut after ten, wall overruns listed apart, unconfirmed
-// CPU overruns named, unreadable runs, and no item for empty or unconfirmed
-// unmeasured records (hq-jk295).
+// TestTierBudgetItem pins the item's cases: confirmed overruns cut after ten,
+// wall overruns listed apart, unconfirmed CPU, unmeasured and other-kind
+// overruns named, unreadable runs, and no item only when empty (hq-jk295).
 func TestTierBudgetItem(t *testing.T) {
 	t.Parallel()
 	over := func(pkg, kind string, secs float64, ok bool) tiersweep.BudgetOver {
@@ -35,7 +34,12 @@ func TestTierBudgetItem(t *testing.T) {
 		summary string
 	}{
 		{"empty", tiersweep.BudgetRecord{}, false, ""},
-		{"unconfirmed unmeasured only", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "unmeasured", 11, false)}}, false, ""},
+		{"unconfirmed cpu only", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "cpu", 11, false)}}, true,
+			"unit tier time budget: CPU over once, not confirmed: internal/a 11s"},
+		{"unconfirmed unmeasured only", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "unmeasured", 11, false)}}, true,
+			"unit tier time budget: unmeasured once, not confirmed: internal/a"},
+		{"unconfirmed other kind only", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/m", "mem", 7.5, false)}}, true,
+			"unit tier time budget: mem over once, not confirmed: internal/m 7.5s"},
 		{"confirmed cpu and wall", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "cpu", 11, true), over("internal/b", "wall", 13.5, true)}}, true,
 			"unit tier time budget: 1 package over: internal/a (cpu 11s); wall only, no bead: internal/b 13.5s"},
 		{"cut after ten", tiersweep.BudgetRecord{Over: many}, true,
@@ -67,10 +71,9 @@ func TestTierBudgetItem(t *testing.T) {
 	}
 }
 
-// TestTierBudgetWallItem pins the wall-only and unconfirmed CPU lists: every
-// wall overrun of a package with no confirmed CPU overrun is listed whether
-// confirmed or not, a package with a confirmed CPU overrun is listed only
-// there, an unconfirmed CPU overrun is named, and each list is cut after ten.
+// TestTierBudgetWallItem pins the wall-only and unconfirmed lists: every wall
+// overrun of a package with no confirmed CPU overrun is listed, confirmed CPUs
+// apart, unconfirmed non-wall overruns named, and each list cut after ten.
 func TestTierBudgetWallItem(t *testing.T) {
 	t.Parallel()
 	over := func(pkg, kind string, secs float64, ok bool) tiersweep.BudgetOver {

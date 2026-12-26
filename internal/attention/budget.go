@@ -12,7 +12,10 @@ import (
 // tierBudgetListMax caps the packages each summary list names.
 const tierBudgetListMax = 10
 
-// TierBudgetItem returns an item for a budget run with confirmed non-wall overruns, wall overruns of packages with no confirmed CPU overrun, unconfirmed CPU overruns, or an unreadable log, listing confirmed packages, wall-only overruns, CPU overruns seen once and the unreadable cause, and saying nothing was judged only when Over is empty, and none otherwise (hq-jk295).
+// TierBudgetItem returns an item for a budget run with any overrun or an
+// unreadable log. It lists confirmed non-wall overruns, wall overruns whose
+// package has no confirmed CPU overrun, and every unconfirmed non-wall overrun.
+// It returns false only when Over is empty and the log was readable (hq-jk295).
 func TierBudgetItem(r tiersweep.BudgetRecord) (Item, bool) {
 	confirmedCPU := map[string]bool{}
 	for _, o := range r.Over {
@@ -32,10 +35,17 @@ func TierBudgetItem(r tiersweep.BudgetRecord) (Item, bool) {
 			if len(wallListed) < tierBudgetListMax {
 				wallListed = append(wallListed, fmt.Sprintf("wall only, no bead: %s %ss", o.Package, secs))
 			}
-		case o.Kind == "cpu" && !o.Confirmed:
+		case o.Kind != "wall" && !o.Confirmed:
 			onceTotal++
 			if len(onceListed) < tierBudgetListMax {
-				onceListed = append(onceListed, fmt.Sprintf("CPU over once, not confirmed: %s %ss", o.Package, secs))
+				label := fmt.Sprintf("%s over once, not confirmed: %s %ss", o.Kind, o.Package, secs)
+				switch o.Kind {
+				case "cpu":
+					label = fmt.Sprintf("CPU over once, not confirmed: %s %ss", o.Package, secs)
+				case "unmeasured":
+					label = fmt.Sprintf("unmeasured once, not confirmed: %s", o.Package)
+				}
+				onceListed = append(onceListed, label)
 			}
 		case o.Confirmed:
 			total++
