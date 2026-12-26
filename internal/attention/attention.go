@@ -67,7 +67,8 @@ const (
 	// cycle deferred without a verdict until a read answers (gt-gg9hv.56).
 	KindTierSweepGuardUnreadable Kind = "tier-sweep-guard-unreadable"
 	// KindTierBudgetOver: the unit tier time-budget check found packages over
-	// budget or a run whose log could not be read (hq-jk295).
+	// budget or a run whose log could not be read (hq-jk295). Not in the
+	// daemon's collector table: that collector is bead gt-4jozwd.
 	KindTierBudgetOver Kind = "tier-budget-over"
 	// KindRevertRefused: gt done refused a branch as a revert.
 	KindRevertRefused Kind = "revert-refused"

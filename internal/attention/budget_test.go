@@ -10,7 +10,8 @@ import (
 )
 
 // TestTierBudgetItem pins the item's cases: confirmed overruns in record order
-// cut after ten, unreadable runs, and no item for empty or unconfirmed records (hq-jk295).
+// cut after ten, unreadable runs alone and beside confirmed overruns, and no
+// item for empty or unconfirmed records (hq-jk295).
 func TestTierBudgetItem(t *testing.T) {
 	t.Parallel()
 	over := func(pkg, kind string, secs float64, ok bool) tiersweep.BudgetOver {
@@ -39,6 +40,10 @@ func TestTierBudgetItem(t *testing.T) {
 			"unit tier time budget: 12 packages over: " + strings.Join(wantParts, ", ") + ", and 2 more"},
 		{"unreadable", tiersweep.BudgetRecord{Unreadable: "budget.log: permission denied"}, true,
 			"unit tier time budget: nothing was judged: budget.log: permission denied"},
+		{"confirmed and unreadable", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "cpu", 11, true)}, Unreadable: "budget exited 2 after the overruns"}, true,
+			"unit tier time budget: 1 package over: internal/a (cpu 11s); that part of the run could not be read: budget exited 2 after the overruns"},
+		{"unconfirmed and unreadable", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "cpu", 11, false)}, Unreadable: "budget exited 2 with no overrun line"}, true,
+			"unit tier time budget: that part of the run could not be read: budget exited 2 with no overrun line"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
