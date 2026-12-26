@@ -307,10 +307,9 @@ var shellTierMachinery = []string{"internal/shelltier/", "cmd/tier-sweep/", "int
 
 // ShellTierInputs returns the ERE of the paths whose change can move the shell
 // tier's verdict: the union of every manifest entry's triggers (gt-u560q.9).
-// The union reaches the tier's own machinery (internal/shelltier, cmd/tier-sweep,
-// internal/tiersweep) through the GoTriggers an entry that does not exempt
-// itself from Go changes contributes; shellTierInputsRE adds the machinery
-// itself only when no entry does.
+// Every entry is now exempt from Go triggers, so the union never names the
+// tier's own machinery (internal/shelltier, cmd/tier-sweep, internal/tiersweep)
+// and shellTierInputsRE adds the machinery itself.
 //
 // The post-land revert reads it (landworker/revert.go). It no longer mirrors
 // scripts/post-land-shell.sh's INPUTS line, which the runner replaces.

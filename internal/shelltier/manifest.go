@@ -89,8 +89,6 @@ func Manifest() []Entry {
 			Triggers: []string{"scripts/", "Makefile", "internal/"}},
 		{Path: "deploy/k8s/kind/kind_test.sh", StubsGo: "stub: deploy/k8s/kind/kind_test.sh:350 writes a fake go and gt into the stub bin",
 			Triggers: []string{"scripts/", "Makefile", "deploy/"}},
-		{Path: ".githooks/pre-push_test.sh", StubsGo: "none: names no go command",
-			Triggers: []string{"scripts/", "Makefile", ".githooks/", "internal/", "cmd/tier-sweep/"}},
 	}
 }
 

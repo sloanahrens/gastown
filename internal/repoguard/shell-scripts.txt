@@ -15,7 +15,6 @@
 # change. TestIntegrationNoNewShellScripts fails on any tracked .sh file not
 # listed, on any listed file that is gone (gt-lpm8b, gt-tpg0p), and on any
 # line whose reason is missing or does not fit (gt-tpg0p.15, gt-tpg0p.25).
-.githooks/pre-push_test.sh	port: gt-dti348
 .runtime/setup-hooks/01-git-config.sh	platform: polecat setup hook
 deploy/k8s/kind/common.sh	port: gt-dti348
 deploy/k8s/kind/down.sh	port: gt-dti348
