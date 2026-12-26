@@ -50,6 +50,7 @@ var entries = []entry{
 	{"routes", 0, ".beads/routes.jsonl"},
 	{"respawn-counts", 0, ".runtime/bead-respawn-counts.json"},
 	{"bird-report", 1, ".runtime/reports/%s/daily.html"},
+	{"hm-eval", 0, ".runtime/hm-eval.jsonl"},
 }
 
 // Names returns the listed names, in the order Path accepts them.
@@ -178,7 +179,7 @@ func missingRotated(path, dir string) error {
 }
 
 // Read writes the last tail lines of the file that name and args resolve to,
-// one per line, in file order; respawn-counts prints one sorted line per bead. With match nil every line counts; otherwise only
+// one per line, in file order; respawn-counts prints one sorted line per bead and hm-eval its newest run re-encoded. With match nil every line counts; otherwise only
 // matching lines count, and match sees each line as kept (cut to maxLine). A
 // refusal, an open error, a gzip error or a read error writes nothing; a .gz
 // file is decompressed first.
@@ -189,6 +190,9 @@ func Read(w io.Writer, town, name string, args []string, tail int, match *regexp
 	}
 	if name == "respawn-counts" {
 		return writeRespawnCounts(w, path, tail, match)
+	}
+	if name == "hm-eval" {
+		return writeHMEval(w, path, tail, match)
 	}
 	return writeTail(w, path, tail, match)
 }
@@ -221,6 +225,42 @@ func writeRespawnCounts(w io.Writer, path string, tail int, match *regexp.Regexp
 	}
 	for _, l := range kept {
 		if _, err := io.WriteString(w, l+"\n"); err != nil {
+			return fmt.Errorf("townread: write: %w", err)
+		}
+	}
+	return nil
+}
+
+type hmEval struct {
+	Date           string  `json:"date"`
+	Cases          int     `json:"cases"`
+	K              int     `json:"k"`
+	MeanRecall     float64 `json:"mean_recall"`
+	Seconds        float64 `json:"seconds"`
+	RerankPrimary  int     `json:"rerank_primary"`
+	RerankFallback int     `json:"rerank_fallback"`
+	Dropped        bool    `json:"dropped"`
+}
+
+// writeHMEval prints path's last non-blank line re-encoded to hmEval's fields; a failed run adds no line, so date is its age.
+func writeHMEval(w io.Writer, path string, tail int, match *regexp.Regexp) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("townread: read %s: %w", path, err)
+	}
+	lines, err := lastLines(strings.NewReader(string(data)), tail, regexp.MustCompile(`\S`))
+	if err != nil {
+		return err
+	}
+	if len(lines) == 0 {
+		return fmt.Errorf("townread: %s: no run is recorded", path)
+	}
+	var rec hmEval
+	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &rec); err != nil || rec.Date == "" {
+		return fmt.Errorf("townread: %s: last line is not a dated run: decode %v, date %q", path, err, rec.Date)
+	}
+	if out, _ := json.Marshal(rec); match == nil || match.MatchString(string(out)) { // all fields are JSON scalars, so they always encode
+		if _, err := io.WriteString(w, string(out)+"\n"); err != nil {
 			return fmt.Errorf("townread: write: %w", err)
 		}
 	}

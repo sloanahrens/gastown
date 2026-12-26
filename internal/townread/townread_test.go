@@ -36,6 +36,7 @@ func listedCases() []listedCase {
 		{"routes", nil, ".beads/routes.jsonl"},
 		{"respawn-counts", nil, ".runtime/bead-respawn-counts.json"},
 		{"bird-report", []string{"dunlin"}, ".runtime/reports/dunlin/daily.html"},
+		{"hm-eval", nil, ".runtime/hm-eval.jsonl"},
 	}
 }
 
@@ -297,6 +298,44 @@ func TestWriteRespawnCountsErrors(t *testing.T) {
 	writeContent(t, filepath.Join(town, ".runtime", "bead-respawn-counts.json"), `{"beads":{"gt-a":{"count":1,"last_respawn":"2026-12-01T01:02:03Z"}}}`)
 	if err := Read(failWriter{boom}, town, "respawn-counts", nil, 10, nil); !errors.Is(err, boom) {
 		t.Fatalf("Read write error = %v, want boom", err)
+	}
+}
+
+func TestReadHMEval(t *testing.T) {
+	t.Parallel()
+	const r1 = `{"date":"2026-12-24","cases":1,"k":1,"mean_recall":0.1,"seconds":0.1,"rerank_primary":0,"rerank_fallback":0}`
+	const r2 = `{"date":"2026-12-25","cases":20,"k":5,"mean_recall":0.8,"seconds":1.5,"rerank_primary":9,"rerank_fallback":2,"query":"secret"}`
+	tests := []struct {
+		label, content, want, errIn, match string
+		tail                               int // -1: no file written
+	}{
+		{"newest run, listed fields only", r1 + "\n" + r2 + "\n\n", `{"date":"2026-12-25","cases":20,"k":5,"mean_recall":0.8,"seconds":1.5,"rerank_primary":9,"rerank_fallback":2,"dropped":false}` + "\n", "", "2026-12-25", 1},
+		{"match not matching the printed line writes nothing", r2, "", "", "secret", 10},
+		{"empty file", "", "", "no run is recorded", "", 10},
+		{"last line not JSON after a good line", r1 + "\n{", "", "decode", "", 10},
+		{"last line without date", `{"cases":1}`, "", "date", "", 10},
+		{"missing file", "", "", "missing file", "", -1},
+		{"tail out of range", r1, "", "outside 1-5000", "", 0},
+	}
+	for _, tt := range tests {
+		town := t.TempDir()
+		if tt.tail >= 0 {
+			writeContent(t, filepath.Join(town, ".runtime", "hm-eval.jsonl"), tt.content)
+		}
+		var got bytes.Buffer
+		err := Read(&got, town, "hm-eval", nil, tt.tail, regexp.MustCompile(tt.match))
+		bad := tt.errIn == "" && (err != nil || got.String() != tt.want) || tt.errIn != "" && (err == nil || !strings.Contains(err.Error(), tt.errIn) || got.Len() != 0)
+		if bad {
+			t.Fatalf("%s: Read() = %q, %v; want %q, error %q", tt.label, got.String(), err, tt.want, tt.errIn)
+		}
+	}
+	town := t.TempDir()
+	writeContent(t, filepath.Join(town, ".runtime", "hm-eval.jsonl"), r1)
+	if err := Read(failWriter{errors.New("boom")}, town, "hm-eval", nil, 10, nil); err == nil || !strings.Contains(err.Error(), "write: boom") {
+		t.Fatalf("Read into failing writer = %v, want a write error", err)
+	}
+	if err := writeHMEval(io.Discard, filepath.Join(t.TempDir(), "missing"), 10, nil); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("writeHMEval(missing) = %v, want os.ErrNotExist", err)
 	}
 }
 
