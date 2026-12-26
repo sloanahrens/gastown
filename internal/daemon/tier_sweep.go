@@ -1982,6 +1982,9 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 	flaked := d.tierSweepNoteFlakes(rig, sha, prior, results)
 	d.tierSweepRecordFlakes(rig, sha, flaked)
 	d.tierSweepRecordBeads(rig, sha, results)
+	// The daily budget check runs last and holds nothing: its verdict never
+	// touches the sweep record, the green sha or the bead store (hq-jk295).
+	d.TierSweepBudgetStep(ctx, rig, sha)
 	return !deferred
 }
 
