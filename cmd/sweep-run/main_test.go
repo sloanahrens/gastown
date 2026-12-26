@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -19,8 +20,8 @@ func TestDepsAreWired(t *testing.T) {
 	if d.Clone == nil || d.Sweep == nil || d.WriteResult == nil {
 		t.Errorf("a step seam is nil: clone %v, sweep %v, write %v", d.Clone != nil, d.Sweep != nil, d.WriteResult != nil)
 	}
-	if d.TreeHas == nil || d.RunScript == nil {
-		t.Errorf("a sweep-choice seam is nil: treeHas %v, runScript %v", d.TreeHas != nil, d.RunScript != nil)
+	if d.TreeHas == nil {
+		t.Errorf("a sweep-choice seam is nil: treeHas %v", d.TreeHas != nil)
 	}
 	if d.MkdirTemp == nil || d.MkdirAll == nil || d.RemoveAll == nil || d.Lstat == nil || d.Now == nil {
 		t.Errorf("a filesystem or clock seam is nil: mkdirTemp %v, mkdirAll %v, removeAll %v, lstat %v, now %v",
@@ -31,5 +32,14 @@ func TestDepsAreWired(t *testing.T) {
 	}
 	if !slices.Equal(d.Environ, env) {
 		t.Errorf("environment = %d entries, want the %d it was given", len(d.Environ), len(env))
+	}
+}
+
+// TestDepsHasNoScriptSeam: a run starts only the tree's Go sweep, so Deps has no
+// seam that runs a program the tree ships as a script.
+func TestDepsHasNoScriptSeam(t *testing.T) {
+	t.Parallel()
+	if _, ok := reflect.TypeOf(Deps{}).FieldByName("RunScript"); ok {
+		t.Error("Deps has a RunScript field, want none: the runner starts the tree's Go sweep only")
 	}
 }

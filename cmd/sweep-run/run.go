@@ -67,23 +67,17 @@ const (
 	failedLabel = " failed: "
 )
 
-// sweepNoExit is what the Sweep and RunScript seams return when the sweep
-// produced no exit status: the process died on a signal or never started. Any
-// negative value means the same thing.
+// sweepNoExit is what the Sweep seam and the built sweep's run return when the
+// sweep produced no exit status: the process died on a signal or never started.
+// Any negative value means the same thing.
 const sweepNoExit = -1
 
-// The sweep a work tree ships, and the reason a tree without one has. No rig
-// ships the tier script, so the runner takes only the Go command; the daemon's
-// host sweep still resolves it (resolveIn in internal/daemon/tier_sweep.go).
+// The sweep a work tree ships, and the reason a tree without one has. The runner
+// takes only the tree's Go command: a tree without it is RED with noSweepReason.
 const (
 	// goSweepDir is the directory whose presence means the tree ships the Go
 	// sweep this run builds from the tree and starts as a child process.
 	goSweepDir = "cmd/tier-sweep"
-	// scriptPath is the rig's own tier script, relative to the tree: the host
-	// sweep's tierSweepScriptPath.
-	scriptPath = "scripts/tier-sweep.sh"
-	// scriptProgram runs the script, as the host sweep runs it.
-	scriptProgram = "bash"
 	// noSweepReason is the RED reason of a tree with no Go command: nothing ran.
 	noSweepReason = "no sweep command in the tree"
 )
@@ -119,11 +113,6 @@ type Deps struct {
 	// reads a func(rel string) (bool, error) bound to the work directory
 	// (chooseSweep), so a test answers from a table and touches no filesystem.
 	TreeHas func(root, rel string) (bool, error)
-	// RunScript runs one program in dir with the environment it is given and
-	// returns its exit status, or a negative value (sweepNoExit) when it produced
-	// none: it never started, or a signal killed it. The runner no longer calls
-	// it; it stays for the follow-up that deletes the script seam.
-	RunScript func(program string, args []string, dir string, env []string, stdout, stderr io.Writer) int
 	// WriteResult records a result as result.json in dir, as sweeprunner.Write.
 	WriteResult func(dir string, r sweeprunner.Result) error
 	// MkdirTemp creates the fallback work directory, used when the stable
@@ -328,9 +317,7 @@ func recordProgress(dir string, p *Progress, stderr io.Writer) {
 }
 
 // chooseSweep picks the sweep a work tree runs: the Go command where its
-// directory exists, else noSweepReason. No rig ships a tier script, so the
-// runner drops the script fallback first; the daemon's resolveIn still holds its
-// own (internal/daemon/tier_sweep.go). An unwired check refuses, and a read
+// directory exists, else noSweepReason. An unwired check refuses, and a read
 // error is returned rather than read as a tree without the sweep.
 func chooseSweep(treeHas func(root, rel string) (bool, error), root string) error {
 	if treeHas == nil {
@@ -898,11 +885,11 @@ func treeHas(work, rel string) (bool, error) {
 	return true, nil
 }
 
-// runScript runs the rig's tier script: the program and arguments are the host
-// sweep's stage command (tierSweepStage.command), with the environment the run
-// built and its output streaming into the writers the Go sweep gets.
+// runScript runs one program in dir with the environment the run built and its
+// output streaming into the writers the Go sweep gets. The tree sweep starts its
+// built command with it.
 func runScript(program string, args []string, dir string, env []string, stdout, stderr io.Writer) int {
-	cmd := exec.Command(program, args...) //nolint:gosec // G204: the program is the constant bash, and the arguments are the tree's own script path and the run's tiers
+	cmd := exec.Command(program, args...) //nolint:gosec // G204: the program is the sweep binary this run built into a temporary directory, and the arguments are the run's own
 	cmd.Dir = dir
 	cmd.Env = env
 	cmd.Stdout = stdout
