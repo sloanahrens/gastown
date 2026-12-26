@@ -227,6 +227,15 @@ func (d *Daemon) triggerPeopleEater() {
 			s := peopleEaterSeamsOf(d.peopleEaterHTTP, url)
 			if block := peopleEaterConfig(cfg); block != nil && block.FileIdeas {
 				s = withIdeaFiling(s, d.peopleEaterHTTP, url, newBeadsIdeaFiler(d.config.TownRoot, d.bdPathOrDefault()))
+				// The idea fetch is the tick's weekly read: a good report is recorded, and an error passes through unchanged (gt-0ti1gv).
+				weekly := s.ideas.weekly
+				s.ideas.weekly = func(ctx context.Context, token string) (peopleeater.Weekly, error) {
+					w, err := weekly(ctx, token)
+					if err == nil {
+						d.recordPeopleEaterWeekly(w)
+					}
+					return w, err
+				}
 			}
 			if block := peopleEaterConfig(cfg); block != nil && block.FileProposals {
 				s = withProposalFiling(s, d.peopleEaterHTTP, url, newBeadsProposalFiler(d.config.TownRoot, d.bdPathOrDefault()))
