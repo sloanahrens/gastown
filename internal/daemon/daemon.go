@@ -171,6 +171,12 @@ type Daemon struct {
 	sweepSmoke          sync.WaitGroup
 	sweepSmokeWait      time.Duration
 	sweepSmokeWaitBegun func()
+	// tierSweepBudgetRunning and tierSweepBudgetCycles are the daily budget
+	// check's single-flight guard and goroutine count (tier_sweep_budget.go,
+	// gt-u50m4k): the check runs on its own goroutine after the cycle's
+	// record, so the cycle never waits for it and one check runs at a time.
+	tierSweepBudgetRunning atomic.Bool
+	tierSweepBudgetCycles  sync.WaitGroup
 	// reviewPoolEnv is the environment om's config is read through; zero is production (gt-lmflya).
 	reviewPoolEnv reviewPoolEnv
 	// bootGate is the boot standby's last answer; a daemon built without one reads healthy (gt-niooz0).

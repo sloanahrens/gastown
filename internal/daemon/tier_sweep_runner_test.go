@@ -87,6 +87,9 @@ func runnerCycleDaemon(t *testing.T, now time.Time, cfg *config.TierSweepRunnerC
 	// The daily budget check has its own test; here it is stubbed so a cycle
 	// launches only the stages the runner test asks for.
 	d.tierSweepSeams.budget = func(context.Context, string, string) {}
+	// A cycle starts the budget check on its own goroutine; join it here under
+	// a bound so no test leaves one writing into its removed temp town.
+	t.Cleanup(func() { within(t, signalWait, "the budget check", d.tierSweepBudgetCyclesDone()) })
 	// The run's teardown goes through the daemon's command seam; no test here
 	// starts a process.
 	d.execCmd = func(*exec.Cmd) ([]byte, []byte, error) { return nil, nil, nil }

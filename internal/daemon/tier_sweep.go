@@ -1986,25 +1986,11 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 	d.tierSweepRecordFlakes(rig, sha, flaked)
 	d.tierSweepRecordBeads(rig, sha, results)
 	// The daily budget check runs last and holds nothing: its verdict never
-	// touches the sweep record, the green sha or the bead store (hq-jk295). It
-	// is not awaited: a check that can run a stage (rig gastown with a runner
-	// configured) runs on its own goroutine with a context that outlives the
-	// cycle's cancel, bounded by the stage, image and teardown budgets, so the
-	// cycle returns without it; one that cannot returns at once and runs here.
-	step := seams.budget
-	if step == nil {
-		step = d.TierSweepBudgetStep
-	}
-	if rig != "gastown" || tierSweepRunnerConfig(d.patrol()) == nil {
-		step(ctx, rig, sha)
-	} else {
-		bctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), tierSweepBudgetBudget+tierSweepRunnerImageBudget+tierSweepRunnerTeardownBudget)
-		go func() {
-			defer cancel()
-			defer d.recoverPatrolPanic("tier_sweep")
-			step(bctx, rig, sha)
-		}()
-	}
+	// touches the sweep record, the green sha or the bead store (hq-jk295).
+	// The cycle does not wait for it: startTierSweepBudget runs the check on
+	// its own goroutine under the daemon's context, so the next rig, the next
+	// cycle and the upgrade restart do not wait on it.
+	d.startTierSweepBudget(rig, sha)
 	return !deferred
 }
 
