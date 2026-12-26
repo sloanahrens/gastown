@@ -482,7 +482,7 @@ func TestMetricsHourRunsEveryStepAndReportsTheFirstFailure(t *testing.T) {
 					calls = append(calls, "regime")
 					return tc.regimeErr
 				},
-				analyse: func(context.Context, io.Writer, string, func(context.Context, string)) (metrics.AnalysisResult, error) {
+				analyse: func(context.Context, io.Writer, string) (metrics.AnalysisResult, error) {
 					calls = append(calls, "analyse")
 					return metrics.AnalysisResult{}, tc.analyseErr
 				},
@@ -509,7 +509,7 @@ func TestMetricsHourRefusesStepsWithNoWeeklyJob(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	var calls []string
-	steps := fakeHourSteps(&calls, true, nil)
+	steps := fakeHourSteps(&calls)
 	steps.weekly = nil
 	err := runMetricsHourWith(context.Background(), io.Discard, town, steps)
 	if err == nil || !strings.Contains(err.Error(), "weekly") {
@@ -562,7 +562,7 @@ func TestMetricsHourStepTimes(t *testing.T) {
 					clock.advance(2 * time.Second)
 					return nil
 				},
-				analyse: func(context.Context, io.Writer, string, func(context.Context, string)) (metrics.AnalysisResult, error) {
+				analyse: func(context.Context, io.Writer, string) (metrics.AnalysisResult, error) {
 					clock.advance(3 * time.Second)
 					return metrics.AnalysisResult{}, tc.analyseErr
 				},
@@ -596,7 +596,7 @@ func TestMetricsHourStepTimesLockHeld(t *testing.T) {
 
 	var calls []string
 	clock := &fakeStepClock{at: time.Date(2026, 11, 26, 1, 0, 0, 0, time.UTC)}
-	steps := fakeHourSteps(&calls, false, nil)
+	steps := fakeHourSteps(&calls)
 	steps.now = clock.now
 	var out bytes.Buffer
 	if err := runMetricsHourWith(context.Background(), &out, town, steps); err != nil {
@@ -755,9 +755,9 @@ func TestRecordAppliedRunRegimeEventsReturnsTheWiringError(t *testing.T) {
 	}
 }
 
-// analysis fake calls its BeforeRun only when due, as the real analysis does
-// after its stamp check, and the dataset fake stands in for the real refresh.
-func fakeHourSteps(calls *[]string, due bool, failures []error) metricsHourSteps {
+// fakeHourSteps is the hour's steps with every step a stub that records its
+// name in calls.
+func fakeHourSteps(calls *[]string) metricsHourSteps {
 	return metricsHourSteps{
 		snapshot: func(context.Context, io.Writer, string) error {
 			*calls = append(*calls, "snapshot")
@@ -767,14 +767,7 @@ func fakeHourSteps(calls *[]string, due bool, failures []error) metricsHourSteps
 			*calls = append(*calls, "regime")
 			return nil
 		},
-		dataset: func(context.Context, string) (int, []error) {
-			*calls = append(*calls, "dataset")
-			return 2, failures
-		},
-		analyse: func(ctx context.Context, _ io.Writer, _ string, beforeRun func(context.Context, string)) (metrics.AnalysisResult, error) {
-			if due {
-				beforeRun(ctx, "2026-11-12T00:00:00Z")
-			}
+		analyse: func(context.Context, io.Writer, string) (metrics.AnalysisResult, error) {
 			*calls = append(*calls, "analyse")
 			return metrics.AnalysisResult{}, nil
 		},
@@ -785,268 +778,18 @@ func fakeHourSteps(calls *[]string, due bool, failures []error) metricsHourSteps
 	}
 }
 
-// TestRefreshDatasets pins a due refresh's duration line, on the hour's clock, after the written count.
-func TestRefreshDatasets(t *testing.T) {
-	t.Parallel()
-	clock := time.Date(2026, 11, 12, 3, 0, 0, 0, time.UTC)
-	steps := fakeHourSteps(new([]string), true, nil)
-	steps.now = func() time.Time { return clock }
-	steps.dataset = func(context.Context, string) (int, []error) {
-		clock = clock.Add(1500 * time.Millisecond)
-		return 2, nil
-	}
-	var out bytes.Buffer
-	if err := runMetricsHourWith(context.Background(), &out, t.TempDir(), steps); err != nil {
-		t.Fatalf("runMetricsHourWith: %v", err)
-	}
-	if want := "[town-metrics] jev dataset: 2 written\n[town-metrics] jev dataset refresh took 1.5s\n"; !strings.Contains(out.String(), want) {
-		t.Errorf("output %q does not contain %q", out.String(), want)
-	}
-}
-
-// TestRefreshDatasetsCarriesTheTiming pins that the dataset call gets the hour's
-// output and clock, so a battery's own timing line reaches the hour's log before
-// the refresh's receipt.
-func TestRefreshDatasetsCarriesTheTiming(t *testing.T) {
-	t.Parallel()
-	clock := time.Date(2026, 11, 12, 3, 0, 0, 0, time.UTC)
-	steps := fakeHourSteps(new([]string), true, nil)
-	steps.now = func() time.Time { return clock }
-	steps.dataset = func(ctx context.Context, _ string) (int, []error) {
-		timing, ok := datasetTimingFrom(ctx)
-		if !ok {
-			t.Fatalf("the dataset call carries no timing")
-		}
-		line := "[town-metrics] battery read at " + timing.now().Format(time.RFC3339) + "\n"
-		if _, err := io.WriteString(timing.out, line); err != nil {
-			t.Fatalf("write the battery timing line: %v", err)
-		}
-		return 2, nil
-	}
-	var out bytes.Buffer
-	if err := runMetricsHourWith(context.Background(), &out, t.TempDir(), steps); err != nil {
-		t.Fatalf("runMetricsHourWith: %v", err)
-	}
-	want := "[town-metrics] battery read at 2026-11-12T03:00:00Z\n[town-metrics] jev dataset: 2 written\n"
-	if !strings.Contains(out.String(), want) {
-		t.Errorf("output %q does not contain %q", out.String(), want)
-	}
-}
-
-// TestRefreshDatasetsCurrent pins that current datasets print no dataset line at all.
-func TestRefreshDatasetsCurrent(t *testing.T) {
-	t.Parallel()
-	town := t.TempDir()
-	if err := writeDatasetStamp(filepath.Join(metrics.AnalysisDir(town), datasetStampName), "2026-11-12T00:00:00Z"); err != nil {
-		t.Fatalf("seed the dataset stamp: %v", err)
-	}
-	var out bytes.Buffer
-	if err := runMetricsHourWith(context.Background(), &out, town, fakeHourSteps(new([]string), true, nil)); err != nil {
-		t.Fatalf("runMetricsHourWith: %v", err)
-	}
-	if strings.Contains(out.String(), "jev dataset") {
-		t.Errorf("output %q prints a dataset line for current datasets", out.String())
-	}
-}
-
-// On a due hour the dataset is refreshed after the snapshot and before the
-// analysis, under the same lock.
-func TestMetricsHourRefreshesDatasetBeforeAnalysisWhenDue(t *testing.T) {
+// The hour runs the snapshot, the regime step, the analysis and the weekly
+// story-points job in that order.
+func TestMetricsHourRunsTheStepsInOrder(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	var calls []string
-	var out bytes.Buffer
-	if err := runMetricsHourWith(context.Background(), &out, town, fakeHourSteps(&calls, true, nil)); err != nil {
-		t.Fatalf("runMetricsHourWith: %v", err)
-	}
-	want := []string{"snapshot", "regime", "dataset", "analyse", "weekly"}
-	if !slices.Equal(calls, want) {
-		t.Errorf("steps ran %v, want %v", calls, want)
-	}
-	if !strings.Contains(out.String(), "[town-metrics] jev dataset: 2 written\n") {
-		t.Errorf("output %q does not print the dataset receipt", out.String())
-	}
-}
-
-// An hour the analysis is not due on does not refresh the datasets. The
-// analysis itself still runs, and its own stamp check makes that hour a no-op.
-func TestMetricsHourSkipsDatasetOnANotDueHour(t *testing.T) {
-	t.Parallel()
-	town := t.TempDir()
-	var calls []string
-	var out bytes.Buffer
-	if err := runMetricsHourWith(context.Background(), &out, town, fakeHourSteps(&calls, false, nil)); err != nil {
+	if err := runMetricsHourWith(context.Background(), io.Discard, town, fakeHourSteps(&calls)); err != nil {
 		t.Fatalf("runMetricsHourWith: %v", err)
 	}
 	want := []string{"snapshot", "regime", "analyse", "weekly"}
 	if !slices.Equal(calls, want) {
 		t.Errorf("steps ran %v, want %v", calls, want)
-	}
-	if strings.Contains(out.String(), "jev dataset") {
-		t.Errorf("output %q mentions the dataset on a not-due hour", out.String())
-	}
-}
-
-// A dataset failure is logged on one line, and the analysis still runs and the
-// hour still succeeds.
-func TestMetricsHourLogsADatasetFailureOnceAndAnalysesStill(t *testing.T) {
-	t.Parallel()
-	town := t.TempDir()
-	var calls []string
-	var out bytes.Buffer
-	failure := errors.New("progress.looping: battery \"progress\" has no labeled rows")
-	if err := runMetricsHourWith(context.Background(), &out, town, fakeHourSteps(&calls, true, []error{failure})); err != nil {
-		t.Fatalf("a dataset failure failed the hour: %v", err)
-	}
-	if !slices.Contains(calls, "analyse") {
-		t.Errorf("steps ran %v, want the analysis to run after the dataset failure", calls)
-	}
-	var lines []string
-	for line := range strings.SplitSeq(out.String(), "\n") {
-		if strings.Contains(line, "has no labeled rows") {
-			lines = append(lines, line)
-		}
-	}
-	if len(lines) != 1 || !strings.HasPrefix(lines[0], "[town-metrics] jev dataset: ") {
-		t.Errorf("failure lines = %q, want exactly one dataset line", lines)
-	}
-}
-
-// A refresh that had a failure leaves no stamp, so the period's next hour
-// exports again rather than leaving the failed pairs stale until the next period.
-func TestMetricsHourRetriesTheDatasetRefreshAfterAFailure(t *testing.T) {
-	t.Parallel()
-	town := t.TempDir()
-	var calls []string
-	failure := errors.New("progress.looping: battery \"progress\" has no labeled rows")
-	steps := fakeHourSteps(&calls, true, []error{failure})
-	for hour := 1; hour <= 2; hour++ {
-		var out bytes.Buffer
-		if err := runMetricsHourWith(context.Background(), &out, town, steps); err != nil {
-			t.Fatalf("hour %d: %v", hour, err)
-		}
-		if got := strings.Count(strings.Join(calls, " "), "dataset"); got != hour {
-			t.Fatalf("after hour %d the datasets exported %d times, want %d", hour, got, hour)
-		}
-	}
-}
-
-// An unreadable dataset stamp is logged one line and the refresh runs anyway: a
-// stamp nobody can read must not leave the datasets stale.
-func TestMetricsHourRefreshesDatasetsOnAnUnreadableStamp(t *testing.T) {
-	t.Parallel()
-	town := t.TempDir()
-	// A directory where the stamp file goes makes every read of it fail.
-	if err := os.MkdirAll(filepath.Join(metrics.AnalysisDir(town), datasetStampName), 0o755); err != nil {
-		t.Fatalf("lay out an unreadable stamp: %v", err)
-	}
-	var calls []string
-	var out bytes.Buffer
-	if err := runMetricsHourWith(context.Background(), &out, town, fakeHourSteps(&calls, true, nil)); err != nil {
-		t.Fatalf("runMetricsHourWith: %v", err)
-	}
-	if !slices.Contains(calls, "dataset") {
-		t.Errorf("steps ran %v, want the refresh despite the unreadable stamp", calls)
-	}
-	if !strings.Contains(out.String(), "reading the dataset stamp") {
-		t.Errorf("output %q does not name the unreadable stamp", out.String())
-	}
-}
-
-// A dataset stamp that cannot be written is logged and fails nothing else: the
-// refresh already ran, and the hour's analysis still runs.
-func TestMetricsHourLogsADatasetStampItCannotWrite(t *testing.T) {
-	t.Parallel()
-	town := t.TempDir()
-	// A file where the analysis directory goes makes the stamp unreadable and
-	// unwritable.
-	if err := os.MkdirAll(filepath.Join(town, ".runtime", "metrics"), 0o755); err != nil {
-		t.Fatalf("lay out the town runtime: %v", err)
-	}
-	if err := os.WriteFile(metrics.AnalysisDir(town), []byte("not a directory\n"), 0o644); err != nil {
-		t.Fatalf("lay out an unwritable stamp directory: %v", err)
-	}
-	var calls []string
-	var out bytes.Buffer
-	if err := runMetricsHourWith(context.Background(), &out, town, fakeHourSteps(&calls, true, nil)); err != nil {
-		t.Fatalf("runMetricsHourWith: %v", err)
-	}
-	if !slices.Contains(calls, "analyse") {
-		t.Errorf("steps ran %v, want the analysis after the stamp write failed", calls)
-	}
-	if !strings.Contains(out.String(), "jev dataset stamp") {
-		t.Errorf("output %q does not name the stamp write that failed", out.String())
-	}
-}
-
-// The refresh runs once a due period, decided by the analysis's own stamp check:
-// the analysis is due and fails after the refresh every hour, so the period's
-// next hour still finds it due and skips the refresh, and the next period
-// exports again. Nothing here stubs the due decision: RunAnalysis reads the
-// analysis stamp and beforeRun fires through the real BeforeRun seam.
-func TestMetricsHourRefreshesDatasetOnceADuePeriod(t *testing.T) {
-	t.Parallel()
-	town := t.TempDir()
-	now := time.Date(2026, 11, 12, 3, 0, 0, 0, time.UTC)
-	exports := 0
-	steps := metricsHourSteps{
-		snapshot: func(context.Context, io.Writer, string) error { return nil },
-		regime:   func(io.Writer, string) error { return nil },
-		weekly:   func(context.Context, io.Writer, string) error { return nil },
-		dataset: func(context.Context, string) (int, []error) {
-			exports++
-			return 1, nil
-		},
-		analyse: func(ctx context.Context, out io.Writer, _ string, beforeRun func(context.Context, string)) (metrics.AnalysisResult, error) {
-			env := metrics.Env{
-				Town:     town,
-				Now:      func() time.Time { return now },
-				ReadFile: os.ReadFile,
-				Run: func(context.Context, []string) ([]byte, error) {
-					return nil, errors.New("the analysis must fail before it runs a command")
-				},
-				RunEnv: func(context.Context, []string, []string) ([]byte, error) {
-					return nil, errors.New("the analysis must fail before it runs a command")
-				},
-			}
-			opts := analysisOptions(town)
-			// No toolchain and no mango binary: the analysis fails after the
-			// refresh, so it never writes its stamp and is due again next hour.
-			opts.LookPath = func(string) (string, error) { return "", errors.New("no go toolchain in this test") }
-			opts.Extract = func(context.Context, string, string) (string, error) {
-				return "", errors.New("the analysis must fail before the extract")
-			}
-			opts.BeforeRun = beforeRun
-			return runMetricsAnalyseResult(ctx, out, env, opts)
-		},
-	}
-	hours := []struct {
-		advance time.Duration
-		want    int
-		why     string
-	}{
-		{0, 1, "the due hour refreshes the datasets"},
-		{time.Hour, 1, "the period's next hour does not refresh again"},
-		{25 * time.Hour, 2, "the next period refreshes again"},
-	}
-	for i, h := range hours {
-		now = now.Add(h.advance)
-		var out bytes.Buffer
-		if err := runMetricsHourWith(context.Background(), &out, town, steps); err == nil {
-			t.Fatalf("%s: the hour succeeded though the analysis fails", h.why)
-		}
-		if exports != h.want {
-			t.Fatalf("%s: datasets exported %d times, want %d", h.why, exports, h.want)
-		}
-		if i == 0 {
-			stamp, err := os.ReadFile(filepath.Join(metrics.AnalysisDir(town), datasetStampName))
-			if err != nil {
-				t.Fatalf("the refresh wrote no dataset stamp: %v", err)
-			}
-			if period := metrics.DuePeriod(time.Time{}, now, metrics.DailyEvery); !strings.Contains(string(stamp), period) {
-				t.Fatalf("dataset stamp %q does not name the due period %s", stamp, period)
-			}
-		}
 	}
 }
 
@@ -1061,11 +804,9 @@ func footerHourSteps(t *testing.T, town string) metricsHourSteps {
 	return metricsHourSteps{
 		snapshot: func(context.Context, io.Writer, string) error { return nil },
 		regime:   func(io.Writer, string) error { return nil },
-		dataset:  func(context.Context, string) (int, []error) { return 0, nil },
 		weekly:   func(context.Context, io.Writer, string) error { return nil },
-		analyse: func(ctx context.Context, out io.Writer, town string, beforeRun func(context.Context, string)) (metrics.AnalysisResult, error) {
+		analyse: func(ctx context.Context, out io.Writer, town string) (metrics.AnalysisResult, error) {
 			opts := analysisPaths(town)
-			opts.BeforeRun = beforeRun
 			return runMetricsAnalyseResult(ctx, out, fakeAnalyseEnv(t, town), opts)
 		},
 	}
@@ -1235,7 +976,7 @@ func TestMetricsRunLeavesBoxSearchOff(t *testing.T) {
 					return metrics.AnalysisResult{}, nil
 				},
 			)
-			if _, err := steps.analyse(context.Background(), io.Discard, town, func(context.Context, string) {}); err != nil {
+			if _, err := steps.analyse(context.Background(), io.Discard, town); err != nil {
 				t.Fatalf("the hourly analysis step: %v", err)
 			}
 			if calls != 1 {

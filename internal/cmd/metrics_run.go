@@ -5,11 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"math"
-	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -44,20 +41,18 @@ func newMetricsRunCmd(findTown func() (string, error), runHour func(context.Cont
 	var censusPath string
 	cmd := &cobra.Command{
 		Use:   "run",
-		Short: "Run one town-metrics hour: snapshot, install regime events, Jev dataset refresh, then analyse, and the weekly story-point retrain, under the single-flight lock",
+		Short: "Run one town-metrics hour: snapshot, install regime events, analyse, and the weekly story-point retrain, under the single-flight lock",
 		Long: `Takes <town>/.runtime/town-metrics.lock, then runs the snapshot, records the
-install receipts the regime log does not hold, the Jev dataset refresh once in
-each period the analysis is due, and the analysis, passing the receipts through.
-It then retrains the story-point weights and adopts the proposal when a week has
-passed since the last decision. A run that finds the lock held by another run
-prints a skipped line and exits 0, so the daemon records the hour as skipped
-rather than as a failure. Every step runs whichever one fails, and the command
-fails with the first failing step's error. A dataset failure is logged one line
-each and does not fail the command. An hour whose analysis extracted also fails
-when the extract left gaps in its footer, after the day's tables and the
-receipt are written. The weekly retrain writes one line naming its outcome; a
-retrain or adoption that fails, a last-run stamp it cannot read, or a town it
-cannot wire, fails the command too.
+install receipts the regime log does not hold, and the analysis, passing the
+receipts through. It then retrains the story-point weights and adopts the
+proposal when a week has passed since the last decision. A run that finds the
+lock held by another run prints a skipped line and exits 0, so the daemon
+records the hour as skipped rather than as a failure. Every step runs whichever
+one fails, and the command fails with the first failing step's error. An hour
+whose analysis extracted also fails when the extract left gaps in its footer,
+after the day's tables and the receipt are written. The weekly retrain writes
+one line naming its outcome; a retrain or adoption that fails, a last-run stamp
+it cannot read, or a town it cannot wire, fails the command too.
 
 This is the one entry point the daemon's town-metrics plugin calls.`,
 		Args: cobra.NoArgs,
@@ -96,10 +91,6 @@ This is the one entry point the daemon's town-metrics plugin calls.`,
 // no session actor to name.
 const townMetricsActor = "town-metrics"
 
-// datasetStampName is the file beside the analysis stamp that names the due
-// period the Jev datasets are current for.
-const datasetStampName = "datasets.stamp"
-
 // metricsHourSteps are the hour's jobs after the lock. Production passes the
 // functions below; a test passes fakes, so the hour's order and its error
 // precedence are driven without the snapshot's probes or the analysis's commands.
@@ -108,14 +99,10 @@ type metricsHourSteps struct {
 	opts     metricsHourOptions
 	snapshot func(context.Context, io.Writer, string) error
 	regime   func(io.Writer, string) error
-	// analyse runs the daily analysis. beforeRun is called once, before the
-	// analysis's first step, with the due period, on an hour the analysis runs
-	// and not otherwise. Its result names the day's extract directory, empty on
-	// an hour that ran no extract, which the gap check reads the footer from.
-	analyse func(ctx context.Context, out io.Writer, town string, beforeRun func(context.Context, string)) (metrics.AnalysisResult, error)
-	// dataset refreshes every enabled battery's Jev dataset and returns how many
-	// it wrote and each failure.
-	dataset func(ctx context.Context, town string) (int, []error)
+	// analyse runs the daily analysis. Its result names the day's extract
+	// directory, empty on an hour that ran no extract, which the gap check reads
+	// the footer from.
+	analyse func(ctx context.Context, out io.Writer, town string) (metrics.AnalysisResult, error)
 	// weekly runs the story-points retrain when a week has passed, and then its
 	// adoption when story_points.auto_adopt is on. It runs after the analysis, so a
 	// day the analysis extracts has the landings table the retrain reads.
@@ -150,12 +137,10 @@ func hourlyStepsOver(
 			}
 			return err
 		},
-		analyse: func(ctx context.Context, out io.Writer, town string, beforeRun func(context.Context, string)) (metrics.AnalysisResult, error) {
+		analyse: func(ctx context.Context, out io.Writer, town string) (metrics.AnalysisResult, error) {
 			opts := optsFor(town)
-			opts.BeforeRun = beforeRun
 			return run(ctx, out, envFor(town), opts)
 		},
-		dataset: jevDatasetHour,
 		weekly: func(ctx context.Context, out io.Writer, town string) error {
 			// The key is read when the week is due, by the reader the metrics package
 			// calls after its week guard: a patrol block that does not parse fails that
@@ -200,19 +185,14 @@ func runMetricsHour(ctx context.Context, out io.Writer, town string, opts metric
 	return runMetricsHourWith(ctx, out, town, steps)
 }
 
-// runMetricsHourWith is runMetricsHour over steps. The dataset refresh is the
-// analysis's beforeRun, so it runs only when the analysis is due, decided by the
-// analysis's own stamp check, and before the analysis's first step. It writes a
-// stamp naming the due period, so the other hours of that period skip it while a
-// failing analysis retries. A dataset failure is logged one line each and never
-// stops the analysis or fails the hour. The weekly story-points job runs last, so
-// an hour that analyses has today's extract in place for it, and it runs whatever
-// the analysis decided. An hour whose analysis extracted is also refused when
-// its footer carries a gap, after the analysis wrote the day's tables and its
-// receipt (gt-t9ll9c). Each step prints one timing line after it runs, failed or
-// not, so the plugin log shows how long each finished step took. A step the
-// plugin's time cap kills prints no line, so the gap after the last line names
-// it. A run that finds the lock held runs no step and prints none.
+// runMetricsHourWith is runMetricsHour over steps. The weekly story-points job
+// runs last, so an hour that analyses has today's extract in place for it, and it
+// runs whatever the analysis decided. An hour whose analysis extracted is also
+// refused when its footer carries a gap, after the analysis wrote the day's
+// tables and its receipt (gt-t9ll9c). Each step prints one timing line after it
+// runs, failed or not, so the plugin log shows how long each finished step took.
+// A step the plugin's time cap kills prints no line, so the gap after the last
+// line names it. A run that finds the lock held runs no step and prints none.
 func runMetricsHourWith(ctx context.Context, out io.Writer, town string, steps metricsHourSteps) error {
 	if steps.weekly == nil {
 		return errors.New("metrics hour: the steps have no weekly job, so the story-point weights would never be retrained")
@@ -243,14 +223,11 @@ func runMetricsHourWith(ctx context.Context, out io.Writer, town string, steps m
 		fmt.Fprintf(out, "[town-metrics] %s took %s\n", name, now().Sub(start).Round(time.Millisecond))
 		return err
 	}
-	refresh := func(ctx context.Context, period string) {
-		refreshDatasets(ctx, out, town, period, steps.dataset, now)
-	}
 	snapshotErr := step("snapshot", func() error { return steps.snapshot(ctx, out, town) })
 	regimeErr := step("regime", func() error { return steps.regime(out, town) })
 	var analysis metrics.AnalysisResult
 	analyseErr := step("analyse", func() (err error) {
-		analysis, err = steps.analyse(ctx, out, town, refresh)
+		analysis, err = steps.analyse(ctx, out, town)
 		return err
 	})
 	var gapsErr error
@@ -299,70 +276,6 @@ func extractGaps(town, dayDir string) error {
 		return fmt.Errorf("extract left %d %s, and the first is not a source and a reason: %v", len(gaps), gapWord, gaps[0])
 	}
 	return fmt.Errorf("extract left %d %s, first: %s: %s", len(gaps), gapWord, gaps[0][0], gaps[0][1])
-}
-
-// refreshDatasets refreshes the Jev datasets for period unless the stamp beside
-// the analysis stamp names that same period, so a period whose analysis failed
-// after the refresh does not export them again on its next hour. The stamp is
-// written only when every battery and question exported, so a refresh that lost
-// a pair is retried by the period's next hour. Nothing here fails the hour: a
-// stamp that cannot be read or written is logged one line, and an unreadable
-// stamp refreshes anyway rather than leaving the datasets stale on a guess, then prints its duration.
-func refreshDatasets(ctx context.Context, out io.Writer, town, period string, dataset func(context.Context, string) (int, []error), now func() time.Time) {
-	stampPath := filepath.Join(metrics.AnalysisDir(town), datasetStampName)
-	current, err := datasetsCurrentFor(stampPath, period)
-	if err != nil {
-		fmt.Fprintf(out, "[town-metrics] jev dataset: %v; refreshing anyway\n", err)
-	}
-	if current {
-		return
-	}
-	start := now()
-	written, failures := dataset(withDatasetTiming(ctx, out, now), town)
-	fmt.Fprintf(out, "[town-metrics] jev dataset: %d written\n", written)
-	fmt.Fprintf(out, "[town-metrics] jev dataset refresh took %s\n", now().Sub(start).Round(time.Millisecond))
-	for _, f := range failures {
-		fmt.Fprintf(out, "[town-metrics] jev dataset: %v\n", f)
-	}
-	if len(failures) > 0 {
-		return
-	}
-	if err := writeDatasetStamp(stampPath, period); err != nil {
-		fmt.Fprintf(out, "[town-metrics] jev dataset: %v\n", err)
-	}
-}
-
-// datasetsCurrentFor reports whether the dataset stamp names period. A missing
-// stamp is not current; one that cannot be read is an error, which the hour
-// logs before refreshing anyway.
-func datasetsCurrentFor(stampPath, period string) (bool, error) {
-	data, err := os.ReadFile(stampPath)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("reading the dataset stamp %s: %w", stampPath, err)
-	}
-	return strings.TrimSpace(string(data)) == datasetStampLine(period), nil
-}
-
-// writeDatasetStamp records that the datasets are current for period. A write
-// need not be atomic: a stamp torn by a crash does not name the period, which
-// reads as not current, so the next hour refreshes again.
-func writeDatasetStamp(stampPath, period string) error {
-	if err := os.MkdirAll(filepath.Dir(stampPath), 0o755); err != nil {
-		return fmt.Errorf("jev dataset stamp %s: %w", stampPath, err)
-	}
-	if err := os.WriteFile(stampPath, []byte(datasetStampLine(period)+"\n"), 0o644); err != nil {
-		return fmt.Errorf("jev dataset stamp %s: %w", stampPath, err)
-	}
-	return nil
-}
-
-// datasetStampLine is the dataset stamp's one line; the read and the write share
-// it, so the two cannot disagree on the format.
-func datasetStampLine(period string) string {
-	return "datasets refreshed for due period " + period
 }
 
 // recordInstallRegimeEvents appends one install regime event for every applied

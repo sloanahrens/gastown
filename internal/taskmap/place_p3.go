@@ -5,7 +5,6 @@ package taskmap
 func init() {
 	Register(
 		Entry{Path: "jev", Group: "review", Use: "Use this to read what the Jev batteries answered and what they cost, from the logs they write."},
-		Entry{Path: "jev dataset", Group: "review", Use: "Use this when you need Jev's labeled answers as a file for the mango analysis, with no prompt or passage text in it."},
 		Entry{Path: "jev requests", Group: "review", Use: "Use this when a Jev call failed or you need proof of what a battery sent, without its text."},
 		Entry{Path: "jev scorecard", Group: "review", Use: "Use this to see how well a battery's answers agree with its labels, with precision, recall and a verdict."},
 		Entry{Path: "jev spend", Group: "cost", Use: "Use this when you need to know what Jev calls cost over a recent window, by caller."},

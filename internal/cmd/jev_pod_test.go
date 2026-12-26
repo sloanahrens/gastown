@@ -49,9 +49,6 @@ var jevGuardedCommands = []struct {
 	{"scorecard", []string{"--battery", scorecard.FixtureBattery, "--json"}, func(findTown func() (string, error), getenv func(string) string) *cobra.Command {
 		return newJevScorecardCmd(jevScorecardDeps{findTownRoot: findTown, getenv: getenv})
 	}},
-	{"dataset", []string{"--all"}, func(findTown func() (string, error), getenv func(string) string) *cobra.Command {
-		return newJevDatasetCmd(jevDatasetDeps{findTownRoot: findTown, getenv: getenv})
-	}},
 	{"requests", nil, func(findTown func() (string, error), getenv func(string) string) *cobra.Command {
 		return newJevRequestsCmd(jevRequestsDeps{findTownRoot: findTown, getenv: getenv})
 	}},
@@ -95,14 +92,14 @@ func TestJevRequirePodRefusesOutsideThePodAndNamesThePodCommand(t *testing.T) {
 		assert.True(t, strings.HasSuffix(runJevPodCase(t, "spend", []string{"--json"}).Error(),
 			jevPodCommandLine+"spend --json"))
 
-		got := runJevPodCase(t, "dataset", []string{"--battery", scorecard.FixtureBattery,
-			"--question", "needs", "--since", "30d"}).Error()
-		assert.True(t, strings.HasSuffix(got, jevPodCommandLine+"dataset --battery=fixture --question=needs --since=30d"),
+		got := runJevPodCase(t, "scorecard", []string{"--battery", scorecard.FixtureBattery,
+			"--since", "30d"}).Error()
+		assert.True(t, strings.HasSuffix(got, jevPodCommandLine+"scorecard --battery=fixture --since=30d"),
 			"the refusal = %q, want the caller's flags in the pod command", got)
 
 		// A flag left at its default is not named: the pod's command takes the
 		// same default.
-		assert.NotContains(t, got, "--out=")
+		assert.NotContains(t, got, "--json=")
 	})
 
 	t.Run("every log-reading subcommand names its own name", func(t *testing.T) {
@@ -271,6 +268,18 @@ func TestJevHasNoHealthSubcommand(t *testing.T) {
 	}
 }
 
+// TestJevHasNoDatasetCommand holds that the dataset command is deleted: gt jev
+// registers no subcommand named dataset.
+//
+//testpolicy:allow parallel — it reads the shared cobra tree, whose first Commands() call sorts it in place.
+func TestJevHasNoDatasetCommand(t *testing.T) {
+	for _, sub := range jevCmd.Commands() {
+		if sub.Name() == "dataset" {
+			t.Fatal("gt jev still registers the deleted dataset subcommand")
+		}
+	}
+}
+
 // TestJevPodCommandQuotesFlagValues holds the pod line's shell quoting: a value
 // holding a space, quote, dollar sign or backtick reaches the pod command as
 // one word, and a value the shell reads plainly stays bare.
@@ -350,22 +359,6 @@ func TestJevCommandsRunUnchangedInsideThePod(t *testing.T) {
 		require.NoError(t, cmd.Execute())
 
 		assert.Contains(t, out.String(), scorecard.FixtureBattery)
-	})
-
-	t.Run("dataset", func(t *testing.T) {
-		town := jevPodTestTown(t)
-		writeScorecardFixture(t, town)
-		outDir := filepath.Join(town, "dataset")
-		var out bytes.Buffer
-		cmd := newJevDatasetCmd(jevDatasetDeps{findTownRoot: townFinder(town), getenv: inPodEnv()})
-		cmd.SetOut(&out)
-		cmd.SetArgs([]string{"--battery", scorecard.FixtureBattery, "--question", "needs", "--out", outDir})
-
-		require.NoError(t, cmd.Execute())
-
-		assert.Contains(t, out.String(), "wrote")
-		_, err := os.Stat(filepath.Join(outDir, "fixture.needs.csv"))
-		assert.NoError(t, err)
 	})
 
 	t.Run("requests", func(t *testing.T) {
