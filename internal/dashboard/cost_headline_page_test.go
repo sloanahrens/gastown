@@ -204,6 +204,44 @@ func TestCostHeaderDrawsAnUnreadableFigureAsAQuestionMark(t *testing.T) {
 	}
 }
 
+// A DeepSeek row with a fresh balance but no hourly rate says why in the header
+// where the "?" sat, and titles the table's Last 1h cell while the text stays a dash.
+func TestCostHeaderSaysWhyTheRateIsMissing(t *testing.T) {
+	t.Parallel()
+
+	dom := newPageDOM(t)
+	drawCostOn(t, dom, jsonValue(t, map[string]any{
+		"spend": liveSpend(),
+		"reads": freshSpendRead(nil),
+		"cost_providers": []any{
+			map[string]any{"id": "deepseek", "label": "DeepSeek", "kind": "cash", "balance": 52.86, "rate_why": "rate after 2 readings", "status": "ok"},
+			claudeRow(),
+		},
+	}))
+	if ds := partByText(t, headerParts(t, dom), "DeepSeek"); ds.Text != "DeepSeek $52.86 · rate after 2 readings" {
+		t.Errorf("the DeepSeek part reads %q, want its rate_why in place of ?", ds.Text)
+	}
+	v, err := dom.vm.RunString(`(() => {
+		const tbl = ` + costProvidersTableJS + `;
+		const tr = tbl.children.__arr.filter(r => r.children.__arr[0].textContent === "DeepSeek")[0];
+		const td = tr.children.__arr[6];
+		return JSON.stringify({text: td.textContent, title: td.title || ""});
+	})()`)
+	if err != nil {
+		t.Fatalf("reading the providers table: %v", err)
+	}
+	var cell struct {
+		Text  string `json:"text"`
+		Title string `json:"title"`
+	}
+	if err := json.Unmarshal([]byte(v.String()), &cell); err != nil {
+		t.Fatalf("reading the providers table: %v", err)
+	}
+	if cell.Text != "–" || cell.Title != "rate after 2 readings" {
+		t.Errorf("the Last 1h cell draws %q titled %q, want a dash titled with rate_why", cell.Text, cell.Title)
+	}
+}
+
 // A stale or failed spend read colours the header element the operator sees, and
 // the parts the figures sit in, and its age part says so. A live read wears no
 // warning or error colour at all. The classes are read from the rendered DOM.

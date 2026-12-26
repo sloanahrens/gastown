@@ -3930,14 +3930,14 @@ function costProviders(box, list, spendStale) {
     const tr = el("tr", p.why ? "dimrow" : "");
     if (spendStale && p.id === "deepseek") tr.classList.add("jvstale");
     if (p.detail && p.detail.length) tr.title = p.detail.join(" · ");
-    const cell = (text, cls) => tr.append(el("td", cls || "", text));
+    const cell = (text, cls, title) => { const td = el("td", cls || "", text); if (title) td.title = title; tr.append(td); };
     cell(p.label || p.id || "–");
     cell(p.kind || "–");
     cell(p.kind === "plan" ? (p.plan_pct == null ? "–" : Math.round(p.plan_pct) + "% (wk)") : money(p.balance), "n");
     cell(money(p.today), "n");
     cell(money(p.yesterday), "n");
     cell(money(p.avg_7d), "n");
-    cell(money(p.per_hour_1h), "n");
+    cell(money(p.per_hour_1h), "n", p.rate_why);
     cell(money(p.per_hour_24h), "n");
     const status = el("td");
     if (p.why) status.append(el("span", "title", p.why));
@@ -5587,12 +5587,12 @@ function costHeaderParts(s, d, r) {
   const row = id => list ? list.find(p => p.id === id) : null;
   const deep = row("deepseek"), claude = row("claude");
   const readCls = costReadClass(r);
-  const hourly = p => { const v = costNum(p && p.per_hour_1h); return v == null ? "?" : money(v) + "/h"; };
+  const hourly = (p, why) => { const v = costNum(p && p.per_hour_1h); return v == null ? (why || "?") : money(v) + "/h"; };
   const parts = [];
   if (!list || deep) {
     const bal = costNum(deep && deep.balance);
     parts.push({
-      text: "DeepSeek " + (bal == null ? "?" : money(bal)) + " · " + hourly(deep),
+      text: "DeepSeek " + (bal == null ? "?" : money(bal)) + " · " + hourly(deep, deep && deep.rate_why),
       cls: readCls || COST_STATUS_CLASS[deep && deep.status] || "",
       title: (deep && (deep.why || deep.status_text)) || "",
     });

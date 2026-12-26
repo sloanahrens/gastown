@@ -37,6 +37,9 @@ type CostProvider struct {
 	Warnings []string `json:"warnings,omitempty"`
 	// Why is set when the provider could not be read; its figures are nil.
 	Why string `json:"why,omitempty"`
+	// RateWhy says why a readable row has no hourly rate. Unlike Why it does
+	// not dim the row or hide its runway.
+	RateWhy string `json:"rate_why,omitempty"`
 }
 
 // Provider IDs, in the order the panel draws them.
@@ -228,8 +231,12 @@ func deepSeekCostProvider(now time.Time, spend json.RawMessage, _ *ClaudePlan, _
 	if liveUnreachable(d.Live.OK, d.Live.Available, d.Live.Skipped) {
 		p.Warnings = append(p.Warnings, "live balance unreachable")
 	}
-	if w := deepSeekWatcherWarning(now, d.LastSample); w != "" {
+	w := deepSeekWatcherWarning(now, d.LastSample)
+	if w != "" {
 		p.Warnings = append(p.Warnings, w)
+	}
+	if d.Balance != nil && d.Pace1h.PerHour == nil && w == "" {
+		p.RateWhy = "rate after 2 readings"
 	}
 	return p
 }
