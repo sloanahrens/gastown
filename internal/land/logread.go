@@ -9,3 +9,10 @@ func PackagesFromLog(log string) []PackageResult {
 func FailureExcerptFromLog(log string, budget int) string {
 	return failureExcerpt(log, budget)
 }
+
+// FailureExcerpt returns the failure excerpt failureExcerpt picks from a gate
+// job log: the failing test's block when the log names one, else its last
+// lines, at most budget lines with timestamps stripped.
+func FailureExcerpt(log string, budget int) string {
+	return failureExcerpt(log, budget)
+}
