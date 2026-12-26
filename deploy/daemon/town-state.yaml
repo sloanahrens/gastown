@@ -230,6 +230,9 @@ entries:
   - path: .runtime/patrol_scan
     owner: daemon
     why: the witness patrol's ledger internal/patrolscan/ledger.go writes and the daemon's patrol_scan step reads
+  - path: .runtime/people-eater
+    owner: daemon
+    why: the people-eater weekly report the daemon records with its fetch time (internal/peopleeater/weekly_file.go WriteWeekly)
   - path: .runtime/pids
     owner: daemon
     why: the pid files internal/session/pidtrack.go TrackSessionPID writes when a session starts; internal/doctor/stale_runtime_files_check.go reads them

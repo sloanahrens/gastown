@@ -149,6 +149,7 @@ var newManifestRows = []manifestRow{
 	{path: ".runtime/nudge_poller", owner: OwnerDaemon},
 	{path: ".runtime/openshell", owner: OwnerDaemon},
 	{path: ".runtime/patrol_scan", owner: OwnerDaemon},
+	{path: ".runtime/people-eater", owner: OwnerDaemon},
 	{path: ".runtime/pids", owner: OwnerDaemon},
 	{path: ".runtime/polecat-image-install.log", owner: OwnerDaemon},
 	{path: ".runtime/polecat-image.lock.flock", owner: OwnerDaemon},
