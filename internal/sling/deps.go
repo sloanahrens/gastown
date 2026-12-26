@@ -80,8 +80,8 @@ type Deps struct {
 	HookDir            func(townRoot, beadID, workDir string) string
 	// Hook hooks beadID to targetAgent. A non-nil fields is written in the same
 	// bd update as the hook, so the hook and the attachment fields cost one
-	// Dolt commit; nil writes the hook alone.
-	Hook        func(beadID, targetAgent, hookDir, townRoot string, fields *FieldUpdates) error
+	// Dolt commit; nil writes the hook alone. expectAssignee guards the assignee the claim-time read returned ("": unassigned); nil guards its own read's.
+	Hook        func(beadID, targetAgent, hookDir, townRoot string, fields *FieldUpdates, expectAssignee *string) error
 	StoreFields func(townRoot, beadID string, updates FieldUpdates) error
 	// RecordBlockerOverride appends the comment an --ignore-blockers dispatch
 	// leaves on its bead: the actor and the blockers it dispatched over. The

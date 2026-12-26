@@ -519,7 +519,7 @@ func TestAssigneeLockHolderRecordGoesWhenTheSlingFails(t *testing.T) {
 		return tryAcquireSlingAssigneeLock(townRoot, agent)
 	}
 	var recordAtHook string
-	h.run.hook = func(id, agent, _, _ string, _ *beadFieldUpdates) error {
+	h.run.hook = func(id, agent, _, _ string, _ *beadFieldUpdates, _ *string) error {
 		records := assigneeHolderFiles(t, townRoot)
 		if len(records) == 1 {
 			data, readErr := os.ReadFile(records[0])

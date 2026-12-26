@@ -190,7 +190,7 @@ type slingDeps struct {
 	// recordBlockerOverride appends the --ignore-blockers comment to the bead:
 	// the actor and the blockers the dispatch went over (gt-e3hl2).
 	recordBlockerOverride func(townRoot, beadID, actor string, blockers []string) error
-	hook                  func(beadID, targetAgent, hookDir, townRoot string, fields *beadFieldUpdates) error
+	hook                  func(beadID, targetAgent, hookDir, townRoot string, fields *beadFieldUpdates, expectAssignee *string) error
 	clearOrphanLabels     func(townRoot, beadID, workDir string)
 	logFeed               func(eventType, actor string, payload map[string]interface{}) error
 	enqueueNudge          func(townRoot, session string, n nudge.QueuedNudge) error
@@ -333,8 +333,8 @@ func realSlingDepsFor(stores slingStores) *slingDeps {
 			return storeFieldsInBeadFromTownRoot(stores, townRoot, beadID, updates)
 		},
 		recordBlockerOverride: stores.recordBlockerOverride,
-		hook: func(beadID, targetAgent, hookDir, townRoot string, fields *beadFieldUpdates) error {
-			return hookBeadWithRetryWithTownRoot(stores, beadID, targetAgent, hookDir, townRoot, fields)
+		hook: func(beadID, targetAgent, hookDir, townRoot string, fields *beadFieldUpdates, expectAssignee *string) error {
+			return hookBeadWithRetryWithTownRoot(stores, beadID, targetAgent, hookDir, townRoot, fields, expectAssignee)
 		},
 		clearOrphanLabels: func(townRoot, beadID, workDir string) { clearOrphanEpisodeLabels(stores, townRoot, beadID, workDir) },
 		logFeed:           events.LogFeed,

@@ -90,7 +90,7 @@ func (f *timingDeps) deps() *Deps {
 		LockAssignee:   func(string, string) (func(), error) { return func() {}, nil },
 		WorktreeBranch: func(string) (string, error) { return "main", nil },
 		HookDir:        func(string, string, string) string { return "/town/hook" },
-		Hook: func(string, string, string, string, *FieldUpdates) error {
+		Hook: func(string, string, string, string, *FieldUpdates, *string) error {
 			f.stage("hook")
 			return f.hookErr
 		},

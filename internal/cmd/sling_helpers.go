@@ -1576,7 +1576,7 @@ func reassignRequester() string {
 // Fails fast on configuration/initialization errors (gt-2ra).
 // See: https://github.com/steveyegge/gastown/issues/148
 func hookBeadWithRetry(beadID, targetAgent, hookDir string) error {
-	return hookBeadWithRetryWithTownRoot(slingStores{}, beadID, targetAgent, hookDir, "", nil)
+	return hookBeadWithRetryWithTownRoot(slingStores{}, beadID, targetAgent, hookDir, "", nil, nil)
 }
 
 // hookVerifyFn builds the read-back verifier hookBeadWithRetryWithTownRoot
@@ -1590,8 +1590,8 @@ var hookVerifyFn = func(stores slingStores, townRoot string) func(beadID string)
 // hookBeadWithRetryWithTownRoot hooks beadID and, when fields is non-nil,
 // writes those attachment fields in the same bd update, so the hook and the
 // description land as one Dolt commit.
-func hookBeadWithRetryWithTownRoot(stores slingStores, beadID, targetAgent, hookDir, townRoot string, fields *beadFieldUpdates) error {
-	return stores.hookWithRetry(hookVerifyFn(stores, townRoot), beadID, targetAgent, hookDir, fields)
+func hookBeadWithRetryWithTownRoot(stores slingStores, beadID, targetAgent, hookDir, townRoot string, fields *beadFieldUpdates, expectAssignee *string) error {
+	return stores.hookWithRetryExpectingOn(clockwork.NewRealClock().Sleep, hookVerifyFn(stores, townRoot), beadID, targetAgent, hookDir, fields, expectAssignee)
 }
 
 // hookWriteLandedError marks a hook step that failed after at least one write
@@ -1621,6 +1621,11 @@ func (s slingStores) hookWithRetry(verify func(beadID string) (*beadInfo, error)
 
 // hookWithRetryOn is hookWithRetry with its backoff paced by sleep.
 func (s slingStores) hookWithRetryOn(sleep func(time.Duration), verify func(beadID string) (*beadInfo, error), beadID, targetAgent, hookDir string, fields *beadFieldUpdates) error {
+	return s.hookWithRetryExpectingOn(sleep, verify, beadID, targetAgent, hookDir, fields, nil)
+}
+
+// hookWithRetryExpectingOn is hookWithRetryOn with the claim-time expectAssignee.
+func (s slingStores) hookWithRetryExpectingOn(sleep func(time.Duration), verify func(beadID string) (*beadInfo, error), beadID, targetAgent, hookDir string, fields *beadFieldUpdates, expectAssignee *string) error {
 	const maxRetries = 10
 	const baseBackoff = 500 * time.Millisecond
 	const maxBackoff = 30 * time.Second
@@ -1651,7 +1656,7 @@ func (s slingStores) hookWithRetryOn(sleep func(time.Duration), verify func(bead
 		opts := beads.UpdateOptions{Status: &hooked, Assignee: &targetAgent}
 		var err error
 		// Each attempt reads the bead before its write, so a close is refused
-		// and the write is guarded by the status read (gt-cyu2d7).
+		// and the write is guarded by the status and assignee it read (gt-cyu2d7).
 		issue, readErr := store.Show(beadID)
 		if readErr != nil {
 			if fields == nil {
@@ -1664,6 +1669,10 @@ func (s slingStores) hookWithRetryOn(sleep func(time.Duration), verify func(bead
 				return fail(fmt.Errorf("hooking bead refused: %s is %s, closed while its seat was being built: %w", beadID, issue.Status, errSlingBeadMoved))
 			}
 			opts.IfStatus = issue.Status
+			opts.IfAssignee = expectAssignee
+			if opts.IfAssignee == nil {
+				opts.IfAssignee = &issue.Assignee
+			}
 			if fields != nil {
 				desc := applyBeadFieldUpdates(issue, *fields)
 				opts.Description = &desc
@@ -1678,16 +1687,20 @@ func (s slingStores) hookWithRetryOn(sleep func(time.Duration), verify func(bead
 		}
 		if err != nil {
 			lastErr = err
-			// A status move is refused; a revision guard refusal needs a re-read
-			// to tell another edit (retry) from a status move (refuse).
+			// A status or assignee move is refused; a revision guard refusal
+			// needs a re-read to tell another edit (retry) from a move (refuse).
 			if errors.Is(err, beads.ErrGuardNotHeld) {
-				if opts.IfRevision == nil {
+				info, reReadErr := store.Show(beadID)
+				if reReadErr == nil && info.Status != opts.IfStatus {
 					return fail(fmt.Errorf("hooking bead refused: %s changed status from %s while its seat was being built: %w", beadID, opts.IfStatus, errSlingBeadMoved))
 				}
-				info, reReadErr := store.Show(beadID)
+				if reReadErr == nil && info.Assignee != *opts.IfAssignee {
+					return fail(fmt.Errorf("hooking bead refused: %s changed assignee from %q while its seat was being built: %w", beadID, *opts.IfAssignee, errSlingBeadMoved))
+				}
 				if reReadErr != nil {
 					err = errors.Join(err, fmt.Errorf("re-reading bead after a guard refusal: %w", reReadErr))
-				} else if info.Status != opts.IfStatus {
+				}
+				if opts.IfRevision == nil {
 					return fail(fmt.Errorf("hooking bead refused: %s changed status from %s while its seat was being built: %w", beadID, opts.IfStatus, errSlingBeadMoved))
 				}
 			}

@@ -78,7 +78,7 @@ func TestSlingOntoExistingSeatRollsBackALostHookReply(t *testing.T) {
 			stores := slingStores{pinned: func(string) slingStore { return store }}
 			// The hook runs the real hookWithRetry, so the re-read that tells a
 			// landed write from an unlanded one is the code under test.
-			h.run.hook = func(id, agent, hookDir, _ string, fields *beadFieldUpdates) error {
+			h.run.hook = func(id, agent, hookDir, _ string, fields *beadFieldUpdates, _ *string) error {
 				return stores.hookWithRetry(nil, id, agent, hookDir, fields)
 			}
 
@@ -142,7 +142,7 @@ func TestSlingOntoExistingSeatHandsBackHookAfterFailure(t *testing.T) {
 			// The hook write lands, then the step that confirms it fails — the
 			// write a failed sling used to leave on the bead. The typed error is
 			// what hookWithRetry reports once a write reached bd.
-			h.run.hook = func(id, agent, _, _ string, _ *beadFieldUpdates) error {
+			h.run.hook = func(id, agent, _, _ string, _ *beadFieldUpdates, _ *string) error {
 				h.mu.Lock()
 				if b := h.beads[id]; b != nil {
 					b.Status, b.Assignee = "hooked", agent
@@ -328,7 +328,7 @@ func TestSlingOntoExistingSeatHandBackLeavesSpawnRollbackAlone(t *testing.T) {
 			t.Parallel()
 			h := newSlingHarness(t)
 			h.addBead(beadID, beadInfo{Status: "open"})
-			h.run.hook = func(id, agent, _, _ string, _ *beadFieldUpdates) error { return errInjected }
+			h.run.hook = func(id, agent, _, _ string, _ *beadFieldUpdates, _ *string) error { return errInjected }
 			if tc.spawn {
 				h.run.resolveTarget = func(string, ResolveTargetOptions) (*ResolvedTarget, error) {
 					spawn := h.newSpawn("gastown")
@@ -363,7 +363,7 @@ func TestSlingRollsBackASeatWhoseBeadClosedMidSling(t *testing.T) {
 	h.addBead(beadID, beadInfo{Status: "open"})
 	store := &closedSeatStore{lostReplyStore: &lostReplyStore{slingFake: slingFake{beadsfake.New()}, h: h}}
 	stores := slingStores{pinned: func(string) slingStore { return store }}
-	h.run.hook = func(id, agent, hookDir, _ string, fields *beadFieldUpdates) error {
+	h.run.hook = func(id, agent, hookDir, _ string, fields *beadFieldUpdates, _ *string) error {
 		h.mu.Lock()
 		if b := h.beads[id]; b != nil {
 			b.Status = "closed"
@@ -413,7 +413,7 @@ func TestSlingForcedPinnedOntoExistingSeatDeclinedHandBackKeepsThePinRestoreOff(
 			h := newSlingHarness(t)
 			h.addBead(beadID, beadInfo{Status: "pinned", Assignee: "gastown/crew/other"})
 			h.run.opts.force = true
-			h.run.hook = func(id, agent, _, _ string, _ *beadFieldUpdates) error {
+			h.run.hook = func(id, agent, _, _ string, _ *beadFieldUpdates, _ *string) error {
 				h.mu.Lock()
 				if b := h.beads[id]; b != nil {
 					b.Status, b.Assignee = "hooked", agent
