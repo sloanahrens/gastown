@@ -62,6 +62,7 @@ Infrastructure checks:
   - census-budget            Check every bd caller stays within its calls-per-minute budget
   - seat-providers           Report seat names with no provider on each per-seat profile's gateway
   - seat-name-room           Report rigs with fewer seat names than the pool can seat, when per-seat accounts are on
+  - wrap-host-commands       Report gt host commands the wrapper config omits
 
 Cleanup checks (fixable):
   - orphan-sessions          Detect orphaned tmux sessions
@@ -322,6 +323,24 @@ func (c adminKubeconfigRequiredCheck) Run(ctx *doctor.CheckContext) *doctor.Chec
 	return result
 }
 
+// registerWrapHostCommands registers the wrap-host-commands check over the
+// operator's home wrapper config, so a default doctor run reports host
+// commands missing from ~/.config/gt/wrap.json.
+func registerWrapHostCommands(d *doctor.Doctor) {
+	registerWrapHostCommandsIn(d, os.UserHomeDir)
+}
+
+// registerWrapHostCommandsIn registers the check with the given home lookup.
+// A lookup that fails leaves the home empty, so the check warns instead of
+// passing as if no wrapper config existed.
+func registerWrapHostCommandsIn(d *doctor.Doctor, userHomeDir func() (string, error)) {
+	home, err := userHomeDir()
+	if err != nil {
+		home = ""
+	}
+	d.Register(doctor.NewWrapHostCommandsCheck(home))
+}
+
 // selectDoctorChecks narrows d to the named checks, from --check or from
 // positional arguments. Doctor.Only drops a name nothing registers, so a typo
 // beside a real name would run the real one and exit 0; every unknown name is
@@ -479,6 +498,7 @@ func newDoctorForCommand(rig string) *doctor.Doctor {
 	d.Register(doctor.NewRuntimeGitignoreCheck())
 	d.Register(doctor.NewBeadsExposureCheck())
 	d.Register(doctor.NewLegacyGastownCheck())
+	registerWrapHostCommands(d)
 	// NOTE: ClaudeSettingsCheck moved before DaemonCheck (gt-99u race fix)
 	d.Register(doctor.NewDeprecatedMergeQueueKeysCheck())
 	d.Register(doctor.NewHooksPathAllRigsCheck())
