@@ -31,10 +31,14 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 // decideFake is a DecideDeps that records each seam call in order and holds one proposal.
-type decideFake struct{ calls []string }
+type decideFake struct {
+	calls       []string
+	passwordErr error
+}
 
 func (f *decideFake) deps() peopleeater.DecideDeps {
 	return peopleeater.DecideDeps{
+		Geteuid: func() int { return 1000 },
 		ReadKey: func(path string) (string, error) {
 			f.calls = append(f.calls, "read "+path)
 			return testKey, nil
@@ -43,6 +47,13 @@ func (f *decideFake) deps() peopleeater.DecideDeps {
 			f.calls = append(f.calls, "fetch")
 			return []peopleeater.Proposal{{ID: testID, Kind: "spend", Text: "pay the vendor"}}, nil
 		},
+		Password: func() (func(), error) {
+			f.calls = append(f.calls, "password")
+			if f.passwordErr != nil {
+				return func() {}, f.passwordErr
+			}
+			return func() { f.calls = append(f.calls, "release") }, nil
+		},
 		Post: func(_ context.Context, _, _, id, decision string) error {
 			f.calls = append(f.calls, "post "+id+" "+decision)
 			return nil
@@ -50,27 +61,27 @@ func (f *decideFake) deps() peopleeater.DecideDeps {
 	}
 }
 
-func TestRunSendsOnlyAfterTypedYes(t *testing.T) {
+func TestRunSendsOnlyAfterThePasswordIsAccepted(t *testing.T) {
 	t.Parallel()
 	args := []string{"--url", testURL, "--key-file", testKeyPath, "approve", testID}
 	read := "read " + testKeyPath
 	cases := []struct {
-		name      string
-		in        string
-		wantExit  int
-		wantCalls []string
+		name        string
+		passwordErr error
+		wantExit    int
+		wantCalls   []string
 	}{
-		{name: "yes prepares then sends once and returns 0", in: "yes\n", wantExit: 0,
-			wantCalls: []string{read, "fetch", "post " + testID + " approved"}},
-		{name: "no sends nothing and returns 1", in: "no\n", wantExit: 1,
-			wantCalls: []string{read, "fetch"}},
+		{name: "an accepted password sends once and returns 0", wantExit: 0,
+			wantCalls: []string{read, "fetch", "password", "release", "post " + testID + " approved"}},
+		{name: "a failed password sends nothing and returns 1", passwordErr: errors.New("password refused"), wantExit: 1,
+			wantCalls: []string{read, "fetch", "password"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			f := &decideFake{}
+			f := &decideFake{passwordErr: tc.passwordErr}
 			var out, errw bytes.Buffer
-			exit := run(args, strings.NewReader(tc.in), &out, &errw, f.deps())
+			exit := run(args, &out, &errw, f.deps())
 			if exit != tc.wantExit {
 				t.Errorf("run exit = %d, want %d; stderr %q", exit, tc.wantExit, errw.String())
 			}
@@ -131,6 +142,23 @@ func TestRealDepsPostSendsDecisionWithBearer(t *testing.T) {
 	want := []seenRequest{{http.MethodPost, "/v1/proposals/" + testID + "/decision", "Bearer " + testKey}}
 	if !reflect.DeepEqual(seen, want) {
 		t.Errorf("Post requests = %+v, want %+v", seen, want)
+	}
+}
+
+func TestSudoRunRefusesAnyProgramButSudo(t *testing.T) {
+	t.Parallel()
+	for _, argv := range [][]string{nil, {"sh", "-c", "true"}, {"/usr/bin/env", "true"}} {
+		if err := sudoRun(argv); err == nil || !strings.Contains(err.Error(), "must be /usr/bin/sudo") {
+			t.Errorf("sudoRun(%q) = %v; want a refusal naming /usr/bin/sudo", argv, err)
+		}
+	}
+}
+
+func TestRealDepsBindsEuidAndPassword(t *testing.T) {
+	t.Parallel()
+	d := realDeps(&http.Client{}, neverOpenKeyFS(t))
+	if d.Geteuid == nil || d.Geteuid() != os.Geteuid() || d.Password == nil {
+		t.Errorf("realDeps Geteuid set %v (want os.Geteuid) and Password set %v; want both bound", d.Geteuid != nil, d.Password != nil)
 	}
 }
 
