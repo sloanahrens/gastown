@@ -385,6 +385,46 @@ func TestHoldStaleSkipsAnUnjudgeableBead(t *testing.T) {
 	}
 }
 
+// A defer_until date after now parks a bead; a deferred bead with no date also
+// waits; any other date or missing date is judged; a non-RFC 3339 value errors.
+func TestHoldStaleDeferral(t *testing.T) {
+	t.Parallel()
+	now := holdStaleNow
+	cases := []struct {
+		name       string
+		status     string
+		deferUntil string
+		want       holdStaleVerdict
+		wantErr    string
+	}{
+		{name: "future date on a deferred bead waits", status: string(beads.StatusDeferred), deferUntil: now.Add(24 * time.Hour).Format(time.RFC3339), want: holdStaleWait},
+		{name: "future date on an open bead waits", status: string(beads.StatusOpen), deferUntil: now.Add(24 * time.Hour).Format(time.RFC3339), want: holdStaleWait},
+		{name: "date equal to now judges", status: string(beads.StatusDeferred), deferUntil: now.Format(time.RFC3339), want: holdStaleJudge},
+		{name: "past date on a deferred bead judges", status: string(beads.StatusDeferred), deferUntil: now.Add(-24 * time.Hour).Format(time.RFC3339), want: holdStaleJudge},
+		{name: "no date on a deferred bead waits", status: string(beads.StatusDeferred), want: holdStaleWait},
+		{name: "no date on an open bead judges", status: string(beads.StatusOpen), want: holdStaleJudge},
+		{name: "not an RFC 3339 date is an error", status: string(beads.StatusDeferred), deferUntil: "next month", wantErr: "not RFC 3339"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := holdStaleDeferral(tc.status, tc.deferUntil, now)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("holdStaleDeferral(%q, %q) error = %v, want one naming %q", tc.status, tc.deferUntil, err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("holdStaleDeferral(%q, %q) error = %v, want nil", tc.status, tc.deferUntil, err)
+			}
+			if got != tc.want {
+				t.Errorf("holdStaleDeferral(%q, %q) = %q, want %q", tc.status, tc.deferUntil, got, tc.want)
+			}
+		})
+	}
+}
+
 // The collector owns only its own items, so a failed collection keeps the
 // previous tick's hold-stale item and no other kind's.
 func TestHoldStaleOwnsOnlyItsOwnItems(t *testing.T) {
