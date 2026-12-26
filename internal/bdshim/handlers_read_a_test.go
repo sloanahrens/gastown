@@ -3,6 +3,7 @@ package bdshim
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -1076,22 +1077,45 @@ func TestShowPrintsTheStoresRevision(t *testing.T) {
 		if code := Main(env); code != 0 {
 			t.Fatalf("show --json fx-1: exit code is %d, want 0 (stderr %q)", code, stderr.String())
 		}
-		if member := fmt.Sprintf(`"revision": %d,`, *want); !strings.Contains(stdout.String(), member) {
-			t.Errorf("show --json answer = %q, want it to hold %s", stdout.String(), member)
+		if got := showRevision(t, stdout.Bytes()); got != *want {
+			t.Errorf("show --json revision = %d, want the store's %d", got, *want)
 		}
 	})
 	t.Run("no reported revision", func(t *testing.T) {
 		t.Parallel()
-		env, stdout, stderr, _ := fixtureEnvWithStoreOf(t, town, fixture, []string{"show", "--json", "fx-1"}, func(s *fixtureStore) store.Store {
+		env, stdout, stderr, st := fixtureEnvWithStoreOf(t, town, fixture, []string{"show", "--json", "fx-1"}, func(s *fixtureStore) store.Store {
 			return &noRevisionStore{fixtureStore: s}
 		})
+		// The seeded bead holds a revision, so a 0 from show proves it read
+		// through the wrapper and mapped the wrapper's nil revision to 0.
+		seeded, err := st.GetIssues(t.Context(), []string{"fx-1"})
+		if err != nil {
+			t.Fatalf("reading the seeded fx-1: %v", err)
+		}
+		if rev := seeded["fx-1"].Revision; rev == nil || *rev == 0 {
+			t.Fatalf("seeded fx-1 revision = %v, want a nonzero revision", rev)
+		}
 		if code := Main(env); code != 0 {
 			t.Fatalf("show --json fx-1: exit code is %d, want 0 (stderr %q)", code, stderr.String())
 		}
-		if !strings.Contains(stdout.String(), `"revision": 0,`) {
-			t.Errorf("show --json answer = %q, want it to hold %q", stdout.String(), `"revision": 0,`)
+		if got := showRevision(t, stdout.Bytes()); got != 0 {
+			t.Errorf("show --json revision = %d, want 0 when the store reports none", got)
 		}
 	})
+}
+
+// showRevision decodes the one issue in a show --json answer and returns its
+// revision.
+func showRevision(t *testing.T, answer []byte) int64 {
+	t.Helper()
+	var parsed bdShowAnswer
+	if err := json.Unmarshal(answer, &parsed); err != nil {
+		t.Fatalf("decoding show --json answer %q: %v", answer, err)
+	}
+	if len(parsed.Data) != 1 {
+		t.Fatalf("show --json answer holds %d issues, want 1", len(parsed.Data))
+	}
+	return parsed.Data[0].Revision
 }
 
 // noRevisionStore is the fixture's tracker store reporting no revision on
