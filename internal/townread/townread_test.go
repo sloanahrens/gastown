@@ -1,11 +1,16 @@
 package townread
 
 import (
+	"bytes"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 // listedCase is one listed name, its arguments and the path it resolves to.
@@ -132,12 +137,160 @@ func TestPathRefusesFileTown(t *testing.T) {
 	}
 }
 
+func TestReadTail(t *testing.T) {
+	t.Parallel()
+	const body = "alpha 1\nbeta 2\nalpha 3\ngamma 4\nalpha 5\n"
+	tests := []struct {
+		label string
+		tail  int
+		match *regexp.Regexp
+		want  string
+	}{
+		{"last lines with nil match", 2, nil, "gamma 4\nalpha 5\n"},
+		{"last matching lines in file order", 2, regexp.MustCompile(`^alpha`), "alpha 3\nalpha 5\n"},
+		{"fewer matches than tail", 5, regexp.MustCompile(`^beta`), "beta 2\n"},
+		{"fewer lines than tail", 50, nil, body},
+		{"no match writes nothing", 3, regexp.MustCompile(`^delta`), ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.label, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			writeContent(t, filepath.Join(town, "daemon", "daemon.log"), body)
+			var got bytes.Buffer
+			if err := Read(&got, town, "daemon-log", nil, tt.tail, tt.match); err != nil {
+				t.Fatalf("Read error: %v", err)
+			}
+			if got.String() != tt.want {
+				t.Fatalf("Read wrote %q, want %q", got.String(), tt.want)
+			}
+		})
+	}
+}
+
+func TestReadRefusesBadTail(t *testing.T) {
+	t.Parallel()
+	for _, tail := range []int{-1, 0, 5001} {
+		town := t.TempDir()
+		// The file exists, so only the tail check can refuse the call.
+		writeContent(t, filepath.Join(town, "daemon", "daemon.log"), "one\n")
+		var got bytes.Buffer
+		err := Read(&got, town, "daemon-log", nil, tail, nil)
+		if err == nil || !strings.Contains(err.Error(), "outside 1-5000") {
+			t.Fatalf("Read(tail %d) error = %v, want it to name the tail range", tail, err)
+		}
+		if got.Len() != 0 {
+			t.Fatalf("Read(tail %d) wrote %q, want nothing", tail, got.String())
+		}
+	}
+}
+
+func TestReadPathRefusal(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		label string
+		name  string
+		args  []string
+	}{
+		{"unknown name", "unknown", nil},
+		{"missing file", "daemon-log", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.label, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			_, wantErr := Path(town, tt.name, tt.args)
+			if wantErr == nil {
+				t.Fatalf("Path(%q) accepted; the row must be a refusal", tt.name)
+			}
+			var got bytes.Buffer
+			err := Read(&got, town, tt.name, tt.args, 1, nil)
+			if err == nil || err.Error() != wantErr.Error() {
+				t.Fatalf("Read(%q) error = %v, want Path's error %v", tt.name, err, wantErr)
+			}
+			if got.Len() != 0 {
+				t.Fatalf("Read(%q) wrote %q, want nothing", tt.name, got.String())
+			}
+		})
+	}
+}
+
+func TestLastLines(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		label string
+		input string
+		tail  int
+		match *regexp.Regexp
+		want  []string
+	}{
+		{"last line without newline", "a\nb", 5, nil, []string{"a", "b"}},
+		{"empty lines are lines", "a\n\nb\n", 5, nil, []string{"a", "", "b"}},
+		{"ring keeps the last tail", "1\n2\n3\n4\n", 2, nil, []string{"3", "4"}},
+		{"no match gives no lines", "a\n", 2, regexp.MustCompile(`z`), []string{}},
+		{"empty input", "", 3, nil, []string{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.label, func(t *testing.T) {
+			t.Parallel()
+			got, err := lastLines(strings.NewReader(tt.input), tt.tail, tt.match)
+			if err != nil {
+				t.Fatalf("lastLines error: %v", err)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("lastLines = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestLastLinesCutsLongLine(t *testing.T) {
+	t.Parallel()
+	exact := strings.Repeat("a", maxLine)
+	over := strings.Repeat("b", maxLine+1)
+	input := exact + "\n" + over + "\nafter\n"
+	got, err := lastLines(strings.NewReader(input), 3, nil)
+	if err != nil {
+		t.Fatalf("lastLines error: %v", err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("lastLines returned %d lines, want 3", len(got))
+	}
+	if got[0] != exact {
+		t.Fatalf("exact %d-byte line: got %d bytes, want it kept whole", maxLine, len(got[0]))
+	}
+	if want := strings.Repeat("b", maxLine); got[1] != want {
+		t.Fatalf("long line: got %d bytes, want it cut to %d", len(got[1]), maxLine)
+	}
+	if got[2] != "after" {
+		t.Fatalf("line after the long one = %q, want %q", got[2], "after")
+	}
+}
+
+func TestLastLinesReadError(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("boom")
+	r := io.MultiReader(strings.NewReader("a\nb\n"), iotest.ErrReader(boom))
+	got, err := lastLines(r, 5, nil)
+	if !errors.Is(err, boom) {
+		t.Fatalf("lastLines error = %v, want boom", err)
+	}
+	if got != nil {
+		t.Fatalf("lastLines returned %q with a read error, want no lines", got)
+	}
+}
+
 func writeFile(t *testing.T, path string) {
+	t.Helper()
+	writeContent(t, path, "x\n")
+}
+
+func writeContent(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatalf("mkdir %s: %v", filepath.Dir(path), err)
 	}
-	if err := os.WriteFile(path, []byte("x\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatalf("write %s: %v", path, err)
 	}
 }
