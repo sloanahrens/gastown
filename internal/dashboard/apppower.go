@@ -64,12 +64,13 @@ const (
 
 // The sentences a row or the line carries for what the reader could not read.
 const (
-	appOffDirUnreadable = "off directory unreadable"
-	appMarkerUnreadable = "unreadable marker"
-	appMarkerReadFailed = "marker unreadable"
-	appMarkerNotAFile   = "marker is not a regular file"
-	appLedgerBadLine    = "ledger line unreadable"
-	appLedgerReadFailed = "ledger unreadable"
+	appOffDirUnreadable   = "off directory unreadable"
+	appOffDirNotOnMachine = "off markers are not on this machine"
+	appMarkerUnreadable   = "unreadable marker"
+	appMarkerReadFailed   = "marker unreadable"
+	appMarkerNotAFile     = "marker is not a regular file"
+	appLedgerBadLine      = "ledger line unreadable"
+	appLedgerReadFailed   = "ledger unreadable"
 )
 
 // AppRelease is the release bot's latest ledger line for an app, every string
@@ -105,8 +106,8 @@ type AppPower struct {
 	Apps []AppPowerRow `json:"apps"`
 	// More counts the apps past appMaxApps that the page does not draw.
 	More int `json:"more,omitempty"`
-	// Note names why the line has no rows to draw because the reader could not
-	// look: an off directory it cannot list, with no ledger to name an app.
+	// Note names why the reader could not look: an off directory it cannot list
+	// with no ledger to name an app, or off markers not on this machine.
 	Note string `json:"note,omitempty"`
 }
 
@@ -144,6 +145,10 @@ func (r *AppPowerReader) Read(now time.Time) *AppPower {
 	if errors.Is(offErr, fs.ErrNotExist) && relMissing {
 		return nil
 	}
+	offNote := appOffDirUnreadable
+	if errors.Is(offErr, fs.ErrNotExist) {
+		offNote = appOffDirNotOnMachine
+	}
 
 	names := map[string]struct{}{}
 	for n := range markers {
@@ -153,8 +158,11 @@ func (r *AppPowerReader) Read(now time.Time) *AppPower {
 		names[n] = struct{}{}
 	}
 	if offErr != nil && len(names) == 0 {
-		p.Note = appOffDirUnreadable
+		p.Note = offNote
 		return p
+	}
+	if errors.Is(offErr, fs.ErrNotExist) {
+		p.Note = offNote
 	}
 	sorted := make([]string, 0, len(names))
 	for n := range names {
@@ -170,7 +178,7 @@ func (r *AppPowerReader) Read(now time.Time) *AppPower {
 		row := AppPowerRow{App: cloudText(name, appNameMax)}
 		switch {
 		case offErr != nil:
-			row.State, row.Note = AppUnknown, appOffDirUnreadable
+			row.State, row.Note = AppUnknown, offNote
 		default:
 			if file, off := markers[name]; off {
 				readMarker(&row, filepath.Join(r.offDir, file))

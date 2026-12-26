@@ -2600,9 +2600,12 @@ function appPowerState(a) {
 function drawAppPower(box, p) {
   if (!p) return;
   if (!p.apps || !p.apps.length) { box.append(el("div", p.note ? "badc" : "empty", p.note ? "app power: unknown (" + p.note + ")" : "app power: no apps")); return; }
+  const notOnMachine = p.note === "off markers are not on this machine";
+  if (notOnMachine) box.append(el("div", "empty", "app power: not read (" + p.note + ")"));
   for (const a of p.apps) {
     const row = el("div", "apow");
-    row.append(el("span", "apname title", a.app), el("span", "apstate " + (a.state === "on" ? "" : a.state === "off" ? "warnc" : "badc"), appPowerState(a)));
+    row.append(el("span", "apname title", a.app));
+    if (!notOnMachine || a.note !== p.note) row.append(el("span", "apstate " + (a.state === "on" ? "" : a.state === "off" ? "warnc" : "badc"), appPowerState(a)));
     if (a.state === "off" && a.since) {
       const who = [a.since ? "since " + age(a.since) + " ago" : "", a.by ? "by " + a.by : "", a.reason || ""].filter(Boolean);
       const why = el("span", "aptext", who.join(" · "));

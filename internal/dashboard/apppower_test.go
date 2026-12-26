@@ -234,6 +234,26 @@ func TestAppPowerMissingMarkersDirectoryWithLedgersIsUnknown(t *testing.T) {
 	}
 }
 
+// An off directory that is not on the machine at all, rather than broken, is
+// named absent: the line and each ledger's app say the off markers are not on
+// this machine, and every app stays unknown, never on.
+func TestAppPowerAbsentOffDirSaysNotOnThisMachine(t *testing.T) {
+	t.Parallel()
+
+	r, _ := appFixtureDirs(t, nil, map[string]string{"abc": `{"action":"deploy"}` + "\n"})
+	p := r.Read(appNow)
+	if p == nil || p.Note != appOffDirNotOnMachine || len(p.Apps) != 1 {
+		t.Fatalf("line %+v, want one row and note %q", p, appOffDirNotOnMachine)
+	}
+	if row := p.Apps[0]; row.State != AppUnknown || row.Note != appOffDirNotOnMachine {
+		t.Errorf("row %+v, want unknown (%s)", row, appOffDirNotOnMachine)
+	}
+	empty := NewAppPowerReader(r.offDir, t.TempDir()).Read(appNow)
+	if empty == nil || empty.Note != appOffDirNotOnMachine || len(empty.Apps) != 0 {
+		t.Errorf("line %+v, want no rows and note %q", empty, appOffDirNotOnMachine)
+	}
+}
+
 // A marker the reader cannot open is unknown, not off with a guessed reason and
 // not on.
 func TestAppPowerUnreadableMarkerFileIsUnknown(t *testing.T) {
