@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/doltserver"
+	"github.com/steveyegge/gastown/internal/testutil"
 )
 
 // gt up's Dolt environment and readiness wait against the real process
@@ -103,13 +104,8 @@ func TestIntegrationWaitForDoltReady_GracefulDegradation(t *testing.T) {
 	waitForDoltReady(townRoot, io.Discard, doltserver.WaitForReady) // Should not panic
 
 	// Also verify the underlying doltserver.WaitForReady detects unreachable servers.
-	// Use bind-then-close to find a guaranteed-free port. (review finding #4)
-	tmpListener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("failed to find free port: %v", err)
-	}
-	freePort := tmpListener.Addr().(*net.TCPAddr).Port
-	tmpListener.Close()
+	// Use a reserved port: nothing listens on it. (review finding #4)
+	freePort := testutil.ReservedPort(t)
 
 	beadsDir := filepath.Join(townRoot, ".beads")
 	if err := os.MkdirAll(beadsDir, 0755); err != nil {
@@ -122,7 +118,7 @@ func TestIntegrationWaitForDoltReady_GracefulDegradation(t *testing.T) {
 	writeTownDoltPort(t, townRoot, freePort)
 
 	// WaitForReady with short timeout should fail when nothing is listening
-	err = doltserver.WaitForReady(townRoot, 200*time.Millisecond)
+	err := doltserver.WaitForReady(townRoot, 200*time.Millisecond)
 	if err == nil {
 		t.Error("doltserver.WaitForReady should fail when nothing is listening")
 	}
@@ -133,12 +129,7 @@ func TestIntegrationWaitForDoltReady_WrapperTimesOutAndContinues(t *testing.T) {
 	// but the wrapper logs a warning and continues (doesn't panic or propagate).
 	// We test WaitForReady directly with a short timeout to verify the error,
 	// since the wrapper uses the package-level 10s constant. (review finding #5)
-	tmpListener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("failed to find free port: %v", err)
-	}
-	port := tmpListener.Addr().(*net.TCPAddr).Port
-	tmpListener.Close()
+	port := testutil.ReservedPort(t)
 
 	townRoot := t.TempDir()
 	beadsDir := filepath.Join(townRoot, ".beads")
@@ -152,7 +143,7 @@ func TestIntegrationWaitForDoltReady_WrapperTimesOutAndContinues(t *testing.T) {
 	writeTownDoltPort(t, townRoot, port)
 
 	// Verify the error path fires when nothing listens.
-	err = doltserver.WaitForReady(townRoot, 200*time.Millisecond)
+	err := doltserver.WaitForReady(townRoot, 200*time.Millisecond)
 	if err == nil {
 		t.Fatal("expected WaitForReady to fail when nothing is listening")
 	}
