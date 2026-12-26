@@ -815,17 +815,6 @@ func BackupEventsPageSizes(database, afterCreatedAt, afterID string, limit int) 
 	return eventsPage(database, "id, created_at, "+eventsValueBytes, afterCreatedAt, afterID, limit)
 }
 
-// eventsCutValueBytes is the cut page's value_bytes: the stored lengths of the
-// two cut values and of comment, summed per row.
-const eventsCutValueBytes = "COALESCE(LENGTH(LEFT(old_value, 8193)),0) + COALESCE(LENGTH(LEFT(new_value, 8193)),0) + COALESCE(LENGTH(comment),0) AS value_bytes"
-
-// BackupEventsPageCutSizes reads the page BackupEventsPageCut reads, with the
-// same bounds, refusals and order, but only id, created_at and value_bytes per
-// row, summing the lengths of the cut values and of comment.
-func BackupEventsPageCutSizes(database, afterCreatedAt, afterID string, limit int) Query {
-	return eventsPage(database, "id, created_at, "+eventsCutValueBytes, afterCreatedAt, afterID, limit)
-}
-
 // eventsPage builds one keyset page of database's events table with columns as
 // its select list. Every checked input is checked here, so each page constructor
 // refuses the same inputs.

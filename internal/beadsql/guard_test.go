@@ -279,6 +279,25 @@ func TestEveryQueryConstructorHasACatalogExemplar(t *testing.T) {
 	}
 }
 
+// TestNoCutSizePageRead: statements.go no longer declares the cut-size events
+// page read, BackupEventsPageCutSizes (gt-xx3wqq), while BackupEventsPageSizes
+// stays. It fails on the tree that still declares the cut-size read.
+func TestNoCutSizePageRead(t *testing.T) {
+	t.Parallel()
+	foundSizes := false
+	for _, decl := range parseFuncDecls(t, "statements.go") {
+		switch decl.Name.Name {
+		case "BackupEventsPageCutSizes":
+			t.Error("statements.go still declares BackupEventsPageCutSizes")
+		case "BackupEventsPageSizes":
+			foundSizes = true
+		}
+	}
+	if !foundSizes {
+		t.Error("statements.go declares no BackupEventsPageSizes; the guard checked nothing")
+	}
+}
+
 // parseFuncDecls returns the top-level function declarations of the Go file at path.
 func parseFuncDecls(t *testing.T, path string) []*ast.FuncDecl {
 	t.Helper()

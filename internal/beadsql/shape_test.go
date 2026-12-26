@@ -334,7 +334,6 @@ func TestInCatalogAdmitsOtherArgumentsOfACatalogConstructor(t *testing.T) {
 		{"other page for BackupEventsPage", BackupEventsPage("rigb", "2026-01-02 03:04:05", "0c7d9e2a-5b1f-4e8a-9d3c-6a2b1f0e4d7c", 5)},
 		{"other page for BackupEventsPageCut", BackupEventsPageCut("rigb", "2026-01-02 03:04:05", "0c7d9e2a-5b1f-4e8a-9d3c-6a2b1f0e4d7c", 5)},
 		{"other page for BackupEventsPageSizes", BackupEventsPageSizes("rigb", "2026-01-02 03:04:05", "0c7d9e2a-5b1f-4e8a-9d3c-6a2b1f0e4d7c", 5)},
-		{"other page for BackupEventsPageCutSizes", BackupEventsPageCutSizes("rigb", "2026-01-02 03:04:05", "0c7d9e2a-5b1f-4e8a-9d3c-6a2b1f0e4d7c", 5)},
 		{"other database for BackupEventsLast", BackupEventsLast("rigb")},
 		{"other database for BackupEventsColumns", BackupEventsColumns("rigb")},
 	} {
