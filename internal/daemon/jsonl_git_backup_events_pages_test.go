@@ -452,8 +452,15 @@ func writeInlineSizes(dir, text string, lines []string, rowBytes int) (int, erro
 	if err != nil {
 		return 0, err
 	}
-	body := strings.Repeat(fmt.Sprintf(`{"value_bytes":%d}`+"\n", rowBytes), len(matched))
-	return len(matched), os.WriteFile(filepath.Join(dir, "event_sizes.jsonl"), []byte(body), 0644)
+	var body strings.Builder
+	for _, line := range matched {
+		row, err := parseEventRow(line)
+		if err != nil {
+			return 0, err
+		}
+		fmt.Fprintf(&body, `{"id":%q,"created_at":%q,"value_bytes":%d}`+"\n", row.id, row.createdAt, rowBytes)
+	}
+	return len(matched), os.WriteFile(filepath.Join(dir, "event_sizes.jsonl"), []byte(body.String()), 0644)
 }
 
 func mustInline(t *testing.T, q beadsql.Query) string {
@@ -1218,7 +1225,11 @@ func TestExportEventsFullPaged(t *testing.T) {
 				t.Errorf("page budgets = %v, want %v", budgets, tc.wantBudgets)
 			}
 			t1, t2 := "2026-10-31 10:00:01", "2026-10-31 10:00:02"
-			wantQueries := []string{lastQuery, mustInline(t, beadsql.BackupEventsAfterSizes("gt", "", 2)), mustInline(t, beadsql.BackupEventsGroupSizes("gt", t1, "", 1)), mustInline(t, beadsql.BackupEventsPageCut("gt", "", "", 2))}
+			// A stopping daemon reads no page.
+			wantQueries := []string{lastQuery}
+			if len(tc.wantBudgets) > 0 {
+				wantQueries = append(wantQueries, mustInline(t, beadsql.BackupEventsAfterSizes("gt", "", 2)), mustInline(t, beadsql.BackupEventsGroupSizes("gt", t1, "", 1)), mustInline(t, beadsql.BackupEventsPageCut("gt", "", "", 2)))
+			}
 			if len(tc.wantBudgets) > 3 {
 				wantQueries = append(wantQueries, mustInline(t, beadsql.BackupEventsGroupSizes("gt", t1, id(2), 2)), mustInline(t, beadsql.BackupEventsAfterSizes("gt", t1, 1)), mustInline(t, beadsql.BackupEventsGroupSizes("gt", t2, "", 1)), mustInline(t, beadsql.BackupEventsPageCut("gt", t1, id(2), 2)))
 			}
