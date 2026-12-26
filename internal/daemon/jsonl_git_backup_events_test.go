@@ -223,10 +223,8 @@ func eventsRowPastKeyset(text string, row eventsTestRow) bool {
 	if m := eventsQueryGroupPattern.FindStringSubmatch(text); m != nil {
 		return row.createdAt == m[1] && (m[2] == "" || row.id > m[2])
 	}
-	if m := eventsQueryAfterPattern.FindStringSubmatch(text); m != nil {
-		return row.createdAt > m[1]
-	}
-	return true
+	m := eventsQueryAfterPattern.FindStringSubmatch(text)
+	return m == nil || row.createdAt > m[1]
 }
 
 // eventsQueryLimit is the row count a page query asks for, if it names one.

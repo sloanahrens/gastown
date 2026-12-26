@@ -129,6 +129,8 @@ func TestReadEventsPageSizesRefusals(t *testing.T) {
 		{"an object", "gt", valued(`{}`), nil, false, "object"},
 		{"an array", "gt", valued(`[]`), nil, false, "array"},
 		{"a null value", "gt", valued(`null`), nil, false, "null"},
+		{"a row that is not an object", "gt", write(`[1]`), nil, false, ""},
+		{"a null row", "gt", write(`null`), nil, false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

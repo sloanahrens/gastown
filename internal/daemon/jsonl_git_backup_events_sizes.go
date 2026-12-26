@@ -13,9 +13,7 @@ import (
 )
 
 // eventsPageSizesReader returns the readPage seam for an events page's row
-// sizes from table "event_sizes", refusing any failure that names db. Rows come
-// from the keyset walk's After and Group statements; each staged result is read
-// before the next statement runs.
+// sizes from table "event_sizes", refusing any failure that names db.
 func (d *Daemon) eventsPageSizesReader(db, dataDir string, budget time.Duration, exportTable jsonlTableExporter) func(afterCreatedAt, afterID string, limit int) ([]int64, error) {
 	return func(afterCreatedAt, afterID string, limit int) ([]int64, error) {
 		if !validDBName.MatchString(db) {
@@ -27,6 +25,7 @@ func (d *Daemon) eventsPageSizesReader(db, dataDir string, budget time.Duration,
 			return nil, fmt.Errorf("%s: creating the events table page sizes stage: %w", db, err)
 		}
 		defer func() { _ = os.RemoveAll(stage) }()
+		// One stage serves every statement: exportTableToJsonl writes through publishTableShards, which sets existing event_sizes shards aside, renames the new ones in, verifies their rows and removes the old ones, and a failed export returns an error before anything is read.
 		read := func(q beadsql.Query) ([]string, error) {
 			n, err := exportTable("event_sizes", q, stage, dataDir, budget)
 			if err != nil || n == 0 {
