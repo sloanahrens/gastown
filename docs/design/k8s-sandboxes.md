@@ -1,12 +1,12 @@
 # Kubernetes sandboxes
 
-DeepSeek polecats run in OpenShell sandboxes on Kubernetes, first on a local kind cluster, then in the cloud from the same files. The Docker-driver seat on the Mac stays as the control until five beads have landed through the Kubernetes seat. This page is the shared plan; the tracker is the wayfinder map `claude-wkb` in `~/.claude`.
+Polecats run in OpenShell sandboxes on Kubernetes: the gateway and the sandbox pods are in the gt-sbx kind cluster, and the seats are entries of `polecat_pool.seats`. A cloud install is to use the same files with its own values.
 
 ## Principles
 
 - **Same artifacts, different values.** `deploy/k8s/` holds the install and one values file per environment (`values/kind.yaml` today, a GKE file later).
-- **Stable names for the control plane.** Sandboxes reach Forgejo as the `forgejo` Service. It points at the Mac now; moving it into the cluster later swaps what stands behind the name, with no policy or image change.
-- **The Mac daemon stays the control plane** until the cutover work is decided.
+- **Stable names for the control plane.** Sandboxes reach Forgejo as the `forgejo` Service, an ExternalName for the Mac host (`deploy/k8s/values/kind/control-plane-services.yaml`), where a port forward publishes the control cluster's Forgejo. Moving what stands behind the name changes no policy or image.
+- **The control cluster is the control plane.** The daemon runs there and reaches the gateway through a relay. See [the architecture](../architecture.md#the-control-plane).
 - **Isolated from the town by default.** The kind VM has its own Colima profile, and the gateway is registered in a private CLI config (`XDG_CONFIG_HOME`).
 
 ## Decisions (the operator, 2026-10-24)
@@ -36,9 +36,9 @@ DeepSeek polecats run in OpenShell sandboxes on Kubernetes, first on a local kin
 8. Reissue the read, policy and apply deployer certificates from the new cluster's CA with `gt town cluster credentials --cluster gt-sbx --role <role> --out <kubeconfig>`, run on a native gt on the Mac, and install them for the gt-deployer account. The rebuild changes the CA, so the old certificates stop verifying. Skipped, drift, plan and apply against gt-sbx fail to authenticate.
 9. Refill the control cluster's `gt/daemon-openshell` Secret from `~/.config/openshell` on the Mac (gateway metadata and mTLS for the new gateway), an operator break-glass step. Skipped, the daemon pod cannot reach the new gateway, so every sling and every polecat nuke fails.
 
-## Node pools (town cluster)
+## Node pools (sandbox cluster)
 
-The town cluster has a control plane and two workers, `core` and `sandbox`; the labels, the sandbox taint and which workloads each pool carries are in `deploy/k8s/kind/cluster.yaml`, which `up.sh` renders with the cluster name and gateway port, and the eviction order is in `deploy/k8s/priority-classes.yaml`. A node can read only the Secrets of pods scheduled on it, so sandbox pods, which tolerate the taint, share no node with the control plane's secrets.
+The gt-sbx cluster has a control plane and two workers, `core` and `sandbox`; the labels, the sandbox taint and which workloads each pool carries are in `deploy/k8s/kind/cluster.yaml`, which `up.sh` renders with the cluster name and gateway port, and the eviction order is in `deploy/k8s/priority-classes.yaml`. A node can read only the Secrets of pods scheduled on it, so sandbox pods, which tolerate the taint, share no node with the control plane's secrets.
 
 ## Things that cost time
 
@@ -161,7 +161,3 @@ The deployer does not apply these. Each is run by `deploy/k8s/kind/up.sh` or `do
 - No real chart was rendered. `helm` and the pinned chart are not in the sandbox, and the chart fixture is trimmed, so the certgen Secret names come from the fixture, and the random value of the template Secret comes from the render's comment.
 - The agent-sandbox manifest's objects were not listed one by one; its bytes must match `AgentSandboxSHA256` before the render uses them.
 - The sandbox profiles and providers were checked against the docs and bead titles, not against a gateway.
-
-## Build beads
-
-`gt-s9gqm` this bootstrap; `gt-mm7q6` publish the image to the registry; `gt-g08vr` a `driver` field on sandbox profiles; `gt-ujzas` create providers on a named gateway; `gt-fju1j` the `dolt` and `forgejo` Services and a kind policy. The proof (five beads on the Kubernetes seat) is a seat-config change the overseer makes.
