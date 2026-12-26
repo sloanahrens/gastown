@@ -187,8 +187,8 @@ func TestRedMainBlamesAFailingScriptByItsOwnTriggers(t *testing.T) {
 		// kind_test triggers on scripts/, the Makefile and deploy/, and so on
 		// no Go path.
 		kindTest = "deploy/k8s/kind/kind_test.sh"
-		// pre-push declares internal/, so it runs on the Go tree.
-		prePush = ".githooks/pre-push_test.sh"
+		// deep-review declares internal/, so it runs on the Go tree.
+		deepReview = "scripts/deep-review_test.sh"
 	)
 	for _, tc := range []struct {
 		name       string
@@ -197,7 +197,7 @@ func TestRedMainBlamesAFailingScriptByItsOwnTriggers(t *testing.T) {
 		wantRevert bool
 	}{
 		{name: "a Go change and a script that runs on no Go path", changed: []string{"internal/a/a.go"}, script: kindTest},
-		{name: "a Go change and a script that runs on internal/", changed: []string{"internal/a/a.go"}, script: prePush, wantRevert: true},
+		{name: "a Go change and a script that runs on internal/", changed: []string{"internal/a/a.go"}, script: deepReview, wantRevert: true},
 		{name: "the file a trigger names", changed: []string{"Makefile"}, script: kindTest, wantRevert: true},
 		{name: "a file a file trigger only shares a prefix with", changed: []string{"Makefile.bak"}, script: kindTest},
 	} {
@@ -270,7 +270,7 @@ func TestRedMainBlamesSeveralFailingScriptsByAnyOfTheirInputs(t *testing.T) {
 		{
 			name:       "one of the scripts runs on the changed path",
 			changed:    []string{"internal/a/a.go"},
-			scripts:    []string{"deploy/k8s/kind/kind_test.sh", ".githooks/pre-push_test.sh"},
+			scripts:    []string{"deploy/k8s/kind/kind_test.sh", "scripts/deep-review_test.sh"},
 			wantRevert: true,
 		},
 		{
@@ -282,8 +282,8 @@ func TestRedMainBlamesSeveralFailingScriptsByAnyOfTheirInputs(t *testing.T) {
 		{
 			name:    "no script runs on the changed path",
 			changed: []string{"tracker/api/actor.go"},
-			scripts: []string{"deploy/k8s/kind/kind_test.sh", ".githooks/pre-push_test.sh"},
-			wantStatus: "no revert: deploy/k8s/kind/kind_test.sh, .githooks/pre-push_test.sh: " +
+			scripts: []string{"deploy/k8s/kind/kind_test.sh", "scripts/deep-review_test.sh"},
+			wantStatus: "no revert: deploy/k8s/kind/kind_test.sh, scripts/deep-review_test.sh: " +
 				"the landing changed no input of the failing scripts (tracker/api/actor.go)",
 		},
 		{
