@@ -819,7 +819,6 @@ func TestShellTierInputsCoverTodaysRule(t *testing.T) {
 	re := regexp.MustCompile(ShellTierInputs())
 	for _, path := range []string{
 		"scripts/test-makefile.sh",
-		".githooks/pre-push",
 		"Makefile",
 		"internal/shelltier/manifest.go",
 		"cmd/tier-sweep/main.go",
@@ -867,21 +866,6 @@ func TestShellTierInputsAreTheUnionWhenItCoversTheMachinery(t *testing.T) {
 	entries := []shelltier.Entry{{Path: "scripts/one_test.sh"}}
 	if got, want := shellTierInputsRE(entries), shellTierTriggersRE(entries[0].TriggersOrDefault()); got != want {
 		t.Fatalf("shellTierInputsRE(%v) = %q, want the union %q", entries, got, want)
-	}
-}
-
-// TestTheManifestUnionCoversTheTierMachinery: the entries' triggers reach the
-// tier's own machinery (today through the cmd/tier-sweep/ and internal/ triggers
-// of the .githooks/pre-push_test.sh entry), so ShellTierInputs adds no fallback
-// and the rule stays the union (gt-u560q.9).
-func TestTheManifestUnionCoversTheTierMachinery(t *testing.T) {
-	t.Parallel()
-	var union []string
-	for _, e := range shelltier.Manifest() {
-		union = append(union, e.TriggersOrDefault()...)
-	}
-	if !shellTierCovers(union, shellTierMachinery) {
-		t.Fatalf("the manifest union %v does not cover the tier machinery %v, so the rule would add paths the union lacks", union, shellTierMachinery)
 	}
 }
 

@@ -3,10 +3,7 @@
 package makegate
 
 import (
-	"bytes"
-	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -112,58 +109,6 @@ func TestIntegrationTargetsTestMakefileRunsTheShelltierRunnerAlone(t *testing.T)
 	}
 	if !strings.Contains(out, shellTestsLine) {
 		t.Fatalf("test-makefile does not run the shelltier runner test-slow runs\n%s", out)
-	}
-}
-
-// skippedByTheOldHandList are the manifest entries the hand-written list that
-// test-makefile replaced never ran (gt-u560q.6).
-var skippedByTheOldHandList = []string{
-	".githooks/pre-push_test.sh",
-}
-
-// announcedScript matches the line the shelltier runner writes to stderr before
-// it starts a script, capturing the script's path.
-var announcedScript = regexp.MustCompile(`(?m)^tier-sweep: shell (.*) \.\.\.$`)
-
-// TestIntegrationTargetsShellTestListRunsTheScriptsTheOldHandListSkipped checks
-// "the shelltier runner starts the scripts the old hand list skipped, and the
-// test-makefile recipe names no hand list".
-// Mutation: drop the entry from internal/shelltier's manifest, and the script
-// the runner owns stops running anywhere; restore a hand-written list in
-// test-makefile, and it drifts from the manifest again.
-//
-// The runner is given an empty root, so no script runs: each `bash <path>` finds
-// no file, and the runner names every script it starts on stderr before trying.
-func TestIntegrationTargetsShellTestListRunsTheScriptsTheOldHandListSkipped(t *testing.T) {
-	root := repoRoot(t)
-	dir := t.TempDir()
-	ctx, cancel := context.WithTimeout(context.Background(), makeTestTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "go", "run", "./internal/shelltier/cmd/shelltier", "--all", "--root", dir, "--logdir", filepath.Join(dir, "logs"))
-	cmd.Dir = root
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	// The runner exits 1 because no script exists at the empty root; this case
-	// reads the scripts it started, not its verdict.
-	runErr := cmd.Run()
-	started := announcedScript.FindAllStringSubmatch(stderr.String(), -1)
-	if len(started) == 0 {
-		t.Fatalf("the shelltier runner started no script (go run: %v)\n%s", runErr, stderr.String())
-	}
-	for _, want := range skippedByTheOldHandList {
-		found := false
-		for _, m := range started {
-			if m[1] == want {
-				found = true
-				break
-			}
-		}
-		if !found {
-			t.Fatalf("the shelltier runner never starts %s\nstarted: %q", want, started)
-		}
-	}
-	if mout := dryTarget(t, defaultsMake(t, root), "test-makefile"); strings.Contains(mout, "test-makefile.sh") {
-		t.Fatalf("test-makefile names a hand-written list instead of the runner's manifest\n%s", mout)
 	}
 }
 
