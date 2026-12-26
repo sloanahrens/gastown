@@ -145,6 +145,18 @@ func GTHostCommandList() string {
 	return strings.Join(gtHostCommands, ", ")
 }
 
+// MissingHostCommands returns, in the order of gtHostCommands, every gt host
+// command that listed does not hold, as a fresh slice.
+func MissingHostCommands(listed []string) []string {
+	missing := make([]string, 0)
+	for _, cmd := range gtHostCommands {
+		if !slices.Contains(listed, cmd) {
+			missing = append(missing, cmd)
+		}
+	}
+	return missing
+}
+
 // Check reports why Path cannot run: it is empty, relative, unreadable, or not an
 // executable file. The reason names the config key, so the operator can find it.
 // A call a Check refuses never falls back to the target, since the target would

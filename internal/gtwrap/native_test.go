@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -189,6 +190,47 @@ func TestGTHostCommandClusterCredentials(t *testing.T) {
 			t.Parallel()
 			if got := GTHostCommand(tt.path); got != tt.want {
 				t.Fatalf("GTHostCommand(%q) = %v, want %v", tt.path, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestMissingHostCommands shows a list holding every host command lacks none,
+// one lacking two is told those two in gtHostCommands order, an empty list is
+// told all, and a returned slice never shares storage with gtHostCommands.
+func TestMissingHostCommands(t *testing.T) {
+	t.Parallel()
+	without := func(drop ...string) []string {
+		listed := make([]string, 0, len(gtHostCommands))
+		for _, cmd := range gtHostCommands {
+			if !slices.Contains(drop, cmd) {
+				listed = append(listed, cmd)
+			}
+		}
+		return listed
+	}
+	tests := []struct {
+		name   string
+		listed []string
+		want   []string
+	}{
+		{name: "every host command listed", listed: without(), want: nil},
+		{name: "two missing", listed: without("maint apply", "town deployer request"), want: []string{"maint apply", "town deployer request"}},
+		{name: "empty list", listed: nil, want: gtHostCommands},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			want := slices.Clone(tt.want)
+			got := MissingHostCommands(tt.listed)
+			if !slices.Equal(got, want) {
+				t.Fatalf("MissingHostCommands(%q) = %q, want %q", tt.listed, got, want)
+			}
+			if len(got) > 0 {
+				got[0] = "mutated"
+				if again := MissingHostCommands(tt.listed); !slices.Equal(again, want) {
+					t.Fatalf("MissingHostCommands(%q) after mutating a result = %q, want %q", tt.listed, again, want)
+				}
 			}
 		})
 	}
