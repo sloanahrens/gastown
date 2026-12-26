@@ -28,6 +28,7 @@ import (
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/slot"
 	"github.com/steveyegge/gastown/internal/supervisor"
+	"github.com/steveyegge/gastown/internal/tiersweep"
 	"github.com/steveyegge/gastown/internal/townhealth"
 	"github.com/steveyegge/gastown/internal/update"
 )
@@ -875,6 +876,7 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// so one entry cannot preserve two kinds (gt-hkldq).
 		{kind: attention.KindTierSweepStarved, collect: s.collectTierSweepStarved},
 		{kind: attention.KindTierSweepStuck, collect: s.collectTierSweepStuck},
+		{kind: attention.KindTierBudgetOver, collect: s.collectTierBudget},
 		{kind: attention.KindTierSweepGuardUnreadable, collect: s.collectTierSweepGuardUnreadable},
 		// The retries the sweep spent on a green commit whose images build kept
 		// failing, read from the same tier-sweep record the RED and starved
@@ -3039,6 +3041,22 @@ func (s *attentionSources) collectTierSweepStuck(context.Context) ([]attention.I
 		Severity: attention.SeverityHigh,
 		Summary:  fmt.Sprintf("tier sweep cycle running %s, step %s", age.Round(time.Minute), step),
 	}}, nil
+}
+
+// collectTierBudget raises the daily unit tier time-budget verdict from
+// gastown's budget record beside the sweep record (hq-jk295). A missing record
+// is the empty record and raises nothing; a read error is the collector's.
+func (s *attentionSources) collectTierBudget(context.Context) ([]attention.Item, error) {
+	path := filepath.Join(filepath.Dir(tierSweepStatePath(s.d.config.TownRoot, "gastown")), "gastown-budget.json")
+	rec, err := tiersweep.ReadBudgetRecord(path)
+	if err != nil {
+		return nil, err
+	}
+	item, ok := attention.TierBudgetItem(rec)
+	if !ok {
+		return nil, nil
+	}
+	return []attention.Item{item}, nil
 }
 
 // collectTierSweepGuardUnreadable raises one item per rig whose tier-sweep
