@@ -760,6 +760,9 @@ type tierSweepSeams struct {
 	// does not promote. Nil resolves to the daemon's own builder over the
 	// rig's repository and forgejo block.
 	promote func(rig, repo string) *promote.Promoter
+	// budget runs the daily budget check in place of TierSweepBudgetStep. Nil
+	// calls the step itself (gt-fk9qdl).
+	budget func(ctx context.Context, rig, sha string)
 	// makeDir creates a rig's timings and resume directory. Nil resolves to
 	// os.MkdirAll at 0700.
 	makeDir func(dir string) error

@@ -11,6 +11,39 @@ import (
 // budget stage's own budget: a full unit-tier run takes minutes.
 const tierSweepBudgetBudget = 30 * time.Minute
 
+// StartTierSweepBudget starts the daily budget check on its own goroutine, one
+// run at a time; a start while one runs logs a line and returns. The step is
+// resolved at start through the budget seam when a test installed one.
+func (d *Daemon) StartTierSweepBudget(rig, sha string) {
+	if !d.tierSweepBudgetRunning.CompareAndSwap(false, true) {
+		d.logger.Printf("tier_sweep: the previous budget check is still running, so this one is skipped")
+		return
+	}
+	run := d.tierSweepSeams.budget
+	if run == nil {
+		run = d.TierSweepBudgetStep
+	}
+	d.tierSweepBudgetCycles.Add(1)
+	go func() {
+		defer d.tierSweepBudgetCycles.Done()
+		defer d.tierSweepBudgetRunning.Store(false)
+		run(context.Background(), rig, sha)
+	}()
+}
+
+// tierSweepBudgetCyclesDone returns a channel closed once every budget check
+// goroutine the step has started has finished. A test waits on it under a
+// bound: a bare WaitGroup.Wait has none, and a check that never ended would
+// hang the run.
+func (d *Daemon) tierSweepBudgetCyclesDone() <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		d.tierSweepBudgetCycles.Wait()
+		close(done)
+	}()
+	return done
+}
+
 // TierSweepBudgetStep runs gastown's daily time-budget check through the sweep
 // runner and writes the judged record beside the rig's sweep record. Only rig
 // gastown, a due check, and an off-host runner run it; an unreadable record is
