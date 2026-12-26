@@ -16,7 +16,11 @@ const maxRunTimings = 16 << 20
 // ReadRunTimings returns the bytes of the timings file the run wrote,
 // <root>/<rig>/<run>/logs/timings.jsonl.
 func ReadRunTimings(root, rig, run string) ([]byte, error) {
-	return ReadRunLog(root, rig, run, tiersweep.TimingsName)
+	data, err := ReadRunLog(root, rig, run, tiersweep.TimingsName)
+	if err != nil {
+		return nil, fmt.Errorf("sweeprunner: read run timings: %w", err)
+	}
+	return data, nil
 }
 
 // ReadRunLog returns the bytes of one file in the run's copied logs,
@@ -26,7 +30,7 @@ func ReadRunTimings(root, rig, run string) ([]byte, error) {
 func ReadRunLog(root, rig, run, name string) ([]byte, error) {
 	for _, elem := range []struct{ name, value string }{{"rig", rig}, {"run", run}, {"name", name}} {
 		if !nameSegment(elem.value) {
-			return nil, fmt.Errorf("sweeprunner: read run log: %s %q is not one path segment", elem.name, elem.value)
+			return nil, fmt.Errorf("sweeprunner: read run log %q: %s %q is not one path segment", name, elem.name, elem.value)
 		}
 	}
 	// The tree comes from the runner pod, so each level is Lstat'ed: a symlink
@@ -36,10 +40,10 @@ func ReadRunLog(root, rig, run, name string) ([]byte, error) {
 		dir = filepath.Join(dir, elem)
 		info, err := os.Lstat(dir)
 		if err != nil {
-			return nil, fmt.Errorf("sweeprunner: read run log %s: %w", dir, err)
+			return nil, fmt.Errorf("sweeprunner: read run log %s: %w", filepath.Join(dir, name), err)
 		}
 		if !info.IsDir() {
-			return nil, fmt.Errorf("sweeprunner: read run log %s: not a directory; refusing to read it", dir)
+			return nil, fmt.Errorf("sweeprunner: read run log %s: not a directory; refusing to read it", filepath.Join(dir, name))
 		}
 	}
 	return readRunTimingsFile(filepath.Join(dir, name), func(p string) (io.ReadCloser, error) {
