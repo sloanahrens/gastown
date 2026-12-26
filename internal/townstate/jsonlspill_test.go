@@ -74,7 +74,7 @@ func TestSpillJSONL(t *testing.T) {
 	bad := `{"k":"` + flaggedToken + `"}` + "\n"
 	data := []byte(good + bad + good)
 	want := good + `{"backup_omitted_line":2,"rules":"value:shape"}` + "\n" + good
-	s, err := spillOps(nil, nil, nil, nil).spillJSONL(t.TempDir(), &mutableSource{data: &data}, 64)
+	s, err := spillOps(nil, nil, nil, nil).spillJSONL(t.TempDir(), &mutableSource{data: &data}, 64, nil)
 	if err != nil {
 		t.Fatalf("spillJSONL: %v", err)
 	}
@@ -124,7 +124,7 @@ func TestSpillJSONLErrors(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			if _, err := spillOps(c.create, c.write, c.seek, nil).spillJSONL(dir, c.src, 64); !errors.Is(err, c.want) {
+			if _, err := spillOps(c.create, c.write, c.seek, nil).spillJSONL(dir, c.src, 64, nil); !errors.Is(err, c.want) {
 				t.Errorf("spillJSONL error = %v, want %v", err, c.want)
 			}
 			if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
@@ -139,7 +139,7 @@ func TestSpillJSONLErrors(t *testing.T) {
 func TestSpillJSONLFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	s, err := (townOps{}).spillJSONL(dir, strings.NewReader(`{"k":"a"}`+"\n"), 64)
+	s, err := (townOps{}).spillJSONL(dir, strings.NewReader(`{"k":"a"}`+"\n"), 64, nil)
 	if err != nil {
 		t.Fatalf("spillJSONL: %v", err)
 	}
@@ -162,7 +162,7 @@ func TestSpillJSONLFile(t *testing.T) {
 			return nil, errors.New("must not be called")
 		}
 	})
-	if _, err := ops.spillJSONL("", strings.NewReader(""), 64); err == nil || !strings.Contains(err.Error(), "dir") {
+	if _, err := ops.spillJSONL("", strings.NewReader(""), 64, nil); err == nil || !strings.Contains(err.Error(), "dir") {
 		t.Errorf("empty dir error = %v, want an error naming the dir", err)
 	}
 }
@@ -185,7 +185,7 @@ func TestSpillJSONLCleanup(t *testing.T) {
 			if c.removeErr != nil {
 				ops.remove = func(string) error { return c.removeErr }
 			}
-			s, err := ops.spillJSONL(t.TempDir(), strings.NewReader(`{"k":"a"}`+"\n"), 64)
+			s, err := ops.spillJSONL(t.TempDir(), strings.NewReader(`{"k":"a"}`+"\n"), 64, nil)
 			if err != nil {
 				t.Fatalf("spillJSONL: %v", err)
 			}
