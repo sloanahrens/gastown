@@ -11,6 +11,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/bird"
 	"github.com/steveyegge/gastown/internal/birdreports"
+	"github.com/steveyegge/gastown/internal/daemon"
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
@@ -39,11 +40,12 @@ var birdsDueCmd = &cobra.Command{
 then the request to send that reporter, with <NAME> replaced by its name and
 <RUNTIME_DIR> by the runtime directory this command reads.
 
-The reporters are the nine birds and the overseer; each report is read where
-internal/reportdir resolves it, so no location is restated here. The request
-text is docs/birds/daily-request.md. The command sends nothing: the caller sends
-each request with SendMessage. It exits 1 when a report is due and 0 when all
-are fresh, so a prompt can branch on it.`,
+The reporters are the patrol's configured ones (patrols.bird_reports.reporters
+in the daemon config), or the nine birds and the overseer when it names none.
+Each report is read where internal/reportdir resolves it, so no location is
+restated here. The request text is docs/birds/daily-request.md. The command
+sends nothing: the caller sends each request with SendMessage. It exits 1 when
+a report is due and 0 when all are fresh, so a prompt can branch on it.`,
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return runBirdsDueCommand(cmd, args, workspace.FindFromCwdOrError, time.Now)
@@ -60,7 +62,16 @@ func runBirdsDueCommand(cmd *cobra.Command, args []string, findTownRoot func() (
 	if err != nil {
 		return err
 	}
-	err = runBirdsDue(cmd.OutOrStdout(), filepath.Join(townRoot, ".runtime"), now(), birdreports.DefaultReporters())
+	// An unreadable config is an error, never an empty list: no all-fresh line.
+	patrol, err := daemon.ReadPatrolConfig(townRoot)
+	if err != nil {
+		return err
+	}
+	var block *daemon.BirdReportsConfig
+	if patrol != nil && patrol.Patrols != nil {
+		block = patrol.Patrols.BirdReports
+	}
+	err = runBirdsDue(cmd.OutOrStdout(), filepath.Join(townRoot, ".runtime"), now(), block.ReportersValue())
 	if _, ok := IsSilentExit(err); ok {
 		// The exit status is the answer; cobra must not print it as an error.
 		cmd.SilenceUsage, cmd.SilenceErrors = true, true
