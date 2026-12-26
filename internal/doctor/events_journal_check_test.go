@@ -27,9 +27,9 @@ func eventsJournalTown(t *testing.T, rigs ...string) (town string, dirs map[stri
 }
 
 // TestEventsJournalCheck: a town with one store on, one off and one never set
-// passes and names the two off stores in the details; bd is asked with
-// gastown's own override removed and BEADS_DIR pinned to the store
-// (gt-7iwy0.7).
+// warns and names the on store and the two off stores in the details; a town
+// with none on passes. bd is asked with gastown's own override removed and
+// BEADS_DIR pinned to the store (gt-7iwy0.7).
 func TestEventsJournalCheck(t *testing.T) {
 	t.Parallel()
 	town, dirs := eventsJournalTown(t, "alpha", "beta")
@@ -42,8 +42,8 @@ func TestEventsJournalCheck(t *testing.T) {
 	// beta never set: bd's default is off.
 
 	res := check.Run(bd.ctx(town))
-	if res.Status != StatusOK {
-		t.Fatalf("status = %v, want ok: %+v", res.Status, res)
+	if res.Status != StatusWarning {
+		t.Fatalf("status = %v, want warning: %+v", res.Status, res)
 	}
 	if !strings.Contains(res.Message, "on in 1 of 3 store(s)") {
 		t.Errorf("message = %q, want the count of stores on", res.Message)
@@ -55,14 +55,26 @@ func TestEventsJournalCheck(t *testing.T) {
 	if !strings.Contains(joined, "beta: events-journal is not set") {
 		t.Errorf("details = %q, want beta named as never set", joined)
 	}
-	if strings.Contains(joined, "hq:") {
-		t.Errorf("details = %q, want the on store hq absent", joined)
+	if !strings.Contains(joined, "hq: events-journal is on") {
+		t.Errorf("details = %q, want the on store hq named", joined)
 	}
 	for _, o := range bd.opened() {
 		env := strings.Join(o.env, " ")
 		if strings.Contains(env, "BD_EVENTS_JOURNAL") || !strings.Contains(env, "BEADS_DIR="+filepath.Join(o.dir, ".beads")) {
 			t.Errorf("bd in %s ran with env %v", o.dir, o.env)
 		}
+	}
+
+	// A town whose stores are all off or unset passes.
+	cleanTown, cleanDirs := eventsJournalTown(t, "gamma")
+	cleanBD := newFakeBD()
+	_ = cleanBD.db(filepath.Dir(cleanDirs["hq"])).ConfigSet("events-journal", "false")
+	ok := NewEventsJournalCheck().Run(cleanBD.ctx(cleanTown))
+	if ok.Status != StatusOK {
+		t.Fatalf("status with none on = %v, want ok: %+v", ok.Status, ok)
+	}
+	if !strings.Contains(ok.Message, "on in 0 of 2 store(s)") {
+		t.Errorf("message = %q, want no stores on", ok.Message)
 	}
 }
 
