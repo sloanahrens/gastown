@@ -26,8 +26,8 @@ func TestTownDeployerReissueEnv(t *testing.T) {
 	}{
 		{"seams non-nil", func(t *testing.T) {
 			t.Parallel()
-			if fetch == nil || env.Kube == nil || env.Probe == nil || env.Confirm == nil || env.MaxLifetime == nil || env.Issue == nil || readCA == nil || env.Maker == nil || env.Writer == nil || env.Switcher == nil {
-				t.Errorf("Fetcher=%v Kube=%v Probe=%v Confirm=%v MaxLifetime=%v Issue=%v CA=%v Maker=%v Writer=%v Switcher=%v; want all wired", fetch != nil, env.Kube != nil, env.Probe != nil, env.Confirm != nil, env.MaxLifetime != nil, env.Issue != nil, readCA != nil, env.Maker != nil, env.Writer != nil, env.Switcher != nil)
+			if fetch == nil || env.Kube == nil || env.Probe == nil || env.Confirm != nil || env.MaxLifetime == nil || env.Issue == nil || readCA == nil || env.Maker == nil || env.Writer == nil || env.Switcher == nil {
+				t.Errorf("Fetcher=%v Kube=%v Probe=%v Confirm=%v MaxLifetime=%v Issue=%v CA=%v Maker=%v Writer=%v Switcher=%v; want all wired and Confirm unset", fetch != nil, env.Kube != nil, env.Probe != nil, env.Confirm != nil, env.MaxLifetime != nil, env.Issue != nil, readCA != nil, env.Maker != nil, env.Writer != nil, env.Switcher != nil)
 			}
 		}},
 		{"production functions", func(t *testing.T) {

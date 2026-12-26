@@ -320,7 +320,8 @@ func TestTownDeployerStepsDaemonHoldAcrossPlans(t *testing.T) {
 }
 
 // TestTownDeployerStepsProposalCarriesDaemonHold: a plan under a hold makes the
-// proposal without it plus the daemon_hold key, under another id (gt-6afvx5).
+// proposal the plan makes without one plus the daemon_hold key, under another
+// id (gt-6afvx5).
 func TestTownDeployerStepsProposalCarriesDaemonHold(t *testing.T) {
 	t.Parallel()
 	const hold = "held by the overseer"
@@ -333,7 +334,8 @@ func TestTownDeployerStepsProposalCarriesDaemonHold(t *testing.T) {
 			if recordHold != "" {
 				record += `,"daemon_hold":"` + recordHold + `"`
 			}
-			record += `,"files":[{"name":"01-priorityclass-x.yaml","phase":"P","sha256":"aa","dry_run":"ok"}]}`
+			// The file carries change none because readPlanApproval puts it in the proposal, which refuses a file with no change class.
+			record += `,"files":[{"name":"01-priorityclass-x.yaml","phase":"P","sha256":"aa","dry_run":"ok","change":"none"}]}`
 			return os.WriteFile(filepath.Join(dir, planFileName), []byte(record), 0o644)
 		}
 		plan, err := s.Plan(context.Background(), "2026-12-18-plan")
@@ -348,12 +350,75 @@ func TestTownDeployerStepsProposalCarriesDaemonHold(t *testing.T) {
 	}
 	without, withoutID := proposalUnder(t, "")
 	with, withID := proposalUnder(t, hold)
-	if want := strings.TrimSuffix(string(without), "}") + `,"daemon_hold":"` + hold + `"}`; string(with) != want {
-		t.Errorf("the proposal under a hold = %s, want %s", with, want)
+	var held, unheld map[string]any
+	if err := json.Unmarshal(with, &held); err != nil {
+		t.Fatalf("the proposal under a hold is not JSON: %v", err)
+	}
+	if err := json.Unmarshal(without, &unheld); err != nil {
+		t.Fatalf("the proposal is not JSON: %v", err)
+	}
+	if held["daemon_hold"] != hold {
+		t.Errorf("the proposal under a hold has daemon_hold %v, want %q", held["daemon_hold"], hold)
+	}
+	delete(held, "daemon_hold")
+	if !reflect.DeepEqual(held, unheld) {
+		t.Errorf("the proposal under a hold, less daemon_hold, = %v, want the proposal without a hold %v", held, unheld)
 	}
 	if withID == withoutID {
 		t.Errorf("the proposal under a hold has the id %s, the same as without a hold", withID)
 	}
+}
+
+// TestReadPlanApprovalFiles: the plan read from disk carries each plan.json file
+// in order, with its name, change and phase word, and a plan.json file with no
+// change key is refused at the proposal (gt-ae1jx1).
+func TestReadPlanApprovalFiles(t *testing.T) {
+	t.Parallel()
+	flags := planFlags{policyKubeconfig: "/keys/policy.kubeconfig", applyKubeconfig: "/keys/apply.kubeconfig"}
+	read := func(t *testing.T, planJSON []byte) (clusterapproval.Plan, error) {
+		t.Helper()
+		state := t.TempDir()
+		dir := filepath.Join(state, "plan")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		writeReadFile(t, filepath.Join(dir, planFileName), planJSON)
+		return (&realSteps{state: state, kubeconfigs: flags}).ReadPlan(context.Background(), "plan")
+	}
+	t.Run("each file is carried in order with its phase word and change", func(t *testing.T) {
+		t.Parallel()
+		plan, err := read(t, readPlanJSON(
+			planRecordFile{Name: "namespace-gt.yaml", Phase: planPhaseStatic, Change: string(planChangeNone)},
+			planRecordFile{Name: "daemon-deployment.yaml", Phase: planPhaseWorkloads, Change: string(planChangeSpec)},
+		))
+		if err != nil {
+			t.Fatalf("ReadPlan = %v", err)
+		}
+		want := []clusterapproval.PlanFile{
+			{Phase: "policy", Name: "namespace-gt.yaml", Change: "none"},
+			{Phase: "workloads", Name: "daemon-deployment.yaml", Change: "spec"},
+		}
+		if !slices.Equal(plan.Files, want) {
+			t.Errorf("plan.Files = %+v, want %+v", plan.Files, want)
+		}
+		if !slices.Equal(plan.Phases, []string{"policy", "workloads"}) {
+			t.Errorf("plan.Phases = %v, want [policy workloads]", plan.Phases)
+		}
+	})
+	t.Run("a file with no change key is refused at the proposal", func(t *testing.T) {
+		t.Parallel()
+		plan, err := read(t, []byte(`{"cluster":"control","id":"`+readSHA+`","files":[{"name":"namespace-gt.yaml","phase":"P","sha256":"aa","dry_run":"ok"}]}`))
+		if err != nil {
+			t.Fatalf("ReadPlan = %v", err)
+		}
+		body, id, err := clusterapproval.NewProposal(plan)
+		if err == nil || !strings.Contains(err.Error(), `not one of ["none" "annotation-only" "spec"]`) {
+			t.Errorf("NewProposal = %s, %q, %v; want a refusal of the file's change", body, id, err)
+		}
+		if body != nil || id != "" {
+			t.Errorf("NewProposal returned bytes %s and id %q with its error, want neither", body, id)
+		}
+	})
 }
 
 // TestTownDeployerStepsLiveKey: splitLiveVersionKey returns the three parts of
