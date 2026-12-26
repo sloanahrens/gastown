@@ -12,16 +12,16 @@ const backupUploadStaleAfter = 36 * time.Hour
 
 // BackupUploadItems returns one medium host-backup-upload item for a failed
 // upload, carrying failure. Otherwise it returns one item naming each of
-// forgejo-dump, forgejo-repos, dolt, tracker and forgejo-packages that has no
-// good upload or whose last good upload is over 36 hours before now (gt-58arok,
-// gt-cufom4).
+// forgejo-dump, forgejo-repos, dolt, tracker, forgejo-packages and ledger that
+// has no good upload or whose last good upload is over 36 hours before now
+// (gt-58arok, gt-cufom4, gt-rbwcu3).
 func BackupUploadItems(failure string, lastGood map[string]time.Time, now time.Time) []Item {
 	if failure != "" {
 		return []Item{backupUploadItem(fmt.Sprintf(
 			"backup upload failed: %s; the newest upload may be incomplete", failure))}
 	}
 	var late []string
-	for _, kind := range []string{"forgejo-dump", "forgejo-repos", "dolt", "tracker", "forgejo-packages"} {
+	for _, kind := range []string{"forgejo-dump", "forgejo-repos", "dolt", "tracker", "forgejo-packages", "ledger"} {
 		t, ok := lastGood[kind]
 		switch age := now.Sub(t); {
 		case !ok || t.IsZero():
