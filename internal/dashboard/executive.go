@@ -3,6 +3,7 @@ package dashboard
 import (
 	"math/big"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/steveyegge/gastown/internal/peopleeater"
@@ -10,6 +11,8 @@ import (
 
 // Executive is the dashboard's copy of the weekly report, flattened and capped.
 type Executive struct {
+	// FetchedAt is when the daemon recorded the report; zero when the reader read none.
+	FetchedAt       time.Time   `json:"fetched_at,omitzero"`
 	Month           string      `json:"month"`
 	CommittedMicros int64       `json:"committed_micros"`
 	CapMicros       int64       `json:"cap_micros"`

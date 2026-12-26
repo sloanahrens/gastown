@@ -3,38 +3,22 @@ package cmd
 import (
 	"context"
 	"errors"
-	"fmt"
-	"net/http"
-	"strings"
+	"io/fs"
 
-	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/dashboard"
 	"github.com/steveyegge/gastown/internal/peopleeater"
 )
 
-// executiveFetch reads the weekly report with the people_eater block the patrol
-// uses, so the executive page and the patrol share one URL and token file.
-// No error holds the token.
-func executiveFetch(townRoot string, client *http.Client, readFile func(string) ([]byte, error)) func(ctx context.Context) (peopleeater.Weekly, error) {
-	return func(ctx context.Context) (peopleeater.Weekly, error) {
-		cfg, err := config.LoadDaemonPatrolConfig(config.DaemonPatrolConfigPath(townRoot))
-		if err != nil {
-			return peopleeater.Weekly{}, fmt.Errorf("reading daemon patrol config: %w", err)
+// executiveFetch reads the weekly report the daemon recorded under townRoot. The
+// dashboard pod holds no people_eater token, so it reads the file rather than call
+// the service.
+func executiveFetch(townRoot string) func(ctx context.Context) (peopleeater.WeeklyRecord, error) {
+	return func(context.Context) (peopleeater.WeeklyRecord, error) {
+		rec, err := peopleeater.ReadWeekly(townRoot)
+		if errors.Is(err, fs.ErrNotExist) {
+			return peopleeater.WeeklyRecord{}, errors.New("no weekly report recorded yet")
 		}
-		var block *config.PeopleEaterConfig
-		if cfg.Patrols != nil {
-			block = cfg.Patrols.PeopleEater
-		}
-		if block == nil || block.URL == "" || !block.Enabled {
-			return peopleeater.Weekly{}, errors.New("people_eater patrol is not configured")
-		}
-		// The loader refuses a relative token_file, so a path error is joined, never dropped.
-		tokenFile, pathErr := block.ParseTokenFile()
-		data, readErr := readFile(tokenFile)
-		if err := errors.Join(pathErr, readErr); err != nil {
-			return peopleeater.Weekly{}, fmt.Errorf("reading people_eater token: %w", err)
-		}
-		return peopleeater.FetchWeekly(ctx, client, block.URL, strings.TrimSpace(string(data)))
+		return rec, err
 	}
 }
 
