@@ -12,6 +12,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"io"
+	"io/fs"
 	"maps"
 	"math/big"
 	"os"
@@ -1519,11 +1520,10 @@ func TestRealStepsRefuseAnExpiredApplyCredential(t *testing.T) {
 	}
 }
 
-// TestRealStepsRefuseAnUnreadableApplyCredential: missing, unopenable,
-// directory, other-content kubeconfig, missing or unparseable certificate and
-// StateUnknown with no error each refuse Plan, LiveVersions, Apply and Rollback
-// naming the failed check and quoting neither content nor path (gt-fo061b,
-// gt-vkhz2d). The mode 000 row is skipped as root; every row runs in parallel.
+// TestRealStepsRefuseAnUnreadableApplyCredential: missing, directory,
+// other-content kubeconfig, missing or unparseable certificate and StateUnknown
+// with no error each refuse Plan, LiveVersions, Apply and Rollback naming the
+// failed check, quoting neither content nor path (gt-fo061b, gt-vkhz2d).
 func TestRealStepsRefuseAnUnreadableApplyCredential(t *testing.T) {
 	t.Parallel()
 	const secret = "the certificate bytes must never reach the answer"
@@ -1533,12 +1533,8 @@ func TestRealStepsRefuseAnUnreadableApplyCredential(t *testing.T) {
 	if err := os.WriteFile(withContent, []byte(secret), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	perm := filepath.Join(dir, "perm.kubeconfig")
-	if err := os.WriteFile(perm, []byte(secret), 0o000); err != nil {
-		t.Fatal(err)
-	}
-	notAFile := filepath.Join(dir, "directory.kubeconfig")
-	if err := os.Mkdir(notAFile, 0o700); err != nil {
+	directory := filepath.Join(dir, "directory.kubeconfig")
+	if err := os.Mkdir(directory, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	missingCert := filepath.Join(dir, "missing-cert.kubeconfig")
@@ -1551,17 +1547,16 @@ func TestRealStepsRefuseAnUnreadableApplyCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 	tests := []struct {
-		name, kubeconfig  string
-		unknown, skipRoot bool
-		want              string
+		name, kubeconfig string
+		unknown          bool
+		want             string
 	}{
-		{"a missing kubeconfig", missing, false, false, "cannot be read: the kubeconfig is missing"},
-		{"a kubeconfig that may not be opened", perm, false, true, "cannot be read: the kubeconfig may not be opened"},
-		{"a kubeconfig path that is a directory", notAFile, false, false, "cannot be read: the kubeconfig could not be opened"},
-		{"a kubeconfig that holds other content", withContent, false, false, "cannot be read: the data is not a kubeconfig"},
-		{"a missing certificate file", missingCert, false, false, "cannot be read: could not read the certificate file missing-cert.kubeconfig.crt"},
-		{"a certificate that does not parse", notParse, false, false, "cannot be read: the certificate in not-parse.kubeconfig.crt does not parse"},
-		{"a StateUnknown with no error", notParse, true, false, "cannot be read"},
+		{"a missing kubeconfig", missing, false, "cannot be read: the kubeconfig is missing"},
+		{"a kubeconfig path that is a directory", directory, false, "cannot be read: the kubeconfig could not be opened"},
+		{"a kubeconfig that holds other content", withContent, false, "cannot be read: the data is not a kubeconfig"},
+		{"a missing certificate file", missingCert, false, "cannot be read: could not read the certificate file missing-cert.kubeconfig.crt"},
+		{"a certificate that does not parse", notParse, false, "cannot be read: the certificate in not-parse.kubeconfig.crt does not parse"},
+		{"a StateUnknown with no error", notParse, true, "cannot be read"},
 	}
 	verbs := []struct {
 		name string
@@ -1586,9 +1581,6 @@ func TestRealStepsRefuseAnUnreadableApplyCredential(t *testing.T) {
 		for _, verb := range verbs {
 			t.Run(tt.name+"/"+verb.name, func(t *testing.T) {
 				t.Parallel()
-				if tt.skipRoot && os.Geteuid() == 0 {
-					t.Skip("a mode 000 file is readable as root")
-				}
 				s := &realSteps{state: t.TempDir(), kubeconfigs: planFlags{applyKubeconfig: tt.kubeconfig}, now: stepsNow}
 				if tt.unknown {
 					s.certStatus = func([]byte, string, func(string) ([]byte, error), time.Time, time.Duration) (deployercred.State, time.Time, error) {
@@ -1605,6 +1597,27 @@ func TestRealStepsRefuseAnUnreadableApplyCredential(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestRealStepsKubeconfigReadReason: applyKubeconfigReadReason names each wrapped kubeconfig error by its sentinel (gt-vkhz2d).
+func TestRealStepsKubeconfigReadReason(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"missing", errors.Join(errors.New("open /secret/missing"), fs.ErrNotExist), "the kubeconfig is missing"},
+		{"permission", errors.Join(errors.New("open /secret/perm"), fs.ErrPermission), "the kubeconfig may not be opened"},
+		{"other", errors.New("open /secret/other: too many open files"), "the kubeconfig could not be opened"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := applyKubeconfigReadReason(tc.err); got != tc.want {
+				t.Errorf("applyKubeconfigReadReason = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

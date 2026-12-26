@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"os/user"
@@ -106,14 +107,7 @@ func (s *realSteps) checkApplyCredential() error {
 	}
 	kubeconfig, err := os.ReadFile(s.kubeconfigs.applyKubeconfig)
 	if err != nil {
-		switch {
-		case errors.Is(err, os.ErrNotExist):
-			return unreadable("the kubeconfig is missing")
-		case errors.Is(err, os.ErrPermission):
-			return unreadable("the kubeconfig may not be opened")
-		default:
-			return unreadable("the kubeconfig could not be opened")
-		}
+		return unreadable(applyKubeconfigReadReason(err))
 	}
 	status := s.certStatus
 	if status == nil {
@@ -132,6 +126,19 @@ func (s *realSteps) checkApplyCredential() error {
 		return nil
 	default:
 		return unreadable("")
+	}
+}
+
+// applyKubeconfigReadReason names why the apply kubeconfig could not be opened
+// as a fixed phrase, never the os error text, which holds the path (gt-vkhz2d).
+func applyKubeconfigReadReason(err error) string {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return "the kubeconfig is missing"
+	case errors.Is(err, fs.ErrPermission):
+		return "the kubeconfig may not be opened"
+	default:
+		return "the kubeconfig could not be opened"
 	}
 }
 
