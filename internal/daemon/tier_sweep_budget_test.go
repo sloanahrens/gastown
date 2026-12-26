@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"log"
 	"os"
 	"path/filepath"
@@ -105,6 +106,57 @@ func TestTierSweepBudgetStep(t *testing.T) {
 				}
 			} else if _, err := os.Stat(path); !os.IsNotExist(err) {
 				t.Errorf("budget record exists (err = %v), want none", err)
+			}
+		})
+	}
+}
+
+// TestTierSweepBudgetStepFilesBeads: a judged record with a confirmed overrun
+// files its bead through the sweep's bead store, while a stage that did not run
+// and a record that could not be written file nothing.
+func TestTierSweepBudgetStepFilesBeads(t *testing.T) {
+	t.Parallel()
+	const over = "BUDGET: internal/a used 11s user CPU (sys 1s, wall 12s) (limit 10s user CPU); slowest:\n"
+	for _, c := range []struct {
+		name                         string
+		decline, blockPath, wantFile bool
+	}{
+		{"a step with a confirmed overrun files its bead", false, false, true},
+		{"a stage that did not run files none", true, false, false},
+		{"a record that cannot be written files none", false, true, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			now := atHour(time.Now(), 15)
+			d, bd := runnerCycleDaemon(t, now, runnerTestConfig(t), "")
+			tierSweepWriteTemplate(t, d)
+			var opened []string
+			d.tierSweepSeams.beads = func(rig string) tierSweepBeadStore { opened = append(opened, rig); return bd }
+			path := filepath.Join(filepath.Dir(tierSweepStatePath(d.config.TownRoot, "gastown")), "gastown-budget.json")
+			if c.blockPath {
+				if err := os.MkdirAll(path, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			d.tierSweepSeams.launch = func(_ context.Context, _ tierSweepStage, _ sweeprunner.Spec) tierSweepLaunch {
+				return tierSweepLaunch{output: over, exitCode: 1, err: errors.New("the runner failed"), declined: c.decline}
+			}
+			d.TierSweepBudgetStep(context.Background(), "gastown", runnerTestSHA)
+			if !c.wantFile {
+				if len(bd.created) != 0 || len(opened) != 0 {
+					t.Errorf("created = %+v, opened = %q; want no bead and no store opened", bd.created, opened)
+				}
+				return
+			}
+			if !slices.Equal(opened, []string{"gastown"}) {
+				t.Errorf("opened bead store for %q, want [gastown]", opened)
+			}
+			if len(bd.created) != 1 || bd.created[0].Title != "tier budget: internal/a over its time budget" || !slices.Equal(bd.created[0].Labels, []string{tierBudgetLabel}) {
+				t.Fatalf("created = %+v, want one %s bead for internal/a", bd.created, tierBudgetLabel)
+			}
+			rec, err := tiersweep.ReadBudgetRecord(path)
+			if err != nil || len(rec.Over) != 1 || !rec.Over[0].Confirmed {
+				t.Errorf("record = %+v (%v), want the confirmed internal/a overrun", rec, err)
 			}
 		})
 	}
