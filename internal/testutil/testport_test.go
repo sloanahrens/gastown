@@ -41,7 +41,7 @@ func TestReservedPortSkipsBusyPort(t *testing.T) {
 			return nil
 		}
 		var got []int
-		for range tt.want {
+		for i := 0; i < len(tt.want); i++ {
 			port, err := reservedPort(&next, 10, 12, probe)
 			if err != nil {
 				t.Fatal(err)
