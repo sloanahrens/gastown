@@ -841,7 +841,7 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 		return outboxNotReadReason + ": cannot read its bead: " + err.Error()
 	}
 	// The outbox poll may already have raised this request: seatEndEscalate skips it, and keeps the seat when the poll's record cannot be read (gt-4bg3oc).
-	store := &seatOutboxStore{bd: bd, actor: seat.Address(), escalate: h.seatEndEscalate, readyMarked: h.readyMarkedFor(rig, name, beadID),
+	store := &seatOutboxStore{bd: bd, actor: seat.Address(), escalate: h.seatEndEscalate,
 		logf: h.d.logger.Printf, branchOnOrigin: h.originBranchCheck(rig)}
 	store.releaseOnDefer, store.releaseHolder = seatEndRelease(issue, decoded)
 	noChangeReason := seatEndNoChangeReason(issue, decoded)
@@ -879,6 +879,7 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 	// before its ready write, so a first pass files it too; a failed escalation
 	// leaves the ready step unsettled and keeps the seat (gt-t1ymbo).
 	tip := h.seatSubmissionOrigin(rig, issue, decoded)
+	store.readyMarked = h.readyMarkedFor(rig, name, beadID, seat.Address(), bd, issue.Labels, decoded.Submission, tip.Head)
 	if err := h.escalateSeatRefusal(beadID, seat.Address(), issue, decoded, tip); err != nil {
 		return outboxReadyReason + ": " + err.Error()
 	}
@@ -1077,7 +1078,8 @@ func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervi
 			h.recordAppliedSeatOutbox(rig, name, rec)
 			return outboxReadyReason + ": " + err.Error()
 		}
-		store := &seatOutboxStore{bd: bd, escalate: h.seatEndEscalate, readyMarked: h.readyMarkedFor(rig, name, beadID)}
+		store := &seatOutboxStore{bd: bd, escalate: h.seatEndEscalate,
+			readyMarked: h.readyMarkedFor(rig, name, beadID, seat.Address(), bd, issue.Labels, decoded.Submission, tip.Head)}
 		who := outbox.Seat{Actor: seat.Address(), Worker: seat.Name}
 		err = outbox.MarkReady(store, beadID, who, decoded, tip)
 		var refusal *outbox.ReadyRefusal
@@ -1122,12 +1124,17 @@ func (h *patrolScanHost) readyBeadKeepsStatus(rig, name, beadID string, issue *b
 }
 
 // readyMarkedFor is the store's readyMarked for one seat's submission: it touches
-// the ready stamp, then marks the seat submitted for the bead (gt-fu5zg7).
-func (h *patrolScanHost) readyMarkedFor(rig, name, beadID string) func() {
+// the ready stamp, marks the seat submitted for the bead (gt-fu5zg7), then marks
+// a submission over 300 added lines (gt-wib73n). Warnings go to the daemon log.
+func (h *patrolScanHost) readyMarkedFor(rig, name, beadID, author string, bd beads.Client, labels []string, sub *outbox.Submission, head string) func() {
 	touch := h.readyStampTouch(rig)
 	return func() {
 		touch()
 		h.markSeatSubmitted(rig, name, beadID)
+		g := h.d.gitAt(constants.RigBareRepoPath(filepath.Join(h.town(), rig)))
+		done.MarkOverSize(bd, beadID, author, labels, func() (int, error) {
+			return seatAddedLines(g, sub.Target, head)
+		}, h.d.logger.Writer())
 	}
 }
 
@@ -1282,8 +1289,8 @@ type seatOutboxStore struct {
 	// it is skipped, so the retry does not repeat what an earlier pass wrote.
 	only map[string]bool
 	// readyMarked runs once the ready write persisted: it touches the rig's ready
-	// stamp and marks the seat submitted (readyMarkedFor). A nil field calls
-	// nothing.
+	// stamp, marks the seat submitted, and marks a submission over 300 added
+	// lines (readyMarkedFor). A nil field calls nothing.
 	readyMarked func()
 	// logf logs why a needs-split reason's branch is not recorded; nil logs nothing.
 	logf func(format string, args ...any)
