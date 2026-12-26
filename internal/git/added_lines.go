@@ -64,6 +64,15 @@ func (g *Git) CommittedLinesSince(base string) (int, error) {
 	return sumNumstatZAdded(out)
 }
 
+// AddedLinesBetween returns the lines head adds over the merge base of base and head, counted as CommittedLinesSince counts them (lock files add nothing), or the git error.
+func (g *Git) AddedLinesBetween(base, head string) (int, error) {
+	out, err := g.numstatZ("--merge-base", "--end-of-options", base, head)
+	if err != nil {
+		return 0, err
+	}
+	return sumNumstatZAdded(out)
+}
+
 // numstatZ runs `git diff --numstat -z -M` with args and returns its raw output
 // for sumNumstatZAdded. -M is passed explicitly so a diff.renames setting cannot
 // change the count: a pure move adds 0. -C is not passed, so a copy counts in
