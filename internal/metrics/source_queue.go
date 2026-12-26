@@ -3,7 +3,9 @@ package metrics
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -356,26 +358,43 @@ type queueRig struct {
 // is an error: summed over no rigs, every bead column would read as an empty
 // town.
 func queueRigs(env Env) ([]queueRig, error) {
-	data, err := env.ReadFile(filepath.Join(env.Town, "mayor", "rigs.json"))
-	if err != nil {
-		town, townErr := env.ReadFile(filepath.Join(env.Town, config.MachineConfigFile))
-		if townErr != nil {
-			return nil, fmt.Errorf("queue: reading the rig registry: %w", err)
+	return queueRigsFrom(env.ReadFile, env.Town)
+}
+
+// queueRigsFrom reads the rig registry through read: mayor/rigs.json first,
+// else the registry section of mayor/town.json. It takes no Env so the queue
+// snapshot and the extract wiring can share it. Every error names the file at
+// fault; when neither file exists the error wraps fs.ErrNotExist, and an
+// unreadable registry is never reported as absent.
+func queueRigsFrom(read func(string) ([]byte, error), townRoot string) ([]queueRig, error) {
+	rigsPath := filepath.Join(townRoot, "mayor", "rigs.json")
+	data, err := read(rigsPath)
+	if err == nil {
+		var rc config.RigsConfig
+		if err := json.Unmarshal(data, &rc); err != nil {
+			return nil, fmt.Errorf("queue: parsing %s: %w", rigsPath, err)
 		}
+		return queueRigList(&rc), nil
+	}
+	townPath := filepath.Join(townRoot, config.MachineConfigFile)
+	townData, townErr := read(townPath)
+	if townErr == nil {
 		var tc config.TownConfig
-		if err := json.Unmarshal(town, &tc); err != nil {
-			return nil, fmt.Errorf("queue: parsing %s: %w", config.MachineConfigFile, err)
+		if err := json.Unmarshal(townData, &tc); err != nil {
+			return nil, fmt.Errorf("queue: parsing %s: %w", townPath, err)
 		}
 		if tc.Registry == nil {
-			return nil, fmt.Errorf("queue: %s carries no rig registry", config.MachineConfigFile)
+			return nil, fmt.Errorf("queue: %s carries no rig registry", townPath)
 		}
 		return queueRigList(tc.Registry), nil
 	}
-	var rc config.RigsConfig
-	if err := json.Unmarshal(data, &rc); err != nil {
-		return nil, fmt.Errorf("queue: parsing mayor/rigs.json: %w", err)
+	if !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("queue: reading %s: %w", rigsPath, err)
 	}
-	return queueRigList(&rc), nil
+	if !errors.Is(townErr, fs.ErrNotExist) {
+		return nil, fmt.Errorf("queue: reading %s: %w", townPath, townErr)
+	}
+	return nil, fmt.Errorf("queue: reading %s and %s: %w", rigsPath, townPath, err)
 }
 
 // queueRigList sorts the registry's rigs so a snapshot reads the same on every
