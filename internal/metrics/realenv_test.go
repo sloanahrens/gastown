@@ -442,9 +442,10 @@ func TestRealEnvReadsTheTown(t *testing.T) {
 			wantUnreadable = append(wantUnreadable, "ledger:"+rig)
 		}
 	}
-	// The fixture town routes no claude beads, so the footer names the route
-	// table the claude workspace could not be read from.
+	// The fixture town routes no claude beads and has no rig registry, so the
+	// footer names the route table and the town file the registry fell back to.
 	wantUnreadable = append(wantUnreadable, claudeSourceName+":"+filepath.Join(town, ".beads", beads.RoutesFileName))
+	wantUnreadable = append(wantUnreadable, "rigs:"+filepath.Join(town, "mayor", "town.json"))
 	if !reflect.DeepEqual(real.Extract.Unreadable, wantUnreadable) {
 		t.Errorf("Unreadable = %v, want %v", real.Extract.Unreadable, wantUnreadable)
 	}
@@ -472,8 +473,8 @@ func TestRealEnvReadsTheTown(t *testing.T) {
 	if len(real.Extract.HandoffCache) != 1 || real.Extract.HandoffCache["gt-a"] != 120 {
 		t.Errorf("HandoffCache = %v, want the cached gt-a", real.Extract.HandoffCache)
 	}
-	if !reflect.DeepEqual(real.Extract.PrefixToRig, PrefixToRig) {
-		t.Errorf("PrefixToRig = %v, want the town's prefixes", real.Extract.PrefixToRig)
+	if want := map[string]string{"hq": "hq", "claude": "claude"}; !reflect.DeepEqual(real.Extract.PrefixToRig, want) {
+		t.Errorf("PrefixToRig = %v, want %v: the fixture registers no rig", real.Extract.PrefixToRig, want)
 	}
 	wantDirs := make([]string, 0, len(Rigs)+1)
 	for _, rig := range Rigs {
@@ -514,11 +515,45 @@ func TestRealEnvLivesWithNoSourceFiles(t *testing.T) {
 		t.Errorf("a town with no sources read %d ledgers, %d usage files and %d overrun states",
 			len(real.Extract.LedgerLines), len(real.Extract.UsageFiles), len(real.Extract.OverrunStates))
 	}
-	// The missing ledgers, reviews, and the route table a town with no claude
-	// route leaves the claude workspace unread from.
-	if want := len(Rigs) + 2; len(real.Extract.Unreadable) != want {
-		t.Errorf("Unreadable = %v, want each of the %d missing ledgers, reviews and claude route", real.Extract.Unreadable, want)
+	// The missing ledgers, reviews, the route table a town with no claude route
+	// leaves the claude workspace unread from, and the registry file.
+	if want := len(Rigs) + 3; len(real.Extract.Unreadable) != want {
+		t.Errorf("Unreadable = %v, want each of the %d missing ledgers, reviews, claude route and registry", real.Extract.Unreadable, want)
 	}
+	if !slices.Contains(real.Extract.Unreadable, "rigs:"+filepath.Join(town, "mayor", "town.json")) {
+		t.Errorf("Unreadable = %q, want rigs: and the town file named", real.Extract.Unreadable)
+	}
+	if want := map[string]string{"hq": "hq", "claude": "claude"}; !reflect.DeepEqual(real.Extract.PrefixToRig, want) {
+		t.Errorf("PrefixToRig = %v, want %v with no registry", real.Extract.PrefixToRig, want)
+	}
+}
+
+// TestRealEnvPrefixMapFromTheRegistry: the prefix map comes from the town
+// registry, including a rig no code names, and a registry that does not parse
+// refuses the wiring naming the file.
+func TestRealEnvPrefixMapFromTheRegistry(t *testing.T) {
+	t.Parallel()
+	rigsPath := filepath.Join(townOfSeam, "mayor", "rigs.json")
+	t.Run("a registered rig is mapped beside hq and claude", func(t *testing.T) {
+		t.Parallel()
+		real, err := seamWired(t, seamFiles{files: map[string]string{
+			rigsPath: `{"version":1,"rigs":{"zephyr":{"beads":{"prefix":"zp-"}}}}`,
+		}})
+		if err != nil {
+			t.Fatalf("RealEnv: %v", err)
+		}
+		want := map[string]string{"hq": "hq", "claude": "claude", "zp": "zephyr"}
+		if !reflect.DeepEqual(real.Extract.PrefixToRig, want) {
+			t.Errorf("PrefixToRig = %v, want %v", real.Extract.PrefixToRig, want)
+		}
+	})
+	t.Run("a registry that does not parse refuses the wiring naming it", func(t *testing.T) {
+		t.Parallel()
+		_, err := seamWired(t, seamFiles{files: map[string]string{rigsPath: `{"rigs":`}})
+		if err == nil || !strings.Contains(err.Error(), rigsPath) {
+			t.Errorf("RealEnv error = %v, want the malformed registry %s named", err, rigsPath)
+		}
+	})
 }
 
 func TestRealEnvRunsBdAtLowPriority(t *testing.T) {
