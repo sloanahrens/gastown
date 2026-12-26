@@ -806,6 +806,24 @@ func TestBackupEventsCountThrough(t *testing.T) {
 	}
 }
 
+// TestBackupEventsCount: the unbounded count renders, refuses a bad database,
+// and is admitted by InCatalog over another database.
+func TestBackupEventsCount(t *testing.T) {
+	t.Parallel()
+	for database, want := range map[string]string{
+		"gt":   "SELECT COUNT(*) AS n FROM `gt`.events",
+		"rigb": "SELECT COUNT(*) AS n FROM `rigb`.events",
+	} {
+		got, err := BackupEventsCount(database).Inline()
+		if err != nil || got != want || InCatalog(got) != nil {
+			t.Errorf("BackupEventsCount(%q) = %q, %v, catalog %v; want %q", database, got, err, InCatalog(got), want)
+		}
+	}
+	if _, err := BackupEventsCount("hq; DROP TABLE events").Inline(); err == nil || !strings.Contains(err.Error(), "invalid identifier") {
+		t.Errorf("bad database Inline = %v; want invalid identifier", err)
+	}
+}
+
 // TestBackupEventsPageLimitBounds: a page holds 1 to 100000 rows; both ends are
 // accepted, and the refusals beyond them are in TestBackupEventsPageRefusals.
 func TestBackupEventsPageLimitBounds(t *testing.T) {

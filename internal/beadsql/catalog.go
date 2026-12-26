@@ -72,6 +72,7 @@ func catalogExemplars() []Query {
 		BackupEventsPageSizes("gastown", "2026-12-22 10:00:00", "0c7d9e2a-5b1f-4e8a-9d3c-6a2b1f0e4d7c", 100),
 		BackupEventsLast("gastown"),
 		BackupEventsCountThrough("gastown", "2026-12-22 10:00:00", "0c7d9e2a-5b1f-4e8a-9d3c-6a2b1f0e4d7c"),
+		BackupEventsCount("gastown"),
 		BackupEventsColumns("gastown"),
 		BackupRowCounts("gastown"),
 	}
