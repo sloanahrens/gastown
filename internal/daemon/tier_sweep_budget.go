@@ -15,8 +15,9 @@ import (
 // budget stage's own budget: a full unit-tier run takes minutes.
 const tierSweepBudgetBudget = 30 * time.Minute
 
-// tierBudgetExcerpt bounds the failed budget check's logged failure excerpt so
-// one failed check cannot log its whole log (hq-jk295).
+// tierBudgetExcerptLines and tierBudgetExcerptBytes bound the failed budget
+// check's logged failure excerpt so one failed check cannot log its whole log
+// (hq-jk295).
 const (
 	tierBudgetExcerptLines = 40
 	tierBudgetExcerptBytes = 8 * 1024

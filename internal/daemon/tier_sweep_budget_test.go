@@ -234,7 +234,7 @@ func TestTierSweepBudgetExcerptBound(t *testing.T) {
 				t.Errorf("logged %d bytes of excerpt messages, want at most %d", total, 8*1024)
 			}
 			if (cuts == 1) != c.wantCut {
-				t.Errorf("cut notices = %d, want one: %v", cuts, c.wantCut)
+				t.Errorf("cut notices = %d, wantCut = %t", cuts, c.wantCut)
 			}
 		})
 	}
@@ -259,8 +259,8 @@ func TestTierSweepBudgetExcerptFirst(t *testing.T) {
 			t.Parallel()
 			_, unreadable := runBudgetExcerpt(t, c.log)
 			if c.want == "" {
-				if strings.Contains(unreadable, "; ") {
-					t.Errorf("Unreadable = %q, want no appended line", unreadable)
+				if unreadable != "budget exited -1 with no overrun line" {
+					t.Errorf("Unreadable = %q, want only the exit line", unreadable)
 				}
 			} else if !strings.HasSuffix(unreadable, c.want) {
 				t.Errorf("Unreadable = %q, want suffix %q", unreadable, c.want)
