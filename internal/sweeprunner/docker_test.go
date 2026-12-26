@@ -186,6 +186,16 @@ func TestDockerRenderPassesTheTiersItWasGiven(t *testing.T) {
 	}
 }
 
+// TestSpecBudgetTier: a Spec naming the budget tier is valid (gt-lomzfp).
+func TestSpecBudgetTier(t *testing.T) {
+	t.Parallel()
+	spec := goldenSpec()
+	spec.Tiers = []string{tiersweep.TierBudget}
+	if err := spec.Validate(); err != nil {
+		t.Errorf("Validate refused a Spec naming the budget tier: %v", err)
+	}
+}
+
 // TestDockerRunnerSetsDoltInitConcurrency pins the Docker backend's runner
 // environment to the same test-Dolt init pool as the Kubernetes one:
 // GT_TEST_DOLT_INIT_CONCURRENCY=8, the scheduler town slot count the Makefile's

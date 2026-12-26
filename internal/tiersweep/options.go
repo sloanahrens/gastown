@@ -1,6 +1,6 @@
 // Package tiersweep is the hourly tier sweep: the tiers `make gate` does not
-// run (shell, integration, race), each reported as one summary line the daemon
-// parses byte for byte.
+// run (shell, integration, race), plus TierBudget when a command line names
+// it, each reported as one summary line the daemon parses byte for byte.
 package tiersweep
 
 import (
@@ -16,8 +16,8 @@ import (
 // prints.
 const Name = "tier-sweep"
 
-// The tiers a run may name. A command line that names none runs them in this
-// order.
+// The tiers a command line naming none runs, in this order. TierBudget
+// (budget.go) is a tier a run may also name, but the default run leaves it out.
 const (
 	TierShell       = "shell"
 	TierIntegration = "integration"
@@ -125,10 +125,11 @@ func (e *UnknownTierError) Error() string {
 		Name, e.Tier, TierShell, TierIntegration, TierRace)
 }
 
-// KnownTier reports whether name is one of the three tiers a sweep runs.
+// KnownTier reports whether name is a tier a run may name: the three tiers a
+// command line naming none runs, and TierBudget.
 func KnownTier(name string) bool {
 	switch name {
-	case TierShell, TierIntegration, TierRace:
+	case TierShell, TierIntegration, TierRace, TierBudget:
 		return true
 	}
 	return false

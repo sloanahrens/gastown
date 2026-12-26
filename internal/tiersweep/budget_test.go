@@ -63,3 +63,44 @@ func TestBudgetTier(t *testing.T) {
 		})
 	}
 }
+
+// TestBudgetTierKnown: a command line may name the budget tier, and a run
+// naming it reaches Budget; a run naming no tier runs only shell, integration
+// and race, so it does not (gt-lomzfp).
+func TestBudgetTierKnown(t *testing.T) {
+	t.Parallel()
+	t.Run("KnownTier accepts budget", func(t *testing.T) {
+		t.Parallel()
+		if !KnownTier(TierBudget) {
+			t.Errorf("KnownTier(%q) = false, want true", TierBudget)
+		}
+	})
+	for _, tc := range []struct {
+		name       string
+		args       []string
+		wantBudget bool
+	}{
+		{name: "a run naming budget reaches Budget", args: []string{TierBudget}, wantBudget: true},
+		{name: "a run naming no tier does not reach Budget", wantBudget: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRig(t)
+			oneTagged(r.repo)
+			r.shellOut = shellLine("GREEN")
+			code, _, stderr := r.run(tc.args...)
+			if code != 0 {
+				t.Fatalf("exit code = %d, want 0 (stderr %q)", code, stderr)
+			}
+			ran := false
+			for _, c := range r.tier.calls {
+				if reflect.DeepEqual(c.argv, budgetArgv) {
+					ran = true
+				}
+			}
+			if ran != tc.wantBudget {
+				t.Errorf("the budget command ran = %t, want %t (calls %v)", ran, tc.wantBudget, r.tier.calls)
+			}
+		})
+	}
+}
