@@ -73,8 +73,8 @@ func allowsEmptyValue(command, name string) bool {
 
 // attachedValueFlags holds the flags a command answers only as --name=value.
 // They are flags gt sends that bd 1.2.2's recorded help (valueFlags) does not
-// list, so they stay out of that table; the separated form keeps the empty
-// value and the handler refuses it.
+// list, so they stay out of that table. parseReadArgs refuses the flag when it
+// is given without an attached value.
 var attachedValueFlags = map[string]map[string]bool{
 	"update": {"--if-revision": true},
 }
@@ -115,6 +115,8 @@ func parseReadArgs(command string, args []string) (parsedRead, error) {
 				pending = name
 			case inline && attachedValueFlags[command][name]:
 				out.flags[name] = append(out.flags[name], value)
+			case attachedValueFlags[command][name]:
+				return out, fmt.Errorf("flag %s takes its value attached: %s=<value>", name, name)
 			case inline:
 				return out, fmt.Errorf("flag %s takes no value", name)
 			default:

@@ -1181,6 +1181,7 @@ func TestUpdateIfAssigneeGuardsTheWrite(t *testing.T) {
 		{name: "a guard that does not hold exits 13 and writes nothing", argv: []string{"update", "--if-assignee", "other", "--title", "corrected", "fx-1"}, code: bdGuardExit, stderr: "guard_failed", title: "fixture bead one"},
 		{name: "--if-assignee alone names no field", argv: []string{"update", "--if-assignee", "holder", "fx-1"}, code: bdFailureExit, stderr: "update needs a field to change", title: "fixture bead one"},
 		{name: "--claim beside --if-assignee is refused naming both flags", argv: []string{"update", "--claim", "--if-assignee", "holder", "fx-1"}, code: bdFailureExit, stderr: "update --claim with --if-assignee is not implemented", title: "fixture bead one"},
+		{name: "--claim beside --if-revision is refused naming both flags", argv: []string{"update", "--claim", "--if-revision=1", "fx-1"}, code: bdFailureExit, stderr: "update --claim with --if-revision is not implemented", title: "fixture bead one"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1253,7 +1254,7 @@ func TestUpdateIfRevisionGuardsTheWrite(t *testing.T) {
 	}{
 		{name: "abc is not a revision", argv: []string{"update", "--if-revision=abc", "--title", "corrected", "fx-1"}, code: bdFailureExit, stderr: "is not an integer revision"},
 		{name: "an empty revision is refused", argv: []string{"update", "--if-revision=", "--title", "corrected", "fx-1"}, code: bdFailureExit, stderr: "is not an integer revision"},
-		{name: "the separated form is refused", argv: []string{"update", "--if-revision", "5", "--title", "corrected", "fx-1"}, code: bdFailureExit, stderr: "is not an integer revision"},
+		{name: "the separated form is refused", argv: []string{"update", "--if-revision", "5", "--title", "corrected", "fx-1"}, code: bdFailureExit, stderr: "flag --if-revision takes its value attached"},
 		{name: "a revision alone names no field", argv: []string{"update", "--if-revision=1", "fx-1"}, code: bdFailureExit, stderr: "update needs a field to change"},
 		{name: "zero is a revision and fails the guard", argv: []string{"update", "--if-revision=0", "--title", "corrected", "fx-1"}, code: bdGuardExit, stderr: "is not at revision 0"},
 		{name: "a negative revision is sent as given", argv: []string{"update", "--if-revision=-3", "--title", "corrected", "fx-1"}, code: bdGuardExit, stderr: "is not at revision -3"},
@@ -1280,6 +1281,60 @@ func TestUpdateIfRevisionGuardsTheWrite(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestUpdateIfRevisionGuardsTheBodyFile: --body-file shares the update's
+// options, so --if-revision guards the description write too: a stale revision
+// exits 13 and leaves the description unchanged, and the revision read writes
+// the file's text.
+func TestUpdateIfRevisionGuardsTheBodyFile(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	const oldDescription = "The fixture's first bead. It is blocked by fx-2, a child of fx-parent, carries a label and a comment, and is the bead most rows name."
+	readBody := func(string) ([]byte, error) { return []byte("line one\nline two"), nil }
+	t.Run("a stale revision exits 13 and writes nothing", func(t *testing.T) {
+		t.Parallel()
+		env, stdout, stderr, st := fixtureEnvWithStore(t, town, fixture, []string{"update", "--if-revision=0", "--body-file", "body.md", "fx-1"})
+		env.ReadFile = readBody
+		if code := Main(env); code != bdGuardExit {
+			t.Fatalf("update --if-revision=0 --body-file: exit code is %d, want %d (stderr %q)", code, bdGuardExit, stderr.String())
+		}
+		if !strings.Contains(stderr.String(), "guard_failed") {
+			t.Errorf("update --if-revision=0 --body-file: stderr = %q, want guard_failed", stderr.String())
+		}
+		if stdout.Len() != 0 {
+			t.Errorf("update --if-revision=0 --body-file: wrote %q, want nothing", stdout.String())
+		}
+		got, err := st.GetIssues(t.Context(), []string{"fx-1"})
+		if err != nil {
+			t.Fatalf("reading fx-1 back: %v", err)
+		}
+		if got["fx-1"].Description != oldDescription {
+			t.Errorf("fx-1 description = %q, want it unchanged", got["fx-1"].Description)
+		}
+	})
+	t.Run("the revision read writes the description", func(t *testing.T) {
+		t.Parallel()
+		env, _, stderr, st := fixtureEnvWithStore(t, town, fixture, []string{"list", "--json"})
+		env.ReadFile = readBody
+		got, err := st.GetIssues(t.Context(), []string{"fx-1"})
+		if err != nil || got["fx-1"].Revision == nil {
+			t.Fatalf("reading fx-1's revision: %v (issue %+v)", err, got["fx-1"])
+		}
+		rev := *got["fx-1"].Revision
+		env.Args = []string{"update", "--if-revision=" + strconv.FormatInt(rev, 10), "--body-file", "body.md", "fx-1"}
+		if code := Main(env); code != 0 {
+			t.Fatalf("update at revision %d: exit code is %d, want 0 (stderr %q)", rev, code, stderr.String())
+		}
+		got, err = st.GetIssues(t.Context(), []string{"fx-1"})
+		if err != nil {
+			t.Fatalf("reading fx-1 back: %v", err)
+		}
+		if got["fx-1"].Description != "line one\nline two" {
+			t.Errorf("fx-1 description = %q, want the file's text", got["fx-1"].Description)
+		}
+	})
 }
 
 // TestUpdateBodyFileSetsTheDescription: --body-file reads the description from
