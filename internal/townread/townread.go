@@ -5,13 +5,16 @@ package townread
 import (
 	"bufio"
 	"compress/gzip"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
+	"time"
 )
 
 const (
@@ -45,6 +48,7 @@ var entries = []entry{
 	{"snapshots", 0, ".runtime/metrics/snapshots.jsonl"},
 	{"resources", 1, ".runtime/metrics/resources/%s.jsonl"},
 	{"routes", 0, ".beads/routes.jsonl"},
+	{"respawn-counts", 0, ".runtime/bead-respawn-counts.json"},
 }
 
 // Names returns the listed names, in the order Path accepts them.
@@ -173,7 +177,7 @@ func missingRotated(path, dir string) error {
 }
 
 // Read writes the last tail lines of the file that name and args resolve to,
-// one per line, in file order. With match nil every line counts; otherwise only
+// one per line, in file order; respawn-counts prints one sorted line per bead. With match nil every line counts; otherwise only
 // matching lines count, and match sees each line as kept (cut to maxLine). A
 // refusal, an open error, a gzip error or a read error writes nothing; a .gz
 // file is decompressed first.
@@ -182,7 +186,44 @@ func Read(w io.Writer, town, name string, args []string, tail int, match *regexp
 	if err != nil {
 		return err
 	}
+	if name == "respawn-counts" {
+		return writeRespawnCounts(w, path, tail, match)
+	}
 	return writeTail(w, path, tail, match)
+}
+
+func writeRespawnCounts(w io.Writer, path string, tail int, match *regexp.Regexp) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("townread: read %s: %w", path, err)
+	}
+	var file struct {
+		Beads map[string]*struct {
+			Count       int       `json:"count"`
+			LastRespawn time.Time `json:"last_respawn"`
+		} `json:"beads"`
+	}
+	if err := json.Unmarshal(data, &file); err != nil {
+		return fmt.Errorf("townread: decode %s: %w", path, err)
+	}
+	lines := make([]string, 0, len(file.Beads))
+	for id, rec := range file.Beads {
+		if rec == nil {
+			return fmt.Errorf("townread: decode %s: bead %q is null", path, id)
+		}
+		lines = append(lines, fmt.Sprintf("%s %d %s", id, rec.Count, rec.LastRespawn.UTC().Format(time.RFC3339)))
+	}
+	sort.Strings(lines)
+	kept, err := lastLines(strings.NewReader(strings.Join(lines, "\n")), tail, match)
+	if err != nil {
+		return err
+	}
+	for _, l := range kept {
+		if _, err := io.WriteString(w, l+"\n"); err != nil {
+			return fmt.Errorf("townread: write: %w", err)
+		}
+	}
+	return nil
 }
 
 // writeTail opens path, writes its last tail matching lines to w and closes

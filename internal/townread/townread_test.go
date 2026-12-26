@@ -34,6 +34,7 @@ func listedCases() []listedCase {
 		{"snapshots", nil, ".runtime/metrics/snapshots.jsonl"},
 		{"resources", []string{"2026-12-26"}, ".runtime/metrics/resources/2026-12-26.jsonl"},
 		{"routes", nil, ".beads/routes.jsonl"},
+		{"respawn-counts", nil, ".runtime/bead-respawn-counts.json"},
 	}
 }
 
@@ -238,6 +239,63 @@ func TestReadTail(t *testing.T) {
 				t.Fatalf("Read wrote %q, want %q", got.String(), tt.want)
 			}
 		})
+	}
+}
+
+func TestReadRespawnCounts(t *testing.T) {
+	t.Parallel()
+	const counts = `{"beads":{"gt-b":{"bead_id":"gt-b","count":2,"last_respawn":"2026-12-01T03:04:05+02:00","since":"2026-12-01T00:00:00Z"},"gt-a":{"bead_id":"gt-a","count":1,"last_respawn":"2026-12-01T01:02:03Z"}},"last_updated":"2026-12-01T05:00:00Z"}`
+	tests := []struct {
+		label, content, want, errIn string
+		symlink                     bool
+		tail                        int
+		match                       *regexp.Regexp
+	}{
+		{"sorted id, count, UTC last respawn, no other field", counts, "gt-a 1 2026-12-01T01:02:03Z\ngt-b 2 2026-12-01T01:04:05Z\n", "", false, 10, nil},
+		{"tail on rendered lines", counts, "gt-b 2 2026-12-01T01:04:05Z\n", "", false, 1, nil},
+		{"match on rendered lines", counts, "gt-b 2 2026-12-01T01:04:05Z\n", "", false, 10, regexp.MustCompile(`^gt-b `)},
+		{"empty beads writes nothing", `{"beads":{}}`, "", "", false, 10, nil},
+		{"bad tail", counts, "", "outside 1-5000", false, 0, nil},
+		{"json does not decode", `{"beads":`, "", "decode", false, 10, nil},
+		{"null entry", `{"beads":{"gt-a":null}}`, "", "null", false, 10, nil},
+		{"missing file", "", "", "missing file", false, 10, nil},
+		{"symlinked file", counts, "", "is a symlink", true, 10, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.label, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			path := filepath.Join(town, ".runtime", "bead-respawn-counts.json")
+			if tt.symlink {
+				target := filepath.Join(t.TempDir(), "elsewhere.json")
+				writeContent(t, target, tt.content)
+				symlinkAt(t, path, target)
+			} else if tt.content != "" {
+				writeContent(t, path, tt.content)
+			}
+			var got bytes.Buffer
+			err := Read(&got, town, "respawn-counts", nil, tt.tail, tt.match)
+			bad := err != nil && (tt.errIn == "" || !strings.Contains(err.Error(), tt.errIn) || (tt.errIn != "outside 1-5000" && tt.errIn != "missing file" && !strings.Contains(err.Error(), path)))
+			if bad || err == nil && tt.errIn != "" {
+				t.Fatalf("Read error = %v, want %q naming the file %s", err, tt.errIn, path)
+			}
+			if got.String() != tt.want {
+				t.Fatalf("Read wrote %q, want %q", got.String(), tt.want)
+			}
+		})
+	}
+}
+
+func TestWriteRespawnCountsErrors(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("boom")
+	if err := writeRespawnCounts(io.Discard, filepath.Join(t.TempDir(), "missing.json"), 10, nil); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("writeRespawnCounts(missing) = %v, want os.ErrNotExist", err)
+	}
+	town := t.TempDir()
+	writeContent(t, filepath.Join(town, ".runtime", "bead-respawn-counts.json"), `{"beads":{"gt-a":{"count":1,"last_respawn":"2026-12-01T01:02:03Z"}}}`)
+	if err := Read(failWriter{boom}, town, "respawn-counts", nil, 10, nil); !errors.Is(err, boom) {
+		t.Fatalf("Read write error = %v, want boom", err)
 	}
 }
 
