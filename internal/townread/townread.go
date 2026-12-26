@@ -171,7 +171,8 @@ func missingRotated(path, dir string) error {
 // Read writes the last tail lines of the file that name and args resolve to,
 // one per line, in file order. With match nil every line counts; otherwise only
 // matching lines count, and match sees each line as kept (cut to maxLine). A
-// refusal, an open error, a gzip error or a read error writes nothing; a .gz file is decompressed first.
+// refusal, an open error, a gzip error or a read error writes nothing; a .gz
+// file is decompressed first.
 func Read(w io.Writer, town, name string, args []string, tail int, match *regexp.Regexp) error {
 	path, err := Path(town, name, args)
 	if err != nil {
@@ -195,7 +196,7 @@ func writeTail(w io.Writer, path string, tail int, match *regexp.Regexp) error {
 		if err != nil {
 			return fmt.Errorf("townread: gzip %s: %w", path, err)
 		}
-		defer zr.Close()
+		defer func() { _ = zr.Close() }() // read-only: a close error cannot change the lines read
 		r = zr
 	}
 	lines, err := lastLines(r, tail, match)

@@ -145,9 +145,16 @@ func TestPathMissingRotatedNamesPresent(t *testing.T) {
 	town := t.TempDir()
 	writeFile(t, filepath.Join(town, "daemon", "daemon-1.log.gz"))
 	writeFile(t, filepath.Join(town, "daemon", "daemon-2.log.gz"))
+	writeFile(t, filepath.Join(town, "daemon", "daemon-9.log"))
+	writeFile(t, filepath.Join(town, "daemon", "dolt-9.log.gz"))
 	_, err := Path(town, "daemon-log-rotated", []string{"3"})
 	if err == nil || !strings.Contains(err.Error(), "daemon-1.log.gz") || !strings.Contains(err.Error(), "daemon-2.log.gz") {
 		t.Fatalf("error = %v, want it to name each rotated log present", err)
+	}
+	for _, absent := range []string{"daemon-9.log", "dolt-9.log.gz"} {
+		if strings.Contains(err.Error(), absent) {
+			t.Fatalf("error = %v, want it not to name %s", err, absent)
+		}
 	}
 }
 
