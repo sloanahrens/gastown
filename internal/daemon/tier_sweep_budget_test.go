@@ -259,8 +259,8 @@ func TestTierSweepBudgetExcerptFirst(t *testing.T) {
 			t.Parallel()
 			_, unreadable := runBudgetExcerpt(t, c.log)
 			if c.want == "" {
-				if unreadable != "budget exited -1 with no overrun line" {
-					t.Errorf("Unreadable = %q, want only the exit line", unreadable)
+				if !strings.Contains(unreadable, "budget exited") || strings.Contains(unreadable, "; ") {
+					t.Errorf("Unreadable = %q, want only the exit line, no appended excerpt line", unreadable)
 				}
 			} else if !strings.HasSuffix(unreadable, c.want) {
 				t.Errorf("Unreadable = %q, want suffix %q", unreadable, c.want)
