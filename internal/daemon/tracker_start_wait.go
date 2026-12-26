@@ -97,6 +97,33 @@ func trackerReadyClient(cfg client.Config) (*client.Client, error) {
 	return c, nil
 }
 
+// trackerStartWaitBound and trackerStartWaitInterval bound the start wait and the pause between probes.
+const trackerStartWaitBound = 2 * time.Minute
+const trackerStartWaitInterval = 2 * time.Second
+
+// waitForTrackerAtStart waits, bounded, for the tracker when a town route puts
+// a rig on it, before any background work starts. A ready tracker clears the
+// start-wait alert, a passed bound raises one HIGH alert, a stopped wait neither.
+func (d *Daemon) waitForTrackerAtStart() {
+	if !trackerWaitNeeded(d.config.TownRoot, d.logger.Printf) {
+		return
+	}
+	ready := d.trackerReadyFn
+	if ready == nil {
+		ready = trackerReadyFromEnv(d.env, nil)
+	}
+	clk := d.clk()
+	err := waitForTracker(d.ctx, clk, ready, pauseOnClock(clk), trackerStartWaitBound, trackerStartWaitInterval)
+	if err == nil {
+		d.logger.Printf("tracker start wait: ready")
+		d.clearAlerts("tracker answered ready at start", "tracker-start-wait")
+		return
+	}
+	if !errors.Is(err, errTrackerWaitStopped) {
+		d.escalateAlert("tracker-start-wait", "tracker_start", err.Error())
+	}
+}
+
 // pauseOnClock returns a pause that waits on clk, and reports false if ctx ends first.
 func pauseOnClock(clk clockwork.Clock) func(context.Context, time.Duration) bool {
 	return func(ctx context.Context, wait time.Duration) bool {
