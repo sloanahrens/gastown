@@ -619,6 +619,11 @@ func tierSweepReadUnitRed(ts tierSweepTierResult, tier, unit string) tierSweepUn
 	return tierSweepDropRaceCascade(red)
 }
 
+// tierSweepNeedsTrace reports whether a red unit is a test failure needing a trace before dispatch.
+func tierSweepNeedsTrace(red tierSweepUnitRed) bool {
+	return red.Mixed || len(red.Failures) > 0 || len(red.Reports) > 0
+}
+
 // tierSweepDropRaceCascade drops and counts the failures a held data race
 // report caused only as a cascade: a failure whose assertion is the race line
 // and whose test no report names (gt-dgp4bz). Without a held race report
