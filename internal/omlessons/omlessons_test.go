@@ -87,7 +87,7 @@ var pinnedKeywords = map[string]struct{ Title, Claim []string }{
 		Claim: []string{"no output", "not shown", "without showing", "did not show", "unfalsifiable"},
 	},
 	"reviewer-did-not-run": {
-		Title: []string{"gate not run", "gate not executed", "gate commands not executed", "test not run here", "test-first order", "integration-tagged tests not checked"},
+		Title: []string{"gate not run", "gate not executed", "gate commands not executed", "test not run here", "test-first order", "integration-tagged tests not checked", "red-first order", "red-before-fix", "gate commands not run", "integration-tagged tests in the package are not", "integration-tagged files in the package are not"},
 		Claim: []string{"not run during this review", "not executed during this review", "not re-run here"},
 	},
 }
@@ -342,6 +342,11 @@ func TestClassifyReviewerDidNotRun(t *testing.T) {
 		{"Test-first order not visible in history", "", "reviewer-did-not-run"},
 		{"Test-first order is not evidenced in the commit", "", "reviewer-did-not-run"},
 		{"Integration-tagged tests not checked", "", "reviewer-did-not-run"},
+		{"Red-first order is not visible in the commit history", "", "reviewer-did-not-run"},
+		{"Red-before-fix claim not verified in this review", "", "reviewer-did-not-run"},
+		{"Gate commands not run in this review", "", "reviewer-did-not-run"},
+		{"Integration-tagged tests in the package are not run by the gate", "", "reviewer-did-not-run"},
+		{"Integration-tagged files in the package are not run by the gate", "", "reviewer-did-not-run"},
 		// be-c0kf f087c248e507: the claim says the gate result was not re-run.
 		{"Pin sha not independently verified against origin/main", "that result is not re-run here", "reviewer-did-not-run"},
 		// be-fuu5 8813d6032e1a: names a file, not a gate that was skipped.
