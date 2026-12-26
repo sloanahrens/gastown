@@ -132,7 +132,6 @@ func TestTierSweepBudgetLog(t *testing.T) {
 // scrubbed from both (hq-jk295).
 func TestTierSweepBudgetExcerpt(t *testing.T) {
 	t.Parallel()
-	now := atHour(time.Now(), 15)
 	token := "ghp_" + strings.Repeat("a", 36)
 	credURL := "https://bot:" + token + "@forgejo:3000/o/r.git"
 	cleanURL := "https://forgejo:3000/o/r.git"
@@ -142,7 +141,7 @@ func TestTierSweepBudgetExcerpt(t *testing.T) {
 	}{
 		{"a RED run whose only failure is one test names its lines",
 			"=== RUN   TestOnlyFailure\n    only_test.go:12: got 1, want 2\n--- FAIL: TestOnlyFailure (0.00s)\nFAIL\n",
-			"; === RUN TestOnlyFailure",
+			"; --- FAIL: TestOnlyFailure (0.00s)",
 			[]string{"=== RUN TestOnlyFailure", "only_test.go:12: got 1, want 2", "--- FAIL: TestOnlyFailure (0.00s)"}},
 		{"a URL with credentials in a failing line is stripped before logging and storing",
 			"--- FAIL: TestSecret (0.00s) fetch " + credURL + "\n",
@@ -155,32 +154,116 @@ func TestTierSweepBudgetExcerpt(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			d, bd := runnerCycleDaemon(t, now, runnerTestConfig(t), "")
-			d.tierSweepSeams.beads = func(string) tierSweepBeadStore { return bd }
-			var logs strings.Builder
-			d.logger = log.New(&logs, "", 0)
-			d.tierSweepSeams.launch = func(_ context.Context, _ tierSweepStage, s sweeprunner.Spec) tierSweepLaunch {
-				writeBudgetResult(t, s, now, true)
-				writeBudgetLog(t, s, c.log)
-				return tierSweepLaunch{exitCode: -1}
-			}
-			d.TierSweepBudgetStep(context.Background(), "gastown", runnerTestSHA)
-			path := filepath.Join(filepath.Dir(tierSweepStatePath(d.config.TownRoot, "gastown")), "gastown-budget.json")
-			rec, err := tiersweep.ReadBudgetRecord(path)
-			if err != nil {
-				t.Fatal(err)
-			}
+			logs, unreadable := runBudgetExcerpt(t, c.log)
 			for _, line := range c.wantLogged {
-				if !strings.Contains(logs.String(), line) {
+				if !strings.Contains(logs, line) {
 					t.Errorf("daemon log lacks %q", line)
 				}
 			}
-			if !strings.HasSuffix(rec.Unreadable, c.wantSuffix) {
+			if !strings.HasSuffix(unreadable, c.wantSuffix) {
 				t.Errorf("Unreadable lacks suffix %q", c.wantSuffix)
 			}
-			if strings.Contains(logs.String(), token) || strings.Contains(logs.String(), "bot:") ||
-				strings.Contains(rec.Unreadable, token) || strings.Contains(rec.Unreadable, "bot:") {
+			if strings.Contains(logs, token) || strings.Contains(logs, "bot:") ||
+				strings.Contains(unreadable, token) || strings.Contains(unreadable, "bot:") {
 				t.Error("a URL's credentials reached the daemon log or Unreadable")
+			}
+		})
+	}
+}
+
+// runBudgetExcerpt runs the budget step on a RED run whose log is body and
+// returns the daemon log and the record's Unreadable.
+func runBudgetExcerpt(t *testing.T, body string) (string, string) {
+	t.Helper()
+	now := atHour(time.Now(), 15)
+	d, bd := runnerCycleDaemon(t, now, runnerTestConfig(t), "")
+	d.tierSweepSeams.beads = func(string) tierSweepBeadStore { return bd }
+	var logs strings.Builder
+	d.logger = log.New(&logs, "", 0)
+	d.tierSweepSeams.launch = func(_ context.Context, _ tierSweepStage, s sweeprunner.Spec) tierSweepLaunch {
+		writeBudgetResult(t, s, now, true)
+		writeBudgetLog(t, s, body)
+		return tierSweepLaunch{exitCode: -1}
+	}
+	d.TierSweepBudgetStep(context.Background(), "gastown", runnerTestSHA)
+	path := filepath.Join(filepath.Dir(tierSweepStatePath(d.config.TownRoot, "gastown")), "gastown-budget.json")
+	rec, err := tiersweep.ReadBudgetRecord(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return logs.String(), rec.Unreadable
+}
+
+// TestTierSweepBudgetExcerptBound: a failed budget check logs at most 40
+// excerpt lines, and at most 8 KiB with one cut notice (hq-jk295).
+func TestTierSweepBudgetExcerptBound(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, body string
+		wantCut    bool
+	}{
+		{"200 marker lines log at most 40 excerpt lines", strings.Repeat("FAIL pkg\n", 200), false},
+		{"40 very long lines stop within 8 KiB with one cut notice", strings.Repeat("FAIL "+strings.Repeat("x", 1000)+"\n", 40), true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			logs, _ := runBudgetExcerpt(t, c.body)
+			var lines, total, cuts int
+			var afterCut bool
+			for _, line := range strings.Split(logs, "\n") {
+				excerpt := strings.HasPrefix(line, "tier_sweep: gastown: budget check failure excerpt: ")
+				notice := strings.Contains(line, "budget check failure excerpt was cut")
+				if !excerpt && !notice {
+					continue
+				}
+				total += len(line) + 1
+				if excerpt {
+					lines++
+					if afterCut {
+						t.Error("an excerpt line was logged after the cut notice")
+					}
+				} else {
+					cuts++
+					afterCut = true
+				}
+			}
+			if lines == 0 || lines > 40 {
+				t.Errorf("logged %d excerpt lines, want 1..40", lines)
+			}
+			if total > 8*1024 {
+				t.Errorf("logged %d bytes of excerpt messages, want at most %d", total, 8*1024)
+			}
+			if (cuts == 1) != c.wantCut {
+				t.Errorf("cut notices = %d, want one: %v", cuts, c.wantCut)
+			}
+		})
+	}
+}
+
+// TestTierSweepBudgetExcerptFirst: Unreadable names the first failing-test or
+// panic line, else the first FAIL line, else the last non-exit-status line
+// (hq-jk295).
+func TestTierSweepBudgetExcerptFirst(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, log, want string
+	}{
+		{"two lines of context before a --- FAIL line name it", "context one\ncontext two\n--- FAIL: TestContext (0.00s)\n", "; --- FAIL: TestContext (0.00s)"},
+		{"an indented --- FAIL line is named", "context\n    --- FAIL: TestSub (0.00s)\n", "; --- FAIL: TestSub (0.00s)"},
+		{"a panic line is named", "context\npanic: boom\n", "; panic: boom"},
+		{"FAIL is named with no failing test or panic", "ok\tpkg\nFAIL\tpkg\n", "; FAIL pkg"},
+		{"no marker names the last line that is not an exit status", "first reason\nthe last reason\nexit status 1\n", "; the last reason"},
+		{"only an exit status names nothing", "exit status 1\n", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			_, unreadable := runBudgetExcerpt(t, c.log)
+			if c.want == "" {
+				if strings.Contains(unreadable, "; ") {
+					t.Errorf("Unreadable = %q, want no appended line", unreadable)
+				}
+			} else if !strings.HasSuffix(unreadable, c.want) {
+				t.Errorf("Unreadable = %q, want suffix %q", unreadable, c.want)
 			}
 		})
 	}
