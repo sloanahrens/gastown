@@ -515,10 +515,11 @@ type ciEngineContainer struct {
 // image's rootfs chain: a parent image's layers are a strict prefix of its
 // children's, which is how docker tells a parent it cannot remove.
 type ciEngineImage struct {
-	ID       string   `json:"Id"`
-	RepoTags []string `json:"RepoTags"`
-	Created  string   `json:"Created"`
-	RootFS   struct {
+	ID          string   `json:"Id"`
+	RepoTags    []string `json:"RepoTags"`
+	RepoDigests []string `json:"RepoDigests"`
+	Created     string   `json:"Created"`
+	RootFS      struct {
 		Layers []string `json:"Layers"`
 	} `json:"RootFS"`
 }
@@ -794,6 +795,7 @@ func planCIEnginePrune(l ciEngineListing, now time.Time, imageAge, unusedAge tim
 	}
 
 	baseKeep := ciEngineBaseKeep(images, created)
+	registryKeep := ciEngineRegistryBaseKeep(images, created)
 
 	// ci-base in keepRepos is the default and names the rollback's repository, not a
 	// shield: its images follow the base rule above, so a default list does not keep
@@ -814,12 +816,12 @@ func planCIEnginePrune(l ciEngineListing, now time.Time, imageAge, unusedAge tim
 			// A base the rollback rule does not keep still waits out the age, like
 			// any other image: a build just made and not yet tagged latest is not
 			// swept away under the runner (gt-i02983, review round 3).
-			if !baseKeep[id] && now.Sub(created[id]) > imageAge {
+			if !baseKeep[id] && !slices.Contains(registryKeep, id) && now.Sub(created[id]) > imageAge {
 				removable[id] = true
 			}
 			continue
 		}
-		if now.Sub(created[id]) > imageAge {
+		if !slices.Contains(registryKeep, id) && now.Sub(created[id]) > imageAge {
 			removable[id] = true
 		}
 	}
@@ -828,7 +830,7 @@ func planCIEnginePrune(l ciEngineListing, now time.Time, imageAge, unusedAge tim
 	// age. An image tagged ci-base stays with the ci-base rule above, so its rollback and
 	// its age still decide it.
 	for id := range ciEngineBuiltExcess(images, created, usedImage, protected) {
-		if !slices.Contains(ciEngineRepoTags(images[id].RepoTags), ciEngineBaseRepo) {
+		if !slices.Contains(ciEngineRepoTags(images[id].RepoTags), ciEngineBaseRepo) && !ciEngineIsRegistryBase(images[id]) {
 			removable[id] = true
 		}
 	}
@@ -920,6 +922,38 @@ func ciEngineBaseKeep(images map[string]ciEngineImage, created map[string]time.T
 		}
 	}
 	return keep
+}
+
+// ciEngineIsRegistryBase reports whether an image is a ci-base pulled from a
+// registry: the repository of a RepoTag, or the part before "@" of a RepoDigest,
+// ends in "/ci-base". The rule is in docs/guides/disk-maintenance.md.
+func ciEngineIsRegistryBase(img ciEngineImage) bool {
+	repos := ciEngineRepoTags(img.RepoTags)
+	for _, digest := range img.RepoDigests {
+		repo, _, _ := strings.Cut(digest, "@")
+		repos = append(repos, repo)
+	}
+	return slices.ContainsFunc(repos, func(repo string) bool {
+		return strings.HasSuffix(repo, "/"+ciEngineBaseRepo)
+	})
+}
+
+// ciEngineRegistryBaseKeep returns the two registry ci-base image ids with the
+// newest Created, the id breaking a tie as ciEngineBaseKeep does.
+func ciEngineRegistryBaseKeep(images map[string]ciEngineImage, created map[string]time.Time) []string {
+	var base []string
+	for id, img := range images {
+		if ciEngineIsRegistryBase(img) {
+			base = append(base, id)
+		}
+	}
+	slices.SortFunc(base, func(a, b string) int {
+		if c := created[b].Compare(created[a]); c != 0 {
+			return c
+		}
+		return strings.Compare(a, b)
+	})
+	return base[:min(2, len(base))]
 }
 
 // ciEngineRepoTags returns the repository of each tag. A tag names its repository
