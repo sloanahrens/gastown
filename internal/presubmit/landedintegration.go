@@ -15,19 +15,33 @@ import (
 // to the tier sweep (gt-jxiaot).
 var sweepOnlyIntegrationDirs = map[string]string{
 	"internal/beads/trackerclient": "its integration tests need PostgreSQL 17, which the ci-base image does not carry and the tier sweep's polecat image does (gt-jxiaot)",
+	"internal/tmux":                "its integration tests need tmux, which the ci-base image does not carry and the tier sweep's polecat image does",
 }
+
+// Reasons a changed file is named in notRun.
+const (
+	notRunNestedModule = "in a nested module, outside the root build"
+	notRunUntagged     = "its build line does not require the integration tag"
+	notRunNoTest       = "no Test function added or changed"
+)
 
 // ChangedIntegrationTests names, per package directory, the top-level Test
 // functions base...HEAD adds or whose body it changes in integration-tagged
 // test files, with each declaration's line at HEAD, so post-land can run the
-// tests a landing changed (gt-10zcdg). notRun names, sorted, the changed tagged
-// files the check cannot run: a nested module's file, read through read, a
-// file the integration build excludes, such as one named for another GOOS, and
-// a file in a sweepOnlyIntegrationDirs directory. Neither adds a package; an
-// added file counts every test, and a file with no changed test adds none.
-// Packages sort by directory, tests by name. A failed file list, merge-base
-// read, merge-base file read, head read, build check or parse is an error
-// naming the file or step.
+// tests a landing changed (gt-10zcdg). notRun names, sorted, each changed file
+// the check cannot run as "<path>: <reason>": a nested module's tagged file,
+// read through read, is "in a nested module, outside the root build"; a file
+// the integration build excludes, such as one named for another GOOS, is
+// "excluded by its build constraints on <GOOS>"; a file in a
+// sweepOnlyIntegrationDirs directory gives the reason that map holds. A
+// changed file named "_integration_test.go" that gives no test is also listed:
+// "its build line does not require the integration tag", also in a nested
+// module, or, when tagged, "no Test function added or changed". Neither adds
+// a package; an added file counts every test, and a file with no changed test
+// adds none unless it is named "_integration_test.go". Packages sort by
+// directory, tests by name. A failed file list, merge-base read, merge-base
+// file read, head read, build check or parse is an error naming the file or
+// step.
 func ChangedIntegrationTests(run Runner, read FileReader, base string) (packages []RedBasePackage, notRun []string, err error) {
 	files, notJudged, err := RedBaseFiles(run, base)
 	if err != nil {
@@ -40,14 +54,18 @@ func ChangedIntegrationTests(run Runner, read FileReader, base string) (packages
 		}
 	}
 	// A nested module's tests are outside the root build, so a tagged one is
-	// named as not run rather than dropped.
+	// named as not run rather than dropped. A file named "_integration_test.go"
+	// that lacks the tag is named with the tag reason instead of dropped.
 	for _, p := range notJudged {
 		head, err := read(p)
 		if err != nil {
 			return nil, nil, fmt.Errorf("reading %s: %w", p, err)
 		}
-		if IntegrationTagged(head) {
-			notRun = append(notRun, p)
+		switch {
+		case IntegrationTagged(head):
+			notRun = append(notRun, p+": "+notRunNestedModule)
+		case strings.HasSuffix(p, "_integration_test.go"):
+			notRun = append(notRun, p+": "+notRunUntagged)
 		}
 	}
 	// The tier builds with the integration tag; without it every tagged file
@@ -60,17 +78,18 @@ func ChangedIntegrationTests(run Runner, read FileReader, base string) (packages
 		if err != nil {
 			return nil, nil, fmt.Errorf("reading %s: %w", f.Path, err)
 		}
-		if IntegrationTagged(head) {
+		tagged := IntegrationTagged(head)
+		if tagged {
 			builds, err := RedBaseBuilds(&ctx, f.Path, head)
 			if err != nil {
 				return nil, nil, err
 			}
 			if !builds {
-				notRun = append(notRun, f.Path)
+				notRun = append(notRun, f.Path+": excluded by its build constraints on "+ctx.GOOS)
 				continue
 			}
-			if _, ok := sweepOnlyIntegrationDirs[path.Dir(f.Path)]; ok {
-				notRun = append(notRun, f.Path)
+			if reason, ok := sweepOnlyIntegrationDirs[path.Dir(f.Path)]; ok {
+				notRun = append(notRun, f.Path+": "+reason)
 				continue
 			}
 		}
@@ -88,6 +107,13 @@ func ChangedIntegrationTests(run Runner, read FileReader, base string) (packages
 			return nil, nil, fmt.Errorf("%s: %w", f.Path, errors.Join(nameErr, testErr))
 		}
 		if len(names) == 0 {
+			if strings.HasSuffix(f.Path, "_integration_test.go") {
+				reason := notRunNoTest
+				if !tagged {
+					reason = notRunUntagged
+				}
+				notRun = append(notRun, f.Path+": "+reason)
+			}
 			continue // untagged, or no test changed
 		}
 		dir := path.Dir(f.Path)
