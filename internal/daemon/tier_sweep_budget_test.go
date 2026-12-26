@@ -127,6 +127,65 @@ func TestTierSweepBudgetLog(t *testing.T) {
 	}
 }
 
+// TestTierSweepBudgetExcerpt: a RED budget check with no overrun line names its
+// failing lines to the daemon log and in Unreadable, with a URL's credentials
+// scrubbed from both (hq-jk295).
+func TestTierSweepBudgetExcerpt(t *testing.T) {
+	t.Parallel()
+	now := atHour(time.Now(), 15)
+	token := "ghp_" + strings.Repeat("a", 36)
+	credURL := "https://bot:" + token + "@forgejo:3000/o/r.git"
+	cleanURL := "https://forgejo:3000/o/r.git"
+	for _, c := range []struct {
+		name, log, wantSuffix string
+		wantLogged            []string
+	}{
+		{"a RED run whose only failure is one test names its lines",
+			"=== RUN   TestOnlyFailure\n    only_test.go:12: got 1, want 2\n--- FAIL: TestOnlyFailure (0.00s)\nFAIL\n",
+			"; === RUN TestOnlyFailure",
+			[]string{"=== RUN TestOnlyFailure", "only_test.go:12: got 1, want 2", "--- FAIL: TestOnlyFailure (0.00s)"}},
+		{"a URL with credentials in a failing line is stripped before logging and storing",
+			"--- FAIL: TestSecret (0.00s) fetch " + credURL + "\n",
+			"; --- FAIL: TestSecret (0.00s) fetch " + cleanURL,
+			[]string{"--- FAIL: TestSecret (0.00s) fetch " + cleanURL}},
+		{"a URL with credentials in an unread line is stripped before logging and storing",
+			"BUDGET: " + credURL + " failed\n",
+			"; BUDGET: " + cleanURL + " failed",
+			[]string{"BUDGET: " + cleanURL + " failed"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			d, bd := runnerCycleDaemon(t, now, runnerTestConfig(t), "")
+			d.tierSweepSeams.beads = func(string) tierSweepBeadStore { return bd }
+			var logs strings.Builder
+			d.logger = log.New(&logs, "", 0)
+			d.tierSweepSeams.launch = func(_ context.Context, _ tierSweepStage, s sweeprunner.Spec) tierSweepLaunch {
+				writeBudgetResult(t, s, now, true)
+				writeBudgetLog(t, s, c.log)
+				return tierSweepLaunch{exitCode: -1}
+			}
+			d.TierSweepBudgetStep(context.Background(), "gastown", runnerTestSHA)
+			path := filepath.Join(filepath.Dir(tierSweepStatePath(d.config.TownRoot, "gastown")), "gastown-budget.json")
+			rec, err := tiersweep.ReadBudgetRecord(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, line := range c.wantLogged {
+				if !strings.Contains(logs.String(), line) {
+					t.Errorf("daemon log lacks %q", line)
+				}
+			}
+			if !strings.HasSuffix(rec.Unreadable, c.wantSuffix) {
+				t.Errorf("Unreadable lacks suffix %q", c.wantSuffix)
+			}
+			if strings.Contains(logs.String(), token) || strings.Contains(logs.String(), "bot:") ||
+				strings.Contains(rec.Unreadable, token) || strings.Contains(rec.Unreadable, "bot:") {
+				t.Error("a URL's credentials reached the daemon log or Unreadable")
+			}
+		})
+	}
+}
+
 func TestTierSweepBudgetStep(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
