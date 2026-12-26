@@ -174,6 +174,13 @@ func readJSONLLine(br *bufio.Reader, bound int) (line []byte, over bool, err err
 // classes. left and total count lines left out and read; rules are the sorted
 // distinct classes; a read or write error is returned; bound must be positive.
 func filterJSONLLines(r io.Reader, w io.Writer, bound int) (left, total int, rules []string, err error) {
+	return filterJSONLLinesRewriting(r, w, bound, nil)
+}
+
+// filterJSONLLinesRewriting is filterJSONLLines that, when rewrite is not nil,
+// rewrites a line jsonlLineRules flags and judges the rewritten line again: only
+// the rewritten line's judgment decides whether it is kept.
+func filterJSONLLinesRewriting(r io.Reader, w io.Writer, bound int, rewrite func([]byte) []byte) (left, total int, rules []string, err error) {
 	if bound <= 0 {
 		return 0, 0, nil, fmt.Errorf("townstate: jsonl filter bound %d is not positive", bound)
 	}
@@ -187,26 +194,20 @@ func filterJSONLLines(r io.Reader, w io.Writer, bound int) (left, total int, rul
 			return left, total, nil, rerr
 		}
 		total++
-		var reason string
-		if over {
-			reason = "over the bound"
-		} else {
-			rs := jsonlLineRules(line)
-			switch trimmed := bytes.TrimSpace(line); {
-			case len(rs) > 0:
-				reason = strings.Join(rs, ", ")
-			case len(trimmed) == 0:
-			case !json.Valid(line):
-				reason = "not a JSON line"
-			case trimmed[0] != '{':
-				reason = "not a JSON object"
+		reason := "over the bound"
+		if !over {
+			var flagged bool
+			reason, flagged = jsonlLineReason(line)
+			if flagged && rewrite != nil {
+				line = rewrite(line)
+				reason, _ = jsonlLineReason(line)
 			}
-			if reason == "" {
-				if _, err := w.Write(line); err != nil {
-					return left, total, nil, err
-				}
-				continue
+		}
+		if reason == "" {
+			if _, err := w.Write(line); err != nil {
+				return left, total, nil, err
 			}
+			continue
 		}
 		left++
 		rules = append(rules, strings.Split(reason, ", ")...)
@@ -216,6 +217,23 @@ func filterJSONLLines(r io.Reader, w io.Writer, bound int) (left, total int, rul
 	}
 	slices.Sort(rules)
 	return left, total, slices.Compact(rules), nil
+}
+
+// jsonlLineReason returns why line is left out, empty to keep it, and whether
+// jsonlLineRules flagged it.
+func jsonlLineReason(line []byte) (reason string, flagged bool) {
+	if rs := jsonlLineRules(line); len(rs) > 0 {
+		return strings.Join(rs, ", "), true
+	}
+	trimmed := bytes.TrimSpace(line)
+	switch {
+	case len(trimmed) == 0:
+	case !json.Valid(line):
+		return "not a JSON line", false
+	case trimmed[0] != '{':
+		return "not a JSON object", false
+	}
+	return "", false
 }
 
 // keptJSONLLines filters a .jsonl stream into memory for a backup: kept are the

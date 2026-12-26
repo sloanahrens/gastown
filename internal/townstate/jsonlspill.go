@@ -24,11 +24,12 @@ type jsonlSpill struct {
 	cleanup     func() error
 }
 
-// spillJSONL filters r once into a temporary file in dir; an empty dir is
-// refused, since os.CreateTemp would fall back to the system temp directory.
-// Changing r after this returns leaves body and size as the bytes judged.
-// On any error the file is closed and removed, joined with both failures.
-func (o townOps) spillJSONL(dir string, r io.Reader, bound int) (jsonlSpill, error) {
+// spillJSONL filters r once into a temporary file in dir, rewriting a flagged
+// line with rewrite when it is not nil; an empty dir is refused, since
+// os.CreateTemp would fall back to the system temp directory. Changing r after
+// this returns leaves body and size as the bytes judged. On any error the file
+// is closed and removed, joined with both failures.
+func (o townOps) spillJSONL(dir string, r io.Reader, bound int, rewrite func([]byte) []byte) (jsonlSpill, error) {
 	if dir == "" {
 		return jsonlSpill{}, errors.New("townstate: jsonl spill directory is empty")
 	}
@@ -39,7 +40,7 @@ func (o townOps) spillJSONL(dir string, r io.Reader, bound int) (jsonlSpill, err
 	}
 	out := &countWriter{w: f}
 	var s jsonlSpill
-	s.left, s.total, s.rules, err = filterJSONLLines(r, out, bound)
+	s.left, s.total, s.rules, err = filterJSONLLinesRewriting(r, out, bound, rewrite)
 	if err == nil {
 		if _, err = f.Seek(0, io.SeekStart); err == nil {
 			s.body = f

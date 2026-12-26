@@ -475,7 +475,13 @@ func (w *exportWalk) spilledJSONL(f io.ReadCloser, name string, info fs.FileInfo
 	if bound == 0 {
 		bound = maxFlaggedBytes
 	}
-	sp, err := w.opts.ops.spillJSONL(w.opts.SpillDir, io.LimitReader(f, info.Size()), bound)
+	// A ledger under .runtime/landings/ has its token-shaped words blanked line
+	// by line (gt-4v6d36); any other .jsonl is filtered as before.
+	var rewrite func([]byte) []byte
+	if redactInBackup(name) {
+		rewrite = RedactShapedWords
+	}
+	sp, err := w.opts.ops.spillJSONL(w.opts.SpillDir, io.LimitReader(f, info.Size()), bound, rewrite)
 	if err != nil {
 		return errors.Join(fmt.Errorf("spilling %s for the archive: %w", name, err), f.Close())
 	}
