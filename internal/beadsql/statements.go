@@ -874,3 +874,12 @@ func BackupEventsCountThrough(database, createdAt, id string) Query {
 	ts := quote(createdAt)
 	return declared("SELECT COUNT(*) AS n FROM `" + database + "`.events WHERE created_at < " + ts + " OR (created_at = " + ts + " AND id <= " + quote(id) + ")")
 }
+
+// BackupEventsCount counts every row in database's events table, so a full
+// export that wrote no rows can still be compared with the table.
+func BackupEventsCount(database string) Query {
+	if err := ident(database); err != nil {
+		return Query{err: err}
+	}
+	return declared("SELECT COUNT(*) AS n FROM `" + database + "`.events")
+}
