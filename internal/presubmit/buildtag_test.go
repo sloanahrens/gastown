@@ -29,6 +29,12 @@ func TestIntegrationTagged(t *testing.T) {
 			src:  "//go:build linux || integration\n\npackage e2e\n",
 			want: false,
 		},
+		{name: "the tag and a negated windows tag", src: "//go:build integration && !windows\n\npackage e2e\n", want: true},
+		{name: "the tag and a negated darwin tag", src: "//go:build integration && !darwin\n\npackage e2e\n", want: true},
+		{name: "the tag and the unix tag", src: "//go:build integration && unix\n\npackage e2e\n", want: true},
+		{name: "the tag and the darwin tag", src: "//go:build integration && darwin\n\npackage e2e\n", want: true},
+		{name: "the tag and the linux tag", src: "//go:build integration && linux\n\npackage e2e\n", want: true},
+		{name: "the tag and itself negated", src: "//go:build integration && !integration\n\npackage e2e\n", want: false},
 		{
 			name: "no constraint",
 			src:  "package e2e\n",
