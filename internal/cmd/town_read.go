@@ -17,7 +17,7 @@ var townReadCmd = newTownReadCmd(workspace.FindFromCwdOrError)
 // townReadArgPlaceholders is the argument placeholder text shown after each listed name that takes arguments.
 var townReadArgPlaceholders = map[string]string{
 	"daemon-log-rotated": "<stamp>",
-	"gate-log":           "<rig> <bead>",
+	"gate-log":           "<rig> <log-stem>",
 	"verdict":            "<rig> <bead> <sha>",
 	"landings":           "<rig>",
 	"plugin-log":         "<plugin>",
@@ -28,7 +28,8 @@ func newTownReadCmd(find func() (string, error)) *cobra.Command {
 	var tail int
 	var match string
 	long := "Print the last lines of one listed town log or record file; with no name it prints the listed names, one per line, and it reads only the files these names list.\n" +
-		"--tail N (1 to 5000, default 200) prints at most N newest matching lines; --match RE keeps the lines a Go regexp matches (empty keeps every line). Reads only the files in the names list below.\nNames:"
+		"--tail N (1 to 5000, default 200) prints at most N newest matching lines; --match RE keeps the lines a Go regexp matches (empty keeps every line). Reads only the files in the names list below.\n" +
+		"<log-stem> is the gate log's file name without .log, as a rejection note's \"Gate log:\" path ends, and <sha> is the reviewed head, 12 or 40 characters.\nNames:"
 	for _, name := range townread.Names() {
 		long += "\n" + name
 		if p := townReadArgPlaceholders[name]; p != "" {
