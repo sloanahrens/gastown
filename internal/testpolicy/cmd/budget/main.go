@@ -89,7 +89,8 @@ func run() int {
 	}
 	// The host is sampled before go test adds its own load, so the idle share
 	// it reads is what this run competes with.
-	cpuIdle := hoststat.Sample(context.Background()).CPUIdle
+	host := hoststat.Sample(context.Background())
+	cpuIdle := host.CPUIdle
 	enforce, why := testpolicy.EnforceBudget(cpuIdle, runtime.NumCPU(), os.Getenv(testpolicy.StrictBudgetEnv) == "1")
 	if enforce {
 		fmt.Fprintf(os.Stderr, "budget: user-CPU budget enforced (%s)\n", why)
@@ -164,7 +165,7 @@ func run() int {
 		code = 1
 	}
 	if *fastTier && !interrupted(code) {
-		if c := checkFastTier(probe, &summary, len(judged)+len(cached), *strictWall); code == 0 {
+		if c := checkFastTier(probe, &summary, len(judged)+len(cached), *strictWall, res.Judged, host.Load1, os.Stderr); code == 0 {
 			code = c
 		}
 		reportIdle(res.Judged)
@@ -221,31 +222,34 @@ func reportOver(w io.Writer, over []testpolicy.Overrun, budget time.Duration, en
 }
 
 // checkFastTier reads the package summary lines the probe kept. A package
-// that ran longer than testpolicy.FastTierMaxWall is named on a TIER: line,
-// and the check returns 1 for it only when strictWall is set. Wall time
+// that ran longer than testpolicy.FastTierMaxWall is named on a TIER: line
+// ending with its user CPU from judged and the host load1 sampled before go
+// test started, so a reader can tell a slow package from a loaded host; an
+// unmeasured package or an absent load reads not measured or unknown. The
+// check returns 1 for it only when strictWall is set. Wall time
 // depends on host load (a package measured at 13.9 s took 37.7 s beside six
 // other gates), and a landing must not be refused for contention, so a run
 // without strictWall only warns and `make tier-check` fails. Output it cannot read fails
 // closed either way: a run whose output yields no wall time and no cached
 // package, or a summary line it cannot read, returns 1, because silence there
 // would read as every package being fast.
-func checkFastTier(probe *summaryLines, summary io.Reader, ran int, strictWall bool) int {
+func checkFastTier(probe *summaryLines, summary io.Reader, ran int, strictWall bool, judged []testpolicy.PkgTime, load1 *float64, errOut io.Writer) int {
 	if err := probe.Flush(); err != nil {
-		fmt.Fprintln(os.Stderr, "TIER: reading package summaries:", err)
+		fmt.Fprintln(errOut, "TIER: reading package summaries:", err)
 		return 1
 	}
 	sum, err := testpolicy.ParsePackageWalls(summary, module)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "TIER: reading package wall times:", err)
+		fmt.Fprintln(errOut, "TIER: reading package wall times:", err)
 		return 1
 	}
 	code := 0
 	for _, line := range sum.Unparsed {
-		fmt.Fprintf(os.Stderr, "TIER: cannot read the wall time in go test's summary line %q; the fast-tier check fails closed\n", line)
+		fmt.Fprintf(errOut, "TIER: cannot read the wall time in go test's summary line %q; the fast-tier check fails closed\n", line)
 		code = 1
 	}
 	if ran > 0 && len(sum.Walls) == 0 && sum.Cached == 0 {
-		fmt.Fprintf(os.Stderr, "TIER: %d packages ran but the wall-time probe parsed no package summary line (ok/FAIL <package> <time>); has go test's output format changed? The fast-tier check fails closed\n", ran)
+		fmt.Fprintf(errOut, "TIER: %d packages ran but the wall-time probe parsed no package summary line (ok/FAIL <package> <time>); has go test's output format changed? The fast-tier check fails closed\n", ran)
 		code = 1
 	}
 	for _, o := range testpolicy.WallOverruns(sum.Walls, testpolicy.FastTierMaxWall) {
@@ -253,13 +257,32 @@ func checkFastTier(probe *summaryLines, summary io.Reader, ran int, strictWall b
 		if strictWall {
 			note = "failing: make tier-check judges wall time"
 		}
-		fmt.Fprintf(os.Stderr, "TIER: %s took %s of wall time, over the unit tier's %s per package (%s). Make its tests faster: there is no slow tier to move it to (gt-ik4a1.9)\n",
-			o.Package, o.Wall.Round(100*time.Millisecond), testpolicy.FastTierMaxWall, note)
+		fmt.Fprintf(errOut, "TIER: %s took %s of wall time, over the unit tier's %s per package (%s). Make its tests faster: there is no slow tier to move it to (gt-ik4a1.9)%s\n",
+			o.Package, o.Wall.Round(100*time.Millisecond), testpolicy.FastTierMaxWall, note, wallNote(judged, o.Package, load1))
 		if strictWall {
 			code = 1
 		}
 	}
 	return code
+}
+
+// wallNote is the bracket suffix a TIER: wall overrun line carries: the
+// package's user CPU from judged (not measured when the package is absent or
+// unmeasured) and the host load1 from the reading taken before go test
+// started (unknown rather than zero when absent).
+func wallNote(judged []testpolicy.PkgTime, pkg string, load1 *float64) string {
+	cpu := "user CPU not measured"
+	for _, p := range judged {
+		if p.Package == pkg && p.Measured {
+			cpu = "user CPU " + round(p.CPU.User).String()
+			break
+		}
+	}
+	load := "load1 unknown"
+	if load1 != nil {
+		load = fmt.Sprintf("load1 %.1f", *load1)
+	}
+	return fmt.Sprintf(" [%s; %s at start]", cpu, load)
 }
 
 // maxSummaryLine bounds the partial line summaryLines holds. A package

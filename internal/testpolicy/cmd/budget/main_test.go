@@ -86,7 +86,7 @@ func TestSummaryLines_CapsPartialLine(t *testing.T) {
 func TestCheckFastTier_FailsClosedOnEmptyProbe(t *testing.T) {
 	t.Parallel()
 	var summary bytes.Buffer
-	if code := checkFastTier(&summaryLines{w: &summary}, &summary, 3, false); code == 0 {
+	if code := checkFastTier(&summaryLines{w: &summary}, &summary, 3, false, nil, nil, io.Discard); code == 0 {
 		t.Fatal("checkFastTier passed a run of 3 packages whose output had no summary line; want it to fail closed")
 	}
 }
@@ -98,7 +98,7 @@ func TestCheckFastTier_FailsClosedOnUnreadableTime(t *testing.T) {
 	var summary bytes.Buffer
 	probe := &summaryLines{w: &summary}
 	_, _ = probe.Write([]byte("ok  \tgithub.com/steveyegge/gastown/internal/a\t1.0s\nok  \tgithub.com/steveyegge/gastown/internal/b\tsoon\n"))
-	if code := checkFastTier(probe, &summary, 2, false); code == 0 {
+	if code := checkFastTier(probe, &summary, 2, false, nil, nil, io.Discard); code == 0 {
 		t.Fatal("checkFastTier passed a summary line with an unreadable time; want it to fail closed")
 	}
 }
@@ -124,9 +124,45 @@ func TestCheckFastTier_Verdicts(t *testing.T) {
 		var summary bytes.Buffer
 		probe := &summaryLines{w: &summary}
 		_, _ = probe.Write([]byte(tc.text))
-		if got := checkFastTier(probe, &summary, 1, tc.strict); got != tc.want {
+		if got := checkFastTier(probe, &summary, 1, tc.strict, nil, nil, io.Discard); got != tc.want {
 			t.Errorf("%s: checkFastTier = %d, want %d", tc.name, got, tc.want)
 		}
+	}
+}
+
+// TestTierLineCarriesCPUAndLoad: a TIER wall overrun line ends with the
+// package's user CPU from the judged run and the host load1 sampled before go
+// test started, reading not measured and unknown when either is absent.
+func TestTierLineCarriesCPUAndLoad(t *testing.T) {
+	t.Parallel()
+	pkg := "internal/a"
+	full := "github.com/steveyegge/gastown/" + pkg
+	over := (testpolicy.FastTierMaxWall + time.Second).String()
+	measured := testpolicy.PkgTime{Package: pkg, Measured: true, CPU: testpolicy.CPUTime{User: 12*time.Second + 300*time.Millisecond}}
+	load := func(v float64) *float64 { return &v }
+	for _, tc := range []struct {
+		name   string
+		judged []testpolicy.PkgTime
+		load1  *float64
+		suffix string
+	}{
+		{"measured CPU and load", []testpolicy.PkgTime{measured}, load(7.4), " [user CPU 12.3s; load1 7.4 at start]\n"},
+		{"unmeasured package", []testpolicy.PkgTime{{Package: pkg}}, load(7.4), " [user CPU not measured; load1 7.4 at start]\n"},
+		{"only another package measured", []testpolicy.PkgTime{{Package: "internal/b", Measured: true, CPU: testpolicy.CPUTime{User: time.Second}}}, load(7.4), " [user CPU not measured; load1 7.4 at start]\n"},
+		{"absent load", []testpolicy.PkgTime{measured}, nil, " [user CPU 12.3s; load1 unknown at start]\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var summary, errOut bytes.Buffer
+			probe := &summaryLines{w: &summary}
+			_, _ = probe.Write([]byte("ok  \t" + full + "\t" + over + "\n"))
+			if code := checkFastTier(probe, &summary, 1, false, tc.judged, tc.load1, &errOut); code != 0 {
+				t.Errorf("checkFastTier = %d, want 0 for a wall overrun without strictWall", code)
+			}
+			if got := errOut.String(); !strings.HasPrefix(got, "TIER: "+pkg+" took ") || !strings.HasSuffix(got, tc.suffix) {
+				t.Errorf("TIER line = %q, want it to start with the package overrun and end with %q", got, tc.suffix)
+			}
+		})
 	}
 }
 
