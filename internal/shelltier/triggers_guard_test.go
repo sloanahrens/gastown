@@ -166,9 +166,9 @@ func TestEveryReferencedRepoPathIsATrigger(t *testing.T) {
 		},
 		{
 			"a hook path behind a variable is named",
-			[]Entry{{Path: ".githooks/pre-push_test.sh"}},
-			map[string]string{".githooks/pre-push_test.sh": ". \"$REPO/.githooks/pre-push\"\n"},
-			".githooks/pre-push_test.sh names .githooks/pre-push",
+			[]Entry{{Path: "deploy/k8s/kind/kind_test.sh"}},
+			map[string]string{"deploy/k8s/kind/kind_test.sh": ". \"$REPO/.githooks/pre-push\"\n"},
+			"deploy/k8s/kind/kind_test.sh names .githooks/pre-push",
 		},
 		{
 			"a script that cannot be read is a problem, not a pass",

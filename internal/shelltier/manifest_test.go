@@ -2,6 +2,7 @@ package shelltier
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -93,32 +94,109 @@ func TestResourceSamplerScriptsAreGone(t *testing.T) {
 	}
 }
 
-// TestGateVsLoadScriptsAreGone holds the gate-vs-load report and its shell
-// test deleted: nothing ran the report, and its default daemon-log input
-// stopped being written when the daemon moved into a pod (gt-dti348.7).
-func TestGateVsLoadScriptsAreGone(t *testing.T) {
-	t.Parallel()
-	root := repoRoot(t)
-	for _, rel := range []string{
-		"scripts/gate-vs-load.py",
-		"scripts/gate-vs-load_test.sh",
-	} {
+// scriptsPresent returns the listed repo-relative paths that exist under root.
+// A stat error other than not-exist is returned rather than read as absent, so
+// an unreadable path never passes as deleted.
+func scriptsPresent(root string, rels []string) ([]string, error) {
+	var found []string
+	for _, rel := range rels {
 		_, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel)))
-		if !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("%s: stat error = %v, want os.ErrNotExist: the script is deleted", rel, err)
+		switch {
+		case err == nil:
+			found = append(found, rel)
+		case errors.Is(err, os.ErrNotExist):
+		default:
+			return nil, fmt.Errorf("%s: %w", rel, err)
 		}
+	}
+	return found, nil
+}
+
+// writeScript writes a script file at path, creating its directory.
+func writeScript(t *testing.T, path string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
 
-// TestPrePushShellTestIsGone holds the pre-push hook's shell test deleted:
-// every case runs in Go as a TestIntegrationPrePush test in internal/makegate
+// TestGateVsLoadScriptsAreGone holds every script on the deleted-script list
+// gone from the tree: the gate-vs-load report and its test (nothing ran the
+// report, and its default daemon-log input stopped being written when the
+// daemon moved into a pod, gt-dti348.7) and the pre-push hook's shell test,
+// whose cases run in Go as TestIntegrationPrePush tests in internal/makegate
 // (gt-dti348.17).
-func TestPrePushShellTestIsGone(t *testing.T) {
+func TestGateVsLoadScriptsAreGone(t *testing.T) {
 	t.Parallel()
-	rel := ".githooks/pre-push_test.sh"
-	_, err := os.Stat(filepath.Join(repoRoot(t), filepath.FromSlash(rel)))
-	if !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("%s: stat error = %v, want os.ErrNotExist: the script is deleted", rel, err)
+	deleted := []string{
+		"scripts/gate-vs-load.py",
+		"scripts/gate-vs-load_test.sh",
+		".githooks/pre-push_test.sh",
+	}
+	found, err := scriptsPresent(repoRoot(t), deleted)
+	if err != nil {
+		t.Fatalf("stat deleted scripts: %v", err)
+	}
+	if len(found) != 0 {
+		t.Errorf("deleted scripts exist again: %s", strings.Join(found, ", "))
+	}
+
+	tests := []struct {
+		name    string
+		setup   func(t *testing.T) string
+		rels    []string
+		want    []string
+		wantErr bool
+	}{
+		{
+			name: "a planted script is named",
+			setup: func(t *testing.T) string {
+				root := t.TempDir()
+				writeScript(t, filepath.Join(root, "scripts", "gone_test.sh"))
+				return root
+			},
+			rels: []string{"scripts/gone_test.sh"},
+			want: []string{"scripts/gone_test.sh"},
+		},
+		{
+			name:  "an empty tree has none",
+			setup: func(t *testing.T) string { return t.TempDir() },
+			rels:  []string{"scripts/gone_test.sh"},
+		},
+		{
+			name: "a path under a regular file is an error",
+			setup: func(t *testing.T) string {
+				root := t.TempDir()
+				writeScript(t, filepath.Join(root, "scripts", "gone_test.sh"))
+				return root
+			},
+			rels:    []string{"scripts/gone_test.sh/child"},
+			wantErr: true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			found, err := scriptsPresent(tc.setup(t), tc.rels)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("scriptsPresent() = %q, want an error for %s", found, tc.rels[0])
+				}
+				if !strings.Contains(err.Error(), tc.rels[0]) {
+					t.Fatalf("error = %v, want one naming %s", err, tc.rels[0])
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if !slices.Equal(found, tc.want) {
+				t.Fatalf("scriptsPresent() = %q, want %q", found, tc.want)
+			}
+		})
 	}
 }
 
