@@ -55,7 +55,9 @@ const (
 // drift run on the Mac when the call's first flag is --cluster gt-sbx, because the
 // gt-sbx render record, the render inputs it names and the sandbox kubeconfig are
 // on the Mac. Any other flag order reaches the daemon pod, which refuses as it
-// does today (gt-tryh7p).
+// does today (gt-tryh7p). town cluster credentials --cluster gt-sbx needs the
+// sandbox VM's Docker on the Mac and writes its kubeconfig to a Mac path, so it
+// runs there in either flag form (gt-8y907m).
 var gtHostCommands = []string{
 	"town forward plist",
 	"maint plan",
@@ -76,6 +78,8 @@ var gtHostCommands = []string{
 	"town cluster render --cluster=gt-sbx",
 	"town cluster drift --cluster gt-sbx",
 	"town cluster drift --cluster=gt-sbx",
+	"town cluster credentials --cluster gt-sbx",
+	"town cluster credentials --cluster=gt-sbx",
 	"tap guard dangerous-command",
 }
 
