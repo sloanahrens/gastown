@@ -2278,6 +2278,12 @@ func itoa(i int) string {
 func writeTableRows(t *testing.T, dir, table string, n int) int {
 	t.Helper()
 	path := filepath.Join(dir, table+".jsonl")
+	if table == "event_count" {
+		if err := os.WriteFile(path, []byte(fmt.Sprintf("{\"n\":%d}\n", n)), 0644); err != nil {
+			t.Fatalf("writing %s: %v", path, err)
+		}
+		return 1
+	}
 	if table != "events" && table != eventsSizesTable && table != "event_last" {
 		writeNLines(t, path, n)
 		return n
@@ -2313,7 +2319,7 @@ func writeTableRows(t *testing.T, dir, table string, n int) int {
 // fakeRowCount is the rows a fake exports for table. The page-size read carries
 // the events rows, so it counts those.
 func fakeRowCount(rows map[string]int, table string) int {
-	if table == eventsSizesTable || table == "event_last" {
+	if table == eventsSizesTable || table == "event_last" || table == "event_count" {
 		return rows["events"]
 	}
 	return rows[table]
@@ -4037,6 +4043,7 @@ func TestExportDatabaseToJsonlSlowTableLeavesTheRestTheirFloor(t *testing.T) {
 		t.Errorf("total = %d, want %d", n, want)
 	}
 	wantAttempted := slices.Insert(slices.Clone(supplementalTables), slices.Index(supplementalTables, "events"), "event_last", eventsSizesTable)
+	wantAttempted = slices.Insert(wantAttempted, slices.Index(wantAttempted, "events")+1, "event_count")
 	if !slices.Equal(attempted, wantAttempted) {
 		t.Errorf("export attempted %v, want every table %v", attempted, wantAttempted)
 	}

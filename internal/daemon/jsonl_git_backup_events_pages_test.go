@@ -401,6 +401,8 @@ func (f *eventsPageExport) export(table string, q beadsql.Query, dir, _ string, 
 		return min(len(f.rows), 1), nil
 	case table == "event_last":
 		return writeEventsLast(dir, f.rows)
+	case table == "event_count":
+		return 1, os.WriteFile(filepath.Join(dir, table+".jsonl"), []byte(fmt.Sprintf("{\"n\":%d}\n", len(f.rows))), 0644)
 	}
 	rows := f.rows
 	if table == eventsSizesTable {
@@ -1767,6 +1769,124 @@ func TestEventsFullExportOverBudgetCompletesInCycles(t *testing.T) {
 			}
 			if got, want := eventsExportIDs(t, dir), []string{id(1), id(2), id(3), id(4), id(5)}[:tc.wantRows]; !slices.Equal(got, want) {
 				t.Errorf("export holds %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// TestEventsFullExportCountRead: a completed full events export logs its rows
+// beside the live count through its last row, equal or not, and a count read
+// that fails or returns no number is logged while the export still succeeds
+// (gt-yyys42).
+func TestEventsFullExportCountRead(t *testing.T) {
+	t.Parallel()
+	const (
+		id1 = "11111111-1111-1111-1111-111111111111"
+		id2 = "11111111-1111-1111-1111-111111111112"
+		at  = "2026-10-31 10:00:01"
+	)
+	rows := []eventsTestRow{{id1, "2026-10-31 10:00:00"}, {id2, at}}
+	ptr := func(n int) *int { return &n }
+	write := func(body string, reported int) func(string) (int, error) {
+		return func(dir string) (int, error) {
+			if err := os.WriteFile(filepath.Join(dir, "event_count.jsonl"), []byte(body), 0644); err != nil {
+				return 0, err
+			}
+			return reported, nil
+		}
+	}
+	for _, tc := range []struct {
+		name      string
+		count     *int // the fake's live count; nil answers with the exported rows
+		countFn   func(dir string) (int, error)
+		block     bool // a file where the count stage belongs
+		wantCount int
+		wantDiff  int
+		wantErr   string
+	}{
+		{name: "equal counts", wantCount: 2, wantDiff: 0},
+		{name: "more live rows than exported", count: ptr(4), wantCount: 4, wantDiff: 2},
+		{name: "fewer live rows than exported", count: ptr(1), wantCount: 1, wantDiff: -1},
+		{name: "a numeric string count", countFn: write("{\"n\":\"2\"}\n", 1), wantCount: 2, wantDiff: 0},
+		{name: "a read that fails", countFn: func(string) (int, error) { return 0, errors.New("the count read timed out") }, wantErr: "the count read timed out"},
+		{name: "a read that stages no row", countFn: write("", 0), wantErr: "reported 0 rows and staged 0, want one"},
+		{name: "a read that reports another row count", countFn: write("{\"n\":3}\n", 0), wantErr: "reported 0 rows and staged 1, want one"},
+		{name: "a read that stages two rows", countFn: write("{\"n\":1}\n{\"n\":2}\n", 2), wantErr: "reported 2 rows and staged 2, want one"},
+		{name: "a stage that cannot be listed", countFn: func(dir string) (int, error) { return 0, os.RemoveAll(dir) }, wantErr: "no such file or directory"},
+		{name: "a staged row that cannot be read", countFn: func(dir string) (int, error) { return 1, os.Mkdir(filepath.Join(dir, "event_count.jsonl"), 0755) }, wantErr: "is a directory"},
+		{name: "a malformed row", countFn: write("{\n", 1), wantErr: "unexpected end of JSON input"},
+		{name: "a row with no n", countFn: write("{}\n", 1), wantErr: "the count row has no n"},
+		{name: "a non-numeric string n", countFn: write("{\"n\":\"abc\"}\n", 1), wantErr: `the count row's n "abc" is not a number`},
+		{name: "a non-number n", countFn: write("{\"n\":true}\n", 1), wantErr: "the count row's n true is not a number"},
+		{name: "a stage that cannot be created", block: true, wantErr: "creating the events count stage"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, dir := eventsPageReaderDaemon(t)
+			clk := clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC))
+			d.clock = clk
+			var logs strings.Builder
+			d.logger = log.New(&logs, "", 0)
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if tc.block {
+				repo, _ := JsonlBackupRepo(d.config.TownRoot, nil)
+				stage := filepath.Join(repo, "hq", eventsIncomingDir, "count")
+				if err := os.MkdirAll(filepath.Dir(stage), 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(stage, []byte("in the way"), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			table := (&eventsTableFake{rows: rows, count: tc.count}).exporter(t, nil)
+			var countBudget time.Duration
+			var countQuery string
+			exportTable := func(name string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
+				if name == "event_count" {
+					countBudget = budget
+					inline, err := q.Inline()
+					if err != nil {
+						t.Fatalf("event_count query: %v", err)
+					}
+					countQuery = inline
+					if tc.countFn != nil {
+						return tc.countFn(stage)
+					}
+				}
+				n, err := table(name, q, stage, dataDir, budget)
+				if name == "events" {
+					clk.Advance(budget) // the table budget is spent by the pass's last cycle
+				}
+				return n, err
+			}
+			n, err := d.exportAllEventsToJsonlWith(osEventsExportOps(), "hq", dir, "/data", 30*time.Second, exportTable)
+			state, stateErr := readEventsExportState(dir)
+			if err != nil || n != len(rows) || stateErr != nil || state.Rows != len(rows) || state.FullExportedAt.IsZero() || state.LastCreatedAt != at {
+				t.Fatalf("export = %d rows, %v; state = %+v (%v); want %d rows and the pass recorded complete at %s", n, err, state, stateErr, len(rows), at)
+			}
+			if !tc.block && countBudget != time.Minute {
+				t.Errorf("count read budget = %s, want its own %s, not what the table budget left", countBudget, time.Minute)
+			}
+			if tc.wantErr == "" {
+				if got := strings.Count(logs.String(), "full export wrote"); got != 1 {
+					t.Errorf("logs hold %d count lines, want one: %q", got, logs.String())
+				}
+				line := fmt.Sprintf("jsonl_git_backup: hq/events: full export wrote %d rows, live count through (%q, %q) is %d, difference %d", len(rows), at, id2, tc.wantCount, tc.wantDiff)
+				if !strings.Contains(logs.String(), line) {
+					t.Errorf("logs = %q, want %q", logs.String(), line)
+				}
+				if !strings.Contains(countQuery, at) || !strings.Contains(countQuery, id2) {
+					t.Errorf("count query = %q, want the bound (%s, %s)", countQuery, at, id2)
+				}
+				return
+			}
+			if got := strings.Count(logs.String(), "counting the live rows through the export's last row"); got != 1 {
+				t.Errorf("logs hold %d count-failure lines, want one: %q", got, logs.String())
+			}
+			if !strings.Contains(logs.String(), tc.wantErr) {
+				t.Errorf("logs = %q, want the count error %q", logs.String(), tc.wantErr)
 			}
 		})
 	}
