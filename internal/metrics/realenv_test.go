@@ -534,6 +534,7 @@ func TestRealEnvLivesWithNoSourceFiles(t *testing.T) {
 func TestRealEnvPrefixMapFromTheRegistry(t *testing.T) {
 	t.Parallel()
 	rigsPath := filepath.Join(townOfSeam, "mayor", "rigs.json")
+	townPath := filepath.Join(townOfSeam, "mayor", "town.json")
 	t.Run("a registered rig is mapped beside hq and claude", func(t *testing.T) {
 		t.Parallel()
 		real, err := seamWired(t, seamFiles{files: map[string]string{
@@ -552,6 +553,37 @@ func TestRealEnvPrefixMapFromTheRegistry(t *testing.T) {
 		_, err := seamWired(t, seamFiles{files: map[string]string{rigsPath: `{"rigs":`}})
 		if err == nil || !strings.Contains(err.Error(), rigsPath) {
 			t.Errorf("RealEnv error = %v, want the malformed registry %s named", err, rigsPath)
+		}
+	})
+	t.Run("a town file with no registry section is an unregistered town", func(t *testing.T) {
+		t.Parallel()
+		real, err := seamWired(t, seamFiles{files: map[string]string{townPath: `{}`}})
+		if err != nil {
+			t.Fatalf("RealEnv: %v", err)
+		}
+		if !slices.Contains(real.Extract.Unreadable, "rigs:"+townPath) {
+			t.Errorf("Unreadable = %q, want rigs: and the town file %s named", real.Extract.Unreadable, townPath)
+		}
+		if want := map[string]string{"hq": "hq", "claude": "claude"}; !reflect.DeepEqual(real.Extract.PrefixToRig, want) {
+			t.Errorf("PrefixToRig = %v, want %v with no registry", real.Extract.PrefixToRig, want)
+		}
+	})
+	t.Run("an unreadable rigs file refuses the wiring naming it", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			name  string
+			files map[string]string
+		}{
+			{name: "town file absent", files: map[string]string{}},
+			{name: "town file with no registry", files: map[string]string{townPath: `{}`}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				_, err := seamWired(t, seamFiles{files: tc.files, errs: map[string]error{rigsPath: fs.ErrPermission}})
+				if err == nil || !strings.Contains(err.Error(), rigsPath) {
+					t.Errorf("RealEnv error = %v, want the unreadable rigs file %s named", err, rigsPath)
+				}
+			})
 		}
 	})
 }

@@ -147,10 +147,11 @@ type RealTown struct {
 }
 
 // RealEnv is real_env: it wires the extract to the town at opts.Town, reading
-// the ledgers, the usage and overrun files, each rig's .om.json history and the
-// caches under .runtime/metrics/cache, and runs bd per bead directory. It only
-// reads the town: the extract writes under OutDir and SaveCaches writes the
-// caches, so wiring a town, or running the smoke over it, changes nothing there.
+// the ledgers, the usage and overrun files, each rig's .om.json history, the rig
+// registry and the caches under .runtime/metrics/cache, and runs bd per bead
+// directory. It only reads the town: the extract writes under OutDir and
+// SaveCaches writes the caches, so wiring a town, or running the smoke over it,
+// changes nothing there.
 func RealEnv(ctx context.Context, opts RealEnvOptions) (RealTown, error) {
 	var real RealTown
 	if opts.Run == nil {
@@ -285,7 +286,7 @@ func RealEnv(ctx context.Context, opts RealEnvOptions) (RealTown, error) {
 
 	prefixToRig := map[string]string{"hq": "hq", "claude": "claude"}
 	rigs, err := queueRigsFrom(files.ReadFile, town)
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errNoRigRegistry) {
 		unreadable = append(unreadable, "rigs:"+filepath.Join(town, config.MachineConfigFile))
 	} else if err != nil {
 		return real, fmt.Errorf("real env: rig registry: %w", err)
