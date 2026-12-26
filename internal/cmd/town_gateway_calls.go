@@ -87,24 +87,49 @@ func gatewayCallLine(e bdgateway.CallEntry) string {
 	return string(line)
 }
 
+var gatewayCallsSince time.Duration
+var gatewayCallsTail int
+var gatewayCallsMatch string
+
 var townGatewayCallsCmd = &cobra.Command{
-	Use:          "gateway-calls",
-	Short:        "Print the bd gateway's recent call log",
+	Use:   "gateway-calls",
+	Short: "Print the bd gateway's recent call log",
+	Long: `Print the bd gateway's recent call log, one JSON line per call, oldest first.
+--since sets how far back to look (default 15m), --tail how many of the newest
+calls to print (1 to 5000, default 200), --match keeps the lines a Go regexp matches.
+
+The gateway reads only the last 8 MiB of each live call log, never a rotated one,
+so older calls are not shown.`,
 	Args:         cobra.NoArgs,
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, _ []string) error {
-		return runTownGatewayCalls(cmd.OutOrStdout(), gatewayPusherFromEnv(os.Getenv, nil, "", "", ""), time.Now)
+		return runTownGatewayCalls(cmd.OutOrStdout(), gatewayPusherFromEnv(os.Getenv, nil, "", "", ""), time.Now,
+			gatewayCallsSince, gatewayCallsTail, gatewayCallsMatch)
 	},
 }
 
 func init() {
+	townGatewayCallsCmd.Flags().DurationVar(&gatewayCallsSince, "since", 15*time.Minute, "print the calls stamped within the last DURATION")
+	townGatewayCallsCmd.Flags().IntVar(&gatewayCallsTail, "tail", 200, "print at most this many of the newest calls, 1 to 5000")
+	townGatewayCallsCmd.Flags().StringVar(&gatewayCallsMatch, "match", "", "print only the lines matching this Go regexp")
 	townCmd.AddCommand(townGatewayCallsCmd)
 }
 
-// runTownGatewayCalls writes the last 200 calls of the last 15 minutes to out,
-// one JSON line each; a read error exits 1 before anything is written.
-func runTownGatewayCalls(out io.Writer, reader tailGatewayReader, now func() time.Time) error {
-	lines, err := collectGatewayCalls(reader, now().Add(-15*time.Minute), 200, nil)
+// runTownGatewayCalls writes the calls stamped within since of now that match, at
+// most tail, to out, one JSON line each. A bad flag is refused before any read;
+// a read error exits 1 before anything is written.
+func runTownGatewayCalls(out io.Writer, reader tailGatewayReader, now func() time.Time, since time.Duration, tail int, match string) error {
+	if since <= 0 {
+		return &ExitCodeError{Code: 1, Err: fmt.Errorf("--since must be positive, got %s", since)}
+	}
+	if tail < 1 || tail > 5000 {
+		return &ExitCodeError{Code: 1, Err: fmt.Errorf("--tail must be between 1 and 5000, got %d", tail)}
+	}
+	re, err := regexp.Compile(match)
+	if err != nil {
+		return &ExitCodeError{Code: 1, Err: fmt.Errorf("--match is not a Go regexp: %w", err)}
+	}
+	lines, err := collectGatewayCalls(reader, now().Add(-since), tail, re)
 	if err != nil {
 		return &ExitCodeError{Code: 1, Err: err}
 	}
