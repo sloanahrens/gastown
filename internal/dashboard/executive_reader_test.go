@@ -5,22 +5,28 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/peopleeater"
 )
 
 func TestExecutiveReader(t *testing.T) {
 	t.Parallel()
+	at := time.Date(2026, 12, 25, 20, 0, 0, 0, time.UTC)
 	report := peopleeater.Weekly{Month: "2026-12", CommittedMicros: 20_000_000, CapMicros: 50_000_000, Cards: peopleeater.WeeklyCards{Approved: 3, Rejected: 2}}
-	failing := func(err error) func(context.Context) (peopleeater.Weekly, error) {
-		return func(context.Context) (peopleeater.Weekly, error) { return peopleeater.Weekly{}, err }
+	recorded := NewExecutive(report)
+	recorded.FetchedAt = at
+	failing := func(err error) func(context.Context) (peopleeater.WeeklyRecord, error) {
+		return func(context.Context) (peopleeater.WeeklyRecord, error) { return peopleeater.WeeklyRecord{}, err }
 	}
 	cases := []struct {
 		name  string
-		fetch func(context.Context) (peopleeater.Weekly, error)
+		fetch func(context.Context) (peopleeater.WeeklyRecord, error)
 		want  *Executive
 	}{
-		{"a report gives the view of NewExecutive", func(context.Context) (peopleeater.Weekly, error) { return report, nil }, NewExecutive(report)},
+		{"a recorded report gives the view of NewExecutive with its fetched_at", func(context.Context) (peopleeater.WeeklyRecord, error) {
+			return peopleeater.WeeklyRecord{At: at, Weekly: report}, nil
+		}, recorded},
 		{"an error gives only a reading failed note", failing(errors.New("token rejected")), UnknownExecutive("reading failed: token rejected")},
 		{"a deadline error reads as timed out", failing(context.DeadlineExceeded), UnknownExecutive("reading failed: timed out")},
 		{"a wrapped deadline error reads as timed out", failing(fmt.Errorf("poll: %w", context.DeadlineExceeded)), UnknownExecutive("reading failed: timed out")},
@@ -30,7 +36,7 @@ func TestExecutiveReader(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			calls := 0
-			fetch := func(ctx context.Context) (peopleeater.Weekly, error) {
+			fetch := func(ctx context.Context) (peopleeater.WeeklyRecord, error) {
 				calls++
 				return tc.fetch(ctx)
 			}

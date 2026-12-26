@@ -647,7 +647,7 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 		Trend:      trend,
 		LoadSample: loads.append,
 	}
-	cfg = withExecutive(cfg, dashboard.NewExecutiveReader(executiveFetch(townRoot, &http.Client{}, os.ReadFile)))
+	cfg = withExecutive(cfg, dashboard.NewExecutiveReader(executiveFetch(townRoot)))
 	return dashboard.NewHub(cfg), func() { closeTailSources(sources); closeCloudLedger(cloudSource) }, nil
 }
 
