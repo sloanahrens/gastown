@@ -1853,6 +1853,105 @@ func TestTierSweepFileRedLabelsTheUnit(t *testing.T) {
 	}
 }
 
+// TestTierSweepNeedsTrace pins which red units wait for a trace: a failing
+// test, race report, panic report and mixed unit do; build failure and unreadable log do not (gt-7ofs0d).
+func TestTierSweepNeedsTrace(t *testing.T) {
+	t.Parallel()
+	const unit = "./internal/pkg"
+	const mixedStage = "" +
+		"tier-sweep: integration " + unit + " ...\n" +
+		"    --- FAIL: TestTagged (0.01s)\n" +
+		"tier-sweep: integration-docker " + unit + " ...\n" +
+		"    --- FAIL: TestUntagged (0.01s)\n"
+	for _, tc := range []struct {
+		name       string
+		unitLog    string
+		stageLog   string
+		unreadable bool
+		want       bool
+	}{
+		{"failing test", "--- FAIL: TestOne (0.01s)\n    one_test.go:4: nope\n", "", false, true},
+		{"data race report", "WARNING: DATA RACE\nRead at 0x01\n==================\n", "", false, true},
+		{"panic report", "panic: boom\n\ngoroutine 7 [running]:\n", "", false, true},
+		{"mixed unit", "", mixedStage, false, true},
+		{"build-failed log", "# ./internal/pkg\nbuild failed: cannot find package\n", "", false, false},
+		{"unreadable log", "", "", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			path := tierSweepUnitLogPath(dir, "integration", unit)
+			if tc.unreadable {
+				if err := os.Mkdir(path, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			} else if tc.unitLog != "" {
+				if err := os.WriteFile(path, []byte(tc.unitLog), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ts := tierSweepTierResult{Log: tierSweepWriteTestLog(t, tc.stageLog), LogDir: dir}
+			if got := tierSweepNeedsTrace(tierSweepReadUnitRed(ts, "integration", unit)); got != tc.want {
+				t.Errorf("tierSweepNeedsTrace = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestTierSweepFileRedTraceLabel pins that a new failing-test bead carries
+// sweep-untraced, a build-failure bead does not, and a second red adds none (gt-7ofs0d).
+func TestTierSweepFileRedTraceLabel(t *testing.T) {
+	t.Parallel()
+	const rig, unit = "gastown", "./internal/cmd"
+	const failingLog = "--- FAIL: TestOne (0.01s)\n    one_test.go:4: nope\n"
+	const buildLog = "# ./internal/cmd\nbuild failed: cannot find package\n"
+	for _, tc := range []struct {
+		name    string
+		unitLog string
+		open    bool
+		created int
+		traced  bool
+	}{
+		{"new bead for a failing test", failingLog, false, 1, true},
+		{"new bead for a build failure", buildLog, false, 1, false},
+		{"second red on an open bead without the label", failingLog, true, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, _, bd, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), rig)
+			dir := t.TempDir()
+			path := tierSweepUnitLogPath(dir, "integration", unit)
+			if err := os.WriteFile(path, []byte(tc.unitLog), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if tc.open {
+				bd.open = []*beads.Issue{{
+					ID:     "gt-open",
+					Labels: []string{tierSweepRedLabel, tierSweepUnitLabel(rig, "integration", unit)},
+				}}
+			}
+			ts := tierSweepTierResult{Verdict: tierSweepRed, Passed: 1, Failed: 1, FailedNames: []string{unit}, LogDir: dir}
+			d.tierSweepRecordBeads(rig, "abc1234", map[string]tierSweepTierResult{"integration": ts})
+			if len(bd.created) != tc.created {
+				t.Fatalf("created = %+v, want %d bead(s)", bd.created, tc.created)
+			}
+			if tc.created == 1 {
+				if got := slices.Contains(bd.created[0].Labels, specdispatch.SweepUntracedLabel); got != tc.traced {
+					t.Errorf("labels = %v, sweep-untraced=%v, want %v", bd.created[0].Labels, got, tc.traced)
+				}
+				return
+			}
+			if len(bd.comments) != 1 || !strings.HasPrefix(bd.comments[0], "gt-open: still red") {
+				t.Errorf("comments = %v, want one still-red comment on gt-open", bd.comments)
+			}
+			upd := bd.updated["gt-open"]
+			if slices.Contains(upd.AddLabels, specdispatch.SweepUntracedLabel) || slices.Contains(upd.SetLabels, specdispatch.SweepUntracedLabel) {
+				t.Errorf("second red update adds sweep-untraced: %+v", upd)
+			}
+		})
+	}
+}
+
 // A sweep bead is found by its unit label whatever its title says, so a
 // rewritten title is not filed again; a bead filed before the label is still
 // found by its title, and another tier's labeled bead is not taken.

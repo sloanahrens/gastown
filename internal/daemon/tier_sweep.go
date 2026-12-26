@@ -33,6 +33,7 @@ import (
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/polecatimage"
 	"github.com/steveyegge/gastown/internal/promote"
+	"github.com/steveyegge/gastown/internal/specdispatch"
 	"github.com/steveyegge/gastown/internal/sweeprunner"
 	"github.com/steveyegge/gastown/internal/tiersweep"
 	"github.com/steveyegge/gastown/internal/util"
@@ -4808,9 +4809,13 @@ func tierSweepFileRed(d *Daemon, bd tierSweepBeadStore, rig, tier, name, sha str
 		return
 	}
 	description, acceptance := tierSweepBeadShape(tier, name, sha, ts, d.tierSweepTemplate())
+	labels := []string{tierSweepRedLabel, tierSweepUnitLabel(rig, tier, name)}
+	if tierSweepNeedsTrace(tierSweepReadUnitRed(ts, tier, name)) {
+		labels = append(labels, specdispatch.SweepUntracedLabel)
+	}
 	if _, err := bd.Create(beads.CreateOptions{
 		Title:       tierSweepBeadPrefix(rig, tier) + name,
-		Labels:      []string{tierSweepRedLabel, tierSweepUnitLabel(rig, tier, name)},
+		Labels:      labels,
 		Priority:    1,
 		Description: description,
 		Acceptance:  acceptance,
