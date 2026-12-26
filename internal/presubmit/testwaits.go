@@ -48,17 +48,13 @@ func ReadDiff(run Runner, base string) ([]byte, error) {
 
 // JudgeTestWaits reports the lines base...HEAD adds to _test.go files that wait with no bound: a channel receive,
 // a call to a method named Wait on any receiver, a `for` loop with no condition, or a `for range x` loop that names
-// no key or value other than an integer literal or counted field, each outside a bounding select (selectBounds); a line
+// no key or value and is not bounded (addBoundedRanges), each outside a bounding select (selectBounds); a line
 // already on the base is not judged (gt-4ndz7z, gt-whjd81). In a file that imports testing/synctest as synctest,
 // synctest.Wait is the bubble barrier and is not a wait (gt-10cacr), and a Wait on any receiver inside the func
 // literal of a synctest.Test call, at any nesting depth, is bounded too: a wait that never returns there is a deadlock
 // in the bubble, which panics. The bubble exemption covers Wait calls only; a channel receive or a loop inside the
-// literal is judged exactly as outside it. A variable-less `for range x` that the file shows is bounded is not a finding:
-// an integer literal (gt-20kl5n), a slice, array or map composite literal, an identifier declared from one, from
-// make of a slice or map, with a written slice, array or map type (a parameter included) or from an integer
-// literal, or `x.f` whose table element struct, written there or declared in the same function, has f as a slice,
-// array, map or built-in integer via the parser's identifier links (gt-uq8wrt, gt-ce4kjw). A named type, channel or
-// func type, call result, unresolved receiver, channel field or outside struct is not.
+// literal is judged exactly as outside it. A variable-less `for range x` that the file shows is bounded is not a finding;
+// addBoundedRanges lists the bounded forms (gt-20kl5n, gt-uq8wrt, gt-ce4kjw). Anything else is judged, a map included.
 func JudgeTestWaits(diff io.Reader, read FileReader) (TestWaitResult, error) {
 	var res TestWaitResult
 	added, err := addedLines(diff)
@@ -194,13 +190,13 @@ func isSynctestTest(call *ast.CallExpr) bool {
 }
 
 // waitNodeLine reports the line of n when n waits with no bound: a channel receive, a call to a method named Wait,
-// a `for` loop with no condition, or a `for range x` loop that names no key or value and ranges over something the
-// file cannot show is bounded. The judge reads syntax alone, so it judges any method named Wait whatever its
+// a `for` loop with no condition, or a `for range x` loop that names no key or value and ranges over an x the file
+// does not show is bounded. The judge reads syntax alone, so it judges any method named Wait whatever its
 // receiver, since it cannot tell a sync.WaitGroup or exec.Cmd from a type with a Wait that never returns. A range
 // loop that binds the element is left alone: syntax cannot tell a channel, which ends only on close, from a table,
 // which ends on its own, and table loops are the common case. A variable-less range over a bounded x the file can
-// name (addBoundedRanges) runs a fixed count or ends with its entries, so it is left alone (gt-20kl5n, gt-uq8wrt,
-// gt-ce4kjw); a channel, a func and anything unresolved stay findings.
+// name (addBoundedRanges) runs a fixed count, so it is left alone (gt-20kl5n, gt-uq8wrt,
+// gt-ce4kjw); a map, a channel, a func and anything unresolved stay findings.
 // In a file that imports the package, synctest.Wait is the exception: that barrier returns once every goroutine in
 // the bubble is blocked, or panics on deadlock, so it is always bounded (gt-10cacr). A Wait on any receiver inside
 // the func literal of a synctest.Test call is bounded the same way: a wait that never returns there is a deadlock the
@@ -245,9 +241,13 @@ var builtinIntegers = []string{
 	"int", "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64", "uintptr", "byte", "rune",
 }
 
-// addBoundedRanges marks in out each variable-less `for range x` loop in decl whose x the file shows is bounded;
-// a named type, channel or func type, call result and unresolved name stay out. It reads the parser's identifier
-// links alone (ast.Ident.Obj, no type checking).
+// addBoundedRanges marks in out each variable-less `for range x` loop in decl whose x the file shows is bounded. The
+// bounded forms are: a slice or array composite literal; an identifier declared in the file by := or var from one, from
+// make of a slice type, or with a written slice or array type (a parameter included); an identifier declared from an
+// integer literal (gt-20kl5n); and x.f, where the table element's field f is written as a slice, array or built-in
+// integer (countedField, gt-uq8wrt, gt-ce4kjw). A map, a named type, a channel or func type, a call result and an
+// unresolved name stay out: a map range can produce the entries its body adds, so it may not end. It reads the parser's
+// identifier links alone (ast.Ident.Obj, no type checking).
 func addBoundedRanges(decl ast.Decl, out map[*ast.RangeStmt]bool) {
 	ast.Inspect(decl, func(n ast.Node) bool {
 		rs, ok := n.(*ast.RangeStmt)
@@ -268,18 +268,14 @@ func addBoundedRanges(decl ast.Decl, out map[*ast.RangeStmt]bool) {
 	})
 }
 
-// boundedType reports whether t is written as a slice, array or map type, not a named, channel or func type.
+// boundedType reports whether t is written as a slice or array type. A map, a named, channel or func type is not.
 func boundedType(t ast.Expr) bool {
-	switch t.(type) {
-	case *ast.ArrayType, *ast.MapType:
-		return true
-	}
-	return false
+	_, ok := t.(*ast.ArrayType)
+	return ok
 }
 
-// boundedIdent reports whether id is declared in the file as bounded: from a slice, array or map composite literal
-// or make of a slice or map, with a written slice, array or map type (a parameter included), or from an integer
-// literal.
+// boundedIdent reports whether id is declared in the file with a bounded value or written type (valueBounded,
+// boundedType). addBoundedRanges lists the forms.
 func boundedIdent(id *ast.Ident) bool {
 	if id.Obj == nil {
 		return false
@@ -312,8 +308,7 @@ func boundedIdent(id *ast.Ident) bool {
 	return false
 }
 
-// valueBounded reports whether x is a slice, array or map composite literal, make of a slice or map type, or an
-// integer literal.
+// valueBounded reports whether x is a slice or array composite literal, make of a slice type, or an integer literal.
 func valueBounded(x ast.Expr) bool {
 	switch x := x.(type) {
 	case *ast.CompositeLit:
@@ -326,7 +321,7 @@ func valueBounded(x ast.Expr) bool {
 }
 
 // countedField reports whether id in `for _, id := range table` ranges a composite literal in decl whose slice,
-// array or map element struct declares f as a slice, array, map or built-in integer.
+// array or map element struct declares f as a slice, array or built-in integer.
 func countedField(id *ast.Ident, f string, decl ast.Decl) bool {
 	if id.Obj == nil {
 		return false
@@ -370,7 +365,7 @@ func countedField(id *ast.Ident, f string, decl ast.Decl) bool {
 }
 
 // tableDeclaresBounded reports whether lit is a slice, array or map composite literal whose element struct, written
-// there or a type name declared in decl, declares f as a slice, array, map or built-in integer.
+// there or a type name declared in decl, declares f as a slice, array or built-in integer.
 func tableDeclaresBounded(lit *ast.CompositeLit, decl ast.Decl, f string) bool {
 	var elem ast.Expr
 	switch t := lit.Type.(type) {
