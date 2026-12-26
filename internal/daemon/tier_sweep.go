@@ -4648,18 +4648,16 @@ func tierSweepFailedNames(group string) []string {
 // and the caller records a tier with no verdict as RED, unless the stage was cut
 // off before reaching it (tierSweepStageProgress).
 //
-// The integration and race stage is read the same way, with two exceptions.
+// The integration and race stage is read the same way, with one exception.
 // The RED exit (tierSweepRedExit) beside a RED line stands: the command exits 1
 // when any tier it ran was RED, so that RED is what the exit reports and the
-// GREEN line beside it is the other tier's verdict (gt-xyigz). And the rig's
-// script exits 2 at a tier it does not offer, after the tiers before it have
-// printed their verdicts, and those verdicts stand (gt-qgrdy). Any other exit
+// GREEN line beside it is the other tier's verdict (gt-xyigz). Any other exit
 // withholds GREEN, and so does an unknown-tier line under exit 0
 // (tierSweepExitStands).
 func tierSweepStageReported(st tierSweepStage, res tierSweepStageResult) map[string]tierSweepTierResult {
 	if st.runner == "" {
 		reported := parseTierSweepSummaries(res.output)
-		if !tierSweepExitStands(st, res, reported) {
+		if !tierSweepExitStands(res, reported) {
 			withholdTierSweepGreen(reported)
 		}
 		return reported
@@ -4684,19 +4682,15 @@ func tierSweepStageReported(st tierSweepStage, res tierSweepStageResult) map[str
 const tierSweepRedExit = 1
 
 // tierSweepExitStands reports whether a non-shell stage's exit leaves its GREEN
-// verdicts standing. A declined stage stands (tierSweepDeclined), and so does
-// the RED exit when the output accounts for it with a RED line: the stage is one
-// command for two tiers, so tierSweepRedExit over a RED integration says nothing
-// about the race tier that reported GREEN beside it (gt-xyigz). Only that status
-// counts as the RED exit; 2 and a signal's -1 withhold GREEN whatever the output
-// printed. With no RED line to account for it, only exit 0 stands, and only when
-// the output names no unknown tier: the script declines by exiting 2, so a
-// script that prints the decline line and exits 0 is not the decline shape, and
-// its GREEN verdicts are withheld.
-func tierSweepExitStands(st tierSweepStage, res tierSweepStageResult, reported map[string]tierSweepTierResult) bool {
-	if len(tierSweepDeclined(st, res)) > 0 {
-		return true
-	}
+// verdicts standing. The RED exit stands when the output accounts for it with a
+// RED line: the stage is one command for two tiers, so tierSweepRedExit over a
+// RED integration says nothing about the race tier that reported GREEN beside it
+// (gt-xyigz). Only that status counts as the RED exit; 2 and a signal's -1
+// withhold GREEN whatever the output printed, a script's declined tier included
+// (gt-hu2axj). With no RED line to account for it, only exit 0 stands, and only
+// when the output names no unknown tier: a stage that names a tier it does not
+// offer cannot leave its GREEN verdicts standing.
+func tierSweepExitStands(res tierSweepStageResult, reported map[string]tierSweepTierResult) bool {
 	if res.exitCode == tierSweepRedExit && tierSweepAnyRed(reported) {
 		return true
 	}
