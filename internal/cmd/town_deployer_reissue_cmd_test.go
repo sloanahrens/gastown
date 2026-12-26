@@ -52,6 +52,8 @@ func (f *reissueCmdFake) env(identity, stamp string, out io.Writer) townDeployer
 			}
 			return f.dir, nil
 		},
+		geteuid:  func() int { return 501 },
+		password: func() (func(), error) { return func() {}, nil },
 		run: func(_ context.Context, _ reissueEnv, _ deployerreissue.Fetcher, _ func(string) ([]byte, error), dir string, ids []deployercred.Identity, stamp string) ([]identityResult, error) {
 			f.calls = append(f.calls, "run:"+dir)
 			f.ids, f.stamp = ids, stamp
@@ -141,7 +143,7 @@ func TestTownDeployerReissueCmdPodRefusesFirst(t *testing.T) {
 	}
 }
 
-// TestTownDeployerReissueCmdSeamErrors: a failing build, directory, directory removal or output write is returned with its cause.
+// TestTownDeployerReissueCmdSeamErrors: a missing password step, a failing password step, a root or missing effective uid, a failing build, directory, directory removal or output write is returned with its cause, and every refusal makes no directory and calls no seam.
 func TestTownDeployerReissueCmdSeamErrors(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -151,6 +153,20 @@ func TestTownDeployerReissueCmdSeamErrors(t *testing.T) {
 		dirGone bool
 		noBuild bool
 	}{
+		{"nil password step", func(e *townDeployerReissueEnv, _ *reissueCmdFake) {
+			e.password = nil
+		}, "has no password step", false, true},
+		{"password step error", func(e *townDeployerReissueEnv, _ *reissueCmdFake) {
+			e.password = func() (func(), error) { return nil, errors.New("password fake: failed") }
+		}, "password fake: failed", false, true},
+		{"root effective uid", func(e *townDeployerReissueEnv, f *reissueCmdFake) {
+			e.geteuid = func() int { return 0 }
+			e.password = func() (func(), error) { f.calls = append(f.calls, "password"); return func() {}, nil }
+		}, "refuses to run as root", false, true},
+		{"nil effective uid lookup", func(e *townDeployerReissueEnv, f *reissueCmdFake) {
+			e.geteuid = nil
+			e.password = func() (func(), error) { f.calls = append(f.calls, "password"); return func() {}, nil }
+		}, "has no effective uid lookup", false, true},
 		{"build", func(e *townDeployerReissueEnv, _ *reissueCmdFake) {
 			e.build = func(string) (reissueEnv, deployerreissue.Fetcher, func(string) ([]byte, error), error) {
 				return reissueEnv{}, nil, nil, errors.New("build failed")
@@ -184,7 +200,7 @@ func TestTownDeployerReissueCmdSeamErrors(t *testing.T) {
 	}
 }
 
-// TestTownDeployerReissueCmdPasswordOnce: with a password step, the password is asked before any seam, the run's Confirm approves with the summary printed, and the password is released after the directory is removed, on a passing and a failing run; a refused password stops the run before any directory or cluster call.
+// TestTownDeployerReissueCmdPasswordOnce: the password is asked before any seam, the run's Confirm approves with the summary printed, and the password is released after the directory is removed, on a passing and a failing run; a refused password stops the run before any directory or cluster call.
 func TestTownDeployerReissueCmdPasswordOnce(t *testing.T) {
 	t.Parallel()
 	for _, runErr := range []error{nil, errors.New("run fake: failed")} {
@@ -223,24 +239,6 @@ func TestTownDeployerReissueCmdPasswordOnce(t *testing.T) {
 	}
 	if err := runTownDeployerReissueIn(t.Context(), in); !errors.Is(err, deployerreissue.ErrPasswordNotEntered) || !slices.Equal(f.calls, []string{"password"}) {
 		t.Errorf("runTownDeployerReissueIn = %v, calls %v; want ErrPasswordNotEntered and only the password call", err, f.calls)
-	}
-}
-
-// TestTownDeployerReissueCmdNoPasswordKeepsConfirm: without a password step the run gets the Confirm build made, unchanged.
-func TestTownDeployerReissueCmdNoPasswordKeepsConfirm(t *testing.T) {
-	t.Parallel()
-	f := &reissueCmdFake{t: t}
-	in := f.env("ops", "1218", io.Discard)
-	var asked []string
-	in.build = func(string) (reissueEnv, deployerreissue.Fetcher, func(string) ([]byte, error), error) {
-		return reissueEnv{Confirm: func(s string) (bool, error) { asked = append(asked, s); return false, nil }}, nil, nil, nil
-	}
-	in.run = func(_ context.Context, env reissueEnv, _ deployerreissue.Fetcher, _ func(string) ([]byte, error), _ string, _ []deployercred.Identity, _ string) ([]identityResult, error) {
-		_, _ = env.Confirm("reissue ops")
-		return f.results, nil
-	}
-	if err := runTownDeployerReissueIn(t.Context(), in); err != nil || !slices.Equal(asked, []string{"reissue ops"}) {
-		t.Errorf("runTownDeployerReissueIn = %v, build's Confirm asked %v; want nil and the build's Confirm asked for reissue ops", err, asked)
 	}
 }
 
