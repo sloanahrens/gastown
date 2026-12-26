@@ -818,6 +818,9 @@ func BackupEventsPageSizes(database, afterCreatedAt, afterID string, limit int) 
 // eventsPage builds one keyset page of database's events table with columns as
 // its select list. Every checked input is checked here, so each page constructor
 // refuses the same inputs.
+//
+// The created_at >= bound is redundant in logic with the keyset, but a bare OR
+// cannot seek an index; the bound lets the engine scan idx_events_created_at.
 func eventsPage(database, columns, afterCreatedAt, afterID string, limit int) Query {
 	if err := ident(database); err != nil {
 		return Query{err: err}
@@ -835,7 +838,7 @@ func eventsPage(database, columns, afterCreatedAt, afterID string, limit int) Qu
 			return Query{err: fmt.Errorf("beadsql: invalid events page id %q", afterID)}
 		}
 		ts := quote(afterCreatedAt)
-		text += " WHERE (created_at > " + ts + " OR (created_at = " + ts + " AND id > " + quote(afterID) + "))"
+		text += " WHERE created_at >= " + ts + " AND (created_at > " + ts + " OR (created_at = " + ts + " AND id > " + quote(afterID) + "))"
 	case afterID != "":
 		return Query{err: fmt.Errorf("beadsql: events page id %q has no created_at bound", afterID)}
 	}

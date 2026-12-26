@@ -717,9 +717,10 @@ func TestBackupEventsPageKeysetText(t *testing.T) {
 	t.Parallel()
 	const ts = "2026-11-24 21:37:45"
 	const id = "0f8fad5b-d9cb-469f-a165-70867728950e"
-	const afterRow = "SELECT * FROM `gt`.events WHERE (created_at > '" + ts + "' OR (created_at = '" + ts + "' AND id > '" + id + "')) ORDER BY created_at, id LIMIT 500"
-	const sizesAfterRow = "SELECT id, created_at, COALESCE(LENGTH(old_value),0) + COALESCE(LENGTH(new_value),0) + COALESCE(LENGTH(comment),0) AS value_bytes FROM `gt`.events WHERE (created_at > '" + ts + "' OR (created_at = '" + ts + "' AND id > '" + id + "')) ORDER BY created_at, id LIMIT 500"
-	const cutAfterRow = "SELECT " + cutSelectList + " FROM `gt`.events WHERE (created_at > '" + ts + "' OR (created_at = '" + ts + "' AND id > '" + id + "')) ORDER BY created_at, id LIMIT 500"
+	const keyset = "created_at >= '" + ts + "' AND (created_at > '" + ts + "' OR (created_at = '" + ts + "' AND id > '" + id + "'))"
+	const afterRow = "SELECT * FROM `gt`.events WHERE " + keyset + " ORDER BY created_at, id LIMIT 500"
+	const sizesAfterRow = "SELECT id, created_at, COALESCE(LENGTH(old_value),0) + COALESCE(LENGTH(new_value),0) + COALESCE(LENGTH(comment),0) AS value_bytes FROM `gt`.events WHERE " + keyset + " ORDER BY created_at, id LIMIT 500"
+	const cutAfterRow = "SELECT " + cutSelectList + " FROM `gt`.events WHERE " + keyset + " ORDER BY created_at, id LIMIT 500"
 	for _, tc := range []struct {
 		name, after, afterID string
 		limit                int
