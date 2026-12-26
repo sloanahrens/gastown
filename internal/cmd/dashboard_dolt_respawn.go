@@ -87,9 +87,10 @@ func readDoltRespawnSection(ctx context.Context, counts func(townRoot string) ([
 	}
 	section := doltRespawnSection(got)
 	section.Rows = append(section.Rows, unreadable...)
-	section.Note += "; closed beads are dropped in every store"
 	if len(unreadable) > 0 {
-		section.Note += "; an unreadable store drops nothing and is named below"
+		section.Note += "; closed beads are dropped in the stores that could be read, and an unreadable store is named below"
+	} else {
+		section.Note += "; closed beads are dropped in every store"
 	}
 	return section, nil
 }
