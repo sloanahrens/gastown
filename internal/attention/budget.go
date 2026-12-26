@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/tiersweep"
 )
@@ -52,4 +53,18 @@ func TierBudgetItem(r tiersweep.BudgetRecord) (Item, bool) {
 		Severity: SeverityLow,
 		Summary:  "unit tier time budget: " + strings.Join(parts, "; "),
 	}, true
+}
+
+const tierBudgetStaleAfter = 72 * time.Hour
+
+// TierBudgetStaleItem returns an item when the daily unit tier time-budget check has no finished record within tierBudgetStaleAfter of now or has none at all, and none when the log was unreadable (hq-jk295).
+func TierBudgetStaleItem(r tiersweep.BudgetRecord, now time.Time) (Item, bool) {
+	if r.Unreadable != "" || (!r.At.IsZero() && now.Sub(r.At) <= tierBudgetStaleAfter) {
+		return Item{}, false
+	}
+	summary := "unit tier time budget: no check has finished yet"
+	if !r.At.IsZero() {
+		summary = "unit tier time budget: no check has finished since " + r.At.Format(time.RFC3339)
+	}
+	return Item{Key: "tier-budget:stale", Kind: KindTierBudgetOver, Severity: SeverityLow, Summary: summary}, true
 }

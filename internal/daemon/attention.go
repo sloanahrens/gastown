@@ -3043,20 +3043,24 @@ func (s *attentionSources) collectTierSweepStuck(context.Context) ([]attention.I
 	}}, nil
 }
 
-// collectTierBudget raises the daily unit tier time-budget verdict from
-// gastown's budget record beside the sweep record (hq-jk295). A missing record
-// is the empty record and raises nothing; a read error is the collector's.
+// collectTierBudget raises the daily unit tier time-budget verdict and, while
+// the tier_sweep patrol runs, the stale item from gastown's budget record beside the sweep record (hq-jk295); a read error is the collector's.
 func (s *attentionSources) collectTierBudget(context.Context) ([]attention.Item, error) {
 	path := filepath.Join(filepath.Dir(tierSweepStatePath(s.d.config.TownRoot, "gastown")), "gastown-budget.json")
 	rec, err := tiersweep.ReadBudgetRecord(path)
 	if err != nil {
 		return nil, err
 	}
-	item, ok := attention.TierBudgetItem(rec)
-	if !ok {
-		return nil, nil
+	var items []attention.Item
+	if item, ok := attention.TierBudgetItem(rec); ok {
+		items = append(items, item)
 	}
-	return []attention.Item{item}, nil
+	if s.d.isPatrolActive("tier_sweep") {
+		if item, ok := attention.TierBudgetStaleItem(rec, s.now); ok {
+			items = append(items, item)
+		}
+	}
+	return items, nil
 }
 
 // collectTierSweepGuardUnreadable raises one item per rig whose tier-sweep
