@@ -950,3 +950,71 @@ func TestDoltVersionCheckListingTagsAreRead(t *testing.T) {
 		t.Errorf("observed = %+v, want one item naming 2.7.2 from the second page", got)
 	}
 }
+
+// TestDoltServerPinItem drives the pin comparison through run: a differing
+// running version holds one dolt-server-pin item, equal and absent cases none.
+func TestDoltServerPinItem(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, pinned, image string
+		host, unreadable    bool
+		regStatus, want     int
+	}{
+		{"differs", "2.7.2", "dolthub/dolt-sql-server:2.7.5", false, false, 0, 1},
+		{"differs, registry fails", "2.7.2", "dolthub/dolt-sql-server:2.7.5", false, false, http.StatusBadGateway, 1},
+		{"equal", "2.7.2", "dolthub/dolt-sql-server:2.7.2", false, false, 0, 0},
+		{"equal with v prefix", "2.7.2", "dolthub/dolt-sql-server:v2.7.2", false, false, 0, 0},
+		{"equal with suffix", "2.7.2", "dolthub/dolt-sql-server:2.7.2-slim", false, false, 0, 0},
+		{"empty pin", "", "dolthub/dolt-sql-server:2.7.5", false, false, 0, 0},
+		{"unparseable pin", "2.7", "dolthub/dolt-sql-server:2.7.5", false, false, 0, 1},
+		{"host-process dolt", "2.7.2", "dolthub/dolt-sql-server:2.7.5", true, false, 0, 0},
+		{"unreadable running version", "2.7.2", "dolthub/dolt-sql-server:2.7.5", false, true, 0, 0},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			reg := newDoltFakeRegistry(func(int) (int, string) { return doltTagPage(true, "2.7.5") })
+			check, docker := newDoltImageCheckFor("dolthub/dolt-sql-server:2.7.5", reg)
+			check.pinned = tc.pinned
+			server := &doltFakeServer{version: "2.7.5"}
+			check.serverVersion = server.read
+			var logs doltLogs
+			clock := clockwork.NewFakeClockAt(doltCheckStart)
+			check.run(context.Background(), "/town", clock.Now(), logs.logf)
+			docker.image = tc.image
+			if tc.host {
+				check.container = func(string) (string, error) { return "", nil }
+			}
+			if tc.unreadable {
+				docker.err = errors.New("exit status 1")
+				server.err = errors.New("exit status 1")
+			}
+			if tc.regStatus != 0 {
+				reg.answer = func(int) (int, string) { return tc.regStatus, "" }
+			}
+			clock.Advance(time.Hour)
+			check.run(context.Background(), "/town", clock.Now(), logs.logf)
+			var pins []attention.Item
+			for _, it := range check.observed() {
+				if it.Key == doltServerPinKey {
+					pins = append(pins, it)
+				}
+			}
+			if len(pins) != tc.want {
+				t.Fatalf("observed = %d %s items, want %d: %+v", len(pins), doltServerPinKey, tc.want, check.observed())
+			}
+			if tc.want == 0 {
+				return
+			}
+			pin := pins[0]
+			if pin.Kind != attention.KindDoltImageBehind || pin.Severity != attention.SeverityLow {
+				t.Errorf("pin item kind/severity = %s/%s, want %s/%s", pin.Kind, pin.Severity, attention.KindDoltImageBehind, attention.SeverityLow)
+			}
+			for _, want := range []string{tc.pinned, "2.7.5", "TownDoltServerVersion", "image pins"} {
+				if !strings.Contains(pin.Summary, want) {
+					t.Errorf("summary %q does not name %q", pin.Summary, want)
+				}
+			}
+		})
+	}
+}
