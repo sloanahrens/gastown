@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 
@@ -12,7 +13,7 @@ import (
 )
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, func(args []string) ([]byte, error) {
+	os.Exit(run(os.Args[1:], os.Stdout, os.DirFS("."), func(args []string) ([]byte, error) {
 		cmd := exec.Command("git", args...)
 		cmd.Stderr = os.Stderr
 		return cmd.Output()
@@ -23,12 +24,12 @@ func main() {
 	}))
 }
 
-// run is main without the process: 0 when no hook test is needed or all pass, 1 when the branch cannot be read or a test fails, 2 on bad flags.
-func run(args []string, w io.Writer, git presubmit.Runner, goRun func([]string, io.Writer) error) int {
-	fs := flag.NewFlagSet("hooktests", flag.ContinueOnError)
-	fs.SetOutput(w)
-	base := fs.String("base", "origin/main", "ref the branch is compared against")
-	if err := fs.Parse(args); err != nil {
+// run is main without the process: 0 when no hook test is needed or all pass, 1 when the branch cannot be read, a hook rule matches no test or a test fails, 2 on bad flags.
+func run(args []string, w io.Writer, repo fs.FS, git presubmit.Runner, goRun func([]string, io.Writer) error) int {
+	flags := flag.NewFlagSet("hooktests", flag.ContinueOnError)
+	flags.SetOutput(w)
+	base := flags.String("base", "origin/main", "ref the branch is compared against")
+	if err := flags.Parse(args); err != nil {
 		return 2
 	}
 	if *base == "" {
@@ -42,6 +43,11 @@ func run(args []string, w io.Writer, git presubmit.Runner, goRun func([]string, 
 	}
 	if len(lists) == 0 {
 		fmt.Fprintln(w, "hooktests: nothing under .githooks/ changed; no hook test to run")
+		return 0
+	}
+	if err := presubmit.CheckHookTests(repo); err != nil {
+		fmt.Fprintf(w, "hooktests: %v\n", err)
+		return 1
 	}
 	for _, a := range lists {
 		if err := goRun(a, w); err != nil {
