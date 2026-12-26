@@ -502,6 +502,29 @@ func TestGuardSelectsATierSweepChangeRunsTheSweeprunnerShapeGuard(t *testing.T) 
 	}
 }
 
+// TestGuardSelectsPolecatImageStandardDirOnDockerfile: a changed or deleted
+// deploy/polecat/Dockerfile selects TestPolecatImageStandardDir (gt-1pcein).
+func TestGuardSelectsPolecatImageStandardDirOnDockerfile(t *testing.T) {
+	t.Parallel()
+	hasGo := func(string) bool { return true }
+	for diff, want := range map[string]bool{
+		"M\x00deploy/polecat/Dockerfile\x00":  true,
+		"D\x00deploy/polecat/Dockerfile\x00":  true,
+		"M\x00deploy/polecat/go-floor.sh\x00": false,
+	} {
+		t.Run(diff, func(t *testing.T) {
+			t.Parallel()
+			sel, err := GuardSelects(diff, hasGo)
+			if err != nil {
+				t.Fatalf("GuardSelects(%q): %v", diff, err)
+			}
+			if got := slices.Contains(selection(sel, "internal/session"), "TestPolecatImageStandardDir"); got != want {
+				t.Errorf("GuardSelects(%q) selects TestPolecatImageStandardDir = %v, want %v", diff, got, want)
+			}
+		})
+	}
+}
+
 // selection returns the tests sel runs for pkg.
 func selection(sel []GuardSelect, pkg string) []string {
 	for _, s := range sel {
