@@ -3,7 +3,10 @@ package daemon
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -11,6 +14,57 @@ import (
 
 	"github.com/jonboulle/clockwork"
 )
+
+func TestTrackerWaitNeeded(t *testing.T) {
+	t.Parallel()
+	const doltRoute = `{"prefix":"gt-","path":"gastown/mayor/rig"}`
+	const trackerRoute = `{"prefix":"tr-","path":"tracker/mayor/rig","backend":"tracker"}`
+	tests := []struct {
+		name       string
+		routes     string // routes.jsonl contents; empty writes no table
+		dirInPlace bool   // a directory where routes.jsonl belongs makes the table unreadable
+		want       bool
+		wantLogs   int
+	}{
+		{name: "tracker route", routes: doltRoute + "\n" + trackerRoute + "\n", want: true},
+		{name: "dolt routes only", routes: doltRoute + "\n" + `{"prefix":"bd-","path":"beads/mayor/rig","backend":"dolt"}` + "\n"},
+		{name: "no table"},
+		{name: "unreadable", dirInPlace: true, want: true, wantLogs: 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			beadsDir := filepath.Join(town, ".beads")
+			if err := os.MkdirAll(beadsDir, 0o755); err != nil {
+				t.Fatalf("mkdir %s: %v", beadsDir, err)
+			}
+			routesPath := filepath.Join(beadsDir, "routes.jsonl")
+			if tc.dirInPlace {
+				if err := os.Mkdir(routesPath, 0o755); err != nil {
+					t.Fatalf("mkdir %s: %v", routesPath, err)
+				}
+			} else if tc.routes != "" {
+				if err := os.WriteFile(routesPath, []byte(tc.routes), 0o644); err != nil {
+					t.Fatalf("write %s: %v", routesPath, err)
+				}
+			}
+			var logs []string
+			got := trackerWaitNeeded(town, func(format string, args ...any) {
+				logs = append(logs, fmt.Sprintf(format, args...))
+			})
+			if got != tc.want {
+				t.Errorf("trackerWaitNeeded() = %v, want %v", got, tc.want)
+			}
+			if len(logs) != tc.wantLogs {
+				t.Fatalf("logged %d lines %q, want %d", len(logs), logs, tc.wantLogs)
+			}
+			if tc.wantLogs > 0 && !strings.Contains(logs[0], "routes.jsonl") {
+				t.Errorf("log line %q does not name routes.jsonl", logs[0])
+			}
+		})
+	}
+}
 
 func TestWaitForTracker(t *testing.T) {
 	t.Parallel()

@@ -9,11 +9,30 @@ import (
 	"time"
 
 	"github.com/jonboulle/clockwork"
+	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/tracker/client"
 )
 
 // errTrackerWaitStopped is the cause of a tracker wait whose pause ended; that wait never returns nil.
 var errTrackerWaitStopped = errors.New("tracker wait stopped")
+
+// trackerWaitNeeded reports whether any route in the town's route table names
+// the tracker backend, so the daemon start waits for it. A table that cannot
+// be read logs its error once and returns true: an unreadable table never
+// reads as no tracker.
+func trackerWaitNeeded(townRoot string, logf func(string, ...any)) bool {
+	routes, err := beads.LoadRoutes(beads.GetTownBeadsPath(townRoot))
+	if err != nil {
+		logf("daemon: reading the town route table to decide whether to wait for the tracker: %v", err)
+		return true
+	}
+	for _, r := range routes {
+		if r.BackendName() == beads.BackendTracker {
+			return true
+		}
+	}
+	return false
+}
 
 // waitForTracker calls ready until it returns nil, pausing interval between failed
 // probes. Once bound has passed on clk, it returns the last probe error wrapped.
