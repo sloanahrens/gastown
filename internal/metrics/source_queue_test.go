@@ -2,10 +2,12 @@ package metrics
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"math"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -471,6 +473,57 @@ func TestSourceQueueMalformedRigRegistryIsAnError(t *testing.T) {
 	}
 	if len(fake.calls) != 0 {
 		t.Errorf("bd was run %d times with no readable rigs; want none", len(fake.calls))
+	}
+}
+
+func TestQueueRigsFrom(t *testing.T) {
+	t.Parallel()
+	rigsPath := filepath.Join(queueTestTown, "mayor", "rigs.json")
+	townPath := filepath.Join(queueTestTown, "mayor", "town.json")
+	rigsJSON := `{"version":1,"rigs":{"alpha":{},"beta":{}}}`
+	townJSON := `{"type":"town","version":1,"registry":{"version":1,"rigs":{"alpha":{},"beta":{}}}}`
+	read := func(files map[string]string, errs map[string]error) func(string) ([]byte, error) {
+		return func(path string) ([]byte, error) {
+			if err, ok := errs[path]; ok {
+				return nil, err
+			}
+			if data, ok := files[path]; ok {
+				return []byte(data), nil
+			}
+			return nil, fs.ErrNotExist
+		}
+	}
+	tests := []struct {
+		name         string
+		files        map[string]string
+		errs         map[string]error
+		want         []queueRig
+		wantNotExist bool
+		wantFile     string
+	}{
+		{name: "from the rigs file", files: map[string]string{rigsPath: rigsJSON}, want: queueTestRigList("alpha", "beta")},
+		{name: "from the town registry", files: map[string]string{townPath: townJSON}, want: queueTestRigList("alpha", "beta")},
+		{name: "both files absent", wantNotExist: true, wantFile: rigsPath},
+		{name: "rigs file unreadable and town absent", errs: map[string]error{rigsPath: errors.New("permission denied")}, wantFile: rigsPath},
+		{name: "rigs file absent and town unreadable", errs: map[string]error{townPath: errors.New("permission denied")}, wantFile: townPath},
+		{name: "malformed rigs file", files: map[string]string{rigsPath: `{"rigs":`}, wantFile: rigsPath},
+		{name: "malformed town file", files: map[string]string{townPath: `{"registry":`}, wantFile: townPath},
+		{name: "town file without a registry", files: map[string]string{townPath: `{"type":"town"}`}, wantFile: townPath},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := queueRigsFrom(read(tc.files, tc.errs), queueTestTown)
+			if tc.want != nil {
+				if err != nil || !slices.Equal(got, tc.want) {
+					t.Fatalf("queueRigsFrom = %v, %v; want %v", got, err, tc.want)
+				}
+				return
+			}
+			if err == nil || errors.Is(err, fs.ErrNotExist) != tc.wantNotExist || !strings.Contains(err.Error(), tc.wantFile) {
+				t.Fatalf("queueRigsFrom err = %v; want fs.ErrNotExist=%v and naming %s", err, tc.wantNotExist, tc.wantFile)
+			}
+		})
 	}
 }
 
