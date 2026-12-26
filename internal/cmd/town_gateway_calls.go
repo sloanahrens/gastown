@@ -22,6 +22,19 @@ type gatewayCallsReader interface {
 // gatewayCallsMatchLimit is the gateway's cap on a newest-calls read.
 const gatewayCallsMatchLimit = 5000
 
+// gatewayCallsAnswer passes a newest-calls read through and records how many
+// entries its answer held, so the caller can tell a full window from a short one.
+type gatewayCallsAnswer struct {
+	reader  gatewayCallsReader
+	entries int
+}
+
+func (a *gatewayCallsAnswer) NewestCalls(ctx context.Context, since time.Time, limit int) (bdgateway.CallsPage, error) {
+	page, err := a.reader.NewestCalls(ctx, since, limit)
+	a.entries = len(page.Entries)
+	return page, err
+}
+
 // collectGatewayCalls returns the last tail calls stamped after since that match,
 // one JSON line each, oldest first, from one read: tail calls, or
 // gatewayCallsMatchLimit when match is set, filtered and cut to the last tail.
@@ -86,7 +99,7 @@ so older calls are not shown.`,
 	Args:         cobra.NoArgs,
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, _ []string) error {
-		return runTownGatewayCalls(cmd.OutOrStdout(), gatewayPusherFromEnv(os.Getenv, nil, "", "", ""), time.Now,
+		return runTownGatewayCalls(cmd.OutOrStdout(), cmd.ErrOrStderr(), gatewayPusherFromEnv(os.Getenv, nil, "", "", ""), time.Now,
 			gatewayCallsSince, gatewayCallsTail, gatewayCallsMatch)
 	},
 }
@@ -99,9 +112,11 @@ func init() {
 }
 
 // runTownGatewayCalls writes the calls stamped within since of now that match, at
-// most tail, to out, one JSON line each. A bad flag is refused before any read;
-// a read error exits 1 before anything is written.
-func runTownGatewayCalls(out io.Writer, reader gatewayCallsReader, now func() time.Time, since time.Duration, tail int, match string) error {
+// most tail, to out, one JSON line each. When --match searched a full answer and
+// found fewer than tail matches, it writes a notice to errOut so a short result
+// is not read as the whole window. A bad flag is refused before any read; a read
+// error exits 1 before anything is written.
+func runTownGatewayCalls(out, errOut io.Writer, reader gatewayCallsReader, now func() time.Time, since time.Duration, tail int, match string) error {
 	if since <= 0 {
 		return &ExitCodeError{Code: 1, Err: fmt.Errorf("--since must be positive, got %s", since)}
 	}
@@ -116,13 +131,19 @@ func runTownGatewayCalls(out io.Writer, reader gatewayCallsReader, now func() ti
 			return &ExitCodeError{Code: 1, Err: fmt.Errorf("--match is not a Go regexp: %w", err)}
 		}
 	}
-	lines, err := collectGatewayCalls(reader, now().Add(-since), tail, re)
+	answer := &gatewayCallsAnswer{reader: reader}
+	lines, err := collectGatewayCalls(answer, now().Add(-since), tail, re)
 	if err != nil {
 		return &ExitCodeError{Code: 1, Err: err}
 	}
 	for _, line := range lines {
 		if _, err := fmt.Fprintln(out, line); err != nil {
 			return fmt.Errorf("writing the gateway calls: %w", err)
+		}
+	}
+	if re != nil && answer.entries >= gatewayCallsMatchLimit && len(lines) < tail {
+		if _, err := fmt.Fprintf(errOut, "gateway calls: only the newest %d calls of the window were searched\n", gatewayCallsMatchLimit); err != nil {
+			return fmt.Errorf("writing the gateway calls notice: %w", err)
 		}
 	}
 	return nil
