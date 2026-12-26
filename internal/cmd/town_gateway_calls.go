@@ -14,63 +14,44 @@ import (
 	"github.com/steveyegge/gastown/internal/bdgateway"
 )
 
+// gatewayCallsReader reads the gateway's newest calls; GatewayPusher implements it.
+type gatewayCallsReader interface {
+	NewestCalls(ctx context.Context, since time.Time, limit int) (bdgateway.CallsPage, error)
+}
+
+// gatewayCallsMatchLimit is the gateway's cap on a newest-calls read.
+const gatewayCallsMatchLimit = 5000
+
 // collectGatewayCalls returns the last tail calls stamped after since that match,
-// one JSON line each, oldest first. A nil match keeps every call; it is applied to
-// the line. Pages are read at tailGatewayLimit, each resuming at the newest stamp
-// seen.
-func collectGatewayCalls(reader tailGatewayReader, since time.Time, tail int, match *regexp.Regexp) ([]string, error) {
+// one JSON line each, oldest first, from one read: tail calls, or
+// gatewayCallsMatchLimit when match is set, filtered and cut to the last tail.
+func collectGatewayCalls(reader gatewayCallsReader, since time.Time, tail int, match *regexp.Regexp) ([]string, error) {
 	if tail <= 0 {
 		return nil, fmt.Errorf("gateway calls: tail must be positive, got %d", tail)
 	}
+	limit := tail
+	if match != nil {
+		limit = gatewayCallsMatchLimit
+	}
+	page, err := reader.NewestCalls(context.Background(), since, limit)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the gateway's calls: %w", err)
+	}
 	var lines []string
-	newest := since
-	// seen holds the calls read at newest's whole second, matching or not. The
-	// request carries whole seconds, so each page repeats that second and its
-	// repeats are dropped.
-	seen := map[string]bool{}
-	for {
-		page, err := reader.Calls(context.Background(), newest, tailGatewayLimit)
+	for _, e := range page.Entries {
+		at, err := time.Parse(time.RFC3339Nano, e.TS)
 		if err != nil {
-			return nil, fmt.Errorf("cannot read the gateway's calls: %w", err)
+			return nil, fmt.Errorf("gateway call has an unreadable time %q: %w", e.TS, err)
 		}
-		fresh := 0
-		for _, e := range page.Entries {
-			at, err := time.Parse(time.RFC3339Nano, e.TS)
-			if err != nil {
-				return nil, fmt.Errorf("gateway call has an unreadable time %q: %w", e.TS, err)
-			}
-			if !at.After(since) || at.Before(newest.Truncate(time.Second)) {
-				continue
-			}
-			line := gatewayCallLine(e)
-			if seen[line] {
-				continue
-			}
-			fresh++
-			if at.After(newest) {
-				if at.Unix() != newest.Unix() {
-					seen = map[string]bool{}
-				}
-				newest = at
-			}
-			if at.Unix() == newest.Unix() {
-				seen[line] = true
-			}
-			if match != nil && !match.MatchString(line) {
-				continue
-			}
+		line := gatewayCallLine(e)
+		if at.After(since) && (match == nil || match.MatchString(line)) {
 			lines = append(lines, line)
 			if len(lines) > tail {
 				lines = lines[len(lines)-tail:]
 			}
 		}
-		if len(page.Entries) < tailGatewayLimit {
-			return lines, nil
-		}
-		if fresh == 0 {
-			return nil, fmt.Errorf("gateway calls: a full page of %d added no new calls after %s", tailGatewayLimit, newest.Format(time.RFC3339Nano))
-		}
 	}
+	return lines, nil
 }
 
 // gatewayCallLine is the call as one JSON line, and the key a repeat is seen by.
@@ -96,7 +77,9 @@ var townGatewayCallsCmd = &cobra.Command{
 	Short: "Print the bd gateway's recent call log",
 	Long: `Print the bd gateway's recent call log, one JSON line per call, oldest first.
 --since sets how far back to look (default 15m), --tail how many of the newest
-calls to print (1 to 5000, default 200), --match keeps the lines a Go regexp matches.
+calls to print (1 to 5000, default 200).
+--match searches the newest 5000 calls of the window and keeps the lines a Go
+regexp matches.
 
 The gateway reads only the last 8 MiB of each live call log, never a rotated one,
 so older calls are not shown.`,
@@ -118,16 +101,20 @@ func init() {
 // runTownGatewayCalls writes the calls stamped within since of now that match, at
 // most tail, to out, one JSON line each. A bad flag is refused before any read;
 // a read error exits 1 before anything is written.
-func runTownGatewayCalls(out io.Writer, reader tailGatewayReader, now func() time.Time, since time.Duration, tail int, match string) error {
+func runTownGatewayCalls(out io.Writer, reader gatewayCallsReader, now func() time.Time, since time.Duration, tail int, match string) error {
 	if since <= 0 {
 		return &ExitCodeError{Code: 1, Err: fmt.Errorf("--since must be positive, got %s", since)}
 	}
 	if tail < 1 || tail > 5000 {
 		return &ExitCodeError{Code: 1, Err: fmt.Errorf("--tail must be between 1 and 5000, got %d", tail)}
 	}
-	re, err := regexp.Compile(match)
-	if err != nil {
-		return &ExitCodeError{Code: 1, Err: fmt.Errorf("--match is not a Go regexp: %w", err)}
+	var re *regexp.Regexp
+	if match != "" {
+		var err error
+		re, err = regexp.Compile(match)
+		if err != nil {
+			return &ExitCodeError{Code: 1, Err: fmt.Errorf("--match is not a Go regexp: %w", err)}
+		}
 	}
 	lines, err := collectGatewayCalls(reader, now().Add(-since), tail, re)
 	if err != nil {
