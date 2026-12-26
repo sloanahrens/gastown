@@ -2,10 +2,13 @@ package cmd
 
 import (
 	"fmt"
+	"io"
+	"os"
 	"path/filepath"
 
 	"github.com/spf13/cobra"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/callercwd"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/crew"
 	"github.com/steveyegge/gastown/internal/git"
@@ -130,18 +133,10 @@ func runCrewAdd(cmd *cobra.Command, args []string) error {
 
 	created, failed, lastWorker := run.addAll(baseRig, crewBranch, args)
 
-	// Summary
-	if len(created) > 0 {
-		fmt.Printf("%s Created %d crew workspace(s): %v\n",
-			style.Bold.Render("✓"), len(created), created)
-		if lastWorker != nil && len(created) == 1 {
-			fmt.Printf("\n%s\n", style.Dim.Render("Start working with: cd "+lastWorker.ClonePath))
-		}
-	}
-	if len(failed) > 0 {
-		fmt.Printf("%s Failed to create %d workspace(s): %v\n",
-			style.Warning.Render("!"), len(failed), failed)
-	}
+	// GT_CALLER_CWD is set when the Mac wrapper runs gt in the daemon pod
+	// (gt-52yuml); the workspace is then only in the pod.
+	_, wrapped := os.LookupEnv(callercwd.EnvCallerCwd)
+	printCrewAddSummary(os.Stdout, created, failed, lastWorker, wrapped)
 
 	// Return error if all failed
 	if len(created) == 0 && len(failed) > 0 {
@@ -149,4 +144,25 @@ func runCrewAdd(cmd *cobra.Command, args []string) error {
 	}
 
 	return nil
+}
+
+// printCrewAddSummary writes the result of a crew add pass. wrapped reports a
+// call through the Mac wrapper, whose workspace lives in the daemon pod: the
+// cd hint would name a path absent on the caller's machine, so the pod notice
+// replaces it (gt-52yuml).
+func printCrewAddSummary(out io.Writer, created, failed []string, lastWorker *crew.CrewWorker, wrapped bool) {
+	if len(created) > 0 {
+		fmt.Fprintf(out, "%s Created %d crew workspace(s): %v\n",
+			style.Bold.Render("✓"), len(created), created)
+		if wrapped {
+			fmt.Fprintf(out, "\n%s\n", style.Dim.Render(
+				"The workspace is in the daemon pod. A Mac clone is a plain git clone; see docs/daemon-container.md."))
+		} else if lastWorker != nil && len(created) == 1 {
+			fmt.Fprintf(out, "\n%s\n", style.Dim.Render("Start working with: cd "+lastWorker.ClonePath))
+		}
+	}
+	if len(failed) > 0 {
+		fmt.Fprintf(out, "%s Failed to create %d workspace(s): %v\n",
+			style.Warning.Render("!"), len(failed), failed)
+	}
 }
