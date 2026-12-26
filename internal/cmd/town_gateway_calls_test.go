@@ -6,6 +6,7 @@ import (
 	"errors"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -72,7 +73,9 @@ func gatewayTestLines(t *testing.T, log gatewayCallLog, from, to int) []string {
 func TestTownGatewayCallsKeepsLastMatchingSinceOldestFirst(t *testing.T) {
 	t.Parallel()
 	log := gatewayTestLog(at("2026-09-30T13:00:00Z"), 20, 150*time.Millisecond)
-	since := at("2026-09-30T13:00:01.100Z")
+	// since is exactly call 7's stamp: the "every call" row goes red if a call
+	// stamped at since is kept.
+	since := at("2026-09-30T13:00:01.050Z")
 	update := regexp.MustCompile(`"verb":"update"`)
 	for name, tc := range map[string]struct {
 		match *regexp.Regexp
@@ -116,29 +119,60 @@ func TestTownGatewayCallsPagesSharingBoundarySecond(t *testing.T) {
 	}
 }
 
+func TestTownGatewayCallsPagesWithTailBelowTotal(t *testing.T) {
+	t.Parallel()
+	start := at("2026-09-30T13:00:00Z")
+	log := gatewayTestLog(start, 503, 100*time.Millisecond)
+	// Page one ends at call 499 (13:00:49.9); page two repeats the boundary
+	// second's calls 490 to 499 before the three new ones.
+	reader := &fakeGatewayReader{answers: []gatewayAnswer{
+		{page: gatewayTestPage(log[:500])},
+		{page: gatewayTestPage(log[490:503])},
+	}}
+	since := start.Add(-time.Second)
+	got, err := collectGatewayCalls(reader, since, 2, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := gatewayTestLines(t, log, 501, 502); !slices.Equal(got, want) {
+		t.Errorf("lines = %q, want the last 2 calls oldest first", got)
+	}
+	if want := []time.Time{since, log[499].at}; !slices.Equal(reader.sinces, want) {
+		t.Errorf("sinces = %v, want page two since %v", reader.sinces, want)
+	}
+}
+
 func TestTownGatewayCallsRefusesWithNoLines(t *testing.T) {
 	t.Parallel()
 	start := at("2026-09-30T13:00:00Z")
 	full := gatewayTestPage(gatewayTestLog(start, tailGatewayLimit, 100*time.Millisecond))
 	boom := errors.New("gateway down")
+	// past ends the "nothing new" loop if the fresh==0 guard regresses, so the
+	// test fails at once instead of the fake repeating the full page forever.
+	past := errors.New("gateway read past the second")
 	for name, tc := range map[string]struct {
 		tail    int
 		answers []gatewayAnswer
-		wantErr error
+		wrap    error
+		want    string
+		reads   int
 	}{
-		"no tail":                {0, []gatewayAnswer{{page: full}}, nil},
-		"negative tail":          {-1, []gatewayAnswer{{page: full}}, nil},
-		"unreadable time":        {5, []gatewayAnswer{{page: bdgateway.CallsPage{Entries: []bdgateway.CallEntry{{TS: "yesterday"}}}}}, nil},
-		"first page error":       {5, []gatewayAnswer{{err: boom}}, boom},
-		"second page error":      {5, []gatewayAnswer{{page: full}, {err: boom}}, boom},
-		"full page, nothing new": {5, []gatewayAnswer{{page: full}}, nil},
+		"no tail":                {0, []gatewayAnswer{{page: full}}, nil, "tail must be positive, got 0", 0},
+		"negative tail":          {-1, []gatewayAnswer{{page: full}}, nil, "tail must be positive, got -1", 0},
+		"unreadable time":        {5, []gatewayAnswer{{page: bdgateway.CallsPage{Entries: []bdgateway.CallEntry{{TS: "yesterday"}}}}}, nil, `unreadable time "yesterday"`, 1},
+		"first page error":       {5, []gatewayAnswer{{err: boom}}, boom, "gateway down", 1},
+		"second page error":      {5, []gatewayAnswer{{page: full}, {err: boom}}, boom, "cannot read the gateway's calls: gateway down", 2},
+		"full page, nothing new": {5, []gatewayAnswer{{page: full}, {page: full}, {err: past}}, nil, "added no new calls", 2},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			reader := &fakeGatewayReader{answers: tc.answers}
 			got, err := collectGatewayCalls(reader, time.Time{}, tc.tail, nil)
-			if err == nil || (tc.wantErr != nil && !errors.Is(err, tc.wantErr)) {
-				t.Fatalf("err = %v, want a refusal", err)
+			if len(reader.sinces) != tc.reads {
+				t.Errorf("reads = %d, want %d", len(reader.sinces), tc.reads)
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) || (tc.wrap != nil && !errors.Is(err, tc.wrap)) {
+				t.Fatalf("err = %v, want error containing %q", err, tc.want)
 			}
 			if len(got) != 0 {
 				t.Errorf("lines = %q, want none", got)

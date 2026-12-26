@@ -35,7 +35,7 @@ func collectGatewayCalls(reader tailGatewayReader, since time.Time, tail int, ma
 			if err != nil {
 				return nil, fmt.Errorf("gateway call has an unreadable time %q: %w", e.TS, err)
 			}
-			if at.Before(since) || at.Before(newest.Truncate(time.Second)) {
+			if !at.After(since) || at.Before(newest.Truncate(time.Second)) {
 				continue
 			}
 			line := gatewayCallLine(e)
