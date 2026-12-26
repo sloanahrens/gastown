@@ -191,8 +191,10 @@ func TestTownClusterRenderBdGatewayMaxConcurrentReplay(t *testing.T) {
 				t.Fatalf("recording render: %v", err)
 			}
 
-			// The replay names its own output directory, which is new, and the rest
-			// of the flags come from the record.
+			// The record leaves dir empty, so the replay names only its own new
+			// --out and reads the town's gastown checkout; the recording render
+			// wrote its image pair there, and the checkout needs the secrets manifest.
+			writeClusterRenderManifest(t, filepath.Join(town, "gastown"), clusterRenderSecretsManifest)
 			replay := clusterRenderFlags{out: filepath.Join(t.TempDir(), "out"), bdGatewayMaxConcurrent: tc.cap}
 			var second bytes.Buffer
 			secondDeps := clusterRenderDepsAt(t, town, &second)

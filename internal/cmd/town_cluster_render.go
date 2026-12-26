@@ -476,7 +476,7 @@ func init() {
 	townClusterRenderCmd.Flags().BoolVar(&clusterRender.includeStatic, "include-static", false,
 		"also write the static control-cluster manifests deploy/k8s embeds, after the ServiceAccount, so one command writes one desired set; a static Secret is written as its reviewed document and gets no create line")
 	townClusterRenderCmd.Flags().BoolVar(&clusterRenderRecord.record, "record-flags", false,
-		"write the flags this run used to the town's recorded-flags file, so a later render replays them with --use-recorded; a live render only")
+		"write the flags this run used to the town's recorded-flags file, so a later render replays them with --use-recorded; dir and out are saved empty, since both name places on the machine that ran the render; a live render only")
 	townClusterRenderCmd.Flags().BoolVar(&clusterRenderRecord.use, "use-recorded", false,
 		"take the flags recorded under the town root as this run's defaults; a flag named on the command line wins over its recorded value, and a run with nothing recorded is refused")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.cluster, "cluster", clusterControl,
@@ -1017,11 +1017,18 @@ func runClusterRender(d clusterRenderDeps, f clusterRenderFlags) error {
 			return fmt.Errorf("cannot write the running values file %s, and the manifests are written: %w", townValues, err)
 		}
 	}
-	// The record names the flags this run used, resolved defaults and all, so a
-	// replay renders the same pod. It is written after the manifests, so a render
-	// that wrote none leaves the previous render's flags in place.
+	// The record names the flags this run used, so a replay renders the same pod,
+	// apart from --dir and --out: both are places on the machine that ran the
+	// render, not properties of the pods. They are saved empty because an empty
+	// dir resolves to the town's own gastown checkout on replay (resolveRenderDir)
+	// and every replay names its own --out. With no recorded dir, drift and roll
+	// read that checkout too (clusterRenderValues), where the last live render
+	// wrote its pair. It is written after the manifests, so a render that wrote
+	// none leaves the previous render's flags in place.
 	if d.record.record {
-		if err := d.saveRecord(recordPath, f); err != nil {
+		rec := f
+		rec.dir, rec.out = "", ""
+		if err := d.saveRecord(recordPath, rec); err != nil {
 			return fmt.Errorf("cannot write the recorded render flags, and the manifests are written: %w", err)
 		}
 	}

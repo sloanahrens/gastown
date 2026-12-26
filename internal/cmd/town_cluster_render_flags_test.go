@@ -1108,7 +1108,9 @@ func TestClusterRenderRecordedFlagsTownStateBackupHostPath(t *testing.T) {
 	}
 
 	// The replay names only a fresh --out; the path is the record's, and the
-	// rendered Deployment mounts the recorded host directory.
+	// rendered Deployment mounts the recorded host directory. The record leaves
+	// dir empty, so the replay reads the town's own checkout.
+	writeCheckedOutPair(t, filepath.Join(town, "gastown"), strings.Repeat("a", 40))
 	replay := clusterRenderFlags{out: filepath.Join(t.TempDir(), "replay")}
 	d = clusterRenderDepsAt(t, town, io.Discard)
 	d.record = clusterRenderRecordOptions{
