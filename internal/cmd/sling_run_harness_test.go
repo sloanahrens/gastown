@@ -266,7 +266,7 @@ func newSlingHarness(t *testing.T) *slingHarness {
 		},
 		// The hook write carries the attachment fields when it is given them,
 		// so they are logged as part of "hook" and not as a "store fields" write.
-		hook: func(id, agent, _, _ string, fields *beadFieldUpdates) error {
+		hook: func(id, agent, _, _ string, fields *beadFieldUpdates, _ *string) error {
 			h.mu.Lock()
 			if b := h.beads[id]; b != nil {
 				b.Status, b.Assignee = "hooked", agent

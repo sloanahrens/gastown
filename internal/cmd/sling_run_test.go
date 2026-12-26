@@ -212,7 +212,7 @@ func TestSlingAlreadyAssigned(t *testing.T) {
 		h := newSlingHarness(t)
 		h.addBead(slingBead, beadInfo{Status: "hooked", Assignee: holder})
 		h.run.opts.force = true
-		h.run.hook = func(_, _, _, _ string, _ *beadFieldUpdates) error { return errors.New("bd is down") }
+		h.run.hook = func(_, _, _, _ string, _ *beadFieldUpdates, _ *string) error { return errors.New("bd is down") }
 		if err := h.sling(slingBead, holder); err == nil {
 			t.Fatal("sling succeeded, want the hook failure to roll it back")
 		}
@@ -231,7 +231,7 @@ func TestSlingAlreadyAssigned(t *testing.T) {
 			h.record("unhook %s", id)
 			return nil
 		}
-		h.run.hook = func(_, _, _, _ string, _ *beadFieldUpdates) error { return errors.New("bd is down") }
+		h.run.hook = func(_, _, _, _ string, _ *beadFieldUpdates, _ *string) error { return errors.New("bd is down") }
 		if err := h.sling(slingBead, "gastown/crew/operator"); err == nil {
 			t.Fatal("sling succeeded, want the hook failure to roll it back")
 		}
@@ -348,7 +348,7 @@ func TestSlingRollsBackOnlyWhatItSpawned(t *testing.T) {
 		{name: "hook fails", wantErr: "injected failure", wantRollback: "rollback Toast bead=gt-abc123",
 			inject: func(h *slingHarness) {
 				h.run.opts.hookRawBead = true
-				h.run.hook = func(string, string, string, string, *beadFieldUpdates) error { return injected }
+				h.run.hook = func(string, string, string, string, *beadFieldUpdates, *string) error { return injected }
 			}},
 		{name: "session start fails", wantErr: "starting polecat session", wantRollback: "rollback Toast bead=gt-abc123",
 			inject: func(h *slingHarness) {
@@ -399,7 +399,7 @@ func TestSlingRollsBackAnInlineTargetsSpawn(t *testing.T) {
 		spawn := h.newSpawn("gastown")
 		return &ResolvedTarget{Agent: spawn.AgentID(), WorkDir: spawn.ClonePath, NewPolecatInfo: spawn}, nil
 	}
-	h.run.hook = func(string, string, string, string, *beadFieldUpdates) error { return errors.New("injected failure") }
+	h.run.hook = func(string, string, string, string, *beadFieldUpdates, *string) error { return errInjected }
 	err := h.sling(slingBead, "gastown/polecats/Toast")
 	wantSlingErr(t, err, "injected failure")
 	h.wantCalls("rollback", "rollback Toast bead=gt-abc123")
@@ -543,7 +543,7 @@ func TestSlingForcedPinnedRollbackRestoresThePin(t *testing.T) {
 	h := newSlingHarness(t)
 	h.addBead(slingBead, beadInfo{Status: "pinned", Assignee: slingTestSeat})
 	h.run.opts.force = true
-	h.run.hook = func(string, string, string, string, *beadFieldUpdates) error { return errors.New("injected") }
+	h.run.hook = func(string, string, string, string, *beadFieldUpdates, *string) error { return errors.New("injected") }
 	wantSlingErr(t, h.sling(slingBead, "gastown"), "injected")
 	h.wantCalls("restore pinned", "restore pinned gt-abc123 "+slingTestSeat)
 }
@@ -960,7 +960,7 @@ func TestSlingClearsOrphanEpisodeLabelsOnHook(t *testing.T) {
 			h.run.startSession = func(*SpawnedPolecatInfo) (string, error) { return "", errors.New("injected") }
 		}, true},
 		{"hook fails", func(h *slingHarness) {
-			h.run.hook = func(string, string, string, string, *beadFieldUpdates) error { return errors.New("injected") }
+			h.run.hook = func(string, string, string, string, *beadFieldUpdates, *string) error { return errors.New("injected") }
 		}, false},
 		{"fails before the hook", func(h *slingHarness) {
 			h.run.lockAssignee = func(string, string) (func(), error) { return nil, errors.New("injected") }

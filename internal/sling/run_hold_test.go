@@ -44,6 +44,7 @@ type fakeSlingDeps struct {
 	agentDead bool           // what AgentDead answers, for the auto-force path
 	deadAsked []string       // every assignee AgentDead was asked about, in order
 	hooks     int
+	hookAsgn  *string
 	rollback  int
 	started   int
 	startErr  error    // what StartSession fails with, nil to start
@@ -103,7 +104,7 @@ func (f *fakeSlingDeps) deps() *Deps {
 		},
 		SurvivingWorkGuard: func(string, string, string) error { return nil },
 		HookDir:            func(string, string, string) string { return "/town/hook" },
-		Hook:               func(string, string, string, string, *FieldUpdates) error { f.hooks++; return nil },
+		Hook:               func(_, _, _, _ string, _ *FieldUpdates, a *string) error { f.hooks++; f.hookAsgn = a; return nil },
 		RecordReassignment: func(string, string, string, string, string) {},
 		ClearOrphanLabels:  func(string, string, string) {},
 		NoteDispatched:     func(string, *Duplicate) { f.noted++ },
@@ -257,7 +258,7 @@ func TestRunNotesThePoolOnlyAfterTheSessionStarts(t *testing.T) {
 // answers to the same flag rather than inventing a second policy.
 func TestRunForceTakesAHeldBead(t *testing.T) {
 	t.Parallel()
-	held := &Bead{Status: "open", Labels: []string{"needs-human"}}
+	held := &Bead{Status: "open", Assignee: "town/crew/dunlin", Labels: []string{"needs-human"}}
 	f := &fakeSlingDeps{reads: []holdTestRead{{bead: held}}}
 
 	opts := holdTestOptions()
@@ -267,6 +268,9 @@ func TestRunForceTakesAHeldBead(t *testing.T) {
 	}
 	if f.hooks != 1 {
 		t.Errorf("hooks = %d, want the forced dispatch to take the bead", f.hooks)
+	}
+	if f.hookAsgn == nil || *f.hookAsgn != held.Assignee {
+		t.Errorf("Hook expectAssignee = %v, want pointer to %q", f.hookAsgn, held.Assignee)
 	}
 }
 

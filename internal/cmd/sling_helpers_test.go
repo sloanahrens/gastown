@@ -667,6 +667,60 @@ func TestHookWithRetryWriteCarriesTheStatusItRead(t *testing.T) {
 	}
 }
 
+// TestHookWriteGuardsOnTheAssigneeRead: IfAssignee is the claim-time assignee, or its own read's when none.
+func TestHookWriteGuardsOnTheAssigneeRead(t *testing.T) {
+	t.Parallel()
+	for _, row := range []struct {
+		name, holder, want string
+		claim              *string
+	}{
+		{"claim-time holder", "town/crew/dunlin", "town/crew/dunlin", ptr("town/crew/dunlin")},
+		{"claim-time unassigned", "", "", ptr("")},
+		{"own read holder", "town/crew/dunlin", "town/crew/dunlin", nil},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			db := beadsfake.New()
+			db.Seed(beads.Issue{ID: "gt-x", Title: "t", Status: "open", Assignee: row.holder})
+			var updates []beads.UpdateOptions
+			stores := slingStores{pinned: func(string) slingStore { return countingUpdates{slingFake{db}, &updates} }}
+			if err := stores.hookWithRetryExpectingOn(func(time.Duration) {}, nil, "gt-x", "gastown/polecats/rust", t.TempDir(), nil, row.claim); err != nil {
+				t.Fatalf("hook: %v", err)
+			}
+			if len(updates) != 1 || updates[0].IfAssignee == nil || *updates[0].IfAssignee != row.want {
+				t.Fatalf("updates = %+v, want one guarded on IfAssignee %q", updates, row.want)
+			}
+		})
+	}
+}
+
+// TestSlingRollsBackASeatWhoseHookWasRefusedForTheAssignee: a changed assignee
+// is refused, changes nothing, is not retried, and unwinds the spawned seat.
+func TestSlingRollsBackASeatWhoseHookWasRefusedForTheAssignee(t *testing.T) {
+	t.Parallel()
+	const beadID, holder = "gt-assignee-guard", "town/crew/dunlin"
+	h := newSlingHarness(t)
+	h.addBead(beadID, beadInfo{Status: "open"})
+	db := beadsfake.New()
+	db.Seed(beads.Issue{ID: beadID, Title: "t", Status: "open", Assignee: holder})
+	var updates []beads.UpdateOptions
+	stores := slingStores{pinned: func(string) slingStore { return countingUpdates{slingFake{db}, &updates} }}
+	sleeps := 0
+	h.run.hook = func(id, agent, hookDir, _ string, fields *beadFieldUpdates, expectAssignee *string) error {
+		return stores.hookWithRetryExpectingOn(func(time.Duration) { sleeps++ }, nil, id, agent, hookDir, fields, expectAssignee)
+	}
+	if err := h.sling(beadID, "gastown"); !errors.Is(err, errSlingBeadMoved) {
+		t.Fatalf("sling error = %v, want one wrapping errSlingBeadMoved", err)
+	}
+	if len(updates) != 1 || sleeps != 0 {
+		t.Fatalf("hook writes = %d, backoffs = %d; want one refused write and no retry", len(updates), sleeps)
+	}
+	if got, _ := db.Show(beadID); got.Status != "open" || got.Assignee != holder {
+		t.Fatalf("bead = %s/%s, want it left open with %s", got.Status, got.Assignee, holder)
+	}
+	h.wantCalls("rollback", "rollback Toast bead="+beadID)
+}
+
 // TestHookWithRetryHeldRefusalAfterALandedWriteKeepsTheLandedWrapper: a held
 // refusal after bd accepted an earlier hook write still reports that write as
 // landed, so a rollback hands the bead back guarded (gt-moxlb).

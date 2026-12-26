@@ -545,6 +545,8 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 	// person overriding a hold by hand is the one reader this read answers to,
 	// and the dead-agent auto-force above is not a person's decision, exactly
 	// as for the deferred and operator-reservation guards.
+	// The hook write guards the assignee this dispatch last read: the claim-time re-read below, or the first read when the operator forced it.
+	claimAssignee := &info.Assignee
 	if !explicitForce {
 		latest, readErr := d.BeadInfoInTown(townRoot, opts.BeadID)
 		hold := ""
@@ -579,6 +581,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 			return result, fmt.Errorf("%s %s is held (%s): the hold was written after this dispatch read the bead, so the work is not this dispatch's to take\nRelease the hold (clear the label, or set its status back) to dispatch it, or pass --force to take it anyway",
 				dispatch.SlingRefusalMarker, opts.BeadID, hold)
 		}
+		claimAssignee = &latest.Assignee
 	}
 
 	hookDir := d.HookDir(townRoot, beadToHook, hookWorkDir)
@@ -591,7 +594,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 		requester = d.Requester()
 	}
 	d.RecordReassignment(townRoot, opts.BeadID, info.Assignee, targetAgent, requester)
-	if err := d.Hook(beadToHook, targetAgent, hookDir, townRoot, hookFields); err != nil {
+	if err := d.Hook(beadToHook, targetAgent, hookDir, townRoot, hookFields, claimAssignee); err != nil {
 		// Clean up all partial dispatch state, including raw metadata stored before hook.
 		rollbackSpawnedPolecat(beadToHook, "Hook failed")
 		result.ErrMsg = "hook failed"

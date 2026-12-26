@@ -232,7 +232,7 @@ func TestExecuteSlingRollsBackAfterTheSpawn(t *testing.T) {
 			},
 			errSub: "storing raw sling metadata", undo: "rollback Toast bead=gt-abc123", restore: true},
 		{name: "hook fails", inject: func(h *slingHarness) {
-			h.run.hook = func(string, string, string, string, *beadFieldUpdates) error { return injected }
+			h.run.hook = func(string, string, string, string, *beadFieldUpdates, *string) error { return injected }
 		}, errSub: "failed to hook bead", undo: "rollback Toast bead=gt-abc123", restore: true},
 		{name: "session fails", inject: func(h *slingHarness) {
 			h.run.startSession = func(*SpawnedPolecatInfo) (string, error) { return "", injected }

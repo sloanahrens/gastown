@@ -34,7 +34,7 @@ func noWispDeps(res *FormulaResult, instErr error, hooked **FieldUpdates, stored
 		LockAssignee:       func(string, string) (func(), error) { return func() {}, nil },
 		WorktreeBranch:     func(string) (string, error) { return "main", nil },
 		HookDir:            func(string, string, string) string { return "/town/hook" },
-		Hook:               func(_, _, _, _ string, f *FieldUpdates) error { *hooked = f; return nil },
+		Hook:               func(_, _, _, _ string, f *FieldUpdates, _ *string) error { *hooked = f; return nil },
 		StoreFields:        func(string, string, FieldUpdates) error { *stored = true; return nil },
 		RecordReassignment: func(string, string, string, string, string) {},
 		ClearOrphanLabels:  func(string, string, string) {},
