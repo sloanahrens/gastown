@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -366,9 +367,10 @@ func (d *Daemon) recordEventsWeight(ops eventsExportOps, db string, rows []event
 }
 
 // exportAllEventsToJsonl reads the whole events table into dir in pages,
-// replacing the export, and records the boundary the new file ends at.
-// exportTable is the cycle's table exporter, the seam a test drives. A read
-// that succeeds is one timing sample, unless it continued a checkpoint.
+// replacing the export, and records the boundary the new file ends at. It logs
+// the live rows counted through that boundary beside the exported rows, equal
+// or not. exportTable is the cycle's table exporter, the seam a test drives. A
+// read that succeeds is one timing sample, unless it continued a checkpoint.
 func (d *Daemon) exportAllEventsToJsonl(db, dir, dataDir string, budget time.Duration, exportTable jsonlTableExporter) (int, error) {
 	return d.exportAllEventsToJsonlWith(osEventsExportOps(), db, dir, dataDir, budget, exportTable)
 }
@@ -388,6 +390,7 @@ func (d *Daemon) exportAllEventsToJsonlWith(ops eventsExportOps, db, dir, dataDi
 		d.recordJsonlSample(db, "events", n, d.clk().Since(start))
 	}
 	state := eventsExportState{Version: eventsExportStateVersion, Rows: n, FullExportedAt: d.clk().Now()}
+	countThrough, countID := "", ""
 	if n > 0 {
 		boundary, ids, err := eventsExportBoundary(dir)
 		if err != nil {
@@ -398,15 +401,95 @@ func (d *Daemon) exportAllEventsToJsonlWith(ops eventsExportOps, db, dir, dataDi
 			d.logger.Printf("jsonl_git_backup: %s/events: the export's newest row cannot be read back (%v) — the next cycle will read the whole table", db, err)
 		} else {
 			state.LastCreatedAt, state.BoundaryIDs = boundary, ids
+			countThrough, countID = boundary, ids[0]
 		}
 	}
 	if err := writeEventsExportStateWith(ops, dir, state); err != nil {
 		return 0, fmt.Errorf("recording the events export: %w", err)
 	}
+	// The live count is compared with the export through the same bound the
+	// file ends at, so a page walk that skipped a row is seen unless a purge
+	// hides it. The read never fails the export; an error is logged alone.
+	if countThrough != "" {
+		count, err := d.eventsCountThrough(db, dataDir, countThrough, countID, exportTable)
+		if err != nil {
+			d.logger.Printf("jsonl_git_backup: %s/events: counting the live rows through the export's last row: %v", db, err)
+		} else {
+			d.logger.Printf("jsonl_git_backup: %s/events: full export wrote %d rows, live count through (%q, %q) is %d, difference %d", db, n, countThrough, countID, count, count-int64(n))
+		}
+	}
 	// A completed full pass counts only the rows newer than the record's
 	// counted_at and the last 24 hours; Add would file the whole export under
 	// the current hour (gt-nuaj5d, gt-yybw7m).
 	d.recordEventsWeight(ops, db, d.fullExportWeightRows(ops, db, dir, state.FullExportedAt))
+	return n, nil
+}
+
+// eventsCountBudget is the time the full export's live count read gets on its
+// own: the table budget may be spent by the last cycle of a pass.
+const eventsCountBudget = time.Minute
+
+// eventsCountThrough counts the live events rows through the cursor
+// (createdAt, id) through exportTable as event_count, into a stage of its own
+// under eventsIncomingDir that is removed after the read. A failed read, staged
+// rows that do not match the count reported, or a row that is not one number n
+// is an error naming the database and the events table.
+func (d *Daemon) eventsCountThrough(db, dataDir, createdAt, id string, exportTable jsonlTableExporter) (int64, error) {
+	repo, _ := JsonlBackupRepo(d.config.TownRoot, d.patrol())
+	stage := filepath.Join(repo, db, eventsIncomingDir, "count")
+	if err := os.MkdirAll(stage, 0755); err != nil {
+		return 0, fmt.Errorf("%s: creating the events count stage: %w", db, err)
+	}
+	defer func() { _ = os.RemoveAll(stage) }()
+	n, err := exportTable("event_count", beadsql.BackupEventsCountThrough(db, createdAt, id), stage, dataDir, eventsCountBudget)
+	if err != nil {
+		return 0, fmt.Errorf("%s: counting the events table: %w", db, err)
+	}
+	paths, err := jsonlShardPaths(stage, "event_count")
+	if err != nil {
+		return 0, fmt.Errorf("%s: counting the events table: %w", db, err)
+	}
+	var lines []string
+	for _, path := range paths {
+		got, err := readEventLines(path)
+		if err != nil {
+			return 0, fmt.Errorf("%s: counting the events table: %w", db, err)
+		}
+		lines = append(lines, got...)
+	}
+	if n != len(lines) || len(lines) != 1 {
+		return 0, fmt.Errorf("%s: counting the events table: reported %d rows and staged %d, want one", db, n, len(lines))
+	}
+	count, err := parseEventsCount(lines[0])
+	if err != nil {
+		return 0, fmt.Errorf("%s: counting the events table: %w", db, err)
+	}
+	return count, nil
+}
+
+// parseEventsCount reads a count row's n as a JSON number or a numeric string.
+func parseEventsCount(line string) (int64, error) {
+	var row struct {
+		N *json.RawMessage `json:"n"`
+	}
+	if err := json.Unmarshal([]byte(line), &row); err != nil {
+		return 0, err
+	}
+	if row.N == nil {
+		return 0, errors.New("the count row has no n")
+	}
+	var n int64
+	if err := json.Unmarshal(*row.N, &n); err == nil {
+		return n, nil
+	}
+	var s string
+	if err := json.Unmarshal(*row.N, &s); err != nil {
+		return 0, fmt.Errorf("the count row's n %s is not a number", *row.N)
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("the count row's n %q is not a number", s)
+	}
 	return n, nil
 }
 

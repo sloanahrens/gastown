@@ -35,6 +35,7 @@ type eventsTableFake struct {
 	queries  []string
 	padBytes int                     // a payload of that many bytes on every row
 	values   map[string]eventsValues // the value columns of the rows, by id
+	count    *int                    // the event_count answer; nil answers with the rows the fake holds
 }
 
 // eventsValues are a fake row's three text columns, which the page-size query sums.
@@ -113,6 +114,13 @@ func (f *eventsTableFake) exporter(t *testing.T, others map[string]int) jsonlTab
 	return func(table string, q beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
 		if table == "event_columns" {
 			return writeEventColumns(dir)
+		}
+		if table == "event_count" {
+			n := len(f.rows)
+			if f.count != nil {
+				n = *f.count
+			}
+			return 1, os.WriteFile(filepath.Join(dir, table+".jsonl"), []byte(fmt.Sprintf("{\"n\":%d}\n", n)), 0644)
 		}
 		if table != "events" && table != eventsSizesTable && table != "event_last" {
 			writeNLines(t, filepath.Join(dir, table+".jsonl"), others[table])
