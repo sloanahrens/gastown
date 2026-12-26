@@ -41,7 +41,7 @@ func TestTierBudgetItem(t *testing.T) {
 		{"unconfirmed other kind only", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/m", "mem", 7.5, false)}}, true,
 			"unit tier time budget: mem over once, not confirmed: internal/m 7.5s"},
 		{"confirmed cpu and wall", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "cpu", 11, true), over("internal/b", "wall", 13.5, true)}}, true,
-			"unit tier time budget: 1 package over: internal/a (cpu 11s); wall only, no bead: internal/b 13.5s"},
+			"unit tier time budget: 1 package over: internal/a (cpu 11s); internal/b wall 13.5s, user CPU not recorded, load not recorded"},
 		{"cut after ten", tiersweep.BudgetRecord{Over: many}, true,
 			"unit tier time budget: 12 packages over: " + strings.Join(wantParts, ", ") + ", and 2 more"},
 		{"unreadable", tiersweep.BudgetRecord{Unreadable: "budget.log: permission denied"}, true,
@@ -88,7 +88,7 @@ func TestTierBudgetWallItem(t *testing.T) {
 		once = append(once, over(po, "cpu", float64(i), false))
 		if i <= tierBudgetListMax {
 			wantCPU = append(wantCPU, fmt.Sprintf("%s (cpu %ds)", pc, i))
-			wantWall = append(wantWall, fmt.Sprintf("wall only, no bead: %s %ds", pw, i))
+			wantWall = append(wantWall, fmt.Sprintf("%s wall %ds, user CPU not recorded, load not recorded", pw, i))
 			wantOnce = append(wantOnce, fmt.Sprintf("CPU over once, not confirmed: %s %ds", po, i))
 		}
 	}
@@ -99,11 +99,11 @@ func TestTierBudgetWallItem(t *testing.T) {
 		summary string
 	}{
 		{"unconfirmed wall alone", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/w", "wall", 13.5, false)}}, true,
-			"unit tier time budget: wall only, no bead: internal/w 13.5s"},
+			"unit tier time budget: internal/w wall 13.5s, user CPU not recorded, load not recorded"},
 		{"confirmed wall alone", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/w", "wall", 13.5, true)}}, true,
-			"unit tier time budget: wall only, no bead: internal/w 13.5s"},
+			"unit tier time budget: internal/w wall 13.5s, user CPU not recorded, load not recorded"},
 		{"wall with unconfirmed cpu", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "cpu", 11, false), over("internal/a", "wall", 13.5, true)}}, true,
-			"unit tier time budget: wall only, no bead: internal/a 13.5s; CPU over once, not confirmed: internal/a 11s"},
+			"unit tier time budget: internal/a wall 13.5s, user CPU not recorded, load not recorded; CPU over once, not confirmed: internal/a 11s"},
 		{"wall with confirmed cpu", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "cpu", 11, true), over("internal/a", "wall", 13.5, true)}}, true,
 			"unit tier time budget: 1 package over: internal/a (cpu 11s)"},
 		{"unconfirmed wall with confirmed cpu", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "cpu", 11, true), over("internal/a", "wall", 13.5, false)}}, true,
@@ -124,6 +124,26 @@ func TestTierBudgetWallItem(t *testing.T) {
 				t.Errorf("item = %+v, want key tier-budget:over, kind %q, severity %q", item, KindTierBudgetOver, SeverityLow)
 			}
 		})
+	}
+}
+
+// TestTierBudgetWallFigures pins the wall list text: wall, user CPU and load,
+// with not recorded for a zero figure.
+func TestTierBudgetWallFigures(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		cpu, load float64
+		figures   string
+	}{
+		{2.5, 7.4, "user CPU 2.5s, load 7.4"},
+		{0, 7.4, "user CPU not recorded, load 7.4"},
+		{2.5, 0, "user CPU 2.5s, load not recorded"},
+	} {
+		item, ok := TierBudgetItem(tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{{Package: "internal/w", Kind: "wall", Seconds: 13.5, CPUSeconds: c.cpu, Load1: c.load}}})
+		want := "unit tier time budget: internal/w wall 13.5s, " + c.figures
+		if !ok || item.Summary != want {
+			t.Errorf("TierBudgetItem = %q (ok=%v), want %q", item.Summary, ok, want)
+		}
 	}
 }
 

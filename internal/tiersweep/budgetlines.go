@@ -1,21 +1,26 @@
 package tiersweep
 
 import (
+	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
 
 // BudgetOver is one over-budget line of a budget run's log. Kind is "cpu",
 // "unmeasured" or "wall"; Firm is true only for an enforced CPU overrun;
-// Seconds is the user CPU or wall time named. ParseBudgetOvers leaves Confirmed
-// false, reading one log.
+// Seconds is the user CPU or wall time named, CPUSeconds and Load1 a wall
+// line's trailing figures, 0 when not recorded. ParseBudgetOvers leaves
+// Confirmed false, reading one log.
 type BudgetOver struct {
-	Package   string  `json:"package"`
-	Kind      string  `json:"kind"`
-	Firm      bool    `json:"firm"`
-	Confirmed bool    `json:"confirmed"`
-	Seconds   float64 `json:"seconds"`
+	Package    string  `json:"package"`
+	Kind       string  `json:"kind"`
+	Firm       bool    `json:"firm"`
+	Confirmed  bool    `json:"confirmed"`
+	Seconds    float64 `json:"seconds"`
+	CPUSeconds float64 `json:",omitempty"`
+	Load1      float64 `json:",omitempty"`
 }
 
 // BudgetRecord is a budget run's log read: when and what it tested, its
@@ -71,7 +76,30 @@ func ParseBudgetOvers(log string) (overs []BudgetOver, unread []string) {
 			if err != nil {
 				break
 			}
-			overs = append(overs, BudgetOver{Package: m[1], Kind: p.kind, Firm: p.firm, Seconds: d.Seconds()})
+			o := BudgetOver{Package: m[1], Kind: p.kind, Firm: p.firm, Seconds: d.Seconds()}
+			if p.kind == "wall" && strings.Contains(line, " [user CPU ") {
+				rest := line[strings.LastIndex(line, " [user CPU ")+len(" [user CPU "):]
+				rest, ok := strings.CutSuffix(rest, " at start]")
+				cpu, load, ok2 := strings.Cut(rest, "; load1 ")
+				if !ok || !ok2 {
+					break
+				}
+				if cpu != "not measured" {
+					d, err := time.ParseDuration(cpu)
+					if err != nil || d < 0 {
+						break
+					}
+					o.CPUSeconds = d.Seconds()
+				}
+				if load != "unknown" {
+					f, err := strconv.ParseFloat(load, 64)
+					if err != nil || f < 0 || math.IsNaN(f) || math.IsInf(f, 0) {
+						break
+					}
+					o.Load1 = f
+				}
+			}
+			overs = append(overs, o)
 			parsed = true
 			break
 		}

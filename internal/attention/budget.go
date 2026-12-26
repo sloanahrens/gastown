@@ -33,7 +33,14 @@ func TierBudgetItem(r tiersweep.BudgetRecord) (Item, bool) {
 		case o.Kind == "wall":
 			wallTotal++
 			if len(wallListed) < tierBudgetListMax {
-				wallListed = append(wallListed, fmt.Sprintf("wall only, no bead: %s %ss", o.Package, secs))
+				cpu, load := "not recorded", "not recorded"
+				if o.CPUSeconds != 0 {
+					cpu = strconv.FormatFloat(o.CPUSeconds, 'f', -1, 64) + "s"
+				}
+				if o.Load1 != 0 {
+					load = strconv.FormatFloat(o.Load1, 'f', -1, 64)
+				}
+				wallListed = append(wallListed, fmt.Sprintf("%s wall %ss, user CPU %s, load %s", o.Package, secs, cpu, load))
 			}
 		case o.Kind != "wall" && !o.Confirmed:
 			onceTotal++
