@@ -5,7 +5,6 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +15,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/doltserver"
+	"github.com/steveyegge/gastown/internal/testutil"
 	"gopkg.in/yaml.v3"
 )
 
@@ -712,7 +712,7 @@ func cleanE2EEnv() []string {
 
 func isolatedE2EDoltEnv(t *testing.T, homeDir string) ([]string, string) {
 	t.Helper()
-	port := strconv.Itoa(freeE2EDoltPort(t))
+	port := strconv.Itoa(testutil.ReservedPort(t))
 	env := append(cleanE2EEnv(),
 		"HOME="+homeDir,
 		"GT_DOLT_PORT="+port,
@@ -720,16 +720,6 @@ func isolatedE2EDoltEnv(t *testing.T, homeDir string) ([]string, string) {
 		"BEADS_DOLT_AUTO_START=0",
 	)
 	return env, port
-}
-
-func freeE2EDoltPort(t *testing.T) int {
-	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("allocate free TCP port: %v", err)
-	}
-	defer ln.Close()
-	return ln.Addr().(*net.TCPAddr).Port
 }
 
 // configureGitIdentity sets git global config in the test's temp HOME directory.
