@@ -1,0 +1,65 @@
+package tiersweep
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"reflect"
+	"testing"
+	"time"
+)
+
+// fakeBudget is the Exec a budget test injects: it records the command, writes
+// out and returns code. Nothing runs.
+type fakeBudget struct {
+	out   string
+	code  int
+	calls []tierCall
+}
+
+func (f *fakeBudget) exec(dir string, env []string, argv []string, out io.Writer) int {
+	f.calls = append(f.calls, tierCall{dir: dir, env: env, argv: argv})
+	fmt.Fprint(out, f.out)
+	return f.code
+}
+
+// TestBudgetTier: Budget runs the budget runner's fast-tier wall check with the
+// container tests off, relays its output unchanged, and is GREEN on 0, RED on 1.
+func TestBudgetTier(t *testing.T) {
+	t.Parallel()
+	out := "BUDGET: ./internal/a 8.2s\nTIER: unit wall budget GREEN\n"
+	wantArgv := []string{"go", "run", "./internal/testpolicy/cmd/budget", "-fast-tier", "-strict-wall", "--", "-count=1", "-timeout", "20m", "./..."}
+	for _, tc := range []struct {
+		name string
+		code int
+		want string
+		red  bool
+	}{
+		{"exit 0 is GREEN", 0, "tier-sweep: budget GREEN passed=1 failed=0 skipped=0 (logs %s) in 0s", false},
+		{"exit 1 is RED", 1, "tier-sweep: budget RED passed=0 failed=1 skipped=0 (logs %s) in 0s", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fake := &fakeBudget{out: out, code: tc.code}
+			stderr, logDir := &bytes.Buffer{}, t.TempDir()
+			at := time.Date(2026, time.October, 30, 0, 0, 0, 0, time.UTC)
+			s := &Sweep{Opts: Options{LogDir: logDir, Tested: "abc123"}, Exec: fake.exec,
+				Stderr: stderr, Environ: []string{"PATH=/usr/bin", "GT_TEST_DOCKER=1"}, Now: func() time.Time { return at }}
+			line, red := s.Budget()
+			if len(fake.calls) != 1 {
+				t.Fatalf("budget ran %d commands, want 1: %v", len(fake.calls), fake.calls)
+			}
+			got := fake.calls[0]
+			wantEnv := []string{"PATH=/usr/bin", "GT_TEST_DOCKER=1", "TIER_SWEEP_TESTED=abc123", "TIER_SWEEP_SKIP=", "GT_TEST_DOCKER=0"}
+			if got.dir != "." || !reflect.DeepEqual(got.argv, wantArgv) || !reflect.DeepEqual(got.env, wantEnv) {
+				t.Errorf("budget ran in %q as %q with env %q, want in \".\" as %q with env %q", got.dir, got.argv, got.env, wantArgv, wantEnv)
+			}
+			if stderr.String() != out {
+				t.Errorf("stderr = %q, want the command's output %q unchanged", stderr.String(), out)
+			}
+			if want := fmt.Sprintf(tc.want, logDir); line != want || red != tc.red {
+				t.Errorf("Budget() = %q, %t; want %q, %t", line, red, want, tc.red)
+			}
+		})
+	}
+}
