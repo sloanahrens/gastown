@@ -52,10 +52,11 @@ func (d *Daemon) tierSweepBudgetCyclesDone() <-chan struct{} {
 }
 
 // TierSweepBudgetStep runs gastown's daily time-budget check through the sweep
-// runner and writes the judged record beside the rig's sweep record. Only rig
-// gastown, a due check, and an off-host runner run it; an unreadable record is
-// replaced with one naming the read failure and the check goes on as due, and
-// a stage that never ran, or a context that ended, writes no judged record.
+// runner, writes the judged record beside the rig's sweep record, and files
+// the beads for its confirmed overruns. Only rig gastown, a due check, and an
+// off-host runner run it; an unreadable record is replaced with one naming the
+// read failure and the check goes on as due, and a stage that never ran, a
+// context that ended, or a record that could not be written files nothing.
 // Off-host the Job runs at class gt-ci with the sweep's requests, below the
 // gate runner's gt-ci-gate, and takes no gates' CPU: their requests are
 // reserved by the scheduler and this Job's are small.
@@ -92,5 +93,7 @@ func (d *Daemon) TierSweepBudgetStep(ctx context.Context, rig, sha string) {
 	rec.At, rec.SHA = d.clk().Now(), sha
 	if err := tiersweep.WriteBudgetRecord(path, rec); err != nil {
 		d.logger.Printf("tier_sweep: %s: writing the budget record: %v", rig, err)
+		return
 	}
+	d.FileTierBudgetBeads(d.tierSweepBeads(rig), rec)
 }
