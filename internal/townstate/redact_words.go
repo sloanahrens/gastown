@@ -106,6 +106,17 @@ func redactUnitAt(units []redactUnit, off int, raw bool) int {
 	return sort.Search(len(units), func(i int) bool { return at(units[i]) > off }) - 1
 }
 
+// redactFirstKept returns the first unit from i on that is not a stop, or
+// len(units). A raw word may begin on the letter of an escape such as \n; that
+// escape is whitespace and is kept. No prefix the detector knows today begins
+// with such a letter, so this guards the next one added.
+func redactFirstKept(units []redactUnit, i int) int {
+	for i < len(units) && redactStop(units[i].r) {
+		i++
+	}
+	return i
+}
+
 // RedactShapedWords returns a copy of data with each token-shaped word blanked
 // to redactedMarker from its start up to the first later unit that decodes to
 // whitespace, a double quote or a single quote, or to the end of input; every
@@ -127,7 +138,8 @@ func RedactShapedWords(data []byte) []byte {
 	var out bytes.Buffer
 	next := 0
 	for _, s := range starts {
-		if units[s].start < next {
+		s = redactFirstKept(units, s)
+		if s == len(units) || units[s].start < next {
 			continue
 		}
 		k := s + 1

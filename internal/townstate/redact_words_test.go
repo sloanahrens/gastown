@@ -30,6 +30,10 @@ func TestRedactShapedWords(t *testing.T) {
 		{"token followed by U+00A0", token + "\u00a0", redactedMarker + "\u00a0"},
 		{"token followed by an invalid UTF-8 byte", token + "\xa0 end", redactedMarker + " end"},
 		{"two values on one line", "one " + token + " two " + other + "\n", "one " + redactedMarker + " two " + redactedMarker + "\n"},
+		{"value directly after a newline escape", `{"note":"line\n` + token + `"}`, `{"note":"line\n` + redactedMarker + `"}`},
+		{"value directly after a tab escape", `{"note":"line\t` + token + `"}`, `{"note":"line\t` + redactedMarker + `"}`},
+		{"value directly after a \\u0020 escape", `{"note":"line\u0020` + token + `"}`, `{"note":"line\u0020` + redactedMarker + `"}`},
+		{"value between escaped quotes", `{"note":"\"` + token + `\""}`, `{"note":"\"` + redactedMarker + `\""}`},
 		{"line with no token", "the setting a=b and the ratio c:d are ordinary\n", "the setting a=b and the ratio c:d are ordinary\n"},
 	}
 	tail := strings.Repeat("f", 8)
@@ -60,5 +64,27 @@ func TestRedactShapedWords(t *testing.T) {
 				t.Fatalf("output differs from the expected redacted bytes (%d bytes, want %d)", len(got), len(c.want))
 			}
 		})
+	}
+}
+
+// TestRedactFirstKept: a blanking start that falls on a whitespace or quote
+// escape moves to the unit after it, so the escape itself is never blanked.
+func TestRedactFirstKept(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, in   string
+		from, want int
+	}{
+		{"newline escape", `\nabc`, 0, 1},
+		{"space escape", `\u0020abc`, 0, 1},
+		{"two escapes", `\t\"abc`, 0, 2},
+		{"plain character", `abc`, 1, 1},
+		{"escape that is no stop", `\\\\abc`, 0, 0},
+		{"stops to the end", `a\n\n`, 1, 3},
+	} {
+		units, _ := redactUnits([]byte(c.in))
+		if got := redactFirstKept(units, c.from); got != c.want {
+			t.Errorf("%s: redactFirstKept = %d, want %d", c.name, got, c.want)
+		}
 	}
 }
