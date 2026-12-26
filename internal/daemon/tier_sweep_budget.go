@@ -15,6 +15,14 @@ import (
 // budget stage's own budget: a full unit-tier run takes minutes.
 const tierSweepBudgetBudget = 30 * time.Minute
 
+// tierBudgetExcerptLines and tierBudgetExcerptBytes bound the failed budget
+// check's logged failure excerpt so one failed check cannot log its whole log
+// (hq-jk295).
+const (
+	tierBudgetExcerptLines = 40
+	tierBudgetExcerptBytes = 8 * 1024
+)
+
 // StartTierSweepBudget starts the daily budget check on its own goroutine, one
 // run at a time; a start while one runs logs a line and returns. The step runs
 // under the daemon's context and a panic in it is recovered (gt-nvjkjl). The
@@ -68,7 +76,7 @@ func (d *Daemon) tierSweepBudgetCyclesDone() <-chan struct{} {
 // The overruns are judged from the check's own log (tiersweep.BudgetLogName),
 // never the runner result; a log that cannot be read or is empty is recorded
 // unreadable whatever the exit code. A non-zero exit that read no overrun logs
-// the log's failure excerpt and names its first line in Unreadable.
+// the log's failure excerpt and names its failing line in Unreadable.
 func (d *Daemon) TierSweepBudgetStep(ctx context.Context, rig, sha string) {
 	if rig != "gastown" {
 		return
@@ -113,15 +121,9 @@ func (d *Daemon) TierSweepBudgetStep(ctx context.Context, rig, sha string) {
 		text := string(data)
 		rec = tiersweep.JudgeBudget(text, res.exitCode, prev)
 		if res.exitCode != 0 && len(rec.Over) == 0 {
-			excerpt := land.FailureExcerpt(text, 4096)
-			for _, line := range strings.Split(strings.TrimRight(excerpt, "\n"), "\n") {
-				if line == "" {
-					continue
-				}
-				d.logger.Printf("tier_sweep: %s: budget check failure excerpt: %s", rig, tierSweepScrubCause(line))
-			}
-			if first, _, _ := strings.Cut(excerpt, "\n"); first != "" {
-				rec.Unreadable += "; " + tierSweepScrubCause(first)
+			lines := strings.Split(strings.TrimRight(land.FailureExcerpt(text, tierBudgetExcerptLines), "\n"), "\n")
+			if line := tierBudgetExcerpt(d, rig, lines); line != "" {
+				rec.Unreadable += "; " + line
 			}
 		}
 	}
@@ -132,4 +134,53 @@ func (d *Daemon) TierSweepBudgetStep(ctx context.Context, rig, sha string) {
 		return
 	}
 	d.FileTierBudgetBeads(d.tierSweepBeads(rig), rec)
+}
+
+// tierBudgetExcerpt logs a failed budget check's scrubbed failure excerpt,
+// counting each whole log message toward tierBudgetExcerptBytes and stopping
+// before the line that would pass it with one cut notice; the logger's own
+// date stamp is not counted. It returns the scrubbed line Unreadable names: the
+// first failing-test or panic line, else the first FAIL line, else the last
+// line that is not only white space and not an exit status (hq-jk295).
+func tierBudgetExcerpt(d *Daemon, rig string, lines []string) string {
+	var marker, fail, last string
+	prefix := fmt.Sprintf("tier_sweep: %s: budget check failure excerpt: ", rig)
+	var msgs []string
+	for _, line := range lines {
+		if t := strings.TrimLeft(line, " "); marker == "" && (strings.HasPrefix(t, "--- FAIL:") || strings.HasPrefix(t, "panic: ")) {
+			marker = line
+		}
+		if strings.HasPrefix(line, "FAIL") && fail == "" {
+			fail = line
+		}
+		if strings.TrimSpace(line) != "" && !strings.HasPrefix(line, "exit status") {
+			last = line
+		}
+		if line != "" {
+			msgs = append(msgs, prefix+tierSweepScrubCause(line))
+		}
+	}
+	cutMsg := fmt.Sprintf("tier_sweep: %s: budget check failure excerpt was cut at %d KiB; the rest was not logged", rig, tierBudgetExcerptBytes/1024)
+	used, n := 0, 0
+	for n < len(msgs) && used+len(msgs[n])+1 <= tierBudgetExcerptBytes {
+		used += len(msgs[n]) + 1
+		n++
+	}
+	cut := n < len(msgs)
+	for n > 0 && cut && used+len(cutMsg)+1 > tierBudgetExcerptBytes {
+		n--
+		used -= len(msgs[n]) + 1
+	}
+	for _, msg := range msgs[:n] {
+		d.logger.Print(msg)
+	}
+	if cut {
+		d.logger.Print(cutMsg)
+	}
+	for _, chosen := range []string{marker, fail, last} {
+		if chosen != "" {
+			return tierSweepScrubCause(chosen)
+		}
+	}
+	return ""
 }
