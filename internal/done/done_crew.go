@@ -242,6 +242,15 @@ func crewSubmitDeps(r *doneRun, opts Options, repo doneRepo) doneSubmitDeps {
 			return err == nil && alive
 		},
 		enqueueNudge: nudge.Enqueue,
+		addedLines: func(base, head string) (int, error) {
+			counter, ok := repo.(interface {
+				AddedLinesBetween(base, head string) (int, error)
+			})
+			if !ok {
+				return 0, fmt.Errorf("repository %T does not count added lines", repo)
+			}
+			return counter.AddedLinesBetween(base, head)
+		},
 	}
 }
 
@@ -472,6 +481,7 @@ func markCrewSubmitted(r *doneRun, issue *beads.Issue, bd beads.Client, target, 
 	if err := markReadyToLand(bd, r.townRoot, work); err != nil {
 		return doneExit(doneExitReadyFailed, fmt.Sprintf("branch %s is on origin at %s but %s could not be marked ready to land", r.branch, ShortSHA(head), r.issueID), err)
 	}
+	markOverSizeAfterReady(r, bd, issue, r.deps.repo.CleanBaseRef("origin", r.defaultBranch, target), head)
 
 	// The bead is ready to land. A polecat that still holds it must be told to
 	// release its seat rather than sit on work another branch is landing.

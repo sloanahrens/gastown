@@ -1565,6 +1565,7 @@ func submitForLanding(r *doneRun) error {
 	if err := markReadyToLand(sub.sourceBD, r.townRoot, work); err != nil {
 		return doneExit(doneExitReadyFailed, fmt.Sprintf("branch %s is on origin at %s but the work bead could not be marked ready to land", r.branch, ShortSHA(head)), err)
 	}
+	markOverSizeAfterReady(r, sub.sourceBD, sub.sourceIssue, repo.CleanBaseRef("origin", r.defaultBranch, target), head)
 	recordSubmittedIntent(r)
 
 	fmt.Fprintf(r.stdout(), "%s Submitted for landing\n", style.Bold.Render("✓"))
@@ -2071,6 +2072,20 @@ func markReadyToLand(bd beads.Client, townRoot string, w land.Work) error {
 		style.PrintWarning("couldn't stamp rig %s's ready-to-land list (its worker lists within three minutes at most): %v", w.Rig, err)
 	}
 	return nil
+}
+
+// markOverSizeAfterReady marks a submission over 300 added lines once its bead is ready to land (gt-kvhsuw).
+func markOverSizeAfterReady(r *doneRun, bd beads.Client, issue *beads.Issue, base, head string) {
+	var labels []string
+	if issue != nil {
+		labels = issue.Labels
+	}
+	if r.deps.addedLines == nil {
+		r.warnf("added-line size of %s was not counted: no added-line counter wired", r.issueID)
+		return
+	}
+	count := r.deps.addedLines
+	MarkOverSize(bd, r.issueID, r.sender, labels, func() (int, error) { return count(base, head) }, os.Stderr)
 }
 
 // recordDoneEvent logs the end of the seat's turn, naming its exit type in the

@@ -419,6 +419,7 @@ func newSubmitHarness(t *testing.T) *submitHarness {
 		pushSubmodules: func(string) error { h.stages = append(h.stages, "submodules"); return nil },
 		sleep:          func(d time.Duration) { h.sleeps = append(h.sleeps, d) },
 		retryDelays:    pushLandingRetryDelays,
+		addedLines:     func(string, string) (int, error) { return 0, nil },
 	}
 	return h
 }
