@@ -146,3 +146,53 @@ func TestIntegrationEventsPagesJoinAcrossTies(t *testing.T) {
 		t.Fatalf("the joined pages (%d ids) do not equal the reference order (%d ids)", len(ids), len(want))
 	}
 }
+
+// TestIntegrationEventsKeysetPlans checks the After statements read events.created_at with no sort and the Group statements use it.
+func TestIntegrationEventsKeysetPlans(t *testing.T) {
+	t.Parallel()
+	srv := seedEventsPageLab(t)
+	createdAt, afterID := eventsPageRow(eventsPageRows / 2)
+	cases := map[string]struct {
+		q      beadsql.Query
+		noSort bool
+	}{
+		"after cut first":    {beadsql.BackupEventsAfterCut("lab", "", eventsPageSize), true},
+		"after cut cursor":   {beadsql.BackupEventsAfterCut("lab", createdAt, eventsPageSize), true},
+		"after sizes first":  {beadsql.BackupEventsAfterSizes("lab", "", eventsPageSize), true},
+		"after sizes cursor": {beadsql.BackupEventsAfterSizes("lab", createdAt, eventsPageSize), true},
+		"group cut first":    {beadsql.BackupEventsGroupCut("lab", createdAt, "", eventsPageSize), false},
+		"group cut id":       {beadsql.BackupEventsGroupCut("lab", createdAt, afterID, eventsPageSize), false},
+		"group sizes first":  {beadsql.BackupEventsGroupSizes("lab", createdAt, "", eventsPageSize), false},
+		"group sizes id":     {beadsql.BackupEventsGroupSizes("lab", createdAt, afterID, eventsPageSize), false},
+	}
+	for name, tc := range cases {
+		statement, err := tc.q.Inline()
+		if err != nil {
+			t.Fatalf("inlining %s: %v", name, err)
+		}
+		rows, err := srv.db.Query("EXPLAIN PLAN " + statement)
+		if err != nil {
+			t.Fatalf("explaining %s: %v", name, err)
+		}
+		var plan []string
+		for rows.Next() {
+			var line string
+			if err := rows.Scan(&line); err != nil {
+				rows.Close()
+				t.Fatalf("scanning %s plan: %v", name, err)
+			}
+			plan = append(plan, line)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			t.Fatalf("reading %s plan: %v", name, err)
+		}
+		text := strings.Join(plan, "\n")
+		if !strings.Contains(text, "events.created_at") {
+			t.Errorf("%s plan does not use events.created_at:\n%s", name, text)
+		}
+		if tc.noSort && (!strings.Contains(text, "IndexedTableAccess") || strings.Contains(text, "TopN") || strings.Contains(text, "Sort(")) {
+			t.Errorf("%s plan sorts or lacks IndexedTableAccess on events.created_at:\n%s", name, text)
+		}
+	}
+}
