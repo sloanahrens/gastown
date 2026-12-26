@@ -170,6 +170,30 @@ func TestGTHostCommandDeployer(t *testing.T) {
 	}
 }
 
+// TestGTHostCommandClusterCredentials shows the gt-sbx credentials call runs on the
+// Mac in both flag forms, while the call without the flag and the control cluster
+// call stay in the pod.
+func TestGTHostCommandClusterCredentials(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		path string
+		want bool
+	}{
+		{path: "town cluster credentials --cluster gt-sbx", want: true},
+		{path: "town cluster credentials --cluster=gt-sbx", want: true},
+		{path: "town cluster credentials", want: false},
+		{path: "town cluster credentials --cluster control", want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.path, func(t *testing.T) {
+			t.Parallel()
+			if got := GTHostCommand(tt.path); got != tt.want {
+				t.Fatalf("GTHostCommand(%q) = %v, want %v", tt.path, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestNativeGtEntryCannotNameAPathOutsideTheHostSet(t *testing.T) {
 	t.Parallel()
 	n := Native{Tool: "gt", Path: "/usr/local/bin/gt", Subcommands: []string{"status"}}
