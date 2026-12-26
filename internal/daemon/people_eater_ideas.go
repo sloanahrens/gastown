@@ -32,16 +32,3 @@ func fileWeeklyIdeas(ctx context.Context, st *ideaState, s ideaSeams, token stri
 	st.filedWeek = w.Scores.Week
 	return nil
 }
-
-// recordingWeekly wraps a weekly fetch: a good fetch is recorded at the daemon's clock, and a write error is logged, not returned (gt-ym0s0a).
-func (d *Daemon) recordingWeekly(fetch func(ctx context.Context, token string) (peopleeater.Weekly, error)) func(ctx context.Context, token string) (peopleeater.Weekly, error) {
-	return func(ctx context.Context, token string) (peopleeater.Weekly, error) {
-		w, err := fetch(ctx, token)
-		if err == nil {
-			if err := peopleeater.WriteWeekly(d.config.TownRoot, peopleeater.WeeklyRecord{At: d.clk().Now(), Weekly: w}); err != nil {
-				d.logger.Printf("people_eater: weekly report: %v", err)
-			}
-		}
-		return w, err
-	}
-}

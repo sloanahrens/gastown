@@ -1,18 +1,11 @@
 package daemon
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"log"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/jonboulle/clockwork"
 
 	"github.com/steveyegge/gastown/internal/peopleeater"
 )
@@ -81,59 +74,5 @@ func TestFileWeeklyIdeas(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-var recordingWeeklyReport = peopleeater.Weekly{Month: "2026-12", CommittedMicros: 1, Scores: peopleeater.WeeklyScores{Week: "2026-W52"}}
-
-// TestRecordingWeeklyWritesTheReport: a good fetch writes the record at the daemon's clock and returns the weekly it fetched (gt-ym0s0a).
-func TestRecordingWeeklyWritesTheReport(t *testing.T) {
-	t.Parallel()
-	town, now := t.TempDir(), time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
-	d := &Daemon{config: &Config{TownRoot: town}, logger: discardLogger, clock: clockwork.NewFakeClockAt(now)}
-	got, err := d.recordingWeekly(func(context.Context, string) (peopleeater.Weekly, error) { return recordingWeeklyReport, nil })(t.Context(), "tok-test-0000")
-	if err != nil || !reflect.DeepEqual(got, recordingWeeklyReport) {
-		t.Fatalf("the wrapper returned %+v, %v; want the fetched report and nil", got, err)
-	}
-	if rec, err := peopleeater.ReadWeekly(town); err != nil || !rec.At.Equal(now) || rec.Weekly.Scores.Week != recordingWeeklyReport.Scores.Week {
-		t.Errorf("record = %+v, %v; want At %v and week %q", rec, err, now, recordingWeeklyReport.Scores.Week)
-	}
-}
-
-// TestRecordingWeeklyKeepsTheFileWhenTheFetchFails: a failed fetch returns its error unchanged and leaves the earlier record (gt-ym0s0a).
-func TestRecordingWeeklyKeepsTheFileWhenTheFetchFails(t *testing.T) {
-	t.Parallel()
-	town, earlier := t.TempDir(), time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
-	if err := peopleeater.WriteWeekly(town, peopleeater.WeeklyRecord{At: earlier, Weekly: recordingWeeklyReport}); err != nil {
-		t.Fatal(err)
-	}
-	d := &Daemon{config: &Config{TownRoot: town}, logger: discardLogger, clock: clockwork.NewFakeClockAt(earlier.Add(24 * time.Hour))}
-	fetchErr := errors.New("peopleeater: weekly endpoint answered HTTP 503")
-	if _, err := d.recordingWeekly(func(context.Context, string) (peopleeater.Weekly, error) { return peopleeater.Weekly{}, fetchErr })(t.Context(), "tok-test-0000"); err != fetchErr {
-		t.Fatalf("the wrapper returned %v, want %v unchanged", err, fetchErr)
-	}
-	if rec, err := peopleeater.ReadWeekly(town); err != nil || !rec.At.Equal(earlier) {
-		t.Errorf("record = %+v, %v; want the earlier record at %v", rec, err, earlier)
-	}
-}
-
-// TestRecordingWeeklyLogsAWriteItCannotMake: a write that cannot happen is logged as people_eater: weekly report: and the weekly is returned with no error, and a regular file where the record directory goes makes the write fail (gt-ym0s0a).
-func TestRecordingWeeklyLogsAWriteItCannotMake(t *testing.T) {
-	t.Parallel()
-	town := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(town, ".runtime"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(town, ".runtime", "people-eater"), []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	var logged bytes.Buffer
-	d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(&logged, "", 0), clock: clockwork.NewFakeClockAt(time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC))}
-	got, err := d.recordingWeekly(func(context.Context, string) (peopleeater.Weekly, error) { return recordingWeeklyReport, nil })(t.Context(), "tok-test-0000")
-	if err != nil || got.Scores.Week != recordingWeeklyReport.Scores.Week {
-		t.Fatalf("the wrapper returned week %q, %v; want %q and nil", got.Scores.Week, err, recordingWeeklyReport.Scores.Week)
-	}
-	if !strings.Contains(logged.String(), "people_eater: weekly report: ") {
-		t.Errorf("the failed write logged %q, want a people_eater: weekly report: line", logged.String())
 	}
 }
