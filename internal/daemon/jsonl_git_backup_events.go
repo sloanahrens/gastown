@@ -390,6 +390,7 @@ func (d *Daemon) exportAllEventsToJsonlWith(ops eventsExportOps, db, dir, dataDi
 		d.recordJsonlSample(db, "events", n, d.clk().Since(start))
 	}
 	state := eventsExportState{Version: eventsExportStateVersion, Rows: n, FullExportedAt: d.clk().Now()}
+	key := alertKeyJSONLEventsShort + db
 	countThrough, countID := "", ""
 	if n > 0 {
 		boundary, ids, err := eventsExportBoundary(dir)
@@ -397,8 +398,9 @@ func (d *Daemon) exportAllEventsToJsonlWith(ops eventsExportOps, db, dir, dataDi
 			// The file is on disk but its newest row cannot be read back, so
 			// there is no boundary to append from. The state records none, and
 			// the next cycle reads the whole table again rather than append
-			// from a boundary this export could not show.
+			// from a boundary this export could not show; without it the count check alerts.
 			d.logger.Printf("jsonl_git_backup: %s/events: the export's newest row cannot be read back (%v) — the next cycle will read the whole table", db, err)
+			d.escalateAlert(key, "jsonl_git_backup", fmt.Sprintf("%s: the count check could not run: the export's newest row cannot be read back: %v", db, err))
 		} else {
 			state.LastCreatedAt, state.BoundaryIDs = boundary, ids
 			countThrough, countID = boundary, ids[0]
@@ -409,13 +411,20 @@ func (d *Daemon) exportAllEventsToJsonlWith(ops eventsExportOps, db, dir, dataDi
 	}
 	// The live count is compared with the export through the same bound the
 	// file ends at, so a page walk that skipped a row is seen unless a purge
-	// hides it. The read never fails the export; an error is logged alone.
+	// hides it. The read never fails the export; an error alerts and an equal or
+	// lower count clears because no row is then known to be missing.
 	if countThrough != "" {
 		count, err := d.eventsCountThrough(db, dataDir, countThrough, countID, exportTable)
 		if err != nil {
 			d.logger.Printf("jsonl_git_backup: %s/events: counting the live rows through the export's last row: %v", db, err)
+			d.escalateAlert(key, "jsonl_git_backup", fmt.Sprintf("%s: the full events export of %d rows could not be compared with the live table through (%s, %s): %v; the next full pass, within 24 hours, writes any missing rows again", db, n, countThrough, countID, err))
 		} else {
 			d.logger.Printf("jsonl_git_backup: %s/events: full export wrote %d rows, live count through (%q, %q) is %d, difference %d", db, n, countThrough, countID, count, count-int64(n))
+			if diff := count - int64(n); diff > 0 {
+				d.escalateAlert(key, "jsonl_git_backup", fmt.Sprintf("%s: %d rows are missing from the export: the full events export wrote %d rows, the live table holds %d through the export's last row (%s, %s). A row that commits during a pass behind its cursor waits; the next full pass, within 24 hours, writes them again.", db, diff, n, count, countThrough, countID))
+			} else {
+				d.clearAlerts("the full events export holds every live row through its last row", key)
+			}
 		}
 	}
 	// A completed full pass counts only the rows newer than the record's
@@ -428,6 +437,11 @@ func (d *Daemon) exportAllEventsToJsonlWith(ops eventsExportOps, db, dir, dataDi
 // eventsCountBudget is the time the full export's live count read gets on its
 // own: the table budget may be spent by the last cycle of a pass.
 const eventsCountBudget = time.Minute
+
+// alertKeyJSONLEventsShort is the per-database alert key for a full events
+// export short of the live table or whose count check could not run; an equal
+// or lower count clears it.
+const alertKeyJSONLEventsShort = "jsonl_git_backup:events-short:"
 
 // eventsCountThrough counts the live events rows through the cursor
 // (createdAt, id) through exportTable as event_count, into a stage of its own
