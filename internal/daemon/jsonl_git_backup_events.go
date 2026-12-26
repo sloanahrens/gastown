@@ -414,7 +414,7 @@ func (d *Daemon) exportAllEventsToJsonlWith(ops eventsExportOps, db, dir, dataDi
 	// hides it. The read never fails the export; an error alerts and an equal or
 	// lower count clears because no row is then known to be missing.
 	if countThrough != "" {
-		count, err := d.eventsCountThrough(db, dataDir, countThrough, countID, exportTable)
+		count, err := d.eventsCount(db, dataDir, beadsql.BackupEventsCountThrough(db, countThrough, countID), exportTable)
 		if err != nil {
 			d.logger.Printf("jsonl_git_backup: %s/events: counting the live rows through the export's last row: %v", db, err)
 			d.escalateAlert(key, "jsonl_git_backup", fmt.Sprintf("%s: the full events export of %d rows could not be compared with the live table through (%s, %s): %v; the next full pass, within 24 hours, writes any missing rows again", db, n, countThrough, countID, err))
@@ -424,6 +424,22 @@ func (d *Daemon) exportAllEventsToJsonlWith(ops eventsExportOps, db, dir, dataDi
 				d.escalateAlert(key, "jsonl_git_backup", fmt.Sprintf("%s: %d rows are missing from the export: the full events export wrote %d rows, the live table holds %d through the export's last row (%s, %s). A row that commits during a pass behind its cursor waits; the next full pass, within 24 hours, writes them again.", db, diff, n, count, countThrough, countID))
 			} else {
 				d.clearAlerts("the full events export holds every live row through its last row", key)
+			}
+		}
+	}
+	// A zero-row export is compared with the whole table: rows left behind mean
+	// the export lost them. The check never fails the export (gt-wqb51k).
+	if n == 0 {
+		count, err := d.eventsCount(db, dataDir, beadsql.BackupEventsCount(db), exportTable)
+		if err != nil {
+			d.logger.Printf("jsonl_git_backup: %s/events: counting the live rows of a zero-row full export: %v", db, err)
+			d.escalateAlert(key, "jsonl_git_backup", fmt.Sprintf("%s: the full events export of 0 rows could not be compared with the live table: %v; the next full pass, within 24 hours, writes any missing rows again", db, err))
+		} else {
+			d.logger.Printf("jsonl_git_backup: %s/events: full export wrote 0 rows, the live table holds %d rows", db, count)
+			if count > 0 {
+				d.escalateAlert(key, "jsonl_git_backup", fmt.Sprintf("%s: %d rows are missing from the export: the full events export wrote 0 rows, the live table holds %d; the next full pass, within 24 hours, writes them again.", db, count, count))
+			} else {
+				d.clearAlerts("the full events export holds every live row", key)
 			}
 		}
 	}
@@ -443,19 +459,19 @@ const eventsCountBudget = time.Minute
 // or lower count clears it.
 const alertKeyJSONLEventsShort = "jsonl_git_backup:events-short:"
 
-// eventsCountThrough counts the live events rows through the cursor
-// (createdAt, id) through exportTable as event_count, into a stage of its own
-// under eventsIncomingDir that is removed after the read. A failed read, staged
-// rows that do not match the count reported, or a row that is not one number n
-// is an error naming the database and the events table.
-func (d *Daemon) eventsCountThrough(db, dataDir, createdAt, id string, exportTable jsonlTableExporter) (int64, error) {
+// eventsCount counts the live events rows q selects through exportTable as
+// event_count, into a stage of its own under eventsIncomingDir that is removed
+// after the read. A failed read, staged rows that do not match the count
+// reported, or a row that is not one number n is an error naming the database
+// and the events table.
+func (d *Daemon) eventsCount(db, dataDir string, q beadsql.Query, exportTable jsonlTableExporter) (int64, error) {
 	repo, _ := JsonlBackupRepo(d.config.TownRoot, d.patrol())
 	stage := filepath.Join(repo, db, eventsIncomingDir, "count")
 	if err := os.MkdirAll(stage, 0755); err != nil {
 		return 0, fmt.Errorf("%s: creating the events count stage: %w", db, err)
 	}
 	defer func() { _ = os.RemoveAll(stage) }()
-	n, err := exportTable("event_count", beadsql.BackupEventsCountThrough(db, createdAt, id), stage, dataDir, eventsCountBudget)
+	n, err := exportTable("event_count", q, stage, dataDir, eventsCountBudget)
 	if err != nil {
 		return 0, fmt.Errorf("%s: counting the events table: %w", db, err)
 	}

@@ -1804,12 +1804,17 @@ func TestEventsFullExportCountRead(t *testing.T) {
 		name      string
 		count     *int // the fake's live count; nil answers with the exported rows
 		countFn   func(dir string) (int, error)
+		zero      bool // the events table is empty
 		block     bool // a file where the count stage belongs
 		wantCount int
 		wantDiff  int
 		wantErr   string
 	}{
 		{name: "equal counts", wantCount: 2, wantDiff: 0},
+		{name: "a zero-row export with rows in the table", zero: true, count: ptr(3), wantCount: 3, wantDiff: 3},
+		{name: "a zero-row export of an empty table", zero: true, count: ptr(0)},
+		{name: "a zero-row export whose count read fails", zero: true, countFn: func(string) (int, error) { return 0, errors.New("the count read timed out") }, wantErr: "the count read timed out"},
+		{name: "a zero-row export whose count row has no n", zero: true, countFn: write("{}\n", 1), wantErr: "the count row has no n"},
 		{name: "more live rows than exported", count: ptr(4), wantCount: 4, wantDiff: 2},
 		{name: "fewer live rows than exported", count: ptr(1), wantCount: 1, wantDiff: -1},
 		{name: "a numeric string count", countFn: write("{\"n\":\"2\"}\n", 1), wantCount: 2, wantDiff: 0},
@@ -1846,7 +1851,11 @@ func TestEventsFullExportCountRead(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			table := (&eventsTableFake{rows: rows, count: tc.count}).exporter(t, nil)
+			exported := rows
+			if tc.zero {
+				exported = nil
+			}
+			table := (&eventsTableFake{rows: exported, count: tc.count}).exporter(t, nil)
 			var countBudget time.Duration
 			var countQuery string
 			exportTable := func(name string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
@@ -1869,8 +1878,12 @@ func TestEventsFullExportCountRead(t *testing.T) {
 			}
 			n, err := d.exportAllEventsToJsonlWith(osEventsExportOps(), "hq", dir, "/data", 30*time.Second, exportTable)
 			state, stateErr := readEventsExportState(dir)
-			if err != nil || n != len(rows) || stateErr != nil || state.Rows != len(rows) || state.FullExportedAt.IsZero() || state.LastCreatedAt != at {
-				t.Fatalf("export = %d rows, %v; state = %+v (%v); want %d rows and the pass recorded complete at %s", n, err, state, stateErr, len(rows), at)
+			wantAt := at
+			if tc.zero {
+				wantAt = ""
+			}
+			if err != nil || n != len(exported) || stateErr != nil || state.Rows != len(exported) || state.FullExportedAt.IsZero() || state.LastCreatedAt != wantAt {
+				t.Fatalf("export = %d rows, %v; state = %+v (%v); want %d rows and the pass recorded complete at %s", n, err, state, stateErr, len(exported), wantAt)
 			}
 			if !tc.block && countBudget != time.Minute {
 				t.Errorf("count read budget = %s, want its own %s, not what the table budget left", countBudget, time.Minute)
@@ -1882,11 +1895,17 @@ func TestEventsFullExportCountRead(t *testing.T) {
 				if len(escalations) != 1 || escalations[0].Escalation.Fingerprint != key || !strings.Contains(escalations[0].Escalation.Reason, tc.wantErr) {
 					t.Errorf("escalations = %+v, want one %s alert carrying %q", escalations, key, tc.wantErr)
 				}
-			case tc.wantCount > len(rows):
+			case tc.wantCount > len(exported):
 				if len(escalations) != 1 || escalations[0].Escalation.Fingerprint != key || len(clears) != 0 {
 					t.Fatalf("escalations = %+v, clears = %+v; want one %s alert and no clear", escalations, clears, key)
 				}
-				for _, want := range []string{fmt.Sprintf("hq: %d rows are missing from the export", tc.wantDiff), fmt.Sprintf("wrote %d rows, the live table holds %d through", len(rows), tc.wantCount), fmt.Sprintf("(%s, %s)", at, id2), "the next full pass, within 24 hours, writes them again"} {
+				wantParts := []string{fmt.Sprintf("hq: %d rows are missing from the export", tc.wantDiff), "the next full pass, within 24 hours, writes them again"}
+				if tc.zero {
+					wantParts = append(wantParts, "wrote 0 rows", fmt.Sprintf("the live table holds %d", tc.wantCount))
+				} else {
+					wantParts = append(wantParts, fmt.Sprintf("wrote %d rows, the live table holds %d through", len(exported), tc.wantCount), fmt.Sprintf("(%s, %s)", at, id2))
+				}
+				for _, want := range wantParts {
 					if !strings.Contains(escalations[0].Escalation.Reason, want) {
 						t.Errorf("alert reason = %q, want it to contain %q", escalations[0].Escalation.Reason, want)
 					}
@@ -1900,16 +1919,28 @@ func TestEventsFullExportCountRead(t *testing.T) {
 				if got := strings.Count(logs.String(), "full export wrote"); got != 1 {
 					t.Errorf("logs hold %d count lines, want one: %q", got, logs.String())
 				}
-				line := fmt.Sprintf("jsonl_git_backup: hq/events: full export wrote %d rows, live count through (%q, %q) is %d, difference %d", len(rows), at, id2, tc.wantCount, tc.wantDiff)
+				line := fmt.Sprintf("jsonl_git_backup: hq/events: full export wrote %d rows, live count through (%q, %q) is %d, difference %d", len(exported), at, id2, tc.wantCount, tc.wantDiff)
+				if tc.zero {
+					line = fmt.Sprintf("jsonl_git_backup: hq/events: full export wrote 0 rows, the live table holds %d rows", tc.wantCount)
+				}
 				if !strings.Contains(logs.String(), line) {
 					t.Errorf("logs = %q, want %q", logs.String(), line)
 				}
-				if !strings.Contains(countQuery, at) || !strings.Contains(countQuery, id2) {
+				if tc.zero {
+					wantQuery, _ := beadsql.BackupEventsCount("hq").Inline()
+					if countQuery != wantQuery {
+						t.Errorf("count query = %q, want the unbounded statement %q", countQuery, wantQuery)
+					}
+				} else if !strings.Contains(countQuery, at) || !strings.Contains(countQuery, id2) {
 					t.Errorf("count query = %q, want the bound (%s, %s)", countQuery, at, id2)
 				}
 				return
 			}
-			if got := strings.Count(logs.String(), "counting the live rows through the export's last row"); got != 1 {
+			phrase := "counting the live rows through the export's last row"
+			if tc.zero {
+				phrase = "counting the live rows of a zero-row full export"
+			}
+			if got := strings.Count(logs.String(), phrase); got != 1 {
 				t.Errorf("logs hold %d count-failure lines, want one: %q", got, logs.String())
 			}
 			if !strings.Contains(logs.String(), tc.wantErr) {
