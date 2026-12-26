@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strconv"
 	"time"
 
@@ -19,9 +20,9 @@ import (
 const (
 	// doltRespawnTitle is the section's heading.
 	doltRespawnTitle = "Beads at the respawn limit"
-	// doltRespawnShown is how many at-limit beads the section lists before
-	// counting the rest as "+N more": enough to name the storm without pushing
-	// the one-under group off the panel.
+	// doltRespawnShown caps each group: the first at-limit beads, and the newest
+	// one-under beads, before counting the rest as "+N more": enough to name
+	// the storm without pushing the one-under group off the panel.
 	doltRespawnShown = 10
 
 	doltRespawnAtLimit  = "at limit"
@@ -50,7 +51,8 @@ func readDoltRespawnSection(ctx context.Context, counts func(townRoot string) ([
 
 // doltRespawnSection draws the counts as two groups: the beads at the limit,
 // the first doltRespawnShown with a "+N more" row when there are more, then the
-// beads one count under it. A bead over the limit counts as at the limit,
+// newest doltRespawnShown beads one count under it by LastRespawn, ties by bead
+// id, with the same summary row. A bead over the limit counts as at the limit,
 // because AtLimit is what the sling blocks on, not the ordering of the counts.
 func doltRespawnSection(counts []polecat.RespawnCount) dashboard.DoltSection {
 	section := dashboard.DoltSection{
@@ -77,8 +79,21 @@ func doltRespawnSection(counts []polecat.RespawnCount) dashboard.DoltSection {
 	if more := len(atLimit) - len(shown); more > 0 {
 		section.Rows = append(section.Rows, []string{doltRespawnAtLimit, fmt.Sprintf("+%d more", more), "", ""})
 	}
-	for _, c := range oneUnder {
+	sort.Slice(oneUnder, func(i, j int) bool {
+		if !oneUnder[i].LastRespawn.Equal(oneUnder[j].LastRespawn) {
+			return oneUnder[i].LastRespawn.After(oneUnder[j].LastRespawn)
+		}
+		return oneUnder[i].Bead < oneUnder[j].Bead
+	})
+	shownUnder := oneUnder
+	if len(shownUnder) > doltRespawnShown {
+		shownUnder = shownUnder[:doltRespawnShown]
+	}
+	for _, c := range shownUnder {
 		section.Rows = append(section.Rows, doltRespawnRow(doltRespawnOneUnder, c))
+	}
+	if more := len(oneUnder) - len(shownUnder); more > 0 {
+		section.Rows = append(section.Rows, []string{doltRespawnOneUnder, fmt.Sprintf("+%d more", more), "", ""})
 	}
 	return section
 }
