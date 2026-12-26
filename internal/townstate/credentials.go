@@ -430,8 +430,63 @@ var valueShapeSplits = []func(rune) bool{
 	func(r rune) bool { return r == '`' || (isValueShapeSplit(r) && r != '=' && r != ':') },
 }
 
-// valueShapeCount counts the token-shaped words of s. A wider split counts a
-// flagged word once, and not when it contains a word an earlier split counted.
+// valueShapeEscape matches a backslash escape or a percent-encoded byte.
+var valueShapeEscape = regexp.MustCompile(`(?s)\\u[0-9a-fA-F]{4}|\\.|%[0-9a-fA-F]{2}`)
+
+// valueWord is a word of the token-shape pass and its byte offset in the input.
+type valueWord struct {
+	start int
+	text  string
+}
+
+const valueShapeTokenBytes = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-" // letters, digits, _ . -
+
+// valueShapeRuns cuts s at every byte outside valueShapeTokenBytes, drops
+// leading _ . - from each run, and returns the words with their byte offsets.
+func valueShapeRuns(s string) []valueWord {
+	var out []valueWord
+	start := -1
+	for i := 0; i <= len(s); i++ {
+		tok := i < len(s) && strings.IndexByte(valueShapeTokenBytes, s[i]) >= 0
+		if tok && start < 0 {
+			start = i
+		}
+		if !tok && start >= 0 {
+			k := start
+			for k < i && strings.IndexByte("_.-", s[k]) >= 0 {
+				k++
+			}
+			if k < i {
+				out = append(out, valueWord{start: k, text: s[k:i]})
+			}
+			start = -1
+		}
+	}
+	return out
+}
+
+// valueShapeWords returns the words of two readings of s, ordered by offset,
+// each (offset, text) pair once. Reading 1 replaces each backslash escape and
+// percent-encoded byte with same-length spaces; reading 2 replaces nothing, so
+// a backslash or percent only ends a word and keeps the byte after it. Both
+// cut at non-token bytes and drop leading _ . -, so neither loses a byte that
+// could start a token. The replacement keeps the length, so offsets index s.
+func valueShapeWords(s string) []valueWord {
+	rep := valueShapeEscape.ReplaceAllStringFunc(s, func(m string) string { return strings.Repeat(" ", len(m)) })
+	out := append(valueShapeRuns(rep), valueShapeRuns(s)...)
+	slices.SortFunc(out, func(a, b valueWord) int {
+		if a.start != b.start {
+			return a.start - b.start
+		}
+		return strings.Compare(a.text, b.text)
+	})
+	return slices.Compact(out)
+}
+
+// valueShapeCount counts the token-shaped words of s across valueShapeSplits and
+// valueShapeWords. Every pass fills counted: a later split's word is skipped
+// when it contains a counted word, and a valueShapeWords word is skipped when it
+// equals, contains or sits inside a counted word, so a token is counted once.
 func valueShapeCount(s string) int {
 	var counted []string
 	n := 0
@@ -441,6 +496,14 @@ func valueShapeCount(s string) int {
 				continue
 			}
 			counted = append(counted, word)
+			n++
+		}
+	}
+	for _, w := range valueShapeWords(s) {
+		if config.LooksLikeSecret("", w.text) && !slices.ContainsFunc(counted, func(c string) bool {
+			return strings.Contains(w.text, c) || strings.Contains(c, w.text)
+		}) {
+			counted = append(counted, w.text)
 			n++
 		}
 	}
