@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -32,9 +33,46 @@ const (
 )
 
 func init() {
-	registerDoltSection("respawn", func(ctx context.Context, _ time.Time) (dashboard.DoltSection, error) {
-		return readDoltRespawnSection(ctx, polecat.RespawnCounts, doltRespawnClosedBeads)
-	})
+	registerDoltSection("respawn", newDoltRespawnSection(polecat.RespawnCounts, doltRespawnClosedBeads, time.Now))
+}
+
+// doltRespawnClosedTTL is how long one store's closed-bead answer is kept.
+const doltRespawnClosedTTL = 5 * time.Minute
+
+// newDoltRespawnSection returns the respawn section's read, keeping each store's
+// closed-bead answer for doltRespawnClosedTTL. A failed store read is not kept, so
+// the next read asks that store again; a bead counted after the last store read
+// stays shown until that store is read again. Reads may come from several
+// goroutines; mu guards cache.
+func newDoltRespawnSection(counts func(townRoot string) ([]polecat.RespawnCount, error), closed func(townRoot, store string, ids []string) ([]*beads.Issue, error), now func() time.Time) doltSectionRead {
+	var mu sync.Mutex
+	type storeKey struct{ townRoot, store string }
+	type answer struct {
+		at     time.Time
+		issues []*beads.Issue
+	}
+	cache := map[storeKey]answer{}
+	read := func(townRoot, store string, ids []string) ([]*beads.Issue, error) {
+		k := storeKey{townRoot: townRoot, store: store}
+		at := now()
+		mu.Lock()
+		if kept, ok := cache[k]; ok && at.Sub(kept.at) < doltRespawnClosedTTL {
+			mu.Unlock()
+			return kept.issues, nil
+		}
+		mu.Unlock()
+		issues, err := closed(townRoot, store, ids)
+		if err != nil {
+			return nil, err
+		}
+		mu.Lock()
+		cache[k] = answer{at: at, issues: issues}
+		mu.Unlock()
+		return issues, nil
+	}
+	return func(ctx context.Context, _ time.Time) (dashboard.DoltSection, error) {
+		return readDoltRespawnSection(ctx, counts, read)
+	}
 }
 
 // readDoltRespawnSection is the section's registered read. The count reader and

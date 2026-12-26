@@ -459,3 +459,51 @@ func TestDoltRespawnNamesAnUnreadableStore(t *testing.T) {
 		t.Errorf("Note = %q, want it not to say closed beads drop in every store", section.Note)
 	}
 }
+
+// A store's closed-bead answer is kept for five minutes: a second read within
+// that time asks no store, one after it asks again, and a failed store at once.
+func TestDoltRespawnKeepsTheClosedRead(t *testing.T) {
+	t.Parallel()
+	town := doltDispatchTown(t, "alpha")
+	counts := []polecat.RespawnCount{doltRespawnCounted("gt-hq", 3, 3), doltRespawnCounted("gt-alpha", 3, 3), doltRespawnCounted("gt-open", 3, 3)}
+	readCounts := func(string) ([]polecat.RespawnCount, error) { return counts, nil }
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	boom := errors.New("bd list: connection refused")
+	failing := false
+	var asked []string
+	closed := func(_ string, store string, _ []string) ([]*beads.Issue, error) {
+		asked = append(asked, store)
+		if store == "alpha" && failing {
+			return nil, boom
+		}
+		return doltDispatchIssues("gt-" + store), nil
+	}
+	read := newDoltRespawnSection(readCounts, closed, func() time.Time { return now })
+	call := func() dashboard.DoltSection {
+		section, err := read(withDoltTownRoot(context.Background(), town), time.Time{})
+		if err != nil {
+			t.Fatalf("the respawn section read: %v", err)
+		}
+		return section
+	}
+	if got, want := call().Rows, [][]string{{"at limit", "gt-open", "3", "3"}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("Rows = %q, want %q: the kept answer drops the closed beads", got, want)
+	}
+	steps := []struct {
+		advance time.Duration
+		fail    bool
+		want    []string
+	}{
+		{time.Minute, false, []string{"hq", "alpha"}},
+		{doltRespawnClosedTTL - time.Minute, true, []string{"hq", "alpha", "hq", "alpha"}},
+		{time.Second, true, []string{"hq", "alpha", "hq", "alpha", "alpha"}},
+	}
+	for _, step := range steps {
+		now = now.Add(step.advance)
+		failing = step.fail
+		call()
+		if !reflect.DeepEqual(asked, step.want) {
+			t.Errorf("after %s the reads asked %q, want %q", step.advance, asked, step.want)
+		}
+	}
+}
