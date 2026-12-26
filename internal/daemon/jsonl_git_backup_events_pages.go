@@ -152,9 +152,9 @@ func (d *Daemon) exportEventsPagesWith(ctx context.Context, ops eventsExportOps,
 // row (lastCreatedAt, lastID; both empty for no last row): it then returns the
 // rows written and no error, reading no further page. At least one page is
 // appended whatever its size. A pass can exceed the bound by at most the one
-// page that crosses it, which is at most eventsFullPageRows rows (500):
-// eventsFullPageByteBound (128 MiB) limits each statement, not the page, so a
-// page of several chunks can hold more than that.
+// page that crosses it, at most 500 rows: the 128 MiB statement bound limits
+// each statement, not the page, so a page of several chunks can hold more than
+// that.
 func (d *Daemon) exportEventsPagesFromWith(ctx context.Context, ops eventsExportOps, db, dir string, pageRows int, byteBound int64, lastCreatedAt, lastID string, resume *eventsExportState, resumeCreatedAt, resumeID string, readPage func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error), onAppend func(rows int), pageBytes func() int64) (int, error) {
 	if pageRows < 1 {
 		return 0, fmt.Errorf("%s: an events page of %d rows cannot be read", db, pageRows)

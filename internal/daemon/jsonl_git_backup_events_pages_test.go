@@ -984,6 +984,8 @@ func TestExportAllEventsAtTheByteBound(t *testing.T) {
 				rows[i] = eventsTestRow{uuid(i), stamp(i)}
 			}
 			d, dir := eventsPageReaderDaemon(t)
+			var logs strings.Builder
+			d.logger = log.New(&logs, "", 0)
 			d.clock = clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 16, 0, 0, 0, time.UTC))
 			if err := os.MkdirAll(dir, 0755); err != nil {
 				t.Fatal(err)
@@ -999,12 +1001,16 @@ func TestExportAllEventsAtTheByteBound(t *testing.T) {
 				if err != nil {
 					t.Fatalf("reading the fake size read: %v", err)
 				}
-				// One row of 128 MiB of stored value bytes reaches the cycle
-				// bound.
-				if !strings.Contains(string(body), `"value_bytes":0`) {
+				// One row of exactly 128 MiB reaches the cycle bound; the
+				// page's last row, just over the statement bound, is read alone.
+				const zero = `"value_bytes":0`
+				text := string(body)
+				last := strings.LastIndex(text, zero)
+				if last < 0 {
 					t.Fatalf("the fake size read holds no zero row")
 				}
-				body = []byte(strings.Replace(string(body), `"value_bytes":0`, `"value_bytes":134217728`, 1))
+				text = text[:last] + `"value_bytes":134217729` + text[last+len(zero):]
+				body = []byte(strings.Replace(text, zero, `"value_bytes":134217728`, 1))
 				if err := os.WriteFile(path, body, 0644); err != nil {
 					t.Fatalf("rewriting the fake size read: %v", err)
 				}
@@ -1018,6 +1024,9 @@ func TestExportAllEventsAtTheByteBound(t *testing.T) {
 			}
 			if state.Rows != eventsFullPageRows {
 				t.Errorf("state.Rows = %d, want the %d rows of the first page", state.Rows, eventsFullPageRows)
+			}
+			if want := "events table: a row of 134217729 bytes is over the 134217728 byte bound and is read alone"; !strings.Contains(logs.String(), want) {
+				t.Errorf("the over-bound size row was not read alone: logs = %q", logs.String())
 			}
 			if tc.wantFull {
 				if err != nil || n != tc.rowCount {
