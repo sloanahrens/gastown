@@ -45,7 +45,9 @@ func TestValueShapeTokenBytes(t *testing.T) {
 		{"glued after |", "notes|" + token + " end", []string{"value:shape"}},
 		{"glued after ~", "notes~" + token + " end", []string{"value:shape"}},
 		{"glued after a literal backslash escape", "notes\\t" + token + " end", []string{"value:shape"}},
+		{"glued directly after a bare backslash", "notes\\" + token + " end", []string{"value:shape"}},
 		{"glued after a percent-encoded byte", "notes%20" + token + " end", []string{"value:shape"}},
+		{"glued directly after a bare percent", "notes%" + token + " end", []string{"value:shape"}},
 		{"glued after /", "notes/" + token + " end", []string{"value:shape"}},
 		{"glued after a leading _", "_" + token, []string{"value:shape"}},
 		{"token as a path part", "/srv/" + token + "/file.txt", []string{"value:shape"}},
@@ -128,9 +130,10 @@ func TestValueShapeWordsOffsets(t *testing.T) {
 		words  []string
 	}{
 		{"plain words", "alpha beta", []int{0, 6}, []string{"alpha", "beta"}},
-		{"after a backslash escape", "\\n" + token, []int{2}, []string{token}},
-		{"after a unicode escape", "\\u0041" + token, []int{6}, []string{token}},
-		{"after a percent-encoded byte", "%20" + token, []int{3}, []string{token}},
+		{"after a backslash escape", "\\n" + token, []int{1, 2}, []string{"n" + token, token}},
+		{"after a bare backslash", "\\" + token, []int{1, 2}, []string{token, token[1:]}},
+		{"after a unicode escape", "\\u0041" + token, []int{1, 6}, []string{"u0041" + token, token}},
+		{"after a percent-encoded byte", "%20" + token, []int{1, 3}, []string{"20" + token, token}},
 		{"leading _ is dropped from the word and its offset", "_" + token, []int{1}, []string{token}},
 		{"after a path slash", "/dir/" + token, []int{1, 5}, []string{"dir", token}},
 	}
