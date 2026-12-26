@@ -13,14 +13,23 @@ func TestHookPatternError(t *testing.T) {
 	t.Parallel()
 	const body = "package makegate\n\nfunc TestIntegrationPrePushRefs(t *testing.T) {}\n"
 	const tagged = "//go:build integration\n\n" + body
-	for _, tt := range []struct{ name, src, pattern, wantErr string }{
-		{"tagged match", tagged, "^TestIntegrationPrePush", ""},
-		{"pattern matches no test", tagged, "^TestRenamed", "matches no Test"},
-		{"only untagged match", body, "^TestIntegrationPrePush", "matches no Test"},
-		{"unparsable file", "package makegate\nfunc TestX() {", "^TestIntegrationPrePush", "x_test.go"},
-		{"unparsable pattern", tagged, "[", "missing closing"},
+	for _, tt := range []struct {
+		name    string
+		files   map[string]string
+		pattern string
+		wantErr string
+	}{
+		{"tagged match", map[string]string{"x_test.go": tagged}, "^TestIntegrationPrePush", ""},
+		{"pattern matches no test", map[string]string{"x_test.go": tagged}, "^TestRenamed", "matches no Test"},
+		{"only untagged match", map[string]string{"x_test.go": body}, "^TestIntegrationPrePush", "matches no Test"},
+		{"unparsable file", map[string]string{"x_test.go": "package makegate\nfunc TestX() {"}, "^TestIntegrationPrePush", "x_test.go"},
+		{"unparsable sibling after tagged match", map[string]string{
+			"a_test.go": tagged,
+			"b_test.go": "package makegate\nfunc TestX() {",
+		}, "^TestIntegrationPrePush", "b_test.go"},
+		{"unparsable pattern", map[string]string{"x_test.go": tagged}, "[", "missing closing"},
 	} {
-		err := hookPatternError(map[string]string{"x_test.go": tt.src}, tt.pattern)
+		err := hookPatternError(tt.files, tt.pattern)
 		if tt.wantErr == "" && err != nil || tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
 			t.Errorf("%s: err = %v, want one naming %q or nil", tt.name, err, tt.wantErr)
 		}

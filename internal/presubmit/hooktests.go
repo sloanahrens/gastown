@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"path"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -63,7 +64,7 @@ func HookTestArgs(run Runner, base string) ([][]string, error) {
 	return args, nil
 }
 
-// CheckHookTests returns an error naming the first hookTestRule whose pattern matches no top-level Test function in an integration-tagged test file directly in its package directory of repo; a failed directory read, file read, parse or pattern compile is returned with its cause (gt-i0842r).
+// CheckHookTests returns an error naming the first hookTestRule whose pattern matches no top-level Test function in an integration-tagged test file directly in its package directory of repo. A failed directory read, file read, parse or pattern compile is returned with its cause.
 func CheckHookTests(repo fs.FS) error {
 	for _, r := range hookTestRules {
 		dir := strings.TrimPrefix(r.pkg, "./")
@@ -90,22 +91,38 @@ func CheckHookTests(repo fs.FS) error {
 	return nil
 }
 
-// hookPatternError returns why pattern matches no top-level Test function in an integration-tagged file among files; a parse or pattern error is returned, never read as no match.
+// hookPatternError returns why pattern matches no top-level Test function in an
+// integration-tagged file among files. Every file is parsed in name order before
+// any match is accepted, so a parse error is never masked by a match in another
+// file, and a pattern compile error is returned rather than read as no match.
 func hookPatternError(files map[string]string, pattern string) error {
 	re, err := regexp.Compile(pattern)
 	if err != nil {
 		return err
 	}
-	for name, text := range files {
-		src := []byte(text)
-		parsed, err := parser.ParseFile(token.NewFileSet(), name, src, parser.SkipObjectResolution)
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	type parsedFile struct {
+		decls  []ast.Decl
+		tagged bool
+	}
+	parsed := make([]parsedFile, 0, len(names))
+	for _, name := range names {
+		src := []byte(files[name])
+		f, err := parser.ParseFile(token.NewFileSet(), name, src, parser.SkipObjectResolution)
 		if err != nil {
 			return err
 		}
-		if !IntegrationTagged(src) {
+		parsed = append(parsed, parsedFile{decls: f.Decls, tagged: IntegrationTagged(src)})
+	}
+	for _, p := range parsed {
+		if !p.tagged {
 			continue
 		}
-		for _, d := range parsed.Decls {
+		for _, d := range p.decls {
 			if fd, ok := d.(*ast.FuncDecl); ok && isTestFunc(fd) && re.MatchString(fd.Name.Name) {
 				return nil
 			}
