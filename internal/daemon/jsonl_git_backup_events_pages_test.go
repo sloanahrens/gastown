@@ -447,6 +447,25 @@ func matchEventRows(text string, rows []string) ([]string, error) {
 	return kept, nil
 }
 
+// firstRowRead returns a table-name test that reports true for the first
+// "events" row statement of a page, the one after its size read, and false for
+// every other call, so a test counts pages rather than row statements.
+func firstRowRead() func(table string) bool {
+	afterSizes := false
+	return func(table string) bool {
+		switch table {
+		case eventsSizesTable:
+			afterSizes = true
+		case "events":
+			if afterSizes {
+				afterSizes = false
+				return true
+			}
+		}
+		return false
+	}
+}
+
 func writeInlineSizes(dir, text string, lines []string, rowBytes int) (int, error) {
 	matched, err := matchEventRows(text, lines)
 	if err != nil {
@@ -634,7 +653,7 @@ func TestEventsPageReader(t *testing.T) {
 			eventsLine("11111111-1111-1111-1111-111111111112", "2026-10-31 10:00:01"),
 		}
 		d, _ := eventsPageReaderDaemon(t)
-		paged := &eventsPagedRows{lines: lines}
+		statements := 0
 		export := func(table string, q beadsql.Query, dir, _ string, _ time.Duration) (int, error) {
 			text, err := q.Inline()
 			if err != nil {
@@ -643,20 +662,15 @@ func TestEventsPageReader(t *testing.T) {
 			if table == eventsSizesTable {
 				return writeInlineSizes(dir, text, lines, rowBytes)
 			}
-			limit, _ := eventsQueryLimit(text)
-			afterCreatedAt, afterID := "", ""
-			if m := eventsQueryKeysetPattern.FindStringSubmatch(text); m != nil {
-				afterCreatedAt, afterID = m[1], m[2]
+			statements++
+			rows, err := matchEventRows(text, lines)
+			if err != nil {
+				return 0, err
 			}
-			page, err := paged.readPage(afterCreatedAt, afterID, limit)
-			if err != nil || len(page) == 0 {
-				return len(page), err
+			if len(rows) == 0 {
+				return 0, nil
 			}
-			out := make([]string, len(page))
-			for i, row := range page {
-				out[i] = string(row)
-			}
-			return len(page), os.WriteFile(filepath.Join(dir, "events.jsonl"), []byte(strings.Join(out, "\n")+"\n"), 0644)
+			return len(rows), os.WriteFile(filepath.Join(dir, "events.jsonl"), []byte(strings.Join(rows, "\n")+"\n"), 0644)
 		}
 		page, err := d.eventsPageReader("gt", "/data", time.Minute, export)("", "", len(lines))
 		if err != nil {
@@ -666,8 +680,8 @@ func TestEventsPageReader(t *testing.T) {
 		for _, row := range page {
 			got = append(got, string(row))
 		}
-		if !slices.Equal(got, lines) || len(paged.calls) < 2 {
-			t.Errorf("page = %q after %d events statement(s), want every row once in order %q and more than one statement", got, len(paged.calls), lines)
+		if !slices.Equal(got, lines) || statements < 2 {
+			t.Errorf("page = %q after %d events statement(s), want every row once in order %q and more than one statement", got, statements, lines)
 		}
 	})
 }
@@ -700,7 +714,6 @@ func TestEventsPageReaderSharesBudget(t *testing.T) {
 			d, _ := eventsPageReaderDaemon(t)
 			clk := clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC))
 			d.clock = clk
-			paged := &eventsPagedRows{lines: lines}
 			var budgets []time.Duration
 			export := func(table string, q beadsql.Query, dir, _ string, budget time.Duration) (int, error) {
 				budgets = append(budgets, budget)
@@ -715,20 +728,14 @@ func TestEventsPageReaderSharesBudget(t *testing.T) {
 				if table == eventsSizesTable {
 					return writeInlineSizes(dir, text, lines, rowBytes)
 				}
-				limit, _ := eventsQueryLimit(text)
-				afterCreatedAt, afterID := "", ""
-				if m := eventsQueryKeysetPattern.FindStringSubmatch(text); m != nil {
-					afterCreatedAt, afterID = m[1], m[2]
+				rows, err := matchEventRows(text, lines)
+				if err != nil {
+					return 0, err
 				}
-				page, err := paged.readPage(afterCreatedAt, afterID, limit)
-				if err != nil || len(page) == 0 {
-					return len(page), err
+				if len(rows) == 0 {
+					return 0, nil
 				}
-				out := make([]string, len(page))
-				for i, row := range page {
-					out[i] = string(row)
-				}
-				return len(page), os.WriteFile(filepath.Join(dir, "events.jsonl"), []byte(strings.Join(out, "\n")+"\n"), 0644)
+				return len(rows), os.WriteFile(filepath.Join(dir, "events.jsonl"), []byte(strings.Join(rows, "\n")+"\n"), 0644)
 			}
 			_, err := d.eventsPageReader("gt", "/data", time.Minute, export)("", "", len(lines))
 			switch {
@@ -896,9 +903,10 @@ func TestEventsFullExportStopsAtTheByteBound(t *testing.T) {
 			values[id(i+1)] = eventsValues{oldValue: strings.Repeat("v", width)}
 		}
 		table := (&eventsTableFake{rows: rows, values: values}).exporter(t, nil)
+		first := firstRowRead()
 		reads := 0
 		return d, dir, func(name string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
-			if name == "events" {
+			if first(name) {
 				reads++
 			}
 			return table(name, q, stage, dataDir, budget)
@@ -1281,9 +1289,10 @@ func TestExportEventsFullPagedPageFails(t *testing.T) {
 				t.Fatal(err)
 			}
 			exp := &eventsPageExport{rows: rows, filterRows: true}
+			first := firstRowRead()
 			eventsCalls := 0
 			exportTable := func(table string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
-				if table == "events" {
+				if first(table) {
 					if eventsCalls++; eventsCalls == tc.failAt {
 						return 0, readErr
 					}
@@ -1599,9 +1608,10 @@ func TestEventsFullExportResumesFromCheckpoint(t *testing.T) {
 	fake := &eventsTableFake{rows: rows}
 	table := fake.exporter(t, nil)
 	readErr := errors.New("the third page read failed")
+	first := firstRowRead()
 	eventsCalls := 0
 	exportTable := func(name string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
-		if name == "events" {
+		if first(name) {
 			if eventsCalls++; eventsCalls == 3 {
 				return 0, readErr
 			}
@@ -1780,10 +1790,11 @@ func TestEventsFullExportOverBudgetCompletesInCycles(t *testing.T) {
 				}
 			}
 			table := (&eventsTableFake{rows: rows}).exporter(t, nil)
+			first := firstRowRead()
 			eventsCalls := 0
 			exportTable := func(name string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
 				clk.Advance(statementCost)
-				if name == "events" {
+				if first(name) {
 					if eventsCalls++; eventsCalls == tc.failEvents {
 						return 0, pageErr
 					}
