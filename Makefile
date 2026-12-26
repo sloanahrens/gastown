@@ -539,14 +539,20 @@ gate-lint: LINT_RUNNER_FLAGS := --allow-serial-runners
 gate-lint: HYGIENE_SCAN_FLAGS := -changed-since origin/main
 gate-lint: exec-tax-preflight gate-branch-checks lint
 
-# gate-lint's branch checks are the three presubmit checks that need no build
-# (gt-y1z02o): a branch they reject fails in seconds, before lint. testwaits and
-# gomodrationale fail the gate, unwired stays advisory as in presubmit, and each
-# prints its wall whatever its outcome.
+# gate-lint's branch checks are the four presubmit checks that need no build
+# (gt-y1z02o, gt-56fuor): a branch they reject fails in seconds, in the landing
+# gate before lint and the unit tier. testwaits, gomodrationale and hooktests
+# fail the gate, unwired stays advisory as in presubmit, and each prints its
+# wall whatever its outcome. hooktests runs the pre-push hook's tests only when
+# the branch changed something under .githooks/; the command decides, so the
+# Makefile holds no path test. Cost, an estimate and not measured: about 1 s
+# when .githooks/ is unchanged (one go run), 10 to 30 s when it changed (builds
+# the makegate integration tests, runs the hook cases).
 gate-branch-checks:
 	@start=$$(date +%s); go run ./internal/presubmit/cmd/testwaits -base $(PRESUBMIT_BASE); rc=$$?; echo "gate: check testwaits $$(( $$(date +%s) - $$start ))s" >&2; [ $$rc -eq 0 ] || { echo "gate: FAILED at testwaits" >&2; exit 1; }
 	@start=$$(date +%s); go run ./internal/presubmit/cmd/gomodrationale -base $(PRESUBMIT_BASE); rc=$$?; echo "gate: check gomodrationale $$(( $$(date +%s) - $$start ))s" >&2; [ $$rc -eq 0 ] || { echo "gate: FAILED at gomodrationale" >&2; exit 1; }
 	@start=$$(date +%s); go run ./internal/presubmit/cmd/unwired -base $(PRESUBMIT_BASE); rc=$$?; echo "gate: check unwired $$(( $$(date +%s) - $$start ))s" >&2; [ $$rc -eq 0 ] || echo "presubmit: WARNING: the unwired export check could not judge the branch; it is advisory and presubmit continues" >&2
+	@start=$$(date +%s); go run ./internal/presubmit/cmd/hooktests -base $(PRESUBMIT_BASE); rc=$$?; echo "gate: check hooktests $$(( $$(date +%s) - $$start ))s" >&2; [ $$rc -eq 0 ] || { echo "gate: FAILED at hooktests" >&2; exit 1; }
 
 # The unit tier's wall series (gt-u0up0): a run in a checkout under a town
 # appends one line per package to that town's .runtime/metrics/gate-walls.jsonl,
