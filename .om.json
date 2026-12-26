@@ -17,7 +17,7 @@
     {
       "name": "upstream-mergeability",
       "weight": 2,
-      "guidance": "This is a fork of gastownhall/gastown that may contribute patches upstream. Flag gratuitous divergence: unrelated reformatting, renames of upstream identifiers, fork-local conventions leaking into shared code, or changes that could be expressed as smaller upstream-friendly diffs."
+      "guidance": "Flag a diff that does more than its work item needs: unrelated reformatting, renames of existing identifiers, or changes that could be expressed as a smaller diff."
     },
     {
       "name": "tests",
