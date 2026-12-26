@@ -154,6 +154,36 @@ func holdStaleLabelsOn(labels []string) []string {
 	return out
 }
 
+// holdStaleVerdict is whether a held bead is parked until a date (wait) or
+// judged by the hold-stale rules (judge).
+type holdStaleVerdict string
+
+const (
+	holdStaleWait  holdStaleVerdict = "wait"
+	holdStaleJudge holdStaleVerdict = "judge"
+)
+
+// holdStaleDeferral decides whether a bead is parked by its defer_until date:
+// a date after now waits whatever the status, and a deferred bead with no date
+// waits. A date at or before now, or no date on any other status, is judged. A
+// non-empty value that is not RFC 3339 is an error.
+func holdStaleDeferral(status, deferUntil string, now time.Time) (holdStaleVerdict, error) {
+	if deferUntil == "" {
+		if status == string(beads.StatusDeferred) {
+			return holdStaleWait, nil
+		}
+		return holdStaleJudge, nil
+	}
+	until, err := time.Parse(time.RFC3339, deferUntil)
+	if err != nil {
+		return "", fmt.Errorf("defer_until %q is not RFC 3339: %w", deferUntil, err)
+	}
+	if until.After(now) {
+		return holdStaleWait, nil
+	}
+	return holdStaleJudge, nil
+}
+
 // holdStaleItem picks the hold-stale items out of the kind's previous items, so
 // a failed collector keeps only its own (collectAttention).
 func holdStaleItem(it attention.Item) bool {
