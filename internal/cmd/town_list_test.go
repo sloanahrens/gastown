@@ -3,8 +3,11 @@ package cmd
 import (
 	"bytes"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/taskmap"
 	"github.com/steveyegge/gastown/internal/townread"
@@ -17,10 +20,20 @@ func TestTownListListing(t *testing.T) {
 		".runtime/gate-logs/gastown/a.log": "SECRET-A",
 		".runtime/gate-logs/gastown/b.log": "SECRET-B",
 	})
+	// Fixed times make a.log newer whatever order writeTownFiles wrote the map in.
+	base := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
+	for rel, tm := range map[string]time.Time{
+		".runtime/gate-logs/gastown/b.log": base,
+		".runtime/gate-logs/gastown/a.log": base.Add(time.Hour),
+	} {
+		if err := os.Chtimes(filepath.Join(root, rel), tm, tm); err != nil {
+			t.Fatalf("chtimes %s: %v", rel, err)
+		}
+	}
 	find := func() (string, error) { return root, nil }
 	for _, tc := range []struct{ args, want string }{
-		{"gate-logs gastown --tail 1", "\tb.log\n"},
-		{`gate-logs gastown --match a\.log$`, "\ta.log\n"},
+		{"gate-logs gastown --tail 1", "\ta.log\n"},
+		{`gate-logs gastown --match b\.log$`, "\tb.log\n"},
 	} {
 		out, err := townListRun(find, strings.Fields(tc.args)...)
 		if err != nil || strings.Count(out, "\n") != 1 || !strings.HasSuffix(out, tc.want) || strings.Contains(out, "SECRET") {
