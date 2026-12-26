@@ -22,7 +22,7 @@ func TestDaemonRuntimeNames(t *testing.T) {
 		"deploy-watch.json", "diskmaint", "dolt-archive", "gate-logs", "heartbeats", "hm-src",
 		"hooks", "host", "jev", "jev-dataset", "landing-logs", "landing-om",
 		"landings", "locks", "metrics", "nudge_poller", "nudge_queue", "om-src",
-		"openshell", "overrun-guard", "patrol_scan", "pids", "polecat-admission",
+		"openshell", "overrun-guard", "patrol_scan", "people-eater", "pids", "polecat-admission",
 		"polecat-image-install.log", "polecat-image.lock.flock",
 		"polecat-image.published", "polecat-pool-claims", "polecat-prompts",
 		"polecat-spans", "red-main", "rehearsal", "reports", "rigs",

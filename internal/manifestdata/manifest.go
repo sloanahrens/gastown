@@ -165,6 +165,7 @@ func Default(dirs DirNames) *Manifest {
 		{Path: ".runtime/nudge_poller", Owner: OwnerDaemon, Why: "the nudge poller's PID files, written by internal/nudge/poller.go startPoller and pruned by the daemon (internal/daemon/pollution.go)"},
 		{Path: ".runtime/openshell", Owner: OwnerDaemon, Private: true, Why: "the OpenShell gateway's log directory; the gateway holds the provider credentials internal/seatprovider/seatprovider.go registers, so the directory is private"},
 		{Path: ".runtime/patrol_scan", Owner: OwnerDaemon, Why: "the witness patrol's ledger internal/patrolscan/ledger.go writes and the daemon's patrol_scan step reads"},
+		{Path: ".runtime/people-eater", Owner: OwnerDaemon, Why: "the people-eater weekly report the daemon records with its fetch time (internal/peopleeater/weekly_file.go WriteWeekly)"},
 		{Path: ".runtime/pids", Owner: OwnerDaemon, Why: "the pid files internal/session/pidtrack.go TrackSessionPID writes when a session starts; internal/doctor/stale_runtime_files_check.go reads them"},
 		{Path: ".runtime/polecat-image-install.log", Owner: OwnerDaemon, Why: "the install log internal/installer/image.go writes when gt-installer installs the polecat image"},
 		{Path: ".runtime/polecat-image.lock.flock", Owner: OwnerDaemon, Why: "the flock internal/polecatimage/lock.go takes beside the polecat-image lock directory so two image runs cannot claim it"},
