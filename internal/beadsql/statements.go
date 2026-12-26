@@ -853,3 +853,24 @@ func BackupEventsLast(database string) Query {
 	}
 	return declared("SELECT id, created_at FROM `" + database + "`.events ORDER BY created_at DESC, id DESC LIMIT 1")
 }
+
+// BackupEventsCountThrough counts database's events rows through the keyset
+// cursor (createdAt, id): rows created earlier, or at that instant with an id
+// at or before id. Database, timestamp and id are refused as eventsPage refuses
+// them, and an empty cursor is refused because it has no bound to count to.
+func BackupEventsCountThrough(database, createdAt, id string) Query {
+	if err := ident(database); err != nil {
+		return Query{err: err}
+	}
+	if createdAt == "" {
+		return Query{err: fmt.Errorf("beadsql: events page id %q has no created_at bound", id)}
+	}
+	if !TimestampLiteral(createdAt) {
+		return Query{err: fmt.Errorf("beadsql: invalid events page bound %q", createdAt)}
+	}
+	if !eventsID.MatchString(id) {
+		return Query{err: fmt.Errorf("beadsql: invalid events page id %q", id)}
+	}
+	ts := quote(createdAt)
+	return declared("SELECT COUNT(*) AS n FROM `" + database + "`.events WHERE created_at < " + ts + " OR (created_at = " + ts + " AND id <= " + quote(id) + ")")
+}

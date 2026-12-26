@@ -768,6 +768,44 @@ func TestBackupEventsCutSelectsItsText(t *testing.T) {
 	}
 }
 
+// TestBackupEventsCountThrough: the count covers every row through the keyset
+// cursor, refuses every unusable database, timestamp or id, and is admitted by
+// the catalog over another cursor.
+func TestBackupEventsCountThrough(t *testing.T) {
+	t.Parallel()
+	const ts = "2026-11-24 21:37:45"
+	const id = "0f8fad5b-d9cb-469f-a165-70867728950e"
+	got, err := BackupEventsCountThrough("gt", ts, id).Inline()
+	want := "SELECT COUNT(*) AS n FROM `gt`.events WHERE created_at < '" + ts + "' OR (created_at = '" + ts + "' AND id <= '" + id + "')"
+	if err != nil || got != want {
+		t.Errorf("BackupEventsCountThrough = %q, %v; want %q", got, err, want)
+	}
+	other, err := BackupEventsCountThrough("rigb", "2026-01-02 03:04:05", "0c7d9e2a-5b1f-4e8a-9d3c-6a2b1f0e4d7c").Inline()
+	if err != nil {
+		t.Fatalf("other cursor Inline: %v", err)
+	}
+	if err := InCatalog(other); err != nil {
+		t.Errorf("InCatalog(%q) = %v; want nil", other, err)
+	}
+	for name, tc := range map[string]struct {
+		q    Query
+		want string
+	}{
+		"bad database":    {BackupEventsCountThrough("hq; DROP TABLE events", ts, id), "invalid identifier"},
+		"empty cursor":    {BackupEventsCountThrough("hq", "", ""), "has no created_at bound"},
+		"empty timestamp": {BackupEventsCountThrough("hq", "", id), "has no created_at bound"},
+		"bad timestamp":   {BackupEventsCountThrough("hq", "yesterday", id), "events page bound"},
+		"injected bound":  {BackupEventsCountThrough("hq", "2026-10-31' OR '1'='1", id), "events page bound"},
+		"bad id":          {BackupEventsCountThrough("hq", ts, "not-a-uuid"), "events page id"},
+		"id with a quote": {BackupEventsCountThrough("hq", ts, id[:35]+"'"), "events page id"},
+		"empty id":        {BackupEventsCountThrough("hq", ts, ""), "events page id"},
+	} {
+		if _, err := tc.q.Inline(); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: Inline = %v; want an error containing %q", name, err, tc.want)
+		}
+	}
+}
+
 // TestBackupEventsPageLimitBounds: a page holds 1 to 100000 rows; both ends are
 // accepted, and the refusals beyond them are in TestBackupEventsPageRefusals.
 func TestBackupEventsPageLimitBounds(t *testing.T) {
