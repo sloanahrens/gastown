@@ -2701,6 +2701,29 @@ func specContentionSkipLine(id string, latest specdispatch.Spec, now time.Time) 
 	return fmt.Sprintf("%s: %s%s", id, specdispatch.SkipContentionBackoff, rec.RetryAt.UTC().Format(time.RFC3339))
 }
 
+// specSweepHeld reports whether the town's red hold records a failed tier
+// sweep; a read error counts as held and an empty root reads no record.
+func specSweepHeld(townRoot string) bool {
+	if townRoot == "" {
+		return false
+	}
+	rec, err := dispatch.ReadRedHold(townRoot)
+	if err != nil {
+		return true
+	}
+	return slices.ContainsFunc(rec.Reasons, func(r dispatch.RedHoldReason) bool {
+		return r.Kind == dispatch.RedHoldSweepRed || r.Kind == dispatch.RedHoldSweepNoResult
+	})
+}
+
+// specTraceWaitLine decides the traced-cause wait fresh; it changes with time.
+func specTraceWaitLine(id string, spec specdispatch.Spec, env specDispatchEnv) string {
+	if why := specdispatch.TraceWait(spec, env.Now(), specSweepHeld(env.TownRoot)); why != "" {
+		return id + ": " + why
+	}
+	return ""
+}
+
 // recordLockTimeout writes a bead's consecutive assignee-lock-timeout count
 // through the env's writer. An env with no writer cannot bound the deferrals,
 // and the caller labels the bead instead (gt-a4cdcd).
@@ -3088,6 +3111,12 @@ func runSpecDispatchCycle(env specDispatchEnv) specDispatchReport {
 				env.Verdicts.record(c, specCandidateVerdict{Skip: why})
 			}
 			report.Skipped = append(report.Skipped, specDispatchEntry{Bead: id, Rig: c.Rig, Line: fmt.Sprintf("%s: %s (%s)", id, specdispatch.SkipNotEligible, why)})
+			continue
+		}
+		// The wait is read after the remembered verdict and never recorded in
+		// env.Verdicts: it changes with time (gt-acp9ho).
+		if line := specTraceWaitLine(id, full, env); line != "" {
+			report.Skipped = append(report.Skipped, specDispatchEntry{Bead: id, Rig: c.Rig, Line: line})
 			continue
 		}
 		// A held rig is skipped before any read or write of its beads, and
@@ -3507,6 +3536,11 @@ func runSpecDispatchCycle(env specDispatchEnv) specDispatchReport {
 		}
 		if ok, why := specdispatch.Eligible(latest, env.MaxPriority); !ok {
 			report.Skipped = append(report.Skipped, specDispatchEntry{Bead: id, Rig: c.Rig, Agent: seat.Agent, Line: fmt.Sprintf("%s: %s: %s", id, specStaleReason, why)})
+			continue
+		}
+		// A label that landed after the board read holds the bead (gt-acp9ho).
+		if line := specTraceWaitLine(id, latest, env); line != "" {
+			report.Skipped = append(report.Skipped, specDispatchEntry{Bead: id, Rig: c.Rig, Agent: seat.Agent, Line: line})
 			continue
 		}
 		// A bead whose lost bond scheduled a retry that is still ahead waits that

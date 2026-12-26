@@ -65,6 +65,12 @@ tick names such a bead in its skip line. Withdrawing a submission needs a
 `MERGE REJECTION` block in the notes: removing the label and adding a comment
 leaves the block live.
 
+A bead labeled `sweep-untraced` — a red-sweep bead whose test failure's cause is not
+traced yet — waits up to 45 minutes from its creation, the dispatcher's skip line naming
+the UTC end time. It ends by itself then, or sooner once the cause is in the bead and the
+label removed; a sweep-red or sweep-no-result hold record (or an unreadable one) ends it
+at once. `gt sling` by hand is unaffected.
+
 **Dispatchable-work fold.** The ready board's dispatchable-work predicate skips
 any bead `dispatch.OperatorReservation` names (internal/cmd/dispatchable_work.go),
 so an operator-labeled or human-assigned bead is never counted as work a
