@@ -361,11 +361,28 @@ func queueRigs(env Env) ([]queueRig, error) {
 	return queueRigsFrom(env.ReadFile, env.Town)
 }
 
+// errNoRigRegistry marks a town that records no rig registry: no
+// mayor/rigs.json and no registry section in mayor/town.json. The queue snapshot
+// fails on it; RealEnv treats it as an unregistered town.
+var errNoRigRegistry = errors.New("no rig registry")
+
+// noRigRegistryError names the town file that carries no registry section and
+// unwraps to errNoRigRegistry, so its message is unchanged while RealEnv can
+// tell an unrecorded registry from an unreadable one.
+type noRigRegistryError struct{ townPath string }
+
+func (e noRigRegistryError) Error() string {
+	return fmt.Sprintf("queue: %s carries no rig registry", e.townPath)
+}
+
+func (e noRigRegistryError) Unwrap() error { return errNoRigRegistry }
+
 // queueRigsFrom reads the rig registry through read: mayor/rigs.json first,
 // else the registry section of mayor/town.json. It takes no Env so the queue
 // snapshot and the extract wiring can share it. Every error names the file at
-// fault; when neither file exists the error wraps fs.ErrNotExist, and an
-// unreadable registry is never reported as absent.
+// fault; when no registry is recorded the error wraps errNoRigRegistry, or
+// fs.ErrNotExist when neither file exists, and an unreadable registry is never
+// reported as absent.
 func queueRigsFrom(read func(string) ([]byte, error), townRoot string) ([]queueRig, error) {
 	rigsPath := filepath.Join(townRoot, "mayor", "rigs.json")
 	data, err := read(rigsPath)
@@ -384,7 +401,10 @@ func queueRigsFrom(read func(string) ([]byte, error), townRoot string) ([]queueR
 			return nil, fmt.Errorf("queue: parsing %s: %w", townPath, err)
 		}
 		if tc.Registry == nil {
-			return nil, fmt.Errorf("queue: %s carries no rig registry", townPath)
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil, noRigRegistryError{townPath: townPath}
+			}
+			return nil, fmt.Errorf("queue: reading %s: %w", rigsPath, err)
 		}
 		return queueRigList(tc.Registry), nil
 	}
