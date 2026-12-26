@@ -555,6 +555,94 @@ func TestHookWithRetryReportsAWriteThatLanded(t *testing.T) {
 	}
 }
 
+// commitThenFailOnceStore commits its first update and returns err once, as
+// when bd applied the write and the reply was lost.
+type commitThenFailOnceStore struct {
+	slingFake
+	err   error
+	calls int
+}
+
+func (s *commitThenFailOnceStore) Update(id string, opts beads.UpdateOptions) error {
+	if err := s.slingFake.Update(id, opts); err != nil {
+		return err
+	}
+	s.calls++
+	if s.calls == 1 {
+		return s.err
+	}
+	return nil
+}
+
+// TestHookWithRetryAfterALandedWriteGuardsOnTheHookedAssignee: a retry that
+// reads the bead its own earlier write hooked to this seat guards on that
+// assignee, so it is not refused by the claim-time guard; another holder is
+// still refused (gt-u4u9ql).
+func TestHookWithRetryAfterALandedWriteGuardsOnTheHookedAssignee(t *testing.T) {
+	t.Parallel()
+	const beadID, target, holder = "gt-u4u9ql", "gastown/polecats/rust", "town/crew/dunlin"
+
+	t.Run("failed verify read then a good one", func(t *testing.T) {
+		t.Parallel()
+		db := beadsfake.New()
+		db.Seed(beads.Issue{ID: beadID, Title: "t", Status: "open"})
+		stores := slingStores{pinned: func(string) slingStore { return slingFake{db} }}
+		sleeps, verifies := 0, 0
+		verify := func(string) (*beadInfo, error) {
+			verifies++
+			if verifies == 1 {
+				return nil, fmt.Errorf("read back failed")
+			}
+			return &beadInfo{Status: "hooked", Assignee: target}, nil
+		}
+		err := stores.hookWithRetryExpectingOn(func(time.Duration) { sleeps++ }, verify, beadID, target, t.TempDir(), nil, ptr(""))
+		if err != nil || sleeps != 1 || verifies != 2 {
+			t.Fatalf("error %v after %d backoffs and %d verifies, want nil after 1 and 2", err, sleeps, verifies)
+		}
+	})
+
+	t.Run("write commits and returns an error", func(t *testing.T) {
+		t.Parallel()
+		db := beadsfake.New()
+		db.Seed(beads.Issue{ID: beadID, Title: "t", Status: "open"})
+		store := &commitThenFailOnceStore{slingFake: slingFake{db}, err: fmt.Errorf("bd update %s: connection reset", beadID)}
+		stores := slingStores{pinned: func(string) slingStore { return store }}
+		sleeps := 0
+		err := stores.hookWithRetryExpectingOn(func(time.Duration) { sleeps++ }, nil, beadID, target, t.TempDir(), nil, ptr(""))
+		if err != nil || store.calls != 2 || sleeps != 1 {
+			t.Fatalf("error %v after %d commits and %d backoffs, want nil after 2 and 1", err, store.calls, sleeps)
+		}
+	})
+
+	t.Run("another holder between attempts is refused", func(t *testing.T) {
+		t.Parallel()
+		db := beadsfake.New()
+		db.Seed(beads.Issue{ID: beadID, Title: "t", Status: "open"})
+		stores := slingStores{pinned: func(string) slingStore { return slingFake{db} }}
+		sleeps, verifies := 0, 0
+		verify := func(id string) (*beadInfo, error) {
+			verifies++
+			if verifies == 1 {
+				if err := db.Update(id, beads.UpdateOptions{Assignee: ptr(holder), IfAssignee: ptr(target)}); err != nil {
+					return nil, err
+				}
+			}
+			return nil, fmt.Errorf("read back failed")
+		}
+		err := stores.hookWithRetryExpectingOn(func(time.Duration) { sleeps++ }, verify, beadID, target, t.TempDir(), nil, ptr(""))
+		if !errors.Is(err, errSlingBeadMoved) || sleeps != 1 {
+			t.Fatalf("error %v after %d backoffs, want errSlingBeadMoved after 1", err, sleeps)
+		}
+		got, showErr := db.Show(beadID)
+		if showErr != nil {
+			t.Fatalf("Show: %v", showErr)
+		}
+		if got.Assignee != holder {
+			t.Fatalf("bead assignee = %q, want the other holder %q left in place", got.Assignee, holder)
+		}
+	})
+}
+
 // heldByOverseer is bd's refusal to reassign a bead another actor holds.
 var heldByOverseer = fmt.Errorf(`cannot reassign gt-x: held by "town/crew/overseer" (in_progress); coordinate with the holder`)
 
