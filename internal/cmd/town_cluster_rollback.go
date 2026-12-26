@@ -22,10 +22,12 @@ var townClusterRollbackCmd = &cobra.Command{
 	Short: "Undo a plan's Deployments to their recorded revisions",
 	Long: `Undo each Deployment the plan holds to the revision plan.json records for it:
 one kubectl rollout undo per Deployment, in the reverse of the apply's order, each
-waited for before the next. The deployer's runner checks the approval first; this
-command does not. A refused flag or kubeconfig path records nothing; once both are
-accepted, whatever the outcome, one line is appended to rollback-ledger.jsonl in
-the plan directory.`,
+waited for before the next. It names as not undone every phase P object and every
+phase W object that is not a Deployment and whose plan.json change is set and is
+not none, in the reverse of the apply's order, both on out and in the ledger line.
+The deployer's runner checks the approval first; this command does not. A refused
+flag or kubeconfig path records nothing; once both are accepted, whatever the
+outcome, one line is appended to rollback-ledger.jsonl in the plan directory.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		planDir, _ := cmd.Flags().GetString("plan")
@@ -60,10 +62,12 @@ const (
 // stops the run. A refusal of the flags or the kubeconfig path returns before any
 // record. A stop at a failed undo or wait prints the Deployments undone and not
 // undone, in rollback order, so the overseer knows the cluster's state without
-// reading the ledger. A phase P object is never undone: the run prints a "not
-// undone" line for each, naming its kind and name, before the first undo and
-// records them in the ledger line's not_undone field whatever the result; a plan
-// with no phase P file carries neither. The deployer path passes io.Discard for
+// reading the ledger. A phase P object is never undone, nor is a phase W object
+// that is not a Deployment and whose plan.json change is set and is not none: the
+// run prints a "not undone" line for each, naming its kind and name, before the
+// first undo and records them in the ledger line's not_undone field whatever the
+// result, in the reverse of the apply's order; a plan with none carries neither.
+// The deployer path passes io.Discard for
 // out, so there the ledger field is the record. Past those, the run appends one
 // ledger line beside plan.json on every outcome; a line that cannot be written is
 // an error, so a cluster change is never unrecorded.
@@ -109,13 +113,26 @@ func runTownClusterRollback(ctx context.Context, kube update.RunFunc, out io.Wri
 		return err
 	}
 	// The rollback undoes Deployments only, so every phase P object the plan holds
-	// keeps the apply's rules; name each in the reverse of the undo's walk.
+	// and every changed phase W object that is not a Deployment keeps the apply's
+	// rules; name each in the reverse of the undo's walk.
+	var notUndoneLines []string
 	for i := len(ordered) - 1; i >= 0; i-- {
 		step := ordered[i]
-		if step.file.file.Phase != planPhaseStatic {
+		var reason string
+		switch {
+		case step.file.file.Phase == planPhaseStatic:
+			reason = "a policy-phase object: the rollback undoes Deployments only, so restore it by hand"
+		case step.file.file.Phase == planPhaseWorkloads && step.file.doc.Kind != deploymentKind:
+			if change := step.file.file.Change; change == "" || change == string(planChangeNone) {
+				continue
+			}
+			reason = "the rollback undoes Deployments only, so restore it by hand"
+		default:
 			continue
 		}
-		notUndone = append(notUndone, step.file.doc.Kind+"/"+step.file.doc.Metadata.Name)
+		name := step.file.doc.Kind + "/" + step.file.doc.Metadata.Name
+		notUndone = append(notUndone, name)
+		notUndoneLines = append(notUndoneLines, "not undone: "+name+" ("+reason+")")
 	}
 	// Walking the apply's order backwards undoes the bd gateway last. A Deployment
 	// the plan marks absent was never applied, so there is nothing to undo.
@@ -130,8 +147,8 @@ func runTownClusterRollback(ctx context.Context, kube update.RunFunc, out io.Wri
 		}
 		steps = append(steps, step)
 	}
-	for _, name := range notUndone {
-		fmt.Fprintf(out, "not undone: %s (a policy-phase object: the rollback undoes Deployments only, so restore it by hand)\n", name)
+	for _, line := range notUndoneLines {
+		fmt.Fprintln(out, line)
 	}
 	runner := applyKubeconfigRunner(kube, kubeconfig)
 	for _, step := range steps {
