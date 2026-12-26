@@ -16,18 +16,17 @@ import (
 // table asks for.
 const eventsFullPageRows = 20000
 
-// eventsFullPageByteBound is the most event values one statement of the full
-// export reads: rows are cut into chunks whose value bytes sum to at most this
-// bound, and a row over it is read alone.
+// eventsFullPageByteBound is the most stored event value bytes one statement of
+// the full export reads: the server loads the stored values, so rows are cut
+// into chunks whose stored value bytes sum to at most this bound, and a row over
+// it is read alone.
 const eventsFullPageByteBound int64 = 128 << 20
 
-// eventsFullCycleByteBound is the most cut value bytes one cycle's full export
-// reads: old_value and new_value cut at 8193 characters, plus comment. It is
-// not what the server reads and not a memory limit; it limits how much one
+// eventsFullCycleByteBound is the most stored event value bytes one cycle's full
+// export reads: the stored lengths of old_value, new_value and comment, summed
+// over the pages it appends. It is not a memory limit; it limits how much one
 // cycle does. Once the appended pages reach it the pass stops in progress and
-// a later cycle continues it, unless that page ended the table. gt-dolt peaked
-// at 4.965 GiB on the uncut read (gt-sdyn3v) and 4.938 GiB on this cut read
-// (1,130,836,807 counted bytes).
+// a later cycle continues it, unless that page ended the table.
 const eventsFullCycleByteBound int64 = 512 << 20
 
 // errEventsPageBudget marks a paged events read refused because its time

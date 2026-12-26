@@ -25,7 +25,7 @@ func (d *Daemon) eventsPageSizesReader(db, dataDir string, budget time.Duration,
 			return nil, fmt.Errorf("%s: creating the events table page sizes stage: %w", db, err)
 		}
 		defer func() { _ = os.RemoveAll(stage) }()
-		n, err := exportTable("event_sizes", beadsql.BackupEventsPageCutSizes(db, afterCreatedAt, afterID, limit), stage, dataDir, budget)
+		n, err := exportTable("event_sizes", beadsql.BackupEventsPageSizes(db, afterCreatedAt, afterID, limit), stage, dataDir, budget)
 		if err != nil {
 			return nil, fmt.Errorf("%s: exporting the events table page sizes after %q: %w", db, afterID, err)
 		}

@@ -471,7 +471,7 @@ func TestEventsPageReader(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		wantSizes, err := beadsql.BackupEventsPageCutSizes("gt", bound, id, 3).Inline()
+		wantSizes, err := beadsql.BackupEventsPageSizes("gt", bound, id, 3).Inline()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -921,6 +921,46 @@ func TestEventsFullExportStopsAtTheByteBound(t *testing.T) {
 	})
 }
 
+// TestEventsFullPassCountsStoredValueBytes: the byte bound takes the size read's
+// answer, each row's stored bytes, not the cut bytes a page sends: 100000 bytes a
+// row stops after the first page of two rows, where 8193 a row would read the
+// third (gt-ib5d21).
+func TestEventsFullPassCountsStoredValueBytes(t *testing.T) {
+	t.Parallel()
+	id := func(n int) string { return fmt.Sprintf("11111111-1111-1111-1111-11111111111%d", n) }
+	d, dir := eventsPageReaderDaemon(t)
+	d.clock = clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC))
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	table := (&eventsTableFake{rows: []eventsTestRow{{id(1), "2026-10-31 10:00:00"}, {id(2), "2026-10-31 10:00:01"}, {id(3), "2026-10-31 10:00:02"}}}).exporter(t, nil)
+	exportTable := func(name string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
+		n, err := table(name, q, stage, dataDir, budget)
+		if err != nil || name != eventsSizesTable || n == 0 {
+			return n, err
+		}
+		text, err := q.Inline()
+		if err != nil {
+			return 0, err
+		}
+		// The fake's rows carry no values, so each size is 0 to rewrite.
+		perRow := "100000" // the stored bytes of each row
+		if strings.Contains(text, "LEFT(") {
+			perRow = "8193"
+		}
+		path := filepath.Join(stage, eventsSizesTable+".jsonl")
+		body, err := os.ReadFile(path)
+		if err != nil {
+			return 0, err
+		}
+		return n, os.WriteFile(path, []byte(strings.ReplaceAll(string(body), `"value_bytes":0}`, `"value_bytes":`+perRow+"}")), 0644)
+	}
+	written, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, 50000, exportTable)
+	if written != 2 || !errors.Is(err, errEventsExportPartial) {
+		t.Fatalf("call = %d rows, %v; want 2 rows and errEventsExportPartial after the first page's 200000 stored bytes", written, err)
+	}
+}
+
 // TestExportAllEventsAtTheByteBound: through exportAllEventsToJsonlWith, the
 // cycle's value bound completes a pass whose full-size last page reaches it and
 // leaves the state in progress when one more row follows (gt-xcvoz4).
@@ -1092,7 +1132,7 @@ func TestExportEventsFullPaged(t *testing.T) {
 			}
 			after := []eventsPageCall{{"", "", 2}, {"2026-10-31 10:00:01", id(2), 2}, {"2026-10-31 10:00:02", id(4), 2}}
 			for i, c := range after[:min(len(tc.wantBudgets)/2, len(after))] {
-				sizes, err := beadsql.BackupEventsPageCutSizes("gt", c.afterCreatedAt, c.afterID, c.limit).Inline()
+				sizes, err := beadsql.BackupEventsPageSizes("gt", c.afterCreatedAt, c.afterID, c.limit).Inline()
 				if err != nil {
 					t.Fatal(err)
 				}
