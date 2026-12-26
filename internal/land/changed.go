@@ -387,6 +387,15 @@ var treeWideGuards = []treeWideGuard{
 				(strings.HasPrefix(rel, "internal/") || strings.HasPrefix(rel, "cmd/") || strings.HasPrefix(rel, "deploy/"))
 		},
 	},
+	{
+		// TestHookTestsPatternMatchesATest reads the hook rule package's test
+		// files under internal/makegate, so a rename that silences a hook
+		// pattern fails it (gt-i0842r); a deletion can fail it too.
+		pkg:     "internal/presubmit",
+		tests:   []string{"TestHookTestsPatternMatchesATest"},
+		judges:  func(rel string) bool { return strings.HasPrefix(rel, "internal/makegate/") },
+		removal: true,
+	},
 	// The always entries: guards that scan the whole tree, so no path
 	// predicate can name their input, and a new file is exactly the change
 	// that breaks them. Every non-empty diff runs them.
