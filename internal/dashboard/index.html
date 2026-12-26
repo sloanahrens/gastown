@@ -2691,8 +2691,11 @@ function renderExecutive(s) {
   if (pushSkip("executive", s)) return;
   const box = $("exec"), note = $("execnote");
   box.replaceChildren();
-  const e = s.executive;
-  note.textContent = e && !e.note ? e.month || "" : "";
+  const e = s.executive, at = e && !e.note ? e.fetched_at : null;
+  const read = neverRead(at) ? null : Math.max(0, (Date.now() - new Date(at).getTime()) / 1000);
+  // warnc past three patrol intervals (30 minutes) and when the stamp is unusable.
+  note.className = "r" + (e && !e.note && (read == null || read > 1800) ? " warnc" : "");
+  note.textContent = e && !e.note ? [e.month, read == null ? "read time unknown" : "read " + fmtDur(read) + " ago"].filter(Boolean).join(" · ") : "";
   if (!e) { box.append(el("div", "empty", "reading…")); return; }
   // An unreadable report says why on one line and draws nothing else, so an
   // earlier week's figures are never shown under a failed read.
