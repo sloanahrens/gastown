@@ -459,3 +459,30 @@ func TestRiskPathsForgejoWorkflows(t *testing.T) {
 		})
 	}
 }
+
+// internal/townread decides which town files a caller can print through the
+// daemon pod, and gt town read and gt town gateway-calls print those files and
+// the bd gateway's call log, so each is a risk path. Another town subcommand is
+// not.
+func TestRiskPathsTownReads(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		path string
+		want []string
+	}{
+		{"townread list and checks", "internal/townread/townread.go", []string{"internal/townread/townread.go"}},
+		{"town read command", "internal/cmd/town_read.go", []string{"internal/cmd/town_read.go"}},
+		{"town gateway-calls command", "internal/cmd/town_gateway_calls.go", []string{"internal/cmd/town_gateway_calls.go"}},
+		{"another town subcommand", "internal/cmd/town.go", nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			got := MatchRiskPaths(ParseRiskPathGlobs(liveRiskPaths), []string{c.path})
+			if !slices.Equal(got, c.want) {
+				t.Errorf("MatchRiskPaths(%q) = %q, want %q", c.path, got, c.want)
+			}
+		})
+	}
+}

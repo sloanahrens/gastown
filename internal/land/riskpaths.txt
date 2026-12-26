@@ -47,3 +47,7 @@ Makefile
 .om.json
 .golangci.yml
 go.mod
+# These decide which town files and logs a caller can print.
+internal/townread/**
+internal/cmd/town_read.go
+internal/cmd/town_gateway_calls.go
