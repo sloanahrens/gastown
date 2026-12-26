@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"bytes"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -57,6 +59,40 @@ func TestAgentBeadRetireCrewAddNoBead(t *testing.T) {
 			}
 			if len(store.calls) != 0 {
 				t.Fatalf("crew add called the agent-bead store: %v", store.calls)
+			}
+		})
+	}
+}
+
+// TestCrewAddSaysThePodHoldsTheClone: a crew add through the Mac wrapper
+// leaves the workspace in the daemon pod, so the summary says so and drops the
+// cd hint that names a path absent on the Mac; an unwrapped run keeps the hint
+// (gt-52yuml).
+func TestCrewAddSaysThePodHoldsTheClone(t *testing.T) {
+	t.Parallel()
+	neo := &crew.CrewWorker{Name: "neo", Rig: "mango", ClonePath: "/town/mango/crew/neo", Branch: "main"}
+	cases := []struct {
+		name        string
+		wrapped     bool
+		wantPod     bool
+		wantStartCD bool
+	}{
+		{"wrapped names the pod and omits the cd hint", true, true, false},
+		{"unwrapped keeps the cd hint", false, false, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var out bytes.Buffer
+			printCrewAddSummary(&out, []string{"neo"}, nil, neo, tc.wrapped)
+			got := out.String()
+			pod := strings.Contains(got, "daemon pod") &&
+				strings.Contains(got, "plain git clone") &&
+				strings.Contains(got, "docs/daemon-container.md")
+			startCD := strings.Contains(got, "Start working with: cd /town/mango/crew/neo")
+			if pod != tc.wantPod || startCD != tc.wantStartCD {
+				t.Errorf("summary pod = %v startCD = %v, want pod = %v startCD = %v; output:\n%s",
+					pod, startCD, tc.wantPod, tc.wantStartCD, got)
 			}
 		})
 	}
