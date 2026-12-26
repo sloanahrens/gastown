@@ -97,6 +97,46 @@ func TestSweepRunTimingsRefusals(t *testing.T) {
 	}
 }
 
+// TestReadRunLog: ReadRunLog returns a named log file's bytes and refuses a
+// name with a path separator, a symlink at the file and a missing file.
+func TestReadRunLog(t *testing.T) {
+	t.Parallel()
+	const rig, run, name, body = "gastown", "run-1", "unit.log", "ok\n"
+	write := func(t *testing.T, root string) {
+		t.Helper()
+		p := filepath.Join(root, rig, run, LogsDirName, name)
+		must(t, os.MkdirAll(filepath.Dir(p), 0o755))
+		must(t, os.WriteFile(p, []byte(body), 0o644))
+	}
+	root := t.TempDir()
+	write(t, root)
+	if got, err := ReadRunLog(root, rig, run, name); err != nil || string(got) != body {
+		t.Fatalf("ReadRunLog = %q, %v; want %q", got, err, body)
+	}
+	for _, row := range []struct {
+		name, file, want string
+		symlink, missing bool
+	}{
+		{"path separator", "../unit.log", "not one path segment", false, false},
+		{"symlink", name, "not a regular file", true, false},
+		{"missing file", name, name, false, true},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			if row.symlink {
+				linkAt(t, root, rig, run, LogsDirName, name)
+			} else if !row.missing {
+				write(t, root)
+			}
+			got, err := ReadRunLog(root, rig, run, row.file)
+			if err == nil || got != nil || !strings.Contains(err.Error(), row.want) || errors.Is(err, fs.ErrNotExist) != row.missing {
+				t.Fatalf("ReadRunLog(%q) = %q, %v; want a refusal saying %q (ErrNotExist = %v)", row.file, got, err, row.want, row.missing)
+			}
+		})
+	}
+}
+
 // TestSweepRunTimingsBadFile: a file over maxRunTimings is an error naming it, and so is a failed open or read.
 func TestSweepRunTimingsBadFile(t *testing.T) {
 	t.Parallel()

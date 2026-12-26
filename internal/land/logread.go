@@ -7,5 +7,12 @@ func PackagesFromLog(log string) []PackageResult {
 
 // FailureExcerptFromLog reads a gate job log's failure excerpt, at most budget lines, timestamps stripped (gt-7sgyjz).
 func FailureExcerptFromLog(log string, budget int) string {
+	return FailureExcerpt(log, budget)
+}
+
+// FailureExcerpt returns the failure excerpt failureExcerpt picks from a gate
+// job log: the failing test's block when the log names one, else its last
+// lines, at most budget lines with timestamps stripped.
+func FailureExcerpt(log string, budget int) string {
 	return failureExcerpt(log, budget)
 }

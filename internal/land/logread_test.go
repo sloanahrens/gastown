@@ -44,6 +44,19 @@ func TestPackagesFromLog(t *testing.T) {
 	}
 }
 
+// TestFailureExcerptExported: FailureExcerpt returns the failing test's block
+// from a log that has one, and the last lines from a log that has none.
+func TestFailureExcerptExported(t *testing.T) {
+	t.Parallel()
+	if got := FailureExcerpt(run41103Log, 40); !strings.Contains(got, "--- FAIL: TestHarnessErrorLetsInFlightFinish (0.01s)") ||
+		strings.Contains(got, "2026-12-10T") {
+		t.Errorf("FailureExcerpt = %q, want the failing test's block without timestamps", got)
+	}
+	if got, want := FailureExcerpt("one\ntwo\nthree\nfour\n", 2), "three\nfour\n"; got != want {
+		t.Errorf("FailureExcerpt = %q, want the last lines %q", got, want)
+	}
+}
+
 // FailureExcerptFromLog keeps the failing test and the lines go test printed
 // under it, with no timestamp prefix (gt-7sgyjz).
 func TestFailureExcerptFromLog(t *testing.T) {
