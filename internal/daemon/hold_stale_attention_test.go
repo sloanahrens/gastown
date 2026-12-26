@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -423,6 +424,63 @@ func TestHoldStaleDeferral(t *testing.T) {
 			}
 		})
 	}
+}
+
+// deferredBead is a deferred bead created 25 hours before holdStaleNow, parked by
+// deferUntil. json.Unmarshal pins the defer_until field name the list read carries.
+func deferredBead(t *testing.T, id, deferUntil string) *beads.Issue {
+	t.Helper()
+	created := holdStaleNow.Add(-25 * time.Hour).Format(time.RFC3339)
+	raw := fmt.Sprintf(`{"id":%q,"status":"deferred","defer_until":%q,"created_at":%q,"labels":["overseer-only"]}`, id, deferUntil, created)
+	var is beads.Issue
+	if err := json.Unmarshal([]byte(raw), &is); err != nil {
+		t.Fatalf("unmarshal %s: %v", id, err)
+	}
+	return &is
+}
+
+// A deferred bead parked past now raises nothing and is never read; a passed
+// date judges it as any hold; an unparseable date skips it with a log line.
+func TestHoldStaleDeferredBeads(t *testing.T) {
+	t.Parallel()
+	t.Run("future date waits", func(t *testing.T) {
+		t.Parallel()
+		f := newAttentionFixture(t, holdStaleNow)
+		holdStaleStore(f, deferredBead(t, "gt-park01", "2027-01-23T00:00:00Z"))
+		f.src.holdBead = func(context.Context, string, string) (*beads.Issue, error) {
+			t.Error("holdBead called for a bead parked until 2027-01-23")
+			return nil, errors.New("parked bead read")
+		}
+
+		if items := holdStaleItems(t, f); len(items) != 0 {
+			t.Errorf("items = %+v for a bead parked until 2027-01-23, want none", items)
+		}
+	})
+	t.Run("past date judges", func(t *testing.T) {
+		t.Parallel()
+		f := newAttentionFixture(t, holdStaleNow)
+		holdStaleStore(f, deferredBead(t, "gt-park01", holdStaleNow.Add(-time.Hour).Format(time.RFC3339)))
+
+		items := holdStaleItems(t, f)
+		if len(items) != 1 || items[0].Bead != "gt-park01" || items[0].Severity != attention.SeverityMedium {
+			t.Errorf("items = %+v, want one medium item on gt-park01", items)
+		}
+	})
+	t.Run("unparseable date is skipped and the next bead raises", func(t *testing.T) {
+		t.Parallel()
+		f := newAttentionFixture(t, holdStaleNow)
+		holdStaleStore(f,
+			deferredBead(t, "gt-park02", "next month"),
+			heldBead("gt-good1", 25*time.Hour, []string{"needs-overseer"}))
+
+		items := holdStaleItems(t, f)
+		if len(items) != 1 || items[0].Bead != "gt-good1" || items[0].Severity != attention.SeverityMedium {
+			t.Errorf("items = %+v, want one medium item on gt-good1", items)
+		}
+		if logged := f.logs.String(); !strings.Contains(logged, "collector hold-stale: skipped gt-park02") || !strings.Contains(logged, "not RFC 3339") {
+			t.Errorf("log %q does not name gt-park02 and the bad date", logged)
+		}
+	})
 }
 
 // The collector owns only its own items, so a failed collection keeps the

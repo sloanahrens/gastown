@@ -56,7 +56,9 @@ const (
 // (collectAttention). A bead that cannot be judged (an unparseable created
 // time, a failed show, or a show that returns nothing) is skipped with one
 // log line naming it, and the other beads' items are still raised. A bead
-// labeled release-log is skipped before its age or dependencies are read.
+// labeled release-log, or parked by a defer_until date after now, is skipped
+// before its age or dependencies are read; one whose defer_until does not parse
+// is skipped as unjudgeable.
 func (s *attentionSources) collectHoldStale(ctx context.Context) ([]attention.Item, error) {
 	var out []attention.Item
 	seen := map[string]bool{}
@@ -91,6 +93,13 @@ func (s *attentionSources) collectHoldStale(ctx context.Context) ([]attention.It
 // judgeHold judges one held bead against the two rules and returns its item,
 // if it raises one.
 func (s *attentionSources) judgeHold(ctx context.Context, rig string, is *beads.Issue) (attention.Item, bool, error) {
+	verdict, err := holdStaleDeferral(is.Status, is.DeferUntil, s.now)
+	if err != nil {
+		return attention.Item{}, false, err
+	}
+	if verdict == holdStaleWait {
+		return attention.Item{}, false, nil
+	}
 	created, err := time.Parse(time.RFC3339, is.CreatedAt)
 	if err != nil {
 		return attention.Item{}, false, fmt.Errorf("created %q is not RFC 3339: %w", is.CreatedAt, err)
