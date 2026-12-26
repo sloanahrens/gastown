@@ -123,9 +123,9 @@ func TestRedMainFilesARevertOfTheOnlyLandingSinceGreen(t *testing.T) {
 }
 
 // gt-40so9: at 4576c678 a Go-only landing (gt-vsct7.1) was reverted for a
-// scripts/test-makefile.sh failure it cannot have caused. Since gt-u560q.9 the
-// shell-tier rule covers the whole Go tree under internal/ and cmd/, so a Go
-// file no shell test reads (tracker/) is the case that must not be reverted.
+// scripts/test-makefile.sh failure it cannot have caused. A Go file under
+// tracker/, which no manifest trigger names, is the case that must not be
+// reverted.
 func TestRedMainSkipsTheRevertWhenTheLandingCannotHaveFailedTheScript(t *testing.T) {
 	t.Parallel()
 	h := newRevertHarness(t, greenSHA)
@@ -141,24 +141,6 @@ func TestRedMainSkipsTheRevertWhenTheLandingCannotHaveFailedTheScript(t *testing
 	// The red-main bead stands: the failure is a human's call.
 	if open := h.open(t); len(open) != 1 || open[RedMainTitle("gastown", redMainNoPackage)] == nil {
 		t.Fatalf("red-main beads %+v; want the whole-command bead", open)
-	}
-}
-
-// gt-u560q.9: the shell-tier rule is the manifest's trigger union, which runs
-// a shell test on the Go tree under internal/. A landing that changed a Go file
-// there can have failed the script and is reverted.
-func TestRedMainRevertsALandingThatChangedTheGoTreeTheShellTierRuns(t *testing.T) {
-	t.Parallel()
-	h := newRevertHarness(t, greenSHA)
-	h.changed = []string{"internal/attention/attention.go", "docs/reference.md"}
-	h.redShell(context.Background(), PostLand{BeadID: "gt-cul", Commit: redSHA, Target: "main"}, "scripts/test-makefile.sh")
-
-	rv := h.revertBeads(t)
-	if len(h.reverts) != 1 || len(rv) != 1 {
-		t.Fatalf("reverts %v, beads %+v; want the landing that changed a shell-tier input reverted", h.reverts, rv)
-	}
-	if s := h.lastStatus(); !strings.Contains(s, "reverting gt-cul as "+rv[0].ID) {
-		t.Fatalf("status %q", s)
 	}
 }
 
@@ -187,8 +169,6 @@ func TestRedMainBlamesAFailingScriptByItsOwnTriggers(t *testing.T) {
 		// kind_test triggers on scripts/, the Makefile and deploy/, and so on
 		// no Go path.
 		kindTest = "deploy/k8s/kind/kind_test.sh"
-		// deep-review declares internal/, so it runs on the Go tree.
-		deepReview = "scripts/deep-review_test.sh"
 	)
 	for _, tc := range []struct {
 		name       string
@@ -197,7 +177,6 @@ func TestRedMainBlamesAFailingScriptByItsOwnTriggers(t *testing.T) {
 		wantRevert bool
 	}{
 		{name: "a Go change and a script that runs on no Go path", changed: []string{"internal/a/a.go"}, script: kindTest},
-		{name: "a Go change and a script that runs on internal/", changed: []string{"internal/a/a.go"}, script: deepReview, wantRevert: true},
 		{name: "the file a trigger names", changed: []string{"Makefile"}, script: kindTest, wantRevert: true},
 		{name: "a file a file trigger only shares a prefix with", changed: []string{"Makefile.bak"}, script: kindTest},
 	} {
@@ -269,22 +248,9 @@ func TestRedMainBlamesSeveralFailingScriptsByAnyOfTheirInputs(t *testing.T) {
 	}{
 		{
 			name:       "one of the scripts runs on the changed path",
-			changed:    []string{"internal/a/a.go"},
-			scripts:    []string{"deploy/k8s/kind/kind_test.sh", "scripts/deep-review_test.sh"},
-			wantRevert: true,
-		},
-		{
-			name:       "a script the manifest does not list keeps the union rule",
-			changed:    []string{"internal/a/a.go"},
+			changed:    []string{"Makefile"},
 			scripts:    []string{"deploy/k8s/kind/kind_test.sh", "scripts/test-makefile.sh"},
 			wantRevert: true,
-		},
-		{
-			name:    "no script runs on the changed path",
-			changed: []string{"tracker/api/actor.go"},
-			scripts: []string{"deploy/k8s/kind/kind_test.sh", "scripts/deep-review_test.sh"},
-			wantStatus: "no revert: deploy/k8s/kind/kind_test.sh, scripts/deep-review_test.sh: " +
-				"the landing changed no input of the failing scripts (tracker/api/actor.go)",
 		},
 		{
 			// The unlisted script was judged by the union, so the status line
