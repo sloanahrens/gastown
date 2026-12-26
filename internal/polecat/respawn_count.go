@@ -307,12 +307,14 @@ func ShouldBlockRespawn(workDir, beadID string) bool {
 }
 
 // RespawnCount is one tracked bead's respawn count as the Dolt panel lists it:
-// Bead, its Count, the Limit it is blocked at, and whether it has reached it.
+// Bead, its Count, the Limit it is blocked at, whether it has reached it, and
+// when it last respawned.
 type RespawnCount struct {
-	Bead    string
-	Count   int
-	Limit   int
-	AtLimit bool
+	Bead        string
+	Count       int
+	Limit       int
+	AtLimit     bool
+	LastRespawn time.Time
 }
 
 // RespawnCounts returns every tracked bead's respawn count, sorted by count then
@@ -345,10 +347,11 @@ func RespawnCounts(townRoot string) ([]RespawnCount, error) {
 			return nil, fmt.Errorf("respawn state %s: no record for bead %s", beadRespawnStateFile(townRoot), id)
 		}
 		counts = append(counts, RespawnCount{
-			Bead:    id,
-			Count:   rec.Count,
-			Limit:   limit,
-			AtLimit: rec.Count >= limit,
+			Bead:        id,
+			Count:       rec.Count,
+			Limit:       limit,
+			AtLimit:     rec.Count >= limit,
+			LastRespawn: rec.LastRespawn,
 		})
 	}
 	sort.Slice(counts, func(i, j int) bool {

@@ -104,6 +104,86 @@ func TestDoltRespawnSectionCapsAtTen(t *testing.T) {
 	}
 }
 
+// More one-under beads than doltRespawnShown list the newest by LastRespawn,
+// which here is reverse bead id order, then one "+4 more" row.
+func TestDoltRespawnCapsOneUnderNewestFirst(t *testing.T) {
+	t.Parallel()
+
+	n := doltRespawnShown + 4
+	base := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	counts := make([]polecat.RespawnCount, 0, n)
+	for i := 1; i <= n; i++ {
+		c := doltRespawnCounted(fmt.Sprintf("gt-under-%02d", i), 2, 3)
+		c.LastRespawn = base.Add(time.Duration(i) * time.Hour)
+		counts = append(counts, c)
+	}
+	section := doltRespawnSection(counts)
+	if len(section.Rows) != doltRespawnShown+1 {
+		t.Fatalf("Rows = %q, want %d beads and a +4 more row", section.Rows, doltRespawnShown)
+	}
+	for i := 0; i < doltRespawnShown; i++ {
+		if got, want := section.Rows[i][1], fmt.Sprintf("gt-under-%02d", n-i); got != want {
+			t.Errorf("row %d = %q, want %q (newest first)", i, got, want)
+		}
+	}
+	wantMore := []string{"one under", "+4 more", "", ""}
+	if !reflect.DeepEqual(section.Rows[doltRespawnShown], wantMore) {
+		t.Errorf("the summary row = %q, want %q", section.Rows[doltRespawnShown], wantMore)
+	}
+}
+
+// Tied LastRespawn times list the one-under beads in bead id order.
+func TestDoltRespawnSectionTiesOneUnderByBeadID(t *testing.T) {
+	t.Parallel()
+
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	var counts []polecat.RespawnCount
+	for _, bead := range []string{"gt-c", "gt-a", "gt-b"} {
+		c := doltRespawnCounted(bead, 2, 3)
+		c.LastRespawn = at
+		counts = append(counts, c)
+	}
+	section := doltRespawnSection(counts)
+	want := [][]string{
+		{"one under", "gt-a", "2", "3"},
+		{"one under", "gt-b", "2", "3"},
+		{"one under", "gt-c", "2", "3"},
+	}
+	if !reflect.DeepEqual(section.Rows, want) {
+		t.Errorf("Rows = %q, want %q", section.Rows, want)
+	}
+}
+
+// RespawnCounts copies each record's LastRespawn and keeps its count-then-id
+// order, so the section can sort the one-under group newest first.
+func TestDoltRespawnCountsCarryLastRespawn(t *testing.T) {
+	t.Parallel()
+
+	town := t.TempDir()
+	path := filepath.Join(town, constants.DirRuntime, "bead-respawn-counts.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	state := `{"beads":{` +
+		`"gt-b":{"bead_id":"gt-b","count":2,"last_respawn":"2026-12-01T02:00:00Z"},` +
+		`"gt-a":{"bead_id":"gt-a","count":2,"last_respawn":"2026-12-01T01:00:00Z"}}}`
+	if err := os.WriteFile(path, []byte(state), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := polecat.RespawnCounts(town)
+	if err != nil {
+		t.Fatalf("RespawnCounts: %v", err)
+	}
+	limit := config.DefaultRecoveryMaxBeadRespawns
+	want := []polecat.RespawnCount{
+		{Bead: "gt-a", Count: 2, Limit: limit, LastRespawn: time.Date(2026, 12, 1, 1, 0, 0, 0, time.UTC)},
+		{Bead: "gt-b", Count: 2, Limit: limit, LastRespawn: time.Date(2026, 12, 1, 2, 0, 0, 0, time.UTC)},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("RespawnCounts = %+v, want %+v", got, want)
+	}
+}
+
 // A limit of zero leaves no bead one count under it: a state holding a negative
 // count would otherwise draw as "one under" a limit nothing can be under.
 func TestDoltRespawnSectionHasNoOneUnderGroupBelowOne(t *testing.T) {
