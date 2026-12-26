@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -178,5 +179,52 @@ func TestTownGatewayCallsRefusesWithNoLines(t *testing.T) {
 				t.Errorf("lines = %q, want none", got)
 			}
 		})
+	}
+}
+
+func TestTownGatewayCallsPrintsLastWindowTail(t *testing.T) {
+	t.Parallel()
+	now := at("2026-09-30T13:15:00Z")
+	for name, tc := range map[string]struct {
+		log      gatewayCallLog
+		from, to int
+	}{
+		// The call stamped at now-15m exactly (index 5) and older ones are dropped.
+		"last 15 minutes": {gatewayTestLog(now.Add(-20*time.Minute), 21, time.Minute), 6, 20},
+		"last 200 calls":  {gatewayTestLog(now.Add(-5*time.Minute), 250, time.Second), 50, 249},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var out bytes.Buffer
+			if err := runTownGatewayCalls(&out, tc.log, func() time.Time { return now }); err != nil {
+				t.Fatal(err)
+			}
+			if want := strings.Join(gatewayTestLines(t, tc.log, tc.from, tc.to), "\n") + "\n"; out.String() != want {
+				t.Errorf("stdout = %q, want %q", out.String(), want)
+			}
+		})
+	}
+}
+
+func TestTownGatewayCallsReadErrorExitsOneWithEmptyStdout(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("gateway not configured")
+	var out bytes.Buffer
+	err := runTownGatewayCalls(&out, &fakeGatewayReader{answers: []gatewayAnswer{{err: boom}}}, func() time.Time { return at("2026-09-30T13:15:00Z") })
+	var exit *ExitCodeError
+	if !errors.As(err, &exit) || exit.Code != 1 || !errors.Is(err, boom) {
+		t.Fatalf("err = %v, want exit code 1 wrapping %v", err, boom)
+	}
+	if out.Len() != 0 {
+		t.Errorf("stdout = %q, want nothing", out.String())
+	}
+}
+
+func TestTownGatewayCallsWriteErrorReturnsError(t *testing.T) {
+	t.Parallel()
+	now := at("2026-09-30T13:15:00Z")
+	log := gatewayTestLog(now.Add(-time.Minute), 1, time.Second)
+	if err := runTownGatewayCalls(failingWriter{}, log, func() time.Time { return now }); err == nil || !strings.Contains(err.Error(), "writing the gateway calls") {
+		t.Fatalf("err = %v, want a write error", err)
 	}
 }

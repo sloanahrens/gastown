@@ -4,8 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"os"
 	"regexp"
 	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/steveyegge/gastown/internal/bdgateway"
 )
@@ -81,4 +85,33 @@ func gatewayCallLine(e bdgateway.CallEntry) string {
 		panic(fmt.Sprintf("cmd: marshal gateway call: %v", err))
 	}
 	return string(line)
+}
+
+var townGatewayCallsCmd = &cobra.Command{
+	Use:          "gateway-calls",
+	Short:        "Print the bd gateway's recent call log",
+	Args:         cobra.NoArgs,
+	SilenceUsage: true,
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		return runTownGatewayCalls(cmd.OutOrStdout(), gatewayPusherFromEnv(os.Getenv, nil, "", "", ""), time.Now)
+	},
+}
+
+func init() {
+	townCmd.AddCommand(townGatewayCallsCmd)
+}
+
+// runTownGatewayCalls writes the last 200 calls of the last 15 minutes to out,
+// one JSON line each; a read error exits 1 before anything is written.
+func runTownGatewayCalls(out io.Writer, reader tailGatewayReader, now func() time.Time) error {
+	lines, err := collectGatewayCalls(reader, now().Add(-15*time.Minute), 200, nil)
+	if err != nil {
+		return &ExitCodeError{Code: 1, Err: err}
+	}
+	for _, line := range lines {
+		if _, err := fmt.Fprintln(out, line); err != nil {
+			return fmt.Errorf("writing the gateway calls: %w", err)
+		}
+	}
+	return nil
 }
