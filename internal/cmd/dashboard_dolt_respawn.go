@@ -8,7 +8,9 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/dashboard"
+	"github.com/steveyegge/gastown/internal/doltserver"
 	"github.com/steveyegge/gastown/internal/polecat"
 )
 
@@ -31,13 +33,15 @@ const (
 
 func init() {
 	registerDoltSection("respawn", func(ctx context.Context, _ time.Time) (dashboard.DoltSection, error) {
-		return readDoltRespawnSection(ctx, polecat.RespawnCounts)
+		return readDoltRespawnSection(ctx, polecat.RespawnCounts, doltRespawnClosedBeads)
 	})
 }
 
-// readDoltRespawnSection is the section's registered read. The count reader is
-// injected so the rows are testable without a respawn state.
-func readDoltRespawnSection(ctx context.Context, counts func(townRoot string) ([]polecat.RespawnCount, error)) (dashboard.DoltSection, error) {
+// readDoltRespawnSection is the section's registered read. The count reader and
+// the closed-bead reader are injected so the rows are testable without a
+// respawn state or a database. The closed-bead reader drops the counted beads
+// it reports closed before the section draws; a failed read fails the section.
+func readDoltRespawnSection(ctx context.Context, counts func(townRoot string) ([]polecat.RespawnCount, error), closed func(townRoot string, ids []string) ([]*beads.Issue, error)) (dashboard.DoltSection, error) {
 	townRoot, ok := doltTownRoot(ctx)
 	if !ok {
 		return dashboard.DoltSection{}, errors.New("the respawn section got no town root")
@@ -46,7 +50,41 @@ func readDoltRespawnSection(ctx context.Context, counts func(townRoot string) ([
 	if err != nil {
 		return dashboard.DoltSection{}, fmt.Errorf("reading the respawn counts: %w", err)
 	}
-	return doltRespawnSection(got), nil
+	var ids []string
+	for _, c := range got {
+		if c.AtLimit || (c.Limit > 0 && c.Count == c.Limit-1) {
+			ids = append(ids, c.Bead)
+		}
+	}
+	if len(ids) > 0 {
+		sort.Strings(ids)
+		issues, err := closed(townRoot, ids)
+		if err != nil {
+			return dashboard.DoltSection{}, fmt.Errorf("reading the closed beads: %w", err)
+		}
+		closedIDs := make(map[string]bool, len(issues))
+		for _, issue := range issues {
+			closedIDs[issue.ID] = true
+		}
+		kept := make([]polecat.RespawnCount, 0, len(got))
+		for _, c := range got {
+			if !closedIDs[c.Bead] {
+				kept = append(kept, c)
+			}
+		}
+		got = kept
+	}
+	section := doltRespawnSection(got)
+	section.Note += "; closed beads are dropped for gastown only"
+	return section, nil
+}
+
+// doltRespawnClosedBeads reports which of the ids are closed, reading the
+// gastown store opened the way doltDispatchRigIssues opens a rig. Only gastown
+// is read: closed beads in the other stores are the following bead's.
+func doltRespawnClosedBeads(townRoot string, ids []string) ([]*beads.Issue, error) {
+	return beads.NewWithBeadsDir(townRoot, doltserver.FindRigBeadsDir(townRoot, "gastown")).
+		List(beads.ListOptions{Status: string(beads.StatusClosed), IDs: ids})
 }
 
 // doltRespawnSection draws the counts as two groups: the beads at the limit,
