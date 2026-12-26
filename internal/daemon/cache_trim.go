@@ -100,12 +100,6 @@ const (
 	// sandbox context at all.
 	cacheTrimPreflightVerb = "config get-contexts " + diskMaintSandboxContext + " -o name"
 
-	// cacheTrimNoOpFactor is how many times the cap a claim may still hold
-	// after a completed trim before the trim is an attention item: a trim
-	// that leaves it over this trimmed nothing, the trace a Job that ran the
-	// wrong helper leaves (gt-gg9hv.46).
-	cacheTrimNoOpFactor = 2
-
 	// cacheTrimNoOpKeyPrefix is the item key's prefix; the claim's namespace
 	// and name follow it, so one claim has one item however often it is
 	// measured.
@@ -140,17 +134,11 @@ const (
 	// town's job ledger.
 	cacheTrimLedgerJob = "cache_trim"
 
-	// cacheTrimRunOK is the outcome of a run that applied its trim and, when it
-	// measured the claim, left it under twice the cap. A run that completed and
-	// left the claim over twice the cap records cacheTrimRunOverCap, the empty
-	// outcome; one whose apply failed or whose Job did not finish records
+	// cacheTrimRunOK is the outcome of a run that applied its trim and whose
+	// Job finished; one whose apply failed or whose Job did not finish records
 	// cacheTrimRunFailed.
 	cacheTrimRunOK     = "ok"
 	cacheTrimRunFailed = "failed"
-	// cacheTrimRunOverCap is the empty outcome: the Job completed, and the
-	// claim is still over the cap, the condition the cache trim's no-op
-	// attention item already names (attention.KindCacheTrimNoOp).
-	cacheTrimRunOverCap = ""
 
 	// The Stats names a run carries, one figure each, as the trim computed
 	// them (the names bead gt-v5x6y7 fixes).
@@ -527,13 +515,13 @@ func cacheTrimNoOpKey(namespace, claim string) string {
 	return cacheTrimNoOpKeyPrefix + namespace + "/" + claim
 }
 
-// cacheTrimNoOp is the claims a completed trim left over cacheTrimNoOpFactor
-// times the cap, with the item each raises. The pass writes it on the goroutine
-// a pass is dispatched to and the attention tick reads it on the heartbeat
-// goroutine, so a mutex guards it; it is memory only, and the next pass's
-// reading re-derives it after a restart. It also holds which image-pull alerts
-// this process has open (openAlerts) and, per key, when the key's run of
-// over-cap readings began (overSince), under the same mutex.
+// cacheTrimNoOp is the items the trim passes raised and have not cleared,
+// with the state each later pass needs to clear them. The pass writes it on
+// the goroutine a pass is dispatched to and the attention tick reads it on
+// the heartbeat goroutine, so a mutex guards it; it is memory only, and a
+// later pass's reading re-derives it after a restart. It also holds which
+// image-pull alerts this process has open (openAlerts) and, per key, when the
+// key's run of over-cap readings began (overSince), under the same mutex.
 type cacheTrimNoOp struct {
 	mu    sync.Mutex
 	items map[string]attention.Item
@@ -664,19 +652,6 @@ func (s *cacheTrimNoOp) observed() []attention.Item {
 	return out
 }
 
-// cacheTrimOverTheCap reports whether used is more than cacheTrimNoOpFactor
-// times capBytes. It divides rather than multiplying: a cap close to MaxInt64
-// makes the product wrap negative, and `used > negative` would put every claim
-// over the cap. The half-and-remainder pair is exact -- used == 2*cap is at the
-// cap, not over it -- and no product is formed, so no cap can be too large.
-func cacheTrimOverTheCap(used, capBytes int64) bool {
-	half := used / cacheTrimNoOpFactor
-	if half != capBytes {
-		return half > capBytes
-	}
-	return used%cacheTrimNoOpFactor != 0
-}
-
 // cacheTrimClaim trims one claim in one namespace through the claim Job: it hands
 // the claim to cacheTrimClaimViaJob, which reads the pods for the sandbox count,
 // applies the Job and records the run. trimmed is the namespace each claim this
@@ -696,11 +671,10 @@ func (d *Daemon) cacheTrimDeleteJob(ctx context.Context, kubeconfig, namespace, 
 	return err
 }
 
-// collectCacheTrimNoOp returns the claims a completed trim left over twice the
-// cap. The trim pass writes the records and the heartbeat only reads them, so an
-// item appears at a trim and clears at a later pass that reads the claim under
-// the threshold or finds it gone, and the queue holds the last reading in
-// between.
+// collectCacheTrimNoOp returns the items the trim passes raised and have not
+// cleared. The trim pass writes the records and the heartbeat only reads them,
+// so an item appears at a trim and clears at a later pass that finds its
+// condition gone, and the queue holds the last reading in between.
 func (s *attentionSources) collectCacheTrimNoOp(context.Context) ([]attention.Item, error) {
 	if s.cacheTrimNoOp == nil {
 		return nil, nil
@@ -781,15 +755,6 @@ func (d *Daemon) appendJobRun(run jobledger.Run) error {
 		return err
 	}
 	return ledger.Append(run)
-}
-
-// cacheTrimRouteLine names how the trim's removal list reached its Job: the
-// shard ConfigMaps it mounts, or the claim its init container writes.
-func cacheTrimRouteLine(m *cachevol.TrimManifest) string {
-	if m.Route() == cachevol.TrimRouteClaim {
-		return "route=claim"
-	}
-	return fmt.Sprintf("route=shards n=%d", len(m.Shards()))
 }
 
 // cacheTrimManifestLine names what a trim applies: the shard ConfigMaps the

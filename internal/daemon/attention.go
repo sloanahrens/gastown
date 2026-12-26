@@ -471,8 +471,8 @@ type attentionSources struct {
 	// birdReports is the last bird_reports check's items, or nil when the
 	// patrol is off (bird_reports.go).
 	birdReports func() []attention.Item
-	// cacheTrimNoOp is the claims a completed cache trim left over twice the
-	// cap (cache_trim.go); nil when the trim pass is not wired.
+	// cacheTrimNoOp holds the items the cache trim passes raised and have not
+	// cleared (cache_trim.go); nil when the trim pass is not wired.
 	cacheTrimNoOp func() []attention.Item
 	// doltImage is the Dolt image check's held item, or nil when none is held
 	// (dolt_version_check.go).

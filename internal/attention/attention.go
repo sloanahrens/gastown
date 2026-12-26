@@ -27,11 +27,12 @@ const (
 	KindRiskPath Kind = "risk-path"
 	// KindRedMain: the tier sweep found main red.
 	KindRedMain Kind = "red-main"
-	// KindCacheTrimNoOp: a shared cache trim completed and its claim still
-	// holds more than twice the cap, so the Job may have run the wrong
-	// helper (gt-gg9hv.46), or a sweep cache claim that ended over its cap;
-	// a later finished sweep run whose cache-trim record is zero or missing
-	// clears that item (gt-gi6o1j).
+	// KindCacheTrimNoOp: the item's sources are a claim trim that left the
+	// sandbox disk at or over the early trim percent, a claim parked after a
+	// failed trim, a CI cache over its warn figure that a trim removed nothing
+	// from, and a sweep cache claim over its cap (gt-gg9hv.46); a later
+	// finished sweep run whose cache-trim record is zero or missing clears that
+	// item (gt-gi6o1j).
 	KindCacheTrimNoOp Kind = "cache-trim-noop"
 	// KindRejectedTwice: a bead was rejected by landing twice.
 	KindRejectedTwice Kind = "rejected-twice"
