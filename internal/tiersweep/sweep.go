@@ -13,7 +13,7 @@ import (
 )
 
 // usage is the line a command line this package cannot read prints.
-const usage = "usage: tier-sweep [--root dir] [shell] [integration] [race]"
+const usage = "usage: tier-sweep [--root dir] [shell] [integration] [race] [budget]"
 
 // sweepGoesOn ends a cleanup failure's stderr line: the run's verdict is its
 // tiers', never its log directory's (gt-xk9my).
@@ -258,6 +258,8 @@ func runTiers(s *Sweep, tiers []string, stdout, stderr io.Writer, hosts ...Host)
 			}
 		case TierRace:
 			line, tierRed = s.Race()
+		case TierBudget:
+			line, tierRed = s.Budget()
 		default:
 			fmt.Fprintln(stderr, (&UnknownTierError{Tier: tier}).Error())
 			return UsageExit
