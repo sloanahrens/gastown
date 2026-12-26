@@ -778,8 +778,11 @@ Dolt server stays up throughout.
    not a table, so it makes no Dolt commit. The server listens on the
    town's Dolt port (`gt config get dolt.port`; 3307 by default).
 
+   root has a password (see [Accounts](../guides/dolt-container.md#accounts)): the operator exports DOLT_CLI_PASSWORD in their own shell first, and no step prints it.
+
    ```bash
-   dq() { dolt --host 127.0.0.1 --port "${GT_DOLT_PORT:-3307}" --user root --password "" --no-tls "$@"; }
+   : "${DOLT_CLI_PASSWORD:?set the root password first}"
+   dq() { dolt --host 127.0.0.1 --port "${GT_DOLT_PORT:-3307}" --user root --no-tls "$@"; }
    safe() { [[ "$1" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo "SKIP unsafe name: $1" >&2; return 1; }; }
    # -r csv prints a header row first; tail drops it.
    dq sql -r csv -q "SHOW DATABASES" | tail -n +2 | grep -v -E '^(information_schema|mysql)$' |
@@ -834,7 +837,8 @@ Dolt server stays up throughout.
    every database `SELECT COUNT(*) FROM dolt_remotes` is 0:
 
    ```bash
-   dq() { dolt --host 127.0.0.1 --port "${GT_DOLT_PORT:-3307}" --user root --password "" --no-tls "$@"; }
+   : "${DOLT_CLI_PASSWORD:?set the root password first}"
+   dq() { dolt --host 127.0.0.1 --port "${GT_DOLT_PORT:-3307}" --user root --no-tls "$@"; }
    dq sql -r csv -q "SHOW DATABASES" | tail -n +2 | grep -v -E '^(information_schema|mysql)$' |
      while read -r DB; do
        printf '%s ' "$DB"; dq --use-db "$DB" sql -r csv -q "SELECT COUNT(*) FROM dolt_remotes" </dev/null | tail -1
