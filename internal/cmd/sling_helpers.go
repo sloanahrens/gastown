@@ -1673,6 +1673,12 @@ func (s slingStores) hookWithRetryExpectingOn(sleep func(time.Duration), verify 
 			if opts.IfAssignee == nil {
 				opts.IfAssignee = &issue.Assignee
 			}
+			// A retry after this hook's own write landed reads the bead hooked
+			// to targetAgent; guard on that assignee, not the claim-time one
+			// that would refuse the retry for its own move (gt-u4u9ql).
+			if issue.Status == hooked && issue.Assignee == targetAgent {
+				opts.IfAssignee = &issue.Assignee
+			}
 			if fields != nil {
 				desc := applyBeadFieldUpdates(issue, *fields)
 				opts.Description = &desc
