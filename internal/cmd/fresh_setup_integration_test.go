@@ -5,7 +5,6 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
-	"net"
 	"net/url"
 	"os"
 	"os/exec"
@@ -16,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/testutil"
 )
 
 var freshSetupIntegrationCounter atomic.Int32
@@ -31,7 +31,7 @@ func TestIntegrationFreshInstallRigPolecatHookIntegration(t *testing.T) {
 
 	tmpDir := resolveSymlinks(t, t.TempDir())
 	hqPath := filepath.Join(tmpDir, "town")
-	doltPort := freeTCPPort(t)
+	doltPort := testutil.ReservedPort(t)
 	doltPortString := strconv.Itoa(doltPort)
 
 	env := freshSetupIntegrationEnv(tmpDir, doltPortString)
@@ -286,16 +286,6 @@ func resolveBeadsRedirect(t *testing.T, beadsDir string) string {
 	}
 	t.Fatalf("redirect chain from %s exceeded maximum depth", beadsDir)
 	return ""
-}
-
-func freeTCPPort(t *testing.T) int {
-	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("allocate free TCP port: %v", err)
-	}
-	defer ln.Close()
-	return ln.Addr().(*net.TCPAddr).Port
 }
 
 func runFreshSetupCmd(t *testing.T, dir string, env []string, name string, args ...string) string {
