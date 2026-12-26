@@ -31,7 +31,7 @@ func TestBackupUploadItems(t *testing.T) {
 
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	fresh := func(edit func(map[string]time.Time)) map[string]time.Time {
-		m := map[string]time.Time{"forgejo-dump": now.Add(-time.Hour), "forgejo-repos": now.Add(-time.Hour), "dolt": now.Add(-time.Hour), "tracker": now.Add(-time.Hour), "forgejo-packages": now.Add(-time.Hour)}
+		m := map[string]time.Time{"forgejo-dump": now.Add(-time.Hour), "forgejo-repos": now.Add(-time.Hour), "dolt": now.Add(-time.Hour), "tracker": now.Add(-time.Hour), "forgejo-packages": now.Add(-time.Hour), "ledger": now.Add(-time.Hour)}
 		edit(m)
 		return m
 	}
@@ -52,6 +52,8 @@ func TestBackupUploadItems(t *testing.T) {
 		{"missing tracker", "", fresh(func(m map[string]time.Time) { delete(m, "tracker") }), "tracker has no good upload", "forgejo-dump", true},
 		{"missing forgejo-packages", "", fresh(func(m map[string]time.Time) { delete(m, "forgejo-packages") }), "forgejo-packages has no good upload", "forgejo-dump", true},
 		{"stale forgejo-packages", "", fresh(func(m map[string]time.Time) { m["forgejo-packages"] = now.Add(-36*time.Hour - time.Minute) }), "forgejo-packages last good upload is 36h1m0s old", "forgejo-dump", true},
+		{"missing ledger", "", fresh(func(m map[string]time.Time) { delete(m, "ledger") }), "ledger has no good upload", "forgejo-dump", true},
+		{"stale ledger", "", fresh(func(m map[string]time.Time) { m["ledger"] = now.Add(-36*time.Hour - time.Minute) }), "ledger last good upload is 36h1m0s old", "forgejo-dump", true},
 		{"failure", "upload aborted", fresh(noEdit), "upload aborted", "dolt", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

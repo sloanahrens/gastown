@@ -36,23 +36,23 @@ func backupUploadItems(t *testing.T, s *attentionSources) []attention.Item {
 func TestHostBackupUploadCollect(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
-	fresh := hostprobe.BackupUpload{ForgejoDump: now.Add(-time.Hour), ForgejoRepos: now.Add(-time.Hour), Dolt: now.Add(-time.Hour), Tracker: now.Add(-time.Hour), ForgejoPackages: now.Add(-time.Hour)}
+	fresh := hostprobe.BackupUpload{ForgejoDump: now.Add(-time.Hour), ForgejoRepos: now.Add(-time.Hour), Dolt: now.Add(-time.Hour), Tracker: now.Add(-time.Hour), ForgejoPackages: now.Add(-time.Hour), Ledger: now.Add(-time.Hour)}
 	for _, tt := range []struct {
 		name  string
 		build func(t *testing.T) *attentionSources
 		want  string // "" wants no item
 	}{
 		{"stale through the source", func(t *testing.T) *attentionSources {
-			s, _ := backupUploadSource(t, now, &hostprobe.Field[hostprobe.BackupUpload]{Value: hostprobe.BackupUpload{ForgejoDump: now.Add(-37 * time.Hour), ForgejoRepos: now, Dolt: now, Tracker: now, ForgejoPackages: now}})
+			s, _ := backupUploadSource(t, now, &hostprobe.Field[hostprobe.BackupUpload]{Value: hostprobe.BackupUpload{ForgejoDump: now.Add(-37 * time.Hour), ForgejoRepos: now, Dolt: now, Tracker: now, ForgejoPackages: now, Ledger: now}})
 			return s
 		}, "forgejo-dump last good upload is 37h0m0s old"},
 		{"stale tracker through the source", func(t *testing.T) *attentionSources {
-			s, _ := backupUploadSource(t, now, &hostprobe.Field[hostprobe.BackupUpload]{Value: hostprobe.BackupUpload{ForgejoDump: now, ForgejoRepos: now, Dolt: now, Tracker: now.Add(-37 * time.Hour), ForgejoPackages: now}})
+			s, _ := backupUploadSource(t, now, &hostprobe.Field[hostprobe.BackupUpload]{Value: hostprobe.BackupUpload{ForgejoDump: now, ForgejoRepos: now, Dolt: now, Tracker: now.Add(-37 * time.Hour), ForgejoPackages: now, Ledger: now}})
 			return s
 		}, "tracker last good upload is 37h0m0s old"},
 		{"stale through the host", func(t *testing.T) *attentionSources {
 			h := healthyHost()
-			h.backupUpload = &hostprobe.Field[hostprobe.BackupUpload]{Value: hostprobe.BackupUpload{ForgejoDump: now.Add(-37 * time.Hour), ForgejoRepos: now, Dolt: now, Tracker: now, ForgejoPackages: now}}
+			h.backupUpload = &hostprobe.Field[hostprobe.BackupUpload]{Value: hostprobe.BackupUpload{ForgejoDump: now.Add(-37 * time.Hour), ForgejoRepos: now, Dolt: now, Tracker: now, ForgejoPackages: now, Ledger: now}}
 			return &attentionSources{host: h, now: now}
 		}, "forgejo-dump last good upload is 37h0m0s old"},
 		{"forgejo-packages stale", func(t *testing.T) *attentionSources {
@@ -61,6 +61,12 @@ func TestHostBackupUploadCollect(t *testing.T) {
 			s, _ := backupUploadSource(t, now, &hostprobe.Field[hostprobe.BackupUpload]{Value: v})
 			return s
 		}, "forgejo-packages last good upload is 48h0m0s old"},
+		{"ledger stale", func(t *testing.T) *attentionSources {
+			v := fresh
+			v.Ledger = now.Add(-48 * time.Hour)
+			s, _ := backupUploadSource(t, now, &hostprobe.Field[hostprobe.BackupUpload]{Value: v})
+			return s
+		}, "ledger last good upload is 48h0m0s old"},
 		{"fresh", func(t *testing.T) *attentionSources {
 			s, _ := backupUploadSource(t, now, &hostprobe.Field[hostprobe.BackupUpload]{Value: fresh})
 			return s
