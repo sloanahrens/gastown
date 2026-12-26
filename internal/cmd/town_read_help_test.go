@@ -13,3 +13,10 @@ func TestTownReadHelpLogStemAndHead(t *testing.T) {
 		t.Errorf("long help lacks the log-stem placeholder or the sentence:\n%s", long)
 	}
 }
+
+func TestTownReadHelpBirdReport(t *testing.T) {
+	t.Parallel()
+	if !strings.Contains(townReadCmd.Long, "\nbird-report <bird>") {
+		t.Errorf("long help lacks the bird-report placeholder line:\n%s", townReadCmd.Long)
+	}
+}

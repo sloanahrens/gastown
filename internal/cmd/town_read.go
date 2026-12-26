@@ -22,6 +22,7 @@ var townReadArgPlaceholders = map[string]string{
 	"landings":           "<rig>",
 	"plugin-log":         "<plugin>",
 	"resources":          "<date>",
+	"bird-report":        "<bird>",
 }
 
 func newTownReadCmd(find func() (string, error)) *cobra.Command {
