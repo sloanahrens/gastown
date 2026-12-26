@@ -18,7 +18,10 @@ type entry struct {
 	path string
 }
 
-// entries is the whole list; Names returns the names in this order.
+// entries is the whole list; Names returns the names in this order. Settings,
+// env files, mayor/ and anything under .runtime/overseer stay off it. In
+// particular mayor/daemon.json is left off on purpose because it can carry
+// env values: do not add it later.
 var entries = []entry{
 	{"daemon-log", 0, "daemon/daemon.log"},
 	{"gate-log", 2, ".runtime/gate-logs/%s/%s.log"},
