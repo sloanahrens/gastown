@@ -59,3 +59,27 @@ func TestExecutivePageSitsAfterCloudAndIsWired(t *testing.T) {
 		t.Errorf("both render lists call renderExecutive after renderCloud: got %d, want 2", n)
 	}
 }
+
+// The header names the report's month and read age, amber past 30 minutes and unknown without a usable stamp.
+func TestExecutivePageHeaderShowsReportAge(t *testing.T) {
+	t.Parallel()
+	cases := []struct{ name, at, note, want, cls string }{
+		{"exactly 30m", "2026-12-26T03:30:00Z", "", "2026-12 · read 30m ago", "r"},
+		{"past 30m", "2026-12-26T03:29:00Z", "", "2026-12 · read 31m ago", "r warnc"},
+		{"missing stamp", "", "", "2026-12 · read time unknown", "r warnc"},
+		{"unparsable stamp", "not a time", "", "2026-12 · read time unknown", "r warnc"},
+		{"a note", "", "no weekly report recorded yet", "", "r"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dom := newPageDOM(t)
+			pageExpr(t, dom, "__epoch = 1798257600000")
+			e := map[string]any{"month": "2026-12", "cap_micros": int64(50_000_000), "fetched_at": tc.at, "note": tc.note}
+			dom.call(t, "renderExecutive", map[string]any{"executive": e})
+			if got := dom.element(t, "execnote"); got.Text != tc.want || got.Class != tc.cls {
+				t.Errorf("the header reads %q in %q, want %q in %q", got.Text, got.Class, tc.want, tc.cls)
+			}
+		})
+	}
+}
