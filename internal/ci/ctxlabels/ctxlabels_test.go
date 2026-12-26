@@ -24,7 +24,7 @@ const (
 	// other is a commit the context must not be staged at.
 	other = "fedcba9876543210fedcba9876543210fedcba98"
 	// bdPin is the bd commit the polecat image is built from.
-	bdPin = "0eb987e1573293ac9ad33625664a0d70bcb74691"
+	bdPin = "4caa4489cd28f12d32bcdc90ef65e23d2d06f633"
 	// floor is the Go floor the image build takes.
 	floor = "1.10.0"
 )
