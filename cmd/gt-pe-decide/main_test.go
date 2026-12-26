@@ -162,7 +162,7 @@ func TestRealDepsBindsEuidAndPassword(t *testing.T) {
 		return nil
 	})
 	if d.Geteuid == nil || d.Geteuid() != os.Geteuid() || d.Password == nil {
-		t.Fatalf("realDeps Geteuid = %v (want os.Geteuid), Password nil = %v", d.Geteuid, d.Password == nil)
+		t.Fatalf("realDeps Geteuid nil = %v, differs from os.Geteuid = %v, Password nil = %v", d.Geteuid == nil, d.Geteuid != nil && d.Geteuid() != os.Geteuid(), d.Password == nil)
 	}
 	release, err := d.Password()
 	if err != nil {
