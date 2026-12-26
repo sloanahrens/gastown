@@ -790,6 +790,9 @@ type tierSweepSeams struct {
 	resetRunDir func(dir string) error
 	// keepRunDir moves a RED run aside before its reset; nil is os.Rename (gt-frv9qc).
 	keepRunDir func(from, to string) error
+	// budget runs the daily budget check after the cycle's record. Nil is
+	// TierSweepBudgetStep.
+	budget func(ctx context.Context, rig, sha string)
 }
 
 // tierSweepImagesAnswer is what the sweep knows about the images run for a
@@ -1983,8 +1986,25 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 	d.tierSweepRecordFlakes(rig, sha, flaked)
 	d.tierSweepRecordBeads(rig, sha, results)
 	// The daily budget check runs last and holds nothing: its verdict never
-	// touches the sweep record, the green sha or the bead store (hq-jk295).
-	d.TierSweepBudgetStep(ctx, rig, sha)
+	// touches the sweep record, the green sha or the bead store (hq-jk295). It
+	// is not awaited: a check that can run a stage (rig gastown with a runner
+	// configured) runs on its own goroutine with a context that outlives the
+	// cycle's cancel, bounded by the stage, image and teardown budgets, so the
+	// cycle returns without it; one that cannot returns at once and runs here.
+	step := seams.budget
+	if step == nil {
+		step = d.TierSweepBudgetStep
+	}
+	if rig != "gastown" || tierSweepRunnerConfig(d.patrol()) == nil {
+		step(ctx, rig, sha)
+	} else {
+		bctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), tierSweepBudgetBudget+tierSweepRunnerImageBudget+tierSweepRunnerTeardownBudget)
+		go func() {
+			defer cancel()
+			defer d.recoverPatrolPanic("tier_sweep")
+			step(bctx, rig, sha)
+		}()
+	}
 	return !deferred
 }
 

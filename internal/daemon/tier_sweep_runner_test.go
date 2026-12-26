@@ -84,6 +84,9 @@ func runnerCycleDaemon(t *testing.T, now time.Time, cfg *config.TierSweepRunnerC
 	t.Helper()
 	d, _, bd, _ := newTierSweepDaemon(t, now, "gastown")
 	d.patrolConfig.Patrols.TierSweep.Runner = cfg
+	// The daily budget check has its own test; here it is stubbed so a cycle
+	// launches only the stages the runner test asks for.
+	d.tierSweepSeams.budget = func(context.Context, string, string) {}
 	// The run's teardown goes through the daemon's command seam; no test here
 	// starts a process.
 	d.execCmd = func(*exec.Cmd) ([]byte, []byte, error) { return nil, nil, nil }

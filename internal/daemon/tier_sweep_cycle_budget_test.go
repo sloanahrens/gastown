@@ -2,9 +2,13 @@ package daemon
 
 import (
 	"context"
+	"errors"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -12,10 +16,12 @@ import (
 	"github.com/steveyegge/gastown/internal/tiersweep"
 )
 
-// TestTierSweepCycleBudget: a gastown cycle runs the daily budget stage after its record is written; RED changes nothing (hq-jk295).
+// TestTierSweepCycleBudget: a gastown cycle launches the daily budget stage off
+// the cycle after its record is written and does not await it; RED changes
+// nothing (hq-jk295).
 func TestTierSweepCycleBudget(t *testing.T) {
 	t.Parallel()
-	now := atHour(time.Now(), 15)
+	now := time.Date(2026, time.December, 26, 15, 0, 0, 0, time.UTC)
 	const shell = "tier-sweep: shell GREEN passed=3 failed=0 skipped=0 (logs /tmp/tier-sweep.x)\n"
 	type outcome struct {
 		state      tierSweepState
@@ -51,11 +57,27 @@ func TestTierSweepCycleBudget(t *testing.T) {
 			}
 			return tierSweepLaunch{exitCode: 0}
 		}
+		started, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+		var once sync.Once
+		releaseBudget := func() { once.Do(func() { close(release) }) }
+		defer releaseBudget()
+		d.tierSweepSeams.budget = func(ctx context.Context, rig, sha string) {
+			close(started)
+			blockUntil(t, "the budget check's release", release)
+			d.TierSweepBudgetStep(ctx, rig, sha)
+			close(done)
+		}
 		cycle := d.startDogCycle("tier_sweep")
 		defer cycle.close()
-		if !d.runTierSweepRig(context.Background(), cycle, "gastown", now) {
+		ran := make(chan bool, 1)
+		go func() { ran <- d.runTierSweepRig(context.Background(), cycle, "gastown", now) }()
+		if !within(t, signalWait, "the sweep cycle", ran) {
 			t.Fatal("the cycle deferred; every stage ran")
 		}
+		reached(t, "the budget check's start", started)
+		// The cycle returned while the budget check is still blocked: it does not await it.
+		releaseBudget()
+		within(t, signalWait, "the budget check", done)
 		rec, err := tiersweep.ReadBudgetRecord(path)
 		if err != nil {
 			t.Fatal(err)
@@ -73,13 +95,34 @@ func TestTierSweepCycleBudget(t *testing.T) {
 	if notDue.budgetRuns != 0 || red.budgetRuns != 1 || red.atStep.LastGreenSHA != runnerTestSHA || red.atStep.LastSHA != runnerTestSHA {
 		t.Fatalf("budget stage launches: not due = %d, due = %d; record when it started = %+v", notDue.budgetRuns, red.budgetRuns, red.atStep)
 	}
-	if rec := red.budget; !rec.At.Equal(now) || rec.SHA != runnerTestSHA || (rec.Unreadable == "" && len(rec.Over) == 0) {
-		t.Errorf("budget record after a RED stage = %+v, want a RED record at %v for %s", rec, now, runnerTestSHA)
+	if rec := red.budget; !rec.At.Equal(now) || rec.SHA != runnerTestSHA || rec.Unreadable == "" || len(rec.Over) != 0 {
+		t.Errorf("budget record after a RED stage = %+v, want the unreadable RED record at %v for %s", rec, now, runnerTestSHA)
 	}
 	if !reflect.DeepEqual(red.state, notDue.state) || red.state.LastGreenSHA != runnerTestSHA {
 		t.Errorf("sweep record after a RED stage = %+v (green sha %q), want the not-due cycle's %+v at %s", red.state, red.state.LastGreenSHA, notDue.state, runnerTestSHA)
 	}
 	if !reflect.DeepEqual(red.beads, notDue.beads) {
 		t.Errorf("bead store after a RED budget stage = %+v, want the not-due cycle's %+v", red.beads, notDue.beads)
+	}
+
+	// A cycle that returns early without writing the record calls no budget check.
+	d, _ := runnerCycleDaemon(t, now, runnerTestConfig(t), shell)
+	d.patrolConfig.Patrols.TierSweep.Runner = nil
+	var runs atomic.Int32
+	d.tierSweepSeams.budget = func(context.Context, string, string) { runs.Add(1) }
+	d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) {
+		return nil, errors.New("no tree")
+	}
+	cycle := d.startDogCycle("tier_sweep")
+	defer cycle.close()
+	if d.runTierSweepRig(context.Background(), cycle, "gastown", now) {
+		t.Fatal("a cycle whose checkout failed reached a verdict")
+	}
+	path := filepath.Join(filepath.Dir(tierSweepStatePath(d.config.TownRoot, "gastown")), "gastown-budget.json")
+	if runs.Load() != 0 {
+		t.Errorf("budget check called %d time(s) by a cycle that returned early without a record, want 0", runs.Load())
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("budget record exists after an early return (err = %v), want none", err)
 	}
 }
