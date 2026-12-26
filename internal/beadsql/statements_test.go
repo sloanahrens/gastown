@@ -886,6 +886,88 @@ func TestBackupEventsPageRefusals(t *testing.T) {
 	}
 }
 
+// TestBackupEventsKeysetText: the After statements render created_at order with
+// and without a cursor and the Group statements id order within one created_at
+// with and without an id, each with its exact text; every unusable input is
+// refused; and InCatalog admits each form over another cursor.
+func TestBackupEventsKeysetText(t *testing.T) {
+	t.Parallel()
+	const ts = "2026-11-24 21:37:45"
+	const id = "0f8fad5b-d9cb-469f-a165-70867728950e"
+	const sizes = "id, created_at, " + eventsValueBytes
+	after := "SELECT %s FROM `gt`.events ORDER BY created_at LIMIT 500"
+	afterTS := "SELECT %s FROM `gt`.events WHERE created_at > '" + ts + "' ORDER BY created_at LIMIT 500"
+	group := "SELECT %s FROM `gt`.events WHERE created_at = '" + ts + "' ORDER BY id LIMIT 500"
+	groupID := "SELECT %s FROM `gt`.events WHERE created_at = '" + ts + "' AND id > '" + id + "' ORDER BY id LIMIT 500"
+	for _, tc := range []struct {
+		name, want string
+		q          Query
+	}{
+		{"after first", fmt.Sprintf(after, cutSelectList), BackupEventsAfterCut("gt", "", 500)},
+		{"after cursor", fmt.Sprintf(afterTS, cutSelectList), BackupEventsAfterCut("gt", ts, 500)},
+		{"after sizes first", fmt.Sprintf(after, sizes), BackupEventsAfterSizes("gt", "", 500)},
+		{"after sizes cursor", fmt.Sprintf(afterTS, sizes), BackupEventsAfterSizes("gt", ts, 500)},
+		{"group first", fmt.Sprintf(group, cutSelectList), BackupEventsGroupCut("gt", ts, "", 500)},
+		{"group id", fmt.Sprintf(groupID, cutSelectList), BackupEventsGroupCut("gt", ts, id, 500)},
+		{"group sizes first", fmt.Sprintf(group, sizes), BackupEventsGroupSizes("gt", ts, "", 500)},
+		{"group sizes id", fmt.Sprintf(groupID, sizes), BackupEventsGroupSizes("gt", ts, id, 500)},
+	} {
+		got, err := tc.q.Inline()
+		if err != nil || got != tc.want {
+			t.Errorf("%s: Inline = %q, %v; want %q", tc.name, got, err, tc.want)
+		}
+	}
+	const otherTS = "2026-01-02 03:04:05"
+	const otherID = "0c7d9e2a-5b1f-4e8a-9d3c-6a2b1f0e4d7c"
+	for _, q := range []Query{
+		BackupEventsAfterCut("rigb", otherTS, 5),
+		BackupEventsAfterSizes("rigb", otherTS, 5),
+		BackupEventsGroupCut("rigb", otherTS, otherID, 5),
+		BackupEventsGroupSizes("rigb", otherTS, otherID, 5),
+	} {
+		stmt, err := q.Inline()
+		if err != nil {
+			t.Fatalf("other cursor Inline: %v", err)
+		}
+		if err := InCatalog(stmt); err != nil {
+			t.Errorf("InCatalog(%q) = %v; want nil", stmt, err)
+		}
+	}
+	for name, tc := range map[string]struct {
+		q    Query
+		want string
+	}{
+		"after bad database":        {BackupEventsAfterCut("hq; DROP TABLE events", "", 10), "invalid identifier"},
+		"after non-timestamp":       {BackupEventsAfterCut("hq", "yesterday", 10), "events page bound"},
+		"after injected bound":      {BackupEventsAfterCut("hq", "2026-10-31' OR '1'='1", 10), "events page bound"},
+		"after limit zero":          {BackupEventsAfterCut("hq", "", 0), "events page limit 0"},
+		"after limit over cap":      {BackupEventsAfterCut("hq", "", 100001), "events page limit 100001"},
+		"after negative limit":      {BackupEventsAfterCut("hq", "", -1), "events page limit -1"},
+		"after sizes bad database":  {BackupEventsAfterSizes("hq; DROP TABLE events", "", 10), "invalid identifier"},
+		"after sizes non-timestamp": {BackupEventsAfterSizes("hq", "yesterday", 10), "events page bound"},
+		"after sizes limit zero":    {BackupEventsAfterSizes("hq", "", 0), "events page limit 0"},
+		"group bad database":        {BackupEventsGroupCut("hq; DROP TABLE events", ts, "", 10), "invalid identifier"},
+		"group empty createdAt":     {BackupEventsGroupCut("hq", "", "", 10), "has no created_at bound"},
+		"group empty createdAt id":  {BackupEventsGroupCut("hq", "", id, 10), "has no created_at bound"},
+		"group non-timestamp":       {BackupEventsGroupCut("hq", "yesterday", "", 10), "events page bound"},
+		"group injected bound":      {BackupEventsGroupCut("hq", "2026-10-31' OR '1'='1", "", 10), "events page bound"},
+		"group non-uuid id":         {BackupEventsGroupCut("hq", ts, "not-a-uuid", 10), "events page id"},
+		"group id with a quote":     {BackupEventsGroupCut("hq", ts, id[:35]+"'", 10), "events page id"},
+		"group limit zero":          {BackupEventsGroupCut("hq", ts, "", 0), "events page limit 0"},
+		"group limit over cap":      {BackupEventsGroupCut("hq", ts, "", 100001), "events page limit 100001"},
+		"group negative limit":      {BackupEventsGroupCut("hq", ts, "", -1), "events page limit -1"},
+		"group sizes bad db":        {BackupEventsGroupSizes("hq; DROP TABLE events", ts, "", 10), "invalid identifier"},
+		"group sizes empty ts":      {BackupEventsGroupSizes("hq", "", "", 10), "has no created_at bound"},
+		"group sizes non-ts":        {BackupEventsGroupSizes("hq", "yesterday", "", 10), "events page bound"},
+		"group sizes bad id":        {BackupEventsGroupSizes("hq", ts, "not-a-uuid", 10), "events page id"},
+		"group sizes limit zero":    {BackupEventsGroupSizes("hq", ts, "", 0), "events page limit 0"},
+	} {
+		if _, err := tc.q.Inline(); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: Inline = %v; want an error containing %q", name, err, tc.want)
+		}
+	}
+}
+
 // TestBackupKeepsRowNamesEachScrubClause: each row is dropped by the clause it names.
 func TestBackupKeepsRowNamesEachScrubClause(t *testing.T) {
 	t.Parallel()

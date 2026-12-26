@@ -815,6 +815,84 @@ func BackupEventsPageSizes(database, afterCreatedAt, afterID string, limit int) 
 	return eventsPage(database, "id, created_at, "+eventsValueBytes, afterCreatedAt, afterID, limit)
 }
 
+// BackupEventsAfterCut reads database's events rows created after createdAt in
+// created_at order, at most limit rows, with BackupEventsPageCut's select list;
+// an empty createdAt has no WHERE, and ORDER BY created_at alone is covered by
+// idx_events_created_at, so the engine stops at limit without a sort.
+func BackupEventsAfterCut(database, createdAt string, limit int) Query {
+	return eventsAfter(database, eventsCutSelect, createdAt, limit)
+}
+
+// BackupEventsAfterSizes reads BackupEventsAfterCut's rows with
+// BackupEventsPageSizes's select list.
+func BackupEventsAfterSizes(database, createdAt string, limit int) Query {
+	return eventsAfter(database, "id, created_at, "+eventsValueBytes, createdAt, limit)
+}
+
+// BackupEventsGroupCut reads database's events rows created at createdAt with
+// an id after afterID in id order, at most limit rows, with
+// BackupEventsPageCut's select list; an empty afterID has no id term and an
+// empty createdAt is refused.
+func BackupEventsGroupCut(database, createdAt, afterID string, limit int) Query {
+	return eventsGroup(database, eventsCutSelect, createdAt, afterID, limit)
+}
+
+// BackupEventsGroupSizes reads BackupEventsGroupCut's rows with
+// BackupEventsPageSizes's select list.
+func BackupEventsGroupSizes(database, createdAt, afterID string, limit int) Query {
+	return eventsGroup(database, "id, created_at, "+eventsValueBytes, createdAt, afterID, limit)
+}
+
+// eventsPageHead checks the inputs every events page constructor refuses and
+// returns the SELECT prefix.
+func eventsPageHead(database, columns string, limit int) (string, error) {
+	if err := ident(database); err != nil {
+		return "", err
+	}
+	if limit < 1 || limit > maxEventsPage {
+		return "", fmt.Errorf("beadsql: events page limit %d is outside 1 to %d", limit, maxEventsPage)
+	}
+	return "SELECT " + columns + " FROM `" + database + "`.events", nil
+}
+
+// eventsAfter builds a created_at index page with columns as its select list.
+func eventsAfter(database, columns, createdAt string, limit int) Query {
+	text, err := eventsPageHead(database, columns, limit)
+	if err != nil {
+		return Query{err: err}
+	}
+	if createdAt != "" {
+		if !TimestampLiteral(createdAt) {
+			return Query{err: fmt.Errorf("beadsql: invalid events page bound %q", createdAt)}
+		}
+		text += " WHERE created_at > " + quote(createdAt)
+	}
+	return declared(text + " ORDER BY created_at LIMIT " + strconv.Itoa(limit))
+}
+
+// eventsGroup builds an id page within one created_at value with columns as its
+// select list.
+func eventsGroup(database, columns, createdAt, afterID string, limit int) Query {
+	text, err := eventsPageHead(database, columns, limit)
+	if err != nil {
+		return Query{err: err}
+	}
+	if createdAt == "" {
+		return Query{err: fmt.Errorf("beadsql: events page id %q has no created_at bound", afterID)}
+	}
+	if !TimestampLiteral(createdAt) {
+		return Query{err: fmt.Errorf("beadsql: invalid events page bound %q", createdAt)}
+	}
+	text += " WHERE created_at = " + quote(createdAt)
+	if afterID != "" {
+		if !eventsID.MatchString(afterID) {
+			return Query{err: fmt.Errorf("beadsql: invalid events page id %q", afterID)}
+		}
+		text += " AND id > " + quote(afterID)
+	}
+	return declared(text + " ORDER BY id LIMIT " + strconv.Itoa(limit))
+}
+
 // eventsPage builds one keyset page of database's events table with columns as
 // its select list. Every checked input is checked here, so each page constructor
 // refuses the same inputs.
