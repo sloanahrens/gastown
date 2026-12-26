@@ -21,9 +21,14 @@ func WeeklyPath(townRoot string) string {
 	return filepath.Join(townRoot, ".runtime", "people-eater", "weekly.json")
 }
 
-// WriteWeekly records rec under townRoot atomically, mode 0600, creating the directory.
+// WriteWeekly records rec under townRoot atomically, mode 0600, creating the
+// directory mode 0700 so it is no wider than the file.
 func WriteWeekly(townRoot string, rec WeeklyRecord) error {
-	if err := atomicfile.EnsureDirAndWriteJSONWithPerm(WeeklyPath(townRoot), rec, 0o600); err != nil {
+	path := WeeklyPath(townRoot)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("peopleeater: make weekly directory: %w", err)
+	}
+	if err := atomicfile.WriteJSONWithPerm(path, rec, 0o600); err != nil {
 		return fmt.Errorf("peopleeater: write weekly: %w", err)
 	}
 	return nil

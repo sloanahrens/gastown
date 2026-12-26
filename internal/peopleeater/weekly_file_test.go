@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -31,11 +32,40 @@ func TestWriteWeeklyRoundTrips(t *testing.T) {
 	if mode := info.Mode().Perm(); mode != 0o600 {
 		t.Fatalf("weekly file mode = %o, want 600", mode)
 	}
+	dir, err := os.Stat(filepath.Dir(WeeklyPath(root)))
+	if err != nil || dir.Mode().Perm() != 0o700 {
+		t.Fatalf("weekly directory = %v, %v, want mode 700", dir, err)
+	}
+}
+
+func TestWriteWeeklyReportsAnUnwritableDirectory(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, ".runtime"), 0o700); err != nil {
+		t.Fatalf("make .runtime: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".runtime", "people-eater"), nil, 0o600); err != nil {
+		t.Fatalf("write regular file at the directory path: %v", err)
+	}
+	if err := WriteWeekly(root, WeeklyRecord{}); err == nil {
+		t.Fatalf("WriteWeekly with a file at the directory path = nil, want an error")
+	}
+}
+
+func TestWriteWeeklyReportsAFailedWrite(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	if err := os.MkdirAll(WeeklyPath(root), 0o700); err != nil {
+		t.Fatalf("make a directory at WeeklyPath: %v", err)
+	}
+	if err := WriteWeekly(root, WeeklyRecord{}); err == nil {
+		t.Fatalf("WriteWeekly with a directory at WeeklyPath = nil, want an error")
+	}
 }
 
 func TestReadWeeklyRefusesMissingAndBadFiles(t *testing.T) {
 	t.Parallel()
-	if _, err := ReadWeekly(""); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := ReadWeekly(t.TempDir()); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("ReadWeekly on a missing file: %v, want fs.ErrNotExist", err)
 	}
 	bad := t.TempDir()
