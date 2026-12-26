@@ -113,3 +113,23 @@ func TestPostLandIsNotASubcommand(t *testing.T) {
 		t.Fatalf("exit code = %d, want 2 (stderr %q)", code, stderr.String())
 	}
 }
+
+// TestPruneIsNotASubcommand: prune is no longer a subcommand, so run hands it to
+// the sweep as a tier name, which refuses it with UsageExit and runs no command.
+func TestPruneIsNotASubcommand(t *testing.T) {
+	t.Parallel()
+	logDir := t.TempDir()
+	d := processDeps()
+	d.Host = tiersweep.Host{Env: func(name string) string { return map[string]string{tiersweep.EnvLogDir: logDir}[name] }, MkdirAll: func(string, os.FileMode) error { return nil }}
+	d.Exec = func(dir string, env []string, argv []string, out io.Writer) int {
+		t.Errorf("a command ran: %q", argv)
+		return 1
+	}
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"prune"}, &stdout, &stderr, d); code != tiersweep.UsageExit {
+		t.Fatalf("exit code = %d, want %d (stderr %q)", code, tiersweep.UsageExit, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "unknown tier prune") {
+		t.Errorf("stderr = %q, want it to contain %q", stderr.String(), "unknown tier prune")
+	}
+}

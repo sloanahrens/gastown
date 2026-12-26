@@ -9,9 +9,6 @@
 // RED, and 2 for an unreadable command line, a log directory it cannot make, or
 // a tier it does not offer (reached after the tiers before it have printed).
 // The daemon parses the lines byte for byte (internal/daemon/tier_sweep.go).
-//
-// `tier-sweep prune [--older-than 48h] [--dir DIR] [--apply]` lists the old
-// log directories and deletes them only with --apply (prune.go).
 package main
 
 import (
@@ -26,12 +23,8 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, processDeps()))
 }
 
-// run sends the prune command line to its subcommand and every other one to the
-// sweep unchanged (gt-g6xz7).
+// run hands the command line to the sweep unchanged.
 func run(args []string, stdout, stderr io.Writer, d tiersweep.Deps) int {
-	if len(args) > 0 && args[0] == pruneCommand {
-		return runPrune(args[1:], stdout, stderr, d)
-	}
 	return tiersweep.Run(args, stdout, stderr, d)
 }
 
