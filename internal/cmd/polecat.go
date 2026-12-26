@@ -4261,17 +4261,22 @@ func nukeCleanupMolecules(workBeadID string, r *rig.Rig, store beads.Client) {
 // Uses aggressive zombie detection via tmux session verification.
 func cleanupOrphanedProcesses() {
 	results, err := util.CleanupZombieClaudeProcesses()
+	for _, line := range orphanSweepLines(results, err) {
+		fmt.Println(line)
+	}
+}
+
+// orphanSweepLines formats the outcome of the host orphan sweep. A host with no
+// tmux server has nothing to sweep and yields util.ErrTmuxNoServer, which is
+// reported as a skip rather than a failure.
+func orphanSweepLines(results []util.ZombieCleanupResult, err error) []string {
 	if err != nil {
-		// Non-fatal: log and continue
-		fmt.Printf("  %s orphan cleanup check failed: %v\n", style.Dim.Render("○"), err)
-		return
+		if errors.Is(err, util.ErrTmuxNoServer) {
+			return []string{fmt.Sprintf("  %s host orphan sweep skipped: no tmux server, so no process was looked at", style.Dim.Render("○"))}
+		}
+		return []string{fmt.Sprintf("  %s orphan cleanup check failed: %v", style.Dim.Render("○"), err)}
 	}
 
-	if len(results) == 0 {
-		return
-	}
-
-	// Report what was cleaned up
 	var killed, escalated int
 	for _, r := range results {
 		switch r.Signal {
@@ -4282,12 +4287,14 @@ func cleanupOrphanedProcesses() {
 		}
 	}
 
+	var lines []string
 	if killed > 0 {
-		fmt.Printf("  %s cleaned up %d orphaned process(es)\n", style.Success.Render("✓"), killed)
+		lines = append(lines, fmt.Sprintf("  %s cleaned up %d orphaned process(es)", style.Success.Render("✓"), killed))
 	}
 	if escalated > 0 {
-		fmt.Printf("  %s %d process(es) survived SIGKILL (unkillable)\n", style.Warning.Render("⚠"), escalated)
+		lines = append(lines, fmt.Sprintf("  %s %d process(es) survived SIGKILL (unkillable)", style.Warning.Render("⚠"), escalated))
 	}
+	return lines
 }
 
 func runPolecatStale(cmd *cobra.Command, args []string) error {
