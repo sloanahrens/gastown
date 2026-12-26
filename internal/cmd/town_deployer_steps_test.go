@@ -1519,13 +1519,11 @@ func TestRealStepsRefuseAnExpiredApplyCredential(t *testing.T) {
 	}
 }
 
-// TestRealStepsRefuseAnUnreadableApplyCredential: an unreadable kubeconfig, a
-// kubeconfig holding other content, a missing certificate, a certificate that
-// does not parse and a CertStatus that returns StateUnknown with no error each
-// refuse Plan, LiveVersions, Apply and Rollback with the problem "cannot be
-// read", quoting neither the file's content nor its path (gt-fo061b). The
-// StateUnknown rows set certStatus on their own realSteps, so no test overwrites
-// shared state and every row runs in parallel.
+// TestRealStepsRefuseAnUnreadableApplyCredential: missing, unopenable,
+// directory, other-content kubeconfig, missing or unparseable certificate and
+// StateUnknown with no error each refuse Plan, LiveVersions, Apply and Rollback
+// naming the failed check and quoting neither content nor path (gt-fo061b,
+// gt-vkhz2d). The mode 000 row is skipped as root; every row runs in parallel.
 func TestRealStepsRefuseAnUnreadableApplyCredential(t *testing.T) {
 	t.Parallel()
 	const secret = "the certificate bytes must never reach the answer"
@@ -1533,6 +1531,14 @@ func TestRealStepsRefuseAnUnreadableApplyCredential(t *testing.T) {
 	missing := filepath.Join(dir, "missing.kubeconfig")
 	withContent := filepath.Join(dir, "content.kubeconfig")
 	if err := os.WriteFile(withContent, []byte(secret), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	perm := filepath.Join(dir, "perm.kubeconfig")
+	if err := os.WriteFile(perm, []byte(secret), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	notAFile := filepath.Join(dir, "directory.kubeconfig")
+	if err := os.Mkdir(notAFile, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	missingCert := filepath.Join(dir, "missing-cert.kubeconfig")
@@ -1545,14 +1551,17 @@ func TestRealStepsRefuseAnUnreadableApplyCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 	tests := []struct {
-		name, kubeconfig string
-		unknown          bool
+		name, kubeconfig  string
+		unknown, skipRoot bool
+		want              string
 	}{
-		{"an unreadable kubeconfig", missing, false},
-		{"a kubeconfig that holds other content", withContent, false},
-		{"a missing certificate file", missingCert, false},
-		{"a certificate that does not parse", notParse, false},
-		{"a StateUnknown with no error", notParse, true},
+		{"a missing kubeconfig", missing, false, false, "cannot be read: the kubeconfig is missing"},
+		{"a kubeconfig that may not be opened", perm, false, true, "cannot be read: the kubeconfig may not be opened"},
+		{"a kubeconfig path that is a directory", notAFile, false, false, "cannot be read: the kubeconfig could not be opened"},
+		{"a kubeconfig that holds other content", withContent, false, false, "cannot be read: the data is not a kubeconfig"},
+		{"a missing certificate file", missingCert, false, false, "cannot be read: could not read the certificate file missing-cert.kubeconfig.crt"},
+		{"a certificate that does not parse", notParse, false, false, "cannot be read: the certificate in not-parse.kubeconfig.crt does not parse"},
+		{"a StateUnknown with no error", notParse, true, false, "cannot be read"},
 	}
 	verbs := []struct {
 		name string
@@ -1577,6 +1586,9 @@ func TestRealStepsRefuseAnUnreadableApplyCredential(t *testing.T) {
 		for _, verb := range verbs {
 			t.Run(tt.name+"/"+verb.name, func(t *testing.T) {
 				t.Parallel()
+				if tt.skipRoot && os.Geteuid() == 0 {
+					t.Skip("a mode 000 file is readable as root")
+				}
 				s := &realSteps{state: t.TempDir(), kubeconfigs: planFlags{applyKubeconfig: tt.kubeconfig}, now: stepsNow}
 				if tt.unknown {
 					s.certStatus = func([]byte, string, func(string) ([]byte, error), time.Time, time.Duration) (deployercred.State, time.Time, error) {
@@ -1585,8 +1597,8 @@ func TestRealStepsRefuseAnUnreadableApplyCredential(t *testing.T) {
 				}
 				err := verb.call(s, clusterapproval.Plan{})
 				var credential *deployerinbox.CredentialError
-				if !errors.As(err, &credential) || credential.Name != "gt-deployer-apply" || credential.Problem != "cannot be read" {
-					t.Fatalf("%s = %v, want a CredentialError naming gt-deployer-apply whose problem is cannot be read", verb.name, err)
+				if !errors.As(err, &credential) || credential.Name != "gt-deployer-apply" || credential.Problem != tt.want {
+					t.Fatalf("%s = %v, want a CredentialError naming gt-deployer-apply whose problem is %q", verb.name, err, tt.want)
 				}
 				if strings.Contains(err.Error(), secret) || strings.Contains(err.Error(), dir) {
 					t.Errorf("%s = %v, want neither the file's content nor its path quoted", verb.name, err)

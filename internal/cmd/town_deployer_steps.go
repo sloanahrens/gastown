@@ -85,9 +85,10 @@ var _ deployerinbox.DaemonHoldSetter = (*realSteps)(nil)
 
 // checkApplyCredential refuses when the gt-deployer-apply certificate is expired
 // or cannot be read, naming the credential and its not-after time so the answer
-// tells the overseer to reissue it (gt-fo061b). A gt-sbx run is checked the same
-// way: its apply kubeconfig is the same field. Only a fresh or near-expiry
-// state passes, so StateUnknown, the zero value, never does. Every error is a
+// tells the overseer to reissue it (gt-fo061b). An unreadable credential names
+// the failed check, with at most a file's base name (gt-vkhz2d). A gt-sbx run
+// is checked the same way: its apply kubeconfig is the same field. Only a fresh
+// or near-expiry state passes; StateUnknown never does. Every error is a
 // deployerinbox.CredentialError, which Handle answers as refused; the
 // kubeconfig's content and path are not quoted.
 func (s *realSteps) checkApplyCredential() error {
@@ -97,10 +98,22 @@ func (s *realSteps) checkApplyCredential() error {
 		now = time.Now
 	}
 	name := string(deployercred.IdentityApply)
-	unreadable := &deployerinbox.CredentialError{Name: name, Problem: "cannot be read"}
+	unreadable := func(reason string) error {
+		if reason != "" {
+			reason = ": " + reason
+		}
+		return &deployerinbox.CredentialError{Name: name, Problem: "cannot be read" + reason}
+	}
 	kubeconfig, err := os.ReadFile(s.kubeconfigs.applyKubeconfig)
 	if err != nil {
-		return unreadable
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+			return unreadable("the kubeconfig is missing")
+		case errors.Is(err, os.ErrPermission):
+			return unreadable("the kubeconfig may not be opened")
+		default:
+			return unreadable("the kubeconfig could not be opened")
+		}
 	}
 	status := s.certStatus
 	if status == nil {
@@ -109,7 +122,7 @@ func (s *realSteps) checkApplyCredential() error {
 	state, notAfter, err := status(kubeconfig, filepath.Dir(s.kubeconfigs.applyKubeconfig), os.ReadFile, now(), applyCredentialWarn)
 	switch {
 	case err != nil:
-		return unreadable
+		return unreadable(err.Error())
 	case state == deployercred.StateExpired:
 		return &deployerinbox.CredentialError{Name: name, Problem: "expired " + notAfter.UTC().Format(time.RFC3339)}
 	case state == deployercred.StateFresh:
@@ -118,7 +131,7 @@ func (s *realSteps) checkApplyCredential() error {
 		s.warning = "the " + name + " credential expires " + notAfter.UTC().Format(time.RFC3339) + "; reissue it with the gt-negjz0 sitting before then"
 		return nil
 	default:
-		return unreadable
+		return unreadable("")
 	}
 }
 
