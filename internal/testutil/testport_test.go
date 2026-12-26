@@ -2,6 +2,7 @@ package testutil
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -78,5 +79,48 @@ func TestReservedPortRangeIsBelowEphemeral(t *testing.T) {
 	t.Parallel()
 	if testPortFirst <= 1024 || testPortLast >= 32768 || testPortFirst > testPortLast {
 		t.Errorf("range %d-%d, want inside (1024, 32768)", testPortFirst, testPortLast)
+	}
+}
+
+// TestProcessStartPort: pids one apart start 100 ports apart, a pid always starts at the same port, and the last block ends at testPortLast.
+func TestProcessStartPort(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ pid, want int }{{200, testPortFirst}, {201, testPortFirst + 100}, {200, testPortFirst}, {199, testPortLast - 99}} {
+		if got := processStartPort(tt.pid); got != tt.want {
+			t.Errorf("processStartPort(%d) = %d, want %d", tt.pid, got, tt.want)
+		}
+	}
+}
+
+type recordingTB struct {
+	testing.TB
+	fatals []string
+}
+
+func (r *recordingTB) Helper() {}
+
+func (r *recordingTB) Fatalf(format string, args ...any) {
+	r.fatals = append(r.fatals, fmt.Sprintf(format, args...))
+}
+
+// TestMustReservePort: an accepting probe returns its port with no Fatalf; a probe that refuses every port gives one Fatalf naming the range, and 0.
+func TestMustReservePort(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		probe      func(int) error
+		want       int
+		wantFatals []string
+	}{
+		{func(int) error { return nil }, testPortFirst, nil},
+		{func(int) error { return errPortBusy }, 0, []string{"ReservedPort: no free test port in 20000-29999: last probe: address already in use"}},
+	} {
+		var next atomic.Uint32
+		tb := &recordingTB{}
+		if got := mustReservePort(tb, &next, tt.probe); got != tt.want {
+			t.Errorf("port = %d, want %d", got, tt.want)
+		}
+		if !slices.Equal(tb.fatals, tt.wantFatals) {
+			t.Errorf("Fatalf calls = %q, want %q", tb.fatals, tt.wantFatals)
+		}
 	}
 }
