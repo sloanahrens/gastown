@@ -13,21 +13,25 @@ import (
 )
 
 // eventsFullPageRows is the rows one page of a paged full export of the events
-// table asks for.
-const eventsFullPageRows = 20000
+// table asks for. A cycle reads at most one page past its byte bound, so the
+// page's rows bound how far it can overshoot: fewer rows keep that overshoot
+// and the work one page plans small.
+const eventsFullPageRows = 500
 
 // eventsFullPageByteBound is the most stored event value bytes one statement of
-// the full export reads: the server loads the stored values, so rows are cut
-// into chunks whose stored value bytes sum to at most this bound, and a row over
-// it is read alone.
+// the full export reads. The server loads the stored values to compute the
+// lengths and the cuts the export sends, so the page is split into chunks whose
+// stored value bytes sum to at most this bound, and a row over it is read
+// alone.
 const eventsFullPageByteBound int64 = 128 << 20
 
 // eventsFullCycleByteBound is the most stored event value bytes one cycle's full
 // export reads: the stored lengths of old_value, new_value and comment, summed
 // over the pages it appends. It is not a memory limit; it limits how much one
-// cycle does. Once the appended pages reach it the pass stops in progress and
-// a later cycle continues it, unless that page ended the table.
-const eventsFullCycleByteBound int64 = 512 << 20
+// cycle does, keeping the backup's memory rise within the measured cost. Once
+// the appended pages reach it the pass stops in progress and a later cycle
+// continues it, unless that page ended the table.
+const eventsFullCycleByteBound int64 = 128 << 20
 
 // errEventsPageBudget marks a paged events read refused because its time
 // budget was spent, so a caller can tell it from any other failure with
@@ -151,9 +155,8 @@ func (d *Daemon) exportEventsPagesWith(ctx context.Context, ops eventsExportOps,
 // row (lastCreatedAt, lastID; both empty for no last row): it then returns the
 // rows written and no error, reading no further page. At least one page is
 // appended whatever its size. A pass can exceed the bound by at most the one
-// page that crosses it, which is at most eventsFullPageRows rows: eventsFullPageByteBound
-// limits each statement, not the page (on 2026-12-25 pages of gt needed up to 4
-// chunks, so up to 512 MiB).
+// page that crosses it, at most pageRows rows: the statement bound limits each
+// statement, not the page, so a page of several chunks can hold more than that.
 func (d *Daemon) exportEventsPagesFromWith(ctx context.Context, ops eventsExportOps, db, dir string, pageRows int, byteBound int64, lastCreatedAt, lastID string, resume *eventsExportState, resumeCreatedAt, resumeID string, readPage func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error), onAppend func(rows int), pageBytes func() int64) (int, error) {
 	if pageRows < 1 {
 		return 0, fmt.Errorf("%s: an events page of %d rows cannot be read", db, pageRows)

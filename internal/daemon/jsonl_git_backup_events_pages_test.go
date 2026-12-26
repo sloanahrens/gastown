@@ -984,6 +984,8 @@ func TestExportAllEventsAtTheByteBound(t *testing.T) {
 				rows[i] = eventsTestRow{uuid(i), stamp(i)}
 			}
 			d, dir := eventsPageReaderDaemon(t)
+			var logs strings.Builder
+			d.logger = log.New(&logs, "", 0)
 			d.clock = clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 16, 0, 0, 0, time.UTC))
 			if err := os.MkdirAll(dir, 0755); err != nil {
 				t.Fatal(err)
@@ -999,12 +1001,14 @@ func TestExportAllEventsAtTheByteBound(t *testing.T) {
 				if err != nil {
 					t.Fatalf("reading the fake size read: %v", err)
 				}
-				// One row of 512 MiB of cut value bytes reaches the cycle
-				// bound; over the statement bound, it is read alone.
-				if !strings.Contains(string(body), `"value_bytes":0`) {
+				// One row of 134217729 stored value bytes is one over the
+				// statement bound, so it is read alone, and reaches the cycle
+				// bound by itself.
+				const zero = `"value_bytes":0`
+				if !strings.Contains(string(body), zero) {
 					t.Fatalf("the fake size read holds no zero row")
 				}
-				body = []byte(strings.Replace(string(body), `"value_bytes":0`, `"value_bytes":536870912`, 1))
+				body = []byte(strings.Replace(string(body), zero, `"value_bytes":134217729`, 1))
 				if err := os.WriteFile(path, body, 0644); err != nil {
 					t.Fatalf("rewriting the fake size read: %v", err)
 				}
@@ -1018,6 +1022,9 @@ func TestExportAllEventsAtTheByteBound(t *testing.T) {
 			}
 			if state.Rows != eventsFullPageRows {
 				t.Errorf("state.Rows = %d, want the %d rows of the first page", state.Rows, eventsFullPageRows)
+			}
+			if want := "events table: a row of 134217729 bytes is over the 134217728 byte bound and is read alone"; !strings.Contains(logs.String(), want) {
+				t.Errorf("the over-bound size row was not read alone: logs = %q", logs.String())
 			}
 			if tc.wantFull {
 				if err != nil || n != tc.rowCount {
@@ -1035,6 +1042,45 @@ func TestExportAllEventsAtTheByteBound(t *testing.T) {
 				t.Errorf("state.FullExportedAt = %v, want zero for an export in progress", state.FullExportedAt)
 			}
 		})
+	}
+}
+
+// TestExportAllEventsPageRows: a full export asks for pages of 500 rows on the
+// page-size read and the page read (gt-2leu30).
+func TestExportAllEventsPageRows(t *testing.T) {
+	t.Parallel()
+	base := time.Date(2026, 10, 31, 10, 0, 0, 0, time.UTC)
+	rows := make([]eventsTestRow, 500)
+	for i := range rows {
+		rows[i] = eventsTestRow{fmt.Sprintf("00000000-0000-0000-0000-%012d", i), base.Add(time.Duration(i) * time.Second).Format("2006-01-02 15:04:05")}
+	}
+	d, dir := eventsPageReaderDaemon(t)
+	d.clock = clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 16, 0, 0, 0, time.UTC))
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	table := (&eventsTableFake{rows: rows}).exporter(t, nil)
+	var asks []string
+	exportTable := func(name string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
+		if name == "events" || name == eventsSizesTable {
+			text, err := q.Inline()
+			if err != nil {
+				t.Fatalf("events query: %v", err)
+			}
+			asks = append(asks, text)
+		}
+		return table(name, q, stage, dataDir, budget)
+	}
+	if _, err := d.exportAllEventsToJsonlWith(osEventsExportOps(), "gt", dir, "/data", time.Minute, exportTable); err != nil {
+		t.Fatalf("export: %v", err)
+	}
+	if len(asks) == 0 {
+		t.Fatal("the export ran no events query")
+	}
+	for _, text := range asks {
+		if limit, ok := eventsQueryLimit(text); !ok || limit != 500 {
+			t.Errorf("the export asked for pages of %d rows (limited %v), want 500", limit, ok)
+		}
 	}
 }
 
