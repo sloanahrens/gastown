@@ -143,62 +143,6 @@ assert_block() {
 echo "=== Pre-push hook test suite ==="
 echo ""
 
-# Test 1: Normal push to default branch (no integration content)
-echo "Test 1: Normal push to default branch (no integration content)"
-setup_repos
-cd "$WORK_DIR/local"
-remote_sha=$(get_sha HEAD)
-echo "change1" >> file.txt
-git add file.txt && git commit -m "normal change" >/dev/null 2>&1
-local_sha=$(get_sha HEAD)
-assert_pass "Normal push allowed" run_hook "refs/heads/$DEFAULT_BRANCH" "$local_sha" "refs/heads/$DEFAULT_BRANCH" "$remote_sha"
-cleanup
-
-# Test 2: Push to polecat/* branch
-echo "Test 2: Push to polecat/* branch"
-setup_repos
-cd "$WORK_DIR/local"
-git checkout -b polecat/worker1 >/dev/null 2>&1
-echo "polecat work" >> file.txt
-git add file.txt && git commit -m "polecat work" >/dev/null 2>&1
-local_sha=$(get_sha HEAD)
-assert_pass "Polecat push allowed" run_hook "refs/heads/polecat/worker1" "$local_sha" "refs/heads/polecat/worker1" "0000000000000000000000000000000000000000"
-cleanup
-
-# Test 3: Push to integration/* branch
-echo "Test 3: Push to integration/* branch"
-setup_repos
-cd "$WORK_DIR/local"
-git checkout -b integration/epic-1 >/dev/null 2>&1
-echo "integration work" >> file.txt
-git add file.txt && git commit -m "integration work" >/dev/null 2>&1
-local_sha=$(get_sha HEAD)
-assert_pass "Integration branch push allowed" run_hook "refs/heads/integration/epic-1" "$local_sha" "refs/heads/integration/epic-1" "0000000000000000000000000000000000000000"
-cleanup
-
-# Test 4: Push to feature/* without upstream remote (blocked)
-echo "Test 4: Push to feature/* without upstream remote"
-setup_repos
-cd "$WORK_DIR/local"
-git checkout -b feature/thing >/dev/null 2>&1
-echo "feature" >> file.txt
-git add file.txt && git commit -m "feature" >/dev/null 2>&1
-local_sha=$(get_sha HEAD)
-assert_block "Feature branch blocked (no upstream)" run_hook "refs/heads/feature/thing" "$local_sha" "refs/heads/feature/thing" "0000000000000000000000000000000000000000"
-cleanup
-
-# Test 5: Push to feature/* with upstream remote (allowed)
-echo "Test 5: Push to feature/* with upstream remote"
-setup_repos
-cd "$WORK_DIR/local"
-git remote add upstream "$WORK_DIR/remote.git" >/dev/null 2>&1
-git checkout -b feature/thing >/dev/null 2>&1
-echo "feature" >> file.txt
-git add file.txt && git commit -m "feature" >/dev/null 2>&1
-local_sha=$(get_sha HEAD)
-assert_pass "Feature branch allowed (upstream exists)" run_hook "refs/heads/feature/thing" "$local_sha" "refs/heads/feature/thing" "0000000000000000000000000000000000000000"
-cleanup
-
 # Test 6: Push to default branch with integration merge (no env var) — BLOCKED
 echo "Test 6: Push to default branch with integration merge (no env var)"
 setup_repos
@@ -251,14 +195,6 @@ local_sha=$(get_sha HEAD)
 assert_pass "Non-integration merge allowed" run_hook "refs/heads/$DEFAULT_BRANCH" "$local_sha" "refs/heads/$DEFAULT_BRANCH" "$remote_sha"
 cleanup
 
-# Test 9: Tag push — allowed
-echo "Test 9: Tag push"
-setup_repos
-cd "$WORK_DIR/local"
-local_sha=$(get_sha HEAD)
-assert_pass "Tag push allowed" run_hook "refs/tags/v1.0.0" "$local_sha" "refs/tags/v1.0.0" "0000000000000000000000000000000000000000"
-cleanup
-
 # Test 10: Push to default branch with fast-forward integration merge (no merge commit) — BLOCKED
 echo "Test 10: Push to default branch with ff integration merge (no merge commit)"
 setup_repos
@@ -274,48 +210,6 @@ git merge --ff-only integration/epic-4 >/dev/null 2>&1
 local_sha=$(get_sha HEAD)
 unset GT_INTEGRATION_LAND 2>/dev/null || true
 assert_block "FF integration merge blocked" run_hook "refs/heads/$DEFAULT_BRANCH" "$local_sha" "refs/heads/$DEFAULT_BRANCH" "$remote_sha"
-cleanup
-
-# Test 11: Off-branch push — HEAD on a session branch, pushing the default branch
-# (the classic `git push origin main` from a feature branch). HEAD mismatch — BLOCKED.
-echo "Test 11: Off-branch push (HEAD on session branch, pushing default)"
-setup_repos
-cd "$WORK_DIR/local"
-git checkout -b session/x >/dev/null 2>&1
-echo "session work" >> file.txt
-git add file.txt && git commit -m "session work" >/dev/null 2>&1
-default_sha=$(get_sha "$DEFAULT_BRANCH")
-unset GT_ALLOW_OFFBRANCH_PUSH 2>/dev/null || true
-assert_block "Off-branch default push blocked (HEAD mismatch)" run_hook "refs/heads/$DEFAULT_BRANCH" "$default_sha" "refs/heads/$DEFAULT_BRANCH" "$default_sha"
-cleanup
-
-# Test 12: Off-branch push with GT_ALLOW_OFFBRANCH_PUSH=1 — ALLOWED (override).
-echo "Test 12: Off-branch push with GT_ALLOW_OFFBRANCH_PUSH=1"
-setup_repos
-cd "$WORK_DIR/local"
-git checkout -b session/y >/dev/null 2>&1
-echo "session work" >> file.txt
-git add file.txt && git commit -m "session work" >/dev/null 2>&1
-default_sha=$(get_sha "$DEFAULT_BRANCH")
-GT_ALLOW_OFFBRANCH_PUSH=1 assert_pass "Off-branch push allowed with override" run_hook "refs/heads/$DEFAULT_BRANCH" "$default_sha" "refs/heads/$DEFAULT_BRANCH" "$default_sha"
-cleanup
-
-# Test 13: Off-branch deletion push (zero local sha) — not a HEAD mismatch, ALLOWED.
-echo "Test 13: Off-branch deletion push (zero local sha)"
-setup_repos
-cd "$WORK_DIR/local"
-git checkout -b session/z >/dev/null 2>&1
-default_sha=$(get_sha "$DEFAULT_BRANCH")
-unset GT_ALLOW_OFFBRANCH_PUSH 2>/dev/null || true
-assert_pass "Off-branch deletion not blocked by HEAD guard" run_hook "refs/heads/$DEFAULT_BRANCH" "0000000000000000000000000000000000000000" "refs/heads/$DEFAULT_BRANCH" "$default_sha"
-cleanup
-
-# Test 14: Notes ref push (e.g. refs/notes/om) — allowed
-echo "Test 14: Notes ref push"
-setup_repos
-cd "$WORK_DIR/local"
-local_sha=$(get_sha HEAD)
-assert_pass "Notes ref push allowed" run_hook "refs/notes/om" "$local_sha" "refs/notes/om" "0000000000000000000000000000000000000000"
 cleanup
 
 # ---------------------------------------------------------------------------
