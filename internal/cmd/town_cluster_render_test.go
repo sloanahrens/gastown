@@ -1522,8 +1522,9 @@ func TestTownClusterRenderRefusesWithoutADigestOrAShare(t *testing.T) {
 // TestClusterRenderDirDefault drives how the render learns its repo directory.
 // A run that names no --dir reads the town's own checkout at <town>/gastown and
 // writes the same objects as a run that names that directory; a run that names a
-// directory reads that one; a recording run keeps the resolved path; and a run
-// with neither a directory nor a town refuses the workspace error.
+// directory reads that one; a recording run leaves the resolved path out of the
+// record; and a run with neither a directory nor a town refuses the workspace
+// error.
 func TestClusterRenderDirDefault(t *testing.T) {
 	t.Parallel()
 
@@ -1586,7 +1587,7 @@ func TestClusterRenderDirDefault(t *testing.T) {
 		}
 	})
 
-	t.Run("the record keeps the resolved dir", func(t *testing.T) {
+	t.Run("the record leaves the resolved dir empty", func(t *testing.T) {
 		t.Parallel()
 		town := clusterRenderTestTown(t)
 		townDir := filepath.Join(town, "gastown")
@@ -1607,8 +1608,11 @@ func TestClusterRenderDirDefault(t *testing.T) {
 		if !ok {
 			t.Fatalf("the render recorded no flags at %s", recordPath)
 		}
-		if rec.dir != townDir {
-			t.Errorf("recorded --dir = %q, want the resolved %q", rec.dir, townDir)
+		if rec.dir != "" {
+			t.Errorf("recorded --dir = %q, want empty: the run's checkout path is not a property of the pod", rec.dir)
+		}
+		if rec.out != "" {
+			t.Errorf("recorded --out = %q, want empty: the run's scratch folder is not a property of the pod", rec.out)
 		}
 	})
 
@@ -3390,8 +3394,9 @@ func renderedText(t *testing.T, path string) string {
 }
 
 // TestTownClusterRenderRecordsItsFlagsAndReplaysThem: a live render with
-// --record-flags writes the flags it used, defaults and all, and a later
-// --use-recorded render of that town writes the same manifests.
+// --record-flags writes the flags it used, apart from dir and out, which are
+// saved empty, and a later --use-recorded render of that town writes the same
+// manifests.
 func TestTownClusterRenderRecordsItsFlagsAndReplaysThem(t *testing.T) {
 	t.Parallel()
 	f := clusterRenderFixture(t)
@@ -3421,22 +3426,24 @@ func TestTownClusterRenderRecordsItsFlagsAndReplaysThem(t *testing.T) {
 		got  any
 		want any
 	}{
-		{"--dir", rec.dir, f.dir},
-		{"--out", rec.out, f.out},
+		{"--dir", rec.dir, ""},
+		{"--out", rec.out, ""},
 		{"--cpu", rec.cpu, f.cpu},
 		{"--memory", rec.memory, f.memory},
 		{"--forge-host", rec.forgeHost, f.forgeHost},
 		{"--confirm-container-stopped", rec.confirmStopped, true},
 	} {
 		if diff.got != diff.want {
-			t.Errorf("recorded %s = %v, want the value the run used, %v", diff.flag, diff.got, diff.want)
+			t.Errorf("recorded %s = %v, want %v", diff.flag, diff.got, diff.want)
 		}
 	}
 	if !strings.Contains(first.String(), recordPath) {
 		t.Errorf("the render did not say where it recorded the flags:\n%s", first.String())
 	}
 
-	// The replay names only a fresh --out; every other flag is the record's.
+	// The replay names only a fresh --out; every other flag is the record's, and
+	// the empty recorded dir resolves to the town's own gastown checkout.
+	writeCheckedOutPair(t, filepath.Join(town, "gastown"), strings.Repeat("a", 40))
 	replay := clusterRenderFlags{out: filepath.Join(t.TempDir(), "replay")}
 	d = clusterRenderDepsAt(t, town, io.Discard)
 	d.record = clusterRenderRecordOptions{
@@ -3455,6 +3462,85 @@ func TestTownClusterRenderRecordsItsFlagsAndReplaysThem(t *testing.T) {
 		if got, want := renderedText(t, filepath.Join(replay.out, name)), renderedText(t, filepath.Join(f.out, name)); got != want {
 			t.Errorf("the replay's %s differs from the recorded render's:\n%s\nwant:\n%s", name, got, want)
 		}
+	}
+}
+
+// TestClusterRenderRecordedFlagsLeaveDirAndOutEmpty holds the control record
+// to the pod's flags alone: --record-flags saves dir and out empty whether or not
+// the run named a checkout, while the run still reads its own checkout and writes
+// its own --out; a replay naming only --out renders from the town's gastown
+// checkout into that folder. A live render writes the pair it read into the
+// town's running values file, so the row naming --dir leaves its named commit in
+// the town checkout and the replay renders that pair.
+func TestClusterRenderRecordedFlagsLeaveDirAndOutEmpty(t *testing.T) {
+	t.Parallel()
+	const (
+		townCommit  = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+		namedCommit = "cccccccccccccccccccccccccccccccccccccccc"
+	)
+	tests := []struct {
+		name       string
+		withDir    bool
+		wantCommit string
+	}{
+		{name: "a run naming no --dir", wantCommit: townCommit},
+		{name: "a run naming --dir", withDir: true, wantCommit: namedCommit},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := clusterRenderTestTown(t)
+			writeCheckedOutPair(t, filepath.Join(town, "gastown"), townCommit)
+
+			f := clusterRenderFixture(t)
+			if tt.withDir {
+				f.dir = filepath.Join(t.TempDir(), "checkout")
+				writeCheckedOutPair(t, f.dir, namedCommit)
+			} else {
+				f.dir = ""
+			}
+			d := clusterRenderDepsAt(t, town, io.Discard)
+			d.record = clusterRenderRecordOptions{record: true}
+			if err := runClusterRender(d, f); err != nil {
+				t.Fatalf("the recording render: %v", err)
+			}
+			if names := dirNames(t, f.out); len(names) == 0 {
+				t.Fatalf("the render wrote no manifests to its --out %s", f.out)
+			}
+			recordPath := renderFlagsPathIn(town)
+			rec, ok, err := loadRenderFlags(recordPath)
+			if err != nil {
+				t.Fatalf("reading the recorded flags: %v", err)
+			}
+			if !ok {
+				t.Fatalf("the render recorded no flags at %s", recordPath)
+			}
+			if rec.dir != "" {
+				t.Errorf("recorded --dir = %q, want empty: the checkout path belongs to the machine that ran the render", rec.dir)
+			}
+			if rec.out != "" {
+				t.Errorf("recorded --out = %q, want empty: the scratch folder belongs to the machine that ran the render", rec.out)
+			}
+
+			// The recording run wrote its pair into the town's running values file,
+			// so the replay reads that pair from the town's gastown checkout.
+			replay := clusterRenderFlags{out: filepath.Join(t.TempDir(), "replay")}
+			var out bytes.Buffer
+			d = clusterRenderDepsAt(t, town, &out)
+			d.record = clusterRenderRecordOptions{
+				use:   true,
+				named: func(flag string) bool { return flag == "out" },
+			}
+			if err := runClusterRender(d, replay); err != nil {
+				t.Fatalf("the replay naming only --out: %v", err)
+			}
+			if !strings.Contains(out.String(), "Values: commit "+tt.wantCommit) {
+				t.Errorf("the replay printed %q, want the commit %s in the town's gastown checkout", out.String(), tt.wantCommit)
+			}
+			if names := dirNames(t, replay.out); len(names) == 0 {
+				t.Fatalf("the replay wrote no manifests into %s", replay.out)
+			}
+		})
 	}
 }
 
@@ -3496,6 +3582,7 @@ func TestTownClusterRenderStaticRecorded(t *testing.T) {
 
 	// The restore: a replay that names only a fresh --out renders the recorded
 	// run's files, the static set among them.
+	writeCheckedOutPair(t, filepath.Join(town, "gastown"), strings.Repeat("a", 40))
 	replay := clusterRenderFlags{out: filepath.Join(t.TempDir(), "replay")}
 	d = clusterRenderDepsAt(t, town, io.Discard)
 	d.record = clusterRenderRecordOptions{
@@ -3547,6 +3634,8 @@ func TestTownClusterRenderCommandLineFlagWinsOverTheRecordedOne(t *testing.T) {
 	if err := runClusterRender(d, f); err != nil {
 		t.Fatalf("the recording render: %v", err)
 	}
+	// The record's dir is empty, so the replay reads the town's own checkout.
+	writeCheckedOutPair(t, filepath.Join(town, "gastown"), strings.Repeat("a", 40))
 	replay := clusterRenderFlags{out: filepath.Join(t.TempDir(), "replay"), namespace: "gt-replay"}
 	d = clusterRenderDepsAt(t, town, io.Discard)
 	d.record = clusterRenderRecordOptions{
