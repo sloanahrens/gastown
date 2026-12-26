@@ -110,11 +110,11 @@ func TestTierSweepCycleBudget(t *testing.T) {
 		t.Fatalf("budget stage launches: not due = %d, due = %d; record when it started = %+v", notDue.budgetRuns, red.budgetRuns, red.atStep)
 	}
 	// The RED stage printed no overrun line, so its record carries no overruns
-	// and names the non-zero exit exactly.
+	// and names the non-zero exit with the first line of its failure excerpt.
 	if want := []tiersweep.BudgetOver(nil); !reflect.DeepEqual(red.budget.Over, want) {
 		t.Errorf("RED budget record Over = %+v, want %+v", red.budget.Over, want)
 	}
-	const wantUnreadable = "budget exited 1 with no overrun line"
+	const wantUnreadable = "budget exited 1 with no overrun line; tier-sweep: budget RED passed=0 failed=1 skipped=0"
 	if red.budget.Unreadable != wantUnreadable {
 		t.Errorf("RED budget record Unreadable = %q, want %q", red.budget.Unreadable, wantUnreadable)
 	}

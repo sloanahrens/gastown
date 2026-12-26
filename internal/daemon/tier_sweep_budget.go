@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/sweeprunner"
 	"github.com/steveyegge/gastown/internal/tiersweep"
 )
@@ -65,7 +67,8 @@ func (d *Daemon) tierSweepBudgetCyclesDone() <-chan struct{} {
 //
 // The overruns are judged from the check's own log (tiersweep.BudgetLogName),
 // never the runner result; a log that cannot be read or is empty is recorded
-// unreadable whatever the exit code.
+// unreadable whatever the exit code. A non-zero exit that read no overrun logs
+// the log's failure excerpt and names its first line in Unreadable.
 func (d *Daemon) TierSweepBudgetStep(ctx context.Context, rig, sha string) {
 	if rig != "gastown" {
 		return
@@ -107,9 +110,23 @@ func (d *Daemon) TierSweepBudgetStep(ctx context.Context, rig, sha string) {
 		d.logger.Printf("tier_sweep: %s: budget log not read: empty", rig)
 		rec.Unreadable = "budget log not read: empty"
 	default:
-		rec = tiersweep.JudgeBudget(string(data), res.exitCode, prev)
+		text := string(data)
+		rec = tiersweep.JudgeBudget(text, res.exitCode, prev)
+		if res.exitCode != 0 && len(rec.Over) == 0 {
+			excerpt := land.FailureExcerpt(text, 4096)
+			for _, line := range strings.Split(strings.TrimRight(excerpt, "\n"), "\n") {
+				if line == "" {
+					continue
+				}
+				d.logger.Printf("tier_sweep: %s: budget check failure excerpt: %s", rig, tierSweepScrubCause(line))
+			}
+			if first, _, _ := strings.Cut(excerpt, "\n"); first != "" {
+				rec.Unreadable += "; " + tierSweepScrubCause(first)
+			}
+		}
 	}
 	rec.At, rec.SHA = d.clk().Now(), sha
+	rec.Unreadable = tierSweepScrubCause(rec.Unreadable)
 	if err := tiersweep.WriteBudgetRecord(path, rec); err != nil {
 		d.logger.Printf("tier_sweep: %s: writing the budget record: %v", rig, err)
 		return
