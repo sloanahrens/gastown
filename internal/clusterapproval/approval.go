@@ -317,7 +317,7 @@ func validatePlan(p Plan) error {
 			return fmt.Errorf("clusterapproval: the plan's file %d has phase %q, not one of the plan's phases %q", i, file.Phase, p.Phases)
 		}
 		if !slices.Contains(planFileChanges, file.Change) {
-			return fmt.Errorf("clusterapproval: the plan's file %d has change %q, not \"none\", \"annotation-only\" or \"spec\"", i, file.Change)
+			return fmt.Errorf("clusterapproval: the plan's file %d has change %q, not one of %q", i, file.Change, planFileChanges)
 		}
 		if file.Name == "" {
 			return fmt.Errorf("clusterapproval: the plan's file %d has no name", i)

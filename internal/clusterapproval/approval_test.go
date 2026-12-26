@@ -371,19 +371,12 @@ func TestNewProposalFiles(t *testing.T) {
 	t.Parallel()
 	const files = `"files":[{"phase":"policy","name":"namespace-gt.yaml","change":"none"},{"phase":"workloads","name":"daemon-deployment.yaml","change":"spec"}]`
 	head := `{"act":"apply-plan","cluster":"control","plan_sha256":"` + goodSHA + `","phases":["policy","workloads"],"versions":{"controller":"v1","openshell":"v2"}`
-	base := Plan{
-		Cluster:  ClusterControl,
-		SHA256:   goodSHA,
-		Phases:   []string{"policy", "workloads"},
-		Versions: map[string]string{"controller": "v1", "openshell": "v2"},
-	}
+	base := Plan{Cluster: ClusterControl, SHA256: goodSHA, Phases: []string{"policy", "workloads"}, Versions: map[string]string{"controller": "v1", "openshell": "v2"}}
+	idOf := func(body []byte) string { sum := sha256.Sum256(body); return hex.EncodeToString(sum[:])[:12] }
 	t.Run("files are written last, after daemon_hold", func(t *testing.T) {
 		t.Parallel()
 		plan := withPlan(base, func(p *Plan) {
-			p.Files = []PlanFile{
-				{Phase: "policy", Name: "namespace-gt.yaml", Change: "none"},
-				{Phase: "workloads", Name: "daemon-deployment.yaml", Change: "spec"},
-			}
+			p.Files = []PlanFile{{Phase: "policy", Name: "namespace-gt.yaml", Change: "none"}, {Phase: "workloads", Name: "daemon-deployment.yaml", Change: "spec"}}
 		})
 		body, id, err := NewProposal(plan)
 		if err != nil {
@@ -392,8 +385,7 @@ func TestNewProposalFiles(t *testing.T) {
 		if want := head + `,` + files + `}`; string(body) != want {
 			t.Errorf("proposal = %s, want %s", body, want)
 		}
-		sum := sha256.Sum256(body)
-		if wantID := hex.EncodeToString(sum[:])[:12]; id != wantID {
+		if wantID := idOf(body); id != wantID {
 			t.Errorf("id = %q, want %q", id, wantID)
 		}
 		held, _, err := NewProposal(withPlan(plan, func(p *Plan) { p.DaemonHold = "hold the daemon" }))
@@ -407,8 +399,7 @@ func TestNewProposalFiles(t *testing.T) {
 	t.Run("no files encodes and ids as before", func(t *testing.T) {
 		t.Parallel()
 		want := head + `}`
-		sum := sha256.Sum256([]byte(want))
-		wantID := hex.EncodeToString(sum[:])[:12]
+		wantID := idOf([]byte(want))
 		for _, planFiles := range [][]PlanFile{nil, {}} {
 			body, id, err := NewProposal(withPlan(base, func(p *Plan) { p.Files = planFiles }))
 			if err != nil {
@@ -436,22 +427,18 @@ func TestNewProposalFiles(t *testing.T) {
 			file    PlanFile
 			wantErr string
 		}{
-			{"a phase the plan cannot carry", nil, PlanFile{Phase: "secrets", Name: "x.yaml", Change: "none"}, "not one of the plan's phases"},
+			{"a phase the plan cannot carry", []string{"policy", "workloads"}, PlanFile{Phase: "secrets", Name: "x.yaml", Change: "none"}, "not one of the plan's phases"},
 			{"a phase the plan drops", []string{"policy"}, PlanFile{Phase: "workloads", Name: "x.yaml", Change: "none"}, "not one of the plan's phases"},
-			{"an empty change", nil, PlanFile{Phase: "policy", Name: "x.yaml", Change: ""}, `not "none", "annotation-only" or "spec"`},
-			{"an unknown change", nil, PlanFile{Phase: "policy", Name: "x.yaml", Change: "rollback"}, `not "none", "annotation-only" or "spec"`},
-			{"an empty name", nil, PlanFile{Phase: "policy", Name: "", Change: "none"}, "has no name"},
-			{"a name over 200 bytes", nil, PlanFile{Phase: "policy", Name: strings.Repeat("a", 201), Change: "none"}, "201 bytes, over the 200-byte limit"},
-			{"a name with a control byte", nil, PlanFile{Phase: "policy", Name: "a\x1fb.yaml", Change: "none"}, "outside 0x20-0x7e"},
-			{"a name with a DEL byte", nil, PlanFile{Phase: "policy", Name: "a\x7fb.yaml", Change: "none"}, "outside 0x20-0x7e"},
+			{"an empty change", []string{"policy", "workloads"}, PlanFile{Phase: "policy", Name: "x.yaml", Change: ""}, `not one of ["none" "annotation-only" "spec"]`},
+			{"an unknown change", []string{"policy", "workloads"}, PlanFile{Phase: "policy", Name: "x.yaml", Change: "rollback"}, `not one of ["none" "annotation-only" "spec"]`},
+			{"an empty name", []string{"policy", "workloads"}, PlanFile{Phase: "policy", Name: "", Change: "none"}, "has no name"},
+			{"a name over 200 bytes", []string{"policy", "workloads"}, PlanFile{Phase: "policy", Name: strings.Repeat("a", 201), Change: "none"}, "201 bytes, over the 200-byte limit"},
+			{"a name with a control byte", []string{"policy", "workloads"}, PlanFile{Phase: "policy", Name: "a\x1fb.yaml", Change: "none"}, "outside 0x20-0x7e"},
+			{"a name with a DEL byte", []string{"policy", "workloads"}, PlanFile{Phase: "policy", Name: "a\x7fb.yaml", Change: "none"}, "outside 0x20-0x7e"},
 		} {
 			t.Run(tt.name, func(t *testing.T) {
 				t.Parallel()
-				phases := tt.phases
-				if phases == nil {
-					phases = []string{"policy", "workloads"}
-				}
-				plan := Plan{Cluster: ClusterControl, SHA256: goodSHA, Phases: phases, Files: []PlanFile{tt.file}}
+				plan := Plan{Cluster: ClusterControl, SHA256: goodSHA, Phases: tt.phases, Files: []PlanFile{tt.file}}
 				body, id, err := NewProposal(plan)
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("NewProposal(%+v) = %s, %q, %v; want an error naming %q", plan, body, id, err, tt.wantErr)
