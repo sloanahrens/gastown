@@ -36,6 +36,20 @@ func TestCommittedLinesSinceFailsWithoutCount(t *testing.T) {
 	}
 }
 
+// TestAddedLinesBetween counts head's added lines over the merge base of base and head without lock files, and returns an error and no count when git fails.
+func TestAddedLinesBetween(t *testing.T) {
+	t.Parallel()
+	s := newScripted(map[string]reply{"diff --numstat -z -M --merge-base --end-of-options main feature": ok("4\t0\tx.go\x007\t0\tgo.sum\x00-\t-\tlogo.png\x00")})
+	got, err := NewGitWithExec(t.TempDir(), s.run).AddedLinesBetween("main", "feature")
+	if err != nil || got != 4 {
+		t.Fatalf("AddedLinesBetween = %d, %v; want 4, nil", got, err)
+	}
+	f := newScripted(map[string]reply{"diff --numstat -z -M --merge-base --end-of-options main feature": fail(128, "fatal: bad revision")})
+	if got, err = NewGitWithExec(t.TempDir(), f.run).AddedLinesBetween("main", "feature"); err == nil || got != 0 || !strings.Contains(err.Error(), "git diff --numstat -z -M --merge-base --end-of-options main feature") {
+		t.Errorf("AddedLinesBetween = %d, %v; want 0 and an error naming the diff", got, err)
+	}
+}
+
 // TestRunawayBeadAddedLinesSinceCountsTrackedAndUntracked: the added column of
 // the tracked numstat adds to the line counts of the untracked files, and a
 // binary file's "-" adds nothing.
