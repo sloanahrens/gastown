@@ -415,15 +415,20 @@ func rigRepo(town, rig string) string {
 // cannot be read is left out of the history and named in unreadable as
 // om:<rig>, while the other rigs are still read: a registered rig may have no
 // origin/main, and a rig with no history never passes for one whose threshold
-// never moved. A malformed history line is still an error.
+// never moved. When the log fails for every rig in Rigs, it returns an error
+// naming the om history. A malformed history line is still an error.
 func realOMHistory(ctx context.Context, r RunnerDir, town string) (map[string][]OMCommit, []string, error) {
 	out := make(map[string][]OMCommit, len(Rigs))
 	var unreadable []string
+	var firstErr error
 	for _, rig := range Rigs {
 		gitDir := rigRepo(town, rig)
 		log, err := run(ctx, r, "", []string{"git", "--git-dir", gitDir, "log", "--reverse",
 			"--format=%cI %H", "origin/main", "--", ".om.json"}, gitTimeout)
 		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
 			unreadable = append(unreadable, "om:"+rig)
 			continue
 		}
@@ -442,6 +447,9 @@ func realOMHistory(ctx context.Context, r RunnerDir, town string) (map[string][]
 			commits = append(commits, OMCommit{At: fields[0], Text: string(text)})
 		}
 		out[rig] = commits
+	}
+	if len(Rigs) > 0 && len(unreadable) == len(Rigs) {
+		return nil, nil, fmt.Errorf("om history: no rig could be read: %w", firstErr)
 	}
 	return out, unreadable, nil
 }

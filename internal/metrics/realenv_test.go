@@ -564,7 +564,8 @@ func TestRealEnvNamesAnOMHistoryItCannotRead(t *testing.T) {
 	town, home := realFixture(t)
 	answer := realGit(town)
 	runner := &realRunner{answer: func(dir string, argv []string) ([]byte, error) {
-		if len(argv) > 6 && argv[6] == "log" && argv[5] == rigRepo(town, "devops") {
+		if slices.Contains(argv, "--git-dir") && slices.Contains(argv, "log") &&
+			slices.Contains(argv, rigRepo(town, "devops")) {
 			return nil, errors.New("git failed")
 		}
 		return answer(dir, argv)
@@ -587,6 +588,26 @@ func TestRealEnvNamesAnOMHistoryItCannotRead(t *testing.T) {
 	}
 	if got := real.Extract.OMCommits["gastown"]; !reflect.DeepEqual(got, want) {
 		t.Errorf("gastown OMCommits = %+v, want %+v", got, want)
+	}
+}
+
+// TestRealEnvStopsWhenEveryOMHistoryFails: when the om history log fails for
+// every rig, the wiring stops with an error naming the om history.
+func TestRealEnvStopsWhenEveryOMHistoryFails(t *testing.T) {
+	t.Parallel()
+	town, home := realFixture(t)
+	answer := realGit(town)
+	runner := &realRunner{answer: func(dir string, argv []string) ([]byte, error) {
+		if slices.Contains(argv, "--git-dir") && slices.Contains(argv, "log") {
+			return nil, errors.New("no origin/main")
+		}
+		return answer(dir, argv)
+	}}
+	_, err := RealEnv(context.Background(), RealEnvOptions{
+		Today: "smoke", Town: town, Home: home, Getenv: noEnv, Run: runner.run, BdGateway: BdGatewayNone,
+	})
+	if err == nil || !strings.Contains(err.Error(), "om history") {
+		t.Errorf("RealEnv error = %v, want an error naming om history", err)
 	}
 }
 
