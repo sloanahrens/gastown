@@ -8,6 +8,7 @@ import (
 	"io"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -1210,6 +1211,72 @@ func TestUpdateIfAssigneeGuardsTheWrite(t *testing.T) {
 			}
 			if is.Status != "in_progress" || is.Assignee != "holder" {
 				t.Errorf("%v: fx-1 is status %q assignee %q, want its claim unchanged", tc.argv, is.Status, is.Assignee)
+			}
+		})
+	}
+}
+
+// TestUpdateIfRevisionGuardsTheWrite: the revision read writes; reusing it
+// exits 13 with guard_failed. Malformed and separated forms are refused.
+func TestUpdateIfRevisionGuardsTheWrite(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	t.Run("the revision read writes and reusing it exits 13", func(t *testing.T) {
+		t.Parallel()
+		env, _, stderr, st := fixtureEnvWithStore(t, town, fixture, []string{"list", "--json"})
+		got, err := st.GetIssues(t.Context(), []string{"fx-1"})
+		if err != nil || got["fx-1"].Revision == nil {
+			t.Fatalf("reading fx-1's revision: %v (issue %+v)", err, got["fx-1"])
+		}
+		rev := *got["fx-1"].Revision
+		env.Args = []string{"update", "--if-revision=" + strconv.FormatInt(rev, 10), "--title", "corrected", "fx-1"}
+		if code := Main(env); code != 0 {
+			t.Fatalf("update at revision %d: exit code is %d, want 0 (stderr %q)", rev, code, stderr.String())
+		}
+		stderr.Reset()
+		if code := Main(env); code != bdGuardExit {
+			t.Errorf("reusing revision %d: exit code is %d, want %d (stderr %q)", rev, code, bdGuardExit, stderr.String())
+		}
+		if !strings.Contains(stderr.String(), "guard_failed") {
+			t.Errorf("reusing revision %d: stderr = %q, want guard_failed", rev, stderr.String())
+		}
+		if got, err := st.GetIssues(t.Context(), []string{"fx-1"}); err != nil || got["fx-1"].Title != "corrected" {
+			t.Errorf("after the stale write fx-1 = %+v, err %v, want title corrected", got["fx-1"], err)
+		}
+	})
+	tests := []struct {
+		name   string
+		argv   []string
+		code   int
+		stderr string
+	}{
+		{name: "abc is not a revision", argv: []string{"update", "--if-revision=abc", "--title", "corrected", "fx-1"}, code: bdFailureExit, stderr: "is not an integer revision"},
+		{name: "an empty revision is refused", argv: []string{"update", "--if-revision=", "--title", "corrected", "fx-1"}, code: bdFailureExit, stderr: "is not an integer revision"},
+		{name: "the separated form is refused", argv: []string{"update", "--if-revision", "5", "--title", "corrected", "fx-1"}, code: bdFailureExit, stderr: "is not an integer revision"},
+		{name: "a revision alone names no field", argv: []string{"update", "--if-revision=1", "fx-1"}, code: bdFailureExit, stderr: "update needs a field to change"},
+		{name: "zero is a revision and fails the guard", argv: []string{"update", "--if-revision=0", "--title", "corrected", "fx-1"}, code: bdGuardExit, stderr: "is not at revision 0"},
+		{name: "a negative revision is sent as given", argv: []string{"update", "--if-revision=-3", "--title", "corrected", "fx-1"}, code: bdGuardExit, stderr: "is not at revision -3"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env, stdout, stderr, st := fixtureEnvWithStore(t, town, fixture, tc.argv)
+			if code := Main(env); code != tc.code {
+				t.Errorf("%v: exit code is %d, want %d (stderr %q)", tc.argv, code, tc.code, stderr.String())
+			}
+			if !strings.Contains(stderr.String(), tc.stderr) {
+				t.Errorf("%v: stderr = %q, want it to name %q", tc.argv, stderr.String(), tc.stderr)
+			}
+			if stdout.Len() != 0 {
+				t.Errorf("%v: wrote %q, want nothing", tc.argv, stdout.String())
+			}
+			got, err := st.GetIssues(t.Context(), []string{"fx-1"})
+			if err != nil {
+				t.Fatalf("%v: reading fx-1: %v", tc.argv, err)
+			}
+			if title := got["fx-1"].Title; title != "fixture bead one" {
+				t.Errorf("%v: fx-1 title = %q, want it unchanged", tc.argv, title)
 			}
 		})
 	}

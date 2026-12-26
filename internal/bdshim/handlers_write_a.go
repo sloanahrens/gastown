@@ -35,6 +35,7 @@ var (
 		"--json": {}, "--status": {}, "-s": {}, "--title": {}, "--description": {}, "-d": {}, "--acceptance": {},
 		"--body-file": {}, "--append-notes": {}, "--priority": {}, "-p": {}, "--assignee": {}, "-a": {},
 		"--add-label": {}, "--remove-label": {}, "--set-labels": {}, "--claim": {}, "--if-assignee": {},
+		"--if-revision": {},
 	}
 	closeFlags  = readFlagSpec{"--reason": {}}
 	reopenFlags = readFlagSpec{}
@@ -79,8 +80,9 @@ type actorCloser interface {
 }
 
 // isGuardFailure reports whether err is the tracker's guard_failed: an
-// if_assignee, if_status or if_acceptance guard did not hold and nothing was
-// written (tracker/api/errors.go), which bd answers with its guard exit code.
+// if_assignee, if_status, if_acceptance or if_revision guard did not hold and
+// nothing was written (tracker/api/errors.go), which bd answers with its guard
+// exit code.
 func isGuardFailure(err error) bool {
 	var apiErr *api.Error
 	return errors.As(err, &apiErr) && apiErr.Kind == api.KindGuardFailed
@@ -265,8 +267,8 @@ func readPriority(fl parsedRead) (int, error) {
 // --description (or -d), --body-file, --acceptance, --append-notes,
 // --priority (or -p), --assignee (or -a), --add-label, --remove-label and
 // --set-labels, each setting its own field, and --if-assignee guards the
-// write on the holder. --claim takes the beads for the caller instead
-// (updateClaim).
+// write on the holder and --if-revision on the issue's revision. --claim takes
+// the beads for the caller instead (updateClaim).
 func updateHandler(env Env, d Decision) int {
 	fl, err := parseReadArgs("update", env.Args)
 	if err != nil {
@@ -355,13 +357,22 @@ var updateFieldFlags = []string{
 
 // updateOptions maps the flags an update names to the fields it writes, each set
 // only when its flag was given. A title that is blank after trimming, a blank
-// description, a priority outside 0-4 and an update that names no field are
-// refused here, before the store is opened, so none of them reaches a write.
-// --if-assignee sets the write's guard, not a field, so it does not count as the
-// field an update changes. The description from --body-file is set by
-// updateHandler, not here.
+// description, a priority outside 0-4, a --if-revision that is not an integer
+// and an update that names no field are refused here, before the store is
+// opened, so none of them reaches a write.
+// --if-assignee and --if-revision set the write's guards, not fields, so
+// neither counts as the field an update changes. The description from
+// --body-file is set by updateHandler, not here.
 func updateOptions(fl parsedRead) (beads.UpdateOptions, error) {
 	var opts beads.UpdateOptions
+	if fl.has("--if-revision") {
+		text := fl.last("--if-revision")
+		revision, err := strconv.ParseInt(text, 10, 64)
+		if err != nil {
+			return opts, fmt.Errorf("--if-revision %q is not an integer revision", text)
+		}
+		opts.IfRevision = &revision
+	}
 	if !slices.ContainsFunc(updateFieldFlags, fl.has) {
 		return opts, errors.New("update needs a field to change")
 	}
