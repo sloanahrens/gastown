@@ -33,9 +33,9 @@ import (
 //	                                  has ended, so the percentages above are
 //	                                  the last reading and not the current week
 //
-// The DeepSeek columns come from the health watch's reading,
-// <town>/.runtime/watch/spend.json: {"ts", "per_hour", "balance"}, rewritten
-// as the watch measures the account.
+// The DeepSeek columns come from the spend watch reading,
+// <town>/.runtime/watch/spend.json: {"ts", "per_hour", "balance"}, which the
+// daemon's deepseek_balance patrol and the gt dashboard spend read write.
 //
 //	deepseek_per_hour      the spend rate in dollars per hour
 //	deepseek_balance       the account's remaining balance in dollars

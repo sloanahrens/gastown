@@ -1193,9 +1193,10 @@ func tailOpenEscalations(townRoot string) (int, error) {
 	return len(issues), nil
 }
 
-// tailSpend reads the health watch's DeepSeek rate: <town>/.runtime/watch/spend.json
-// is {"ts", "per_hour", "balance"}, rewritten as the watch measures it. A file
-// older than tailSummarySpendFresh reports nothing.
+// tailSpend reads the DeepSeek spend rate: <town>/.runtime/watch/spend.json
+// is {"ts", "per_hour", "balance"}, written by the daemon's deepseek_balance
+// patrol and the gt dashboard spend read. A file older than
+// tailSummarySpendFresh reports nothing.
 func tailSpend(townRoot string) (perHour float64, at time.Time, err error) {
 	path := filepath.Join(constants.TownRuntimePath(townRoot), "watch", "spend.json")
 	data, err := os.ReadFile(path)

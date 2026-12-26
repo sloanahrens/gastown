@@ -32,9 +32,9 @@ import (
 const reportHourWindow = time.Hour
 
 // reportSpendFreshness bounds the age of .runtime/watch/spend.json. The
-// overseer's health watch rewrites it every 10 minutes; a file older than
-// this is not a current reading, so the spend section is left out rather
-// than reported as if it were live.
+// daemon's deepseek_balance patrol and the gt dashboard spend read write it;
+// a file older than this is not a current reading, so the spend section is
+// left out rather than reported as if it were live.
 const reportSpendFreshness = 15 * time.Minute
 
 // reportGitTimeout bounds each git call the mains section makes. ls-remote
@@ -845,13 +845,13 @@ func (r HourRun) collectSweep(doc *HourDoc, rigs []string, rigsErr error) {
 	}
 }
 
-// reportSpendPath is the spend reading the overseer's health watch rewrites
-// every 10 minutes.
+// reportSpendPath is the spend reading the daemon's deepseek_balance patrol
+// and the gt dashboard spend read write.
 func reportSpendPath(townRoot string) string {
 	return filepath.Join(constants.TownRuntimePath(townRoot), "watch", "spend.json")
 }
 
-// reportSpendFile is .runtime/watch/spend.json as the health watch's emit.sh
+// reportSpendFile is .runtime/watch/spend.json as dashboard.WriteSpendReading
 // writes it.
 type reportSpendFile struct {
 	TS      time.Time `json:"ts"`
