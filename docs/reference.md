@@ -812,7 +812,9 @@ readable `written_at`, or carries one older than `max_age`. A `written_at` in
 the future is an item too: its age cannot be judged, and reading it as fresh
 would let a bad timestamp hide a stale report. The item clears on the next
 check that finds the report fresh, and a reporter taken out of the list loses
-its item the same way.
+its item the same way. `gt birds due` reads this block's `reporters` and
+`max_age` too, so the command and the patrol read one reporter list: a name
+added or removed here changes both.
 
 A check that cannot run — a `max_age` the patrol cannot parse — raises
 `bird-report-check-failed` at high severity instead of leaving the queue quiet,

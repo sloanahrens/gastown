@@ -40,19 +40,6 @@ const (
 	MaxAge = 26 * time.Hour
 )
 
-// defaultReporters is the nine birds and the overseer, the reporters every
-// daily report is expected from.
-var defaultReporters = []string{
-	"dunlin", "dipper", "eagle", "goose", "peacock",
-	"egret", "seagull", "owl", "merlin", "overseer",
-}
-
-// DefaultReporters returns the reporters every daily report is expected from,
-// as a new slice the caller owns.
-func DefaultReporters() []string {
-	return append([]string(nil), defaultReporters...)
-}
-
 // Status is what a reporter's daily report is, at the clock it was read.
 type Status string
 

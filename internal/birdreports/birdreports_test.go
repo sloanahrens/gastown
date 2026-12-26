@@ -504,27 +504,3 @@ func TestRequestNamesTheRuntimeDirectoryItWasGiven(t *testing.T) {
 		t.Error("Request kept the hard-coded ~/gt/.runtime path")
 	}
 }
-
-func TestDefaultReportersNamesTheTenReporters(t *testing.T) {
-	t.Parallel()
-	got := DefaultReporters()
-	for _, want := range []string{"dunlin", "dipper", "eagle", "goose", "peacock", "egret", "seagull", "owl", "merlin", "overseer"} {
-		found := false
-		for _, name := range got {
-			if name == want {
-				found = true
-			}
-		}
-		if !found {
-			t.Errorf("DefaultReporters() has no %q", want)
-		}
-	}
-	if len(got) != 10 {
-		t.Errorf("DefaultReporters() has %d names, want 10", len(got))
-	}
-	// The slice is the caller's: changing it must not change the default.
-	got[0] = "changed"
-	if DefaultReporters()[0] == "changed" {
-		t.Error("DefaultReporters() returns a shared slice")
-	}
-}
