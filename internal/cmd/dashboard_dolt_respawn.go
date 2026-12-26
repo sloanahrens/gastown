@@ -39,7 +39,9 @@ func init() {
 
 // readDoltRespawnSection is the section's registered read. The count reader and
 // the per-store closed-bead reader are injected so the rows are testable. A bead
-// "hq" or a rig store reports closed is dropped; a failed registry or store read fails it.
+// "hq" or a rig store reports closed is dropped. A store whose read fails drops
+// nothing and adds an "unreadable" row naming it; the other stores still filter,
+// while a failed registry read fails the section.
 func readDoltRespawnSection(ctx context.Context, counts func(townRoot string) ([]polecat.RespawnCount, error), closed func(townRoot, store string, ids []string) ([]*beads.Issue, error)) (dashboard.DoltSection, error) {
 	townRoot, ok := doltTownRoot(ctx)
 	if !ok {
@@ -55,17 +57,21 @@ func readDoltRespawnSection(ctx context.Context, counts func(townRoot string) ([
 			ids = append(ids, c.Bead)
 		}
 	}
+	var unreadable [][]string
 	if len(ids) > 0 {
 		sort.Strings(ids)
 		stores, err := dashFollowupStores(townRoot)
 		if err != nil {
 			return dashboard.DoltSection{}, fmt.Errorf("reading the closed beads: %w", err)
 		}
-		issues, err := followupAcrossStores(stores, func(store string) ([]*beads.Issue, error) {
-			return closed(townRoot, store, ids)
-		})
-		if err != nil {
-			return dashboard.DoltSection{}, fmt.Errorf("reading the closed beads: %w", err)
+		var issues []*beads.Issue
+		for _, store := range stores {
+			found, err := closed(townRoot, store, ids)
+			if err != nil {
+				unreadable = append(unreadable, []string{"unreadable", store + ": " + dashWhy(err), "", ""})
+				continue
+			}
+			issues = append(issues, found...)
 		}
 		closedIDs := make(map[string]bool, len(issues))
 		for _, issue := range issues {
@@ -80,7 +86,12 @@ func readDoltRespawnSection(ctx context.Context, counts func(townRoot string) ([
 		got = kept
 	}
 	section := doltRespawnSection(got)
-	section.Note += "; closed beads are dropped in every store"
+	section.Rows = append(section.Rows, unreadable...)
+	if len(unreadable) > 0 {
+		section.Note += "; closed beads are dropped in the stores that could be read, and an unreadable store is named below"
+	} else {
+		section.Note += "; closed beads are dropped in every store"
+	}
 	return section, nil
 }
 
