@@ -4,6 +4,7 @@ package doltsquash
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -81,5 +82,65 @@ func TestIntegrationEventsPagePlanSeeks(t *testing.T) {
 		if !strings.Contains(text, "IndexedTableAccess") || !strings.Contains(text, "events.created_at") {
 			t.Errorf("the %s page plan does not show IndexedTableAccess on events.created_at:\n%s", name, text)
 		}
+	}
+}
+
+// eventsPageMaxPages bounds the walk well past the seven pages 3000 rows make,
+// so a walk that reaches it has stopped moving its cursor.
+const eventsPageMaxPages = 10
+
+// TestIntegrationEventsPagesJoinAcrossTies checks export pages across created_at ties join once in order.
+func TestIntegrationEventsPagesJoinAcrossTies(t *testing.T) {
+	t.Parallel()
+	srv := seedEventsPageLab(t)
+	var ids []string
+	afterAt, afterID, short := "", "", false
+	for page := 1; page <= eventsPageMaxPages && !short; page++ {
+		statement, err := beadsql.BackupEventsPageSizes("lab", afterAt, afterID, eventsPageSize).Inline()
+		if err != nil {
+			t.Fatalf("page %d: inlining the page statement: %v", page, err)
+		}
+		rows, err := srv.db.Query(statement)
+		if err != nil {
+			t.Fatalf("page %d: querying the page: %v", page, err)
+		}
+		before := len(ids)
+		var lastAt, lastID string
+		for rows.Next() {
+			var id, at string
+			var size int64
+			if err := rows.Scan(&id, &at, &size); err != nil {
+				rows.Close()
+				t.Fatalf("page %d: scanning a row: %v", page, err)
+			}
+			ids, lastAt, lastID = append(ids, id), at, id
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("page %d: reading the page rows: %v", page, err)
+		}
+		short = len(ids)-before < eventsPageSize
+		afterAt, afterID = lastAt, lastID
+	}
+	if !short {
+		t.Fatalf("the walk reached the %d page bound with no short page", eventsPageMaxPages)
+	}
+	rows, err := srv.db.Query("SELECT id FROM lab.events ORDER BY created_at, id")
+	if err != nil {
+		t.Fatalf("querying the reference order: %v", err)
+	}
+	var want []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			t.Fatalf("scanning a reference id: %v", err)
+		}
+		want = append(want, id)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("reading the reference ids: %v", err)
+	}
+	if len(ids) != eventsPageRows || len(want) != eventsPageRows || !slices.Equal(ids, want) {
+		t.Fatalf("the joined pages (%d ids) do not equal the reference order (%d ids)", len(ids), len(want))
 	}
 }
