@@ -557,18 +557,36 @@ func TestRealEnvRunsBdAtLowPriority(t *testing.T) {
 	}
 }
 
-func TestRealEnvStopsOnAGitLogItCannotRead(t *testing.T) {
+// TestRealEnvNamesAnOMHistoryItCannotRead: one rig's failed om history log is a
+// named unreadable source, and the other rigs' histories are still read.
+func TestRealEnvNamesAnOMHistoryItCannotRead(t *testing.T) {
 	t.Parallel()
 	town, home := realFixture(t)
-	runner := &realRunner{answer: func(string, []string) ([]byte, error) {
-		return nil, errors.New("git failed")
+	answer := realGit(town)
+	runner := &realRunner{answer: func(dir string, argv []string) ([]byte, error) {
+		if len(argv) > 6 && argv[6] == "log" && argv[5] == rigRepo(town, "devops") {
+			return nil, errors.New("git failed")
+		}
+		return answer(dir, argv)
 	}}
-	_, err := RealEnv(context.Background(), RealEnvOptions{Today: "smoke", Town: town, Home: home, Getenv: noEnv, Run: runner.run, BdGateway: BdGatewayNone})
-	if err == nil {
-		t.Fatal("RealEnv wired a town whose om history it could not read")
+	real, err := RealEnv(context.Background(), RealEnvOptions{
+		Today: "smoke", Town: town, Home: home, Getenv: noEnv, Run: runner.run, BdGateway: BdGatewayNone,
+	})
+	if err != nil {
+		t.Fatalf("RealEnv: %v", err)
 	}
-	if !strings.Contains(err.Error(), "gastown") || !strings.Contains(err.Error(), "om history") {
-		t.Errorf("error %q names neither the rig nor the om history", err)
+	if !slices.Contains(real.Extract.Unreadable, "om:devops") {
+		t.Errorf("Unreadable = %q, want om:devops named", real.Extract.Unreadable)
+	}
+	if _, ok := real.Extract.OMCommits["devops"]; ok {
+		t.Errorf("OMCommits = %v, want the unreadable rig left out", real.Extract.OMCommits)
+	}
+	want := []OMCommit{
+		{At: "2026-09-01T00:00:00Z", Text: `{"threshold": 0.7}`},
+		{At: "2026-10-01T00:00:00Z", Text: ""},
+	}
+	if got := real.Extract.OMCommits["gastown"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("gastown OMCommits = %+v, want %+v", got, want)
 	}
 }
 
