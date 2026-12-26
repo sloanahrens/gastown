@@ -25,9 +25,6 @@ import (
 // test supplies a fixture town and a scripted runner instead of ~/gt, and the
 // hourly smoke is the only test that reads the real town.
 
-// Rigs is the town's rig list, in the order the ported extract reads it.
-var Rigs = []string{"gastown", "devops", "fractals", "beaver", "agentlab", "om", "hm", "mango", "beads"}
-
 // The environment variables the town and docs directories fall back to.
 const (
 	envTown = "TOWN_METRICS_TOWN"
@@ -186,9 +183,21 @@ func RealEnv(ctx context.Context, opts RealEnvOptions) (RealTown, error) {
 	runtime := filepath.Join(town, ".runtime")
 	cacheDir := filepath.Join(runtime, "metrics", "cache")
 
+	// The registry names the rigs the ledgers, bead directories and om history.
+	rigs, rigErr := queueRigsFrom(files.ReadFile, town)
+	if rigErr != nil && !errors.Is(rigErr, fs.ErrNotExist) && !errors.Is(rigErr, errNoRigRegistry) {
+		return real, fmt.Errorf("real env: rig registry: %w", rigErr)
+	}
+	rigNames := make([]string, 0, len(rigs))
+	prefixToRig := map[string]string{"hq": "hq", "claude": "claude"}
+	for _, rig := range rigs {
+		rigNames = append(rigNames, rig.name)
+		prefixToRig[rig.prefix] = rig.name
+	}
+
 	var unreadable []string
-	ledger := make(map[string][]string, len(Rigs))
-	for _, rig := range Rigs {
+	ledger := make(map[string][]string, len(rigNames))
+	for _, rig := range rigNames {
 		lines, err := readLines(files, filepath.Join(runtime, "landings", rig+".jsonl"))
 		if err != nil {
 			// The extract counts each of these in the footer's
@@ -220,7 +229,7 @@ func RealEnv(ctx context.Context, opts RealEnvOptions) (RealTown, error) {
 	if err != nil {
 		return real, fmt.Errorf("real env: overrun: %w", err)
 	}
-	omCommits, omUnreadable, err := realOMHistory(ctx, opts.Run, town)
+	omCommits, omUnreadable, err := realOMHistory(ctx, opts.Run, town, rigNames)
 	if err != nil {
 		return real, fmt.Errorf("real env: %w", err)
 	}
@@ -252,8 +261,8 @@ func RealEnv(ctx context.Context, opts RealEnvOptions) (RealTown, error) {
 	if estimates == nil {
 		estimates = map[string]string{}
 	}
-	beadDirs := make([]string, 0, len(Rigs)+2)
-	for _, rig := range Rigs {
+	beadDirs := make([]string, 0, len(rigNames)+2)
+	for _, rig := range rigNames {
 		beadDirs = append(beadDirs, filepath.Join(town, rig))
 	}
 	beadDirs = append(beadDirs, town)
@@ -284,16 +293,8 @@ func RealEnv(ctx context.Context, opts RealEnvOptions) (RealTown, error) {
 		}
 	}
 
-	prefixToRig := map[string]string{"hq": "hq", "claude": "claude"}
-	rigs, err := queueRigsFrom(files.ReadFile, town)
-	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errNoRigRegistry) {
+	if errors.Is(rigErr, fs.ErrNotExist) || errors.Is(rigErr, errNoRigRegistry) {
 		unreadable = append(unreadable, "rigs:"+filepath.Join(town, config.MachineConfigFile))
-	} else if err != nil {
-		return real, fmt.Errorf("real env: rig registry: %w", err)
-	} else {
-		for _, rig := range rigs {
-			prefixToRig[rig.prefix] = rig.name
-		}
 	}
 
 	real.Extract = ExtractEnv{
@@ -419,17 +420,17 @@ func rigRepo(town, rig string) string {
 	return filepath.Join(town, rig, ".repo.git")
 }
 
-// realOMHistory is each rig's .om.json history, oldest first. A rig whose log
-// cannot be read is left out of the history and named in unreadable as
-// om:<rig>, while the other rigs are still read: a registered rig may have no
-// origin/main, and a rig with no history never passes for one whose threshold
-// never moved. When the log fails for every rig in Rigs, it returns an error
-// naming the om history. A malformed history line is still an error.
-func realOMHistory(ctx context.Context, r RunnerDir, town string) (map[string][]OMCommit, []string, error) {
-	out := make(map[string][]OMCommit, len(Rigs))
+// realOMHistory is each registered rig's .om.json history, oldest first. A rig
+// whose log cannot be read is left out of the history and named in unreadable
+// as om:<rig>, while the other rigs are still read: a registered rig may have
+// no origin/main, and a rig with no history never passes for one whose
+// threshold never moved. When the log fails for every rig in rigs, it returns
+// an error naming the om history. A malformed history line is still an error.
+func realOMHistory(ctx context.Context, r RunnerDir, town string, rigs []string) (map[string][]OMCommit, []string, error) {
+	out := make(map[string][]OMCommit, len(rigs))
 	var unreadable []string
 	var firstErr error
-	for _, rig := range Rigs {
+	for _, rig := range rigs {
 		gitDir := rigRepo(town, rig)
 		log, err := run(ctx, r, "", []string{"git", "--git-dir", gitDir, "log", "--reverse",
 			"--format=%cI %H", "origin/main", "--", ".om.json"}, gitTimeout)
@@ -456,7 +457,7 @@ func realOMHistory(ctx context.Context, r RunnerDir, town string) (map[string][]
 		}
 		out[rig] = commits
 	}
-	if len(Rigs) > 0 && len(unreadable) == len(Rigs) {
+	if len(rigs) > 0 && len(unreadable) == len(rigs) {
 		return nil, nil, fmt.Errorf("om history: no rig could be read: %w", firstErr)
 	}
 	return out, unreadable, nil
