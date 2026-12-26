@@ -61,7 +61,9 @@ func TestIntegrationEventsPagePlanSeeks(t *testing.T) {
 		if err != nil {
 			t.Fatalf("inlining the %s page statement: %v", name, err)
 		}
-		rows, err := srv.db.Query("EXPLAIN " + statement)
+		// EXPLAIN PLAN returns the plan tree as one text column; plain EXPLAIN
+		// in Dolt returns a numeric table with NULL rows the driver cannot scan.
+		rows, err := srv.db.Query("EXPLAIN PLAN " + statement)
 		if err != nil {
 			t.Fatalf("explaining the %s page: %v", name, err)
 		}
