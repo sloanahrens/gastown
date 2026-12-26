@@ -325,6 +325,20 @@ func TestPolecatPolicyLetsTheCgroupTreeBeReadNotWritten(t *testing.T) {
 	}
 }
 
+// Seats read /etc/gt, which holds the test standard every bead tells them to
+// read first, and can never write there (gt-4z8srp).
+func TestPolecatPolicyLetsSeatsReadTheTestStandard(t *testing.T) {
+	t.Parallel()
+	doc := polecatPolicy(t)
+	const standard = "/etc/gt"
+	if readOnly := policyPaths(t, doc, "read_only"); !policyGrants(readOnly, standard) {
+		t.Errorf("filesystem_policy.read_only = %v, want it to grant %s", readOnly, standard)
+	}
+	if readWrite := policyPaths(t, doc, "read_write"); policyTouches(readWrite, standard) {
+		t.Errorf("filesystem_policy.read_write = %v overlaps %s: the test standard must stay read only", readWrite, standard)
+	}
+}
+
 // /dev/zero is readable and never writable: `head -c N /dev/zero` and
 // `dd if=/dev/zero` failed with permission denied in a sandbox (gt-8yigq).
 func TestPolecatPolicyLetsDevZeroBeReadNotWritten(t *testing.T) {
