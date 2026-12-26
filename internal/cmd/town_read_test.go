@@ -133,7 +133,9 @@ func townReadRun(t *testing.T, body string, args ...string) (string, error) {
 	root := writeTownFiles(t, map[string]string{"daemon/daemon.log": body})
 	var out bytes.Buffer
 	c := newTownReadCmd(func() (string, error) { return root, nil })
-	c.SetArgs(args)
+	c.SetArgs(append([]string{}, args...))
 	c.SetOut(&out)
-	return out.String(), c.Execute()
+	c.SetErr(&bytes.Buffer{})
+	err := c.Execute()
+	return out.String(), err
 }
