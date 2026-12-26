@@ -41,7 +41,7 @@ func TestEventsPageSizesReader(t *testing.T) {
 	if want := []int64{2, 10, 400, 0}; !slices.Equal(sizes, want) {
 		t.Errorf("sizes = %v, want %v", sizes, want)
 	}
-	want, err := beadsql.BackupEventsPageSizes("gt", bound, id, 4).Inline()
+	want, err := beadsql.BackupEventsGroupSizes("gt", bound, id, 4).Inline()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,6 +56,41 @@ func TestEventsPageSizesReader(t *testing.T) {
 	}
 }
 
+// TestEventsPageSizesReaderKeyset: only the After and Group statements are sent, in (created_at, id) order, and a failed statement names the database (gt-5iqgeb).
+func TestEventsPageSizesReaderKeyset(t *testing.T) {
+	t.Parallel()
+	const t2 = "2026-10-31 10:00:01"
+	fake := &eventsTableFake{
+		rows:   []eventsTestRow{{"a", "2026-10-31 10:00:00"}, {"b", t2}, {"c", t2}},
+		values: map[string]eventsValues{"a": {oldValue: "12345"}, "b": {oldValue: strings.Repeat("x", 11)}, "c": {oldValue: strings.Repeat("y", 7)}},
+	}
+	d, _ := eventsPageReaderDaemon(t)
+	sizes, err := d.eventsPageSizesReader("gt", "/data", time.Minute, fake.exporter(t, nil))("", "", 2)
+	if err != nil || !slices.Equal(sizes, []int64{5, 11}) {
+		t.Fatalf("sizes = %v, %v; want [5 11] in (created_at, id) order", sizes, err)
+	}
+	after := mustInline(t, beadsql.BackupEventsAfterSizes("gt", "", 2))
+	group := mustInline(t, beadsql.BackupEventsGroupSizes("gt", t2, "", 1))
+	if got := fake.queries; len(got) != 2 || got[0] != after || got[1] != group {
+		t.Errorf("statements = %q, want only %q and %q", got, after, group)
+	}
+	boom := errors.New("the dolt read timed out")
+	fail := func(string, beadsql.Query, string, string, time.Duration) (int, error) { return 0, boom }
+	_, err = d.eventsPageSizesReader("gt", "/data", time.Minute, fail)("", "", 2)
+	if err == nil || !errors.Is(err, boom) || !strings.Contains(err.Error(), "gt") {
+		t.Errorf("error = %v, want one wrapping %v that names the database", err, boom)
+	}
+}
+
+func TestParseEventSizesRefusesNonObjectRows(t *testing.T) {
+	t.Parallel()
+	for _, line := range []string{"[1]", "null"} {
+		if _, err := parseEventSizes([]string{line}); err == nil {
+			t.Errorf("parseEventSizes(%q) succeeded, want an error", line)
+		}
+	}
+}
+
 // TestReadEventsPageSizesRefusals: every refusal names the database and the events table (gt-wmmkb0).
 func TestReadEventsPageSizesRefusals(t *testing.T) {
 	t.Parallel()
@@ -67,6 +102,9 @@ func TestReadEventsPageSizesRefusals(t *testing.T) {
 	}
 	fail := func(string, beadsql.Query, string, string, time.Duration) (int, error) { return 0, boom }
 	noWrite := func(string, beadsql.Query, string, string, time.Duration) (int, error) { return 1, nil }
+	valued := func(value string) jsonlTableExporter {
+		return write(`{"id":"e1","created_at":"2026-10-31 10:00:00","value_bytes":` + value + `}`)
+	}
 	for _, tc := range []struct {
 		name, db string
 		export   jsonlTableExporter
@@ -85,12 +123,12 @@ func TestReadEventsPageSizesRefusals(t *testing.T) {
 			return 1, os.Mkdir(filepath.Join(dir, "event_sizes.jsonl"), 0755)
 		}, nil, false, ""},
 		{"an incoming directory in the way", "gt", write(`{"value_bytes":1}`), nil, true, ""},
-		{"a fraction", "gt", write(`{"value_bytes":2.5}`), nil, false, "number"},
-		{"a non-numeric string", "gt", write(`{"value_bytes":"abc"}`), nil, false, "string"},
-		{"a string with a JSON-only escape", "gt", write(`{"value_bytes":"a\/b"}`), nil, false, "string"},
-		{"an object", "gt", write(`{"value_bytes":{}}`), nil, false, "object"},
-		{"a row that is not an object", "gt", write(`[1]`), nil, false, "JSON object"},
-		{"a null row", "gt", write(`null`), nil, false, "JSON object"},
+		{"a fraction", "gt", valued(`2.5`), nil, false, "number"},
+		{"a non-numeric string", "gt", valued(`"abc"`), nil, false, "string"},
+		{"a string with a JSON-only escape", "gt", valued(`"a\/b"`), nil, false, "string"},
+		{"an object", "gt", valued(`{}`), nil, false, "object"},
+		{"an array", "gt", valued(`[]`), nil, false, "array"},
+		{"a null value", "gt", valued(`null`), nil, false, "null"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
