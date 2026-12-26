@@ -346,7 +346,7 @@ func TestDoltRespawnAsksNothingWithoutCountedBeads(t *testing.T) {
 	}
 }
 
-// Closed beads of hq and every rig store drop; an unknown stays; failed reads fail the section.
+// Closed beads of hq and every rig store drop; an unknown stays; a failed registry read fails the section.
 func TestDoltRespawnDropsClosedBeadsOfEveryStore(t *testing.T) {
 	t.Parallel()
 	town := doltDispatchTown(t, "alpha", "beta")
@@ -369,14 +369,45 @@ func TestDoltRespawnDropsClosedBeadsOfEveryStore(t *testing.T) {
 	if want := [][]string{{"at limit", "gt-open", "3", "3"}}; !reflect.DeepEqual(section.Rows, want) {
 		t.Errorf("Rows = %q, want only the unknown bead %q", section.Rows, want)
 	}
-	boom := errors.New("bd list: connection refused")
-	failed := func(_, store string, _ []string) ([]*beads.Issue, error) {
-		return nil, map[string]error{"beta": boom}[store]
-	}
-	if _, err := readDoltRespawnSection(withDoltTownRoot(context.Background(), town), readCounts, failed); !errors.Is(err, boom) {
-		t.Errorf("a failed store read answered %v, want it to carry %q", err, boom)
-	}
 	if _, err := readDoltRespawnSection(withDoltTownRoot(context.Background(), t.TempDir()), readCounts, closed); err == nil || !strings.Contains(err.Error(), "rig registry") {
 		t.Errorf("a failed registry read answered %v, want a refusal naming the rig registry", err)
+	}
+}
+
+// One store's failed closed-bead read leaves its beads in the section and adds
+// an "unreadable" row naming the store and why; the other stores still drop
+// their closed beads.
+func TestDoltRespawnNamesAnUnreadableStore(t *testing.T) {
+	t.Parallel()
+
+	town := doltDispatchTown(t, "alpha", "beta")
+	counts := []polecat.RespawnCount{
+		doltRespawnCounted("gt-alpha-open", 3, 3),
+		doltRespawnCounted("gt-beta-closed", 3, 3),
+		doltRespawnCounted("gt-gamma", 3, 3),
+	}
+	readCounts := func(string) ([]polecat.RespawnCount, error) { return counts, nil }
+	boom := errors.New("bd list: connection refused")
+	closed := func(_, store string, _ []string) ([]*beads.Issue, error) {
+		switch store {
+		case "alpha":
+			return nil, boom
+		case "beta":
+			return doltDispatchIssues("gt-beta-closed"), nil
+		default:
+			return nil, nil
+		}
+	}
+	section, err := readDoltRespawnSection(withDoltTownRoot(context.Background(), town), readCounts, closed)
+	if err != nil {
+		t.Fatalf("readDoltRespawnSection: %v", err)
+	}
+	want := [][]string{
+		{"at limit", "gt-alpha-open", "3", "3"},
+		{"at limit", "gt-gamma", "3", "3"},
+		{"unreadable", "alpha: " + boom.Error(), "", ""},
+	}
+	if !reflect.DeepEqual(section.Rows, want) {
+		t.Errorf("Rows = %q, want %q", section.Rows, want)
 	}
 }
