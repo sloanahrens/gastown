@@ -96,6 +96,10 @@ const (
 	// (gt-gg9hv.56).
 	RuleTierSweepGuardUnreadable = "sweep.guard_unreadable"
 
+	// RuleTierBudgetOver is the unit tier time-budget verdict: packages over
+	// budget, or a run whose log could not be read (hq-jk295).
+	RuleTierBudgetOver = "tier_sweep.budget"
+
 	// RuleCacheTrimNoOp is a cache trim item: a claim trim that left the
 	// sandbox disk at or over the early trim percent, a claim parked after a
 	// failed trim, a CI cache over its warn figure that a trim removed nothing
@@ -484,6 +488,9 @@ var ruleFlags = map[string]RuleFlags{
 	// A read the guard could not make defers the cycle; the operator grants the
 	// cluster access the read needs, so it is queued rather than woken for.
 	RuleTierSweepGuardUnreadable: flagsAsk,
+	// Over-budget packages are a warning for the overseer's next look, not a
+	// wake: nothing is broken yet (hq-jk295).
+	RuleTierBudgetOver: flagsAsk,
 	// A cache trim item says a cache still needs attention after its trim:
 	// the queue holds it for the next overseer look, and a claim that really
 	// grows already wakes host.disk_crit.
@@ -805,6 +812,7 @@ var kindRules = map[Kind]string{
 	KindTierSweepStarved:              RuleTierSweepStarved,
 	KindTierSweepStuck:                RuleTierSweepStuck,
 	KindTierSweepGuardUnreadable:      RuleTierSweepGuardUnreadable,
+	KindTierBudgetOver:                RuleTierBudgetOver,
 	KindCacheTrimNoOp:                 RuleCacheTrimNoOp,
 	KindRevertRefused:                 RuleRevertRefused,
 	KindBlockedMail:                   RuleBlockedMail,

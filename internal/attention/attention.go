@@ -66,6 +66,10 @@ const (
 	// KindTierSweepGuardUnreadable: a tier sweep's guard read failed, so the
 	// cycle deferred without a verdict until a read answers (gt-gg9hv.56).
 	KindTierSweepGuardUnreadable Kind = "tier-sweep-guard-unreadable"
+	// KindTierBudgetOver: the unit tier time-budget check found packages over
+	// budget or a run whose log could not be read (hq-jk295). Not in the
+	// daemon's collector table: that collector is bead gt-4jozwd.
+	KindTierBudgetOver Kind = "tier-budget-over"
 	// KindRevertRefused: gt done refused a branch as a revert.
 	KindRevertRefused Kind = "revert-refused"
 	// KindBlockedMail: a polecat reported itself BLOCKED by mail.
@@ -391,7 +395,7 @@ func Kinds() []Kind {
 		KindRiskPath, KindRedMain, KindCacheTrimNoOp, KindRejectedTwice, KindReviewRejected, KindEscalation,
 		KindPolecatStall, KindLandingStuck, KindQueueStuck, KindDirectPush,
 		KindSlotHeld, KindSlotDeadHolder, KindBDSlow, KindTierSweepRed,
-		KindTierSweepStarved, KindTierSweepStuck, KindTierSweepGuardUnreadable,
+		KindTierSweepStarved, KindTierSweepStuck, KindTierSweepGuardUnreadable, KindTierBudgetOver,
 		KindRevertRefused, KindBlockedMail, KindOverrunStopped, KindScheduledGate,
 		KindHostDisk, KindHostNodeDisk, KindHostMem, KindHostGoCacheTrim, KindHostDesktopPrune, KindHostBeadTablePublish,
 		KindHostForgejo, KindHostForgejoBackup, KindHostBackupUpload, KindHostDeployerCert, KindOMRubric, KindOutboxUnfiled, KindOutboxApplyFailed, KindHostProbe, KindTownStateOmitted,

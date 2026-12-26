@@ -111,6 +111,7 @@ var ruleOwners = map[string]Owner{
 	// triages it, and the cluster access the read needs is the operator's to
 	// grant (gt-gg9hv.56).
 	RuleTierSweepGuardUnreadable: OwnerOverseer,
+	RuleTierBudgetOver:           OwnerOverseer,
 	RuleRevertRefused:            OwnerOverseer,
 	RuleBlockedMail:              OwnerOverseer,
 	RuleOverrunStopped:           OwnerOverseer,
