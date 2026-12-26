@@ -127,7 +127,26 @@ It builds its own cluster and dump and needs no town.
 
 ## 3. Replace the live database (operator only)
 
-Everything written since the dump is lost. Get the overseer's approval first.
+Everything written since the dump is lost. The overseer owns this window: it
+tells every live bird not to write `al-` beads until the lift, opens the window
+by setting both holds, and closes it after the lift, when it tells them which
+writes were lost.
+
+The holds are files in the daemon pod; the Mac's copies under `~/gt` are read
+by nothing. `seat-refill.hold` stops new work and `landing.hold` stops a new
+landing pass; neither signals a running session. Set both with:
+
+```bash
+K="kubectl --kubeconfig ~/gt/.runtime/overseer/deployer-ops-current/gt-deployer-ops.kubeconfig --context gt-deployer-ops -n gt"
+$K exec deploy/daemon -c daemon -- sh -c 'printf "%s\n" "overseer: tracker restore; drain and hold" > /Users/sloan/gt/seat-refill.hold'
+$K exec deploy/daemon -c daemon -- sh -c 'printf "%s\n" "overseer: tracker restore; drain and hold" > /Users/sloan/gt/landing.hold'
+```
+
+Then wait for the drain, each reading to be zero; an unreadable reading is not
+zero, as [the dolt container guide](guides/dolt-container.md) says at its top.
+agentlab is the only tracker-routed rig: `gt polecat list agentlab --json` shows
+no seat `working`, and the landing queue in `gt status` is empty.
+
 Each line below must pass before the next one runs, and the dump has to read
 back before anything is renamed: `pg_restore -l` lists an archive's contents
 and fails on a file that is not a usable dump.
@@ -166,6 +185,34 @@ A line that fails stops the block there: a dump that does not list (1) never
 reaches the rename, and a restore that fails (4) keeps trackerd down rather
 than serving a half-filled database. When a step after (2) fails, fix it and
 run (6) by hand.
+
+Stop between lines 5 and 6, before `trackerd` scales back up. Nothing is
+deleted: line 3 renames the live database to `$ASIDE`. Read the restored
+database's last sequence number, then list the lost writes from `$ASIDE` only
+(new events there reuse those numbers):
+
+```bash
+psql "postgres://tracker@127.0.0.1:5432/tracker?sslmode=disable" -c "SELECT coalesce(max(seq),0) FROM tracker.events"
+psql "postgres://tracker@127.0.0.1:5432/$ASIDE?sslmode=disable" -c "SELECT seq, ts, op, issue_id, actor FROM tracker.events WHERE seq > <that number> ORDER BY seq"
+```
+
+If the damaged copy cannot answer, record that the losses could not be listed.
+
+Reconcile before the lift: a bead closed after the dump is open again, and the
+dispatcher would sling its landed work a second time, so close it again from
+the list. An issue's revision also returns to the dumped value.
+
+Before the lift, both read-backs must answer: `$K exec deploy/daemon -c daemon
+-- sh -c 'curl -s "$TRACKER_URL/readyz"'` returns ready, and `bd show` of an
+agentlab bead from `~/gt/agentlab` answers. Then remove the two holds with the
+same exec form, only when each file carries this window's note:
+
+```bash
+$K exec deploy/daemon -c daemon -- sh -c 'rm /Users/sloan/gt/seat-refill.hold'
+$K exec deploy/daemon -c daemon -- sh -c 'rm /Users/sloan/gt/landing.hold'
+```
+
+A check that fails leaves both holds in place.
 
 The renamed copy stays on the cluster until the restored database has served
 for a while. Drop it then:
