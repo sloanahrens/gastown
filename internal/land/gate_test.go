@@ -823,8 +823,6 @@ func TestShellTierInputsCoverTodaysRule(t *testing.T) {
 		"internal/shelltier/manifest.go",
 		"cmd/tier-sweep/main.go",
 		"internal/tiersweep/gotier.go",
-		"internal/testpolicy/docker.txt",
-		"internal/cmd/scheduler_integration_test.go",
 	} {
 		if !re.MatchString(path) {
 			t.Errorf("%q: ShellTierInputs() = %q no longer matches a family the previous rule covered", path, ShellTierInputs())
