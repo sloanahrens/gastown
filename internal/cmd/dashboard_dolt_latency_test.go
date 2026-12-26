@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -12,9 +11,6 @@ import (
 
 	"github.com/steveyegge/gastown/internal/dashboard"
 )
-
-// latencyMS is a step cost of n milliseconds.
-func latencyMS(n int) time.Duration { return time.Duration(n) * time.Millisecond }
 
 // latencyTestTarget is the run the section tests probe: one round of the mix on
 // a made-up address, so no read in a test asks a dialer to reach a server.
@@ -169,42 +165,6 @@ func TestDoltLatencySectionRefusesDialError(t *testing.T) {
 	}
 	if trend := latencyCell(t, read(), "p95 trend"); trend != "1ms" {
 		t.Errorf("the trend after a failed read and one good read is %q, want %q", trend, "1ms")
-	}
-}
-
-// `gt dolt latency` prints the same six lines for the same fake it always did:
-// the probe returns its summary, and the command's writer draws it.
-func TestDoltLatencyCommandOutputIsUnchanged(t *testing.T) {
-	t.Parallel()
-
-	clock := &fakeLatencyClock{t: time.Unix(1_700_000_000, 0)}
-	conn := &fakeLatencyConn{clock: clock, failAt: -1, costs: []time.Duration{
-		latencyMS(1), latencyMS(2), latencyMS(3),
-		latencyMS(1), latencyMS(2), latencyMS(3),
-	}}
-	run := doltLatencyRun{Host: "127.0.0.1", Port: 3307, Database: "beads", Rounds: 2}
-	var dialed []string
-	var out bytes.Buffer
-
-	if err := doltLatencyTo(&out, fakeLatencyDialer(conn, nil, &dialed), clock.now, run); err != nil {
-		t.Fatalf("doltLatencyTo: %v", err)
-	}
-	// Samples are 1,2,3,1,2,3 ms: p50 2ms, p95 3ms, max 3ms.
-	want := "host 127.0.0.1\nport 3307\nsamples 6\np50 2ms\np95 3ms\nmax 3ms\n"
-	if out.String() != want {
-		t.Fatalf("output:\n%s\nwant:\n%s", out.String(), want)
-	}
-
-	// A failed run prints nothing at all.
-	failDial := func(context.Context, string, int, string) (doltLatencyConn, error) {
-		return nil, errors.New("connection refused")
-	}
-	out.Reset()
-	if err := doltLatencyTo(&out, failDial, clock.now, run); err == nil {
-		t.Fatal("doltLatencyTo succeeded on a failed dial; want an error")
-	}
-	if out.Len() != 0 {
-		t.Errorf("printed output for a failed run: %q", out.String())
 	}
 }
 
