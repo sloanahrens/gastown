@@ -112,13 +112,14 @@ func scriptsPresent(root string, rels []string) ([]string, error) {
 	return found, nil
 }
 
-// writeScript writes a script file at path, creating its directory.
-func writeScript(t *testing.T, path string) {
+// writeFile creates a regular file at path, creating its directory. The
+// existence check stats paths, so the file needs no contents.
+func writeFile(t *testing.T, path string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -152,28 +153,28 @@ func TestGateVsLoadScriptsAreGone(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			name: "a planted script is named",
+			name: "a present file is named",
 			setup: func(t *testing.T) string {
 				root := t.TempDir()
-				writeScript(t, filepath.Join(root, "scripts", "gone_test.sh"))
+				writeFile(t, filepath.Join(root, "present.txt"))
 				return root
 			},
-			rels: []string{"scripts/gone_test.sh"},
-			want: []string{"scripts/gone_test.sh"},
+			rels: []string{"present.txt"},
+			want: []string{"present.txt"},
 		},
 		{
 			name:  "an empty tree has none",
 			setup: func(t *testing.T) string { return t.TempDir() },
-			rels:  []string{"scripts/gone_test.sh"},
+			rels:  []string{"absent.txt"},
 		},
 		{
 			name: "a path under a regular file is an error",
 			setup: func(t *testing.T) string {
 				root := t.TempDir()
-				writeScript(t, filepath.Join(root, "scripts", "gone_test.sh"))
+				writeFile(t, filepath.Join(root, "present.txt"))
 				return root
 			},
-			rels:    []string{"scripts/gone_test.sh/child"},
+			rels:    []string{"present.txt/child"},
 			wantErr: true,
 		},
 	}
