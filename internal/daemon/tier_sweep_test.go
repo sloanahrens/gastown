@@ -3562,33 +3562,26 @@ func TestTierSweepStateOldRecordLoads(t *testing.T) {
 	}
 }
 
-// gt-0rsgrw: no rig ships scripts/tier-sweep.sh, so a script's unknown-tier line
-// with exit 2 excuses no tier. race has no verdict and is RED with the exit it
-// left, never dropped from the results as a declined tier.
+// gt-0rsgrw, gt-mcnm0q: a tree that ships only scripts/tier-sweep.sh runs no
+// stage, since the sweep no longer picks a rig's script. race is RED with the
+// no-command reason, and no script's unknown-tier line can excuse it.
 func TestTierSweepRigCycleScriptDeclineIsRed(t *testing.T) {
 	t.Parallel()
-	const (
-		shellSummary = "tier-sweep: shell GREEN passed=3 failed=0 skipped=0 (logs /tmp/tier-sweep.x)\n"
-		declinedRace = "tier-sweep: unknown tier race (want shell, integration or race)\n"
-	)
 	now := atHour(time.Now(), 15)
 	d, rec, _, _ := newTierSweepDaemon(t, now, "gastown")
 	d.tierSweepSeams.treeHas = treeWith("scripts/tier-sweep.sh")
 	d.tierSweepSeams.mainSHA = func(context.Context, string) (string, error) { return "tips1", nil }
 	d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) { return func() {}, nil }
-	rec.result = func(st tierSweepStage) tierSweepStageResult {
-		if st.slot {
-			return tierSweepStageResult{output: declinedRace, exitCode: 2, ran: true}
-		}
-		return tierSweepStageResult{output: shellSummary, exitCode: 0, ran: true}
-	}
 	cycle := d.startDogCycle("tier_sweep")
 	defer cycle.close()
 	d.runTierSweepRig(context.Background(), cycle, "gastown", now)
 
+	if len(rec.stages) != 0 {
+		t.Errorf("stages run = %d, want none: a script-only tree has no command to run", len(rec.stages))
+	}
 	race, ok := tierSweepTestState(t, d, "gastown").Tiers["race"]
-	if !ok || race.Verdict != tierSweepRed || len(race.FailedNames) != 1 || race.FailedNames[0] != "no verdict line (exit 2)" {
-		t.Errorf("race = %+v (present = %v), want RED %q: an unknown-tier line from a script excuses no tier", race, ok, "no verdict line (exit 2)")
+	if !ok || race.Verdict != tierSweepRed || !slices.Equal(race.FailedNames, []string{tierSweepNoCommandReason}) {
+		t.Errorf("race = %+v (present = %v), want RED %q", race, ok, tierSweepNoCommandReason)
 	}
 }
 
@@ -4211,21 +4204,19 @@ func TestTierSweepFileRed_LeavesShapedAndClaimedBeadsAlone(t *testing.T) {
 
 // TestTierSweepStages_ResolveInPicksTheTreesCommand: each stage runs the Go
 // command where the checked-out tree ships its directory, then cmd/tier-sweep
-// where the tree ships that, then the rig's own script, and no command where the
-// tree ships none of them (gt-j0wki). A stage that always picks the Go command
-// fails the script rows; a shell stage that ignores the tree's cmd/tier-sweep
-// fails the tier-command rows (gt-su8oa2).
+// where the tree ships that, and no command where the tree ships neither. A
+// rig's scripts/tier-sweep.sh is ignored: no stage runs it (gt-mcnm0q). A stage
+// that always picks the Go command fails the tier-command rows; a shell stage
+// that ignores the tree's cmd/tier-sweep fails them too (gt-su8oa2).
 func TestTierSweepStages_ResolveInPicksTheTreesCommand(t *testing.T) {
 	t.Parallel()
 	const (
-		shellDir  = "internal/shelltier/cmd/shelltier"
-		tierDir   = "cmd/tier-sweep"
-		script    = "scripts/tier-sweep.sh"
-		goShell   = "go run ./internal/shelltier/cmd/shelltier --all --budget 10m"
-		goTierSh  = "go run ./cmd/tier-sweep shell"
-		goTiers   = "go run ./cmd/tier-sweep integration race"
-		scriptSh  = "bash scripts/tier-sweep.sh shell"
-		scriptInt = "bash scripts/tier-sweep.sh integration race"
+		shellDir = "internal/shelltier/cmd/shelltier"
+		tierDir  = "cmd/tier-sweep"
+		script   = "scripts/tier-sweep.sh"
+		goShell  = "go run ./internal/shelltier/cmd/shelltier --all --budget 10m"
+		goTierSh = "go run ./cmd/tier-sweep shell"
+		goTiers  = "go run ./cmd/tier-sweep integration race"
 	)
 	statErr := errors.New("stat tree: permission denied")
 	tests := []struct {
@@ -4240,19 +4231,13 @@ func TestTierSweepStages_ResolveInPicksTheTreesCommand(t *testing.T) {
 		{name: "go tree, integration race", has: treeWith(shellDir, tierDir, script), stage: 1, want: goTiers, wantOK: true},
 		{name: "tier command tree, shell", has: treeWith(tierDir), stage: 0, want: goTierSh, wantOK: true},
 		{name: "tier command and script tree, shell runs the command", has: treeWith(tierDir, script), stage: 0, want: goTierSh, wantOK: true},
-		{name: "script tree, shell", has: treeWith(script), stage: 0, want: scriptSh, wantOK: true},
-		{name: "script tree, integration race", has: treeWith(script), stage: 1, want: scriptInt, wantOK: true},
-		{name: "tree with only the shell Go dir, integration falls to the script", has: treeWith(shellDir, script), stage: 1, want: scriptInt, wantOK: true},
+		{name: "script tree, shell ignores the script", has: treeWith(script), stage: 0, wantOK: false},
+		{name: "script tree, integration race ignores the script", has: treeWith(script), stage: 1, wantOK: false},
+		{name: "tree with only the shell Go dir, integration ignores the script", has: treeWith(shellDir, script), stage: 1, wantOK: false},
 		{name: "tree with neither, shell", has: treeWith(), stage: 0, wantOK: false},
 		{name: "tree with neither, integration race", has: treeWith(), stage: 1, wantOK: false},
 		{name: "unreadable tree, shell", has: treeFailing(statErr), stage: 0, wantErr: statErr},
 		{name: "unreadable tree, integration race", has: treeFailing(statErr), stage: 1, wantErr: statErr},
-		{name: "no Go dir, unreadable script check", has: func(_, rel string) (bool, error) {
-			if rel == script {
-				return false, statErr
-			}
-			return false, nil
-		}, stage: 1, wantErr: statErr},
 		{name: "shell stage, unreadable tier-command check", has: func(_, rel string) (bool, error) {
 			if rel == tierDir {
 				return false, statErr
@@ -4388,87 +4373,6 @@ func TestTierSweepTreeHas_ReadsTheTree(t *testing.T) {
 			}
 			if got != tc.want {
 				t.Errorf("shipped = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
-// TestTierSweepRig_ScriptTreeReadsTheScriptVerdict: a tree that ships only
-// scripts/tier-sweep.sh runs it with the tiers, and its summary lines are the
-// tiers' verdicts. The script reports a RED tier with exit 1, so a GREEN line
-// stands beside that RED, and any other status withholds GREEN whatever the
-// script printed (gt-xyigz).
-func TestTierSweepRig_ScriptTreeReadsTheScriptVerdict(t *testing.T) {
-	t.Parallel()
-	const (
-		green = "tier-sweep: %s GREEN passed=3 failed=0 skipped=0 (logs /tmp/tier-sweep.x)\n"
-		red   = "tier-sweep: %s RED passed=2 failed=1 skipped=0 failed: ./internal/cmd (logs /tmp/tier-sweep.x)\n"
-	)
-	for _, tc := range []struct {
-		name            string
-		integrationLine string // the summary line the script printed for the integration tier
-		exitCode        int    // the integration and race stage's status
-		wantIntegration string
-		wantRace        string
-		wantLastGreen   bool // whether the tree's sha is recorded green
-	}{
-		{name: "exit 0", integrationLine: green, exitCode: 0, wantIntegration: tierSweepGreen, wantRace: tierSweepGreen, wantLastGreen: true},
-		{name: "exit 1 over a red integration", integrationLine: red, exitCode: 1, wantIntegration: tierSweepRed, wantRace: tierSweepGreen},
-		{name: "exit 1 over GREEN lines alone is withheld", integrationLine: green, exitCode: 1, wantIntegration: tierSweepRed, wantRace: tierSweepRed},
-		{name: "exit 2 over a red integration is withheld", integrationLine: red, exitCode: 2, wantIntegration: tierSweepRed, wantRace: tierSweepRed},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			now := atHour(time.Now(), 15)
-			d, rec, _, _ := newTierSweepDaemon(t, now, "devops")
-			d.tierSweepSeams.treeHas = treeWith("scripts/tier-sweep.sh")
-			d.tierSweepSeams.mainSHA = func(context.Context, string) (string, error) { return "abc123", nil }
-			d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) { return func() {}, nil }
-			rec.result = func(st tierSweepStage) tierSweepStageResult {
-				var b strings.Builder
-				for _, tier := range st.tiers {
-					if tier == "integration" {
-						fmt.Fprintf(&b, tc.integrationLine, tier)
-						continue
-					}
-					fmt.Fprintf(&b, green, tier)
-				}
-				// The shell tier is its own stage and passed there; the exit
-				// status under test is the integration and race stage's.
-				code := tc.exitCode
-				if !st.slot {
-					code = 0
-				}
-				return tierSweepStageResult{output: b.String(), exitCode: code, ran: true}
-			}
-			cycle := d.startDogCycle("tier_sweep")
-			defer cycle.close()
-
-			d.runTierSweepRig(context.Background(), cycle, "devops", now)
-
-			wantCmds := []string{"bash scripts/tier-sweep.sh shell", "bash scripts/tier-sweep.sh integration race"}
-			var gotCmds []string
-			for _, st := range rec.stages {
-				gotCmds = append(gotCmds, st.command())
-			}
-			if !slices.Equal(gotCmds, wantCmds) {
-				t.Fatalf("commands run = %q, want %q", gotCmds, wantCmds)
-			}
-			st := tierSweepTestState(t, d, "devops")
-			if got := st.Tiers["integration"].Verdict; got != tc.wantIntegration {
-				t.Errorf("integration verdict = %q, want %q", got, tc.wantIntegration)
-			}
-			if got := st.Tiers["race"].Verdict; got != tc.wantRace {
-				t.Errorf("race verdict = %q, want %q", got, tc.wantRace)
-			}
-			if got := st.Tiers["shell"].Verdict; got != tierSweepGreen {
-				t.Errorf("shell verdict = %q, want GREEN from its own stage", got)
-			}
-			if got := st.LastGreenSHA == "abc123"; got != tc.wantLastGreen {
-				t.Errorf("LastGreenSHA = %q, want recorded green = %v", st.LastGreenSHA, tc.wantLastGreen)
-			}
-			if got := st.Tiers["shell"].Command; got != "bash scripts/tier-sweep.sh shell" {
-				t.Errorf("shell command on the record = %q, want the script the tree ran", got)
 			}
 		})
 	}
