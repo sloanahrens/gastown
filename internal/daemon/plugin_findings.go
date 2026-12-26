@@ -139,7 +139,8 @@ const (
 	// the same hold the cache trim's refusals get.
 	cloudDSNLogInterval = time.Hour
 
-	// cloudKindMax caps a finding kind in the escalation text, in runes.
+	// cloudKindMax caps a finding identifier (kind, project or resource) in the
+	// escalation text, in runes.
 	cloudKindMax = 40
 
 	// pluginEscalationReopenWindow is how long a closed escalation keeps its
@@ -230,8 +231,9 @@ func urgentFindingIDs(rep cloudReport) (ids []string, kinds map[string]int) {
 	return ids, kinds
 }
 
-// findingKind is the kind as the escalation shows it: control characters
-// dropped (the escalation reason becomes a bead description) and capped.
+// findingKind is any identifier an escalation shows for a finding (its kind,
+// project or resource) as the escalation shows it: control characters dropped
+// (the escalation reason becomes a bead description) and capped.
 func findingKind(kind string) string {
 	kind = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {

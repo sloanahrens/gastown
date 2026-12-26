@@ -367,6 +367,7 @@ func (d *Daemon) runCloudCheckPatrol() {
 // Only a pass that exited 0 and wrote its status is recorded as a last run.
 func (d *Daemon) cloudCheckPass(s cloudCheckSeams, started time.Time) {
 	d.cloudCheckLedger(s)
+	d.cloudCheckRunnerStopped(s)
 
 	pc := d.patrol()
 	settings := cloudCheckSettings(pc)
@@ -507,6 +508,73 @@ func (d *Daemon) cloudCheckLedger(s cloudCheckSeams) {
 	}
 	if raiseErr := s.escalate(cloudCheckLedgerAlertKey, line); raiseErr != nil {
 		d.logger.Printf("cloud_check: escalating %s: %v", cloudCheckLedgerAlertKey, raiseErr)
+	}
+}
+
+// cloudCheckRunnerStoppedKind is the patrol finding kind (devops dv-j1gt0);
+// cloudCheckRunnerStoppedAlertKey is raised while the report holds that kind,
+// and cloudCheckRunnerStoppedCheckKey while the report cannot be read.
+const (
+	cloudCheckRunnerStoppedKind     = "runner_restart_stopped"
+	cloudCheckRunnerStoppedAlertKey = "cloud_check:runner_stopped"
+	cloudCheckRunnerStoppedCheckKey = "cloud_check:runner_stopped_check"
+	cloudCheckRunnerStoppedMax      = 10
+)
+
+// cloudCheckRunnerStopped raises cloud_check:runner_stopped while the patrol's
+// report holds a runner_restart_stopped finding, naming at most
+// cloudCheckRunnerStoppedMax findings' project and resource through
+// findingKind and counting any beyond them. A source or report that cannot be
+// read raises nothing under that key: it logs its cause and raises
+// cloud_check:runner_stopped_check, which a successful read clears; an
+// unconfigured source says nothing.
+func (d *Daemon) cloudCheckRunnerStopped(s cloudCheckSeams) {
+	source, err := s.source()
+	if err != nil {
+		d.cloudCheckRunnerStoppedUnreadable(s, err)
+		return
+	}
+	defer d.closeCloudSource(source)
+	rep, err := readCloudReportFrom(source)
+	if err != nil {
+		d.cloudCheckRunnerStoppedUnreadable(s, err)
+		return
+	}
+	if clearErr := s.clear(cloudCheckRunnerStoppedCheckKey); clearErr != nil {
+		d.logger.Printf("cloud_check: clearing %s: %v", cloudCheckRunnerStoppedCheckKey, clearErr)
+	}
+	var named []string
+	for _, f := range rep.Findings {
+		if strings.TrimSpace(f.Kind) == cloudCheckRunnerStoppedKind {
+			named = append(named, findingKind(f.Project)+"/"+findingKind(f.Resource))
+		}
+	}
+	if len(named) == 0 {
+		return
+	}
+	shown := len(named)
+	if shown > cloudCheckRunnerStoppedMax {
+		shown = cloudCheckRunnerStoppedMax
+	}
+	message := "cloud_check: the patrol stopped restarting a runner: " + strings.Join(named[:shown], "; ")
+	if more := len(named) - shown; more > 0 {
+		message += fmt.Sprintf(" and %d more", more)
+	}
+	if raiseErr := s.escalate(cloudCheckRunnerStoppedAlertKey, message); raiseErr != nil {
+		d.logger.Printf("cloud_check: escalating %s: %v", cloudCheckRunnerStoppedAlertKey, raiseErr)
+	}
+}
+
+// cloudCheckRunnerStoppedUnreadable handles a source or report the runner
+// check could not read: an unconfigured source says nothing, and any other
+// failure logs its cause and raises cloudCheckRunnerStoppedCheckKey.
+func (d *Daemon) cloudCheckRunnerStoppedUnreadable(s cloudCheckSeams, err error) {
+	if errors.Is(err, cloudledger.ErrNotConfigured) {
+		return
+	}
+	d.logger.Printf("cloud_check: reading the patrol report for %s: %v", cloudCheckRunnerStoppedAlertKey, err)
+	if raiseErr := s.escalate(cloudCheckRunnerStoppedCheckKey, cloudUnreadableSummary(err)); raiseErr != nil {
+		d.logger.Printf("cloud_check: escalating %s: %v", cloudCheckRunnerStoppedCheckKey, raiseErr)
 	}
 }
 

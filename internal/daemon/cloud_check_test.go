@@ -1234,3 +1234,136 @@ func TestCloudCheckPassRecordsTheLastRun(t *testing.T) {
 		})
 	}
 }
+
+// LatestPatrolReport answers the report read with the fake's error and no findings.
+func (f fakeCloudLedgerSource) LatestPatrolReport(context.Context) (cloudledger.Report, error) {
+	return cloudledger.Report{}, f.err
+}
+
+// TestCloudCheckRunnerStopped: a runner_restart_stopped finding raises
+// cloud_check:runner_stopped once per tick naming at most 10 cleaned projects
+// and resources and counting the rest; a source or report that cannot be read
+// raises nothing under that key, logs its cause and raises
+// cloud_check:runner_stopped_check, which a later good read clears.
+func TestCloudCheckRunnerStopped(t *testing.T) {
+	t.Parallel()
+	var twelve strings.Builder
+	twelve.WriteString(`{"Findings":[`)
+	for i := 1; i <= 12; i++ {
+		if i > 1 {
+			twelve.WriteString(",")
+		}
+		fmt.Fprintf(&twelve, `{"Kind":"runner_restart_stopped","Severity":"normal","Project":"alpha","Resource":"res-%02d"}`, i)
+	}
+	twelve.WriteString(`]}`)
+	wantTen := []string{"and 2 more"}
+	for i := 1; i <= 10; i++ {
+		wantTen = append(wantTen, fmt.Sprintf("alpha/res-%02d", i))
+	}
+	const one = `{"Findings":[{"Kind":"runner_restart_stopped","Severity":"normal","Project":"alpha","Resource":"r1"}]}`
+	cases := []struct {
+		name          string
+		report        string
+		goodReport    string // written over report for the second tick when set
+		sourceErr     error
+		deliverErr    error
+		want          []string
+		unwanted      []string
+		wantCause     string
+		checkEscalate int
+		checkClears   int
+		wantClearLog  bool
+		wantCheckLog  bool
+	}{
+		{"one finding raises once per tick naming project and resource", `{"Findings":[{"Kind":"runner_restart_stopped","Severity":"normal","Project":"alpha","Resource":"runner/api"}]}`, "", nil, nil, []string{"alpha/runner/api"}, nil, "", 0, 2, false, false},
+		{"each finding is named once", `{"Findings":[{"Kind":"runner_restart_stopped","Project":"alpha","Resource":"r1"},{"Kind":"runner_restart_stopped","Project":"beta","Resource":"r2"}]}`, "", nil, nil, []string{"alpha/r1", "beta/r2"}, nil, "", 0, 2, false, false},
+		{"project and resource are cleaned and capped", `{"Findings":[{"Kind":"runner_restart_stopped","Project":"alpha\u0001beta","Resource":"` + strings.Repeat("x", 45) + `"}]}`, "", nil, nil, []string{"alphabeta/" + strings.Repeat("x", 40) + "…"}, nil, "", 0, 2, false, false},
+		{"twelve findings name ten and count the rest", twelve.String(), "", nil, nil, wantTen, []string{"res-11", "res-12"}, "", 0, 2, false, false},
+		{"a refused escalation is logged", one, "", nil, errors.New("refused"), []string{"alpha/r1"}, nil, "", 0, 2, false, false},
+		{"another kind raises nothing", `{"Findings":[{"Kind":"state_missing","Severity":"normal","Project":"alpha","Resource":"r1"}]}`, "", nil, nil, nil, nil, "", 0, 2, false, false},
+		{"a failing source logs its cause and raises the check key", one, "", errors.New("reading town settings"), nil, nil, nil, "reading town settings", 2, 0, false, false},
+		{"an unreadable report logs its cause and raises the check key", `{"Findings":[`, "", nil, nil, nil, nil, "report is not valid JSON", 2, 0, false, false},
+		{"a refused check escalation is logged", one, "", errors.New("reading town settings"), errors.New("refused"), nil, nil, "reading town settings", 2, 0, false, true},
+		{"a later good read clears the check key", one, `{"Findings":[]}`, errors.New("reading town settings"), nil, nil, nil, "reading town settings", 1, 1, false, false},
+		{"a refused clear is logged", `{"Findings":[]}`, "", nil, errors.New("refused"), nil, nil, "", 0, 2, true, false},
+		{"an unconfigured source raises and clears nothing", one, "", cloudledger.ErrNotConfigured, nil, nil, nil, "", 0, 0, false, false},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			reportPath := filepath.Join(dir, cloudReportFile)
+			if err := os.WriteFile(reportPath, []byte(tt.report), 0o600); err != nil {
+				t.Fatalf("writing the report: %v", err)
+			}
+			d, logs, f := cloudCheckReleasebotDaemon(t)
+			f.source, f.sourceErr, f.deliverErr = cloudledger.NewFileSource(dir, ""), tt.sourceErr, tt.deliverErr
+			var raised, checks []string
+			for tick := 0; tick < 2; tick++ {
+				if tick == 1 && tt.goodReport != "" {
+					if err := os.WriteFile(reportPath, []byte(tt.goodReport), 0o600); err != nil {
+						t.Fatalf("writing the second report: %v", err)
+					}
+					f.sourceErr = nil
+				}
+				d.runCloudCheckPatrol()
+				f.now = f.now.Add(10 * time.Minute)
+			}
+			for i, k := range f.escalationKeys {
+				switch k {
+				case cloudCheckRunnerStoppedAlertKey:
+					raised = append(raised, f.escalations[i])
+				case cloudCheckRunnerStoppedCheckKey:
+					checks = append(checks, f.escalations[i])
+				}
+			}
+			if tt.wantCause != "" && !strings.Contains(logs.String(), tt.wantCause) {
+				t.Errorf("log = %q, want the cause %q", logs.String(), tt.wantCause)
+			}
+			if len(checks) != tt.checkEscalate {
+				t.Errorf("check escalations = %q, want %d", checks, tt.checkEscalate)
+			}
+			if tt.checkEscalate > 0 && (!strings.Contains(checks[0], "cloud report unreadable: ") || !strings.Contains(checks[0], tt.wantCause)) {
+				t.Errorf("check escalation = %q, want the unreadable summary naming %q", checks[0], tt.wantCause)
+			}
+			clears := 0
+			for _, k := range f.clears {
+				if k == cloudCheckRunnerStoppedCheckKey {
+					clears++
+				}
+			}
+			if clears != tt.checkClears {
+				t.Errorf("cleared the check key %d times, want %d; clears = %q", clears, tt.checkClears, f.clears)
+			}
+			if tt.wantClearLog && !strings.Contains(logs.String(), "clearing "+cloudCheckRunnerStoppedCheckKey) {
+				t.Errorf("log = %q, want the refused clear named", logs.String())
+			}
+			if tt.wantCheckLog && !strings.Contains(logs.String(), "escalating "+cloudCheckRunnerStoppedCheckKey) {
+				t.Errorf("log = %q, want the refused check escalation named", logs.String())
+			}
+			if tt.want == nil {
+				if len(raised) != 0 {
+					t.Errorf("two ticks raised %q, want no runner escalation", raised)
+				}
+				return
+			}
+			if len(raised) != 2 {
+				t.Fatalf("two ticks raised %q under the key, want once per tick", raised)
+			}
+			joined := strings.Join(raised, "\n")
+			for _, w := range tt.want {
+				if !strings.Contains(joined, w) {
+					t.Errorf("escalations = %q, want each to name %q", raised, w)
+				}
+			}
+			for _, u := range tt.unwanted {
+				if strings.Contains(joined, u) {
+					t.Errorf("escalations = %q, want no %q", raised, u)
+				}
+			}
+			if tt.deliverErr != nil && !strings.Contains(logs.String(), "escalating "+cloudCheckRunnerStoppedAlertKey) {
+				t.Errorf("log = %q, want the failed delivery named", logs.String())
+			}
+		})
+	}
+}
