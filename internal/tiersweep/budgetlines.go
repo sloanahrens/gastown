@@ -42,21 +42,42 @@ var budgetLines = []struct {
 	{regexp.MustCompile(`^TIER: (\S+) took (\S+) of wall time`), "wall", false},
 }
 
-// ParseBudgetOvers reads the over-budget lines of a budget run's log. A line
-// whose duration does not parse is skipped: the signature has no error return.
-func ParseBudgetOvers(log string) []BudgetOver {
-	var out []BudgetOver
+// isAlarmLine reports whether line starts with one of the alarm prefixes the
+// budget tool prints: a CPU overrun, a reported-only CPU overrun or a TIER
+// line. Indented lines under an "over budget (tracked" header do not start
+// with any of them.
+func isAlarmLine(line string) bool {
+	return strings.HasPrefix(line, "BUDGET:") ||
+		strings.HasPrefix(line, "BUDGET (reported only") ||
+		strings.HasPrefix(line, "TIER:")
+}
+
+// ParseBudgetOvers reads the over-budget lines of a budget run's log. Every
+// alarm line that does not become a BudgetOver — a duration time.ParseDuration
+// refuses, a fail-closed TIER line, or any other shape — is returned whole in
+// unread, in log order, so an unread overrun never looks like a clean run.
+func ParseBudgetOvers(log string) (overs []BudgetOver, unread []string) {
 	for _, line := range strings.Split(log, "\n") {
+		if !isAlarmLine(line) {
+			continue
+		}
+		parsed := false
 		for _, p := range budgetLines {
 			m := p.re.FindStringSubmatch(line)
 			if m == nil {
 				continue
 			}
-			if d, err := time.ParseDuration(m[2]); err == nil {
-				out = append(out, BudgetOver{Package: m[1], Kind: p.kind, Firm: p.firm, Seconds: d.Seconds()})
+			d, err := time.ParseDuration(m[2])
+			if err != nil {
+				break
 			}
+			overs = append(overs, BudgetOver{Package: m[1], Kind: p.kind, Firm: p.firm, Seconds: d.Seconds()})
+			parsed = true
 			break
 		}
+		if !parsed {
+			unread = append(unread, line)
+		}
 	}
-	return out
+	return overs, unread
 }
