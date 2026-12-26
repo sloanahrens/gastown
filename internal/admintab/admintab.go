@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/jonboulle/clockwork"
 )
 
 // Kind is what a screen asks of the operator, or Running when it asks none.
@@ -119,12 +121,38 @@ func endsWithAny(s, set string) bool {
 
 func isDigit(b byte) bool { return b >= '0' && b <= '9' }
 
+const alertInterval, maxAlerts = 60 * time.Second, 5
+
 // Watch writes WATCHING <kind> to out at start, then one line on each tick
 // where Classify reports a state change; it returns when ctx ends or ticks
-// closes.
-func Watch(ctx context.Context, readScreen func() string, out io.Writer, ticks <-chan time.Time) {
+// closes. While the screen needs the operator it rings alert on prompt appearance
+// and every alertInterval, up to maxAlerts times per prompt, printing ALERT FAILED on failure.
+func Watch(ctx context.Context, readScreen func() string, out io.Writer, ticks <-chan time.Time, alert func() error, clk clockwork.Clock) {
 	prev := Classify(readScreen())
 	fmt.Fprintf(out, "WATCHING %s\n", prev.Kind)
+	rings := 0
+	var timer clockwork.Timer
+	var timerC <-chan time.Time
+	stopTimer := func() {
+		if timer != nil {
+			timer.Stop()
+			timer, timerC = nil, nil
+		}
+	}
+	defer stopTimer()
+	ring := func() {
+		rings++
+		if rings < maxAlerts {
+			timer = clk.NewTimer(alertInterval)
+			timerC = timer.Chan()
+		}
+		if err := alert(); err != nil {
+			fmt.Fprintln(out, "ALERT FAILED")
+		}
+	}
+	if needsOperator(prev.Kind) {
+		ring()
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -133,6 +161,10 @@ func Watch(ctx context.Context, readScreen func() string, out io.Writer, ticks <
 			if !ok {
 				return
 			}
+		case <-timerC:
+			timer, timerC = nil, nil
+			ring()
+			continue
 		}
 		cur := Classify(readScreen())
 		changed := cur.Kind != prev.Kind || (cur.Exit == nil) != (prev.Exit == nil) ||
@@ -140,10 +172,19 @@ func Watch(ctx context.Context, readScreen func() string, out io.Writer, ticks <
 		if !changed {
 			continue
 		}
-		prev = cur
 		fmt.Fprintln(out, changeLine(cur))
+		if !needsOperator(cur.Kind) || cur.Kind != prev.Kind {
+			stopTimer()
+			rings = 0
+			if needsOperator(cur.Kind) {
+				ring()
+			}
+		}
+		prev = cur
 	}
 }
+
+func needsOperator(k Kind) bool { return k == NeedsPassword || k == NeedsYes }
 
 func changeLine(st State) string {
 	switch st.Kind {
