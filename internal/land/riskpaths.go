@@ -17,7 +17,7 @@ import (
 const RiskPathsFile = "internal/land/riskpaths.txt"
 
 // reviewDeepLabel is the label the deep review puts on every bead it files for
-// a finding (the deep-review-run formula's `-l review-deep`).
+// a finding.
 const reviewDeepLabel = "review-deep"
 
 // reviewGeneratedLabels are the labels that make a bead review machinery's own
