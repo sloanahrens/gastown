@@ -3,7 +3,9 @@ package daemon
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -60,6 +62,57 @@ func TestWaitForTracker(t *testing.T) {
 			}
 			if tc.wantErr == errRefused && !strings.Contains(err.Error(), bound.String()) {
 				t.Errorf("error %q does not name the bound %s", err, bound)
+			}
+		})
+	}
+}
+
+// TestTrackerReadyFromEnv drives the production readiness probe through its
+// injected transport, in process: no row opens a socket.
+func TestTrackerReadyFromEnv(t *testing.T) {
+	t.Parallel()
+	const token = "trk_secret-token"
+	readyEnv := map[string]string{"TRACKER_URL": "http://127.0.0.1:7433", "TRACKER_TOKEN": token}
+	tests := []struct {
+		name     string
+		env      map[string]string
+		status   int
+		body     string
+		wantErr  bool
+		wantReqs int
+	}{
+		{name: "ready", env: readyEnv, status: http.StatusOK, body: `{"status":"ready"}`, wantReqs: 1},
+		{name: "not ready status", env: readyEnv, status: http.StatusOK, body: `{"status":"starting"}`, wantErr: true, wantReqs: 1},
+		{name: "503", env: readyEnv, status: http.StatusServiceUnavailable, body: `{"kind":"unavailable","message":"database does not accept writes for ` + token + `"}`, wantErr: true, wantReqs: 1},
+		{name: "no token", env: map[string]string{"TRACKER_URL": "http://127.0.0.1:7433"}, wantErr: true, wantReqs: 0},
+		{name: "userinfo", env: map[string]string{"TRACKER_URL": "https://alice:hunter2@tracker.example", "TRACKER_TOKEN": token}, wantErr: true, wantReqs: 0},
+		{name: "malformed URL", env: map[string]string{"TRACKER_URL": "https://alice:hunter2%zz@tracker.example", "TRACKER_TOKEN": token}, wantErr: true, wantReqs: 0},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var reqs atomic.Int32
+			hc := &http.Client{Transport: handlerTransport{h: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				reqs.Add(1)
+				if r.URL.Path != "/readyz" {
+					t.Errorf("path = %q, want /readyz", r.URL.Path)
+				}
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			})}}
+			err := trackerReadyFromEnv(func(k string) string { return tc.env[k] }, hc)(t.Context())
+			if tc.wantErr != (err != nil) {
+				t.Fatalf("probe error = %v, want error=%v", err, tc.wantErr)
+			}
+			if got := reqs.Load(); got != int32(tc.wantReqs) {
+				t.Errorf("requests = %d, want %d", got, tc.wantReqs)
+			}
+			if err != nil {
+				for _, secret := range []string{token, "alice", "hunter2"} {
+					if strings.Contains(err.Error(), secret) {
+						t.Errorf("probe error carries %q", secret)
+					}
+				}
 			}
 		})
 	}
