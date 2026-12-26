@@ -71,9 +71,13 @@ const (
 	// about 8 KiB of JSON at the worst. 4 MiB is 500 such entries, and a page past
 	// it is an error rather than a truncated body handed to the decoder.
 	callsResponseLimit = 4 << 20
-	// newestCallsResponseLimit bounds the gateway's newest-calls answer read,
-	// which may hold up to maxNewestCallsLimit entries: 16 MiB, never truncated.
-	newestCallsResponseLimit = 16 << 20
+	// maxCallEntryBytes is the per-entry JSON size the calls bounds price: the
+	// log writer's worst entry, about 8 KiB.
+	maxCallEntryBytes = 8 << 10
+	// newestCallsResponseLimit bounds the gateway's newest-calls answer read:
+	// maxNewestCallsLimit entries of maxCallEntryBytes each, about 39 MiB, and
+	// an answer over it is refused, never truncated.
+	newestCallsResponseLimit = maxNewestCallsLimit * maxCallEntryBytes
 	// tokenFileLimit bounds the token file read. A gateway token is one short
 	// line; a file past this is not one, and reading it whole would spool a
 	// mistaken path into memory.
@@ -974,16 +978,17 @@ func (e callsReadRefusal) Unwrap() error { return ErrGatewayRefused }
 // answer, and an answer with no calls field are errors. A calls read observes
 // nothing: it says nothing about the workspace hash.
 func (g GatewayPusher) Calls(ctx context.Context, since time.Time, limit int) (CallsPage, error) {
-	return g.calls(ctx, since, limit, false)
+	return g.calls(ctx, since, limit, false, callsResponseLimit)
 }
 
-// NewestCalls reads the call log's newest entries after since with newest=true,
-// refusing a 200 answer not marked "newest": true (an older gateway's oldest calls).
+// NewestCalls reads the call log's newest entries after since with newest=true
+// up to newestCallsResponseLimit, refusing a 200 answer not marked "newest": true
+// (an older gateway ignores the parameter and would answer the oldest calls).
 func (g GatewayPusher) NewestCalls(ctx context.Context, since time.Time, limit int) (CallsPage, error) {
-	return g.calls(ctx, since, limit, true)
+	return g.calls(ctx, since, limit, true, newestCallsResponseLimit)
 }
 
-func (g GatewayPusher) calls(ctx context.Context, since time.Time, limit int, newest bool) (CallsPage, error) {
+func (g GatewayPusher) calls(ctx context.Context, since time.Time, limit int, newest bool, bound int) (CallsPage, error) {
 	endpoint, err := g.endpoint(callsPath, purposeRead)
 	if err != nil {
 		return CallsPage{}, err
@@ -1014,10 +1019,6 @@ func (g GatewayPusher) calls(ctx context.Context, since time.Time, limit int, ne
 	defer func() { _ = resp.Body.Close() }()
 	// The extra byte is how an answer at the limit is told from one past it: a
 	// truncated page must not reach the decoder as a short list.
-	bound := callsResponseLimit
-	if newest {
-		bound = newestCallsResponseLimit
-	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, int64(bound)+1))
 	if err != nil {
 		return CallsPage{}, fmt.Errorf("bdgateway: reading the gateway's calls answer: %w", err)
