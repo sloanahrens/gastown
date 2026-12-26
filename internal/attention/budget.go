@@ -9,24 +9,60 @@ import (
 	"github.com/steveyegge/gastown/internal/tiersweep"
 )
 
-// tierBudgetListMax caps the confirmed packages the summary lists.
+// tierBudgetListMax caps the packages each summary list names.
 const tierBudgetListMax = 10
 
-// TierBudgetItem returns an item for a budget run with confirmed overruns or an unreadable log, listing confirmed packages then the unreadable cause and saying nothing was judged only when Over is empty, and none otherwise (hq-jk295).
+// TierBudgetItem returns an item for a budget run with any overrun or an
+// unreadable log. It lists confirmed non-wall overruns, wall overruns whose
+// package has no confirmed CPU overrun, and every unconfirmed non-wall overrun.
+// It returns false only when Over is empty and the log was readable (hq-jk295).
 func TierBudgetItem(r tiersweep.BudgetRecord) (Item, bool) {
-	var listed []string
-	total := 0
+	confirmedCPU := map[string]bool{}
 	for _, o := range r.Over {
-		if !o.Confirmed {
-			continue
-		}
-		total++
-		if len(listed) < tierBudgetListMax {
-			listed = append(listed, fmt.Sprintf("%s (%s %ss)", o.Package, o.Kind, strconv.FormatFloat(o.Seconds, 'f', -1, 64)))
+		if o.Kind == "cpu" && o.Confirmed {
+			confirmedCPU[o.Package] = true
 		}
 	}
-	if total == 0 && r.Unreadable == "" {
+	var listed, wallListed, onceListed []string
+	total, wallTotal, onceTotal := 0, 0, 0
+	for _, o := range r.Over {
+		secs := strconv.FormatFloat(o.Seconds, 'f', -1, 64)
+		switch {
+		case o.Kind == "wall" && confirmedCPU[o.Package]:
+			continue
+		case o.Kind == "wall":
+			wallTotal++
+			if len(wallListed) < tierBudgetListMax {
+				wallListed = append(wallListed, fmt.Sprintf("wall only, no bead: %s %ss", o.Package, secs))
+			}
+		case o.Kind != "wall" && !o.Confirmed:
+			onceTotal++
+			if len(onceListed) < tierBudgetListMax {
+				label := fmt.Sprintf("%s over once, not confirmed: %s %ss", o.Kind, o.Package, secs)
+				switch o.Kind {
+				case "cpu":
+					label = fmt.Sprintf("CPU over once, not confirmed: %s %ss", o.Package, secs)
+				case "unmeasured":
+					label = fmt.Sprintf("unmeasured once, not confirmed: %s", o.Package)
+				}
+				onceListed = append(onceListed, label)
+			}
+		case o.Confirmed:
+			total++
+			if len(listed) < tierBudgetListMax {
+				listed = append(listed, fmt.Sprintf("%s (%s %ss)", o.Package, o.Kind, secs))
+			}
+		}
+	}
+	if total == 0 && wallTotal == 0 && onceTotal == 0 && r.Unreadable == "" {
 		return Item{}, false
+	}
+	joined := func(n int, entries []string) string {
+		s := strings.Join(entries, ", ")
+		if more := n - len(entries); more > 0 {
+			s += fmt.Sprintf(", and %d more", more)
+		}
+		return s
 	}
 	var parts []string
 	if total > 0 {
@@ -34,11 +70,13 @@ func TierBudgetItem(r tiersweep.BudgetRecord) (Item, bool) {
 		if total == 1 {
 			noun = "package"
 		}
-		over := fmt.Sprintf("%d %s over: %s", total, noun, strings.Join(listed, ", "))
-		if more := total - len(listed); more > 0 {
-			over += fmt.Sprintf(", and %d more", more)
-		}
-		parts = append(parts, over)
+		parts = append(parts, fmt.Sprintf("%d %s over: %s", total, noun, joined(total, listed)))
+	}
+	if wallTotal > 0 {
+		parts = append(parts, joined(wallTotal, wallListed))
+	}
+	if onceTotal > 0 {
+		parts = append(parts, joined(onceTotal, onceListed))
 	}
 	if r.Unreadable != "" {
 		if len(r.Over) == 0 {

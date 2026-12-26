@@ -39,7 +39,7 @@ func TestTierBudgetFiles(t *testing.T) {
 		{ID: "gt-other", Title: b, Status: "open", Labels: []string{"other"}},
 	}
 	d.FileTierBudgetBeads(bd, tiersweep.BudgetRecord{SHA: "abc1234", Over: []tiersweep.BudgetOver{
-		{Package: "internal/a", Kind: "cpu", Seconds: 20, Confirmed: true}, {Package: "internal/a", Kind: "wall", Seconds: 40, Confirmed: true}, {Package: "internal/b", Kind: "wall", Seconds: 13.9, Confirmed: true},
+		{Package: "internal/a", Kind: "cpu", Seconds: 20, Confirmed: true}, {Package: "internal/a", Kind: "wall", Seconds: 40, Confirmed: true}, {Package: "internal/b", Kind: "unmeasured", Seconds: 13.9, Confirmed: true},
 	}})
 	if len(bd.created) != 2 || bd.created[0].Title != a || bd.created[1].Title != b {
 		t.Fatalf("created = %+v, want %q then %q, one bead per package", bd.created, a, b)
@@ -61,8 +61,29 @@ func TestTierBudgetFiles(t *testing.T) {
 	}
 	logs.Reset()
 	badCreate := &tierBudgetFaultStore{failFirst: true}
-	d.FileTierBudgetBeads(badCreate, tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{{Package: "internal/a", Kind: "cpu", Seconds: 20, Confirmed: true}, {Package: "internal/b", Kind: "wall", Seconds: 13.9, Confirmed: true}}})
+	d.FileTierBudgetBeads(badCreate, tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{{Package: "internal/a", Kind: "cpu", Seconds: 20, Confirmed: true}, {Package: "internal/b", Kind: "unmeasured", Seconds: 13.9, Confirmed: true}}})
 	if len(badCreate.attempts) != 2 || len(badCreate.created) != 1 || badCreate.created[0].Title != b || !strings.Contains(logs.String(), "create refused: bd: create refused") {
 		t.Fatalf("refused create: created=%+v attempts=%q log=%q; want %q filed and the cause logged", badCreate.created, badCreate.attempts, logs.String(), b)
+	}
+}
+
+func TestTierBudgetWallNoBead(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	d, _, bd, _ := newTierSweepDaemon(t, now, "gastown")
+	tierSweepWriteTemplate(t, d)
+	d.FileTierBudgetBeads(bd, tiersweep.BudgetRecord{SHA: "abc1234", Over: []tiersweep.BudgetOver{
+		{Package: "internal/w", Kind: "wall", Seconds: 44.5, Confirmed: true},
+		{Package: "internal/c", Kind: "cpu", Seconds: 21, Confirmed: true},
+	}})
+	if len(bd.created) != 1 || bd.created[0].Title != "tier budget: internal/c over its time budget" {
+		t.Fatalf("created = %+v, want one bead for internal/c only", bd.created)
+	}
+	bd.created = nil
+	d.FileTierBudgetBeads(bd, tiersweep.BudgetRecord{SHA: "abc1234", Over: []tiersweep.BudgetOver{
+		{Package: "internal/w", Kind: "wall", Seconds: 44.5, Confirmed: true},
+	}})
+	if len(bd.created) != 0 {
+		t.Fatalf("wall-only created = %+v, want none", bd.created)
 	}
 }

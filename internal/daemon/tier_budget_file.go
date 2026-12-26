@@ -11,10 +11,10 @@ import (
 // tierSweepRedLabel, which drives the red hold and the early re-run.
 const tierBudgetLabel = "tier-budget"
 
-// FileTierBudgetBeads files one bead per package with a Confirmed overrun in
-// rec order (worst first), unless a non-closed tier-budget bead already has
-// its title or a second kind names the same package. Refusals are logged: a
-// refused list files nothing, a refused create leaves the rest filed.
+// FileTierBudgetBeads files one bead per package with a Confirmed non-wall
+// overrun in rec order (worst first), unless a non-closed tier-budget bead
+// already has its title or a second kind names the same package. Refusals are
+// logged: a refused list files nothing, a refused create leaves the rest filed.
 func (d *Daemon) FileTierBudgetBeads(store tierSweepBeadStore, rec tiersweep.BudgetRecord) {
 	issues, err := store.List(beads.ListOptions{Status: "all", Label: tierBudgetLabel, Limit: 0})
 	if err != nil {
@@ -30,7 +30,7 @@ func (d *Daemon) FileTierBudgetBeads(store tierSweepBeadStore, rec tiersweep.Bud
 	tmpl := d.tierSweepTemplate()
 	for _, o := range rec.Over {
 		title, desc, acc := TierBudgetBead(o, rec.SHA, tmpl)
-		if !o.Confirmed || open[title] {
+		if o.Kind == "wall" || !o.Confirmed || open[title] {
 			continue
 		}
 		open[title] = true
