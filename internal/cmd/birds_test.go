@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -150,6 +151,61 @@ func TestBirdsDueCommandSilencesTheExitStatus(t *testing.T) {
 	}
 	if !cmd.SilenceErrors || !cmd.SilenceUsage {
 		t.Error("the silent exit would be printed as a cobra error")
+	}
+}
+
+// runBirdsDueIn runs gt birds due against a town with its settings file body
+// and no reports, so every reporter the config names is due.
+func runBirdsDueIn(t *testing.T, body string, out *bytes.Buffer) error {
+	t.Helper()
+	town := t.TempDir()
+	dir := filepath.Join(town, "settings")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("making %s: %v", dir, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(body), 0o644); err != nil {
+		t.Fatalf("writing the settings: %v", err)
+	}
+	cmd := &cobra.Command{}
+	cmd.SetOut(out)
+	return runBirdsDueCommand(cmd, nil,
+		func() (string, error) { return town, nil },
+		func() time.Time { return birdsNow })
+}
+
+func TestBirdsDuePrintsExactlyTheConfiguredReporters(t *testing.T) {
+	t.Parallel()
+	// robin and crow are not in the default list; owl, which the default names,
+	// is left out. The block differs from the default both ways.
+	var out bytes.Buffer
+	err := runBirdsDueIn(t, `{"type":"town-settings","version":1,"daemon":{"type":"daemon-patrol-config","version":1,"patrols":{"bird_reports":{"reporters":["robin","crow","dunlin"]}}}}`, &out)
+	if code, ok := IsSilentExit(err); !ok || code != 1 {
+		t.Fatalf("gt birds due = %v, want a silent exit 1: every configured reporter is due", err)
+	}
+	var due []string
+	for _, line := range strings.Split(out.String(), "\n") {
+		if name, ok := strings.CutSuffix(line, ": missing (no daily.json)"); ok {
+			due = append(due, name)
+		}
+	}
+	slices.Sort(due)
+	if want := []string{"crow", "dunlin", "robin"}; !slices.Equal(due, want) {
+		t.Errorf("due reporters = %q, want the configured %q:\n%s", due, want, out.String())
+	}
+}
+
+func TestBirdsDueRefusesAConfigItCannotRead(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	err := runBirdsDueIn(t, `{"type":"town-settings","version":1,"daemon":{`, &out)
+	if err == nil {
+		t.Fatal("gt birds due ran on an unreadable config; want its read error")
+	}
+	if _, silent := IsSilentExit(err); silent {
+		t.Errorf("an unreadable config exited silently as %v, not as an error", err)
+	}
+	if out.Len() != 0 {
+		t.Errorf("an unreadable config printed a list:\n%s", out.String())
 	}
 }
 
