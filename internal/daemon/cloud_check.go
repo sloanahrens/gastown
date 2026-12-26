@@ -524,10 +524,10 @@ const (
 // cloudCheckRunnerStopped raises cloud_check:runner_stopped while the patrol's
 // report holds a runner_restart_stopped finding, naming at most
 // cloudCheckRunnerStoppedMax findings' project and resource through
-// findingKind and counting any beyond them. A source or report that cannot be
-// read raises nothing under that key: it logs its cause and raises
-// cloud_check:runner_stopped_check, which a successful read clears; an
-// unconfigured source says nothing.
+// findingKind and counting any beyond them. A read report that holds none
+// clears it. A source or report that cannot be read leaves it as it is: it
+// logs its cause and raises cloud_check:runner_stopped_check, which a
+// successful read clears; an unconfigured source says nothing.
 func (d *Daemon) cloudCheckRunnerStopped(s cloudCheckSeams) {
 	source, err := s.source()
 	if err != nil {
@@ -550,6 +550,9 @@ func (d *Daemon) cloudCheckRunnerStopped(s cloudCheckSeams) {
 		}
 	}
 	if len(named) == 0 {
+		if clearErr := s.clear(cloudCheckRunnerStoppedAlertKey); clearErr != nil {
+			d.logger.Printf("cloud_check: clearing %s: %v", cloudCheckRunnerStoppedAlertKey, clearErr)
+		}
 		return
 	}
 	shown := len(named)

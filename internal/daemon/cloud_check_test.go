@@ -1367,3 +1367,51 @@ func TestCloudCheckRunnerStopped(t *testing.T) {
 		})
 	}
 }
+
+// TestCloudCheckRunnerStoppedClearsWhenReportHoldsNoKind: a read report with no
+// runner_restart_stopped finding clears cloud_check:runner_stopped; a source or
+// report that cannot be read, or an unconfigured source, leaves it open.
+func TestCloudCheckRunnerStoppedClearsWhenReportHoldsNoKind(t *testing.T) {
+	t.Parallel()
+	const one = `{"Findings":[{"Kind":"runner_restart_stopped","Severity":"normal","Project":"alpha","Resource":"r1"}]}`
+	cases := []struct {
+		name       string
+		report     string
+		sourceErr  error
+		deliverErr error
+		wantClears int
+		wantLog    bool
+	}{
+		{"a report without the kind clears the key", `{"Findings":[]}`, nil, nil, 1, false},
+		{"a report with another kind clears the key", `{"Findings":[{"Kind":"state_missing","Severity":"normal","Project":"alpha","Resource":"r1"}]}`, nil, nil, 1, false},
+		{"a report with the kind does not clear the key", one, nil, nil, 0, false},
+		{"a failing source does not clear the key", one, errors.New("reading town settings"), nil, 0, false},
+		{"an unreadable report does not clear the key", `{"Findings":[`, nil, nil, 0, false},
+		{"an unconfigured source does not clear the key", one, cloudledger.ErrNotConfigured, nil, 0, false},
+		{"a refused clear is logged", `{"Findings":[]}`, nil, errors.New("refused"), 1, true},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, cloudReportFile), []byte(tt.report), 0o600); err != nil {
+				t.Fatalf("writing the report: %v", err)
+			}
+			d, logs, f := cloudCheckReleasebotDaemon(t)
+			f.source, f.sourceErr, f.deliverErr = cloudledger.NewFileSource(dir, ""), tt.sourceErr, tt.deliverErr
+			d.runCloudCheckPatrol()
+			clears := 0
+			for _, k := range f.clears {
+				if k == cloudCheckRunnerStoppedAlertKey {
+					clears++
+				}
+			}
+			if clears != tt.wantClears {
+				t.Errorf("cleared %s %d times, want %d; clears = %q", cloudCheckRunnerStoppedAlertKey, clears, tt.wantClears, f.clears)
+			}
+			if tt.wantLog && !strings.Contains(logs.String(), "clearing "+cloudCheckRunnerStoppedAlertKey+": ") {
+				t.Errorf("log = %q, want the refused clear named", logs.String())
+			}
+		})
+	}
+}
