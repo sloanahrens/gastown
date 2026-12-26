@@ -40,6 +40,9 @@ func writeRunnerResult(t *testing.T, spec sweeprunner.Spec, now time.Time, budge
 	}
 	if budget {
 		tiers = []sweeprunner.Tier{{Tier: tiersweep.TierBudget, Summary: "tier-sweep: budget RED passed=0 failed=1 skipped=0 (logs /out/logs) in 1s"}}
+		// The budget check writes its own log beside the result; a RED with no
+		// overrun line in it reads as the non-zero exit.
+		writeBudgetLog(t, spec, "tier-sweep: budget RED passed=0 failed=1 skipped=0\n")
 	}
 	r := sweeprunner.Result{Rig: spec.Rig, SHA: spec.SHA, Started: now, Finished: now,
 		Runner: sweeprunner.Runner{Backend: "docker", Image: spec.Image, CPUs: spec.CPUs}, Tiers: tiers}
