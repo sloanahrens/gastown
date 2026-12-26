@@ -8,25 +8,15 @@ import (
 	"testing"
 )
 
-func TestNames(t *testing.T) {
-	t.Parallel()
-	want := []string{
-		"daemon-log", "gate-log", "verdict", "landings", "reviews",
-		"plugin-log", "gate-runs", "snapshots", "resources", "routes",
-	}
-	if got := Names(); !reflect.DeepEqual(got, want) {
-		t.Fatalf("Names() = %v, want %v", got, want)
-	}
+// listedCase is one listed name, its arguments and the path it resolves to.
+type listedCase struct {
+	name string
+	args []string
+	rel  string
 }
 
-func TestPathListed(t *testing.T) {
-	t.Parallel()
-	town := t.TempDir()
-	tests := []struct {
-		name string
-		args []string
-		rel  string
-	}{
+func listedCases() []listedCase {
+	return []listedCase{
 		{"daemon-log", nil, "daemon/daemon.log"},
 		{"gate-log", []string{"gastown", "gt-abc"}, ".runtime/gate-logs/gastown/gt-abc.log"},
 		{"verdict", []string{"gastown", "gt-abc", "0123abcd"}, ".runtime/landings/verdicts/gastown/gt-abc/0123abcd.json"},
@@ -38,10 +28,23 @@ func TestPathListed(t *testing.T) {
 		{"resources", []string{"2026-12-26"}, ".runtime/metrics/resources/2026-12-26.jsonl"},
 		{"routes", nil, ".beads/routes.jsonl"},
 	}
-	if len(tests) != len(Names()) {
-		t.Fatalf("table has %d rows, Names() has %d", len(tests), len(Names()))
+}
+
+func TestNames(t *testing.T) {
+	t.Parallel()
+	var want []string
+	for _, c := range listedCases() {
+		want = append(want, c.name)
 	}
-	for _, tt := range tests {
+	if got := Names(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("Names() = %v, want %v", got, want)
+	}
+}
+
+func TestPathListed(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	for _, tt := range listedCases() {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			want := filepath.Join(town, filepath.FromSlash(tt.rel))
@@ -66,12 +69,13 @@ func TestPathRefusals(t *testing.T) {
 		setup   func(t *testing.T, town string)
 		wantErr string
 	}{
-		{"unknown name", "unknown", nil, nil, `unknown name "unknown"; known names: daemon-log, gate-log, verdict, landings, reviews, plugin-log, gate-runs, snapshots, resources, routes`},
+		{"unknown name", "unknown", nil, nil, `unknown name "unknown"; known names: ` + strings.Join(Names(), ", ")},
 		{"too few args", "gate-log", []string{"gastown"}, nil, "takes 2 args, got 1"},
 		{"too many args", "daemon-log", []string{"extra"}, nil, "takes 0 args, got 1"},
 		{"empty arg", "gate-log", []string{"", "gt-abc"}, nil, "arg is empty"},
 		{"leading dot", "gate-log", []string{".hidden", "gt-abc"}, nil, "starts with '.'"},
 		{"slash in arg", "gate-log", []string{"ri/g", "gt-abc"}, nil, "byte outside A-Za-z0-9._-"},
+		{"overlong arg", "landings", []string{strings.Repeat("a", 256)}, func(t *testing.T, town string) { writeFile(t, filepath.Join(town, ".runtime", "landings", "a.jsonl")) }, "file name too long"},
 		{"final symlink", "daemon-log", nil, func(t *testing.T, town string) {
 			target := filepath.Join(t.TempDir(), "elsewhere.log")
 			writeFile(t, target)

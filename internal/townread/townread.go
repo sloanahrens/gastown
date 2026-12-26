@@ -44,11 +44,8 @@ func Names() []string {
 	return names
 }
 
-// Path returns the path under town of the file named by name and args.
-// It refuses an unknown name, a wrong argument count, an argument that is
-// empty, starts with a dot or holds a byte outside A-Za-z0-9._-; a symlink
-// or symlinked directory below town; a target that is not a regular file;
-// and a missing target.
+// Path returns the path under town of the one file that name and args list,
+// or an error naming what was refused.
 func Path(town, name string, args []string) (string, error) {
 	e := find(name)
 	if e == nil {
@@ -102,7 +99,8 @@ func checkArg(a string) error {
 }
 
 // checkTarget walks every component below town with Lstat, so a symlink at
-// any level is refused rather than followed.
+// any level is refused rather than followed. It is a snapshot: Path returns
+// before anything opens the file, so a swap after that is not seen here.
 func checkTarget(town, rel string) error {
 	parts := strings.Split(rel, "/")
 	cur := town
