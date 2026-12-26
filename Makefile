@@ -608,9 +608,10 @@ gate-test:
 	@# are not comparable with earlier landings.
 	@# The budget runner's CPU-measuring exec wrapper bypassed the cache and
 	@# reran every test on every landing; per-package CPU and wall budgets are
-	@# judged by make tier-check, not the landing path. The tier sweep
-	@# (cmd/tier-sweep) runs only the shell, integration and race tiers, and no
-	@# scheduled job runs make tier-check.
+	@# judged by make tier-check, not the landing path. The hourly tier sweep
+	@# (cmd/tier-sweep) runs only the shell, integration and race tiers; the
+	@# daemon runs the same check once a day in a sweep Job, and its verdict
+	@# holds no landing or roll.
 	@# -timeout 20m is the per-package hang detector (gt-ik4a1.1).
 	@echo "gate: unit tier (every package)" >&2
 	@# The suite runs in the background so the trap fires at once on INT or
@@ -687,7 +688,8 @@ exec-tax-preflight:
 # tier-check is the unit tier with the wall check failing. It is the drift
 # guard that the gate is not: it reruns every package, so it belongs
 # after a landing or in a daily job, where a loaded host costs a retry and not
-# a refused landing.
+# a refused landing. The daemon runs the same check once a day in a sweep Job,
+# and its verdict holds no landing or roll.
 tier-check:
 	@echo "tier-check: unit tier, failing any package over the wall limit" >&2
 	@GT_TEST_DOCKER=0 go run ./internal/testpolicy/cmd/budget -fast-tier -strict-wall -- -timeout 20m ./...
