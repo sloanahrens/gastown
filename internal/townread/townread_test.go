@@ -280,6 +280,35 @@ func TestLastLinesReadError(t *testing.T) {
 	}
 }
 
+// failWriter fails every write with err.
+type failWriter struct{ err error }
+
+func (w failWriter) Write([]byte) (int, error) { return 0, w.err }
+
+func TestWriteTailOpenError(t *testing.T) {
+	t.Parallel()
+	missing := filepath.Join(t.TempDir(), "daemon", "daemon.log")
+	var got bytes.Buffer
+	err := writeTail(&got, missing, 1, nil)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("writeTail(missing) error = %v, want os.ErrNotExist", err)
+	}
+	if got.Len() != 0 {
+		t.Fatalf("writeTail(missing) wrote %q, want nothing", got.String())
+	}
+}
+
+func TestReadWriteError(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	writeContent(t, filepath.Join(town, "daemon", "daemon.log"), "one\n")
+	boom := errors.New("boom")
+	err := Read(failWriter{boom}, town, "daemon-log", nil, 1, nil)
+	if !errors.Is(err, boom) {
+		t.Fatalf("Read into a failing writer error = %v, want the writer's error", err)
+	}
+}
+
 func writeFile(t *testing.T, path string) {
 	t.Helper()
 	writeContent(t, path, "x\n")

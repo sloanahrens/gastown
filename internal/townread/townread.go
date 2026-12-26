@@ -144,12 +144,19 @@ func checkTarget(town, rel string) error {
 // Read writes the last tail lines of the file that name and args resolve to,
 // one per line, in file order. With match nil every line counts; otherwise only
 // matching lines count, and match sees each line as kept (cut to maxLine). A
-// refusal or a read error writes nothing.
+// refusal, an open error or a read error writes nothing.
 func Read(w io.Writer, town, name string, args []string, tail int, match *regexp.Regexp) error {
 	path, err := Path(town, name, args)
 	if err != nil {
 		return err
 	}
+	return writeTail(w, path, tail, match)
+}
+
+// writeTail opens path, writes its last tail matching lines to w and closes
+// it. It returns the open, tail, read or write error it meets; an open, tail
+// or read error writes nothing.
+func writeTail(w io.Writer, path string, tail int, match *regexp.Regexp) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return fmt.Errorf("townread: open %s: %w", path, err)
@@ -168,7 +175,8 @@ func Read(w io.Writer, town, name string, args []string, tail int, match *regexp
 }
 
 // lastLines returns the last tail lines of r that match, in order, without
-// their newlines. It holds at most tail lines at once. A tail outside
+// their newlines. It holds at most tail lines, each cut to maxLine bytes, so
+// its worst case is tail × 64 KiB whatever the size of r. A tail outside
 // 1 to maxTail and a read error both return no lines.
 func lastLines(r io.Reader, tail int, match *regexp.Regexp) ([]string, error) {
 	if tail < 1 || tail > maxTail {
