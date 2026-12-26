@@ -9,14 +9,30 @@ import (
 	"github.com/steveyegge/gastown/internal/tiersweep"
 )
 
-// tierBudgetListMax caps the confirmed packages the summary lists.
+// tierBudgetListMax caps the packages each summary list names.
 const tierBudgetListMax = 10
 
-// TierBudgetItem returns an item for a budget run with confirmed overruns or an unreadable log, listing confirmed packages then the unreadable cause and saying nothing was judged only when Over is empty, and none otherwise (hq-jk295).
+// TierBudgetItem returns an item for a budget run with confirmed non-wall overruns, wall overruns of packages with no CPU overrun, or an unreadable log, listing confirmed packages then wall-only overruns then the unreadable cause and saying nothing was judged only when Over is empty, and none otherwise (hq-jk295).
 func TierBudgetItem(r tiersweep.BudgetRecord) (Item, bool) {
-	var listed []string
-	total := 0
+	cpu := map[string]bool{}
 	for _, o := range r.Over {
+		if o.Kind == "cpu" {
+			cpu[o.Package] = true
+		}
+	}
+	var listed, wallListed []string
+	total, wallTotal := 0, 0
+	for _, o := range r.Over {
+		if o.Kind == "wall" {
+			if cpu[o.Package] {
+				continue
+			}
+			wallTotal++
+			if len(wallListed) < tierBudgetListMax {
+				wallListed = append(wallListed, fmt.Sprintf("wall only, no bead: %s %ss", o.Package, strconv.FormatFloat(o.Seconds, 'f', -1, 64)))
+			}
+			continue
+		}
 		if !o.Confirmed {
 			continue
 		}
@@ -25,7 +41,7 @@ func TierBudgetItem(r tiersweep.BudgetRecord) (Item, bool) {
 			listed = append(listed, fmt.Sprintf("%s (%s %ss)", o.Package, o.Kind, strconv.FormatFloat(o.Seconds, 'f', -1, 64)))
 		}
 	}
-	if total == 0 && r.Unreadable == "" {
+	if total == 0 && wallTotal == 0 && r.Unreadable == "" {
 		return Item{}, false
 	}
 	var parts []string
@@ -39,6 +55,13 @@ func TierBudgetItem(r tiersweep.BudgetRecord) (Item, bool) {
 			over += fmt.Sprintf(", and %d more", more)
 		}
 		parts = append(parts, over)
+	}
+	if wallTotal > 0 {
+		wall := strings.Join(wallListed, ", ")
+		if more := wallTotal - len(wallListed); more > 0 {
+			wall += fmt.Sprintf(", and %d more", more)
+		}
+		parts = append(parts, wall)
 	}
 	if r.Unreadable != "" {
 		if len(r.Over) == 0 {

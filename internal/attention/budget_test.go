@@ -10,9 +10,9 @@ import (
 	"github.com/steveyegge/gastown/internal/tiersweep"
 )
 
-// TestTierBudgetItem pins the item's cases: confirmed overruns in record order
-// cut after ten, unreadable runs alone and beside confirmed overruns, and no
-// item for empty or unconfirmed records (hq-jk295).
+// TestTierBudgetItem pins the item's cases: confirmed CPU and unmeasured
+// overruns in record order cut after ten, wall overruns listed apart, unreadable
+// runs, and no item for empty or unconfirmed records (hq-jk295).
 func TestTierBudgetItem(t *testing.T) {
 	t.Parallel()
 	over := func(pkg, kind string, secs float64, ok bool) tiersweep.BudgetOver {
@@ -35,8 +35,8 @@ func TestTierBudgetItem(t *testing.T) {
 	}{
 		{"empty", tiersweep.BudgetRecord{}, false, ""},
 		{"unconfirmed only", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "cpu", 11, false)}}, false, ""},
-		{"confirmed order", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "cpu", 11, true), over("internal/b", "wall", 13.5, true)}}, true,
-			"unit tier time budget: 2 packages over: internal/a (cpu 11s), internal/b (wall 13.5s)"},
+		{"confirmed cpu and wall", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "cpu", 11, true), over("internal/b", "wall", 13.5, true)}}, true,
+			"unit tier time budget: 1 package over: internal/a (cpu 11s); wall only, no bead: internal/b 13.5s"},
 		{"cut after ten", tiersweep.BudgetRecord{Over: many}, true,
 			"unit tier time budget: 12 packages over: " + strings.Join(wantParts, ", ") + ", and 2 more"},
 		{"unreadable", tiersweep.BudgetRecord{Unreadable: "budget.log: permission denied"}, true,
@@ -63,6 +63,55 @@ func TestTierBudgetItem(t *testing.T) {
 	}
 	if f, ok := Flags(RuleTierBudgetOver); !ok || f != flagsAsk || ruleOwners[RuleTierBudgetOver] != OwnerOverseer {
 		t.Errorf("Flags=%+v (%v), owner=%q, want %+v and %q", f, ok, ruleOwners[RuleTierBudgetOver], flagsAsk, OwnerOverseer)
+	}
+}
+
+// TestTierBudgetWallItem pins the wall-only list: every wall overrun of a
+// package with no CPU overrun in the record is listed whether confirmed or not,
+// a package with a CPU overrun is not listed as wall only, and each list is cut
+// after ten.
+func TestTierBudgetWallItem(t *testing.T) {
+	t.Parallel()
+	over := func(pkg, kind string, secs float64, ok bool) tiersweep.BudgetOver {
+		return tiersweep.BudgetOver{Package: pkg, Kind: kind, Seconds: secs, Confirmed: ok}
+	}
+	var cpu, wall []tiersweep.BudgetOver
+	var wantCPU, wantWall []string
+	for i := 1; i <= 11; i++ {
+		pc, pw := fmt.Sprintf("internal/c%02d", i), fmt.Sprintf("internal/w%02d", i)
+		cpu = append(cpu, over(pc, "cpu", float64(i), true))
+		wall = append(wall, over(pw, "wall", float64(i), i%2 == 0))
+		if i <= tierBudgetListMax {
+			wantCPU = append(wantCPU, fmt.Sprintf("%s (cpu %ds)", pc, i))
+			wantWall = append(wantWall, fmt.Sprintf("wall only, no bead: %s %ds", pw, i))
+		}
+	}
+	cases := []struct {
+		name    string
+		rec     tiersweep.BudgetRecord
+		ok      bool
+		summary string
+	}{
+		{"unconfirmed wall alone", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/w", "wall", 13.5, false)}}, true,
+			"unit tier time budget: wall only, no bead: internal/w 13.5s"},
+		{"confirmed wall alone", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/w", "wall", 13.5, true)}}, true,
+			"unit tier time budget: wall only, no bead: internal/w 13.5s"},
+		{"cpu and wall of one package", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "cpu", 11, true), over("internal/a", "wall", 13.5, true)}}, true,
+			"unit tier time budget: 1 package over: internal/a (cpu 11s)"},
+		{"each list cut after ten", tiersweep.BudgetRecord{Over: append(cpu, wall...)}, true,
+			"unit tier time budget: 11 packages over: " + strings.Join(wantCPU, ", ") + ", and 1 more; " + strings.Join(wantWall, ", ") + ", and 1 more"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			item, ok := TierBudgetItem(tc.rec)
+			if ok != tc.ok || item.Summary != tc.summary {
+				t.Fatalf("TierBudgetItem ok=%v summary=%q, want ok=%v summary=%q", ok, item.Summary, tc.ok, tc.summary)
+			}
+			if tc.ok && (item.Key != "tier-budget:over" || item.Kind != KindTierBudgetOver || item.Severity != SeverityLow) {
+				t.Errorf("item = %+v, want key tier-budget:over, kind %q, severity %q", item, KindTierBudgetOver, SeverityLow)
+			}
+		})
 	}
 }
 
