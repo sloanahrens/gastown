@@ -34,9 +34,8 @@ the runner starts it here with `GT_TOWN_ROOT` set, which is where that command
 resolves the town from. Everything the hour does is Go:
 `internal/cmd/metrics_run.go` (the hour), `internal/metrics/townlock.go` (the
 lock), and the steps in `internal/cmd/metrics_snapshot.go`,
-`internal/metrics/receipts.go`, `internal/cmd/jev_dataset.go` (the dataset
-refresh) and `internal/cmd/metrics_analysis.go`. `gt metrics run` does three
-things and nothing more:
+`internal/metrics/receipts.go` and `internal/cmd/metrics_analysis.go`.
+`gt metrics run` does three things and nothing more:
 
 1. Takes the single-flight lock `<town>/.runtime/town-metrics.lock` with a
    non-blocking `flock(2)`. The file holds the pid of the run that owns it. The

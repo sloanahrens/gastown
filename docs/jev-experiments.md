@@ -48,16 +48,6 @@ Transcripts and log tails can hold a path, an id or a secret that a scrub would 
 2. S3 sends a deterministic 2% sample of a caller's requests twice, unscrubbed and scrubbed, and logs both answer sets (answers and rule counts only). S4 reports, per question, how often the answer changes, against the repeat noise from I2.
 3. A caller is switched to scrubbed input when S4 says `free` for it (at least 30 pairs, crossing share within two points of the repeat baseline). `borderline` (above two and up to five points) is the overseer's call per caller, reported to the operator: switch, or tighten the rules and measure again. `costly` (above five) goes to the operator: keep unscrubbed, or tighten the rules.
 4. Order: progress (transcripts) first, then the batteries that send bead text. hm uses its own eval comparison (S5).
-5. Until a sender class is scrubbed, no idea adds a new kind of text to the list: I8, I9 and N1 stay blocked on it. The dataset export below sends nothing to Jev: it reads logs the town already holds and writes ids and features only.
-
-## Dataset for mango
-
-Mango (the HyperCube pattern finder, `mango` rig) can mine the Jev logs for patterns the scorecard does not show. `gt jev dataset` (bead `gt-21wvf`) writes one CSV per battery question. The format was agreed with merlin on 2026-10-30 against mango's loader. `gt jev dataset --all` writes every question of every enabled battery, and the town-metrics hour runs that refresh once in each due period of the daily analysis (`gt metrics run`), so the files are at most a day old.
-
-- Location: the town runtime's `jev-dataset` directory, files `<battery>.<question>.csv` and `<battery>.<question>.dict.md`.
-- Row: one logged, answered item that has a label.
-- Columns: `row_id` (opaque hash; mango ignores it), `day`, `hour`, `dow`, `model`, `answer`, `answer_band`, `confidence`, `label` (the words true or false, the mango target), `label_rule`, `label_source`, then `ans_<question>` for every other answer on the same item.
-- Rules: ids and features only. No prompt, passage, title, transcript or log sample. A deny-list is a test. A categorical column with more than 15 distinct values is dropped and named in the dict. Rows are written in a deterministic shuffled order because mango infers column types from the first 100 rows. Empty cell is missing.
-- Mango side: merlin runs mango on the files in a scratch database and reports patterns with the sample-size caveat. Mango never writes to the town.
+5. Until a sender class is scrubbed, no idea adds a new kind of text to the list: I8, I9 and N1 stay blocked on it.
 
 The idea index and the row-adding instructions are in git history and in bead `gt-b2gu8`.
