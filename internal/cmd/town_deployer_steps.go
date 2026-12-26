@@ -63,7 +63,7 @@ type realSteps struct {
 	// certStatus reads the apply certificate's state; nil is
 	// deployercred.CertStatus. It is a field, not a package variable, so a test
 	// sets it on its own realSteps and none overwrites shared state.
-	certStatus func(kubeconfig []byte, read func(path string) ([]byte, error), now time.Time, warn time.Duration) (deployercred.State, time.Time, error)
+	certStatus func(kubeconfig []byte, dir string, read func(path string) ([]byte, error), now time.Time, warn time.Duration) (deployercred.State, time.Time, error)
 
 	// warning is the near-expiry phrase checkApplyCredential stores for Warning;
 	// every credential check recomputes it and clears it when none is near.
@@ -106,7 +106,7 @@ func (s *realSteps) checkApplyCredential() error {
 	if status == nil {
 		status = deployercred.CertStatus
 	}
-	state, notAfter, err := status(kubeconfig, os.ReadFile, now(), applyCredentialWarn)
+	state, notAfter, err := status(kubeconfig, filepath.Dir(s.kubeconfigs.applyKubeconfig), os.ReadFile, now(), applyCredentialWarn)
 	switch {
 	case err != nil:
 		return unreadable
