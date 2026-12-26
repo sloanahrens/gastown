@@ -5,7 +5,6 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/util"
 )
 
@@ -81,15 +80,4 @@ func (d *Daemon) runCmd(cmd *exec.Cmd) (stdout, stderr []byte, err error) {
 // a process group of its own and with a bounded wait on its output (gt-7uyfc).
 func (d *Daemon) combinedOutput(cmd *exec.Cmd) ([]byte, error) {
 	return combinedOutputWith(d.execCmd, boundDaemonCmd(cmd))
-}
-
-// bdRunWith is (*beads.Cmd).Run through run, with stdout and stderr
-// captured: stdout is unwrapped from bd's machine envelope on success and
-// left as bd printed it on failure, whose envelope holds the typed error.
-func bdRunWith(run cmdRunFunc, cmd *beads.Cmd) (stdout, stderr []byte, err error) {
-	stdout, stderr, err = runWith(run, cmd.Cmd)
-	if err != nil {
-		return stdout, stderr, err
-	}
-	return beads.LegacyPayload(cmd.Args[1:], stdout), stderr, nil
 }

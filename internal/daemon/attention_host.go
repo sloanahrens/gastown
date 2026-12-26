@@ -563,16 +563,6 @@ func nodeDiskWorse(a, b hostDisk) bool {
 	return la > lb || (la == lb && a.UsedPct > b.UsedPct)
 }
 
-// hasItemKey reports whether items holds an item with key.
-func hasItemKey(items []attention.Item, key string) bool {
-	for _, it := range items {
-		if it.Key == key {
-			return true
-		}
-	}
-	return false
-}
-
 // collectHostMem raises host.mem_low when less than 15% of the host's memory
 // is free.
 func (s *attentionSources) collectHostMem(ctx context.Context) ([]attention.Item, error) {

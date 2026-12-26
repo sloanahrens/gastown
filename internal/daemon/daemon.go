@@ -3613,18 +3613,6 @@ func readBeadsBackend(beadsDir string) string {
 	return metadata.Backend
 }
 
-// logStartOutcome logs a supervisor Restart that did not start a role.
-func (d *Daemon) logStartOutcome(role, rigName string, err error) {
-	switch {
-	case errors.Is(err, supervisor.ErrRefused):
-		d.logger.Printf("Not starting %s for %s: %v", role, rigName, err)
-	case errors.Is(err, supervisor.ErrDeclined):
-		d.logger.Printf("Skipping %s auto-start for %s: %v", role, rigName, err)
-	default:
-		d.logger.Printf("Error starting %s for %s: %v", role, rigName, err)
-	}
-}
-
 // killDefaultPrefixGhosts kills tmux sessions that use the default "gt" prefix
 // for roles that should use a rig-specific prefix. These ghost sessions appear
 // when the daemon starts before a rig is registered or when the registry was
@@ -4066,30 +4054,6 @@ func (d *Daemon) isShutdownInProgress() bool {
 	}
 
 	// Could not acquire lock - shutdown is in progress
-	return true
-}
-
-// IsShutdownInProgress checks if a shutdown is currently in progress for the given town.
-// This is the exported version of isShutdownInProgress for use by other packages
-// (e.g., Boot triage) that need to avoid restarting sessions during shutdown.
-func IsShutdownInProgress(townRoot string) bool {
-	lockPath := filepath.Join(townRoot, "daemon", "shutdown.lock")
-
-	if _, err := os.Stat(lockPath); os.IsNotExist(err) {
-		return false
-	}
-
-	lock := flock.New(lockPath)
-	locked, err := lock.TryLock()
-	if err != nil {
-		return true
-	}
-
-	if locked {
-		_ = lock.Unlock()
-		return false
-	}
-
 	return true
 }
 

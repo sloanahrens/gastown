@@ -63,18 +63,6 @@ func (d *Daemon) restartSeat(seat supervisor.Seat) error {
 	}
 }
 
-// declineIf wraps err as supervisor.ErrDeclined when it is one of the
-// errors by which a role manager says it started nothing on purpose, so the
-// attempt does not spend the seat's restart budget.
-func declineIf(err error, declined ...error) error {
-	for _, d := range declined {
-		if errors.Is(err, d) {
-			return fmt.Errorf("%w: %w", supervisor.ErrDeclined, err)
-		}
-	}
-	return err
-}
-
 // assessSeat runs the one liveness function for a seat against its session,
 // comparing with the progress sample in the seat's intent record and writing
 // the new sample back. An Unknown verdict leaves the record alone.
