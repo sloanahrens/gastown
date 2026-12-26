@@ -85,6 +85,8 @@ type doneSubmitDeps struct {
 	// address existing branches carry; "" when unset. The rework lease accepts
 	// it as one of the seat's own addresses. nil reads as unset.
 	globalEmail func() string
+	// addedLines counts head's lines added over base for the oversize mark; nil warns.
+	addedLines func(base, head string) (int, error)
 }
 
 // doneOptions are the flags and environment the submit path reads.
@@ -158,5 +160,6 @@ func (r *doneRun) useRealSubmitDeps(o Options) {
 		sleep:          sleep,
 		retryDelays:    delays,
 		globalEmail:    git.GlobalAuthorEmail,
+		addedLines:     r.g.AddedLinesBetween,
 	}
 }
