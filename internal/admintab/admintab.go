@@ -3,9 +3,13 @@
 package admintab
 
 import (
+	"context"
+	"fmt"
+	"io"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -114,3 +118,45 @@ func endsWithAny(s, set string) bool {
 }
 
 func isDigit(b byte) bool { return b >= '0' && b <= '9' }
+
+// Watch writes WATCHING <kind> to out at start, then one line on each tick
+// where Classify reports a state change; it returns when ctx ends or ticks
+// closes.
+func Watch(ctx context.Context, readScreen func() string, out io.Writer, ticks <-chan time.Time) {
+	prev := Classify(readScreen())
+	fmt.Fprintf(out, "WATCHING %s\n", prev.Kind)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case _, ok := <-ticks:
+			if !ok {
+				return
+			}
+		}
+		cur := Classify(readScreen())
+		changed := cur.Kind != prev.Kind || (cur.Exit == nil) != (prev.Exit == nil) ||
+			(cur.Exit != nil && *cur.Exit != *prev.Exit)
+		if !changed {
+			continue
+		}
+		prev = cur
+		fmt.Fprintln(out, changeLine(cur))
+	}
+}
+
+func changeLine(st State) string {
+	switch st.Kind {
+	case NeedsPassword:
+		return "NEEDS THE OPERATOR: password"
+	case NeedsYes:
+		return "NEEDS THE OPERATOR: typed yes"
+	case Idle:
+		if st.Exit == nil {
+			return "FINISHED: at the shell"
+		}
+		return fmt.Sprintf("FINISHED: at the shell EXIT=%d", *st.Exit)
+	default:
+		return "ANSWERED: running"
+	}
+}

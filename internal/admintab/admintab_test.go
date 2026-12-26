@@ -1,6 +1,12 @@
 package admintab
 
-import "testing"
+import (
+	"bytes"
+	"context"
+	"strings"
+	"testing"
+	"time"
+)
 
 func exit(n int) *int { return &n }
 
@@ -59,5 +65,54 @@ func TestClassify(t *testing.T) {
 				t.Errorf("Classify(%q).Exit = %d, want %d", tc.screen, *got.Exit, *tc.exit)
 			}
 		})
+	}
+}
+
+func runWatch(t *testing.T, screens []string) string {
+	t.Helper()
+	ticks := make(chan time.Time, len(screens))
+	for n := 1; n < len(screens); n++ {
+		ticks <- time.Time{}
+	}
+	close(ticks)
+	i := 0
+	var out bytes.Buffer
+	Watch(t.Context(), func() string {
+		s := screens[i]
+		i = min(i+1, len(screens)-1)
+		return s
+	}, &out, ticks)
+	return out.String()
+}
+
+func TestWatch(t *testing.T) {
+	t.Parallel()
+	const marker = "MARKER-7f2a"
+	yes := "Type exactly 'yes' to run it:"
+	for _, tc := range []struct {
+		want    string
+		screens []string
+	}{
+		{"WATCHING Idle\nNEEDS THE OPERATOR: password\nANSWERED: running\nFINISHED: at the shell EXIT=0\n",
+			[]string{"me@host:~$ ", marker + " password:", "installing", "installing\nEXIT=0\nme@host:~$"}},
+		{"WATCHING Idle\nNEEDS THE OPERATOR: typed yes\nANSWERED: running\nFINISHED: at the shell\n",
+			[]string{"me@host:~$ ", yes, yes, "working", "me@host:~$ "}},
+		{"WATCHING Idle\nFINISHED: at the shell EXIT=2\n",
+			[]string{"EXIT=0\nme@host:~$", "EXIT=0\nme@host:~$", "EXIT=2\nme@host:~$"}},
+	} {
+		got := runWatch(t, tc.screens)
+		if got != tc.want {
+			t.Fatalf("Watch wrote %q, want %q", got, tc.want)
+		}
+		if strings.Contains(got, marker) {
+			t.Errorf("Watch wrote screen text: %q", got)
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	var out bytes.Buffer
+	Watch(ctx, func() string { return "me@host:~$ " }, &out, make(chan time.Time))
+	if out.String() != "WATCHING Idle\n" {
+		t.Errorf("Watch after context end wrote %q, want the WATCHING line", out.String())
 	}
 }
