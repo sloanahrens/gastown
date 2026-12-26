@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -100,6 +103,56 @@ func TestBudgetTierKnown(t *testing.T) {
 			}
 			if ran != tc.wantBudget {
 				t.Errorf("the budget command ran = %t, want %t (calls %v)", ran, tc.wantBudget, r.tier.calls)
+			}
+		})
+	}
+}
+
+// TestBudgetLog: Budget writes its output to budget.log in the log directory
+// as well as to stderr; a directory that cannot be created leaves the check,
+// verdict and summary unchanged and names the error on stderr (gt-iwhtwv).
+func TestBudgetLog(t *testing.T) {
+	t.Parallel()
+	const out = "BUDGET: ./internal/a 8.2s\nTIER: unit wall budget GREEN\n"
+	at := time.Date(2026, time.October, 30, 0, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name, verdict string
+		code, pass    int
+		red, blocked  bool
+	}{
+		{"green", "GREEN", 0, 1, false, false},
+		{"RED", "RED", 1, 0, true, false},
+		{"log directory cannot be created", "GREEN", 0, 1, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			parent := t.TempDir()
+			if tc.blocked {
+				if err := os.WriteFile(filepath.Join(parent, "blocked"), nil, 0o644); err != nil {
+					t.Fatal(err)
+				}
+				parent = filepath.Join(parent, "blocked")
+			}
+			logDir := filepath.Join(parent, "logs")
+			fake, stderr := &fakeBudget{out: out, code: tc.code}, &bytes.Buffer{}
+			s := &Sweep{Opts: Options{LogDir: logDir, Tested: "abc123"}, Exec: fake.exec,
+				Stderr: stderr, Environ: []string{"PATH=/usr/bin"}, Now: func() time.Time { return at }}
+			line, red := s.Budget()
+			want := fmt.Sprintf("tier-sweep: budget %s passed=%d failed=%d skipped=0 (logs %s) in 0s",
+				tc.verdict, tc.pass, 1-tc.pass, logDir)
+			if len(fake.calls) != 1 || line != want || red != tc.red {
+				t.Errorf("ran %d commands, Budget() = %q, %t; want 1, %q, %t", len(fake.calls), line, red, want, tc.red)
+			}
+			got := stderr.String()
+			logged, err := os.ReadFile(filepath.Join(logDir, BudgetLogName))
+			if tc.blocked {
+				if !strings.Contains(got, filepath.Join(logDir, BudgetLogName)) || !strings.Contains(got, "not a directory") || !strings.HasSuffix(got, out) {
+					t.Errorf("stderr = %q, want the log path, the error and the output %q", got, out)
+				}
+				return
+			}
+			if err != nil || string(logged) != out || got != out {
+				t.Errorf("budget.log = %q (err %v), stderr = %q; want the command's output %q in both", logged, err, got, out)
 			}
 		})
 	}
