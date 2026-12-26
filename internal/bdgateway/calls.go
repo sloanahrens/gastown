@@ -85,13 +85,25 @@ type stamped struct {
 // is no entries and no error. A pod log that cannot be read is an error that
 // names its directory: skipping it would show a partial window as the whole.
 func ReadCalls(dir string, since time.Time, limit int) ([]CallEntry, error) {
-	return readCalls(dir, since, limit, os.ReadDir)
+	return readCallsMode(dir, since, limit, os.ReadDir, false)
+}
+
+// ReadNewestCalls returns the newest limit entries stamped after since, oldest
+// first, reading and refusing as ReadCalls does.
+func ReadNewestCalls(dir string, since time.Time, limit int) ([]CallEntry, error) {
+	return readCallsMode(dir, since, limit, os.ReadDir, true)
 }
 
 // readCalls is ReadCalls with the directory listing injected: a real directory
 // cannot fail a listing without permissions a test cannot set portably, so a
 // test passes a listing that fails.
 func readCalls(dir string, since time.Time, limit int, readDir func(string) ([]os.DirEntry, error)) ([]CallEntry, error) {
+	return readCallsMode(dir, since, limit, readDir, false)
+}
+
+// readCallsMode is the read and merge ReadCalls and ReadNewestCalls share;
+// newest keeps the newest limit entries, still oldest first.
+func readCallsMode(dir string, since time.Time, limit int, readDir func(string) ([]os.DirEntry, error), newest bool) ([]CallEntry, error) {
 	if dir == "" {
 		return nil, errors.New("bdgateway: read calls needs a log directory")
 	}
@@ -118,7 +130,11 @@ func readCalls(dir string, since time.Time, limit int, readDir func(string) ([]o
 	// the root log's lines ahead of a pod's on a tie, and the pods in name order.
 	slices.SortStableFunc(kept, func(a, b stamped) int { return a.ts.Compare(b.ts) })
 	if len(kept) > limit {
-		kept = kept[:limit]
+		if newest {
+			kept = kept[len(kept)-limit:]
+		} else {
+			kept = kept[:limit]
+		}
 	}
 	out := make([]CallEntry, len(kept))
 	for i, s := range kept {
