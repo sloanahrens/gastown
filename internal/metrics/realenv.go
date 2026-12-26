@@ -183,7 +183,9 @@ func RealEnv(ctx context.Context, opts RealEnvOptions) (RealTown, error) {
 	runtime := filepath.Join(town, ".runtime")
 	cacheDir := filepath.Join(runtime, "metrics", "cache")
 
-	// The registry names the rigs the ledgers, bead directories and om history.
+	// The town registry is the one rig list the extract reads: a rig the town
+	// registers is counted without a code edit, and a rig it drops is no
+	// longer read as a literal would keep it.
 	rigs, rigErr := queueRigsFrom(files.ReadFile, town)
 	if rigErr != nil && !errors.Is(rigErr, fs.ErrNotExist) && !errors.Is(rigErr, errNoRigRegistry) {
 		return real, fmt.Errorf("real env: rig registry: %w", rigErr)

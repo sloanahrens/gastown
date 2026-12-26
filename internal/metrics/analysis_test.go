@@ -980,6 +980,12 @@ func TestAnalyseInProcessExtractFailureStopsTheStep(t *testing.T) {
 		{
 			name: "the sources cannot be read",
 			run:  failingGitRun,
+			setup: func(t *testing.T, town string) {
+				// One registered rig, so the om history has a rig whose log can
+				// fail; with no registry there is no rig and nothing runs.
+				writeTownFile(t, filepath.Join(town, "mayor", "rigs.json"),
+					`{"version":1,"rigs":{"alpha":{}}}`)
+			},
 			want: "real env",
 		},
 		{

@@ -545,7 +545,10 @@ func TestRealEnvPrefixMapFromTheRegistry(t *testing.T) {
 	})
 	t.Run("a town file with no registry section is an unregistered town", func(t *testing.T) {
 		t.Parallel()
-		real, err := seamWired(t, seamFiles{files: map[string]string{townPath: `{}`}})
+		real, err := seamWired(t, seamFiles{
+			files: map[string]string{townPath: `{}`},
+			errs:  map[string]error{rigsPath: fs.ErrNotExist},
+		})
 		if err != nil {
 			t.Fatalf("RealEnv: %v", err)
 		}
@@ -998,9 +1001,10 @@ func (f seamFiles) seam() RealFiles {
 	}
 }
 
-// seamWired builds the wiring over files with one rig's ledger added, so every
-// case has a town to read and a case that reads the host's filesystem instead
-// finds nothing.
+// seamWired builds the wiring over files with one registered rig and its ledger
+// added, so every case has a town to read and a case that reads the host's
+// filesystem instead finds nothing. A case that names its own rigs file, or
+// marks it unreadable, keeps it.
 func seamWired(t *testing.T, files seamFiles) (RealTown, error) {
 	t.Helper()
 	if files.files == nil {
@@ -1008,6 +1012,12 @@ func seamWired(t *testing.T, files seamFiles) (RealTown, error) {
 	}
 	if files.dirs == nil {
 		files.dirs = map[string][]DirEntry{}
+	}
+	rigsPath := filepath.Join(townOfSeam, "mayor", "rigs.json")
+	_, hasRigs := files.files[rigsPath]
+	_, rigsErr := files.errs[rigsPath]
+	if !hasRigs && !rigsErr {
+		files.files[rigsPath] = `{"version":1,"rigs":{"gastown":{}}}`
 	}
 	files.files[filepath.Join(townOfSeam, ".runtime", "landings", "gastown.jsonl")] = `{"bead":"gt-a"}` + "\n"
 	runner := &realRunner{answer: realGit(townOfSeam)}
