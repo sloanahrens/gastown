@@ -80,6 +80,8 @@ func runnerBudgetNeverEnds(time.Duration) (<-chan time.Time, func()) {
 // runnerCycleDaemon is a sweep daemon whose runner block is set and whose shell
 // stage is answered by the test, while the container stage keeps the production
 // path: the runner branch is what the tests below exercise.
+// The daily budget check stays stubbed and its goroutine joined at cleanup: both
+// come from newTierSweepDaemon (gt-p32f31). Only budgetCycleDaemon runs it for real.
 func runnerCycleDaemon(t *testing.T, now time.Time, cfg *config.TierSweepRunnerConfig, shell string) (*Daemon, *tierSweepFakeBeads) {
 	t.Helper()
 	d, _, bd, _ := newTierSweepDaemon(t, now, "gastown")
