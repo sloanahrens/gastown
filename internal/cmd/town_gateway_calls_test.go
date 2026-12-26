@@ -124,7 +124,7 @@ func TestTownGatewayCallsReadsNewestOnce(t *testing.T) {
 	for match, limit := range map[string]int{"": 5, "update": gatewayCallsMatchLimit} {
 		reader := &gatewayNewestFake{reader: log}
 		var out bytes.Buffer
-		err := runTownGatewayCalls(&out, reader, func() time.Time { return now }, 15*time.Minute, 5, match)
+		err := runTownGatewayCalls(&out, &bytes.Buffer{}, reader, func() time.Time { return now }, 15*time.Minute, 5, match)
 		if err != nil || len(reader.limits) != 1 || reader.limits[0] != limit {
 			t.Fatalf("match %q: err = %v, limits = %v, want one read at %d", match, err, reader.limits, limit)
 		}
@@ -174,7 +174,7 @@ func TestTownGatewayCallsPrintsLastWindowTail(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			var out bytes.Buffer
-			if err := runTownGatewayCalls(&out, tc.log, func() time.Time { return now }, 15*time.Minute, 200, ""); err != nil {
+			if err := runTownGatewayCalls(&out, &bytes.Buffer{}, tc.log, func() time.Time { return now }, 15*time.Minute, 200, ""); err != nil {
 				t.Fatal(err)
 			}
 			if want := strings.Join(gatewayTestLines(t, tc.log, tc.from, tc.to), "\n") + "\n"; out.String() != want {
@@ -188,7 +188,7 @@ func TestTownGatewayCallsReadErrorExitsOneWithEmptyStdout(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("gateway not configured")
 	var out bytes.Buffer
-	err := runTownGatewayCalls(&out, &gatewayNewestFake{err: boom}, func() time.Time { return at("2026-09-30T13:15:00Z") }, 15*time.Minute, 200, "")
+	err := runTownGatewayCalls(&out, &bytes.Buffer{}, &gatewayNewestFake{err: boom}, func() time.Time { return at("2026-09-30T13:15:00Z") }, 15*time.Minute, 200, "")
 	var exit *ExitCodeError
 	if !errors.As(err, &exit) || exit.Code != 1 || !errors.Is(err, boom) {
 		t.Fatalf("err = %v, want exit code 1 wrapping %v", err, boom)
@@ -202,8 +202,56 @@ func TestTownGatewayCallsWriteErrorReturnsError(t *testing.T) {
 	t.Parallel()
 	now := at("2026-09-30T13:15:00Z")
 	log := gatewayTestLog(now.Add(-time.Minute), 1, time.Second)
-	if err := runTownGatewayCalls(failingWriter{}, log, func() time.Time { return now }, 15*time.Minute, 200, ""); err == nil || !strings.Contains(err.Error(), "writing the gateway calls") {
+	if err := runTownGatewayCalls(failingWriter{}, &bytes.Buffer{}, log, func() time.Time { return now }, 15*time.Minute, 200, ""); err == nil || !strings.Contains(err.Error(), "writing the gateway calls") {
 		t.Fatalf("err = %v, want a write error", err)
+	}
+}
+
+func TestTownGatewayCallsNoticeWhenMatchWindowIsFullAndShort(t *testing.T) {
+	t.Parallel()
+	start := at("2026-09-30T13:00:00Z")
+	logStart := start.Add(400 * time.Millisecond)
+	now := logStart.Add(gatewayCallsMatchLimit * time.Second)
+	// narrow puts since inside the second of the first call: the page is full
+	// while that call falls before since, so lines alone would look short.
+	narrow := now.Sub(start.Add(600 * time.Millisecond))
+	const notice = "gateway calls: only the newest 5000 calls of the window were searched\n"
+	for name, tc := range map[string]struct {
+		n, tail, lines int
+		match          string
+		since          time.Duration
+		want           string
+	}{
+		"full and short":  {gatewayCallsMatchLimit, 3000, 2500, "update", 2 * time.Hour, notice},
+		"full and enough": {gatewayCallsMatchLimit, 200, 200, "update", 2 * time.Hour, ""},
+		"not full":        {gatewayCallsMatchLimit - 1, 3000, 2500, "update", 2 * time.Hour, ""},
+		"no match":        {gatewayCallsMatchLimit, 5000, 4999, "", narrow, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var out, stderr bytes.Buffer
+			err := runTownGatewayCalls(&out, &stderr, gatewayTestLog(logStart, tc.n, time.Second), func() time.Time { return now }, tc.since, tc.tail, tc.match)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stderr.String() != tc.want {
+				t.Errorf("stderr = %q, want %q", stderr.String(), tc.want)
+			}
+			if got := strings.Count(out.String(), "\n"); got != tc.lines {
+				t.Errorf("stdout lines = %d, want %d", got, tc.lines)
+			}
+		})
+	}
+}
+
+func TestTownGatewayCallsNoticeWriteErrorReturnsError(t *testing.T) {
+	t.Parallel()
+	start := at("2026-09-30T13:00:00Z")
+	log := gatewayTestLog(start, gatewayCallsMatchLimit, time.Second)
+	var out bytes.Buffer
+	err := runTownGatewayCalls(&out, failingWriter{}, log, func() time.Time { return start.Add(gatewayCallsMatchLimit * time.Second) }, 2*time.Hour, 3000, "update")
+	if err == nil || !strings.Contains(err.Error(), "notice") {
+		t.Fatalf("err = %v, want a notice write error", err)
 	}
 }
 
@@ -224,7 +272,7 @@ func TestTownGatewayCallsFlagsSelectLines(t *testing.T) {
 		"match": {5 * time.Second, 1, "update", 8, 8}, // 9 is newest but not an update
 	} {
 		var out bytes.Buffer
-		err := runTownGatewayCalls(&out, log, func() time.Time { return now }, tc.since, tc.tail, tc.match)
+		err := runTownGatewayCalls(&out, &bytes.Buffer{}, log, func() time.Time { return now }, tc.since, tc.tail, tc.match)
 		if want := strings.Join(gatewayTestLines(t, log, tc.from, tc.to), "\n") + "\n"; err != nil || out.String() != want {
 			t.Errorf("%s: err = %v, stdout = %q, want %q", name, err, out.String(), want)
 		}
@@ -246,7 +294,7 @@ func TestTownGatewayCallsBadFlags(t *testing.T) {
 	} {
 		reader := &gatewayNewestFake{}
 		var out bytes.Buffer
-		err := runTownGatewayCalls(&out, reader, time.Now, tc.since, tc.tail, tc.match)
+		err := runTownGatewayCalls(&out, &bytes.Buffer{}, reader, time.Now, tc.since, tc.tail, tc.match)
 		var exit *ExitCodeError
 		if !errors.As(err, &exit) || exit.Code != 1 || !strings.Contains(err.Error(), tc.flag) {
 			t.Errorf("%s: err = %v, want exit 1 naming %s", name, err, tc.flag)
