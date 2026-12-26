@@ -25,14 +25,27 @@ func (d *Daemon) eventsPageSizesReader(db, dataDir string, budget time.Duration,
 			return nil, fmt.Errorf("%s: creating the events table page sizes stage: %w", db, err)
 		}
 		defer func() { _ = os.RemoveAll(stage) }()
-		n, err := exportTable("event_sizes", beadsql.BackupEventsPageSizes(db, afterCreatedAt, afterID, limit), stage, dataDir, budget)
+		// One stage serves every statement: exportTableToJsonl writes through publishTableShards, which sets existing event_sizes shards aside, renames the new ones in, verifies their rows and removes the old ones, and a failed export returns an error before anything is read.
+		read := func(q beadsql.Query) ([]string, error) {
+			n, err := exportTable("event_sizes", q, stage, dataDir, budget)
+			if err != nil || n == 0 {
+				return nil, err
+			}
+			return readStagedEventSizes(stage)
+		}
+		after := func(createdAt string, limit int) ([]string, error) {
+			return read(beadsql.BackupEventsAfterSizes(db, createdAt, limit))
+		}
+		group := func(createdAt, afterID string, limit int) ([]string, error) {
+			return read(beadsql.BackupEventsGroupSizes(db, createdAt, afterID, limit))
+		}
+		lines, err := beadsql.WalkEventsAfter(after, group, afterCreatedAt, afterID, limit, func(line string) (string, string, error) {
+			return eventsPageKeyset(json.RawMessage(line))
+		})
 		if err != nil {
 			return nil, fmt.Errorf("%s: exporting the events table page sizes after %q: %w", db, afterID, err)
 		}
-		if n == 0 {
-			return nil, nil
-		}
-		sizes, err := readStagedEventSizes(stage)
+		sizes, err := parseEventSizes(lines)
 		if err != nil {
 			return nil, fmt.Errorf("%s: reading the exported events table page sizes: %w", db, err)
 		}
@@ -40,8 +53,8 @@ func (d *Daemon) eventsPageSizesReader(db, dataDir string, budget time.Duration,
 	}
 }
 
-// readStagedEventSizes returns stage's value_bytes in file order, refusing a row without one.
-func readStagedEventSizes(stage string) ([]int64, error) {
+// readStagedEventSizes returns stage's event_sizes lines in file order.
+func readStagedEventSizes(stage string) ([]string, error) {
 	paths, err := jsonlShardPaths(stage, "event_sizes")
 	if err == nil && len(paths) == 0 {
 		err = errors.New("the staged event_sizes read is missing")
@@ -49,40 +62,47 @@ func readStagedEventSizes(stage string) ([]int64, error) {
 	if err != nil {
 		return nil, err
 	}
-	var sizes []int64
+	var lines []string
 	for _, path := range paths {
-		lines, err := readEventLines(path)
+		got, err := readEventLines(path)
 		if err != nil {
 			return nil, err
 		}
-		for _, line := range lines {
-			var row map[string]json.RawMessage
-			if err := json.Unmarshal([]byte(line), &row); err != nil || row == nil {
-				return nil, errors.New("the row has no value_bytes number: found a row that is not a JSON object")
-			}
-			raw, ok := row["value_bytes"]
-			if !ok {
-				return nil, errors.New("the row has no value_bytes number: value_bytes is missing")
-			}
-			// Dolt's client mode writes integers as JSON strings; an embedded read writes a number.
-			switch c := raw[0]; {
-			case c == '"':
-				if s, err := strconv.Unquote(string(raw)); err == nil {
-					if n, err := strconv.ParseInt(s, 10, 64); err == nil {
-						sizes = append(sizes, n)
-						continue
-					}
-				}
-				return nil, errors.New("the row has no value_bytes number: found a string that is not an integer")
-			case c == '-' || (c >= '0' && c <= '9'):
-				if n, err := json.Number(raw).Int64(); err == nil {
+		lines = append(lines, got...)
+	}
+	return lines, nil
+}
+
+// parseEventSizes returns lines' value_bytes in order, refusing a row without one.
+func parseEventSizes(lines []string) ([]int64, error) {
+	var sizes []int64
+	for _, line := range lines {
+		var row map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(line), &row); err != nil || row == nil {
+			return nil, errors.New("the row has no value_bytes number: found a row that is not a JSON object")
+		}
+		raw, ok := row["value_bytes"]
+		if !ok {
+			return nil, errors.New("the row has no value_bytes number: value_bytes is missing")
+		}
+		// Dolt's client mode writes integers as JSON strings; an embedded read writes a number.
+		switch c := raw[0]; {
+		case c == '"':
+			if s, err := strconv.Unquote(string(raw)); err == nil {
+				if n, err := strconv.ParseInt(s, 10, 64); err == nil {
 					sizes = append(sizes, n)
 					continue
 				}
-				return nil, errors.New("the row has no value_bytes number: found a number that is not an integer")
-			default:
-				return nil, fmt.Errorf("the row has no value_bytes number: found %s", map[byte]string{'t': "a boolean", 'f': "a boolean", 'n': "null", '{': "an object", '[': "an array"}[c])
 			}
+			return nil, errors.New("the row has no value_bytes number: found a string that is not an integer")
+		case c == '-' || (c >= '0' && c <= '9'):
+			if n, err := json.Number(raw).Int64(); err == nil {
+				sizes = append(sizes, n)
+				continue
+			}
+			return nil, errors.New("the row has no value_bytes number: found a number that is not an integer")
+		default:
+			return nil, fmt.Errorf("the row has no value_bytes number: found %s", map[byte]string{'t': "a boolean", 'f': "a boolean", 'n': "null", '{': "an object", '[': "an array"}[c])
 		}
 	}
 	return sizes, nil

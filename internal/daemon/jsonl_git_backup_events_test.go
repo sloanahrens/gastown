@@ -208,17 +208,23 @@ func eventsQueryBound(text string) (string, bool) {
 
 var (
 	eventsQueryKeysetPattern = regexp.MustCompile(`created_at > '([^']+)' OR \(created_at = '[^']+' AND id > '([^']+)'\)`)
+	eventsQueryAfterPattern  = regexp.MustCompile(`created_at > '([^']+)' ORDER BY created_at`)
+	eventsQueryGroupPattern  = regexp.MustCompile(`created_at = '([^']+)'(?: AND id > '([^']+)')? ORDER BY id`)
 	eventsQueryLimitPattern  = regexp.MustCompile(`LIMIT (\d+)$`)
 )
 
 // eventsRowPastKeyset reports whether row comes after the keyset a page query
-// names. A query that names none admits every row.
+// names, or is admitted by an After or Group keyset statement. A query that
+// names none admits every row.
 func eventsRowPastKeyset(text string, row eventsTestRow) bool {
-	m := eventsQueryKeysetPattern.FindStringSubmatch(text)
-	if m == nil {
-		return true
+	if m := eventsQueryKeysetPattern.FindStringSubmatch(text); m != nil {
+		return row.createdAt > m[1] || (row.createdAt == m[1] && row.id > m[2])
 	}
-	return row.createdAt > m[1] || (row.createdAt == m[1] && row.id > m[2])
+	if m := eventsQueryGroupPattern.FindStringSubmatch(text); m != nil {
+		return row.createdAt == m[1] && (m[2] == "" || row.id > m[2])
+	}
+	m := eventsQueryAfterPattern.FindStringSubmatch(text)
+	return m == nil || row.createdAt > m[1]
 }
 
 // eventsQueryLimit is the row count a page query asks for, if it names one.
