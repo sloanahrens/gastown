@@ -2044,6 +2044,33 @@ func TestAddRig_FinishesWithoutAMayorClone(t *testing.T) {
 	}
 }
 
+// TestAddRigLeavesTheEventsJournalUnset: bd's default is off, so a rig added
+// from a repo that tracks no beads config writes no events-journal key
+// (gt-9pgbfm, gt-7bnbsd, gt-87ue9d). The key was written as true before.
+func TestAddRigLeavesTheEventsJournalUnset(t *testing.T) {
+	t.Parallel()
+	root, rigsConfig := setupTestTown(t)
+	manager, f, _ := testManager(root, rigsConfig)
+	gitURL := remoteRepo(t, f, filepath.Join(t.TempDir(), "source"), nil)
+
+	if _, err := manager.AddRig(AddRigOptions{
+		Name:          "plainrig",
+		GitURL:        gitURL,
+		BeadsPrefix:   "pr",
+		SkipDoltCheck: true,
+	}); err != nil {
+		t.Fatalf("AddRig: %v", err)
+	}
+
+	config, err := os.ReadFile(filepath.Join(root, "plainrig", ".beads", "config.yaml"))
+	if err != nil {
+		t.Fatalf("reading config.yaml: %v", err)
+	}
+	if strings.Contains(string(config), beads.EventsJournalKey+":") {
+		t.Errorf("config.yaml sets %s, want the key unset:\n%s", beads.EventsJournalKey, config)
+	}
+}
+
 // trackedBeadsRepo is a source repo whose default branch tracks the two beads
 // files a rig adopts.
 func trackedBeadsRepo(t *testing.T, f *gitfake.Fake, name, prefix string) string {
