@@ -27,7 +27,7 @@ import (
 // pane reads the newest timestamp-named file. The text is the digest of
 // internal/report; this file is the cadence, the slot rule and the sources.
 // Each run also writes daily.json and daily.html there, the sidecar and page
-// the dashboard's Birds card reads (gt-ag7u0c). Off unless
+// the dashboard's Reports panel reads (gt-ag7u0c). Off unless
 // patrols.overseer_report.enabled is true. It reads and writes that one
 // directory and restarts or kills nothing.
 
@@ -58,7 +58,7 @@ const (
 	overseerLatestName = "latest.md"
 
 	// overseerSidecarName and overseerPageName are the two files the dashboard's
-	// Birds card reads beside the reports (gt-ag7u0c), which look for one fixed
+	// Reports panel reads beside the reports (gt-ag7u0c), which look for one fixed
 	// name each rather than the newest timestamp-named digest.
 	overseerSidecarName = "daily.json"
 	overseerPageName    = "daily.html"
@@ -73,7 +73,7 @@ const (
 	// dashboard shows: birdDecisionItemsMax items of birdDecisionItemRunes
 	// each and a birdSummaryRunes summary. The reader cuts a longer list to
 	// those values anyway, so the writer cuts there too: a sidecar over the cap
-	// is refused by the reader, and the Birds card would stay stale.
+	// is refused by the reader, and the Reports panel would stay stale.
 	overseerSidecarDecisionItems = 8
 	overseerSidecarDecisionRunes = 240
 	overseerSidecarSummaryRunes  = 1200
@@ -213,7 +213,7 @@ func writeOverseerReport(townRoot string, interval time.Duration, s *overseerRep
 		// The slot already has a report, so this run writes none. Its daily
 		// files may still be missing: the run that published the report can
 		// have failed after the link and before the sidecar. Repair them from
-		// that report's own text, or the Birds card stays on the last sidecar
+		// that report's own text, or the Reports panel stays on the last sidecar
 		// it got until the next slot.
 		if err := refreshOverseerDaily(dir, newest); err != nil {
 			return "", err
@@ -288,7 +288,7 @@ func overseerReportClamp(text string) string {
 
 // writeOverseerReportFile writes text as the slot's report, refreshes
 // latest.md from the same text, and writes the daily.json and daily.html the
-// dashboard's Birds card reads from it. Every name is published by a link or a
+// dashboard's Reports panel reads from it. Every name is published by a link or a
 // rename and never by a write in place, so a reader gets a whole file or none
 // of it: the report is linked into place, which fails if the name is taken, so
 // a report the patrol did not write is never replaced, where the copy and the
@@ -383,7 +383,7 @@ func ensureOverseerDirectory(path string) error {
 
 // refreshOverseerDaily writes the daily files for the report at the instant at
 // when the pair beside them is not current for it, so a run in a slot whose
-// daily write failed repairs the pair rather than leaving the Birds card at the
+// daily write failed repairs the pair rather than leaving the Reports panel at the
 // last sidecar it got. The text is the report file's own, never the text a
 // later run would render, so the row and the page never describe different
 // reads. A file without any section the digest renders is refused: summarizing
@@ -454,7 +454,7 @@ func overseerIsDigest(text string) bool {
 	return false
 }
 
-// writeOverseerDaily writes the two files the dashboard's Birds card reads:
+// writeOverseerDaily writes the two files the dashboard's Reports panel reads:
 // daily.json, the sidecar, and daily.html, the page. They are built from the
 // text of the report the same run published, so the row and the page never
 // describe different runs. A failed write is returned, never logged only: the
@@ -507,7 +507,7 @@ func writeOverseerFileAtomic(dir, name string, data []byte) error {
 	return nil
 }
 
-// overseerDailySidecar is the daily.json the dashboard's Birds card reads. The
+// overseerDailySidecar is the daily.json the dashboard's Reports panel reads. The
 // fields and their meanings are the reader's birdSidecar
 // (internal/dashboard/birdreports.go); the page is daily.html beside it.
 type overseerDailySidecar struct {

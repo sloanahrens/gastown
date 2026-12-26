@@ -778,8 +778,9 @@ cycle. Older green refs are pruned once the newest one is published.
 ### Bird Reports
 
 The `bird_reports` patrol (gt-cbsat) raises one attention item per expected
-reporter whose daily report is missing or late, so a report a session cron was
-to write is noticed the same morning without anyone remembering to look. It is
+reporter whose daily report is missing or late: a reporter writes the report
+when it is asked to, and a report nobody asked for or nobody wrote is what the
+patrol catches. It is
 off unless `daemon.patrols.bird_reports.enabled` is true in
 `settings/config.json`:
 
@@ -804,7 +805,7 @@ off unless `daemon.patrols.bird_reports.enabled` is true in
 | `reporters` | the nine birds (`dunlin`, `dipper`, `eagle`, `goose`, `peacock`, `egret`, `seagull`, `owl`, `merlin`) and `overseer` | The reporters whose daily report is expected. Each name is one directory under `.runtime`; a name that is empty, `.`, `..`, carries a path separator, or is listed twice is refused |
 
 Every hour, from `start_hour` on, the patrol reads
-`<town>/.runtime/<name>/reports/daily.json` — only its `written_at`; the Birds
+`<town>/.runtime/<name>/reports/daily.json` — only its `written_at`; the Reports
 panel reads the same file — and raises the attention item
 `bird-report-stale:<name>` while that report is missing, unreadable, has no
 readable `written_at`, or carries one older than `max_age`. A `written_at` in

@@ -136,7 +136,7 @@ type BirdDecisionItem struct {
 	Recommendation string `json:"recommendation"`
 }
 
-// BirdPage is one of a bird's topic pages as the Birds panel lists it: the file
+// BirdPage is one of a bird's topic pages as the Reports panel lists it: the file
 // name the route serves, the page's own <title> (the name when it has none, or
 // when the title looks like it holds a secret), and when it was last written.
 type BirdPage struct {

@@ -4,7 +4,7 @@
 // Where a report lives is internal/reportdir's rule: this package reads the
 // directory it resolves and judges the sidecar. `gt birds due` reads them
 // here; the daemon's bird_reports patrol (internal/daemon/bird_reports.go) and
-// the dashboard's Birds panel and page route
+// the dashboard's Reports panel and page route
 // (internal/dashboard/birdreports.go) ask reportdir for the same directory.
 // The patrol's reader can judge one sidecar differently — it reads no `bird`
 // field, applies no size cap, and calls any future written_at late, where Read

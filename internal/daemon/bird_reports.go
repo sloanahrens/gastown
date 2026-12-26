@@ -19,10 +19,10 @@ import (
 // expected reporter's daily report and, from start_hour on, raises one
 // attention item, bird-report-stale:<name>, while that report is missing,
 // unreadable or older than the configured maximum age. The daily reports are
-// what the Birds panel shows; a session cron writes them, and a cron that dies
-// with its session is exactly the lapse this patrol catches. A check that
-// cannot run raises bird-report-check-failed instead, so a failed check is not
-// silence.
+// what the Reports panel shows; a reporter writes the report when it is asked
+// to, and a report nobody asked for or nobody wrote is what this patrol
+// catches. A check that cannot run raises bird-report-check-failed instead, so
+// a failed check is not silence.
 //
 // The patrol is opt-in (patrols.bird_reports.enabled). For each reporter it
 // reads the daily.json sidecar in the directory internal/reportdir resolves
