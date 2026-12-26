@@ -947,6 +947,81 @@ func TestTriggerPeopleEaterIdeaGate(t *testing.T) {
 	}
 }
 
+// TestTriggerPeopleEaterRecordsFromTheIdeaFetch: with file_ideas set a tick makes one weekly request and records its report; unset, it makes none and writes no record (gt-0ti1gv).
+func TestTriggerPeopleEaterRecordsFromTheIdeaFetch(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
+	for _, tt := range []struct {
+		name       string
+		fileIdeas  bool
+		wantWeekly int
+	}{{"file_ideas set records the fetched report", true, 1}, {"file_ideas unset records nothing", false, 0}} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town, weekly := t.TempDir(), 0
+			peopleEaterRecordTick(t, town, now, tt.fileIdeas, func(path string) (int, string) {
+				if path != "/v1/weekly" {
+					return http.StatusOK, `{"month":"2026-12"}`
+				}
+				weekly++
+				return http.StatusOK, `{"month":"2026-12","cap_micros":10,"committed_micros":4,"scores":{"week":""}}`
+			})
+			if weekly != tt.wantWeekly {
+				t.Fatalf("weekly reads = %d; want %d", weekly, tt.wantWeekly)
+			}
+			rec, err := peopleeater.ReadWeekly(town)
+			if tt.wantWeekly == 0 {
+				if !errors.Is(err, fs.ErrNotExist) {
+					t.Fatalf("ReadWeekly = %+v, %v; want no record file", rec, err)
+				}
+			} else if err != nil || !rec.At.Equal(now) || rec.Weekly.Month != "2026-12" {
+				t.Fatalf("ReadWeekly = %+v, %v; want At %v and month 2026-12", rec, err, now)
+			}
+		})
+	}
+}
+
+// TestTriggerPeopleEaterKeepsTheRecordWhenTheWeeklyFetchFails: a weekly answer of 500 records nothing, so an earlier record file stays byte for byte (gt-0ti1gv).
+func TestTriggerPeopleEaterKeepsTheRecordWhenTheWeeklyFetchFails(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	if err := peopleeater.WriteWeekly(town, peopleeater.WeeklyRecord{At: time.Date(2026, 12, 19, 9, 0, 0, 0, time.UTC), Weekly: peopleeater.Weekly{Month: "2026-11"}}); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(peopleeater.WeeklyPath(town))
+	if err != nil {
+		t.Fatal(err)
+	}
+	weekly := 0
+	peopleEaterRecordTick(t, town, time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC), true, func(path string) (int, string) {
+		if path != "/v1/weekly" {
+			return http.StatusOK, `{"month":"2026-12"}`
+		}
+		weekly++
+		return http.StatusInternalServerError, `{"error":"down"}`
+	})
+	after, err := os.ReadFile(peopleeater.WeeklyPath(town))
+	if weekly != 1 || err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("weekly reads = %d; the record is %q, %v; want one read and the earlier %q unchanged", weekly, after, err, before)
+	}
+}
+
+// peopleEaterRecordTick runs one tick of a daemon recording under town, with file_ideas as given; answer gives the status and body for each request path (gt-0ti1gv).
+func peopleEaterRecordTick(t *testing.T, town string, now time.Time, fileIdeas bool, answer func(path string) (int, string)) {
+	t.Helper()
+	token := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(token, []byte("tok-test-0000\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := &Daemon{config: &Config{TownRoot: town}, logger: discardLogger, notifier: notifyfake.New(), ctx: context.Background(), clock: clockwork.NewFakeClockAt(now)}
+	d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: true, TokenFile: token, URL: "http://people-eater.test", FileIdeas: fileIdeas}}}
+	d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
+		status, body := answer(r.URL.Path)
+		return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	})}
+	d.triggerPeopleEater()
+}
+
 // TestTriggerPeopleEaterProposalGate: a tick reads the proposals and files them through the bead store only when file_proposals is set (gt-r70inl).
 func TestTriggerPeopleEaterProposalGate(t *testing.T) {
 	t.Parallel()
