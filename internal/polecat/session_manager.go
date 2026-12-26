@@ -2082,7 +2082,7 @@ func (m *SessionManager) beadsFor(issueID, fallbackDir string) beads.Client {
 // This fixes the Mode B race condition (GH#1379) where the startup nudge arrives
 // before Claude Code is ready, causing the polecat to sit idle.
 //
-// Uses IsIdle (not IsAtPrompt) to distinguish "idle at prompt" from "busy
+// Uses IsIdle to distinguish "idle at prompt" from "busy
 // processing". IsIdle checks for a busy indicator (see hasBusyIndicator) in
 // Claude's status bar — if present, the agent is actively working even though
 // the ❯ prompt may still be visible in the pane. This prevents the false-
@@ -2135,7 +2135,7 @@ func verifyStartupNudge(tm startupNudgeTmux, clk clockwork.Clock, townRoot, sess
 			return // Session died, nothing to verify
 		}
 
-		// Use IsIdle instead of IsAtPrompt: IsIdle checks for the "esc to
+		// IsIdle checks for the "esc to
 		// interrupt" busy indicator. If Claude is processing (loading context,
 		// running tools, generating a response), the status bar shows the busy
 		// indicator and IsIdle returns false — even though ❯ may still be

@@ -1485,44 +1485,6 @@ func (t *Tmux) SendKeysRaw(session, keys string) error {
 	return err
 }
 
-// SendKeysReplace sends keystrokes, clearing any pending input first.
-// This is useful for "replaceable" notifications where only the latest matters.
-// Uses Ctrl-U to clear the input line before sending the new message.
-// The delay parameter controls how long to wait after clearing before sending (ms).
-func (t *Tmux) SendKeysReplace(session, keys string, clearDelayMs int) error {
-	// Send Ctrl-U to clear any pending input on the line
-	if _, err := t.run("send-keys", "-t", session, "C-u"); err != nil {
-		return err
-	}
-
-	// Small delay to let the clear take effect
-	if clearDelayMs > 0 {
-		t.clk().Sleep(time.Duration(clearDelayMs) * time.Millisecond)
-	}
-
-	// Now send the actual message
-	return t.SendKeys(session, keys)
-}
-
-// SendKeysDelayed sends keystrokes after a delay (in milliseconds).
-// Useful for waiting for a process to be ready before sending input.
-func (t *Tmux) SendKeysDelayed(session, keys string, delayMs int) error {
-	t.clk().Sleep(time.Duration(delayMs) * time.Millisecond)
-	return t.SendKeys(session, keys)
-}
-
-// SendKeysDelayedDebounced sends keystrokes after a pre-delay, with a custom debounce before Enter.
-// Use this when sending input to a process that needs time to initialize AND the message
-// needs extra time between paste and Enter (e.g., Claude prompt injection).
-// preDelayMs: time to wait before sending text (for process readiness)
-// debounceMs: time to wait between text paste and Enter key (for paste completion)
-func (t *Tmux) SendKeysDelayedDebounced(session, keys string, preDelayMs, debounceMs int) error {
-	if preDelayMs > 0 {
-		t.clk().Sleep(time.Duration(preDelayMs) * time.Millisecond)
-	}
-	return t.SendKeysDebounced(session, keys, debounceMs)
-}
-
 // getSessionNudgeSem returns the channel semaphore for serializing nudges to a session.
 // Creates a new semaphore if one doesn't exist for this session.
 // The semaphore is a buffered channel of size 1 — send to acquire, receive to release.
@@ -3102,12 +3064,6 @@ func hasDescendantWithNamesChecked(ex execFunc, pid string, names []string, dept
 	return hasDescendantWithNamesPosixChecked(ex, pid, names, depth)
 }
 
-// hasDescendantWithNamesPosix walks one ps snapshot on Unix systems.
-func hasDescendantWithNamesPosix(ex execFunc, pid string, names []string, depth int) bool {
-	found, _ := hasDescendantWithNamesPosixChecked(ex, pid, names, depth)
-	return found
-}
-
 func hasDescendantWithNamesPosixChecked(ex execFunc, pid string, names []string, depth int) (bool, error) {
 	const maxDepth = 10
 	if len(names) == 0 || depth > maxDepth {
@@ -3235,11 +3191,6 @@ func (t *Tmux) PaneCurrentPath(session string) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
-// CapturePaneAll captures all scrollback history.
-func (t *Tmux) CapturePaneAll(session string) (string, error) {
-	return t.run("capture-pane", "-p", "-t", session, "-S", "-")
-}
-
 // paneVolatileGlyphs are the animation frames agent TUIs cycle through while a
 // turn is in flight. A line carrying one of these is chrome, not work output.
 const paneVolatileGlyphs = `✻✢✳✶✷✸✹✺✽✾✱✲✴⏺◐◓◑◒◜◝◞◟◰◱◲◳⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏·`
@@ -3357,12 +3308,6 @@ func (t *Tmux) capturePaneVisibleTail(session string) ([]string, error) {
 // Note: This replaces the current process with tmux attach.
 func (t *Tmux) AttachSession(session string) error {
 	_, err := t.run("attach-session", "-t", session)
-	return err
-}
-
-// SelectWindow selects a window by index.
-func (t *Tmux) SelectWindow(session string, index int) error {
-	_, err := t.run("select-window", "-t", fmt.Sprintf("%s:%d", session, index))
 	return err
 }
 
@@ -3506,15 +3451,6 @@ func (t *Tmux) GetAllEnvironment(session string) (map[string]string, error) {
 	return env, nil
 }
 
-// RenameSession renames a session.
-func (t *Tmux) RenameSession(oldName, newName string) error {
-	if err := validateSessionName(newName); err != nil {
-		return err
-	}
-	_, err := t.run("rename-session", "-t", oldName, newName)
-	return err
-}
-
 // SessionInfo contains information about a tmux session.
 type SessionInfo struct {
 	Name         string
@@ -3523,21 +3459,6 @@ type SessionInfo struct {
 	Attached     bool
 	Activity     string // Last activity time
 	LastAttached string // Last time the session was attached
-}
-
-// DisplayMessage shows a message in the tmux status line.
-// This is non-disruptive - it doesn't interrupt the session's input.
-// Duration is specified in milliseconds.
-func (t *Tmux) DisplayMessage(session, message string, durationMs int) error {
-	// Set display time temporarily, show message, then restore
-	// Use -d flag for duration in tmux 2.9+
-	_, err := t.run("display-message", "-t", session, "-d", fmt.Sprintf("%d", durationMs), message)
-	return err
-}
-
-// DisplayMessageDefault shows a message with default duration (5 seconds).
-func (t *Tmux) DisplayMessageDefault(session, message string) error {
-	return t.DisplayMessage(session, message, constants.DefaultDisplayMs)
 }
 
 // SendNotificationBanner sends a visible notification banner to a tmux session.
@@ -3690,12 +3611,6 @@ func (t *Tmux) checkTargetPaneForRuntimeChecked(paneID string, processNames []st
 		return false, err
 	}
 	return t.matchesPaneRuntimeChecked(strings.TrimSpace(cmd), strings.TrimSpace(pid), processNames)
-}
-
-// checkPaneForRuntime checks if the first window's pane is running a matching process.
-func (t *Tmux) checkPaneForRuntime(session string, processNames []string) bool {
-	running, _ := t.checkPaneForRuntimeChecked(session, processNames)
-	return running
 }
 
 func (t *Tmux) checkPaneForRuntimeChecked(session string, processNames []string) (bool, error) {
@@ -4222,29 +4137,6 @@ func (t *Tmux) WaitForIdle(session string, timeout time.Duration) error {
 	return ErrIdleTimeout
 }
 
-// IsAtPrompt checks if the agent is currently at an idle prompt (non-blocking).
-// Returns true if the pane shows the ReadyPromptPrefix, indicating the agent is
-// idle and ready for input. Used by startup nudge verification to detect whether
-// a nudge was lost (agent returned to prompt without processing it).
-func (t *Tmux) IsAtPrompt(session string, rc *config.RuntimeConfig) bool {
-	promptPrefix := DefaultReadyPromptPrefix
-	if rc != nil && rc.Tmux != nil && rc.Tmux.ReadyPromptPrefix != "" {
-		promptPrefix = rc.Tmux.ReadyPromptPrefix
-	}
-
-	lines, err := t.CapturePaneLines(session, 10)
-	if err != nil {
-		return false
-	}
-
-	for _, line := range lines {
-		if matchesPromptPrefix(line, promptPrefix) {
-			return true
-		}
-	}
-	return false
-}
-
 // IsIdle checks whether a session is currently at the idle input prompt (❯)
 // with no active work in progress.
 // Returns true if idle, false if the agent is busy or the check fails.
@@ -4675,13 +4567,6 @@ func (t *Tmux) SetRemainOnExit(pane string, on bool) error {
 	return err
 }
 
-// SwitchClient switches the current tmux client to a different session.
-// Used after remote recycle to move the user's view to the recycled session.
-func (t *Tmux) SwitchClient(targetSession string) error {
-	_, err := t.run("switch-client", "-t", targetSession)
-	return err
-}
-
 // SetCrewCycleBindings sets up C-b n/p to cycle through sessions.
 // This is now an alias for SetCycleBindings - the unified command detects
 // session type automatically.
@@ -4690,13 +4575,6 @@ func (t *Tmux) SwitchClient(targetSession string) error {
 // reliably preserve the session context. tmux expands #{session_name} at binding
 // resolution time (when the key is pressed), giving us the correct session.
 func (t *Tmux) SetCrewCycleBindings(session string) error {
-	return t.SetCycleBindings(session)
-}
-
-// SetTownCycleBindings sets up C-b n/p to cycle through sessions.
-// This is now an alias for SetCycleBindings - the unified command detects
-// session type automatically.
-func (t *Tmux) SetTownCycleBindings(session string) error {
 	return t.SetCycleBindings(session)
 }
 
