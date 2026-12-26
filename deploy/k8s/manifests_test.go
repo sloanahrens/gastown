@@ -161,8 +161,8 @@ func TestKindValuesPinGatewayToCoreAndAllowDriverConfig(t *testing.T) {
 	if got := at(t, v, "server", "drivers", "kubernetes", "allowDriverConfig"); got != true {
 		t.Errorf("server.drivers.kubernetes.allowDriverConfig = %v, want true", got)
 	}
-	if got := at(t, v, "server", "auth", "allowUnauthenticatedUsers"); got != true {
-		t.Errorf("server.auth.allowUnauthenticatedUsers = %v, want true (kind is mTLS on loopback)", got)
+	if got := at(t, v, "server", "auth", "allowUnauthenticatedUsers"); got != false {
+		t.Errorf("server.auth.allowUnauthenticatedUsers = %v, want false (a caller needs a client certificate or a token)", got)
 	}
 }
 
