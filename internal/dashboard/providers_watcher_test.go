@@ -63,3 +63,41 @@ func TestDeepSeekWatcherQuietFromTheLedger(t *testing.T) {
 		})
 	}
 }
+
+// The DeepSeek row says why its hourly rate is missing only when the report has
+// a balance, a fresh sample and no rate yet; other rows carry no rate_why.
+func TestDeepSeekRateWhy(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name    string
+		balance any
+		pace    any
+		sample  string
+		want    string
+	}{
+		{"fresh sample with no pace_1h sets it", 40.0, nil, "2026-10-29T11:54:00", "rate after 2 readings"},
+		{"fresh sample with a rate leaves it empty", 40.0, 1.25, "2026-10-29T11:54:00", ""},
+		{"a sample older than deepSeekWatcherQuiet leaves it empty", 40.0, nil, "2026-10-29T11:20:00", ""},
+		{"no balance leaves it empty", nil, nil, "2026-10-29T11:54:00", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			report := map[string]any{"live": map[string]any{"ok": true, "available": true}, "last_sample": tc.sample}
+			if tc.balance != nil {
+				report["balance"] = tc.balance
+			}
+			if tc.pace != nil {
+				report["pace_1h"] = map[string]any{"per_hour": tc.pace}
+			}
+			raw, err := json.Marshal(report)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p := deepSeekCostProvider(costProvidersNow, raw, nil, nil, nil); p.RateWhy != tc.want {
+				t.Errorf("RateWhy = %q, want %q", p.RateWhy, tc.want)
+			}
+		})
+	}
+}
