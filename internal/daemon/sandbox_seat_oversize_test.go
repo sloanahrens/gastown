@@ -34,6 +34,13 @@ func (g *seatOversizeEndGit) AddedLinesBetween(base, head string) (int, error) {
 	return g.added, g.err
 }
 
+// pushStubGit and originReadCount reach the ready write in seat end tests,
+// where the oversize mark counts the submission: they answer under the 300
+// mark so the mark stays quiet.
+func (g *pushStubGit) AddedLinesBetween(base, head string) (int, error) { return 1, nil }
+
+func (g originReadCount) AddedLinesBetween(base, head string) (int, error) { return 1, nil }
+
 func TestSandboxSeatOverSizeMarked(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
