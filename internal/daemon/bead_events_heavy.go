@@ -26,6 +26,10 @@ const (
 	eventsWeightUnreadableKey = "events-weight-unreadable"
 )
 
+// eventsWeightFullPassAllowance is how old counted_at may be while a full pass
+// is moving, so a pass that restarts every cycle cannot stay silent.
+const eventsWeightFullPassAllowance = 8 * time.Hour
+
 // collectBeadEventsHeavy raises one item per bead whose events-weight buckets
 // inside the last 24 hours sum to more than 5 MB, keyed <db>/<bead>. A record
 // that cannot be read is skipped so it leaves the other databases' items raised
@@ -84,6 +88,8 @@ func (s *attentionSources) collectBeadEventsHeavy(context.Context) ([]attention.
 // one item keyed no-record when there is no record at all, and one item keyed
 // directory when the record directory cannot be read; all only while the
 // export patrol is on, so a stopped or failing count is never silent (gt-ic48c4).
+// A stale record stays quiet while a full export pass is moving within
+// eventsWeightFullPassAllowance and says when it stalls or overruns it (gt-jrj8x1).
 func (s *attentionSources) collectEventsWeightUnreadable(context.Context) ([]attention.Item, error) {
 	if s.d == nil || s.d.config == nil {
 		return nil, nil
@@ -115,8 +121,20 @@ func (s *attentionSources) collectEventsWeightUnreadable(context.Context) ([]att
 			items = append(items, eventsWeightUnreadableItem(db,
 				fmt.Sprintf("its record %s could not be read: %v", filepath.Join(dir, name), err)))
 		case s.now.Sub(w.CountedAt) > eventsWeightStaleAfter:
-			items = append(items, eventsWeightUnreadableItem(db,
-				fmt.Sprintf("its counted_at %s is over %s old", w.CountedAt.UTC().Format(time.RFC3339), eventsWeightStaleAfter)))
+			why := fmt.Sprintf("its counted_at %s is over %s old", w.CountedAt.UTC().Format(time.RFC3339), eventsWeightStaleAfter)
+			repo, _ := JsonlBackupRepo(s.d.config.TownRoot, s.d.patrol())
+			if movedAt, ok := eventsWeightFullPassMovedAt(repo, db); ok {
+				stalled := s.now.Sub(movedAt) > eventsWeightStaleAfter
+				if !stalled && s.now.Sub(w.CountedAt) <= eventsWeightFullPassAllowance {
+					continue
+				}
+				if stalled {
+					why += fmt.Sprintf("; a full pass is in progress and its checkpoint has not moved since %s", movedAt.UTC().Format(time.RFC3339))
+				} else {
+					why += fmt.Sprintf("; a full pass is in progress and has not completed in %s", eventsWeightFullPassAllowance)
+				}
+			}
+			items = append(items, eventsWeightUnreadableItem(db, why))
 		}
 	}
 	if records == 0 {
@@ -128,6 +146,22 @@ func (s *attentionSources) collectEventsWeightUnreadable(context.Context) ([]att
 		})
 	}
 	return items, nil
+}
+
+// eventsWeightFullPassMovedAt reports whether db's full events export is in
+// progress and when its checkpoint last changed; a completed, missing or
+// unreadable state is not in progress (gt-jrj8x1).
+func eventsWeightFullPassMovedAt(repo, db string) (time.Time, bool) {
+	dir := filepath.Join(repo, db)
+	st, err := readEventsExportState(dir)
+	if err != nil || !st.FullExportedAt.IsZero() {
+		return time.Time{}, false
+	}
+	info, err := os.Stat(eventsExportStatePath(dir))
+	if err != nil {
+		return time.Time{}, false
+	}
+	return info.ModTime(), true
 }
 
 // eventsWeightDirectoryItem is the item for a record directory that cannot be

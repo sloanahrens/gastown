@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -166,4 +167,65 @@ func TestEventsWeightUnreadableCollector(t *testing.T) {
 			t.Fatalf("collect = %+v, %v; want no items and no error", items, err)
 		}
 	})
+}
+
+// TestEventsWeightFullPass drives the events-weight-unreadable collector for a
+// stale record beside its database's export state: a moving pass stays quiet
+// within the allowance and raises an item naming the stall or the wait, while
+// a completed, missing or unreadable state reads as before (gt-jrj8x1).
+func TestEventsWeightFullPass(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 24, 12, 30, 0, 0, time.UTC)
+	stamp := func(d time.Duration) string { return now.Add(d).UTC().Format(time.RFC3339) }
+	base := func(countedAt time.Duration) string {
+		return "events weight for database gt cannot be trusted: its counted_at " + stamp(countedAt) + " is over " + eventsWeightStaleAfter.String() + " old"
+	}
+	inProgress := string(eventsExportStateJSON(eventsExportState{Version: eventsExportStateVersion, FullStartedAt: now.Add(-4 * time.Hour)}))
+	completed := string(eventsExportStateJSON(eventsExportState{Version: eventsExportStateVersion, FullStartedAt: now.Add(-4 * time.Hour), FullExportedAt: now.Add(-time.Hour)}))
+	stalled := -eventsWeightStaleAfter - time.Second
+	over := -eventsWeightFullPassAllowance - time.Second
+	for _, tc := range []struct {
+		name      string
+		countedAt time.Duration
+		body      string // "" leaves no state file
+		movedAt   time.Duration
+		want      string // "" wants no item
+	}{
+		{"moving full pass within the hour and allowance raises none", -2 * time.Hour, inProgress, -time.Minute, ""},
+		{"moving full pass at exactly the allowance raises none", -eventsWeightFullPassAllowance, inProgress, -time.Minute, ""},
+		{"checkpoint not moved for over an hour raises item naming when it stopped", -2 * time.Hour, inProgress, stalled,
+			base(-2*time.Hour) + "; a full pass is in progress and its checkpoint has not moved since " + stamp(stalled)},
+		{"counted_at over the allowance with a moving checkpoint raises item naming the wait", over, inProgress, -time.Minute,
+			base(over) + "; a full pass is in progress and has not completed in " + eventsWeightFullPassAllowance.String()},
+		{"completed state raises today's item", -2 * time.Hour, completed, -time.Minute, base(-2 * time.Hour)},
+		{"no state file raises today's item", -2 * time.Hour, "", 0, base(-2 * time.Hour)},
+		{"unreadable state raises today's item", -2 * time.Hour, "not json\n", 0, base(-2 * time.Hour)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			writeEventsWeight(t, filepath.Join(town, ".runtime", "events-weight", "gt.json"), fmt.Sprintf(`{"counted_at":%q,"hours":{}}`, stamp(tc.countedAt)))
+			if tc.body != "" {
+				repo, _ := JsonlBackupRepo(town, nil)
+				dir := filepath.Join(repo, "gt")
+				writeEventsWeight(t, filepath.Join(dir, eventsExportStateName), tc.body)
+				at := now.Add(tc.movedAt)
+				if err := os.Chtimes(eventsExportStatePath(dir), at, at); err != nil {
+					t.Fatalf("chtimes state: %v", err)
+				}
+			}
+			s := &attentionSources{d: &Daemon{config: &Config{TownRoot: town}}, now: now, patrolOff: func(string) bool { return false }}
+			items, err := collectorFor(t, s, attention.KindEventsWeightUnreadable).collect(context.Background())
+			if err != nil {
+				t.Fatalf("collect: %v", err)
+			}
+			if tc.want == "" {
+				if len(items) != 0 {
+					t.Fatalf("collect = %+v, want no items", items)
+				}
+			} else if len(items) != 1 || items[0].Key != "events-weight-unreadable:gt" || items[0].Summary != tc.want {
+				t.Errorf("item = %+v, want one item keyed events-weight-unreadable:gt with summary %q", items, tc.want)
+			}
+		})
+	}
 }
