@@ -36,8 +36,9 @@ gt birds due prints the late ones.`,
 var birdsDueCmd = &cobra.Command{
 	Use:   "due",
 	Short: "Print the late daily reports and the request to send each reporter",
-	Long: `Print every reporter whose daily report is missing or more than 26 hours old,
-then the request to send that reporter, with <NAME> replaced by its name and
+	Long: `Print every reporter whose daily report is missing or older than the patrol's
+configured max_age (patrols.bird_reports.max_age in the daemon config, 26h by
+default), then the request to send that reporter, with <NAME> replaced by its name and
 <RUNTIME_DIR> by the runtime directory this command reads.
 
 The reporters are the patrol's configured ones (patrols.bird_reports.reporters
@@ -71,7 +72,11 @@ func runBirdsDueCommand(cmd *cobra.Command, args []string, findTownRoot func() (
 	if patrol != nil && patrol.Patrols != nil {
 		block = patrol.Patrols.BirdReports
 	}
-	err = runBirdsDue(cmd.OutOrStdout(), filepath.Join(townRoot, ".runtime"), now(), block.ReportersValue())
+	maxAge, err := block.MaxAgeValue()
+	if err != nil {
+		return err
+	}
+	err = runBirdsDue(cmd.OutOrStdout(), filepath.Join(townRoot, ".runtime"), now(), maxAge, block.ReportersValue())
 	if _, ok := IsSilentExit(err); ok {
 		// The exit status is the answer; cobra must not print it as an error.
 		cmd.SilenceUsage, cmd.SilenceErrors = true, true
@@ -83,8 +88,8 @@ func runBirdsDueCommand(cmd *cobra.Command, args []string, findTownRoot func() (
 // returns a silent exit 1 when any report is due, so the caller's prompt can
 // branch on the status without parsing the text. A failed write returns that
 // error instead, so a truncated list is never reported as a clean run.
-func runBirdsDue(w io.Writer, runtimeDir string, now time.Time, reporters []string) error {
-	reports := birdreports.ReadAll(runtimeDir, reporters, now, birdreports.MaxAge)
+func runBirdsDue(w io.Writer, runtimeDir string, now time.Time, maxAge time.Duration, reporters []string) error {
+	reports := birdreports.ReadAll(runtimeDir, reporters, now, maxAge)
 	due := 0
 	for _, report := range reports {
 		if !report.Due() {

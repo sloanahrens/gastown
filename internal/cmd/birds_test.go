@@ -42,7 +42,7 @@ func TestBirdsDuePrintsTheLateReportItsAgeAndTheRequest(t *testing.T) {
 	writeBirdReport(t, runtimeDir, "eagle", 31*time.Hour+5*time.Minute)
 
 	var out bytes.Buffer
-	err := runBirdsDue(&out, runtimeDir, birdsNow, []string{"dunlin", "eagle", "owl"})
+	err := runBirdsDue(&out, runtimeDir, birdsNow, birdreports.MaxAge, []string{"dunlin", "eagle", "owl"})
 	if code, ok := IsSilentExit(err); !ok || code != 1 {
 		t.Fatalf("runBirdsDue = %v (exit %d, coded %v), want a silent exit 1", err, exitCodeForError(err), ok)
 	}
@@ -82,7 +82,7 @@ func TestBirdsDueExitsZeroWhenEveryReportIsFresh(t *testing.T) {
 	writeBirdReport(t, runtimeDir, "owl", 25*time.Hour)
 
 	var out bytes.Buffer
-	if err := runBirdsDue(&out, runtimeDir, birdsNow, []string{"dunlin", "owl"}); err != nil {
+	if err := runBirdsDue(&out, runtimeDir, birdsNow, birdreports.MaxAge, []string{"dunlin", "owl"}); err != nil {
 		t.Fatalf("runBirdsDue with fresh reports = %v, want nil", err)
 	}
 	if got, want := out.String(), "all 2 daily reports are fresh\n"; got != want {
@@ -154,11 +154,9 @@ func TestBirdsDueCommandSilencesTheExitStatus(t *testing.T) {
 	}
 }
 
-// runBirdsDueIn runs gt birds due against a town with its settings file body
-// and no reports, so every reporter the config names is due.
-func runBirdsDueIn(t *testing.T, body string, out *bytes.Buffer) error {
+// writeBirdsSettings writes body as the settings file gt birds due reads in town.
+func writeBirdsSettings(t *testing.T, town, body string) {
 	t.Helper()
-	town := t.TempDir()
 	dir := filepath.Join(town, "settings")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("making %s: %v", dir, err)
@@ -166,6 +164,14 @@ func runBirdsDueIn(t *testing.T, body string, out *bytes.Buffer) error {
 	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(body), 0o644); err != nil {
 		t.Fatalf("writing the settings: %v", err)
 	}
+}
+
+// runBirdsDueIn runs gt birds due against a town with its settings file body
+// and no reports, so every reporter the config names is due.
+func runBirdsDueIn(t *testing.T, body string, out *bytes.Buffer) error {
+	t.Helper()
+	town := t.TempDir()
+	writeBirdsSettings(t, town, body)
 	cmd := &cobra.Command{}
 	cmd.SetOut(out)
 	return runBirdsDueCommand(cmd, nil,
@@ -191,6 +197,27 @@ func TestBirdsDuePrintsExactlyTheConfiguredReporters(t *testing.T) {
 	slices.Sort(due)
 	if want := []string{"crow", "dunlin", "robin"}; !slices.Equal(due, want) {
 		t.Errorf("due reporters = %q, want the configured %q:\n%s", due, want, out.String())
+	}
+}
+
+func TestBirdsDueJudgesAgeByTheConfiguredMaxAge(t *testing.T) {
+	t.Parallel()
+	// max_age 10h makes a 12h-old report late; the 26h default would call it fresh.
+	town := t.TempDir()
+	writeBirdsSettings(t, town, `{"type":"town-settings","version":1,"daemon":{"type":"daemon-patrol-config","version":1,"patrols":{"bird_reports":{"max_age":"10h","reporters":["dunlin"]}}}}`)
+	writeBirdReport(t, filepath.Join(town, ".runtime"), "dunlin", 12*time.Hour)
+
+	var out bytes.Buffer
+	cmd := &cobra.Command{}
+	cmd.SetOut(&out)
+	err := runBirdsDueCommand(cmd, nil,
+		func() (string, error) { return town, nil },
+		func() time.Time { return birdsNow })
+	if code, ok := IsSilentExit(err); !ok || code != 1 {
+		t.Fatalf("gt birds due = %v, want a silent exit 1: dunlin's report is older than max_age", err)
+	}
+	if want := "dunlin: stale, 12h00m old"; !strings.Contains(out.String(), want) {
+		t.Errorf("output does not hold %q:\n%s", want, out.String())
 	}
 }
 
@@ -278,7 +305,7 @@ func TestBirdsDueReportsAFailedWriteOnEachLine(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// A town with no reports: every named reporter is due.
 			w := &failOnPayload{want: tt.payload, nth: tt.nth}
-			assertWriteFailure(t, w, runBirdsDue(w, t.TempDir(), birdsNow, tt.reporters), tt.name)
+			assertWriteFailure(t, w, runBirdsDue(w, t.TempDir(), birdsNow, birdreports.MaxAge, tt.reporters), tt.name)
 		})
 	}
 }
@@ -288,7 +315,7 @@ func TestBirdsDueReportsAFailedRequestWrite(t *testing.T) {
 	// A town with no reports: the reporter is due, so its request is written.
 	runtimeDir := t.TempDir()
 	w := &failOnPayload{want: birdreports.Request("owl", runtimeDir)}
-	assertWriteFailure(t, w, runBirdsDue(w, runtimeDir, birdsNow, []string{"owl"}), "the request")
+	assertWriteFailure(t, w, runBirdsDue(w, runtimeDir, birdsNow, birdreports.MaxAge, []string{"owl"}), "the request")
 }
 
 func TestBirdsDueReportsAFailedAllFreshWrite(t *testing.T) {
@@ -298,7 +325,7 @@ func TestBirdsDueReportsAFailedAllFreshWrite(t *testing.T) {
 	writeBirdReport(t, runtimeDir, "owl", 25*time.Hour)
 
 	w := &failOnPayload{want: "all 2 daily reports are fresh\n"}
-	assertWriteFailure(t, w, runBirdsDue(w, runtimeDir, birdsNow, []string{"dunlin", "owl"}), "the all-fresh line")
+	assertWriteFailure(t, w, runBirdsDue(w, runtimeDir, birdsNow, birdreports.MaxAge, []string{"dunlin", "owl"}), "the all-fresh line")
 }
 
 func TestBirdsDueNamesAReportItCannotRead(t *testing.T) {
@@ -313,7 +340,7 @@ func TestBirdsDueNamesAReportItCannotRead(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	err := runBirdsDue(&out, runtimeDir, birdsNow, []string{"eagle"})
+	err := runBirdsDue(&out, runtimeDir, birdsNow, birdreports.MaxAge, []string{"eagle"})
 	if code, ok := IsSilentExit(err); !ok || code != 1 {
 		t.Fatalf("runBirdsDue = %v, want a silent exit 1 for an unreadable report", err)
 	}
