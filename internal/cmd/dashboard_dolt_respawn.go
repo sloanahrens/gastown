@@ -38,10 +38,9 @@ func init() {
 }
 
 // readDoltRespawnSection is the section's registered read. The count reader and
-// the closed-bead reader are injected so the rows are testable without a
-// respawn state or a database. The closed-bead reader drops the counted beads
-// it reports closed before the section draws; a failed read fails the section.
-func readDoltRespawnSection(ctx context.Context, counts func(townRoot string) ([]polecat.RespawnCount, error), closed func(townRoot string, ids []string) ([]*beads.Issue, error)) (dashboard.DoltSection, error) {
+// the per-store closed-bead reader are injected so the rows are testable. A bead
+// "hq" or a rig store reports closed is dropped; a failed registry or store read fails it.
+func readDoltRespawnSection(ctx context.Context, counts func(townRoot string) ([]polecat.RespawnCount, error), closed func(townRoot, store string, ids []string) ([]*beads.Issue, error)) (dashboard.DoltSection, error) {
 	townRoot, ok := doltTownRoot(ctx)
 	if !ok {
 		return dashboard.DoltSection{}, errors.New("the respawn section got no town root")
@@ -58,7 +57,13 @@ func readDoltRespawnSection(ctx context.Context, counts func(townRoot string) ([
 	}
 	if len(ids) > 0 {
 		sort.Strings(ids)
-		issues, err := closed(townRoot, ids)
+		stores, err := dashFollowupStores(townRoot)
+		if err != nil {
+			return dashboard.DoltSection{}, fmt.Errorf("reading the closed beads: %w", err)
+		}
+		issues, err := followupAcrossStores(stores, func(store string) ([]*beads.Issue, error) {
+			return closed(townRoot, store, ids)
+		})
 		if err != nil {
 			return dashboard.DoltSection{}, fmt.Errorf("reading the closed beads: %w", err)
 		}
@@ -75,15 +80,15 @@ func readDoltRespawnSection(ctx context.Context, counts func(townRoot string) ([
 		got = kept
 	}
 	section := doltRespawnSection(got)
-	section.Note += "; closed beads are dropped for gastown only"
+	section.Note += "; closed beads are dropped in every store"
 	return section, nil
 }
 
-// doltRespawnClosedBeads reports which of the ids are closed, reading the
-// gastown store opened the way doltDispatchRigIssues opens a rig. Only gastown
-// is read: closed beads in the other stores are the following bead's.
-func doltRespawnClosedBeads(townRoot string, ids []string) ([]*beads.Issue, error) {
-	return beads.NewWithBeadsDir(townRoot, doltserver.FindRigBeadsDir(townRoot, "gastown")).
+// doltRespawnClosedBeads reports which of the ids are closed in one store,
+// opened the way doltDispatchRigIssues opens a rig. The caller walks the town's
+// store ("hq") and every rig store; one store's answer is not another's.
+func doltRespawnClosedBeads(townRoot, store string, ids []string) ([]*beads.Issue, error) {
+	return beads.NewWithBeadsDir(townRoot, doltserver.FindRigBeadsDir(townRoot, store)).
 		List(beads.ListOptions{Status: string(beads.StatusClosed), IDs: ids})
 }
 
