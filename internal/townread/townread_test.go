@@ -2,6 +2,7 @@ package townread
 
 import (
 	"bytes"
+	"compress/gzip"
 	"errors"
 	"io"
 	"os"
@@ -23,6 +24,7 @@ type listedCase struct {
 func listedCases() []listedCase {
 	return []listedCase{
 		{"daemon-log", nil, "daemon/daemon.log"},
+		{"daemon-log-rotated", []string{"2026-12-25"}, "daemon/daemon-2026-12-25.log.gz"},
 		{"gate-log", []string{"gastown", "gt-abc"}, ".runtime/gate-logs/gastown/gt-abc.log"},
 		{"verdict", []string{"gastown", "gt-abc", "0123abcd"}, ".runtime/landings/verdicts/gastown/gt-abc/0123abcd.json"},
 		{"landings", []string{"gastown"}, ".runtime/landings/gastown.jsonl"},
@@ -97,6 +99,7 @@ func TestPathRefusals(t *testing.T) {
 			}
 		}, "is not a regular file"},
 		{"missing file", "daemon-log", nil, nil, "missing file"},
+		{"missing rotated parent", "daemon-log-rotated", []string{"1"}, nil, "missing file"},
 		{"non-directory parent", "daemon-log", nil, func(t *testing.T, town string) {
 			writeFile(t, filepath.Join(town, "daemon"))
 		}, "is not a directory"},
@@ -134,6 +137,76 @@ func TestPathRefusesFileTown(t *testing.T) {
 	got, err := Path(town, "daemon-log", nil)
 	if got != "" || err == nil || !strings.Contains(err.Error(), "not a directory") {
 		t.Fatalf("Path(file town) = %q, %v, want empty path and error naming not a directory", got, err)
+	}
+}
+
+func TestPathMissingRotatedNamesPresent(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	writeFile(t, filepath.Join(town, "daemon", "daemon-1.log.gz"))
+	writeFile(t, filepath.Join(town, "daemon", "daemon-2.log.gz"))
+	writeFile(t, filepath.Join(town, "daemon", "daemon-9.log"))
+	writeFile(t, filepath.Join(town, "daemon", "dolt-9.log.gz"))
+	_, err := Path(town, "daemon-log-rotated", []string{"3"})
+	if err == nil || !strings.Contains(err.Error(), "daemon-1.log.gz") || !strings.Contains(err.Error(), "daemon-2.log.gz") {
+		t.Fatalf("error = %v, want it to name each rotated log present", err)
+	}
+	for _, absent := range []string{"daemon-9.log", "dolt-9.log.gz"} {
+		if strings.Contains(err.Error(), absent) {
+			t.Fatalf("error = %v, want it not to name %s", err, absent)
+		}
+	}
+}
+
+func TestMissingRotatedUnreadableDir(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), "daemon")
+	writeFile(t, dir)
+	path := filepath.Join(dir, "daemon-2026-12-26.log.gz")
+	err := missingRotated(path, dir)
+	var pe *os.PathError
+	if err == nil || !strings.Contains(err.Error(), path) || !errors.As(err, &pe) {
+		t.Fatalf("missingRotated() = %v, want it to name %s and wrap the listing error", err, path)
+	}
+}
+
+func TestReadRotatedGzip(t *testing.T) {
+	t.Parallel()
+	const stamp = "2026-12-25"
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	if _, err := io.WriteString(zw, "alpha 1\nbeta 2\nalpha 3\ngamma 4\nalpha 5\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	gz := buf.Bytes()
+	tests := []struct {
+		label   string
+		content []byte
+		match   *regexp.Regexp
+		want    string
+		wantErr error
+	}{
+		{"last matching lines", gz, regexp.MustCompile(`^alpha`), "alpha 3\nalpha 5\n", nil},
+		{"non-gzip", []byte("plain text, not gzip\n"), nil, "", gzip.ErrHeader},
+		{"truncated", gz[:len(gz)-9], nil, "", io.ErrUnexpectedEOF},
+	}
+	for _, tt := range tests {
+		t.Run(tt.label, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			writeContent(t, filepath.Join(town, "daemon", "daemon-"+stamp+".log.gz"), string(tt.content))
+			var got bytes.Buffer
+			err := Read(&got, town, "daemon-log-rotated", []string{stamp}, 2, tt.match)
+			if (tt.wantErr == nil && err != nil) || (tt.wantErr != nil && !errors.Is(err, tt.wantErr)) {
+				t.Fatalf("Read error = %v, want %v", err, tt.wantErr)
+			}
+			if got.String() != tt.want {
+				t.Fatalf("Read wrote %q, want %q", got.String(), tt.want)
+			}
+		})
 	}
 }
 

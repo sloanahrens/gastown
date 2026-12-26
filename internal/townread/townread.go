@@ -4,6 +4,7 @@ package townread
 
 import (
 	"bufio"
+	"compress/gzip"
 	"errors"
 	"fmt"
 	"io"
@@ -34,6 +35,7 @@ type entry struct {
 // env values: do not add it later.
 var entries = []entry{
 	{"daemon-log", 0, "daemon/daemon.log"},
+	{"daemon-log-rotated", 1, "daemon/daemon-%s.log.gz"},
 	{"gate-log", 2, ".runtime/gate-logs/%s/%s.log"},
 	{"verdict", 3, ".runtime/landings/verdicts/%s/%s/%s.json"},
 	{"landings", 1, ".runtime/landings/%s.jsonl"},
@@ -77,6 +79,11 @@ func Path(town, name string, args []string) (string, error) {
 		rel = strings.Replace(rel, "%s", a, 1)
 	}
 	if err := checkTarget(town, rel); err != nil {
+		full := filepath.Join(town, filepath.FromSlash(rel))
+		var me *missingError
+		if name == "daemon-log-rotated" && errors.As(err, &me) && me.path == full {
+			return "", missingRotated(full, filepath.Dir(full))
+		}
 		return "", fmt.Errorf("townread: %w", err)
 	}
 	return filepath.Join(town, filepath.FromSlash(rel)), nil
@@ -120,7 +127,7 @@ func checkTarget(town, rel string) error {
 		fi, err := os.Lstat(cur)
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
-				return fmt.Errorf("missing file %s", cur)
+				return &missingError{cur}
 			}
 			return fmt.Errorf("stat %s: %w", cur, err)
 		}
@@ -141,10 +148,31 @@ func checkTarget(town, rel string) error {
 	return nil
 }
 
+// missingError marks which component checkTarget found missing.
+type missingError struct{ path string }
+
+func (e *missingError) Error() string { return "missing file " + e.path }
+
+// missingRotated returns the missing-stamp error, naming dir's rotated logs or wrapping the listing error.
+func missingRotated(path, dir string) error {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return fmt.Errorf("townread: missing file %s (list %s: %w)", path, dir, err)
+	}
+	var names []string
+	for _, e := range ents {
+		if n := e.Name(); strings.HasPrefix(n, "daemon-") && strings.HasSuffix(n, ".log.gz") {
+			names = append(names, n)
+		}
+	}
+	return fmt.Errorf("townread: missing file %s; rotated logs present: [%s]", path, strings.Join(names, " "))
+}
+
 // Read writes the last tail lines of the file that name and args resolve to,
 // one per line, in file order. With match nil every line counts; otherwise only
 // matching lines count, and match sees each line as kept (cut to maxLine). A
-// refusal, an open error or a read error writes nothing.
+// refusal, an open error, a gzip error or a read error writes nothing; a .gz
+// file is decompressed first.
 func Read(w io.Writer, town, name string, args []string, tail int, match *regexp.Regexp) error {
 	path, err := Path(town, name, args)
 	if err != nil {
@@ -154,15 +182,24 @@ func Read(w io.Writer, town, name string, args []string, tail int, match *regexp
 }
 
 // writeTail opens path, writes its last tail matching lines to w and closes
-// it. It returns the open, tail, read or write error it meets; an open, tail
-// or read error writes nothing.
+// it. It returns the open, gzip, tail, read or write error it meets; an open,
+// gzip, tail or read error writes nothing.
 func writeTail(w io.Writer, path string, tail int, match *regexp.Regexp) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return fmt.Errorf("townread: open %s: %w", path, err)
 	}
 	defer f.Close()
-	lines, err := lastLines(f, tail, match)
+	var r io.Reader = f
+	if strings.HasSuffix(path, ".gz") {
+		zr, err := gzip.NewReader(f)
+		if err != nil {
+			return fmt.Errorf("townread: gzip %s: %w", path, err)
+		}
+		defer func() { _ = zr.Close() }() // read-only: a close error cannot change the lines read
+		r = zr
+	}
+	lines, err := lastLines(r, tail, match)
 	if err != nil {
 		return err
 	}
