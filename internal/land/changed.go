@@ -344,11 +344,13 @@ func inNestedModule(repoRoot, dir string) bool {
 var treeWideGuards = []treeWideGuard{
 	{
 		// The sandbox policy is data the openshell backend sends with every
-		// sandbox; this guard pins which hosts it may reach. The tests read
-		// the file, so deleting it fails them too.
-		pkg:     "internal/session",
-		tests:   []string{"TestPolecatPolicyAllowsOnlyTheReviewedEgress", "TestPolecatPolicyLetsOnlyNodeReachTheNpmRegistryAndFonts"},
-		judges:  func(rel string) bool { return rel == "deploy/polecat/policy.yaml" },
+		// sandbox, and TestPolecatImageStandardDir pins what the polecat image
+		// puts under /etc/gt (gt-d45g4p). Both read their files, so a deletion fails.
+		pkg:   "internal/session",
+		tests: []string{"TestPolecatPolicyAllowsOnlyTheReviewedEgress", "TestPolecatPolicyLetsOnlyNodeReachTheNpmRegistryAndFonts", "TestPolecatImageStandardDir"},
+		judges: func(rel string) bool {
+			return rel == "deploy/polecat/policy.yaml" || rel == "deploy/polecat/Dockerfile"
+		},
 		removal: true,
 	},
 	{
