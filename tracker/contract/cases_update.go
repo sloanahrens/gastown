@@ -36,8 +36,7 @@ func init() {
 // with the revision it read applies and moves the revision, and a second write
 // with the old one is refused and writes nothing. The JSON checks hold the
 // wire to omitting a nil revision and naming the guard's field if_revision. A
-// store that reports no revision (Postgres until its migration lands) skips
-// the case after them.
+// store that reports no revision fails the case after them.
 func updateRevision(t *testing.T, s store.Store) {
 	if b, err := json.Marshal(api.Issue{ID: "gt-1"}); err != nil || strings.Contains(string(b), `"revision"`) {
 		t.Errorf("an Issue with no revision marshals as %s, want no revision key", b)
@@ -48,7 +47,7 @@ func updateRevision(t *testing.T, s store.Store) {
 	is := mustCreate(t, s, api.CreateParams{Rig: "gt", Title: "t"})
 	first := mustGet(t, s, is.ID)
 	if first.Revision == nil {
-		t.Skip("the store reports no issue revision")
+		t.Fatal("the store reports no issue revision")
 	}
 	old := *first.Revision
 	if b, err := json.Marshal(first); err != nil || !strings.Contains(string(b), fmt.Sprintf(`"revision":%d`, old)) {
@@ -71,13 +70,12 @@ func updateRevision(t *testing.T, s store.Store) {
 }
 
 // updateRevisionVerbs: claim, release, transfer and close each move the issue's
-// revision. A store that reports no revision (Postgres until its migration
-// lands) skips the case.
+// revision. A store that reports no revision fails the case.
 func updateRevisionVerbs(t *testing.T, s store.Store) {
 	is := mustCreate(t, s, api.CreateParams{Rig: "gt", Title: "t"})
 	prev := mustGet(t, s, is.ID).Revision
 	if prev == nil {
-		t.Skip("the store reports no issue revision")
+		t.Fatal("the store reports no issue revision")
 	}
 	for _, step := range []struct {
 		name string
