@@ -494,6 +494,80 @@ func TestPeopleEaterTickFilesIdeas(t *testing.T) {
 	}
 }
 
+// TestPeopleEaterTickRecordsTheWeeklyReport: a good reading calls the report seam once with the token; a failed status fetch calls it not at all; a nil seam does nothing (gt-ym0s0a).
+func TestPeopleEaterTickRecordsTheWeeklyReport(t *testing.T) {
+	t.Parallel()
+	const token = "tok-test-0000"
+	statusErr := errors.New("peopleeater: status endpoint answered HTTP 503")
+	cases := []struct {
+		name       string
+		fetchErr   error
+		nilReport  bool
+		wantReport int
+	}{
+		{"a good reading calls the report seam once with the token", nil, false, 1},
+		{"a failed status fetch calls no report seam", statusErr, false, 0},
+		{"a nil report seam does nothing", nil, true, 0},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0), notifier: notifyfake.New()}
+			reports, gotToken := 0, ""
+			s := peopleEaterTickSeams{
+				readToken: func(string) (string, bool, error) { return token, true, nil },
+				fetch: func(context.Context, string) (peopleeater.Status, error) {
+					return peopleeater.Status{Month: "2026-12"}, tt.fetchErr
+				},
+				evaluate: peopleeater.Evaluate,
+			}
+			if !tt.nilReport {
+				s.report = func(_ context.Context, tok string) error { reports++; gotToken = tok; return nil }
+			}
+			err := d.runPeopleEaterTick(t.Context(), &peopleEaterState{}, s, "people-eater.token")
+			if !errors.Is(err, tt.fetchErr) {
+				t.Fatalf("tick = %v, want an error that is %v", err, tt.fetchErr)
+			}
+			if reports != tt.wantReport || (reports > 0 && gotToken != token) {
+				t.Errorf("report seam ran %d times with token %q, want %d with the token", reports, gotToken, tt.wantReport)
+			}
+		})
+	}
+}
+
+// TestPeopleEaterTickLogsAFailedReport: a failed report seam is logged as people_eater: weekly report: and the tick returns nil with the spend check recorded (gt-ym0s0a).
+func TestPeopleEaterTickLogsAFailedReport(t *testing.T) {
+	t.Parallel()
+	const token = "tok-test-0000"
+	reportErr := errors.New("peopleeater: weekly endpoint answered HTTP 503")
+	var logged bytes.Buffer
+	d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&logged, "", 0), notifier: notifyfake.New()}
+	s := peopleEaterTickSeams{
+		readToken: func(string) (string, bool, error) { return token, true, nil },
+		fetch: func(context.Context, string) (peopleeater.Status, error) {
+			return peopleeater.Status{Month: "2026-12"}, nil
+		},
+		evaluate: peopleeater.Evaluate,
+		report:   func(context.Context, string) error { return reportErr },
+	}
+	st := &peopleEaterState{}
+	if err := d.runPeopleEaterTick(t.Context(), st, s, "people-eater.token"); err != nil {
+		t.Fatalf("tick = %v, want nil even when the report fails", err)
+	}
+	if want := "people_eater: weekly report: " + reportErr.Error(); !strings.Contains(logged.String(), want) {
+		t.Errorf("tick logged %q, want a line containing %q", logged.String(), want)
+	}
+	if strings.Contains(logged.String(), token) {
+		t.Error("the log carries the token")
+	}
+	st.mu.Lock()
+	checked := st.checked
+	st.mu.Unlock()
+	if !checked {
+		t.Error("a failed report left checked false, so the spend check would not be recorded")
+	}
+}
+
 // TestPeopleEaterTickProposals: a good reading runs the proposals step with the token when all three seams are set; unset or partly set seams run nothing; a failed status fetch runs nothing; a non-auth proposals error is joined into the tick's error and raises no alert (gt-r39oic).
 func TestPeopleEaterTickProposals(t *testing.T) {
 	t.Parallel()
@@ -914,34 +988,38 @@ func TestWithProposalFiling(t *testing.T) {
 	})
 }
 
-// TestTriggerPeopleEaterIdeaGate: a tick reads the weekly report only when file_ideas is set (gt-sbt4g3).
+// TestTriggerPeopleEaterIdeaGate: every good tick records the weekly report, and a tick reads the weekly to file ideas only when file_ideas is set (gt-sbt4g3, gt-ym0s0a).
 func TestTriggerPeopleEaterIdeaGate(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
 		name       string
 		fileIdeas  bool
 		wantWeekly int
-	}{{"file_ideas set reads the weekly report", true, 1}, {"file_ideas unset reads no weekly report", false, 0}} {
+	}{{"file_ideas set reads the weekly once for the record and once for ideas", true, 2}, {"file_ideas unset reads the weekly once for the record", false, 1}} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			token := filepath.Join(t.TempDir(), "token")
 			if err := os.WriteFile(token, []byte("tok-test-0000\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
+			townRoot := t.TempDir()
 			weekly := 0
-			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0), notifier: notifyfake.New(), ctx: context.Background()}
+			d := &Daemon{config: &Config{TownRoot: townRoot}, logger: log.New(io.Discard, "", 0), notifier: notifyfake.New(), ctx: context.Background()}
 			d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: true, TokenFile: token, URL: "http://people-eater.test", FileIdeas: tt.fileIdeas}}}
 			d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
 				body := `{"month":"2026-12"}`
 				if r.URL.Path == "/v1/weekly" {
 					weekly++
-					body = `{"scores":{"week":""}}`
+					body = `{"month":"2026-12","committed_micros":1,"cap_micros":4,"scores":{"week":""}}`
 				}
 				return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 			})}
 			d.triggerPeopleEater()
 			if weekly != tt.wantWeekly {
 				t.Fatalf("weekly reads = %d; want %d", weekly, tt.wantWeekly)
+			}
+			if _, err := peopleeater.ReadWeekly(townRoot); err != nil {
+				t.Fatalf("a good tick recorded no weekly report: %v", err)
 			}
 		})
 	}
@@ -1195,7 +1273,7 @@ func TestPeopleEaterFetchSeam(t *testing.T) {
 	}
 }
 
-// TestPeopleEaterTrigger: a nil config or an inactive patrol does nothing; setting errors and a tick error are logged under people_eater:; an active configured patrol fetches once.
+// TestPeopleEaterTrigger: a nil config or an inactive patrol does nothing; setting errors and a tick error are logged under people_eater:; an active configured patrol fetches the status once.
 func TestPeopleEaterTrigger(t *testing.T) {
 	t.Parallel()
 	token := filepath.Join(t.TempDir(), "token")
@@ -1227,12 +1305,15 @@ func TestPeopleEaterTrigger(t *testing.T) {
 			fetches := 0
 			d := &Daemon{config: tt.cfg, patrolConfig: tt.patrols, logger: log.New(&logged, "", 0), notifier: notifyfake.New()}
 			d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
+				if r.URL.Path == "/v1/weekly" {
+					return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"month":"2026-12","committed_micros":1,"cap_micros":4}`)), Request: r}, nil
+				}
 				fetches++
 				return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"month":"2026-12","committed_micros":1,"soft_micros":4,"hard_micros":8}`)), Request: r}, nil
 			})}
 			d.triggerPeopleEater()
 			if (fetches == 1) != tt.wantFetch {
-				t.Errorf("the trigger fetched %d times, want %v", fetches, tt.wantFetch)
+				t.Errorf("the trigger fetched the status %d times, want %v", fetches, tt.wantFetch)
 			}
 			if tt.wantLog != "" && !strings.Contains(logged.String(), tt.wantLog) || tt.wantLog == "" && (strings.Contains(logged.String(), "people_eater: ") || !tt.wantFetch && logged.Len() != 0) {
 				t.Errorf("the trigger logged %q, want %q", logged.String(), tt.wantLog)

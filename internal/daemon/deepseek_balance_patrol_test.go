@@ -1709,12 +1709,14 @@ func TestTickWhileOffT7(t *testing.T) {
 		requests := 0
 		d = &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0), notifier: notifyfake.New(), patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: on, TokenFile: token, URL: "http://people-eater.test"}}}}
 		d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
-			requests++
+			if r.URL.Path == "/v1/status" {
+				requests++
+			}
 			return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"month":"2026-12","committed_micros":1,"soft_micros":4,"hard_micros":8}`)), Request: r}, nil
 		})}
 		d.triggerPeopleEater()
 		if requests != want {
-			t.Errorf("people_eater on=%v: made %d requests, want %d", on, requests, want)
+			t.Errorf("people_eater on=%v: made %d status requests, want %d", on, requests, want)
 		}
 		d = liveDaemon(t, time.Now())
 		stubPassSeams(t, d, 0)
