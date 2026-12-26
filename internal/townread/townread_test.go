@@ -35,6 +35,7 @@ func listedCases() []listedCase {
 		{"resources", []string{"2026-12-26"}, ".runtime/metrics/resources/2026-12-26.jsonl"},
 		{"routes", nil, ".beads/routes.jsonl"},
 		{"respawn-counts", nil, ".runtime/bead-respawn-counts.json"},
+		{"bird-report", []string{"dunlin"}, ".runtime/reports/dunlin/daily.html"},
 	}
 }
 
@@ -296,6 +297,44 @@ func TestWriteRespawnCountsErrors(t *testing.T) {
 	writeContent(t, filepath.Join(town, ".runtime", "bead-respawn-counts.json"), `{"beads":{"gt-a":{"count":1,"last_respawn":"2026-12-01T01:02:03Z"}}}`)
 	if err := Read(failWriter{boom}, town, "respawn-counts", nil, 10, nil); !errors.Is(err, boom) {
 		t.Fatalf("Read write error = %v, want boom", err)
+	}
+}
+
+// TestReadBirdReport: bird-report reads the published daily.html lines, and each refusal writes nothing.
+func TestReadBirdReport(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		label, bird, want, wantErr string
+		setup                      func(t *testing.T, town string)
+	}{
+		{"published page prints its lines", "dunlin", "<h1>day</h1>\n<p>ok</p>\n", "", func(t *testing.T, town string) {
+			writeContent(t, filepath.Join(town, ".runtime", "reports", "dunlin", "daily.html"), "<h1>day</h1>\n<p>ok</p>\n")
+		}},
+		{"slash in bird", "du/nlin", "", "byte outside A-Za-z0-9._-", nil},
+		{"bird starts with dot", ".dunlin", "", "starts with '.'", nil},
+		{"missing page", "dunlin", "", "missing file", nil},
+		{"symlinked page", "dunlin", "", "is a symlink", func(t *testing.T, town string) {
+			target := filepath.Join(t.TempDir(), "daily.html")
+			writeContent(t, target, "<p>elsewhere</p>\n")
+			symlinkAt(t, filepath.Join(town, ".runtime", "reports", "dunlin", "daily.html"), target)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.label, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			if tt.setup != nil {
+				tt.setup(t, town)
+			}
+			var got bytes.Buffer
+			err := Read(&got, town, "bird-report", []string{tt.bird}, 200, nil)
+			if tt.wantErr == "" && (err != nil || got.String() != tt.want) {
+				t.Fatalf("Read() = %q, %v; want %q, nil", got.String(), err, tt.want)
+			}
+			if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr) || got.Len() != 0) {
+				t.Fatalf("Read() = %q, %v; want error naming %q and no output", got.String(), err, tt.wantErr)
+			}
+		})
 	}
 }
 

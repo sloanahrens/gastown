@@ -49,6 +49,7 @@ var entries = []entry{
 	{"resources", 1, ".runtime/metrics/resources/%s.jsonl"},
 	{"routes", 0, ".beads/routes.jsonl"},
 	{"respawn-counts", 0, ".runtime/bead-respawn-counts.json"},
+	{"bird-report", 1, ".runtime/reports/%s/daily.html"},
 }
 
 // Names returns the listed names, in the order Path accepts them.
