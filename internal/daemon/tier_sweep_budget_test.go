@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -106,5 +107,47 @@ func TestTierSweepBudgetStep(t *testing.T) {
 				t.Errorf("budget record exists (err = %v), want none", err)
 			}
 		})
+	}
+}
+
+func TestTierSweepBudgetStartOnce(t *testing.T) {
+	t.Parallel()
+	logged := &lockedBuffer{}
+	d := &Daemon{logger: log.New(logged, "", 0)}
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var mu sync.Mutex
+	var got []string
+	calls := 0
+	d.tierSweepSeams.budget = func(_ context.Context, rig, sha string) {
+		mu.Lock()
+		calls++
+		n := calls
+		got = append(got, rig+"@"+sha)
+		mu.Unlock()
+		if n == 1 {
+			close(entered)
+			select {
+			case <-release:
+			case <-time.After(signalWait): //testpolicy:allow no-sleep — a hang guard only: the check waits for the test to release it, and a release that never comes fails here rather than hanging the run
+				t.Error("the started budget check was not released within the wait")
+			}
+		}
+	}
+	d.StartTierSweepBudget("gastown", "aaa")
+	within(t, signalWait, "the started budget check", entered)
+	d.StartTierSweepBudget("rig-two", "bbb")
+	if !strings.Contains(logged.String(), "still running") {
+		t.Errorf("log = %q, want the line that says the running check skipped this one", logged.String())
+	}
+	close(release)
+	within(t, signalWait, "the budget check goroutine", d.tierSweepBudgetCyclesDone())
+	d.StartTierSweepBudget("gastown", "ccc")
+	within(t, signalWait, "the later budget check goroutine", d.tierSweepBudgetCyclesDone())
+	mu.Lock()
+	defer mu.Unlock()
+	want := []string{"gastown@aaa", "gastown@ccc"}
+	if !slices.Equal(got, want) {
+		t.Errorf("budget checks ran with %v, want %v", got, want)
 	}
 }
