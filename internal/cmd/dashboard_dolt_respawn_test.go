@@ -209,7 +209,7 @@ func TestDoltRespawnSectionReaderErrorIsItsErr(t *testing.T) {
 	read := func(ctx context.Context, _ time.Time) (dashboard.DoltSection, error) {
 		return readDoltRespawnSection(ctx, func(string) ([]polecat.RespawnCount, error) {
 			return nil, boom
-		}, func(string, []string) ([]*beads.Issue, error) {
+		}, func(string, string, []string) ([]*beads.Issue, error) {
 			t.Error("the read asked for closed beads after the counts failed")
 			return nil, nil
 		})
@@ -256,8 +256,8 @@ func TestDoltRespawnSectionIsRegistered(t *testing.T) {
 	if section.Title != "Beads at the respawn limit" {
 		t.Errorf("Title = %q, want Beads at the respawn limit", section.Title)
 	}
-	if !strings.Contains(section.Note, "closed beads are dropped for gastown only") {
-		t.Errorf("Note = %q, want it to say closed beads are dropped for gastown only", section.Note)
+	if !strings.Contains(section.Note, "closed beads are dropped in every store") {
+		t.Errorf("Note = %q, want it to say closed beads are dropped in every store", section.Note)
 	}
 	if len(section.Rows) != 0 {
 		t.Errorf("Rows = %q, want none for a town with no counted beads", section.Rows)
@@ -271,6 +271,7 @@ func TestDoltRespawnSectionIsRegistered(t *testing.T) {
 func TestDoltRespawnDropsClosedBeads(t *testing.T) {
 	t.Parallel()
 
+	town := doltDispatchTown(t, "gastown")
 	counts := make([]polecat.RespawnCount, 0, 15)
 	for i := 1; i <= 12; i++ {
 		counts = append(counts, doltRespawnCounted(fmt.Sprintf("gt-%02d", i), 3, 3))
@@ -282,11 +283,11 @@ func TestDoltRespawnDropsClosedBeads(t *testing.T) {
 	)
 	readCounts := func(string) ([]polecat.RespawnCount, error) { return counts, nil }
 	var askedIDs []string
-	closed := func(_ string, ids []string) ([]*beads.Issue, error) {
+	closed := func(_, _ string, ids []string) ([]*beads.Issue, error) {
 		askedIDs = ids
 		return []*beads.Issue{{ID: "gt-03"}, {ID: "gt-closed-under"}}, nil
 	}
-	section, err := readDoltRespawnSection(withDoltTownRoot(context.Background(), "/town"), readCounts, closed)
+	section, err := readDoltRespawnSection(withDoltTownRoot(context.Background(), town), readCounts, closed)
 	if err != nil {
 		t.Fatalf("readDoltRespawnSection: %v", err)
 	}
@@ -316,11 +317,11 @@ func TestDoltRespawnDropsClosedBeads(t *testing.T) {
 
 	boom := errors.New("bd list: connection refused")
 	read := func(ctx context.Context, _ time.Time) (dashboard.DoltSection, error) {
-		return readDoltRespawnSection(ctx, readCounts, func(string, []string) ([]*beads.Issue, error) {
+		return readDoltRespawnSection(ctx, readCounts, func(_, _ string, _ []string) ([]*beads.Issue, error) {
 			return nil, boom
 		})
 	}
-	if got := readDoltSection(doltSectionReader{key: "respawn", read: read}, t.TempDir(), time.Second, time.Now()); !strings.Contains(got.Err, boom.Error()) {
+	if got := readDoltSection(doltSectionReader{key: "respawn", read: read}, town, time.Second, time.Now()); !strings.Contains(got.Err, boom.Error()) {
 		t.Errorf("a failed closed-bead read drew Err %q, want it to carry %q", got.Err, boom)
 	}
 }
@@ -333,7 +334,7 @@ func TestDoltRespawnAsksNothingWithoutCountedBeads(t *testing.T) {
 	section, err := readDoltRespawnSection(withDoltTownRoot(context.Background(), "/town"),
 		func(string) ([]polecat.RespawnCount, error) {
 			return []polecat.RespawnCount{doltRespawnCounted("gt-far", 1, 3)}, nil
-		}, func(string, []string) ([]*beads.Issue, error) {
+		}, func(string, string, []string) ([]*beads.Issue, error) {
 			t.Error("the closed-bead reader was asked when no bead was at the limit or one under")
 			return nil, nil
 		})
@@ -342,5 +343,40 @@ func TestDoltRespawnAsksNothingWithoutCountedBeads(t *testing.T) {
 	}
 	if len(section.Rows) != 0 {
 		t.Errorf("Rows = %q, want none", section.Rows)
+	}
+}
+
+// Closed beads of hq and every rig store drop; an unknown stays; failed reads fail the section.
+func TestDoltRespawnDropsClosedBeadsOfEveryStore(t *testing.T) {
+	t.Parallel()
+	town := doltDispatchTown(t, "alpha", "beta")
+	counts := []polecat.RespawnCount{doltRespawnCounted("gt-hq", 3, 3), doltRespawnCounted("gt-alpha", 3, 3),
+		doltRespawnCounted("gt-beta", 3, 3), doltRespawnCounted("gt-open", 3, 3)}
+	readCounts := func(string) ([]polecat.RespawnCount, error) { return counts, nil }
+	closedBy := map[string][]string{"hq": {"gt-hq"}, "alpha": {"gt-alpha"}, "beta": {"gt-beta"}}
+	var asked []string
+	closed := func(_, store string, _ []string) ([]*beads.Issue, error) {
+		asked = append(asked, store)
+		return doltDispatchIssues(closedBy[store]...), nil
+	}
+	section, err := readDoltRespawnSection(withDoltTownRoot(context.Background(), town), readCounts, closed)
+	if err != nil {
+		t.Fatalf("readDoltRespawnSection: %v", err)
+	}
+	if want := []string{"hq", "alpha", "beta"}; !reflect.DeepEqual(asked, want) {
+		t.Errorf("the closed-bead reader walked %q, want %q", asked, want)
+	}
+	if want := [][]string{{"at limit", "gt-open", "3", "3"}}; !reflect.DeepEqual(section.Rows, want) {
+		t.Errorf("Rows = %q, want only the unknown bead %q", section.Rows, want)
+	}
+	boom := errors.New("bd list: connection refused")
+	failed := func(_, store string, _ []string) ([]*beads.Issue, error) {
+		return nil, map[string]error{"beta": boom}[store]
+	}
+	if _, err := readDoltRespawnSection(withDoltTownRoot(context.Background(), town), readCounts, failed); !errors.Is(err, boom) {
+		t.Errorf("a failed store read answered %v, want it to carry %q", err, boom)
+	}
+	if _, err := readDoltRespawnSection(withDoltTownRoot(context.Background(), t.TempDir()), readCounts, closed); err == nil || !strings.Contains(err.Error(), "rig registry") {
+		t.Errorf("a failed registry read answered %v, want a refusal naming the rig registry", err)
 	}
 }
