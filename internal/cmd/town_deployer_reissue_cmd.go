@@ -44,6 +44,7 @@ type townDeployerReissueEnv struct {
 	out             io.Writer
 	build           func(dir string) (reissueEnv, deployerreissue.Fetcher, func(string) ([]byte, error), error)
 	makeDir         func() (string, error)
+	geteuid         func() int
 	password        func() (release func(), err error)
 	run             func(context.Context, reissueEnv, deployerreissue.Fetcher, func(string) ([]byte, error), string, []deployercred.Identity, string) ([]identityResult, error)
 }
@@ -64,14 +65,17 @@ func runTownDeployerReissue(cmd *cobra.Command, _ []string) error {
 		out:      cmd.OutOrStdout(),
 		build:    productionReissueEnv,
 		makeDir:  func() (string, error) { return os.MkdirTemp("", "gt-reissue-") },
+		geteuid:  os.Geteuid,
 		password: realFreshPassword,
 		run:      runReissue,
 	})
 }
 
-// runTownDeployerReissueIn refuses a pod before it reads the identity or the stamp. It
-// prints the results even when the run fails, so the operator sees which identities
-// were reissued before the failing one.
+// runTownDeployerReissueIn refuses a pod before it reads the identity or the stamp, and
+// refuses a root process or a missing password step before it makes the directory, builds
+// or runs: the sudo password entered at the start is the only approval. It prints the
+// results even when the run fails, so the operator sees which identities were reissued
+// before the failing one.
 func runTownDeployerReissueIn(ctx context.Context, env townDeployerReissueEnv) (err error) {
 	if env.getenv(podEnv) != "" {
 		return fmt.Errorf("gt town deployer reissue refuses inside a pod, where %s is set: the break-glass window runs on the host only", podEnv)
@@ -83,13 +87,20 @@ func runTownDeployerReissueIn(ctx context.Context, env townDeployerReissueEnv) (
 	if _, err := time.Parse("0102", env.stamp); err != nil {
 		return fmt.Errorf("--stamp %q is not MMDD: %w", env.stamp, err)
 	}
-	if env.password != nil {
-		var release func()
-		if release, err = env.password(); err != nil {
-			return err
-		}
-		defer release()
+	if env.geteuid == nil {
+		return errors.New("gt town deployer reissue has no effective uid lookup to refuse a root process")
 	}
+	if env.geteuid() == 0 {
+		return errors.New("gt town deployer reissue refuses to run as root: sudo -v asks nothing of a root process")
+	}
+	if env.password == nil {
+		return errors.New("gt town deployer reissue has no password step: the sudo password entered at the start is the approval")
+	}
+	release, err := env.password()
+	if err != nil {
+		return err
+	}
+	defer release()
 	dir, err := env.makeDir()
 	if err != nil {
 		return fmt.Errorf("making the break-glass directory: %w", err)
@@ -99,9 +110,7 @@ func runTownDeployerReissueIn(ctx context.Context, env townDeployerReissueEnv) (
 	if err != nil {
 		return fmt.Errorf("gt town deployer reissue: %w", err)
 	}
-	if env.password != nil {
-		reissue.Confirm = acceptedByPassword(env.out)
-	}
+	reissue.Confirm = acceptedByPassword(env.out)
 	results, err := env.run(ctx, reissue, fetch, clusterCA, dir, ids, env.stamp)
 	return errors.Join(err, printReissueResults(env.out, results))
 }
