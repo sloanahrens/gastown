@@ -2,6 +2,7 @@ package beadsql
 
 import (
 	"errors"
+	"slices"
 	"sort"
 	"testing"
 )
@@ -109,4 +110,75 @@ func TestWalkEventsAfterTime(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestWalkEventsAfter: paging carries a cursor inside a tie group to the next
+// page, and a read error leaves no rows.
+func TestWalkEventsAfter(t *testing.T) {
+	t.Parallel()
+
+	all := []walkEvent{{walkT1, "c"}, {walkT1, "a"}, {walkT2, "d"}, {walkT2, "b"}, {walkT3, "e"}}
+	after := func(createdAt string, limit int) ([]walkEvent, error) {
+		var out []walkEvent
+		for _, r := range all {
+			if r.at > createdAt {
+				out = append(out, r)
+			}
+		}
+		return out[:min(len(out), limit)], nil
+	}
+	group := func(createdAt, afterID string, limit int) ([]walkEvent, error) {
+		var out []walkEvent
+		for _, r := range all {
+			if r.at == createdAt && r.id > afterID {
+				out = append(out, r)
+			}
+		}
+		sort.Slice(out, func(i, j int) bool { return out[i].id < out[j].id })
+		return out[:min(len(out), limit)], nil
+	}
+	key := func(r walkEvent) (string, string, error) { return r.at, r.id, nil }
+
+	pages := []struct {
+		name  string
+		from  walkEvent
+		limit int
+		want  [][]walkEvent
+	}{
+		{"group at the cut is larger than a whole page", walkEvent{walkT0, ""}, 1, [][]walkEvent{{{walkT1, "a"}}, {{walkT1, "c"}}, {{walkT2, "b"}}, {{walkT2, "d"}}, {{walkT3, "e"}}}},
+		{"cut falls exactly on a group's end", walkEvent{walkT0, ""}, 2, [][]walkEvent{{{walkT1, "a"}, {walkT1, "c"}}, {{walkT2, "b"}, {walkT2, "d"}}, {{walkT3, "e"}}}},
+		{"last page is short", walkEvent{walkT0, ""}, 3, [][]walkEvent{{{walkT1, "a"}, {walkT1, "c"}, {walkT2, "b"}}, {{walkT2, "d"}, {walkT3, "e"}}}},
+		{"cursor inside a group returns the rest first", walkEvent{walkT1, "a"}, 3, [][]walkEvent{{{walkT1, "c"}, {walkT2, "b"}, {walkT2, "d"}}, {{walkT3, "e"}}}},
+	}
+	for _, tc := range pages {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			at, id := tc.from.at, tc.from.id
+			for _, want := range tc.want {
+				page, err := WalkEventsAfter(after, group, at, id, tc.limit, key)
+				if err != nil || !slices.Equal(page, want) {
+					t.Fatalf("page from %s/%s (limit %d) = %v, %v; want %v", at, id, tc.limit, page, err, want)
+				}
+				at, id = page[len(page)-1].at, page[len(page)-1].id
+			}
+			page, err := WalkEventsAfter(after, group, at, id, tc.limit, key)
+			if err != nil || len(page) != 0 {
+				t.Fatalf("page after end = %v, %v; want empty", page, err)
+			}
+		})
+	}
+
+	checkErr := func(name string, limit int, a func(string, int) ([]walkEvent, error), g func(string, string, int) ([]walkEvent, error), want error) {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got, err := WalkEventsAfter(a, g, walkT1, "a", limit, key)
+			if err == nil || (want != nil && !errors.Is(err, want)) || len(got) != 0 {
+				t.Fatalf("WalkEventsAfter(%s) = %v, %v; want no rows and %v", name, got, err, want)
+			}
+		})
+	}
+	boom := errors.New("read failed")
+	checkErr("first group read error", 1, after, func(string, string, int) ([]walkEvent, error) { return nil, boom }, boom)
+	checkErr("read after the group errors", 3, func(string, int) ([]walkEvent, error) { return nil, boom }, group, boom)
+	checkErr("non-positive limit", 0, after, group, nil)
 }
