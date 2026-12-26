@@ -124,3 +124,11 @@ func TestMustReservePort(t *testing.T) {
 		}
 	}
 }
+
+// TestProbeListenRefusesInvalidPort: a port outside 0 to 65535 is refused before any socket is bound, so probeListen returns the error.
+func TestProbeListenRefusesInvalidPort(t *testing.T) {
+	t.Parallel()
+	if err := probeListen(70000); err == nil {
+		t.Error("probeListen(70000) = nil, want an error for a port outside 0 to 65535")
+	}
+}
