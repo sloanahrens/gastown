@@ -87,8 +87,8 @@ func TestTierSweepBudgetStep(t *testing.T) {
 			}
 			rec, err := tiersweep.ReadBudgetRecord(path)
 			if c.wantRec {
-				// got.slot is false here: tierSweepRunRunner clears it for an off-host launch (tier_sweep.go, gt-z4ppb).
-				if !slices.Equal(got.tiers, []string{"budget"}) || got.slot || got.budget != 30*time.Minute || got.rig != "gastown" || got.tested != runnerTestSHA || !rec.At.Equal(now) || rec.SHA != runnerTestSHA {
+				// The launch count above pins slot: true: without it the step finds no off-host runner and launches nothing.
+				if !slices.Equal(got.tiers, []string{"budget"}) || got.budget != 30*time.Minute || got.rig != "gastown" || got.tested != runnerTestSHA || !rec.At.Equal(now) || rec.SHA != runnerTestSHA {
 					t.Errorf("stage = %+v, record = %+v (%v)", got, rec, err)
 				}
 				if _, err := os.Stat(tierSweepStatePath(d.config.TownRoot, "gastown")); !os.IsNotExist(err) || len(bd.created) != 0 {
