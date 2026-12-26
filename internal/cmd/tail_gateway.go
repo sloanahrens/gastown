@@ -65,9 +65,11 @@ func (s *tailGatewaySource) readError(now time.Time, err error) []tailLine {
 }
 
 // gatewayCallKey identifies a call by everything the log recorded for it, so
-// two calls that differ in any field are two keys.
+// two calls that differ in any field are two keys. The key is the JSON line,
+// not fmt's %#v, which prints the optional pointer fields as addresses, so two
+// decodes of one line would not match.
 func gatewayCallKey(e bdgateway.CallEntry) string {
-	return fmt.Sprintf("%#v", e)
+	return gatewayCallLine(e)
 }
 
 // gatewayCallText is the caller, the verb and the beads a call named, with the
