@@ -56,7 +56,10 @@ const (
 // (collectAttention). A bead that cannot be judged (an unparseable created
 // time, a failed show, or a show that returns nothing) is skipped with one
 // log line naming it, and the other beads' items are still raised. A bead
-// labeled release-log is skipped before its age or dependencies are read.
+// labeled release-log is skipped. Every other bead goes through judgeHold: the
+// deferral check first, so a defer_until date after now skips it before its age
+// or dependencies are read; then the two rules. One whose defer_until does not
+// parse is skipped as unjudgeable.
 func (s *attentionSources) collectHoldStale(ctx context.Context) ([]attention.Item, error) {
 	var out []attention.Item
 	seen := map[string]bool{}
@@ -88,9 +91,17 @@ func (s *attentionSources) collectHoldStale(ctx context.Context) ([]attention.It
 	return out, nil
 }
 
-// judgeHold judges one held bead against the two rules and returns its item,
-// if it raises one.
+// judgeHold judges one held bead: the deferral check first, so a bead parked by
+// a future defer_until date raises nothing and its age and dependencies are not
+// read; then the two rules. It returns the bead's item, if it raises one.
 func (s *attentionSources) judgeHold(ctx context.Context, rig string, is *beads.Issue) (attention.Item, bool, error) {
+	verdict, err := holdStaleDeferral(is.DeferUntil, s.now)
+	if err != nil {
+		return attention.Item{}, false, err
+	}
+	if verdict == holdStaleWait {
+		return attention.Item{}, false, nil
+	}
 	created, err := time.Parse(time.RFC3339, is.CreatedAt)
 	if err != nil {
 		return attention.Item{}, false, fmt.Errorf("created %q is not RFC 3339: %w", is.CreatedAt, err)
@@ -164,14 +175,10 @@ const (
 )
 
 // holdStaleDeferral decides whether a bead is parked by its defer_until date:
-// a date after now waits whatever the status, and a deferred bead with no date
-// waits. A date at or before now, or no date on any other status, is judged. A
-// non-empty value that is not RFC 3339 is an error.
-func holdStaleDeferral(status, deferUntil string, now time.Time) (holdStaleVerdict, error) {
+// only a date after now waits. An empty date, or a date at or before now,
+// judges. A non-empty value that is not RFC 3339 is an error.
+func holdStaleDeferral(deferUntil string, now time.Time) (holdStaleVerdict, error) {
 	if deferUntil == "" {
-		if status == string(beads.StatusDeferred) {
-			return holdStaleWait, nil
-		}
 		return holdStaleJudge, nil
 	}
 	until, err := time.Parse(time.RFC3339, deferUntil)

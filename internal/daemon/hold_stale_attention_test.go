@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -385,43 +386,112 @@ func TestHoldStaleSkipsAnUnjudgeableBead(t *testing.T) {
 	}
 }
 
-// A defer_until date after now parks a bead; a deferred bead with no date also
-// waits; any other date or missing date is judged; a non-RFC 3339 value errors.
+// A defer_until date after now parks a bead; an empty date, or a date at or
+// before now, judges; a non-RFC 3339 value errors.
 func TestHoldStaleDeferral(t *testing.T) {
 	t.Parallel()
 	now := holdStaleNow
 	cases := []struct {
 		name       string
-		status     string
 		deferUntil string
 		want       holdStaleVerdict
 		wantErr    string
 	}{
-		{name: "future date on a deferred bead waits", status: string(beads.StatusDeferred), deferUntil: now.Add(24 * time.Hour).Format(time.RFC3339), want: holdStaleWait},
-		{name: "future date on an open bead waits", status: string(beads.StatusOpen), deferUntil: now.Add(24 * time.Hour).Format(time.RFC3339), want: holdStaleWait},
-		{name: "date equal to now judges", status: string(beads.StatusDeferred), deferUntil: now.Format(time.RFC3339), want: holdStaleJudge},
-		{name: "past date on a deferred bead judges", status: string(beads.StatusDeferred), deferUntil: now.Add(-24 * time.Hour).Format(time.RFC3339), want: holdStaleJudge},
-		{name: "no date on a deferred bead waits", status: string(beads.StatusDeferred), want: holdStaleWait},
-		{name: "no date on an open bead judges", status: string(beads.StatusOpen), want: holdStaleJudge},
-		{name: "not an RFC 3339 date is an error", status: string(beads.StatusDeferred), deferUntil: "next month", wantErr: "not RFC 3339"},
+		{name: "future date waits", deferUntil: now.Add(24 * time.Hour).Format(time.RFC3339), want: holdStaleWait},
+		{name: "date equal to now judges", deferUntil: now.Format(time.RFC3339), want: holdStaleJudge},
+		{name: "past date judges", deferUntil: now.Add(-24 * time.Hour).Format(time.RFC3339), want: holdStaleJudge},
+		{name: "no date judges", want: holdStaleJudge},
+		{name: "not an RFC 3339 date is an error", deferUntil: "next month", wantErr: "not RFC 3339"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := holdStaleDeferral(tc.status, tc.deferUntil, now)
+			got, err := holdStaleDeferral(tc.deferUntil, now)
 			if tc.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-					t.Fatalf("holdStaleDeferral(%q, %q) error = %v, want one naming %q", tc.status, tc.deferUntil, err, tc.wantErr)
+					t.Fatalf("holdStaleDeferral(%q) error = %v, want one naming %q", tc.deferUntil, err, tc.wantErr)
 				}
 				return
 			}
 			if err != nil {
-				t.Fatalf("holdStaleDeferral(%q, %q) error = %v, want nil", tc.status, tc.deferUntil, err)
+				t.Fatalf("holdStaleDeferral(%q) error = %v, want nil", tc.deferUntil, err)
 			}
 			if got != tc.want {
-				t.Errorf("holdStaleDeferral(%q, %q) = %q, want %q", tc.status, tc.deferUntil, got, tc.want)
+				t.Errorf("holdStaleDeferral(%q) = %q, want %q", tc.deferUntil, got, tc.want)
 			}
 		})
+	}
+}
+
+// deferredBead is a deferred bead created 25 hours before holdStaleNow, parked by
+// deferUntil. json.Unmarshal pins the defer_until field name the list read carries.
+func deferredBead(t *testing.T, id, deferUntil string) *beads.Issue {
+	t.Helper()
+	created := holdStaleNow.Add(-25 * time.Hour).Format(time.RFC3339)
+	raw := fmt.Sprintf(`{"id":%q,"status":"deferred","defer_until":%q,"created_at":%q,"labels":["overseer-only"]}`, id, deferUntil, created)
+	var is beads.Issue
+	if err := json.Unmarshal([]byte(raw), &is); err != nil {
+		t.Fatalf("unmarshal %s: %v", id, err)
+	}
+	return &is
+}
+
+// A deferred bead parked past now raises nothing and is never read; a passed
+// date judges it as any hold; an unparseable date skips it with a log line.
+func TestHoldStaleDeferredBeads(t *testing.T) {
+	t.Parallel()
+	t.Run("future date waits", func(t *testing.T) {
+		t.Parallel()
+		f := newAttentionFixture(t, holdStaleNow)
+		holdStaleStore(f, deferredBead(t, "gt-park01", "2027-01-23T00:00:00Z"))
+		f.src.holdBead = func(context.Context, string, string) (*beads.Issue, error) {
+			t.Error("holdBead called for a bead parked until 2027-01-23")
+			return nil, errors.New("parked bead read")
+		}
+
+		if items := holdStaleItems(t, f); len(items) != 0 {
+			t.Errorf("items = %+v for a bead parked until 2027-01-23, want none", items)
+		}
+	})
+	t.Run("past date judges", func(t *testing.T) {
+		t.Parallel()
+		f := newAttentionFixture(t, holdStaleNow)
+		holdStaleStore(f, deferredBead(t, "gt-park01", holdStaleNow.Add(-time.Hour).Format(time.RFC3339)))
+
+		items := holdStaleItems(t, f)
+		if len(items) != 1 || items[0].Bead != "gt-park01" || items[0].Severity != attention.SeverityMedium {
+			t.Errorf("items = %+v, want one medium item on gt-park01", items)
+		}
+	})
+	t.Run("unparseable date is skipped and the next bead raises", func(t *testing.T) {
+		t.Parallel()
+		f := newAttentionFixture(t, holdStaleNow)
+		holdStaleStore(f,
+			deferredBead(t, "gt-park02", "next month"),
+			heldBead("gt-good1", 25*time.Hour, []string{"needs-overseer"}))
+
+		items := holdStaleItems(t, f)
+		if len(items) != 1 || items[0].Bead != "gt-good1" || items[0].Severity != attention.SeverityMedium {
+			t.Errorf("items = %+v, want one medium item on gt-good1", items)
+		}
+		if logged := f.logs.String(); !strings.Contains(logged, "collector hold-stale: skipped gt-park02") || !strings.Contains(logged, "not RFC 3339") {
+			t.Errorf("log %q does not name gt-park02 and the bad date", logged)
+		}
+	})
+}
+
+// A deferred bead with no defer_until is not parked: it is judged by the two
+// rules like any other hold, so a day-old one with its dependency closed raises.
+func TestHoldStaleDeferredWithoutDateRaises(t *testing.T) {
+	t.Parallel()
+	f := newAttentionFixture(t, holdStaleNow)
+	is := heldBead("gt-defer1", 25*time.Hour, []string{"overseer-only"}, closedBlocker)
+	is.Status = string(beads.StatusDeferred)
+	holdStaleStore(f, is)
+
+	items := holdStaleItems(t, f)
+	if len(items) != 1 || items[0].Bead != "gt-defer1" || items[0].Severity != attention.SeverityMedium {
+		t.Errorf("items = %+v, want one medium item on gt-defer1", items)
 	}
 }
 
