@@ -331,9 +331,6 @@ entries:
   - path: .runtime/watch
     owner: daemon
     why: the watch feed gt tail and gt report read (internal/cmd/tail_sources.go); the daemon's balance patrol rewrites spend.json there (internal/dashboard/spend_watch.go WriteSpendReading)
-  - path: .runtime/jev-dataset
-    owner: daemon
-    why: the tables the removed dataset export left; the row goes when the directory does (internal/manifestdata/manifest.go)
   - path: .runtime/dashboard-load.jsonl
     owner: daemon
     why: the host load history internal/daemon/load_history.go recordLoadSample appends, read by gt dashboard (internal/cmd/dashboard_trend.go dashLoads.points)

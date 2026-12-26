@@ -20,7 +20,7 @@ func TestDaemonRuntimeNames(t *testing.T) {
 		"cloud-check", "composer_pending", "container", "daemon-image",
 		"daemon-liveness.json", "daemon-respawn.json", "dashboard-load.jsonl",
 		"deploy-watch.json", "diskmaint", "dolt-archive", "gate-logs", "heartbeats", "hm-src",
-		"hooks", "host", "jev", "jev-dataset", "landing-logs", "landing-om",
+		"hooks", "host", "jev", "landing-logs", "landing-om",
 		"landings", "locks", "metrics", "nudge_poller", "nudge_queue", "om-src",
 		"openshell", "overrun-guard", "patrol_scan", "people-eater", "pids", "polecat-admission",
 		"polecat-image-install.log", "polecat-image.lock.flock",

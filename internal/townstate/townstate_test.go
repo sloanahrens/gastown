@@ -184,7 +184,6 @@ var newManifestRows = []manifestRow{
 	{path: ".runtime/bead-respawn-counts.json.flock", owner: OwnerDaemon},
 	{path: ".runtime/claude-plan", owner: OwnerDaemon},
 	{path: ".runtime/watch", owner: OwnerDaemon},
-	{path: ".runtime/jev-dataset", owner: OwnerDaemon},
 	{path: ".runtime/dashboard-load.jsonl", owner: OwnerDaemon},
 	{path: ".runtime/sling-context-scan", owner: OwnerDaemon},
 
@@ -208,6 +207,34 @@ func TestManifestHasNoOverlappingRows(t *testing.T) {
 	entries := m.Expand([]string{"gastown", "beads"}, BirdRuntimeNames())
 	if problems := overlaps(entries); len(problems) != 0 {
 		t.Errorf("the manifest covers a path twice with different owners: %v", problems)
+	}
+}
+
+// TestManifestHasNoJevDatasetRow fails when the manifest still declares the
+// .runtime/jev-dataset row after the directory was deleted (gt-utdwoo).
+func TestManifestHasNoJevDatasetRow(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(filepath.Join("..", "..", "deploy", "daemon", "town-state.yaml"))
+	if err != nil {
+		t.Fatalf("reading the mirror: %v", err)
+	}
+	mirror, err := Parse(data)
+	if err != nil {
+		t.Fatalf("parsing the mirror: %v", err)
+	}
+	for _, c := range []struct {
+		name string
+		m    *Manifest
+	}{
+		{name: "the manifest in Go", m: Default()},
+		{name: "the YAML mirror", m: mirror},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			if e, ok := entryNamed(c.m, ".runtime/jev-dataset"); ok {
+				t.Errorf("the manifest names .runtime/jev-dataset (owner %q); its directory is deleted", e.Owner)
+			}
+		})
 	}
 }
 
