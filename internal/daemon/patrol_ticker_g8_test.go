@@ -85,11 +85,12 @@ func TestPatrolTickerReloadGroup8(t *testing.T) {
 			if out := reload(cfg(true)); !strings.Contains(out, onLine) {
 				t.Error("reload to on logged no people_eater next-tick line")
 			}
-			tick(1, "a tick after the reload to on")
+			// Each tick that runs reads the status and the weekly report, two requests.
+			tick(2, "a tick after the reload to on")
 			reload(cfg(false))
-			tick(1, "a tick after the reload to off")
+			tick(2, "a tick after the reload to off")
 			reload(cfg(true))
-			tick(2, "a tick after the reload on again")
+			tick(4, "a tick after the reload on again")
 		})
 	})
 

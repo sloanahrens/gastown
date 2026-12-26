@@ -1189,6 +1189,9 @@ func TestPeopleEaterTickStart(t *testing.T) {
 		d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&logged, "", 0), notifier: notifyfake.New(), ctx: context.Background()}
 		d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: true, TokenFile: token, URL: "http://people-eater.test"}}}
 		d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Path == "/v1/weekly" { // the weekly report answers at once: the guard holds the status fetch only
+				return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"month":"2026-12"}`)), Request: r}, nil
+			}
 			entered <- struct{}{}
 			select {
 			case <-release:
@@ -1423,7 +1426,7 @@ func TestPeopleEaterBeat(t *testing.T) {
 		name     string
 		shutdown bool
 		want     int
-	}{{"a daemon not shutting down runs one tick", false, 1}, {"a daemon shutting down runs no tick", true, 0}} {
+	}{{"a daemon not shutting down runs one tick", false, 2}, {"a daemon shutting down runs no tick", true, 0}} { // a tick reads the status and the weekly report
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
