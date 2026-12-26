@@ -19,7 +19,7 @@ A sandbox profile's `driver` field names the compute driver its gateway runs. It
 - Any other value is refused at validation: `want docker or kubernetes`.
 - A `kubernetes` profile may set `kubernetes_cache_claim` to a shared PersistentVolumeClaim, which the driver mounts at `/tmp/gt-cache` as the agent container's only mount. `/sandbox` is the sandbox's workspace PVC, and any mount under it replaces that PVC, so the pod loses its workspace.
 - A `kubernetes` profile may set `kubernetes_namespace` to the namespace the gateway places its sandbox pods in. It defaults to `openshell`, the namespace the OpenShell chart creates them in. gt sends nothing to the gateway for it: the daemon reads that namespace's pods to raise the sandbox-pending item, so it must match where the gateway runs them. A `docker` profile that sets it is refused at validation.
-- A `kubernetes` profile may also set `node_selector`, `tolerations`, `priority_class`, `runtime_class`, `requests` and `limits`. gt sends them to the gateway as the create call's driver config, so the gateway needs `allow_driver_config = true` in `[openshell.drivers.kubernetes]` as well; `deploy/k8s/values/kind.yaml` sets the chart's `server.drivers.kubernetes.allowDriverConfig` for the town cluster. A `docker` profile that sets any of the six is refused at validation, and a `kubernetes` profile that sets none sends no driver config.
+- A `kubernetes` profile may also set `node_selector`, `tolerations`, `priority_class`, `runtime_class`, `requests` and `limits`. gt sends them to the gateway as the create call's driver config, so the gateway needs `allow_driver_config = true` in `[openshell.drivers.kubernetes]` as well; `deploy/k8s/values/kind.yaml` sets the chart's `server.drivers.kubernetes.allowDriverConfig` for the sandbox cluster. A `docker` profile that sets any of the six is refused at validation, and a `kubernetes` profile that sets none sends no driver config.
 
 ## Per-seat Forgejo providers
 
@@ -37,7 +37,7 @@ Turn the setting on only after the seat's account and provider exist, in this or
 
 A sandbox seat runs in a container the gateway creates, not on the Mac. Before you hand it work a host polecat could do, check the task against these differences; each names the file that decides it.
 
-- **The network is an allowlist.** `deploy/polecat/policy.yaml` denies egress by default; a URL it does not list fails.
+- **The network is an allowlist.** The policy file the seat's profile names denies egress by default; a URL it does not list fails. The Kubernetes one, `deploy/k8s/policy/kind.yaml`, is rendered from `deploy/polecat/policy.yaml` by `cmd/render-policy`, so change the source and render again.
 - **Only the worktree, /tmp and a few device paths are writable.** `filesystem_policy` in the same file decides which paths a sandbox may write. The image no longer seeds the Go caches; `GOCACHE` and `GOMODCACHE` default to `/tmp/gocache` and `/tmp/gomodcache`, so a module the image lacks is fetched into the sandbox's own layer and the image is unchanged (gt-pvudz). A sandbox with a kubernetes cache claim points both at the claim's seeded directories instead (gt-nposw).
 - **The environment is the sandbox's, not the host's.** `contract` in `internal/session/backend_openshell.go` sets what gt and bd read, and drops the host's credentials.
 - **Git authenticates through a helper, not a stored token.** `internal/session/sandbox_runtime.go` writes the credential helper, and `cloneScript` in `internal/session/backend_openshell.go` makes the clone.
