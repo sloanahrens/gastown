@@ -72,9 +72,9 @@ overseer has filed for the operator, the DeepSeek spend, the recent activity
 of the Forgejo repos the viewer can see, and the same default-view feed gt tail
 prints.
 
-It reads what gt tail reads — the events journals, the landings files, the
-daemon log, the watch feed, the daemon's health report — through the same
-sources and the same filter. It forks no bd, tmux, gh or git child per page.
+It reads the landings files, the daemon log, the daemon's attention
+transitions and the health report through the same filter. It forks no bd,
+tmux, gh or git child per page.
 One hub polls on its own clock and pushes to every open page, and when no page
 is open it polls nothing.
 
@@ -107,11 +107,12 @@ the panel drawing the report it read.
 line, so quote a path that holds a space. The ledger stores tokens and never
 dollars, so --jev-usd-per-billion-tokens (default 42) prices them: it is
 appended to the command as --usd-per-billion-tokens unless the command already
-names one. The command runs every five minutes while a page is open and draws the Jev row of the Cost panel
-beside the DeepSeek and Claude lines: the calls and dollars over the command's
---hours window, and the caller that cost the most. A command that fails or
-prints anything else shows the row as unavailable and leaves the other spend
-lines alone; an empty value leaves the row out.
+names one. The command runs every five minutes while a page is open and draws
+the Jev row of the Cost panel's providers table beside the DeepSeek and Claude
+rows: the calls and dollars over the command's --hours window, and the caller
+that cost the most. A command that fails or prints anything else shows the row
+as unavailable and leaves the other rows alone; an empty value leaves the row
+out.
 
 The JEV panel reads the scorecard cache that
 gt jev scorecard --refresh writes (<town>/.runtime/jev/scorecard.json) every
@@ -127,7 +128,7 @@ gt jev scorecard --refresh". A cache that cannot be read shows the scorecard
 unavailable and keeps the last good panel. The Cost panel's spend row is left
 alone.
 
---claude-plan-usd prices the plan meter beside it: the Claude weekly and
+--claude-plan-usd prices the Claude row of the providers table: the weekly and
 five-hour limits, read every minute from the town's claude_plan cost samples
 (the rows gt usage sample records), and from the samples file the status line
 appends to .runtime/claude-plan/samples.jsonl only while the town has no such
@@ -182,12 +183,15 @@ carries a red marker naming every repo whose newest check failed, or a degraded
 one naming a repo whose newest check nobody has a reading of. A repo with no
 health.yml run shows nothing extra.
 
-The Cloud panel reads the report the cloud patrol writes — report.json with a
-heartbeat beside it — from /Users/Shared/gt-cloud/reports, or from the
-directory GT_CLOUD_REPORTS_DIR names. It shows when the patrol last ran,
-whether that is overdue, the projects it watches and its open findings by
-severity, and it writes nothing there. On a machine with no reports directory
-the panel says so and is re-read at a slow interval rather than every minute.
+The Cloud panel's source is one of three, chosen by the town settings' cloud
+block: Postgres when ledger_dsn_file is set, off when the block names no
+source, and files otherwise — report.json with a heartbeat beside it from the
+block's source directory, or, with no cloud block, from GT_CLOUD_REPORTS_DIR
+when set and /Users/Shared/gt-cloud/reports otherwise. It shows when the
+patrol last ran, whether that is overdue, the projects it watches and its open
+findings by severity, and it writes nothing. With the files source, a machine
+with no reports directory says so and is re-read at a slow interval rather
+than every minute.
 
 The overseer's two readings that go stale ride the top strip: "overseer" says
 alive, a silent window, no heartbeat or unavailable, judged against

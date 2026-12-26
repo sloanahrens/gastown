@@ -10,13 +10,12 @@ import (
 )
 
 // The Cloud pane's checks line: the cloud-check plugin's latest status. The
-// patrol's report says what the patrol found; this says whether the checks that
-// cover what the patrol cannot see — the app URLs answering, the deploy runners
-// online, Colima and Docker Desktop up, the release bot's flags — ran and what
-// they reported. The file is another process's output, so nothing here trusts
-// its size, its shape or its text: an oversized, unreadable or misshapen file
-// is one named error rather than a guess, and every string the page shows is
-// stripped and capped first.
+// patrol's report says what the patrol found; this says whether the checks
+// that cover what the patrol cannot see — the app URLs answering is one
+// example — ran and what they reported. The file is another process's
+// output, so nothing here trusts its size, its shape or its text: an
+// oversized, unreadable or misshapen file is one named error rather than a
+// guess, and every string the page shows is stripped and capped first.
 
 const (
 	// cloudChecksMaxBytes refuses a larger file before reading it, so a file
