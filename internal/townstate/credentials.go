@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -420,14 +421,38 @@ func isValueShapeSplit(r rune) bool {
 	return unicode.IsSpace(r) || strings.ContainsRune(`,;"'()=:[]{}<>`, r)
 }
 
-// appendValueShape adds one hit per word of s that is a token by shape. The span
+// valueShapeSplits are tried in order: isValueShapeSplit, that plus the backtick,
+// and that without = and :, so a token in backticks or with = or : in its first 16
+// characters is found while the first split keeps counting as today.
+var valueShapeSplits = []func(rune) bool{
+	isValueShapeSplit,
+	func(r rune) bool { return r == '`' || isValueShapeSplit(r) },
+	func(r rune) bool { return r == '`' || (isValueShapeSplit(r) && r != '=' && r != ':') },
+}
+
+// valueShapeCount counts the token-shaped words of s. A wider split counts a
+// flagged word once, and not when it contains a word an earlier split counted.
+func valueShapeCount(s string) int {
+	var counted []string
+	n := 0
+	for i, split := range valueShapeSplits {
+		for _, word := range strings.FieldsFunc(s, split) {
+			if !config.LooksLikeSecret("", word) || i > 0 && slices.ContainsFunc(counted, func(c string) bool { return strings.Contains(word, c) }) {
+				continue
+			}
+			counted = append(counted, word)
+			n++
+		}
+	}
+	return n
+}
+
+// appendValueShape adds one hit per word of s that valueShapeCount counts. The span
 // is the string literal that ends before end, and no word is kept, so no part of a
 // token can reach a finding.
 func appendValueShape(out []hit, data []byte, s string, end int) []hit {
-	for _, word := range strings.FieldsFunc(s, isValueShapeSplit) {
-		if config.LooksLikeSecret("", word) {
-			out = append(out, hit{rule: valueShapeRule, from: stringStart(data, end), to: end})
-		}
+	for n := valueShapeCount(s); n > 0; n-- {
+		out = append(out, hit{rule: valueShapeRule, from: stringStart(data, end), to: end})
 	}
 	return out
 }
@@ -735,11 +760,9 @@ func FindCredentials(data []byte) []string {
 	}
 	// Every word of every line is judged by shape, comment lines included, so a
 	// token is a finding wherever it sits in text that is not JSON (gt-xgijpb).
-	// The split is the one a JSON string uses; a newline splits words too.
-	for _, word := range strings.FieldsFunc(string(data), isValueShapeSplit) {
-		if config.LooksLikeSecret("", word) {
-			found = append(found, valueShapeRule)
-		}
+	// It uses the same splits a JSON string uses; a newline splits words too.
+	for n := valueShapeCount(string(data)); n > 0; n-- {
+		found = append(found, valueShapeRule)
 	}
 	return found
 }
