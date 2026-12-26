@@ -1,39 +1,13 @@
 package presubmit
 
 import (
-	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
+	"errors"
+	"io/fs"
 	"os"
-	"regexp"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
-
-// hookPatternError returns why pattern matches no top-level Test function in an integration-tagged file among files; a parse or pattern error is returned, never read as no match.
-func hookPatternError(files map[string]string, pattern string) error {
-	re, err := regexp.Compile(pattern)
-	if err != nil {
-		return err
-	}
-	for name, text := range files {
-		src := []byte(text)
-		parsed, err := parser.ParseFile(token.NewFileSet(), name, src, parser.SkipObjectResolution)
-		if err != nil {
-			return err
-		}
-		if !IntegrationTagged(src) {
-			continue
-		}
-		for _, d := range parsed.Decls {
-			if fd, ok := d.(*ast.FuncDecl); ok && isTestFunc(fd) && re.MatchString(fd.Name.Name) {
-				return nil
-			}
-		}
-	}
-	return fmt.Errorf("pattern %q matches no Test function in an integration-tagged test file", pattern)
-}
 
 func TestHookPatternError(t *testing.T) {
 	t.Parallel()
@@ -53,29 +27,58 @@ func TestHookPatternError(t *testing.T) {
 	}
 }
 
-// TestHookTestsPatternMatchesATest holds every hookTestRules pattern to a Test function in an integration-tagged file of its package (gt-i0842r).
+// brokenHookFS fails Open for the named paths with the mapped error, so a directory or file read through it fails with that cause.
+type brokenHookFS struct {
+	fs.FS
+	fail map[string]error
+}
+
+func (b brokenHookFS) Open(name string) (fs.File, error) {
+	if err, ok := b.fail[name]; ok {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: err}
+	}
+	return b.FS.Open(name)
+}
+
+// TestHookTestsPatternMatchesATest holds every hookTestRules pattern to a Test function in an integration-tagged file of its package (gt-i0842r): CheckHookTests passes on the tree, and every refusal and read or parse error is driven over an in-memory repo.
 func TestHookTestsPatternMatchesATest(t *testing.T) {
 	t.Parallel()
-	files := map[string]string{}
-	entries, err := os.ReadDir("../makegate")
-	if err != nil {
-		t.Fatalf("reading ../makegate: %v", err)
+	if err := CheckHookTests(os.DirFS("../..")); err != nil {
+		t.Fatalf("CheckHookTests on tree: %v", err)
 	}
-	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(e.Name(), "_test.go") {
-			src, err := os.ReadFile("../makegate/" + e.Name())
-			if err != nil {
-				t.Fatalf("reading %s: %v", e.Name(), err)
+	const body = "package makegate\n\nfunc TestIntegrationPrePushRefs(t *testing.T) {}\n"
+	const file = "internal/makegate/prepush_integration_test.go"
+	tagged := fstest.MapFS{file: {Data: []byte("//go:build integration\n\n" + body)}}
+	dirReadErr := errors.New("directory read failed")
+	fileReadErr := errors.New("file read failed")
+	for _, tt := range []struct {
+		name    string
+		repo    fs.FS
+		wantErr string
+		cause   error
+	}{
+		{"tagged match", tagged, "", nil},
+		{"pattern matches no test", fstest.MapFS{file: {Data: []byte("//go:build integration\n\npackage makegate\n\nfunc TestRenamed(t *testing.T) {}\n")}}, "matches no Test", nil},
+		{"only untagged match", fstest.MapFS{file: {Data: []byte(body)}}, "matches no Test", nil},
+		{"failing directory read", brokenHookFS{FS: fstest.MapFS{}, fail: map[string]error{"internal/makegate": dirReadErr}}, "reading internal/makegate", dirReadErr},
+		{"failing file read", brokenHookFS{FS: tagged, fail: map[string]error{file: fileReadErr}}, "reading " + file, fileReadErr},
+		{"unparsable file", fstest.MapFS{file: {Data: []byte("package makegate\nfunc TestIntegrationPrePush() {")}}, file, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			err := CheckHookTests(tt.repo)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("CheckHookTests() = %v, want nil", err)
+				}
+				return
 			}
-			files[e.Name()] = string(src)
-		}
-	}
-	for _, r := range hookTestRules {
-		if r.pkg != "./internal/makegate" {
-			t.Fatalf("rule %s: package %q is not read by this guard", r.prefix, r.pkg)
-		}
-		if err := hookPatternError(files, r.pattern); err != nil {
-			t.Errorf("rule %s: %v", r.prefix, err)
-		}
+			if err == nil || !strings.Contains(err.Error(), ".githooks/") || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("CheckHookTests() = %v, want error naming rule .githooks/ and %q", err, tt.wantErr)
+			}
+			if tt.cause != nil && !errors.Is(err, tt.cause) {
+				t.Errorf("CheckHookTests() = %v, want cause %v", err, tt.cause)
+			}
+		})
 	}
 }
