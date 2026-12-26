@@ -106,7 +106,7 @@ type bdShowIssue struct {
 	DependencyCount    int             `json:"dependency_count"`
 	CommentCount       int             `json:"comment_count"`
 	CommentsOmitted    bool            `json:"comments_omitted,omitempty"`
-	Revision           int             `json:"revision"`
+	Revision           int64           `json:"revision"`
 }
 
 // bdShowDep is one dependency as bd's show prints it: the target's fields with
@@ -165,6 +165,10 @@ func bdShowRow(is *beads.Issue, targets map[string]*beads.Issue, commentCount in
 			DependencyType: d.DependencyType,
 		})
 	}
+	revision := int64(0)
+	if is.Revision != nil {
+		revision = *is.Revision
+	}
 	return bdShowIssue{
 		ID: is.ID, Title: is.Title, Description: is.Description,
 		Design: is.Design, AcceptanceCriteria: is.AcceptanceCriteria, Notes: is.Notes,
@@ -175,9 +179,9 @@ func bdShowRow(is *beads.Issue, targets map[string]*beads.Issue, commentCount in
 		CommentCount: commentCount,
 		// bdShowRow leaves the comments it counted out and marks
 		// comments_omitted; showRows prints them instead when --include-comments
-		// asks for them. The tracker keeps no revision counter, so the row
-		// carries bd's initial revision.
-		CommentsOmitted: true, Revision: 0,
+		// asks for them. The revision is the store's; a store that reports
+		// none prints bd's initial revision 0.
+		CommentsOmitted: true, Revision: revision,
 	}, nil
 }
 

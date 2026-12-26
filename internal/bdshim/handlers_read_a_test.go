@@ -3,6 +3,7 @@ package bdshim
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -1049,4 +1050,83 @@ func (s stubReadStore) Comments(id string) ([]beads.Comment, error) {
 		return nil, errors.New("stubReadStore: Comments was not scripted")
 	}
 	return s.comments(id)
+}
+
+// TestShowPrintsTheStoresRevision: show --json prints the revision the store
+// holds after a write, and still prints bd's initial revision 0 for a bead the
+// store reports no revision for.
+func TestShowPrintsTheStoresRevision(t *testing.T) {
+	t.Parallel()
+	fixture := []fixtureBead{{ID: "fx-1", Title: "revision bead", IssueType: "task"}}
+	town := newTown(t, routeFixture)
+	t.Run("after a write", func(t *testing.T) {
+		t.Parallel()
+		env, stdout, stderr, st := fixtureEnvWithStore(t, town, fixture, []string{"show", "--json", "fx-1"})
+		status := "in_progress"
+		if err := st.UpdateIssue(t.Context(), "fx-1", api.UpdatePatch{Status: &status}, api.Guard{}); err != nil {
+			t.Fatalf("writing fx-1: %v", err)
+		}
+		issues, err := st.GetIssues(t.Context(), []string{"fx-1"})
+		if err != nil {
+			t.Fatalf("reading fx-1 back: %v", err)
+		}
+		want := issues["fx-1"].Revision
+		if want == nil || *want == 0 {
+			t.Fatalf("fx-1 revision after the write = %v, want a nonzero revision", want)
+		}
+		if code := Main(env); code != 0 {
+			t.Fatalf("show --json fx-1: exit code is %d, want 0 (stderr %q)", code, stderr.String())
+		}
+		if got := showRevision(t, stdout.Bytes()); got != *want {
+			t.Errorf("show --json revision = %d, want the store's %d", got, *want)
+		}
+	})
+	t.Run("no reported revision", func(t *testing.T) {
+		t.Parallel()
+		env, stdout, stderr, st := fixtureEnvWithStoreOf(t, town, fixture, []string{"show", "--json", "fx-1"}, func(s *fixtureStore) store.Store {
+			return &noRevisionStore{fixtureStore: s}
+		})
+		// The seeded bead holds a revision, so a 0 from show proves it read
+		// through the wrapper and mapped the wrapper's nil revision to 0.
+		seeded, err := st.GetIssues(t.Context(), []string{"fx-1"})
+		if err != nil {
+			t.Fatalf("reading the seeded fx-1: %v", err)
+		}
+		if rev := seeded["fx-1"].Revision; rev == nil || *rev == 0 {
+			t.Fatalf("seeded fx-1 revision = %v, want a nonzero revision", rev)
+		}
+		if code := Main(env); code != 0 {
+			t.Fatalf("show --json fx-1: exit code is %d, want 0 (stderr %q)", code, stderr.String())
+		}
+		if got := showRevision(t, stdout.Bytes()); got != 0 {
+			t.Errorf("show --json revision = %d, want 0 when the store reports none", got)
+		}
+	})
+}
+
+// showRevision decodes the one issue in a show --json answer and returns its
+// revision.
+func showRevision(t *testing.T, answer []byte) int64 {
+	t.Helper()
+	var parsed bdShowAnswer
+	if err := json.Unmarshal(answer, &parsed); err != nil {
+		t.Fatalf("decoding show --json answer %q: %v", answer, err)
+	}
+	if len(parsed.Data) != 1 {
+		t.Fatalf("show --json answer holds %d issues, want 1", len(parsed.Data))
+	}
+	return parsed.Data[0].Revision
+}
+
+// noRevisionStore is the fixture's tracker store reporting no revision on
+// every issue it answers.
+type noRevisionStore struct{ *fixtureStore }
+
+func (s *noRevisionStore) GetIssues(ctx context.Context, ids []string) (map[string]api.Issue, error) {
+	found, err := s.fixtureStore.GetIssues(ctx, ids)
+	for id, is := range found {
+		is.Revision = nil
+		found[id] = is
+	}
+	return found, err
 }
