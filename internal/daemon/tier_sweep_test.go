@@ -107,7 +107,7 @@ func newTierSweepDaemonOn(t *testing.T, town string, now time.Time) (*Daemon, *t
 		loadSample:     func(context.Context) *float64 { return nil },
 		clock:          clockwork.NewFakeClockAt(now),
 		dogFeedFn:      (&feedCapture{}).record,
-		tierSweepSeams: tierSweepSeams{run: rec.run, beads: func(string) tierSweepBeadStore { return bd }, treeHas: goTree},
+		tierSweepSeams: tierSweepSeams{run: rec.run, beads: func(string) tierSweepBeadStore { return bd }, treeHas: goTree, budget: func(context.Context, string, string) {}},
 		// A cycle's first launch since start clears the rig's busy escalation
 		// (gt-pihhr4); the fake notifier takes that and every other send, so no
 		// tier sweep test starts gt escalate.
@@ -117,7 +117,20 @@ func newTierSweepDaemonOn(t *testing.T, town string, now time.Time) (*Daemon, *t
 		openCostSampleBeads: func() beads.Client { return beadsfake.New() },
 	}
 	useGitfake(t, d)
+	// Join any budget check goroutine before the temp town is removed (gt-p32f31).
+	t.Cleanup(func() { within(t, signalWait, "the daily budget check goroutine", d.tierSweepBudgetCyclesDone()) })
 	return d, rec, bd, &logs
+}
+
+// A sweep test daemon stubs the daily budget check and joins its goroutine (gt-p32f31).
+func TestNewTierSweepDaemonStubsBudgetCheck(t *testing.T) {
+	t.Parallel()
+	d, _, _, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
+	if d.tierSweepSeams.budget == nil {
+		t.Fatal("newTierSweepDaemon left the daily budget seam unset")
+	}
+	d.StartTierSweepBudget("gastown", "aaa")
+	within(t, signalWait, "the stubbed budget check goroutine", d.tierSweepBudgetCyclesDone())
 }
 
 // The landing work root the shared fixture sets is the one the resolver turns
