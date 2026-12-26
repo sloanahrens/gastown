@@ -41,7 +41,7 @@ func TestEventsPageSizesReader(t *testing.T) {
 	if want := []int64{2, 10, 400, 0}; !slices.Equal(sizes, want) {
 		t.Errorf("sizes = %v, want %v", sizes, want)
 	}
-	want, err := beadsql.BackupEventsPageCutSizes("gt", bound, id, 4).Inline()
+	want, err := beadsql.BackupEventsPageSizes("gt", bound, id, 4).Inline()
 	if err != nil {
 		t.Fatal(err)
 	}
