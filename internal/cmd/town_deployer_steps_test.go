@@ -1579,7 +1579,7 @@ func TestRealStepsRefuseAnUnreadableApplyCredential(t *testing.T) {
 				t.Parallel()
 				s := &realSteps{state: t.TempDir(), kubeconfigs: planFlags{applyKubeconfig: tt.kubeconfig}, now: stepsNow}
 				if tt.unknown {
-					s.certStatus = func([]byte, func(string) ([]byte, error), time.Time, time.Duration) (deployercred.State, time.Time, error) {
+					s.certStatus = func([]byte, string, func(string) ([]byte, error), time.Time, time.Duration) (deployercred.State, time.Time, error) {
 						return deployercred.StateUnknown, time.Time{}, nil
 					}
 				}
@@ -1647,7 +1647,7 @@ func TestRealStepsRecomputeTheNearExpiryWarning(t *testing.T) {
 			t.Parallel()
 			s, plan, _ := stepsCredentialSteps(t, near, new([]string))
 			calls := 0
-			s.certStatus = func(_ []byte, _ func(string) ([]byte, error), _ time.Time, _ time.Duration) (deployercred.State, time.Time, error) {
+			s.certStatus = func(_ []byte, _ string, _ func(string) ([]byte, error), _ time.Time, _ time.Duration) (deployercred.State, time.Time, error) {
 				if calls++; calls == 1 {
 					return deployercred.StateNear, near, nil
 				}
@@ -1699,5 +1699,34 @@ func TestRealStepsLetAUsableApplyCredentialThrough(t *testing.T) {
 				t.Errorf("Plan = %v, want the render step's error", err)
 			}
 		})
+	}
+}
+
+// TestRealStepsRelativeCertificate: a kubeconfig naming its client certificate
+// by a path relative to the kubeconfig's folder is resolved against that folder,
+// and Plan passes the credential check to reach the render step (gt-fefrud).
+func TestRealStepsRelativeCertificate(t *testing.T) {
+	t.Parallel()
+	dir := stepsTempDir(t)
+	certPath := filepath.Join(dir, "certs", "apply.crt")
+	if err := os.MkdirAll(filepath.Dir(certPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(certPath, stepsCertPEM(t, stepsClock.Add(60*24*time.Hour)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	kubeconfig := filepath.Join(dir, "gt-deployer-apply.kubeconfig")
+	doc := []byte("apiVersion: v1\nkind: Config\nusers:\n- name: gt-deployer-apply\n  user:\n    client-certificate: certs/apply.crt\n")
+	if err := os.WriteFile(kubeconfig, doc, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sentinel := errors.New("the render step ran")
+	s := &realSteps{state: filepath.Join(dir, "state"), kubeconfigs: planFlags{applyKubeconfig: kubeconfig}, now: stepsNow}
+	s.render = func(context.Context, update.RunFunc, io.Writer, string, planFlags) error { return sentinel }
+	if _, err := s.Plan(context.Background(), "2026-12-09-plan"); err != sentinel {
+		t.Fatalf("Plan = %v, want the render step reached", err)
+	}
+	if got := s.Warning(); got != "" {
+		t.Errorf("Warning = %q, want empty for a fresh certificate", got)
 	}
 }

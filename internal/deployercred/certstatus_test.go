@@ -66,33 +66,41 @@ func TestCertStatus(t *testing.T) {
 		want       deployercred.State
 		wantErr    string
 		noRead     bool
+		dir        string
+		wantPath   string
 	}{
-		{"fresh", kubeconfigFor(t, certPath), serve(certFor(t, now.Add(60*day))), now.Add(60 * day), deployercred.StateFresh, "", false},
-		{"near", kubeconfigFor(t, certPath), serve(certFor(t, now.Add(10*day))), now.Add(10 * day), deployercred.StateNear, "", false},
-		{"expired", kubeconfigFor(t, certPath), serve(certFor(t, now.Add(-time.Hour))), now.Add(-time.Hour), deployercred.StateExpired, "", false},
-		{"exactly at not-after", kubeconfigFor(t, certPath), serve(certFor(t, now)), now, deployercred.StateExpired, "", false},
+		{"fresh", kubeconfigFor(t, certPath), serve(certFor(t, now.Add(60*day))), now.Add(60 * day), deployercred.StateFresh, "", false, "", ""},
+		{"near", kubeconfigFor(t, certPath), serve(certFor(t, now.Add(10*day))), now.Add(10 * day), deployercred.StateNear, "", false, "", ""},
+		{"expired", kubeconfigFor(t, certPath), serve(certFor(t, now.Add(-time.Hour))), now.Add(-time.Hour), deployercred.StateExpired, "", false, "", ""},
+		{"exactly at not-after", kubeconfigFor(t, certPath), serve(certFor(t, now)), now, deployercred.StateExpired, "", false, "", ""},
 		// Hand-written: Kubeconfig would never write or accept these documents.
-		{"not yaml", []byte("users: not a list\n"), serve(nil), time.Time{}, deployercred.StateUnknown, "the data is not a kubeconfig", false},
-		{"no user", []byte("apiVersion: v1\nkind: Config\n"), serve(nil), time.Time{}, deployercred.StateUnknown, "the kubeconfig names no user", false},
-		{"no client-certificate path", []byte("users:\n- name: deployer\n  user:\n    client-key: /cred/secret/apply.key\n"), serve(nil), time.Time{}, deployercred.StateUnknown, "the kubeconfig's first user has no client-certificate path", true},
-		{"relative path", []byte("users:\n- name: deployer\n  user:\n    client-certificate: apply.crt\n"), serve(nil), time.Time{}, deployercred.StateUnknown, "the kubeconfig's client-certificate path is not absolute", true},
-		{"unclean path", kubeconfigFor(t, "/cred/secret/../secret/apply.crt"), serve(nil), time.Time{}, deployercred.StateUnknown, "the kubeconfig's client-certificate path is not clean", true},
-		{"unreadable certificate", kubeconfigFor(t, certPath), func(string) ([]byte, error) { return nil, errors.New("denied") }, time.Time{}, deployercred.StateUnknown, "could not read the certificate file apply.crt", false},
-		{"no CERTIFICATE block", kubeconfigFor(t, certPath), serve([]byte("no block")), time.Time{}, deployercred.StateUnknown, "the certificate file apply.crt holds no CERTIFICATE PEM block", false},
-		{"a non-certificate block", kubeconfigFor(t, certPath), serve(keyBlock), time.Time{}, deployercred.StateUnknown, "the certificate file apply.crt holds no CERTIFICATE PEM block", false},
-		{"does not parse", kubeconfigFor(t, certPath), serve(badPEM), time.Time{}, deployercred.StateUnknown, "the certificate in apply.crt does not parse", false},
-		{"nil reader", kubeconfigFor(t, certPath), nil, time.Time{}, deployercred.StateUnknown, "the certificate reader is nil", false},
+		{"not yaml", []byte("users: not a list\n"), serve(nil), time.Time{}, deployercred.StateUnknown, "the data is not a kubeconfig", false, "", ""},
+		{"no user", []byte("apiVersion: v1\nkind: Config\n"), serve(nil), time.Time{}, deployercred.StateUnknown, "the kubeconfig names no user", false, "", ""},
+		{"no client-certificate path", []byte("users:\n- name: deployer\n  user:\n    client-key: /cred/secret/apply.key\n"), serve(nil), time.Time{}, deployercred.StateUnknown, "the kubeconfig's first user has no client-certificate path", true, "", ""},
+		{"relative path", []byte("users:\n- name: deployer\n  user:\n    client-certificate: apply.crt\n"), serve(nil), time.Time{}, deployercred.StateUnknown, "the kubeconfig's client-certificate path is not absolute", true, "", ""},
+		{"relative path with a relative dir", []byte("users:\n- name: deployer\n  user:\n    client-certificate: apply.crt\n"), serve(nil), time.Time{}, deployercred.StateUnknown, "the kubeconfig's client-certificate path is not absolute", true, "cred/secret", ""},
+		{"relative path resolved against dir", []byte("users:\n- name: deployer\n  user:\n    client-certificate: certs/apply.crt\n"), serve(certFor(t, now.Add(60*day))), now.Add(60 * day), deployercred.StateFresh, "", false, "/cred/secret", "/cred/secret/certs/apply.crt"},
+		{"unclean path", kubeconfigFor(t, "/cred/secret/../secret/apply.crt"), serve(nil), time.Time{}, deployercred.StateUnknown, "the kubeconfig's client-certificate path is not clean", true, "", ""},
+		{"unreadable certificate", kubeconfigFor(t, certPath), func(string) ([]byte, error) { return nil, errors.New("denied") }, time.Time{}, deployercred.StateUnknown, "could not read the certificate file apply.crt", false, "", ""},
+		{"no CERTIFICATE block", kubeconfigFor(t, certPath), serve([]byte("no block")), time.Time{}, deployercred.StateUnknown, "the certificate file apply.crt holds no CERTIFICATE PEM block", false, "", ""},
+		{"a non-certificate block", kubeconfigFor(t, certPath), serve(keyBlock), time.Time{}, deployercred.StateUnknown, "the certificate file apply.crt holds no CERTIFICATE PEM block", false, "", ""},
+		{"does not parse", kubeconfigFor(t, certPath), serve(badPEM), time.Time{}, deployercred.StateUnknown, "the certificate in apply.crt does not parse", false, "", ""},
+		{"nil reader", kubeconfigFor(t, certPath), nil, time.Time{}, deployercred.StateUnknown, "the certificate reader is nil", false, "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			reads := 0
+			var gotPath string
 			var read func(string) ([]byte, error)
 			if tc.read != nil {
-				read = func(p string) ([]byte, error) { reads++; return tc.read(p) }
+				read = func(p string) ([]byte, error) { reads++; gotPath = p; return tc.read(p) }
 			}
-			state, notAfter, err := deployercred.CertStatus(tc.kubeconfig, read, now, warn)
+			state, notAfter, err := deployercred.CertStatus(tc.kubeconfig, tc.dir, read, now, warn)
 			if tc.noRead && reads != 0 {
 				t.Fatalf("CertStatus read the certificate %d times; the refusal must come before any read", reads)
+			}
+			if tc.wantPath != "" && gotPath != tc.wantPath {
+				t.Fatalf("CertStatus read %q, want %q", gotPath, tc.wantPath)
 			}
 			if tc.wantErr != "" {
 				if err == nil || err.Error() != tc.wantErr || state != deployercred.StateUnknown || !notAfter.IsZero() {
@@ -135,7 +143,7 @@ func TestCertStatusEmbedded(t *testing.T) {
 			t.Parallel()
 			reads := 0
 			read := func(string) ([]byte, error) { reads++; return tc.file, nil }
-			state, notAfter, err := deployercred.CertStatus(tc.kubeconfig, read, now, warn)
+			state, notAfter, err := deployercred.CertStatus(tc.kubeconfig, "", read, now, warn)
 			if reads != 0 {
 				t.Fatalf("CertStatus read the certificate file %d times; embedded client-certificate-data must not be read", reads)
 			}
@@ -165,7 +173,7 @@ func TestCertStatusEmbeddedRefuses(t *testing.T) {
 			t.Parallel()
 			reads := 0
 			read := func(string) ([]byte, error) { reads++; return nil, nil }
-			state, notAfter, err := deployercred.CertStatus(embeddedKubeconfigFor(tc.data, ""), read, now, warn)
+			state, notAfter, err := deployercred.CertStatus(embeddedKubeconfigFor(tc.data, ""), "", read, now, warn)
 			if reads != 0 {
 				t.Fatalf("CertStatus read the certificate file %d times; embedded client-certificate-data must not be read", reads)
 			}
