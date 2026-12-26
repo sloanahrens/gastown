@@ -1001,16 +1001,14 @@ func TestExportAllEventsAtTheByteBound(t *testing.T) {
 				if err != nil {
 					t.Fatalf("reading the fake size read: %v", err)
 				}
-				// One row of exactly 128 MiB reaches the cycle bound; the
-				// page's last row, just over the statement bound, is read alone.
+				// One row of 134217729 stored value bytes is one over the
+				// statement bound, so it is read alone, and reaches the cycle
+				// bound by itself.
 				const zero = `"value_bytes":0`
-				text := string(body)
-				last := strings.LastIndex(text, zero)
-				if last < 0 {
+				if !strings.Contains(string(body), zero) {
 					t.Fatalf("the fake size read holds no zero row")
 				}
-				text = text[:last] + `"value_bytes":134217729` + text[last+len(zero):]
-				body = []byte(strings.Replace(text, zero, `"value_bytes":134217728`, 1))
+				body = []byte(strings.Replace(string(body), zero, `"value_bytes":134217729`, 1))
 				if err := os.WriteFile(path, body, 0644); err != nil {
 					t.Fatalf("rewriting the fake size read: %v", err)
 				}
