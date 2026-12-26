@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/steveyegge/gastown/internal/birdreports"
+	"github.com/steveyegge/gastown/internal/daemon"
 	"github.com/steveyegge/gastown/internal/reportdir"
 )
 
@@ -218,6 +219,21 @@ func TestBirdsDueJudgesAgeByTheConfiguredMaxAge(t *testing.T) {
 	}
 	if want := "dunlin: stale, 12h00m old"; !strings.Contains(out.String(), want) {
 		t.Errorf("output does not hold %q:\n%s", want, out.String())
+	}
+}
+
+func TestBirdsDueRefusesAMaxAgeItCannotUse(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	err := runBirdsDueFor(&out, t.TempDir(), birdsNow, &daemon.BirdReportsConfig{MaxAgeStr: "soon"})
+	if err == nil {
+		t.Fatal("runBirdsDueFor accepted max_age \"soon\"; want its error")
+	}
+	if !strings.Contains(err.Error(), "max_age") {
+		t.Errorf("error = %q, want it to name max_age", err)
+	}
+	if out.Len() != 0 {
+		t.Errorf("a refused max_age printed output:\n%s", out.String())
 	}
 }
 

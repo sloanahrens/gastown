@@ -72,16 +72,22 @@ func runBirdsDueCommand(cmd *cobra.Command, args []string, findTownRoot func() (
 	if patrol != nil && patrol.Patrols != nil {
 		block = patrol.Patrols.BirdReports
 	}
-	maxAge, err := block.MaxAgeValue()
-	if err != nil {
-		return err
-	}
-	err = runBirdsDue(cmd.OutOrStdout(), filepath.Join(townRoot, ".runtime"), now(), maxAge, block.ReportersValue())
+	err = runBirdsDueFor(cmd.OutOrStdout(), filepath.Join(townRoot, ".runtime"), now(), block)
 	if _, ok := IsSilentExit(err); ok {
 		// The exit status is the answer; cobra must not print it as an error.
 		cmd.SilenceUsage, cmd.SilenceErrors = true, true
 	}
 	return err
+}
+
+// runBirdsDueFor judges the reports at the age block configures. A max_age it
+// cannot use is returned before any report is read, so no list is printed.
+func runBirdsDueFor(w io.Writer, runtimeDir string, now time.Time, block *daemon.BirdReportsConfig) error {
+	maxAge, err := block.MaxAgeValue()
+	if err != nil {
+		return err
+	}
+	return runBirdsDue(w, runtimeDir, now, maxAge, block.ReportersValue())
 }
 
 // runBirdsDue prints one line per due reporter, then the request for it. It
