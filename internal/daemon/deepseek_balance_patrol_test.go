@@ -1713,8 +1713,8 @@ func TestTickWhileOffT7(t *testing.T) {
 			return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"month":"2026-12","committed_micros":1,"soft_micros":4,"hard_micros":8}`)), Request: r}, nil
 		})}
 		d.triggerPeopleEater()
-		if requests != 2*want { // a good tick reads the status, then the weekly report
-			t.Errorf("people_eater on=%v: made %d requests, want %d", on, requests, 2*want)
+		if requests != want {
+			t.Errorf("people_eater on=%v: made %d requests, want %d", on, requests, want)
 		}
 		d = liveDaemon(t, time.Now())
 		stubPassSeams(t, d, 0)

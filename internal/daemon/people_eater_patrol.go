@@ -115,12 +115,11 @@ func (d *Daemon) clearPeopleEaterAlerts(ctx context.Context, raised map[string]b
 	return d.clearAlertsCtx(ctx, "the people-eater reading did not raise this alert", toClear...)
 }
 
-// peopleEaterTickSeams are the tick's seams; the token reaches only fetch, report, ideas.weekly and the proposal fetch.
+// peopleEaterTickSeams are the tick's seams; the token reaches only fetch, ideas.weekly and the proposal fetch.
 type peopleEaterTickSeams struct {
 	readToken func(path string) (token string, configured bool, err error) // an absent file is unconfigured
 	fetch     func(ctx context.Context, token string) (peopleeater.Status, error)
 	evaluate  func(cur peopleeater.Status, failures int) []string // peopleeater.Evaluate
-	report    func(ctx context.Context, token string) error       // unset: no weekly report is recorded
 	ideas     ideaSeams                                           // unset: no ideas are filed
 	proposals proposalSeams                                       // unset: no proposals are filed or settled
 }
@@ -226,13 +225,6 @@ func (d *Daemon) triggerPeopleEater() {
 		var url string
 		if url, err = peopleEaterURL(cfg); err == nil {
 			s := peopleEaterSeamsOf(d.peopleEaterHTTP, url)
-			client := d.peopleEaterHTTP
-			if client == nil {
-				client = http.DefaultClient
-			}
-			s.report = func(ctx context.Context, token string) error {
-				return peopleeater.RecordWeekly(ctx, client, url, token, d.config.TownRoot, d.clk().Now())
-			}
 			if block := peopleEaterConfig(cfg); block != nil && block.FileIdeas {
 				s = withIdeaFiling(s, d.peopleEaterHTTP, url, newBeadsIdeaFiler(d.config.TownRoot, d.bdPathOrDefault()))
 			}
@@ -293,14 +285,11 @@ type peopleEaterState struct {
 // the fetch error joined with any raise error. A good reading resets the failure
 // count, raises the alerts it owes, clears the keys it did not ask for, and returns
 // the raise and clear errors joined; a key whose filing failed is still wanted, so
-// it stays open. When the report seam is set, a good reading then records the weekly
-// report (gt-ym0s0a); its failure is logged as people_eater: weekly report: and not
-// returned, so the spend check is still recorded. When both idea seams are set, a
-// good reading also files the week's ideas, and that error is joined in without
-// raising an alert. When all three proposal seams are set, a good reading then runs
-// the proposals step with the token (gt-r39oic) and joins its error in. A refusal
-// wrapping ErrUnauthorized also raises the proposals-auth alert, and a failed raise
-// of it is joined in (gt-hle648).
+// it stays open. When both idea seams are set, a good reading also files the week's
+// ideas, and that error is joined in without raising an alert. When all three
+// proposal seams are set, a good reading then runs the proposals step with the
+// token (gt-r39oic) and joins its error in. A refusal wrapping ErrUnauthorized also
+// raises the proposals-auth alert, and a failed raise of it is joined in (gt-hle648).
 // A proposals step that returns nil clears that alert, and a failed clear is joined
 // in; a step that errs, or a tick that does not run it, clears nothing (gt-gihbah).
 func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s peopleEaterTickSeams, tokenFile string) error {
@@ -339,11 +328,6 @@ func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s
 	}
 	raiseErr := d.raisePeopleEaterAlerts(ctx, lines)
 	clearErr := d.clearPeopleEaterAlerts(ctx, wanted)
-	if s.report != nil {
-		if err := s.report(ctx, token); err != nil {
-			d.logger.Printf("people_eater: weekly report: %v", err)
-		}
-	}
 	var ideaErr error
 	if s.ideas.weekly != nil && s.ideas.file != nil {
 		ideaErr = fileWeeklyIdeas(ctx, &st.ideas, s.ideas, token)
