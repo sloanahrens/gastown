@@ -548,15 +548,18 @@ gate-branch-checks:
 	@start=$$(date +%s); go run ./internal/presubmit/cmd/gomodrationale -base $(PRESUBMIT_BASE); rc=$$?; echo "gate: check gomodrationale $$(( $$(date +%s) - $$start ))s" >&2; [ $$rc -eq 0 ] || { echo "gate: FAILED at gomodrationale" >&2; exit 1; }
 	@start=$$(date +%s); go run ./internal/presubmit/cmd/unwired -base $(PRESUBMIT_BASE); rc=$$?; echo "gate: check unwired $$(( $$(date +%s) - $$start ))s" >&2; [ $$rc -eq 0 ] || echo "presubmit: WARNING: the unwired export check could not judge the branch; it is advisory and presubmit continues" >&2
 
-# The unit tier's wall series (gt-u0up0): each run appends one line per package
-# to the town's .runtime/metrics/gate-walls.jsonl, so the gate's time can be
-# read per package over weeks. The path is relative because tierwall finds the
+# The unit tier's wall series (gt-u0up0): a run in a checkout under a town
+# appends one line per package to that town's .runtime/metrics/gate-walls.jsonl,
+# so the gate's time can be read per package over weeks; gate-walls.jsonl holds
+# only runs made under a town. The path is relative because tierwall finds the
 # town itself (above the checkout, or above the repository a landing's
 # throwaway worktree belongs to), so this path reads no environment of its own:
 # the town walk is workspace.Find, whose only read is the test harness's
-# GT_TEST_FORBIDDEN_TOWN_ROOT guard. A run with no town above it and
-# GITHUB_ACTIONS=true (every CI gate) prints the same lines into its job log
-# under "tierwall-series: " instead, so CI still records its walls (gt-0fwgr3).
+# GT_TEST_FORBIDDEN_TOWN_ROOT guard. A landing gate in CI (GITHUB_ACTIONS=true)
+# has no town above the checkout: it prints the series into its job log under
+# "tierwall-series: " (gt-0fwgr3), and the landing record keeps the slowest 20
+# packages in .runtime/metrics/gate-runs.jsonl (internal/land/gaterun.go,
+# gateRunPackagesKept).
 # A no-town run outside CI, and a series the town's file cannot take, still
 # exit 4, and the gate prints the incomplete-series alarm. -run is the run's id,
 # expanded by the recipe rather than when make parsed the Makefile, so `make -n`
@@ -605,7 +608,9 @@ gate-test:
 	@# are not comparable with earlier landings.
 	@# The budget runner's CPU-measuring exec wrapper bypassed the cache and
 	@# reran every test on every landing; per-package CPU and wall budgets are
-	@# enforced by make tier-check (the hourly sweep), not the landing path.
+	@# judged by make tier-check, not the landing path. The tier sweep
+	@# (cmd/tier-sweep) runs only the shell, integration and race tiers, and no
+	@# scheduled job runs make tier-check.
 	@# -timeout 20m is the per-package hang detector (gt-ik4a1.1).
 	@echo "gate: unit tier (every package)" >&2
 	@# The suite runs in the background so the trap fires at once on INT or
