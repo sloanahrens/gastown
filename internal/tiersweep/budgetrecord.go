@@ -17,6 +17,22 @@ func BudgetDue(last, now time.Time) bool {
 	return last.IsZero() || last.After(now) || now.Sub(last) >= budgetInterval
 }
 
+// budgetUnreadableRetry is how long an unreadable record waits before a newer commit retries the check.
+const budgetUnreadableRetry = 6 * time.Hour
+
+// Due reports whether the daily budget check is due at now for sha: true when
+// BudgetDue(r.At, now); also true when r is unreadable, sha differs from
+// r.SHA, and now is budgetUnreadableRetry or more after r.At. A readable
+// record waits the full interval, and the same sha is never retried early:
+// the run id is rig, sha and tier, so a retry would read the same result
+// again.
+func (r BudgetRecord) Due(sha string, now time.Time) bool {
+	if BudgetDue(r.At, now) {
+		return true
+	}
+	return r.Unreadable != "" && sha != r.SHA && now.Sub(r.At) >= budgetUnreadableRetry
+}
+
 // ReadBudgetRecord reads the budget record at path; a missing file is the empty record and no error.
 func ReadBudgetRecord(path string) (BudgetRecord, error) {
 	data, err := os.ReadFile(path)

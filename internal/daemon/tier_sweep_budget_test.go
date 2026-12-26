@@ -186,6 +186,44 @@ func TestTierSweepBudgetExcerpt(t *testing.T) {
 	}
 }
 
+func TestTierSweepBudgetRetry(t *testing.T) {
+	t.Parallel()
+	now := atHour(time.Now(), 15)
+	const oldSHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	for _, c := range []struct {
+		name, sha string
+		want      int
+	}{
+		{"unreadable 7h old at a new commit retries", runnerTestSHA, 1},
+		{"unreadable 7h old at the same commit does not retry", oldSHA, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			d, _ := runnerCycleDaemon(t, now, runnerTestConfig(t), "")
+			path := filepath.Join(filepath.Dir(tierSweepStatePath(d.config.TownRoot, "gastown")), "gastown-budget.json")
+			oldAt := now.Add(-7 * time.Hour)
+			if err := tiersweep.WriteBudgetRecord(path, tiersweep.BudgetRecord{At: oldAt, SHA: oldSHA, Unreadable: "budget log not read: empty"}); err != nil {
+				t.Fatal(err)
+			}
+			var launches int
+			d.tierSweepSeams.launch = func(_ context.Context, _ tierSweepStage, s sweeprunner.Spec) tierSweepLaunch {
+				launches++
+				writeBudgetResult(t, s, now, false)
+				return tierSweepLaunch{exitCode: -1}
+			}
+			d.TierSweepBudgetStep(context.Background(), "gastown", c.sha)
+			if launches != c.want {
+				t.Errorf("launches = %d, want %d", launches, c.want)
+			}
+			if c.want == 1 {
+				if rec, err := tiersweep.ReadBudgetRecord(path); err != nil || !rec.At.Equal(now) || rec.SHA != c.sha {
+					t.Errorf("record = %+v, %v; want a record at %s for %s", rec, err, now, c.sha)
+				}
+			}
+		})
+	}
+}
+
 func TestTierSweepBudgetStep(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)

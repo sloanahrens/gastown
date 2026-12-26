@@ -81,7 +81,7 @@ func (d *Daemon) TierSweepBudgetStep(ctx context.Context, rig, sha string) {
 			d.logger.Printf("tier_sweep: %s: writing the budget record: %v", rig, werr)
 		}
 	}
-	if !tiersweep.BudgetDue(prev.At, d.clk().Now()) {
+	if !prev.Due(sha, d.clk().Now()) {
 		return
 	}
 	st := tierSweepStage{tiers: []string{tiersweep.TierBudget}, budget: tierSweepBudgetBudget, slot: true, rig: rig, tested: sha}
