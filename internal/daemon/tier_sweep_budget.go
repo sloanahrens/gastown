@@ -12,8 +12,9 @@ import (
 const tierSweepBudgetBudget = 30 * time.Minute
 
 // StartTierSweepBudget starts the daily budget check on its own goroutine, one
-// run at a time; a start while one runs logs a line and returns. The step is
-// resolved at start through the budget seam when a test installed one.
+// run at a time; a start while one runs logs a line and returns. The step runs
+// under the daemon's context and a panic in it is recovered (gt-nvjkjl). The
+// step is resolved at start through the budget seam when a test installed one.
 func (d *Daemon) StartTierSweepBudget(rig, sha string) {
 	if !d.tierSweepBudgetRunning.CompareAndSwap(false, true) {
 		d.logger.Printf("tier_sweep: the previous budget check is still running, so this one is skipped")
@@ -27,7 +28,13 @@ func (d *Daemon) StartTierSweepBudget(rig, sha string) {
 	go func() {
 		defer d.tierSweepBudgetCycles.Done()
 		defer d.tierSweepBudgetRunning.Store(false)
-		run(context.Background(), rig, sha)
+		// Registered last so the panic is recorded before the guard is freed.
+		defer d.recoverPatrolPanic("tier_sweep_budget")
+		ctx := d.ctx
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		run(ctx, rig, sha)
 	}()
 }
 

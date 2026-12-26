@@ -110,6 +110,54 @@ func TestTierSweepBudgetStep(t *testing.T) {
 	}
 }
 
+func TestTierSweepBudgetStartContext(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name           string
+		nilCtx, panics bool
+	}{
+		{"the step gets the daemon context, which ends on cancel", false, false},
+		{"a nil daemon context still gives a live context", true, false},
+		{"a panicking step frees the guard and closes done", false, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			d := &Daemon{logger: log.New(&lockedBuffer{}, "", 0)}
+			if !c.nilCtx {
+				d.ctx, d.cancel = context.WithCancel(context.Background())
+				defer d.cancel()
+			}
+			got := make(chan context.Context, 1)
+			d.tierSweepSeams.budget = func(ctx context.Context, _, _ string) {
+				got <- ctx
+				if c.panics {
+					panic("budget probe boom")
+				}
+			}
+			d.StartTierSweepBudget("gastown", "aaa")
+			ctx := within(t, signalWait, "the budget step", got)
+			within(t, signalWait, "the budget check goroutine", d.tierSweepBudgetCyclesDone())
+			if c.nilCtx {
+				if err := ctx.Err(); err != nil {
+					t.Errorf("context err = %v, want a live context", err)
+				}
+				return
+			}
+			d.cancel()
+			within(t, signalWait, "the step context ending on cancel", ctx.Done())
+			if c.panics {
+				if d.tierSweepBudgetRunning.Load() {
+					t.Error("the guard is still held after the panicking step")
+				}
+				recs := d.heartbeatPanics.since(time.Time{})
+				if len(recs) != 1 || recs[0].step != "patrol:tier_sweep_budget" || recs[0].value != "budget probe boom" {
+					t.Errorf("records = %+v, want one patrol:tier_sweep_budget record holding the panic", recs)
+				}
+			}
+		})
+	}
+}
+
 func TestTierSweepBudgetStartOnce(t *testing.T) {
 	t.Parallel()
 	logged := &lockedBuffer{}
