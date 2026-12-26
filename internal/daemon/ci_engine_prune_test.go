@@ -73,6 +73,13 @@ func engImg(id byte, created time.Duration, layers []string, tags ...string) map
 	}
 }
 
+// engDigestImg is engImg with a RepoDigests entry naming repo.
+func engDigestImg(id byte, created time.Duration, repo string) map[string]any {
+	img := engImg(id, created, nil)
+	img["RepoDigests"] = []string{repo + "@sha256:" + engHex64(id)}
+	return img
+}
+
 // engVol is a volume inspect.
 func engVol(name string, created time.Duration) map[string]any {
 	return map[string]any{"Name": name, "CreatedAt": engAgo(created)}
@@ -323,6 +330,54 @@ func TestCIEnginePruneKeepReposProtectASharedCIBaseImage(t *testing.T) {
 			}
 			if got[engImageID('a')] || got[engImageID('6')] {
 				t.Errorf("the latest or its predecessor is planned for removal")
+			}
+		})
+	}
+}
+
+// TestPlanCIEnginePruneRegistryBase: the two newest registry ci-base images stay
+// by tag or digest; the oldest of three old ones goes, another registry
+// repository follows the age rule, and a local ci-base:latest and rollback stay.
+func TestPlanCIEnginePruneRegistryBase(t *testing.T) {
+	t.Parallel()
+	const registryBase = "forgejo:3000/bot-registry/ci-base"
+	for name, tc := range map[string]struct {
+		images []map[string]any
+		want   byte
+	}{
+		"digest-only registry bases": {
+			images: []map[string]any{
+				engDigestImg('a', 300*time.Hour, registryBase),
+				engDigestImg('b', 200*time.Hour, registryBase),
+				engDigestImg('c', 100*time.Hour, registryBase),
+			},
+			want: 'a',
+		},
+		"tag-only registry bases beside the local base and rollback": {
+			images: []map[string]any{
+				engImg('d', 350*time.Hour, nil, registryBase+":old"),
+				engImg('e', 250*time.Hour, nil, registryBase+":mid"),
+				engImg('f', 150*time.Hour, nil, registryBase+":new"),
+				engImg('1', 2*time.Hour, nil, "ci-base:latest"),
+				engImg('2', 30*time.Hour, nil, "ci-base:jq17"),
+			},
+			want: 'd',
+		},
+		"another registry repository older than the age": {
+			images: []map[string]any{
+				engDigestImg('9', 300*time.Hour, "forgejo:3000/bot-registry/other"),
+			},
+			want: '9',
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			plan, err := planCIEnginePrune(engDecode(t, engListing(t, nil, tc.images, nil)), ciCacheTestStart, 48*time.Hour, 24*time.Hour, []string{"ci-base"})
+			if err != nil {
+				t.Fatalf("planning: %v", err)
+			}
+			if len(plan.images) != 1 || plan.images[0].ID != engImageID(tc.want) {
+				t.Errorf("planned images = %v, want only %s", plan.images, engImageID(tc.want))
 			}
 		})
 	}

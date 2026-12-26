@@ -331,6 +331,11 @@ rest wait for the next run.
     base carries a second tag (as `gate-tools`, `jq17` and the `pre-*` tags do): a
     former `:latest` that carried no other tag has no `ci-base` tag once the tag
     moves, and falls out of the rule and goes after the age;
+  - registry `ci-base` images whose `RepoTags` repository or `RepoDigests`
+    repository (the part before `@`) ends in `/ci-base`, such as
+    `forgejo:3000/bot-registry/ci-base`: the two newest by creation time are kept,
+    the id breaking a tie; any other waits out `ci_engine_prune_age` like any
+    image, and an image either this rule or the `ci-base` tag rule keeps stays;
   - anonymous volumes, whose names are the 64 hex digits docker gives one, with no
     container that stays mounting them, and created more than
     `ci_engine_unused_age` ago. A volume's own name and mounts decide it; no
