@@ -61,11 +61,7 @@ func newHarness(t *testing.T, clone func(repo, sha, work string) error, sweep fu
 		},
 		// The tree ships the Go sweep unless a case says otherwise, so the cases
 		// written before the choice existed keep taking the in-process path.
-		TreeHas: func(_ string, rel string) (bool, error) { return rel == goSweepDir, nil },
-		RunScript: func(string, []string, string, []string, io.Writer, io.Writer) int {
-			t.Error("the tier script ran in a case whose tree ships the Go sweep")
-			return sweepNoExit
-		},
+		TreeHas:     func(_ string, rel string) (bool, error) { return rel == goSweepDir, nil },
 		WriteResult: sweeprunner.Write,
 		MkdirTemp:   func(string, string) (string, error) { return h.work, nil },
 		MkdirAll:    os.MkdirAll,
@@ -1663,7 +1659,7 @@ func TestRunnerTurnsTheContainerTriggerOff(t *testing.T) {
 }
 
 // TestRunChoosesTheSweepTheTreeShips: the runner runs a tree's Go sweep in
-// process. A tree without it is RED with the reason, never its tier script.
+// process. A tree without it is RED with the reason, and no sweep runs.
 func TestRunChoosesTheSweepTheTreeShips(t *testing.T) {
 	t.Parallel()
 
@@ -1696,12 +1692,12 @@ func TestRunChoosesTheSweepTheTreeShips(t *testing.T) {
 		var asked []string
 		h.deps.TreeHas = func(_ string, rel string) (bool, error) {
 			asked = append(asked, rel)
-			return rel == scriptPath, nil
+			return rel == "scripts/tier-sweep.sh", nil
 		}
 		got := runAndReadAll(t, h, "integration", "race")
 		for _, tier := range []string{"integration", "race"} {
 			if got[tier].Result.Verdict != "RED" {
-				t.Errorf("%s = %+v, want RED: the script is not a sweep", tier, got[tier].Result)
+				t.Errorf("%s = %+v, want RED: scripts/tier-sweep.sh is not a sweep", tier, got[tier].Result)
 			}
 			if !strings.Contains(got[tier].Summary, noSweepReason) {
 				t.Errorf("%s summary %q does not name the reason %q", tier, got[tier].Summary, noSweepReason)
@@ -1782,9 +1778,9 @@ func TestTreeHasReportsWhatTheTreeShips(t *testing.T) {
 	if err := os.WriteFile(notATree, nil, 0o644); err != nil {
 		t.Fatalf("make the fixture: %v", err)
 	}
-	// A tree whose script is a link to a file outside it: the clone is content
-	// the run did not write, and following the link would start a file the tree
-	// does not hold.
+	// A tree whose scripts/tier-sweep.sh is a link to a file outside it: the clone
+	// is content the run did not write, and following the link would reach a file
+	// the tree does not hold.
 	linkedScript := t.TempDir()
 	outside := filepath.Join(t.TempDir(), "elsewhere.sh")
 	if err := os.WriteFile(outside, nil, 0o644); err != nil {
@@ -1793,7 +1789,7 @@ func TestTreeHasReportsWhatTheTreeShips(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(linkedScript, "scripts"), 0o755); err != nil {
 		t.Fatalf("make the fixture: %v", err)
 	}
-	if err := os.Symlink(outside, filepath.Join(linkedScript, scriptPath)); err != nil {
+	if err := os.Symlink(outside, filepath.Join(linkedScript, "scripts/tier-sweep.sh")); err != nil {
 		t.Fatalf("make the fixture: %v", err)
 	}
 	// A tree whose directory on the way to the command is a link.
@@ -1809,9 +1805,9 @@ func TestTreeHasReportsWhatTheTreeShips(t *testing.T) {
 		wantErr bool
 	}{
 		{"a path the tree ships", work, goSweepDir, true, false},
-		{"a path the tree does not ship", work, scriptPath, false, false},
+		{"a path the tree does not ship", work, "scripts/tier-sweep.sh", false, false},
 		{"a tree that cannot be read", notATree, goSweepDir, false, true},
-		{"a path that is a link", linkedScript, scriptPath, false, true},
+		{"a path that is a link", linkedScript, "scripts/tier-sweep.sh", false, true},
 		{"a path under a linked directory", linkedDir, goSweepDir, false, true},
 	}
 	for _, tc := range cases {
