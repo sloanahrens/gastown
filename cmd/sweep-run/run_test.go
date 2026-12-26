@@ -1644,7 +1644,7 @@ func TestSweepRunNote(t *testing.T) {
 // the container-package trigger cannot keep its state there: every record fails
 // and no skip is ever found, so each container package runs and the run prints a
 // failed record. TIER_SWEEP_TRIGGER=0 asks the sweep for every container package
-// without that call, for the Go sweep and for the rig's script alike (gt-px7g8q).
+// without that call (gt-px7g8q).
 func TestRunnerTurnsTheContainerTriggerOff(t *testing.T) {
 	t.Parallel()
 
@@ -1660,33 +1660,10 @@ func TestRunnerTurnsTheContainerTriggerOff(t *testing.T) {
 			t.Errorf("sweep %s = %q, want 0: the runner container has no town to keep the trigger's state in", tiersweep.EnvTrigger, got)
 		}
 	})
-
-	t.Run("the rig's script runs with the trigger off", func(t *testing.T) {
-		t.Parallel()
-		h := newHarness(t, nil, nil)
-		h.deps.TreeHas = func(_ string, rel string) (bool, error) { return rel == scriptPath, nil }
-		var env []string
-		h.deps.RunScript = func(_ string, _ []string, _ string, e []string, stdout, _ io.Writer) int {
-			env = e
-			fmt.Fprintf(stdout, "tier-sweep: integration GREEN passed=1 failed=0 skipped=0 (logs %s) in 1s\n",
-				envValue(e, tiersweep.EnvLogDir))
-			return 0
-		}
-		runAndRead(t, h, "integration")
-		if v := envValue(env, tiersweep.EnvTrigger); v != "0" {
-			t.Errorf("the script environment holds %s = %q, want 0: the container holds no town for the trigger's state",
-				tiersweep.EnvTrigger, v)
-		}
-	})
 }
 
-// TestRunChoosesTheSweepTheTreeShips: the runner makes the same choice the
-// daemon's host sweep makes for a checked-out tree (resolveIn): the Go sweep in
-// process where the tree has cmd/tier-sweep, else the rig's tier script with the
-// tiers in order, in the work tree, with the run's log directory in its
-// environment. A tree with neither, a tree the run cannot read, and a tree check
-// that is not wired are RED with the reason: a tier that did not run is never
-// GREEN, and never skipped.
+// TestRunChoosesTheSweepTheTreeShips: the runner runs a tree's Go sweep in
+// process. A tree without it is RED with the reason, never its tier script.
 func TestRunChoosesTheSweepTheTreeShips(t *testing.T) {
 	t.Parallel()
 
@@ -1710,78 +1687,28 @@ func TestRunChoosesTheSweepTheTreeShips(t *testing.T) {
 		}
 	})
 
-	t.Run("a tree with only the tier script runs it with the tiers in order", func(t *testing.T) {
+	t.Run("a tree with only scripts/tier-sweep.sh is RED with the reason and runs no sweep", func(t *testing.T) {
 		t.Parallel()
 		h := newHarness(t, nil, func([]string, map[string]string, io.Writer, io.Writer) int {
-			t.Error("the Go sweep ran in a tree that ships no cmd/tier-sweep")
+			t.Error("a sweep ran in a tree that ships no cmd/tier-sweep")
 			return sweepNoExit
 		})
-		h.deps.Environ = []string{"PATH=/bin", "GT_FROM=the process"}
-		h.deps.TreeHas = func(_ string, rel string) (bool, error) { return rel == scriptPath, nil }
-		var program, dir string
-		var args, env []string
-		h.deps.RunScript = func(p string, a []string, d string, e []string, stdout, stderr io.Writer) int {
-			program, args, dir, env = p, a, d, e
-			logDir := envValue(env, tiersweep.EnvLogDir)
-			for _, tier := range args[1:] {
-				fmt.Fprintf(stdout, "tier-sweep: %s GREEN passed=1 failed=0 skipped=0 (logs %s) in 1s\n", tier, logDir)
-			}
-			fmt.Fprintln(stderr, "tier-sweep: integration: 1 package")
-			return 0
+		var asked []string
+		h.deps.TreeHas = func(_ string, rel string) (bool, error) {
+			asked = append(asked, rel)
+			return rel == scriptPath, nil
 		}
 		got := runAndReadAll(t, h, "integration", "race")
 		for _, tier := range []string{"integration", "race"} {
-			if got[tier].Result.Verdict != "GREEN" {
-				t.Errorf("%s = %+v, want GREEN from the script's summary line", tier, got[tier].Result)
+			if got[tier].Result.Verdict != "RED" {
+				t.Errorf("%s = %+v, want RED: the script is not a sweep", tier, got[tier].Result)
+			}
+			if !strings.Contains(got[tier].Summary, noSweepReason) {
+				t.Errorf("%s summary %q does not name the reason %q", tier, got[tier].Summary, noSweepReason)
 			}
 		}
-		if program != scriptProgram {
-			t.Errorf("the script ran through %q, want %q", program, scriptProgram)
-		}
-		if want := []string{scriptPath, "integration", "race"}; !equal(args, want) {
-			t.Errorf("the script ran with %q, want %q", args, want)
-		}
-		if dir != h.work {
-			t.Errorf("the script ran in %q, want the work tree %q", dir, h.work)
-		}
-		if logDir := envValue(env, tiersweep.EnvLogDir); logDir != filepath.Join(h.out, "logs") {
-			t.Errorf("the script read %s = %q, want the run's log directory %q",
-				tiersweep.EnvLogDir, logDir, filepath.Join(h.out, "logs"))
-		}
-		if v := envValue(env, "GT_FROM"); v != "the process" {
-			t.Errorf("the script environment holds GT_FROM = %q, want the process value %q", v, "the process")
-		}
-		// The container holds no town, so the script's own gt slot run calls are
-		// suppressed exactly as the in-process sweep's are.
-		if v := envValue(env, tiersweep.EnvNoSlot); v != "1" {
-			t.Errorf("the script environment holds %s = %q, want 1: the runner holds its own reservation",
-				tiersweep.EnvNoSlot, v)
-		}
-		// The script stage gets none of the Go sweep's timings or resume file.
-		for _, key := range []string{"TIER_SWEEP_TIMINGS", "TIER_SWEEP_TESTED", "TIER_SWEEP_RESUME"} {
-			if v := envValue(env, key); v != "" {
-				t.Errorf("the script environment holds %s = %q, want it unset", key, v)
-			}
-		}
-		// The script's output reaches the container log through the same writers
-		// the in-process sweep writes to.
-		if !strings.Contains(h.stdout.String(), "tier-sweep: integration GREEN") {
-			t.Errorf("stdout = %q, want the script's summary line echoed", h.stdout.String())
-		}
-	})
-
-	t.Run("a script whose tier fails is RED from its exit status", func(t *testing.T) {
-		t.Parallel()
-		h := newHarness(t, nil, nil)
-		h.deps.TreeHas = func(_ string, rel string) (bool, error) { return rel == scriptPath, nil }
-		h.deps.RunScript = func(_ string, _ []string, _ string, env []string, stdout, _ io.Writer) int {
-			fmt.Fprintf(stdout, "tier-sweep: integration RED passed=2 failed=1 skipped=0 failed: ./pkg/a (logs %s) in 3s\n",
-				envValue(env, tiersweep.EnvLogDir))
-			return 1
-		}
-		verdict, summary := runAndRead(t, h, "integration")
-		if verdict.Verdict != "RED" || verdict.Failed != 1 || !equal(verdict.FailedNames, []string{"./pkg/a"}) {
-			t.Errorf("integration = %+v (%q), want RED with ./pkg/a failed", verdict, summary)
+		if !equal(asked, []string{goSweepDir}) {
+			t.Errorf("the tree check asked for %q, want only %q", asked, goSweepDir)
 		}
 	})
 
@@ -1805,27 +1732,22 @@ func TestRunChoosesTheSweepTheTreeShips(t *testing.T) {
 
 	t.Run("a tree the run cannot read is RED with the error", func(t *testing.T) {
 		t.Parallel()
-		for _, fail := range []string{goSweepDir, scriptPath} {
-			t.Run(fail, func(t *testing.T) {
-				t.Parallel()
-				h := newHarness(t, nil, func([]string, map[string]string, io.Writer, io.Writer) int {
-					t.Error("a sweep ran in a tree the run could not read")
-					return sweepNoExit
-				})
-				h.deps.TreeHas = func(_ string, rel string) (bool, error) {
-					if rel == fail {
-						return false, errors.New("input/output error")
-					}
-					return false, nil
-				}
-				verdict, summary := runAndRead(t, h, "integration")
-				if verdict.Verdict != "RED" {
-					t.Errorf("integration = %+v, want RED for a tree it cannot read", verdict)
-				}
-				if !strings.Contains(summary, "input/output error") {
-					t.Errorf("summary %q does not hold the read error", summary)
-				}
-			})
+		h := newHarness(t, nil, func([]string, map[string]string, io.Writer, io.Writer) int {
+			t.Error("a sweep ran in a tree the run could not read")
+			return sweepNoExit
+		})
+		h.deps.TreeHas = func(_ string, rel string) (bool, error) {
+			if rel == goSweepDir {
+				return false, errors.New("input/output error")
+			}
+			return false, nil
+		}
+		verdict, summary := runAndRead(t, h, "integration")
+		if verdict.Verdict != "RED" {
+			t.Errorf("integration = %+v, want RED for a tree it cannot read", verdict)
+		}
+		if !strings.Contains(summary, "input/output error") {
+			t.Errorf("summary %q does not hold the read error", summary)
 		}
 	})
 
@@ -1839,22 +1761,6 @@ func TestRunChoosesTheSweepTheTreeShips(t *testing.T) {
 		}
 		if !strings.Contains(summary, "not wired") {
 			t.Errorf("summary %q does not name the tree check that is not wired", summary)
-		}
-	})
-
-	t.Run("a script that cannot start is a run that cannot report a result", func(t *testing.T) {
-		t.Parallel()
-		h := newHarness(t, nil, nil)
-		h.deps.TreeHas = func(_ string, rel string) (bool, error) { return rel == scriptPath, nil }
-		h.deps.RunScript = func(string, []string, string, []string, io.Writer, io.Writer) int { return sweepNoExit }
-		if code := h.run("--rig", "gastown", "--sha", testSHA, "--tiers", "integration", "--out", h.out, "--repo", "/repo.git"); code != FailureExit {
-			t.Fatalf("exit code = %d, want %d (stderr %q)", code, FailureExit, h.stderr.String())
-		}
-		if !strings.Contains(h.stderr.String(), "did not exit") {
-			t.Errorf("stderr = %q, want it to name the script that did not exit", h.stderr.String())
-		}
-		if h.resultFileExists(t) {
-			t.Error("a run whose script never started wrote a result")
 		}
 	})
 }

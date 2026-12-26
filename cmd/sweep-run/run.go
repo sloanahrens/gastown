@@ -72,10 +72,9 @@ const (
 // negative value means the same thing.
 const sweepNoExit = -1
 
-// The sweep a work tree ships, and the reason a tree that ships neither has.
-// The daemon's host sweep makes the same choice per checked-out tree (resolveIn
-// in internal/daemon/tier_sweep.go): the Go command where its directory exists,
-// else the rig's tier script.
+// The sweep a work tree ships, and the reason a tree without one has. No rig
+// ships the tier script, so the runner takes only the Go command; the daemon's
+// host sweep still resolves it (resolveIn in internal/daemon/tier_sweep.go).
 const (
 	// goSweepDir is the directory whose presence means the tree ships the Go
 	// sweep this run builds from the tree and starts as a child process.
@@ -85,8 +84,7 @@ const (
 	scriptPath = "scripts/tier-sweep.sh"
 	// scriptProgram runs the script, as the host sweep runs it.
 	scriptProgram = "bash"
-	// noSweepReason is the RED reason of a tree that ships neither the Go
-	// command nor the script. Nothing ran, so nothing is green.
+	// noSweepReason is the RED reason of a tree with no Go command: nothing ran.
 	noSweepReason = "no sweep command in the tree"
 )
 
@@ -123,8 +121,8 @@ type Deps struct {
 	TreeHas func(root, rel string) (bool, error)
 	// RunScript runs one program in dir with the environment it is given and
 	// returns its exit status, or a negative value (sweepNoExit) when it produced
-	// none: it never started, or a signal killed it. It runs the rig's tier
-	// script, the sweep of a tree that ships no Go command.
+	// none: it never started, or a signal killed it. The runner no longer calls
+	// it; it stays for the follow-up that deletes the script seam.
 	RunScript func(program string, args []string, dir string, env []string, stdout, stderr io.Writer) int
 	// WriteResult records a result as result.json in dir, as sweeprunner.Write.
 	WriteResult func(dir string, r sweeprunner.Result) error
@@ -144,8 +142,7 @@ type Deps struct {
 	// redirect the run outside the claim.
 	Lstat func(path string) (fs.FileInfo, error)
 	// Environ is the process environment: where a flag left out takes the
-	// container's value, what the sweep's children inherit, and the base of the
-	// environment the tier script runs with.
+	// container's value, and the paths the timings and work-directory lookups read.
 	Environ []string
 	// Now is the clock the result's started and finished times are read from.
 	Now func() time.Time
@@ -262,8 +259,7 @@ func moveStats(trim *CacheTrim, logDir string, stderr io.Writer) {
 // that did not pass is in the tiers, not in ok, because its verdict is what the
 // daemon reads.
 func sweepTiers(opts options, work string, d Deps, stdout, stderr io.Writer) (tiers []sweeprunner.Tier, ok bool) {
-	choice, err := chooseSweep(d.TreeHas, work)
-	if err != nil {
+	if err := chooseSweep(d.TreeHas, work); err != nil {
 		// No tier ran, so every requested tier is RED with the reason: a tree
 		// with no sweep command, or one the run cannot read, must never leave a
 		// tier it did not test looking GREEN (gt-dibnm).
@@ -273,14 +269,13 @@ func sweepTiers(opts options, work string, d Deps, stdout, stderr io.Writer) (ti
 	// log reads like a host sweep's, and captured for the result. The capture is
 	// bounded and the echo is not: the sweep's whole output reaches the container
 	// log, and only the copy the result is built from is capped, at its end
-	// (gt-dibnm). The script writes through the same writers, so the same
-	// captured tails and summary parsing read its output.
+	// (gt-dibnm).
 	captured, sweepErrs := newTail(maxCaptureBytes), newTail(maxStderrCapture)
 	// The progress record is written before the sweep starts, with the first tier
 	// running, and again whenever a summary line on the sweep's stdout changes it,
 	// so the dashboard can name the tier running now (gt-58mdg5). One goroutine
-	// writes the sweep's stdout (runTiers prints each summary line in turn, and a
-	// script's stdout is copied by one goroutine), so the record needs no lock.
+	// writes the sweep's stdout (runTiers prints each summary line in turn), so
+	// the record needs no lock.
 	progress := NewProgress(opts.Rig, opts.SHA, opts.Tiers)
 	recordProgress(opts.Out, progress, stderr)
 	lines := &lineFeeder{feed: func(line string) {
@@ -288,47 +283,27 @@ func sweepTiers(opts options, work string, d Deps, stdout, stderr io.Writer) (ti
 			recordProgress(opts.Out, progress, stderr)
 		}
 	}}
-	var code int
-	if choice == sweepScript {
-		// The rig's own script takes the tiers as arguments, in the work tree, as
-		// the host sweep runs it, and reads the run's log directory from the
-		// environment. It gets none of the Go sweep's timings or resume file: the
-		// host sweep passes a script stage none either (tierSweepStageEnv). It
-		// does get the no-slot setting the Go sweep gets: the container
-		// holds no town for the script's own gt slot run calls to find, and the
-		// runner holds its own reservation. The trigger is off for the same
-		// reason: its state lives in a town the container does not have.
-		code = d.RunScript(scriptProgram, append([]string{scriptPath}, opts.Tiers...), work,
-			environWith(d.Environ, map[string]string{
-				tiersweep.EnvLogDir:  opts.logDir(),
-				tiersweep.EnvNoSlot:  "1",
-				tiersweep.EnvTrigger: "0",
-			}),
-			io.MultiWriter(stdout, captured, lines),
-			io.MultiWriter(stderr, sweepErrs))
-	} else {
-		overrides := map[string]string{
-			tiersweep.EnvLogDir: opts.logDir(),
-			tiersweep.EnvTested: opts.SHA,
-			envJobs:             strconv.Itoa(opts.Jobs),
-			// The runner container has no town, so the sweep's packages run
-			// without gt slot run; the runner holds its own reservation. The trigger
-			// is off for the same reason: its state lives in a town the container
-			// does not have.
-			tiersweep.EnvNoSlot:  "1",
-			tiersweep.EnvTrigger: "0",
-		}
-		// The last run's walls let the sweep order its pool and balance shards.
-		// A path the claim checks refuse leaves the variable unset; the run goes on.
-		if path, reason := timingsFile(d.Environ, opts.Rig, opts.Tiers); reason == "" {
-			overrides[tiersweep.EnvTimings] = path
-		} else {
-			fmt.Fprintf(stderr, "%s: timings file unset: %s; the sweep starts in list order\n", name, reason)
-		}
-		code = d.Sweep(sweepArgs(work, opts.Tiers), overrides,
-			io.MultiWriter(stdout, captured, lines),
-			io.MultiWriter(stderr, sweepErrs))
+	overrides := map[string]string{
+		tiersweep.EnvLogDir: opts.logDir(),
+		tiersweep.EnvTested: opts.SHA,
+		envJobs:             strconv.Itoa(opts.Jobs),
+		// The runner container has no town, so the sweep's packages run
+		// without gt slot run; the runner holds its own reservation. The trigger
+		// is off for the same reason: its state lives in a town the container
+		// does not have.
+		tiersweep.EnvNoSlot:  "1",
+		tiersweep.EnvTrigger: "0",
 	}
+	// The last run's walls let the sweep order its pool and balance shards.
+	// A path the claim checks refuse leaves the variable unset; the run goes on.
+	if path, reason := timingsFile(d.Environ, opts.Rig, opts.Tiers); reason == "" {
+		overrides[tiersweep.EnvTimings] = path
+	} else {
+		fmt.Fprintf(stderr, "%s: timings file unset: %s; the sweep starts in list order\n", name, reason)
+	}
+	code := d.Sweep(sweepArgs(work, opts.Tiers), overrides,
+		io.MultiWriter(stdout, captured, lines),
+		io.MultiWriter(stderr, sweepErrs))
 	// A final summary line the sweep wrote without its newline is fed here, once
 	// the sweep has returned and no more of its stdout can arrive.
 	lines.Flush()
@@ -352,44 +327,23 @@ func recordProgress(dir string, p *Progress, stderr io.Writer) {
 	}
 }
 
-// sweepChoice is how one work tree's tiers run.
-type sweepChoice int
-
-const (
-	// sweepInProcess runs the Go command the tree ships: built from the tree and
-	// started as a child process (treeSweep).
-	sweepInProcess sweepChoice = iota
-	// sweepScript runs the rig's own tier script with the tiers as arguments.
-	sweepScript
-)
-
-// chooseSweep picks the sweep a work tree runs, as the daemon's host sweep does
-// per checked-out tree (resolveIn in internal/daemon/tier_sweep.go): the Go
-// command where its directory exists, else the rig's tier script with the same
-// tiers. A tree that ships neither has no sweep, and the error is noSweepReason.
-// has reports whether the tree ships a path; an error from it is a tree that
-// cannot be read, returned rather than read as a tree without the sweep. A check
-// that is not wired refuses instead of choosing for the tree.
-func chooseSweep(treeHas func(root, rel string) (bool, error), root string) (sweepChoice, error) {
+// chooseSweep picks the sweep a work tree runs: the Go command where its
+// directory exists, else noSweepReason. No rig ships a tier script, so the
+// runner drops the script fallback first; the daemon's resolveIn still holds its
+// own (internal/daemon/tier_sweep.go). An unwired check refuses, and a read
+// error is returned rather than read as a tree without the sweep.
+func chooseSweep(treeHas func(root, rel string) (bool, error), root string) error {
 	if treeHas == nil {
-		return 0, fmt.Errorf("the tree check is not wired: %s", noSweepReason)
+		return fmt.Errorf("the tree check is not wired: %s", noSweepReason)
 	}
-	has := func(rel string) (bool, error) { return treeHas(root, rel) }
-	goOK, err := has(goSweepDir)
+	goOK, err := treeHas(root, goSweepDir)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	if goOK {
-		return sweepInProcess, nil
+		return nil
 	}
-	scriptOK, err := has(scriptPath)
-	if err != nil {
-		return 0, err
-	}
-	if scriptOK {
-		return sweepScript, nil
-	}
-	return 0, errors.New(noSweepReason)
+	return errors.New(noSweepReason)
 }
 
 // parseArgs resolves the command line and the environment it falls back to,
