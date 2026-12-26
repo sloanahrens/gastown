@@ -14,14 +14,31 @@ import (
 
 var townReadCmd = newTownReadCmd(workspace.FindFromCwdOrError)
 
+// townReadArgPlaceholders is the argument placeholder text shown after each listed name that takes arguments.
+var townReadArgPlaceholders = map[string]string{
+	"daemon-log-rotated": "<stamp>",
+	"gate-log":           "<rig> <bead>",
+	"verdict":            "<rig> <bead> <sha>",
+	"landings":           "<rig>",
+	"plugin-log":         "<plugin>",
+	"resources":          "<date>",
+}
+
 func newTownReadCmd(find func() (string, error)) *cobra.Command {
 	var tail int
 	var match string
+	long := "Print the last lines of one listed town log or record file; with no name it prints the listed names, one per line, and it reads only the files these names list.\n" +
+		"--tail N (1 to 5000, default 200) prints at most N newest matching lines; --match RE keeps the lines a Go regexp matches (empty keeps every line). Reads only the files in the names list below.\nNames:"
+	for _, name := range townread.Names() {
+		long += "\n" + name
+		if p := townReadArgPlaceholders[name]; p != "" {
+			long += " " + p
+		}
+	}
 	cmd := &cobra.Command{
-		Use:   "read [name [args...]]",
-		Short: "Print lines of one listed town log or record file, or list the names",
-		Long: `Print the last lines of one listed town log or record file; with no name it prints the listed names, one per line, and it reads only the files these names list.
---tail N (1 to 5000, default 200) prints at most N newest matching lines; --match RE keeps the lines a Go regexp matches (empty keeps every line). Names and args: daemon-log, reviews, gate-runs, snapshots, routes; gate-log <rig> <bead>; verdict <rig> <bead> <stamp>; landings <rig>; plugin-log <plugin>; resources <day>.`,
+		Use:          "read [name [args...]]",
+		Short:        "Print lines of one listed town log or record file, or list the names",
+		Long:         long,
 		SilenceUsage: true, // a refusal prints no usage, so stdout holds the file's lines alone
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runTownRead(cmd.OutOrStdout(), args, tail, match, find)
