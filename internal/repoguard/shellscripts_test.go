@@ -182,8 +182,8 @@ func TestParseAllowlistRows(t *testing.T) {
 		},
 		{
 			name:     "the git-hook reason on a .sh file",
-			body:     ".githooks/pre-push_test.sh\tplatform: git hook\n",
-			findings: []string{"shell-scripts.txt:1: .githooks/pre-push_test.sh: " + fmt.Sprintf(badFitsAlarm, "platform: git hook")},
+			body:     ".githooks/pre-commit_test.sh\tplatform: git hook\n",
+			findings: []string{"shell-scripts.txt:1: .githooks/pre-commit_test.sh: " + fmt.Sprintf(badFitsAlarm, "platform: git hook")},
 		},
 		{
 			name:     "the git-hook reason below .githooks",

@@ -2,6 +2,7 @@ package shelltier
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -93,31 +94,119 @@ func TestResourceSamplerScriptsAreGone(t *testing.T) {
 	}
 }
 
-// TestGateVsLoadScriptsAreGone holds the gate-vs-load report and its shell
-// test deleted: nothing ran the report, and its default daemon-log input
-// stopped being written when the daemon moved into a pod (gt-dti348.7).
+// scriptsPresent returns the listed repo-relative paths that exist under root.
+// A stat error other than not-exist is returned rather than read as absent, so
+// an unreadable path never passes as deleted.
+func scriptsPresent(root string, rels []string) ([]string, error) {
+	var found []string
+	for _, rel := range rels {
+		_, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel)))
+		switch {
+		case err == nil:
+			found = append(found, rel)
+		case errors.Is(err, os.ErrNotExist):
+		default:
+			return nil, fmt.Errorf("%s: %w", rel, err)
+		}
+	}
+	return found, nil
+}
+
+// writeFile creates a regular file at path, creating its directory. The
+// existence check stats paths, so the file needs no contents.
+func writeFile(t *testing.T, path string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestGateVsLoadScriptsAreGone holds every script on the deleted-script list
+// gone from the tree: the gate-vs-load report and its test (nothing ran the
+// report, and its default daemon-log input stopped being written when the
+// daemon moved into a pod, gt-dti348.7) and the pre-push hook's shell test,
+// whose cases run in Go as TestIntegrationPrePush tests in internal/makegate
+// (gt-dti348.17).
 func TestGateVsLoadScriptsAreGone(t *testing.T) {
 	t.Parallel()
-	root := repoRoot(t)
-	for _, rel := range []string{
+	deleted := []string{
 		"scripts/gate-vs-load.py",
 		"scripts/gate-vs-load_test.sh",
-	} {
-		_, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel)))
-		if !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("%s: stat error = %v, want os.ErrNotExist: the script is deleted", rel, err)
-		}
+		".githooks/pre-push_test.sh",
+	}
+	found, err := scriptsPresent(repoRoot(t), deleted)
+	if err != nil {
+		t.Fatalf("stat deleted scripts: %v", err)
+	}
+	if len(found) != 0 {
+		t.Errorf("deleted scripts exist again: %s", strings.Join(found, ", "))
+	}
+
+	tests := []struct {
+		name    string
+		setup   func(t *testing.T) string
+		rels    []string
+		want    []string
+		wantErr bool
+	}{
+		{
+			name: "a present file is named",
+			setup: func(t *testing.T) string {
+				root := t.TempDir()
+				writeFile(t, filepath.Join(root, "present.txt"))
+				return root
+			},
+			rels: []string{"present.txt"},
+			want: []string{"present.txt"},
+		},
+		{
+			name:  "an empty tree has none",
+			setup: func(t *testing.T) string { return t.TempDir() },
+			rels:  []string{"absent.txt"},
+		},
+		{
+			name: "a path under a regular file is an error",
+			setup: func(t *testing.T) string {
+				root := t.TempDir()
+				writeFile(t, filepath.Join(root, "present.txt"))
+				return root
+			},
+			rels:    []string{"present.txt/child"},
+			wantErr: true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			found, err := scriptsPresent(tc.setup(t), tc.rels)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("scriptsPresent() = %q, want an error for %s", found, tc.rels[0])
+				}
+				if !strings.Contains(err.Error(), tc.rels[0]) {
+					t.Fatalf("error = %v, want one naming %s", err, tc.rels[0])
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if !slices.Equal(found, tc.want) {
+				t.Fatalf("scriptsPresent() = %q, want %q", found, tc.want)
+			}
+		})
 	}
 }
 
 func TestManifestOrderIsToday(t *testing.T) {
 	t.Parallel()
-	// The first 2 are the order the tier inherited; the last is the entry the
-	// shell tier adds.
+	// Both entries are the order the tier inherited.
 	want := []string{
 		"scripts/deep-review_test.sh",
 		"deploy/k8s/kind/kind_test.sh",
-		".githooks/pre-push_test.sh",
 	}
 	var got []string
 	for _, e := range Manifest() {
@@ -231,36 +320,21 @@ func TestEveryEntryDeclaresItsGoUse(t *testing.T) {
 
 func TestShelltierChangesRunTheShellTest(t *testing.T) {
 	t.Parallel()
-	// The selection is the production matcher's: a change to a Go file under
-	// internal/shelltier or cmd/tier-sweep must run .githooks/pre-push_test.sh,
-	// the entry that declares those paths, and a none: row must not run on a Go
+	// The selection is the production matcher's: a none: row must not run on a Go
 	// change its own triggers do not name. The probe is go.mod rather than
 	// internal/shelltier because an entry whose script reads a path under
 	// internal/ declares internal/ as a trigger, which
 	// TestEveryReferencedRepoPathIsATrigger requires; go.mod stands in for the Go
 	// tree no entry names, so the assertion holds for every none: row.
-	goChange := []string{"internal/shelltier/manifest.go"}
-	tierChange := []string{"cmd/tier-sweep/main.go"}
 	goModChange := []string{"go.mod"}
-	var prePushSeen, exemptSeen bool
+	var exemptSeen bool
 	for _, e := range Manifest() {
-		switch {
-		case e.Path == ".githooks/pre-push_test.sh":
-			for _, change := range [][]string{goChange, tierChange} {
-				if !tiertrigger.Runs(e.TriggersOrDefault(), change, false) {
-					t.Fatalf("a change to %s does not run %s (triggers %q)", change[0], e.Path, e.TriggersOrDefault())
-				}
-			}
-			prePushSeen = true
-		case strings.HasPrefix(e.StubsGo, "none:") && hasReason(e.StubsGo):
+		if strings.HasPrefix(e.StubsGo, "none:") && hasReason(e.StubsGo) {
 			if tiertrigger.Runs(e.TriggersOrDefault(), goModChange, false) {
 				t.Errorf("%s is exempt (%q) but runs on a change to %s", e.Path, e.StubsGo, goModChange[0])
 			}
 			exemptSeen = true
 		}
-	}
-	if !prePushSeen {
-		t.Fatal(".githooks/pre-push_test.sh is not in the manifest, so the Go-change run is not shown")
 	}
 	if !exemptSeen {
 		t.Fatal("no none: entry in the manifest, so the exemption is not shown")
