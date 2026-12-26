@@ -11,8 +11,9 @@ import (
 )
 
 // TestTierBudgetItem pins the item's cases: confirmed CPU and unmeasured
-// overruns in record order cut after ten, wall overruns listed apart, unreadable
-// runs, and no item for empty or unconfirmed records (hq-jk295).
+// overruns in record order cut after ten, wall overruns listed apart, unconfirmed
+// CPU overruns named, unreadable runs, and no item for empty or unconfirmed
+// unmeasured records (hq-jk295).
 func TestTierBudgetItem(t *testing.T) {
 	t.Parallel()
 	over := func(pkg, kind string, secs float64, ok bool) tiersweep.BudgetOver {
@@ -34,7 +35,7 @@ func TestTierBudgetItem(t *testing.T) {
 		summary string
 	}{
 		{"empty", tiersweep.BudgetRecord{}, false, ""},
-		{"unconfirmed only", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "cpu", 11, false)}}, false, ""},
+		{"unconfirmed unmeasured only", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "unmeasured", 11, false)}}, false, ""},
 		{"confirmed cpu and wall", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "cpu", 11, true), over("internal/b", "wall", 13.5, true)}}, true,
 			"unit tier time budget: 1 package over: internal/a (cpu 11s); wall only, no bead: internal/b 13.5s"},
 		{"cut after ten", tiersweep.BudgetRecord{Over: many}, true,
@@ -44,7 +45,7 @@ func TestTierBudgetItem(t *testing.T) {
 		{"confirmed and unreadable", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "cpu", 11, true)}, Unreadable: "budget exited 2 after the overruns"}, true,
 			"unit tier time budget: 1 package over: internal/a (cpu 11s); that part of the run could not be read: budget exited 2 after the overruns"},
 		{"unconfirmed and unreadable", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "cpu", 11, false)}, Unreadable: "budget exited 2 with no overrun line"}, true,
-			"unit tier time budget: that part of the run could not be read: budget exited 2 with no overrun line"},
+			"unit tier time budget: CPU over once, not confirmed: internal/a 11s; that part of the run could not be read: budget exited 2 with no overrun line"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -66,24 +67,26 @@ func TestTierBudgetItem(t *testing.T) {
 	}
 }
 
-// TestTierBudgetWallItem pins the wall-only list: every wall overrun of a
-// package with no CPU overrun in the record is listed whether confirmed or not,
-// a package with a CPU overrun is not listed as wall only, and each list is cut
-// after ten.
+// TestTierBudgetWallItem pins the wall-only and unconfirmed CPU lists: every
+// wall overrun of a package with no confirmed CPU overrun is listed whether
+// confirmed or not, a package with a confirmed CPU overrun is listed only
+// there, an unconfirmed CPU overrun is named, and each list is cut after ten.
 func TestTierBudgetWallItem(t *testing.T) {
 	t.Parallel()
 	over := func(pkg, kind string, secs float64, ok bool) tiersweep.BudgetOver {
 		return tiersweep.BudgetOver{Package: pkg, Kind: kind, Seconds: secs, Confirmed: ok}
 	}
-	var cpu, wall []tiersweep.BudgetOver
-	var wantCPU, wantWall []string
+	var cpu, wall, once []tiersweep.BudgetOver
+	var wantCPU, wantWall, wantOnce []string
 	for i := 1; i <= 11; i++ {
-		pc, pw := fmt.Sprintf("internal/c%02d", i), fmt.Sprintf("internal/w%02d", i)
+		pc, pw, po := fmt.Sprintf("internal/c%02d", i), fmt.Sprintf("internal/w%02d", i), fmt.Sprintf("internal/o%02d", i)
 		cpu = append(cpu, over(pc, "cpu", float64(i), true))
 		wall = append(wall, over(pw, "wall", float64(i), i%2 == 0))
+		once = append(once, over(po, "cpu", float64(i), false))
 		if i <= tierBudgetListMax {
 			wantCPU = append(wantCPU, fmt.Sprintf("%s (cpu %ds)", pc, i))
 			wantWall = append(wantWall, fmt.Sprintf("wall only, no bead: %s %ds", pw, i))
+			wantOnce = append(wantOnce, fmt.Sprintf("CPU over once, not confirmed: %s %ds", po, i))
 		}
 	}
 	cases := []struct {
@@ -96,10 +99,16 @@ func TestTierBudgetWallItem(t *testing.T) {
 			"unit tier time budget: wall only, no bead: internal/w 13.5s"},
 		{"confirmed wall alone", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/w", "wall", 13.5, true)}}, true,
 			"unit tier time budget: wall only, no bead: internal/w 13.5s"},
-		{"cpu and wall of one package", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "cpu", 11, true), over("internal/a", "wall", 13.5, true)}}, true,
+		{"wall with unconfirmed cpu", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "cpu", 11, false), over("internal/a", "wall", 13.5, true)}}, true,
+			"unit tier time budget: wall only, no bead: internal/a 13.5s; CPU over once, not confirmed: internal/a 11s"},
+		{"wall with confirmed cpu", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "cpu", 11, true), over("internal/a", "wall", 13.5, true)}}, true,
 			"unit tier time budget: 1 package over: internal/a (cpu 11s)"},
-		{"each list cut after ten", tiersweep.BudgetRecord{Over: append(cpu, wall...)}, true,
-			"unit tier time budget: 11 packages over: " + strings.Join(wantCPU, ", ") + ", and 1 more; " + strings.Join(wantWall, ", ") + ", and 1 more"},
+		{"unconfirmed wall with confirmed cpu", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "cpu", 11, true), over("internal/a", "wall", 13.5, false)}}, true,
+			"unit tier time budget: 1 package over: internal/a (cpu 11s)"},
+		{"unconfirmed cpu alone", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "cpu", 11, false)}}, true,
+			"unit tier time budget: CPU over once, not confirmed: internal/a 11s"},
+		{"each list cut after ten", tiersweep.BudgetRecord{Over: append(append(cpu, wall...), once...)}, true,
+			"unit tier time budget: 11 packages over: " + strings.Join(wantCPU, ", ") + ", and 1 more; " + strings.Join(wantWall, ", ") + ", and 1 more; " + strings.Join(wantOnce, ", ") + ", and 1 more"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
