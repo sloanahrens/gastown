@@ -16,6 +16,7 @@ import (
 
 	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/beadsql"
+	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 )
 
 // eventsPageCall is one call of the paged read's readPage seam.
@@ -424,11 +425,14 @@ func (f *eventsPageExport) export(table string, q beadsql.Query, dir, _ string, 
 }
 
 // eventsPageReaderDaemon is a daemon on a temp town, and its gt events export dir.
+// Its notifier only records, so an alert never reaches `gt escalate`: a test that
+// drives a counted full pass builds through this or backupTestDaemon, because
+// the count check alerts.
 func eventsPageReaderDaemon(t *testing.T) (*Daemon, string) {
 	t.Helper()
 	town := t.TempDir()
 	repo, _ := JsonlBackupRepo(town, nil)
-	return &Daemon{config: &Config{TownRoot: town}, logger: log.New(io.Discard, "", 0)}, filepath.Join(repo, "gt")
+	return &Daemon{config: &Config{TownRoot: town}, logger: log.New(io.Discard, "", 0), notifier: notifyfake.New()}, filepath.Join(repo, "gt")
 }
 
 // TestEventsPageReader: the production page reader exports one events page
@@ -1777,7 +1781,8 @@ func TestEventsFullExportOverBudgetCompletesInCycles(t *testing.T) {
 // TestEventsFullExportCountRead: a completed full events export logs its rows
 // beside the live count through its last row, equal or not, and a count read
 // that fails or returns no number is logged while the export still succeeds
-// (gt-yyys42).
+// (gt-yyys42). More live rows and a failed or unreadable check raise the
+// per-database alert; an equal or lower count clears it (gt-dkqkkt).
 func TestEventsFullExportCountRead(t *testing.T) {
 	t.Parallel()
 	const (
@@ -1827,6 +1832,7 @@ func TestEventsFullExportCountRead(t *testing.T) {
 			d.clock = clk
 			var logs strings.Builder
 			d.logger = log.New(&logs, "", 0)
+			rec := d.notifier.(*notifyfake.Recorder)
 			if err := os.MkdirAll(dir, 0755); err != nil {
 				t.Fatal(err)
 			}
@@ -1869,6 +1875,27 @@ func TestEventsFullExportCountRead(t *testing.T) {
 			if !tc.block && countBudget != time.Minute {
 				t.Errorf("count read budget = %s, want its own %s, not what the table budget left", countBudget, time.Minute)
 			}
+			key := alertKeyJSONLEventsShort + "hq"
+			escalations, clears := rec.Escalations(), rec.Clears()
+			switch {
+			case tc.wantErr != "":
+				if len(escalations) != 1 || escalations[0].Escalation.Fingerprint != key || !strings.Contains(escalations[0].Escalation.Reason, tc.wantErr) {
+					t.Errorf("escalations = %+v, want one %s alert carrying %q", escalations, key, tc.wantErr)
+				}
+			case tc.wantCount > len(rows):
+				if len(escalations) != 1 || escalations[0].Escalation.Fingerprint != key || len(clears) != 0 {
+					t.Fatalf("escalations = %+v, clears = %+v; want one %s alert and no clear", escalations, clears, key)
+				}
+				for _, want := range []string{fmt.Sprintf("hq: %d rows are missing from the export", tc.wantDiff), fmt.Sprintf("wrote %d rows, the live table holds %d through", len(rows), tc.wantCount), fmt.Sprintf("(%s, %s)", at, id2), "the next full pass, within 24 hours, writes them again"} {
+					if !strings.Contains(escalations[0].Escalation.Reason, want) {
+						t.Errorf("alert reason = %q, want it to contain %q", escalations[0].Escalation.Reason, want)
+					}
+				}
+			default:
+				if len(escalations) != 0 || len(clears) != 1 || !slices.Equal(clears[0].Fingerprints, []string{key}) {
+					t.Errorf("escalations = %+v, clears = %+v; want none and one clear of %s", escalations, clears, key)
+				}
+			}
 			if tc.wantErr == "" {
 				if got := strings.Count(logs.String(), "full export wrote"); got != 1 {
 					t.Errorf("logs hold %d count lines, want one: %q", got, logs.String())
@@ -1890,4 +1917,72 @@ func TestEventsFullExportCountRead(t *testing.T) {
 			}
 		})
 	}
+	t.Run("an export whose newest row cannot be read back raises the key", func(t *testing.T) {
+		t.Parallel()
+		d, dir := eventsPageReaderDaemon(t)
+		d.clock = clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC))
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		ops := osEventsExportOps()
+		ops.verifyShards = func(table string, paths []string, wantRows int, max int64) error {
+			if err := verifyShardPaths(table, paths, wantRows, max); err != nil {
+				return err
+			}
+			return os.WriteFile(paths[len(paths)-1], []byte(eventsLine(id1, "2026-10-31 10:00:00")+"\n"+`{"id":""}`+"\n"), 0644)
+		}
+		n, err := d.exportAllEventsToJsonlWith(ops, "hq", dir, "/data", 30*time.Second, (&eventsTableFake{rows: rows}).exporter(t, nil))
+		if err != nil || n != len(rows) {
+			t.Fatalf("export = %d rows, %v; want %d rows and no error", n, err, len(rows))
+		}
+		escalations, clears := d.notifier.(*notifyfake.Recorder).Escalations(), d.notifier.(*notifyfake.Recorder).Clears()
+		if len(escalations) != 1 || escalations[0].Escalation.Fingerprint != alertKeyJSONLEventsShort+"hq" || len(clears) != 0 || !strings.Contains(escalations[0].Escalation.Reason, "count check could not run") || !strings.Contains(escalations[0].Escalation.Reason, "row has no id") {
+			t.Errorf("escalations = %+v, clears = %+v; want one %s alert saying the count check could not run and row has no id, and no clear", escalations, clears, alertKeyJSONLEventsShort+"hq")
+		}
+	})
+	// runCounts exports rows once per pass on a fresh daemon; a nil count makes
+	// that pass's count read fail.
+	runCounts := func(t *testing.T, passes []*int) *notifyfake.Recorder {
+		t.Helper()
+		d, dir := eventsPageReaderDaemon(t)
+		d.clock = clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC))
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		table := &eventsTableFake{rows: rows}
+		for _, count := range passes {
+			table.count = count
+			read := table.exporter(t, nil)
+			if count == nil {
+				read = func(name string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
+					if name == "event_count" {
+						return 0, errors.New("the count read timed out")
+					}
+					return table.exporter(t, nil)(name, q, stage, dataDir, budget)
+				}
+			}
+			if n, err := d.exportAllEventsToJsonlWith(osEventsExportOps(), "hq", dir, "/data", 30*time.Second, read); err != nil || n != len(rows) {
+				t.Fatalf("export at count %v = %d rows, %v; want %d rows and no error", count, n, err, len(rows))
+			}
+		}
+		return d.notifier.(*notifyfake.Recorder)
+	}
+	t.Run("a raised key clears when the live count falls below the export", func(t *testing.T) {
+		t.Parallel()
+		rec := runCounts(t, []*int{ptr(4), ptr(1)})
+		key := alertKeyJSONLEventsShort + "hq"
+		escalations, clears := rec.Escalations(), rec.Clears()
+		if len(escalations) != 1 || escalations[0].Escalation.Fingerprint != key || len(clears) != 1 || !slices.Equal(clears[0].Fingerprints, []string{key}) {
+			t.Errorf("escalations = %+v, clears = %+v; want one escalation then one clear of %s", escalations, clears, key)
+		}
+	})
+	t.Run("a raised key stays raised when the next count read fails", func(t *testing.T) {
+		t.Parallel()
+		rec := runCounts(t, []*int{ptr(4), nil})
+		key := alertKeyJSONLEventsShort + "hq"
+		escalations, clears := rec.Escalations(), rec.Clears()
+		if len(escalations) != 2 || escalations[0].Escalation.Fingerprint != key || escalations[1].Escalation.Fingerprint != key || !strings.Contains(escalations[1].Escalation.Reason, "the count read timed out") || len(clears) != 0 {
+			t.Errorf("escalations = %+v, clears = %+v; want the %s alert raised again with the count error and no clear", escalations, clears, key)
+		}
+	})
 }
