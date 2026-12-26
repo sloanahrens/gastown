@@ -430,8 +430,44 @@ var valueShapeSplits = []func(rune) bool{
 	func(r rune) bool { return r == '`' || (isValueShapeSplit(r) && r != '=' && r != ':') },
 }
 
-// valueShapeCount counts the token-shaped words of s. A wider split counts a
-// flagged word once, and not when it contains a word an earlier split counted.
+// valueShapeEscape matches a backslash escape or a percent-encoded byte.
+var valueShapeEscape = regexp.MustCompile(`(?s)\\u[0-9a-fA-F]{4}|\\.|%[0-9a-fA-F]{2}`)
+
+// valueWord is a word of the token-shape pass and its byte offset in the input.
+type valueWord struct {
+	start int
+	text  string
+}
+
+const valueShapeTokenBytes = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-" // letters, digits, _ . -
+
+// valueShapeWords replaces escapes and percent-encoded bytes with same-length
+// spaces, cuts outside token bytes, drops leading _ . -, and returns each word with its offset in s.
+func valueShapeWords(s string) []valueWord {
+	rep := valueShapeEscape.ReplaceAllStringFunc(s, func(m string) string { return strings.Repeat(" ", len(m)) })
+	var out []valueWord
+	start := -1
+	for i := 0; i <= len(rep); i++ {
+		tok := i < len(rep) && strings.IndexByte(valueShapeTokenBytes, rep[i]) >= 0
+		if tok && start < 0 {
+			start = i
+		}
+		if !tok && start >= 0 {
+			k := start
+			for k < i && strings.IndexByte("_.-", rep[k]) >= 0 {
+				k++
+			}
+			if k < i {
+				out = append(out, valueWord{start: k, text: rep[k:i]})
+			}
+			start = -1
+		}
+	}
+	return out
+}
+
+// valueShapeCount counts the token-shaped words of s across valueShapeSplits and
+// valueShapeWords, skipping a word that equals, contains or sits inside an earlier counted word.
 func valueShapeCount(s string) int {
 	var counted []string
 	n := 0
@@ -441,6 +477,13 @@ func valueShapeCount(s string) int {
 				continue
 			}
 			counted = append(counted, word)
+			n++
+		}
+	}
+	for _, w := range valueShapeWords(s) {
+		if config.LooksLikeSecret("", w.text) && !slices.ContainsFunc(counted, func(c string) bool {
+			return strings.Contains(w.text, c) || strings.Contains(c, w.text)
+		}) {
 			n++
 		}
 	}
