@@ -14,12 +14,14 @@ differ, the code under `cmd/bdgw`, `internal/bdgateway` and `deploy/bd` is the
 source of truth. Facts below were read from origin/main at 440acced9 and from
 the live town on 2026-11-13; "not verified" marks what was not checked.
 
-The tracker program is deferred (operator, 2026-11-14): Dolt stays the store.
-The gateway image carries the bd shim: `gt-bd` runs the shim as `bd`, with the
-real bd beside it as `bd.real` (gt-dn9wwp, reversing gt-gi5lhe on the overseer's
-word for gt-p85pw.130). A town with no tracker route passes every command to
-`bd.real`. Until the program restarts, gt-p85pw holds the shim's design and
-beads; plan text below that names the shim describes that deferred state.
+The tracker program was deferred on 2026-11-14 (operator), leaving Dolt the
+store; it is now live at schema level 6 (`api.SchemaLevel`), and the `agentlab`
+rig is routed to the tracker. The gateway image carries the bd shim: `gt-bd`
+runs the shim as `bd`, with the real bd beside it as `bd.real` (gt-dn9wwp,
+reversing gt-gi5lhe on the overseer's word for gt-p85pw.130). The shim passes a
+command to `bd.real` unless the command's rig is a tracker route. gt-p85pw holds
+the shim's design and beads; plan text below that names the shim is the original
+design.
 
 ## Goal
 

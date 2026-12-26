@@ -216,7 +216,7 @@ The dashboard is a second Kubernetes Deployment (a workload that keeps pods runn
 
 ### The tracker
 
-The tracker is an issue service the town owns. It runs as its own Deployment beside the daemon and the dashboard, with its own Postgres database server. The tracker program is deferred, so no rig is routed to the tracker yet. The [dashboard and tracker guide](guides/dashboard-and-tracker.md#the-tracker) covers its secret and resources, and [restoring the tracker database from a nightly dump](tracker-restore.md) covers the backup.
+The tracker is an issue service the town owns. It runs as its own Deployment beside the daemon and the dashboard, with its own Postgres database server. The `agentlab` rig is routed to the tracker, which runs at schema level 6 (`api.SchemaLevel`). The [dashboard and tracker guide](guides/dashboard-and-tracker.md#the-tracker) covers its secret and resources, and [restoring the tracker database from a nightly dump](tracker-restore.md) covers the backup.
 
 ### people-eater
 
