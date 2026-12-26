@@ -120,16 +120,16 @@ const (
 	// The Go commands run only in a tree that ships their directories: the shell
 	// stage's own runner at tierSweepShellDir, the tier sweep at tierSweepTierDir.
 	// The shell stage runs cmd/tier-sweep where the tree ships it without the
-	// runner, and the rig's script where it ships neither (resolveIn, gt-j0wki).
+	// runner, and no command where it ships neither (resolveIn, gt-j0wki).
 	tierSweepShellDir = "internal/shelltier/cmd/shelltier"
 	tierSweepTierDir  = "cmd/tier-sweep"
 
-	// tierSweepScriptPath is the rig's own tier script. A checked-out tree that
-	// ships no Go command runs it with the tiers as arguments (resolveIn).
+	// tierSweepScriptPath is the rig's own tier script. No stage runs it since
+	// gt-mcnm0q; the next bead deletes it with the field that held it.
 	tierSweepScriptPath = "scripts/tier-sweep.sh"
 
 	// tierSweepNoCommandReason is the RED reason of a stage whose tree ships
-	// neither the Go command nor the script. Nothing ran, so nothing is green.
+	// neither the Go command nor cmd/tier-sweep. Nothing ran, so nothing is green.
 	tierSweepNoCommandReason = "no tier-sweep command in this tree"
 
 	// tierSweepRedLabel marks a bead the sweep filed for one failing unit. It
@@ -624,8 +624,8 @@ type tierSweepStage struct {
 	// goDir is the directory the stage's Go command needs in the checked-out
 	// tree. The Go command runs only where it exists (resolveIn).
 	goDir string
-	// script is true when resolveIn found the Go command missing and the tree
-	// ships scripts/tier-sweep.sh: the stage runs that script with its tiers.
+	// script is never set: resolveIn picks no rig script (gt-mcnm0q). The next
+	// bead deletes it.
 	script bool
 	// slot is true when the stage starts containers and so must run under the
 	// town's container-gate slot.
@@ -660,16 +660,13 @@ func (s tierSweepStage) command() string {
 // own Go command runs where its directory is: the shell stage's runner at
 // tierSweepShellDir, the tier sweep at tierSweepTierDir. A tree without it runs
 // cmd/tier-sweep where it ships that, its runner cleared so the host command is
-// "go run ./cmd/tier-sweep" with the stage's own tiers; failing that, it runs
-// the rig's script with the same tiers. A tree with none of the three has no
-// command (runnable is false), and the stage is RED, never skipped or GREEN. A
-// check that errors returns that error, so a tree that cannot be read is not
-// taken for one without the command. The returned stage is what the cycle runs
-// and reads: a stage that falls back to cmd/tier-sweep or the script has its
-// runner field cleared, so its host command is the tier sweep or the script and
-// its output is read as that command's. The script flag does not keep the stage
-// on the host: a slot stage still leaves it for the configured sweep runner,
-// which runs the same script in the container (gt-rhwx1).
+// "go run ./cmd/tier-sweep" with the stage's own tiers. A tree with neither has
+// no command (runnable is false), and the stage is RED, never skipped or GREEN.
+// A rig's scripts/tier-sweep.sh is never picked (gt-mcnm0q). A check that errors
+// returns that error, so a tree that cannot be read is not taken for one without
+// the command. The returned stage is what the cycle runs and reads: a stage that
+// falls back to cmd/tier-sweep has its runner field cleared, so its host command
+// is the tier sweep and its output is read as that command's.
 func (s tierSweepStage) resolveIn(has func(rel string) (bool, error)) (st tierSweepStage, runnable bool, err error) {
 	goOK, err := has(s.goDir)
 	if err != nil {
@@ -684,14 +681,6 @@ func (s tierSweepStage) resolveIn(has func(rel string) (bool, error)) (st tierSw
 	}
 	if tierOK {
 		s.runner = ""
-		return s, true, nil
-	}
-	scriptOK, err := has(tierSweepScriptPath)
-	if err != nil {
-		return s, false, err
-	}
-	if scriptOK {
-		s.runner, s.script = "", true
 		return s, true, nil
 	}
 	return s, false, nil
@@ -1822,8 +1811,8 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 		stageStart := d.clk().Now()
 		d.setTierSweepStep(planned.step)
 		// The command is picked from the tree this cycle checked out, before the
-		// stage runs (gt-j0wki). A tree with neither the Go command nor the
-		// script runs nothing, and a tree that cannot be read runs nothing
+		// stage runs (gt-j0wki). A tree with neither the Go command nor
+		// cmd/tier-sweep runs nothing, and a tree that cannot be read runs nothing
 		// either: the stage is RED with the reason, never skipped.
 		st, runnable, treeErr := planned.resolveIn(func(rel string) (bool, error) { return treeHas(dir, rel) })
 		// freshAfter travels with the stage copy this cycle runs, so the runner
