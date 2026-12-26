@@ -224,10 +224,11 @@ func RealEnv(ctx context.Context, opts RealEnvOptions) (RealTown, error) {
 	if err != nil {
 		return real, fmt.Errorf("real env: overrun: %w", err)
 	}
-	omCommits, err := realOMHistory(ctx, opts.Run, town)
+	omCommits, omUnreadable, err := realOMHistory(ctx, opts.Run, town)
 	if err != nil {
 		return real, fmt.Errorf("real env: %w", err)
 	}
+	unreadable = append(unreadable, omUnreadable...)
 	diffDocs, err := readCache[map[string]diffStatDoc](files, filepath.Join(cacheDir, diffstatsCacheName))
 	if err != nil {
 		return real, fmt.Errorf("real env: diff cache: %w", err)
@@ -411,22 +412,31 @@ func rigRepo(town, rig string) string {
 }
 
 // realOMHistory is each rig's .om.json history, oldest first. A rig whose log
-// cannot be read stops the wiring, so a rig with no history never passes for one
-// whose threshold never moved.
-func realOMHistory(ctx context.Context, r RunnerDir, town string) (map[string][]OMCommit, error) {
+// cannot be read is left out of the history and named in unreadable as
+// om:<rig>, while the other rigs are still read: a registered rig may have no
+// origin/main, and a rig with no history never passes for one whose threshold
+// never moved. When the log fails for every rig in Rigs, it returns an error
+// naming the om history. A malformed history line is still an error.
+func realOMHistory(ctx context.Context, r RunnerDir, town string) (map[string][]OMCommit, []string, error) {
 	out := make(map[string][]OMCommit, len(Rigs))
+	var unreadable []string
+	var firstErr error
 	for _, rig := range Rigs {
 		gitDir := rigRepo(town, rig)
 		log, err := run(ctx, r, "", []string{"git", "--git-dir", gitDir, "log", "--reverse",
 			"--format=%cI %H", "origin/main", "--", ".om.json"}, gitTimeout)
 		if err != nil {
-			return nil, fmt.Errorf("%s: om history: %w", rig, err)
+			if firstErr == nil {
+				firstErr = err
+			}
+			unreadable = append(unreadable, "om:"+rig)
+			continue
 		}
 		commits := make([]OMCommit, 0)
 		for _, line := range pySplitLines(string(log)) {
 			fields := strings.Fields(line)
 			if len(fields) != 2 {
-				return nil, fmt.Errorf("%s: om history line %q is not a time and a commit", rig, line)
+				return nil, nil, fmt.Errorf("%s: om history line %q is not a time and a commit", rig, line)
 			}
 			text, err := run(ctx, r, "", []string{"git", "--git-dir", gitDir, "show", fields[1] + ":.om.json"}, gitTimeout)
 			if err != nil {
@@ -438,7 +448,10 @@ func realOMHistory(ctx context.Context, r RunnerDir, town string) (map[string][]
 		}
 		out[rig] = commits
 	}
-	return out, nil
+	if len(Rigs) > 0 && len(unreadable) == len(Rigs) {
+		return nil, nil, fmt.Errorf("om history: no rig could be read: %w", firstErr)
+	}
+	return out, unreadable, nil
 }
 
 // realUsageFiles is real_env's usage map: each bead's *.work.json, named by the
