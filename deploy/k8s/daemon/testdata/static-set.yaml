@@ -720,6 +720,32 @@ subjects:
     name: gt-deployers
     apiGroup: rbac.authorization.k8s.io
 ---
+# (gt-9xv3pu): RBAC cannot name one Deployment's pods, so this asks that gt-bird-read exec or attach only the daemon container of a pod named daemon-<hash>-<5 chars> in namespace gt; bd-gateway, trackerd and dashboard pods fail that name shape.
+# Gap, accepted: a pod someone else creates in gt with such a name and a daemon container is admitted; gt-bird-read cannot create pods. Not verified: that this apiserver evaluates this policy on CONNECT pods/exec.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: {name: gt-bird-read-exec}
+spec:
+  failurePolicy: Fail
+  matchConditions:
+    - {name: bird-read-user, expression: request.userInfo.username == 'gt-bird-read'}
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["pods/exec", "pods/attach"]
+        operations: ["CONNECT"]
+  validations:
+    - expression: request.namespace == 'gt' && has(object.container) && object.container == 'daemon' && request.name.matches('^daemon-[bcdfghjklmnpqrstvwxz2456789]+-[bcdfghjklmnpqrstvwxz2456789]{5}$')
+      message: gt-bird-read may exec or attach only the daemon container of a pod in namespace gt named daemon-<hash>-<5 chars>
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: {name: gt-bird-read-exec}
+spec:
+  policyName: gt-bird-read-exec
+  validationActions: [Deny]
+---
 # (gt-xxuww4): RBAC cannot name one Deployment's pods, so this asks that gt-deployer-hook (the one-day hook-install
 # certificate) exec or attach only the forgejo container of a pod named forgejo-<hash>-<5 chars> in namespace forgejo;
 # a forgejo-runner pod fails that name shape.

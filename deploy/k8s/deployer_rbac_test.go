@@ -1660,20 +1660,29 @@ func TestDeployerPolicyBindsEveryRole(t *testing.T) {
 	}
 }
 
-// deployerHookDocs returns the policy and binding of gt-deployer-hook-exec in deployer-rbac.yaml (gt-xxuww4).
-func deployerHookDocs(t *testing.T) (policy, binding map[string]any) {
-	docs := map[string]map[string]any{}
+// deployerPolicyDocs returns the named ValidatingAdmissionPolicy and its binding in deployer-rbac.yaml.
+func deployerPolicyDocs(t *testing.T, name string) (policy, binding map[string]any) {
 	for _, d := range decodeDocs(t, deployerRBACManifest) {
-		kind, _ := d["kind"].(string)
-		docs[kind] = d
+		if at(t, d, "metadata", "name") != name {
+			continue
+		}
+		switch d["kind"] {
+		case "ValidatingAdmissionPolicy":
+			policy = d
+		case "ValidatingAdmissionPolicyBinding":
+			binding = d
+		}
 	}
-	return docs["ValidatingAdmissionPolicy"], docs["ValidatingAdmissionPolicyBinding"]
+	if policy == nil || binding == nil {
+		t.Fatalf("%s has no ValidatingAdmissionPolicy and ValidatingAdmissionPolicyBinding named %q", deployerRBACManifest, name)
+	}
+	return policy, binding
 }
 
 // TestDeployerHookExecPolicyAndBinding pins failurePolicy and compares the rest of the policy and binding exactly (gt-xxuww4).
 func TestDeployerHookExecPolicyAndBinding(t *testing.T) {
 	t.Parallel()
-	policy, binding := deployerHookDocs(t)
+	policy, binding := deployerPolicyDocs(t, "gt-deployer-hook-exec")
 	rules, _ := at(t, policy, "spec", "matchConstraints", "resourceRules").([]any)
 	conds, _ := at(t, policy, "spec", "matchConditions").([]any)
 	vals, _ := at(t, policy, "spec", "validations").([]any)
@@ -1698,7 +1707,7 @@ func TestDeployerHookExecPolicyAndBinding(t *testing.T) {
 // TestDeployerHookExecPatternNames takes the pattern out of the YAML validation and holds it to the names it admits and refuses (gt-xxuww4).
 func TestDeployerHookExecPatternNames(t *testing.T) {
 	t.Parallel()
-	policy, _ := deployerHookDocs(t)
+	policy, _ := deployerPolicyDocs(t, "gt-deployer-hook-exec")
 	vals, _ := at(t, policy, "spec", "validations").([]any)
 	var expr string
 	if len(vals) == 1 {
@@ -1722,5 +1731,104 @@ func TestDeployerHookExecPatternNames(t *testing.T) {
 		if got := pattern.MatchString(pod); got != admit {
 			t.Errorf("%s matches %s = %v, want %v", pod, m[1], got, admit)
 		}
+	}
+}
+
+func deployerPolicyLiteral(t *testing.T, expr, pat string) string {
+	m := regexp.MustCompile(pat).FindStringSubmatch(expr)
+	if m == nil {
+		t.Fatalf("the validation expression %q matches no %s", expr, pat)
+	}
+	return m[1]
+}
+
+// TestDeployerBirdReadExecPolicyAndBinding pins the gt-bird-read-exec policy and binding as written.
+func TestDeployerBirdReadExecPolicyAndBinding(t *testing.T) {
+	t.Parallel()
+	policy, binding := deployerPolicyDocs(t, "gt-bird-read-exec")
+	rules, _ := at(t, policy, "spec", "matchConstraints", "resourceRules").([]any)
+	conds, _ := at(t, policy, "spec", "matchConditions").([]any)
+	vals, _ := at(t, policy, "spec", "validations").([]any)
+	if len(rules) != 1 || len(conds) != 1 || len(vals) != 1 {
+		t.Fatalf("the policy holds %d rules, %d conditions and %d validations, want one each", len(rules), len(conds), len(vals))
+	}
+	rule, _ := rules[0].(map[string]any)
+	cond, _ := conds[0].(map[string]any)
+	val, _ := vals[0].(map[string]any)
+	if at(t, policy, "spec", "failurePolicy") != "Fail" || !sameStrings(rule["apiGroups"], "") || !sameStrings(rule["apiVersions"], "v1") ||
+		!sameStrings(rule["resources"], "pods/exec", "pods/attach") || !sameStrings(rule["operations"], "CONNECT") ||
+		cond["name"] != "bird-read-user" || cond["expression"] != "request.userInfo.username == 'gt-bird-read'" ||
+		val["expression"] != "request.namespace == 'gt' && has(object.container) && object.container == 'daemon' && request.name.matches('^daemon-[bcdfghjklmnpqrstvwxz2456789]+-[bcdfghjklmnpqrstvwxz2456789]{5}$')" ||
+		val["message"] != "gt-bird-read may exec or attach only the daemon container of a pod in namespace gt named daemon-<hash>-<5 chars>" ||
+		at(t, binding, "spec", "policyName") != "gt-bird-read-exec" || !sameStrings(at(t, binding, "spec", "validationActions"), "Deny") {
+		t.Errorf("policy = %v, binding = %v, want the gt-bird-read-exec policy and binding as written", policy["spec"], binding["spec"])
+	}
+}
+
+// TestDeployerBirdReadExecExpression takes the three validation literals out of the expression and drives the rows against them.
+func TestDeployerBirdReadExecExpression(t *testing.T) {
+	t.Parallel()
+	policy, _ := deployerPolicyDocs(t, "gt-bird-read-exec")
+	vals, _ := at(t, policy, "spec", "validations").([]any)
+	if len(vals) != 1 {
+		t.Fatalf("the policy holds %d validations, want one", len(vals))
+	}
+	val, _ := vals[0].(map[string]any)
+	expr, _ := val["expression"].(string)
+	ns := deployerPolicyLiteral(t, expr, `request\.namespace == '([^']*)'`)
+	container := deployerPolicyLiteral(t, expr, `object\.container == '([^']*)'`)
+	pattern := deployerPolicyLiteral(t, expr, `request\.name\.matches\('([^']*)'\)`)
+	if want := "request.namespace == '" + ns + "' && has(object.container) && object.container == '" + container + "' && request.name.matches('" + pattern + "')"; expr != want {
+		t.Fatalf("the validation expression is %q, want the three clauses joined by &&: %q", expr, want)
+	}
+	re := regexp.MustCompile(pattern)
+	for _, tc := range []struct {
+		name, namespace, container, pod string
+		hasContainer, admit             bool
+	}{
+		{"daemon pod and daemon container", "gt", "daemon", "daemon-567f796b96-x7k2p", true, true},
+		{"bd-gateway pod", "gt", "daemon", "bd-gateway-d7f68694c-w797w", true, false},
+		{"trackerd pod", "gt", "daemon", "trackerd-567f796b96-x7k2p", true, false},
+		{"daemon pod and another container", "gt", "sidecar", "daemon-567f796b96-x7k2p", true, false},
+		{"daemon pod and no container", "gt", "", "daemon-567f796b96-x7k2p", false, false},
+		{"daemon pod in forgejo", "forgejo", "daemon", "daemon-567f796b96-x7k2p", true, false},
+		{"daemon-admin-shell pod", "gt", "daemon", "daemon-admin-shell", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := tc.namespace == ns && tc.hasContainer && tc.container == container && re.MatchString(tc.pod); got != tc.admit {
+				t.Errorf("namespace %q container %q (present %v) pod %q = %v, want %v", tc.namespace, tc.container, tc.hasContainer, tc.pod, got, tc.admit)
+			}
+		})
+	}
+}
+
+func TestDeployerBirdReadExecRules(t *testing.T) {
+	t.Parallel()
+	policy, _ := deployerPolicyDocs(t, "gt-bird-read-exec")
+	rules, _ := at(t, policy, "spec", "matchConstraints", "resourceRules").([]any)
+	for _, tc := range []struct {
+		resource, verb string
+		matched        bool
+	}{
+		{"pods/exec", "CONNECT", true},
+		{"pods/attach", "CONNECT", true},
+		{"pods", "get", false},
+		{"pods/log", "get", false},
+		{"deployments", "get", false},
+	} {
+		t.Run(tc.resource+" "+tc.verb, func(t *testing.T) {
+			t.Parallel()
+			got := slices.ContainsFunc(rules, func(r any) bool {
+				m, _ := r.(map[string]any)
+				res, _ := m["resources"].([]any)
+				ops, _ := m["operations"].([]any)
+				return slices.ContainsFunc(res, func(v any) bool { return v == tc.resource }) &&
+					slices.ContainsFunc(ops, func(v any) bool { return v == tc.verb })
+			})
+			if got != tc.matched {
+				t.Errorf("%s %s matched = %v, want %v", tc.resource, tc.verb, got, tc.matched)
+			}
+		})
 	}
 }
