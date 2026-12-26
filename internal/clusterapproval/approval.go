@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"time"
 )
 
@@ -46,10 +47,22 @@ var recordKeys = map[string]bool{
 // them (operator decision 2026-11-18).
 var planPhases = []string{"policy", "workloads"}
 
+// planFileChanges names the change classes a plan file may carry.
+var planFileChanges = []string{"none", "annotation-only", "spec"}
+
+// PlanFile is one file of a plan: the phase it applies in, its name in the
+// plan directory and the change class the plan recorded for it.
+type PlanFile struct {
+	Phase  string `json:"phase"`
+	Name   string `json:"name"`
+	Change string `json:"change"`
+}
+
 // Plan is one rendered and hashed apply: the cluster it targets, the SHA-256
 // of its rendered files in apply order, its phases in apply order and the live
 // resourceVersion of each object, keyed by <kind>/<namespace>/<name>.
 // DaemonHold is the operator's optional landing-hold statement.
+// Files lists each plan file in apply order.
 type Plan struct {
 	Cluster  string
 	SHA256   string
@@ -57,6 +70,7 @@ type Plan struct {
 	Versions map[string]string
 
 	DaemonHold string
+	Files      []PlanFile
 }
 
 // ValidCluster reports whether name is one of the two clusters a plan names.
@@ -242,6 +256,7 @@ type proposalJSON struct {
 	Phases     []string          `json:"phases"`
 	Versions   map[string]string `json:"versions"`
 	DaemonHold string            `json:"daemon_hold,omitempty"`
+	Files      []PlanFile        `json:"files,omitempty"`
 }
 
 // NewProposal returns p's canonical proposal JSON and its id, the first 12 hex
@@ -255,13 +270,14 @@ func NewProposal(p Plan) ([]byte, string, error) {
 	if versions == nil {
 		versions = map[string]string{}
 	}
-	body, _ := json.Marshal(proposalJSON{ //nolint:errcheck // proposalJSON holds only strings, a string slice and a string map, so its JSON cannot fail to encode
+	body, _ := json.Marshal(proposalJSON{ //nolint:errcheck // proposalJSON holds only strings, string slices, a string map and plan files of strings, so its JSON cannot fail to encode
 		Act:        ActApplyPlan,
 		Cluster:    p.Cluster,
 		PlanSHA256: p.SHA256,
 		Phases:     p.Phases,
 		Versions:   versions,
 		DaemonHold: p.DaemonHold,
+		Files:      p.Files,
 	})
 	sum := sha256.Sum256(body)
 	return body, hex.EncodeToString(sum[:])[:proposalIDChars], nil
@@ -295,6 +311,25 @@ func validatePlan(p Plan) error {
 			return fmt.Errorf("clusterapproval: the plan's phases %q are not drawn once each from %q in that order", p.Phases, planPhases)
 		}
 		next++
+	}
+	for i, file := range p.Files {
+		if !slices.Contains(p.Phases, file.Phase) {
+			return fmt.Errorf("clusterapproval: the plan's file %d has phase %q, not one of the plan's phases %q", i, file.Phase, p.Phases)
+		}
+		if !slices.Contains(planFileChanges, file.Change) {
+			return fmt.Errorf("clusterapproval: the plan's file %d has change %q, not \"none\", \"annotation-only\" or \"spec\"", i, file.Change)
+		}
+		if file.Name == "" {
+			return fmt.Errorf("clusterapproval: the plan's file %d has no name", i)
+		}
+		if len(file.Name) > 200 {
+			return fmt.Errorf("clusterapproval: the plan's file %d name is %d bytes, over the 200-byte limit", i, len(file.Name))
+		}
+		for j := 0; j < len(file.Name); j++ {
+			if file.Name[j] < 0x20 || file.Name[j] > 0x7e {
+				return fmt.Errorf("clusterapproval: the plan's file %d name has a byte outside 0x20-0x7e at byte %d", i, j)
+			}
+		}
 	}
 	return nil
 }

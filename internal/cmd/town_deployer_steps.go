@@ -548,10 +548,11 @@ func (s *realSteps) planDir(name string) (string, error) {
 }
 
 // readPlanApproval reads the plan the plan code wrote in dir as the approval
-// record names it: the full id as its SHA-256, its phases in apply order, and
-// each held Deployment's resourceVersion keyed as readApplyDeployment builds it.
-// An object the cluster does not hold carries no version, so it is not in the
-// map: Verify checks the objects the plan names and no others. It returns the
+// record names it: the full id as its SHA-256, its phases in apply order, each
+// file's name, change and phase word in the order plan.json lists it, and each
+// held Deployment's resourceVersion keyed as readApplyDeployment builds it. An
+// object the cluster does not hold carries no version, so it is not in the map:
+// Verify checks the objects the plan names and no others. It returns the
 // record's daemon_hold statement beside the plan, empty unless the daemon pod
 // template changes under a hold.
 func readPlanApproval(dir string, f planFlags) (clusterapproval.Plan, string, error) {
@@ -565,11 +566,13 @@ func readPlanApproval(dir string, f planFlags) (clusterapproval.Plan, string, er
 	for _, d := range held {
 		plan.Versions[d.key] = d.version
 	}
+	phaseNames := map[string]string{planPhaseStatic: "policy", planPhaseWorkloads: "workloads"}
 	for _, file := range record.Files {
-		phase := map[string]string{planPhaseStatic: "policy", planPhaseWorkloads: "workloads"}[file.Phase]
+		phase := phaseNames[file.Phase]
 		if !slices.Contains(plan.Phases, phase) {
 			plan.Phases = append(plan.Phases, phase)
 		}
+		plan.Files = append(plan.Files, clusterapproval.PlanFile{Phase: phase, Name: file.Name, Change: file.Change})
 	}
 	return plan, record.DaemonHold, nil
 }

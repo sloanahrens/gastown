@@ -320,7 +320,7 @@ func TestTownDeployerStepsDaemonHoldAcrossPlans(t *testing.T) {
 }
 
 // TestTownDeployerStepsProposalCarriesDaemonHold: a plan under a hold makes the
-// proposal without it plus the daemon_hold key, under another id (gt-6afvx5).
+// proposal with the daemon_hold key before its files, under another id (gt-6afvx5).
 func TestTownDeployerStepsProposalCarriesDaemonHold(t *testing.T) {
 	t.Parallel()
 	const hold = "held by the overseer"
@@ -333,7 +333,7 @@ func TestTownDeployerStepsProposalCarriesDaemonHold(t *testing.T) {
 			if recordHold != "" {
 				record += `,"daemon_hold":"` + recordHold + `"`
 			}
-			record += `,"files":[{"name":"01-priorityclass-x.yaml","phase":"P","sha256":"aa","dry_run":"ok"}]}`
+			record += `,"files":[{"name":"01-priorityclass-x.yaml","phase":"P","sha256":"aa","dry_run":"ok","change":"none"}]}`
 			return os.WriteFile(filepath.Join(dir, planFileName), []byte(record), 0o644)
 		}
 		plan, err := s.Plan(context.Background(), "2026-12-18-plan")
@@ -348,11 +348,42 @@ func TestTownDeployerStepsProposalCarriesDaemonHold(t *testing.T) {
 	}
 	without, withoutID := proposalUnder(t, "")
 	with, withID := proposalUnder(t, hold)
-	if want := strings.TrimSuffix(string(without), "}") + `,"daemon_hold":"` + hold + `"}`; string(with) != want {
+	const files = `"files":[{"phase":"policy","name":"01-priorityclass-x.yaml","change":"none"}]}`
+	if want := strings.TrimSuffix(string(without), files) + `,"daemon_hold":"` + hold + `",` + files; string(with) != want {
 		t.Errorf("the proposal under a hold = %s, want %s", with, want)
 	}
 	if withID == withoutID {
 		t.Errorf("the proposal under a hold has the id %s, the same as without a hold", withID)
+	}
+}
+
+// TestReadPlanApprovalFiles: the plan read from disk carries each plan.json file
+// in order, with its name, change and phase word (gt-ae1jx1).
+func TestReadPlanApprovalFiles(t *testing.T) {
+	t.Parallel()
+	state := t.TempDir()
+	dir := filepath.Join(state, "plan")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeReadFile(t, filepath.Join(dir, planFileName), readPlanJSON(
+		planRecordFile{Name: "namespace-gt.yaml", Phase: planPhaseStatic, Change: string(planChangeNone)},
+		planRecordFile{Name: "daemon-deployment.yaml", Phase: planPhaseWorkloads, Change: string(planChangeSpec)},
+	))
+	flags := planFlags{policyKubeconfig: "/keys/policy.kubeconfig", applyKubeconfig: "/keys/apply.kubeconfig"}
+	plan, err := (&realSteps{state: state, kubeconfigs: flags}).ReadPlan(context.Background(), "plan")
+	if err != nil {
+		t.Fatalf("ReadPlan = %v", err)
+	}
+	want := []clusterapproval.PlanFile{
+		{Phase: "policy", Name: "namespace-gt.yaml", Change: "none"},
+		{Phase: "workloads", Name: "daemon-deployment.yaml", Change: "spec"},
+	}
+	if !slices.Equal(plan.Files, want) {
+		t.Errorf("plan.Files = %+v, want %+v", plan.Files, want)
+	}
+	if !slices.Equal(plan.Phases, []string{"policy", "workloads"}) {
+		t.Errorf("plan.Phases = %v, want [policy workloads]", plan.Phases)
 	}
 }
 
