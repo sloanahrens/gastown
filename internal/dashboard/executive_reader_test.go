@@ -31,6 +31,8 @@ func TestExecutiveReader(t *testing.T) {
 		{"a deadline error reads as timed out", failing(context.DeadlineExceeded), UnknownExecutive("reading failed: timed out")},
 		{"a wrapped deadline error reads as timed out", failing(fmt.Errorf("poll: %w", context.DeadlineExceeded)), UnknownExecutive("reading failed: timed out")},
 		{"a canceled error reads as canceled", failing(context.Canceled), UnknownExecutive("reading failed: canceled")},
+		{"the no weekly report sentinel gives the no report note", failing(ErrNoWeeklyReport), UnknownExecutive("no weekly report recorded yet")},
+		{"a wrapped no weekly report sentinel gives the no report note", failing(fmt.Errorf("read week: %w", ErrNoWeeklyReport)), UnknownExecutive("no weekly report recorded yet")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

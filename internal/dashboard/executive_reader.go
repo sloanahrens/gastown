@@ -7,6 +7,9 @@ import (
 	"github.com/steveyegge/gastown/internal/peopleeater"
 )
 
+// ErrNoWeeklyReport is returned when no weekly report has been recorded yet.
+var ErrNoWeeklyReport = errors.New("no weekly report recorded yet")
+
 // ExecutiveReader reads the recorded weekly people-eater report for the executive view.
 type ExecutiveReader struct {
 	fetch func(ctx context.Context) (peopleeater.WeeklyRecord, error)
@@ -29,6 +32,8 @@ func (r *ExecutiveReader) Read(ctx context.Context) *Executive {
 		return UnknownExecutive("reading failed: timed out")
 	case errors.Is(err, context.Canceled):
 		return UnknownExecutive("reading failed: canceled")
+	case errors.Is(err, ErrNoWeeklyReport):
+		return UnknownExecutive("no weekly report recorded yet")
 	case err != nil:
 		return UnknownExecutive("reading failed: " + err.Error())
 	}
