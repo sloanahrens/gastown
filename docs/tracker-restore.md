@@ -13,25 +13,31 @@ it with the line above, and pass the same string to the render as
 same string: the dump pod mounts the directory the flag names, and the control
 VM sees it only at the path the check uses.
 
-The nightly `trackerbackup` run writes one `pg_dump` of the tracker database
-into the `tracker-backup` claim in the control cluster (gt-p85pw.48). This page
-copies one of those files out and restores it.
+The Mac job's dumps in `~/gt-backups/tracker` are the ones to restore from.
+The nightly `trackerbackup` run that writes one `pg_dump` of the tracker
+database into the `tracker-backup` claim in the control cluster (gt-p85pw.48)
+is the second source.
 
 Before the night you need it, run step 2 once: a dump nobody has restored is a
 hope, not a backup.
 
 ## What is on disk
 
-By default, the nightly dump is written in the control cluster, not on the Mac.
+The Mac launchd job `com.gastown.mac-watch-dump-tracker` runs `gt-mac-watch
+dump-tracker` at 02:45 and writes `~/gt-backups/tracker/<UTC date>.dump` from a
+`pg_dump` of the container `tracker-tracker-db-1`. It publishes a dump only
+when the archive listing holds the tracker's tables, and keeps only the newest
+dated dumps. The hourly job `com.gastown.mac-watch-spool-tracker` packs the
+newest dump for the off-site copy. Restore from these dumps first.
+
 The `tracker-backup` CronJob in namespace `gt` runs `trackerbackup` nightly, and
 the job's pod mounts the `tracker-backup` claim at `/backups`. The job keeps the
 newest seven dumps. With a host directory, the render takes the flag
 `--tracker-backup-host-path "$HOME/gt-backups/tracker"`, and the dump pod
 mounts that host directory at `/backups` instead of the claim, so the dumps are
 written straight into that host directory and no reader Pod is needed; steps 1
-and 2 read them there. Without the flag, the nightly run writes nothing to
-`"$HOME/gt-backups/tracker"`; the copy-out below places the dump you pick there,
-where steps 1 and 2 read it.
+and 2 read them there. Without the flag, the copy-out below places a CronJob
+dump in `"$HOME/gt-backups/tracker"`; the Mac job writes its own there nightly.
 
 ```
 /backups/ (the tracker-backup claim)
