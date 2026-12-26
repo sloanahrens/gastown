@@ -1099,7 +1099,7 @@ func TestOverseerReportStaleCrewOptionReachesTheSeam(t *testing.T) {
 	}
 }
 
-// A run publishes the daily.json and daily.html the dashboard's Birds card
+// A run publishes the daily.json and daily.html the dashboard's Reports panel
 // reads, and the reader shows the overseer's row as fresh with the digest's
 // open questions in it (gt-ag7u0c).
 func TestOverseerReportWritesTheDailyFilesTheDashboardReads(t *testing.T) {
@@ -1766,8 +1766,8 @@ func TestOverseerReportCoveredSlotRefusesASymlinkedDailyFile(t *testing.T) {
 }
 
 // A covered slot whose sidecar is current but whose page is gone rebuilds the
-// page: the row links to it, so a sidecar alone leaves the Birds card with a
-// dead page.
+// page: the row links to it, so a sidecar alone leaves the Reports panel
+// with a dead page.
 func TestOverseerReportCoveredSlotRebuildsAMissingPage(t *testing.T) {
 	t.Parallel()
 	w := newOverseerWorld(t, "2026-10-14T20:17:33Z")
