@@ -709,17 +709,19 @@ func TestBackupEventIDsPinsItsTextAndRefusals(t *testing.T) {
 const cutSelectList = "id, issue_id, event_type, actor, created_at, comment, LEFT(old_value, 8193) AS old_value, IF(LENGTH(old_value) > 8192, LENGTH(old_value), NULL) AS old_value_bytes, LEFT(new_value, 8193) AS new_value, IF(LENGTH(new_value) > 8192, LENGTH(new_value), NULL) AS new_value_bytes"
 
 // TestBackupEventsPageKeysetText: a page after a row takes the rows that sort
-// after its (created_at, id), in the append's order and bounded at limit; the
-// first page has no bound at all (gt-974eod); BackupEventsLast reads one row,
+// after its (created_at, id), bounded at limit; the first page has no bound at
+// all (gt-974eod); the cut and sizes export pages order by created_at alone
+// and the history page by created_at, id; BackupEventsLast reads one row,
 // newest first, without the value columns (gt-a3u70d); the cut pages select
 // the cut list.
 func TestBackupEventsPageKeysetText(t *testing.T) {
 	t.Parallel()
 	const ts = "2026-11-24 21:37:45"
 	const id = "0f8fad5b-d9cb-469f-a165-70867728950e"
-	const afterRow = "SELECT * FROM `gt`.events WHERE (created_at > '" + ts + "' OR (created_at = '" + ts + "' AND id > '" + id + "')) ORDER BY created_at, id LIMIT 500"
-	const sizesAfterRow = "SELECT id, created_at, COALESCE(LENGTH(old_value),0) + COALESCE(LENGTH(new_value),0) + COALESCE(LENGTH(comment),0) AS value_bytes FROM `gt`.events WHERE (created_at > '" + ts + "' OR (created_at = '" + ts + "' AND id > '" + id + "')) ORDER BY created_at, id LIMIT 500"
-	const cutAfterRow = "SELECT " + cutSelectList + " FROM `gt`.events WHERE (created_at > '" + ts + "' OR (created_at = '" + ts + "' AND id > '" + id + "')) ORDER BY created_at, id LIMIT 500"
+	const keyset = "created_at >= '" + ts + "' AND (created_at > '" + ts + "' OR (created_at = '" + ts + "' AND id > '" + id + "'))"
+	const afterRow = "SELECT * FROM `gt`.events WHERE " + keyset + " ORDER BY created_at, id LIMIT 500"
+	const sizesAfterRow = "SELECT id, created_at, COALESCE(LENGTH(old_value),0) + COALESCE(LENGTH(new_value),0) + COALESCE(LENGTH(comment),0) AS value_bytes FROM `gt`.events WHERE " + keyset + " ORDER BY created_at LIMIT 500"
+	const cutAfterRow = "SELECT " + cutSelectList + " FROM `gt`.events WHERE " + keyset + " ORDER BY created_at LIMIT 500"
 	for _, tc := range []struct {
 		name, after, afterID string
 		limit                int
@@ -728,9 +730,9 @@ func TestBackupEventsPageKeysetText(t *testing.T) {
 	}{
 		{name: "first page", limit: 500, want: "SELECT * FROM `gt`.events ORDER BY created_at, id LIMIT 500"},
 		{name: "after a row", after: ts, afterID: id, limit: 500, want: afterRow},
-		{name: "sizes first page", limit: 500, sizes: true, want: "SELECT id, created_at, COALESCE(LENGTH(old_value),0) + COALESCE(LENGTH(new_value),0) + COALESCE(LENGTH(comment),0) AS value_bytes FROM `gt`.events ORDER BY created_at, id LIMIT 500"},
+		{name: "sizes first page", limit: 500, sizes: true, want: "SELECT id, created_at, COALESCE(LENGTH(old_value),0) + COALESCE(LENGTH(new_value),0) + COALESCE(LENGTH(comment),0) AS value_bytes FROM `gt`.events ORDER BY created_at LIMIT 500"},
 		{name: "sizes after a row", after: ts, afterID: id, limit: 500, sizes: true, want: sizesAfterRow},
-		{name: "cut first page", limit: 500, cut: true, want: "SELECT " + cutSelectList + " FROM `gt`.events ORDER BY created_at, id LIMIT 500"},
+		{name: "cut first page", limit: 500, cut: true, want: "SELECT " + cutSelectList + " FROM `gt`.events ORDER BY created_at LIMIT 500"},
 		{name: "cut after a row", after: ts, afterID: id, limit: 500, cut: true, want: cutAfterRow},
 		{name: "last row", last: true, want: "SELECT id, created_at FROM `gt`.events ORDER BY created_at DESC, id DESC LIMIT 1"},
 	} {

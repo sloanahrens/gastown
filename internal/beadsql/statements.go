@@ -794,14 +794,15 @@ var eventsID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}
 // timestamp, or an id that is not a UUID, is refused for the reason
 // BackupEvents refuses its bound.
 func BackupEventsPage(database, afterCreatedAt, afterID string, limit int) Query {
-	return eventsPage(database, "*", afterCreatedAt, afterID, limit)
+	return eventsPage(database, "*", "created_at, id", afterCreatedAt, afterID, limit)
 }
 
-// BackupEventsPageCut reads one page of database's events table as
-// BackupEventsPage does, with old_value and new_value cut at 8192 bytes and
-// their stored lengths in old_value_bytes and new_value_bytes when cut.
+// BackupEventsPageCut reads one page of database's events table with
+// BackupEventsPage's bounds and refusals, ordered by created_at alone, with
+// old_value and new_value cut at 8192 bytes and their stored lengths in
+// old_value_bytes and new_value_bytes when cut.
 func BackupEventsPageCut(database, afterCreatedAt, afterID string, limit int) Query {
-	return eventsPage(database, eventsCutSelect, afterCreatedAt, afterID, limit)
+	return eventsPage(database, eventsCutSelect, "created_at", afterCreatedAt, afterID, limit)
 }
 
 // eventsValueBytes is the stored length of the three text columns a page's
@@ -809,16 +810,23 @@ func BackupEventsPageCut(database, afterCreatedAt, afterID string, limit int) Qu
 const eventsValueBytes = "COALESCE(LENGTH(old_value),0) + COALESCE(LENGTH(new_value),0) + COALESCE(LENGTH(comment),0) AS value_bytes"
 
 // BackupEventsPageSizes reads the page BackupEventsPage reads, with the same
-// bounds, refusals and order, but only id, created_at and value_bytes per row,
-// so a caller can bound a page by bytes without the values leaving the server.
+// bounds and refusals, ordered by created_at alone, but only id, created_at
+// and value_bytes per row, so a caller can bound a page by bytes without the
+// values leaving the server.
 func BackupEventsPageSizes(database, afterCreatedAt, afterID string, limit int) Query {
-	return eventsPage(database, "id, created_at, "+eventsValueBytes, afterCreatedAt, afterID, limit)
+	return eventsPage(database, "id, created_at, "+eventsValueBytes, "created_at", afterCreatedAt, afterID, limit)
 }
 
 // eventsPage builds one keyset page of database's events table with columns as
-// its select list. Every checked input is checked here, so each page constructor
-// refuses the same inputs.
-func eventsPage(database, columns, afterCreatedAt, afterID string, limit int) Query {
+// its select list and order as its ORDER BY. Every checked input is checked
+// here, so each page constructor refuses the same inputs.
+//
+// The created_at >= bound is redundant in logic with the keyset, but a bare OR
+// cannot seek an index; the bound lets the engine scan idx_events_created_at.
+// The export pages order by created_at alone because the planner drops a sort
+// only when ORDER BY has no more columns than the index, and a Dolt secondary
+// index is keyed (created_at, id), so an index scan returns ties in id order.
+func eventsPage(database, columns, order, afterCreatedAt, afterID string, limit int) Query {
 	if err := ident(database); err != nil {
 		return Query{err: err}
 	}
@@ -835,11 +843,11 @@ func eventsPage(database, columns, afterCreatedAt, afterID string, limit int) Qu
 			return Query{err: fmt.Errorf("beadsql: invalid events page id %q", afterID)}
 		}
 		ts := quote(afterCreatedAt)
-		text += " WHERE (created_at > " + ts + " OR (created_at = " + ts + " AND id > " + quote(afterID) + "))"
+		text += " WHERE created_at >= " + ts + " AND (created_at > " + ts + " OR (created_at = " + ts + " AND id > " + quote(afterID) + "))"
 	case afterID != "":
 		return Query{err: fmt.Errorf("beadsql: events page id %q has no created_at bound", afterID)}
 	}
-	return declared(text + " ORDER BY created_at, id LIMIT " + strconv.Itoa(limit))
+	return declared(text + " ORDER BY " + order + " LIMIT " + strconv.Itoa(limit))
 }
 
 // BackupEventsLast returns the id and created_at of the newest events row, so
