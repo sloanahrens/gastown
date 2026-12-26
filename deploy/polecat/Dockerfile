@@ -229,6 +229,8 @@ RUN bash /usr/local/lib/gastown/go-floor.sh check "$GO_FLOOR"
 
 # The test engineering standard (docs/standards/test-engineering.md at the build commit).
 COPY --chmod=0644 test-engineering.md /etc/gt/test-engineering.md
+# The COPY leaves /etc/gt at 0644 (moby/buildkit#5943); root sets it searchable here.
+RUN chmod 0755 /etc/gt
 
 # GNU Make 4.4.1 ahead of /usr/bin/make on PATH (see the make-build stage).
 COPY --from=make-build /usr/local/bin/make /usr/local/bin/make

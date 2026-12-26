@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -467,6 +468,63 @@ func TestPolecatImageCopiesTheTestStandard(t *testing.T) {
 	const want = "COPY --chmod=0644 test-engineering.md /etc/gt/test-engineering.md"
 	if !strings.Contains(string(data), "\n"+want+"\n") {
 		t.Errorf("deploy/polecat/Dockerfile has no %q: the image must carry the standard at /etc/gt/test-engineering.md", want)
+	}
+}
+
+// checkStandardDirMode returns an error naming why the Dockerfile text leaves
+// /etc/gt unenterable: the chmod must follow the standard's COPY and precede USER.
+func checkStandardDirMode(dockerfile string) error {
+	text := "\n" + dockerfile + "\n"
+	copyAt := strings.Index(text, "\nCOPY --chmod=0644 test-engineering.md /etc/gt/test-engineering.md\n")
+	chmodAt := strings.Index(text, "\nRUN chmod 0755 /etc/gt\n")
+	userAt := strings.Index(text, "\nUSER sandbox\n")
+	switch {
+	case copyAt < 0:
+		return errors.New("no COPY --chmod=0644 of test-engineering.md to /etc/gt: the image must carry the standard")
+	case chmodAt < 0:
+		return errors.New("no RUN chmod 0755 /etc/gt: the COPY leaves /etc/gt at 0644, which the seat user cannot enter")
+	case chmodAt < copyAt:
+		return errors.New("RUN chmod 0755 /etc/gt runs before the COPY, which can set the mode of a directory that already exists")
+	case chmodAt > userAt || userAt < 0:
+		return errors.New("RUN chmod 0755 /etc/gt does not come before USER sandbox, where root can no longer set the mode")
+	}
+	return nil
+}
+
+// TestPolecatDockerfileMakesTheStandardDirEnterable runs checkStandardDirMode on
+// the real Dockerfile: dropping or misplacing the RUN chmod turns it red.
+func TestPolecatDockerfileMakesTheStandardDirEnterable(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "deploy", "polecat", "Dockerfile"))
+	if err != nil {
+		t.Fatalf("read Dockerfile: %v", err)
+	}
+	if err := checkStandardDirMode(string(data)); err != nil {
+		t.Errorf("deploy/polecat/Dockerfile: %v", err)
+	}
+}
+
+// TestStandardDirModeRefusesEachBadOutcome drives checkStandardDirMode with literal
+// Dockerfile texts, one row per refusal branch.
+func TestStandardDirModeRefusesEachBadOutcome(t *testing.T) {
+	t.Parallel()
+	const copyLine = "COPY --chmod=0644 test-engineering.md /etc/gt/test-engineering.md\n"
+	const chmodLine = "RUN chmod 0755 /etc/gt\n"
+	cases := []struct{ name, text, wantErr string }{
+		{"no chmod line", copyLine + "USER sandbox\n", "no RUN chmod 0755 /etc/gt"},
+		{"chmod before the COPY", chmodLine + copyLine + "USER sandbox\n", "runs before the COPY"},
+		{"chmod after USER sandbox", copyLine + "USER sandbox\n" + chmodLine, "does not come before USER sandbox"},
+		{"no COPY line", chmodLine + "USER sandbox\n", "no COPY --chmod=0644"},
+		{"no USER line", copyLine + chmodLine, "does not come before USER sandbox"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := checkStandardDirMode(tc.text)
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("checkStandardDirMode error = %v, want it to name %q", err, tc.wantErr)
+			}
+		})
 	}
 }
 
