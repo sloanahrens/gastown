@@ -543,9 +543,8 @@ type Daemon struct {
 	// diskGrowth is when each kept disk's growth ring last took a sample, and
 	// the lock its writes run under (gt-gj8zbw).
 	diskGrowth diskGrowthState
-	// cacheTrimNoOp is the claims a completed cache trim left over twice the
-	// cap, which the attention queue raises until a later pass reads one under
-	// it or finds the claim gone (gt-gg9hv.46, gt-gg9hv.50).
+	// cacheTrimNoOp holds the items the cache trim passes raised and have not
+	// cleared (gt-gg9hv.46, gt-gg9hv.50).
 	cacheTrimNoOp cacheTrimNoOp
 	// cacheTrimParks is the claims whose trim failed, parked in memory: a daemon
 	// restart clears it, and a person's release request frees one claim

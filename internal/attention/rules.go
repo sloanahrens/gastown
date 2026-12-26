@@ -96,8 +96,10 @@ const (
 	// (gt-gg9hv.56).
 	RuleTierSweepGuardUnreadable = "sweep.guard_unreadable"
 
-	// RuleCacheTrimNoOp is a completed cache trim whose claim is still over
-	// twice the cap, so the Job may have trimmed nothing (gt-gg9hv.46).
+	// RuleCacheTrimNoOp is a cache trim item: a claim trim that left the
+	// sandbox disk at or over the early trim percent, a claim parked after a
+	// failed trim, a CI cache over its warn figure that a trim removed nothing
+	// from, or a sweep cache claim over its cap (gt-gg9hv.46).
 	RuleCacheTrimNoOp = "cache.trim_noop"
 
 	// The overseer-question rules (gt-47rea).
@@ -482,9 +484,9 @@ var ruleFlags = map[string]RuleFlags{
 	// A read the guard could not make defers the cycle; the operator grants the
 	// cluster access the read needs, so it is queued rather than woken for.
 	RuleTierSweepGuardUnreadable: flagsAsk,
-	// A trim that left the claim over twice the cap is a measurement of a
-	// Job that did not do its work: the queue has it for the next overseer
-	// look, and a claim that really grows already wakes host.disk_crit.
+	// A cache trim item says a cache still needs attention after its trim:
+	// the queue holds it for the next overseer look, and a claim that really
+	// grows already wakes host.disk_crit.
 	RuleCacheTrimNoOp: flagsAsk,
 	// Free seats and dispatchable beads with nothing started is work that is
 	// not happening, which no rule over existing work can see.
