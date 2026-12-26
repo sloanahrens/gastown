@@ -679,7 +679,7 @@ func TestCIBaseImageCarriesBD(t *testing.T) {
 // serverDoltPath is the town server's Dolt, off PATH; serverDoltSHA256 pins it.
 const (
 	serverDoltPath   = "/usr/local/lib/dolt-server/dolt"
-	serverDoltSHA256 = "5498898fdb4b93ce69deb9e32fb9e0fbaceb734657e6013afc0e914ae9c10afe"
+	serverDoltSHA256 = "56d1fbf89f173ba386421f13d401efce1dc1bd50f7f981ce37479b6aaa548d69"
 )
 
 // serverDoltSteps are the && steps of the server Dolt layer, as shipped.

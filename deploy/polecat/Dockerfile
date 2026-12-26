@@ -202,11 +202,11 @@ RUN ARCH=$(dpkg --print-architecture) \
 # install. The version test sets DOLT_ROOT_PATH to the temporary directory, which
 # points `dolt version` away from the image's Dolt root. The RUN fails unless the
 # first line of that output is `dolt version SERVER_DOLT_VERSION`.
-ARG SERVER_DOLT_VERSION=2.7.2
+ARG SERVER_DOLT_VERSION=2.7.5
 # sha256 of the arm64 and amd64 tarballs of the SERVER_DOLT_VERSION release. Change
 # a digest only with the version.
-ARG SERVER_DOLT_SHA256_ARM64=5498898fdb4b93ce69deb9e32fb9e0fbaceb734657e6013afc0e914ae9c10afe
-ARG SERVER_DOLT_SHA256_AMD64=72825a65d96bf0a0967ec408ad43bc21afc9b1c899b84cb84344a35f567fb11f
+ARG SERVER_DOLT_SHA256_ARM64=56d1fbf89f173ba386421f13d401efce1dc1bd50f7f981ce37479b6aaa548d69
+ARG SERVER_DOLT_SHA256_AMD64=ab4f57f6031da5123d4edb9fa43676d5fe50cd08d099cdf3e0ae632bf378dbba
 RUN ARCH=$(dpkg --print-architecture) \
     && case "$ARCH" in arm64) SHA="$SERVER_DOLT_SHA256_ARM64" ;; amd64) SHA="$SERVER_DOLT_SHA256_AMD64" ;; *) echo "unsupported arch $ARCH" >&2; exit 1 ;; esac \
     && curl -fsSL -o /tmp/dolt-server.tgz "https://github.com/dolthub/dolt/releases/download/v${SERVER_DOLT_VERSION}/dolt-linux-${ARCH}.tar.gz" \
