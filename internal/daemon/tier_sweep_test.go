@@ -11,6 +11,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -825,9 +826,19 @@ func TestTierSweepStages_EveryHourRunsEveryTier(t *testing.T) {
 	}
 }
 
+// TestTierSweepStageHasNoScriptCommand: no stage carries a rig's script. The
+// sweep runs the Go commands only, so the field that once named a script is gone
+// and a stage cannot be built to run one (gt-mcnm0q).
+func TestTierSweepStageHasNoScriptCommand(t *testing.T) {
+	t.Parallel()
+	if _, ok := reflect.TypeOf(tierSweepStage{}).FieldByName("script"); ok {
+		t.Errorf("tierSweepStage has a script field, want none: no stage runs a rig's script")
+	}
+}
+
 // TestTierSweepStages_ShellStageRunsTheGoRunner: the shell stage runs the Go
-// runner with --all, the integration and race stage keeps its script, and only
-// the integration stage holds the container-gate slot.
+// runner with --all, the integration and race stage runs the Go tier command,
+// and only the integration stage holds the container-gate slot.
 func TestTierSweepStages_ShellStageRunsTheGoRunner(t *testing.T) {
 	t.Parallel()
 	stages := tierSweepStages("gastown")
@@ -877,12 +888,6 @@ func TestTierSweepStagePassesTimingsAndResumePaths(t *testing.T) {
 				if got := d.tierSweepGate(st).Steps[0].Env; !slices.Equal(got, want) {
 					t.Errorf("stage %v env = %d entries, want %d", st.tiers, len(got), len(want))
 				}
-			}
-
-			script := tierSweepStages("gastown")[0]
-			script.script = true
-			if got := d.tierSweepGate(script).Steps[0].Env; got != nil {
-				t.Errorf("script stage env = %d entries, want none", len(got))
 			}
 			if info, err := os.Stat(dir); err != nil || !info.IsDir() {
 				t.Errorf("rig directory %s: err = %v, want a directory", dir, err)
@@ -944,8 +949,7 @@ func TestTierSweepRigPathSegmentIsValidated(t *testing.T) {
 }
 
 // TestTierSweepCommand_ArgvPerTier: the integration and race stage runs the Go
-// command with the tiers it names as arguments, one tier or both, and never the
-// script. Restoring the script path turns this red.
+// command with the tiers it names as arguments, one tier or both.
 func TestTierSweepCommand_ArgvPerTier(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -970,7 +974,7 @@ func TestTierSweepCommand_ArgvPerTier(t *testing.T) {
 // output: the run is one command for both
 // tiers, so a RED integration leaves the race tier's GREEN standing (gt-xyigz).
 // Exit 2, a signal's -1 and exit 1 with no RED line behind it all withhold
-// GREEN, and so does a script's decline line (gt-hu2axj).
+// GREEN, and so does a decline line (gt-hu2axj).
 func TestTierSweepCommand_ExitOverrulesGreen(t *testing.T) {
 	t.Parallel()
 	const (
@@ -981,7 +985,6 @@ func TestTierSweepCommand_ExitOverrulesGreen(t *testing.T) {
 	)
 	tests := []struct {
 		name     string
-		script   bool // true when the rig's script runs the stage, not the Go command
 		output   string
 		exitCode int
 		want     map[string]string // tier -> verdict; a tier absent here has no verdict
@@ -1008,23 +1011,11 @@ func TestTierSweepCommand_ExitOverrulesGreen(t *testing.T) {
 			want: map[string]string{}},
 		{name: "go command: a decline line at exit 2 excuses nothing", output: green + decl, exitCode: 2,
 			want: map[string]string{}},
-		{name: "script: decline at exit 2 withholds the GREEN before it", script: true, output: green + decl, exitCode: 2,
-			want: map[string]string{}},
-		{name: "script: decline line at exit 1 is withheld", script: true, output: green + decl, exitCode: 1,
-			want: map[string]string{}},
-		{name: "script: decline line at exit 137 is withheld", script: true, output: green + decl, exitCode: 137,
-			want: map[string]string{}},
-		{name: "script: decline line at exit 0 is withheld, not the decline shape", script: true, output: green + decl, exitCode: 0,
-			want: map[string]string{}},
-		{name: "script: exit 2 with no decline line is withheld", script: true, output: green, exitCode: 2,
-			want: map[string]string{}},
-		{name: "script: a RED line stands beside the other tier's GREEN", script: true, output: red + race, exitCode: 1,
-			want: map[string]string{"integration": tierSweepRed, "race": tierSweepGreen}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			stage := tierSweepStage{tiers: []string{"integration", "race"}, script: tc.script}
+			stage := tierSweepStage{tiers: []string{"integration", "race"}}
 			reported := tierSweepStageReported(stage, tierSweepStageResult{output: tc.output, exitCode: tc.exitCode, ran: true})
 			got := map[string]string{}
 			for tier, ts := range reported {

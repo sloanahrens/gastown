@@ -494,12 +494,12 @@ func TestTierSweepRunnerRefusesWhatItCannotLaunch(t *testing.T) {
 	})
 }
 
-// TestTierSweepRunnerSpec_TakesAScriptSlotStage pins which stages the
-// configured runner takes: a script slot stage leaves the host whatever command
-// its tree runs, because cmd/sweep-run runs that script in the container. A
-// slot stage with no runner block, and a stage that starts no container, stay on
-// the host. Restoring the script exclusion turns the first row red (gt-rhwx1).
-func TestTierSweepRunnerSpec_TakesAScriptSlotStage(t *testing.T) {
+// TestTierSweepRunnerSpec_TakesASlotStage pins which stages the configured
+// runner takes: a slot stage leaves the host whatever command its tree runs,
+// because cmd/sweep-run runs that command in the container. A slot stage with no
+// runner block, and a stage that starts no container, stay on the host. Dropping
+// the slot check turns the first row red (gt-rhwx1).
+func TestTierSweepRunnerSpec_TakesASlotStage(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name   string
@@ -508,19 +508,19 @@ func TestTierSweepRunnerSpec_TakesAScriptSlotStage(t *testing.T) {
 		wantOK bool
 	}{
 		{
-			name:   "a script stage with a runner block is rendered",
+			name:   "a slot stage with a runner block is rendered",
 			runner: true,
-			stage:  tierSweepStage{tiers: []string{"integration", "race"}, slot: true, script: true, rig: "devops", tested: runnerTestSHA},
+			stage:  tierSweepStage{tiers: []string{"integration", "race"}, slot: true, rig: "devops", tested: runnerTestSHA},
 			wantOK: true,
 		},
 		{
-			name:  "a script stage with no runner block stays on the host",
-			stage: tierSweepStage{tiers: []string{"integration", "race"}, slot: true, script: true, rig: "devops", tested: runnerTestSHA},
+			name:  "a slot stage with no runner block stays on the host",
+			stage: tierSweepStage{tiers: []string{"integration", "race"}, slot: true, rig: "devops", tested: runnerTestSHA},
 		},
 		{
 			name:   "a stage that starts no container stays on the host",
 			runner: true,
-			stage:  tierSweepStage{tiers: []string{"shell"}, script: true, rig: "devops", tested: runnerTestSHA},
+			stage:  tierSweepStage{tiers: []string{"shell"}, rig: "devops", tested: runnerTestSHA},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -657,12 +657,12 @@ func TestTierSweepShellStageGoesToTheRunnerWhenEnabled(t *testing.T) {
 }
 
 // TestTierSweepRunnerStageLaunchesAndFoldsAScriptStage drives the stage
-// dispatch a cycle calls: a script slot stage with a runner configured leaves
-// the host, its launch is handed the script stage, and the run's result folds
-// into the summary lines and RED exit the cycle records. The context is
-// cancelled first so that, with the script exclusion restored, the stage falls
-// to the host gate and that gate refuses its slot at once instead of waiting on
-// the town's real one: the launch count is then what goes red (gt-rhwx1).
+// dispatch a cycle calls: a slot stage with a runner configured leaves the host,
+// its launch is handed the stage, and the run's result folds into the summary
+// lines and RED exit the cycle records. The context is canceled first so that,
+// with the slot check dropped, the stage falls to the host gate and that gate
+// refuses its slot at once instead of waiting on the town's real one: the launch
+// count is then what goes red (gt-rhwx1).
 func TestTierSweepRunnerStageLaunchesAndFoldsAScriptStage(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -682,13 +682,13 @@ func TestTierSweepRunnerStageLaunchesAndFoldsAScriptStage(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	st := tierSweepStage{tiers: []string{"integration", "race"}, slot: true, script: true, rig: "gastown", tested: runnerTestSHA, budget: time.Minute}
+	st := tierSweepStage{tiers: []string{"integration", "race"}, slot: true, rig: "gastown", tested: runnerTestSHA, budget: time.Minute}
 	res := d.tierSweepRunStage(ctx, t.TempDir(), st)
 	if launches != 1 {
-		t.Fatalf("launches = %d, want 1: a script stage a runner is configured for leaves the host", launches)
+		t.Fatalf("launches = %d, want 1: a slot stage a runner is configured for leaves the host", launches)
 	}
-	if !launched.script || !slices.Equal(launched.tiers, st.tiers) {
-		t.Errorf("launched stage = %+v, want the script flag and tiers %q", launched, st.tiers)
+	if !slices.Equal(launched.tiers, st.tiers) {
+		t.Errorf("launched stage tiers = %q, want %q", launched.tiers, st.tiers)
 	}
 	if !res.ran || res.exitCode != tierSweepRedExit {
 		t.Fatalf("stage result = %+v, want it run and RED from the race tier's summary", res)

@@ -102,10 +102,9 @@ const (
 	// tree, so a sweep runs the Go source main has.
 	tierSweepTierCommand = "go run ./cmd/tier-sweep"
 
-	// tierSweepShellRunner is the shell stage's command in place of the tier
-	// script: the Go runner that runs every shell test in the manifest
-	// (gt-u560q.4). It takes no per-script filter, so the sweep bead names it
-	// whatever unit is red.
+	// tierSweepShellRunner is the shell stage's command: the Go runner that runs
+	// every shell test in the manifest (gt-u560q.4). It takes no per-script
+	// filter, so the sweep bead names it whatever unit is red.
 	tierSweepShellRunner = "go run ./internal/shelltier/cmd/shelltier --all"
 
 	// tierSweepShellScriptBudget is the --budget passed to the shell runner: the
@@ -123,10 +122,6 @@ const (
 	// runner, and no command where it ships neither (resolveIn, gt-j0wki).
 	tierSweepShellDir = "internal/shelltier/cmd/shelltier"
 	tierSweepTierDir  = "cmd/tier-sweep"
-
-	// tierSweepScriptPath is the rig's own tier script. No stage runs it since
-	// gt-mcnm0q; the next bead deletes it with the field that held it.
-	tierSweepScriptPath = "scripts/tier-sweep.sh"
 
 	// tierSweepNoCommandReason is the RED reason of a stage whose tree ships
 	// neither the Go command nor cmd/tier-sweep. Nothing ran, so nothing is green.
@@ -229,7 +224,7 @@ const (
 	tierSweepFullCommitLen = 40
 )
 
-// The tier verdicts, the words the script's summary line uses.
+// The tier verdicts, the words the sweep command's summary line uses.
 const (
 	tierSweepGreen = "GREEN"
 	tierSweepRed   = "RED"
@@ -265,9 +260,9 @@ type tierSweepState struct {
 	// cadence run reading it re-derives the tip instead of taking it for a
 	// deferred cycle's (gt-1911b).
 	EarlyRun bool `json:"early_run,omitempty"`
-	// LastGreenSHA is the tip of the last cycle that covered every tier the
-	// rig's script offers of the ones the sweep is scheduled to cover, and was
-	// green throughout. It is the skip key: while origin/main equals it there
+	// LastGreenSHA is the tip of the last cycle that covered every tier the sweep
+	// command offers of the ones the sweep is scheduled to cover, and was green
+	// throughout. It is the skip key: while origin/main equals it there
 	// is nothing new to sweep.
 	LastGreenSHA string `json:"last_green_sha"`
 	// LastGreenAt is when the cycle that set LastGreenSHA finished, so a reader
@@ -321,15 +316,15 @@ type tierSweepTierResult struct {
 	FailedNames []string `json:"failed_names"`
 	// Log is the file the stage's whole output was written to.
 	Log string `json:"log,omitempty"`
-	// LogDir is the directory the rig's script wrote each unit's own log into,
+	// LogDir is the directory the sweep command wrote each unit's own log into,
 	// from the summary line's "(logs <dir>)" group. The stage log holds only
-	// what the script echoed, so a slowcheck finding is reachable only here
+	// what the command echoed, so a slowcheck finding is reachable only here
 	// (gt-j6vlz). Omitted when the sweep that wrote the record reported none,
 	// which is also how a record written before the field existed reads.
 	LogDir string `json:"log_dir,omitempty"`
 	// Command is the command the stage ran for this tier in the rig's checked-out
-	// tree: the Go command, or the rig's own script. The sweep bead's check
-	// command names it. Empty when no command ran (gt-j0wki).
+	// tree. The sweep bead's check command names it. Empty when no command ran
+	// (gt-j0wki).
 	Command string `json:"command,omitempty"`
 	// SlotWaitSeconds is how long the tier's stage waited for the
 	// container-gate slot before holding it, in whole seconds. The stage's run
@@ -604,10 +599,10 @@ func (d *Daemon) tierSweepPromoteWith(rigName string, p *promote.Promoter, sha s
 	}
 }
 
-// tierSweepStage is one script invocation of a cycle: the tiers the script is
+// tierSweepStage is one command invocation of a cycle: the tiers the command is
 // asked for, its budget, and whether it needs the container-gate slot.
 type tierSweepStage struct {
-	// tiers are the script's argv tiers, e.g. ["shell"] or
+	// tiers are the command's argv tiers, e.g. ["shell"] or
 	// ["integration", "race"]. The run's verdicts are keyed by these.
 	tiers  []string
 	budget time.Duration
@@ -619,14 +614,11 @@ type tierSweepStage struct {
 	// record must name; the cycle sets it before the stage runs.
 	tested string
 	// runner, when set, is the command the stage runs in place of the tier
-	// script: the shell stage's Go runner.
+	// command: the shell stage's Go runner.
 	runner string
 	// goDir is the directory the stage's Go command needs in the checked-out
 	// tree. The Go command runs only where it exists (resolveIn).
 	goDir string
-	// script is never set: resolveIn picks no rig script (gt-mcnm0q). The next
-	// bead deletes it.
-	script bool
 	// slot is true when the stage starts containers and so must run under the
 	// town's container-gate slot.
 	slot bool
@@ -649,9 +641,6 @@ func (s tierSweepStage) command() string {
 	if s.runner != "" {
 		return s.runner
 	}
-	if s.script {
-		return "bash " + tierSweepScriptPath + " " + strings.Join(s.tiers, " ")
-	}
 	return tierSweepTierCommand + " " + strings.Join(s.tiers, " ")
 }
 
@@ -662,11 +651,11 @@ func (s tierSweepStage) command() string {
 // cmd/tier-sweep where it ships that, its runner cleared so the host command is
 // "go run ./cmd/tier-sweep" with the stage's own tiers. A tree with neither has
 // no command (runnable is false), and the stage is RED, never skipped or GREEN.
-// A rig's scripts/tier-sweep.sh is never picked (gt-mcnm0q). A check that errors
-// returns that error, so a tree that cannot be read is not taken for one without
-// the command. The returned stage is what the cycle runs and reads: a stage that
-// falls back to cmd/tier-sweep has its runner field cleared, so its host command
-// is the tier sweep and its output is read as that command's.
+// A check that errors returns that error, so a tree that cannot be read is not
+// taken for one without the command. The returned stage is what the cycle runs
+// and reads: a stage that falls back to cmd/tier-sweep has its runner field
+// cleared, so its host command is the tier sweep and its output is read as that
+// command's.
 func (s tierSweepStage) resolveIn(has func(rel string) (bool, error)) (st tierSweepStage, runnable bool, err error) {
 	goOK, err := has(s.goDir)
 	if err != nil {
@@ -1878,7 +1867,7 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 				// No cut-off excuses this tier, so a missing summary line is
 				// RED, never GREEN: the stage was killed while running it,
 				// regressed its output, or ended cleanly before printing. The
-				// reason stands in for the failing unit the script did not name.
+				// reason stands in for the failing unit the command did not name.
 				reason := fmt.Sprintf("no verdict line (exit %d)", res.exitCode)
 				if res.reason != "" {
 					reason = res.reason
@@ -2350,8 +2339,8 @@ func tierSweepMainSHA(ctx context.Context, repo string) (string, error) {
 //
 // A stage the config leaves on the host: the shell stage runs as its own step.
 // The integration stage is named "test" so land.WithSlot holds the town's
-// container-gate slot around it under the sweep's non-gate role: the script's
-// inner `gt slot run` calls inherit that role and ride the one hold
+// container-gate slot around it under the sweep's non-gate role: the sweep
+// command's inner `gt slot run` calls inherit that role and ride the one hold
 // reentrantly.
 func (d *Daemon) tierSweepRunStage(ctx context.Context, dir string, st tierSweepStage) tierSweepStageResult {
 	spec, offHost, err := d.tierSweepRunnerSpec(st)
@@ -2395,10 +2384,7 @@ func tierSweepRunnerRunID(rig, sha string, tiers []string) string {
 // tierSweepRunnerSpec returns the Spec a stage renders off-host, and whether
 // the runner takes the stage at all. A stage leaves the host only when the
 // config names a runner and either starts containers or is the shell stage the
-// runner block's Shell opts in: the shell stage otherwise stays on the host. A
-// slot stage whose tree ships the rig's own script instead of the Go sweep
-// command leaves it too, because cmd/sweep-run makes the same per-tree choice
-// the host sweep does and runs that script in the container (gt-rhwx1).
+// runner block's Shell opts in: the shell stage otherwise stays on the host.
 //
 // An error is a runner the config names whose Spec cannot be rendered: the
 // stage is then RED, never run on the host instead.
@@ -4294,14 +4280,10 @@ func (d *Daemon) tierSweepGate(st tierSweepStage) land.CommandGate {
 // TIER_SWEEP_TESTED, the commit under test, and TIER_SWEEP_RESUME, the rig's
 // resume file, only when the daemon's own environment sets
 // TIER_SWEEP_RESUME_ENABLE=1: the sweep reads a resume record only when it has
-// a commit to match it against. The rig's script stage gets none of these. A
-// rig whose name is not one path segment, or whose directory cannot be made,
-// gets none, and the refusal is logged: the sweep then runs as it did before
-// the files existed.
+// a commit to match it against. A rig whose name is not one path segment, or
+// whose directory cannot be made, gets none, and the refusal is logged: the
+// sweep then runs as it did before the files existed.
 func (d *Daemon) tierSweepStageEnv(st tierSweepStage) []string {
-	if st.script {
-		return nil
-	}
 	dir, err := d.tierSweepRigStateDir(st.rig)
 	if err != nil {
 		d.logger.Printf("tier_sweep: %s: refusing the timings and resume paths: %v", st.rig, err)
@@ -4396,7 +4378,7 @@ var tierSweepSummaryRE = regexp.MustCompile(`^tier-sweep: (\S+) (GREEN|RED) pass
 var tierSweepUnknownTierRE = regexp.MustCompile(`^tier-sweep: unknown tier (\S+)`)
 
 // parseTierSweepUnknownTiers reads the tiers a stage's output names as tiers
-// the rig's script does not offer.
+// the sweep command does not offer.
 func parseTierSweepUnknownTiers(output string) map[string]bool {
 	out := map[string]bool{}
 	for _, line := range strings.Split(output, "\n") {
@@ -4447,7 +4429,7 @@ func tierSweepOutputNamesTier(tiers []string, output string) bool {
 
 // tierSweepStageProgress reads a cut-off stage's output and returns the tier the
 // stage ended in and the tiers of the stage it never named. The ended tier is
-// the last one a line names, in the order printed: the rig's script runs its
+// the last one a line names, in the order printed: the sweep command runs its
 // tiers in an order of its own, so the stage's list cannot place them
 // (gt-zlcl6). In a stage of two or more tiers a RED exit that named no tier is
 // not a cut-off and never reaches here (tierSweepStageCutOff); a stage of one
@@ -4501,10 +4483,10 @@ func tierSweepLineNamesTier(line, tier string) bool {
 }
 
 // parseTierSweepSummaries reads the verdicts a stage's output reported, keyed
-// by tier. The summary's "(logs <dir>)" group is the script's log directory,
-// kept in LogDir as well as Log: the caller replaces Log with the path of the
-// stage log it writes, and the unit logs are only findable through the
-// directory (gt-j6vlz).
+// by tier. The summary's "(logs <dir>)" group is the sweep command's log
+// directory, kept in LogDir as well as Log: the caller replaces Log with the
+// path of the stage log it writes, and the unit logs are only findable through
+// the directory (gt-j6vlz).
 //
 // The failed group is a space-separated list of units, or a runner-written
 // reason such as "no summary line in the log". When its first word is not a
@@ -4585,10 +4567,8 @@ func tierSweepStageReported(st tierSweepStage, res tierSweepStageResult) map[str
 // state it: each tier's summary line is written as the tier ends, the run exits
 // 0 when every tier was GREEN and 1 when any was RED, and refuses with
 // tiersweep.UsageExit (2) for a command line, log directory or tier it cannot
-// handle, which it reaches only after the tiers before it have printed. The
-// rig's own script follows the same two codes: the RED exit for a tier that
-// failed, UsageExit for a tier it does not offer. Any other status, a signal's
-// -1 included, is not a tier's verdict.
+// handle, which it reaches only after the tiers before it have printed. Any
+// other status, a signal's -1 included, is not a tier's verdict.
 const tierSweepRedExit = 1
 
 // tierSweepExitStands reports whether a non-shell stage's exit leaves its GREEN
@@ -4596,7 +4576,7 @@ const tierSweepRedExit = 1
 // RED line: the stage is one command for two tiers, so tierSweepRedExit over a
 // RED integration says nothing about the race tier that reported GREEN beside it
 // (gt-xyigz). Only that status counts as the RED exit; 2 and a signal's -1
-// withhold GREEN whatever the output printed, a script's declined tier included
+// withhold GREEN whatever the output printed, a declined tier included
 // (gt-hu2axj). With no RED line to account for it, only exit 0 stands, and only
 // when the output names no unknown tier: a stage that names a tier it does not
 // offer cannot leave its GREEN verdicts standing.
