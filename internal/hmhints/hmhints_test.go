@@ -168,6 +168,57 @@ func TestQueryHonoursTheContextDeadline(t *testing.T) {
 	}
 }
 
+// TestQueryReportsWhetherTheContextEnded drives Query with a canceled context,
+// an expired deadline and a live one, asserting the message and error chain.
+func TestQueryReportsWhetherTheContextEnded(t *testing.T) {
+	t.Parallel()
+	runErr := errors.New("signal: killed")
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	expired, stop := context.WithTimeout(context.Background(), 0)
+	defer stop()
+	tests := []struct {
+		name    string
+		ctx     context.Context
+		wantMsg string
+		wantCtx error
+	}{
+		{name: "canceled", ctx: canceled, wantCtx: context.Canceled, wantMsg: "hm query: the caller's context ended (context canceled): signal: killed"},
+		{name: "deadline expired", ctx: expired, wantCtx: context.DeadlineExceeded, wantMsg: "hm query: the caller's context ended (context deadline exceeded): signal: killed"},
+		{name: "context still live", ctx: context.Background(), wantMsg: "hm query: failed with the caller's context still live: signal: killed"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := Query(tt.ctx, (&candy{err: runErr}).runner(), "slow tests", 3)
+			if err == nil || err.Error() != tt.wantMsg {
+				t.Fatalf("Query error = %v, want %q", err, tt.wantMsg)
+			}
+			if !errors.Is(err, runErr) || (tt.wantCtx != nil && !errors.Is(err, tt.wantCtx)) {
+				t.Fatalf("Query error = %v, want the run error and %v in its chain", err, tt.wantCtx)
+			}
+		})
+	}
+	if _, err := Query(canceled, (&candy{err: &exec.ExitError{}}).runner(), "slow tests", 3); !errors.As(err, new(*exec.ExitError)) {
+		t.Fatalf("Query error = %v, want the exit error in its chain", err)
+	}
+}
+
+// TestQueryReportsErrUnavailableOverEndedContext: a missing hm binary reports
+// ErrUnavailable even when the caller's context has also ended.
+func TestQueryReportsErrUnavailableOverEndedContext(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := Query(ctx, (&candy{err: exec.ErrNotFound}).runner(), "slow tests", 3)
+	if !errors.Is(err, ErrUnavailable) || !errors.Is(err, exec.ErrNotFound) {
+		t.Fatalf("Query error = %v, want ErrUnavailable and exec.ErrNotFound in its chain", err)
+	}
+	if errors.Is(err, context.Canceled) {
+		t.Fatalf("Query error = %v, want no context error for a missing binary", err)
+	}
+}
+
 func TestQueryRejectsANonPositiveLimit(t *testing.T) {
 	t.Parallel()
 	for _, limit := range []int{0, -1} {

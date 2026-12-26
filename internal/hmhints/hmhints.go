@@ -190,6 +190,14 @@ func (o *cappedOutput) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// queryError names whether the caller's context ended a failed hm run, so a kill from its limit reads apart from one outside.
+func queryError(ctx context.Context, err error) error {
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return fmt.Errorf("hm query: the caller's context ended (%w): %w", ctxErr, err)
+	}
+	return fmt.Errorf("hm query: failed with the caller's context still live: %w", err)
+}
+
 // Query returns at most limit records hm ranked for text, best rank first. run
 // nil uses ExecRunner; ctx bounds the call.
 func Query(ctx context.Context, run Runner, text string, limit int) ([]Hit, error) {
@@ -204,7 +212,7 @@ func Query(ctx context.Context, run Runner, text string, limit int) ([]Hit, erro
 		if errors.Is(err, exec.ErrNotFound) {
 			return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 		}
-		return nil, fmt.Errorf("hm query: %w", err)
+		return nil, queryError(ctx, err)
 	}
 	hits, err := parseHits(out)
 	if err != nil {
