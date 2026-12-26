@@ -795,8 +795,9 @@ func liveTokenMount(hostFile, containerPath string) string {
 // 2026-10-31: Error 1045 Access denied for user 'root'). A wildcard root host is
 // acceptable here and only here: the service publishes no port, joins the
 // scratch internal network alone, holds throwaway data, and runs root with no
-// password as the live Dolt does. The live render has no such service. The %%
-// is doubled in the source because the body is a format string.
+// password, which the live Dolt does not (its accounts have passwords). The
+// live render has no such service. The %% is doubled in the source because the
+// body is a format string.
 //
 // The probe runs bash's /dev/tcp, so it needs bash in the image. The pinned
 // DoltServerImage has it: a container run from that digest on 2026-10-30

@@ -56,7 +56,7 @@ func LoadDaemonEnv(townRoot string) (map[string]string, error) {
 
 // ResolveDoltPassword resolves d's password setting for the town at townRoot
 // to the value the Dolt server and its clients authenticate with. Unset or
-// empty yields "" — the town takes no password, which is the normal state.
+// empty yields "" — no password is sent.
 //
 // A ${VAR} reference is read from the town's settings/daemon.env, and a name
 // daemon.env does not define falls back to this process's environment, the

@@ -42,7 +42,7 @@ avoiding the single-writer limitation of embedded Dolt mode.
 
 Server configuration:
   - Port: 3307 (avoids conflict with MySQL on 3306)
-  - User: root (default Dolt user, no password for localhost)
+  - User and password: operational.dolt.user and operational.dolt.password (root and none when unset)
   - Data directory: .dolt-data/ (contains all rig databases)
 
 Each rig (hq, gastown, beads) has its own database subdirectory.`,
