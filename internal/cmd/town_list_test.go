@@ -71,6 +71,8 @@ func TestTownListRefusals(t *testing.T) {
 		{"bad match", []string{"polecat-prompts", "--match", "("}, found, "--match"},
 		{"town find", []string{"polecat-prompts"}, func() (string, error) { return "", cause }, "finding the town"},
 		{"list refusal", []string{"polecat-prompts"}, found, "missing folder"},
+		{"wrong arg count", []string{"gate-logs"}, found, "takes 1 arg, got 0"},
+		{"bad arg", []string{"gate-logs", ".."}, found, `arg ".." starts with '.'`},
 	} {
 		t.Run(tc.label, func(t *testing.T) {
 			t.Parallel()
@@ -95,7 +97,7 @@ func TestTownListTaskmapEntry(t *testing.T) {
 func townListRun(find func() (string, error), args ...string) (string, error) {
 	c := newTownListCmd(find)
 	var out, errOut bytes.Buffer
-	c.SetArgs(args)
+	c.SetArgs(append([]string{}, args...))
 	c.SetOut(&out)
 	c.SetErr(&errOut)
 	err := c.Execute()
