@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/jonboulle/clockwork"
+	"github.com/steveyegge/gastown/tracker/client"
 )
 
 // errTrackerWaitStopped is the cause of a tracker wait whose pause ended; that wait never returns nil.
@@ -28,6 +31,51 @@ func waitForTracker(ctx context.Context, clk clockwork.Clock, ready func(context
 			return fmt.Errorf("%w: last probe: %w", errTrackerWaitStopped, err)
 		}
 	}
+}
+
+// trackerReadyTimeout bounds one readiness probe of the tracker.
+const trackerReadyTimeout = 5 * time.Second
+
+// trackerReadyFromEnv returns the production readiness probe for the tracker
+// wait: it asks the tracker named by the environment whether it is ready,
+// through hc when non-nil. A client that cannot be built, a Readyz error and
+// any status other than "ready" are errors; none carries the token or the URL
+// userinfo.
+func trackerReadyFromEnv(getenv func(string) string, hc *http.Client) func(context.Context) error {
+	cfg := client.FromEnv(getenv)
+	cfg.Timeout = trackerReadyTimeout
+	cfg.HTTP = hc
+	c, err := trackerReadyClient(cfg)
+	if err != nil {
+		return func(context.Context) error { return err }
+	}
+	return func(ctx context.Context) error {
+		st, err := c.Readyz(ctx)
+		if err != nil {
+			return fmt.Errorf("tracker readiness: %w", err)
+		}
+		if st.Status != "ready" {
+			return fmt.Errorf("tracker readiness: status %q, want ready", st.Status)
+		}
+		return nil
+	}
+}
+
+// trackerReadyClient builds the probe's client and refuses a base URL carrying
+// userinfo before client.New can echo it in an error.
+func trackerReadyClient(cfg client.Config) (*client.Client, error) {
+	u, err := url.Parse(cfg.BaseURL)
+	if err != nil {
+		return nil, errors.New("tracker readiness: TRACKER_URL is not a valid URL")
+	}
+	if u.User != nil {
+		return nil, errors.New("tracker readiness: TRACKER_URL must not carry userinfo; use TRACKER_TOKEN or TRACKER_TOKEN_FILE")
+	}
+	c, err := client.New(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("tracker readiness: %w", err)
+	}
+	return c, nil
 }
 
 // pauseOnClock returns a pause that waits on clk, and reports false if ctx ends first.
