@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"testing"
@@ -370,6 +371,50 @@ func TestDashboardGatewayReaderNeedsURLAndToken(t *testing.T) {
 				t.Fatalf("reader configured = %v, want %v", got, c.want)
 			}
 		})
+	}
+}
+
+// tailGatewayCallLineJSON is one gateway call as the log writes it, with every
+// optional pointer field set, so each decode allocates new pointers.
+const tailGatewayCallLineJSON = `{"ts":"2026-09-30T13:50:00Z","caller":"daemon","verb":"update","write":true,"flags":["--status=open"],"beads":["gt-abc"],"exit_code":0,"duration_ms":12,"cpu_ms":5,"max_rss_kb":1024,"out_bytes":64}`
+
+// decodeTailGatewayCall decodes that line into a fresh CallEntry, so each call
+// gets its own pointers.
+func decodeTailGatewayCall(t *testing.T) bdgateway.CallEntry {
+	t.Helper()
+	var e bdgateway.CallEntry
+	if err := json.Unmarshal([]byte(tailGatewayCallLineJSON), &e); err != nil {
+		t.Fatalf("unmarshal call line: %v", err)
+	}
+	return e
+}
+
+// TestTailGatewayCallKeyIgnoresPointerAddresses: two separate decodes of one
+// log line with the optional pointer fields set have the same key, because the
+// key is the JSON line, not %#v with its printed addresses.
+func TestTailGatewayCallKeyIgnoresPointerAddresses(t *testing.T) {
+	t.Parallel()
+	first, second := decodeTailGatewayCall(t), decodeTailGatewayCall(t)
+	if gatewayCallKey(first) != gatewayCallKey(second) {
+		t.Fatalf("keys of two decodes differ: %q vs %q", gatewayCallKey(first), gatewayCallKey(second))
+	}
+}
+
+// TestTailGatewaySourceShowsSeparatelyDecodedCallOnce: two polls whose reader
+// answers with separate decodes of one log line show the call only on the
+// first, since both decodes key the same call at the cursor's stamp.
+func TestTailGatewaySourceShowsSeparatelyDecodedCallOnce(t *testing.T) {
+	t.Parallel()
+	reader := &fakeGatewayReader{answers: []gatewayAnswer{
+		{page: bdgateway.CallsPage{Entries: []bdgateway.CallEntry{decodeTailGatewayCall(t)}}},
+		{page: bdgateway.CallsPage{Entries: []bdgateway.CallEntry{decodeTailGatewayCall(t)}}},
+	}}
+	s := newTailGatewaySource(reader, at("2026-09-30T13:00:00Z"), gatewayTestNow)
+	if got := texts(s.Poll()); !reflect.DeepEqual(got, []string{"town gateway daemon update gt-abc"}) {
+		t.Fatalf("first poll = %q, want the call once", got)
+	}
+	if got := texts(s.Poll()); len(got) != 0 {
+		t.Fatalf("second poll = %q, want the call shown once", got)
 	}
 }
 
