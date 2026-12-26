@@ -2048,8 +2048,10 @@ func New(config *Config) (*Daemon, error) {
 		d.updateJob = newKubectlUpdateJob(d.config.TownRoot)
 	}
 	// The Dolt image check asks the Dolt server itself for its version when
-	// docker cannot see the container's image (gt-w9wdav).
+	// docker cannot see the container's image (gt-w9wdav), and compares the
+	// running version with the pinned server release (gt-32hrbb).
 	d.doltImage.serverVersion = d.doltServerVersion
+	d.doltImage.pinned = templates.TownDoltServerVersion
 	d.doltGrants.read = d.readDoltGrants
 	// The boot gate waits on the real probe set until every probe answers
 	// (gt-niooz0). Only this constructor builds one, so a test daemon reads

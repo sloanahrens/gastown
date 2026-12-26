@@ -50,6 +50,7 @@ const (
 	// doltImageKey is the one item the check holds.
 	doltImageKey         = "dolt-image-behind"
 	doltImageRegistryKey = "dolt-image-registry-unreadable"
+	doltServerPinKey     = "dolt-server-pin"
 )
 
 // doltPlainVersion matches a plain major.minor.patch release. A tag with any
@@ -172,6 +173,9 @@ type doltImageCheck struct {
 	next time.Time
 
 	registry *attention.Item
+	pinItem  *attention.Item
+	// pinned is templates.TownDoltServerVersion; empty makes no comparison.
+	pinned string
 
 	// container names the town's Dolt container: "" for a town whose Dolt runs
 	// as a host process. Nil reads dolt.external_container.
@@ -208,6 +212,7 @@ func (c *doltImageCheck) run(ctx context.Context, townRoot string, now time.Time
 	c.next = now.Add(doltImageCheckEvery)
 	c.mu.Lock()
 	c.registry = nil
+	c.pinItem = nil
 	c.mu.Unlock()
 	container, err := c.containerName(townRoot)
 	switch {
@@ -231,6 +236,7 @@ func (c *doltImageCheck) run(ctx context.Context, townRoot string, now time.Time
 			return
 		}
 	}
+	c.checkPin(running)
 	newest, err := c.newestRelease(ctx)
 	if err != nil {
 		logf("dolt image check: reading the newest release from the registry: %v", err)
@@ -268,6 +274,25 @@ func (c *doltImageCheck) unreadable(err error) {
 	})
 }
 
+// checkPin holds the pin item when running differs from the pinned release.
+// Both sides are parsed releases, so a "v" prefix or suffix is not a
+// difference; an unparseable pin is not a match.
+func (c *doltImageCheck) checkPin(running doltVersion) {
+	pin, ok := normalizeDoltVersion(c.pinned)
+	if c.pinned == "" || (ok && !pin.less(running) && !running.less(pin)) {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.pinItem = &attention.Item{
+		Key:      doltServerPinKey,
+		Kind:     attention.KindDoltImageBehind,
+		Severity: attention.SeverityLow,
+		Summary: fmt.Sprintf("the Dolt server runs %s, and TownDoltServerVersion is %s: move TownDoltServerVersion and the image pins to %s",
+			running.tag, c.pinned, running.tag),
+	}
+}
+
 // unreadableRegistry holds the low item that says the newest release cannot be read.
 func (c *doltImageCheck) unreadableRegistry(err error) {
 	c.mu.Lock()
@@ -290,6 +315,9 @@ func (c *doltImageCheck) observed() []attention.Item {
 	}
 	if c.registry != nil {
 		items = append(items, *c.registry)
+	}
+	if c.pinItem != nil {
+		items = append(items, *c.pinItem)
 	}
 	return items
 }
