@@ -2,6 +2,13 @@ package presubmit
 
 import (
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"path"
+	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -55,4 +62,71 @@ func HookTestArgs(run Runner, base string) ([][]string, error) {
 		}
 	}
 	return args, nil
+}
+
+// CheckHookTests returns an error naming the first hookTestRule whose pattern matches no top-level Test function in an integration-tagged test file directly in its package directory of repo. A failed directory read, file read, parse or pattern compile is returned with its cause.
+func CheckHookTests(repo fs.FS) error {
+	for _, r := range hookTestRules {
+		dir := strings.TrimPrefix(r.pkg, "./")
+		entries, err := fs.ReadDir(repo, dir)
+		if err != nil {
+			return fmt.Errorf("hook rule %s: reading %s: %w", r.prefix, dir, err)
+		}
+		files := map[string]string{}
+		for _, e := range entries {
+			if e.IsDir() || !strings.HasSuffix(e.Name(), "_test.go") {
+				continue
+			}
+			p := path.Join(dir, e.Name())
+			src, err := fs.ReadFile(repo, p)
+			if err != nil {
+				return fmt.Errorf("hook rule %s: reading %s: %w", r.prefix, p, err)
+			}
+			files[p] = string(src)
+		}
+		if err := hookPatternError(files, r.pattern); err != nil {
+			return fmt.Errorf("hook rule %s: %w", r.prefix, err)
+		}
+	}
+	return nil
+}
+
+// hookPatternError returns why pattern matches no top-level Test function in an
+// integration-tagged file among files. Every file is parsed in name order before
+// any match is accepted, so a parse error is never masked by a match in another
+// file, and a pattern compile error is returned rather than read as no match.
+func hookPatternError(files map[string]string, pattern string) error {
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return err
+	}
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	type parsedFile struct {
+		decls  []ast.Decl
+		tagged bool
+	}
+	parsed := make([]parsedFile, 0, len(names))
+	for _, name := range names {
+		src := []byte(files[name])
+		f, err := parser.ParseFile(token.NewFileSet(), name, src, parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		parsed = append(parsed, parsedFile{decls: f.Decls, tagged: IntegrationTagged(src)})
+	}
+	for _, p := range parsed {
+		if !p.tagged {
+			continue
+		}
+		for _, d := range p.decls {
+			if fd, ok := d.(*ast.FuncDecl); ok && isTestFunc(fd) && re.MatchString(fd.Name.Name) {
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("pattern %q matches no Test function in an integration-tagged test file", pattern)
 }
