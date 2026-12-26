@@ -71,6 +71,10 @@ func Path(town, name string, args []string) (string, error) {
 			return "", fmt.Errorf("townread: %s: %w", name, err)
 		}
 	}
+	// The verdict store names its file by the head's first 12 chars (headPrefixLen in land), so a full 40-hex head resolves to it.
+	if name == "verdict" && len(args) == 3 && len(args[2]) == 40 && strings.Trim(args[2], "0123456789abcdef") == "" {
+		args = []string{args[0], args[1], args[2][:12]}
+	}
 	if town == "" {
 		return "", errors.New("townread: empty town root")
 	}
