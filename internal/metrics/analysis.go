@@ -24,8 +24,8 @@ import (
 // stamp in place and the next run retries.
 
 const (
-	// DailyEvery is the interval a daily run's period covers: DuePeriod names
-	// the period by it. A run is due once its stamp is DailyDueAfter old.
+	// DailyEvery is the interval a daily run covers. A run is due once its stamp
+	// is DailyDueAfter old.
 	DailyEvery = 24 * time.Hour
 	// DailyDueAfter is when the daily run is due, one hourly tick before it is
 	// 24h old: the plugin ticks hourly and the stamp is written when a run
@@ -72,29 +72,6 @@ func Due(stamp, now time.Time, every time.Duration) bool {
 		return true
 	}
 	return now.Sub(stamp) >= every
-}
-
-// DuePeriod names the period a due run covers: the interval of every that
-// contains now, counted from the last run's stamp, named by the time it starts.
-func DuePeriod(stamp, now time.Time, every time.Duration) string {
-	if every <= 0 {
-		// No interval to share, so the call's own time is its whole period.
-		return now.UTC().Format(time.RFC3339)
-	}
-	if stamp.IsZero() {
-		// No run yet, so the intervals count from the zero time, which makes them
-		// the UTC days. Counting them with a Sub would overflow time.Duration;
-		// Truncate rounds down by the same measure.
-		return now.UTC().Truncate(every).Format(time.RFC3339)
-	}
-	elapsed := now.Sub(stamp)
-	periods := elapsed / every
-	// Division truncates toward zero, which rounds the wrong way for a time
-	// before the stamp; floor there so a period always starts at or before now.
-	if elapsed < 0 && periods*every != elapsed {
-		periods--
-	}
-	return stamp.Add(periods * every).UTC().Format(time.RFC3339)
 }
 
 // NeedRebuild reports whether the mango binary has to be rebuilt for head:
@@ -154,11 +131,6 @@ type AnalysisOptions struct {
 	// directory ArchiveDir returned: one read serves the shape columns and the
 	// bead-change table. Nil is os.DirFS.
 	ArchiveFS func(root string) fs.FS
-	// BeforeRun, when set, is called once the run is known to be due, before its
-	// first step, with the name of the period the run covers (DuePeriod), so a
-	// caller can do its once-a-period work on the same due decision the analysis
-	// makes. It cannot fail the run: a caller reports its own failures.
-	BeforeRun func(ctx context.Context, period string)
 	// BdGateway is the gateway check the in-process extract runs before it reads
 	// the town. It is required when Extract is nil: nil refuses the run, and
 	// BdGatewayNone is the explicit opt-out. Ignored when Extract is set.
@@ -330,10 +302,6 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 	case inProcess && env.RunDir == nil:
 		return res, errors.New("analysis: Env.RunDir is unset, so the in-process extract cannot run its git and bd commands")
 	}
-	if o.BeforeRun != nil {
-		o.BeforeRun(ctx, DuePeriod(stamp, now, o.Every))
-	}
-
 	if o.BoxSearch {
 		if err := ensureMango(ctx, env, o); err != nil {
 			return res, err
