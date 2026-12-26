@@ -24,13 +24,30 @@ func TestRedactShapedWords(t *testing.T) {
 		{"value in a JSON string", `{"note":"` + token + `"}`, `{"note":"` + redactedMarker + `"}`},
 		{"value followed by an escaped quote", `{"note":"` + token + `\""}`, `{"note":"` + redactedMarker + `\""}`},
 		{"value in backticks", "run `" + token + "` now\n", "run `" + redactedMarker + " now\n"},
-		{"value beside non-ASCII text", "café " + token + "à fin\n", "café " + redactedMarker + "à fin\n"},
-		{"token followed by à (bytes C3 A0)", token + "à", redactedMarker + "à"},
-		{"token followed by Å (bytes C3 85)", token + "Å", redactedMarker + "Å"},
+		{"value beside non-ASCII text", "café " + token + "à fin\n", "café " + redactedMarker + " fin\n"},
+		{"token followed by à (bytes C3 A0)", token + "à", redactedMarker},
+		{"token followed by Å (bytes C3 85)", token + "Å", redactedMarker},
 		{"token followed by U+00A0", token + "\u00a0", redactedMarker + "\u00a0"},
 		{"token followed by an invalid UTF-8 byte", token + "\xa0 end", redactedMarker + " end"},
 		{"two values on one line", "one " + token + " two " + other + "\n", "one " + redactedMarker + " two " + redactedMarker + "\n"},
 		{"line with no token", "the setting a=b and the ratio c:d are ordinary\n", "the setting a=b and the ratio c:d are ordinary\n"},
+	}
+	tail := strings.Repeat("f", 8)
+	for _, ch := range []struct{ name, raw string }{
+		{"+", "+"},
+		{"/", "/"},
+		{"!", "!"},
+		{"|", "|"},
+		{"#", "#"},
+		{"&", "&"},
+		{"%", "%"},
+		{`\\`, `\\`},
+	} {
+		cases = append(cases, struct{ name, in, want string }{
+			"token followed by " + ch.name,
+			token + ch.raw + tail + " word",
+			redactedMarker + " word",
+		})
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

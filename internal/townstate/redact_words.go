@@ -88,26 +88,10 @@ func redactStarts(s string, starts []int) []int {
 	return starts
 }
 
-// redactStop reports whether r ends a token-shaped word's blanking span.
+// redactStop reports whether r ends a token-shaped word's blanking span: only
+// whitespace, a double quote and a single quote stop it.
 func redactStop(r rune) bool {
 	return unicode.IsSpace(r) || r == '"' || r == '\''
-}
-
-// redactGlue reports whether r stays inside a blanked span: a token byte, a
-// split character, or an invalid UTF-8 byte.
-func redactGlue(r rune) bool {
-	if redactStop(r) {
-		return false
-	}
-	if r == utf8.RuneError || r < utf8.RuneSelf && strings.IndexByte(valueShapeTokenBytes, byte(r)) >= 0 {
-		return true
-	}
-	for _, split := range valueShapeSplits {
-		if split(r) {
-			return true
-		}
-	}
-	return false
 }
 
 // redactUnitAt returns the index of the unit holding byte off of the raw input
@@ -122,9 +106,11 @@ func redactUnitAt(units []redactUnit, off int, raw bool) int {
 	return sort.Search(len(units), func(i int) bool { return at(units[i]) > off }) - 1
 }
 
-// RedactShapedWords returns a copy of data with each token-shaped word and the
-// token or split characters following it blanked to redactedMarker and every
-// other byte kept, never cutting an escape or a multi-byte UTF-8 character.
+// RedactShapedWords returns a copy of data with each token-shaped word blanked
+// to redactedMarker from its start up to the first later unit that decodes to
+// whitespace, a double quote or a single quote, or to the end of input; every
+// other byte is kept. Blanking removes whole units only, so no escape and no
+// multi-byte UTF-8 character is cut.
 func RedactShapedWords(data []byte) []byte {
 	units, dec := redactUnits(data)
 	if len(units) == 0 {
@@ -145,7 +131,7 @@ func RedactShapedWords(data []byte) []byte {
 			continue
 		}
 		k := s + 1
-		for k < len(units) && redactGlue(units[k].r) {
+		for k < len(units) && !redactStop(units[k].r) {
 			k++
 		}
 		out.Write(data[next:units[s].start])
