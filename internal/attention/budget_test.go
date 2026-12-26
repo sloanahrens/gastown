@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/tiersweep"
 )
@@ -62,5 +63,35 @@ func TestTierBudgetItem(t *testing.T) {
 	}
 	if f, ok := Flags(RuleTierBudgetOver); !ok || f != flagsAsk || ruleOwners[RuleTierBudgetOver] != OwnerOverseer {
 		t.Errorf("Flags=%+v (%v), owner=%q, want %+v and %q", f, ok, ruleOwners[RuleTierBudgetOver], flagsAsk, OwnerOverseer)
+	}
+}
+
+// TestTierBudgetStaleItem pins the stale-check cases (hq-jk295).
+func TestTierBudgetStaleItem(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	old := now.Add(-73 * time.Hour)
+	cases := []struct {
+		name    string
+		rec     tiersweep.BudgetRecord
+		ok      bool
+		key     string
+		summary string
+	}{
+		{"zero time", tiersweep.BudgetRecord{}, true, "tier-budget:stale", "unit tier time budget: no check has finished yet"},
+		{"71 hours old", tiersweep.BudgetRecord{At: now.Add(-71 * time.Hour)}, false, "", ""},
+		{"exactly 72 hours", tiersweep.BudgetRecord{At: now.Add(-72 * time.Hour)}, false, "", ""},
+		{"73 hours old", tiersweep.BudgetRecord{At: old}, true, "tier-budget:stale", "unit tier time budget: no check has finished since " + old.Format(time.RFC3339)},
+		{"old unreadable", tiersweep.BudgetRecord{At: old, Unreadable: "budget.log: permission denied"}, false, "", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			item, ok := TierBudgetStaleItem(tc.rec, now)
+			if ok != tc.ok || item.Key != tc.key || item.Summary != tc.summary || tc.ok && (item.Kind != KindTierBudgetOver || item.Severity != SeverityLow) {
+				t.Fatalf("TierBudgetStaleItem = %+v (ok=%v), want ok=%v key=%q summary=%q kind %q severity %q",
+					item, ok, tc.ok, tc.key, tc.summary, KindTierBudgetOver, SeverityLow)
+			}
+		})
 	}
 }
