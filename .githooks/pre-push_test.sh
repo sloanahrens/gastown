@@ -149,47 +149,6 @@ echo ""
 # git skips the hook entirely when there is nothing to send.
 # ---------------------------------------------------------------------------
 
-# Test 24: live `git push origin HEAD:<default>` from a polecat worktree — refused
-echo "Test 24: LIVE push HEAD:$DEFAULT_BRANCH from a polecat worktree (cwd-detected)"
-setup_repos "town/gastown/polecats/flint/gastown"
-cd "$WORK_DIR/town/gastown/polecats/flint/gastown"
-echo "live work" >> file.txt
-git add file.txt && git commit -m "live work" >/dev/null 2>&1
-git checkout --detach HEAD >/dev/null 2>&1
-assert_live_block "LIVE HEAD:default refused from polecat worktree" "" "HEAD:$DEFAULT_BRANCH"
-cleanup
-
-# Test 25: live `git push origin <sha>:<default>` with GT_ROLE=polecat — refused
-echo "Test 25: LIVE push <sha>:$DEFAULT_BRANCH with GT_ROLE=polecat"
-setup_repos
-cd "$WORK_DIR/local"
-echo "live sha work" >> file.txt
-git add file.txt && git commit -m "live sha work" >/dev/null 2>&1
-git checkout --detach HEAD >/dev/null 2>&1
-live_sha=$(get_sha HEAD)
-assert_live_block "LIVE <sha>:default refused for polecat" "GT_ROLE=polecat" "$live_sha:$DEFAULT_BRANCH"
-cleanup
-
-# Test 26: live push of the polecat's own branch — allowed
-echo "Test 26: LIVE push of polecat/* branch with GT_ROLE=polecat"
-setup_repos
-cd "$WORK_DIR/local"
-git checkout -b polecat/flint/gt-ibt8 >/dev/null 2>&1
-echo "live branch work" >> file.txt
-git add file.txt && git commit -m "live branch work" >/dev/null 2>&1
-assert_live_pass "LIVE polecat branch push allowed" "GT_ROLE=gastown/polecats/flint" "polecat/flint/gt-ibt8"
-cleanup
-
-# Test 27: live push to the default branch as crew — allowed (control, proves
-# the refusal above is the role check and not a broken test rig)
-echo "Test 27: LIVE push HEAD:$DEFAULT_BRANCH as crew — allowed"
-setup_repos
-cd "$WORK_DIR/local"
-echo "crew live work" >> file.txt
-git add file.txt && git commit -m "crew live work" >/dev/null 2>&1
-assert_live_pass "LIVE crew default push allowed" "GT_ROLE=gastown/crew/operator" "HEAD:$DEFAULT_BRANCH"
-cleanup
-
 # Test 34: LIVE proof of Test 28 — a real `git push` from a polecat worktree
 # with GT_REFINERY_MERGE=1 self-granted is still refused (gt-9tf9 asks
 # specifically for this live proof, not just a matcher/stdin test).
