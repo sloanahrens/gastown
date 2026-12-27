@@ -9,47 +9,42 @@ import (
 )
 
 // TestPinned holds the reference a sandbox creates for the polecat image: a
-// tagged polecat ref is pinned to the digest recorded for the running commit,
-// and every refusal answers an empty reference naming its inputs.
+// tagged polecat ref is pinned to the digest recorded for the running pod,
+// keeping its registry host and port, and every refusal answers an empty
+// reference naming its inputs.
 func TestPinned(t *testing.T) {
 	t.Parallel()
 	repo := testRegistry.Repo(imagevalues.PolecatImage)
 	tagged, digestRef := repo+":dev", repo+"@"+testDigest
 	other := testRegistry.Repo(imagevalues.DaemonImage) + ":dev"
-	badValues := testValues()
-	badValues.Polecat = repo + "@sha256:short"
-	commitRecorded := "commit " + strconv.Quote(testCommit)
+	recorded := testRegistry.Ref(imagevalues.PolecatImage, testDigest)
+	notDigest := "not a digest reference of the polecat image"
 	rows := []struct {
-		name, ref, running, want, recorded string
-		values                             imagevalues.Values
-		found                              bool
+		name, recorded, ref, want, errPart string
 	}{
-		{"tagged polecat with host and port", tagged, testCommit[:12], digestRef, "", testValues(), true},
-		{"seven-character running commit", tagged, testCommit[:7], digestRef, "", testValues(), true},
-		{"digest ref", digestRef, testCommit[:12], digestRef, "", testValues(), true},
-		{"digest ref with no values", digestRef, testCommit[:12], digestRef, "", imagevalues.Values{}, false},
-		{"another image", other, testCommit[:12], other, "", testValues(), true},
-		{"no values", tagged, testCommit[:12], "", "none recorded", imagevalues.Values{}, false},
-		{"different commit", tagged, "fedcba987654", "", commitRecorded, testValues(), true},
-		{"empty running commit", tagged, "", "", commitRecorded, testValues(), true},
-		{"short running commit", tagged, testCommit[:6], "", commitRecorded, testValues(), true},
-		{"bad recorded digest", tagged, testCommit[:12], "", commitRecorded, badValues, true},
+		{"tagged polecat with host and port", recorded, tagged, digestRef, ""},
+		{"trailing newline", recorded + "\n", tagged, digestRef, ""},
+		{"digest ref", recorded, digestRef, digestRef, ""},
+		{"another image", recorded, other, other, ""},
+		{"empty recorded", "", tagged, "", "the recorded reference is empty"},
+		{"no digest", repo, tagged, "", notDigest},
+		{"another image recorded", testRegistry.Ref(imagevalues.DaemonImage, testDigest), tagged, "", notDigest},
+		{"bad digest", repo + "@sha256:short", tagged, "", notDigest},
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := imagevalues.Pinned(row.values, row.found, row.ref, row.running)
-			if row.want != "" {
+			got, err := imagevalues.Pinned(row.recorded, row.ref)
+			if row.errPart == "" {
 				if err != nil || got != row.want {
 					t.Fatalf("Pinned = (%q, %v), want %q", got, err, row.want)
 				}
 				return
 			}
-			parts := []string{strconv.Quote(row.ref), "running commit " + strconv.Quote(row.running), "recorded " + row.recorded}
 			if err == nil || got != "" {
 				t.Fatalf("Pinned = (%q, %v), want an error and an empty reference", got, err)
 			}
-			for _, part := range parts {
+			for _, part := range []string{strconv.Quote(row.ref), row.errPart} {
 				if !strings.Contains(err.Error(), part) {
 					t.Errorf("Pinned error = %q, want it to name %s", err, part)
 				}
