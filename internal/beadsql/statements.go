@@ -797,48 +797,37 @@ func BackupEventsPage(database, afterCreatedAt, afterID string, limit int) Query
 	return eventsPage(database, "*", afterCreatedAt, afterID, limit)
 }
 
-// BackupEventsPageCut reads one page of database's events table as
-// BackupEventsPage does, with old_value and new_value cut at 8192 bytes and
-// their stored lengths in old_value_bytes and new_value_bytes when cut.
-func BackupEventsPageCut(database, afterCreatedAt, afterID string, limit int) Query {
-	return eventsPage(database, eventsCutSelect, afterCreatedAt, afterID, limit)
-}
-
 // eventsValueBytes is the stored length of the three text columns a page's
 // values come from, summed per row.
 const eventsValueBytes = "COALESCE(LENGTH(old_value),0) + COALESCE(LENGTH(new_value),0) + COALESCE(LENGTH(comment),0) AS value_bytes"
 
-// BackupEventsPageSizes reads the page BackupEventsPage reads, with the same
-// bounds, refusals and order, but only id, created_at and value_bytes per row,
-// so a caller can bound a page by bytes without the values leaving the server.
-func BackupEventsPageSizes(database, afterCreatedAt, afterID string, limit int) Query {
-	return eventsPage(database, "id, created_at, "+eventsValueBytes, afterCreatedAt, afterID, limit)
-}
-
 // BackupEventsAfterCut reads database's events rows created after createdAt in
-// created_at order, at most limit rows, with BackupEventsPageCut's select list;
-// an empty createdAt has no WHERE, and ORDER BY created_at alone is covered by
-// idx_events_created_at, so the engine stops at limit without a sort.
+// created_at order, at most limit rows, with id, issue_id, event_type, actor,
+// created_at, comment and old_value and new_value cut at 8192 bytes, their
+// stored lengths in old_value_bytes and new_value_bytes; an empty createdAt has
+// no WHERE, and ORDER BY created_at alone is covered by idx_events_created_at,
+// so the engine stops at limit without a sort.
 func BackupEventsAfterCut(database, createdAt string, limit int) Query {
 	return eventsAfter(database, eventsCutSelect, createdAt, limit)
 }
 
-// BackupEventsAfterSizes reads BackupEventsAfterCut's rows with
-// BackupEventsPageSizes's select list.
+// BackupEventsAfterSizes reads BackupEventsAfterCut's rows with id, created_at
+// and value_bytes as its select list.
 func BackupEventsAfterSizes(database, createdAt string, limit int) Query {
 	return eventsAfter(database, "id, created_at, "+eventsValueBytes, createdAt, limit)
 }
 
 // BackupEventsGroupCut reads database's events rows created at createdAt with
-// an id after afterID in id order, at most limit rows, with
-// BackupEventsPageCut's select list; an empty afterID has no id term and an
-// empty createdAt is refused.
+// an id after afterID in id order, at most limit rows, with id, issue_id,
+// event_type, actor, created_at, comment and old_value and new_value cut at
+// 8192 bytes, their stored lengths in old_value_bytes and new_value_bytes; an
+// empty afterID has no id term and an empty createdAt is refused.
 func BackupEventsGroupCut(database, createdAt, afterID string, limit int) Query {
 	return eventsGroup(database, eventsCutSelect, createdAt, afterID, limit)
 }
 
-// BackupEventsGroupSizes reads BackupEventsGroupCut's rows with
-// BackupEventsPageSizes's select list.
+// BackupEventsGroupSizes reads BackupEventsGroupCut's rows with id, created_at
+// and value_bytes as its select list.
 func BackupEventsGroupSizes(database, createdAt, afterID string, limit int) Query {
 	return eventsGroup(database, "id, created_at, "+eventsValueBytes, createdAt, afterID, limit)
 }
