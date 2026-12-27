@@ -305,9 +305,10 @@ func TestEmbeddedFormulasPostBeadTextTheGuardAccepts(t *testing.T) {
 	}
 	// A scanner that goes blind fails loudly: the shipped set holds well over
 	// this many formulas and commands, so a moved directory or a broken fence
-	// walk drops either count rather than passing on nothing.
-	if len(paths) < 20 {
-		t.Fatalf("found %d embedded formulas, want at least 20 — did the glob stop matching?", len(paths))
+	// walk drops either count rather than passing on nothing. The floor is 19,
+	// not 21: two formulas were deleted on purpose (hq-dhex3 Q6).
+	if len(paths) < 19 {
+		t.Fatalf("found %d embedded formulas, want at least 19 — did the glob stop matching?", len(paths))
 	}
 	commands := 0
 	for _, path := range paths {
