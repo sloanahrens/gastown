@@ -3,7 +3,6 @@ package daemon
 import (
 	"fmt"
 	"strings"
-	"time"
 )
 
 // updateRunHold names the reason a maintenance cycle waits for an update Job the
@@ -12,7 +11,7 @@ import (
 // The pre-roll maintenance start (rollMaintenance.Start) takes this hold through
 // reconcilerStartCycle and returns ErrMaintenanceDeferred; the roll itself is
 // held by updateRollHold.
-func (d *Daemon) updateRunHold(now time.Time) string {
+func (d *Daemon) updateRunHold() string {
 	if d.updateJob == nil {
 		return ""
 	}

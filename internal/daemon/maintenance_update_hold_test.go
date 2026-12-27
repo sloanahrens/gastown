@@ -36,7 +36,7 @@ func TestMaintenanceHoldsForAnUpdateJob(t *testing.T) {
 			t.Parallel()
 			d, logs := gcTestDaemon(t)
 			d.updateJob = tt.client
-			if got := d.updateRunHold(gcTestNow); got != tt.want {
+			if got := d.updateRunHold(); got != tt.want {
 				t.Errorf("updateRunHold() = %q, want %q", got, tt.want)
 			}
 			if got := logs.String(); !strings.Contains(got, tt.wantLog) || (tt.wantLog == "" && got != "") {
@@ -72,11 +72,11 @@ func TestMaintenanceHoldsForAnUpdateJob(t *testing.T) {
 		d, logs := gcTestDaemon(t)
 		job := &fakeUpdateJob{listErr: errors.New("list refused")}
 		d.updateJob = job
-		d.updateRunHold(gcTestNow)
+		d.updateRunHold()
 		job.listErr = nil
-		d.updateRunHold(gcTestNow)
+		d.updateRunHold()
 		job.listErr = errors.New("list refused")
-		d.updateRunHold(gcTestNow)
+		d.updateRunHold()
 		if got := strings.Count(logs.String(), "the update Jobs cannot be read: list refused"); got != 2 {
 			t.Errorf("failed-read lines = %d, want 2, one per outage; log:\n%s", got, logs.String())
 		}
