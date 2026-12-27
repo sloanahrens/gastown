@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/dispatch"
 	"github.com/steveyegge/gastown/internal/land"
 )
@@ -224,7 +226,7 @@ func TestSlingAlreadyAssigned(t *testing.T) {
 		h.run.opts.force = true
 		// The real unhook leaves the bead open and unassigned; no spawn exists,
 		// so the spawn rollback has nothing to give it back.
-		h.run.unhook = func(_, id string) error {
+		h.run.unhook = func(_, id, _, _ string) error {
 			h.mu.Lock()
 			h.beads[id].Status, h.beads[id].Assignee = "open", ""
 			h.mu.Unlock()
@@ -422,7 +424,7 @@ func TestSlingForcedSpawnRollbackRestoresTheHolder(t *testing.T) {
 		return &ResolvedTarget{Agent: spawn.AgentID(), WorkDir: spawn.ClonePath, NewPolecatInfo: spawn}, nil
 	}
 	// The real unhook leaves the bead open and unassigned.
-	h.run.unhook = func(_, id string) error {
+	h.run.unhook = func(_, id, _, _ string) error {
 		h.mu.Lock()
 		h.beads[id].Status, h.beads[id].Assignee = "open", ""
 		h.mu.Unlock()
@@ -457,7 +459,7 @@ func TestSlingForcedSpawnRollbackKeepsAnotherHoldersWork(t *testing.T) {
 		spawn := h.newSpawn("gastown")
 		return &ResolvedTarget{Agent: spawn.AgentID(), WorkDir: spawn.ClonePath, NewPolecatInfo: spawn}, nil
 	}
-	h.run.unhook = func(_, id string) error {
+	h.run.unhook = func(_, id, _, _ string) error {
 		h.mu.Lock()
 		h.beads[id].Status, h.beads[id].Assignee = "open", ""
 		h.mu.Unlock()
@@ -509,7 +511,7 @@ func TestSlingForcedSpawnRollbackDeclinedUnhookRestoreLeavesTheRawFields(t *test
 				spawn := h.newSpawn("gastown")
 				return &ResolvedTarget{Agent: spawn.AgentID(), WorkDir: spawn.ClonePath, NewPolecatInfo: spawn}, nil
 			}
-			h.run.unhook = func(_, id string) error {
+			h.run.unhook = func(_, id, _, _ string) error {
 				h.mu.Lock()
 				h.beads[id].Status, h.beads[id].Assignee = "open", ""
 				h.mu.Unlock()
@@ -1103,5 +1105,70 @@ func TestSlingRefusalSilencesUsage(t *testing.T) {
 	}
 	if misuseCmd.SilenceUsage {
 		t.Error("a mistyped invocation should keep cobra's usage block")
+	}
+}
+
+// TestSlingUnhookGuardRefusalStopsBeforeTheHook: a guard refusal names the bead and writes no hook; other errors still hook.
+func TestSlingUnhookGuardRefusalStopsBeforeTheHook(t *testing.T) {
+	t.Parallel()
+	const holder = "gastown/polecats/Nux"
+	for _, tc := range []struct {
+		name     string
+		err      error
+		wantHook bool
+	}{
+		{"guard refused", beads.ErrGuardNotHeld, false},
+		{"other unhook error", errors.New("bd is down"), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := newSlingHarness(t)
+			h.addBead(slingBead, beadInfo{Status: "hooked", Assignee: holder})
+			h.run.opts.force = true
+			h.run.unhook = func(_, _, _, _ string) error { return tc.err }
+			err := h.sling(slingBead, holder)
+			if !tc.wantHook {
+				if err == nil || !errors.Is(err, beads.ErrGuardNotHeld) || !strings.Contains(err.Error(), slingBead) {
+					t.Fatalf("sling error = %v, want one naming %s and wrapping ErrGuardNotHeld", err, slingBead)
+				}
+				h.wantNo("hook ")
+				return
+			}
+			if err != nil {
+				t.Fatalf("sling: %v", err)
+			}
+			h.wantCalls("hook ", "hook "+slingBead+" "+holder)
+		})
+	}
+}
+
+// TestUnhookFromPreviousOwnerLeavesAClaimWrittenSinceTheRead: a changed holder or status leaves the bead alone.
+func TestUnhookFromPreviousOwnerLeavesAClaimWrittenSinceTheRead(t *testing.T) {
+	t.Parallel()
+	const beadID, holder = "gt-unhook-guard", "gastown/polecats/Nux"
+	for _, tc := range []struct {
+		name, assignee, status, wantAssignee, wantStatus string
+		wantGuard                                        bool
+	}{
+		{"assignee changed since the read", "gastown/crew/operator", "hooked", "gastown/crew/operator", "hooked", true},
+		{"status changed since the read", holder, "in_progress", holder, "in_progress", true},
+		{"unchanged bead is unhooked", holder, "hooked", "", "open", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			db := beadsfake.New()
+			db.Seed(beads.Issue{ID: beadID, Title: "t", Status: tc.status, Assignee: tc.assignee})
+			err := unhookFromPreviousOwner(fakeSlingStores(db), t.TempDir(), beadID, holder, "hooked")
+			if held := errors.Is(err, beads.ErrGuardNotHeld); held != tc.wantGuard || (!held && err != nil) {
+				t.Fatalf("unhook error = %v, want ErrGuardNotHeld=%v", err, tc.wantGuard)
+			}
+			got, showErr := db.Show(beadID)
+			if showErr != nil {
+				t.Fatalf("show: %v", showErr)
+			}
+			if got.Assignee != tc.wantAssignee || got.Status != tc.wantStatus {
+				t.Fatalf("bead = %s to %q, want %s to %q", got.Status, got.Assignee, tc.wantStatus, tc.wantAssignee)
+			}
+		})
 	}
 }
