@@ -438,8 +438,8 @@ func TestTierSweepBudgetStepFilesBeads(t *testing.T) {
 			if !slices.Equal(opened, []string{"gastown"}) {
 				t.Errorf("opened bead store for %q, want [gastown]", opened)
 			}
-			if len(bd.created) != 1 || bd.created[0].Title != "tier budget: internal/a over its time budget" || !slices.Equal(bd.created[0].Labels, []string{tierBudgetLabel}) {
-				t.Fatalf("created = %+v, want one %s bead for internal/a", bd.created, tierBudgetLabel)
+			if len(bd.created) != 1 || bd.created[0].Title != "tier budget: internal/a over its time budget" || !slices.Equal(bd.created[0].Labels, []string{tierBudgetLabel, tierBudgetOverseerLabel}) {
+				t.Fatalf("created = %+v, want one %s %s bead for internal/a", bd.created, tierBudgetLabel, tierBudgetOverseerLabel)
 			}
 			rec, err := tiersweep.ReadBudgetRecord(path)
 			if err != nil || len(rec.Over) != 1 || !rec.Over[0].Confirmed {

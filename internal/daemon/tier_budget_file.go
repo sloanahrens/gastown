@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/tiersweep"
 )
 
@@ -12,8 +13,9 @@ import (
 const tierBudgetLabel = "tier-budget"
 
 // tierBudgetOverseerLabel holds a filed bead until the overseer names the cost;
-// the spec dispatcher skips a bead that carries it.
-const tierBudgetOverseerLabel = "needs-overseer"
+// the spec dispatcher skips a bead that carries it. It is the plain spelling
+// polecat already names, not the gt:-prefixed one.
+const tierBudgetOverseerLabel = polecat.NeedsOverseerLabel
 
 // FileTierBudgetBeads files one bead per package with a Confirmed non-wall
 // overrun in rec order (worst first), unless a non-closed tier-budget bead
