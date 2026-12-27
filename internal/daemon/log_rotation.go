@@ -10,7 +10,27 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"gopkg.in/natefinch/lumberjack.v2"
 )
+
+// daemonLogMaxMB is the size at which lumberjack rotates daemon.log. It must
+// stay under townstate.MaxFlaggedBytes (64 MiB), or the nightly backup skips it.
+const daemonLogMaxMB = 48
+
+// daemonLogMaxBackups is how many rotated daemon.log files lumberjack keeps.
+const daemonLogMaxBackups = 7
+
+// newDaemonLogWriter returns the rotating writer for the daemon log at path.
+func newDaemonLogWriter(path string) *lumberjack.Logger {
+	return &lumberjack.Logger{
+		Filename:   path,
+		MaxSize:    daemonLogMaxMB, // megabytes
+		MaxBackups: daemonLogMaxBackups,
+		MaxAge:     7, // days
+		Compress:   true,
+	}
+}
 
 const (
 	// logRotationMaxSize is the max size in bytes before auto-rotation triggers.

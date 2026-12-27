@@ -62,7 +62,6 @@ import (
 	"github.com/steveyegge/gastown/internal/util"
 	"github.com/steveyegge/gastown/internal/version"
 	"github.com/steveyegge/gastown/internal/wisp"
-	"gopkg.in/natefinch/lumberjack.v2"
 )
 
 // Daemon is the town-level background service.
@@ -1865,14 +1864,8 @@ func New(config *Config) (*Daemon, error) {
 	_, logStatErr := os.Stat(config.LogFile)
 	logPreexisted := !os.IsNotExist(logStatErr)
 
-	// Open log file with rotation (100MB max, 3 backups, 7 days, compressed)
-	logWriter := &lumberjack.Logger{
-		Filename:   config.LogFile,
-		MaxSize:    100, // megabytes
-		MaxBackups: 3,
-		MaxAge:     7, // days
-		Compress:   true,
-	}
+	// Open log file with rotation (see newDaemonLogWriter)
+	logWriter := newDaemonLogWriter(config.LogFile)
 
 	logger := log.New(logWriter, "", log.LstdFlags)
 
