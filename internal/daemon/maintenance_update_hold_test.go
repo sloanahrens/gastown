@@ -1,17 +1,21 @@
 package daemon
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
 
+	"github.com/jonboulle/clockwork"
+
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/reconcile"
+	"github.com/steveyegge/gastown/internal/update"
 )
 
-// TestMaintenanceHoldsForAnUpdateJob covers updateRunHold's rows, then a due duty
-// that waits for an active Job: no cycle starts and the flag stays free, and the
-// duty starts once the Job is gone.
+// TestMaintenanceHoldsForAnUpdateJob covers updateRunHold's rows and its failed-read
+// log, a due duty that waits for an active Job and starts after it, and the pre-roll
+// start deferring on the same hold.
 func TestMaintenanceHoldsForAnUpdateJob(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -60,6 +64,40 @@ func TestMaintenanceHoldsForAnUpdateJob(t *testing.T) {
 		}
 		if !strings.Contains(logs.String(), "scheduled_maintenance: update Job gt-update-abc is still active") {
 			t.Errorf("log names no hold; log:\n%s", logs.String())
+		}
+	})
+
+	t.Run("a failed read, a good read and the same failed read again log the failure twice", func(t *testing.T) {
+		t.Parallel()
+		d, logs := gcTestDaemon(t)
+		job := &fakeUpdateJob{listErr: errors.New("list refused")}
+		d.updateJob = job
+		d.updateRunHold(gcTestNow)
+		job.listErr = nil
+		d.updateRunHold(gcTestNow)
+		job.listErr = errors.New("list refused")
+		d.updateRunHold(gcTestNow)
+		if got := strings.Count(logs.String(), "the update Jobs cannot be read: list refused"); got != 2 {
+			t.Errorf("failed-read lines = %d, want 2, one per outage; log:\n%s", got, logs.String())
+		}
+	})
+
+	t.Run("the pre-roll start defers while a Job is active and the flag stays free", func(t *testing.T) {
+		t.Parallel()
+		d, f, _, _ := reconcilerStartDaemon(t, nil)
+		d.clock = clockwork.NewFakeClockAt(gcTestNow)
+		seedDutyRecord(t, d.config.TownRoot, gcTestNow)
+		f.sizes = map[string]gcMeasure{"hq": {mib, mib}, "gastown": {mib, mib}}
+		f.serverDBs = []string{"gastown", "hq"}
+		d.maint.gcExternal = func(*Daemon) (bool, string) { return false, "stub" }
+		d.updateJob = &fakeUpdateJob{active: []string{"gt-update-abc"}}
+		obs := []reconcile.Observation{{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue}}
+		roll := &rollMaintenance{d: d, obs: obs}
+		if err := roll.Start(context.Background()); !errors.Is(err, update.ErrMaintenanceDeferred) {
+			t.Fatalf("rollMaintenance.Start() = %v, want update.ErrMaintenanceDeferred", err)
+		}
+		if d.maintenanceGCRunning.Load() {
+			t.Error("the maintenance flag is held with an update Job active; want it free")
 		}
 	})
 }
