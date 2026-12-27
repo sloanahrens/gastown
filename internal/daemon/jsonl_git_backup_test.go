@@ -2369,7 +2369,7 @@ func TestBackupFakesServeAPagedRead(t *testing.T) {
 
 			// The page-size read answers from the same rows, one size row each.
 			sizeDir := t.TempDir()
-			if _, err := tc.fake(t)(eventsSizesTable, beadsql.BackupEventsPageSizes("gt", "", "", rows), sizeDir, "/data", time.Minute); err != nil {
+			if _, err := tc.fake(t)(eventsSizesTable, beadsql.BackupEventsAfterSizes("gt", "", rows), sizeDir, "/data", time.Minute); err != nil {
 				t.Fatalf("size read over %s: %v", tc.name, err)
 			}
 			if got, err := readEventLines(filepath.Join(sizeDir, eventsSizesTable+".jsonl")); err != nil || len(got) != rows {

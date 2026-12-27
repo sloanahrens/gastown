@@ -19,7 +19,9 @@ import (
 
 // TestIntegrationEventsCutExportMatchesUncut: on real Dolt a page holding a
 // value over the backup cap, one under it and NULLs exports the same bytes
-// through BackupEventsPageCut as through BackupEventsPage.
+// through BackupEventsAfterCut as through BackupEventsPage. The three seeded
+// rows have different created_at values, so both statements return them in the
+// same order.
 func TestIntegrationEventsCutExportMatchesUncut(t *testing.T) {
 	t.Parallel()
 	testutil.RequireDoltContainer(t)
@@ -82,7 +84,7 @@ func TestIntegrationEventsCutExportMatchesUncut(t *testing.T) {
 		return out
 	}
 	uncut := exportBytes("uncut", beadsql.BackupEventsPage(dbName, "", "", 10))
-	cut := exportBytes("cut", beadsql.BackupEventsPageCut(dbName, "", "", 10))
+	cut := exportBytes("cut", beadsql.BackupEventsAfterCut(dbName, "", 10))
 	if !bytes.Contains(uncut, []byte("...[truncated")) {
 		t.Error("the uncut export holds no truncated value: the over-cap row was not capped")
 	}

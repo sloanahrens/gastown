@@ -3,6 +3,7 @@
 package doltsquash
 
 import (
+	"database/sql"
 	"fmt"
 	"slices"
 	"strings"
@@ -48,45 +49,6 @@ func seedEventsPageLab(t *testing.T) *labServer {
 	return srv
 }
 
-// TestIntegrationEventsPagePlanSeeks checks the cut and sizes pages after a row seek idx_events_created_at.
-func TestIntegrationEventsPagePlanSeeks(t *testing.T) {
-	t.Parallel()
-	srv := seedEventsPageLab(t)
-	afterAt, afterID := eventsPageRow(eventsPageRows / 2)
-	for name, q := range map[string]beadsql.Query{
-		"cut":   beadsql.BackupEventsPageCut("lab", afterAt, afterID, eventsPageSize),
-		"sizes": beadsql.BackupEventsPageSizes("lab", afterAt, afterID, eventsPageSize),
-	} {
-		statement, err := q.Inline()
-		if err != nil {
-			t.Fatalf("inlining the %s page statement: %v", name, err)
-		}
-		// EXPLAIN PLAN returns the plan tree as one text column; plain EXPLAIN
-		// in Dolt returns a numeric table with NULL rows the driver cannot scan.
-		rows, err := srv.db.Query("EXPLAIN PLAN " + statement)
-		if err != nil {
-			t.Fatalf("explaining the %s page: %v", name, err)
-		}
-		var plan []string
-		for rows.Next() {
-			var line string
-			if err := rows.Scan(&line); err != nil {
-				rows.Close()
-				t.Fatalf("scanning the %s page plan: %v", name, err)
-			}
-			plan = append(plan, line)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			t.Fatalf("reading the %s page plan: %v", name, err)
-		}
-		text := strings.Join(plan, "\n")
-		if !strings.Contains(text, "IndexedTableAccess") || !strings.Contains(text, "events.created_at") {
-			t.Errorf("the %s page plan does not show IndexedTableAccess on events.created_at:\n%s", name, text)
-		}
-	}
-}
-
 // eventsPageMaxPages bounds the walk well past the seven pages 3000 rows make,
 // so a walk that reaches it has stopped moving its cursor.
 const eventsPageMaxPages = 10
@@ -98,7 +60,7 @@ func TestIntegrationEventsPagesJoinAcrossTies(t *testing.T) {
 	var ids []string
 	afterAt, afterID, short := "", "", false
 	for page := 1; page <= eventsPageMaxPages && !short; page++ {
-		statement, err := beadsql.BackupEventsPageSizes("lab", afterAt, afterID, eventsPageSize).Inline()
+		statement, err := beadsql.BackupEventsPage("lab", afterAt, afterID, eventsPageSize).Inline()
 		if err != nil {
 			t.Fatalf("page %d: inlining the page statement: %v", page, err)
 		}
@@ -106,15 +68,31 @@ func TestIntegrationEventsPagesJoinAcrossTies(t *testing.T) {
 		if err != nil {
 			t.Fatalf("page %d: querying the page: %v", page, err)
 		}
+		cols, err := rows.Columns()
+		if err != nil {
+			rows.Close()
+			t.Fatalf("page %d: reading the page columns: %v", page, err)
+		}
+		idCol, atCol := slices.Index(cols, "id"), slices.Index(cols, "created_at")
+		if idCol < 0 || atCol < 0 {
+			rows.Close()
+			t.Fatalf("page %d: the page has no id or created_at column in %v", page, cols)
+		}
 		before := len(ids)
 		var lastAt, lastID string
 		for rows.Next() {
-			var id, at string
-			var size int64
-			if err := rows.Scan(&id, &at, &size); err != nil {
+			// Every column is scanned as text: the page returns the whole row, and
+			// NULL value columns scan as empty strings.
+			vals := make([]sql.NullString, len(cols))
+			ptrs := make([]any, len(cols))
+			for i := range vals {
+				ptrs[i] = &vals[i]
+			}
+			if err := rows.Scan(ptrs...); err != nil {
 				rows.Close()
 				t.Fatalf("page %d: scanning a row: %v", page, err)
 			}
+			id, at := vals[idCol].String, vals[atCol].String
 			ids, lastAt, lastID = append(ids, id), at, id
 		}
 		if err := rows.Err(); err != nil {

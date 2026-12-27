@@ -256,17 +256,17 @@ func TestEventsFakeAnswersSizeQuery(t *testing.T) {
 	}
 	export := fake.exporter(t, nil)
 	for _, tc := range []struct {
-		name, after, afterID string
-		limit                int
-		want                 []eventsSizeRow
+		name string
+		q    beadsql.Query
+		want []eventsSizeRow
 	}{
-		{"the first page", "", "", 2, []eventsSizeRow{{id1, "2026-10-31 10:00:00", 6}, {id2, "2026-10-31 10:00:01", 0}}},
-		{"the rows after the first", "2026-10-31 10:00:00", id1, 5, []eventsSizeRow{{id2, "2026-10-31 10:00:01", 0}, {id3, "2026-10-31 10:00:01", 3}}},
-		{"no rows after the last", "2026-10-31 10:00:01", id3, 5, nil},
+		{"the first page", beadsql.BackupEventsAfterSizes("hq", "", 2), []eventsSizeRow{{id1, "2026-10-31 10:00:00", 6}, {id2, "2026-10-31 10:00:01", 0}}},
+		{"the rows after the first", beadsql.BackupEventsAfterSizes("hq", "2026-10-31 10:00:00", 5), []eventsSizeRow{{id2, "2026-10-31 10:00:01", 0}, {id3, "2026-10-31 10:00:01", 3}}},
+		{"no rows after the last", beadsql.BackupEventsAfterSizes("hq", "2026-10-31 10:00:01", 5), nil},
+		{"the rest of one second's group", beadsql.BackupEventsGroupSizes("hq", "2026-10-31 10:00:01", id2, 5), []eventsSizeRow{{id3, "2026-10-31 10:00:01", 3}}},
 	} {
 		dir := t.TempDir()
-		q := beadsql.BackupEventsPageSizes("hq", tc.after, tc.afterID, tc.limit)
-		if _, err := export(eventsSizesTable, q, dir, "/data", time.Minute); err != nil {
+		if _, err := export(eventsSizesTable, tc.q, dir, "/data", time.Minute); err != nil {
 			t.Fatalf("%s: size read: %v", tc.name, err)
 		}
 		paths, err := jsonlShardPaths(dir, eventsSizesTable)
