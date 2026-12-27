@@ -317,15 +317,17 @@ func TestRunAutoForceStillTakesAHookedBead(t *testing.T) {
 	}
 }
 
-// TestRunRefusesAnOpenBeadSomeoneHolds is gt-e6sx6g: an open bead with a crew
-// assignee, held before the dispatch read it or while it spawned a seat, is
-// refused; a dead polecat's open bead and a forced sling still hook.
-func TestRunRefusesAnOpenBeadSomeoneHolds(t *testing.T) {
+// TestRunRefusesABeadSomeoneHolds is gt-e6sx6g and gt-ecoe7i: a bead with a
+// crew assignee, held before the dispatch read it or while it spawned a seat,
+// is refused in every status, including on a resume; a dead polecat's open or
+// hooked bead and a forced sling still hook.
+func TestRunRefusesABeadSomeoneHolds(t *testing.T) {
 	t.Parallel()
 	const crew = "town/crew/dunlin"
 	tests := []struct {
 		name                    string
 		reads                   []holdTestRead
+		resume                  string
 		dead, force             bool
 		refusedBy               string
 		spawns, rollback, hooks int
@@ -342,6 +344,19 @@ func TestRunRefusesAnOpenBeadSomeoneHolds(t *testing.T) {
 			spawns:    1, rollback: 1,
 		},
 		{
+			name:      "crew claim in progress lands at the claim",
+			reads:     []holdTestRead{{bead: &Bead{Status: "open"}}, {bead: &Bead{Status: "in_progress", Assignee: crew}}},
+			refusedBy: crew,
+			spawns:    1, rollback: 1,
+		},
+		{
+			name:      "crew claim in progress lands at the claim on a resume",
+			reads:     []holdTestRead{{bead: &Bead{Status: "open"}}, {bead: &Bead{Status: "in_progress", Assignee: crew}}},
+			resume:    "polecat/onyx/gt-other+abc",
+			refusedBy: crew,
+			spawns:    1, rollback: 1,
+		},
+		{
 			name:   "dead polecat assignee still hooks",
 			reads:  []holdTestRead{{bead: &Bead{Status: "open", Assignee: "gastown/polecats/ghost"}}},
 			dead:   true,
@@ -353,6 +368,12 @@ func TestRunRefusesAnOpenBeadSomeoneHolds(t *testing.T) {
 			force:  true,
 			spawns: 1, hooks: 1,
 		},
+		{
+			name:   "forced sling over an in-progress crew claim still hooks",
+			reads:  []holdTestRead{{bead: &Bead{Status: "open"}}, {bead: &Bead{Status: "in_progress", Assignee: crew}}},
+			force:  true,
+			spawns: 1, hooks: 1,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -360,6 +381,7 @@ func TestRunRefusesAnOpenBeadSomeoneHolds(t *testing.T) {
 			f := &fakeSlingDeps{reads: tt.reads, agentDead: tt.dead}
 			opts := holdTestOptions()
 			opts.Force = tt.force
+			opts.ResumeBranch = tt.resume
 			result, err := Run(context.Background(), f.deps(), opts)
 			if tt.refusedBy == "" {
 				if err != nil {

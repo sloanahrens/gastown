@@ -157,7 +157,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 		// Auto-force when hooked/in_progress agent's session is confirmed dead (gt-npzy, GH#1380).
 		// Mirrors the dead-agent detection in the single-sling CLI path so that
 		// programmatic dispatch also handles stale hooks from nuked polecats.
-		if (info.Status == "hooked" || info.Status == "in_progress") && info.Assignee != "" && d.AgentDead(info.Assignee) {
+		if (info.Status == "hooked" || info.Status == "in_progress") && info.Assignee != "" && !isCrewAssignee(info.Assignee) && d.AgentDead(info.Assignee) {
 			// A dead holder does not mean dead work: refuse when the work
 			// survives on a branch or survival cannot be verified, exactly as
 			// the CLI path does (gt-3qfp, gt-vm5g4). Scheduler callers read the
@@ -196,9 +196,10 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 	}
 
 	// An open bead someone already holds is not a ready bead (gt-e6sx6g): a dead
-	// polecat's open bead is reclaimable, any other holder needs --force.
+	// polecat's open bead is reclaimable, any other holder needs --force. A crew
+	// holder is refused in every status (gt-ecoe7i).
 	if !explicitForce {
-		if holder := openBeadHolder(info.Status, info.Assignee, d.AgentDead); holder != "" {
+		if holder := beadHolder(info.Status, info.Assignee, d.AgentDead); holder != "" {
 			result.ErrMsg = "held by " + holder
 			return result, fmt.Errorf("%s %s is held by %s\nAnother agent holds this bead. Use --force to sling it to one anyway",
 				dispatch.SlingRefusalMarker, opts.BeadID, holder)
@@ -564,10 +565,11 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 			// the start reads (the human labels, the prose ruling), and the
 			// deferred test, which the guard there already answers with this
 			// same --force. A hooked or pinned status is deliberately not
-			// re-read: those are the re-slings that --force, and a dead
-			// holder, are allowed to make.
-			// An open bead held by someone else is a hold too (gt-e6sx6g).
-			hold = openBeadHolder(latest.Status, latest.Assignee, d.AgentDead)
+			// re-read for a polecat holder: those are the re-slings that
+			// --force, and a dead holder, are allowed to make.
+			// An open bead held by someone else is a hold too (gt-e6sx6g), and a
+			// crew holder is a hold in every status (gt-ecoe7i).
+			hold = beadHolder(latest.Status, latest.Assignee, d.AgentDead)
 			if hold == "" {
 				hold = dispatch.SlingHoldFields(latest.Labels, latest.Assignee, latest.Design, latest.Notes, op)
 			}
@@ -751,18 +753,33 @@ func IsDeferredBead(info *Bead) bool {
 	return info.Status == "deferred"
 }
 
-// openBeadHolder returns the assignee holding an open bead, or "" when the bead
-// is not open, has no assignee, or belongs to a dead polecat. Only a polecat
-// address is asked of agentDead (gt-e6sx6g).
-func openBeadHolder(status, assignee string, agentDead func(string) bool) string {
+// beadHolder returns the assignee holding a bead this dispatch may not take: a
+// crew holder in any status, or any assignee on an open bead. It is "" when the
+// bead has no assignee, is neither open nor crew-held, or belongs to a dead
+// polecat. Only a polecat address is asked of agentDead; a crew address never
+// is (gt-e6sx6g, gt-ecoe7i).
+func beadHolder(status, assignee string, agentDead func(string) bool) string {
 	assignee = strings.TrimSpace(assignee)
-	if !strings.EqualFold(strings.TrimSpace(status), "open") || assignee == "" {
+	if assignee == "" {
+		return ""
+	}
+	if isCrewAssignee(assignee) {
+		return assignee
+	}
+	if !strings.EqualFold(strings.TrimSpace(status), "open") {
 		return ""
 	}
 	if strings.Contains(assignee, "/polecats/") && agentDead(assignee) {
 		return ""
 	}
 	return assignee
+}
+
+// isCrewAssignee reports whether assignee is a crew address of the form
+// <rig or town>/crew/<name>.
+func isCrewAssignee(assignee string) bool {
+	parts := strings.Split(strings.TrimSpace(assignee), "/")
+	return len(parts) == 3 && parts[1] == "crew" && parts[0] != "" && parts[2] != ""
 }
 
 // RawMetadataRollbackReason marks the rollback of a dispatch that failed
