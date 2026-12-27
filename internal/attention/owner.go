@@ -211,6 +211,9 @@ var ruleOwners = map[string]Owner{
 	RuleUpdateJobParked: OwnerOverseer,
 	// A roll the maintenance flag holds too long is the overseer's to release (gt-kyhgkv).
 	RuleUpdateRollHeld: OwnerOverseer,
+	// A person's sweep hold is the overseer's to read or release while it is set,
+	// and its unreadable record is the town's own file to look at (gt-pp9070).
+	RuleSweepHeld: OwnerOverseer,
 	// A failed or aborted update run is the overseer's to read: it names the
 	// outcome, the step and the detail, and decides whether the roll is tried
 	// again (gt-7xuvfi).
