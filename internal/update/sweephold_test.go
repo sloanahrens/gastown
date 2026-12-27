@@ -3,17 +3,13 @@ package update
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/gofrs/flock"
 )
-
-type sweepFail struct{ writeErr, closeErr error }
-
-func (f sweepFail) Write([]byte) (int, error) { return 0, f.writeErr }
-func (f sweepFail) Close() error              { return f.closeErr }
 
 // TestSweepHold holds that a sweep hold round-trips, ends at Until, overwrites
 // an expired hold, and every refused write leaves the file as it was.
@@ -115,48 +111,107 @@ func TestSweepHold(t *testing.T) {
 	if _, err := RemoveSweepHold(unreadable); err == nil {
 		t.Error("RemoveSweepHold(non-empty dir) = nil, want an error")
 	}
-	// A read-only town root cannot create the state directory.
+	// A regular file where the state directory belongs refuses write and remove.
 	blocked := t.TempDir()
-	if err := os.Chmod(blocked, 0o500); err != nil {
+	if err := os.MkdirAll(filepath.Dir(Dir(blocked)), dirMode); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(Dir(blocked), []byte("x"), fileMode); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(Dir(blocked)) })
 	if err := WriteSweepHold(blocked, hold); err == nil {
-		t.Error("WriteSweepHold in read-only town root = nil, want an error")
+		t.Error("WriteSweepHold with a file at the state directory = nil, want an error")
 	}
-	if err := os.Chmod(blocked, dirMode); err != nil {
+	if ok, err := RemoveSweepHold(blocked); err == nil || ok {
+		t.Errorf("RemoveSweepHold with a file at the state directory = (%v, %v), want an error", ok, err)
+	}
+	// A directory where sweep-hold.lock belongs fails the lock for root too.
+	lockBlocked := t.TempDir()
+	if err := os.MkdirAll(Dir(lockBlocked), dirMode); err != nil {
 		t.Fatal(err)
 	}
-	// An expired file in a read-only state directory cannot be removed.
+	lockPath := filepath.Join(Dir(lockBlocked), sweepHoldLockName)
+	if err := os.Mkdir(lockPath, dirMode); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(lockBlocked) })
+	if err := WriteSweepHold(lockBlocked, hold); err == nil || errors.Is(err, ErrSweepHoldLocked) {
+		t.Errorf("WriteSweepHold with %s a directory = %v, want a lock error other than ErrSweepHoldLocked", sweepHoldLockName, err)
+	}
+	if ok, err := RemoveSweepHold(lockBlocked); err == nil || errors.Is(err, ErrSweepHoldLocked) || ok {
+		t.Errorf("RemoveSweepHold with %s a directory = (%v, %v), want a lock error other than ErrSweepHoldLocked", sweepHoldLockName, ok, err)
+	}
+}
+
+// TestSweepHoldWriteFailure holds that a failed file write returns the error,
+// leaves an expired hold unchanged, and releases the lock for the next write.
+func TestSweepHoldWriteFailure(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC().Add(-time.Minute)
+	hold := SweepHold{Reason: "upgrade", Owner: "operator", Since: now, Until: now.Add(time.Hour)}
+	town := t.TempDir()
+	if err := os.MkdirAll(Dir(town), dirMode); err != nil {
+		t.Fatal(err)
+	}
+	old, err := json.Marshal(SweepHold{Reason: "old", Owner: "old", Since: now.Add(-2 * time.Hour), Until: now.Add(-time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(Dir(town), sweepHoldFileName)
 	if err := os.WriteFile(path, old, fileMode); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(Dir(town), 0o500); err != nil {
+	writeErr := errors.New("write failed")
+	err = writeSweepHold(town, hold, func(string, []byte, os.FileMode) error { return writeErr })
+	if !errors.Is(err, writeErr) {
+		t.Fatalf("writeSweepHold with a failing write = %v, want error wrapping %v", err, writeErr)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != string(old) {
+		t.Errorf("a failed write changed the expired hold: %q, %v", got, err)
+	}
+	if err := WriteSweepHold(town, hold); err != nil {
+		t.Fatalf("WriteSweepHold after a failed write = %v, want the lock released", err)
+	}
+}
+
+// TestSweepHoldLocked holds that a write and a remove are refused while
+// sweep-hold.lock is held, leaving an expired hold file unchanged.
+func TestSweepHoldLocked(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC().Add(-time.Minute)
+	hold := SweepHold{Reason: "upgrade", Owner: "operator", Since: now, Until: now.Add(time.Hour)}
+	town := t.TempDir()
+	if err := os.MkdirAll(Dir(town), dirMode); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteSweepHold(town, hold); err == nil {
-		t.Error("WriteSweepHold over expired in read-only dir = nil, want an error")
-	}
-	if err := os.Chmod(Dir(town), dirMode); err != nil {
+	old, err := json.Marshal(SweepHold{Reason: "old", Owner: "old", Since: now.Add(-2 * time.Hour), Until: now.Add(-time.Hour)})
+	if err != nil {
 		t.Fatal(err)
 	}
-	// A failing create, write or close returns its error and leaves no file.
-	if err := writeSweepHoldFile(filepath.Join(t.TempDir(), "h"), []byte("{}"), func(string) (io.WriteCloser, error) {
-		return nil, errors.New("no create")
-	}); err == nil {
-		t.Error("writeSweepHoldFile with failing create = nil, want an error")
+	path := filepath.Join(Dir(town), sweepHoldFileName)
+	if err := os.WriteFile(path, old, fileMode); err != nil {
+		t.Fatal(err)
 	}
-	for _, tc := range []sweepFail{{writeErr: errors.New("write failed")}, {closeErr: errors.New("close failed")}} {
-		p := filepath.Join(t.TempDir(), sweepHoldFileName)
-		err := writeSweepHoldFile(p, []byte("{}"), func(string) (io.WriteCloser, error) { return tc, nil })
-		want := tc.writeErr
-		if want == nil {
-			want = tc.closeErr
-		}
-		if err == nil || !errors.Is(err, want) {
-			t.Errorf("writeSweepHoldFile(%+v) = %v, want %v", tc, err, want)
-		}
-		if _, serr := os.Stat(p); !errors.Is(serr, os.ErrNotExist) {
-			t.Errorf("failing write left %s: %v", p, serr)
-		}
+	fl := flock.New(filepath.Join(Dir(town), sweepHoldLockName))
+	ok, err := fl.TryLock()
+	if err != nil || !ok {
+		t.Fatalf("TryLock on %s = (%v, %v), want the lock", sweepHoldLockName, ok, err)
+	}
+	t.Cleanup(func() { _ = fl.Unlock() })
+	if err := WriteSweepHold(town, hold); !errors.Is(err, ErrSweepHoldLocked) {
+		t.Errorf("WriteSweepHold while locked = %v, want ErrSweepHoldLocked", err)
+	}
+	if ok, err := RemoveSweepHold(town); !errors.Is(err, ErrSweepHoldLocked) || ok {
+		t.Errorf("RemoveSweepHold while locked = (%v, %v), want (false, ErrSweepHoldLocked)", ok, err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != string(old) {
+		t.Errorf("a refused write or remove changed the expired hold: %q, %v", got, err)
+	}
+	if err := fl.Unlock(); err != nil {
+		t.Fatalf("Unlock: %v", err)
+	}
+	if err := WriteSweepHold(town, hold); err != nil {
+		t.Fatalf("WriteSweepHold after unlock = %v, want it to succeed", err)
 	}
 }
