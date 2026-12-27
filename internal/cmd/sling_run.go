@@ -165,7 +165,7 @@ type slingDeps struct {
 
 	// Reassignment away from a previous holder.
 	requester          func() string
-	unhook             func(townRoot, beadID string) error
+	unhook             func(townRoot, beadID, holder, status string) error
 	recordReassignment func(townRoot, beadID, from, to, requester string)
 
 	// Formula and hook writes.
@@ -305,7 +305,9 @@ func realSlingDepsFor(stores slingStores) *slingDeps {
 		wakeRig:        wakeRigAgents,
 
 		requester: reassignRequester,
-		unhook:    func(townRoot, beadID string) error { return unhookFromPreviousOwner(stores, townRoot, beadID) },
+		unhook: func(townRoot, beadID, holder, status string) error {
+			return unhookFromPreviousOwner(stores, townRoot, beadID, holder, status)
+		},
 		recordReassignment: func(townRoot, beadID, from, to, requester string) {
 			recordReassignment(stores, townRoot, beadID, from, to, requester)
 		},
@@ -404,8 +406,10 @@ func (d *slingDeps) orphanMolecule(info *beadInfo) bool {
 }
 
 // unhookFromPreviousOwner sets a force-reassigned bead back to open with no
-// assignee.
-func unhookFromPreviousOwner(stores slingStores, townRoot, beadID string) error {
+// assignee, only while it still has the holder and status the sling read.
+func unhookFromPreviousOwner(stores slingStores, townRoot, beadID, holder, status string) error {
 	open, unassigned := string(beads.StatusOpen), ""
-	return stores.pinnedAt(beads.ResolveHookDir(townRoot, beadID, "")).Update(beadID, beads.UpdateOptions{Status: &open, Assignee: &unassigned})
+	return stores.pinnedAt(beads.ResolveHookDir(townRoot, beadID, "")).Update(beadID, beads.UpdateOptions{
+		Status: &open, Assignee: &unassigned, IfStatus: status, IfAssignee: &holder,
+	})
 }

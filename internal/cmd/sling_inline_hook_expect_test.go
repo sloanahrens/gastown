@@ -38,7 +38,7 @@ func TestSlingInlineHookExpectsTheHolderItRead(t *testing.T) {
 			h.addBead(slingBead, tc.bead)
 			h.run.opts.force = tc.force
 			if tc.unhook != nil {
-				h.run.unhook = func(_, id string) error { return tc.unhook(h) }
+				h.run.unhook = func(_, id, _, _ string) error { return tc.unhook(h) }
 			}
 			var got *string
 			orig := h.run.hook

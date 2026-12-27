@@ -281,7 +281,7 @@ func TestSlingOntoExistingSeatHandBackLeavesTheUnhookRestoreAlone(t *testing.T) 
 	h := newSlingHarness(t)
 	h.addBead(beadID, beadInfo{Status: "hooked", Assignee: pearl})
 	h.run.opts.force = true
-	h.run.unhook = func(_, id string) error {
+	h.run.unhook = func(_, id, _, _ string) error {
 		h.mu.Lock()
 		if b := h.beads[id]; b != nil {
 			b.Status, b.Assignee = "open", ""

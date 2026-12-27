@@ -994,8 +994,11 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 		if r.opts.dryRun {
 			fmt.Fprintf(r.out, "Would unhook %s from previous assignee\n", beadID)
 		} else {
-			// Unhook the bead from old owner (set status back to open)
-			if err := r.unhook(townRoot, beadID); err != nil {
+			// Unhook the bead from the old owner, guarded on the holder and status read.
+			if err := r.unhook(townRoot, beadID, info.Assignee, info.Status); err != nil {
+				if errors.Is(err, beads.ErrGuardNotHeld) {
+					return fmt.Errorf("bead %s changed since it was read; not unhooking it: %w", beadID, err)
+				}
 				fmt.Fprintf(r.out, "%s Could not unhook bead from old owner: %v\n", style.Dim.Render("Warning:"), err)
 			} else {
 				unhooked = true

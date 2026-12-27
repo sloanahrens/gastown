@@ -225,7 +225,7 @@ func newSlingHarness(t *testing.T) *slingHarness {
 		wakeRig:   func(rig string) { h.record("wake rig %s", rig) },
 
 		requester: func() string { return "tester" },
-		unhook:    func(_, id string) error { h.record("unhook %s", id); return nil },
+		unhook:    func(_, id, _, _ string) error { h.record("unhook %s", id); return nil },
 		recordReassignment: func(_, id, from, to, _ string) {
 			h.record("reassign %s %s -> %s", id, from, to)
 		},
