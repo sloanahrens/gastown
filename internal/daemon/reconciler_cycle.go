@@ -178,7 +178,7 @@ func (d *Daemon) reconcilerStartCycle(now time.Time, obs []reconcile.Observation
 			return false
 		}
 	}
-	if hold := d.updateRunHold(); hold != "" {
+	if hold := d.updateRunHold(now); hold != "" {
 		d.flagHeldLog.logAs(d.logger.Printf, "update_run_hold", hold,
 			"scheduled_maintenance: "+hold)
 		return false

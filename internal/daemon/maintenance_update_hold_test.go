@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jonboulle/clockwork"
 
@@ -13,34 +14,68 @@ import (
 	"github.com/steveyegge/gastown/internal/update"
 )
 
-// TestMaintenanceHoldsForAnUpdateJob covers updateRunHold's rows and its failed-read
-// log, a due duty that waits for an active Job and starts after it, and the pre-roll
+// TestMaintenanceHoldsForAnUpdateJob covers updateRunHold's rows and its outage limit,
+// a due duty that waits for an active Job and starts after it, and the pre-roll
 // start deferring on the same hold.
 func TestMaintenanceHoldsForAnUpdateJob(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name    string
-		client  updateJobClient
-		want    string // the hold's reason, or "" for none
-		wantLog string // a substring the log carries; "" means no line at all
+		name   string
+		client updateJobClient
+		want   string // the hold's reason, or "" for none
 	}{
 		{name: "a nil cluster client holds nothing", client: nil},
 		{name: "no Job holds nothing", client: &fakeUpdateJob{}},
 		{name: "an active Job holds and names it", client: &fakeUpdateJob{active: []string{"gt-update-abc"}},
 			want: "update Job gt-update-abc is still active; not starting a maintenance cycle"},
-		{name: "a failed read holds nothing and is logged", client: &fakeUpdateJob{listErr: errors.New("list refused")},
-			wantLog: "the update Jobs cannot be read: list refused"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			d, logs := gcTestDaemon(t)
 			d.updateJob = tt.client
-			if got := d.updateRunHold(); got != tt.want {
+			if got := d.updateRunHold(gcTestNow); got != tt.want {
 				t.Errorf("updateRunHold() = %q, want %q", got, tt.want)
 			}
-			if got := logs.String(); !strings.Contains(got, tt.wantLog) || (tt.wantLog == "" && got != "") {
-				t.Errorf("log = %q, want it to carry %q and nothing else", got, tt.wantLog)
+			if got := logs.String(); got != "" {
+				t.Errorf("log = %q, want no line", got)
+			}
+		})
+	}
+
+	// A failed read holds with its error until updateReadHoldLimit after the first
+	// failure; a good read in between restarts that count.
+	failing := errors.New("list refused")
+	type read struct {
+		at   time.Duration
+		err  error
+		held bool
+	} // err is nil for a good read
+	outages := []struct {
+		name   string
+		reads  []read
+		logged int
+	}{ // logged: past-the-limit announcements
+		{name: "a failed read at 0 holds", reads: []read{{0, failing, true}}},
+		{name: "a failed read at 29 minutes holds", reads: []read{{0, failing, true}, {29 * time.Minute, failing, true}}},
+		{name: "a failed read at 30 minutes holds nothing", logged: 1, reads: []read{{0, failing, true}, {30 * time.Minute, failing, false}, {31 * time.Minute, failing, false}}},
+		{name: "a good read restarts the 30 minutes", logged: 1, reads: []read{{0, failing, true}, {20 * time.Minute, nil, false}, {40 * time.Minute, failing, true}, {70 * time.Minute, failing, false}}},
+	}
+	for _, tt := range outages {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d, logs := gcTestDaemon(t)
+			job := &fakeUpdateJob{}
+			d.updateJob = job
+			for _, r := range tt.reads {
+				job.listErr = r.err
+				got := d.updateRunHold(gcTestNow.Add(r.at))
+				if (got != "") != r.held || (r.held && !strings.Contains(got, failing.Error())) {
+					t.Fatalf("at %s updateRunHold() = %q, want held=%v with the read error", r.at, got, r.held)
+				}
+			}
+			if n := strings.Count(logs.String(), "have been unreadable"); n != tt.logged {
+				t.Errorf("announcements = %d, want %d; log:\n%s", n, tt.logged, logs.String())
 			}
 		})
 	}
@@ -64,21 +99,6 @@ func TestMaintenanceHoldsForAnUpdateJob(t *testing.T) {
 		}
 		if !strings.Contains(logs.String(), "scheduled_maintenance: update Job gt-update-abc is still active") {
 			t.Errorf("log names no hold; log:\n%s", logs.String())
-		}
-	})
-
-	t.Run("a failed read, a good read and the same failed read again log the failure twice", func(t *testing.T) {
-		t.Parallel()
-		d, logs := gcTestDaemon(t)
-		job := &fakeUpdateJob{listErr: errors.New("list refused")}
-		d.updateJob = job
-		d.updateRunHold()
-		job.listErr = nil
-		d.updateRunHold()
-		job.listErr = errors.New("list refused")
-		d.updateRunHold()
-		if got := strings.Count(logs.String(), "the update Jobs cannot be read: list refused"); got != 2 {
-			t.Errorf("failed-read lines = %d, want 2, one per outage; log:\n%s", got, logs.String())
 		}
 	})
 
