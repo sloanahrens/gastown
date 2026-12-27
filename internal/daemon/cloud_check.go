@@ -3,8 +3,7 @@ package daemon
 // cloud_check is the town's interval cloud check: the devops `cloudcheck`
 // binary runs in the daemon's process tree, writes the status file the
 // dashboard's Cloud pane reads, and raises one attention item while it fails
-// (gt-c57pax). A warn or fail item the status file records for the release bot
-// is raised as its own attention item on a run that passed (gt-ai62q7).
+// (gt-c57pax).
 //
 // The check runs only in the daemon pod, and every run's child carries
 // CLOUD_CHECK_HOST=pod in its environment, which the binary reads to run only
@@ -31,7 +30,6 @@ package daemon
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -94,20 +92,8 @@ const (
 	// failure refreshes it, not a second one; a run exiting 0 that wrote clears it.
 	cloudCheckAlertKey = "cloud_check:failed"
 
-	// cloudCheckReleasebotAlertKey is the one escalation a good run raises for a
-	// Release bot warn or fail; a later clean report clears it.
-	cloudCheckReleasebotAlertKey = "cloud_check:releasebot"
-
 	// cloudCheckLedgerAlertKey is raised while the ledger receives no rows.
 	cloudCheckLedgerAlertKey = "cloud_check:ledger_stale"
-
-	// cloudCheckReleasebotSection is the only section prefix matched: other
-	// sections' warns are routine.
-	cloudCheckReleasebotSection = "Release bot"
-
-	// cloudCheckReleasebotTextCount and TextMax bound the message's texts.
-	cloudCheckReleasebotTextCount = 3
-	cloudCheckReleasebotTextMax   = 160
 )
 
 // cloudCheckSeams are the patrol's clock, runner and side effects, replaceable
@@ -294,40 +280,6 @@ func (d *Daemon) cloudCheckOffEntries(ctx context.Context, s cloudCheckSeams) []
 	return []string{cloudCheckOffEnv + "=" + dir}
 }
 
-// cloudCheckItem is one entry of the status file's items array.
-type cloudCheckItem struct {
-	Level   string `json:"level"`
-	Section string `json:"section"`
-	Text    string `json:"text"`
-}
-
-// cloudCheckReleasebotTexts returns the first cloudCheckReleasebotTextCount
-// Release bot item texts whose level does not say "ok"; an unknown level counts.
-func cloudCheckReleasebotTexts(items []cloudCheckItem) []string {
-	var texts []string
-	for _, item := range items {
-		if !strings.HasPrefix(item.Section, cloudCheckReleasebotSection) ||
-			strings.EqualFold(strings.TrimSpace(item.Level), "ok") {
-			continue
-		}
-		texts = append(texts, cloudCheckTextLine(item.Text))
-		if len(texts) == cloudCheckReleasebotTextCount {
-			break
-		}
-	}
-	return texts
-}
-
-// cloudCheckTextLine makes one item's text one line, cut to
-// cloudCheckReleasebotTextMax runes with the cut marked.
-func cloudCheckTextLine(text string) string {
-	line := strings.Join(strings.Fields(text), " ")
-	if runes := []rune(line); len(runes) > cloudCheckReleasebotTextMax {
-		line = string(runes[:cloudCheckReleasebotTextMax-1]) + "…"
-	}
-	return line
-}
-
 // runCloudCheckPatrol is the tick: it runs the check once per interval, off the
 // loop goroutine, and does nothing while the previous check is still running.
 func (d *Daemon) runCloudCheckPatrol() {
@@ -452,8 +404,6 @@ func (d *Daemon) cloudCheckPass(s cloudCheckSeams, started time.Time) {
 	}
 	d.logger.Printf("cloud_check: %s: %s in %v", command, status, elapsed)
 	d.recordPatrolRun(&patrolLastRunMemory{}, "cloud_check", s.now())
-	// The run passed, so the status just written is this run's own report.
-	d.cloudCheckReleasebotStatus(s, statusPath, after.body)
 	if d.cloudCheckAlertRaised.CompareAndSwap(true, false) {
 		if clearErr := s.clear(cloudCheckAlertKey); clearErr != nil {
 			// The alert is still open; keep the marker so the next good run
@@ -579,41 +529,6 @@ func (d *Daemon) cloudCheckRunnerStoppedUnreadable(s cloudCheckSeams, err error)
 	if raiseErr := s.escalate(cloudCheckRunnerStoppedCheckKey, cloudUnreadableSummary(err)); raiseErr != nil {
 		d.logger.Printf("cloud_check: escalating %s: %v", cloudCheckRunnerStoppedCheckKey, raiseErr)
 	}
-}
-
-// cloudCheckReleasebotStatus raises or clears the release bot alert from the
-// status file a good run just wrote: one alert however many items match, a
-// repeat refreshing the same key; a report with none clears it when open. A
-// report that cannot be parsed, or holds no items key, leaves the alert as it
-// is: it says nothing about the release bot.
-func (d *Daemon) cloudCheckReleasebotStatus(s cloudCheckSeams, statusPath, body string) {
-	var report struct {
-		Items *[]cloudCheckItem `json:"items"`
-	}
-	// The body is another process's: one that is not its JSON, or has no items
-	// key, is no information, so the alert is left as it is.
-	err := json.Unmarshal([]byte(body), &report)
-	if err != nil || report.Items == nil {
-		d.logger.Printf("cloud_check: %s: not a report with an items key; the release bot alert is left as it is", statusPath)
-		return
-	}
-	texts := cloudCheckReleasebotTexts(*report.Items)
-	if len(texts) == 0 {
-		if d.cloudCheckReleasebotAlertRaised.CompareAndSwap(true, false) {
-			if clearErr := s.clear(cloudCheckReleasebotAlertKey); clearErr != nil {
-				// Still open; keep the marker so a later good run clears it.
-				d.cloudCheckReleasebotAlertRaised.Store(true)
-			}
-		}
-		return
-	}
-	message := fmt.Sprintf("cloud_check: release bot in %s: %s", statusPath, strings.Join(texts, "; "))
-	if raiseErr := s.escalate(cloudCheckReleasebotAlertKey, message); raiseErr != nil {
-		// The seam logs why; the marker stays unset, so the next run raises again.
-		d.logger.Printf("cloud_check: the release bot alert %s did not reach the town; raising it again next run", cloudCheckReleasebotAlertKey)
-		return
-	}
-	d.cloudCheckReleasebotAlertRaised.Store(true)
 }
 
 // cloudCheckUnconfigured logs a key-file line once per daemon run, so a town
