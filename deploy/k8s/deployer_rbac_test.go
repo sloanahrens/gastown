@@ -162,13 +162,12 @@ var deployerOpsGTAllowed = map[string]deployerGrant{
 }
 
 // deployerBirdReadAllowed is the exact set the gt bird-read Role may grant: pods,
-// pod logs and exec, the four Deployments' reads, and the reads of the CronJobs,
-// Jobs and Roles the overseer checks after an apply, with no watch and no
+// pod logs, the four Deployments' reads, and the reads of the CronJobs, Jobs and
+// Roles the overseer checks after an apply, with no watch, no exec and no
 // port-forward.
 var deployerBirdReadAllowed = map[string]deployerGrant{
 	"pods":        {"", deployerOpsReadVerbs},
 	"pods/log":    {"", []string{"get"}},
-	"pods/exec":   {"", []string{"create"}},
 	"deployments": {"apps", deployerOpsReadVerbs},
 	"cronjobs":    {"batch", deployerOpsReadVerbs},
 	"jobs":        {"batch", deployerOpsReadVerbs},
@@ -1043,13 +1042,11 @@ func TestDeployerRBACRoles(t *testing.T) {
 			want: deployerViolation{Role: birdReadRole, Kind: deployerMissingGrant, APIGroup: "", Resource: "pods", Verb: "list"},
 		},
 		{
-			name: "the bird-read pods/exec rule removed",
+			name: "a pods/exec create rule planted in the bird-read Role",
 			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
-				return editDeployerRole(docs, birdReadRole, func(d *deployerRBACDoc) {
-					d.Rules = slices.DeleteFunc(d.Rules, func(r deployerRBACRule) bool { return slices.Contains(r.Resources, "pods/exec") })
-				})
+				return appendDeployerRule(docs, birdReadRole, deployerRBACRule{APIGroups: []string{""}, Resources: []string{"pods/exec"}, Verbs: []string{"create"}})
 			},
-			want: deployerViolation{Role: birdReadRole, Kind: deployerMissingGrant, APIGroup: "", Resource: "pods/exec", Verb: "create"},
+			want: deployerViolation{Role: birdReadRole, Rule: birdRules + 1, Kind: deployerUnknownResource, Resource: "pods/exec"},
 		},
 		{
 			name: "a Deployment name dropped from the bird-read Role",
@@ -1740,6 +1737,47 @@ func deployerPolicyLiteral(t *testing.T, expr, pat string) string {
 		t.Fatalf("the validation expression %q matches no %s", expr, pat)
 	}
 	return m[1]
+}
+
+// birdReadExecRules returns the rules of every Role named bird-read, in any
+// namespace, that name pods/exec or pods/attach. A missing gt Role fails here.
+func birdReadExecRules(t *testing.T, docs []deployerRBACDoc) []deployerRBACRule {
+	t.Helper()
+	deployerRoleRules(t, docs, birdReadRole)
+	var execRules []deployerRBACRule
+	for _, d := range docs {
+		if d.Kind != "Role" || d.Metadata.Name != birdReadRole {
+			continue
+		}
+		for _, r := range d.Rules {
+			if slices.Contains(r.Resources, "pods/exec") || slices.Contains(r.Resources, "pods/attach") {
+				execRules = append(execRules, r)
+			}
+		}
+	}
+	return execRules
+}
+
+// TestDeployerBirdReadHoldsNoExec holds the bird-read Role to no exec: neither
+// pods/exec nor pods/attach is named in it, and a planted rule naming one is found.
+func TestDeployerBirdReadHoldsNoExec(t *testing.T) {
+	t.Parallel()
+	docs := loadDeployerRBAC(t)
+	if got := birdReadExecRules(t, docs); len(got) > 0 {
+		t.Fatalf("%s holds %d rule(s) naming pods/exec or pods/attach, want none: %v", birdReadRole, len(got), got)
+	}
+	for _, tc := range []struct{ name, resource string }{
+		{"a pods/exec create rule planted in bird-read", "pods/exec"},
+		{"a pods/attach create rule planted in bird-read", "pods/attach"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			edited := appendDeployerRule(cloneDeployerDocs(docs), birdReadRole, deployerRBACRule{APIGroups: []string{""}, Resources: []string{tc.resource}, Verbs: []string{"create"}})
+			if got := birdReadExecRules(t, edited); len(got) != 1 {
+				t.Errorf("with %s the Role holds %d exec rules, want 1", tc.name, len(got))
+			}
+		})
+	}
 }
 
 // TestDeployerBirdReadExecPolicyAndBinding pins the gt-bird-read-exec policy and binding as written.
