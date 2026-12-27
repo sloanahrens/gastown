@@ -62,12 +62,13 @@ func lockSweepHold(townRoot string) (func(), error) {
 // lock across the read, check and write, refuses with ErrSweepHoldLocked when
 // another holds it, and replaces an expired hold atomically.
 func WriteSweepHold(townRoot string, h SweepHold) error {
-	return writeSweepHold(townRoot, h, atomicfile.WriteFile)
+	return writeSweepHold(townRoot, h, atomicfile.WriteFile, lockSweepHold)
 }
 
-// writeSweepHold is WriteSweepHold with the file write injected so a test can
-// drive a failed write without a read-only directory.
-func writeSweepHold(townRoot string, h SweepHold, write func(string, []byte, os.FileMode) error) error {
+// writeSweepHold is WriteSweepHold with the file write and the lock injected
+// so a test can drive a failed write or a failed lock without a read-only
+// directory or a directory at the lock path.
+func writeSweepHold(townRoot string, h SweepHold, write func(string, []byte, os.FileMode) error, lock func(string) (func(), error)) error {
 	if strings.TrimSpace(h.Reason) == "" {
 		return errors.New("write sweep hold: empty reason")
 	}
@@ -92,7 +93,7 @@ func writeSweepHold(townRoot string, h SweepHold, write func(string, []byte, os.
 	if err := os.MkdirAll(dir, dirMode); err != nil {
 		return fmt.Errorf("create update state directory %s: %w", dir, err)
 	}
-	unlock, err := lockSweepHold(townRoot)
+	unlock, err := lock(townRoot)
 	if err != nil {
 		return err
 	}
@@ -136,7 +137,13 @@ func ReadSweepHold(townRoot string, now time.Time) (SweepHold, bool, error) {
 // ErrSweepHoldLocked when another holds it. A missing state directory has no
 // hold and returns (false, nil).
 func RemoveSweepHold(townRoot string) (bool, error) {
-	unlock, err := lockSweepHold(townRoot)
+	return removeSweepHold(townRoot, lockSweepHold)
+}
+
+// removeSweepHold is RemoveSweepHold with the lock injected so a test can
+// drive a failed lock without a directory at the lock path.
+func removeSweepHold(townRoot string, lock func(string) (func(), error)) (bool, error) {
+	unlock, err := lock(townRoot)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
