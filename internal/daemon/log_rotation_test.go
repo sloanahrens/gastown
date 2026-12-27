@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/steveyegge/gastown/internal/townstate"
 )
 
 func TestCopyTruncateRotate(t *testing.T) {
@@ -306,5 +308,31 @@ func TestCleanDaemonDir_Integration(t *testing.T) {
 	// Verify file is gone
 	if _, err := os.Stat(stalePath); !os.IsNotExist(err) {
 		t.Errorf("stale archive should have been deleted")
+	}
+}
+
+func TestDaemonLogWriter_RotatesUnderTownStateBound(t *testing.T) {
+	t.Parallel()
+	// Rotate below the bound the nightly backup checks for credentials.
+	got := int64(newDaemonLogWriter("x").MaxSize) << 20
+	if got > townstate.MaxFlaggedBytes*3/4 {
+		t.Errorf("rotation size = %d bytes, want at most %d (three quarters of townstate.MaxFlaggedBytes)", got, townstate.MaxFlaggedBytes*3/4)
+	}
+}
+
+func TestDaemonLogWriter_Settings(t *testing.T) {
+	t.Parallel()
+	w := newDaemonLogWriter("x")
+	if w.Filename != "x" {
+		t.Errorf("Filename = %q, want %q", w.Filename, "x")
+	}
+	if w.MaxBackups != 7 {
+		t.Errorf("MaxBackups = %d, want 7", w.MaxBackups)
+	}
+	if w.MaxAge != 7 {
+		t.Errorf("MaxAge = %d, want 7", w.MaxAge)
+	}
+	if !w.Compress {
+		t.Errorf("Compress = false, want true")
 	}
 }
