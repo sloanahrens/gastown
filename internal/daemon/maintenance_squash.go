@@ -603,7 +603,13 @@ func (d *Daemon) runSquashDatabaseExclusive(ctx context.Context, db string, cut 
 // deferred run never frees a cycle's flag (gt-g0lds7). While it holds the flag it
 // names itself in maintenanceFlagHolder (gt-w4xl61). Both guards are released on
 // every return, a panic included.
+//
+// An update Job still active refuses before either guard is taken, with the
+// reason updateRunHold names wrapped in errSquashGCRunning (gt-v7rrch).
 func (d *Daemon) holdSquashGuards(holder string, fn func() error) error {
+	if reason := d.updateRunHold(d.maintenance().now()); reason != "" {
+		return fmt.Errorf("%s: %w", reason, errSquashGCRunning)
+	}
 	if !d.maintenanceGCRunning.CompareAndSwap(false, true) {
 		return errSquashGCRunning
 	}
