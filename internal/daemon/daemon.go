@@ -853,6 +853,9 @@ type Daemon struct {
 	// maintenanceFlagHeld is when an update roll first found the flag held, and
 	// whether its long-hold line is logged (updateRollHold, gt-b3v1zz).
 	maintenanceFlagHeld maintenanceFlagHold
+	// updateReadFailing records the update Job list read outage: its first and
+	// last failed read and whether its past-the-limit line is logged (gt-745aa9).
+	updateReadFailing updateReadOutage
 	// maintenanceStep names the maintenance step in flight; empty when no cycle runs.
 	maintenanceStep atomic.Value // string
 	// maintenanceGCRequestRunID is the run id of the update job's maintenance
