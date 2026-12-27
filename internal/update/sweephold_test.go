@@ -128,6 +128,68 @@ func TestSweepHold(t *testing.T) {
 	}
 }
 
+// TestSweepHoldBound holds that ReadSweepHold caps Until at Since plus
+// SweepHoldMax, and bounds an unparseable file by its modification time.
+func TestSweepHoldBound(t *testing.T) {
+	t.Parallel()
+	since := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	end := since.Add(SweepHoldMax)
+	newTown := func(content string) string {
+		dir := t.TempDir()
+		if err := os.MkdirAll(Dir(dir), dirMode); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(Dir(dir), sweepHoldFileName), []byte(content), fileMode); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	data, err := json.Marshal(SweepHold{Reason: "r", Owner: "operator", Since: since, Until: since.Add(72 * time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	town := newTown(string(data))
+	got, ok, err := ReadSweepHold(town, since.Add(time.Minute))
+	if err != nil || !ok || !got.Until.Equal(end) {
+		t.Fatalf("ReadSweepHold(overlong) = (%+v, %v, %v), want held until %s", got, ok, err, end)
+	}
+	if _, ok, err := ReadSweepHold(town, end); err != nil || ok {
+		t.Fatalf("ReadSweepHold(overlong, at capped end) = (_, %v, %v), want absent", ok, err)
+	}
+	broken := newTown("{not json")
+	mod := time.Now().UTC().Add(-SweepHoldMax - time.Minute)
+	if err := os.Chtimes(filepath.Join(Dir(broken), sweepHoldFileName), mod, mod); err != nil {
+		t.Fatal(err)
+	}
+	bend := mod.Add(SweepHoldMax)
+	got, ok, err = ReadSweepHold(broken, bend.Add(-time.Second))
+	if err == nil || !ok || !got.Until.Equal(bend) {
+		t.Fatalf("ReadSweepHold(broken, before bound) = (%+v, %v, %v), want error and held until %s", got, ok, err, bend)
+	}
+	if _, ok, err := ReadSweepHold(broken, bend); err == nil || ok {
+		t.Fatalf("ReadSweepHold(broken, at bound) = (_, %v, %v), want error and absent", ok, err)
+	}
+	now := time.Now().UTC()
+	hold := SweepHold{Reason: "upgrade", Owner: "operator", Since: now, Until: now.Add(time.Hour)}
+	if err := WriteSweepHold(broken, hold); err != nil {
+		t.Fatalf("WriteSweepHold(broken, past bound) = %v, want overwrite", err)
+	}
+	if got, ok, err := ReadSweepHold(broken, time.Now().UTC()); err != nil || !ok || got.Reason != hold.Reason {
+		t.Fatalf("ReadSweepHold(after overwrite) = (%+v, %v, %v), want the new hold", got, ok, err)
+	}
+	// A path whose modification time cannot be read is an error and absent.
+	loop := newTown("")
+	if err := os.Remove(filepath.Join(Dir(loop), sweepHoldFileName)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(sweepHoldFileName, filepath.Join(Dir(loop), sweepHoldFileName)); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := ReadSweepHold(loop, now); err == nil || ok {
+		t.Fatalf("ReadSweepHold(stat fails) = (_, %v, %v), want error and absent", ok, err)
+	}
+}
+
 // TestSweepHoldWriteFailure holds that a failed file write returns the error,
 // leaves an expired hold unchanged, and releases the lock for the next write.
 func TestSweepHoldWriteFailure(t *testing.T) {
