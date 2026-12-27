@@ -338,6 +338,28 @@ func TestRunRefusesABeadSomeoneHolds(t *testing.T) {
 			refusedBy: crew,
 		},
 		{
+			name:      "crew assignee at the start in hooked",
+			reads:     []holdTestRead{{bead: &Bead{Status: "hooked", Assignee: crew}}},
+			refusedBy: crew,
+		},
+		{
+			name:      "crew assignee at the start in hooked on a resume",
+			reads:     []holdTestRead{{bead: &Bead{Status: "hooked", Assignee: crew}}},
+			resume:    "polecat/onyx/gt-other+abc",
+			refusedBy: crew,
+		},
+		{
+			name:      "crew assignee at the start in in_progress",
+			reads:     []holdTestRead{{bead: &Bead{Status: "in_progress", Assignee: crew}}},
+			refusedBy: crew,
+		},
+		{
+			name:      "crew assignee at the start in in_progress on a resume",
+			reads:     []holdTestRead{{bead: &Bead{Status: "in_progress", Assignee: crew}}},
+			resume:    "polecat/onyx/gt-other+abc",
+			refusedBy: crew,
+		},
+		{
 			name:      "crew assignee lands at the claim",
 			reads:     []holdTestRead{{bead: &Bead{Status: "open"}}, {bead: &Bead{Status: "open", Assignee: crew}}},
 			refusedBy: crew,
@@ -374,6 +396,12 @@ func TestRunRefusesABeadSomeoneHolds(t *testing.T) {
 			force:  true,
 			spawns: 1, hooks: 1,
 		},
+		{
+			name:   "forced sling over a hooked crew claim still hooks",
+			reads:  []holdTestRead{{bead: &Bead{Status: "hooked", Assignee: crew}}},
+			force:  true,
+			spawns: 1, hooks: 1,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -398,6 +426,9 @@ func TestRunRefusesABeadSomeoneHolds(t *testing.T) {
 				if !strings.Contains(id, "/polecats/") {
 					t.Errorf("AgentDead asked about %q, want only polecat assignees", id)
 				}
+			}
+			if tt.refusedBy == crew && len(f.deadAsked) != 0 {
+				t.Errorf("AgentDead asked about %v, want the crew holder never asked", f.deadAsked)
 			}
 		})
 	}
