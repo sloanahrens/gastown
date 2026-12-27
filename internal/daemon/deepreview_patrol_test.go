@@ -523,8 +523,8 @@ func TestShadowRunReportsACreateItCouldNotMake(t *testing.T) {
 	}
 }
 
-// TestShadowPlanNoteRendersTheShellPlanShape pins the note to the shape
-// scripts/deep-review.sh plan prints: the key lines, then one landings line per
+// TestShadowPlanNoteRendersTheShellPlanShape pins the note to the shape the
+// deleted shell plan printed: the key lines, then one landings line per
 // reviewed landing, then the cursor line the next run starts from.
 func TestShadowPlanNoteRendersTheShellPlanShape(t *testing.T) {
 	t.Parallel()

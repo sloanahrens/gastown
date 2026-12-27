@@ -4,9 +4,7 @@
 //
 // Nothing here opens a file, runs a command or reads a clock. The notes text,
 // the landings bytes and the run's now arrive as arguments, so every rule is a
-// table row and the command and daemon layers own the I/O. Until the port is
-// finished, scripts/deep-review.sh is the behavior these functions must
-// reproduce (gt-xx2da).
+// table row and the command and daemon layers own the I/O.
 package deepreview
 
 import (
@@ -81,7 +79,7 @@ type Cursor struct {
 
 // cursorLine matches a cursor line's timestamp and the optional path one space
 // after it. Everything after that space is the path, spaces included; a tab
-// there does not match, and the shell refuses such a line too.
+// there does not match.
 var cursorLine = regexp.MustCompile(`^cursor: (\S+)(?: (.*))?$`)
 
 // cursorPathOK reports whether p is the shape git writes for a file in the

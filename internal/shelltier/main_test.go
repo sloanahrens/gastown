@@ -16,7 +16,6 @@ func TestMain(m *testing.M) {
 // was written: the scripts, in git's order, with no testdata fixtures.
 var trackedShellTests = []string{
 	"deploy/k8s/kind/kind_test.sh",
-	"scripts/deep-review_test.sh",
 }
 
 // trackedLister is the fake git: it lists the tracked scripts and nothing else.

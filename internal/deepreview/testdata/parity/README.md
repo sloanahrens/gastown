@@ -1,9 +1,9 @@
 # Deep-review plan parity fixture
 
-`parity_test.go` holds the Go plan against the shell's plan on this fixture, the
-gate the design sets before `scripts/deep-review.sh` is deleted. Do not edit
-`expected.txt` or `landings.jsonl`: they are the shell's output, recorded once
-and compared as written.
+`parity_test.go` holds the Go plan against the recorded shell plan on this
+fixture. The shell script is deleted; do not edit `expected.txt` or
+`landings.jsonl`: they are the shell's output, recorded once and compared as
+written.
 
 The fixture covers what the port must not get wrong:
 
@@ -17,33 +17,5 @@ The fixture covers what the port must not get wrong:
   `expected.txt` is the shell's stdout: the slice size, the cursor, the window
   start, the record count and the skipped count.
 
-Regenerate from the repo root with the same command that produced the recording:
-
-```sh
-scripts/deep-review.sh plan --mode landings \
-  --landings internal/deepreview/testdata/parity/ledger.jsonl \
-  --prev-notes internal/deepreview/testdata/parity/notes.txt \
-  --now 2026-10-10T10:00:00Z \
-  --out internal/deepreview/testdata/parity \
-  > internal/deepreview/testdata/parity/expected.txt
-```
-
-`--mode landings` keeps the fixture repo-free: plan builds the risky-landings
-slice and never touches a git tree, so no rotation slice is recorded. The run
-also writes `classified.jsonl` and empty `slice.txt`, `slice-rows.txt`,
-`reviewed-lines.txt` and `docs.txt` into `--out`; only the outputs the test reads
-are kept.
-
-Regenerate in two steps: the command above, then the cleanup of the run's other
-outputs, which are untracked files in the fixture directory until deleted.
-
-```sh
-rm -f internal/deepreview/testdata/parity/classified.jsonl \
-      internal/deepreview/testdata/parity/slice.txt \
-      internal/deepreview/testdata/parity/slice-rows.txt \
-      internal/deepreview/testdata/parity/reviewed-lines.txt \
-      internal/deepreview/testdata/parity/docs.txt
-```
-
-`--out` stays on the fixture directory: `expected.txt` records the run's `out=`
-line, so a temporary directory would change the recording.
+The script is deleted, so this recording cannot be regenerated. It stays as
+written: `expected.txt` is the run's stdout, including its `out=` line.
