@@ -346,9 +346,6 @@ func (d *Daemon) cacheTrim(ctx context.Context, mode string) bool {
 	}
 	d.cacheTrimNoOp.clearUnmounted(mounted)
 	claims, errs := cacheTrimClaims(profiles)
-	for _, err := range errs {
-		d.cacheTrimLogf("disk_maintenance: cache trim: not applied: %v", err)
-	}
 	// The pass runs the sandbox mirror's copy of the polecat image the CI-built
 	// values file names, when that file is there, so the trim's helper is the
 	// one built with the daemon's commit rather than a moving tag a profile
@@ -358,6 +355,24 @@ func (d *Daemon) cacheTrim(ctx context.Context, mode string) bool {
 	// before the empty-claims return below, so a malformed file is named in a
 	// pass with nothing to trim rather than only in one that trims (gt-714vqw).
 	valuesImage, fromValues, err := d.cacheTrimImage(ctx)
+	// With a values file every Job runs its digest, which imagevalues refuses
+	// unless it is one, so the pin has nothing to do and no claim is dropped for an image no Job runs.
+	if d.sandboxImagePin != nil && !fromValues {
+		kept := make([]cacheTrimClaim, 0, len(claims))
+		for _, claim := range claims {
+			pinned, err := d.sandboxImagePin(claim.Image)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("the cache claim %s: the image %q could not be pinned: %w", claim.ClaimName, claim.Image, err))
+				continue
+			}
+			claim.Image = pinned
+			kept = append(kept, claim)
+		}
+		claims = kept
+	}
+	for _, err := range errs {
+		d.cacheTrimLogf("disk_maintenance: cache trim: not applied: %v", err)
+	}
 	if err != nil {
 		d.cacheTrimLogf("disk_maintenance: cache trim: %v; nothing trimmed", err)
 		return false
