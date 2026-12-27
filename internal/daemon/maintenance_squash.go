@@ -687,8 +687,11 @@ func (d *Daemon) runSquashDatabase(ctx context.Context, db string, cut time.Time
 
 // recoverSquashDatabase is the default recovery seam: it recovers a dead run's
 // branches in one database through doltsquash.RecoverOnly, with the cut now
-// minus keep_days as doltsquash.Decide computes it. The run marker is held for
-// the recovery's length, so a live run's branches are not read as a dead run's.
+// minus keep_days as doltsquash.Decide computes it. It pins one session
+// connection as runSquashDatabase does, so a dropped connection fails the
+// recovery rather than letting a new session continue on main. The run marker is
+// held for the recovery's length, so a live run's branches are not read as a
+// dead run's.
 func (d *Daemon) recoverSquashDatabase(ctx context.Context, db string, now time.Time, settings *agentconfig.SquashSettings) (*doltsquash.Recovery, error) {
 	// No settings means no bound to run the recovery under: refuse before any
 	// connection opens, rather than dereference the nil block.
@@ -704,8 +707,13 @@ func (d *Daemon) recoverSquashDatabase(ctx context.Context, db string, now time.
 	conn.SetMaxOpenConns(1)
 	runCtx, cancel := context.WithTimeout(ctx, settings.MaxRuntime)
 	defer cancel()
+	pin, err := conn.Conn(runCtx)
+	if err != nil {
+		return nil, fmt.Errorf("squash: taking a connection to %s: %w", db, err)
+	}
+	defer pin.Close()
 	return doltsquash.RecoverOnly(runCtx, doltsquash.RecoverInput{
-		Exec:   doltsquash.SQLExec{Conn: conn},
+		Exec:   doltsquash.SQLExec{Conn: pin},
 		Marker: &squashMarker{path: squashMarkerPath(d.config.TownRoot)},
 		Cut:    now.Add(-time.Duration(settings.KeepDays) * 24 * time.Hour),
 	})
@@ -713,7 +721,9 @@ func (d *Daemon) recoverSquashDatabase(ctx context.Context, db string, now time.
 
 // retainSquashDatabase is the default retention seam: it runs the second
 // verification and retention on one database through doltsquash.RetainOnly with
-// the run marker and settings.Retain, bounded by MaxRuntime.
+// the run marker and settings.Retain, bounded by MaxRuntime. It pins one
+// session connection as runSquashDatabase does, so a dropped connection fails
+// the retention rather than letting a new session continue on main.
 func (d *Daemon) retainSquashDatabase(ctx context.Context, db string, now, swappedAt time.Time, settings *agentconfig.SquashSettings) (doltsquash.RetainResult, error) {
 	// No settings means no bound and no retain period: refuse before any
 	// connection opens, rather than dereference the nil block.
@@ -729,8 +739,13 @@ func (d *Daemon) retainSquashDatabase(ctx context.Context, db string, now, swapp
 	conn.SetMaxOpenConns(1)
 	runCtx, cancel := context.WithTimeout(ctx, settings.MaxRuntime)
 	defer cancel()
+	pin, err := conn.Conn(runCtx)
+	if err != nil {
+		return doltsquash.RetainResult{}, fmt.Errorf("squash: taking a connection to %s: %w", db, err)
+	}
+	defer pin.Close()
 	return doltsquash.RetainOnly(runCtx, doltsquash.RetainInput{
-		Exec:      doltsquash.SQLExec{Conn: conn},
+		Exec:      doltsquash.SQLExec{Conn: pin},
 		Marker:    &squashMarker{path: squashMarkerPath(d.config.TownRoot)},
 		Now:       now,
 		SwappedAt: swappedAt,
