@@ -84,7 +84,7 @@ services:
     networks:
       - scratch-forge
   scratch-forgejo:
-    image: "data.forgejo.org/forgejo/forgejo:16.0.5"
+    image: "data.forgejo.org/forgejo/forgejo:17.0.5@sha256:cc87192575a363d76959d00d45a59d6412e965b48f06d43dca326fbbfaa0a8c5"
     restart: unless-stopped
     depends_on:
       scratch-forgejo-db:
