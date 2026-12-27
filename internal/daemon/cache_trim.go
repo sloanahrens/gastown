@@ -346,6 +346,19 @@ func (d *Daemon) cacheTrim(ctx context.Context, mode string) bool {
 	}
 	d.cacheTrimNoOp.clearUnmounted(mounted)
 	claims, errs := cacheTrimClaims(profiles)
+	if d.sandboxImagePin != nil {
+		kept := make([]cacheTrimClaim, 0, len(claims))
+		for _, claim := range claims {
+			pinned, err := d.sandboxImagePin(claim.Image)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("the cache claim %s: the image %q could not be pinned: %w", claim.ClaimName, claim.Image, err))
+				continue
+			}
+			claim.Image = pinned
+			kept = append(kept, claim)
+		}
+		claims = kept
+	}
 	for _, err := range errs {
 		d.cacheTrimLogf("disk_maintenance: cache trim: not applied: %v", err)
 	}

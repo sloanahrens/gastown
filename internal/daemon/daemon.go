@@ -35,6 +35,7 @@ import (
 	"github.com/steveyegge/gastown/internal/doltserver"
 	"github.com/steveyegge/gastown/internal/events"
 	gitpkg "github.com/steveyegge/gastown/internal/git"
+	"github.com/steveyegge/gastown/internal/imagevalues"
 	"github.com/steveyegge/gastown/internal/installpending"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/jev/progress"
@@ -328,6 +329,9 @@ type Daemon struct {
 
 	// sandboxExists asks a gateway whether it has a sandbox of that name; nil is the real gateway.
 	sandboxExists func(gateway, name string) (bool, error)
+
+	// sandboxImagePin pins a cache Job's image to the pod's recorded polecat digest; nil leaves it unchanged (gt-37lykw).
+	sandboxImagePin func(ref string) (string, error)
 
 	// patrolScanGateRunner runs one database's bd gate check for patrol_scan; nil runs the real one.
 	patrolScanGateRunner func(rig, gateType string) (string, error)
@@ -2024,6 +2028,7 @@ func New(config *Config) (*Daemon, error) {
 		envShadowed:   envShadowed,
 	}
 	d.wireRigPoolPanic()
+	d.wireSandboxImagePin(imagevalues.PodPolecatImageFile)
 	// Only this constructor wires the close nudge's TASK.md refresh (gt-qgqtwt).
 	d.escalationCloseRefresh = func(rigName, name, beadID string) (session.SandboxTaskRefreshResult, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -2085,6 +2090,14 @@ func New(config *Config) (*Daemon, error) {
 // on (gt-v49mtr).
 func (d *Daemon) wireClusterDriftCompare() {
 	d.clusterDriftCompare = newClusterDriftCompare(os.Executable, startDriftChild)
+}
+
+// wireSandboxImagePin gives the daemon the pin every cache Job's image goes
+// through: the pin check's read of path, read on every call (gt-37lykw).
+func (d *Daemon) wireSandboxImagePin(path string) {
+	d.sandboxImagePin = func(string) (string, error) {
+		return d.polecatImagePin(path)
+	}
 }
 
 // processEnv writes the daemon's own process environment. It is the one
