@@ -4,12 +4,18 @@ import (
 	"slices"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/tiersweep"
 )
 
 // tierBudgetLabel marks a bead filed for a package confirmed over budget; not
 // tierSweepRedLabel, which drives the red hold and the early re-run.
 const tierBudgetLabel = "tier-budget"
+
+// tierBudgetOverseerLabel holds a filed bead until the overseer names the cost;
+// the spec dispatcher skips a bead that carries it. It is the plain spelling
+// polecat already names, not the gt:-prefixed one.
+const tierBudgetOverseerLabel = polecat.NeedsOverseerLabel
 
 // FileTierBudgetBeads files one bead per package with a Confirmed non-wall
 // overrun in rec order (worst first), unless a non-closed tier-budget bead
@@ -34,7 +40,7 @@ func (d *Daemon) FileTierBudgetBeads(store tierSweepBeadStore, rec tiersweep.Bud
 			continue
 		}
 		open[title] = true
-		if _, err := store.Create(beads.CreateOptions{Title: title, Labels: []string{tierBudgetLabel}, Priority: 2, Description: desc, Acceptance: acc}); err != nil {
+		if _, err := store.Create(beads.CreateOptions{Title: title, Labels: []string{tierBudgetLabel, tierBudgetOverseerLabel}, Priority: 2, Description: desc, Acceptance: acc}); err != nil {
 			d.logger.Printf("tier_budget: filing a bead for %s: create refused: %v", o.Package, err)
 		}
 	}
