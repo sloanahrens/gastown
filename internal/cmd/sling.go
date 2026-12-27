@@ -617,11 +617,10 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 	// route, and the already-assigned answer, which a person at a prompt needs
 	// in full.
 	//
-	// Note: args[1] == args[len(args)-1] here because batch mode (len(args) > 2
-	// with rig last arg) exits above. The only remaining case is len(args) <= 2.
-	var target string
+	var target, holderTarget string
 	if len(args) > 1 {
 		target = args[1]
+		holderTarget = args[len(args)-1]
 	}
 	if rigName, isRig := r.isRigName(target); isRig && !r.opts.dryRun {
 		return r.runRigTarget(ctx, rigName, beadID, formulaName, townRoot)
@@ -695,16 +694,15 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 	originalStatus := info.Status
 	originalAssignee := info.Assignee
 	force := r.opts.force // local copy to avoid mutating package-level flag
-	// A hand sling never takes a crew-held bead without --force in any status,
-	// whatever agentDead answers; a sling to the holder itself is not a take (gt-7eqkly).
+	// A hand sling never takes a crew-held bead without --force in any status (gt-7eqkly).
 	if !force && isCrewAddress(info.Assignee) {
 		selfAgent := ""
-		if target == "" || target == "." {
+		if holderTarget == "" || holderTarget == "." {
 			if sa, _, _, err := r.resolveSelf(); err == nil {
 				selfAgent = sa
 			}
 		}
-		if !matchesSlingTarget(target, info.Assignee, selfAgent) {
+		if !matchesSlingTarget(holderTarget, info.Assignee, selfAgent) {
 			return fmt.Errorf("%s %s is held by %s\nAnother agent holds this bead. Use --force to sling it anyway", dispatch.SlingRefusalMarker, beadID, info.Assignee)
 		}
 	}
@@ -737,7 +735,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 			// For explicit targets, idempotency works regardless of cwd/env.
 			selfAgent := ""
 			skipIdempotency := false
-			if target == "" || target == "." {
+			if holderTarget == "" || holderTarget == "." {
 				sa, _, _, err := r.resolveSelf()
 				if err != nil {
 					// Can't determine self — skip idempotency for self-target,
@@ -747,7 +745,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 					selfAgent = sa
 				}
 			}
-			if !skipIdempotency && matchesSlingTarget(target, info.Assignee, selfAgent) {
+			if !skipIdempotency && matchesSlingTarget(holderTarget, info.Assignee, selfAgent) {
 				if formulaName == "" {
 					// Plain sling to same target: no-op.
 					fmt.Fprintf(r.out, "%s Bead %s is already %s to %s, no-op\n",
