@@ -1036,6 +1036,34 @@ func TestCloudCheckFailedAlertRaisesAndClearsBesideTheReleasebotAlert(t *testing
 	}
 }
 
+// TestCloudCheckFailedAlertRaisesAndClears: a failing run raises
+// cloud_check:failed once, and the next good run clears it; the status files
+// hold no items, so no other alert takes part.
+func TestCloudCheckFailedAlertRaisesAndClears(t *testing.T) {
+	t.Parallel()
+	d, _, f := cloudCheckReleasebotDaemon(t)
+	f.statusBody = cloudCheckStatusAt(f.now)
+	f.err = cloudCheckExitErr(2)
+	d.runCloudCheckPatrol()
+	if want := []string{cloudCheckAlertKey}; !slices.Equal(f.escalationKeys, want) {
+		t.Fatalf("escalations under keys %q after a failing run, want once under %q", f.escalationKeys, want)
+	}
+	if len(f.clears) != 0 {
+		t.Fatalf("clears = %q after a failing run, want none", f.clears)
+	}
+
+	f.now = f.now.Add(10 * time.Minute)
+	f.err = nil
+	f.statusBody = cloudCheckStatusAt(f.now)
+	d.runCloudCheckPatrol()
+	if want := []string{cloudCheckAlertKey}; !slices.Equal(f.clears, want) {
+		t.Fatalf("clears = %q after a good run, want %q", f.clears, want)
+	}
+	if want := []string{cloudCheckAlertKey}; !slices.Equal(f.escalationKeys, want) {
+		t.Errorf("escalations under keys %q after a good run, want only the earlier %q", f.escalationKeys, want)
+	}
+}
+
 // TestCloudCheckReleasebotSeamFailures: a refused raise is logged and retried
 // next run; a refused clear keeps the marker for the next clean report to clear.
 func TestCloudCheckReleasebotSeamFailures(t *testing.T) {
