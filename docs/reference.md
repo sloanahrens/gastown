@@ -1799,18 +1799,20 @@ use up the first one's room. `Cap.Allows` is whether today's spend is still
 under `MaxUSDPerDay`. The ledger stores tokens, so `USDPerBillionTokens` is
 required to price them.
 
-Every battery's patrol block takes one optional key, `scrub`, false unless it
-is set. When it is true the battery's client scrubs the state before the
-request leaves the machine: secret-shaped text and the account name are
-replaced (`internal/jev/scrub`), the questions go out as written, and the
-request log line gains `scrubbed: true` and `replacements`, a count per rule
-that fired and none of the text it replaced. The operator turns it on one
-battery at a time, after that battery's signal cost is measured.
+Every battery's patrol block takes one optional key, `scrub`, on unless it is
+set to `false`. When it is on (the default, and when the key is absent) the
+battery's client scrubs the state before the request leaves the machine:
+secret-shaped text and the account name are replaced (`internal/jev/scrub`), the
+questions go out as written, and the request log line gains `scrubbed: true` and
+`replacements`, a count per rule that fired and none of the text it replaced.
+Setting `"scrub": false` sends the state as the battery built it; the operator
+does that one battery at a time.
 
-The optional key `scrub_check`, false unless set, measures that cost. For a
-fixed 2 percent of states (by the state's SHA-256) a successful call is
-followed by a second call with the scrubbed state and the same questions, in the
-background. Every request appends one line to `scrubcheck.jsonl` beside the
+The optional key `scrub_check`, false unless set, measures that cost. With
+`scrub` on, `scrub_check` measures nothing: both calls send the scrubbed state.
+With `scrub` false, for a fixed 2 percent of states (by the state's SHA-256) a
+successful call is followed by a second call with the scrubbed state and the
+same questions, in the background. Every request appends one line to `scrubcheck.jsonl` beside the
 usage ledger, with an `outcome`: `unsampled` (not chosen), `checked` (both
 answer sets, the rule counts and `state_sha256`), `failed` (the state could not be
 encoded, or the cap check or second call errored, with `error_class`, never the
