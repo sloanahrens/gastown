@@ -735,3 +735,43 @@ func TestDetectRevertedMergesReportsAFailedBlobRead(t *testing.T) {
 	}
 	t.Fatal("the check still reads blobs after 50; want it done")
 }
+
+// A sibling that gained the commit's line carries it, though the candidate also
+// dropped an older copy and the directory holds fewer than before (gt-m0v8xb).
+func TestDetectRevertedMergesRelocatesAMovedLineBesideADroppedOldCopy(t *testing.T) {
+	t.Parallel()
+	before, fixed := pkgFile("func put() {", "}"), pkgFile("func put() {", "\tcheck()", "}")
+	g := fakeRevertTree{
+		blobs: map[string]string{"before": before, "fixed": fixed, "old": pkgFile("func get() {", "\tcheck()", "}"), "cut": pkgFile("func get() {", "}"), "moved": pkgFile("func guard() {", "\tcheck()", "}")},
+		trees: map[string]map[string]string{
+			"base": {"pkg/put.go": "fixed", "pkg/get.go": "old"},
+			"main": {"pkg/put.go": "fixed", "pkg/get.go": "old"},
+			"tree": {"pkg/put.go": "before", "pkg/get.go": "cut", "pkg/guard.go": "moved"},
+		},
+		changes: []CommitFileChange{{Commit: "check the put", Path: "pkg/put.go", OldBlob: "before", NewBlob: "fixed"}},
+	}
+	if r := runDetect(t, g); len(r.Reverted) != 0 || len(r.Relocated) != 1 {
+		t.Errorf("reverted %+v, relocated %+v; want the commit relocated", r.Reverted, r.Relocated)
+	}
+}
+
+// Two added lines that differ only in their qualifier need two copies in the
+// other package's file: one carried copy does not stand for both (gt-m0v8xb).
+func TestDetectRevertedMergesNeedsACarriedCopyForEachAddedLine(t *testing.T) {
+	t.Parallel()
+	before := pkgFile("func run(path string) {", "}")
+	fixed := pkgFile("func run(path string) {", "\tcfg := loadConfig(path)", "\told.names = collectNames(cfg)", "\tnext.names = collectNames(cfg)", "\tstate.ready = markReady(cfg)", "}")
+	one := pkgFile("func load(path string) {", "\tcfg := loadConfig(path)", "\tout.names = collectNames(cfg)", "\tout.ready = markReady(cfg)", "}")
+	g := fakeRevertTree{
+		blobs: map[string]string{"before": before, "fixed": fixed, "one": one},
+		trees: map[string]map[string]string{
+			"base": {"pkg/run.go": "fixed"},
+			"main": {"pkg/run.go": "fixed"},
+			"tree": {"pkg/run.go": "before", "other/load.go": "one"},
+		},
+		changes: []CommitFileChange{{Commit: "name both", Path: "pkg/run.go", OldBlob: "before", NewBlob: "fixed"}},
+	}
+	if r := runDetect(t, g); len(r.Reverted) != 1 || len(r.Relocated) != 0 {
+		t.Errorf("reverted %+v, relocated %+v; want the commit reverted", r.Reverted, r.Relocated)
+	}
+}
