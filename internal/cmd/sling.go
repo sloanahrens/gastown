@@ -1170,7 +1170,14 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 	// first: assignee keeps only the last writer, so afterwards the previous
 	// polecat's branch is unreachable from the bead (gt-zd7c).
 	r.recordReassignment(townRoot, beadID, originalAssignee, targetAgent, r.requester())
-	if err := r.hook(beadID, targetAgent, hookDir, "", hookFields, nil); err != nil {
+	// Guard the hook write on the holder this sling read at its start, or on
+	// the empty holder a successful unhook left behind, so a claim written
+	// while the formula or seat was built is never replaced.
+	expectAssignee := originalAssignee
+	if unhooked {
+		expectAssignee = ""
+	}
+	if err := r.hook(beadID, targetAgent, hookDir, "", hookFields, &expectAssignee); err != nil {
 		rollbackReason = "Hook failed"
 		hookMayHaveLanded = hookWriteLanded(err)
 		return err
