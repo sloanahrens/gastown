@@ -131,6 +131,8 @@ func isGCDuty(duty string) bool {
 // backupRoot error leaves the duties unchanged: the cycle's own backup step
 // then fails and parks them. A held flag is named once per holder when the
 // patrol is live and a duty is due; the latch forgets it on release (gt-y93ft9).
+// An update Job the cluster still runs holds the start before the flag is taken,
+// and nothing is marked, so the duties stay due (updateRunHold).
 func (d *Daemon) reconcilerStartCycle(now time.Time, obs []reconcile.Observation) bool {
 	if !d.maintenanceGCRunning.Load() {
 		d.flagHeldLog.forget("maintenance_flag")
@@ -176,6 +178,12 @@ func (d *Daemon) reconcilerStartCycle(now time.Time, obs []reconcile.Observation
 			return false
 		}
 	}
+	if hold := d.updateRunHold(); hold != "" {
+		d.flagHeldLog.logAs(d.logger.Printf, "update_run_hold", hold,
+			"scheduled_maintenance: "+hold)
+		return false
+	}
+	d.flagHeldLog.forget("update_run_hold")
 	if !d.maintenanceGCRunning.CompareAndSwap(false, true) {
 		return false
 	}
