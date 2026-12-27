@@ -621,9 +621,11 @@ func (d *Daemon) holdSquashGuards(holder string, fn func() error) error {
 }
 
 // runSquashDatabase runs the engine over one due database and records it. It
-// opens one session, which MaxRuntime bounds both as the run's context and as
-// the connection's read timeout, and doltsquash.Run holds the town's run marker
-// for the run's whole length. A run refused by the marker has sent no
+// opens one session and pins one connection to it, which MaxRuntime bounds both
+// as the run's context and as the connection's read timeout: every statement
+// runs on that session, so a dropped connection fails the run rather than
+// letting a new session continue on main. doltsquash.Run holds the town's run
+// marker for the run's whole length. A run refused by the marker has sent no
 // statement: its error matches doltsquash.ErrRunMarkerHeld, and a marker that
 // could not be taken matches errSquashMarkerUnavailable. Neither is a run, so
 // neither writes a record.
@@ -637,9 +639,14 @@ func (d *Daemon) runSquashDatabase(ctx context.Context, db string, cut time.Time
 	conn.SetMaxOpenConns(1)
 	runCtx, cancel := context.WithTimeout(ctx, settings.MaxRuntime)
 	defer cancel()
+	pin, err := conn.Conn(runCtx)
+	if err != nil {
+		return doltsquash.RunResult{}, fmt.Errorf("squash: taking a connection to %s: %w", db, err)
+	}
+	defer pin.Close()
 	started := m.now()
 	res, err := m.squashRun(runCtx, doltsquash.RunInput{
-		Exec:    doltsquash.SQLExec{Conn: conn},
+		Exec:    doltsquash.SQLExec{Conn: pin},
 		Marker:  &squashMarker{path: squashMarkerPath(d.config.TownRoot)},
 		Clock:   d.clk(),
 		Sleeper: d.clk(),
