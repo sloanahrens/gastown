@@ -45,8 +45,8 @@ func TestTierBudgetFiles(t *testing.T) {
 		t.Fatalf("created = %+v, want %q then %q, one bead per package", bd.created, a, b)
 	}
 	for i, c := range bd.created {
-		if len(c.Labels) != 1 || c.Labels[0] != tierBudgetLabel || c.Priority != 2 || c.Description == "" || c.Acceptance == "" {
-			t.Errorf("created[%d] labels=%q priority=%d desc=%q acc=%q, want [%s] priority 2 and TierBudgetBead shapes", i, c.Labels, c.Priority, c.Description, c.Acceptance, tierBudgetLabel)
+		if len(c.Labels) != 2 || c.Labels[0] != tierBudgetLabel || c.Labels[1] != "needs-overseer" || c.Priority != 2 || c.Description == "" || c.Acceptance == "" {
+			t.Errorf("created[%d] labels=%q priority=%d desc=%q acc=%q, want [%s needs-overseer] priority 2 and TierBudgetBead shapes", i, c.Labels, c.Priority, c.Description, c.Acceptance, tierBudgetLabel)
 		}
 	}
 	bd.created, bd.open = nil, []*beads.Issue{{ID: "gt-open", Title: b, Status: "open", Labels: []string{tierBudgetLabel}}}

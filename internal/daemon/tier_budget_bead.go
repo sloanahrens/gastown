@@ -42,7 +42,7 @@ func TierBudgetBead(o tiersweep.BudgetOver, sha string, tmpl specdispatch.Templa
 	facts := tierBudgetDetail(o, sha)
 	bodies := map[string]string{
 		"goal":         facts + " Make the package's tests cheaper so it fits its time budget.",
-		"constraints":  "- Make the package's tests cheaper.\n- Do not raise a budget, add a line to internal/testpolicy/overbudget.txt or internal/testpolicy/unconverted.txt, or skip a test.",
+		"constraints":  "- The overseer profiles the package, names the tests or the shared cost to change here, then removes the label needs-overseer.\n- Make the package's tests cheaper.\n- Do not raise a budget, add a line to internal/testpolicy/overbudget.txt or internal/testpolicy/unconverted.txt, or skip a test.",
 		"out of scope": "Raising a budget, exempting the package, and skipping a test.",
 		"gate":         "gt done; the landing runs the gate. The next budget run is the proof of the fix.",
 		"size":         tierBudgetBeadSize,

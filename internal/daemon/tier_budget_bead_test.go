@@ -27,7 +27,7 @@ func TestTierBudgetBead(t *testing.T) {
 			if want := "tier budget: internal/a over its time budget"; title != want {
 				t.Errorf("title = %q, want %q", title, want)
 			}
-			for _, want := range []string{"## Acceptance\n\n" + acc, "## Testing\n\nPackage internal/a", "kind " + c.kind, c.sec, "limit " + c.limit, "commit abc1234", "cheaper", "Do not raise a budget", "overbudget.txt", "unconverted.txt", "skip a test"} {
+			for _, want := range []string{"## Acceptance\n\n" + acc, "## Testing\n\nPackage internal/a", "kind " + c.kind, c.sec, "limit " + c.limit, "commit abc1234", "cheaper", "Do not raise a budget", "overbudget.txt", "unconverted.txt", "skip a test", "The overseer profiles the package, names the tests or the shared cost to change here, then removes the label needs-overseer."} {
 				if !strings.Contains(desc, want) {
 					t.Errorf("description lacks %q:\n%s", want, desc)
 				}
