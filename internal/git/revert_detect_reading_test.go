@@ -579,20 +579,25 @@ func TestDetectRevertedMergesRefusesARestoredLineASiblingStillHolds(t *testing.T
 // branch did not carry them there (gt-m0v8xb).
 func TestDetectRevertedMergesRefusesACopyTheMergeBaseAlreadyHeld(t *testing.T) {
 	t.Parallel()
+	if r := runDetect(t, heldElsewhereTree()); len(r.Reverted) != 1 || len(r.Relocated) != 0 {
+		t.Errorf("reverted %+v, relocated %+v; want the commit reverted", r.Reverted, r.Relocated)
+	}
+}
+
+// heldElsewhereTree restores pkg/lock.go, as a blob of its own, while another
+// package has held the reverted lines since before the merge base.
+func heldElsewhereTree() fakeRevertTree {
 	before := pkgFile("func run(path string) {", "\tstate.mu.Lock()", "\tstate.mu.Unlock()", "}")
 	fixed := pkgFile("func run(path string) {", "\tstate.mu.Lock()", "\tcfg := loadConfig(path)", "\tstate.ready = markReady(cfg)", "\tstate.names = collectNames(cfg)", "\tdefer state.mu.Unlock()", "}")
 	held := pkgFile("func run(path string) {", "\tcfg := loadConfig(path)", "\ts.ready = markReady(cfg)", "\ts.names = collectNames(cfg)", "\tdefer s.mu.Unlock()", "}")
-	g := fakeRevertTree{
-		blobs: map[string]string{"before": before, "fixed": fixed, "held": held, "edited": held + "func unrelated() {}\n"},
+	return fakeRevertTree{
+		blobs: map[string]string{"before": before, "restored": before, "fixed": fixed, "held": held, "edited": held + "func unrelated() {}\n"},
 		trees: map[string]map[string]string{
 			"base": {"pkg/lock.go": "fixed", "other/other.go": "held"},
 			"main": {"pkg/lock.go": "fixed", "other/other.go": "held"},
-			"tree": {"pkg/lock.go": "before", "other/other.go": "edited"},
+			"tree": {"pkg/lock.go": "restored", "other/other.go": "edited"},
 		},
 		changes: []CommitFileChange{{Commit: "carry the block", Path: "pkg/lock.go", OldBlob: "before", NewBlob: "fixed"}},
-	}
-	if r := runDetect(t, g); len(r.Reverted) != 1 || len(r.Relocated) != 0 {
-		t.Errorf("reverted %+v, relocated %+v; want the commit reverted", r.Reverted, r.Relocated)
 	}
 }
 
@@ -689,6 +694,43 @@ func TestDetectRevertedMergesRefusesOneOfTwoAddedCopiesDropped(t *testing.T) {
 	for range 50 { // map order varies between runs
 		if r := runDetect(t, g); len(r.Reverted) != 1 || len(r.Relocated) != 0 {
 			t.Fatalf("reverted %+v, relocated %+v; want the commit reverted", r.Reverted, r.Relocated)
+		}
+	}
+}
+
+// failingRead is a fakeRevertTree whose at-th blob read fails.
+type failingRead struct {
+	fakeRevertTree
+	at    int
+	reads *int
+}
+
+var errBlobRead = errors.New("blob read refused")
+
+func (f failingRead) BlobContent(sha string) (string, error) {
+	*f.reads++
+	if *f.reads == f.at {
+		return "", errBlobRead
+	}
+	return f.fakeRevertTree.BlobContent(sha)
+}
+
+// Every blob the relocation readings take is needed for the verdict, so a read
+// that fails ends the check with its error, whichever read it is.
+func TestDetectRevertedMergesReportsAFailedBlobRead(t *testing.T) {
+	t.Parallel()
+	g := heldElsewhereTree()
+	for at := 1; ; at++ {
+		reads := 0
+		_, err := DetectRevertedMerges(failingRead{fakeRevertTree: g, at: at, reads: &reads}, "main", "tree")
+		if reads < at { // the whole check ran on fewer reads
+			if err != nil || at < 8 {
+				t.Fatalf("the check ended after %d reads with %v; want at least 7 reads and no error", reads, err)
+			}
+			return
+		}
+		if !errors.Is(err, errBlobRead) {
+			t.Fatalf("read %d failed and the check answered %v; want the read's error", at, err)
 		}
 	}
 }
