@@ -179,7 +179,7 @@ func TestDeployerSnapshotFilesRefusals(t *testing.T) {
 // fixture town, writing into out, with a pod copy equal to the Mac's file.
 func snapshotCommandEnv(root, out string, w io.Writer) townDeployerSnapshotEnv {
 	return townDeployerSnapshotEnv{out: out, getenv: func(string) string { return "" },
-		findTown: func() (string, error) { return root, nil }, chmod: os.Chmod, write: snapshotWrite, podReadFile: func(_ context.Context, _, path string) ([]byte, error) { return os.ReadFile(path) },
+		findTown: func() (string, error) { return root, nil }, chmod: os.Chmod, write: snapshotWrite, rename: os.Rename, podReadFile: func(_ context.Context, _, path string) ([]byte, error) { return os.ReadFile(path) },
 		podList: func(context.Context, string) ([]byte, error) { return []byte(`{"items":[]}`), nil }, w: w}
 }
 
@@ -326,40 +326,81 @@ func TestTownDeployerSnapshotRefusesImageValuesWithoutCommit(t *testing.T) {
 	}
 }
 
-// TestTownDeployerSnapshotRefusesDifferentImageValues: a pod copy that differs from the Mac's refuses, naming both commits if it parses.
-func TestTownDeployerSnapshotRefusesDifferentImageValues(t *testing.T) {
+// TestTownDeployerSnapshotFollowsThePod: a pod copy under another commit is
+// written over the Mac copy and snapshotted; an unparsable copy or one under
+// the same commit refuses and writes nothing.
+func TestTownDeployerSnapshotFollowsThePod(t *testing.T) {
 	t.Parallel()
+	const localCommit = "0123456789abcdef0123456789abcdef01234567"
+	podCommit := "89abcdef0123456789abcdef0123456789abcdef"
 	digest := "@sha256:" + strings.Repeat("2", 64)
 	podParses := "daemon: registry.test:5000/town/" + imagevalues.DaemonImage + digest +
-		"\npolecat: registry.test:5000/town/" + imagevalues.PolecatImage + digest + "\ncommit: 89abcdef0123456789abcdef0123456789abcdef\n"
+		"\npolecat: registry.test:5000/town/" + imagevalues.PolecatImage + digest + "\ncommit: " + podCommit + "\n"
+	sameCommit := "daemon: registry.test:5000/town/" + imagevalues.DaemonImage + digest +
+		"\npolecat: registry.test:5000/town/" + imagevalues.PolecatImage + digest + "\ncommit: " + localCommit + "\n"
 	tests := []struct {
 		name string
 		pod  string
+		copy bool
 		want []string // the text the refusal must name
+		edit func(*townDeployerSnapshotEnv)
 	}{
-		{"the pod's copy parses", podParses, []string{"commit 0123456789abcdef0123456789abcdef01234567", "commit 89abcdef0123456789abcdef0123456789abcdef"}},
-		{"the pod's copy does not parse", "daemon: [unclosed\n", []string{"does not parse"}},
+		{"another commit copies the pod file", podParses, true, nil, nil},
+		{"the pod's copy does not parse", "daemon: [unclosed\n", false, []string{"does not parse", "copy the pod's file"}, nil},
+		{"the same commit with different bytes", sameCommit, false, []string{"same commit", localCommit}, nil},
+		{"the Mac copy cannot be written", podParses, false, []string{"writing the Mac image values copy"}, func(e *townDeployerSnapshotEnv) {
+			e.write = func(string, []byte) error { return errors.New("disk full") }
+		}},
+		{"the Mac copy cannot be replaced", podParses, false, []string{"replacing the Mac image values copy"}, func(e *townDeployerSnapshotEnv) {
+			e.rename = func(string, string) error { return errors.New("rename refused") }
+		}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			root, out := snapshotFixture(t), t.TempDir()
 			imagesPath := filepath.Join(root, imagevalues.PathIn("gastown"))
-			calls := 0
-			env := snapshotCommandEnv(root, out, io.Discard)
+			before, err := os.ReadFile(imagesPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var printed bytes.Buffer
+			env := snapshotCommandEnv(root, out, &printed)
 			env.podReadFile = func(context.Context, string, string) ([]byte, error) { return []byte(tc.pod), nil }
-			env.write = func(string, []byte) error { calls++; return nil }
-			err := runTownDeployerSnapshotIn(env)
-			if err == nil || !strings.Contains(err.Error(), imagesPath) || !strings.Contains(err.Error(), "copy the pod's file") {
-				t.Fatalf("runTownDeployerSnapshotIn = %v, want a refusal naming %s and the copy", err, imagesPath)
+			if tc.edit != nil {
+				tc.edit(&env)
+			}
+			if tc.copy {
+				if err := runTownDeployerSnapshotIn(env); err != nil {
+					t.Fatalf("runTownDeployerSnapshotIn: %v", err)
+				}
+				for _, path := range []string{imagesPath, filepath.Join(out, imagevalues.PathIn("gastown"))} {
+					if got, err := os.ReadFile(path); err != nil || string(got) != tc.pod {
+						t.Errorf("%s holds %q, want the pod's bytes (err %v)", path, got, err)
+					}
+				}
+				for _, commit := range []string{localCommit, podCommit} {
+					if !strings.Contains(printed.String(), commit) {
+						t.Errorf("the output %q does not name commit %s", printed.String(), commit)
+					}
+				}
+				return
+			}
+			err = runTownDeployerSnapshotIn(env)
+			if err == nil || !strings.Contains(err.Error(), imagesPath) {
+				t.Fatalf("runTownDeployerSnapshotIn = %v, want a refusal naming %s", err, imagesPath)
 			}
 			for _, want := range tc.want {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("the refusal does not name %q: %v", want, err)
 				}
 			}
-			if entries, _ := os.ReadDir(out); calls != 0 || len(entries) != 0 {
-				t.Errorf("the refusal attempted %d writes and left %d entries in --out, want none", calls, len(entries))
+			after, readErr := os.ReadFile(imagesPath)
+			if entries, _ := os.ReadDir(out); len(entries) != 0 || readErr != nil || !bytes.Equal(after, before) {
+				t.Errorf("the refusal left %d entries in --out or changed the Mac copy, want nothing written", len(entries))
+			}
+			if _, statErr := os.Stat(imagesPath + ".tmp"); tc.edit == nil && statErr == nil {
+				t.Errorf("the refusal wrote the temporary copy %s", imagesPath+".tmp")
 			}
 		})
 	}

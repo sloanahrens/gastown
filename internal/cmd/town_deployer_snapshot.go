@@ -111,6 +111,7 @@ type townDeployerSnapshotEnv struct {
 	findTown    func() (string, error)
 	chmod       func(string, fs.FileMode) error
 	write       func(path string, data []byte) error
+	rename      func(oldpath, newpath string) error
 	podReadFile func(ctx context.Context, kubeconfig, path string) ([]byte, error)
 	podList     func(ctx context.Context, kubeconfig string) ([]byte, error)
 	w           io.Writer
@@ -126,7 +127,7 @@ func runTownDeployerSnapshot(cmd *cobra.Command, _ []string) error {
 		return fmt.Errorf("reading --kubeconfig: %w", err)
 	}
 	return runTownDeployerSnapshotIn(townDeployerSnapshotEnv{out: out, kubeconfig: kubeconfig, getenv: os.Getenv,
-		findTown: workspace.FindFromCwdOrError, chmod: os.Chmod, write: snapshotWrite, podReadFile: snapshotPodRead((*exec.Cmd).Run), podList: snapshotPodList((*exec.Cmd).Run), w: cmd.OutOrStdout()})
+		findTown: workspace.FindFromCwdOrError, chmod: os.Chmod, write: snapshotWrite, rename: os.Rename, podReadFile: snapshotPodRead((*exec.Cmd).Run), podList: snapshotPodList((*exec.Cmd).Run), w: cmd.OutOrStdout()})
 }
 
 // snapshotPodRead reads a file in the daemon pod through the kubeconfig; run starts kubectl.
@@ -216,8 +217,25 @@ func runTownDeployerSnapshotIn(env townDeployerSnapshotEnv) error {
 	if err != nil {
 		return fmt.Errorf("gt town deployer snapshot: reading the image values file %s in the daemon pod: %w", imagesPath, err)
 	}
+	refreshed := ""
 	if !bytes.Equal(files[imagevalues.PathIn("gastown")], podFile) {
-		return imageValuesDiffer(imagesPath, images, podFile)
+		podImages, err := imagevalues.Parse(podFile)
+		if err != nil {
+			return fmt.Errorf("gt town deployer snapshot: the image values file %s differs from the daemon pod's copy, and the pod's copy does not parse: copy the pod's file over %s on the Mac, then run the snapshot again", imagesPath, imagesPath)
+		}
+		if podImages.Commit == images.Commit {
+			return fmt.Errorf("gt town deployer snapshot: the image values file %s differs from the daemon pod's copy under the same commit %s: a digest changed under one commit is a finding, not a roll, so the snapshot copies nothing", imagesPath, images.Commit)
+		}
+		tmp := imagesPath + ".tmp"
+		if err := env.write(tmp, podFile); err != nil {
+			return fmt.Errorf("writing the Mac image values copy %s: %w", tmp, err)
+		}
+		if err := env.rename(tmp, imagesPath); err != nil {
+			return fmt.Errorf("replacing the Mac image values copy %s: %w", imagesPath, err)
+		}
+		refreshed = fmt.Sprintf("refreshed the Mac image values copy %s from the daemon pod: commit %s -> %s\n", imagesPath, images.Commit, podImages.Commit)
+		images = podImages
+		files[imagevalues.PathIn("gastown")] = podFile
 	}
 	names := slices.Sorted(maps.Keys(files))
 	for _, rel := range names {
@@ -231,22 +249,10 @@ func runTownDeployerSnapshotIn(env townDeployerSnapshotEnv) error {
 			return fmt.Errorf("writing the snapshot file %s: %w", path, err)
 		}
 	}
-	if _, err := fmt.Fprintf(env.w, "%s\nimages from commit %s\n", strings.Join(names, "\n"), images.Commit); err != nil {
+	if _, err := fmt.Fprintf(env.w, "%s%s\nimages from commit %s\n", refreshed, strings.Join(names, "\n"), images.Commit); err != nil {
 		return fmt.Errorf("printing the snapshot names and the image values commit: %w", err)
 	}
 	return nil
-}
-
-// imageValuesDiffer refuses a Mac image values file whose bytes differ from the
-// daemon pod's copy. It names both commits when the pod's copy parses, and the
-// path alone when it does not.
-func imageValuesDiffer(path string, local imagevalues.Values, pod []byte) error {
-	fix := fmt.Sprintf("copy the pod's file over %s on the Mac, then run the snapshot again", path)
-	podImages, err := imagevalues.Parse(pod)
-	if err != nil {
-		return fmt.Errorf("gt town deployer snapshot: the image values file %s differs from the daemon pod's copy, and the pod's copy does not parse: %s", path, fix)
-	}
-	return fmt.Errorf("gt town deployer snapshot: the image values file %s differs from the daemon pod's copy: the Mac holds commit %s and the pod holds commit %s, and the pod's copy is the one the town runs, so a plan from the Mac would roll back to older images: %s", path, local.Commit, podImages.Commit, fix)
 }
 
 // makeSnapshotDirs makes rel under root one component at a time and sets the
