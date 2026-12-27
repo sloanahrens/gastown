@@ -236,6 +236,9 @@ const (
 	// RuleUpdateRollHeld is an update roll the maintenance flag has held too long (gt-kyhgkv).
 	RuleUpdateRollHeld = "update.roll_held"
 
+	// RuleSweepHeld is a person's sweep hold that is set, or unreadable (gt-pp9070).
+	RuleSweepHeld = "sweep.held"
+
 	// RuleUpdateRunFailed is an update run that ended failed or aborted: the
 	// run stopped at that outcome and the daemon stays on the same commit until
 	// the next run replaces the record (gt-7xuvfi).
@@ -592,6 +595,8 @@ var ruleFlags = map[string]RuleFlags{
 	RuleUpdateJobParked: flagsWake,
 	// The overseer is woken while the maintenance flag holds a roll too long (gt-kyhgkv).
 	RuleUpdateRollHeld: flagsWake,
+	// A sweep hold is listed while it is set; it does not wake the overseer (gt-pp9070).
+	RuleSweepHeld: flagsInfo,
 	// An update run that ended failed or aborted stops the roll at that outcome
 	// and the failed-run hold keeps the same commit from restarting: the
 	// overseer is woken to read the failure (gt-7xuvfi).
@@ -864,6 +869,7 @@ var kindRules = map[Kind]string{
 	KindUpdateMaintenance:             RuleUpdateMaintenance,
 	KindUpdateJobParked:               RuleUpdateJobParked,
 	KindUpdateRollHeld:                RuleUpdateRollHeld,
+	KindSweepHeld:                     RuleSweepHeld,
 	KindUpdateRunFailed:               RuleUpdateRunFailed,
 	KindHoldStale:                     RuleHoldStale,
 	KindBdGatewayRefusals:             RuleBdGatewayRefusals,
