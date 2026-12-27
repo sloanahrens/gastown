@@ -24,10 +24,10 @@ import (
 
 // The flag set each write verb answers: the flags its golden rows cover.
 var (
-	deleteFlags  = readFlagSpec{"--force": {}, "-f": {}, "--if-assignee": {}}
+	deleteFlags  = readFlagSpec{"--force": {}, "-f": {}}
 	deferFlags   = readFlagSpec{"--reason": {}}
 	undeferFlags = readFlagSpec{}
-	unclaimFlags = readFlagSpec{"--if-assignee": {}}
+	unclaimFlags = readFlagSpec{}
 )
 
 // The statuses these handlers move an issue between.
@@ -75,10 +75,6 @@ func deleteHandler(env Env, d Decision) int {
 	if err != nil {
 		return shimError(env, err)
 	}
-	if fl.has("--if-assignee") {
-		guard := fl.last("--if-assignee")
-		return deleteIssuesGuarded(env, st, fl.operands, &guard)
-	}
 	return deleteIssues(env, st, fl.operands)
 }
 
@@ -91,13 +87,6 @@ func deleteHandler(env Env, d Decision) int {
 // there. The answer prints the link count the reads found and the issues the
 // marking changed, so both lines report work this call did.
 func deleteIssues(env Env, st deleteStore, ids []string) int {
-	return deleteIssuesGuarded(env, st, ids, nil)
-}
-
-// deleteIssuesGuarded is deleteIssues with the assignee guard set: the tracker's
-// delete route takes no guard, so the shim holds the guard through an update
-// with no field change before the batch delete.
-func deleteIssuesGuarded(env Env, st deleteStore, ids []string, guard *string) int {
 	linked, links, err := linkedIssues(st, ids)
 	if err != nil {
 		return shimError(env, err)
@@ -105,18 +94,6 @@ func deleteIssuesGuarded(env Env, st deleteStore, ids []string, guard *string) i
 	marks, err := plannedMarks(st, ids, linked)
 	if err != nil {
 		return shimError(env, err)
-	}
-	if guard != nil {
-		for _, id := range ids {
-			if err := st.Update(id, beads.UpdateOptions{IfAssignee: guard}); err != nil {
-				wrapped := fmt.Errorf("delete %s: %w", strings.Join(ids, " "), err)
-				if isGuardFailure(err) {
-					fmt.Fprintf(env.Stderr, "bdshim: %v\n", wrapped)
-					return bdGuardExit
-				}
-				return shimError(env, wrapped)
-			}
-		}
 	}
 	if err := st.DeleteIssues(ids...); err != nil {
 		return shimError(env, fmt.Errorf("delete %s: %w", strings.Join(ids, " "), err))
@@ -437,10 +414,6 @@ func unclaimHandler(env Env, d Decision) int {
 	if err != nil {
 		return shimError(env, err)
 	}
-	if fl.has("--if-assignee") {
-		guard := fl.last("--if-assignee")
-		return unclaimIssuesGuarded(env, st, fl.operands, &guard)
-	}
 	return unclaimIssues(env, st, fl.operands)
 }
 
@@ -473,34 +446,6 @@ func unclaimIssues(env Env, st claimStore, ids []string) int {
 	}
 	if failures == 0 {
 		return 0
-	}
-	return bdFailureExit
-}
-
-// unclaimIssuesGuarded releases each id through one Update guarded on the
-// assignee ("" means unassigned); a failed guard exits 13, any other refusal 1.
-func unclaimIssuesGuarded(env Env, st claimStore, ids []string, guard *string) int {
-	open, none := openStatus, ""
-	failures, guards := 0, 0
-	for _, id := range ids {
-		err := st.Update(id, beads.UpdateOptions{Status: &open, Assignee: &none, IfAssignee: guard})
-		if err != nil {
-			failures++
-			if isGuardFailure(err) {
-				guards++
-			}
-			fmt.Fprintf(env.Stderr, "bdshim: unclaim %s: %v\n", id, err)
-			continue
-		}
-		if _, err := fmt.Fprintf(env.Stdout, "* Unclaimed %s\n", id); err != nil {
-			return shimError(env, fmt.Errorf("writing bd's answer: %w", err))
-		}
-	}
-	switch {
-	case failures == 0:
-		return 0
-	case guards == failures:
-		return bdGuardExit
 	}
 	return bdFailureExit
 }

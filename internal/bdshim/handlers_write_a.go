@@ -37,7 +37,7 @@ var (
 		"--add-label": {}, "--remove-label": {}, "--set-labels": {}, "--claim": {}, "--if-assignee": {},
 		"--if-revision": {},
 	}
-	closeFlags  = readFlagSpec{"--reason": {}, "--if-assignee": {}}
+	closeFlags  = readFlagSpec{"--reason": {}}
 	reopenFlags = readFlagSpec{}
 )
 
@@ -713,43 +713,7 @@ func closeHandler(env Env, d Decision) int {
 	if err != nil {
 		return shimError(env, err)
 	}
-	if fl.has("--if-assignee") {
-		guard := fl.last("--if-assignee")
-		return closeGuardedIssues(env, st, fl.operands, fl.last("--reason"), &guard)
-	}
 	return closeIssues(env, st, fl.operands, fl.last("--reason"))
-}
-
-// closeGuardedIssues closes ids through Update with the assignee guard set (the
-// tracker's close route takes no guard); a failed guard exits 13 and a partial
-// batch exits 0, as closeIssues does.
-func closeGuardedIssues(env Env, st writeStore, ids []string, reason string, guard *string) int {
-	if reason == "" {
-		reason = closeReasonDefault
-	}
-	closed := "closed"
-	failures, guards, closedCount := 0, 0, 0
-	for _, id := range ids {
-		if err := st.Update(id, beads.UpdateOptions{Status: &closed, IfAssignee: guard}); err != nil {
-			failures++
-			if isGuardFailure(err) {
-				guards++
-			}
-			fmt.Fprintf(env.Stderr, "bdshim: close %s: %v\n", id, err)
-			continue
-		}
-		closedCount++
-		if code := closeLine(env, id, reason); code != 0 {
-			return code
-		}
-	}
-	switch {
-	case failures == 0, closedCount > 0:
-		return 0
-	case guards == failures:
-		return bdGuardExit
-	}
-	return bdFailureExit
 }
 
 // closeIssues closes ids the way bd does: every id the store accepts is

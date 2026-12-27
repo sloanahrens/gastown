@@ -61,15 +61,15 @@ func (p parsedRead) last(name string) string {
 }
 
 // allowsEmptyValue reports whether a flag may take an empty value. update's
-// --assignee and -a may: an empty value there clears the assignee. --if-assignee
-// may on every command whose value table has it (update, close, delete,
-// unclaim): an empty guard means the bead must be unassigned. Every other flag
-// refuses an empty value.
+// --assignee and -a may: an empty value there clears the assignee. update's
+// --if-assignee may too: an empty guard means the bead must be unassigned.
+// Every other flag refuses an empty value.
 func allowsEmptyValue(command, name string) bool {
-	if name == "--if-assignee" {
-		return takesValue(command, name)
+	switch command {
+	case "update":
+		return name == "--assignee" || name == "-a" || name == "--if-assignee"
 	}
-	return command == "update" && (name == "--assignee" || name == "-a")
+	return false
 }
 
 // attachedValueFlags holds the flags a command answers only as --name=value.
