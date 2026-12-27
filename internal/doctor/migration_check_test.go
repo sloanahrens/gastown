@@ -482,11 +482,11 @@ func TestDoltOrphanedDatabaseCheck_Fix(t *testing.T) {
 		t.Fatalf("expected 2 cached orphan names, got %d", len(check.orphanNames))
 	}
 
-	// Fix should remove exactly the orphans, forced, and never hq
+	// Fix should remove exactly the orphans, unforced, and never hq
 	var removed []string
 	check.removeDatabase = func(root, name string, force bool) error {
-		if root != townRoot || !force {
-			t.Errorf("removeDatabase(%q, %q, %v), want this town and force", root, name, force)
+		if root != townRoot || force {
+			t.Errorf("removeDatabase(%q, %q, %v), want this town and no force", root, name, force)
 		}
 		removed = append(removed, name)
 		return nil
@@ -497,6 +497,42 @@ func TestDoltOrphanedDatabaseCheck_Fix(t *testing.T) {
 	sort.Strings(removed)
 	if strings.Join(removed, ",") != "orphan1,orphan2" {
 		t.Errorf("removed %v, want [orphan1 orphan2]", removed)
+	}
+}
+
+func TestDoltOrphanedDatabaseCheck_FixContinuesPastRefusal(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+
+	setupDoltDB(t, townRoot, "hq")
+	setupDoltDB(t, townRoot, "orphan1")
+	setupDoltDB(t, townRoot, "orphan2")
+
+	setupRigsJSON(t, townRoot, []string{})
+	setupRigMetadata(t, townRoot, "hq", "hq")
+
+	check := NewDoltOrphanedDatabaseCheck()
+	ctx := &CheckContext{TownRoot: townRoot}
+	check.Run(ctx)
+	if len(check.orphanNames) != 2 {
+		t.Fatalf("expected 2 cached orphan names, got %d", len(check.orphanNames))
+	}
+	refused, kept := check.orphanNames[0], check.orphanNames[1]
+
+	// The remover refuses the first orphan; Fix must still remove the second.
+	var removed []string
+	check.removeDatabase = func(root, name string, force bool) error {
+		if name == refused {
+			return fmt.Errorf("has user tables")
+		}
+		removed = append(removed, name)
+		return nil
+	}
+	if err := check.Fix(ctx); err == nil || !strings.Contains(err.Error(), refused) {
+		t.Fatalf("Fix error = %v, want one naming %q", err, refused)
+	}
+	if strings.Join(removed, ",") != kept {
+		t.Errorf("removed %v, want [%s]", removed, kept)
 	}
 }
 
