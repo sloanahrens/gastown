@@ -878,8 +878,9 @@ func cloudCheckStatusAt(at time.Time, items ...string) string {
 	return fmt.Sprintf(`{"at":%d,"items":[%s]}`, at.Unix(), strings.Join(items, ","))
 }
 
-// cloudCheckReleasebotDaemon builds a daemon whose patrol runs inline on the fake clock.
-func cloudCheckReleasebotDaemon(t *testing.T) (*Daemon, *bytes.Buffer, *cloudCheckFakes) {
+// cloudCheckKeyedDaemon builds a daemon whose cloud_check patrol runs inline on
+// the fake clock with the key file present.
+func cloudCheckKeyedDaemon(t *testing.T) (*Daemon, *bytes.Buffer, *cloudCheckFakes) {
 	t.Helper()
 	key, stat := cloudCheckPresentKey()
 	return cloudCheckTestDaemon(t, cloudCheckConfig(true, "10m", "", key),
@@ -899,7 +900,7 @@ func TestCloudCheckReleaseBotItemRaisesNothing(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			d, logs, f := cloudCheckReleasebotDaemon(t)
+			d, logs, f := cloudCheckKeyedDaemon(t)
 			f.statusBody = tc.status
 			d.runCloudCheckPatrol()
 			if len(f.escalationKeys) != 0 || slices.Contains(f.clears, key) {
@@ -917,7 +918,7 @@ func TestCloudCheckReleaseBotItemRaisesNothing(t *testing.T) {
 // hold no items, so no other alert takes part.
 func TestCloudCheckFailedAlertRaisesAndClears(t *testing.T) {
 	t.Parallel()
-	d, _, f := cloudCheckReleasebotDaemon(t)
+	d, _, f := cloudCheckKeyedDaemon(t)
 	f.statusBody = cloudCheckStatusAt(f.now)
 	f.err = cloudCheckExitErr(2)
 	d.runCloudCheckPatrol()
@@ -1130,7 +1131,7 @@ func TestCloudCheckRunnerStopped(t *testing.T) {
 			if err := os.WriteFile(reportPath, []byte(tt.report), 0o600); err != nil {
 				t.Fatalf("writing the report: %v", err)
 			}
-			d, logs, f := cloudCheckReleasebotDaemon(t)
+			d, logs, f := cloudCheckKeyedDaemon(t)
 			f.source, f.sourceErr, f.deliverErr = cloudledger.NewFileSource(dir, ""), tt.sourceErr, tt.deliverErr
 			var raised, checks []string
 			for tick := 0; tick < 2; tick++ {
@@ -1231,7 +1232,7 @@ func TestCloudCheckRunnerStoppedClearsWhenReportHoldsNoKind(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, cloudReportFile), []byte(tt.report), 0o600); err != nil {
 				t.Fatalf("writing the report: %v", err)
 			}
-			d, logs, f := cloudCheckReleasebotDaemon(t)
+			d, logs, f := cloudCheckKeyedDaemon(t)
 			f.source, f.sourceErr, f.deliverErr = cloudledger.NewFileSource(dir, ""), tt.sourceErr, tt.deliverErr
 			d.runCloudCheckPatrol()
 			clears := 0
