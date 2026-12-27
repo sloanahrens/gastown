@@ -1,9 +1,9 @@
 # Deep-review plan parity fixture
 
-`parity_test.go` holds the Go plan against the shell's plan on this fixture, the
-gate the design sets before `scripts/deep-review.sh` is deleted. Do not edit
-`expected.txt` or `landings.jsonl`: they are the shell's output, recorded once
-and compared as written.
+`parity_test.go` holds the Go plan against the recorded shell plan on this
+fixture. `scripts/deep-review.sh` is deleted; do not edit `expected.txt` or
+`landings.jsonl`: they are the shell's output, recorded once and compared as
+written.
 
 The fixture covers what the port must not get wrong:
 
@@ -17,7 +17,8 @@ The fixture covers what the port must not get wrong:
   `expected.txt` is the shell's stdout: the slice size, the cursor, the window
   start, the record count and the skipped count.
 
-Regenerate from the repo root with the same command that produced the recording:
+The recording came from the repo root with this command, no longer runnable now
+that `scripts/deep-review.sh` is deleted:
 
 ```sh
 scripts/deep-review.sh plan --mode landings \
@@ -34,7 +35,7 @@ also writes `classified.jsonl` and empty `slice.txt`, `slice-rows.txt`,
 `reviewed-lines.txt` and `docs.txt` into `--out`; only the outputs the test reads
 are kept.
 
-Regenerate in two steps: the command above, then the cleanup of the run's other
+When the script ran, the command above was followed by cleanup of the run's other
 outputs, which are untracked files in the fixture directory until deleted.
 
 ```sh

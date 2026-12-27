@@ -4,9 +4,8 @@
 //
 // Nothing here opens a file, runs a command or reads a clock. The notes text,
 // the landings bytes and the run's now arrive as arguments, so every rule is a
-// table row and the command and daemon layers own the I/O. Until the port is
-// finished, scripts/deep-review.sh is the behavior these functions must
-// reproduce (gt-xx2da).
+// table row and the command and daemon layers own the I/O. The port replaced
+// scripts/deep-review.sh, which is now deleted (gt-xx2da).
 package deepreview
 
 import (

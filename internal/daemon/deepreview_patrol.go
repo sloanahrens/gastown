@@ -21,7 +21,7 @@ import (
 // cannot pick it up either (gt-pyxj0).
 const scheduledDispatchShadow = agentconfig.ScheduledDispatchShadow
 
-// The shadow run's vars. Only the landings plan is ported from
+// The shadow run's vars. Only the landings plan was ported from the deleted
 // scripts/deep-review.sh, so mode must say landings; landings_rig names the rig
 // whose ledger to read, defaulting to the entry's own rig.
 const (
@@ -29,8 +29,8 @@ const (
 	shadowModeLandings   = "landings"
 	shadowLandingsRigVar = "landings_rig"
 	// shadowSliceFilesVar and shadowSliceBytesVar bound the landings one run
-	// reviews, the way the shell's --slice and --slice-bytes do. Unset, they
-	// are deepreview's defaults.
+	// reviews, the way the deleted shell script's --slice and --slice-bytes
+	// did. Unset, they are deepreview's defaults.
 	shadowSliceFilesVar = "slice_files"
 	shadowSliceBytesVar = "slice_bytes"
 )
@@ -205,14 +205,14 @@ func (d *Daemon) shadowSliceOf(plan deepreview.Plan, maxRows, maxBytes int) (sha
 }
 
 // shadowPlanNote renders a run's note: the plan's key=value lines as
-// scripts/deep-review.sh plan prints them, the reviewed landings in the
+// deleted scripts/deep-review.sh plan printed them, the reviewed landings in the
 // landings.jsonl shape, and the cursor line last.
 //
 // landings= and reviewed_until_new= describe what this run reviewed, not what
 // the ledger held, so a bounded run reports its own slice and skipped= counts
 // the landings it left for the next run.
 //
-// A run that reviewed nothing writes no cursor line, as the shell writes none
+// A run that reviewed nothing writes no cursor line, as the deleted shell script wrote none
 // on a quiet day: the line would pin the default window at its start and a
 // quiet week would put a week of landings in one run's window.
 //
@@ -241,11 +241,11 @@ func shadowPlanNote(mode string, plan deepreview.Plan, s shadowSlice) string {
 // shadowPlan builds a run's plan from the host's ledger and the entry's vars.
 // It reads the rotation-slice plan's var only to refuse it: that plan is not
 // ported, and a run that planned the landings under a slice mode would report a
-// shape the shell never produced.
+// shape the deleted shell script never produced.
 func (d *Daemon) shadowPlan(e ScheduledSlingEntry, runs []scheduledBead, now time.Time) (string, deepreview.Plan, error) {
 	mode := e.Vars[shadowModeVar]
 	if mode != shadowModeLandings {
-		return "", deepreview.Plan{}, fmt.Errorf("scheduled_slings[%s]: vars.%s %q is not ported; only %q (the risky-landings plan) exists, the rotation-slice plan is still scripts/deep-review.sh",
+		return "", deepreview.Plan{}, fmt.Errorf("scheduled_slings[%s]: vars.%s %q is not ported; only %q (the risky-landings plan) exists, the rotation-slice plan's shell script was deleted",
 			e.Name, shadowModeVar, mode, shadowModeLandings)
 	}
 	path, err := shadowLedgerPath(d.config.TownRoot, e)

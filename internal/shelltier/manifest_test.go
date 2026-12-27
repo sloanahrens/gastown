@@ -8,8 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/steveyegge/gastown/internal/tiertrigger"
 )
 
 // checkErr fails unless err is nil when want is empty, or is non-nil and names want.
@@ -50,7 +48,7 @@ func TestManifestCoversEveryTrackedShellTest(t *testing.T) {
 		{"a tracked script with no entry is named", func() ([]string, error) {
 			return append(slices.Clone(trackedShellTests), "scripts/new_test.sh"), nil
 		}, Manifest(), "scripts/new_test.sh"},
-		{"a deleted entry leaves its script uncovered", trackedLister, without(Manifest(), "scripts/deep-review_test.sh"), "scripts/deep-review_test.sh"},
+		{"a deleted entry leaves its script uncovered", trackedLister, without(Manifest(), "deploy/k8s/kind/kind_test.sh"), "deploy/k8s/kind/kind_test.sh"},
 		{"a lister error is reported, not read as covered", failingLister, Manifest(), "boom"},
 		{"an empty listing is an error, not covered", func() ([]string, error) { return nil, nil }, Manifest(), "no tracked shell tests listed"},
 	}
@@ -129,13 +127,15 @@ func writeFile(t *testing.T, path string) {
 // report, and its default daemon-log input stopped being written when the
 // daemon moved into a pod, gt-dti348.7) and the pre-push hook's shell test,
 // whose cases run in Go as TestIntegrationPrePush tests in internal/makegate
-// (gt-dti348.17).
+// (gt-dti348.17), and the deep-review script and its test (gt-dti348.20).
 func TestGateVsLoadScriptsAreGone(t *testing.T) {
 	t.Parallel()
 	deleted := []string{
 		"scripts/gate-vs-load.py",
 		"scripts/gate-vs-load_test.sh",
 		".githooks/pre-push_test.sh",
+		"scripts/deep-review.sh",
+		"scripts/deep-review_test.sh",
 	}
 	found, err := scriptsPresent(repoRoot(t), deleted)
 	if err != nil {
@@ -203,9 +203,8 @@ func TestGateVsLoadScriptsAreGone(t *testing.T) {
 
 func TestManifestOrderIsToday(t *testing.T) {
 	t.Parallel()
-	// Both entries are the order the tier inherited.
+	// The one entry is the order the tier inherited.
 	want := []string{
-		"scripts/deep-review_test.sh",
 		"deploy/k8s/kind/kind_test.sh",
 	}
 	var got []string
@@ -315,29 +314,6 @@ func TestEveryEntryDeclaresItsGoUse(t *testing.T) {
 				t.Fatalf("StubsGo = %q, want a none: or stub: reason or a go: declaration, each followed by text", e.StubsGo)
 			}
 		})
-	}
-}
-
-func TestShelltierChangesRunTheShellTest(t *testing.T) {
-	t.Parallel()
-	// The selection is the production matcher's: a none: row must not run on a Go
-	// change its own triggers do not name. The probe is go.mod rather than
-	// internal/shelltier because an entry whose script reads a path under
-	// internal/ declares internal/ as a trigger, which
-	// TestEveryReferencedRepoPathIsATrigger requires; go.mod stands in for the Go
-	// tree no entry names, so the assertion holds for every none: row.
-	goModChange := []string{"go.mod"}
-	var exemptSeen bool
-	for _, e := range Manifest() {
-		if strings.HasPrefix(e.StubsGo, "none:") && hasReason(e.StubsGo) {
-			if tiertrigger.Runs(e.TriggersOrDefault(), goModChange, false) {
-				t.Errorf("%s is exempt (%q) but runs on a change to %s", e.Path, e.StubsGo, goModChange[0])
-			}
-			exemptSeen = true
-		}
-	}
-	if !exemptSeen {
-		t.Fatal("no none: entry in the manifest, so the exemption is not shown")
 	}
 }
 
