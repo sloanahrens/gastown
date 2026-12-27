@@ -934,6 +934,7 @@ func TestUpdatePodRollbackUsesThePodSeams(t *testing.T) {
 	}
 	clock := &rollbackTestClock{now: time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)}
 	composeAsked := 0
+	values := &townValuesRecord{}
 	seams := updateSeams{
 		FindTownRoot: func() (string, error) { return f.townRoot, nil },
 		DepsFactory: func(string) (update.Deps, error) {
@@ -944,14 +945,19 @@ func TestUpdatePodRollbackUsesThePodSeams(t *testing.T) {
 			Credentials: func() (string, string, error) { return testUpdateImagesUser, testUpdateImagesToken, nil },
 			HTTPClient:  f.server.Client(),
 		},
-		ImageSwap: func(string) (update.ImageSwap, error) { composeAsked++; return f.swap, nil },
-		Notifier:  func(string) notify.Notifier { return f.notes },
-		PodRun:    kube.run,
+		ImageSwap:       func(string) (update.ImageSwap, error) { composeAsked++; return f.swap, nil },
+		Notifier:        func(string) notify.Notifier { return f.notes },
+		WriteTownValues: values.write,
+		PodRun:          kube.run,
 	}
 
 	out, err := runPodCommand(t, seams, "rollback", "--pod-context", podSwapContext, "--pod-namespace", podSwapNamespace)
 	if err != nil {
 		t.Fatalf("gt update rollback with the pod flags: %v", err)
+	}
+	wantValues := imagevalues.Values{Daemon: f.previous.Daemon, Polecat: f.previous.Polecat, Bd: f.previous.Bd, Commit: f.previous.Commit}
+	if values.calls != 1 || values.path != imagevalues.PathIn(filepath.Join(f.townRoot, "gastown")) || values.values != wantValues {
+		t.Errorf("wrote %d times to %q with %+v, want once to the town's path with %+v", values.calls, values.path, values.values, wantValues)
 	}
 	if composeAsked != 0 || len(f.swap.applied) != 0 {
 		t.Errorf("the compose swap was wired %d times and applied %d pairs, want none", composeAsked, len(f.swap.applied))
@@ -1252,6 +1258,7 @@ func TestUpdateRollbackAcceptsPodInCluster(t *testing.T) {
 		},
 	}
 	clock := &rollbackTestClock{now: time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)}
+	values := &townValuesRecord{}
 	seams := updateSeams{
 		FindTownRoot: func() (string, error) { return f.townRoot, nil },
 		DepsFactory: func(string) (update.Deps, error) {
@@ -1262,14 +1269,19 @@ func TestUpdateRollbackAcceptsPodInCluster(t *testing.T) {
 			Credentials: func() (string, string, error) { return testUpdateImagesUser, testUpdateImagesToken, nil },
 			HTTPClient:  f.server.Client(),
 		},
-		ImageSwap: func(string) (update.ImageSwap, error) { return f.swap, nil },
-		Notifier:  func(string) notify.Notifier { return f.notes },
-		PodRun:    kube.run,
-		InPod:     func() bool { return true },
+		ImageSwap:       func(string) (update.ImageSwap, error) { return f.swap, nil },
+		Notifier:        func(string) notify.Notifier { return f.notes },
+		WriteTownValues: values.write,
+		PodRun:          kube.run,
+		InPod:           func() bool { return true },
 	}
 
 	if _, err := runPodCommand(t, seams, "rollback", "--pod-in-cluster", "--pod-namespace", podSwapNamespace); err != nil {
 		t.Fatalf("gt update rollback --pod-in-cluster: %v", err)
+	}
+	wantValues := imagevalues.Values{Daemon: f.previous.Daemon, Polecat: f.previous.Polecat, Bd: f.previous.Bd, Commit: f.previous.Commit}
+	if values.calls != 1 || values.path != imagevalues.PathIn(filepath.Join(f.townRoot, "gastown")) || values.values != wantValues {
+		t.Errorf("wrote %d times to %q with %+v, want once to the town's path with %+v", values.calls, values.path, values.values, wantValues)
 	}
 	if len(kube.calls) == 0 {
 		t.Fatal("kubectl ran no command, want the pod swap to run")

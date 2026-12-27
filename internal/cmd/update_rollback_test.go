@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -41,6 +42,12 @@ func (s *rollbackTestSwap) Health(context.Context) (string, error)     { return 
 
 // DaemonVersion is the commit the daemon reports, the probe the wait reads.
 func (s *rollbackTestSwap) DaemonVersion(context.Context) (string, error) { return s.running, nil }
+
+type rollbackLedgerSwap struct{ dir string }
+
+func (s rollbackLedgerSwap) Apply(_ context.Context, pair update.ImagePair) error {
+	return update.FileImageLedger{Dir: s.dir}.Write(update.ImageRecord{Current: pair, Previous: pair})
+}
 
 // rollbackTestClock is a clock the fake sleep advances, so no test waits.
 type rollbackTestClock struct{ now time.Time }
@@ -182,8 +189,9 @@ func (f *imageRollbackFixture) runRollbackWith(t *testing.T, mutate func(*update
 			Credentials: func() (string, string, error) { return testUpdateImagesUser, testUpdateImagesToken, nil },
 			HTTPClient:  f.server.Client(),
 		},
-		ImageSwap: func(string) (update.ImageSwap, error) { return f.swap, nil },
-		Notifier:  func(string) notify.Notifier { return f.notes },
+		ImageSwap:       func(string) (update.ImageSwap, error) { return f.swap, nil },
+		Notifier:        func(string) notify.Notifier { return f.notes },
+		WriteTownValues: noTownValuesWrite,
 	}
 	if mutate != nil {
 		mutate(&seams)
@@ -298,6 +306,67 @@ func TestUpdateRollbackRestoresThePair(t *testing.T) {
 		}
 		if len(f.swap.applied) != 0 {
 			t.Errorf("the daemon was put on %+v, want no swap", f.swap.applied)
+		}
+	})
+}
+
+// TestUpdateRollbackWritesTheValuesFile covers a rollback's town values write.
+func TestUpdateRollbackWritesTheValuesFile(t *testing.T) {
+	t.Parallel()
+	t.Run("a good rollback writes the returned pair", func(t *testing.T) {
+		t.Parallel()
+		f := newImageRollbackFixture(t, true)
+		f.record(t, update.ImageRecord{Current: f.running, Previous: f.previous})
+		rec := &townValuesRecord{}
+		if _, err := f.runRollbackWith(t, func(s *updateSeams) { s.WriteTownValues = rec.write }); err != nil {
+			t.Fatalf("gt update rollback: %v", err)
+		}
+		want := imagevalues.Values{Daemon: f.previous.Daemon, Polecat: f.previous.Polecat, Bd: f.previous.Bd, Commit: f.previous.Commit}
+		if rec.calls != 1 || rec.path != imagevalues.PathIn(filepath.Join(f.townRoot, "gastown")) || rec.values != want {
+			t.Errorf("wrote %d times to %q with %+v, want once to the town's path with %+v", rec.calls, rec.path, rec.values, want)
+		}
+	})
+	t.Run("a pair with no commit writes nothing and says so", func(t *testing.T) {
+		t.Parallel()
+		f := newImageRollbackFixture(t, true)
+		f.record(t, update.ImageRecord{Current: f.running, Previous: update.ImagePair{Daemon: f.previous.Daemon, Polecat: f.previous.Polecat}})
+		rec := &townValuesRecord{}
+		out, err := f.runRollbackWith(t, func(s *updateSeams) {
+			s.WriteTownValues = rec.write
+			s.ImageSwap = func(string) (update.ImageSwap, error) { return rollbackLedgerSwap{dir: update.Dir(f.townRoot)}, nil }
+		})
+		if err != nil {
+			t.Fatalf("gt update rollback: %v", err)
+		}
+		if rec.calls != 0 || !strings.Contains(out, "values file was not updated") {
+			t.Errorf("wrote %d times; output %q does not say the values file was not updated", rec.calls, out)
+		}
+	})
+	t.Run("a failed rollback writes nothing", func(t *testing.T) {
+		t.Parallel()
+		f := newImageRollbackFixture(t, true)
+		f.record(t, update.ImageRecord{})
+		rec := &townValuesRecord{}
+		if _, err := f.runRollbackWith(t, func(s *updateSeams) { s.WriteTownValues = rec.write }); !errors.Is(err, update.ErrNothingRecorded) {
+			t.Fatalf("gt update rollback error = %v, want ErrNothingRecorded", err)
+		}
+		if rec.calls != 0 {
+			t.Errorf("town values written %d times for a failed rollback, want none", rec.calls)
+		}
+	})
+	t.Run("a failed write exits nonzero", func(t *testing.T) {
+		t.Parallel()
+		f := newImageRollbackFixture(t, true)
+		f.record(t, update.ImageRecord{Current: f.running, Previous: f.previous})
+		rec := &townValuesRecord{err: errors.New("disk full")}
+		_, err := f.runRollbackWith(t, func(s *updateSeams) { s.WriteTownValues = rec.write })
+		if err == nil || exitCodeForError(err) != 1 {
+			t.Fatalf("err = %v, want an error exiting 1", err)
+		}
+		for _, want := range []string{"rolled back", "values file was not updated", "disk full"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error %v does not name %q", err, want)
+			}
 		}
 	})
 }

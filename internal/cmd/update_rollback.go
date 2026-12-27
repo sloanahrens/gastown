@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -92,11 +93,18 @@ func runUpdateRollback(cmd *cobra.Command, seams updateSeams, podContext, podNam
 		return fmt.Errorf("gt update rollback: %w", err)
 	}
 	if prev.Commit == "" {
-		// A pair read from the daemon's Deployment names no commit.
+		// A pair read from the daemon's Deployment names no commit, so there is
+		// no commit to write to the town's values file.
 		fmt.Fprintf(cmd.OutOrStdout(), "rolled the daemon back to %s and polecat image %s\n", prev.Daemon, prev.Polecat)
+		fmt.Fprintln(cmd.OutOrStdout(), "the town's values file was not updated")
 		return nil
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "rolled the daemon back to %s and polecat image %s at commit %s\n", prev.Daemon, prev.Polecat, prev.Commit)
+	path := imagevalues.PathIn(filepath.Join(townRoot, "gastown"))
+	values := imagevalues.Values{Daemon: prev.Daemon, Polecat: prev.Polecat, Bd: prev.Bd, Commit: prev.Commit}
+	if err := writeTownValues(seams.WriteTownValues, path, values); err != nil {
+		return fmt.Errorf("the daemon was rolled back to %s at commit %s, but the town's values file was not updated: %w", prev.Daemon, prev.Commit, err)
+	}
 	return nil
 }
 
