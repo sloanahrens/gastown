@@ -114,12 +114,14 @@ type RevertReport struct {
 
 	// Relocated are changes the candidate moves instead of undoing: every line
 	// of code the target commit added still exists at the candidate tip, at a
-	// new position or in a sibling file (gt-x748o), in a file the candidate's
-	// own work wrote anywhere in the tree with the qualifiers the move rewrote
-	// compared away (gt-bbk1f), or the path the target commit wrote has been
-	// carried to a path the candidate added (gt-mdyds). Either way the behavior
-	// those lines carry survives the submission. These are reported for the
-	// operator's benefit and are not a reason to refuse.
+	// new position or in a sibling file (gt-x748o), and the candidate's own work
+	// put that copy there — a copy the merge base already held does not count
+	// (gt-m0v8xb). Or it is in a file the candidate's own work wrote anywhere in
+	// the tree with the qualifiers the move rewrote compared away (gt-bbk1f), or
+	// the path the target commit wrote has been carried to a path the candidate
+	// added (gt-mdyds). Either way the behavior those lines carry survives the
+	// submission. These are reported for the operator's benefit and are not a
+	// reason to refuse.
 	Relocated []RevertedMerge
 
 	// Note says the check was bounded to revertScanCommits rather than read back
@@ -524,13 +526,14 @@ func multisetContains(have, want map[string]int) bool {
 // reading instead.
 type candidateContent struct {
 	g         RevertReader
-	blobs     map[string]string          // path -> blob sha, from the tree under search
-	base      map[string]string          // path -> blob sha, from the merge base
-	additions []string                   // paths the tree under search has and the target did not, sorted
-	counts    map[string]int             // blob sha -> how many lines it holds, read once
-	lines     map[string]map[string]bool // directory -> set of its lines, as changeMoved compares them
-	moved     map[string]map[string]bool // path -> set of its lines with qualifiers stripped
-	written   []string                   // paths the candidate's own work wrote, sorted; nil until read
+	blobs     map[string]string         // path -> blob sha, from the tree under search
+	base      map[string]string         // path -> blob sha, from the merge base
+	additions []string                  // paths the tree under search has and the target did not, sorted
+	counts    map[string]int            // blob sha -> how many lines it holds, read once
+	dirs      map[string]*lineCounts    // directory -> its lines at the tree under search, read once
+	baseDirs  map[string]*lineCounts    // directory -> its lines at the merge base, read once
+	moved     map[string]map[string]int // blob sha -> its lines with qualifiers stripped (moveLine), read once
+	written   []string                  // paths the candidate's own work wrote, sorted; nil until read
 }
 
 func newCandidateContent(g RevertReader, baseBlobs, targetBlobs, headBlobs map[string]string) *candidateContent {
@@ -540,8 +543,9 @@ func newCandidateContent(g RevertReader, baseBlobs, targetBlobs, headBlobs map[s
 		base:      baseBlobs,
 		additions: candidateAdditions(baseBlobs, targetBlobs, headBlobs),
 		counts:    map[string]int{},
-		lines:     map[string]map[string]bool{},
-		moved:     map[string]map[string]bool{},
+		dirs:      map[string]*lineCounts{},
+		baseDirs:  map[string]*lineCounts{},
+		moved:     map[string]map[string]int{},
 	}
 }
 
@@ -590,9 +594,11 @@ func (p *candidateContent) packageRetired(filePath string) bool {
 //
 // The two are compared differently, because what a move preserves differs.
 // Within a package the lines arrive as they were (at most re-indented, which
-// squashLine already forgives), so a bag of them gathered from the package's
-// files answers. Across a package boundary the move rewrites the qualifiers
-// around the code — params.BeadID leaves as opts.BeadID — so the lines are
+// squashLine already forgives), so they are counted against the merge base: a
+// copy the package already held before the candidate touched it was never
+// carried, and accounts for nothing (survivesInPackage, gt-m0v8xb). Across a
+// package boundary the move rewrites the qualifiers around the code —
+// params.BeadID leaves as opts.BeadID — so the lines are
 // compared with those gone (moveLine), and must be found together in ONE file:
 // a line that survived on its own somewhere in the tree is not the block that
 // arrived somewhere else. Only a change of minMovedCodeLines substantial lines
@@ -624,7 +630,7 @@ func (p *candidateContent) changeMoved(filePath, preImage, postImage string) (bo
 	if len(code) == 0 {
 		return false, nil
 	}
-	inPackage, err := p.survivesInPackage(filePath, code)
+	inPackage, err := p.survivesInPackage(filePath, preImage, postImage, code)
 	if err != nil || inPackage {
 		return inPackage, err
 	}
@@ -643,37 +649,85 @@ type codeLine struct {
 	moved    string
 }
 
-// survivesInPackage reports whether every line in code is held by a file
-// directly in filePath's directory at the tree under search.
-func (p *candidateContent) survivesInPackage(filePath string, code []codeLine) (bool, error) {
+// survivesInPackage reports whether every added code line is accounted for in
+// filePath's directory at the tree under search: some file of it holds more
+// copies than the same file did at the merge base, or the directory holds at
+// least one and no fewer than the merge base did, or filePath still holds the
+// line between the neighbors it had in postImage as many times (gt-0wy03). A
+// copy the merge base already held accounts for nothing (gt-m0v8xb).
+func (p *candidateContent) survivesInPackage(filePath, preImage, postImage string, code []codeLine) (bool, error) {
 	dir := path.Dir(filePath)
+	now, err := p.dirCounts(p.blobs, p.dirs, dir)
+	if err != nil {
+		return false, err
+	}
+	was, err := p.dirCounts(p.base, p.baseDirs, dir)
+	if err != nil {
+		return false, err
+	}
+	need := make(map[string]bool, len(code))
 	for _, line := range code {
-		found, err := p.hasLine(dir, line.squashed)
-		if err != nil {
-			return false, err
+		key := line.squashed
+		need[key] = true
+		if n := now.total[key]; n > 0 && n >= was.total[key] {
+			delete(need, key)
 		}
-		if !found {
-			return false, nil
+		for file, counts := range now.files {
+			if counts[key] > was.files[file][key] {
+				delete(need, key)
+			}
 		}
 	}
-	return true, nil
+	post, err := p.contextsOf(postImage)
+	if err != nil {
+		return false, err
+	}
+	pre, err := p.contextsOf(preImage)
+	if err != nil {
+		return false, err
+	}
+	here, err := p.contextsOf(p.blobs[filePath])
+	if err != nil {
+		return false, err
+	}
+	for ctx, n := range post {
+		if !need[ctx.line] || n <= pre[ctx] {
+			continue
+		}
+		if here[ctx] < n {
+			return false, nil
+		}
+		delete(need, ctx.line)
+	}
+	return len(need) == 0, nil
 }
 
 // survivesInWrittenFile reports whether one file the candidate's own work
-// wrote elsewhere in the tree holds a copy of every line in code, each
-// compared with the qualifiers a move rewrites taken out (moveLine).
+// wrote elsewhere in the tree gained a copy of every line in code, each
+// compared with the qualifiers a move rewrites taken out (moveLine). A line
+// counts only when that file holds more copies of it than the same path held at
+// the merge base, and as many more as the commit added: a copy that was already
+// there was not carried (gt-m0v8xb).
 func (p *candidateContent) survivesInWrittenFile(filePath string, code []codeLine) (bool, error) {
+	needed := make(map[string]int, len(code))
+	for _, line := range code {
+		needed[line.moved]++
+	}
 	for _, dest := range p.writtenPaths() {
 		if dest == filePath {
 			continue
 		}
-		lines, err := p.movedLines(dest)
+		now, err := p.movedCounts(p.blobs[dest])
+		if err != nil {
+			return false, err
+		}
+		was, err := p.movedCounts(p.base[dest])
 		if err != nil {
 			return false, err
 		}
 		holds := true
-		for _, line := range code {
-			if !lines[line.moved] {
+		for moved, n := range needed {
+			if now[moved]-was[moved] < n {
 				holds = false
 				break
 			}
@@ -705,45 +759,44 @@ func (p *candidateContent) writtenPaths() []string {
 	return p.written
 }
 
-// movedLines indexes the lines of one written file with moveLine, once for the
-// whole scan.
-func (p *candidateContent) movedLines(filePath string) (map[string]bool, error) {
-	if lines, read := p.moved[filePath]; read {
+// movedCounts counts the lines of one blob with moveLine, once for the whole
+// scan. The blob is named by sha, so a file the candidate left alone shares its
+// entry with the merge base; "" is a path absent from its tree and holds none.
+func (p *candidateContent) movedCounts(blob string) (map[string]int, error) {
+	if lines, read := p.moved[blob]; read {
 		return lines, nil
 	}
-	content, err := p.g.BlobContent(p.blobs[filePath])
-	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", filePath, err)
-	}
-	lines := make(map[string]bool)
-	for _, line := range strings.Split(content, "\n") {
-		if moved := moveLine(line); moved != "" {
-			lines[moved] = true
+	lines := make(map[string]int)
+	if blob != "" {
+		content, err := p.g.BlobContent(blob)
+		if err != nil {
+			return nil, fmt.Errorf("reading blob %s: %w", blob, err)
+		}
+		for _, line := range strings.Split(content, "\n") {
+			if moved := moveLine(line); moved != "" {
+				lines[moved]++
+			}
 		}
 	}
-	p.moved[filePath] = lines
+	p.moved[blob] = lines
 	return lines, nil
 }
 
-// hasLine reports whether any file directly in dir holds a line that squashLine
-// reduces to squashed.
-func (p *candidateContent) hasLine(dir, squashed string) (bool, error) {
-	lines, ok := p.lines[dir]
-	if !ok {
-		var err error
-		if lines, err = p.readDir(dir); err != nil {
-			return false, err
-		}
-		p.lines[dir] = lines
-	}
-	return lines[squashed], nil
+// lineCounts is how many lines of one directory reduce to each squashLine form,
+// per file and in all.
+type lineCounts struct {
+	files map[string]map[string]int // file path -> squashed line -> copies in that file
+	total map[string]int            // squashed line -> copies in the directory
 }
 
-// readDir indexes the lines of every file directly in dir at the tree under
-// search, once per directory for the whole scan.
-func (p *candidateContent) readDir(dir string) (map[string]bool, error) {
-	lines := make(map[string]bool)
-	for filePath, blob := range p.blobs {
+// dirCounts counts the lines of every file directly in dir in tree, once per
+// directory for the whole scan.
+func (p *candidateContent) dirCounts(tree map[string]string, cache map[string]*lineCounts, dir string) (*lineCounts, error) {
+	if counts, read := cache[dir]; read {
+		return counts, nil
+	}
+	counts := &lineCounts{files: map[string]map[string]int{}, total: map[string]int{}}
+	for filePath, blob := range tree {
 		if path.Dir(filePath) != dir {
 			continue
 		}
@@ -751,13 +804,53 @@ func (p *candidateContent) readDir(dir string) (map[string]bool, error) {
 		if err != nil {
 			return nil, fmt.Errorf("reading %s: %w", filePath, err)
 		}
+		lines := make(map[string]int)
 		for _, line := range strings.Split(content, "\n") {
 			if squashed := squashLine(line); squashed != "" {
-				lines[squashed] = true
+				lines[squashed]++
+				counts.total[squashed]++
 			}
 		}
+		counts.files[filePath] = lines
 	}
-	return lines, nil
+	cache[dir] = counts
+	return counts, nil
+}
+
+// lineContext is one non-blank line in the squashLine form, with the squashed
+// non-blank lines on either side of it ("" at the ends of the file).
+type lineContext struct {
+	prev, line, next string
+}
+
+// contextsOf counts the lineContexts of one blob; "" is a path absent from its
+// tree and holds none.
+func (p *candidateContent) contextsOf(blob string) (map[lineContext]int, error) {
+	contexts := make(map[lineContext]int)
+	if blob == "" {
+		return contexts, nil
+	}
+	content, err := p.g.BlobContent(blob)
+	if err != nil {
+		return nil, fmt.Errorf("reading blob %s: %w", blob, err)
+	}
+	var squashed []string
+	for _, line := range strings.Split(content, "\n") {
+		if s := squashLine(line); s != "" {
+			squashed = append(squashed, s)
+		}
+	}
+	for i, line := range squashed {
+		ctx := lineContext{line: line}
+		if i > 0 {
+			ctx.prev = squashed[i-1]
+		}
+		if i+1 < len(squashed) {
+			ctx.next = squashed[i+1]
+		}
+		contexts[ctx]++
+	}
+	return contexts, nil
 }
 
 // changeRenamed reports whether the candidate moved the file at filePath to a

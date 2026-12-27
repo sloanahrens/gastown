@@ -537,3 +537,134 @@ func TestDetectRevertedMergesStillRefusesADroppedAdditionBesideItsOwnRow(t *test
 			report.Reverted, report.Relocated)
 	}
 }
+
+// pkgFile is a file of package pkg holding lines after its package clause.
+func pkgFile(lines ...string) string {
+	return "package pkg\n\n" + strings.Join(lines, "\n") + "\n"
+}
+
+// runDetect runs DetectRevertedMerges over g, from main to tree.
+func runDetect(t *testing.T, g fakeRevertTree) RevertReport {
+	t.Helper()
+	report, err := DetectRevertedMerges(g, "main", "tree")
+	if err != nil {
+		t.Fatalf("DetectRevertedMerges: %v", err)
+	}
+	return report
+}
+
+// A sibling that held the line before the commit is no copy of the commit's, so
+// restoring the file the commit changed undoes the commit (gt-m0v8xb).
+func TestDetectRevertedMergesRefusesARestoredLineASiblingStillHolds(t *testing.T) {
+	t.Parallel()
+	before := pkgFile("func put() {", "\ts.items = 1", "}")
+	fixed := pkgFile("func put() {", "\ts.mu.Lock()", "\ts.items = 1", "}")
+	sibling := pkgFile("func get() {", "\ts.mu.Lock()", "}")
+	g := fakeRevertTree{
+		blobs: map[string]string{"before": before, "fixed": fixed, "sibling": sibling},
+		trees: map[string]map[string]string{
+			"base": {"pkg/put.go": "fixed", "pkg/get.go": "sibling"},
+			"main": {"pkg/put.go": "fixed", "pkg/get.go": "sibling"},
+			"tree": {"pkg/put.go": "before", "pkg/get.go": "sibling"},
+		},
+		changes: []CommitFileChange{{Commit: "lock the put", Path: "pkg/put.go", OldBlob: "before", NewBlob: "fixed"}},
+	}
+	if r := runDetect(t, g); len(r.Reverted) != 1 || len(r.Relocated) != 0 {
+		t.Errorf("reverted %+v, relocated %+v; want the commit reverted", r.Reverted, r.Relocated)
+	}
+}
+
+// A file of another package that already held the reverted lines in the merge
+// base excuses nothing when the candidate's edit to it adds none of them: the
+// branch did not carry them there (gt-m0v8xb).
+func TestDetectRevertedMergesRefusesACopyTheMergeBaseAlreadyHeld(t *testing.T) {
+	t.Parallel()
+	before := pkgFile("func run(path string) {", "\tstate.mu.Lock()", "\tstate.mu.Unlock()", "}")
+	fixed := pkgFile("func run(path string) {", "\tstate.mu.Lock()", "\tcfg := loadConfig(path)", "\tstate.ready = markReady(cfg)", "\tstate.names = collectNames(cfg)", "\tdefer state.mu.Unlock()", "}")
+	held := pkgFile("func run(path string) {", "\tcfg := loadConfig(path)", "\ts.ready = markReady(cfg)", "\ts.names = collectNames(cfg)", "\tdefer s.mu.Unlock()", "}")
+	g := fakeRevertTree{
+		blobs: map[string]string{"before": before, "fixed": fixed, "held": held, "edited": held + "func unrelated() {}\n"},
+		trees: map[string]map[string]string{
+			"base": {"pkg/lock.go": "fixed", "other/other.go": "held"},
+			"main": {"pkg/lock.go": "fixed", "other/other.go": "held"},
+			"tree": {"pkg/lock.go": "before", "other/other.go": "edited"},
+		},
+		changes: []CommitFileChange{{Commit: "carry the block", Path: "pkg/lock.go", OldBlob: "before", NewBlob: "fixed"}},
+	}
+	if r := runDetect(t, g); len(r.Reverted) != 1 || len(r.Relocated) != 0 {
+		t.Errorf("reverted %+v, relocated %+v; want the commit reverted", r.Reverted, r.Relocated)
+	}
+}
+
+// Code the candidate carried into a sibling file it added is still the commit's
+// code, wherever in the package it landed (gt-x748o).
+func TestDetectRevertedMergesRelocatesLinesMovedToASiblingFile(t *testing.T) {
+	t.Parallel()
+	before := pkgFile("func run(path string) {", "\tstate.mu.Lock()", "}")
+	fixed := pkgFile("func run(path string) {", "\tstate.mu.Lock()", "\tcfg := loadConfig(path)", "\tstate.ready = markReady(cfg)", "}")
+	helpers := pkgFile("func prepare(path string) {", "\tcfg := loadConfig(path)", "\tstate.ready = markReady(cfg)", "}")
+	g := fakeRevertTree{
+		blobs: map[string]string{"before": before, "fixed": fixed, "helpers": helpers},
+		trees: map[string]map[string]string{
+			"base": {"pkg/lock.go": "fixed"},
+			"main": {"pkg/lock.go": "fixed"},
+			"tree": {"pkg/lock.go": "before", "pkg/helpers.go": "helpers"},
+		},
+		changes: []CommitFileChange{{Commit: "load the config", Path: "pkg/lock.go", OldBlob: "before", NewBlob: "fixed"}},
+	}
+	if r := runDetect(t, g); len(r.Reverted) != 0 || len(r.Relocated) != 1 {
+		t.Errorf("reverted %+v, relocated %+v; want the commit relocated", r.Reverted, r.Relocated)
+	}
+}
+
+// A candidate that re-indents the commit's line inside its own file, in a change
+// the detector observes, is not reverting it: the file holds as many copies as
+// the merge base did (gt-x748o).
+func TestDetectRevertedMergesReadsAReindentedLineAsKept(t *testing.T) {
+	t.Parallel()
+	before := pkgFile("func run(path string) {", "\tstate.ready = markReady(path)", "}")
+	fixed := pkgFile("func run(path string) {", "\tstate.ready = markReady(path)", "\tstate.mu.Unlock()", "}")
+	nested := pkgFile("func run(path string) {", "\tstate.ready = markReady(path)", "\tif path != \"\" {", "\t\tstate.mu.Unlock()", "\t}", "}")
+	g := fakeRevertTree{
+		blobs: map[string]string{"before": before, "fixed": fixed, "nested": nested},
+		trees: map[string]map[string]string{
+			"base": {"pkg/lock.go": "fixed"},
+			"main": {"pkg/lock.go": "fixed"},
+			"tree": {"pkg/lock.go": "nested"},
+		},
+		changes: []CommitFileChange{{Commit: "unlock after the ready", Path: "pkg/lock.go", OldBlob: "before", NewBlob: "fixed"}},
+	}
+	if r := runDetect(t, g); len(r.Reverted) != 0 || len(r.Relocated) != 1 {
+		t.Errorf("reverted %+v, relocated %+v; want the re-indented line kept, not reverted", r.Reverted, r.Relocated)
+	}
+}
+
+// Two copies of a line stand in one file, and the commit added the one in
+// TestOne. Dropping the older copy in TestTwo keeps the commit's line where it
+// stood; dropping the commit's own copy reverts it, though an identical line
+// still stands a function away (gt-0wy03, gt-m0v8xb).
+func TestDetectRevertedMergesCountsALineByWhereItStands(t *testing.T) {
+	t.Parallel()
+	before := pkgFile("func one() {", "\tcheckGot(t, want, got)", "}", "func two() {", "\tt.Parallel()", "\tcheckGot(t, want, got)", "}")
+	added := pkgFile("func one() {", "\tt.Parallel()", "\tcheckGot(t, want, got)", "}", "func two() {", "\tt.Parallel()", "\tcheckGot(t, want, got)", "}")
+	for _, tt := range []struct {
+		candidate string
+		relocated bool
+	}{
+		{pkgFile("func one() {", "\tt.Parallel()", "\tcheckGot(t, want, got)", "}", "func two() {", "\tcheckGot(t, want, got)", "}"), true},
+		{pkgFile("func one() {", "\tcheckGot(t, want, got)", "}", "func two() {", "\tt.Parallel()", "\tcheckGot(t, want, got)", "}"), false},
+	} {
+		g := fakeRevertTree{
+			blobs: map[string]string{"before": before, "added": added, "candidate": tt.candidate},
+			trees: map[string]map[string]string{
+				"base": {"pkg/one.go": "added"},
+				"main": {"pkg/one.go": "added"},
+				"tree": {"pkg/one.go": "candidate"},
+			},
+			changes: []CommitFileChange{{Commit: "add t.Parallel to one", Path: "pkg/one.go", OldBlob: "before", NewBlob: "added"}},
+		}
+		if r := runDetect(t, g); len(r.Reverted)+len(r.Relocated) != 1 || (len(r.Relocated) == 1) != tt.relocated {
+			t.Errorf("reverted %+v, relocated %+v; want relocated=%t", r.Reverted, r.Relocated, tt.relocated)
+		}
+	}
+}
