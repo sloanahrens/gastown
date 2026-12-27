@@ -7,18 +7,14 @@ import (
 	"testing"
 )
 
-// planDir is where the fixtures below live: the very files
-// scripts/deep-review_test.sh plans from, so the rows here and the shell's rows
-// plan the same bytes rather than two copies that can drift apart.
+// planDir is where the fixtures below live: the files the deleted shell
+// script's test planned from, so the rows here plan the same bytes the shell did.
 //
-// The expected values below are written out here rather than recorded from the
-// shell. A unit test may not run a subprocess (the town's hermetic-test policy,
-// and the shell needs a git repo and jq to plan at all), so this tier cannot
-// ask the shell what it would say. The recording that does is
-// TestBuildPlanMatchesTheRecordedShellPlan in parity_test.go, where the shell's
-// own output is the expectation; these rows pin the same bytes and the same
-// shell test asserts the same values, so a rule that changes on one side fails
-// on both.
+// The expected values below were written out from the deleted shell script's
+// rows rather than recorded from it. A unit test may not run a subprocess (the
+// town's hermetic-test policy), so this tier cannot ask a shell what it would
+// say. The recording that stays is TestBuildPlanMatchesTheRecordedShellPlan in
+// parity_test.go, which compares against the recorded output as written.
 const planDir = "testdata/plan"
 
 // planFixture reads one shared plan fixture, failing with its path so a moved

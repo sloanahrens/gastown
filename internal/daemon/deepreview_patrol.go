@@ -22,7 +22,7 @@ import (
 const scheduledDispatchShadow = agentconfig.ScheduledDispatchShadow
 
 // The shadow run's vars. Only the landings plan was ported from the deleted
-// scripts/deep-review.sh, so mode must say landings; landings_rig names the rig
+// shell script, so mode must say landings; landings_rig names the rig
 // whose ledger to read, defaulting to the entry's own rig.
 const (
 	shadowModeVar        = "mode"
@@ -204,17 +204,17 @@ func (d *Daemon) shadowSliceOf(plan deepreview.Plan, maxRows, maxBytes int) (sha
 	return s, nil
 }
 
-// shadowPlanNote renders a run's note: the plan's key=value lines as
-// deleted scripts/deep-review.sh plan printed them, the reviewed landings in the
-// landings.jsonl shape, and the cursor line last.
+// shadowPlanNote renders a run's note: the plan's key=value lines as the deleted
+// shell script's plan printed them, the reviewed landings in the landings.jsonl
+// shape, and the cursor line last.
 //
 // landings= and reviewed_until_new= describe what this run reviewed, not what
 // the ledger held, so a bounded run reports its own slice and skipped= counts
 // the landings it left for the next run.
 //
-// A run that reviewed nothing writes no cursor line, as the deleted shell script wrote none
-// on a quiet day: the line would pin the default window at its start and a
-// quiet week would put a week of landings in one run's window.
+// A run that reviewed nothing writes no cursor line, as the deleted shell script
+// wrote none on a quiet day: the line would pin the default window at its start
+// and a quiet week would put a week of landings in one run's window.
 //
 // The cursor line is last and in the same append as the rows, so a note read
 // back can never carry a cursor past rows that did not land; the bead is

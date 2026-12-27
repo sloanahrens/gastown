@@ -9,10 +9,10 @@ import (
 	"testing"
 )
 
-// The parity fixture is one recorded run of scripts/deep-review.sh plan against
-// a ledger and run notes checked into testdata/parity. The design keeps the
-// shell as the reference until this test passes, so the recording is the
-// expectation: no value here is recomputed from the fixture.
+// The parity fixture is one recorded run of the deleted shell script's plan
+// against a ledger and run notes checked into testdata/parity. The script is
+// gone, so the recording is the expectation and stays as written: no value here
+// is recomputed from the fixture.
 const (
 	parityDir = "testdata/parity"
 	// parityNow is the --now the recorded run passed. The notes' newest cursor
