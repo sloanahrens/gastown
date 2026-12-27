@@ -180,8 +180,12 @@ var deployerHookAllowed = map[string]deployerGrant{"deployments": {"apps", []str
 // deployerApplyRunnerAllowed is the exact set the forgejo Role deployer-apply-runner may grant, each resource by the names deployerApplyRunnerNames gives it.
 var deployerApplyRunnerAllowed = map[string]deployerGrant{"configmaps": {"", deployerRunnerVerbs}, "persistentvolumeclaims": {"", deployerRunnerVerbs}, "deployments": {"apps", deployerRunnerVerbs}}
 
-// deployerApplyRunnerNames are the runner objects the render writes in forgejo, by resource; every rule of the Role carries exactly these resourceNames.
-var deployerApplyRunnerNames = map[string][]string{"configmaps": {"forgejo-runner-config", "forgejo-runner-aux-config"}, "persistentvolumeclaims": {"forgejo-runner-dind", "forgejo-runner-data", "forgejo-runner-aux-dind", "forgejo-runner-aux-data"}, "deployments": {"forgejo-runner", "forgejo-runner-aux"}}
+// deployerApplyRunnerNames are the exact name sets each deployer-apply-runner rule is bounded to, by resource: the runner objects the render writes and the one Forgejo server Deployment apply may roll (gt-retau8). Each rule carries one set, and the Role grants each set once.
+var deployerApplyRunnerNames = map[string][][]string{
+	"configmaps":             {{"forgejo-runner-config", "forgejo-runner-aux-config"}},
+	"persistentvolumeclaims": {{"forgejo-runner-dind", "forgejo-runner-data", "forgejo-runner-aux-dind", "forgejo-runner-aux-data"}},
+	"deployments":            {{"forgejo-runner", "forgejo-runner-aux"}, {"forgejo"}},
+}
 
 // deployerWorkloadKinds are the kinds only deployer-apply writes; the policy
 // credential may name none of them.
@@ -541,18 +545,32 @@ func deployerDeploymentNameViolations(docs []deployerRBACDoc) []deployerViolatio
 	return violations
 }
 
-// deployerRunnerNameViolations holds each deployer-apply-runner rule to the names its
-// resource is bounded to: a rule with no resourceNames grants every object of its kind in forgejo.
+// deployerRunnerNameViolations holds each deployer-apply-runner rule to an exact name
+// set of its resource, and requires every set once: an unnamed rule grants every
+// object of its kind in forgejo, and a missing set drops a granted object.
 func deployerRunnerNameViolations(docs []deployerRBACDoc) []deployerViolation {
 	role := findDeployerRBAC(docs, "Role", deployerApplyRunnerRole, deployerOpsForgejoNamespace)
 	if role == nil {
 		return nil
 	}
 	var violations []deployerViolation
+	seen := map[string]int{}
 	for i, rule := range role.Rules {
 		for _, resource := range rule.Resources {
-			if !sameDeployerNames(rule.ResourceNames, deployerApplyRunnerNames[resource]) {
+			matched := slices.IndexFunc(deployerApplyRunnerNames[resource], func(names []string) bool {
+				return sameDeployerNames(rule.ResourceNames, names)
+			})
+			if matched < 0 {
 				violations = append(violations, deployerViolation{Role: deployerApplyRunnerRole, Rule: i + 1, Kind: deployerOpsNameMismatch, Resource: resource})
+				continue
+			}
+			seen[fmt.Sprintf("%s/%d", resource, matched)]++
+		}
+	}
+	for _, resource := range slices.Sorted(maps.Keys(deployerApplyRunnerNames)) {
+		for j := range deployerApplyRunnerNames[resource] {
+			if seen[fmt.Sprintf("%s/%d", resource, j)] != 1 {
+				violations = append(violations, deployerViolation{Role: deployerApplyRunnerRole, Kind: deployerOpsNameMismatch, Resource: resource})
 			}
 		}
 	}
@@ -1207,6 +1225,11 @@ func TestDeployerRBACRoles(t *testing.T) {
 			d.Rules[runnerConfigRule-1].ResourceNames = append(d.Rules[runnerConfigRule-1].ResourceNames, "forgejo-server")
 			return docs
 		}, want: deployerViolation{Role: deployerApplyRunnerRole, Rule: runnerConfigRule, Kind: deployerOpsNameMismatch, Resource: "configmaps"}},
+		{name: "the forgejo server Deployment rule removed", edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+			d := findDeployerRBAC(docs, "Role", deployerApplyRunnerRole, deployerOpsForgejoNamespace)
+			d.Rules = slices.DeleteFunc(d.Rules, func(r deployerRBACRule) bool { return slices.Contains(r.ResourceNames, "forgejo") })
+			return docs
+		}, want: deployerViolation{Role: deployerApplyRunnerRole, Kind: deployerOpsNameMismatch, Resource: "deployments"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1216,6 +1239,34 @@ func TestDeployerRBACRoles(t *testing.T) {
 					tc.name, tc.want, deployerGrantProblems(tc.edit(cloneDeployerDocs(docs))))
 			}
 		})
+	}
+}
+
+// TestDeployerApplyForgejoServerRule pins the rule that lets deployer-apply roll
+// the Forgejo server Deployment (gt-retau8): apps/deployments named forgejo only,
+// exactly the runner verbs, and no create or delete.
+func TestDeployerApplyForgejoServerRule(t *testing.T) {
+	t.Parallel()
+	docs := loadDeployerRBAC(t)
+	role := findDeployerRBAC(docs, "Role", deployerApplyRunnerRole, deployerOpsForgejoNamespace)
+	if role == nil {
+		t.Fatalf("%s has no Role %q in %q", deployerRBACManifest, deployerApplyRunnerRole, deployerOpsForgejoNamespace)
+	}
+	want := []string{"get", "list", "watch", "update", "patch"}
+	var got []deployerRBACRule
+	for _, rule := range role.Rules {
+		if slices.Contains(rule.Resources, "deployments") &&
+			(len(rule.ResourceNames) == 0 || slices.Contains(rule.ResourceNames, "forgejo")) {
+			got = append(got, rule)
+		}
+	}
+	if len(got) != 1 {
+		t.Fatalf("Role %q in %q has %d rules granting deployments on forgejo, want exactly one", deployerApplyRunnerRole, deployerOpsForgejoNamespace, len(got))
+	}
+	rule := got[0]
+	if !sameDeployerNames(rule.APIGroups, []string{"apps"}) || !sameDeployerNames(rule.Resources, []string{"deployments"}) ||
+		!sameDeployerNames(rule.ResourceNames, []string{"forgejo"}) || !sameDeployerNames(rule.Verbs, want) {
+		t.Errorf("the forgejo Deployment rule is %+v, want apps/deployments named forgejo with verbs %v", rule, want)
 	}
 }
 
