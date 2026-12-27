@@ -126,22 +126,6 @@ func TestSweepHold(t *testing.T) {
 	if ok, err := RemoveSweepHold(blocked); err == nil || ok {
 		t.Errorf("RemoveSweepHold with a file at the state directory = (%v, %v), want an error", ok, err)
 	}
-	// A directory where sweep-hold.lock belongs fails the lock for root too.
-	lockBlocked := t.TempDir()
-	if err := os.MkdirAll(Dir(lockBlocked), dirMode); err != nil {
-		t.Fatal(err)
-	}
-	lockPath := filepath.Join(Dir(lockBlocked), sweepHoldLockName)
-	if err := os.Mkdir(lockPath, dirMode); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(lockBlocked) })
-	if err := WriteSweepHold(lockBlocked, hold); err == nil || errors.Is(err, ErrSweepHoldLocked) {
-		t.Errorf("WriteSweepHold with %s a directory = %v, want a lock error other than ErrSweepHoldLocked", sweepHoldLockName, err)
-	}
-	if ok, err := RemoveSweepHold(lockBlocked); err == nil || errors.Is(err, ErrSweepHoldLocked) || ok {
-		t.Errorf("RemoveSweepHold with %s a directory = (%v, %v), want a lock error other than ErrSweepHoldLocked", sweepHoldLockName, ok, err)
-	}
 }
 
 // TestSweepHoldWriteFailure holds that a failed file write returns the error,
@@ -163,7 +147,7 @@ func TestSweepHoldWriteFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeErr := errors.New("write failed")
-	err = writeSweepHold(town, hold, func(string, []byte, os.FileMode) error { return writeErr })
+	err = writeSweepHold(town, hold, func(string, []byte, os.FileMode) error { return writeErr }, lockSweepHold)
 	if !errors.Is(err, writeErr) {
 		t.Fatalf("writeSweepHold with a failing write = %v, want error wrapping %v", err, writeErr)
 	}
@@ -213,5 +197,45 @@ func TestSweepHoldLocked(t *testing.T) {
 	}
 	if err := WriteSweepHold(town, hold); err != nil {
 		t.Fatalf("WriteSweepHold after unlock = %v, want it to succeed", err)
+	}
+}
+
+// TestSweepHoldLockError holds that a write and a remove given a lock that
+// fails return that error and leave the hold file unchanged, and that the
+// failed lock never reaches the file write.
+func TestSweepHoldLockError(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC().Add(-time.Minute)
+	hold := SweepHold{Reason: "upgrade", Owner: "operator", Since: now, Until: now.Add(time.Hour)}
+	town := t.TempDir()
+	if err := os.MkdirAll(Dir(town), dirMode); err != nil {
+		t.Fatal(err)
+	}
+	old, err := json.Marshal(SweepHold{Reason: "old", Owner: "old", Since: now.Add(-2 * time.Hour), Until: now.Add(-time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(Dir(town), sweepHoldFileName)
+	if err := os.WriteFile(path, old, fileMode); err != nil {
+		t.Fatal(err)
+	}
+	lockErr := errors.New("lock failed")
+	failLock := func(string) (func(), error) { return nil, lockErr }
+	writes := 0
+	countWrite := func(string, []byte, os.FileMode) error {
+		writes++
+		return nil
+	}
+	if err := writeSweepHold(town, hold, countWrite, failLock); !errors.Is(err, lockErr) {
+		t.Fatalf("writeSweepHold with a failing lock = %v, want error wrapping %v", err, lockErr)
+	}
+	if ok, err := removeSweepHold(town, failLock); !errors.Is(err, lockErr) || ok {
+		t.Fatalf("removeSweepHold with a failing lock = (%v, %v), want (false, %v)", ok, err, lockErr)
+	}
+	if writes != 0 {
+		t.Errorf("a failing lock reached the file write %d times, want 0", writes)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != string(old) {
+		t.Errorf("a failing lock changed the hold file: %q, %v", got, err)
 	}
 }
