@@ -131,6 +131,26 @@ kubectl -n gt exec deploy/daemon -c daemon -- env BEADS_ACTOR=town/crew/<name> \
 
 It prints `roll hold released` or `no roll hold was set`.
 
+## Holding tier sweeps
+
+Beside the roll hold above, the sweep hold is a second named hold, on the town
+the command runs in. Set and lift it where the daemon runs, with the owner from
+`BEADS_ACTOR`. The daemon does not read the sweep hold yet, so today it records
+the hold and stops no tier sweep from starting:
+
+```bash
+kubectl -n gt exec deploy/daemon -c daemon -- env BEADS_ACTOR=town/crew/<name> \
+  gt sweep hold --reason "<why>" --for 2h
+kubectl -n gt exec deploy/daemon -c daemon -- env BEADS_ACTOR=town/crew/<name> \
+  gt sweep release
+```
+
+`--for` is required and lasts at most four hours; an empty owner or reason, a
+missing or invalid `--for`, a duration over four hours, or a second hold while
+one is set is refused and writes nothing. `gt sweep hold` prints the owner, the
+reason and the time the hold ends; `gt sweep release` prints `sweep hold
+released` or `no sweep hold was set`. It does not stop a sweep already running.
+
 ## Reading a run
 
 `gt update status` prints the current or last run's record. It takes no lock,
