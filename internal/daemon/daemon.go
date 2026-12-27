@@ -2093,10 +2093,11 @@ func (d *Daemon) wireClusterDriftCompare() {
 }
 
 // wireSandboxImagePin gives the daemon the pin every cache Job's image goes
-// through: the pin check's read of path, read on every call (gt-37lykw).
+// through: pinImage over path, reading it on every call and pinning the
+// claim's own image reference (gt-37lykw).
 func (d *Daemon) wireSandboxImagePin(path string) {
-	d.sandboxImagePin = func(string) (string, error) {
-		return d.polecatImagePin(path)
+	d.sandboxImagePin = func(ref string) (string, error) {
+		return d.pinImage(path, ref)
 	}
 }
 

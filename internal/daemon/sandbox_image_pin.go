@@ -12,8 +12,13 @@ import (
 // polecatImagePinSource names the pin check; polecatImagePinRef is the sandbox polecat image reference pinned to the pod's recorded digest.
 const polecatImagePinSource, polecatImagePinRef = "polecat_image_pin", "gastown-polecat:dev"
 
-// polecatImagePin reads path and pins polecatImagePinRef to the digest it holds.
-func (d *Daemon) polecatImagePin(path string) (string, error) {
+// pinImage pins ref to the digest path records. An image imagevalues leaves
+// unchanged without a recorded digest (another image, or one already a digest)
+// is returned without reading path.
+func (d *Daemon) pinImage(path, ref string) (string, error) {
+	if pinned, err := imagevalues.Pinned("", ref); err == nil && pinned == ref {
+		return ref, nil
+	}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return "", fmt.Errorf("the image pin file %s is missing", path)
@@ -21,11 +26,16 @@ func (d *Daemon) polecatImagePin(path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("the image pin file %s cannot be read: %w", path, err)
 	}
-	pinned, err := imagevalues.Pinned(string(data), polecatImagePinRef)
+	pinned, err := imagevalues.Pinned(string(data), ref)
 	if err != nil {
 		return "", fmt.Errorf("the image pin file %s holds %q: %w", path, string(data), err)
 	}
 	return pinned, nil
+}
+
+// polecatImagePin reads path and pins polecatImagePinRef to the digest it holds.
+func (d *Daemon) polecatImagePin(path string) (string, error) {
+	return d.pinImage(path, polecatImagePinRef)
 }
 
 // checkPolecatImagePin files one escalation when path cannot pin the polecat image.

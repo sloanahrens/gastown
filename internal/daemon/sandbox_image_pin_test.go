@@ -99,29 +99,91 @@ func TestSandboxImagePin(t *testing.T) {
 	})
 }
 
-// TestSandboxImagePinWiredByNew: the wiring step New runs sets the pin; with no
-// pod file it refuses gastown-polecat:dev, and each call reads the file again.
-// The unit tier drives the step New runs because New starts tmux and writes the
-// process environment.
+// TestSandboxImagePinWiredByNew: the wiring step New runs sets a pin that reads
+// the pod file on every call and pins the reference each claim names. Another
+// image and a digest reference pass unchanged with no pod file; the polecat tag
+// is refused without one. The unit tier drives the step New runs because New
+// starts tmux and writes the process environment.
 func TestSandboxImagePinWiredByNew(t *testing.T) {
 	t.Parallel()
-	path := filepath.Join(t.TempDir(), "polecat-image")
-	d := &Daemon{}
-	d.wireSandboxImagePin(path)
-	if d.sandboxImagePin == nil {
-		t.Fatal("Daemon.sandboxImagePin = nil after New's wiring step")
+	const digest = "1111111111111111111111111111111111111111111111111111111111111111"
+	wire := func(t *testing.T) (*Daemon, string) {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "polecat-image")
+		d := &Daemon{}
+		d.wireSandboxImagePin(path)
+		if d.sandboxImagePin == nil {
+			t.Fatal("Daemon.sandboxImagePin = nil after New's wiring step")
+		}
+		return d, path
 	}
-	if got, err := d.sandboxImagePin(polecatImagePinRef); err == nil || got != "" {
-		t.Fatalf("sandboxImagePin(%q) with no pod file = (%q, %v), want a refusal", polecatImagePinRef, got, err)
-	}
-	for _, digest := range []string{strings.Repeat("1", 64), strings.Repeat("2", 64)} {
-		recorded := "registry.test:5001/gt/gastown-polecat@sha256:" + digest
-		if err := os.WriteFile(path, []byte(recorded), 0o600); err != nil {
+	t.Run("no pod file refuses the polecat tag", func(t *testing.T) {
+		t.Parallel()
+		d, _ := wire(t)
+		if got, err := d.sandboxImagePin(polecatImagePinRef); err == nil || got != "" {
+			t.Fatalf("sandboxImagePin(%q) with no pod file = (%q, %v), want a refusal", polecatImagePinRef, got, err)
+		}
+	})
+	t.Run("no pod file leaves another image unchanged", func(t *testing.T) {
+		t.Parallel()
+		d, _ := wire(t)
+		const other = "registry.test:5001/gt/forgejo:1.0"
+		if got, err := d.sandboxImagePin(other); err != nil || got != other {
+			t.Fatalf("sandboxImagePin(%q) with no pod file = (%q, %v), want it unchanged", other, got, err)
+		}
+	})
+	t.Run("no pod file leaves a digest reference unchanged", func(t *testing.T) {
+		t.Parallel()
+		d, _ := wire(t)
+		const digestRef = "registry.test:5001/gt/gastown-polecat@sha256:" + digest
+		if got, err := d.sandboxImagePin(digestRef); err != nil || got != digestRef {
+			t.Fatalf("sandboxImagePin(%q) with no pod file = (%q, %v), want it unchanged", digestRef, got, err)
+		}
+	})
+	t.Run("a pod file that cannot be read refuses", func(t *testing.T) {
+		t.Parallel()
+		d, path := wire(t)
+		if err := os.Mkdir(path, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		want := "gastown-polecat@sha256:" + digest
-		if got, err := d.sandboxImagePin(polecatImagePinRef); err != nil || got != want {
-			t.Fatalf("sandboxImagePin with pod file %q = (%q, %v), want %q", recorded, got, err, want)
+		if got, err := d.sandboxImagePin(polecatImagePinRef); err == nil || got != "" || !strings.Contains(err.Error(), "cannot be read") {
+			t.Fatalf("sandboxImagePin with a directory as the pod file = (%q, %v), want a cannot-be-read refusal", got, err)
 		}
-	}
+	})
+	t.Run("a pod file that records no digest refuses", func(t *testing.T) {
+		t.Parallel()
+		d, path := wire(t)
+		if err := os.WriteFile(path, []byte(polecatImagePinRef), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := d.sandboxImagePin(polecatImagePinRef); err == nil || got != "" || !strings.Contains(err.Error(), "holds") {
+			t.Fatalf("sandboxImagePin with pod file %q = (%q, %v), want a holds refusal", polecatImagePinRef, got, err)
+		}
+	})
+	t.Run("a recorded digest pins the polecat reference and keeps its host", func(t *testing.T) {
+		t.Parallel()
+		d, path := wire(t)
+		const ref = "registry.test:5001/gt/gastown-polecat:dev"
+		const want = "registry.test:5001/gt/gastown-polecat@sha256:" + digest
+		if err := os.WriteFile(path, []byte(want), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := d.sandboxImagePin(ref); err != nil || got != want {
+			t.Fatalf("sandboxImagePin(%q) with pod file %q = (%q, %v), want %q", ref, want, got, err, want)
+		}
+	})
+	t.Run("each call reads the pod file again", func(t *testing.T) {
+		t.Parallel()
+		d, path := wire(t)
+		for _, sum := range []string{strings.Repeat("1", 64), strings.Repeat("2", 64)} {
+			recorded := "registry.test:5001/gt/gastown-polecat@sha256:" + sum
+			if err := os.WriteFile(path, []byte(recorded), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			want := "gastown-polecat@sha256:" + sum
+			if got, err := d.sandboxImagePin(polecatImagePinRef); err != nil || got != want {
+				t.Fatalf("sandboxImagePin with pod file %q = (%q, %v), want %q", recorded, got, err, want)
+			}
+		}
+	})
 }
