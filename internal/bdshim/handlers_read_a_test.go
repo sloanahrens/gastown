@@ -760,8 +760,8 @@ func TestHandlersRefuseAListFilterTheyCannotBuild(t *testing.T) {
 }
 
 // TestParseReadArgsRefusesAnEmptyValue: a value flag given an empty value is
-// refused, except update's --assignee and -a, which clear the assignee. A flag
-// with no value token at all is refused for every flag, --assignee included.
+// refused, except update's --assignee, -a and --if-assignee. A flag given no
+// value token at all is refused for every flag.
 func TestParseReadArgsRefusesAnEmptyValue(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -772,6 +772,8 @@ func TestParseReadArgsRefusesAnEmptyValue(t *testing.T) {
 	}{
 		{name: "update --assignee as the last word", command: "update", argv: []string{"update", "fx-1", "--assignee"}, want: "flag --assignee needs a value"},
 		{name: "update -a as the last word", command: "update", argv: []string{"update", "fx-1", "-a"}, want: "flag -a needs a value"},
+		{name: "update --if-assignee as the last word", command: "update", argv: []string{"update", "fx-1", "--if-assignee"}, want: "flag --if-assignee needs a value"},
+		{name: "close --if-assignee with an empty value token", command: "close", argv: []string{"close", "--if-assignee", "", "fx-1"}, want: "flag --if-assignee needs a value"},
 		{name: "update --title with an empty value token", command: "update", argv: []string{"update", "--title", "", "fx-1"}, want: "flag --title needs a value"},
 		{name: "update --title= with an empty inline value", command: "update", argv: []string{"update", "--title=", "fx-1"}, want: "flag --title needs a value"},
 		{name: "list --assignee with an empty value token", command: "list", argv: []string{"list", "--assignee", "", "--json"}, want: "flag --assignee needs a value"},
@@ -782,6 +784,76 @@ func TestParseReadArgsRefusesAnEmptyValue(t *testing.T) {
 			t.Parallel()
 			if _, err := parseReadArgs(tc.command, tc.argv); err == nil || err.Error() != tc.want {
 				t.Errorf("parseReadArgs(%v) = %v, want the refusal %q", tc.argv, err, tc.want)
+			}
+		})
+	}
+}
+
+// guardRecorder records each update guard the shim sends.
+type guardRecorder struct {
+	*fixtureStore
+	guards []api.Guard
+}
+
+func (s *guardRecorder) UpdateIssue(ctx context.Context, id string, patch api.UpdatePatch, g api.Guard) error {
+	s.guards = append(s.guards, g)
+	return s.fixtureStore.UpdateIssue(ctx, id, patch, g)
+}
+
+func (s *guardRecorder) sawEmptyAssignee() bool {
+	return slices.ContainsFunc(s.guards, func(g api.Guard) bool { return g.IfAssignee != nil && *g.IfAssignee == "" })
+}
+
+// TestIfAssigneeEmptyGuard: update sends an empty --if-assignee as a set guard,
+// in both spellings. The write lands, or a held bead exits 13 and is unchanged.
+func TestIfAssigneeEmptyGuard(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	const bead = "fx-2"
+	tests := []struct {
+		name   string
+		argv   []string
+		holder bool
+		code   int
+	}{
+		{name: "update --if-assignee empty token", argv: []string{"update", "--if-assignee", "", "--title", "guarded", bead}},
+		{name: "update --if-assignee= attached", argv: []string{"update", "--if-assignee=", "--title", "guarded", bead}},
+		{name: "update refuses a held bead", argv: []string{"update", "--if-assignee", "", "--title", "guarded", bead}, holder: true, code: bdGuardExit},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			rec := &guardRecorder{}
+			env, stdout, stderr, st := fixtureEnvWithStoreOf(t, town, fixture, tc.argv, func(s *fixtureStore) store.Store {
+				rec.fixtureStore = s
+				return rec
+			})
+			if tc.holder {
+				if err := st.Claim(api.WithIdentity(t.Context(), api.Identity{Actor: "holder", Scope: api.ScopeAdmin}), bead); err != nil {
+					t.Fatalf("claiming %s: %v", bead, err)
+				}
+			}
+			if code := Main(env); code != tc.code {
+				t.Fatalf("%v: exit code is %d, want %d (stderr %q)", tc.argv, code, tc.code, stderr.String())
+			}
+			if !rec.sawEmptyAssignee() {
+				t.Errorf("%v: no empty-assignee guard reached the store", tc.argv)
+			}
+			got, err := st.GetIssues(t.Context(), []string{bead})
+			if err != nil {
+				t.Fatalf("%v: reading %s back: %v", tc.argv, bead, err)
+			}
+			is := got[bead]
+			if tc.holder {
+				if stdout.Len() != 0 {
+					t.Errorf("%v: wrote %q for a refused guard", tc.argv, stdout.String())
+				}
+				if is.Status != "in_progress" || is.Assignee != "holder" || is.Title != "fixture bead two" {
+					t.Errorf("%v: held bead changed: status %q assignee %q title %q", tc.argv, is.Status, is.Assignee, is.Title)
+				}
+			} else if is.Title != "guarded" {
+				t.Errorf("%v: title is %q, want %q", tc.argv, is.Title, "guarded")
 			}
 		})
 	}
