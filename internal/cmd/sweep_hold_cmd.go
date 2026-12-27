@@ -28,11 +28,11 @@ func init() {
 // newSweepHoldCmd builds `gt sweep hold`, or `gt sweep release` when release is true.
 func newSweepHoldCmd(seams sweepHoldSeams, release bool) *cobra.Command {
 	var reason, forDur string
-	verb, short := "hold", "Set the sweep hold that stops new tier sweeps on the town this command runs in, so run it where the daemon runs; the owner is BEADS_ACTOR, --for is required (at most 4h), and the hold does not stop a sweep already running."
+	verb, short, long := "hold", "Record a sweep hold on the town this command runs in", "Record a sweep hold on the town this command runs in. Run it where the daemon runs, as gt update hold is. The owner is BEADS_ACTOR; --for is required and at most 4h. The daemon does not read the hold yet, so the hold stops no sweep from starting, and it never stops a sweep already running."
 	if release {
-		verb, short = "release", "Lift the sweep hold on the town this command runs in, so run it where the daemon runs; prints whether there was a hold."
+		verb, short, long = "release", "Lift the sweep hold on the town this command runs in", "Lift the sweep hold on the town this command runs in. Run it where the daemon runs, as gt update release is. Prints whether there was a hold."
 	}
-	c := &cobra.Command{Use: verb, Short: short, Args: cobra.NoArgs, SilenceUsage: true, RunE: func(cmd *cobra.Command, _ []string) error {
+	c := &cobra.Command{Use: verb, Short: short, Long: long, Args: cobra.NoArgs, SilenceUsage: true, RunE: func(cmd *cobra.Command, _ []string) error {
 		root, err := seams.FindTownRoot()
 		if err != nil {
 			return fmt.Errorf("gt sweep %s: finding the town root: %w", verb, err)

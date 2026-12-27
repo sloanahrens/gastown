@@ -72,7 +72,7 @@ func TestSweepHoldCmd(t *testing.T) {
 		{"missing actor", "", "empty owner", []string{"--reason", "r", "--for", "30m"}},
 		{"missing reason", "operator", "empty reason", []string{"--for", "30m"}},
 		{"missing duration", "operator", `required flag(s) "for"`, []string{"--reason", "r"}},
-		{"invalid duration", "operator", "--for", []string{"--reason", "r", "--for", "soon"}},
+		{"invalid duration", "operator", `time: invalid duration "soon"`, []string{"--reason", "r", "--for", "soon"}},
 		{"duration over 4h", "operator", "window exceeds", []string{"--reason", "r", "--for", "5h"}},
 	} {
 		t.Run(bad.name, func(t *testing.T) {

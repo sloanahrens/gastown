@@ -133,9 +133,10 @@ It prints `roll hold released` or `no roll hold was set`.
 
 ## Holding tier sweeps
 
-Beside the roll hold above, the sweep hold stops the daemon starting a new
-tier sweep on the town the command runs in; set and lift it where the daemon
-runs, with the owner from `BEADS_ACTOR`:
+Beside the roll hold above, the sweep hold is a second named hold, on the town
+the command runs in. Set and lift it where the daemon runs, with the owner from
+`BEADS_ACTOR`. The daemon does not read the sweep hold yet, so today it records
+the hold and stops no tier sweep from starting:
 
 ```bash
 kubectl -n gt exec deploy/daemon -c daemon -- env BEADS_ACTOR=town/crew/<name> \
