@@ -148,12 +148,28 @@ func (k *recordingKubectl) run(ctx context.Context, _ string, _ []string, name s
 	return k.answer(call)
 }
 
+// testControlValues is the control cluster's checked-in values with the runner
+// labels the checked-in records hold: the job image changes with each rebuild,
+// the records do not.
+func testControlValues() (forgejorunner.Values, error) {
+	v, err := forgejorunner.ControlValues()
+	if err != nil {
+		return forgejorunner.Values{}, err
+	}
+	v.Labels = []string{
+		"docker-cli:docker://data.forgejo.org/oci/docker:28.5-cli",
+		"node:docker://data.forgejo.org/oci/node:20.19",
+		"ci-base:docker://ci-base:latest",
+	}
+	return v, nil
+}
+
 // testRunnerApplier is the real applier over a recording cluster client, built
-// from the checked-in control values.
+// from the checked-in control values with the test labels.
 func testRunnerApplier(k *recordingKubectl) runnerApplier {
 	return runnerApplier{
 		kubectl:     k.run,
-		values:      forgejorunner.ControlValues,
+		values:      testControlValues,
 		build:       forgejorunner.Build,
 		encode:      forgejorunner.YAML,
 		rolloutWait: 10 * time.Minute,

@@ -222,7 +222,7 @@ func TestRunnerVerifyImagesFailTheRollAndKeepTheHold(t *testing.T) {
 	k := &recordingKubectl{}
 	k.answer = engineAnswers(t, map[string]bool{})
 	f.deps.apply = runnerApplier{
-		kubectl: k.run, values: forgejorunner.ControlValues, build: forgejorunner.Build,
+		kubectl: k.run, values: testControlValues, build: forgejorunner.Build,
 		encode: forgejorunner.YAML, rolloutWait: time.Minute, out: io.Discard,
 	}
 
