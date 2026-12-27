@@ -153,7 +153,12 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 	// gate below still requires an explicit --force for deferred beads.
 	explicitForce := opts.Force
 
-	if (info.Status == "pinned" || info.Status == "hooked" || info.Status == "in_progress") && !opts.Force {
+	// A crew holder in hooked or in_progress is refused below by beadHolder,
+	// which names the holder and carries dispatch.SlingRefusalMarker so an
+	// automatic dispatcher defers the bead instead of counting a failed
+	// dispatch (gt-mc3c6v).
+	crewHeld := isCrewAssignee(info.Assignee) && (info.Status == "hooked" || info.Status == "in_progress")
+	if (info.Status == "pinned" || info.Status == "hooked" || info.Status == "in_progress") && !opts.Force && !crewHeld {
 		// Auto-force when hooked/in_progress agent's session is confirmed dead (gt-npzy, GH#1380).
 		// Mirrors the dead-agent detection in the single-sling CLI path so that
 		// programmatic dispatch also handles stale hooks from nuked polecats.
