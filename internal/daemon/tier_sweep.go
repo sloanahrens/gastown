@@ -36,6 +36,7 @@ import (
 	"github.com/steveyegge/gastown/internal/specdispatch"
 	"github.com/steveyegge/gastown/internal/sweeprunner"
 	"github.com/steveyegge/gastown/internal/tiersweep"
+	"github.com/steveyegge/gastown/internal/update"
 	"github.com/steveyegge/gastown/internal/util"
 )
 
@@ -890,6 +891,11 @@ func (d *Daemon) triggerTierSweep() {
 		})
 		return
 	}
+	// A sweep hold starts no cycle, due or early; a running cycle finishes (gt-rwonzu).
+	if key, message, held := d.tierSweepHoldNotStarting(now); held {
+		d.logTierSweepNotStarting(key, message)
+		return
+	}
 	interval := tierSweepInterval(d.patrol())
 	dec := evaluatePatrolDue(d.config.TownRoot, "tier_sweep", d.tierSweepRun.last(), now, interval)
 	// Inside the interval, a rig whose last cycle was red may still be due early
@@ -952,6 +958,30 @@ func (d *Daemon) triggerTierSweep() {
 		d.recordTierSweepJobRun(now, ended)
 		d.recordPatrolRun(&d.tierSweepRun, "tier_sweep", ended)
 	}()
+}
+
+// tierSweepHoldNotStarting reports whether the sweep hold at now holds the
+// trigger: a hold that is set does, and so does a hold file that cannot be read,
+// since its error names the file. The key carries whether a cycle is running, so
+// the line logs once per hold, again when it changes, and when a cycle ends.
+func (d *Daemon) tierSweepHoldNotStarting(now time.Time) (key string, message func() string, held bool) {
+	hold, active, err := update.ReadSweepHold(d.config.TownRoot, now)
+	if err == nil && !active {
+		return "", nil, false
+	}
+	running := "no cycle running"
+	if d.tierSweepRunning.Load() {
+		running = "a cycle is still running"
+	}
+	if err != nil {
+		return "sweep-hold-unreadable:" + running + ":" + err.Error(), func() string {
+			return fmt.Sprintf("sweep hold unreadable (%v); %s", err, running)
+		}, true
+	}
+	key = "sweep-hold:" + running + ":" + hold.Owner + "|" + hold.Reason + "|" + hold.Until.Format(time.RFC3339Nano)
+	return key, func() string {
+		return fmt.Sprintf("sweep hold (owner %s, reason %s, until %s); %s", hold.Owner, hold.Reason, hold.Until.Format(time.RFC3339), running)
+	}, true
 }
 
 // logTierSweepNotStarting logs why the trigger started no cycle, once for each
