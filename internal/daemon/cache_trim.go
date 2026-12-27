@@ -346,7 +346,18 @@ func (d *Daemon) cacheTrim(ctx context.Context, mode string) bool {
 	}
 	d.cacheTrimNoOp.clearUnmounted(mounted)
 	claims, errs := cacheTrimClaims(profiles)
-	if d.sandboxImagePin != nil {
+	// The pass runs the sandbox mirror's copy of the polecat image the CI-built
+	// values file names, when that file is there, so the trim's helper is the
+	// one built with the daemon's commit rather than a moving tag a profile
+	// carries. The file is read once
+	// for the pass, so every Job it applies runs the one image it records; with
+	// no file each claim keeps its profile's image (gt-pm2y2m). It is read
+	// before the empty-claims return below, so a malformed file is named in a
+	// pass with nothing to trim rather than only in one that trims (gt-714vqw).
+	valuesImage, fromValues, err := d.cacheTrimImage(ctx)
+	// With a values file every Job runs its digest, which imagevalues refuses
+	// unless it is one, so the pin has nothing to do and no claim is dropped for an image no Job runs.
+	if d.sandboxImagePin != nil && !fromValues {
 		kept := make([]cacheTrimClaim, 0, len(claims))
 		for _, claim := range claims {
 			pinned, err := d.sandboxImagePin(claim.Image)
@@ -362,15 +373,6 @@ func (d *Daemon) cacheTrim(ctx context.Context, mode string) bool {
 	for _, err := range errs {
 		d.cacheTrimLogf("disk_maintenance: cache trim: not applied: %v", err)
 	}
-	// The pass runs the sandbox mirror's copy of the polecat image the CI-built
-	// values file names, when that file is there, so the trim's helper is the
-	// one built with the daemon's commit rather than a moving tag a profile
-	// carries. The file is read once
-	// for the pass, so every Job it applies runs the one image it records; with
-	// no file each claim keeps its profile's image (gt-pm2y2m). It is read
-	// before the empty-claims return below, so a malformed file is named in a
-	// pass with nothing to trim rather than only in one that trims (gt-714vqw).
-	valuesImage, fromValues, err := d.cacheTrimImage(ctx)
 	if err != nil {
 		d.cacheTrimLogf("disk_maintenance: cache trim: %v; nothing trimmed", err)
 		return false

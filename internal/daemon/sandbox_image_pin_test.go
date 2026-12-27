@@ -30,6 +30,23 @@ func appliedJobImages(t *testing.T, f *cacheTrimFixture) map[string][]string {
 	return jobs
 }
 
+// wantJobImages fails t unless the trim and library Jobs f applied each run want.
+func wantJobImages(t *testing.T, f *cacheTrimFixture, want string) {
+	t.Helper()
+	jobs := appliedJobImages(t, f)
+	for _, name := range []string{cacheTrimJob, cachevol.DefaultLibraryJobName} {
+		images := jobs[name]
+		if len(images) == 0 {
+			t.Fatalf("no applied Job %s; applied %v; log %q", name, jobs, f.log.String())
+		}
+		for _, image := range images {
+			if image != want {
+				t.Errorf("Job %s container runs %q, want %q", name, image, want)
+			}
+		}
+	}
+}
+
 // newSandboxImagePinFixture is the trim fixture in apply mode with one profile
 // that mounts the claim and seeds its libraries.
 func newSandboxImagePinFixture(t *testing.T) *cacheTrimFixture {
@@ -65,18 +82,7 @@ func TestSandboxImagePin(t *testing.T) {
 			return pinned, nil
 		}
 		f.d.runDiskMaintenance()
-		jobs := appliedJobImages(t, f)
-		for _, name := range []string{cacheTrimJob, cachevol.DefaultLibraryJobName} {
-			images := jobs[name]
-			if len(images) == 0 {
-				t.Fatalf("no applied Job %s; applied %v", name, jobs)
-			}
-			for _, image := range images {
-				if image != pinned {
-					t.Errorf("Job %s container runs %q, want the pinned reference %q", name, image, pinned)
-				}
-			}
-		}
+		wantJobImages(t, f, pinned)
 	})
 	t.Run("refused", func(t *testing.T) {
 		t.Parallel()
@@ -92,6 +98,33 @@ func TestSandboxImagePin(t *testing.T) {
 		}
 		log := f.log.String()
 		for _, want := range []string{pinErr, "not applied", cacheTrimClaimName} {
+			if !strings.Contains(log, want) {
+				t.Errorf("the pass log %q does not report %q", log, want)
+			}
+		}
+	})
+	t.Run("values file keeps the claim and runs the values image", func(t *testing.T) {
+		t.Parallel()
+		f := newSandboxImagePinFixture(t)
+		f.setImageRegistry(cacheTrimMirror)
+		f.writeValuesFile(t, cacheTrimValues())
+		f.d.wireSandboxImagePin(filepath.Join(t.TempDir(), "polecat-image"))
+		f.d.runDiskMaintenance()
+		wantJobImages(t, f, cacheTrimMirrorPolecat)
+	})
+	t.Run("no values file and no pod file drops the claim", func(t *testing.T) {
+		t.Parallel()
+		f := newSandboxImagePinFixture(t)
+		f.d.wireSandboxImagePin(filepath.Join(t.TempDir(), "polecat-image"))
+		f.d.runDiskMaintenance()
+		if n := len(f.applyCalls()); n != 0 {
+			t.Errorf("the pass applied %d Job(s), want none for a claim the missing pod file refuses", n)
+		}
+		if got := f.verbs(); len(got) != 0 {
+			t.Errorf("the pass ran %v, want no cluster call for a dropped claim", got)
+		}
+		log := f.log.String()
+		for _, want := range []string{"could not be pinned", "is missing", "not applied", cacheTrimClaimName} {
 			if !strings.Contains(log, want) {
 				t.Errorf("the pass log %q does not report %q", log, want)
 			}
