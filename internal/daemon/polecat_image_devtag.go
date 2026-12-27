@@ -54,6 +54,9 @@ type polecatDevTagSeams struct {
 	// tokenDir is the directory the viewer's token file lives in. Nil reads the
 	// landing worker's ForgejoTokenDir.
 	tokenDir func() (string, error)
+	// imagePinFile is the file the pin check reads. Empty is
+	// imagevalues.PodPolecatImageFile.
+	imagePinFile string
 }
 
 // publishPolecatDevTag is the start-time step (gt-llx27r). When image_registry is
@@ -75,6 +78,15 @@ func (d *Daemon) publishPolecatDevTag() {
 	if d.config.SkipBuildCheckout {
 		d.logger.Printf("polecat image: dev tag step skipped, this daemon is a rehearsal (--skip-build-checkout)")
 		return
+	}
+	// The Deployment projects the polecat image annotation into the pod's pin
+	// file; only a daemon pod has one, so a daemon outside a pod files nothing.
+	if d.podMode {
+		path := d.polecatDevTagSeams.imagePinFile
+		if path == "" {
+			path = imagevalues.PodPolecatImageFile
+		}
+		d.checkPolecatImagePin(path)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), polecatDevTagBudget)
 	defer cancel()
