@@ -720,7 +720,7 @@ func (f failingRead) BlobContent(sha string) (string, error) {
 func TestDetectRevertedMergesReportsAFailedBlobRead(t *testing.T) {
 	t.Parallel()
 	g := heldElsewhereTree()
-	for at := 1; ; at++ {
+	for at := 1; at <= 50; at++ {
 		reads := 0
 		_, err := DetectRevertedMerges(failingRead{fakeRevertTree: g, at: at, reads: &reads}, "main", "tree")
 		if reads < at { // the whole check ran on fewer reads
@@ -733,4 +733,5 @@ func TestDetectRevertedMergesReportsAFailedBlobRead(t *testing.T) {
 			t.Fatalf("read %d failed and the check answered %v; want the read's error", at, err)
 		}
 	}
+	t.Fatal("the check still reads blobs after 50; want it done")
 }
