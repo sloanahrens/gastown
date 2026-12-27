@@ -8,7 +8,8 @@ namespace: forgejo
 # engine's 4 cores and 6Gi limit (CI_CPU_QUOTA stays 4). The control runner keeps the gate.
 capacity: 2
 labels:
-  - "ci-aux:docker://ci-base:latest"
+  # The digest names one built image; a rebuild changes it here.
+  - "ci-aux:docker://forgejo:3000/bot-registry/ci-base@sha256:0bf2ef548f6fe02b0a70ab66795e6fc5e3b011eafbe24d79c1b668f801471040"
 # The same host gateway the control runner's forgejo alias resolves to.
 forgejoHostIP: "10.43.130.32"
 dindStorage: 20Gi

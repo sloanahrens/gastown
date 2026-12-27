@@ -2,6 +2,7 @@ package forgejorunner
 
 import (
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -19,7 +20,7 @@ func controlClusterValues() Values {
 		Labels: []string{
 			"docker-cli:docker://data.forgejo.org/oci/docker:28.5-cli",
 			"node:docker://data.forgejo.org/oci/node:20.19",
-			"ci-base:docker://ci-base:latest",
+			"ci-base:docker://forgejo:3000/bot-registry/ci-base@sha256:0bf2ef548f6fe02b0a70ab66795e6fc5e3b011eafbe24d79c1b668f801471040",
 		},
 		Capacity:            2,
 		ForgejoHostIP:       "10.43.130.32",
@@ -209,12 +210,49 @@ func TestControlValuesFileNamesOnlyValuesFields(t *testing.T) {
 	}
 }
 
+// stripLabelDigests removes the @sha256:<64 hex> pin after each image the parsed
+// labels name, so the credential scan still reports a digest-shaped run elsewhere.
+func stripLabelDigests(text string, labels []string) string {
+	for _, label := range labels {
+		_, image, ok := strings.Cut(label, labelSeparator)
+		if !ok {
+			continue
+		}
+		if at := strings.Index(image, "@sha256:"); at > 0 {
+			pin := regexp.MustCompile(regexp.QuoteMeta(image[:at]) + `@sha256:[0-9a-fA-F]{64}\b`)
+			text = pin.ReplaceAllString(text, image[:at])
+		}
+	}
+	return text
+}
+
 // TestControlValuesFileCarriesNoCredential keeps the checked-in file to what a
-// drift compare needs: the scan that runs over rendered text runs here too.
+// drift compare needs: the scan that runs over rendered text runs here too, with
+// the digest pin removed after each image the parsed labels name. A 64-digit run
+// elsewhere in the file is still reported.
 func TestControlValuesFileCarriesNoCredential(t *testing.T) {
 	t.Parallel()
-	for _, finding := range scanSecretText(string(controlValuesYAML)) {
-		t.Errorf("values.control.yaml carries %s; a checked-in values file holds no credential", finding)
+	v, err := ControlValues()
+	if err != nil {
+		t.Fatalf("ControlValues: %v", err)
+	}
+	for _, tc := range []struct{ name, text, reported string }{
+		{name: "the checked-in file", text: string(controlValuesYAML)},
+		{name: "a 64-digit hex run elsewhere", text: string(controlValuesYAML) + "# other/image@sha256:" + strings.Repeat("0123456789abcdef", 4) + "\n", reported: "a base64 run of 32 characters or more"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			findings := scanSecretText(stripLabelDigests(tc.text, v.Labels))
+			if tc.reported != "" {
+				if !slices.Contains(findings, tc.reported) {
+					t.Errorf("the scan reported %q, want %q", findings, tc.reported)
+				}
+				return
+			}
+			for _, finding := range findings {
+				t.Errorf("values.control.yaml carries %s; a checked-in values file holds no credential", finding)
+			}
+		})
 	}
 }
 
@@ -293,7 +331,7 @@ func TestAuxValuesRender(t *testing.T) {
 		}
 	}
 	cfg := decodeConfig(t, m)
-	if want := []string{"ci-aux:docker://ci-base:latest"}; !reflect.DeepEqual(cfg.Runner.Labels, want) {
+	if want := []string{"ci-aux:docker://forgejo:3000/bot-registry/ci-base@sha256:0bf2ef548f6fe02b0a70ab66795e6fc5e3b011eafbe24d79c1b668f801471040"}; !reflect.DeepEqual(cfg.Runner.Labels, want) {
 		t.Errorf("labels = %q, want %q", cfg.Runner.Labels, want)
 	}
 	if cfg.Runner.Capacity != 2 {
