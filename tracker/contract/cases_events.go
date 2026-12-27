@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/tracker/api"
 	"github.com/steveyegge/gastown/tracker/store"
@@ -15,6 +16,7 @@ func init() {
 	register(Case{Name: "events record a lifecycle in order and outlive a delete", Run: eventsLifecycle})
 	register(Case{Name: "events page by seq and say where the feed starts", Run: eventsPaging})
 	register(Case{Name: "events record the actor from the request context", Run: eventsActor})
+	register(Case{Name: "a delete keeps what it deleted", Fake: true, Run: deleteKeepsWhatItDeleted})
 }
 
 func eventsFor(t *testing.T, s store.Store, id string) []api.Event {
@@ -211,5 +213,68 @@ func eventsCarryStatus(t *testing.T, s store.Store) {
 	want := []string{"created:open", "updated:open", "closed:closed", "reopened:open", "updated:open", "deleted:"}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Errorf("events for %s = %v, want %v (status after each change; a delete has none)", is.ID, got, want)
+	}
+}
+
+type deletedLink struct{ ID, Type string }
+
+type deletedDoc struct {
+	Issue struct {
+		ID    string
+		Title string
+	} `json:"issue"`
+	Labels   []string `json:"labels"`
+	Comments []struct {
+		Author    string
+		CreatedAt time.Time `json:"created_at"`
+		Text      string
+	} `json:"comments"`
+	DependsOn  []deletedLink `json:"depends_on"`
+	Dependents []deletedLink
+	Children   []string
+}
+
+// deleteKeepsWhatItDeleted: a delete's payload holds the issue as it was, so a
+// mistaken delete can be read back from the event feed. Both issues are deleted
+// in one call, so each document shows the state before either was deleted.
+func deleteKeepsWhatItDeleted(t *testing.T, s store.Store) {
+	p := mustCreate(t, s, api.CreateParams{Rig: "gt", Title: "alpha", Labels: []string{"keep"}})
+	q := mustCreate(t, s, api.CreateParams{Rig: "gt", Title: "beta"})
+	kid := mustCreate(t, s, api.CreateParams{Rig: "gt", Parent: p.ID, Title: "kid"})
+	if err := s.AddComment(ctx(), p.ID, "alice", "still here"); err != nil {
+		t.Fatal(err)
+	}
+	mustDep(t, s, p.ID, q.ID, "tracks")
+	if err := s.DeleteIssues(ctx(), []string{p.ID, q.ID}); err != nil {
+		t.Fatal(err)
+	}
+	deleted := func(id string) deletedDoc {
+		var payload json.RawMessage
+		for _, e := range eventsFor(t, s, id) {
+			if e.Op == "deleted" {
+				payload = e.Payload
+			}
+		}
+		var w struct {
+			Deleted deletedDoc `json:"deleted"`
+		}
+		if err := json.Unmarshal(payload, &w); err != nil {
+			t.Fatalf("deleted payload for %s = %s: %v", id, payload, err)
+		}
+		return w.Deleted
+	}
+	pd, qd := deleted(p.ID), deleted(q.ID)
+	if pd.Issue.ID != p.ID || pd.Issue.Title != "alpha" || !slices.Equal(pd.Labels, []string{"keep"}) || !slices.Equal(pd.Children, []string{kid.ID}) || len(pd.DependsOn) != 1 || pd.DependsOn[0] != (deletedLink{q.ID, "tracks"}) {
+		t.Errorf("p's deleted document = %+v, want alpha with label keep, child %s and link to %s", pd, kid.ID, q.ID)
+	}
+	if len(pd.Comments) != 1 || pd.Comments[0].Author != "alice" || pd.Comments[0].Text != "still here" || pd.Comments[0].CreatedAt.IsZero() {
+		t.Errorf("p's deleted comments = %+v, want alice's comment with its time", pd.Comments)
+	}
+	if qd.Issue.ID != q.ID || qd.Issue.Title != "beta" || len(qd.Dependents) != 1 || qd.Dependents[0] != (deletedLink{p.ID, "tracks"}) {
+		t.Errorf("q's deleted document = %+v, want beta and the link from %s before both were deleted", qd, p.ID)
+	}
+	// Empty lists are written as [], so a reader can tell them from absent ones.
+	if qd.Labels == nil || qd.Comments == nil || qd.DependsOn == nil || qd.Children == nil || len(qd.Labels)+len(qd.Comments)+len(qd.DependsOn)+len(qd.Children) != 0 {
+		t.Errorf("q's deleted document = %+v, want empty labels, comments, depends_on and children as []", qd)
 	}
 }
