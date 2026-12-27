@@ -43,14 +43,14 @@ func TestMaintenanceHoldsForAnUpdateJob(t *testing.T) {
 		})
 	}
 
-	// A failed read holds with its error until updateReadHoldLimit after the first
-	// failure; a good read in between restarts that count.
+	// A failed read holds with its error until updateReadHoldLimit after the
+	// outage's first failure; a good read restarts it, a gap over the limit a new outage.
 	failing := errors.New("list refused")
 	type read struct {
 		at   time.Duration
-		err  error
+		err  error // nil for a good read
 		held bool
-	} // err is nil for a good read
+	}
 	outages := []struct {
 		name   string
 		reads  []read
@@ -58,8 +58,9 @@ func TestMaintenanceHoldsForAnUpdateJob(t *testing.T) {
 	}{ // logged: past-the-limit announcements
 		{name: "a failed read at 0 holds", reads: []read{{0, failing, true}}},
 		{name: "a failed read at 29 minutes holds", reads: []read{{0, failing, true}, {29 * time.Minute, failing, true}}},
-		{name: "a failed read at 30 minutes holds nothing", logged: 1, reads: []read{{0, failing, true}, {30 * time.Minute, failing, false}, {31 * time.Minute, failing, false}}},
+		{name: "a failed read at 30 minutes holds nothing", logged: 1, reads: []read{{0, failing, true}, {15 * time.Minute, failing, true}, {30 * time.Minute, failing, false}}},
 		{name: "a good read restarts the 30 minutes", logged: 1, reads: []read{{0, failing, true}, {20 * time.Minute, nil, false}, {40 * time.Minute, failing, true}, {70 * time.Minute, failing, false}}},
+		{name: "a failure at 0 then the next at 60 minutes holds", reads: []read{{0, failing, true}, {60 * time.Minute, failing, true}}},
 	}
 	for _, tt := range outages {
 		t.Run(tt.name, func(t *testing.T) {
@@ -90,6 +91,17 @@ func TestMaintenanceHoldsForAnUpdateJob(t *testing.T) {
 		job := &fakeUpdateJob{active: []string{"gt-update-abc"}}
 		d.updateJob = job
 		obs := []reconcile.Observation{{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue}}
+		job.listErr = errors.New("list refused")
+		for tick := 0; tick < 2; tick++ {
+			if d.reconcilerStartCycle(gcTestNow, obs) || d.maintenanceGCRunning.Load() {
+				t.Fatalf("tick %d with an unreadable Job list: a cycle started or the flag is held; want neither", tick)
+			}
+		}
+		const unread = "scheduled_maintenance: the update Jobs cannot be read: list refused; not starting a maintenance cycle"
+		if n := strings.Count(logs.String(), unread); n != 1 {
+			t.Errorf("failed-read hold lines = %d, want 1 over two ticks; log:\n%s", n, logs.String())
+		}
+		job.listErr = nil
 		if d.reconcilerStartCycle(gcTestNow, obs) || d.maintenanceGCRunning.Load() {
 			t.Fatal("with an update Job active a cycle started or the flag is held; want neither")
 		}
