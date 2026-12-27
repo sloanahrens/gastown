@@ -961,12 +961,15 @@ func (d *Daemon) triggerTierSweep() {
 }
 
 // tierSweepHoldNotStarting reports whether the sweep hold at now holds the
-// trigger: a hold that is set does, and so does a hold file that cannot be read,
-// since its error names the file. The key carries whether a cycle is running, so
-// the line logs once per hold, again when it changes, and when a cycle ends.
+// trigger. Only an active hold does: ReadSweepHold keeps an unreadable file
+// active for its bound and returns the error with it, so that hold is named in
+// the log; past the bound it reports inactive with the error, and the cycle
+// starts (the attention item carries the error). The key carries whether a cycle
+// is running, so the line logs once per hold, again when it changes, and when a
+// cycle ends.
 func (d *Daemon) tierSweepHoldNotStarting(now time.Time) (key string, message func() string, held bool) {
 	hold, active, err := update.ReadSweepHold(d.config.TownRoot, now)
-	if err == nil && !active {
+	if !active {
 		return "", nil, false
 	}
 	running := "no cycle running"

@@ -35,7 +35,7 @@ func holdBody(since, until time.Time) string {
 }
 
 // TestTierSweepHold: a sweep hold starts no cycle and says whether one is running;
-// a running cycle finishes; an unreadable hold file holds too (gt-rwonzu).
+// a running cycle finishes; an unreadable hold file holds until its bound (gt-rwonzu).
 func TestTierSweepHold(t *testing.T) {
 	t.Parallel()
 	t.Run("a due trigger starts no cycle until Until, then starts one", func(t *testing.T) {
@@ -99,6 +99,27 @@ func TestTierSweepHold(t *testing.T) {
 			synctest.Wait()
 			if len(rec.stages) != 0 || !strings.Contains(logs.String(), "sweep hold unreadable (") || !strings.Contains(logs.String(), path) {
 				t.Fatalf("unreadable hold: stages=%d; want none, and the log names %s:\n%s", len(rec.stages), path, logs.String())
+			}
+		})
+	})
+	t.Run("an unreadable hold file older than its bound holds nothing: the due cycle starts", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			now := atHour(time.Now(), 15)
+			d, rec, _, logs := newTierSweepDaemon(t, now, "gastown")
+			d.tierSweepSeams.mainSHA = func(context.Context, string) (string, error) { return "abc123", nil }
+			d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) { return func() {}, nil }
+			path := setSweepHold(t, d.config.TownRoot, "{not json")
+			// The file's bound ends SweepHoldMax after its modification time: one hour before now.
+			mtime := now.Add(-update.SweepHoldMax - time.Hour)
+			if err := os.Chtimes(path, mtime, mtime); err != nil {
+				t.Fatal(err)
+			}
+
+			d.triggerTierSweep()
+			synctest.Wait()
+			if len(rec.stages) == 0 || strings.Contains(logs.String(), "sweep hold") {
+				t.Fatalf("expired unreadable hold: stages=%d; want a cycle and no hold line:\n%s", len(rec.stages), logs.String())
 			}
 		})
 	})
