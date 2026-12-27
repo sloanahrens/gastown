@@ -53,6 +53,8 @@ type EscalationFields struct {
 	// time a repeat firing re-notifies after the renotify window elapses
 	// (empty only for a bead created before this field existed).
 	LastNotifiedAt string
+	// LastNotifiedSeverity is the severity last notified; a repeat raising it to high or critical renotifies.
+	LastNotifiedSeverity string
 }
 
 // FormatEscalationDescription creates a description string from escalation fields.
@@ -138,6 +140,11 @@ func FormatEscalationDescription(title string, fields *EscalationFields) string 
 	} else {
 		lines = append(lines, "last_notified_at: null")
 	}
+	if fields.LastNotifiedSeverity != "" {
+		lines = append(lines, fmt.Sprintf("last_notified_severity: %s", fields.LastNotifiedSeverity))
+	} else {
+		lines = append(lines, "last_notified_severity: null")
+	}
 
 	return strings.Join(lines, "\n")
 }
@@ -146,6 +153,7 @@ var escalationFieldKeys = map[string]bool{
 	"severity": true, "reason": true, "source": true, "escalated_by": true, "escalated_at": true, "acked_by": true, "acked_at": true, "closed_by": true,
 	"closed_reason": true, "related_bead": true, "original_severity": true, "reescalation_count": true, "last_reescalated_at": true,
 	"last_reescalated_by": true, "fingerprint": true, "occurrences": true, "last_seen_at": true, "last_notified_at": true,
+	"last_notified_severity": true,
 }
 
 func isEscalationFieldLine(line string) bool {
@@ -229,6 +237,8 @@ func ParseEscalationFields(description string) *EscalationFields {
 			fields.LastSeenAt = value
 		case "last_notified_at":
 			fields.LastNotifiedAt = value
+		case "last_notified_severity":
+			fields.LastNotifiedSeverity = value
 		}
 	}
 
@@ -440,6 +450,9 @@ func CloseEscalation(c Client, id, closedBy, reason string) error {
 // can never drift apart into "marked notified but nothing was sent" or vice
 // versa.
 //
+// A repeat raising the severity to high or critical above the one last notified
+// re-notifies at once, whatever the window.
+//
 // Returns the new occurrence count and whether this firing should re-notify.
 func BumpEscalation(c Client, id, severity, reason, source string, renotifyWindow time.Duration) (occurrences int, renotify bool, err error) {
 	issue, err := c.Show(id)
@@ -451,7 +464,15 @@ func BumpEscalation(c Client, id, severity, reason, source string, renotifyWindo
 	}
 
 	fields := ParseEscalationFields(issue.Description)
-	renotify = ShouldRenotify(fields, renotifyWindow)
+	// No recorded notified severity: it was notified at the stored one.
+	if fields.LastNotifiedSeverity == "" {
+		fields.LastNotifiedSeverity = fields.Severity
+	}
+	sent := fields.Severity
+	if severity != "" {
+		sent = severity
+	}
+	renotify = ShouldRenotify(fields, renotifyWindow) || severityRaisesNotify(sent, fields.LastNotifiedSeverity)
 
 	// An escalation created before gt-vwry has no occurrences line at all;
 	// its first bump is its second firing, so seed from the fields rather
@@ -472,6 +493,7 @@ func BumpEscalation(c Client, id, severity, reason, source string, renotifyWindo
 	}
 	if renotify {
 		fields.LastNotifiedAt = time.Now().Format(time.RFC3339)
+		fields.LastNotifiedSeverity = sent
 	}
 
 	description := FormatEscalationDescription(issue.Title, fields)
@@ -479,6 +501,28 @@ func BumpEscalation(c Client, id, severity, reason, source string, renotifyWindo
 		return 0, false, err
 	}
 	return fields.Occurrences, renotify, nil
+}
+
+// severityRaisesNotify reports whether a repeat at severity is high or critical
+// and ranks above the severity last notified, so it re-notifies at once.
+func severityRaisesNotify(severity, lastNotified string) bool {
+	return (severity == "high" || severity == "critical") && severityRank(severity) > severityRank(lastNotified)
+}
+
+// severityRank orders low < medium < high < critical; unknown ranks below all.
+func severityRank(severity string) int {
+	switch severity {
+	case "low":
+		return 0
+	case "medium":
+		return 1
+	case "high":
+		return 2
+	case "critical":
+		return 3
+	default:
+		return -1
+	}
 }
 
 // ShouldRenotify reports whether a firing of an existing escalation should
