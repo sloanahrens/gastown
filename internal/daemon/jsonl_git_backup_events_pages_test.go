@@ -376,12 +376,11 @@ func TestExportEventsPagesStops(t *testing.T) {
 }
 
 // eventsPageExport is the page reader's table exporter: it records each call's
-// query and directory and writes the rows as one events.jsonl shard there.
+// query and directory and writes the rows the query admits as one shard there.
 type eventsPageExport struct {
 	rows       []string
 	skipWrite  bool // report the rows but write no shard
 	skipEvents bool // report the events rows but write no events shard
-	filterRows bool // answer only the rows the query's keyset and limit admit
 	err        error
 	calls      int
 	dirs       []string
@@ -415,10 +414,8 @@ func (f *eventsPageExport) export(table string, q beadsql.Query, dir, _ string, 
 	if f.err != nil {
 		return 0, f.err
 	}
-	if f.filterRows {
-		if rows, err = matchEventRows(inline, rows); err != nil {
-			return 0, err
-		}
+	if rows, err = matchEventRows(inline, rows); err != nil {
+		return 0, err
 	}
 	if len(rows) == 0 || f.skipWrite || (table == "events" && f.skipEvents) {
 		return len(rows), nil
@@ -540,16 +537,18 @@ func TestEventsPageReader(t *testing.T) {
 		if _, err := d.eventsPageReader("gt", "/data", time.Minute, exp.export)(bound, id, 3); err != nil {
 			t.Fatalf("read: %v", err)
 		}
-		wantPage, err := beadsql.BackupEventsPageCut("gt", bound, id, 3).Inline()
-		if err != nil {
-			t.Fatal(err)
+		// The cursor has an id, so both walks send Group at the cursor, After past it, then Group at the page-end tie.
+		lastTie := "2026-10-31 10:00:01"
+		want := []string{
+			mustInline(t, beadsql.BackupEventsGroupSizes("gt", bound, id, 3)),
+			mustInline(t, beadsql.BackupEventsAfterSizes("gt", bound, 3)),
+			mustInline(t, beadsql.BackupEventsGroupSizes("gt", lastTie, "", 2)),
+			mustInline(t, beadsql.BackupEventsGroupCut("gt", bound, id, 3)),
+			mustInline(t, beadsql.BackupEventsAfterCut("gt", bound, 3)),
+			mustInline(t, beadsql.BackupEventsGroupCut("gt", lastTie, "", 2)),
 		}
-		wantSizes, err := beadsql.BackupEventsGroupSizes("gt", bound, id, 3).Inline()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if want := []string{wantSizes, wantPage}; !slices.Equal(exp.queries, want) {
-			t.Errorf("queries = %q, want the sizes read then the page read %q", exp.queries, want)
+		if !slices.Equal(exp.queries, want) {
+			t.Errorf("queries = %q, want the sizes walk then the page walk %q", exp.queries, want)
 		}
 	})
 
@@ -704,8 +703,8 @@ func TestEventsPageReaderSharesBudget(t *testing.T) {
 		wantErr       string
 		wantBudgetErr bool
 	}{
-		// The sizes read sends its two statements (After, then Group) before either chunk read.
-		{name: "a later chunk is given less than the first", cost: 10 * time.Second, wantBudgets: []time.Duration{time.Minute, 50 * time.Second, 40 * time.Second, 30 * time.Second}},
+		// The sizes read sends two statements and the two chunks five (the walk), seven of 5s each: 60s down to 30s.
+		{name: "a later chunk is given less than the first", cost: 5 * time.Second, wantBudgets: []time.Duration{time.Minute, 55 * time.Second, 50 * time.Second, 45 * time.Second, 40 * time.Second, 35 * time.Second, 30 * time.Second}},
 		{name: "a spent budget stops the page before the next statement", cost: time.Minute, wantBudgets: []time.Duration{time.Minute}, wantErr: "the events page spent its 1m0s budget", wantBudgetErr: true},
 		{name: "a failed statement with budget left is not a budget refusal", cost: 10 * time.Second, statementErr: errors.New("the dolt read timed out"), wantBudgets: []time.Duration{time.Minute, 50 * time.Second, 40 * time.Second}, wantErr: "the dolt read timed out"},
 	} {
@@ -832,7 +831,8 @@ func TestEventsFullExportLogsValueBytes(t *testing.T) {
 				}
 				return table(name, q, stage, dataDir, budget)
 			}
-			_, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", 40*time.Second, 2, 0, exportTable)
+			// The last-row read and page 1's four statements take 50s; the clock is charged per statement.
+			_, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", 50*time.Second, 2, 0, exportTable)
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("export error = %v, want %v", err, tc.wantErr)
 			}
@@ -1139,7 +1139,8 @@ func TestExportAllEventsPageRows(t *testing.T) {
 		t.Fatal("the export ran no events query")
 	}
 	last, lastID := rows[len(rows)-1].createdAt, rows[len(rows)-1].id
-	want := []string{mustInline(t, beadsql.BackupEventsAfterSizes("gt", "", 500)), mustInline(t, beadsql.BackupEventsGroupSizes("gt", last, "", 1)), mustInline(t, beadsql.BackupEventsPageCut("gt", "", "", 500)), mustInline(t, beadsql.BackupEventsGroupSizes("gt", last, lastID, 500)), mustInline(t, beadsql.BackupEventsAfterSizes("gt", last, 500))}
+	// The row read walks the page: After for the created_at bound, then Group for the tie at its end.
+	want := []string{mustInline(t, beadsql.BackupEventsAfterSizes("gt", "", 500)), mustInline(t, beadsql.BackupEventsGroupSizes("gt", last, "", 1)), mustInline(t, beadsql.BackupEventsAfterCut("gt", "", 500)), mustInline(t, beadsql.BackupEventsGroupCut("gt", last, "", 1)), mustInline(t, beadsql.BackupEventsGroupSizes("gt", last, lastID, 500)), mustInline(t, beadsql.BackupEventsAfterSizes("gt", last, 500))}
 	if !slices.Equal(asks, want) {
 		t.Errorf("the export ran queries %q, want %q", asks, want)
 	}
@@ -1171,17 +1172,17 @@ func TestExportEventsFullPaged(t *testing.T) {
 		wantBudgetErr bool
 	}{
 		{
-			// Pages of 2 take 3, 4 and 3 statements; the clock moves only on row reads.
+			// Pages of 2 take 4, 6 and 5 statements; the clock moves only on step 2, 5 and 8 of the row walks.
 			name:        "five rows in pages of two",
 			pageTime:    20 * time.Second,
-			wantBudgets: []time.Duration{time.Minute, time.Minute, time.Minute, 40 * time.Second, 40 * time.Second, 40 * time.Second, 40 * time.Second, 20 * time.Second, 20 * time.Second, 20 * time.Second},
+			wantBudgets: []time.Duration{time.Minute, time.Minute, time.Minute, time.Minute, 40 * time.Second, 40 * time.Second, 40 * time.Second, 40 * time.Second, 40 * time.Second, 40 * time.Second, 20 * time.Second, 20 * time.Second, 20 * time.Second, 20 * time.Second, 20 * time.Second},
 			wantWritten: 5,
 		},
 		{
-			// Pages of 2 take 3 and 4 statements before the budget is spent; the clock moves only on row reads.
+			// Pages of 2 take 4 and 6 statements before the budget is spent; the clock moves only on row walks 2 and 5.
 			name:          "the pages spend the budget",
 			pageTime:      30 * time.Second,
-			wantBudgets:   []time.Duration{time.Minute, time.Minute, time.Minute, 30 * time.Second, 30 * time.Second, 30 * time.Second, 30 * time.Second},
+			wantBudgets:   []time.Duration{time.Minute, time.Minute, time.Minute, time.Minute, 30 * time.Second, 30 * time.Second, 30 * time.Second, 30 * time.Second, 30 * time.Second, 30 * time.Second},
 			wantWritten:   4,
 			wantErr:       "spent its 1m0s budget",
 			wantBudgetErr: true,
@@ -1196,12 +1197,13 @@ func TestExportEventsFullPaged(t *testing.T) {
 			if err := os.MkdirAll(dir, 0755); err != nil {
 				t.Fatal(err)
 			}
-			exp := &eventsPageExport{rows: rows, filterRows: true}
+			exp := &eventsPageExport{rows: rows}
 			var budgets []time.Duration
 			lastQuery, err := beadsql.BackupEventsLast("gt").Inline()
 			if err != nil {
 				t.Fatal(err)
 			}
+			eventsCalls := 0
 			exportTable := func(table string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
 				if table == "event_last" {
 					// The last-row read is not a page: it spends none of the pages' budget.
@@ -1211,7 +1213,10 @@ func TestExportEventsFullPaged(t *testing.T) {
 				budgets = append(budgets, budget)
 				n, err := exp.export(table, q, stage, dataDir, budget)
 				if table == "events" {
-					clk.Advance(tc.pageTime)
+					// A page's row walk ends on events calls 2, 5 and 8.
+					if eventsCalls++; eventsCalls == 2 || eventsCalls == 5 || eventsCalls == 8 {
+						clk.Advance(tc.pageTime)
+					}
 				}
 				return n, err
 			}
@@ -1236,13 +1241,15 @@ func TestExportEventsFullPaged(t *testing.T) {
 			// A stopping daemon reads no page.
 			wantQueries := []string{lastQuery}
 			if len(tc.wantBudgets) > 0 {
-				wantQueries = append(wantQueries, mustInline(t, beadsql.BackupEventsAfterSizes("gt", "", 2)), mustInline(t, beadsql.BackupEventsGroupSizes("gt", t1, "", 1)), mustInline(t, beadsql.BackupEventsPageCut("gt", "", "", 2)))
+				wantQueries = append(wantQueries, mustInline(t, beadsql.BackupEventsAfterSizes("gt", "", 2)), mustInline(t, beadsql.BackupEventsGroupSizes("gt", t1, "", 1)), mustInline(t, beadsql.BackupEventsAfterCut("gt", "", 2)), mustInline(t, beadsql.BackupEventsGroupCut("gt", t1, "", 1)))
 			}
-			if len(tc.wantBudgets) > 3 {
-				wantQueries = append(wantQueries, mustInline(t, beadsql.BackupEventsGroupSizes("gt", t1, id(2), 2)), mustInline(t, beadsql.BackupEventsAfterSizes("gt", t1, 1)), mustInline(t, beadsql.BackupEventsGroupSizes("gt", t2, "", 1)), mustInline(t, beadsql.BackupEventsPageCut("gt", t1, id(2), 2)))
+			// Page 1 sends four statements, then page 2's six.
+			if len(tc.wantBudgets) > 4 {
+				wantQueries = append(wantQueries, mustInline(t, beadsql.BackupEventsGroupSizes("gt", t1, id(2), 2)), mustInline(t, beadsql.BackupEventsAfterSizes("gt", t1, 1)), mustInline(t, beadsql.BackupEventsGroupSizes("gt", t2, "", 1)), mustInline(t, beadsql.BackupEventsGroupCut("gt", t1, id(2), 2)), mustInline(t, beadsql.BackupEventsAfterCut("gt", t1, 1)), mustInline(t, beadsql.BackupEventsGroupCut("gt", t2, "", 1)))
 			}
-			if len(tc.wantBudgets) > 7 {
-				wantQueries = append(wantQueries, mustInline(t, beadsql.BackupEventsGroupSizes("gt", t2, id(4), 2)), mustInline(t, beadsql.BackupEventsAfterSizes("gt", t2, 2)), mustInline(t, beadsql.BackupEventsPageCut("gt", t2, id(4), 1)))
+			// Pages 1 and 2 send ten statements, then page 3's five.
+			if len(tc.wantBudgets) > 10 {
+				wantQueries = append(wantQueries, mustInline(t, beadsql.BackupEventsGroupSizes("gt", t2, id(4), 2)), mustInline(t, beadsql.BackupEventsAfterSizes("gt", t2, 2)), mustInline(t, beadsql.BackupEventsGroupCut("gt", t2, id(4), 1)), mustInline(t, beadsql.BackupEventsAfterCut("gt", t2, 1)), mustInline(t, beadsql.BackupEventsGroupCut("gt", "2026-10-31 10:00:03", "", 1)))
 			}
 			if !slices.Equal(exp.queries, wantQueries) {
 				t.Errorf("queries = %q, want %q", exp.queries, wantQueries)
@@ -1288,7 +1295,7 @@ func TestExportEventsFullPagedPageFails(t *testing.T) {
 			if err := os.MkdirAll(dir, 0755); err != nil {
 				t.Fatal(err)
 			}
-			exp := &eventsPageExport{rows: rows, filterRows: true}
+			exp := &eventsPageExport{rows: rows}
 			first := firstRowRead()
 			eventsCalls := 0
 			exportTable := func(table string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
@@ -1638,7 +1645,8 @@ func TestEventsFullExportResumesFromCheckpoint(t *testing.T) {
 	if err != nil || written != 5 {
 		t.Fatalf("continued pass = %d, %v; want 5 rows and no error", written, err)
 	}
-	if got := rowQueries(fake.queries); len(got) != 3 || !strings.Contains(got[2], rows[3].createdAt) || !strings.Contains(got[2], rows[3].id) {
+	// The continuation is the sixth of eight queries: five walked statements precede it.
+	if got := rowQueries(fake.queries); len(got) != 8 || !strings.Contains(got[5], rows[3].createdAt) || !strings.Contains(got[5], rows[3].id) {
 		t.Errorf("page queries = %q, want the continuation from (%s, %s)", got, rows[3].createdAt, rows[3].id)
 	}
 	wantIDs := []string{id(1), id(2), id(3), id(4), id(5)}
@@ -1761,19 +1769,19 @@ func TestEventsFullExportOverBudgetCompletesInCycles(t *testing.T) {
 		name       string
 		budget     time.Duration
 		resume     bool // seed a one-row in-progress checkpoint first
-		failEvents int  // the 1-based events statement that fails
+		failEvents int  // the 1-based events page whose first row statement fails
 		wantCalls  int
 		wantRows   int
 		wantErr    error
 		wantOrd    bool
 	}{
-		// 50s is the last-row read plus the four statements of a page resumed inside a tie, 10s each.
-		{name: "a budget of two pages completes in cycles", budget: 50 * time.Second, wantCalls: 3, wantRows: 5, wantErr: errEventsExportPartial},
+		// 70s is the last-row read plus the six statements of a page resumed inside a tie, 10s each.
+		{name: "a budget of two pages completes in cycles", budget: 70 * time.Second, wantCalls: 3, wantRows: 5, wantErr: errEventsExportPartial},
 		{name: "budget spent before any page", budget: 5 * time.Second, wantCalls: 1, wantErr: errEventsPageBudget, wantOrd: true},
 		{name: "resumed budget spent before any page", budget: 5 * time.Second, resume: true, wantCalls: 1, wantRows: 1, wantErr: errEventsPageBudget, wantOrd: true},
 		{name: "a page error with budget left", budget: time.Hour, failEvents: 2, wantCalls: 1, wantRows: 2, wantErr: pageErr, wantOrd: true},
-		// 75s is after the 70s at which the second page's row read starts, before the 80s at which it ends.
-		{name: "a page error once the budget is spent", budget: 75 * time.Second, failEvents: 2, wantCalls: 2, wantRows: 5, wantErr: pageErr},
+		// 135s is after the 130s at which the third page's row read starts, before the 140s at which it would end.
+		{name: "a page error once the budget is spent", budget: 135 * time.Second, failEvents: 3, wantCalls: 2, wantRows: 5, wantErr: pageErr},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -1924,7 +1932,14 @@ func TestEventsFullExportCountRead(t *testing.T) {
 				}
 				n, err := table(name, q, stage, dataDir, budget)
 				if name == "events" {
-					clk.Advance(budget) // the table budget is spent by the pass's last cycle
+					text, inlineErr := q.Inline()
+					if inlineErr != nil {
+						t.Fatalf("events query: %v", inlineErr)
+					}
+					// The walk's last row statement is the Group re-read of the tie at the page's end.
+					if eventsQueryGroupPattern.MatchString(text) {
+						clk.Advance(budget) // the table budget is spent by the pass's last row statement
+					}
 				}
 				return n, err
 			}

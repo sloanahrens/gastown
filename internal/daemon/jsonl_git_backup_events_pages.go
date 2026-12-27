@@ -89,19 +89,23 @@ func (d *Daemon) eventsPageReaderWithValueBytes(db, dataDir string, budget time.
 			}
 			return exportTable(table, q, dir, dataDir, remaining)
 		}
-		readPage := func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error) {
-			n, err := statement("events", beadsql.BackupEventsPageCut(db, afterCreatedAt, afterID, limit), stage, dataDir, budget)
+		// read sends one statement of the row walk to the stage and returns the staged rows, nil for none.
+		read := func(q beadsql.Query) ([]json.RawMessage, error) {
+			n, err := statement("events", q, stage, dataDir, budget)
 			if err != nil {
-				return nil, fmt.Errorf("%s: exporting the events page after %q: %w", db, afterID, err)
+				return nil, fmt.Errorf("%s: exporting the events page rows: %w", db, err)
 			}
 			if n == 0 {
 				return nil, nil
 			}
 			rows, err := readStagedEvents(stage)
 			if err != nil {
-				return nil, fmt.Errorf("%s: reading the exported events page after %q: %w", db, afterID, err)
+				return nil, fmt.Errorf("%s: reading the exported events page rows: %w", db, err)
 			}
 			return rows, nil
+		}
+		readPage := func(afterCreatedAt, afterID string, limit int) ([]json.RawMessage, error) {
+			return WalkEventsRows(read, db, afterCreatedAt, afterID, limit)
 		}
 		var valueBytes int64
 		readSizes := func() ([]int64, error) {
