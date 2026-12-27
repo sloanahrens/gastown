@@ -668,3 +668,27 @@ func TestDetectRevertedMergesCountsALineByWhereItStands(t *testing.T) {
 		}
 	}
 }
+
+// The commit adds a line in two functions, beside an older copy in a third, and
+// the candidate keeps only the first: the kept copy does not excuse the dropped one, whatever order the
+// contexts are read in (gt-m0v8xb).
+func TestDetectRevertedMergesRefusesOneOfTwoAddedCopiesDropped(t *testing.T) {
+	t.Parallel()
+	before := pkgFile("func one() {", "\topen()", "}", "func two() {", "\tread()", "}", "func three() {", "\tcheck()", "\tshut()", "}")
+	added := pkgFile("func one() {", "\tcheck()", "\topen()", "}", "func two() {", "\tcheck()", "\tread()", "}", "func three() {", "\tcheck()", "\tshut()", "}")
+	candidate := pkgFile("func one() {", "\tcheck()", "\topen()", "}", "func two() {", "\tread()", "}", "func three() {", "\tshut()", "}")
+	g := fakeRevertTree{
+		blobs: map[string]string{"before": before, "added": added, "candidate": candidate},
+		trees: map[string]map[string]string{
+			"base": {"pkg/a.go": "added"},
+			"main": {"pkg/a.go": "added"},
+			"tree": {"pkg/a.go": "candidate"},
+		},
+		changes: []CommitFileChange{{Commit: "check in both", Path: "pkg/a.go", OldBlob: "before", NewBlob: "added"}},
+	}
+	for range 50 { // map order varies between runs
+		if r := runDetect(t, g); len(r.Reverted) != 1 || len(r.Relocated) != 0 {
+			t.Fatalf("reverted %+v, relocated %+v; want the commit reverted", r.Reverted, r.Relocated)
+		}
+	}
+}

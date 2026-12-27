@@ -690,6 +690,7 @@ func (p *candidateContent) survivesInPackage(filePath, preImage, postImage strin
 	if err != nil {
 		return false, err
 	}
+	stands := make(map[string]bool, len(need))
 	for ctx, n := range post {
 		if !need[ctx.line] || n <= pre[ctx] {
 			continue
@@ -697,9 +698,9 @@ func (p *candidateContent) survivesInPackage(filePath, preImage, postImage strin
 		if here[ctx] < n {
 			return false, nil
 		}
-		delete(need, ctx.line)
+		stands[ctx.line] = true
 	}
-	return len(need) == 0, nil
+	return len(stands) == len(need), nil
 }
 
 // survivesInWrittenFile reports whether one file the candidate's own work
