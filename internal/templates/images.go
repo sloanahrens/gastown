@@ -131,10 +131,11 @@ const (
 	// ForgejoImage, ForgePostgresImage and ForgejoRunnerImage are the throwaway
 	// Forgejo stack the scratch project runs for the L2 window, at the versions
 	// the operator's live Forgejo compose project (~/forgejo/compose.yml) runs,
-	// so the ladder proves the daemon against the forge it will meet. They are
-	// tags, as the live project names them; the scratch project's engine for the
-	// runner is DindImage.
-	ForgejoImage       = "data.forgejo.org/forgejo/forgejo:16.0.5"
+	// so the ladder proves the daemon against the forge it will meet.
+	// ForgejoImage is pinned by tag and digest, as the server manifest names it;
+	// the other two are tags, as the live project names them. The scratch
+	// project's engine for the runner is DindImage.
+	ForgejoImage       = "data.forgejo.org/forgejo/forgejo:17.0.5@sha256:cc87192575a363d76959d00d45a59d6412e965b48f06d43dca326fbbfaa0a8c5"
 	ForgePostgresImage = "postgres:17.11"
 	ForgejoRunnerImage = "data.forgejo.org/forgejo/runner:13.2.0"
 )
@@ -143,7 +144,7 @@ const (
 // each distinct reference once and sorted, for a verifier that checks one list
 // rather than naming the constants itself.
 func DigestPinnedImages() []string {
-	images := []string{DoltServerImage, DindImage, SweepDindImage, ScratchForgeDindImage}
+	images := []string{DoltServerImage, DindImage, SweepDindImage, ScratchForgeDindImage, ForgejoImage}
 	slices.Sort(images)
 	return slices.Compact(images)
 }

@@ -442,7 +442,8 @@ It found `781:forgejo-db.sql` in 19 s. The grep stops at the first match, but ta
 still decompresses everything before that entry; the whole archive was never
 listed.
 
-Restore into a scratch PostgreSQL 17 and a scratch Forgejo 16.0.5, never into
+Restore into a scratch PostgreSQL 17 and a scratch Forgejo at the version the
+archive was taken from (17.0.5 after the upgrade; 16.0.5 before), never into
 the live pair. Put the scratch pair on a network with no route out, and run
 Forgejo with mirrors, cron, Actions, mail and SSH off.
 

@@ -35,6 +35,7 @@ func TestImagePinDurabilityListHoldsEachPinOnceSorted(t *testing.T) {
 		{"SweepDindImage", templates.SweepDindImage},
 		{"DoltServerImage", templates.DoltServerImage},
 		{"ScratchForgeDindImage", templates.ScratchForgeDindImage},
+		{"ForgejoImage", templates.ForgejoImage},
 	}
 	distinct := map[string]bool{}
 	for _, tt := range tests {
