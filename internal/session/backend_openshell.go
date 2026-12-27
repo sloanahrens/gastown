@@ -251,7 +251,7 @@ func newOpenShellBackend(townRoot string, p Profile) (Backend, error) {
 		render:      sandbox.RenderSkeleton,
 		push:        pushToForgejo,
 		imageGT:     dockerImageGT,
-		imageRef:    dockerImageRef,
+		imageRef:    pinImageRef(podPolecatImageFile, dockerImageRef),
 		docker:      runDocker,
 		git:         runGit,
 		gitEmail:    hostGitEmail,
