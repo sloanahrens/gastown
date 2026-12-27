@@ -45,6 +45,79 @@ func fileEscalationOnFake(t *testing.T, f *beadsfake.Fake, fingerprint, severity
 	return issue
 }
 
+// notifiedJustNow files an escalation at severity and stamps it notified now.
+func notifiedJustNow(t *testing.T, f *beadsfake.Fake, severity string) *beads.Issue {
+	t.Helper()
+	issue := fileEscalationOnFake(t, f, "escalation-fp:severity", severity)
+	fields := beads.ParseEscalationFields(issue.Description)
+	fields.LastNotifiedAt = time.Now().Format(time.RFC3339)
+	description := beads.FormatEscalationDescription(issue.Title, fields)
+	if err := f.Update(issue.ID, beads.UpdateOptions{Description: &description}); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	return issue
+}
+
+// TestEscalationHelpersOverClientSeverityRaiseInsideWindow covers the severity
+// exception to the renotify window, and the stored severity read as notified.
+func TestEscalationHelpersOverClientSeverityRaiseInsideWindow(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name         string
+		stored       string
+		repeat       string
+		wantRenotify bool
+		wantLastSent string
+	}{
+		{"medium repeated at high renotifies", "medium", "high", true, "high"},
+		{"low repeated at medium stays silent", "low", "medium", false, "low"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := beadsfake.New(beadsfake.WithActor("daemon"))
+			issue := notifiedJustNow(t, f, tt.stored)
+			_, renotify, err := beads.BumpEscalation(f, issue.ID, tt.repeat, "still failing", "main_branch_test", time.Hour)
+			if err != nil {
+				t.Fatalf("BumpEscalation: %v", err)
+			}
+			if renotify != tt.wantRenotify {
+				t.Errorf("renotify = %v, want %v", renotify, tt.wantRenotify)
+			}
+			shown, err := f.Show(issue.ID)
+			if err != nil {
+				t.Fatalf("Show: %v", err)
+			}
+			if got := beads.ParseEscalationFields(shown.Description).LastNotifiedSeverity; got != tt.wantLastSent {
+				t.Errorf("last_notified_severity = %q, want %q", got, tt.wantLastSent)
+			}
+		})
+	}
+}
+
+// TestEscalationHelpersOverClientLowerRepeatKeepsNotifiedSeverity: a medium
+// repeat must not lower the severity last sent, so a high repeat after it is
+// no raise.
+func TestEscalationHelpersOverClientLowerRepeatKeepsNotifiedSeverity(t *testing.T) {
+	t.Parallel()
+	f := beadsfake.New(beadsfake.WithActor("daemon"))
+	issue := notifiedJustNow(t, f, "high")
+	_, renotify, err := beads.BumpEscalation(f, issue.ID, "medium", "cooling", "main_branch_test", time.Hour)
+	if err != nil {
+		t.Fatalf("BumpEscalation medium: %v", err)
+	}
+	if renotify {
+		t.Error("a medium repeat inside the window must not renotify")
+	}
+	_, renotify, err = beads.BumpEscalation(f, issue.ID, "high", "back up", "main_branch_test", time.Hour)
+	if err != nil {
+		t.Fatalf("BumpEscalation high: %v", err)
+	}
+	if renotify {
+		t.Error("a high repeat after a medium one inside the window must not renotify: high was already sent")
+	}
+}
+
 func escalationIDs(issues []*beads.Issue) []string {
 	ids := make([]string, 0, len(issues))
 	for _, issue := range issues {
