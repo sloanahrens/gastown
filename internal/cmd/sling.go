@@ -695,13 +695,26 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 	originalStatus := info.Status
 	originalAssignee := info.Assignee
 	force := r.opts.force // local copy to avoid mutating package-level flag
+	// A hand sling never takes a crew-held bead without --force in any status,
+	// whatever agentDead answers; a sling to the holder itself is not a take (gt-7eqkly).
+	if !force && isCrewAddress(info.Assignee) {
+		selfAgent := ""
+		if target == "" || target == "." {
+			if sa, _, _, err := r.resolveSelf(); err == nil {
+				selfAgent = sa
+			}
+		}
+		if !matchesSlingTarget(target, info.Assignee, selfAgent) {
+			return fmt.Errorf("%s %s is held by %s\nAnother agent holds this bead. Use --force to sling it anyway", dispatch.SlingRefusalMarker, beadID, info.Assignee)
+		}
+	}
 	if (info.Status == "pinned" || info.Status == "hooked" || info.Status == "in_progress") && !force {
 		// Auto-force when hooked/in_progress agent's session is confirmed dead (gt-pqf9x, GH#1380).
 		// This eliminates the #1 friction in re-slinging: stale hooks from
 		// dead polecats blocking a re-sling without --force.
 		// IMPORTANT: Stale-hook check must run BEFORE idempotency check so that
 		// a dead polecat with a matching target triggers re-sling, not a no-op.
-		if (info.Status == "hooked" || info.Status == "in_progress") && info.Assignee != "" && r.agentDead(info.Assignee) {
+		if (info.Status == "hooked" || info.Status == "in_progress") && info.Assignee != "" && !isCrewAddress(info.Assignee) && r.agentDead(info.Assignee) {
 			// The holder is gone — but that alone does not mean the work is.
 			// A polecat killed mid-work (town halt, operator park, crashed
 			// session) never runs `gt done`, so its branch stays on origin
@@ -720,12 +733,6 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 			force = true
 		} else {
 			// Agent is alive (or bead is pinned) — check idempotency before erroring.
-			target := ""
-			if len(args) > 1 {
-				// Batch mode (len(args) > 2) exits earlier at line 231, so
-				// args[len(args)-1] is always the target here.
-				target = args[len(args)-1]
-			}
 			// Only resolve self-agent when needed (empty/dot target = self-sling).
 			// For explicit targets, idempotency works regardless of cwd/env.
 			selfAgent := ""
