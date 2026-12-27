@@ -19,11 +19,11 @@ func (d *Daemon) polecatImagePin(path string) (string, error) {
 		return "", fmt.Errorf("the image pin file %s is missing", path)
 	}
 	if err != nil {
-		return "", fmt.Errorf("the image pin file %s cannot be read: %v", path, err)
+		return "", fmt.Errorf("the image pin file %s cannot be read: %w", path, err)
 	}
 	pinned, err := imagevalues.Pinned(string(data), polecatImagePinRef)
 	if err != nil {
-		return "", fmt.Errorf("the image pin file %s holds %q: %v", path, string(data), err)
+		return "", fmt.Errorf("the image pin file %s holds %q: %w", path, string(data), err)
 	}
 	return pinned, nil
 }
