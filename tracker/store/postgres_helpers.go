@@ -67,13 +67,27 @@ func loadLabels(ctx context.Context, q querier, ids []string) (map[string][]stri
 // appendEvent adds one row to the append-only events feed inside tx. Writers
 // call it in the same transaction as the change it records, after making it, so
 // the row's payload carries {"status": <the issue's status after the change>};
-// an issue that no longer exists (a delete) has no status and no payload.
+// a delete has no surviving row for that status, so DeleteIssues writes its
+// deleted event through appendDeletedEvent with {"deleted": <the issue as it
+// was>} instead.
 func appendEvent(ctx context.Context, tx pgx.Tx, op, issueID, actor string, oldValue, newValue, comment *string) error {
 	_, err := tx.Exec(ctx, `INSERT INTO tracker.events (op, issue_id, actor, old_value, new_value, comment, payload)
 VALUES ($1, $2, $3, $4, $5, $6, (SELECT jsonb_build_object('status', status) FROM tracker.issues WHERE id = $2))`,
 		op, issueID, actor, oldValue, newValue, comment)
 	if err != nil {
 		return fmt.Errorf("store: append %s event for %s: %w", op, issueID, err)
+	}
+	return nil
+}
+
+// appendDeletedEvent adds the deleted event for issueID inside tx, with
+// payload {"deleted": <document>} holding the issue as it was before the
+// delete; a deleted issue has no row left for appendEvent's status read.
+func appendDeletedEvent(ctx context.Context, tx pgx.Tx, issueID, actor, document string) error {
+	_, err := tx.Exec(ctx, `INSERT INTO tracker.events (op, issue_id, actor, payload)
+VALUES ('deleted', $1, $2, jsonb_build_object('deleted', $3::jsonb))`, issueID, actor, document)
+	if err != nil {
+		return fmt.Errorf("store: append deleted event for %s: %w", issueID, err)
 	}
 	return nil
 }

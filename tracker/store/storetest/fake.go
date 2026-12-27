@@ -11,7 +11,8 @@
 // count in one read, UpdateIssue answers the status the shim's update, close
 // and reopen write (gt-p85pw.96), the text fields its delete and defer write
 // (gt-p85pw.97) and the label patches its label handler writes (gt-p85pw.98),
-// and DeleteIssues deletes a batch with its links. Every other method returns
+// and DeleteIssues deletes a batch with its links and writes the deleted event
+// EventsAfter reads. Every other method returns
 // store.ErrUnimplemented, so a unit test that reaches past them fails loudly
 // rather than reading a store that only looks modeled.
 package storetest
@@ -20,6 +21,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -46,6 +48,9 @@ type Fake struct {
 	revision  int64
 	// kv holds the key-value pairs a kv write sets.
 	kv map[string]string
+	// events holds the deleted events DeleteIssues writes.
+	events    []api.Event
+	nextEvent int64
 }
 
 // fakeToken is one issued token as the fake keeps it.
@@ -584,8 +589,10 @@ func (f *Fake) CloseIssues(ctx context.Context, ids []string, reason string, for
 // DeleteIssues deletes ids, or none: an id the fake does not hold refuses the
 // batch before anything is written. Every link touching a deleted issue goes in
 // both directions, and a child that survives its deleted parent is left without
-// one, as the Postgres store does.
-func (f *Fake) DeleteIssues(_ context.Context, ids []string) error {
+// one, as the Postgres store does. Each id gets a deleted event whose payload
+// is {"deleted": <document>} holding the issue row, labels, comments, links in
+// both directions and child ids as they were before any of ids was deleted.
+func (f *Fake) DeleteIssues(ctx context.Context, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -597,6 +604,14 @@ func (f *Fake) DeleteIssues(_ context.Context, ids []string) error {
 			return api.NotFound(id)
 		}
 		gone[id] = true
+	}
+	payloads := make(map[string]json.RawMessage, len(gone))
+	for id := range gone {
+		payload, err := f.deletedPayloadLocked(id)
+		if err != nil {
+			return err
+		}
+		payloads[id] = payload
 	}
 	for id := range gone {
 		delete(f.issues, id)
@@ -615,7 +630,79 @@ func (f *Fake) DeleteIssues(_ context.Context, ids []string) error {
 			f.issues[id] = is
 		}
 	}
+	actor, ts := api.ActorFrom(ctx), f.now()
+	for _, id := range ids {
+		if !gone[id] {
+			continue
+		}
+		delete(gone, id)
+		f.nextEvent++
+		f.events = append(f.events, api.Event{Seq: f.nextEvent, TS: ts, Op: "deleted", IssueID: id, Actor: actor, Payload: payloads[id]})
+	}
 	return nil
+}
+
+// deletedLink is one link in a deleted document: the other issue's id and type.
+type deletedLink struct {
+	ID   string `json:"id"`
+	Type string `json:"type"`
+}
+
+// deletedPayloadLocked builds the payload {"deleted": <document>} a deleted
+// event keeps for id, in the shape the Postgres store's SQL reads. f.mu is held.
+func (f *Fake) deletedPayloadLocked(id string) (json.RawMessage, error) {
+	is := f.issues[id]
+	labels := append([]string{}, is.Labels...)
+	comments := []map[string]any{}
+	for _, c := range f.comments {
+		if c.IssueID == id {
+			comments = append(comments, map[string]any{"author": c.Author, "created_at": c.CreatedAt, "text": c.Text})
+		}
+	}
+	dependsOn, dependents := []deletedLink{}, []deletedLink{}
+	for _, l := range f.links {
+		switch {
+		case l.IssueID == id:
+			dependsOn = append(dependsOn, deletedLink{l.DependsOn, l.Type})
+		case l.DependsOn == id:
+			dependents = append(dependents, deletedLink{l.IssueID, l.Type})
+		}
+	}
+	slices.SortFunc(dependsOn, func(a, b deletedLink) int { return strings.Compare(a.ID, b.ID) })
+	slices.SortFunc(dependents, func(a, b deletedLink) int { return strings.Compare(a.ID, b.ID) })
+	children := []string{}
+	for _, other := range f.issues {
+		if other.Parent == id {
+			children = append(children, other.ID)
+		}
+	}
+	slices.Sort(children)
+	var parent any
+	if is.Parent != "" {
+		parent = is.Parent
+	}
+	metadata := any(is.Metadata)
+	if len(is.Metadata) == 0 {
+		metadata = json.RawMessage("{}")
+	}
+	row := map[string]any{
+		"id": is.ID, "rig": rigOf(is.ID), "issue_type": is.Type, "status": is.Status, "title": is.Title,
+		"description": is.Description, "design": is.Design, "acceptance_criteria": is.AcceptanceCriteria,
+		"notes": is.Notes, "priority": is.Priority, "assignee": is.Assignee, "owner": is.Owner,
+		"created_by": is.CreatedBy, "created_at": is.CreatedAt, "updated_at": is.UpdatedAt, "started_at": nil,
+		"closed_at": is.ClosedAt, "defer_until": is.DeferUntil, "close_reason": is.CloseReason,
+		"ephemeral": is.Ephemeral, "wisp_type": is.WispType, "event_kind": is.EventKind, "payload": nil,
+		"hook_bead": is.HookBead, "agent_state": is.AgentState, "last_activity": is.LastActivity,
+		"parent_id": parent, "metadata": metadata, "revision": is.Revision,
+	}
+	payload, err := json.Marshal(map[string]any{"deleted": map[string]any{
+		"issue": row, "labels": labels, "comments": comments,
+		"depends_on": dependsOn, "dependents": dependents, "children": children,
+	}})
+	if err != nil {
+		return nil, fmt.Errorf("fake: deleted payload for %s: %w", id, err)
+	}
+	return payload, nil
 }
 
 // AddComment appends a comment to id. Export reads the comments; Comments
@@ -893,8 +980,26 @@ func (f *Fake) RevokeTokenID(_ context.Context, id string) (bool, error) {
 	}
 	return false, nil
 }
-func (*Fake) EventsAfter(context.Context, int64, int) (api.EventsPage, error) {
-	return api.EventsPage{}, unimplemented("EventsAfter")
+
+// EventsAfter returns up to limit events after seq, oldest first; the fake
+// keeps only the deleted events DeleteIssues writes.
+func (f *Fake) EventsAfter(_ context.Context, after int64, limit int) (api.EventsPage, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if limit <= 0 {
+		limit = 1000
+	}
+	page := api.EventsPage{Events: []api.Event{}, NextAfter: after}
+	for _, e := range f.events {
+		if e.Seq > after && len(page.Events) < limit {
+			page.Events = append(page.Events, e)
+			page.NextAfter = e.Seq
+		}
+	}
+	if len(f.events) > 0 {
+		page.FirstSeq = f.events[0].Seq
+	}
+	return page, nil
 }
 
 // Export emits rig's records in the Postgres store's order: its issues by id,
