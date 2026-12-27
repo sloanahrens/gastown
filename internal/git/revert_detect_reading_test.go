@@ -640,7 +640,7 @@ func TestDetectRevertedMergesReadsAReindentedLineAsKept(t *testing.T) {
 }
 
 // Two copies of a line stand in one file, and the commit added the one in
-// TestOne. Dropping the older copy in TestTwo keeps the commit's line where it
+// func one. Dropping the older copy in func two keeps the commit's line where it
 // stood; dropping the commit's own copy reverts it, though an identical line
 // still stands a function away (gt-0wy03, gt-m0v8xb).
 func TestDetectRevertedMergesCountsALineByWhereItStands(t *testing.T) {
@@ -670,8 +670,8 @@ func TestDetectRevertedMergesCountsALineByWhereItStands(t *testing.T) {
 }
 
 // The commit adds a line in two functions, beside an older copy in a third, and
-// the candidate keeps only the first: the kept copy does not excuse the dropped one, whatever order the
-// contexts are read in (gt-m0v8xb).
+// the candidate keeps only the first: the kept copy does not excuse the dropped
+// one, whatever order the contexts are read in (gt-m0v8xb).
 func TestDetectRevertedMergesRefusesOneOfTwoAddedCopiesDropped(t *testing.T) {
 	t.Parallel()
 	before := pkgFile("func one() {", "\topen()", "}", "func two() {", "\tread()", "}", "func three() {", "\tcheck()", "\tshut()", "}")

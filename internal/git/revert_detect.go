@@ -526,14 +526,15 @@ func multisetContains(have, want map[string]int) bool {
 // reading instead.
 type candidateContent struct {
 	g         RevertReader
-	blobs     map[string]string         // path -> blob sha, from the tree under search
-	base      map[string]string         // path -> blob sha, from the merge base
-	additions []string                  // paths the tree under search has and the target did not, sorted
-	counts    map[string]int            // blob sha -> how many lines it holds, read once
-	dirs      map[string]*lineCounts    // directory -> its lines at the tree under search, read once
-	baseDirs  map[string]*lineCounts    // directory -> its lines at the merge base, read once
-	moved     map[string]map[string]int // blob sha -> its lines with qualifiers stripped (moveLine), read once
-	written   []string                  // paths the candidate's own work wrote, sorted; nil until read
+	blobs     map[string]string              // path -> blob sha, from the tree under search
+	base      map[string]string              // path -> blob sha, from the merge base
+	additions []string                       // paths the tree under search has and the target did not, sorted
+	counts    map[string]int                 // blob sha -> how many lines it holds, read once
+	dirs      map[string]*lineCounts         // directory -> its lines at the tree under search, read once
+	baseDirs  map[string]*lineCounts         // directory -> its lines at the merge base, read once
+	moved     map[string]map[string]int      // blob sha -> its lines with qualifiers stripped (moveLine), read once
+	contexts  map[string]map[lineContext]int // blob sha -> its lines between their neighbors (contextsOf), read once
+	written   []string                       // paths the candidate's own work wrote, sorted; nil until read
 }
 
 func newCandidateContent(g RevertReader, baseBlobs, targetBlobs, headBlobs map[string]string) *candidateContent {
@@ -546,6 +547,7 @@ func newCandidateContent(g RevertReader, baseBlobs, targetBlobs, headBlobs map[s
 		dirs:      map[string]*lineCounts{},
 		baseDirs:  map[string]*lineCounts{},
 		moved:     map[string]map[string]int{},
+		contexts:  map[string]map[lineContext]int{},
 	}
 }
 
@@ -598,11 +600,11 @@ func (p *candidateContent) packageRetired(filePath string) bool {
 // copy the package already held before the candidate touched it was never
 // carried, and accounts for nothing (survivesInPackage, gt-m0v8xb). Across a
 // package boundary the move rewrites the qualifiers around the code —
-// params.BeadID leaves as opts.BeadID — so the lines are
-// compared with those gone (moveLine), and must be found together in ONE file:
-// a line that survived on its own somewhere in the tree is not the block that
-// arrived somewhere else. Only a change of minMovedCodeLines substantial lines
-// can be read that way at all.
+// params.BeadID leaves as opts.BeadID — so the lines are compared with
+// those gone (moveLine), and must be found together in ONE file: a line that
+// survived on its own somewhere in the tree is not the block that arrived
+// somewhere else. Only a change of minMovedCodeLines substantial lines can be
+// read that way at all.
 //
 // Comment lines are not evidence of anything: moving code re-wraps and
 // rewrites the prose around it, so a move cannot be required to reproduce them
@@ -824,9 +826,12 @@ type lineContext struct {
 	prev, line, next string
 }
 
-// contextsOf counts the lineContexts of one blob; "" is a path absent from its
-// tree and holds none.
+// contextsOf counts the lineContexts of one blob, once for the whole scan; "" is a
+// path absent from its tree and holds none.
 func (p *candidateContent) contextsOf(blob string) (map[lineContext]int, error) {
+	if contexts, read := p.contexts[blob]; read {
+		return contexts, nil
+	}
 	contexts := make(map[lineContext]int)
 	if blob == "" {
 		return contexts, nil
@@ -851,6 +856,7 @@ func (p *candidateContent) contextsOf(blob string) (map[lineContext]int, error) 
 		}
 		contexts[ctx]++
 	}
+	p.contexts[blob] = contexts
 	return contexts, nil
 }
 
