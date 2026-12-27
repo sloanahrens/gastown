@@ -8,9 +8,11 @@ import (
 	"github.com/steveyegge/gastown/internal/imagevalues"
 )
 
-// podPolecatImageFile is the pin file the daemon pod projects its polecat
-// image annotation into.
-const podPolecatImageFile = imagevalues.PodPolecatImageFile
+// newOpenShellBackend is the openshell backend a daemon pod builds: it pins
+// the polecat image to the annotation the pod projects into PodPolecatImageFile.
+func newOpenShellBackend(townRoot string, p Profile) (Backend, error) {
+	return newOpenShellBackendAt(townRoot, p, imagevalues.PodPolecatImageFile)
+}
 
 // pinImageRef wraps next so a pulling gateway creates the polecat sandbox by
 // the digest recorded in path. A ref that Pinned leaves unchanged (a digest

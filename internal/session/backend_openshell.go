@@ -242,7 +242,7 @@ type openshellBackend struct {
 	warnf func(format string, args ...any)
 }
 
-func newOpenShellBackend(townRoot string, p Profile) (Backend, error) {
+func newOpenShellBackendAt(townRoot string, p Profile, pinFile string) (Backend, error) {
 	return &openshellBackend{
 		cli:         &sandbox.CLI{Gateway: p.Gateway},
 		townRoot:    townRoot,
@@ -251,7 +251,7 @@ func newOpenShellBackend(townRoot string, p Profile) (Backend, error) {
 		render:      sandbox.RenderSkeleton,
 		push:        pushToForgejo,
 		imageGT:     dockerImageGT,
-		imageRef:    pinImageRef(podPolecatImageFile, dockerImageRef),
+		imageRef:    pinImageRef(pinFile, dockerImageRef),
 		docker:      runDocker,
 		git:         runGit,
 		gitEmail:    hostGitEmail,
