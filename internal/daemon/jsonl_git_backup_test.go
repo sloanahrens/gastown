@@ -4043,7 +4043,9 @@ func TestExportDatabaseToJsonlSlowTableLeavesTheRestTheirFloor(t *testing.T) {
 		t.Errorf("total = %d, want %d", n, want)
 	}
 	wantAttempted := slices.Insert(slices.Clone(supplementalTables), slices.Index(supplementalTables, "events"), "event_last", eventsSizesTable)
-	wantAttempted = slices.Insert(wantAttempted, slices.Index(wantAttempted, "events")+1, "event_count")
+	// The events row walk sends its After and Group statements before the count read.
+	wantAttempted = slices.Insert(wantAttempted, slices.Index(wantAttempted, "events")+1, "events")
+	wantAttempted = slices.Insert(wantAttempted, slices.Index(wantAttempted, "events")+2, "event_count")
 	if !slices.Equal(attempted, wantAttempted) {
 		t.Errorf("export attempted %v, want every table %v", attempted, wantAttempted)
 	}
@@ -4326,7 +4328,8 @@ func TestJSONLBackupEventsRatios(t *testing.T) {
 		if !ok {
 			t.Fatal("the full events read was not recorded as a sample")
 		}
-		if want := time.Second / time.Duration(rows["events"]); gotRows != rows["events"] || perRow != want {
+		// The page's row walk sends two statements (After, then Group), each charged the fake's 1s.
+		if want := 2 * time.Second / time.Duration(rows["events"]); gotRows != rows["events"] || perRow != want {
 			t.Errorf("events sample = (%d rows, %s/row), want (%d, %s)", gotRows, perRow, rows["events"], want)
 		}
 		if len(d.jsonlRatios) != 0 {
@@ -4382,7 +4385,8 @@ func TestJSONLBackupEventsRatios(t *testing.T) {
 		if err := cycle(slow); err != nil {
 			t.Fatalf("incremental-events cycle: %v", err)
 		}
-		if len(bounds) != 2 || bounds[0] != "" || bounds[1] != "2026-10-21 12:00:00" {
+		// The full pass walks the table unconsumed (two statements), then the incremental read is bounded.
+		if len(bounds) != 3 || bounds[0] != "" || bounds[1] != "" || bounds[2] != "2026-10-21 12:00:00" {
 			t.Fatalf("events read bounds = %v, want the whole table then its recorded boundary", bounds)
 		}
 
@@ -4390,7 +4394,7 @@ func TestJSONLBackupEventsRatios(t *testing.T) {
 		if !ok {
 			t.Fatal("the incremental cycle erased the full read's events sample")
 		}
-		if want := time.Second / time.Duration(rows["events"]); gotRows != rows["events"] || perRow != want {
+		if want := 2 * time.Second / time.Duration(rows["events"]); gotRows != rows["events"] || perRow != want {
 			t.Errorf("events sample = (%d rows, %s/row), want the full read's (%d, %s)", gotRows, perRow, rows["events"], want)
 		}
 		// Only the other tables' ratios, each 1, were collected in the second cycle.
