@@ -2,6 +2,7 @@ package doctor
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -593,18 +594,21 @@ func (c *DoltOrphanedDatabaseCheck) Run(ctx *CheckContext) *CheckResult {
 	}
 }
 
-// Fix removes orphaned databases.
+// Fix removes orphaned databases without force, so the remover refuses one
+// that holds user tables or that it cannot verify. A refusal does not stop the
+// loop; every refusal is returned, each naming its database.
 func (c *DoltOrphanedDatabaseCheck) Fix(ctx *CheckContext) error {
 	remove := c.removeDatabase
 	if remove == nil {
 		remove = doltserver.RemoveDatabase
 	}
+	var errs []error
 	for _, name := range c.orphanNames {
-		if err := remove(ctx.TownRoot, name, true); err != nil {
-			return fmt.Errorf("removing orphaned database %s: %w", name, err)
+		if err := remove(ctx.TownRoot, name, false); err != nil {
+			errs = append(errs, fmt.Errorf("removing orphaned database %s: %w", name, err))
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // formatBytes returns a human-readable size string.
