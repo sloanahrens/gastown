@@ -21,9 +21,9 @@ const (
 	scrubTestHome  = "/home/alice"
 )
 
-// TestJevPatrolScrubKey: the patrol's scrub key is off when the config leaves
-// it out and on when it is set, and the client the daemon builds from the
-// settings it read scrubs the state only in the second case.
+// TestJevPatrolScrubKey: the patrol's scrub key is on when the config leaves it
+// out or sets it true, and off only when it says false. The client the daemon
+// builds from the settings it read scrubs the state exactly when they say on.
 func TestJevPatrolScrubKey(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -32,13 +32,23 @@ func TestJevPatrolScrubKey(t *testing.T) {
 		scrubs bool
 	}{
 		{
-			name:   "left out, the state goes as the battery built it",
+			name:   "left out, the state is scrubbed before it is sent",
 			config: &JevProgressConfig{Enabled: true, USDPerBillionTokens: 3},
+			scrubs: true,
 		},
 		{
-			name:   "set, the state is scrubbed before it is sent",
-			config: &JevProgressConfig{Enabled: true, USDPerBillionTokens: 3, JevScrub: JevScrub{Scrub: true}},
+			name:   "no jev_progress block, the state is scrubbed before it is sent",
+			config: nil,
 			scrubs: true,
+		},
+		{
+			name:   "set true, the state is scrubbed before it is sent",
+			config: &JevProgressConfig{Enabled: true, USDPerBillionTokens: 3, JevScrub: JevScrub{Scrub: boolPtr(true)}},
+			scrubs: true,
+		},
+		{
+			name:   "set false, the state goes as the battery built it",
+			config: &JevProgressConfig{Enabled: true, USDPerBillionTokens: 3, JevScrub: JevScrub{Scrub: boolPtr(false)}},
 		},
 	}
 	for _, tt := range tests {
@@ -52,7 +62,7 @@ func TestJevPatrolScrubKey(t *testing.T) {
 				assert.NotContains(t, body, scrubTestToken)
 				assert.NotContains(t, body, scrubTestHome)
 			} else {
-				assert.Contains(t, body, scrubTestToken, "without the key the state is untouched")
+				assert.Contains(t, body, scrubTestToken, "with scrub false the state is untouched")
 			}
 		})
 	}
@@ -60,7 +70,7 @@ func TestJevPatrolScrubKey(t *testing.T) {
 
 // TestJevPatrolScrubCheckKey: the scrub_check key is off when the config leaves
 // it out and on when it is set, and the daemon hands it to the pass builder
-// independently of the scrub key.
+// independently of the scrub key, which is on unless it says false.
 func TestJevPatrolScrubCheckKey(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -70,17 +80,18 @@ func TestJevPatrolScrubCheckKey(t *testing.T) {
 		scrub  bool
 	}{
 		{
-			name:   "left out, no shadow check",
+			name:   "left out, no shadow check and the scrub key is on",
 			config: &JevProgressConfig{Enabled: true, USDPerBillionTokens: 3},
+			scrub:  true,
 		},
 		{
-			name:   "set, the check is on and the scrub key stays off",
-			config: &JevProgressConfig{Enabled: true, USDPerBillionTokens: 3, JevScrub: JevScrub{ScrubCheck: true}},
+			name:   "set, the check is on and the scrub key says false",
+			config: &JevProgressConfig{Enabled: true, USDPerBillionTokens: 3, JevScrub: JevScrub{Scrub: boolPtr(false), ScrubCheck: true}},
 			check:  true,
 		},
 		{
 			name:   "set beside the scrub key, both are on",
-			config: &JevProgressConfig{Enabled: true, USDPerBillionTokens: 3, JevScrub: JevScrub{Scrub: true, ScrubCheck: true}},
+			config: &JevProgressConfig{Enabled: true, USDPerBillionTokens: 3, JevScrub: JevScrub{Scrub: boolPtr(true), ScrubCheck: true}},
 			check:  true,
 			scrub:  true,
 		},

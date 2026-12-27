@@ -2758,20 +2758,30 @@ func (c *OmLessonsConfig) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// JevScrub turns on the state scrubber for one Jev battery: secret-shaped text
+// JevScrub controls the state scrubber for one Jev battery: secret-shaped text
 // and the operator's identity are replaced in the state before it leaves the
 // machine (internal/jev/scrub), and the request log counts the rules that
 // fired. It is embedded in every battery's config so the key has one
-// definition, and an operator flips it on one battery at a time once that
-// battery's signal cost is measured (gt-aqczg).
+// definition. Scrubbing is on unless the config says false (gt-dqclzx).
 type JevScrub struct {
 	// Scrub replaces the state's secrets and account name before it is sent.
-	Scrub bool `json:"scrub,omitempty"`
+	// Nil is on: a settings rebuild that drops the key must not send the
+	// state unscrubbed. Read it through ScrubEnabled.
+	Scrub *bool `json:"scrub,omitempty"`
 
 	// ScrubCheck samples a share of the battery's requests and logs both the
 	// unscrubbed and the scrubbed answers to scrubcheck.jsonl, so the signal
 	// cost of Scrub is measured before the battery switches to it (gt-jb20i).
 	ScrubCheck bool `json:"scrub_check,omitempty"`
+}
+
+// ScrubEnabled reports whether the battery scrubs the state before it is sent:
+// true when the key is absent, and the value the config holds otherwise.
+func (s JevScrub) ScrubEnabled() bool {
+	if s.Scrub == nil {
+		return true
+	}
+	return *s.Scrub
 }
 
 // JevProgressConfig switches on the polecat progress battery and prices its Jev

@@ -73,14 +73,15 @@ func (d *Daemon) triggerJevProgress() {
 // runJevProgress does one pass with the settings in the patrol config. When
 // the pass cannot be opened, the queued nudges are dropped and logged: the
 // seat has moved on by the next heartbeat, and a missing price should cost one
-// line per nudge, not a growing queue.
+// line per nudge, not a growing queue. With no jev_progress block the pass
+// scrubs, as a block that leaves scrub out does.
 func (d *Daemon) runJevProgress() {
-	var settings progress.Settings
+	settings := progress.Settings{Scrub: true}
 	if c := d.patrol(); c != nil && c.Patrols != nil && c.Patrols.JevProgress != nil {
 		settings = progress.Settings{
 			MaxUSDPerDay:        c.Patrols.JevProgress.MaxUSDPerDay,
 			USDPerBillionTokens: c.Patrols.JevProgress.USDPerBillionTokens,
-			Scrub:               c.Patrols.JevProgress.Scrub,
+			Scrub:               c.Patrols.JevProgress.ScrubEnabled(),
 			ScrubCheck:          c.Patrols.JevProgress.ScrubCheck,
 		}
 	}

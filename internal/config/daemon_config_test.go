@@ -3543,3 +3543,38 @@ func TestClusterDriftSettingRoundTripsWithoutTheKey(t *testing.T) {
 		t.Errorf("a rewrite dropped the neighbouring block: %s", out)
 	}
 }
+
+// TestJevScrubDefaultsOn: a battery scrubs unless its config says false. An
+// absent key scrubs, and a false survives a marshal and decode, so a rewrite
+// keeps the operator's choice.
+func TestJevScrubDefaultsOn(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		scrub *bool
+		want  bool
+	}{
+		{name: "absent, scrubs", want: true},
+		{name: "true, scrubs", scrub: boolPtr(true), want: true},
+		{name: "false, does not scrub", scrub: boolPtr(false), want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := (JevScrub{Scrub: tt.scrub}).ScrubEnabled(); got != tt.want {
+				t.Errorf("ScrubEnabled() = %v, want %v", got, tt.want)
+			}
+			out, err := json.Marshal(JevScrub{Scrub: tt.scrub})
+			if err != nil {
+				t.Fatalf("marshal: %v", err)
+			}
+			var back JevScrub
+			if err := json.Unmarshal(out, &back); err != nil {
+				t.Fatalf("decode %s: %v", out, err)
+			}
+			if got := back.ScrubEnabled(); got != tt.want {
+				t.Errorf("after a rewrite %s, ScrubEnabled() = %v, want %v", out, got, tt.want)
+			}
+		})
+	}
+}
