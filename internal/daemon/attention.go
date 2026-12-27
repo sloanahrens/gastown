@@ -1065,6 +1065,8 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// An update roll the maintenance flag has held for the pre-roll bound,
 		// or a person's roll hold sat for the notice bound or unreadable (gt-b3v1zz, gt-l40n9t).
 		{kind: attention.KindUpdateRollHeld, collect: s.collectUpdateRollHeld},
+		// A person's sweep hold that is set, or unreadable, with no minimum age (gt-pp9070).
+		{kind: attention.KindSweepHeld, collect: s.collectSweepHeld},
 		// A parked update Job launch, naming the commit and its failure while
 		// the park is held; it raises nothing once the park clears (gt-76vc7o).
 		{kind: attention.KindUpdateJobParked, collect: s.collectUpdateJobParked},
@@ -1153,6 +1155,22 @@ func (s *attentionSources) collectUpdateRollHeld(context.Context) ([]attention.I
 		items = append(items, attention.UpdateRollHoldNoticeItem(hold.Owner, hold.Reason, now.Sub(hold.Since), nil))
 	}
 	return items, nil
+}
+
+// collectSweepHeld raises the sitting item while a person's sweep hold is set,
+// or when its record cannot be read; an expired or absent hold raises nothing (gt-pp9070).
+func (s *attentionSources) collectSweepHeld(context.Context) ([]attention.Item, error) {
+	if s.d == nil {
+		return nil, nil
+	}
+	hold, held, err := update.ReadSweepHold(s.d.config.TownRoot, s.d.clk().Now())
+	if err != nil {
+		return []attention.Item{attention.SweepHoldNoticeItem("", "", time.Time{}, err)}, nil
+	}
+	if !held {
+		return nil, nil
+	}
+	return []attention.Item{attention.SweepHoldNoticeItem(hold.Owner, hold.Reason, hold.Until, nil)}, nil
 }
 
 // collectUpdateMaintenance raises the item for the maintenance outcome the

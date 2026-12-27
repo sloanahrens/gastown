@@ -243,6 +243,8 @@ const (
 	KindUpdateJobParked Kind = "update-job-parked"
 	// KindUpdateRollHeld: the maintenance flag has held an update roll too long (gt-kyhgkv).
 	KindUpdateRollHeld Kind = "update-roll-held"
+	// KindSweepHeld: a person's sweep hold on the start of tier sweeps is set, or its record cannot be read (gt-pp9070).
+	KindSweepHeld Kind = "sweep-held"
 	// KindUpdateRunFailed: an update run ended failed or aborted without a
 	// rollback, so the daemon stays on the same commit and the failed-run hold
 	// quietly keeps it from restarting until the next run replaces the record
@@ -409,6 +411,7 @@ func Kinds() []Kind {
 		KindConfigEnvShadowed, KindConfigParseFailed, KindSandboxSeatKept,
 		KindHoldStale, KindStoryPoints, KindOverrunBlind, KindJobOverdue, KindMetricsExtract, KindSandboxPending, KindSandboxSilent, KindSeatOOM, KindSeatSandboxStale, KindSeatUnreachable,
 		KindUpdateRolledBack, KindUpdateMaintenance, KindUpdateJobParked, KindUpdateRollHeld, KindUpdateRunFailed, KindStoryPointsDrift,
+		KindSweepHeld,
 		KindImagePinsStale, KindImagePinsUnreadable, KindImagePinsRefreshStuck,
 		KindImagePinsDeadLayer, KindGateSlow, KindGateRunLog, KindGateThrottleUnread, KindSeatFinishedLingering,
 		KindClusterDrift, KindClusterDriftUnreadable,
