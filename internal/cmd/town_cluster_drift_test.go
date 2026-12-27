@@ -41,7 +41,7 @@ func driftTestSeams(t *testing.T, adjust func(*clusterRenderFlags)) (clusterDrif
 	out := &bytes.Buffer{}
 	return clusterDriftDeps{
 		render:        clusterRenderDepsAt(t, town, io.Discard),
-		runner:        realRunnerDriftTargets,
+		runner:        testRunnerDriftTargets,
 		policyTargets: policyDriftTargets,
 		cronJobs:      handAppliedCronJobTargets,
 		staticObjects: k8s.Static,
@@ -79,9 +79,9 @@ func driftTestRendered(t *testing.T, d clusterDriftDeps, flags clusterRenderFlag
 
 // driftAnswering answers each kubectl read with the live form of the object the
 // run rendered, then applies mutate to each object the flags render. The
-// runners' objects come from their checked-in values, as the run's own render
-// does, and carry no mutation, since a case's mutation names a flag-rendered
-// object.
+// runners' objects come from the checked-in values with the test labels, as the
+// run's own render does, and carry no mutation, since a case's mutation names a
+// flag-rendered object.
 func driftAnswering(t *testing.T, m k8sdaemon.Manifests, mutate func(*testing.T, map[string]any)) update.RunFunc {
 	t.Helper()
 	// objects answers each read from the object rendered or embedded under the
@@ -163,7 +163,7 @@ func driftAnswering(t *testing.T, m k8sdaemon.Manifests, mutate func(*testing.T,
 		put(target.resource, target.namespace, target.object)
 	}
 
-	runnerTargets, err := realRunnerDriftTargets()
+	runnerTargets, err := testRunnerDriftTargets()
 	if err != nil {
 		t.Fatalf("rendering the runners: %v", err)
 	}
@@ -1433,7 +1433,7 @@ func driftRecordedAnswer(t *testing.T, answer update.RunFunc, recorded map[strin
 // differs from the record.
 func driftControlRunner(t *testing.T, dindCPU string) forgejorunner.Values {
 	t.Helper()
-	v, err := forgejorunner.ControlValues()
+	v, err := testControlValues()
 	if err != nil {
 		t.Fatalf("reading the control cluster's values: %v", err)
 	}
@@ -1443,6 +1443,12 @@ func driftControlRunner(t *testing.T, dindCPU string) forgejorunner.Values {
 		v.CPUQuota = dindCPU
 	}
 	return v
+}
+
+// testRunnerDriftTargets is the command's runner seam rendering the test
+// control values, so the compare names the labels the checked-in records hold.
+func testRunnerDriftTargets() ([]driftTarget, error) {
+	return bothRunnersDriftTargets(testControlValues, forgejorunner.AuxValues, forgejorunner.Build)
 }
 
 // driftRunnerRendering is the command's runner seam rendering v.
