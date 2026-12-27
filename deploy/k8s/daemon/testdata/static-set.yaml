@@ -722,6 +722,7 @@ subjects:
 ---
 # (gt-9xv3pu): RBAC cannot name one Deployment's pods, so this asks that gt-bird-read exec or attach only the daemon container of a pod named daemon-<hash>-<5 chars> in namespace gt; bd-gateway, trackerd and dashboard pods fail that name shape.
 # Gap, accepted: a pod someone else creates in gt with such a name and a daemon container is admitted; gt-bird-read cannot create pods. Not verified: that this apiserver evaluates this policy on CONNECT pods/exec.
+# bird-read grants no exec (gt-orhj0x); this policy bounds exec if pods/exec is ever granted to gt-bird-read again.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata: {name: gt-bird-read-exec}
@@ -1163,12 +1164,11 @@ subjects:
     apiGroup: rbac.authorization.k8s.io
 ---
 # (gt-iew0du): the bird agents' read identity gt-bird-read. It reads pods, pod
-# logs and the four Deployments in gt, and execs into pods to read files and the
-# daemon log; exec cannot be limited to reads, so that the birds only read is an
-# instruction. It also gets get and list on the CronJobs, Jobs and Roles in gt
-# (gt-vayelo), so the overseer can check what a deployer apply wrote without the
-# admin credential. It gets no Secrets and no port-forward, and nothing in forgejo
-# (overseer ruling 12-14).
+# logs and the named objects: the four Deployments by name, and the CronJobs, Jobs
+# and Roles in gt (gt-vayelo), so the overseer can check what a deployer apply
+# wrote without the admin credential. Birds exec into nothing; they read town
+# files with `gt town read`. It gets no Secrets and no port-forward, and nothing
+# in forgejo (overseer ruling 12-14).
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -1181,9 +1181,6 @@ rules:
   - apiGroups: [""]
     resources: ["pods/log"]
     verbs: ["get"]
-  - apiGroups: [""]
-    resources: ["pods/exec"]
-    verbs: ["create"]
   - apiGroups: ["apps"]
     resources: ["deployments"]
     resourceNames: ["daemon", "dashboard", "bd-gateway", "trackerd"]
