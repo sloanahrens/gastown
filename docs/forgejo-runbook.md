@@ -594,6 +594,51 @@ Where the live database is (read 2026-12-24): the cluster's Forgejo uses Postgre
   the rehearsal used stdin, `-q` and `grep -E '^CREATE '`, equivalent on this
   dump and not run as written.
 
+## Upgrading Forgejo
+
+What the 16.0.5 to 17.0.5 upgrade on 2026-12-26 taught. Read it before any Forgejo upgrade.
+
+### Drain
+
+- The dispatch hold does not stop a roll or a tier sweep. Set the roll hold
+  first: `gt update hold --reason "<which upgrade and why>"`, as in [the update guide](guides/gt-update.md#holding-rolls-for-a-sitting).
+- A `gt` Job check does not see a tier sweep, which runs in the sandbox cluster.
+  Check the daemon log: a `tier_sweep:` line `sweep started` with no `swept`
+  after it means a sweep is running. Wait until none is.
+
+### Rehearsal
+
+- A rehearsal must stop the server, then wait until every server pod is
+  `Succeeded` or `Failed`. Not "server pods gone": an old finished pod stays
+  listed. The way back uses the same wait.
+
+### After the apply
+
+- Ask for the version for a bounded time, not once. Set the deadline before the apply.
+
+### Row counts
+
+- `package_version` is not stable over a start: Forgejo removes unreferenced
+  container versions and upload rows (555 to 546 here). Compare rows by name,
+  not by count, and check that no removed digest is still in use.
+
+### Proof run
+
+- `health.yml` runs hourly, so a 20-minute wait can miss it. Dispatch it by API:
+  POST `/api/v1/repos/<owner>/<repo>/actions/workflows/health.yml/dispatches`
+  with `{"ref": "<branch>"}`; it answers 204.
+- The run record is the proof: on 17 a dispatched run has an empty `event` and
+  `trigger_event` `workflow_dispatch`.
+
+### Before the way back is retired
+
+Run these first. Each passes on the condition after it:
+
+1. Hook files against the copy taken before the upgrade: nothing differs.
+2. Branch and tag protections against that copy: the same rules, same names.
+3. Landing token: sign in with it. Do not print the token.
+4. Push a workflow-file change as a bot: the push is refused.
+
 ## Tests
 
 The Go packages `internal/forgejoprov`, `internal/forgejoresync` and
