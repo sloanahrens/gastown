@@ -163,8 +163,8 @@ func TestSweepHoldBound(t *testing.T) {
 	}
 	bend := mod.Add(SweepHoldMax)
 	got, ok, err = ReadSweepHold(broken, bend.Add(-time.Second))
-	if err == nil || !ok || !got.Until.Equal(bend) {
-		t.Fatalf("ReadSweepHold(broken, before bound) = (%+v, %v, %v), want error and held until %s", got, ok, err, bend)
+	if err == nil || !ok || !got.Since.Equal(mod) || !got.Until.Equal(bend) {
+		t.Fatalf("ReadSweepHold(broken, before bound) = (%+v, %v, %v), want error and held from %s until %s", got, ok, err, mod, bend)
 	}
 	if _, ok, err := ReadSweepHold(broken, bend); err == nil || ok {
 		t.Fatalf("ReadSweepHold(broken, at bound) = (_, %v, %v), want error and absent", ok, err)
@@ -177,16 +177,24 @@ func TestSweepHoldBound(t *testing.T) {
 	if got, ok, err := ReadSweepHold(broken, time.Now().UTC()); err != nil || !ok || got.Reason != hold.Reason {
 		t.Fatalf("ReadSweepHold(after overwrite) = (%+v, %v, %v), want the new hold", got, ok, err)
 	}
-	// A path whose modification time cannot be read is an error and absent.
+	// A path whose modification time cannot be read is an error and absent,
+	// and a write is refused without touching it.
 	loop := newTown("")
-	if err := os.Remove(filepath.Join(Dir(loop), sweepHoldFileName)); err != nil {
+	loopPath := filepath.Join(Dir(loop), sweepHoldFileName)
+	if err := os.Remove(loopPath); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(sweepHoldFileName, filepath.Join(Dir(loop), sweepHoldFileName)); err != nil {
+	if err := os.Symlink(sweepHoldFileName, loopPath); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok, err := ReadSweepHold(loop, now); err == nil || ok {
 		t.Fatalf("ReadSweepHold(stat fails) = (_, %v, %v), want error and absent", ok, err)
+	}
+	if err := WriteSweepHold(loop, hold); err == nil {
+		t.Fatal("WriteSweepHold(stat fails) = nil, want an error")
+	}
+	if target, err := os.Readlink(loopPath); err != nil || target != sweepHoldFileName {
+		t.Errorf("WriteSweepHold(stat fails) left target %q, %v, want the symlink unchanged", target, err)
 	}
 }
 

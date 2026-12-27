@@ -28,6 +28,10 @@ const SweepHoldMax = 4 * time.Hour
 // the sweep hold lock.
 var ErrSweepHoldLocked = errors.New("another sweep hold write is in progress")
 
+// errSweepHoldBoundPassed marks a broken sweep hold file whose mtime bound has
+// passed, so WriteSweepHold may replace it.
+var errSweepHoldBoundPassed = errors.New("sweep hold bound passed")
+
 // SweepHold is a named, time-limited hold on the start of tier sweeps.
 type SweepHold struct {
 	Reason string    `json:"reason"`
@@ -58,10 +62,10 @@ func lockSweepHold(townRoot string) (func(), error) {
 // WriteSweepHold records h as the sweep hold. It refuses a blank owner or
 // reason, an Until not after Since, not after now, or more than SweepHoldMax
 // after Since, an unexpired hold already there from any owner, and a file it
-// cannot read or parse inside its bound, leaving the file as it was. It holds
-// the sweep hold lock across the read, check and write, refuses with
-// ErrSweepHoldLocked when another holds it, and replaces an expired hold or a
-// file whose bound has passed atomically.
+// cannot read or parse inside its bound or cannot examine, leaving the file
+// as it was. It holds the sweep hold lock across the read, check and write,
+// refuses with ErrSweepHoldLocked when another holds it, and replaces an
+// expired hold or a file whose bound has passed atomically.
 func WriteSweepHold(townRoot string, h SweepHold) error {
 	return writeSweepHold(townRoot, h, atomicfile.WriteFile, lockSweepHold)
 }
@@ -99,9 +103,11 @@ func writeSweepHold(townRoot string, h SweepHold, write func(string, []byte, os.
 		return err
 	}
 	defer unlock()
-	if _, ok, err := ReadSweepHold(townRoot, now); err != nil && ok {
+	_, ok, err := ReadSweepHold(townRoot, now)
+	if err != nil && !errors.Is(err, errSweepHoldBoundPassed) {
 		return err
-	} else if ok {
+	}
+	if ok {
 		return errors.New("write sweep hold: a hold is already set")
 	}
 	path := sweepHoldPath(townRoot)
@@ -113,8 +119,9 @@ func writeSweepHold(townRoot string, h SweepHold, write func(string, []byte, os.
 
 // ReadSweepHold returns the sweep hold and whether it is active at now, with
 // Until capped at Since plus SweepHoldMax. A missing file or capped Until at
-// or before now is absent; an unreadable or unparseable file errors, held
-// SweepHoldMax after its mtime.
+// or before now is absent. An unreadable or unparseable file errors, held
+// SweepHoldMax after its mtime or absent once past it; a file whose stat
+// fails errors and is absent.
 func ReadSweepHold(townRoot string, now time.Time) (SweepHold, bool, error) {
 	path := sweepHoldPath(townRoot)
 	data, err := os.ReadFile(path)
@@ -146,7 +153,7 @@ func brokenSweepHold(path string, now time.Time, err error) (SweepHold, bool, er
 	}
 	end := info.ModTime().Add(SweepHoldMax)
 	if !end.After(now) {
-		return SweepHold{}, false, err
+		return SweepHold{}, false, errors.Join(err, errSweepHoldBoundPassed)
 	}
 	return SweepHold{Since: info.ModTime(), Until: end}, true, err
 }
