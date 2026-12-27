@@ -17,7 +17,6 @@ import (
 
 	"github.com/steveyegge/gastown/deploy/k8s"
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
-	forgejorunner "github.com/steveyegge/gastown/deploy/k8s/forgejo-runner"
 	"github.com/steveyegge/gastown/internal/atomicfile"
 	"github.com/steveyegge/gastown/internal/imagevalues"
 	"github.com/steveyegge/gastown/internal/update"
@@ -746,8 +745,9 @@ func planStaticDifferences(ctx context.Context, encode func(io.Writer, any) erro
 // runClusterRender, reads each rendered Deployment, StatefulSet, static object and
 // phase P document through kube, writes plan.json into outDir with writeJSON, and
 // prints the phases, the drift compare's differences and the short plan id to out.
-// The forgejo runner objects join the plan in phase W, after the render's files,
-// only when one differs from the cluster's (gt-w72qo5).
+// The forgejo runner objects and the Forgejo server's Deployment join the plan in
+// phase W, after the render's files, only when one differs from the cluster's
+// (gt-w72qo5).
 // The plan takes the file set, its apply order and its bytes
 // from the render's own writes, so the id names exactly what the render wrote; the
 // render's own output is dropped. A file is phase P when its bytes are one of the
@@ -855,10 +855,10 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	if err := runClusterRender(d, f); err != nil {
 		return err
 	}
-	// The runner objects follow the render's files in apply order, gate before aux.
+	// The runner objects and the Forgejo server's Deployment follow the render's files in apply order, gate before aux.
 	runners := d.runners
 	if runners == nil {
-		runners = func() ([]planRunnerFile, error) { return planRunnerFiles(forgejorunner.Build, forgejorunner.YAML) }
+		runners = planRunnerAndForgejoFiles
 	}
 	runnerFiles, err := runners()
 	if err != nil {

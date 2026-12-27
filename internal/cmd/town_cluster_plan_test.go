@@ -1376,12 +1376,12 @@ func planFilesIn(t *testing.T, dir string) []planFile {
 
 // planWrittenFiles reads every file the render wrote in dir, in apply order, with
 // plan.json left out: the files a plan chooses from, a Secret and a Pod among them.
-// The forgejo runner objects the plan writes beside the render's are left out too.
+// The forgejo runner objects and the Forgejo server's Deployment are left out too.
 func planWrittenFiles(t *testing.T, dir string) []planFile {
 	t.Helper()
-	runners, err := planRunnerFiles(forgejorunner.Build, forgejorunner.YAML)
+	runners, err := planRunnerAndForgejoFiles()
 	if err != nil {
-		t.Fatalf("rendering the forgejo runners: %v", err)
+		t.Fatalf("rendering the runner and Forgejo files: %v", err)
 	}
 	entries, err := os.ReadDir(dir) // sorted by name, and the render numbers its files in apply order
 	if err != nil {
@@ -2184,10 +2184,10 @@ func TestClusterShapePlanKindScopeKnowsConfigMapAndClaim(t *testing.T) {
 	}
 }
 
-// TestClusterShapePlanRunnerLiveAnswersEachObject: planRunnerLive answers each of the eight runner objects as unchanged.
+// TestClusterShapePlanRunnerLiveAnswersEachObject: planRunnerLive answers each of the eight runner objects and the Forgejo server's Deployment as unchanged.
 func TestClusterShapePlanRunnerLiveAnswersEachObject(t *testing.T) {
 	t.Parallel()
-	for _, resource := range []string{"deployment/forgejo-runner", "deployment/forgejo-runner-aux", "configmap/forgejo-runner-config", "configmap/forgejo-runner-aux-config", "persistentvolumeclaim/forgejo-runner-dind", "persistentvolumeclaim/forgejo-runner-data", "persistentvolumeclaim/forgejo-runner-aux-dind", "persistentvolumeclaim/forgejo-runner-aux-data"} {
+	for _, resource := range []string{"deployment/forgejo-runner", "deployment/forgejo-runner-aux", "configmap/forgejo-runner-config", "configmap/forgejo-runner-aux-config", "persistentvolumeclaim/forgejo-runner-dind", "persistentvolumeclaim/forgejo-runner-data", "persistentvolumeclaim/forgejo-runner-aux-dind", "persistentvolumeclaim/forgejo-runner-aux-data", "deployment/forgejo"} {
 		live, ok := planRunnerLive(t, resource, planRunnerNamespace)
 		if !ok {
 			t.Errorf("planRunnerLive refused %s, want its answer", resource)
@@ -2236,7 +2236,7 @@ func TestClusterShapePlanFakesRenderOnce(t *testing.T) {
 	if n := planRenderedRuns.Load(); n != 1 {
 		t.Errorf("planRenderedLive rendered the fixture %d times, want once", n)
 	}
-	files, filesErr := planRunnerFiles(forgejorunner.Build, forgejorunner.YAML)
+	files, filesErr := planRunnerAndForgejoFiles()
 	answers, err := planRunnerAnswers()
 	if filesErr != nil || err != nil || len(answers) != len(files) {
 		t.Errorf("%d answers for %d rendered runner objects (errors %v, %v), want one each: a repeated key hides an object", len(answers), len(files), filesErr, err)
@@ -2301,7 +2301,7 @@ func TestClusterShapePlanRenderedCacheKeepsAFailure(t *testing.T) {
 	}
 }
 
-// TestClusterShapePlanRunnerReadAnswersOrRefuses: the fake answers a runner read in namespace forgejo and refuses any other ConfigMap, claim or runner name.
+// TestClusterShapePlanRunnerReadAnswersOrRefuses: the fake answers a runner read in namespace forgejo and refuses any other ConfigMap, claim or runner name, and answers the Forgejo server's Deployment in namespace forgejo only.
 func TestClusterShapePlanRunnerReadAnswersOrRefuses(t *testing.T) {
 	t.Parallel()
 	static := planStaticLive(t)
@@ -2312,9 +2312,11 @@ func TestClusterShapePlanRunnerReadAnswersOrRefuses(t *testing.T) {
 		{"configmap/forgejo-runner-config", planRunnerNamespace, false},
 		{"persistentvolumeclaim/forgejo-runner-aux-data", planRunnerNamespace, false},
 		{"deployment/forgejo-runner", planRunnerNamespace, false},
+		{"deployment/forgejo", planRunnerNamespace, false},
 		{"configmap/forgejo-runner-other", planRunnerNamespace, true},
 		{"configmap/forgejo-runner-config", "gt", true},
 		{"deployment/forgejo-runner", "gt", true},
+		{"deployment/forgejo", "gt", true},
 	}
 	for _, tc := range cases {
 		rec := &planFatalRecorder{}
@@ -2390,6 +2392,85 @@ func TestClusterPlanRunnerListsChangedObjectsOnly(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("plan.json lists the runner objects %v, want the changed ConfigMaps and gate Deployment %v in gate then aux order", got, want)
+	}
+}
+
+// TestClusterPlanForgejoListedOnlyWhenChanged: the Forgejo server's Deployment
+// joins phase W as 99-forgejo.yaml only when its image or a rendered field differs.
+func TestClusterPlanForgejoListedOnlyWhenChanged(t *testing.T) {
+	t.Parallel()
+	rendered, err := planForgejoFileFromHosts(k8s.ControlHostsYAML)
+	if err != nil {
+		t.Fatalf("planForgejoFileFromHosts: %v", err)
+	}
+	var renderedDoc map[string]any
+	if err := yaml.Unmarshal(rendered.Body, &renderedDoc); err != nil {
+		t.Fatalf("decoding the rendered 99-forgejo.yaml: %v", err)
+	}
+	renderedImages, err := planContainerImages(renderedDoc)
+	if err != nil {
+		t.Fatalf("reading the rendered Forgejo server's images: %v", err)
+	}
+	renderedImage := renderedImages["containers/forgejo"]
+	live, ok := planRunnerLive(t, "deployment/forgejo", planRunnerNamespace)
+	if !ok || renderedImage == "" {
+		t.Fatalf("the fake or the render answers no deployment/forgejo: answer %v, image %q", ok, renderedImage)
+	}
+	for _, tc := range []struct {
+		name, old, new string
+		listed         bool
+	}{
+		{"unchanged", "", "", false},
+		{"the image differs", renderedImage, "registry.example.test/forgejo:changed", true},
+		{"a rendered field differs", `"replicas":1`, `"replicas":3`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := planOut(t)
+			kube := planKubectlRendered(t, dir, planStaticLive(t), nil)
+			if tc.old != "" {
+				if !strings.Contains(live, tc.old) {
+					t.Fatalf("the live deployment/forgejo holds no %q", tc.old)
+				}
+				kube = planKubeReplaces(kube, "deployment/forgejo", strings.Replace(live, tc.old, tc.new, 1), 0)
+			}
+			if err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTown(t), io.Discard), kube, io.Discard, dir, planTestKubeconfigs, atomicfile.WriteJSON); err != nil {
+				t.Fatalf("running the plan: %v", err)
+			}
+			rec, _ := readPlanRecord(t, dir)
+			listed := false
+			for _, rf := range rec.Files {
+				if rf.Name != "99-forgejo.yaml" {
+					continue
+				}
+				listed = true
+				if rf.Phase != planPhaseWorkloads {
+					t.Errorf("99-forgejo.yaml phase = %q, want %q", rf.Phase, planPhaseWorkloads)
+				}
+			}
+			if listed != tc.listed {
+				t.Fatalf("plan.json lists 99-forgejo.yaml = %v, want %v", listed, tc.listed)
+			}
+			if !tc.listed {
+				return
+			}
+			for _, f := range planListedFiles(t, dir) {
+				if f.Name != "99-forgejo.yaml" {
+					continue
+				}
+				var doc map[string]any
+				if err := yaml.Unmarshal(f.Data, &doc); err != nil {
+					t.Fatalf("decoding the planned 99-forgejo.yaml: %v", err)
+				}
+				images, err := planContainerImages(doc)
+				if err != nil {
+					t.Fatalf("reading the planned Forgejo server's images: %v", err)
+				}
+				if got := images["containers/forgejo"]; got != renderedImage {
+					t.Errorf("the planned 99-forgejo.yaml runs %q, want the rendered image %q", got, renderedImage)
+				}
+			}
+		})
 	}
 }
 
@@ -2799,10 +2880,9 @@ func planRevisionAnswer(t *testing.T) func(resource string) (string, int, error)
 // planRunnerNamespace is the namespace the forgejo runner's objects are read in.
 const planRunnerNamespace = "forgejo"
 
-// planRunnerLive is the cluster's answer to a get of one forgejo runner object in
-// namespace forgejo, and whether resource is one: each object as planRunnerFiles
-// renders it, and a Deployment also at the revision and resourceVersion the plan
-// expects, so the compare finds no difference.
+// planRunnerLive is the cluster's answer to a get of one forgejo runner object or
+// the Forgejo server's Deployment in namespace forgejo: each object as
+// planRunnerAndForgejoFiles renders it, a Deployment at the revision and resourceVersion the plan expects.
 func planRunnerLive(t planFailer, resource, namespace string) (string, bool) {
 	return planRunnerLiveIn(planRunnerAnswers, t, resource, namespace)
 }
@@ -2822,12 +2902,10 @@ func planRunnerLiveIn(answers func() (map[string]string, error), t planFailer, r
 // planRunnerAnswers holds the fake's runner answers, rendered once per test binary and only read after that.
 var planRunnerAnswers = sync.OnceValues(func() (map[string]string, error) {
 	planRunnerRuns.Add(1)
-	return planRunnerAnswersLoad(func() ([]planRunnerFile, error) {
-		return planRunnerFiles(forgejorunner.Build, forgejorunner.YAML)
-	})
+	return planRunnerAnswersLoad(planRunnerAndForgejoFiles)
 })
 
-// planRunnerAnswersLoad keys every rendered runner object as the fake reads it. It decodes them all, so one bad object fails every caller; the eight object names differ, so no key repeats.
+// planRunnerAnswersLoad keys every rendered runner object and the Forgejo server's Deployment as the fake reads it. It decodes them all, so one bad object fails every caller; the nine object names differ, so no key repeats.
 func planRunnerAnswersLoad(files func() ([]planRunnerFile, error)) (map[string]string, error) {
 	rendered, err := files()
 	if err != nil {
