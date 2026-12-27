@@ -900,6 +900,43 @@ func TestIsHookedAgentDead_UnknownFormat(t *testing.T) {
 	}
 }
 
+// TestHookedAgentDead: a crew address (rig or town) is never dead and the
+// session read is never called; a polecat is dead only when the read confirms
+// there is no session.
+func TestHookedAgentDead(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		assignee   string
+		alive      bool
+		readErr    error
+		wantDead   bool
+		wantNoRead bool
+	}{
+		{"rig crew address is never dead and is never read", "gastown/crew/operator", false, nil, false, true},
+		{"town crew address is never dead and is never read", "town/crew/overseer", false, nil, false, true},
+		{"polecat without a session is dead", "gastown/polecats/toast", false, nil, true, false},
+		{"polecat with a session is not dead", "gastown/polecats/toast", true, nil, false, false},
+		{"polecat read error is not dead", "gastown/polecats/toast", false, errors.New("tmux unavailable"), false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			called := false
+			got := isHookedAgentDeadWith(tt.assignee, func(sessionName string) (bool, error) {
+				called = true
+				return tt.alive, tt.readErr
+			})
+			if got != tt.wantDead {
+				t.Errorf("isHookedAgentDeadWith(%q) = %v, want %v", tt.assignee, got, tt.wantDead)
+			}
+			if called == tt.wantNoRead {
+				t.Errorf("session read called = %v, want %v", called, !tt.wantNoRead)
+			}
+		})
+	}
+}
+
 // TestHookBeadWithRetryWritesHookDirDatabase: the hook lands as hooked to the
 // target agent in hookDir's own database (a pinned store, whose mutations
 // auto-commit, so the read-back and every later bd call see it).

@@ -1309,17 +1309,36 @@ var isHookedAgentDeadFn = isHookedAgentDead
 // Used by sling to auto-force re-sling when the previous agent has no active session (gt-pqf9x).
 // Returns true if the session is confirmed dead. Returns false if alive or if we
 // can't determine liveness (conservative: don't auto-force on uncertainty).
+// A crew address is never dead: its session is not visible from where a sling
+// may run, so a working crew agent would otherwise read as dead (gt-3xypah).
 func isHookedAgentDead(assignee string) bool {
+	return isHookedAgentDeadWith(assignee, func(sessionName string) (bool, error) {
+		return tmux.NewTmux().HasSession(sessionName)
+	})
+}
+
+// isHookedAgentDeadWith is isHookedAgentDead with the tmux session read passed
+// in, so a test can show a crew address never reaches it.
+func isHookedAgentDeadWith(assignee string, hasSession func(sessionName string) (bool, error)) bool {
+	if isCrewAddress(assignee) {
+		return false // crew session is not visible from here; never judge dead
+	}
 	sessionName, _ := townRegistry().AssigneeSessionName(assignee)
 	if sessionName == "" {
 		return false // Unknown format, can't determine
 	}
-	t := tmux.NewTmux()
-	alive, err := t.HasSession(sessionName)
+	alive, err := hasSession(sessionName)
 	if err != nil {
 		return false // tmux not available or error, be conservative
 	}
 	return !alive
+}
+
+// isCrewAddress reports whether assignee names a crew member:
+// <rig or town>/crew/<name>.
+func isCrewAddress(assignee string) bool {
+	parts := strings.Split(assignee, "/")
+	return len(parts) == 3 && parts[1] == "crew" && parts[0] != "" && parts[2] != ""
 }
 
 // rigRootForBead resolves the rig directory owning beadID through the prefix
