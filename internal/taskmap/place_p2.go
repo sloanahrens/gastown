@@ -59,6 +59,11 @@ func init() {
 			Use:   "Use this to see the open beads of this project, one line each.",
 		},
 		Entry{
+			Path:  "bead ready",
+			Group: "orient",
+			Use:   "Use this to see the beads of this project that are ready to work.",
+		},
+		Entry{
 			Path:  "bead note",
 			Group: "dispatch",
 			Use:   "Use this to record findings on a bead so they survive your session if it ends before you finish.",
