@@ -6,7 +6,7 @@ import "github.com/spf13/cobra"
 var beadShowCmd = newBeadShowCmd()
 
 func newBeadShowCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:                "show <bead-id> [flags]",
 		Short:              "Show details of a bead",
 		Long:               `Print a bead's full details as 'gt show' does, passing every flag through to bd show.`,
@@ -14,4 +14,6 @@ func newBeadShowCmd() *cobra.Command {
 		SilenceUsage:       true, // bd show prints no usage; a failure stays the message bd wrote
 		RunE:               runShow,
 	}
+	cmd.Flags().Bool("json", false, "Print the bead as JSON")
+	return cmd
 }

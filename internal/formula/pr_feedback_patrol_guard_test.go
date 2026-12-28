@@ -7,11 +7,11 @@ import (
 	"testing"
 )
 
-// The patrol's two guards once counted `bd list`'s human output with `wc -l`,
+// The patrol's two guards once counted `gt bead list`'s human output with `wc -l`,
 // whose header and footer added 6 to every count (gt-497s7). That made the
 // dedup guard skip every finding and let the safety valve trip early. A count
-// alone does not fix that: a failed `bd list` must not read as zero open beads,
-// or the patrol dispatches duplicates and never trips its valve.
+// alone does not fix that: a failed `gt bead list` must not read as zero open
+// beads, or the patrol dispatches duplicates and never trips its valve.
 //
 // The behaviour under a failing bd is held by the integration tier
 // (TestIntegrationPRFeedbackPatrolGuardsFailClosed, which runs the blocks); the
@@ -63,24 +63,24 @@ func patrolDispatchBlocks(t *testing.T) (valve, dedup string) {
 }
 
 // TestPRFeedbackPatrolGuardsReadBeadsFromJSON holds the shape both guards need:
-// a count of beads from bd's JSON array with no row cap (bd list defaults to
-// 50, so a capped read undercounts a backlog and the valve never trips), and a
-// failure branch that stops the guard instead of supplying a zero.
+// a count of beads from gt bead's JSON array with no row cap (gt bead list
+// defaults to 50, so a capped read undercounts a backlog and the valve never
+// trips), and a failure branch that stops the guard instead of supplying a zero.
 func TestPRFeedbackPatrolGuardsReadBeadsFromJSON(t *testing.T) {
 	t.Parallel()
 	valve, dedup := patrolDispatchBlocks(t)
 
 	for name, block := range map[string]string{"safety valve": valve, "dedup guard": dedup} {
-		for _, want := range []string{"bd list", "--json", "--limit 0", "jq -e 'length'"} {
+		for _, want := range []string{"gt bead list", "--json", "--limit 0", "jq -e 'length'"} {
 			if !strings.Contains(block, want) {
-				t.Errorf("%s does not count beads from bd's JSON array (missing %q):\n%s", name, want, block)
+				t.Errorf("%s does not count beads from gt bead's JSON array (missing %q):\n%s", name, want, block)
 			}
 		}
 		if strings.Contains(block, "wc -l") {
 			t.Errorf("%s counts output lines, not beads:\n%s", name, block)
 		}
 		if strings.Contains(block, `echo "0"`) {
-			t.Errorf("%s supplies a zero when bd list fails, so the patrol cannot tell a failed read from an empty one:\n%s", name, block)
+			t.Errorf("%s supplies a zero when gt bead list fails, so the patrol cannot tell a failed read from an empty one:\n%s", name, block)
 		}
 	}
 

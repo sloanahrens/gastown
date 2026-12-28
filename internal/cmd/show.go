@@ -49,7 +49,8 @@ func runShow(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("resolve working directory: %w", err)
 	}
-	read := beads.New(cwd).ShowText
+	// The store opens on the read, so a pinned read opens none.
+	read := func(id string, args []string) (string, error) { return beads.New(cwd).ShowText(id, args) }
 	if ctx := cmd.Context(); ctx != nil {
 		if pinned, ok := ctx.Value(showReadContextKey{}).(func(string, []string) (string, error)); ok {
 			read = pinned

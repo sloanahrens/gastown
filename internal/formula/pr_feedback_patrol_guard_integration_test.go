@@ -18,9 +18,9 @@ import (
 // own shell blocks with a stub bd first on PATH, so a populated, empty and
 // failing read each show what the guards actually do (gt-497s7).
 
-// patrolStubBd answers the guard's `bd list --json` call: an empty array, a
-// populated one (BD_BEADS entries), or a hard failure. It logs every call so a
-// test can see which flags the guard asked for.
+// patrolStubBd stands in for the bead store behind `gt bead list`: an empty
+// array, a populated one (BD_BEADS entries), or a hard failure. It logs every
+// call so a test can see which flags the guard asked for.
 const patrolStubBd = `#!/usr/bin/env bash
 printf '%s\n' "$*" >> "$BD_LOG"
 if [ "${BD_MODE:-none}" = "fail" ]; then
@@ -37,9 +37,14 @@ done
 printf ']\n'
 `
 
-// patrolStubGt records the verbs the loop reaches and answers `bead create`
-// with an id, so a test can tell a dispatched finding from a skipped one.
+// patrolStubGt answers `gt bead list` from the stub bd's bead store, records
+// the other verbs the loop reaches, and answers `bead create` with an id, so
+// a test can tell a dispatched finding from a skipped one.
 const patrolStubGt = `#!/usr/bin/env bash
+if [ "$1" = "bead" ] && [ "$2" = "list" ]; then
+  shift 2
+  exec bd "$@"
+fi
 printf '%s\n' "$*" >> "$GT_LOG"
 if [ "$1" = "bead" ] && [ "$2" = "create" ]; then
   echo "bd-new-1"
@@ -166,10 +171,10 @@ func TestIntegrationPRFeedbackPatrolGuardsFailClosed(t *testing.T) {
 				}
 				if tc.mode == "fail" {
 					if err == nil {
-						t.Error("a bd list failure exited 0; the valve read it as zero open beads")
+						t.Error("a gt bead list failure exited 0; the valve read it as zero open beads")
 					}
-					if !strings.Contains(stderr, "bd list --json failed") {
-						t.Errorf("a bd list failure did not say so on stderr: %q", stderr)
+					if !strings.Contains(stderr, "gt bead list --json failed") {
+						t.Errorf("a gt bead list failure did not say so on stderr: %q", stderr)
 					}
 				} else if err != nil {
 					t.Errorf("block exited with %v; stderr %q", err, stderr)
@@ -214,12 +219,12 @@ func TestIntegrationPRFeedbackPatrolGuardsFailClosed(t *testing.T) {
 				if got := strings.Contains(h.read(t, h.gtLog), "bead create"); got != tc.wantCreate {
 					t.Errorf("created a bead = %v, want %v (gt calls %q, stdout %q)", got, tc.wantCreate, h.read(t, h.gtLog), stdout)
 				}
-				skipped := strings.Contains(stdout, "open bead already exists") || strings.Contains(stderr, "bd list --json failed")
+				skipped := strings.Contains(stdout, "open bead already exists") || strings.Contains(stderr, "gt bead list --json failed")
 				if skipped != tc.wantSkip {
 					t.Errorf("skipped the PR = %v, want %v (stdout %q, stderr %q)", skipped, tc.wantSkip, stdout, stderr)
 				}
 				if tc.mode == "fail" && !strings.Contains(stderr, "skipping PR #7") {
-					t.Errorf("a bd list failure did not name the PR it skipped: %q", stderr)
+					t.Errorf("a gt bead list failure did not name the PR it skipped: %q", stderr)
 				}
 				assertUnlimitedJSONRead(t, h.bdLog)
 			})
@@ -227,9 +232,9 @@ func TestIntegrationPRFeedbackPatrolGuardsFailClosed(t *testing.T) {
 	})
 }
 
-// assertUnlimitedJSONRead checks the guard asked bd for the JSON array and for
-// no row cap: `bd list` defaults to 50 rows, so a capped read undercounts a
-// large backlog and the valve never trips (`bd list --help`).
+// assertUnlimitedJSONRead checks the guard asked gt bead for the JSON array and
+// for no row cap: `gt bead list` defaults to 50 rows, so a capped read
+// undercounts a large backlog and the valve never trips (`gt bead list --help`).
 func assertUnlimitedJSONRead(t *testing.T, bdLog string) {
 	t.Helper()
 	data, err := os.ReadFile(bdLog)
