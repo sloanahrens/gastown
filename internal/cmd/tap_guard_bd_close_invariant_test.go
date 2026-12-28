@@ -1120,6 +1120,49 @@ func TestParseBdCloseBoundedExhaustiveNoLostClose(t *testing.T) {
 	}
 }
 
+// TestBdCloseShellReadingNeedsBothWords proves the shell reading returns no
+// close with IDsUnreadable false on a command that lacks either word bd or
+// close. The control holds both words and returns one, so the check can fail.
+func TestBdCloseShellReadingNeedsBothWords(t *testing.T) {
+	t.Parallel()
+	hasReadableClose := func(command string) bool {
+		return slices.ContainsFunc(parseBdCloseInvocationsWith(command, bdCloseShellReading), func(inv bdCloseInvocation) bool {
+			return !inv.IDsUnreadable
+		})
+	}
+	const maxSymbols = 3
+	var failures []string
+	checked := 0
+	var walk func(parts []string)
+	walk = func(parts []string) {
+		if !slices.Contains(parts, "bd") || !slices.Contains(parts, "close") {
+			command := strings.Join(parts, " ")
+			checked++
+			if hasReadableClose(command) && len(failures) < 10 {
+				failures = append(failures, command)
+			}
+		}
+		if len(parts) == maxSymbols {
+			return
+		}
+		for _, s := range bdCloseBoundedAlphabet {
+			walk(append(slices.Clone(parts), s))
+		}
+	}
+	for _, s := range bdCloseBoundedAlphabet {
+		walk([]string{s})
+	}
+	if checked != 8304 {
+		t.Fatalf("checked %d commands, want 8304", checked)
+	}
+	for _, command := range failures {
+		t.Errorf("parseBdCloseInvocationsWith(%q, bdCloseShellReading) returns an invocation with IDsUnreadable false", command)
+	}
+	if !hasReadableClose("bd close gt-x") {
+		t.Error(`parseBdCloseInvocationsWith("bd close gt-x", bdCloseShellReading) returns no invocation with IDsUnreadable false, want the control to fail`)
+	}
+}
+
 // TestParseBdCloseInvocationsMatchesShellIDs runs the production reader, routing
 // included, over the coverage commands: it loses no invocation or bead-shaped id
 // the shell reading finds on any of them.
