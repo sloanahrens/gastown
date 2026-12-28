@@ -15,10 +15,11 @@ import (
 )
 
 // AgentBdAllowed is the bd surface agent prose may name (deep review D1 rule
-// 6, gt-7iwy0.6): read-only commands plus bd remember. Every mutation goes
+// 6, gt-7iwy0.6): bd query, bd remember and bd search. The reads gt bead has
+// (show, list, ready, comments) go through gt bead. Every mutation goes
 // through a gt verb, so gt can hold the invariants bd alone cannot (the
 // landing worker closes landed work, and gt owns the hook).
-var AgentBdAllowed = []string{"list", "query", "ready", "remember", "search", "show"}
+var AgentBdAllowed = []string{"query", "remember", "search"}
 
 // agentBdReason is the Reason on every agent-prose violation.
 var agentBdReason = "agents may run only bd " + strings.Join(AgentBdAllowed, ", ") + "; route it through a gt verb"

@@ -75,6 +75,8 @@ func TestCheckAgentBd(t *testing.T) {
 		got = append(got, v.String())
 	}
 	want := []string{
+		"f:1: bd show: " + agentBdReason,
+		"f:2: bd view: " + agentBdReason,
 		"f:3: bd new: " + agentBdReason,
 		"f:4: bd dep add: " + agentBdReason,
 		"f:7: bd close: " + agentBdReason,
