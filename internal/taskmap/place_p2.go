@@ -77,6 +77,11 @@ func init() {
 			Use:   "Use this to find out whether a bead already covers a topic in any rig before you file a new one.",
 		},
 		Entry{
+			Path:  "bead show",
+			Group: "orient",
+			Use:   "Use this to read a bead's full details, with the same text and flags as gt show.",
+		},
+		Entry{
 			Path:  "bead tick",
 			Group: "dispatch",
 			Use:   "Use this to mark one acceptance box done once the work that satisfies it has been verified.",

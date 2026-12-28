@@ -36,10 +36,14 @@ import (
 var beadCmd = &cobra.Command{
 	Use:     "bead",
 	GroupID: GroupWork,
-	Short:   "File, edit, claim, comment on and close beads",
-	Long: `Write verbs on beads, for agents and humans alike.
+	Short:   "Read, file, edit, claim, comment on and close beads",
+	Long: `Verbs on beads, for agents and humans alike.
 
-Read with 'gt show' or 'bd show'; write with these:
+Read:
+
+  gt bead show <id> [flags]            Show a bead's details, as 'gt show' does
+
+Write with these:
 
   gt bead create "title"               File a bead (--rig <rig> files in another rig)
   gt bead note <id> "findings"         Append to the bead's notes
@@ -354,7 +358,7 @@ func init() {
 	beadReviewCmd.Flags().StringSliceVar(&beadReviewFindings, "finding", nil, "Finding bead a FAIL covers (repeatable; required for FAIL)")
 
 	beadDepCmd.AddCommand(beadDepAddCmd, beadDepRemoveCmd)
-	beadCmd.AddCommand(beadCreateCmd, beadNoteCmd, beadUpdateCmd, beadTickCmd, beadClaimCmd, beadResetCmd,
+	beadCmd.AddCommand(beadShowCmd, beadCreateCmd, beadNoteCmd, beadUpdateCmd, beadTickCmd, beadClaimCmd, beadResetCmd,
 		beadCommentCmd, beadReviewCmd, beadDepCmd, beadCloseCmd, beadReopenCmd, beadSearchCmd)
 	rootCmd.AddCommand(beadCmd)
 }

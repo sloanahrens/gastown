@@ -42,15 +42,24 @@ func runShow(cmd *cobra.Command, args []string) error {
 	}
 
 	if len(args) == 0 {
-		return fmt.Errorf("bead ID required\n\nUsage: gt show <bead-id> [flags]")
+		return fmt.Errorf("bead ID required\n\nUsage: %s <bead-id> [flags]", cmd.CommandPath())
 	}
 
 	cwd, err := os.Getwd()
 	if err != nil {
 		return fmt.Errorf("resolve working directory: %w", err)
 	}
-	return runShowWith(os.Stdout, args, beads.New(cwd).ShowText)
+	read := beads.New(cwd).ShowText
+	if ctx := cmd.Context(); ctx != nil {
+		if pinned, ok := ctx.Value(showReadContextKey{}).(func(string, []string) (string, error)); ok {
+			read = pinned
+		}
+	}
+	return runShowWith(cmd.OutOrStdout(), args, read)
 }
+
+// showReadContextKey pins a test's show read in a command's context.
+type showReadContextKey struct{}
 
 // runShowWith is runShow's body over the writer and the show read, so a test
 // drives the call site where bd's failure becomes the command's exit code.
