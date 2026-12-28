@@ -56,8 +56,8 @@ func TestBeadList(t *testing.T) {
 			if row.wantErr == "" && err != nil || row.wantErr != "" && (err == nil || err.Error() != row.wantErr) {
 				t.Fatalf("err = %v, want %q", err, row.wantErr)
 			}
-			if rec, ok := store.(*listRecorder); ok && (len(rec.calls) != 1 || !reflect.DeepEqual(rec.calls[0], beads.ListOptions{Limit: 0})) {
-				t.Fatalf("List calls = %+v, want one with Limit 0 and every non-closed status", rec.calls)
+			if rec, ok := store.(*listRecorder); ok && (len(rec.calls) != 1 || !reflect.DeepEqual(rec.calls[0], beads.ListOptions{Limit: 51})) {
+				t.Fatalf("List calls = %+v, want one with Limit 51", rec.calls)
 			}
 			if out.String() != row.want {
 				t.Errorf("out = %q, want %q", out.String(), row.want)
@@ -145,13 +145,13 @@ func TestBeadListFilters(t *testing.T) {
 		want beads.ListOptions
 		err  string
 	}{
-		{"status", []string{"--status", "open,closed"}, beads.ListOptions{Status: "open,closed"}, ""},
-		{"all", []string{"--all"}, beads.ListOptions{Status: "all"}, ""},
-		{"label twice", []string{"--label", "a", "-l", "b"}, beads.ListOptions{Labels: []string{"a", "b"}}, ""},
-		{"assignee", []string{"--assignee", "gastown/crew/x"}, beads.ListOptions{Assignee: "gastown/crew/x"}, ""},
-		{"type", []string{"--type", "task"}, beads.ListOptions{IssueType: "task"}, ""},
-		{"parent", []string{"--parent", "gt-p"}, beads.ListOptions{Parent: "gt-p"}, ""},
-		{"include infra", []string{"--include-infra"}, beads.ListOptions{IncludeInfra: true}, ""},
+		{"status", []string{"--status", "open,closed"}, beads.ListOptions{Status: "open,closed", Limit: 51}, ""},
+		{"all", []string{"--all"}, beads.ListOptions{Status: "all", Limit: 51}, ""},
+		{"label twice", []string{"--label", "a", "-l", "b"}, beads.ListOptions{Labels: []string{"a", "b"}, Limit: 51}, ""},
+		{"assignee", []string{"--assignee", "gastown/crew/x"}, beads.ListOptions{Assignee: "gastown/crew/x", Limit: 51}, ""},
+		{"type", []string{"--type", "task"}, beads.ListOptions{IssueType: "task", Limit: 51}, ""},
+		{"parent", []string{"--parent", "gt-p"}, beads.ListOptions{Parent: "gt-p", Limit: 51}, ""},
+		{"include infra", []string{"--include-infra"}, beads.ListOptions{IncludeInfra: true, Limit: 51}, ""},
 		{"filters with limit", []string{"--status", "open", "--limit", "5"}, beads.ListOptions{Status: "open", Limit: 6}, ""},
 		{"empty status", []string{"--status="}, beads.ListOptions{}, "--status is empty"},
 		{"empty label", []string{"--label="}, beads.ListOptions{}, "--label is empty"},

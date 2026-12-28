@@ -15,7 +15,7 @@ import (
 var beadListCmd = &cobra.Command{
 	Use:   "list",
 	Short: "List this project's open beads, one line each",
-	Long: `Print every bead of this project whose status is not closed, one line each: <id> [P<priority>] <status> - <title>. No match prints "no beads match"; --json prints a JSON array, [] when there are none. --limit caps the count (default 50, 0 for no limit); a cut answer prints "more beads not shown (--limit N)" on stderr. --status, --all, --label, --assignee, --type, --parent and --include-infra narrow the read.
+	Long: `Print this project's beads, one line each: <id> [P<priority>] <status> - <title>. By default the beads whose status is not closed; --all adds the closed ones, --status picks others. No match prints "no beads match"; --json prints a JSON array, [] when there are none. --limit caps the count (default 50, 0 for no limit); a cut answer prints "more beads not shown (--limit N)" on stderr. --label, --assignee, --type, --parent and --include-infra narrow the read.
 
 Example:
   gt bead list --status open --assignee gastown/crew/overseer`,
@@ -50,9 +50,12 @@ func beadListRequestFrom(f *pflag.FlagSet) (beads.ListOptions, bool, int, error)
 	if limit > 0 {
 		opts.Limit = limit + 1
 	}
-	for flag, dst := range map[string]*string{"status": &opts.Status, "assignee": &opts.Assignee, "type": &opts.IssueType, "parent": &opts.Parent} {
-		if *dst, _ = f.GetString(flag); f.Changed(flag) && *dst == "" {
-			return opts, asJSON, limit, fmt.Errorf("--%s is empty", flag)
+	for _, sf := range []struct {
+		flag string
+		dst  *string
+	}{{"status", &opts.Status}, {"assignee", &opts.Assignee}, {"type", &opts.IssueType}, {"parent", &opts.Parent}} {
+		if *sf.dst, _ = f.GetString(sf.flag); f.Changed(sf.flag) && *sf.dst == "" {
+			return opts, asJSON, limit, fmt.Errorf("--%s is empty", sf.flag)
 		}
 	}
 	all, _ := f.GetBool("all")
