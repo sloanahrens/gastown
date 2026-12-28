@@ -5208,7 +5208,7 @@ This is physics, not politeness. Gas Town is a steam engine - you are a piston.
 - ` + "`gt prime`" + ` - Get full role context (run after compaction)
 - ` + "`gt mol status`" + ` - Check your hooked work
 - ` + "`gt mail inbox`" + ` - Check for messages
-- ` + "`bd ready`" + ` - Find available work (no blockers)
+- ` + "`gt bead ready`" + ` - Find available work (no blockers)
 
 ## Filing a work bead (shape it first)
 
