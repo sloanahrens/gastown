@@ -144,7 +144,7 @@ func runBeadSearch(out io.Writer, rigs []beadSearchRig, search beadSearchFunc, w
 				fmt.Fprintf(out, "%s: more matches not shown (--limit %d)\n", rig.name, limit)
 				break
 			}
-			fmt.Fprintf(out, "%s: %s [P%d] %s - %s\n", rig.name, is.ID, is.Priority, is.Status, is.Title)
+			fmt.Fprintf(out, "%s: %s\n", rig.name, beadLine(is))
 			matches++
 		}
 	}
@@ -155,6 +155,12 @@ func runBeadSearch(out io.Writer, rigs []beadSearchRig, search beadSearchFunc, w
 		fmt.Fprintln(out, "no matches in any rig")
 	}
 	return nil
+}
+
+// beadLine is the one bead line gt bead search and gt bead list share:
+// "<id> [P<n>] status - title".
+func beadLine(is *beads.Issue) string {
+	return fmt.Sprintf("%s [P%d] %s - %s", is.ID, is.Priority, is.Status, is.Title)
 }
 
 func searchOneRig(search beadSearchFunc, rig beadSearchRig, args []string) ([]*beads.Issue, error) {
