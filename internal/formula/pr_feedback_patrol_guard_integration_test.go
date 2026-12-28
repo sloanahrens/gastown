@@ -42,7 +42,7 @@ printf ']\n'
 // a test can tell a dispatched finding from a skipped one.
 const patrolStubGt = `#!/usr/bin/env bash
 if [ "$1" = "bead" ] && [ "$2" = "list" ]; then
-  shift 2
+  shift
   exec bd "$@"
 fi
 printf '%s\n' "$*" >> "$GT_LOG"
