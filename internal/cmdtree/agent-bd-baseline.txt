@@ -1,37 +1,12 @@
 # Agent prose that still names a bd command outside AgentBdAllowed
 # (gt-7iwy0.8). One line per file and canonical bd command:
 #   <file> bd <command> <count>
-# TestAgentProseBdAllowlist fails when a count grows (new bd commands in
+# TestAgentProseBdAllowlist fails when a count grows (new bd mutations in
 # agent prose) and when one shrinks (lower it here), so this file only goes
-# down. Route a blocked command through a gt verb (gt bead ...) instead of
-# adding a line. The show, list and ready lines are reads that wait for the
-# claude-qpy.7 step 2 beads, which remove them. What else remains waits on an
-# allowlist decision, not a verb: the remember family (memories, forget, and
-# the kv reads gt prime's memory index points at). The tap guard's help names
-# the bd init it blocks; gt has no init verb to point at (gt-k7u3r).
-internal/cmd/escalate.go bd ready 1
+# down. Route a mutation through a gt verb (gt bead ...) instead of adding a
+# line. What remains waits on an allowlist decision, not a verb: the remember
+# family (memories, forget, and the kv reads gt prime's memory index points
+# at). The tap guard's help names the bd init it blocks; gt has no init verb to
+# point at (gt-k7u3r).
 internal/cmd/memory_index.go bd kv 3
-internal/cmd/prime_output.go bd list 1
-internal/cmd/prime_output.go bd ready 1
-internal/cmd/prime_output.go bd show 2
-internal/cmd/prime_payload.go bd list 1
-internal/cmd/prime.go bd show 1
 internal/cmd/tap_guard_bd_init.go bd init 1
-internal/formula/formulas/doc-audit-slice.formula.toml bd show 1
-internal/formula/formulas/mol-dep-propagate.formula.toml bd ready 1
-internal/formula/formulas/mol-dep-propagate.formula.toml bd show 6
-internal/formula/formulas/mol-doc-audit.formula.toml bd show 1
-internal/formula/formulas/mol-orphan-scan.formula.toml bd list 3
-internal/formula/formulas/mol-orphan-scan.formula.toml bd show 2
-internal/formula/formulas/mol-polecat-code-review.formula.toml bd show 1
-internal/formula/formulas/mol-polecat-review-pr.formula.toml bd show 1
-internal/formula/formulas/mol-polecat-work-monorepo.formula.toml bd show 2
-internal/formula/formulas/mol-polecat-work.formula.toml bd show 1
-internal/formula/formulas/mol-pr-feedback-patrol.formula.toml bd list 4
-internal/templates/commands/bodies/done.md bd show 1
-internal/templates/roles/crew.md.tmpl bd list 1
-internal/templates/roles/crew.md.tmpl bd ready 1
-internal/templates/roles/crew.md.tmpl bd show 6
-internal/templates/roles/polecat.md.tmpl bd list 2
-internal/templates/roles/polecat.md.tmpl bd ready 1
-internal/templates/roles/polecat.md.tmpl bd show 9

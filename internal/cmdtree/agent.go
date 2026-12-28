@@ -15,14 +15,23 @@ import (
 )
 
 // AgentBdAllowed is the bd surface agent prose may name (deep review D1 rule
-// 6, gt-7iwy0.6): bd query, bd remember and bd search. The reads gt bead has
-// (show, list, ready, comments) go through gt bead. Every mutation goes
+// 6, gt-7iwy0.6): read-only commands plus bd remember. Every mutation goes
 // through a gt verb, so gt can hold the invariants bd alone cannot (the
 // landing worker closes landed work, and gt owns the hook).
-var AgentBdAllowed = []string{"query", "remember", "search"}
+var AgentBdAllowed = []string{"list", "query", "ready", "remember", "search", "show"}
 
 // agentBdReason is the Reason on every agent-prose violation.
 var agentBdReason = "agents may run only bd " + strings.Join(AgentBdAllowed, ", ") + "; route it through a gt verb"
+
+// agentBdReadsMoved lists the agent-facing files that read beads through
+// gt bead. In them bd show, list and ready are refused, so a file that has
+// moved cannot go back to bd; the list only grows until every file is on it.
+var agentBdReadsMoved = []string{
+	"internal/formula/formulas/doc-audit-slice.formula.toml",
+}
+
+// agentBdReadsMovedReason is the Reason on a read violation in a moved file.
+const agentBdReadsMovedReason = "this file reads beads through gt bead, not bd"
 
 // agentFacing reports whether a repo-relative path is prose an agent reads
 // as instructions: formulas, role and message templates, plugins, the
@@ -323,11 +332,16 @@ func ScanAgentProse(root string) ([]Ref, error) {
 
 // CheckAgentBd returns the bd invocations in refs whose command, after
 // alias resolution against bd (bd new is bd create), is not in
-// AgentBdAllowed. Words bd does not know are left to Check.
+// AgentBdAllowed; in a file in agentBdReadsMoved, bd show, list and ready
+// are refused too. Words bd does not know are left to Check.
 func CheckAgentBd(refs []Ref, bd *Tree) []Violation {
 	allowed := map[string]bool{}
 	for _, c := range AgentBdAllowed {
 		allowed[c] = true
+	}
+	moved := map[string]bool{}
+	for _, f := range agentBdReadsMoved {
+		moved[f] = true
 	}
 	var out []Violation
 	for _, r := range refs {
@@ -335,7 +349,13 @@ func CheckAgentBd(refs []Ref, bd *Tree) []Violation {
 			continue
 		}
 		name, ok := bd.Canonical(r.Words[0])
-		if !ok || allowed[name] {
+		if !ok {
+			continue
+		}
+		reason := agentBdReason
+		if moved[r.File] && agentBdMovedRead(name) {
+			reason = agentBdReadsMovedReason
+		} else if allowed[name] {
 			continue
 		}
 		if r.Comment {
@@ -345,9 +365,19 @@ func CheckAgentBd(refs []Ref, bd *Tree) []Violation {
 				continue
 			}
 		}
-		out = append(out, Violation{Ref: r, Reason: agentBdReason})
+		out = append(out, Violation{Ref: r, Reason: reason})
 	}
 	return out
+}
+
+// agentBdMovedRead reports whether a canonical bd command is a bead read
+// that a moved file must run through gt bead.
+func agentBdMovedRead(name string) bool {
+	switch name {
+	case "show", "list", "ready":
+		return true
+	}
+	return false
 }
 
 // AgentBdKey is the baseline key of a violation: its file and canonical
