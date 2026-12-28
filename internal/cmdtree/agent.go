@@ -28,6 +28,9 @@ var agentBdReason = "agents may run only bd " + strings.Join(AgentBdAllowed, ", 
 // moved cannot go back to bd; the list only grows until every file is on it.
 var agentBdReadsMoved = []string{
 	"internal/formula/formulas/doc-audit-slice.formula.toml",
+	"internal/formula/formulas/mol-dep-propagate.formula.toml",
+	"internal/formula/formulas/mol-orphan-scan.formula.toml",
+	"internal/formula/formulas/mol-pr-feedback-patrol.formula.toml",
 }
 
 // agentBdReadsMovedReason is the Reason on a read violation in a moved file.
