@@ -72,30 +72,30 @@ func TestChangedIntegrationTests(t *testing.T) {
 		}}, map[string]string{
 			"internal/beads/trackerclient/contract_integration_test.go": taggedSrc("func TestContract(t *testing.T) { t.Log(1) }"),
 		}, nil, nil, []string{"internal/beads/trackerclient/contract_integration_test.go: " + wantPgReason}, ""},
-		{"a modified tagged file with a changed constant gives every test of the file", planGit{fakeGit{
+		{"a modified tagged file with a changed constant gives every test of the file", planGit{fakeGit: fakeGit{
 			diff: "M\tpkg/a_test.go\n", mergeBase: "abc",
 			atBase: map[string]string{"pkg/a_test.go": taggedSrc("func TestA(t *testing.T) {}", "func TestB(t *testing.T) {}", `const patrol = "old"`)},
 		}}, map[string]string{"pkg/a_test.go": taggedSrc("func TestA(t *testing.T) {}", "func TestB(t *testing.T) {}", `const patrol = "new"`)}, nil,
 			[]RedBasePackage{{"pkg", []string{"pkg/a_test.go"}, []RedBaseTest{{"TestA", "pkg/a_test.go", 5}, {"TestB", "pkg/a_test.go", 7}}}}, nil, ""},
-		{"a modified tagged file with a changed helper gives every test of the file", planGit{fakeGit{
+		{"a modified tagged file with a changed helper gives every test of the file", planGit{fakeGit: fakeGit{
 			diff: "M\tpkg/a_test.go\n", mergeBase: "abc",
 			atBase: map[string]string{"pkg/a_test.go": taggedSrc("func TestA(t *testing.T) {}", "func helper() { _ = 1 }")},
 		}}, map[string]string{"pkg/a_test.go": taggedSrc("func TestA(t *testing.T) {}", "func helper() { _ = 2 }")}, nil,
 			[]RedBasePackage{{"pkg", []string{"pkg/a_test.go"}, []RedBaseTest{{"TestA", "pkg/a_test.go", 5}}}}, nil, ""},
-		{"a modified tagged file with a removed helper gives every test of the file", planGit{fakeGit{
+		{"a modified tagged file with a removed helper gives every test of the file", planGit{fakeGit: fakeGit{
 			diff: "M\tpkg/a_test.go\n", mergeBase: "abc",
 			atBase: map[string]string{"pkg/a_test.go": taggedSrc("func TestA(t *testing.T) {}", "func helper() {}")},
 		}}, map[string]string{"pkg/a_test.go": taggedSrc("func TestA(t *testing.T) {}")}, nil,
 			[]RedBasePackage{{"pkg", []string{"pkg/a_test.go"}, []RedBaseTest{{"TestA", "pkg/a_test.go", 5}}}}, nil, ""},
-		{"a comment-only change to a tagged file gives no package", planGit{fakeGit{
+		{"a comment-only change to a tagged file gives no package", planGit{fakeGit: fakeGit{
 			diff: "M\tpkg/a_test.go\n", mergeBase: "abc",
 			atBase: map[string]string{"pkg/a_test.go": taggedSrc("// old comment", "func TestA(t *testing.T) {}")},
 		}}, map[string]string{"pkg/a_test.go": taggedSrc("// new comment", "func TestA(t *testing.T) {}")}, nil, nil, nil, ""},
-		{"an imports-only change to a tagged file gives no package", planGit{fakeGit{
+		{"an imports-only change to a tagged file gives no package", planGit{fakeGit: fakeGit{
 			diff: "M\tpkg/a_test.go\n", mergeBase: "abc",
 			atBase: map[string]string{"pkg/a_test.go": integrationTag + "package x\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n"},
 		}}, map[string]string{"pkg/a_test.go": integrationTag + "package x\n\nimport (\n\t_ \"embed\"\n\t\"testing\"\n)\n\nfunc TestA(t *testing.T) {}\n"}, nil, nil, nil, ""},
-		{"a modified tagged file whose head does not parse is an error naming it", planGit{fakeGit{
+		{"a modified tagged file whose head does not parse is an error naming it", planGit{fakeGit: fakeGit{
 			diff: "M\tpkg/a_test.go\n", mergeBase: "abc",
 			atBase: map[string]string{"pkg/a_test.go": taggedSrc("func TestA(t *testing.T) {}")},
 		}}, map[string]string{"pkg/a_test.go": integrationTag + "package x\nfunc (\n"}, nil, nil, nil, "pkg/a_test.go"},

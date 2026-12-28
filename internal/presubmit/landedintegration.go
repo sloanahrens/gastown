@@ -115,6 +115,7 @@ func ChangedIntegrationTests(run Runner, read FileReader, base string) (packages
 		var declErr error
 		if tagged && !f.Added {
 			declChanged, declErr = nonTestDeclChanged(f.Path, before, head, func(w io.Writer, d ast.Decl) error {
+				// A fresh FileSet is on purpose: positions do not reach the text, so a spacing change alone is no change.
 				return printer.Fprint(w, token.NewFileSet(), d)
 			})
 		}
