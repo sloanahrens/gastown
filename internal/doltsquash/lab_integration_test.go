@@ -31,8 +31,7 @@ import (
 //
 // The server is the dolt labDoltPath picks (the server Dolt at its known path
 // when present, else dolt on PATH), and requireLabDolt checks it reports
-// templates.TownDoltServerVersion or templates.TownDoltServerPriorVersion (the
-// version an image not yet rebuilt carries). Nothing here reaches the town's
+// templates.TownDoltServerVersion. Nothing here reaches the town's
 // server: the port and the data directory are the test's own, and both are gone
 // when the test ends.
 
@@ -198,10 +197,9 @@ func labDoltPath() (string, error) {
 	return "", err
 }
 
-// requireLabDolt refuses a dolt that is neither the town server's version nor the
-// prior version an image not yet rebuilt carries, and logs the version it ran so
-// a green line says which engine it was. The lab stands in for that server, so a
-// different Dolt would measure a different experiment.
+// requireLabDolt refuses any dolt but the town server's version, and logs the
+// version it ran so a green line says which engine it was. The lab stands in for
+// that server, so a different Dolt would measure a different experiment.
 func requireLabDolt(t *testing.T) {
 	t.Helper()
 	path, err := labDoltPath()
@@ -216,9 +214,9 @@ func requireLabDolt(t *testing.T) {
 	}
 	line, _, _ := strings.Cut(string(out), "\n")
 	fields := strings.Fields(line)
-	if len(fields) < 3 || (fields[2] != templates.TownDoltServerVersion && fields[2] != templates.TownDoltServerPriorVersion) {
-		t.Fatalf("%s reports %q, want version %s or %s: the town's Dolt server version, or the one an image not yet rebuilt carries",
-			path, strings.TrimSpace(line), templates.TownDoltServerVersion, templates.TownDoltServerPriorVersion)
+	if len(fields) < 3 || fields[2] != templates.TownDoltServerVersion {
+		t.Fatalf("%s reports %q, want version %s: the town's Dolt server version",
+			path, strings.TrimSpace(line), templates.TownDoltServerVersion)
 	}
 	t.Logf("the lab runs Dolt %s", fields[2])
 }
