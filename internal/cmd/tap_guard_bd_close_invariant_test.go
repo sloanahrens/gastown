@@ -1058,18 +1058,36 @@ const bdCloseBoundedMaxSymbols = 4
 
 // TestParseBdCloseBoundedExhaustiveNoLostClose builds every command of up to
 // bdCloseBoundedMaxSymbols symbols from bdCloseBoundedAlphabet, joined by single
-// spaces, and checks each one. The production reading must lose no invocation and
-// no bead-shaped id the shell reading finds, and a command read by the parsed
-// tokens alone must lose none either. The claim holds within this bound.
+// spaces, and checks each one. Commands of four symbols are built only when they
+// hold both the symbol `bd` and the symbol `close`: a reading reports a close
+// only from both words. parseBdCloseSegment needs both; bdCloseSpelled needs the
+// letters b and o, which in this alphabet only `bd` and `close` hold; and the
+// marker for an unreadable substitution does not depend on the reader, so both
+// readings carry it. TestBdCloseShellReadingNeedsBothWords proves the shell
+// reading needs both. A branch that cannot reach four symbols holding both words
+// builds no four-symbol command.
+// The production reading must lose no invocation and no bead-shaped id the shell
+// reading finds, and a command read by the parsed tokens alone must lose none
+// either. The claim holds within this bound.
 func TestParseBdCloseBoundedExhaustiveNoLostClose(t *testing.T) {
 	t.Parallel()
+	n := len(bdCloseBoundedAlphabet)
+	cube := func(m int) int { return m * m * m }
+	// Totals apart from the walk: every command of up to three symbols, and
+	// every four-symbol command holding both words by inclusion and exclusion.
+	if got := n * (1 + n + n*n); got != 8420 {
+		t.Fatalf("commands of up to three symbols: %d, want 8420", got)
+	}
+	if got := n*cube(n) - 2*(n-1)*cube(n-1) + (n-2)*cube(n-2); got != 4334 {
+		t.Fatalf("four-symbol commands holding both words: %d, want 4334", got)
+	}
 	var parsedN, routedN atomic.Int64
 	t.Cleanup(func() {
 		if parsedN.Load() == 0 || routedN.Load() == 0 {
 			t.Errorf("the bounded set ran on %d parsed and %d routed commands, want both", parsedN.Load(), routedN.Load())
 		}
 	})
-	// One subtest per first symbol, so the 168420 commands run in parallel.
+	// One subtest per first symbol, so the 12754 commands run in parallel.
 	for _, first := range bdCloseBoundedAlphabet {
 		t.Run(first, func(t *testing.T) {
 			t.Parallel()
@@ -1093,18 +1111,31 @@ func TestParseBdCloseBoundedExhaustiveNoLostClose(t *testing.T) {
 				if len(parts) == bdCloseBoundedMaxSymbols {
 					return
 				}
+				hasBd := slices.Contains(parts, "bd")
+				hasClose := slices.Contains(parts, "close")
 				for _, s := range bdCloseBoundedAlphabet {
+					if len(parts)+1 == bdCloseBoundedMaxSymbols &&
+						(!(hasBd || s == "bd") || !(hasClose || s == "close")) {
+						continue
+					}
 					walk(append(slices.Clone(parts), s))
 				}
 			}
 			walk([]string{first})
 
-			// The commands starting with first are the sums of len^k for k from 0 to
-			// bdCloseBoundedMaxSymbols-1 further symbols.
+			// The commands starting with first: all of up to three symbols, plus
+			// the four-symbol commands holding both words. The four-symbol count
+			// is the power for the three further symbols less those missing a
+			// word, by inclusion and exclusion.
 			want, power := 0, 1
-			for k := 1; k <= bdCloseBoundedMaxSymbols; k++ {
+			for k := 1; k < bdCloseBoundedMaxSymbols; k++ {
 				want += power
-				power *= len(bdCloseBoundedAlphabet)
+				power *= n
+			}
+			if first == "bd" || first == "close" {
+				want += power - cube(n-1)
+			} else {
+				want += power - 2*cube(n-1) + cube(n-2)
 			}
 			if checked != want {
 				t.Fatalf("checked %d commands, want %d", checked, want)
