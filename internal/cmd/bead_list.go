@@ -64,7 +64,8 @@ func beadListRequestFrom(f *pflag.FlagSet) (beads.ListOptions, bool, int, error)
 		opts.Status = "all"
 	}
 	labels, _ := f.GetStringArray("label")
-	if f.Changed("label") && slices.Contains(labels, "") {
+	// GetStringArray reads a lone --label= back as no labels at all, so an empty list is an empty value too.
+	if f.Changed("label") && (len(labels) == 0 || slices.Contains(labels, "")) {
 		return opts, asJSON, limit, fmt.Errorf("--label is empty")
 	}
 	if len(labels) > 0 {
