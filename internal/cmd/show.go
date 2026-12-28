@@ -45,17 +45,17 @@ func runShow(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("bead ID required\n\nUsage: %s <bead-id> [flags]", cmd.CommandPath())
 	}
 
+	if ctx := cmd.Context(); ctx != nil {
+		if pinned, ok := ctx.Value(showReadContextKey{}).(func(string, []string) (string, error)); ok {
+			return runShowWith(cmd.OutOrStdout(), args, pinned)
+		}
+	}
+
 	cwd, err := os.Getwd()
 	if err != nil {
 		return fmt.Errorf("resolve working directory: %w", err)
 	}
-	read := beads.New(cwd).ShowText
-	if ctx := cmd.Context(); ctx != nil {
-		if pinned, ok := ctx.Value(showReadContextKey{}).(func(string, []string) (string, error)); ok {
-			read = pinned
-		}
-	}
-	return runShowWith(cmd.OutOrStdout(), args, read)
+	return runShowWith(cmd.OutOrStdout(), args, beads.New(cwd).ShowText)
 }
 
 // showReadContextKey pins a test's show read in a command's context.

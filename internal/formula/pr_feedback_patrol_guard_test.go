@@ -7,11 +7,11 @@ import (
 	"testing"
 )
 
-// The patrol's two guards once counted `bd list`'s human output with `wc -l`,
+// The patrol's two guards once counted `gt bead list`'s human output with `wc -l`,
 // whose header and footer added 6 to every count (gt-497s7). That made the
 // dedup guard skip every finding and let the safety valve trip early. A count
-// alone does not fix that: a failed `bd list` must not read as zero open beads,
-// or the patrol dispatches duplicates and never trips its valve.
+// alone does not fix that: a failed `gt bead list` must not read as zero open
+// beads, or the patrol dispatches duplicates and never trips its valve.
 //
 // The behaviour under a failing bd is held by the integration tier
 // (TestIntegrationPRFeedbackPatrolGuardsFailClosed, which runs the blocks); the
