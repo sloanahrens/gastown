@@ -6,7 +6,9 @@ import (
 	"github.com/steveyegge/gastown/deploy/k8s/daemon"
 )
 
-// FunnelName names the funnel CronJob and its container; FunnelSchedule runs it Mondays at 06:00 UTC.
+// FunnelName names the funnel CronJob and its container; FunnelSchedule runs it
+// Mondays at 06:00 in the controller manager's time zone, which a CronJob with
+// no timeZone takes.
 const (
 	FunnelName      = "people-eater-funnel"
 	FunnelSchedule  = "0 6 * * 1"
