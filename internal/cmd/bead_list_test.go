@@ -1,6 +1,9 @@
 package cmd
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
 	"reflect"
 	"testing"
 
@@ -9,6 +12,12 @@ import (
 
 func TestBeadList(t *testing.T) {
 	t.Parallel()
+	if f := beadListCmd.Flags().Lookup("json"); f == nil || f.Value.Type() != "bool" || f.DefValue != "false" {
+		t.Errorf("--json = %+v, want bool default false", f)
+	}
+	if f := beadListCmd.Flags().Lookup("limit"); f == nil || f.Value.Type() != "int" || f.DefValue != "50" || f.Shorthand != "n" {
+		t.Errorf("--limit = %+v, want int default 50 with -n", f)
+	}
 	rows := []struct {
 		name                        string
 		titles                      []string
@@ -41,7 +50,7 @@ func TestBeadList(t *testing.T) {
 				v.out = failingHookWriter{}
 			}
 			v.client = store
-			err := v.list()
+			err := v.list(false, 0, new(bytes.Buffer))
 			if row.wantErr == "" && err != nil || row.wantErr != "" && (err == nil || err.Error() != row.wantErr) {
 				t.Fatalf("err = %v, want %q", err, row.wantErr)
 			}
@@ -50,6 +59,68 @@ func TestBeadList(t *testing.T) {
 			}
 			if out.String() != row.want {
 				t.Errorf("out = %q, want %q", out.String(), row.want)
+			}
+		})
+	}
+}
+
+func TestBeadListJSONAndLimit(t *testing.T) {
+	t.Parallel()
+	rows := []struct {
+		name                  string
+		titles                []string
+		writeFail, noticeFail bool
+		limit, wantLimit      int
+		wantErr, wantNotice   string
+		wantIDs               []string
+	}{
+		{"json array", []string{"alpha", "beta"}, false, false, 50, 51, "", "", []string{"gt-f2", "gt-f1"}},
+		{"json no match", nil, false, false, 50, 51, "", "", []string{}},
+		{"json cut", []string{"one", "two", "three"}, false, false, 2, 3, "", "more beads not shown (--limit 2)\n", []string{"gt-f3", "gt-f2"}},
+		{"negative limit", []string{"kept"}, false, false, -1, 0, "--limit -1 is negative; use 0 for no limit", "", nil},
+		{"json write fails", []string{"kept"}, true, false, 0, 0, "write failed", "", nil},
+		{"cut notice fails", []string{"one", "two", "three"}, false, true, 2, 0, "write failed", "", nil},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			v, fake, out := testBeadVerbs("me")
+			for _, title := range row.titles {
+				mustCreateBead(t, fake, beads.CreateOptions{Title: title})
+			}
+			rec := &listRecorder{Client: fake}
+			v.client = rec
+			if row.writeFail {
+				v.out = failingHookWriter{}
+			}
+			stderr := new(bytes.Buffer)
+			var errOut io.Writer = stderr
+			if row.noticeFail {
+				errOut = failingHookWriter{}
+			}
+			err := v.list(true, row.limit, errOut)
+			if row.wantErr == "" && err != nil || row.wantErr != "" && (err == nil || err.Error() != row.wantErr) {
+				t.Fatalf("err = %v, want %q", err, row.wantErr)
+			}
+			if row.wantErr != "" {
+				return
+			}
+			if len(rec.calls) != 1 || rec.calls[0].Limit != row.wantLimit {
+				t.Fatalf("List calls = %+v, want one with Limit %d", rec.calls, row.wantLimit)
+			}
+			if stderr.String() != row.wantNotice {
+				t.Errorf("stderr = %q, want %q", stderr.String(), row.wantNotice)
+			}
+			var got []*beads.Issue
+			if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+				t.Fatalf("stdout %q is not JSON: %v", out.String(), err)
+			}
+			ids := make([]string, len(got))
+			for i, is := range got {
+				ids[i] = is.ID
+			}
+			if got == nil || !reflect.DeepEqual(ids, row.wantIDs) {
+				t.Errorf("stdout = %q, want ids %v and never null", out.String(), row.wantIDs)
 			}
 		})
 	}
