@@ -62,7 +62,6 @@ func testBdTree() *Tree {
 
 func TestCheckAgentBd(t *testing.T) {
 	t.Parallel()
-	moved := agentBdReadsMoved[0]
 	refs := []Ref{
 		{File: "f", Line: 1, Bin: "bd", Words: []string{"show"}},
 		{File: "f", Line: 2, Bin: "bd", Words: []string{"view"}},       // alias of show
@@ -72,24 +71,22 @@ func TestCheckAgentBd(t *testing.T) {
 		{File: "f", Line: 6, Bin: "bd", Words: []string{"bogus"}},      // unknown: Check's job
 		{File: "f", Line: 7, Bin: "bd", Words: []string{"close"}, Comment: true},
 		{File: "f", Line: 8, Bin: "bd", Words: []string{"binary"}, Comment: true},
-		{File: moved, Line: 9, Bin: "bd", Words: []string{"show"}},
-		{File: moved, Line: 10, Bin: "bd", Words: []string{"view"}}, // alias of show
-		{File: moved, Line: 11, Bin: "bd", Words: []string{"list"}},
-		{File: moved, Line: 12, Bin: "bd", Words: []string{"ready"}},
-		{File: moved, Line: 13, Bin: "bd", Words: []string{"query"}}, // allowed
+		{File: "f", Line: 9, Bin: "bd", Words: []string{"list"}},
+		{File: "f", Line: 10, Bin: "bd", Words: []string{"ready"}},
+		{File: "f", Line: 11, Bin: "bd", Words: []string{"query"}}, // allowed
 	}
 	var got []string
 	for _, v := range CheckAgentBd(refs, testBdTree()) {
 		got = append(got, v.String())
 	}
 	want := []string{
+		"f:1: bd show: " + agentBdReason,
+		"f:2: bd view: " + agentBdReason,
 		"f:3: bd new: " + agentBdReason,
 		"f:4: bd dep add: " + agentBdReason,
 		"f:7: bd close: " + agentBdReason,
-		moved + ":9: bd show: " + agentBdReadsMovedReason,
-		moved + ":10: bd view: " + agentBdReadsMovedReason,
-		moved + ":11: bd list: " + agentBdReadsMovedReason,
-		moved + ":12: bd ready: " + agentBdReadsMovedReason,
+		"f:9: bd list: " + agentBdReason,
+		"f:10: bd ready: " + agentBdReason,
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("CheckAgentBd:\n got\n%s\n want\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
