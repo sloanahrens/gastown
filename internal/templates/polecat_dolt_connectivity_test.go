@@ -23,7 +23,7 @@ func TestPolecatDoltConnectivityNamesTheBdProbeAndTheBashDenial(t *testing.T) {
 		t.Fatalf("RenderRole() error = %v", err)
 	}
 	for _, want := range []string{
-		"bd list --limit 1",
+		"gt bead list --limit 1",
 		"3 times, about 10 seconds apart",
 		"Port 3307 from a shell is not evidence",
 		"denied by\npolicy while Dolt is healthy",

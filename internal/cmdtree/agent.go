@@ -38,6 +38,7 @@ var agentBdReadsMoved = []string{
 	"internal/formula/formulas/mol-pr-feedback-patrol.formula.toml",
 	"internal/templates/commands/bodies/done.md",
 	"internal/templates/roles/crew.md.tmpl",
+	"internal/templates/roles/polecat.md.tmpl",
 }
 
 // agentBdReadsMovedReason is the Reason on a read violation in a moved file.
