@@ -29,8 +29,14 @@ var agentBdReason = "agents may run only bd " + strings.Join(AgentBdAllowed, ", 
 var agentBdReadsMoved = []string{
 	"internal/formula/formulas/doc-audit-slice.formula.toml",
 	"internal/formula/formulas/mol-dep-propagate.formula.toml",
+	"internal/formula/formulas/mol-doc-audit.formula.toml",
 	"internal/formula/formulas/mol-orphan-scan.formula.toml",
+	"internal/formula/formulas/mol-polecat-code-review.formula.toml",
+	"internal/formula/formulas/mol-polecat-review-pr.formula.toml",
+	"internal/formula/formulas/mol-polecat-work-monorepo.formula.toml",
+	"internal/formula/formulas/mol-polecat-work.formula.toml",
 	"internal/formula/formulas/mol-pr-feedback-patrol.formula.toml",
+	"internal/templates/commands/bodies/done.md",
 }
 
 // agentBdReadsMovedReason is the Reason on a read violation in a moved file.

@@ -68,7 +68,7 @@ func TestNoBeadAccessPolecatFormulaDefinesTheSeatSourceOnce(t *testing.T) {
 		{
 			name: "a later step names TASK.md",
 			steps: []bdStep{
-				{ID: "load-context", Description: "With bead access `bd show {{issue}}`; otherwise TASK.md and the outbox."},
+				{ID: "load-context", Description: "With bead access `gt bead show {{issue}}`; otherwise TASK.md and the outbox."},
 				{ID: "implement", Description: "Read TASK.md for the description."},
 			},
 			want: `step "implement" names TASK.md instead of pointing at load-context`,
@@ -76,7 +76,7 @@ func TestNoBeadAccessPolecatFormulaDefinesTheSeatSourceOnce(t *testing.T) {
 		{
 			name: "a later step names the outbox",
 			steps: []bdStep{
-				{ID: "load-context", Description: "With bead access `bd show {{issue}}`; otherwise TASK.md and the outbox."},
+				{ID: "load-context", Description: "With bead access `gt bead show {{issue}}`; otherwise TASK.md and the outbox."},
 				{ID: "commit-changes", Description: "Write notes to the outbox."},
 			},
 			want: `step "commit-changes" names the outbox instead of pointing at load-context`,
@@ -84,7 +84,7 @@ func TestNoBeadAccessPolecatFormulaDefinesTheSeatSourceOnce(t *testing.T) {
 		{
 			name: "load-context defines no file-mode source",
 			steps: []bdStep{
-				{ID: "load-context", Description: "With bead access `bd show {{issue}}`."},
+				{ID: "load-context", Description: "With bead access `gt bead show {{issue}}`."},
 				{ID: "implement", Description: "Do the work."},
 			},
 			want: "load-context does not define TASK.md and the outbox for a file-mode seat",
@@ -149,7 +149,7 @@ func seatSourceProblems(steps []bdStep) []string {
 	if load == "" {
 		return append(problems, "no load-context step defines the seat's source")
 	}
-	for _, want := range []string{"bead access", "bd show {{issue}}", "TASK.md", "outbox"} {
+	for _, want := range []string{"bead access", "gt bead show {{issue}}", "TASK.md", "outbox"} {
 		if !strings.Contains(load, want) {
 			problems = append(problems, fmt.Sprintf("load-context does not define TASK.md and the outbox for a file-mode seat; it lacks %q", want))
 		}
