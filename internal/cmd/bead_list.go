@@ -64,10 +64,12 @@ func beadListRequestFrom(f *pflag.FlagSet) (beads.ListOptions, bool, int, error)
 		opts.Status = "all"
 	}
 	labels, _ := f.GetStringArray("label")
-	if f.Changed("label") && (len(labels) == 0 || slices.Contains(labels, "")) {
+	if f.Changed("label") && slices.Contains(labels, "") {
 		return opts, asJSON, limit, fmt.Errorf("--label is empty")
 	}
-	opts.Labels = labels
+	if len(labels) > 0 {
+		opts.Labels = labels
+	}
 	opts.IncludeInfra, _ = f.GetBool("include-infra")
 	return opts, asJSON, limit, nil
 }

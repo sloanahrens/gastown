@@ -129,6 +129,7 @@ func TestBeadListJSONAndLimit(t *testing.T) {
 }
 
 func beadListTestFlags(t *testing.T, args ...string) *pflag.FlagSet {
+	t.Helper()
 	f := pflag.NewFlagSet("list", pflag.ContinueOnError)
 	beadListFlags(f)
 	if err := f.Parse(args); err != nil {
