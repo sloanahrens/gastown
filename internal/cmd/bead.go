@@ -42,6 +42,7 @@ var beadCmd = &cobra.Command{
 Read:
 
   gt bead show <id> [flags]            Show a bead's details, as 'gt show' does
+  gt bead comments <id> [flags]        Print a bead's comments, oldest first
 
 Write with these:
 
@@ -358,7 +359,7 @@ func init() {
 	beadReviewCmd.Flags().StringSliceVar(&beadReviewFindings, "finding", nil, "Finding bead a FAIL covers (repeatable; required for FAIL)")
 
 	beadDepCmd.AddCommand(beadDepAddCmd, beadDepRemoveCmd)
-	beadCmd.AddCommand(beadShowCmd, beadCreateCmd, beadNoteCmd, beadUpdateCmd, beadTickCmd, beadClaimCmd, beadResetCmd,
+	beadCmd.AddCommand(beadShowCmd, beadCommentsCmd, beadCreateCmd, beadNoteCmd, beadUpdateCmd, beadTickCmd, beadClaimCmd, beadResetCmd,
 		beadCommentCmd, beadReviewCmd, beadDepCmd, beadCloseCmd, beadReopenCmd, beadSearchCmd)
 	rootCmd.AddCommand(beadCmd)
 }

@@ -27,6 +27,11 @@ func init() {
 			Use:   "Use this to leave a remark on a bead that the next person to open it will read.",
 		},
 		Entry{
+			Path:  "bead comments",
+			Group: "orient",
+			Use:   "Use this to read a bead's comments, oldest first, as text or a JSON array.",
+		},
+		Entry{
 			Path:  "bead create",
 			Group: "dispatch",
 			Use:   "Use this to file a newly found task as its own bead when it needs a record of its own.",
