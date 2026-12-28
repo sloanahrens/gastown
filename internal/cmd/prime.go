@@ -382,7 +382,7 @@ func primeFileModePayload(ctx RoleContext, work primeWork, staticText string, in
 
 // primeFileModeTaskSection renders the seat's task: the autonomous-work
 // instruction, framed for a seat that cannot read its bead (the hooked-bead
-// version tells it to run `bd show`), followed by the TASK.md text verbatim.
+// version tells it to run `gt bead show`), followed by the TASK.md text verbatim.
 // The path is printed because the runtime may cut short hook output: the seat
 // can then read the whole file itself.
 func primeFileModeTaskSection(ctx RoleContext, work primeWork) string {
@@ -1280,7 +1280,7 @@ func outputAutonomousDirective(w io.Writer, ctx RoleContext, hookedBead *beads.I
 		fmt.Fprintln(w, "2. This bead has an ATTACHED MOLECULE (formula workflow)")
 		fmt.Fprintln(w, "3. Work through molecule steps in order - see the formula checklist below")
 	} else {
-		fmt.Fprintf(w, "2. Then IMMEDIATELY run: `bd show %s`\n", hookedBead.ID)
+		fmt.Fprintf(w, "2. Then IMMEDIATELY run: `gt bead show %s`\n", hookedBead.ID)
 		fmt.Fprintln(w, "3. Begin execution - no waiting for user input")
 	}
 

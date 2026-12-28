@@ -27,6 +27,10 @@ var agentBdReason = "agents may run only bd " + strings.Join(AgentBdAllowed, ", 
 // gt bead. In them bd show, list and ready are refused, so a file that has
 // moved cannot go back to bd; the list only grows until every file is on it.
 var agentBdReadsMoved = []string{
+	"internal/cmd/escalate.go",
+	"internal/cmd/prime.go",
+	"internal/cmd/prime_output.go",
+	"internal/cmd/prime_payload.go",
 	"internal/formula/formulas/doc-audit-slice.formula.toml",
 	"internal/formula/formulas/mol-dep-propagate.formula.toml",
 	"internal/formula/formulas/mol-doc-audit.formula.toml",
