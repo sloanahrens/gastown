@@ -54,6 +54,11 @@ func init() {
 			Check: "bd show <id>",
 		},
 		Entry{
+			Path:  "bead list",
+			Group: "orient",
+			Use:   "Use this to see the open beads of this project, one line each.",
+		},
+		Entry{
 			Path:  "bead note",
 			Group: "dispatch",
 			Use:   "Use this to record findings on a bead so they survive your session if it ends before you finish.",
