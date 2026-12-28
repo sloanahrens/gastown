@@ -44,6 +44,7 @@ Read:
   gt bead show <id> [flags]            Show a bead's details, as 'gt show' does
   gt bead comments <id> [flags]        Print a bead's comments, oldest first
   gt bead list                         List this project's open beads, one line each
+  gt bead ready                        List this project's ready beads, one line each
 
 Write with these:
 
@@ -360,7 +361,7 @@ func init() {
 	beadReviewCmd.Flags().StringSliceVar(&beadReviewFindings, "finding", nil, "Finding bead a FAIL covers (repeatable; required for FAIL)")
 
 	beadDepCmd.AddCommand(beadDepAddCmd, beadDepRemoveCmd)
-	beadCmd.AddCommand(beadShowCmd, beadCommentsCmd, beadListCmd, beadCreateCmd, beadNoteCmd, beadUpdateCmd, beadTickCmd, beadClaimCmd, beadResetCmd,
+	beadCmd.AddCommand(beadShowCmd, beadCommentsCmd, beadListCmd, beadReadyCmd, beadCreateCmd, beadNoteCmd, beadUpdateCmd, beadTickCmd, beadClaimCmd, beadResetCmd,
 		beadCommentCmd, beadReviewCmd, beadDepCmd, beadCloseCmd, beadReopenCmd, beadSearchCmd)
 	rootCmd.AddCommand(beadCmd)
 }
