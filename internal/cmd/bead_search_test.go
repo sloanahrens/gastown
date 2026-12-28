@@ -40,6 +40,27 @@ func searchRigs(names ...string) []beadSearchRig {
 	return rigs
 }
 
+func TestBeadLine(t *testing.T) {
+	t.Parallel()
+	rows := []struct {
+		name  string
+		issue *beads.Issue
+		want  string
+	}{
+		{"priority 0", &beads.Issue{ID: "gt-1", Title: "lowest priority", Status: "open", Priority: 0}, "gt-1 [P0] open - lowest priority"},
+		{"percent in title", &beads.Issue{ID: "gt-2", Title: "100% coverage", Status: "closed", Priority: 2}, "gt-2 [P2] closed - 100% coverage"},
+		{"hooked", &beads.Issue{ID: "gt-3", Title: "held work", Status: "hooked", Priority: 1}, "gt-3 [P1] hooked - held work"},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			if got := beadLine(row.issue); got != row.want {
+				t.Errorf("beadLine() = %q, want %q", got, row.want)
+			}
+		})
+	}
+}
+
 func TestBeadSearchGroupsMatchesByRig(t *testing.T) {
 	t.Parallel()
 	f := &fakeRigSearch{json: map[string]string{
