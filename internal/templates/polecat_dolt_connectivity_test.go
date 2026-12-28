@@ -5,11 +5,11 @@ import (
 	"testing"
 )
 
-// gt-0chpv: the Dolt Connectivity section must make bd the probe and say that a
-// shell connection to port 3307 is denied by sandbox policy, not an outage.
-// gt-cgtvb8 removed the sandbox's route to Dolt, so a failing bd call is that
+// gt-0chpv: the Dolt Connectivity section must make gt bead list the probe and say
+// that a shell connection to port 3307 is denied by sandbox policy, not an outage.
+// gt-cgtvb8 removed the sandbox's route to Dolt, so a failing bead read is that
 // call's blocker and is never escalated under a "Dolt:" title.
-func TestPolecatDoltConnectivityNamesTheBdProbeAndTheBashDenial(t *testing.T) {
+func TestPolecatDoltConnectivityNamesTheGtBeadProbeAndTheBashDenial(t *testing.T) {
 	t.Parallel()
 	tmpl, err := New()
 	if err != nil {
@@ -39,5 +39,11 @@ func TestPolecatDoltConnectivityNamesTheBdProbeAndTheBashDenial(t *testing.T) {
 	}
 	if strings.Contains(role, "Check server health + latency") {
 		t.Error("polecat role still offers gt dolt status as the first Dolt check")
+	}
+	if strings.Contains(role, "Probe it with `bd`") {
+		t.Error("polecat role still tells the seat to probe Dolt with bd")
+	}
+	if strings.Contains(role, "`bd` is the one authority") {
+		t.Error("polecat role still names bd as the one authority")
 	}
 }
