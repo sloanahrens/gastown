@@ -26,7 +26,7 @@ func TestBeadList(t *testing.T) {
 			v, fake, out := testBeadVerbs("me")
 			ids := make([]string, len(row.titles))
 			for i, title := range row.titles {
-				ids[i] = mustCreateBead(t, fake, beads.CreateOptions{Title: title, Priority: 1}).ID
+				ids[i] = mustCreateBead(t, fake, beads.CreateOptions{Title: title}).ID
 			}
 			if row.closed {
 				if err := fake.Close(ids[0]); err != nil {

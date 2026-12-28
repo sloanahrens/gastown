@@ -8,7 +8,6 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 )
 
-// bead_list.go is `gt bead list`: the open beads of the caller's project, one line each, through the client both stores answer. It reads only.
 var beadListCmd = &cobra.Command{
 	Use:   "list",
 	Short: "List this project's open beads, one line each",
