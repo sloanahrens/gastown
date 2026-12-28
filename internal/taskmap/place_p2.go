@@ -19,7 +19,7 @@ func init() {
 			Path:  "bead close",
 			Group: "dispatch",
 			Use:   "Use this to close a bead that needs no more work, with the reason it was closed recorded on it.",
-			Check: "bd show <id>",
+			Check: "gt bead show <id>",
 		},
 		Entry{
 			Path:  "bead comment",
@@ -45,13 +45,13 @@ func init() {
 			Path:  "bead dep add",
 			Group: "dispatch",
 			Use:   "Use this to make a bead wait for another bead, so it is not dispatched before that work lands.",
-			Check: "bd show <id>",
+			Check: "gt bead show <id>",
 		},
 		Entry{
 			Path:  "bead dep remove",
 			Group: "dispatch",
 			Use:   "Use this to drop a wait between two beads when the bead it waited for no longer blocks it.",
-			Check: "bd show <id>",
+			Check: "gt bead show <id>",
 		},
 		Entry{
 			Path:  "bead list",
@@ -67,19 +67,19 @@ func init() {
 			Path:  "bead note",
 			Group: "dispatch",
 			Use:   "Use this to record findings on a bead so they survive your session if it ends before you finish.",
-			Check: "bd show <id>",
+			Check: "gt bead show <id>",
 		},
 		Entry{
 			Path:  "bead reopen",
 			Group: "roll",
 			Use:   "Use this to bring back a bead that was closed too early or whose fix has been undone.",
-			Check: "bd show <id>",
+			Check: "gt bead show <id>",
 		},
 		Entry{
 			Path:  "bead reset",
 			Group: "dispatch",
 			Use:   "Use this to free a bead whose holder is gone, so it can be dispatched to another agent.",
-			Check: "bd show <id>",
+			Check: "gt bead show <id>",
 		},
 		Entry{
 			Path:  "bead review",
@@ -100,7 +100,7 @@ func init() {
 			Path:  "bead tick",
 			Group: "dispatch",
 			Use:   "Use this to mark one acceptance box done once the work that satisfies it has been verified.",
-			Check: "bd show <id>",
+			Check: "gt bead show <id>",
 		},
 		Entry{
 			Path:  "bead update",

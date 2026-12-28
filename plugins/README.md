@@ -73,15 +73,15 @@ plugin is refused here too, so it is run by invoking its entry point (the
 ## Querying your own run receipts
 
 Plugin run receipts are **ephemeral wisps** (created by `gt plugin record-run`).
-`bd list` hides ephemeral beads by design, so a plain query for them silently
+`gt bead list` hides ephemeral beads by design, so a plain query for them silently
 returns `[]` even when receipts exist:
 
 ```bash
 # WRONG — returns [] because the wisps are hidden by default
-bd list --json --all -l type:plugin-run,plugin:<name>
+gt bead list --json --all -l type:plugin-run -l plugin:<name>
 
 # RIGHT — add --include-infra to surface the wisps
-bd list --json --all --include-infra -l type:plugin-run,plugin:<name>
+gt bead list --json --all --include-infra -l type:plugin-run -l plugin:<name>
 ```
 
 Prefer `gt plugin history <name> --json`, which already applies the correct

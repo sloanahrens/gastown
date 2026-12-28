@@ -411,3 +411,20 @@ func TestPolecatStopCheckUseNamesTheSituation(t *testing.T) {
 		}
 	}
 }
+
+// TestChecksReadThroughGtBead pins that no registered Check starts with
+// "bd show": bead reads go through gt bead show (gt-g3msoo).
+func TestChecksReadThroughGtBead(t *testing.T) {
+	t.Parallel()
+
+	if e, ok := Lookup("bead close"); !ok || e.Check != "gt bead show <id>" {
+		t.Fatalf("Lookup(bead close) = %+v, %v; want Check gt bead show <id>", e, ok)
+	}
+	for _, g := range Groups() {
+		for _, e := range ByGroup(g) {
+			if strings.HasPrefix(e.Check, "bd show") {
+				t.Errorf("task map entry %q Check = %q; bead reads go through gt bead show", e.Path, e.Check)
+			}
+		}
+	}
+}
