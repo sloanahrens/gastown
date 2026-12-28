@@ -1,8 +1,11 @@
 package presubmit
 
 import (
+	"errors"
 	"fmt"
+	"go/ast"
 	"go/build"
+	"io"
 	"reflect"
 	"slices"
 	"strings"
@@ -69,6 +72,33 @@ func TestChangedIntegrationTests(t *testing.T) {
 		}}, map[string]string{
 			"internal/beads/trackerclient/contract_integration_test.go": taggedSrc("func TestContract(t *testing.T) { t.Log(1) }"),
 		}, nil, nil, []string{"internal/beads/trackerclient/contract_integration_test.go: " + wantPgReason}, ""},
+		{"a modified tagged file with a changed constant gives every test of the file", planGit{fakeGit: fakeGit{
+			diff: "M\tpkg/a_test.go\n", mergeBase: "abc",
+			atBase: map[string]string{"pkg/a_test.go": taggedSrc("func TestA(t *testing.T) {}", "func TestB(t *testing.T) {}", `const patrol = "old"`)},
+		}}, map[string]string{"pkg/a_test.go": taggedSrc("func TestA(t *testing.T) {}", "func TestB(t *testing.T) {}", `const patrol = "new"`)}, nil,
+			[]RedBasePackage{{"pkg", []string{"pkg/a_test.go"}, []RedBaseTest{{"TestA", "pkg/a_test.go", 5}, {"TestB", "pkg/a_test.go", 7}}}}, nil, ""},
+		{"a modified tagged file with a changed helper gives every test of the file", planGit{fakeGit: fakeGit{
+			diff: "M\tpkg/a_test.go\n", mergeBase: "abc",
+			atBase: map[string]string{"pkg/a_test.go": taggedSrc("func TestA(t *testing.T) {}", "func helper() { _ = 1 }")},
+		}}, map[string]string{"pkg/a_test.go": taggedSrc("func TestA(t *testing.T) {}", "func helper() { _ = 2 }")}, nil,
+			[]RedBasePackage{{"pkg", []string{"pkg/a_test.go"}, []RedBaseTest{{"TestA", "pkg/a_test.go", 5}}}}, nil, ""},
+		{"a modified tagged file with a removed helper gives every test of the file", planGit{fakeGit: fakeGit{
+			diff: "M\tpkg/a_test.go\n", mergeBase: "abc",
+			atBase: map[string]string{"pkg/a_test.go": taggedSrc("func TestA(t *testing.T) {}", "func helper() {}")},
+		}}, map[string]string{"pkg/a_test.go": taggedSrc("func TestA(t *testing.T) {}")}, nil,
+			[]RedBasePackage{{"pkg", []string{"pkg/a_test.go"}, []RedBaseTest{{"TestA", "pkg/a_test.go", 5}}}}, nil, ""},
+		{"a comment-only change to a tagged file gives no package", planGit{fakeGit: fakeGit{
+			diff: "M\tpkg/a_test.go\n", mergeBase: "abc",
+			atBase: map[string]string{"pkg/a_test.go": taggedSrc("// old comment", "func TestA(t *testing.T) {}")},
+		}}, map[string]string{"pkg/a_test.go": taggedSrc("// new comment", "func TestA(t *testing.T) {}")}, nil, nil, nil, ""},
+		{"an imports-only change to a tagged file gives no package", planGit{fakeGit: fakeGit{
+			diff: "M\tpkg/a_test.go\n", mergeBase: "abc",
+			atBase: map[string]string{"pkg/a_test.go": integrationTag + "package x\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n"},
+		}}, map[string]string{"pkg/a_test.go": integrationTag + "package x\n\nimport (\n\t_ \"embed\"\n\t\"testing\"\n)\n\nfunc TestA(t *testing.T) {}\n"}, nil, nil, nil, ""},
+		{"a modified tagged file whose head does not parse is an error naming it", planGit{fakeGit: fakeGit{
+			diff: "M\tpkg/a_test.go\n", mergeBase: "abc",
+			atBase: map[string]string{"pkg/a_test.go": taggedSrc("func TestA(t *testing.T) {}")},
+		}}, map[string]string{"pkg/a_test.go": integrationTag + "package x\nfunc (\n"}, nil, nil, nil, "pkg/a_test.go"},
 		{"an added tagged file in a sweep-only directory is in notRun and gives no package", planGit{fakeGit: fakeGit{
 			diff: "A\tinternal/beads/trackerclient/contract_integration_test.go\n", mergeBase: "abc",
 		}}, map[string]string{
@@ -120,12 +150,12 @@ func TestChangedIntegrationTests(t *testing.T) {
 		}}, map[string]string{
 			"pkg/a_integration_test.go": testSrc("func TestA(t *testing.T) { t.Log(1) }"),
 		}, nil, nil, []string{"pkg/a_integration_test.go: " + wantUntaggedReason}, ""},
-		{"a tagged _integration_test.go with only a helper changed is listed with the no-test reason and gives no package", planGit{fakeGit: fakeGit{
+		{"a tagged _integration_test.go with a changed helper and no Test function is listed with the no-test reason", planGit{fakeGit: fakeGit{
 			diff:      "M\tpkg/a_integration_test.go\n",
 			mergeBase: "abc",
-			atBase:    map[string]string{"pkg/a_integration_test.go": taggedSrc("func TestA(t *testing.T) {}", "func helper() {}")},
+			atBase:    map[string]string{"pkg/a_integration_test.go": taggedSrc("func helper() {}")},
 		}}, map[string]string{
-			"pkg/a_integration_test.go": taggedSrc("func TestA(t *testing.T) {}", "func helper() { _ = 1 }"),
+			"pkg/a_integration_test.go": taggedSrc("func helper() { _ = 1 }"),
 		}, nil, nil, []string{"pkg/a_integration_test.go: " + wantNoTestReason}, ""},
 		{"a nested module's _integration_test.go without the integration build line is listed with the tag reason", planGit{
 			fakeGit: fakeGit{diff: "A\tplugins/u_integration_test.go\n"},
@@ -162,5 +192,15 @@ func TestChangedIntegrationTests(t *testing.T) {
 				t.Errorf("packages = %+v, want %+v; notRun = %v, want %v", got, tt.want, notRun, tt.wantNotRun)
 			}
 		})
+	}
+}
+
+// TestNonTestDeclChangedReportsAPrintFailure: a declaration the printer cannot print fails the check, naming the file, rather than reading as unchanged (gt-hrffgh).
+func TestNonTestDeclChangedReportsAPrintFailure(t *testing.T) {
+	t.Parallel()
+	src := []byte(taggedSrc("func helper() {}"))
+	_, err := nonTestDeclChanged("pkg/a_test.go", src, src, func(io.Writer, ast.Decl) error { return errors.New("printer failed") })
+	if err == nil || !strings.Contains(err.Error(), "pkg/a_test.go: printing declaration") {
+		t.Errorf("error = %v, want one naming pkg/a_test.go and the print failure", err)
 	}
 }
