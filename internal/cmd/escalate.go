@@ -51,7 +51,7 @@ RECURRING ALERTS:
   not mint a second bead: the existing open escalation records the repeat and
   bumps its occurrence count. This is what keeps a condition that persists for
   a night from leaving a dozen identical P0/P1 records behind, each topping
-  bd ready with no owner (gt-vwry).
+  a ready bead with no owner (gt-vwry).
 
   A producer whose condition clears should close the key rather than leave it
   for a human: gt escalate clear --fingerprint <key>. Producers that raise
@@ -131,7 +131,7 @@ This is the counterpart to the recurrence handling on the main command: a
 producer that raises a keyed alert (a jsonl export spike, a main-branch test
 failure, a state-collapse condition) is expected to re-check its condition on
 the next cycle and clear the same key when the condition is gone. Without it,
-an alert that fired once stays open forever and keeps topping bd ready (gt-vwry).
+an alert that fired once stays open forever and keeps topping gt bead ready (gt-vwry).
 
 A key that matches no open escalation is not an error — that is the ordinary
 case on a healthy cycle, so the command exits 0 and reports "nothing to clear".

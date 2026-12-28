@@ -74,8 +74,10 @@ func TestNoBeadAccessPrimeFileModePrintsFromTaskFile(t *testing.T) {
 		if !strings.Contains(out, task) {
 			t.Errorf("prime output does not carry the TASK.md text:\n%s", out)
 		}
-		if strings.Contains(out, "bd show") {
-			t.Errorf("prime output tells the seat to run bd show, which file mode cannot do:\n%s", out)
+		for _, forbidden := range []string{"bd show", "gt bead show"} {
+			if strings.Contains(out, forbidden) {
+				t.Errorf("prime output tells the seat to run %s, which file mode cannot do:\n%s", forbidden, out)
+			}
 		}
 	})
 

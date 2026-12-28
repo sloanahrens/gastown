@@ -24,14 +24,15 @@ func TestHookQueryErrorBannerNamesTheErrorAndForbidsDone(t *testing.T) {
 	}
 }
 
-// gt-0chpv: the banner is what a sandboxed polecat acts on. It must name the bd
-// probe and its retries, and say a shell connection to 3307 is not an outage,
+// gt-0chpv: the banner is what a sandboxed polecat acts on. It must name the gt
+// bead probe and its retries, and say a shell connection to 3307 is not an outage,
 // or the polecat polls the port from bash (denied by policy) and parks.
-func TestHookQueryErrorBannerNamesTheBdProbeAndTheBashDenial(t *testing.T) {
+func TestHookQueryErrorBannerNamesTheGtBeadProbeAndTheBashDenial(t *testing.T) {
 	t.Parallel()
 	banner := hookQueryErrorBanner(errors.New("lookup control-plane: i/o timeout"))
 	for _, want := range []string{
-		"bd list --limit 1",
+		cli.Name() + " bead list --limit 1",
+		"`" + cli.Name() + "` is the probe",
 		"up to 3 times",
 		"Port 3307 from bash, nc or curl is denied by the sandbox policy and is not evidence of an outage",
 		"A seat in a sandbox has no route to Dolt by design",
