@@ -171,9 +171,7 @@ func TestBeadListFilters(t *testing.T) {
 				if err == nil || err.Error() != row.err || len(rec.calls) != 0 {
 					t.Fatalf("err = %v, calls = %+v; want %q and no call", err, rec.calls, row.err)
 				}
-				return
-			}
-			if err != nil || len(rec.calls) != 1 || !reflect.DeepEqual(rec.calls[0], row.want) {
+			} else if err != nil || len(rec.calls) != 1 || !reflect.DeepEqual(rec.calls[0], row.want) {
 				t.Fatalf("err = %v, List calls = %+v, want one %+v", err, rec.calls, row.want)
 			}
 		})

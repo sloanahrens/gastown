@@ -50,12 +50,10 @@ func beadListRequestFrom(f *pflag.FlagSet) (beads.ListOptions, bool, int, error)
 	if limit > 0 {
 		opts.Limit = limit + 1
 	}
-	for _, sf := range []struct {
-		flag string
-		dst  *string
-	}{{"status", &opts.Status}, {"assignee", &opts.Assignee}, {"type", &opts.IssueType}, {"parent", &opts.Parent}} {
-		if *sf.dst, _ = f.GetString(sf.flag); f.Changed(sf.flag) && *sf.dst == "" {
-			return opts, asJSON, limit, fmt.Errorf("--%s is empty", sf.flag)
+	fields := map[string]*string{"status": &opts.Status, "assignee": &opts.Assignee, "type": &opts.IssueType, "parent": &opts.Parent}
+	for _, flag := range []string{"status", "assignee", "type", "parent"} {
+		if *fields[flag], _ = f.GetString(flag); f.Changed(flag) && *fields[flag] == "" {
+			return opts, asJSON, limit, fmt.Errorf("--%s is empty", flag)
 		}
 	}
 	all, _ := f.GetBool("all")
@@ -69,9 +67,7 @@ func beadListRequestFrom(f *pflag.FlagSet) (beads.ListOptions, bool, int, error)
 	if f.Changed("label") && (len(labels) == 0 || slices.Contains(labels, "")) {
 		return opts, asJSON, limit, fmt.Errorf("--label is empty")
 	}
-	if len(labels) > 0 {
-		opts.Labels = labels
-	}
+	opts.Labels = labels
 	opts.IncludeInfra, _ = f.GetBool("include-infra")
 	return opts, asJSON, limit, nil
 }
