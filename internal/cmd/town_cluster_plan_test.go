@@ -2229,12 +2229,16 @@ func TestClusterShapePlanFakesRenderOnce(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		planRunnerLive(t, "configmap/forgejo-runner-config", planRunnerNamespace)
 		planRenderedLive(t)
+		planStaticLive(t)
 	}
 	if n := planRunnerRuns.Load(); n != 1 {
 		t.Errorf("planRunnerLive rendered the runners %d times, want once", n)
 	}
 	if n := planRenderedRuns.Load(); n != 1 {
 		t.Errorf("planRenderedLive rendered the fixture %d times, want once", n)
+	}
+	if n := planStaticRuns.Load(); n != 1 {
+		t.Errorf("planStaticLive decoded the static set %d times, want once", n)
 	}
 	files, filesErr := planRunnerAndForgejoFiles()
 	answers, err := planRunnerAnswers()
@@ -2266,7 +2270,7 @@ func TestClusterShapePlanRunnerLiveFailsItsCallerOnAnError(t *testing.T) {
 	}
 }
 
-// TestClusterShapePlanRenderedLiveCopiesItsMap: a caller that changes its map does not change the next caller's.
+// TestClusterShapePlanRenderedLiveCopiesItsMap: a caller that changes its map does not change the next caller's, and the static cache builds once with equal maps per caller.
 func TestClusterShapePlanRenderedLiveCopiesItsMap(t *testing.T) {
 	t.Parallel()
 	first := planRenderedLive(t)
@@ -2276,12 +2280,25 @@ func TestClusterShapePlanRenderedLiveCopiesItsMap(t *testing.T) {
 	if got := planRenderedLive(t)[key]; got != want {
 		t.Errorf("the next call answered %s as %q, want %q: a caller changed the cached map", key, got, want)
 	}
+	staticFirst, staticSecond := planStaticLive(t), planStaticLive(t)
+	if !maps.Equal(staticFirst, staticSecond) {
+		t.Errorf("two calls to planStaticLive answered %d and %d entries with different values, want equal maps", len(staticFirst), len(staticSecond))
+	}
+	staticKey := slices.Sorted(maps.Keys(staticFirst))[0] // the static set adds documents
+	staticWant := staticFirst[staticKey]
+	staticFirst[staticKey] = "changed"
+	if got := planStaticLive(t)[staticKey]; got != staticWant {
+		t.Errorf("the next planStaticLive call answered %s as %q, want %q: a caller changed the cached map", staticKey, got, staticWant)
+	}
+	if n := planStaticRuns.Load(); n != 1 {
+		t.Errorf("planStaticLive decoded the static set %d times, want once", n)
+	}
 }
 
 // TestClusterShapePlanRenderedCacheKeepsAFailure: a failed render is not run again, and a later caller is told it failed.
 func TestClusterShapePlanRenderedCacheKeepsAFailure(t *testing.T) {
 	t.Parallel()
-	var cache planRenderedCache
+	var cache planRenderedCache[map[string]string]
 	runs := 0
 	render := func() map[string]string {
 		runs++
@@ -2293,10 +2310,10 @@ func TestClusterShapePlanRenderedCacheKeepsAFailure(t *testing.T) {
 				t.Errorf("the first call recovered %v, want the planted failure", got)
 			}
 		}()
-		cache.get(&planFatalRecorder{}, render)
+		cache.get(&planFatalRecorder{}, render, maps.Clone)
 	}()
 	rec := &planFatalRecorder{}
-	if live := cache.get(rec, render); live != nil || runs != 1 || !strings.Contains(rec.msg, "failed in an earlier call") {
+	if live := cache.get(rec, render, maps.Clone); live != nil || runs != 1 || !strings.Contains(rec.msg, "failed in an earlier call") {
 		t.Errorf("the next call: live %v, %d renders, refusal %q; want no map, one render and the cached failure", live, runs, rec.msg)
 	}
 }
@@ -2719,10 +2736,14 @@ func planOutOfNamespaceSecretOrSA(key string) bool {
 // The Secret is answered too, as its document alone.
 func planStaticLive(t *testing.T) map[string]string {
 	t.Helper()
-	static, err := k8s.Static()
-	if err != nil {
-		t.Fatalf("reading the embedded static set: %v", err)
-	}
+	return planStatic.get(t, func() map[string]string { return planBuildStaticLive(t) }, maps.Clone)
+}
+
+// planBuildStaticLive builds planStaticLive's map once, adding the decoded static set to the rendered answers.
+func planBuildStaticLive(t *testing.T) map[string]string {
+	t.Helper()
+	planStaticRuns.Add(1)
+	static := driftStaticSet(t)
 	live := planRenderedLive(t)
 	for _, object := range static {
 		var doc map[string]any
@@ -2738,38 +2759,42 @@ func planStaticLive(t *testing.T) map[string]string {
 	return live
 }
 
-// planRunnerRuns and planRenderedRuns count the renders behind the fake's two caches.
-var planRunnerRuns, planRenderedRuns atomic.Int32
+// planRunnerRuns, planRenderedRuns and planStaticRuns count the builds behind the fake's three caches.
+var planRunnerRuns, planRenderedRuns, planStaticRuns atomic.Int32
 
-// planRenderedCache runs a render at most once and keeps a failed one, so a later caller is told and nothing renders again.
-type planRenderedCache struct {
+// planRenderedCache runs a build at most once and keeps a failed one, so a later caller is told and nothing builds again.
+type planRenderedCache[T any] struct {
 	once     sync.Once
-	live     map[string]string
+	value    T
 	rendered bool
 }
 
-// get returns a clone of the render's map. A render that did not return refuses every later caller.
-func (c *planRenderedCache) get(t planFailer, render func() map[string]string) map[string]string {
+// get returns a clone of the built value. A build that did not return refuses every later caller.
+func (c *planRenderedCache[T]) get(t planFailer, build func() T, clone func(T) T) T {
 	t.Helper()
 	c.once.Do(func() {
-		c.live = render()
+		c.value = build()
 		c.rendered = true
 	})
+	var zero T
 	if !c.rendered {
-		t.Fatalf("the fixture render failed in an earlier call and is cached, not run again: see the first failure in this log")
-		return nil
+		t.Fatalf("the fixture build failed in an earlier call and is cached, not run again: see the first failure in this log")
+		return zero
 	}
-	return maps.Clone(c.live)
+	return clone(c.value)
 }
 
-var planRendered planRenderedCache
+var planRendered planRenderedCache[map[string]string]
+
+// planStatic holds planStaticLive's map, built once and cloned to each caller.
+var planStatic planRenderedCache[map[string]string]
 
 // planRenderedLive is the answer the fake cluster gives each document of a phase P
 // kind the render writes itself, keyed as planStaticKey keys it: the fixture's
 // rendered document, so the compare finds nothing.
 func planRenderedLive(t *testing.T) map[string]string {
 	t.Helper()
-	return planRendered.get(t, func() map[string]string { return planRenderRenderedLive(t) })
+	return planRendered.get(t, func() map[string]string { return planRenderRenderedLive(t) }, maps.Clone)
 }
 
 // planRenderRenderedLive renders the fixture and keys each phase P document it wrote, as JSON, the way planStaticKey does.

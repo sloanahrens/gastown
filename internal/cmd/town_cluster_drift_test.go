@@ -1872,14 +1872,42 @@ func driftPolicyReads(t *testing.T) []string {
 	return reads
 }
 
-// driftStaticSet is the embedded static set the compare reads.
+// driftStatic holds the embedded static set, read once and cloned to each caller.
+var driftStatic planRenderedCache[[]k8s.StaticObject]
+
+// driftStaticSet is the embedded static set the compare reads, cloned per caller so no test sees another's change.
 func driftStaticSet(t *testing.T) []k8s.StaticObject {
 	t.Helper()
-	objects, err := k8s.Static()
-	if err != nil {
-		t.Fatalf("reading the embedded static set: %v", err)
+	return driftStatic.get(t, func() []k8s.StaticObject {
+		objects, err := k8s.Static()
+		if err != nil {
+			t.Fatalf("reading the embedded static set: %v", err)
+		}
+		return objects
+	}, cloneStaticObjects)
+}
+
+// cloneStaticObjects copies the slice and each object's document, so a caller cannot change the cached set.
+func cloneStaticObjects(objects []k8s.StaticObject) []k8s.StaticObject {
+	out := slices.Clone(objects)
+	for i := range out {
+		out[i].Doc = slices.Clone(out[i].Doc)
 	}
-	return objects
+	return out
+}
+
+// TestTownClusterDriftStaticSetCopiesItsSlice: a caller that changes its objects does not change the cached set.
+func TestTownClusterDriftStaticSetCopiesItsSlice(t *testing.T) {
+	t.Parallel()
+	first := driftStaticSet(t)
+	want := first[0].Doc[0]
+	if want == 'z' {
+		t.Fatal("the static set's first document starts with 'z', so this test cannot see a change")
+	}
+	first[0].Doc[0] = 'z'
+	if got := driftStaticSet(t)[0].Doc[0]; got != want {
+		t.Errorf("the next call read the first caller's document change %q, want %q", got, want)
+	}
 }
 
 // driftStaticReads is every static object the compare reads after the
