@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"io"
 	"reflect"
+	"strconv"
 	"testing"
 
+	"github.com/spf13/pflag"
 	"github.com/steveyegge/gastown/internal/beads"
 )
 
@@ -50,7 +52,7 @@ func TestBeadList(t *testing.T) {
 				v.out = failingHookWriter{}
 			}
 			v.client = store
-			err := v.list(false, 0, new(bytes.Buffer))
+			err := v.list(beadListTestFlags(t), new(bytes.Buffer))
 			if row.wantErr == "" && err != nil || row.wantErr != "" && (err == nil || err.Error() != row.wantErr) {
 				t.Fatalf("err = %v, want %q", err, row.wantErr)
 			}
@@ -98,7 +100,7 @@ func TestBeadListJSONAndLimit(t *testing.T) {
 			if row.noticeFail {
 				errOut = failingHookWriter{}
 			}
-			err := v.list(true, row.limit, errOut)
+			err := v.list(beadListTestFlags(t, "--json", "--limit", strconv.Itoa(row.limit)), errOut)
 			if row.wantErr == "" && err != nil || row.wantErr != "" && (err == nil || err.Error() != row.wantErr) {
 				t.Fatalf("err = %v, want %q", err, row.wantErr)
 			}
@@ -121,6 +123,58 @@ func TestBeadListJSONAndLimit(t *testing.T) {
 			}
 			if got == nil || !reflect.DeepEqual(ids, row.wantIDs) {
 				t.Errorf("stdout = %q, want ids %v and never null", out.String(), row.wantIDs)
+			}
+		})
+	}
+}
+
+func beadListTestFlags(t *testing.T, args ...string) *pflag.FlagSet {
+	f := pflag.NewFlagSet("list", pflag.ContinueOnError)
+	beadListFlags(f)
+	if err := f.Parse(args); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func TestBeadListFilters(t *testing.T) {
+	t.Parallel()
+	rows := []struct {
+		name string
+		args []string
+		want beads.ListOptions
+		err  string
+	}{
+		{"status", []string{"--status", "open,closed"}, beads.ListOptions{Status: "open,closed"}, ""},
+		{"all", []string{"--all"}, beads.ListOptions{Status: "all"}, ""},
+		{"label twice", []string{"--label", "a", "-l", "b"}, beads.ListOptions{Labels: []string{"a", "b"}}, ""},
+		{"assignee", []string{"--assignee", "gastown/crew/x"}, beads.ListOptions{Assignee: "gastown/crew/x"}, ""},
+		{"type", []string{"--type", "task"}, beads.ListOptions{IssueType: "task"}, ""},
+		{"parent", []string{"--parent", "gt-p"}, beads.ListOptions{Parent: "gt-p"}, ""},
+		{"include infra", []string{"--include-infra"}, beads.ListOptions{IncludeInfra: true}, ""},
+		{"filters with limit", []string{"--status", "open", "--limit", "5"}, beads.ListOptions{Status: "open", Limit: 6}, ""},
+		{"empty status", []string{"--status="}, beads.ListOptions{}, "--status is empty"},
+		{"empty label", []string{"--label="}, beads.ListOptions{}, "--label is empty"},
+		{"empty assignee", []string{"--assignee="}, beads.ListOptions{}, "--assignee is empty"},
+		{"empty type", []string{"--type="}, beads.ListOptions{}, "--type is empty"},
+		{"empty parent", []string{"--parent="}, beads.ListOptions{}, "--parent is empty"},
+		{"all with status", []string{"--all", "--status", "open"}, beads.ListOptions{}, "--all cannot be combined with --status"},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			v, fake, _ := testBeadVerbs("me")
+			rec := &listRecorder{Client: fake}
+			v.client = rec
+			err := v.list(beadListTestFlags(t, row.args...), new(bytes.Buffer))
+			if row.err != "" {
+				if err == nil || err.Error() != row.err || len(rec.calls) != 0 {
+					t.Fatalf("err = %v, calls = %+v; want %q and no call", err, rec.calls, row.err)
+				}
+				return
+			}
+			if err != nil || len(rec.calls) != 1 || !reflect.DeepEqual(rec.calls[0], row.want) {
+				t.Fatalf("err = %v, List calls = %+v, want one %+v", err, rec.calls, row.want)
 			}
 		})
 	}
