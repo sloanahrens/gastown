@@ -180,6 +180,44 @@ func TestSchemaLevelEndsWithTheCallersBudget(t *testing.T) {
 	}
 }
 
+type killedCPUError struct{ user, sys time.Duration }
+
+func (e killedCPUError) Error() string             { return "signal: killed" }
+func (e killedCPUError) UserTime() time.Duration   { return e.user }
+func (e killedCPUError) SystemTime() time.Duration { return e.sys }
+
+// TestSubprocessFailureNamesTheCPUTime pins gt-fjx7fm: a bd call killed at its
+// deadline names the killed process's CPU time; no reading or exit keeps today's error.
+func TestSubprocessFailureNamesTheCPUTime(t *testing.T) {
+	t.Parallel()
+	expired, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		err  error
+		want string
+	}{
+		{"cpu times rounded to 10 ms", expired, killedCPUError{user: 700 * time.Millisecond, sys: 534 * time.Millisecond},
+			"timed out after 1m0s (bd used 1.23s of CPU): context deadline exceeded"},
+		{"nil process state", expired, &exec.ExitError{}, "timed out after 1m0s: context deadline exceeded"},
+		{"no cpu reading", expired, errors.New("signal: killed"), "timed out after 1m0s: context deadline exceeded"},
+		{"no deadline", context.Background(), killedCPUError{user: time.Second}, "signal: killed"},
+		{"exited with status", expired, exitError{2}, "exit status 2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := SubprocessFailureError(tc.ctx, time.Minute, tc.err)
+			if got := err.Error(); got != tc.want {
+				t.Errorf("SubprocessFailureError() = %q, want %q", got, tc.want)
+			}
+			if strings.HasPrefix(tc.want, "timed out after ") && !errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("SubprocessFailureError() = %v, must wrap context.DeadlineExceeded", err)
+			}
+		})
+	}
+}
+
 // firedBudget is a caller's budget that the test ends on demand: its deadline is
 // fixed, and once fired its Done closes and its Err is context.DeadlineExceeded,
 // as an expired deadline leaves it. A cancel func would leave Err at
