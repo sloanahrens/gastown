@@ -1900,12 +1900,33 @@ func (b *Beads) subprocessTimeout(args []string) time.Duration {
 // say) reaches the classifier instead of being restamped as a deadline kill
 // because the deadline had passed by the time the answer was read (gt-p0ha3).
 // Only a call the deadline ended — killed by it, or never started — carries
-// the timeout, which is the "signal: killed" gt-824d is about.
+// the timeout, which is the "signal: killed" gt-824d is about. When the killed
+// process left its CPU times, the timeout names them to tell busy from waiting (gt-fjx7fm).
 func SubprocessFailureError(ctx context.Context, timeout time.Duration, err error) error {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) && exitCodeOf(err) < 0 {
+		if cpu, ok := killedCPU(err); ok {
+			return fmt.Errorf("timed out after %s (bd used %s of CPU): %w", timeout, cpu.Round(10*time.Millisecond), context.DeadlineExceeded)
+		}
 		return fmt.Errorf("timed out after %s: %w", timeout, context.DeadlineExceeded)
 	}
 	return err
+}
+
+// killedCPU adds the UserTime and SystemTime an error exposes (*exec.ExitError through its ProcessState).
+// A nil ProcessState answers false first: UserTime and SystemTime would panic on it.
+func killedCPU(err error) (time.Duration, bool) {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ProcessState == nil {
+		return 0, false
+	}
+	var cpu interface {
+		UserTime() time.Duration
+		SystemTime() time.Duration
+	}
+	if !errors.As(err, &cpu) {
+		return 0, false
+	}
+	return cpu.UserTime() + cpu.SystemTime(), true
 }
 
 // newBDCmd builds a bd subprocess with the wiring every run path shares: bd on
