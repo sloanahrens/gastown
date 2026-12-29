@@ -274,6 +274,9 @@ func trainingSamplesWith(ctx context.Context, env Env, town string, rows []Row, 
 	for dir, ids := range byDir {
 		found, err := showBeads(ctx, env, dir, ids)
 		if err != nil {
+			if errors.Is(err, context.DeadlineExceeded) {
+				err = weeklyStoreTimeoutError{err: err}
+			}
 			return nil, counts, fmt.Errorf("read beads in %s: %w", dir, err)
 		}
 		for id, issue := range found {

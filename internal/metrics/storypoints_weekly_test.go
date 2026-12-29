@@ -3,6 +3,7 @@ package metrics
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -212,6 +213,57 @@ func TestStoryPointsWeeklySpendsTheWeekOnAFailureNoHourCanMeetDifferently(t *tes
 		t.Errorf("stamp = %q, want the run recorded as the week's last, %q", weeklyLastRun(t, fix.town), want)
 	}
 	requireNoWeeklyWeights(t, fix.town)
+}
+
+// TestStoryPointsWeeklyBeadReadFailure: a bead-store read that fails with a
+// wrapped context.DeadlineExceeded is returned so the hour exits non-zero, says
+// the next hour tries again, and leaves the last-run stamp as it was, so the
+// next hour retries the week. A bead-store read that fails for another reason
+// still spends the week.
+func TestStoryPointsWeeklyBeadReadFailure(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		readErr error
+		spent   bool
+	}{
+		{"a wrapped deadline leaves the week open", fmt.Errorf("bd show: %w", context.DeadlineExceeded), false},
+		{"another read failure spends the week", errors.New("bd show: store unavailable"), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fix := newTrainTestFixture(t, trainTestBeads(90, 1, true))
+			last := weeklyNow.AddDate(0, 0, -8)
+			writeWeeklyLastRun(t, fix.town, last)
+			var out strings.Builder
+			c := weeklyCommands(t, fix, &out, weeklyNow, weeklyBase(t), trainTestEmbedder{})
+			c.Env.Beads = func(context.Context, string) BeadStore {
+				return trainTestStore{err: tc.readErr}
+			}
+
+			err := c.RunStoryPointsWeekly(context.Background())
+
+			if err == nil || !strings.Contains(err.Error(), tc.readErr.Error()) {
+				t.Fatalf("RunStoryPointsWeekly err = %v, want the failed bead read returned", err)
+			}
+			got := out.String()
+			if !strings.HasPrefix(got, "story points weekly: failed: ") || !strings.Contains(got, tc.readErr.Error()) {
+				t.Errorf("out = %q, want the failure and its cause", got)
+			}
+			wantStamp := last.Format(time.RFC3339)
+			if tc.spent {
+				if !strings.Contains(got, "the week is spent") {
+					t.Errorf("out = %q, want it to say the week is spent", got)
+				}
+				wantStamp = weeklyNow.Format(time.RFC3339)
+			} else if !strings.Contains(got, "the next hour tries again") {
+				t.Errorf("out = %q, want it to say the next hour tries again", got)
+			}
+			if stamp := weeklyLastRun(t, fix.town); stamp != wantStamp {
+				t.Errorf("stamp = %q, want %q", stamp, wantStamp)
+			}
+		})
+	}
 }
 
 // previousExtractDir is the fixture's metrics root joined to the day before its
