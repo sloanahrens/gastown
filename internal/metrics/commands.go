@@ -392,6 +392,14 @@ type weeklyEmbedderError struct{ err error }
 func (e weeklyEmbedderError) Error() string { return e.err.Error() }
 func (e weeklyEmbedderError) Unwrap() error { return e.err }
 
+// weeklyStoreTimeoutError is a bead-store read that ran out of time. The weekly
+// run tells it from any other bead-store failure because a read that timed out
+// may answer the next hour.
+type weeklyStoreTimeoutError struct{ err error }
+
+func (e weeklyStoreTimeoutError) Error() string { return e.err.Error() }
+func (e weeklyStoreTimeoutError) Unwrap() error { return e.err }
+
 // weeklyEmbedder marks every failure its inner embedder returns as the embedder's.
 type weeklyEmbedder struct{ inner storypoints.Embedder }
 
@@ -404,13 +412,15 @@ func (e weeklyEmbedder) Embed(ctx context.Context, text string) ([]float32, erro
 }
 
 // weeklyRetryable says whether the next hour can meet err differently: the day's
-// landings table the extract has not written yet, or an embedder that did not
-// answer. Any other failure fails the same way on the same files, so it spends
-// the week instead of wiring the town every hour of it.
+// landings table the extract has not written yet, an embedder that did not
+// answer, or a bead-store read that timed out. Any other failure fails the same
+// way on the same files, so it spends the week instead of wiring the town every
+// hour of it.
 func weeklyRetryable(err error) bool {
 	var noExtract errNoExtract
 	var embedder weeklyEmbedderError
-	return errors.As(err, &noExtract) || errors.As(err, &embedder)
+	var storeTimeout weeklyStoreTimeoutError
+	return errors.As(err, &noExtract) || errors.As(err, &embedder) || errors.As(err, &storeTimeout)
 }
 
 // extractRanYesterday says whether the extract ran on the day before the run's
@@ -481,17 +491,19 @@ const storyPointsWeeklyFailedName = "weekly.failed"
 // the week is spent however it was decided, and clears the weekly.failed an
 // earlier spent week left beside the stamp. A step that failed is written on the
 // line and returned as the run's error so the hour exits non-zero, except for the
-// two failures that leave the week unspent for the next hour: an extract that has
+// three failures that leave the week unspent for the next hour: an extract that has
 // not run for the day yet is an expected wait — its line is written and the run
 // succeeds — but only while the previous day's extract is under the metrics root,
 // so an extract that has not run for a whole day is still returned as the error;
-// an unreachable embedder is returned as the error. Any other failure
+// an unreachable embedder is returned as the error; a bead-store read that timed
+// out is returned as the error. Any other failure
 // spends the week, with its error on the line: the same files and the same code
 // fail the same way, and a retry every hour of the week wires the town each time
 // for nothing. A due run ends itself at Commands.Budget (zero is StoryPointsWeeklyBudget), and its
 // line names the step: an end while wiring the town, retraining or checking the last adoption is a
 // wait that records no stamp and returns nil, so the week stays open. That end is read from the
-// budget context's expiry: an inner error carrying context.DeadlineExceeded is the step's failure.
+// budget context's expiry: an inner error carrying context.DeadlineExceeded is the step's failure,
+// and when that failure is a bead-store read it leaves the week unspent for the next hour.
 // The adoption decision that follows the retrain embeds only texts the retrain
 // cached and writes files without a context, so the budget cannot end inside the
 // write: a failure there is the decision's own.
@@ -735,7 +747,7 @@ func (c Commands) progressLine(format string, args ...any) error {
 }
 
 // weeklyFailure is the weekly run's line and error for a retrain or adoption that
-// failed. Both failures the next hour can meet differently (weeklyRetryable)
+// failed. The failures the next hour can meet differently (weeklyRetryable)
 // leave the week unspent. A day's extract that has not run yet is the expected
 // wait for it only while the previous day's extract is under the metrics root
 // (extractRanYesterday): the line says the next hour tries again and the failure
@@ -743,8 +755,9 @@ func (c Commands) progressLine(format string, args ...any) error {
 // the day's extract. Once the previous day's table is missing as well, the
 // extract has not run for a day, which is the fault this wait would otherwise
 // hide: the failure is returned and the line says the wait is over. An embedder
-// that did not answer and a previous day's extract that could not be checked are
-// returned too, so the hour exits non-zero rather than reporting a run that
+// that did not answer, a bead-store read that timed out, and a previous day's
+// extract that could not be checked are returned too, so the hour exits
+// non-zero rather than reporting a run that
 // retrained nothing as a success. Any other failure spends the week: it is
 // recorded as the week's last run, returned to the hour, and the line names the
 // failure and says the week is spent. The failure is written beside the stamp,
