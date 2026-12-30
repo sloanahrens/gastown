@@ -341,7 +341,7 @@ func TestDashWhyNamesTheFirstLineWithNoPath(t *testing.T) {
 		"nil error":            {nil, ""},
 		"first line only":      {errors.New("bd list failed\n  stack line"), "bd list failed"},
 		"path cut to its file": {errors.New("open /sandbox/gt/town/.beads/routes.jsonl: no such file"), "open routes.jsonl: no such file"},
-		"held to the limit":    {errors.New(strings.Repeat("é", dashWhyMax+50)), strings.Repeat("é", dashWhyMax)},
+		"held to the limit":    {errors.New(strings.Repeat("é", dashWhyMax+50)), strings.Repeat("é", 60) + " … " + strings.Repeat("é", dashWhyMax-63)},
 		"no first line text":   {errors.New("\n  stack line"), dashWhyNoText},
 		"empty error":          {errors.New(""), dashWhyNoText},
 	} {
@@ -363,7 +363,16 @@ func TestWhyTextIsSafe(t *testing.T) {
 		"token is masked":       {"login rejected token=hunter2", "login rejected token=[REDACTED:assignment]"},
 		"url credentials go":    {"clone https://bob:s3cret@git.example.com/repo.git failed", "clone https://[REDACTED:url-userinfo]@git.example.com/repo.git failed"},
 		"path is its file":      {"open /sandbox/gt/town/routes.jsonl: no such file", "open routes.jsonl: no such file"},
-		"held to the limit":     {strings.Repeat("é", dashWhyMax+50), strings.Repeat("é", dashWhyMax)},
+		"held to the limit":     {strings.Repeat("é", dashWhyMax+50), strings.Repeat("é", 60) + " … " + strings.Repeat("é", dashWhyMax-63)},
+		"cause at the end is kept": {
+			strings.Repeat("é", 60) + strings.Repeat("x", 50) + strings.Repeat("中", 131) + " cause",
+			strings.Repeat("é", 60) + " … " + strings.Repeat("中", 131) + " cause",
+		},
+		"exactly the limit is unchanged": {strings.Repeat("é", dashWhyMax-5) + "cause", strings.Repeat("é", dashWhyMax-5) + "cause"},
+		"secret near the end is masked": {
+			strings.Repeat("x", 60) + strings.Repeat("y", 137) + " token=hunter2",
+			strings.Repeat("x", 60) + " … " + strings.Repeat("y", 109) + " token=[REDACTED:assignment]",
+		},
 	} {
 		if got := dashWhyText(c.in); got != c.want {
 			t.Errorf("%s: dashWhyText(%q) = %q, want %q", name, c.in, got, c.want)
