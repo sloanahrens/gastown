@@ -146,28 +146,10 @@ what reports the mismatch.
 Verify in the web UI under Repository → Settings → Branches, and under Site
 administration → User accounts.
 
-## Per-rig facts
-
-Each rig's cutover needs its GitHub repo, its gate command and the facts that
-change the procedure:
-
-| Rig | GitHub repo | Gate command | Facts that matter |
-|-----|-------------|--------------|-------------------|
-| mango | `mango` | `make gate` | cut over; no deploy possible |
-| beads | `beads`, a public fork of `gastownhall/beads` | `make gate` | cut over and parked on demand; Actions disabled; 18 upstream workflows |
-| om | `organic-mechanic` | `make gate` | Go 1.27; a self-hosted GitHub runner as a launchd service — stop it, keep it installed; 5 branches |
-| hm | `history-man` | `make lint test` (no `gate` target) | Go 1.27; shellcheck in lint; its landing gate starts containers, so the probe must confirm Docker access works for the unprivileged `ci` user or that those tests skip; a self-hosted GitHub runner; 3 branches |
-| gastown | `gastown` (public) | `make lint-tools`, then `make gate` | the gate workflow is already on `main`; about 170 branches to import; its `ci.yml` runs on a GitHub-hosted runner — disable it; it lands through Forgejo like the other rigs; its break-glass is the resync procedure below, which has not been rehearsed on gastown, and there is no rollback to a local gate |
-
-Every rig's precondition is the same: its gate workflow is on GitHub `main`
-(landed through the old path first, so Forgejo never falls back to
-`.github/workflows`), the probe is green, every GitHub ref is imported, the
-operator has approved the cutover's deploy key (the promote key by default, the
-mirror's with `--mirror`), and the operator has decided what to do with GitHub
-Actions. The runner image in `~/forgejo/runner-image` is
-part of it: Go 1.27.1, Node 22, jq, shellcheck, lsof, procps, dolt, the Docker
-CLI, an unprivileged `ci` user, job containers started with `--init`, and Go
-and npm cache volumes.
+The runner image in `~/forgejo/runner-image` provides the gate's tools: Go
+1.27.1, Node 22, jq, shellcheck, lsof, procps, dolt, the Docker CLI, an
+unprivileged `ci` user, job containers started with `--init`, and Go and npm
+cache volumes.
 
 ## When a landing fails
 
