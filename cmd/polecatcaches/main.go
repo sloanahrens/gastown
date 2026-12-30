@@ -77,7 +77,7 @@ func runWith(args []string, out, errw io.Writer, d deps) int {
 	fs.SetOutput(errw)
 	pinsPath := fs.String("pins", "deploy/polecat/seed-pins", "the file naming each pinned rig's commit")
 	town := fs.String("town", "", "the town root whose rigs hold the Forgejo remotes the Job clones")
-	image := fs.String("image", "", "the polecat image tag the Job's containers run")
+	image := fs.String("image", "", "the polecat image reference the Job's containers run; give it by digest (repo@sha256:...) because a tag such as dev moves")
 	claim := fs.String("claim", "gt-cache", "the PersistentVolumeClaim the Job fills")
 	sandbox := fs.String("sandbox", "", "the sandbox profile that owns the claim: its node_selector and tolerations place the Job's pod; empty leaves the pod to the cluster, right only for a plain cluster")
 	namespace := fs.String("namespace", "", "the Job's namespace; empty uses the kubectl context's namespace")
