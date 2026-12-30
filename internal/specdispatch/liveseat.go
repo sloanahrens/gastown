@@ -8,7 +8,7 @@ import (
 )
 
 // LiveSeatHold reports why beadID is not the dispatcher's to sling this tick,
-// and false when no live sandbox record's branch names it (gt-712i5k): a
+// and false when no live sandbox record's branch names it: a
 // record outlives a seat that deferred its bead, so a second sling would put
 // two seats on one bead. The id is matched as one whole token of the Branch,
 // so gt-c8rbn5 names neither gt-c8rbn5x, gt-c8rbn55 nor its child

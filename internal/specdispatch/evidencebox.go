@@ -7,7 +7,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 )
 
-// evidenceBoxReason is the fix a refused box gets (gt-7qtrif).
+// evidenceBoxReason is the fix a refused box gets.
 const evidenceBoxReason = "item %q asks for pasted or recorded evidence of a run, which a seat that runs nothing cannot show; delete the evidence clause and keep the behavior and its test command"
 
 // evidenceBoxRecord is a record location and evidenceBoxRun a run object; the
@@ -18,8 +18,7 @@ const (
 )
 
 // evidenceBoxRecords is the verb carrying a record location to a run object in
-// the forward form; evidenceBoxHolds is the passive tie in the reverse form
-// (gt-1ktsu0).
+// the forward form; evidenceBoxHolds is the passive tie in the reverse form.
 const (
 	evidenceBoxRecords = `\b(?:shows|holds|states|gives|quotes|records|carries|names|lists|includes)\b`
 	evidenceBoxHolds   = `\b(?:is|are)\s+(?:(?:pasted|quoted|recorded|shown)\s+)?in\s+(?:the\s+)?`
@@ -28,7 +27,7 @@ const (
 // evidenceBoxAsksRun matches a request to paste, a red or failing line, or a
 // record location that says it records a run: the location, a recording verb
 // and the object forward, or the object, is/are [shown] in the location
-// reverse (gt-1ktsu0). A location merely near a run word no longer matches.
+// reverse. A location merely near a run word no longer matches.
 var evidenceBoxAsksRun = regexp.MustCompile(`(?i)` +
 	`\bpast(?:e|es|ed|ing)\b|\b(?:red|failing)[ -]lines?\b|` +
 	evidenceBoxRecord + `\s+` + evidenceBoxRecords + `(?:\s+\S+){0,4}\s+` + evidenceBoxRun + `|` +

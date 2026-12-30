@@ -28,7 +28,7 @@ const changeBudgetPrefix = "change:"
 var changeBudgetRe = regexp.MustCompile(`(?i)^change:\s+at\s+most\s+(?:(1)\s+added\s+line|([1-9][0-9]*)\s+added\s+lines)(?:\s+in\s+(?:(1)\s+file|([1-9][0-9]*)\s+files))?\.?$`)
 
 // declaredLineLimitRe matches every wording in which a bead declares its
-// added-line limit to the done gate (gt-obyuam, gt-uq5b9u). It is the one
+// added-line limit to the done gate. It is the one
 // grammar for that limit: specdispatch.DeclaredLineLimits reads it, and the
 // done gate reads the same text through done.DeclaredLineLimits, which
 // gt-yzhigm made a call into this copy.

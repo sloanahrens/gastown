@@ -14,7 +14,7 @@ import (
 //
 // Assignee lets the hold line say whose seat to patrol or which stray bead to
 // close; a bead no assignee names was never slung and is not held at all, so
-// HeldOverlap skips it whatever the caller passed (gt-z80p9, gt-xrog0).
+// HeldOverlap skips it whatever the caller passed.
 type HeldBead struct {
 	ID       string
 	Assignee string
@@ -22,13 +22,13 @@ type HeldBead struct {
 	// Tests are the test identifiers its text cites. A bead already in flight
 	// on a test a candidate names is that candidate's defect however the two
 	// spell the files they touch, and the sling-time guard refuses on the same
-	// signal (gt-mqa3r).
+	// signal.
 	Tests []string
 }
 
 // WorksSeat reports whether a bead with this assignee and these labels is work
 // on a seat the overlap hold protects: a polecat seat's bead that is not a
-// handoff note (gt-asvow). Before changing what holds, read step 5 of
+// handoff note. Before changing what holds, read step 5 of
 // docs/guides/spec-dispatcher.md: it states the rule and why a crew session's
 // bead and a handoff log are not work on a candidate's files.
 func WorksSeat(assignee string, labels []string) bool {
@@ -61,7 +61,7 @@ func namesPolecatSeat(assignee string) bool {
 }
 
 // IsHandoffLabel exports isHandoffLabel to the sling guard, so both read one
-// rule (gt-587vw6).
+// rule.
 func IsHandoffLabel(label string) bool {
 	return isHandoffLabel(label)
 }
@@ -70,7 +70,7 @@ func IsHandoffLabel(label string) bool {
 // town spells it both ways: a crew session's bead wears "handoff", and the
 // runtime families carry "gt:handoff" (capacity.LabelHandoff in
 // internal/scheduler/capacity), so a rule that read one spelling would miss
-// half the logs (gt-asvow).
+// half the logs.
 func isHandoffLabel(label string) bool {
 	switch strings.ToLower(strings.TrimSpace(label)) {
 	case "handoff", "gt:handoff":
@@ -87,7 +87,7 @@ const maxNamedHeldSignals = 3
 
 // heldBypassPriority is the priority below which a candidate skips the
 // content-overlap hold: P0 and P1 wait behind no seat's rework, because a merge
-// conflict at rebase costs less than that delay (gt-iydx1). P2 and lower keep
+// conflict at rebase costs less than that delay. P2 and lower keep
 // the hold.
 const heldBypassPriority = 2
 
@@ -109,23 +109,23 @@ type HeldMatch struct {
 // HeldOverlap reports why a candidate of the given priority is the same defect
 // a working seat is already on: a bead in held names a path or a test the
 // candidate's own text names too, and the reason names that bead, the seat
-// holding it, and what the two share (gt-z80p9, gt-xrog0, gt-mqa3r).
+// holding it, and what the two share.
 //
 // Paths and tests decide it, and only against work a seat already has in hand.
 // Two beads describing one defect from different vantage points share no
 // vocabulary but always share files — the signal the sling-time guard reads too
 // — and against a held bead that signal stands alone, where against the whole
 // open pool it does not: a shared file there is as often two genuinely distinct
-// beads in one package (gt-mcq). A shared test name is the stronger signal the
+// beads in one package. A shared test name is the stronger signal the
 // guard refuses live work on, and matching here on it too is what lets a
-// candidate the guard would refuse be skipped before it is charged a seat
-// (gt-mqa3r). Naming the lowest overlapping id keeps the line a candidate held
+// candidate the guard would refuse be skipped before it is charged a seat.
+// Naming the lowest overlapping id keeps the line a candidate held
 // twice reports identical. An entry with no assignee never holds: the hold
 // fails open rather than blocking a candidate on a bead no seat is working.
 //
 // A candidate below heldBypassPriority takes no hold: the match comes back
 // with Bypassed set and the holder named, so the peer answer does not count it
-// as held (gt-iydx1).
+// as held.
 func HeldOverlap(paths, tests []string, priority int, held []HeldBead) HeldMatch {
 	if len(paths) == 0 && len(tests) == 0 || len(held) == 0 {
 		return HeldMatch{}
@@ -247,11 +247,11 @@ func TestNamesOverlap(a, b string) bool {
 // document under docs/ that the bead's Constraints section lists is a file the
 // bead changes, so it stays; a path in the town's claude/docs standards tree
 // never stays, listed or not, because that tree lives in ~/.claude and no
-// polecat edits it (gt-6t44f, gt-kr17g).
+// polecat edits it.
 //
 // A bead can also mark a path read-only: a path its text follows with
 // "(read-only)" is not a named path, so two beads that cite one document that
-// way do not hold each other (gt-5v13p). The marker is exact, and it must
+// way do not hold each other. The marker is exact, and it must
 // follow every mention in text to count, so a bead that also names the path as
 // work is still held on it.
 //
@@ -330,7 +330,7 @@ func startsPathToken(prefix string) bool {
 
 // IsReferenceDoc reports whether a normalized path names a read-only reference
 // document: the repo's docs/ tree, or the town's claude/docs standards tree
-// (isStandardDoc) (gt-6t44f).
+// (isStandardDoc).
 func IsReferenceDoc(path string) bool {
 	return strings.HasPrefix(path, "docs/") || isStandardDoc(path)
 }
@@ -340,7 +340,7 @@ func IsReferenceDoc(path string) bool {
 // ("claude/docs/...", "~/.claude/docs/...", an absolute path into it). Only
 // the bare "claude/docs/" prefix and a ".claude/docs/" directory match, so a
 // repo path that merely embeds a claude/docs directory, such as
-// "internal/x/claude/docs/render.go", stays a hold path (gt-014o6, gt-rrr4x).
+// "internal/x/claude/docs/render.go", stays a hold path.
 func isStandardDoc(path string) bool {
 	return strings.HasPrefix(path, "claude/docs/") ||
 		strings.Contains(path, "/.claude/docs/")

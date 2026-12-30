@@ -14,7 +14,7 @@ const acceptanceBoxField = "acceptance"
 
 // boxPhrase is one phrase that makes an acceptance item a step only the
 // overseer can run. An item naming one holds a polecat to a check its sandbox
-// cannot make (gt-hgt9j.3).
+// cannot make.
 type boxPhrase struct {
 	// text is the phrase searched for and the phrase a refusal names.
 	text string
@@ -22,14 +22,14 @@ type boxPhrase struct {
 	// is matched case-insensitively as a substring.
 	re *regexp.Regexp
 	// command reads re as a command invocation: a match a negation introduces
-	// states the seat does not run it, so it is not a match (gt-o9jb9a).
+	// states the seat does not run it, so it is not a match.
 	command bool
-	// hint is the fix sentence the refusal ends with; empty keeps it out (gt-n9p12q).
+	// hint is the fix sentence the refusal ends with; empty keeps it out.
 	hint string
 }
 
 // makeTargetHint is the fix sentence for a make target that runs the whole
-// lint, test or gate (gt-o9jb9a).
+// lint, test or gate.
 const makeTargetHint = "name the narrow go test -run or go vet command; the landing gate runs lint, test and gate after the seat submits, so they are not boxes"
 
 // makeTargetEnd ends a make command: whitespace, the end of text, or punctuation
@@ -38,11 +38,11 @@ const makeTargetHint = "name the narrow go test -run or go vet command; the land
 const makeTargetEnd = `(?:$|[\s.,;:!?()\[\]{}'"\x60])`
 
 // makeNegations end a phrase that says the seat does not run the target; an
-// occurrence one introduces is a statement, not a command (gt-o9jb9a).
+// occurrence one introduces is a statement, not a command.
 var makeNegations = []string{"not run", "never run", "not to run"}
 
 // makeTargetRe matches one make target, with any whitespace between it and the
-// command. A negation before it is checked in makeCommandMatch (gt-o9jb9a).
+// command. A negation before it is checked in makeCommandMatch.
 func makeTargetRe(target string) *regexp.Regexp {
 	return regexp.MustCompile(`(?i)\bmake\s+` + regexp.QuoteMeta(target) + makeTargetEnd)
 }
@@ -50,8 +50,7 @@ func makeTargetRe(target string) *regexp.Regexp {
 // toolNameRe matches a tool's name case-insensitively as its own word: not
 // directly preceded or followed by a letter, a digit or a hyphen. A hyphen is
 // in the excluded set too, so a hyphen-joined identifier built on the name,
-// such as gt-docker, is a program a box may name, not the tool to run
-// (gt-5422eb).
+// such as gt-docker, is a program a box may name, not the tool to run.
 func toolNameRe(name string) *regexp.Regexp {
 	return regexp.MustCompile(`(?i)(?:^|[^A-Za-z0-9-])` + regexp.QuoteMeta(name) + `(?:$|[^A-Za-z0-9-])`)
 }
@@ -74,14 +73,14 @@ func makeCommandMatch(re *regexp.Regexp, subject string) bool {
 
 // acceptanceBoxPhrases are read in order, so an item naming two steps is
 // refused for the first one listed. The list is closed: a phrase outside it is
-// not this check's (gt-hgt9j.3).
+// not this check's.
 var acceptanceBoxPhrases = []boxPhrase{
 	{text: "make gate", re: makeTargetRe("gate"), command: true, hint: makeTargetHint},
 	{text: "make lint", re: makeTargetRe("lint"), command: true, hint: makeTargetHint},
 	{text: "make test", re: makeTargetRe("test"), command: true, hint: makeTargetHint},
 	// Each tool name is matched as its own word, so a repository file named
 	// for the tool (a dockerfile) and a hyphen-joined identifier built on the
-	// name (gt-docker) are not the tool to run (gt-5422eb).
+	// name (gt-docker) are not the tool to run.
 	{text: "docker", re: toolNameRe("docker")},
 	{text: "kubectl", re: toolNameRe("kubectl")},
 	{text: "colima", re: toolNameRe("colima")},
@@ -90,12 +89,12 @@ var acceptanceBoxPhrases = []boxPhrase{
 	{
 		text: "gate's lint",
 		// The class takes the typographic apostrophe (U+2019) a keyboard
-		// writes for the possessive, not only the ASCII one (gt-8cwcen).
+		// writes for the possessive, not only the ASCII one.
 		re: regexp.MustCompile(`(?i)\bgate['\x{2019}]?s lint\b`),
 		hint: "the landing worker runs the gate's lint after the seat submits, so leave it out " +
 			"of the boxes; the seat's own check is the narrow go vet or go test -run command",
 	},
-	// The Gate command runs after the seat submits, so a box saying it passes is untickable (gt-gft3s0).
+	// The Gate command runs after the seat submits, so a box saying it passes is untickable.
 	{
 		text: "gate command",
 		re:   regexp.MustCompile(`(?i)\bgate\s+command\s+(?:exits?\s+0|passes|succeeds|is\s+green)\b`),
@@ -136,7 +135,7 @@ const findingClauseBreaks = ".;:`$\n"
 //
 // Accepted residual: an instruction written with no punctuation after the
 // prefix reads as a plain title and is not detected. The title is free text
-// from the finding, so no word list can tell it from an instruction (gt-7c84xe).
+// from the finding, so no word list can tell it from an instruction.
 func boxSubject(item string) string {
 	if !strings.HasPrefix(item, findingResolvedPrefix) {
 		return item
@@ -178,7 +177,7 @@ func acceptanceBoxPhrase(item string) (boxPhrase, bool) {
 // of its items names a step only the overseer can run: the first such item is
 // refused with the phrase it matched, and the refusal says where the step
 // belongs. The list is the field when it has one, else the description's
-// acceptance section, so the field is the list a filer is held to (gt-hgt9j.3).
+// acceptance section, so the field is the list a filer is held to.
 func acceptanceBoxRefusal(text string) (Refusal, bool) {
 	for _, item := range acceptanceItemTexts(text) {
 		phrase, ok := acceptanceBoxPhrase(item)
@@ -197,8 +196,7 @@ func acceptanceBoxRefusal(text string) (Refusal, bool) {
 // nestedAcceptanceBoxRefusal is acceptanceBoxRefusal for the nested items the
 // top-level scan skips. A sub-step under a criterion is a step the polecat runs
 // too, so an offending one is refused the same way. The nested lines are
-// rejoined unindented, so the one scan reads them and words the refusal
-// (gt-hgt9j.3).
+// rejoined unindented, so the one scan reads them and words the refusal.
 func nestedAcceptanceBoxRefusal(text string) (Refusal, bool) {
 	var nested []string
 	for _, item := range beads.AcceptanceItems(text) {

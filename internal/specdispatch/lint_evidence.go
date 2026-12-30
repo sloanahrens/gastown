@@ -18,8 +18,8 @@ const evidenceSection = "evidence"
 // claim is checked by running the rule on that fixture and showing the result.
 const evidenceReason = "the acceptance claims a zero result on %s: run the rule on that fixture and paste the command and the output tail under ## Evidence"
 
-// zeroClaimRes are the shapes a zero-result claim takes in one acceptance line
-// (gt-s7suwn). Each is read case-insensitively: the phrases the rule names, and
+// zeroClaimRes are the shapes a zero-result claim takes in one acceptance line.
+// Each is read case-insensitively: the phrases the rule names, and
 // the "no <words> on" form, which runs to the end of its clause.
 var zeroClaimRes = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)\bzero findings\b`),
@@ -30,7 +30,7 @@ var zeroClaimRes = []*regexp.Regexp{
 
 // EvidenceRequiredFrom is the instant the evidence rule applies from: a bead
 // created before it is grandfathered, so the beads filed before the rule
-// existed are not refused (gt-qhrsa4). CreatedAt is on every Spec, which is why
+// existed are not refused. CreatedAt is on every Spec, which is why
 // this is a date rather than a shape-version label. An empty or unparseable
 // CreatedAt parses to the zero time, which is not before this instant, so that
 // bead is checked.

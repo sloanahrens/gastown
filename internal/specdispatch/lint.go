@@ -1,4 +1,4 @@
-// Package specdispatch is the decision core of the spec dispatcher (gt-4k3fj.5):
+// Package specdispatch is the decision core of the spec dispatcher:
 // the dispatch-time spec lint, the seat budget, candidate ordering, and the Dolt-contention retry. It holds no I/O — the
 // `gt spec` commands (internal/cmd/spec.go) read beads, sessions and settings
 // and hand them here, so every decision is testable with plain values.
@@ -9,7 +9,7 @@
 // "## " headings, and DefaultSections otherwise; Template.Source names which
 // one was read.
 //
-// Shape is a property of every work bead (gt-mmsr2): the lint checks the
+// Shape is a property of every work bead: the lint checks the
 // required sections, the acceptance list and the Size on a task, bug or feature alike.
 // It does not read the bead's type or labels to decide whether to check —
 // epics, agent beads and the town's runtime families are refused as "not a
@@ -19,7 +19,7 @@
 // the planner to decompose before a worker takes it), or refuse (a missing
 // section is never guessed at). The dispatcher holds a refused bead and, under
 // every gate that holds one, a planning bead too — a planning bead is labeled
-// needs-planning and commented as the planner's, never slung (gt-tod3q).
+// needs-planning and commented as the planner's, never slung.
 package specdispatch
 
 import (
@@ -42,11 +42,11 @@ import (
 
 // Labels and types the lint and the dispatcher key on.
 const (
-	// SpecLabel is retired (gt-mmsr2): the shape lint checks every work bead,
+	// SpecLabel is retired: the shape lint checks every work bead,
 	// so no bead needs it, and a filer who adds it by habit gets the same
 	// verdict.
 	SpecLabel = "spec"
-	// SpecType is retired with SpecLabel (gt-mmsr2): a work bead of any type
+	// SpecType is retired with SpecLabel: a work bead of any type
 	// is linted. Kept so callers that name it still compile.
 	SpecType = "feature"
 	// NeedsPlanningLabel routes a spec to the planner instead of a polecat.
@@ -54,12 +54,11 @@ const (
 	// DispatchFailedLabel marks a spec whose sling failed for a reason other
 	// than capacity. The dispatcher skips it until the label is removed. The
 	// name is constants.LabelSpecDispatchFailed's: internal/townhealth counts
-	// the beads wearing it and must not import this package to spell it
-	// (gt-q6zoo).
+	// the beads wearing it and must not import this package to spell it.
 	DispatchFailedLabel = constants.LabelSpecDispatchFailed
 	// ShapeWaivedLabel waives a bead's shape lint: the dispatcher slings a
 	// bead wearing it even when the lint refuses it, so an operator can take
-	// one bead off the unshaped hold by hand instead of reshaping it (gt-f8ppx).
+	// one bead off the unshaped hold by hand instead of reshaping it.
 	ShapeWaivedLabel = "spec-shape-waived"
 
 	// MinAcceptance and MaxAcceptance bound the acceptance list. Fewer than
@@ -237,7 +236,7 @@ type Spec struct {
 	// CloseReason is the reason the bead was closed, as bd returned it. A
 	// caller filling creator cites reads it to tell a retired creator (one
 	// split, superseded or folded into another bead) from one whose work
-	// landed (gt-rxlpuq). Empty is a read that carried no reason.
+	// landed. Empty is a read that carried no reason.
 	CloseReason string
 	// Metadata is the bead's metadata JSON as bd returned it, filled by the
 	// caller from a full read (a show). The dispatcher reads the consecutive
@@ -251,9 +250,9 @@ type Spec struct {
 	// SubmittedForLanding marks a bead whose notes carry a live landing
 	// request: a READY TO LAND block that no LANDING RECORD and no MERGE
 	// REJECTION follows. gt done writes that block with the gt:ready-to-land
-	// label, and a label is the half of an answer known to go missing
-	// (gt-q6zoo), so a bead mid-submission reaches the dispatcher marked here
-	// while it wears no label (gt-kr5xv). The caller fills it from the notes;
+	// label, and a label is the half of an answer known to go missing,
+	// so a bead mid-submission reaches the dispatcher marked here
+	// while it wears no label. The caller fills it from the notes;
 	// nothing in this package parses the block.
 	SubmittedForLanding bool
 	// Ephemeral marks a wisp: an ephemeral bead (a molecule, a merge
@@ -261,17 +260,17 @@ type Spec struct {
 	Ephemeral bool
 	// Children are the bead's direct children, filled by the caller from bd's
 	// parent-child edges. The container rule reads them through OpenChildHold;
-	// nothing in this package queries (gt-gektq).
+	// nothing in this package queries.
 	Children []Child
 	// Target is the target branch's file inventory, filled by the caller like
 	// Children: the lint checks the repo files the Constraints names against
-	// it (gt-7t1im). Nil is an inventory the caller did not read, and a bead
+	// it. Nil is an inventory the caller did not read, and a bead
 	// naming a file is refused for it: a check that could not run must not
 	// pass as one that did.
 	Target *TargetTree
 	// BlockerCreates are the repo paths the bead's open transitive blockers
 	// declare they will create, filled by the caller like Children from those
-	// beads' Files "create:" paths (gt-hgt9j.11). A Files "modify:" or "read:"
+	// beads' Files "create:" paths. A Files "modify:" or "read:"
 	// path absent from the target branch passes when it is in this set: a chain
 	// of beads where the second edits what the first adds is normal. Nil is a
 	// set the caller did not fill, and no path passes on it. Only a bead with a
@@ -290,16 +289,16 @@ type Spec struct {
 	RiskPathsErr string
 	// Rig is the bead's own rig, filled by the caller from its ID prefix. The
 	// other-rig check reads every rig in TownRigs except this one. Empty is a
-	// bead with no rig, so every known rig counts as another (gt-qotsst).
+	// bead with no rig, so every known rig counts as another.
 	Rig string
 	// TownRigs is the town's rig names, filled by the caller from the rig
 	// registry. Nil or empty is a list the caller did not read: a path into a
 	// rig-shaped directory other than the bead's own is still refused, and
 	// Advice says the prose check did not run when the bead names another rig's
-	// read (gt-qotsst).
+	// read.
 	TownRigs []string
 	// CreatorCites are the creator beads the Goal and Constraints cite, each
-	// with the state the caller read for it (gt-pt1fb4). Nil is a spec whose
+	// with the state the caller read for it. Nil is a spec whose
 	// states the caller did not record, judged as before.
 	CreatorCites []CreatorCite
 }
@@ -311,22 +310,20 @@ type LintOptions struct {
 	// LintOverMinutes refuses a work bead whose own sp-minutes label is at or
 	// over this many minutes
 	// (patrols.spec_dispatch.story_points.lint_over_minutes). Zero or below is
-	// off, the default: the lint then reads no story-point label at all
-	// (gt-mtzx6s).
+	// off, the default: the lint then reads no story-point label at all.
 	LintOverMinutes float64
 	// BudgetMaxLines refuses a work bead whose Size section declares a change
 	// budget over this many added lines. Zero or below is off, the default: no
-	// declared budget is then over it, though BudgetRequired still asks for one
-	// (gt-j0xfx5).
+	// declared budget is then over it, though BudgetRequired still asks for one.
 	BudgetMaxLines int
 	// BudgetRequired refuses a work bead whose Size section states no change
 	// budget line at all. Off (false) is the default: a bead that declares no
-	// budget is not judged on one (gt-j0xfx5).
+	// budget is not judged on one.
 	BudgetRequired bool
 	// RequireEstimate refuses a work bead that carries no sp-minutes label, or
 	// one whose sp-minutes labels do not read, so a bead filed before any
-	// estimate ran its gate is refused rather than passing in silence
-	// (gt-1cx0o0, gt-uffeik). Off (false) is the default: a library caller that
+	// estimate ran its gate is refused rather than passing in silence.
+	// Off (false) is the default: a library caller that
 	// is not the filer's lint reads no estimate requirement. A bead whose
 	// sp-rung is none carries the estimate's own answer that no estimate could
 	// be made, so it passes.
@@ -335,7 +332,7 @@ type LintOptions struct {
 	// budget the done gate holds a bead labeled om-followup to. The caller
 	// fills them from the bead's rig merge-queue settings the way gt done reads
 	// them; zero or below takes land's defaults, 80 added lines and 3 files.
-	// A bead without the label is not judged on them (gt-hixqtv).
+	// A bead without the label is not judged on them.
 	FollowupMaxAddedLines int
 	FollowupMaxFiles      int
 }
@@ -412,11 +409,11 @@ func (v LintVerdict) Clean() bool { return v.Route == RouteDispatch }
 // ShapeNote renders the verdict as the note a shape gate leaves on a bead the
 // lint did not clear: "SHAPE: <field>: <reason>; ..." for a refusal, "SHAPE:
 // needs planning" for a spec that must be decomposed first. It is the
-// seat-refill plugin's own comment text (gt-cq5gb), kept so the bead's history
+// seat-refill plugin's own comment text, kept so the bead's history
 // reads the same across the move to the Go dispatcher. A refused bead wears it
 // under every gate that holds one; a planning verdict wears it only when the
 // bead is waived and dispatched, because the dispatcher otherwise holds a
-// planning bead and comments it with its own planning note (gt-tod3q). Empty
+// planning bead and comments it with its own planning note. Empty
 // when the verdict is clean.
 func (v LintVerdict) ShapeNote() string {
 	switch v.Route {
@@ -442,7 +439,7 @@ func (v LintVerdict) ShapeNote() string {
 // ("unshaped: ## Goal, acceptance"). Empty when the verdict is not a refusal:
 // a planning verdict is the planner's hold, not an unshaped one — the
 // dispatcher holds it under warn as well as refuse and names it by its
-// planning state instead (gt-f8ppx, gt-tod3q).
+// planning state instead.
 func (v LintVerdict) UnshapedReason() string {
 	if v.Route != RouteRefuse {
 		return ""
@@ -478,7 +475,7 @@ var (
 	oneWorkerRe = regexp.MustCompile(`(?i)\bone\s+worker\b`)
 	planningRe  = regexp.MustCompile(`(?i)needs?[\s-]+planning|decompos|multiple\s+workers`)
 	// ownerSessionRe is the Size a bead for the overseer or the operator may
-	// say instead of one worker (gt-hgt9j.13). It is read only for a bead
+	// say instead of one worker. It is read only for a bead
 	// wearing an owner label: ownerSessionSize gates it.
 	ownerSessionRe = regexp.MustCompile(`(?i)\bone\s+(overseer|operator)\s+session\b`)
 )
@@ -486,7 +483,7 @@ var (
 // Sections splits markdown into "## " sections keyed by lower-case heading.
 // Deeper headings (###) stay inside their section's body. A fenced code block
 // is body text, not structure: a "## " line inside one is an example, not a
-// section (gt-2czgm).
+// section.
 func Sections(markdown string) map[string]string {
 	out := map[string]string{}
 	var current string
@@ -526,7 +523,7 @@ func Sections(markdown string) map[string]string {
 
 // CountAcceptance counts top-level list items in an acceptance text: "- [ ] x",
 // "- x", "* x", "1. x". A fenced code block is example text and an indented
-// item is a nested bullet, so neither counts (gt-2czgm). Free prose with no
+// item is a nested bullet, so neither counts. Free prose with no
 // list items counts as one item when it is non-empty, so a single-sentence
 // criterion is not read as none. The items are beads.AcceptanceItems, the same
 // matcher the close gates count unchecked boxes with.
@@ -550,7 +547,7 @@ func CountAcceptance(text string) int {
 // acceptanceSection is the description's acceptance section body and whether
 // the description has one. beads.AcceptanceSectionKey chooses the heading the
 // same way for the submission refusal and the landing policy, so a heading the
-// lint reads is a heading gt done counts (gt-2czgm, gt-a4ay1).
+// lint reads is a heading gt done counts.
 func acceptanceSection(sections map[string]string) (string, bool) {
 	keys := make([]string, 0, len(sections))
 	for key := range sections {
@@ -580,7 +577,7 @@ func acceptanceText(s Spec, sections map[string]string) string {
 // checkbox removed, so "- one", "* one", "1. one" and "- [ ] one" all read
 // "one". The matcher admits exactly one marker followed by whitespace, so the
 // text follows the first run of space; a bullet or number left in would make
-// two spellings of one criterion a disagreement (gt-hgt9j.2).
+// two spellings of one criterion a disagreement.
 func acceptanceItemText(item beads.AcceptanceItem) string {
 	line := item.Line
 	if i := strings.IndexAny(line, " \t"); i >= 0 {
@@ -657,7 +654,7 @@ func knownRigs(s Spec) []string {
 }
 
 // otherRigs is knownRigs without the bead's own rig: the rigs a path may not
-// name, since a polecat's sandbox holds only its own rig (gt-qotsst).
+// name, since a polecat's sandbox holds only its own rig.
 func otherRigs(s Spec) []string {
 	var out []string
 	for _, r := range knownRigs(s) {
@@ -729,7 +726,7 @@ func otherRigPaths(text, rigAlt, own string) []otherRigPath {
 // With the town's rig list the rig segment must be one of the other rigs. With
 // no list (an absent registry reads as an empty one) every rig-shaped segment
 // other than the bead's own is refused, so a town that cannot name its rigs
-// still holds a bead that sends a polecat into another rig (gt-qotsst). A Spec
+// still holds a bead that sends a polecat into another rig. A Spec
 // that names no rig of its own is not checked.
 func otherRigRefusals(s Spec, sections map[string]string) []Refusal {
 	// A caller that does not say which rig the bead belongs to (the findings
@@ -781,58 +778,56 @@ func otherRigRefusals(s Spec, sections map[string]string) []Refusal {
 //  2. every template section present and non-empty
 //  3. no Gate line runs a container-suite package without a -run filter: the
 //     suite spins containers, and a polecat running it wedges its session
-//     (gt-hgt9j.4)
 //  4. at least one acceptance item, and no item naming a step only the
 //     overseer can run: the whole gate, a container suite, a cluster or the
-//     live town (gt-hgt9j.3)
+//     live town
 //  5. an acceptance item claiming a zero result on a fixture path with no
 //     usable Evidence section is refused: nothing at landing can check the
-//     claim (gt-1adj4k)
+//     claim
 //  6. a bead carrying both an acceptance field and a description acceptance
 //     section lists the same criteria in both: gt done reads the field while
 //     filers edit the description, so the two drift and hold a polecat to
-//     criteria nobody can see (gt-hgt9j.2)
+//     criteria nobody can see
 //  7. every repo file the Constraints names as a file it changes exists on the
 //     target branch; a path the spec introduces, reads only, or that is not a
 //     literal repo file, is passed. A bead with a Files section is checked from
 //     that section alone: every modify or read path must exist, a create path
 //     need not, and a section that does not parse is refused
-//     (gt-7t1im, gt-hgt9j.10)
 //  8. no Goal, Constraints, Gate or acceptance text names a path inside another
 //     rig's directory: a polecat's sandbox holds only its own rig. The rig list
 //     narrows the segments read as rigs; without it every other rig-shaped
-//     segment is refused (gt-qotsst)
+//     segment is refused
 //  9. a bead whose own sp-minutes label is at or over LintOptions'
 //     LintOverMinutes is refused, with the label, the setting and the split
 //     rule named; a label that does not read, or two that disagree, leaves the
 //     gate unrun and says so in Warnings, and a rework bead labeled size-ok or
-//     whose rung is none passes (gt-mtzx6s, gt-530mb8)
+//     whose rung is none passes
 //  10. a bead carrying no sp-minutes label at all is refused when
 //     LintOptions.RequireEstimate asks for one, naming the two commands that
 //     write it; a bead whose label does not read, or whose labels disagree, is
 //     refused too, naming the estimate run that rewrites it; a bead whose rung
-//     is none with no sp-minutes label passes (gt-1cx0o0, gt-uffeik)
+//     is none with no sp-minutes label passes
 //  11. size: needs-planning label, a Size that says planning, or more than
 //     MaxAcceptance items route to the planner; a Size that does not say one
 //     worker is refused. A bead labeled overseer-only or operator-only may
-//     say one session of its owner instead (gt-hgt9j.13)
+//     say one session of its owner instead
 //
 // The bead's type and labels are not a gate: a task or bug with the five
-// sections is as lintable as a feature (gt-mmsr2).
+// sections is as lintable as a feature.
 //
 // The shape decides the route and nothing else: the risk-path warning is
 // computed beside it and changes neither the route nor the exit code
 // (docs/design/rework-program.md, lever 2), and so are the change-budget
-// warning for a budget under twenty lines per acceptance box (gt-ed0hjd), the
-// acceptance-count warning for five or more items (gt-7hrz5i), the gate-coverage
-// warning for a package the Gate runs no test for (gt-ll05i5) and the spelling warning for a British word.
+// warning for a budget under twenty lines per acceptance box, the
+// acceptance-count warning for five or more items, the gate-coverage
+// warning for a package the Gate runs no test for and the spelling warning for a British word.
 func Lint(s Spec, t Template) LintVerdict {
 	return LintWith(s, t, LintOptions{})
 }
 
 // LintWith is Lint with the dispatcher's settings given. Lint is LintWith with
 // every setting at its off value, so a caller that reads no settings keeps the
-// shape check it always made (gt-mtzx6s).
+// shape check it always made.
 func LintWith(s Spec, t Template, opts LintOptions) LintVerdict {
 	return lint(s, t, true, opts)
 }
@@ -840,11 +835,11 @@ func LintWith(s Spec, t Template, opts LintOptions) LintVerdict {
 // LintShape is Lint without the target branch's files, for a caller that
 // displays a bead's shape rather than deciding a dispatch — the dashboard's
 // queue badge, the tier sweep's reshape — and has no inventory to check the
-// Constraints paths against (gt-7t1im). Every dispatch decision reads Lint:
+// Constraints paths against. Every dispatch decision reads Lint:
 // this one answers a bead it cannot see the base of as shape-clean, which is
 // why it is not the dispatcher's question. It is Lint with LintOptions{}: the
 // story-point size gate and the change-budget gate decide a dispatch, so they
-// are asked where a dispatch is decided (gt-mtzx6s, gt-j0xfx5).
+// are asked where a dispatch is decided.
 func LintShape(s Spec, t Template) LintVerdict {
 	return lint(s, t, false, LintOptions{})
 }
@@ -894,7 +889,7 @@ func lintShape(s Spec, t Template, paths bool, opts LintOptions) LintVerdict {
 	}
 	// A Gate line running a whole container-suite package wedges the polecat
 	// at the gate itself, so it is refused when the bead is shaped rather than
-	// at run time (gt-hgt9j.4). A description without a Gate section has
+	// at run time. A description without a Gate section has
 	// nothing to read here.
 	if r, blocked := containerSuiteGateRefusal(sections["gate"]); blocked {
 		failures = append(failures, r)
@@ -905,22 +900,22 @@ func lintShape(s Spec, t Template, paths bool, opts LintOptions) LintVerdict {
 	}
 	// A criterion a polecat cannot tick alone — a whole gate, a container
 	// suite, a cluster, the live town — is refused here rather than at the
-	// landing gate, where the polecat is already blocked (gt-hgt9j.3).
+	// landing gate, where the polecat is already blocked.
 	if r, blocked := acceptanceBoxRefusal(acceptanceText(s, sections)); blocked {
 		failures = append(failures, r)
 	}
 	// A nested item is a sub-step under a criterion the polecat runs, so the same
-	// refusal holds for it (gt-hgt9j.3).
+	// refusal holds for it.
 	if r, blocked := nestedAcceptanceBoxRefusal(acceptanceText(s, sections)); blocked {
 		failures = append(failures, r)
 	}
-	// A box asking for recorded evidence of a run is refused here (gt-7qtrif).
+	// A box asking for recorded evidence of a run is refused here.
 	if r, blocked := evidenceBoxRefusal(acceptanceText(s, sections)); blocked {
 		failures = append(failures, r)
 	}
 	// An acceptance item claiming a zero result on a fixture path proves
 	// nothing at landing unless the bead shows the command and its output:
-	// it is refused here, beside the other acceptance checks (gt-1adj4k).
+	// it is refused here, beside the other acceptance checks.
 	if r, blocked := evidenceRefusal(s, sections); blocked {
 		failures = append(failures, r)
 	}
@@ -941,12 +936,12 @@ func lintShape(s Spec, t Template, paths bool, opts LintOptions) LintVerdict {
 	failures = append(failures, otherRigRefusals(s, sections)...)
 	failures = append(failures, creatorCiteRefusals(s)...)
 	// A directed deletion the revert waiver would not cover is refused here at
-	// filing, before a seat builds it (gt-b4lbxg).
+	// filing, before a seat builds it.
 	if r, refused := directedDeletionRefusal(sections["constraints"], s.HasLabel(revertwaiver.Label)); refused {
 		failures = append(failures, r)
 	}
 	// A deletes-by-spec bead naming no path the revert waiver matches is
-	// refused here at filing, not after the work is done (gt-5ewgov).
+	// refused here at filing, not after the work is done.
 	if s.HasLabel(revertwaiver.Label) {
 		if r, refused := deletesBySpecRefusal(s.Description); refused {
 			failures = append(failures, r)
@@ -954,7 +949,7 @@ func lintShape(s Spec, t Template, paths bool, opts LintOptions) LintVerdict {
 	}
 	// A bead whose own estimate is at or over the operator's setting is
 	// refused here, when it is linted, rather than at the dispatcher's overrun
-	// stop (gt-mtzx6s). The check reads the label already on the bead and never
+	// stop. The check reads the label already on the bead and never
 	// estimates one: lint runs thousands of times a week, and an estimate costs
 	// seconds.
 	if r, refused := storyPointsSizeRefusal(s, opts.LintOverMinutes); refused {
@@ -962,19 +957,19 @@ func lintShape(s Spec, t Template, paths bool, opts LintOptions) LintVerdict {
 	}
 	// A bead carrying no sp-minutes label at all is refused when the caller
 	// asks for an estimate, so a filer who never estimated hears it now rather
-	// than after the bead is dispatched (gt-1cx0o0).
+	// than after the bead is dispatched.
 	if r, refused := storyPointsEstimateRefusal(s, opts.RequireEstimate); refused {
 		failures = append(failures, r)
 	}
 	// A bead that declares a change budget over the operator's maximum is
 	// refused here, where the size gate refuses, rather than at the landing gate
-	// once the work is already done (gt-j0xfx5).
+	// once the work is already done.
 	if r, refused := changeBudgetRefusal(s, sections["size"], opts); refused {
 		failures = append(failures, r)
 	}
 	// A follow-up bead's Change line past the done gate's follow-up budget is
-	// refused here, where its author can still cut it (gt-hixqtv). A Change line
-	// below the band median is advice only (gt-82g9zr), never a refusal.
+	// refused here, where its author can still cut it. A Change line
+	// below the band median is advice only, never a refusal.
 	if r, refused := followupBudgetRefusal(s, sections["size"], opts); refused {
 		failures = append(failures, r)
 	}
@@ -1000,7 +995,7 @@ func lintShape(s Spec, t Template, paths bool, opts LintOptions) LintVerdict {
 // ownerSessionSize reports whether size may say one session of the bead's
 // owner instead of one worker. Only a bead labeled for the overseer or the
 // operator gets that wording; an ordinary bead saying "one overseer session"
-// is refused by the one-worker rule (gt-hgt9j.13). Spec.HasLabel ignores case
+// is refused by the one-worker rule. Spec.HasLabel ignores case
 // and surrounding space, so a label written " Overseer-Only " counts.
 func ownerSessionSize(s Spec, size string) bool {
 	if !ownerSessionRe.MatchString(size) {
@@ -1009,7 +1004,7 @@ func ownerSessionSize(s Spec, size string) bool {
 	return s.HasLabel(dispatch.OverseerOnlyLabel) || s.HasLabel(dispatch.OperatorOnlyLabel)
 }
 
-// The story-point size gate (gt-mtzx6s): a bead whose own sp-minutes label is
+// The story-point size gate: a bead whose own sp-minutes label is
 // at or over lint_over_minutes is refused when it is linted, rather than found
 // out at the dispatcher's overrun stop. The grammar of the two label forms read
 // here is repeated from internal/storypoints, which imports this package and so
@@ -1020,7 +1015,7 @@ const (
 	noneRungLabel      = "sp-rung:none"
 	// reworkLabel marks a bead sent back for rework. Only a rework bead can
 	// wear size-ok past the gate: the overseer's waiver is for a rework already
-	// built on its kept branch (gt-530mb8).
+	// built on its kept branch.
 	reworkLabel = "rework"
 )
 
@@ -1050,7 +1045,7 @@ func storyPointsSizeRefusal(s Spec, overMinutes float64) (Refusal, bool) {
 // is an estimate's answer and not a missing one. A label that does not parse,
 // or two labels that disagree, is refused rather than passed: with the size gate
 // off, nothing else reads it, and a requirement that cannot check the estimate
-// must not answer that it did (gt-uffeik). The none rung does not excuse it — the
+// must not answer that it did. The none rung does not excuse it — the
 // estimator writes that label with the sp-minutes ones removed, so a bead
 // carrying both holds a broken record, not an answer.
 func storyPointsEstimateRefusal(s Spec, required bool) (Refusal, bool) {
@@ -1076,7 +1071,7 @@ func storyPointsEstimateRefusal(s Spec, required bool) (Refusal, bool) {
 // changeBudgetRefusal is the lint's verdict on a bead's declared change budget
 // (changeBudgetGrammar): the refusal when the budget is over opts.BudgetMaxLines,
 // when the Change line does not parse, or when the line is absent and
-// opts.BudgetRequired asks for one (gt-j0xfx5). The gate is off when both
+// opts.BudgetRequired asks for one. The gate is off when both
 // settings are at their off value, so a caller that sets neither reads no
 // budget and answers what it answered before the gate existed. A bead for the
 // overseer or the operator is not held to it: its budget counts a session's
@@ -1109,19 +1104,19 @@ func changeBudgetRefusal(s Spec, size string, opts LintOptions) (Refusal, bool) 
 
 // followupLabel is land.FollowUpLabel's spelling. internal/land imports this
 // package, so the lint cannot read the constant from there, and the two
-// spellings are kept in step by hand (gt-hixqtv).
+// spellings are kept in step by hand.
 const followupLabel = "om-followup"
 
 // followupMaxAddedLines and followupMaxFiles are land's default follow-up
 // budget (land.DefaultFollowupMaxAddedLines and land.DefaultFollowupMaxFiles),
-// spelled here for the same reason followupLabel is (gt-hixqtv).
+// spelled here for the same reason followupLabel is.
 const (
 	followupMaxAddedLines = 80
 	followupMaxFiles      = 3
 )
 
 // followupBudgetRefusal is the lint's verdict on an om-followup bead's Change
-// line (gt-hixqtv): a follow-up fixes one finding from a passing review, and
+// line: a follow-up fixes one finding from a passing review, and
 // gt done refuses a change past the follow-up budget, so a bead that declares
 // more is refused here where its author can still cut it. A bead without the
 // label, a Change line that does not parse (changeBudgetRefusal owns that
@@ -1155,7 +1150,7 @@ func followupBudgetRefusal(s Spec, size string, opts LintOptions) (Refusal, bool
 		declared, maxAdded, maxFiles)}, true
 }
 
-// The change budget's warning (gt-ed0hjd): the lint warns when a declared
+// The change budget's warning: the lint warns when a declared
 // budget falls under changeBudgetWarnMinPerBox added lines per acceptance box,
 // since a bead that landed on its first attempt added a median 34 lines per
 // box. It is advisory: the landing, not the lint, shows what a budget really
@@ -1277,7 +1272,7 @@ func gateCoversDir(dir string, dirs []string, all bool) bool {
 // is a bead the gate did not judge, and a check that did not run must not read
 // as one that passed. Empty when the gate is off, the bead is waived, or the
 // labels read. Lint puts it in its verdict's Warnings; the dispatcher calls it
-// to say the same thing on a bead it slings (gt-mtzx6s).
+// to say the same thing on a bead it slings.
 func StoryPointsSizeGateWarning(s Spec, overMinutes float64) string {
 	if !sizeGateApplies(s, overMinutes) {
 		return ""
@@ -1288,7 +1283,7 @@ func StoryPointsSizeGateWarning(s Spec, overMinutes float64) string {
 	return ""
 }
 
-// SizeWaived reports whether labels carry the overseer's size waiver (gt-530mb8).
+// SizeWaived reports whether labels carry the overseer's size waiver.
 func SizeWaived(labels []string) bool {
 	s := Spec{Labels: labels}
 	return s.HasLabel(sizeOkLabel) && s.HasLabel(reworkLabel)
@@ -1297,7 +1292,7 @@ func SizeWaived(labels []string) bool {
 // sizeGateApplies reports whether the size gate reads s at all: it is off at
 // zero or below, and a bead with no estimate (sp-rung:none) is never judged by
 // a label. A bead the overseer waived (size-ok) is exempt only when it is also
-// a rework (gt-530mb8): size-ok on any other bead does not waive the gate.
+// a rework: size-ok on any other bead does not waive the gate.
 func sizeGateApplies(s Spec, overMinutes float64) bool {
 	return overMinutes > 0 && !SizeWaived(s.Labels) && !s.HasLabel(noneRungLabel)
 }
