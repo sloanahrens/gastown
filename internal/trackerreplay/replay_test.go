@@ -189,6 +189,14 @@ func TestCommandMapsEachReplayableEventToItsBdCall(t *testing.T) {
 			ev:   api.Event{Seq: 19, Op: "updated", IssueID: "gt-1", NewValue: str("a line"), Comment: str("notes")},
 			want: []string{"update", "gt-1", "--append-notes=a line", "--force", "--actor=tracker-replay"},
 		},
+		"notes replaced": {
+			ev:   api.Event{Seq: 22, Op: "updated", IssueID: "gt-1", NewValue: str("new notes"), Comment: str("notes_replaced")},
+			want: []string{"update", "gt-1", "--notes=new notes", "--force", "--actor=tracker-replay"},
+		},
+		"notes cleared": {
+			ev:   api.Event{Seq: 23, Op: "updated", IssueID: "gt-1", NewValue: str(""), Comment: str("notes_replaced")},
+			want: []string{"update", "gt-1", "--notes=", "--force", "--actor=tracker-replay"},
+		},
 		"promoted to persistent": {
 			ev:   api.Event{Seq: 20, Op: "updated", IssueID: "gt-1", Comment: str("promoted to persistent")},
 			want: []string{"update", "gt-1", "--persistent", "--force", "--actor=tracker-replay"},
@@ -235,6 +243,10 @@ func TestCommandRefusesWhatTheFeedCannotReplayAndNamesKindAndSeq(t *testing.T) {
 		"notes update has no new value": {
 			ev:   api.Event{Seq: 63, Op: "updated", IssueID: "gt-1", Comment: str("notes")},
 			kind: "updated/notes",
+		},
+		"notes replacement has no new value": {
+			ev:   api.Event{Seq: 67, Op: "updated", IssueID: "gt-1", Comment: str("notes_replaced")},
+			kind: "updated/notes_replaced",
 		},
 		"issue type update has no new value": {
 			ev:   api.Event{Seq: 66, Op: "updated", IssueID: "gt-1", Comment: str("issue_type")},

@@ -339,6 +339,10 @@ func updated(ev api.Event, id string) ([]string, error) {
 		// The event is the line the store appended, so replaying it appends
 		// the same line rather than replacing the whole field.
 		return textUpdate(ev, field, id, "--append-notes=", ev.NewValue)
+	case "notes_replaced":
+		// The event carries the whole new notes text, so an empty value clears
+		// the field instead of appending nothing.
+		return textUpdate(ev, field, id, "--notes=", ev.NewValue)
 	}
 	if ev.NewValue == nil {
 		return nil, unreplayable(ev, kind, "the feed carries no new value")
