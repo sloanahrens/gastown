@@ -7,59 +7,61 @@ memory cap, with its port published on `127.0.0.1` only.
 
 gt never creates the container. `gt dolt container plan` prints one `docker
 create` command, and the operator reads, reviews and runs it. Once
-`dolt.external_container` names the container in `~/gt/mayor/town.json`, `gt
-dolt start`, `gt dolt stop` and `gt dolt restart` run `docker start` and
-`docker stop` on it, but only where gt has a docker socket. In this town gt has
-none: every `gt dolt` call from the Mac runs in the daemon pod, which cannot
-reach the container, so stop and start the container on the Mac with `docker
-stop gt-dolt` and `docker start gt-dolt`. The entry is described under "A Dolt
-server in a Docker container" in [Dolt storage](../design/dolt-storage.md).
+`dolt.external_container` names the container in the pod's town root config
+(see `mayor/town.json`), `gt dolt start`, `gt dolt stop` and `gt dolt restart`
+run `docker start` and `docker stop` on it, but only where gt has a docker
+socket. In this town gt has none: every `gt dolt` call from the Mac runs in the
+daemon pod, which cannot reach the container, so stop and start the container
+on the Mac with `docker stop gt-dolt` and `docker start gt-dolt`. The entry is
+described under "A Dolt server in a Docker container" in [Dolt
+storage](../design/dolt-storage.md).
 
 Before any rewrite of the database, read "Before any rewrite" in [Dolt history
 rewrites: offline procedures](../dolt-history-offline.md). Before any stop or
-restart of the server, wait for the drain, which reads three things and needs
-each to read zero: no polecat in the `working` state in `gt polecat list --all
---json`; the landing queue in `gt status` empty, so no landing pass is in
-flight; and no Dolt maintenance, meaning `~/gt/daemon/dolt.pause` is absent (the
-daemon's `daemon/scheduled_maintenance` writes it before each gc). An unreadable
-reading is not zero: a polecat list that fails, a queue that cannot be read, or
-a pause marker that cannot be read keeps the drain waiting.
+restart of the server, wait for the drain: it reads three things and needs each
+to read zero — no polecat in the `working` state in `gt polecat list --all
+--json`; every `landing/<rig>` row in `gt status` reads `0 pending`, so no
+landing pass is in flight; and no Dolt maintenance, meaning `gt dolt status`
+shows no pause line (the daemon's `daemon/scheduled_maintenance` writes the
+pause marker in the pod's town root, see `daemon/dolt.pause`, before each gc)
+and the newest squash line per database is settled. An unreadable reading is
+not zero: a polecat list that fails, a queue that cannot be read, or a pause
+marker that cannot be read keeps the drain waiting. The three checks are step 3
+below.
 
 ## Pausing, stopping, starting and recovering the container
 
-Pause Dolt before anything that stops the server:
+When the server is already down, run `gt dolt dump` first to keep the evidence,
+then skip step 3: there is nothing to drain and the readings cannot be taken.
+Set the holds in steps 1 and 2 and go to step 4.
 
-```bash
-gt dolt pause --reason 'Dolt container maintenance' --until 1h
-gt dolt status         # names this pause, its reason and its deadline
-```
-
-The pause writes the marker `~/gt/daemon/dolt.pause`. The daemon honours it: it
-neither probes, starts nor restarts the server, and `gt dolt start` refuses. The
-marker lapses at `--until` on its own.
-
-The container is stopped and started on the Mac, not through `gt`, because the
-daemon pod cannot reach it:
-
-```bash
-docker stop gt-dolt
-docker start gt-dolt
-```
-
-Once the container answers, lift the pause and check the town's server:
-
-```bash
-gt dolt unpause
-gt dolt status
-```
-
-The dispatch hold is the file `seat-refill.hold` in the pod's town root, which
-the daemon reads from its own volume, not from `~/gt`. It is the overseer's: the
-overseer sets and lifts it, and a seat does not write it.
-
-To recover data, follow [Restoring a Dolt database from the nightly
-backup](../dolt-restore.md). It defines a night, a `.partial` directory and what
-`dolt backup restore` does, and it pauses Dolt before it restores.
+1. Dispatch hold. It is `seat-refill.hold` in the pod's town root; the overseer
+   sets it (the exec form of the /gastown handbook), never a seat, and a file
+   in the Mac's `~/gt` does nothing. Check: `gt town read daemon-log --match
+   'operator dispatch hold present' --tail 1` shows a line timed after the hold
+   was set, and `gt status` reports dispatch as held.
+2. Roll hold, because the dispatch hold does not stop a roll: `gt update hold
+   --reason "Dolt maintenance"`. Check: it exits 0; then confirm no update Job
+   is running, as [the update guide](gt-update.md#holding-rolls-for-a-sitting)
+   says.
+3. Drain. Read all three; an unreadable reading is not zero.
+   - `gt polecat list --all --json | jq '[.[] | select(.state=="working")] | length'` prints `0`.
+   - `gt status`: every `landing/<rig>` row reads `0 pending`. Do not set a landing hold first: the queue would never empty.
+   - No maintenance running: `gt dolt status` shows no pause line (the gc writes the pause marker), and the newest line for each database in `gt town read daemon-log --match 'squash:' --tail 5` is `no threshold tripped`, `the run finished`, `the run failed`, `the run held` or `the run waits`. Anything else may be a squash in flight: wait and read again.
+4. Pause, only now: `gt dolt pause --reason 'Dolt container maintenance' --until 1h`. The pause writes the marker `daemon/dolt.pause` in the pod's town root (see `daemon/dolt.pause`); the daemon honours it, and `gt dolt start` refuses. Check: `gt dolt status` names this pause and its deadline.
+5. Stop, on the Mac: `docker stop gt-dolt`. Check: `docker inspect -f '{{.State.Running}}' gt-dolt` prints `false`.
+6. Do the work. To recover data follow [Restoring a Dolt database from the
+   nightly backup](../dolt-restore.md). It defines a night, a `.partial`
+   directory and what `dolt backup restore` does, and it pauses Dolt before it
+   restores.
+7. Start, on the Mac: `docker start gt-dolt`. Check: `docker exec -w
+   "$HOME/gt/.dolt-data" gt-dolt dolt sql -q 'SELECT 1'` exits 0 and prints a
+   one-row table holding `1` (no password is needed from inside the data
+   directory). Repeat until it does; if it does not after a few minutes, read
+   `docker logs gt-dolt` and leave the pause and holds in place.
+8. Unpause: `gt dolt unpause`. Check: `gt dolt status` reports `running
+   (container gt-dolt)` with no pause line.
+9. Release: `gt update release`; then the overseer lifts the dispatch hold.
 
 ## Accounts
 
