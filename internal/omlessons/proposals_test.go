@@ -215,12 +215,16 @@ func TestReworkProgramProposalNote(t *testing.T) {
 		Current:  ClassCounts{Findings: 6, Beads: 4, Rounds: 2},
 		Prior:    ClassCounts{Findings: 1, Beads: 1},
 		Examples: []string{"gt-a", "gt-b", "gt-c"},
+
+		CurrentReviews: 8,
+		PriorReviews:   4,
 	}
 	window := "2026-11-09 to 2026-11-15 (7 days), against 2026-11-02 to 2026-11-08"
 	want := "The om lessons pass read the window 2026-11-09 to 2026-11-15 (7 days), against 2026-11-02 to 2026-11-08.\n" +
 		"The proposal is for the class an error reads as success (fail-open).\n" +
 		"Its rule coverage is violated-anyway: rule #1 covers it and it still appears.\n" +
 		"It counted 6 finding(s) on 4 bead(s) with 2 round(s) burned, against 1 finding(s) on 1 bead(s) with 0 round(s) in the prior window.\n" +
+		"That is 0.75 finding(s) per review in this window, against 0.25 in the prior window.\n" +
 		"The example beads are gt-a, gt-b, gt-c.\n" +
 		"The overseer writes the directive edit in /town/directives.\n"
 	got := ProposalNote(p, window, "/town/directives")
@@ -231,6 +235,58 @@ func TestReworkProgramProposalNote(t *testing.T) {
 		if strings.HasPrefix(line, "## ") {
 			t.Errorf("the note carries a shaped section heading %q, want prose only", line)
 		}
+	}
+}
+
+// TestReworkProgramProposalNoteWithoutText: a window whose verdicts carried no
+// finding text has no rate per review, so the note says that instead of
+// printing a "-" rate. Each row is one window with no text.
+func TestReworkProgramProposalNoteWithoutText(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name           string
+		currentReviews int
+		priorReviews   int
+		wantRate       string
+	}{
+		{
+			name:           "no current text",
+			currentReviews: 0, priorReviews: 4,
+			wantRate: "No review in this window carried finding text, so there is no rate per review.\n",
+		},
+		{
+			name:           "no prior text",
+			currentReviews: 8, priorReviews: 0,
+			wantRate: "That is 0.75 finding(s) per review in this window; no review in the prior window carried finding text.\n",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			p := Proposal{
+				ID:       "fail-open",
+				Name:     "an error reads as success",
+				Coverage: "violated-anyway: rule #1 covers it and it still appears",
+				Current:  ClassCounts{Findings: 6, Beads: 4, Rounds: 2},
+				Prior:    ClassCounts{Findings: 1, Beads: 1},
+				Examples: []string{"gt-a", "gt-b", "gt-c"},
+
+				CurrentReviews: tc.currentReviews,
+				PriorReviews:   tc.priorReviews,
+			}
+			window := "2026-11-09 to 2026-11-15 (7 days), against 2026-11-02 to 2026-11-08"
+			want := "The om lessons pass read the window 2026-11-09 to 2026-11-15 (7 days), against 2026-11-02 to 2026-11-08.\n" +
+				"The proposal is for the class an error reads as success (fail-open).\n" +
+				"Its rule coverage is violated-anyway: rule #1 covers it and it still appears.\n" +
+				"It counted 6 finding(s) on 4 bead(s) with 2 round(s) burned, against 1 finding(s) on 1 bead(s) with 0 round(s) in the prior window.\n" +
+				tc.wantRate +
+				"The example beads are gt-a, gt-b, gt-c.\n" +
+				"The overseer writes the directive edit in /town/directives.\n"
+			got := ProposalNote(p, window, "/town/directives")
+			if got != want {
+				t.Errorf("ProposalNote() =\n%q\nwant\n%q", got, want)
+			}
+		})
 	}
 }
 
@@ -301,6 +357,19 @@ func TestReworkProgramProposalsTooFew(t *testing.T) {
 		if len(got) != 1 || got[0].TooFew != tc.wantFew {
 			t.Errorf("%d finding(s): TooFew = %+v, want %v", tc.findings, got, tc.wantFew)
 		}
+	}
+}
+
+// TestReworkProgramProposalsCarryReviewDivisors: each proposal carries both windows' divisors.
+func TestReworkProgramProposalsCarryReviewDivisors(t *testing.T) {
+	t.Parallel()
+	report := Report{
+		Window: Window{Verdicts: 9, NoFindingText: 2}, Prior: Window{Verdicts: 4, NoFindingText: 1},
+		Classes: []ClassRow{{ID: "fail-open", Rule: 1, Current: ClassCounts{Findings: 6}}},
+	}
+	got := Proposals(report, map[string]bool{"1": true})
+	if len(got) != 1 || got[0].CurrentReviews != 7 || got[0].PriorReviews != 3 {
+		t.Errorf("Proposals() = %+v, want divisors 7 and 3", got)
 	}
 }
 
