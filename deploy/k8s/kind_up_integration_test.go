@@ -37,25 +37,66 @@ func before(calls, a, b string) bool {
 	return i >= 0 && j >= 0 && i < j
 }
 
-// controlPlaneHostPorts counts the hostPort mappings inside a kind config's
-// control-plane node entry.
-func controlPlaneHostPorts(cfg string) int {
-	for _, block := range strings.Split(cfg, "\n- role:")[1:] {
-		if strings.HasPrefix(block, " control-plane\n") {
-			return strings.Count(block, "hostPort:")
-		}
-	}
-	return 0
+// hasPerm reports whether path exists with exactly the permission bits perm.
+func hasPerm(path string, perm os.FileMode) bool {
+	fi, err := os.Stat(path)
+	return err == nil && fi.Mode().Perm() == perm
 }
 
-// tail returns the last n lines of s, so a check's failure shows the run's
+// controlPlaneHostPorts counts the hostPort mappings inside a kind config's
+// control-plane node entry: a line starting "- role: control-plane" opens the
+// block and any other line starting "- role:" closes it.
+func controlPlaneHostPorts(cfg string) int {
+	n := 0
+	inControlPlane := false
+	for _, line := range strings.Split(cfg, "\n") {
+		switch {
+		case strings.HasPrefix(line, "- role: control-plane"):
+			inControlPlane = true
+		case strings.HasPrefix(line, "- role:"):
+			inControlPlane = false
+		case inControlPlane && strings.Contains(line, "hostPort"):
+			n++
+		}
+	}
+	return n
+}
+
+// lastLines returns the last n lines of s, so a check's failure shows the run's
 // closing output without repeating an unbounded log.
-func tail(s string, n int) string {
+func lastLines(s string, n int) string {
 	lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
 	if len(lines) > n {
 		lines = lines[len(lines)-n:]
 	}
 	return strings.Join(lines, "\n")
+}
+
+// TestIntegrationKindControlPlaneHostPorts counts hostPort mappings in the
+// control-plane node block only.
+func TestIntegrationKindControlPlaneHostPorts(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		cfg  string
+		want int
+	}{
+		{
+			name: "the mapping in the control-plane block",
+			cfg:  "- role: control-plane\n  extraPortMappings:\n  - hostPort: 28443\n- role: worker\n  extraPortMappings: []\n",
+			want: 1,
+		},
+		{
+			name: "the mapping in a worker block",
+			cfg:  "- role: control-plane\n  extraPortMappings: []\n- role: worker\n  extraPortMappings:\n  - hostPort: 28443\n",
+			want: 0,
+		},
+	}
+	for _, tc := range cases {
+		if got := controlPlaneHostPorts(tc.cfg); got != tc.want {
+			t.Errorf("%s: got %d, want %d", tc.name, got, tc.want)
+		}
+	}
 }
 
 // freshUpViolations returns the fresh-up absence checks a run broke.
@@ -125,14 +166,8 @@ func TestIntegrationKindFreshUp(t *testing.T) {
 	sum := sha256.Sum256(body)
 	digestOK := pinErr == nil && bodyErr == nil && strings.TrimSpace(string(pin)) == hex.EncodeToString(sum[:])
 	hosts := readFileOr(s.state+"/hosts.toml", "")
-	mtlsDir, mtlsDirErr := os.Stat(mtls)
-	keyStat, keyErr := os.Stat(mtls + "/tls.key")
-	caStat, caErr := os.Stat(mtls + "/ca.crt")
-	crtStat, crtErr := os.Stat(mtls + "/tls.crt")
-	mtlsOK := mtlsDirErr == nil && mtlsDir.Mode().Perm() == 0o700 &&
-		keyErr == nil && keyStat.Mode().Perm() == 0o600 &&
-		caErr == nil && caStat.Mode().Perm() == 0o600 &&
-		crtErr == nil && crtStat.Mode().Perm() == 0o600
+	mtlsOK := hasPerm(mtls, 0o700) && hasPerm(mtls+"/tls.key", 0o600) &&
+		hasPerm(mtls+"/ca.crt", 0o600) && hasPerm(mtls+"/tls.crt", 0o600)
 	checks := []struct {
 		name string
 		ok   bool
@@ -154,7 +189,7 @@ func TestIntegrationKindFreshUp(t *testing.T) {
 	}
 	for _, tc := range checks {
 		if !tc.ok {
-			t.Errorf("fresh up check failed: %s\noutput tail:\n%s\ncalls:\n%s", tc.name, tail(out, 30), tail(calls, 30))
+			t.Errorf("fresh up check failed: %s\noutput tail:\n%s\ncalls tail:\n%s", tc.name, lastLines(out, 40), lastLines(calls, 40))
 		}
 	}
 	if v := freshUpViolations(out, calls, s.home, exists(s.home+"/.kube"), exists(s.home+"/.config/openshell"), len(stages) > 0); len(v) > 0 {
@@ -184,8 +219,15 @@ func TestIntegrationKindContextAndPorts(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("up.sh exited %d with GT_K8S_API_PORT=%s, want 0", code, port)
 		}
-		if cfg := readFileOr(s.state+"/kind-config.yaml", ""); !strings.Contains(cfg, "apiServerPort: "+port) {
+		cfg := readFileOr(s.state+"/kind-config.yaml", "")
+		if !strings.Contains(cfg, "apiServerPort: "+port) {
 			t.Errorf("kind config lacks apiServerPort: %s:\n%s", port, cfg)
+		}
+		if strings.Contains(cfg, "__API_PORT__") {
+			t.Errorf("kind config still holds __API_PORT__ with GT_K8S_API_PORT=%s:\n%s", port, cfg)
+		}
+		if !strings.Contains(cfg, "hostPort: 28443") {
+			t.Errorf("kind config lacks hostPort: 28443 with GT_K8S_API_PORT=%s:\n%s", port, cfg)
 		}
 	}
 }
