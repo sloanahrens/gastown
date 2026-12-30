@@ -1,7 +1,7 @@
 # Spec dispatcher
 
-The spec dispatcher (gt-4k3fj.5) turns a spec bead into a running polecat
-without an operator or mayor in the loop. A spec is a work bead with the
+The spec dispatcher turns a spec bead into a running polecat without an
+operator in the loop. A spec is a work bead with the
 sections the lint checks — Goal, Constraints, Out of scope, Gate and Size
 unless a template file supplies its own list — an acceptance list, and a Size
 Change line when the lint's budget setting asks for one; `/workorder` usually
@@ -9,11 +9,11 @@ writes it.
 
 ## Shape is a property of every work bead
 
-The lint checks shape, not bookkeeping (gt-mmsr2). It reads the five `## `
+The lint checks shape, not bookkeeping. It reads the five `## `
 sections and the acceptance list of a task, bug or feature the same way; a
 bead's type and labels do not decide whether it is checked.
 
-The label `spec` is **retired: accepted and ignored** (gt-mmsr2). Leave it off
+The label `spec` is **retired: accepted and ignored**. Leave it off
 new beads; a filer who adds it by habit changes nothing.
 
 ## `gt spec lint <id>`
@@ -52,7 +52,7 @@ another rig. The check does not need the town's rig list: a path is refused
 when its rig segment is not the bead's own rig. The list only narrows which
 segments count as rigs, so with it a town directory that is no rig (such as
 `/sandbox/gt/docs/`) passes. An absent rig registry reads as an empty list, and
-the check still refuses (gt-qotsst).
+the check still refuses.
 
 The other-rig advisory is one `advice:` line, never a refusal: a Goal or
 Constraints line that reads something "in the `<rig>` rig" for another rig asks
@@ -62,8 +62,8 @@ did not run, and fires only on that "in the `<name>` rig" form, so "the project
 repo" and a rig named as a tool (`om review`) do not match.
 
 The path check reads its paths from the `## Files` section when the bead has
-one, and that section is its only source (gt-hgt9j.10). A bead without one
-reads its paths from the Constraints section (gt-7t1im), and checks only the
+one, and that section is its only source. A bead without one
+reads its paths from the Constraints section, and checks only the
 tokens that read as repo files — a slash-separated path whose last segment
 carries an extension — so a directory, a package, a command, a symbol, a glob
 and a URL are passed rather than guessed at. On a bead without a `## Files`
@@ -114,7 +114,7 @@ decides and reports without slinging, labeling or commenting.
    parked or docked. Epics, agent beads, wisps, the other runtime families and
    the non-work types (`chore`, `docs`, ...) are never candidates, and the
    retired label `spec` and type `feature` are not required — the candidate
-   filter does not read them (gt-mmsr2). A bead held off the dispatch path is
+   filter does not read them. A bead held off the dispatch path is
    skipped: labeled `gt:ready-to-land`, `spec-dispatch-failed`, `crew-only`,
    `split`, `overseer-only` (the overseer vets or releases it first) or
    `operator-only` (only the operator can settle it), or carrying a dispatch
@@ -127,17 +127,17 @@ decides and reports without slinging, labeling or commenting.
 
    `split` is the positive signal recorded at split time by whoever cuts a bead
    into sibling beads: the parent's scope now lives on them, so it is never
-   slung, even after every child closes (hq-et8bc). The ready query filters it,
+   slung, even after every child closes. The ready query filters it,
    so no skip line names one. A bead that merely has children is not split —
    the container rule skips it only while a child is open and releases it when
    the last one closes, and with no label it is dispatched as the candidate it
-   was (gt-gektq). `needs-split` is a different label: the overrun guard's
+   was. `needs-split` is a different label: the overrun guard's
    hand-back, a dispatch hold a person settles by cutting the bead smaller and
    removing it.
 3. A candidate with an unresolved blocking dependency is skipped with the
    reason `blocked by <blocker> (<status>)`, even when the ready board listed
    it: bd's ready query reads a deferred blocker as resolved and the dispatcher
-   does not (gt-ndad8). The edges come from the tick's one batched read per rig,
+   does not. The edges come from the tick's one batched read per rig,
    so the check costs no per-candidate read, and a candidate whose edges could
    not be read waits for the next tick rather than dispatching blind.
 4. Each candidate is linted, and `polecat_pool.shape_gate` decides what the
@@ -150,18 +150,18 @@ decides and reports without slinging, labeling or commenting.
      needs planning — nothing is slung for it, it wears the `needs-planning`
      label, and the tick reports its planning state, `needs plan` while it
      waits for a proposal or `plan proposed` once a plan job has written its
-     `PLAN PROPOSAL` block for the operator to file (gt-4k3fj.14, gt-tod3q).
+     `PLAN PROPOSAL` block for the operator to file.
      A bead labeled `spec-shape-waived` waives the lint and is slung anyway;
    - `refuse` holds a refused bead the same way and labels it `needs-shape`;
-     a bead that needs planning is held exactly as under `warn` (gt-tod3q).
-     Under either gate the tick spawns no planner (gt-4rizh), so a held bead
+     a bead that needs planning is held exactly as under `warn`.
+     Under either gate the tick spawns no planner, so a held bead
      waits for the operator.
 5. A spec that clears the shape gate takes the first free seat and is slung
    through the shared rig-dispatch path in-process, with no auto-convoy. Content
    overlap does not hold a candidate on files or test identifiers. A candidate
    that names a path or a test another bead names is slung like any other,
    including one a polecat seat already has in flight, and the tick says nothing
-   about a hold for it (gt-e1ufo). Landings are serial per rig and rebase, so a
+   about a hold for it. Landings are serial per rig and rebase, so a
    conflict costs a bounce, which is cheaper than an idle seat. The exception is
    a **target claim**: a candidate naming a test file another bead names by the
    same full path is held while that bead is in flight, or is open and one this
@@ -169,7 +169,7 @@ decides and reports without slinging, labeling or commenting.
    but never slings — the shape gate holds it, it needs planning — claims
    nothing; a bead it slates and the sling then refuses holds for the rest of
    the tick. Two beads that name one test file are two seats on one line of it,
-   which rebounds as a rebase conflict rather than a bounce (gt-n6jbw). Two
+   which rebounds as a rebase conflict rather than a bounce. Two
    beads name one file only when the full paths they spell are equal; a bare
    name states no directory, so it names no one file and never matches, and a
    path in one package never matches a path in another. A peer that already
@@ -177,10 +177,10 @@ decides and reports without slinging, labeling or commenting.
    — and neither does a peer whose own design and notes could not be read: an
    unread claim names no full path, so the tick slings past it and notes the
    peer rather than letting the unknown claim look idle, and any conflict
-   resolves at the merge (gt-dnp9c). A handoff note and a crew or bird
+   resolves at the merge. A handoff note and a crew or bird
    session's bead are not peers in flight: each wears an in-flight status for
    as long as the session runs though nothing is built on the file, so neither
-   claims a target (gt-d5f5q). Two beads naming different tests of one file
+   claims a target. Two beads naming different tests of one file
    (`TestFoo` against `TestBar`) target different assertions and do not hold
    each other, and a bead naming no test file claims nothing. Before changing
    what holds, read `specdispatch.TargetClaimHold`. A claim set the tick cannot
@@ -195,7 +195,7 @@ decides and reports without slinging, labeling or commenting.
 ## The verdict ledger
 
 Every real tick records each candidate it passed over, and why, in
-`<town>/.runtime/spec_dispatch/verdicts.json` (gt-8thox). One entry per bead:
+`<town>/.runtime/spec_dispatch/verdicts.json`. One entry per bead:
 the class — `skipped`, `refused`, `planning`, `failed` or `deferred` — the
 reason line the tick printed for it, `first_at` and `last_at`, and `ticks`,
 the number of consecutive ticks the verdict has stood. A tick can pass over a
@@ -226,12 +226,12 @@ A ledger older than five minutes, or one the page cannot read, is stale, and
 the page presents no verdict from it: no chip, tag or row line claims a skip,
 and one note above the rows gives the ledger's age or names the failed read.
 A held or stopped dispatcher stops writing, so its last tick's verdicts read
-as current would be a claim nothing backs (gt-ckncx).
+as current would be a claim nothing backs.
 
 ## The overrun-stop flag
 
 Some bead shapes ran past the overrun guard more often than others on the rig
-the box was measured on (gt-b9j3o.4). The dispatcher therefore notes a
+the box was measured on. The dispatcher therefore notes a
 candidate that matches that box as it slings it: the comment names the seat's
 model and the rig's review threshold, the two facts of the box the bead itself
 does not show.
@@ -256,7 +256,7 @@ reviewed from — not the review config of a landing in flight.
 
 A bead the red-main owner filed (label `red-main`) is held while that owner is
 undoing the breakage it was filed for. Otherwise the dispatcher spends a seat
-on the fix forward and the two race over the same package (gt-zkdwt).
+on the fix forward and the two race over the same package.
 
 The owner records the revert it is building or has queued in the rig's red-main
 state file, `.runtime/red-main/<rig>.json`, under `revert` (`culprit`, and the
@@ -271,7 +271,7 @@ from a seat for good.
 ## A recovered bead resumes its branch
 
 The patrol tick readies a dead polecat's bead with the branch its unlanded work
-survives on, in the bead's notes (gt-gzhin.2). The dispatcher reads the newest
+survives on, in the bead's notes. The dispatcher reads the newest
 `resume_branch: <branch>` line and slings the bead onto that branch — the
 equivalent of `gt sling --branch <branch>` — so reopened work continues where
 it stopped instead of a second polecat starting from main over it. The tick's
@@ -285,8 +285,8 @@ next tick rather than handing preserved work to a fresh start (ADR 0005).
 ## A bead can declare its formula
 
 A bead labeled `formula:<name>` is slung with that formula instead of the
-rig's default, through the same seat choice, holds and caps as any other bead
-(gt-j5cr2). Its variables are the lines of a `## Formula vars` section in the
+rig's default, through the same seat choice, holds and caps as any other bead.
+Its variables are the lines of a `## Formula vars` section in the
 description, one `key=value` per line up to the next `## ` heading. Blank
 lines and lines starting with `#` are ignored, and a repeated key keeps its
 last value.
@@ -306,7 +306,7 @@ another keeps the dispatch it first went out on and cannot restart its clock by
 moving, and a bead whose work was finished, closed or stopped starts over when it
 is dispatched again. A landing needs no end of its own: it follows the seat's own
 `gt done`, whose event ends the run first. The dashboard's polecat Age is this
-same clock, labelled as the bead's dispatch time (gt-tzbtf).
+same clock, labelled as the bead's dispatch time.
 
 An overrun stop records that run end on the bead (`overrun_stop`, stamped with
 the session stop's time) before it hands the bead back, so a dispatch after a
@@ -322,7 +322,7 @@ holder's clock.
 The seat map, `polecat_pool.seats` in `settings/config.json`, is the one place
 that says which models run, how many of each and when. It holds any number of
 agents. Every reader goes through one loader, `config.Seats`, so the dispatcher,
-`gt sling`, the roster and `gt pool show` cannot disagree about it (gt-mukgk).
+`gt sling`, the roster and `gt pool show` cannot disagree about it.
 
 Each key of `seats` is an agent name, and each agent has one seat; a `cap` of 0
 closes it. The agent's command, arguments and environment stay in the `agents`
@@ -336,7 +336,7 @@ environment's) and ahead of the seat's computed `-p` parallelism, which is left
 off when either value names a `-p`. Only `-trimpath`, `-mod=readonly`, `-race`,
 `-gcflags=all=-dwarf=false` and `-p=<n>` load; the loader refuses any other flag
 by name, so a settings file cannot retarget the toolchain, linker or compiler
-with `-toolexec` or `-ldflags` (gt-gg9hv.42). `-gcflags=all=-dwarf=false` drops
+with `-toolexec` or `-ldflags`. `-gcflags=all=-dwarf=false` drops
 DWARF debug information, which shrinks the big test archives by about a third,
 and it is part of Go's cache key, so the first run after a seat adds it is cold.
 
@@ -395,7 +395,7 @@ never overfilled.
 ### Names
 
 A name drawn for a seat is bound to that seat's agent and is never handed to
-another (gt-m9dty). A seat with a `names` list draws from it first; a seat with
+another. A seat with a `names` list draws from it first; a seat with
 no list, or whose list is spent, draws from the themed default list. A name
 bound before a list named it keeps its binding.
 
@@ -409,7 +409,7 @@ writes nothing. `gt pool --help` lists the verbs.
 
 Every seat key is read on every tick, so a seat added, moved or closed applies
 at the next tick: no daemon restart and no kickstart, which cut the tick then in
-flight the last time one was run (gt-jdnab). The daemon logs `spec_dispatch:
+flight the last time one was run. The daemon logs `spec_dispatch:
 seats now ...` on the tick that reads a map different from the last one, and a
 seat file that does not parse parks the ticker with one line per distinct error,
 leaving the seats in force the ones the last good read named rather than ticking
@@ -421,8 +421,7 @@ restart.
 
 Every dispatch carries sling args telling the polecat that install and
 uninstall tests use a temporary `INSTALL_DIR` and never the real
-`~/.local/bin`. The 2026-09-30 04:14 host wipe came from a guard blind spot,
-filed as gt-tt8sg.
+`~/.local/bin`.
 
 ## Failures
 
@@ -430,9 +429,9 @@ A Dolt serialization failure (Error 1213) retries the whole dispatch up to
 four times with jittered backoff; the bond step inside the sling already
 retries on its own. Contention that outlasts the last retry is a skip, not a
 failure: Dolt rolled the attempt back before reporting it, so the next tick
-repeats the dispatch with no label for anyone to remove (gt-9x16z). Pool and
+repeats the dispatch with no label for anyone to remove. Pool and
 merge-queue refusals are skips. A content overlap is never a refusal on the
-dispatch path (gt-e1ufo), so it defers nothing. A skip also hands back the seat the tick charged
+dispatch path, so it defers nothing. A skip also hands back the seat the tick charged
 for the candidate, so a deferral does not leave the tick counting a seat no
 polecat took. Any other failure
 leaves the bead unassigned, adds `spec-dispatch-failed` and one comment saying
@@ -441,7 +440,7 @@ retry.
 
 ## Turning the ticker off
 
-The ticker is on by default (gt-1gnq9): the seat-refill plugin is gone, so it
+The ticker is on by default: the seat-refill plugin is gone, so it
 is the only thing that fills a free seat from ready work, and a town that
 dispatches nothing until an operator switches it on is the failure it exists to
 prevent.
@@ -461,15 +460,15 @@ window with the ticker on and no tick landed in it, so a town with no working
 dispatcher says so from the one signal an operator reads. A tick that
 refused, replanned or skipped its candidates was working, not stalled. A tick
 whose roster the daemon cannot read is `dispatch[?]`: an unreadable roster is
-not a full town (gt-xiw7o). A seat file that does not parse parks the ticker
+not a full town. A seat file that does not parse parks the ticker
 outright, and it reads `dispatch=parked[R]` with the read error as its detail:
 the ticker runs no tick while parked, so without the reason it would look
-silent (gt-jdnab).
+silent.
 
 The field counts the ready beads carrying `spec-dispatch-failed` as well, so a
 bead a failed dispatch left out of the queue is visible even while the
 dispatcher itself is healthy: `dispatch=ok_(3_failed)[R]` is three beads
-waiting for someone to clear the label (gt-q6zoo). The count is the newest
+waiting for someone to clear the label. The count is the newest
 tick's, so it comes off the line on the next tick after the label is cleared;
 it rides whichever state the field already reads (`off_(2_failed)`,
 `stalled_(1_failed)`), and a `dispatch[?]` or `dispatch=silent[R]` field shows
@@ -478,12 +477,12 @@ no count to show on the line.
 
 The count is read from the tick's own ready board, not a second query: the
 `bd ready --json` the dispatcher runs hydrates each issue's `labels` array
-(verified against a live board, gt-q6zoo), so the beads the label holds are in
+(verified against a live board), so the beads the label holds are in
 the same snapshot as the candidates and the tick counts them in one pass.
 
 ## seat-refill
 
-The plugin this ticker replaced is deleted (gt-4k3fj.8.8): the ticker is the
+The plugin this ticker replaced is deleted: the ticker is the
 town's automatic dispatch path, and its policy is the same `polecat_pool` keys
 the plugin read. Deleting the directory from the repo does not remove the
 runtime copy at `<town>/plugins` — `make install` runs `gt plugin sync`, which
@@ -492,4 +491,4 @@ copies and updates but does not remove. After this lands, run `gt plugin sync
 plugin keeps dispatching beside the ticker.
 
 The ticker counts every polecat, whoever slung it, so it never exceeds a cap
-a mayor sling already filled. It skips the tick instead.
+already filled. It skips the tick instead.
