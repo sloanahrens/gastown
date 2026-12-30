@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"errors"
 	"go/build"
+	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/steveyegge/gastown/internal/presubmit"
 	"github.com/steveyegge/gastown/internal/testutil/unittier"
@@ -150,5 +153,74 @@ func TestBuildExcludedInFailsClosedOnAnUnreadableFile(t *testing.T) {
 	linux := &build.Context{GOOS: "linux", GOARCH: "amd64", Compiler: "gc"}
 	if buildExcludedIn(t.TempDir(), linux)("missing.go") {
 		t.Error("an unreadable file was treated as excluded: it must fail closed")
+	}
+}
+
+// streamDiff adds an error return to a/x.go and to b/y.go; streamCover executes neither.
+const streamDiff = "diff --git a/a/x.go b/a/x.go\n--- a/a/x.go\n+++ b/a/x.go\n@@ -0,0 +4 @@\n+\treturn err\n" +
+	"diff --git a/b/y.go b/b/y.go\n--- a/b/y.go\n+++ b/b/y.go\n@@ -0,0 +6 @@\n+\treturn err\n"
+const streamCover = "mode: set\nm/a/x.go:4.2,4.11 1 0\nm/b/y.go:6.2,6.11 1 0\n"
+
+// judgeStream judges streamDiff against profile, with stream written to the file judge reads.
+func judgeStream(t *testing.T, stream string, profile io.Reader) (presubmit.Result, error) {
+	path := filepath.Join(t.TempDir(), "unit.json")
+	if err := os.WriteFile(path, []byte(stream), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return judge(strings.NewReader(streamDiff), profile, "m", path, nil, func(string) bool { return false })
+}
+
+// TestStreamJudgesOnlyPassedPackages: a return in a package that passed is judged; one in a failed
+// package is excluded, not judged. A cached pass counts; a test-level pass under a failed package does
+// not (gt-8l5kom).
+func TestStreamJudgesOnlyPassedPackages(t *testing.T) {
+	t.Parallel()
+	a := presubmit.Finding{Path: "a/x.go", Line: 4, Text: "return err"}
+	b := presubmit.Finding{Path: "b/y.go", Line: 6, Text: "return err"}
+	for _, tc := range []struct {
+		name, stream       string
+		findings, excluded []presubmit.Finding
+		judged             int
+	}{
+		{"one package passed and one failed", "{\"Action\":\"pass\",\"Package\":\"m/a\"}\n{\"Action\":\"fail\",\"Package\":\"m/b\"}\n", []presubmit.Finding{a}, []presubmit.Finding{b}, 1},
+		{"a cached pass counts", "{\"Action\":\"pass\",\"Package\":\"m/a\"}\n{\"Action\":\"pass\",\"Package\":\"m/b\"}\n", []presubmit.Finding{a, b}, nil, 2},
+		{"a test-level pass under a failed package does not", "{\"Action\":\"pass\",\"Package\":\"m/a\"}\n{\"Action\":\"pass\",\"Package\":\"m/b\",\"Test\":\"TestY\"}\n{\"Action\":\"fail\",\"Package\":\"m/b\"}\n", []presubmit.Finding{a}, []presubmit.Finding{b}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			res, err := judgeStream(t, tc.stream, strings.NewReader(streamCover))
+			if err != nil {
+				t.Fatalf("judge: %v", err)
+			}
+			if !reflect.DeepEqual(res.Findings, tc.findings) || !reflect.DeepEqual(res.Excluded, tc.excluded) || res.Judged != tc.judged {
+				t.Errorf("findings %+v excluded %+v judged %d; want %+v, %+v, %d", res.Findings, res.Excluded, res.Judged, tc.findings, tc.excluded, tc.judged)
+			}
+		})
+	}
+}
+
+// TestStreamRefusesWhatItCannotRead: a missing stream, one that is not JSON or holds no events, and a
+// profile that cannot be read are errors, never a branch judged as all passed or none passed (gt-8l5kom).
+func TestStreamRefusesWhatItCannotRead(t *testing.T) {
+	t.Parallel()
+	none := func(string) bool { return false }
+	missing := filepath.Join(t.TempDir(), "missing.json")
+	if _, err := judge(strings.NewReader(streamDiff), strings.NewReader(streamCover), "m", missing, nil, none); err == nil {
+		t.Error("a missing stream judged the branch")
+	}
+	for _, tc := range []struct {
+		name, stream string
+		profile      io.Reader
+	}{
+		{"a line that is not JSON", "=== RUN TestA\n", strings.NewReader(streamCover)},
+		{"a stream with no events", "", strings.NewReader(streamCover)},
+		{"a profile that cannot be read", "{\"Action\":\"pass\",\"Package\":\"m/a\"}\n", iotest.ErrReader(errors.New("profile"))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if _, err := judgeStream(t, tc.stream, tc.profile); err == nil {
+				t.Error("judged the branch, want an error")
+			}
+		})
 	}
 }

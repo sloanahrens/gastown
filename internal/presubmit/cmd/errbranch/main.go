@@ -8,6 +8,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"go/build"
@@ -23,6 +24,7 @@ import (
 func main() {
 	base := flag.String("base", "origin/main", "ref the branch is compared against")
 	cover := flag.String("cover", "", "go test cover profile of the changed packages")
+	stream := flag.String("stream", "", "go test -json stream: judge only the packages that passed in it")
 	flag.Parse()
 	if *cover == "" {
 		failf("errbranch: -cover names the profile of the changed packages' tests")
@@ -47,13 +49,75 @@ func main() {
 	if err != nil {
 		failf("errbranch: %v", err)
 	}
-	res, err := presubmit.UntestedErrorBranches(bytes.NewReader(out), profile, module, nestedModuleIn("."), buildExcludedIn(".", &build.Default))
+	res, err := judge(bytes.NewReader(out), profile, module, *stream, nestedModuleIn("."), buildExcludedIn(".", &build.Default))
 	if err != nil {
 		failf("errbranch: %v", err)
 	}
 	if err := report(os.Stderr, res); err != nil {
 		failf("%v", err)
 	}
+}
+
+// judge runs the check. With streamPath set, only the packages with a package-level pass in that
+// go test -json stream are judged: the other packages' cover blocks are dropped, so they are excluded.
+func judge(diff, profile io.Reader, module, streamPath string, nested, excluded func(path string) bool) (presubmit.Result, error) {
+	notPassed := func(string) bool { return false }
+	if streamPath != "" {
+		f, err := os.Open(streamPath)
+		if err != nil {
+			return presubmit.Result{}, err
+		}
+		defer f.Close()
+		passed, err := passedPackages(f)
+		if err == nil {
+			profile, notPassed, err = keepPassed(profile, passed, module)
+		}
+		if err != nil {
+			return presubmit.Result{}, err
+		}
+	}
+	return presubmit.UntestedErrorBranches(diff, profile, module, nested, func(p string) bool { return notPassed(p) || excluded(p) })
+}
+
+// passedPackages returns the packages with a package-level pass: a cached pass counts, and a test
+// that passed under a failed package does not. A line that is not JSON, or no events, is an error.
+func passedPackages(r io.Reader) (map[string]bool, error) {
+	passed, dec, events := map[string]bool{}, json.NewDecoder(r), 0
+	for {
+		var ev struct{ Action, Package, Test string }
+		err := dec.Decode(&ev)
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, fmt.Errorf("go test -json stream: %w", err)
+		}
+		events++
+		if ev.Action == "pass" && ev.Test == "" {
+			passed[ev.Package] = true
+		}
+	}
+	if events == 0 {
+		return nil, fmt.Errorf("go test -json stream holds no events")
+	}
+	return passed, nil
+}
+
+// keepPassed drops the cover blocks of the packages that did not pass, and returns the rest with the
+// predicate that names their files. A profile names a file by its import path.
+func keepPassed(profile io.Reader, passed map[string]bool, module string) (io.Reader, func(string) bool, error) {
+	data, err := io.ReadAll(profile)
+	if err != nil {
+		return nil, nil, err
+	}
+	var kept strings.Builder
+	for _, line := range strings.SplitAfter(string(data), "\n") {
+		if name, _, ok := strings.Cut(line, ":"); ok && name != "mode" && !passed[pathDir(name)] {
+			continue
+		}
+		kept.WriteString(line)
+	}
+	return strings.NewReader(kept.String()), func(p string) bool { return !passed[pathDir(module+"/"+p)] }, nil
 }
 
 // report writes what the check judged, on every run, so a check that could see nothing reads as
