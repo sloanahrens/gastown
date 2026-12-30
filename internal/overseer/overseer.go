@@ -1,7 +1,6 @@
 // Package overseer is the files the overseer session leaves under
-// <town>/.runtime/overseer/: a heartbeat that says whether it is alive, a
-// journal of what it did by kind, and the marker the daemon's silent-overseer
-// rule keeps so it pushes once per silent period.
+// <town>/.runtime/overseer/: a heartbeat that says whether it is alive, and a
+// journal of what it did by kind.
 //
 // The overseer is a person-like role, not a supervised process: nothing here
 // restarts, kills or unhooks anything, and nothing reads the heartbeat except
@@ -84,11 +83,6 @@ func HeartbeatPath(townRoot string) string { return filepath.Join(Dir(townRoot),
 
 // JournalPath is journal.jsonl.
 func JournalPath(townRoot string) string { return filepath.Join(Dir(townRoot), "journal.jsonl") }
-
-// SilentPushPath is silent-push.json, the daemon's marker.
-func SilentPushPath(townRoot string) string {
-	return filepath.Join(Dir(townRoot), "silent-push.json")
-}
 
 // Heartbeat is heartbeat.json: when the overseer last said it was active, and
 // what it was doing.
@@ -256,32 +250,4 @@ func CountByKind(entries []Entry, now time.Time, window time.Duration) []KindCou
 		return out[i].Kind < out[j].Kind
 	})
 	return out
-}
-
-// SilentPush is silent-push.json: the heartbeat a silent-overseer push was
-// last sent for. Heartbeat is zero when the overseer had never beaten.
-type SilentPush struct {
-	Heartbeat time.Time `json:"heartbeat"`
-	PushedAt  time.Time `json:"pushed_at"`
-}
-
-// ReadSilentPush reads the marker. A missing file is (zero, false, nil).
-func ReadSilentPush(townRoot string) (SilentPush, bool, error) {
-	data, err := os.ReadFile(SilentPushPath(townRoot))
-	if errors.Is(err, os.ErrNotExist) {
-		return SilentPush{}, false, nil
-	}
-	if err != nil {
-		return SilentPush{}, false, err
-	}
-	var p SilentPush
-	if err := json.Unmarshal(data, &p); err != nil {
-		return SilentPush{}, false, fmt.Errorf("parsing %s: %w", SilentPushPath(townRoot), err)
-	}
-	return p, true, nil
-}
-
-// WriteSilentPush replaces the marker atomically.
-func WriteSilentPush(townRoot string, p SilentPush) error {
-	return atomicfile.EnsureDirAndWriteJSON(SilentPushPath(townRoot), p)
 }

@@ -76,21 +76,18 @@ func (f *fakeDeployForgejo) ListRunJobs(_ context.Context, _, _ string, runID in
 	return f.jobs[runID], nil
 }
 
-// deployRecorder records what one watch did, and can fail a delivery so a
-// test can pin what the watch retries.
+// deployRecorder records what one watch did, and can fail a raise or a clear so
+// a test can pin what the watch retries.
 type deployRecorder struct {
 	mu       sync.Mutex
 	raised   []deployRaise
 	cleared  []deployClear
-	pushed   []deployPush
 	raiseErr error
 	clearErr error
-	pushErr  error
 }
 
 type deployRaise struct{ Severity, Key, Message string }
 type deployClear struct{ Key, Reason string }
-type deployPush struct{ Title, Body string }
 
 func (r *deployRecorder) raise(severity, key, message string) error {
 	r.mu.Lock()
@@ -112,16 +109,6 @@ func (r *deployRecorder) clear(key, reason string) error {
 	return nil
 }
 
-func (r *deployRecorder) push(title, body string) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.pushErr != nil {
-		return r.pushErr
-	}
-	r.pushed = append(r.pushed, deployPush{title, body})
-	return nil
-}
-
 func (r *deployRecorder) raisedAlerts() []deployRaise {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -132,12 +119,6 @@ func (r *deployRecorder) clearedAlerts() []deployClear {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return append([]deployClear(nil), r.cleared...)
-}
-
-func (r *deployRecorder) pushes() []deployPush {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return append([]deployPush(nil), r.pushed...)
 }
 
 // newTestDeployWatch builds a watch over api for one repository, with the
@@ -152,7 +133,6 @@ func newTestDeployWatch(t *testing.T, api deployRunAPI) (*deployWatch, *deployRe
 	}
 	w.Raise = rec.raise
 	w.Clear = rec.clear
-	w.Push = rec.push
 	w.State = filepath.Join(t.TempDir(), deployWatchStateFile)
 	w.Now = func() time.Time { return deployTestNow }
 	return w, rec
@@ -217,9 +197,6 @@ func TestDeployWatch_StagingFailureOnMainRaisesOneMediumAlert(t *testing.T) {
 			t.Errorf("message %q does not name %q", got.Message, want)
 		}
 	}
-	if pushes := rec.pushes(); len(pushes) != 0 {
-		t.Errorf("pushes = %+v, want none for a medium severity", pushes)
-	}
 	if len(api.limits) != 1 || api.limits[0] != deployWatchRunLimit {
 		t.Errorf("list limits = %v, want one list at %d", api.limits, deployWatchRunLimit)
 	}
@@ -237,31 +214,6 @@ func TestDeployWatch_TheSameFailureRaisesNothingNew(t *testing.T) {
 
 	if raised := rec.raisedAlerts(); len(raised) != 1 {
 		t.Errorf("raised = %+v, want the one escalation the first poll filed", raised)
-	}
-}
-
-func TestDeployWatch_TagReleaseFailureIsHighAndPushes(t *testing.T) {
-	t.Parallel()
-	run := deployTestRun(77, deployWorkflowDeploy, "v0.1.3", deployRunFailed, deployTestNow.Add(-30*time.Minute), "chore: release v0.1.3")
-	api := &fakeDeployForgejo{runs: []forgejo.ActionRun{run}}
-	w, rec := newTestDeployWatch(t, api)
-
-	w.poll(context.Background())
-	w.poll(context.Background())
-
-	raised := rec.raisedAlerts()
-	if len(raised) != 1 {
-		t.Fatalf("raised = %+v, want one escalation", raised)
-	}
-	if raised[0].Severity != config.SeverityHigh {
-		t.Errorf("severity = %q, want %q", raised[0].Severity, config.SeverityHigh)
-	}
-	pushes := rec.pushes()
-	if len(pushes) != 1 {
-		t.Fatalf("pushes = %+v, want exactly one for a high severity", pushes)
-	}
-	if !strings.Contains(pushes[0].Title, deployTestRepo) || !strings.Contains(pushes[0].Body, "v0.1.3") {
-		t.Errorf("push = %+v, want the repository and the ref", pushes[0])
 	}
 }
 
@@ -361,9 +313,6 @@ func TestDeployWatch_HealthAlertsOncePerEnvironment(t *testing.T) {
 	if !strings.Contains(byKey[prodKey].Message, deployHealthProdJob) {
 		t.Errorf("message %q does not name the failing job", byKey[prodKey].Message)
 	}
-	if pushes := rec.pushes(); len(pushes) != 1 {
-		t.Errorf("pushes = %+v, want one for the failed prod smoke", pushes)
-	}
 }
 
 // TestDeployWatch_AGreenHealthRunOnlyClearsItsOwnEnvironment: the staging
@@ -420,9 +369,6 @@ func TestDeployWatch_SeverityDoesNotDependOnTheJobsRead(t *testing.T) {
 	}
 	if strings.Contains(raised[0].Message, "first failing job") {
 		t.Errorf("message %q names a job the watch could not read", raised[0].Message)
-	}
-	if pushes := rec.pushes(); len(pushes) != 1 {
-		t.Errorf("pushes = %+v, want the push a high severity is worth", pushes)
 	}
 
 	// A staging check whose job list names no prod smoke stays medium.
@@ -948,8 +894,7 @@ func TestDeployWatch_APageWhoseStampsNoneParseIsNotFollowed(t *testing.T) {
 }
 
 // TestDeployWatch_StateSurvivesARestart pins what the state file is for: a
-// daemon that restarts while a deploy is red neither re-raises the alert nor
-// pushes it to a person again.
+// daemon that restarts while a deploy is red does not re-raise the alert.
 func TestDeployWatch_StateSurvivesARestart(t *testing.T) {
 	t.Parallel()
 	run := deployTestRun(77, deployWorkflowDeploy, "v0.1.3", deployRunFailed, deployTestNow.Add(-time.Minute), "chore: release v0.1.3")
@@ -965,14 +910,30 @@ func TestDeployWatch_StateSurvivesARestart(t *testing.T) {
 	if raised := nextRec.raisedAlerts(); len(raised) != 0 {
 		t.Errorf("raised = %+v, want nothing: the alert state file says this run is already escalated", raised)
 	}
-	if pushes := nextRec.pushes(); len(pushes) != 0 {
-		t.Errorf("pushes = %+v, want nothing: the push for this run already went out", pushes)
-	}
 	// And a green run still clears what the earlier daemon raised.
 	api.runs = append(api.runs, deployTestRun(78, deployWorkflowDeploy, "v0.1.3", deployRunSucceeded, deployTestNow.Add(-time.Second), "release"))
 	next.poll(context.Background())
 	if cleared := nextRec.clearedAlerts(); len(cleared) != 1 {
 		t.Errorf("cleared = %+v, want the alert a previous daemon raised", cleared)
+	}
+}
+
+// TestDeployWatch_AStateFileThatRecordedAPushLoads: a state file a daemon wrote
+// while it still pushed loads, and the run it names is not raised again.
+func TestDeployWatch_AStateFileThatRecordedAPushLoads(t *testing.T) {
+	t.Parallel()
+	run := deployTestRun(77, deployWorkflowDeploy, "v0.1.3", deployRunFailed, deployTestNow.Add(-time.Minute), "chore: release v0.1.3")
+	api := &fakeDeployForgejo{runs: []forgejo.ActionRun{run}}
+	w, rec := newTestDeployWatch(t, api)
+	key := "deploy-failed:" + deployTestRepo + ":" + deployWorkflowDeploy + ":" + deployRefTag
+	writeJSONFile(t, w.State, map[string]any{
+		"open": map[string]any{key: map[string]any{"run": 77, "severity": config.SeverityHigh, "pushed": true}},
+	})
+
+	w.poll(context.Background())
+
+	if raised := rec.raisedAlerts(); len(raised) != 0 {
+		t.Errorf("raised = %+v, want nothing: the state file names run 77 as already escalated at high", raised)
 	}
 }
 
@@ -996,9 +957,6 @@ func TestDeployWatch_RestartWithFailedJobsReadKeepsHighSeverity(t *testing.T) {
 	if len(raised) != 1 || raised[0].Severity != config.SeverityHigh {
 		t.Fatalf("raised = %+v, want the prod smoke's one high escalation", raised)
 	}
-	if pushes := rec.pushes(); len(pushes) != 1 {
-		t.Fatalf("pushes = %+v, want the push a high severity is worth", pushes)
-	}
 
 	// The next daemon reads the same state file with the jobs call failing.
 	api.jobErr = fmt.Errorf("dial tcp: connection refused")
@@ -1009,16 +967,12 @@ func TestDeployWatch_RestartWithFailedJobsReadKeepsHighSeverity(t *testing.T) {
 	if raised := nextRec.raisedAlerts(); len(raised) != 0 {
 		t.Errorf("raised = %+v, want nothing: an unread jobs list is no answer about the prod smoke, and must not re-raise the standing high alert at medium", raised)
 	}
-	if pushes := nextRec.pushes(); len(pushes) != 0 {
-		t.Errorf("pushes = %+v, want nothing: the push for this run already went out", pushes)
-	}
 }
 
 // TestDeployWatch_UnreadJobsOfANewRunDoNotCarryAnotherRunsHigh: the open
 // alert is high because run 9's prod smoke failed. Run 10 then fails under the
 // same key and its jobs cannot be read. The standing high was earned by run 9,
-// so run 10 alerts at the level the workflow alone implies and pushes nothing
-// at high (gt-t2u66).
+// so run 10 alerts at the level the workflow alone implies, not high (gt-t2u66).
 func TestDeployWatch_UnreadJobsOfANewRunDoNotCarryAnotherRunsHigh(t *testing.T) {
 	t.Parallel()
 	first := deployTestRun(9, deployWorkflowHealth, deployRefMain, deployRunFailed, deployTestNow.Add(-time.Hour), "release smoke")
@@ -1040,9 +994,6 @@ func TestDeployWatch_UnreadJobsOfANewRunDoNotCarryAnotherRunsHigh(t *testing.T) 
 	raised := rec.raisedAlerts()
 	if len(raised) != 2 || raised[1].Severity == config.SeverityHigh {
 		t.Errorf("raised = %+v, want run 10 raised below high: its jobs were never read", raised)
-	}
-	if pushes := rec.pushes(); len(pushes) != 1 {
-		t.Errorf("pushes = %+v, want only run 9's push", pushes)
 	}
 }
 
@@ -1102,62 +1053,6 @@ func TestDeployWatch_AClearThatDidNotLandIsRetried(t *testing.T) {
 	}
 	if failures := w.failures(); len(failures) != 0 {
 		t.Errorf("failures = %+v, want the picture green once the clear landed", failures)
-	}
-}
-
-// TestDeployWatch_APushThatDidNotLandIsRetried: the push goes out once per
-// run, and a push that failed was not delivered, so it is owed again.
-func TestDeployWatch_APushThatDidNotLandIsRetried(t *testing.T) {
-	t.Parallel()
-	run := deployTestRun(77, deployWorkflowDeploy, "v0.1.3", deployRunFailed, deployTestNow.Add(-time.Minute), "chore: release v0.1.3")
-	api := &fakeDeployForgejo{runs: []forgejo.ActionRun{run}}
-	w, rec := newTestDeployWatch(t, api)
-	rec.pushErr = fmt.Errorf("notify: exit 1")
-
-	w.poll(context.Background())
-	if raised := rec.raisedAlerts(); len(raised) != 1 {
-		t.Fatalf("raised = %+v, want the escalation the push rides on", raised)
-	}
-
-	rec.mu.Lock()
-	rec.pushErr = nil
-	rec.mu.Unlock()
-	w.poll(context.Background())
-
-	if pushes := rec.pushes(); len(pushes) != 1 {
-		t.Errorf("pushes = %+v, want the retry that landed", pushes)
-	}
-	if raised := rec.raisedAlerts(); len(raised) != 1 {
-		t.Errorf("raised = %+v, want no second escalation for a push retry", raised)
-	}
-}
-
-// TestDeployWatch_SecondFailingRunPushesAgain: the release failed twice with
-// the first alert still open, so the second failure is a second run and the
-// high-severity push it is worth is owed again. The push goes out once per
-// run, not once per key (gt-xkikw).
-func TestDeployWatch_SecondFailingRunPushesAgain(t *testing.T) {
-	t.Parallel()
-	first := deployTestRun(77, deployWorkflowDeploy, "v0.1.3", deployRunFailed, deployTestNow.Add(-30*time.Minute), "chore: release v0.1.3")
-	api := &fakeDeployForgejo{runs: []forgejo.ActionRun{first}}
-	w, rec := newTestDeployWatch(t, api)
-
-	w.poll(context.Background())
-
-	second := deployTestRun(78, deployWorkflowDeploy, "v0.1.4", deployRunFailed, deployTestNow.Add(-time.Minute), "chore: release v0.1.4")
-	api.runs = []forgejo.ActionRun{second, first}
-	w.poll(context.Background())
-
-	raised := rec.raisedAlerts()
-	if len(raised) != 2 {
-		t.Fatalf("raised = %+v, want the escalation of each failing run", raised)
-	}
-	pushes := rec.pushes()
-	if len(pushes) != 2 {
-		t.Fatalf("pushes = %+v, want one for each failing run", pushes)
-	}
-	if !strings.Contains(pushes[1].Body, "v0.1.4") {
-		t.Errorf("second push = %+v, want the run that is failing now", pushes[1])
 	}
 }
 
@@ -1343,7 +1238,7 @@ func (tr endpointTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // TestDeployWatch_TokenNeverReachesTheAlert drives the watch through the real
 // viewer client: the token authenticates the read and appears nowhere else —
-// not in a run's text, and so not in an escalation or a push.
+// not in a run's text, and so not in an escalation.
 func TestDeployWatch_TokenNeverReachesTheAlert(t *testing.T) {
 	t.Parallel()
 	const secret = "viewer-token-that-must-not-be-printed"
@@ -1353,8 +1248,7 @@ func TestDeployWatch_TokenNeverReachesTheAlert(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/actions/runs"):
-			// A release run, so both the escalation and the push are written
-			// and both are checked for the token.
+			// A release run, so an escalation is written and checked for the token.
 			_, _ = io.WriteString(w, `{"total_count":1,"workflow_runs":[{"id":77,"status":"failure","title":"chore: release v0.1.3","prettyref":"v0.1.3","workflow_id":".forgejo/workflows/deploy.yml","created":"2026-10-15T17:00:00Z","html_url":"http://forgejo.test/acme/fractals-nextjs/actions/runs/77"}]}`)
 		case strings.HasSuffix(r.URL.Path, "/jobs"):
 			_, _ = io.WriteString(w, `[{"id":1,"run_id":77,"name":"deploy-production","status":"failure"}]`)
@@ -1382,15 +1276,6 @@ func TestDeployWatch_TokenNeverReachesTheAlert(t *testing.T) {
 	}
 	if strings.Contains(raised[0].Message, secret) {
 		t.Errorf("the escalation carries the token: %q", raised[0].Message)
-	}
-	pushes := rec.pushes()
-	if len(pushes) != 1 {
-		t.Fatalf("pushes = %+v, want the high severity push this run earns", pushes)
-	}
-	for _, p := range pushes {
-		if strings.Contains(p.Title+p.Body, secret) {
-			t.Errorf("the push carries the token: %+v", p)
-		}
 	}
 }
 
@@ -1635,30 +1520,6 @@ func TestDeployWatch_AGreenRunClearsAnAlertWhoseStateFileIsGone(t *testing.T) {
 	next.poll(context.Background())
 	if cleared := nextRec.clearedAlerts(); len(cleared) != 0 {
 		t.Errorf("cleared = %+v, want nothing once the state file names the alerts", cleared)
-	}
-}
-
-// TestDeployWatch_ARecordedPushNeedsACommand pins that a town with no
-// operational.overseer.silent_push owes no push: nothing is recorded as
-// delivered, so configuring the command later still reaches a person.
-func TestDeployWatch_ARecordedPushNeedsACommand(t *testing.T) {
-	t.Parallel()
-	run := deployTestRun(77, deployWorkflowDeploy, "v0.1.3", deployRunFailed, deployTestNow.Add(-time.Minute), "chore: release v0.1.3")
-	api := &fakeDeployForgejo{runs: []forgejo.ActionRun{run}}
-	w, rec := newTestDeployWatch(t, api)
-	w.Push = nil
-
-	w.poll(context.Background())
-
-	if pushes := rec.pushes(); len(pushes) != 0 {
-		t.Errorf("pushes = %+v, want none with no command configured", pushes)
-	}
-
-	w.Push = rec.push
-	w.poll(context.Background())
-
-	if pushes := rec.pushes(); len(pushes) != 1 {
-		t.Errorf("pushes = %+v, want the push for the failure that still stands", pushes)
 	}
 }
 

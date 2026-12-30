@@ -233,20 +233,3 @@ func TestOverseerSilent(t *testing.T) {
 		}
 	}
 }
-
-func TestOverseerSilentPushMarkerRoundTrip(t *testing.T) {
-	t.Parallel()
-	town := t.TempDir()
-
-	if _, have, err := ReadSilentPush(town); have || err != nil {
-		t.Fatalf("no marker = have %v, err %v", have, err)
-	}
-	want := SilentPush{Heartbeat: t0.Add(-2 * time.Hour), PushedAt: t0}
-	if err := WriteSilentPush(town, want); err != nil {
-		t.Fatal(err)
-	}
-	got, have, err := ReadSilentPush(town)
-	if err != nil || !have || !got.Heartbeat.Equal(want.Heartbeat) || !got.PushedAt.Equal(want.PushedAt) {
-		t.Errorf("ReadSilentPush = %+v, %v, %v", got, have, err)
-	}
-}

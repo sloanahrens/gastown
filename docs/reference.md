@@ -1684,14 +1684,11 @@ The `overseer.silent` rule (info, no wake) holds while the heartbeat is older
 than `overseer.silent_after` (default `90m`) and either the spec dispatcher's
 newest tick, under ten minutes old, found ready beads, or an open question is
 owed a move by the overseer: no comment yet, or answered by the operator. A town whose
-overseer has never beaten is silent. When `overseer.silent_push` names a
-`notify.commands` entry, the daemon pushes through it once per silent period,
-the period being one stale heartbeat; `silent-push.json` in the same directory
-records the heartbeat time it pushed for. Both keys sit under `overseer` in the
-operational settings:
+overseer has never beaten is silent. The rule raises the item and sends no text.
+`silent_after` sits under `overseer` in the operational settings:
 
 ```json
-"overseer": {"silent_after": "90m", "silent_push": "ntfy"}
+"overseer": {"silent_after": "90m"}
 ```
 
 The rule acts on nothing else: it restarts, kills and unhooks no session.

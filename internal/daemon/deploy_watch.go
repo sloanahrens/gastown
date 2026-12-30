@@ -19,7 +19,6 @@ import (
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/forgejo"
 	"github.com/steveyegge/gastown/internal/land"
-	"github.com/steveyegge/gastown/internal/notify"
 	"github.com/steveyegge/gastown/internal/rig"
 )
 
@@ -184,16 +183,14 @@ type deployFailure struct {
 }
 
 // deployOpenRun is what the watch remembers about one raised alert: the run
-// the escalation names, the severity it was raised at, and whether the
-// high-severity push went out for it. All of it is persisted, so a daemon
-// restart neither re-raises a standing failure nor pushes it again.
+// the escalation names and the severity it was raised at. All of it is
+// persisted, so a daemon restart does not re-raise a standing failure.
 //
 // The rest is what the attention item shows. A failed run ages out of the
 // window well before anyone fixes the deploy, and the escalation outlives it,
 // so the item has to outlive the run.
 type deployOpenRun struct {
 	Run      int64  `json:"run"`
-	Pushed   bool   `json:"pushed,omitempty"`
 	Severity string `json:"severity,omitempty"`
 	Rig      string `json:"rig,omitempty"`
 	Repo     string `json:"repo,omitempty"`
@@ -231,9 +228,6 @@ type deployWatch struct {
 	// Clear closes the alert keyed key, because a newer run of that workflow
 	// succeeded.
 	Clear func(key, reason string) error
-	// Push sends the high-severity push, nil pushing nothing (a town whose
-	// operational.overseer.silent_push names no command).
-	Push func(title, body string) error
 	// State is the file the open alerts are remembered in; empty keeps them
 	// in memory, which is what a caller with no town root wants.
 	State string
@@ -675,29 +669,21 @@ func (w *deployWatch) standingSeverity(key string, runID int64, severity string)
 	return severity
 }
 
-// note raises or re-raises the alert for f, and pushes it if it is high. A
-// repeated failure of the same run at the same severity is not a new alert:
-// gt escalate records the repeat on the bead the key already names (gt-vwry),
-// and the push goes out once per run.
+// note raises or re-raises the alert for f. A repeated failure of the same run
+// at the same severity is not a new alert: gt escalate records the repeat on
+// the bead the key already names (gt-vwry).
 //
 // A run whose severity is read differently than last poll re-raises, so the
 // bead the key names is corrected rather than left at what a first partial
-// reading said. The state records a delivery, not an attempt: a raise or a
-// push that failed is left unwritten, so the next poll retries it instead of
-// suppressing it.
+// reading said. The state records a delivery, not an attempt: a raise that
+// failed is left unwritten, so the next poll retries it instead of suppressing
+// it.
 func (w *deployWatch) note(f deployFailure) {
 	open, known := w.open[f.Key]
 	if !known || open.Run != f.RunID || open.Severity != f.Severity {
 		if err := w.Raise(f.Severity, f.Key, f.Message); err != nil {
 			w.logOnce(f.Key, "%s: raising %s: %v", f.Key, f.Severity, err)
 			return
-		}
-		if open.Run != f.RunID {
-			// The push is owed once per run, so this run's failure owes its
-			// own delivery: kept, the first run's would silence every failure
-			// behind the same key. A severity the same run is read at
-			// differently leaves that run's delivery where it is (gt-xkikw).
-			open.Pushed = false
 		}
 		open.Run = f.RunID
 		open.Severity = f.Severity
@@ -713,28 +699,7 @@ func (w *deployWatch) note(f deployFailure) {
 			f.Rig, f.Repo, f.Workflow, f.Class, f.Summary
 		w.dirty = true
 	}
-	// A town with no push command owes no push, so nothing is recorded as
-	// delivered: if the operator configures one while this failure stands, the
-	// next poll pushes it.
-	if f.Severity == config.SeverityHigh && !open.Pushed && w.Push != nil {
-		if err := w.push(f); err != nil {
-			w.logOnce(f.Key, "%s: push for run %d: %v", f.Key, f.RunID, err)
-		} else {
-			open.Pushed = true
-			w.dirty = true
-		}
-	}
 	w.open[f.Key] = open
-}
-
-// push sends the high-severity push through the command the silent-overseer
-// rule already uses. A watch with no command pushes nothing, and owes
-// nothing: the escalation is the alert either way.
-func (w *deployWatch) push(f deployFailure) error {
-	if w.Push == nil {
-		return nil
-	}
-	return w.Push(fmt.Sprintf("Deploy failed: %s %s", f.Repo, f.Workflow), f.Message)
 }
 
 // clearIfOpen closes the alert keyed key, and forgets it only once the clear
@@ -1160,8 +1125,7 @@ func (d *Daemon) wireDeployWatchPanic(w *deployWatch) {
 
 // productionDeployWatch wires the watch's collaborators: the read-only viewer
 // client each rig's repository is read through, the daemon's own escalations
-// and clears, and the push command the silent-overseer rule already uses. A
-// watch it cannot build comes back nil with the reason, which the caller logs
+// and clears. A watch it cannot build comes back nil with the reason, which the caller logs
 // once and retries on (startDeployWatch).
 //
 // A town with no rig repository has nothing to watch, and one whose viewer
@@ -1197,9 +1161,6 @@ func (d *Daemon) productionDeployWatch() (*deployWatch, string) {
 	w.State = deployWatchStatePath(townRoot)
 	w.Logf = d.logger.Printf
 	w.Now = func() time.Time { return d.clk().Now() }
-	if push := d.loadOperationalConfig().GetOverseerConfig().SilentPushName(); push != "" {
-		w.Push = func(title, body string) error { return notify.PushIn(townRoot, push, title, body) }
-	}
 	return w, ""
 }
 
