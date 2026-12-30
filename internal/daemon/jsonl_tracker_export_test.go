@@ -1152,6 +1152,76 @@ func TestTrackerExportReadsTheDaemonsOwnTownCredential(t *testing.T) {
 	}
 }
 
+// TestTrackerExportMarksFrozenFiles: a published tracker export writes
+// PRE-TRACKER.md naming the supplemental tables it does not fill, and leaves
+// the files already in the directory as they were. The next export writes the
+// same marker bytes. A stream that breaks writes no marker, and a directory
+// where the marker goes fails that database's export.
+func TestTrackerExportMarksFrozenFiles(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)
+	issue := api.ExportRecord{Type: api.RecordIssue, Issue: &api.Issue{ID: "al-1", Title: "first", Status: "open", Type: "task", CreatedAt: at, UpdatedAt: at}}
+	exportOne := func(_ context.Context, _ string, emit func(api.ExportRecord) error) error {
+		return emit(issue)
+	}
+	d, _ := backupTestDaemon(t)
+	d.jsonlTrackerExportFn = exportOne
+
+	dbDir := t.TempDir()
+	const eventsFile = "{\"id\":\"e1\"}\n"
+	writePath(t, filepath.Join(dbDir, "events.jsonl"), eventsFile)
+	if _, err := d.exportTrackerDatabaseToJsonl("al", "al", dbDir, false); err != nil {
+		t.Fatalf("exportTrackerDatabaseToJsonl: %v", err)
+	}
+	marker, err := os.ReadFile(filepath.Join(dbDir, preTrackerMarker))
+	if err != nil {
+		t.Fatalf("the export wrote no %s: %v", preTrackerMarker, err)
+	}
+	for _, table := range []string{"events", "config", "metadata"} {
+		if !strings.Contains(string(marker), "- "+table+"\n") {
+			t.Errorf("%s names no %s table:\n%s", preTrackerMarker, table, marker)
+		}
+	}
+	if got, err := os.ReadFile(filepath.Join(dbDir, "events.jsonl")); err != nil || string(got) != eventsFile {
+		t.Errorf("events.jsonl = %q (err %v), want it left as %q", got, err, eventsFile)
+	}
+
+	if _, err := d.exportTrackerDatabaseToJsonl("al", "al", dbDir, false); err != nil {
+		t.Fatalf("second exportTrackerDatabaseToJsonl: %v", err)
+	}
+	again, err := os.ReadFile(filepath.Join(dbDir, preTrackerMarker))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(again, marker) {
+		t.Errorf("the second export changed %s:\n%s\nwant the first export's:\n%s", preTrackerMarker, again, marker)
+	}
+
+	broken := t.TempDir()
+	d.jsonlTrackerExportFn = func(_ context.Context, _ string, emit func(api.ExportRecord) error) error {
+		if err := emit(issue); err != nil {
+			return err
+		}
+		return errors.New("the stream broke part way")
+	}
+	if _, err := d.exportTrackerDatabaseToJsonl("al", "al", broken, false); err == nil {
+		t.Fatal("a stream that broke part way exported without error")
+	}
+	if _, err := os.Stat(filepath.Join(broken, preTrackerMarker)); !os.IsNotExist(err) {
+		t.Errorf("a failed export left %s behind: stat error = %v", preTrackerMarker, err)
+	}
+
+	blocked := t.TempDir()
+	if err := os.Mkdir(filepath.Join(blocked, preTrackerMarker), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	d.jsonlTrackerExportFn = exportOne
+	_, err = d.exportTrackerDatabaseToJsonl("al", "al", blocked, false)
+	if err == nil || !strings.Contains(err.Error(), preTrackerMarker) {
+		t.Fatalf("exportTrackerDatabaseToJsonl with a directory at %s = %v, want an error naming it", preTrackerMarker, err)
+	}
+}
+
 // readLines returns the non-empty lines of path.
 func readLines(path string) ([]string, error) {
 	f, err := os.Open(path)
