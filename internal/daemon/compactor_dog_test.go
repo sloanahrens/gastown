@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/jonboulle/clockwork"
+	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 )
 
@@ -562,6 +563,68 @@ func TestCompactorDogCycleAdvisesOnCommitsAndEscalatesOnSize(t *testing.T) {
 	// passes compactorSizeThreshold, not a test's value.
 	if !strings.Contains(buf.String(), "size_threshold=1024.0MiB") {
 		t.Errorf("cycle does not log the 1 GiB size line; log:\n%s", buf.String())
+	}
+}
+
+// TestCompactorAdvisoryNote: only a database the enabled squash block names is
+// told the rolling squash is on for it; every other case is told no rewrite is.
+func TestCompactorAdvisoryNote(t *testing.T) {
+	t.Parallel()
+	on := func(dbs ...string) *agentconfig.SquashConfig {
+		return &agentconfig.SquashConfig{Enabled: true, Databases: dbs}
+	}
+	sm := func(enabled bool, sq *agentconfig.SquashConfig) *DaemonPatrolConfig {
+		return &DaemonPatrolConfig{Patrols: &PatrolsConfig{
+			ScheduledMaintenance: &ScheduledMaintenanceConfig{Enabled: enabled, Squash: sq}}}
+	}
+	tests := []struct {
+		name   string
+		config *DaemonPatrolConfig
+		off    map[string]bool
+		on     bool
+	}{
+		{name: "names the database", config: sm(true, on("gt", "devops")), on: true},
+		{name: "outside the list", config: sm(true, on("devops"))},
+		{name: "squash block disabled", config: sm(true, &agentconfig.SquashConfig{Databases: []string{"gt"}})},
+		{name: "ParseSquash refuses the block", config: sm(true, on("gt", "gt"))},
+		{name: "scheduled_maintenance disabled", config: sm(false, on("gt"))},
+		{name: "disabled_patrols lists it", config: sm(true, on("gt")), off: map[string]bool{"scheduled_maintenance": true}},
+		{name: "no scheduled_maintenance block", config: &DaemonPatrolConfig{Patrols: &PatrolsConfig{}}},
+		{name: "nil config"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d := compactorDogTestDaemon(t.TempDir(), nil)
+			d.disabledPatrols = tt.off
+			a := compactorAdvisory{db: "gt", commits: 31335, threshold: DefaultCompactorCommitThreshold}
+			got := a.note(d.compactorSquashOn(tt.config, "gt"))
+			switch {
+			case tt.on && (!strings.Contains(got, "squash is on for it") || strings.Contains(got, "nothing rewrites history")):
+				t.Errorf("note = %q, want the rolling squash on for gt and no nothing-rewrites line", got)
+			case !tt.on && (!strings.Contains(got, "no history rewrite is switched on for it") || strings.Contains(got, "squash is on")):
+				t.Errorf("note = %q, want no history rewrite switched on for gt", got)
+			}
+		})
+	}
+}
+
+// TestCompactorAdvisoryNoteLogsSquashState pins the cycle's call site: each
+// database's ADVISORY line carries its own squash state.
+func TestCompactorAdvisoryNoteLogsSquashState(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	d, _ := compactorRunDaemon(t.TempDir(), &buf)
+	d.patrolConfig.Patrols.ScheduledMaintenance = &ScheduledMaintenanceConfig{Enabled: true,
+		Squash: &agentconfig.SquashConfig{Enabled: true, Databases: []string{"hq"}}}
+	d.runCompactorDogWith(compactorProbes{
+		databases: func() ([]string, error) { return []string{"hq", "gt"}, nil },
+		commits:   func(string) (int, error) { return 31335, nil },
+	})
+	hq := compactorAdvisory{db: "hq", commits: 31335, threshold: DefaultCompactorCommitThreshold}.note(true)
+	gt := compactorAdvisory{db: "gt", commits: 31335, threshold: DefaultCompactorCommitThreshold}.note(false)
+	if out := buf.String(); !strings.Contains(out, "ADVISORY "+hq) || !strings.Contains(out, "ADVISORY "+gt) {
+		t.Errorf("advisories not logged with their squash state; want %q and %q; log:\n%s", hq, gt, out)
 	}
 }
 

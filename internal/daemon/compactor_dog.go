@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"time"
 
@@ -240,20 +241,35 @@ const (
 )
 
 // compactorAdvisory is one database's commit count over its line. The count is
-// reported — logged, and recorded for the status line — because it is not a
-// reason to rewrite history: flatten is an offline operator procedure with a
-// single trigger, a database past 2 GB (docs/dolt-history-offline.md).
+// reported, not acted on: a database the squash block names is squashed on its
+// own triggers, and flatten is an offline operator procedure past 2 GB
+// (docs/dolt-history-offline.md).
 type compactorAdvisory struct {
 	db        string
 	commits   int
 	threshold int
 }
 
-// note renders the advisory as the cycle logs it.
-func (a compactorAdvisory) note() string {
+// note renders the advisory as the cycle logs it; squashed is whether the
+// rolling squash is on for the database.
+func (a compactorAdvisory) note(squashed bool) string {
+	state := "no history rewrite is switched on for it"
+	if squashed {
+		state = "the rolling squash is on for it and runs on its own triggers, not on this count"
+	}
 	return fmt.Sprintf("%s has %d commits, over the %d line — advisory only, no escalation; "+
-		"nothing rewrites history routinely and flatten is an offline operator procedure "+
-		"past 2 GB (docs/dolt-history-offline.md)", a.db, a.commits, a.threshold)
+		"%s; flatten is an offline operator procedure past 2 GB (docs/dolt-history-offline.md)",
+		a.db, a.commits, a.threshold, state)
+}
+
+// compactorSquashOn reports whether the rolling squash is on for db: its enabled
+// squash block names db, and scheduled_maintenance is active (its tick runs the squash).
+func (d *Daemon) compactorSquashOn(pc *DaemonPatrolConfig, db string) bool {
+	if d.disabledPatrols["scheduled_maintenance"] || !IsPatrolEnabled(pc, "scheduled_maintenance") {
+		return false
+	}
+	settings, err := pc.Patrols.ScheduledMaintenance.ParseSquash()
+	return err == nil && settings != nil && slices.Contains(settings.Databases, db)
 }
 
 // compactorAlertKey is one database-condition's alert key: what `gt escalate`
@@ -409,10 +425,11 @@ func compactorDogFindings(p compactorProbes, commitThreshold int, sizeThreshold 
 // size, escalates for each database at or above the size line, and advises on
 // each one at or above the commit line. It never rewrites history.
 //
-// Rewriting history is not a routine path at all: it is an offline operator
-// procedure (docs/dolt-history-offline.md) with a single trigger, a database
-// past 2 GB. The size alarm is the advance warning of that line; the commit
-// count is not a second trigger, only a reading (gt-3mu6q).
+// This patrol never rewrites history. Where the squash block is on, the rolling
+// squash does, on its own triggers; flatten is an offline operator procedure
+// (docs/dolt-history-offline.md) with a single trigger, a database past 2 GB.
+// The size alarm is the advance warning of that line; the commit count is not
+// a second trigger, only a reading (gt-3mu6q).
 //
 // Returns whether the cycle completed cleanly — false when there was nothing
 // to inspect or something could not be inspected, so the caller knows not to
@@ -482,7 +499,7 @@ func (d *Daemon) runCompactorDogWith(p compactorProbes) bool {
 	// over a line is this patrol working, and a withdrawal is it working
 	// again.
 	for _, a := range rep.advisories {
-		d.logger.Printf("compactor_dog: ADVISORY %s", a.note())
+		d.logger.Printf("compactor_dog: ADVISORY %s", a.note(d.compactorSquashOn(pc, a.db)))
 	}
 	for _, a := range rep.raised {
 		d.logger.Printf("compactor_dog: %s: %s — ESCALATING", a.db, a.condition)
