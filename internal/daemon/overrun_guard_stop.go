@@ -877,11 +877,33 @@ func (d *Daemon) resumeOverrunStops(s overrunSeams) map[string]bool {
 			continue
 		}
 		touched[st.Bead] = true
+		if st.LegacyScheduled {
+			d.retireLegacyScheduledStop(s, st)
+			continue
+		}
 		seat := overrunSeat{Rig: st.Rig, Polecat: st.Polecat, Bead: st.Bead, Branch: st.Branch,
 			SlingAt: st.SlingAt}
 		d.overrunStop(s, seat, st, st.Elapsed)
 	}
 	return touched
+}
+
+// retireLegacyScheduledStop ends a pending stop an earlier build saved as a
+// scheduled stop. It only sets StoppedAt and calls no seam: the seat stays as
+// it is, and a seat still paused needs gt agent resume.
+func (d *Daemon) retireLegacyScheduledStop(s overrunSeams, st overrunState) {
+	who := st.Rig + "/" + st.Polecat
+	now := time.Now()
+	if s.now != nil {
+		now = s.now()
+	}
+	st.StoppedAt = now
+	if err := writeOverrunState(d.config.TownRoot, st); err != nil {
+		d.logger.Printf("overrun_guard: WARNING: %s: cannot save the retired scheduled stop of %s: %v", who, st.Bead, err)
+		return
+	}
+	d.logger.Printf("overrun_guard: retired pending scheduled stop of %s on %s: scheduled stops are gone; a seat still paused needs gt agent resume",
+		who, st.Bead)
 }
 
 // overrunStopSeams fills the stop's side effects with the production ones.

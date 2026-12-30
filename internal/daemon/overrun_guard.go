@@ -721,18 +721,18 @@ func (d *Daemon) runOverrunGuardPass(cycle func()) {
 
 // runOverrunGuard judges every working seat once. A seat that is submitted,
 // parked or undated is left alone. At the nudge threshold the seat is marked
-// once per run of the bead — the time saved in the bead's state file and the
-// progress hook called, no message sent; past the stop threshold the stop seam
-// runs. The clock it judges is the later of the bead's dispatch (slungAt) and
-// a restart of the seat since then, less the time the seat spends inside its
-// gate, or waiting on an escalation it
-// raised. A failed gate read carries the seat's last gate answer for two
-// consecutive failures, then counts all of its time; a state that cannot be
-// read counts all of its time (overrun_guard_gate.go, overrun_guard_escalation.go,
-// withRestart). In dry-run mode nothing is stopped or written and no mark is
-// made; the log says what would have happened, while the pass's own stats are
-// still reported. The pass tells passDone what it measured when it ends,
-// including a dry run and a pass with no seats.
+// once per run of the bead — the time saved in the bead's state file and
+// the progress hook called, no message sent; past the stop threshold the stop
+// seam runs. The clock it judges is the later of the bead's dispatch
+// (slungAt) and a restart of the seat since then, less the time the seat
+// spends inside its gate, or waiting on an escalation it raised. A failed
+// gate read carries the seat's last gate answer for two consecutive failures,
+// then counts all of its time; a state that cannot be read counts all of its
+// time (overrun_guard_gate.go, overrun_guard_escalation.go, withRestart). In
+// dry-run mode nothing is stopped or written and no mark is made; the log
+// says what would have happened, while the pass's own stats are still
+// reported. The pass tells passDone what it measured when it ends, including
+// a dry run and a pass with no seats.
 func (d *Daemon) runOverrunGuard(s overrunSeams) {
 	pc := d.patrol()
 	if !d.isPatrolActive("overrun_guard") {

@@ -470,6 +470,55 @@ func TestReadOverrunState_IgnoresRemovedScheduledField(t *testing.T) {
 	}
 }
 
+// A pending stop an earlier build saved as a scheduled stop is retired, not
+// resumed: its record gets an end, no seam runs, and a second pass finds
+// nothing to do.
+func TestResumeOverrunStops_RetiresPendingScheduledStop(t *testing.T) {
+	t.Parallel()
+	d, buf := newOverrunDaemon(t, false)
+	dir := filepath.Join(d.config.TownRoot, ".runtime", "overrun-guard")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	raw := `{"bead":"gt-sch02","rig":"gastown","polecat":"furiosa","branch":"polecat/furiosa/gt-sch02+abc123","scheduled":true,"stop_began_at":"2026-10-13T11:50:00Z"}`
+	if err := os.WriteFile(filepath.Join(dir, "gt-sch02.json"), []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f := newOverrunFake(21 * time.Minute)
+	noSeamCalls := func(when string) {
+		t.Helper()
+		if n := len(f.calls) + len(f.stops) + len(f.pushed) + len(f.handedBack) + len(f.endRuns) + len(f.agentBeadsReset) + len(f.usageWrites) + len(f.nudges); n != 0 {
+			t.Errorf("%s: %d seam calls, want none (calls %v, stops %v, handedBack %v)", when, n, f.calls, f.stops, f.handedBack)
+		}
+	}
+
+	if touched := d.resumeOverrunStops(f.seams()); !touched["gt-sch02"] {
+		t.Errorf("touched = %v, want gt-sch02 so the same tick does not start it again", touched)
+	}
+	noSeamCalls("first pass")
+	st, err := readOverrunState(d.config.TownRoot, "gt-sch02")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.StoppedAt.Equal(f.now) {
+		t.Errorf("StoppedAt = %v, want the pass clock %v", st.StoppedAt, f.now)
+	}
+	logged := buf.String()
+	for _, want := range []string{"gt-sch02", "gastown/furiosa", "gt agent resume"} {
+		if !strings.Contains(logged, want) {
+			t.Errorf("log = %q, want it to name %q", logged, want)
+		}
+	}
+
+	if touched := d.resumeOverrunStops(f.seams()); len(touched) != 0 {
+		t.Errorf("second pass touched %v, want nothing", touched)
+	}
+	noSeamCalls("second pass")
+	if buf.String() != logged {
+		t.Errorf("second pass logged %q, want nothing", strings.TrimPrefix(buf.String(), logged))
+	}
+}
+
 func TestRunOverrunGuard_NudgesOncePerBead(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)

@@ -485,6 +485,10 @@ type overrunState struct {
 	ReworkDecidedAt time.Time `json:"rework_decided_at,omitzero"`
 
 	StoppedAt time.Time `json:"stopped_at,omitzero"`
+
+	// LegacyScheduled marks a pending stop saved by an earlier build's scheduled
+	// stop. resumeOverrunStops retires it, never resumes it.
+	LegacyScheduled bool `json:"scheduled,omitempty"`
 }
 
 // overrunStatePath is <town>/.runtime/overrun-guard/<bead>.json. A bead id
