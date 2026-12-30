@@ -12,6 +12,29 @@ import (
 	"time"
 )
 
+// TestPatrolsKeepsScheduledSlingsAsRaw: the scheduled_slings patrol is retired
+// (hq-snx5p), but the key stays declared as raw JSON so a file that still
+// holds the block loads and keeps its bytes on rewrite (gt-6fe9ix).
+func TestPatrolsKeepsScheduledSlingsAsRaw(t *testing.T) {
+	t.Parallel()
+	const block = `{"enabled":true,"entries":[{"name":"deep-review","rig":"gastown","formula":"mol-deep-review","interval":"soon","dispatch":"spec","agent":"claude-opus"}]}`
+	body := `{"type":"daemon-patrol-config","version":1,"patrols":{"scheduled_slings":` + block + `}}`
+	var cfg DaemonPatrolConfig
+	if err := DecodeJSONFile("daemon.json", []byte(body), &cfg); err != nil {
+		t.Fatalf("daemon.json with a retired scheduled_slings block = %v", err)
+	}
+	if got := string(cfg.Patrols.ScheduledSlings); got != block {
+		t.Errorf("ScheduledSlings = %s, want the block's bytes %s", got, block)
+	}
+	out, err := json.Marshal(&cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), `"scheduled_slings":`+block) {
+		t.Errorf("rewrite dropped or changed the scheduled_slings block: %s", out)
+	}
+}
+
 func TestDaemonPatrolConfigIsTheDaemonsSchema(t *testing.T) {
 	t.Parallel()
 	data := []byte(`{"type":"daemon-patrol-config","version":1,

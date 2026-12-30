@@ -1590,8 +1590,8 @@ func formulaSpecBead(id string, labels []string, vars string) specdispatch.Spec 
 }
 
 // TestSpecDispatchSlingsADeclaredFormula: a bead labelled formula:<name> is
-// slung with that formula and its vars, a scheduled one under the scheduler's
-// actor, and a bead without the label is slung exactly as before (gt-j5cr2).
+// slung with that formula and its vars, and a bead without the label is slung
+// exactly as before (gt-j5cr2).
 func TestSpecDispatchSlingsADeclaredFormula(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown(
@@ -1615,7 +1615,7 @@ func TestSpecDispatchSlingsADeclaredFormula(t *testing.T) {
 	}
 	want := []specdispatch.FormulaRun{
 		{Formula: "mol-deep-review", Vars: []string{"scope=all", "rig=gastown"}},
-		{Formula: "mol-deep-review", Vars: []string{"scope=week"}, Actor: "daemon/scheduled:deep-review"},
+		{Formula: "mol-deep-review", Vars: []string{"scope=week"}},
 		{},
 	}
 	if !reflect.DeepEqual(f.slungRuns, want) {
@@ -1627,12 +1627,12 @@ func TestSpecDispatchSlingsADeclaredFormula(t *testing.T) {
 
 	// The params the production Sling closure builds carry them to the engine.
 	p := specSlingParams("/town", "/town/gastown/.beads", "mol-polecat-work", specCandidate{Spec: f.specs["gt-sched"], Rig: "gastown", Run: want[1]}, "", specdispatch.SeatChoice{Agent: "claude-sonnet"})
-	if p.FormulaName != "mol-deep-review" || p.Actor != "daemon/scheduled:deep-review" || !reflect.DeepEqual(p.Vars, []string{"scope=week"}) ||
+	if p.FormulaName != "mol-deep-review" || !reflect.DeepEqual(p.Vars, []string{"scope=week"}) ||
 		!strings.Contains(p.Args, "temporary INSTALL_DIR") || !p.FormulaFailFatal {
 		t.Errorf("params = %+v", p)
 	}
 	p = specSlingParams("/town", "/town/gastown/.beads", "mol-polecat-work", specCandidate{Spec: f.specs["gt-none"], Rig: "gastown"}, "", specdispatch.SeatChoice{Agent: "claude-sonnet"})
-	if p.FormulaName != "mol-polecat-work" || p.Actor != "" || len(p.Vars) != 0 {
+	if p.FormulaName != "mol-polecat-work" || len(p.Vars) != 0 {
 		t.Errorf("unlabelled params = %+v", p)
 	}
 }

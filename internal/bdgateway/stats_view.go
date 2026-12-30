@@ -38,6 +38,8 @@ type GatewayStats struct {
 	// flag before treating a nil Refusals as no refusals.
 	Refusals        map[string]uint64
 	RefusalsPresent bool
+	// RecentRefusals is nil when the body did not carry the key; else the newest refusals.
+	RecentRefusals []RecentRefusal
 
 	// The window fields are the last window the peak log closed: WindowSeq
 	// counts the closes (0 before the first), WindowPeak is that window's peak
@@ -70,6 +72,8 @@ func decodeGatewayStats(body []byte) (GatewayStats, error) {
 		// field and an empty object are different answers. A key of the wrong
 		// type fails the unmarshal, so it is an error, never an empty map.
 		Refusals *map[string]uint64 `json:"refusals"`
+		// RecentRefusals is nil when the key is absent; a wrong type is an error.
+		RecentRefusals []RecentRefusal `json:"recent_refusals"`
 
 		WindowSeq  *uint64 `json:"window_seq"`
 		WindowPeak *uint64 `json:"window_peak"`
@@ -80,7 +84,8 @@ func decodeGatewayStats(body []byte) (GatewayStats, error) {
 	}
 	out := GatewayStats{Calls: raw.Calls, Errors: raw.Errors, Dropped: raw.Dropped, Verbs: raw.Verbs,
 		Conflicts: raw.Conflicts, ConflictVerbs: raw.ConflictVerbs, Actors: raw.Actors, LaneWaits: raw.LaneWaits, LaneCapHits: raw.LaneCapHits,
-		Unreachable: raw.Unreachable, WindowSeq: raw.WindowSeq, WindowPeak: raw.WindowPeak, Capacity: raw.Capacity}
+		Unreachable: raw.Unreachable, WindowSeq: raw.WindowSeq, WindowPeak: raw.WindowPeak, Capacity: raw.Capacity,
+		RecentRefusals: raw.RecentRefusals}
 	if raw.Refusals != nil {
 		out.Refusals, out.RefusalsPresent = *raw.Refusals, true
 	}

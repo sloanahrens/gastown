@@ -10,7 +10,7 @@ import (
 	"github.com/steveyegge/gastown/internal/reaper"
 )
 
-// Bookkeeping for the reaper's open-wisp alert (gt-11kyy): what the last cycle
+// Bookkeeping for the reaper's open-wisp alert: what the last cycle
 // read, so a cycle can be judged against something. No single count can say
 // whether the wisp lifecycle is healthy — only a change can — so the alert
 // compares cycles, and this is where the one it compares against lives.
@@ -40,7 +40,7 @@ func WispAlertCLIBaselinePath(townRoot string) string {
 // LoadWispAlertState returns the state the last cycle of this series recorded,
 // and nil when none has been recorded. An unreadable or corrupt file is an
 // error the caller acts on and then treats as no state: a reading that cannot
-// be trusted is one to replace, not one to compare against (gt-11kyy).
+// be trusted is one to replace, not one to compare against.
 func LoadWispAlertState(path string) (*reaper.OpenWispAlertState, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {

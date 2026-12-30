@@ -1,7 +1,7 @@
 package daemon
 
 // eventsArchivePageSize is the rows one keyset page asks for;
-// eventsArchiveFirstID sorts before every event UUID (gt-p0aktb).
+// eventsArchiveFirstID sorts before every event UUID.
 const (
 	eventsArchivePageSize = 200
 	eventsArchiveFirstID  = "00000000-0000-0000-0000-000000000000"

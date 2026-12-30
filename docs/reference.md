@@ -259,22 +259,6 @@ long ago its verdict was stored. Ahead reviews count as landing passes: a
 landing hold, a runner roll's landing wait and the shutdown drain start no new
 review, and wait for the reviews already running, which end within om's timeout.
 
-**Gate ahead (`patrols.landing_worker.gate_ahead`).** Gate ahead builds and gates
-a second landing candidate while the front candidate is still gating, for the
-rigs the block lists (gt-9xy0jh, gt-cy4tbe).
-
-| Key | Default | Description |
-|-----|---------|-------------|
-| `patrols.landing_worker.gate_ahead.rigs` | none | The rigs that gate ahead. A rig not listed keeps the serial path, so the default leaves gate ahead off everywhere. |
-| `patrols.landing_worker.gate_ahead.min_ready` | `2` | How many ready candidates the board must hold, counting the front one, before a second is gated ahead; a value below `2` reads as `2`. |
-
-While the front candidate gates, the next bead in landing order is built on the
-front's merge and gated too. The single lane still makes every write, and a car
-whose base is no longer the target is discarded. The keys are read when the
-daemon starts, so a change needs a daemon restart. Switching it on also needs
-the gate runner's capacity at 2, so both gate jobs run at once; switching it off
-puts the capacity back to 1.
-
 **Pin copy (`patrols.landing_worker.pin_copy`).** Pin copy writes the gate's
 gt-apply digests into the landed repository's pin file for the rigs the block
 lists (dv-2t4cs). The overseer sets both keys with `gt config daemon set`; an
@@ -457,12 +441,10 @@ changes them.
 The two-seat keys the map replaced no longer load (gt-mukgk): `polecat_pool.agent`,
 `max_seats`, `overflow_agent`, `max_overflow`, `pro_agent`, `pro_max` and
 `pro_label`, `daemon.patrols.spec_dispatch.hooked_agent`, `max_hooked` and
-`prefer_hooked`, `role_agents.polecat`, and `agent` on a `dispatch: "spec"`
-entry in `scheduled_slings`. A file that holds one fails to load with a message
-that names the key and what replaced it; `gt pool migrate` converts the file
-(`--dry-run` prints the changes and writes nothing). Pin a bead to a model with
-an `agent:<name>` label; a scheduled spec entry pins its run beads with
-`run_agent` (see [the spec dispatcher guide](guides/spec-dispatcher.md)).
+`prefer_hooked`, and `role_agents.polecat`. A file that holds one fails to load
+with a message that names the key and what replaced it; `gt pool migrate`
+converts the file (`--dry-run` prints the changes and writes nothing). Pin a
+bead to a model with an `agent:<name>` label.
 `gt config get --help` lists the keys with their defaults; `gt config get
 polecat_pool.<key>` prints the effective value. Edit the file by hand, or `gt
 config set polecat_pool.<key> <value>`.
@@ -1684,14 +1666,11 @@ The `overseer.silent` rule (info, no wake) holds while the heartbeat is older
 than `overseer.silent_after` (default `90m`) and either the spec dispatcher's
 newest tick, under ten minutes old, found ready beads, or an open question is
 owed a move by the overseer: no comment yet, or answered by the operator. A town whose
-overseer has never beaten is silent. When `overseer.silent_push` names a
-`notify.commands` entry, the daemon pushes through it once per silent period,
-the period being one stale heartbeat; `silent-push.json` in the same directory
-records the heartbeat time it pushed for. Both keys sit under `overseer` in the
-operational settings:
+overseer has never beaten is silent. The rule raises the item and sends no text.
+`silent_after` sits under `overseer` in the operational settings:
 
 ```json
-"overseer": {"silent_after": "90m", "silent_push": "ntfy"}
+"overseer": {"silent_after": "90m"}
 ```
 
 The rule acts on nothing else: it restarts, kills and unhooks no session.
@@ -1713,6 +1692,15 @@ remains, under an operator hold or when the newest tick is over 10 minutes old.
 The thresholds are `attentionDispatchIdleTicks`, `attentionDispatchIdleFresh`
 and `attentionDispatchIdleReasons` in
 `internal/daemon/attention_dispatch_idle.go`.
+
+### Empty Queue Rule
+
+`dispatch.empty` (operator_action, wakes) holds while seats are free and the
+newest dispatcher tick found nothing to dispatch, once the empty run has
+lasted `attentionDispatchEmptyAfter` (30 minutes); its summary names how long
+the run has lasted. It clears on a tick that is not empty, once that tick is
+older than the status Fresh bound, under an operator dispatch hold, or when no
+tracker reader is wired.
 
 ### Review Backlog Rule
 

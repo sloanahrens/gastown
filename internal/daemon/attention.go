@@ -891,7 +891,6 @@ func (s *attentionSources) collectors() []attentionCollector {
 		{kind: attention.KindOverrunStopped, collect: s.collectOverrunParkedSeats, owns: overrunParkedSeatItem},
 		// The guard blind for three ticks in a row (gt-0vl1d4).
 		{kind: attention.KindOverrunBlind, collect: s.collectOverrunBlind},
-		{kind: attention.KindScheduledGate, collect: s.collectScheduledGate},
 		{kind: attention.KindHostDisk, collect: s.collectHostDisk},
 		{kind: attention.KindHostNodeDisk, collect: s.collectHostNodeDisk},
 		{kind: attention.KindHostMem, collect: s.collectHostMem},
@@ -922,6 +921,7 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// on after the read grant is applied (gt-b6j1k5).
 		{kind: attention.KindClusterDrift, collect: s.collectClusterDrift},
 		{kind: attention.KindDispatchIdle, collect: s.collectDispatchIdle},
+		{kind: attention.KindDispatchEmpty, collect: s.collectDispatchEmpty},
 		// The stores the last scheduled-dispatch pass skipped (gt-5jgv7r).
 		{kind: attention.KindSchedulerStoreUnreadable, collect: s.collectSchedulerStore},
 		// Raises nothing when no gateway is configured: gatewayCap is nil then

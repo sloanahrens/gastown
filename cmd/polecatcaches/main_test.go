@@ -109,6 +109,19 @@ func run(t *testing.T, f *fake, args ...string) (code int, stdout, stderr string
 	return code, out.String(), errw.String()
 }
 
+// TestImageHelpNamesTheDigest pins the -image help: it says to give the image
+// by digest, because a tag such as dev moves.
+func TestImageHelpNamesTheDigest(t *testing.T) {
+	t.Parallel()
+	code, _, stderr := run(t, newFake(), "-h")
+	if code == 0 {
+		t.Fatalf("run -h = %d, want a non-zero exit; stderr: %s", code, stderr)
+	}
+	if !strings.Contains(stderr, "@sha256") {
+		t.Errorf("stderr = %q, want -image help to name @sha256", stderr)
+	}
+}
+
 // baseArgs are the flags every successful run needs.
 func baseArgs(extra ...string) []string {
 	return append([]string{"-town", "/town", "-image", "gastown-polecat:dev"}, extra...)

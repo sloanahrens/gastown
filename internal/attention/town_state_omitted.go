@@ -16,7 +16,7 @@ type TownStateOmittedFile struct {
 }
 
 // TownStateOmittedItems returns one medium item per file outside .runtime/usage/,
-// keyed by name so each file is acked on its own (gt-hxe7ua). A second or later
+// keyed by name so each file is acked on its own. A second or later
 // entry with the same name gets #2, #3 after the name in its key, in record order,
 // so two withheld names never share one key; the summary names the file as given.
 func TownStateOmittedItems(files []TownStateOmittedFile) []Item {

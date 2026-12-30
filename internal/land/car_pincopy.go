@@ -10,10 +10,6 @@ func (l *Lander) tryPinCopy(c *car, candidate CandidateResult) (newCommit, refus
 	if l.PinCopy == nil {
 		return "", ""
 	}
-	if c.stored != nil {
-		l.logf("%s: pin copy skipped: gated-ahead run, no job log to read", bead)
-		return "", ""
-	}
 	if candidate.State != CandidateFailed {
 		return "", l.pinCopyRefusal(bead, fmt.Errorf("the candidate gate was not red (state %d)", candidate.State))
 	}

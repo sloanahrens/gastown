@@ -837,6 +837,9 @@ func (f *Fake) Update(id string, opts beads.UpdateOptions) error {
 		is.AcceptanceCriteria = *opts.Acceptance
 	}
 	is.Metadata = meta
+	if opts.Notes != nil {
+		is.Notes = *opts.Notes
+	}
 	if opts.AppendNotes != "" {
 		if is.Notes != "" {
 			is.Notes += "\n"

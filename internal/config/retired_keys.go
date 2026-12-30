@@ -28,10 +28,6 @@ var retiredSeatKeys = map[string]string{
 	"role_agents.polecat": "polecat_pool.seats",
 }
 
-// retiredScheduledAgentReplacement is what replaced the agent on a scheduled
-// entry the spec dispatcher runs. The entry's index stays in the reported path.
-const retiredScheduledAgentReplacement = "an agent:<name> label on the bead, run_agent on the entry (the label its run beads carry), or a seat in polecat_pool.seats"
-
 // retiredKeyReplacement returns what replaced the key at path, and whether the
 // key is retired. A path from a patrol document read on its own is matched as
 // though it sat under "daemon".
@@ -42,22 +38,7 @@ func retiredKeyReplacement(path string) (string, bool) {
 	if r, ok := retiredSeatKeys[path]; ok {
 		return r, true
 	}
-	if isScheduledEntryAgentPath(path) {
-		return retiredScheduledAgentReplacement, true
-	}
 	return "", false
-}
-
-// isScheduledEntryAgentPath reports whether path is the agent of a scheduled
-// sling entry: daemon.patrols.scheduled_slings.entries[<i>].agent.
-func isScheduledEntryAgentPath(path string) bool {
-	const prefix = "daemon.patrols.scheduled_slings.entries["
-	rest, ok := strings.CutPrefix(path, prefix)
-	if !ok {
-		return false
-	}
-	_, tail, ok := strings.Cut(rest, "]")
-	return ok && tail == ".agent"
 }
 
 // retiredKeysError is the error text for a file that holds retired keys: each
@@ -92,16 +73,14 @@ func anyRetired(keys []string) bool {
 }
 
 // retiredKeyFinder is the hook a config type uses to report retired keys the
-// strict key walk cannot see: a key inside a map (role_agents.polecat), or one
-// retired for some entries only (agent on a spec-dispatched scheduled entry).
+// strict key walk cannot see: a key inside a map (role_agents.polecat).
 // DecodeJSONFile asks after a successful decode.
 type retiredKeyFinder interface {
 	retiredKeys() []string
 }
 
 // retiredKeys reports the retired keys a decoded town settings file holds that
-// the strict key walk passes: role_agents.polecat, and the same findings in
-// the patrol document the file carries.
+// the strict key walk passes: role_agents.polecat.
 func (s *TownSettings) retiredKeys() []string {
 	if s == nil {
 		return nil
@@ -109,24 +88,6 @@ func (s *TownSettings) retiredKeys() []string {
 	var keys []string
 	if _, ok := s.RoleAgents["polecat"]; ok {
 		keys = append(keys, "role_agents.polecat")
-	}
-	for _, k := range s.Daemon.retiredKeys() {
-		keys = append(keys, "daemon."+k)
-	}
-	return keys
-}
-
-// retiredKeys reports the scheduled entries the spec dispatcher runs that still
-// carry an agent. The paths are relative to the patrol document.
-func (c *DaemonPatrolConfig) retiredKeys() []string {
-	if c == nil || c.Patrols == nil || c.Patrols.ScheduledSlings == nil {
-		return nil
-	}
-	var keys []string
-	for i, e := range c.Patrols.ScheduledSlings.Entries {
-		if e.Dispatch == "spec" && e.Agent != "" {
-			keys = append(keys, fmt.Sprintf("patrols.scheduled_slings.entries[%d].agent", i))
-		}
 	}
 	return keys
 }

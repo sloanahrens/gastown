@@ -315,6 +315,30 @@ func TestPolecatDirectiveRule17HasItsBody(t *testing.T) {
 	}
 }
 
+// TestTownRunRulesAreConditional pins gt-s7e29s: the bullet states the condition and rule 17 points at it.
+func TestTownRunRulesAreConditional(t *testing.T) {
+	t.Parallel()
+	t.Run("the While you work bullet states the condition", func(t *testing.T) {
+		t.Parallel()
+		const bullet = "\n- Unless your rig's directive says the gate runs the code, "
+		if !strings.Contains(readDirective(t, "_common.md"), bullet) {
+			t.Errorf("_common.md has no While you work bullet opening with %q", bullet)
+		}
+	})
+	t.Run("rule 17 points at the condition", func(t *testing.T) {
+		t.Parallel()
+		text := readDirective(t, "polecat.md")
+		_, rule, ok := strings.Cut(text, "\n## 17. Run the tier the gate skips\n")
+		if !ok {
+			t.Fatal("polecat.md has no rule 17")
+		}
+		rule, _, _ = strings.Cut(rule, "\n# Before gt done")
+		if !strings.Contains(rule, "If you run code (see Testing norms)") {
+			t.Error("rule 17 lacks its pointer to the Testing norms condition")
+		}
+	})
+}
+
 // TestPolecatDirectiveLineLimitIsACap holds rule 9 to its line-limit bullet in
 // rule 9's own section, so the same words in another rule fail it. A line limit
 // is a cap, and a branch gt done returns for a split ends the seat's work
@@ -357,6 +381,25 @@ func TestPolecatDirectiveUSSpelling(t *testing.T) {
 		if !strings.Contains(rule, clause) {
 			t.Errorf("rule 14 lacks the US spelling clause %q", clause)
 		}
+	}
+}
+
+// TestPolecatDirectiveNoBeadIDsInComments holds rule 14 to its no-bead-ids
+// bullet in rule 14's own section, so the same words in another rule fail it.
+func TestPolecatDirectiveNoBeadIDsInComments(t *testing.T) {
+	t.Parallel()
+	text := readDirective(t, "polecat.md")
+	start := strings.Index(text, "\n## 14. Docs and comments say what the code does\n")
+	end := strings.Index(text[start+1:], "\n## 15.")
+	if start < 0 || end < 0 {
+		t.Fatalf("polecat.md has no rule 14 section: heading at %d, rule 15 at %d", start, end)
+	}
+	rule := text[start : start+1+end]
+	if !strings.Contains(rule, "No bead ids") {
+		t.Error("rule 14 lacks the \"No bead ids\" clause")
+	}
+	if strings.Contains(rule, "which an id may name") {
+		t.Error("rule 14 still says history stays in the bead, which an id may name")
 	}
 }
 

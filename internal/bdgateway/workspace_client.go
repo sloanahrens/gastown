@@ -152,7 +152,7 @@ func BuildWorkspaceDocument(townRoot string) (WorkspaceDocument, error) {
 
 // formulaOpener opens one formula file for reading. It is a parameter rather
 // than a package variable so a caller can make a formula's read fail without a
-// file-mode trick, which proves nothing as root (gt-0713x5).
+// file-mode trick, which proves nothing as root.
 type formulaOpener func(path string) (*os.File, error)
 
 // buildWorkspaceDocument is BuildWorkspaceDocument with the formula opener

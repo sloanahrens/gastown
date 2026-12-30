@@ -2590,7 +2590,10 @@ function drawCloudChecks(box, checks) {
 // operator reads which apps are off before what the patrol found. An app that is
 // off takes the amber and one the reader could not place the red, so neither
 // reads as on; the markers and ledgers are other accounts' files, so every cell
-// goes through el(), which writes textContent and never markup.
+// goes through el(), which writes textContent and never markup. When the off
+// markers are not on this machine no shared line is drawn: each row keeps its
+// name and release line and omits only the state cell it would repeat, while a
+// row with its own note keeps its state cell.
 function appPowerState(a) {
   if (a.state === "on") return "on";
   if (a.state === "off") return "off (" + (a.env || a.note || "unreadable marker") + ")";
@@ -2601,7 +2604,6 @@ function drawAppPower(box, p) {
   if (!p) return;
   if (!p.apps || !p.apps.length) { box.append(el("div", p.note ? "badc" : "empty", p.note ? "app power: unknown (" + p.note + ")" : "app power: no apps")); return; }
   const notOnMachine = p.note === "off markers are not on this machine";
-  if (notOnMachine) box.append(el("div", "empty", "app power: not read (" + p.note + ")"));
   for (const a of p.apps) {
     const row = el("div", "apow");
     row.append(el("span", "apname title", a.app));

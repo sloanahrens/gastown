@@ -369,9 +369,15 @@ func claudeCostProvider(now time.Time, _ json.RawMessage, plan *ClaudePlan, char
 	perHour := func(pacePerDay float64) float64 {
 		return pacePerDay / 24 / claudePlanLimitPct * plan.WeeklyValueUSD
 	}
-	h1 := perHour(plan.PacePerDay1h)
-	p.PerHour1h = &h1
-	p.Detail = append(p.Detail, claudeFiveHourLine(plan), "plan pace last 24h "+money(perHour(plan.PacePerDay24h))+"/h, approximate")
+	// Under six hours the pace is not measured yet: no per-hour figure (gt-45bddc).
+	paceLine := "plan pace last 24h " + money(perHour(plan.PacePerDay24h)) + "/h, approximate"
+	if plan.PaceTooYoung {
+		paceLine = "plan pace: under 6h of this week measured"
+	} else {
+		h1 := perHour(plan.PacePerDay1h)
+		p.PerHour1h = &h1
+	}
+	p.Detail = append(p.Detail, claudeFiveHourLine(plan), paceLine)
 	if charts != nil && charts.Headline != nil {
 		if h := charts.Headline; h.WindowHours > 0 && h.HoursRead < h.WindowHours {
 			p.Detail = append(p.Detail, fmt.Sprintf("%d of %d hours read", h.HoursRead, h.WindowHours))

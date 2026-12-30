@@ -75,12 +75,12 @@ func ReadAllowlist(path string) (Allowlist, error) {
 //
 // The reasons are closed. "port: <bead id>" names the bead that deletes the
 // line; every other reason says the file stays because the platform, the
-// Makefile or a neighboring project dictates it, and each is bound to the
-// paths it may exempt in boundReasons, so letting a new file stay without a
-// port is a change a reviewer sees rather than a free-text line (gt-tpg0p.15,
-// gt-tpg0p.25). The port id is judged by shape only: the guard runs with no
-// bead database, so whether the id exists is the landing's business, not this
-// parser's.
+// Makefile, a neighboring project or a pre-Go bootstrap step dictates it, and
+// each is bound to the paths it may exempt in boundReasons, so letting a new
+// file stay without a port is a change a reviewer sees rather than a free-text
+// line (gt-tpg0p.15, gt-tpg0p.25). The port id is judged by shape only: the
+// guard runs with no bead database, so whether the id exists is the landing's
+// business, not this parser's.
 //
 // A duplicate path is a finding, not a silent overwrite: the file holds one
 // line per script, and a second line is a merge artifact.
@@ -124,8 +124,9 @@ func ParseAllowlist(r io.Reader) (Allowlist, error) {
 }
 
 // The reasons a file may stay without a porting bead: the platform, the
-// Makefile or a neighboring project dictates the file, so a port would be the
-// kind of rewrite that need not happen (gt-tpg0p decision (d), gt-tpg0p.25).
+// Makefile, a neighboring project or a pre-Go bootstrap step dictates the
+// file, so a port would be the kind of rewrite that need not happen
+// (gt-tpg0p decision (d), gt-tpg0p.25; bootstrap exempted in gt-dti348).
 const (
 	containerEntrypointReason = "platform: container entrypoint"
 	gitHookReason             = "platform: git hook"
@@ -133,11 +134,12 @@ const (
 	imageBuildReason          = "platform: image build step"
 	makefileGlueReason        = "glue: Makefile target"
 	modelEvalReason           = "project: gt-model-eval"
+	bootstrapKindReason       = "bootstrap: gt-sbx cluster"
 )
 
 // reasonMenu is the closed list both rejection messages repeat: a line that
 // lost its reason shows the reader every reason it could have carried.
-const reasonMenu = `say "platform: container entrypoint", "platform: git hook", "platform: polecat setup hook", "platform: image build step", "glue: Makefile target", "project: gt-model-eval" or "port: <bead id>"`
+const reasonMenu = `say "platform: container entrypoint", "platform: git hook", "platform: polecat setup hook", "platform: image build step", "glue: Makefile target", "project: gt-model-eval", "bootstrap: gt-sbx cluster" or "port: <bead id>"`
 
 // portReason is the prefix of a reason that names the bead deleting the line.
 const portReason = "port:"
@@ -165,6 +167,11 @@ var boundReasons = map[string]func(path string) bool{
 	modelEvalReason: func(path string) bool {
 		rest, ok := strings.CutPrefix(path, "gt-model-eval/")
 		return ok && rest != ""
+	},
+	// The scripts that build and remove the gt-sbx kind cluster are pre-Go
+	// bootstrap; kind_test.sh is left with its port (gt-dti348).
+	bootstrapKindReason: func(path string) bool {
+		return path == "deploy/k8s/kind/common.sh" || path == "deploy/k8s/kind/down.sh" || path == "deploy/k8s/kind/up.sh"
 	},
 }
 

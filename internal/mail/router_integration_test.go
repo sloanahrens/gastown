@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
-	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/testutil"
 )
 
@@ -61,28 +60,17 @@ func TestIntegrationValidateRecipient(t *testing.T) {
 	beadsDB := filepath.Join(beadsDir, "beads.db")
 	t.Setenv("BEADS_DB", beadsDB)
 
-	// Register type config required for agent beads.
-	if _, err := b.Run("config", "set", "types.custom", constants.BeadsCustomTypes); err != nil {
-		t.Fatalf("config set types.custom: %v", err)
-	}
-	if _, err := b.Run("config", "set", "types.infra", constants.BeadsInfraTypes); err != nil {
-		t.Fatalf("config set types.infra: %v", err)
-	}
-
-	// Create test agent beads with gt:agent label.
-	// Safe to use "gt-" prefixed IDs since both NewIsolated (--db) and the
-	// Router (BEADS_DB env) point to the same local SQLite database.
-	createAgent := func(id, title string) {
-		if _, err := b.Run("create", title, "--labels=gt:agent", "--id="+id, "--force"); err != nil {
-			t.Fatalf("creating agent %s: %v", id, err)
+	// The router validates a recipient by its workspace directory alone, so
+	// the rig agents need only their directories; no agent bead is read.
+	for _, dir := range []string{
+		filepath.Join(townRoot, "testrig", "witness"),
+		filepath.Join(townRoot, "testrig", "crew", "alice"),
+		filepath.Join(townRoot, "testrig", "polecats", "bob"),
+	} {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatalf("creating %s: %v", dir, err)
 		}
 	}
-
-	createAgent("gt-mayor", "Mayor agent")
-	createAgent("gt-deacon", "Deacon agent")
-	createAgent("gt-testrig-witness", "Test witness")
-	createAgent("gt-testrig-crew-alice", "Test crew alice")
-	createAgent("gt-testrig-polecat-bob", "Test polecat bob")
 
 	// A leftover kennel directory must not make a retired dog addressable
 	// through the workspace fallback (gt-29q6g).
@@ -123,10 +111,10 @@ func TestIntegrationValidateRecipient(t *testing.T) {
 		{"bare name", "ruby", true, "no agent found"},
 		{"nonexistent rig agent", "testrig/nonexistent", true, "no agent found"},
 		{"wrong rig", "wrongrig/alice", true, "no agent found"},
-		{"retired mayor with bead and marker dir", "mayor/", true, "no agent found"}, // gt-rwp7z.5
+		{"retired mayor with marker dir", "mayor/", true, "no agent found"}, // gt-rwp7z.5
 		{"misrouted town agent", "testrig/mayor", true, "no agent found"},
 		{"retired dog with kennel dir", "deacon/dogs/fido", true, "no agent found"},
-		{"retired deacon despite its bead", "deacon/", true, "no agent found"}, // gt-4k3fj.6.1
+		{"retired deacon", "deacon/", true, "no agent found"}, // gt-4k3fj.6.1
 	}
 
 	for _, tt := range tests {

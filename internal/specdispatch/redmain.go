@@ -15,7 +15,7 @@ const LabelRedMain = "red-main"
 // RevertStaleAge is how long a revert record may sit with no bead filed before
 // the dispatcher reads it as abandoned: the build either finished — filing the
 // bead would have updated the record — or died with its process, and a
-// dispatcher holding on it would strand the rig's red-main beads (gt-wgyca).
+// dispatcher holding on it would strand the rig's red-main beads.
 const RevertStaleAge = 30 * time.Minute
 
 // Revert is the revert a rig's red-main owner has in flight: the culprit
@@ -27,7 +27,7 @@ type Revert struct {
 	Culprit string `json:"culprit"`
 	Bead    string `json:"bead,omitempty"`
 	// StartedAt is when the build began. Zero is a record written before the
-	// field existed, which is as stale as one past RevertStaleAge (gt-wgyca).
+	// field existed, which is as stale as one past RevertStaleAge.
 	StartedAt time.Time `json:"started_at,omitzero"`
 }
 
@@ -49,7 +49,7 @@ func ParseRevert(raw []byte) *Revert {
 // StaleRevert reports a revert record a dispatcher must ignore, with a reason
 // naming the culprit and its age, and false for a record it must honor. Only a
 // record still carrying no bead can be stale: a filed bead is judged by the
-// bead's own status, not by how long the record has sat (gt-wgyca).
+// bead's own status, not by how long the record has sat.
 func StaleRevert(rv *Revert, now time.Time) (string, bool) {
 	if rv == nil || rv.Bead != "" || strings.TrimSpace(rv.Culprit) == "" {
 		return "", false
@@ -67,7 +67,7 @@ func StaleRevert(rv *Revert, now time.Time) (string, bool) {
 // ResolveRevert is what a dispatcher honors of a revert record read from a
 // rig's state file: rv itself while it is live, nil once it is stale, and the
 // reason to log when it dropped one. A caller that reads a record resolves it
-// here before RedMainHold, so the staleness rule has one home (gt-wgyca).
+// here before RedMainHold, so the staleness rule has one home.
 func ResolveRevert(rv *Revert, now time.Time) (*Revert, string) {
 	if why, stale := StaleRevert(rv, now); stale {
 		return nil, why
@@ -77,7 +77,7 @@ func ResolveRevert(rv *Revert, now time.Time) (*Revert, string) {
 
 // RedMainHold reports why the dispatcher must leave spec to the red-main
 // owner: spec is a red-main bead on a rig whose revert rv is in flight, so
-// spending a seat on it starts a fix forward the revert supersedes (gt-zkdwt).
+// spending a seat on it starts a fix forward the revert supersedes.
 // rv must already be resolved by ResolveRevert — a nil or culprit-less rv, or
 // any bead without the label, is no hold.
 func RedMainHold(spec Spec, rv *Revert) string {

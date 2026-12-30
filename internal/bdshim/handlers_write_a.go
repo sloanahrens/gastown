@@ -33,7 +33,7 @@ var (
 	}
 	updateFlags = readFlagSpec{
 		"--json": {}, "--status": {}, "-s": {}, "--title": {}, "--description": {}, "-d": {}, "--acceptance": {},
-		"--body-file": {}, "--append-notes": {}, "--priority": {}, "-p": {}, "--assignee": {}, "-a": {},
+		"--body-file": {}, "--notes": {}, "--append-notes": {}, "--priority": {}, "-p": {}, "--assignee": {}, "-a": {},
 		"--add-label": {}, "--remove-label": {}, "--set-labels": {}, "--claim": {}, "--if-assignee": {},
 		"--if-revision": {},
 	}
@@ -264,11 +264,12 @@ func readPriority(fl parsedRead) (int, error) {
 }
 
 // updateHandler answers bd update for a tracker rig: --status (or -s), --title,
-// --description (or -d), --body-file, --acceptance, --append-notes,
+// --description (or -d), --body-file, --acceptance, --notes, --append-notes,
 // --priority (or -p), --assignee (or -a), --add-label, --remove-label and
 // --set-labels, each setting its own field, and --if-assignee guards the
 // write on the holder and --if-revision on the issue's revision. --claim takes
-// the beads for the caller instead (updateClaim).
+// the beads for the caller instead (updateClaim). --notes replaces the notes
+// and is refused beside --append-notes, which adds to them.
 func updateHandler(env Env, d Decision) int {
 	fl, err := parseReadArgs("update", env.Args)
 	if err != nil {
@@ -351,7 +352,7 @@ func emptyDescriptionError(ids []string) error {
 // updateFieldFlags are the flags that name a field an update changes. An update
 // that names none is refused, since bd would change nothing.
 var updateFieldFlags = []string{
-	"--status", "-s", "--title", "--description", "-d", "--acceptance", "--body-file", "--append-notes", "--priority", "-p",
+	"--status", "-s", "--title", "--description", "-d", "--acceptance", "--body-file", "--notes", "--append-notes", "--priority", "-p",
 	"--assignee", "-a", "--add-label", "--remove-label", "--set-labels",
 }
 
@@ -437,6 +438,13 @@ func updateOptions(fl parsedRead) (beads.UpdateOptions, error) {
 	if fl.has("--acceptance") {
 		acceptance := fl.last("--acceptance")
 		opts.Acceptance = &acceptance
+	}
+	if fl.has("--notes") {
+		if fl.has("--append-notes") {
+			return opts, errors.New("update takes --notes or --append-notes, not both: --notes replaces the notes and --append-notes adds to them")
+		}
+		notes := fl.last("--notes")
+		opts.Notes = &notes
 	}
 	if fl.has("--append-notes") {
 		opts.AppendNotes = fl.last("--append-notes")

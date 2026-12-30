@@ -1128,521 +1128,54 @@ func TestParseGroupAddress(t *testing.T) {
 	}
 }
 
-// TestTownGroupSendWithNoTownLevelAgents: @town must still resolve to the
-// town-level agents that exist, and to nothing when none do — a broadcast
-// into an empty town is a silent no-op, never a bounce (gt-rwp7z).
-func TestTownGroupSendWithNoTownLevelAgents(t *testing.T) {
+// TestGroupSendRefusedWithoutAgentRegistry: @town, @rig/<rig> and the role
+// groups have no agent registry to expand them, so a send fails naming the
+// address and asks bd for no agent listing (gt-5goimt).
+func TestGroupSendRefusedWithoutAgentRegistry(t *testing.T) {
 	t.Parallel()
-	bd := &bdScript{answer: func(c bdCall) (string, string, int) { return "[]", "", 0 }}
-	r := NewRouterWithTownRoot(t.TempDir(), t.TempDir(), testPrefixRegistry())
-	r.bd = bd.run
-	r.town = noTownBeads{}
+	for _, address := range []string{"@town", "@rig/gastown", "@crew/gastown"} {
+		t.Run(address, func(t *testing.T) {
+			t.Parallel()
+			bd := &bdScript{}
+			r := NewRouterWithTownRoot(t.TempDir(), t.TempDir(), testPrefixRegistry())
+			r.bd, r.town = bd.run, noTownBeads{}
 
-	if err := r.sendToGroup(&Message{To: "@town", From: "overseer", Subject: "s", Body: "b"}); err != nil {
-		t.Fatalf("sendToGroup(@town) = %v, want no error when the town has no town-level agents", err)
-	}
-}
-
-// TestTownGroupSendSkipsRetiredMayorBead: the town still carries an open
-// hq-mayor agent bead (the reaper has not collected it). @town must skip it
-// rather than resolve to an address the role no longer has and fail the whole
-// broadcast (gt-rwp7z.5).
-func TestTownGroupSendSkipsRetiredMayorBead(t *testing.T) {
-	t.Parallel()
-	bd := &bdScript{answer: func(c bdCall) (string, string, int) {
-		if argv := strings.Join(c.Args, " "); argv == "list --json --label=gt:agent --limit=0 --flat" {
-			return `[
-				{"id":"hq-mayor","title":"Mayor","description":"Mayor\n\nrole_type: mayor\nrig: null","status":"open","issue_type":"agent","labels":["gt:agent"]},
-				{"id":"hq-deacon","title":"Deacon","description":"Deacon\n\nrole_type: deacon\nrig: null","status":"open","issue_type":"agent","labels":["gt:agent"]}
-			]`, "", 0
-		}
-		return "[]", "", 0
-	}}
-	r := NewRouterWithTownRoot(t.TempDir(), t.TempDir(), testPrefixRegistry())
-	r.bd = bd.run
-	r.town = noTownBeads{}
-
-	got, err := r.resolveTownAgents()
-	if err != nil {
-		t.Fatalf("resolveTownAgents: %v", err)
-	}
-	if len(got) != 1 || got[0] != "deacon/" {
-		t.Fatalf("resolveTownAgents() = %q, want [deacon/] — the surviving retired bead must be skipped", got)
-	}
-}
-
-// TestTownGroupSendSurfacesQueryFailure: an empty @town broadcast is a no-op
-// only when the agent query really came back empty. A query that failed must
-// be reported, or a broken beads connection reads as a successful broadcast
-// into a town that has no agents (gt-rwp7z.5).
-func TestTownGroupSendSurfacesQueryFailure(t *testing.T) {
-	t.Parallel()
-	bd := &bdScript{answer: func(c bdCall) (string, string, int) {
-		return "", "Error: no beads database found\n", 1
-	}}
-	r := NewRouterWithTownRoot(t.TempDir(), t.TempDir(), testPrefixRegistry())
-	r.bd = bd.run
-	r.town = noTownBeads{}
-
-	if err := r.sendToGroup(&Message{To: "@town", From: "overseer", Subject: "s", Body: "b"}); err == nil {
-		t.Fatal("sendToGroup(@town) = nil, want the failed agent query reported, not an empty-town no-op")
-	}
-}
-
-// wispAgentScript answers the two commands queryAgentsInDir issues plus the
-// batched bd show it uses to fill in the wisps' omitted description.
-func wispAgentScript(wisps, issues, shown string, wispCode int) *bdScript {
-	return &bdScript{answer: func(c bdCall) (string, string, int) {
-		argv := strings.Join(c.Args, " ")
-		switch {
-		case strings.HasPrefix(argv, "mol wisp list"):
-			if wispCode != 0 {
-				return "", "Error: wisps table unavailable\n", wispCode
+			err := r.Send(&Message{To: address, From: "overseer", Subject: "s", Body: "b"})
+			if err == nil || !strings.Contains(err.Error(), address) {
+				t.Fatalf("Send(%q) = %v, want an error naming the address", address, err)
 			}
-			return wisps, "", 0
-		case argv == "list --json --label=gt:agent --limit=0 --flat":
-			return issues, "", 0
-		case strings.HasPrefix(argv, "show "):
-			return shown, "", 0
-		}
-		return "[]", "", 0
-	}}
-}
-
-// TestQueryAgentsInDirWispWrapper: `bd mol wisp list --json` prints a wrapper
-// object, not the bare array queryAgentsInDir unmarshalled, so a wisp-backed
-// agent was never found by @town, @rig or @polecats resolution (gt-c2sxh).
-func TestQueryAgentsInDirWispWrapper(t *testing.T) {
-	t.Parallel()
-	bd := wispAgentScript(
-		`{"count":1,"schema_version":1,"wisps":[
-			{"id":"gt-gastown-polecat-nux","title":"gt-gastown-polecat-nux","status":"open","type":"task","labels":["gt:agent"],"priority":2}
-		]}`,
-		`[]`,
-		`[{"id":"gt-gastown-polecat-nux","title":"gt-gastown-polecat-nux","description":"gt-gastown-polecat-nux\n\nrole_type: polecat\nrig: gastown\nagent_state: idle","status":"open","issue_type":"task","labels":["gt:agent"]}]`,
-		0,
-	)
-	r := NewRouterWithTownRoot(t.TempDir(), t.TempDir(), testPrefixRegistry())
-	r.bd = bd.run
-
-	got, err := r.queryAgentsInDir(t.TempDir(), "")
-	if err != nil {
-		t.Fatalf("queryAgentsInDir: %v", err)
-	}
-	if len(got) != 1 || got[0].ID != "gt-gastown-polecat-nux" {
-		t.Fatalf("queryAgentsInDir() = %+v, want the agent in the wisp wrapper", got)
-	}
-	if !strings.Contains(got[0].Description, "rig: gastown") {
-		t.Errorf("description = %q, want the batched bd show to fill it in", got[0].Description)
-	}
-}
-
-// TestQueryAgentsInDirWispWrapperWithoutMetadata: bd 1.2.2 prints neither
-// labels nor description for a wisp, so the agent is recognized by its ID
-// shape and read in full from bd show.
-func TestQueryAgentsInDirWispWrapperWithoutMetadata(t *testing.T) {
-	t.Parallel()
-	bd := wispAgentScript(
-		`{"count":1,"schema_version":1,"wisps":[
-			{"created_at":"2026-09-29T00:33:04Z","id":"gt-gastown-crew-max","priority":2,"status":"open","title":"crew max","type":"task","updated_at":"2026-09-29T00:33:04Z"}
-		]}`,
-		`[]`,
-		`[{"id":"gt-gastown-crew-max","description":"crew max\n\nrole_type: crew\nrig: gastown","status":"open","issue_type":"task","labels":["gt:agent"]}]`,
-		0,
-	)
-	r := NewRouterWithTownRoot(t.TempDir(), t.TempDir(), testPrefixRegistry())
-	r.bd = bd.run
-
-	got, err := r.queryAgentsInDir(t.TempDir(), "")
-	if err != nil {
-		t.Fatalf("queryAgentsInDir: %v", err)
-	}
-	if len(got) != 1 || got[0].ID != "gt-gastown-crew-max" {
-		t.Fatalf("queryAgentsInDir() = %+v, want the agent identified by ID shape", got)
-	}
-	if !strings.Contains(got[0].Description, "rig: gastown") {
-		t.Errorf("description = %q, want the batched bd show to fill it in", got[0].Description)
-	}
-}
-
-// TestQueryAgentsInDirWispTypeConfirmsAnAgent: bd prints a wisp's type under
-// "type", and a wisp that says it is an agent is one even when its ID follows
-// no agent naming convention and it carries no labels. Dropping the type left
-// only the ID-shape guess, which such a wisp fails, so it resolved as no agent
-// at all (gt-p85pw.18).
-func TestQueryAgentsInDirWispTypeConfirmsAnAgent(t *testing.T) {
-	t.Parallel()
-	bd := wispAgentScript(
-		`{"count":1,"wisps":[{"id":"gt-nux","status":"open","type":"agent","description":"polecat nux"}]}`,
-		`[]`,
-		`[]`,
-		0,
-	)
-	r := NewRouterWithTownRoot(t.TempDir(), t.TempDir(), testPrefixRegistry())
-	r.bd = bd.run
-
-	got, err := r.queryAgentsInDir(t.TempDir(), "")
-	if err != nil {
-		t.Fatalf("queryAgentsInDir: %v", err)
-	}
-	if len(got) != 1 || got[0].ID != "gt-nux" {
-		t.Fatalf("queryAgentsInDir() = %+v, want the agent the wisp type confirms", got)
-	}
-}
-
-// TestQueryAgentsInDirDropsShapeOnlyNonAgentWisp: the ID-shape fallback
-// admits any wisp whose ID reads like an agent's, so bd show has to decide.
-// A task named like one ("fix-polecat-crash" puts the role marker where a
-// rig name goes) that carries no gt:agent evidence is not an agent and must
-// not resolve as a send target (gt-9hxog).
-func TestQueryAgentsInDirDropsShapeOnlyNonAgentWisp(t *testing.T) {
-	t.Parallel()
-	bd := wispAgentScript(
-		`{"count":1,"wisps":[{"id":"gt-fix-polecat-crash","status":"open"}]}`,
-		`[]`,
-		`[{"id":"gt-fix-polecat-crash","description":"polecats crash on exit","status":"open","issue_type":"task"}]`,
-		0,
-	)
-	r := NewRouterWithTownRoot(t.TempDir(), t.TempDir(), testPrefixRegistry())
-	r.bd = bd.run
-
-	got, err := r.queryAgentsInDir(t.TempDir(), "")
-	if err != nil {
-		t.Fatalf("queryAgentsInDir: %v", err)
-	}
-	if len(got) != 0 {
-		t.Fatalf("queryAgentsInDir() = %+v, want the shape-only wisp bd show did not confirm dropped", got)
-	}
-}
-
-// TestQueryAgentsInDirShapeWispWithDescriptionConfirmed: an ID-shape match
-// is not evidence of an agent on its own, so it is read in full even when
-// the wisp list already printed a description; that read confirms the
-// agent and supplies the fields the filters need (gt-9hxog).
-func TestQueryAgentsInDirShapeWispWithDescriptionConfirmed(t *testing.T) {
-	t.Parallel()
-	bd := wispAgentScript(
-		`{"count":1,"wisps":[{"id":"gt-gastown-polecat-nux","status":"open","description":"polecat nux"}]}`,
-		`[]`,
-		`[{"id":"gt-gastown-polecat-nux","description":"polecat nux\n\nrole_type: polecat\nrig: gastown","status":"open","issue_type":"task","labels":["gt:agent"]}]`,
-		0,
-	)
-	r := NewRouterWithTownRoot(t.TempDir(), t.TempDir(), testPrefixRegistry())
-	r.bd = bd.run
-
-	got, err := r.queryAgentsInDir(t.TempDir(), "")
-	if err != nil {
-		t.Fatalf("queryAgentsInDir: %v", err)
-	}
-	if len(got) != 1 || got[0].ID != "gt-gastown-polecat-nux" {
-		t.Fatalf("queryAgentsInDir() = %+v, want the agent bd show confirmed", got)
-	}
-	if !strings.Contains(got[0].Description, "rig: gastown") {
-		t.Errorf("description = %q, want the batched bd show to fill it in", got[0].Description)
-	}
-}
-
-// TestQueryAgentsInDirShowFailureDropsBareWisps: when the confirming read
-// fails, the shape-only wisp is a guess, not an agent. It must not be
-// returned as a send target, and with nothing else found the failure has to
-// surface (gt-9hxog).
-func TestQueryAgentsInDirShowFailureDropsBareWisps(t *testing.T) {
-	t.Parallel()
-	bd := &bdScript{answer: func(c bdCall) (string, string, int) {
-		argv := strings.Join(c.Args, " ")
-		switch {
-		case strings.HasPrefix(argv, "mol wisp list"):
-			return `{"count":1,"wisps":[{"id":"gt-gastown-polecat-nux","status":"open"}]}`, "", 0
-		case strings.HasPrefix(argv, "show "):
-			return "", "Error: no issue found matching \"gt-gastown-polecat-nux\"\n", 1
-		}
-		return "[]", "", 0
-	}}
-	r := NewRouterWithTownRoot(t.TempDir(), t.TempDir(), testPrefixRegistry())
-	r.bd = bd.run
-
-	got, err := r.queryAgentsInDir(t.TempDir(), "")
-	if err == nil {
-		t.Fatal("queryAgentsInDir() = nil error, want the failed bd show reported")
-	}
-	if len(got) != 0 {
-		t.Fatalf("queryAgentsInDir() = %+v, want no bare shape-only wisp sent to", got)
-	}
-}
-
-// TestQueryAgentsInDirMalformedWispList: a wisp list the JSON decoder cannot
-// read is a query failure, not an empty town.
-func TestQueryAgentsInDirMalformedWispList(t *testing.T) {
-	t.Parallel()
-	bd := wispAgentScript(`{"count":1,"wisps":[`, `[]`, ``, 0)
-	r := NewRouterWithTownRoot(t.TempDir(), t.TempDir(), testPrefixRegistry())
-	r.bd = bd.run
-
-	got, err := r.queryAgentsInDir(t.TempDir(), "")
-	if err == nil || len(got) != 0 {
-		t.Fatalf("queryAgentsInDir() = %+v, %v, want the malformed wisp list reported", got, err)
-	}
-}
-
-// TestQueryAgentsInDirMalformedShowOutput: the confirming read failing to
-// parse is reported like a failed one, and no bare guess is returned.
-func TestQueryAgentsInDirMalformedShowOutput(t *testing.T) {
-	t.Parallel()
-	bd := wispAgentScript(
-		`{"count":1,"wisps":[{"id":"gt-gastown-polecat-nux","status":"open"}]}`,
-		`[]`,
-		`not json`,
-		0,
-	)
-	r := NewRouterWithTownRoot(t.TempDir(), t.TempDir(), testPrefixRegistry())
-	r.bd = bd.run
-
-	got, err := r.queryAgentsInDir(t.TempDir(), "")
-	if err == nil || len(got) != 0 {
-		t.Fatalf("queryAgentsInDir() = %+v, %v, want the unparsable bd show reported", got, err)
-	}
-}
-
-// TestQueryAgentsInDirWispDescFilter: the description filter bd applies to
-// the issues table has to be applied client-side to wisp agents, which is
-// what @rig and @polecats resolution rely on.
-func TestQueryAgentsInDirWispDescFilter(t *testing.T) {
-	t.Parallel()
-	bd := wispAgentScript(
-		`{"count":2,"wisps":[
-			{"id":"gt-gastown-polecat-nux","status":"open","labels":["gt:agent"],"description":"role_type: polecat\nrig: gastown"},
-			{"id":"gt-other-polecat-fury","status":"open","labels":["gt:agent"],"description":"role_type: polecat\nrig: other"}
-		]}`,
-		`[]`,
-		``,
-		0,
-	)
-	r := NewRouterWithTownRoot(t.TempDir(), t.TempDir(), testPrefixRegistry())
-	r.bd = bd.run
-
-	got, err := r.queryAgentsInDir(t.TempDir(), "RIG: GASTOWN")
-	if err != nil {
-		t.Fatalf("queryAgentsInDir: %v", err)
-	}
-	if len(got) != 1 || got[0].ID != "gt-gastown-polecat-nux" {
-		t.Fatalf("queryAgentsInDir() = %+v, want only the agent whose rig matches", got)
-	}
-	for _, call := range bd.argvs() {
-		if strings.HasPrefix(call, "show ") {
-			t.Errorf("bd calls = %q, want no bd show when the wisp carries a description", bd.argvs())
-		}
-	}
-}
-
-// TestQueryAgentsInDirWispBareArray keeps reading the bare array older bd
-// printed.
-func TestQueryAgentsInDirWispBareArray(t *testing.T) {
-	t.Parallel()
-	bd := wispAgentScript(
-		`[{"id":"gt-gastown-polecat-nux","status":"open","description":"role_type: polecat\nrig: gastown","labels":["gt:agent"]}]`,
-		`[]`,
-		``,
-		0,
-	)
-	r := NewRouterWithTownRoot(t.TempDir(), t.TempDir(), testPrefixRegistry())
-	r.bd = bd.run
-
-	got, err := r.queryAgentsInDir(t.TempDir(), "")
-	if err != nil {
-		t.Fatalf("queryAgentsInDir: %v", err)
-	}
-	if len(got) != 1 || got[0].ID != "gt-gastown-polecat-nux" {
-		t.Fatalf("queryAgentsInDir() = %+v, want the agent in the bare array", got)
-	}
-}
-
-// TestQueryAgentsInDirWispFailureKeepsIssueAgents: the wisp read is the
-// fallback; breaking it must not hide the agents the issues query found.
-func TestQueryAgentsInDirWispFailureKeepsIssueAgents(t *testing.T) {
-	t.Parallel()
-	bd := wispAgentScript(
-		``,
-		`[{"id":"hq-deacon","description":"role_type: deacon\nrig: null","status":"open","issue_type":"agent","labels":["gt:agent"]}]`,
-		``,
-		1,
-	)
-	r := NewRouterWithTownRoot(t.TempDir(), t.TempDir(), testPrefixRegistry())
-	r.bd = bd.run
-
-	got, err := r.queryAgentsInDir(t.TempDir(), "")
-	if err != nil {
-		t.Fatalf("queryAgentsInDir: %v, want the issues result", err)
-	}
-	if len(got) != 1 || got[0].ID != "hq-deacon" {
-		t.Fatalf("queryAgentsInDir() = %+v, want the issue-backed agent", got)
-	}
-}
-
-// TestQueryAgentsInDirWispFailureSurfaces: with nothing found, a failed wisp
-// query is an error, not an empty town.
-func TestQueryAgentsInDirWispFailureSurfaces(t *testing.T) {
-	t.Parallel()
-	bd := wispAgentScript(``, `[]`, ``, 1)
-	r := NewRouterWithTownRoot(t.TempDir(), t.TempDir(), testPrefixRegistry())
-	r.bd = bd.run
-
-	if got, err := r.queryAgentsInDir(t.TempDir(), ""); err == nil || len(got) != 0 {
-		t.Fatalf("queryAgentsInDir() = %+v, %v, want the failed wisp query reported", got, err)
-	}
-}
-
-func TestAgentBeadToAddress(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name string
-		bead *agentBead
-		want string
-	}{
-		{
-			name: "nil bead",
-			bead: nil,
-			want: "",
-		},
-		{
-			name: "town-level mayor (retired role)",
-			bead: &agentBead{ID: "gt-mayor"},
-			want: "", // mayor role retired (gt-rwp7z)
-		},
-		{
-			name: "town-level deacon",
-			bead: &agentBead{ID: "gt-deacon"},
-			want: "deacon/",
-		},
-		{
-			name: "rig singleton witness",
-			bead: &agentBead{ID: "gt-gastown-witness"},
-			want: "gastown/witness",
-		},
-		{
-			name: "rig singleton refinery",
-			bead: &agentBead{ID: "gt-gastown-refinery"},
-			want: "gastown/refinery",
-		},
-		{
-			name: "rig crew worker",
-			bead: &agentBead{ID: "gt-gastown-crew-max"},
-			want: "gastown/max",
-		},
-		{
-			name: "rig polecat worker",
-			bead: &agentBead{ID: "gt-gastown-polecat-Toast"},
-			want: "gastown/Toast",
-		},
-		{
-			name: "rig polecat with hyphenated name",
-			bead: &agentBead{ID: "gt-gastown-polecat-my-agent"},
-			want: "gastown/my-agent",
-		},
-		{
-			name: "non-gt prefix with description",
-			bead: &agentBead{
-				ID:          "bd-beads-crew-beavis",
-				Description: "Crew worker beavis in beads.\n\nrole_type: crew\nrig: beads\nagent_state: idle",
-			},
-			want: "beads/beavis",
-		},
-		{
-			name: "non-gt prefix singleton with description",
-			bead: &agentBead{
-				ID:          "bd-beads-witness",
-				Description: "Witness for beads.\n\nrole_type: witness\nrig: beads\nagent_state: idle",
-			},
-			want: "beads/witness",
-		},
-		{
-			name: "non-gt prefix no description fallback crew",
-			bead: &agentBead{ID: "bd-beads-crew-beavis"},
-			want: "beads/beavis",
-		},
-		{
-			// Witness role retired (gt-4k3fj.6.1): no longer a known singleton.
-			name: "non-gt prefix no description fallback witness",
-			bead: &agentBead{ID: "bd-beads-witness"},
-			want: "",
-		},
-		{
-			name: "non-gt prefix no description fallback polecat",
-			bead: &agentBead{ID: "ppf-pyspark_pipeline_framework-polecat-Toast"},
-			want: "pyspark_pipeline_framework/Toast",
-		},
-		{
-			name: "malformed singleton witness with name segment",
-			bead: &agentBead{ID: "bd-beads-witness-extra"},
-			want: "",
-		},
-		{
-			name: "malformed singleton refinery with name segment",
-			bead: &agentBead{ID: "bd-beads-refinery-extra"},
-			want: "",
-		},
-		{
-			name: "hyphenated agent name via fallback",
-			bead: &agentBead{ID: "bd-beads-crew-my-agent"},
-			want: "beads/my-agent",
-		},
-		{
-			name: "empty ID",
-			bead: &agentBead{ID: ""},
-			want: "",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := agentBeadToAddress(tt.bead)
-			if got != tt.want {
-				t.Errorf("agentBeadToAddress(%+v) = %q, want %q", tt.bead, got, tt.want)
+			if !strings.Contains(err.Error(), "no agent registry") {
+				t.Errorf("Send(%q) error = %q, want it to say there is no agent registry", address, err)
+			}
+			for _, argv := range bd.argvs() {
+				if strings.HasPrefix(argv, "list") || strings.Contains(argv, "wisp list") {
+					t.Errorf("Send(%q) asked bd to list agents: %s", address, argv)
+				}
 			}
 		})
 	}
 }
 
-func TestParseAgentAddressFromDescription(t *testing.T) {
+// TestResolveGroupAddressKeepsOverseer: @overseer is the human operator, not
+// an agent bead, so it still resolves to the overseer address (gt-5goimt).
+func TestResolveGroupAddressKeepsOverseer(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		name string
-		desc string
-		want string
-	}{
-		{
-			name: "location field returns address directly",
-			desc: "Dog: alpha\n\nrole_type: dog\nrig: town\nlocation: deacon/dogs/alpha",
-			want: "deacon/dogs/alpha",
-		},
-		{
-			name: "location null falls back to role_type+rig",
-			desc: "Some agent\n\nrole_type: witness\nrig: myrig\nlocation: null",
-			want: "myrig/witness",
-		},
-		{
-			name: "no location uses role_type+rig",
-			desc: "Some agent\n\nrole_type: polecat\nrig: gastown",
-			want: "gastown/polecat",
-		},
-		{
-			name: "town-level agent no rig",
-			desc: "Deacon\n\nrole_type: deacon\nrig: null",
-			want: "deacon/",
-		},
-		{
-			name: "empty description",
-			desc: "",
-			want: "",
-		},
+	townRoot := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(townRoot, "mayor"), 0o755); err != nil {
+		t.Fatal(err)
 	}
+	cfg := `{"type":"overseer","version":1,"name":"operator","source":"test"}`
+	if err := os.WriteFile(filepath.Join(townRoot, "mayor", "overseer.json"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := NewRouterWithTownRoot(t.TempDir(), townRoot, testPrefixRegistry())
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := parseAgentAddressFromDescription(tt.desc)
-			if got != tt.want {
-				t.Errorf("parseAgentAddressFromDescription(%q) = %q, want %q", tt.desc, got, tt.want)
-			}
-		})
+	got, err := r.ResolveGroupAddress("@overseer")
+	if err != nil {
+		t.Fatalf("ResolveGroupAddress(@overseer): %v", err)
+	}
+	if len(got) != 1 || got[0] != "overseer" {
+		t.Fatalf("ResolveGroupAddress(@overseer) = %q, want [overseer]", got)
 	}
 }
 
@@ -2083,6 +1616,30 @@ func TestValidateRecipientFilesystemFallbackWithRouteErrors(t *testing.T) {
 				t.Fatalf("validateRecipient(%q) unexpected error: %v", identity, err)
 			}
 		})
+	}
+}
+
+// TestValidateRecipientIgnoresAgentBeads: bd answers every query with a
+// gt:agent bead for gastown/max, yet the recipient is refused until its
+// workspace directory exists (gt-qq1qd4).
+func TestValidateRecipientIgnoresAgentBeads(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	bead := `[{"id":"gt-gastown-crew-max","description":"role_type: crew\nrig: gastown","status":"open","issue_type":"agent","labels":["gt:agent"]}]`
+	bd := &bdScript{answer: func(bdCall) (string, string, int) { return bead, "", 0 }}
+	r := NewRouterWithTownRoot(townRoot, townRoot, testPrefixRegistry())
+	r.bd = bd.run
+	r.town = noTownBeads{}
+
+	if err := r.validateRecipient("gastown/max"); err == nil {
+		t.Fatal("validateRecipient(gastown/max) = nil, want refused: only an agent bead names it")
+	}
+
+	if err := os.MkdirAll(filepath.Join(townRoot, "gastown", "crew", "max"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.validateRecipient("gastown/max"); err != nil {
+		t.Fatalf("validateRecipient(gastown/max) with its workspace = %v, want nil", err)
 	}
 }
 
@@ -2780,42 +2337,6 @@ func (m *mutedTown) GetAgentNotificationLevel(id string) (string, error) {
 		return beads.NotifyMuted, nil
 	}
 	return "", beads.ErrNotFound
-}
-
-// TestResolveAgentsByRoleExactRigMatch: @crew/foo addresses rig foo, whose
-// name is a prefix of rig foobar. The description filter runs in bd as a
-// substring match, so the rig has to be compared as a field value or the
-// broadcast also reaches the other rig's agents (gt-0lhli).
-func TestResolveAgentsByRoleExactRigMatch(t *testing.T) {
-	t.Parallel()
-	bd := &bdScript{answer: func(c bdCall) (string, string, int) {
-		if argv := strings.Join(c.Args, " "); argv == "list --json --label=gt:agent --limit=0 --flat" {
-			return `[
-				{"id":"gt-foo-crew-alice","description":"crew alice\n\nrole_type: crew\nrig: foo","status":"open","issue_type":"agent","labels":["gt:agent"]},
-				{"id":"gt-foo-crew-carol","description":"crew carol\n\nrole_type: crew","status":"open","issue_type":"agent","labels":["gt:agent"]},
-				{"id":"gt-foobar-crew-bob","description":"crew bob\n\nrole_type: crew\nrig: foobar","status":"open","issue_type":"agent","labels":["gt:agent"]}
-			]`, "", 0
-		}
-		return "[]", "", 0
-	}}
-	r := NewRouterWithTownRoot(t.TempDir(), t.TempDir(), testPrefixRegistry())
-	r.bd = bd.run
-
-	got, err := r.resolveAgentsByRole("crew", "foo")
-	if err != nil {
-		t.Fatalf("resolveAgentsByRole: %v", err)
-	}
-	if len(got) != 1 || got[0] != "foo/alice" {
-		t.Errorf("resolveAgentsByRole(crew, foo) = %q, want [foo/alice]", got)
-	}
-
-	got, err = r.resolveAgentsByRig("foo")
-	if err != nil {
-		t.Fatalf("resolveAgentsByRig: %v", err)
-	}
-	if len(got) != 1 || got[0] != "foo/alice" {
-		t.Errorf("resolveAgentsByRig(foo) = %q, want [foo/alice]", got)
-	}
 }
 
 // TestValidateAgentWorkspaceRejectsNonAgentDir: every directory under a rig

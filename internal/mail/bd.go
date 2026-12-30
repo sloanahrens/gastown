@@ -37,12 +37,6 @@ func bdStore(run bdAnswer, workDir, beadsDir string) beads.Client {
 	return newBdStore(run, workDir, beadsDir, true, "")
 }
 
-// bdAdminStore is bdStore's admin surface, for the store verbs Client does
-// not carry (the wisp list).
-func bdAdminStore(run bdAnswer, workDir, beadsDir string) beads.Admin {
-	return newBdStore(run, workDir, beadsDir, true, "")
-}
-
 // bdWriteStore is bdStore for a write: the mutation environment. It names no
 // actor, so bd records the identity the environment resolves, as the raw label
 // and update commands it replaces did.

@@ -36,9 +36,6 @@ func TestRetiredSeatKeysFailToLoad(t *testing.T) {
 		{"prefer hooked", `"daemon":{"patrols":{"spec_dispatch":{"prefer_hooked":true}}}`,
 			"daemon.patrols.spec_dispatch.prefer_hooked", "draws uniformly"},
 		{"role agents polecat", `"role_agents":{"polecat":"claude-sonnet"}`, "role_agents.polecat", "polecat_pool.seats"},
-		{"spec entry agent", `"daemon":{"patrols":{"scheduled_slings":{"enabled":true,"entries":[` +
-			`{"name":"deep-review","rig":"gastown","formula":"f","interval":"24h","dispatch":"spec","agent":"claude-sonnet"}]}}}`,
-			"daemon.patrols.scheduled_slings.entries[0].agent", "an agent:<name> label"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -71,8 +68,6 @@ func TestRetiredSeatKeysFailToLoadInTheStandalonePatrolDocument(t *testing.T) {
 	for _, tc := range []struct{ name, doc, key string }{
 		{"hooked agent", `{"type":"daemon-patrol-config","version":1,"patrols":{"spec_dispatch":{"hooked_agent":"x"}}}`, "patrols.spec_dispatch.hooked_agent"},
 		{"max hooked", `{"type":"daemon-patrol-config","version":1,"patrols":{"spec_dispatch":{"max_hooked":1}}}`, "patrols.spec_dispatch.max_hooked"},
-		{"spec entry agent", `{"type":"daemon-patrol-config","version":1,"patrols":{"scheduled_slings":{"enabled":true,"entries":[` +
-			`{"name":"n","rig":"r","formula":"f","interval":"1h","dispatch":"spec","agent":"claude-haiku"}]}}}`, "patrols.scheduled_slings.entries[0].agent"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -90,9 +85,8 @@ func TestRetiredSeatKeysFailToLoadInTheStandalonePatrolDocument(t *testing.T) {
 	}
 }
 
-// An agent on an entry the scheduler slings itself is still its pin: only the
-// entries the spec dispatcher runs lose the key. Other roles keep their
-// role_agents entries.
+// A scheduled_slings block holding an agent is kept as raw JSON and loads, and
+// other roles keep their role_agents entries.
 func TestRetiredSeatKeysLeaveTheirNeighboursAlone(t *testing.T) {
 	t.Parallel()
 	doc := settingsWith(`"role_agents":{"crew":"claude-opus","witness":"claude-haiku"},` +

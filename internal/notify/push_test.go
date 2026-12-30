@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/config"
 )
 
@@ -202,5 +203,46 @@ func TestPushInResolvesTheCommandFromTheGivenTown(t *testing.T) {
 	err := PushIn(t.TempDir(), "ntfy", "t", "b")
 	if err == nil || !strings.Contains(err.Error(), `"ntfy"`) {
 		t.Fatalf("PushIn on a town with no commands = %v, want an error naming ntfy", err)
+	}
+}
+
+// A push that reaches the human is about what the human must act on: the route
+// actions for the agent channels and email run whatever the owner is, and the
+// notify commands, sms and slack run only when the escalation is the human's
+// (gt-71714, ruling 12-08).
+func TestPushActionsReachTheHumanOnlyForTheHumansEscalation(t *testing.T) {
+	t.Parallel()
+	route := []string{"bead", "mail:gastown/overseer", "exec:imessage", "email:human", "sms:human", "slack", "log"}
+	cases := []struct {
+		name  string
+		owner attention.Owner
+		want  []string
+	}{
+		{"the human owns it: the whole route runs", attention.OwnerOperator, route},
+		{"the overseer owns it: only email reaches a person", attention.OwnerOverseer,
+			[]string{"bead", "mail:gastown/overseer", "email:human", "log"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := PushActions(route, tc.owner); strings.Join(got, ",") != strings.Join(tc.want, ",") {
+				t.Errorf("PushActions(%v, %s) = %v, want %v", route, tc.owner, got, tc.want)
+			}
+		})
+	}
+}
+
+// The push gate takes its owner from the escalation's address on every call and
+// stores nothing, so a human's escalation keeps the whole route through the two
+// functions together. No owner value from an older record can reach the gate
+// and drop the route (gt-rujis).
+func TestAHumansEscalationKeepsItsWholePushRoute(t *testing.T) {
+	t.Parallel()
+	route := []string{"bead", "mail:gastown/overseer", "exec:imessage", "email:human", "sms:human", "slack", "log"}
+	for _, address := range []string{attention.HumanAddress, "gastown/" + attention.HumanAddress} {
+		owner := attention.EscalationOwner(address)
+		if got := PushActions(route, owner); strings.Join(got, ",") != strings.Join(route, ",") {
+			t.Errorf("an escalation from %q is owned by %s and pushes %v, want the whole route %v", address, owner, got, route)
+		}
 	}
 }

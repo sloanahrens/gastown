@@ -13,8 +13,10 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
+	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -90,8 +92,10 @@ const (
 	gitPostBufferBytes = "524288000" // 500 MB
 )
 
-// testPollutionPatterns matches issue IDs or titles that indicate test data leaked
-// into production exports. These records are filtered out before writing JSONL.
+// testPollutionIDPatterns matches issue IDs that indicate test data leaked
+// into production exports; testPollutionTitlePatterns matches titles. An id is
+// judged only by the id list and a title only by the title list, so a real bead
+// whose title mentions a wisp id stays in the backup (gt-nzlrgt).
 //
 // The bar for a title pattern is that the sweep itself generates the form, never
 // that a title merely contains a word: a pattern that fires on real work drops
@@ -100,16 +104,21 @@ const (
 // forms are matched exactly — an underscore test slug ("test_something", the
 // form the suites mint) or the "test issue <n>" titles the sweep creates — and
 // ordinary prose such as "Test coverage for X" or "test the pager" is kept.
-var testPollutionPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)^test[_\s]issue\b`),     // title: "Test issue 42", "test issue for validation"
-	regexp.MustCompile(`(?i)^test_`),                // title: "test_something" (underscore slug)
-	regexp.MustCompile(`^bd-[0-9]{1,2}$`),           // id: bd-1, bd-99 (suspiciously short IDs)
-	regexp.MustCompile(`^bd-[a-z]{3,5}[0-9]{1,2}$`), // id: bd-abc12 (test-style IDs)
-	testDatabaseIDPattern(),                         // id prefixes from test databases
-	regexp.MustCompile(`(?i)^--help`),               // title: "--help" CLI artifacts
-	regexp.MustCompile(`(?i)^Usage:\s`),             // title: "Usage: ..." CLI help output
-	regexp.MustCompile(`^offlinebrew-`),             // id: offlinebrew-* test prefixes
-	regexp.MustCompile(`-wisp-`),                    // id: wisp-pattern IDs leaked into issues table
+// "Usage:" is case sensitive (a real bead starts "usage: ") and "--help" must
+// be the whole title (titles mention it in prose).
+var testPollutionIDPatterns = []*regexp.Regexp{
+	regexp.MustCompile(`^bd-[0-9]{1,2}$`),           // bd-1, bd-99 (suspiciously short IDs)
+	regexp.MustCompile(`^bd-[a-z]{3,5}[0-9]{1,2}$`), // bd-abc12 (test-style IDs)
+	testDatabaseIDPattern(),                         // prefixes from test databases
+	regexp.MustCompile(`^offlinebrew-`),             // offlinebrew-* test prefixes
+	regexp.MustCompile(`-wisp-`),                    // wisp-pattern IDs leaked into issues table
+}
+
+var testPollutionTitlePatterns = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)^test[_\s]issue\b`), // "Test issue 42", "test issue for validation"
+	regexp.MustCompile(`(?i)^test_`),            // "test_something" (underscore slug)
+	regexp.MustCompile(`^--help$`),              // "--help" CLI artifact, exact title only
+	regexp.MustCompile(`^Usage:\s`),             // "Usage: ..." CLI help output
 }
 
 // testDatabaseIDPattern matches an issue ID that starts with a test-database
@@ -388,11 +397,17 @@ func (d *Daemon) syncJsonlGitBackup() {
 			if errors.Is(err, errEventsExportPartial) {
 				d.logger.Printf("jsonl_git_backup: %s: export in progress, holding back: %v", db, err)
 				partial = append(partial, db)
-				// A pass in progress for eventsFullExportEvery or more is a failure, not a quiet hold-back.
+				// A pass in progress for eventsPartialFailAfter or more is a failure, not a quiet hold-back.
 				var started eventsExportPartialError
-				if errors.As(err, &started) && d.clk().Now().Sub(started.FullStartedAt) >= eventsFullExportEvery {
+				if errors.As(err, &started) && d.clk().Now().Sub(started.FullStartedAt) >= eventsPartialFailAfter {
 					failed = append(failed, db)
 					failures = append(failures, fmt.Sprintf("%s: the full events export has been in progress since %s: %v", db, started.FullStartedAt.UTC().Format(time.RFC3339), err))
+				} else if n > 0 {
+					// The other tables exported and their rows were measured, so
+					// count them and scan them like any export: the database's
+					// events pass is still in progress.
+					counts[db] = n
+					exportedDBs = append(exportedDBs, db)
 				}
 				continue
 			}
@@ -476,10 +491,10 @@ func (d *Daemon) syncJsonlGitBackup() {
 	}
 
 	// Post-scrub verification: re-scan output for any remaining pollution.
-	// Only the databases that exported this cycle are checked, since they are
-	// the ones whose files the commit below carries: a failed database keeps the
-	// copy already in the repo, which the commit phase unstages, and the export
-	// alert already names it (gt-fhcwe).
+	// Only the databases whose files the commit below carries are checked: the
+	// ones that exported and counted partial databases, whose other tables are
+	// committed. A failed database keeps the copy already in the repo, which the
+	// commit phase unstages, and the export alert already names it (gt-fhcwe).
 	remaining, err := d.verifyNoPollution(gitRepo, exportedDBs)
 	if err != nil {
 		// An export this check could not read is an export nothing looked at.
@@ -656,6 +671,10 @@ func (d *Daemon) exportDatabaseToJsonl(db, gitRepo, dataDir string, scrub bool) 
 // cannot read is reported once rather than once per database. The endpoint is the
 // tick's target for the same reason: every export in a tick reads one server. A
 // nil target is read at the first table export, for a caller outside a tick.
+//
+// An events pass still in progress returns errEventsExportPartial and, when the
+// last complete export left rows, the other tables' rows plus that figure; every
+// other error returns 0.
 func (d *Daemon) exportDatabaseToJsonlFor(db, gitRepo, dataDir string, scrub bool, routes trackerRoutes, target *jsonlTarget) (int, error) {
 	if !validDBName.MatchString(db) {
 		return 0, fmt.Errorf("invalid database name: %q", db)
@@ -752,7 +771,12 @@ func (d *Daemon) exportDatabaseToJsonlFor(db, gitRepo, dataDir string, scrub boo
 		total += tn
 	}
 	if len(tableFailures) > 0 {
-		return 0, supplementalExportError(tableFailures)
+		suppErr := supplementalExportError(tableFailures)
+		var partial eventsExportPartialError
+		if errors.Is(suppErr, errEventsExportPartial) && errors.As(suppErr, &partial) && partial.PriorRows > 0 {
+			return total + partial.PriorRows, suppErr
+		}
+		return 0, suppErr
 	}
 
 	d.logger.Printf("jsonl_git_backup: %s: exported %d records across %d tables", db, total, 1+len(supplementalTables))
@@ -1532,10 +1556,12 @@ func parseValueLength(raw json.RawMessage) (int, error) {
 // earlier tick's commit that failed to reach origin is retried rather than
 // reported as success (gt-fxm2i).
 //
-// failed, spiked and partial are unstaged whole, leaving the last verified copy
-// in the repo; spiked gets its own marker because an export that succeeded is
-// not a failed one (gt-5tpas2), and partial names a database whose resumable
-// events export is still in progress (gt-j0xvc3).
+// failed and spiked are unstaged whole, leaving the last verified copy in the
+// repo; spiked gets its own marker because an export that succeeded is not a
+// failed one (gt-5tpas2). partial names a database whose resumable events export
+// is still in progress (gt-j0xvc3): unless it has a count and is neither failed
+// nor spiked (gt-6nwdbk), it is unstaged whole, and otherwise only its events
+// files are (partialWithheldPaths).
 func (d *Daemon) commitAndPushJsonlBackup(gitRepo string, databases []string, counts map[string]int, failed, spiked []string, partial ...string) error {
 	// The local commands below share one deadline, so a single slow one can use
 	// the whole phase without the rest stacking past a tick.
@@ -1557,12 +1583,19 @@ func (d *Daemon) commitAndPushJsonlBackup(gitRepo string, databases []string, co
 	// checked and rejected: committing its files would advance its baseline past
 	// the halt. Unstage both kinds whole: their committed files stay as the last
 	// verified copy.
-	withheld := append(append(append([]string{}, failed...), spiked...), partial...)
-	if len(withheld) > 0 {
-		var paths []string
-		for _, db := range withheld {
+	var paths []string
+	for _, db := range append(slices.Clone(failed), spiked...) {
+		paths = append(paths, db, db+".jsonl")
+	}
+	for _, db := range partial {
+		if _, counted := counts[db]; counted && !slices.Contains(failed, db) && !slices.Contains(spiked, db) {
+			paths = append(paths, partialWithheldPaths(db, func() ([]string, error) { return jsonlShardPaths(filepath.Join(gitRepo, db), "events") })...)
+		} else {
 			paths = append(paths, db, db+".jsonl")
 		}
+	}
+	// ResetFiles with no paths would reset the whole index.
+	if len(paths) > 0 {
 		if err := d.stageGit(gitRepo, "git reset (withheld databases)", remaining, func(g daemonGit) error {
 			return g.ResetFiles(paths...)
 		}); err != nil {
@@ -1622,6 +1655,21 @@ func (d *Daemon) commitAndPushJsonlBackup(gitRepo string, databases []string, co
 	// counts at all, so it can never outrank a committed level (gt-tj-he).
 
 	return d.pushJsonlBackup(gitRepo, hasStaged, msg)
+}
+
+// partialWithheldPaths names, repo-relative, partial database db's events
+// shards, state file and incoming directory. A list error names the whole
+// database instead, so a failed listing holds back more, never less.
+func partialWithheldPaths(db string, list func() ([]string, error)) []string {
+	shards, err := list()
+	if err != nil {
+		return []string{db, db + ".jsonl"}
+	}
+	var paths []string
+	for _, shard := range shards {
+		paths = append(paths, path.Join(db, filepath.Base(shard)))
+	}
+	return append(paths, path.Join(db, eventsExportStateName), path.Join(db, eventsIncomingDir))
 }
 
 // jsonlRepackTimeout bounds one pack of the backup repository.
@@ -2483,21 +2531,21 @@ func spikeGrowthCap(config *JsonlGitBackupConfig) int {
 }
 
 // isTestPollution checks if a JSONL record looks like test data that leaked into
-// production. Checks both "id" and "title" fields against known test patterns.
+// production. The "id" field is tested against the id patterns and the "title"
+// field against the title patterns.
 func isTestPollution(record map[string]interface{}) bool {
-	for _, field := range []string{"id", "title"} {
-		val, ok := record[field]
-		if !ok {
-			continue
-		}
-		s, ok := val.(string)
-		if !ok {
-			continue
-		}
-		for _, pat := range testPollutionPatterns {
-			if pat.MatchString(s) {
-				return true
-			}
+	return matchesTestPollution(record, "id", testPollutionIDPatterns) ||
+		matchesTestPollution(record, "title", testPollutionTitlePatterns)
+}
+
+func matchesTestPollution(record map[string]interface{}, field string, patterns []*regexp.Regexp) bool {
+	s, ok := record[field].(string)
+	if !ok {
+		return false
+	}
+	for _, pat := range patterns {
+		if pat.MatchString(s) {
+			return true
 		}
 	}
 	return false

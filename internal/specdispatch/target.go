@@ -14,17 +14,17 @@ const (
 	// constraintsField is the section the path check reads when a bead has no
 	// Files section, and the field its refusal names. A path the Goal
 	// introduces is a file the spec adds, so the check takes the files it
-	// checks from Constraints alone (gt-7t1im).
+	// checks from Constraints alone.
 	constraintsField = "## Constraints"
 	// filesField is the optional section a bead may use to declare what it does
 	// with each repo file. When it is present it is the path check's only
-	// source, and a refusal it earns names it (gt-hgt9j.10).
+	// source, and a refusal it earns names it.
 	filesField = "## Files"
 )
 
 // TargetTree is the file inventory of the branch a spec's work lands on, read
 // by the caller like Children: the lint checks the repo files a bead's
-// Constraints names against it (gt-7t1im).
+// Constraints names against it.
 type TargetTree struct {
 	// Branch names the branch the inventory came from, for a refusal's phrase
 	// ("absent from main"). Empty is reported as "the target branch".
@@ -49,7 +49,7 @@ type TargetTree struct {
 	ReadersOf func(path string) ([]string, error)
 	// PinnedBy maps each Go file a document lists call lines from to that document. The
 	// caller reads it at the same ref as Files, so the warning checks the
-	// inventory the landing reads (gt-g3axjd.1). Today only
+	// inventory the landing reads. Today only
 	// docs/design/pod-engine.md fills it. Empty is a ref where the document is
 	// absent, or a read that failed: the warning is advice, so a failed read
 	// raises none.
@@ -79,7 +79,7 @@ const targetPathReject = "*?{}|$=+^\\\"'<>()[] \t"
 
 // The cues below sit directly beside a path occurrence, in the same line. A
 // path is only read against the cue next to it, never a cue elsewhere on the
-// line, so one spec phrase cannot exempt a path it does not describe (gt-7t1im).
+// line, so one spec phrase cannot exempt a path it does not describe.
 //
 // introducedBefore and introducedAfter mark a path the spec adds: "a new file
 // X", "adds X", "X does not exist yet", "X will be created".
@@ -115,7 +115,7 @@ func constraintFilePaths(constraints string) []string {
 
 // pathTokens splits a prose body into the tokens a path can be read from. In a
 // closed yaml or yml fence a mapping key (a token ending in ":") is a label, not
-// a repo file, so it is dropped; a fence that never closes is prose (gt-84vs56).
+// a repo file, so it is dropped; a fence that never closes is prose.
 func pathTokens(text string) []string {
 	var tokens []string
 	lines := strings.Split(text, "\n")
@@ -237,7 +237,7 @@ func rewriteList(forms []string, path string) string {
 // pass a path the target branch need not hold, written with the first missing
 // path so the filer can copy the rewrite, and where the cue must sit. With
 // several paths missing the hint is an example, since the same two rewrites
-// fix each of them (gt-hgt9j.1).
+// fix each of them.
 func targetFixHint(path string, several bool) string {
 	fix := fmt.Sprintf("write %s when the bead adds the file, or %s when it only reads it; the cue must sit directly beside the path.", rewriteList(addsRewrites, path), rewriteList(readsRewrites, path))
 	if several {
@@ -250,11 +250,11 @@ func targetFixHint(path string, several bool) string {
 // A bead with a Files section is checked from that section alone, whatever its
 // Constraints say: every modify or read path must exist on the branch or be
 // created by an open blocker, a create path need not, and a section that does
-// not parse is refused with the parse error (gt-hgt9j.10, gt-hgt9j.11). A bead
-// without the section keeps the cue grammar its Constraints body is read with
-// (gt-7t1im); the blocker set is not read for it. A caller that supplied no
+// not parse is refused with the parse error. A bead
+// without the section keeps the cue grammar its Constraints body is read with;
+// the blocker set is not read for it. A caller that supplied no
 // inventory is refused rather than passed: a check that did not run is not a
-// check that passed (gt-7t1im, gt-hgt9j.1).
+// check that passed.
 func targetRefusal(description string, sections map[string]string, target *TargetTree, blockerCreates []string) (Refusal, bool) {
 	block, present, err := ParseFiles(description)
 	if present {
@@ -305,7 +305,7 @@ func targetRefusal(description string, sections map[string]string, target *Targe
 // inventory that could not be read refuses the paths no blocker resolves. A
 // create path is the bead's own addition and needs nothing on the branch.
 // Paths are compared after path.Clean on both the entry and the blocker set,
-// so "./a/../b.go" and "b.go" are one path (gt-hgt9j.11).
+// so "./a/../b.go" and "b.go" are one path.
 func filesTargetRefusal(block FilesBlock, target *TargetTree, blockerCreates []string) (Refusal, bool) {
 	creates := cleanedPaths(blockerCreates)
 	var checked []string

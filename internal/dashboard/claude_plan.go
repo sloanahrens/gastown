@@ -74,6 +74,11 @@ const (
 	// recomputes, so two readings of it agree within seconds; two windows are
 	// seven days apart, so this slack never merges them.
 	claudePlanWindowSlackSecs = 60
+
+	// claudePlanMinPaceSpan is how far the current window's samples must span
+	// before the meter draws a pace, a projection or a limit date. Readings
+	// minutes after a reset would otherwise read as a whole week's pace (gt-45bddc).
+	claudePlanMinPaceSpan = 6 * time.Hour
 )
 
 // ClaudePlanSample is one line of the status line's series, written with the
@@ -103,9 +108,13 @@ type ClaudePlan struct {
 	// PacePerDay1h and PacePerDay24h are the weekly limit's percentage points
 	// per day over the last hour and the last day, measured across the current
 	// window's samples only: a rollover drops the percentage, and a pace drawn
-	// across one would read as a fall.
+	// across one would read as a fall. Both are zero while PaceTooYoung is set.
 	PacePerDay1h  float64 `json:"pace_per_day_1h"`
 	PacePerDay24h float64 `json:"pace_per_day_24h"`
+	// PaceTooYoung says the window's samples span under claudePlanMinPaceSpan, so
+	// both paces are zero and ProjectedPctAtReset is WeeklyPct. ComputeClaudePlan
+	// sets it; a plan built by hand keeps the paces it was given.
+	PaceTooYoung bool `json:"pace_too_young"`
 	// ProjectedPctAtReset is where the weekly percentage lands when the limit
 	// rolls over, at the day's pace. It passes claudePlanLimitPct for a week
 	// that will run out before it resets.
@@ -403,8 +412,13 @@ func ComputeClaudePlan(samples []ClaudePlanSample, now time.Time, planUSDMonth f
 	p.Stale = windowEnded || now.Sub(time.Unix(newest.T, 0)) > claudePlanStale
 	p.UsedValueUSD = roundTo2(p.WeeklyPct / claudePlanLimitPct * p.WeeklyValueUSD)
 
-	pace1h := claudePlanPace(window, p.WeeklyPct, time.Hour)
-	pace24h := claudePlanPace(window, p.WeeklyPct, 24*time.Hour)
+	// A span under the minimum draws no pace, so the projection stands at the percentage.
+	p.PaceTooYoung = time.Duration(newest.T-window[0].T)*time.Second < claudePlanMinPaceSpan
+	var pace1h, pace24h float64
+	if !p.PaceTooYoung {
+		pace1h = claudePlanPace(window, p.WeeklyPct, time.Hour)
+		pace24h = claudePlanPace(window, p.WeeklyPct, 24*time.Hour)
+	}
 	p.PacePerDay1h, p.PacePerDay24h = roundTo2(pace1h), roundTo2(pace24h)
 
 	daysLeft := float64(newest.SevenDayResetsAt-now.Unix()) / claudePlanDaySecs

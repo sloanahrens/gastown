@@ -17,7 +17,7 @@ func TestHeartbeatOutsideSteps(t *testing.T) {
 	}
 	t.Run("the marked set", func(t *testing.T) {
 		t.Parallel()
-		if got := strings.Join(marked, ","); got != "sandbox-request,unhandled-escalations,red-hold-push" {
+		if got := strings.Join(marked, ","); got != "sandbox-request,red-hold-push" {
 			t.Errorf("%s: marked outside = %s", t.Name(), got)
 		}
 	})

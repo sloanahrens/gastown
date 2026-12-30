@@ -359,9 +359,9 @@ type OverseerThresholds struct {
 	// overseer.silent (default "90m").
 	SilentAfter string `json:"silent_after,omitempty"`
 
-	// SilentPush names the notify.commands entry the daemon pushes through,
-	// once per silent period. Unset pushes nothing; the rule still raises its
-	// info event.
+	// SilentPush names the notify.commands entry the daemon once pushed through
+	// for the silent rule. The value is no longer read; it stays so existing
+	// config files still load.
 	SilentPush string `json:"silent_push,omitempty"`
 
 	// The review.backlog rule's two knobs, both in open landing.risk_path
@@ -1767,13 +1767,10 @@ type EscalationConfig struct {
 	// Default: "1h". A value of "0" re-notifies on every firing.
 	RenotifyWindow string `json:"renotify_window,omitempty"`
 
-	// UnhandledAfter is how long an escalation the overseer owns may stay open
-	// before the human is pushed about it once. An escalation the human owns is
-	// pushed when it is filed; one the overseer owns reaches the human only if
-	// nobody acted on it for this long (gt-71714). A value that is not a
-	// positive duration falls back to the default, since a zero window would
-	// unhandle nothing.
-	// Format: Go duration string (e.g., "30m", "2h"). Default: "30m".
+	// UnhandledAfter is no longer read: the unhandled-escalation push was
+	// removed. The field and its parse check stay so existing config files
+	// that carry unhandled_after still load.
+	// Format: Go duration string (e.g., "30m", "2h").
 	UnhandledAfter string `json:"unhandled_after,omitempty"`
 }
 

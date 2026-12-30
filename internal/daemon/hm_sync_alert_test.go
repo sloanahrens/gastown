@@ -17,6 +17,13 @@ import (
 // the same time.
 var hmSyncNow = time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)
 
+// exitErr is a run error that carries an exit status, as *exec.ExitError does.
+// The package's fake runners return it.
+type exitErr int
+
+func (e exitErr) Error() string { return "exit status" }
+func (e exitErr) ExitCode() int { return int(e) }
+
 // The status fixtures below are what `hm status --json` answers with, trimmed
 // to the fields the evaluator reads. They are not live captures: no test runs
 // hm.

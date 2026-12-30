@@ -82,10 +82,11 @@ func TestAppPowerLineWritesTextNeverMarkup(t *testing.T) {
 	}
 }
 
-// Where the off markers are not on this machine, the page names that once,
-// dim, above the rows and drops the state cell each row would repeat; a row
-// with its own note, and every other case, keeps its state cell.
-func TestAppPowerAbsentOffDirDrawsOneLineAndNoRepeatedState(t *testing.T) {
+// Where the off markers are not on this machine, the page draws no shared line:
+// one row per app with its name and release line, and no state cell on a row
+// whose note matches the shared one; a row with its own note, and every other
+// case, keeps its state cell.
+func TestAppPowerAbsentOffDirDrawsAppRowsWithReleaseAndNoRepeatedState(t *testing.T) {
 	t.Parallel()
 
 	type cell struct{ Class, Text string }
@@ -125,18 +126,21 @@ func TestAppPowerAbsentOffDirDrawsOneLineAndNoRepeatedState(t *testing.T) {
 	rows := draw(t, map[string]any{
 		"note": appOffDirNotOnMachine,
 		"apps": []map[string]any{
-			{"app": "abc", "state": "unknown", "note": appOffDirNotOnMachine},
+			{"app": "abc", "state": "unknown", "note": appOffDirNotOnMachine, "release": map[string]any{"action": "deploy", "reason": "ship 1.2"}},
 			{"app": "def", "state": "unknown", "note": appMarkerUnreadable},
 		},
 	})
-	if len(rows) != 3 || rows[0].Class != "empty" || rows[0].Text != "app power: not read ("+appOffDirNotOnMachine+")" {
-		t.Fatalf("drawn %+v, want the dim not-read line and two rows", rows)
+	if len(rows) != 2 || rows[0].Class != "apow" || rows[1].Class != "apow" {
+		t.Fatalf("drawn %+v, want the two app rows and no not-read line", rows)
 	}
-	if state(rows[1]) != "" || rows[1].Text != "abc" {
-		t.Errorf("shared-note row %+v, want the app name and no repeated state cell", rows[1])
+	if rows[0].Kids[0].Text != "abc" || state(rows[0]) != "" {
+		t.Errorf("shared-note row %+v, want the app name and no repeated state cell", rows[0])
 	}
-	if got := state(rows[2]); got != "unknown ("+appMarkerUnreadable+")" {
-		t.Errorf("own-note state cell %q, want unknown (marker unreadable)", got)
+	if len(rows[0].Kids) != 2 || rows[0].Kids[1].Class != "aprel" || rows[0].Kids[1].Text != "last: deploy ship 1.2" {
+		t.Errorf("shared-note row %+v, want its release line beside the name", rows[0])
+	}
+	if got := state(rows[1]); rows[1].Kids[0].Text != "def" || got != "unknown ("+appMarkerUnreadable+")" {
+		t.Errorf("own-note row %+v, want its app name and state cell %q", rows[1], got)
 	}
 
 	plain := draw(t, map[string]any{"apps": []map[string]any{

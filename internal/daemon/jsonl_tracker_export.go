@@ -386,7 +386,7 @@ func trackerRecordOwner(rec api.ExportRecord) string {
 // at publish, once the stream has ended, so the ephemeral flag decides for a
 // wisp's rows whatever order they arrived in compared with the wisp's issue
 // record. The id form is the pollution firewall's own test for a wisp
-// (testPollutionPatterns), which catches the rows of a wisp the stream never
+// (testPollutionIDPatterns), which catches the rows of a wisp the stream never
 // names.
 func (s *trackerSpool) wispOwned(issueID string) bool {
 	return s.wisps[issueID] || strings.Contains(issueID, "-wisp-")

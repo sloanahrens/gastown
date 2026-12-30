@@ -970,19 +970,6 @@ type Daemon struct {
 	upgradeDrainSince    time.Time // when the drain line was written, so its end can say how long landings were held (zero = no drain)
 	upgradeDrainWait     string    // the last hold a wait line named while the drain was on, for the drain end line
 
-	// scheduledSlingsRunning is the single-flight guard for the scheduled_slings
-	// patrol, on its own goroutine so a slow sling never
-	// blocks the select loop (gt-nj23).
-	scheduledSlingsRunning atomic.Bool
-
-	// scheduledSlingRunner is nil in production (an exec runner is built on
-	// first use) and a fake in tests.
-	scheduledSlingRunner scheduledSlingRunner
-
-	// scheduledSlingTimeout overrides scheduledSlingCommandTimeout; tests set
-	// it so a sling can hit its deadline without waiting five minutes.
-	scheduledSlingTimeout time.Duration
-
 	// jsonlLocalPhaseTimeout overrides gitLocalPhaseTimeout, the budget for one
 	// backup tick's local git staging; tests set it to a spent phase.
 	jsonlLocalPhaseTimeout time.Duration
@@ -991,17 +978,6 @@ type Daemon struct {
 	// bound on one database's supplemental tables together; tests set it to a
 	// short bound instead of exporting six tables over a real five minutes.
 	jsonlSupplementalTimeout time.Duration
-
-	// scheduledSlingFailures counts consecutive failures per entry name; the
-	// third escalates once, success resets. Touched only by the patrol goroutine.
-	scheduledSlingFailures map[string]int
-
-	// scheduledSlingEscalate defaults to d.escalate; tests capture it.
-	scheduledSlingEscalate func(source, message string)
-
-	// scheduledGateFailures counts consecutive gate_command failures per entry
-	// name. The patrol goroutine writes it and the attention tick reads it.
-	scheduledGateFailures scheduledGateCounts
 
 	// greenRefs is the green ref push's memory between cycles: consecutive
 	// failures and remote conflicts per rig (gt-gg9hv.61). The sweep goroutine
@@ -1052,11 +1028,10 @@ type Daemon struct {
 	// sandbox (gt-oq4ele).
 	sandboxTranscripts func(ctx context.Context, townRoot string, rec session.SandboxRecord) ([]session.SandboxTranscript, error)
 
-	// scheduledSlingsHold and queuedWorkHold remember the operator dispatch
-	// hold each dispatcher last saw, so a hold is logged once when it appears,
-	// changes, or lifts rather than on every tick (gt-ifijm).
-	scheduledSlingsHold dispatch.HoldLatch
-	queuedWorkHold      dispatch.HoldLatch
+	// queuedWorkHold remembers the operator dispatch hold the dispatcher last
+	// saw, so a hold is logged once when it appears, changes, or lifts rather
+	// than on every tick (gt-ifijm).
+	queuedWorkHold dispatch.HoldLatch
 
 	// standbyHeartbeat and standbyTierSweep remember the standby (standby.go)
 	// each site last saw, so a standby is logged once when it appears and once
@@ -2375,30 +2350,19 @@ func (d *Daemon) startTickerGroup4(pc *DaemonPatrolConfig) (startTickerGroup4Cha
 
 // startTickerGroup5Chans are the channels startTickerGroup5 makes.
 type startTickerGroup5Chans struct {
-	scheduledSlings <-chan time.Time
-	specDispatch    <-chan time.Time
-	overseerReport  <-chan time.Time
+	specDispatch   <-chan time.Time
+	overseerReport <-chan time.Time
 }
 
-// startTickerGroup5 makes the tickers of scheduled_slings, spec_dispatch and
-// overseer_report whether or not each is on (gt-rw0w4k, gt-rgy2xo). A tick while
-// the patrol is off does nothing: each run checks isPatrolActive. The start-up
-// log lines, the scheduled_slings catch-up and the overseer_report start-up run
-// stay gated on the patrol being on. The overseer ticker fires several times a
-// slot, so a run in a slot that has its file writes nothing. The returned stop
-// func stops all three.
+// startTickerGroup5 makes the tickers of spec_dispatch and overseer_report
+// whether or not each is on (gt-rw0w4k, gt-rgy2xo). A tick while the patrol is
+// off does nothing: each run checks isPatrolActive. The overseer_report start-up
+// run stays gated on the patrol being on. The overseer ticker fires several
+// times a slot, so a run in a slot that has its file writes nothing. The
+// returned stop func stops both.
 func (d *Daemon) startTickerGroup5(pc *DaemonPatrolConfig) (startTickerGroup5Chans, func()) {
 	var chans startTickerGroup5Chans
-	var stopSlings, stopSpec, stopOverseer func()
-
-	chans.scheduledSlings, stopSlings = d.patrolTicker("scheduled_slings", scheduledSlingsTickInterval)
-	if d.isPatrolActive("scheduled_slings") {
-		d.logger.Printf("Scheduled slings ticker started (tick %v, %d entries)", scheduledSlingsTickInterval, len(pc.Patrols.ScheduledSlings.Entries))
-		// Catch up at startup: the ticker is fresh on every start, so restarts
-		// closer together than its interval would never evaluate a schedule.
-		// Due-ness comes from bead history (gt-ima2, gt-gxpwc).
-		d.catchUpScheduledSlings()
-	}
+	var stopSpec, stopOverseer func()
 
 	// On by default (gt-1gnq9). The idle gap follows this cadence (gt-icmdq).
 	specInterval := specDispatchCheckTick(pc)
@@ -2413,7 +2377,6 @@ func (d *Daemon) startTickerGroup5(pc *DaemonPatrolConfig) (startTickerGroup5Cha
 	}
 
 	return chans, func() {
-		stopSlings()
 		stopSpec()
 		stopOverseer()
 	}
@@ -2713,8 +2676,8 @@ func (d *Daemon) Run() (err error) {
 		d.runCloudCheckPatrol()
 	}
 
-	// The tickers of scheduled_slings, spec_dispatch and overseer_report are made
-	// whether or not each is on (startTickerGroup5).
+	// The tickers of spec_dispatch and overseer_report are made whether or not
+	// each is on (startTickerGroup5).
 	tickerGroup5, stopTickerGroup5 := d.startTickerGroup5(pc)
 	defer stopTickerGroup5()
 
@@ -2944,14 +2907,6 @@ func (d *Daemon) Run() (err error) {
 			// the loop goroutine (gt-c57pax).
 			if !d.isShutdownInProgress() {
 				d.runCloudCheckPatrol()
-			}
-
-		case <-tickerGroup5.scheduledSlings:
-			// Scheduled slings — dispatches formula runs on an interval.
-			// Each entry is evaluated independently; the decision function
-			// decides due-ness, so a coarse tick is sufficient (gt-nj23).
-			if !d.isShutdownInProgress() {
-				d.triggerScheduledSlings()
 			}
 
 		case <-tickerGroup5.specDispatch:
@@ -3348,11 +3303,7 @@ var heartbeatSteps = []heartbeatStep{
 	// in the background, one at a time (attention_background.go, gt-zszj0).
 	{name: "attention", run: (*Daemon).startAttention},
 
-	// Tell the human once about each escalation the overseer left open past
-	// its unhandled window (gt-71714). Last, so it reads the escalations the
-	// steps above filed this tick.
-	{name: "unhandled-escalations", outside: true, run: (*Daemon).pushUnhandledEscalations},
-	// Text or email the owed red hold (gt-e678p8); non-lifecycle, so the E-stop does not hold it.
+	// Email the owed red hold (gt-e678p8); non-lifecycle, so the E-stop does not hold it.
 	{name: "red-hold-push", outside: true, run: (*Daemon).pushRedHold},
 }
 
@@ -3979,7 +3930,7 @@ func (d *Daemon) shutdown(state *State) error { //nolint:unparam // error return
 
 	// Cancel before the Dolt stop, not after: the landing worker, spec
 	// dispatch, the patrol scans and plugin scripts stop on d.ctx.Done(), and
-	// the compactor dog and scheduled slings bring Dolt up themselves, so a
+	// the compactor dog brings Dolt up itself, so a
 	// cancel that waited for the stop would leave them starting passes against
 	// a server on its way down for the whole doltServerStopBudget (gt-govth).
 	if d.cancel != nil {

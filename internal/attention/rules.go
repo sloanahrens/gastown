@@ -50,7 +50,6 @@ const (
 	RuleRevertRefused    = "landing.revert_refused"
 	RuleBlockedMail      = "polecat.blocked"
 	RuleOverrunStopped   = "polecat.overrun_stopped"
-	RuleScheduledGate    = "schedule.gate_failed"
 	RuleHostDiskWarn     = "host.disk_warn"
 	RuleHostDiskCrit     = "host.disk_crit"
 	RuleHostNodeDiskWarn = "host.node_disk_warn"
@@ -456,7 +455,6 @@ var ruleFlags = map[string]RuleFlags{
 	// already raised a wake under sweep.tier_red.
 	RuleTierSweepStarved: flagsAsk,
 	RuleBlockedMail:      flagsWake,
-	RuleScheduledGate:    flagsWake,
 	RuleHostDiskCrit:     flagsWake,
 	RuleHostNodeDiskCrit: flagsWake,
 	RuleHostMemLow:       flagsWake,
@@ -829,7 +827,6 @@ var kindRules = map[Kind]string{
 	KindRevertRefused:                 RuleRevertRefused,
 	KindBlockedMail:                   RuleBlockedMail,
 	KindOverrunStopped:                RuleOverrunStopped,
-	KindScheduledGate:                 RuleScheduledGate,
 	KindHostMem:                       RuleHostMemLow,
 	KindHostGoCacheTrim:               RuleHostGoCacheTrim,
 	KindHostDesktopPrune:              RuleHostDesktopPrune,

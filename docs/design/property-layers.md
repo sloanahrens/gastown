@@ -139,8 +139,8 @@ gt rig release gastown                                     # automatic dispatch 
 - Stored as a `dispatch_hold` record `{since, by, reason}` on the rig's entry
   in `mayor/rigs.json` (gt-vty1v). `gt rig hold` / `gt rig release` are its only
   writers.
-- Stops the automatic dispatchers only — the spec dispatcher, its background
-  slings and the daemon's scheduled slings read it through `dispatch.RigHold`.
+- Stops the automatic dispatchers only — the spec dispatcher and its background
+  slings read it through `dispatch.RigHold`.
   Running polecats, the daemon's auto-start and a `gt sling` an operator types
   are untouched, which is the difference from park.
 - Read off the registry (`townconfig.DispatchHeldReason`), failing closed: a

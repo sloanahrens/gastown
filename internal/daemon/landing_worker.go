@@ -375,27 +375,15 @@ func (d *Daemon) runRigLandingWorker(lw *landingWorkers, rigName string, interva
 		return
 	}
 	d.logger.Printf("landing_worker: %s: worker started", rigName)
-	d.landingWorkerLoopWith(rigName, interval, w.Pass, gateAheadSlot(w))
+	d.landingWorkerLoop(rigName, interval, w.Pass)
 }
 
-// landingWorkerLoop is landingWorkerLoopWith with no gate-ahead slot: the loop
-// of a rig whose gate_ahead switch is off. runRigLandingWorker supplies a
-// listed rig's slot.
-func (d *Daemon) landingWorkerLoop(rigName string, interval time.Duration, pass func(context.Context) landworker.Report) {
-	d.landingWorkerLoopWith(rigName, interval, pass, nil)
-}
-
-// landingWorkerLoopWith is landingWorkerLoop for a rig whose gate-ahead switch
-// is on: gateAhead is its slot (nil when the switch is off). The slot is
-// closed when the loop stops, so no run outlives the worker that started it,
-// and after every pass returns, before the pass count is given back, so a hold
-// taken between passes never reports the rig idle while a car from the last
-// pass is still running (gt-cii46a).
+// landingWorkerLoop is one rig's landing loop: every rig lands serially, one
+// pass at a time.
 //
 // The first pass runs as the loop starts, so a daemon restarted for an upgrade
 // resumes landing without waiting out an interval (gt-fzwcd).
-func (d *Daemon) landingWorkerLoopWith(rigName string, interval time.Duration, pass func(context.Context) landworker.Report, gateAhead *land.AheadSlot) {
-	defer gateAhead.Close()
+func (d *Daemon) landingWorkerLoop(rigName string, interval time.Duration, pass func(context.Context) landworker.Report) {
 	skipLogged := ""
 	// landedSinceQuiet makes an idle pass readable as the drain: main moved
 	// under the installed binary and the queue has now emptied, the quiet
@@ -428,11 +416,6 @@ func (d *Daemon) landingWorkerLoopWith(rigName string, interval time.Duration, p
 			if panicked {
 				d.logger.Printf("landing_worker: %s: the pass panicked", rigName)
 			}
-			// Close the gate-ahead run the pass may have left behind, and wait
-			// for it to end, before the pass count is given back: a hold taken
-			// between passes reports the rig idle at once, so a car left over
-			// from the pass must not still be running (gt-cii46a).
-			gateAhead.Close()
 			d.landingStates.endPass(rigName)
 			d.landingPassEnded()
 			if rep != (landworker.Report{}) {
@@ -1100,9 +1083,6 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 	// A rig the switch lists hands its bookkeeping to the queue; one it does not
 	// keeps the inline path with the Lander and Worker built above (gt-libhdq).
 	d.wireBookQueue(rigName, cfg, lander, w)
-	// A rig the depth-2 switch lists gates a candidate ahead of its turn; one it
-	// does not keeps the Lander and Worker built above (gt-cy4tbe).
-	d.wireGateAhead(rigName, cfg, lander, w)
 	// A rig the pin copy switch lists gets the Lander's PinCopy set; one it does
 	// not keeps the Lander as built above (dv-2t4cs).
 	d.wirePinCopy(rigName, cfg, lander)

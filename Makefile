@@ -152,7 +152,7 @@ golangci-lint-version:
 
 # The CI base image extension the gate needs (gt-zzo1g2): golangci-lint at the
 # pin, and jq 1.7.1, which the image's Debian jq 1.6 is too old for
-# (scripts/deep-review_test.sh). CI_BASE_IMAGE names the runner image it
+# (internal/ci/preflight requires it). CI_BASE_IMAGE names the runner image it
 # extends; the base is a host artifact outside this repo, so there is no
 # default. Needs docker and an operator, like polecat-image: no target here runs
 # in the gate.
@@ -582,7 +582,11 @@ GATE_WALLS = -jsonl .runtime/metrics/gate-walls.jsonl -run gate-$$(date +%s)-$$$
 # 19, writes its output to a temp file, and is waited for after the
 # error-branch check and before the verdict (gt-2x1etm). A failed unit tier,
 # vet or error-branch check keeps its own verdict and ignores redbase's; a
-# redbase failure exits non-zero with "gate: FAILED at redbase". An EXIT trap
+# redbase failure exits non-zero with "gate: FAILED at redbase". When the unit
+# tier fails, the error-branch check also runs once with -stream before the
+# stream file is removed, printing the untested error branches of the packages
+# that passed; its status is ignored, so the unit tier keeps the verdict
+# (gt-vhbq09). An EXIT trap
 # waits for the job and removes its output file on every exit, so a failed
 # error-branch check does not leave it running. It waits rather than kills,
 # because the job must not outlive the gate and its output file is removed once
@@ -673,6 +677,7 @@ gate-test:
 	$(CPU_CLASS) GOMAXPROCS=$$q GT_TEST_DOCKER=0 go test -p $$q -timeout 20m ./... -ldflags='-s -w' -coverprofile="$$cover" $${graph:+-debug-actiongraph="$$graph"} -json >"$$stream" & gt=$$!; \
 	wait $$gt; go_rc=$$?; \
 	go run ./internal/testpolicy/cmd/tierwall -slow-tests $(GATE_WALLS) $${graph:+-actiongraph="$$graph"} <"$$stream"; tw_rc=$$?; \
+	if [ $$go_rc -ne 0 ]; then go run ./internal/presubmit/cmd/errbranch -base $(PRESUBMIT_BASE) -cover "$$cover" -stream "$$stream" || true; fi; \
 	rm -f "$$stream"; [ -n "$$graph" ] && rm -f "$$graph"; \
 	if [ $$go_rc -eq 0 ] && [ $$tw_rc -ne 0 ]; then echo "gate: tierwall exited $$tw_rc, so the wall series may be incomplete; the Go suite's verdict stands" >&2; fi; \
 	if [ $$go_rc -eq 0 ]; then for m in $(TESTED_MODULES); do echo "gate: vet and unit tier in $$m" >&2; ($(CPU_CLASS) go -C "$$m" vet ./... && $(CPU_CLASS) GT_TEST_DOCKER=0 go -C "$$m" test ./...) || { go_rc=$$?; break; }; done; fi; \

@@ -32,14 +32,21 @@ const (
 
 	// eventsIncomingDir is where an incremental read is written before its
 	// rows are appended. The table exporter writes a file, and the append
-	// needs the rows back from it (gt-l7eeb).
+	// needs the rows back from it.
 	eventsIncomingDir = ".events-incoming"
 
 	// eventsFullExportEvery bounds how long the export may go without being
 	// rebuilt from the whole table: a deleted issue takes its events with it
 	// through the foreign-key cascade, and an append-only file would keep them
-	// for ever (gt-l7eeb).
-	eventsFullExportEvery = 24 * time.Hour
+	// for ever. The pass is weekly because it reads the whole table
+	// and takes hours.
+	eventsFullExportEvery = 7 * 24 * time.Hour
+
+	// eventsPartialFailAfter is how long a full pass may stay in progress before the cycle reports it as a failure.
+	eventsPartialFailAfter = 24 * time.Hour
+
+	// eventsWeightWindow is the window of rows fullExportWeightRows counts when no record is newer.
+	eventsWeightWindow = 24 * time.Hour
 )
 
 // errEventsBoundarySpansShards marks an append that cannot keep the file in
@@ -50,7 +57,7 @@ var errEventsBoundarySpansShards = errors.New("the boundary rows span shards")
 // eventsExportOps is the filesystem work an events export does. Production
 // passes the os package; a test that drives a failing write passes its own,
 // since a mode that refuses a write to a normal user still accepts it when the
-// tests run as root (gt-l7eeb).
+// tests run as root.
 type eventsExportOps struct {
 	writeFile    func(name string, data []byte, perm os.FileMode) error
 	rename       func(oldpath, newpath string) error
@@ -87,8 +94,21 @@ type eventsExportState struct {
 	LastCreatedAt  string    `json:"last_created_at"`
 	BoundaryIDs    []string  `json:"boundary_ids,omitempty"`
 	Rows           int       `json:"rows"`
+	PriorRows      int       `json:"prior_rows,omitempty"` // rows the last complete export held
 	FullStartedAt  time.Time `json:"full_started_at"`
 	FullExportedAt time.Time `json:"full_exported_at"`
+}
+
+// eventsPriorRows is the rows the last complete export held: Rows once a full
+// export finished, PriorRows while one is in progress; 0 for an untrusted state or a negative figure.
+func eventsPriorRows(st *eventsExportState, readErr error) int {
+	if st == nil || readErr != nil {
+		return 0
+	}
+	if !st.FullExportedAt.IsZero() {
+		return max(st.Rows, 0)
+	}
+	return max(st.PriorRows, 0)
 }
 
 // eventsExportStatePath is where dir's events export records its boundary.
@@ -249,13 +269,13 @@ func (d *Daemon) exportEventsToJsonl(db, dir, dataDir string, budget time.Durati
 
 func (d *Daemon) exportEventsToJsonlWith(ops eventsExportOps, db, dir, dataDir string, budget time.Duration, exportTable jsonlTableExporter) (int, error) {
 	// A staged read and a temp shard a killed cycle left are cleared before
-	// either path runs, so the commit never carries them (gt-fhcwe, gt-1911b).
+	// either path runs, so the commit never carries them.
 	if err := clearEventsScratchWith(ops, dir); err != nil {
 		return 0, err
 	}
 
 	// The column read runs first: a table whose columns the cut does not name
-	// fails before any events statement (gt-dyr2j2).
+	// fails before any events statement.
 	columnsStart := d.clk().Now()
 	if err := d.eventsColumnsGuard(db, dataDir, budget, exportTable); err != nil {
 		return 0, err
@@ -342,7 +362,7 @@ func (d *Daemon) appendNewEventsWith(ops eventsExportOps, db, dir, dataDir strin
 	return state.Rows, nil
 }
 
-// recordEventsWeight adds an append's exported rows to db's events weight (moving counted_at even with none), replacing an unparsable record and logging failures (gt-t4h4l1).
+// recordEventsWeight adds an append's exported rows to db's events weight (moving counted_at even with none), replacing an unparsable record and logging failures.
 func (d *Daemon) recordEventsWeight(ops eventsExportOps, db string, rows []eventsRow) {
 	lines := make([]string, len(rows))
 	for i, row := range rows {
@@ -382,7 +402,7 @@ func (d *Daemon) exportAllEventsToJsonlWith(ops eventsExportOps, db, dir, dataDi
 		return 0, err
 	}
 	// Per page, appendEventRowsWith checks only the shards it rewrote; this
-	// checks the whole export once before the state records the pass complete (gt-nsefz0).
+	// checks the whole export once before the state records the pass complete.
 	if err := verifyJsonlShardsWith(ops.verifyShards, dir, "events", n, jsonlShardHardLimit); err != nil {
 		return 0, err
 	}
@@ -417,35 +437,35 @@ func (d *Daemon) exportAllEventsToJsonlWith(ops eventsExportOps, db, dir, dataDi
 		count, err := d.eventsCount(db, dataDir, beadsql.BackupEventsCountThrough(db, countThrough, countID), exportTable)
 		if err != nil {
 			d.logger.Printf("jsonl_git_backup: %s/events: counting the live rows through the export's last row: %v", db, err)
-			d.escalateAlert(key, "jsonl_git_backup", fmt.Sprintf("%s: the full events export of %d rows could not be compared with the live table through (%s, %s): %v; the next full pass, within 24 hours, writes any missing rows again", db, n, countThrough, countID, err))
+			d.escalateAlert(key, "jsonl_git_backup", fmt.Sprintf("%s: the full events export of %d rows could not be compared with the live table through (%s, %s): %v; the next weekly full pass writes any missing rows again", db, n, countThrough, countID, err))
 		} else {
 			d.logger.Printf("jsonl_git_backup: %s/events: full export wrote %d rows, live count through (%q, %q) is %d, difference %d", db, n, countThrough, countID, count, count-int64(n))
 			if diff := count - int64(n); diff > 0 {
-				d.escalateAlert(key, "jsonl_git_backup", fmt.Sprintf("%s: %d rows are missing from the export: the full events export wrote %d rows, the live table holds %d through the export's last row (%s, %s). A row that commits during a pass behind its cursor waits; the next full pass, within 24 hours, writes them again.", db, diff, n, count, countThrough, countID))
+				d.escalateAlert(key, "jsonl_git_backup", fmt.Sprintf("%s: %d rows are missing from the export: the full events export wrote %d rows, the live table holds %d through the export's last row (%s, %s). A row that commits during a pass behind its cursor waits; the next weekly full pass writes them again.", db, diff, n, count, countThrough, countID))
 			} else {
 				d.clearAlerts("the full events export holds every live row through its last row", key)
 			}
 		}
 	}
 	// A zero-row export is compared with the whole table: rows left behind mean
-	// the export lost them. The check never fails the export (gt-wqb51k).
+	// the export lost them. The check never fails the export.
 	if n == 0 {
 		count, err := d.eventsCount(db, dataDir, beadsql.BackupEventsCount(db), exportTable)
 		if err != nil {
 			d.logger.Printf("jsonl_git_backup: %s/events: counting the live rows of a zero-row full export: %v", db, err)
-			d.escalateAlert(key, "jsonl_git_backup", fmt.Sprintf("%s: the full events export of 0 rows could not be compared with the live table: %v; the next full pass, within 24 hours, writes any missing rows again", db, err))
+			d.escalateAlert(key, "jsonl_git_backup", fmt.Sprintf("%s: the full events export of 0 rows could not be compared with the live table: %v; the next weekly full pass writes any missing rows again", db, err))
 		} else {
 			d.logger.Printf("jsonl_git_backup: %s/events: full export wrote 0 rows, the live table holds %d rows", db, count)
 			if count > 0 {
-				d.escalateAlert(key, "jsonl_git_backup", fmt.Sprintf("%s: %d rows are missing from the export: the full events export wrote 0 rows, the live table holds %d; the next full pass, within 24 hours, writes them again.", db, count, count))
+				d.escalateAlert(key, "jsonl_git_backup", fmt.Sprintf("%s: %d rows are missing from the export: the full events export wrote 0 rows, the live table holds %d; the next weekly full pass writes them again.", db, count, count))
 			} else {
 				d.clearAlerts("the full events export holds every live row", key)
 			}
 		}
 	}
 	// A completed full pass counts only the rows newer than the record's
-	// counted_at and the last 24 hours; Add would file the whole export under
-	// the current hour (gt-nuaj5d, gt-yybw7m).
+	// counted_at and eventsWeightWindow; Add would file the whole export under
+	// the current hour.
 	d.recordEventsWeight(ops, db, d.fullExportWeightRows(ops, db, dir, state.FullExportedAt))
 	return n, nil
 }
@@ -524,12 +544,12 @@ func parseEventsCount(line string) (int64, error) {
 }
 
 // fullExportWeightRows returns the export's rows newer than both the record's
-// counted_at and 24 hours before now, read from the last shard backwards and
-// stopping at the first row not newer. A record that is missing or unreadable
-// uses now minus 24 hours. A shard or row it cannot read is logged with db and
-// ends the walk, so the export still completes (gt-yybw7m).
+// counted_at and eventsWeightWindow before now, stopping at the first older
+// row. A record that is missing or unreadable uses now minus eventsWeightWindow.
+// A shard or row it cannot read is logged with db and ends the walk, so the
+// export still completes.
 func (d *Daemon) fullExportWeightRows(ops eventsExportOps, db, dir string, now time.Time) []eventsRow {
-	cutoff := now.Add(-eventsFullExportEvery)
+	cutoff := now.Add(-eventsWeightWindow)
 	if w, err := LoadEventsWeight(d.config.TownRoot, db); err == nil && w.CountedAt.After(cutoff) {
 		cutoff = w.CountedAt
 	}
@@ -730,7 +750,7 @@ func appendEventRowsWith(ops eventsExportOps, dir string, rows []json.RawMessage
 		return 0, err
 	}
 	// Only the shards this append rewrote: the whole export was counted at the
-	// cycle start (eventsExportNeedsFull, or eventsResumePoint on a full pass) (gt-nsefz0).
+	// cycle start (eventsExportNeedsFull, or eventsResumePoint on a full pass).
 	rewritten := make([]string, len(shards))
 	for i := range shards {
 		rewritten[i] = filepath.Join(dir, jsonlShardName("events", lastNum+i))

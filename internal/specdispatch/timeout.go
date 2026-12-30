@@ -13,7 +13,7 @@ import (
 // timeout label and a count of the kills so far, and the dispatcher clears the
 // failure label the kill left and slings the bead again while its retries
 // remain, so a loaded host does not leave one stuck bead per sling for a person
-// to clear (gt-vaivp).
+// to clear.
 //
 // The count lives in bead metadata rather than in the note that says why the
 // bead was held: notes are prose for people, and anything that reads them for

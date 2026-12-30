@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -13,16 +12,15 @@ import (
 	townreport "github.com/steveyegge/gastown/internal/report"
 )
 
-// With scheduled_slings, spec_dispatch and overseer_report off at start,
-// startTickerGroup5 still makes each ticker, so a reload that switches the
-// patrol on runs it from the next tick. Each row reads only its own channel.
+// With spec_dispatch and overseer_report off at start, startTickerGroup5 still
+// makes each ticker, so a reload that switches the patrol on runs it from the
+// next tick. Each row reads only its own channel.
 func TestPatrolTickerGroup5(t *testing.T) {
 	t.Parallel()
 	rows := []struct {
 		patrol string
 		pick   func(startTickerGroup5Chans) <-chan time.Time
 	}{
-		{"scheduled_slings", func(c startTickerGroup5Chans) <-chan time.Time { return c.scheduledSlings }},
 		{"spec_dispatch", func(c startTickerGroup5Chans) <-chan time.Time { return c.specDispatch }},
 		{"overseer_report", func(c startTickerGroup5Chans) <-chan time.Time { return c.overseerReport }},
 	}
@@ -44,51 +42,9 @@ func TestPatrolTickerGroup5(t *testing.T) {
 	}
 }
 
-// A reload that switches scheduled_slings, spec_dispatch or overseer_report on runs its pass at the next tick, off stops it, and on again runs it again (gt-7ir1w8).
+// A reload that switches spec_dispatch or overseer_report on runs its pass at the next tick, off stops it, and on again runs it again (gt-7ir1w8).
 func TestPatrolTickerReloadGroup5(t *testing.T) {
 	t.Parallel()
-	t.Run("scheduled_slings", func(t *testing.T) {
-		t.Parallel()
-		synctest.Test(t, func(t *testing.T) {
-			f := &fakeScheduledRunner{createID: "gt-run1", now: time.Now()}
-			d, _ := newScheduledTestDaemon(t, []ScheduledSlingEntry{docAuditEntry}, f)
-			d.doltServer = shuttingDownTestManager(t, d, new(atomic.Int32))
-			cfg := func(on bool) *DaemonPatrolConfig {
-				return &DaemonPatrolConfig{Patrols: &PatrolsConfig{ScheduledSlings: &ScheduledSlingsConfig{Enabled: on, Entries: []ScheduledSlingEntry{docAuditEntry}}}}
-			}
-			d.patrolConfig = cfg(false)
-			reload := group3Reload(t, d)
-			// A fresh fixture has no run bead, so this off tick is due: a patrol on would sling.
-			d.triggerScheduledSlings()
-			synctest.Wait()
-			if n := len(f.slungIDs); n != 0 {
-				t.Fatalf("a tick with the patrol off slung %d runs, want none", n)
-			}
-			if !strings.Contains(reload(cfg(true)), "patrol scheduled_slings is switched on by this reload: its ticker exists, so it runs from the next tick") {
-				t.Error("reload to on logged no scheduled_slings next-tick line")
-			}
-			d.triggerScheduledSlings()
-			synctest.Wait()
-			if n := len(f.slungIDs); n != 1 {
-				t.Fatalf("a tick after the reload to on slung %d runs, want one", n)
-			}
-			f.setStatus(f.createID, "closed") // the last run is read from bead history against time.Now(): the clock moves past the interval below, so a patrol on would be due
-			reload(cfg(false))
-			time.Sleep(scheduledSlingInterval(docAuditEntry) + time.Second) //testpolicy:allow no-sleep — inside the synctest bubble this advances the fake clock
-			d.triggerScheduledSlings()
-			synctest.Wait()
-			if n := len(f.slungIDs); n != 1 {
-				t.Errorf("a tick after the reload to off slung %d runs, want still 1", n)
-			}
-			reload(cfg(true))
-			d.triggerScheduledSlings()
-			synctest.Wait()
-			if n := len(f.slungIDs); n != 2 {
-				t.Errorf("a tick after the reload to on again slung %d runs, want 2", n)
-			}
-		})
-	})
-
 	t.Run("spec_dispatch", func(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {

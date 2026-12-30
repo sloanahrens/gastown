@@ -438,8 +438,19 @@ func TestClaudePlanWeeklyOnlyRow(t *testing.T) {
 			if err != nil || unusable != 0 || len(samples) != 1 {
 				t.Fatalf("samples = %d, unusable = %d, err = %v; want one usable sample", len(samples), unusable, err)
 			}
-			if s := samples[0]; s.FiveHour != 0 || s.SevenDay != 12 || s.SevenDayResetsAt != sevenResets.Unix() || s.T != at.Unix() {
-				t.Errorf("sample = %+v; want five-hour 0 and seven-day 12 at %v", s, sevenResets.Unix())
+			if s := samples[0]; s.FiveHour != 0 || s.FiveHourResetsAt != 0 || s.SevenDay != 12 || s.SevenDayResetsAt != sevenResets.Unix() || s.T != at.Unix() {
+				t.Errorf("sample = %+v; want five-hour 0 with no reset, and seven-day 12 at %v", s, sevenResets.Unix())
+			}
+		}},
+		{"claudePlanRowSamples keeps a five-hour reset", func(t *testing.T) {
+			samples, unusable, err := claudePlanRowSamples(func(string, time.Time, int) ([]beads.Sample, error) {
+				return []beads.Sample{completeClaudePlanSample(at, 41, 12)}, nil
+			}, at)
+			if err != nil || unusable != 0 || len(samples) != 1 {
+				t.Fatalf("samples = %d, unusable = %d, err = %v; want one usable sample", len(samples), unusable, err)
+			}
+			if s := samples[0]; s.FiveHour != 41 || s.FiveHourResetsAt != 1794400000 {
+				t.Errorf("sample = %+v; want five-hour 41 resetting at 1794400000", s)
 			}
 		}},
 	} {

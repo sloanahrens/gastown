@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -176,6 +177,76 @@ func TestBdGatewayTarget(t *testing.T) {
 	}
 	if got, want := stderr.String(), "a warning\n"; got != want {
 		t.Errorf("stderr = %q, want %q", got, want)
+	}
+}
+
+// TestBdGatewayOrigin: a gt parent names its command word in X-Gt-Origin; other parents or readers send no header.
+// The parent's cmdline comes through ReadFile as NUL-ended bytes, as the kernel gives them.
+func TestBdGatewayOrigin(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	tests := []struct {
+		name    string
+		argv    []string
+		readErr error
+		want    string
+	}{
+		{"gt sling", []string{"/usr/local/bin/gt", "sling", "gt-abc12"}, nil, "sling"},
+		{"gt flag then sling", []string{"/usr/local/bin/gt", "-v", "sling"}, nil, "sling"},
+		{"shell parent", []string{"/bin/bash", "-c", "bd show gt-x"}, nil, ""},
+		{"failing reader", nil, errors.New("no /proc"), ""},
+		{"bare gt", []string{"/usr/local/bin/gt"}, nil, ""},
+		{"empty argv", nil, nil, ""},
+		{"not a command word", []string{"/usr/local/bin/gt", "gt-abc12", "sling"}, nil, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var got []string
+			doer := doerFunc(func(req *http.Request) (*http.Response, error) {
+				got = req.Header.Values("X-Gt-Origin")
+				return gatewayResponse(t, bdgateway.ExitFrame(0)), nil
+			})
+			g, _, _, _ := gatewayTarget(t, town, writeGatewayToken(t, "sekrit"), doer)
+			g.ReadFile = procCmdlineReader(tt.argv, tt.readErr)
+			call := Call{
+				Argv: []string{"bd", "show", "gt-x"},
+				Env:  []string{"BEADS_DIR=" + filepath.Join(town, "gastown", ".beads")},
+				Dir:  town,
+			}
+			exit, err := g.Launch(call)
+			if err != nil || exit != 0 {
+				t.Fatalf("Launch = (%d, %v), want the call to run", exit, err)
+			}
+			want := []string{tt.want}
+			if tt.want == "" {
+				want = nil
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("X-Gt-Origin = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// procCmdlineReader answers the read of this test process's parent cmdline with
+// the argv as the kernel gives it, each argument ended by a NUL, or with readErr.
+// Every other name is read from disk, so the walk's own reads are unchanged.
+func procCmdlineReader(argv []string, readErr error) func(string) ([]byte, error) {
+	cmdline := "/proc/" + strconv.Itoa(os.Getppid()) + "/cmdline"
+	return func(name string) ([]byte, error) {
+		if name != cmdline {
+			return os.ReadFile(name)
+		}
+		if readErr != nil {
+			return nil, readErr
+		}
+		var data []byte
+		for _, arg := range argv {
+			data = append(data, arg...)
+			data = append(data, 0)
+		}
+		return data, nil
 	}
 }
 

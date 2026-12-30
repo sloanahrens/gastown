@@ -35,12 +35,53 @@ func appendNote(notes, line string) string {
 	return strings.TrimRight(notes, "\n") + "\n" + line
 }
 
+// notesChange is what a patch's notes fields do over cur: changed false writes
+// nothing and emits no event. old, new and comment are the updated event's.
+type notesChange struct {
+	changed  bool
+	notes    string
+	old, new *string
+	comment  string
+}
+
+// notesPatchConflict refuses a patch that sets both notes fields.
+func notesPatchConflict(patch api.UpdatePatch) error {
+	if patch.Notes != nil && patch.AppendNotes != "" {
+		return api.Invalid("notes and append_notes cannot both be set")
+	}
+	return nil
+}
+
+// planNotes decides what patch does to notes over cur. Notes replaces the
+// whole field; an equal value is no change, and a change's event carries the
+// whole previous and new notes. AppendNotes adds a line and its event carries
+// the line, so replay appends it (bd update --append-notes). Both fields
+// together is api.Invalid.
+func planNotes(cur string, patch api.UpdatePatch) (notesChange, error) {
+	if err := notesPatchConflict(patch); err != nil {
+		return notesChange{}, err
+	}
+	switch {
+	case patch.Notes != nil:
+		if *patch.Notes == cur {
+			return notesChange{}, nil
+		}
+		old := cur
+		return notesChange{changed: true, notes: *patch.Notes, old: &old, new: patch.Notes, comment: "notes_replaced"}, nil
+	case patch.AppendNotes != "":
+		line := patch.AppendNotes
+		return notesChange{changed: true, notes: appendNote(cur, line), new: &line, comment: "notes"}, nil
+	}
+	return notesChange{}, nil
+}
+
 // current is the state of an issue a write reads under its row lock.
 type current struct {
 	title, description, acceptance, notes, status, assignee string
 	priority                                                int
 	ephemeral                                               bool
 	startedAt                                               *time.Time
+	deferUntil                                              *time.Time
 	metadata                                                map[string]json.RawMessage
 	revision                                                int64
 }
@@ -48,8 +89,8 @@ type current struct {
 func lockIssue(ctx context.Context, tx pgx.Tx, id string) (current, error) {
 	var c current
 	var meta []byte
-	err := tx.QueryRow(ctx, `SELECT title, description, acceptance_criteria, notes, status, assignee, priority, ephemeral, started_at, metadata, revision
-FROM tracker.issues WHERE id = $1 FOR UPDATE`, id).Scan(&c.title, &c.description, &c.acceptance, &c.notes, &c.status, &c.assignee, &c.priority, &c.ephemeral, &c.startedAt, &meta, &c.revision)
+	err := tx.QueryRow(ctx, `SELECT title, description, acceptance_criteria, notes, status, assignee, priority, ephemeral, started_at, defer_until, metadata, revision
+FROM tracker.issues WHERE id = $1 FOR UPDATE`, id).Scan(&c.title, &c.description, &c.acceptance, &c.notes, &c.status, &c.assignee, &c.priority, &c.ephemeral, &c.startedAt, &c.deferUntil, &meta, &c.revision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, api.NotFound(id)
 	}
@@ -88,6 +129,9 @@ func validateStatus(ctx context.Context, tx pgx.Tx, status string) error {
 func validatePatch(patch api.UpdatePatch) error {
 	if patch.Title != nil && strings.TrimSpace(*patch.Title) == "" {
 		return api.Invalid("title cannot be empty")
+	}
+	if err := notesPatchConflict(patch); err != nil {
+		return err
 	}
 	for _, k := range slices.Concat(slices.Collect(maps.Keys(patch.SetMetadata)), patch.UnsetMetadata) {
 		if k == "" {
@@ -317,11 +361,13 @@ func updateInTx(ctx context.Context, tx pgx.Tx, id string, patch api.UpdatePatch
 		sets = append(sets, "assignee = "+arg(*patch.Assignee))
 		events = append(events, ev{op: "updated", old: str(cur.assignee), new: patch.Assignee, comment: str("assignee")})
 	}
-	if patch.AppendNotes != "" {
-		sets = append(sets, "notes = "+arg(appendNote(cur.notes, patch.AppendNotes)))
-		// The event carries the appended line, not the whole field: replaying
-		// it appends the same line (bd update --append-notes).
-		events = append(events, ev{op: "updated", new: str(patch.AppendNotes), comment: str("notes")})
+	plan, err := planNotes(cur.notes, patch)
+	if err != nil {
+		return err
+	}
+	if plan.changed {
+		sets = append(sets, "notes = "+arg(plan.notes))
+		events = append(events, ev{op: "updated", old: plan.old, new: plan.new, comment: str(plan.comment)})
 	}
 	if patch.DeferUntil != nil {
 		if patch.DeferUntil.IsZero() {
@@ -329,7 +375,8 @@ func updateInTx(ctx context.Context, tx pgx.Tx, id string, patch api.UpdatePatch
 		} else {
 			sets = append(sets, "defer_until = "+arg(*patch.DeferUntil))
 		}
-		events = append(events, ev{op: "updated", comment: str("defer_until")})
+		oldValue, newValue := deferUntilValues(cur.deferUntil, patch.DeferUntil)
+		events = append(events, ev{op: "updated", old: oldValue, new: newValue, comment: str("defer_until")})
 	}
 	if patch.Persistent && cur.ephemeral {
 		sets = append(sets, "ephemeral = false")
@@ -361,7 +408,8 @@ func updateInTx(ctx context.Context, tx pgx.Tx, id string, patch api.UpdatePatch
 		}
 		sets = append(sets, "metadata = "+arg(obj)+"::jsonb")
 		for _, k := range keys {
-			events = append(events, ev{op: "updated", comment: str("metadata." + k)})
+			oldValue, newValue := metadataEventValues(cur.metadata, patch, k)
+			events = append(events, ev{op: "updated", old: oldValue, new: newValue, comment: str("metadata." + k)})
 		}
 	}
 
@@ -397,6 +445,37 @@ func updateInTx(ctx context.Context, tx pgx.Tx, id string, patch api.UpdatePatch
 		return closeRow(ctx, tx, id, "", patch.Force, patch.Actor, []string{id}, false)
 	}
 	return nil
+}
+
+// deferUntilValues returns the old and new event values for a defer_until
+// change: RFC 3339 with nanoseconds in UTC, nil for SQL NULL or the zero time.
+func deferUntilValues(old, new *time.Time) (oldValue, newValue *string) {
+	format := func(t *time.Time) *string {
+		if t == nil || t.IsZero() {
+			return nil
+		}
+		s := t.UTC().Format(time.RFC3339Nano)
+		return &s
+	}
+	return format(old), format(new)
+}
+
+// metadataEventValues returns the old and new event values for one metadata
+// key patch changes in cur: a stored JSON string is decoded, another stored
+// value is its JSON text, an absent key gives nil old and an unset key nil new.
+func metadataEventValues(cur map[string]json.RawMessage, patch api.UpdatePatch, key string) (old, new *string) {
+	if raw, ok := cur[key]; ok {
+		text := string(raw)
+		old = &text
+		var s string
+		if strings.HasPrefix(strings.TrimSpace(text), `"`) && json.Unmarshal(raw, &s) == nil {
+			old = &s
+		}
+	}
+	if v, ok := patch.SetMetadata[key]; ok {
+		new = &v
+	}
+	return old, new
 }
 
 // metadataChanges returns the keys patch changes in cur; a no-op set or unset is none.

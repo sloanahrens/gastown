@@ -688,7 +688,7 @@ func findExistingCompactReport(db beads.Client, dateStr string) (string, error) 
 // closedAuditEvents lists the most recent closed event beads. Audit beads
 // are closed at creation, and bd list shows open issues only by default:
 // without the closed filter the prior report is invisible and a duplicate
-// gets sent (gt-9t9).
+// gets sent.
 func closedAuditEvents(db beads.Client) ([]*beads.Issue, error) {
 	return db.List(beads.ListOptions{IssueType: "event", Status: "closed", Limit: 50, Priority: -1})
 }
@@ -709,10 +709,10 @@ var weeklyRollupTitle = regexp.MustCompile(`^Weekly Compaction Rollup (\d{4}-\d{
 // chronological comparison agree. Windows are half-open [start, end): the
 // overlap is exclusive at the shared boundary day on both sides. A rollup
 // sent on D covers D-7..D, and the run exactly seven days later starts on D,
-// so a window that only touches the previous one is not covered (gt-o8skm);
+// so a window that only touches the previous one is not covered;
 // the same holds for a window that ends on the day an earlier rollup starts.
 // A zero-length window covers no day, so it counts as covered only when it
-// falls strictly inside an existing window or repeats one exactly (gt-wvyp4).
+// falls strictly inside an existing window or repeats one exactly.
 func findExistingWeeklyRollup(db beads.Client, weekStart, weekEnd string) (string, error) {
 	events, err := closedAuditEvents(db)
 	if err != nil {

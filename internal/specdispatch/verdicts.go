@@ -28,7 +28,7 @@ type Entry struct {
 
 // Verdict is what the ledger remembers of a bead the dispatcher did not
 // sling: its latest class and reason, the tick that first saw it, the tick that
-// last saw it, and how many consecutive ticks it has stood (gt-n05o0).
+// last saw it, and how many consecutive ticks it has stood.
 type Verdict struct {
 	Bead    string    `json:"bead"`
 	Rig     string    `json:"rig"`
@@ -88,7 +88,7 @@ func LedgerPath(townRoot string) string {
 // CorruptLedgerError reports a ledger file that exists and was read but does
 // not parse. The file can never be read again, so a caller may replace it with
 // a fresh ledger; a read that failed is not this error, because the file may
-// hold verdicts the caller can see again once the fault clears (gt-tcsnr).
+// hold verdicts the caller can see again once the fault clears.
 type CorruptLedgerError struct {
 	Path string
 	Err  error

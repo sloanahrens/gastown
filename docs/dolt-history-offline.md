@@ -50,8 +50,8 @@ due. Per database it runs `CALL dolt_gc('--full')` when either holds:
 In the pod the old-gen trigger does not apply; for when the weekly rule decides
 alone, read [Dolt storage](design/dolt-storage.md), "The one GC actor".
 
-It runs only while no gate slot is held and the daemon has no landing pass,
-scheduled slings cycle or install in flight; a working polecat does not defer
+It runs only while no gate slot is held and the daemon has no landing pass
+or install in flight; a working polecat does not defer
 it. It defers to a pause someone else holds, and writes the
 pause marker `~/gt/daemon/dolt.pause` before each GC call and removes it
 after. A daemon that dies mid-GC leaves a marker that lapses on its own 15

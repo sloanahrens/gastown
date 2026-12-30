@@ -539,3 +539,59 @@ func TestDoctorDogReapProtectUnparsableSettingSkipsReap(t *testing.T) {
 		t.Fatalf("findings = %v, want one slot reap skipped finding naming dolt.external_container", r.findings)
 	}
 }
+
+// The daemon's container has no engine by design, so an engine-absent reap
+// logs no skip note there; outside it the one note stays (gt-o5rg9c).
+func TestRunDoctorDogEngineAbsentNoteFollowsContainerMode(t *testing.T) {
+	t.Parallel()
+	for _, inContainer := range []bool{false, true} {
+		t.Run(fmt.Sprintf("containerMode=%t", inContainer), func(t *testing.T) {
+			t.Parallel()
+			var buf bytes.Buffer
+			d := newPollutionDaemon(t, &buf)
+			d.containerMode = inContainer
+			d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{DoctorDog: &DoctorDogConfig{Enabled: true}}}
+			d.doctorDogProbesFn = func() doctorProbes {
+				p := healthyDoctorProbes()
+				p.reap = func() (slot.ReapReport, error) {
+					return slot.ReapReport{}, errors.New(`exec: "docker": executable file not found in $PATH`)
+				}
+				return p
+			}
+			d.runDoctorDog()
+			want := 1
+			if inContainer {
+				want = 0
+			}
+			if got := strings.Count(buf.String(), "slot reap"); got != want {
+				t.Errorf("%d slot reap line(s) logged, want %d:\n%s", got, want, buf.String())
+			}
+		})
+	}
+}
+
+// In the container only the engine's absence is expected: any other reap error,
+// and a bad dolt.external_container, stays a finding (gt-o5rg9c).
+func TestDoctorDogReapOtherErrorIsFindingInContainer(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	writeExternalContainerTown(t, townRoot, 3307, "-v")
+	lim := defaultDoctorLimits()
+	lim.inContainer = true
+	for _, reap := range []func() (slot.ReapReport, error){
+		func() (slot.ReapReport, error) {
+			return slot.ReapReport{}, errors.New("listing gate containers: permission denied while trying to connect to the Docker daemon API")
+		},
+		doctorDogProbes(townRoot, func(string, slot.ReapOptions) (slot.ReapReport, error) {
+			t.Error("reap ran on an unparsable dolt.external_container")
+			return slot.ReapReport{}, nil
+		}).reap,
+	} {
+		p := healthyDoctorProbes()
+		p.reap = reap
+		r := doctorDogFindings(p, lim)
+		if len(r.findings) != 1 || !strings.Contains(r.findings[0], "slot reap") || len(r.notes) != 0 {
+			t.Errorf("findings = %v, notes = %v; want one slot reap finding and no note", r.findings, r.notes)
+		}
+	}
+}

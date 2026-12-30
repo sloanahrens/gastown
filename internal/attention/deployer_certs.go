@@ -10,11 +10,11 @@ import (
 
 // deployerCertWarnWithin is how close to its not-after time a deployer client
 // certificate raises an item, so it is reissued before a deployer refuses the
-// request (gt-46awu4).
+// request.
 const deployerCertWarnWithin = 14 * 24 * time.Hour
 
 // DeployerCertReading is one deployer client certificate's published expiry:
-// its not-after time, or the reason it could not be read (gt-46awu4).
+// its not-after time, or the reason it could not be read.
 type DeployerCertReading struct {
 	Name     string
 	NotAfter time.Time
@@ -25,7 +25,7 @@ type DeployerCertReading struct {
 // non-empty failure raises one medium item and nothing else. Otherwise the apply
 // and ops identities each need one reading, and every name is judged alike: a
 // missing, unreadable, or doubled reading is medium, a certificate at or past
-// its date is high, and one within 14 days is medium (gt-46awu4).
+// its date is high, and one within 14 days is medium.
 func DeployerCertItems(failure string, certs []DeployerCertReading, now time.Time) []Item {
 	if failure != "" {
 		return []Item{{
@@ -72,7 +72,7 @@ func DeployerCertItems(failure string, certs []DeployerCertReading, now time.Tim
 }
 
 // deployerCertNamed is the item for one identity's certificate, keyed by its
-// rule and name (gt-46awu4).
+// rule and name.
 func deployerCertNamed(name string, sev Severity, what string) Item {
 	return Item{
 		Key:      RuleHostDeployerCert + ":" + name,

@@ -239,6 +239,13 @@ func (g *Git) TopLevel() (string, error) {
 	return filepath.Clean(top), nil
 }
 
+// Output returns git's raw, untrimmed stdout in the presubmit.Runner shape; a
+// failed exec returns an empty slice.
+func (g *Git) Output(args []string) ([]byte, error) {
+	out, err := g.runOutput(args...)
+	return []byte(out), err
+}
+
 // run executes a git command and returns trimmed stdout.
 func (g *Git) run(args ...string) (string, error) {
 	out, err := g.runOutput(args...)

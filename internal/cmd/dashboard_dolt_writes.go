@@ -17,8 +17,8 @@ import (
 )
 
 // doltWriteDeltas turns the gateway's cumulative writes-per-actor counters into
-// the writes between two reads (row (3) of the operator's 2026-11-18 list, gt-e14l54).
-// The panel reads on several goroutines, so a read holds the lock.
+// the writes between two reads. The panel reads on several goroutines, so a
+// read holds the lock.
 type doltWriteDeltas struct {
 	mu   sync.Mutex
 	seen bool
@@ -78,8 +78,7 @@ const (
 type doltWritesStats func(ctx context.Context) (map[string]uint64, error)
 
 // doltWritesSection is the panel's "writes" section: the busiest actors by writes
-// per minute (row (3) of the operator's 2026-11-18 list, gt-tiwtir). The stats
-// reader and the clock are injected.
+// per minute. The stats reader and the clock are injected.
 type doltWritesSection struct {
 	stats   doltWritesStats
 	now     func() time.Time

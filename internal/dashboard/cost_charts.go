@@ -231,9 +231,14 @@ func buildDailyChart(builders []costSeriesBuilder, now time.Time, perDay map[str
 	aria := fmt.Sprintf("Daily spend, last %d days", costDailyDays)
 	if plan != nil && plan.WeeklyValueUSD > 0 {
 		daily := plan.WeeklyValueUSD / costDailyDays
-		pct := pctText(plan.ProjectedPctAtReset)
-		chart.Limit = &CostLine{Value: daily, Label: "weekly limit " + money(daily) + "/day · reset at " + pct}
-		aria += ". Weekly limit " + money(daily) + " a day. Projected at reset " + pct + " of the weekly limit"
+		chart.Limit = &CostLine{Value: daily, Label: "weekly limit " + money(daily) + "/day"}
+		aria += ". Weekly limit " + money(daily) + " a day"
+		// Too young to pace, the projection is only the percentage: no reset figure (gt-45bddc).
+		if !plan.PaceTooYoung {
+			pct := pctText(plan.ProjectedPctAtReset)
+			chart.Limit.Label += " · reset at " + pct
+			aria += ". Projected at reset " + pct + " of the weekly limit"
+		}
 	}
 	lastEnd := buckets[len(buckets)-1].Start.AddDate(0, 0, 1)
 	chart.Claude, chart.ClaudeWhy = claudeCostSeries(buckets, lastEnd, samples, weeklyUSD)

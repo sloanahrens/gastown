@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"time"
 
@@ -56,8 +57,7 @@ func compactorDogInterval(config *DaemonPatrolConfig) time.Duration {
 // compactorDogTickInterval is how often the patrol loop asks whether
 // compactor_dog is due — a check cadence, not a run cadence. The run interval
 // (compactorDogInterval, 24h by default) is enforced against the last-run time
-// in daemon/patrol_last_run.json, so a restart cannot postpone or starve a run
-// (gt-ima2).
+// in daemon/patrol_last_run.json, so a restart cannot postpone or starve a run.
 const compactorDogTickInterval = 15 * time.Minute
 
 // compactorDogCycle runs one monitoring cycle and reports whether it
@@ -66,7 +66,7 @@ const compactorDogTickInterval = 15 * time.Minute
 // so a test of the schedule must not need Dolt.
 // Recording the last-run time stays outside the seam — the record is what
 // the schedule is built on, and it must only happen for a cycle this return
-// value calls clean (gt-4uxs): a cycle that found no databases or failed
+// value calls clean: a cycle that found no databases or failed
 // every inspection is not a completed run, and recording it as one would
 // hide the failure behind a 24h wait before the next attempt.
 func (d *Daemon) compactorDogCycle() bool {
@@ -83,15 +83,15 @@ type compactorDogDecision struct {
 	// note explains the decision for the log. Never empty.
 	note string
 	// warn is set when the decision came from a broken last-run record rather
-	// than from a comparison. A broken record runs the patrol *and* says so
-	// (gt-ima2): silent skipping is the failure being fixed, and a run without
+	// than from a comparison. A broken record runs the patrol *and* says
+	// so: silent skipping is the failure being fixed, and a run without
 	// a word would hide a corrupt state file behind a patrol that looks merely
 	// on schedule.
 	warn string
 }
 
 // compactorDogDue decides whether the patrol should run, given the last-run
-// state on disk. Delegates to the shared evaluatePatrolDue (gt-gxpwc), which
+// state on disk. Delegates to the shared evaluatePatrolDue, which
 // now backs every ticker-driven patrol in this package.
 func (d *Daemon) compactorDogDue(now time.Time, interval time.Duration) compactorDogDecision {
 	dec := evaluatePatrolDue(d.config.TownRoot, "compactor_dog", d.lastCompactorDogRun, now, interval)
@@ -103,7 +103,7 @@ func (d *Daemon) compactorDogDue(now time.Time, interval time.Duration) compacto
 //
 // Dispatched rather than run inline because a cycle queries every production
 // database with a 30s timeout each; running that inside the select loop would
-// stall the heartbeat and every tick behind it (gt-uvxy).
+// stall the heartbeat and every tick behind it.
 func (d *Daemon) triggerCompactorDog() {
 	if !d.isPatrolActive("compactor_dog") {
 		return
@@ -159,7 +159,7 @@ func (d *Daemon) triggerCompactorDog() {
 		// Run()'s startup catch-up reaches here before the first heartbeat — the
 		// step that otherwise starts Dolt — so the bring-up belongs on this
 		// goroutine, where it cannot stall the tick loop behind a restart and
-		// its backoff (gt-ox6c).
+		// its backoff.
 		if err := d.ensureDoltServerUp(); err != nil {
 			if errors.Is(err, errDoltBringUpSkipped) {
 				return
@@ -235,32 +235,56 @@ const (
 	compactorUnderReason = "compactor_dog: back below threshold"
 	// compactorAdvisoryReason closes a commit-count escalation the patrol no
 	// longer raises: the count is an advisory, and this is how the escalation
-	// an older build opened is retired (gt-3mu6q).
+	// an older build opened is retired.
 	compactorAdvisoryReason = "commit count is advisory"
 )
 
 // compactorAdvisory is one database's commit count over its line. The count is
-// reported — logged, and recorded for the status line — because it is not a
-// reason to rewrite history: flatten is an offline operator procedure with a
-// single trigger, a database past 2 GB (docs/dolt-history-offline.md).
+// reported, not acted on: a database the squash block names is squashed on its
+// own triggers, and flatten is an offline operator procedure past 2 GB
+// (docs/dolt-history-offline.md).
 type compactorAdvisory struct {
 	db        string
 	commits   int
 	threshold int
 }
 
-// note renders the advisory as the cycle logs it.
-func (a compactorAdvisory) note() string {
+// note renders the advisory as the cycle logs it. squashed is whether the
+// rolling squash is on for the database; squashErr is set when its squash block
+// could not be parsed, and then the state is unknown, never off.
+func (a compactorAdvisory) note(squashed bool, squashErr error) string {
+	state := "no history rewrite is switched on for it"
+	switch {
+	case squashErr != nil:
+		state = fmt.Sprintf("whether the rolling squash is on for it is unknown: the squash block could not be parsed: %v", squashErr)
+	case squashed:
+		state = "the rolling squash is on for it and runs on its own triggers, not on this count"
+	}
 	return fmt.Sprintf("%s has %d commits, over the %d line — advisory only, no escalation; "+
-		"nothing rewrites history routinely and flatten is an offline operator procedure "+
-		"past 2 GB (docs/dolt-history-offline.md)", a.db, a.commits, a.threshold)
+		"%s; flatten is an offline operator procedure past 2 GB (docs/dolt-history-offline.md)",
+		a.db, a.commits, a.threshold, state)
+}
+
+// compactorSquashOn reports whether the rolling squash is on for db: its enabled
+// squash block names db, and scheduled_maintenance is active (its tick runs the squash).
+// An active block that ParseSquash refuses returns its error: whether the squash
+// is on is then unknown, and the caller must not report it as off.
+func (d *Daemon) compactorSquashOn(pc *DaemonPatrolConfig, db string) (bool, error) {
+	if d.disabledPatrols["scheduled_maintenance"] || !IsPatrolEnabled(pc, "scheduled_maintenance") {
+		return false, nil
+	}
+	settings, err := pc.Patrols.ScheduledMaintenance.ParseSquash()
+	if err != nil {
+		return false, err
+	}
+	return settings != nil && slices.Contains(settings.Databases, db), nil
 }
 
 // compactorAlertKey is one database-condition's alert key: what `gt escalate`
 // records a repeat of the condition onto, and what `gt escalate clear` closes.
 // It is per database and per condition so that one database back under its
 // size line withdraws its size alarm without touching its commit alarm, or
-// anyone else's (gt-vwry).
+// anyone else's.
 func compactorAlertKey(db string, condition compactorCondition) string {
 	return fmt.Sprintf("compactor_dog:%s:%s", db, condition)
 }
@@ -307,7 +331,7 @@ type compactorReport struct {
 	// failure this patrol exists to prevent.
 	unread []string
 	// advisories is one entry per database whose commit count is over its
-	// line: reported, never escalated (gt-3mu6q).
+	// line: reported, never escalated.
 	advisories []compactorAdvisory
 	// raised and cleared are the alarms to file and to withdraw.
 	raised  []compactorAlarm
@@ -359,8 +383,7 @@ func compactorDogFindings(p compactorProbes, commitThreshold int, sizeThreshold 
 			// Advisory, not alarm: the count is not a reason to rewrite
 			// history, so an escalation for it would page an operator with no
 			// action behind it. The withdrawal is issued anyway — it is what
-			// closes an escalation an older build opened for this key
-			// (gt-3mu6q).
+			// closes an escalation an older build opened for this key.
 			r.advisories = append(r.advisories, compactorAdvisory{db: db, commits: commits, threshold: commitThreshold})
 			r.cleared = append(r.cleared, compactorAlarm{
 				key: compactorAlertKey(db, compactorCommits), db: db, condition: compactorCommits,
@@ -387,7 +410,7 @@ func compactorDogFindings(p compactorProbes, commitThreshold int, sizeThreshold 
 					message: fmt.Sprintf("Size threshold exceeded for %s: %s on disk (threshold %s). "+
 						"Flattening is the offline operator procedure once a database passes 2 GB "+
 						"(docs/dolt-history-offline.md); this is the alert with a gigabyte of room "+
-						"before it. Nothing rewrites history routinely.",
+						"before it.",
 						db, formatBytes(size), formatBytes(sizeThreshold)),
 				})
 				reading += fmt.Sprintf("; %s OVER line %s", formatBytes(size), formatBytes(sizeThreshold))
@@ -409,14 +432,15 @@ func compactorDogFindings(p compactorProbes, commitThreshold int, sizeThreshold 
 // size, escalates for each database at or above the size line, and advises on
 // each one at or above the commit line. It never rewrites history.
 //
-// Rewriting history is not a routine path at all: it is an offline operator
-// procedure (docs/dolt-history-offline.md) with a single trigger, a database
-// past 2 GB. The size alarm is the advance warning of that line; the commit
-// count is not a second trigger, only a reading (gt-3mu6q).
+// This patrol never rewrites history. Where the squash block is on, the rolling
+// squash does, on its own triggers; flatten is an offline operator procedure
+// (docs/dolt-history-offline.md) with a single trigger, a database past 2 GB.
+// The size alarm is the advance warning of that line; the commit count is not
+// a second trigger, only a reading.
 //
 // Returns whether the cycle completed cleanly — false when there was nothing
 // to inspect or something could not be inspected, so the caller knows not to
-// record this as a completed run (gt-4uxs).
+// record this as a completed run.
 func (d *Daemon) runCompactorDog() bool {
 	return d.runCompactorDogWith(d.compactorDogProbes())
 }
@@ -444,7 +468,7 @@ func (d *Daemon) runCompactorDogWith(p compactorProbes) bool {
 	// Step "inspect": read every database. A cycle that could not look at
 	// something is not a clean cycle — it must not be recorded as a completed
 	// run, or the failure waits out the full interval instead of retrying on
-	// the next 15-minute check (gt-4uxs).
+	// the next 15-minute check.
 	switch {
 	case rep.discoveryErr != nil:
 		d.logger.Printf("compactor_dog: cannot discover databases: %v", rep.discoveryErr)
@@ -470,8 +494,8 @@ func (d *Daemon) runCompactorDogWith(p compactorProbes) bool {
 		cycle.closeStep("inspect")
 	}
 
-	// The advisories are recorded for gt status to show on the Services line
-	// (gt-3mu6q). A failed write leaves the previous reading in place, which
+	// The advisories are recorded for gt status to show on the Services
+	// line. A failed write leaves the previous reading in place, which
 	// the line then reports as what it is — the last cycle's measurement.
 	if err := saveCompactorAdvisories(d.config.TownRoot, d.clk().Now(), rep.advisories); err != nil {
 		d.logger.Printf("compactor_dog: WARNING: cannot record commit advisories (%v) — "+
@@ -482,7 +506,7 @@ func (d *Daemon) runCompactorDogWith(p compactorProbes) bool {
 	// over a line is this patrol working, and a withdrawal is it working
 	// again.
 	for _, a := range rep.advisories {
-		d.logger.Printf("compactor_dog: ADVISORY %s", a.note())
+		d.logger.Printf("compactor_dog: ADVISORY %s", a.note(d.compactorSquashOn(pc, a.db)))
 	}
 	for _, a := range rep.raised {
 		d.logger.Printf("compactor_dog: %s: %s — ESCALATING", a.db, a.condition)
@@ -516,7 +540,7 @@ func compactorAlarmKeys(alarms []compactorAlarm) []string {
 // clearWithdrawn withdraws the alarms a cycle decided to withdraw, one `gt
 // escalate clear` per reason: the reason is recorded on the bead it closes, so
 // a commit count that is now advisory must not be closed as if it had dropped
-// below its line (gt-3mu6q).
+// below its line.
 func (d *Daemon) clearWithdrawn(alarms []compactorAlarm) {
 	var reasons []string
 	keys := make(map[string][]string, len(alarms))
@@ -551,7 +575,7 @@ func (d *Daemon) compactorDogProbes() compactorProbes {
 // compactorDatabaseSources are the two places a cycle's database list can come
 // from. They are named at the probe-building call site because picking the
 // wrong one is silent: the cycle reports an empty or failing inspection either
-// way (gt-7yejc).
+// way.
 type compactorDatabaseSources struct {
 	// local walks the server's data directory, which must be on this host.
 	local func() ([]string, error)
@@ -597,7 +621,7 @@ func warnDeprecatedCompactorConfig(d *Daemon, cd *CompactorDogConfig) {
 // discovers under the server's data directory on this host.
 //
 // Discovery, not a fixed list: a database the list does not name is never
-// checked, which is how a 31,335-commit database went unreported (gt-7yejc).
+// checked, which is how a 31,335-commit database went unreported.
 // It is the same walk gc does, so both patrols hold the same database set.
 func (d *Daemon) compactorDatabases() ([]string, error) {
 	if configured := compactorConfiguredDatabases(d.patrol()); len(configured) > 0 {

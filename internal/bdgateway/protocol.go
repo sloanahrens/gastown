@@ -2,7 +2,7 @@
 // head that names one bd call and the frames that carry its output and exit
 // status back. The design is in docs/design/bd-container.md ("The gateway
 // protocol"); the HTTP transport, policy and executor are later tasks (G2-G6),
-// and this package is only the types and the codec (gt-k3gyqp).
+// and this package is only the types and the codec.
 package bdgateway
 
 import "errors"

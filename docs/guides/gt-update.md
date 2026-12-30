@@ -5,8 +5,8 @@
 `gt update` installs the latest gt build and its sandbox image, runs the town's
 maintenance, waits for the daemon to restart, verifies the town, and lifts the
 dispatch hold — one job, in its own process. A run holds the update lock under
-`~/gt/.runtime/update/`, so two runs cannot overlap; a second one exits at once
-and names the run holding it. The job moves images only; a change to a Deployment's spec, a policy, a Role or a Secret goes through [the cluster deploy guide](cluster-deploy.md).
+`.runtime/update/` in the pod's town root, so two runs cannot overlap; a second
+one exits at once and names the run holding it. The job moves images only; a change to a Deployment's spec, a policy, a Role or a Secret goes through [the cluster deploy guide](cluster-deploy.md).
 
 Before the first hand run on a town, read [Installing gt](../INSTALLING.md): it
 covers installing the binary and the daemon, and the restart command used
@@ -190,7 +190,7 @@ chip. Hovering a chip lists the run id and source, then one line per step with
 its result and detail; the stalled chip leads with the time since the last
 heartbeat.
 
-Files under `~/gt/.runtime/update/`:
+Files under `.runtime/update/` in the pod's town root:
 
 | File | Holds |
 |------|-------|
@@ -205,10 +205,10 @@ Files under `~/gt/.runtime/update/`:
 ## The daemon trigger
 
 The daemon decides when an update is due. The trigger is off unless
-`patrols.update.enabled` is true. The block is in the town's
+`patrols.update.enabled` is true. The block is in the pod's town root's
 `settings/config.json`, under `daemon` — operator-owned runtime settings, not a
 file in this repository. A town not yet on the two-file layout keeps the same
-document in `~/gt/mayor/daemon.json`.
+document in `mayor/daemon.json` in that root.
 
 ```json
 {
@@ -426,13 +426,10 @@ pgrep -fl 'gt update'
 ### Removing the hold a dead run left
 
 A run that owned the dispatch hold and died leaves the file behind, so dispatch
-stays stopped. The stale alert names the run and the hold note. Read the note,
-then remove the file:
-
-```bash
-cat ~/gt/seat-refill.hold
-rm ~/gt/seat-refill.hold
-```
+stays stopped. The stale alert names the run and the hold note. The hold is
+`seat-refill.hold` in the pod's town root. The Mac's `~/gt` copy is stale, and
+reading or removing it leaves dispatch stopped. The overseer reads the note and
+removes the file in the pod's town root.
 
 Remove a hold only when its note names a dead `gt update <run id>: draining`
 run. A hold with any other note is someone else's; leave it to its author.
@@ -481,5 +478,6 @@ together.
 - A partial verify names the check that did not match; the town is not fully on
   the target build until they all pass.
 - A run that could not take or release the dispatch hold names the hold in its
-  step detail. Check `~/gt/seat-refill.hold`: fix its permissions, or remove it
-  if it is stale. Dispatch stays stopped while the file is there.
+  step detail. The hold is `seat-refill.hold` in the pod's town root; the
+  overseer fixes its permissions there, or removes it if it is stale. Dispatch
+  stays stopped while the file is there.

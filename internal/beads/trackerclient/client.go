@@ -161,7 +161,7 @@ func patch(o beads.UpdateOptions) (api.UpdatePatch, error) {
 	return api.UpdatePatch{
 		Title: o.Title, Status: o.Status, Priority: o.Priority, Description: o.Description, Assignee: o.Assignee,
 		Acceptance: o.Acceptance, AddLabels: o.AddLabels, RemoveLabels: o.RemoveLabels, SetLabels: o.SetLabels,
-		AppendNotes: o.AppendNotes, Persistent: o.Persistent, Force: o.Force,
+		Notes: o.Notes, AppendNotes: o.AppendNotes, Persistent: o.Persistent, Force: o.Force,
 		SetMetadata: set, UnsetMetadata: unset,
 	}, nil
 }

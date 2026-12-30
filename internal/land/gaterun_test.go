@@ -43,9 +43,33 @@ func TestParseGateRunLogFailed(t *testing.T) {
 		"2026-11-19T10:00:09Z gate: unit tier (every package)\r\n" +
 		"2026-11-19T10:02:28Z gate: FAILED at unit tier (Go suite, exit 1) after 139s wall\r\n"
 
-	want := GateRun{SetupS: 3, LintS: 2, BuildS: 4, UnitWallS: 139}
+	want := GateRun{SetupS: 3, LintS: 2, BuildS: 4, UnitWallS: 139, FailedCheck: "unit tier"}
 	if got := ParseGateRunLog(log); !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseGateRunLog() = %+v, want %+v", got, want)
+	}
+}
+
+// TestParseGateRunLogNamesTheFailedCheck: a FAILED line's stage is FailedCheck, without its
+// parenthetical detail and tail; a lint failure names the target on its make Error line.
+func TestParseGateRunLogNamesTheFailedCheck(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ name, log, want string }{
+		{"unit tier", "2026-11-19T10:02:28Z gate: FAILED at unit tier (Go suite, exit 1) after 139s wall\n", "unit tier"},
+		{"errbranch", "2026-11-19T10:02:28Z gate: FAILED at errbranch\n", "errbranch"},
+		{"testwaits", "2026-11-19T10:02:28Z gate: FAILED at testwaits\n", "testwaits"},
+		{"build", "2026-11-19T10:02:28Z gate: FAILED at build\n", "build"},
+		{"FAILED line beats make's Error line", "2026-11-19T10:02:28Z gate: FAILED at unit tier (Go suite, exit 1) after 139s wall\n2026-11-19T10:02:29Z make: *** [Makefile:290: gate] Error 1\n", "unit tier"},
+		{"lint", "2026-11-19T10:00:21Z make: *** [Makefile:328: lint] Error 1\n", "lint"},
+		{"FAILED line with no stage names none", "2026-11-19T10:02:28Z gate: FAILED at \n", ""},
+		{"malformed make Error line names none", "2026-11-19T10:00:21Z make: *** [Makefile:lint] Error 1\n", ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := ParseGateRunLog(tc.log).FailedCheck; got != tc.want {
+				t.Errorf("FailedCheck = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -84,7 +108,7 @@ func TestParseGateRunLogPartial(t *testing.T) {
 				"2026-11-19T10:00:09Z gate: unit tier\n",
 			want: GateRun{LintS: 5, BuildS: 4},
 		},
-		{name: "failed verdict with no wall", log: "2026-11-19T10:00:00Z gate: FAILED at build\n", want: GateRun{}},
+		{name: "failed verdict with no wall", log: "2026-11-19T10:00:00Z gate: FAILED at build\n", want: GateRun{FailedCheck: "build"}},
 		{name: "wall too large for a float", log: "2026-11-19T10:00:00Z gate: PASSED in " + strings.Repeat("9", 400) + "s wall\n", want: GateRun{Passed: true}},
 		{name: "tier line without a verdict", log: "2026-11-19T10:02:00Z tierwall: tier 12s bar 90s\n", want: GateRun{}},
 		{name: "tier line with a non-numeric wall", log: "2026-11-19T10:02:00Z tierwall: tier xs bar 90s OK\n", want: GateRun{}},

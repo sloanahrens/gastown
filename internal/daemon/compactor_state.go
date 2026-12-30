@@ -12,7 +12,7 @@ import (
 // The commit-count advisory reaches a reader through no beads record, because
 // it raises no escalation: a cycle writes what it found here, and `gt status`
 // renders it on the Services line beside the commits/24h advisory — shown,
-// and no more (gt-3mu6q).
+// and no more.
 
 const compactorStateFileName = "compactor_state.json"
 

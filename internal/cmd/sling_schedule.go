@@ -321,6 +321,21 @@ func resolveRigForBead(townRoot, beadID string) string {
 	return beads.GetRigNameForPrefix(townRoot, prefix)
 }
 
+// townRigWithConfig returns rigName with Config set to its beads config from the
+// town's rig registry, built as configuredRigMaxPolecats builds it. getBeadLabel
+// reads the rig's identity bead under Config.Prefix, so a rig whose prefix is not
+// "gt" gets its own bead. An unreadable registry, or a rig it does not list,
+// leaves Config nil.
+func townRigWithConfig(townRoot, rigName string) *rig.Rig {
+	r := &rig.Rig{Name: rigName, Path: filepath.Join(townRoot, rigName)}
+	if rigsConfig, err := config.LoadRigsConfig(filepath.Join(townRoot, "mayor", "rigs.json")); err == nil {
+		if entry, ok := rigsConfig.Rigs[rigName]; ok {
+			r.Config = entry.BeadsConfig
+		}
+	}
+	return townRigBD(townRoot, r)
+}
+
 // resolveFormula determines the formula name from user flags and rig settings.
 // Resolution order:
 //  1. Explicit --formula flag
@@ -341,10 +356,7 @@ func resolveFormula(explicit string, hookRawBead bool, townRoot, rigName string)
 	}
 	// Check rig property layers: wisp → bead → system default (issue gt-y18).
 	if townRoot != "" && rigName != "" {
-		r := townRigBD(townRoot, &rig.Rig{
-			Name: rigName,
-			Path: filepath.Join(townRoot, rigName),
-		})
+		r := townRigWithConfig(townRoot, rigName)
 		if df := r.GetStringConfig("default_formula"); df != "" {
 			return df
 		}

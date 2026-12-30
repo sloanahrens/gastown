@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -1839,5 +1840,60 @@ func TestCallLogProvenKey(t *testing.T) {
 				t.Errorf("proven = %v (present %v), want %q (line %q)", proven, ok, tc.want, got[0])
 			}
 		})
+	}
+}
+
+// TestCallLogOrigin: a line carries origin only when the value matches
+// ^[a-z][a-z-]{0,23}$; any other value, and an absent header, writes no key.
+func TestCallLogOrigin(t *testing.T) {
+	t.Parallel()
+	longest := "a" + strings.Repeat("b", 23)
+	cases := []struct{ name, origin, want string }{
+		{"named command kept", "sling", "sling"},
+		{"hyphenated command kept", "mol-sling", "mol-sling"},
+		{"longest command kept whole", longest, longest},
+		{"absent header writes no key", "", ""},
+		{"space refused", "gt sling", ""},
+		{"digit refused", "sling2", ""},
+		{"slash refused", "sling/x", ""},
+		{"over 24 characters refused", longest + "c", ""},
+		{"uppercase refused", "Sling", ""},
+		{"newline refused", "sling\n", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			log, lines := newRawCallLog(t)
+			log.Log(CallRecord{Class: "daemon", Caller: "daemon.spec-tick", Origin: tc.origin, Argv: []string{"show", "gt-abc"}})
+			got := lines()
+			if len(got) != 1 {
+				t.Fatalf("call log lines = %d, want 1: %q", len(got), got)
+			}
+			origin, ok := decodeLine(t, got[0])["origin"]
+			if tc.want == "" && ok || tc.want != "" && origin != tc.want {
+				t.Errorf("origin = %v (present %v), want %q (line %q)", origin, ok, tc.want, got[0])
+			}
+		})
+	}
+}
+
+// TestCallLogOriginFromHeader: a served call's line names its X-Gt-Origin.
+func TestCallLogOriginFromHeader(t *testing.T) {
+	t.Parallel()
+	logDir := t.TempDir()
+	log := newTestCallLogWithDir(t, logDir)
+	g := newTestGateway(t, mustStore(t), log, stdoutThenExit{})
+	req := execRequest(t, testReadToken, Request{Argv: []string{"show"}}, "")
+	req.Header.Set("X-Gt-Origin", "sling")
+	g.ServeHTTP(httptest.NewRecorder(), req)
+	if err := log.Close(); err != nil {
+		t.Fatalf("log.Close: %v", err)
+	}
+	lines := readLines(t, filepath.Join(logDir, DefaultCallLogName))
+	if len(lines) != 1 {
+		t.Fatalf("call log lines = %d, want 1", len(lines))
+	}
+	if got := decodeLine(t, lines[0])["origin"]; got != "sling" {
+		t.Errorf("origin = %v, want %q (line %q)", got, "sling", lines[0])
 	}
 }

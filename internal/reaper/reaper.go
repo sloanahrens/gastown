@@ -3,8 +3,8 @@
 // The daemon's wisp_reaper job and `gt reaper` call these. They select
 // candidates with read-only SQL and write only through a bd Writer (bd close,
 // bd delete), never with DML, so bd keeps is_blocked, the events journal and
-// its own commits (gt-fcxe9.12). Events retention (events.go) is the one DML
-// exception (gt-hk21d).
+// its own commits. Events retention (events.go) is the one DML
+// exception.
 // They do not make eligibility decisions — the caller decides what to reap,
 // purge, and auto-close.
 package reaper
@@ -95,11 +95,11 @@ type PurgeResult struct {
 	DryRun      bool      `json:"dry_run,omitempty"`
 	Anomalies   []Anomaly `json:"anomalies,omitempty"`
 	// FailedChunks names each bd delete chunk that failed, so a purge that
-	// deleted part of its set reports the part it could not (gt-2wesb).
+	// deleted part of its set reports the part it could not.
 	FailedChunks []PurgeChunkFailure `json:"failed_chunks,omitempty"`
 	// RetriedChunks is how many delete chunks failed on a transient error and
 	// then succeeded on a retry, so a purge that rode out a write conflict
-	// says so (gt-ujklm).
+	// says so.
 	RetriedChunks int `json:"retried_chunks,omitempty"`
 }
 
@@ -130,7 +130,7 @@ type AutoCloseResult struct {
 	// PreviewHash fingerprints the candidate set this operation selected. A dry
 	// run returns it so the caller can hand it back to the live run
 	// (AutoCloseOptions.PreviewHash) — the preview authorizes the write, and
-	// this is the token that carries the authorization (gt-39bu).
+	// this is the token that carries the authorization.
 	PreviewHash string `json:"preview_hash,omitempty"`
 	// Floored reports that the caller asked for a stale-age below
 	// MinStaleIssueAge: the sweep refused, so Closed is 0 and ClosedEntries
@@ -157,7 +157,7 @@ type AutoCloseOptions struct {
 	// PreviewHash authorizes a live run: it is the AutoCloseResult.PreviewHash a
 	// preceding dry run returned for this exact candidate set. A live run
 	// without it, or with a hash for a different set, refuses and closes
-	// nothing (gt-39bu). Force lifts it.
+	// nothing. Force lifts it.
 	PreviewHash string
 	// Force lifts the StaleAge floor, the MaxCloses cap, and the PreviewHash
 	// requirement. Reserved for a human operator who has looked at the
@@ -183,7 +183,7 @@ const (
 	// the state was last set (wisp_events label_set row, else created_at).
 	// A merge the refinery handles lands in minutes, so 24h of silence is "MR
 	// genuinely lost". Callers pass 0 to mrProtectedJoin for unbounded
-	// protection (gt-apam).
+	// protection.
 	DefaultMRProtectionTTL = 24 * time.Hour
 
 	// MinStaleIssueAge is the shortest stale-age AutoClose will act on without
@@ -191,7 +191,7 @@ const (
 	// sweep eight-day-old agent beads; anything below a week cannot distinguish
 	// "abandoned" from "waiting its turn" in a town that moves this fast.
 	// A below-floor request is refused instead, and the refusal reports the set
-	// the threshold asked for would take (gt-ecpj): a shorter age reaches
+	// the threshold asked for would take: a shorter age reaches
 	// further back, so the floor's own set is the smaller one, and reporting it
 	// would hide the blast radius an operator has to see before passing Force.
 	// Both results carry that refusal in a Floored flag rather than a
@@ -211,7 +211,7 @@ var (
 	// ErrStaleAgeTooLow is a soft error: AutoClose is asked below
 	// MinStaleIssueAge without Force, so it refuses the write while reporting
 	// the set the threshold would take in the result it returns alongside this
-	// error (gt-ecpj). Refusal and candidates ride along in the same call, so a
+	// error. Refusal and candidates ride along in the same call, so a
 	// caller reports them and exits 0 rather than stopping the cycle. Force
 	// lifts the floor.
 	ErrStaleAgeTooLow = errors.New("stale-age below minimum")
@@ -230,7 +230,7 @@ var (
 
 // FloorNotice is the operator-facing sentence for a below-floor stale-age
 // refusal: the threshold that was asked for, the floor it sat under, and how
-// many candidates that threshold would take (gt-ecpj). Callers prefix it with
+// many candidates that threshold would take. Callers prefix it with
 // the database and print it wherever they report the refusal.
 //
 // candidates is the asked-for threshold's count, not the floor's: the floor
@@ -246,7 +246,7 @@ func FloorNotice(askedFor time.Duration, candidates int) string {
 //
 // A hash the dry run produces and the live run demands is what makes "count
 // first, then close" structural instead of an instruction order the caller can
-// invert (gt-39bu).
+// invert.
 func PreviewHash(dbName string, staleAge time.Duration, ids []string) string {
 	sorted := append([]string(nil), ids...)
 	sort.Strings(sorted)
@@ -295,7 +295,7 @@ func openDSN(userInfo, host string, port int, dbName string, readTimeout, writeT
 // results to wisps whose parent molecule is closed, missing, or nonexistent.
 //
 // This replaces the previous parentCheckWhere() which used 3 correlated EXISTS
-// subqueries per row, causing O(n*m) query cost on large wisp tables (gt-jd1z).
+// subqueries per row, causing O(n*m) query cost on large wisp tables.
 // The LEFT JOIN approach runs the subquery once and hash-joins: O(n+m).
 //
 // Semantics (unchanged from parentCheckWhere):
@@ -330,7 +330,7 @@ const openWispStatusWhere = "w.status IN ('open', 'hooked', 'in_progress')"
 // (event_type='label_added', comment 'Added label: state:merge-requested'),
 // or a legacy witness-written label_set row, when one exists; the wisp's
 // created_at otherwise — so a wisp whose MERGED signal never
-// arrived becomes reapable instead of immortal (gt-apam). The caller supplies
+// arrived becomes reapable instead of immortal. The caller supplies
 // the cutoff; the clause renders it as a literal so the TTL is one bind per
 // query, not one per protected wisp.
 //
@@ -377,8 +377,8 @@ func cleanupWispProtectedJoin(maxProtection time.Duration, cutoff time.Time) (jo
 // classes (gt-4okk: reaper age-sweep closed a live MR wisp during a 5-day
 // Dolt outage, and the witness gc purged it irrecoverably two minutes later).
 //
-// The cleanup-wisp branch lapses maxProtection after the state was last set
-// (gt-apam). The TTL cutoff renders as a SQL literal, not a bind arg, so the
+// The cleanup-wisp branch lapses maxProtection after the state was last
+// set. The TTL cutoff renders as a SQL literal, not a bind arg, so the
 // caller passes cutoff = now - maxProtection and keeps binding only the age
 // cutoff and the live-reference IDs.
 func mrProtectedJoin(maxProtection time.Duration, cutoff time.Time) (joinClause, whereCondition string) {
@@ -397,13 +397,13 @@ func mrProtectedJoin(maxProtection time.Duration, cutoff time.Time) (joinClause,
 
 // TownRoot is the town whose seats' intent records protect a wisp, a distinct
 // type from the database name beside it so the two cannot be swapped, and its
-// zero value is a town-less run that reads no records (gt-arefvq).
+// zero value is a town-less run that reads no records.
 type TownRoot string
 
 // addIntentWorkBeads adds to set the work beads the seats' intent records under
 // townRoot name. A record that cannot be read is an error, so no sweep acts on
-// a partial set and closes or deletes a wisp a seat still points at
-// (gt-arefvq). An empty townRoot is a town-less run: there are no records to
+// a partial set and closes or deletes a wisp a seat still points
+// at. An empty townRoot is a town-less run: there are no records to
 // read.
 func addIntentWorkBeads(townRoot TownRoot, set map[string]bool) error {
 	if townRoot == "" {
@@ -534,7 +534,7 @@ func Scan(db *beadsql.DB, townRoot TownRoot, dbName string, maxAge, purgeAge, ma
 	// Closed-molecule steps are counted with the same exclusions the phase that
 	// closes them carries: a step-wisp of a closed molecule can also be an MR
 	// wisp or the work bead a seat's intent record names, and the preview must
-	// not promise a close the sweep will refuse (gt-u0zq0).
+	// not promise a close the sweep will refuse.
 	moleculeStepQuery := fmt.Sprintf(
 		"SELECT COUNT(*) FROM wisps w %s %s WHERE %s AND w.issue_type != 'agent' AND %s%s",
 		moleculeStepJoin, mrJoin, openWispStatusWhere, mrWhere, referencedClause)
@@ -546,7 +546,7 @@ func Scan(db *beadsql.DB, townRoot TownRoot, dbName string, maxAge, purgeAge, ma
 	// Must match Reap() eligibility semantics exactly, including the exclusion of
 	// agent beads and live merge-queue wisps, otherwise scan can report candidates
 	// that reap will never close.
-	// Uses LEFT JOIN anti-pattern instead of correlated EXISTS to avoid O(n*m) cost (gt-jd1z).
+	// Uses LEFT JOIN anti-pattern instead of correlated EXISTS to avoid O(n*m) cost.
 	// Closed-molecule steps are counted separately above and excluded here so counts stay disjoint.
 	reapQuery := fmt.Sprintf(
 		"SELECT COUNT(*) FROM wisps w %s %s %s WHERE %s AND w.created_at < ? AND w.issue_type != 'agent' AND %s AND closed_molecule_step.issue_id IS NULL AND %s%s",
@@ -562,7 +562,7 @@ func Scan(db *beadsql.DB, townRoot TownRoot, dbName string, maxAge, purgeAge, ma
 	// for the ones a seat's intent record still references, which Purge() also
 	// spares.
 	// The parent check (correlated subqueries on wisp_dependencies) was causing O(n*m) query
-	// cost with 1800+ closed wisps, leading to CPU spikes and connection timeouts (gt-wvd2).
+	// cost with 1800+ closed wisps, leading to CPU spikes and connection timeouts.
 	purgeQuery := fmt.Sprintf(
 		"SELECT COUNT(*) FROM wisps w WHERE w.status = 'closed' AND w.closed_at < ?%s",
 		referencedClause)
@@ -583,7 +583,7 @@ func Scan(db *beadsql.DB, townRoot TownRoot, dbName string, maxAge, purgeAge, ma
 	}
 
 	// Count stale issue candidates using the SAME eligibility clause as
-	// AutoClose (gt-2qzr). Scan is the dog's preview of the sweep; if the two
+	// AutoClose. Scan is the dog's preview of the sweep; if the two
 	// diverge the count cannot be used to gate the write.
 	// Same caveat: issues/dependencies tables may live on a separate Dolt instance.
 	if staleIssueAge < MinStaleIssueAge {
@@ -627,8 +627,7 @@ func Scan(db *beadsql.DB, townRoot TownRoot, dbName string, maxAge, purgeAge, ma
 	// Anomaly detection: open steps whose molecule was deleted. A delete drops
 	// the steps' parent edges, so the dangling scan above cannot see them; the
 	// blocks edges between sibling steps survive. Warn only: nothing here is
-	// closed, so a standalone chained wisp costs a false alarm, not a lost one
-	// (gt-ogvp6).
+	// closed, so a standalone chained wisp costs a false alarm, not a lost one.
 	orphanedQuery := fmt.Sprintf(`
 		SELECT COUNT(DISTINCT w.id) FROM wisps w
 		INNER JOIN wisp_dependencies sib ON sib.issue_id = w.id AND sib.type = 'blocks' AND sib.depends_on_wisp_id IS NOT NULL
@@ -672,10 +671,10 @@ func Reap(db *beadsql.DB, w Writer, townRoot TownRoot, dbName string, maxAge tim
 	// identity and should not be closed by the wisp reaper regardless of age.
 	// Exclude live merge-queue wisps (mrWhere) and any wisp a seat still names
 	// as its work bead (referencedClause) — age is never sufficient on its own
-	// to close these, since a dormant town can make a live MR look stale
-	// (gt-4okk). Every phase below carries both exclusions, the two immediate
+	// to close these, since a dormant town can make a live MR look
+	// stale. Every phase below carries both exclusions, the two immediate
 	// ones included: the protection is about the wisp, not about how it became
-	// a candidate (gt-u0zq0).
+	// a candidate.
 	// Closed-molecule steps are closed immediately through a separate path, so stale
 	// max-age counts exclude them to keep dry-run and scan counts disjoint.
 	whereClause := fmt.Sprintf(
@@ -739,7 +738,7 @@ func Reap(db *beadsql.DB, w Writer, townRoot TownRoot, dbName string, maxAge tim
 	// referencedClause), not just the age sweep below: a step-wisp of a closed
 	// molecule can also be an MR wisp or the work bead a seat's intent record
 	// names, and closing it from this phase would strand that reference exactly
-	// as the age sweep would (gt-u0zq0).
+	// as the age sweep would.
 	moleculeStepsClosed, err := closeWispsSelected(ctx, db, w, moleculeStepIDQuery, referencedArgs,
 		"reaper: parent molecule closed", "closed molecule steps")
 	result.MoleculeStepsClosed = moleculeStepsClosed
@@ -761,7 +760,7 @@ func Reap(db *beadsql.DB, w Writer, townRoot TownRoot, dbName string, maxAge tim
 		return result, err
 	}
 
-	// Uses LEFT JOIN anti-pattern instead of correlated EXISTS to avoid O(n*m) cost (gt-jd1z).
+	// Uses LEFT JOIN anti-pattern instead of correlated EXISTS to avoid O(n*m) cost.
 	idQuery := fmt.Sprintf(
 		"SELECT w.id FROM wisps w %s %s %s WHERE %s",
 		parentJoin, moleculeStepExcludeJoin, mrJoin, whereClause)
@@ -823,15 +822,15 @@ func selectIDs(ctx context.Context, db *beadsql.DB, query string, args ...interf
 //
 // A purge that fails part way still returns its result: the counts are what
 // was deleted and FailedChunks names each chunk bd refused, so a caller can
-// report the partial purge instead of a silent zero (gt-2wesb). A chunk that
+// report the partial purge instead of a silent zero. A chunk that
 // failed on a transient error is retried with backoff first, and
-// RetriedChunks counts the chunks that succeeded only on a retry (gt-ujklm).
+// RetriedChunks counts the chunks that succeeded only on a retry.
 func Purge(db *beadsql.DB, w Writer, townRoot TownRoot, dbName string, purgeAge, mailDeleteAge time.Duration, dryRun bool) (*PurgeResult, error) {
 	return purge(db, w, townRoot, dbName, purgeAge, mailDeleteAge, dryRun, time.Sleep)
 }
 
 // purge is Purge with the wait between delete retries injected, so a test
-// drives the backoff on a fake and never sleeps (gt-ujklm).
+// drives the backoff on a fake and never sleeps.
 func purge(db *beadsql.DB, w Writer, townRoot TownRoot, dbName string, purgeAge, mailDeleteAge time.Duration, dryRun bool, sleep func(time.Duration)) (*PurgeResult, error) {
 	if !dryRun && w == nil {
 		return nil, ErrNoWriter
@@ -861,8 +860,7 @@ func purge(db *beadsql.DB, w Writer, townRoot TownRoot, dbName string, purgeAge,
 
 // purgeClosedWisps deletes the closed wisps and hands each failed bd delete
 // chunk to onFailedChunks, so a partial purge keeps the chunks it could not
-// delete. It adds to *retriedChunks the chunks that succeeded only on a retry
-// (gt-ujklm).
+// delete. It adds to *retriedChunks the chunks that succeeded only on a retry.
 func purgeClosedWisps(db *beadsql.DB, w Writer, townRoot TownRoot, purgeAge time.Duration, dryRun bool, onFailedChunks func([]PurgeChunkFailure), retriedChunks *int, sleep func(time.Duration)) (int, []Anomaly, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -871,7 +869,7 @@ func purgeClosedWisps(db *beadsql.DB, w Writer, townRoot TownRoot, purgeAge time
 	var anomalies []Anomaly
 
 	// A wisp a seat's intent record still points at is spared: deleting it
-	// strands the pointer where no lookup can resolve it (gt-gyb6). The close
+	// strands the pointer where no lookup can resolve it. The close
 	// path already spares these, so without this the same sweep deletes what the
 	// reap just protected.
 	referencedIDs := make(map[string]bool)
@@ -883,7 +881,7 @@ func purgeClosedWisps(db *beadsql.DB, w Writer, townRoot TownRoot, purgeAge time
 	// Digest: count by wisp_type.
 	// No parent check — closed wisps past the delete age are purgeable.
 	// The parent check (correlated subqueries on wisp_dependencies) was causing O(n*m)
-	// query cost with 1800+ closed wisps, leading to CPU spikes and timeouts (gt-wvd2).
+	// query cost with 1800+ closed wisps, leading to CPU spikes and timeouts.
 	digestQuery := fmt.Sprintf(
 		"SELECT COALESCE(w.wisp_type, 'unknown') AS wtype, COUNT(*) AS cnt FROM wisps w WHERE w.status = 'closed' AND w.closed_at < ?%s GROUP BY wtype",
 		referencedClause) //nolint:gosec // G201: referencedClause is a parameterized NOT IN clause, never a value
@@ -931,7 +929,7 @@ func purgeClosedWisps(db *beadsql.DB, w Writer, townRoot TownRoot, purgeAge time
 
 // purgeOldMail deletes the old mail and hands each failed bd delete chunk to
 // onFailedChunks, so a partial purge keeps the chunks it could not delete. It
-// adds to *retriedChunks the chunks that succeeded only on a retry (gt-ujklm).
+// adds to *retriedChunks the chunks that succeeded only on a retry.
 func purgeOldMail(db *beadsql.DB, w Writer, dbName string, mailDeleteAge time.Duration, dryRun bool, onFailedChunks func([]PurgeChunkFailure), retriedChunks *int, sleep func(time.Duration)) (int, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -976,7 +974,7 @@ func purgeOldMail(db *beadsql.DB, w Writer, dbName string, mailDeleteAge time.Du
 // are eligible for staleness auto-close, shared by Scan (candidate counting)
 // and AutoClose (the write). Scan is the dog's preview of the sweep, so the
 // two MUST agree; when they diverged the dog could not gate the write on the
-// count it had just produced (gt-2qzr).
+// count it had just produced.
 //
 // dbQualifier is "" when the connection is already scoped to one database
 // (Scan) or the backtick-quoted database name plus a dot when the statement
@@ -984,20 +982,20 @@ func purgeOldMail(db *beadsql.DB, w Writer, dbName string, mailDeleteAge time.Du
 //
 // Exclusions, and the incident each one answers:
 //   - P0/P1 (priority > 1): incidents and criticals are never "stale".
-//   - Infrastructure issue types (gt-2qzr): molecule beads ARE the patrol and
+//   - Infrastructure issue types: molecule beads ARE the patrol and
 //     work molecules — closing one detaches live agent lifecycle. rig/agent are
 //     standing identities, event/convoy/epic are lifecycle containers whose
 //     retirement is status-driven, never staleness-driven (hq-jnap for convoys).
-//   - Protection and runtime labels (gt-2qzr): gt:agent marks every
+//   - Protection and runtime labels: gt:agent marks every
 //     deacon, dog, witness, refinery, crew, and polecat bead. They are idle by
 //     design, so staleness is meaningless for them, and closing one breaks
 //     `gt agents resolve` for that role. The rest of the list mirrors
 //     beads.ProtectedIssueLabel plus beads.InternalIssueLabel, and covers
 //     plugin receipts (type:plugin-run), and work submitted for landing
-//     (gt:ready-to-land), which the landing worker closes (gt-v4ssj.2).
+//     (gt:ready-to-land), which the landing worker closes.
 //     The town's handoff beads carry the bare label "handoff", so it is listed
-//     beside "gt:handoff" (gt-kxylyl).
-//   - Agent id patterns (gt-2qzr): defense in depth for an agent bead that
+//     beside "gt:handoff".
+//   - Agent id patterns: defense in depth for an agent bead that
 //     somehow lost its label. `gt agents list` resolves these roles by id.
 //   - Active dependency edges: an issue that is blocked by, or blocks, an open
 //     issue is still in play.
@@ -1043,8 +1041,8 @@ func staleIssueEligibilityClause(dbQualifier string) string {
 // hardcoded 7d threshold closed 102 beads, including every agent bead in the
 // town): a live run may not close more than opts.MaxCloses issues and must
 // carry the preview hash of the set a dry run produced, both hard refusals —
-// nothing is closed when they trip. A below-floor stale-age is a soft refusal
-// (gt-ecpj): nothing is closed either, but the call reports the set the
+// nothing is closed when they trip. A below-floor stale-age is a soft
+// refusal: nothing is closed either, but the call reports the set the
 // threshold would take alongside ErrStaleAgeTooLow, so the caller gets the
 // operator notice without the cycle halting on exit status. All three are
 // lifted by opts.Force.
@@ -1133,7 +1131,7 @@ func AutoClose(db *beadsql.DB, w Writer, dbName string, opts AutoCloseOptions) (
 
 	// Counting has to precede closing however the caller ordered its commands:
 	// a set the caller cannot show a preview for is not authorized, and neither
-	// is one that moved since the preview (gt-39bu).
+	// is one that moved since the preview.
 	if !opts.Force && opts.PreviewHash != result.PreviewHash {
 		if opts.PreviewHash == "" {
 			return result, fmt.Errorf(

@@ -787,13 +787,12 @@ func badStoryPointsLintBudgetMaxLines(c *DaemonPatrolConfig) (int, bool) {
 }
 
 // warnBadScheduledStopAfter says on warn that scheduled_stop_after is not a
-// usable duration and leaves the value in place: the overrun guard falls back
-// to its default limit on one it cannot use (overrunScheduledStopAfter), and a
-// caller that reads the config and saves it back must not erase what the
-// operator wrote. Save still refuses the value (validateDaemonPatrolConfig).
+// usable duration and leaves the value in place, so a caller that reads the
+// config and saves it back must not erase what the operator wrote. Save still
+// refuses the value (validateDaemonPatrolConfig).
 func warnBadScheduledStopAfter(warn io.Writer, c *DaemonPatrolConfig) {
 	if s := badScheduledStopAfter(c); s != "" {
-		fmt.Fprintf(warn, "warning: daemon.patrols.overrun_guard.scheduled_stop_after %q is not a duration of zero or more, using the default\n", s)
+		fmt.Fprintf(warn, "warning: daemon.patrols.overrun_guard.scheduled_stop_after %q is not a duration of zero or more, and nothing reads it\n", s)
 	}
 }
 
@@ -3049,20 +3048,6 @@ func (c *EscalationConfig) GetRenotifyWindow() time.Duration {
 		return time.Hour
 	}
 	return d
-}
-
-// DefaultEscalationUnhandledAfter is how long an escalation the overseer owns
-// may stay open before the human is pushed about it (gt-71714).
-const DefaultEscalationUnhandledAfter = 30 * time.Minute
-
-// GetUnhandledAfter returns how long an escalation the overseer owns may stay
-// open before the human is pushed about it. Returns the default if not
-// configured, invalid or not positive.
-func (c *EscalationConfig) GetUnhandledAfter() time.Duration {
-	if d, err := time.ParseDuration(c.UnhandledAfter); err == nil && d > 0 {
-		return d
-	}
-	return DefaultEscalationUnhandledAfter
 }
 
 // GetRouteForSeverity returns the escalation route actions for a given severity.

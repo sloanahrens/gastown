@@ -959,6 +959,14 @@ func dashboardReadyPart(s *dashboard.Summary, read func() (int, *time.Time, map[
 // dashWhyMax is how many characters of a failed read's reason the page is sent.
 const dashWhyMax = 200
 
+// dashWhyHead is how many runes a reason over dashWhyMax keeps from its start.
+const dashWhyHead = 60
+
+// dashWhyGap is the mark that stands for the cut-out middle of a reason over
+// dashWhyMax, between its head and its end, where a failed command's cause sits
+// (gt-h2knpj).
+const dashWhyGap = " … "
+
 // dashWhyNoText is the reason of a failed read whose error has no text to name,
 // so a failure never reads as a success (gt-6qc3nw.2).
 const dashWhyNoText = "read failed (no error text)"
@@ -987,7 +995,9 @@ func dashWhy(err error) string {
 // reason beside a pane, so a directory layout does not belong in it. A URL is
 // kept whole, since the scrubber has already masked its credentials and cutting
 // it to a file name would drop its host. The result is held to dashWhyMax
-// characters (gt-6qc3nw.2).
+// characters: a longer reason keeps its first dashWhyHead runes, dashWhyGap,
+// and its last runes up to dashWhyMax, so a failed command's trailing cause
+// survives (gt-6qc3nw.2, gt-h2knpj).
 func dashWhyText(s string) string {
 	var clean strings.Builder
 	for _, r := range s {
@@ -1009,7 +1019,12 @@ func dashWhyText(s string) string {
 	}
 	why := []rune(strings.Join(fields, " "))
 	if len(why) > dashWhyMax {
-		why = why[:dashWhyMax]
+		gap := []rune(dashWhyGap)
+		tail := dashWhyMax - dashWhyHead - len(gap)
+		kept := append([]rune{}, why[:dashWhyHead]...)
+		kept = append(kept, gap...)
+		kept = append(kept, why[len(why)-tail:]...)
+		why = kept
 	}
 	return string(why)
 }

@@ -60,6 +60,36 @@ func TestFakeUpdateKeepsANumberMetadataValue(t *testing.T) {
 	}
 }
 
+// TestFakeUpdateReplacesTheNotes: Notes replaces the notes whole and an empty
+// pointer clears them.
+func TestFakeUpdateReplacesTheNotes(t *testing.T) {
+	t.Parallel()
+	f := New()
+	f.Seed(beads.Issue{ID: "gt-nt", Title: "n", Notes: "old notes"})
+	replaced := "new notes"
+	if err := f.Update("gt-nt", beads.UpdateOptions{Notes: &replaced}); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	is, err := f.Show("gt-nt")
+	if err != nil {
+		t.Fatalf("Show: %v", err)
+	}
+	if is.Notes != replaced {
+		t.Errorf("notes = %q, want %q: Notes replaces the whole field", is.Notes, replaced)
+	}
+	empty := ""
+	if err := f.Update("gt-nt", beads.UpdateOptions{Notes: &empty}); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	is, err = f.Show("gt-nt")
+	if err != nil {
+		t.Fatalf("Show: %v", err)
+	}
+	if is.Notes != "" {
+		t.Errorf("notes = %q after clearing, want empty", is.Notes)
+	}
+}
+
 // TestUpdateIfStatusFakeGuard: a guarded status write lands while the issue
 // still has the status the caller read; a stale guard wraps ErrGuardNotHeld
 // and leaves title and status unchanged.

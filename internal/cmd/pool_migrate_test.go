@@ -224,8 +224,8 @@ func TestPoolMigrateFiveFileTown(t *testing.T) {
 	if sd := pc.Patrols.SpecDispatch; sd == nil || sd.MaxPerTick != 1 {
 		t.Errorf("spec_dispatch = %+v, want max_per_tick kept", sd)
 	}
-	if e := pc.Patrols.ScheduledSlings.Entries[0]; e.Agent != "" {
-		t.Errorf("the spec entry kept agent %q", e.Agent)
+	if got := string(pc.Patrols.ScheduledSlings); strings.Contains(got, `"agent"`) {
+		t.Errorf("the spec entry kept an agent: %s", got)
 	}
 	for _, path := range []string{settings, patrol} {
 		if n := len(backupsOf(t, path)); n != 1 {

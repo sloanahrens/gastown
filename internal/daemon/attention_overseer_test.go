@@ -10,47 +10,26 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/attention"
+	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/overseer"
 	"github.com/steveyegge/gastown/internal/question"
 	"github.com/steveyegge/gastown/internal/townhealth"
 )
 
 // overseerRig is the silent-overseer collector's world: a heartbeat the test
-// moves, ready work it sets, and a push that records its calls. The marker is
-// the real file under the fixture's town, so "once per period" is tested
-// through the same code a restart goes through.
+// moves and ready work it sets.
 type overseerRig struct {
-	hb       overseer.Heartbeat
-	have     bool
-	hbErr    error
-	ready    int
-	pushes   []string
-	pushErr  error
-	markErr  error
-	pushName string
+	hb    overseer.Heartbeat
+	have  bool
+	hbErr error
+	ready int
 }
 
 func (r *overseerRig) install(f *attentionFixture) {
-	root := f.d.config.TownRoot
 	f.src.overseer = overseerReads{
 		heartbeat:   func() (overseer.Heartbeat, bool, error) { return r.hb, r.have, r.hbErr },
 		silentAfter: 90 * time.Minute,
 		readyWork:   func(time.Time) int { return r.ready },
-		pushName:    r.pushName,
-		push: func(name, title, body string) error {
-			if r.pushErr != nil {
-				return r.pushErr
-			}
-			r.pushes = append(r.pushes, name+"|"+title+"|"+body)
-			return nil
-		},
-		pushed: func() (overseer.SilentPush, bool, error) { return overseer.ReadSilentPush(root) },
-		markPushed: func(p overseer.SilentPush) error {
-			if r.markErr != nil {
-				return r.markErr
-			}
-			return overseer.WriteSilentPush(root, p)
-		},
 	}
 }
 
@@ -168,130 +147,44 @@ func TestOverseerSilentEventIsInfoAndNeverWakes(t *testing.T) {
 	}
 }
 
-func TestOverseerSilentPushesOncePerSilentPeriod(t *testing.T) {
+// A town naming silent_push gets the item and no text: the rule raises
+// overseer.silent, logs no push and writes no marker. It runs the daemon's wiring.
+func TestOverseerSilentPushesNothing(t *testing.T) {
 	t.Parallel()
-	t0 := time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC)
-	f := newAttentionFixture(t, t0)
-	r := &overseerRig{ready: 2, pushName: "ntfy"}
-	last := t0.Add(-2 * time.Hour)
-	r.beat(last)
-	r.install(f)
+	now := time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC)
+	f := newAttentionFixture(t, now)
+	root := f.d.config.TownRoot
+	writeJSONFile(t, config.TownSettingsPath(root), map[string]any{
+		"type": "town-settings", "version": 1,
+		"operational": map[string]any{"overseer": map[string]any{"silent_push": "ntfy"}},
+	})
+	if err := overseer.WriteHeartbeat(root, overseer.Heartbeat{TS: now.Add(-3 * time.Hour), State: overseer.StateWorking}); err != nil {
+		t.Fatal(err)
+	}
+	l := &questionLedger{}
+	l.ask("hq-q", "q", now.Add(-time.Hour))
+	f.src.questions = l.reads()
+	f.src.overseer = f.d.productionOverseerReads()
 
-	overseerItems(t, f, t0)
-	if len(r.pushes) != 1 {
-		t.Fatalf("pushes = %v, want one", r.pushes)
+	items := overseerItems(t, f, now)
+	if len(items) != 1 || items[0].Key != "overseer:silent" {
+		t.Fatalf("items = %+v, want the overseer:silent item", items)
 	}
-	if !strings.HasPrefix(r.pushes[0], "ntfy|Overseer is silent|") || !strings.Contains(r.pushes[0], "2 ready bead(s)") {
-		t.Errorf("push = %q", r.pushes[0])
+	if strings.Contains(f.logs.String(), "push") {
+		t.Errorf("logged a push: %q", f.logs.String())
 	}
-
-	// Ticks later in the same period, with the work count flapping to zero and
-	// back: still one push.
-	overseerItems(t, f, t0.Add(3*time.Minute))
-	r.ready = 0
-	overseerItems(t, f, t0.Add(6*time.Minute))
-	r.ready = 5
-	overseerItems(t, f, t0.Add(9*time.Minute))
-	if len(r.pushes) != 1 {
-		t.Fatalf("pushes after the same period = %v, want still one", r.pushes)
-	}
-
-	// A new beat ends the period; going stale again begins another.
-	next := t0.Add(time.Hour)
-	r.beat(next)
-	overseerItems(t, f, next.Add(30*time.Minute))
-	if len(r.pushes) != 1 {
-		t.Fatalf("pushed while the heartbeat was fresh: %v", r.pushes)
-	}
-	overseerItems(t, f, next.Add(2*time.Hour))
-	if len(r.pushes) != 2 {
-		t.Errorf("pushes = %v, want a second one for the second period", r.pushes)
+	if _, err := os.Stat(filepath.Join(overseer.Dir(root), "silent-push.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("silent-push.json: stat err = %v, want none written", err)
 	}
 }
 
-// A restart carries nothing in memory; the marker file is the whole memory.
-func TestOverseerSilentPushSurvivesARestart(t *testing.T) {
-	t.Parallel()
-	t0 := time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC)
-	f := newAttentionFixture(t, t0)
-	r := &overseerRig{ready: 1, pushName: "ntfy"}
-	r.beat(t0.Add(-2 * time.Hour))
-	r.install(f)
-	overseerItems(t, f, t0)
-
-	r2 := &overseerRig{ready: 1, pushName: "ntfy", hb: r.hb, have: true}
-	r2.install(f)
-	overseerItems(t, f, t0.Add(time.Minute))
-	if len(r.pushes)+len(r2.pushes) != 1 {
-		t.Errorf("pushes = %v then %v, want one in all", r.pushes, r2.pushes)
-	}
-}
-
-func TestOverseerSilentPushFailureRetriesAndUnreadableMarkerDoesNotPush(t *testing.T) {
-	t.Parallel()
-	t0 := time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC)
-
-	t.Run("failed push is tried again", func(t *testing.T) {
-		t.Parallel()
-		f := newAttentionFixture(t, t0)
-		r := &overseerRig{ready: 1, pushName: "ntfy", pushErr: errors.New("connection refused")}
-		r.beat(t0.Add(-2 * time.Hour))
-		r.install(f)
-		if items := overseerItems(t, f, t0); len(items) != 1 {
-			t.Fatalf("a failed push dropped the item: %v", items)
-		}
-		if !strings.Contains(f.logs.String(), `push through "ntfy" failed`) {
-			t.Errorf("the failure was not logged: %q", f.logs.String())
-		}
-		r.pushErr = nil
-		overseerItems(t, f, t0.Add(time.Minute))
-		if len(r.pushes) != 1 {
-			t.Errorf("pushes = %v, want the retry to land once", r.pushes)
-		}
-	})
-
-	t.Run("unreadable marker", func(t *testing.T) {
-		t.Parallel()
-		f := newAttentionFixture(t, t0)
-		r := &overseerRig{ready: 1, pushName: "ntfy"}
-		r.beat(t0.Add(-2 * time.Hour))
-		r.install(f)
-		if err := os.MkdirAll(overseer.Dir(f.d.config.TownRoot), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(overseer.SilentPushPath(f.d.config.TownRoot), []byte("{"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if items := overseerItems(t, f, t0); len(items) != 1 {
-			t.Fatalf("items = %v", items)
-		}
-		if len(r.pushes) != 0 {
-			t.Errorf("pushed past an unreadable marker: %v", r.pushes)
-		}
-	})
-
-	t.Run("no command configured", func(t *testing.T) {
-		t.Parallel()
-		f := newAttentionFixture(t, t0)
-		r := &overseerRig{ready: 1}
-		r.beat(t0.Add(-2 * time.Hour))
-		r.install(f)
-		if items := overseerItems(t, f, t0); len(items) != 1 {
-			t.Fatalf("items = %v", items)
-		}
-		if len(r.pushes) != 0 {
-			t.Errorf("pushed with no silent_push configured: %v", r.pushes)
-		}
-	})
-}
-
-// The rule acts on nothing: the only file it may write is its own marker, and
-// the fixture's daemon has no tmux, so a call into a session would panic.
+// The rule acts on nothing: it writes no file, and the fixture's daemon has no
+// tmux, so a call into a session would panic.
 func TestOverseerSilentTakesNoActionOnAnySession(t *testing.T) {
 	t.Parallel()
 	t0 := time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC)
 	f := newAttentionFixture(t, t0)
-	r := &overseerRig{ready: 4, pushName: "ntfy"}
+	r := &overseerRig{ready: 4}
 	r.beat(t0.Add(-5 * time.Hour))
 	r.install(f)
 
@@ -306,9 +199,8 @@ func TestOverseerSilentTakesNoActionOnAnySession(t *testing.T) {
 		}
 		return nil
 	})
-	want := filepath.Join(".runtime", "overseer", "silent-push.json")
-	if len(written) != 1 || written[0] != want {
-		t.Errorf("files written = %v, want only %s", written, want)
+	if len(written) != 0 {
+		t.Errorf("files written = %v, want none", written)
 	}
 }
 

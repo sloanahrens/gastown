@@ -163,44 +163,6 @@ func TestConfigDaemonSetValidatesWithTheDaemonsLoader(t *testing.T) {
 		}
 	})
 
-	t.Run("a scheduled run_agent with no seat is refused", func(t *testing.T) {
-		t.Parallel()
-		const body = `{
-  "type": "town-settings",
-  "version": 1,
-  "agents": {"claude-sonnet": {"command": "claude"}},
-  "polecat_pool": {"seats": {"claude-sonnet": {"cap": 1}}},
-  "daemon": {
-    "type": "daemon-patrol-config",
-    "version": 1,
-    "patrols": {"scheduled_slings": {"enabled": true, "entries": [
-      {"name": "deep-review", "rig": "gastown", "formula": "mol-deep-review", "interval": "1h", "dispatch": "spec"}
-    ]}}
-  }
-}
-`
-		townRoot, path := daemonConfigTown(t, body)
-		env, out, _ := daemonConfigTestEnv(townRoot, time.Now())
-		before := daemonConfigMustRead(t, path)
-
-		err := configDaemonSet(env, "daemon.patrols.scheduled_slings.entries.0.run_agent", `"claude-opus"`, "pin")
-		if err == nil || !strings.Contains(err.Error(), `scheduled_slings[deep-review].run_agent "claude-opus": no seat`) {
-			t.Fatalf("set an unseated run_agent = %v, want the loader's seat error", err)
-		}
-		if !strings.Contains(err.Error(), "settings/config.json") {
-			t.Errorf("error = %v, want the file named", err)
-		}
-		if after := daemonConfigMustRead(t, path); !bytes.Equal(after, before) {
-			t.Errorf("file after the refused write = %q, want it unchanged", after)
-		}
-		if backups := daemonConfigBackups(t, path); len(backups) != 0 {
-			t.Errorf("backups after the refused write = %v, want none", backups)
-		}
-		if out.Len() != 0 {
-			t.Errorf("output after the refused write = %q, want nothing", out.String())
-		}
-	})
-
 	// Each of these is a document the daemon's own validators refuse; the
 	// command must refuse it too, naming the validator's text and the file,
 	// with the file's bytes untouched and no backup left (gt-yjzepk.4).
@@ -214,9 +176,6 @@ func TestConfigDaemonSetValidatesWithTheDaemonsLoader(t *testing.T) {
     "version": 1,
     "container_off": [],
     "patrols": {
-      "scheduled_slings": {"enabled": true, "entries": [
-        {"name": "deep-review", "rig": "gastown", "formula": "mol-deep-review", "interval": "1h", "dispatch": "spec"}
-      ]},
       "tier_sweep": {"enabled": false, "runner": {"backend": "kubernetes", "cpus": 8, "memory": 24, "jobs": 4, "output_root": "/tmp/gt-sweep", "context": "ctx", "dind": true}},
       "disk_maintenance": {"enabled": false, "interval": "daily", "mode": "dry_run"}
     }
@@ -229,12 +188,6 @@ func TestConfigDaemonSetValidatesWithTheDaemonsLoader(t *testing.T) {
 		value string
 		want  string
 	}{
-		{
-			name:  "an invalid scheduled_slings entry",
-			path:  "daemon.patrols.scheduled_slings.entries.0.interval",
-			value: `"soon"`,
-			want:  `scheduled_slings[deep-review]: interval "soon" must be a positive Go duration`,
-		},
 		{
 			name:  "a tier_sweep runner with dind and memory under the dind minimum",
 			path:  "daemon.patrols.tier_sweep.runner.memory",

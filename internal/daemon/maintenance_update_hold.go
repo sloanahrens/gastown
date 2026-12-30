@@ -55,24 +55,30 @@ func (o *updateReadOutage) clear() {
 // (rollMaintenance.Start) takes this hold through reconcilerStartCycle and
 // returns ErrMaintenanceDeferred; the roll itself is held by updateRollHold.
 func (d *Daemon) updateRunHold(now time.Time) string {
+	reason, _ := d.updateRunHoldCause(now)
+	return reason
+}
+
+// updateRunHoldCause is updateRunHold and reports whether the hold is an unreadable list.
+func (d *Daemon) updateRunHoldCause(now time.Time) (reason string, readFailed bool) {
 	if d.updateJob == nil {
-		return ""
+		return "", false
 	}
 	active, err := d.activeUpdateJobs()
 	if err != nil {
 		since, announce := d.updateReadFailing.failed(now)
 		unreadable := now.Sub(since)
 		if unreadable < updateReadHoldLimit {
-			return fmt.Sprintf("the update Jobs cannot be read: %v; not starting a maintenance cycle", err)
+			return fmt.Sprintf("the update Jobs cannot be read: %v; not starting a maintenance cycle", err), true
 		}
 		if announce() {
 			d.logger.Printf("scheduled_maintenance: the update Jobs have been unreadable for %s (%v); starting the maintenance cycle unchecked", unreadable, err)
 		}
-		return ""
+		return "", false
 	}
 	d.updateReadFailing.clear()
 	if len(active) == 0 {
-		return ""
+		return "", false
 	}
-	return fmt.Sprintf("update Job %s is still active; not starting a maintenance cycle", strings.Join(active, ", "))
+	return fmt.Sprintf("update Job %s is still active; not starting a maintenance cycle", strings.Join(active, ", ")), false
 }

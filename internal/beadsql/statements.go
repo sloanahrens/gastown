@@ -14,7 +14,7 @@ import (
 // Query is one of gastown's declared reads of bd's tables. Its text is built
 // only in this package, so every bd-table statement gastown sends, through a
 // DB, through `bd sql` or through `dolt sql`, is written against
-// SchemaVersion here and passes ReadOnly before it leaves (gt-7iwy0.5).
+// SchemaVersion here and passes ReadOnly before it leaves.
 // A constructor that was handed an unusable identifier carries the error,
 // which surfaces where the query is run.
 type Query struct {
@@ -171,7 +171,7 @@ type RigHash struct {
 
 // RigHeads reads @@<database>_head and @@<database>_working for every database
 // named, in one statement, so one call reports whether each rig's database
-// moved (gt-h4iq48). Each column is aliased to <database>_head or
+// moved. Each column is aliased to <database>_head or
 // <database>_working because Dolt names an unaliased variable's column after
 // the variable itself. A name is spliced into a Dolt variable, which holds
 // letters, digits and underscores: a dash, legal in ident, is refused here
@@ -326,8 +326,7 @@ func LabelPresent(id, label string) Query {
 
 // CommentsOf reads the comments of the issues named ids in one query: one row
 // per comment, with the issue id, its author, its text and when it was written,
-// so a caller reading many beads pays one read instead of one per bead
-// (gt-ueaagp).
+// so a caller reading many beads pays one read instead of one per bead.
 //
 // Every id the issues table holds answers with at least one row, so a bead
 // with no comments is an answer (commented 0, its comment columns empty) and
@@ -375,9 +374,9 @@ func WispsWithLabels(labels []string) Query {
 // The preload read — PreloadedBeads behind *Beads.PreloadBeads — returns the
 // rig's wisps, the issues its caller asked for, and the dependency rows of
 // both, in one round trip: ListMergeRequests hydrates its merge requests out of
-// those rows rather than paying a `bd show --json <ids>` per rig (gt-7dctf),
+// those rows rather than paying a `bd show --json <ids>` per rig,
 // and the two tables share the statement because one caller wants both and each
-// read is a subprocess (gt-59p7e).
+// read is a subprocess.
 //
 // The read is one UNION ALL of four arms: the wisps, their dependency rows,
 // the issues, their dependency rows. A row arm is a table's own rows, tagged
@@ -508,9 +507,8 @@ func preloadSubstitute(expr, alias, issueType, src string) string {
 // PreloadedBeads is the single read behind *Beads.PreloadBeads: every wisp in
 // the rig with its labels — unfiltered by label, because the agent side of the
 // preload runs type and ID fallbacks over wisps the label join cannot see
-// (gt-92zx) — every issue carrying any of labels or in any of statuses with
-// its labels, and the dependency rows of both, in one bd sql round trip
-// (gt-59p7e).
+// — every issue carrying any of labels or in any of statuses with
+// its labels, and the dependency rows of both, in one bd sql round trip.
 //
 // The issue rows come back as `bd list` orders them — priority, then age —
 // because the snapshot preserves that order and its readers rely on it;
@@ -574,7 +572,7 @@ func issueScopeClauses(alias string, labels, statuses []string) []string {
 // ever assigned, which stays the journal's head even after a prune deleted
 // every row. It is what tells a stuck cursor from a caught-up one, and a
 // viewer polls it first so a store whose journal has not moved pays for one
-// indexed row and no scan (gt-jw9sr).
+// indexed row and no scan.
 func JournalHead() Query { return declared("SELECT next_seq FROM bd_events_seq WHERE id = 0") }
 
 // JournalTail reads journal rows with seq above since, in seq order, at most
@@ -598,8 +596,8 @@ func JournalTail(since int64, limit int) Query {
 // parented under, beadID through an external:<rig>:<id> target. Only a
 // bd-backed store runs it: nothing shows bd's dep list --direction=up returns
 // an external-target dependent, so sling keeps this read instead of trusting
-// the seam there (gt-ceunz). The tracker answers external targets through
-// DepListUp (gt-etvxc), so a tracker store never runs this statement.
+// the seam there. The tracker answers external targets through
+// DepListUp, so a tracker store never runs this statement.
 func ExternalMoleculesAttachedTo(beadID string) Query {
 	id := quote(beadID)
 	return declared(`SELECT DISTINCT wisp_dependencies.issue_id FROM wisp_dependencies JOIN wisps ON wisps.id = wisp_dependencies.issue_id WHERE wisps.issue_type = 'molecule' AND wisps.status NOT IN ('closed', 'tombstone') AND wisp_dependencies.type IN ('blocks', 'conditional-blocks', 'parent-child') AND (wisp_dependencies.depends_on_external = ` + id + ` OR depends_on_external LIKE ` + quote(externalSuffixPattern(beadID)) + ` ESCAPE '!')`)
@@ -727,7 +725,7 @@ func TimestampLiteral(s string) bool { return eventsTimestamp.MatchString(s) }
 
 // BackupEvents reads every column of database's events table for the JSONL
 // backup, ordered by created_at, id: the indexed column, then the id, is the
-// order an appended export file holds (gt-l7eeb). A since that is not a
+// order an appended export file holds. A since that is not a
 // timestamp is refused rather than spliced in, because a literal Dolt cannot
 // compare would match no row and read as "nothing new".
 func BackupEvents(database, since string) Query {

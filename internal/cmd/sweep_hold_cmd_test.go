@@ -113,3 +113,23 @@ func TestSweepHoldCmd(t *testing.T) {
 		}
 	})
 }
+
+func TestSweepHoldHelpSaysTheSweepObeysTheHold(t *testing.T) {
+	t.Parallel()
+	d := sweepHoldDriver{town: t.TempDir(), now: time.Now()}
+	out, err := d.run(t, false, "--help")
+	if err != nil {
+		t.Fatalf("hold --help: %v", err)
+	}
+	for _, want := range []string{
+		"While the hold is set the daemon's tier sweep starts no cycle, due or early",
+		"a cycle already running finishes",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("hold help = %q, want it to contain %q", out, want)
+		}
+	}
+	if strings.Contains(out, "does not read the hold") {
+		t.Errorf("hold help = %q; it still says the daemon does not read the hold", out)
+	}
+}

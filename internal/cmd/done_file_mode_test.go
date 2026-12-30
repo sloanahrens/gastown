@@ -99,6 +99,9 @@ type fakeDoneSeatGit struct {
 	files      map[string][]byte
 	readErr    error
 	workDir    string
+	// diff and diffErr are Output's result, which presubmit.ReadDiff takes as its Runner.
+	diff    []byte
+	diffErr error
 }
 
 func (f *fakeDoneSeatGit) CurrentBranch() (string, error) { return f.branch, f.branchErr }
@@ -186,7 +189,8 @@ func (f *fakeDoneSeatGit) ShowFileBytesAtRev(_ string, path string) ([]byte, err
 	}
 	return nil, git.ErrNotAtRef
 }
-func (f *fakeDoneSeatGit) WorkDir() string { return f.workDir }
+func (f *fakeDoneSeatGit) WorkDir() string                 { return f.workDir }
+func (f *fakeDoneSeatGit) Output([]string) ([]byte, error) { return f.diff, f.diffErr }
 
 func setGoWorktree(t *testing.T, g *fakeDoneSeatGit, files map[string][]byte) {
 	g.workDir = t.TempDir()
@@ -1192,5 +1196,168 @@ func TestFileModeDoneSubmitsFormattedGo(t *testing.T) {
 	handled, err := runDoneFileMode(worktree, ExitCompleted, &g, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0).UTC())
 	if !handled || err != nil || g.pushes != 1 {
 		t.Errorf("runDoneFileMode = (handled %v, err %v, pushes %d), want (true, nil, 1)", handled, err, g.pushes)
+	}
+}
+
+// waitDiffLine writes the -U0 diff adding text as line n of path, as presubmit.ReadDiff returns it.
+func waitDiffLine(path string, n int, text string) string {
+	return fmt.Sprintf("diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -%d,0 +%d,1 @@\n+%s\n", path, path, path, path, n-1, n, text)
+}
+
+// TestFileModeDoneRefusesAnUnboundedTestWait: an unbounded receive is refused with its path:line, a bounded select is pushed, and a worktree without the rule file skips the check.
+func TestFileModeDoneRefusesAnUnboundedTestWait(t *testing.T) {
+	t.Parallel()
+	const path = "internal/cmd/x_test.go"
+	const receiveSrc = "package cmd\n\nimport \"testing\"\n\nfunc TestWait(t *testing.T) {\n\tch := make(chan int)\n\t<-ch\n}\n"
+	const selectSrc = "package cmd\n\nimport (\n\t\"testing\"\n\t\"time\"\n)\n\nfunc TestWait(t *testing.T) {\n\tch := make(chan int)\n\tselect {\n\tcase <-ch:\n\tcase <-time.After(time.Second):\n\t}\n}\n"
+	rule := map[string][]byte{testwaitsRuleFile: []byte("package presubmit\n")}
+	for name, tc := range map[string]struct {
+		worktree map[string][]byte
+		diff     string
+		src      string
+		wantErr  bool
+		push     int
+	}{
+		"an unbounded receive is refused":                  {rule, waitDiffLine(path, 7, "\t<-ch"), receiveSrc, true, 0},
+		"the same receive beside a timer arm is pushed":    {rule, waitDiffLine(path, 11, "\tcase <-ch:"), selectSrc, false, 1},
+		"a worktree without the rule file skips the check": {nil, waitDiffLine(path, 7, "\t<-ch"), receiveSrc, false, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g := goFileSeatGit([]string{path}, map[string][]byte{path: []byte(tc.src)})
+			g.diff = []byte(tc.diff)
+			setGoWorktree(t, &g, tc.worktree)
+			_, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+			handled, err := runDoneFileMode(worktree, ExitCompleted, &g, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0).UTC())
+			if !handled || (err != nil) != tc.wantErr || g.pushes != tc.push {
+				t.Fatalf("runDoneFileMode = (handled %v, err %v, pushes %d), want (true, wantErr %v, pushes %d)", handled, err, g.pushes, tc.wantErr, tc.push)
+			}
+			if tc.wantErr && (!strings.Contains(err.Error(), path+":7: added wait with no bound: <-ch") || !strings.Contains(err.Error(), "select case on a timer")) {
+				t.Errorf("refusal %q does not name %s:7 with its text and how to bound a wait", err, path)
+			}
+		})
+	}
+}
+
+// TestFileModeDoneRefusesWhenTheWaitCheckCannotRun: a failed diff read, a changed testdata test file whose read fails
+// (the parse check leaves testdata to the wait check) and a stat error that is not "not exist" each refuse the push.
+func TestFileModeDoneRefusesWhenTheWaitCheckCannotRun(t *testing.T) {
+	t.Parallel()
+	rule := map[string][]byte{testwaitsRuleFile: []byte("package presubmit\n")}
+	const unreadable = "internal/cmd/testdata/x_test.go"
+	for name, tc := range map[string]struct {
+		git      func(t *testing.T) *fakeDoneSeatGit
+		wantText string
+	}{
+		"a failed diff read": {func(t *testing.T) *fakeDoneSeatGit {
+			g := goFileSeatGit(nil, nil)
+			g.diffErr = errors.New("diff read failed")
+			setGoWorktree(t, &g, rule)
+			return &g
+		}, "diff read failed"},
+		"a changed test file that cannot be read": {func(t *testing.T) *fakeDoneSeatGit {
+			g := goFileSeatGit([]string{unreadable}, nil)
+			g.diff = []byte(waitDiffLine(unreadable, 4, "\t<-ch"))
+			setGoWorktree(t, &g, rule)
+			return &g
+		}, unreadable},
+		"a stat error other than not exist": {func(t *testing.T) *fakeDoneSeatGit {
+			g := goFileSeatGit(nil, nil)
+			g.workDir = t.TempDir()
+			writeDoneSeatFile(t, filepath.Join(g.workDir, "internal"), "not a directory")
+			return &g
+		}, "testwaits check applies"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g := tc.git(t)
+			_, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+			handled, err := runDoneFileMode(worktree, ExitCompleted, g, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0).UTC())
+			if !handled || err == nil || !strings.Contains(err.Error(), tc.wantText) || g.pushes != 0 {
+				t.Errorf("runDoneFileMode = (handled %v, err %v, pushes %d), want a refusal naming %q, unpushed", handled, err, g.pushes, tc.wantText)
+			}
+		})
+	}
+}
+
+// failOpenGuardPath and failOpenGuardSrc are a function guardlint flags at line
+// 5 (key failOpenGuardPath+":guard"), returning true on a path already holding a non-nil error.
+const (
+	failOpenGuardPath = "internal/cmd/guard.go"
+	failOpenGuardSrc  = "package cmd\n\nfunc guard(path string) (bool, error) {\n\tif _, err := stat(path); err != nil {\n\t\treturn true, nil\n\t}\n\treturn false, nil\n}\n"
+)
+
+// TestFileModeDoneRefusesANewFailOpenBranch: a fail-open guard finding not in the baseline refuses the submission, naming file, line and function, and pushes nothing; the same finding with its key in the baseline, and a worktree without the baseline file, are pushed.
+func TestFileModeDoneRefusesANewFailOpenBranch(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		worktree map[string][]byte
+		wantErr  bool
+	}{
+		"a new finding is refused":         {map[string][]byte{failOpenGuardPath: []byte(failOpenGuardSrc), failOpenBaselineFile: []byte("# empty\n")}, true},
+		"a baselined finding is pushed":    {map[string][]byte{failOpenGuardPath: []byte(failOpenGuardSrc), failOpenBaselineFile: []byte(failOpenGuardPath + ":guard\n")}, false},
+		"no baseline file skips the check": {map[string][]byte{failOpenGuardPath: []byte(failOpenGuardSrc)}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g := goFileSeatGit(nil, nil)
+			setGoWorktree(t, &g, tc.worktree)
+			_, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+			handled, err := runDoneFileMode(worktree, ExitCompleted, &g, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0).UTC())
+			wantPushes := 1
+			if tc.wantErr {
+				wantPushes = 0
+			}
+			if !handled || (err != nil) != tc.wantErr || g.pushes != wantPushes {
+				t.Fatalf("runDoneFileMode = (handled %v, err %v, pushes %d), want (true, wantErr %v, pushes %d)", handled, err, g.pushes, tc.wantErr, wantPushes)
+			}
+			if tc.wantErr && (!strings.Contains(err.Error(), failOpenGuardPath+":5:") || !strings.Contains(err.Error(), "func guard") || !strings.Contains(err.Error(), failOpenBaselineFile)) {
+				t.Errorf("refusal %q does not name %s:5, func guard and the baseline", err, failOpenGuardPath)
+			}
+		})
+	}
+}
+
+// TestFileModeDoneRefusesWhenTheGuardCannotRun: a stat error other than "not exist", a Go file that does not parse and an unreadable baseline each refuse the push.
+func TestFileModeDoneRefusesWhenTheGuardCannotRun(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		worktree func(t *testing.T) string
+		wantText string
+	}{
+		"a stat error other than not exist": {func(t *testing.T) string {
+			workDir := t.TempDir()
+			mustMkdirAll(t, filepath.Join(workDir, "internal"))
+			writeDoneSeatFile(t, filepath.Join(workDir, "internal", "guardlint"), "not a directory")
+			return workDir
+		}, "fail-open guard check applies"},
+		"a Go file that does not parse": {func(t *testing.T) string {
+			workDir := t.TempDir()
+			mustMkdirAll(t, filepath.Join(workDir, "internal", "guardlint"))
+			writeDoneSeatFile(t, filepath.Join(workDir, failOpenBaselineFile), "")
+			mustMkdirAll(t, filepath.Join(workDir, "internal", "cmd"))
+			writeDoneSeatFile(t, filepath.Join(workDir, "internal", "cmd", "broken.go"), "package cmd\nfunc (\n")
+			return workDir
+		}, "broken.go"},
+		"an unreadable baseline": {func(t *testing.T) string {
+			workDir := t.TempDir()
+			mustMkdirAll(t, filepath.Join(workDir, "internal", "guardlint"))
+			writeDoneSeatFile(t, filepath.Join(workDir, failOpenBaselineFile), "")
+			if err := os.Chmod(filepath.Join(workDir, failOpenBaselineFile), 0o000); err != nil {
+				t.Fatal(err)
+			}
+			return workDir
+		}, "fail-open guard baseline"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g := goFileSeatGit(nil, nil)
+			g.workDir = tc.worktree(t)
+			_, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+			handled, err := runDoneFileMode(worktree, ExitCompleted, &g, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0).UTC())
+			if !handled || err == nil || !strings.Contains(err.Error(), tc.wantText) || g.pushes != 0 {
+				t.Errorf("runDoneFileMode = (handled %v, err %v, pushes %d), want a refusal naming %q, unpushed", handled, err, g.pushes, tc.wantText)
+			}
+		})
 	}
 }

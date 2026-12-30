@@ -9,6 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/dispatch"
+	"github.com/steveyegge/gastown/internal/townhealth"
 )
 
 // redHoldAckKey is the attention item key that acknowledges the red hold.
@@ -21,19 +22,15 @@ type RedHoldPushRun struct {
 	Acks   func() (attention.Acks, error)
 	Marker func() (RedHoldMarker, error)
 	Write  func(RedHoldMarker) error
-	Push   func(name, title, body string) error
-	// Name is the notify command to push the text through; "" texts nothing.
-	Name string
-	// Mail sends the email with the text's line; nil emails nothing.
+	// Mail sends the email with the red hold's line; nil emails nothing.
 	Mail func(line string) error
 }
 
-// Run sends the owed red-hold text and email, each on its own, and records each
-// one that is made: a failed send leaves its stamp unset for the next pass. A
-// marker that cannot be written after a send is returned, not hidden.
+// Run sends the owed red-hold email and records it when made: a failed send
+// leaves its stamp unset for the next pass. A marker that cannot be written
+// after a send is returned, not hidden.
 func (r RedHoldPushRun) Run(now time.Time) error {
-	texts := r.Name != "" && r.Push != nil
-	if !texts && r.Mail == nil {
+	if r.Mail == nil {
 		return nil
 	}
 	rec, err := r.Hold()
@@ -54,38 +51,24 @@ func (r RedHoldPushRun) Run(now time.Time) error {
 		return fmt.Errorf("reading the red-hold push marker: %w", err)
 	}
 	owed, _ := RedHoldPushesOwed(since, acked, m, now)
-	textOwed, mailOwed := owed.Text && texts, owed.Mail && r.Mail != nil
-	if !textOwed && !mailOwed {
+	if !owed.Mail {
 		return nil
 	}
-	// RedHoldPushesOwed stamps pushes this pass cannot make, so its marker is not
-	// used: each stamp is set below only once its send succeeds.
-	next, sent := m, false
+	// RedHoldPushesOwed stamps an email this pass cannot make, so its marker is
+	// not used: the stamp is set below only once the send succeeds.
+	next := m
 	if !m.Since.Equal(since) {
 		next = RedHoldMarker{Since: since}
 	}
 	line := redHoldPushLine(since, rec.Reasons, now)
-	var errs []error
-	if textOwed {
-		if err := r.Push(r.Name, line, ""); err != nil {
-			errs = append(errs, fmt.Errorf("texting the red hold: %w", err))
-		} else {
-			next.TextedAt, sent = now, true
-		}
+	if err := r.Mail(line); err != nil {
+		return fmt.Errorf("emailing the red hold: %w", err)
 	}
-	if mailOwed {
-		if err := r.Mail(line); err != nil {
-			errs = append(errs, fmt.Errorf("emailing the red hold: %w", err))
-		} else {
-			next.MailedAt, sent = now, true
-		}
+	next.MailedAt = now
+	if err := r.Write(next); err != nil {
+		return fmt.Errorf("recording the red-hold push: %w", err)
 	}
-	if sent {
-		if err := r.Write(next); err != nil {
-			errs = append(errs, fmt.Errorf("recording the red-hold push: %w", err))
-		}
-	}
-	return errors.Join(errs...)
+	return nil
 }
 
 // emailSender is sendEscalationEmail's shape, so a test can stand in for it.
@@ -112,8 +95,17 @@ func oldestRedHoldSince(reasons []dispatch.RedHoldReason) time.Time {
 	return oldest
 }
 
-// redHoldPushLine is the text line: the hold's age, hold:red, then the reasons
-// holding dispatch, each naming its rig when it is scoped to one.
+// ageText is a wait as a message spells it: whole minutes below an hour, and
+// townhealth's short form (seconds, hours, days) otherwise.
+func ageText(age time.Duration) string {
+	if age >= time.Minute && age < time.Hour {
+		return fmt.Sprintf("%d min", int(age/time.Minute))
+	}
+	return townhealth.Short(age)
+}
+
+// redHoldPushLine is the email's line: the hold's age, hold:red, then the
+// reasons holding dispatch, each naming its rig when it is scoped to one.
 func redHoldPushLine(since time.Time, reasons []dispatch.RedHoldReason, now time.Time) string {
 	labels := make([]string, len(reasons))
 	for i, r := range reasons {
@@ -124,16 +116,15 @@ func redHoldPushLine(since time.Time, reasons []dispatch.RedHoldReason, now time
 }
 
 // PushRedHold is one pass against townRoot, reading the red hold, the acks, the
-// marker and the notify command from the town's own files. A town with no notify
-// command and no email contact has nowhere to send and reads nothing further. Its
-// caller is the daemon heartbeat, in a later bead.
+// marker and the email contact from the town's own files. A town with no email
+// contact has nowhere to send and reads nothing further. Its caller is the
+// daemon heartbeat.
 func PushRedHold(townRoot string, now time.Time) error {
 	cfg, err := config.LoadOrCreateEscalationConfig(config.EscalationConfigPath(townRoot))
 	if err != nil {
 		return fmt.Errorf("loading escalation config: %w", err)
 	}
-	pushName := config.LoadOperationalConfig(townRoot).GetOverseerConfig().SilentPushName()
-	if pushName == "" && (cfg.Contacts.HumanEmail == "" || cfg.Contacts.SMTPHost == "") {
+	if cfg.Contacts.HumanEmail == "" || cfg.Contacts.SMTPHost == "" {
 		return nil
 	}
 	return RedHoldPushRun{
@@ -141,8 +132,6 @@ func PushRedHold(townRoot string, now time.Time) error {
 		Acks:   func() (attention.Acks, error) { return attention.ReadAcks(townRoot) },
 		Marker: func() (RedHoldMarker, error) { return ReadRedHoldMarker(townRoot) },
 		Write:  func(m RedHoldMarker) error { return WriteRedHoldMarker(townRoot, m) },
-		Push:   func(name, title, body string) error { return pushThrough(runNotifyCommand, cfg, name, title, body) },
-		Name:   pushName,
 		Mail:   func(line string) error { return redHoldEmail(cfg, sendEscalationEmail, line) },
 	}.Run(now)
 }

@@ -6,12 +6,12 @@ import (
 )
 
 // forgejoBackupStaleAfter is the age past which the last verified dump raises
-// the item: the 03:15 daily run plus margin (gt-q8nbzp).
+// the item: the 03:15 daily run plus margin.
 const forgejoBackupStaleAfter = 26 * time.Hour
 
 // ForgejoBackupItems returns one medium host-forgejo-backup item for a failed
 // dump, carrying failure, for no verified dump, or for a last verified dump
-// more than 26 hours before now (gt-q8nbzp).
+// more than 26 hours before now.
 func ForgejoBackupItems(failure string, lastGood, now time.Time) []Item {
 	if failure != "" {
 		return []Item{forgejoBackupItem(fmt.Sprintf(
@@ -29,7 +29,7 @@ func ForgejoBackupItems(failure string, lastGood, now time.Time) []Item {
 }
 
 // forgejoBackupItem is the one item every Forgejo backup condition raises,
-// keyed by its rule (gt-q8nbzp).
+// keyed by its rule.
 func forgejoBackupItem(summary string) Item {
 	return Item{
 		Key:      RuleHostForgejoBackup,

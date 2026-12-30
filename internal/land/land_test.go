@@ -3921,3 +3921,12 @@ func TestRecordQueueKeysNotesByTextDigest(t *testing.T) {
 		})
 	}
 }
+
+// wantStage asserts err is the *InfraError of stage.
+func wantStage(t *testing.T, err error, stage string) {
+	t.Helper()
+	var infra *InfraError
+	if !errors.As(err, &infra) || infra.Stage != stage {
+		t.Fatalf("error = %T %v, want an *InfraError at %s", err, err, stage)
+	}
+}

@@ -57,7 +57,6 @@ func TestTryPinCopyRefusals(t *testing.T) {
 	tests := []struct {
 		name     string
 		settings *PinCopySettings
-		stored   bool
 		state    CandidateState
 		tail     string
 		make     bool
@@ -65,12 +64,11 @@ func TestTryPinCopyRefusals(t *testing.T) {
 		wantLog  string
 		calls    int
 	}{
-		{"switch off", nil, false, CandidateFailed, pinOther, false, true, "", 0},
-		{"stored gated-ahead run", on, true, CandidateFailed, pinOther, false, true, "pin copy skipped: gated-ahead run, no job log to read", 0},
-		{"candidate not red", on, false, CandidatePassed, pinOther, false, false, "pin copy not applied: ", 0},
-		{"empty tail", on, false, CandidateFailed, "", false, false, "pin copy not applied: ", 0},
-		{"check refuses", on, false, CandidateFailed, "no digests here", false, false, "pin copy not applied: ", 0},
-		{"make fails", on, false, CandidateFailed, pinOther, true, false, "pin copy not applied: ", 2},
+		{"switch off", nil, CandidateFailed, pinOther, false, true, "", 0},
+		{"candidate not red", on, CandidatePassed, pinOther, false, false, "pin copy not applied: ", 0},
+		{"empty tail", on, CandidateFailed, "", false, false, "pin copy not applied: ", 0},
+		{"check refuses", on, CandidateFailed, "no digests here", false, false, "pin copy not applied: ", 0},
+		{"make fails", on, CandidateFailed, pinOther, true, false, "pin copy not applied: ", 2},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -83,9 +81,6 @@ func TestTryPinCopyRefusals(t *testing.T) {
 			var out bytes.Buffer
 			l := &Lander{Out: &out, PinCopy: tc.settings, pinGit: func(string) PinCopyGit { return f }}
 			c := &car{w: Work{BeadID: "gt-x"}, dir: dir, base: "base", merged: "merged"}
-			if tc.stored {
-				c.stored = &CandidateResult{}
-			}
 			commit, refusal := l.tryPinCopy(c, CandidateResult{State: tc.state, Tail: tc.tail})
 			if commit != "" || tc.silent != (refusal == "") || (!tc.silent && !strings.HasPrefix(refusal, tc.wantLog)) {
 				t.Fatalf("tryPinCopy = %q, %q; silent %v", commit, refusal, tc.silent)

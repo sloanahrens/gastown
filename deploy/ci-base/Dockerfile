@@ -1,6 +1,6 @@
 # The CI base image extension the landing gate needs (gt-zzo1g2): golangci-lint
 # at the version the gastown Makefile pins, and jq 1.7.1, which the image's
-# Debian jq 1.6 is too old for (scripts/deep-review_test.sh in CI).
+# Debian jq 1.6 is too old for (internal/ci/preflight requires it).
 #
 # Build: `make ci-base-image CI_BASE_IMAGE=<runner image>`. The base is the
 # runner image the operator builds from the host file
@@ -37,8 +37,8 @@ RUN test -n "${GOLANGCI_LINT_VERSION}" \
  && go clean -cache -modcache \
  && rm -rf /root/go /root/.cache
 
-# jq 1.7.1, the version scripts/deep-review_test.sh needs; Debian's 1.6 fails
-# it. Pinned by digest and checked after download, and the test fails a rebuild
+# jq 1.7.1, the version internal/ci/preflight requires; Debian's 1.6 fails it.
+# Pinned by digest and checked after download, and the test fails a rebuild
 # that drops it. arm64: the runner host is Apple silicon.
 ARG JQ_VERSION=1.7.1
 ARG JQ_SHA256=4dd2d8a0661df0b22f1bb9a1f9830f06b6f3b8f7d91211a1ef5d7c4f06a8b4a5

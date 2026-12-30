@@ -11,7 +11,7 @@ import (
 const deletesBySpecReason = "the description names no path the revert waiver can match: name a file (README.md) or a directory with its trailing slash and at least two components (internal/old/)"
 
 // deletesBySpecRefusal refuses a deletes-by-spec bead naming nothing
-// revertwaiver.Paths matches, so the miss shows at filing (gt-5ewgov).
+// revertwaiver.Paths matches, so the miss shows at filing.
 func deletesBySpecRefusal(description string) (Refusal, bool) {
 	if namesWaivablePath(description) {
 		return Refusal{}, false
@@ -47,7 +47,7 @@ func namesWaivablePath(description string) bool {
 func startsUpper(s string) bool { return s != "" && s[0] >= 'A' && s[0] <= 'Z' }
 
 // directedDeletionRefusal refuses a Constraints section whose delete lists name
-// paths the revert waiver would not cover (gt-b4lbxg). It reads no tree.
+// paths the revert waiver would not cover. It reads no tree.
 func directedDeletionRefusal(constraints string, labeled bool) (Refusal, bool) {
 	var problems []string
 	for _, raw := range strings.Split(constraints, "\n") {

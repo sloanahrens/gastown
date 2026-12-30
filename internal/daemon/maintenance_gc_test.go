@@ -1606,9 +1606,6 @@ func TestMaintenanceQuiet(t *testing.T) {
 		{"landing pass in flight", func(_ *testing.T, d *Daemon) {
 			d.landingStates.setBead("gastown", "gt-a", gcTestNow)
 		}, nil, false, "daemon has work in flight (landing pass gt-a)"},
-		{"scheduled slings cycle", func(_ *testing.T, d *Daemon) {
-			d.scheduledSlingsRunning.Store(true)
-		}, nil, false, "daemon has work in flight (a scheduled slings cycle)"},
 		{"install lock held", func(t *testing.T, d *Daemon) {
 			holdInstallLock(t, writeInstallLock(t, d))
 		}, nil, false, "daemon has work in flight (the install lock"},

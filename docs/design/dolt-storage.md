@@ -1,8 +1,8 @@
 # Dolt Storage Architecture
 
 > **Status**: Current reference for Gas Town agents
-> **Updated**: 2026-12-24
-> **Context**: Dolt is the sole storage backend for Beads and Gas Town
+> **Updated**: 2026-12-30
+> **Context**: Dolt is the storage backend for Beads and Gas Town, except rigs routed to the tracker, whose issues are in Postgres ([ADR 0006](../adr/0006-tracker-replaces-dolt-backed-beads.md))
 
 ---
 
@@ -12,8 +12,8 @@ Gas Town uses [Dolt](https://github.com/dolthub/dolt), an open-source
 SQL database with Git-like versioning (Apache 2.0). One Dolt SQL server
 per town serves all databases via MySQL protocol on port 3307. There is
 no embedded mode and no SQLite. JSONL is used only for disaster-recovery
-backups (the JSONL backup patrol exports scrubbed snapshots every 15 minutes to a
-git-backed archive), not as a primary storage format.
+backups (the JSONL backup patrol exports scrubbed snapshots every 15 minutes to one
+separate git-backed backup repository), not as a primary storage format.
 
 The `gt daemon` manages the server lifecycle (auto-start, health checks
 every 30s, crash restart with exponential backoff).
@@ -165,79 +165,6 @@ visible to all agents — no cross-agent visibility gaps.
 Multi-statement `bd` commands batch their writes inside a single
 transaction to maintain atomicity.
 
-## Schema
-
-Schema version 6. The full schema lives in `beads/.../storage/dolt/schema.go`.
-Key tables shown below; see source for indexes and full column lists.
-
-```sql
--- Core: every bead is a row in issues (tasks, messages, agents, gates, etc.)
-CREATE TABLE issues (
-    id VARCHAR(255) PRIMARY KEY,
-    title VARCHAR(500) NOT NULL,
-    description TEXT NOT NULL,
-    status VARCHAR(32) NOT NULL DEFAULT 'open',
-    priority INT NOT NULL DEFAULT 2,
-    issue_type VARCHAR(32) NOT NULL DEFAULT 'task',
-    assignee VARCHAR(255),
-    owner VARCHAR(255) DEFAULT '',
-    sender VARCHAR(255) DEFAULT '',          -- messaging
-    mol_type VARCHAR(32) DEFAULT '',         -- molecule type
-    work_type VARCHAR(32) DEFAULT 'mutex',   -- mutex vs open_competition
-    hook_bead VARCHAR(255) DEFAULT '',       -- agent hook
-    role_bead VARCHAR(255) DEFAULT '',       -- agent role
-    agent_state VARCHAR(32) DEFAULT '',      -- agent lifecycle
-    wisp_type VARCHAR(32) DEFAULT '',        -- TTL-based compaction class
-    metadata JSON DEFAULT (JSON_OBJECT()),   -- extensible metadata
-    created_at DATETIME, updated_at DATETIME, closed_at DATETIME
-    -- ... plus ~20 more columns (see schema.go)
-);
-
--- Relationships between beads
-CREATE TABLE dependencies (
-    issue_id VARCHAR(255) NOT NULL,
-    depends_on_id VARCHAR(255) NOT NULL,
-    type VARCHAR(32) NOT NULL DEFAULT 'blocks',   -- blocks, parent-child, thread
-    PRIMARY KEY (issue_id, depends_on_id)
-);
-
--- Labels (many-to-many)
-CREATE TABLE labels (
-    issue_id VARCHAR(255) NOT NULL,
-    label VARCHAR(255) NOT NULL,
-    PRIMARY KEY (issue_id, label)
-);
-
--- Audit trail
-CREATE TABLE comments (id BIGINT AUTO_INCREMENT PRIMARY KEY, issue_id, author, text, created_at);
-CREATE TABLE events   (id BIGINT AUTO_INCREMENT PRIMARY KEY, issue_id, event_type, actor, old_value, new_value, created_at);
-
--- Agent interaction log
-CREATE TABLE interactions (id, kind, actor, issue_id, model, prompt, response, created_at);
-
--- Infrastructure
-CREATE TABLE config          (key PRIMARY KEY, value);       -- runtime config knobs
-CREATE TABLE metadata        (key PRIMARY KEY, value);       -- schema version, etc.
-CREATE TABLE routes          (prefix PRIMARY KEY, path);     -- prefix→database routing
-CREATE TABLE issue_counter   (prefix PRIMARY KEY, last_id);  -- sequential ID generation
-CREATE TABLE child_counters  (parent_id PRIMARY KEY, last_child);
-CREATE TABLE federation_peers (name PRIMARY KEY, remote_url, sovereignty, last_sync);
-
--- Compaction
-CREATE TABLE issue_snapshots     (id, issue_id, compaction_level, original_content, ...);
-CREATE TABLE compaction_snapshots (id, issue_id, compaction_level, snapshot_json, ...);
-CREATE TABLE repo_mtimes         (repo_path PRIMARY KEY, mtime_ns, last_checked);
-```
-
-**Wisps** (ephemeral patrol data) reuse the same `issues` table with
-`wisp_type` set. They are Dolt-ignored (`dolt_ignore` table) so wisp
-mutations don't generate Dolt commits — only structural changes to the
-ignore config itself are committed.
-
-**Mail** is implemented as beads with `issue_type='message'` in the
-issues table — there is no separate mail table. The `sender` field and
-`dependencies` (type='thread') provide threading.
-
 ## Dolt-Specific Capabilities
 
 These are available to agents via SQL and used throughout Gas Town:
@@ -250,7 +177,6 @@ These are available to agents via SQL and used throughout Gas Town:
 | `DOLT_COMMIT` | Explicit commit with message (auto-commit is the default) |
 | `DOLT_MERGE` | Merge branches (integration branches, federation) |
 | `dolt_conflicts` table | Programmatic conflict resolution after merge |
-| `DOLT_BRANCH` | Create/delete branches (integration branches) |
 
 The `dolt_history_*` and `AS OF` rows above are Dolt server capabilities, not
 queries an agent runs: `bd sql` is the only route, one read-only statement per
@@ -272,108 +198,21 @@ can batch writes by disabling auto-commit temporarily.
 **Conflict resolution** default: `newest` (most recent `updated_at` wins).
 Arrays (labels): `union` merge. Counters: `max`.
 
-## Three Data Planes
+## Data Lifecycle
 
-Beads data falls into three planes with different characteristics:
+Dolt is git under the hood: every write is a commit, so storage grows with the
+commit graph, not only with live rows. Deleting a row does not remove the commit
+that wrote it. Four daemon jobs keep the store bounded:
 
-| Plane | What | Mutation | Durability | Transport | Status |
-|-------|------|----------|------------|-----------|--------|
-| **Operational** | Work in progress, status, assignments, heartbeats | High (seconds) | Days–weeks | Dolt SQL server (local) | **Live** |
-| **Ledger** | Completed work, permanent record | Low (completion boundaries) | Permanent | JSONL export → git push to GitHub | **Live** |
-| **Design** | Epics, RFCs, specs — ideas not yet claimed | Conversational | Until crystallized | DoltHub commons (shared) | **Planned** |
+| Job | Owner | What it does |
+|-----|-------|--------------|
+| Close and delete rows | `wisp_reaper` (`wisp_reaper.go`) | Deletes closed wisp rows. Agents and `gt done` close the beads. |
+| Run gc | `scheduled_maintenance` (`scheduled_maintenance.go`) | Runs `CALL dolt_gc('--full')`, described below. |
+| Rewrite history | Rolling squash (`internal/doltsquash`) | The only routine history rewrite. Runs for the databases in `patrols.scheduled_maintenance.squash.databases`. |
+| Monitor | Compactor patrol (`compactor_dog.go`) | Counts commits and store size and escalates. It never rewrites history. |
 
-The operational plane lives entirely in the local Dolt server. The ledger
-plane is currently served by the JSONL backup patrol, which exports scrubbed snapshots
-to a git-backed archive every 15 minutes — this is the durable record that
-survives disasters (proven in Clown Show #13).
-
-## Data Lifecycle: Think Git, Not SQL (CRITICAL)
-
-Dolt is git under the hood. **The commit graph IS the storage cost, not the
-rows.** Every `bd create`, `bd update`, `bd close` generates a Dolt commit.
-DELETE a row and the commit that wrote it still exists in history. `dolt gc`
-reclaims unreferenced chunks, but the commit graph itself grows forever.
-
-This is the key insight from Tim Sehn (Dolt founder, 2026-02-27):
-
-> "Your Beads databases are small but your commit history is big."
->
-> "If you delete a bead you want to rebase with the commit that wrote it
-> so it just isn't there any more in history."
-
-**Rebase** (`CALL DOLT_REBASE()`, available since v1.81.2) rewrites the
-commit graph — it's the real cleanup mechanism. DELETE + gc is necessary
-but insufficient. DELETE + rebase + gc is the full pipeline.
-
-**Critical update** (Tim Sehn, 2026-02-28): All compaction operations —
-`DOLT_RESET --soft`, `DOLT_REBASE()`, `dolt_gc()` — are **safe on a
-running server**. Routine compaction does not need downtime. Auto-GC has
-been ON by default since Dolt 1.75.0. Flatten is trivially cheap (pointer
-moves, not data writes). Can run daily or more frequently.
-
-Reference: https://www.dolthub.com/blog/2026-01-28-everybody-rebase/
-
-### The Six-Stage Lifecycle
-
-```
-CREATE → LIVE → CLOSE → DECAY → COMPACT → FLATTEN
-  │        │       │        │        │          │
-  Dolt   active   done   DELETE   REBASE     SQUASH
-  commit  work    bead    rows    commits    all history
-                         >7-30d  together   to 1 commit
-```
-
-| Stage | Owner | Frequency | Mechanism |
-|-------|-------|-----------|-----------|
-| CREATE | Any agent | Continuous | `bd create`, `bd mol wisp create` |
-| CLOSE | Agent or patrol | Per-task | `bd close`, `gt done` |
-| DECAY | Reaper patrol | Daily | `DELETE FROM wisps WHERE status='closed' AND age > 7d` |
-| COMPACT | Compactor patrol (monitor) | Daily | Counts commits, advises at the commit threshold and escalates at the size line — does not rewrite history |
-| GC | `scheduled_maintenance` patrol, the one GC actor | Weekly, or on old-gen growth >20% | `CALL dolt_gc('--full')` under the pause marker; history kept |
-| FLATTEN | Operator, offline | Only when a database passes 2 GB | [dolt-history-offline.md](../dolt-history-offline.md) — `DOLT_RESET --soft` + `DOLT_COMMIT` |
-
-All six stages are implemented in code. DECAY runs in the Reaper patrol
-(wisp_reaper.go). COMPACT runs in the Compactor patrol (compactor_dog.go), which
-monitors and reports: the size line escalates, the commit count advises. GC runs in scheduled_maintenance (maintenance_gc.go).
-FLATTEN has no command: it is an offline operator procedure with one trigger,
-a database past 2 GB (gt-8z769.3).
-All lifecycle tickers are populated by `EnsureLifecycleDefaults()`
-(lifecycle_defaults.go), which auto-writes missing patrol blocks to the `daemon` section of settings/config.json
-on `gt init` or `gt up` and never overwrites existing ones. There is no Dolt
-remote push patrol any more (see "No Dolt Remote Sync" below).
-
-### Two Data Streams
-
-```
-EPHEMERAL (wisps, patrol data)          PERMANENT (issues, molecules, agents)
-  CREATE                                  CREATE
-  → work                                  → work
-  → CLOSE (>24h)                          → CLOSE
-  → DELETE rows (Reaper)                  → JSONL export (scrubbed)
-  → REBASE history (Operator, on          → git push to GitHub
-    Compactor patrol escalation)             → COMPACT/FLATTEN on escalation
-  → gc unreferenced chunks                  (no downtime)
-```
-
-**Ephemeral data** (wisps, wisp_events, wisp_labels, wisp_deps) is
-high-volume patrol exhaust. Valuable in real-time, worthless after 24h.
-The Reaper patrol DELETES the rows. History compaction flattens the commits
-that wrote them out of history. Without both, storage grows without bound.
-
-**Permanent data** (issues, molecules, agents, dependencies, labels) is
-the ledger. Even permanent data benefits from history compaction — a bead
-that was created, updated 5 times, and closed generates 7 commits that
-can be rebased into 1. The data survives; the intermediate history doesn't.
-
-### History Compaction Operations
-
-**Who compacts.** Nobody, routinely. `gt maint` is disk maintenance only and
-never compacts Dolt history. The 2026-09-29 measurement (gt-8z769) showed the
-databases' size is commit history, not garbage, so a routine rewrite bought
-little and risked the history `bd history` reads (gt-8z769.3). Flatten is an
-offline operator procedure with a single trigger, a database past 2 GB:
-[dolt-history-offline.md](../dolt-history-offline.md). The Compactor patrol
-counts commits and measures store size, escalating on either.
+Flatten history by hand only when a database passes 2 GB, following
+[dolt-history-offline.md](../dolt-history-offline.md).
 
 **The one GC actor.** `scheduled_maintenance` (scheduled_maintenance.go,
 maintenance_gc.go) is the only path in gt that runs a manual gc. Dolt's own
@@ -389,12 +228,10 @@ on one when either holds:
 The old-gen trigger reads the server's data dir, so it applies where that dir
 is on the daemon's host. In the pod it is not: the weekly rule alone decides,
 the database list comes from the server over SQL, and the run records its time
-without a size (gt-lc16x3).
+without a size.
 
 Old-gen is the trigger because it is where history accumulates; a total-size
-trigger fires on growth gc cannot remove. The gt-kfzqa audit saw gt-DB read
-latency break stuck-agent-dog at 863 MiB under the old 2x size trigger; 20%
-of old-gen keeps a gc well inside that.
+trigger fires on growth gc cannot remove.
 
 The databases are every directory with a `.dolt` subdirectory under the
 Dolt data dir (discovered each run), not the `wisp_reaper` database list,
@@ -408,11 +245,11 @@ Per database, `daemon/maintenance_state.json` (atomic write) records
 recorded, so the next cycle gc's that database again. A gc on a host that
 cannot read the data dir (the pod) records its time alone and drops that
 database's `reclaimed_bytes`: a figure from an older measured gc describes no
-gc of this run, while the size baselines stay as they were (gt-chn91d).
+gc of this run, while the size baselines stay as they were.
 
 The same file's `squash` map holds, per database, the rolling squash's last
 run: `last_run` and `outcome`, one of `completed`, `failed` or `conflict`.
-`last_run` is the 24-hour gate a run must pass (gt-5v1fye), so it survives a
+`last_run` is the 24-hour gate a run must pass, so it survives a
 daemon restart. Each run also appends one JSON line to
 `daemon/squash_ledger.jsonl`: `db`, `started`, `finished`, `outcome`,
 `commits_before` and `commits_after`, the step durations `rebase_ms`,
@@ -428,7 +265,7 @@ A run record refuses to overwrite a state file it cannot parse: the file is
 left as it is and its bytes are kept once as `<file>.corrupt`, a later refusal
 leaving that first copy standing.
 
-Before any gc, the same cycle takes the night's backup (gt-8z769.5): per
+Before any gc, the same cycle takes the night's backup: per
 database, under its own pause marker, `CALL dolt_backup('sync-url',
 'file://~/gt-backups/dolt/<date>.partial/<db>')` through the running server,
 then a `backup.json` manifest and a rename to `<date>`; rotation keeps fourteen
@@ -438,14 +275,14 @@ backup comes first because the gc is the step that has correlated with a Dolt
 panic: a failed backup escalates and skips that night's gc. A night already on
 disk is not taken again when a deferred gc retries. If the daemon was down,
 the reconciler starts the cycle that takes the backup and runs the gc once a
-duty is due (gt-usb54k). It judges each duty's last good result
+duty is due. It judges each duty's last good result
 against a freshness limit, so a missed night or a database whose last gc is past
 the limit is collected by that cycle. Restore: `docs/dolt-restore.md`.
 
 Due databases run largest first, ties by name, one at a time, each bounded by 10
 minutes: a run that stops early must not cut off the database that needs the
 most time. Before each database the patrol re-checks the guard: no hard daemon
-work in flight — a landing pass, a scheduled slings cycle, the install
+work in flight — a landing pass, the install
 lock — no container-gate slot or in-flight marker held by anyone, and no
 pause marker held by another actor. If a hold is in flight it logs which
 one and stops; the next 5-minute tick retries, and databases
@@ -453,15 +290,10 @@ already gc'd drop out. A gc error stops the run, logs, and escalates once;
 the patrol does not retry until the next cycle. It never flattens, never
 pushes and never restarts Dolt.
 
-The town does not have to be idle (gt-mdejo). Soft work — plugin runs, dog
-cycles, the daemon's own ticks and scans — reruns from the next tick, and a
-working polecat is a reader of a gc that takes seconds: 51 `bd list` reads and
-21 `bd comments add` writes went through a `--full` gc with the slowest call
-about a second and none failed. Requiring an idle town instead left this
-database 17 days without a gc, with the stale-gc alarm (gt-2l9zd) firing on
-it. Each run logs what it ran beside — how many polecats held a fresh
-`working` heartbeat and which soft daemon work was in flight — and nothing in
-that line gates the run.
+The town does not have to be idle. Soft work (plugin runs, dog cycles, the
+daemon's own ticks and scans) reruns from the next tick. Each run logs how many
+polecats held a fresh `working` heartbeat and which soft daemon work was in
+flight; nothing in that line gates the run.
 
 Around each database's gc the patrol also:
 
@@ -509,121 +341,23 @@ them decodes strictly, and the daemon logs them as ignored.
 
 `patrols.compactor_dog.threshold` is a report line only; the compactor patrol
 never compacts, it escalates on store size, and a commit count over the
-threshold is shown on the status line as an advisory (gt-3mu6q). This town sets
-the commit threshold to 20000 rather than the 2000 default.
-
-All compaction operations are safe on a running server — no downtime
-needed. Can also be wired as a Dolt scheduled event (MySQL-style cron):
-https://www.dolthub.com/blog/2023-10-02-scheduled-events/
-
-```sql
--- Simple daily flatten (squash everything older than working set)
-SET @init = (SELECT commit_hash FROM dolt_log ORDER BY date ASC LIMIT 1);
-CALL DOLT_RESET('--soft', @init);
-CALL DOLT_COMMIT('-Am', 'daily compaction');
-```
-
-**Flatten** (safe on a running server — no downtime needed):
-
-Flatten is trivially cheap. `dolt_reset --soft` doesn't write any data —
-it moves the parent pointer of the working set to the referenced commit.
-The subsequent commit writes a new commit and two small pointer writes.
-Can be run daily or even more frequently (Tim Sehn, 2026-02-28).
-
-```sql
--- Flatten via SQL on a running server (preferred)
--- Find the initial commit
-SET @init = (SELECT commit_hash FROM dolt_log ORDER BY date ASC LIMIT 1);
-CALL DOLT_RESET('--soft', @init);
-CALL DOLT_COMMIT('-Am', 'flatten: squash history');
--- GC runs automatically when journal exceeds 50MB
-```
-
-Concurrent writes during a flatten are safe — the merge base becomes
-the initial commit, but the diff is just what the transaction wrote,
-so the merge succeeds.
-
-**Surgical compaction** via interactive rebase (squash old, keep recent):
-
-Unlike flatten (which squashes everything), interactive rebase lets you
-keep recent individual commits while squashing old history. Runs on a
-live server. Based on Jason Fulghum's rebase implementation. It is an
-operator procedure with no CLI (see [dolt-history-offline.md](../dolt-history-offline.md));
-the plugin's `--compact` flag and the daemon patrol do not implement it.
-
-**Concurrent write hazard**: DOLT_REBASE is NOT safe with concurrent writes
-(Tim Sehn, 2026-02-28). If agents commit to the database during rebase, Dolt
-detects the graph change and errors; park the writers first. Flatten mode (DOLT_RESET --soft) is unaffected — concurrent writes
-are safe there because the merge base shifts but the diff is just the txn.
-
-```sql
--- 1. Create a branch at the initial commit (the rebase "upstream")
-SET @init = (SELECT commit_hash FROM dolt_log ORDER BY date ASC LIMIT 1);
-CALL DOLT_BRANCH('compact-base', @init);
-
--- 2. Create a work branch from main (never rebase main directly)
-CALL DOLT_BRANCH('compact-work', 'main');
-CALL DOLT_CHECKOUT('compact-work');
-
--- 3. Start interactive rebase — populates dolt_rebase system table
---    All commits between compact-base and compact-work go into the plan
-CALL DOLT_REBASE('--interactive', 'compact-base');
-
--- 4. Modify the plan: squash old commits, keep recent ones
---    First commit must stay 'pick' (squash needs a parent to fold into).
---    Keep last N commits as 'pick', squash everything else.
-SET @keep_recent = 50;  -- keep last 50 commits individual
-UPDATE dolt_rebase SET action = 'squash'
-WHERE rebase_order > (SELECT MIN(rebase_order) FROM dolt_rebase)
-  AND rebase_order <= (SELECT MAX(rebase_order) FROM dolt_rebase) - @keep_recent;
-
--- 5. Execute the rebase plan
-CALL DOLT_REBASE('--continue');
-
--- 6. Swap branches: make compact-work the new main
-CALL DOLT_CHECKOUT('compact-work');
-CALL DOLT_BRANCH('-D', 'main');
-CALL DOLT_BRANCH('-m', 'compact-work', 'main');
-CALL DOLT_BRANCH('-D', 'compact-base');
-CALL DOLT_CHECKOUT('main');
--- GC runs automatically when journal exceeds 50MB
-```
-
-**Rebase actions** (from `dolt_rebase` table):
-- `pick` — keep commit as-is
-- `squash` — fold into previous commit, concatenate messages
-- `fixup` — fold into previous commit, discard message
-- `drop` — remove commit entirely
-- `reword` — keep commit, change message
-
-**Caveat**: Conflicts during rebase cause automatic abort (no manual
-resolution yet). The simple flatten is more reliable for daily use;
-surgical rebase is for cases where you need to preserve some history.
-
-Reference: https://www.dolthub.com/blog/2024-01-03-announcing-dolt-rebase/
+threshold is shown on the status line as an advisory. The default is
+`DefaultCompactorCommitThreshold` in `internal/daemon/compactor_dog.go`.
 
 ### Dolt GC
 
-`dolt gc` compacts old chunk data AFTER rebase removes commits from the
-graph. Run gc after rebase, not instead of it. Order matters: rebase
-first, gc second.
+**Automatic GC is ON by default** in Dolt. It triggers when the journal file
+(`.dolt/noms/vvvv...`) reaches 50MB. No manual gc or server stop is required
+for it; the server handles it. Routine gc on the town is the one
+`scheduled_maintenance` run above, which uses `--full`.
 
-**Automatic GC is ON by default** since Dolt 1.75.0 (October 2025). It
-triggers when the journal file (`.dolt/noms/vvvv...`) reaches 50MB. No
-manual gc or server stop is required — the server handles it.
-
-Gas Town managed Dolt configs should keep `auto_gc_behavior` enabled with
+Gas Town managed Dolt configs keep `auto_gc_behavior` enabled with
 `archive_level: 0` (the legacy chunk format), the value named by
-`doltAutoGCArchiveLevel` in `internal/doltserver` (gt-hs4j3 measured the gc
-peak at each level). Earlier configs used `archive_level: 1` so the sql-server
-does not retain every old chunk index and grow RSS indefinitely. Steady-state
-anon memory (not RSS) at level 0 has since been measured: 210 minutes of writes
-with auto gc on stayed under the 8 GiB cap and fell at each gc (the numbers are
-in Measured memory below, gt-2ksdgl). The live container cap stays 8 GiB
-(operator policy 2026-11-06), auto gc stays on at `archive_level: 0`, and the
-lever for memory is the size of the gt database and the write churn, not the
-Dolt settings or the cap. The config is regenerated only when the managed Dolt server starts; a
-deployed change takes effect on the next Dolt restart.
+`doltAutoGCArchiveLevel` in `internal/doltserver`. The live container memory
+cap is 8 GiB. The lever for memory is the size of the gt database and its
+write churn, not the Dolt settings or the cap. The config is regenerated only
+when the managed Dolt server starts; a deployed change takes effect on the next
+Dolt restart.
 Set `operational.dolt.auto_gc` to `off` in `settings/config.json` before that
 restart to emit `enable: false` and `archive_level: 0` as an operational
 rollback switch.
@@ -634,76 +368,18 @@ the storage/RSS baseline. That one-time reclaim is an operator action, not a
 hidden daemon task; after it completes, auto-GC handles ongoing chunk
 reclamation.
 
-**Measured memory (gt-2ksdgl, 2026-11-12)**
-
-Dolt 2.7.2 in a scratch container capped at 8 GiB, restored from the 2026-11-12
-nightly backup (12 databases, gt 1.0 GiB, 10.5k commits), never the live server.
-`CALL dolt_gc('--full')` peaked at 543-747 MiB anon at either level, exit 0, no
-OOM: level 0 took 6-8 s and left gt at about 880 MiB; level 1 took 14-16 s and
-left gt at about 660 MiB (about twice the gc time for about 25% less disk).
-`GOMEMLIMIT` (unset, 6 GiB, 4 GiB) and `--incremental-file-size` (off,
-1000000000) moved the peak by no more than noise; Dolt 2.3.2 on the same copy
-peaked at 902 MiB, so the Dolt version is not the cause.
-Steady state, 210 minutes and 25.5k commits (about 72 per minute), auto gc on at
-level 0: anon memory min 197, median 702, max 1,103 MiB, climbing about 11 MiB
-per minute and falling to about 450-500 MiB at each gc (a forced full gc under
-load peaked at 1,026 MiB); gt grew 60-70 MiB per hour after gc. No OOM, no
-restart. The gt-o4sk8.29 OOM-kill at level 1 (1.65 GiB, 30k commits) means gc
-peak follows database size and history. Not explained: the live server sits at
-about 2.2 GiB while the scratch copy peaks at 1.1 GiB.
-
-```sql
--- Manual gc (safe on a running server, no need to stop)
-CALL dolt_gc();
-```
-
-GC is memory-hungry but our databases are small, so no concern (Tim Sehn,
-2026-02-28).
-
-### Dolt Scheduled Events (Spike Results, 2026-02-28)
-
-Dolt supports MySQL-style `CREATE EVENT` for server-maintained cron jobs.
-Reference: https://www.dolthub.com/blog/2023-10-02-scheduled-events/
-
-**Tested on Dolt 1.82.6:**
-- `CREATE EVENT ... EVERY 1 DAY DO CALL dolt_gc()` — works
-- Events persist in `dolt_schemas` table — survive server restart
-- Events only fire on the `main` branch
-- Stored procedures work (`CREATE PROCEDURE` with DECLARE, BEGIN...END)
-- Events can call stored procedures
-- Minimum interval: 30 seconds (Dolt enforces this floor)
-
-**Can scheduled events replace the Compactor patrol?**
-
-**No.** The Compactor patrol's job is monitoring and escalation, and escalation is
-the part SQL events cannot provide:
-- Threshold checking (only escalate when commit count exceeds N)
-- Per-database iteration (one patrol covers all DBs)
-- Escalation on breach (files a bead the Mayor sees)
-- Daemon-level logging and observability
-
-A stored procedure could count commits, but it has nowhere to escalate to and
-no place in the daemon lifecycle.
-
-**What scheduled events CAN do:**
-- Supplement compaction with explicit `dolt_gc()` scheduling
-- But auto-gc is already ON by default since Dolt 1.75.0, making this redundant
-
-**Recommendation:** Keep the Compactor patrol for monitoring. Auto-gc handles chunk
-reclamation. Scheduled events add no value beyond what we already have.
-
 ### Pollution Prevention
 
 Pollution enters Dolt via four vectors:
 
-1. **Commit graph growth**: Every mutation = a commit. Rebase compacts.
+1. **Commit graph growth**: Every mutation = a commit. The rolling squash and gc bound it.
 2. **Mail pollution**: Agents overuse `gt mail send` for routine comms. Reach
    the overseer with `gt escalate`, `gt ask` or a bead comment; sessions do not
    send `gt mail` or `gt nudge` to each other.
 3. **Test artifacts**: Test code creating issues on production server.
    Firewall in store.go refuses test-prefixed CREATE DATABASE on port 3307.
 4. **Zombie processes**: Test dolt-server processes that outlive tests.
-   Doctor patrol kills these. 45 zombies (7GB RAM) found and killed 2026-02-27.
+   The doctor patrol kills these.
 
 Prevention is layered:
 - **Firewall** (store.go): refuses test-prefixed CREATE DATABASE on port 3307
@@ -723,17 +399,6 @@ logic preserves explicitly configured entries.
 Every `gt mail send` creates a bead and a Dolt commit. Reach the overseer with
 `gt escalate`, `gt ask` or a bead comment; sessions do not send `gt mail` or `gt nudge` to each other.
 
-## Standalone Beads Note
-
-The `bd` CLI retains an embedded Dolt option for standalone use (outside
-Gas Town). Server-only mode applies to Gas Town exclusively — standalone
-users may not have a Dolt server running.
-
-The Dolt team is working on improving embedded mode for single-process
-use cases like standalone Beads. This would give solo `bd` users a
-zero-config experience (no server to manage) while retaining Dolt's
-versioning capabilities.
-
 ## No Dolt Remote Sync
 
 Gas Town does not push, pull or fetch Dolt remotes (ADR 0002,
@@ -745,105 +410,15 @@ Nothing syncs `refs/dolt/data` any more.
 
 The backup is local: scheduled_maintenance takes a nightly backup of every
 database in `~/gt/.dolt-data` into `~/gt-backups/dolt/<date>/` before its gc,
-keeping fourteen nights (gt-8z769.5; restore procedure in `docs/dolt-restore.md`),
-and the JSONL export committed to each repo is the human-readable current
-state. The 15-minute `dolt_backup` patrol (`dolt backup sync` into
-`<town>/.dolt-backup` plus an iCloud rsync) is retired.
+keeping fourteen nights (restore procedure in `docs/dolt-restore.md`),
+and the JSONL export, committed to one separate backup repository, is the
+human-readable current state.
 
-Why: a git-protocol remote kept a full second copy of history on disk
-(`.dolt/git-remote-cache`, 456 MB of the gt database's 775 MB on 2026-09-29),
-pushed on a timer, and turned every history rewrite into a force-push. The
-2026-09-19 divergence of gt from its remote was that mechanism. The operator
-has restored from a filesystem copy, never from the remote.
+Why: a git-protocol remote kept a second full copy of history on disk, pushed
+on a timer, and turned every history rewrite into a force-push.
 
-`gt doctor`'s `dolt-remote-leftovers` check warns while any of the old state is
-still on disk. It reads files only (`.dolt/repo_state.json`,
-`.dolt/git-remote-cache`, each routed `.beads/config.yaml`) and never connects
-to Dolt.
-
-### Removing Dolt remotes
-
-An operator procedure, run once per town, with the operator's approval. It
-writes to the live server, so the check above never runs it for you. The
-Dolt server stays up throughout.
-
-1. List what is left:
-
-   ```bash
-   gt doctor --check dolt-remote-leftovers
-   ```
-
-2. Remove every registered remote. The loop finds them itself, so it needs
-   no database list. `DOLT_REMOTE('remove', ...)` changes repository state,
-   not a table, so it makes no Dolt commit. The server listens on the
-   town's Dolt port (`gt config get dolt.port`; 3307 by default).
-
-   root has a password (see [Accounts](../guides/dolt-container.md#accounts)): the operator exports DOLT_CLI_PASSWORD in their own shell first, and no step prints it.
-
-   ```bash
-   : "${DOLT_CLI_PASSWORD:?set the root password first}"
-   dq() { dolt --host 127.0.0.1 --port "${GT_DOLT_PORT:-3307}" --user root --no-tls "$@"; }
-   safe() { [[ "$1" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo "SKIP unsafe name: $1" >&2; return 1; }; }
-   # -r csv prints a header row first; tail drops it.
-   dq sql -r csv -q "SHOW DATABASES" | tail -n +2 | grep -v -E '^(information_schema|mysql)$' |
-     while read -r DB; do
-       safe "$DB" || continue
-       dq --use-db "$DB" sql -r csv -q "SELECT name FROM dolt_remotes" </dev/null | tail -n +2 |
-         while read -r NAME; do
-           safe "$NAME" || continue
-           echo "$DB: removing remote $NAME"
-           dq --use-db "$DB" sql -q "CALL DOLT_REMOTE('remove', '$NAME')" </dev/null
-         done
-     done
-   ```
-
-   A name the loop skips as unsafe is handled by hand after a look at
-   `SELECT name, url FROM dolt_remotes`.
-
-3. Remove each database's `git-remote-cache`. The cache is only read or
-   written by a push or fetch, and there is no remote left to push to. Move
-   it out of the data directory first rather than deleting it in place, so a
-   mistake is a `mv` back:
-
-   ```bash
-   TRASH=~/gt/.dolt-remote-cache-trash-$(date +%Y%m%d)
-   mkdir -p "$TRASH"
-   for CACHE in ~/gt/.dolt-data/*/.dolt/git-remote-cache; do
-     [ -d "$CACHE" ] || continue
-     DB=$(basename "$(dirname "$(dirname "$CACHE")")")
-     [ -e "$TRASH/$DB" ] && { echo "$DB: $TRASH/$DB already exists, skipped"; continue; }
-     du -sh "$CACHE"
-     mv "$CACHE" "$TRASH/$DB"
-     test ! -e "$CACHE" && echo "$DB: cache gone"
-     du -sh "$(dirname "$CACHE")"
-   done
-   gt dolt status          # server healthy, latency normal
-   bd list --limit 1       # from ~/gt/gastown: gt reads work
-   ```
-
-   Delete `$TRASH` after a clean day.
-
-4. Delete `sync.remote` from every `.beads/config.yaml` the check names.
-   The file is tracked in the rig's repository, so the change lands as a
-   commit on that repo; the mayor clone picks it up on its next
-   fast-forward. `bd` reads `sync.remote` when it decides where to push, so
-   leaving it invites a later `bd` to add the remote back.
-
-   ```bash
-   grep -n '^sync.remote' ~/gt/*/mayor/rig/.beads/config.yaml ~/gt/.beads/config.yaml   # expect nothing
-   ```
-
-5. Confirm: `gt doctor --check dolt-remote-leftovers` reports OK, and for
-   every database `SELECT COUNT(*) FROM dolt_remotes` is 0:
-
-   ```bash
-   : "${DOLT_CLI_PASSWORD:?set the root password first}"
-   dq() { dolt --host 127.0.0.1 --port "${GT_DOLT_PORT:-3307}" --user root --no-tls "$@"; }
-   dq sql -r csv -q "SHOW DATABASES" | tail -n +2 | grep -v -E '^(information_schema|mysql)$' |
-     while read -r DB; do
-       printf '%s ' "$DB"; dq --use-db "$DB" sql -r csv -q "SELECT COUNT(*) FROM dolt_remotes" </dev/null | tail -1
-     done   # expect every count to be 0
-   ```
+`gt doctor --check dolt-remote-leftovers` reads files only and reports any old
+remote state still on disk; it reports none on a town with the remotes removed.
 
 ## File Layout
 

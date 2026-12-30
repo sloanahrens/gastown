@@ -529,15 +529,6 @@ func (o *OverseerThresholds) ReviewBacklogRiseV() int {
 	return DefaultReviewBacklogRise
 }
 
-// SilentPushName returns the notify command the silent rule pushes through, or
-// "" when none is configured.
-func (o *OverseerThresholds) SilentPushName() string {
-	if o == nil {
-		return ""
-	}
-	return strings.TrimSpace(o.SilentPush)
-}
-
 // --- Mail accessors ---
 
 // GetMailConfig returns the mail thresholds, never nil.
