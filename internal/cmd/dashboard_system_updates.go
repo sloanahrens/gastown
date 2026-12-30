@@ -65,7 +65,7 @@ func systemUpdates(townRoot string, sweeps *tierSweepReader, pipeline func() *da
 		pipelineRead = pipeline()
 	}
 	// The commit under a gastown sweep in flight is kept beside the rows, so the
-	// panel shows it before its sweep finishes (gt-hueeyb).
+	// panel shows it before its sweep finishes.
 	var swept string
 	if ts.Running != nil && ts.Running.Rig == "gastown" {
 		swept = ts.Running.SHA
@@ -75,7 +75,7 @@ func systemUpdates(townRoot string, sweeps *tierSweepReader, pipeline func() *da
 	// so the record is read here to tell the page which one a missing roll is.
 	su.RollUnknown = updateRecordUnreadable(update.Dir(townRoot))
 	// A pipeline read that failed with no good runs behind it is a reading that
-	// failed: the run stages are unknown, not absent (gt-nhdxkq).
+	// failed: the run stages are unknown, not absent.
 	su.RunsUnknown = pipelineRead != nil && pipelineRead.Error != "" && len(pipelineRead.Runs) == 0
 	return su
 }
@@ -83,14 +83,14 @@ func systemUpdates(townRoot string, sweeps *tierSweepReader, pipeline func() *da
 // systemUpdatesPipelineEvery is the window the section's pipeline read reuses
 // its last answer for: one minute, the Deploys block's own default
 // (DeploysEvery, internal/dashboard/types.go). The section is built far more
-// often than that, and each read costs two Forgejo list calls (gt-066cn5).
+// often than that, and each read costs two Forgejo list calls.
 const systemUpdatesPipelineEvery = time.Minute
 
 // newSystemUpdatesPipeline throttles read to one call per every. A call inside
 // the window answers the previous result, a nil one included, so consecutive
 // builds of the section do not each pay the read's two Forgejo list calls; the
 // first call after the window reads again. Concurrent calls share the window
-// rather than racing into a second read (gt-066cn5). The mutex is held across
+// rather than racing into a second read. The mutex is held across
 // the read on purpose: that is the single flight, and the read is bounded by the
 // Forgejo client's own timeout.
 func newSystemUpdatesPipeline(read func() *dashboard.GastownPipeline, now func() time.Time, every time.Duration) func() *dashboard.GastownPipeline {
@@ -117,8 +117,7 @@ func newSystemUpdatesPipeline(read func() *dashboard.GastownPipeline, now func()
 // rollStep is the step a partial roll did not pass: the first step the run
 // recorded failed or deferred, in plan order, so a run that swapped and
 // restarted but could not verify reads "verify". A roll that ended any other
-// way names none, because its outcome word already says where it stopped
-// (gt-c8yqh9).
+// way names none, because its outcome word already says where it stopped.
 func rollStep(run update.HistoryLine) string {
 	if run.Outcome != update.OutcomePartial {
 		return ""

@@ -34,10 +34,10 @@ type daemonSupervisor struct {
 	// restart replaces a daemon that is running. A nil restart means the kind's
 	// start restarts in place (systemctl restart); the container kind sets it,
 	// because `up -d` does not recreate an unchanged service and so a restart
-	// on the same image would do nothing (gt-qpeei.39).
+	// on the same image would do nothing.
 	restart func() ([]string, error)
 	// stop leaves the job stopped, so the daemon stays down: signaling the
-	// process alone leaves a job that restarts it to respawn it (gt-sq9e).
+	// process alone leaves a job that restarts it to respawn it.
 	stop func() ([]string, error)
 	// bootstrap loads the job when the service manager does not know it — the
 	// state a stop leaves behind, where a restart in place cannot reach a job
@@ -530,7 +530,7 @@ func (c *daemonControl) containerStopArgv(townRoot string, cfg *config.DaemonPat
 // runs under, and is where that supervisor refuses a town whose settings it
 // cannot act on. The project is the field the argv carry, so the refusal keys
 // on it: a town that left it unset would run under the live project's default
-// and could stop or replace the live container (gt-ix1kz). Both fields must
+// and could stop or replace the live container. Both fields must
 // then be set, in the shapes ValidateContainerNames accepts.
 func containerComposeProject(cfg *config.DaemonPatrolConfig) (string, error) {
 	if cfg == nil || cfg.ComposeProjectSetting == "" {
@@ -551,7 +551,7 @@ var errContainerSettingsUnset = errors.New("daemon.supervisor is container, but 
 // state seam. A control built without one answers unknown and runs nothing:
 // the host's own read from there is a live read the caller cannot see, and
 // realDaemonControl is the one control gt builds, so it always carries the
-// seam (gt-83faz).
+// seam.
 func (c *daemonControl) supervisorState(kind string) templates.SupervisorState {
 	if c.stateFor == nil {
 		return templates.SupervisorState{Kind: kind, LastExit: -1, Err: errNoSupervisorStateSeam}
@@ -582,7 +582,7 @@ func (c *daemonControl) fileSupervisor(kind string) *daemonSupervisor {
 			// A systemd daemon names itself by the unit's invocation id, so
 			// the guard must be told the id the unit runs now: read before
 			// any restart, it makes the daemon that comes back this unit's
-			// own rather than a second daemon's start beside it (gt-h7iy7).
+			// own rather than a second daemon's start beside it.
 			// An id that cannot be read leaves the owner id empty, which
 			// equals no recorded owner: the guard then judges the recorded
 			// owner on its heartbeat and probe, as it did before.
@@ -653,7 +653,7 @@ func (c *daemonControl) startDaemon(townRoot string) (via string, pid int, err e
 
 // startDaemonWith is startDaemon with the operator's --takeover. Whatever the
 // supervisor, the startup guard is asked first, before any command runs: a
-// refusal reaches the operator with nothing launched (gt-qpeei.28). A
+// refusal reaches the operator with nothing launched. A
 // supervisor error refuses the start and never falls through to a direct
 // spawn.
 func (c *daemonControl) startDaemonWith(townRoot string, takeover bool) (via string, pid int, err error) {
@@ -686,7 +686,7 @@ func (c *daemonControl) startDaemonWith(townRoot string, takeover bool) (via str
 			// A restart reaches only a job the service manager knows.
 			// One that gt daemon stop stopped is bootstrapped instead, so that
 			// a stop-then-start pair leaves a supervised daemon rather than the
-			// hand spawn that recreates the crash loop (gt-3jrm).
+			// hand spawn that recreates the crash loop.
 			if sup.jobIsMissing() {
 				runErr = sup.runArgv(sup.bootstrap)
 			}
@@ -825,7 +825,7 @@ func (c *daemonControl) inPodSignal() bool {
 // a stop and a start the daemon is not supervised at all, so anything that
 // fails in that window — a rebuild-gt run killed by the very restart it asked
 // for, a crash, a reboot — leaves the town with no daemon and no loaded job to
-// bring one back (gt-sq9e). `systemctl --user restart` replaces the process in
+// bring one back. `systemctl --user restart` replaces the process in
 // place: no unsupervised gap, and no dependence on a second command succeeding
 // afterwards.
 //
@@ -875,14 +875,14 @@ func (c *daemonControl) restartDaemon(townRoot string) (via string, pid int, err
 		return c.startDaemon(townRoot)
 	}
 	// A restart under a supervisor starts a daemon too, so it asks the same
-	// guard before the job is touched (gt-qpeei.28).
+	// guard before the job is touched.
 	if err := c.guardStart(townRoot, sup, false); err != nil {
 		return "", 0, err
 	}
 	// A container's lock pid is from the container's own pid namespace (a
 	// recreated daemon is pid 1 again), so whether the restart worked is read
 	// from state.json instead: the start time recorded before the restart is
-	// the one the new daemon has to be later than (gt-qpeei.40).
+	// the one the new daemon has to be later than.
 	var proof *containerRestartProof
 	if sup.name == config.SupervisorContainer {
 		var err error
@@ -902,7 +902,7 @@ func (c *daemonControl) restartDaemon(townRoot string) (via string, pid int, err
 		// up is then running outside its supervisor (the job was stopped and
 		// never loaded again, gt-4k3fj.11), and the job cannot be loaded
 		// beside it: the loaded job would respawn against the lock the
-		// hand-run daemon holds (gt-3jrm). So it goes, and the job comes up
+		// hand-run daemon holds. So it goes, and the job comes up
 		// in its place.
 		if sup.jobIsMissing() {
 			runErr = c.replaceUnsupervisedDaemon(townRoot, sup)

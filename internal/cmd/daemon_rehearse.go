@@ -25,7 +25,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// The container-config rehearsal (gt-unkq3). The 2026-11-01 L3 attempt found its
+// The container-config rehearsal. The 2026-11-01 L3 attempt found its
 // first container-only failure (no time zone database) inside the window. The
 // rehearsal finds every such failure beforehand: it stages a scratch copy of the
 // live town's settings (daemon.env values blanked), checks the image against that

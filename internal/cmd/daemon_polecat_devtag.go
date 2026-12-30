@@ -17,7 +17,7 @@ import (
 // polecatDevTagCommand is the gt invocation the pod pair check runs in the
 // daemon container to read the dev tag. Only the daemon pod reaches the
 // sandbox registry, so the check asks the daemon rather than reading it from
-// the Job pod (gt-5yh32c).
+// the Job pod.
 var polecatDevTagCommand = []string{"gt", "daemon", "polecat-devtag"}
 
 // polecatDevTagRead is what the command prints on its one line: whether the

@@ -94,7 +94,7 @@ func (r *modelsReader) read() *dashboard.Models {
 // failing the whole panel: the other seats' numbers are still true. Those
 // sources are returned by name, because a count that lost a file and a count
 // that found nothing in one are the same empty table, and only the panel's
-// naming of the failures tells the operator which the window is (gt-h3cwd).
+// naming of the failures tells the operator which the window is.
 func (r *modelsReader) agentActivity() ([]dashboard.AgentActivity, []string) {
 	now := time.Now()
 	if r.now != nil {
@@ -141,7 +141,7 @@ func (r *modelsReader) agentActivity() ([]dashboard.AgentActivity, []string) {
 			agent := strings.TrimSpace(a.rec.Agent)
 			// A request_changes verdict refused the landing with or without
 			// the Rejected flag, which only an approving verdict's findings
-			// set (gt-vu18r). Any other verdict is no approval either, as the
+			// set. Any other verdict is no approval either, as the
 			// rework panel reads it (dashboard.ReworkRefused).
 			if agent != "" && dashboard.ReworkRefused(a.rec.Verdict, a.rec.Rejected, a.rec.Findings, a.later) {
 				rejected[agent]++
@@ -214,9 +214,9 @@ func windowAttempts(recs []land.ReviewRecord) []windowAttempt {
 
 // dashboardSeatRoster is the strip's seat count: the roster the spec dispatcher
 // counts, so the page reads the occupancy a sling is refused against, never
-// every polecat the inventory lists (gt-ly90n). A read that fails is no count
+// every polecat the inventory lists. A read that fails is no count
 // at all; poolLiveFor is one batched seat read, on a poll that runs only while
-// a page is open (gt-lj299).
+// a page is open.
 func dashboardSeatRoster(live poolShowLive) dashboard.SeatRoster {
 	return dashboard.SeatRoster{Live: live.live, Total: live.total, Read: live.ok}
 }
@@ -325,7 +325,7 @@ type modelRoleInputs struct {
 
 // modelRoleRows is the panel's model-per-role table: the reviewer and the crew.
 // The polecat and the deep review have no row, since they run on the seats of
-// polecat_pool.seats, which the seat table above lists (gt-mukgk). Each role is
+// polecat_pool.seats, which the seat table above lists. Each role is
 // read from its own key; one whose config cannot be read has no model, which
 // the page calls unknown, and is never checked against the table. A role the
 // table names whose live setting differs carries the table's value as Drift.

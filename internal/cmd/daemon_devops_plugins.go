@@ -16,8 +16,7 @@ import (
 // the town at <townRoot>/devops/plugins. Force replaces the town's old
 // hand-made copies the sync would otherwise protect, and Clean stays off so a
 // plugin only the town carries is left in place. A host daemon has no image
-// source, so an absent source is not an error and returns an empty result
-// (gt-xdlwry).
+// source, so an absent source is not an error and returns an empty result.
 func installDevopsPlugins(sourceDir, townRoot string) (*plugin.SyncResult, error) {
 	if _, err := os.Stat(sourceDir); errors.Is(err, os.ErrNotExist) {
 		return &plugin.SyncResult{}, nil
@@ -35,8 +34,7 @@ func installDevopsPlugins(sourceDir, townRoot string) (*plugin.SyncResult, error
 // syncDevopsPluginsAtStart syncs the image's devops plugins into the town at
 // start and logs one line: an absent source logs its path, and otherwise the
 // line names what was installed and how many were already up to date. A failed
-// sync is logged and raised like a failed plugin, and the start goes on
-// (gt-87vt87).
+// sync is logged and raised like a failed plugin, and the start goes on.
 func syncDevopsPluginsAtStart(sourceDir, townRoot string, logf func(string, ...any), raise func(townRoot, message string) error) {
 	if _, err := os.Stat(sourceDir); errors.Is(err, os.ErrNotExist) {
 		logf("devops plugins not installed: image source directory %s is absent", sourceDir)
