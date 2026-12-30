@@ -13,7 +13,7 @@ import (
 // until a person clears it, so the dispatcher defers such a bead and slings it
 // again next tick, and labels it only once the same timeout has repeated
 // LockTimeoutRetries ticks in a row — a lock that really is stuck then still
-// surfaces (gt-a4cdcd).
+// surfaces.
 //
 // The count lives in bead metadata, as the bound-kill count does: notes are
 // prose for people, and anything that reads them for state is a convention

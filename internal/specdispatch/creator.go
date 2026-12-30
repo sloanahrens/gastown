@@ -62,8 +62,7 @@ func CreatorCites(description string) []string {
 // description names with no state recorded is refused too: once the caller
 // records states, a cite it left unjudged would pass as clean. A spec with no
 // recorded states is judged as before. A cite of the spec's own id passes in
-// both loops: a bead waits on nothing for the file it creates itself
-// (gt-qbav5c).
+// both loops: a bead waits on nothing for the file it creates itself.
 func creatorCiteRefusals(s Spec) []Refusal {
 	if len(s.CreatorCites) == 0 {
 		return nil

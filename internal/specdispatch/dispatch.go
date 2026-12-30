@@ -19,12 +19,11 @@ const HostSafetyPrompt = "HOST SAFETY (spec dispatcher): any test of install or 
 	"or rm -rf outside your worktree on this host."
 
 // CrewOnlyLabel marks a bead only a person lands: a person hand-labels it, and
-// the dispatcher never slings it (gt-k1g3e).
+// the dispatcher never slings it.
 const CrewOnlyLabel = "crew-only"
 
 // SplitLabel marks a bead whose scope a person or bird has cut into sibling
-// beads, so the parent's work lives on them and the dispatcher never slings it
-// (hq-et8bc).
+// beads, so the parent's work lives on them and the dispatcher never slings it.
 const SplitLabel = "split"
 
 // excludedLabels are the labels that keep a candidate out of the dispatcher's
@@ -33,23 +32,23 @@ const SplitLabel = "split"
 // (dispatch.DispatchHoldFields). A hold this list does not name — the operator
 // label, the old gt:needs-human spelling, a ruling in prose — still stops the
 // dispatcher there, and every label it does name Eligible would have refused
-// anyway (gt-lxxo4).
+// anyway.
 //
 // dispatch.HumanOnlyLabel is named here for the skip line rather than for the
 // verdict: the shared rule holds it already, and a name in this list is what
-// makes the refusal a board-carried line the tick prints (gt-me800).
+// makes the refusal a board-carried line the tick prints.
 //
 // The overseer-first labels (overseer-only, operator-only, gt:needs-overseer,
 // gt:needs-operator) and the plain needs-overseer and needs-operator spellings
 // are named here so ReadyQueryLabels filters them server-side and the dispatcher
-// never fetches them (gt-ft52x). The shared hold rule holds each one too, so
+// never fetches them. The shared hold rule holds each one too, so
 // the verdict is the same whether the query or Eligible catches it.
 //
 // SplitLabel is named for the verdict alone: nothing but this list holds the
 // label, because a split is not a decision about who may take the bead but a
 // record that its work has moved to the children. The ready query filters it
 // too, so the tick has no split bead to report and never names one in its skip
-// line (gt-q6zoo).
+// line.
 var excludedLabels = []string{"gt:ready-to-land", "needs-human", "needs-overseer", "needs-operator", SplitLabel, DispatchFailedLabel, CrewOnlyLabel, dispatch.HumanOnlyLabel, dispatch.OverseerOnlyLabel, dispatch.OperatorOnlyLabel, dispatch.NeedsOverseerLabel, dispatch.NeedsOperatorLabel, constants.LabelQuestionHeld, constants.LabelUnvetted}
 
 // ExcludedLabels returns the labels that keep a bead from the dispatcher.
@@ -58,8 +57,8 @@ func ExcludedLabels() []string { return append([]string(nil), excludedLabels...)
 // boardCarriedLabels are the excludedLabels whose beads the ready board must
 // still carry. The tick reports the refusal of a bead wearing one, and it
 // cannot report a bead the board never fetched: these are the labels whose
-// refusal the operator reads in the tick log, the rest is a silent pre-filter
-// (gt-q6zoo, gt-k1g3e). Every one of them is still refused by Eligible.
+// refusal the operator reads in the tick log, the rest is a silent pre-filter.
+// Every one of them is still refused by Eligible.
 var boardCarriedLabels = []string{DispatchFailedLabel, CrewOnlyLabel, dispatch.HumanOnlyLabel}
 
 // BoardCarriedLabels returns the excluded labels whose beads the ready board
@@ -69,8 +68,7 @@ func BoardCarriedLabels() []string { return append([]string(nil), boardCarriedLa
 
 // ReadyQueryLabels are the excluded labels the ready query filters server-side
 // (`bd ready --exclude-label`): ExcludedLabels minus the board-carried ones, so
-// a bead the dispatcher would never take is not fetched at all (gt-q6zoo,
-// gt-k1g3e).
+// a bead the dispatcher would never take is not fetched at all.
 func ReadyQueryLabels() []string {
 	carried := BoardCarriedLabels()
 	out := make([]string, 0, len(excludedLabels))
@@ -129,7 +127,7 @@ const (
 	ShapeGateOff = "off"
 	// ShapeGateWarn holds a bead the lint refuses instead of slinging it: the
 	// bead stays ready and wears one SHAPE comment, for the operator to shape
-	// or waive (gt-f8ppx).
+	// or waive.
 	ShapeGateWarn = "warn"
 	// ShapeGateRefuse holds the bead like warn, and labels it needs-shape (or
 	// needs-planning) so the operator's reshape queue names it.
@@ -142,12 +140,12 @@ const (
 // (task/bug/feature), at or above maxPriority's floor, carrying none of the
 // excluded labels, not submitted for landing, and asserting no hold on its own
 // record (dispatch.DispatchHoldFields): a bead parked for a person or by a
-// ruling is a skip here, not a sling the guard has to refuse every tick
-// (gt-lxxo4). A bead mid-submission is a skip for the reason the label alone
+// ruling is a skip here, not a sling the guard has to refuse every tick.
+// A bead mid-submission is a skip for the reason the label alone
 // cannot give: gt done writes the READY TO LAND block and the
 // gt:ready-to-land label in one update, and the block is the half that
-// survives a label that goes missing (gt-kr5xv). The
-// label spec and type feature are retired and accepted-but-ignored (gt-mmsr2),
+// survives a label that goes missing. The
+// label spec and type feature are retired and accepted-but-ignored,
 // so neither gates a candidate: the retired type name is not what admits a
 // feature bead, the type whitelist is. The shape lint runs later, on the full
 // bead.
@@ -172,7 +170,7 @@ func Eligible(s Spec, maxPriority int) (bool, string) {
 	// gt:ready-to-land label (internal/done markReadyToLand), but a read that
 	// caught the block and not the label (a lagging read, or a label that went
 	// missing) would otherwise sling work the landing worker already owns. The
-	// hold reads the block, the half that survives (gt-kr5xv).
+	// hold reads the block, the half that survives.
 	if s.SubmittedForLanding {
 		return false, "submitted for landing (live READY TO LAND block in the notes)"
 	}
@@ -182,12 +180,12 @@ func Eligible(s Spec, maxPriority int) (bool, string) {
 	// carried it), a hold: label the birds wrote for the overseer to vet, the
 	// operator's reservation, or a do-not-redispatch ruling in design or notes
 	// — takes the bead off every automatic dispatch path,
-	// so the dispatcher must not re-sling it (gt-lxxo4). Reading the rule
+	// so the dispatcher must not re-sling it. Reading the rule
 	// here is what keeps the dispatcher's draw and the sling guard's the same
 	// line.
 	// No operator identities are passed: the assignee check above already
 	// skipped every assigned bead, so the operator's handle cannot add a hold
-	// here. The label and prose arms are unaffected by the setting (gt-ywuip).
+	// here. The label and prose arms are unaffected by the setting.
 	if why := dispatch.DispatchHoldFields(s.Status, s.Labels, s.Assignee, s.Design, s.Notes, nil); why != "" {
 		return false, "hold: " + why
 	}
@@ -218,8 +216,8 @@ func stateRefusal(s Spec) string {
 
 // ReportableRefusal reports whether Eligible's refusal of s is the board read's
 // skip line though s wears no board-carried label: a type the dispatcher does
-// not take, or a live READY TO LAND block with no excluded label (gt-jr5elm,
-// gt-sm6ds0). A label-held or state-refused bead stays a silent drop.
+// not take, or a live READY TO LAND block with no excluded label.
+// A label-held or state-refused bead stays a silent drop.
 func ReportableRefusal(s Spec) bool {
 	if stateRefusal(s) != "" {
 		return false
@@ -240,7 +238,7 @@ func ReportableRefusal(s Spec) bool {
 func Order(specs []Spec) { OrderWith(specs, nil) }
 
 // OrderWith is Order with each candidate ranked at the better of its own
-// priority and the inherited priority eff gives its id (gt-bqdwtb). A candidate
+// priority and the inherited priority eff gives its id. A candidate
 // with no entry in eff keeps its own priority, so a nil map is Order, and a
 // spec is never ranked below its own priority.
 func OrderWith(specs []Spec, eff map[string]Inherited) {
@@ -284,7 +282,7 @@ func parseTime(s string) time.Time {
 // inside it, and OpensAt returns the next instant at or after t when it is
 // open. It is the seam the dispatcher reads a window through, so this package
 // keeps its clock rule without importing the config package that parses the
-// window (gt-t8new).
+// window.
 type SeatWindow interface {
 	Closed(t time.Time) bool
 	OpensAt(t time.Time) time.Time
@@ -300,29 +298,29 @@ type Seat struct {
 	// whose bead no roster seat hooks to Live (specLiveWithInFlight) before
 	// ChooseSeat compares it to Cap. Named apart from Live, a seat reading
 	// above its cap reads as a double count rather than an admission past the
-	// cap (gt-la4r78).
+	// cap.
 	InFlight int
 	// DeadHooked counts how many of Live hold the seat with no tmux session:
 	// their polecat crashed and is waiting for a supervised restart. They count
 	// toward Cap, and naming them explains a full seat that shows fewer live
-	// sessions than its number (gt-tldj4).
+	// sessions than its number.
 	DeadHooked int
-	// DeadClasses splits DeadHooked by disposition class (gt-4h6z5c); nil when none is known.
+	// DeadClasses splits DeadHooked by disposition class; nil when none is known.
 	DeadClasses map[string]int
 	// Window is the seat's daily closed period, nil when it never shuts. It is
 	// carried rather than snapshotted into a Closed flag: the choice re-reads it
 	// against Budget.Now, so a seat whose window shuts between the budget's
-	// construction and the choice is seen shut (gt-t8new).
+	// construction and the choice is seen shut.
 	Window SeatWindow
 	// PinnedOnly keeps the seat for beads labeled agent:<Agent>. The random
 	// draw for an unlabelled bead passes it over, so a seat opened for one
-	// named bead takes no other (gt-zor86).
+	// named bead takes no other.
 	PinnedOnly bool
 }
 
 // AgentLabelPrefix starts the label that pins a bead to one agent's seats:
 // agent:claude-sonnet. An operator or a bead author sets it by hand; a scheduled
-// spec entry writes it from its run_agent (gt-tplg6).
+// spec entry writes it from its run_agent.
 const AgentLabelPrefix = "agent:"
 
 // PinnedAgents returns the distinct agent names carried by the bead's agent:
@@ -334,7 +332,7 @@ func (s Spec) PinnedAgents() []string { return s.labelValues(AgentLabelPrefix) }
 // all: the window cannot be read, so the seat counts as shut rather than being
 // drawn on a guess. A caller that carries a window must supply Budget.Now, and
 // one that does not gets a skip it can see instead of a spawn the window may
-// have refused (gt-t8new).
+// have refused.
 func (s Seat) closed(t time.Time) bool {
 	if s.Window == nil {
 		return false
@@ -347,12 +345,12 @@ func (s Seat) closed(t time.Time) bool {
 
 // FreeAt reports whether the seat has room and is open at t. Its window is
 // read at t rather than from a snapshot, so a caller asking either side of a
-// boundary sees the window shut or open as it is then (gt-t8new).
+// boundary sees the window shut or open as it is then.
 func (s Seat) FreeAt(t time.Time) bool { return s.Agent != "" && !s.closed(t) && s.Live < s.Cap }
 
 // closedUntil renders when a closed seat opens from t: "closed until 08:00".
 // With a zero clock there is no hour to name, so the reason says the window
-// cannot be read instead (gt-t8new).
+// cannot be read instead.
 func (s Seat) closedUntil(t time.Time) string {
 	if t.IsZero() {
 		return "closed, no clock to read the window"
@@ -395,7 +393,7 @@ type Budget struct {
 	// Held names the seats the count holds, one entry per seat counted in Live
 	// and LiveTotal, filled from the same seat read. A count above its cap
 	// prints them, so an operator can attribute the reading to seats rather
-	// than guess which sessions, claims or slings made it (gt-5y87fp).
+	// than guess which sessions, claims or slings made it.
 	Held []HeldSeat
 	// NewestSpawn and MinSpawnGap are the stagger: no dispatch while the
 	// newest polecat is younger than the gap.
@@ -403,8 +401,7 @@ type Budget struct {
 	MinSpawnGap time.Duration
 	// Now is the tick's clock. The seats' windows are read against it at choice
 	// time, and the picture and the skip reasons render from it, so a caller
-	// that refreshes it before each choice sees a window that shut mid-tick
-	// (gt-t8new).
+	// that refreshes it before each choice sees a window that shut mid-tick.
 	Now time.Time
 	// Rand drives the draw among free seats. Nil draws from the package
 	// source; a seeded source makes a test's choice reproducible.
@@ -412,13 +409,13 @@ type Budget struct {
 	// charges counts the Bumps still outstanding against each agent, so
 	// Release gives back exactly what a bump took and never more. It is
 	// per-agent rather than per-seat because Bump charges the total for an
-	// agent no seat names too (gt-b5847).
+	// agent no seat names too.
 	charges map[string]int
 }
 
 // The states a held seat is printed with. They are the words every reader of a
 // count above its cap uses — the tick line and the sling refusal — so one seat
-// state reads the same everywhere (gt-5y87fp).
+// state reads the same everywhere.
 const (
 	// SeatStateSession is a seat a live polecat session holds.
 	SeatStateSession = "session"
@@ -456,8 +453,8 @@ type HeldSeat struct {
 }
 
 // classWord is the word a sessionless seat's class prints as, where the class
-// says who acts: ending clears itself, needs-recovery waits for the overseer
-// (gt-2jxns2), awaiting-patrol waits for the patrol to judge it (gt-2wem8f).
+// says who acts: ending clears itself, needs-recovery waits for the overseer,
+// awaiting-patrol waits for the patrol to judge it.
 // Every other class prints as its own name.
 func classWord(class string) string {
 	switch class {
@@ -490,12 +487,12 @@ func HeldSeatList(seats []HeldSeat) string {
 
 // DeadHookedCount names the seats inside a count that no tmux session holds:
 // "2 with no session", or "3 with no session (2 working, 1 unread)" with
-// classes. It is empty for none; negative or non-summing classes name none
-// (gt-4h6z5c). Each class prints as the state reads: a seat whose agent state
+// classes. It is empty for none; negative or non-summing classes name none.
+// Each class prints as the state reads: a seat whose agent state
 // says working prints as working, because a polecat that crashed mid-work
-// leaves the same state, so the word claims only what the reading shows
-// (gt-gzaica). ending, needs-recovery and awaiting-patrol print as classWord
-// says, so the line says who acts on the seat (gt-2jxns2, gt-2wem8f).
+// leaves the same state, so the word claims only what the reading shows.
+// ending, needs-recovery and awaiting-patrol print as classWord
+// says, so the line says who acts on the seat.
 func DeadHookedCount(n int, classes map[string]int) string {
 	if n == 0 {
 		return ""
@@ -559,8 +556,8 @@ func SplitLiveDead(total, inFlight, dead int, classes map[string]int) string {
 // Picture renders the seats for a report: "claude-sonnet 1/2, ...". A seat's
 // count is split into its live sessions, the slings still running and its
 // seats with no session, so a full seat that shows fewer live sessions than its
-// number says why: "11/9 (8 live + 2 in flight (may double count) + 1 with no session)"
-// (gt-tldj4, gt-la4r78). The live figure is the count less the other two terms;
+// number says why: "11/9 (8 live + 2 in flight (may double count) + 1 with no session)".
+// The live figure is the count less the other two terms;
 // the count before the cap stays the number the dispatcher decides with. A town
 // with a total cap names it too, so the picture a full town is reported with
 // holds the cap that held it rather than only the seats under it.
@@ -571,7 +568,7 @@ func SplitLiveDead(total, inFlight, dead int, classes map[string]int) string {
 // seat above its cap names the entries counted on its agent, so that list sums
 // to the count beside it; a town above its total names every entry, summing to
 // the total. A reading at or under every cap prints no list and keeps its
-// wording (gt-5y87fp). A list sits inside one parenthetical after its count,
+// wording. A list sits inside one parenthetical after its count,
 // so a reader of the roster still splits the picture into seats.
 //
 // The live part can count a sling twice. The caller adds each sling still running
@@ -579,7 +576,7 @@ func SplitLiveDead(total, inFlight, dead int, classes map[string]int) string {
 // until that sling returns the seat counts it twice. The error is toward fewer
 // slings, never more, and the in-flight term is the one that reads the double
 // count. A sling the roster already shows as a seat hooking its bead is not
-// added, so that seat is not the double count the term names (gt-75fma5).
+// added, so that seat is not the double count the term names.
 //
 // Budget keeps no reservation across ticks, and none is needed. A sling
 // dispatched in an earlier tick is in the daemon's in-flight set from enqueue
@@ -634,8 +631,7 @@ func (b Budget) heldFor(agent string) []HeldSeat {
 }
 
 // SetHeld names the seats the count holds, from the same seat read the live
-// counts came from, so a count above its cap prints one entry per seat counted
-// (gt-5y87fp).
+// counts came from, so a count above its cap prints one entry per seat counted.
 func (b *Budget) SetHeld(held []HeldSeat) { b.Held = held }
 
 // SetLive fills each seat's Live from a count per agent, and LiveTotal from the
@@ -660,7 +656,7 @@ func (b *Budget) SetLive(live map[string]int) {
 
 // SetInFlight fills each seat's in-flight count from a count per agent, after
 // SetLive has set Live: the in-flight slings are part of Live, and this names
-// the part a reading above the cap can be read against (gt-la4r78).
+// the part a reading above the cap can be read against.
 func (b *Budget) SetInFlight(inFlight map[string]int) {
 	for i := range b.Seats {
 		b.Seats[i].InFlight = inFlight[b.Seats[i].Agent]
@@ -668,7 +664,7 @@ func (b *Budget) SetInFlight(inFlight map[string]int) {
 }
 
 // SetDeadHooked fills each seat's dead-hooked count and classes per agent, after
-// SetLive has set Live (gt-tldj4, gt-4h6z5c).
+// SetLive has set Live.
 func (b *Budget) SetDeadHooked(dead map[string]int, classes map[string]map[string]int) {
 	for i := range b.Seats {
 		b.Seats[i].DeadHooked = dead[b.Seats[i].Agent]
@@ -681,7 +677,7 @@ func (b *Budget) SetDeadHooked(dead map[string]int, classes map[string]map[strin
 // still counts because it has no known creation time to release it by. It adds
 // each agent's count to the first seat named that agent, as Bump does, and to
 // LiveTotal, so the pre-check reads the total the sling refuses on. It runs
-// after SetLive, which it does not reset (gt-97ppg).
+// after SetLive, which it does not reset.
 func (b *Budget) SetDraining(draining map[string]int) {
 	for agent, n := range draining {
 		if n <= 0 {
@@ -700,7 +696,7 @@ func (b *Budget) SetDraining(draining map[string]int) {
 // Bump records one more polecat on agent, spawned at now. It charges the total
 // for every bump, seated or not — an agent no seat names is still a live
 // polecat — and records the charge against the agent so Release can give back
-// exactly what it took (gt-b5847). The first seat named agent keeps the spawn,
+// exactly what it took. The first seat named agent keeps the spawn,
 // as the seat list's order decides which of two seats named the same agent a
 // polecat occupies.
 func (b *Budget) Bump(agent string, now time.Time) {
@@ -719,10 +715,10 @@ func (b *Budget) Bump(agent string, now time.Time) {
 }
 
 // Release gives back one charge Bump recorded for agent for a sling that
-// spawned no polecat (gt-9x16z). It gives back only a charge a bump made: a
+// spawned no polecat. It gives back only a charge a bump made: a
 // release with none behind it leaves the seats and the town total alone, so a
 // stray release cannot count the town below what its roster and seats show and
-// open room at the total cap that no seat has (gt-b5847).
+// open room at the total cap that no seat has.
 func (b *Budget) Release(agent string) {
 	if b.charges[agent] == 0 {
 		return
@@ -733,7 +729,7 @@ func (b *Budget) Release(agent string) {
 	}
 	// The seat gives back the spawn Bump put on it; the first seat named agent
 	// holds it, as on Bump, so two seats named the same agent move the total
-	// once per charge (gt-b5847).
+	// once per charge.
 	for i := range b.Seats {
 		if b.Seats[i].Agent == agent && b.Seats[i].Live > 0 {
 			b.Seats[i].Live--
@@ -767,8 +763,7 @@ type SeatChoice struct {
 func ChooseSeat(b Budget, spec Spec) SeatChoice {
 	// The town's total is asked before the seats are, because it caps every
 	// seat at once: a town at its total has no free seat whatever the seats
-	// say, and the skip names the cap the operator set rather than a seat's
-	// (gt-bcpj5).
+	// say, and the skip names the cap the operator set rather than a seat's.
 	if b.MaxTotal > 0 && b.LiveTotal >= b.MaxTotal {
 		return SeatChoice{Skip: true, Reason: fmt.Sprintf("over the town total: %d/%d live polecats across every seat", b.LiveTotal, b.MaxTotal)}
 	}

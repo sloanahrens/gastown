@@ -1,7 +1,7 @@
 package specdispatch
 
 // landedLines is the added lines beads landed with, grouped by the minutes
-// their bead was estimated at (gt-ysvmfw). It is measured from 1509 gastown
+// their bead was estimated at. It is measured from 1509 gastown
 // landings of beads filed after 2026-11-27 05:57Z that carry both an sp-minutes
 // label and added lines (git show --numstat -M of each landing commit and the
 // current sp-minutes label), on 2026-12-04, and recorded on gt-gi7uir. A band

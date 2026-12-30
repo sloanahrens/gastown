@@ -10,8 +10,8 @@ import (
 
 // A sling that loses its bond to database contention is the host's load, not a
 // defect in its bead. Its retries wait on a growing schedule recorded in the
-// bead's metadata, and ContentionWindow bounds that schedule from the first loss
-// (gt-iv5n4l). Labeling and pausing a spent bead are the dispatcher's, and later
+// bead's metadata, and ContentionWindow bounds that schedule from the first loss.
+// Labeling and pausing a spent bead are the dispatcher's, and later
 // changes wire them.
 //
 // Every function here takes the clock as an argument and does no I/O: the caller

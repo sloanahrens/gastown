@@ -6,7 +6,7 @@ import (
 )
 
 // ContainerSuitePackages returns the repo-relative Go package paths whose test
-// binaries link internal/testutil, a fresh slice per call (gt-e2rs). To extend
+// binaries link internal/testutil, a fresh slice per call. To extend
 // it, list the packages whose test binaries import internal/testutil (go list
 // -test -deps over ./internal/...). A false entry costs one extra -run wrap; a
 // missing entry makes both the runtime guard and the Gate lint blind to that
@@ -33,7 +33,7 @@ func ContainerSuitePackages() []string {
 // containerSuiteGateRefusal refuses the first Gate line that runs a listed
 // package's whole test suite with no -run filter: the suite spins containers,
 // and a polecat running it wedges its session. The runtime guard catches an
-// ad-hoc run; this catches the line when the bead is shaped (gt-hgt9j.4).
+// ad-hoc run; this catches the line when the bead is shaped.
 func containerSuiteGateRefusal(gate string) (Refusal, bool) {
 	packages := ContainerSuitePackages()
 	for _, line := range strings.Split(gate, "\n") {
@@ -60,7 +60,7 @@ func containerSuiteGateRefusal(gate string) (Refusal, bool) {
 // ;, parentheses and braces), so each command is judged on its own flags: a
 // -run on a later command does not narrow an earlier one, whatever separator
 // joins them. Quotes and backticks are deleted rather than parsed, so wrapping
-// or an unbalanced quote cannot hide a separator (gt-hgt9j.4).
+// or an unbalanced quote cannot hide a separator.
 func shellSegments(line string) []string {
 	return strings.FieldsFunc(stripQuotes(line), func(r rune) bool {
 		switch r {
@@ -108,8 +108,7 @@ func isGoBinaryArg(field string) bool {
 
 // hasRunFilter reports whether the arguments narrow the test run with -run, in
 // either the "-run value" or the "-run=value" spelling. The leading dash is
-// required, so a flag value spelled run (such as -tags run) is not a filter
-// (gt-hgt9j.4).
+// required, so a flag value spelled run (such as -tags run) is not a filter.
 func hasRunFilter(args []string) bool {
 	for _, arg := range args {
 		if arg == "-run" || arg == "--run" || strings.HasPrefix(arg, "-run=") || strings.HasPrefix(arg, "--run=") {

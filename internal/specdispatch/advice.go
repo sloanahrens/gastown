@@ -39,8 +39,7 @@ const adviceLintBoxText = "an acceptance box demands that lint passes: a seat ca
 // adviceDeclaredLinesText is the sentence Advice returns when the Size section's
 // Change line declares fewer added lines than the median of beads at the same
 // estimate. It is advice only: the lint refuses nothing on it, and the last
-// number is the refusal gt done applies, twice the median (gt-tkche7,
-// gt-82g9zr).
+// number is the refusal gt done applies, twice the median.
 const adviceDeclaredLinesText = "the Change line declares %d added lines; beads estimated at %.1f minutes landed with a median of %d: this is advice, declare the lines you count; gt done refuses past %d added lines"
 
 // newFileShapeLines is the added-line figure a bead that creates a code file
@@ -84,7 +83,7 @@ const adviceOtherRigText = "the Goal or Constraints says to read or check someth
 
 // adviceRigUncheckedText is the sentence Advice returns when the town's rig list
 // was not passed and the text names another rig, so the other-rig check could
-// not run. The gap is stated rather than passed over (gt-qotsst).
+// not run. The gap is stated rather than passed over.
 const adviceRigUncheckedText = "the other-rig check did not run: the town's rig list was not passed, so the other rig named here is not checked"
 
 // otherRigVerbRe matches the words that make a rig mention a read: "read the
@@ -174,8 +173,8 @@ func spMinutes(labels []string) (float64, bool) {
 	return minutes, true
 }
 
-// declaredLinesBand reads the inputs the declared-lines advice needs (gt-tkche7,
-// gt-82g9zr): the bead's sp-minutes estimate, the Change line in its Size
+// declaredLinesBand reads the inputs the declared-lines advice needs:
+// the bead's sp-minutes estimate, the Change line in its Size
 // section, and the landed-lines band for those minutes. ok is false when the
 // estimate does not read, the Change line is absent or does not parse, or the
 // minutes fall outside the table, so the advice guesses no number.
@@ -195,7 +194,7 @@ func declaredLinesBand(s Spec, sections map[string]string) (ChangeBudget, float6
 	return budget, minutes, band, true
 }
 
-// declaredLinesAdvice is the declared-lines advisory (gt-tkche7, gt-82g9zr): a
+// declaredLinesAdvice is the declared-lines advisory: a
 // Change line below the band's median gets one line naming the median and the
 // refusal gt done applies, twice the median. A declaration at or above the
 // median gets no line, so nothing asks an author to declare more than they

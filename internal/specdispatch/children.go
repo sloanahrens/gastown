@@ -8,7 +8,7 @@ import (
 // Child is one direct child of a bead, reduced to what the container rule
 // reads: the id for the report, and the status the open test decides on. The
 // caller reads the child set (bd's parent-child edges, both tables) and fills
-// Spec.Children; nothing here queries (gt-gektq).
+// Spec.Children; nothing here queries.
 type Child struct {
 	ID     string
 	Status string
@@ -33,7 +33,7 @@ const maxNamedChildren = 3
 // of it: at least one child is still open, so the bead's scope already belongs
 // to a child a seat will take. Empty when every child is closed, or when there
 // are none: the rule keys on OPEN children, so a container whose children have
-// all landed is a plain candidate again (gt-gektq).
+// all landed is a plain candidate again.
 //
 // The dispatcher skips the container instead of routing it to the planner: the
 // plan already exists as the children, so naming a human to re-plan it queues

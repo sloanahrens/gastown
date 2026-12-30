@@ -25,7 +25,7 @@ var rootPathRe = regexp.MustCompile(`^\.?[A-Za-z0-9_][A-Za-z0-9_.+-]*\.[A-Za-z][
 
 // rootFileSuffixes are the suffixes a repository holds on a root-level file. A
 // token with any other suffix is prose: got.Empty and time.Sleep name Go
-// selectors, and warning on them buries the real hit (gt-g3axjd.5).
+// selectors, and warning on them buries the real hit.
 var rootFileSuffixes = []string{
 	"json", "yaml", "yml", "toml", "md", "txt", "tsv", "mod", "sum",
 	"sh", "ts", "js", "py", "cfg", "lock", "env",

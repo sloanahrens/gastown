@@ -12,22 +12,22 @@ import (
 // The content guard a sling already runs compares Go test identifiers and file
 // paths, and refuses a manual sling on a shared identifier. It cannot see two
 // beads that rewrite one assertion of a test file without citing a Test*
-// symbol, and the dispatcher's sling admits content overlap by design
-// (gt-e1ufo). What such beads share is the test file, the unit a landing
-// conflicts in, so that is what this rule reads (gt-n6jbw).
+// symbol, and the dispatcher's sling admits content overlap by design.
+// What such beads share is the test file, the unit a landing
+// conflicts in, so that is what this rule reads.
 //
 // A test file is matched by its full path, and only by it: two beads that spell
 // one path name one file, while `internal/specdispatch/claim_test.go` and
 // `internal/cmd/claim_test.go` are two files. A bare name states no directory,
 // so it cannot say which of two same-named files a bead means; matched across
-// directories it held beads that shared no line, and it no longer matches
-// (gt-dnp9c). A peer that already landed holds nothing either: a polecat
+// directories it held beads that shared no line, and it no longer matches.
+// A peer that already landed holds nothing either: a polecat
 // starts from main, which carries that landing, and holding the bead behind it
-// left seats idle while the conflict would have merged normally (gt-dnp9c).
+// left seats idle while the conflict would have merged normally.
 // A peer whose design and notes could not be read likewise holds nothing: its
 // claim is unknown, so the rule cannot compare it to a path. Unknown is not
 // empty, though, so UnreadClaimPeers names such a peer for the tick to report
-// rather than let an unread seat look like an idle one (gt-dnp9c).
+// rather than let an unread seat look like an idle one.
 //
 // The hold is the spec dispatcher's, applied in its tick beside the other
 // holds, and it is a skip rather than a failure: the bead stays ready and is
@@ -126,7 +126,7 @@ func sharedTestFile(mine []testFile, peerPaths []string) string {
 // when they spell the same full path: packages repeat test-file names, and
 // holding `internal/a/claim_test.go` against `internal/b/claim_test.go` would
 // stop both. A bare name leaves the directory unstated, so it names no one
-// file and matches nothing (gt-dnp9c).
+// file and matches nothing.
 func sameTestFile(a, b testFile) bool {
 	return spellsDirectory(a.path) && a.path == b.path
 }
@@ -149,21 +149,21 @@ type Claimant struct {
 	// CreatedAt and ClosedAt are bd's timestamps as written. CreatedAt places
 	// the bead in dispatch order; a value that does not parse sorts after every
 	// parseable one. ClosedAt is carried beside the landed flag and, like it,
-	// is not read by the target-claim rule (gt-dnp9c).
+	// is not read by the target-claim rule.
 	CreatedAt string
 	ClosedAt  string
 	// Landed marks a bead closed by a landing (CloseReasonIsLanding). The
 	// target-claim rule does not read it: a landed peer holds nothing, because
-	// the candidate starts from main and already has that work (gt-dnp9c).
+	// the candidate starts from main and already has that work.
 	Landed bool
 	// ClaimUnread marks a peer whose design and notes were not read. An unread
 	// claim is unknown, not empty: it may name any test file, so the
 	// target-claim rule holds nothing for it and UnreadClaimPeers names it for
-	// the tick's notice (gt-dnp9c).
+	// the tick's notice.
 	ClaimUnread bool
 	// WaitsOn lists the ids of the beads this one depends on. A peer whose
 	// WaitsOn names the candidate cannot close until the candidate lands, so
-	// the target-claim rule does not hold the candidate for it (gt-353gam).
+	// the target-claim rule does not hold the candidate for it.
 	WaitsOn []string
 	Paths   []string
 	Tests   []string
@@ -184,7 +184,7 @@ func CloseReasonIsLanding(reason string) bool {
 func NamesTestFile(candidate Claimant) bool { return len(testFiles(candidate.Paths)) > 0 }
 
 // TargetClaimHold reports why candidate's target is already claimed by one of
-// peers, and false when no peer claims it (gt-n6jbw).
+// peers, and false when no peer claims it.
 //
 // A claim is a test file the candidate names by its full path. A peer claims it
 // when it spells that same path and is one of:
@@ -195,10 +195,10 @@ func NamesTestFile(candidate Claimant) bool { return len(testFiles(candidate.Pat
 //
 // No other peer holds: a closed or landed peer's work is already on main, which
 // the candidate starts from, and a peer that names the file only by a bare name
-// or whose claim could not be read names no path this rule can compare
-// (gt-dnp9c). A peer whose WaitsOn names the candidate holds nothing either: it
+// or whose claim could not be read names no path this rule can compare.
+// A peer whose WaitsOn names the candidate holds nothing either: it
 // cannot close until the candidate lands, so holding the candidate for it would
-// wait on a bead that waits on the held one (gt-353gam). An unread peer that
+// wait on a bead that waits on the held one. An unread peer that
 // would otherwise hold is named by UnreadClaimPeers, which the tick reports as
 // a notice.
 //
@@ -206,7 +206,7 @@ func NamesTestFile(candidate Claimant) bool { return len(testFiles(candidate.Pat
 // set its ready board carries. A board-carried peer the tick holds for a reason
 // of its own — the shape gate refuses it, it needs planning, it rests out its
 // startup backoff — is never slung, so ranking it ahead would hold the file for
-// as long as that hold lasts (gt-mknmb, gt-00gee). The tick walks its board in
+// as long as that hold lasts. The tick walks its board in
 // dispatch order, so a peer it slates is always one that precedes the candidate.
 //
 // Two beads naming the same test file but different test identifiers
@@ -233,7 +233,7 @@ func TargetClaimHold(candidate Claimant, peers []Claimant, slated map[string]boo
 		}
 		// An unread claim is unknown, not empty: it spells no path this rule
 		// can compare, so it holds nothing here and is reported by
-		// UnreadClaimPeers instead (gt-dnp9c).
+		// UnreadClaimPeers instead.
 		if peer.ClaimUnread {
 			continue
 		}
@@ -290,7 +290,7 @@ func holdsStatus(peer, candidate Claimant, slated map[string]bool) bool {
 // file: a seat's bead, not a handoff note and not a crew or bird session's bead.
 // Those two wear an in-flight status for as long as the session runs and their
 // notes cite whatever the session read, though nothing is being built on the
-// file, so neither is a peer a candidate waits behind (gt-d5f5q). An assignee
+// file, so neither is a peer a candidate waits behind. An assignee
 // this rule cannot read is not a crew session: the hold fails closed there
 // rather than release the file on a record that lost its seat.
 func inFlightPeerHolds(peer Claimant) bool {
@@ -305,7 +305,7 @@ func inFlightPeerHolds(peer Claimant) bool {
 // namesCrewSeat reports whether an assignee addresses a crew session: a "crew"
 // path component followed by the session's name, wherever the two sit in the
 // path (role.Actor writes "<rig>/crew/<name>"). Birds run as crew sessions of
-// the town ("town/crew/dipper"), so one rule names both (gt-d5f5q). Read the
+// the town ("town/crew/dipper"), so one rule names both. Read the
 // way namesPolecatSeat reads a seat, so an assignee with an extra or missing
 // segment is still recognized; an empty or unrecognized assignee addresses no
 // crew session.
@@ -324,7 +324,7 @@ func namesCrewSeat(assignee string) bool {
 // a peer, since an unread claim spells no path the rule can compare, but an
 // unread seat in flight must not look the same as an idle one: the tick
 // reports each name as a notice, so an unknown claim is visible rather than a
-// silent pass (gt-dnp9c). The names are sorted so the report does not depend on
+// silent pass. The names are sorted so the report does not depend on
 // the pool's order.
 func UnreadClaimPeers(candidate Claimant, peers []Claimant, slated map[string]bool) []string {
 	var out []string

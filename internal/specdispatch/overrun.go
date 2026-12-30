@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// The overrun-stop flag (gt-b9j3o.4): the shape of bead the overrun guard
+// The overrun-stop flag: the shape of bead the overrun guard
 // stopped most often on one rig, written on a matching bead as a note. The box
 // is that rig's finding, not a rule for the town, so a match changes nothing
 // about the dispatch — an operator deciding whether to watch a run reads it.
