@@ -35,7 +35,7 @@ import (
 // A sandbox seat is single-use. Its work lives in the sandbox: the sling's host
 // worktree is a snapshot the seat's commits never reach, so once the sandbox is
 // gone and the work has landed the step below removes the worktree, and a tmux
-// seat keeps its worktree and is never touched here (gt-sefzt).
+// seat keeps its worktree and is never touched here.
 
 // sandboxSeatLanding is the landing that finished a sandbox seat: the bead, the
 // branch its work was on, when the seat submitted it, and whether the rig's
@@ -50,7 +50,7 @@ type sandboxSeatLanding struct {
 	Landed    bool
 	// AgentNotDone is set on an assignee-only offer whose intent record had not
 	// reached "done": only a held sandbox's ended marker shows such a seat
-	// finished, so the end keeps it when no held sandbox can say so (gt-xb20n9).
+	// finished, so the end keeps it when no held sandbox can say so.
 	AgentNotDone bool
 }
 
@@ -67,7 +67,7 @@ type sandboxSeatEnd struct {
 	// SandboxErrored is whether the sandbox the gateway still has is in a
 	// terminal failure phase. It does not keep the seat by itself: once every
 	// other fact lets the seat go, that sandbox is deleted before the host
-	// directories are removed (gt-jhoi1).
+	// directories are removed.
 	SandboxErrored bool
 	// Gateway is the gateway the town's seat config names for the seat's sandbox:
 	// the one an errored sandbox is deleted through when its record is gone.
@@ -102,56 +102,54 @@ type sandboxSeatEnd struct {
 
 // sandboxNotGoneReason is the keep reason of a seat whose measured sandbox the
 // gateway has not confirmed gone. The landing's own end deletes such a sandbox
-// before this reason is asked (gt-0vb2fy); one it leaves is the patrol's.
+// before this reason is asked; one it leaves is the patrol's.
 const sandboxNotGoneReason = "the gateway has not confirmed the sandbox gone"
 
 // seatWorksKeepPrefix starts the keep reason of a seat whose branch is not the
 // one that landed. A seat kept this way waits on its own branch to land; one
 // that has since been slung to another bead never will, so its record is
-// dropped rather than re-alerted (gt-qrzhot). keepReason builds the reason from
+// dropped rather than re-alerted. keepReason builds the reason from
 // it and the moved-on patrol matches records by it, so the text has one
-// definition (gt-3ynei5).
+// definition.
 const seatWorksKeepPrefix = "the seat works "
 
 // sandboxSessionLiveReason is the keep reason of a seat whose live session still
 // answers to its name. A set ended marker alone does not prove that session has
-// ended, so the sandbox waits for the patrol, which runs the same check
-// (gt-0vb2fy).
+// ended, so the sandbox waits for the patrol, which runs the same check.
 const sandboxSessionLiveReason = "session still live"
 
 // outboxNotCopiedReason is the keep reason of a seat whose outbox could not be
 // copied out of its sandbox: the sandbox holds the only copy of what the seat
-// wrote, so the delete waits for a copy that works (gt-c6tofd).
+// wrote, so the delete waits for a copy that works.
 const outboxNotCopiedReason = "its outbox is not copied out of its sandbox, so nothing it wrote is deleted with it"
 
 // outboxNotReadReason is the keep reason of a seat whose copied-out outbox, or
 // the bead it is applied to, cannot be read: nothing is applied from a read
-// that failed, and the copy waits for one that works (gt-s4gfph).
+// that failed, and the copy waits for one that works.
 const outboxNotReadReason = "its outbox copy or its bead cannot be read, so the result it holds is not applied"
 
 // outboxEscalationReason is the keep reason of a seat whose outbox's HELP
 // request the store did not file as an escalation bead. That request is what
-// the outbox exists for, so the sandbox stays until a later pass files it
-// (gt-s4gfph).
+// the outbox exists for, so the sandbox stays until a later pass files it.
 const outboxEscalationReason = "its outbox's escalation request is not filed as an escalation bead"
 
 // outboxReadyReason is the keep reason of a seat whose outbox's submission is
 // not marked ready to land. The landing worker finds a submission by that block
 // and the ready label, so a seat whose write failed stays until a later pass
-// makes it rather than ending with the submission dropped (gt-qk3ppr).
+// makes it rather than ending with the submission dropped.
 const outboxReadyReason = "its outbox's submission is not marked ready to land"
 
 // outboxApplyReason is the keep reason of a seat whose outbox the bead store
 // did not write in full. A write the store refused is retried by a later pass,
 // so the sandbox stays until the bead carries the seat's result rather than
-// ending with the refusal named only in a log (gt-kj60e4).
+// ending with the refusal named only in a log.
 const outboxApplyReason = "its outbox's result is not written to its bead in full"
 
 // keepReason names why the seat's host directories must stay, or "" when they
 // may be removed. Every reason is a fact someone else measured; the first one
 // this file can answer decides. A missing fact keeps the seat: the removal
 // destroys the only host copy of whatever the seat did, so it waits for an
-// answer it can trust (gt-sefzt).
+// answer it can trust.
 func (e sandboxSeatEnd) keepReason() string {
 	switch {
 	case !e.SandboxSeat:
@@ -166,7 +164,7 @@ func (e sandboxSeatEnd) keepReason() string {
 		return "hook_bead=" + e.HookBead + " is still set"
 	case strings.TrimSpace(e.Branch) == "" && strings.TrimSpace(e.OtherBead) != "":
 		// No sandbox branch, and the record names other work: the seat moved on.
-		// The moved-on patrol drops this keep by its prefix (gt-42okop).
+		// The moved-on patrol drops this keep by its prefix.
 		return seatWorksKeepPrefix + e.OtherBead + ", not the landed bead"
 	case strings.TrimSpace(e.Branch) == "" || strings.TrimSpace(e.LandedBranch) == "":
 		return "branch=" + orMissingText(e.Branch) + " landed_branch=" + orMissingText(e.LandedBranch) + ": a branch nothing recorded cannot show this seat's work is the landed work"
@@ -253,7 +251,7 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		seatBranch = end.Branch
 		// An offer that rests on no "done" state is finished only when a held
 		// sandbox's ended marker says so, which endHeldSandboxAtLanding reads
-		// below; a sandbox that is gone or failed has no marker to read (gt-xb20n9).
+		// below; a sandbox that is gone or failed has no marker to read.
 		if landing.AgentNotDone && (end.SandboxGone || end.SandboxErrored) {
 			kept = "its seat record is not done, and no held sandbox's ended marker shows the seat finished"
 			return nil
@@ -263,7 +261,7 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		// skipped. The comment names its seat only by rig, polecat and bead,
 		// which a pool seat reuses for its next task, so it counts only when its
 		// usage ends after this seat started; a comment from a predecessor, or a
-		// bead whose comments cannot be read, takes the pull (gt-g73e2q). The
+		// bead whose comments cannot be read, takes the pull. The
 		// start is read here, ahead of every sandbox delete below, before the
 		// record it comes from can go.
 		start, startErr := h.seatStartedAt(rig, name, landing.Submitted)
@@ -284,8 +282,8 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		// A seat the town has re-slung works another bead, and its sandbox,
 		// outbox and intent record belong to that run. Its outbox is neither
 		// copied nor applied here: the landed bead's end must not read another
-		// run's result as its own, even to refuse it (gt-wipy7q). With no branch,
-		// the intent record's bead decides (gt-2jk2py).
+		// run's result as its own, even to refuse it. With no branch,
+		// the intent record's bead decides.
 		movedOn := seatMovedOn(end.Branch, landing.BeadID) || (end.Branch == "" && end.OtherBead != "")
 		if movedOn {
 			log("its seat names another bead than the landed one: its outbox is left for that run")
@@ -294,7 +292,7 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		// its outbox here, and its transcripts in the delete below. Both calls
 		// this pass can make to delete a sandbox follow this step, so a copy that
 		// fails keeps the seat and leaves the only copy of the seat's words where
-		// it is (gt-c6tofd).
+		// it is.
 		if !movedOn && !hasRecord && !end.SandboxGone {
 			if why := h.copySeatOutbox(rig, name, end.Gateway); why != "" {
 				kept = why
@@ -304,7 +302,7 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		// The outbox is applied as soon as it is on the host, whatever keeps
 		// the seat afterwards: its HELP request is the seat's ask for a human
 		// at the moment it ended, so it is filed before any delete can make the
-		// seat wait a whole patrol tick (gt-s4gfph).
+		// seat wait a whole patrol tick.
 		if !movedOn {
 			if why := h.applySeatOutbox(rig, name, landing.BeadID); why != "" {
 				kept = why
@@ -312,10 +310,10 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 			}
 		}
 		// A sandbox the gateway still holds is ended here, at the landing, once
-		// every other fact releases the seat (gt-0vb2fy). The probe takes that
+		// every other fact releases the seat. The probe takes that
 		// sandbox as gone, so a seat kept for any other reason keeps it for the
 		// patrol, as before. The start was read above, while the held sandbox's
-		// record still held it (gt-6qc3nw.12).
+		// record still held it.
 		probe := end
 		probe.SandboxGone = true
 		held := !end.SandboxGone && !end.SandboxErrored && probe.keepReason() == ""
@@ -332,7 +330,7 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		}
 		// Every guard has let the seat go, so its errored sandbox holds no work
 		// the landing does not already have. It is deleted before the host
-		// directories, so the seat name is free once they are gone (gt-jhoi1).
+		// directories, so the seat name is free once they are gone.
 		if end.SandboxErrored {
 			if why := h.removeErroredSeatSandbox(rig, name, end.Gateway); why != "" {
 				kept = why
@@ -340,7 +338,7 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 			}
 		}
 		// The usage record is written before the transcripts' worktree goes. A
-		// failure is logged and the removal goes on (gt-6qc3nw.12); a stored
+		// failure is logged and the removal goes on; a stored
 		// SEAT-END record is already its usage record.
 		var written string
 		var incomplete, usageErr error
@@ -348,7 +346,7 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 			written = recordPath
 		} else {
 			// The submission-time write already left this bead's record; the seat's
-			// transcript copy holds the next bead's run after a re-sling (gt-2a2m56).
+			// transcript copy holds the next bead's run after a re-sling.
 			usageDir := filepath.Join(constants.TownRuntimePath(h.town()), "usage")
 			if _, readErr := usageattrib.ReadWork(usageDir, landing.BeadID); readErr == nil {
 				log("its usage record is already written")
@@ -365,7 +363,7 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 			log("its usage record is not written: %v", usageErr)
 			// Neither path gave a record: no SEAT-END comment (hasRecord false)
 			// and no transcript copy. The marker names the seat and bead so an
-			// end that lost its record can be followed up (gt-gnxclz).
+			// end that lost its record can be followed up.
 			if err := recordSeatEndNoRecord(h.town(), rig, name, landing.BeadID); err != nil {
 				log("cannot record that its end found no record: %v", err)
 			}
@@ -382,7 +380,7 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		if err != nil {
 			// A removal that deleted something and then failed has not kept
 			// the seat: saying so would send an operator looking for a seat
-			// that is half gone (gt-sefzt). Only a removal that deleted nothing
+			// that is half gone. Only a removal that deleted nothing
 			// keeps the seat.
 			if deleted {
 				partial = err.Error()
@@ -402,8 +400,7 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		return false
 	case partial != "":
 		// A seat whose directories were partly removed and then failed to
-		// finish has nothing left to wait for, so its kept record goes with it
-		// (gt-sefzt).
+		// finish has nothing left to wait for, so its kept record goes with it.
 		h.clearKeptSeat(rig, name)
 		log("its host directories were partly removed, then the removal failed: %s (the seat is finished: landed %s)", partial, landing.BeadID)
 		return false
@@ -416,7 +413,7 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		// A seat whose branch guard keep rests on a bead the seat no longer
 		// works has moved on: no later pass can satisfy the keep, so the
 		// record an earlier pass left goes and this pass leaves none to
-		// re-alert for a seat that is gone (gt-qrzhot). A record that cannot
+		// re-alert for a seat that is gone. A record that cannot
 		// be removed stays, and the log names it rather than claiming it gone.
 		if strings.HasPrefix(kept, seatWorksKeepPrefix) && seatMovedOn(seatBranch, landing.BeadID) {
 			if err := h.forgetKeptSeat(rig, name); err != nil {
@@ -438,12 +435,12 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 
 // recordKeptSeat leaves the record of a keep: the bead, the reason the end gave,
 // and the landing facts the end decided with, so the patrol can offer the seat's
-// end again once it has deleted the sandbox that kept it (gt-cz5tdz). A keep
+// end again once it has deleted the sandbox that kept it. A keep
 // whose reason is unchanged keeps the since its first pass stamped, so the
 // record ages from the start of the keep; a changed reason starts a new since.
 // A record it cannot read, and a record whose since is zero, are logged and
 // dated from now: a keep with no start would never age into an attention item.
-// A write that fails is logged, and the keep stands (gt-464nw6).
+// A write that fails is logged, and the keep stands.
 func (h *patrolScanHost) recordKeptSeat(rig, name string, landing sandboxSeatLanding, reason string) {
 	path, err := keptSandboxSeatPath(h.town(), rig, name)
 	if err != nil {
@@ -478,7 +475,7 @@ func (h *patrolScanHost) clearKeptSeat(rig, name string) {
 
 // forgetKeptSeat drops the seat's gateway tally and its kept record, and
 // returns a removal that failed so a caller's log can say whether a record
-// stays (gt-qrzhot).
+// stays.
 func (h *patrolScanHost) forgetKeptSeat(rig, name string) error {
 	h.d.clearGatewayTally(rig, name)
 	return h.removeKeptSeatRecord(rig, name)
@@ -489,7 +486,7 @@ func (h *patrolScanHost) forgetKeptSeat(rig, name string) error {
 // would see. A fact that cannot be read comes back as the reason the seat is
 // kept, and nothing is decided from a partial read. A gateway that does not
 // answer also leaves the seat's kept record with the landing facts, so the patrol
-// retries the gateway on each tick and can finish the seat's end (gt-7h38pd).
+// retries the gateway on each tick and can finish the seat's end.
 func (h *patrolScanHost) measureSandboxSeatEnd(rig, name string, landing sandboxSeatLanding) (sandboxSeatEnd, string) {
 	fields, err := h.seatAgentFields(rig, name)
 	if err != nil {
@@ -504,13 +501,13 @@ func (h *patrolScanHost) measureSandboxSeatEnd(rig, name string, landing sandbox
 	}
 	// A record the end cannot read keeps the seat on that read's failure: the
 	// record alone answers the hook, and an unreadable one is never an empty
-	// hook (gt-2u8gsj, gt-3wo8n6).
+	// hook.
 	hookBead, err := h.sandboxSeatWorkBead(rig, name)
 	if err != nil {
 		return sandboxSeatEnd{}, "cannot read its intent record: " + err.Error()
 	}
 	// A landed file-mode seat's gt done returns before done.Run, so the landing
-	// records the turn before measuring: the re-read hook and cleanup decide (gt-a58nn4).
+	// records the turn before measuring: the re-read hook and cleanup decide.
 	if landing.Landed && sandboxed {
 		if err := h.recordLandedTurn(rig, name, landing.BeadID); err != nil {
 			return sandboxSeatEnd{}, "cannot record its landed turn end: " + err.Error()
@@ -527,7 +524,7 @@ func (h *patrolScanHost) measureSandboxSeatEnd(rig, name string, landing sandbox
 	// The seat's branch is its sandbox record's. With no record, or one that
 	// names no branch, the landed branch stands in only when the intent record
 	// names the landed bead. A record that names another bead leaves the branch
-	// empty, so the seat is kept with branch=<missing> (gt-42okop).
+	// empty, so the seat is kept with branch=<missing>.
 	branch := strings.TrimSpace(fields.Branch)
 	otherBead := ""
 	if branch == "" {
@@ -580,7 +577,7 @@ func (h *patrolScanHost) measureSandboxSeatEnd(rig, name string, landing sandbox
 	// The record is read here so both seat-end entry points, the landing's
 	// startSandboxSeatEnd and the patrol's, reach it through this measurement.
 	// A bead whose comments cannot be read takes the pull, the behavior
-	// before the record, and says so (gt-g73e2q).
+	// before the record, and says so.
 	if seatRecord, found, err := h.seatEndRecord(rig, name, landing.BeadID); err != nil {
 		h.d.logger.Printf("sandbox seat end %s/%s: its SEAT-END comment cannot be read, so the pull runs: %v", rig, name, err)
 	} else if found {
@@ -608,7 +605,7 @@ func (h *patrolScanHost) seatAgentFields(rig, name string) (*beads.AgentFields, 
 	facts, err := h.seatFactsReader()(h.town(), supervisor.IntentSeat(h.seat(rig, name)))
 	if err != nil {
 		// The callers answer this error unchanged; seatfacts.Read names the
-		// seat, so the log says which read failed (gt-cfv8te).
+		// seat, so the log says which read failed.
 		return nil, fmt.Errorf("cannot read its intent record: %w", err)
 	}
 	fields, answered := polecat.AgentFieldsFromFacts(facts)
@@ -638,8 +635,7 @@ func (h *patrolScanHost) seatAgentFields(rig, name string) (*beads.AgentFields, 
 // the errored-sandbox delete builds when none names it. A record that cannot be
 // read keeps the seat: the delete steps that follow read the record again, and
 // a read that succeeds then would delete a sandbox whose outbox this step never
-// copied (gt-p0nzjw). A copy that fails keeps the seat, naming the copy failure
-// (gt-c6tofd).
+// copied. A copy that fails keeps the seat, naming the copy failure.
 func (h *patrolScanHost) copySeatOutbox(rig, name, gateway string) string {
 	sessionName := h.sessionName(rig, name)
 	rec, recorded, err := session.ReadSandboxRecord(h.town(), sessionName)
@@ -681,34 +677,34 @@ const seatEscalationSource = "sandbox-seat-end"
 // end that runs again for the same seat writes nothing twice: the notes, the
 // ticks and the findings a pass wrote are not written again, and neither is an
 // escalation a pass filed. Ready says the ready step is settled: the block was
-// written, origin refused it, or the outbox submitted nothing (gt-e1sd0v). A
+// written, origin refused it, or the outbox submitted nothing. A
 // record of another bead, or of other bytes, is another run of the same polecat
-// name and is applied (gt-s4gfph, gt-qk3ppr).
+// name and is applied.
 type appliedSeatOutbox struct {
 	Bead      string `json:"bead"`
 	Digest    string `json:"digest"`
 	Escalated bool   `json:"escalated"`
 	Ready     bool   `json:"ready"`
 	// ReadFails counts consecutive passes whose origin read of the submission
-	// failed; ReadError is that read's last failure (gt-qmwe3r).
+	// failed; ReadError is that read's last failure.
 	ReadFails int    `json:"read_fails,omitempty"`
 	ReadError string `json:"read_error,omitempty"`
 	// Pending names the writes the store refused, so a later pass makes those
 	// alone rather than repeating the notes and findings an earlier pass wrote.
 	// A record without it predates the field: only the two writes above are
-	// pending then (gt-kj60e4).
+	// pending then.
 	Pending []string `json:"pending,omitempty"`
 	// ReleaseOnDefer and ReleaseHolder are the release the first pass decided
 	// from the bead as it read it then. A later pass retrying the status write
 	// releases on that holder, never on whoever holds the bead by then: a claim
 	// made between the passes is another actor's and is kept. A record without
-	// them predates the fields and writes the plain deferred status (gt-xz5oi2).
+	// them predates the fields and writes the plain deferred status.
 	ReleaseOnDefer bool   `json:"release_on_defer,omitempty"`
 	ReleaseHolder  string `json:"release_holder,omitempty"`
-	CloseReason    string `json:"close_reason,omitempty"` // closes the bead in place of a deferred status (gt-wdbas4)
+	CloseReason    string `json:"close_reason,omitempty"` // closes the bead in place of a deferred status
 
 	// RefusalJudged says a pass judged this outbox's submission and settled it:
-	// a later pass reads nothing for it (gt-4bevqu).
+	// a later pass reads nothing for it.
 	RefusalJudged bool `json:"refusal_judged,omitempty"`
 }
 
@@ -774,14 +770,14 @@ func seatOutboxDigest(result, notes []byte) string {
 // pass wrote. A failed escalation, a failed ready write, or any other write the
 // store refused keeps the seat: the seat's result is on the host copy, while a
 // request for help nobody files, a submission nothing marks, and a note nothing
-// writes are gone with the sandbox (gt-s4gfph, gt-qk3ppr, gt-kj60e4).
+// writes are gone with the sandbox.
 func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 	dir := session.SandboxOutboxCopyDir(h.town(), rig, name)
 	result, err := os.ReadFile(filepath.Join(dir, seatOutboxResultFile))
 	if errors.Is(err, os.ErrNotExist) {
 		// A seat that wrote no result.json reports nothing, and one that wrote
 		// notes without ending is reported here rather than dropped in silence:
-		// the notes are the seat's words, and they stay in the copy (gt-s4gfph).
+		// the notes are the seat's words, and they stay in the copy.
 		if _, notesErr := os.Stat(filepath.Join(dir, seatOutboxNotesFile)); notesErr == nil {
 			h.d.logger.Printf("sandbox seat end %s/%s: its outbox holds %s but no %s, so nothing is applied; the copy stays at %s", rig, name, seatOutboxNotesFile, seatOutboxResultFile, dir)
 		}
@@ -809,7 +805,7 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 	}
 	if appliedErr == nil && haveApplied && applied.Bead == beadID && applied.Digest == digest {
 		// An earlier pass applied this outbox. Its record names which writes are
-		// still pending; the others are not repeated (gt-s4gfph, gt-qk3ppr).
+		// still pending; the others are not repeated.
 		rec := appliedSeatOutbox{
 			Bead:      beadID,
 			Digest:    digest,
@@ -825,8 +821,7 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 		}
 		if rec.Escalated && rec.Ready && len(rec.Pending) == 0 {
 			// The pass that applied this outbox may have failed to record a refusal's
-			// turn end: judge it again here, best effort, until a judge settles it
-			// (gt-spa805, gt-4bevqu).
+			// turn end: judge it again here, best effort, until a judge settles it.
 			if decoded.Submission != nil && !applied.RefusalJudged && h.judgeAppliedRefusal(rig, name, beadID, decoded) {
 				applied.RefusalJudged = true
 				h.recordAppliedSeatOutbox(rig, name, applied)
@@ -840,20 +835,20 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 	if err != nil {
 		return outboxNotReadReason + ": cannot read its bead: " + err.Error()
 	}
-	// The outbox poll may already have raised this request: seatEndEscalate skips it, and keeps the seat when the poll's record cannot be read (gt-4bg3oc).
+	// The outbox poll may already have raised this request: seatEndEscalate skips it, and keeps the seat when the poll's record cannot be read.
 	store := &seatOutboxStore{bd: bd, actor: seat.Address(), escalate: h.seatEndEscalate,
 		logf: h.d.logger.Printf, branchOnOrigin: h.originBranchCheck(rig)}
 	store.releaseOnDefer, store.releaseHolder = seatEndRelease(issue, decoded)
 	noChangeReason := seatEndNoChangeReason(issue, decoded)
-	// The outbox poll records this stop too, so a seat the poll never read does not read as working (gt-uds0gt).
+	// The outbox poll records this stop too, so a seat the poll never read does not read as working.
 	// A no-change follow-up closes its bead instead of stopping its seat: the stop
-	// would mark it ESCALATED and keep it hooked, even when the poll recorded it (gt-yrohw3).
+	// would mark it ESCALATED and keep it hooked, even when the poll recorded it.
 	toApply := decoded
 	if noChangeReason == "" && decoded.Submission == nil && decoded.Escalation != nil && escalationStopsSeat(seatEscalationSeverity(decoded.Escalation.Text)) {
 		if err := h.recordEscalationStop(rig, name, beadID, h.d.clk().Now()); err != nil {
 			h.d.logger.Printf("sandbox seat end %s/%s: the seat's stop for its escalation is not recorded: %v", rig, name, err)
 		}
-		// A seat recorded ESCALATED on this bead stays hooked, so its deferred status is not written (gt-qxlclw).
+		// A seat recorded ESCALATED on this bead stays hooked, so its deferred status is not written.
 		if rec, err := intent.Read(h.town(), supervisor.IntentSeat(seat)); err != nil {
 			h.d.logger.Printf("sandbox seat end %s/%s: its intent record cannot be read, so its bead %s is deferred: %v", rig, name, beadID, err)
 		} else if rec.ExitType == done.ExitEscalated && rec.LastWorkBead == beadID {
@@ -864,20 +859,20 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 		toApply.Status = outbox.StatusDone
 	}
 	// A bead another actor held when the host first read it keeps that actor's
-	// status and assignee, however early the claim came (gt-6v3mix).
+	// status and assignee, however early the claim came.
 	if holder := issue.Assignee; holder != "" && holder != seat.Address() {
 		h.d.logger.Printf("sandbox seat end %s/%s: bead %s is held by %s, so its status is kept", rig, name, beadID, holder)
 		toApply.Status = outbox.StatusDone
 	}
 	// A bead the landing worker already closed keeps its closed status: a deferred
-	// result or a release would reopen it (gt-90mm19).
+	// result or a release would reopen it.
 	if beads.IssueStatus(strings.TrimSpace(issue.Status)).IsTerminal() {
 		h.d.logger.Printf("sandbox seat end %s/%s: bead %s is already closed, so its status is kept", rig, name, beadID)
 		toApply.Status = outbox.StatusDone
 	}
 	// The host's refusal of a submission is raised from the seat's address
 	// before its ready write, so a first pass files it too; a failed escalation
-	// leaves the ready step unsettled and keeps the seat (gt-t1ymbo).
+	// leaves the ready step unsettled and keeps the seat.
 	tip := h.seatSubmissionOrigin(rig, issue, decoded)
 	store.readyMarked = h.readyMarkedFor(rig, name, beadID, seat.Address(), bd, issue.Labels, decoded.Submission, tip.Head)
 	if err := h.escalateSeatRefusal(beadID, seat.Address(), issue, decoded, tip); err != nil {
@@ -886,7 +881,7 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 	if tip.Refusal != "" && decoded.Submission != nil {
 		_ = h.recordRefusedSeatTurn(rig, name, beadID) // logged there; the apply keeps its result
 	}
-	// Decided from the status the pass applies, so a bead another actor holds is not closed (gt-wdbas4).
+	// Decided from the status the pass applies, so a bead another actor holds is not closed.
 	if toApply.Status == outbox.StatusDeferred {
 		store.closeReason = noChangeReason
 	}
@@ -899,7 +894,7 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 	}
 	// A refusal never reaches the store: origin's final answer settles the ready
 	// step without a block, while a failed read or a held ready write keeps the
-	// seat (gt-e1sd0v, gt-ujizn3).
+	// seat.
 	readyErr := firstPassReadyErr(applyErr, store.readyErr)
 	var readErr *outbox.OriginReadError
 	errors.As(readyErr, &readErr)
@@ -941,9 +936,9 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 
 // recordRefusedSeatTurn records the stop of a seat whose submission the host
 // refused. A closed bead gets the landed turn end: the refusal proves the seat
-// reached gt done and pushed for it, as a landing does (gt-spa805). An open bead
+// reached gt done and pushed for it, as a landing does. An open bead
 // stays hooked, so it gets the escalation stop, which keeps the sandbox while the
-// escalation is open (gt-hl294y). A bead that cannot be read records nothing. A
+// escalation is open. A bead that cannot be read records nothing. A
 // failed read or write is logged and returned; the first pass ignores it, so the
 // apply keeps its result.
 func (h *patrolScanHost) recordRefusedSeatTurn(rig, name, beadID string) error {
@@ -963,10 +958,10 @@ func (h *patrolScanHost) recordRefusedSeatTurn(rig, name, beadID string) error {
 }
 
 // judgeAppliedRefusal judges again a submission an earlier pass applied whole, and
-// records its turn end when the host refuses it (gt-spa805). It is best effort: a
+// records its turn end when the host refuses it. It is best effort: a
 // failed bead read or origin read is logged and nothing is recorded, so the caller's
 // result never changes. It reports whether the judgment settled: both reads
-// answered and, for a refusal, its turn end was recorded (gt-4bevqu).
+// answered and, for a refusal, its turn end was recorded.
 func (h *patrolScanHost) judgeAppliedRefusal(rig, name, beadID string, decoded outbox.Result) bool {
 	issue, err := h.recoveryBeads().Show(beadID)
 	if err != nil {
@@ -989,7 +984,7 @@ func (h *patrolScanHost) judgeAppliedRefusal(rig, name, beadID string, decoded o
 // failed read of the submission, else a ready write held because the acceptance
 // write failed, else nil. A held write is neither the store's failure nor a
 // failed read: the pass records the ready step as unsettled, with the
-// acceptance write pending, and keeps the seat (gt-ujizn3).
+// acceptance write pending, and keeps the seat.
 func firstPassReadyErr(applyErr, storeReadyErr error) error {
 	if storeReadyErr != nil {
 		return storeReadyErr
@@ -1011,14 +1006,14 @@ func firstPassReadyErr(applyErr, storeReadyErr error) error {
 // made. It returns the keep reason of a write that failed again, or "" when each
 // pending write is written. The notes, ticks, findings and status the earlier
 // pass wrote are not written again: the retry applies the outbox through a store
-// that skips every write outside Pending (gt-s4gfph, gt-kj60e4).
+// that skips every write outside Pending.
 //
 // The pending writes are made before the ready block, so the ticks are on the
-// bead before its ready label (gt-owflby).
+// bead before its ready label.
 //
 // The ready retry reads the bead and rechecks its branch for reverted work: a
 // refusal is escalated from the seat's address and settles the step; a failed
-// read or escalation keeps the seat (gt-e1sd0v, gt-qmwe3r, gt-21con4).
+// read or escalation keeps the seat.
 func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervisor.Seat, decoded outbox.Result, rec appliedSeatOutbox) string {
 	if !rec.Escalated {
 		if err := h.seatEndEscalate(beadID, seat.Address(), decoded.Escalation.Text); err != nil {
@@ -1027,8 +1022,8 @@ func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervi
 		rec.Escalated = true
 	}
 	// The pending writes come first: the landing worker rejects a bead whose
-	// acceptance still holds unchecked boxes, so the ticks precede the label
-	// (gt-owflby). A pending acceptance write keeps the ready step for the next
+	// acceptance still holds unchecked boxes, so the ticks precede the label.
+	// A pending acceptance write keeps the ready step for the next
 	// pass, which makes both in this order. Any other pending write that failed
 	// is returned after the ready block.
 	var pendingReason string
@@ -1068,7 +1063,7 @@ func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervi
 		issue, err := bd.Show(beadID)
 		if err != nil {
 			// The pending writes this pass made are recorded here too: the next
-			// pass must not make them again (gt-owflby).
+			// pass must not make them again.
 			h.recordAppliedSeatOutbox(rig, name, rec)
 			return outboxNotReadReason + ": cannot read its bead: " + err.Error()
 		}
@@ -1087,12 +1082,12 @@ func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervi
 		switch {
 		case errors.As(err, &refusal):
 			// Origin's answer is final: the block is never written, and the
-			// record settles the step rather than asking again (gt-e1sd0v).
+			// record settles the step rather than asking again.
 			h.d.logger.Printf("sandbox seat end %s/%s: its submission gets no %s block: %v", rig, name, land.ReadyNoteMarker, err)
 			rec.ReadFails, rec.ReadError = 0, ""
 		case errors.As(err, &readErr):
 			// A failed read keeps the seat; the count says how many consecutive
-			// passes have failed it, so a later bead can raise them (gt-qmwe3r).
+			// passes have failed it, so a later bead can raise them.
 			rec.ReadFails++
 			rec.ReadError = readErr.Error()
 			h.d.logger.Printf("sandbox seat end %s/%s: the origin read of its submission failed: %v", rig, name, err)
@@ -1114,7 +1109,7 @@ func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervi
 
 // readyBeadKeepsStatus reports whether a bead already waiting to land keeps its
 // status: the caller applies the outbox with StatusDone, so no deferred status
-// reaches a bead the landing worker must not skip (gt-1tljzf).
+// reaches a bead the landing worker must not skip.
 func (h *patrolScanHost) readyBeadKeepsStatus(rig, name, beadID string, issue *beads.Issue, decoded outbox.Result) bool {
 	if decoded.Submission != nil || !beads.HasLabel(issue, land.LabelReadyToLand) {
 		return false
@@ -1124,8 +1119,8 @@ func (h *patrolScanHost) readyBeadKeepsStatus(rig, name, beadID string, issue *b
 }
 
 // readyMarkedFor is the store's readyMarked for one seat's submission: it touches
-// the ready stamp, marks the seat submitted for the bead (gt-fu5zg7), then marks
-// a submission over 300 added lines (gt-wib73n). Warnings go to the daemon log.
+// the ready stamp, marks the seat submitted for the bead, then marks
+// a submission over 300 added lines. Warnings go to the daemon log.
 func (h *patrolScanHost) readyMarkedFor(rig, name, beadID, author string, bd beads.Client, labels []string, sub *outbox.Submission, head string) func() {
 	touch := h.readyStampTouch(rig)
 	return func() {
@@ -1141,7 +1136,7 @@ func (h *patrolScanHost) readyMarkedFor(rig, name, beadID, author string, bd bea
 // markSeatSubmitted marks the seat submitted for beadID once its ready write
 // persisted, so the landing stops the seat and its end writes the usage record.
 // A record slung for another bead is left alone. A failure is logged and does
-// not keep the seat: the patrol marks it on its next tick (gt-fu5zg7).
+// not keep the seat: the patrol marks it on its next tick.
 func (h *patrolScanHost) markSeatSubmitted(rig, name, beadID string) {
 	seat := supervisor.IntentSeat(h.seat(rig, name))
 	rec, err := intent.Read(h.town(), seat)
@@ -1177,7 +1172,7 @@ func (h *patrolScanHost) originBranchCheck(rig string) func(branch string) (bool
 // read from the rig's shared bare repository: the one repository of the rig no
 // polecat writes, and a submission Apply refuses from its own fields never
 // reaches it. A branch origin names with no commit is an answer, not a failed
-// read, so it is refused like an absent branch (gt-e1sd0v).
+// read, so it is refused like an absent branch.
 func (h *patrolScanHost) submissionOrigin(rig string, r outbox.Result) outbox.OriginTip {
 	if r.Submission == nil || outbox.SubmissionProblem(r.Submission, r.Status) != nil {
 		return outbox.OriginTip{}
@@ -1196,7 +1191,7 @@ func (h *patrolScanHost) submissionOrigin(rig string, r outbox.Result) outbox.Or
 // deleteMovedOffBranch deletes the branch a rework moved off: the sandbox record's
 // branch, when the bead's READY TO LAND block names another. origin's tip for it
 // must be the head the live MERGE REJECTION names, and the delete is made at that
-// tip (gt-rj521s). Any other tip is kept with one escalation; a failed delete is
+// tip. Any other tip is kept with one escalation; a failed delete is
 // logged and the submission's ready mark stands.
 func (h *patrolScanHost) deleteMovedOffBranch(rec session.SandboxRecord, hook, notes string) {
 	branch := strings.TrimSpace(rec.Branch)
@@ -1228,8 +1223,8 @@ func (h *patrolScanHost) deleteMovedOffBranch(rec session.SandboxRecord, hook, n
 		}
 	default:
 		// A restart stamps its start before it pushes the branch and clones it from origin outside
-		// the seat lock, so the branch stays while a start is in flight or its record is unreadable
-		// (gt-g443yk). The read is not atomic with the delete, on purpose: a start that stamps after
+		// the seat lock, so the branch stays while a start is in flight or its record is unreadable.
+		// The read is not atomic with the delete, on purpose: a start that stamps after
 		// this read can push before the delete lands; its clone then fails once, the host branch
 		// keeps the commits, and the next start pushes it again. No lock is added.
 		ir, err := h.Intent(rec.Rig, rec.Polecat)
@@ -1260,7 +1255,7 @@ func seatOutboxWriteSet(pending []string) map[string]bool {
 
 // recordAppliedSeatOutbox records what a pass applied. A write that fails is
 // logged: the next pass applies the outbox again, which can repeat a note or a
-// finding, and that is better than a record saying it was applied (gt-s4gfph).
+// finding, and that is better than a record saying it was applied.
 func (h *patrolScanHost) recordAppliedSeatOutbox(rig, name string, rec appliedSeatOutbox) {
 	path, err := appliedSeatOutboxPath(h.town(), rig, name)
 	if err != nil {
@@ -1276,9 +1271,9 @@ func (h *patrolScanHost) recordAppliedSeatOutbox(rig, name string, rec appliedSe
 // copied-out outbox asks for, and the seat's HELP request filed as an escalation
 // bead. escalationErr is the escalation write's own failure and readyErr the
 // ready write's; Apply joins them with the others, and each one alone keeps the
-// seat, so a write the bead did not get is made again (gt-s4gfph, gt-qk3ppr).
+// seat, so a write the bead did not get is made again.
 // pending names the other writes the store refused, for the applied record that
-// keeps the seat for them (gt-kj60e4).
+// keeps the seat for them.
 type seatOutboxStore struct {
 	bd            beads.Client
 	actor         string // the seat's address, author of its needs-split comment
@@ -1306,15 +1301,15 @@ type seatOutboxStore struct {
 	// writing status deferred: a result with no escalation. releaseHolder is the
 	// assignee the host read when it built the store; empty is a bead nobody
 	// holds, which the release opens too, since dispatch skips a bead at status
-	// deferred whether or not anyone holds it (gt-xz5oi2).
+	// deferred whether or not anyone holds it.
 	releaseOnDefer bool
 	releaseHolder  string
-	// closeReason, when set, closes the bead in place of a deferred status (gt-wdbas4).
+	// closeReason, when set, closes the bead in place of a deferred status.
 	closeReason string
 }
 
 // The writes an outbox application makes, as the applied record names the ones
-// a retry still has to make (gt-kj60e4).
+// a retry still has to make.
 const (
 	seatOutboxTitleWrite      = "title"
 	seatOutboxNotesWrite      = "notes"
@@ -1374,7 +1369,7 @@ func (s *seatOutboxStore) AddComment(beadID, author, text string) error {
 // keeping the split and status pending on failure. The rework label and
 // resume_branch note are added only when the reason's branch is this bead's
 // polecat branch and origin holds it; otherwise neither is written and the case
-// is logged, while a failed origin read stays pending (gt-cq2r9m).
+// is logged, while a failed origin read stays pending.
 func (s *seatOutboxStore) MarkNeedsSplit(beadID, reason string) error {
 	err := s.write(seatOutboxSplitWrite, func() error {
 		branch := done.NeedsSplitBranch(reason)
@@ -1439,15 +1434,15 @@ func (s *seatOutboxStore) resumeBranch(beadID, branch string) (bool, string, err
 }
 
 // SetStatus sets the bead's status, the seat's deferred result. A deferred
-// result with releaseOnDefer releases the bead to open with no assignee instead
-// (gt-xz5oi2): from the holder the host read, and only while the bead is still
+// result with releaseOnDefer releases the bead to open with no assignee instead:
+// from the holder the host read, and only while the bead is still
 // assigned to that holder. Another actor who took the bead since is left alone,
 // and that is not a failure. A bead nobody held is opened directly, since there
 // is no assignee to clear. A closeReason closes the seat's own or an unassigned
 // bead with ForceCloseWithReason; another holder is left alone and logged.
 //
 // The bead is read at the write: a terminal status writes nothing and returns
-// nil, and a failed read returns its error so the write stays pending (gt-mo86jg).
+// nil, and a failed read returns its error so the write stays pending.
 func (s *seatOutboxStore) SetStatus(beadID, status string) error {
 	return s.write(seatOutboxStatusWrite, func() error {
 		issue, err := s.bd.Show(beadID)
@@ -1460,7 +1455,7 @@ func (s *seatOutboxStore) SetStatus(beadID, status string) error {
 		if status == string(outbox.StatusDeferred) && s.closeReason != "" {
 			// Force only the seat's own bead or an unassigned one: a retry can
 			// read the bead long after the first read, and another actor's claim
-			// is kept (gt-r6beu6).
+			// is kept.
 			if holder := strings.TrimSpace(issue.Assignee); holder != "" && holder != s.actor {
 				if s.logf != nil {
 					s.logf("sandbox seat end: bead %s is held by %s, so it is not closed", beadID, holder)
@@ -1488,8 +1483,7 @@ func (s *seatOutboxStore) SetStatus(beadID, status string) error {
 // seatEndRelease says whether a seat's deferred result releases its bead, and
 // the holder it gives up: a result with no escalation releases, from the assignee
 // the host read (empty is a bead nobody holds). A result that carries an
-// escalation keeps its deferred status, which the seat's own record decides
-// (gt-qxlclw).
+// escalation keeps its deferred status, which the seat's own record decides.
 func seatEndRelease(issue *beads.Issue, decoded outbox.Result) (release bool, holder string) {
 	if decoded.Escalation != nil {
 		return false, ""
@@ -1498,7 +1492,7 @@ func seatEndRelease(issue *beads.Issue, decoded outbox.Result) (release bool, ho
 }
 
 // seatEndNoChangeReason is the close reason of a follow-up seat that needs no
-// change: deferred with no submission, escalating "NO CHANGE NEEDED" (gt-wdbas4).
+// change: deferred with no submission, escalating "NO CHANGE NEEDED".
 func seatEndNoChangeReason(issue *beads.Issue, decoded outbox.Result) string {
 	if decoded.Status != outbox.StatusDeferred || decoded.Submission != nil || decoded.Escalation == nil || !beads.HasLabel(issue, land.FollowUpLabel) {
 		return ""
@@ -1512,7 +1506,7 @@ func seatEndNoChangeReason(issue *beads.Issue, decoded outbox.Result) string {
 
 // endNoChangeMolecule ends the molecule issue is attached to, as gt bead close
 // does: its open steps, then the root, unforced. The bead is closed already, so
-// a failure is logged rather than returned (gt-wdbas4).
+// a failure is logged rather than returned.
 func endNoChangeMolecule(b beads.Client, issue *beads.Issue, logf func(string, ...any)) {
 	att := beads.ParseAttachmentFields(issue)
 	if att == nil || att.AttachedMolecule == "" {
@@ -1530,7 +1524,7 @@ func endNoChangeMolecule(b beads.Client, issue *beads.Issue, logf func(string, .
 // Escalate files the seat's HELP request as an escalation bead, remembering a
 // failure so the caller can keep the seat for it. A retry store makes only the
 // writes its record left pending, so the escalation it skips is finishSeatOutbox's
-// own write (gt-s4gfph).
+// own write.
 func (s *seatOutboxStore) Escalate(beadID, actor, text string) error {
 	if s.only != nil {
 		return nil
@@ -1546,7 +1540,7 @@ func (s *seatOutboxStore) Escalate(beadID, actor, text string) error {
 // landing worker picks the bead by in one update, as gt done marks its own
 // submission: the block and the label land together or not at all. The rework
 // and overseer-review labels are removed with it, because a new head must face
-// om again (gt-g8t3m). A write the store reported is read back for the label,
+// om again. A write the store reported is read back for the label,
 // since bd reporting success is not proof the write persisted (GH#1945): a lost
 // label is a submission nothing picks up, and only a later pass retrying this
 // write repairs it.
@@ -1557,7 +1551,7 @@ func (s *seatOutboxStore) Escalate(beadID, actor, text string) error {
 // label write is made either way. The failure is remembered so the seat's end
 // keeps the seat for it, and the retry knows the write is still pending. A retry
 // store that names only the other pending writes skips this one, which
-// finishSeatOutbox makes itself (gt-s4gfph).
+// finishSeatOutbox makes itself.
 func (s *seatOutboxStore) MarkReadyToLand(beadID, note string) error {
 	if s.only != nil {
 		return nil
@@ -1629,8 +1623,8 @@ func readyBlockWritten(notes string, want land.Work) bool {
 // One open escalation stands for one request about one bead, which its
 // fingerprint keys: a raise that finds the same request already open writes
 // nothing, so a pass whose applied record was lost, or the patrol's own outbox
-// poll, adds no second bead for it (gt-vwry). A later, different request about
-// the same bead is a second ask and files its own bead (gt-kj60e4).
+// poll, adds no second bead for it. A later, different request about
+// the same bead is a second ask and files its own bead.
 func (h *patrolScanHost) fileSeatEscalation(beadID, actor, text string) error {
 	bd := h.recoveryBeads()
 	title := seatEscalationHeadline(text)
@@ -1657,8 +1651,8 @@ func (h *patrolScanHost) fileSeatEscalation(beadID, actor, text string) error {
 	return nil
 }
 
-// seatEndEscalate skips a request the outbox poll already raised, even one since closed, and returns the error of an unreadable record rather than filing it again (gt-3jt9j3).
-// A request it files is recorded as raised, so the poll skips it too once the escalation is closed (gt-b9xyqw).
+// seatEndEscalate skips a request the outbox poll already raised, even one since closed, and returns the error of an unreadable record rather than filing it again.
+// A request it files is recorded as raised, so the poll skips it too once the escalation is closed.
 func (h *patrolScanHost) seatEndEscalate(beadID, actor, text string) error {
 	key := notify.FingerprintLabel(seatEscalationKey(beadID, text))
 	raised, err := h.d.outboxPollFiledRecord(h.town()).hasRaised(key)
@@ -1680,7 +1674,7 @@ func (h *patrolScanHost) seatEndEscalate(beadID, actor, text string) error {
 // seatEscalationKey is the alert key one outbox escalation request is filed
 // under, whoever files it: the bead it is about and the request's own text. A
 // key of the bead alone would take a second, different request for a repeat of
-// the first and drop it (gt-kj60e4). The NUL separator keeps the two apart: no
+// the first and drop it. The NUL separator keeps the two apart: no
 // bead id holds one, so two requests can never spell the same key.
 func seatEscalationKey(beadID, text string) string {
 	return seatEscalationSource + ":" + beadID + "\x00" + text
@@ -1765,11 +1759,11 @@ func (h *patrolScanHost) sandboxFailed(gateway, name string) (bool, error) {
 // with its record, so the seat name is free. It returns the reason the seat is
 // kept, or "" when that sandbox and its record were removed. The gateway is
 // asked again through session.CleanupErroredSandboxWithRecord, so a sandbox that
-// stopped failing in between keeps the seat for a later pass (gt-jhoi1).
+// stopped failing in between keeps the seat for a later pass.
 //
 // A seat with no record has its sandbox at the gateway the town's seat config
 // names, so the delete is keyed by that gateway and the seat's own name rather
-// than keeping the seat forever (gt-jhoi1).
+// than keeping the seat forever.
 func (h *patrolScanHost) removeErroredSeatSandbox(rig, name, gateway string) string {
 	status := h.sandboxStatus
 	if status == nil {
@@ -1798,7 +1792,7 @@ func (h *patrolScanHost) removeErroredSeatSandbox(rig, name, gateway string) str
 }
 
 // endHeldSandboxAtLanding ends the sandbox a landed seat's gateway still holds,
-// once every other fact has released the seat (gt-0vb2fy). It is the patrol's
+// once every other fact has released the seat. It is the patrol's
 // own path, endHeldSandbox: the sandbox answers whether its ended marker is set,
 // and when it is the record deleter copies the transcripts and deletes the
 // sandbox. The record is then dropped, as the patrol drops it.
@@ -1852,7 +1846,7 @@ const sandboxSeatEndJoinBudget = 2 * time.Second
 // The step is named by the seat when the Worker is a polecat's own name on a
 // polecat branch, and by the bead when it is not: a takeover lands a crew
 // branch, whose Worker is the crew actor, so the bead names the seats the step
-// ends (gt-m1qf31). The subject is the whole phrase after "sandbox seat end ",
+// ends. The subject is the whole phrase after "sandbox seat end ",
 // so a bead id is never printed where a seat name belongs.
 //
 // The stop check and the count are one step under sandboxSeatEndMu, the lock
@@ -1974,7 +1968,7 @@ func (d *Daemon) runSandboxSeatEnd(rigName string, landings *land.LandingsFile, 
 // slung to; a name both name is offered once, with the branch its block gave.
 // A bead and a registry that both name no seat are left alone: one log line
 // and no end. The bead is named as "bead <id>" in every line, never in the
-// seat-name slot of "sandbox seat end <rig>/<name>" (gt-m1qf31, gt-bf8bb2).
+// seat-name slot of "sandbox seat end <rig>/<name>".
 func (d *Daemon) endSandboxSeatsOfBead(rigName string, landings *land.LandingsFile, w land.Work) {
 	if strings.TrimSpace(w.BeadID) == "" {
 		d.logger.Printf("sandbox seat end: kept: the landing names no bead, so no polecat seat is resolved")
@@ -1983,7 +1977,7 @@ func (d *Daemon) endSandboxSeatsOfBead(rigName string, landings *land.LandingsFi
 	seats, err := landingSeats(d.rigWorkBeads(rigName), rigName, w.BeadID)
 	if err != nil {
 		// A bead that names no seat may still be one whose seat only a sandbox
-		// record names; any other refusal ends the search (gt-bf8bb2).
+		// record names; any other refusal ends the search.
 		var noSeat noLandingSeatError
 		if !errors.As(err, &noSeat) {
 			d.logger.Printf("sandbox seat end bead %s: kept: %v", w.BeadID, err)
@@ -1992,7 +1986,7 @@ func (d *Daemon) endSandboxSeatsOfBead(rigName string, landings *land.LandingsFi
 		seats = map[string]string{}
 	}
 	// The bead's sandbox records name the seats it was slung to; a name both
-	// the bead and a record name keeps its block's branch (gt-bf8bb2).
+	// the bead and a record name keeps its block's branch.
 	recordSeats, recordErr := sandboxSeatsOfBead(d.config.TownRoot, rigName, w.BeadID)
 	if recordErr != nil {
 		// A registry that cannot be listed costs only its names.
@@ -2044,7 +2038,7 @@ func (d *Daemon) endSandboxSeatsOfBead(rigName string, landings *land.LandingsFi
 // names: the one its sandbox record holds. The seat is this bead's seat while
 // its intent record still hooks beadID, or, after the gt done that cleared the
 // hook, while the bead is its last source issue: the seat's own finish is a
-// fact the end settles, not the offer (gt-m1qf31, gt-xb20n9). A reason, not an
+// fact the end settles, not the offer. A reason, not an
 // error, says why a readable seat does not resolve a branch; a read that failed
 // is returned as an error so its caller says which read failed.
 func (d *Daemon) assigneeSeatBranch(rig, name, beadID string) (branch, reason string, notDone bool, err error) {
@@ -2072,7 +2066,7 @@ func (d *Daemon) assigneeSeatBranch(rig, name, beadID string) (branch, reason st
 // beadID. The offer makes no gateway call and does not ask the agent state: a
 // seat that has not reached "done" is offered with the AgentNotDone flag, and
 // endFinishedSandboxSeat keeps it unless its held sandbox's ended marker shows
-// it finished (gt-xb20n9).
+// it finished.
 func seatEndsBead(fields *beads.AgentFields, beadID string) string {
 	hook := strings.TrimSpace(fields.HookBead)
 	switch {
@@ -2088,7 +2082,7 @@ func seatEndsBead(fields *beads.AgentFields, beadID string) string {
 }
 
 // noLandingSeatError is landingSeats' answer for a bead that names no polecat
-// seat: the caller tells it from a failed bead read (gt-bf8bb2).
+// seat: the caller tells it from a failed bead read.
 type noLandingSeatError struct {
 	Assignee string
 }
@@ -2104,8 +2098,7 @@ func (e noLandingSeatError) Error() string {
 // sandbox record. Every block is read (an earlier attempt of a rework is
 // another seat), and the assignee and each holder note count when they read
 // <rig>/polecats/<name>. A name that is not one path segment is skipped, and a
-// bead left with no seat is an error: the caller ends nothing rather than guess
-// (gt-m1qf31).
+// bead left with no seat is an error: the caller ends nothing rather than guess.
 func landingSeats(reader beadReader, rig, beadID string) (map[string]string, error) {
 	if reader == nil {
 		return nil, errors.New("no bead reader is wired to resolve its seats")
@@ -2154,7 +2147,7 @@ func landingSeats(reader beadReader, rig, beadID string) (map[string]string, err
 	addAddress(issue.Assignee)
 	// A crew submission that claimed a polecat's bead leaves the seat it took
 	// the bead from in a holder note, since the assignee is then the crew actor.
-	// That seat is the bead's seat as the assignee would have been (gt-oiu5f7).
+	// That seat is the bead's seat as the assignee would have been.
 	for _, seat := range land.HolderSeats(issue.Notes) {
 		addAddress(seat)
 	}

@@ -23,7 +23,7 @@ import (
 	"github.com/steveyegge/gastown/internal/config"
 )
 
-// scheduled_maintenance's history archive (gt-7nxj4): in the maintenance
+// scheduled_maintenance's history archive: in the maintenance
 // window, and before that window's gc, each database's new dolt_log rows are
 // appended to <archive_dir>/dolt-log-<db>-<UTC date>.csv.gz and its new events
 // rows to <archive_dir>/events-<db>-<UTC date>.csv.gz. A flatten or rewrite
@@ -59,7 +59,7 @@ const (
 	maintenanceArchiveSource = "scheduled_maintenance"
 )
 
-// archiveCSVHeader is the commit file's column order (gt-7nxj4).
+// archiveCSVHeader is the commit file's column order.
 var archiveCSVHeader = []string{"commit_hash", "committer", "date", "message"}
 
 // ArchiveWatermark records how far a database's commit archive has been read:
@@ -67,8 +67,7 @@ var archiveCSVHeader = []string{"commit_hash", "committer", "date", "message"}
 // It is the status line's "archived through" date, not the export's cursor. The
 // export selects every dolt_log hash that no archive file holds, the same rule
 // the pre-flatten check reads, so a commit dated before this date but missing
-// from the files is still exported and still counts as behind until it is
-// (gt-7nxj4, gt-98eug).
+// from the files is still exported and still counts as behind until it is.
 type ArchiveWatermark struct {
 	Date   time.Time `json:"date"`
 	Hashes []string  `json:"hashes"`
@@ -142,7 +141,7 @@ type EventsArchiveWatermark struct {
 // in its window. A timestamp with no id cannot say which rows at it are
 // already archived, so it is refused rather than read as the start of the
 // table (which would write those rows out twice); an id without a timestamp
-// cannot be placed in the window at all (gt-7nxj4).
+// cannot be placed in the window at all.
 func (w EventsArchiveWatermark) Validate() error {
 	if w.CreatedAt == "" {
 		if len(w.Archived) > 0 {
@@ -197,7 +196,7 @@ func (w EventsArchiveWatermark) ArchivedIDs() map[string]bool {
 // written, and every id written at or after that date minus the lookback. A
 // pair from the old window whose created_at is now outside it is dropped, so
 // the set stays the size of one window's rows instead of growing with the
-// archive (gt-7nxj4).
+// archive.
 func (w EventsArchiveWatermark) written(columns []string, rows [][]string) (EventsArchiveWatermark, error) {
 	createdAt, id, err := eventsWatermarkColumns(columns)
 	if err != nil {
@@ -298,8 +297,7 @@ type archiveEvents struct {
 
 // archiveNullCell marks a NULL events value in the CSV. CSV has no null, so
 // writing a NULL as an empty field would archive it identically to the empty
-// string; encodeArchiveCell's escape is what keeps them distinguishable
-// (gt-7nxj4).
+// string; encodeArchiveCell's escape is what keeps them distinguishable.
 const archiveNullCell = `\N`
 
 // encodeArchiveCell renders one scanned events value for the CSV. NULL becomes
@@ -350,7 +348,7 @@ func archiveRunFailure(databases []string, err error) (map[string]bool, map[stri
 // Each database's two exports keep taking limit-sized batches until a batch's
 // read comes back short (fewer rows than the bound, so nothing more is behind),
 // a batch records no progress, a batch fails, the archive_budget deadline
-// passes, or the per-cycle batch bound is reached (gt-o4sk8.1). A short batch
+// passes, or the per-cycle batch bound is reached. A short batch
 // is measured on the rows the read returned, not on the rows written, so an
 // events read that re-returns the lookback window's archived rows cannot end
 // the loop early. Every database still gets one batch of each export, however
@@ -374,13 +372,13 @@ func archiveRunFailure(databases []string, err error) (map[string]bool, map[stri
 // The step reads beside a live town and asks the town nothing: every read is a
 // SELECT through the server and every write is an archive file, so a landing
 // pass or a held gate slot is no conflict, and waiting for a quiet moment left
-// the archive unrun for days (gt-3b4iou). A misconfigured directory, batch
+// the archive unrun for days. A misconfigured directory, batch
 // bound or budget is a failure: it does not stop the backup, and it skips the
 // gc of every database.
 //
 // A run with no new commit dates the newest commit file as its own last good
 // result, so the duty is not due; a run that wrote one, failed or left work
-// behind dates nothing and the duty stays due (gt-h8dkz2).
+// behind dates nothing and the duty stays due.
 func (d *Daemon) maintenanceArchive(databases []string) (map[string]bool, map[string]archiveDatabaseOutcome) {
 	dir, err := d.maintenanceArchiveDir()
 	if err != nil {
@@ -598,7 +596,7 @@ func (d *Daemon) maintenanceArchiveDir() (string, error) {
 
 // maintenanceArchiveLimits returns the configured per-run bounds for the
 // dolt_log and events reads. An absent config section reads the defaults, so an
-// unset setting behaves as before the settings existed (gt-s6srv).
+// unset setting behaves as before the settings existed.
 func (d *Daemon) maintenanceArchiveLimits() (commit, events int, err error) {
 	pc := d.patrol()
 	if pc == nil || pc.Patrols == nil {
@@ -627,7 +625,7 @@ func (d *Daemon) maintenanceArchiveBudget() (time.Duration, error) {
 // maintenanceArchiveMaxBatchesPerExport bounds one export's batches in a cycle
 // so a clock the caller injects, one that never reaches the deadline, cannot
 // hold the step forever. A database still behind at the bound keeps its
-// watermark and the next cycle continues from it (gt-o4sk8.1).
+// watermark and the next cycle continues from it.
 const maintenanceArchiveMaxBatchesPerExport = 1000
 
 // archiveStop is why archiveUntilCaughtUp stopped.
@@ -670,12 +668,12 @@ func archiveStopLeftBehind(stop archiveStop) bool {
 // lookback window, so a full page can carry rows the watermark already holds.
 // The events export moves such a page out of the way itself
 // (maintenanceArchiveEvents), so a page short only after filtering never ends
-// the loop with rows still behind (gt-o4sk8.1). The first batch always runs,
+// the loop with rows still behind. The first batch always runs,
 // even past the deadline, so every database gets its one batch in a cycle; the
 // deadline only stops the extra ones. The caller marks the database unarchived
 // and logs the reason on archiveStopBudget and archiveStopCapped, so the gc
 // waits and an operator can tell the database is still behind. The batch
-// itself has already kept the watermark unchanged on a failure (gt-7nxj4).
+// itself has already kept the watermark unchanged on a failure.
 //
 // archived sums the rows the batches wrote, which the request path reports and
 // the 03:00 cycle ignores. read is what a batch's read returned and decides the
@@ -996,8 +994,8 @@ func newestEventsTimestamp(createdAtColumn int, rows [][]string) (time.Time, str
 
 // archiveExport is one database's export into one archive file. Until the
 // caller records the watermark, every member this export appended can be
-// undone, so the watermark is the only record of a complete export
-// (gt-7nxj4). State it does not cover: a process that dies between a member's
+// undone, so the watermark is the only record of a complete export.
+// State it does not cover: a process that dies between a member's
 // write and the watermark record leaves that member behind, and the next run
 // appends it again (an error, not a crash, is what fail covers).
 type archiveExport struct {
@@ -1383,7 +1381,7 @@ func archivedCommitHashesFromFile(path string) (out []string, err error) {
 // first by (date, commit_hash), with no WHERE clause and no argument list. The
 // archived hashes are skipped in Go (firstUnarchivedCommits), because a
 // NOT IN list holds one placeholder per archived hash and grows with every
-// commit ever archived, toward the driver's placeholder cap (gt-98eug). Skipping
+// commit ever archived, toward the driver's placeholder cap. Skipping
 // after the read still lets a backdated or out-of-order commit through, which a
 // date bound would never read while the pre-flatten check counts it as behind
 // forever, and the limit counts only fresh commits.
