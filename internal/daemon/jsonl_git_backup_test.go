@@ -698,6 +698,53 @@ func TestApplyPollutionFilter_MissingExportSkipsQuietly(t *testing.T) {
 	}
 }
 
+// pollutionFilterLog runs applyPollutionFilter over lines as one gt issues
+// export, requires every line dropped, and returns the log.
+func pollutionFilterLog(t *testing.T, lines []string) string {
+	t.Helper()
+	repo := filepath.Join(t.TempDir(), "backup")
+	if err := os.MkdirAll(filepath.Join(repo, "gt"), 0755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "gt", "issues.jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	var logs strings.Builder
+	d := &Daemon{logger: log.New(&logs, "", 0)}
+	if got := d.applyPollutionFilter(repo, []string{"gt"}); got["gt"] != len(lines) {
+		t.Fatalf("applyPollutionFilter = %v, want gt=%d", got, len(lines))
+	}
+	return logs.String()
+}
+
+// The log names up to maxPollutionIDsLogged dropped ids, "(no id)" for an id-less record, and no title.
+func TestPollutionFilterNamesWhatItDrops(t *testing.T) {
+	t.Parallel()
+	polluted := func(id string) string {
+		return `{"id":"` + id + `","title":"Test issue TITLE-MARKER"}`
+	}
+	var many []string
+	for i := 1; i <= 25; i++ {
+		many = append(many, polluted(fmt.Sprintf("gt-p%02d", i)))
+	}
+	two := pollutionFilterLog(t, many[:2])
+	capped := pollutionFilterLog(t, many)
+	noID := pollutionFilterLog(t, []string{`{"title":"Test issue TITLE-MARKER"}`})
+
+	if !strings.Contains(two, `"gt-p01", "gt-p02"`) {
+		t.Errorf("log does not name both dropped ids: %q", two)
+	}
+	if n := strings.Count(capped, `"gt-p`); n != maxPollutionIDsLogged || !strings.Contains(capped, `"gt-p20", and 5 more`) {
+		t.Errorf("log names %d ids, want %d then \"and 5 more\": %q", n, maxPollutionIDsLogged, capped)
+	}
+	if !strings.Contains(noID, `"(no id)"`) {
+		t.Errorf("record with no string id is not named (no id): %q", noID)
+	}
+	if all := two + capped + noID; strings.Contains(all, "TITLE-MARKER") {
+		t.Errorf("a dropped record's title reached the log: %q", all)
+	}
+}
+
 // The per-shard loop keeps filtering the shards it can read: a shard that fails
 // is named and the others still lose their pollution, so one unreadable file
 // does not quietly disable the filter for the whole export (gt-fhcwe).
