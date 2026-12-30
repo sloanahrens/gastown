@@ -959,13 +959,13 @@ func dashboardReadyPart(s *dashboard.Summary, read func() (int, *time.Time, map[
 // dashWhyMax is how many characters of a failed read's reason the page is sent.
 const dashWhyMax = 200
 
-// dashWhyHead is how many runes a reason over dashWhyMax keeps from its start;
-// the rest of the cut is the gap and the reason's end, where a failed command's
-// cause sits (gt-h2knpj).
-const (
-	dashWhyHead = 60
-	dashWhyGap  = " … "
-)
+// dashWhyHead is how many runes a reason over dashWhyMax keeps from its start.
+const dashWhyHead = 60
+
+// dashWhyGap is the mark that stands for the cut-out middle of a reason over
+// dashWhyMax, between its head and its end, where a failed command's cause sits
+// (gt-h2knpj).
+const dashWhyGap = " … "
 
 // dashWhyNoText is the reason of a failed read whose error has no text to name,
 // so a failure never reads as a success (gt-6qc3nw.2).
