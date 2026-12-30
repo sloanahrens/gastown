@@ -526,7 +526,7 @@ func (c *dashSeatCache) put(id, key string, item polecatInventoryItem) {
 // rejection is dated from its re-sling, not from the dispatch it was submitted
 // on, and shows the same age the guard judges it by (gt-chd44). A bead the
 // event log does not date gets the zero time: the agent bead has no writers, so
-// its last write was stale (agent bead retirement, 2026-12-01 ruling).
+// its last write is stale.
 // The clock is the one dispatches.Starts read for this poll, so an unreadable
 // log has already failed the poll. A seat the guard restarted on the run is
 // dated from the restart the guard adopted for it (daemon.OverrunRestartClock),

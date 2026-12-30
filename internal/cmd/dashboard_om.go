@@ -976,8 +976,8 @@ func (r *omReader) beginMerge(m omMerge) {
 	// A merge line that names no commits must not erase the ones the bead's
 	// landing began with: a rig whose landing merges through a pull request
 	// logs a second line for it ("merged <cand> on main through pull request
-	// #N", the daemon log of 2026-10-12), and the commits — the candidate a
-	// running review is joined by — came from the first.
+	// #N"), and the commits — the candidate a running review is joined by — came
+	// from the first.
 	if old, ok := r.merges[m.Bead]; ok && m.Cand == "" && old.Cand != "" {
 		m.Head, m.Tip, m.Cand = old.Head, old.Tip, old.Cand
 	}
