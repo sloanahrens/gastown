@@ -1,5 +1,5 @@
-// Package doltbackup owns the layout of the nightly Dolt backups
-// (gt-8z769.5): one dated directory per night under the backup root
+// Package doltbackup owns the layout of the nightly Dolt
+// backups: one dated directory per night under the backup root
 // (DefaultRoot: ~/gt-backups/dolt unless RootEnv is set), outside the town
 // root, holding one Dolt backup per database:
 //

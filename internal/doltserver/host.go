@@ -223,7 +223,7 @@ func (h *host) bdEnviron() []string {
 
 // bdFor is the bd client for the rig beads dir beadsDir of the town at townRoot.
 // The town's named endpoint replaces any inherited one, because bd cannot find
-// a beads dir outside the town tree to apply it itself (gt-xnv94x).
+// a beads dir outside the town tree to apply it itself.
 func (h *host) bdFor(townRoot, beadsDir string) *beads.Beads {
 	env := configpkg.NormalizeConfiguredDoltEnv(h.bdEnviron(), townRoot)
 	return beads.NewWithBeadsDir(townRoot, beadsDir, beads.WithEnv(env), beads.WithEnvRunner(h.bdRunner))
@@ -377,7 +377,7 @@ func exitCode(err error) int {
 // result (nil for a clean exit).
 //
 // Reaping is what keeps a dead child visible to processAlive: kill(pid, 0)
-// succeeds on a zombie (gt-fpunm).
+// succeeds on a zombie.
 type startedProcess struct {
 	pid  int
 	done chan struct{}
@@ -406,7 +406,7 @@ func (p *startedProcess) waitErr() error {
 }
 
 // startProcess starts a long-running process (the sql-server) and reaps it on
-// exit, so processAlive sees the death (gt-fpunm).
+// exit, so processAlive sees the death.
 func (h *host) startProcess(cmd *exec.Cmd) (*startedProcess, error) {
 	if h.start != nil {
 		return h.start(cmd)

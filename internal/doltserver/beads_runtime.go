@@ -47,7 +47,7 @@ func ReadBeadsRuntimeConfig(beadsDir string) (cfg BeadsRuntimeConfig, ok bool) {
 		host = "127.0.0.1"
 	}
 	// The port file wins; the deprecated key is the fallback until a port file
-	// exists (gt-49f3pn).
+	// exists.
 	port := 0
 	if data, err := os.ReadFile(filepath.Join(beadsDir, "dolt-server.port")); err == nil {
 		if parsed, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil && parsed > 0 {

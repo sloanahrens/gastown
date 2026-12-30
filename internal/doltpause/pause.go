@@ -1,5 +1,5 @@
 // Package doltpause reads and writes the Dolt pause marker,
-// <town>/daemon/dolt.pause (gt-8z769.2).
+// <town>/daemon/dolt.pause.
 //
 // The owner of a deliberate Dolt outage (the GC actor, the nightly backup, an
 // operator running `gt dolt pause`) writes the marker before it stops or

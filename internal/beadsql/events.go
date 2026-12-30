@@ -7,7 +7,7 @@ import (
 )
 
 // The events retention statements are the one DML gastown sends to a bd table;
-// reaper.PurgeEvents carries the rationale (gt-hk21d). They stay here so the
+// reaper.PurgeEvents carries the rationale. They stay here so the
 // table text lives with every other statement gastown sends, and the read-only
 // guard keeps every other DB call as it was.
 

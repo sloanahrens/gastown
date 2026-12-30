@@ -28,7 +28,7 @@ func BeadsDirForDatabase(townRoot, dbName string, extraRoots ...string) (string,
 	// The inverse of DatabaseForBeadsDir: the caller found a database on the
 	// server and must hand the write to bd, which selects its database by
 	// beads dir. The town's own workspaces are searched first; extraRoots
-	// follow, for a workspace outside the town such as ~/.claude (gt-33etw).
+	// follow, for a workspace outside the town such as ~/.claude.
 	//
 	// A metadata.json that is present but unreadable reads as naming no
 	// database, so the search goes on past it: a match in a later root still

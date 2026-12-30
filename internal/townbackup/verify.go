@@ -98,7 +98,7 @@ func verify(archive string, bound int64) (res Result, err error) {
 		// directory holds no content and a symlink's content is its target's
 		// name, so both are checked by name; a regular file's content is judged
 		// below; every other type can carry content no check would see, so it is
-		// refused rather than skipped (gt-2rj9jc).
+		// refused rather than skipped.
 		switch hdr.Typeflag {
 		case tar.TypeDir:
 			continue

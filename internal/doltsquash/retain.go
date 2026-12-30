@@ -271,7 +271,7 @@ func commonCommits(main, retained []historyCommit) ([]commitPair, error) {
 //
 // The set is by name, not by prefix: a catalog name this set does not know is
 // read and compared like a data table, so no table is left out of a
-// verification on the strength of its name alone (gt-hizbpr).
+// verification on the strength of its name alone.
 var doltSystemTables = map[string]bool{
 	"dolt_conflicts":             true,
 	"dolt_constraint_violations": true,
