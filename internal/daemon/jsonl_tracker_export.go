@@ -43,6 +43,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -64,9 +65,29 @@ const jsonlTrackerExportTimeout = 5 * time.Minute
 
 // trackerExportTables are the tables a tracker rig's export fills, in the order
 // the backup writes them. The export carries nothing for events, config or
-// metadata, so the backup leaves its copies of those as they are and says so in
-// the log.
+// metadata, so the backup leaves its copies of those as they are and marks them
+// in preTrackerMarker (preTrackerText).
 var trackerExportTables = []string{"issues", "labels", "dependencies", "comments"}
+
+// preTrackerMarker is the file a published tracker export writes into the
+// database's backup directory, naming the tables whose files predate the move to
+// the tracker. Nothing is removed; the file says which copies are stale.
+const preTrackerMarker = "PRE-TRACKER.md"
+
+// preTrackerText is the marker's text: each table in supplemental that the
+// tracker export does not fill (filled), in supplemental's order. It carries no
+// date and no count, so an unchanged rig writes the same bytes every cycle.
+func preTrackerText(supplemental, filled []string) string {
+	var b strings.Builder
+	b.WriteString("# Pre-tracker files\n\n")
+	b.WriteString("This rig is read through the tracker, and the tracker export does not write the tables listed below. Their files in this directory (including any numbered shards) are from before the rig moved to the tracker, and they are not refreshed. They are kept, not removed.\n\n")
+	for _, table := range supplemental {
+		if !slices.Contains(filled, table) {
+			fmt.Fprintf(&b, "- %s\n", table)
+		}
+	}
+	return b.String()
+}
 
 // trackerRigExporter streams one rig's export, calling emit for each record in
 // stream order. It is the daemon's seam to the tracker client: a test hands it
@@ -275,8 +296,14 @@ func (d *Daemon) exportTrackerDatabaseToJsonl(rig, db, dbDir string, scrub bool)
 	if err != nil {
 		return 0, err
 	}
+	// The marker is written after a publish only: a stream that broke wrote
+	// none, and a marker that cannot be written fails this database's export
+	// like a failed publish does.
+	if err := os.WriteFile(filepath.Join(dbDir, preTrackerMarker), []byte(preTrackerText(supplementalTables, trackerExportTables)), 0o644); err != nil {
+		return 0, fmt.Errorf("writing %s: %w", preTrackerMarker, err)
+	}
 	d.logger.Printf("jsonl_git_backup: %s: exported %d records from rig %s through the tracker export", db, total, rig)
-	d.logger.Printf("jsonl_git_backup: %s: the tracker export carries no events, config or metadata — the backup's copies of those are left as they are", db)
+	d.logger.Printf("jsonl_git_backup: %s: the tracker export carries no events, config or metadata — the backup's copies of those are left as they are and marked in %s", db, preTrackerMarker)
 	return total, nil
 }
 
