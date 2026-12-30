@@ -7,9 +7,47 @@ import (
 	"go/format"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/steveyegge/gastown/internal/presubmit"
 )
+
+// testwaitsRuleFile is the presubmit rule source whose presence in the worktree
+// says this checkout carries the testwaits check to run.
+const testwaitsRuleFile = "internal/presubmit/testwaits.go"
+
+// refuseUnboundedTestWaits refuses a submission whose added test lines wait
+// with no bound, before the push: the gate fails such a branch at testwaits, and
+// a seat runs no gate. It runs only where testwaitsRuleFile exists under the
+// worktree; an absent file skips the check and any other stat error refuses.
+func refuseUnboundedTestWaits(g doneSeatGit, base string) error {
+	if _, err := os.Stat(filepath.Join(g.WorkDir(), testwaitsRuleFile)); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("cannot submit: checking whether the testwaits check applies: %w", err)
+	}
+	diff, err := presubmit.ReadDiff(g.Output, base)
+	if err != nil {
+		return fmt.Errorf("cannot submit: reading the branch diff for the testwaits check: %w", err)
+	}
+	res, err := presubmit.JudgeTestWaits(bytes.NewReader(diff), func(p string) ([]byte, error) {
+		return g.ShowFileBytesAtRev("HEAD", p)
+	})
+	if err != nil {
+		return fmt.Errorf("cannot submit: judging the added test lines for waits with no bound: %w", err)
+	}
+	if len(res.Findings) == 0 {
+		return nil
+	}
+	var lines []string
+	for _, f := range res.Findings {
+		lines = append(lines, fmt.Sprintf("%s:%d: added wait with no bound: %s", f.Path, f.Line, f.Text))
+	}
+	return fmt.Errorf("cannot submit: the branch adds %d test line(s) that wait with no bound, which the gate fails at testwaits:\n%s\nBound each wait with a select case on a timer or clock (a time.After arm needs //testpolicy:allow no-sleep, as in buildsrc_test.go), a loop condition, a Wait call inside a synctest.Test literal, synctest.Wait, or a non-select form; a select of only data channels and the test's own context counts as no bound", len(res.Findings), strings.Join(lines, "\n"))
+}
 
 // refuseUnparsedGoFiles refuses a submission whose changed Go files do not parse
 // or are not gofmt-formatted, before the push: a sandbox seat has no Go toolchain.
