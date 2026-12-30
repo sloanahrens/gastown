@@ -59,7 +59,7 @@ func TestRuleFlagsAssignments(t *testing.T) {
 		RuleLandingStuck, RuleQueueStuck, RuleRedMain, RuleRejectedTwice, RuleReviewRejected,
 		RuleTierSweepRed, RuleEscalation, RuleSlotHeld, RuleSlotDeadHolder, RulePolecatStall, RuleBDSlow,
 		RuleHostDiskCrit, RuleHostMemLow, RuleHostForgejoDown,
-		RuleQuestionNew, RuleQuestionAnswered, RuleDispatchIdle,
+		RuleQuestionNew, RuleQuestionAnswered, RuleDispatchIdle, RuleDispatchEmpty,
 		RuleIdleUnderHold,
 		RuleDeployFailed,
 		RuleReviewBacklog,
@@ -256,5 +256,35 @@ func TestBeadEventsHeavyKind(t *testing.T) {
 					tc.name, listed[tc.kind], got, f, ok, RuleOwner(got), tc.wantRule, flagsAsk, OwnerOverseer)
 			}
 		})
+	}
+}
+
+// TestDispatchEmptyRuleIsRegistered: a dispatch-empty item resolves to the
+// literal rule dispatch.empty, which wakes the overseer and has its own
+// overseer owner row; Kinds() lists the kind so the rule and owner checks
+// include it (gt-0a2nq3).
+func TestDispatchEmptyRuleIsRegistered(t *testing.T) {
+	t.Parallel()
+
+	listed := false
+	for _, k := range Kinds() {
+		listed = listed || k == KindDispatchEmpty
+	}
+	if !listed {
+		t.Errorf("Kinds() does not list %q, so readers and the rule checks skip it", KindDispatchEmpty)
+	}
+
+	rule := RuleFor(Item{Kind: KindDispatchEmpty, Key: "dispatch-empty:spec"})
+	if rule != "dispatch.empty" {
+		t.Fatalf("RuleFor(dispatch-empty item) = %q, want %q", rule, "dispatch.empty")
+	}
+	if f, ok := Flags(rule); !ok || !f.Wake || f.Handled != HandledOperatorAction {
+		t.Errorf("Flags(%s) = %+v, %t, want operator_action and wake", rule, f, ok)
+	}
+	if owner, ok := ruleOwners[rule]; !ok || owner != OwnerOverseer {
+		t.Errorf("ruleOwners[%q] = %q (present %t), want %q", rule, owner, ok, OwnerOverseer)
+	}
+	if owner := RuleOwner(rule); owner != OwnerOverseer {
+		t.Errorf("RuleOwner(%s) = %q, want %q", rule, owner, OwnerOverseer)
 	}
 }

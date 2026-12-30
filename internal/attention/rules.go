@@ -117,6 +117,10 @@ const (
 	// RuleDispatchIdle is the idle-dispatcher rule (gt-wil0h).
 	RuleDispatchIdle = "dispatch.idle"
 
+	// RuleDispatchEmpty is the empty-queue rule: seats are free and the spec
+	// dispatcher has had nothing to give them for a while (gt-0a2nq3).
+	RuleDispatchEmpty = "dispatch.empty"
+
 	// RuleDeployFailed is the failed-deploy rule (gt-hcbft).
 	RuleDeployFailed = "deploy.failed"
 
@@ -501,6 +505,9 @@ var ruleFlags = map[string]RuleFlags{
 	// Free seats and dispatchable beads with nothing started is work that is
 	// not happening, which no rule over existing work can see.
 	RuleDispatchIdle: flagsWake,
+	// Free seats with nothing to dispatch for a while wakes the overseer to
+	// find work for them.
+	RuleDispatchEmpty: flagsWake,
 	// A deploy that failed is an app that did not ship; it waits on the
 	// overseer until the next run of that workflow is green.
 	RuleDeployFailed: flagsWake,
@@ -843,6 +850,7 @@ var kindRules = map[Kind]string{
 	KindQuestionStale:                 RuleQuestionStale,
 	KindOverseerSilent:                RuleOverseerSilent,
 	KindDispatchIdle:                  RuleDispatchIdle,
+	KindDispatchEmpty:                 RuleDispatchEmpty,
 	KindDeployFailed:                  RuleDeployFailed,
 	KindReviewBacklog:                 RuleReviewBacklog,
 	KindBirdReportStale:               RuleBirdReportStale,

@@ -117,6 +117,8 @@ var ruleOwners = map[string]Owner{
 	RuleOverrunStopped:           OwnerOverseer,
 	RuleScheduledGate:            OwnerOverseer,
 	RuleDispatchIdle:             OwnerOverseer,
+	// An empty queue is the overseer's to find work for (gt-0a2nq3).
+	RuleDispatchEmpty: OwnerOverseer,
 	// A deploy that did not ship is work, not a decision: the overseer re-runs
 	// it or finds what stopped it, and the operator hears about it only if it
 	// stays failed (gt-hcbft).
