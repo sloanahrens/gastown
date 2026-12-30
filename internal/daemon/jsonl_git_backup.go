@@ -656,6 +656,10 @@ func (d *Daemon) exportDatabaseToJsonl(db, gitRepo, dataDir string, scrub bool) 
 // cannot read is reported once rather than once per database. The endpoint is the
 // tick's target for the same reason: every export in a tick reads one server. A
 // nil target is read at the first table export, for a caller outside a tick.
+//
+// An events pass still in progress returns errEventsExportPartial and, when the
+// last complete export left rows, the other tables' rows plus that figure; every
+// other error returns 0.
 func (d *Daemon) exportDatabaseToJsonlFor(db, gitRepo, dataDir string, scrub bool, routes trackerRoutes, target *jsonlTarget) (int, error) {
 	if !validDBName.MatchString(db) {
 		return 0, fmt.Errorf("invalid database name: %q", db)

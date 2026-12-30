@@ -3970,6 +3970,9 @@ func TestPartialExportCount(t *testing.T) {
 	t.Parallel()
 	const priorRows, otherRows = 7, 25
 	rows := bigEventRows(eventsFullPageRows + 1)
+	for i := range rows { // an events group statement takes only a UUID cursor id
+		rows[i].id = fmt.Sprintf("11111111-1111-1111-1111-%012d", i)
+	}
 	others := map[string]int{"issues": 10, "comments": 5, "config": 3, "dependencies": 2, "labels": 4, "metadata": 1}
 	for _, tc := range []struct {
 		priorRows    int
