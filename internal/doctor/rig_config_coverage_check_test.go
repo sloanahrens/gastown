@@ -486,8 +486,8 @@ func TestRigConfigCoverage_RealParkState(t *testing.T) {
 }
 
 // TestRigConfigCoverage_InfoLists covers every other list of rig names the
-// check reports as info: the scheduled slings' rigs, the retired
-// main_branch_test block, and the patrol lists found by their block type.
+// check reports as info: the retired main_branch_test block and the patrol
+// lists found by their block type.
 func TestRigConfigCoverage_InfoLists(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -495,15 +495,6 @@ func TestRigConfigCoverage_InfoLists(t *testing.T) {
 		mutate func(*config.PatrolsConfig)
 		want   []string
 	}{
-		{
-			name: "scheduled sling entry names its rig",
-			mutate: func(p *config.PatrolsConfig) {
-				p.ScheduledSlings = &config.ScheduledSlingsConfig{Enabled: true, Entries: []config.ScheduledSlingEntry{
-					{Name: "audit", Rig: "gastown", Formula: "mol-audit", IntervalStr: "24h"},
-				}}
-			},
-			want: []string{"info: rig hm: not in daemon.patrols.scheduled_slings.entries[].rig"},
-		},
 		{
 			name: "retired main_branch_test block still names its rigs",
 			mutate: func(p *config.PatrolsConfig) {

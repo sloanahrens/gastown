@@ -154,8 +154,6 @@ type (
 	JevProgressConfig          = agentconfig.JevProgressConfig
 	JevScorecardConfig         = agentconfig.JevScorecardConfig
 	JevScrub                   = agentconfig.JevScrub
-	ScheduledSlingsConfig      = agentconfig.ScheduledSlingsConfig
-	ScheduledSlingEntry        = agentconfig.ScheduledSlingEntry
 	LandingWorkerConfig        = agentconfig.LandingWorkerConfig
 	LandingInfraConfig         = agentconfig.LandingInfraConfig
 	TierSweepConfig            = agentconfig.TierSweepConfig
@@ -209,11 +207,10 @@ func LoadPatrolConfig(townRoot string) *DaemonPatrolConfig {
 // otherwise enforces, so an undeclared key stays the non-error it was here
 // before.
 //
-// The read path deliberately runs no more than the load's identity check: the
-// scheduled_slings patrol skips an entry it cannot run and keeps the others, so
-// refusing the whole document here would silently stop a config that ran
-// before. The write paths run config.ValidateDaemonPatrolConfig instead
-// (gt-yjzepk.4).
+// The read path deliberately runs no more than the load's identity check, so a
+// document that fails a patrol validator still reads; refusing the whole
+// document here would silently stop a config that ran before. The write paths
+// run config.ValidateDaemonPatrolConfig instead (gt-yjzepk.4).
 func ReadPatrolConfig(townRoot string) (*DaemonPatrolConfig, error) {
 	cfg, err := agentconfig.LoadDaemonPatrolConfig(PatrolConfigFile(townRoot))
 	if hostErr := checkOperatorSettingsReadable(townRoot); hostErr != nil {
@@ -256,12 +253,6 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 	// Opt-in patrols: disabled unless explicitly enabled in config.
 	// Must check before the nil-config fallback, otherwise nil config
 	// returns true for patrols that should default to disabled.
-	if patrol == "scheduled_slings" {
-		if config == nil || config.Patrols == nil || config.Patrols.ScheduledSlings == nil {
-			return false
-		}
-		return config.Patrols.ScheduledSlings.Enabled
-	}
 	if patrol == "jsonl_git_backup" {
 		if config == nil || config.Patrols == nil || config.Patrols.JsonlGitBackup == nil {
 			return false
