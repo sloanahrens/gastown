@@ -17,6 +17,8 @@ with automatic re-escalation.
 | **MEDIUM** | P2 (normal) | Standard escalation, human at convenience | bead |
 | **LOW** | P3 (information) | Informational, can wait | bead |
 
+The default severity is `medium`.
+
 ## Tiered Escalation Flow
 
 ```
@@ -29,11 +31,12 @@ Agent -> gt escalate -s <SEVERITY> "description"
            +-- reviewed --> ack / close by whoever picks it up
 ```
 
-Each tier can resolve OR forward. The chain is tracked via bead comments.
-
 ## Configuration
 
-Config file: `~/gt/settings/escalation.json`
+Config is the `escalation` section of the town config file
+`~/gt/settings/config.json`. A town not yet migrated to the two-file layout
+keeps the same document in `~/gt/settings/escalation.json`; `gt config migrate`
+folds it into `settings/config.json`.
 
 A repeat firing of an already-open escalation (same alert key) always bumps
 its occurrence count, but only re-sends its routed notifications once
@@ -147,32 +150,16 @@ and neither does a control character.
 
 ## Escalation Beads
 
-Escalation beads use `type: escalation` with structured labels for tracking.
+Escalation beads are ephemeral wisps (`wisp-type: escalation`) filed with the `gt:escalation` label.
 
 ### Label Schema
 
 | Label | Values | Purpose |
 |-------|--------|---------|
-| `severity:<level>` | MEDIUM, HIGH, CRITICAL | Current severity |
-| `source:<type>:<name>` | plugin:rebuild-gt, daemon:patrol-scan | What triggered it |
-| `acknowledged:<bool>` | true, false | Has human acknowledged |
-| `reescalated:<bool>` | true, false | Has been re-escalated |
-| `reescalation_count:<n>` | 0, 1, 2, ... | Times re-escalated |
-| `original_severity:<level>` | MEDIUM, HIGH | Initial severity |
-
-## Category Routing (future)
-
-Categories provide structured routing based on the nature of the escalation.
-Not yet implemented; routing is by severity only.
-
-| Category | Description | Default Route |
-|----------|-------------|---------------|
-| `decision` | Multiple valid paths, need choice | Overseer |
-| `help` | Need guidance or expertise | Overseer |
-| `blocked` | Waiting on unresolvable dependency | Overseer |
-| `failed` | Unexpected error, can't proceed | Overseer |
-| `emergency` | Security or data integrity issue | Overseer (direct) |
-| `gate_timeout` | Gate didn't resolve in time | Overseer |
+| `severity:<level>` | critical, high, medium, low | Current severity |
+| `<fingerprint>` | escalation-fp:<hash> | Stable alert key for repeat suppression |
+| `acked` | | Human acknowledged |
+| `resolved` | | Escalation closed |
 
 ## Commands
 
@@ -181,12 +168,13 @@ Not yet implemented; routing is by severity only.
 Create a new escalation.
 
 ```bash
-gt escalate -s <MEDIUM|HIGH|CRITICAL> "Short description" \
+gt escalate -s <critical|high|medium|low> "Short description" \
   [-r "Detailed explanation"] [--source="plugin:rebuild-gt"]
 ```
 
-Flags: `-s` severity, `-r` reason (body), `--source` origin identifier,
-`--fingerprint` stable alert key, `--related` related bead, `--dry-run`, `--json`.
+Flags: `-s` severity (default `medium`), `-r` reason (body), `--source` origin
+identifier, `--stdin` read reason from stdin, `--fingerprint` stable alert key,
+`--related` related bead, `--dry-run`, `--json`.
 
 For Dolt outages or GT behavior mismatches that involve Dolt-backed state, add
 the RCA capture checklist from `docs/dolt-health-guide.md` to the escalation
@@ -197,19 +185,19 @@ body or the follow-up bead before restarting services.
 Acknowledge an escalation (prevents re-escalation).
 
 ```bash
-gt escalate ack <bead-id> [--note="Investigating"]
+gt escalate ack <bead-id>
 ```
 
 ### gt escalate list
 
 ```bash
-gt escalate list [--severity=...] [--stale] [--unacked] [--all] [--json]
+gt escalate list [--all] [--json]
 ```
 
 ### gt escalate stale
 
 Re-escalate stale (unacked past `stale_threshold`) escalations. Bumps severity
-(MEDIUM->HIGH->CRITICAL), re-executes route, respects `max_reescalations`.
+(low->medium->high->critical), re-executes route, respects `max_reescalations`.
 
 ```bash
 gt escalate stale [--dry-run]
@@ -218,7 +206,7 @@ gt escalate stale [--dry-run]
 ### gt escalate close
 
 ```bash
-gt escalate close <bead-id> [--reason="Fixed in commit abc123"]
+gt escalate close <bead-id> --reason="Fixed in commit abc123"
 ```
 
 ## Integration Points
@@ -228,15 +216,14 @@ gt escalate close <bead-id> [--reason="Fixed in commit abc123"]
 Plugins use escalation for failure notification:
 
 ```bash
-gt escalate -s MEDIUM "Plugin FAILED: rebuild-gt" \
+gt escalate -s medium "Plugin FAILED: rebuild-gt" \
   -r "$ERROR" --source="plugin:rebuild-gt"
 ```
 
 ### Stale Escalations
 
-`gt escalate stale` re-escalates unacknowledged escalations past
-`stale_threshold`. Nothing runs it on a schedule since the deacon patrol was
-deleted (ADR 0005); run it by hand or from a plugin.
+`gt escalate stale` re-escalates unacknowledged escalations past `stale_threshold`.
+Nothing runs it on a schedule; run it by hand or from a plugin.
 
 ## When to Escalate
 
@@ -267,14 +254,14 @@ Action: review the open records, then ack or close them with
 
 ```bash
 # List all open escalations
-bd list --status=open --tag=escalation
+bd list --status=open --label=gt:escalation --include-infra
 
-# Filter by category
-bd list --tag=escalation --tag=decision
+# Filter by severity
+bd list --status=open --label=gt:escalation --label=severity:high --include-infra
 
 # View specific escalation
-bd show <escalation-id>
+gt escalate show <escalation-id>
 
 # Close resolved escalation
-bd close <id> --reason "Resolved by fixing X"
+gt escalate close <id> --reason "Resolved by fixing X"
 ```
