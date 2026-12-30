@@ -37,6 +37,7 @@ func listedCases() []listedCase {
 		{"respawn-counts", nil, ".runtime/bead-respawn-counts.json"},
 		{"bird-report", []string{"dunlin"}, ".runtime/reports/dunlin/daily.html"},
 		{"hm-eval", nil, ".runtime/hm-eval.jsonl"},
+		{"attention-acks", nil, ".runtime/attention/acks-history.jsonl"},
 	}
 }
 
@@ -82,6 +83,7 @@ func TestPathRefusals(t *testing.T) {
 		{"unknown name", "unknown", nil, nil, `unknown name "unknown"; known names: ` + strings.Join(Names(), ", ")},
 		{"too few args", "gate-log", []string{"gastown"}, nil, "takes 2 args, got 1"},
 		{"too many args", "daemon-log", []string{"extra"}, nil, "takes 0 args, got 1"},
+		{"too many args attention-acks", "attention-acks", []string{"extra"}, nil, "takes 0 args, got 1"},
 		{"empty arg", "gate-log", []string{"", "gt-abc"}, nil, "arg is empty"},
 		{"leading dot", "gate-log", []string{".hidden", "gt-abc"}, nil, "starts with '.'"},
 		{"slash in arg", "gate-log", []string{"ri/g", "gt-abc"}, nil, "byte outside A-Za-z0-9._-"},
