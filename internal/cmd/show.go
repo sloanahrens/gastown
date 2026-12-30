@@ -45,6 +45,21 @@ func runShow(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("bead ID required\n\nUsage: %s <bead-id> [flags]", cmd.CommandPath())
 	}
 
+	// A file-mode seat has no bead store to read, so it is refused before any store opens (gt-uzpggx).
+	taskPath := primeSeatTaskPath()
+	if ctx := cmd.Context(); ctx != nil {
+		if pinned, ok := ctx.Value(showTaskContextKey{}).(string); ok {
+			taskPath = pinned
+		}
+	}
+	work, err := hookSeatTask(taskPath)
+	if err != nil {
+		return err
+	}
+	if work.fileMode {
+		return fmt.Errorf("%s: this seat is in file mode, so it has no bead access and reads no bead store; its task is the file %s. If the task needs facts from another bead, escalate instead of reading it", cmd.CommandPath(), work.taskPath)
+	}
+
 	cwd, err := os.Getwd()
 	if err != nil {
 		return fmt.Errorf("resolve working directory: %w", err)
@@ -61,6 +76,9 @@ func runShow(cmd *cobra.Command, args []string) error {
 
 // showReadContextKey pins a test's show read in a command's context.
 type showReadContextKey struct{}
+
+// showTaskContextKey pins a test's seat TASK.md path in a command's context.
+type showTaskContextKey struct{}
 
 // runShowWith is runShow's body over the writer and the show read, so a test
 // drives the call site where bd's failure becomes the command's exit code.
