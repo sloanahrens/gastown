@@ -925,7 +925,7 @@ func TestDeployWatch_AStateFileThatRecordedAPushLoads(t *testing.T) {
 	run := deployTestRun(77, deployWorkflowDeploy, "v0.1.3", deployRunFailed, deployTestNow.Add(-time.Minute), "chore: release v0.1.3")
 	api := &fakeDeployForgejo{runs: []forgejo.ActionRun{run}}
 	w, rec := newTestDeployWatch(t, api)
-	key := "deploy-failed:" + deployTestRepo + ":" + deployWorkflowDeploy + ":" + deployRefTag
+	key := "deploy-failed:" + deployTestRepo + ":" + deployWorkflowDeploy
 	writeJSONFile(t, w.State, map[string]any{
 		"open": map[string]any{key: map[string]any{"run": 77, "severity": config.SeverityHigh, "pushed": true}},
 	})
