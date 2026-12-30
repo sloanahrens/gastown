@@ -18,7 +18,7 @@ const (
 	newScriptAlarm     = "no new .sh files; write Go (scripts are debt: see .om.json, scripts-are-debt)"
 	removedScriptAlarm = "allowlisted .sh file is no longer tracked; the shell-scripts.txt line is stale"
 
-	expectedReasonMenu     = `say "platform: container entrypoint", "platform: git hook", "platform: polecat setup hook", "platform: image build step", "glue: Makefile target", "project: gt-model-eval" or "port: <bead id>"`
+	expectedReasonMenu     = `say "platform: container entrypoint", "platform: git hook", "platform: polecat setup hook", "platform: image build step", "glue: Makefile target", "project: gt-model-eval", "bootstrap: gt-sbx cluster" or "port: <bead id>"`
 	allowlistNoReasonAlarm = "no reason; " + expectedReasonMenu
 	badPortAlarm           = `%q is not a bead id; a port reason names the bead that deletes this line, as "port: gt-abc12"`
 	badFitsAlarm           = `%q does not fit this path; each reason is bound to the paths it may exempt, so exempting this file needs a change in shellscripts.go`
@@ -138,10 +138,16 @@ func TestParseAllowlistRows(t *testing.T) {
 				"scripts/lint-lock-wait.sh\tglue: Makefile target\n" +
 				"scripts/refresh-bd-command-tree.sh\tglue: Makefile target\n" +
 				"gt-model-eval/scripts/results-to-discussion.sh\tproject: gt-model-eval\n" +
+				"deploy/k8s/kind/common.sh\tbootstrap: gt-sbx cluster\n" +
+				"deploy/k8s/kind/down.sh\tbootstrap: gt-sbx cluster\n" +
+				"deploy/k8s/kind/up.sh\tbootstrap: gt-sbx cluster\n" +
 				"scripts/a.sh\tport: gt-tpg0p.15\n",
 			want: []string{
 				".githooks/pre-push",
 				".runtime/setup-hooks/01-git-config.sh",
+				"deploy/k8s/kind/common.sh",
+				"deploy/k8s/kind/down.sh",
+				"deploy/k8s/kind/up.sh",
 				"deploy/polecat/go-floor.sh",
 				"docker-entrypoint.sh",
 				"gt-model-eval/scripts/results-to-discussion.sh",
@@ -288,6 +294,11 @@ func TestReasonsBoundToTheirPaths(t *testing.T) {
 			admits:  []string{"gt-model-eval/scripts/results-to-discussion.sh", "gt-model-eval/new.sh"},
 			refuses: []string{"gt-model-eval", "gt-model-eval.sh", "other/gt-model-eval/new.sh"},
 		},
+		{
+			reason:  "bootstrap: gt-sbx cluster",
+			admits:  []string{"deploy/k8s/kind/common.sh", "deploy/k8s/kind/down.sh", "deploy/k8s/kind/up.sh"},
+			refuses: []string{"deploy/k8s/kind/kind_test.sh", "deploy/k8s/kind/other.sh", "deploy/k8s/kind/common.sh.bak"},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.reason, func(t *testing.T) {
@@ -345,6 +356,7 @@ func TestUnknownReasonStillRefused(t *testing.T) {
 		"platform: image build step",
 		"glue: Makefile target",
 		"project: gt-model-eval",
+		"bootstrap: gt-sbx cluster",
 		"port: <bead id>",
 	} {
 		if !strings.Contains(got.Findings[0], `"`+reason+`"`) {

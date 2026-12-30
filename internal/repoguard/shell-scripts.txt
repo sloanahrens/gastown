@@ -8,6 +8,7 @@
 #   platform: image build step       deploy/polecat/go-floor.sh
 #   glue: Makefile target            the two scripts a Makefile target runs
 #   project: gt-model-eval           a file under gt-model-eval/
+#   bootstrap: gt-sbx cluster        the gt-sbx cluster build/remove scripts
 # The guard binds each reason to the paths it may exempt, so a file that stays
 # without a port needs a change in shellscripts.go, not a line here.
 #
@@ -16,10 +17,10 @@
 # listed, on any listed file that is gone (gt-lpm8b, gt-tpg0p), and on any
 # line whose reason is missing or does not fit (gt-tpg0p.15, gt-tpg0p.25).
 .runtime/setup-hooks/01-git-config.sh	platform: polecat setup hook
-deploy/k8s/kind/common.sh	port: gt-dti348
-deploy/k8s/kind/down.sh	port: gt-dti348
+deploy/k8s/kind/common.sh	bootstrap: gt-sbx cluster
+deploy/k8s/kind/down.sh	bootstrap: gt-sbx cluster
 deploy/k8s/kind/kind_test.sh	port: gt-dti348
-deploy/k8s/kind/up.sh	port: gt-dti348
+deploy/k8s/kind/up.sh	bootstrap: gt-sbx cluster
 deploy/polecat/go-floor.sh	platform: image build step
 docker-entrypoint.sh	platform: container entrypoint
 gt-model-eval/scripts/results-to-discussion.sh	project: gt-model-eval
