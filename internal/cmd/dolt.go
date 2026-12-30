@@ -396,8 +396,8 @@ func runDoltStart(cmd *cobra.Command, args []string) error {
 	if container != "" {
 		// The container serves its own databases, so the host filesystem guard
 		// below says nothing about this town, and the endpoint may well be a
-		// remote docker host: gt still starts the container it named (gt-xeb1x).
-		// Refuse before starting anything when docker is unreachable (gt-rva8by).
+		// remote docker host: gt still starts the container it named.
+		// Refuse before starting anything when docker is unreachable.
 		if err := doltserver.RefuseUnreachableDocker(townRoot, "start"); err != nil {
 			return err
 		}
@@ -463,7 +463,7 @@ func runDoltKillImposters(cmd *cobra.Command, args []string) error {
 	config := doltserver.DefaultConfig(townRoot)
 	// Imposter detection names whatever holds the port and signals it. In
 	// container mode that holder is the container's own port forward, not an
-	// imposter, and gt sends no signal in this mode at all (gt-xeb1x).
+	// imposter, and gt sends no signal in this mode at all.
 	if container, err := config.ExternalContainerSetting(); err != nil {
 		return err
 	} else if container != "" {
@@ -515,7 +515,7 @@ func runDoltStop(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if container != "" {
-		// Refuse before stopping anything when docker is unreachable (gt-rva8by).
+		// Refuse before stopping anything when docker is unreachable.
 		if err := doltserver.RefuseUnreachableDocker(townRoot, "stop"); err != nil {
 			return err
 		}
@@ -553,8 +553,8 @@ func runDoltRestart(cmd *cobra.Command, args []string) error {
 	if container != "" {
 		// Container mode has no pid to stop, no imposter to kill and no host
 		// data dir to inspect: the restart is docker stop then docker start
-		// through internal/doltserver (gt-xeb1x).
-		// Refuse before stopping anything when docker is unreachable (gt-rva8by).
+		// through internal/doltserver.
+		// Refuse before stopping anything when docker is unreachable.
 		if err := doltserver.RefuseUnreachableDocker(townRoot, "restart"); err != nil {
 			return err
 		}
@@ -633,7 +633,7 @@ func runDoltRestart(cmd *cobra.Command, args []string) error {
 // the archive reader the database lines count through, the beads client config,
 // and the stray-server warning. Production passes the real calls; a test passes
 // fakes, so the report runs with no live Dolt, no Docker container, no host
-// process scan and no beads config on disk (gt-w1ekf).
+// process scan and no beads config on disk.
 type doltStatusReads struct {
 	townRoot           func() (string, error)
 	isRunning          func(townRoot string) (bool, int, error)
@@ -683,7 +683,7 @@ func runDoltStatus(cmd *cobra.Command, args []string) error {
 }
 
 // runDoltStatusWith runs the status report, writing it to w. A test passes a
-// bytes.Buffer and stub reads, so it never swaps the process stdout (gt-w1ekf).
+// bytes.Buffer and stub reads, so it never swaps the process stdout.
 func runDoltStatusWith(w io.Writer, reads doltStatusReads) error {
 	townRoot, err := reads.townRoot()
 	if err != nil {
@@ -696,7 +696,7 @@ func runDoltStatusWith(w io.Writer, reads doltStatusReads) error {
 	config := doltserver.DefaultConfig(townRoot)
 	// An unusable dolt.external_container is named here rather than read as a
 	// host server, and before the status probe, which would report the same
-	// setting error as "checking server status" (gt-xeb1x).
+	// setting error as "checking server status".
 	container, err := config.ExternalContainerSetting()
 	if err != nil {
 		return err
@@ -707,8 +707,8 @@ func runDoltStatusWith(w io.Writer, reads doltStatusReads) error {
 		// dolt.external_container was resolved above and host and remote modes
 		// report no error, so this is the container's failed SQL ping: report
 		// it as the status it is, with the failure named, rather than failing
-		// the command (gt-0v0bg). A failed ping says the server did not
-		// answer, not that the container is stopped (gt-1zklt8).
+		// the command. A failed ping says the server did not
+		// answer, not that the container is stopped.
 		fmt.Fprintf(w, "%s Dolt server is %s (container %s)\n",
 			style.Dim.Render("○"), "unreachable", container)
 		fmt.Fprintf(w, "  Ping: %s\n", style.Dim.Render(err.Error()))
@@ -725,7 +725,7 @@ func runDoltStatusWith(w io.Writer, reads doltStatusReads) error {
 
 	// A container's Dolt has no pid here and no state file to read: the SQL
 	// ping IsRunning made is the status, and the metrics come from the server
-	// over SQL (gt-xeb1x).
+	// over SQL.
 	if container != "" {
 		if running {
 			fmt.Fprintf(w, "%s Dolt server is %s (container %s)\n",
@@ -735,7 +735,7 @@ func runDoltStatusWith(w io.Writer, reads doltStatusReads) error {
 			// The host branch reads the served databases through
 			// doltserver.VerifyDatabases, which runs the dolt CLI on the host;
 			// in container mode the container owns that CLI, so the list is
-			// read over the same SQL connection the ping used (gt-w1ekf).
+			// read over the same SQL connection the ping used.
 			databases, listErr := reads.servedDatabases(config)
 			if listErr != nil {
 				fmt.Fprintf(w, "  %s Listing the databases the container serves failed: %v\n",
@@ -799,7 +799,7 @@ func runDoltStatusWith(w io.Writer, reads doltStatusReads) error {
 		// Query the live server for the authoritative database list. The
 		// state file's databases[] is a snapshot taken at server start and
 		// never updated, so DBs created/dropped since then would render
-		// stale (gt-cs6).
+		// stale.
 		served, missing, verifyErr := reads.verifyDatabases(townRoot)
 
 		// Load state for more details
@@ -819,7 +819,7 @@ func runDoltStatusWith(w io.Writer, reads doltStatusReads) error {
 			reads.beadsRuntimeConfig(w, townRoot)
 		} else {
 			// No state, so no database line can be built: the flatten
-			// runbook's archive check must not read that as clean (gt-w1ekf).
+			// runbook's archive check must not read that as clean.
 			printArchiveCheckUnavailable(w, archiveUnavailableNoDatabases)
 		}
 
@@ -907,7 +907,7 @@ func printResourceMetrics(w io.Writer, metrics *doltserver.HealthMetrics) {
 // memoryFootprintLine renders the server's physical memory footprint for the
 // status output, beside the disk usage. A zero footprint reads as
 // unavailable: the platform has no vmmap, the server has no PID, or vmmap
-// could not read the process (gt-v1zyv).
+// could not read the process.
 func memoryFootprintLine(metrics *doltserver.HealthMetrics) string {
 	if metrics == nil || metrics.FootprintBytes <= 0 {
 		return "unavailable"
@@ -925,7 +925,7 @@ func memoryFootprintLine(metrics *doltserver.HealthMetrics) string {
 //
 // Such a server serves that workspace alone, and the port file beside its
 // config sends later bd calls there, where they fail with "database not found"
-// while the town's server is healthy (gt-4js4f). This prints, and never stops a
+// while the town's server is healthy. This prints, and never stops a
 // server.
 func printStrayWorkspaceServerWarning(townRoot string) {
 	servers, err := util.FindDoltServers()
@@ -998,7 +998,7 @@ func databaseStatusLine(db, owner, note string) string {
 // The reasons `gt dolt status` passes to printArchiveCheckUnavailable. Step 2
 // of the flatten runbook stops on that line, so an empty result or a skipped
 // archive check has to say why: silence would pass the pre-flatten check
-// without checking anything (gt-w1ekf, gt-w4zl0r).
+// without checking anything.
 const (
 	archiveUnavailableContainerPing       = "container ping failed"
 	archiveUnavailableContainerStopped    = "container not running"
@@ -1022,8 +1022,8 @@ func printArchiveCheckUnavailable(w io.Writer, reason string) {
 // printDatabaseArchiveBlock writes the status's database lines: the list's
 // source label, then one databaseStatusLine per database carrying its archive
 // note. A list with no database prints the unavailable line instead, so a
-// status that listed none can never read as a clean pre-flatten check
-// (gt-w1ekf).
+// status that listed none can never read as a clean pre-flatten
+// check.
 func printDatabaseArchiveBlock(w io.Writer, townRoot string, reader archiveBehindReader, databases []string, dbLabel string) {
 	if len(databases) == 0 {
 		printArchiveCheckUnavailable(w, archiveUnavailableNoDatabases)
@@ -1042,7 +1042,7 @@ func printDatabaseArchiveBlock(w io.Writer, townRoot string, reader archiveBehin
 
 // printDatabaseListSkippingArchive writes the status's database names without
 // their archive notes, then the unavailable line naming the skipped check, so
-// the output never reads as a clean pre-flatten check (gt-w4zl0r).
+// the output never reads as a clean pre-flatten check.
 func printDatabaseListSkippingArchive(w io.Writer, townRoot string, databases []string, dbLabel string) {
 	if len(databases) == 0 {
 		printArchiveCheckUnavailable(w, archiveUnavailableNoDatabases)
@@ -1070,7 +1070,7 @@ func servedDatabasesOverSQL(config *doltserver.Config) ([]string, error) {
 // test injects; a nil opener opens the MySQL driver.
 func servedDatabasesOverSQLWith(config *doltserver.Config, openDB func(dsn string) (*sql.DB, error)) ([]string, error) {
 	// TCP only: a container answers on the town's published port, and a unix
-	// socket on the host at that port belongs to another server (gt-w1ekf).
+	// socket on the host at that port belongs to another server.
 	dsn := formatDoltDSN(config.UserDSN(), "tcp", config.HostPort(), "", dsnOpts{
 		Timeout:     "5s",
 		ReadTimeout: "10s",
@@ -1103,7 +1103,7 @@ func servedDatabasesOverSQLWith(config *doltserver.Config, openDB func(dsn strin
 // newStatusArchiveReader builds the reader the status's archive notes count
 // through. A container's Dolt answers on its published TCP port, so the reader
 // is told not to fall back to a unix socket on the host, where another server
-// may hold the same port (gt-w1ekf).
+// may hold the same port.
 func newStatusArchiveReader(townRoot string, config *doltserver.Config, databases []string) archiveBehindReader {
 	return doltArchiveReader{
 		config:         config,
@@ -1140,12 +1140,12 @@ func archiveNotes(townRoot string, reader archiveBehindReader, databases []strin
 // database's archived commit hashes through. The directory is the daemon
 // config's maintenance.archive_dir; a config that cannot be read, or a setting
 // left unset, is an error rather than an empty set, because a check that
-// cannot see the archive cannot call any commit safe (gt-7nxj4).
+// cannot see the archive cannot call any commit safe.
 //
 // A status call builds one loader, and the archive is read once: the first ask
 // lists the directory and opens each listed database's files, and every later
 // ask is served from that reading. One status call therefore reads each
-// database's archived-hash set once, however many notes consult it (gt-3w3hk).
+// database's archived-hash set once, however many notes consult it.
 func archivedHashesLoader(townRoot string, databases []string) func(db string) (map[string]struct{}, error) {
 	dir, dirErr := archiveDirForStatus(townRoot)
 	var (
@@ -1206,7 +1206,7 @@ type archiveBehindReader interface {
 // with no watermark still gets a line, saying it is not archived yet and how
 // far behind it is: omitting it would let the pre-flatten check ("every
 // database reads 0 commits behind") pass over a database the archive has never
-// covered (gt-7nxj4).
+// covered.
 func archiveBehindNotes(ctx context.Context, reader archiveBehindReader, wms daemon.ArchiveWatermarks, databases []string) map[string]string {
 	notes := make(map[string]string, len(databases))
 	for _, db := range databases {
@@ -1279,7 +1279,7 @@ type doltArchiveReader struct {
 	config *doltserver.Config
 	// tcpOnly makes every count connect over TCP rather than a unix socket.
 	// Container mode sets it: the container answers on the town's published
-	// port, and a host socket at that port belongs to another server (gt-w1ekf).
+	// port, and a host socket at that port belongs to another server.
 	tcpOnly bool
 	// openDB opens the pool a count runs on; nil opens with the MySQL driver.
 	// A test injects a fake driver so the failure paths are reachable without
@@ -1301,7 +1301,7 @@ func (r doltArchiveReader) open(dsn string) (*sql.DB, error) {
 
 // dsn renders the connection string one count runs on. tcpOnly selects the
 // town's published TCP port without probing a host unix socket, which in
-// container mode would be a different server's (gt-w1ekf).
+// container mode would be a different server's.
 func (r doltArchiveReader) dsn(db string) string {
 	opts := dsnOpts{
 		Timeout:      "5s",
@@ -1318,7 +1318,7 @@ func (r doltArchiveReader) dsn(db string) string {
 // the pre-flatten check. It compares every log hash with the set the archive
 // keeps for the database, so a commit dated before the watermark's cursor is
 // counted too — a date cursor cannot see a backdated or out-of-order commit,
-// and reading one as caught up before a flatten loses it (gt-7nxj4). Zero
+// and reading one as caught up before a flatten loses it. Zero
 // means every commit in the log is archived; an unreadable set is an error,
 // never a zero.
 func (r doltArchiveReader) commitsBehind(ctx context.Context, db string, wm daemon.ArchiveWatermark) (int64, error) {
@@ -1517,10 +1517,10 @@ type doltLogReads struct {
 	now  func() time.Time
 	tail func(args []string, out, errw io.Writer) error
 	// containerLog prints a container town's last lines from the container,
-	// since its Dolt writes there and not to the host dolt.log (gt-rpoii1).
+	// since its Dolt writes there and not to the host dolt.log.
 	containerLog func(container string, lines int, follow bool, out, errw io.Writer) error
 	// sessions lists a container town's live sessions. A nil reader makes the
-	// dump say it cannot list them, never that there are none (gt-f4uyom).
+	// dump say it cannot list them, never that there are none.
 	sessions func() ([]string, error)
 }
 
@@ -1537,7 +1537,7 @@ func execDoltLogTail(args []string, out, errw io.Writer) error {
 }
 
 // doltLogContainerArgs is the docker logs argument list that reads container's
-// log: the last lines, and with follow the live stream (gt-rtiyhh).
+// log: the last lines, and with follow the live stream.
 func doltLogContainerArgs(container string, lines int, follow bool) []string {
 	args := []string{"logs", "--tail", strconv.Itoa(lines)}
 	if follow {
@@ -1547,8 +1547,8 @@ func doltLogContainerArgs(container string, lines int, follow bool) []string {
 }
 
 // execDoltLogContainerTail prints the last lines of container's log, which
-// holds a container town's Dolt output in place of the stale host dolt.log
-// (gt-rpoii1), or follows it when follow is set.
+// holds a container town's Dolt output in place of the stale host
+// dolt.log, or follows it when follow is set.
 func execDoltLogContainerTail(container string, lines int, follow bool, out, errw io.Writer) error {
 	logsCmd := exec.Command("docker", doltLogContainerArgs(container, lines, follow)...)
 	logsCmd.Stdout = out
@@ -1560,8 +1560,8 @@ func execDoltLogContainerTail(container string, lines int, follow bool, out, err
 // its last lines (or follows it) to out. A container town's lines are read from
 // the container, followed when follow is set: its host dolt.log is the stale
 // file the notice names, so a container read that fails is the command's error,
-// naming the container and the host command, and never the host tail
-// (gt-rpoii1, gt-chmmo4, gt-85v8dd).
+// naming the container and the host command, and never the host
+// tail.
 func doltLogsTo(townRoot string, out, errw io.Writer, reads doltLogReads, lines int, follow bool) error {
 	config := doltserver.DefaultConfig(townRoot)
 	container := doltLogContainer(config)
@@ -1606,8 +1606,8 @@ func runDoltDump(cmd *cobra.Command, args []string) error {
 
 // writeDoltDumpContainerSection writes the dump's account of a town whose Dolt
 // runs in a Docker container: the log is read from the container, the host
-// files a local server writes are not there to read (gt-h0v2nw), and the
-// server's sessions come from it over SQL (gt-f4uyom).
+// files a local server writes are not there to read, and the
+// server's sessions come from it over SQL.
 func writeDoltDumpContainerSection(w io.Writer, container string, sessions func() ([]string, error)) {
 	fmt.Fprintf(w, "  Container mode (%s): the server's log is read on the host with the command docker logs %s --since <time>; the host files a local server writes (pid, sql-server.info, dolt.log) do not exist for it\n", container, container)
 	fmt.Fprintln(w, "  Sessions:")
@@ -1628,7 +1628,7 @@ const doltDumpSessionsQuery = "SHOW FULL PROCESSLIST"
 
 // doltDumpSessions lists the server's sessions over the SQL connection the
 // container status ping uses, one line per row: <id> <user> <host> <db>
-// <command> <time>s <state> (gt-f4uyom).
+// <command> <time>s <state>.
 func doltDumpSessions(townRoot string) ([]string, error) {
 	config := doltserver.DefaultConfig(townRoot)
 	dsn := formatDoltDSN(config.UserDSN(), "tcp", config.HostPort(), "", dsnOpts{Timeout: "2s", ReadTimeout: "2s", WriteTimeout: "2s"})
@@ -1658,7 +1658,7 @@ func doltDumpSessions(townRoot string) ([]string, error) {
 // server, and reads dates the stale-log notice and prints the log tail. A town
 // whose Dolt runs in a container is shown the container's log command in place
 // of the host pid, metadata and log tail it cannot read, and its sessions come
-// from reads.sessions (gt-f4uyom).
+// from reads.sessions.
 func dumpDoltDiagnostics(townRoot string, out, errw io.Writer, running func(string) (bool, int, error), reads doltLogReads) error {
 	isRunning, pid, err := running(townRoot)
 	if err != nil {
@@ -1829,17 +1829,17 @@ func doltInitRig(out io.Writer, townRoot, rigName string, initRig func(townRoot,
 
 	if result.SkipReason != "" {
 		// The rig keeps its beads in the tracker, so it has no database here and
-		// no location to report: say why instead of "already exists"
-		// (gt-p85pw.102).
+		// no location to report: say why instead of "already"
+		// exists".
 		fmt.Fprintln(out, result.SkipReason)
 		return nil
 	}
 
 	// A town whose Dolt is on another host keeps its rig databases there, so
 	// the location is that server's host:port. The path under .dolt-data names
-	// a directory this town never had (gt-pbp1k). Remote is the path InitRig
+	// a directory this town never had. Remote is the path InitRig
 	// took, not a second reading of the config, so the report describes the
-	// database this run touched (gt-l5s2m).
+	// database this run touched.
 	remote := result.Remote
 	location := doltserver.RigDatabaseDir(townRoot, rigName)
 	if remote {
@@ -1957,7 +1957,7 @@ func runDoltCleanup(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("not in a Gas Town workspace: %w", err)
 	}
 
-	// GUARDRAIL (gt-61x): agents cannot force-remove databases without recorded
+	// GUARDRAIL: agents cannot force-remove databases without recorded
 	// authorization. A reaper dog once force-deleted DBs that a hold bead had
 	// explicitly parked for a human decision — the only trace was an
 	// ephemeral nudge. Forcing agents through --authorized-by leaves a durable
@@ -1978,11 +1978,11 @@ func runDoltCleanup(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	// GUARDRAIL (gt-61x): databases referenced by an open hold bead are excluded
+	// GUARDRAIL: databases referenced by an open hold bead are excluded
 	// from cleanup regardless of --force. Close the hold bead to release them.
 	holds, holdsErr := doltserver.FindDatabaseHolds(townRoot)
 	// Fail closed for ALL destructive runs, not just --force: if we can't see
-	// the holds, we can't prove any removal is safe (gt-2oy). Dry runs may
+	// the holds, we can't prove any removal is safe. Dry runs may
 	// continue — they remove nothing.
 	if err := holdsGateError(holdsErr, doltCleanupDry); err != nil {
 		return err
@@ -2022,7 +2022,7 @@ func runDoltCleanup(cmd *cobra.Command, args []string) error {
 
 	// BALK: If orphans are a large fraction of all databases, something is likely
 	// wrong with the orphan detection (e.g., metadata files not found). Refuse to
-	// proceed without --force to prevent accidentally dropping production databases. (gt-xvh)
+	// proceed without --force to prevent accidentally dropping production databases.
 	allDBs, _ := doltserver.ListDatabases(townRoot)
 	if len(allDBs) > 0 && !doltCleanupForce {
 		orphanRatio := float64(len(orphans)) / float64(len(allDBs))
@@ -2049,7 +2049,7 @@ func runDoltCleanup(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("too many orphans (%d) for SQL cleanup — see instructions above", len(orphans))
 	}
 
-	// AUDIT (gt-87a): write-ahead intent record before the first DROP. A crash
+	// AUDIT: write-ahead intent record before the first DROP. A crash
 	// or kill mid-loop must still leave a durable record of who intended to
 	// remove what. Recording failure aborts the cleanup (fail closed).
 	var auditor *cleanupAuditor
@@ -2070,7 +2070,7 @@ func runDoltCleanup(cmd *cobra.Command, args []string) error {
 	var failedNames []string
 	for i, o := range orphans {
 		if err := doltserver.RemoveDatabase(townRoot, o.Name, doltCleanupForce); err != nil {
-			// If DROP caused read-only, stop immediately and recover (gt-r1cyd)
+			// If DROP caused read-only, stop immediately and recover
 			if doltserver.IsReadOnlyError(err.Error()) {
 				fmt.Printf("  %s DROP put server into read-only mode — attempting recovery...\n", style.Bold.Render("!"))
 				if recoverErr := doltserver.RecoverReadOnly(townRoot); recoverErr != nil {
@@ -2080,7 +2080,7 @@ func runDoltCleanup(cmd *cobra.Command, args []string) error {
 					fmt.Printf("  %s Server recovered from read-only state\n", style.Bold.Render("✓"))
 				}
 				// Stopping here leaves this orphan and every orphan after it in
-				// place; they are failures, not omissions (gt-tfsp6).
+				// place; they are failures, not omissions.
 				failedNames = append(failedNames, o.Name)
 				for _, rest := range orphans[i+1:] {
 					failedNames = append(failedNames, rest.Name)
@@ -2095,7 +2095,7 @@ func runDoltCleanup(cmd *cobra.Command, args []string) error {
 		removed++
 		removedNames = append(removedNames, o.Name)
 
-		// Health check after each DROP to catch read-only early (gt-r1cyd)
+		// Health check after each DROP to catch read-only early
 		probe := doltserver.CheckReadOnly(townRoot)
 		if probe.IsUnknown() {
 			fmt.Printf("  %s Read-only probe could not run: %v\n", style.Bold.Render("!"), probe.Err())
@@ -2116,7 +2116,7 @@ func runDoltCleanup(cmd *cobra.Command, args []string) error {
 
 	// A pass that leaves orphans behind must not exit 0: scripts and agents
 	// gate on the exit code, so "Removed 0/1" reading as success hides the
-	// failure (gt-tfsp6).
+	// failure.
 	cleanupErr := cleanupExitError(failedNames, len(orphans))
 	glyph := style.Bold.Render("✓")
 	if cleanupErr != nil {
@@ -2126,7 +2126,7 @@ func runDoltCleanup(cmd *cobra.Command, args []string) error {
 
 	// Record the forced removal on the authorizing bead (audit trail, gt-61x).
 	// Runs even when removed == 0 (a failed attempt is audit-worthy) and fails
-	// loud: a recording failure is a non-zero exit, not a warning (gt-87a).
+	// loud: a recording failure is a non-zero exit, not a warning.
 	if auditor != nil {
 		if err := auditor.recordCompletion(removed, len(orphans), removedNames); err != nil {
 			fmt.Printf("%s %v\n", style.Bold.Render("!"), err)
@@ -2142,7 +2142,7 @@ func runDoltCleanup(cmd *cobra.Command, args []string) error {
 
 // cleanupExitError is the cleanup pass's exit status: non-nil when any targeted
 // orphan was left in place, naming them. Callers gate on the exit code, so a
-// run that removed 0 of 1 orphans exiting 0 reads as success (gt-tfsp6).
+// run that removed 0 of 1 orphans exiting 0 reads as success.
 func cleanupExitError(failed []string, targeted int) error {
 	if len(failed) == 0 {
 		return nil
@@ -2154,10 +2154,10 @@ func cleanupExitError(failed []string, targeted int) error {
 // resolveDestructiveActor decides who is running a destructive cleanup.
 // Env identity (GT_ROLE/BD_ACTOR) alone is spoofable: an agent can run
 // 'env -u GT_ROLE -u BD_ACTOR gt dolt cleanup --force' to pose as a human
-// operator (gt-2oy). So unset identity only counts as human when stdout is an
+// operator. So unset identity only counts as human when stdout is an
 // interactive terminal; off-terminal, unset identity is agent-by-default.
 // The agent-by-default actor is doltserver.UnidentifiedActor, which every
-// authorization guard refuses (gt-kz9k0).
+// authorization guard refuses.
 func resolveDestructiveActor(envActor string, stdoutIsTTY bool) (actor string, isAgent bool) {
 	if envActor != "" {
 		return envActor, true
@@ -2169,8 +2169,8 @@ func resolveDestructiveActor(envActor string, stdoutIsTTY bool) (actor string, i
 }
 
 // authorizeCleanupForce enforces the force guardrails for a destructive
-// cleanup: an agent needs a genuine authorization bead (gt-61x, gt-2oy), and an
-// unidentified actor can never supply one (gt-kz9k0).
+// cleanup: an agent needs a genuine authorization bead, and an
+// unidentified actor can never supply one.
 //
 // The actor and bead are parameters rather than reads of process state so each
 // refusal is testable without mutating the environment.
@@ -2180,7 +2180,7 @@ func authorizeCleanupForce(townRoot, envActor string, stdoutIsTTY bool, authoriz
 		return nil
 	}
 	// Refuse before the bead lookup: an unidentified process can create the very
-	// bead it names, so no bead can authorize it (gt-kz9k0).
+	// bead it names, so no bead can authorize it.
 	if doltserver.IsUnidentifiedActor(actor) {
 		return doltserver.ErrUnidentifiedActor
 	}
@@ -2191,13 +2191,13 @@ func authorizeCleanupForce(townRoot, envActor string, stdoutIsTTY bool, authoriz
 	if err != nil {
 		return fmt.Errorf("--authorized-by bead %q not found: %w", authorizedBy, err)
 	}
-	// The bead must be a genuine authorization record, not just any bead (gt-2oy).
+	// The bead must be a genuine authorization record, not just any bead.
 	return doltserver.ValidateForceAuthorization(issue, actor)
 }
 
 // holdsGateError decides whether cleanup may continue after a failed holds
 // query. Destructive runs fail closed: if we cannot see the holds, we cannot
-// prove any removal is safe (gt-2oy). Only a dry run may continue.
+// prove any removal is safe. Only a dry run may continue.
 func holdsGateError(holdsErr error, dryRun bool) error {
 	if holdsErr == nil || dryRun {
 		return nil
@@ -2225,7 +2225,7 @@ func cleanupActorLabel() string {
 	return "human operator"
 }
 
-// cleanupAuditor records the audit trail for forced cleanups (gt-87a).
+// cleanupAuditor records the audit trail for forced cleanups.
 // The authorizing bead carries the durable trail: an INTENT comment before the
 // first DROP and a completion comment after, so a crash mid-cleanup cannot
 // leave destroyed databases with no record. The town event log additionally
@@ -2253,7 +2253,7 @@ func newCleanupAuditor(townRoot, actor, beadID string) *cleanupAuditor {
 
 // recordIntent writes the write-ahead audit record before any database is
 // dropped. If the bead comment cannot be written, the cleanup must not
-// proceed: a forced destructive run may not outrun its audit trail (gt-87a).
+// proceed: a forced destructive run may not outrun its audit trail.
 func (a *cleanupAuditor) recordIntent(names []string) error {
 	a.logAudit(events.TypeDoltCleanupIntent, map[string]interface{}{
 		"authorized_by": a.beadID,
