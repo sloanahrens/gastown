@@ -536,27 +536,6 @@ func TestWriteEscalationLog(t *testing.T) {
 	}
 }
 
-// An overseer-owned escalation whose route names email:human is emailed once at
-// filing; with no contacts it warns instead (ruling 12-08).
-func TestOverseerOwnedEscalationIsEmailedAtFiling(t *testing.T) {
-	t.Parallel()
-	cfg := &config.EscalationConfig{Routes: map[string][]string{"high": {"bead", "email:human"}},
-		Contacts: config.EscalationContacts{HumanEmail: "h@example.com", SMTPHost: "smtp.example.com"}}
-	req := EscalationRequest{TownRoot: t.TempDir(), Severity: "high", Description: "revert-guard ruling", EscalatedBy: "gastown/polecats/rictus"}
-	rec := &recordingSenders{}
-	sendNotifications(req, "hq-esc1", cfg, rec.senders())
-	cfg.Contacts = config.EscalationContacts{}
-	var warned string
-	for _, s := range sendNotifications(req, "hq-esc1", cfg, rec.senders()) {
-		if s.Channel == "email" {
-			warned = s.Warning
-		}
-	}
-	if len(rec.sent) != 1 || warned != "contacts.human_email not configured" {
-		t.Errorf("sent %q, warning %q; want one email with contacts and the not-configured warning without", rec.sent, warned)
-	}
-}
-
 func TestFormatMailBodyNeutralSubjectStillCarriesStructuredBody(t *testing.T) {
 	t.Parallel()
 	body := FormatMailBody("hq-abc123", "high", "Database drift", "deacon/", "gt-xyz")

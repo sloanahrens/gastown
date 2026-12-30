@@ -13,8 +13,8 @@ const (
 	// OwnerOperator is the human — the operator: the item waits on a decision or
 	// an action only they can take.
 	OwnerOperator Owner = "operator"
-	// OwnerOverseer is an agent: it triages the item itself, and no text goes to
-	// the human about it.
+	// OwnerOverseer is an agent: it triages the item itself. An escalation reaches
+	// the human only by what its route sends when it is filed (email).
 	OwnerOverseer Owner = "overseer"
 )
 
