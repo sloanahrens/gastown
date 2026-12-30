@@ -963,4 +963,21 @@ func TestBackupKeepsRowNamesEachScrubClause(t *testing.T) {
 	if !BackupKeepsRow(ScrubRow{ID: "benchdb1", IssueType: "task"}, []string{"benchdb_"}) {
 		t.Error("BackupKeepsRow drops a task, want it kept")
 	}
+	// A title that is a sentence beginning with -- is real work (gt-n9io9); only a single token is dropped.
+	if !BackupKeepsRow(ScrubRow{ID: "gt-n9io9", IssueType: "task", Title: "--help claims gh pr create is blocked"}, nil) {
+		t.Error("BackupKeepsRow drops a -- sentence title, want it kept")
+	}
+}
+
+// TestBackupScrubTitleRule: the issues scrub drops a title only when it is a single token starting with --.
+func TestBackupScrubTitleRule(t *testing.T) {
+	t.Parallel()
+	text, err := BackupIssues("hq", true, nil).Inline()
+	if err != nil {
+		t.Fatalf("BackupIssues(hq, scrub) Inline = %v", err)
+	}
+	const rule = ` AND NOT (title LIKE '--%' AND title NOT LIKE '% %')`
+	if !strings.Contains(text, rule) {
+		t.Errorf("scrubbed issues text lacks the single-token title rule %q:\n%s", rule, text)
+	}
 }
