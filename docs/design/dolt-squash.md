@@ -1,8 +1,8 @@
-> Status: built (2026-11 to 2026-12); the live spec of `internal/doltsquash` and `internal/daemon/maintenance_squash.go`, which cite "Trigger" and step N of "The run" by number. Approved by the operator in a grilling on 2026-11-15 (Q1 to Q8) and measured on scratch databases the same day. The plan is [2026-11-15-dolt-squash-plan.md](2026-11-15-dolt-squash-plan.md). Whether the step is enabled for `gt` in the live town config was not checked; it is off by default.
+> Status: built (2026-11 to 2026-12); the live spec of `internal/doltsquash` and `internal/daemon/maintenance_squash.go`, which cite "Trigger" and step N of "The run" by number. Approved by the operator in a grilling on 2026-11-15 (Q1 to Q8) and measured on scratch databases the same day. The plan's tasks are bead gt-whj9al. Whether the step is enabled for `gt` in the live town config was not checked; it is off by default.
 
 # Rolling Dolt squash v2: no operator, no drain, no hold
 
-It replaces the "First manual run" of [the 2026-11-01 design](../design/dolt-rolling-squash.md), whose preconditions and ceremony it removes.
+It replaces the "First manual run" of [the 2026-11-01 design](dolt-rolling-squash.md), whose preconditions and ceremony it removes.
 
 ## Why it changed
 

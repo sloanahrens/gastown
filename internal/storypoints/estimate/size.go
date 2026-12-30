@@ -11,7 +11,7 @@ import (
 // for in a fenced list is no larger than that list says. It caps the blend, so
 // it can lower an estimate and never raise one. The three averaged inputs are
 // calibrated to the middle of the landed beads, so without it a five-command
-// bead reads 11 to 13 minutes (docs/plans/2026-11-14-estimator-floor-trace.md).
+// bead reads 11 to 13 minutes.
 const (
 	// sizeBaseMinutes and sizePerItemMinutes make a list of n items n*1.5+2
 	// minutes: five items are 9.5.

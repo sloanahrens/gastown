@@ -24,9 +24,8 @@ import (
 	"github.com/steveyegge/gastown/internal/townstate"
 )
 
-// The rolling Dolt squash's daemon step (D9a and D9b-1 of
-// docs/plans/2026-11-15-dolt-squash-plan.md; the design's "Trigger" and "The
-// run").
+// The rolling Dolt squash's daemon step (the design's "Trigger" and "The
+// run": docs/design/dolt-squash.md).
 //
 // Once a day the check reads four numbers per database the squash block
 // enables — the last nightly backup's size and duration, the round-trip p95 of
@@ -848,8 +847,8 @@ func (d *Daemon) squashArchiveThrough(db string) (time.Time, error) {
 	return wm.Date, nil
 }
 
-// squashArchiveToCut runs the design's step 2 for one due database (D10 of
-// docs/plans/2026-11-15-dolt-squash-plan.md, gt-kq95uc): before the run records
+// squashArchiveToCut runs the design's step 2 for one due database
+// (docs/design/dolt-squash.md, gt-kq95uc): before the run records
 // its BEFORE, the history archive has to cover the cut, because the rebase
 // discards every commit at or before it.
 //

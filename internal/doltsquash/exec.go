@@ -1,5 +1,5 @@
 // Package doltsquash is the home of the rolling Dolt squash designed in
-// docs/plans/2026-11-15-dolt-squash-design.md.
+// docs/design/dolt-squash.md.
 //
 // Dolt is reached through Exec, one statement per call: Dolt stops a batch at
 // its first error, so a batch reports a failure the caller cannot trace to the

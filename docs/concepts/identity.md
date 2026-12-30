@@ -42,8 +42,7 @@ with no rig directory for a town-level seat (`internal/intent`). The pause
 marker is part of the same file, and it is read and written with plain file
 I/O, so the supervisor's decisions work when Dolt is down. Agent beads no
 longer exist: the store's per-seat copy was retired field by field, and its
-rows were deleted once the readers moved
-([design](../plans/2026-11-15-agent-bead-retirement-design.md)).
+rows were deleted once the readers moved.
 
 | Agent-bead fact | Where it lives now |
 |-----------------|--------------------|

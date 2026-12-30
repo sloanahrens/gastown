@@ -9,10 +9,10 @@ import (
 	"github.com/steveyegge/gastown/internal/taskfile"
 )
 
-// F7 of the no-bead-access plan (docs/plans/2026-11-14-no-bead-access-plan.md)
-// drops from mol-polecat-work what a file-mode seat cannot run: the Dolt
-// connectivity probe, the mail step, and every instruction that reads live bead
-// state. The facts those reads produced arrive in the seat's TASK.md instead.
+// F7 of the no-bead-access change drops from mol-polecat-work what a file-mode
+// seat cannot run: the Dolt connectivity probe, the mail step, and every
+// instruction that reads live bead state. The facts those reads produced arrive
+// in the seat's TASK.md instead.
 // These tests pin the shipped bytes.
 
 // noBeadAccessPolecatSteps strict-decodes the shipped mol-polecat-work with

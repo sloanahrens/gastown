@@ -1,8 +1,8 @@
-> Status: historical (2026-11). Superseded by: [Rolling Dolt squash v2](../plans/2026-11-15-dolt-squash-design.md) (gt-whj9al). Not maintained.
+> Status: historical (2026-11). Superseded by: [Rolling Dolt squash v2](dolt-squash.md) (gt-whj9al). Not maintained.
 
 # Rolling Dolt history squash
 
-Before changing anything about the squash, read the v2 design. It replaces the runbook this document held (the daemon step, the first manual run and its backup plan) with an automatic run: no drained town, no dispatch hold, and the swap verified and renamed by the machine. Its "What stays and what goes" table names each data-safety rule the run keeps. Its plan is [2026-11-15-dolt-squash-plan.md](../plans/2026-11-15-dolt-squash-plan.md). The offline flatten and the surgical rebase SQL stay in [docs/dolt-history-offline.md](../dolt-history-offline.md).
+Before changing anything about the squash, read the v2 design. It replaces the runbook this document held (the daemon step, the first manual run and its backup plan) with an automatic run: no drained town, no dispatch hold, and the swap verified and renamed by the machine. Its "What stays and what goes" table names each data-safety rule the run keeps. Its plan's tasks are bead gt-whj9al. The offline flatten and the surgical rebase SQL stay in [docs/dolt-history-offline.md](../dolt-history-offline.md).
 
 One correction to the steps this document held: inside a rebase session `dolt_log` shows only the base, so a plan filter of `commit_hash IN (SELECT commit_hash FROM dolt_log WHERE date <= cut)` selects no row and every commit stays a `pick`. The filter source is `dolt_log('main')`, as measured on scratch databases and recorded in the v2 design, "Why it changes".
 

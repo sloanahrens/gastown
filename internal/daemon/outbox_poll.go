@@ -1,6 +1,6 @@
 package daemon
 
-// The outbox poll (docs/plans/2026-11-14-no-bead-access-plan.md, O4): a
+// The outbox poll: a
 // sandbox seat writes its outbox as it runs, and the seat-end copy-out reads it
 // only when the seat ends. The poll gives the seat's escalation request a second
 // route to the host while the seat still runs, so a seat blocked on a HELP does

@@ -99,7 +99,7 @@ type RunSummary struct {
 
 // RunResult is what each step of one run did, one field per step in the order
 // the steps run. "Design step N", here and in the package's other comments, is
-// step N of "The run" in docs/plans/2026-11-15-dolt-squash-design.md: read that
+// step N of "The run" in docs/design/dolt-squash.md: read that
 // list before changing a step's order or its statements.
 type RunResult struct {
 	// Before is design step 3's record of main, read before the squash.

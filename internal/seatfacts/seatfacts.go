@@ -3,7 +3,7 @@
 // decides something about a seat (restart it, count it against a cap, end its
 // sandbox) is moved from the bead to the record only after the shadow window
 // shows the two sources agree, and this package is both halves of that
-// comparison (docs/plans/2026-11-15-agent-bead-retirement-plan.md, P1.5).
+// comparison.
 //
 // It is a leaf: it imports internal/intent and internal/patrolscan, neither of
 // which may import it back.
