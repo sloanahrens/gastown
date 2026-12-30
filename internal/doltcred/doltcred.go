@@ -90,7 +90,7 @@ var (
 //
 // The path is opened first and every check runs on that descriptor, so a path
 // swapped between the checks and the read cannot get another file past them;
-// O_NONBLOCK keeps a FIFO swapped in from holding the open (gt-fzsz5z).
+// O_NONBLOCK keeps a FIFO swapped in from holding the open.
 func Read(path string) (Credential, error) {
 	if path == "" {
 		return Credential{}, nil

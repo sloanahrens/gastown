@@ -12,7 +12,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beadsql"
 )
 
-// The safe delete rule, used in code, tests and logs (gt-2i850): for one
+// The safe delete rule, used in code, tests and logs: for one
 // database, bound is the earlier of the retention cutoff (Now-Retain) and the
 // start of the events archive's lookback window (the watermark's CreatedAt
 // minus eventsArchiveLookback). A pass deletes only rows whose created_at is
@@ -34,7 +34,7 @@ type EventsPurgeOptions struct {
 	// Database names the database this pass purges, and StatePath is
 	// daemon/maintenance_state.json, where the events archive records its
 	// watermark for that database. A pass deletes only rows the archive has
-	// already covered (gt-2i850).
+	// already covered.
 	Database  string
 	StatePath string
 	// Batch is the most rows one DELETE removes, and MaxBatches is the most
@@ -85,8 +85,8 @@ func (r EventsPurgeResult) Summary() string {
 // PurgeEvents deletes the events rows created before the cutoff in counted
 // batches and reports the rows and batches the pass used. The cutoff is the
 // earlier of Now-Retain and the start of the events archive's lookback window
-// for opts.Database, so no row the archive has not covered is deleted
-// (gt-2i850). A database with no watermark yet deletes nothing and is reported
+// for opts.Database, so no row the archive has not covered is
+// deleted. A database with no watermark yet deletes nothing and is reported
 // as waiting for the archive, which counts as skipped; a state file or
 // watermark that cannot be trusted is refused as an error, which counts as
 // failed.
@@ -94,7 +94,7 @@ func (r EventsPurgeResult) Summary() string {
 // It is the reaper's one write to a bd table with SQL, and the one exception
 // to the rule in writer.go that writes go through bd: bd has no verb that
 // deletes audit rows, events is dolt_ignored so the DELETE creates no Dolt
-// commit, and nothing is derived from an old row (gt-hk21d). No other table is
+// commit, and nothing is derived from an old row. No other table is
 // touched — not wisp_events, bd_events_journal or provenance_events — and a
 // database without an events table is skipped without error.
 func PurgeEvents(ctx context.Context, db *beadsql.DB, opts EventsPurgeOptions) (EventsPurgeResult, error) {

@@ -8,8 +8,8 @@ import (
 	"time"
 )
 
-// DBCommits is one database's reading on the commits-per-day meter
-// (gt-8z769.4): the Dolt commits made in the last 24 hours. Err is set, and
+// DBCommits is one database's reading on the commits-per-day
+// meter: the Dolt commits made in the last 24 hours. Err is set, and
 // Commits is meaningless, when that database's count failed.
 type DBCommits struct {
 	Database string `json:"database"`

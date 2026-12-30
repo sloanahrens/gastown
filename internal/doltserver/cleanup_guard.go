@@ -8,7 +8,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 )
 
-// Hold labels protect Dolt databases from destructive cleanup (gt-61x).
+// Hold labels protect Dolt databases from destructive cleanup.
 //
 // A bead carrying the label "dolt-hold:<dbname>" holds that specific database:
 // gt dolt cleanup will refuse to remove it, even with --force, until the bead
@@ -72,7 +72,7 @@ func holdsFromIssues(issues []*beads.Issue) []DatabaseHold {
 }
 
 // ForceAuthLabel marks a bead as a genuine authorization record for a forced
-// Dolt cleanup by an agent (gt-2oy). checkAgentForceAuthorization used to
+// Dolt cleanup by an agent. checkAgentForceAuthorization used to
 // accept any existing bead ID, so an agent could point --authorized-by at any
 // bead — including one it had just created itself.
 const ForceAuthLabel = "dolt-force-auth"
@@ -80,19 +80,18 @@ const ForceAuthLabel = "dolt-force-auth"
 // Actor is a process identity used to authorize destructive Dolt operations.
 // It gives the unidentified-actor sentinel a type of its own, separate from the
 // identity strings GT_ROLE and BD_ACTOR carry; IsUnidentifiedActor is the one
-// place the two meet (gt-kz9k0).
+// place the two meet.
 type Actor string
 
 // UnidentifiedActor is the Actor of a process whose identity cannot be
 // resolved: GT_ROLE and BD_ACTOR are unset and stdout is not an interactive
-// terminal (gt-2oy). It is a distinct Actor value, not an identity string: the
+// terminal. It is a distinct Actor value, not an identity string: the
 // bracketed placeholder is not a GT_ROLE, which always names a rig and role, so
-// a message that prints it reads as the refusal it is (gt-kz9k0).
+// a message that prints it reads as the refusal it is.
 const UnidentifiedActor Actor = "<unidentified>"
 
 // ErrUnidentifiedActor refuses a forced cleanup whose actor is unknown: the
-// process that would create the authorization bead is its only requester
-// (gt-kz9k0).
+// process that would create the authorization bead is its only requester.
 var ErrUnidentifiedActor = errors.New(`forced Dolt cleanup refused: the actor cannot be identified (gt-kz9k0)
 
 GT_ROLE and BD_ACTOR are both unset and stdout is not an interactive terminal,
@@ -101,12 +100,12 @@ so the authorization bead would have to be created by this same process.
 ` + UnidentifiedActorRetry)
 
 // UnidentifiedActorRetry is the one retry instruction every destructive-operation
-// refusal of an unidentified actor ends with (gt-0ozuy).
+// refusal of an unidentified actor ends with.
 const UnidentifiedActorRetry = "Retry as an agent with GT_ROLE set (for example GT_ROLE=gastown/polecats/<name>), " +
 	"or from an interactive terminal as the operator."
 
 // IsUnidentifiedActor reports whether actor names a process with no resolvable
-// identity (gt-kz9k0). Callers refuse such an actor outright: the
+// identity. Callers refuse such an actor outright: the
 // self-authorization checks compare CreatedBy with the actor string, which a
 // process with no identity cannot vouch for.
 func IsUnidentifiedActor(actor string) bool {
@@ -114,7 +113,7 @@ func IsUnidentifiedActor(actor string) bool {
 }
 
 // ValidateForceAuthorization checks that the --authorized-by bead is a genuine
-// authorization record (gt-2oy): the actor must be identified, and the bead must
+// authorization record: the actor must be identified, and the bead must
 // carry the ForceAuthLabel label, must not be closed, and must not have been
 // created by the requesting actor itself.
 func ValidateForceAuthorization(issue *beads.Issue, actor string) error {

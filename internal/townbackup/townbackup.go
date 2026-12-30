@@ -1,5 +1,5 @@
-// Package townbackup owns the layout of the nightly town-state backups
-// (gt-832hyx): one dated directory per night under the backup root
+// Package townbackup owns the layout of the nightly town-state
+// backups: one dated directory per night under the backup root
 // (Root: <home>/gt-backups/town-state), outside the town root.
 //
 //	<root>/2026-11-18/state.tar.gz   the exported town state

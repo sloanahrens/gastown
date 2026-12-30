@@ -3,7 +3,7 @@ package doltserver
 import "fmt"
 
 // RefuseUnreachableDocker returns nil without dolt.external_container or when
-// Docker answers, else the host docker command for verb, unwrapped (gt-rva8by).
+// Docker answers, else the host docker command for verb, unwrapped.
 func (h *host) RefuseUnreachableDocker(townRoot, verb string) error {
 	name, err := h.DefaultConfig(townRoot).ExternalContainerSetting()
 	if err != nil {

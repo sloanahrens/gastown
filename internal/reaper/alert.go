@@ -2,7 +2,7 @@ package reaper
 
 import "fmt"
 
-// The open-wisp alert measures growth, never size (gt-11kyy). The fixed count
+// The open-wisp alert measures growth, never size. The fixed count
 // it replaced is gone rather than kept: the open-wisp count is dominated by
 // healthy, recent wisps, so no absolute value separates "busy town" from
 // "runaway", and a threshold set from one town's steady state false-alarms in
@@ -46,7 +46,7 @@ type OpenWispAlertState struct {
 // comparable to the one recorded (another mode, or a different number of
 // databases). A baseline that tracked every cycle could only ever see growth
 // that doubled the count between two of them; accumulation spread over many
-// cycles — the case that matters — would pass unremarked (gt-11kyy).
+// cycles — the case that matters — would pass unremarked.
 func NextOpenWispAlertState(previous *OpenWispAlertState, current OpenWispSample) (OpenWispAlertState, bool, string) {
 	if previous == nil || !comparable(previous.Baseline, current) {
 		return OpenWispAlertState{Baseline: current}, false, ""

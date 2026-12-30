@@ -23,7 +23,7 @@ type ContainerSpec struct {
 }
 
 // keepLabel marks the container as one the town keeps: the slot reaper matches
-// it before it classifies a container (gt-awq73), so the production Dolt
+// it before it classifies a container, so the production Dolt
 // container is not reaped on age when the town configures no container name.
 const keepLabel = "org.gastown.keep=true"
 
@@ -100,7 +100,7 @@ func ContainerPlan(s ContainerSpec) ([]string, error) {
 		"-v", dataMount,
 		"-v", backupMount,
 		"-v", configMount,
-		// GOMEMLIMIT is a soft Go memory limit under the 8 GiB cap (gt-dcbjzd).
+		// GOMEMLIMIT is a soft Go memory limit under the 8 GiB cap.
 		"--env", "GOMEMLIMIT=6GiB",
 		"--label", keepLabel,
 		s.Image,

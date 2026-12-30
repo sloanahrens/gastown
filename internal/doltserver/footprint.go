@@ -19,7 +19,7 @@ const (
 //
 // RSS overstates what the process holds — freed C memory the kernel has not
 // reclaimed stays in the resident size — so the footprint is the number that
-// answers "how much memory is this server using" (gt-v1zyv).
+// answers "how much memory is this server using".
 //
 // A platform without vmmap, a server with no PID, a vmmap that fails, and
 // output that does not carry a line all read as zero for the value that line

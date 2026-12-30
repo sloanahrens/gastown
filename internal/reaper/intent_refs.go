@@ -13,7 +13,7 @@ import (
 // bead a sling started the seat's session on (slung_bead) and the work waiting
 // to land (work_bead, set at gt done). Together these cover a live seat's hooked
 // wisp and its submitted one, the coverage the agent bead's hook_bead gave
-// before the reaper stopped reading agent beads (gt-umr7e0). A slung bead stays
+// before the reaper stopped reading agent beads. A slung bead stays
 // named after the turn ends, until the seat's next sling replaces it, because an
 // escalated or deferred seat still holds it; that keeps at most one bead per
 // seat record from the sweep. It reads the

@@ -1,5 +1,5 @@
 // Package doltcred keeps a Dolt credential out of every printed, encoded and
-// logged output (gt-1r3vt2).
+// logged output.
 package doltcred
 
 import (

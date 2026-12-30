@@ -95,7 +95,7 @@ func (s *designStep) column(ctx context.Context, statement string) ([]string, er
 //
 // The row counts and table hashes are read from the session's working set, so
 // the session is put on main and checked there first: on any other branch the
-// record would describe that branch while its tip named main (gt-1w9790).
+// record would describe that branch while its tip named main.
 func RecordBefore(ctx context.Context, ex Exec) (Before, error) {
 	s := &designStep{ex: ex}
 	if _, err := s.exec(ctx, "CALL DOLT_CHECKOUT('main')"); err != nil {
@@ -167,7 +167,7 @@ func formatCut(cut time.Time) string {
 
 // checkCommitHash refuses a value that is not a Dolt commit hash. Dolt encodes
 // a commit hash as 32 characters of the base32 alphabet 0-9a-v, so a hex-only
-// check would refuse a real tip (gt-1w9790). Every hash reaches a SQL literal,
+// check would refuse a real tip. Every hash reaches a SQL literal,
 // so a value that is not one is a read the run cannot trust.
 func checkCommitHash(what, value string) error {
 	valid := len(value) == 32
