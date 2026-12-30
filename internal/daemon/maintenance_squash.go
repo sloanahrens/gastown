@@ -431,9 +431,10 @@ func (d *Daemon) runSquashCheck(step *squashStep, now time.Time) {
 					undecided = true
 					d.logger.Printf("squash: WARNING: %s: the retention failed: %v — the check did not decide", db, err)
 					// A held guard or marker only waits: the retention sent nothing, and
-					// the next check tries again. Any other error raises one item, as a
+					// the next check tries again. An unreadable Job list is escalated, though it
+					// matches errSquashGCRunning (gt-przrau). Any other error raises one item, as a
 					// failed recovery does, so a person sees the failed retention (gt-rpzec6).
-					if !errors.Is(err, errSquashGCRunning) && !errors.Is(err, errSquashDoltTaskInFlight) && !errors.Is(err, doltsquash.ErrRunMarkerHeld) {
+					if errors.Is(err, errSquashUpdateJobsUnreadable) || (!errors.Is(err, errSquashGCRunning) && !errors.Is(err, errSquashDoltTaskInFlight) && !errors.Is(err, doltsquash.ErrRunMarkerHeld)) {
 						d.maintenance().escalate(d, squashAlertSource, squashRetainErrorItem(db, err))
 					}
 					continue
@@ -577,6 +578,19 @@ func (d *Daemon) runSquashCheck(step *squashStep, now time.Time) {
 // takes is its own bound, and nothing here alarms a flag held for many retries.
 var errSquashGCRunning = errors.New("the maintenance gc flag is held")
 
+// errSquashUpdateJobsUnreadable reports an unreadable update Job list (gt-przrau).
+var errSquashUpdateJobsUnreadable = errors.New("the update Jobs cannot be read")
+
+// squashUpdateReadHold is holdSquashGuards' hold for an unreadable update Job list:
+// it matches errSquashGCRunning and errSquashUpdateJobsUnreadable, and names no gc flag.
+type squashUpdateReadHold struct{ reason string }
+
+func (h squashUpdateReadHold) Error() string { return h.reason }
+
+func (h squashUpdateReadHold) Is(target error) bool {
+	return target == errSquashGCRunning || target == errSquashUpdateJobsUnreadable
+}
+
 // errSquashDoltTaskInFlight reports that doltMaintMu is still held after the
 // wait bounded by maintenanceGCLockWait, so the run did not start.
 var errSquashDoltTaskInFlight = errors.New("a daemon Dolt task or the gc holds the Dolt maintenance mutex")
@@ -605,9 +619,13 @@ func (d *Daemon) runSquashDatabaseExclusive(ctx context.Context, db string, cut 
 // every return, a panic included.
 //
 // An update Job still active refuses before either guard is taken, with the
-// reason updateRunHold names wrapped in errSquashGCRunning (gt-v7rrch).
+// reason updateRunHold names wrapped in errSquashGCRunning (gt-v7rrch); an
+// unreadable Job list holds as squashUpdateReadHold (gt-przrau).
 func (d *Daemon) holdSquashGuards(holder string, fn func() error) error {
-	if reason := d.updateRunHold(d.maintenance().now()); reason != "" {
+	if reason, readFailed := d.updateRunHoldCause(d.maintenance().now()); reason != "" {
+		if readFailed {
+			return squashUpdateReadHold{reason: reason}
+		}
 		return fmt.Errorf("%s: %w", reason, errSquashGCRunning)
 	}
 	if !d.maintenanceGCRunning.CompareAndSwap(false, true) {
