@@ -1,9 +1,12 @@
 package cmd
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -36,7 +39,7 @@ func landGateStatsFixture(t *testing.T) string {
 func landGateStatsOut(t *testing.T, town string, since *string) string {
 	t.Helper()
 	var out strings.Builder
-	if err := landGateStatsRun(func() (string, error) { return town, nil }, &out, since); err != nil {
+	if err := landGateStatsRun(func() (string, error) { return town, nil }, &out, since, false); err != nil {
 		t.Fatalf("landGateStatsRun: %v", err)
 	}
 	return out.String()
@@ -93,7 +96,7 @@ func TestLandGateStatsRefuses(t *testing.T) {
 	t.Run("bad since", func(t *testing.T) {
 		t.Parallel()
 		bad := "yesterday"
-		err := landGateStatsRun(func() (string, error) { return town, nil }, new(strings.Builder), &bad)
+		err := landGateStatsRun(func() (string, error) { return town, nil }, new(strings.Builder), &bad, false)
 		if err == nil || !strings.Contains(err.Error(), "--since") {
 			t.Fatalf("bad --since err = %v, want an error naming --since", err)
 		}
@@ -104,21 +107,21 @@ func TestLandGateStatsRefuses(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(badTown, ".runtime", "metrics", "gate-runs.jsonl"), 0o755); err != nil {
 			t.Fatalf("MkdirAll: %v", err)
 		}
-		err := landGateStatsRun(func() (string, error) { return badTown, nil }, new(strings.Builder), nil)
+		err := landGateStatsRun(func() (string, error) { return badTown, nil }, new(strings.Builder), nil, false)
 		if err == nil || !strings.Contains(err.Error(), "gate-runs.jsonl") {
 			t.Fatalf("failed read err = %v, want an error naming the log", err)
 		}
 	})
 	t.Run("town not resolved", func(t *testing.T) {
 		t.Parallel()
-		err := landGateStatsRun(func() (string, error) { return "", errors.New("no town") }, new(strings.Builder), nil)
+		err := landGateStatsRun(func() (string, error) { return "", errors.New("no town") }, new(strings.Builder), nil, false)
 		if err == nil || !strings.Contains(err.Error(), "resolving the town") {
 			t.Fatalf("town error = %v, want resolving the town", err)
 		}
 	})
 	t.Run("unwritable output", func(t *testing.T) {
 		t.Parallel()
-		err := landGateStatsRun(func() (string, error) { return town, nil }, refusingWriter{err: errors.New("disk full")}, nil)
+		err := landGateStatsRun(func() (string, error) { return town, nil }, refusingWriter{err: errors.New("disk full")}, nil, false)
 		if err == nil {
 			t.Fatal("an unwritable output returned no error")
 		}
@@ -128,6 +131,66 @@ func TestLandGateStatsRefuses(t *testing.T) {
 		out := landGateStatsOut(t, t.TempDir(), nil)
 		if !strings.Contains(out, "no runs counted") || !strings.Contains(out, "Runs: 0, Failed: 0") {
 			t.Errorf("empty log output:\n%s", out)
+		}
+	})
+}
+
+func TestLandGateStatsJSON(t *testing.T) {
+	t.Parallel()
+	run := func(t *testing.T, town string) landGateStatsReport {
+		t.Helper()
+		var out strings.Builder
+		if err := landGateStatsRun(func() (string, error) { return town, nil }, &out, nil, true); err != nil {
+			t.Fatalf("landGateStatsRun --json: %v", err)
+		}
+		var got landGateStatsReport
+		if err := json.Unmarshal([]byte(out.String()), &got); err != nil {
+			t.Fatalf("decoding JSON: %v\n%s", err, out.String())
+		}
+		return got
+	}
+	t.Run("matches the table", func(t *testing.T) {
+		t.Parallel()
+		town := landGateStatsFixture(t)
+		got := run(t, town)
+		table := landGateStatsOut(t, town, nil)
+		if got.Runs != 6 || got.Failed != 5 || got.Unreadable != 1 {
+			t.Errorf("totals = %d runs, %d failed, %d unreadable; want 6, 5, 1", got.Runs, got.Failed, got.Unreadable)
+		}
+		if want := "gate stats: " + got.Oldest + " to " + got.Newest + " "; !strings.Contains(table, want) {
+			t.Errorf("table does not show the JSON window %q:\n%s", want, table)
+		}
+		want := []landGateStatsRow{
+			{"gastown", "lint", 2}, {"gastown", "not recorded", 1},
+			{"longeye", "build", 1}, {"longeye", "test", 1},
+		}
+		if !slices.Equal(got.Counts, want) {
+			t.Errorf("counts = %+v, want %+v", got.Counts, want)
+		}
+		for _, row := range got.Counts {
+			if c := landGateStatsCount(table, row.Rig, row.FailedCheck); c != strconv.Itoa(row.Count) {
+				t.Errorf("table %s %s = %q, JSON says %d", row.Rig, row.FailedCheck, c, row.Count)
+			}
+		}
+	})
+	t.Run("no records", func(t *testing.T) {
+		t.Parallel()
+		got := run(t, t.TempDir())
+		if got.Runs != 0 || got.Failed != 0 || got.Unreadable != 0 {
+			t.Errorf("totals = %d runs, %d failed, %d unreadable; want zero", got.Runs, got.Failed, got.Unreadable)
+		}
+		if got.Counts == nil || len(got.Counts) != 0 {
+			t.Errorf("counts = %#v, want an empty list, not null", got.Counts)
+		}
+		if got.Oldest != "" || got.Newest != "" {
+			t.Errorf("window = %q to %q, want empty", got.Oldest, got.Newest)
+		}
+	})
+	t.Run("unwritable output", func(t *testing.T) {
+		t.Parallel()
+		err := landGateStatsRun(func() (string, error) { return t.TempDir(), nil }, refusingWriter{err: errors.New("disk full")}, nil, true)
+		if err == nil || !strings.Contains(err.Error(), "writing the gate stats report") {
+			t.Fatalf("--json write err = %v, want the report write error", err)
 		}
 	})
 }
