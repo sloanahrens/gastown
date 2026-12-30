@@ -2244,8 +2244,8 @@ function landingRejectPill(n, landed, stateHasPill) {
 
 // landingStateCell is the Landings table's State column: the pill a landing
 // wears — queued, running, rejected and why, parked at which stage, no review
-// or an om error — and on its hover the detail the row used to print on a second
-// line (gt-ultode). A landed landing whose review approved it draws no state
+// or an om error — and on its hover the row's detail.
+// A landed landing whose review approved it draws no state
 // pill, as it drew none beside its id, so a refusal count it carries is the
 // cell's only pill. A queued row's state pill is drawn by the caller, which knows the
 // bead came from the Queue reader rather than from a landing record; its
@@ -2336,9 +2336,9 @@ function beadIdCell(c, id, priority) {
 // The Landings table: waiting-to-land beads first, then the rows the worker
 // holds, then the day's finished ones. Null when there is nothing to draw.
 // Every row is one line on the seat table's grid: the bead's id, priority and
-// title sit in the Bead cell, and the readings a row used to print under them
-// (its title, the commit, the stage times, the refusal and backoff detail) are
-// that cell's and the State pill's hover (gt-ultode). Every cell goes through
+// title sit in the Bead cell, and the other readings of a row (its title, the
+// commit, the stage times, the refusal and backoff detail) are that cell's and
+// the State pill's hover. Every cell goes through
 // el(), which writes textContent, so a bead's own text is never markup.
 function landingTable(s, names, rows, waiting) {
   const shown = waiting.slice(0, QUEUED_LANDING_MAX);
@@ -3964,7 +3964,7 @@ function renderOM(s) {
   }
   // The collapsed line carries the figures the operator watches while reading
   // the rest of the page, and the age of the read behind them; the reviewer's
-  // own configuration it used to hold is drawn in the panel below (gt-bz0pn).
+  // own configuration is drawn in the panel below.
   $("omnote").textContent = readCaption(r, omFigures(s.rework).concat([r && r.ageSec != null ? "read " + fmtDur(r.ageSec) + " ago" : null]));
   $("omnote").title = omFiguresTitle(s.rework);
   const cfg = omConfig(om);
@@ -4120,10 +4120,10 @@ function renderOM(s) {
 
 // omConfig is the reviewer's own configuration — the model, the depth, the
 // threshold (or why it is unknown) and the timeout — as the om panel draws it
-// in its body. It used to be the panel's collapsed line, which is where the
-// operator reads figures, not settings (gt-bz0pn). Where the threshold came
-// from is this body line's hover, not its text (gt-7swd8); the collapsed
-// line's own hover explains its figures (omFiguresTitle).
+// in its body, not on its collapsed line, which is where the operator reads
+// figures, not settings. Where the threshold came from is this body line's
+// hover, not its text; the collapsed line's own hover explains its figures
+// (omFiguresTitle).
 function omConfig(om) {
   return {
     text: [om.model, om.depth, om.threshold != null ? "threshold " + om.threshold : (om.threshold_source ? "threshold unknown (" + om.threshold_source + ")" : null), om.timeout_s ? om.timeout_s + "s timeout" : null].filter(Boolean).join(" · "),
