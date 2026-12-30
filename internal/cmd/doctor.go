@@ -194,7 +194,7 @@ func runDoctor(cmd *cobra.Command, args []string) error {
 	}
 
 	// Read-only: gt doctor never mutates. Repairs are a separate, named
-	// invocation, 'gt doctor fix <check>' (gt-638go.3).
+	// invocation, 'gt doctor fix <check>'.
 	ctx := &doctor.CheckContext{
 		TownRoot: townRoot,
 		RigName:  doctorRig,
@@ -264,7 +264,7 @@ func runDoctor(cmd *cobra.Command, args []string) error {
 
 // doctorCheckNames joins the --check flag values and the positional arguments
 // into one list of check names, so 'gt doctor daemon' selects what
-// 'gt doctor --check daemon' does instead of running every check (gt-m2lqo).
+// 'gt doctor --check daemon' does instead of running every check.
 func doctorCheckNames(flagNames, args []string) []string {
 	names := make([]string, 0, len(flagNames)+len(args))
 	names = append(names, flagNames...)
@@ -344,7 +344,7 @@ func registerWrapHostCommandsIn(d *doctor.Doctor, userHomeDir func() (string, er
 // selectDoctorChecks narrows d to the named checks, from --check or from
 // positional arguments. Doctor.Only drops a name nothing registers, so a typo
 // beside a real name would run the real one and exit 0; every unknown name is
-// refused instead (gt-uh7hy).
+// refused instead.
 func selectDoctorChecks(d *doctor.Doctor, names []string) error {
 	if len(names) == 0 {
 		return nil
@@ -381,22 +381,22 @@ func newDoctorForCommand(rig string) *doctor.Doctor {
 	d.Register(doctor.NewEventsLogCheck())
 	d.Register(doctor.NewReviewsLogCheck())
 	// bd call budgets: a caller whose average passes its row in
-	// internal/beads/census_budgets.go fails the check (gt-gojo0).
+	// internal/beads/census_budgets.go fails the check.
 	d.Register(doctor.NewCensusBudgetCheck())
 
 	// Container-suite gate slot: informational check exposing the Docker
 	// VM's CPU/memory bound so operators can see why container-backed
-	// suites contend even when host-idle looks fine (gt-bcsq).
+	// suites contend even when host-idle looks fine.
 	d.Register(doctor.NewContainerCapacityCheck())
 
 	// Container-gate debris: containers a dead suite left running that the
 	// gate now walks past, and the owner files of slots nobody holds. Its
-	// fix is the same reap 'gt slot reap' runs (gt-ul1k).
+	// fix is the same reap 'gt slot reap' runs.
 	d.Register(doctor.NewSlotDebrisCheck())
 
 	// macOS SDK: a cgo build fails on any SDK whose stubs declare an
 	// architecture ld rejects, and the linker names neither the SDK nor the
-	// remedy (gt-1a0t).
+	// remedy.
 	d.Register(doctor.NewMacOSSDKCheck())
 
 	// Infrastructure prerequisites — these must pass before any check that
@@ -410,7 +410,7 @@ func newDoctorForCommand(rig string) *doctor.Doctor {
 	d.Register(doctor.NewGroqCompoundCheck())
 	d.Register(doctor.NewDoltServerReachableCheck())
 	// Surface the silent Dolt-outage gap: Dolt down + dolt_server patrol
-	// disabled means no automatic detection/recovery (gt-9war).
+	// disabled means no automatic detection/recovery.
 	d.Register(doctor.NewDoltServerPatrolCheck())
 
 	d.Register(doctor.NewTownGitCheck())
@@ -433,11 +433,11 @@ func newDoctorForCommand(rig string) *doctor.Doctor {
 	d.Register(doctor.NewFormulaCheck())
 	d.Register(doctor.NewOverlayHealthCheck())
 	d.Register(doctor.NewUnusedDirectiveCheck())
-	d.Register(doctor.NewDirectiveDriftCheck()) // Deployed central directives vs the repo at the installed commit (gt-3lvcjz.14)
+	d.Register(doctor.NewDirectiveDriftCheck()) // Deployed central directives vs the repo at the installed commit
 	d.Register(doctor.NewPrefixConflictCheck())
 	d.Register(doctor.NewRigNameMismatchCheck())
 	d.Register(doctor.NewEventsJournalCheck())      // Warns while any store has the events journal on (gt-7iwy0.7, Q135)
-	d.Register(doctor.NewBeadsConfigDriftCheck())   // A tracked .beads/config.yaml change never reaches the live store (gt-z4mlnf)
+	d.Register(doctor.NewBeadsConfigDriftCheck())   // A tracked .beads/config.yaml change never reaches the live store
 	d.Register(doctor.NewRigConfigSyncCheck())      // Check all registered rigs have config.json
 	d.Register(doctor.NewStaleDoltPortCheck())      // Check for stale Dolt port files
 	d.Register(doctor.NewStaleSQLServerInfoCheck()) // Check for stale sql-server.info files (GH#2770)
@@ -445,8 +445,8 @@ func newDoctorForCommand(rig string) *doctor.Doctor {
 	d.Register(doctor.NewDatabasePrefixCheck())
 	d.Register(doctor.NewIdleTimeoutCheck())         // Verify dolt.idle-timeout: "0" for all rigs
 	d.Register(doctor.NewDoltRemoteLeftoversCheck()) // Warn on Dolt remotes, caches and sync.remote left from remote sync (ADR 0002)
-	d.Register(doctor.NewDoltCommitRateCheck())      // Commits-per-day meter: warn above operational.dolt.commits_per_day_warn (gt-8z769.4)
-	d.Register(doctor.NewDoltPauseCheck())           // Warn on a stale or unreadable daemon/dolt.pause marker (gt-8z769.2)
+	d.Register(doctor.NewDoltCommitRateCheck())      // Commits-per-day meter: warn above operational.dolt.commits_per_day_warn
+	d.Register(doctor.NewDoltPauseCheck())           // Warn on a stale or unreadable daemon/dolt.pause marker
 	d.Register(doctor.NewRoutesCheck())
 	d.Register(doctor.NewRigRoutesJSONLCheck())
 	d.Register(doctor.NewRoutingModeCheck())
@@ -455,10 +455,10 @@ func newDoctorForCommand(rig string) *doctor.Doctor {
 	d.Register(doctor.NewZombieSessionCheck())
 	d.Register(doctor.NewStalledPolecatCheck())
 	d.Register(doctor.NewOrphanProcessCheck())
-	d.Register(doctor.NewDoltOrphanServersCheck()) // Detect orphaned test 'dolt sql-server' processes (gt-twil)
-	d.Register(doctor.NewDoltStrayServersCheck())  // Detect Dolt servers a beads workspace started for itself, and port files pointing at them (gt-4js4f)
-	d.Register(doctor.NewRigBDBinaryCheck())       // Detect executable bd binaries left in rig worktrees (gt-r4wg5)
-	d.Register(doctor.NewBdShimFlagsCheck())       // Compare the bd shim's flag table with the installed bd after an upgrade (gt-3uwjv)
+	d.Register(doctor.NewDoltOrphanServersCheck()) // Detect orphaned test 'dolt sql-server' processes
+	d.Register(doctor.NewDoltStrayServersCheck())  // Detect Dolt servers a beads workspace started for itself, and port files pointing at them
+	d.Register(doctor.NewRigBDBinaryCheck())       // Detect executable bd binaries left in rig worktrees
+	d.Register(doctor.NewBdShimFlagsCheck())       // Compare the bd shim's flag table with the installed bd after an upgrade
 	d.Register(doctor.NewWispGCCheck())
 	d.Register(doctor.NewCheckMisclassifiedWisps())
 	d.Register(doctor.NewCheckJSONLBloat())
@@ -478,8 +478,8 @@ func newDoctorForCommand(rig string) *doctor.Doctor {
 
 	// Patrol system checks
 	d.Register(doctor.NewPatrolHooksWiredCheck())
-	d.Register(doctor.NewRigConfigCoverageCheck()) // Unparked rigs missing from the daemon's rig lists or settings (gt-mrdxio)
-	d.Register(doctor.NewRigNamepoolCheck())       // Rig name list and limit must be set for the rig (gt-rbgtoh)
+	d.Register(doctor.NewRigConfigCoverageCheck()) // Unparked rigs missing from the daemon's rig lists or settings
+	d.Register(doctor.NewRigNamepoolCheck())       // Rig name list and limit must be set for the rig
 	d.Register(doctor.NewPatrolNotStuckCheck())
 	d.Register(doctor.NewPatrolPluginsAccessibleCheck())
 	d.Register(doctor.NewPatrolPluginDriftCheck())
@@ -491,7 +491,7 @@ func newDoctorForCommand(rig string) *doctor.Doctor {
 	// Config architecture checks
 	d.Register(doctor.NewSettingsCheck())
 	// Seat providers: every seat name the town may hand out must have a
-	// provider on each per-seat sandbox profile's gateway (gt-rbpuzs).
+	// provider on each per-seat sandbox profile's gateway.
 	d.Register(newSeatProvidersCheck(workspace.FindFromCwdOrError, doctor.NewSeatProvidersCheck))
 	d.Register(newSeatNameRoomCheck(workspace.FindFromCwdOrError))
 	d.Register(doctor.NewSessionHookCheck())
@@ -528,7 +528,7 @@ func newDoctorForCommand(rig string) *doctor.Doctor {
 	d.Register(doctor.NewHookSingletonCheck())
 	d.Register(doctor.NewOrphanedAttachmentsCheck())
 
-	// Convoys were retired (gt-gzhin.6): close the ones the feeder left open.
+	// Convoys were retired: close the ones the feeder left open.
 	d.Register(doctor.NewConvoyRetirementCheck())
 
 	// Hooks sync check
@@ -536,7 +536,7 @@ func newDoctorForCommand(rig string) *doctor.Doctor {
 	d.Register(doctor.NewHooksSyncCheck())
 	d.Register(doctor.NewHooksBaseCheck())
 	// Live sessions whose last start reported hooks:absent, or never
-	// reported (gt-4k3fj.8.4).
+	// reported.
 	d.Register(doctor.NewSessionHooksCheck())
 
 	// Dolt data health checks (binary + server reachability moved to top as prerequisites)

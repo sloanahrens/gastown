@@ -24,8 +24,8 @@ import (
 // works for cross-database dependencies where the target issues live in a
 // different Dolt database. See GH #2624.
 //
-// It moved here from internal/convoy when that package was deleted
-// (gt-gzhin.7): the query is generic dependency SQL, not convoy state, and
+// It moved here from internal/convoy when that package was deleted:
+// the query is generic dependency SQL, not convoy state, and
 // scheduler_epic is its only caller.
 //
 // dir is the town beads directory for HQ queries. direction is "down"

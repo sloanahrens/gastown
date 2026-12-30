@@ -98,8 +98,8 @@ func authorizeDoctorFix(townRoot string, check doctor.Check) error {
 // authorizeDestructiveFix enforces the gt-638go.3 guardrail: a destructive
 // repair run by an agent needs recorded authorization. Identity is corroborated,
 // not just read from env — unset GT_ROLE/BD_ACTOR off-terminal is treated as an
-// agent, so an agent cannot pose as a human operator by unsetting its env
-// (gt-2oy). A human at an interactive terminal approves by typing the command.
+// agent, so an agent cannot pose as a human operator by unsetting its env.
+// A human at an interactive terminal approves by typing the command.
 //
 // The actor and the --authorized-by bead are parameters rather than reads of the
 // environment and the command's flag variables, so a test can exercise each
@@ -110,8 +110,7 @@ func authorizeDestructiveFix(townRoot string, check doctor.Check, envActor strin
 		return nil
 	}
 	// Refuse before the bead lookup: an unidentified process can create the
-	// very bead it names, so no --authorized-by bead can authorize it
-	// (gt-2kwxr).
+	// very bead it names, so no --authorized-by bead can authorize it.
 	if doltserver.IsUnidentifiedActor(actor) {
 		return doctor.ErrUnidentifiedFixActor
 	}

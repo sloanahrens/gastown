@@ -98,7 +98,7 @@ func doneCloseTimeInvariantSkipReason(cwd, townRoot, rigName string, issue *bead
 // base_branch does not resolve (see closeTimeTargetRef). issue may be nil.
 //
 // Shared by gt done's self-close path and the bd-close-invariant PreToolUse
-// guard (gt-arno) so the two agree on which branch is being judged and what
+// guard so the two agree on which branch is being judged and what
 // it's being judged against — a guard that computed the target differently
 // from gt done would refuse closes gt done allows, or vice versa.
 //

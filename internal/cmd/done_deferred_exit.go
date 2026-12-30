@@ -31,7 +31,7 @@ func (v *beadVerbs) writeDeferredExitOutboxResultWithFindings(seat *seatOutbox, 
 
 // writeEscalatedExitOutboxResult records a file-mode seat's gt done --status
 // ESCALATED with findings under the submit lock, in one write: the findings, and
-// escalation when result.json holds none (gt-6wmifx).
+// escalation when result.json holds none.
 func (v *beadVerbs) writeEscalatedExitOutboxResult(seat *seatOutbox, escalation string, findings []string, warn io.Writer) error {
 	return v.writeOutboxFile(seat, "escalating", outbox.ResultFile, func(fsys outboxFS) ([]byte, error) {
 		var next []byte
