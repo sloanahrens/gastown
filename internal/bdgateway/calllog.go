@@ -66,6 +66,8 @@ const (
 	maxRefusalKeys = 16
 	// otherRefusal is the key every refusal reason past maxRefusalKeys is counted under.
 	otherRefusal = "(other)"
+	// maxRecentRefusals is the newest counted refused calls Stats keeps.
+	maxRecentRefusals = 128
 )
 
 // bdStoreUnavailableExit is bd's store_unavailable exit: the database behind bd
@@ -248,10 +250,19 @@ type Stats struct {
 	// past maxRefusalKeys distinct reasons, calls fall under otherRefusal. It is
 	// omitted when no refusal has been counted.
 	Refusals map[string]uint64 `json:"refusals,omitempty"`
+	// RecentRefusals holds the newest maxRecentRefusals counted refused calls, oldest first.
+	RecentRefusals []RecentRefusal `json:"recent_refusals,omitempty"`
 	// Actors counts calls by the acting agent the caller named, bounded: a call
 	// with no actor counts under noneActor, and named actors past maxActorKeys
 	// count under otherActor.
 	Actors map[string]ActorStats `json:"actors"`
+}
+
+// RecentRefusal is one newest counted refused call: its time, actor and verb.
+type RecentRefusal struct {
+	At    time.Time `json:"at"`
+	Actor string    `json:"actor"`
+	Verb  string    `json:"verb"`
 }
 
 // ActorStats is one acting agent's share of the counted calls: its reads and
@@ -292,7 +303,8 @@ type CallLog struct {
 	conflictVerbs map[string]uint64
 
 	// refusals counts the refused calls by reason, bounded by maxRefusalKeys.
-	refusals map[string]uint64
+	refusals       map[string]uint64
+	recentRefusals recentRefusals
 
 	// actors holds the per-actor counters; namedActors counts the distinct
 	// non-empty actor names kept, which the maxActorKeys cap bounds.
@@ -423,8 +435,9 @@ func (l *CallLog) log(rec CallRecord, counted, write bool) {
 	if !originRe.MatchString(origin) {
 		origin = ""
 	}
+	at := l.now().UTC()
 	e := entry{
-		TS:          l.now().UTC().Format(time.RFC3339Nano),
+		TS:          at.Format(time.RFC3339Nano),
 		Class:       boundText(rec.Class),
 		Caller:      boundText(rec.Caller),
 		Proven:      boundTextTo(rec.Proven, maxProvenBytes),
@@ -471,6 +484,7 @@ func (l *CallLog) log(rec CallRecord, counted, write bool) {
 		}
 		if e.Refusal != "" {
 			countRefusal(l.refusals, e.Refusal)
+			l.recentRefusals.add(RecentRefusal{At: at, Actor: e.Actor, Verb: e.Verb})
 		}
 		l.countActor(e.Actor, rec.Write, rec.Conflict)
 	}
@@ -601,7 +615,35 @@ func (l *CallLog) Stats() Stats {
 		ConflictVerbs: copyConflictVerbs(l.conflictVerbs),
 		Refusals:      copyRefusals(l.refusals),
 		Actors:        copyActors(l.actors),
+
+		RecentRefusals: l.recentRefusals.snapshot(),
 	}
+}
+
+// recentRefusals is the ring of the newest counted refused calls; guarded by l.mu.
+type recentRefusals struct {
+	items   [maxRecentRefusals]RecentRefusal
+	next, n int
+}
+
+// add stores rr, replacing the oldest entry once the ring is full.
+func (r *recentRefusals) add(rr RecentRefusal) {
+	r.items[r.next] = rr
+	r.next = (r.next + 1) % maxRecentRefusals
+	r.n = min(r.n+1, maxRecentRefusals)
+}
+
+// snapshot copies the ring oldest first, or nil when empty.
+func (r *recentRefusals) snapshot() []RecentRefusal {
+	if r.n == 0 {
+		return nil
+	}
+	out := make([]RecentRefusal, r.n)
+	start := (r.next + maxRecentRefusals - r.n) % maxRecentRefusals
+	for i := range r.n {
+		out[i] = r.items[(start+i)%maxRecentRefusals]
+	}
+	return out
 }
 
 // copyRefusals returns a copy of counts, or nil when it is empty, so a snapshot

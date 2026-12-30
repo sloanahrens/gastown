@@ -3,6 +3,7 @@ package bdgateway
 import (
 	"reflect"
 	"testing"
+	"time"
 )
 
 // TestGatewayStatsReadsTheCounters: a body with the call log's counters and the
@@ -118,5 +119,24 @@ func TestGatewayStatsReadsTheOptionalFields(t *testing.T) {
 	}
 	if want := map[string]ActorStats{"town/crew/x": {Reads: 3, Writes: 2, Conflicts: 1}}; !reflect.DeepEqual(got.Actors, want) {
 		t.Errorf("Actors = %v, want %v", got.Actors, want)
+	}
+}
+
+// TestGatewayStatsRecentRefusals: a body with recent_refusals decodes the time,
+// actor and verb; a body without the key gives a nil slice and no error.
+func TestGatewayStatsRecentRefusals(t *testing.T) {
+	t.Parallel()
+	got, err := decodeGatewayStats([]byte(`{"calls":1,"recent_refusals":[{"at":"2026-12-30T12:00:00Z","actor":"town/crew/x","verb":"show"}]}`))
+	if err != nil {
+		t.Fatalf("decodeGatewayStats: %v", err)
+	}
+	if want := []RecentRefusal{{At: time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC), Actor: "town/crew/x", Verb: "show"}}; !reflect.DeepEqual(got.RecentRefusals, want) {
+		t.Errorf("RecentRefusals = %+v, want %+v", got.RecentRefusals, want)
+	}
+	if got, err = decodeGatewayStats([]byte(`{"calls":1}`)); err != nil {
+		t.Fatalf("decodeGatewayStats: %v", err)
+	}
+	if got.RecentRefusals != nil {
+		t.Errorf("RecentRefusals without the key = %+v, want nil", got.RecentRefusals)
 	}
 }
