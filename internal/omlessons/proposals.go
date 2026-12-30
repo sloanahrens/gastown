@@ -25,6 +25,9 @@ type Proposal struct {
 	Coverage string
 	Current  ClassCounts
 	Prior    ClassCounts
+	// CurrentReviews and PriorReviews are each window's verdicts carrying finding text.
+	CurrentReviews int
+	PriorReviews   int
 	// Examples are the class's example bead ids, as ExampleBeads holds them.
 	Examples []string
 }
@@ -40,14 +43,18 @@ func (p Proposal) Drafts() bool {
 // text; a nil or empty set reads every class as a gap, so callers build it from
 // the directive files and refuse an empty one.
 func Proposals(report Report, rules map[string]bool) []Proposal {
+	curReviews := report.Window.Verdicts - report.Window.NoFindingText
+	priReviews := report.Prior.Verdicts - report.Prior.NoFindingText
 	out := make([]Proposal, 0, len(report.Classes))
 	for _, c := range report.Classes {
 		p := Proposal{
-			ID:       c.ID,
-			Name:     c.Name,
-			Current:  c.Current,
-			Prior:    c.Prior,
-			Examples: c.ExampleBeads,
+			ID:             c.ID,
+			Name:           c.Name,
+			Current:        c.Current,
+			Prior:          c.Prior,
+			CurrentReviews: curReviews,
+			PriorReviews:   priReviews,
+			Examples:       c.ExampleBeads,
 		}
 		p.NoSeatAction = c.NoSeatAction
 		if c.Current.Findings < ProposeMinFindings {
@@ -103,9 +110,19 @@ func ProposalNote(p Proposal, window, directivesDir string) string {
 	fmt.Fprintf(&b, "It counted %d finding(s) on %d bead(s) with %d round(s) burned, against %d finding(s) on %d bead(s) with %d round(s) in the prior window.\n",
 		p.Current.Findings, p.Current.Beads, p.Current.Rounds,
 		p.Prior.Findings, p.Prior.Beads, p.Prior.Rounds)
+	fmt.Fprintf(&b, "That is %s finding(s) per review in this window, against %s in the prior window.\n",
+		ReviewRate(p.Current.Findings, p.CurrentReviews), ReviewRate(p.Prior.Findings, p.PriorReviews))
 	fmt.Fprintf(&b, "The example beads are %s.\n", strings.Join(p.Examples, ", "))
 	fmt.Fprintf(&b, "The overseer writes the directive edit in %s.\n", directivesDir)
 	return b.String()
+}
+
+// ReviewRate formats findings per review to two decimals, or "-" when reviews is not positive.
+func ReviewRate(findings, reviews int) string {
+	if reviews <= 0 {
+		return "-"
+	}
+	return fmt.Sprintf("%.2f", float64(findings)/float64(reviews))
 }
 
 // coverage names a class's coverage. A class whose rule is in the directive is

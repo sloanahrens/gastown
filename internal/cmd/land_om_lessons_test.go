@@ -280,6 +280,52 @@ func TestLandOmLessonsReportsATableWriteFailure(t *testing.T) {
 	}
 }
 
+// TestLandOmLessonsPerReviewRates: the table prints each class's findings per review beside its counts.
+func TestLandOmLessonsPerReviewRates(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		window, prior          omlessons.Window
+		current, priorFindings int
+		wantCurrent, wantPrior string
+	}{
+		{"normal", omlessons.Window{Verdicts: 8, NoFindingText: 2}, omlessons.Window{Verdicts: 4, NoFindingText: 1}, 3, 1, "0.50", "0.33"},
+		{"zero divisor", omlessons.Window{Verdicts: 2}, omlessons.Window{Verdicts: 3, NoFindingText: 3}, 1, 2, "0.50", "-"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			report := omlessons.Report{Window: tc.window, Prior: tc.prior, Classes: []omlessons.ClassRow{{
+				Name:    "c",
+				Current: omlessons.ClassCounts{Findings: tc.current},
+				Prior:   omlessons.ClassCounts{Findings: tc.priorFindings},
+			}}}
+			var out bytes.Buffer
+			if err := writeLandOmLessonsTable(&out, report); err != nil {
+				t.Fatal(err)
+			}
+			lines := strings.Split(out.String(), "\n")
+			var headers []string
+			for _, c := range strings.Split(lines[1], "  ") {
+				if c = strings.TrimSpace(c); c != "" {
+					headers = append(headers, c)
+				}
+			}
+			row := strings.Fields(lines[2])
+			if len(row) != len(headers) {
+				t.Fatalf("the row has %d cells for %d headers:\n%s", len(row), len(headers), out.String())
+			}
+			cells := map[string]string{}
+			for i, h := range headers {
+				cells[h] = row[i]
+			}
+			if cells["Per review"] != tc.wantCurrent || cells["Prior per review"] != tc.wantPrior {
+				t.Errorf("per-review cells = %q and %q, want %q and %q\n%s",
+					cells["Per review"], cells["Prior per review"], tc.wantCurrent, tc.wantPrior, out.String())
+			}
+		})
+	}
+}
+
 // TestLandOmLessonsEscapesAnUnclassifiedTitle: a title is om's text, so an
 // escape sequence in it prints as visible text, not as a terminal command.
 func TestLandOmLessonsEscapesAnUnclassifiedTitle(t *testing.T) {
