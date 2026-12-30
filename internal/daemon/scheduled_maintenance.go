@@ -12,9 +12,9 @@ import (
 	"github.com/steveyegge/gastown/internal/update"
 )
 
-// scheduled_maintenance is the town's one Dolt GC actor (gt-8z769.3): the
+// scheduled_maintenance is the town's one Dolt GC actor: the
 // reconciler starts a cycle when a duty is due; the daemon reads no maintenance
-// request and none starts a cycle (gt-cntk98). A cycle runs
+// request and none starts a cycle. A cycle runs
 // CALL dolt_gc('--full') on each database that is due — weekly, or sooner when
 // its old generation grew more than 20% since its last gc (maintenance_gc.go).
 // Nothing else in gt runs a manual gc, and nothing rewrites history: flatten is
@@ -89,7 +89,7 @@ func shouldRunMaintenanceCycle(now, lastRun time.Time) bool {
 }
 
 // runScheduledMaintenance serves the archive-now request. A tick with no request
-// starts no cycle: the reconciler starts one when a duty is due (gt-usb54k). The
+// starts no cycle: the reconciler starts one when a duty is due. The
 // stale-gc alerts are settled first on every tick (maintenance_gc_stale.go); an
 // archive-now request is served only after that check, runs only the history
 // archive pass and answers it (scheduled_maintenance_archive_request.go).
@@ -130,14 +130,14 @@ func (d *Daemon) runScheduledMaintenance() {
 	list := sync.OnceValues(func() ([]string, error) { return d.backupDatabases(external) })
 
 	// The stale-gc check rides every tick: the failure it exists for is a gc
-	// that never runs at all, which a check gated on a cycle would sleep through
-	// (gt-2l9zd). It reads the state file.
+	// that never runs at all, which a check gated on a cycle would sleep through.
+	// It reads the state file.
 	d.checkStaleMaintenanceGC(now, list)
 
 	// The daily squash check rides every tick too, and keeps its own daily
 	// gate: it reads the backup and Dolt numbers and is not tied to the
 	// quiet-window guard, because a reading taken only in a quiet instant would
-	// almost never be taken (gt-y6ovz). The block it is built from decides
+	// almost never be taken. The block it is built from decides
 	// whether any of it runs (maintenance_squash.go).
 	d.triggerSquashCheck()
 
@@ -151,7 +151,7 @@ func (d *Daemon) runScheduledMaintenance() {
 	}
 
 	// The retired-keys warning logs on every tick that gets this far, once per
-	// distinct key set, so a changed set logs again (gt-o5qf65).
+	// distinct key set, so a changed set logs again.
 	if keys := deprecatedMaintenanceKeys(pc); len(keys) > 0 {
 		joined := strings.Join(keys, ",")
 		d.deprecatedMaintenanceLog.logAs(d.logger.Printf, "deprecated_keys", joined,
@@ -160,7 +160,7 @@ func (d *Daemon) runScheduledMaintenance() {
 	}
 }
 
-// The nightly town-state backup (gt-5dgbcy): the cycle takes one verified night
+// The nightly town-state backup: the cycle takes one verified night
 // (town_state_nightly.go) after the Dolt backup step, so the town's
 // configuration is copied off the pod even on a night the Dolt copy failed. The
 // two copies are independent: the Dolt one may be deferred, interrupted or
@@ -188,7 +188,7 @@ const (
 // townStateNightlyRoot returns the directory the nightly town-state backup
 // writes into. A config with no scheduled_maintenance section is an error
 // rather than the off state: a town whose section is missing would otherwise
-// keep no backup and say nothing (gt-5dgbcy). So is a present section whose
+// keep no backup and say nothing. So is a present section whose
 // town_state_backup_root key is absent: only an explicit empty string is the
 // operator's off state, and a root nobody set must alert rather than pass as
 // off. A relative root is refused for the reason ParseArchiveDir refuses one:
@@ -232,7 +232,7 @@ func (d *Daemon) runTownStateBackupStep(now time.Time) townStateNightlyOutcome {
 		// Off is the operator's choice, so both alerts are settled on every off
 		// run: an alert raised on an earlier night must not outlive turning the
 		// step off on purpose. An off step never exports, so it would never clear
-		// the config-omitted alert any other way (gt-agg7vo).
+		// the config-omitted alert any other way.
 		d.clearAlerts("the nightly town-state backup is off: "+
 			config.MaintenanceTownStateBackupRootKey+" is explicitly empty",
 			alertKeyTownStateNightly, alertKeyTownStateConfigOmitted)

@@ -25,8 +25,7 @@ func movedOnKeepReason(reason string) bool {
 }
 
 // movedOnKeep reports whether rec is a keep this pass may drop: work that
-// landed, for one of the reasons movedOnKeepReason judges (gt-i72us8,
-// gt-29kb5p).
+// landed, for one of the reasons movedOnKeepReason judges.
 func movedOnKeep(rec keptSandboxSeatRecord) bool {
 	return rec.Landing != nil && rec.Landing.Landed && movedOnKeepReason(rec.Reason)
 }
@@ -62,7 +61,7 @@ func (h *patrolScanHost) movedOnSeat(rig, name, path string) (movedOn bool, land
 	// holds no such sandbox) took the seat's branch with it, and the intent
 	// record's bead answers instead: a seat whose record holds a bead other than
 	// the landed one, as its hook or the bead its last turn ended on, has moved
-	// on (gt-42okop).
+	// on.
 	if _, ok, err := session.ReadSandboxRecord(h.town(), h.sessionName(rig, name)); err != nil || ok {
 		return false, rec.Landing.BeadID, err
 	}
@@ -77,7 +76,7 @@ func (h *patrolScanHost) movedOnSeat(rig, name, path string) (movedOn bool, land
 // KeptSandboxSeats returns seats: by rig, then by name. Comparing the joined
 // key would disagree with that order when one rig name prefixes another
 // ("gastown" and "gastown-2": '-' sorts before '/'), and the search over the
-// seats would then start behind the cursor's record (gt-qo9sb5).
+// seats would then start behind the cursor's record.
 func movedOnAfter(seat KeptSandboxSeat, cursor string) bool {
 	rig, name, _ := strings.Cut(cursor, "/")
 	if seat.Rig != rig {
@@ -87,17 +86,17 @@ func movedOnAfter(seat KeptSandboxSeat, cursor string) bool {
 }
 
 // dropMovedOnKeptSeats drops the kept record of every seat that has moved on
-// to another bead (gt-qrzhot, gt-i72us8). The branch guard keeps a landed seat
+// to another bead. The branch guard keeps a landed seat
 // while it works its own polecat branch rather than the branch that landed, and
 // a gateway-silent keep holds a landed seat whose gateway did not answer; a seat
 // slung to another bead afterwards never lands the kept bead, so its record can
 // never be satisfied and would keep raising an attention item for a seat that is
-// gone (gt-29kb5p). A record this pass does not drop keeps it: one for another
+// gone. A record this pass does not drop keeps it: one for another
 // reason, one whose landing is unlanded, a seat still on the landed bead (a
 // takeover), a record that cannot be read, and a removal that fails. A
 // cleanup_status keep on a closed bead whose seat moved on or is gone is
 // archived instead, and one whose bead is open or whose lookup or archive fails
-// keeps its record (gt-gc08u3).
+// keeps its record.
 //
 // Every record is judged twice: here, and again inside the seat lock the sling
 // and the seat's end take, where the record and the intent record are re-read. A
@@ -106,12 +105,12 @@ func movedOnAfter(seat KeptSandboxSeat, cursor string) bool {
 // One tick reads at most the record walk's budget of kept records, so a town
 // with many moved-on keeps does not ask the agent store for every seat in one
 // tick. The records it does not reach wait for the next tick, and the stop is
-// logged with the budget spent (gt-52noj3).
+// logged with the budget spent.
 //
 // The tick starts at the first record after the one the last tick read, kept as
 // Daemon.movedOnCursor, so a record the pass reads and leaves cannot hold the
 // first read of every tick: the records behind it are still reached within a
-// bounded number of ticks (gt-qo9sb5).
+// bounded number of ticks.
 func (h *patrolScanHost) dropMovedOnKeptSeats() {
 	seats, _, err := KeptSandboxSeats(h.town())
 	if err != nil {
@@ -191,7 +190,7 @@ func (h *patrolScanHost) dropMovedOnKeptSeat(rig, name, reason string) {
 }
 
 // judgeClosedBeadKept reads the kept record at path and judges it as a closed
-// bead keep; a record that is gone is no keep (gt-gc08u3).
+// bead keep; a record that is gone is no keep.
 func (h *patrolScanHost) judgeClosedBeadKept(rig, name, path string) (keptSandboxSeatRecord, bool, string, error) {
 	rec, err := readKeptSandboxSeatRecord(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -207,7 +206,7 @@ func (h *patrolScanHost) judgeClosedBeadKept(rig, name, path string) (keptSandbo
 // archiveClosedBeadKeep archives the kept record of rig/name kept since
 // rec.Since. A partial archive an earlier pass left — the link made and the
 // record not removed — already holds the record, so finishing it removes the
-// record rather than failing on the archive that is there (gt-gc08u3). resumed
+// record rather than failing on the archive that is there. resumed
 // reports that finish; a failed removal is named with the archive it left.
 func (h *patrolScanHost) archiveClosedBeadKeep(remove func(string) error, rig, name, src string, rec keptSandboxSeatRecord) (path string, resumed bool, err error) {
 	archived, err := archiveKeptSandboxSeatWith(remove, h.town(), rig, name, rec.Since)
@@ -227,10 +226,10 @@ func (h *patrolScanHost) archiveClosedBeadKeep(remove func(string) error, rig, n
 }
 
 // dropClosedBeadKeptSeat archives the kept record of a cleanup_status keep whose
-// bead is closed and whose seat moved on or is gone, so the kept-seat item clears
-// (gt-gc08u3). The seat lock judges it again, so a seat taken over in between
+// bead is closed and whose seat moved on or is gone, so the kept-seat item clears.
+// The seat lock judges it again, so a seat taken over in between
 // keeps its record. An orphan seat's stale intent record is removed under the
-// same lock before the archive (gt-m4h07i).
+// same lock before the archive.
 func (h *patrolScanHost) dropClosedBeadKeptSeat(rig, name string) {
 	key := movedOnLogPrefix + rig + "/" + name
 	path, err := keptSandboxSeatPath(h.town(), rig, name)
@@ -249,7 +248,7 @@ func (h *patrolScanHost) dropClosedBeadKeptSeat(rig, name string) {
 				return err
 			}
 			// The intent record goes first, so a failed archive leaves a seat keptSeatNuked
-			// reads as gone and the next pass archives it without the orphan rule (gt-m4h07i).
+			// reads as gone and the next pass archives it without the orphan rule.
 			removed := ""
 			if orphan {
 				remove := h.removeSeatIntent

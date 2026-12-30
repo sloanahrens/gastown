@@ -20,8 +20,7 @@ const (
 	// seatUnreachableReleaseAfter is how long a hooked seat's session may stay
 	// unreadable before the daemon takes the stop path for it: at
 	// seatUnreachableAfter the pass names the seat, and at this one the seat
-	// has plainly gone and the bead it holds must go back to the pool
-	// (gt-wgim24).
+	// has plainly gone and the bead it holds must go back to the pool.
 	seatUnreachableReleaseAfter = 15 * time.Minute
 	// seatUnreachablePauseReason is the reason on the pause marker the release
 	// writes, and seatUnreachableActor signs it. The release reads the pair
@@ -59,7 +58,7 @@ type seatUnreachableStopSeams struct {
 	// branch of that name on origin says nothing about the commits beyond its tip,
 	// so a sandbox is deleted only on this proof. A seat with no sandbox has
 	// nothing to lose and answers true; a sandbox that cannot be read, or whose
-	// clone is ahead of origin, answers false (gt-35ihg5).
+	// clone is ahead of origin, answers false.
 	sandboxOnOrigin func(seat overrunSeat, branch string) (bool, error)
 	// releaseSandbox deletes the gateway sandbox the seat ran in and drops its
 	// record in one step. Required: an object nobody deleted keeps the seat name
@@ -96,7 +95,7 @@ type seatUnreachableStopSeams struct {
 // stop seams, so nothing is copied from the stop: the release runs the stop's
 // steps 1, 5 and 6 over a seat whose session answers nothing, and does the
 // branch-and-sandbox step (2b) its own way, since the stop's asks the seat's
-// sandbox and this seat's does not answer (gt-35ihg5).
+// sandbox and this seat's does not answer.
 func (d *Daemon) stopSeamsForUnreachableSeats(s overrunSeams) seatUnreachableStopSeams {
 	return seatUnreachableStopSeams{
 		pause: func(seat overrunSeat) error {
@@ -155,8 +154,8 @@ func seatUnreachableNamesBranch(branch string) bool {
 //
 // Origin is asked for every seat, whether or not it still has a sandbox record:
 // a record an earlier tick already dropped is a retried release, and answering
-// "held" without asking would read a branch origin does not hold as one it does
-// (gt-35ihg5). A record that cannot be read is an error, as every read of it is,
+// "held" without asking would read a branch origin does not hold as one it does.
+// A record that cannot be read is an error, as every read of it is,
 // and so is a seat and a record that together name no branch, or a seat with no
 // worktree to ask from: nothing can be asked about a branch nobody named, and
 // the answer decides whether the sandbox may be deleted.
@@ -207,7 +206,7 @@ func (d *Daemon) seatUnreachableOriginHolds(seat overrunSeat) (string, bool, err
 // errCloneAhead names. A zero count, a rev-list that fails, or any other failure
 // is a comparison that could not be made, carried as a plain error, so the
 // caller never words it as an ahead clone. Every failing case is unproven and the
-// caller keeps the sandbox (gt-35ihg5, gt-wyudma).
+// caller keeps the sandbox.
 func (d *Daemon) seatUnreachableSandboxOnOrigin(seat overrunSeat, branch string) (bool, error) {
 	sb, err := d.overrunSandboxSession(seat)
 	if err != nil {
@@ -247,8 +246,7 @@ func (d *Daemon) seatUnreachableSandboxOnOrigin(seat overrunSeat, branch string)
 // is the ahead clone errCloneAhead names, so the caller words it as one; a zero
 // count, a count that is not a number, or a rev-list that fails to run leaves the
 // comparison unproven, and the plain error the caller words as "could not be
-// compared" keeps it from claiming the clone holds commits origin lacks
-// (gt-wyudma).
+// compared" keeps it from claiming the clone holds commits origin lacks.
 func sandboxCompareWithOriginError(
 	sessionName, workDir string,
 	run func(dir string, args ...string) ([]byte, error),
@@ -271,8 +269,7 @@ func sandboxCompareWithOriginError(
 }
 
 // errCloneAhead marks a sandbox clone that holds commits origin's tip does not:
-// the comparison ran and counted them. A comparison that failed does not wrap it
-// (gt-wyudma).
+// the comparison ran and counted them. A comparison that failed does not wrap it.
 var errCloneAhead = errors.New("the clone's head is not on origin's tip")
 
 // seatUnreachableReleaseSandbox deletes the gateway sandbox the seat ran in and
@@ -280,15 +277,15 @@ var errCloneAhead = errors.New("the clone's head is not on origin's tip")
 // sandbox the gateway no longer has counts as deleted, and the deleter copies
 // the seat's transcripts before it goes), and the record — with the seat's
 // end line for the ledger — goes only after the object, so no sandbox is left
-// behind with nothing naming it and no record outlives its sandbox (gt-35ihg5).
+// behind with nothing naming it and no record outlives its sandbox.
 // The release calls this only when origin holds the seat's branch, so the
 // commits the sandbox's clone may still hold are on origin; commits beyond
 // origin's tip are the one loss it cannot rule out, and the transcripts are
-// copied out before the delete (gt-jhoi1).
+// copied out before the delete.
 //
 // This deliberately does not go through the overrun stop's own sandbox removal,
 // which pushes the seat's branch from inside the sandbox and so asks the one
-// thing a seat unreachable for fifteen minutes usually cannot answer (gt-35ihg5).
+// thing a seat unreachable for fifteen minutes usually cannot answer.
 //
 // A deleter that is not linked refuses the step rather than dropping the record
 // alone: a nil one leaves the sandbox and takes away the only handle on it. A
@@ -325,7 +322,7 @@ func (d *Daemon) seatUnreachableReleaseSandbox(seat overrunSeat, deleter func(to
 }
 
 // seatUnreachableBeadStillHeld is the release's own bead read: a bead is the
-// seat's to hand back only while it is still hooked to it (gt-wgim24).
+// seat's to hand back only while it is still hooked to it.
 func (d *Daemon) seatUnreachableBeadStillHeld(seat overrunSeat) (bool, error) {
 	status, assignee, err := d.overrunBeadState(seat)
 	if err != nil {
@@ -370,8 +367,7 @@ func (w *seatUnreachableWatch) outagesAt() []seatUnreachable {
 // markReleased records on the seat's outage that the daemon released it, keyed by
 // the seat and the outage's first-failure time: a marker written for one outage
 // does not silence the next, and a tick whose pass has already moved the seat on
-// (a good read cleared it, or a new outage started) leaves it unmarked
-// (gt-wgim24).
+// (a good read cleared it, or a new outage started) leaves it unmarked.
 func (w *seatUnreachableWatch) markReleased(key seatKey, since time.Time) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -389,7 +385,7 @@ func (w *seatUnreachableWatch) markReleased(key seatKey, since time.Time) {
 // branch-less seat's branch came from, and a retry that cannot name one leaves
 // the bead held for good. It is keyed by the seat and the outage's first-failure
 // time, so a branch read for one outage does not leak into the next; a tick whose
-// pass has already moved the seat on leaves it unmarked (gt-35ihg5).
+// pass has already moved the seat on leaves it unmarked.
 func (w *seatUnreachableWatch) markBranch(key seatKey, since time.Time, branch string) {
 	if branch == "" {
 		return
@@ -438,7 +434,7 @@ func seatUnreachableNote(alert seatUnreachable, now time.Time) string {
 // so the release keeps that sandbox and its record for a person and this warning
 // names the seat, the branch and what origin answered. A raise that fails is
 // logged and holds nothing back, as the overrun stop's own sandbox-gone raise
-// does: the next tick raises the same item under the same key (gt-mp9zrg).
+// does: the next tick raises the same item under the same key.
 func (d *Daemon) raiseSeatUnreachableBranchAbsent(alert seatUnreachable, branch string) {
 	who := alert.Rig + "/" + alert.Polecat
 	d.logger.Printf("seat_unreachable: WARNING: %s: origin holds no branch %s, so the seat's commits may be nowhere; keeping its sandbox and record, and handing %s back once",
@@ -455,7 +451,7 @@ func (d *Daemon) raiseSeatUnreachableBranchAbsent(alert seatUnreachable, branch 
 // whose tip is not shown to hold the sandbox clone's commits: the clone is ahead
 // of origin, or could not be read, so its sandbox and record are kept. cause is
 // the read's error, nil when the clone answered and was ahead. The next tick
-// raises the same item under the same key (gt-35ihg5).
+// raises the same item under the same key.
 func (d *Daemon) raiseSeatUnreachableSandboxAhead(alert seatUnreachable, branch string, cause error) {
 	who := alert.Rig + "/" + alert.Polecat
 	why := "its clone holds commits origin's tip does not"
@@ -477,7 +473,7 @@ func (d *Daemon) raiseSeatUnreachableSandboxAhead(alert seatUnreachable, branch 
 // released, so the next tick runs every step again — and the item says so,
 // naming the seat, the bead, how long it has been unreadable and one bounded
 // line of the step's error, so a seat the release cannot finish reaches a
-// person rather than sitting out the outage unnoticed (gt-35ihg5). A raise that
+// person rather than sitting out the outage unnoticed. A raise that
 // fails is logged and changes nothing: the next tick raises it again and the
 // seat stays owed whatever happens here.
 func (d *Daemon) raiseSeatUnreachableReleaseFailure(alert seatUnreachable, now time.Time, err error) {
@@ -505,7 +501,7 @@ func (d *Daemon) raiseSeatUnreachableReleaseFailure(alert seatUnreachable, now t
 // the seat stays unreadable, and every step of the release is safe to repeat.
 // The failure is raised as an item as well as logged, so a seat no step can
 // finish reaches a person instead of sitting out the outage on a board that
-// still shows it working (gt-35ihg5). A release that ends marks its outage, so
+// still shows it working. A release that ends marks its outage, so
 // the seat is not released again until a good read clears the outage. In a dry
 // run nothing is paused, written, marked or released, and the log says what
 // would have been.
@@ -548,10 +544,10 @@ func (d *Daemon) releaseUnreachableSeats(s seatUnreachableStopSeams, now time.Ti
 // deleted keeps the name out of the dispatcher's draw, so leaving it to the
 // patrol does not free the name. Without that answer the sandbox and its record
 // stay: they may hold the only copy of the work, and the item raised instead
-// asks a person to look (gt-35ihg5).
+// asks a person to look.
 //
 // The hold is re-read here and not taken on the pass's word: the tracker carries
-// an outage through the passes that skip a seat (gt-q6hafz), so a seat an
+// an outage through the passes that skip a seat, so a seat an
 // operator parks after its outage began still has a running outage. The one park
 // the release does not read as a hold is its own: a release that stopped between
 // its pause and its retire leaves the seat parked by seatUnreachableActor, and
@@ -562,7 +558,7 @@ func (d *Daemon) releaseUnreachableSeats(s seatUnreachableStopSeams, now time.Ti
 // than trusting the next tick to find nothing left to do: the bead is re-read
 // before the seat is touched, and a bead that is no longer hooked to it — one an
 // earlier tick already returned to the pool, or the dispatcher slung elsewhere —
-// ends the release with nothing done to the seat (gt-wgim24).
+// ends the release with nothing done to the seat.
 func (d *Daemon) releaseUnreachableSeat(s seatUnreachableStopSeams, alert seatUnreachable, now time.Time) error {
 	who := alert.Rig + "/" + alert.Polecat
 	skip := func(format string, args ...any) error {
@@ -604,8 +600,7 @@ func (d *Daemon) releaseUnreachableSeat(s seatUnreachableStopSeams, alert seatUn
 	// longer answers one: the sandbox release drops the record a branch-less seat
 	// takes its branch from, so a release that finished that step and then failed
 	// at a later one would name nothing for origin to answer about on every tick
-	// after, and stay stuck. A branch read afresh wins over the remembered one
-	// (gt-35ihg5).
+	// after, and stay stuck. A branch read afresh wins over the remembered one.
 	if seatUnreachableNamesBranch(seat.Branch) {
 		d.seatUnreachable.markBranch(seatKey{rig: alert.Rig, polecat: alert.Polecat}, alert.Since, seat.Branch)
 	} else {
@@ -645,7 +640,7 @@ func (d *Daemon) releaseUnreachableSeat(s seatUnreachableStopSeams, alert seatUn
 	// the release writes nothing to it, and the sandbox may go with its record,
 	// so the seat's name is free again. A branch origin does not hold is the
 	// overrun stop's sandbox-gone case: the seat's commits may be nowhere, so
-	// the release warns and raises before the bead goes back (gt-mp9zrg) and
+	// the release warns and raises before the bead goes back and
 	// keeps the sandbox and its record, which may be the only copy of the work.
 	// A read that answered nothing is unknown, so the release waits for the next
 	// tick: a sandbox deleted on a guess can take the only copy of the work.
@@ -695,7 +690,7 @@ func (d *Daemon) releaseUnreachableSeat(s seatUnreachableStopSeams, alert seatUn
 	// The seat is still unreadable and the pass skips a parked seat, so the
 	// tracker would carry this outage and hand the same bead back every tick.
 	// The mark ends the release for this outage; a good read drops the outage
-	// and the mark with it (gt-wgim24).
+	// and the mark with it.
 	d.seatUnreachable.markReleased(seatKey{rig: alert.Rig, polecat: alert.Polecat}, alert.Since)
 	d.logger.Printf("seat_unreachable: released %s held by %s, unreadable for %s: %s",
 		alert.Bead, who, parkedAge(now.Sub(alert.Since)), oneLineReason(alert.Err))
