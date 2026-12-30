@@ -480,6 +480,7 @@ func (g *Gateway) serveExec(w http.ResponseWriter, r *http.Request) {
 		g.refuseLogged(w, true, CallRecord{Caller: caller}, start, http.StatusBadRequest, codeBadRequest, err.Error())
 		return
 	}
+	origin := r.Header.Get("X-Gt-Origin")
 	ident, err := g.auth.Authenticate(r.Header.Get("Authorization"))
 	if err != nil {
 		// A 401 is a refusal and gets its line. Any other status is a failure inside
@@ -488,31 +489,31 @@ func (g *Gateway) serveExec(w http.ResponseWriter, r *http.Request) {
 			refuseAuth(w, err)
 			return
 		}
-		g.refuseLogged(w, true, CallRecord{Caller: caller, Argv: req.Argv}, start, http.StatusUnauthorized, codeUnauthorized, err.Error())
+		g.refuseLogged(w, true, CallRecord{Caller: caller, Origin: origin, Argv: req.Argv}, start, http.StatusUnauthorized, codeUnauthorized, err.Error())
 		return
 	}
 	verb, err := g.policy.Authorize(ident.Class, req.Argv)
 	if err != nil {
-		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Proven: provenName(ident), Actor: CallActor(req.Env, req.Argv), Argv: req.Argv}, start, http.StatusForbidden, authorizeRefusalCode(err), err.Error())
+		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Origin: origin, Proven: provenName(ident), Actor: CallActor(req.Env, req.Argv), Argv: req.Argv}, start, http.StatusForbidden, authorizeRefusalCode(err), err.Error())
 		return
 	}
 	actor := CallActor(req.Env, req.Argv)
 	// The check's error names the actor, and the list is the operator's, so the
 	// answer and the line carry the fixed text and only the refusal is used.
 	if g.reservedRefused(ident.Class, req.Env, req.Argv) {
-		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Proven: provenName(ident), Actor: actor, Argv: req.Argv, Write: CallWrite(verb)}, start, http.StatusForbidden, codeForbidden, "actor is reserved to the operator")
+		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Origin: origin, Proven: provenName(ident), Actor: actor, Argv: req.Argv, Write: CallWrite(verb)}, start, http.StatusForbidden, codeForbidden, "actor is reserved to the operator")
 		return
 	}
 	// A write that names no actor would be recorded as unknown, so it is refused
 	// before bd runs and before the held-edit check's reads.
 	if actorlessWrite(verb, req.Env, req.Argv) {
-		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Proven: provenName(ident), Actor: actor, Argv: req.Argv, Write: true}, start, http.StatusForbidden, codeForbidden, actorlessWriteMessage)
+		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Origin: origin, Proven: provenName(ident), Actor: actor, Argv: req.Argv, Write: true}, start, http.StatusForbidden, codeForbidden, actorlessWriteMessage)
 		return
 	}
 	// The held-edit check reads the bead through the gateway's runner, so it runs
 	// after the reserved check and before bd does. Its failed reads are logged.
 	if message := heldEditCheck(verb.Name(), req.Argv, ident.Class, actor, g.heldBeadReader(r.Context(), req), g.heldEditLogf); message != "" {
-		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Proven: provenName(ident), Actor: actor, Argv: req.Argv, Write: true}, start, http.StatusForbidden, codeForbidden, message)
+		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Origin: origin, Proven: provenName(ident), Actor: actor, Argv: req.Argv, Write: true}, start, http.StatusForbidden, codeForbidden, message)
 		return
 	}
 	req.TimeoutMS = CapTimeout(req.TimeoutMS, verb)
@@ -525,6 +526,7 @@ func (g *Gateway) serveExec(w http.ResponseWriter, r *http.Request) {
 		rec := CallRecord{
 			Class:    string(ident.Class),
 			Caller:   r.Header.Get("X-Gt-Caller"),
+			Origin:   origin,
 			Proven:   provenName(ident),
 			Actor:    actor,
 			Argv:     req.Argv,
@@ -567,6 +569,7 @@ func (g *Gateway) serveExec(w http.ResponseWriter, r *http.Request) {
 	rec := CallRecord{
 		Class:    string(ident.Class),
 		Caller:   r.Header.Get("X-Gt-Caller"),
+		Origin:   origin,
 		Proven:   provenName(ident),
 		Actor:    actor,
 		Argv:     req.Argv,

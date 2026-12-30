@@ -191,6 +191,9 @@ type CallRecord struct {
 	// and Stats counts it per reason. The code is the gateway's own word: a value
 	// that is not one of its codes is logged as unknownRefusal, never as written.
 	Refusal string
+	// Origin is the gt command the call came from, as X-Gt-Origin named it. The
+	// line carries it only when it matches originRe.
+	Origin string
 }
 
 // SetStderrError fills Error from the start of bd's stderr for a call bd itself
@@ -388,6 +391,8 @@ var (
 	// beadSuffixRe is what follows the prefix and hyphen: lowercase alphanumerics
 	// with hyphen or dot segments (gt-s3rec.7, hq-cv-abc).
 	beadSuffixRe = regexp.MustCompile(`^[a-z0-9]+(?:[-.][a-z0-9]+){0,3}$`)
+	// originRe is the form an X-Gt-Origin value must match to reach the line.
+	originRe = regexp.MustCompile(`^[a-z][a-z-]{0,23}$`)
 )
 
 // Log records one call and counts it for GET /v1/stats. It never blocks: a full
@@ -414,6 +419,10 @@ func (l *CallLog) CountOnly(rec CallRecord) {
 // verb counters with it.
 func (l *CallLog) log(rec CallRecord, counted, write bool) {
 	parsed := l.parseArgv(rec.Argv)
+	origin := rec.Origin
+	if !originRe.MatchString(origin) {
+		origin = ""
+	}
 	e := entry{
 		TS:          l.now().UTC().Format(time.RFC3339Nano),
 		Class:       boundText(rec.Class),
@@ -434,6 +443,7 @@ func (l *CallLog) log(rec CallRecord, counted, write bool) {
 		Refusal:     refusalValue(rec.Refusal),
 		RefusedFlag: parsed.refusedFlag,
 		Conflict:    rec.Conflict,
+		Origin:      origin,
 	}
 	line, marshalErr := json.Marshal(e)
 

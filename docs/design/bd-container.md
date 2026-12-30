@@ -204,6 +204,7 @@ POST /v1/exec
   Authorization: Bearer <token>
   Content-Type:  application/vnd.gt.bdexec+json   (the request head) 
   X-Gt-Caller:   <free text the gateway logs: the target's caller, "gt-wrap" by default>
+  X-Gt-Origin:   <optional: the gt command the call came from, e.g. "sling"; logged as origin only when it is lowercase letters and hyphens, at most 24 bytes>
   body:          one JSON head line, a newline, then the caller's stdin bytes
 ```
 
