@@ -315,10 +315,17 @@ func TestPolecatDirectiveRule17HasItsBody(t *testing.T) {
 	}
 }
 
-// TestTownRunRulesAreConditional pins gt-s7e29s: town run rules apply only where the rig does not give the run to the gate.
+// TestTownRunRulesAreConditional pins gt-s7e29s: the bullet states the condition and rule 17 points at it.
 func TestTownRunRulesAreConditional(t *testing.T) {
 	t.Parallel()
-	t.Run("rule 17 opens with the condition", func(t *testing.T) {
+	t.Run("the While you work bullet states the condition", func(t *testing.T) {
+		t.Parallel()
+		const bullet = "\n- Unless your rig's directive says the gate runs the code, "
+		if !strings.Contains(readDirective(t, "_common.md"), bullet) {
+			t.Errorf("_common.md has no While you work bullet opening with %q", bullet)
+		}
+	})
+	t.Run("rule 17 points at the condition", func(t *testing.T) {
 		t.Parallel()
 		text := readDirective(t, "polecat.md")
 		_, rule, ok := strings.Cut(text, "\n## 17. Run the tier the gate skips\n")
@@ -326,16 +333,8 @@ func TestTownRunRulesAreConditional(t *testing.T) {
 			t.Fatal("polecat.md has no rule 17")
 		}
 		rule, _, _ = strings.Cut(rule, "\n# Before gt done")
-		const condition = "Where your rig's directive does not give the run to the gate, "
-		if !strings.HasPrefix(strings.TrimSpace(rule), condition) {
-			t.Errorf("rule 17 does not open with %q", condition)
-		}
-	})
-	t.Run("While you work bullet opens with the condition", func(t *testing.T) {
-		t.Parallel()
-		const condition = "Where your rig's directive does not say the gate runs the code, "
-		if !strings.Contains(readDirective(t, "_common.md"), "\n- "+condition) {
-			t.Errorf("_common.md has no While you work bullet opening with %q", condition)
+		if !strings.Contains(rule, "If you run code (see Testing norms)") {
+			t.Error("rule 17 lacks its pointer to the Testing norms condition")
 		}
 	})
 }
