@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/steveyegge/gastown/internal/guardlint"
 	"github.com/steveyegge/gastown/internal/presubmit"
 )
 
@@ -47,6 +48,49 @@ func refuseUnboundedTestWaits(g doneSeatGit, base string) error {
 		lines = append(lines, fmt.Sprintf("%s:%d: added wait with no bound: %s", f.Path, f.Line, f.Text))
 	}
 	return fmt.Errorf("cannot submit: the branch adds %d test line(s) that wait with no bound, which the gate fails at testwaits:\n%s\nBound each wait with a select case on a timer or clock (a time.After arm needs //testpolicy:allow no-sleep, as in buildsrc_test.go), a loop condition, a Wait call inside a synctest.Test literal, synctest.Wait, or a non-select form; a select of only data channels and the test's own context counts as no bound", len(res.Findings), strings.Join(lines, "\n"))
+}
+
+// failOpenBaselineFile is the guardlint baseline whose presence in the worktree
+// says this checkout carries the fail-open guard check to run.
+const failOpenBaselineFile = "internal/guardlint/baseline.txt"
+
+// refuseNewFailOpenGuards refuses a submission that adds a fail-open guard
+// finding, before the push: the gate fails such a branch at
+// TestNoNewFailOpenGuards. It judges the whole internal tree as that test does,
+// calling guardlint directly; the binary's copy of the checker may be older
+// than the branch's, so the gate stays the judge. It runs only where
+// failOpenBaselineFile exists under the worktree; an absent file skips the
+// check and any other stat, parse or read error refuses.
+func refuseNewFailOpenGuards(g doneSeatGit) error {
+	baselinePath := filepath.Join(g.WorkDir(), failOpenBaselineFile)
+	if _, err := os.Stat(baselinePath); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("cannot submit: checking whether the fail-open guard check applies: %w", err)
+	}
+	baseline, err := guardlint.LoadBaseline(baselinePath)
+	if err != nil {
+		return fmt.Errorf("cannot submit: reading the fail-open guard baseline: %w", err)
+	}
+	findings, err := guardlint.Check(filepath.Join(g.WorkDir(), "internal"))
+	if err != nil {
+		return fmt.Errorf("cannot submit: scanning the worktree for fail-open guards: %w", err)
+	}
+	var unbaselined []guardlint.Finding
+	for _, f := range findings {
+		if !baseline[f.Key()] {
+			unbaselined = append(unbaselined, f)
+		}
+	}
+	if len(unbaselined) == 0 {
+		return nil
+	}
+	var b strings.Builder
+	for _, f := range unbaselined {
+		b.WriteString(f.String() + "\n")
+	}
+	return fmt.Errorf("cannot submit: the worktree adds %d fail-open guard finding(s) not in %s, which the gate fails at TestNoNewFailOpenGuards:\n%sReturn guard.Result instead (see internal/guard), or add a comment and baseline key if the error is deliberately narrowed", len(unbaselined), failOpenBaselineFile, b.String())
 }
 
 // refuseUnparsedGoFiles refuses a submission whose changed Go files do not parse
