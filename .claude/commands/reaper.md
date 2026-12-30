@@ -20,10 +20,11 @@ If `--dry-run` is passed, report counts without making changes.
 | purge_age | 168h | Closed wisps older than this are purged (deleted) |
 | stale_issue_age | 720h | Issues stale longer than this are auto-closed |
 | mail_delete_age | 168h | Closed mail older than this is purged |
-| alert_threshold | 3000 | Open wisp count that triggers escalation |
-| dolt_port | 3307 | Dolt server port |
+| max_closes | 20 | Auto-close candidates in one database before the run is refused |
+| open_wisp_alert | 2x baseline and +200 | Open-wisp growth that warns; the alert measures growth, not size |
+| host / port | the town's Dolt endpoint | Dolt server address; port is 0 with no town, so pass --port there |
 
-The values are the daemon job's own (`defaultWispDeleteAge`, `defaultMailDeleteAge` and `defaultStaleIssueAge` in `internal/daemon/wisp_reaper.go`); the stale age is 30 days because a shorter one closes durable agent beads (gt-2qzr).
+The age defaults are the daemon job's own (`defaultWispMaxAge`, `defaultWispDeleteAge`, `defaultMailDeleteAge` and `defaultStaleIssueAge` in `internal/daemon/wisp_reaper.go`); the stale age is 30 days because a shorter one closes durable agent beads. The alert constants are `AlertGrowthFactor` and `AlertGrowthFloor` in `internal/reaper/alert.go`; the host and port come from the town's Dolt endpoint (`defaultReaperEndpoint` in `internal/cmd/reaper.go`).
 
 ## Execution Steps
 
@@ -44,15 +45,14 @@ gt escalate "Reaper blocked: Dolt server unhealthy" -s HIGH
 gt reaper databases --json
 ```
 
-This lists all production databases on the Dolt server.
-Expected databases: `hq`, `beads`, `gastown` (and any rig-specific DBs).
+This lists the production databases on the Dolt server. Run Steps 3–6 once per database it prints; do not assume a fixed set of names.
 
 ### Step 3: Scan each database for candidates
 
 For each database returned in Step 2:
 
 ```bash
-gt reaper scan --db=<name> --port=3307 \
+gt reaper scan --db=<name> \
   --max-age=24h --purge-age=168h \
   --mail-age=168h --stale-age=720h \
   --json
@@ -61,10 +61,12 @@ gt reaper scan --db=<name> --port=3307 \
 Inspect the JSON output:
 - `reap_candidates`: wisps eligible for closing
 - `purge_candidates`: closed wisps eligible for deletion
+- `stale_candidates`: issues eligible for auto-close
+- `mail_candidates`: closed mail eligible for deletion
 - `open_wisps`: total open wisp count
 - `anomalies`: array of detected problems
 
-If `open_wisps` exceeds 3000 across all databases, note for escalation.
+The open-wisp warning measures growth, not size: it fires when the count reaches twice its baseline and rises by at least 200 on the same number of databases.
 If no candidates found across all databases, report "nothing to reap" and stop.
 
 ### Step 4: Reap stale wisps
@@ -72,8 +74,10 @@ If no candidates found across all databases, report "nothing to reap" and stop.
 For each database with reap candidates:
 
 ```bash
-gt reaper reap --db=<name> --port=3307 --max-age=24h [--dry-run] --json
+gt reaper reap --db=<name> --max-age=24h --json
 ```
+
+Add `--dry-run` when the command was invoked with `--dry-run`.
 
 **IMPORTANT**: Scan/reap count mismatch is NORMAL (other agents close wisps concurrently).
 Do NOT escalate scan > reap mismatches. Only escalate actual errors.
@@ -83,22 +87,31 @@ Do NOT escalate scan > reap mismatches. Only escalate actual errors.
 For each database with purge candidates:
 
 ```bash
-gt reaper purge --db=<name> --port=3307 \
-  --purge-age=168h --mail-age=168h [--dry-run] --json
+gt reaper purge --db=<name> \
+  --purge-age=168h --mail-age=168h --json
 ```
 
-Watch for `dolt_commit_failed` anomalies — purged data may not persist.
+Add `--dry-run` when the command was invoked with `--dry-run`.
+
+Inspect `anomalies` in each result; escalate any the purge reports.
 
 ### Step 6: Auto-close stale issues
 
-For each database with stale candidates:
+For each database with stale candidates, first run the dry run:
 
 ```bash
-gt reaper auto-close --db=<name> --port=3307 \
-  --stale-age=720h [--dry-run] --json
+gt reaper auto-close --db=<name> --stale-age=720h --dry-run --json
 ```
 
-Auto-close NEVER touches: P0/P1 issues, epics, or issues with active dependencies.
+It prints `preview_hash` for that database's candidate set. Then, unless the command was invoked with `--dry-run`, run the live sweep with that hash:
+
+```bash
+gt reaper auto-close --db=<name> --stale-age=720h --preview=<hash> --json
+```
+
+A live run without `--preview`, or with a hash that no longer matches the candidate set, is refused. Auto-close also refuses, unless `--force` is passed: a `--stale-age` under 7d (a soft refusal that exits 0 and reports the set the threshold would take), more than `--max-closes` candidates (default 20) in one database, and a daemon patrol config that disarms auto-close (`daemon.patrols.wisp_reaper.auto_close=false` in `settings/config.json`).
+
+Eligibility includes only stale issues past the threshold; auto-close never touches P0/P1 issues, epics, convoys, molecules and other infrastructure issue types, agent beads, plugin receipts, or issues with active dependencies.
 
 ### Step 7: Report
 
@@ -118,5 +131,5 @@ Print a summary in this format:
 
 If anomalies were found:
 ```bash
-gt escalate "Reaper anomalies detected" -s MEDIUM -m "<anomaly details>"
+gt escalate "Reaper anomalies detected" -s MEDIUM -r "<anomaly details>"
 ```
