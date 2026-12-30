@@ -293,35 +293,106 @@ claude: 1 stale bead (P3 1)
 func TestBacklogDigestTrackerRows(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name    string
-		claude  string
-		townErr error
-		want    string
+		name      string
+		claude    string // the claude-beads entry: none, a file, a symlink loop or a directory
+		townErr   error
+		claudeErr error
+		want      string
 	}{
-		{"no claude-beads directory", "", nil, "gastown: no stale beads\ntown: no stale beads\n"},
-		{"claude-beads is a file", "file", nil, "rig claude: unavailable (claude-beads is not a directory)"},
-		{"claude-beads cannot be stat'ed", "loop", nil, "rig claude: unavailable (stat "},
-		{"failed town read", "", errors.New("connection refused"), "rig town: unavailable (connection refused)"},
+		{"no claude-beads directory", "", nil, nil, "gastown: no stale beads\ntown: no stale beads\n"},
+		{"claude-beads is a file", "file", nil, nil, "rig claude: unavailable (claude-beads is not a directory)"},
+		{"claude-beads cannot be stat'ed", "loop", nil, nil, "rig claude: unavailable (stat "},
+		{"failed town read", "", errors.New("connection refused"), nil, "rig town: unavailable (connection refused)"},
+		{"failed claude read", "dir", nil, errors.New("connection refused"), "rig claude: unavailable (connection refused)"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			town := backlogTestTown(t, `{"version":1,"rigs":{"gastown":{}}}`)
+			claudeRoot := filepath.Join(town, "claude-beads")
 			switch tc.claude {
 			case "file":
-				writeTestFile(t, filepath.Join(town, "claude-beads"), "x")
+				writeTestFile(t, claudeRoot, "x")
 			case "loop":
-				mustSymlink(t, "claude-beads", filepath.Join(town, "claude-beads"))
+				mustSymlink(t, "claude-beads", claudeRoot)
+			case "dir":
+				mustMkdirAll(t, claudeRoot)
 			}
-			readErrs := map[string]error{beads.ResolveBeadsDir(town): tc.townErr}
+			readErrs := map[string]error{
+				beads.ResolveBeadsDir(town):       tc.townErr,
+				beads.ResolveBeadsDir(claudeRoot): tc.claudeErr,
+			}
 			read := func(dir string) ([]*beads.Issue, error) { return nil, readErrs[dir] }
 			var out bytes.Buffer
 			err := runBacklogDigestFrom(&out, func() (string, error) { return town, nil }, read, backlogTestNow)
-			if (err != nil) != (tc.claude != "" || tc.townErr != nil) {
-				t.Fatalf("error = %v, want claude %q, town err %v", err, tc.claude, tc.townErr)
-			}
 			if !strings.Contains(out.String(), tc.want) || strings.Contains(out.String(), "claude") != (tc.claude != "") {
 				t.Errorf("output:\n%s\nwant %q", out.String(), tc.want)
+			}
+			if unavailable := strings.Contains(out.String(), "unavailable"); (err != nil) != unavailable {
+				t.Errorf("error = %v, want an error exactly when a line is unavailable", err)
+			}
+		})
+	}
+}
+
+// TestBacklogDigestClaudeStatOutcomes injects lstat and stat: only an lstat
+// not-exist leaves the claude row out. A stat error after a good lstat, the
+// not-exist one included (a dangling link), keeps its error on the row. The
+// fake lstat returns no info, so the code must not read it.
+func TestBacklogDigestClaudeStatOutcomes(t *testing.T) {
+	t.Parallel()
+	town := backlogTestTown(t, `{"version":1,"rigs":{"gastown":{}}}`)
+	read := func(string) ([]*beads.Issue, error) { return nil, nil }
+	boom := errors.New("boom")
+	notExist := func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
+	fails := func(string) (os.FileInfo, error) { return nil, boom }
+	lstatOK := func(string) (os.FileInfo, error) { return nil, nil }
+	cases := []struct {
+		name    string
+		lstat   func(string) (os.FileInfo, error)
+		stat    func(string) (os.FileInfo, error)
+		wantRow bool
+		wantErr error
+	}{
+		{"lstat not-exist gives no claude row", notExist, fails, false, nil},
+		{"lstat error gives a claude row", fails, notExist, true, boom},
+		{"stat not-exist after a good lstat gives a claude row", lstatOK, notExist, true, os.ErrNotExist},
+		{"stat error after a good lstat gives a claude row", lstatOK, fails, true, boom},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			rows, err := readBacklogTrackers(town, read, tc.lstat, tc.stat)
+			if err != nil {
+				t.Fatal(err)
+			}
+			hasRow := len(rows) > 0 && rows[len(rows)-1].name == "claude"
+			if hasRow != tc.wantRow {
+				t.Fatalf("claude row = %v, want %v; rows %+v", hasRow, tc.wantRow, rows)
+			}
+			if tc.wantRow && !errors.Is(rows[len(rows)-1].err, tc.wantErr) {
+				t.Errorf("claude err = %v, want %v", rows[len(rows)-1].err, tc.wantErr)
+			}
+		})
+	}
+}
+
+// TestBacklogDigestRefusesARigNamedLikeATracker: a rig named "town" or "claude"
+// would print under the tracker's name, so the list is refused with the rig
+// named and no tracker row is added.
+func TestBacklogDigestRefusesARigNamedLikeATracker(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"town", "claude"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			town := backlogTestTown(t, fmt.Sprintf(`{"version":1,"rigs":{%q:{}}}`, name))
+			read := func(string) ([]*beads.Issue, error) { return nil, nil }
+			rows, err := readBacklogTrackers(town, read, os.Lstat, os.Stat)
+			if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("%q", name)) {
+				t.Fatalf("error = %v, want one naming rig %q", err, name)
+			}
+			if rows != nil {
+				t.Errorf("rows = %+v, want none", rows)
 			}
 		})
 	}
@@ -351,8 +422,10 @@ func TestBacklogDigestHelpAndTaskMapNameTheTrackers(t *testing.T) {
 		t.Fatal("backlog digest has no task map entry")
 	}
 	for name, text := range map[string]string{"help": backlogDigestCmd.Long, "task map": entry.Use} {
-		if !strings.Contains(text, "town") || !strings.Contains(text, "claude") {
-			t.Errorf("%s does not name the town and claude trackers: %s", name, text)
+		for _, phrase := range []string{"town tracker", "claude tracker"} {
+			if !strings.Contains(text, phrase) {
+				t.Errorf("%s does not contain %q: %s", name, phrase, text)
+			}
 		}
 	}
 }

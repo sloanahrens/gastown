@@ -49,7 +49,8 @@ handoff: a crew session's handoff bead is its resume record. A rig lists at most
 20 beads; the count covers every stale bead of the rig.
 
 The town tracker (hq- beads) and the claude tracker (claude- beads, when the town
-has a claude-beads directory) print after the rigs as "town" and "claude".
+has a claude-beads entry) print after the rigs as "town" and "claude". A claude-beads
+entry that is not a readable directory prints as an unavailable "claude" line.
 
 A rig or tracker whose beads cannot be read prints one "rig <name>: unavailable"
 line instead, the others still print, and the command exits non-zero after
@@ -78,7 +79,7 @@ func runBacklogDigestFrom(out io.Writer, find func() (string, error), read func(
 		return fmt.Errorf("not in a Gas Town workspace: %w", err)
 	}
 	return runBacklogDigest(out, func() ([]backlogRig, error) {
-		return readBacklogTrackers(townRoot, read)
+		return readBacklogTrackers(townRoot, read, os.Lstat, os.Stat)
 	}, now)
 }
 
@@ -113,22 +114,34 @@ func readBacklogRigs(townRoot string, read func(beadsDir string) ([]*beads.Issue
 }
 
 // readBacklogTrackers returns readBacklogRigs's rows and then the town tracker
-// ("town") and the claude tracker ("claude", only when the claude-beads
-// directory exists; a stat failure or non-directory keeps the error on the row).
-func readBacklogTrackers(townRoot string, read func(beadsDir string) ([]*beads.Issue, error)) ([]backlogRig, error) {
+// ("town") and the claude tracker ("claude"). The claude row exists only when
+// claude-beads is there: an lstat not-exist leaves it out, while any other lstat
+// error, any stat error (a dangling link included) or a non-directory keeps its
+// error on the row. A rig named like a tracker is refused, since its row would
+// share the tracker's name.
+func readBacklogTrackers(townRoot string, read func(beadsDir string) ([]*beads.Issue, error), lstat, stat func(string) (os.FileInfo, error)) ([]backlogRig, error) {
 	rigs, err := readBacklogRigs(townRoot, read)
 	if err != nil || len(rigs) == 0 {
 		return nil, err
 	}
+	for _, r := range rigs {
+		if r.name == "town" || r.name == "claude" {
+			return nil, fmt.Errorf("rig %q is named like a tracker: rename it in mayor/rigs.json", r.name)
+		}
+	}
 	issues, err := read(beads.ResolveBeadsDir(townRoot))
 	rigs = append(rigs, backlogRig{name: "town", beads: issues, err: err})
 	claudeRoot := filepath.Join(townRoot, "claude-beads")
-	info, statErr := os.Stat(claudeRoot)
-	if errors.Is(statErr, os.ErrNotExist) {
+	_, err = lstat(claudeRoot)
+	if errors.Is(err, os.ErrNotExist) {
 		return rigs, nil
 	}
-	if statErr != nil {
-		return append(rigs, backlogRig{name: "claude", err: fmt.Errorf("stat claude-beads: %w", statErr)}), nil
+	if err != nil {
+		return append(rigs, backlogRig{name: "claude", err: fmt.Errorf("lstat claude-beads: %w", err)}), nil
+	}
+	info, err := stat(claudeRoot)
+	if err != nil {
+		return append(rigs, backlogRig{name: "claude", err: fmt.Errorf("stat claude-beads: %w", err)}), nil
 	}
 	if !info.IsDir() {
 		return append(rigs, backlogRig{name: "claude", err: errors.New("claude-beads is not a directory")}), nil
