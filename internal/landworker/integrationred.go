@@ -10,12 +10,12 @@ import (
 )
 
 // LabelPostLandIntegrationRed marks a bead a red post-land integration run
-// files for one finding (gt-0y9cd6); never LabelRedMain, which RedMain.Green closes.
+// files for one finding; never LabelRedMain, which RedMain.Green closes.
 const LabelPostLandIntegrationRed = "post-land-integration-red"
 
 // IntegrationRed files one bead per finding of a red post-land integration
 // run, and closes the beads of the tests its log showed pass: both Red
-// (gt-8h8mmk) and Green (gt-nz8doy) close through closePassed.
+// and Green close through closePassed.
 type IntegrationRed struct {
 	Rig   string
 	Beads RedMainBeads
@@ -23,10 +23,10 @@ type IntegrationRed struct {
 	Logf  func(format string, args ...any)
 }
 
-// Red is the OnRed handler for a red post-land integration run (gt-g2w2fs): it
+// Red is the OnRed handler for a red post-land integration run: it
 // reads the landing's log through Log, files what IntegrationFindings makes of
-// it, then closes the open bead of every test the same log reports PASS
-// (gt-8h8mmk). It reverts nothing and writes no main state. A nil Log is a
+// it, then closes the open bead of every test the same log reports PASS.
+// It reverts nothing and writes no main state. A nil Log is a
 // read error, so the run still files the one bead naming no test.
 func (r *IntegrationRed) Red(ctx context.Context, _ string, pl PostLand, _ PostLandResult) {
 	log, err := r.readLog(ctx, pl)
@@ -34,8 +34,8 @@ func (r *IntegrationRed) Red(ctx context.Context, _ string, pl PostLand, _ PostL
 	r.closePassed(pl, log, err)
 }
 
-// Green is the OnGreen handler for a green post-land integration run
-// (gt-nz8doy): it closes the open bead for each package and test the log
+// Green is the OnGreen handler for a green post-land integration run:
+// it closes the open bead for each package and test the log
 // reports PASS, through closePassed.
 func (r *IntegrationRed) Green(ctx context.Context, _ string, pl PostLand, _ PostLandResult) {
 	log, err := r.readLog(ctx, pl)

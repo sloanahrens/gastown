@@ -2,7 +2,7 @@ package landworker
 
 import "github.com/steveyegge/gastown/internal/land"
 
-// noteListCount logs the ready list count on the first list and each change (gt-ijgohw).
+// noteListCount logs the ready list count on the first list and each change.
 func (w *Worker) noteListCount(n int) {
 	if w.listCountLogged && n == w.loggedListCount {
 		return
