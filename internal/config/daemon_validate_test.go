@@ -49,11 +49,6 @@ func TestValidateScheduledSlingEntry(t *testing.T) {
 			want:   `run_agent is valid only with dispatch "spec"`,
 		},
 		{
-			name:   "an agent on a shadow entry",
-			mutate: func(e *ScheduledSlingEntry) { e.Dispatch, e.Agent = ScheduledDispatchShadow, "claude" },
-			want:   "slings nothing",
-		},
-		{
 			name:   "a dispatch the patrol does not know",
 			mutate: func(e *ScheduledSlingEntry) { e.Dispatch = "sling" },
 			want:   `dispatch "sling"`,
@@ -73,6 +68,21 @@ func TestValidateScheduledSlingEntry(t *testing.T) {
 				t.Fatalf("ValidateScheduledSlingEntry = %v, want %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// ValidateScheduledSlingEntry refuses dispatch "shadow" at load: the value is
+// gone, so an otherwise valid entry is refused like any other unknown dispatch
+// (gt-6oet3u).
+func TestValidateScheduledSlingEntryRefusesShadowDispatch(t *testing.T) {
+	t.Parallel()
+
+	e := ScheduledSlingEntry{
+		Name: "deep-review", Rig: "gastown", Formula: "mol-deep-review",
+		IntervalStr: "1h", Dispatch: "shadow",
+	}
+	if err := ValidateScheduledSlingEntry(e); err == nil || !strings.Contains(err.Error(), `dispatch "shadow"`) {
+		t.Fatalf(`ValidateScheduledSlingEntry(dispatch "shadow") = %v, want it refused naming dispatch "shadow"`, err)
 	}
 }
 
