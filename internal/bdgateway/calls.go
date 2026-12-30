@@ -31,7 +31,9 @@ type CallEntry struct {
 	// Actor is the acting agent the caller named in BEADS_ACTOR, or BD_ACTOR
 	// when that is empty. A call naming neither logs no actor.
 	Actor string `json:"actor,omitempty"`
-	Verb  string `json:"verb"`
+	// Origin is the gt command the caller named in X-Gt-Origin.
+	Origin string `json:"origin,omitempty"`
+	Verb   string `json:"verb"`
 	// Subcommand is the command word after a verb that has subcommands, from
 	// the fixed table the log keeps (dep, comments, label): "remove" for
 	// `bd dep remove`. A verb with no table row, a second word the table does
