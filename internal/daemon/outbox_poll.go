@@ -4,15 +4,15 @@ package daemon
 // sandbox seat writes its outbox as it runs, and the seat-end copy-out reads it
 // only when the seat ends. The poll gives the seat's escalation request a second
 // route to the host while the seat still runs, so a seat blocked on a HELP does
-// not wait for its own end to be heard (gt-0hkj0c).
+// not wait for its own end to be heard.
 //
 // One tick reads each running seat's outbox through the in-sandbox exec the
 // seat-end copy-out reads it through, and hands what it finds to the filing
 // seam: the read outbox is validated as the seat end validates it, and the
-// escalation request it carries is filed as the seat (gt-nvii5d, gt-dq4ce6).
+// escalation request it carries is filed as the seat.
 // A request an earlier tick already filed is skipped by its content hash, which
 // the poll also keeps in a small file under the town's .runtime so a restarted
-// daemon does not file it again (gt-0ghqvp).
+// daemon does not file it again.
 
 import (
 	"bytes"
@@ -57,7 +57,7 @@ const (
 
 	// outboxPollSeatTimeout bounds one seat's read, so a wedged gateway call
 	// costs its own seat and not the tick. One read prints two small files, and
-	// it is the bound the seat-end copy-out gives the same files (gt-c6tofd).
+	// it is the bound the seat-end copy-out gives the same files.
 	outboxPollSeatTimeout = 30 * time.Second
 
 	// outboxPollJoinWait bounds how long Run waits for a tick still running
@@ -66,7 +66,7 @@ const (
 	outboxPollJoinWait = 10 * time.Second
 
 	// outboxPollFileCap is the most one outbox file may be, in bytes: the cap
-	// the seat-end copy-out holds the same file to (gt-c6tofd), so the poll
+	// the seat-end copy-out holds the same file to, so the poll
 	// hands nothing that copy would refuse.
 	outboxPollFileCap = 512 << 10
 
@@ -95,8 +95,8 @@ const (
 )
 
 // outboxPollSandboxOutboxDir is where a no-bead-access seat writes its outbox
-// inside its sandbox: outbox.Dir under the sandbox's root /sandbox
-// (gt-1m0kb), the same directory session.CopySandboxSeatOutbox reads after the
+// inside its sandbox: outbox.Dir under the sandbox's root /sandbox,
+// the same directory session.CopySandboxSeatOutbox reads after the
 // seat ends. The poll runs while the seat still writes there.
 const outboxPollSandboxOutboxDir = "/sandbox/" + outbox.Dir
 
@@ -115,8 +115,7 @@ type outboxPollExec interface {
 // outboxPollRequest is one outbox a tick read from a running seat: the seat its
 // sandbox record names and the two files the seat wrote, byte for byte. The
 // bytes are the sandbox's claim and nothing here validates them: the filing
-// seam holds them to outbox.Validate against Bead before it files anything
-// (gt-dq4ce6).
+// seam holds them to outbox.Validate against Bead before it files anything.
 type outboxPollRequest struct {
 	// Seat is the sandbox name the read addressed: the record's session.
 	Seat string
@@ -126,7 +125,7 @@ type outboxPollRequest struct {
 	Polecat string
 	// Bead is the bead the request is filed under, which result.json's bead_id
 	// must match: the one the sandbox record names, else the one its intent
-	// record says the seat was slung on (gt-s8n6ck).
+	// record says the seat was slung on.
 	Bead string
 	// Result is result.json's bytes and Notes is notes.md's; Notes is nil when
 	// the seat wrote no notes.
@@ -134,14 +133,14 @@ type outboxPollRequest struct {
 	Notes  []byte
 }
 
-// outboxPollFileFunc files one request a tick read (gt-dq4ce6). An error is
+// outboxPollFileFunc files one request a tick read. An error is
 // logged and the other seats' requests are still filed.
 type outboxPollFileFunc func(ctx context.Context, req outboxPollRequest) error
 
 // outboxPollFiling returns the production filing seam a tick hands its reads
 // to: the same validation and the same escalation path the seat end runs, so a
-// read outbox is filed exactly as the seat-end copy-out would file it
-// (gt-dq4ce6). A nil seam refuses the whole tick: a read nothing files would be
+// read outbox is filed exactly as the seat-end copy-out would file it.
+// A nil seam refuses the whole tick: a read nothing files would be
 // dropped, and the seat keeps no second copy of it.
 func (d *Daemon) outboxPollFiling() outboxPollFileFunc {
 	h := &patrolScanHost{d: d, openRecoveryBeads: d.openRecoveryBeads}
@@ -152,29 +151,29 @@ func (d *Daemon) outboxPollFiling() outboxPollFileFunc {
 // to outbox.Validate against the bead its record names, and the escalation
 // request it carries is filed through outbox.Apply as the seat: the same pair
 // the seat-end apply uses, so an outbox the seat end would refuse files nothing
-// here either (gt-5rmlks, gt-dq4ce6).
+// here either.
 //
 // Only the escalation is applied. The seat is still running, and its end is the
 // one place its notes, ticks, findings and status are written; a poll that
 // wrote them here would write them twice.
 //
-// An escalation above LOW also records the seat's stop in its intent record
-// (gt-8a9g4q). A read the validator refuses, and an escalation the store refuses,
+// An escalation above LOW also records the seat's stop in its intent record.
+// A read the validator refuses, and an escalation the store refuses,
 // are returned for the tick to log with the seat named, and nothing is filed for
 // them. They are not recorded as filed either, so the next tick reads the seat
-// again and tries again while its record lives (gt-0ghqvp). A stop the record
+// again and tries again while its record lives. A stop the record
 // refuses is logged here and the request still finishes: the escalation is
 // already filed, and returning the error would leave the request unrecorded, so
 // the next tick would file the same escalation again. A daemon that dies between
 // the escalation's write and the stop's loses neither: the request is recorded as
-// filed only after the stop is recorded (gt-0ghqvp), so the next tick hands it
+// filed only after the stop is recorded, so the next tick hands it
 // over again, its escalate path writes no second escalation for it, and records
 // the stop then.
 //
 // The store's escalate is outboxPollEscalate. A readable raised record goes
 // through seatEndEscalate, which records the key it files so the seat end skips
-// the same request (gt-f9wbc8); an unreadable one does not block the poll's
-// filing (gt-b9xyqw).
+// the same request; an unreadable one does not block the poll's
+// filing.
 func (h *patrolScanHost) fileOutboxPollRequest(_ context.Context, req outboxPollRequest) error {
 	decoded, err := outbox.Validate(req.Result, req.Notes, req.Bead)
 	if err != nil {
@@ -190,7 +189,7 @@ func (h *patrolScanHost) fileOutboxPollRequest(_ context.Context, req outboxPoll
 	// status: the seat still runs, and its end sets it.
 	carried := outbox.Result{Status: outbox.StatusDone, Escalation: decoded.Escalation}
 	// The poll calls this once per request content: readAndFile skips a request
-	// an earlier tick filed (gt-0ghqvp), so this runs again only for a request
+	// an earlier tick filed, so this runs again only for a request
 	// whose content changed, or for one an earlier filing refused.
 	if err := outbox.Apply(store, req.Bead, outbox.Seat{Actor: seat.Address(), Worker: seat.Name}, "", carried, outbox.OriginTip{}); err != nil {
 		return err
@@ -199,7 +198,7 @@ func (h *patrolScanHost) fileOutboxPollRequest(_ context.Context, req outboxPoll
 		return nil
 	}
 	// A no-change follow-up closes its bead at its seat end instead of stopping
-	// its seat, so its stop is not recorded (gt-yrohw3). The bead is read only
+	// its seat, so its stop is not recorded. The bead is read only
 	// for such an escalation; a failed read is logged and the stop recorded.
 	if strings.HasPrefix(strings.TrimSpace(decoded.Escalation.Text), "NO CHANGE NEEDED") {
 		issue, err := h.recoveryBeads().Show(req.Bead)
@@ -220,7 +219,7 @@ func (h *patrolScanHost) fileOutboxPollRequest(_ context.Context, req outboxPoll
 // route raised, so the escalation is filed through fileSeatEscalation, which
 // still skips an escalation of the same request that is open, and the unreadable
 // record is logged. A record that reads goes through seatEndEscalate, the path
-// the seat end runs, so a request either route raised is raised once (gt-b9xyqw).
+// the seat end runs, so a request either route raised is raised once.
 func (h *patrolScanHost) outboxPollEscalate(beadID, actor, text string) error {
 	key := notify.FingerprintLabel(seatEscalationKey(beadID, text))
 	if _, err := h.d.outboxPollFiledRecord(h.town()).hasRaised(key); err != nil {
@@ -246,7 +245,7 @@ var errOutboxPollNoFilingSeam = errors.New("no filing seam is wired, so no seat 
 // running seats, the exec that reads each outbox, and the filing seam the
 // reads are handed to. intentRead answers the intent record of a seat whose
 // sandbox record names no bead. filed is the poll's record of the requests it
-// has already filed, by content hash (gt-0ghqvp).
+// has already filed, by content hash.
 type outboxPoll struct {
 	townRoot string
 	exec     outboxPollExec
@@ -275,7 +274,7 @@ func newOutboxPoll(townRoot string, exec outboxPollExec, file outboxPollFileFunc
 }
 
 // outboxPollIntentRead reads the intent record a sling writes a seat's bead
-// on, keyed by the seat its rig and polecat make (gt-s8n6ck).
+// on, keyed by the seat its rig and polecat make.
 func outboxPollIntentRead(townRoot string) func(rig, polecat string) (intent.Record, error) {
 	return func(rig, polecat string) (intent.Record, error) {
 		return intent.Read(townRoot, supervisor.IntentSeat(supervisor.SeatFor(rig, constants.RolePolecat, polecat)))
@@ -304,7 +303,7 @@ func (d *Daemon) liveOutboxPoll() *outboxPoll {
 // not be written, and files it again each tick for as long as the write fails
 // (a full disk, a read-only .runtime/outbox-poll). A record that failed to read
 // its file is replaced by a new one, so a read failure lasts one tick and not
-// the daemon's life; a restart still reads the file (gt-93p10b).
+// the daemon's life; a restart still reads the file.
 func (d *Daemon) outboxPollFiledRecord(townRoot string) *outboxPollFiled {
 	d.outboxPollFiledMu.Lock()
 	defer d.outboxPollFiledMu.Unlock()
@@ -324,8 +323,8 @@ func (d *Daemon) outboxPollFiledRecord(townRoot string) *outboxPollFiled {
 // filing seam, no record of what it has filed that it can read, a registry that
 // cannot be listed — is the tick's error and no seat is read. One exception: a
 // filed record that does not parse is set aside and the seats are read with an
-// empty record, so one corrupt file does not stop every running seat's HELP
-// (gt-djco51). One seat's failure is logged and skipped: one wedged sandbox says
+// empty record, so one corrupt file does not stop every running seat's HELP.
+// One seat's failure is logged and skipped: one wedged sandbox says
 // nothing about the rest.
 func (p *outboxPoll) tick(ctx context.Context) error {
 	if p.townRoot == "" {
@@ -351,7 +350,7 @@ func (p *outboxPoll) tick(ctx context.Context) error {
 	// duplicate the poll exists to avoid, and the seat end still files the
 	// outbox when the seat ends. A record that does not parse is the one
 	// exception: it is set aside and the seats are read with an empty record,
-	// because a HELP is filed loud and never blocked (gt-djco51).
+	// because a HELP is filed loud and never blocked.
 	if loadErr != nil {
 		if !errors.Is(loadErr, errOutboxPollFiledDoesNotParse) {
 			return loadErr
@@ -408,7 +407,7 @@ func (p *outboxPoll) readAndFile(ctx context.Context, rec session.SandboxRecord,
 	if !read.resultOK {
 		// A seat that wrote notes and no result has no request yet; its notes
 		// stay in the sandbox for the seat-end copy-out, as they do for a seat
-		// that ends now (gt-s4gfph).
+		// that ends now.
 		if read.notesOK {
 			logf("outbox_poll: seat %s: its outbox holds %s but no %s, so nothing is filed", rec.Session, outbox.NotesFile, outbox.ResultFile)
 		}
@@ -520,8 +519,7 @@ func outboxPollSeats(townRoot string) ([]outboxPollSeat, error) {
 // a seat a tick may read or file for. The session name becomes the exec's
 // argument and the rig and polecat become the identity the request is filed
 // under, so each is refused before it reaches either. A record that names no
-// bead is read: the bead is looked up from its intent record instead
-// (gt-s8n6ck).
+// bead is read: the bead is looked up from its intent record instead.
 func outboxPollSeatProblem(name string, rec session.SandboxRecord) error {
 	if rec.Session == "" {
 		return errors.New("the record names no seat")
@@ -679,10 +677,10 @@ func parseOutboxPollMarker(line string) (name string, size int64, present bool, 
 
 // startOutboxPollTicker makes the outbox poll's own ticker whether or not the
 // patrol is on, so a reload that switches it on runs from the next tick; a tick
-// while it is off does nothing, since the tick checks isPatrolActive (gt-0hkj0c).
+// while it is off does nothing, since the tick checks isPatrolActive.
 // The ticker runs at the block's interval, read once here, so a changed setting
 // takes effect at the next daemon start; a refused interval starts nothing and
-// is logged (gt-779u7t).
+// is logged.
 func (d *Daemon) startOutboxPollTicker() (<-chan time.Time, func()) {
 	var block *config.OutboxPollConfig
 	if cfg := d.patrol(); cfg != nil && cfg.Patrols != nil {
@@ -789,7 +787,7 @@ func (d *Daemon) stopOutboxPollPatrol(stop func()) {
 // outboxPollFiledPath is the file a poll records the requests it has filed in:
 // <town>/.runtime/outbox-poll/filed.json. It sits in the town's runtime rather
 // than in its bead store because it is the daemon's own memory of what it
-// already did, not a record about the town (gt-0ghqvp).
+// already did, not a record about the town.
 func outboxPollFiledPath(townRoot string) string {
 	return filepath.Join(constants.TownRuntimePath(townRoot), "outbox-poll", "filed.json")
 }
@@ -819,7 +817,7 @@ type outboxPollFiledFile struct {
 }
 
 // outboxPollUnfiled is one seat's filing failures: its bead, the latest cause,
-// and the count of ticks in a row that failed to file its request (gt-ap1bd6).
+// and the count of ticks in a row that failed to file its request.
 type outboxPollUnfiled struct {
 	Seat, Bead, Cause string
 	Count             int
@@ -841,7 +839,7 @@ func outboxPollFailureCause(err error) string {
 // outboxPollFiled is the poll's record of the requests it has filed, by content
 // hash: the set in memory, and the file under the town's .runtime that carries
 // it to a poll built later, which is how a restarted daemon skips what an
-// earlier one filed (gt-0ghqvp).
+// earlier one filed.
 //
 // The poll is built for each tick it runs, so the memory serves the seats of
 // one tick; the file is what an earlier tick, and a restarted daemon, reads.
@@ -864,7 +862,7 @@ type outboxPollFiled struct {
 
 // errOutboxPollFiledDoesNotParse marks a record whose bytes do not parse: the
 // tick sets it aside and reads the seats with an empty record, while a record
-// that cannot be read refuses the tick (gt-djco51).
+// that cannot be read refuses the tick.
 var errOutboxPollFiledDoesNotParse = errors.New("do not parse")
 
 // newOutboxPollFiled returns the record of one poll's filed requests, reading

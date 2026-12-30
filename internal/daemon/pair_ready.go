@@ -1,6 +1,6 @@
 package daemon
 
-// The pair-ready check (gt-4nlpw8): the images workflow publishes a daemon and
+// The pair-ready check: the images workflow publishes a daemon and
 // a polecat image for each green commit, both tagged with the commit's
 // 12-character stamp, and the green commit's branch is green/<sha12> on the
 // rig's Forgejo. Once both images for a green commit newer than the one the
@@ -20,7 +20,7 @@ package daemon
 // scan raises an item for it naming the commit and the log's reason: its first
 // "Error:" line, else a preflight line, else the last step line before exit.
 // One item per commit: a re-scan keeps it, and a
-// later green run for the commit clears it (gt-3vafwr). A failed run's answer is
+// later green run for the commit clears it. A failed run's answer is
 // reused while it stays the commit's newest run, so its job log is read once. A
 // run list the scan cannot read raises images.unknown for that commit, since a
 // failure to look is not a clean commit; the next readable list clears it.
@@ -34,7 +34,7 @@ package daemon
 // is raised while it is unreadable, since a published pair may be one the
 // pre-swap check refused, and the check raises its unmeasured item naming the
 // ledger. A refused item the check already holds survives an unreadable ledger,
-// which cannot say the refusal is gone (gt-t8vf15).
+// which cannot say the refusal is gone.
 //
 // A pair whose bd pin carries another schema level than the live database would
 // roll a daemon its startup handshake refuses, so the check raises that skew
@@ -45,7 +45,7 @@ package daemon
 // Whether a green commit is newer than the running one is read from the rig's
 // bare clone, with no fetch: running is an ancestor of green. The Forgejo
 // comparison answers only when the clone lacks one of the two commits, or when
-// the rig has no clone at all, and the item then says so (gt-enj8p3).
+// the rig has no clone at all, and the item then says so.
 //
 // It reads through the viewer's credential and never rolls, pulls or changes a
 // branch, so it is not a lifecycle step.
@@ -127,7 +127,7 @@ const (
 	// pairReadyStuckPrefix keys one item: deploy-pair-stuck:<rig>:<sha12>.
 	pairReadyStuckPrefix = "deploy-pair-stuck:"
 	// pairReadyStuckAfter is how long a green commit newer than the running one
-	// may wait for its pair before the check raises deploy-pair-stuck (gt-afwjb4).
+	// may wait for its pair before the check raises deploy-pair-stuck.
 	pairReadyStuckAfter = 90 * time.Minute
 	// pairReadySkewPrefix keys one skewed pair: deploy-pair-skew:<rig>:<sha12>.
 	pairReadySkewPrefix = "deploy-pair-skew:"
@@ -285,7 +285,7 @@ type pairReadyCheck struct {
 	// skewCache remembers the guard's reads of immutable commits across passes.
 	skewCache *pairReadySkewCache
 	// record, when set, records each resolved rig's finished images runs once a
-	// due pass has stored its items, in its own goroutine (gt-m4duk5).
+	// due pass has stored its items, in its own goroutine.
 	record func(rigs []pairReadyRig)
 	// recording reports whether a recording goroutine is still running. A pass
 	// that finds it set skips its recording, so two recordings never overlap.
@@ -425,14 +425,14 @@ func (c *pairReadyCheck) run(ctx context.Context, townRoot string, now time.Time
 	c.failed = nextFailed
 	c.mu.Unlock()
 	// The items are stored before anything records, so a slow or failing
-	// recording cannot hold them back or change them (gt-m4duk5).
+	// recording cannot hold them back or change them.
 	if c.record != nil {
 		c.startRecording(list, logf)
 	}
 }
 
 // startRecording runs the recorder in its own goroutine, so the pass returns
-// without waiting for it (gt-m4duk5); a recording in flight is not joined.
+// without waiting for it; a recording in flight is not joined.
 func (c *pairReadyCheck) startRecording(rigs []pairReadyRig, logf func(string, ...any)) {
 	c.mu.Lock()
 	if c.recording {
@@ -452,7 +452,7 @@ func (c *pairReadyCheck) startRecording(rigs []pairReadyRig, logf func(string, .
 			c.mu.Unlock()
 		}()
 		// A panic in record is logged here and does not reach the daemon, and
-		// the flag is still cleared, so the next due pass records again (gt-m4duk5).
+		// the flag is still cleared, so the next due pass records again.
 		defer func() {
 			if v := recover(); v != nil {
 				logf("deploy pair check: image build recording panicked: %v", v)
@@ -462,7 +462,7 @@ func (c *pairReadyCheck) startRecording(rigs []pairReadyRig, logf func(string, .
 	}()
 }
 
-// waitRecording blocks until the recording goroutine returns (gt-m4duk5).
+// waitRecording blocks until the recording goroutine returns.
 func (c *pairReadyCheck) waitRecording() {
 	c.recordWG.Wait()
 }
@@ -769,9 +769,9 @@ func (c *pairReadyCheck) snapshot() (map[string][]attention.Item, map[string]int
 // run for the commit, published when it holds the commit's pair of images in the
 // registry (the images run succeeded), and neither when it holds no answer. A
 // skewed pair holds the images just as a ready one does, so it answers published
-// too: the images are there, only the roll is refused (gt-5f0kue). A check that
+// too: the images are there, only the roll is refused. A check that
 // has not run, or whose read did not reach the commit, holds neither answer,
-// which is no success (gt-ogt6jh, gt-opkfch).
+// which is no success.
 func (c *pairReadyCheck) imagesAnswerFor(rig, sha string) (failed, published bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -918,7 +918,7 @@ func pairReadyItems(ctx context.Context, r pairReadyRig, running string, now tim
 			if err != nil {
 				// The levels are unread, so no ready item is raised: the update
 				// patrol rolls only a ready item, and an unread level must not
-				// start a roll (gt-5f0kue). The unreadable item holds the commit
+				// start a roll. The unreadable item holds the commit
 				// until a later pass reads the levels.
 				logf("deploy pair check: %s: green/%s: %v", r.Rig, g.sha12, err)
 				out = append(out, pairReadySkewUnreadableItem(r.Rig, g, err))
@@ -1627,7 +1627,7 @@ func (d *Daemon) checkPairReady() {
 	defer cancel()
 	d.pairReady.runningCommit = d.runningCommit
 	d.pairReady.record = func(rigs []pairReadyRig) {
-		// The daemon's context, not the bounded one run cancels on return (gt-m4duk5).
+		// The daemon's context, not the bounded one run cancels on return.
 		bounded, stop := context.WithTimeout(parent, pairReadyBudget)
 		defer stop()
 		d.recordImageBuilds(bounded, rigs)
@@ -1637,8 +1637,8 @@ func (d *Daemon) checkPairReady() {
 
 // recordImageBuilds records every resolved rig's finished images runs through
 // the viewer's client built for it, so each run reaches the town's ledger
-// without a change to the images workflow (gt-m4duk5), and sizes each image a
-// successful run pushed through the rig's own registry (gt-l3msvj). A rig that
+// without a change to the images workflow, and sizes each image a
+// successful run pushed through the rig's own registry. A rig that
 // did not resolve is skipped, since the pair check already raises its unreadable
 // item. An unopenable ledger is logged and records nothing; a rig's collect
 // failure is logged once an hour by collectImageBuildRecords and never fails the
@@ -1811,7 +1811,7 @@ func pairReadyRigFrom(name string, fc *config.ForgejoConfig, resolveErr error, t
 	// land.APIBaseFromRemoteURL derives from the same URL.
 	apiBase := u.Scheme + "://" + u.Host + "/api/v1"
 	// The images are published under the registry_owner the rig names, or the
-	// repository's owner when it names none (gt-69fgg3).
+	// repository's owner when it names none.
 	registryOwner := owner
 	if named := strings.TrimSpace(fc.RegistryOwner); named != "" {
 		registryOwner = named
@@ -1861,13 +1861,13 @@ func (s *attentionSources) collectPairReady(context.Context) ([]attention.Item, 
 
 // collectPairUnreadable returns the check's own failure items: the reads it
 // could not finish. It is a separate collector so a failed collector keeps the
-// previous items of its own kind (gt-4nlpw8).
+// previous items of its own kind.
 func (s *attentionSources) collectPairUnreadable(context.Context) ([]attention.Item, error) {
 	return s.pairReadyItemsOfKind(attention.KindDeployPairUnreadable), nil
 }
 
 // collectImagesFailed returns the failed image builds the same read finds: one
-// per green commit whose images run ended badly (gt-3vafwr). It is a collector
+// per green commit whose images run ended badly. It is a collector
 // of its own for the same reason the pair's two kinds are.
 func (s *attentionSources) collectImagesFailed(context.Context) ([]attention.Item, error) {
 	return s.pairReadyItemsOfKind(attention.KindImagesFailed), nil
@@ -1875,46 +1875,46 @@ func (s *attentionSources) collectImagesFailed(context.Context) ([]attention.Ite
 
 // collectImagesUnknown returns the commits whose run list the same read could
 // not read, so their build status is unknown. It is a collector of its own, like
-// the failed builds (gt-3vafwr).
+// the failed builds.
 func (s *attentionSources) collectImagesUnknown(context.Context) ([]attention.Item, error) {
 	return s.pairReadyItemsOfKind(attention.KindImagesUnknown), nil
 }
 
 // collectPairStuck returns the stuck pairs the same read finds: one per green
-// commit whose pair is still unpublished past pairReadyStuckAfter (gt-afwjb4).
+// commit whose pair is still unpublished past pairReadyStuckAfter.
 func (s *attentionSources) collectPairStuck(context.Context) ([]attention.Item, error) {
 	return s.pairReadyItemsOfKind(attention.KindDeployPairStuck), nil
 }
 
 // collectPairRefused returns the refused pairs the same read finds: one per
 // green commit whose pair the update ledger records as refused by the pre-swap
-// check (gt-t8vf15). It is a collector of its own, like the failed builds.
+// check. It is a collector of its own, like the failed builds.
 func (s *attentionSources) collectPairRefused(context.Context) ([]attention.Item, error) {
 	return s.pairReadyItemsOfKind(attention.KindDeployPairRefused), nil
 }
 
 // collectPairSkew returns the skewed pairs the same read finds: one per green
 // commit whose published pair names a bd pin at a schema level the live
-// database does not have (gt-5f0kue). It is a collector of its own, for the
+// database does not have. It is a collector of its own, for the
 // same reason the pair's other kinds are.
 func (s *attentionSources) collectPairSkew(context.Context) ([]attention.Item, error) {
 	return s.pairReadyItemsOfKind(attention.KindDeployPairSkew), nil
 }
 
 // collectPairGoListDegraded returns the degraded-guard items the same read finds:
-// one per rig whose newest images builds ran the pin-drift guard without go list
-// (gt-joa25x). A collector of its own, like the pair's other kinds.
+// one per rig whose newest images builds ran the pin-drift guard without go list.
+// A collector of its own, like the pair's other kinds.
 func (s *attentionSources) collectPairGoListDegraded(context.Context) ([]attention.Item, error) {
 	return s.pairReadyItemsOfKind(attention.KindDeployPairGoListDegraded), nil
 }
 
 // collectPairInputListGap returns the held input-list-gap items the same read
-// finds, one per rig whose newest images build's log holds the guard's note (gt-6yzk6r).
+// finds, one per rig whose newest images build's log holds the guard's note.
 func (s *attentionSources) collectPairInputListGap(context.Context) ([]attention.Item, error) {
 	return s.pairReadyItemsOfKind(attention.KindDeployPairInputListGap), nil
 }
 
-// collectPairUpstreamWarn returns the held upstream-warning items the same read finds (gt-auieir).
+// collectPairUpstreamWarn returns the held upstream-warning items the same read finds.
 func (s *attentionSources) collectPairUpstreamWarn(context.Context) ([]attention.Item, error) {
 	return s.pairReadyItemsOfKind(attention.KindDeployPairUpstreamWarn), nil
 }

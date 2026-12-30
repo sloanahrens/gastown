@@ -29,7 +29,7 @@ const (
 	// omSkewAlertKey is the stable identity of the one condition this check
 	// owns. Every escalation goes out under it, so gt escalate records a
 	// persisting skew as a repeat on the bead the key already names rather
-	// than one bead an hour (gt-vwry).
+	// than one bead an hour.
 	omSkewAlertKey = "om-skew"
 	// omSkewSource is the escalation source: om reviews landings, so the
 	// landing worker owns this condition.
@@ -51,7 +51,7 @@ const (
 	// (<rig>/.repo.git) is where the origin url is read from.
 	omSkewRig = "om"
 	// omSkewRigWorktree is the om rig's canonical worktree. rebuild_om builds
-	// from it; the skew message names the image pin instead (gt-d216w1).
+	// from it; the skew message names the image pin instead.
 	omSkewRigWorktree = omSkewRig + "/mayor/rig"
 	// omSkewRemoteRef is the branch the installed om is meant to come from.
 	omSkewRemoteRef = "refs/heads/main"
@@ -67,7 +67,7 @@ const (
 // Shape is not the whole answer: a //go:embed directive carries a file listed
 // here into the binary whatever it looks like, so omSkewNoEmbedReaches checks
 // every name on this list against the om source's directives before the list
-// dismisses a skew (gt-8n9hj).
+// dismisses a skew.
 var omSkewNonBinaryPaths = []string{".om.json", "docs/", "README.md", "CHANGELOG.md", "LICENSE", ".gitignore"}
 
 // omSkewMonitor is the check's state: the start guard, the open alert, and
@@ -95,7 +95,7 @@ type omSkewMonitor struct {
 	// answer a question past the two shas (the diff, the embed directives). It
 	// is lastReadErr's suppression for those: a clone that cannot answer
 	// repeats the same line every hour otherwise, and the log stops being a
-	// record of what changed (gt-8n9hj).
+	// record of what changed.
 	lastCloneErr string
 	// lastLagErr is the same suppression for the lag reads. It is apart from
 	// lastCloneErr, which the diff answering clears on the reading that then
@@ -211,7 +211,7 @@ func (d *Daemon) omSkewRead(townRoot string) omSkewReading {
 	}
 	r := omSkewReading{installed: installed, remote: remote}
 	if installed != remote {
-		d.omSkewRefresh(townRoot) // only this check refreshes the clone it reads; the pod runs no rebuild_om (gt-wm7cwr)
+		d.omSkewRefresh(townRoot) // only this check refreshes the clone it reads; the pod runs no rebuild_om
 		unchanged, answered := d.omSkewBinaryUnchanged(townRoot, installed, remote)
 		r.binaryUnchanged = unchanged
 		// The lag matters only to a diff known to reach the binary.
@@ -284,7 +284,7 @@ func (d *Daemon) omSkewRefresh(townRoot string) {
 // of it, last being that question's suppression under omSkew.mu. err nil is a
 // clone that answered, which clears it; an error is logged once per distinct
 // message, since an hourly check over a clone that stays unreadable would
-// otherwise write the same line an hour (gt-8n9hj).
+// otherwise write the same line an hour.
 func (d *Daemon) omSkewNoteCloneErr(last *string, err error) {
 	m := &d.omSkew
 	m.mu.Lock()
@@ -372,7 +372,7 @@ func (d *Daemon) omSkewEmbedRules(townRoot, rev string) ([]omSkewEmbedRule, erro
 // "<rev>:<file>:<line>:<content>" — and the prefix has to come off before the
 // fields are read: with it left on, the sha is taken for the file name and no
 // directive is ever recognized, so the allowlist dismisses the skew a directive
-// says is real (gt-8n9hj). A non-empty line without the prefix is an output
+// says is real. A non-empty line without the prefix is an output
 // shape this does not know, and a shape it cannot read alarms rather than
 // dismisses.
 func parseOMSkewEmbedRules(rev, out string) ([]omSkewEmbedRule, error) {
@@ -491,7 +491,7 @@ func omSkewCloneDir(townRoot string) (string, error) {
 // omSkewCommitRevs holds each revision to a commit id before it reaches git's
 // argv, so a value that looks like an option is refused rather than read as
 // one. Every function here that hands git a revision calls this first: the
-// guard covers the calls, not one call (gt-8n9hj).
+// guard covers the calls, not one call.
 func omSkewCommitRevs(revs ...string) error {
 	for _, rev := range revs {
 		if !isCommitSHA(rev) {
@@ -511,7 +511,7 @@ func (d *Daemon) omSkewChangedPaths(townRoot, installed, remote string) ([]strin
 	}
 	// Both revisions reach git's argv, so each is held to a commit id: a value
 	// that looks like an option would otherwise be read as one, and the diff
-	// deciding the alert would be a diff of something else (gt-8n9hj).
+	// deciding the alert would be a diff of something else.
 	if err := omSkewCommitRevs(installed, remote); err != nil {
 		return nil, err
 	}
@@ -684,7 +684,7 @@ func (d *Daemon) omSkewRemoteSHA(townRoot string) (string, error) {
 // omSkewGitRun runs one read-only git call, bounded by omSkewRemoteTimeout,
 // and returns its trimmed stdout with the command's own error: the status
 // omSkewGitNoMatch reads is read where exec produces it, not off a wrapped
-// error another function builds (gt-8n9hj).
+// error another function builds.
 //
 // Each caller builds its own argv and keeps a value that could be read as an
 // option out of that position: a revision is held to a commit id by
