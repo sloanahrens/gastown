@@ -1,17 +1,17 @@
 package daemon
 
-// The CI runner's cache trim (gt-gg9hv.57). The forgejo runner runs the CI gate
+// The CI runner's cache trim. The forgejo runner runs the CI gate
 // jobs inside its dind container, and their caches are named volumes in that
 // container's Docker data root. Nothing trimmed those volumes, and a full
 // control-VM data disk got the runner evicted with the rest of the node's pods.
 //
 // The disk_maintenance patrol runs this trim on its own interval
 // (ci_cache_trim_interval), in any window and whether or not the town is busy,
-// as the shared cache trim does (gt-gg9hv.48). A pass trims the gate runner's
+// as the shared cache trim does. A pass trims the gate runner's
 // volumes and then the aux runner's, each runner's volumes due on that runner's
 // own schedule keys, so a failure on one runner does not stop the other. Each
 // volume in ciCacheVolumes keeps its own interval, so a failure on one volume
-// does not move another's cadence (gt-4q3qfb). Each run lists the runner's
+// does not move another's cadence. Each run lists the runner's
 // pod once, then execs once per volume that is due, in table order, into the
 // pod's dind container. ci-gocache is trimmed by the least-recently-used
 // program: the entries older than both ci_cache_max_age and the floor, then
@@ -55,7 +55,7 @@ const (
 	ciCacheContainer  = "dind"
 	ciCachePodLabel   = "app.kubernetes.io/name=" + ciCacheDeployment
 
-	// ciCacheAuxDeployment is the aux runner's Deployment (gt-juwsv6), the second
+	// ciCacheAuxDeployment is the aux runner's Deployment, the second
 	// engine every pass trims after the gate runner, in the same namespace and
 	// container.
 	ciCacheAuxDeployment = "forgejo-runner-aux"
@@ -201,7 +201,7 @@ func (d *Daemon) ciCacheAnyDue(now time.Time, every time.Duration) bool {
 
 // ciCacheFailDue concludes each volume in due as a failed run of r: the volume's
 // next attempt is its normal cadence, a full interval after concluded, and its failure
-// raises one attention item keyed to that volume, carrying why (gt-76cz9d, gt-x7hl2a).
+// raises one attention item keyed to that volume, carrying why.
 func (d *Daemon) ciCacheFailDue(ctx context.Context, r ciCacheRunner, due []ciCacheVolume, concluded time.Time, every time.Duration, why string) {
 	for _, v := range due {
 		d.diskMaintConclude(ctx, r.volumeSchedule(v), "CI cache trim"+r.trimTag()+" of "+v.name, false, concluded, every, why)
@@ -220,7 +220,7 @@ type ciCacheRunner struct {
 // ciCacheGateRunner is the gate runner, the one every pass runs over.
 var ciCacheGateRunner = ciCacheRunner{namespace: ciCacheNamespace, deployment: ciCacheDeployment, container: ciCacheContainer}
 
-// ciCacheAuxRunner is the aux runner (gt-juwsv6), the second engine the pass
+// ciCacheAuxRunner is the aux runner, the second engine the pass
 // trims after the gate runner.
 var ciCacheAuxRunner = ciCacheRunner{namespace: ciCacheNamespace, deployment: ciCacheAuxDeployment, container: ciCacheContainer}
 
@@ -257,7 +257,7 @@ func (r ciCacheRunner) trimTag() string {
 
 // volumeSchedule is the schedule key v's last verdict is kept under for r.
 // Each volume has its own, so one volume's failure does not move another
-// volume's cadence (gt-4q3qfb), and each runner's are its own.
+// volume's cadence, and each runner's are its own.
 func (r ciCacheRunner) volumeSchedule(v ciCacheVolume) string {
 	return r.trimName() + "/" + v.name
 }
@@ -306,7 +306,7 @@ echo "after_kib=$before"
 // list named by $emptied: each removed file's parent, then its parent's parent,
 // while the directory is below the top level and rmdir finds it empty. It never
 // walks the cache for empty directories, so a directory a concurrent Go build
-// has made and not yet written into is not its to remove (gt-m01xle).
+// has made and not yet written into is not its to remove.
 const ciCacheRmEmptied = `while IFS= read -r f; do
 d=${f%/*}
 while :; do
@@ -323,7 +323,7 @@ done < "$emptied"
 // removal left below the top level, and leaves the count in removed.
 // The top level's own directories are the cache's 256 two-hex-digit shards,
 // which Go creates once and does not recreate: removing an emptied one loses
-// every write that hashes into it (gt-qaqvf4).
+// every write that hashes into it.
 const ciCacheAgeRemoval = `list=$(mktemp)
 trap 'rm -f "$list"' EXIT
 find "$root" -mindepth 2 -type f -mmin +"$age" -print -delete > "$list"
@@ -365,7 +365,7 @@ exit 0
 fi
 ` + ciCacheAgeRemoval + ciCacheTrimReport
 
-// ciCacheNpmTrimScript is the ci-npm apply program (gt-6ap3x1): the capped
+// ciCacheNpmTrimScript is the ci-npm apply program: the capped
 // program's arguments and at-or-under-cap exit, then over the cap the age
 // removal, and when that removal deleted a file under _cacache/content-v2,
 // everything under _cacache/index-v5 in the same pass, decided from the removal's
@@ -399,7 +399,7 @@ fi
 // lines the other programs print, with the size after equal to the size before.
 // apply removes the files list selects that are still past the floor when it
 // removes them, passing their names NUL-separated to rm, then removes the empty
-// directories the removal left below the top level (gt-5y4cmu), as the age rule
+// directories the removal left below the top level, as the age rule
 // does, and prints only those three lines, removed= counting the files it removed
 // and the size after read again once both steps are done. Both modes print one
 // line more, young_kib: before_kib less the 4 KiB-rounded sizes of the files the
@@ -409,8 +409,8 @@ fi
 // less than the rounding, the subtraction can go negative and the line reads 0.
 // The top level's 256
 // two-hex-digit shard directories stay, empty or not: Go creates them once and
-// does not recreate them, so removing one loses every write that hashes into it
-// (gt-qaqvf4). Go touches a cache file's mtime when it uses it, so the oldest
+// does not recreate them, so removing one loses every write that hashes into it.
+// Go touches a cache file's mtime when it uses it, so the oldest
 // mtime is the least recently used.
 //
 // It takes exactly those five arguments and refuses any other count with exit 2
@@ -438,8 +438,8 @@ fi
 // touches a cache file when it uses it, so a gate that reads one between the
 // listing and the removal would have what it just wrote thrown away. The apply
 // therefore reads each selected file's age again, at removal, with the same
-// floor predicate (find -mmin +floor), and removes only the files still past it
-// (gt-s6vs9e). That second read covers the selected files alone, never a walk of
+// floor predicate (find -mmin +floor), and removes only the files still past it.
+// That second read covers the selected files alone, never a walk of
 // the cache. A selected path that is gone by then is skipped, as rm -f would
 // have ignored it; a recheck that cannot read a selected file ends the program
 // under set -e, so a volume run that cannot re-read the floor fails rather than
@@ -508,7 +508,7 @@ echo "young_kib=$young"
 // under the dind data root: <dind>/volumes/<name>/_data, with name plain. The
 // program's find reads and, in apply mode, removes under root, so no other path
 // is accepted: a root of / or of the dind data root would remove files from
-// everywhere below it (gt-vbtu0m).
+// everywhere below it.
 func ciCacheRootIsVolumeRoot(root string) bool {
 	prefix := ciCacheDindMount + "/volumes/"
 	suffix := "/_data"
@@ -804,7 +804,7 @@ func ciCacheAgeText(age time.Duration) string {
 
 // ciCacheTrimTick is the CI trim's own tick. It runs before the quiet guard and
 // on its own interval, so a busy town dispatches it as the shared cache trim is
-// dispatched (gt-gg9hv.48). Its single-flight guard keeps one pass in flight, and
+// dispatched. Its single-flight guard keeps one pass in flight, and
 // the pass re-reads the due check when it starts. A setting the patrol cannot act
 // on is refused once and runs nothing.
 func (d *Daemon) runCICacheTrimTick() {
@@ -909,12 +909,12 @@ func (d *Daemon) ciCacheTrim(ctx context.Context, mode string, runner ciCacheRun
 		}
 		// A run that could not reach a verdict is a failed run: the volume's next
 		// attempt is the full interval, and the failure raises one item under the
-		// volume's key, carrying why that volume's own trim failed (gt-76cz9d, gt-u8n4tx).
+		// volume's key, carrying why that volume's own trim failed.
 		ok, why := d.ciCacheTrimVolume(ctx, mode, at, v, maxAge)
 		if ok {
 			d.diskMaintConclude(ctx, runner.volumeSchedule(v), "CI cache trim"+tag+" of "+v.name, true, s.now(), every, "")
-			// An apply of ci-gocache collects the cache program's counts after its trim
-			// (gt-y6e6ux). The collect returns nothing, so it changes no verdict.
+			// An apply of ci-gocache collects the cache program's counts after its trim.
+			// The collect returns nothing, so it changes no verdict.
 			if v.name == ciCacheGocacheVolume && mode == agentconfig.DiskMaintenanceModeApply {
 				d.ciGocacheprogStats(ctx, at)
 			}
@@ -970,7 +970,7 @@ func ciCacheTrimProgram(mode string, v ciCacheVolume, minutes int64) ([]string, 
 
 // ciCacheTrimVolume runs the trim over one volume and reports whether it reached a
 // verdict; when it did not, reason is the first line of the failure or refusal the
-// trim logs for that volume, which the volume's item carries (gt-u8n4tx). A volume
+// trim logs for that volume, which the volume's item carries. A volume
 // whose program, exec or reply failed is a failed run that names the volume, records
 // no stats and removes nothing.
 func (d *Daemon) ciCacheTrimVolume(ctx context.Context, mode string, at ciCacheExecTarget, v ciCacheVolume, maxAge time.Duration) (verdict bool, reason string) {
@@ -1109,7 +1109,7 @@ func (d *Daemon) appendCICacheTrimRun(r ciCacheRunner, v ciCacheVolume, run jobl
 // has lasted the floor: its program never selects a file younger than the floor,
 // so a volume written faster than its cap ends every trim over the cap with files
 // removed, and that reading is the one that says so. A volume merely busy for one
-// trim's span does not raise it (gt-mxl8ie). Every other volume raises the item
+// trim's span does not raise it. Every other volume raises the item
 // only when the trim removed no file; a reading over the threshold after removals
 // leaves the item as it is. A dry run measures nothing, since it removes nothing
 // by design.

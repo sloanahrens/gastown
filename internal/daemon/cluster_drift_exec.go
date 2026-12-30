@@ -13,7 +13,7 @@ import (
 const clusterDriftCommand = "gt town cluster drift"
 
 // The exit statuses a drift run answers with: 0 in step, 1 differing, 2 cannot
-// say. Every other status is refused (gt-hhsi66, gt-b7p6jn).
+// say. Every other status is refused.
 const (
 	clusterDriftExitInStep    = 0
 	clusterDriftExitDiffers   = 1
@@ -21,7 +21,7 @@ const (
 )
 
 // The words the command prints when no live render has recorded its flags, and
-// the cap on the stderr line an exit 2 error carries (gt-b7p6jn).
+// the cap on the stderr line an exit 2 error carries.
 const (
 	clusterDriftRecordedFlagsWords = "no live render has recorded its flags"
 	clusterDriftReasonMax          = 200
@@ -30,7 +30,7 @@ const (
 // The words the command prints after the resource on a line that is not drift:
 // a difference an exception explained, or an object not compared. They match
 // driftObjectCount in internal/cmd, which skips the same lines; daemon keeps its
-// own copies because it does not import internal/cmd (gt-kfiwkc).
+// own copies because it does not import internal/cmd.
 const (
 	clusterDriftExplainedMarker   = "explained: "
 	clusterDriftNotComparedMarker = "not compared: "
@@ -41,8 +41,8 @@ const (
 // result whatever stdout holds. Exit 1 is the non-empty stdout lines that name
 // a real difference, kept as printed, skipping explained and not-compared lines.
 // Every other answer, a runErr or an exit 1 with no difference line left is an
-// error with no result (gt-hhsi66). Exit 2 is the cannot-say answer, and only it
-// reads stderr (gt-b7p6jn).
+// error with no result. Exit 2 is the cannot-say answer, and only it
+// reads stderr.
 func parseClusterDriftRun(exit int, stdout, stderr []byte, runErr error) (clusterDriftResult, error) {
 	if runErr != nil {
 		return clusterDriftResult{}, fmt.Errorf("running %s: %w", clusterDriftCommand, runErr)
@@ -66,7 +66,7 @@ func parseClusterDriftRun(exit int, stdout, stderr []byte, runErr error) (cluste
 // clusterDriftCannotSayError is exit 2's error: the stderr cause line past any
 // beads version banner, never stdout, which holds object values. It wraps
 // errNoRecordedRender when either stream says no live render has recorded its
-// flags (gt-b7p6jn).
+// flags.
 func clusterDriftCannotSayError(stdout, stderr []byte) error {
 	msg := fmt.Sprintf("%s exited %d, which cannot say whether the cluster is in step", clusterDriftCommand, clusterDriftExitCannotSay)
 	if reason := clusterDriftFirstLine(stderr); reason != "" {
@@ -81,7 +81,7 @@ func clusterDriftCannotSayError(stdout, stderr []byte) error {
 
 // clusterDriftFirstLine is the first stderr line past the beads version banner (a
 // WARNING: line and the indented lines after it), or the first non-blank line when
-// the banner is all there is, cut to clusterDriftReasonMax runes (gt-b7p6jn, gt-9xw4b4).
+// the banner is all there is, cut to clusterDriftReasonMax runes.
 func clusterDriftFirstLine(stderr []byte) string {
 	var first, reason string
 	inBanner := false
@@ -129,7 +129,7 @@ func clusterDriftLines(stdout []byte) []string {
 // not-compared marker the line is not drift and is skipped. The marker is tested
 // only at that position, so a difference whose own text holds ": not compared: "
 // is kept, and a line with no ": " is kept so the item code reads it as
-// unreadable (gt-kfiwkc).
+// unreadable.
 func clusterDriftDifferenceLines(lines []string) []string {
 	var difference []string
 	for _, line := range lines {

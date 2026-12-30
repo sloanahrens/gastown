@@ -14,19 +14,19 @@ import (
 
 // clusterDriftResult is one answer from the drift compare: Differing holds one
 // line per difference, as gt town cluster drift prints it, "<resource>: <JSON
-// path ...>" (gt-wbt9pn).
+// path ...>".
 type clusterDriftResult struct {
 	Differing []string
 }
 
 // errNoRecordedRender is the compare's reason when no live render has recorded
 // its flags: there is nothing to compare, and the reason names the command that
-// records them (gt-wbt9pn).
+// records them.
 var errNoRecordedRender = errors.New("no live render has recorded its flags, so there is nothing to compare; run gt town cluster render --record-flags")
 
 // The drift summary names at most clusterDriftMaxObjects objects and no more
 // than clusterDriftSummaryMax characters, since a queue row is one line and a
-// compare can differ in hundreds of paths (gt-wbt9pn).
+// compare can differ in hundreds of paths.
 const (
 	clusterDriftMaxObjects   = 10
 	clusterDriftSummaryMax   = 400
@@ -37,8 +37,7 @@ const (
 // error raises the unreadable item and never the drift one, even when the answer
 // carries differences, so a collector built on it cannot clear an open drift
 // item by failing to read. No error and no difference raises nothing, and
-// an answer whose lines name no object is unreadable rather than in step
-// (gt-wbt9pn).
+// an answer whose lines name no object is unreadable rather than in step.
 func clusterDriftItems(res clusterDriftResult, err error) []attention.Item {
 	if err != nil {
 		return []attention.Item{clusterDriftUnreadableItem(clusterDriftErrorReason(err))}
@@ -60,7 +59,7 @@ func clusterDriftItems(res clusterDriftResult, err error) []attention.Item {
 		Kind: attention.KindClusterDrift,
 		// attention's severities are low, medium and high; medium is the warn
 		// loudness the cluster.drift rule asks for, and an RBAC object's
-		// difference raises the item to high (gt-y705n1, gt-wtp48d).
+		// difference raises the item to high.
 		Severity: severity,
 		Summary:  clusterDriftSummary(names),
 	}}
@@ -68,7 +67,7 @@ func clusterDriftItems(res clusterDriftResult, err error) []attention.Item {
 
 // clusterDriftTouchesRBAC reports whether any differing object is a Role,
 // RoleBinding, ClusterRole or ClusterRoleBinding, whose difference changes who
-// may do what, so the drift item reads high (gt-wtp48d). It reads the full name
+// may do what, so the drift item reads high. It reads the full name
 // list, before the summary's cap, so an object past the tenth name still raises
 // the severity.
 func clusterDriftTouchesRBAC(names []string) bool {
@@ -84,7 +83,7 @@ func clusterDriftTouchesRBAC(names []string) bool {
 
 // clusterDriftKey is the drift item's key: the rule id and the set of differing
 // objects, so a set that grows raises a new item and an ack covers only the set
-// it was given for (gt-tb8q7o). The names are sorted and hashed, each followed
+// it was given for. The names are sorted and hashed, each followed
 // by a newline, so line order does not change the key; clusterDriftObjectNames
 // folds repeated lines. The hash takes the full list, before the summary cap.
 func clusterDriftKey(names []string) string {
@@ -97,7 +96,7 @@ func clusterDriftKey(names []string) string {
 // clusterDriftErrorReason is the unreadable item's reason: the sentinel's words
 // when the error wraps errNoRecordedRender, so the reader is told to record a
 // render even when the parse wrapped it with the stderr line, and the error's
-// own text otherwise (gt-wbt9pn).
+// own text otherwise.
 func clusterDriftErrorReason(err error) string {
 	if errors.Is(err, errNoRecordedRender) {
 		return errNoRecordedRender.Error()
@@ -107,7 +106,7 @@ func clusterDriftErrorReason(err error) string {
 
 // clusterDriftUnreadableItem is the item a compare that could not be read
 // raises. It carries its own key, never the drift key, so an open drift item is
-// not cleared by a failed read (gt-wbt9pn).
+// not cleared by a failed read.
 func clusterDriftUnreadableItem(reason string) attention.Item {
 	return attention.Item{
 		Key:      attention.RuleClusterDriftUnreadable,
@@ -121,8 +120,7 @@ func clusterDriftUnreadableItem(reason string) attention.Item {
 // the order the lines first name them: the text before the first ": " of a
 // line, never the JSON path or the fingerprint after it, since a path or a value
 // can hold a secret. ok is false when a line is not the "<resource>: <...>"
-// shape the command prints, since nothing in it can be named as drift
-// (gt-wbt9pn).
+// shape the command prints, since nothing in it can be named as drift.
 func clusterDriftObjectNames(lines []string) (names []string, ok bool) {
 	seen := make(map[string]struct{}, len(lines))
 	for _, line := range lines {
@@ -146,7 +144,7 @@ func clusterDriftObjectNames(lines []string) (names []string, ok bool) {
 // clusterDriftSummary names the objects once each, at most
 // clusterDriftMaxObjects, and ends with " and N more" when it names fewer than
 // there are. It drops whole objects until the summary fits
-// clusterDriftSummaryMax, so no name is half printed (gt-wbt9pn).
+// clusterDriftSummaryMax, so no name is half printed.
 func clusterDriftSummary(names []string) string {
 	shown := len(names)
 	if shown > clusterDriftMaxObjects {

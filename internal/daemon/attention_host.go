@@ -18,7 +18,7 @@ import (
 	"github.com/steveyegge/gastown/internal/util"
 )
 
-// The host collectors' thresholds (gt-oxr3p), the ones the operator's
+// The host collectors' thresholds, the ones the operator's
 // docker-watch.sh and health-watch.sh used before the daemon took the watching.
 // Compiled in like the queue's others.
 const (
@@ -228,11 +228,11 @@ var errForgejoNotConfigured = errors.New("no rig the landing worker serves names
 // resolved: a settings tier that exists cannot be read or parsed, or names a
 // remote URL that is not a URL. It is neither an outage nor an absence: the
 // watch knows neither where Forgejo is nor that there is none, so the collector
-// keeps whatever it last held rather than raising or clearing (gt-gg9hv.36).
+// keeps whatever it last held rather than raising or clearing.
 var errForgejoSettingUnreadable = errors.New("the Forgejo setting could not be read")
 
 // ForgejoHealthy asks the town's Forgejo its health endpoint, the one read that
-// says the instance every landing gate waits on is up (gt-gg9hv.36). The
+// says the instance every landing gate waits on is up. The
 // request carries no credential: the health endpoint needs none, and the URL is
 // the origin from the landing worker's setting, so no user info can reach it.
 // A URL source that fails is errForgejoSettingUnreadable: the origin is
@@ -274,7 +274,7 @@ func (p systemHostProbes) ForgejoHealthy(ctx context.Context) error {
 // errForgejoRigListUnknown says the landing worker's rig list was empty or
 // could not be read, so whether the town runs a Forgejo is unknown rather than
 // absent. A town whose rigs are not listed is not a town without Forgejo: the
-// reading failed, so the collector keeps its last answer (gt-gg9hv.36).
+// reading failed, so the collector keeps its last answer.
 var errForgejoRigListUnknown = errors.New("the landing worker's rig list is unreadable or empty, so the town's Forgejo origin is unknown")
 
 // forgejoOriginFromRemoteURL is the origin of the instance a Forgejo remote
@@ -284,7 +284,7 @@ var errForgejoRigListUnknown = errors.New("the landing worker's rig list is unre
 // The error names the rig and the field, and the host only when it can be
 // recovered after the user info is stripped. A remote URL can carry a
 // credential in its user info, so no other part of it appears in the error or
-// in anything built from it (gt-gg9hv.36).
+// in anything built from it.
 func forgejoOriginFromRemoteURL(rigName, raw string) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err == nil && u.Scheme != "" && u.Host != "" {
@@ -434,7 +434,7 @@ func (s *attentionSources) collectHostDisk(ctx context.Context) ([]attention.Ite
 // the control nodes' data disks are at (never both for one item), with the
 // thresholds of the town root's disk rule. The node's image filesystem holds the
 // container runtime's store and the local-path claims, so a full one gets the
-// node's pods evicted (gt-x1po96).
+// node's pods evicted.
 //
 // Each node is ruled on its own figures. The one rule item names the node at
 // the highest level, the fullest first among equals, since the rule's key is
@@ -473,7 +473,7 @@ func (s *attentionSources) collectHostNodeDisk(ctx context.Context) ([]attention
 	// A node that could not be read may hold a rule it raised on an earlier
 	// tick, and its last reading is not a clear. Only the two rule keys are
 	// held: a probe line is not a rule, and every node that fails is raised
-	// afresh below (gt-ezoq2o). One rule stands at a time: of the fresh rule
+	// afresh below. One rule stands at a time: of the fresh rule
 	// and the held ones, the worst level is kept, so a held warning never sits
 	// beside a fresh critical, nor a fresh warning beside a held critical
 	// (gt-x1po96, review round 3).
@@ -590,7 +590,7 @@ func (s *attentionSources) collectHostMem(ctx context.Context) ([]attention.Item
 //
 // A setting the run could not read is neither: it is not a failure beat, so
 // the run of unread beats restarts and the setting never raises, and an item an
-// earlier tick raised stays open with the reason in its summary (gt-gg9hv.36).
+// earlier tick raised stays open with the reason in its summary.
 func (s *attentionSources) collectHostForgejo(ctx context.Context) ([]attention.Item, error) {
 	err := s.host.ForgejoHealthy(ctx)
 	if err == nil || errors.Is(err, errForgejoNotConfigured) {

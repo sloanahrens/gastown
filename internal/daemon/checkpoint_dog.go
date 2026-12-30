@@ -39,7 +39,7 @@ func checkpointDogInterval(config *DaemonPatrolConfig) time.Duration {
 // The ticker that drives this call is a check cadence, not a run cadence: an
 // in-process ticker resets its countdown on every daemon restart, so due-ness
 // is instead decided from the persisted last-run time in
-// daemon/patrol_last_run.json, which survives a restart (gt-ima2, gt-gxpwc).
+// daemon/patrol_last_run.json, which survives a restart.
 //
 // Dispatched onto its own goroutine, like the gt-ima2 fix for compactor_dog:
 // a cycle shells out to git in every active polecat worktree across every
@@ -210,7 +210,7 @@ func (d *Daemon) checkpointWith(g daemonGit, rigName, polecatName, message strin
 	}
 
 	// A worktree mid-merge or mid-rebase, or holding unmerged index entries,
-	// is left alone (gt-kbp1t): `git add -A` would stage the conflict markers
+	// is left alone: `git add -A` would stage the conflict markers
 	// or the half-applied operation, and the WIP commit would carry literal
 	// `<<<<<<<` lines onto the polecat's branch.
 	if reason := checkpointBlockedReason(g, status); reason != "" {
@@ -260,8 +260,7 @@ func (d *Daemon) checkpointWith(g daemonGit, rigName, polecatName, message strin
 	//
 	// The staged list holds only paths that differ from HEAD, so g supplies
 	// the tracked source beside them: a fixture under a coverage/ or .cache/
-	// directory that holds unchanged tracked source is work, not output
-	// (gt-za3u1).
+	// directory that holds unchanged tracked source is work, not output.
 	staged, err := g.StagedChanges()
 	if err != nil {
 		d.logger.Printf("checkpoint_dog: git diff --cached failed in %s/%s: %v", rigName, polecatName, err)
@@ -274,7 +273,7 @@ func (d *Daemon) checkpointWith(g daemonGit, rigName, polecatName, message strin
 		}
 	}
 
-	// Unstage throwaway files the polecat left in the worktree (gt-ozo4). The
+	// Unstage throwaway files the polecat left in the worktree. The
 	// `git add -A` above sweeps them in, and gt done submits HEAD's tree, so a
 	// scratch file that existed between two dog cycles lands on main even if
 	// the polecat deletes it afterwards.
@@ -308,7 +307,7 @@ func (d *Daemon) checkpointWith(g daemonGit, rigName, polecatName, message strin
 	//
 	// Both the listing and each reset must succeed: a deletion still staged
 	// here is recorded by the commit below, so a failure to read or to unstage
-	// is a reason to skip the checkpoint, not to go on (gt-2czgm).
+	// is a reason to skip the checkpoint, not to go on.
 	staged, err = g.StagedChanges()
 	if err != nil {
 		d.logger.Printf("checkpoint_dog: git diff --cached failed in %s/%s: %v", rigName, polecatName, err)
@@ -322,7 +321,7 @@ func (d *Daemon) checkpointWith(g daemonGit, rigName, polecatName, message strin
 	}
 
 	// Check if anything is staged after exclusions. A listing that cannot be
-	// read must not read as "nothing to commit" (gt-2czgm).
+	// read must not read as "nothing to commit".
 	staged, err = g.StagedChanges()
 	if err != nil {
 		d.logger.Printf("checkpoint_dog: git diff --cached failed in %s/%s: %v", rigName, polecatName, err)
@@ -332,7 +331,7 @@ func (d *Daemon) checkpointWith(g daemonGit, rigName, polecatName, message strin
 		return checkpointClean
 	}
 
-	// Refuse to checkpoint a revert of already-merged work (gt-2bp8): a
+	// Refuse to checkpoint a revert of already-merged work: a
 	// shared-worktree reuse or reset can leave the working tree holding stale
 	// pre-merge content for paths this session never touched, and `git add -A`
 	// stages that content same as real work. Committing it would silently
@@ -356,7 +355,7 @@ func (d *Daemon) checkpointWith(g daemonGit, rigName, polecatName, message strin
 
 // checkpointBlockedReason reports why a worktree must not be checkpointed, or
 // "" when a checkpoint is safe: `git add -A` plus a commit in these git states
-// would record a half-finished operation as work (gt-kbp1t).
+// would record a half-finished operation as work.
 //
 //   - unmerged index entries: a merge or rebase stopped on conflicts. The
 //     staged tree would hold the conflict markers themselves.
@@ -372,7 +371,7 @@ func (d *Daemon) checkpointWith(g daemonGit, rigName, polecatName, message strin
 // The operation markers are read through the handle's own runner
 // (OperationInProgress), not from this host's filesystem, so a sandbox seat's
 // clone is asked about its own state instead of reading absent for every marker
-// and being checkpointed mid-rebase (gt-m5mwdv).
+// and being checkpointed mid-rebase.
 //
 // An operation that cannot be read blocks the checkpoint: a safety check that
 // could not run must not read as a check that passed.
@@ -441,7 +440,7 @@ func (d *Daemon) checkpointRevertTarget(g daemonGit, rigName string) string {
 	if d.config != nil && d.config.TownRoot != "" {
 		rigPath := filepath.Join(d.config.TownRoot, rigName)
 		// A config.json that does not decode is reported once rather than
-		// silently guarding against the wrong branch (gt-8xk9k).
+		// silently guarding against the wrong branch.
 		rigCfg, cfgErr := rig.LoadRigConfigIfPresent(rigPath)
 		if cfgErr != nil {
 			rig.WarnRigConfigOnce(rigPath, cfgErr)
@@ -454,8 +453,7 @@ func (d *Daemon) checkpointRevertTarget(g daemonGit, rigName string) string {
 }
 
 // checkpointRevertGuard reports whether the currently staged index would, if
-// committed, revert content already merged to the rig's clean base ref
-// (gt-2bp8).
+// committed, revert content already merged to the rig's clean base ref.
 //
 // It writes the index to a tree object without committing — the WIP commit
 // does not exist yet to inspect — and runs the same content-based revert
@@ -487,8 +485,7 @@ func (d *Daemon) checkpointRevertGuard(g daemonGit, rigName, polecatName string)
 		d.logger.Printf("checkpoint_dog: %s/%s: revert check of %s: %s", rigName, polecatName, target, report.Note)
 	}
 	// Relocations are not a reason to block a checkpoint: the code they move
-	// survives in the package, so the checkpoint cannot delete merged work
-	// (gt-x748o).
+	// survives in the package, so the checkpoint cannot delete merged work.
 	if len(report.Reverted) == 0 {
 		return false, ""
 	}
@@ -505,7 +502,7 @@ func (d *Daemon) checkpointRevertGuard(g daemonGit, rigName, polecatName string)
 	// reads, not the tree read before them: a commit that landed in the
 	// meantime is decided by what would be committed now, and a tree that
 	// changed under the reads does not inherit a waiver for a different
-	// deletion (gt-0h4i0).
+	// deletion.
 	reverted := report.Reverted
 	if issue := d.checkpointWaiverBead(g, rigName, polecatName); issue != nil {
 		reverts, err := d.revertsNow(g, target)
@@ -586,10 +583,10 @@ func (d *Daemon) revertsNow(g daemonGit, target string) ([]gtgit.RevertedMerge, 
 
 // checkpointedWorkBead returns the work bead that directs this checkpoint's
 // deletions: the one gt done would submit the same branch under. That is the
-// issue encoded in the seat's polecat branch (gt-rp83g), except on stale-branch
+// issue encoded in the seat's polecat branch, except on stale-branch
 // reuse: a redispatched seat hooked to gt-NEW and checked out on its old gt-OLD
-// branch is submitted under gt-NEW, so the waiver is read from gt-NEW here too
-// (gt-aupx1). The seat's assigned active bead answers alone only when the
+// branch is submitted under gt-NEW, so the waiver is read from gt-NEW here too.
+// The seat's assigned active bead answers alone only when the
 // branch names no issue for this seat — a legacy branch, a detached HEAD, or a
 // branch another seat wrote — and only when there is exactly one of them.
 func (d *Daemon) checkpointedWorkBead(g daemonGit, rigName, polecatName string) (string, error) {
@@ -607,8 +604,8 @@ func (d *Daemon) checkpointedWorkBead(g daemonGit, rigName, polecatName string) 
 // A polecat_branch_template the package cannot parse leaves the seat's own
 // assignments as the only source, and a seat holding two active beads cannot
 // say which of them the deletions belong to: reading the waiver from an
-// arbitrary one would let a checkpoint through on the wrong bead's authority
-// (gt-0h4i0). A list that cannot be read is an error, never "none", because
+// arbitrary one would let a checkpoint through on the wrong bead's authority.
+// A list that cannot be read is an error, never "none", because
 // the failed status may be the one holding the other bead.
 func (d *Daemon) soleActiveWorkBead(rigName, assignee string) (string, error) {
 	ids, err := d.assignedActiveWorkBeads(rigName, assignee, 2)
@@ -631,7 +628,7 @@ func (d *Daemon) soleActiveWorkBead(rigName, assignee string) (string, error) {
 //
 // A status list that cannot be read names no bead even when the other status
 // answered: the failed status may be the one holding the branch's issue, so a
-// partial list is not a check that ran (gt-sl0np). Several assignments are
+// partial list is not a check that ran. Several assignments are
 // equally unknowable. Either way the caller waives nothing and the checkpoint
 // refusal stands.
 func (d *Daemon) resolveStaleBranchBead(rigName, assignee, branchIssue string) (string, error) {

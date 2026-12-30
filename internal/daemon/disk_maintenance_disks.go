@@ -2,16 +2,14 @@ package daemon
 
 // disk_maintenance_disks is the disk half of the patrol: it reads the disks the
 // town writes to, raises the 80/70 usage alerts and the unreadable alert, and
-// tightens the registry keep while a disk is nearly full (gt-dl4nv.16). The
-// control cluster's disk raises the same alerts but never tightens the keep
-// (gt-gg9hv.58).
+// tightens the registry keep while a disk is nearly full. The
+// control cluster's disk raises the same alerts but never tightens the keep.
 //
 // A disk the patrol cannot measure is not a quiet disk: a failed read or
 // output it cannot parse raises diskmaint:<disk>:unreadable and refuses the
 // plan, rather than reading as an empty disk that keeps everything. The Mac and
 // Docker Desktop disks are the exception in container mode: they come from the
-// host agent's probe file, and a missing reading there omits them instead
-// (gt-gg9hv.24.4).
+// host agent's probe file, and a missing reading there omits them instead.
 //
 // The active alert keys live in memory, keyed by alert rather than rebuilt from
 // the escalation store at boot: a restart forgets them and re-raises an open
@@ -100,8 +98,8 @@ func (d *Daemon) diskMaintDisks(kubeconfig string) []diskMaintDisk {
 // In container mode the Mac and Docker Desktop readings come from the host
 // agent's probe file instead of df: df -P / inside the container names the
 // container's own root, and the runner container the patrol used to exec into
-// is gone (gt-gg9hv.24). The sandbox disk is read the same way in both modes,
-// through the town's kubeconfig (gt-gg9hv.24.3).
+// is gone. The sandbox disk is read the same way in both modes,
+// through the town's kubeconfig.
 func (d *Daemon) diskMaintTownDisks(kubeconfig string) []diskMaintDisk {
 	colima := diskMaintDisk{name: diskMaintDiskColima, df: d.diskMaintSandboxDisk(kubeconfig), parse: disks.ParseNodeStatsUsage}
 	if d.containerMode {
@@ -123,7 +121,7 @@ func (d *Daemon) diskMaintTownDisks(kubeconfig string) []diskMaintDisk {
 
 // diskMaintSandboxDisk reads the sandbox cluster's data disk from the kubelet
 // node stats, which works from inside the town's container: there is no colima
-// binary there, and every node reports its own root filesystem (gt-gg9hv.24.3).
+// binary there, and every node reports its own root filesystem.
 //
 // It returns the summary of the node with the highest used share, which the
 // disk's parser turns into the reading. A node the cluster lists whose summary
@@ -265,7 +263,7 @@ func (d *Daemon) diskMaintenanceReadings(ctx context.Context, now time.Time, inj
 	watched := d.diskMaintDisks(kubeconfig)
 	host, hostErr := d.diskMaintHostReadings(watched, injected, now)
 	if hostErr != nil {
-		// The town never depends on the host agent (gt-1pyid): the two readings
+		// The town never depends on the host agent: the two readings
 		// are omitted and the pass plans without them, rather than raising an
 		// unreadable alert for a disk the agent did not report.
 		d.logger.Printf("disk_maintenance: host disks unknown: %v", hostErr)
@@ -388,12 +386,12 @@ type diskMaintAlerts struct {
 	stillLogged map[string]time.Time
 	// appliedAt is when an application last read the disks and decided, by the
 	// pass clock. The busy tick's alert-only pass spaces its reads from it, so
-	// it never repeats a reading a trim or a full pass just took (gt-gg9hv.53).
+	// it never repeats a reading a trim or a full pass just took.
 	appliedAt time.Time
 	// alertOnlyReadAt is when the alert-only pass last read the disks, whether
 	// or not its turn came. A fallback read applies nothing but still spends
 	// the pass's spacing, so a turn a slow notifier holds cannot make the pass
-	// re-read the disks on every tick (gt-gg9hv.53).
+	// re-read the disks on every tick.
 	alertOnlyReadAt time.Time
 }
 
@@ -414,7 +412,7 @@ func spacedSince(at, now time.Time, every time.Duration) bool {
 // recordApplied keeps when an application last read the disks and applied the
 // alerts. Only readAndApplyDiskAlerts writes it, and only after it applied, so a
 // pass that never took its turn, or whose context ended first, restarts no
-// application spacing (gt-gg9hv.53).
+// application spacing.
 func (a *diskMaintAlerts) recordApplied(at time.Time) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -423,7 +421,7 @@ func (a *diskMaintAlerts) recordApplied(at time.Time) {
 
 // recordAlertOnlyRead keeps when the alert-only pass last read the disks,
 // applied or not. It spends only that pass's own spacing, never the
-// application spacing a trim or a full pass sets (gt-gg9hv.53).
+// application spacing a trim or a full pass sets.
 func (a *diskMaintAlerts) recordAlertOnlyRead(at time.Time) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -455,7 +453,7 @@ func (a *diskMaintAlerts) takeGate(ctx context.Context) (release func(), err err
 // waits for the earlier, then reads and decides from the state the earlier one
 // left, so a reading is never older than the state it is applied over and a
 // raise and a clear for one key reach the notifier in the order they were
-// decided (gt-gg9hv.48). The reading is returned for the combined pass's keep
+// decided. The reading is returned for the combined pass's keep
 // decision; false means the pass's context ended before its turn came and
 // nothing was read.
 func (d *Daemon) readAndApplyDiskAlerts(ctx context.Context, now time.Time) ([]disks.Reading, bool) {
@@ -464,8 +462,8 @@ func (d *Daemon) readAndApplyDiskAlerts(ctx context.Context, now time.Time) ([]d
 
 // readAndApplyDiskAlertsLogging is readAndApplyDiskAlerts with the line a pass
 // prints when another pass holds the turn routed through fallbackLog, which is
-// how the busy tick's alert-only pass holds that line to once an hour
-// (gt-gg9hv.53). fallbackLog is never nil.
+// how the busy tick's alert-only pass holds that line to once an hour.
+// fallbackLog is never nil.
 func (d *Daemon) readAndApplyDiskAlertsLogging(ctx context.Context, now time.Time, fallbackLog func(error)) ([]disks.Reading, bool) {
 	waitCtx, cancelWait := context.WithTimeout(ctx, diskMaintAlertTurnWait)
 	release, err := d.diskMaintAlerts.takeTurn(waitCtx)
@@ -544,8 +542,7 @@ func (a *diskMaintAlerts) stillUnreadableDue(key string, now time.Time) bool {
 
 // allowHourlyLog reports whether the patrol may print the line keyed key at
 // now, recording now when it may. It is the stillUnreadableDue rule for a line
-// that repeats a standing condition, such as the alert-only pass's fallback
-// (gt-gg9hv.53).
+// that repeats a standing condition, such as the alert-only pass's fallback.
 func (a *diskMaintAlerts) allowHourlyLog(key string, now time.Time) bool {
 	return a.stillUnreadableDue(key, now)
 }

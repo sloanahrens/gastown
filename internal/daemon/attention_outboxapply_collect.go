@@ -16,14 +16,14 @@ import (
 )
 
 // outboxApplyFailedFileName is the store's file under the town daemon dir, so a
-// recorded failure survives a daemon roll (gt-a6yrpt).
+// recorded failure survives a daemon roll.
 const outboxApplyFailedFileName = "outbox_apply_failed.json"
 
-// outboxApplyStoreSeat keys the store's own item; a snapshot consumer skips it (gt-mz2duj).
+// outboxApplyStoreSeat keys the store's own item; a snapshot consumer skips it.
 const outboxApplyStoreSeat = "outbox-apply-failed-store"
 
 // outboxApplyFails holds one entry per ended seat whose outbox apply failed; its
-// zero value is empty and reads the file on first use (gt-eduqxx, gt-a6yrpt).
+// zero value is empty and reads the file on first use.
 type outboxApplyFails struct {
 	mu         sync.Mutex
 	seats      map[string]attention.OutboxApplyFailed
@@ -34,7 +34,7 @@ type outboxApplyFails struct {
 }
 
 // noteOutboxApplyFailed counts one more failed pass for the seat, keeping the
-// newest cause (gt-eduqxx).
+// newest cause.
 func (d *Daemon) noteOutboxApplyFailed(rig, seat, bead, cause string) {
 	d.outboxApply.mu.Lock()
 	defer d.outboxApply.mu.Unlock()
@@ -47,9 +47,9 @@ func (d *Daemon) noteOutboxApplyFailed(rig, seat, bead, cause string) {
 	d.writeOutboxApplyFailedLocked()
 }
 
-// clearOutboxApplyFailed forgets the seat (gt-eduqxx). It writes only when the
+// clearOutboxApplyFailed forgets the seat. It writes only when the
 // seat was recorded. While the file cannot be read it remembers the clear for the
-// merge and writes nothing (gt-cqi7li).
+// merge and writes nothing.
 func (d *Daemon) clearOutboxApplyFailed(seat string) {
 	d.outboxApply.mu.Lock()
 	defer d.outboxApply.mu.Unlock()
@@ -70,7 +70,7 @@ func (d *Daemon) clearOutboxApplyFailed(seat string) {
 }
 
 // outboxApplyFailedPath is the store's file, or "" when the daemon has no town
-// root: the store then works in memory only (gt-a6yrpt).
+// root: the store then works in memory only.
 func (d *Daemon) outboxApplyFailedPath() string {
 	if d.config == nil || d.config.TownRoot == "" {
 		return ""
@@ -93,7 +93,7 @@ func (d *Daemon) loadOutboxApplyFailedLocked() {
 	}
 	data, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		// Logged on entry only; retries stay quiet until the file reads again (gt-cqi7li).
+		// Logged on entry only; retries stay quiet until the file reads again.
 		if !d.outboxApply.readFailed {
 			d.logger.Printf("outbox-apply-failed store: cannot read %s, holding writes: %v", outboxApplyFailedFileName, err)
 		}
@@ -122,7 +122,7 @@ func (d *Daemon) loadOutboxApplyFailedLocked() {
 	if seats == nil {
 		seats = map[string]attention.OutboxApplyFailed{}
 	}
-	// A clear made while the read failed drops the file's entry for the seat (gt-cqi7li).
+	// A clear made while the read failed drops the file's entry for the seat.
 	for seat := range cleared {
 		delete(seats, seat)
 	}
@@ -136,7 +136,7 @@ func (d *Daemon) loadOutboxApplyFailedLocked() {
 
 // writeOutboxApplyFailedLocked persists the store after a change. A failed write is
 // logged and memory stays authoritative, and a write that lands clears the corrupt-file
-// item (gt-c03uzu). A write is refused while the file cannot be read. The caller holds
+// item. A write is refused while the file cannot be read. The caller holds
 // the mutex.
 func (d *Daemon) writeOutboxApplyFailedLocked() {
 	path := d.outboxApplyFailedPath()
@@ -158,8 +158,8 @@ func (d *Daemon) writeOutboxApplyFailedLocked() {
 	}
 }
 
-// outboxApplyFailures is the snapshot the attention source reads, sorted by seat
-// (gt-eduqxx). While the store is unhealthy it adds one store item (gt-mz2duj).
+// outboxApplyFailures is the snapshot the attention source reads, sorted by seat.
+// While the store is unhealthy it adds one store item.
 func (d *Daemon) outboxApplyFailures() []attention.OutboxApplyFailed {
 	d.outboxApply.mu.Lock()
 	defer d.outboxApply.mu.Unlock()
@@ -176,7 +176,7 @@ func (d *Daemon) outboxApplyFailures() []attention.OutboxApplyFailed {
 }
 
 // collectOutboxApplyFailed raises the high items for the failed seats; a nil
-// source raises nothing (gt-eduqxx).
+// source raises nothing.
 func (s *attentionSources) collectOutboxApplyFailed(context.Context) ([]attention.Item, error) {
 	if s.outboxApplyFailed == nil {
 		return nil, nil
