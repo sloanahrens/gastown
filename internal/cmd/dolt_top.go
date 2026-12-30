@@ -51,7 +51,7 @@ type doltTopSample struct {
 	Statement string // the raw INFO column, empty for an idle connection
 	// Time is whole seconds, so a statement that runs in milliseconds reads 0
 	// however often it runs. It is carried for fidelity with the server's row
-	// and never ranked; aggregateSamples counts reads instead (gt-tesr3).
+	// and never ranked; aggregateSamples counts reads instead.
 	Time float64
 }
 
@@ -198,7 +198,7 @@ func isDoltTopHexRune(c rune) bool {
 // were running. Process-list TIME is whole seconds and restarts with each
 // statement, so a short statement that runs often reads as zero however much
 // server time it spends; the count of reads is what a caller's busy time looks
-// like from outside (gt-tesr3). A read counts once per shape, host and user
+// like from outside. A read counts once per shape, host and user
 // even when that host runs the shape on several connections, so a row's count
 // is out of the reads taken. Keyword case does not split a shape: "select 1"
 // and "SELECT 1" group together, and the row prints the spelling seen first.

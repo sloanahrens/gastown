@@ -12,7 +12,7 @@ import (
 	"github.com/steveyegge/gastown/internal/atomicfile"
 )
 
-// EventsWeight records the bytes of events rows each bead wrote per UTC hour in the last 24 hours (gt-35z9l8).
+// EventsWeight records the bytes of events rows each bead wrote per UTC hour in the last 24 hours.
 type EventsWeight struct {
 	TownRoot  string                         `json:"-"`
 	DB        string                         `json:"-"`

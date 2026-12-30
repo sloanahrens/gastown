@@ -15,7 +15,7 @@ import (
 	"github.com/steveyegge/gastown/internal/doltserver"
 )
 
-// scheduled_maintenance's nightly backup (gt-8z769.5): once a day, when the
+// scheduled_maintenance's nightly backup: once a day, when the
 // backup duty is due, in the maintenance cycle and before the gc, every
 // database is copied with
 // CALL dolt_backup('sync-url', 'file://...') into
@@ -70,7 +70,7 @@ func (d *Daemon) maintenanceBackup(databases []string) maintenanceGCResult {
 	// other Dolt tasks; the backup is the server's consistent snapshot, so that
 	// overlap cannot tear it (docs/design/dolt-storage.md, History Compaction
 	// Operations). Only a gc, which takes the write side, excludes it: the copy
-	// must not run beside a dolt_gc (gt-3b4iou).
+	// must not run beside a dolt_gc.
 	if !d.doltMaintMu.TryRLock() {
 		d.logger.Printf("scheduled_maintenance: backup deferred: a gc is in flight")
 		return maintenanceGCResult{outcome: gcOutcomeDeferred, reason: "backup: a gc is in flight"}

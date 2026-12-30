@@ -112,11 +112,11 @@ type maintenanceSeams struct {
 	// slotHolders lists the roles holding a container-gate slot.
 	slotHolders func(townRoot string) ([]string, error)
 	// workingPolecats lists polecats with a fresh "working" heartbeat. It
-	// feeds the gc's log line only; it gates nothing (gt-mdejo).
+	// feeds the gc's log line only; it gates nothing.
 	workingPolecats func(d *Daemon) ([]string, error)
 	// dispatch runs fn off the calling goroutine: a gc cycle, which can hold
 	// a --full gc for up to maintenanceGCTimeout per database and would freeze
-	// the heartbeat inline (gt-uvxy), and the overdue-gc escalation, which
+	// the heartbeat inline, and the overdue-gc escalation, which
 	// runs under the Dolt manager's lock and must not wait on gt escalate.
 	dispatch func(fn func())
 }

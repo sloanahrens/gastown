@@ -8,7 +8,7 @@ import (
 	"github.com/steveyegge/gastown/internal/events"
 )
 
-// The events_prune patrol bounds the town's raw event log (gt-ori5j). Its
+// The events_prune patrol bounds the town's raw event log. Its
 // reader (await-signal) wants new lines and at most minutes of
 // history; a week covers humans reading the file directly.
 const (
@@ -42,7 +42,7 @@ func eventsPruneSettings(config *DaemonPatrolConfig) (time.Duration, events.Prun
 // inline on the heartbeat: a prune that drops nothing reads only the head of
 // the file, and one that rewrites copies a few MB under the writers' lock.
 // Due-ness comes from the persisted last-run time, so the daemon's frequent
-// restarts do not postpone it (gt-ima2, gt-gxpwc).
+// restarts do not postpone it.
 func (d *Daemon) pruneEventsLog() {
 	if !d.isPatrolActive("events_prune") {
 		return
