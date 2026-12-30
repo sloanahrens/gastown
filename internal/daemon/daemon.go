@@ -3348,7 +3348,7 @@ var heartbeatSteps = []heartbeatStep{
 	// in the background, one at a time (attention_background.go, gt-zszj0).
 	{name: "attention", run: (*Daemon).startAttention},
 
-	// Text or email the owed red hold (gt-e678p8); non-lifecycle, so the E-stop does not hold it.
+	// Email the owed red hold (gt-e678p8); non-lifecycle, so the E-stop does not hold it.
 	{name: "red-hold-push", outside: true, run: (*Daemon).pushRedHold},
 }
 
