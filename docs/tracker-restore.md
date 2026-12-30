@@ -1,21 +1,8 @@
 # Restoring the tracker database from a nightly dump
 
-> Status: current
-
-`colima ssh --profile gt-control -- test -d "$HOME/gt-backups/tracker"` must
-exit 0: the control VM must see the directory, and the overseer runs this check
-before the apply. The profile name `gt-control` is read from the kube context
-`colima-gt-control`, not run by this page.
-
-Make the directory on the Mac with `mkdir -p "$HOME/gt-backups/tracker"`, check
-it with the line above, and pass the same string to the render as
-`--tracker-backup-host-path "$HOME/gt-backups/tracker"`. The three must be the
-same string: the dump pod mounts the directory the flag names, and the control
-VM sees it only at the path the check uses.
-
 The Mac job's dumps in `~/gt-backups/tracker` are the ones to restore from.
 The nightly `trackerbackup` run that writes one `pg_dump` of the tracker
-database into the `tracker-backup` claim in the control cluster (gt-p85pw.48)
+database into the `tracker-backup` claim in the control cluster
 is the second source.
 
 Before the night you need it, run step 2 once: a dump nobody has restored is a
@@ -38,6 +25,17 @@ mounts that host directory at `/backups` instead of the claim, so the dumps are
 written straight into that host directory and no reader Pod is needed; steps 1
 and 2 read them there. Without the flag, the copy-out below places a CronJob
 dump in `"$HOME/gt-backups/tracker"`; the Mac job writes its own there nightly.
+
+`colima ssh --profile gt-control -- test -d "$HOME/gt-backups/tracker"` must
+exit 0: the control VM must see the directory, and the overseer runs this check
+before the apply. The profile name `gt-control` is read from the kube context
+`colima-gt-control`, not run by this page.
+
+Make the directory on the Mac with `mkdir -p "$HOME/gt-backups/tracker"`, check
+it with the line above, and pass the same string to the render as
+`--tracker-backup-host-path "$HOME/gt-backups/tracker"`. The three must be the
+same string: the dump pod mounts the directory the flag names, and the control
+VM sees it only at the path the check uses.
 
 ```
 /backups/ (the tracker-backup claim)
@@ -116,14 +114,6 @@ database already present changes nothing.
 `--exit-on-error` stops at the first error, so a restore that would otherwise
 have ignored one fails here. `--no-owner` gives the restored objects to your
 role, which need not be the role the dump names as their owner.
-
-To run the package check's own tests, from the repository root:
-
-```bash
-cd tracker && go test -tags integration ./internal/restorecheck/
-```
-
-It builds its own cluster and dump and needs no town.
 
 ## 3. Replace the live database (operator only)
 
