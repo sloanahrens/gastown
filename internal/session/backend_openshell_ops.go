@@ -63,7 +63,7 @@ const sandboxPushTimeout = 2 * time.Minute
 // and its Forgejo credential helper live. A sandbox that is already gone returns
 // ErrNothingToPush. A record written before WorkDir and Branch were recorded
 // still locates its clone by the path a polecat worktree takes, and reads the
-// branch from that clone, so its sandbox can be stopped (gt-hwpfq).
+// branch from that clone, so its sandbox can be stopped.
 func (b *openshellBackend) pushWork(rec SandboxRecord) error {
 	dir, err := cloneDir(rec)
 	if err != nil {
@@ -92,7 +92,7 @@ func (b *openshellBackend) pushWork(rec SandboxRecord) error {
 }
 
 // pushEndedSeat pushes the clone branch of the ended sandbox holding the seat
-// name, from inside it, before Prepare's host push and replace (gt-sqpy5w). The
+// name, from inside it, before Prepare's host push and replace. The
 // replace deletes only a sandbox whose ended marker is present, so the push runs
 // exactly when that delete would follow. Another gateway or sandbox is left to
 // replaceEndedSeat's refusal.
@@ -128,8 +128,8 @@ func (b *openshellBackend) pushEndedSeat(name string) error {
 // already loses nothing, so the stop goes on. A clone head that is ahead means
 // the refusal is stale, so the plain push runs again. A diverged branch whose
 // own commits are all on origin under other shas loses nothing, so the stop
-// goes on too (gt-625g6c). Any other diverged branch keeps the sandbox, and its
-// error names the heads that differ. Nothing is forced (gt-0361s2).
+// goes on too. Any other diverged branch keeps the sandbox, and its
+// error names the heads that differ. Nothing is forced.
 func (b *openshellBackend) refusedPush(ctx context.Context, rec SandboxRecord, dir, branch string, pushErr error) error {
 	if _, err := b.cloneGit(ctx, rec, dir, "fetch", "origin", branch); err != nil {
 		return fmt.Errorf("pushing %s: %w; fetching origin's head to compare failed: %v", branch, pushErr, err)
@@ -254,7 +254,7 @@ func (b *openshellBackend) sandboxGitExec(rec SandboxRecord) func(dir string, ar
 // (sandboxGitGrepCount), admitted only when each path it names is relative and
 // holds no "..". A refusal names the sandbox and, when one is known, the git
 // verb and subcommand. SandboxGitRefusal reports the same rule to a caller that
-// must know which calls a sandbox seat's handle may issue (gt-fzuvn5).
+// must know which calls a sandbox seat's handle may issue.
 func sandboxGitRefusal(rec SandboxRecord, dir string, args []string) error {
 	if len(args) == 0 {
 		return fmt.Errorf("sandbox %s: refusing a git call with no verb", rec.Session)
@@ -338,7 +338,7 @@ func sandboxGitGrepCount(args []string) bool {
 // The guard runs through the same runner (its handle is built over it), so a
 // verb it issues that is missing here refuses every checkpoint of a sandbox
 // seat whose target resolves, and the seat's uncommitted work is lost when
-// the sandbox stops (gt-fzuvn5). internal/daemon's
+// the sandbox stops. internal/daemon's
 // TestCheckpointRevertGuardSandboxRunsOnlyAllowedVerbs records the verbs the
 // guard really issues and fails on one this map lacks.
 var sandboxGitVerbs = map[string]bool{
@@ -415,7 +415,7 @@ var cloneBranch = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/+-]*$`)
 // branch.
 //
 // It is exported because the overrun stop's save hands a branch to the same
-// in-sandbox runner, and the rule must not exist twice (gt-r1s10f).
+// in-sandbox runner, and the rule must not exist twice.
 func ValidCloneBranch(name string) bool {
 	return cloneBranch.MatchString(name) && !strings.Contains(name, "..")
 }
@@ -427,7 +427,7 @@ func ValidCloneBranch(name string) bool {
 // It is exported because the checkpoint revert guard runs its plumbing reads
 // through the same in-sandbox runner, and the rule must not exist twice: a
 // caller that must know which calls a sandbox seat's handle may issue asks
-// here instead of keeping a second copy of the allowlist (gt-fzuvn5).
+// here instead of keeping a second copy of the allowlist.
 func SandboxGitRefusal(rec SandboxRecord, dir string, args []string) error {
 	return sandboxGitRefusal(rec, dir, args)
 }
@@ -485,8 +485,7 @@ func (b *openshellBackend) SessionExists(session string) (bool, error) {
 // reads the transcript inside the sandbox unless the caller supplied one: the
 // host's .claude-town never sees it. noSessionButWriting runs before
 // phaseVerdict, so a no-session answer over a transcript written within
-// sandboxWritingWindow does not read dead on a missed tmux probe (gt-9rbwt1,
-// gt-ev1liq).
+// sandboxWritingWindow does not read dead on a missed tmux probe.
 func (b *openshellBackend) ProgressSample(session string, in liveness.Input) liveness.Result {
 	if in.Session == "" {
 		in.Session = session
@@ -514,13 +513,13 @@ func (b *openshellBackend) ProgressSample(session string, in liveness.Input) liv
 // phaseVerdict is the gateway's half of a sandbox seat's liveness answer: a
 // sandbox whose phase has been Error or Failed for SandboxDeadGrace is dead,
 // whatever its tmux said, which is what a sandbox whose supervisor died looks
-// like (gt-tj446). The grace runs from when the gateway says the sandbox
+// like. The grace runs from when the gateway says the sandbox
 // stopped being Ready, so a patrol that first looks minutes into the failure
-// does not add that lag to the seat's hold (gt-j18af). Any other phase, and a
+// does not add that lag to the seat's hold. Any other phase, and a
 // Ready one in particular, starts the clock over and leaves the tmux answer
 // standing; a Dead answer over such a phase names it in the reason, so a seat
 // whose sandbox the gateway still calls Ready is not mistaken for one whose
-// sandbox is gone (gt-1qx6lm). A gateway that cannot answer leaves the answer
+// sandbox is gone. A gateway that cannot answer leaves the answer
 // standing too: an outage is not a dead sandbox.
 //
 // The gateway is asked only when the tmux sample is not Alive. A tmux that
@@ -652,8 +651,8 @@ func (b *openshellBackend) StreamCutAt(session string) (bool, time.Time, error) 
 const endedMarkerScript = `if test -e "` + sandboxHome + `/` + sandboxEndedMarker + `"; then echo present; else echo absent; fi`
 
 // SandboxEndedMarkerPresent reports whether the sandbox called name on gateway
-// has the ended marker its main script writes once its agent's session has ended
-// (gt-yck7hz). It is one exec, bounded by sandboxPhaseTimeout. A failed exec, or
+// has the ended marker its main script writes once its agent's session has ended.
+// It is one exec, bounded by sandboxPhaseTimeout. A failed exec, or
 // an answer that is neither word, is an error and never "absent": a caller that
 // cannot tell keeps the sandbox.
 func SandboxEndedMarkerPresent(gateway, name string) (bool, error) {
@@ -683,7 +682,7 @@ const endedMarkerTextScript = `if test -e "` + sandboxHome + `/` + sandboxEndedM
 
 // SandboxEndedMarkerText returns what the ended marker of the sandbox called
 // name on gateway says: its text, "absent" when there is none, or "empty" when
-// it is empty; a failed exec is an error (gt-s76jzi).
+// it is empty; a failed exec is an error.
 func SandboxEndedMarkerText(gateway, name string) (string, error) {
 	return sandboxEndedMarkerTextWith(&sandbox.CLI{Gateway: gateway}, name)
 }
@@ -716,8 +715,7 @@ type seatSandboxDelete struct {
 	// transcript it could not recover. The patrol warns and deletes anyway.
 	stopOnCopyFailure bool
 	// revoke ends the tracker token of the seat the record names. A spawn over
-	// an ended seat keeps it for the sandbox it is about to create
-	// (gt-p85pw.84).
+	// an ended seat keeps it for the sandbox it is about to create.
 	revoke bool
 }
 
@@ -733,7 +731,7 @@ type seatSandboxDelete struct {
 func (b *openshellBackend) deleteSeatSandbox(rec SandboxRecord, d seatSandboxDelete) error {
 	// The marker holds the agent's last pane status and dies with its sandbox,
 	// so it is read and logged first; a gone sandbox has none, and any other
-	// read failure is named without stopping the delete (gt-s76jzi).
+	// read failure is named without stopping the delete.
 	if text, err := sandboxEndedMarkerTextWith(b.cli, rec.Session); err != nil {
 		if !isSandboxNotFound(err) {
 			b.warn("sandbox %s ended: marker unread: %v", rec.Session, err)
@@ -749,13 +747,13 @@ func (b *openshellBackend) deleteSeatSandbox(rec SandboxRecord, d seatSandboxDel
 		b.copySeatTranscripts(rec)
 	}
 	// The denial lines are saved before the sandbox goes: the log they are read
-	// from goes with it. A failure is only warned, never returned (gt-dsahzw).
+	// from goes with it. A failure is only warned, never returned.
 	if err := b.saveSeatDenials(rec); err != nil {
 		b.warn("%v", err)
 	}
 	// The peak row is read last, as close to the delete as the sequence allows:
 	// memory.peak is a high-water mark and cpu.stat a running total, so the
-	// later the read the more of the seat's life it covers (gt-wi50nw).
+	// later the read the more of the seat's life it covers.
 	lostPeak := b.recordSeatPeak(rec)
 	if err := b.deleteSandbox(rec.Session); err != nil {
 		return &sandboxDeleteFailed{err}
@@ -763,7 +761,7 @@ func (b *openshellBackend) deleteSeatSandbox(rec SandboxRecord, d seatSandboxDel
 	// A lost row is reported only by an end that completes: a failed delete
 	// keeps the record and its sandbox, so the next attempt reads the peak
 	// again, and warning here logged a peak warning on every seat delete whose
-	// gateway was not live (gt-b3yb24).
+	// gateway was not live.
 	if lostPeak != "" {
 		b.warn("sandbox %s: %s", rec.Session, lostPeak)
 	}
@@ -787,7 +785,7 @@ func (e *sandboxDeleteFailed) Unwrap() error { return e.err }
 // that is already gone counts as deleted and still ends the token; any other
 // failure keeps the record so the delete can be retried. A record that cannot
 // be read is a refusal, not a guess: the seat it names is unknown, so the
-// sandbox stays until the record reads (gt-p85pw.86). A sandbox with no record
+// sandbox stays until the record reads. A sandbox with no record
 // has no seat to name, so its token cannot be revoked here; that is warned,
 // never silent.
 func (b *openshellBackend) Delete(session string) error {
@@ -825,7 +823,7 @@ func (b *openshellBackend) deleteRecordedStoppingOnCopyFailure(rec SandboxRecord
 
 // revokeSeat ends the tracker token of the seat rec names. A failed revoke is a
 // warning naming the seat: the sandbox is gone, so the delete has happened
-// whether or not the tracker answered (gt-p85pw.86).
+// whether or not the tracker answered.
 func (b *openshellBackend) revokeSeat(rec SandboxRecord) {
 	if !plainPathName(rec.Rig) || !plainPathName(rec.Polecat) {
 		b.warn("sandbox %s: its record names no seat (rig %q, polecat %q), so no token is revoked", rec.Session, rec.Rig, rec.Polecat)
@@ -870,21 +868,20 @@ func isSandboxNotFound(err error) bool {
 
 // SandboxNotFound reports whether err is openshell's missing-sandbox failure,
 // for callers outside the package that must tell a gone sandbox from a gateway
-// that could not answer (gt-xo4p78).
+// that could not answer.
 func SandboxNotFound(err error) bool {
 	return isSandboxNotFound(err)
 }
 
-// A no-bead-access seat reports its work in an outbox instead of writing beads
-// (gt-1m0kb): result.json and notes.md, the two files internal/outbox decodes.
+// A no-bead-access seat reports its work in an outbox instead of writing beads:
+// result.json and notes.md, the two files internal/outbox decodes.
 // They live inside the seat's sandbox, so the host copies them out before the
-// sandbox is deleted, the same way the seat's transcripts are copied
-// (gt-c6tofd).
+// sandbox is deleted, the same way the seat's transcripts are copied.
 
 // sandboxOutboxDir is the outbox directory inside a sandbox: where a
-// no-bead-access seat writes result.json and notes.md when it ends (gt-1m0kb).
-// It sits under the sandbox's .gt directory, beside the task file's .gt/task
-// (gt-0ne2hw), and outside the seat's worktree, so the formula's `git add -A`
+// no-bead-access seat writes result.json and notes.md when it ends.
+// It sits under the sandbox's .gt directory, beside the task file's .gt/task,
+// and outside the seat's worktree, so the formula's `git add -A`
 // never sees it.
 const sandboxOutboxDir = sandboxHome + "/.gt/outbox"
 
@@ -925,7 +922,7 @@ func SandboxOutboxCopyDir(townRoot, rig, polecat string) string {
 }
 
 // CopySandboxSeatOutbox copies rec's seat's outbox files out of its sandbox to
-// the host, for the caller that is about to delete that sandbox (gt-c6tofd).
+// the host, for the caller that is about to delete that sandbox.
 // The copy is this seat's outbox or nothing: whatever a previous seat of the
 // same name left in the copy directory is cleared first, so a reader never
 // finds it as this seat's. A sandbox that is already gone has no outbox to

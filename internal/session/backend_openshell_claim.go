@@ -14,14 +14,13 @@ import (
 
 // sandboxClaimPath is the claim file of a sandbox being created: beside the
 // record with a suffix the record listing does not read, so a spawn killed
-// between creating its sandbox and writing the record leaves a file naming it
-// (gt-5dw70j).
+// between creating its sandbox and writing the record leaves a file naming it.
 func sandboxClaimPath(townRoot, session string) string {
 	return filepath.Join(SandboxRegistryDir(townRoot), session+".creating")
 }
 
 // sandboxClaimLockPath is the lock every writer of a session's claim takes. It
-// is never removed, so every holder locks the same inode (gt-5dw70j).
+// is never removed, so every holder locks the same inode.
 func sandboxClaimLockPath(townRoot, session string) string {
 	return filepath.Join(SandboxRegistryDir(townRoot), session+".creating.lock")
 }
@@ -83,14 +82,14 @@ func writeSandboxClaim(townRoot, session, gateway string) (*sandboxClaim, error)
 // or gateway report false with a nil error and nothing held. A bad name, a
 // claim that cannot be read or decoded, and a lock error are errors with
 // nothing held. The caller releases a taken claim with Unlock or Remove; this
-// never deletes a file (gt-cqa7p9).
+// never deletes a file.
 func takeDeadClaim(townRoot, session, gateway string) (*sandboxClaim, bool, error) {
 	if !validSessionName(session) {
 		return nil, false, fmt.Errorf("bad session name %q", session)
 	}
 	path := sandboxClaimPath(townRoot, session)
 	// A missing claim file is the answer "nothing to take"; any other stat
-	// failure is returned (gt-cqa7p9).
+	// failure is returned.
 	_, statErr := os.Stat(path)
 	if errors.Is(statErr, os.ErrNotExist) {
 		return nil, false, nil
