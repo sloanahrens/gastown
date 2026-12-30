@@ -225,26 +225,3 @@ fi
 dropdb --maintenance-db "postgres://tracker@127.0.0.1:5432/postgres?sslmode=disable" --force "$ASIDE"
 ```
 
-## Rehearsal
-
-Rehearsed on 2026-10-29 (PostgreSQL 17.11, `/usr/lib/postgresql/17/bin`),
-recorded on bead gt-p85pw.72. The temporary cluster was created for the run
-with `initdb`, the tracker schema applied with `trackerd -migrate`, and three
-issues seeded: an open task and an open bug, plus a closed agent bead so the
-default list filter had something to leave out. The dump was taken with
-`pg_dump -Fc`.
-
-- Step 2: the block ran as written, DSNs pointing at the temporary cluster
-  (its role was `postgres@`, so they carried no user). `--exit-on-error
-  --no-owner` restored, the count printed `3`, the list printed `gt-def` then
-  `gt-abc`, and the by-id read of `gt-def` printed `another one | open`, the
-  title and status the list showed. The trap dropped the scratch database:
-  `pg_database` held only `postgres` and `tracker` afterwards.
-- Step 3, the database half: `pg_restore -l` exited 0, the rename to
-  `tracker_damaged_...` succeeded, the fresh `tracker` restored and the count
-  read `3` back. The two service lines (2 and 6) did not run: the rehearsal had
-  no tracker service to stop or start.
-- The package check: `go test ./internal/restorecheck/` (unit, the order and
-  every refusal) and `go test -tags integration ./internal/restorecheck/`
-  (a real `pg_dump` restored into a scratch database, the subset passing, and
-  an empty dump refused with its copy dropped) both pass.

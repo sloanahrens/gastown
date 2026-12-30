@@ -99,26 +99,3 @@ A slow cycle leaves four readings, in this order:
 4. `gt dolt latency`, which measures bd-style round trips against the server
    without waiting for a daemon pass.
 
-### The 2026-11-21 Incident
-
-These figures were measured on the host on 2026-11-21, during the backup cycle
-that began at 01:12 (gt-pqzy9k). The backup's `gt` issues export was killed at
-its 60 s bound, and every query in the cycle ran 90 to 140 times slower than
-usual. The host's load average was 30 to 45. Two crew jobs were running a 14 GB
-`.git` copy under `nice` and git gc trials. The Mac's swap held 8.5 GB of 10 GB,
-with the three VMs at 82 GB resident of 128. Dolt's data directory was a bind
-mount from the Mac's disk through the Docker Desktop VM, which had 4 vCPUs, with
-`data_dir` set to `/Users/sloan/gt/.dolt-data` in the container's config. The
-copy was niced but not under `taskpolicy -b`, so it kept its share of disk IO
-while Dolt waited.
-
-## Simulated Incident Smoke Check
-
-For documentation-only RCA work, use this smoke check to verify the checklist is
-available and wired into the escalation path:
-
-```bash
-test -f docs/dolt-health-guide.md
-grep -n "Trigger command" docs/dolt-health-guide.md
-grep -n "RCA capture checklist" internal/templates/townroot/claude.md docs/design/escalation.md
-```
