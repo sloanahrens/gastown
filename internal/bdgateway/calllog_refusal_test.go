@@ -58,3 +58,33 @@ func TestCallRefusalStatsCap(t *testing.T) {
 		t.Errorf("reason%02d kept its own key past the cap", maxRefusalKeys)
 	}
 }
+
+// TestCallRefusalRecent: Stats returns the newest 128 refused calls with time,
+// actor and verb, oldest first; a successful call adds none, the 129th drops the
+// oldest, and a changed snapshot leaves Stats.
+func TestCallRefusalRecent(t *testing.T) {
+	t.Parallel()
+	l, err := NewCallLog(testOptions(t))
+	if err != nil {
+		t.Fatalf("NewCallLog: %v", err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	for i := range maxRecentRefusals + 1 {
+		l.Log(CallRecord{Argv: []string{"show", "gt-abc"}, ExitCode: ExitRefused, Refusal: "forbidden", Actor: fmt.Sprintf("actor-%03d", i)})
+	}
+	l.Log(CallRecord{Argv: []string{"list"}, Actor: "town/crew/y"})
+	got := l.Stats().RecentRefusals
+	if len(got) != maxRecentRefusals {
+		t.Fatalf("RecentRefusals has %d entries, want %d", len(got), maxRecentRefusals)
+	}
+	if got[0].Actor != "actor-001" || got[len(got)-1].Actor != "actor-128" {
+		t.Errorf("RecentRefusals spans %q..%q, want actor-001..actor-128", got[0].Actor, got[len(got)-1].Actor)
+	}
+	if want := (RecentRefusal{At: fixedNow(), Actor: "actor-001", Verb: "show"}); !reflect.DeepEqual(got[0], want) {
+		t.Errorf("RecentRefusals[0] = %+v, want %+v", got[0], want)
+	}
+	got[0].Actor = "changed"
+	if next := l.Stats().RecentRefusals; next[0].Actor != "actor-001" {
+		t.Errorf("Stats slice changed: first actor = %q, want actor-001", next[0].Actor)
+	}
+}
