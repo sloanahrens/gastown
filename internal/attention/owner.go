@@ -115,7 +115,6 @@ var ruleOwners = map[string]Owner{
 	RuleRevertRefused:            OwnerOverseer,
 	RuleBlockedMail:              OwnerOverseer,
 	RuleOverrunStopped:           OwnerOverseer,
-	RuleScheduledGate:            OwnerOverseer,
 	RuleDispatchIdle:             OwnerOverseer,
 	// An empty queue is the overseer's to find work for (gt-0a2nq3).
 	RuleDispatchEmpty: OwnerOverseer,

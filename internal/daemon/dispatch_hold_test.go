@@ -9,53 +9,20 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/steveyegge/gastown/internal/scheduler/capacity"
 	"github.com/steveyegge/gastown/internal/schedulerrun"
 )
 
-// The daemon's automatic dispatch — the spec dispatcher and the
-// scheduled_slings patrol — stands down while the operator's town-wide hold
-// file exists (gt-ifijm). Each test uses a temp town root; the real
-// ~/gt/seat-refill.hold is never read.
+// The daemon's automatic dispatch — the spec dispatcher and the queued-work
+// dispatch — stands down while the operator's town-wide hold file exists
+// (gt-ifijm). Each test uses a temp town root; the real ~/gt/seat-refill.hold
+// is never read.
 
 func writeOperatorHold(t *testing.T, townRoot string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(townRoot, "seat-refill.hold"), nil, 0644); err != nil {
 		t.Fatalf("write hold: %v", err)
-	}
-}
-
-func TestRunScheduledSlings_OperatorHold_DispatchesNothingAndCountsNoFailure(t *testing.T) {
-	t.Parallel()
-	f := &fakeScheduledRunner{createID: "gt-run1", now: time.Now()}
-	d, esc := newScheduledTestDaemon(t, []ScheduledSlingEntry{docAuditEntry}, f)
-	writeOperatorHold(t, d.config.TownRoot)
-
-	for i := 0; i < 3; i++ {
-		d.runScheduledSlings()
-	}
-
-	if len(f.created) != 0 || len(f.slungIDs) != 0 {
-		t.Errorf("scheduled sling ran during an operator hold: create=%v sling=%v", f.created, f.slungIDs)
-	}
-	if n := d.scheduledSlingFailures["doc-audit"]; n != 0 {
-		t.Errorf("a hold counted as %d failure(s); it is not a failure", n)
-	}
-	if len(*esc) != 0 {
-		t.Errorf("a hold escalated: %v", *esc)
-	}
-
-	// Lifting the hold resumes dispatch on the next tick.
-	if err := os.Remove(filepath.Join(d.config.TownRoot, "seat-refill.hold")); err != nil {
-		t.Fatal(err)
-	}
-	if err := d.runScheduledSlingEntry(context.Background(), docAuditEntry, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	if len(f.slungIDs) != 1 {
-		t.Errorf("after the hold lifted: sling calls = %v, want one", f.slungIDs)
 	}
 }
 
@@ -207,41 +174,5 @@ func schedulerDepsForTest() schedulerrun.Deps {
 			return schedulerrun.SlingOutcome{}, nil
 		},
 		Seats: func(string, bool) (schedulerrun.Seats, error) { return schedulerrun.Seats{}, nil },
-	}
-}
-
-func TestRunScheduledSlings_OperatorHold_LogsOncePerStateChange(t *testing.T) {
-	t.Parallel()
-	f := &fakeScheduledRunner{createID: "gt-run1", now: time.Now()}
-	d, _ := newScheduledTestDaemon(t, []ScheduledSlingEntry{docAuditEntry}, f)
-	logger, lines := lineLogger()
-	d.logger = logger
-	writeOperatorHold(t, d.config.TownRoot)
-
-	for i := 0; i < 4; i++ {
-		d.runScheduledSlings()
-	}
-	if n := countContaining(lines(), "scheduled_slings", "seat-refill.hold"); n != 1 {
-		t.Errorf("hold logged %d times over 4 ticks, want once; log: %v", n, lines())
-	}
-}
-
-// A rig ESTOP holds that rig's scheduled entries and nothing else.
-func TestRunScheduledSlings_RigEstop_SkipsOnlyThatRig(t *testing.T) {
-	t.Parallel()
-	f := &fakeScheduledRunner{createID: "gt-run1", now: time.Now()}
-	omEntry := ScheduledSlingEntry{Name: "om-audit", Rig: "om", Formula: "mol-doc-audit", IntervalStr: "168h"}
-	d, esc := newScheduledTestDaemon(t, []ScheduledSlingEntry{docAuditEntry, omEntry}, f)
-	if err := os.WriteFile(filepath.Join(d.config.TownRoot, "ESTOP.gastown"), []byte("manual\t2026-09-24T00:00:00Z\tt\n"), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	d.runScheduledSlings()
-
-	if len(f.slung) != 1 || f.slung[0].Rig != "om" {
-		t.Errorf("slung %v, want only the om entry", f.slung)
-	}
-	if n := d.scheduledSlingFailures["doc-audit"]; n != 0 || len(*esc) != 0 {
-		t.Errorf("a rig ESTOP counted as a failure (%d) or escalated (%v)", n, *esc)
 	}
 }

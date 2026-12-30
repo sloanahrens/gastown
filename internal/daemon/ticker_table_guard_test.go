@@ -58,7 +58,6 @@ var tickerGuardExempt = map[string]string{
 	"spec_dispatch":         "its own 10 minute start grace, jobOverdueSpecDispatchAfterStart",
 	"bird_reports":          "runs once when its ticker starts and records no run",
 	"resource_sampler":      "records no run under its name, so its reading is never_run and raises nothing",
-	"scheduled_slings":      "records no run under its name, so its reading is never_run and it catches up from bead history at start",
 	"overseer_report":       "runs once at start",
 	"reconciler":            "runs once at start",
 	"image_pin_layers":      "decides each tick from a day record and runs on the first tick when none is recorded",

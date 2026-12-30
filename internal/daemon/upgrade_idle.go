@@ -138,18 +138,11 @@ func (d *Daemon) daemonWorkHolds() []*daemonWork {
 	} else if d.landingPasses.Load() > 0 {
 		holds = append(holds, &daemonWork{name: landingHoldName(""), hard: true})
 	}
-	if d.scheduledSlingsRunning.Load() {
-		// A cycle is a dispatcher: a cut mid-entry can leave a run bead created
-		// and unslung, which is not a rerun of the same work. It holds as it
-		// always has, with the 30m escalation as its only bound.
-		holds = append(holds, &daemonWork{name: "a scheduled slings cycle", hard: true})
-	}
 	if d.specSplitRunning.Load() {
 		// A split apply creates its two pieces before it closes the original,
 		// and its undo runs on a returned error, not on a killed process: a
 		// cut leaves them behind with nothing to redo it, so the tick holds a
-		// restart the way a scheduled slings cycle does (spec_split_step.go,
-		// gt-tal4li).
+		// restart (spec_split_step.go, gt-tal4li).
 		holds = append(holds, &daemonWork{name: "a spec split tick", hard: true})
 	}
 	if d.specDispatchRunning.Load() {
