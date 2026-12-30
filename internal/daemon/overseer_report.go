@@ -20,14 +20,14 @@ import (
 	"github.com/steveyegge/gastown/internal/townhealth"
 )
 
-// The overseer_report patrol (gt-a6fg7): every interval the daemon writes the
+// The overseer_report patrol: every interval the daemon writes the
 // status the overseer used to write by hand — done, in progress, left, open
 // questions and the health line, plus gt report --hour's sections on the
 // hour — to <town>/.runtime/overseer/reports/, where the dashboard's Report
 // pane reads the newest timestamp-named file. The text is the digest of
 // internal/report; this file is the cadence, the slot rule and the sources.
 // Each run also writes daily.json and daily.html there, the sidecar and page
-// the dashboard's Reports panel reads (gt-ag7u0c). Off unless
+// the dashboard's Reports panel reads. Off unless
 // patrols.overseer_report.enabled is true. It reads and writes that one
 // directory and restarts or kills nothing.
 
@@ -51,14 +51,14 @@ const (
 	overseerReportExt    = ".md"
 
 	// overseerLatestName is the fixed name of the copy of the newest report, so
-	// a reader can take the newest one without sorting the directory by time
-	// (gt-y0xcl). It is not a report of its own: overseerReportNameRe rejects
+	// a reader can take the newest one without sorting the directory by time.
+	// It is not a report of its own: overseerReportNameRe rejects
 	// it, so the lister and the previous-report lookup never read it as a
 	// digest.
 	overseerLatestName = "latest.md"
 
 	// overseerSidecarName and overseerPageName are the two files the dashboard's
-	// Reports panel reads beside the reports (gt-ag7u0c), which look for one fixed
+	// Reports panel reads beside the reports, which look for one fixed
 	// name each rather than the newest timestamp-named digest.
 	overseerSidecarName = "daily.json"
 	overseerPageName    = "daily.html"
@@ -79,7 +79,7 @@ const (
 	overseerSidecarSummaryRunes  = 1200
 
 	// overseerStaleCrewAge is how long a crew clone may go unfetched before the
-	// stale crew section lists it. It matches gt crew stale's day (gt-f1qng).
+	// stale crew section lists it. It matches gt crew stale's day.
 	overseerStaleCrewAge = 24 * time.Hour
 
 	// overseerStaleCrewRows caps the stale crew section's rows, with the count
@@ -125,7 +125,7 @@ type overseerReportSeams struct {
 	// leave it nil, and the report then drops the message.
 	logf func(format string, args ...any)
 	// staleCrewOn adds the stale crew clones section; off unless the patrol
-	// config says stale_crew (gt-t3mky).
+	// config says stale_crew.
 	staleCrewOn bool
 	// staleCrew lists the crew clones the section judges. It only reads.
 	staleCrew func() ([]crewfresh.Clone, error)
@@ -160,7 +160,7 @@ func (d *Daemon) runOverseerReport() {
 		return
 	}
 	// A tick that runs is a run whether it wrote a report or failed to, so gt
-	// jobs reads overseer_report's last run instead of never_run (gt-x5dwpe).
+	// jobs reads overseer_report's last run instead of never_run.
 	// The record sits below the guard: a disabled patrol makes no run.
 	defer func() {
 		d.recordPatrolRun(&d.overseerReportRun, "overseer_report", d.clk().Now())
@@ -798,7 +798,7 @@ func (d *Daemon) overseerReportSeats() ([]townreport.SeatWork, error) {
 // clock (events.DispatchStart, else the seat's agent bead): the earliest sling
 // of the bead this run, not the sling that reached this seat, so a row whose
 // bead changed hands reads the time the work has been in progress. It is the
-// same clock the overrun guard judges, submission end included (gt-chd44).
+// same clock the overrun guard judges, submission end included.
 func overseerSeatWork(seats []overrunSeat, slungAt func(seat overrunSeat) (time.Time, bool)) []townreport.SeatWork {
 	out := make([]townreport.SeatWork, 0, len(seats))
 	for _, s := range seats {
@@ -814,7 +814,7 @@ func overseerSeatWork(seats []overrunSeat, slungAt func(seat overrunSeat) (time.
 // overseerReportLeft asks the spec dispatcher what it would do now, without
 // slinging, labeling or commenting. It runs the dry run with the flags the
 // next real tick runs with, so a bead with a sling in flight is neither next in
-// the queue nor counted as a free seat (gt-nosod).
+// the queue nor counted as a free seat.
 func (d *Daemon) overseerReportLeft() (townreport.DispatchLeft, error) {
 	args, err := d.specTickArgs()
 	if err != nil {
@@ -899,7 +899,7 @@ func (d *Daemon) overseerReportHealth() (string, error) {
 // overseerStaleCrewSection is the stale crew clones section: the clones not
 // fetched within overseerStaleCrewAge before now, oldest fetch first, or the
 // reason the list could not be read. A failed list is one line, not an empty
-// section, since an empty section reads as every clone being fresh (gt-t3mky).
+// section, since an empty section reads as every clone being fresh.
 func overseerStaleCrewSection(list func() ([]crewfresh.Clone, error), now time.Time) string {
 	var b strings.Builder
 	b.WriteString("\nSTALE CREW CLONES\n")
