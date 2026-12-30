@@ -830,6 +830,9 @@ func outboxUpdateRefusal(beadID string, opts beads.UpdateOptions) error {
 	if len(opts.RemoveLabels) > 0 {
 		refused = append(refused, "--remove-label")
 	}
+	if opts.Notes != nil {
+		refused = append(refused, "--notes")
+	}
 	if len(opts.SetMetadata) > 0 {
 		refused = append(refused, "--set-metadata")
 	}

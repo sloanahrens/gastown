@@ -145,6 +145,38 @@ func TestUpdateSendsSetAndUnsetMetadataAndTheGuard(t *testing.T) {
 	}
 }
 
+// TestUpdateSendsNotesReplacement: Notes crosses the wire as the patch's notes,
+// a pointer to "" included, so the tracker replaces or clears the notes.
+func TestUpdateSendsNotesReplacement(t *testing.T) {
+	t.Parallel()
+	note, empty := "new notes", ""
+	for _, tc := range []struct {
+		name  string
+		notes *string
+		want  string
+	}{
+		{"replaces", &note, "new notes"},
+		{"clears", &empty, ""},
+	} {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var got api.UpdateRequest
+			c := patchServer(t, func(w http.ResponseWriter, r *http.Request) {
+				b, _ := io.ReadAll(r.Body)
+				_ = json.Unmarshal(b, &got)
+				w.WriteHeader(204)
+			})
+			if err := c.Update("gt-n", beads.UpdateOptions{Notes: tc.notes}); err != nil {
+				t.Fatal(err)
+			}
+			if got.Patch.Notes == nil || *got.Patch.Notes != tc.want {
+				t.Errorf("notes = %v, want a pointer to %q", got.Patch.Notes, tc.want)
+			}
+		})
+	}
+}
+
 func TestUpdateAStaleIfAcceptanceIsErrGuardNotHeld(t *testing.T) {
 	t.Parallel()
 	c := patchServer(t, func(w http.ResponseWriter, r *http.Request) {
