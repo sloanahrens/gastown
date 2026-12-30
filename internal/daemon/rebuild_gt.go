@@ -27,11 +27,11 @@ import (
 // The daemon's own upgrade path does not cover this: checkUpgradeRestart only
 // restarts the daemon onto a binary something else already installed, so
 // without this job a merged commit stays inert until an operator runs `make
-// install` (gt-oqbw). This job decides; the Go installer (cmd/gt-installer)
+// install`. This job decides; the Go installer (cmd/gt-installer)
 // installs.
 //
 // Three things the plugin carried are not here. Its gt plugin record-run
-// receipts: a daemon job records a dog_cycle line instead (gt-4k3fj.8.1). Its
+// receipts: a daemon job records a dog_cycle line instead. Its
 // exit-code contract with the plugin dispatcher: a cycle that accomplished
 // nothing returns false and the next heartbeat retries, one that reached a
 // verdict holds the interval. Its daemon-not-in-force backstop:
@@ -42,13 +42,13 @@ const (
 	// defaultRebuildGTInterval is how long a cycle that reached a verdict
 	// holds this job off. A cycle that accomplished nothing retries on the
 	// next heartbeat: an hourly-only tick kept landing inside busy windows and
-	// starved the install (gt-kox0).
+	// starved the install.
 	defaultRebuildGTInterval = time.Hour
 
 	// defaultRebuildGTMinInterval is the least time between two installs a
 	// landing's plain request may force, measured from the last accomplished
 	// cycle: more than one build-and-restart per 30 minutes cut dispatch ticks
-	// mid-sling (gt-aiby1).
+	// mid-sling.
 	defaultRebuildGTMinInterval = 30 * time.Minute
 
 	// rebuildGTInstallThreshold is how many commits behind the binary must be
@@ -102,7 +102,7 @@ const (
 
 // Alert keys this job owns. Each is the stable identity of one condition, so
 // a condition that persists leaves one open escalation rather than one per
-// cycle (gt-vwry).
+// cycle.
 const (
 	alertKeyRebuildGTDrift        = "rebuild-gt:drift"
 	alertKeyRebuildGTDriftUnknown = "rebuild-gt:drift-unknown"
@@ -127,7 +127,7 @@ const rebuildGTSource = "rebuild-gt"
 // built and swapped a binary, which is what the install window is measured
 // from. The patrol's own last-run record is written on every settled verdict,
 // so a cycle that found nothing due, was refused, failed, or installed a noop
-// anchored a window over a build that never happened (gt-t135z).
+// anchored a window over a build that never happened.
 const rebuildGTInstallRecord = "rebuild_gt_install"
 
 // rebuildGTBlock is the job's one piece of memory: when the current "due and
@@ -163,7 +163,7 @@ func (b *rebuildGTBlock) clear() {
 // alertOnce reports whether this episode's escalation has not been raised
 // yet, and marks it raised. One firing per episode: the escalation is what
 // makes the block visible, and a firing per heartbeat would be Dolt commits
-// that buy nothing (gt-kox0, gt-vwry).
+// that buy nothing.
 func (b *rebuildGTBlock) alertOnce() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -203,10 +203,10 @@ func rebuildGTMinInterval(config *DaemonPatrolConfig) time.Duration {
 // rebuildGTRecordInstall records an install that built and swapped a binary, in
 // the same last-run file and under the same lock as the patrol's own record.
 // It is the only writer of the install window's anchor: a refusal, a failure, a
-// noop and a deferral all leave it where it was (gt-t135z).
+// noop and a deferral all leave it where it was.
 // A write that fails leaves the window unanchored, so every later request
 // builds and swaps the binary again; that reaches an operator rather than a log
-// line alone (gt-2bk8s).
+// line alone.
 func (d *Daemon) rebuildGTRecordInstall(at time.Time) {
 	if err := savePatrolLastRun(d.config.TownRoot, rebuildGTInstallRecord, at); err != nil {
 		d.logger.Printf("rebuild_gt: WARNING: cannot persist the install time (%v)", err)
@@ -220,7 +220,7 @@ func (d *Daemon) rebuildGTRecordInstall(at time.Time) {
 // rebuildGTInstallAge returns how long ago the last accomplished install was,
 // and false when none was recorded or the record cannot be read. Nothing holds
 // a request back on state it could not read: the request exists to get a binary
-// installed (gt-t135z).
+// installed.
 func (d *Daemon) rebuildGTInstallAge(now time.Time) (time.Duration, bool) {
 	at, found, err := loadPatrolLastRun(d.config.TownRoot, rebuildGTInstallRecord)
 	if err != nil || !found {
@@ -261,19 +261,19 @@ func (d *Daemon) triggerRebuildGT() {
 	dec := patrolDueFromLastRun(lastRun, found, loadErr, "", now, rebuildGTInterval(pc))
 	// A request armed by a landing pass makes the job due on its own: an
 	// install is the point of the drain signal, and the interval it would
-	// otherwise wait out is what leaves the merge inert (gt-3qmv4.1).
+	// otherwise wait out is what leaves the merge inert.
 	if !dec.due && !armed {
 		return
 	}
 	// A plain request waits out the install window: landings drain in bursts,
-	// and one build per burst is the point (gt-aiby1). A gt:install-now
+	// and one build per burst is the point. A gt:install-now
 	// landing bypasses it, and the interval-due path is unchanged.
 	//
 	// The window runs from the last install that built and swapped a binary
 	// (rebuildGTInstallAge), not from the patrol's last settled verdict: that
 	// record is written for a cycle that found nothing due, was refused,
 	// failed, or installed a noop, so it anchored the window over a build that
-	// never happened (gt-t135z). An absent or unreadable install record holds
+	// never happened. An absent or unreadable install record holds
 	// nothing back, the safe direction for a request whose purpose is to get a
 	// binary installed. A request held inside the window stays armed and logs
 	// once per wait.
@@ -295,22 +295,21 @@ func (d *Daemon) triggerRebuildGT() {
 	d.rebuildGTWindowLogged.Store(false)
 	go func() {
 		// Registered first so it runs last, after the guard clears: a test
-		// woken by it reads the cycle's own end, not an earlier cycle's
-		// (gt-v0t6k).
+		// woken by it reads the cycle's own end, not an earlier cycle's.
 		defer d.noteRebuildGTCycleDone()
 		defer d.rebuildGTRunning.Store(false)
 		// Registered after both, so it runs before both: a panic is recorded
-		// before the flag clears or a waiter wakes (gt-5s29no).
+		// before the flag clears or a waiter wakes.
 		defer d.recoverPatrolPanic("rebuild_gt")
 		// The cycle consumes the request as it starts, so one armed while it
 		// runs sets the flag for the next heartbeat; clearing at the end
-		// would erase that request too (gt-j1mm4).
+		// would erase that request too.
 		consumed, consumedInstallNow := d.takeRebuildGTRequest()
 		accomplished := false
 		// Put back the request this cycle consumed unless it accomplished its
 		// work, so a deferral, a panic or a Goexit does not lose it. Registered
 		// after the guard clears, so it runs before the guard does: the next
-		// heartbeat sees the request (gt-tgs81).
+		// heartbeat sees the request.
 		defer func() {
 			if consumed && !accomplished {
 				d.putBackRebuildGTRequest(consumedInstallNow)
@@ -330,7 +329,7 @@ func (d *Daemon) triggerRebuildGT() {
 
 // noteRebuildGTCycleDone tells a test its wait for a cycle is over (see
 // rebuildGTCycleDoneFn). It runs on the cycle's goroutine, so the hook must not
-// block: a test that stopped waiting cannot stall the cycle (gt-v0t6k).
+// block: a test that stopped waiting cannot stall the cycle.
 func (d *Daemon) noteRebuildGTCycleDone() {
 	if d.rebuildGTCycleDoneFn != nil {
 		d.rebuildGTCycleDoneFn()
@@ -343,7 +342,7 @@ func (d *Daemon) noteRebuildGTCycleDone() {
 // so a deferral or an exit keeps the install pending and a request made
 // mid-cycle survives it; arming an
 // already-armed request is a no-op, which is what keeps the log one line per
-// drain rather than one per landing pass (gt-3qmv4.1).
+// drain rather than one per landing pass.
 func (d *Daemon) requestRebuildGTInstall() {
 	if d.armRebuildGTRequest(false) {
 		d.logger.Printf("rebuild_gt: install requested: queue drained after landing")
@@ -352,8 +351,8 @@ func (d *Daemon) requestRebuildGTInstall() {
 
 // requestRebuildGTInstallNow arms the same request for a bead the operator
 // labeled gt:install-now: its landing asks for the install at once, so the
-// request is not held back for the queue to drain (gt-3qmv4.2), nor for the
-// minimum install interval a plain landing request waits out (gt-aiby1).
+// request is not held back for the queue to drain, nor for the
+// minimum install interval a plain landing request waits out.
 func (d *Daemon) requestRebuildGTInstallNow() {
 	if d.armRebuildGTRequest(true) {
 		d.logger.Printf("rebuild_gt: install requested: a %s bead landed", landworker.LabelInstallNow)
@@ -446,8 +445,7 @@ func (d *Daemon) runRebuildGT() bool {
 	if settled {
 		// A verdict leaves no install in flight: the marker is spent whether
 		// the cycle installed, refused or found nothing due, and a deferral is
-		// the only outcome that keeps it standing for the next heartbeat
-		// (gt-vc34c).
+		// the only outcome that keeps it standing for the next heartbeat.
 		d.rebuildGTClearPending()
 	}
 	return settled
@@ -458,7 +456,7 @@ func (d *Daemon) rebuildGTCycle(ctx context.Context, cycle *dogCycle, repoRoot s
 	// The stagnation check runs before any bail, and reads git history only:
 	// every skip below leaves a due binary out of force, and keying the alarm
 	// to that outcome rather than to an enumeration of skip reasons is what
-	// catches a bail path nobody has written yet (gt-bce, gt-kox0).
+	// catches a bail path nobody has written yet.
 	before, ok := d.rebuildGTStale(repoRoot)
 	if !ok {
 		// An unreadable staleness check accomplished nothing, and it has shown
@@ -474,15 +472,14 @@ func (d *Daemon) rebuildGTCycle(ctx context.Context, cycle *dogCycle, repoRoot s
 	// A not-due reading closes the starvation clock, and only that clock: it
 	// compares the binary against the checkout's own main ref, which may
 	// itself be behind origin, so a "fresh" verdict here is not yet evidence
-	// about the binary. The sync below is what makes the second read decisive
-	// (gt-h8s8, gt-kox0).
+	// about the binary. The sync below is what makes the second read decisive.
 	if !due {
 		d.rebuildGTNotDue(cycle, "the binary is fresh against the local main ref")
 	}
 
 	// Pre-flight: only tracked changes outside .beads/ can change what
 	// `make build` produces, and a checkout on another branch is not main's
-	// to build (gt-50k).
+	// to build.
 	if dirty, err := d.rebuildGTGit(repoRoot, "status", "--porcelain", "--untracked-files=no", "--", ".", ":(exclude).beads"); err != nil {
 		cycle.skipStep("preflight", "git status failed: "+err.Error())
 		d.logger.Printf("rebuild_gt: git status failed (%v); deferring", err)
@@ -516,7 +513,7 @@ func (d *Daemon) rebuildGTCycle(ctx context.Context, cycle *dogCycle, repoRoot s
 	}
 	// Read staleness again, after the sync: it compares the binary against the
 	// checkout's own main ref, so checking first would let a stale checkout
-	// with a binary built from that same stale tip read as fresh (gt-h8s8).
+	// with a binary built from that same stale tip read as fresh.
 	after, ok := d.rebuildGTStale(repoRoot)
 	if !ok {
 		cycle.skipStep("stale", "staleness could not be read after the sync")
@@ -540,7 +537,7 @@ func (d *Daemon) rebuildGTCycle(ctx context.Context, cycle *dogCycle, repoRoot s
 	// binary already produces everything that change can. This runs after the
 	// staleness and safety checks and before the quiet gate, so a docs- or
 	// test-only landing costs neither a container-gate slot nor the daemon
-	// restart an install ends in (gt-3qmv4.3). A reading this cannot take is
+	// restart an install ends in. A reading this cannot take is
 	// binary-affecting: an unreadable diff is not evidence that nothing needs
 	// building.
 	if nonBinary, read := d.rebuildGTNonBinaryRange(repoRoot, after.BinaryCommit, after.RepoCommit); read && nonBinary {
@@ -554,8 +551,8 @@ func (d *Daemon) rebuildGTCycle(ctx context.Context, cycle *dogCycle, repoRoot s
 	}
 
 	// An unmeasurable count is due, not under threshold: reading it as 0 is
-	// what let a stale, quiet, safe-to-rebuild binary sit deferred forever
-	// (gt-oqbw). The check reports 0 both for "nothing to compare" and for a
+	// what let a stale, quiet, safe-to-rebuild binary sit deferred forever.
+	// The check reports 0 both for "nothing to compare" and for a
 	// count it could not parse, and a stale binary is never legitimately 0
 	// behind, so 0 here means unknown.
 	behind := "unknown"
@@ -569,7 +566,7 @@ func (d *Daemon) rebuildGTCycle(ctx context.Context, cycle *dogCycle, repoRoot s
 
 	// The install is due and safe: record it before the wait below, which can
 	// hold for minutes of gate polling or a starved reserve, so a reader that
-	// would start work beside the install can see it coming (gt-vc34c).
+	// would start work beside the install can see it coming.
 	//
 	// A cycle that defers keeps the marker, and the next heartbeat refreshes
 	// it, so a gate that stays busy holds the marker up past Ceiling: the
@@ -579,7 +576,7 @@ func (d *Daemon) rebuildGTCycle(ctx context.Context, cycle *dogCycle, repoRoot s
 
 	// Yield to a running gate: `make build` competes for CPU with a suite
 	// whose tests are load-sensitive, and the install itself takes a slot when
-	// it has waited one out (gt-htx3, gt-kox0).
+	// it has waited one out.
 	//
 	// reserveTimeout is seconds the install may wait for the slot once it runs.
 	// Zero means it does not take one at all.
@@ -614,7 +611,7 @@ func (d *Daemon) rebuildGTCycle(ctx context.Context, cycle *dogCycle, repoRoot s
 
 	// The wait above is unbounded time inside one cycle: Ceiling is aged against
 	// the marker's own time, so a cycle that has waited must move it or readers
-	// stop seeing an install in flight while it still runs (gt-vc34c).
+	// stop seeing an install in flight while it still runs.
 	if waited {
 		d.rebuildGTMarkPending(d.clk().Now())
 	}
@@ -626,8 +623,7 @@ func (d *Daemon) rebuildGTCycle(ctx context.Context, cycle *dogCycle, repoRoot s
 // rebuildGTNonBinaryPath reports whether a repo-relative path can be changed
 // without changing what `make build` produces. The rule is buildpaths'
 // AffectsBuild, which `gt stale` reads too, so this job and the staleness
-// warning the user sees cannot disagree about what an install would produce
-// (gt-p62ku).
+// warning the user sees cannot disagree about what an install would produce.
 func rebuildGTNonBinaryPath(p string) bool {
 	return !buildpaths.AffectsBuild(p)
 }
@@ -666,7 +662,7 @@ const rebuildGTLogFormat = "--format=%x1f%H"
 // path `make build` reads, so a backlog of documentation is not drift. Each
 // commit's paths are classified by buildpaths.AffectsBuild, the predicate
 // `gt stale` counts with, so markdown under an embed directory is drift just
-// as it is there (gt-9euk3). ok is false when git could not answer.
+// as it is there. ok is false when git could not answer.
 func (d *Daemon) rebuildGTBinaryAffectingCount(repoRoot, from, to string) (int, bool) {
 	if from == "" || to == "" {
 		return 0, false
@@ -708,8 +704,7 @@ const (
 
 // rebuildGTSync fast-forwards the source checkout to origin/main under
 // the install lock. Every write to that tree happens under this lock, so
-// the sync cannot move it under a build a `make install` is running
-// (claude-7fc).
+// the sync cannot move it under a build a `make install` is running.
 func (d *Daemon) rebuildGTSync(ctx context.Context, repoRoot string) (rebuildGTSyncOutcome, string) {
 	lockPath := filepath.Join(d.config.TownRoot, "daemon", "install-gt.lock")
 	if dir := os.Getenv("INSTALL_GT_DAEMON_DIR"); dir != "" {
@@ -732,7 +727,7 @@ func (d *Daemon) rebuildGTSync(ctx context.Context, repoRoot string) (rebuildGTS
 	// a no-op and the staleness read after it compares the binary against the
 	// checkout's own stale ref: a checkout that is itself behind origin then
 	// reads as fresh and closes the starvation alarm over a binary that is
-	// stale. Nothing was accomplished, so retry next heartbeat (gt-oyrav).
+	// stale. Nothing was accomplished, so retry next heartbeat.
 	if _, err := d.rebuildGTGit(repoRoot, "fetch", "origin", "--quiet"); err != nil {
 		return rebuildGTSyncDefer, "cannot fetch origin: " + err.Error()
 	}
@@ -741,7 +736,7 @@ func (d *Daemon) rebuildGTSync(ctx context.Context, repoRoot string) (rebuildGTS
 		// local commits origin/main does not have, which is a real divergence
 		// and never to be reset away; zero means the fast-forward failed for
 		// some other reason (an untracked file it would overwrite, say) that a
-		// retry can still clear (gt-9jax).
+		// retry can still clear.
 		if count, cerr := d.rebuildGTGit(repoRoot, "rev-list", "origin/main..HEAD", "--count"); cerr == nil {
 			if n, perr := strconv.Atoi(strings.TrimSpace(count)); perr == nil && n > 0 {
 				return rebuildGTSyncRefuse, "local main diverged from origin/main"
@@ -783,7 +778,7 @@ func (d *Daemon) rebuildGTInstall(ctx context.Context, cycle *dogCycle, repoRoot
 	head = strings.TrimSpace(head)
 
 	// The Makefile's target is the build `make install` does, so a human's
-	// installer and this job's are one program built one way (gt-tpg0p.14).
+	// installer and this job's are one program built one way.
 	buildOut := &rebuildGTInstallLog{}
 	buildCmd := exec.CommandContext(ctx, "make", "gt-installer")
 	buildCmd.Dir = repoRoot
@@ -811,9 +806,9 @@ func (d *Daemon) rebuildGTInstall(ctx context.Context, cycle *dogCycle, repoRoot
 	out := &rebuildGTInstallLog{}
 	cmd := exec.CommandContext(ctx, program, args...)
 	cmd.Dir = repoRoot
-	// The environment carries the two knobs the plugin set (gt-9jax) and,
+	// The environment carries the two knobs the plugin set and,
 	// when the sweep has an engine of its own, the context the polecat-image
-	// plugin trims beside the default one (gt-bxp17).
+	// plugin trims beside the default one.
 	cmd.Env = d.withPolecatImageTrimContext(append(os.Environ(),
 		fmt.Sprintf("INSTALL_GT_LOCK_WAIT=%d", int(rebuildGTInstallLockWait.Seconds())),
 		"INSTALL_GT_RIG_DIR="+repoRoot,
@@ -855,7 +850,7 @@ func (d *Daemon) rebuildGTInstall(ctx context.Context, cycle *dogCycle, repoRoot
 	// cycle goroutine in triggerRebuildGT) and the next heartbeat retries. This
 	// is not an installer failure to escalate: the kill is the daemon's own
 	// clock, and the starvation block below is what escalates a binary that
-	// stays uninstalled (gt-oyrav).
+	// stays uninstalled.
 	if ctx.Err() != nil || code < 0 {
 		d.logger.Printf("rebuild_gt: the installer was killed before it reported a result (ctx %v, exit %d); retrying next heartbeat", ctx.Err(), code)
 		d.rebuildGTNoteBlocked(cycle, true, "the installer was killed before it reported a result")
@@ -875,7 +870,7 @@ func (d *Daemon) rebuildGTInstall(ctx context.Context, cycle *dogCycle, repoRoot
 			to = shortSHA(head)
 		}
 		// This is the one outcome that built and swapped a binary, so it is the
-		// one that starts the install window (gt-t135z).
+		// one that starts the install window.
 		d.rebuildGTRecordInstall(d.clk().Now())
 		subjects := d.rebuildGTSubjects(repoRoot, from, to)
 		cycle.closeStep("install")
@@ -911,7 +906,7 @@ func (d *Daemon) rebuildGTInstall(ctx context.Context, cycle *dogCycle, repoRoot
 // rebuildGTInstallLog collects the installer's output, for the RESULT line and
 // for the tail the daemon logs when the run ends. A run that waited minutes on
 // a slot prints a start line and a tail rather than streaming, so a quiet log
-// during the build is not evidence of a hang (gt-kox0).
+// during the build is not evidence of a hang.
 type rebuildGTInstallLog struct {
 	mu  sync.Mutex
 	buf strings.Builder
@@ -1011,8 +1006,8 @@ func (d *Daemon) rebuildGTAlert(key, message string) error {
 // behind origin/main — before any skip reason is decided. The count is of
 // binary-affecting commits only, so a backlog of documentation, markdown outside
 // the embed directories, test sources and testdata never escalates: it is not a
-// binary anybody is running behind (gt-3qmv4.3). A count that could not be taken is not 0: it could be 1
-// commit or 1000, so it escalates too (gt-oqbw).
+// binary anybody is running behind. A count that could not be taken is not 0: it could be 1
+// commit or 1000, so it escalates too.
 func (d *Daemon) rebuildGTDrift(repoRoot string, info *version.StaleBinaryInfo) {
 	if !info.IsStale {
 		return
@@ -1065,7 +1060,7 @@ func (d *Daemon) rebuildGTNoteBlocked(cycle *dogCycle, due bool, reason string) 
 		fmt.Sprintf("rebuild-gt: the binary has been due for install and blocked for %s; last: %s",
 			age.Round(time.Minute), reason)); err != nil {
 		// The escalation never reached the town: let the next cycle retry
-		// rather than record a firing nobody saw (gt-kox0).
+		// rather than record a firing nobody saw.
 		d.logger.Printf("rebuild_gt: starvation escalation did not reach the town; retrying next cycle: %v", err)
 		d.rebuildGTBlock.mu.Lock()
 		d.rebuildGTBlock.alerted = false
@@ -1075,7 +1070,7 @@ func (d *Daemon) rebuildGTNoteBlocked(cycle *dogCycle, due bool, reason string) 
 
 // rebuildGTNotDue closes the starvation block: the binary needs nothing
 // installed, so nothing is starving. The alarm follows the state — a block
-// left open past the condition it measured outlives it (gt-kox0, gt-vwry).
+// left open past the condition it measured outlives it.
 // detail names the reading that closed it.
 func (d *Daemon) rebuildGTNotDue(cycle *dogCycle, detail string) {
 	cycle.skipStep("threshold", detail)
@@ -1116,7 +1111,7 @@ func (d *Daemon) rebuildGTPendingStore() installpending.Store {
 // readers outside this job. A marker that cannot be written costs those
 // readers their warning, not the install: the cycle carries on, and the failure
 // is escalated rather than logged alone, because a reader with no marker reads
-// exactly what a town with no install reads (gt-vc34c).
+// exactly what a town with no install reads.
 func (d *Daemon) rebuildGTMarkPending(now time.Time) {
 	store := d.rebuildGTPendingStore()
 	if err := store.Write(now, os.Getpid()); err != nil {
@@ -1129,7 +1124,7 @@ func (d *Daemon) rebuildGTMarkPending(now time.Time) {
 }
 
 // rebuildGTClearPending drops the pending-install marker: the cycle reached a
-// verdict, so no install is in flight for a reader to avoid (gt-vc34c). A
+// verdict, so no install is in flight for a reader to avoid. A
 // marker that cannot be removed is escalated rather than logged alone: it keeps
 // telling every later reader an install is in flight long after this one
 // finished, and only an operator can take the debris away.
@@ -1153,7 +1148,7 @@ func (d *Daemon) rebuildGTClearPending() {
 // It is the install cap of the pool this town runs: a post-landing acquisition
 // yields to an install in flight for at most Pool.InstallYield, and this job
 // raises the alarm at that same duration. Reading the pool rather than copying
-// its default keeps the two together if the cap ever moves (gt-pa4tg).
+// its default keeps the two together if the cap ever moves.
 func (d *Daemon) rebuildGTInstallCap() time.Duration {
 	if d.rebuildGTInstallYieldFn != nil {
 		return d.rebuildGTInstallYieldFn()
@@ -1170,11 +1165,10 @@ func (d *Daemon) rebuildGTInstallCap() time.Duration {
 //   - the documented scratch project's containers are a known holder, so a
 //     running L1/L2 window does not block an install for its whole hour. They
 //     are named in the log on every path, whether or not something else blocks,
-//     because a reader of the log otherwise cannot tell what was on the VM
-//     (gt-4gixm);
+//     because a reader of the log otherwise cannot tell what was on the VM;
 //   - the project mid-work — a container docker is creating or restarting, or a
 //     build for it in flight — does block: an image build and a Docker restart
-//     are what this check protects (gt-4gixm);
+//     are what this check protects;
 //   - a docker or gate reading that could not be taken is not quiet. Only the
 //     daemon refusing its own connection means nothing can be running, and that
 //     one case still proceeds; anything else refuses the install and says so,
@@ -1184,7 +1178,7 @@ func (d *Daemon) rebuildGTGate() (busy string, reservable bool) {
 		return d.rebuildGTGateFn()
 	}
 	// slotGate is the host gate unless a test supplied one over a fake runtime;
-	// the production path is the same classification either way (gt-4gixm).
+	// the production path is the same classification either way.
 	g := d.slotGate
 	if g == nil {
 		g = slot.NewGate()
@@ -1197,7 +1191,7 @@ func (d *Daemon) rebuildGTGate() (busy string, reservable bool) {
 
 	// Every held pool slot is named as its seat, not just gate roles: the
 	// readings below reach the MEDIUM starvation escalation, and naming who
-	// holds the slots is what makes that alarm actionable (gt-t135z). A
+	// holds the slots is what makes that alarm actionable. A
 	// marker's row is not a pool slot, so it is skipped.
 	var gateSeats, heldSeats []string
 	for _, s := range rep.Slots {
@@ -1212,7 +1206,7 @@ func (d *Daemon) rebuildGTGate() (busy string, reservable bool) {
 	saturated := rep.AllHeld()
 
 	// Named before the decision, so it is on the record even when something
-	// else is what blocked this pass (gt-4gixm).
+	// else is what blocked this pass.
 	if len(rep.ScratchContainers) > 0 {
 		d.logger.Printf("rebuild_gt: proceeding despite the documented scratch project's containers: %s (a known holder, not an unwrapped suite)",
 			strings.Join(rep.ScratchContainers, ", "))
@@ -1257,8 +1251,7 @@ func slotSeat(s slot.SlotState) string {
 // rebuildGTWaitForGate blocks until no gate-class role holds a slot, or the
 // reserve budget runs out. The poll is what the acquire alone cannot do: on a
 // multi-slot pool a free slot goes to a non-gate caller immediately, so the
-// build would start beside the very suite the yield exists to stay out of
-// (gt-htx3, gt-kox0).
+// build would start beside the very suite the yield exists to stay out of.
 func (d *Daemon) rebuildGTWaitForGate(ctx context.Context, deadline time.Time) bool {
 	for {
 		if busy, _ := d.rebuildGTGate(); busy == "" {
@@ -1329,7 +1322,7 @@ func (d *Daemon) rebuildGTGitCtx(ctx context.Context, repoRoot string, args ...s
 			msg = err.Error()
 		}
 		// A git killed by the bound reports the signal, which says nothing about
-		// why: name the expiry instead (gt-f91o8).
+		// why: name the expiry instead.
 		if ctx.Err() != nil {
 			msg = "git " + strings.Join(args, " ") + ": " + ctx.Err().Error()
 		}
