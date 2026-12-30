@@ -9,8 +9,8 @@ import (
 	"github.com/steveyegge/gastown/internal/taskfile"
 )
 
-// The no-bead-access plan (docs/plans/2026-11-14-no-bead-access-plan.md, T2)
-// makes TASK.md the whole assignment a sandboxed seat reads, so it must carry
+// The no-bead-access change (T2) makes TASK.md the whole assignment a
+// sandboxed seat reads, so it must carry
 // every fact the assignment for a bead holds: the facts gt prime prints for the
 // same bead, and the bead content prime prints nowhere. These tests read
 // prime's own renderers and compare their output with taskfile.Assemble's.

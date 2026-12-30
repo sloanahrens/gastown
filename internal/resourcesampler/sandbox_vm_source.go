@@ -13,11 +13,10 @@ import (
 	"github.com/steveyegge/gastown/internal/workspaceid"
 )
 
-// The VM row's schema values, as the sampling design's row table gives them
-// (docs/plans/2026-11-14-sandbox-resource-sampling-design.md): the sandbox
-// cluster's source and class, the vm component, and the one name both the row
-// and its cluster carry. rig, polecat and bead are null on a VM row, and so is
-// mem_limit_bytes.
+// The VM row's schema values, as the sampling design's row table gives them:
+// the sandbox cluster's source and class, the vm component, and the one name
+// both the row and its cluster carry. rig, polecat and bead are null on a VM
+// row, and so is mem_limit_bytes.
 const (
 	vmSource    = seatSource
 	vmClass     = seatClass

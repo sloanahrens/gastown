@@ -17,7 +17,7 @@ import (
 )
 
 // SandboxCluster is the cluster the sandbox rows name, as the sampling design's
-// row table gives it (docs/plans/2026-11-14-sandbox-resource-sampling-design.md).
+// row table gives it.
 const SandboxCluster = "gt-sbx"
 
 // The seat rows' schema values (design row table).

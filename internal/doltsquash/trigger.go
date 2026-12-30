@@ -98,7 +98,7 @@ func Evaluate(in Inputs, th Thresholds) Verdict {
 
 // Settings are the values a daily check decides against: the trigger
 // thresholds and the keep window. The squash block of daemon.json fills them
-// (D8 of docs/plans/2026-11-15-dolt-squash-plan.md).
+// (the design's settings: docs/design/dolt-squash.md).
 type Settings struct {
 	Thresholds Thresholds
 	// KeepDays is how many days of history stay unsquashed. Decide refuses a

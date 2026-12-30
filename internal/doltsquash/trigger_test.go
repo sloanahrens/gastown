@@ -10,7 +10,7 @@ import (
 )
 
 // designThresholds returns the starting limits, so a change to them starts in
-// the design: read docs/plans/2026-11-15-dolt-squash-design.md first. The
+// the design: read docs/design/dolt-squash.md first. The
 // values are 5 GiB, 5 minutes and 200 ms.
 func designThresholds() Thresholds {
 	return Thresholds{
@@ -227,8 +227,8 @@ func backupBytesTrips() Inputs {
 	}
 }
 
-// designSettings returns the plan's starting settings: the design thresholds
-// and the seven-day keep window of docs/plans/2026-11-15-dolt-squash-design.md.
+// designSettings returns the design's starting settings: the design thresholds
+// and the seven-day keep window of docs/design/dolt-squash.md.
 func designSettings() Settings {
 	return Settings{Thresholds: designThresholds(), KeepDays: 7}
 }

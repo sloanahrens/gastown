@@ -2,7 +2,7 @@
 
 # Who reads and writes `notification_level`, `role_type`, `active_mr` and `last_source_issue`
 
-Input to the agent-bead retirement design (`docs/plans/2026-11-15-agent-bead-retirement-design.md`, "Field map"), task 1.1. That design still had to establish, field by field, which readers use these four fields, and whether anything needs them. This document answers that from the code.
+Input to the agent-bead retirement design ("Field map"), task 1.1. That design still had to establish, field by field, which readers use these four fields, and whether anything needs them. This document answers that from the code.
 
 ## Method
 

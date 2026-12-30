@@ -2647,8 +2647,7 @@ type ImagePinLayersConfig struct {
 
 // OutboxPollConfig configures the outbox_poll patrol: whether the daemon reads
 // each running sandbox seat's outbox on its own cadence
-// (internal/daemon/outbox_poll.go, docs/plans/2026-11-14-no-bead-access-plan.md
-// O4).
+// (internal/daemon/outbox_poll.go).
 //
 // The patrol is opt-in; the PatrolsConfig.OutboxPoll field says why.
 type OutboxPollConfig struct {

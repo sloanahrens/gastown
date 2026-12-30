@@ -27,7 +27,7 @@ func single(column, value string) Rows {
 }
 
 // cutOf returns a cut seven days before the package's fixed epoch, the
-// keep window of docs/plans/2026-11-15-dolt-squash-design.md.
+// keep window of docs/design/dolt-squash.md.
 func cutOf() time.Time {
 	return testEpoch().Add(-7 * 24 * time.Hour)
 }

@@ -17,7 +17,7 @@ We decided that the daemon is the only process that kills or restarts, through o
 A worker's intended state lives in one fail-closed file per seat under the town runtime
 directory, never in the store, so liveness decisions work when Dolt does not. That file is the
 one record of a seat: agent beads, its copy in the store, no longer exist, retired field by field
-and their rows deleted once the readers moved ([design](../plans/2026-11-15-agent-bead-retirement-design.md)).
+and their rows deleted once the readers moved.
 Every other detector becomes a finding fed to the supervisor or is deleted.
 Liveness is one function returning Alive, Dead, Stalled or Unknown; Unknown is never acted on,
 and progress is measured by change, never by elapsed turn time. E-stop stops dispatch and
