@@ -792,7 +792,7 @@ func badStoryPointsLintBudgetMaxLines(c *DaemonPatrolConfig) (int, bool) {
 // refuses the value (validateDaemonPatrolConfig).
 func warnBadScheduledStopAfter(warn io.Writer, c *DaemonPatrolConfig) {
 	if s := badScheduledStopAfter(c); s != "" {
-		fmt.Fprintf(warn, "warning: daemon.patrols.overrun_guard.scheduled_stop_after %q is not a duration of zero or more, using the default\n", s)
+		fmt.Fprintf(warn, "warning: daemon.patrols.overrun_guard.scheduled_stop_after %q is not a duration of zero or more, and nothing reads it\n", s)
 	}
 }
 

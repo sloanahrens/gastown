@@ -247,13 +247,6 @@ func daemonRigLists(cfg *config.DaemonPatrolConfig) (required, info []rigList) {
 		info = appendNamedRigList(info, "daemon.patrols.tier_sweep.rigs", ts.Rigs)
 		info = appendNamedRigList(info, "daemon.patrols.tier_sweep.image_rigs", ts.ImageRigs)
 	}
-	if ss := p.ScheduledSlings; ss != nil {
-		var entryRigs []string
-		for _, e := range ss.Entries {
-			entryRigs = append(entryRigs, e.Rig)
-		}
-		info = appendNamedRigList(info, "daemon.patrols.scheduled_slings.entries[].rig", entryRigs)
-	}
 	// main_branch_test is a retired patrol the daemon accepts and ignores, so
 	// a block that does not decode has no effect to report.
 	if len(p.MainBranchTest) > 0 {

@@ -19,9 +19,7 @@ const (
 // source, the container_off names the step audit does not classify, the
 // tier_sweep runner and its interval and restart_stale_after, the reconciler's
 // interval, grace and four duty limits, the disk maintenance cadences and
-// percent, the update
-// patrol's window, min_interval and max_runtime, and every scheduled_slings
-// entry.
+// percent, and the update patrol's window, min_interval and max_runtime.
 // The writer paths and the command that edits settings/config.json call it
 // before a document is saved, so neither can save one the other refuses
 // (gt-yjzepk.4).
@@ -97,13 +95,6 @@ func ValidateDaemonPatrolConfig(c *DaemonPatrolConfig) error {
 		// edits daemon.patrols.update.<key> in settings/config.json.
 		if _, err := u.Settings(); err != nil {
 			return fmt.Errorf("daemon.%w", err)
-		}
-	}
-	if ss := c.Patrols.ScheduledSlings; ss != nil {
-		for _, e := range ss.Entries {
-			if err := ValidateScheduledSlingEntry(e); err != nil {
-				return err
-			}
 		}
 	}
 	return nil

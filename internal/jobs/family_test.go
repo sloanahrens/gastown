@@ -49,7 +49,7 @@ var wantFamily = map[string]string{
 	"workspace_reconcile": famReporters, "patrol_config": famReporters,
 	// Builds and updates
 	"update": famBuilds, "rebuild_gt": famBuilds, "rebuild_om": famBuilds, "rebuild_hm": famBuilds,
-	"main_branch_test": famBuilds, "polecat-image": famBuilds, "scheduled_slings": famBuilds,
+	"main_branch_test": famBuilds, "polecat-image": famBuilds,
 }
 
 // familyFixture is a town where every collector emits a row: a duty record with

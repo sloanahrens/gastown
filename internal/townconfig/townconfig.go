@@ -115,7 +115,7 @@ func Check(root string) error {
 func load(root string) (*Town, []error) {
 	t := &Town{root: root, present: map[string]bool{}, rigs: map[string]config.RigEntry{}, daemonEnv: map[string]string{}}
 	var errs []error
-	for _, step := range []func() error{t.loadTown, t.loadRigs, t.loadRigSettings, t.loadLegacyParked, t.loadSettings, t.loadDaemon, t.checkScheduledRunAgents, t.checkSandboxEndedHolds, t.loadDaemonEnv, t.loadDolt} {
+	for _, step := range []func() error{t.loadTown, t.loadRigs, t.loadRigSettings, t.loadLegacyParked, t.loadSettings, t.loadDaemon, t.checkSandboxEndedHolds, t.loadDaemonEnv, t.loadDolt} {
 		if err := step(); err != nil {
 			errs = append(errs, err)
 		}
@@ -217,9 +217,8 @@ func (t *Town) loadSettings() error {
 
 // ValidateSettingsDocument validates data as the settings/config.json at path
 // with the checks the kernel load applies to the file: the strict schema, the
-// type and version, the polecat pool and seat rules, the refuse_literals
-// switch, and the scheduled_slings run_agent rule for the daemon section the
-// file carries. It returns the settings and the seats they resolve, and names
+// type and version, the polecat pool and seat rules, and the refuse_literals
+// switch. It returns the settings and the seats they resolve, and names
 // path in every error. A writer calls it to refuse a document the daemon would
 // refuse before it writes (gt-yjzepk.4).
 func ValidateSettingsDocument(path string, data []byte) (*config.TownSettings, []config.Seat, error) {
@@ -240,33 +239,11 @@ func ValidateSettingsDocument(path string, data []byte) (*config.TownSettings, [
 	if err != nil {
 		return nil, nil, oneLine(path, err)
 	}
-	if bad := ScheduledRunAgentProblems(s.Daemon, seats); len(bad) > 0 {
-		return nil, nil, oneLine(path, errors.New(strings.Join(bad, "; ")))
-	}
 	if found := config.FindLiteralSecrets(&s); len(found) > 0 && s.RefusesLiteralSecrets() {
 		return nil, nil, fmt.Errorf("%s: secrets.refuse_literals is set and %s %s a literal token; move it to %s with 'gt config secrets migrate'",
 			path, strings.Join(config.LiteralSecretPaths(found), ", "), holdVerb(len(found)), FileDaemonEnv)
 	}
 	return &s, seats, nil
-}
-
-// checkScheduledRunAgents fails the load when a scheduled entry's run_agent
-// names an agent with no seat in polecat_pool.seats: the entry's run beads
-// would carry an agent: pin no seat can serve and wait for ever, so a deep
-// review pinned off DeepSeek would silently never run (gt-tplg6). It also
-// fails run_agent without dispatch "spec": the patrol only rejects that as it
-// runs the entry, so the load would take a config that every later tick skips
-// with a log line (gt-nosod). A settings file that is absent has no seats, so
-// it fails the seat check the same way; one that is present but did not load
-// already reported its own error.
-func (t *Town) checkScheduledRunAgents() error {
-	if t.settings == nil && t.present[FileSettings] {
-		return nil
-	}
-	if bad := ScheduledRunAgentProblems(t.daemon, t.seats); len(bad) > 0 {
-		return oneLine(t.path(FileDaemon), errors.New(strings.Join(bad, "; ")))
-	}
-	return nil
 }
 
 // checkSandboxEndedHolds fails the load when a sandbox profile's ended hold is
@@ -279,31 +256,6 @@ func (t *Town) checkSandboxEndedHolds() error {
 		return oneLine(t.path(FileSettings), err)
 	}
 	return nil
-}
-
-// ScheduledRunAgentProblems returns one line per scheduled_slings entry the
-// load refuses: run_agent without dispatch "spec", or run_agent naming an
-// agent the seats cannot serve. It is the check behind checkScheduledRunAgents,
-// exported so a writer refuses the same documents the load does (gt-tplg6,
-// gt-nosod, gt-yjzepk.4).
-func ScheduledRunAgentProblems(daemon *config.DaemonPatrolConfig, seats []config.Seat) []string {
-	if daemon == nil || daemon.Patrols == nil || daemon.Patrols.ScheduledSlings == nil {
-		return nil
-	}
-	var bad []string
-	for _, e := range daemon.Patrols.ScheduledSlings.Entries {
-		if e.RunAgent == "" {
-			continue
-		}
-		if e.Dispatch != "spec" {
-			bad = append(bad, fmt.Sprintf(`scheduled_slings[%s].run_agent: valid only with dispatch "spec"`, e.Name))
-			continue
-		}
-		if !config.HasSeat(seats, e.RunAgent) {
-			bad = append(bad, fmt.Sprintf("scheduled_slings[%s].run_agent %q: no seat for that agent in polecat_pool.seats", e.Name, e.RunAgent))
-		}
-	}
-	return bad
 }
 
 func (t *Town) loadDaemon() error {

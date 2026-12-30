@@ -543,9 +543,10 @@ type PatrolsConfig struct {
 	// daemon.json that still carries it parses.
 	MainBranchTest json.RawMessage `json:"main_branch_test,omitempty"`
 
-	// ScheduledSlings dispatches a formula onto a rig on an interval, one bead per
-	// run; the open bead is the double-dispatch guard (gt-nj23).
-	ScheduledSlings *ScheduledSlingsConfig `json:"scheduled_slings,omitempty"`
+	// ScheduledSlings is retired (hq-snx5p): no code reads it. Declared so a
+	// daemon.json or settings/config.json carrying the block still decodes
+	// strictly and is kept verbatim on rewrite; delete by hand.
+	ScheduledSlings json.RawMessage `json:"scheduled_slings,omitempty"`
 
 	// LandingWorker lands work beads labeled gt:ready-to-land, one worker per rig
 	// (ADR 0004, gt-v4ssj.2). Opt-in: absent or enabled=false never lands.
@@ -3476,56 +3477,6 @@ func (c *SpecDispatchConfig) StoryPointsAutoAdopt() bool {
 // key unset, is off.
 func (c *SpecDispatchConfig) StoryPointsLintBudgetRequired() bool {
 	return c != nil && c.StoryPoints != nil && c.StoryPoints.LintBudgetRequired
-}
-
-// ScheduledSlingsConfig is the opt-in scheduled_slings patrol: each entry is a
-// formula slung onto a rig on an interval, one bead per run (gt-nj23).
-type ScheduledSlingsConfig struct {
-	Enabled bool                  `json:"enabled"`
-	Entries []ScheduledSlingEntry `json:"entries,omitempty"`
-}
-
-// ScheduledSlingEntry is one scheduled formula. Name is the schedule's
-// identity: runs are found by the label "scheduled:<name>".
-type ScheduledSlingEntry struct {
-	Name        string            `json:"name"`
-	Rig         string            `json:"rig"`
-	Formula     string            `json:"formula"`
-	Agent       string            `json:"agent,omitempty"`
-	IntervalStr string            `json:"interval"`
-	Priority    int               `json:"priority,omitempty"`
-	Vars        map[string]string `json:"vars,omitempty"`
-
-	// Dispatch says who runs a due run. Empty means the scheduler slings the
-	// run bead itself, to Agent. "spec" means the scheduler only creates the
-	// shaped bead, labeled scheduled:<name> and formula:<formula> with Vars in
-	// a "## Formula vars" section, and the spec dispatcher picks the seat, the
-	// queue position and the moment: a full pool is a wait, not a failed sling.
-	// The dispatcher chooses the seat and the moment, so a "spec" entry runs
-	// on any agent with a free seat (or RunAgent's), and cannot carry an Agent:
-	// the file does not load with one (retired_keys.go, gt-mukgk).
-	// "shadow" means the scheduler runs the deep-review plan from the host's
-	// landings ledger itself, appends the plan to the run bead's notes and
-	// closes the bead; nothing is slung, so it carries no Agent either.
-	Dispatch string `json:"dispatch,omitempty"`
-
-	// RunAgent is the agent a "spec" entry's run beads must run on: the
-	// scheduler labels each bead agent:<name>, and the dispatcher then uses only
-	// that agent's seats. It names an agent in polecat_pool.seats (gt-tplg6).
-	RunAgent string `json:"run_agent,omitempty"`
-
-	// GateCommand is a shell command that decides whether a due run happens.
-	// The patrol runs it through `sh -c` in <town>/<rig>/mayor/rig, with
-	// GT_TOWN_ROOT and GT_SCHEDULE_NAME set, after the interval and open-run
-	// checks say a run is due and before the run bead is created. Exit 0 runs;
-	// exit 1 means nothing to do (no bead; the next tick asks again); any other
-	// exit or a timeout skips the tick, and the third failure in a row raises a
-	// low attention item scheduled-gate:<name>. Empty means no gate: every due
-	// interval runs.
-	GateCommand string `json:"gate_command,omitempty"`
-
-	// GateTimeoutStr bounds GateCommand, as a Go duration (default 60s).
-	GateTimeoutStr string `json:"gate_timeout,omitempty"`
 }
 
 // TierSweepConfig holds configuration for the tier_sweep patrol

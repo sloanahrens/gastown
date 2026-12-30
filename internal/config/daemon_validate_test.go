@@ -5,87 +5,6 @@ import (
 	"testing"
 )
 
-// ValidateScheduledSlingEntry refuses each entry the patrol cannot run, with
-// the patrol's own text (gt-yjzepk.4).
-func TestValidateScheduledSlingEntry(t *testing.T) {
-	t.Parallel()
-
-	valid := ScheduledSlingEntry{
-		Name: "deep-review", Rig: "gastown", Formula: "mol-deep-review",
-		IntervalStr: "1h", Dispatch: ScheduledDispatchSpec,
-	}
-	if err := ValidateScheduledSlingEntry(valid); err != nil {
-		t.Fatalf("ValidateScheduledSlingEntry(valid) = %v, want it accepted", err)
-	}
-
-	cases := []struct {
-		name   string
-		mutate func(*ScheduledSlingEntry)
-		want   string
-	}{
-		{
-			name:   "a name that is not a label",
-			mutate: func(e *ScheduledSlingEntry) { e.Name = "Deep Review" },
-			want:   `name "Deep Review" must match`,
-		},
-		{
-			name:   "no rig or formula",
-			mutate: func(e *ScheduledSlingEntry) { e.Formula = "" },
-			want:   "rig and formula are required",
-		},
-		{
-			name:   "a negative interval",
-			mutate: func(e *ScheduledSlingEntry) { e.IntervalStr = "-1h" },
-			want:   "must be a positive Go duration",
-		},
-		{
-			name:   "a gate_timeout that is not a duration",
-			mutate: func(e *ScheduledSlingEntry) { e.GateTimeoutStr = "soon" },
-			want:   `gate_timeout "soon" must be a positive Go duration`,
-		},
-		{
-			name:   "run_agent without the spec dispatch",
-			mutate: func(e *ScheduledSlingEntry) { e.Dispatch, e.RunAgent = "", "claude" },
-			want:   `run_agent is valid only with dispatch "spec"`,
-		},
-		{
-			name:   "a dispatch the patrol does not know",
-			mutate: func(e *ScheduledSlingEntry) { e.Dispatch = "sling" },
-			want:   `dispatch "sling"`,
-		},
-		{
-			name:   "a var that cannot be written as a key=value line",
-			mutate: func(e *ScheduledSlingEntry) { e.Vars = map[string]string{"k": "a\nb=c"} },
-			want:   "cannot be written as a key=value line",
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			e := valid
-			tc.mutate(&e)
-			if err := ValidateScheduledSlingEntry(e); err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("ValidateScheduledSlingEntry = %v, want %q", err, tc.want)
-			}
-		})
-	}
-}
-
-// ValidateScheduledSlingEntry refuses dispatch "shadow" at load: the value is
-// gone, so an otherwise valid entry is refused like any other unknown dispatch
-// (gt-6oet3u).
-func TestValidateScheduledSlingEntryRefusesShadowDispatch(t *testing.T) {
-	t.Parallel()
-
-	e := ScheduledSlingEntry{
-		Name: "deep-review", Rig: "gastown", Formula: "mol-deep-review",
-		IntervalStr: "1h", Dispatch: "shadow",
-	}
-	if err := ValidateScheduledSlingEntry(e); err == nil || !strings.Contains(err.Error(), `dispatch "shadow"`) {
-		t.Fatalf(`ValidateScheduledSlingEntry(dispatch "shadow") = %v, want it refused naming dispatch "shadow"`, err)
-	}
-}
-
 // ValidateDaemonPatrolConfig accepts a document the daemon can run, and refuses
 // each kind of value the daemon's schema or patrol validators reject, with the
 // validator's own text (gt-yjzepk.4).
@@ -105,10 +24,6 @@ func TestValidateDaemonPatrolConfig(t *testing.T) {
 					OutputRoot: "/tmp/sweep", Context: "ctx", Dind: true,
 				}},
 				DiskMaintenance: &DiskMaintenanceConfig{Mode: DiskMaintenanceModeDryRun},
-				ScheduledSlings: &ScheduledSlingsConfig{Entries: []ScheduledSlingEntry{{
-					Name: "deep-review", Rig: "gastown", Formula: "mol-deep-review",
-					IntervalStr: "1h", Dispatch: ScheduledDispatchSpec,
-				}}},
 			},
 		}
 	}
@@ -129,13 +44,6 @@ func TestValidateDaemonPatrolConfig(t *testing.T) {
 			name:   "a container_name without a compose_project",
 			mutate: func(c *DaemonPatrolConfig) { c.ComposeProjectSetting = "" },
 			want:   "set both or neither",
-		},
-		{
-			name: "a scheduled entry with a bad interval",
-			mutate: func(c *DaemonPatrolConfig) {
-				c.Patrols.ScheduledSlings.Entries[0].IntervalStr = "soon"
-			},
-			want: `scheduled_slings[deep-review]: interval "soon" must be a positive Go duration`,
 		},
 		{
 			name:   "a container_off name the audit does not classify",
