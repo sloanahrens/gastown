@@ -2,11 +2,9 @@
 // town the way gt tail -f does: from the files and readers the town already
 // has, polled only while someone is watching.
 //
-// The old web dashboard forked a dozen bd, tmux, gh and git children per
-// browser tab every 30 seconds. This one has one hub. The hub polls its
-// readers on its own clock, keeps the result, and pushes it to every open page
-// over server-sent events, so a second tab costs nothing. When no page is open
-// the hub polls nothing at all.
+// One hub polls its readers on its own clock, keeps the result, and pushes it
+// to every open page over server-sent events, so a second tab costs nothing.
+// When no page is open the hub polls nothing at all.
 package dashboard
 
 import (
