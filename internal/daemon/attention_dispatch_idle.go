@@ -51,6 +51,8 @@ type dispatchIdleStatus struct {
 	Streak int
 	// At is when the newest tick was observed.
 	At time.Time
+	// EmptySince is when the current empty run began; zero when the newest tick is not empty.
+	EmptySince time.Time
 	// Fresh is how old At may be and still have the streak describe now: the
 	// ticker's own cadence, scaled, so a slow ticker's streak is not read as
 	// stale between two of its ticks (gt-icmdq).
@@ -76,6 +78,7 @@ type dispatchIdleObservation struct {
 	at      time.Time
 	report  specDispatchTickReport
 	idle    bool
+	empty   bool
 	roster  string
 	waiting int
 	reasons []dispatchIdleReason
@@ -84,12 +87,13 @@ type dispatchIdleObservation struct {
 // judge reads the observation's verdict out of its report, which is the input
 // an amendment re-reads.
 func (o *dispatchIdleObservation) judge() {
-	o.idle, o.roster, o.waiting, o.reasons = false, "", 0, nil
+	o.idle, o.roster, o.waiting, o.reasons, o.empty = false, "", 0, nil, false
 	if o.report.Hold != "" || len(o.report.Dispatched) > 0 || !rosterHasFreeSeat(o.report.Roster) {
 		return
 	}
 	waiting, reasons := dispatchableWaiting(o.report)
 	if waiting == 0 {
+		o.empty = len(o.report.Errors) == 0 && o.report.DetailsUnread == 0 && !dispatchWorkExists(o.report)
 		return
 	}
 	o.idle, o.roster, o.waiting, o.reasons = true, o.report.Roster, waiting, reasons
@@ -104,13 +108,13 @@ type dispatchIdleTracker struct {
 	// consecutive-tick gap scales with it, so a ticker slower than the default
 	// still has consecutive ticks (gt-icmdq).
 	interval time.Duration
-	// observations are the newest ticks, oldest first. base is the idle run
-	// ending at the newest observation the trim dropped, and droppedAt is when
-	// that one ticked, so a streak outlives the kept window and the gap rule
-	// still sees across its edge (gt-pk2q8).
+	// observations are the newest ticks, oldest first. base, emptyBase and
+	// droppedAt (when the dropped tick ticked) carry the idle run and the empty
+	// run's start past the trim edge, so the gap rule sees across it (gt-pk2q8).
 	observations []dispatchIdleObservation
 	base         int
 	droppedAt    time.Time
+	emptyBase    time.Time
 	// lastAt is when the newest tick was observed. Reset keeps it: the
 	// freshness check reads when the ticker last ran, not the idle run.
 	lastAt time.Time
@@ -173,8 +177,14 @@ func (t *dispatchIdleTracker) Observe(r specDispatchTickReport, at time.Time) {
 // idle run past the dropped edge in base. The caller holds t.mu.
 func (t *dispatchIdleTracker) trim() {
 	for len(t.observations) > attentionDispatchIdleKept {
+		first := t.observations[0]
 		t.base = t.runEndingAt(0)
-		t.droppedAt = t.observations[0].at
+		if !first.empty {
+			t.emptyBase = time.Time{}
+		} else if t.emptyBase.IsZero() || first.at.Sub(t.droppedAt) > t.gap() {
+			t.emptyBase = first.at
+		}
+		t.droppedAt = first.at
 		t.observations = t.observations[1:]
 	}
 }
@@ -185,6 +195,7 @@ func (t *dispatchIdleTracker) recompute() {
 	st := dispatchIdleStatus{At: t.lastAt}
 	if n := len(t.observations); n > 0 {
 		st.Streak = t.runEndingAt(n - 1)
+		st.EmptySince = t.emptyRunStart()
 		if st.Streak > 0 {
 			newest := t.observations[n-1]
 			st.Roster, st.Waiting = newest.roster, newest.waiting
@@ -192,6 +203,20 @@ func (t *dispatchIdleTracker) recompute() {
 		}
 	}
 	t.st = st
+}
+
+// emptyRunStart is when the current empty run began; zero when the newest tick is not empty. A tick over gap restarts it. The caller holds t.mu.
+func (t *dispatchIdleTracker) emptyRunStart() time.Time {
+	if n := len(t.observations); n == 0 || !t.observations[n-1].empty {
+		return time.Time{}
+	}
+	i := len(t.observations) - 1
+	for ; i > 0 && t.observations[i-1].empty && t.observations[i].at.Sub(t.observations[i-1].at) <= t.gap(); i-- {
+	}
+	if i == 0 && !t.emptyBase.IsZero() && t.observations[0].at.Sub(t.droppedAt) <= t.gap() {
+		return t.emptyBase
+	}
+	return t.observations[i].at
 }
 
 // resolveSling folds a background sling's outcome into the tick that planned
@@ -331,6 +356,19 @@ func dispatchableWaiting(r specDispatchTickReport) (int, []dispatchIdleReason) {
 		return reasons[i].Reason < reasons[j].Reason
 	})
 	return waiting, reasons
+}
+
+// dispatchWorkExists reports whether a skipped or failed entry names work that existed: seat, rig hold, queue, limit or running sling.
+func dispatchWorkExists(r specDispatchTickReport) bool {
+	prefixes := [...]string{specdispatch.SkipNoSeat, specdispatch.SkipRigHold, specdispatch.SkipLandingQueue, specdispatch.SkipPerTickLimit, specSlingNotStartedReason}
+	for _, e := range append(append([]specDispatchTickEntry(nil), r.Skipped...), r.Failed...) {
+		for _, p := range prefixes {
+			if strings.HasPrefix(specSkipReason(e), p) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // notDispatchableReasons are the skip-reason prefixes of a bead the dispatcher

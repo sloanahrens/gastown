@@ -553,3 +553,127 @@ func TestDispatchableWaitingIgnoresReasonsSpecDispatchWrites(t *testing.T) {
 		}
 	}
 }
+
+func TestDispatchEmptySinceHoldsTheRunStart(t *testing.T) {
+	t.Parallel()
+	r := newIdleRig(t)
+	r.observe(idleTick(), 1)
+	first := r.tr.Status().EmptySince
+	r.observe(idleTick(), 3)
+	if got := r.tr.Status().EmptySince; first.IsZero() || !got.Equal(first) {
+		t.Fatalf("EmptySince = %v after four empty ticks, want %v", got, first)
+	}
+	r.observe(idleTick(overlapLine), 1)
+	if got := r.tr.Status().EmptySince; !got.IsZero() {
+		t.Fatalf("EmptySince = %v after a tick with a waiting bead, want zero", got)
+	}
+}
+
+func TestDispatchEmptyRunEnds(t *testing.T) {
+	t.Parallel()
+	slung := []specDispatchTickEntry{{Bead: "gt-fffff", Line: "gt-fffff: slung"}}
+	failed := []specDispatchTickEntry{{Bead: "gt-nnnnn", Line: "gt-nnnnn: " + specdispatch.SkipNoSeat + " 3/3"}}
+	for name, report := range map[string]specDispatchTickReport{
+		"a hold":                      {Roster: "claude-sonnet 1/3", Hold: "operator hold"},
+		"a dispatch":                  {Roster: "claude-sonnet 1/3", Dispatched: slung},
+		"no free seat":                {Roster: "claude-sonnet 3/3"},
+		"a waiting dispatchable bead": idleTick(overlapLine),
+		"a report error":              {Roster: "claude-sonnet 1/3", Errors: []string{"gastown: board read failed"}},
+		"unread details":              {Roster: "claude-sonnet 1/3", DetailsUnread: 2},
+		"an unreadable roster":        {Roster: ""},
+		"skip no seat":                idleTick("gt-iiiii: " + specdispatch.SkipNoSeat + " 3/3"),
+		"skip rig hold":               idleTick("gt-jjjjj: " + specdispatch.SkipRigHold + " paused"),
+		"skip landing queue":          idleTick("gt-kkkkk: " + specdispatch.SkipLandingQueue + " 2 ahead"),
+		"skip per-tick limit":         idleTick("gt-lllll: " + specdispatch.SkipPerTickLimit + " 2 reached"),
+		"skip sling not started":      idleTick("gt-mmmmm: " + specSlingNotStartedReason + "running"),
+		"failed skip no seat":         {Roster: "claude-sonnet 1/3", Failed: failed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newIdleRig(t)
+			r.observe(idleTick(), 1)
+			start := r.tr.Status().EmptySince
+			r.observe(report, 1)
+			if got := r.tr.Status().EmptySince; start.IsZero() || !got.IsZero() {
+				t.Fatalf("EmptySince = %v (was %v) after %s, want zero", got, start, name)
+			}
+		})
+	}
+}
+
+func TestDispatchEmptyRunRestarts(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		reset bool
+		gap   time.Duration
+	}{
+		{"Reset", true, 0},
+		{"a gap longer than the tracker gap", false, attentionDispatchIdleGapIntervals * defaultSpecDispatchInterval},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := newIdleRig(t)
+			r.observe(idleTick(), 1)
+			if tc.reset {
+				r.tr.Reset()
+			}
+			if got := r.tr.Status().EmptySince; tc.reset && !got.IsZero() {
+				t.Fatalf("EmptySince = %v after Reset, want zero", got)
+			}
+			r.now = r.now.Add(tc.gap + time.Minute)
+			r.tr.Observe(idleTick(), r.now)
+			if got := r.tr.Status().EmptySince; !got.Equal(r.now) {
+				t.Fatalf("EmptySince = %v after %s, want the fresh tick at %v", got, tc.name, r.now)
+			}
+		})
+	}
+}
+
+func TestDispatchEmptyRunCrossesTrimEdge(t *testing.T) {
+	t.Parallel()
+	kept := attentionDispatchIdleKept
+	for _, tc := range []struct {
+		name string
+		run  func(r *idleRig) time.Time
+	}{
+		{"all empty", func(r *idleRig) time.Time {
+			r.observe(idleTick(), 1)
+			want := r.now
+			r.observe(idleTick(), kept+4)
+			return want
+		}},
+		{"a trimmed non-empty tick", func(r *idleRig) time.Time {
+			r.observe(idleTick(overlapLine), 1)
+			r.observe(idleTick(), 1)
+			want := r.now
+			r.observe(idleTick(), kept+4)
+			return want
+		}},
+		{"a gap between two trimmed ticks", func(r *idleRig) time.Time {
+			r.observe(idleTick(), 3)
+			r.now = r.now.Add(time.Hour)
+			r.observe(idleTick(), 1)
+			want := r.now
+			r.observe(idleTick(), kept+4)
+			return want
+		}},
+		{"a gap on the kept window edge", func(r *idleRig) time.Time {
+			r.observe(idleTick(), 3)
+			r.now = r.now.Add(time.Hour)
+			r.observe(idleTick(), 1)
+			want := r.now
+			r.observe(idleTick(), kept-1)
+			return want
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := newIdleRig(t)
+			want := tc.run(r)
+			if got := r.tr.Status().EmptySince; !got.Equal(want) {
+				t.Fatalf("EmptySince = %v after %s, want %v", got, tc.name, want)
+			}
+		})
+	}
+}
