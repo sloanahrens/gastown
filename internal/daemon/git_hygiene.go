@@ -17,14 +17,14 @@ import (
 // it deletes merged local branches, local agent branches whose remote branch
 // is gone, merged agent branches on origin, and crew/ branches on origin whose
 // commits have all landed by patch, then runs git gc. It was the
-// git-hygiene run.sh plugin (gt-4k3fj.8.5). Two things the script did are
+// git-hygiene run.sh plugin. Two things the script did are
 // gone: it cleared every stash, which drops whatever uncommitted work someone
 // parked there, and it deleted remote branches through `gh api`; the delete is
 // now a git push guarded by the hash the merge check saw.
 //
 // Every sweep here works on refs/heads/* — the local branches, then origin's
 // branches — and fetch --prune on refs/remotes/*. refs/landed/<bead>, which
-// keeps a landed head reachable after its branch is reaped (gt-as9v8), is in
+// keeps a landed head reachable after its branch is reaped, is in
 // no namespace this patrol touches.
 const defaultGitHygieneInterval = 12 * time.Hour
 
@@ -42,7 +42,7 @@ var gitHygieneProtected = map[string]bool{"main": true, "master": true, "refiner
 // (beads.DetectIntegrationBranch). A fresh one sits at main's tip until the
 // first child lands, so IsAncestor calls it merged; the patrol never deletes
 // one, local or remote, because the next child would find no branch to target
-// and land on main instead (gt-t9vl4).
+// and land on main instead.
 const gitHygieneIntegrationPrefix = "integration/"
 
 // gitHygieneLocalOrphanPrefixes name the local agent branches deleted once
@@ -105,14 +105,14 @@ func (d *Daemon) triggerGitHygiene() {
 // clone Rig.RepoPath reports ("" when it has neither).
 //
 // Cleaning the bare repo keeps the patrol's fetch out of the clone
-// the installer merges into after a landing (gt-ckoau), and it is the
+// the installer merges into after a landing, and it is the
 // repository polecat.Manager.repoBase and `gt polecat prune` already work in:
 // the refs every polecat worktree shares.
 //
 // The shared bare repo comes from Rig.BareRepoPath, whose HEAD test keeps an
 // empty .repo.git/ from standing in for a repository the rig does not have:
 // every git command of the cycle would fail against it, and the working clone
-// the rig does have would go unclean (gt-nm4b9).
+// the rig does have would go unclean.
 func gitHygieneRepoPath(r *rig.Rig) string {
 	if bare := r.BareRepoPath(); bare != "" {
 		return bare
@@ -135,16 +135,15 @@ func (d *Daemon) runGitHygiene() {
 		p := gitHygieneRepoPath(r)
 		if p == "" {
 			// A legacy mayor/rig-only rig has no repository the patrol cleans. Log
-			// and count it, so it does not drop out of the patrol silently
-			// (gt-3lvcjz.30).
+			// and count it, so it does not drop out of the patrol silently.
 			skipped++
 			d.logger.Printf("git_hygiene: rig %s: skipped, no %s/%s and no working clone (a legacy mayor/rig-only rig is not cleaned)", name, name, constants.DirRepoGit)
 			continue
 		}
 		repos = append(repos, rigRepo{rig: name, repo: p})
 	}
-	// No repository to clean is the failure the script guarded against
-	// (gt-chqi): a run over nothing must not read as a clean run.
+	// No repository to clean is the failure the script guarded against:
+	// a run over nothing must not read as a clean run.
 	if len(repos) == 0 {
 		cycle.failStep("repos", "no rig has a repository (mayor/rigs.json lists none, or none has a "+constants.DirRepoGit+" or a working clone)")
 		return
@@ -173,8 +172,7 @@ func (d *Daemon) runGitHygiene() {
 // branch delete git refuses for a branch a worktree still has checked out.
 // That refusal protects only a live polecat: a polecat whose session died
 // before gt done pushed leaves its branch ref in the shared bare repo with no
-// worktree, so an orphan branch is kept while it holds commits origin lacks
-// (gt-a0jxl).
+// worktree, so an orphan branch is kept while it holds commits origin lacks.
 func (d *Daemon) cleanRigRepo(rig, repo string) gitHygieneResult {
 	var res gitHygieneResult
 	g := d.gitAt(repo)
@@ -185,7 +183,7 @@ func (d *Daemon) cleanRigRepo(rig, repo string) gitHygieneResult {
 	// The prune fetch updates every refs/remotes/origin/* ref, including the
 	// target the landing writes under the rig's lander lock, so it runs under
 	// that lock and bounded: a landing waits at most
-	// gitHygienePruneFetchTimeout behind it (gt-qrh6y5).
+	// gitHygienePruneFetchTimeout behind it.
 	if err := d.underRigGitLock(rig, func() error {
 		return g.FetchPruneWithTimeout("origin", gitHygienePruneFetchTimeout)
 	}); err != nil {
@@ -240,7 +238,7 @@ func (d *Daemon) cleanRigRepo(rig, repo string) gitHygieneResult {
 		}
 		// Every orphan prefix, not polecat/* alone: the delete below is
 		// forced, and any of these branches can hold the only copy of a
-		// session's work (gt-era1g).
+		// session's work.
 		holds, err := holdsUnpushedWork(g, bases, basesErr, b)
 		if err != nil {
 			logf("keep orphan %s: cannot tell whether it holds unpushed commits: %v", b, err)
@@ -310,7 +308,7 @@ func (d *Daemon) cleanRigRepo(rig, repo string) gitHygieneResult {
 			continue
 		}
 		// The snapshot may be stale: judge the tip origin holds now, as the
-		// merged sweep does (gt-dhb1ua).
+		// merged sweep does.
 		tip, err := freshOriginTip(g, b)
 		if err != nil {
 			logf("keep origin/%s: cannot re-read its tip: %v", b, err)
@@ -342,7 +340,7 @@ func (d *Daemon) cleanRigRepo(rig, repo string) gitHygieneResult {
 // hygieneBases resolves the refs an orphaned branch is judged against: origin's
 // default branch, then every integration branch origin has, each made to name
 // the tip ls-remote reported for it. Each settle fetch runs inside under, the
-// rig's lander git lock (gt-0a5kea). An error means the check cannot run, and
+// rig's lander git lock. An error means the check cannot run, and
 // callers keep the branch.
 func hygieneBases(g daemonGit, def string, onRemote map[string]string, under func(fn func() error) error) ([]string, error) {
 	var integration []string
@@ -368,8 +366,7 @@ func hygieneBases(g daemonGit, def string, onRemote map[string]string, under fun
 // another commit. cherry reads the bases through these refs, and the cycle's
 // fetch is not proof they were written: a fetch that fails is logged and the
 // cleanup goes on, and a repository that never fetched has none of them. An
-// unresolved base would make every orphan read as holding unpushed work
-// (gt-era1g).
+// unresolved base would make every orphan read as holding unpushed work.
 func settleOriginRef(g daemonGit, branch, want string) error {
 	// ls-remote did not report the branch, so origin has none to read.
 	if want == "" {
@@ -383,7 +380,7 @@ func settleOriginRef(g daemonGit, branch, want string) error {
 }
 
 // freshOriginTip re-reads origin's tip for branch b, so the delete is judged on
-// origin now rather than on the cycle's one ls-remote (gt-4xu2q4); "" with a
+// origin now rather than on the cycle's one ls-remote; "" with a
 // nil error means origin no longer has b, and an error keeps the branch.
 func freshOriginTip(g daemonGit, b string) (string, error) {
 	refs, err := g.ListRemoteRefsWithHashes("origin", "refs/heads/"+b)
@@ -408,7 +405,7 @@ func freshOriginTip(g daemonGit, b string) (string, error) {
 // reaped however old its tip is. A branch with no commit at all beyond the base
 // is reaped only once its tip is older than the patrol interval, so a branch cut
 // a moment ago is not reaped. An error means the answer is unknown, and the
-// caller keeps the branch (gt-eyy06f).
+// caller keeps the branch.
 func (d *Daemon) crewKeepReason(g daemonGit, basesErr error, def, hash string, interval time.Duration) (string, error) {
 	if basesErr != nil {
 		return "", basesErr
@@ -442,8 +439,8 @@ func (d *Daemon) crewKeepReason(g daemonGit, basesErr error, def, hash string, i
 }
 
 // holdsUnpushedWork reports whether local branch b has a commit whose patch is
-// on none of bases, the test polecat.Manager.PlanStaleBranches applies
-// (gt-429ue). Patch identity keeps a rebased or squash-landed branch from
+// on none of bases, the test polecat.Manager.PlanStaleBranches applies.
+// Patch identity keeps a rebased or squash-landed branch from
 // reading as unpushed work. An error — from resolving the bases or from cherry
 // — means the answer is unknown, and callers keep the branch.
 func holdsUnpushedWork(g daemonGit, bases []string, basesErr error, b string) (bool, error) {

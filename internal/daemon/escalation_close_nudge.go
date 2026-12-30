@@ -27,14 +27,14 @@ import (
 
 // The escalation close nudge: a live seat that raised an escalation and stayed
 // at its prompt, waiting on it, is told once when that escalation closes, with
-// the close reason (gt-jx0s09). Closing an escalation resumes a seat whose
-// session ended (gt-4hduq); this covers the seat that never went away. The
+// the close reason. Closing an escalation resumes a seat whose
+// session ended; this covers the seat that never went away. The
 // patrol_scan tick runs it once per cycle, after the rigs are scanned.
 //
 // The nudge is typed into the seat's pane by the default wait-idle delivery,
 // not written to the host's file queue: an idle seat drains no queue, and a
 // sandbox seat's hooks read a different filesystem, so a queued answer never
-// reaches it (gt-700w3u).
+// reaches it.
 //
 // A close is a move from open to closed between two ticks, so the pass announces
 // an escalation whose id it saw open on an earlier tick. An escalation that
@@ -74,7 +74,7 @@ const escalationCloseNudgeHeadroom = 11 * time.Second
 // escalationCloseNudgeTimeout is the longest context one close nudge may be
 // given. A context shorter than the delivery's own waits ends with the
 // wait-idle fallback still in flight, and the pass then sends the close again,
-// so the seat reads it twice (gt-2fgnjc); a send given less than this, its
+// so the seat reads it twice; a send given less than this, its
 // share when several closes divide a pass, is told apart by how long it ran
 // (escalationCloseSendCommitted). It is this send's own bound, so tuning another
 // patrol's delivery does not change this send.
@@ -159,7 +159,7 @@ func (b *escalationSendBudget) spend(start time.Time) {
 
 // escalationCloseSendCommitted reports whether a send that returned err has
 // delivered the message anyway, so the pass must not send it again. The close
-// nudge uses deliver's wait-idle mode (gt-h7f9cc): once a send has run for
+// nudge uses deliver's wait-idle mode: once a send has run for
 // escalationCloseSendCommitPoint the delivery has either typed the message
 // into the pane or queued it and started the poller that drains that queue
 // into the same pane, so a send that the context then ends fails with the
@@ -186,7 +186,7 @@ type escalationCloseState struct {
 	// and no restart still owed.
 	// Oldest first; only the newest escalationCloseAnnouncedMax are kept.
 	Announced []string `json:"announced,omitempty"`
-	// Refreshed is the strongest TASK.md refresh result per escalation not yet delivered (gt-cri5rn).
+	// Refreshed is the strongest TASK.md refresh result per escalation not yet delivered.
 	Refreshed map[string]session.SandboxTaskRefreshResult `json:"refreshed,omitempty"`
 	// CheckedAt is when the last pass that read every rig began. A closed
 	// escalation the pass never saw open is judged only when it closed after
@@ -216,7 +216,7 @@ type escalationCloseSeams struct {
 	// seat reads the seat's session.
 	seat func(rig, name string) (escalationSeat, error)
 	// resume starts a seat whose session has ended, so it does not wait for
-	// patrol_scan's next pass (gt-lmohcl). The pass calls it for a closed
+	// patrol_scan's next pass. The pass calls it for a closed
 	// escalation whose seat holds the bead and has no live session. It reports
 	// whether the seat is still waiting for its restart: a waiting seat keeps its
 	// close owed for the next pass, and any other settles it. nil does nothing
@@ -232,7 +232,7 @@ type escalationCloseSeams struct {
 	// ran for escalationCloseSendCommitPoint before it gave up has delivered
 	// the message already (escalationCloseSendCommitted).
 	nudge func(target, msg string, timeout time.Duration) error
-	// refresh rewrites the seat's TASK.md before its close nudge (gt-qgqtwt); nil writes nothing.
+	// refresh rewrites the seat's TASK.md before its close nudge; nil writes nothing.
 	refresh func(rig, name, beadID string) (session.SandboxTaskRefreshResult, error)
 	// now reads the clock the pass's send budget runs on.
 	now func() time.Time
@@ -308,7 +308,7 @@ func (d *Daemon) nudgeClosedEscalations(h *patrolScanHost, rigs []string) {
 }
 
 // unparkDeferredBead returns a deferred bead to open while holder still owns
-// it (gt-yyee9d); another status or assignee, or no holder at all, is left
+// it; another status or assignee, or no holder at all, is left
 // alone. A bead whose landing is recorded is left alone, since its work is
 // already on main. A bead the store does not hold reports false with no error,
 // so a deleted related bead is not retried forever; any other failed read or
@@ -338,8 +338,7 @@ func unparkDeferredBead(bd beads.Client, beadID, holder string) (bool, error) {
 //
 // A close whose seat was nudged is kept in Nudged and followed up on later
 // passes: an ended seat is resumed and kept while its restart is owed, one that no
-// longer holds the bead is settled, and a live one waits for a later pass
-// (gt-0k1vty).
+// longer holds the bead is settled, and a live one waits for a later pass.
 //
 // Each announcement is sent, then saved, before the next escalation is judged.
 // Send before save means a crash between the two makes that nudge go out again
@@ -515,8 +514,8 @@ func judgeEscalationClose(s escalationCloseSeams, rig string, e patrolscan.Escal
 	}
 	if !seatState.Live {
 		// An ended seat is resumed, not nudged. The resume seam starts it now;
-		// patrol_scan's pass resumes it otherwise (gt-4hduq, gt-lmohcl). A seat
-		// still waiting for its restart keeps the close owed (gt-l85d87).
+		// patrol_scan's pass resumes it otherwise. A seat
+		// still waiting for its restart keeps the close owed.
 		waiting := s.resume != nil && s.resume(rig, name)
 		if waiting {
 			s.logf("escalation_close: %s: %s resume still owed: seat session is not live", seat, e.ID)

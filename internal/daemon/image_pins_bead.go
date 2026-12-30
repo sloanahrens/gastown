@@ -1,7 +1,7 @@
 package daemon
 
-// The shape of the refresh bead the image pin patrol files (gt-wmoa0d). The
-// spec dispatcher holds a bead it cannot shape (gt-1lzy1), so the whole text is
+// The shape of the refresh bead the image pin patrol files. The
+// spec dispatcher holds a bead it cannot shape, so the whole text is
 // built here from the pins the planner named, and one polecat lands the two pins
 // files.
 
@@ -23,13 +23,13 @@ var pinSHAForm = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 const (
 	// imagePinsRefreshLabel marks a filed refresh bead: the lookup the filer
-	// adds finds the one already open by it (gt-6bav5t).
+	// adds finds the one already open by it.
 	imagePinsRefreshLabel = "image-pins-refresh"
 
 	// imagePinsRefreshPriority files a refresh bead at P0: once a pin crosses
 	// its bound the refresh blocks every image roll, so it goes ahead of the
 	// backlog. gt-xuntgv was filed at P2, waited behind that backlog while its
-	// source moved, crossed the bound, and a roll was lost (gt-hc7fk3).
+	// source moved, crossed the bound, and a roll was lost.
 	imagePinsRefreshPriority = 0
 
 	// imagePinsRefreshSize is the Size section: a bead that moved the pins is a
@@ -47,12 +47,12 @@ const (
 	// imagePinsRefreshAcceptance is the acceptance list, in the description's
 	// section and in the bead's field alike: gt done reads the field while
 	// `gt spec lint` reads the section, and the lint refuses two lists that
-	// disagree (gt-hgt9j.2).
+	// disagree.
 	imagePinsRefreshAcceptance = "- [ ] deploy/daemon/image-pins names each source tip named in this bead's Goal, deploy/polecat/seed-pins changes only on the lines this bead's Goal names for it, and git diff shows only those commit lines changed"
 
 	// imagePinsRefreshGateBD and imagePinsRefreshAcceptanceBD replace the Gate
 	// and the acceptance list once bd is among the pins: a bd move also sets the
-	// bdPin constant the ctxlabels test holds (gt-h51lnb).
+	// bdPin constant the ctxlabels test holds.
 	imagePinsRefreshGateBD = "The landing gate runs go test ./internal/daemonimage -count=1 and go test ./internal/ci/ctxlabels -count=1."
 
 	imagePinsRefreshAcceptanceBD = "- [ ] deploy/daemon/image-pins names each source tip named in this bead's Goal, deploy/polecat/seed-pins changes only on the lines this bead's Goal names for it, and git diff shows only those commit lines and the bdPin constant changed"
@@ -60,7 +60,7 @@ const (
 	// imagePinsRefreshOverseerHeading labels the apply command. It is the
 	// overseer's route, not the seat's: it needs the four source checkouts,
 	// which a sandbox seat does not have, so the goal names it an alternative
-	// rather than the instruction (gt-xuntgv).
+	// rather than the instruction.
 	imagePinsRefreshOverseerHeading = "Overseer alternative: needs the four source checkouts, which a seat does not have, and moves only pins 20 or more commits behind"
 
 	// imagePinsRefreshCommand is the overseer's command. Every flag is
@@ -140,7 +140,7 @@ func checkImagePinState(pin ImagePinState) error {
 
 // imagePinsRefreshTitle names each pin with how far it trails, so the bead is
 // recognizable in a list without opening it. A pin with an input list and a
-// Total names both counts (gt-a682mo).
+// Total names both counts.
 func imagePinsRefreshTitle(pins []ImagePinState) string {
 	counts := make([]string, len(pins))
 	for i, pin := range pins {
@@ -166,7 +166,7 @@ func imagePinsRefreshDescription(pins []ImagePinState, filedAt time.Time) string
 }
 
 // imagePinsHasBD reports whether the planner named bd, the one pin whose bump
-// also moves the bdPin constant (gt-h51lnb).
+// also moves the bdPin constant.
 func imagePinsHasBD(pins []ImagePinState) bool {
 	return slices.ContainsFunc(pins, func(pin ImagePinState) bool { return pin.Name == "bd" })
 }
@@ -219,9 +219,9 @@ const imagePinsAgeBoundDays = int(daemonimage.MaxPinAge / (24 * time.Hour))
 // instant the tips were read in UTC (a source moves about twenty commits an
 // hour, gt-fcsoy8), and the commit columns a seat edits to move it by hand. A
 // pin whose commit is at or past imagePinsFileAge says how old it is, because
-// its commit count alone does not show how near the guard's age bound it sits
-// (gt-yroxx2). A pin that has trailed its source for that age says how many
-// whole days it has trailed, however new its tip (gt-4bsghy).
+// its commit count alone does not show how near the guard's age bound it sits.
+// A pin that has trailed its source for that age says how many
+// whole days it has trailed, however new its tip.
 // The apply command, which needs checkouts a seat does not have, follows under
 // its own heading and is never the instruction.
 func imagePinsRefreshGoal(pins []ImagePinState, filedAt time.Time) string {
@@ -254,7 +254,7 @@ func imagePinsRefreshGoal(pins []ImagePinState, filedAt time.Time) string {
 }
 
 // The Constraints lines a move must not cross. With bd, the diff line widens and
-// one ancestry line is added (gt-5m0vrz).
+// one ancestry line is added.
 const (
 	imagePinsRefreshConstraintDiff = "- The diff is the commit columns of deploy/daemon/image-pins and deploy/polecat/seed-pins; nothing else in either file changes.\n"
 
