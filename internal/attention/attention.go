@@ -138,6 +138,9 @@ const (
 	// KindDispatchIdle: the dispatcher has a free seat and dispatchable work
 	// and has started nothing for several ticks.
 	KindDispatchIdle Kind = "dispatch-idle"
+	// KindDispatchEmpty: free seats exist and the spec dispatcher has had
+	// nothing to give them for a while (gt-0a2nq3).
+	KindDispatchEmpty Kind = "dispatch-empty"
 	// KindDeployFailed: a deploy workflow's newest run on an app rig's main or
 	// a v* tag failed, so a landing or a release did not ship (gt-hcbft).
 	KindDeployFailed Kind = "deploy-failed"
@@ -402,7 +405,7 @@ func Kinds() []Kind {
 		KindHostDisk, KindHostNodeDisk, KindHostMem, KindHostGoCacheTrim, KindHostDesktopPrune, KindHostBeadTablePublish,
 		KindHostForgejo, KindHostForgejoBackup, KindHostBackupUpload, KindHostDeployerCert, KindOMRubric, KindOutboxUnfiled, KindOutboxApplyFailed, KindHostProbe, KindTownStateOmitted,
 		KindQuestionNew, KindQuestionAnswered, KindQuestionStale,
-		KindOverseerSilent, KindDispatchIdle, KindDeployFailed, KindReviewBacklog,
+		KindOverseerSilent, KindDispatchIdle, KindDispatchEmpty, KindDeployFailed, KindReviewBacklog,
 		KindBirdReportStale, KindPostLandUnknown, KindGreenRef, KindDoltImageBehind,
 		KindDoltGrantsMissing,
 		KindDeployPairReady, KindDeployPairUnreadable, KindDeployPairStuck,
