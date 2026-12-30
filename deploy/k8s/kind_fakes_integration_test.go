@@ -3,6 +3,7 @@
 package k8s
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/testutil"
 )
@@ -34,9 +36,19 @@ type fakeFn func(name, state, calls string, args []string) int
 // fakeTools are the stubbed commands on the child PATH: the tools up.sh checks
 // and calls, so a call never reaches a host binary.
 var fakeTools = map[string]fakeFn{
-	"docker": fakeDocker, "colima": fakeColima, "sudo": fakeSudo, "sysctl": fakeSysctl,
-	"kind": fakeKind, "lsof": fakeLsof, "curl": fakeCurl, "go": fakeGo, "gt": logOnly,
-	"kubectl": logOnly, "helm": logOnly, "openssl": logOnly, "openshell": logOnly,
+	"docker":    fakeDocker,
+	"colima":    fakeColima,
+	"sudo":      fakeSudo,
+	"sysctl":    fakeSysctl,
+	"kind":      fakeKind,
+	"lsof":      fakeLsof,
+	"curl":      fakeCurl,
+	"go":        fakeGo,
+	"gt":        logOnly,
+	"kubectl":   logOnly,
+	"helm":      logOnly,
+	"openssl":   logOnly,
+	"openshell": logOnly,
 }
 
 func logOnly(name, state, calls string, args []string) int {
@@ -59,13 +71,13 @@ func fakeDocker(name, state, calls string, args []string) int {
 	logCall(calls, name, args)
 	switch {
 	case sub == "context" && argAt(args, 1) == "use":
-		writeFile(state+"/ctx", argAt(args, 2)+"\n")
+		writeStateFile(state+"/ctx", argAt(args, 2)+"\n")
 	case sub == "inspect":
 		if !exists(state + "/has-registry") {
 			return 1
 		}
 	case sub == "run":
-		writeFile(state+"/has-registry", "")
+		writeStateFile(state+"/has-registry", "")
 	case sub == "rm":
 		removeIfExists(state + "/has-registry")
 	case sub == "exec" && argAt(args, 1) == "-i":
@@ -86,7 +98,7 @@ func fakeColima(name, state, calls string, args []string) int {
 		if os.Getenv("STUB_COLIMA_FAIL") != "" {
 			return 1
 		}
-		writeFile(state+"/colima-running", "")
+		writeStateFile(state+"/colima-running", "")
 	case "stop":
 		flipContext(state)
 		removeIfExists(state + "/colima-running")
@@ -100,7 +112,7 @@ func fakeColima(name, state, calls string, args []string) int {
 // STUB_CTX_FLIP names the profile.
 func flipContext(state string) {
 	if v := os.Getenv("STUB_CTX_FLIP"); v != "" {
-		writeFile(state+"/ctx", v+"\n")
+		writeStateFile(state+"/ctx", v+"\n")
 	}
 }
 
@@ -129,7 +141,7 @@ func fakeSysctl(name, state, calls string, args []string) int {
 			break
 		}
 	}
-	writeFile(state+"/inotify-max", val)
+	writeStateFile(state+"/inotify-max", val)
 	return 0
 }
 
@@ -147,8 +159,8 @@ func fakeKind(name, state, calls string, args []string) int {
 		if cfg == "" {
 			cfg = "/dev/null"
 		}
-		writeFile(state+"/kind-config.yaml", readFile(cfg))
-		writeFile(state+"/cluster", "")
+		writeStateFile(state+"/kind-config.yaml", readFile(cfg))
+		writeStateFile(state+"/cluster", "")
 	case "delete cluster":
 		removeIfExists(state + "/cluster")
 	}
@@ -175,11 +187,11 @@ func fakeCurl(name, state, calls string, args []string) int {
 		}
 	}
 	if out != "" && out != "/dev/null" {
-		writeFile(out, "kind: List\n")
+		writeStateFile(out, "kind: List\n")
 		return 0
 	}
 	n := atoi(readFileOr(state+"/curl-calls", ""))
-	writeFile(state+"/curl-calls", strconv.Itoa(n+1)+"\n")
+	writeStateFile(state+"/curl-calls", strconv.Itoa(n+1)+"\n")
 	if n < atoi(os.Getenv("STUB_CURL_FAILS")) {
 		return 1
 	}
@@ -227,11 +239,31 @@ func argAt(args []string, i int) string {
 	}
 	return ""
 }
-func exists(path string) bool         { _, err := os.Stat(path); return err == nil }
-func readFile(path string) string     { b, err := os.ReadFile(path); must(err); return string(b) }
-func writeFile(path, content string)  { must(os.WriteFile(path, []byte(content), 0o644)) }
-func appendFile(path, content string) { writeFile(path, readFileOr(path, "")+content) }
-func readAll(r io.Reader) string      { b, err := io.ReadAll(r); must(err); return string(b) }
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+func readFile(path string) string {
+	b, err := os.ReadFile(path)
+	must(err)
+	return string(b)
+}
+
+func writeStateFile(path, content string) {
+	must(os.WriteFile(path, []byte(content), 0o644))
+}
+
+func appendFile(path, content string) {
+	writeStateFile(path, readFileOr(path, "")+content)
+}
+
+func readAll(r io.Reader) string {
+	b, err := io.ReadAll(r)
+	must(err)
+	return string(b)
+}
+
 func readFileOr(path, fallback string) string {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -239,11 +271,13 @@ func readFileOr(path, fallback string) string {
 	}
 	return string(b)
 }
+
 func removeIfExists(path string) {
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		must(err)
 	}
 }
+
 func atoi(s string) int {
 	n, err := strconv.Atoi(strings.TrimSpace(s))
 	if err != nil {
@@ -251,17 +285,25 @@ func atoi(s string) int {
 	}
 	return n
 }
-func umask() int { m := syscall.Umask(0); syscall.Umask(m); return m }
+
+func umask() int {
+	m := syscall.Umask(0)
+	syscall.Umask(m)
+	return m
+}
+
 func must(err error) {
 	if err != nil {
 		panic(err)
 	}
 }
+
 func run(name string, args []string) int {
 	cmd := exec.Command(name, args...)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	return exitCode(cmd.Run())
 }
+
 func exitCode(err error) int {
 	var ee *exec.ExitError
 	switch {
@@ -284,7 +326,7 @@ func newKindHarness(t *testing.T) *kindHarness {
 	dst := filepath.Join(h.root, "deploy", "k8s")
 	must(os.CopyFS(filepath.Join(dst, "kind"), os.DirFS("kind")))
 	must(os.CopyFS(filepath.Join(dst, "values"), os.DirFS("values")))
-	writeFile(filepath.Join(dst, "priority-classes.yaml"), readFile("priority-classes.yaml"))
+	writeStateFile(filepath.Join(dst, "priority-classes.yaml"), readFile("priority-classes.yaml"))
 	h.up = filepath.Join(dst, "kind", "up.sh")
 	must(os.MkdirAll(h.bin, 0o755))
 	self, err := os.Executable()
@@ -304,8 +346,8 @@ func newKindScenario(t *testing.T) *kindScenario {
 	for _, dir := range []string{s.home, s.state, s.tmp} {
 		must(os.MkdirAll(dir, 0o755))
 	}
-	writeFile(s.state+"/ctx", "desktop-linux\n")
-	writeFile(s.calls, "")
+	writeStateFile(s.state+"/ctx", "desktop-linux\n")
+	writeStateFile(s.calls, "")
 	return s
 }
 
@@ -314,7 +356,9 @@ func newKindScenario(t *testing.T) *kindScenario {
 // missing fake cannot reach a real tool on the host.
 func (s *kindScenario) run(t *testing.T, h *kindHarness, env []string, script string, args ...string) (string, int, string) {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), "bash", append([]string{script}, args...)...)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "bash", append([]string{script}, args...)...)
 	cmd.Env = append([]string{
 		"HOME=" + s.home, "CALLS=" + s.calls, "STATE=" + s.state, "GT_K8S_POLL_INTERVAL=0",
 		"TMPDIR=" + s.tmp, "PATH=" + h.bin + ":/usr/bin:/bin:/usr/sbin:/sbin",
@@ -329,59 +373,67 @@ func (s *kindScenario) run(t *testing.T, h *kindHarness, env []string, script st
 }
 
 // TestIntegrationKindFakesRecordCalls runs each logging fake through the
-// harness's run and asserts one call-log line per call; docker context show,
-// sudo and lsof record none.
+// harness's run and asserts every line of the call log: one line per call,
+// plus the go-cwd line for go; docker context show, sudo and lsof record none.
 func TestIntegrationKindFakesRecordCalls(t *testing.T) {
 	t.Parallel()
 	h := newKindHarness(t)
 	cases := []struct {
 		name string
 		cmd  string
-		want string // prefix of the one call-log line; empty expects an empty log
+		want []string // one prefix per call-log line; nil expects an empty log
 	}{
-		{name: "docker", cmd: "docker inspect gt-registry", want: "docker inspect gt-registry ["},
-		{name: "docker context use", cmd: "docker context use colima-gt-sbx", want: "docker context use colima-gt-sbx ["},
-		{name: "docker run", cmd: "docker run -d --name gt-registry registry:2", want: "docker run -d --name gt-registry registry:2 ["},
-		{name: "docker context show", cmd: "docker context show", want: ""},
-		{name: "colima", cmd: "colima status", want: "colima status ["},
-		{name: "sysctl", cmd: "sysctl --system", want: "sysctl --system ["},
-		{name: "kind", cmd: "kind get clusters", want: "kind get clusters ["},
-		{name: "curl", cmd: "curl -o /dev/null https://example.invalid/", want: "curl -o /dev/null https://example.invalid/ ["},
-		{name: "go", cmd: "go version", want: "go version ["},
-		{name: "gt", cmd: "gt version", want: "gt version ["},
-		{name: "kubectl", cmd: "kubectl get nodes", want: "kubectl get nodes ["},
-		{name: "helm", cmd: "helm list", want: "helm list ["},
-		{name: "openssl", cmd: "openssl version", want: "openssl version ["},
-		{name: "openshell", cmd: "openshell gateway list", want: "openshell gateway list ["},
-		{name: "sudo", cmd: "sudo true", want: ""},
-		{name: "lsof", cmd: "lsof -nP -iTCP:1", want: ""},
+		{name: "docker", cmd: "docker inspect gt-registry", want: []string{"docker inspect gt-registry ["}},
+		{name: "docker context use", cmd: "docker context use colima-gt-sbx", want: []string{"docker context use colima-gt-sbx ["}},
+		{name: "docker run", cmd: "docker run -d --name gt-registry registry:2", want: []string{"docker run -d --name gt-registry registry:2 ["}},
+		{name: "docker context show", cmd: "docker context show"},
+		{name: "colima", cmd: "colima status", want: []string{"colima status ["}},
+		{name: "sysctl", cmd: "sysctl --system", want: []string{"sysctl --system ["}},
+		{name: "kind", cmd: "kind get clusters", want: []string{"kind get clusters ["}},
+		{name: "curl", cmd: "curl -o /dev/null https://example.invalid/", want: []string{"curl -o /dev/null https://example.invalid/ ["}},
+		{name: "go", cmd: "go version", want: []string{"go version [", "go-cwd=" + h.root}},
+		{name: "gt", cmd: "gt version", want: []string{"gt version ["}},
+		{name: "kubectl", cmd: "kubectl get nodes", want: []string{"kubectl get nodes ["}},
+		{name: "helm", cmd: "helm list", want: []string{"helm list ["}},
+		{name: "openssl", cmd: "openssl version", want: []string{"openssl version ["}},
+		{name: "openshell", cmd: "openshell gateway list", want: []string{"openshell gateway list ["}},
+		{name: "sudo", cmd: "sudo true"},
+		{name: "lsof", cmd: "lsof -nP -iTCP:1"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			s := newKindScenario(t)
 			_, _, calls := s.run(t, h, nil, "-c", tc.cmd)
-			if tc.want == "" {
+			if len(tc.want) == 0 {
 				if calls != "" {
 					t.Fatalf("%s recorded calls, want none:\n%s", tc.cmd, calls)
 				}
 				return
 			}
-			logLines := 0
-			for _, line := range strings.Split(calls, "\n") {
-				if !strings.Contains(line, " [DOCKER_HOST=") {
+			var lines []string
+			if calls != "" {
+				lines = strings.Split(calls, "\n")
+			}
+			if len(lines) != len(tc.want) {
+				t.Fatalf("%s wrote %d call-log lines, want %d:\n%s", tc.cmd, len(lines), len(tc.want), calls)
+			}
+			for i, want := range tc.want {
+				line := lines[i]
+				if strings.HasPrefix(want, "go-cwd=") {
+					if line != want {
+						t.Errorf("call-log line %d = %q, want %q", i+1, line, want)
+					}
 					continue
 				}
-				logLines++
-				if !strings.HasPrefix(line, tc.want) {
-					t.Errorf("call-log line = %q, want prefix %q", line, tc.want)
+				if !strings.HasPrefix(line, want) {
+					t.Errorf("call-log line %d = %q, want prefix %q", i+1, line, want)
 				}
-				if !strings.Contains(line, "KUBECONFIG=") || !strings.Contains(line, "XDG=") || !strings.Contains(line, "UMASK=") {
-					t.Errorf("call-log line lacks the env fields: %q", line)
+				for _, field := range []string{" [DOCKER_HOST=", "KUBECONFIG=", "XDG=", "UMASK="} {
+					if !strings.Contains(line, field) {
+						t.Errorf("call-log line %d lacks %q: %q", i+1, field, line)
+					}
 				}
-			}
-			if logLines != 1 {
-				t.Errorf("%s wrote %d call-log lines, want 1:\n%s", tc.cmd, logLines, calls)
 			}
 		})
 	}

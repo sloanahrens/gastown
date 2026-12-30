@@ -77,11 +77,11 @@ func TestIntegrationKindRefusals(t *testing.T) {
 	h := newKindHarness(t)
 	busy := func(port string) func(*kindScenario) {
 		return func(s *kindScenario) {
-			writeFile(s.state+"/busy-port", port+"\n")
-			writeFile(s.state+"/colima-running", "")
+			writeStateFile(s.state+"/busy-port", port+"\n")
+			writeStateFile(s.state+"/colima-running", "")
 		}
 	}
-	running := func(s *kindScenario) { writeFile(s.state+"/colima-running", "") }
+	running := func(s *kindScenario) { writeStateFile(s.state+"/colima-running", "") }
 	cases := []kindRefusal{
 		{name: "colima fails after flipping the docker context", env: []string{"STUB_CTX_FLIP=colima-gt-sbx", "STUB_COLIMA_FAIL=1"}, want: "colima start gt-sbx failed", forbid: "docker run", check: checkColimaFail},
 		{name: "someone else owns the gateway port", setup: busy("28443"), want: "28443"},
