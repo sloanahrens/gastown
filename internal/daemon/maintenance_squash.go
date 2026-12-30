@@ -36,18 +36,16 @@ import (
 // leaves the run to the next day's check (squashArchiveToCut, gt-kq95uc). It is
 // then run by doltsquash.Run, which holds the town's run marker for its whole
 // length so two daemons cannot run it at once, the maintenance gc flag so a gc
-// cycle cannot run beside it (gt-bufge0), and doltMaintMu's write side so no gc
-// call or Dolt task runs beside it (gt-g0lds7). Each run is recorded in
-// maintenance_state.json and in one daemon/squash_ledger.jsonl line (gt-5v1fye),
-// and a failed run or a swap that kept both branches raises one attention item
-// (gt-0g4yoa).
+// cycle cannot run beside it, and doltMaintMu's write side so no gc
+// call or Dolt task runs beside it. Each run is recorded in
+// maintenance_state.json and in one daemon/squash_ledger.jsonl line,
+// and a failed run or a swap that kept both branches raises one attention item.
 //
 // The check rides the scheduled_maintenance tick but not its window and not
 // its quiet-window guard: its readings are taken on every tick regardless, and
-// a reading taken only in a quiet instant would almost never be taken
-// (gt-y6ovz). It runs off the tick's goroutine because its Dolt reads and a
-// run's steps can each wait out a bound and the loop carries the heartbeat
-// (gt-uvxy, gt-23zbmi).
+// a reading taken only in a quiet instant would almost never be
+// taken. It runs off the tick's goroutine because its Dolt reads and a
+// run's steps can each wait out a bound and the loop carries the heartbeat.
 
 const (
 	// squashCheckPatrol is the daily check's key in daemon/patrol_last_run.json.
@@ -107,13 +105,13 @@ const (
 	// squashStateResetAlertKey is the alert a held gate after a state reset
 	// raises: a state write replaced an unreadable file, the squash records it
 	// held are gone, and every database's gate is held for squashResetHold from
-	// the stamp (gt-cbm58l).
+	// the stamp.
 	squashStateResetAlertKey = "squash:state-reset"
 
 	// squashLastRunFutureAlertKeyPrefix names the alert a database whose last
 	// recorded run is ahead of the check's clock raises. One key per database:
 	// the fault is that database's record, so it must not merge with another
-	// database's alert or with the town-wide state alert (gt-uia6nj).
+	// database's alert or with the town-wide state alert.
 	squashLastRunFutureAlertKeyPrefix = "squash:last-run-future:"
 	// squashResetHold is how long the stamp holds every database's gate: the gate's own
 	// interval, which squashCheckInterval follows too, so the two cannot drift apart.
@@ -211,7 +209,7 @@ type squashStep struct {
 // daemon builds no squash step and its tick does nothing for it
 // (config.ParseSquash). A block that is on but holds a value out of bounds is
 // an error naming its daemon.json key, and no step is built, so the check never
-// runs with a bound nobody wrote (gt-f1or4z).
+// runs with a bound nobody wrote.
 func (d *Daemon) squashStep() (*squashStep, error) {
 	var sm *agentconfig.ScheduledMaintenanceConfig
 	if pc := d.patrol(); pc != nil && pc.Patrols != nil {
@@ -230,7 +228,7 @@ func (d *Daemon) squashStep() (*squashStep, error) {
 // triggerSquashCheck runs the daily check when it is due, on its own
 // goroutine. It is called on every scheduled_maintenance tick, so it decides
 // due-ness itself rather than being called once a day: a daemon restart resets
-// an in-process ticker but not the persisted last run (gt-ima2), and the
+// an in-process ticker but not the persisted last run, and the
 // check's own record is what keeps it to once a day.
 //
 // A step built from no block (the block absent or off) ends the tick here with
@@ -356,8 +354,8 @@ func (d *Daemon) runSquashCheck(step *squashStep, now time.Time) {
 	for _, db := range step.settings.Databases {
 		// A failed or killed run can leave the database with no main, and its own
 		// record then holds the 24-hour gate shut, so recovery runs first, before
-		// the readings and Decide, whatever either says (gt-ngculo). A Recovery
-		// that dropped or kept a branch is logged here (gt-6f9e8i); a held marker
+		// the readings and Decide, whatever either says. A Recovery
+		// that dropped or kept a branch is logged here; a held marker
 		// and an error each leave this database's check undecided and skip it,
 		// because its catalog is not one the readings and Decide can safely judge.
 		recovery, err := d.maintenance().squashRecover(ctx, d, db, now, step.settings)
@@ -385,7 +383,7 @@ func (d *Daemon) runSquashCheck(step *squashStep, now time.Time) {
 		if recovery != nil {
 			// The line names the recovery's work, so it is written only when a
 			// branch was dropped or kept: a Recovery that changed no branch did
-			// nothing for the line to report (gt-6f9e8i).
+			// nothing for the line to report.
 			if len(recovery.Dropped) > 0 || len(recovery.Kept) > 0 {
 				d.logger.Printf("squash: %s: recovered a dead run (%s): dropped %s, kept %s: %s",
 					db, recovery.State, squashBranchList(recovery.Dropped), squashBranchList(recovery.Kept), recovery.Reason)
@@ -422,7 +420,7 @@ func (d *Daemon) runSquashCheck(step *squashStep, now time.Time) {
 		// settled before the readings and Decide, which then run as today. A swap
 		// first seen on this check has no recorded time yet, so it is younger than
 		// the period. An error or a held guard keeps the time so the next check
-		// tries again (gt-fuuwk0).
+		// tries again.
 		if recovery.Complete() {
 			if swappedAt := st.Squash[db].SwappedAt; !swappedAt.IsZero() && !now.Before(swappedAt.Add(step.settings.Retain)) {
 				res, err := d.retainSquashDatabaseExclusive(ctx, db, now, swappedAt, step.settings)
@@ -431,8 +429,8 @@ func (d *Daemon) runSquashCheck(step *squashStep, now time.Time) {
 					d.logger.Printf("squash: WARNING: %s: the retention failed: %v — the check did not decide", db, err)
 					// A held guard or marker only waits: the retention sent nothing, and
 					// the next check tries again. An unreadable Job list is escalated, though it
-					// matches errSquashGCRunning (gt-przrau). Any other error raises one item, as a
-					// failed recovery does, so a person sees the failed retention (gt-rpzec6).
+					// matches errSquashGCRunning. Any other error raises one item, as a
+					// failed recovery does, so a person sees the failed retention.
 					if errors.Is(err, errSquashUpdateJobsUnreadable) || (!errors.Is(err, errSquashGCRunning) && !errors.Is(err, errSquashDoltTaskInFlight) && !errors.Is(err, doltsquash.ErrRunMarkerHeld)) {
 						d.maintenance().escalate(d, squashAlertSource, squashRetainErrorItem(db, err))
 					}
@@ -440,7 +438,7 @@ func (d *Daemon) runSquashCheck(step *squashStep, now time.Time) {
 				}
 				d.logger.Printf("squash: %s: retention: %s", db, res.Reason)
 				// A verification that found a pair differing drops neither branch, so the
-				// swap stands with both kept: one item names the pair (gt-rpzec6).
+				// swap stands with both kept: one item names the pair.
 				if res.Mismatch != nil {
 					d.maintenance().escalate(d, squashAlertSource, squashRetainMismatchItem(db, res.Mismatch))
 				}
@@ -487,7 +485,7 @@ func (d *Daemon) runSquashCheck(step *squashStep, now time.Time) {
 		// Decide answered for this database, so a future-run alert raised for it
 		// stands down on this check. A refusal of another kind (a keep window out
 		// of bounds) did not judge the gate, so it leaves the alert open: the
-		// record may still lie ahead of the clock (gt-pjfwt9).
+		// record may still lie ahead of the clock.
 		d.clearAlerts(fmt.Sprintf("the squash check judged the last run of %s", db), squashLastRunFutureAlertKey(db))
 		reason := dec.Reason
 		if !dec.Due {
@@ -509,7 +507,7 @@ func (d *Daemon) runSquashCheck(step *squashStep, now time.Time) {
 		// records its BEFORE (step 3), or the rebase discards commits that were
 		// never written out. A run deferred here is not a failed decision: the
 		// check records its completion, and the next day's check decides again
-		// from the archive the deferral left further along (gt-kq95uc).
+		// from the archive the deferral left further along.
 		archive, err := d.squashArchiveToCut(db, dec.Cut)
 		switch {
 		case errors.Is(err, errSquashArchiveScheduledPass):
@@ -529,7 +527,7 @@ func (d *Daemon) runSquashCheck(step *squashStep, now time.Time) {
 		res, err := d.runSquashDatabaseExclusive(ctx, db, dec.Cut, step.settings)
 		if errors.Is(err, errSquashGCRunning) {
 			// The gc flag deferred this run: its stamp starts the deferral's day, and
-			// the alert waits for that day (gt-2o03sg). A failure is logged and the
+			// the alert waits for that day. A failure is logged and the
 			// check is due again after squashCheckRetryAfter, so the next one asks again.
 			undecided = true
 			if err := d.markSquashDeferred(db); err != nil {
@@ -543,7 +541,7 @@ func (d *Daemon) runSquashCheck(step *squashStep, now time.Time) {
 			}
 			continue
 		}
-		// Any other outcome of the run ends the deferral (gt-2o03sg), clearing its
+		// Any other outcome of the run ends the deferral, clearing its
 		// raised alert; a refused clear leaves the stamp standing, so the check is due again.
 		if err := d.endSquashDeferral(db); err != nil {
 			undecided = true
@@ -577,7 +575,7 @@ func (d *Daemon) runSquashCheck(step *squashStep, now time.Time) {
 // takes is its own bound, and nothing here alarms a flag held for many retries.
 var errSquashGCRunning = errors.New("the maintenance gc flag is held")
 
-// errSquashUpdateJobsUnreadable reports an unreadable update Job list (gt-przrau).
+// errSquashUpdateJobsUnreadable reports an unreadable update Job list.
 var errSquashUpdateJobsUnreadable = errors.New("the update Jobs cannot be read")
 
 // squashUpdateReadHold is holdSquashGuards' hold for an unreadable update Job list:
@@ -613,13 +611,13 @@ func (d *Daemon) runSquashDatabaseExclusive(ctx context.Context, db string, cut 
 // to maintenanceGCLockWait, and one still held after it returns
 // errSquashDoltTaskInFlight and runs nothing. The gc flag is taken before the
 // wait and held through it; each guard is released by the take that ended, so a
-// deferred run never frees a cycle's flag (gt-g0lds7). While it holds the flag it
-// names itself in maintenanceFlagHolder (gt-w4xl61). Both guards are released on
+// deferred run never frees a cycle's flag. While it holds the flag it
+// names itself in maintenanceFlagHolder. Both guards are released on
 // every return, a panic included.
 //
 // An update Job still active refuses before either guard is taken, with the
-// reason updateRunHold names wrapped in errSquashGCRunning (gt-v7rrch); an
-// unreadable Job list holds as squashUpdateReadHold (gt-przrau).
+// reason updateRunHold names wrapped in errSquashGCRunning; an
+// unreadable Job list holds as squashUpdateReadHold.
 func (d *Daemon) holdSquashGuards(holder string, fn func() error) error {
 	if reason, readFailed := d.updateRunHoldCause(d.maintenance().now()); reason != "" {
 		if readFailed {
@@ -1010,7 +1008,7 @@ var errStateCopyStands = errors.New("the first copy stands")
 func keepStateCopy(path string) (string, error) {
 	return keepStateCopyWith(path, func(name string) (io.WriteCloser, error) {
 		// 0600: the copy is evidence for the operator, and it must not be readable by
-		// others beside a state file that was not (gt-wr0yww).
+		// others beside a state file that was not.
 		return os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	})
 }
@@ -1513,13 +1511,13 @@ func squashBranchList(names []string) string {
 
 // alertClockPath is the alert clock's directory for the daemon's squash
 // deferral stamps: <town>/daemon/alert_clock, beside the daemon's other state
-// files (gt-b8na21).
+// files.
 func alertClockPath(townRoot string) string {
 	return filepath.Join(townRoot, "daemon", "alert_clock")
 }
 
 // squashDeferClockKey is the alert clock key holding when the gc flag first
-// deferred db's squash checks: one entry per database (gt-b8na21).
+// deferred db's squash checks: one entry per database.
 func squashDeferClockKey(db string) string {
 	return "squash-defer:" + db
 }
@@ -1541,7 +1539,7 @@ func (d *Daemon) squashDeferredSince(db string) time.Time {
 // keeps its time, so the alert's day counts from the start of the run rather
 // than from the latest deferral, and a daemon roll does not restart it. A stamp
 // that cannot be written is returned, because a lost stamp hides the run from
-// the alert (gt-n6kgco).
+// the alert.
 func (d *Daemon) markSquashDeferred(db string) error {
 	if !d.squashDeferredSince(db).IsZero() {
 		return nil
@@ -1559,7 +1557,7 @@ func (d *Daemon) markSquashDeferred(db string) error {
 // so the run is not reset while its mark outlives it, and the error is returned.
 // A database with no stamp or mark is already clear, so its removal reports no
 // error; any other failure is returned, because a stamp that outlives the run it
-// started would keep that run's window alive (gt-jykwan, gt-w9z5ob).
+// started would keep that run's window alive.
 func (d *Daemon) clearSquashDeferred(db string) error {
 	dir := alertClockPath(d.config.TownRoot)
 	for _, key := range []string{squashAlertedClockKey(db), squashDeferClockKey(db)} {
@@ -1576,7 +1574,7 @@ func (d *Daemon) clearSquashDeferred(db string) error {
 // reads as set sends one clear of its alert, so a run that ends closes it before
 // its next deferral starts. clearSquashDeferred then removes the deferral stamp
 // and the mark. A refused clear names db, leaves both standing and is tried
-// again by the next end (gt-4ji3nf).
+// again by the next end.
 func (d *Daemon) endSquashDeferral(db string) error {
 	clock := alertClock{dir: alertClockPath(d.config.TownRoot)}
 	if _, alerted := clock.last(squashAlertedClockKey(db)); alerted {
@@ -1622,7 +1620,7 @@ func squashDeferAlertMessage(db string, held time.Duration) string {
 }
 
 // squashAlertedClockKey is the alert clock key marking db's squash deferral
-// alert as raised: one entry per database (gt-jyjnxd). db is a name
+// alert as raised: one entry per database. db is a name
 // config.ParseSquash accepted, so it holds only letters, digits, underscore and
 // hyphen before it reaches this entry's path.
 func squashAlertedClockKey(db string) string {
@@ -1632,7 +1630,7 @@ func squashAlertedClockKey(db string) string {
 // squashLastRunFutureAlertKey is the alert key for db's recorded last run
 // lying ahead of the check's clock. db is a name config.ParseSquash accepted,
 // so it holds only letters, digits, underscore and hyphen before it reaches
-// this key (gt-uia6nj).
+// this key.
 func squashLastRunFutureAlertKey(db string) string {
 	return squashLastRunFutureAlertKeyPrefix + db
 }
@@ -1641,17 +1639,17 @@ func squashLastRunFutureAlertKey(db string) string {
 // held its squash checks for squashDeferAlertAfter, and returns the delivery
 // error when it does. A database with no deferral stamp, one deferred for less
 // than a day and one already marked alerted raise nothing. The stamp is read
-// from the alert clock, so a daemon roll does not restart the wait (gt-b8na21).
+// from the alert clock, so a daemon roll does not restart the wait.
 //
 // A delivered alert is marked under squashAlertedClockKey, and the mark is read
 // back here, so a marked database raises no second alert however often the
-// deferral asks (gt-w9z5ob). A mark that cannot be read or parsed reads as not
+// deferral asks. A mark that cannot be read or parsed reads as not
 // alerted, so once the day is up the alert is raised again and the mark
 // rewritten: the clock's contract puts one extra alert ahead of hiding the
 // condition (alert_clock.go).
 // A failed delivery, and a mark that cannot be written, return their error and
-// leave no mark, so the next deferral asks again (gt-7z081y) rather than losing
-// the alert. runSquashCheck's gc-flag deferral is the caller (gt-2o03sg).
+// leave no mark, so the next deferral asks again rather than losing
+// the alert. runSquashCheck's gc-flag deferral is the caller.
 func (d *Daemon) raiseSquashDeferAlert(db string, now time.Time) error {
 	clock := alertClock{dir: alertClockPath(d.config.TownRoot)}
 	first := d.squashDeferredSince(db)

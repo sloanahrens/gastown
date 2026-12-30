@@ -12,12 +12,11 @@ import (
 
 // A gc that stops happening is invisible: from 2026-09-25 to 2026-10-12 the
 // 03:00 window never opened (the host is off overnight) and the gt database
-// went 17 days with no completed gc, with nothing said (gt-2l9zd). This check
+// went 17 days with no completed gc, with nothing said. This check
 // rides the existing scheduled_maintenance tick and raises the daemon's keyed
 // escalations — the mechanism the rebuild-gt alerts use — so a database past
 // its window reaches the attention queue, the health line's escalation count
-// and the operator, and clears through the same key once its gc completes
-// (gt-vwry).
+// and the operator, and clears through the same key once its gc completes.
 
 const (
 	// maintenanceGCStaleAfter is how old a database's last completed gc may be
@@ -49,7 +48,7 @@ func doltGCStaleAlertKey(db string) string { return doltGCStaleAlertKeyPrefix + 
 // It is called from the daemon's select loop, and each gt escalate it makes can
 // take about three minutes when Dolt hangs (60s x 3 attempts plus backoff), so
 // run inline it would hold the Dolt health check, the heartbeat and signal
-// handling for that long per stale database (gt-3v0sf).
+// handling for that long per stale database.
 //
 // One check is in flight at a time: a tick that finds the previous one still
 // delivering returns, and the next tick starts again from the state file, so a
@@ -78,7 +77,7 @@ func (d *Daemon) checkStaleMaintenanceGC(now time.Time, list func() ([]string, e
 // tick fires every five minutes while gt escalate records a repeat on the open
 // escalation bead — a Dolt write per call — so only the transition into and out
 // of staleness costs one, and a daemon that restarted in between still clears
-// the key whose database recovered while it was down (gt-g49yk).
+// the key whose database recovered while it was down.
 func (d *Daemon) settleStaleMaintenanceGC(now time.Time, list func() ([]string, error)) {
 	st, err := loadMaintenanceGCState(d.config.TownRoot)
 	if err != nil {
@@ -112,7 +111,7 @@ func (d *Daemon) settleStaleMaintenanceGC(now time.Time, list func() ([]string, 
 
 	for _, db := range stale {
 		if st.StaleGCAlerts[doltGCStaleAlertKey(db)] {
-			continue // Open already; raising again is a write per tick (gt-vwry).
+			continue // Open already; raising again is a write per tick.
 		}
 		d.raiseStaleGCAlert(doltGCStaleAlertKey(db), staleGCMessage(now, db, st))
 	}
@@ -191,7 +190,7 @@ func staleGCMessage(now time.Time, db string, st maintenanceGCState) string {
 
 // raiseStaleGCAlert raises one database's keyed alert and records the key open.
 // The record follows the delivery, so an alert gt escalate dropped is raised
-// again on the next tick rather than remembered as delivered (gt-kox0).
+// again on the next tick rather than remembered as delivered.
 func (d *Daemon) raiseStaleGCAlert(key, message string) {
 	if err := d.escalateAlertSeverity(maintenanceGCStaleAlertSeverity, key, maintenanceGCAlertSource, message); err != nil {
 		d.logger.Printf("scheduled_maintenance: alert %s did not reach the town; retrying next tick: %v", key, err)
