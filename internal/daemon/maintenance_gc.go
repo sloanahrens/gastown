@@ -27,7 +27,7 @@ import (
 )
 
 // scheduled_maintenance's gc: history-preserving garbage collection, the
-// town's one GC actor (gt-8z769.3).
+// town's one GC actor.
 //
 // Per database, in the maintenance window, run CALL dolt_gc('--full',
 // '--archive-level=0') over the daemon's SQL connection to the running server
@@ -38,17 +38,17 @@ import (
 //     maintenanceOldGenGrowth larger than right after its last gc. This one
 //     reads the server's data dir, so it applies only where that dir is on
 //     this host; in the pod the server's data dir is the Mac's, the week alone
-//     decides, and no size is read (gt-lc16x3).
+//     decides, and no size is read.
 //
 // Old-gen is the trigger because it is the growth: the 2026-09-29 offline
-// measurement (gt-8z769) showed a full gc reclaims almost nothing on a
+// measurement showed a full gc reclaims almost nothing on a
 // database whose size is commit history, so a total-size trigger fires on
 // growth gc cannot remove. A pause marker (internal/doltpause) covers each gc
 // call. It never flattens, never rewrites a commit, never pushes.
 
 const (
 	// ScheduledMaintenanceInterval is the patrol's cadence: it decides by the
-	// calendar, once a night, and the jobs list reads this constant (gt-jm5yhz).
+	// calendar, once a night, and the jobs list reads this constant.
 	ScheduledMaintenanceInterval = 24 * time.Hour
 
 	// maintenanceGCHolder is the name a gc cycle leaves in maintenanceFlagHolder
@@ -81,7 +81,7 @@ const (
 	maintenancePauseSlack = 5 * time.Minute
 
 	// maintenanceGCRestartCap is how long a pending upgrade restart waits for
-	// a maintenance gc cycle in flight before it restarts anyway (gt-oucgn).
+	// a maintenance gc cycle in flight before it restarts anyway.
 	// It is the gc's own bound, not an invented one: one CALL
 	// dolt_gc('--full') is cut off at maintenanceGCTimeout, and the pause
 	// marker that covers it outlives the call by maintenancePauseSlack. A
@@ -92,7 +92,7 @@ const (
 	maintenanceGCRestartCap = maintenanceGCTimeout + maintenancePauseSlack
 
 	// maintenanceGCHoldBound bounds only the wait for the landing passes in
-	// flight to end after the gc has taken its landing hold (gt-j5q02z). The
+	// flight to end after the gc has taken its landing hold. The
 	// hold itself lasts the whole cycle: it is taken once the cycle has a
 	// database due and released on every exit, so a gc that runs holds new
 	// passes off for its run too. A pass that outlasts the bound defers the gc to
@@ -110,13 +110,13 @@ const (
 	maintenanceGCStateFileName = "maintenance_state.json"
 
 	// maintenanceGCStateMaxBytes bounds the state file the daemon reads: it
-	// writes a few KB, so a larger file is not its state (gt-3niiii).
+	// writes a few KB, so a larger file is not its state.
 	maintenanceGCStateMaxBytes = 4 << 20
 
 	// maintenanceGCLockWait bounds one database's gc wait for the daemon's
 	// Dolt tasks to release doltMaintMu's read side, in maintenanceGCLockPoll
 	// steps; the jsonl export (~23 s, on a schedule that lands on ticks)
-	// finishes inside it (gt-u15nxv). maintenanceGCLockPolls caps the attempts
+	// finishes inside it. maintenanceGCLockPolls caps the attempts
 	// too, so a clock that does not advance still ends the wait.
 	maintenanceGCLockWait  = 60 * time.Second
 	maintenanceGCLockPoll  = time.Second
@@ -183,7 +183,7 @@ type maintenanceGCState struct {
 	// StaleGCAlerts is the set of stale-gc alert keys left open
 	// (maintenance_gc_stale.go). It is persisted because a daemon restarts
 	// every few hours and an alert whose condition ended while it was down
-	// still has to be cleared (gt-g49yk).
+	// still has to be cleared.
 	StaleGCAlerts map[string]bool `json:"stale_gc_alerts,omitempty"`
 
 	// ArchiveWatermarks is, per database, the commit cursor the history archive
@@ -195,8 +195,7 @@ type maintenanceGCState struct {
 	// ArchiveEventsWatermarks is, per database, the newest events row the
 	// history archive last wrote out and the ids inside its lookback window.
 	// The events table is in Dolt's dolt_ignore list, so it is in no commit and
-	// no backup: this cursor is the live server's only durable position
-	// (gt-7nxj4).
+	// no backup: this cursor is the live server's only durable position.
 	ArchiveEventsWatermarks map[string]EventsArchiveWatermark `json:"archive_events_watermarks,omitempty"`
 
 	// Squash is, per database, the rolling squash's last run: when it started
@@ -207,13 +206,13 @@ type maintenanceGCState struct {
 	// LastUpdateAlertRunID is the run id of the last failed, partial or
 	// aborted update run whose ended-badly alert was announced
 	// (update_alerts.go). A daemon restart reads it, so the same run is not
-	// announced twice (gt-8xjnw).
+	// announced twice.
 	LastUpdateAlertRunID string `json:"last_update_alert_run_id,omitempty"`
 
 	// StateResetAt is when a state write replaced an unreadable file, and
 	// StateResetCopy where the old bytes were kept (or why they were not): the
 	// squash records the file held are gone, and the squash check holds its gate
-	// for a day after the stamp (gt-yvh1vv). Zero and empty on a state never reset.
+	// for a day after the stamp. Zero and empty on a state never reset.
 	StateResetAt   time.Time `json:"state_reset_at,omitzero"`
 	StateResetCopy string    `json:"state_reset_copy,omitempty"`
 }
@@ -233,7 +232,7 @@ var errMaintenanceGCStateAbsent = errors.New("no maintenance state file")
 // valid maintenance state: bytes that are not JSON, or JSON holding nothing the
 // daemon writes. It is the one read error a write replaces the file for: its
 // contents are known to be unusable, where a file that could not be read may still
-// hold the squash records and archive cursors (gt-tv0919).
+// hold the squash records and archive cursors.
 var errMaintenanceGCStateUnparseable = errors.New("unparseable")
 
 // loadMaintenanceGCState reads the baselines. A missing file is empty state; a
@@ -286,11 +285,11 @@ var squashRecordFloor = time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)
 // maintenanceGCStateMaxBytes is refused with the bound in the error before it is
 // read whole. Both are plain errors, not errMaintenanceGCStateUnparseable: a
 // write replaces the path for that sentinel, which must not happen to a link or
-// to a file too large to be the daemon's (gt-3niiii).
+// to a file too large to be the daemon's.
 //
 // The bytes are then read through one opened file (readMaintenanceGCStateFile),
 // whose Stat refuses a non-regular file and judges the size on the same
-// descriptor the read uses, not by name (gt-rqv6o1).
+// descriptor the read uses, not by name.
 func readMaintenanceGCState(townRoot string) (maintenanceGCState, error) {
 	st := maintenanceGCState{
 		PostGCBytes:             map[string]int64{},
@@ -327,7 +326,7 @@ func readMaintenanceGCState(townRoot string) (maintenanceGCState, error) {
 	// A file that parses but holds nothing the daemon writes ({} or null) is as
 	// unreadable as one that does not parse: the daemon always writes last_gc as
 	// an object (squash is omitted until a run is recorded), and a size is never
-	// below zero (gt-u43s2r).
+	// below zero.
 	var keys map[string]json.RawMessage
 	if err := json.Unmarshal(data, &keys); err != nil || len(keys["last_gc"]) == 0 || string(keys["last_gc"]) == "null" {
 		return st, fmt.Errorf("parse %s: %w: not the state object the daemon writes (last_gc is missing)", maintenanceGCStateFileName, errMaintenanceGCStateUnparseable)
@@ -344,7 +343,7 @@ func readMaintenanceGCState(townRoot string) (maintenanceGCState, error) {
 	// recorded or as an age far beyond the gate, and opens the 24-hour gate: the
 	// hole the checks above close for the file as a whole. The zero time written
 	// with a UTC offset is a different instant from time.Time{}, so IsZero alone is
-	// not enough (gt-53x4vs).
+	// not enough.
 	for db, rec := range parsed.Squash {
 		if rec.LastRun.Before(squashRecordFloor) {
 			return st, fmt.Errorf("parse %s: %w: the squash record of %s has no plausible last run", maintenanceGCStateFileName, errMaintenanceGCStateUnparseable, db)
@@ -384,7 +383,7 @@ func readMaintenanceGCState(townRoot string) (maintenanceGCState, error) {
 // and O_NONBLOCK stops a FIFO swapped in there from holding the open under
 // maintenanceGCStateMu; Stat runs on that descriptor, so the file judged is the
 // file read. A failed open or Stat is returned as is, and neither refusal wraps
-// errMaintenanceGCStateUnparseable, so a write replaces neither file (gt-rqv6o1).
+// errMaintenanceGCStateUnparseable, so a write replaces neither file.
 func readMaintenanceGCStateFile(path string) ([]byte, error) {
 	var data []byte
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
@@ -425,7 +424,7 @@ func nonRegularStateFile(path string, mode fs.FileMode) error {
 // writes it back atomically. A file that was read and does not parse is
 // replaced rather than failing forever; a file that could not be read is not
 // replaced, and its error is returned with nothing written, because it may
-// still hold records a later read will find (gt-tv0919). now is the stamp a
+// still hold records a later read will find. now is the stamp a
 // replacement records: the caller's clock reading, so a test can drive it.
 func updateMaintenanceGCState(townRoot string, now time.Time, fn func(*maintenanceGCState)) error {
 	maintenanceGCStateMu.Lock()
@@ -437,7 +436,7 @@ func updateMaintenanceGCState(townRoot string, now time.Time, fn func(*maintenan
 	case errors.Is(err, errMaintenanceGCStateUnparseable):
 		// An unparseable file is still replaced, so no writer wedges on it, but
 		// its bytes are kept once and the replacement is stamped: the squash
-		// records it held are gone (gt-yvh1vv).
+		// records it held are gone.
 		copyPath, copyErr := keepStateCopy(path)
 		if copyErr != nil && !errors.Is(copyErr, errStateCopyStands) {
 			copyPath = "not kept: " + copyErr.Error()
@@ -472,7 +471,7 @@ func recordMaintenanceGCRun(townRoot, db string, before, after gcMeasure, at tim
 // server's data dir (the pod): there is no before or after size, and writing
 // zeros into the size and old-gen baselines would turn "unknown" into "0" for
 // the next host that can read the directory, whose growth trigger would then
-// fire on any old gen at all (gt-lc16x3). The figure an older measured gc left
+// fire on any old gen at all. The figure an older measured gc left
 // describes no gc of this run, so it goes too.
 func recordMaintenanceGCRunTime(townRoot, db string, at time.Time) error {
 	err := updateMaintenanceGCState(townRoot, at, func(st *maintenanceGCState) {
@@ -533,7 +532,7 @@ func isDoltJournalFile(name string) bool {
 // it is a fixed-capacity mapping, so its size measures how long it has been
 // since the last truncation rather than what a database holds. Counting it
 // read hq at 1,708.9 MiB against 235 MB on disk, and made each before/after
-// pair a measure of the journal rather than of the gc (gt-7yejc).
+// pair a measure of the journal rather than of the gc.
 func dirSize(root string) (int64, error) {
 	if _, err := os.Stat(root); err != nil {
 		return 0, err
@@ -613,7 +612,7 @@ func maintenanceSlotHolders(townRoot string) ([]string, error) {
 //   - no container-gate slot or in-flight marker held by anyone (refinery gate,
 //     batch gate, polecat verification suite, review).
 //
-// The town does not have to be idle (gt-mdejo): soft work — plugin runs, dog
+// The town does not have to be idle: soft work — plugin runs, dog
 // cycles, the daemon's own ticks and scans — reruns from the next tick, and a
 // working polecat is a reader of a gc that takes seconds (51 bd reads and 21
 // writes through a --full gc, slowest about a second, none failed). Demanding
@@ -654,7 +653,7 @@ func (d *Daemon) maintenanceGCWaitIdle(idle <-chan struct{}) bool {
 
 // maintenanceGCDemand describes the town the gc ran beside: how many polecats
 // had a fresh "working" heartbeat and which soft daemon work was in flight.
-// Both used to defer the gc and no longer do (gt-mdejo), so this line is the
+// Both used to defer the gc and no longer do, so this line is the
 // only trace they leave — it reports, and gates nothing.
 func (d *Daemon) maintenanceGCDemand() string {
 	var what []string
@@ -683,7 +682,7 @@ func (d *Daemon) maintenanceGCDemand() string {
 // session heartbeat says working and is fresher than
 // maintenancePolecatFreshness. File reads only — no tmux, no bd.
 //
-// A working polecat does not defer a gc (gt-mdejo): its caller is
+// A working polecat does not defer a gc: its caller is
 // maintenanceGCDemand, which puts the count in the log line and gates nothing.
 //
 // A rig with no polecats directory has no polecats. Any other listing error
@@ -801,7 +800,7 @@ type maintenanceGCResult struct {
 // maintenanceGCLockPoll apart until the daemon's Dolt tasks release the read
 // side or maintenanceGCLockWait passes; true means the caller must unlock. A
 // task that shares the tick's schedule no longer costs the tick its only
-// attempt (gt-u15nxv), and the seams let a test run the wait on a fake clock.
+// attempt, and the seams let a test run the wait on a fake clock.
 func (d *Daemon) lockWithin(now func() time.Time, sleep func(time.Duration)) bool {
 	deadline := now().Add(maintenanceGCLockWait)
 	for polls := 0; polls <= maintenanceGCLockPolls; polls++ {
@@ -865,7 +864,7 @@ func (d *Daemon) maintenanceGCCycle(databases []string, dataDir string, localDat
 	}
 	// Largest first: the run stops when the town gets busy or a gc fails, so
 	// the database that costs the most and reclaims the most takes the first
-	// quiet slot instead of being the one cut off (gt-ykyy6). Ties go by
+	// quiet slot instead of being the one cut off. Ties go by
 	// name, so the order never depends on discovery order — and with no size
 	// readable (the pod) every candidate ties, leaving name order.
 	sort.Slice(eligible, func(i, j int) bool {
@@ -1053,8 +1052,8 @@ func (d *Daemon) dispatchMaintenanceGC(databases []string, localDataDir, backupO
 			(maintenanceOldGenGrowth-1)*100, dataDir)
 	} else {
 		// The pod: the server's data dir is the Mac's, so neither the old-gen
-		// trigger nor the size has a source here and the week alone decides
-		// (gt-lc16x3). No size is read over SQL: the compactor's SQL path
+		// trigger nor the size has a source here and the week alone
+		// decides. No size is read over SQL: the compactor's SQL path
 		// reports none either (compactor_dog.go sets sizeUnchecked with no
 		// data dir), and a guessed size would be a made-up trigger.
 		d.logger.Printf("scheduled_maintenance: gc cycle — weekly only: the server's data dir is not on this host, so no old-gen trigger")
@@ -1072,7 +1071,7 @@ func (d *Daemon) dispatchMaintenanceGC(databases []string, localDataDir, backupO
 		}()
 		// Archive first (scheduled_maintenance_archive.go): dolt_log is copied to
 		// the history archive before the gc it has to survive. The archive only
-		// reads, so nothing the town is doing defers it (gt-3b4iou); the gc's
+		// reads, so nothing the town is doing defers it; the gc's
 		// own quiet guard still holds for the write. The per-database
 		// outcomes also tell the park whether the step failed; the cycle's gc
 		// decisions need only the unarchived set.
@@ -1086,11 +1085,11 @@ func (d *Daemon) dispatchMaintenanceGC(databases []string, localDataDir, backupO
 		// The town-state night is a second, independent copy
 		// (scheduled_maintenance.go): it runs whether or not the Dolt backup
 		// above succeeded, since that failure leaves the town's configuration
-		// with no other off-pod copy (gt-5dgbcy).
+		// with no other off-pod copy.
 		d.maintenanceStep.Store("town-state backup")
 		town := d.runTownStateBackupStep(d.maintenance().now())
 		// Park the duties whose own step failed before the cycle ends, so a
-		// deferred or interrupted gc still reports them (gt-ebtwbh).
+		// deferred or interrupted gc still reports them.
 		d.reconcilerParkSteps(archiveStepFailure(unarchived, outcomes), town)
 		if res.outcome == gcOutcomeCompleted && !backupOnly {
 			d.maintenanceStep.Store("gc")
@@ -1117,7 +1116,7 @@ func (d *Daemon) dispatchMaintenanceGC(databases []string, localDataDir, backupO
 // gcWindowBackedUp runs the window's gc over the databases tonight's backup
 // holds. maintenanceBackup returns Completed at once for a night already on
 // disk and copies nothing, so the tick's list can hold a database created
-// after it; gc'ing that one breaks the backup-first rule (gt-gd75is). The
+// after it; gc'ing that one breaks the backup-first rule. The
 // backup step reports the databases it certified, so the check is over that
 // night's list alone: a backup from an earlier night is no coverage tonight. A
 // database tonight's backup does not hold is logged and skipped; an empty list
@@ -1147,7 +1146,7 @@ func (d *Daemon) gcWindowBackedUp(databases, backedUp []string, dataDir string, 
 
 // maintenanceGCUpgradeHold reports whether a maintenance gc cycle is in flight
 // and, when it is, how long the gc call in it has held a pending upgrade
-// restart (gt-oucgn). The gc call's context is the daemon's (maintenanceGCCycle),
+// restart. The gc call's context is the daemon's (maintenanceGCCycle),
 // so a restart inside a call cancels it: an aborted gc records nothing and
 // leaves the database due, which is why the restart waits for it at all.
 //
