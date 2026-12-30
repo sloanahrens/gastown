@@ -25,6 +25,18 @@ func doltRespawnCounted(bead string, count, limit int) polecat.RespawnCount {
 	return polecat.RespawnCount{Bead: bead, Count: count, Limit: limit, AtLimit: count >= limit}
 }
 
+// doltRespawnRoutes writes the town's routes file.
+func doltRespawnRoutes(t *testing.T, town, routes string) {
+	t.Helper()
+	p := filepath.Join(town, ".beads", beads.RoutesFileName)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(routes), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // doltRespawnTown writes a town whose respawn state tracks the given counts, so
 // the registered read runs polecat.RespawnCounts over a fixture rather than
 // the live town.
@@ -272,34 +284,36 @@ func TestDoltRespawnDropsClosedBeads(t *testing.T) {
 	t.Parallel()
 
 	town := doltDispatchTown(t, "gastown")
+	doltRespawnRoutes(t, town, `{"prefix":"hq-","path":"."}`+"\n"+`{"prefix":"gt-","path":"gastown/mayor/rig"}`+"\n")
 	counts := make([]polecat.RespawnCount, 0, 15)
 	for i := 1; i <= 12; i++ {
 		counts = append(counts, doltRespawnCounted(fmt.Sprintf("gt-%02d", i), 3, 3))
 	}
 	counts = append(counts,
+		doltRespawnCounted("hq-01", 3, 3),
 		doltRespawnCounted("gt-closed-under", 2, 3),
 		doltRespawnCounted("gt-open-under", 2, 3),
 		doltRespawnCounted("gt-far", 1, 3),
 	)
 	readCounts := func(string) ([]polecat.RespawnCount, error) { return counts, nil }
-	var askedIDs []string
+	askedIDs := []string{}
 	closed := func(_, _ string, ids []string) ([]*beads.Issue, error) {
-		askedIDs = ids
-		return []*beads.Issue{{ID: "gt-03"}, {ID: "gt-closed-under"}}, nil
+		askedIDs = append(askedIDs, ids...)
+		return []*beads.Issue{{ID: "hq-01"}, {ID: "gt-03"}, {ID: "gt-closed-under"}}, nil
 	}
 	section, err := readDoltRespawnSection(withDoltTownRoot(context.Background(), town), readCounts, closed)
 	if err != nil {
 		t.Fatalf("readDoltRespawnSection: %v", err)
 	}
 	wantIDs := []string{
-		"gt-01", "gt-02", "gt-03", "gt-04", "gt-05", "gt-06",
+		"hq-01", "gt-01", "gt-02", "gt-03", "gt-04", "gt-05", "gt-06",
 		"gt-07", "gt-08", "gt-09", "gt-10", "gt-11", "gt-12",
 		"gt-closed-under", "gt-open-under",
 	}
 	if !reflect.DeepEqual(askedIDs, wantIDs) {
 		t.Errorf("the closed-bead reader asked about %q, want %q", askedIDs, wantIDs)
 	}
-	// Twelve at limit less the closed gt-03 leaves eleven: ten rows and "+1 more".
+	// Thirteen at limit less the closed gt-03 and hq-01 leaves eleven: ten rows and "+1 more".
 	if len(section.Rows) != doltRespawnShown+2 {
 		t.Fatalf("Rows = %q, want %d at-limit rows, a +1 more row and the open one-under row", section.Rows, doltRespawnShown)
 	}
@@ -371,10 +385,11 @@ func TestDoltRespawnAsksNothingWithoutCountedBeads(t *testing.T) {
 func TestDoltRespawnDropsClosedBeadsOfEveryStore(t *testing.T) {
 	t.Parallel()
 	town := doltDispatchTown(t, "alpha", "beta")
-	counts := []polecat.RespawnCount{doltRespawnCounted("gt-hq", 3, 3), doltRespawnCounted("gt-alpha", 3, 3),
-		doltRespawnCounted("gt-beta", 3, 3), doltRespawnCounted("gt-open", 3, 3)}
+	doltRespawnRoutes(t, town, `{"prefix":"hq-","path":"."}`+"\n"+`{"prefix":"alpha-","path":"alpha/mayor/rig"}`+"\n"+`{"prefix":"beta-","path":"beta/mayor/rig"}`+"\n")
+	counts := []polecat.RespawnCount{doltRespawnCounted("hq-1", 3, 3), doltRespawnCounted("alpha-1", 3, 3),
+		doltRespawnCounted("beta-1", 3, 3), doltRespawnCounted("hq-open", 3, 3)}
 	readCounts := func(string) ([]polecat.RespawnCount, error) { return counts, nil }
-	closedBy := map[string][]string{"hq": {"gt-hq"}, "alpha": {"gt-alpha"}, "beta": {"gt-beta"}}
+	closedBy := map[string][]string{"hq": {"hq-1"}, "alpha": {"alpha-1"}, "beta": {"beta-1"}}
 	var asked []string
 	closed := func(_, store string, _ []string) ([]*beads.Issue, error) {
 		asked = append(asked, store)
@@ -387,7 +402,7 @@ func TestDoltRespawnDropsClosedBeadsOfEveryStore(t *testing.T) {
 	if want := []string{"hq", "alpha", "beta"}; !reflect.DeepEqual(asked, want) {
 		t.Errorf("the closed-bead reader walked %q, want %q", asked, want)
 	}
-	if want := [][]string{{"at limit", "gt-open", "3", "3"}}; !reflect.DeepEqual(section.Rows, want) {
+	if want := [][]string{{"at limit", "hq-open", "3", "3"}}; !reflect.DeepEqual(section.Rows, want) {
 		t.Errorf("Rows = %q, want only the unknown bead %q", section.Rows, want)
 	}
 
@@ -403,8 +418,8 @@ func TestDoltRespawnDropsClosedBeadsOfEveryStore(t *testing.T) {
 		t.Fatalf("readDoltRespawnSection with beta unreadable: %v", err)
 	}
 	want := [][]string{
-		{"at limit", "gt-beta", "3", "3"},
-		{"at limit", "gt-open", "3", "3"},
+		{"at limit", "beta-1", "3", "3"},
+		{"at limit", "hq-open", "3", "3"},
 		{"unreadable", "beta: " + boom.Error(), "", ""},
 	}
 	if !reflect.DeepEqual(section.Rows, want) {
@@ -423,10 +438,11 @@ func TestDoltRespawnNamesAnUnreadableStore(t *testing.T) {
 	t.Parallel()
 
 	town := doltDispatchTown(t, "alpha", "beta")
+	doltRespawnRoutes(t, town, `{"prefix":"hq-","path":"."}`+"\n"+`{"prefix":"alpha-","path":"alpha/mayor/rig"}`+"\n"+`{"prefix":"beta-","path":"beta/mayor/rig"}`+"\n")
 	counts := []polecat.RespawnCount{
-		doltRespawnCounted("gt-alpha-open", 3, 3),
-		doltRespawnCounted("gt-beta-closed", 3, 3),
-		doltRespawnCounted("gt-gamma", 3, 3),
+		doltRespawnCounted("alpha-open", 3, 3),
+		doltRespawnCounted("beta-closed", 3, 3),
+		doltRespawnCounted("hq-gamma", 3, 3),
 	}
 	readCounts := func(string) ([]polecat.RespawnCount, error) { return counts, nil }
 	boom := errors.New("bd list: connection refused")
@@ -435,7 +451,7 @@ func TestDoltRespawnNamesAnUnreadableStore(t *testing.T) {
 		case "alpha":
 			return nil, boom
 		case "beta":
-			return doltDispatchIssues("gt-beta-closed"), nil
+			return doltDispatchIssues("beta-closed"), nil
 		default:
 			return nil, nil
 		}
@@ -445,8 +461,8 @@ func TestDoltRespawnNamesAnUnreadableStore(t *testing.T) {
 		t.Fatalf("readDoltRespawnSection: %v", err)
 	}
 	want := [][]string{
-		{"at limit", "gt-alpha-open", "3", "3"},
-		{"at limit", "gt-gamma", "3", "3"},
+		{"at limit", "alpha-open", "3", "3"},
+		{"at limit", "hq-gamma", "3", "3"},
 		{"unreadable", "alpha: " + boom.Error(), "", ""},
 	}
 	if !reflect.DeepEqual(section.Rows, want) {
@@ -465,7 +481,8 @@ func TestDoltRespawnNamesAnUnreadableStore(t *testing.T) {
 func TestDoltRespawnKeepsTheClosedRead(t *testing.T) {
 	t.Parallel()
 	town := doltDispatchTown(t, "alpha")
-	counts := []polecat.RespawnCount{doltRespawnCounted("gt-hq", 3, 3), doltRespawnCounted("gt-alpha", 3, 3), doltRespawnCounted("gt-open", 3, 3)}
+	doltRespawnRoutes(t, town, `{"prefix":"hq-","path":"."}`+"\n"+`{"prefix":"alpha-","path":"alpha/mayor/rig"}`+"\n")
+	counts := []polecat.RespawnCount{doltRespawnCounted("hq-1", 3, 3), doltRespawnCounted("alpha-1", 3, 3), doltRespawnCounted("hq-open", 3, 3)}
 	readCounts := func(string) ([]polecat.RespawnCount, error) { return counts, nil }
 	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	boom := errors.New("bd list: connection refused")
@@ -476,7 +493,7 @@ func TestDoltRespawnKeepsTheClosedRead(t *testing.T) {
 		if store == "alpha" && failing {
 			return nil, boom
 		}
-		return doltDispatchIssues("gt-" + store), nil
+		return doltDispatchIssues(store + "-1"), nil
 	}
 	read := newDoltRespawnSection(readCounts, closed, func() time.Time { return now })
 	call := func() dashboard.DoltSection {
@@ -486,7 +503,7 @@ func TestDoltRespawnKeepsTheClosedRead(t *testing.T) {
 		}
 		return section
 	}
-	if got, want := call().Rows, [][]string{{"at limit", "gt-open", "3", "3"}}; !reflect.DeepEqual(got, want) {
+	if got, want := call().Rows, [][]string{{"at limit", "hq-open", "3", "3"}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("Rows = %q, want %q: the kept answer drops the closed beads", got, want)
 	}
 	steps := []struct {
@@ -505,5 +522,91 @@ func TestDoltRespawnKeepsTheClosedRead(t *testing.T) {
 		if !reflect.DeepEqual(asked, step.want) {
 			t.Errorf("after %s the reads asked %q, want %q", step.advance, asked, step.want)
 		}
+	}
+}
+
+// Each store's closed-bead reader gets only its own ids, sorted; a store with
+// no counted id is not asked, so a foreign-prefix refusal leaves no row.
+func TestDoltRespawnAsksEachStoreOnlyItsOwnIDs(t *testing.T) {
+	t.Parallel()
+	town := doltDispatchTown(t, "alpha", "beta")
+	doltRespawnRoutes(t, town, `{"prefix":"hq-","path":"."}`+"\n"+`{"prefix":"alpha-","path":"alpha/mayor/rig"}`+"\n"+`{"prefix":"beta-","path":"beta/mayor/rig"}`+"\n")
+	cases := []struct {
+		counts []string
+		asked  map[string][]string
+		rows   [][]string
+	}{
+		{[]string{"alpha-open", "alpha-1", "beta-open", "beta-1", "hq-open", "hq-1"}, map[string][]string{"hq": {"hq-1", "hq-open"}, "alpha": {"alpha-1", "alpha-open"}, "beta": {"beta-1", "beta-open"}}, [][]string{{"at limit", "alpha-open", "3", "3"}, {"at limit", "beta-open", "3", "3"}, {"at limit", "hq-open", "3", "3"}}},
+		{[]string{"hq-1", "hq-open", "alpha-1", "alpha-open"}, map[string][]string{"hq": {"hq-1", "hq-open"}, "alpha": {"alpha-1", "alpha-open"}}, [][]string{{"at limit", "hq-open", "3", "3"}, {"at limit", "alpha-open", "3", "3"}}},
+	}
+	for _, tc := range cases {
+		var counts []polecat.RespawnCount
+		for _, id := range tc.counts {
+			counts = append(counts, doltRespawnCounted(id, 3, 3))
+		}
+		closed := func(_, store string, ids []string) ([]*beads.Issue, error) {
+			want, ok := tc.asked[store]
+			if !ok || !reflect.DeepEqual(ids, want) {
+				return nil, fmt.Errorf("store %s asked about foreign ids %q, want %q", store, ids, want)
+			}
+			var found []*beads.Issue
+			for _, id := range ids {
+				if !strings.HasSuffix(id, "open") {
+					found = append(found, &beads.Issue{ID: id})
+				}
+			}
+			return found, nil
+		}
+		section, err := readDoltRespawnSection(withDoltTownRoot(context.Background(), town),
+			func(string) ([]polecat.RespawnCount, error) { return counts, nil }, closed)
+		if err != nil {
+			t.Fatalf("readDoltRespawnSection: %v", err)
+		}
+		if !reflect.DeepEqual(section.Rows, tc.rows) {
+			t.Errorf("Rows = %q, want %q", section.Rows, tc.rows)
+		}
+	}
+}
+
+// A counted id with no route and one routed to an unlisted store stay shown,
+// named by prefix in one "unreadable" row.
+func TestDoltRespawnNamesAnUnroutedPrefix(t *testing.T) {
+	t.Parallel()
+	town := doltDispatchTown(t, "alpha")
+	doltRespawnRoutes(t, town, `{"prefix":"hq-","path":"."}`+"\n"+`{"prefix":"alpha-","path":"alpha/mayor/rig"}`+"\n"+`{"prefix":"beta-","path":"beta/mayor/rig"}`+"\n")
+	counts := []polecat.RespawnCount{doltRespawnCounted("hq-1", 3, 3), doltRespawnCounted("alpha-1", 3, 3), doltRespawnCounted("beta-1", 3, 3), doltRespawnCounted("qqq-1", 3, 3), doltRespawnCounted("qqq-2", 3, 3)}
+	closed := func(_, store string, _ []string) ([]*beads.Issue, error) {
+		if store == "hq" {
+			return doltDispatchIssues("hq-1"), nil
+		}
+		return nil, nil
+	}
+	section, err := readDoltRespawnSection(withDoltTownRoot(context.Background(), town),
+		func(string) ([]polecat.RespawnCount, error) { return counts, nil }, closed)
+	if err != nil {
+		t.Fatalf("readDoltRespawnSection: %v", err)
+	}
+	want := [][]string{
+		{"at limit", "alpha-1", "3", "3"}, {"at limit", "beta-1", "3", "3"}, {"at limit", "qqq-1", "3", "3"}, {"at limit", "qqq-2", "3", "3"},
+		{"unreadable", "no store in the routes for: beta-, qqq-", "", ""},
+	}
+	if !reflect.DeepEqual(section.Rows, want) {
+		t.Errorf("Rows = %q, want %q", section.Rows, want)
+	}
+}
+
+// A routes file that cannot be read fails the section with "reading the routes".
+func TestDoltRespawnRefusesUnreadableRoutes(t *testing.T) {
+	t.Parallel()
+	town := doltDispatchTown(t, "alpha")
+	if err := os.MkdirAll(filepath.Join(town, ".beads", beads.RoutesFileName), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	counts := []polecat.RespawnCount{doltRespawnCounted("alpha-1", 3, 3)}
+	_, err := readDoltRespawnSection(withDoltTownRoot(context.Background(), town),
+		func(string) ([]polecat.RespawnCount, error) { return counts, nil },
+		func(string, string, []string) ([]*beads.Issue, error) { return nil, nil })
+	if err == nil || !strings.Contains(err.Error(), "reading the routes") {
+		t.Errorf("readDoltRespawnSection answered %v, want a refusal saying reading the routes", err)
 	}
 }
