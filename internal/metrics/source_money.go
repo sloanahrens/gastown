@@ -28,7 +28,8 @@ import (
 //	claude_plan_weekly_pct            the newest reading's seven-day percentage
 //	claude_plan_five_hour_pct         its five-hour percentage
 //	claude_plan_weekly_pace_per_day_1h  the weekly percentage's rise per day
-//	                                  over the current window's last hour
+//	                                  over the current window's last hour; nil
+//	                                  until the window's samples span six hours
 //	claude_plan_stale                 the newest reading is old or its window
 //	                                  has ended, so the percentages above are
 //	                                  the last reading and not the current week
@@ -169,7 +170,10 @@ func moneyAddClaudePlan(env Env, cols map[string]any, gaps *moneyGaps) {
 	plan := dashboard.ComputeClaudePlan(samples, env.Now(), dashboard.ClaudePlanDefaultUSD)
 	cols["claude_plan_weekly_pct"] = plan.WeeklyPct
 	cols["claude_plan_five_hour_pct"] = plan.FiveHourPct
-	cols["claude_plan_weekly_pace_per_day_1h"] = plan.PacePerDay1h
+	// A window under six hours has no measured pace; zero would read as one.
+	if !plan.PaceTooYoung {
+		cols["claude_plan_weekly_pace_per_day_1h"] = plan.PacePerDay1h
+	}
 	cols["claude_plan_stale"] = plan.Stale
 }
 

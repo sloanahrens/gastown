@@ -93,6 +93,25 @@ func TestBuildCostChartsDailyDrawsTheWeeklyLimitAsALine(t *testing.T) {
 	}
 }
 
+// A plan too young to pace draws the weekly limit with no reset figure in its
+// label or its aria text (gt-45bddc).
+func TestBuildCostChartsOmitsTheProjectionWhenTooYoung(t *testing.T) {
+	t.Parallel()
+	plan := &ClaudePlan{WeeklyValueUSD: 70, ProjectedPctAtReset: 83.4, PaceTooYoung: true}
+	c := BuildCostCharts(costChartsNow, costChartsPerDay, nil, 0, plan, PlanSamples{}).Daily
+	if c.Limit == nil {
+		t.Fatal("no limit line with a weekly value")
+	}
+	if !strings.Contains(c.Limit.Label, "weekly limit $10.00/day") {
+		t.Errorf("limit label %q does not carry the limit", c.Limit.Label)
+	}
+	for _, text := range []string{c.Limit.Label, c.Aria} {
+		if strings.Contains(text, "reset at") || strings.Contains(text, "Projected at reset") {
+			t.Errorf("%q draws a projection for a too-young plan", text)
+		}
+	}
+}
+
 func TestBuildCostChartsDailyHasNoLimitWithoutAPlan(t *testing.T) {
 	t.Parallel()
 	if c := BuildCostCharts(costChartsNow, costChartsPerDay, nil, 0, nil, PlanSamples{}).Daily; c.Limit != nil {

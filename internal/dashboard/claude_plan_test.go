@@ -100,11 +100,11 @@ func TestComputeClaudePlanPaceProjectionAndDollars(t *testing.T) {
 		{
 			name: "a rollover drops to the new window, never below a zero pace",
 			samples: []ClaudePlanSample{
-				planSample(claudePlanNow.Add(-2*time.Hour), 95, resets(-time.Minute)),
-				planSample(claudePlanNow.Add(-time.Hour), 1, resets(twoDays)),
+				planSample(claudePlanNow.Add(-9*time.Hour), 95, resets(-time.Minute)),
+				planSample(claudePlanNow.Add(-8*time.Hour), 1, resets(twoDays)),
 				planSample(claudePlanNow, 3, resets(twoDays)),
 			},
-			planUSD: 200, planOut: 200, weekly: 3, pace1h: 48, pace24h: 48, proj: 99,
+			planUSD: 200, planOut: 200, weekly: 3, pace1h: 6, pace24h: 6, proj: 15,
 			weekUSD: 46.05, usedUSD: 1.38,
 		},
 		{
@@ -197,6 +197,44 @@ func TestComputeClaudePlanPaceProjectionAndDollars(t *testing.T) {
 			}
 			if p.Unavailable {
 				t.Error("a computed payload reads as unavailable")
+			}
+		})
+	}
+}
+
+// A pace needs six hours of the window's samples: under six the paces are zero
+// and the projection is the percentage. A week at the limit reads zero hours.
+func TestComputeClaudePlanNeedsSixHours(t *testing.T) {
+	t.Parallel()
+
+	twoDays := claudePlanNow.Add(2 * 24 * time.Hour).Unix()
+	pair := func(back time.Duration, first, last float64) []ClaudePlanSample {
+		return []ClaudePlanSample{planSample(claudePlanNow.Add(back), first, twoDays), planSample(claudePlanNow, last, twoDays)}
+	}
+	for _, tt := range []struct {
+		name     string
+		samples  []ClaudePlanSample
+		pace     float64
+		proj     float64
+		hits     *float64
+		tooYoung bool
+	}{
+		{"under six hours: no pace", pair(-5*time.Hour, 20, 32), 0, 32, nil, true},
+		{"exactly six hours: a pace", pair(-6*time.Hour, 20, 30), 40, 110, fptr(1.75), false},
+		{"under six hours at the limit", pair(-5*time.Hour, 96, 105), 0, 105, fptr(0), true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			p := ComputeClaudePlan(tt.samples, claudePlanNow, 200)
+			if p.PaceTooYoung != tt.tooYoung || !near(p.PacePerDay1h, tt.pace) || !near(p.PacePerDay24h, tt.pace) || !near(p.ProjectedPctAtReset, tt.proj) {
+				t.Errorf("too young %v, paces %v and %v, projection %v; want %v, %v, %v",
+					p.PaceTooYoung, p.PacePerDay1h, p.PacePerDay24h, p.ProjectedPctAtReset, tt.tooYoung, tt.pace, tt.proj)
+			}
+			switch {
+			case tt.hits == nil && p.HitsLimitInDays != nil:
+				t.Errorf("hits_limit_in_days = %v, want null", *p.HitsLimitInDays)
+			case tt.hits != nil && (p.HitsLimitInDays == nil || !near(*p.HitsLimitInDays, *tt.hits)):
+				t.Errorf("hits_limit_in_days is not %v", *tt.hits)
 			}
 		})
 	}
