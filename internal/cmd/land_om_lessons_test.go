@@ -284,6 +284,7 @@ func TestLandOmLessonsReportsATableWriteFailure(t *testing.T) {
 func TestLandOmLessonsPerReviewRates(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
+		name                   string
 		window, prior          omlessons.Window
 		current, priorFindings int
 		wantCurrent, wantPrior string

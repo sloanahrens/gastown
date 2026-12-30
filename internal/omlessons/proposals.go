@@ -43,8 +43,8 @@ func (p Proposal) Drafts() bool {
 // text; a nil or empty set reads every class as a gap, so callers build it from
 // the directive files and refuse an empty one.
 func Proposals(report Report, rules map[string]bool) []Proposal {
-	curReviews := report.Window.Verdicts - report.Window.NoFindingText
-	priReviews := report.Prior.Verdicts - report.Prior.NoFindingText
+	curReviews := report.Window.ReviewsWithText()
+	priReviews := report.Prior.ReviewsWithText()
 	out := make([]Proposal, 0, len(report.Classes))
 	for _, c := range report.Classes {
 		p := Proposal{
@@ -110,8 +110,16 @@ func ProposalNote(p Proposal, window, directivesDir string) string {
 	fmt.Fprintf(&b, "It counted %d finding(s) on %d bead(s) with %d round(s) burned, against %d finding(s) on %d bead(s) with %d round(s) in the prior window.\n",
 		p.Current.Findings, p.Current.Beads, p.Current.Rounds,
 		p.Prior.Findings, p.Prior.Beads, p.Prior.Rounds)
-	fmt.Fprintf(&b, "That is %s finding(s) per review in this window, against %s in the prior window.\n",
-		ReviewRate(p.Current.Findings, p.CurrentReviews), ReviewRate(p.Prior.Findings, p.PriorReviews))
+	switch {
+	case p.CurrentReviews <= 0:
+		fmt.Fprintln(&b, "No review in this window carried finding text, so there is no rate per review.")
+	case p.PriorReviews <= 0:
+		fmt.Fprintf(&b, "That is %s finding(s) per review in this window; no review in the prior window carried finding text.\n",
+			ReviewRate(p.Current.Findings, p.CurrentReviews))
+	default:
+		fmt.Fprintf(&b, "That is %s finding(s) per review in this window, against %s in the prior window.\n",
+			ReviewRate(p.Current.Findings, p.CurrentReviews), ReviewRate(p.Prior.Findings, p.PriorReviews))
+	}
 	fmt.Fprintf(&b, "The example beads are %s.\n", strings.Join(p.Examples, ", "))
 	fmt.Fprintf(&b, "The overseer writes the directive edit in %s.\n", directivesDir)
 	return b.String()

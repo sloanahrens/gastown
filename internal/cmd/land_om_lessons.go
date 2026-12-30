@@ -266,8 +266,8 @@ func writeLandOmLessonsTable(w io.Writer, report omlessons.Report) error {
 		landOmLessonsRange(report.Window), report.Days, landOmLessonsRange(report.Prior))
 	tw := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "Class\tRule\tFindings\tPer review\tBeads\tRounds\tPrior findings\tPrior per review\tPrior beads\tPrior rounds")
-	curReviews := report.Window.Verdicts - report.Window.NoFindingText
-	priReviews := report.Prior.Verdicts - report.Prior.NoFindingText
+	curReviews := report.Window.ReviewsWithText()
+	priReviews := report.Prior.ReviewsWithText()
 	for _, c := range report.Classes {
 		fmt.Fprintf(tw, "%s\t%s\t%d\t%s\t%d\t%d\t%d\t%s\t%d\t%d\n", c.Name, landOmLessonsRule(c.Rule),
 			c.Current.Findings, omlessons.ReviewRate(c.Current.Findings, curReviews), c.Current.Beads, c.Current.Rounds,
