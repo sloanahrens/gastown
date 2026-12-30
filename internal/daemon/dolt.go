@@ -27,14 +27,14 @@ const doltCmdTimeout = 15 * time.Second
 
 // doltPingSlowAfter is the SQL ping time at or above which the health tick
 // logs the answer as slow: a stall worth a timeline, below which a healthy
-// tick stays silent (gt-lno4d3).
+// tick stays silent.
 const doltPingSlowAfter = 500 * time.Millisecond
 
 // doltServerStopBudget bounds how long stopLocked waits for the Dolt SQL
 // server to exit on its own before sending SIGKILL. It is part of
 // ShutdownBudget — the real wall-clock ceiling a daemon restart has to account
 // for, not an estimate. The value is named once in manifestdata, which the pod's
-// grace period is sized from (gt-99ys4n).
+// grace period is sized from.
 const doltServerStopBudget = manifestdata.DoltStopBudget
 
 // doltServerStopPoll is how often stopLocked checks that the server has exited.
@@ -68,7 +68,7 @@ const DefaultDoltHealthCheckInterval = agentconfig.DefaultDoltHealthCheckInterva
 // daemon manages. The backoff knobs are left unset: the accessors on
 // DoltServerConfig hold their defaults, so a daemon.json block that sets one
 // is read through them and one that omits it gets the same value here
-// (gt-gqftr).
+// .
 func DefaultDoltServerConfig(townRoot string) *DoltServerConfig {
 	return &DoltServerConfig{
 		Enabled: false, // Opt-in
@@ -114,7 +114,7 @@ type DoltServerManager struct {
 
 	// stopRequested is set by Stop — the daemon leaving — and never cleared:
 	// once it is set, a start is the detached server that outlives the daemon
-	// Stop exists to prevent (gt-govth). Protected by mu.
+	// Stop exists to prevent. Protected by mu.
 	stopRequested bool
 
 	// Identity verification state
@@ -157,7 +157,7 @@ type DoltServerManager struct {
 	// killImpostersFn replaces doltserver.KillImposters, which signals
 	// whatever holds the configured port. A test whose identity check fails
 	// must not reach it: under the hermetic harness that port is a Docker
-	// container's, held on the host by Docker Desktop (gt-p7zy0).
+	// container's, held on the host by Docker Desktop.
 	killImpostersFn func() error
 	// environFn replaces os.Environ as the environment the manager's dolt
 	// subprocesses inherit.
@@ -200,7 +200,7 @@ type doltContainerLifecycle interface {
 // externalContainer is the Docker container the town's Dolt runs in, "" when
 // the daemon manages a host process. An unreadable or unusable
 // dolt.external_container is an error: no tick may fall back to starting,
-// stopping or signaling a host process the town meant to replace (gt-xeb1x).
+// stopping or signaling a host process the town meant to replace.
 func (m *DoltServerManager) externalContainer() (string, error) {
 	return doltserver.DefaultConfig(m.townRoot).ExternalContainerSetting()
 }
@@ -224,7 +224,7 @@ func (m *DoltServerManager) containerStop(townRoot string) error {
 // containerStateUnknownError marks isRunningWithError's answer when the
 // container's docker state could not be read: the daemon knows neither that
 // the container is up nor that it is stopped, so no stop or start is safe
-// (gt-0v0bg).
+// .
 type containerStateUnknownError struct{ err error }
 
 func (e *containerStateUnknownError) Error() string { return e.err.Error() }
@@ -232,7 +232,7 @@ func (e *containerStateUnknownError) Unwrap() error { return e.err }
 
 // containerRunning reports whether the town's Dolt container is up, as docker
 // reports its state. A failed read is an error: the state is unknown, and a
-// caller must not act on it (gt-0v0bg).
+// caller must not act on it.
 func (m *DoltServerManager) containerRunning(townRoot string) (bool, error) {
 	if m.containerLifecycle != nil {
 		return m.containerLifecycle.ContainerRunning(townRoot)
@@ -306,7 +306,7 @@ func normalizeDoltServerConfig(townRoot string, config *DoltServerConfig) *DoltS
 		return nil
 	}
 	// The endpoint is the town's (config.ResolveDoltEndpoint), never
-	// the daemon patrol config's: zero when the town names none (gt-y3pgh.9).
+	// the daemon patrol config's: zero when the town names none.
 	normalized := *config
 	ep, _ := agentconfig.ResolveDoltEndpoint(townRoot)
 	normalized.Host = ep.Host
@@ -453,7 +453,7 @@ func (m *DoltServerManager) Status() *DoltServerStatus {
 	}
 
 	// A container's Dolt has no pid here: its status is the SQL ping's answer
-	// (gt-xeb1x). A setting that will not parse is reported, never read as a
+	//. A setting that will not parse is reported, never read as a
 	// stopped server.
 	if name, err := m.externalContainer(); err != nil {
 		status.Error = err.Error()
@@ -481,7 +481,7 @@ func (m *DoltServerManager) Status() *DoltServerStatus {
 
 	if running {
 		// isRunning's pid on the false path is the crashed server's, which the
-		// crash report wants and a status reading does not (gt-ijgck).
+		// crash report wants and a status reading does not.
 		status.PID = pid
 		status.StartedAt = m.startedAt
 
@@ -515,7 +515,7 @@ func (m *DoltServerManager) isRunning() (int, bool) {
 // be read, or that is up but does not answer its SQL ping, is (0, false, err).
 // The error's type is the answer: a *containerStateUnknownError means the
 // state is unknown and no action is safe, every other error is a ping failure
-// the health tick reports as an incident (gt-0v0bg). Must be called with
+// the health tick reports as an incident. Must be called with
 // m.mu held.
 func (m *DoltServerManager) isRunningWithError() (int, bool, error) {
 	if m.runningFn != nil {
@@ -526,13 +526,13 @@ func (m *DoltServerManager) isRunningWithError() (int, bool, error) {
 		// The paths that act on the answer (EnsureRunning, Stop) read the
 		// setting themselves first and refuse, so no acting caller reaches
 		// this: the answer carries the failure rather than reading the
-		// unreadable setting as a stopped container (gt-0v0bg).
+		// unreadable setting as a stopped container.
 		m.logger("Cannot tell whether Dolt container is running: %v", err)
 		return 0, false, err
 	} else if name != "" {
 		// Read docker's state before the ping: a stopped container has no
 		// listener to ping, and a state that cannot be read must not be
-		// healed as an unanswering one (gt-0v0bg).
+		// healed as an unanswering one.
 		up, err := m.containerRunning(m.townRoot)
 		if err != nil {
 			m.logger("Cannot read the state of Dolt container %q: %v", name, err)
@@ -589,12 +589,12 @@ func (m *DoltServerManager) isRunningHost() (int, bool) {
 	if !m.isDoltServerOnPort() {
 		// A live pid that misses one dial is a hung or loaded server as often
 		// as it is a reused pid. Deleting the pid file of a hung dolt leaves
-		// stopLocked with no pid, so it could never be stopped (gt-dicyp):
+		// stopLocked with no pid, so it could never be stopped:
 		// ask who the pid is. This town's dolt is running, just not
 		// answering; provably not this town's dolt makes the file stale; an
 		// unreadable identity proves nothing, so keep the file and report not
 		// running for now. Nothing here reports a crash: this pid is alive, so
-		// the only death it can name is the tracked one (gt-ijgck).
+		// the only death it can name is the tracked one.
 		switch err := m.verifyDoltSQLServer(pid); {
 		case err == nil:
 			m.logger("Dolt server PID %d is alive but not answering on %s:%d", pid, m.config.Host, m.config.Port)
@@ -673,7 +673,7 @@ func (m *DoltServerManager) EnsureRunning() error {
 	}
 
 	// A deliberately paused server (GC, backup, operator) is left alone: no
-	// health probe, no start, no restart (gt-8z769.2).
+	// health probe, no start, no restart.
 	if m.paused() {
 		return nil
 	}
@@ -687,7 +687,7 @@ func (m *DoltServerManager) EnsureRunning() error {
 	// managed through internal/doltserver's container path: a SQL ping says
 	// whether it is up, and start and stop run docker. The setting is read
 	// here, before anything acts, so a value that will not parse refuses the
-	// tick rather than falling through to a host process (gt-xeb1x).
+	// tick rather than falling through to a host process.
 	containerMode := false
 	if name, err := m.externalContainer(); err != nil {
 		return err
@@ -699,7 +699,7 @@ func (m *DoltServerManager) EnsureRunning() error {
 	defer m.mu.Unlock()
 
 	// Checked under mu: the start this refuses is one that waited for Stop to
-	// release the lock (gt-govth).
+	// release the lock.
 	if m.stopRequested {
 		return nil
 	}
@@ -757,7 +757,7 @@ func (m *DoltServerManager) EnsureRunning() error {
 		// A container's Dolt is not a host process whose argv and data dir prove
 		// its identity, so the check does not apply: it reads no host process
 		// table, and its failure path would signal whatever holds the port, the
-		// container's own proxy (gt-xeb1x).
+		// container's own proxy.
 		const identityCheckInterval = 5 * time.Minute
 		now := m.now()
 		if !containerMode && now.Sub(m.lastIdentityCheck) >= identityCheckInterval {
@@ -782,7 +782,7 @@ func (m *DoltServerManager) EnsureRunning() error {
 					m.logger("Warning: failed to kill imposters: %v", killErr)
 				}
 				// Through doSleep, the seam a unit test replaces, so this
-				// pause costs the daemon suite no real time (gt-2nh54).
+				// pause costs the daemon suite no real time.
 				m.doSleep(500 * time.Millisecond)
 				return m.restartWithBackoff()
 			}
@@ -802,14 +802,14 @@ func (m *DoltServerManager) EnsureRunning() error {
 			// or down is unknown, so this tick takes no action — no docker
 			// stop, no docker start, no restart counted — and the next tick
 			// reads the state again. Healing an unknown state could stop a
-			// healthy container (gt-0v0bg).
+			// healthy container.
 			m.logger("Dolt container state is unknown; taking no action this tick")
 			return nil
 		}
 		// The state read succeeded and says running, but the Dolt does not
 		// answer the SQL ping: the failure is an incident of its own, not the
 		// stopped container to start below. Report it, then heal it with
-		// docker stop and start (gt-0v0bg).
+		// docker stop and start.
 		m.clearHealthyClock()
 		if m.restartHeldLocked("not answering its SQL ping", pingErr) {
 			return nil
@@ -843,7 +843,7 @@ func (m *DoltServerManager) EnsureRunning() error {
 // restartRefused reports whether auto_restart is off, logging the restart it
 // refuses: the server is left as the check found it, for the operator to
 // inspect. Callers raise the health signal and the alert first, so a refusal is
-// never a silent one (gt-gqftr).
+// never a silent one.
 func (m *DoltServerManager) restartRefused(cause string) bool {
 	if m.config.AutoRestartEnabled() {
 		return false
@@ -860,7 +860,7 @@ func (m *DoltServerManager) restartWithBackoff() error {
 
 	// Every restart funnels through here — including the dead-PID path, which
 	// stops nothing — so the replaced process's healthy clock ends here and not
-	// in stopLocked alone (gt-m7a48).
+	// in stopLocked alone.
 	m.clearHealthyClock()
 
 	// Prune restart times outside the window
@@ -897,7 +897,7 @@ func (m *DoltServerManager) restartWithBackoff() error {
 		m.mu.Lock()
 
 		// The backoff sleep released mu, so a Stop can have landed in it: the
-		// entry check in EnsureRunning does not cover this restart (gt-govth).
+		// entry check in EnsureRunning does not cover this restart.
 		if m.stopRequested {
 			return nil
 		}
@@ -921,7 +921,7 @@ func (m *DoltServerManager) restartWithBackoff() error {
 
 // getBackoffDelay returns the current backoff delay, which is the configured
 // restart delay on the first restart: an unset key waits the default 5s rather
-// than restarting with no delay at all (gt-gqftr).
+// than restarting with no delay at all.
 func (m *DoltServerManager) getBackoffDelay() time.Duration {
 	if m.currentDelay <= 0 {
 		return m.config.RestartDelay()
@@ -957,7 +957,7 @@ func (m *DoltServerManager) pruneRestartTimes(now time.Time) {
 
 // clearHealthyClock ends the healthy interval: what maybeResetBackoff measures
 // is continuous healthy time of the current process, not of the town, so an
-// unhealthy tick, a stop and a restart each start it over (gt-m7a48).
+// unhealthy tick, a stop and a restart each start it over.
 // Must be called with m.mu held.
 func (m *DoltServerManager) clearHealthyClock() {
 	m.lastHealthyTime = time.Time{}
@@ -991,7 +991,7 @@ func (m *DoltServerManager) maybeResetBackoff() {
 // escalateCrashLoop raises the Dolt crash-loop as an escalation bead when the
 // server has exceeded its restart cap, indicating a systemic issue. The
 // escalation bead is the town's alert record; there is no mail recipient for
-// it (gt-rwp7z.6). Runs asynchronously to avoid blocking the mutex.
+// it. Runs asynchronously to avoid blocking the mutex.
 func (m *DoltServerManager) escalateCrashLoop(restartCount int) {
 	if m.escalateFn != nil {
 		m.escalateFn(restartCount)
@@ -1089,9 +1089,9 @@ const doltAlertTimeout = 30 * time.Second
 
 // raiseDoltAlert files a Dolt alert as an escalation bead under a stable
 // fingerprint, so a recurring condition upserts onto the one open escalation
-// instead of minting a bead per tick (gt-rwp7z.6).
+// instead of minting a bead per tick.
 func raiseDoltAlert(n notify.Notifier, severity, alertKey, subject, body string, logger func(format string, v ...interface{})) {
-	// A panic here would end the daemon from its own goroutine; log and drop it (gt-34q8yd).
+	// A panic here would end the daemon from its own goroutine; log and drop it.
 	defer func() {
 		if r := recover(); r != nil {
 			logger("Warning: Dolt alert %q panicked; the alert was not raised: %s", alertKey, tierSweepScrubCause(fmt.Sprint(r)))
@@ -1169,7 +1169,7 @@ func IsDoltUnhealthy(townRoot string) bool {
 // read_timeout_millis and write_timeout_millis, which prevents CLOSE_WAIT
 // accumulation when clients disconnect without completing their SQL sessions.
 // knobs carries the log level and the event scheduler, stats and auto-GC
-// switches, resolved by doltserver's one reader of them (gt-y3pgh.2).
+// switches, resolved by doltserver's one reader of them.
 func writeDaemonDoltConfig(cfg *DoltServerConfig, configPath string, knobs *doltserver.Config) error {
 	hostLine := ""
 	if cfg.Host != "" {
@@ -1187,17 +1187,17 @@ func writeDaemonDoltConfig(cfg *DoltServerConfig, configPath string, knobs *dolt
 	} else if strings.TrimSpace(knobs.DoltStatsEnabled) != "" {
 		systemVariablesBlock = fmt.Sprintf("\nsystem_variables:\n  dolt_stats_enabled: %s\n", strings.TrimSpace(knobs.DoltStatsEnabled))
 	}
-	// Non-blocking storage GC bounds the sql-server's RSS (hq-excy9g); on by
+	// Non-blocking storage GC bounds the sql-server's RSS; on by
 	// default. operational.dolt.auto_gc=off (or false/0/disabled) disables it at
 	// the next Dolt restart without a source revert+rebuild — the runtime
 	// escape hatch. archive_level 0 matches the maintenance gc's
-	// --archive-level=0 (gt-k3u2e).
+	// --archive-level=0.
 	autoGcBlock := "  auto_gc_behavior:\n    enable: true\n    archive_level: 0\n"
 	if vv := strings.ToLower(strings.TrimSpace(knobs.AutoGC)); vv == "off" || vv == "false" || vv == "0" || vv == "disabled" {
 		autoGcBlock = "  auto_gc_behavior:\n    enable: false\n    archive_level: 0\n"
 	}
 	// operational.dolt.log_level overrides the daemon's own info default, as it
-	// already does for the CLI path (gt-gbpvx).
+	// already does for the CLI path.
 	content := fmt.Sprintf(`# Dolt SQL server configuration — managed by Gas Town daemon
 # Do not edit manually; overwritten on each daemon-managed server start.
 
@@ -1236,7 +1236,7 @@ func (m *DoltServerManager) Start() error {
 func (m *DoltServerManager) startLocked() error {
 	// Container mode first: the mode picks the implementation, and startFn
 	// replaces only the host one. docker start is idempotent, and
-	// internal/doltserver waits, bounded, for the SQL ping (gt-xeb1x).
+	// internal/doltserver waits, bounded, for the SQL ping.
 	if name, err := m.externalContainer(); err != nil {
 		return err
 	} else if name != "" {
@@ -1272,7 +1272,7 @@ func (m *DoltServerManager) startLocked() error {
 	// Write config.yaml with timeouts before starting. CLI flags like --port
 	// silently override the config file but cannot set timeout fields, so we
 	// use --config instead. This prevents CLOSE_WAIT accumulation that occurs
-	// when Dolt uses its 8-hour default read/write timeouts. (gt-ch5)
+	// when Dolt uses its 8-hour default read/write timeouts.
 	configPath := filepath.Join(m.config.DataDir, "config.yaml")
 	if err := writeDaemonDoltConfig(m.config, configPath, doltserver.DefaultConfig(m.townRoot)); err != nil {
 		m.logger("Warning: failed to write Dolt config.yaml: %v", err)
@@ -1328,7 +1328,7 @@ func (m *DoltServerManager) startLocked() error {
 	}
 
 	// The port probe below cannot tell our server from a foreign process
-	// holding the port (gt-4cu7u), so establish that the process we started
+	// holding the port, so establish that the process we started
 	// is the one that owns it before trusting the probe.
 	if err := m.verifyStartedLocked(cmd.Process, exited); err != nil {
 		return err
@@ -1385,7 +1385,7 @@ func (m *DoltServerManager) verifyStartedLocked(proc *os.Process, exited <-chan 
 
 // Stop stops the Dolt SQL server and keeps it stopped: later EnsureRunning
 // calls start nothing (see stopRequested), so a worker racing the shutdown
-// cannot leave a server behind that outlives the daemon (gt-govth).
+// cannot leave a server behind that outlives the daemon.
 func (m *DoltServerManager) Stop() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -1405,7 +1405,7 @@ func (m *DoltServerManager) stopLocked() {
 	m.clearHealthyClock()
 	// Container mode first: the mode picks the implementation, and stopFn
 	// replaces only the host one. The restart path reaches here without
-	// EnsureRunning's check, so the setting is read again (gt-xeb1x).
+	// EnsureRunning's check, so the setting is read again.
 	if name, err := m.externalContainer(); err != nil {
 		m.logger("Not stopping the Dolt container: %v", err)
 		return
@@ -1426,8 +1426,8 @@ func (m *DoltServerManager) stopLocked() {
 
 	// isRunning trusts the pid file plus "something answers on the port" —
 	// neither says what the PID is. Prove it is a dolt sql-server before
-	// signaling it (gt-p7zy0), and that it serves THIS town: a reused PID
-	// can be another town's dolt (gt-l9s6f).
+	// signaling it, and that it serves THIS town: a reused PID
+	// can be another town's dolt.
 	if err := m.verifyDoltSQLServer(pid); err != nil {
 		m.logger("Not stopping PID %d: %v", pid, err)
 		m.process = nil

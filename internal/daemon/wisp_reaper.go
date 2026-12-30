@@ -32,7 +32,7 @@ const (
 	// is for work that was abandoned, and abandonment does not look like a week.
 	defaultStaleIssueAge = 30 * 24 * time.Hour
 	// defaultEventsPurgeBatch and defaultEventsPurgeMaxBatches bound one events
-	// retention pass (gt-hk21d): at most this many DELETEs of this many rows, so
+	// retention pass: at most this many DELETEs of this many rows, so
 	// a large first backlog drains over several cycles instead of one long write.
 	defaultEventsPurgeBatch      = 5000
 	defaultEventsPurgeMaxBatches = 20
@@ -108,8 +108,8 @@ func WispReaperAutoCloseDisarmed(config *DaemonPatrolConfig) bool {
 // wispReaperAutoCloseEnabled reports whether the daemon's sweep may
 // auto-close. Auto-close writes to durable issues, unlike reap/purge which
 // only retire ephemeral wisps, so it needs an explicit opt-in: an unset knob
-// leaves it off (gt-2qzr). The sweep used to run in a dog by default, with
-// this inline path as the fallback; the dogs were retired (gt-ckunw) and the
+// leaves it off. The sweep used to run in a dog by default, with
+// this inline path as the fallback; the dogs were retired and the
 // inline sweep kept the fallback's stricter rule.
 func wispReaperAutoCloseEnabled(config *DaemonPatrolConfig) bool {
 	if config == nil || config.Patrols == nil || config.Patrols.WispReaper == nil {
@@ -125,7 +125,7 @@ func wispReaperAutoCloseEnabled(config *DaemonPatrolConfig) bool {
 // The ticker that drives this call is a check cadence, not a run cadence: an
 // in-process ticker resets its countdown on every daemon restart, so due-ness
 // is instead decided from the persisted last-run time in
-// daemon/patrol_last_run.json, which survives a restart (gt-ima2, gt-gxpwc).
+// daemon/patrol_last_run.json, which survives a restart.
 //
 // Run on its own goroutine, like the gt-ima2 fix for compactor_dog: a sweep
 // of every database would stall every other tick behind it.
@@ -224,9 +224,9 @@ func (d *Daemon) sweepTargets(configured []string, discover func() []string) ([]
 
 // reaperWriter returns the bd writer for a live run against dbName, pinned to
 // the beads dir whose metadata names that database, and nil for a dry run:
-// the reaper selects with SQL but writes only through bd (gt-fcxe9.12).
+// the reaper selects with SQL but writes only through bd.
 // extraRoots are the directories searched after the town root for that beads
-// dir (gt-33etw).
+// dir.
 func (d *Daemon) reaperWriter(dbName string, dryRun bool, extraRoots ...string) (reaper.Writer, error) {
 	if dryRun {
 		return nil, nil
@@ -251,7 +251,7 @@ func (d *Daemon) openReaperDB(dbName string, readTimeout, writeTimeout time.Dura
 func (d *Daemon) reapWispsInline(config *WispReaperConfig, maxAge, deleteAge, staleIssueAge time.Duration, cycle *dogCycle) {
 	// A daemon runs under a town root. With none, the sweep would read no
 	// intent records and run without their protection, so it refuses
-	// (gt-arefvq).
+	//.
 	if d.config.TownRoot == "" {
 		d.logger.Printf("wisp_reaper: refusing the sweep: no town root to read the intent records")
 		cycle.failStep("scan", "no town root")
@@ -279,7 +279,7 @@ func (d *Daemon) reapWispsInline(config *WispReaperConfig, maxAge, deleteAge, st
 
 	// A set but unusable extra_beads_roots is refused: reading it as "search
 	// the town only" would leave the databases it was added for unresolved,
-	// and say nothing about why (gt-33etw).
+	// and say nothing about why.
 	extraRoots, rootsErr := config.ParseExtraBeadsRoots()
 	if rootsErr != nil {
 		d.logger.Printf("wisp_reaper: refusing the sweep: %v", rootsErr)
@@ -292,7 +292,7 @@ func (d *Daemon) reapWispsInline(config *WispReaperConfig, maxAge, deleteAge, st
 	dryRun := config.DryRun
 	var totalReaped, totalMoleculeSteps, totalOpen, totalPurged, totalMailPurged, totalAutoClosed int
 	// openDBs counts the databases totalOpen covers, so the alert can compare
-	// this cycle's total to a baseline taken over the same set (gt-11kyy).
+	// this cycle's total to a baseline taken over the same set.
 	var openDBs int
 
 	// Step 2: Reap
@@ -321,7 +321,7 @@ func (d *Daemon) reapWispsInline(config *WispReaperConfig, maxAge, deleteAge, st
 		w, err := d.reaperWriter(dbName, dryRun, extraRoots...)
 		// With an extra root configured, a database no root names is skipped, not
 		// failed: the root that holds it may not be mounted on this host (the pod
-		// has no ~/.claude). With the town's roots alone it stays an error (gt-33etw).
+		// has no ~/.claude). With the town's roots alone it stays an error.
 		if errors.Is(err, doltserver.ErrNoBeadsDir) && len(extraRoots) > 0 {
 			db.Close()
 			skipped[dbName] = true
@@ -490,7 +490,7 @@ func (d *Daemon) reapWispsInline(config *WispReaperConfig, maxAge, deleteAge, st
 	// Step 3d: Events retention (opt-in)
 	//
 	// Off unless patrols.wisp_reaper.events_retention is set: deleting audit
-	// rows is the operator's call (gt-hk21d). dry_run counts the eligible rows
+	// rows is the operator's call. dry_run counts the eligible rows
 	// and deletes nothing.
 	if retain, err := config.EventsRetention(); err != nil {
 		d.logger.Printf("wisp_reaper: events retention: %v", err)
@@ -541,7 +541,7 @@ func (d *Daemon) reapWispsInline(config *WispReaperConfig, maxAge, deleteAge, st
 			d.logger.Printf("wisp_reaper: %s: events retention: %s", dbName, result.Summary())
 		}
 		// A database waiting for the events archive is skipped, not passed:
-		// retention deletes only what the archive has written out (gt-2i850).
+		// retention deletes only what the archive has written out.
 		switch {
 		case retentionErrors > 0:
 			cycle.failStep("events-retention", fmt.Sprintf("%d databases had events retention errors", retentionErrors))
@@ -613,7 +613,7 @@ func (d *Daemon) reapWispsInline(config *WispReaperConfig, maxAge, deleteAge, st
 // recordCycleOpenWisps reports one patrol cycle's open-wisp reading, unless the
 // cycle lost databases to reap errors: that count covers fewer databases than
 // the series is measured over, so recording it would anchor the series on an
-// undercount and hide the growth the alert exists to catch (gt-11kyy). The
+// undercount and hide the growth the alert exists to catch. The
 // failed step is already reported by the cycle itself.
 func (d *Daemon) recordCycleOpenWisps(reapErrors int, sample reaper.OpenWispSample) {
 	if reapErrors > 0 {
@@ -627,7 +627,7 @@ func (d *Daemon) recordCycleOpenWisps(reapErrors int, sample reaper.OpenWispSamp
 // the recorded baseline to mean accumulation rather than a working set, then
 // records the cycle as the reading the next one is judged against. The record
 // outlives the process — it is on disk — so a daemon restart loses no
-// comparison (gt-11kyy).
+// comparison.
 func (d *Daemon) reportOpenWispAlert(sample reaper.OpenWispSample) {
 	path := WispAlertBaselinePath(d.config.TownRoot)
 	previous, err := LoadWispAlertState(path)
@@ -647,14 +647,14 @@ func (d *Daemon) reportOpenWispAlert(sample reaper.OpenWispSample) {
 
 // autoCloseDB runs the auto-close sweep against one open database and returns
 // how many issues it closed. It previews before writing, because this path has
-// no formula prose to order the two passes for it (gt-39bu).
+// no formula prose to order the two passes for it.
 //
-// A below-floor stale-age is a soft refusal, not an error (gt-ecpj): AutoClose
+// A below-floor stale-age is a soft refusal, not an error: AutoClose
 // returns the set the mis-set threshold would take alongside ErrStaleAgeTooLow,
 // so this logs the notice and reports zero closed. Failing the step instead
 // would stop a patrol over a config value, which is the stop the soft refusal
 // exists to remove. extraRoots are the directories searched after the town
-// root when it resolves the writer (gt-33etw).
+// root when it resolves the writer.
 func (d *Daemon) autoCloseDB(db *beadsql.DB, dbName string, staleIssueAge time.Duration, dryRun bool, extraRoots ...string) (int, error) {
 	preview, err := reaper.AutoClose(db, nil, dbName, reaper.AutoCloseOptions{
 		StaleAge: staleIssueAge,
@@ -704,7 +704,7 @@ func (d *Daemon) autoCloseDB(db *beadsql.DB, dbName string, staleIssueAge time.D
 
 // doltServerPort is the town's Dolt port (config.ResolveDoltEndpoint), or 0
 // when the town names none: a connection then fails rather than reaching
-// whatever listens on the default port (gt-y3pgh.9).
+// whatever listens on the default port.
 func (d *Daemon) doltServerPort() int {
 	return agentconfig.ResolveDoltPort(d.config.TownRoot)
 }
