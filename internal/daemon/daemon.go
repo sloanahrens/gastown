@@ -3366,15 +3366,6 @@ func (d *Daemon) saveState(state *State) error {
 	return SaveState(d.config.TownRoot, state)
 }
 
-// HeartbeatStepNames returns the heartbeat steps' names in the order they run.
-func HeartbeatStepNames() []string {
-	names := make([]string, 0, len(heartbeatSteps))
-	for _, s := range heartbeatSteps {
-		names = append(names, s.name)
-	}
-	return names
-}
-
 // heartbeatWork is the recovery work of one heartbeat, run after the
 // shutdown, E-stop and upgrade-restart guards in heartbeat. lifecycle false
 // (the town E-stop) skips the steps that dispatch, kill or restart.

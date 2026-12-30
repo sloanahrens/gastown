@@ -118,8 +118,8 @@ func TestBackupEventsColumnsText(t *testing.T) {
 // TestCommentsOfQuotesItsIDs: an issue id is a value, not SQL text, so one
 // holding a quote or a fragment is quoted as a literal and the statement still
 // passes ReadOnly. created_at keeps the whole timestamp, sub-second digits
-// included, in the RFC3339 UTC form bd's own comments read reports, which is
-// what the scorecard parses and compares.
+// included, in the RFC3339 UTC form bd's own comments read reports, so a
+// reader can parse and compare it.
 func TestCommentsOfQuotesItsIDs(t *testing.T) {
 	t.Parallel()
 	s, err := CommentsOf([]string{"gt-1", "x') OR ('1'='1", `rig\id`}).Inline()

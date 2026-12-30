@@ -78,8 +78,8 @@ func TestParseGoTestOutputReadsAForgejoJobLog(t *testing.T) {
 
 // go test prints "0.000s" for a package whose tests finished in under half a
 // millisecond. The parser keeps that apart from "(cached)", which carries no
-// duration: a zero is timed, so the scorecard prices it as no gate minutes
-// rather than as a package it never timed (gt-t92f5).
+// duration: a zero is timed, so a reader counts it as no gate minutes rather
+// than as a package never timed.
 func TestParseGoTestOutputKeepsAZeroDurationTimed(t *testing.T) {
 	t.Parallel()
 	got := parseGoTestOutput("ok  \texample.test/fast\t0.000s\nok  \texample.test/cached\t(cached)\n")

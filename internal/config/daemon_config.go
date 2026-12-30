@@ -38,11 +38,10 @@ type DaemonPatrolConfig struct {
 	Patrols   *PatrolsConfig `json:"patrols,omitempty"`
 	// Attention is retired (gt-3ey5j): attention.jev_triage was the planned
 	// switch for the three-way Jev triage of the attention queue, and nothing
-	// read it. The triage and its replay were replaced by the attention
-	// battery and its scorecard adapter (gt jev attention, gt jev scorecard
-	// --battery attention). It is declared so a daemon.json that still
-	// carries the block decodes under strict decoding, and kept verbatim so a
-	// rewrite does not drop operator data. Delete the key by hand.
+	// read it. The triage and its replay are gone. It is declared so a
+	// daemon.json that still carries the block decodes under strict decoding,
+	// and kept verbatim so a rewrite does not drop operator data. Delete the
+	// key by hand.
 	Attention json.RawMessage `json:"attention,omitempty"`
 	// Env holds environment variables to set at startup.
 	// Propagated to all sessions spawned by the daemon and read by gt up.
@@ -488,7 +487,8 @@ type PatrolsConfig struct {
 	// settings/config.json carrying it decodes strictly, is kept verbatim on rewrite; delete by hand.
 	JevNotes json.RawMessage `json:"jev_notes,omitempty"`
 
-	// JevScorecard refreshes the cached scorecard on a schedule.
+	// JevScorecard is the block of the retired scorecard refresh. Nothing acts
+	// on it; it stays so a town that carries the key still loads.
 	JevScorecard *JevScorecardConfig `json:"jev_scorecard,omitempty"`
 
 	// JevLogtriage is retired (gt-3mtm3j): no code reads it. Declared so a daemon.json or
@@ -2800,15 +2800,9 @@ type JevProgressConfig struct {
 	JevScrub
 }
 
-// JevScorecardConfig configures the jev_scorecard patrol (gt-jk0162): once a
-// day at Hour the daemon runs `gt jev scorecard --refresh` for the town, and
-// at start it runs once when the cached scorecard is older than Interval. The
-// command scores every registered battery, so Batteries names the batteries
-// the town expects it to score; the daemon refuses a name the binary does not
-// register, and an empty list makes the patrol refresh nothing.
-//
-// Off unless enabled: a refresh reads every battery's logs and label sources,
-// so a town that has not asked for it must not get it from a default.
+// JevScorecardConfig is the block of the retired jev_scorecard patrol. No
+// patrol or command acts on it; it is decoded, and a bad value refused, so a
+// town that carries the key still loads.
 type JevScorecardConfig struct {
 	Enabled bool `json:"enabled"`
 
@@ -2825,9 +2819,7 @@ type JevScorecardConfig struct {
 	Batteries []string `json:"batteries,omitempty"`
 }
 
-// The jev_scorecard defaults. JevScorecardDefaultHour is the hour the daemon
-// already owns for its nightly upkeep, so the review spends nothing while the
-// town is busy.
+// The jev_scorecard defaults, which ClockMinute and IntervalDuration apply.
 const (
 	JevScorecardDefaultHour     = "04:30"
 	JevScorecardDefaultInterval = 24 * time.Hour
@@ -2874,13 +2866,9 @@ func (c *JevScorecardConfig) BatteriesValue() []string {
 	return slices.Clone(c.Batteries)
 }
 
-// UnmarshalJSON decodes the patrol's block strictly, refusing a value the
-// patrol cannot act on: an hour that is not HH:MM, an interval it cannot
-// schedule, or an empty or repeated battery name. Whether a name is one the
-// binary registers is checked where the block has a reader: gt config
-// validate, gt jev scorecard and the daemon patrol (daemon
-// ValidateJevScorecardBatteries). The scorecard package imports this one, so
-// the registry cannot be read here without a cycle.
+// UnmarshalJSON decodes the block strictly, refusing an hour that is not HH:MM,
+// an interval that is not a positive duration, or an empty or repeated battery
+// name. Nothing checks a name against a list of batteries.
 //
 // The unknown-field check is repeated here because a type that decodes itself
 // is decoded by the config kernel's strict decoder opaquely.

@@ -1,11 +1,6 @@
 package cmd
 
-import (
-	"slices"
-	"testing"
-
-	"github.com/steveyegge/gastown/internal/daemon"
-)
+import "testing"
 
 // TestJevHasNoScorecardCommandAndKeepsSpendAndRequests holds that the retired
 // scorecard subcommand is gone while spend and requests stay.
@@ -23,18 +18,5 @@ func TestJevHasNoScorecardCommandAndKeepsSpendAndRequests(t *testing.T) {
 		if !names[keep] {
 			t.Errorf("gt jev no longer registers %q", keep)
 		}
-	}
-}
-
-// TestDaemonHasNoJevScorecardStep holds that the retired scorecard refresh is
-// gone from the daemon's heartbeat step list.
-func TestDaemonHasNoJevScorecardStep(t *testing.T) {
-	t.Parallel()
-	steps := daemon.HeartbeatStepNames()
-	if !slices.Contains(steps, "jev-progress") {
-		t.Fatal("the heartbeat step list has no jev-progress step, so the absence check proves nothing")
-	}
-	if slices.Contains(steps, "jev-scorecard") {
-		t.Error("the daemon still runs a jev-scorecard heartbeat step")
 	}
 }

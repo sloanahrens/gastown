@@ -27,7 +27,7 @@ A question that earns still needs a threshold before anything acts on it. The ve
 | Extra review | Reviewer time | At least 0.6, only ever adds review, never skips it |
 | Block, stop or skip | Lost or wrong work | At least 0.85, and a human confirms |
 
-The operator confirmed these bars on 2026-11-11. They are precision at a cut, a different quantity from the vendor's examples. The vendor's examples use confidence cut-offs: route to a human below 0.5 (https://docs.typesafe.ai/confidence.md), a 0.6 floor and 0.85 for money transfers (https://docs.typesafe.ai/patterns/confidence-routing.md); neither page shows a date, both read 2026-10-30. Calibration (I1) replaces our bars with measured values.
+The operator confirmed these bars on 2026-11-11. No command computes them now. They are precision at a cut, a different quantity from the vendor's examples. The vendor's examples use confidence cut-offs: route to a human below 0.5 (https://docs.typesafe.ai/confidence.md), a 0.6 floor and 0.85 for money transfers (https://docs.typesafe.ai/patterns/confidence-routing.md); neither page shows a date, both read 2026-10-30. Calibration (I1) replaces our bars with measured values.
 
 ## Privacy
 
