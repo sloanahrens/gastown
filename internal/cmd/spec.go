@@ -144,6 +144,13 @@ checked instead: Goal, Constraints, Out of scope, Gate and Size.
     bead labeled size-ok, or whose sp-rung is none, passes, and so does a label
     that does not read (the lint warns that the gate did not run). The lint
     reads the label already on the bead and never estimates by itself.
+  - a Size Change line declaring more added lines than
+    daemon.patrols.spec_dispatch.story_points.lint_budget_max_lines, when that
+    setting is above 0: the bead is refused and told to split by package or
+    test group. A size-ok rework is also not held to the change budget: the
+    maximum does not refuse it, though a Change line that does not read, or is
+    missing when daemon.patrols.spec_dispatch.story_points.lint_budget_required
+    asks for one, still does.
 
 A work bead carrying no sp-minutes label at all is refused: the filer is told
 to run gt spec lint <bead-id> --estimate or gt spec estimate <bead-id>. A bead

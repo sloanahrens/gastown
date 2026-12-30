@@ -1075,7 +1075,8 @@ func storyPointsEstimateRefusal(s Spec, required bool) (Refusal, bool) {
 // settings are at their off value, so a caller that sets neither reads no
 // budget and answers what it answered before the gate existed. A bead for the
 // overseer or the operator is not held to it: its budget counts a session's
-// work, not one polecat's landing.
+// work, not one polecat's landing. A size-ok rework is not held to the
+// maximum either: the overseer waived its size on the work already built.
 func changeBudgetRefusal(s Spec, size string, opts LintOptions) (Refusal, bool) {
 	if opts.BudgetMaxLines <= 0 && !opts.BudgetRequired {
 		return Refusal{}, false
@@ -1095,6 +1096,9 @@ func changeBudgetRefusal(s Spec, size string, opts LintOptions) (Refusal, bool) 
 			strconv.Quote(changeBudgetGrammar) + ", counting the lines you expect to add"}, true
 	}
 	if opts.BudgetMaxLines <= 0 || budget.Lines <= opts.BudgetMaxLines {
+		return Refusal{}, false
+	}
+	if SizeWaived(s.Labels) {
 		return Refusal{}, false
 	}
 	return Refusal{Field: "size", Reason: fmt.Sprintf(

@@ -59,7 +59,8 @@ type changeBudgetCase struct {
 // budget over the maximum is refused, one at or under it passes, a missing line
 // is refused only when the budget is required, and a line the grammar cannot
 // read is refused either way. A bead for the overseer or the operator is not
-// held to it at all (gt-j0xfx5).
+// held to it at all (gt-j0xfx5), and a size-ok rework is not held to the
+// maximum, though an unreadable or missing line is still refused.
 func TestRunawayBeadBudgetGate(t *testing.T) {
 	t.Parallel()
 
@@ -114,6 +115,40 @@ func TestRunawayBeadBudgetGate(t *testing.T) {
 			size:   sizeWithBudget("One operator session of about an hour.", "Change: at most 450 lines."),
 			labels: []string{"operator-only"},
 			opts:   LintOptions{BudgetMaxLines: over},
+		},
+		{
+			name:   "a size-ok rework over the maximum",
+			size:   workerSizeWithBudget("Change: at most 450 added lines in 3 files."),
+			labels: []string{"rework", "size-ok"},
+			opts:   LintOptions{BudgetMaxLines: over, BudgetRequired: true},
+		},
+		{
+			name:   "size-ok without rework over the maximum",
+			size:   workerSizeWithBudget("Change: at most 450 added lines in 3 files."),
+			labels: []string{"size-ok"},
+			opts:   LintOptions{BudgetMaxLines: over}, refuse: true,
+			wantReason: []string{"450", "300"},
+		},
+		{
+			name:   "rework without size-ok over the maximum",
+			size:   workerSizeWithBudget("Change: at most 450 added lines in 3 files."),
+			labels: []string{"rework"},
+			opts:   LintOptions{BudgetMaxLines: over}, refuse: true,
+			wantReason: []string{"450", "300"},
+		},
+		{
+			name:   "a size-ok rework with a malformed line",
+			size:   malformed,
+			labels: []string{"rework", "size-ok"},
+			opts:   LintOptions{BudgetMaxLines: over}, refuse: true,
+			wantReason: []string{changeBudgetGrammar},
+		},
+		{
+			name:   "a size-ok rework with no line, required",
+			size:   noLine,
+			labels: []string{"rework", "size-ok"},
+			opts:   LintOptions{BudgetRequired: true}, refuse: true,
+			wantReason: []string{"no change budget"},
 		},
 	}
 	for _, tc := range cases {
