@@ -27,11 +27,13 @@ command and what it must read.
 
 When the server is already down, run `gt dolt dump` first to keep the evidence.
 Then skip step 3: there is nothing to drain and the readings cannot be taken.
-Set the holds in steps 1 and 2, and go to step 4.
+Set the holds in steps 1 and 2, and go to step 4, whose drain condition does
+not apply on this path.
 
-1. Dispatch hold. Ask the overseer to set the dispatch hold, the file
-   `seat-refill.hold` in the pod's town root; only the overseer sets it. Check,
-   this one only: `gt status` shows the `dispatch` row with the value `held`
+1. Dispatch hold. Only the overseer sets the dispatch hold, the file
+   `seat-refill.hold` in the pod's town root: any other reader asks the
+   overseer to set it and waits. Check: `gt status` shows the `dispatch` row
+   with the value `held`
    (the health report refreshes on its own schedule, so read again until it
    does).
 2. Roll hold. The dispatch hold does not stop a roll, so run `gt update hold
@@ -45,10 +47,10 @@ Set the holds in steps 1 and 2, and go to step 4.
    - Landings: every `landing/<rig>` row in `gt status` has the value `0 pending`. A row with work reads `<n> pending, oldest <age>`. Do not set a landing hold first: the queue would never empty.
    - Maintenance: `gt dolt status` shows no line `Dolt paused by ...`. Then read `gt town read daemon-log --match 'squash: ' --tail 60`. No squash run is in flight unless one of these two holds:
      - the newest line starting `squash: due — ` has no later `squash: ` line: a check has started and has not reported;
-     - a database has a line `squash: <db>: due: ...` with no later line for that database containing one of: `the run finished`, `the run held`, `the run failed`, `the run waits`, `holding: the last backup`, `skipping this check`, `the run did not start`, `the deferral is not stamped`.
+     - a database has a line `squash: <db>: due: <what tripped> over the limit, cut <time> (<readings>)` with no later line for that database containing one of: `the run finished`, `the run held`, `the run failed`, `the run waits`, `holding: the last backup`, `skipping this check`, `the run did not start`, `the deferral is not stamped`.
 
    In either case wait and read again. If the ending line has not appeared after an hour (a daemon restart can cut a run off), ask the overseer before going on. Any other line, `no threshold tripped` among them, means no run for that database.
-4. Pause, only once the drain reads zero: `gt dolt pause --reason 'Dolt container maintenance' --until 1h`. It writes the pause marker, `daemon/dolt.pause` in the pod's town root, and `gt dolt start` refuses while the pause holds. Check: `gt dolt pause` prints `Dolt paused by <actor> until <time>: Dolt container maintenance`, and `gt dolt status` shows the same line.
+4. Pause, only once the drain of step 3 reads zero, or at once when the server was already down and step 3 was skipped: `gt dolt pause --reason 'Dolt container maintenance' --until 1h`. It writes the pause marker, `daemon/dolt.pause` in the pod's town root, and `gt dolt start` refuses while the pause holds. Check: `gt dolt pause` prints `Dolt paused by <actor> until <time>: Dolt container maintenance`, and `gt dolt status` shows the same line.
 5. Stop, on the Mac: `docker stop gt-dolt`. Check: `docker inspect -f '{{.State.Running}}' gt-dolt` prints `false`.
 6. Do the work. To recover data, follow [Restoring a Dolt database from the
    nightly backup](../dolt-restore.md). It defines a night, a `.partial`
