@@ -77,7 +77,7 @@ the bundle is the copy that survives the delete.
 The seat's transcripts are in the seat's Claude project directory (the worktree path with each slash turned into a dash) in the step 2 copy, so copy it beside the bundle and keep the copy until the bead lands, as the bundle is kept. The daemon also copies the transcripts at seat end to `.runtime/usage/transcripts/<rig>/<name>` in the pod and archives the previous one under `.runtime/usage/transcript-archive/<rig>/<name>`, and a hand delete bypasses that copy, which is why this step exists.
 
 ```bash
-D=$(find ~/gt/.runtime/rescue/cheedo-pvc-copy -type d -name projects -path "*claude*")
+D=$(find ~/gt/.runtime/rescue/gt-cheedo-pvc-copy -type d -name projects -path "*claude*")
 cp -R "$D" ~/gt/.runtime/rescue/cheedo-gt-o9qmfe-transcripts
 ls ~/gt/.runtime/rescue/cheedo-gt-o9qmfe-transcripts/*.jsonl
 ```
@@ -131,7 +131,7 @@ W=~/gt/.runtime/rescue/gw-fix-$(date +%Y%m%d%H%M)
 
 The gateway's PV changes when its StatefulSet is re-provisioned (it was pvc-49defbc2 on 2026-11-22 and pvc-87c80d79 on 2026-12-12), so each clear re-reads it, and an empty PV is a STOP: the shell refuses to set `D` and prints the STOP line, so nothing below runs on a wrong path. The store is sqlite in `$D` on node `gt-sbx-worker` (`openshell.db`, `-wal`, `-shm`; owner 1000, mode 600). The gateway image has no shell or sqlite3, so the edit runs on a Mac copy.
 
-0. **Window.** Confirm the dispatch hold is on and no seat is mid-landing. Tell nux, rictus and dv-anchor (and any later seat) their gateway link drops for about a minute. Continue only on the overseer's word.
+0. **Window.** Confirm the dispatch hold is on and no seat is mid-landing. Tell every live seat its gateway link drops for about a minute. Continue only on the overseer's word.
 1. **Pre-checks.** Each must print what is shown. Any other row is a STOP, and so is a pod or a bound PVC for `gt-dag`. A CR for `gt-dag` is not a STOP when the branch below allows it: read "When the Sandbox CR still exists".
 
    ```bash
