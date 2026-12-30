@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/config"
 )
 
@@ -34,6 +35,43 @@ func (r *recordingRunner) run(argv []string, stdin string) error {
 
 func notifyConfig(commands map[string][]string) *config.EscalationConfig {
 	return &config.EscalationConfig{Notify: config.NotifyConfig{Commands: commands}}
+}
+
+// A push reaches the human in full only for the human's own escalation; an
+// overseer-owned one keeps the bead, mail and email routes (gt-71714, ruling 12-08).
+func TestPushActionsReachTheHumanOnlyForTheHumansEscalation(t *testing.T) {
+	t.Parallel()
+	route := []string{"bead", "mail:gastown/overseer", "exec:imessage", "email:human", "sms:human", "slack", "log"}
+	cases := map[attention.Owner][]string{
+		attention.OwnerOperator: route,
+		attention.OwnerOverseer: {"bead", "mail:gastown/overseer", "email:human", "log"},
+	}
+	for owner, want := range cases {
+		if got := PushActions(route, owner); !reflect.DeepEqual(got, want) {
+			t.Errorf("PushActions(route, %s) = %v, want %v", owner, got, want)
+		}
+	}
+}
+
+// EscalationOwner is the rule the push gate reads: only the human's own session
+// speaks for the human.
+func TestEscalationOwner(t *testing.T) {
+	t.Parallel()
+	cases := map[string]attention.Owner{
+		"overseer":                 attention.OwnerOperator,
+		"gastown/overseer":         attention.OwnerOperator,
+		"gastown/polecats/rictus":  attention.OwnerOverseer,
+		"gastown/crew/operator":    attention.OwnerOverseer,
+		"daemon":                   attention.OwnerOverseer,
+		"":                         attention.OwnerOverseer,
+		"gastown/overseer/polecat": attention.OwnerOverseer,
+		"  gastown/overseer  ":     attention.OwnerOperator,
+	}
+	for address, want := range cases {
+		if got := attention.EscalationOwner(address); got != want {
+			t.Errorf("EscalationOwner(%q) = %q, want %q", address, got, want)
+		}
+	}
 }
 
 func TestPushMessage(t *testing.T) {

@@ -13,8 +13,8 @@ const (
 	// OwnerOperator is the human — the operator: the item waits on a decision or
 	// an action only they can take.
 	OwnerOperator Owner = "operator"
-	// OwnerOverseer is an agent: it triages the item itself, and the human
-	// hears about it only if it goes unhandled.
+	// OwnerOverseer is an agent: it triages the item itself, and no text goes to
+	// the human about it.
 	OwnerOverseer Owner = "overseer"
 )
 
@@ -376,8 +376,7 @@ func RuleOwner(rule string) Owner {
 // escalatedBy: the human's when the human's own session raised it, since only
 // the human decides what reaches the human, and the overseer's when a polecat,
 // a crew session or the daemon raised it, which the overseer triages first
-// (gt-71714). An escalation left open past the unhandled window reaches the
-// human anyway.
+// (gt-71714).
 func EscalationOwner(escalatedBy string) Owner {
 	if IsHumanAddress(escalatedBy) {
 		return OwnerOperator
