@@ -28,8 +28,7 @@ func noBeadAccessPolecatSteps(t *testing.T) []bdStep {
 
 // TestNoBeadAccessPolecatFormulaDropsTheDoltProbeAndMailStep covers the bead's
 // acceptance grep (`connectivity|gt mail`) and the live-read instructions the
-// census named (docs/design/polecat-no-bead-access-census.md): neither may come
-// back.
+// no-bead-access census named: neither may come back.
 func TestNoBeadAccessPolecatFormulaDropsTheDoltProbeAndMailStep(t *testing.T) {
 	t.Parallel()
 	text := strings.ToLower(embeddedFormulaText(t, "mol-polecat-work"))
