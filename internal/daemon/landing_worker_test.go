@@ -3078,31 +3078,69 @@ func TestLandingWorkerControlClusterExecReadsThroughPatrol(t *testing.T) {
 	within(t, 10*time.Second, "the config swapper", swapped)
 }
 
+// landingLoopFixture turns the fixture's landing patrol on and makes its rig
+// operational, so the loop takes its pass branch rather than skipping, and
+// gives the daemon a context the test cancels to stop the loop.
+func landingLoopFixture(t *testing.T, d *Daemon) context.CancelFunc {
+	t.Helper()
+	d.patrolConfig.Patrols.LandingWorker.Enabled = true
+	registerTestRigs(t, d.config.TownRoot, map[string]string{"gastown": "ga"})
+	d.rigBeadShowFn = func(_, id string) (*beads.Issue, error) { return &beads.Issue{ID: id}, nil }
+	ctx, cancel := context.WithCancel(context.Background())
+	d.ctx = ctx
+	t.Cleanup(cancel)
+	return cancel
+}
+
+// TestRigListedForGateAheadLandsSerially pins that gate ahead is gone (gt-6iq8m3):
+// a rig the gate_ahead block lists still gets a Worker with no GateAhead hook
+// and a Lander with no CandidateBuilt hook or AheadSlot. It builds the worker
+// through the daemon's own construction and runs no program.
+func TestRigListedForGateAheadLandsSerially(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	promoteRigConfig(t, townRoot, "gastown", filepath.Join(t.TempDir(), "promote-gastown.key"))
+	d := newForgejoPromoteDaemon(t, townRoot, "")
+	d.patrolConfig.Patrols.LandingWorker.GateAhead = &config.GateAheadConfig{Rigs: []string{"gastown"}, MinReady: 3}
+	w, err := d.newRigLandingWorker("gastown")
+	if err != nil {
+		t.Fatalf("newRigLandingWorker: %v", err)
+	}
+	l, ok := w.Lander.(*land.Lander)
+	if !ok {
+		t.Fatalf("Lander = %T, want *land.Lander", w.Lander)
+	}
+	if l.Ahead2 != nil {
+		t.Error("the listed rig's Lander was given an AheadSlot")
+	}
+	if l.CandidateBuilt != nil {
+		t.Error("the listed rig's Lander was given a CandidateBuilt hook")
+	}
+	if w.GateAhead != nil {
+		t.Error("the listed rig's Worker was given a GateAhead hook")
+	}
+}
+
 // TestPatrolGuardLandingWorkerPass pins the pass's per-iteration guard (gt-xjutzc):
-// a panic is recovered, its gate-ahead car closed, the pass count balanced, no run recorded; interval zero needs no fake time.
+// a panic is recovered, the pass count balanced, no run recorded; interval zero needs no fake time.
 func TestPatrolGuardLandingWorkerPass(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d, logs, _ := landingDrainDaemon(t)
-		cancel := gateAheadLoopFixture(t, d)
-		slot := &land.AheadSlot{}
-		release := make(chan struct{})
-		close(release)
+		cancel := landingLoopFixture(t, d)
 		var passes atomic.Int32
 		pass := func(context.Context) landworker.Report {
 			if passes.Add(1) == 1 {
-				blockedCar(t, slot, release)
 				panic("pass boom")
 			}
 			d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{LandingWorker: &LandingWorkerConfig{Enabled: false}}}
 			cancel()
 			return landworker.Report{}
 		}
-		go d.landingWorkerLoopWith("gastown", 0, pass, slot)
+		go d.landingWorkerLoop("gastown", 0, pass)
 		synctest.Wait()
-		_, _, _, carHeld := slot.Pending()
-		if passes.Load() != 2 || d.landingPassCount() != 0 || carHeld {
-			t.Fatalf("passes = %d, landingPassCount = %d, car held = %v; want 2, 0, false", passes.Load(), d.landingPassCount(), carHeld)
+		if passes.Load() != 2 || d.landingPassCount() != 0 {
+			t.Fatalf("passes = %d, landingPassCount = %d; want 2, 0", passes.Load(), d.landingPassCount())
 		}
 		assertNoLandingWorkerRun(t, d)
 		if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:landing_worker" || recs[0].value != "pass boom" {
