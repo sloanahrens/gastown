@@ -160,7 +160,7 @@ func (v Verb) Name() string { return strings.Join(v.Path, " ") }
 
 // rootHelpVerb is the policy's row for bd's root help probe. beads.sampleOffersVerb
 // runs the probe before every sample write to learn whether the bd behind the
-// gateway offers the verb (gt-qe1cb5), and no verbs file row can match it: a row
+// gateway offers the verb, and no verbs file row can match it: a row
 // names command words, and the probe names none. It is a read, so every token
 // class may run it, and the gateway forwards the probe unchanged, so bd's own
 // help is the only thing it runs.
@@ -434,14 +434,14 @@ func checkSQLStatement(operands []string) error {
 // scanResult is what one scanArgs pass read from argv. words are the command
 // words, flags the flags in option position, and operands every positional
 // argument the command words do not cover, including those after "--". The
-// call log reads operands for the bead ids among them (gt-itjuwu).
+// call log reads operands for the bead ids among them.
 type scanResult struct {
 	words    []string
 	flags    []flagToken
 	operands []string
 	// refusedFlag is the flag the scan refused as unplaceable, as flagNames
 	// spells it and without its value, or empty when the token names no single
-	// flag. The call log reads it so a refused line names the flag (gt-bfqtip).
+	// flag. The call log reads it so a refused line names the flag.
 	refusedFlag string
 }
 
@@ -477,7 +477,7 @@ type scanResult struct {
 // flag that token's value. A "--" is placed when every token after it is an
 // operand: bd reading the unknown flag as value-taking takes "--" as its value
 // and still sees only operands, so the same command runs and no flag can hide;
-// a dash-prefixed token after the "--" is therefore refused too (gt-1s9gas).
+// a dash-prefixed token after the "--" is therefore refused too.
 func (p *Policy) scanArgs(argv []string) (scanResult, error) {
 	var res scanResult
 	res.words = make([]string, 0, maxPathWords)
@@ -519,8 +519,7 @@ func (p *Policy) scanArgs(argv []string) (scanResult, error) {
 			// boolean, the scan would let the token take the following token as
 			// its own value (a root flag without an attached value), and miss a
 			// flag behind it. "--" is the one exception: with only operands
-			// after it, both readings run the same command and nothing can hide
-			// (gt-1s9gas).
+			// after it, both readings run the same command and nothing can hide.
 			if argv[i+1] == "--" && !holdsFlagToken(argv[i+2:]) {
 				res.operands = append(res.operands, argv[i+2:]...)
 				return res, nil
@@ -655,7 +654,7 @@ type flagToken struct {
 	// takes a value the rest of the token is that value, so the letters of
 	// "-nfoo" are foo. The policy checks every clustered name so a refused flag
 	// is never missed; the call log keeps only the first, so a value never
-	// reaches a line as flag names (gt-itjuwu).
+	// reaches a line as flag names.
 	clustered bool
 }
 

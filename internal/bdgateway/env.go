@@ -5,7 +5,7 @@ import "fmt"
 // callerEnv is the environment the gateway forwards: only these names, so the
 // Dolt endpoint, the tracker credential, HOME and BEADS_DIR are never taken
 // from a request. A name outside the list is dropped, never forwarded, which is
-// how BD_ALLOW_NEW_DATABASE stays away from bd (gt-m76aet). Before changing the
+// how BD_ALLOW_NEW_DATABASE stays away from bd. Before changing the
 // list, read the design's "Environment allowlist" section
 // (docs/design/bd-container.md), its source.
 var callerEnv = map[string]bool{
