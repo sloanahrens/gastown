@@ -367,6 +367,9 @@ func TestClaudeRowSaysThePaceIsTooYoung(t *testing.T) {
 	if !slices.Contains(p.Detail, "plan pace: under 6h of this week measured") {
 		t.Errorf("detail %q does not say the pace is too young", p.Detail)
 	}
+	if slices.ContainsFunc(p.Detail, func(d string) bool { return strings.HasPrefix(d, "plan pace last 24h") }) {
+		t.Errorf("detail %q still carries the 24h pace line", p.Detail)
+	}
 }
 
 // The month line names the weeks the history did not measure when there are

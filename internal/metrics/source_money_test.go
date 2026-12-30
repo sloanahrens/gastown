@@ -124,7 +124,7 @@ func TestSourceMoneyReadsTheCostPanelsFiles(t *testing.T) {
 	resetsAt := time.Date(2026, 10, 26, 0, 0, 0, 0, time.UTC).Unix()
 	oldResetsAt := time.Date(2026, 10, 19, 0, 0, 0, 0, time.UTC).Unix()
 	samples := planSample(now.Add(-49*time.Hour), 12, 90, oldResetsAt) + "\n" +
-		planSample(now.Add(-2*time.Hour), 30, 24, resetsAt) + "\n" +
+		planSample(now.Add(-8*time.Hour), 30, 21, resetsAt) + "\n" +
 		planSample(now.Add(-30*time.Minute), 34, 24.5, resetsAt) + "\n" +
 		planSample(now, 40, 25, resetsAt) + "\n" +
 		`{"t": 12, "seven_day": ` + "\n" + // torn append
@@ -183,6 +183,27 @@ func TestSourceMoneyReadsTheCostPanelsFiles(t *testing.T) {
 	}
 	if !reflect.DeepEqual(cols, want) {
 		t.Fatalf("money = %#v, want %#v", cols, want)
+	}
+}
+
+// A window spanning under six hours has no measured pace: the column stays nil
+// rather than reading as a measured zero (gt-45bddc).
+func TestSourceMoneyPaceIsNilWhenTooYoung(t *testing.T) {
+	t.Parallel()
+	plan, _, _ := moneyTestPaths()
+	now := fixedNow()
+	resetsAt := time.Date(2026, 10, 26, 0, 0, 0, 0, time.UTC).Unix()
+	samples := planSample(now.Add(-2*time.Hour), 30, 24, resetsAt) + "\n" +
+		planSample(now, 40, 25, resetsAt) + "\n"
+	cols, err := moneySource{}.Collect(context.Background(), moneyTestEnv(t, map[string]string{plan: samples}, nil, nil))
+	if err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	if v, ok := cols["claude_plan_weekly_pace_per_day_1h"]; !ok || v != nil {
+		t.Errorf("claude_plan_weekly_pace_per_day_1h = %v (present %v), want present and nil", v, ok)
+	}
+	if cols["claude_plan_weekly_pct"] != 25.0 || cols["claude_plan_five_hour_pct"] != 40.0 {
+		t.Errorf("weekly pct %v, five-hour pct %v; want 25 and 40", cols["claude_plan_weekly_pct"], cols["claude_plan_five_hour_pct"])
 	}
 }
 

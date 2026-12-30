@@ -108,7 +108,7 @@ type ClaudePlan struct {
 	// PacePerDay1h and PacePerDay24h are the weekly limit's percentage points
 	// per day over the last hour and the last day, measured across the current
 	// window's samples only: a rollover drops the percentage, and a pace drawn
-	// across one would read as a fall.
+	// across one would read as a fall. Both are zero while PaceTooYoung is set.
 	PacePerDay1h  float64 `json:"pace_per_day_1h"`
 	PacePerDay24h float64 `json:"pace_per_day_24h"`
 	// PaceTooYoung says the window's samples span under claudePlanMinPaceSpan, so
