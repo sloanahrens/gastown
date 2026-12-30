@@ -28,7 +28,7 @@ func init() {
 // newSweepHoldCmd builds `gt sweep hold`, or `gt sweep release` when release is true.
 func newSweepHoldCmd(seams sweepHoldSeams, release bool) *cobra.Command {
 	var reason, forDur string
-	verb, short, long := "hold", "Record a sweep hold on the town this command runs in", "Record a sweep hold on the town this command runs in. Run it where the daemon runs, as gt update hold is. The owner is BEADS_ACTOR; --for is required and at most 4h. The daemon does not read the hold yet, so the hold stops no sweep from starting, and it never stops a sweep already running."
+	verb, short, long := "hold", "Record a sweep hold on the town this command runs in", "Record a sweep hold on the town this command runs in. Run it where the daemon runs, as gt update hold is. The owner is BEADS_ACTOR; --for is required and at most 4h. While the hold is set the daemon's tier sweep starts no cycle, due or early; a cycle already running finishes."
 	if release {
 		verb, short, long = "release", "Lift the sweep hold on the town this command runs in", "Lift the sweep hold on the town this command runs in. Run it where the daemon runs, as gt update release is. Prints whether there was a hold."
 	}
