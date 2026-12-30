@@ -71,6 +71,7 @@ func TestLibrarySeedFreshCheck(t *testing.T) {
 	profiles := librarySeedProfiles("http://forgejo:3000/go", module)
 	twoModules := librarySeedProfiles("http://forgejo:3000/go", first, module)
 	dueLog := "the cache claim " + cacheTrimClaimName + ": modules " + module + " publish 1 version(s) the seed has not applied"
+	notKnownLog := "the cache claim " + cacheTrimClaimName + ": the seed's key is not known yet since the daemon started"
 	skippedLog := "the cache claim " + cacheTrimClaimName + " is seeded differently by two profiles; skipped"
 	differing := map[string]agentconfig.SandboxProfile{
 		"a": {Driver: agentconfig.SandboxDriverKubernetes, KubernetesCacheClaim: cacheTrimClaimName, CacheLibraries: &agentconfig.SandboxCacheLibraries{Proxy: "http://a/go", Modules: []string{first}}},
@@ -109,12 +110,14 @@ func TestLibrarySeedFreshCheck(t *testing.T) {
 			wantN:    1,
 		},
 		{
+			// Right after a restart the key is unset: the line asks, it does not
+			// claim versions are unapplied, and it is said once per gap.
 			name:     "no known key",
 			profiles: profiles,
 			list:     one,
-			calls:    1,
+			calls:    2,
 			due:      true,
-			wantLog:  dueLog,
+			wantLog:  notKnownLog,
 			countOf:  cacheTrimClaimName,
 			wantN:    1,
 		},
