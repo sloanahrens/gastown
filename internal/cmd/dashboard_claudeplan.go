@@ -118,13 +118,18 @@ func claudePlanRowSamples(read costSamplesRead, now time.Time) ([]dashboard.Clau
 			unusable++
 			continue
 		}
-		samples = append(samples, dashboard.ClaudePlanSample{
+		s := dashboard.ClaudePlanSample{
 			T:                p.At.Unix(),
 			FiveHour:         p.FiveHourPct,
 			SevenDay:         p.SevenDayPct,
-			FiveHourResetsAt: p.FiveHourResetsAt.Unix(),
 			SevenDayResetsAt: p.SevenDayResetsAt.Unix(),
-		})
+		}
+		// A weekly-only row has no five-hour reset. Its zero time would read as
+		// -62135596800, a time the plan line prints, so it stays 0: no reset.
+		if !p.FiveHourResetsAt.IsZero() {
+			s.FiveHourResetsAt = p.FiveHourResetsAt.Unix()
+		}
+		samples = append(samples, s)
 	}
 	return samples, unusable, nil
 }
