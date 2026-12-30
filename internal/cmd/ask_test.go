@@ -141,6 +141,15 @@ const askTestBody = "## Question\nRetry a rejected landing once?\n\n## Recommend
 
 var askNow = time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
 
+// gt ask files the question and holds its work without texting anyone, so its
+// help names no notify command (gt-ggwp0i).
+func TestAskHelpNamesNoPush(t *testing.T) {
+	t.Parallel()
+	if strings.Contains(askCmd.Long, "notify command") {
+		t.Errorf("askCmd.Long names a notify command, but gt ask pushes nothing: %q", askCmd.Long)
+	}
+}
+
 // A question at P0, P1 or P2 is pushed once through the configured notify
 // command, naming the question's id; a P3 or P4 is not pushed at all, and the
 // push never carries the body (gt-71714).
