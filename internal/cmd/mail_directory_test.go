@@ -67,8 +67,8 @@ func mailDirectoryJSON(t *testing.T, src mailDirectorySource) mailDirectoryRepor
 
 // TestRunMailDirectory_WellKnownAddresses: with no beads database every
 // listing warns, and the addresses that actually resolve are still listed
-// in the table. @crew and @witnesses have no rig to scope them and are not
-// listed (gt-2czgm).
+// in the table. @town, @crew and @witnesses have no agent registry to expand
+// them and are not listed (gt-2czgm, gt-5goimt).
 func TestRunMailDirectory_WellKnownAddresses(t *testing.T) {
 	t.Parallel()
 	var out, warn bytes.Buffer
@@ -76,14 +76,14 @@ func TestRunMailDirectory_WellKnownAddresses(t *testing.T) {
 		t.Fatalf("writeMailDirectory: %v", err)
 	}
 	output := out.String()
-	for _, addr := range []string{"--self", "@town", "@overseer", "ADDRESS", "TYPE", "(4 warnings)"} {
+	for _, addr := range []string{"--self", "@overseer", "ADDRESS", "TYPE", "(4 warnings)"} {
 		if !strings.Contains(output, addr) {
 			t.Errorf("output lacks %q:\n%s", addr, output)
 		}
 	}
-	for _, addr := range []string{"@crew", "@witnesses"} {
+	for _, addr := range []string{"@town", "@crew", "@witnesses"} {
 		if strings.Contains(output, addr) {
-			t.Errorf("output lists %q, which parseGroupAddress rejects:\n%s", addr, output)
+			t.Errorf("output lists %q, which is refused or has no agent registry:\n%s", addr, output)
 		}
 	}
 	// gt mail send has no --human flag, so the directory must not offer it.
@@ -134,10 +134,13 @@ func TestRunMailDirectory_JSONOutput(t *testing.T) {
 	for _, e := range report.Addresses {
 		got[e.Address] = e.Type
 	}
-	for addr, typ := range map[string]string{"gastown/witness": "agent", "group:ops": "group", "queue:work": "queue", "channel:alerts": "channel", "@town": "special"} {
+	for addr, typ := range map[string]string{"gastown/witness": "agent", "group:ops": "group", "queue:work": "queue", "channel:alerts": "channel", "@overseer": "special"} {
 		if got[addr] != typ {
 			t.Errorf("address %q has type %q, want %q (all: %v)", addr, got[addr], typ, got)
 		}
+	}
+	if _, ok := got["@town"]; ok {
+		t.Error("@town listed, but there is no agent registry to expand it")
 	}
 	if _, ok := got["queue:"]; ok {
 		t.Error("a queue with no name field was listed")

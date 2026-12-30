@@ -1128,64 +1128,54 @@ func TestParseGroupAddress(t *testing.T) {
 	}
 }
 
-// TestTownGroupSendWithNoTownLevelAgents: @town must still resolve to the
-// town-level agents that exist, and to nothing when none do — a broadcast
-// into an empty town is a silent no-op, never a bounce (gt-rwp7z).
-func TestTownGroupSendWithNoTownLevelAgents(t *testing.T) {
+// TestGroupSendRefusedWithoutAgentRegistry: @town, @rig/<rig> and the role
+// groups have no agent registry to expand them, so a send fails naming the
+// address and asks bd for no agent listing (gt-5goimt).
+func TestGroupSendRefusedWithoutAgentRegistry(t *testing.T) {
 	t.Parallel()
-	bd := &bdScript{answer: func(c bdCall) (string, string, int) { return "[]", "", 0 }}
-	r := NewRouterWithTownRoot(t.TempDir(), t.TempDir(), testPrefixRegistry())
-	r.bd = bd.run
-	r.town = noTownBeads{}
+	for _, address := range []string{"@town", "@rig/gastown", "@crew/gastown"} {
+		t.Run(address, func(t *testing.T) {
+			t.Parallel()
+			bd := &bdScript{}
+			r := NewRouterWithTownRoot(t.TempDir(), t.TempDir(), testPrefixRegistry())
+			r.bd, r.town = bd.run, noTownBeads{}
 
-	if err := r.sendToGroup(&Message{To: "@town", From: "overseer", Subject: "s", Body: "b"}); err != nil {
-		t.Fatalf("sendToGroup(@town) = %v, want no error when the town has no town-level agents", err)
+			err := r.Send(&Message{To: address, From: "overseer", Subject: "s", Body: "b"})
+			if err == nil || !strings.Contains(err.Error(), address) {
+				t.Fatalf("Send(%q) = %v, want an error naming the address", address, err)
+			}
+			if !strings.Contains(err.Error(), "no agent registry") {
+				t.Errorf("Send(%q) error = %q, want it to say there is no agent registry", address, err)
+			}
+			for _, argv := range bd.argvs() {
+				if strings.HasPrefix(argv, "list") || strings.Contains(argv, "wisp list") {
+					t.Errorf("Send(%q) asked bd to list agents: %s", address, argv)
+				}
+			}
+		})
 	}
 }
 
-// TestTownGroupSendSkipsRetiredMayorBead: the town still carries an open
-// hq-mayor agent bead (the reaper has not collected it). @town must skip it
-// rather than resolve to an address the role no longer has and fail the whole
-// broadcast (gt-rwp7z.5).
-func TestTownGroupSendSkipsRetiredMayorBead(t *testing.T) {
+// TestResolveGroupAddressKeepsOverseer: @overseer is the human operator, not
+// an agent bead, so it still resolves to the overseer address (gt-5goimt).
+func TestResolveGroupAddressKeepsOverseer(t *testing.T) {
 	t.Parallel()
-	bd := &bdScript{answer: func(c bdCall) (string, string, int) {
-		if argv := strings.Join(c.Args, " "); argv == "list --json --label=gt:agent --limit=0 --flat" {
-			return `[
-				{"id":"hq-mayor","title":"Mayor","description":"Mayor\n\nrole_type: mayor\nrig: null","status":"open","issue_type":"agent","labels":["gt:agent"]},
-				{"id":"hq-deacon","title":"Deacon","description":"Deacon\n\nrole_type: deacon\nrig: null","status":"open","issue_type":"agent","labels":["gt:agent"]}
-			]`, "", 0
-		}
-		return "[]", "", 0
-	}}
-	r := NewRouterWithTownRoot(t.TempDir(), t.TempDir(), testPrefixRegistry())
-	r.bd = bd.run
-	r.town = noTownBeads{}
+	townRoot := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(townRoot, "mayor"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := `{"type":"overseer","version":1,"name":"operator","source":"test"}`
+	if err := os.WriteFile(filepath.Join(townRoot, "mayor", "overseer.json"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := NewRouterWithTownRoot(t.TempDir(), townRoot, testPrefixRegistry())
 
-	got, err := r.resolveTownAgents()
+	got, err := r.ResolveGroupAddress("@overseer")
 	if err != nil {
-		t.Fatalf("resolveTownAgents: %v", err)
+		t.Fatalf("ResolveGroupAddress(@overseer): %v", err)
 	}
-	if len(got) != 1 || got[0] != "deacon/" {
-		t.Fatalf("resolveTownAgents() = %q, want [deacon/] — the surviving retired bead must be skipped", got)
-	}
-}
-
-// TestTownGroupSendSurfacesQueryFailure: an empty @town broadcast is a no-op
-// only when the agent query really came back empty. A query that failed must
-// be reported, or a broken beads connection reads as a successful broadcast
-// into a town that has no agents (gt-rwp7z.5).
-func TestTownGroupSendSurfacesQueryFailure(t *testing.T) {
-	t.Parallel()
-	bd := &bdScript{answer: func(c bdCall) (string, string, int) {
-		return "", "Error: no beads database found\n", 1
-	}}
-	r := NewRouterWithTownRoot(t.TempDir(), t.TempDir(), testPrefixRegistry())
-	r.bd = bd.run
-	r.town = noTownBeads{}
-
-	if err := r.sendToGroup(&Message{To: "@town", From: "overseer", Subject: "s", Body: "b"}); err == nil {
-		t.Fatal("sendToGroup(@town) = nil, want the failed agent query reported, not an empty-town no-op")
+	if len(got) != 1 || got[0] != "overseer" {
+		t.Fatalf("ResolveGroupAddress(@overseer) = %q, want [overseer]", got)
 	}
 }
 
@@ -1211,7 +1201,7 @@ func wispAgentScript(wisps, issues, shown string, wispCode int) *bdScript {
 
 // TestQueryAgentsInDirWispWrapper: `bd mol wisp list --json` prints a wrapper
 // object, not the bare array queryAgentsInDir unmarshalled, so a wisp-backed
-// agent was never found by @town, @rig or @polecats resolution (gt-c2sxh).
+// agent was never found by the agent lookup (gt-c2sxh).
 func TestQueryAgentsInDirWispWrapper(t *testing.T) {
 	t.Parallel()
 	bd := wispAgentScript(
@@ -1404,8 +1394,7 @@ func TestQueryAgentsInDirMalformedShowOutput(t *testing.T) {
 }
 
 // TestQueryAgentsInDirWispDescFilter: the description filter bd applies to
-// the issues table has to be applied client-side to wisp agents, which is
-// what @rig and @polecats resolution rely on.
+// the issues table has to be applied client-side to wisp agents too.
 func TestQueryAgentsInDirWispDescFilter(t *testing.T) {
 	t.Parallel()
 	bd := wispAgentScript(
@@ -2780,42 +2769,6 @@ func (m *mutedTown) GetAgentNotificationLevel(id string) (string, error) {
 		return beads.NotifyMuted, nil
 	}
 	return "", beads.ErrNotFound
-}
-
-// TestResolveAgentsByRoleExactRigMatch: @crew/foo addresses rig foo, whose
-// name is a prefix of rig foobar. The description filter runs in bd as a
-// substring match, so the rig has to be compared as a field value or the
-// broadcast also reaches the other rig's agents (gt-0lhli).
-func TestResolveAgentsByRoleExactRigMatch(t *testing.T) {
-	t.Parallel()
-	bd := &bdScript{answer: func(c bdCall) (string, string, int) {
-		if argv := strings.Join(c.Args, " "); argv == "list --json --label=gt:agent --limit=0 --flat" {
-			return `[
-				{"id":"gt-foo-crew-alice","description":"crew alice\n\nrole_type: crew\nrig: foo","status":"open","issue_type":"agent","labels":["gt:agent"]},
-				{"id":"gt-foo-crew-carol","description":"crew carol\n\nrole_type: crew","status":"open","issue_type":"agent","labels":["gt:agent"]},
-				{"id":"gt-foobar-crew-bob","description":"crew bob\n\nrole_type: crew\nrig: foobar","status":"open","issue_type":"agent","labels":["gt:agent"]}
-			]`, "", 0
-		}
-		return "[]", "", 0
-	}}
-	r := NewRouterWithTownRoot(t.TempDir(), t.TempDir(), testPrefixRegistry())
-	r.bd = bd.run
-
-	got, err := r.resolveAgentsByRole("crew", "foo")
-	if err != nil {
-		t.Fatalf("resolveAgentsByRole: %v", err)
-	}
-	if len(got) != 1 || got[0] != "foo/alice" {
-		t.Errorf("resolveAgentsByRole(crew, foo) = %q, want [foo/alice]", got)
-	}
-
-	got, err = r.resolveAgentsByRig("foo")
-	if err != nil {
-		t.Fatalf("resolveAgentsByRig: %v", err)
-	}
-	if len(got) != 1 || got[0] != "foo/alice" {
-		t.Errorf("resolveAgentsByRig(foo) = %q, want [foo/alice]", got)
-	}
 }
 
 // TestValidateAgentWorkspaceRejectsNonAgentDir: every directory under a rig

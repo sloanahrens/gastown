@@ -318,9 +318,9 @@ func isGroupAddress(address string) bool {
 type GroupType string
 
 const (
-	GroupTypeRig      GroupType = "rig"      // @rig/<rigname> - all agents in a rig
-	GroupTypeTown     GroupType = "town"     // @town - all town-level agents
-	GroupTypeRigRole  GroupType = "rig-role" // @crew/<rigname>, @polecats/<rigname> - role in a rig
+	GroupTypeRig      GroupType = "rig"      // @rig/<rigname> - refused, no agent registry
+	GroupTypeTown     GroupType = "town"     // @town - refused, no agent registry
+	GroupTypeRigRole  GroupType = "rig-role" // @crew/<rigname>, @polecats/<rigname> - refused, no agent registry
 	GroupTypeOverseer GroupType = "overseer" // @overseer - human operator
 )
 
@@ -336,12 +336,9 @@ type ParsedGroup struct {
 // Returns nil if the address is not a valid group address.
 //
 // Supported patterns:
-//   - @rig/<rigname>: All agents in a rig
-//   - @town: All town-level agents
-//   - @witnesses: All witnesses across rigs
-//   - @crew/<rigname>: Crew workers in a specific rig
-//   - @polecats/<rigname>: Polecats in a specific rig
-//   - @overseer: Human operator (special case)
+//   - @overseer: Human operator (the one group resolveGroup resolves)
+//   - @rig/<rigname>, @town, @crew/<rigname>, @polecats/<rigname>: parsed so
+//     resolveGroup can refuse them naming the address
 func parseGroupAddress(address string) *ParsedGroup {
 	if !isGroupAddress(address) {
 		return nil
@@ -405,9 +402,8 @@ func agentBeadFromIssue(issue *beads.Issue) *agentBead {
 }
 
 // agentBeadToAddress converts an agent bead to a mail address, or "" when the
-// bead names a retired role: a surviving hq-mayor bead must not make @town
-// resolve to an address that no longer exists and fail the whole broadcast
-// (gt-rwp7z.5).
+// bead names a retired role: a surviving hq-mayor bead must not keep an
+// address the role no longer has (gt-rwp7z.5).
 func agentBeadToAddress(bead *agentBead) string {
 	address := parseAgentBeadToAddress(bead)
 	if isRetiredAgentAddress(address) {
@@ -604,7 +600,9 @@ func (r *Router) ResolveGroupAddress(address string) ([]string, error) {
 }
 
 // resolveGroup resolves a @group address to individual recipient addresses.
-// Returns the list of resolved addresses and any error.
+// Only @overseer resolves. The agent-bead groups (@town, @rig/<rig>, role
+// groups) are refused: there is no agent registry to expand them, so the
+// sender must name the recipient.
 func (r *Router) resolveGroup(group *ParsedGroup) ([]string, error) {
 	if group == nil {
 		return nil, errors.New("nil group")
@@ -613,12 +611,8 @@ func (r *Router) resolveGroup(group *ParsedGroup) ([]string, error) {
 	switch group.Type {
 	case GroupTypeOverseer:
 		return r.resolveOverseer()
-	case GroupTypeTown:
-		return r.resolveTownAgents()
-	case GroupTypeRig:
-		return r.resolveAgentsByRig(group.Rig)
-	case GroupTypeRigRole:
-		return r.resolveAgentsByRole(group.RoleType, group.Rig)
+	case GroupTypeTown, GroupTypeRig, GroupTypeRigRole:
+		return nil, fmt.Errorf("%s: there is no agent registry to expand this group; name the recipient", group.Original)
 	default:
 		return nil, fmt.Errorf("unknown group type: %s", group.Type)
 	}
@@ -642,91 +636,14 @@ func (r *Router) resolveOverseer() ([]string, error) {
 	return []string{"overseer"}, nil
 }
 
-// resolveTownAgents resolves @town to all town-level agents (agents whose
-// bead has no rig). It can resolve to nothing when the town has none.
-func (r *Router) resolveTownAgents() ([]string, error) {
-	// Town-level agents have rig=null in their description
-	agents, err := r.queryAgents("rig: null")
-	if err != nil {
-		return nil, err
-	}
-
-	var addresses []string
-	for _, agent := range agents {
-		if addr := agentBeadToAddress(agent); addr != "" {
-			addresses = append(addresses, addr)
-		}
-	}
-
-	return addresses, nil
-}
-
-// resolveAgentsByRole resolves agents by their role_type.
-// If rig is non-empty, also filters by rig.
-func (r *Router) resolveAgentsByRole(roleType, rig string) ([]string, error) {
-	// Build query filter
-	query := "role_type: " + roleType
-	agents, err := r.queryAgents(query)
-	if err != nil {
-		return nil, err
-	}
-
-	var addresses []string
-	for _, agent := range agents {
-		if rig != "" && descriptionField(agent.Description, "rig") != rig {
-			continue
-		}
-		if addr := agentBeadToAddress(agent); addr != "" {
-			addresses = append(addresses, addr)
-		}
-	}
-
-	return addresses, nil
-}
-
-// resolveAgentsByRig resolves @rig/<rigname> to all agents in that rig.
-func (r *Router) resolveAgentsByRig(rig string) ([]string, error) {
-	// Query for agents with matching rig in description
-	query := "rig: " + rig
-	agents, err := r.queryAgents(query)
-	if err != nil {
-		return nil, err
-	}
-
-	var addresses []string
-	for _, agent := range agents {
-		// The query is a substring match, so rig "foo" also returns "foobar".
-		if descriptionField(agent.Description, "rig") != rig {
-			continue
-		}
-		if addr := agentBeadToAddress(agent); addr != "" {
-			addresses = append(addresses, addr)
-		}
-	}
-
-	return addresses, nil
-}
-
-// descriptionField returns the value of a "key: value" line in an agent
-// description, or "" when the field is absent (gt-0lhli).
-func descriptionField(description, key string) string {
-	prefix := key + ":"
-	for _, line := range strings.Split(description, "\n") {
-		if value, ok := strings.CutPrefix(strings.TrimSpace(line), prefix); ok {
-			return strings.TrimSpace(value)
-		}
-	}
-	return ""
-}
-
 // queryAgents queries agent beads using bd list with description filtering.
 // Searches both town-level and rig-level beads to find all agents.
 //
 // An empty result with a nil error means the town has no matching agent; a
 // query that failed is reported as an error once nothing was found. Callers
-// that fan out (the @groups) must tell "nobody to send to" from "could not
-// ask": treating a broken query as an empty town turns a failed send into a
-// silent no-op (gt-rwp7z.5).
+// such as validateRecipient must tell "no such agent" from "could not ask":
+// treating a broken query as an empty town turns a failed lookup into a
+// silent verdict (gt-rwp7z.5).
 func (r *Router) queryAgents(descContains string) ([]*agentBead, error) {
 	var allAgents []*agentBead
 	var queryErrors []string
@@ -1026,7 +943,7 @@ func (r *Router) shouldBeWisp(msg *Message) bool {
 // Routes the message to the correct beads database based on recipient address.
 // Supports fan-out for:
 // - Mailing lists (list:name) - fans out to all list members
-// - @group addresses - resolves and fans out to matching agents
+// - @overseer - the one @group that resolves; other @groups are refused
 // Supports single-copy delivery for:
 // - Queues (queue:name) - stores single message for worker claiming
 // - Announces (announce:name) - bulletin board, no claiming, retention-limited
@@ -1073,11 +990,6 @@ func (r *Router) sendToGroup(msg *Message) error {
 	}
 
 	if len(recipients) == 0 {
-		// @town resolves to the town-level agents that exist, which can be
-		// none: an empty town broadcast is a no-op, not a failed send.
-		if group.Type == GroupTypeTown {
-			return nil
-		}
 		return fmt.Errorf("no recipients found for group: %s", msg.To)
 	}
 
