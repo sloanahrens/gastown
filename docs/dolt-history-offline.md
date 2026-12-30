@@ -7,11 +7,20 @@ three weeks before removal, and a command an agent can reach is a command an
 agent will eventually run. These are operator procedures. Run them by hand,
 with the town parked, after a backup.
 
-Nothing rewrites history unattended. The routine flatten paths, the
-compactor-dog plugin among them, were deleted with gt-8z769.3, and the daemon's
-`scheduled_maintenance` patrol is now the town's one GC actor: a
-history-preserving `CALL dolt_gc('--full')`, never a rewrite (see "The GC
-actor" below).
+History is rewritten unattended for the databases that enable it: the rolling
+squash runs for the databases listed in
+`daemon.patrols.scheduled_maintenance.squash` (its `databases` list;
+internal/daemon/maintenance_squash.go; read
+[docs/design/dolt-squash.md](design/dolt-squash.md) before enabling it or
+changing it). Flatten remains the manual procedure for a database past 2 GB.
+Before any manual rewrite of a database the squash covers, check that no
+squash run is in flight: [dolt-container.md](guides/dolt-container.md), step 3,
+names the daemon-log lines that show one.
+
+The routine flatten paths, the compactor-dog plugin among them, were deleted
+with gt-8z769.3, and the daemon's `scheduled_maintenance` patrol is the town's
+GC actor: a history-preserving `CALL dolt_gc('--full')`, never a rewrite (see
+"The GC actor" below).
 
 ## When to flatten: one trigger, 2 GB
 
@@ -296,23 +305,8 @@ rewrite". A table that lost rows or disappeared means stop. See
 (operator only)", for the restore. A table that gained rows took a concurrent
 write, which is safe.
 
-## Surgical rebase: squash old history, keep recent commits
-
-This is what `gt dolt rebase` did. The SQL, the rebase actions, and the
-concurrent-write hazard are in [Dolt storage](design/dolt-storage.md), under
-"Surgical compaction". Never rebase `main` in place: rebase a work branch and
-swap it in, as that section shows. If `DOLT_REBASE('--continue')` fails, abort
-and drop the work branches before anything else touches the database:
-
-```sql
-CALL DOLT_REBASE('--abort');
-CALL DOLT_CHECKOUT('main');
-CALL DOLT_BRANCH('-D', 'compact-work');
-CALL DOLT_BRANCH('-D', 'compact-base');
-```
-
-Dolt's automatic GC reclaims the dropped chunks once the journal passes its
-threshold; a rewrite does not need a manual `dolt gc`.
+Keeping recent history while squashing old is what the rolling squash does.
+There is no manual rebase procedure.
 
 ## Rollback: restore `.beads` from a migration backup
 
