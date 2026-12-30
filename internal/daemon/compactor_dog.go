@@ -250,11 +250,15 @@ type compactorAdvisory struct {
 	threshold int
 }
 
-// note renders the advisory as the cycle logs it; squashed is whether the
-// rolling squash is on for the database.
-func (a compactorAdvisory) note(squashed bool) string {
+// note renders the advisory as the cycle logs it. squashed is whether the
+// rolling squash is on for the database; squashErr is set when its squash block
+// could not be parsed, and then the state is unknown, never off.
+func (a compactorAdvisory) note(squashed bool, squashErr error) string {
 	state := "no history rewrite is switched on for it"
-	if squashed {
+	switch {
+	case squashErr != nil:
+		state = fmt.Sprintf("whether the rolling squash is on for it is unknown: the squash block could not be parsed: %v", squashErr)
+	case squashed:
 		state = "the rolling squash is on for it and runs on its own triggers, not on this count"
 	}
 	return fmt.Sprintf("%s has %d commits, over the %d line — advisory only, no escalation; "+
@@ -264,12 +268,17 @@ func (a compactorAdvisory) note(squashed bool) string {
 
 // compactorSquashOn reports whether the rolling squash is on for db: its enabled
 // squash block names db, and scheduled_maintenance is active (its tick runs the squash).
-func (d *Daemon) compactorSquashOn(pc *DaemonPatrolConfig, db string) bool {
+// An active block that ParseSquash refuses returns its error: whether the squash
+// is on is then unknown, and the caller must not report it as off.
+func (d *Daemon) compactorSquashOn(pc *DaemonPatrolConfig, db string) (bool, error) {
 	if d.disabledPatrols["scheduled_maintenance"] || !IsPatrolEnabled(pc, "scheduled_maintenance") {
-		return false
+		return false, nil
 	}
 	settings, err := pc.Patrols.ScheduledMaintenance.ParseSquash()
-	return err == nil && settings != nil && slices.Contains(settings.Databases, db)
+	if err != nil {
+		return false, err
+	}
+	return settings != nil && slices.Contains(settings.Databases, db), nil
 }
 
 // compactorAlertKey is one database-condition's alert key: what `gt escalate`
@@ -403,7 +412,7 @@ func compactorDogFindings(p compactorProbes, commitThreshold int, sizeThreshold 
 					message: fmt.Sprintf("Size threshold exceeded for %s: %s on disk (threshold %s). "+
 						"Flattening is the offline operator procedure once a database passes 2 GB "+
 						"(docs/dolt-history-offline.md); this is the alert with a gigabyte of room "+
-						"before it. Nothing rewrites history routinely.",
+						"before it.",
 						db, formatBytes(size), formatBytes(sizeThreshold)),
 				})
 				reading += fmt.Sprintf("; %s OVER line %s", formatBytes(size), formatBytes(sizeThreshold))

@@ -540,6 +540,9 @@ func TestCompactorDogCycleAdvisesOnCommitsAndEscalatesOnSize(t *testing.T) {
 	if key := got[0].Escalation.Fingerprint; key != "compactor_dog:hq:size" {
 		t.Errorf("escalation key = %q, want compactor_dog:hq:size", key)
 	}
+	if strings.Contains(got[0].Escalation.Reason, "Nothing rewrites history routinely.") {
+		t.Errorf("size escalation still says nothing rewrites history routinely: %q", got[0].Escalation.Reason)
+	}
 
 	// Third cycle: back under both lines, so nothing is recorded for the
 	// status line and the commit alarm is withdrawn as a measurement under
@@ -567,7 +570,9 @@ func TestCompactorDogCycleAdvisesOnCommitsAndEscalatesOnSize(t *testing.T) {
 }
 
 // TestCompactorAdvisoryNote: only a database the enabled squash block names is
-// told the rolling squash is on for it; every other case is told no rewrite is.
+// told the rolling squash is on for it; a block that cannot be parsed is told
+// the state is unknown, never off; every other case is told no rewrite is
+// switched on. Each row compares the whole line.
 func TestCompactorAdvisoryNote(t *testing.T) {
 	t.Parallel()
 	on := func(dbs ...string) *agentconfig.SquashConfig {
@@ -581,16 +586,24 @@ func TestCompactorAdvisoryNote(t *testing.T) {
 		name   string
 		config *DaemonPatrolConfig
 		off    map[string]bool
-		on     bool
+		want   string
 	}{
-		{name: "names the database", config: sm(true, on("gt", "devops")), on: true},
-		{name: "outside the list", config: sm(true, on("devops"))},
-		{name: "squash block disabled", config: sm(true, &agentconfig.SquashConfig{Databases: []string{"gt"}})},
-		{name: "ParseSquash refuses the block", config: sm(true, on("gt", "gt"))},
-		{name: "scheduled_maintenance disabled", config: sm(false, on("gt"))},
-		{name: "disabled_patrols lists it", config: sm(true, on("gt")), off: map[string]bool{"scheduled_maintenance": true}},
-		{name: "no scheduled_maintenance block", config: &DaemonPatrolConfig{Patrols: &PatrolsConfig{}}},
-		{name: "nil config"},
+		{name: "names the database", config: sm(true, on("gt", "devops")),
+			want: "gt has 31335 commits, over the 2000 line — advisory only, no escalation; the rolling squash is on for it and runs on its own triggers, not on this count; flatten is an offline operator procedure past 2 GB (docs/dolt-history-offline.md)"},
+		{name: "outside the list", config: sm(true, on("devops")),
+			want: "gt has 31335 commits, over the 2000 line — advisory only, no escalation; no history rewrite is switched on for it; flatten is an offline operator procedure past 2 GB (docs/dolt-history-offline.md)"},
+		{name: "squash block disabled", config: sm(true, &agentconfig.SquashConfig{Databases: []string{"gt"}}),
+			want: "gt has 31335 commits, over the 2000 line — advisory only, no escalation; no history rewrite is switched on for it; flatten is an offline operator procedure past 2 GB (docs/dolt-history-offline.md)"},
+		{name: "ParseSquash refuses the block", config: sm(true, on("gt", "gt")),
+			want: "gt has 31335 commits, over the 2000 line — advisory only, no escalation; whether the rolling squash is on for it is unknown: the squash block could not be parsed: patrols.scheduled_maintenance.squash.databases names \"gt\" twice: want one entry per database; flatten is an offline operator procedure past 2 GB (docs/dolt-history-offline.md)"},
+		{name: "scheduled_maintenance disabled", config: sm(false, on("gt")),
+			want: "gt has 31335 commits, over the 2000 line — advisory only, no escalation; no history rewrite is switched on for it; flatten is an offline operator procedure past 2 GB (docs/dolt-history-offline.md)"},
+		{name: "disabled_patrols lists it", config: sm(true, on("gt")), off: map[string]bool{"scheduled_maintenance": true},
+			want: "gt has 31335 commits, over the 2000 line — advisory only, no escalation; no history rewrite is switched on for it; flatten is an offline operator procedure past 2 GB (docs/dolt-history-offline.md)"},
+		{name: "no scheduled_maintenance block", config: &DaemonPatrolConfig{Patrols: &PatrolsConfig{}},
+			want: "gt has 31335 commits, over the 2000 line — advisory only, no escalation; no history rewrite is switched on for it; flatten is an offline operator procedure past 2 GB (docs/dolt-history-offline.md)"},
+		{name: "nil config",
+			want: "gt has 31335 commits, over the 2000 line — advisory only, no escalation; no history rewrite is switched on for it; flatten is an offline operator procedure past 2 GB (docs/dolt-history-offline.md)"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -598,19 +611,16 @@ func TestCompactorAdvisoryNote(t *testing.T) {
 			d := compactorDogTestDaemon(t.TempDir(), nil)
 			d.disabledPatrols = tt.off
 			a := compactorAdvisory{db: "gt", commits: 31335, threshold: DefaultCompactorCommitThreshold}
-			got := a.note(d.compactorSquashOn(tt.config, "gt"))
-			switch {
-			case tt.on && (!strings.Contains(got, "squash is on for it") || strings.Contains(got, "nothing rewrites history")):
-				t.Errorf("note = %q, want the rolling squash on for gt and no nothing-rewrites line", got)
-			case !tt.on && (!strings.Contains(got, "no history rewrite is switched on for it") || strings.Contains(got, "squash is on")):
-				t.Errorf("note = %q, want no history rewrite switched on for gt", got)
+			squashed, err := d.compactorSquashOn(tt.config, "gt")
+			if got := a.note(squashed, err); got != tt.want {
+				t.Errorf("note =\n%q\nwant\n%q", got, tt.want)
 			}
 		})
 	}
 }
 
 // TestCompactorAdvisoryNoteLogsSquashState pins the cycle's call site: each
-// database's ADVISORY line carries its own squash state.
+// database's ADVISORY line, compared whole, carries its own squash state.
 func TestCompactorAdvisoryNoteLogsSquashState(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
@@ -621,10 +631,10 @@ func TestCompactorAdvisoryNoteLogsSquashState(t *testing.T) {
 		databases: func() ([]string, error) { return []string{"hq", "gt"}, nil },
 		commits:   func(string) (int, error) { return 31335, nil },
 	})
-	hq := compactorAdvisory{db: "hq", commits: 31335, threshold: DefaultCompactorCommitThreshold}.note(true)
-	gt := compactorAdvisory{db: "gt", commits: 31335, threshold: DefaultCompactorCommitThreshold}.note(false)
-	if out := buf.String(); !strings.Contains(out, "ADVISORY "+hq) || !strings.Contains(out, "ADVISORY "+gt) {
-		t.Errorf("advisories not logged with their squash state; want %q and %q; log:\n%s", hq, gt, out)
+	hq := "compactor_dog: ADVISORY hq has 31335 commits, over the 2000 line — advisory only, no escalation; the rolling squash is on for it and runs on its own triggers, not on this count; flatten is an offline operator procedure past 2 GB (docs/dolt-history-offline.md)"
+	gt := "compactor_dog: ADVISORY gt has 31335 commits, over the 2000 line — advisory only, no escalation; no history rewrite is switched on for it; flatten is an offline operator procedure past 2 GB (docs/dolt-history-offline.md)"
+	if out := buf.String(); !slices.Contains(strings.Split(out, "\n"), hq) || !slices.Contains(strings.Split(out, "\n"), gt) {
+		t.Errorf("advisories not logged with their squash state; want lines %q and %q; log:\n%s", hq, gt, out)
 	}
 }
 
