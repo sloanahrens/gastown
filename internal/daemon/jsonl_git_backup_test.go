@@ -2966,6 +2966,82 @@ func TestCommitAndPushJsonlBackup_ExhaustedLocalBudgetFailsFast(t *testing.T) {
 	}
 }
 
+// TestCommitHoldsBackOnlyEvents is the gt-6nwdbk regression: a partial database
+// with a count commits its issues file and holds back only its events files,
+// where main unstaged the whole database.
+func TestCommitHoldsBackOnlyEvents(t *testing.T) {
+	t.Parallel()
+	seed := map[string]string{"gt/issues.jsonl": "issues 1\n", "gt/events.jsonl": "events 1\n", "gt/events.export-state.json": "{\"v\":1}\n"}
+	next := map[string]string{"gt/issues.jsonl": "issues 2, longer\n", "gt/events.jsonl": "events 2, longer\n", "gt/events.2.jsonl": "events shard two\n", "gt/events.export-state.json": "{\"v\":1,\"rows\":9}\n", "gt/.events-incoming/events.jsonl": "staged read\n"}
+	tests := []struct {
+		name           string
+		counts         map[string]int
+		failed, spiked []string
+		committed      []string // the paths HEAD must carry from next
+	}{
+		{"a partial database with a count commits its issues file", map[string]int{"gt": 5}, nil, nil, []string{"gt/issues.jsonl"}},
+		{"a partial database with no count is unstaged whole", map[string]int{}, nil, nil, nil},
+		{"a partial database that also failed is unstaged whole", map[string]int{"gt": 5}, []string{"gt"}, nil, nil},
+		{"a partial database that also spiked is unstaged whole", map[string]int{"gt": 5}, nil, []string{"gt"}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d, f := backupTestDaemon(t)
+			remote := filepath.Join(t.TempDir(), "origin.git")
+			f.InitBare(t, remote)
+			f.Commit(t, remote, "main", "seed", seed)
+			gitRepo := filepath.Join(t.TempDir(), "repo")
+			f.Clone(t, remote, gitRepo)
+			if err := os.MkdirAll(filepath.Join(gitRepo, "gt", eventsIncomingDir), 0755); err != nil {
+				t.Fatal(err)
+			}
+			for p, content := range next {
+				if err := os.WriteFile(filepath.Join(gitRepo, p), []byte(content), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			if err := d.commitAndPushJsonlBackup(gitRepo, []string{"gt"}, tt.counts, tt.failed, tt.spiked, "gt"); err != nil {
+				t.Fatalf("commitAndPushJsonlBackup: %v", err)
+			}
+			sizes, err := d.backupGitAt(gitRepo, 0).TreeFileSizes("HEAD")
+			if err != nil {
+				t.Fatalf("tree sizes: %v", err)
+			}
+			// seed's paths are all in next, so next names every path HEAD carries.
+			for p := range next {
+				want := int64(len(seed[p]))
+				if slices.Contains(tt.committed, p) {
+					want = int64(len(next[p]))
+				}
+				if got := sizes[p]; got != want {
+					t.Errorf("HEAD carries %s at %d bytes, want %d", p, got, want)
+				}
+			}
+		})
+	}
+}
+
+// TestPartialWithheldPaths is the table of the paths a partial database holds back.
+func TestPartialWithheldPaths(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		list func() ([]string, error)
+		want []string
+	}{
+		{"every shard, in list order", func() ([]string, error) { return []string{"/repo/gt/events.jsonl", "/repo/gt/events.2.jsonl"}, nil }, []string{"gt/events.jsonl", "gt/events.2.jsonl", "gt/events.export-state.json", "gt/.events-incoming"}},
+		{"no shard still names the state file and the incoming directory", func() ([]string, error) { return nil, nil }, []string{"gt/events.export-state.json", "gt/.events-incoming"}},
+		{"a listing error names the whole database", func() ([]string, error) { return nil, errors.New("listing failed") }, []string{"gt", "gt.jsonl"}},
+	}
+	for _, tt := range tests {
+		if got := partialWithheldPaths("gt", tt.list); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: partialWithheldPaths = %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
 // TestStageGit_ReReadsTheBudgetForEachAttempt: runGitIndexOp retries an op that
 // lost a race for the index lock, so a budget read once for the phase would let
 // the retry outlive the deadline — and the command it then runs carries no
