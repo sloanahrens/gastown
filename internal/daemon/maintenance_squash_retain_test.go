@@ -426,15 +426,17 @@ func TestSquashRetainSeamRefusals(t *testing.T) {
 
 // TestSquashRetainRaisesOneItem: a retention that cannot drop the branches
 // raises one item naming the database, and a held guard or marker raises none,
-// because it only waits for the next check. The seam returns each row's result
-// in place of the retention, so the escalation depends only on that result.
+// because it only waits for the next check. An unreadable update Job list raises
+// one and an active Job none; each row's job is what the real hold reads, and the
+// seam returns the row's result in place of the retention.
 func TestSquashRetainRaisesOneItem(t *testing.T) {
 	t.Parallel()
 	mismatch := &doltsquash.RetentionMismatch{Commit: "c1", Table: "issues", Main: "a", Retained: "b"}
 	cases := map[string]struct {
 		res  doltsquash.RetainResult
 		err  error
-		want string // the item's first line; empty when the row raises none
+		job  updateJobClient // the update Job list the hold reads; nil reads none
+		want string          // the item's first line; empty when the row raises none
 	}{
 		"a mismatch raises one item": {
 			res:  doltsquash.RetainResult{Due: true, Compared: 1, Mismatch: mismatch},
@@ -444,6 +446,11 @@ func TestSquashRetainRaisesOneItem(t *testing.T) {
 			err:  errors.New("doltsquash: the retention: read failed"),
 			want: "gt: the retention failed: doltsquash: the retention: read failed",
 		},
+		"an unreadable Job list raises one item": {
+			job:  &fakeUpdateJob{listErr: errors.New("kubectl get jobs exited 1")},
+			want: "gt: the retention failed: the update Jobs cannot be read: kubectl get jobs exited 1; not starting a maintenance cycle",
+		},
+		"an active Job raises none":      {job: &fakeUpdateJob{active: []string{"gt-update-abc"}}},
 		"a held gc flag raises none":     {err: errSquashGCRunning},
 		"a held doltMaintMu raises none": {err: errSquashDoltTaskInFlight},
 		"a held run marker raises none":  {err: doltsquash.ErrRunMarkerHeld},
@@ -464,6 +471,7 @@ func TestSquashRetainRaisesOneItem(t *testing.T) {
 			d.maint.squashRetain = func(context.Context, *Daemon, string, time.Time, time.Time, *agentconfig.SquashSettings) (doltsquash.RetainResult, error) {
 				return tc.res, tc.err
 			}
+			d.updateJob = tc.job
 
 			d.runScheduledMaintenance()
 
