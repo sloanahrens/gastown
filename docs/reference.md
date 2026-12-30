@@ -140,7 +140,7 @@ Town-level role defaults live in `mayor/config.json` in the town root's
 |-------|------|---------|-------------|
 | `news.enabled` | `*bool` | `true` | The Hacker News pane above the dashboard's Machine panel. The hub reads the top five stories from the public Hacker News API into a snapshot it holds for five minutes, so Hacker News is read about that often and the page never calls it; a refresh that fails shows what it last read, dimmed. `false` leaves out both the pane and the fetcher. `gt dashboard` reads the key when it starts, so a change needs a restart. |
 
-**Dashboard Jev lines.** The Cost panel keeps only the Jev spend row; the per-battery lines sit in their own JEV panel, folded until opened. Its title line totals the batteries, items and labeled items, states the scorecard's window and the read's age, and counts the questions earning, no-signal and not-yet. A battery whose report skipped lines says how many went unanswered, and each row says how long ago its score was computed. The panel reads the scorecard cache and starts no process. Before changing what a battery line shows or how the scorecard is read, read the *Scorecard cache and its daemon patrol (`jev_scorecard`)* section below and `internal/jev/scorecard/cache.go`. The test-only `fixture` battery is left out of the listing and the dashboard's reads.
+**Dashboard Jev lines.** The Cost panel keeps the Jev spend row: the Jev ledger's calls and dollars over the spend command's window, the caller that cost the most, and the periods beside them, priced by `--jev-usd-per-billion-tokens`.
 
 **Landing and gate fields:**
 
@@ -1885,8 +1885,7 @@ leaves the previous file as it was. A battery whose scoring fails keeps its
 last good block in the file; the command names the failed batteries and exits
 non-zero. A missing cache starts fresh. A corrupt cache stops the refresh before
 it scores anything — the error names the file, and the remedy is to delete it
-and run `gt jev scorecard --refresh` again. The dashboard's JEV panel reads this
-cache and starts no process (gt-0kw0a0).
+and run `gt jev scorecard --refresh` again.
 
 Each refresh also appends to the scorecard history file. Before reading or
 changing that file or its `--history` view, run `gt jev scorecard --help`.

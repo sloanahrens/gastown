@@ -199,11 +199,8 @@ const (
 	SourceMachine  = "machine"
 	SourceSpend    = "spend"
 	SourceJevSpend = "jev_spend"
-	// SourceJevScorecard is the Jev batteries' scorecard lines, read apart
-	// from the spend row beside them.
-	SourceJevScorecard = "jev_scorecard"
-	SourceOM           = "om"
-	SourceQueue        = "queue"
+	SourceOM       = "om"
+	SourceQueue    = "queue"
 	// SourceJobs is the maintenance job list `gt jobs --json` prints.
 	SourceJobs = "jobs"
 	// SourceDolt is the Dolt panel's sections, read as one panel.
@@ -1087,11 +1084,6 @@ type State struct {
 	// window, read beside the DeepSeek spend. It is nil until the reader first
 	// reports; a failed read keeps the last good value and says so in Reads.
 	JevSpend *JevSpend `json:"jev_spend,omitempty"`
-	// JevScorecard is each Jev battery's lines, labeled count and question
-	// verdicts, read from the scorecard cache the refresh writes. It is nil
-	// until the reader first reports; a failed read keeps the last good value
-	// and says so in Reads.
-	JevScorecard *JevScorecard `json:"jev_scorecard,omitempty"`
 	// Jobs is the maintenance job list the last good read of `gt jobs --json`
 	// folded. A failed read keeps that list marked failed and stale, and
 	// leaves an empty marked list when no read has succeeded, so the pane can
@@ -1103,10 +1095,7 @@ type State struct {
 	Dolt *DoltPanel `json:"dolt,omitempty"`
 	// Birds is the birds' report rows from the last good read.
 	Birds []BirdReport `json:"birds,omitempty"`
-	// JevSummary is the JEV page's summary, built from the scorecard and the
-	// spend row beside it. It is nil until the scorecard first reports.
-	JevSummary *JevSummary `json:"jev_summary,omitempty"`
-	OM         *OM         `json:"om,omitempty"`
+	OM    *OM          `json:"om,omitempty"`
 	// Update is the gt update job's run while it is in flight or for a day
 	// after it ended, which is why nothing is being dispatched. It is nil when
 	// no run has recorded state, when the record cannot be read, when a running
@@ -1201,18 +1190,10 @@ type Config struct {
 	SpendReason string
 	// JevSpend returns the Jev spend row, nil when the read failed.
 	JevSpend func() *JevSpend
-	// JevScorecard reads the cached scorecard, nil when the cache could not be
-	// read. A missing cache is a value with NoScorecard set, not a failed read.
-	JevScorecard func() *JevScorecard
 	// Jobs returns the maintenance job list, nil when the read failed.
 	Jobs func() *Jobs
 	// Dolt returns the Dolt panel's sections, nil when the read failed.
 	Dolt func() *DoltPanel
-	// JevCap reads the configured daily Jev cap in dollars. It returns nil and no
-	// error when no cap is configured, and an error when the config cannot be
-	// read, so the summary says the cap is unknown rather than unset. A nil
-	// function means no cap reader is wired.
-	JevCap func() (*float64, error)
 	// OM reads the reviewer's record from disk.
 	OM func() *OM
 	// TierSweep reads the daemon's tier sweeps from the daemon log. The System
@@ -1289,38 +1270,37 @@ type Config struct {
 
 	Now func() time.Time
 
-	FeedEvery         time.Duration
-	SummaryEvery      time.Duration
-	HealthEvery       time.Duration
-	MachineEvery      time.Duration
-	CloudEvery        time.Duration
-	MangoEvery        time.Duration
-	ExecutiveEvery    time.Duration
-	DiskEvery         time.Duration
-	SpendEvery        time.Duration
-	JevSpendEvery     time.Duration
-	JobsEvery         time.Duration
-	DoltEvery         time.Duration
-	BirdsEvery        time.Duration
-	JevScorecardEvery time.Duration
-	OMEvery           time.Duration
-	UpdateEvery       time.Duration
-	ForgejoEvery      time.Duration
-	NewsEvery         time.Duration
-	DeploysEvery      time.Duration
-	QuestionsEvery    time.Duration
-	OverseerEvery     time.Duration
-	UsageEvery        time.Duration
-	ClaudePlanEvery   time.Duration
-	ReworkEvery       time.Duration
-	EscalationEvery   time.Duration
-	DispatchEvery     time.Duration
-	AttentionEvery    time.Duration
-	ModelsEvery       time.Duration
-	HoldEvery         time.Duration
-	QueueEvery        time.Duration
-	TrendEvery        time.Duration
-	FollowupsEvery    time.Duration
+	FeedEvery       time.Duration
+	SummaryEvery    time.Duration
+	HealthEvery     time.Duration
+	MachineEvery    time.Duration
+	CloudEvery      time.Duration
+	MangoEvery      time.Duration
+	ExecutiveEvery  time.Duration
+	DiskEvery       time.Duration
+	SpendEvery      time.Duration
+	JevSpendEvery   time.Duration
+	JobsEvery       time.Duration
+	DoltEvery       time.Duration
+	BirdsEvery      time.Duration
+	OMEvery         time.Duration
+	UpdateEvery     time.Duration
+	ForgejoEvery    time.Duration
+	NewsEvery       time.Duration
+	DeploysEvery    time.Duration
+	QuestionsEvery  time.Duration
+	OverseerEvery   time.Duration
+	UsageEvery      time.Duration
+	ClaudePlanEvery time.Duration
+	ReworkEvery     time.Duration
+	EscalationEvery time.Duration
+	DispatchEvery   time.Duration
+	AttentionEvery  time.Duration
+	ModelsEvery     time.Duration
+	HoldEvery       time.Duration
+	QueueEvery      time.Duration
+	TrendEvery      time.Duration
+	FollowupsEvery  time.Duration
 
 	// SystemUpdatesEvery is the System updates section's own poll clock, which
 	// follows the update record so its Now block names the same moment.
@@ -1356,9 +1336,6 @@ func (c *Config) defaults() {
 	// within minutes of its ledger line.
 	def(&c.JobsEvery, 5*time.Minute)
 	def(&c.DoltEvery, 5*time.Minute)
-	// The scorecard is a file read of the cache a refresh writes, so the panel
-	// picks up a new score within a minute of it being written.
-	def(&c.JevScorecardEvery, time.Minute)
 	def(&c.OMEvery, 60*time.Second)
 	// The update job rewrites its record at every step, and a step that
 	// changes is what the page's banner is for, so it is read on the page's

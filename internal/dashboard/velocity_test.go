@@ -127,3 +127,5 @@ func TestTrendVelocityOmittedWhenNil(t *testing.T) {
 }
 
 func ptrInt(v int) *int { return &v }
+
+func ptrFloat(v float64) *float64 { return &v }

@@ -35,8 +35,7 @@ func TestPaneColumns(t *testing.T) {
 		{"machnote", "right", "", "cloudnote"},
 		{"cloudnote", "right", "machnote", "forgejonote"},
 		{"forgejonote", "right", "cloudnote", "omnote"},
-		{"omnote", "right", "forgejonote", "jevnote"},
-		{"jevnote", "right", "omnote", ""},
+		{"omnote", "right", "forgejonote", ""},
 	} {
 		got := left
 		other := right
@@ -145,33 +144,5 @@ func TestSavedFoldsNamingRemovedSectionsAreIgnored(t *testing.T) {
 		if got, want := onlyDropped.fold(t, key), fresh.fold(t, key); !reflect.DeepEqual(got, want) {
 			t.Errorf("the %s section reads %+v after a save naming only dropped sections, want %+v", key, got, want)
 		}
-	}
-}
-
-// Jev sits in the right-hand column directly under om review and keeps its
-// hidden and collapsed-by-default behaviour (gt-069f5).
-func TestJevSitsUnderOMReview(t *testing.T) {
-	t.Parallel()
-
-	cols := strings.Split(string(indexHTML), `<div class="col">`)
-	if len(cols) != 3 {
-		t.Fatalf("index.html has %d columns, want 2", len(cols)-1)
-	}
-	right := cols[2]
-	at := func(needle string) int { return strings.Index(right, needle) }
-	om, jev := at(`data-fold="om"`), at(`id="jevsec"`)
-	if om < 0 || jev < 0 {
-		t.Fatalf("the right column holds om review at %d and Jev at %d, want both", om, jev)
-	}
-	if !(om < jev) {
-		t.Errorf("the right column orders om review (%d) and Jev (%d), want om then Jev", om, jev)
-	}
-	if strings.Contains(cols[1], `id="jevsec"`) {
-		t.Error("Jev is still in the left column too")
-	}
-	tag := right[at(`id="jevsec"`):]
-	tag = tag[:strings.Index(tag, ">")]
-	if !strings.Contains(tag, "data-default-collapsed") || !strings.Contains(tag, " hidden") {
-		t.Errorf("jevsec lost its collapsed-by-default or hidden attribute: %s", tag)
 	}
 }
