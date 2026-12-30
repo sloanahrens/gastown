@@ -28,10 +28,61 @@ func TestHandlersShow(t *testing.T) {
 	testHandlerRows(t, "show")
 }
 
-// TestHandlersList answers every list golden row.
+// TestHandlersList answers every list golden row and the short forms of -l and -n.
 func TestHandlersList(t *testing.T) {
 	t.Parallel()
 	testHandlerRows(t, "list")
+	testListShortFlags(t)
+}
+
+// testListShortFlags: -l answers as --label and -n as --limit, so each short form
+// prints what its long form prints; of --limit and -n the last given sets the limit.
+func testListShortFlags(t *testing.T) {
+	t.Helper()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	tests := []struct {
+		name string
+		argv []string
+		long []string
+		rows int // rows the answer holds; 0 when the answer is compared only
+	}{
+		{name: "-l is --label", argv: []string{"list", "-l", "gt:agent", "--json"}, long: []string{"list", "--label", "gt:agent", "--json"}},
+		{name: "-l= is --label=", argv: []string{"list", "--json", "-l=gt:agent"}, long: []string{"list", "--json", "--label=gt:agent"}},
+		{name: "repeated label flags keep their order", argv: []string{"list", "--json", "-l", "fixture-label", "--label", "gt:agent"}, long: []string{"list", "--json", "--label", "fixture-label", "--label", "gt:agent"}},
+		{name: "-n 1 prints one row", argv: []string{"list", "-n", "1", "--json"}, long: []string{"list", "--limit", "1", "--json"}, rows: 1},
+		{name: "-n= is --limit=", argv: []string{"list", "--json", "-n=1"}, long: []string{"list", "--json", "--limit=1"}, rows: 1},
+		{name: "--limit 5 then -n 1 prints one row", argv: []string{"list", "--limit", "5", "-n", "1", "--json"}, long: []string{"list", "--limit", "1", "--json"}, rows: 1},
+		{name: "-n 1 then --limit 3 prints three rows", argv: []string{"list", "-n", "1", "--limit", "3", "--json"}, long: []string{"list", "--limit", "3", "--json"}, rows: 3},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := listAnswer(t, town, fixture, tc.argv)
+			if want := listAnswer(t, town, fixture, tc.long); !bytes.Equal(got, want) {
+				t.Errorf("%v: answer = %q, want the answer of %v, %q", tc.argv, got, tc.long, want)
+			}
+			if tc.rows == 0 {
+				return
+			}
+			var answer struct {
+				Data []json.RawMessage `json:"data"`
+			}
+			if err := json.Unmarshal(got, &answer); err != nil || len(answer.Data) != tc.rows {
+				t.Errorf("%v: answer = %q, want %d rows", tc.argv, got, tc.rows)
+			}
+		})
+	}
+}
+
+// listAnswer is the answer the shim prints for argv, which must exit 0.
+func listAnswer(t *testing.T, town string, fixture []fixtureBead, argv []string) []byte {
+	t.Helper()
+	env, stdout, stderr := fixtureEnv(t, town, fixture, argv)
+	if code := Main(env); code != 0 {
+		t.Fatalf("%v: exit code is %d, want 0 (stderr %q)", argv, code, stderr.String())
+	}
+	return stdout.Bytes()
 }
 
 // TestHandlersChildren answers every children golden row.
@@ -614,6 +665,7 @@ func TestHandlersRefuseAnUnknownFlag(t *testing.T) {
 		{name: "list refuses --assignee", argv: []string{"list", "--json", "--assignee", "operator"}, flag: "--assignee"},
 		{name: "children refuses --format", argv: []string{"children", "--json", "--format", "tree", "fx-parent"}, flag: "--format"},
 		{name: "list refuses a global flag before the verb", argv: []string{"--allow-stale", "list", "--json"}, flag: "--allow-stale"},
+		{name: "list refuses a short flag it does not answer by its name", argv: []string{"list", "--json", "-p", "1"}, flag: "-p"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -745,6 +797,10 @@ func TestHandlersRefuseAListFilterTheyCannotBuild(t *testing.T) {
 		{name: "a value flag with an empty value", argv: []string{"list", "--json", "--status="}, want: "--status needs a value"},
 		{name: "a value flag whose next token is empty", argv: []string{"list", "--json", "--label", ""}, want: "--label needs a value"},
 		{name: "a value on a boolean flag", argv: []string{"list", "--json=true"}, want: "--json takes no value"},
+		{name: "-l with no value", argv: []string{"list", "--json", "-l"}, want: "flag -l needs a value"},
+		{name: "-l= with an empty inline value", argv: []string{"list", "--json", "-l="}, want: "flag -l needs a value"},
+		{name: "-n with no value", argv: []string{"list", "--json", "-n"}, want: "flag -n needs a value"},
+		{name: "-n with an empty value token", argv: []string{"list", "--json", "-n", ""}, want: "flag -n needs a value"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
