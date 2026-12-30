@@ -37,6 +37,27 @@ func before(calls, a, b string) bool {
 	return i >= 0 && j >= 0 && i < j
 }
 
+// controlPlaneHostPorts counts the hostPort mappings inside a kind config's
+// control-plane node entry.
+func controlPlaneHostPorts(cfg string) int {
+	for _, block := range strings.Split(cfg, "\n- role:")[1:] {
+		if strings.HasPrefix(block, " control-plane\n") {
+			return strings.Count(block, "hostPort:")
+		}
+	}
+	return 0
+}
+
+// tail returns the last n lines of s, so a check's failure shows the run's
+// closing output without repeating an unbounded log.
+func tail(s string, n int) string {
+	lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return strings.Join(lines, "\n")
+}
+
 // freshUpViolations returns the fresh-up absence checks a run broke.
 func freshUpViolations(out, calls, home string, hasKube, hasTown, hasStage bool) []string {
 	var v []string
@@ -103,11 +124,15 @@ func TestIntegrationKindFreshUp(t *testing.T) {
 	body, bodyErr := os.ReadFile(manifest)
 	sum := sha256.Sum256(body)
 	digestOK := pinErr == nil && bodyErr == nil && strings.TrimSpace(string(pin)) == hex.EncodeToString(sum[:])
-	hostPort, worker := strings.Index(cfg, "hostPort: 28443"), strings.Index(cfg, "- role: worker")
 	hosts := readFileOr(s.state+"/hosts.toml", "")
-	mtlsDir, keyStat, caStat, crtStat := os.Stat(mtls), os.Stat(mtls+"/tls.key"), os.Stat(mtls+"/ca.crt"), os.Stat(mtls+"/tls.crt")
-	mtlsOK := mtlsDir != nil && mtlsDir.Mode().Perm() == 0o700 && keyStat != nil && keyStat.Mode().Perm() == 0o600 &&
-		caStat != nil && caStat.Mode().Perm() == 0o600 && crtStat != nil && crtStat.Mode().Perm() == 0o600
+	mtlsDir, mtlsDirErr := os.Stat(mtls)
+	keyStat, keyErr := os.Stat(mtls + "/tls.key")
+	caStat, caErr := os.Stat(mtls + "/ca.crt")
+	crtStat, crtErr := os.Stat(mtls + "/tls.crt")
+	mtlsOK := mtlsDirErr == nil && mtlsDir.Mode().Perm() == 0o700 &&
+		keyErr == nil && keyStat.Mode().Perm() == 0o600 &&
+		caErr == nil && caStat.Mode().Perm() == 0o600 &&
+		crtErr == nil && crtStat.Mode().Perm() == 0o600
 	checks := []struct {
 		name string
 		ok   bool
@@ -118,7 +143,7 @@ func TestIntegrationKindFreshUp(t *testing.T) {
 		{"nodes get the registry mirror and the pool layout is checked with an exact label query", strings.Contains(hosts, `server = "http://gt-registry:5000"`) && strings.Contains(calls, "get nodes -l gt.dev/pool")},
 		{"the kind config maps nodePort 30443 to hostPort 28443 on 127.0.0.1", strings.Contains(cfg, "hostPort: 28443") && strings.Contains(cfg, "containerPort: 30443") && strings.Contains(cfg, "listenAddress: 127.0.0.1")},
 		{"the kind config pins the API server to 127.0.0.1:28444 and enables containerd config_path", strings.Contains(cfg, `apiServerAddress: "127.0.0.1"`) && strings.Contains(cfg, "apiServerPort: 28444") && strings.Contains(cfg, `config_path = "/etc/containerd/certs.d"`)},
-		{"the kind config has a control plane and two workers, with the port mapping on the control-plane", strings.Count(cfg, "\n- role:") == 3 && strings.Count(cfg, "\n- role: worker") == 2 && strings.Count(cfg, "hostPort:") == 1 && hostPort >= 0 && worker > hostPort},
+		{"the kind config has a control plane and two workers, with the port mapping on the control-plane", strings.Count(cfg, "\n- role:") == 3 && strings.Count(cfg, "\n- role: worker") == 2 && strings.Count(cfg, "hostPort:") == 1 && controlPlaneHostPorts(cfg) == 1},
 		{"the worker pools are labeled and the sandbox pool is tainted NoSchedule", strings.Count(cfg, "\n    gt.dev/pool: core\n") == 1 && strings.Count(cfg, "\n    gt.dev/pool: sandbox\n") == 1 && strings.Contains(cfg, "      - key: gt.dev/pool\n        value: sandbox\n        effect: NoSchedule") && strings.Count(cfg, "effect:") == 1},
 		{"the agent-sandbox manifest is downloaded from the pinned release, applied from the verified copy, and its digest recorded", hasCall(calls, "curl", "agent-sandbox/releases/download/v1.0.7/sandbox.yaml") && strings.Contains(calls, "kubectl apply -f "+manifest) && digestOK},
 		{"the OpenShell chart is pinned to 0.1.12 with the kind values file, the NodePort follows it, and priority classes precede it", hasCall(calls, "helm upgrade", "--version 0.1.12") && hasCall(calls, "helm upgrade", "values/kind.yaml") && strings.Contains(calls, "gateway-nodeport.yaml") && before(calls, "helm upgrade --install", "gateway-nodeport.yaml") && strings.Contains(calls, "priority-classes.yaml") && before(calls, "priority-classes.yaml", "helm upgrade --install")},
@@ -129,7 +154,7 @@ func TestIntegrationKindFreshUp(t *testing.T) {
 	}
 	for _, tc := range checks {
 		if !tc.ok {
-			t.Errorf("fresh up check failed: %s", tc.name)
+			t.Errorf("fresh up check failed: %s\noutput tail:\n%s\ncalls:\n%s", tc.name, tail(out, 30), tail(calls, 30))
 		}
 	}
 	if v := freshUpViolations(out, calls, s.home, exists(s.home+"/.kube"), exists(s.home+"/.config/openshell"), len(stages) > 0); len(v) > 0 {
