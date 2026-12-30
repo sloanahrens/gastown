@@ -13,8 +13,10 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
+	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1541,10 +1543,12 @@ func parseValueLength(raw json.RawMessage) (int, error) {
 // earlier tick's commit that failed to reach origin is retried rather than
 // reported as success (gt-fxm2i).
 //
-// failed, spiked and partial are unstaged whole, leaving the last verified copy
-// in the repo; spiked gets its own marker because an export that succeeded is
-// not a failed one (gt-5tpas2), and partial names a database whose resumable
-// events export is still in progress (gt-j0xvc3).
+// failed and spiked are unstaged whole, leaving the last verified copy in the
+// repo; spiked gets its own marker because an export that succeeded is not a
+// failed one (gt-5tpas2). partial names a database whose resumable events export
+// is still in progress (gt-j0xvc3): unless it has a count and is neither failed
+// nor spiked (gt-6nwdbk), it is unstaged whole, and otherwise only its events
+// files are (partialWithheldPaths).
 func (d *Daemon) commitAndPushJsonlBackup(gitRepo string, databases []string, counts map[string]int, failed, spiked []string, partial ...string) error {
 	// The local commands below share one deadline, so a single slow one can use
 	// the whole phase without the rest stacking past a tick.
@@ -1566,12 +1570,19 @@ func (d *Daemon) commitAndPushJsonlBackup(gitRepo string, databases []string, co
 	// checked and rejected: committing its files would advance its baseline past
 	// the halt. Unstage both kinds whole: their committed files stay as the last
 	// verified copy.
-	withheld := append(append(append([]string{}, failed...), spiked...), partial...)
-	if len(withheld) > 0 {
-		var paths []string
-		for _, db := range withheld {
+	var paths []string
+	for _, db := range append(slices.Clone(failed), spiked...) {
+		paths = append(paths, db, db+".jsonl")
+	}
+	for _, db := range partial {
+		if _, counted := counts[db]; counted && !slices.Contains(failed, db) && !slices.Contains(spiked, db) {
+			paths = append(paths, partialWithheldPaths(db, func() ([]string, error) { return jsonlShardPaths(filepath.Join(gitRepo, db), "events") })...)
+		} else {
 			paths = append(paths, db, db+".jsonl")
 		}
+	}
+	// ResetFiles with no paths would reset the whole index.
+	if len(paths) > 0 {
 		if err := d.stageGit(gitRepo, "git reset (withheld databases)", remaining, func(g daemonGit) error {
 			return g.ResetFiles(paths...)
 		}); err != nil {
@@ -1631,6 +1642,21 @@ func (d *Daemon) commitAndPushJsonlBackup(gitRepo string, databases []string, co
 	// counts at all, so it can never outrank a committed level (gt-tj-he).
 
 	return d.pushJsonlBackup(gitRepo, hasStaged, msg)
+}
+
+// partialWithheldPaths names, repo-relative, partial database db's events
+// shards, state file and incoming directory. A list error names the whole
+// database instead, so a failed listing holds back more, never less.
+func partialWithheldPaths(db string, list func() ([]string, error)) []string {
+	shards, err := list()
+	if err != nil {
+		return []string{db, db + ".jsonl"}
+	}
+	var paths []string
+	for _, shard := range shards {
+		paths = append(paths, path.Join(db, filepath.Base(shard)))
+	}
+	return append(paths, path.Join(db, eventsExportStateName), path.Join(db, eventsIncomingDir))
 }
 
 // jsonlRepackTimeout bounds one pack of the backup repository.
