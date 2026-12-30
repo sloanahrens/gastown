@@ -361,6 +361,9 @@ const (
 // seatEndNoRecordSource is the fixture's sources with the SEAT-END comment read
 // answering each seat as comments says, keyed "rig/polecat/bead".
 func seatEndNoRecordSource(f *attentionFixture, comments map[string]seatEndNoRecordComment) *attentionSources {
+	if f.d.openRecoveryBeads == nil {
+		f.d.openRecoveryBeads = func([]string) beads.Client { return beadsfake.New() }
+	}
 	f.src.seatEndRecord = func(rig, name, bead string) (bool, error) {
 		switch comments[rig+"/"+name+"/"+bead] {
 		case seatEndHasComment:
@@ -490,6 +493,49 @@ func TestSeatEndNoRecordClears(t *testing.T) {
 	}
 	if it, ok := attention.Find(f.tick(t, keptSeatAttentionNow.Add(time.Minute)), key); ok {
 		t.Fatalf("item %+v stands after its SEAT-END comment appeared, want cleared", it)
+	}
+	for _, e := range f.events(t) {
+		if e.Key == key && e.State == attention.EventCleared {
+			return
+		}
+	}
+	t.Errorf("events hold no cleared transition for %s", key)
+}
+
+// TestSeatEndNoRecordClearsWhenBeadClosed: a closed bead clears its item; a bead the client cannot show keeps it (gt-gpy7o4).
+func TestSeatEndNoRecordClearsWhenBeadClosed(t *testing.T) {
+	t.Parallel()
+	f := newAttentionFixture(t, keptSeatAttentionNow)
+	bd := beadsfake.New()
+	bd.Seed(beads.Issue{ID: endBead, Title: "seat"}, beads.Issue{ID: "gt-b2c3d", Title: "seat"})
+	f.d.openRecoveryBeads = func([]string) beads.Client { return bd }
+	seats := []seatEndNoRecord{{Rig: endRig, Polecat: endPolecat, Bead: endBead},
+		{Rig: endRig, Polecat: "basalt", Bead: "gt-b2c3d"}, {Rig: endRig, Polecat: "nux", Bead: "gt-missing"}}
+	for _, m := range seats {
+		writeSeatEndNoRecordFile(t, f.d.config.TownRoot, m.Polecat+".json", `{"bead":"`+m.Bead+`"}`)
+	}
+	seatEndNoRecordSource(f, nil)
+	st := f.tick(t, keptSeatAttentionNow)
+	for _, m := range seats {
+		if _, ok := attention.Find(st, seatEndNoRecordKey(m.Rig, m.Polecat)); !ok {
+			t.Errorf("first tick holds no item for %s/%s, want one", m.Rig, m.Polecat)
+		}
+	}
+	if !strings.Contains(f.logs.String(), "seat-end-no-record gastown/nux on gt-missing") {
+		t.Errorf("log %q does not name the seat and bead the client cannot show", f.logs.String())
+	}
+	if err := bd.Close(endBead); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	st = f.tick(t, keptSeatAttentionNow.Add(time.Minute))
+	key := seatEndNoRecordKey(endRig, endPolecat)
+	if it, ok := attention.Find(st, key); ok {
+		t.Fatalf("item %+v stands after its bead closed, want cleared", it)
+	}
+	for _, m := range seats[1:] {
+		if _, ok := attention.Find(st, seatEndNoRecordKey(m.Rig, m.Polecat)); !ok {
+			t.Errorf("second tick holds no item for %s/%s, want one", m.Rig, m.Polecat)
+		}
 	}
 	for _, e := range f.events(t) {
 		if e.Key == key && e.State == attention.EventCleared {
