@@ -51,7 +51,7 @@ type failingTestBeads interface {
 
 // mainVerdict is what a red-main status says about one package on main. Only
 // mainGreen suppresses a repair: an unknown main files, because a suppressed
-// real failure leaves main red (gt-42ulv).
+// real failure leaves main red.
 type mainVerdict int
 
 const (
@@ -67,7 +67,7 @@ const (
 // ciTestWatch records every CI-gate failure a rig's landing worker sees and,
 // when one package's test has failed on two different beads inside a day and
 // main is not green for it, raises one escalation keyed on that test and files
-// one repair bead for it (gt-xvw20, gt-42ulv). It reruns nothing: a red gate is
+// one repair bead for it. It reruns nothing: a red gate is
 // a verdict, and a test that fails on beads that did not touch it is a test to
 // fix or remove.
 type ciTestWatch struct {
@@ -90,7 +90,7 @@ type ciTestWatch struct {
 	Async func(call func())
 	// MainStatus reports what the rig's latest main status says about the
 	// package, so a test failing for two beads that passes on main is not filed
-	// as one to repair (gt-42ulv). nil is an unread main status, which files.
+	// as one to repair. nil is an unread main status, which files.
 	MainStatus func(rig, pkg string) mainVerdict
 }
 
@@ -134,7 +134,7 @@ func (w *ciTestWatch) verdict(pkg string) mainVerdict {
 // landing worker writes after every post-land verdict. The file is read per
 // repeat rather than captured, so a main that went red or green since the watch
 // was built is seen. A status that is missing or unreadable is an unknown main,
-// not a green one, and an unknown main files (gt-42ulv).
+// not a green one, and an unknown main files.
 func mainStatusFromStatus(townRoot string) func(rig, pkg string) mainVerdict {
 	return func(rig, pkg string) mainVerdict {
 		data, err := os.ReadFile(RedMainStatusPath(townRoot, rig)) //nolint:gosec // G304: town runtime path
@@ -154,7 +154,7 @@ func mainStatusFromStatus(townRoot string) func(rig, pkg string) mainVerdict {
 // several verdicts is read at its last, so an older one cannot shadow the
 // newest. A RED line that does not name pkg leaves pkg passing on main, and a
 // GREEN line says so outright; any other text is a status this watch cannot
-// read, which is an unknown main (gt-42ulv).
+// read, which is an unknown main.
 func mainVerdictOf(status, pkg string) mainVerdict {
 	lines := strings.Split(strings.TrimSpace(status), "\n")
 	line := strings.TrimSpace(lines[len(lines)-1])
@@ -227,7 +227,7 @@ func (w *ciTestWatch) Record(f land.CIFailure) {
 		}
 		// A test that passes on main fails for these beads because their diffs
 		// break what it guards, so the repair is in the diff: a P1 for the test
-		// sends a worker to the wrong file (gt-42ulv).
+		// sends a worker to the wrong file.
 		if w.verdict(t.Package) == mainGreen {
 			w.logf("landing_worker: %s: %s %s failed on %d beads within %s: not filed: passes on main",
 				w.Rig, t.Package, t.Test, len(beads), ciWindowText())
@@ -323,7 +323,7 @@ func (w *ciTestWatch) report(t land.TestFailure, beadIDs []string) {
 // repairBeadBody is the description and the acceptance box of the repair bead
 // the watch files for t. The description opens with the paragraph a repair bead
 // has always carried, then the sections the spec dispatcher's lint reads, so the
-// bead is dispatched rather than refused for its shape (gt-jrdfii). The box is
+// bead is dispatched rather than refused for its shape. The box is
 // the one the bead is created with, and the same text its Acceptance section
 // carries.
 func repairBeadBody(t land.TestFailure, detail string) (description, acceptance string) {
@@ -355,13 +355,13 @@ Change: at most 150 added lines in 5 files.
 // openRepairStatuses is the status filter openBead lists with: every status a
 // repair bead can hold and still be the one already filed for the test.
 // Closed and tombstone are deliberately absent — a bead that is gone does not
-// stand in for the repair, so the test earns a fresh one (gt-0o7so).
+// stand in for the repair, so the test earns a fresh one.
 const openRepairStatuses = "open,in_progress,blocked,hooked,deferred,pinned"
 
 // openBead is the id of the repair bead already filed for title in any
 // non-closed status, or "". A polecat that claimed the bead (in_progress,
 // hooked) or is blocked on it must be found, or the repeat files a duplicate
-// P1 beside it (gt-0o7so).
+// P1 beside it.
 func (w *ciTestWatch) openBead(title string) (string, error) {
 	issues, err := w.Beads.List(beads.ListOptions{Status: openRepairStatuses, Label: LabelFlakyTest, Priority: -1, Limit: 0})
 	if err != nil {

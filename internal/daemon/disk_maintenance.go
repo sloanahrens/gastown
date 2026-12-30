@@ -2,17 +2,16 @@ package daemon
 
 // disk_maintenance is the town's registry prune: once the daily pass is due it
 // plans every maintenance target and, when the mode is apply, applies the plan
-// under the polecat-image lock so a delete never races an image push
-// (gt-dl4nv.15).
+// under the polecat-image lock so a delete never races an image push.
 //
 // The daily pass is due by the age of its last recorded run, 20 hours, at any
 // hour: there is no nightly window (operator ruling 2026-11-23, gt-lkucfk). A
 // target may set a cadence of its own and then runs on that interval too, while
-// the rest keep the daily pass (gt-z6qre.17). The shared Go cache trim is on the
+// the rest keep the daily pass. The shared Go cache trim is on the
 // same footing: it runs on cache_trim_interval (15m by default), not in the daily
-// pass (gt-gg9hv.24.2). Between those runs, a tick reads the disks and trims
+// pass. Between those runs, a tick reads the disks and trims
 // early when the sandbox disk is at or over cache_trim_early_percent, no sooner
-// than fifteen minutes after the last trim began (gt-gg9hv.43).
+// than fifteen minutes after the last trim began.
 //
 // The patrol is opt-in twice over. It runs only when
 // daemon.patrols.disk_maintenance.enabled is true, and it changes nothing
@@ -92,18 +91,17 @@ const (
 	// diskMaintSandboxContext is the context the kind bootstrap generates for
 	// cluster gt-sbx (deploy/k8s/kind, .runtime/sbx-k8s/kubeconfig). Every
 	// cache trim call names it, so no call relies on the kubeconfig's
-	// current-context, which the container's derived file does not carry
-	// (gt-gg9hv.24.6).
+	// current-context, which the container's derived file does not carry.
 	diskMaintSandboxContext = diskmaint.SandboxContext
 
 	// cacheTrimEarlyMinGap is how long after a trim began before the early check
 	// may run another. It counts from the start, so a trim that ran long does not
-	// make the next one due the moment it ends (gt-gg9hv.43).
+	// make the next one due the moment it ends.
 	cacheTrimEarlyMinGap = 15 * time.Minute
 
 	// cacheTrimReadMargin is the minute past a pending claim Job's deadline
 	// before its verdict is read: the controller marks the Job failed at the
-	// deadline, and the read wants that state (gt-aeovm2).
+	// deadline, and the read wants that state.
 	cacheTrimReadMargin = time.Minute
 
 	// cacheTrimReadWindow is how long a reached read time keeps the trim due. A
@@ -113,13 +111,13 @@ const (
 	cacheTrimReadWindow = 15 * time.Minute
 
 	// cacheTrimEarlyReadFailedKey is the allowLog key of the early check's
-	// read-failed line, said once per gap (gt-gg9hv.43).
+	// read-failed line, said once per gap.
 	cacheTrimEarlyReadFailedKey = "cache trim early: sandbox disk read failed"
 
 	// diskMaintBusyAlertEvery is how often a busy tick with no trim due re-reads
 	// the disks to apply the alerts. The trim's interval can be hours, and a
 	// disk that fills in that time raises its alert too late to leave room above
-	// the kubelet's eviction line (gt-gg9hv.53).
+	// the kubelet's eviction line.
 	diskMaintBusyAlertEvery = 10 * time.Minute
 
 	// diskMaintAlertOnlyFallbackKey is the key the alert-only pass holds its
@@ -185,11 +183,11 @@ type diskMaintSeams struct {
 	// record the node readings are recorded through; the zero value is the real ones.
 	nodeDiskFS nodeDiskFS
 	// runningTasks reads the Actions tasks running in the repositories the
-	// landing_infra patrol watches; nil is d.ciEngineRunningTasks (gt-unko5a).
+	// landing_infra patrol watches; nil is d.ciEngineRunningTasks.
 	runningTasks func(ctx context.Context) (map[int64]bool, error)
 	// libraryVersions lists the versions a proxy publishes for a module, for the
 	// library seed freshness check; nil is cachevol.ListVersions over an http
-	// client with a 30-second timeout (gt-6lz6i8).
+	// client with a 30-second timeout.
 	libraryVersions func(ctx context.Context, proxy, module string) ([]string, error)
 }
 
@@ -266,13 +264,13 @@ func (d *Daemon) diskMaintenanceSeams() diskMaintSeams {
 }
 
 // setLibraryKnownKey stores a copy of the version key the library seed's cache
-// claim is known to carry; an empty key still counts as set (gt-6lz6i8).
+// claim is known to carry; an empty key still counts as set.
 func (d *Daemon) setLibraryKnownKey(key string) {
 	d.libraryKnownKeyPtr.Store(&key)
 }
 
 // libraryKnownKey reports that key and whether it has been set; false until
-// setLibraryKnownKey runs, so an unset key never reads as a set empty one (gt-6lz6i8).
+// setLibraryKnownKey runs, so an unset key never reads as a set empty one.
 func (d *Daemon) libraryKnownKey() (string, bool) {
 	if p := d.libraryKnownKeyPtr.Load(); p != nil {
 		return *p, true
@@ -281,14 +279,14 @@ func (d *Daemon) libraryKnownKey() (string, bool) {
 }
 
 // setLibraryAttemptedKey stores a copy of the version key the library seed last
-// attempted, whatever the outcome; an empty key still counts as set (gt-rft1ax).
+// attempted, whatever the outcome; an empty key still counts as set.
 func (d *Daemon) setLibraryAttemptedKey(key string) {
 	d.libraryAttemptedKeyPtr.Store(&key)
 }
 
 // libraryAttemptedKey reports the key the seed last attempted and whether it has
 // been set; false until setLibraryAttemptedKey runs, so an unset key never reads
-// as a set empty one (gt-rft1ax).
+// as a set empty one.
 func (d *Daemon) libraryAttemptedKey() (string, bool) {
 	if p := d.libraryAttemptedKeyPtr.Load(); p != nil {
 		return *p, true
@@ -317,7 +315,7 @@ func diskMaintenanceSettings(cfg *DaemonPatrolConfig) *DiskMaintenanceConfig {
 
 // diskMaintenanceWindow returns the HH:MM the patrol's window setting names.
 // The setting is still accepted and no longer selects anything: the daily pass
-// is due by the age of its last run, at any hour (gt-lkucfk). The daemon's
+// is due by the age of its last run, at any hour. The daemon's
 // startup line names it so an operator can see what the town still sets, and
 // nothing reads it to decide a run.
 func diskMaintenanceWindow(cfg *DaemonPatrolConfig) string {
@@ -386,11 +384,11 @@ type diskMaintSchedule struct {
 	mu      sync.Mutex
 	lastRun map[string]time.Time
 	// started is when each trim last began, which the early check's gap counts
-	// from (gt-gg9hv.43).
+	// from.
 	started map[string]time.Time
 	// readAt is when a pending claim Job's verdict may first be read, keyed by
 	// trim name and then by claim (namespace/claim), which makes the trim due
-	// before its interval runs out (gt-aeovm2). A trim is due once any claim's
+	// before its interval runs out. A trim is due once any claim's
 	// time is reached, and a conclusion clears only the claim it concluded.
 	readAt  map[string]map[string]time.Time
 	logged  map[string]time.Time
@@ -420,8 +418,7 @@ func (s *diskMaintSchedule) record(name string, at time.Time) {
 
 // cacheTrimDue reports whether the cache trim is due at now: the interval runs
 // from the last conclusion, whether the run reached a verdict or failed. A
-// failed trim is not retried on a timer: a failed claim is the park's to stop
-// (gt-o3jzx7, gt-wkjdql).
+// failed trim is not retried on a timer: a failed claim is the park's to stop.
 func (s *diskMaintSchedule) cacheTrimDue(now time.Time, every time.Duration) bool {
 	return s.trimDue(diskMaintCacheTrimName, now, every)
 }
@@ -429,8 +426,8 @@ func (s *diskMaintSchedule) cacheTrimDue(now time.Time, every time.Duration) boo
 // trimDue reports whether the trim named name is due at now: a pending claim
 // Job's read time makes it due, and otherwise the interval runs from the last
 // conclusion, whether the run reached a verdict or failed, so a failure is tried
-// again on the trim's normal cadence and not before (gt-gg9hv.57, gt-euhewc).
-// The read time only ever makes the trim due sooner (gt-aeovm2).
+// again on the trim's normal cadence and not before.
+// The read time only ever makes the trim due sooner.
 func (s *diskMaintSchedule) trimDue(name string, now time.Time, every time.Duration) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -457,7 +454,7 @@ func (s *diskMaintSchedule) recordStart(name string, at time.Time) {
 // recordReadAt keeps when the named trim's claim may first have its pending Job
 // read, and keeps an earlier time already held for that claim: two pending runs
 // of one claim must not push the read past the first Job's deadline. A held time
-// the new one is a whole window past is spent, and is replaced (gt-aeovm2).
+// the new one is a whole window past is spent, and is replaced.
 func (s *diskMaintSchedule) recordReadAt(name, claim string, at time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -479,7 +476,7 @@ func (s *diskMaintSchedule) recordReadAt(name, claim string, at time.Time) {
 // time is left as it was: one claim's conclusion says nothing about a Job a
 // different claim has pending. A read that still finds the Job running keeps the
 // time, so the verdict is read at the deadline rather than re-recorded from a
-// later pass's start (gt-aeovm2).
+// later pass's start.
 func (s *diskMaintSchedule) clearReadAt(name, claim string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -492,8 +489,7 @@ func (s *diskMaintSchedule) clearReadAt(name, claim string) {
 
 // earlyTrimDue reports whether the named trim may run early at now: a run began
 // more than gap ago, so two early trims are at least gap apart. A trim with no
-// recorded start has no run to be early against, and its interval decides
-// (gt-gg9hv.43).
+// recorded start has no run to be early against, and its interval decides.
 func (s *diskMaintSchedule) earlyTrimDue(name string, now time.Time, gap time.Duration) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -583,13 +579,13 @@ func (due diskMaintDue) selection(targets map[string]diskmaint.Target) []string 
 // diskMaintenanceDue decides what this tick runs. A target with its own cadence
 // is due from its own last run and ignores the daily pass; a target without one
 // is due with the daily pass: when its last recorded run is maintenanceCycleGap
-// old or older, or there is none, whatever the hour (gt-lkucfk).
+// old or older, or there is none, whatever the hour.
 //
 // The errors are settings the patrol cannot act on — a target name it does not
 // know, or a cadence it cannot schedule — and a warning that the last-run record
 // is unreadable. Decoding refuses the bad settings from the config file, and
 // this is the same refusal for a config built in code: the target runs nothing
-// rather than quietly on a clock the town never asked for (gt-kdbzb).
+// rather than quietly on a clock the town never asked for.
 func (d *Daemon) diskMaintenanceDue(now time.Time) (diskMaintDue, []error) {
 	pc := d.patrol()
 	due := diskMaintDue{scheduled: map[string]bool{}}
@@ -617,8 +613,7 @@ func (d *Daemon) diskMaintenanceDue(now time.Time) (diskMaintDue, []error) {
 	}
 	// The cache trim is due from its own last run at any hour, at the full
 	// interval whether that run reached a verdict or failed. A malformed
-	// setting is refused and the trim runs nothing, as a target's would
-	// (gt-gg9hv.24.2, gt-wkjdql).
+	// setting is refused and the trim runs nothing, as a target's would.
 	if every, err := diskMaintenanceCacheTrimEvery(pc); err != nil {
 		errs = append(errs, err)
 	} else if d.diskMaintSchedule.cacheTrimDue(now, every) {
@@ -643,7 +638,7 @@ func (d *Daemon) diskMaintenanceDue(now time.Time) (diskMaintDue, []error) {
 
 // runDiskMaintenance is the tick: it finds the targets due and runs them off
 // the loop goroutine, whether or not the town is busy: the registry target keeps itself safe with the
-// polecat-image lock, and a quiet-town wait starves it (gt-pc65u7). One target
+// polecat-image lock, and a quiet-town wait starves it. One target
 // pass runs at a time: a tick that finds one in flight starts no second, logs
 // the targets it found as skipped, and leaves the due decision to a later tick.
 // A tick with nothing due still reads the disks for the alerts
@@ -662,7 +657,7 @@ func (d *Daemon) runDiskMaintenance() {
 	s := d.diskMaintenanceSeams()
 	now := s.now()
 	// The CI cache trim is due on its own interval whatever the town is doing, so
-	// it is ticked before the targets' due decision (gt-gg9hv.57).
+	// it is ticked before the targets' due decision.
 	d.runCICacheTrimTick()
 	d.runCIEnginePruneTick()
 	d.runSweepRunsPruneTick()
@@ -698,7 +693,7 @@ func (d *Daemon) runDiskMaintenance() {
 		}
 		// A due trim runs on a pass of its own. With no trim due, the alert-only
 		// pass keeps a long target pass in flight from holding the alerts'
-		// next reading (gt-vek8mp, gt-q5s5wy).
+		// next reading.
 		if due.cacheTrim {
 			d.runDiskMaintenanceTrim(mode)
 			return
@@ -807,7 +802,7 @@ func (d *Daemon) runLibrarySeedFreshTick() {
 // runDiskMaintenanceAlertOnlyTick is the tick's last case: nothing due, so no
 // pass this tick dispatches would read the disks. A busy town can stay busy for
 // hours, and the alerts must not wait that long for a reading, so the tick
-// reads them through a pass of their own (gt-gg9hv.53).
+// reads them through a pass of their own.
 //
 // The spacing is checked before the quiet guard, so a tick inside it costs no
 // quiet call, and it is measured from the last application any pass made and
@@ -825,7 +820,7 @@ func (d *Daemon) runDiskMaintenanceAlertOnlyTick(now time.Time) {
 
 // dispatchDiskMaintenanceAlertOnly starts the alert-only pass unless one is
 // already in flight, which it leaves alone without a line of its own: a pass in
-// flight is not news the tick has to say again (gt-gg9hv.53).
+// flight is not news the tick has to say again.
 func (d *Daemon) dispatchDiskMaintenanceAlertOnly() {
 	if !d.diskMaintAlertOnlyRunning.CompareAndSwap(false, true) {
 		return // the alert-only pass is still running
@@ -843,7 +838,7 @@ func (d *Daemon) dispatchDiskMaintenanceAlertOnly() {
 // with the pass that holds the turn, a result it reports once an hour rather
 // than on every pass the spacing allows. A read it made without the turn still
 // spends its own spacing, because the reading is what the next tick would
-// repeat (gt-gg9hv.53).
+// repeat.
 func (d *Daemon) diskMaintenanceAlertOnlyPass() {
 	ctx, cancel := d.diskMaintenanceContext()
 	defer cancel()
@@ -879,8 +874,8 @@ func (d *Daemon) runDiskMaintenanceTrim(mode string) {
 
 // runCacheTrimEarlyTick is the early check a tick makes when the cache trim is
 // not due: it starts a read of the disks, off the loop goroutine, and the
-// sandbox disk's reading in it decides whether the trim runs now
-// (gt-gg9hv.43). The tick only asks whether a read is worth making, from the
+// sandbox disk's reading in it decides whether the trim runs now.
+// The tick only asks whether a read is worth making, from the
 // schedule and the trim guard, so a tick inside the gap costs no disk read. A
 // setting the patrol cannot act on is refused once, and runs nothing early; the
 // interval trim is unaffected.
@@ -1006,8 +1001,8 @@ func (d *Daemon) runCacheTrimInPass(ctx context.Context, mode string) bool {
 // diskMaintenanceTrim is the trim and its schedule record: the start the early
 // check's gap counts from, then the conclusion at the full interval whatever
 // the trim returned. A failed trim is not retried on a timer: a failed claim is
-// the park's to stop, and the interval sets when the trim looks again
-// (gt-o3jzx7, gt-wkjdql). The caller holds the trim's guard.
+// the park's to stop, and the interval sets when the trim looks again.
+// The caller holds the trim's guard.
 func (d *Daemon) diskMaintenanceTrim(ctx context.Context, mode string) {
 	s := d.diskMaintenanceSeams()
 	d.diskMaintSchedule.recordStart(diskMaintCacheTrimName, s.now())
@@ -1045,7 +1040,7 @@ func (d *Daemon) settleDiskMaintenanceWindow(now time.Time) {
 }
 
 // recordDiskMaintenanceRun records the daily pass as a last run, so gt jobs
-// reads its row as run rather than never_run (gt-27erxa).
+// reads its row as run rather than never_run.
 //
 // The rule, for every path: the row is written only when at least one target
 // completed its work, meaning its plan was built and not refused and, in apply
@@ -1083,7 +1078,7 @@ func (d *Daemon) diskMaintenanceSettledAt() time.Time {
 // Every instant the pass stores — the trim's next due, a target's last run,
 // the pass's settle — is a clock read taken when the run it reports was
 // reached, because a run that takes minutes must not shorten the wait before
-// the next one (gt-ummt9). The tick's now is never stored as a conclusion.
+// the next one. The tick's now is never stored as a conclusion.
 func (d *Daemon) diskMaintenancePass(now time.Time, mode string, due diskMaintDue) {
 	ctx, cancel := d.diskMaintenanceContext()
 	defer cancel()
@@ -1094,7 +1089,7 @@ func (d *Daemon) diskMaintenancePass(now time.Time, mode string, due diskMaintDu
 	// pruning, or a keep the patrol cannot decide, must not silence them.
 	// The cache trim is independent of the targets and of the alerts: it runs
 	// beside the alert application, so a notifier that takes its time holds the
-	// trim off nothing and the trim holds no alert off (gt-gg9hv.48).
+	// trim off nothing and the trim holds no alert off.
 	var trimmed sync.WaitGroup
 	if due.cacheTrim {
 		trimmed.Add(1)
@@ -1113,7 +1108,7 @@ func (d *Daemon) diskMaintenancePass(now time.Time, mode string, due diskMaintDu
 	}
 	// The sandbox entry is the busiest node's share: diskMaintSandboxDisk takes
 	// the highest-used node of the cluster, so a cluster with several nodes hides
-	// the others, and the record names no node (gt-cya9c0). It is written here,
+	// the others, and the record names no node. It is written here,
 	// once after the pass has taken its readings, not in the read seam the early
 	// cache-trim tick shares.
 	s.recordSandboxDiskReading(d.config.TownRoot, readings, now, d.logger.Printf)
@@ -1175,7 +1170,7 @@ func (d *Daemon) diskMaintenancePass(now time.Time, mode string, due diskMaintDu
 	if due.daily {
 		// The Actions retention step runs once per daily pass, after the targets
 		// have concluded. A deferred pass returns above and leaves it to the
-		// retry, so a held lock never repeats the listing (gt-573420).
+		// retry, so a held lock never repeats the listing.
 		d.runActionsRetention(s.now(), apply)
 		concluded := s.now()
 		d.settleDiskMaintenanceWindow(concluded)

@@ -1,13 +1,13 @@
 package daemon
 
-// The control node's data disk for the host attention rules (gt-x1po96). The
+// The control node's data disk for the host attention rules. The
 // town-root rule reads the volume the town lives on, and the control-disk
 // patrol reads the node's root filesystem (node.fs). Neither reads the volume
 // the kubelet evicts on: the image filesystem, which holds the container
 // runtime's store and the local-path claims. That figure is node.runtime.imageFs
 // in the node's stats summary, read through the control cluster's kubectl, the
 // way the cache trims read it; a daemon pod on a one-node control cluster reads
-// the pod's own root instead (gt-bzlk5g).
+// the pod's own root instead.
 
 import (
 	"context"
@@ -25,13 +25,13 @@ import (
 // controlNodeNameReuse is how long the control cluster's node names are reused
 // before the next listing. Only the names are held, never a reading: a stale
 // node list costs a node until the window ends, and a stale disk reading would
-// hide the fill the rules exist to catch (gt-x1po96).
+// hide the fill the rules exist to catch.
 const controlNodeNameReuse = time.Hour
 
 // hostNodeDisk is the control node's image filesystem as the rules read it: the
 // node that answered and the volume's usage. The byte counts are kept beside
 // the share so the record shows the figures the read took, not a share
-// recomputed from them (gt-9bt0of).
+// recomputed from them.
 type hostNodeDisk struct {
 	Node          string
 	Disk          hostDisk
@@ -42,7 +42,7 @@ type hostNodeDisk struct {
 // hostNodeRead is one control node's read: its reading, or the error that
 // stopped it. Each node is ruled on its own figures, and a node that could not
 // be read is its own info item, so one node's failure never withholds another
-// node's alarm (gt-x1po96).
+// node's alarm.
 type hostNodeRead struct {
 	hostNodeDisk
 	Err error
@@ -250,7 +250,7 @@ func (d *Daemon) controlNodeList(ctx context.Context, kubeconfig, kubeContext st
 //
 // A daemon running as a pod in a one-node control cluster reads that node from
 // the pod's own root instead of its summary; every other case reads each node's
-// summary (gt-bzlk5g).
+// summary.
 //
 // The node names are listed once per controlNodeNameReuse and held between
 // ticks; every tick reads each node fresh. A tick in which any node's
@@ -277,7 +277,7 @@ func (d *Daemon) controlNodeDisk(ctx context.Context) ([]hostNodeRead, error) {
 	if err != nil {
 		return nil, err
 	}
-	// A daemon pod on a one-node control cluster reads that node's own root (gt-bzlk5g).
+	// A daemon pod on a one-node control cluster reads that node's own root.
 	podRoot := d.podMode && len(names) == 1
 	reads := make([]hostNodeRead, 0, len(names))
 	failed := false
@@ -304,7 +304,7 @@ func (d *Daemon) controlNodeDisk(ctx context.Context) ([]hostNodeRead, error) {
 }
 
 // recordNodeDiskReads writes one pass's readings to the town's node disk
-// record, so the next pass can be read against them (gt-9bt0of). A write that
+// record, so the next pass can be read against them. A write that
 // fails is logged once and changes no rule: the rules decide on the readings
 // this pass took.
 func (d *Daemon) recordNodeDiskReads(reads []hostNodeRead) {
@@ -332,8 +332,8 @@ func (d *Daemon) recordNodeDiskReads(reads []hostNodeRead) {
 // control context, parsed.
 //
 // A read that fails logs one line with the node, how long the read ran, the
-// bound that ended it (gt-23pd25, gt-6sjv94) and the control VM's CPU pressure
-// (gt-i702n5), so the next failure says where the time went, which limit cut it
+// bound that ended it and the control VM's CPU pressure,
+// so the next failure says where the time went, which limit cut it
 // and the pressure it ran under. A read that succeeds logs nothing.
 func (d *Daemon) readNodeDisk(ctx context.Context, kubeconfig, kubeContext, name string) (hostNodeDisk, error) {
 	start := d.clk().Now()
@@ -356,7 +356,7 @@ func (d *Daemon) readNodeDisk(ctx context.Context, kubeconfig, kubeContext, name
 }
 
 // readPodRootDisk reads the pod's own root as the control node's image
-// filesystem, for the one-node cluster the daemon pod runs in (gt-bzlk5g).
+// filesystem, for the one-node cluster the daemon pod runs in.
 // nodeDiskSpace replaces util.GetDiskSpace in a test; nil reads the host
 // filesystem. A read that fails logs one line naming the node and returns the
 // error, and is never retried through the summary.
@@ -376,7 +376,7 @@ func (d *Daemon) readPodRootDisk(name string) (hostNodeDisk, error) {
 // nodeDiskReadBound names the bound that ended a failed node disk read: the
 // tick deadline when the caller's context is done, else the read's, else
 // neither. The tick is checked first because the run's context derives from it,
-// so a tick deadline leaves both done (gt-6sjv94).
+// so a tick deadline leaves both done.
 func nodeDiskReadBound(tick, read context.Context) string {
 	if tick.Err() != nil {
 		return "tick deadline"
@@ -390,7 +390,7 @@ func nodeDiskReadBound(tick, read context.Context) string {
 // hostNodeReadContext bounds one kubectl run of the node-disk read with its own
 // attentionHostProbeTimeout from parent. One deadline per run, never one shared
 // across the nodes: a node that hangs cannot spend the budget of the nodes read
-// after it (gt-x1po96). hostNodeReadContextFn replaces it in a test.
+// after it. hostNodeReadContextFn replaces it in a test.
 func (d *Daemon) hostNodeReadContext(parent context.Context) (context.Context, context.CancelFunc) {
 	if d.hostNodeReadContextFn != nil {
 		return d.hostNodeReadContextFn(parent)

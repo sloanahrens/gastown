@@ -1,7 +1,7 @@
 package daemon
 
 // cacheTrim applies the shared cache claim's trim from the disk_maintenance
-// patrol (gt-rm4am): when its interval is due, in any window (gt-gg9hv.24.2),
+// patrol: when its interval is due, in any window,
 // the pass reads the claim's listing, builds the trim Job with
 // internal/polecat/cachevol, and in apply mode applies the manifest's documents
 // in order, the shard ConfigMaps before the Job that mounts them.
@@ -29,7 +29,7 @@ package daemon
 // in, not from the image's helper, whose dispatcher runs a plugin run for any
 // first argument it does not know. A room df cannot read leaves the fit check
 // unknown and the trim still runs, deliberately: the writer refuses a list that
-// will not fit (gt-gg9hv.41).
+// will not fit.
 
 import (
 	"bytes"
@@ -113,7 +113,7 @@ const (
 
 	// cacheTrimStuckPullKeyPrefix is the alert key's prefix for a trim Job
 	// replaced because its pods could not pull the image; the namespace and the
-	// Job's name follow it (gt-yduowj).
+	// Job's name follow it.
 	cacheTrimStuckPullKeyPrefix = "cache-trim-image-pull:"
 
 	// cacheTrimAlertSeverity is how loud the trim's own alerts are: the disk is
@@ -123,7 +123,7 @@ const (
 
 	// cacheTrimNoMirrorKey is the alert key of a values file whose image_registry
 	// is unset: the trim runs the claim's own image until the setting names a
-	// mirror (gt-yduowj).
+	// mirror.
 	cacheTrimNoMirrorKey = "cache-trim-no-mirror"
 
 	// cacheTrimNoPodListKeyPrefix is the alert key's prefix for a namespace the
@@ -160,7 +160,7 @@ var cacheTrimClaimRE = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
 
 // cacheTrimClaim is one shared cache claim a pass trims, the image its sandbox
 // profiles mount, and where that Job's pod runs: the placement those profiles
-// run and sit on, since the claim's storage binds on that pool (gt-5paez). The
+// run and sit on, since the claim's storage binds on that pool. The
 // pass runs the image a CI-built values file names when there is one, and this
 // image otherwise.
 type cacheTrimClaim struct {
@@ -351,9 +351,9 @@ func (d *Daemon) cacheTrim(ctx context.Context, mode string) bool {
 	// one built with the daemon's commit rather than a moving tag a profile
 	// carries. The file is read once
 	// for the pass, so every Job it applies runs the one image it records; with
-	// no file each claim keeps its profile's image (gt-pm2y2m). It is read
+	// no file each claim keeps its profile's image. It is read
 	// before the empty-claims return below, so a malformed file is named in a
-	// pass with nothing to trim rather than only in one that trims (gt-714vqw).
+	// pass with nothing to trim rather than only in one that trims.
 	valuesImage, fromValues, err := d.cacheTrimImage(ctx)
 	// With a values file every Job runs its digest, which imagevalues refuses
 	// unless it is one, so the pin has nothing to do and no claim is dropped for an image no Job runs.
@@ -431,19 +431,18 @@ func (d *Daemon) cacheTrim(ctx context.Context, mode string) bool {
 
 // cacheTrimImage is the polecat image the CI-built values file records, and
 // whether there is one at all: the Job that trims a claim runs the helper built
-// with the daemon's commit, not a tag a sandbox profile names (gt-pm2y2m). The
+// with the daemon's commit, not a tag a sandbox profile names. The
 // file is the one gt update images writes under the town's gastown directory. A
 // pair not built yet answers false with no error; a file that is there and
 // cannot be read or parsed is an error, never an absent pair.
 //
 // The image is the sandbox mirror's copy of the digest the file records, not the
-// CI registry's reference: the sandbox nodes cannot pull from the CI host
-// (gt-yduowj).
+// CI registry's reference: the sandbox nodes cannot pull from the CI host.
 //
 // A values file with no image_registry has no mirror to pull from. The pass does
 // not stop for that: a full disk is worse than a stale image, so the claim's own
 // image runs, as it did before the file existed, and one alert names the unset
-// setting (gt-yduowj).
+// setting.
 func (d *Daemon) cacheTrimImage(ctx context.Context) (string, bool, error) {
 	values, ok, err := imagevalues.LoadIn(filepath.Join(d.config.TownRoot, "gastown"))
 	if err != nil {
@@ -487,7 +486,7 @@ func cacheTrimMirrorImage(registry, polecat string) string {
 // cacheTrimPreflight refuses a kubeconfig that does not resolve the sandbox
 // context, before the pass makes any other cluster call. Every call names the
 // context with --context, because a file that does not hold it falls back to
-// its current-context, and to localhost:8080 when it has none (gt-gg9hv.24.6).
+// its current-context, and to localhost:8080 when it has none.
 //
 // The preflight is one call and the pass stops when it refuses: the caller logs
 // the refusal and returns without a second cluster call.
@@ -548,7 +547,7 @@ type cacheTrimNoOp struct {
 	overSince map[string]time.Time
 	// openAlerts is the trim's alerts this process raised and has not yet
 	// cleared: a stuck image pull, a missing image_registry, a namespace the
-	// sandbox may not list pods in (gt-yduowj). A pass clears the ones it holds
+	// sandbox may not list pods in. A pass clears the ones it holds
 	// once the condition behind them is gone, so a healthy pass with no alert
 	// open does not run a clear. A clear that fails keeps its alert marked, so
 	// the next pass retries it. It is memory only: a restart forgets an alert
@@ -679,7 +678,7 @@ func (d *Daemon) cacheTrimClaim(ctx context.Context, kubeconfig string, claim ca
 
 // cacheTrimDeleteJob deletes the named Job in the foreground and waits for its
 // pods to go, bounded by cacheTrimDeleteTimeout, so an object of that name
-// applied next does not race the delete (gt-tjhfe).
+// applied next does not race the delete.
 func (d *Daemon) cacheTrimDeleteJob(ctx context.Context, kubeconfig, namespace, jobName string) error {
 	timeout := strconv.Itoa(int(cacheTrimDeleteTimeout.Seconds())) + "s"
 	_, err := d.cacheTrimKubectl(ctx, kubeconfig, "delete", "job", jobName, "-n", namespace, "--ignore-not-found", "--wait=true", "--timeout="+timeout)
@@ -796,7 +795,7 @@ func cacheTrimManifestLine(jobName string, m *cachevol.TrimManifest) string {
 //
 // The deletions are the applier's alone: nothing else may create or delete a
 // shard, so a trim's leftovers go only through the selector the trim's own
-// objects carry (gt-ej1yz).
+// objects carry.
 //
 // wait bounds the wait for the Job to finish; a wait of zero or less is refused
 // at that wait rather than passed to kubectl as an unbounded wait.
@@ -810,12 +809,12 @@ func (d *Daemon) cacheTrimApply(ctx context.Context, kubeconfig, namespace, jobN
 	// next pass: deleting it would stop the trim its own pods are in the middle
 	// of, and applying over it is refused because its template is immutable. A
 	// Job whose pods cannot pull its image is the exception: nothing it runs is
-	// in progress, so it is deleted below and reported (gt-yduowj).
+	// in progress, so it is deleted below and reported.
 	//
 	// A running Job named otherwise is not this claim's run: it answers its own
 	// sentinel, so no pending mark arms the late read against a Job that never
 	// ran for the claim. The own Job wins whatever the listing order, and
-	// nothing is applied or deleted while either runs (gt-wza1zr).
+	// nothing is applied or deleted while either runs.
 	stuck := map[string]string{}
 	ownRunning, otherRunning := false, ""
 	for _, o := range stale {
@@ -849,7 +848,7 @@ func (d *Daemon) cacheTrimApply(ctx context.Context, kubeconfig, namespace, jobN
 		if kind == "job" {
 			// Foreground and bounded: kubectl returns once the Job and its pods
 			// are gone, so the same-named Job applied next does not race the
-			// delete (gt-tjhfe).
+			// delete.
 			timeout := strconv.Itoa(int(cacheTrimDeleteTimeout.Seconds())) + "s"
 			args = append(args, "--wait=true", "--timeout="+timeout)
 		}
@@ -875,7 +874,7 @@ func (d *Daemon) cacheTrimApply(ctx context.Context, kubeconfig, namespace, jobN
 				i+1, len(docs), cacheTrimDocumentLabel(doc), err, cacheTrimFirstLine(string(stderr)))
 		}
 	}
-	// The claim route waits here too (gt-gg9hv.46): its result is read only once
+	// The claim route waits here too: its result is read only once
 	// the Job has finished, because a claim still being trimmed holds what the
 	// trim is removing. The wait is bounded by wait; a Job still
 	// running then is left for the next run. A wait that cannot bound anything
@@ -909,7 +908,7 @@ func (d *Daemon) cacheTrimApply(ctx context.Context, kubeconfig, namespace, jobN
 // would hold the pass to its bound. The first to succeed decides: complete
 // reports true, and failed returns an error naming the Job's last log line. The
 // losing wait is canceled when the decision is made, and this returns only once
-// both waits have returned, so no cluster call outlives the pass (gt-q37vlc).
+// both waits have returned, so no cluster call outlives the pass.
 //
 // wait is the bound itself; a wait of zero or less is refused, since kubectl
 // reads --timeout=0s as no limit at all.
@@ -982,7 +981,7 @@ const cacheTrimFailLineLimit = 200
 
 // cacheTrimPlanLogLines is how many of the plan container's last log lines the
 // failed Job's error reads: the plan step prints its plan line on stdout and its
-// refusal on stderr, and a container log keeps neither stream's order (gt-cciguw).
+// refusal on stderr, and a container log keeps neither stream's order.
 const cacheTrimPlanLogLines = 5
 
 // cacheTrimPlanRefusalPrefix starts the plan step's refusal, the prefix
@@ -1241,7 +1240,7 @@ const cacheTrimFieldManager = "gt-cache-trim"
 // kubectl.kubernetes.io/last-applied-configuration annotation. Client-side
 // apply writes the whole object into that annotation, and a shard ConfigMap's
 // file list on its own exceeds the 262144-byte metadata limit, so the API
-// server refused the object and the trim could not start (gt-gg9hv.40).
+// server refused the object and the trim could not start.
 // --force-conflicts takes back a field a manager that no longer applies still
 // owns, such as the client-side manager an earlier trim applied under.
 func cacheTrimApplyArgs(namespace string) []string {
@@ -1393,7 +1392,7 @@ const (
 
 // cacheTrimJobState reads one trim Job's status as complete, failed or active.
 // A status it cannot read is an error, never active: an unreadable Job must
-// park, not be waited on as a healthy run (gt-oxws5x).
+// park, not be waited on as a healthy run.
 func (d *Daemon) cacheTrimJobState(ctx context.Context, kubeconfig, namespace, jobName string) (cacheTrimJobStateKind, error) {
 	out, stderr, err := d.cacheTrimKubectlRun(ctx, kubeconfig, nil, "get", "job", jobName, "-n", namespace, "-o", "json")
 	if err != nil {
@@ -1693,7 +1692,7 @@ type cacheTrimListingEntry struct {
 	Atime time.Time `json:"atime"`
 	Mtime time.Time `json:"mtime"`
 	// Output is the -d file an -a entry's header names, which the plan removes
-	// with it (gt-udrvfw).
+	// with it.
 	Output string `json:"output"`
 }
 
@@ -1776,7 +1775,7 @@ func (d *Daemon) cacheTrimJobStats(ctx context.Context, kubeconfig, namespace, j
 // cacheTrimParseRemoved reads the removal Job's result line -- "removed N
 // absent M kept K" -- as its counts. The last non-empty line must be exactly
 // that shape and the log must end in a newline: a cut container log has none
-// and its counts may be a prefix of the real ones (gt-go4dk3). Any other text
+// and its counts may be a prefix of the real ones. Any other text
 // is refused, quoting its first 80 characters, because a line read as zero
 // would record a run that trimmed nothing.
 func cacheTrimParseRemoved(out string) (removed, absent, kept int64, err error) {
