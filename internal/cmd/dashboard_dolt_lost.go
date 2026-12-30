@@ -16,7 +16,7 @@ import (
 
 // The Dolt panel's lost-commits section: the Dolt server's serialization
 // failures (error 1213) per ten minutes for a day, read from the host probe
-// file gt-mac-watch writes (operator request 2026-11-18, row (1), gt-5zv50m).
+// file gt-mac-watch writes.
 
 // lostHour is how many ten-minute buckets make an hour.
 const lostHour = 6

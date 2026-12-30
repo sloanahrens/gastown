@@ -13,8 +13,7 @@ import (
 	"github.com/steveyegge/gastown/internal/dashboard"
 )
 
-// The mol bond section counts the gateway's mol bond calls per ten minutes, row
-// (2) of the operator's 2026-11-18 list of what had to be dug out by hand. It
+// The mol bond section counts the gateway's mol bond calls per ten minutes. It
 // reads the gateway's call log rather than a store: the log holds every call,
 // and it is the gateway that serves it.
 
