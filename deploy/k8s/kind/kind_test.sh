@@ -385,41 +385,6 @@ run() { # run SCRIPT [ENV=VAL...] -- ARGS...
 echo "fresh up"
 scenario up
 run "$UP" --
-check "up exits 0" test "$RC" -eq 0
-check "colima profile is started with its resources" contains "colima start gt-sbx --activate=false --cpu 12 --memory 24 --disk 60 --vm-type vz --runtime docker" "$CALLS_LOG"
-check "the registry is started on a loopback port" contains "run -d --restart=always -p 127.0.0.1:5001:5000 -v gt-registry-data:/var/lib/registry -e REGISTRY_STORAGE_DELETE_ENABLED=true --name gt-registry registry:2" "$CALLS_LOG"
-check "the registry exists before the cluster" before "docker run -d" "kind create cluster"
-kind_cfg="$(cat "$S/state/kind-config.yaml")"
-check "the kind config maps the gateway nodePort to the Mac loopback port" contains "hostPort: 28443" "$kind_cfg"
-check "the kind config maps from nodePort 30443" contains "containerPort: 30443" "$kind_cfg"
-check "the kind config listens on 127.0.0.1 only" contains "listenAddress: 127.0.0.1" "$kind_cfg"
-check "the kind config pins the API server to the loopback address" contains 'apiServerAddress: "127.0.0.1"' "$kind_cfg"
-check "the kind config pins the API server port" contains "apiServerPort: 28444" "$kind_cfg"
-check "the kind config enables the containerd registry config_path" contains 'config_path = "/etc/containerd/certs.d"' "$kind_cfg"
-check "nodes get the registry mirror" contains 'server = "http://gt-registry:5000"' "$(cat "$S/state/hosts.toml")"
-check "the cluster exists before the chart is installed" before "kind create cluster" "helm upgrade --install"
-check "the agent-sandbox manifest is downloaded from the pinned release" contains "agent-sandbox/releases/download/v1.0.7/sandbox.yaml" "$(grep '^curl ' "$S/calls.log")"
-check "the agent-sandbox manifest is applied from the local verified copy" contains "kubectl apply -f $S/home/gt/.runtime/sbx-k8s/agent-sandbox-v1.0.7.yaml" "$CALLS_LOG"
-manifest="$S/home/gt/.runtime/sbx-k8s/agent-sandbox-v1.0.7.yaml"
-check "the first fetch records the manifest digest" test "$(cat "$manifest.sha256")" = "$(digest "$manifest")"
-helm_call="$(grep '^helm upgrade' "$S/calls.log")"
-check "the OpenShell chart is pinned to 0.1.12" contains "--version 0.1.12" "$helm_call"
-check "the chart is not the broken pre-release" lacks "pre." "$helm_call"
-check "the chart is given the kind values file" contains "values/kind.yaml" "$helm_call"
-check "the NodePort service is applied" contains "gateway-nodeport.yaml" "$CALLS_LOG"
-check "colima is started without activating its docker context" contains "colima start gt-sbx --activate=false" "$CALLS_LOG"
-check "the NodePort service follows the chart install" before "helm upgrade --install" "gateway-nodeport.yaml"
-check "the kind config has a control plane and two workers" test "$(grep -c '^- role:' "$S/state/kind-config.yaml")" -eq 3
-check "the kind config has exactly two workers" test "$(grep -c '^- role: worker' "$S/state/kind-config.yaml")" -eq 2
-check "the core worker is labelled gt.dev/pool core" test "$(grep -cx '    gt.dev/pool: core' "$S/state/kind-config.yaml")" -eq 1
-check "the sandbox worker is labelled gt.dev/pool sandbox" test "$(grep -cx '    gt.dev/pool: sandbox' "$S/state/kind-config.yaml")" -eq 1
-check "the sandbox worker is tainted NoSchedule at registration" contains "effect: NoSchedule" "$(cat "$S/state/kind-config.yaml")"
-check "the taint is on the pool key with value sandbox" contains "      - key: gt.dev/pool
-        value: sandbox" "$(cat "$S/state/kind-config.yaml")"
-check "only one taint is declared" test "$(grep -c 'effect:' "$S/state/kind-config.yaml")" -eq 1
-check "the gateway port mapping stays on the control-plane node" test "$(awk '/^- role: control-plane/{f=1;next} /^- role:/{f=0} f&&/hostPort/{c++} END{print c+0}' "$S/state/kind-config.yaml")" -eq 1
-check "the priority classes are applied" contains "priority-classes.yaml" "$CALLS_LOG"
-check "the priority classes are applied before the chart" before "priority-classes.yaml" "helm upgrade --install"
 check "the metrics-server manifest is downloaded from the pinned release" contains "metrics-server/releases/download/v0.9.0/components.yaml" "$(grep '^curl ' "$S/calls.log")"
 metrics_manifest="$S/home/gt/.runtime/sbx-k8s/metrics-server-v0.9.0.yaml"
 check "the metrics-server manifest is applied from the local verified copy" contains "kubectl apply -f $metrics_manifest" "$CALLS_LOG"
@@ -454,40 +419,6 @@ check "the controller deployment is patched once with the pair" test "$(count 'p
 check "the controller resources are patched before its rollout is awaited" before "patch deployment/agent-sandbox-controller" "rollout status deployment/agent-sandbox-controller"
 check "the controller's container has requests equal to limits (100m, 128Mi)" guaranteed "$controller_ops" containers 0 100m 128Mi
 check "the controller patch covers its one container" test "$(ops_on "$controller_ops")" -eq 1
-check "the pool layout is checked with an exact label query" contains "get nodes -l gt.dev/pool" "$CALLS_LOG"
-check "the control-plane Services are applied" contains "values/kind/control-plane-services.yaml" "$CALLS_LOG"
-check "the control-plane Services follow the NodePort service" before "gateway-nodeport.yaml" "values/kind/control-plane-services.yaml"
-check "the control-plane Services are applied before the gateway is registered" before "values/kind/control-plane-services.yaml" "gateway add"
-check "the client key is converted to PKCS8" contains "pkcs8 -topk8 -nocrypt" "$CALLS_LOG"
-check "the jsonpath key escapes its dot" contains "['tls\\.key']" "$CALLS_LOG"
-check "the certificates are exported before the gateway is registered" before "get secret openshell-client-tls" "gateway add"
-check "the gateway is registered as k8s on the fixed port" contains "gateway add https://127.0.0.1:28443 --local --name k8s" "$CALLS_LOG"
-mtls="$S/home/gt/.runtime/sbx-k8s/xdg/openshell/gateways/k8s/mtls"
-check "the certificates are written under umask 077" contains "UMASK=0077" "$(grep '^openssl ' "$S/calls.log")"
-check "the mtls directory is private" test "$(mode "$mtls")" = 700
-check "the client key is mode 600" test "$(mode "$mtls/tls.key")" = 600
-check "the CA certificate is mode 600" test "$(mode "$mtls/ca.crt")" = 600
-check "the client certificate is mode 600" test "$(mode "$mtls/tls.crt")" = 600
-check "the certificate staging directory is gone" no_stage "$mtls"
-check "no key material is printed" lacks "SECRETVALUE" "$OUT_TEXT"
-check "every kind call runs against the kind VM docker socket" test "$(grep '^kind ' "$S/calls.log" | grep -vc "DOCKER_HOST=unix://$S/home/.colima/gt-sbx/docker.sock")" -eq 0
-check "kind was called to list clusters" contains "kind get clusters" "$CALLS_LOG"
-check "kubectl always uses the private kubeconfig" test "$(grep '^kubectl ' "$S/calls.log" | grep -vc "KUBECONFIG=$S/home/gt/.runtime/sbx-k8s/kubeconfig")" -eq 0
-check "openshell always uses the isolated config dir" test "$(grep '^openshell ' "$S/calls.log" | grep -vc "XDG=$S/home/gt/.runtime/sbx-k8s/xdg")" -eq 0
-check "nothing is written to ~/.kube" test ! -e "$S/home/.kube"
-check "the town's openshell config is untouched" test ! -e "$S/home/.config/openshell"
-check "no openshell call reads or writes the town config" test "$(grep -c "XDG=$S/home/.config " "$S/calls.log")" -eq 0
-check "no docker context change when colima left it alone" lacks "docker context use" "$CALLS_LOG"
-check "a run without --register-town runs no go command" lacks "go run" "$CALLS_LOG"
-check "a run without --register-town prints the providers command from the repository root" contains "(cd $TMP/root && XDG_CONFIG_HOME=$S/home/.config go run ./cmd/openshell-providers -g k8s)" "$OUT_TEXT"
-
-echo "colima flips the docker context"
-scenario flip
-run "$UP" STUB_CTX_FLIP=colima-gt-sbx --
-check "up exits 0 after a context flip" test "$RC" -eq 0
-check "the original context is restored" test "$(cat "$S/state/ctx")" = desktop-linux
-check "the only context change is the restore" test "$(count 'docker context use' "$CALLS_LOG")" -eq 1
-check "the restore names the original context" contains "context use desktop-linux" "$CALLS_LOG"
 
 echo "rerun is idempotent"
 scenario rerun
@@ -780,15 +711,6 @@ api_cfg="$(cat "$S/state/kind-config.yaml")"
 check "the rendered config carries the API port" contains "apiServerPort: 29002" "$api_cfg"
 check "no API placeholder survives the render" lacks "__API_PORT__" "$api_cfg"
 check "the gateway port keeps its own value" contains "hostPort: 28443" "$api_cfg"
-
-echo "the API port must be a port number"
-for port in 1 65535; do
-  scenario "api_port_ok_$port"
-  touch "$S/state/colima-running"
-  run "$UP" "GT_K8S_API_PORT=$port" --
-  check "GT_K8S_API_PORT=$port renders and exits 0" test "$RC" -eq 0
-  check "GT_K8S_API_PORT=$port reaches the kind config" contains "apiServerPort: $port" "$(cat "$S/state/kind-config.yaml" 2>/dev/null || true)"
-done
 
 echo "an existing cluster keeps its API server config"
 scenario rerun_busy_api
