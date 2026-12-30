@@ -318,11 +318,11 @@ func TestDoltPageSaysWhenTheReadFailed(t *testing.T) {
 	}
 }
 
-// The Dolt panel sits in the right column directly after the JEV panel, folds
+// The Dolt panel sits in the right column directly after om review, folds
 // until the operator opens it, and is drawn on every render from the state's
 // dolt key with its read's own status in the draw's read list, so a read that
 // fails while its panel holds still redraws the pane.
-func TestDoltPanelSitsAfterJevAndIsDrawnOnEveryPush(t *testing.T) {
+func TestDoltPanelSitsAfterOMReviewAndIsDrawnOnEveryPush(t *testing.T) {
 	t.Parallel()
 
 	const tag = `<section id="doltsec" data-fold="dolt" data-default-collapsed hidden><h2>Dolt · <span class="r" id="doltnote"></span></h2><div class="body" id="dolt"></div></section>`
@@ -331,9 +331,9 @@ func TestDoltPanelSitsAfterJevAndIsDrawnOnEveryPush(t *testing.T) {
 	if at < 0 {
 		t.Fatalf("index.html has no Dolt panel under the markup %q, so the pane that folds and hides is not the page's", tag)
 	}
-	jev := strings.Index(page, `id="jevsec"`)
-	if jev < 0 || jev > at {
-		t.Error("the Dolt panel is not after the JEV panel")
+	om := strings.Index(page, `data-fold="om"`)
+	if om < 0 || om > at {
+		t.Error("the Dolt panel is not after om review")
 	}
 	cols := strings.Split(page, `<div class="col">`)
 	if len(cols) != 3 || !strings.Contains(cols[2], `id="doltsec"`) {

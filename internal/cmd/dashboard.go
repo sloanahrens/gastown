@@ -28,14 +28,11 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/cloudledger"
 	"github.com/steveyegge/gastown/internal/config"
-	"github.com/steveyegge/gastown/internal/daemon"
 	"github.com/steveyegge/gastown/internal/dashboard"
 	"github.com/steveyegge/gastown/internal/deepseekspend"
 	"github.com/steveyegge/gastown/internal/doltserver"
 	"github.com/steveyegge/gastown/internal/events"
 	"github.com/steveyegge/gastown/internal/forgejo"
-	"github.com/steveyegge/gastown/internal/jev/health"
-	"github.com/steveyegge/gastown/internal/jev/scorecard"
 	"github.com/steveyegge/gastown/internal/jev/scrub"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/polecat"
@@ -113,20 +110,6 @@ rows: the calls and dollars over the command's --hours window, and the caller
 that cost the most. A command that fails or prints anything else shows the row
 as unavailable and leaves the other rows alone; an empty value leaves the row
 out.
-
-The JEV panel reads the scorecard cache that
-gt jev scorecard --refresh writes (<town>/.runtime/jev/scorecard.json) every
-minute while a page is open and starts no process for it. It draws one line per
-battery: its items logged, how many of them are labeled, how many the report
-skipped as unanswered, and each question's verdict (earning, not-yet or
-no-signal), such as finding 212/140 fix_worthy:earning any_duplicate:not-yet,
-and how long ago that battery's score was computed. A battery with no log in
-the window shows -. A battery whose refresh failed draws the
-last good block the cache kept and says so; one with no block to keep shows
-unavailable and the title names it. A missing cache reads "no scorecard yet: run
-gt jev scorecard --refresh". A cache that cannot be read shows the scorecard
-unavailable and keeps the last good panel. The Cost panel's spend row is left
-alone.
 
 --claude-plan-usd prices the Claude row of the providers table: the weekly and
 five-hour limits, read every minute from the town's claude_plan cost samples
@@ -611,8 +594,6 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 		JevSpend:       dashboardJevSpend(jevSpendArgv),
 		Jobs:           dashboardJobs(jobsArgv(), execSpend),
 		JobsEvery:      jobsEvery,
-		JevScorecard:   dashboardJevScorecard(townRoot),
-		JevCap:         dashboardJevCap(townRoot),
 		OM:             func() *dashboard.OM { return om.read(time.Now()) },
 		TierSweep:      func() *dashboard.TierSweep { return tierSweeps.read(time.Now()) },
 		Update:         func() *dashboard.UpdateStatus { return updateStatus.read(time.Now()) },
@@ -1305,116 +1286,6 @@ func dashboardJobs(argv []string, run func(context.Context, []string) ([]byte, e
 			return nil
 		}
 		return j
-	}
-}
-
-// dashboardJevScorecard reads the cached scorecard that gt jev scorecard
-// --refresh writes. The dashboard starts no process for it: the cache is the
-// one source, so opening the page costs a file read rather than a score of
-// every battery.
-func dashboardJevScorecard(townRoot string) func() *dashboard.JevScorecard {
-	return dashboardJevScorecardWith(townRoot, scorecard.Cache{})
-}
-
-// dashboardJevScorecardWith is dashboardJevScorecard over cache, so a test
-// stands in for a file it cannot read. A cache that does not exist yet is a
-// value with NoScorecard set, which the page answers with how to make one; any
-// other read error is nil, which the hub shows as the scorecard unavailable
-// and keeps the last good panel over.
-func dashboardJevScorecardWith(townRoot string, cache scorecard.Cache) func() *dashboard.JevScorecard {
-	return func() *dashboard.JevScorecard {
-		doc, err := cache.Read(scorecard.CachePath(townRoot))
-		if err != nil {
-			if errors.Is(err, scorecard.ErrNoScorecard) {
-				disabled, unreadable := jevDisabledBatteries(townRoot)
-				return &dashboard.JevScorecard{NoScorecard: true, Disabled: disabled, ConfigUnreadable: unreadable}
-			}
-			return nil
-		}
-		disabled, unreadable := jevDisabledBatteries(townRoot)
-		scored := doc.ScoredAt
-		sc := &dashboard.JevScorecard{
-			Batteries:        make([]dashboard.JevBattery, 0, len(doc.Batteries)),
-			Window:           doc.Since,
-			ScoredAt:         &scored,
-			Disabled:         disabled,
-			ConfigUnreadable: unreadable,
-		}
-		for _, block := range doc.Batteries {
-			sc.Batteries = append(sc.Batteries, jevBatteryFromCache(block))
-		}
-		sc.Tally()
-		return sc
-	}
-}
-
-// jevDisabledBatteries names the Jev batteries the town has turned off under
-// patrols, in health.Batteries order. It reads the patrol config the way gt jev
-// health does: a battery is off when its patrols key is not enabled, and a town
-// with no patrol config has every battery off. A config that cannot be read
-// reports unreadable with no names, since an empty list would read as every
-// battery on.
-func jevDisabledBatteries(townRoot string) (disabled []string, unreadable bool) {
-	cfg, err := daemon.ReadPatrolConfig(townRoot)
-	if err != nil {
-		return nil, true
-	}
-	for _, b := range health.Batteries {
-		if !daemon.IsPatrolEnabled(cfg, b.ConfigKey) {
-			disabled = append(disabled, b.Name)
-		}
-	}
-	return disabled, false
-}
-
-// jevBatteryFromCache folds one cache block into the panel's line. A block a
-// failed refresh kept carries its report and the time it was scored; one with
-// no report is a placeholder that has only its name and failure.
-func jevBatteryFromCache(block scorecard.BatteryBlock) dashboard.JevBattery {
-	b := dashboard.JevBattery{Name: block.Name, Failed: block.Failed, Kept: block.Kept}
-	if block.Report == nil {
-		return b
-	}
-	scored := block.ScoredAt
-	b.ScoredAt = &scored
-	b.Items = block.Report.Items
-	b.Labeled = block.Report.Labeled
-	b.Unanswered = block.Report.LinesSkipped
-	for _, q := range block.Report.Questions {
-		b.Questions = append(b.Questions, dashboard.JevQuestion{
-			ID: q.ID, Verdict: q.Verdict, Kind: q.Kind, Labeled: q.Labeled,
-			Positives: q.Positives, Negatives: q.Negatives,
-			BaseRate: q.BaseRate, Precision: q.Precision, PrecisionAtBest: q.PrecisionAtBest,
-		})
-	}
-	return b
-}
-
-// defaultMaxUSDPerDay is the daily cap when the patrol config names none. The
-// cap is town-wide: it counts every Jev caller in the usage ledger, not one job
-// alone.
-const defaultMaxUSDPerDay = 1.0
-
-// dashboardJevCap reads the town's daily Jev cap from the daemon's patrol
-// config: max_usd_per_day in the jev_progress block, the town-wide cap the
-// town's one Jev patrol enforces. A block that names no cap takes the default,
-// whether or not the patrol is enabled. A town with no patrol config or no
-// progress block has no configured cap and reads nil with no error. A config
-// that cannot be read is an error, so the summary says the cap is unknown.
-func dashboardJevCap(townRoot string) func() (*float64, error) {
-	return func() (*float64, error) {
-		cfg, err := daemon.ReadPatrolConfig(townRoot)
-		if err != nil {
-			return nil, fmt.Errorf("reading the Jev cap from the patrol config: %w", err)
-		}
-		if cfg == nil || cfg.Patrols == nil || cfg.Patrols.JevProgress == nil {
-			return nil, nil
-		}
-		capUSD := cfg.Patrols.JevProgress.MaxUSDPerDay
-		if capUSD == 0 {
-			capUSD = defaultMaxUSDPerDay
-		}
-		return &capUSD, nil
 	}
 }
 

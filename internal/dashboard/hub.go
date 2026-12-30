@@ -47,8 +47,7 @@ type Hub struct {
 	subs     map[*Sub]struct{}
 	gating   map[string]bool // beads the landing worker is gating right now
 	polecats []Polecat
-	seatsAt  time.Time            // when the last seat read ended, successful or failed
-	jevGood  map[string]time.Time // battery -> when its line last read good
+	seatsAt  time.Time // when the last seat read ended, successful or failed
 
 	// seatsGaveUp is when a /api/state wait for a seat read ran out its bound with
 	// no seat read ending in it, so a request within SummaryEvery does not wait again.
@@ -147,7 +146,6 @@ func NewHub(cfg Config) *Hub {
 		state:    State{SpendReason: cfg.SpendReason},
 		subs:     map[*Sub]struct{}{},
 		gating:   map[string]bool{},
-		jevGood:  map[string]time.Time{},
 		listSent: map[string][]byte{},
 		wake:     make(chan struct{}),
 		pollGate: make(chan struct{}, maxParallelPolls),
@@ -219,9 +217,6 @@ func (h *Hub) Run(ctx context.Context) {
 	}
 	if h.cfg.JevSpend != nil {
 		start(h.cfg.JevSpendEvery, h.pollJevSpend)
-	}
-	if h.cfg.JevScorecard != nil {
-		start(h.cfg.JevScorecardEvery, h.pollJevScorecard)
 	}
 	if h.cfg.Jobs != nil {
 		start(h.cfg.JobsEvery, h.pollJobs)
@@ -1650,107 +1645,17 @@ func (h *Hub) pollBirds() {
 // other's value or status.
 func (h *Hub) pollJevSpend() {
 	j := h.cfg.JevSpend()
-	capUSD, capErr := h.readJevCap()
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if j == nil {
 		h.readFailedLocked(SourceJevSpend, h.cfg.JevSpendEvery)
-		h.refreshJevSummaryLocked(capUSD, capErr)
 		h.publishLocked()
 		return
 	}
 	h.state.JevSpend = j
 	h.costRows = nil
 	h.readOKLocked(SourceJevSpend, h.cfg.JevSpendEvery)
-	h.refreshJevSummaryLocked(capUSD, capErr)
 	h.publishLocked()
-}
-
-// readJevCap reads the configured daily Jev cap through the config reader. It
-// returns no cap and no error when none is wired. It is read outside h.mu,
-// since it reads a file.
-func (h *Hub) readJevCap() (*float64, error) {
-	if h.cfg.JevCap == nil {
-		return nil, nil
-	}
-	return h.cfg.JevCap()
-}
-
-// refreshJevSummaryLocked rebuilds the JEV summary from the last good
-// scorecard and spend row, against capUSD. A cap read that failed is marked
-// on the summary, so the page says the cap is unknown rather than unset. The
-// caller holds h.mu.
-func (h *Hub) refreshJevSummaryLocked(capUSD *float64, capErr error) {
-	s := BuildJevSummary(h.state.JevScorecard, h.state.JevSpend, capUSD)
-	if s != nil && capErr != nil {
-		s.Spend.CapUnreadable = true
-	}
-	h.state.JevSummary = s
-}
-
-// pollJevScorecard publishes the cached scorecard read. A read that failed
-// whole keeps the last good panel. The cache itself keeps a battery's last
-// good block when a refresh failed, so those blocks arrive already marked
-// Kept; a battery left with no line at all is filled from the previous panel.
-// It fails apart from the spend row: neither touches the other's value or
-// status.
-func (h *Hub) pollJevScorecard() {
-	sc := h.cfg.JevScorecard()
-	capUSD, capErr := h.readJevCap()
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if sc == nil {
-		h.readFailedLocked(SourceJevScorecard, h.cfg.JevScorecardEvery)
-		h.refreshJevSummaryLocked(capUSD, capErr)
-		h.publishLocked()
-		return
-	}
-	keepLastGoodJevBatteries(h.state.JevScorecard, sc, h.jevGood, h.cfg.Now())
-	h.state.JevScorecard = sc
-	h.readOKLocked(SourceJevScorecard, h.cfg.JevScorecardEvery)
-	h.refreshJevSummaryLocked(capUSD, capErr)
-	h.publishLocked()
-}
-
-// jevKeptMaxAge is how old a battery line the hub falls back to may be,
-// counted from the last good read of its battery, before the page drops it to
-// the name alone. The poll is a file read every minute, so an hour is sixty
-// polls; a verdict nobody has re-read that long is no longer current.
-const jevKeptMaxAge = time.Hour
-
-// keepLastGoodJevBatteries puts prev's line back for every battery the new
-// read left with no line (a failed block the cache could not keep), so one
-// failed refresh does not blank a line the panel already had, unless that line
-// is older than jevKeptMaxAge at now. A block the cache kept already carries
-// its own last good line and is left as the reader drew it; its scored_at
-// states the age. A battery prev never read stays a placeholder. goodAt
-// records each battery's last good read and is updated from sc. sc is
-// retallied.
-func keepLastGoodJevBatteries(prev, sc *JevScorecard, goodAt map[string]time.Time, now time.Time) {
-	last := map[string]JevBattery{}
-	if prev != nil {
-		for _, b := range prev.Batteries {
-			if !b.Failed || b.Kept {
-				last[b.Name] = b
-			}
-		}
-	}
-	for i, b := range sc.Batteries {
-		if !b.Failed {
-			goodAt[b.Name] = now
-			continue
-		}
-		if b.Kept {
-			continue
-		}
-		old, ok := last[b.Name]
-		if !ok || now.Sub(goodAt[b.Name]) > jevKeptMaxAge {
-			continue
-		}
-		old.Failed, old.Kept = true, true
-		sc.Batteries[i] = old
-	}
-	sc.Tally()
 }
 
 // pollSummary keeps the last good seats and ready-to-land readings across a
