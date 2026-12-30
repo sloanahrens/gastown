@@ -752,7 +752,12 @@ func (d *Daemon) exportDatabaseToJsonlFor(db, gitRepo, dataDir string, scrub boo
 		total += tn
 	}
 	if len(tableFailures) > 0 {
-		return 0, supplementalExportError(tableFailures)
+		suppErr := supplementalExportError(tableFailures)
+		var partial eventsExportPartialError
+		if errors.Is(suppErr, errEventsExportPartial) && errors.As(suppErr, &partial) && partial.PriorRows > 0 {
+			return total + partial.PriorRows, suppErr
+		}
+		return 0, suppErr
 	}
 
 	d.logger.Printf("jsonl_git_backup: %s: exported %d records across %d tables", db, total, 1+len(supplementalTables))
