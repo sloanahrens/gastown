@@ -395,6 +395,12 @@ func (d *Daemon) syncJsonlGitBackup() {
 				if errors.As(err, &started) && d.clk().Now().Sub(started.FullStartedAt) >= eventsFullExportEvery {
 					failed = append(failed, db)
 					failures = append(failures, fmt.Sprintf("%s: the full events export has been in progress since %s: %v", db, started.FullStartedAt.UTC().Format(time.RFC3339), err))
+				} else if n > 0 {
+					// The other tables exported and their rows were measured, so
+					// count them and scan them like any export: the database's
+					// events pass is still in progress.
+					counts[db] = n
+					exportedDBs = append(exportedDBs, db)
 				}
 				continue
 			}
@@ -478,10 +484,10 @@ func (d *Daemon) syncJsonlGitBackup() {
 	}
 
 	// Post-scrub verification: re-scan output for any remaining pollution.
-	// Only the databases that exported this cycle are checked, since they are
-	// the ones whose files the commit below carries: a failed database keeps the
-	// copy already in the repo, which the commit phase unstages, and the export
-	// alert already names it (gt-fhcwe).
+	// Only the databases whose files the commit below carries are checked: the
+	// ones that exported and counted partial databases, whose other tables are
+	// committed. A failed database keeps the copy already in the repo, which the
+	// commit phase unstages, and the export alert already names it (gt-fhcwe).
 	remaining, err := d.verifyNoPollution(gitRepo, exportedDBs)
 	if err != nil {
 		// An export this check could not read is an export nothing looked at.
