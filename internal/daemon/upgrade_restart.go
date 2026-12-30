@@ -21,10 +21,10 @@ var ErrRestartForUpgrade = errors.New("daemon: restart for upgrade")
 const upgradeStuckAfter = 30 * time.Minute
 
 // postLandRestartCap is how long a pending upgrade restart waits for an
-// in-flight post-landing run (gt-gb4ij). Past the cap the daemon restarts
+// in-flight post-landing run. Past the cap the daemon restarts
 // anyway, and the landing worker's first pass after the start runs the
 // untested tip again (Worker.watchTarget), so a cut run costs only time.
-// Short on purpose (gt-8p8h7): the drain starts no landing pass while it waits,
+// Short on purpose: the drain starts no landing pass while it waits,
 // and every landing's install requests a restart, so a 20m cap left the
 // queue idle ~8 min after landings for a shell-test run worth less than
 // the landings it held up. The cap is not in
@@ -33,7 +33,7 @@ const upgradeStuckAfter = 30 * time.Minute
 const postLandRestartCap = 2 * time.Minute
 
 // tierSweepRestartCap is how long a pending upgrade restart waits for an
-// in-flight tier sweep cycle (gt-ccyw0). Restarting during one kills it and
+// in-flight tier sweep cycle. Restarting during one kills it and
 // loses its verdict, so the new daemon runs the cycle again: on 2026-10-04 an
 // install cut an even-hour integration cycle 5.5 minutes in, and the restart
 // cost ~9 minutes of rerun. The sweep's own budget is tierSweepRunBudget (2h),
@@ -44,7 +44,7 @@ const postLandRestartCap = 2 * time.Minute
 //
 // The clock is tierSweepRestartWait's, not the marker's alone: a sweep that
 // starts while the restart has already waited — one the stale bound let through
-// (gt-zvqn8) — would otherwise be cut on the heartbeat after it started.
+// — would otherwise be cut on the heartbeat after it started.
 const tierSweepRestartCap = 15 * time.Minute
 
 // tierSweepRestartWait is how long the running sweep cycle has been given: the
@@ -64,7 +64,7 @@ func (d *Daemon) tierSweepRestartWait(now time.Time, waited time.Duration) time.
 // housekeepingRestartCap is how long a pending upgrade restart waits for the
 // daemon's own housekeeping — a script plugin run, a dog cycle, the
 // spec-dispatch tick, the patrol scan — before it restarts
-// anyway (gt-rtbbr). Each of those reruns from the new daemon: a plugin run
+// anyway. Each of those reruns from the new daemon: a plugin run
 // records nothing until it finishes, so an interrupted one is not due-gated and
 // starts again on the next heartbeat; a dog cycle's due-ness is the persisted
 // last-run time; the ticks and scans run again on their own tickers. Like the
@@ -85,11 +85,11 @@ const housekeepingRestartCap = 2 * time.Minute
 const tierSweepHoldLabel = "the tier sweep that is running"
 
 // maintenanceGCHoldLabel is what the wait line calls a maintenance gc cycle in
-// flight (gt-oucgn).
+// flight.
 const maintenanceGCHoldLabel = "the maintenance gc cycle"
 
 // specDispatchHoldLabel is what the wait line calls a spec dispatch tick in
-// flight (gt-cbaoy).
+// flight.
 const specDispatchHoldLabel = "a spec dispatch tick"
 
 // restartPendingMarker is daemon/restart-pending.json, written by the installer
@@ -178,8 +178,7 @@ func readRestartMarker(townRoot string) (*restartPendingMarker, error) {
 }
 
 // parseRestartMarker parses marker JSON. A marker with no commit names no
-// install, so it is an error rather than an empty marker: nothing may act on it
-// (gt-oyrav).
+// install, so it is an error rather than an empty marker: nothing may act on it.
 func parseRestartMarker(data []byte) (*restartPendingMarker, error) {
 	var m restartPendingMarker
 	if err := json.Unmarshal(data, &m); err != nil {
@@ -212,8 +211,7 @@ func stampRestartAttempt(townRoot, own string) error {
 // under the install lock, which this writer does not take), and the daemon
 // decides to restart in it. Renaming the older marker over a newer one would
 // put the wrong commit back - a commit the daemon may already cover, so the
-// newer install's request would be cleared and never restarted into
-// (gt-oyrav).
+// newer install's request would be cleared and never restarted into.
 func stampRestartAttemptWith(beforeRename func(), townRoot, own string) error {
 	path := restartMarkerPath(townRoot)
 	data, err := os.ReadFile(path)
@@ -475,8 +473,7 @@ func (d *Daemon) checkUpgradeRestart(now time.Time) bool {
 	hold := d.upgradeHold(now, work)
 	if d.upgradeDrainDeferred(hold) {
 		// A tier sweep or dispatch tick that began before the marker is the
-		// hold: landing passes keep starting until it closes or hits its bound
-		// (gt-du6xl, gt-u1fzb).
+		// hold: landing passes keep starting until it closes or hits its bound.
 		d.deferUpgradeDrain(now, hold.name)
 		d.noteStuckWait(now, m, own)
 		return false
@@ -486,7 +483,7 @@ func (d *Daemon) checkUpgradeRestart(now time.Time) bool {
 	if !d.upgradeRestartDrains() {
 		// The sling wait is frozen here, where the drain turns on: no sling
 		// starts after this, so the set only shrinks and its youngest member
-		// gets the bound it had when the drain began (gt-nosod).
+		// gets the bound it had when the drain began.
 		d.upgradeSlingSince, _ = d.specSlings.newest()
 		d.upgradeSlingFrozen = true
 	}
@@ -494,12 +491,12 @@ func (d *Daemon) checkUpgradeRestart(now time.Time) bool {
 	// The drain is on from here, and that is what parks the ticker: the tick
 	// wait belonged to the deferred wait above, so it ends with it. It is
 	// cleared after the drain is set, so no ticker pass sees a restart that
-	// parks nothing (gt-u1fzb).
+	// parks nothing.
 	d.endDispatchTickWait()
 
 	if hold != nil {
 		// One line per heartbeat naming the hold: a heartbeat that finds the
-		// daemon not idle is never silent again (gt-rtbbr).
+		// daemon not idle is never silent again.
 		d.logUpgradeWait(hold.name, now)
 		d.noteStuckWait(now, m, own)
 		return false
@@ -508,8 +505,7 @@ func (d *Daemon) checkUpgradeRestart(now time.Time) bool {
 	// The decision is taken here; the commit is exitForUpgradeIfRequested.
 	// Stamping attempted_from before the commit would make a commit that
 	// re-reads a landing pass and defers look like a restart that had no
-	// effect, which is the one state restartHadNoEffect never retries
-	// (gt-3cbee).
+	// effect, which is the one state restartHadNoEffect never retries.
 	d.upgradeRestartRequested.Store(true)
 	return true
 }
@@ -517,8 +513,8 @@ func (d *Daemon) checkUpgradeRestart(now time.Time) bool {
 // upgradeHold reports the work that still holds a pending restart at now, or
 // nil when the restart may go. A hard hold — a landing pass, a scheduled
 // slings cycle, the install lock — is never
-// bounded and never masked by soft work that happens to be in flight with it
-// (gt-rtbbr). Work a restart can simply redo is bounded by its cap and dropped
+// bounded and never masked by soft work that happens to be in flight with it.
+// Work a restart can simply redo is bounded by its cap and dropped
 // here; the lines naming what it cuts are written only on the heartbeat that
 // actually restarts, so none of them claims a restart that then keeps waiting.
 // The caps are read off upgradeWaitSince, the marker's own wait clock, so a
@@ -531,7 +527,7 @@ func (d *Daemon) checkUpgradeRestart(now time.Time) bool {
 // A maintenance gc cycle holds a restart like hard work, but bounded by the
 // gc's own clock rather than the marker's (maintenanceGCRestartCap): its
 // context comes from the daemon's, so a restart inside the cycle aborts the
-// call, and a stuck gc must not hold an install forever (gt-oucgn).
+// call, and a stuck gc must not hold an install forever.
 func (d *Daemon) upgradeHold(now time.Time, work *daemonWork) *daemonWork {
 	waited := now.Sub(d.upgradeWaitSince)
 
@@ -548,7 +544,7 @@ func (d *Daemon) upgradeHold(now time.Time, work *daemonWork) *daemonWork {
 
 	// A gc cycle is in flight and the daemon does not cut its call
 	// (maintenance_gc_guard.go), so the restart waits for the cycle to close —
-	// up to the gc call's own bound, past which the call is stuck (gt-oucgn).
+	// up to the gc call's own bound, past which the call is stuck.
 	// The wait is read off the call's own clock, not the marker's or the
 	// cycle's, so a gc that starts late in a wait, or after a long backup,
 	// still gets its full bound.
@@ -564,7 +560,7 @@ func (d *Daemon) upgradeHold(now time.Time, work *daemonWork) *daemonWork {
 	// A spec dispatch tick holds the restart up to its own bound, not the
 	// housekeeping cap: the tick is cut at that bound whatever the restart
 	// does, and a restart that cuts it mid-sling leaves the seat hooked with no
-	// session (gt-cbaoy).
+	// session.
 	spec := d.specDispatchRunning.Load()
 	specWaited := d.specDispatchRestartWait(now, waited)
 	var specBound time.Duration
@@ -576,13 +572,13 @@ func (d *Daemon) upgradeHold(now time.Time, work *daemonWork) *daemonWork {
 	// the same way, each up to the sling's own bound. The wait runs from the
 	// youngest start the drain froze, not the oldest's: from the oldest's it
 	// ended when that sling was cut while a younger one still had most of its
-	// own left (gt-nosod). It does not run from a sling that started after the
-	// drain, which would let new slings extend it for ever (gt-5h70s).
+	// own left. It does not run from a sling that started after the
+	// drain, which would let new slings extend it for ever.
 	slingSince, slinging := d.specSlings.newest()
 	if d.upgradeSlingFrozen {
 		// The drain froze the slings in flight: those hold the restart from their
 		// youngest start, and a sling that started after the drain holds nothing,
-		// so new slings cannot extend the wait (gt-nosod). A drain that froze none
+		// so new slings cannot extend the wait. A drain that froze none
 		// holds on none.
 		slingSince = d.upgradeSlingSince
 		slinging = slinging && !d.upgradeSlingSince.IsZero()
@@ -606,7 +602,7 @@ func (d *Daemon) upgradeHold(now time.Time, work *daemonWork) *daemonWork {
 
 	// Nothing holds the restart: it goes on this heartbeat. Say what, if
 	// anything, it is cutting or letting go — only now, when the restart is
-	// real (gt-rtbbr).
+	// real.
 	if gcRunning {
 		d.logger.Printf("upgrade-restart: the maintenance gc call has run for %s, past its %s bound; restarting anyway and the shutdown cancels it",
 			gcWaited.Round(time.Second), maintenanceGCRestartCap)
@@ -648,7 +644,7 @@ func (d *Daemon) specDispatchRestartWait(now time.Time, waited time.Duration) ti
 
 // specDispatchRunBound is the bound the running tick was triggered under, so
 // the restart's wait and the tick's own cut agree even when the config changed
-// or stopped reading mid-tick (gt-cbaoy). A tick that recorded no bound (a test
+// or stopped reading mid-tick. A tick that recorded no bound (a test
 // that sets the flag and start directly) reads the config's, as before.
 func (d *Daemon) specDispatchRunBound() time.Duration {
 	if run := d.specDispatchTick.Load(); run != nil && run.bound > 0 {
@@ -673,14 +669,13 @@ func (d *Daemon) noteStuckWait(now time.Time, m *restartPendingMarker, own strin
 // drain: hold is the running tier sweep or the spec dispatch tick in flight, and
 // it began before the marker. One that began after the marker keeps the drain,
 // as it always has. The restart waits on either hold for its own bound either
-// way: tierSweepRestartCap for a sweep, the tick's run bound for a tick
-// (gt-du6xl, gt-cbaoy).
+// way: tierSweepRestartCap for a sweep, the tick's run bound for a tick.
 //
 // Soft daemon work in flight does not keep the drain on: upgradeHold names the
 // sweep and the tick ahead of it, and a plugin run, a scan or a paid pass has no
-// landing pass to protect (gt-9vjw8). A dispatch tick has none either: it is
+// landing pass to protect. A dispatch tick has none either: it is
 // soft work whose slings run on after it, so the drain would hold landings for
-// the tick's whole bound to protect nothing (gt-u1fzb). Hard work still keeps
+// the tick's whole bound to protect nothing. Hard work still keeps
 // the drain, and upgradeHold returns any hard hold before the sweep and the
 // tick, so a hold that names one is already the hard-free case.
 func (d *Daemon) upgradeDrainDeferred(hold *daemonWork) bool {
@@ -705,16 +700,16 @@ func (d *Daemon) upgradeDrainDeferred(hold *daemonWork) bool {
 // deferUpgradeDrain is the wait for the hold upgradeHold named ahead of any soft
 // work in flight, whose label and bound it takes. Landing workers are not
 // drained, so passes keep starting while the hold runs. The wait line still
-// names the hold on every heartbeat, and the deferral is logged once per hold
-// (gt-du6xl, gt-u1fzb). A drain that was already on — a landing pass or other
+// names the hold on every heartbeat, and the deferral is logged once per hold.
+// A drain that was already on — a landing pass or other
 // hold had it going — ends here, and its end line says for how long it held
-// landings (gt-9vjw8).
+// landings.
 func (d *Daemon) deferUpgradeDrain(now time.Time, name string) {
 	// The ticker is parked by the restart's landing hold while the drain is on,
 	// and this call is what clears it. While the hold is the tick in flight, the
 	// tick wait is set before the clear, so no ticker pass sees a restart that
 	// is waiting park nothing: a tick started in the gap would outlast the wait
-	// and be cut by the restart, leaving a sling half done (gt-cbaoy, gt-u1fzb).
+	// and be cut by the restart, leaving a sling half done.
 	d.upgradeTickWaiting.Store(name == specDispatchHoldLabel)
 	d.resumeDispatchAfterDrain()
 	d.reportDrainHeld(now)
@@ -728,7 +723,7 @@ func (d *Daemon) deferUpgradeDrain(now time.Time, name string) {
 
 // upgradeHoldBound is how long the restart gives a hold with its own bound. The
 // wait and the deferral line read it the same way, so the line names the bound
-// the restart enforces (gt-u1fzb).
+// the restart enforces.
 func (d *Daemon) upgradeHoldBound(name string) time.Duration {
 	if name == specDispatchHoldLabel {
 		return d.specDispatchRunBound()
@@ -738,11 +733,11 @@ func (d *Daemon) upgradeHoldBound(name string) time.Duration {
 
 // endUpgradeDrain lets the landing workers start passes again: no restart is
 // pending (marker gone, covered, or already tried without effect). A drain that
-// was on ends here and reports how long it held landings (gt-9vjw8).
+// was on ends here and reports how long it held landings.
 func (d *Daemon) endUpgradeDrain(now time.Time) {
 	d.resumeDispatchAfterDrain()
 	// A wait on the dispatch tick in flight ends with the drain: a tick the
-	// restart no longer waits on does not keep the ticker parked (gt-u1fzb).
+	// restart no longer waits on does not keep the ticker parked.
 	d.endDispatchTickWait()
 	d.reportDrainHeld(now)
 	d.upgradeWaitLogged = ""
@@ -751,7 +746,7 @@ func (d *Daemon) endUpgradeDrain(now time.Time) {
 
 // resumeDispatchAfterDrain lets spec slings start again: no restart is pending,
 // and the sling wait is unfrozen so the next drain measures its own youngest
-// start (gt-nosod). It leaves the tick wait alone: deferUpgradeDrain sets it
+// start. It leaves the tick wait alone: deferUpgradeDrain sets it
 // before this call while the restart still waits on a tick, and the paths that
 // end the wait clear it with endDispatchTickWait.
 func (d *Daemon) resumeDispatchAfterDrain() {
@@ -763,7 +758,7 @@ func (d *Daemon) resumeDispatchAfterDrain() {
 // endDispatchTickWait clears the notice that the restart waits on the spec
 // dispatch tick in flight. Every path that ends that wait clears it — the drain
 // taking over, and the wait ending with the marker — so the ticker is never left
-// parked by a wait nobody is in (gt-u1fzb). Clearing it never unparks a drain:
+// parked by a wait nobody is in. Clearing it never unparks a drain:
 // the drain's own flag is what parks the ticker there.
 func (d *Daemon) endDispatchTickWait() {
 	d.upgradeTickWaiting.Store(false)
@@ -771,8 +766,8 @@ func (d *Daemon) endDispatchTickWait() {
 
 // reportDrainHeld writes the one line a drain leaves behind when it ends: how
 // long it held landings and the last hold its wait lines named, so an operator
-// reading the log alone can tell what the delay cost and what it waited for
-// (gt-9vjw8). No drain, no line; the bookkeeping is cleared either way. The
+// reading the log alone can tell what the delay cost and what it waited for.
+// No drain, no line; the bookkeeping is cleared either way. The
 // hold is upgradeDrainWait rather than upgradeWaitLogged, which upgradeHold
 // clears on the heartbeat that goes ahead with the restart.
 func (d *Daemon) reportDrainHeld(now time.Time) {
@@ -787,7 +782,7 @@ func (d *Daemon) reportDrainHeld(now time.Time) {
 
 // logUpgradeWait says what a pending restart is waiting on: the drain starting
 // once per marker, then one line per heartbeat naming the hold, so a wait an
-// operator is staring at always has a reason in the log (gt-rtbbr). name is
+// operator is staring at always has a reason in the log. name is
 // never empty: every caller has a hold.
 func (d *Daemon) logUpgradeWait(name string, now time.Time) {
 	if !d.upgradeDrainLogged {
@@ -801,18 +796,18 @@ func (d *Daemon) logUpgradeWait(name string, now time.Time) {
 }
 
 // A tier sweep cycle that started before the marker runs in this process;
-// restarting kills it and its verdict is never recorded (gt-ccyw0). upgradeHold
+// restarting kills it and its verdict is never recorded. upgradeHold
 // holds for it while it runs, up to tierSweepRestartCap. New cycles do not
 // start in between unless the last sweep is already past the stale bound
 // (tierSweepDeferForRestart, gt-zvqn8), which is the one case where the
 // restart waits on a sweep that began after the marker did. While a sweep that
 // began before the marker is what the restart waits on, upgradeDrainDeferred
-// keeps the landing drain off (gt-du6xl, gt-9vjw8).
+// keeps the landing drain off.
 //
 // A spec dispatch tick that started before the marker is the same case: its
 // slings run on after it and it protects no landing pass, so the drain waits
-// with it and upgradeTickWaiting keeps a new tick from starting behind it
-// (gt-u1fzb). A tick that began after the marker holds the drain on, as a late
+// with it and upgradeTickWaiting keeps a new tick from starting behind it.
+// A tick that began after the marker holds the drain on, as a late
 // sweep does.
 
 // landingPassBead is the bead of a landing pass in flight (the first rig by
@@ -851,7 +846,7 @@ func (d *Daemon) exitForUpgradeIfRequested(state *State, now time.Time) error {
 	// reads the drain, then counts itself. Shutting down now would kill a
 	// gate the restart never waited for, so drop the request and let the
 	// next heartbeat see the pass. The drain stays on, so that pass is the
-	// last one (gt-3cbee).
+	// last one.
 	if d.landingPasses.Load() > 0 {
 		d.upgradeRestartRequested.Store(false)
 		d.logUpgradeWait(landingHoldName(d.landingPassBead()), now)
@@ -862,7 +857,7 @@ func (d *Daemon) exitForUpgradeIfRequested(state *State, now time.Time) error {
 		// The pending flag goes with the request. A restart that did not stamp
 		// is not waited on, so spec dispatch and landing passes run until the
 		// next heartbeat decides again; keeping the flag would hold them for as
-		// long as the stamp keeps failing (gt-21cr0).
+		// long as the stamp keeps failing.
 		d.upgradeRestartRequested.Store(false)
 		d.resumeDispatchAfterDrain()
 		d.endDispatchTickWait()
@@ -870,7 +865,7 @@ func (d *Daemon) exitForUpgradeIfRequested(state *State, now time.Time) error {
 	}
 	// A drain that is on ends with this restart: name the time it cost before
 	// the restart lines, so the log of an upgrade says how long landings were
-	// held and on what (gt-9vjw8).
+	// held and on what.
 	d.reportDrainHeld(now)
 	d.logger.Printf("upgrade-restart: idle; restarting from %s to pick up %s", own, m.Commit)
 	d.logger.Println("Restarting for upgrade: shutting down so launchd restarts the daemon on the installed binary")
@@ -880,7 +875,7 @@ func (d *Daemon) exitForUpgradeIfRequested(state *State, now time.Time) error {
 
 // restartOnDrainedLanding is the run loop's response to a landing worker
 // waking it at the end of a drained pass: the pass was the last thing a
-// pending restart waited for, so check now and restart if idle (gt-fzwcd).
+// pending restart waited for, so check now and restart if idle.
 // One clock serves both the check and the commit.
 func (d *Daemon) restartOnDrainedLanding(state *State) error {
 	now := time.Now()

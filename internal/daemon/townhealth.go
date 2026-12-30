@@ -43,7 +43,7 @@ const (
 	execTaxProbeTimeout = 30 * time.Second
 )
 
-// writeTownHealth is the heartbeat's last step (gt-s3rec.2): it computes the
+// writeTownHealth is the heartbeat's last step: it computes the
 // town health report from the daemon's own records and live probes and
 // writes it to the one health file gt status --line reads. It runs under the
 // e-stop too: health is upkeep, and an e-stopped town still wants its line.
@@ -56,7 +56,7 @@ func (d *Daemon) writeTownHealth() {
 		th, stale = townhealth.DefaultThresholds(), townhealth.DefaultStaleAfter
 	}
 	// The patrol's own death threshold, so the health line calls a seat dead
-	// at the count the patrol acts on (gt-4rxdi).
+	// at the count the patrol acts on.
 	th.DeadSamples = PatrolScanDeadSamples(d.patrol())
 	src := &healthSources{d: d, evidence: th.SeatEvidence}
 	if d.townHealthSources != nil {
@@ -70,7 +70,7 @@ func (d *Daemon) writeTownHealth() {
 	r := townhealth.Compute(ctx, src.inputs(d.clk().Now(), th, d.lastTownHealth))
 	// One line per change of the exec-tax verdict, not one per beat: the
 	// tax is a property of the daemon's context, and a daemon that has it
-	// is restarted, not repeated (gt-2ycne.1).
+	// is restarted, not repeated.
 	prev, now := execTaxState(d.lastTownHealth, th), execTaxState(&r, th)
 	if line := exectax.Transition(prev, now); line != "" {
 		d.logger.Println(line)
@@ -98,7 +98,7 @@ type healthSources struct {
 	ping    func() (time.Duration, error)
 	execTax func(ctx context.Context) (time.Duration, error)
 	// load1 reads the host's one-minute load average and core count, which
-	// corroborate a slow exec probe (gt-v50sn); nil reads the host.
+	// corroborate a slow exec probe; nil reads the host.
 	load1      func(context.Context) (townhealth.HostLoad, error)
 	backupRoot func() (string, error)
 	slots      func() (slot.Report, error)
@@ -109,11 +109,10 @@ type healthSources struct {
 	// behind counts the commits between a rig's last promoted commit and its
 	// green main; nil reads the rig's repository.
 	behind func(rigName, promoted, green string) (int, error)
-	// sweepState reads one rig's tier sweep record; nil reads the town root's
-	// (gt-1q2qhb).
+	// sweepState reads one rig's tier sweep record; nil reads the town root's.
 	sweepState func(rig string) (tierSweepState, error)
 	// sweepRigs lists the rigs a tier sweep cycle covers; nil reads the
-	// daemon's patrol setting and known rigs (gt-zme5gu).
+	// daemon's patrol setting and known rigs.
 	sweepRigs func() []string
 }
 
@@ -129,8 +128,8 @@ func (s *healthSources) sweptRigs() []string {
 	return tierSweepRigs(s.d.patrol(), s.d.getKnownRigs())
 }
 
-// Sweep reports the town-wide tier sweep as one record over every swept rig
-// (gt-zme5gu): the records merge, so one red rig reddens the town and one
+// Sweep reports the town-wide tier sweep as one record over every swept rig:
+// the records merge, so one red rig reddens the town and one
 // unread rig makes it unknown, which is never green. No swept rig is unknown
 // too, not a known zero.
 func (s *healthSources) Sweep() (townhealth.SweepRecord, error) {
@@ -143,7 +142,7 @@ func (s *healthSources) Sweep() (townhealth.SweepRecord, error) {
 }
 
 // readSweepState reads one rig's tier sweep record through the field when one
-// is set, and otherwise from the town root (gt-1q2qhb).
+// is set, and otherwise from the town root.
 func (s *healthSources) readSweepState(rig string) (tierSweepState, error) {
 	if s.sweepState != nil {
 		return s.sweepState(rig)
@@ -154,7 +153,7 @@ func (s *healthSources) readSweepState(rig string) (tierSweepState, error) {
 // sweepRecordOf turns one rig's tier sweep state into the townhealth
 // evaluator's record. An unread record is unknown, which is never green;
 // otherwise it carries the red cycle count and the time of the last fully
-// green cycle (gt-ffs6cx).
+// green cycle.
 func sweepRecordOf(st tierSweepState, err error) townhealth.SweepRecord {
 	if err != nil {
 		return townhealth.SweepRecord{}
@@ -163,7 +162,7 @@ func sweepRecordOf(st tierSweepState, err error) townhealth.SweepRecord {
 }
 
 // combineSweepRecords merges the swept rigs' records into the one the health
-// line reports (gt-gm0ek2): the largest RedCycles, the oldest LastGreenAt (zero
+// line reports: the largest RedCycles, the oldest LastGreenAt (zero
 // if any rig has none), and unknown if any rig is unread or the slice is empty.
 func combineSweepRecords(recs []townhealth.SweepRecord) townhealth.SweepRecord {
 	if len(recs) == 0 {
@@ -204,7 +203,7 @@ func (s *healthSources) inputs(now time.Time, th townhealth.Thresholds, prev *to
 		LandingPaused: s.d.landingPausedReason(),
 		LandingPasses: s.d.landingPassCount(),
 		// A source with no daemon counted no passes, so the report reads them
-		// unknown instead of as a known quiet town (gt-184ka0).
+		// unknown instead of as a known quiet town.
 		PassesUnknown: s.d == nil,
 		Now:           now, Thresholds: th, Prev: prev, DaemonStarted: s.daemonStarted(),
 		Dolt: s, ExecTax: s, Load: s, Heartbeat: s, Ticks: s, Landings: s, Escalations: s, Slots: s,
@@ -213,7 +212,7 @@ func (s *healthSources) inputs(now time.Time, th townhealth.Thresholds, prev *to
 	}
 }
 
-// LandingInfra answers townhealth's forgejo and runner fields (gt-fn9e6.11):
+// LandingInfra answers townhealth's forgejo and runner fields:
 // what the landing_infra probe last observed about the Forgejo instance the
 // landing path uses and the rigs' CI runners. A town where no rig lands
 // through Forgejo reports nothing, and the fields are absent.
@@ -229,8 +228,8 @@ func (s *healthSources) LandingInfra() townhealth.LandingInfraReport {
 
 // daemonStarted is when this daemon process began, from the state file it
 // writes at startup. The dispatch field compares it to the health window to
-// tell a daemon too young to have ticked from one that has gone silent
-// (gt-xiw7o). A missing or unreadable state is an unknown start.
+// tell a daemon too young to have ticked from one that has gone silent.
+// A missing or unreadable state is an unknown start.
 func (s *healthSources) daemonStarted() time.Time {
 	if s.d == nil || s.d.config == nil {
 		return time.Time{}
@@ -244,8 +243,7 @@ func (s *healthSources) daemonStarted() time.Time {
 
 // Dispatch answers townhealth's dispatcher field: the spec_dispatch patrol
 // switch, the operator hold that parks every automatic dispatcher, the seat
-// settings that park this one alone, and the ticks the ticker recorded
-// (gt-xiw7o, gt-jdnab).
+// settings that park this one alone, and the ticks the ticker recorded.
 func (s *healthSources) Dispatch() (townhealth.DispatchRecord, error) {
 	if s.dispatch != nil {
 		return s.dispatch()
@@ -259,7 +257,7 @@ func (s *healthSources) Dispatch() (townhealth.DispatchRecord, error) {
 	// as a dispatcher gone silent (spec_seats.go, gt-jdnab).
 	rec.Parked = s.d.specSeats.parked()
 	rec.Ticks = s.d.dispatchTickRecords()
-	// A lifted hold leaves no tick: the stored return time reads the gap (gt-w61yng).
+	// A lifted hold leaves no tick: the stored return time reads the gap.
 	if held := s.d.specDispatchHeldAt.Load(); held != nil {
 		rec.HeldAt = *held
 	}
@@ -267,7 +265,7 @@ func (s *healthSources) Dispatch() (townhealth.DispatchRecord, error) {
 }
 
 // redHoldKindsLines names the reasons the red hold file stands for, in the
-// file's order and comma separated, split by scope (gt-k2jghp). When any
+// file's order and comma separated, split by scope. When any
 // reason holds the whole town, town names every reason's label -- a rig label
 // names its rig, so none is lost from the health line -- and rig is "". When
 // every reason names a rig, town is "" and rig names their labels. No file is
@@ -306,7 +304,7 @@ func (s *healthSources) Ping(ctx context.Context) (time.Duration, error) {
 
 // ExecTax measures the daemon's own process tree, which is where the landing
 // gate runs: a daemon whose tree pays a macOS scan per new executable makes
-// every landing's gate pay it too (gt-2ycne.1).
+// every landing's gate pay it too.
 func (s *healthSources) ExecTax(ctx context.Context) (time.Duration, error) {
 	if s.execTax != nil {
 		return s.execTax(ctx)
@@ -322,7 +320,7 @@ func (s *healthSources) ExecTax(ctx context.Context) (time.Duration, error) {
 
 // Load1 reads the host's busyness, so the exec-tax field can tell a
 // saturated host from a taxed program tree and the host field can show the
-// readings beside the load average (gt-v50sn, gt-auiji). One hoststat sample
+// readings beside the load average. One hoststat sample
 // supplies the CPU idle and Dolt readings and the load average, which falls
 // back to sysctl when the sample parses none.
 func (s *healthSources) Load1(ctx context.Context) (townhealth.HostLoad, error) {
@@ -351,7 +349,7 @@ func (s *healthSources) Heartbeat() (townhealth.HeartbeatRecord, error) {
 // (patrol_last_run.json, gt-ima2), each with its run interval. A patrol whose
 // pass marker cannot be dated (in flight, with the daemon start unknown) comes
 // back as a tick with Err, so every other patrol's tick is still reported;
-// only a record that cannot be read at all ends the whole call (gt-gg176y).
+// only a record that cannot be read at all ends the whole call.
 func (s *healthSources) Ticks() ([]townhealth.Tick, error) {
 	cfg := s.d.patrol()
 	pruneEvery, _ := eventsPruneSettings(cfg)
@@ -369,7 +367,7 @@ func (s *healthSources) Ticks() ([]townhealth.Tick, error) {
 		{"reconciler", reconcilerInterval(cfg)},
 	}
 	// A reconciler tick is listed only while the patrol is on, so an absent or
-	// disabled block shows no tick that never fires (gt-v71maj, gt-ferh81).
+	// disabled block shows no tick that never fires.
 	reconcilerOn := cfg != nil && cfg.Patrols != nil && cfg.Patrols.Reconciler != nil && cfg.Patrols.Reconciler.Enabled
 	// One read of the record serves every patrol. A missing file is an empty
 	// record: no run recorded and no pass in flight.
@@ -377,7 +375,7 @@ func (s *healthSources) Ticks() ([]townhealth.Tick, error) {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		// No patrol was judged this read, so none is known to be UNKNOWN: the
 		// set the dedupe keeps starts over, and a patrol that is UNKNOWN again
-		// once the record reads is logged again (gt-l5ct9a).
+		// once the record reads is logged again.
 		s.d.ticksUnknown = nil
 		return nil, err
 	}
@@ -405,7 +403,7 @@ func (s *healthSources) Ticks() ([]townhealth.Tick, error) {
 // logUnknownTicks logs one line for each patrol whose tick entered the UNKNOWN
 // state since the previous read, naming the patrol. The daemon keeps the set
 // the last read found, so a pass in flight that stays undatable is logged once
-// rather than on every heartbeat (gt-gg176y).
+// rather than on every heartbeat.
 func (s *healthSources) logUnknownTicks(patrols []string) {
 	prev := s.d.ticksUnknown
 	now := make(map[string]bool, len(patrols))
@@ -470,7 +468,7 @@ func (s *healthSources) landingCount(rig string, since time.Time) (int, error) {
 // failingLandings reads the rig's backoff snapshot, the landing worker's own
 // record of the landings that keep failing. A rig the worker has never
 // written for has nothing failing, not an unreadable field, so the file's
-// absence is not an error (gt-fn9e6.44).
+// absence is not an error.
 func (s *healthSources) failingLandings(rig string) ([]townhealth.FailingLanding, error) {
 	path, err := landings.BackoffPath(s.townRoot(), rig)
 	if err != nil {
@@ -492,7 +490,7 @@ func (s *healthSources) failingLandings(rig string) ([]townhealth.FailingLanding
 // pendingLandings counts rig's actionable ready-to-land beads and finds the
 // oldest submission among them by land.SubmittedAt, the same clock the ready
 // queue orders by: the READY TO LAND block's own time, else the bead's last
-// update (gt-m36as). A bead whose time cannot be read is counted but never
+// update. A bead whose time cannot be read is counted but never
 // named, so an unreadable stamp cannot move the age or the bead the health
 // field reports.
 func (s *healthSources) pendingLandings(rig string) (int, time.Time, string, error) {
@@ -520,13 +518,13 @@ func (s *healthSources) pendingLandings(rig string) (int, time.Time, string, err
 //
 // Actionable is beads.IsActionable, not non-closed: a deferred bead is parked
 // by the operator, so counting it holds a field at a constant and hides the
-// beads that do need attention (gt-tk2xd).
+// beads that do need attention.
 func (s *healthSources) actionableBeads(rig, label string) ([]*beads.Issue, error) {
 	return s.actionableOf(rig, beads.ListOptions{Label: label, Priority: -1})
 }
 
 // actionableBeadsAny is actionableBeads for the beads carrying at least one of
-// labels, in one read (gt-5nq22).
+// labels, in one read.
 func (s *healthSources) actionableBeadsAny(rig string, labels []string) ([]*beads.Issue, error) {
 	return s.actionableOf(rig, beads.ListOptions{LabelsAny: labels, Priority: -1})
 }
@@ -550,15 +548,15 @@ func (s *healthSources) actionableOf(rig string, opts beads.ListOptions) ([]*bea
 // reads them: both bead planes, minus the mail carriers routed for each
 // escalation. A carrier carries gt:escalation and outlives the escalation it
 // delivered, so counting one ages the field past every row the display path
-// shows (gt-9k2bx).
+// shows.
 //
 // The read is pinned to the town database, where notify.Raise files every
 // escalation.
 //
 // An escalation acked needed-human waits on a person, so the overseer beat
-// already leaves it alone (gt-okd3d1) and this field must agree: it is still
+// already leaves it alone and this field must agree: it is still
 // listed by `gt escalate list`, the attention queue and the dashboard, but its
-// age does not age the town's health (gt-6ycqqe).
+// age does not age the town's health.
 func (s *healthSources) OldestEscalation(ctx context.Context) (time.Time, bool, error) {
 	issues, err := listOpenEscalations(ctx, s.d.escalationBeads())
 	if err != nil {
@@ -595,7 +593,7 @@ func (d *Daemon) escalationBeads() workBeadReader {
 // listOpenEscalations lists the town's open escalation records from bd: both
 // bead planes, minus the mail carriers routed for each escalation. A carrier
 // carries gt:escalation and outlives the escalation it delivered, so counting
-// one ages the field past every row the display path shows (gt-9k2bx).
+// one ages the field past every row the display path shows.
 //
 // OldestEscalation (the town-health field) and the attention queue's
 // escalation collector both read through this, so `gt status --line`, `gt
@@ -678,8 +676,7 @@ func (s *healthSources) Mains() ([]townhealth.RigMain, error) {
 		rigPath := filepath.Join(s.townRoot(), rig)
 		st, err := fileMainState{path: RedMainStatePath(s.townRoot(), rig)}.Load()
 		// Read through the landing worker's own readers, so the field reports
-		// the check that worker would use, settings change and all
-		// (gt-fn9e6.34, gt-gg9hv.7.2).
+		// the check that worker would use, settings change and all.
 		postLandCtx, configErr := rigPostLandStatusContextErr(rigPath)
 		if configErr != nil {
 			// A settings file that is present but unreadable is not "no
@@ -696,7 +693,7 @@ func (s *healthSources) Mains() ([]townhealth.RigMain, error) {
 		// A status context gets its verdict only from a workflow that posts it
 		// on the rig's main. A rig whose workflows post it on no push reads
 		// UNKNOWN with the reason at this read; a rig whose workflows post it
-		// for some pushes keeps its verdict and carries a note (gt-gg9hv.7.4).
+		// for some pushes keeps its verdict and carries a note.
 		var note string
 		if postLand.Context != "" {
 			verdict, why, werr := postLandWorkflowVerdict(s.d.gitAt, rigPath, postLand.Context)
@@ -718,8 +715,7 @@ func (s *healthSources) Mains() ([]townhealth.RigMain, error) {
 			landed, landErr = s.hasLandingRecord(rig)
 			if landErr != nil {
 				// A landings file that cannot be read leaves the field
-				// UNKNOWN rather than passing as a rig that never landed
-				// (gt-30ehe8).
+				// UNKNOWN rather than passing as a rig that never landed.
 				err = errors.Join(err, landErr)
 			}
 		}
@@ -785,7 +781,7 @@ func readWorkflowFiles(open func(dir string) daemonGit, repoDir, ref string) (ma
 // landing for the rig, read from the append-only file the landing count reads.
 // A missing file, or one holding no complete line, is no landing yet; any
 // complete line, parseable or not, is one, so a corrupt record never passes as
-// a rig that never landed (gt-30ehe8).
+// a rig that never landed.
 func (s *healthSources) hasLandingRecord(rig string) (bool, error) {
 	path, err := landings.Path(s.townRoot(), rig)
 	if err != nil {
@@ -798,7 +794,7 @@ func (s *healthSources) hasLandingRecord(rig string) (bool, error) {
 	return len(recs) > 0 || len(bad) > 0, nil
 }
 
-// Promotions answers townhealth's promote field (gt-fn9e6.39): every landing
+// Promotions answers townhealth's promote field: every landing
 // rig that names a promote_target, read from the promotion record the red-main
 // owner writes beside the rig's main verdict. The lag is counted in the rig's
 // repository instead of from GitHub, so the field reports where the two mains
@@ -858,7 +854,7 @@ func (s *healthSources) Validate() error {
 // NeedsHuman counts the landing rigs' beads Land refused on a policy only the
 // person behind them can lift, one entry per person label (gt:needs-overseer,
 // gt:needs-operator, and the old gt:needs-human until it is retired), so the
-// health line names the person who must act (gt-slmaz). A bead carrying two of
+// health line names the person who must act. A bead carrying two of
 // the labels counts once, under the first one, so the counts sum to the beads
 // waiting.
 func (s *healthSources) NeedsHuman(ctx context.Context) ([]townhealth.PersonWait, error) {
@@ -913,7 +909,7 @@ func (s *healthSources) NeedsHuman(ctx context.Context) ([]townhealth.PersonWait
 // seatHome returns the directory a seat's agent lives in, and whether this
 // walk knows that mapping. It tells a seat that exists from a record that
 // outlived one, so the walk drops a record whose seat is gone rather than
-// reporting it dead forever (gt-u7voe).
+// reporting it dead forever.
 //
 // Only the polecat role is mapped: a polecat's directory is created and
 // destroyed with the seat, so its absence is decisive, where a witness or

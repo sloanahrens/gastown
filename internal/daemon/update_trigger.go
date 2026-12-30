@@ -82,13 +82,13 @@ type updateTriggerState struct {
 	// refusedCommit and refusedReason are the pair the last readable image
 	// record named as refused, with the reason it gave. A damaged record
 	// leaves them in force, so an unreadable read neither drops the
-	// refused-pair hold nor blocks a newer pair (gt-naf038).
+	// refused-pair hold nor blocks a newer pair.
 	refusedCommit string
 	refusedReason string
 	// remoteFailedAt is the clock reading of the last failed main-tip read,
 	// zero when the last read succeeded or none has run. While now is inside
 	// updateRemoteBackoff of it, the hold makes no new read and reads main as
-	// unknown from the remembered failure (gt-jhep9).
+	// unknown from the remembered failure.
 	remoteFailedAt time.Time
 	// offLog logs the pod's off-switch line once per start (see triggerUpdate).
 	offLog logLatch
@@ -101,7 +101,7 @@ type updateTriggerState struct {
 	// jobExistsFor is the sha whose update Job this daemon knows the cluster
 	// holds, from a create that succeeded or answered AlreadyExists. The roll for
 	// that pair ran already, so it is reported not due rather than started again
-	// every suppression window (gt-hxicqb).
+	// every suppression window.
 	jobExistsFor string
 	// jobBound overrides updateJobCreateTimeout for a test that shortens the
 	// create's deadline; zero is the constant. Set before the heartbeat runs.
@@ -241,8 +241,7 @@ func (d *Daemon) clearUpdateNotDue() {
 }
 
 // noteUpdateLedgerUnreadable logs a damaged image record once per distinct
-// message, so the outage is visible without one line per heartbeat
-// (gt-naf038).
+// message, so the outage is visible without one line per heartbeat.
 func (d *Daemon) noteUpdateLedgerUnreadable(msg string) {
 	d.updateTrigger.mu.Lock()
 	seen := d.updateTrigger.ledgerErr == msg
@@ -319,7 +318,7 @@ func (d *Daemon) lastUpdateLaunch() time.Time {
 // marker, the installed build's staleness against main, the image ledger the
 // update command writes, and the landing records of the rig whose checkout the
 // binary is built from. An unreadable source is an error, never an empty value,
-// except the image ledger, whose hold survives a damaged read (gt-naf038).
+// except the image ledger, whose hold survives a damaged read.
 func (d *Daemon) updateFacts(now time.Time) (UpdateFacts, error) {
 	facts := UpdateFacts{Standby: d.standbyReason(now)}
 
@@ -360,8 +359,7 @@ func (d *Daemon) updateFacts(now time.Time) (UpdateFacts, error) {
 		// No gt source checkout: there is no binary for an install to move,
 		// which is how rebuild_gt's own cycle reads the same town. Main's sha
 		// is not read on this path, so record the missing checkout rather than
-		// leave MainSHA empty for the failed-run hold to read as unknown
-		// (gt-fj9n1).
+		// leave MainSHA empty for the failed-run hold to read as unknown.
 		facts.SourceMissing = true
 		return facts, nil
 	}
@@ -374,7 +372,7 @@ func (d *Daemon) updateFacts(now time.Time) (UpdateFacts, error) {
 		// The checkout's own origin/main ref lags main until something fetches,
 		// and a run that fails before the installer never fetches. The hold
 		// compares the failed run's target with the tip the run itself reads, so
-		// the same failed run cannot restart (gt-tb5vx).
+		// the same failed run cannot restart.
 		facts.MainSHA = d.updateRemoteMainSHA(now, d.config.TownRoot)
 	}
 
@@ -384,7 +382,7 @@ func (d *Daemon) updateFacts(now time.Time) (UpdateFacts, error) {
 	// that cannot be read cannot show whether the target is the refused pair,
 	// so the hold stays where the last readable record left it: dropping it
 	// would launch a pair that record refused, and holding every target would
-	// stall a newer pair that is due (gt-naf038). A daemon whose first read
+	// stall a newer pair that is due. A daemon whose first read
 	// fails has no refusal to keep, so the decision goes on the facts that
 	// read, and the run's pre-swap check refuses a bad pair before any swap.
 	rec, err := update.FileImageLedger{Dir: update.Dir(d.config.TownRoot)}.Read()
@@ -400,7 +398,7 @@ func (d *Daemon) updateFacts(now time.Time) (UpdateFacts, error) {
 
 	// A manual rollback leaves the running commit an ancestor of the target
 	// the last run set out to install, and the held roll must wait until main
-	// moves past that target (gt-6tn87m). The fact is gathered before the stale
+	// moves past that target. The fact is gathered before the stale
 	// early return so a not-stale pair still gets it; only an ok outcome fills
 	// it, since a failed or aborted run is never a rollback.
 	if facts.LastOutcome == update.OutcomeOK {
@@ -422,7 +420,7 @@ func (d *Daemon) updateFacts(now time.Time) (UpdateFacts, error) {
 // updateRunningBehindLastTarget reports whether installed is a strict ancestor
 // of target, the commit the last run set out to install: a manual rollback
 // leaves the running build behind that target. Two names of one commit, whole
-// or abbreviated, are not behind each other and need no read (gt-eaffja). A
+// or abbreviated, are not behind each other and need no read. A
 // blank commit and a failed read both log one line naming the two commits and
 // read false, so an unreadable check is never silent. The read goes through the
 // daemon's git seam: a unit test runs no git.
