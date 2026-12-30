@@ -6,13 +6,14 @@ Background: `docs/reference.md` describes each battery, and the index bead is `g
 
 ## The protocol
 
-Every idea goes through the same five steps, in this order. A step that cannot be filled in means the idea is not ready.
+Every idea goes through the same six steps, in this order. A step that cannot be filled in means the idea is not ready.
 
 1. **Hypothesis.** One sentence a result can contradict: "Jev's answer to Q predicts outcome O better than the base rate."
 2. **Log-only collection.** The battery asks and writes its answers to its log. Nothing reads them to act. A new battery or question is a bead of its own.
 3. **Cost per day.** Calls per day times the ledger's average, from `gt jev spend --usd-per-billion-tokens 42`. The patrol cap of 1 USD a day is shared; patrols peaked at 0.53 USD on 2026-10-29.
 4. **Privacy flag.** What text leaves the machine (see "Privacy" below). An idea that sends passages, transcripts or secrets that the existing batteries do not already send waits for the scrub bead.
 5. **Review date and decider.** The date the row is read. The overseer reads results and reports. The operator decides anything that acts, and sets its threshold.
+6. **Decision rule.** Earning: the result supports the hypothesis, so the idea may be proposed as a consumer. No-signal: enough data and no support, so the battery is retired or reworded. Not-yet: not enough data, so keep collecting to the next review date. Three reviews of not-yet with no growth in labeled items retire the idea. The decision is written as a dated review comment on the idea's bead.
 
 **2026-12-06:** the operator stopped the submission battery, and the town has switched it off. Jev integration is no longer an active mission, and no new Jev callers are built. The patrols stay in the code and stay opt-in. `gt done` no longer asks the submission question `claims_verified`: no polecat log showed it answering, so the check was removed (gt-ewqs7x). The submission battery's code was removed (gt-qa8dip).
 
