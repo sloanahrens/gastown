@@ -12,7 +12,7 @@ import (
 )
 
 // gt bead review records an overseer review in the one form the attention
-// queue reads (gt-eorhf). The queue answers a risk-path item by the exact head
+// queue reads. The queue answers a risk-path item by the exact head
 // the landing record names (land.HasOverseerReviewNote), so a review written
 // as a comment, or against the merge sha, leaves the item open. A FAIL line
 // leaves it open too, marked failed, until a later PASS, WAIVED or AUDITED for
@@ -106,7 +106,7 @@ func reviewFindings(in []string) ([]string, error) {
 // holds a different verdict. WAIVED and AUDITED carry reason into the line;
 // PASS and FAIL take none. FAIL carries the finding beads it covers, and is
 // refused without at least one: a failed landing names what its own diff
-// broke, so the item that stays open says which findings cover it (gt-86uzs).
+// broke, so the item that stays open says which findings cover it.
 func (v *beadVerbs) review(id, verdict, sha, reason string, findings []string) error {
 	verdict = strings.ToUpper(strings.TrimSpace(verdict))
 	// NoteField folds newlines, so a reason cannot start a second note line.

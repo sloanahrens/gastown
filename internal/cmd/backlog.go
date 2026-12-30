@@ -20,7 +20,7 @@ import (
 )
 
 // backlog.go is `gt backlog digest`: the stale backlog of every rig and of the
-// town and claude trackers, as text. It reads and prints only; it never writes a bead (gt-fo0l8l).
+// town and claude trackers, as text. It reads and prints only; it never writes a bead.
 
 // backlogDays is how long a bead must sit untouched to count as stale.
 const backlogDays = 14

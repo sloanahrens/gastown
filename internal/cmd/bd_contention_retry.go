@@ -53,7 +53,7 @@ func bdContentionRetryable(err error, cause string) bool {
 // Everything else stays out, on purpose. A lost answer — a timeout, an
 // unreachable server, a reset connection — can mean the write landed and only
 // the reply was lost, and repeating one of those strands a second wisp that
-// nothing will ever close (gt-ye21). A refused connection or an open circuit
+// nothing will ever close. A refused connection or an open circuit
 // breaker is not a competing writer either: the town has a different problem,
 // and a retry loop would only delay the report.
 func bdSerializationFailure(cause string) bool {

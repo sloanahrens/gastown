@@ -69,8 +69,7 @@ var bdHandshakeNotTownRunning = map[string]string{
 }
 
 // bdHandshakeTimeout bounds the whole handshake: the version and schema reads,
-// and the retries the schema read makes while Dolt is still starting
-// (gt-2gctr).
+// and the retries the schema read makes while Dolt is still starting.
 const bdHandshakeTimeout = 30 * time.Second
 
 // trackerProbeTimeout bounds the tracker's readiness read, so a tracker that
@@ -128,7 +127,7 @@ var processTownStartGate = &townStartGate{
 
 // runTownStartHandshake runs the startup handshake for the store the town's
 // own route names: the bd handshake for a Dolt town, the tracker's for a town
-// on the tracker (gt-p85pw.110).
+// on the tracker.
 func runTownStartHandshake(ctx context.Context, townRoot string) error {
 	// Read the town's own store, never whatever beads database the current
 	// directory happens to resolve to.
@@ -153,7 +152,7 @@ func townHandshakeFor(ctx context.Context, townRoot string, bd, tracker func(con
 // table: the bd handshake always runs (a Dolt town keeps the gate it had before a
 // route could name the tracker, so a corrupt routes.jsonl is not an outage), and a
 // town whose town.json configures a tracker must ALSO pass the tracker handshake,
-// because the bd handshake alone can pass without asking trackerd (gt-p85pw.110).
+// because the bd handshake alone can pass without asking trackerd.
 func townHandshakeWith(ctx context.Context, townRoot string, bd, tracker func(context.Context, string) error, configured func(townRoot string) bool, w io.Writer) error {
 	backend, unreadable := townRouteBackend(townRoot, w)
 	if unreadable {
