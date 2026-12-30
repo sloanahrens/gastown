@@ -4,6 +4,10 @@
 
 ## Quick Start
 
+This scheduler is off unless `scheduler.max_polecats` is above 0: at 0 or -1,
+`gt sling` dispatches directly. The town's automatic dispatcher is the
+[spec dispatcher](../guides/spec-dispatcher.md).
+
 Enable deferred dispatch and schedule some work:
 
 ```bash
@@ -67,14 +71,17 @@ The scheduler solves **back-pressure** and **capacity control** for batched pole
 
 Without the scheduler, slinging N beads spawns N polecats simultaneously, exhausting API rate limits, memory, and CPU. The scheduler introduces a governor: beads enter a waiting state and the daemon dispatches them incrementally, respecting a configurable concurrency cap.
 
-The scheduler integrates into the daemon heartbeat as **step 14** — after all agent health checks, lifecycle processing, and branch pruning. This ensures the system is healthy before spawning new work.
+The scheduler runs a dispatch pass from the daemon heartbeat after all agent
+health checks, lifecycle processing, and branch pruning, so the system is
+healthy before spawning new work. The pass is skipped while the operator
+dispatch hold is set (`dispatch.OperatorHold`).
 
 ```
 Daemon heartbeat (every 3 min)
     |
-    +- Steps 0-13: Health checks, agent recovery, cleanup
+    +- Health checks, agent recovery, cleanup
     |
-    +- Step 14: scheduled dispatch, in process (capacity-controlled)
+    +- scheduled dispatch, in process (capacity-controlled; skipped by the operator dispatch hold)
          |
          +- flock (exclusive)
          +- Check paused state
@@ -103,13 +110,7 @@ Each sling context bead:
 
 ### Why Separate Beads?
 
-The previous approach stored scheduling metadata on the work bead's description (delimited block) and used labels (`gt:queued`) as state signals. This required:
-- Two-step writes with rollback (metadata then label)
-- Description sanitization to avoid delimiter collision
-- Three-step dispatch cleanup (strip metadata + swap labels + retry)
-- Custom key-value format/parse/strip functions (~250 lines)
-
-Sling context beads eliminate all of this:
+Sling context beads give:
 - **Single atomic create** — `bd create --ephemeral` is one operation
 - **JSON format** — `json.Marshal`/`json.Unmarshal` replaces custom parsers
 - **Work bead pristine** — no description mutation, no label manipulation
@@ -190,8 +191,9 @@ All dispatch goes through `schedulerrun.Run()` in `internal/schedulerrun/`.
 
 ### Daemon Entry Point
 
-The daemon runs one dispatch pass per heartbeat (step 14) by calling the same
-`Run` the command calls, in this process (gt-638go.9):
+The daemon runs one dispatch pass per heartbeat by calling the same
+`Run` the command calls, in this process; the pass is skipped while the
+operator dispatch hold is set:
 
 ```go
 // internal/daemon/scheduler_dispatch.go
@@ -323,7 +325,13 @@ where:
 
 ### Active Polecat Counting
 
-Active polecats are counted by scanning tmux sessions and matching role via `session.ParseSessionNameWithRegistry()`. This counts **all** polecats (both scheduler-dispatched and directly-slung) because API rate limits, memory, and CPU are shared resources.
+Active polecats are counted in `internal/cmd/polecat_capacity.go` by scanning
+each rig's `polecats/` directories, reading each seat's agent fields and active
+work, and using tmux session names (`session.ParseSessionNameWithRegistry()`) to
+tell whether a session is running. Spawning seats hold a slot before their
+session exists, and live admission reservations hold one too. This counts **all**
+polecats (both scheduler-dispatched and directly-slung) because API rate limits,
+memory, and CPU are shared resources.
 
 ---
 
