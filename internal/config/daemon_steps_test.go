@@ -85,3 +85,20 @@ func TestDaemonStepsHMEval(t *testing.T) {
 		t.Errorf("hm-eval needs = %v, want [hm]", row.Needs)
 	}
 }
+
+// TestMainBranchTestStepIsRetired: the retired main_branch_test patrol keeps its
+// row, so old settings files load and the rehearsal finds the key classified. The
+// row runs in the container with no program and says it is retired.
+func TestMainBranchTestStepIsRetired(t *testing.T) {
+	t.Parallel()
+	for _, s := range DaemonSteps() {
+		if s.Name != "main_branch_test" || s.Kind != DaemonStepPatrol {
+			continue
+		}
+		if s.Class != DaemonStepRuns || s.Needs != nil || !strings.Contains(s.Why, "retired") {
+			t.Errorf("main_branch_test row = class %q, needs %v, why %q; want runs-in-container, no needs, marked retired", s.Class, s.Needs, s.Why)
+		}
+		return
+	}
+	t.Fatal("daemonSteps has no main_branch_test patrol row")
+}

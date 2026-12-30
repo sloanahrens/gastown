@@ -49,7 +49,7 @@ var wantFamily = map[string]string{
 	"workspace_reconcile": famReporters, "patrol_config": famReporters,
 	// Builds and updates
 	"update": famBuilds, "rebuild_gt": famBuilds, "rebuild_om": famBuilds, "rebuild_hm": famBuilds,
-	"main_branch_test": famBuilds, "polecat-image": famBuilds,
+	"polecat-image": famBuilds,
 }
 
 // familyFixture is a town where every collector emits a row: a duty record with
@@ -96,7 +96,7 @@ func TestJobsFamily(t *testing.T) {
 		}
 	}
 	for _, s := range config.DaemonSteps() {
-		if s.Name == retiredStepName || s.Name == "town_state_backup" {
+		if s.Name == retiredStepName || s.Name == retiredMainBranchStepName || s.Name == "town_state_backup" {
 			continue
 		}
 		if _, ok := wantFamily[s.Name]; !ok {
