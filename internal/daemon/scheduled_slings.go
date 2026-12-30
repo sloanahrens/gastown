@@ -57,9 +57,6 @@ type scheduledBead struct {
 	CloseReason  string
 	CreatedAt    time.Time
 	ResumeBranch string
-	// Notes is the bead's notes as bd list returns them. A shadow run reads
-	// the ledger's cursor lines from here (see shadowNotes).
-	Notes string
 }
 
 // scheduledSlingFailureMarker prefixes the close reason the patrol writes on a
@@ -206,7 +203,6 @@ func scheduledBeadsOf(issues []*beads.Issue) []scheduledBead {
 			CloseReason:  is.CloseReason,
 			CreatedAt:    beads.ParseIssueTime(is.CreatedAt),
 			ResumeBranch: patrolscan.ResumeBranchFromNotes(is.Notes),
-			Notes:        is.Notes,
 		})
 	}
 	return out
@@ -576,9 +572,9 @@ func (d *Daemon) runScheduledSlingEntry(ctx context.Context, e ScheduledSlingEnt
 	}
 	// Asking before the run bead exists costs one probe; the sling's own refusal
 	// costs a bead created and failed-closed on every tick the town stays full
-	// (gt-ttqq8). A spec-dispatched run is not slung by this patrol, and a
-	// shadow run slings nothing at all, so neither has capacity to pre-check.
-	if e.Dispatch != scheduledDispatchSpec && e.Dispatch != scheduledDispatchShadow {
+	// (gt-ttqq8). A spec-dispatched run is not slung by this patrol, so it has
+	// no capacity to pre-check.
+	if e.Dispatch != scheduledDispatchSpec {
 		reason, err := d.scheduledSlingAdmits(ctx, r, e)
 		if err != nil {
 			// A probe that cannot answer is not the town at capacity (the pool's
@@ -597,9 +593,6 @@ func (d *Daemon) runScheduledSlingEntry(ctx context.Context, e ScheduledSlingEnt
 	title := fmt.Sprintf("%s %s", e.Name, now.UTC().Format("2006-01-02"))
 	if e.Dispatch == scheduledDispatchSpec {
 		return d.createSpecDispatchedRun(ctx, r, e, title)
-	}
-	if e.Dispatch == scheduledDispatchShadow {
-		return d.runShadowDeepReview(ctx, r, e, beadsForLabel, title, now)
 	}
 	desc := fmt.Sprintf("Scheduled run of formula %s on rig %s, created by the daemon's scheduled_slings patrol. Label %s is the run's identity; while this bead is open no second run is dispatched.", e.Formula, e.Rig, scheduledSlingLabel(e))
 	id, err := r.createBead(ctx, e.Rig, scheduledRunBead{Title: title, Labels: []string{scheduledSlingLabel(e)}, Description: desc, Priority: scheduledSlingPriority(e)})
