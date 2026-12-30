@@ -157,12 +157,11 @@ func writeMailDirectory(out, errOut io.Writer, b mailDirectorySource, asJSON boo
 	}
 
 	// 5. Well-known addresses. Every entry here resolves: gt mail send accepts
-	// --self, and parseGroupAddress accepts @town and @overseer. @crew and
-	// @witnesses have no rig to scope them and parseGroupAddress rejects them,
-	// so they are not listed as if they worked (gt-2czgm).
+	// --self, and @overseer is the only @group listed because it is the only
+	// group that resolves. @town, @rig, @crew and @witnesses have no agent
+	// registry to expand them, so a send to them is refused (gt-2czgm, gt-5goimt).
 	wellKnown := []DirectoryEntry{
 		{Address: "--self", Type: "well-known"},
-		{Address: "@town", Type: "special"},
 		{Address: "@overseer", Type: "special"},
 	}
 	entries = append(entries, wellKnown...)
