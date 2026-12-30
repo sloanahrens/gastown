@@ -2558,8 +2558,9 @@ func matchesTestPollution(record map[string]interface{}, field string, patterns 
 // with at least one pollution record removed, the truncated buffer is written
 // back over the export and pushed offsite (gt-q6ljl). A read error is returned,
 // never mistaken for end of input. "issues export writes description, design
-// and notes whole", so multi-megabyte lines are ordinary data.
-func filterTestPollutionStream(r io.Reader) ([]byte, int, error) {
+// and notes whole", so multi-megabyte lines are ordinary data. Each onDropped
+// callback gets the id (see pollutionRecordID) of every record removed.
+func filterTestPollutionStream(r io.Reader, onDropped ...func(id string)) ([]byte, int, error) {
 	reader := bufio.NewReader(r)
 	var out bytes.Buffer
 	removed := 0
@@ -2574,6 +2575,9 @@ func filterTestPollutionStream(r io.Reader) ([]byte, int, error) {
 					writeLine(&out, body)
 				} else if isTestPollution(record) {
 					removed++
+					for _, drop := range onDropped {
+						drop(pollutionRecordID(record))
+					}
 				} else {
 					writeLine(&out, body)
 				}
@@ -3518,7 +3522,7 @@ func sumRemoved(removed map[string]int) int {
 // applyPollutionFilter reads each shard of each database's issues export,
 // filters out test pollution records, and rewrites the shard. Returns the
 // records removed per database; a database it removed nothing from has no
-// entry.
+// entry. The log line names the dropped ids (see describePollutionIDs).
 //
 // The file is rewritten only when the read and the filter both succeed. A read
 // error means the buffer is a partial read, and writing it back would truncate
@@ -3538,31 +3542,63 @@ func (d *Daemon) applyPollutionFilter(gitRepo string, databases []string) map[st
 			continue
 		}
 		removed := 0
+		var ids []string
 		for _, issuesPath := range paths {
-			n, err := filterIssuesFile(issuesPath)
+			// A shard's ids are named only once its rewrite lands.
+			var shardIDs []string
+			n, err := filterIssuesFile(issuesPath, func(id string) { shardIDs = append(shardIDs, id) })
 			if err != nil {
 				d.logger.Printf("jsonl_git_backup: %s: pollution filter skipped: %v", db, err)
 				continue
 			}
 			removed += n
+			ids = append(ids, shardIDs...)
 		}
 		if removed > 0 {
-			d.logger.Printf("jsonl_git_backup: %s: filtered %d test-pollution record(s)", db, removed)
+			d.logger.Printf("jsonl_git_backup: %s: filtered %d test-pollution record(s): dropped %s", db, removed, describePollutionIDs(ids))
 			removedByDB[db] = removed
 		}
 	}
 	return removedByDB
 }
 
+// maxPollutionIDsLogged caps how many dropped ids one database's log line names.
+const maxPollutionIDsLogged = 20
+
+// pollutionRecordID names a dropped record by its string id, or "(no id)" if it has none.
+func pollutionRecordID(record map[string]interface{}) string {
+	if id, ok := record["id"].(string); ok && id != "" {
+		return id
+	}
+	return "(no id)"
+}
+
+// describePollutionIDs renders dropped ids for a log line, quoted so a control
+// character cannot break the line: at most maxPollutionIDsLogged, then "and N more".
+func describePollutionIDs(ids []string) string {
+	var b strings.Builder
+	for i, id := range ids {
+		if i == maxPollutionIDsLogged {
+			fmt.Fprintf(&b, ", and %d more", len(ids)-i)
+			break
+		}
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString(strconv.Quote(id))
+	}
+	return b.String()
+}
+
 // filterIssuesFile filters one issues shard (issues.jsonl, issues.2.jsonl, ...)
 // in place and returns the number of records removed. It writes the file only
 // when the whole read succeeded, so a read error leaves it byte-identical.
-func filterIssuesFile(path string) (int, error) {
+func filterIssuesFile(path string, onDropped ...func(id string)) (int, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return 0, err
 	}
-	filtered, removed, err := filterTestPollutionStream(f)
+	filtered, removed, err := filterTestPollutionStream(f, onDropped...)
 	f.Close()
 	if err != nil {
 		return 0, fmt.Errorf("read failed, %s left untouched: %w", filepath.Base(path), err)
