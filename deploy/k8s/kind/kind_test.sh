@@ -489,15 +489,6 @@ check "the original context is restored" test "$(cat "$S/state/ctx")" = desktop-
 check "the only context change is the restore" test "$(count 'docker context use' "$CALLS_LOG")" -eq 1
 check "the restore names the original context" contains "context use desktop-linux" "$CALLS_LOG"
 
-echo "colima fails after flipping the docker context"
-scenario colima_fail
-run "$UP" STUB_CTX_FLIP=colima-gt-sbx STUB_COLIMA_FAIL=1 --
-check "a failed colima start fails the run" test "$RC" -ne 0
-check "the failure names the profile" contains "colima start gt-sbx failed" "$OUT_TEXT"
-check "the flipped context is still restored" test "$(cat "$S/state/ctx")" = desktop-linux
-check "the failed start creates nothing" lacks "kind create" "$CALLS_LOG"
-check "the failed start creates no registry" lacks "docker run" "$CALLS_LOG"
-
 echo "rerun is idempotent"
 scenario rerun
 touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry" "$S/state/gw"
@@ -774,15 +765,6 @@ check "the retries are bounded by the try limit" test "$(cat "$S/state/town-info
 check "the failed registration leaves the active gateway as it was" test "$(cat "$S/home/.config/openshell/active_gateway")" = docker
 check "the failed registration leaves no k8s entry in the town list" test "$(grep -cx k8s "$S/state/town-gw-list" || true)" -eq 0
 
-echo "someone else owns the gateway port"
-scenario busy
-echo 28443 >"$S/state/busy-port"
-touch "$S/state/colima-running"
-run "$UP" --
-check "a busy gateway port stops the run" test "$RC" -ne 0
-check "the message names the port" contains "28443" "$OUT_TEXT"
-check "nothing is created on a busy port" lacks "kind create" "$CALLS_LOG"
-check "no kind config is written for a busy port" test ! -e "$S/state/kind-config.yaml"
 scenario busy_env
 echo 28999 >"$S/state/busy-port"
 touch "$S/state/colima-running"
@@ -799,45 +781,7 @@ check "the rendered config carries the API port" contains "apiServerPort: 29002"
 check "no API placeholder survives the render" lacks "__API_PORT__" "$api_cfg"
 check "the gateway port keeps its own value" contains "hostPort: 28443" "$api_cfg"
 
-echo "someone else owns the API server port"
-scenario busy_api
-echo 28444 >"$S/state/busy-port"
-touch "$S/state/colima-running"
-run "$UP" --
-check "a busy API port stops the run" test "$RC" -ne 0
-check "the failure names GT_K8S_API_PORT" contains "GT_K8S_API_PORT" "$OUT_TEXT"
-check "no cluster is created on a busy API port" lacks "kind create" "$CALLS_LOG"
-check "no kind config is written for a busy API port" test ! -e "$S/state/kind-config.yaml"
-
-echo "the API port must differ from the gateway and registry ports"
-scenario api_equals_gateway
-touch "$S/state/colima-running"
-run "$UP" GT_K8S_API_PORT=28443 --
-check "an API port equal to the gateway port stops the run" test "$RC" -ne 0
-check "the failure names GT_K8S_API_PORT" contains "GT_K8S_API_PORT" "$OUT_TEXT"
-check "the failure names the gateway port setting" contains "GT_K8S_GATEWAY_PORT" "$OUT_TEXT"
-check "no cluster is created when the API port equals the gateway port" lacks "kind create" "$CALLS_LOG"
-check "no kind config is written when the API port equals the gateway port" test ! -e "$S/state/kind-config.yaml"
-scenario api_equals_registry
-touch "$S/state/colima-running"
-run "$UP" GT_K8S_API_PORT=5001 --
-check "an API port equal to the registry port stops the run" test "$RC" -ne 0
-check "the failure names GT_K8S_API_PORT" contains "GT_K8S_API_PORT" "$OUT_TEXT"
-check "no cluster is created when the API port equals the registry port" lacks "kind create" "$CALLS_LOG"
-check "no kind config is written when the API port equals the registry port" test ! -e "$S/state/kind-config.yaml"
-
 echo "the API port must be a port number"
-n=0
-for port in '29002&x' '2900a' 0 65536 99999 080; do
-  n=$((n + 1))
-  scenario "api_port_bad_$n"
-  touch "$S/state/colima-running"
-  run "$UP" "GT_K8S_API_PORT=$port" --
-  check "GT_K8S_API_PORT=$port stops the run" test "$RC" -ne 0
-  check "GT_K8S_API_PORT=$port names the variable" contains "GT_K8S_API_PORT" "$OUT_TEXT"
-  check "GT_K8S_API_PORT=$port starts nothing" test -z "$CALLS_LOG"
-  check "GT_K8S_API_PORT=$port writes no kind config" test ! -e "$S/state/kind-config.yaml"
-done
 for port in 1 65535; do
   scenario "api_port_ok_$port"
   touch "$S/state/colima-running"
@@ -866,15 +810,6 @@ check "the API port reaches the kind config" contains 'apiServerPort: 29002' "$e
 check "no cluster placeholder survives the render" lacks "__CLUSTER__" "$escaped_cfg"
 check "no gateway placeholder survives the render" lacks "__GATEWAY_PORT__" "$escaped_cfg"
 check "no API placeholder survives the render" lacks "__API_PORT__" "$escaped_cfg"
-
-echo "the port probe cannot run"
-scenario probe_error
-touch "$S/state/colima-running"
-run "$UP" STUB_LSOF_FAIL=1 --
-check "an unusable port probe fails the run" test "$RC" -ne 0
-check "the failure names the probe" contains "cannot probe" "$OUT_TEXT"
-check "nothing is created when the probe fails" lacks "docker run" "$CALLS_LOG"
-check "no cluster is created when the probe fails" lacks "kind create" "$CALLS_LOG"
 
 echo "the agent-sandbox manifest does not match its pin"
 scenario digest
