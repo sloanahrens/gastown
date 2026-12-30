@@ -384,7 +384,7 @@ func compactWisps(bd *beads.Beads, allWisps []*beads.Issue, ttls map[string]time
 
 // listWisps reads the wisp plane. Ephemeral selects it explicitly: bd list
 // leaves wisps out of its default view, so an issues-plane query returns none
-// of them (gt-ekep1).
+// of them.
 func listWisps(bd beads.Client) ([]*beads.Issue, error) {
 	// Status "all" keeps closed wisps in the result; Priority -1 leaves the
 	// priority unfiltered (0 would mean P0).

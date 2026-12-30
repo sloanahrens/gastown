@@ -21,7 +21,7 @@ const (
 // doltSQLModeFor picks how gt dolt sql reaches the data from IsRunning's
 // answer. Embedded mode opens the local data directory, so it is refused when
 // the server state is unknown (a live server may hold it, gt-p2pafd) or when
-// the stopped server is remote or containerized rather than this host's (gt-aaxe8r).
+// the stopped server is remote or containerized rather than this host's.
 func doltSQLModeFor(running bool, _ int, isRunningErr error, config *doltserver.Config) (doltSQLMode, error) {
 	if isRunningErr != nil {
 		return doltSQLModeUnknown, fmt.Errorf("Dolt server state unknown; not opening the data directory: %w", isRunningErr)

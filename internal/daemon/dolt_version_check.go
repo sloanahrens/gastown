@@ -20,7 +20,7 @@ import (
 	"github.com/steveyegge/gastown/internal/templates"
 )
 
-// The Dolt image check (gt-goda5m): the town runs the newest stable
+// The Dolt image check: the town runs the newest stable
 // dolthub/dolt-sql-server image, so once an hour the daemon reads the image of
 // the town's Dolt container and asks Docker Hub for the newest release. A
 // container on an earlier minor than the newest release, or more than one patch
