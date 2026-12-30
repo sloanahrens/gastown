@@ -1,14 +1,17 @@
 package registry
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
+	"os"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/steveyegge/gastown/internal/diskmaint"
+	"github.com/steveyegge/gastown/internal/imagevalues"
 )
 
 // Config is what a registry target needs to measure and plan.
@@ -17,6 +20,9 @@ type Config struct {
 	Base string
 	// Kubeconfig and RecordsDir are the two in-use sources ReadInUse reads.
 	Kubeconfig, RecordsDir string
+	// PinFile is the file the daemon pod writes its polecat image reference to;
+	// its digest is kept. Empty is imagevalues.PodPolecatImageFile.
+	PinFile string
 	// Context is the cluster context every in-use kubectl call names, so the
 	// read never depends on the kubeconfig's current-context. Empty refuses the
 	// plan: kubectl would otherwise fall back to the file's own context, or to
@@ -151,6 +157,7 @@ func (t *Target) Plan(ctx context.Context, p diskmaint.Policy) (diskmaint.Plan, 
 	// report a clean plan without having checked.
 	in.Errs = append(in.Errs, t.readInstalled(&in)...)
 	in.Errs = append(in.Errs, t.readInUse(ctx, &in)...)
+	in.Errs = append(in.Errs, t.readPin(&in)...)
 
 	// Fetching every manifest is more than the plugin's 10-minute cooldown can
 	// pay, so a registry with nothing to delete is read by its tag listings
@@ -204,6 +211,26 @@ func (t *Target) readInUse(ctx context.Context, in *PlanInput) []string {
 		in.InUseRepos[repo] = true
 	}
 	return t.resolveTags(ctx, inUse.Tags, in.InUseDigests)
+}
+
+// readPin adds the digest the pin file names to in's in-use digests, so the
+// image seats pull by survives a prune. A missing file is no pin; any other
+// read error, or a file with no sha256 digest, is returned naming the file.
+func (t *Target) readPin(in *PlanInput) []string {
+	path := cmp.Or(t.cfg.PinFile, imagevalues.PodPolecatImageFile)
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return []string{fmt.Sprintf("pin file %s: %v", path, err)}
+	}
+	_, digest, _ := strings.Cut(strings.TrimSpace(string(data)), "@")
+	if !ValidDigest(digest) {
+		return []string{fmt.Sprintf("pin file %s: no sha256 digest", path)}
+	}
+	in.InUseDigests[digest] = true
+	return nil
 }
 
 // refusedPlan is the plan a run returns when a read failed: no actions, and the
