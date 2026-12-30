@@ -42,7 +42,7 @@ const PostLandStatusPassBudget = 20 * time.Second
 
 // PostLandAlarmWindow is how long a timed-out verdict keeps raising its
 // attention item, counted from the moment it timed out: long enough for the 24
-// hour townhealth reading to be the backstop behind it (gt-gg9hv.7.2), and
+// hour townhealth reading to be the backstop behind it, and
 // bounded so an old silence does not stay in the queue forever. The pending
 // entry is dropped when the window ends.
 const PostLandAlarmWindow = 7 * 24 * time.Hour
@@ -56,7 +56,7 @@ const PostLandLateReadInterval = 10 * time.Minute
 // PostLandOrphanAfter is how long a pending verdict waits before the runner
 // asks whether the run behind its check ended without one. The check normally
 // ends in about 1.3 minutes, so a run silent this long is gone rather than
-// slow (gt-c2es4c).
+// slow.
 const PostLandOrphanAfter = 10 * time.Minute
 
 // PostLandOrphanAskEvery is the least time between two asks of the run seam about
@@ -110,7 +110,7 @@ type PostLandStatusResult struct {
 
 // postLandCancelledDescription is what a status says when its run was canceled
 // before it judged the work: run 9957's post-land status read failure with
-// this description (gt-ybeeqc). It names no failing test, so it is not a
+// this description. It names no failing test, so it is not a
 // verdict on the commit.
 const postLandCancelledDescription = "has been cancelled" //nolint:misspell // the exact description Forgejo writes
 
@@ -119,7 +119,7 @@ const postLandCancelledDescription = "has been cancelled" //nolint:misspell // t
 // exact (case-insensitive, trimmed) so a real failure whose text merely
 // mentions a cancellation still reads red. Because the description is the only
 // evidence, a match never helps prove a commit green: a real failure wearing
-// the same text would otherwise be hidden (gt-gwwbua).
+// the same text would otherwise be hidden.
 func postLandStatusCancelled(st forgejo.CommitStatus) bool {
 	if st.Status != forgejo.StateFailure && st.Status != forgejo.StateError {
 		return false
@@ -129,14 +129,14 @@ func postLandStatusCancelled(st forgejo.CommitStatus) bool {
 
 // postLandStatusRead turns one combined-status read into a verdict. Every
 // status carrying context is read: one a user posted makes the read UNKNOWN,
-// because Forgejo attributes a workflow-posted status to no user
-// (gt-fn9e6.7), and with no creator on any of them one failure or error is red
+// because Forgejo attributes a workflow-posted status to no user,
+// and with no creator on any of them one failure or error is red
 // even beside a success. A canceled run contributes no verdict: it never
-// judged the work, so reading it as red raised a false red main (gt-ybeeqc).
+// judged the work, so reading it as red raised a false red main.
 // Another status carrying the context still decides: a real failure beside a
 // canceled run reads RED. A success beside one reads UNKNOWN, not GREEN,
 // because the canceled run's mark is its description alone and a real failure
-// could wear that text (gt-gwwbua). A commit whose only status is canceled
+// could wear that text. A commit whose only status is canceled
 // before it judged the work is UNKNOWN too, so main is judged by the next
 // commit's status.
 func postLandStatusRead(cs *forgejo.CombinedStatus, err error, name, sha string) PostLandStatusResult {
@@ -214,7 +214,7 @@ func postLandStatusRead(cs *forgejo.CombinedStatus, err error, name, sha string)
 			// A description is the only thing that called the set-aside status
 			// a canceled run, and the same text is what a real failure would
 			// carry. A success beside it therefore does not prove the commit
-			// green: reading GREEN here would hide that failure (gt-gwwbua).
+			// green: reading GREEN here would hide that failure.
 			return PostLandStatusResult{
 				Verdict: PostLandStatusUnknown,
 				State:   "canceled",
@@ -276,7 +276,7 @@ type RunEnd struct {
 
 // PendingPostLand is a landed commit whose status-mode verdict is still
 // waiting on CI. It lives in the rig's MainState, so a daemon restart resumes
-// the wait (gt-gg9hv.7.1).
+// the wait.
 type PendingPostLand struct {
 	// Land is the landing the verdict is for: the run the callbacks receive.
 	Land PostLand `json:"land"`
@@ -465,7 +465,7 @@ func (p *PostLandRunner) unrecorded(pl PostLand, err error) {
 // pending is asked about through RunEnded: when the run behind the check ended
 // without a verdict, the pass marks the entry orphaned and logs it once. The
 // mark follows only that pending read, so a green or red read in the same pass
-// decides the entry and nothing is marked (gt-xgjwe0).
+// decides the entry and nothing is marked.
 //
 // The pass reads at most PostLandStatusPassBudget in all, entries least
 // recently read first, so a long list neither holds the worker pass nor starves
@@ -596,7 +596,7 @@ func (p *PostLandRunner) PollPending(ctx context.Context) {
 		entries[i].LastRead, entries[i].LastState, entries[i].LastDescription = now, res.State, res.Description
 		// Only this read's own answer counts: a green or red read returned
 		// above, so the entry is marked orphaned only when the read that found
-		// it waiting is the one past the orphan window (gt-xgjwe0).
+		// it waiting is the one past the orphan window.
 		if line := p.checkOrphan(passCtx, &entries[i], res, now); line != "" {
 			orphanLines = append(orphanLines, line)
 		}
@@ -663,7 +663,7 @@ func (p *PostLandRunner) timedOut(e PendingPostLand, now time.Time, timeout time
 // stampWaited reports whether the entry has waited limit since stamp. A stamp
 // after now is a clock that stepped back, or a state file written by a runner
 // whose clock was ahead: it counts as waited, so a stored stamp cannot hold the
-// entry past its limit until the real clock reaches it (gt-ctavmh).
+// entry past its limit until the real clock reaches it.
 func stampWaited(now, stamp time.Time, limit time.Duration) bool {
 	return stamp.After(now) || now.Sub(stamp) >= limit
 }
@@ -707,8 +707,8 @@ func (p *PostLandRunner) checkOrphan(ctx context.Context, e *PendingPostLand, re
 }
 
 // coveredByGreen drops the entries a green on a descendant covers: a canceled
-// read (gt-82n9ew) or one whose run was found ended with the status still
-// pending (gt-qr1msg). The caller logs the returned lines once the save lands.
+// read or one whose run was found ended with the status still
+// pending. The caller logs the returned lines once the save lands.
 // A PerCommit runner covers nothing: each such entry waits for its own timeout.
 func (p *PostLandRunner) coveredByGreen(green string, entries []PendingPostLand) ([]PendingPostLand, []string) {
 	if green == "" || p.IsAncestor == nil || p.PerCommit {
@@ -959,8 +959,7 @@ func (p *PostLandRunner) fire(ctx context.Context, pl PostLand, name string, res
 // confirmed. It carries the status's description and the reason no revert
 // follows: a red status alone never reverts, since CI can fail on a commit
 // that is innocent (a docs-only landing, a runner restart or eviction). The
-// caller adds the packages the failed job's log names when it can read them
-// (gt-9jgomf).
+// caller adds the packages the failed job's log names when it can read them.
 func statusRedResult(res PostLandStatusResult, noRevert string) PostLandResult {
 	return PostLandResult{ExitCode: 1, Tail: res.Description, NoRevert: noRevert}
 }

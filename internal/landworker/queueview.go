@@ -13,7 +13,7 @@ const LandingQueueMaxAge = 3 * time.Minute
 
 // LandingQueueView holds the ready-to-land count each rig's worker published
 // at the top of its last pass, so a metrics sample can report the queue
-// without listing the same board in every rig (gt-hw6ih).
+// without listing the same board in every rig.
 //
 // The workers publish from their own goroutines while samples read, so every
 // access holds the view's mutex. A nil view is usable: it keeps no count and

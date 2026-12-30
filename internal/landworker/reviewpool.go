@@ -39,8 +39,8 @@ type ReviewPool struct {
 	mu      sync.Mutex
 	running map[string]*aheadRun
 	// tried holds, per bead, the head its last review ended at: that head is not
-	// started again on every pass, while a new head of the same bead is
-	// (gt-xa01yc). One entry per bead, for the life of the pool.
+	// started again on every pass, while a new head of the same bead is.
+	// One entry per bead, for the life of the pool.
 	tried map[string]string
 }
 
@@ -63,14 +63,14 @@ type aheadRun struct {
 // nothing is started in its place until the pool is offered the list again.
 // A work at the head the bead's last review ended at starts nothing: the pool
 // tried that head, so starting it again would repeat a failed review on every
-// pass, while a new head of the same bead is reviewed (gt-xa01yc). A work whose
+// pass, while a new head of the same bead is reviewed. A work whose
 // bead already has a stored review at its head starts nothing either: the
 // landing reuses that verdict, while a stored review at another head judged a
-// submission the seat has replaced, so that work is reviewed (gt-548kiy).
+// submission the seat has replaced, so that work is reviewed.
 // Nothing is started when no Reviewer is set, so every submission is a miss and
 // the landing runs om inline.
 //
-// A refused Begin means a landing hold or drain is on (gt-vb9qod): the call
+// A refused Begin means a landing hold or drain is on: the call
 // starts nothing more and asks no further Begin, while a work at a head its
 // seat has replaced still has its stale review canceled.
 func (p *ReviewPool) Offer(ctx context.Context, works []land.Work) {
@@ -88,27 +88,27 @@ func (p *ReviewPool) Offer(ctx context.Context, works []land.Work) {
 
 // start handles one work. A bead running at another head is reviewed at a head
 // its seat has replaced, so that review is canceled (om ends with its process
-// group) and the new head is left for the next Offer (gt-sor91y); the running
+// group) and the new head is left for the next Offer; the running
 // check comes before the cap, so a full pool still cancels a stale review, and
 // it comes before a hold, so a hold never leaves a stale review running. With
 // starts false the call only reaches that cancel and begins nothing else.
 //
 // A head the bead's last review tried is refused before that running check:
 // the offer of a tried head must start nothing and cancel nothing, so it can
-// never stop the review of the head that replaced it (gt-bnc6ah).
+// never stop the review of the head that replaced it.
 //
 // A stored review at the offered head (Hints) skips the work: the landing
 // already holds a verdict for it. The hint is asked after the running check, so
 // a work at a head its seat replaced still has its stale review canceled, and
 // before Begin, so a skip owes no End and leaves no hold waiting on one. A Hint
-// error counts as tried at that head and is logged once (gt-548kiy): starting
+// error counts as tried at that head and is logged once: starting
 // nothing leaves the bead to the landing's inline review, whereas reading an
 // unreadable record as no record would start a review the store may already
 // hold.
 //
 // A review certain to start asks Begin, when set, with p.mu held: no other
 // Offer can take the slot in between, so a true Begin never outlives the review
-// that owes its End. Begin false means a landing hold or drain is on (gt-vb9qod):
+// that owes its End. Begin false means a landing hold or drain is on:
 // start returns false with nothing started and no End owed. Everything is
 // decided under p.mu so two Offers racing cannot both start a review on the same
 // free slot.
@@ -158,14 +158,14 @@ func (p *ReviewPool) start(ctx context.Context, w land.Work, starts bool) bool {
 }
 
 // review makes one review under the child of ctx that start made. A panic in
-// the reviewer is recovered and logged on one line naming the bead (gt-4m0ccu),
+// the reviewer is recovered and logged on one line naming the bead,
 // so a broken review takes down neither the daemon nor the hold waiting on it.
 // End runs once for every review that began, panic or not, before the entry
 // leaves the map and before done closes, so a Wait released by the empty map
 // already sees the review's End. The guard in start makes the entry under
 // w.BeadID this run's own. The run's own head is recorded as tried in the same
 // critical section that drops the entry, so a pass that finds the entry gone
-// also finds that head tried and starts no review of it again (gt-xa01yc).
+// also finds that head tried and starts no review of it again.
 func (p *ReviewPool) review(ctx context.Context, w land.Work, run *aheadRun) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -208,7 +208,7 @@ func (p *ReviewPool) Wait() {
 }
 
 // Await returns when bead has no review running at head, or when ctx is done. A
-// review of the bead at another head returns at once (gt-rudbr6): its verdict
+// review of the bead at another head returns at once: its verdict
 // judges a submission the caller is not landing, so waiting could not make a
 // usable verdict appear. head is the submission the caller means to land. A
 // wait ended by ctx leaves the review running: only the review's own end

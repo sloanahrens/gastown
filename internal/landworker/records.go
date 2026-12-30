@@ -21,7 +21,7 @@ type RecordQueue interface {
 // drainRecordQueue writes the landing records an earlier pass queued because bd
 // would not take them, and drops each one its bead already carries. A record
 // that still cannot be written waits for a later pass, and one line says how
-// many do. Nil skips it (gt-qa5ge8).
+// many do. Nil skips it.
 func (w *Worker) drainRecordQueue() {
 	if w.Records == nil {
 		return
@@ -78,7 +78,7 @@ func (w *Worker) writeQueuedRecord(rec land.PendingRecord) bool {
 // is present when the notes hold its text, so a second, different refusal of
 // one kind on one head is still written. An entry queued under the old key,
 // "<head> <kind>", is present when the notes carry any rejection block of that
-// head and kind, as before the key named its text (gt-qvzun2). Every block is
+// head and kind, as before the key named its text. Every block is
 // read, not the last: a note followed by a newer block is still on the bead.
 func notesRecordPresent(notes string, rec land.PendingRecord) bool {
 	if oldNotesKey(rec.Key) {
@@ -90,7 +90,7 @@ func notesRecordPresent(notes string, rec land.PendingRecord) bool {
 
 // oldNotesKeyRE matches a rejection note's old idempotency key: exactly a
 // head, one space and a kind. The newer key adds a digest of the note text as
-// a third field (gt-m2sqqq), so it never matches and is judged by its text.
+// a third field, so it never matches and is judged by its text.
 var oldNotesKeyRE = regexp.MustCompile(`^[0-9a-fA-F]+ \S+$`)
 
 // oldNotesKey reports whether key is an old-key rejection note record.
