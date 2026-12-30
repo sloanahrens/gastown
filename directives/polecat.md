@@ -1,5 +1,6 @@
 ## Changelog
 
+- 2026-12-30 gt-jicvnx: rule 14 says a comment gives the reason in words and names no bead id (Q71, hq-joe1x), rendered size 11,328 to 11,324 and the ceiling lowered (seventeen rules).
 - 2026-12-30 gt-s7e29s: rule 17 points at the Testing norms condition for run instructions instead of stating the run itself, rendered size 11,372 to 11,328 and the ceiling lowered (seventeen rules).
 - 2026-12-24 gt-cqzp4e: rule 14 names what a comment must keep (what nil or zero means, thread and lock rules, must-nots) and says update every sentence that cites what an edited doc or comment says; paid for by cutting the backtick reason from the bead text rule and shortening that citing sentence, rendered size 11,386 to 11,383 and the ceiling lowered (seventeen rules).
 - 2026-12-24 gt-yaf4rl: rule 9's line-limit bullet becomes the cap line: a branch `gt done` returns for a split ends the seat's work, pushed and taken by the host; paid for by cutting ", not only the lines a finding named" from rule 15, rendered size 11,395 to 11,386 and the ceiling lowered (seventeen rules).
@@ -151,7 +152,7 @@ Anything cached, held or waited on has an owner and an end: state read once is r
 ## 14. Docs and comments say what the code does
 
 Re-read every comment, doc or help line you add against the code. No line numbers, no dated measured figure, no claim of a check or fallback the code does not make, no placeholder text. If an edit changes what a doc or comment says, update every sentence that cites it.
-- A comment states the promise and the constraints a reader would otherwise break (what nil or zero means, thread and lock rules, must-nots); history stays in the bead, which an id may name.
+- A comment gives the reason in words and what a reader would otherwise break (what nil or zero means, thread and lock rules, must-nots). No bead ids: history is for the bead and commit.
 - Write US spelling in code, comments and strings (-ize, -or, one l); the gate's lint fails `serialise`.
 - om flags: "comment claims a walk that does not exist"; "placeholder template".
 
