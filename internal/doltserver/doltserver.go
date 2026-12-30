@@ -3380,7 +3380,6 @@ type InitRigResult struct {
 	// for a rig that has none: its route names the tracker backend. It is
 	// empty whenever Created is true or the database already existed, so a
 	// caller can tell those cases apart without looking at the filesystem.
-	//
 	SkipReason string
 	// Remote says this run took InitRig's remote path, so the database lives on
 	// the town's remote Dolt server and has no local data directory. It reports
@@ -3411,7 +3410,6 @@ func (h *host) InitRig(townRoot, rigName string) (InitRigResult, error) {
 	// A rig whose route names the tracker backend keeps its beads there, so a
 	// database made here is one nothing reads: every data-directory walk still
 	// finds it, backs it up, measures it and reaps it as a leftover.
-	//
 	route, err := rigTrackerRoute(townRoot, rigName)
 	if err != nil {
 		return InitRigResult{}, err
@@ -3631,7 +3629,6 @@ func databaseIdentifier(name string) (string, error) {
 // beads.GetPrefixForRig reads it), and the beads prefix mayor/rigs.json records
 // for the rig. A table that cannot be read is an error, never nil: reading it
 // as "not on the tracker" would create the database the route refuses.
-
 func rigTrackerRoute(townRoot, rigName string) (*beads.Route, error) {
 	routes, err := beads.LoadRoutes(beads.GetTownBeadsPath(townRoot))
 	if err != nil {
@@ -4372,7 +4369,6 @@ func (h *host) RemoveDatabase(townRoot, dbName string, force bool) error {
 			// removing the directory is safe. Any other failure (timeout, lock,
 			// connection error) leaves the server possibly holding the files,
 			// so without --force stop here rather than delete them from under it.
-			//
 			if !force && !isDatabaseUnknownError(dropErr.Error()) {
 				return fmt.Errorf("DROP DATABASE %q failed, directory left in place (use --force to remove anyway): %w", dbName, dropErr)
 			}
@@ -4635,7 +4631,6 @@ func (h *host) EnsureMetadataForBeadsDir(townRoot, beadsDir, rigName string, dol
 	// that rigs with short prefixes get the correct database name, not the full
 	// rig directory name.
 	// A registered rig's registry dolt_database outranks the rig name.
-	//
 	explicitDB := len(doltDatabase) > 0 && doltDatabase[0] != ""
 	effectiveDB := rigName
 	if explicitDB {
@@ -5340,7 +5335,6 @@ var errNoProbeDatabase = errors.New("no database to probe")
 // read-only, Unknown if the probe could not run — no database to aim at, or
 // the write probe failed for some reason other than read-only. Unknown is not
 // "writable": a caller that acts only on Fail has decided that itself.
-
 func (h *host) CheckReadOnly(townRoot string) guard.Result {
 	config := h.DefaultConfig(townRoot)
 
