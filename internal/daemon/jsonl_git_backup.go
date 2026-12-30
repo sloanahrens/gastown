@@ -395,7 +395,14 @@ func (d *Daemon) syncJsonlGitBackup() {
 		n, err := export(db, gitRepo, cmdDir, scrub)
 		if err != nil {
 			if errors.Is(err, errEventsExportPartial) {
-				d.logger.Printf("jsonl_git_backup: %s: export in progress, holding back: %v", db, err)
+				cause := err
+				// A lone partial events pass is wrapped with the other tables' failure
+				// text; log its own cause so progress does not read as a failure.
+				var supp supplementalTableError
+				if errors.As(err, &supp) && supp.err != nil {
+					cause = supp.err
+				}
+				d.logger.Printf("jsonl_git_backup: %s: events export in progress, continuing next cycle: %v", db, cause)
 				partial = append(partial, db)
 				// A pass in progress for eventsPartialFailAfter or more is a failure, not a quiet hold-back.
 				var started eventsExportPartialError
@@ -764,7 +771,11 @@ func (d *Daemon) exportDatabaseToJsonlFor(db, gitRepo, dataDir string, scrub boo
 			tn, err = exportTable(table, beadsql.BackupTable(db, table), dbDir, dataDir, budget)
 		}
 		if err != nil {
-			d.logger.Printf("jsonl_git_backup: %s/%s: export failed: %v", db, table, err)
+			if errors.Is(err, errEventsExportPartial) {
+				d.logger.Printf("jsonl_git_backup: %s/%s: export in progress: %v", db, table, err)
+			} else {
+				d.logger.Printf("jsonl_git_backup: %s/%s: export failed: %v", db, table, err)
+			}
 			tableFailures = append(tableFailures, supplementalFailure{table: table, err: err})
 			continue
 		}
