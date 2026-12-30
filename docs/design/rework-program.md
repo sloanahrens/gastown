@@ -1,6 +1,6 @@
 # Cut the polecat time lost to review rework and seat restarts
 
-Status: closed (program bead gt-g3axjd). Approved by the operator, 2026-11-13 (grilling round 1, Q1 to Q8, all accepted).
+Status: closed (program bead gt-g3axjd), closed 2026-12-12 (23:40Z). Close reason on the bead: "Both program goals met (gt land rework-stats 12-12): 2+ om rounds 37.3% -> 12.4% (target ~15%), mean polecat minutes per landed bead 20.7 -> 5.2 (target a one-third cut)." Approved by the operator, 2026-11-13 (grilling round 1, Q1 to Q8, all accepted).
 
 Where each decision is recorded in this file: Q1 under "Goal and measure"; Q2 lever 1; Q3 lever 7; Q4 lever 3; Q5 lever 4; Q6 lever 5; Q7 lever 2; Q8 lever 6. The full text of the grilling round is on program bead gt-g3axjd, which is not in this repository.
 
