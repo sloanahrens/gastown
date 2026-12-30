@@ -13,7 +13,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -87,6 +89,8 @@ type BdGateway struct {
 	TokenFile string
 	// Caller is the X-Gt-Caller value the gateway logs.
 	Caller string
+	// ParentArgv returns the parent's argv; nil reads /proc/<ppid>/cmdline.
+	ParentArgv func() ([]string, error)
 	// TimeoutMS is the head's requested limit. Zero means gatewayDefaultTimeoutMS.
 	TimeoutMS int
 	// HTTP sends the requests. Nil uses an http.Client bounded by the call's
@@ -191,6 +195,7 @@ func (g BdGateway) Launch(call Call) (int, error) {
 	// fresh request is built for each: the request whose dial failed was closed by
 	// the client, so it cannot be sent again.
 	headLine := append(head, '\n')
+	origin := g.origin()
 	newRequest := func(ctx context.Context) *http.Request {
 		body := io.MultiReader(bytes.NewReader(headLine), stdin)
 		// validate parsed the URL and the method is fixed, so building the request
@@ -199,6 +204,9 @@ func (g BdGateway) Launch(call Call) (int, error) {
 		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set("Content-Type", gatewayContentType)
 		req.Header.Set("X-Gt-Caller", g.caller())
+		if origin != "" {
+			req.Header.Set("X-Gt-Origin", origin)
+		}
 		return req
 	}
 	// A gateway roll restarts the gateway, so a dial can be refused for a moment
@@ -688,6 +696,39 @@ func (g BdGateway) caller() string {
 		return g.Caller
 	}
 	return gatewayDefaultCaller
+}
+
+// gtOriginPattern is the only shape of a command word sent as X-Gt-Origin.
+var gtOriginPattern = regexp.MustCompile(`^[a-z][a-z-]{0,23}$`)
+
+// origin is the X-Gt-Origin value: the first non-flag command word of a parent named gt.
+func (g BdGateway) origin() string {
+	argv, err := g.parentArgv()
+	if err != nil || len(argv) == 0 || filepath.Base(argv[0]) != "gt" {
+		return ""
+	}
+	for _, arg := range argv[1:] {
+		if strings.HasPrefix(arg, "-") {
+			continue
+		}
+		if gtOriginPattern.MatchString(arg) {
+			return arg
+		}
+		return ""
+	}
+	return ""
+}
+
+// parentArgv reads the parent's argv with the injected reader, or /proc when none is set.
+func (g BdGateway) parentArgv() ([]string, error) {
+	if g.ParentArgv != nil {
+		return g.ParentArgv()
+	}
+	data, err := os.ReadFile("/proc/" + strconv.Itoa(os.Getppid()) + "/cmdline")
+	if err != nil {
+		return nil, err
+	}
+	return strings.Split(strings.TrimSuffix(string(data), "\x00"), "\x00"), nil
 }
 
 // timeoutMS is the head's requested limit, with the default for an unset one.

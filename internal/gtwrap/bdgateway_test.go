@@ -179,6 +179,54 @@ func TestBdGatewayTarget(t *testing.T) {
 	}
 }
 
+// TestBdGatewayOrigin: a gt parent names its command word in X-Gt-Origin; other parents or readers send no header.
+func TestBdGatewayOrigin(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	tests := []struct {
+		name string
+		argv func() ([]string, error)
+		want string
+	}{
+		{"gt sling", func() ([]string, error) { return []string{"/usr/local/bin/gt", "sling", "gt-abc12"}, nil }, "sling"},
+		{"gt flag then sling", func() ([]string, error) { return []string{"/usr/local/bin/gt", "-v", "sling"}, nil }, "sling"},
+		{"shell parent", func() ([]string, error) { return []string{"/bin/bash", "-c", "bd show gt-x"}, nil }, ""},
+		{"failing reader", func() ([]string, error) { return nil, errors.New("no /proc") }, ""},
+		{"bare gt", func() ([]string, error) { return []string{"/usr/local/bin/gt"}, nil }, ""},
+		{"empty argv", func() ([]string, error) { return nil, nil }, ""},
+		{"not a command word", func() ([]string, error) { return []string{"/usr/local/bin/gt", "gt-abc12", "sling"}, nil }, ""},
+		{"nil reader", nil, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var got []string
+			doer := doerFunc(func(req *http.Request) (*http.Response, error) {
+				got = req.Header.Values("X-Gt-Origin")
+				return gatewayResponse(t, bdgateway.ExitFrame(0)), nil
+			})
+			g, _, _, _ := gatewayTarget(t, town, writeGatewayToken(t, "sekrit"), doer)
+			g.ParentArgv = tt.argv
+			call := Call{
+				Argv: []string{"bd", "show", "gt-x"},
+				Env:  []string{"BEADS_DIR=" + filepath.Join(town, "gastown", ".beads")},
+				Dir:  town,
+			}
+			exit, err := g.Launch(call)
+			if err != nil || exit != 0 {
+				t.Fatalf("Launch = (%d, %v), want the call to run", exit, err)
+			}
+			want := []string{tt.want}
+			if tt.want == "" {
+				want = nil
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("X-Gt-Origin = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 // recordingStdin is a caller's stdin a call must not read: a read is recorded
 // and ends the stream at once, so a call that reads it still returns and the
 // test reports the read, while a call that reads none never touches it (a pipe
