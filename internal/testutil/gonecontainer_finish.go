@@ -10,9 +10,10 @@ import (
 // reportContainerAtFinish says how the shared test Dolt container ended when
 // the test binary exits non-zero, so a run whose later bd call found no
 // container still names its death (gt-5bbmmm). A read that fails is part of
-// the text; a passing run writes nothing, and the exit code never changes.
+// the text; a passing run or one that started no container writes nothing, and
+// the exit code never changes.
 func reportContainerAtFinish(w io.Writer, code int, state containerState, logTail containerLog) {
-	if code == 0 {
+	if code == 0 || state == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), goneContainerReadTimeout)

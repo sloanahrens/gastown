@@ -43,17 +43,17 @@ func TestReportContainerAtFinish(t *testing.T) {
 	}
 }
 
-// TestReportContainerAtFinishNoContainerAndReadFailure: a nil state names no
-// container, and a failed state read is text inside the report, not a skip.
+// TestReportContainerAtFinishNoContainerAndReadFailure: a nil state writes
+// nothing about the container, and a failed state read is text inside the
+// report, not a skip.
 func TestReportContainerAtFinishNoContainerAndReadFailure(t *testing.T) {
 	t.Parallel()
 	t.Run("no container", func(t *testing.T) {
 		t.Parallel()
 		var out bytes.Buffer
 		reportContainerAtFinish(&out, 1, nil, nil)
-		want := "shared test Dolt container at exit (test binary exit code 1): no shared Dolt container was started"
-		if got := strings.TrimSpace(out.String()); got != want {
-			t.Errorf("reportContainerAtFinish() = %q, want %q", got, want)
+		if out.Len() != 0 {
+			t.Errorf("reportContainerAtFinish(nil) wrote %q, want nothing", out.String())
 		}
 	})
 	t.Run("state read fails", func(t *testing.T) {
@@ -86,7 +86,7 @@ const exitedDetail = "status exited, exit code 137, OOM-killed, finished 2026-12
 
 // TestFinishReportsTheContainerEnd: Finish takes the shared container's reads
 // through the host seam and writes the end it names, after the exit code is
-// final (gt-5bbmmm). Without a container the report names none.
+// final (gt-5bbmmm). Without a container it writes nothing about the container.
 func TestFinishReportsTheContainerEnd(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -96,8 +96,7 @@ func TestFinishReportsTheContainerEnd(t *testing.T) {
 	}{
 		{"exited container", func() (containerState, containerLog) { return exitedContainer() },
 			[]string{"shared test Dolt container at exit (test binary exit code 3): " + exitedDetail, "Server ready."}},
-		{"no container", func() (containerState, containerLog) { return nil, nil },
-			[]string{"shared test Dolt container at exit (test binary exit code 3): no shared Dolt container was started"}},
+		{"no container", func() (containerState, containerLog) { return nil, nil }, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -105,6 +104,9 @@ func TestFinishReportsTheContainerEnd(t *testing.T) {
 			f.containerReads = tc.reads
 			if code := (&Hermetic{host: f.harnessHost}).Finish(3); code != 3 {
 				t.Errorf("Finish(3) = %d, want the exit code unchanged at 3", code)
+			}
+			if tc.want == nil && f.stderr.Len() != 0 {
+				t.Errorf("stderr = %q, want nothing about the container", f.stderr.String())
 			}
 			for _, want := range tc.want {
 				if !strings.Contains(f.stderr.String(), want) {
