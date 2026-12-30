@@ -25,9 +25,10 @@ commit (gt-pmxo9); gt is reinstalled after most landings, so without this
 plugin every sandbox sling would be refused until someone rebuilt the image by
 hand.
 
-`rebuild_gt` installs at most once per 30 minutes, so this plugin builds about
-48 times a day; a build is three cross-compiles and a `docker build`, about a
-minute.
+`make install` and `make polecat-image` run this build (`make install` through
+`cmd/gt-installer`, which the daemon's `rebuild_gt` job also runs). A pod roll
+uses the image CI pushed, not one built here. A build is three cross-compiles
+and a `docker build`.
 
 `make install` (`cmd/gt-installer`) runs this plugin itself: by default it
 builds the image before it swaps the binary and fails the install if the build
