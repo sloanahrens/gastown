@@ -80,6 +80,18 @@ var attachedValueFlags = map[string]map[string]bool{
 	"update": {"--if-revision": true},
 }
 
+// canonicalFlag maps list's -l and -n to the long flags they answer as; any
+// other name is returned as given.
+func canonicalFlag(command, name string) string {
+	switch {
+	case command == "list" && name == "-l":
+		return "--label"
+	case command == "list" && name == "-n":
+		return "--limit"
+	}
+	return name
+}
+
 // parseReadArgs reads args for the command path, which is the first len(words)
 // operands. Whether a flag takes a value is bd's own table, so a flag this
 // verb refuses still keeps its value from being read as an operand.
@@ -94,26 +106,28 @@ func parseReadArgs(command string, args []string) (parsedRead, error) {
 			if arg == "" && !allowsEmptyValue(command, pending) {
 				return out, fmt.Errorf("flag %s needs a value", pending)
 			}
-			out.flags[pending] = append(out.flags[pending], arg)
+			name := canonicalFlag(command, pending)
+			out.flags[name] = append(out.flags[name], arg)
 			pending = ""
 		case pastSeparator:
 			out.operands = append(out.operands, arg)
 		case arg == "--":
 			pastSeparator = true
 		case isFlag(arg):
-			name, value, inline := strings.Cut(arg, "=")
-			takes := takesValue(command, name)
+			typed, value, inline := strings.Cut(arg, "=")
+			takes := takesValue(command, typed)
+			name := canonicalFlag(command, typed)
 			if _, seen := out.flags[name]; !seen {
 				out.order = append(out.order, name)
 			}
 			switch {
 			case takes && inline:
 				if value == "" && !allowsEmptyValue(command, name) {
-					return out, fmt.Errorf("flag %s needs a value", name)
+					return out, fmt.Errorf("flag %s needs a value", typed)
 				}
 				out.flags[name] = append(out.flags[name], value)
 			case takes:
-				pending = name
+				pending = typed
 			case inline && attachedValueFlags[command][name]:
 				out.flags[name] = append(out.flags[name], value)
 			case attachedValueFlags[command][name]:
