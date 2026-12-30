@@ -2,7 +2,7 @@
 
 # Rolling Dolt squash v2: no operator, no drain, no hold
 
-It replaces the "First manual run" of [the 2026-11-01 design](dolt-rolling-squash.md), whose preconditions and ceremony it removes.
+It replaces the "First manual run" of the 2026-11-01 design, whose preconditions and ceremony it removes; "Recovery by swap state" below holds its exact recovery commands.
 
 ## Why it changed
 
@@ -134,6 +134,20 @@ Recorded per run: a ledger line (commits before and after, durations of the squa
 | After the swap, no `compact-work` | keep the new `main`; `main-pre-squash` stays until the retention check passes; restore from the nightly backup only on a failed second verification |
 | `main-pre-squash-kept` exists | keep it; the next swap stops on it until a person reads it as step 8 says and deletes it |
 | A dead run found at the next check | recover by the branch state above, then raise a high item |
+
+## Recovery by swap state
+
+"Recovery by state" above names the state and the branch to restore; this table keeps the exact commands and the check that proves the recovery worked. The record every check compares against is the BEFORE record, taken before the swap: the main tip, each versioned table's row count and `dolt_hashof_table`, and the commit count (step 3). Find the state first: `SELECT name, hash FROM dolt_branches ORDER BY name;` and compare `dolt_hashof('main')` with the BEFORE tip. Every row ends with an escalation (high; critical from S3 on).
+
+| State | What exists | Commands, in this order | Check that proves it |
+|---|---|---|---|
+| S0: before the swap | `main` (original), possibly `compact-base`, `compact-work` | If a rebase session is open or died (`SELECT COUNT(*) FROM dolt_rebase` on `compact-work` answers, or docs/dolt-history-offline.md's check says so): `CALL DOLT_REBASE('--abort');` first. Then `CALL DOLT_CHECKOUT('main'); CALL DOLT_BRANCH('-D','compact-work'); CALL DOLT_BRANCH('-D','compact-base');` | `dolt_hashof('main')` equals the BEFORE tip; `dolt_branches` lists only `main` |
+| S1: after the first rename, before the second | NO `main`; `main-pre-squash` (original); `compact-work`, `compact-base` | `CALL DOLT_BRANCH('-m','main-pre-squash','main');` then drop `compact-work` and `compact-base` | `dolt_hashof('main')` equals the BEFORE tip; every table's `dolt_hashof_table` equals the BEFORE record; `bd list --limit 1` answers |
+| S2: after the swap, its verification pending or failed | `main` (SQUASHED), `main-pre-squash` (original), `compact-base` | First `CALL DOLT_BRANCH('-m','main','main-squashed-FAILED');` THEN `CALL DOLT_BRANCH('-m','main-pre-squash','main');` (reverse order: the squashed branch is renamed, never deleted, before the original is back); drop `compact-base`; keep `main-squashed-FAILED` until the failed verification is explained | `dolt_hashof('main')` equals the BEFORE tip; table hashes equal the BEFORE record; `main-squashed-FAILED` still exists |
+| S3: swap verified, before the old history is dropped | `main` (squashed, verified), `main-pre-squash` (original), `compact-base` | Re-run the BEFORE counts and hashes on `main` against the saved record. If every one matches, drop `main-pre-squash` and `compact-base`. If any differs, or the BEFORE record is gone, treat it as S2 (the original is kept) | the saved record and `main` agree on every table before `main-pre-squash` is dropped; after the drop `dolt_branches` lists only `main` |
+| S4: after the old history is dropped | `main` (squashed, verified); the original history is gone | No branch recovery exists. Restore `gt` from the nightly backup per docs/dolt-restore.md: `~/gt-backups/dolt/<date>/gt`, `finished` no more than 6 hours before the run began | the restored `gt` matches the BACKUP's own record, not the BEFORE record (the backup can be up to 6 hours older than the run, so the two differ by every write since): its tip and per-table `dolt_hashof_table` values as recorded when the backup finished (the manifest, or a hash taken on the copy before use); the writes between the backup and the run are not in it, and are replayed from the JSONL backup repository (its 15-minute commits) only on the operator's decision; escalate critical |
+
+Why this order: `DOLT_BRANCH('-m', old, 'main')` fails while a branch named `main` exists, so with both branches present the squashed one must be renamed away first; renaming (not deleting) keeps both histories reachable until the original is checked.
 
 ## Rollout (Q7)
 
