@@ -174,6 +174,39 @@ func eventsActor(t *testing.T, s store.Store) {
 
 func init() {
 	register(Case{Name: "an event carries the issue's status after the change, and none after a delete", Run: eventsCarryStatus})
+	register(Case{Name: "defer_until and metadata events carry the old and new value", Run: eventsCarryChangedValues})
+}
+
+// eventsCarryChangedValues: defer_until and metadata events say what the write
+// replaced and wrote, so a bad write can be read back from the feed.
+func eventsCarryChangedValues(t *testing.T, s store.Store) {
+	is := mustCreate(t, s, api.CreateParams{Rig: "gt", Title: "values"})
+	first := time.Date(2026, 1, 2, 3, 4, 5, 123456000, time.UTC)
+	next := first.Add(24 * time.Hour)
+	mustUpdate(t, s, is.ID, api.UpdatePatch{DeferUntil: &first, SetMetadata: map[string]string{"k": "one"}}, api.Guard{})
+	mustUpdate(t, s, is.ID, api.UpdatePatch{DeferUntil: &next, SetMetadata: map[string]string{"k": "two"}}, api.Guard{})
+	mustUpdate(t, s, is.ID, api.UpdatePatch{DeferUntil: &time.Time{}, UnsetMetadata: []string{"k"}}, api.Guard{})
+	got := eventsFor(t, s, is.ID)
+	for field, want := range map[string]string{
+		"defer_until": "<nil> -> 2026-01-02T03:04:05.123456Z | 2026-01-02T03:04:05.123456Z -> 2026-01-03T03:04:05.123456Z | 2026-01-03T03:04:05.123456Z -> <nil>",
+		"metadata.k":  "<nil> -> one | one -> two | two -> <nil>",
+	} {
+		var have []string
+		for _, e := range got {
+			if e.Op == "updated" && e.Comment != nil && *e.Comment == field {
+				have = append(have, eventVal(e.OldValue)+" -> "+eventVal(e.NewValue))
+			}
+		}
+		if joined := strings.Join(have, " | "); joined != want {
+			t.Errorf("%s events = %q, want %q", field, joined, want)
+		}
+	}
+}
+func eventVal(p *string) string {
+	if p == nil {
+		return "<nil>"
+	}
+	return *p
 }
 
 func eventStatus(t *testing.T, e api.Event) string {
