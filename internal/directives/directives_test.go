@@ -315,6 +315,31 @@ func TestPolecatDirectiveRule17HasItsBody(t *testing.T) {
 	}
 }
 
+// TestTownRunRulesAreConditional pins gt-s7e29s: town run rules apply only where the rig does not give the run to the gate.
+func TestTownRunRulesAreConditional(t *testing.T) {
+	t.Parallel()
+	t.Run("rule 17 opens with the condition", func(t *testing.T) {
+		t.Parallel()
+		text := readDirective(t, "polecat.md")
+		_, rule, ok := strings.Cut(text, "\n## 17. Run the tier the gate skips\n")
+		if !ok {
+			t.Fatal("polecat.md has no rule 17")
+		}
+		rule, _, _ = strings.Cut(rule, "\n# Before gt done")
+		const condition = "Where your rig's directive does not give the run to the gate, "
+		if !strings.HasPrefix(strings.TrimSpace(rule), condition) {
+			t.Errorf("rule 17 does not open with %q", condition)
+		}
+	})
+	t.Run("While you work bullet opens with the condition", func(t *testing.T) {
+		t.Parallel()
+		const condition = "Where your rig's directive does not say the gate runs the code, "
+		if !strings.Contains(readDirective(t, "_common.md"), "\n- "+condition) {
+			t.Errorf("_common.md has no While you work bullet opening with %q", condition)
+		}
+	})
+}
+
 // TestPolecatDirectiveLineLimitIsACap holds rule 9 to its line-limit bullet in
 // rule 9's own section, so the same words in another rule fail it. A line limit
 // is a cap, and a branch gt done returns for a split ends the seat's work
