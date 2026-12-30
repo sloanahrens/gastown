@@ -22,7 +22,7 @@ type daemonGit interface {
 	FetchRefspecWithTimeout(remote, refspec string, timeout time.Duration) error
 	// FetchRefWithoutTracking fetches a ref and writes no remote-tracking ref,
 	// so a fetch of a submitted branch cannot lose a lock race with a sling's
-	// fetch of the same repository (gt-mjdmpk).
+	// fetch of the same repository.
 	FetchRefWithoutTracking(remote, ref string, timeout time.Duration) error
 	// RemoteBranchTip reads a branch's tip at a remote, which is how the
 	// attention tick reads a rig's landing target without fetching it.
@@ -46,12 +46,12 @@ type daemonGit interface {
 
 	// OperationInProgress names the merge or rebase a worktree is in the middle
 	// of, so the checkpoint dog can tell a mid-conflict worktree from a dirty
-	// one (gt-kbp1t). It asks git through the handle's runner, so it answers for
-	// a sandbox clone as well as a host worktree (gt-m5mwdv).
+	// one. It asks git through the handle's runner, so it answers for
+	// a sandbox clone as well as a host worktree.
 	OperationInProgress() (string, error)
 	git.RevertReader
 	// DiffNumstat reads the numstat diff of base..head, which the follow-up
-	// diff budget counts for a seat's submission (gt-teuqaf).
+	// diff budget counts for a seat's submission.
 	DiffNumstat(base, head string) (string, error)
 
 	// The JSONL backup repository.
@@ -88,14 +88,13 @@ type daemonGit interface {
 
 	// RefExists, ShowFileAtRev and ShowFileBytesAtRev read a rig repository's
 	// tracked files, which is how a rig's repo-committed .gastown/settings.json
-	// tier is read (gt-yj6g1); the rig's directive files are read byte for byte
+	// tier is read; the rig's directive files are read byte for byte
 	// through ShowFileBytesAtRev.
 	RefExists(ref string) (bool, error)
 	ShowFileAtRev(ref, path string) (string, error)
 	ShowFileBytesAtRev(ref, path string) ([]byte, error)
 	// TreeFileBlobs lists every file of a rev's tree, so the workflow files a
-	// rig's main carries are found by listing, not by guessing their names
-	// (gt-gg9hv.7.4).
+	// rig's main carries are found by listing, not by guessing their names.
 	TreeFileBlobs(rev string) (map[string]string, error)
 
 	// Rig repository upkeep, for the git_hygiene patrol.
@@ -106,7 +105,7 @@ type daemonGit interface {
 	RemoteDefaultBranch() string
 	// RefreshRemoteDefaultBranch fetches only remote's default branch into
 	// this clone's remote-tracking ref for it; the landing worker asks a
-	// landed bead's author seat for it (gt-fn9e6.55).
+	// landed bead's author seat for it.
 	RefreshRemoteDefaultBranch(remote string) error
 	ListBranches(pattern string) ([]string, error)
 	DeleteBranch(name string, force bool) error
@@ -116,7 +115,7 @@ type daemonGit interface {
 	Cherry(upstream, head string) (string, error)
 	// MergeCommitsAhead counts a branch's merge commits beyond a base, which
 	// Cherry cannot report: it lists non-merge commits only, and a merge can
-	// carry content no patch on the base reproduces (gt-eyy06f).
+	// carry content no patch on the base reproduces.
 	MergeCommitsAhead(base, branch string) (int, error)
 	DeleteRemoteBranchIfAt(remote, branch, expectedHash string) error
 	GC() error
@@ -137,7 +136,7 @@ func (d *Daemon) gitAt(dir string) daemonGit {
 // (docs/testing.md, "Seams for external tools"): the rigs whose
 // .gastown/settings.json a patrol resolves settings from are the same
 // repositories every other daemon read sees, and its git-free unit tier starts
-// no git for them (gt-yj6g1).
+// no git for them.
 func (d *Daemon) repoFileOpener() rig.RepoFileOpener {
 	return func(repoPath string) rig.RepoFileReader { return d.gitAt(repoPath) }
 }

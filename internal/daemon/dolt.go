@@ -261,8 +261,8 @@ func (m *DoltServerManager) clk() clockwork.Clock {
 	return m.clock
 }
 
-// verifyDoltSQLServer proves pid is this town's dolt sql-server (gt-p7zy0,
-// gt-l9s6f) through verifyDoltFn, or doltserver's check.
+// verifyDoltSQLServer proves pid is this town's dolt sql-server
+// through verifyDoltFn, or doltserver's check.
 func (m *DoltServerManager) verifyDoltSQLServer(pid int) error {
 	if m.verifyDoltFn != nil {
 		return m.verifyDoltFn(m.townRoot, pid)
