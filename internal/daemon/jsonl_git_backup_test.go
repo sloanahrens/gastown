@@ -3964,6 +3964,64 @@ func TestExportDatabaseToJsonlSupplementalSuccess(t *testing.T) {
 	}
 }
 
+// TestPartialExportCount: an events-only partial export returns the other
+// tables' rows plus PriorRows, and 0 when PriorRows is 0 or another table failed.
+func TestPartialExportCount(t *testing.T) {
+	t.Parallel()
+	const priorRows, otherRows = 7, 25
+	rows := bigEventRows(eventsFullPageRows + 1)
+	for i := range rows { // an events group statement takes only a UUID cursor id
+		rows[i].id = fmt.Sprintf("11111111-1111-1111-1111-%012d", i)
+	}
+	others := map[string]int{"issues": 10, "comments": 5, "config": 3, "dependencies": 2, "labels": 4, "metadata": 1}
+	for _, tc := range []struct {
+		priorRows    int
+		failComments bool
+		wantCount    int
+		wantPartial  bool
+	}{
+		{priorRows, false, otherRows + priorRows, true},
+		{0, false, 0, true},
+		{priorRows, true, 0, false},
+	} {
+		t.Run(fmt.Sprintf("prior %d comments fail %v", tc.priorRows, tc.failComments), func(t *testing.T) {
+			t.Parallel()
+			d, _ := backupTestDaemon(t)
+			clk := clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC))
+			d.clock = clk
+			d.jsonlSupplementalTimeout = 84 * time.Second
+			gitRepo := t.TempDir()
+			mustMkdirAll(t, filepath.Join(gitRepo, "hq"))
+			mustNoErr(t, writeEventsExportState(filepath.Join(gitRepo, "hq"), eventsExportState{Version: eventsExportStateVersion, LastCreatedAt: "2026-10-30 09:00:00", Rows: tc.priorRows, FullExportedAt: time.Date(2026, 10, 30, 9, 0, 0, 0, time.UTC)}))
+			table := (&eventsTableFake{rows: rows}).exporter(t, others)
+			eventsCalls := 0
+			d.jsonlTableExportFn = func(name string, q beadsql.Query, dir, dataDir string, budget time.Duration) (int, error) {
+				if name == "comments" && tc.failComments {
+					return 0, errors.New("the comments read failed")
+				}
+				if name == "events" {
+					// A page sends two events statements (After, then Group) and the 70s
+					// page budget restarts with each page. Advancing 75s on page two's
+					// first statement (call 3) lets page one append and leaves page two's
+					// next statement with its budget spent, so the pass stays partial.
+					eventsCalls++
+					if eventsCalls == 3 {
+						clk.Advance(75 * time.Second)
+					}
+				}
+				return table(name, q, dir, dataDir, budget)
+			}
+			n, err := d.exportDatabaseToJsonlFor("hq", gitRepo, t.TempDir(), false, d.jsonlTrackerRoutes(), nil)
+			if err == nil || errors.Is(err, errEventsExportPartial) != tc.wantPartial {
+				t.Fatalf("export = %d, %v; want an error matching errEventsExportPartial = %v", n, err, tc.wantPartial)
+			}
+			if n != tc.wantCount {
+				t.Errorf("count = %d, want %d", n, tc.wantCount)
+			}
+		})
+	}
+}
+
 // TestExportDatabaseToJsonlSupplementalBudgetIsPerDatabase: the six
 // supplemental tables share one bound per database, so a dolt that stops
 // answering costs the cycle that bound and no more. Before the fix each table

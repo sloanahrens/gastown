@@ -2084,3 +2084,74 @@ func TestEventsFullExportCountRead(t *testing.T) {
 		}
 	})
 }
+
+// TestEventsPriorRows: eventsPriorRows is the rows the last complete export held.
+func TestEventsPriorRows(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name    string
+		state   *eventsExportState
+		readErr error
+		want    int
+	}{
+		{"nil state", nil, nil, 0},
+		{"read error", &eventsExportState{Rows: 4, FullExportedAt: now}, errors.New("unreadable"), 0},
+		{"finished state gives Rows", &eventsExportState{Rows: 7, PriorRows: 3, FullExportedAt: now}, nil, 7},
+		{"unfinished state gives PriorRows", &eventsExportState{Rows: 2, PriorRows: 7}, nil, 7},
+		{"negative finished figure gives 0", &eventsExportState{Rows: -1, FullExportedAt: now}, nil, 0},
+		{"negative prior figure gives 0", &eventsExportState{Rows: 2, PriorRows: -1}, nil, 0},
+	} {
+		if got := eventsPriorRows(tc.state, tc.readErr); got != tc.want {
+			t.Errorf("%s: eventsPriorRows = %d, want %d", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestEventsFullPassKeepsPriorRows: a full pass over a finished state records
+// PriorRows, a resumed pass keeps it, and both partial errors carry it.
+func TestEventsFullPassKeepsPriorRows(t *testing.T) {
+	t.Parallel()
+	const prior = 7
+	rows := []eventsTestRow{{"11111111-1111-1111-1111-111111111111", "2026-10-31 10:00:00"}, {"11111111-1111-1111-1111-111111111112", "2026-10-31 10:00:01"}, {"11111111-1111-1111-1111-111111111113", "2026-10-31 10:00:02"}, {"11111111-1111-1111-1111-111111111114", "2026-10-31 10:00:03"}, {"11111111-1111-1111-1111-111111111115", "2026-10-31 10:00:04"}}
+	values := map[string]eventsValues{"11111111-1111-1111-1111-111111111111": {oldValue: "12345"}, "11111111-1111-1111-1111-111111111112": {oldValue: "12345"}, "11111111-1111-1111-1111-111111111113": {oldValue: "12345"}, "11111111-1111-1111-1111-111111111114": {oldValue: "12345"}, "11111111-1111-1111-1111-111111111115": {oldValue: "12345"}}
+	setup := func(t *testing.T) (*Daemon, *clockwork.FakeClock, string, jsonlTableExporter) {
+		t.Helper()
+		d, dir := eventsPageReaderDaemon(t)
+		clk := clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC))
+		d.clock = clk
+		mustMkdirAll(t, dir)
+		mustNoErr(t, writeEventsExportState(dir, eventsExportState{Version: eventsExportStateVersion, LastCreatedAt: "2026-10-30 10:00:00", BoundaryIDs: []string{"11111111-1111-1111-1111-111111111111"}, Rows: prior, FullExportedAt: time.Date(2026, 10, 30, 10, 0, 0, 0, time.UTC)}))
+		return d, clk, dir, (&eventsTableFake{rows: rows, values: values}).exporter(t, nil)
+	}
+	t.Run("byte bound over a finished state, then a resumed pass", func(t *testing.T) {
+		t.Parallel()
+		d, _, dir, table := setup(t)
+		for call, want := range []int{2, 4} {
+			written, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", time.Minute, 2, 5, table)
+			var partial eventsExportPartialError
+			if written != want || !errors.As(err, &partial) || partial.PriorRows != prior {
+				t.Fatalf("call %d = %d rows, %v; want %d rows and a partial error carrying PriorRows %d", call+1, written, err, want, prior)
+			}
+			state, stateErr := readEventsExportState(dir)
+			if stateErr != nil || state.PriorRows != prior || state.Rows != want || !state.FullExportedAt.IsZero() {
+				t.Errorf("call %d state = %+v, err = %v; want %d rows in progress with PriorRows %d", call+1, state, stateErr, want, prior)
+			}
+		}
+	})
+	t.Run("spent budget carries PriorRows", func(t *testing.T) {
+		t.Parallel()
+		d, clk, dir, table := setup(t)
+		written, err := d.exportEventsFullPaged(osEventsExportOps(), "gt", dir, "/data", 70*time.Second, 2, 0, func(name string, q beadsql.Query, stage, dataDir string, budget time.Duration) (int, error) {
+			clk.Advance(10 * time.Second)
+			return table(name, q, stage, dataDir, budget)
+		})
+		var partial eventsExportPartialError
+		if written == 0 || !errors.As(err, &partial) || !errors.Is(err, errEventsExportPartial) || partial.PriorRows != prior {
+			t.Fatalf("export = %d rows, %v; want rows written and a partial error carrying PriorRows %d", written, err, prior)
+		}
+		if state, stateErr := readEventsExportState(dir); stateErr != nil || state.PriorRows != prior {
+			t.Errorf("state = %+v, err = %v; want PriorRows %d recorded", state, stateErr, prior)
+		}
+	})
+}
