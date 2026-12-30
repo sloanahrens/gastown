@@ -152,7 +152,7 @@ golangci-lint-version:
 
 # The CI base image extension the gate needs (gt-zzo1g2): golangci-lint at the
 # pin, and jq 1.7.1, which the image's Debian jq 1.6 is too old for
-# (scripts/deep-review_test.sh). CI_BASE_IMAGE names the runner image it
+# (internal/ci/preflight requires it). CI_BASE_IMAGE names the runner image it
 # extends; the base is a host artifact outside this repo, so there is no
 # default. Needs docker and an operator, like polecat-image: no target here runs
 # in the gate.

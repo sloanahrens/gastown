@@ -13,26 +13,18 @@ const (
 	// FormulaLabelPrefix starts the label naming the bead's formula:
 	// formula:<name>.
 	FormulaLabelPrefix = "formula:"
-	// ScheduledLabelPrefix starts the label the scheduler puts on a run bead:
-	// scheduled:<name>. A bead wearing both labels is a scheduled run, and is
-	// slung under the actor the scheduler itself used.
-	ScheduledLabelPrefix = "scheduled:"
-	// ScheduledActorPrefix is that actor's prefix: daemon/scheduled:<name>.
-	ScheduledActorPrefix = "daemon/scheduled:"
 	// formulaVarsSection is the "## " heading, lower-cased as Sections keys it,
 	// whose lines are the formula's variables.
 	formulaVarsSection = "formula vars"
 )
 
 // FormulaRun is what a bead declares about its own run: the formula to sling
-// with, its variables as key=value pairs in the order they first appear, and
-// the actor the sling is recorded under. The zero value is a bead that
-// declares nothing, which is slung as the dispatcher always has.
+// with and its variables as key=value pairs in the order they first appear.
+// The zero value is a bead that declares nothing, which is slung as the
+// dispatcher always has.
 type FormulaRun struct {
 	Formula string
 	Vars    []string
-	// Actor is set only for a scheduled run; empty keeps the dispatcher's own.
-	Actor string
 }
 
 // Declared reports whether the bead names a formula.
@@ -109,11 +101,5 @@ func FormulaRunOf(s Spec) (FormulaRun, error) {
 		return FormulaRun{}, err
 	}
 	run.Vars = vars
-	for _, name := range s.labelValues(ScheduledLabelPrefix) {
-		if name != "" {
-			run.Actor = ScheduledActorPrefix + name
-			break
-		}
-	}
 	return run, nil
 }

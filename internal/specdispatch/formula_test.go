@@ -66,8 +66,8 @@ func TestFormulaRunOf(t *testing.T) {
 		{name: "label and vars", spec: formulaSpec([]string{"formula:mol-x"}, "a=1\n# c\nb=2"),
 			want: FormulaRun{Formula: "mol-x", Vars: []string{"a=1", "b=2"}}},
 		{name: "label case and space", spec: formulaSpec([]string{" Formula:mol-x "}, ""), want: FormulaRun{Formula: "mol-x", Vars: []string{}}},
-		{name: "scheduled label sets actor", spec: formulaSpec([]string{"formula:mol-x", "scheduled:deep-review"}, "a=1"),
-			want: FormulaRun{Formula: "mol-x", Vars: []string{"a=1"}, Actor: "daemon/scheduled:deep-review"}},
+		{name: "scheduled label adds nothing", spec: formulaSpec([]string{"formula:mol-x", "scheduled:deep-review"}, "a=1"),
+			want: FormulaRun{Formula: "mol-x", Vars: []string{"a=1"}}},
 		{name: "scheduled alone declares nothing", spec: formulaSpec([]string{"scheduled:deep-review"}, ""), want: FormulaRun{}},
 		{name: "bad vars", spec: formulaSpec([]string{"formula:mol-x"}, "a=1\noops"), wantErr: "bad formula vars: oops"},
 		{name: "bad vars without label is ignored", spec: formulaSpec(nil, "oops"), want: FormulaRun{}},
@@ -95,5 +95,17 @@ func TestFormulaRunOf(t *testing.T) {
 				t.Fatalf("run = %+v, want %+v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestFormulaRunOfScheduledLabelAddsNothing(t *testing.T) {
+	t.Parallel()
+	plain, err := FormulaRunOf(formulaSpec([]string{"formula:x"}, "a=1"))
+	scheduled, serr := FormulaRunOf(formulaSpec([]string{"formula:x", "scheduled:y"}, "a=1"))
+	if err != nil || serr != nil {
+		t.Fatalf("err = %v, scheduled err = %v", err, serr)
+	}
+	if !reflect.DeepEqual(scheduled, plain) {
+		t.Fatalf("run = %+v, want %+v", scheduled, plain)
 	}
 }
