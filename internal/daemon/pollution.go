@@ -13,7 +13,7 @@ import (
 	"github.com/steveyegge/gastown/internal/util"
 )
 
-// Test-pollution sweep (gt-4k3fj.6.2).
+// Test-pollution sweep.
 //
 // The retired deacon's test-pollution-cleanup step is the last of the patrol
 // steps that littered without a Go owner. It becomes one job on the doctor
@@ -30,7 +30,7 @@ import (
 // measurement reports it and moves on rather than acting on the unknown.
 //
 // The deacon's fourth residual, an unpushed-aware prune of orphaned dog
-// worktrees, is not here: the dog kennel was retired (gt-ckunw) and nothing
+// worktrees, is not here: the dog kennel was retired and nothing
 // in the tree creates a worktree under it, so there is no litter to reap
 // (docs/adr/0005-patrol-scan-tick.md).
 
@@ -46,7 +46,7 @@ func (d *Daemon) runTestPollutionSweep() {
 // leftovers from an embedded-dolt test suite killed at its timeout, whose
 // shared/per-test server never got torn down and was reparented to
 // init/launchd. An 18h-old orphan survived beads' own test-side reaper, so the
-// town needs its own guard on the doctor dog cadence (gt-twil).
+// town needs its own guard on the doctor dog cadence.
 func (d *Daemon) reapOrphanDoltTestServers() {
 	if d.seams.orphanReap != nil {
 		d.seams.orphanReap()
@@ -101,7 +101,7 @@ func (d *Daemon) reapOrphanDoltTestServers() {
 // The sweep stands down for a container town, and for a town it cannot
 // establish as host-managed: a town.json it cannot read or parse, or a
 // dolt.external_container set but unusable. A town with no town.json at all is
-// host-managed and swept as before (gt-8ibrs).
+// host-managed and swept as before.
 func (d *Daemon) sweepImposterDolt() {
 	if d.seams.imposterSweep != nil {
 		d.seams.imposterSweep(d.config.TownRoot)
@@ -111,7 +111,7 @@ func (d *Daemon) sweepImposterDolt() {
 	// ResolveDoltEndpointFor, which drops a town.json read error and falls
 	// back to .dolt-data/config.yaml. A malformed town.json then reads as "no
 	// container", so the sweep would probe and kill on a container town. Read
-	// the file here first, where its error is still visible (gt-8ibrs).
+	// the file here first, where its error is still visible.
 	townJSON := filepath.Join(d.config.TownRoot, "mayor", "town.json")
 	town, err := configpkg.LoadTownConfig(townJSON)
 	switch {
@@ -122,7 +122,7 @@ func (d *Daemon) sweepImposterDolt() {
 		// A town whose Dolt runs in a container holds its port through
 		// Docker's own forward, so there is no host imposter to find and no
 		// process gt may signal. A name that is set but unusable refuses the
-		// sweep rather than reading the town as host-managed (gt-xeb1x).
+		// sweep rather than reading the town as host-managed.
 		if _, err := doltserver.DefaultConfig(d.config.TownRoot).ExternalContainerSetting(); err != nil {
 			d.logger.Printf("test_pollution: cannot read dolt.external_container: %v", err)
 		}
@@ -135,8 +135,7 @@ func (d *Daemon) sweepImposterDolt() {
 	d.logger.Printf("test_pollution: Dolt port conflict: PID %d holds the port serving %q", pid, dataDir)
 	// KillImposters re-verifies that the holder is a dolt sql-server before
 	// signaling it: a port holder that is not provably Dolt — Docker Desktop
-	// fronts every published container port — is skipped, never killed
-	// (gt-p7zy0).
+	// fronts every published container port — is skipped, never killed.
 	if err := d.seams.killDoltImposters(d.config.TownRoot); err != nil {
 		d.logger.Printf("test_pollution: killing imposter Dolt server (PID %d): %v", pid, err)
 	}
@@ -173,7 +172,7 @@ func (d *Daemon) logPrunedRecords(kind string, rep procid.PruneReport) {
 
 // sweepTestTmuxServers finds and reaps the tmux servers a killed test run left
 // behind. Their sessions are test-named, which the roster reads as phantom
-// polecats with no worktree and no agent bead (gt-2bj).
+// polecats with no worktree and no agent bead.
 func (d *Daemon) sweepTestTmuxServers() {
 	report, err := d.seams.sweepTestSockets()
 	if err != nil {

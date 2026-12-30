@@ -45,7 +45,7 @@ const (
 )
 
 // patrolScanInterval returns the configured interval, or 2m. The parse lives in
-// config so the sandbox hold check reads the same interval (gt-yck7hz).
+// config so the sandbox hold check reads the same interval.
 func patrolScanInterval(config *DaemonPatrolConfig) time.Duration {
 	return agentconfig.PatrolScanInterval(config)
 }
@@ -60,7 +60,7 @@ func patrolScanConfig(config *DaemonPatrolConfig) *PatrolScanConfig {
 // PatrolScanDeadSamples is the dead-sample count the patrol acts on for a
 // patrol config: patrols.patrol_scan.dead_samples, or the compiled default
 // when the block is absent. The roster and the health line read it so the
-// three confirm a death at the same count (gt-4rxdi).
+// three confirm a death at the same count.
 func PatrolScanDeadSamples(config *DaemonPatrolConfig) int {
 	if c := patrolScanConfig(config); c != nil && c.DeadSamples > 0 {
 		return c.DeadSamples
@@ -71,7 +71,7 @@ func PatrolScanDeadSamples(config *DaemonPatrolConfig) int {
 // patrolScanOptions builds the scanner options from config. op is the operator
 // identities the town settings name, so the hold rule reserves a bead assigned
 // to one of them; opErr is the read that failed, which holds every assigned
-// bead instead (gt-ywuip).
+// bead instead.
 func patrolScanOptions(config *DaemonPatrolConfig, op *agentconfig.OperatorConfig, opErr error, now func() time.Time) patrolscan.Options {
 	o := patrolscan.Options{
 		HoldReason: func(w patrolscan.Work) string {
@@ -81,7 +81,7 @@ func patrolScanOptions(config *DaemonPatrolConfig, op *agentconfig.OperatorConfi
 			// The settings could not be read, so no assignee can be shown to be
 			// an agent's rather than the operator's. Unknown denies: the tick
 			// holds the bead instead of possibly restarting the operator's own
-			// work (gt-ywuip).
+			// work.
 			if opErr != nil && strings.TrimSpace(w.Assignee) != "" {
 				return "assignee " + strings.TrimSpace(w.Assignee) + " may be the operator's: the operator identities cannot be read from the town settings"
 			}
@@ -116,11 +116,10 @@ func (d *Daemon) patrolScanRunOptions(env *patrolScanHost) patrolscan.Options {
 	op, opErr := env.operatorIdentities()
 	opts := patrolScanOptions(d.patrol(), op, opErr, d.clk().Now)
 	// The pool's cap, read here rather than in patrolScanOptions: it needs the
-	// host's tmux reading, and it is the same cap a sling answers to
-	// (gt-02tcp).
+	// host's tmux reading, and it is the same cap a sling answers to.
 	opts.SeatCap = env.seatCap
 	// The crash detector's own read of a seat's last done, so the tick and the
-	// detector agree on a turn whose bead has not closed yet (gt-iwgbd).
+	// detector agree on a turn whose bead has not closed yet.
 	opts.DoneAge = env.doneAge
 	// The stand-in for an unreadable ledger file outlives the tick: it is the daemon's.
 	opts.MemoryLedger = d.patrolScanMemoryLedger()
@@ -187,7 +186,7 @@ func (d *Daemon) runPatrolScanOn(env *patrolScanHost) {
 		}
 		// Read each slung seat's agent record before the tick judges the rig's
 		// seats, so a turn that ended is recorded before the seat can be slung
-		// again (gt-0e4kqg).
+		// again.
 		d.readSlungSeats(env, rigName)
 		report := scanner.Tick(rigName)
 		d.holdPatrolRestartRuns(rigName, report)
@@ -204,8 +203,8 @@ func (d *Daemon) runPatrolScanOn(env *patrolScanHost) {
 	checks.answered += ghChecks.answered
 	// The scans and gate checks are done, so record the run before the
 	// housekeeping tail: a daemon restart during the tail must not lose a run
-	// that did the tick's work (gt-obqc4k). gt jobs reads the row as never_run
-	// until one is (gt-xittvy); the early returns above, and a tick whose every
+	// that did the tick's work. gt jobs reads the row as never_run
+	// until one is; the early returns above, and a tick whose every
 	// gate check failed, are not runs. The tail still runs for a failed tick.
 	if checks.allFailed() {
 		d.logger.Printf("patrol_scan: every gate check failed; not recording the run")
@@ -218,7 +217,7 @@ func (d *Daemon) runPatrolScanOn(env *patrolScanHost) {
 }
 
 // gateCheckTally counts the gate checks one tick attempted and how many
-// databases answered; a tick where none answered is not a run (gt-xittvy).
+// databases answered; a tick where none answered is not a run.
 type gateCheckTally struct{ attempted, answered int }
 
 func (t *gateCheckTally) add(answered bool) {
@@ -246,7 +245,7 @@ const ghGateInterval = time.Hour
 
 // patrolScanGHGates evaluates the GitHub gates (gh:run, gh:pr). The deacon's
 // gate-evaluation step deferred them to a separate step that never existed, so
-// before this no step in any patrol evaluated one (gt-4k3fj.6.2). It resolves
+// before this no step in any patrol evaluated one. It resolves
 // a gate whose run succeeded and leaves a failed one open; the tick sends no
 // mail, so escalation stays the operator's.
 //
@@ -255,7 +254,7 @@ const ghGateInterval = time.Hour
 // for the next tick, while one that answered spends its hour. A single record
 // for all of them either held the failed database's gates for the interval or,
 // to avoid that, re-ran every database's `gh` check on each tick for as long
-// as one stayed down (gt-oyrav, gt-kp9fo, gt-96bsu).
+// as one stayed down.
 func (d *Daemon) patrolScanGHGates(h *patrolScanHost, rigs []string) gateCheckTally {
 	now := d.clk().Now()
 	var checks gateCheckTally
@@ -363,7 +362,7 @@ func (d *Daemon) patrolScanRogueBD() {
 
 // gitIgnoredBDBuildOutput reports whether path is the git-ignored build
 // output of a worktree that carries cmd/bd (the beads repo's own `make
-// build`), which is by design (gt-5zsc). Any git failure, including a file
+// build`), which is by design. Any git failure, including a file
 // outside a worktree, is an error: the candidate is then left alone and
 // escalated as unclassified, never neutralized on a guess.
 func gitIgnoredBDBuildOutput(path string) (bool, error) {
@@ -433,7 +432,7 @@ type patrolScanHost struct {
 	seatFacts func(townRoot string, s intent.Seat) (seatfacts.Facts, error)
 	// clearClaim gives a dead seat's claim on a bead back when nil:
 	// intent.ClearClaim. A seam so the unit tier can drive the failed clear,
-	// which a town's filesystem need not produce (gt-a8zb60).
+	// which a town's filesystem need not produce.
 	clearClaim func(townRoot string, s intent.Seat, bead, actor string, now time.Time) (bool, error)
 	// sandboxExists asks the gateway whether it has a sandbox called name when
 	// nil: a seam for the unit tier, which has no gateway.
@@ -446,65 +445,63 @@ type patrolScanHost struct {
 	// process ignores them).
 	removeKeptSeat func(townRoot, rig, name string) error
 	// removeSeatIntent is intent.Remove when nil: a test sets it to fail an orphan's
-	// record removal and counts its calls over two passes (gt-m4h07i).
+	// record removal and counts its calls over two passes.
 	removeSeatIntent func(townRoot string, s intent.Seat) error
 	// removeSandboxSeatDirs is polecat.RemoveSandboxSeatHostDirs when nil: the
 	// step that ends a finished sandbox seat, a seam for the unit tier, which
-	// cannot start git (gt-sefzt). It reports whether any directory was
+	// cannot start git. It reports whether any directory was
 	// deleted, so a removal that fails halfway is logged as one.
 	removeSandboxSeatDirs func(rigPath, rigName, name string) (bool, error)
 	// sandboxStatus asks a gateway for a sandbox's phase when nil:
-	// session.GatewaySandboxPhase. A seat end reads an errored sandbox through it
-	// (gt-jhoi1).
+	// session.GatewaySandboxPhase. A seat end reads an errored sandbox through it.
 	sandboxStatus func(gateway, name string) (sandbox.Status, error)
 	// podOOMRun runs one `kubectl` argv when nil: the real command, which the
-	// caller bounds. A seam for the unit tier, which starts no process (gt-g6dpyl).
+	// caller bounds. A seam for the unit tier, which starts no process.
 	podOOMRun func(argv []string) ([]byte, error)
 	// podOOMGetenv reads the environment that picks the pod read's kubeconfig
-	// when nil: os.Getenv (gt-g6dpyl).
+	// when nil: os.Getenv.
 	podOOMGetenv func(string) string
-	// podOOMReads counts the seat pod read requests this host has answered (gt-bn9vu8).
+	// podOOMReads counts the seat pod read requests this host has answered.
 	podOOMReads int
 	// sandboxDeleter deletes a sandbox and its record when nil:
 	// session.SandboxDeleter. A seat end removes an errored sandbox through it.
 	sandboxDeleter func(townRoot string, rec session.SandboxRecord) error
 	// sandboxSubmittedDeleter deletes a submitted seat's sandbox and record when
 	// nil: session.SandboxDeleterStoppingOnCopyFailure, which stops on a failed
-	// transcript copy. A seam for the unit tier, which has no gateway (gt-6lzzae).
+	// transcript copy. A seam for the unit tier, which has no gateway.
 	sandboxSubmittedDeleter func(townRoot string, rec session.SandboxRecord) error
 	// sandboxOutboxCopy copies a sandbox seat's outbox files to the host when
 	// nil: session.CopySandboxSeatOutbox. The seat end runs it before it deletes
-	// the sandbox holding them, and a copy that fails keeps the seat
-	// (gt-c6tofd). A seam for the unit tier, which has no gateway to copy from.
+	// the sandbox holding them, and a copy that fails keeps the seat.
+	// A seam for the unit tier, which has no gateway to copy from.
 	sandboxOutboxCopy func(townRoot string, rec session.SandboxRecord) error
 	// noSandboxDeleterLinked stands in for a binary that linked no record
 	// deleter, so session.SandboxDeleter is nil. It is false in every binary
 	// that imports session, whose init installs the hook; the unit tier sets it
-	// to drive the record pass's refusal, which nothing else can reach
-	// (gt-vyo6o0).
+	// to drive the record pass's refusal, which nothing else can reach.
 	noSandboxDeleterLinked bool
 	// sandboxEndedMarker asks a held sandbox whether its ended marker is set
 	// when nil: session.SandboxEndedMarkerPresent. A seam for the unit tier,
-	// which has no gateway to exec in (gt-yck7hz).
+	// which has no gateway to exec in.
 	sandboxEndedMarker func(gateway, name string) (bool, error)
-	// readEscalations reads the rig's escalations when nil: h.PolecatEscalations (gt-08u2ka).
+	// readEscalations reads the rig's escalations when nil: h.PolecatEscalations.
 	readEscalations func(rig string) ([]patrolscan.Escalation, error)
 	// sandboxSeatLock takes a polecat's seat lock when nil:
 	// polecat.WithSandboxSeatLock. The record pass holds it around a held
-	// sandbox's delete, so it cannot race the landing's own end on one record
-	// (gt-0vb2fy). A seam for a lock that is busy, which the unit tier cannot
+	// sandbox's delete, so it cannot race the landing's own end on one record.
+	// A seam for a lock that is busy, which the unit tier cannot
 	// wait out.
 	sandboxSeatLock func(rigPath, name string, fn func() error) error
 	// landedTurnEnd is recordLandedTurnEnd when nil: it records a landed
 	// file-mode seat's finished turn. A seam for the write that fails, which a
-	// town's filesystem need not produce (gt-an1h38).
+	// town's filesystem need not produce.
 	landedTurnEnd func(townRoot string, seat intent.Seat, beadID string, now time.Time) error
 	// setCleanupStatus is intent.SetCleanupStatus when nil: it records the clean
-	// status a rejected seat's end leaves on its intent record (gt-e60dy6). A
+	// status a rejected seat's end leaves on its intent record. A
 	// seam for the write that fails, which a town's filesystem need not produce.
 	setCleanupStatus func(townRoot string, s intent.Seat, status, actor string, now time.Time) error
 	// keptSeatWrite is writeKeptSandboxSeat when nil: it records the gateway keep
-	// of a seat, so the tally's alarm is raised when the write fails (gt-7h38pd).
+	// of a seat, so the tally's alarm is raised when the write fails.
 	// A seam for the write that fails, which a town's filesystem need not produce.
 	keptSeatWrite func(townRoot, rig, name string, rec keptSandboxSeatRecord) error
 	// seatUsage is the seam of the work usage record a sandbox seat's end
@@ -528,7 +525,7 @@ type patrolScanHost struct {
 	unrecordedLogged bool
 	// polecatDirCap reads a rig's polecat directory cap when nil:
 	// polecatDirCapFor, the same number a sling admits against. A seam for the
-	// unit tier, whose temp town carries no rig registry (gt-xlazq).
+	// unit tier, whose temp town carries no rig registry.
 	polecatDirCap func(rigName string) (int, error)
 }
 
@@ -538,7 +535,7 @@ var _ patrolscan.TrimEnv = (*patrolScanHost)(nil)
 func (h *patrolScanHost) town() string { return h.d.config.TownRoot }
 
 // operatorIdentities reads the operator identities the town settings name, so
-// the hold rule reserves a bead assigned to one (gt-ywuip). A read that fails
+// the hold rule reserves a bead assigned to one. A read that fails
 // is returned as the error, so the hold rule can fail closed instead of
 // treating the failed read as an empty list; the error is logged once here, per
 // tick, and the tick does not stop for it.
@@ -561,7 +558,7 @@ func (h *patrolScanHost) sessionName(rig, name string) string {
 	return session.PolecatSessionName(h.d.prefixRegistry().PrefixForRig(rig), name)
 }
 
-// OutboxResultPending answers whether the seat's sandbox holds an unapplied outbox result (gt-nsn0is).
+// OutboxResultPending answers whether the seat's sandbox holds an unapplied outbox result.
 func (h *patrolScanHost) OutboxResultPending(rig, name string) (bool, error) {
 	sessionName := h.sessionName(rig, name)
 	rec, sandboxed, err := h.d.readSandboxRecordFor(h.town(), sessionName)
@@ -576,7 +573,7 @@ func (h *patrolScanHost) OutboxResultPending(rig, name string) (bool, error) {
 	return present && err == nil, err
 }
 
-// MoveOutboxAside moves the seat's leftover sandbox outbox aside under tag, raising a failed read of the seat's sandbox record or a failed move under the seat's own "#aside" key, apart from its apply failure (gt-w13oi1, gt-d786r0, gt-mxum24).
+// MoveOutboxAside moves the seat's leftover sandbox outbox aside under tag, raising a failed read of the seat's sandbox record or a failed move under the seat's own "#aside" key, apart from its apply failure.
 func (h *patrolScanHost) MoveOutboxAside(rig, name, tag string) error {
 	sessionName := h.sessionName(rig, name)
 	seat := rig + "/" + name + "#aside"
@@ -614,7 +611,7 @@ func (h *patrolScanHost) Intent(rig, name string) (intent.Record, error) {
 
 // recordLandedTurn records a landed file-mode seat's finished turn through
 // landedTurnEnd when set, recordLandedTurnEnd when nil, and returns the error
-// unchanged (gt-an1h38).
+// unchanged.
 func (h *patrolScanHost) recordLandedTurn(rig, name, beadID string) error {
 	write := h.landedTurnEnd
 	if write == nil {
@@ -718,7 +715,7 @@ func (h *patrolScanHost) listByStatus(rig, assignee string, statuses ...string) 
 
 // AssignedWork reads the seat's live work bead, most specific status first.
 // `open` is an assigned status, so it is read too: an open-assigned bead is
-// still the seat's live work (gt-74cbe).
+// still the seat's live work.
 func (h *patrolScanHost) AssignedWork(rig, name string) (*patrolscan.Work, error) {
 	issues, err := h.listByStatus(rig, rig+"/polecats/"+name, "hooked", "in_progress", "open")
 	if err != nil {
@@ -735,7 +732,7 @@ func (h *patrolScanHost) AssignedWork(rig, name string) (*patrolscan.Work, error
 
 // WorkBead reads one work bead by ID. A bead bd says is not found is gone,
 // not an unknown: the seat's record outlived it, and nothing is waiting to
-// land (gt-xs1ni).
+// land.
 func (h *patrolScanHost) WorkBead(rig, id string) (*patrolscan.Work, error) {
 	issue, err := h.readBeads(rig).Show(id)
 	if errors.Is(err, beads.ErrNotFound) {
@@ -800,12 +797,12 @@ func (h *patrolScanHost) ClearSubmission(rig, name, workBead string) (bool, erro
 // It first brings the seat's intent record up to its TURN END note
 // (ingestSeatTurnEnd, gt-ril4va) and reads that record: an unreadable one
 // returns its error, since a seat whose record cannot be read is not a free
-// seat (gt-4g762z). When the record's facts can build the record they are the
+// seat. When the record's facts can build the record they are the
 // answer (agentRecordFromFacts, gt-o3ab78). A silent record is logged and
 // answers the empty record with a nil error: the agent beads are deleted
-// town-wide, so no bead is read (gt-a58nn4), and an empty State is unknown.
+// town-wide, so no bead is read, and an empty State is unknown.
 // The hook comes from the record alone, so a record that names no hook names
-// none (gt-3wo8n6, gt-q23arx).
+// none.
 func (h *patrolScanHost) AgentRecord(rig, name string) (patrolscan.AgentRecord, error) {
 	h.ingestSeatTurnEnd(rig, name)
 	seat := supervisor.IntentSeat(h.seat(rig, name))
@@ -877,7 +874,7 @@ func (h *patrolScanHost) PolecatEscalations(rig string) ([]patrolscan.Escalation
 // verdict and the checkpoint dog resolve it. Probing the polecats/<name>
 // container instead — which is not a git worktree — never answered, so a seat
 // whose escalation had been resolved could not reach the clean verdict and
-// stayed DEGRADED (gt-okk50).
+// stayed DEGRADED.
 //
 // A sandbox seat's work lives in its sandbox, so the host worktree is a stale
 // leftover whose commits read as unpushed: the gateway's answer decides instead
@@ -963,7 +960,7 @@ func (h *patrolScanHost) Heartbeat(rig, name string) *patrolscan.Heartbeat {
 }
 
 // Restart restarts a seat through the supervisor and records how the attempt
-// ended for the seat's patrol-restart run (gt-6hhp8).
+// ended for the seat's patrol-restart run.
 func (h *patrolScanHost) Restart(rig, name, reason string) error {
 	err := h.d.sup().Restart(h.seat(rig, name), reason, patrolscan.Actor)
 	h.d.notePatrolRestart(rig, name, err)
@@ -972,7 +969,7 @@ func (h *patrolScanHost) Restart(rig, name, reason string) error {
 
 // EscalatedRestartFailed counts one failed restart of a seat the scan resumed
 // on its closed escalation, for bead, and returns how many in a row have
-// failed for that bead (gt-wia9ff). From the third failure one alert names the
+// failed for that bead. From the third failure one alert names the
 // seat and the last failure, while this process holds none open for the seat;
 // a raise the town refuses is logged and tried by the next failure.
 func (h *patrolScanHost) EscalatedRestartFailed(rig, name, bead, cause string) int {
@@ -1017,8 +1014,8 @@ type patrolRestartFailure struct {
 // patrolRestartDiverged marks a failed patrol restart whose cause is a refused
 // push of a branch that diverged from origin. The restart's child reports its
 // failure as text only, so restartPolecatSession sets this where it reads that
-// text, and notePatrolRestart decides on the type rather than on the text
-// (gt-qoqxzi). Its text is the failure the executor built, unchanged, so an
+// text, and notePatrolRestart decides on the type rather than on the text.
+// Its text is the failure the executor built, unchanged, so an
 // alert names the cause the child gave.
 type patrolRestartDiverged struct{ err error }
 
@@ -1030,7 +1027,7 @@ func (e *patrolRestartDiverged) Unwrap() error { return e.err }
 // session.BranchDivergedMarker without being the divergence, so the match also
 // requires the word "branch" two fields before the marker: the shape
 // session.BranchDivergedError renders is "branch <ref> <marker>", and a git ref
-// holds no whitespace (gt-qoqxzi).
+// holds no whitespace.
 func patrolRestartChildDiverged(childErr string) bool {
 	for {
 		before, rest, ok := strings.Cut(childErr, session.BranchDivergedMarker)
@@ -1047,28 +1044,27 @@ func patrolRestartChildDiverged(childErr string) bool {
 // patrolRestartKey is the alert key a seat's repeated restart failure is
 // filed under. One key per seat, so a condition that lasts across many
 // scans leaves one open escalation behind, as the stable keys of the other
-// patrol readers do (gt-vwry).
+// patrol readers do.
 func patrolRestartKey(rig, name string) string {
 	return "patrol-restart:" + rig + "/" + name
 }
 
 // patrolRestartEscalatedKey is the alert key a seat's failed restarts on its
-// closed escalation are filed under: one key per seat (gt-wia9ff).
+// closed escalation are filed under: one key per seat.
 func patrolRestartEscalatedKey(rig, name string) string {
 	return "patrol-restart-escalated:" + rig + "/" + name
 }
 
 // notePatrolRestart records how one patrol scan's restart attempt ended for a
 // seat and escalates a seat whose restart has failed with the same cause on
-// two consecutive scans, naming the seat and the cause (gt-6hhp8). A failure
-// holding a patrolRestartDiverged escalates on its first failed scan
-// (gt-mqxa26).
+// two consecutive scans, naming the seat and the cause. A failure
+// holding a patrolRestartDiverged escalates on its first failed scan.
 //
 // The alert clears on the first restart that succeeds, and only that clears
 // it: a cause that changes is a different failure and is escalated again from
 // its own second scan. The success also ends the seat's run of failed restarts
 // on its closed escalation, and clears the alert that run raised, if this
-// process raised one; an earlier process's alert stays open (gt-wia9ff).
+// process raised one; an earlier process's alert stays open.
 // A refusal is an attempt that started nothing, so it neither starts nor ends
 // a run, and the supervisor escalates its own refusals under their own keys.
 //
@@ -1076,11 +1072,11 @@ func patrolRestartEscalatedKey(rig, name string) string {
 // and has seen no failed restart of the seat since. The alert lives in the
 // town, so one raised before a daemon restart is still open while the memory
 // of it is gone: the first success of a new process clears it whether or not
-// this process raised it (gt-eu4ij). A failure is the only way this process
+// this process raised it. A failure is the only way this process
 // raises an alert, so a failure forgets the clear. The key names the seat, so
 // the clear closes no other seat's alert, and notify.Clear documents that a key
 // with nothing open under it clears with no error. A clear the town refuses is
-// not remembered, so the next success tries it again (gt-7tz5f).
+// not remembered, so the next success tries it again.
 func (d *Daemon) notePatrolRestart(rig, name string, err error) {
 	var diverged *patrolRestartDiverged
 	divergedRestart := errors.As(err, &diverged)
@@ -1093,14 +1089,14 @@ func (d *Daemon) notePatrolRestart(rig, name string, err error) {
 	if err == nil {
 		delete(d.patrolRestartFails, key)
 		// The "|" ends the seat's name, so a seat named goose2 keeps its
-		// counts when goose succeeds (gt-wia9ff).
+		// counts when goose succeeds.
 		for countKey := range d.patrolRestartEscalated {
 			if strings.HasPrefix(countKey, key+"|") {
 				delete(d.patrolRestartEscalated, countKey)
 			}
 		}
 		owed := !d.patrolRestartCleared[key]
-		// Only an escalated alert this process raised is named (gt-wia9ff).
+		// Only an escalated alert this process raised is named.
 		keys := []string{key}
 		if d.patrolRestartEscalatedRaised[key] {
 			keys = append(keys, patrolRestartEscalatedKey(rig, name))
@@ -1135,8 +1131,8 @@ func (d *Daemon) notePatrolRestart(rig, name string, err error) {
 	}
 	d.patrolRestartFails[key] = last
 	// A diverged branch is escalated on its first failed scan: the seat cannot
-	// land until someone reads the two heads, and a second scan may never come
-	// (gt-mqxa26). Any other cause waits for its second scan.
+	// land until someone reads the two heads, and a second scan may never come.
+	// Any other cause waits for its second scan.
 	threshold := 2
 	if divergedRestart {
 		threshold = 1
@@ -1150,7 +1146,7 @@ func (d *Daemon) notePatrolRestart(rig, name string, err error) {
 	}
 	if last.scans == 1 {
 		// A cause escalated on its first failed scan has no run of consecutive
-		// scans to name (gt-qoqxzi).
+		// scans to name.
 		d.escalateAlert(key, "patrol-restart", fmt.Sprintf(
 			"%s/%s: the patrol scan could not restart the seat: %s", rig, name, cause))
 		return
@@ -1162,7 +1158,7 @@ func (d *Daemon) notePatrolRestart(rig, name string, err error) {
 
 // holdPatrolRestartRuns keeps the run of each seat the scan found waiting for
 // its dead samples. Such a seat is still down, so a scan that did not restart
-// it has not ended its run (gt-p6ykpu). It marks the seat tried, as an attempt
+// it has not ended its run. It marks the seat tried, as an attempt
 // does. It creates no run and changes no count: a seat with no run is skipped,
 // and a finding that is not a seat, or is not waiting, is skipped too.
 func (d *Daemon) holdPatrolRestartRuns(rig string, report patrolscan.Report) {
@@ -1187,8 +1183,8 @@ func (d *Daemon) holdPatrolRestartRuns(rig string, report patrolscan.Report) {
 // run counts consecutive scans, so a seat of the rig whose restart the scan
 // did not try breaks its run: the seat recovered, or was not a restart this
 // scan. A seat the scan found waiting for its dead samples is still down, so
-// its run survives through holdPatrolRestartRuns (gt-p6ykpu). An open alert
-// stays open until a restart succeeds (gt-6hhp8). The tried set then starts
+// its run survives through holdPatrolRestartRuns. An open alert
+// stays open until a restart succeeds. The tried set then starts
 // over for the next scan.
 func (d *Daemon) endPatrolRestartScan(rig string) {
 	prefix := patrolRestartKey(rig, "")
@@ -1203,8 +1199,7 @@ func (d *Daemon) endPatrolRestartScan(rig string) {
 }
 
 // Kill stops a stalled seat's live session through the supervisor's
-// automatic-path kill, which refuses a parked or frozen seat and an e-stop
-// (gt-9p99w).
+// automatic-path kill, which refuses a parked or frozen seat and an e-stop.
 //
 // A sandboxed seat's session lives in its sandbox, so once the kill succeeded the
 // sandbox and its registry record are deleted too; left behind they keep the seat
@@ -1271,7 +1266,7 @@ func (h *patrolScanHost) sandboxCleanupFunc() func(townRoot, sessionName string)
 
 // MarkIdle retires a polecat seat's record to stop once its session is gone
 // and it holds no work, so the record stops asking for a session that nothing
-// will start (gt-613vw).
+// will start.
 func (h *patrolScanHost) MarkIdle(rig, name string) (bool, error) {
 	return intent.MarkIdle(h.town(), supervisor.IntentSeat(h.seat(rig, name)), patrolscan.Actor, h.d.clk().Now())
 }
@@ -1279,12 +1274,12 @@ func (h *patrolScanHost) MarkIdle(rig, name string) (bool, error) {
 // MarkSubmitted brings a seat's record up to the gt:ready-to-land label its
 // work bead carries, for a gt done whose record write was lost: the seat is
 // mid-landing, and a record that still says run reports it dead for the whole
-// of the landing (gt-2z8k1).
+// of the landing.
 func (h *patrolScanHost) MarkSubmitted(rig, name, workBead string) error {
 	return intent.MarkSubmitted(h.town(), supervisor.IntentSeat(h.seat(rig, name)), workBead, patrolscan.Actor, h.d.clk().Now())
 }
 
-// ReviveCooldown implements patrolscan.Env (gt-k6t2b3): when the patrol last
+// ReviveCooldown implements patrolscan.Env: when the patrol last
 // revived the seat for bead, the zero time when it never has.
 func (h *patrolScanHost) ReviveCooldown(rig, name, bead string) (time.Time, error) {
 	rec, err := intent.Read(h.town(), supervisor.IntentSeat(h.seat(rig, name)))
@@ -1308,7 +1303,7 @@ func (h *patrolScanHost) doneAge(rig, name, workBead string, now time.Time) (tim
 
 // ActiveWork lists the rig's assigned work beads for the orphan and held-wisp
 // passes. The statuses it reads, and why `open` is one of them, are the
-// patrolscan.Env contract's (gt-gnqmu).
+// patrolscan.Env contract's.
 func (h *patrolScanHost) ActiveWork(rig string) ([]patrolscan.Work, error) {
 	issues, err := h.listByStatus(rig, "", "hooked", "in_progress", "open")
 	if err != nil {
@@ -1426,8 +1421,8 @@ func (h *patrolScanHost) RootWork(root string) ([]patrolscan.WorkRef, error) {
 
 // CloseMolecule force-closes the molecule root and every step wisp under it,
 // deepest first. The children are read with `bd show --children`, which sees
-// the parent-child edges of a bonded ephemeral molecule (gt-43t7,
-// gt-22hdp.36). A failed read closes nothing.
+// the parent-child edges of a bonded ephemeral molecule.
+// A failed read closes nothing.
 func (h *patrolScanHost) CloseMolecule(id, reason string) (int, error) {
 	ctx, cancel := context.WithTimeout(h.d.ctxOrBackground(), 2*patrolScanBdTimeout)
 	defer cancel()
@@ -1453,7 +1448,7 @@ func (h *patrolScanHost) Comment(beadID, text string) error {
 // polecat outside the patrol_scan tick, so a restart for a rig the tick does
 // not cover is declined. A failure whose child error block reads as a branch
 // that diverged from origin is returned as a patrolRestartDiverged, which the
-// patrol escalates on its first scan (gt-mqxa26).
+// patrol escalates on its first scan.
 func (d *Daemon) restartPolecatSession(seat supervisor.Seat) error {
 	if !d.patrolScanActiveForRig(seat.Rig) {
 		return fmt.Errorf("%w: patrol_scan does not cover rig %s", supervisor.ErrDeclined, seat.Rig)
@@ -1483,8 +1478,8 @@ func (d *Daemon) restartPolecatSession(seat supervisor.Seat) error {
 // "Error:" on the last line carrying it, through the lines that follow it up
 // to the usage block or a blank line. cobra prints the child's own error that
 // way and follows it with its usage block, whose last line describes a flag
-// rather than the failure (gt-6hhp8). An error that spans lines, such as a git
-// refusal, is joined with " | " so the log line carries all of it (gt-0361s2).
+// rather than the failure. An error that spans lines, such as a git
+// refusal, is joined with " | " so the log line carries all of it.
 //
 // When no line carries "Error:", the last line printed before the usage
 // block is the best the output offers, and failing that the last line of all.
