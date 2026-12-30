@@ -7,7 +7,7 @@ import "strings"
 const birdDirectiveClearHint = "; record the sha256 of gt directive show polecat --rig gastown"
 
 // BirdDirectiveItem returns the low item for one bird that has not proved it read
-// the current build rules (gt-0r15s5). bird is a staleBirdProofs entry. Each bird
+// the current build rules. bird is a staleBirdProofs entry. Each bird
 // has its own key, so acknowledging one never hides another.
 func BirdDirectiveItem(bird string) Item {
 	name, unreadable := strings.CutSuffix(bird, " (updated_at unreadable)")

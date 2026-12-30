@@ -3,7 +3,7 @@ package attention
 import "strings"
 
 // NotifyContacts is what the escalation email check read: booleans and the
-// read error, never the values (gt-iw8i0d).
+// read error, never the values.
 type NotifyContacts struct {
 	EmailRoute    bool
 	HumanEmailSet bool
@@ -12,8 +12,7 @@ type NotifyContacts struct {
 }
 
 // NotifyEmailUnconfiguredItems raises the one high item when escalation email
-// cannot go out: on a read error, or when a route emails with a contact unset
-// (gt-iw8i0d).
+// cannot go out: on a read error, or when a route emails with a contact unset.
 func NotifyEmailUnconfiguredItems(c NotifyContacts) []Item {
 	var missing []string
 	if !c.HumanEmailSet {

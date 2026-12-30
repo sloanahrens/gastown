@@ -16,12 +16,11 @@ const riskPathWarnMin = 3
 // one the overseer has looked at and accepted, so the risk-path warning is not
 // repeated on it. The lint reads the same label in the story-point size gate,
 // which passes a rework bead wearing it whatever its sp-minutes label says; a
-// size-ok bead that is not a rework is still gated (gt-d4uh4f, gt-mtzx6s,
-// gt-530mb8).
+// size-ok bead that is not a rework is still gated.
 const sizeOkLabel = "size-ok"
 
 // SizeOkLabel is sizeOkLabel for the spec dispatcher, which keeps a size-ok
-// rework on the branch its work is built on (gt-df6pa4).
+// rework on the branch its work is built on.
 const SizeOkLabel = sizeOkLabel
 
 // riskPathWarnText is the one WARN line a bead naming riskPathWarnMin or more

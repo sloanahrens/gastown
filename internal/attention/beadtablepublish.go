@@ -7,12 +7,12 @@ import (
 
 // beadTablePublishStaleAfter is the age past which the last good bead-table
 // publish raises the item: the publisher runs daily, so 48 hours allows one
-// missed day (gt-9twyk1).
+// missed day.
 const beadTablePublishStaleAfter = 48 * time.Hour
 
 // BeadTablePublishItems returns one low host-bead-table-publish item for a
 // failed publish, carrying failure, for no completed publish, or for a last
-// good publish more than 48 hours before now (gt-9twyk1).
+// good publish more than 48 hours before now.
 func BeadTablePublishItems(failure string, lastGood, now time.Time) []Item {
 	if failure != "" {
 		return []Item{beadTablePublishItem(fmt.Sprintf(
@@ -31,7 +31,7 @@ func BeadTablePublishItems(failure string, lastGood, now time.Time) []Item {
 }
 
 // beadTablePublishItem is the one item every bead-table publish condition
-// raises, keyed by its rule (gt-9twyk1).
+// raises, keyed by its rule.
 func beadTablePublishItem(summary string) Item {
 	return Item{
 		Key:      RuleHostBeadTablePublish,

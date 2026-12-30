@@ -6,12 +6,12 @@ import (
 )
 
 // desktopPruneStaleAfter is the age past which the last good Docker Desktop
-// cleanup raises the item (gt-xweapi).
+// cleanup raises the item.
 const desktopPruneStaleAfter = 72 * time.Hour
 
 // DesktopPruneItems returns one low host-desktop-prune item for a failed
 // cleanup, carrying failure, for no completed cleanup, or for a last good
-// cleanup more than 72 hours before now (gt-xweapi).
+// cleanup more than 72 hours before now.
 func DesktopPruneItems(failure string, lastGood, now time.Time) []Item {
 	if failure != "" {
 		return []Item{desktopPruneItem(fmt.Sprintf(
@@ -30,7 +30,7 @@ func DesktopPruneItems(failure string, lastGood, now time.Time) []Item {
 }
 
 // desktopPruneItem is the one item every Docker Desktop cleanup condition
-// raises, keyed by its rule (gt-xweapi).
+// raises, keyed by its rule.
 func desktopPruneItem(summary string) Item {
 	return Item{
 		Key:      RuleHostDesktopPrune,

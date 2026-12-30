@@ -4,7 +4,7 @@ import "fmt"
 
 // UpdateMaintenanceItem returns no item for an empty outcome or "done", and
 // otherwise one info item keyed update-maintenance:<outcome> whose summary
-// names the outcome (gt-1mqpcb).
+// names the outcome.
 func UpdateMaintenanceItem(outcome string) (Item, bool) {
 	if outcome == "" || outcome == "done" {
 		return Item{}, false

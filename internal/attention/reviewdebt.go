@@ -19,8 +19,7 @@ type RiskPathEvidence struct {
 
 // RiskPathSeverity returns the severity of a risk-path item, from the evidence
 // its landing records rather than from its kind alone: a failed review of a P1
-// landing is high, and every other risk-path item is review debt, which is low
-// (gt-zevjx).
+// landing is high, and every other risk-path item is review debt, which is low.
 //
 // A risk-path item is the town's own review queue — a landing that touched a
 // path on the risk list, whose post-landing review is still owed — and the

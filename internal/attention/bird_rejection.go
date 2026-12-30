@@ -7,7 +7,7 @@ import (
 )
 
 // BirdRejectionItem returns the low item a crew bird raises when its om review
-// rejections are over 15% of its verdicts in the last seven days (gt-r38lj7).
+// rejections are over 15% of its verdicts in the last seven days.
 // rejected holds one bead id per rejection, newest first; fewer than three
 // rejections never raise it.
 func BirdRejectionItem(name string, approvals int, rejected []string) (Item, bool) {

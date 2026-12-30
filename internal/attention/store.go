@@ -274,7 +274,7 @@ func WriteAcks(townRoot string, acks Acks) error {
 
 // PruneAcks drops every ack whose key no item in state holds: an ack dies with
 // its item, so a key that cleared is acked again when it recurs rather than
-// staying hidden behind the old ack (gt-cuzjj).
+// staying hidden behind the old ack.
 //
 // It exists because the acks a caller holds are stale by the time it would
 // write them back: the read here happens inside the flock, so an ack made

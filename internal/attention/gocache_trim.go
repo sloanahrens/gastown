@@ -6,12 +6,12 @@ import (
 )
 
 // goCacheTrimStaleAfter is the age past which the last Go cache trim raises the
-// item (gt-a0sewj).
+// item.
 const goCacheTrimStaleAfter = 12 * time.Hour
 
 // GoCacheTrimItems returns one low host-gocache-trim item for a failed trim,
 // carrying failure, for no completed trim, or for a last trim more than 12 hours
-// before now (gt-a0sewj).
+// before now.
 func GoCacheTrimItems(failure string, lastGood, now time.Time) []Item {
 	if failure != "" {
 		return []Item{goCacheTrimItem(fmt.Sprintf(
@@ -29,7 +29,7 @@ func GoCacheTrimItems(failure string, lastGood, now time.Time) []Item {
 	return nil
 }
 
-// goCacheTrimItem is the one item every Go cache trim condition raises, keyed by its rule (gt-a0sewj).
+// goCacheTrimItem is the one item every Go cache trim condition raises, keyed by its rule.
 func goCacheTrimItem(summary string) Item {
 	return Item{
 		Key:      RuleHostGoCacheTrim,
