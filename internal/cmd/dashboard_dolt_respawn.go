@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -79,7 +82,8 @@ func newDoltRespawnSection(counts func(townRoot string) ([]polecat.RespawnCount,
 // the per-store closed-bead reader are injected so the rows are testable. A bead
 // "hq" or a rig store reports closed is dropped. A store whose read fails drops
 // nothing and adds an "unreadable" row naming it; the other stores still filter,
-// while a failed registry read fails the section.
+// while a failed route or registry read fails the section. A store is asked only
+// its routed ids; an unrouted or unlisted-store id stays shown in one "unreadable" row.
 func readDoltRespawnSection(ctx context.Context, counts func(townRoot string) ([]polecat.RespawnCount, error), closed func(townRoot, store string, ids []string) ([]*beads.Issue, error)) (dashboard.DoltSection, error) {
 	townRoot, ok := doltTownRoot(ctx)
 	if !ok {
@@ -98,13 +102,43 @@ func readDoltRespawnSection(ctx context.Context, counts func(townRoot string) ([
 	var unreadable [][]string
 	if len(ids) > 0 {
 		sort.Strings(ids)
+		routes, err := beads.LoadRoutes(filepath.Join(townRoot, ".beads"))
+		if err != nil {
+			return dashboard.DoltSection{}, fmt.Errorf("reading the routes: %w", err)
+		}
 		stores, err := dashFollowupStores(townRoot)
 		if err != nil {
 			return dashboard.DoltSection{}, fmt.Errorf("reading the closed beads: %w", err)
 		}
+		routeStore := map[string]string{}
+		for _, r := range routes {
+			routeStore[r.Prefix] = strings.Split(r.Path, "/")[0]
+			if r.Path == "." {
+				routeStore[r.Prefix] = "hq"
+			}
+		}
+		byStore := map[string][]string{}
+		var prefixes []string
+		for _, id := range ids {
+			prefix := beads.ExtractPrefix(id)
+			if store := routeStore[prefix]; slices.Contains(stores, store) {
+				byStore[store] = append(byStore[store], id)
+				continue
+			}
+			if !slices.Contains(prefixes, prefix) {
+				prefixes = append(prefixes, prefix)
+			}
+		}
+		if len(prefixes) > 0 {
+			sort.Strings(prefixes)
+			unreadable = append(unreadable, []string{"unreadable", "no store in the routes for: " + strings.Join(prefixes, ", "), "", ""})
+		}
 		var issues []*beads.Issue
 		for _, store := range stores {
-			found, err := closed(townRoot, store, ids)
+			if len(byStore[store]) == 0 {
+				continue
+			}
+			found, err := closed(townRoot, store, byStore[store])
 			if err != nil {
 				unreadable = append(unreadable, []string{"unreadable", store + ": " + dashWhy(err), "", ""})
 				continue
