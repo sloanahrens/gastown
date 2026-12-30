@@ -165,12 +165,12 @@ const (
 	// `h.clockNow().UTC()` writes; otherwise SQL-populated columns (e.g.
 	// `closed_at = NOW()`) and Go-populated columns disagree by the host TZ offset,
 	// breaking age comparisons in ad-hoc queries. Override with
-	// operational.dolt.time_zone; set to empty to skip the override (hq-57jr8).
+	// operational.dolt.time_zone; set to empty to skip the override.
 	DefaultTimeZone = "+00:00"
 
 	// doltAutoGCArchiveLevel is the auto_gc_behavior archive_level written in both
 	// branches of the managed config. 0 is Dolt's legacy chunk format; 1 applies
-	// zStandard dictionary compression during gc at a larger memory peak (gt-hs4j3).
+	// zStandard dictionary compression during gc at a larger memory peak.
 	doltAutoGCArchiveLevel = 0
 )
 
@@ -251,8 +251,8 @@ type Config struct {
 	// logLevelSet records that operational.dolt.log_level supplied LogLevel,
 	// rather than LogLevel holding the "warning" default above. The
 	// daemon-managed server writes its own default of info, so it must tell an
-	// unset key from one set to the CLI default (gt-gbpvx). Only an accepted
-	// LogLevelSetting reaches this assignment (gt-it0zt).
+	// unset key from one set to the CLI default. Only an accepted
+	// LogLevelSetting reaches this assignment.
 	logLevelSet bool
 
 	// EventScheduler controls Dolt's MySQL event scheduler in managed config.
@@ -266,7 +266,7 @@ type Config struct {
 	DoltStatsEnabled string
 
 	// AutoGC controls Dolt's non-blocking storage GC (auto_gc_behavior) in managed
-	// config. Default "on" keeps the sql-server's RSS bounded (hq-excy9g). Set to
+	// config. Default "on" keeps the sql-server's RSS bounded. Set to
 	// "off" (or false/0/disabled), typically via operational.dolt.auto_gc, to
 	// disable it without a source revert+rebuild — a runtime escape hatch.
 	AutoGC string
@@ -275,7 +275,7 @@ type Config struct {
 	// (town.json dolt.external_container); "" means gt manages a host process.
 	// Set, the server is somebody else's process: gt starts and stops the container
 	// with docker and reads health from a SQL ping, and no path writes a pid file,
-	// spawns dolt sql-server or signals a pid (gt-xeb1x). Read it through
+	// spawns dolt sql-server or signals a pid. Read it through
 	// ExternalContainerSetting, which carries a setting that would not parse.
 	ExternalContainer string
 
@@ -367,13 +367,13 @@ func (h *host) DefaultConfig(townRoot string) *Config {
 		config.TimeZone = v
 	}
 
-	// The endpoint is the town's config, never the environment (gt-y3pgh.3).
+	// The endpoint is the town's config, never the environment.
 	// A town without one gets port 0, which nothing listens on and Start
 	// refuses: there is no fallback to DefaultPort.
 	ep, _ := h.resolveDoltEndpoint(townRoot)
 	config.Host, config.Port = ep.Host, ep.Port
 	// A town that names a container for its Dolt manages no host process
-	// (gt-xeb1x). A name that does not parse is carried as an error so every
+	//. A name that does not parse is carried as an error so every
 	// caller refuses instead of falling back to one.
 	if name, err := ep.ParseExternalContainer(); err != nil {
 		config.externalContainerErr = err
@@ -426,7 +426,7 @@ func DefaultConfig(townRoot string) *Config {
 
 // LogLevelOrDefault returns the town's configured Dolt log level, or def when
 // operational.dolt.log_level is unset. def is the caller's own default: the
-// daemon-managed server writes info, the CLI path this config's warning (gt-gbpvx).
+// daemon-managed server writes info, the CLI path this config's warning.
 func (c *Config) LogLevelOrDefault(def string) string {
 	if c == nil || !c.logLevelSet {
 		return def
@@ -798,9 +798,9 @@ func (h *host) IsRunning(townRoot string) (bool, int, error) {
 	// A Dolt gt runs in a Docker container (dolt.external_container) is not
 	// this host's process: only its listener can answer, so a SQL ping is the
 	// status. No pid file is read or removed, no ps lookup runs, and no pid is
-	// returned (gt-xeb1x). A failed ping is returned rather than folded into
+	// returned. A failed ping is returned rather than folded into
 	// "not running": the failure reaches the caller as itself instead of being
-	// presented as a stopped container (gt-0v0bg). A caller that only reports
+	// presented as a stopped container. A caller that only reports
 	// status (gt dolt status) reads that error as "not running" itself; the
 	// daemon's health tick raises it as an incident.
 	if name, err := config.ExternalContainerSetting(); err != nil {
@@ -918,7 +918,7 @@ func (h *host) WaitForReady(townRoot string, timeout time.Duration) error {
 	}
 
 	// A paused server is not coming up on its own; say so now rather than
-	// after the whole timeout (gt-8z769.2).
+	// after the whole timeout.
 	if p := doltpause.Current(townRoot, h.clockNow()); p != nil {
 		return &doltpause.Error{Marker: *p}
 	}
@@ -1095,7 +1095,7 @@ type DoltListener struct {
 // cleaning it up and nothing else ever will. This is the correct signal for
 // "genuinely leaked" — NOT "any Dolt server on a port we didn't expect".
 // A hermetic test server on an ephemeral port with a live parent is normal,
-// expected infrastructure, not an orphan (gt-vzxq).
+// expected infrastructure, not an orphan.
 func (l DoltListener) IsOrphaned() bool {
 	return l.PPID == 1
 }
@@ -1413,7 +1413,7 @@ func (h *host) KillImposters(townRoot string) error {
 	config := h.DefaultConfig(townRoot)
 	// A container's port is held by the container's own forward, not by an
 	// imposter, and a container town has no host process for gt to signal at
-	// all (gt-xeb1x). Refusing here covers every caller of this function.
+	// all. Refusing here covers every caller of this function.
 	if name, err := config.ExternalContainerSetting(); err != nil {
 		return err
 	} else if name != "" {
@@ -1434,7 +1434,7 @@ func (h *host) KillImposters(townRoot string) error {
 	// proving it is a dolt sql-server. On macOS Docker Desktop's
 	// com.docker.backend holds every published container port, so a test
 	// pointed at a Dolt container port found — and SIGTERMed — Docker itself
-	// (gt-p7zy0). A holder that is not provably dolt (Docker fronting a
+	//. A holder that is not provably dolt (Docker fronting a
 	// containerized Dolt, say) is skipped with a warning, not an error: there
 	// is no imposter we can act on, and `gt down` must not report a failure.
 	if err := h.VerifyDoltSQLServerPID(pid); err != nil {
@@ -1652,7 +1652,7 @@ func (h *host) ReapOwnedTestServers(townRoot string) (int, error) {
 		}
 		if h.processAlive(pid) {
 			// Re-verified: the PID may have exited and been reused during
-			// the wait (gt-p7zy0), and re-proved to be this town's (gt-l9s6f).
+			// the wait, and re-proved to be this town's.
 			_ = h.killTownDolt(absRoot, pid)
 			h.wait(100 * time.Millisecond)
 			stopped++
@@ -1741,7 +1741,7 @@ func (h *host) isDoltSQLServerProcess(pid int) bool {
 // nonced pid files and port probes, never by ps strings. This is a different
 // use. It is a safety gate in front of a signal to a PID we did not start —
 // one read from a pid file or found on a port — and the only cheap way to
-// know what that PID is now (gt-p7zy0). Do not remove it in a ZFC sweep.
+// know what that PID is now. Do not remove it in a ZFC sweep.
 func (h *host) ProcessArgs(pid int) []string {
 	return h.getProcessArgs(pid)
 }
@@ -1777,7 +1777,7 @@ var ErrIdentityUnverified = errors.New("process identity could not be verified")
 // again right before any SIGKILL escalation: a port can be held by anything
 // (Docker Desktop's com.docker.backend holds every published container port
 // on macOS), and a pid file can outlive its process and name a reused PID
-// (gt-p7zy0). On Windows there is no ps(1) and no argv to check; callers keep
+// . On Windows there is no ps(1) and no argv to check; callers keep
 // their previous behavior there.
 func (h *host) VerifyDoltSQLServerPID(pid int) error {
 	if pid <= 0 {
@@ -1806,7 +1806,7 @@ func VerifyDoltSQLServerPID(pid int) error {
 
 // ErrOtherTownDolt means pid is a dolt sql-server whose data dir, config or
 // working directory names a different town's: a pid file naming it is stale
-// for this town, and this town must not signal it (gt-l9s6f).
+// for this town, and this town must not signal it.
 var ErrOtherTownDolt = errors.New("dolt sql-server belongs to another town")
 
 // VerifyTownDoltSQLServerPID returns nil only when pid is a running dolt
@@ -1879,7 +1879,7 @@ func (h *host) killVerified(pid int, verifyErr error) error {
 // is gone, and reports whether it is gone afterwards. When Stop refuses or
 // fails it force-kills — but only a verified dolt of this town. A PID that is
 // not this town's dolt means the pid file is stale: it is removed and nothing
-// is signaled (gt-p7zy0, gt-l9s6f). A kill that leaves the process alive is
+// is signaled. A kill that leaves the process alive is
 // not a stop.
 func (h *host) stopOrphanedServer(townRoot string, pid int) bool {
 	if stopErr := h.Stop(townRoot); stopErr == nil {
@@ -1901,7 +1901,7 @@ func (h *host) stopOrphanedServer(townRoot string, pid int) bool {
 
 // evictPortSquatter force-kills a dolt holding port that IsRunning did not
 // claim for this town. Anything not provably dolt is left alone, and the
-// start then fails on the busy port with a clear message (gt-p7zy0).
+// start then fails on the busy port with a clear message.
 // Returns the PID it acted on, or 0.
 func (h *host) evictPortSquatter(port int) int {
 	squatterPID := h.findDoltServerOnPort(port)
@@ -2048,7 +2048,7 @@ func writeServerConfig(config *Config, configPath string) error {
 		systemVariablesBlock = fmt.Sprintf("\nsystem_variables:\n  dolt_stats_enabled: %s\n", strings.TrimSpace(config.DoltStatsEnabled))
 	}
 
-	// Non-blocking storage GC keeps the managed sql-server's RSS bounded (hq-excy9g);
+	// Non-blocking storage GC keeps the managed sql-server's RSS bounded;
 	// enabled by default. operational.dolt.auto_gc=off (or false/0/disabled) turns it
 	// off at runtime (next Dolt restart) without a source revert+rebuild — the escape
 	// hatch given the old blocking-GC lockup history. Dolt's non-blocking auto-GC is
@@ -2154,7 +2154,7 @@ func externalStartTimeout(dataDir string) time.Duration {
 // startExternalContainer starts the named Docker container and waits, bounded,
 // until its Dolt listener answers a SQL ping. It never spawns dolt sql-server,
 // writes a pid file or signals a process: the container owns its server, and
-// docker is the only thing gt asks to change its state (gt-xeb1x).
+// docker is the only thing gt asks to change its state.
 func (h *host) startExternalContainer(config *Config, name string) error {
 	if config.Port == 0 {
 		return fmt.Errorf("dolt.external_container = %q names a Dolt container, but %w", name, ErrNoEndpoint)
@@ -2164,7 +2164,7 @@ func (h *host) startExternalContainer(config *Config, name string) error {
 			// A non-zero exit is any reason docker refuses the start — no such
 			// container, a port clash, an engine that is down — so the message
 			// names both checks instead of asserting the container is missing
-			// (gt-0v0bg). docker's stderr is not repeated: it can carry host
+			//. docker's stderr is not repeated: it can carry host
 			// detail, and it is not needed to act.
 			return fmt.Errorf("docker start %s exited with status %d: check that dolt.external_container names a container that exists and that Docker can start it", name, status)
 		}
@@ -2205,7 +2205,7 @@ func (h *host) stopExternalContainer(name string) error {
 // containerRunningState asks docker whether the named container is running.
 // A successful read that says stopped returns (false, nil); a failed or
 // uninterpretable read is an error, never a stopped answer, so a caller that
-// heals a town cannot act on a state it cannot see (gt-0v0bg).
+// heals a town cannot act on a state it cannot see.
 func (h *host) containerRunningState(name string) (bool, error) {
 	// A hung docker fails the read at the probe deadline rather than blocking
 	// the daemon's health tick.
@@ -2227,7 +2227,7 @@ func (h *host) containerRunningState(name string) (bool, error) {
 // ContainerRunning reports whether the town's Dolt container is running, as
 // docker inspect reports it. A town with no dolt.external_container, or a
 // setting that does not parse, is an error: this answers only for a container
-// town (gt-0v0bg).
+// town.
 func ContainerRunning(townRoot string) (bool, error) {
 	return std.ContainerRunning(townRoot)
 }
@@ -2245,11 +2245,11 @@ func (h *host) ContainerRunning(townRoot string) (bool, error) {
 }
 
 // Start starts the Dolt SQL server. It refuses while the town's Dolt pause
-// marker holds (gt-8z769.2): the pause owner removes the marker before it
+// marker holds: the pause owner removes the marker before it
 // brings the server back.
 //
 // A town that sets dolt.external_container starts its Docker container instead
-// of a host process (gt-xeb1x).
+// of a host process.
 func (h *host) Start(townRoot string) error {
 	if p := doltpause.Current(townRoot, h.clockNow()); p != nil {
 		return &doltpause.Error{Marker: *p}
@@ -2272,7 +2272,7 @@ func (h *host) Start(townRoot string) error {
 
 	// Acquire exclusive lock to prevent concurrent starts (same pattern as gt daemon).
 	// If the lock is held, retry briefly — the holder may be finishing up. If still
-	// held after retries, check if the holding process is alive. (gt-tosjp)
+	// held after retries, check if the holding process is alive.
 	lockFile := filepath.Join(daemonDir, "dolt.lock")
 	fileLock := flock.New(lockFile)
 	locked, err := fileLock.TryLock()
@@ -2535,7 +2535,7 @@ func (h *host) Start(townRoot string) error {
 
 		// A child that exited is dead even while it is still an unreaped
 		// zombie, which processAlive reports as alive: exited() sees the
-		// reap (gt-fpunm).
+		// reap.
 		if server.exited() || !h.processAlive(serverPID) {
 			return startupDeathError(config, server)
 		}
@@ -2555,7 +2555,7 @@ func (h *host) Start(townRoot string) error {
 		// (and waiting agents) connected to a server that only exposes
 		// information_schema and mysql. Symptom: gt down + gt up cycle leaves
 		// SHOW DATABASES showing no rig databases until the user manually
-		// runs gt dolt stop + gt dolt start. (gt-nq1)
+		// runs gt dolt stop + gt dolt start.
 		if len(databases) == 0 {
 			h.applyWaitTimeout(townRoot, config) // Best-effort; see gh-3623.
 			h.applyTimeZone(townRoot, config)    // Best-effort; see hq-57jr8.
@@ -2588,7 +2588,7 @@ const startupLogTailLines = 20
 // startupDeathError reports a dolt sql-server that exited during startup,
 // naming the exit status and the tail of the log it wrote, so the cause (a
 // rejected config, a taken port) is in the message instead of behind a
-// separate 'gt dolt logs' (gt-fpunm).
+// separate 'gt dolt logs'.
 func startupDeathError(config *Config, proc *startedProcess) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Dolt server process (PID %d) died during startup", proc.pid)
@@ -2701,7 +2701,7 @@ func (h *host) cleanStaleSocket(socketPath string) {
 }
 
 // drainConnectionsBeforeStop waits for active queries to complete before SIGTERM,
-// reducing the nbs_manifest race window in Dolt's NomsBlockStore.Close() (gt-9bxzs).
+// reducing the nbs_manifest race window in Dolt's NomsBlockStore.Close().
 //
 // Dolt panics (Fatalf) when SIGTERM arrives while a goroutine is mid-write on an
 // nbs_manifest temp file. By waiting until no queries are in-flight, we shrink
@@ -2751,7 +2751,7 @@ func (h *host) drainConnectionsBeforeStop(config *Config) {
 // Works for both servers started via gt dolt start AND externally-started servers.
 //
 // A town that sets dolt.external_container stops its Docker container instead
-// of signaling a host process (gt-xeb1x).
+// of signaling a host process.
 func (h *host) Stop(townRoot string) error {
 	config := h.DefaultConfig(townRoot)
 	if name, err := config.ExternalContainerSetting(); err != nil {
@@ -2807,7 +2807,7 @@ func (h *host) Stop(townRoot string) error {
 		// SIGKILL is asynchronous: give the kernel a moment, then look. A
 		// server that is still alive must not be reported stopped, nor have
 		// its pid file and state cleared, or the next Start or IsRunning no
-		// longer knows who holds the data directory (gt-dicyp). A PID that is
+		// longer knows who holds the data directory. A PID that is
 		// provably no longer this town's dolt has been reused and is not ours
 		// to wait on.
 		for i := 0; i < 10 && h.processAlive(pid); i++ {
@@ -2841,7 +2841,7 @@ func Stop(townRoot string) error {
 // Restart stops and then starts the server: docker stop followed by docker
 // start in container mode, Stop followed by Start on the host. An unusable
 // dolt.external_container reaches the caller through Stop, which refuses it, so
-// no restart can fall back to a host process (gt-xeb1x). A stopped host server
+// no restart can fall back to a host process. A stopped host server
 // has nothing to stop — use Start for it; docker stop, by contrast, is a no-op
 // on a container already stopped.
 func (h *host) Restart(townRoot string) error {
@@ -3380,12 +3380,12 @@ type InitRigResult struct {
 	// for a rig that has none: its route names the tracker backend. It is
 	// empty whenever Created is true or the database already existed, so a
 	// caller can tell those cases apart without looking at the filesystem
-	// (gt-p85pw.102).
+	//.
 	SkipReason string
 	// Remote says this run took InitRig's remote path, so the database lives on
 	// the town's remote Dolt server and has no local data directory. It reports
 	// the path actually taken, so the caller describes what this run did
-	// instead of deciding from the config a second time (gt-l5s2m).
+	// instead of deciding from the config a second time.
 	Remote bool
 }
 
@@ -3411,7 +3411,7 @@ func (h *host) InitRig(townRoot, rigName string) (InitRigResult, error) {
 	// A rig whose route names the tracker backend keeps its beads there, so a
 	// database made here is one nothing reads: every data-directory walk still
 	// finds it, backs it up, measures it and reaps it as a leftover
-	// (gt-p85pw.102).
+	//.
 	route, err := rigTrackerRoute(townRoot, rigName)
 	if err != nil {
 		return InitRigResult{}, err
@@ -3424,7 +3424,7 @@ func (h *host) InitRig(townRoot, rigName string) (InitRigResult, error) {
 
 	// A town whose Dolt is on another host keeps its databases there: the
 	// database is created over SQL, and no local data directory or server is
-	// involved (gt-q0ppq).
+	// involved.
 	if config.IsRemote() {
 		return h.initRemoteRig(townRoot, rigName, config)
 	}
@@ -3453,7 +3453,7 @@ func (h *host) InitRig(townRoot, rigName string) (InitRigResult, error) {
 		// running). Stop it and fall through to the offline init path. Only a stop
 		// that happened clears running: a server with no local PID is not ours to
 		// stop (Stop would docker-stop an external container), and offline init
-		// would register the rig where the live server never reads it (gt-rfxs85).
+		// would register the rig where the live server never reads it.
 		if _, err := os.Stat(config.DataDir); os.IsNotExist(err) {
 			h.warnf("Warning: Dolt server (PID %d) is running but data directory %s does not exist — stopping orphaned server\n", runningPID, config.DataDir)
 			running = !h.stopOrphanedServer(townRoot, runningPID)
@@ -3484,7 +3484,7 @@ func (h *host) InitRig(townRoot, rigName string) (InitRigResult, error) {
 		// dolt init refuses to run without a dolt identity, and only gt install's
 		// preflight sets one. A rig add outside install (AddRig called directly)
 		// has none, so set it here before the directory exists: a refusal leaves
-		// no partial rig directory behind. A no-op when dolt already has one (gt-kb8qnt).
+		// no partial rig directory behind. A no-op when dolt already has one.
 		if err := h.EnsureDoltIdentity(); err != nil {
 			return InitRigResult{}, fmt.Errorf("setting dolt identity before dolt init: %w", err)
 		}
@@ -3543,7 +3543,7 @@ func (h *host) initRemoteRig(townRoot, rigName string, config *Config) (InitRigR
 
 	// metadata.json is local config, not the database: the daemon's
 	// EnsureAllMetadata pass rewrites it, and the local path warns the same
-	// way (gt-q0ppq).
+	// way.
 	if err := h.EnsureMetadata(townRoot, rigName); err != nil {
 		fmt.Fprintf(os.Stderr, "Warning: database on the remote Dolt has no metadata.json update: %v\n", err)
 	}
@@ -3631,7 +3631,7 @@ func databaseIdentifier(name string) (string, error) {
 // beads.GetPrefixForRig reads it), and the beads prefix mayor/rigs.json records
 // for the rig. A table that cannot be read is an error, never nil: reading it
 // as "not on the tracker" would create the database the route refuses
-// (gt-p85pw.102).
+// .
 func rigTrackerRoute(townRoot, rigName string) (*beads.Route, error) {
 	routes, err := beads.LoadRoutes(beads.GetTownBeadsPath(townRoot))
 	if err != nil {
@@ -3777,7 +3777,7 @@ func (h *host) readRigIssuePrefix(townRoot, beadsDir string) (string, error) {
 // It was the in-process library store's SetConfig, whose open carried
 // CreateIfMissing: seeding the prefix on a database that did not exist yet
 // created it at v1.0.5's schema 49, and the fork bd then refuses every write
-// in that rig until bd migrate --force (gt-fcxe9.11).
+// in that rig until bd migrate --force.
 func (h *host) writeRigIssuePrefix(townRoot, beadsDir, database, prefix string) error {
 	if h.writeIssuePrefix != nil {
 		return h.writeIssuePrefix(townRoot, beadsDir, database, prefix)
@@ -4134,7 +4134,7 @@ func DatabaseForBeadsDir(beadsDir string) string {
 
 // collectReferencedDatabases returns a set of database names referenced by
 // any rig's metadata.json dolt_database field. It checks multiple sources
-// to avoid falsely flagging legitimate databases as orphans (gt-q8f6n):
+// to avoid falsely flagging legitimate databases as orphans:
 //   - town-level .beads/metadata.json (HQ)
 //   - all rigs from rigs.json
 //   - all routes from routes.jsonl (catches rigs not yet in rigs.json)
@@ -4210,7 +4210,7 @@ func collectReferencedDatabases(townRoot string) map[string]bool {
 	// Safety net: also mark all rig prefixes from rigs.json as referenced.
 	// Some rigs use their prefix as the database name (e.g., "lc" for laneassist,
 	// "gt" for gastown). If metadata.json is missing or corrupted, the prefix-named
-	// DB would appear orphaned without this fallback. (gt-85w7)
+	// DB would appear orphaned without this fallback.
 	for _, prefix := range configpkg.AllRigPrefixes(townRoot) {
 		referenced[prefix] = true
 	}
@@ -4315,7 +4315,7 @@ func CollectDatabaseOwners(townRoot string) map[string]string {
 // RemoveDatabase removes an orphaned database directory from .dolt-data/.
 // The caller should verify the database is actually orphaned before calling this.
 // If the Dolt server is running, it will DROP the database first.
-// If force is false and the database has real user tables, it refuses to remove. (gt-q8f6n)
+// If force is false and the database has real user tables, it refuses to remove.
 func (h *host) RemoveDatabase(townRoot, dbName string, force bool) error {
 	if isProtectedSharedServerDatabase(dbName) {
 		return fmt.Errorf("database %q is a protected shared-server database", dbName)
@@ -4329,14 +4329,14 @@ func (h *host) RemoveDatabase(townRoot, dbName string, force bool) error {
 		return fmt.Errorf("database %q not found at %s", dbName, dbPath)
 	}
 
-	// Safety check: if DB has real data and force is not set, refuse. (gt-q8f6n, gt-xvh)
+	// Safety check: if DB has real data and force is not set, refuse.
 	// This prevents destroying legitimate databases that happen to be unreferenced.
 	running, _, _ := h.IsRunning(townRoot)
 	if !force {
 		if running {
 			// Server is up — check via SQL for user tables
 			// A failed probe (timeout, wedged server, database not loaded) is
-			// "unknown", not "no data": fail closed (gt-tk99u). gt dolt cleanup
+			// "unknown", not "no data": fail closed. gt dolt cleanup
 			// runs when the server is slow, which is exactly when the probe fails.
 			hasData, probeErr := h.databaseHasUserTables(townRoot, dbName)
 			if probeErr != nil {
@@ -4346,7 +4346,7 @@ func (h *host) RemoveDatabase(townRoot, dbName string, force bool) error {
 				return fmt.Errorf("database %q has user tables — use --force to remove", dbName)
 			}
 		} else {
-			// Server is down — check via filesystem size as a safety proxy. (gt-xvh)
+			// Server is down — check via filesystem size as a safety proxy.
 			// Databases with >1MB of data are almost certainly not empty orphans.
 			// Without the server, we can't query tables, so size is the best heuristic.
 			size := dirSize(dbPath)
@@ -4361,9 +4361,9 @@ func (h *host) RemoveDatabase(townRoot, dbName string, force bool) error {
 	// If server is running, DROP the database first and clean up branch control entries.
 	// In Dolt 1.81.x, DROP DATABASE does not automatically remove dolt_branch_control
 	// entries for the dropped database. These stale entries cause the database directory
-	// to be recreated when connections reference the database name (gt-zlv7l).
+	// to be recreated when connections reference the database name.
 	if running {
-		// Try to DROP — capture errors for read-only detection (gt-r1cyd)
+		// Try to DROP — capture errors for read-only detection
 		if dropErr := h.serverExecSQL(townRoot, fmt.Sprintf("DROP DATABASE IF EXISTS `%s`", dbName)); dropErr != nil {
 			if IsReadOnlyError(dropErr.Error()) {
 				return fmt.Errorf("DROP put server into read-only mode: %w", dropErr)
@@ -4372,7 +4372,7 @@ func (h *host) RemoveDatabase(townRoot, dbName string, force bool) error {
 			// removing the directory is safe. Any other failure (timeout, lock,
 			// connection error) leaves the server possibly holding the files,
 			// so without --force stop here rather than delete them from under it
-			// (gt-tk99u).
+			//.
 			if !force && !isDatabaseUnknownError(dropErr.Error()) {
 				return fmt.Errorf("DROP DATABASE %q failed, directory left in place (use --force to remove anyway): %w", dbName, dropErr)
 			}
@@ -4635,7 +4635,7 @@ func (h *host) EnsureMetadataForBeadsDir(townRoot, beadsDir, rigName string, dol
 	// that rigs with short prefixes get the correct database name, not the full
 	// rig directory name.
 	// A registered rig's registry dolt_database outranks the rig name
-	// (gt-y3pgh.11).
+	//.
 	explicitDB := len(doltDatabase) > 0 && doltDatabase[0] != ""
 	effectiveDB := rigName
 	if explicitDB {
@@ -4663,12 +4663,12 @@ func (h *host) EnsureMetadataForBeadsDir(townRoot, beadsDir, rigName string, dol
 		_ = json.Unmarshal(data, &existing) // best effort
 	}
 
-	// The town's server config; its endpoint is the town's (gt-y3pgh.3).
+	// The town's server config; its endpoint is the town's.
 	config := h.DefaultConfig(townRoot)
 
 	// bd dials the port dolt-server.port names, so the file names only an
 	// endpoint the town writes on disk. A port the host injects, or the default,
-	// is not the town's endpoint (gt-k3kb52). One resolver decides both whether
+	// is not the town's endpoint. One resolver decides both whether
 	// the file is written or removed and which port it holds.
 	filePort := 0
 	if persisted, named := h.resolvePersistedEndpoint(townRoot); named {
@@ -4704,7 +4704,7 @@ func (h *host) EnsureMetadataForBeadsDir(townRoot, beadsDir, rigName string, dol
 		// the canonical name from rigs.json), always correct. When no explicit
 		// dbName was given (effectiveDB == rigName), only correct if the
 		// existing value is not a real database — this prevents flip-flop
-		// between "at" and "atomize" when two code paths disagree. (gt-9c4)
+		// between "at" and "atomize" when two code paths disagree.
 		if explicitDB || !h.DatabaseExists(townRoot, dbStr) {
 			fmt.Fprintf(os.Stderr, "Warning: metadata.json dolt_database was %q, correcting to %q (identity mismatch repair)\n", dbStr, effectiveDB)
 			existing["dolt_database"] = effectiveDB
@@ -4714,7 +4714,7 @@ func (h *host) EnsureMetadataForBeadsDir(townRoot, beadsDir, rigName string, dol
 
 	// Ensure the server host matches the authoritative config. bd reads the
 	// port from dolt-server.port (writeDoltPortFile), not from metadata.json.
-	// A town without an endpoint leaves the host as it is (gt-y3pgh.3).
+	// A town without an endpoint leaves the host as it is.
 	if config.Port > 0 {
 		wantHost := h.persistedMetadataHost(townRoot, config)
 		if existing["dolt_server_host"] != wantHost {
@@ -4723,7 +4723,7 @@ func (h *host) EnsureMetadataForBeadsDir(townRoot, beadsDir, rigName string, dol
 		}
 		// The deprecated dolt_server_port key is never written: bd warns on it
 		// and it can leak across projects. An existing one is removed, only
-		// here, after the port file carries the port (gt-49f3pn). A town that
+		// here, after the port file carries the port. A town that
 		// names no endpoint on disk keeps it: no port file is written, so it
 		// would be the only port source.
 		if _, ok := existing["dolt_server_port"]; ok && filePort > 0 {
@@ -4734,7 +4734,7 @@ func (h *host) EnsureMetadataForBeadsDir(townRoot, beadsDir, rigName string, dol
 
 	// Fast path: avoid rewriting metadata.json when already correct. The port
 	// file is written or removed on this path too, so a current metadata.json
-	// still gets it (gt-2r2och).
+	// still gets it.
 	if !changed {
 		portChanged, err := writeDoltPortFile(beadsDir, filePort)
 		if err != nil {
@@ -4750,7 +4750,7 @@ func (h *host) EnsureMetadataForBeadsDir(townRoot, beadsDir, rigName string, dol
 
 	// The port file goes first. Once metadata.json no longer carries the key,
 	// the port file is the only port source, so a failed write must leave
-	// metadata.json as it was, key included (gt-49f3pn).
+	// metadata.json as it was, key included.
 	portWritten, err := writeDoltPortFile(beadsDir, filePort)
 	if err != nil {
 		return err
@@ -4777,13 +4777,13 @@ func (h *host) EnsureMetadataForBeadsDir(townRoot, beadsDir, rigName string, dol
 }
 
 // writeDoltPortFile writes the decimal port to beadsDir/dolt-server.port, the
-// source bd reads the port from (gt-2r2och), and reports whether the file
+// source bd reads the port from, and reports whether the file
 // changed. It rewrites the file only when its content differs, so an unchanged
 // port leaves the file's mtime alone and a caller that pushes the workspace can
 // tell a real change from a pass over the same bytes. A port of 0 removes the
 // file, and any removal failure but the file being absent is returned: the
-// caller passes 0 for a town that names no endpoint on disk (gt-k3kb52), and
-// the port file must not outlive the endpoint it named (gt-22vrye).
+// caller passes 0 for a town that names no endpoint on disk, and
+// the port file must not outlive the endpoint it named.
 func writeDoltPortFile(beadsDir string, port int) (bool, error) {
 	portPath := filepath.Join(beadsDir, "dolt-server.port")
 	if port <= 0 {
@@ -4808,7 +4808,7 @@ func writeDoltPortFile(beadsDir string, port int) (bool, error) {
 // bind-mounted into the daemon's container, so a file the container writes is
 // read by the Mac too: it must name the endpoint every non-container process
 // uses (dolt.host), never dolt.container_host, which only resolves from inside
-// the container (gt-qpeei.17). A town that names an endpoint but no dolt.host
+// the container. A town that names an endpoint but no dolt.host
 // is reached on the loopback, the default every other process takes; only a
 // town that names no endpoint at all falls back to the server config's host.
 func (h *host) persistedMetadataHost(townRoot string, cfg *Config) string {
@@ -4870,14 +4870,14 @@ func (h *host) EnsureAllMetadata(townRoot string) (updated []string, errs []erro
 	// rigCanonical inverts the rigs.json prefix map (rig -> canonical DB name).
 	// rigs.json is authoritative: when both a stale alias (e.g. "beads") and
 	// the canonical database ("be") exist, candidate selection must converge on
-	// the canonical name rather than preserving the stale one. (gt-ddb)
+	// the canonical name rather than preserving the stale one.
 	dbToRig := buildDatabaseToRigMap(townRoot)
 	rigCanonical := make(map[string]string)
 	for k, v := range buildRigPrefixMap(townRoot) {
 		dbToRig[k] = v
 		rigCanonical[v] = k
 	}
-	// The registry's dolt_database (gt-y3pgh.11) outranks every inference:
+	// The registry's dolt_database outranks every inference:
 	// it is the rig's database, and metadata.json is kept equal to it for bd.
 	registryDB := make(map[string]string)
 	if rigs, err := registeredRigs(townRoot); err == nil {
@@ -4912,7 +4912,7 @@ func (h *host) EnsureAllMetadata(townRoot string) (updated []string, errs []erro
 		//   0. The registry's dolt_database, when that database exists.
 		//   1. The canonical name declared in rigs.json, when that database
 		//      exists — a stale alias left behind by a migration must not win
-		//      just because metadata.json still points at it. (gt-ddb)
+		//      just because metadata.json still points at it.
 		//   2. Whatever is already in metadata.json (if it's among the valid
 		//      candidates), to avoid oscillating between aliases. (gas-ar0)
 		//   3. The first candidate (alphabetical, from os.ReadDir ordering).
@@ -5015,7 +5015,7 @@ func FindRigBeadsDir(townRoot, rigName string) string {
 		// If rig-root .beads is itself a redirect (e.g. to mayor/rig/.beads
 		// that failed its Stat check above due to a transient race), honor
 		// it: the redirect target is authoritative, not the directory that
-		// merely points to it. (gt-3sck)
+		// merely points to it.
 		if resolved := beads.ResolveBeadsDir(filepath.Join(townRoot, rigName)); resolved != rigBeads {
 			return resolved
 		}
@@ -5068,7 +5068,7 @@ func FindOrCreateRigBeadsDir(townRoot, rigName string) (string, error) {
 		// of writing/creating files (like metadata.json) directly in the
 		// redirect directory — doing so would shadow the redirect and cause
 		// PROJECT IDENTITY MISMATCH errors for every subsequent bd call from
-		// this directory. (gt-3sck)
+		// this directory.
 		if resolved := beads.ResolveBeadsDir(filepath.Join(townRoot, rigName)); resolved != rigBeads {
 			if err := os.MkdirAll(resolved, 0755); err != nil {
 				return "", fmt.Errorf("ensuring redirect target beads dir: %w", err)
@@ -5158,7 +5158,7 @@ func GetActiveConnectionCount(townRoot string) (int, error) {
 // HasConnectionCapacity checks whether the Dolt server has capacity for new connections.
 // Returns true if the active connection count is below the threshold (80% of max_connections).
 // Returns false with error if the connection count cannot be determined — fail closed
-// to prevent connection storms that cause read-only mode (gt-lfc0d).
+// to prevent connection storms that cause read-only mode.
 func (h *host) HasConnectionCapacity(townRoot string) (bool, int, error) {
 	config := h.DefaultConfig(townRoot)
 	maxConn := config.MaxConnections
@@ -5340,7 +5340,7 @@ var errNoProbeDatabase = errors.New("no database to probe")
 // read-only, Unknown if the probe could not run — no database to aim at, or
 // the write probe failed for some reason other than read-only. Unknown is not
 // "writable": a caller that acts only on Fail has decided that itself
-// (gt-udrrw, gt-bfale).
+// .
 func (h *host) CheckReadOnly(townRoot string) guard.Result {
 	config := h.DefaultConfig(townRoot)
 
@@ -5489,7 +5489,7 @@ func (h *host) MeasureQueryLatency(townRoot string) (time.Duration, error) {
 	// NullString: the DSN selects no database, and active_branch() is NULL
 	// outside one. Scanning into a string failed every probe on a healthy
 	// server, which GetHealthMetrics discarded (latency read 0) and the
-	// doctor_dog precheck read as unreachable (claude-l5w).
+	// doctor_dog precheck read as unreachable.
 	var branch sql.NullString
 	err = db.QueryRowContext(ctx, "SELECT active_branch()").Scan(&branch)
 	elapsed := h.clockNow().Sub(start)
@@ -5717,7 +5717,7 @@ func (h *host) serverExecSQL(townRoot, query string) error {
 // server's data directory when it exists on this machine, else a directory that
 // does, under the town root. In a pod the Dolt server is remote and the town has
 // no data directory; a missing Dir would fail the exec with "fork/exec dolt: no
-// such file or directory" although the binary is fine (gt-1saf37). The fallback
+// such file or directory" although the binary is fine. The fallback
 // is private (0700) and empty, so dolt's stray .doltcfg files still land
 // somewhere harmless (GH#2537). A town root that is unset falls back to the
 // system temporary directory. The JSONL backup runs its dolt commands here when
