@@ -15,7 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// The container daemon's client configuration (gt-yj0vh): the environment the
+// The container daemon's client configuration: the environment the
 // launchd daemon gets from its plist, and a kubeconfig that reaches the kind API
 // server through Docker Desktop's host.docker.internal.
 
@@ -231,7 +231,7 @@ func containerKubeconfigPath(townRoot string) string {
 // containerZone is the IANA zone name the container's TZ carries: the zone
 // polecat_pool.timezone names when set, else the zone the host's localtime link
 // (localtime, /etc/localtime on a host) points into. A name only, never zone
-// data: the gt binary embeds the database (gt-yrxhs). A name that does not load
+// data: the gt binary embeds the database. A name that does not load
 // as a zone is refused here, as is a host whose zone cannot be read when the
 // town names none: a container without TZ runs in UTC and its 04:30 and 03:00
 // windows move by hours, so there is no silent default.

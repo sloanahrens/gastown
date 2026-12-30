@@ -10,7 +10,7 @@ import (
 	"github.com/steveyegge/gastown/internal/townconfig"
 )
 
-// gt config secrets (gt-y3pgh.5): tokens live in settings/daemon.env and
+// gt config secrets: tokens live in settings/daemon.env and
 // settings/config.json references them by name (internal/config/secrets.go).
 
 var configSecretsMigrateDryRun bool

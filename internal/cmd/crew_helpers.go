@@ -61,7 +61,7 @@ func newCrewManager(r *rig.Rig) *crew.Manager {
 	crewGit := git.NewGit(r.Path)
 	crewMgr := crew.NewManager(r, crewGit, townRegistry())
 	// Restarts and replacements of a running crew session go through the
-	// supervisor, which an e-stop or a parked seat refuses (gt-4k3fj.4.1).
+	// supervisor, which an e-stop or a parked seat refuses.
 	superviseCrewRespawns(crewMgr, operatorSupervisor(filepath.Dir(r.Path)), townRegistry(), r.Name, operatorActor("gt crew"))
 
 	return crewMgr

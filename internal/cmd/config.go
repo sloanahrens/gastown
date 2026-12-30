@@ -998,7 +998,7 @@ func configSet(e configCmdEnv, args []string) error {
 		if err != nil || port < 1024 || port > 65535 {
 			return fmt.Errorf("invalid value for %s: expected port number 1024-65535", key)
 		}
-		// The endpoint lives in mayor/town.json (gt-y3pgh.3); gt dolt start
+		// The endpoint lives in mayor/town.json; gt dolt start
 		// writes the server's config.yaml from it.
 		if err := stampTownDoltEndpoint(filepath.Join(townRoot, workspace.PrimaryMarker), config.DoltEndpoint{Port: port}); err != nil {
 			return fmt.Errorf("saving town.json: %w", err)
@@ -1169,7 +1169,7 @@ func setMaintenanceConfig(townRoot, key, value string) error {
 	}
 	if patrolConfig.Patrols.ScheduledMaintenance == nil {
 		// A section this writer creates names the town-state backup root as
-		// explicitly empty (off): an unset key alerts every night (gt-l9qnva).
+		// explicitly empty (off): an unset key alerts every night.
 		noBackupRoot := ""
 		patrolConfig.Patrols.ScheduledMaintenance = &daemon.ScheduledMaintenanceConfig{TownStateBackupRoot: &noBackupRoot}
 	}
@@ -1179,7 +1179,7 @@ func setMaintenanceConfig(townRoot, key, value string) error {
 	case "maintenance.town_state_backup_root":
 		// Leaving Enabled alone: the root is independent of the window. The
 		// empty string is the off state, and a relative root is refused with
-		// townStateNightlyRoot's wording (gt-vn7ffl).
+		// townStateNightlyRoot's wording.
 		root := strings.TrimSpace(value)
 		if root != "" {
 			if !filepath.IsAbs(root) {
@@ -1209,7 +1209,7 @@ func getMaintenanceConfig(out io.Writer, townRoot, key string) error {
 	switch key {
 	case "maintenance.town_state_backup_root":
 		// Three states, not two: an absent key alerts every night and an
-		// explicit empty string is the operator's off (gt-l9qnva).
+		// explicit empty string is the operator's off.
 		var root *string
 		if patrolConfig != nil && patrolConfig.Patrols != nil && patrolConfig.Patrols.ScheduledMaintenance != nil {
 			root = patrolConfig.Patrols.ScheduledMaintenance.TownStateBackupRoot

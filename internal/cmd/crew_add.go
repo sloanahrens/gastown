@@ -18,7 +18,7 @@ import (
 )
 
 // crewAddRun is one `gt crew add` pass over its names: the crew manager's Add
-// and the agent-bead store. The crew agent bead is retired (gt-tzyzb1), so
+// and the agent-bead store. The crew agent bead is retired, so
 // addAll never calls bd; the store is the seam
 // TestAgentBeadRetireCrewAddNoBead puts a recording fake on.
 type crewAddRun struct {
@@ -124,7 +124,7 @@ func runCrewAdd(cmd *cobra.Command, args []string) error {
 	crewGit := git.NewGit(r.Path)
 	crewMgr := crew.NewManager(r, crewGit, townRegistry())
 
-	// The crew agent bead is retired (gt-tzyzb1): the client stays on the run as
+	// The crew agent bead is retired: the client stays on the run as
 	// the seam the retire test drives, and addAll never calls it.
 	run := crewAddRun{
 		add: crewMgr.Add,
@@ -133,8 +133,8 @@ func runCrewAdd(cmd *cobra.Command, args []string) error {
 
 	created, failed, lastWorker := run.addAll(baseRig, crewBranch, args)
 
-	// GT_CALLER_CWD is set when the Mac wrapper runs gt in the daemon pod
-	// (gt-52yuml); the workspace is then only in the pod.
+	// GT_CALLER_CWD is set when the Mac wrapper runs gt in the daemon pod;
+	// the workspace is then only in the pod.
 	_, wrapped := os.LookupEnv(callercwd.EnvCallerCwd)
 	printCrewAddSummary(os.Stdout, created, failed, lastWorker, wrapped)
 
@@ -149,7 +149,7 @@ func runCrewAdd(cmd *cobra.Command, args []string) error {
 // printCrewAddSummary writes the result of a crew add pass. wrapped reports a
 // call through the Mac wrapper, whose workspace lives in the daemon pod: the
 // cd hint would name a path absent on the caller's machine, so the pod notice
-// replaces it (gt-52yuml).
+// replaces it.
 func printCrewAddSummary(out io.Writer, created, failed []string, lastWorker *crew.CrewWorker, wrapped bool) {
 	if len(created) > 0 {
 		fmt.Fprintf(out, "%s Created %d crew workspace(s): %v\n",

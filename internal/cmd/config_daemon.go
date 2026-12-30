@@ -24,7 +24,7 @@ import (
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
-// gt config daemon (gt-yjzepk.4): settings/config.json is edited by a command
+// gt config daemon: settings/config.json is edited by a command
 // instead of a text editor, so it can live on the daemon's volume. Every write
 // takes the file's lock without waiting, backs the file up, validates the new
 // document through the loader the daemon runs, and replaces the file
@@ -35,7 +35,7 @@ var configDaemonLabel string
 // daemonConfigRetention is the backups a write keeps: the newest 50, and every
 // copy younger than 30 days. The operator edits this file rarely and a change
 // is expensive to reconstruct, so a backup lives longer than the patrol
-// config's week (gt-yjzepk.4).
+// config's week.
 var daemonConfigRetention = config.BackupRetention{Count: 50, Age: 30 * 24 * time.Hour}
 
 // daemonConfigLabelPattern matches a label that is safe in a file name: the
@@ -44,7 +44,7 @@ var daemonConfigLabelPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`
 
 // daemonConfigStampFormat is the UTC timestamp in a backup's name. It carries
 // nanoseconds so two writes in one second order by their name and never
-// collide (gt-yjzepk.4).
+// collide.
 const daemonConfigStampFormat = "20060102T150405.000000000Z"
 
 var configDaemonCmd = &cobra.Command{
@@ -190,7 +190,7 @@ func configDaemonGet(e configDaemonEnv, args []string) error {
 	}
 	// A token the file already holds is never printed: it would reach stdout
 	// and any transcript or log that runs this command, the same exposure the
-	// diff redacts (gt-yjzepk.4).
+	// diff redacts.
 	fmt.Fprintf(e.out, "%s", indentDaemonConfigJSON(redactDaemonConfigTree(value, nil, leaf, "<redacted>")))
 	return nil
 }
@@ -271,7 +271,7 @@ func readDaemonConfig(path string) (map[string]any, error) {
 // validateDaemonConfigDocument runs the validators the daemon runs over a
 // settings/config.json document: the kernel load and the one daemon patrol
 // validator, which includes the container_off step audit. Nothing here is a
-// second copy of a daemon check (gt-yjzepk.4).
+// second copy of a daemon check.
 func validateDaemonConfigDocument(path string, data []byte) (*config.TownSettings, error) {
 	settings, _, err := townconfig.ValidateSettingsDocument(path, data)
 	if err != nil {
@@ -288,7 +288,7 @@ func validateDaemonConfigDocument(path string, data []byte) (*config.TownSetting
 // applyDaemonConfigChange applies change to the file's document under its lock. A
 // document the loader refuses, one holding a new literal token, or a held lock
 // leaves the file and the backups as they were: a write that fails after its
-// backup removes that backup again (gt-yjzepk.4).
+// backup removes that backup again.
 func applyDaemonConfigChange(e configDaemonEnv, label string, change func(tree map[string]any) error) error {
 	if err := validateDaemonConfigLabel(label); err != nil {
 		return err
@@ -323,7 +323,7 @@ func applyDaemonConfigChange(e configDaemonEnv, label string, change func(tree m
 			return err
 		}
 		// A first write has nothing to compare. An old document the loader
-		// refuses is refused, never written over (gt-x9shtm).
+		// refuses is refused, never written over.
 		if exists {
 			if _, err := validateDaemonConfigDocument(path, *cur); err != nil {
 				return err
@@ -349,7 +349,7 @@ func applyDaemonConfigChange(e configDaemonEnv, label string, change func(tree m
 	}
 	if backup != "" {
 		// The write landed, so the retention window is pruned now: a write that
-		// failed above deletes no older copy (gt-yjzepk.4).
+		// failed above deletes no older copy.
 		pruneDaemonConfigBackups(e, path, backup)
 	}
 	if before == nil {
@@ -364,7 +364,7 @@ func applyDaemonConfigChange(e configDaemonEnv, label string, change func(tree m
 // pruneDaemonConfigBackups prunes the retention window over the copies beside
 // path after the write that made keep landed. Each copy removed is one line on
 // errOut; a prune that fails is reported there too, because a directory that
-// cannot be pruned must not fail a write that succeeded (gt-yjzepk.4).
+// cannot be pruned must not fail a write that succeeded.
 func pruneDaemonConfigBackups(e configDaemonEnv, path, keep string) {
 	err := config.PruneBackups(path, keep, daemonConfigRetention, func(removed string) {
 		fmt.Fprintf(e.errOut, "removed backup %s\n", removed)
@@ -376,7 +376,7 @@ func pruneDaemonConfigBackups(e configDaemonEnv, path, keep string) {
 
 // removeDaemonConfigBackup deletes the copy a failed write leaves behind, so
 // the last backup stays the last change's. A deletion that fails is returned,
-// never dropped (gt-yjzepk.4).
+// never dropped.
 func removeDaemonConfigBackup(path string) error {
 	if path == "" {
 		return nil
@@ -402,7 +402,7 @@ func validateDaemonConfigLabel(label string) error {
 // refuseSecretLiteral refuses a value that looks like a literal token, whichever
 // way it arrived: on argv it would show in the process list, and from standard
 // input it would be written as plaintext into settings/config.json, which the
-// town keeps free of literals (gt-y3pgh.5). Neither the value nor any part of it
+// town keeps free of literals. Neither the value nor any part of it
 // is named. The token belongs in settings/daemon.env, referenced here as
 // "${VAR}".
 func refuseSecretLiteral(pathArg string, value any) error {
@@ -462,7 +462,7 @@ func parseDaemonConfigValue(arg string, in io.Reader) (any, error) {
 }
 
 // refuseNewLiteralSecrets refuses a document that adds a literal token or
-// changes one, naming the key and never the value (gt-y3pgh.5). A token the
+// changes one, naming the key and never the value. A token the
 // file already held at the same value is left alone: the town warns about it,
 // and refusing would block every unrelated change.
 func refuseNewLiteralSecrets(path string, oldTree, newTree map[string]any, settings *config.TownSettings) error {
@@ -486,7 +486,7 @@ func refuseNewLiteralSecrets(path string, oldTree, newTree map[string]any, setti
 // daemonConfigDiff renders the change from oldTree to newTree as a unified
 // diff. Both sides pass through the redaction first, so a token the file
 // already holds is never printed, and a token that changed keeps a distinct
-// marker on each side so the change is still visible (gt-yjzepk.4).
+// marker on each side so the change is still visible.
 func daemonConfigDiff(rel string, oldTree, newTree map[string]any) string {
 	oldText := indentDaemonConfigJSON(redactDaemonConfigTree(oldTree, newTree, "", "<redacted: before>"))
 	newText := indentDaemonConfigJSON(redactDaemonConfigTree(newTree, oldTree, "", "<redacted: after>"))
@@ -509,7 +509,7 @@ func indentDaemonConfigJSON(value any) string {
 // marker. key is the map key, or the list's key for an element, that governs
 // the value; changed is the marker when the value differs from the one at the
 // same place in other, so a changed token shows as a change and neither value
-// is printed (gt-yjzepk.4).
+// is printed.
 func redactDaemonConfigTree(node, other any, key, changed string) any {
 	switch n := node.(type) {
 	case map[string]any:
@@ -546,8 +546,7 @@ func redactDaemonConfigTree(node, other any, key, changed string) any {
 // newestDaemonConfigBackup is the newest config.json.bak-* copy beside path, ""
 // when there is none. It is the last write's copy, which holds the document
 // that write replaced. The name carries the UTC stamp with nanoseconds, so the
-// greatest name is the last write's, even for two writes in one second
-// (gt-yjzepk.4).
+// greatest name is the last write's, even for two writes in one second.
 func newestDaemonConfigBackup(path string) (string, error) {
 	dir := filepath.Dir(path)
 	prefix := filepath.Base(path) + ".bak-"
