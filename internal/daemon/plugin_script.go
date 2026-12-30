@@ -20,12 +20,12 @@ import (
 
 // Script-type plugins run in the daemon.
 //
-// Measured 2026-09-18 (gt-fo2k): a dog session for a run.sh plugin was six
+// Measured 2026-09-18: a dog session for a run.sh plugin was six
 // tool calls of ceremony around `bash run.sh` and a ~24k-token first turn,
 // 27 times in 90 minutes, with no judgment involved for 11 of 13 plugins.
 // The daemon runs the script itself and records the result from the exit
 // code. A failure used to go to a dog with the output; those dispatches
-// fixed nothing (gt-ckunw), so a failure now logs and escalates, one open
+// fixed nothing, so a failure now logs and escalates, one open
 // escalation per plugin, closed by its next good run.
 
 // defaultScriptTimeout bounds a run.sh whose plugin.md sets no
@@ -60,13 +60,13 @@ const scriptOutputTail = 16 * 1024
 // exit 3 for an ordinary failure (a tool it shells out to uses that code, a
 // case statement's default arm). Without the opt-in, that failure would be
 // silently read as "nothing to see here, retry later" instead of recorded
-// and escalated like every other nonzero exit (gt-oqbw).
+// and escalated like every other nonzero exit.
 const scriptExitDeferred = 3
 
 // scriptSkippedMarker is the line a run.sh prints on an exit-0 path that
 // accomplished nothing, so the daemon records the run as skipped instead of
 // success. A silent no-op serializing as a success receipt is the bug class
-// the plugins had on 2026-09-18 (gt-chqi): the wrapper records whatever the
+// the plugins had on 2026-09-18: the wrapper records whatever the
 // script's exit code says, and exit 0 meant "all fine" even when the script
 // had nothing to do. A skipped run is not a failure: it records a receipt,
 // satisfies the cooldown gate, and escalates nothing.
@@ -74,7 +74,7 @@ const scriptSkippedMarker = "[plugin-result skipped]"
 
 // hmSyncPlugin is the script plugin that runs history-man's sync. It is the
 // only sync, so the daemon reads hm status after each of its runs, failed or
-// not, and raises or clears hmsync:stale (gt-teo3n1).
+// not, and raises or clears hmsync:stale.
 const hmSyncPlugin = "hm-sync"
 
 // scriptRunner tracks plugins whose run.sh is executing in-process so a
@@ -180,7 +180,7 @@ func (r *scriptRunner) wait() {
 // inFlight lists, sorted, the plugins whose run.sh is executing. Callers read
 // it to tell whether any is running and to name it; a list rather than a count
 // because an operator staring at a stalled install wants to know which plugin
-// holds it (gt-rtbbr). Safe on a nil runner: the daemon creates it lazily
+// holds it. Safe on a nil runner: the daemon creates it lazily
 // (scriptsOnce).
 func (r *scriptRunner) inFlight() []string {
 	if r == nil {
@@ -362,7 +362,7 @@ func runPluginScript(ctx context.Context, run cmdRunFunc, env scriptEnv, p *plug
 	}
 	// The daemon's own shutdown cancels this context, and the kill that ends
 	// the run is then ours rather than a verdict on the script: the run is
-	// aborted, recorded nowhere and escalated nowhere (gt-7uyfc). Only a
+	// aborted, recorded nowhere and escalated nowhere. Only a
 	// cancel reads that way — a timeout returned above as timedOut, and a run
 	// that finished on its own exit code keeps its own result.
 	if errors.Is(ctx.Err(), context.Canceled) && !res.ok() {
@@ -415,7 +415,7 @@ type scriptRunHooks struct {
 // An aborted run (the daemon stopping, see scriptResult.aborted) writes
 // nothing either: its kill was the daemon's own, so it is no verdict on the
 // plugin — a failure record would spend the plugin's cooldown and a failure
-// escalation would report the shutdown as the plugin's fault (gt-7uyfc).
+// escalation would report the shutdown as the plugin's fault.
 func completeScriptRun(p *plugin.Plugin, res scriptResult, h scriptRunHooks) {
 	// Deferred, not called in-line: an aborted or deferred run returns early,
 	// and every outcome calls census exactly once, after the run's other hooks.
@@ -529,7 +529,7 @@ func (d *Daemon) startScriptPlugin(p *plugin.Plugin, recorder runRecorder) {
 }
 
 // pluginCensusHook returns the census hook a finished script run calls to log
-// the bd census line from the file its child wrote under townRoot (gt-ngeejy).
+// the bd census line from the file its child wrote under townRoot.
 func (d *Daemon) pluginCensusHook(townRoot string) func(plugin string) {
 	return func(plugin string) {
 		logPluginCensus(townRoot, plugin, d.logger.Printf)
@@ -582,7 +582,7 @@ func pluginTarget(p *plugin.Plugin) string {
 // A run that raised or refreshed one key supersedes every other escalation the
 // plugin has open, because the key moves with the finding set and leaving the
 // previous one open would put two escalations in the attention queue for one
-// plugin (gt-ggd75). The old ones close only once the new raise has landed; a
+// plugin. The old ones close only once the new raise has landed; a
 // raise that failed leaves them open rather than trading one alarm for none.
 func (d *Daemon) escalatePluginFailure(p *plugin.Plugin, res scriptResult, townRoot string) {
 	key := pluginFailureAlertKey(p.Name)

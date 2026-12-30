@@ -76,8 +76,8 @@ func (b *gatewayAskBudget) takeDrop() bool {
 // looking occupied. A record is removed only when all hold, and any one that
 // cannot be answered leaves it:
 //   - it is at least sandboxRecordGrace old, unless a dead sample of its seat
-//     lifts the grace (gt-svowzx), or its session is not live and its ended
-//     marker is set: a young record that has ended is judged too (gt-6eb78g);
+//     lifts the grace, or its session is not live and its ended
+//     marker is set: a young record that has ended is judged too;
 //   - no live session answers to its name (the routed tmux client asks the
 //     sandbox itself, so a running sandboxed seat is live). A tmux error is no
 //     proof the session is gone, so the gateway's phase decides it: a Stopped
@@ -88,13 +88,13 @@ func (b *gatewayAskBudget) takeDrop() bool {
 //     unreachable gateway or any other error is not "gone").
 //
 // A sandbox the gateway still has is held: its seat ended and its sandbox stays
-// up for the hold, with an ended marker in it (gt-yck7hz). Such a record is
+// up for the hold, with an ended marker in it. Such a record is
 // ended here only when no live session answers to its name and the sandbox says
 // its marker is set, and then through a deleter, which copies the seat's
 // transcripts before it deletes the sandbox. The delete and the record's
 // removal run under the seat lock the landing's own end takes, and the record is
-// re-read under it, so the landing and this pass cannot both delete one sandbox
-// (gt-0vb2fy). A marker that is absent, an exec that fails, a deleter that
+// re-read under it, so the landing and this pass cannot both delete one sandbox.
+// A marker that is absent, an exec that fails, a deleter that
 // fails, and a town with no deleter linked each keep the record, so a seat still
 // starting is never deleted by this path. A finish whose stop deletes the
 // sandbox removes the record too, so by then there is no record for this path to
@@ -104,8 +104,8 @@ func (b *gatewayAskBudget) takeDrop() bool {
 // marker, and only when its seat's end is recorded with landing facts that prove
 // the work landed and its intent record records that work as safe. A Stopped
 // sandbox whose work is not proven landed is kept with the reason
-// stoppedUnlandedReason (gt-7h38pd), and one whose intent record records an
-// unsafe cleanup status is kept with that reason (gt-nb2xnw). A
+// stoppedUnlandedReason, and one whose intent record records an
+// unsafe cleanup status is kept with that reason. A
 // gateway that does not answer,
 // for the existence question or the phase question, is a retry on the next tick:
 // a seat whose end is recorded counts the tick in its kept record, whose reason
@@ -125,7 +125,7 @@ func (b *gatewayAskBudget) takeDrop() bool {
 //
 // A seat the end kept is only released once its sandbox is gone, and a pass
 // that removes the record has just made that true; no later pass sees the seat
-// again, so this one completes it (gt-cz5tdz). See completeKeptSeatEnd.
+// again, so this one completes it. See completeKeptSeatEnd.
 func (h *patrolScanHost) patrolScanSandboxRecords() {
 	budget := h.sandboxRecordBudget
 	if budget <= 0 {
@@ -150,23 +150,22 @@ func (h *patrolScanHost) patrolScanSandboxRecords() {
 		if err != nil || !ok {
 			continue
 		}
-		// A young record is judged only when its seat has ended (gt-6eb78g); it
+		// A young record is judged only when its seat has ended; it
 		// counts as checked once it is asked its marker, whether or not it is set.
 		young := recordUnderGrace(now, rec.CreatedAt, h.sandboxDeadSamples(rec))
 		if !young {
 			checked++
 		}
 		// A tmux error is no proof the session is gone: the same fail-closed rule
-		// the landing path follows (gt-0vb2fy). A Stopped sandbox cannot answer the
+		// the landing path follows. A Stopped sandbox cannot answer the
 		// probe at all, so its gateway phase decides it here, as it does for a held
-		// sandbox below; every other answer keeps the record for the next tick
-		// (gt-94q4eh).
+		// sandbox below; every other answer keeps the record for the next tick.
 		live, err := h.sandboxSeatSessionLive(name)
 		if err != nil {
 			// A probe error may be an OOM-killed pod: read it before the walk
 			// decides, while the tick's pod-read allowance is left. The call
 			// changes nothing the walk does next: the same records are skipped,
-			// ended and kept, whether or not a row is written (gt-nel7b4).
+			// ended and kept, whether or not a row is written.
 			if h.allowPodOOMRead() {
 				h.recordPodOOM(name, rec)
 			} else {
@@ -200,8 +199,8 @@ func (h *patrolScanHost) patrolScanSandboxRecords() {
 			continue
 		}
 		if exists {
-			// A gateway that cannot give the phase is silent for this tick too
-			// (gt-7h38pd). A Stopped sandbox cannot answer the ended-marker
+			// A gateway that cannot give the phase is silent for this tick too.
+			// A Stopped sandbox cannot answer the ended-marker
 			// question, so it is ended on its phase and seat, not its marker.
 			h.asks.spend()
 			phase, err := h.sandboxPhase(rec.Gateway, name)
@@ -247,7 +246,7 @@ func (h *patrolScanHost) patrolScanSandboxRecords() {
 // under the seat lock. A keep is settled with settleGatewayKeep and logged, and a
 // record the landing removed first is a quiet return. When the record is dropped,
 // the seat's kept end is completed (completeKeptSeatEnd), then its claim is
-// released where ClearStaleHook finds it stale (gt-bueyfj). The method itself asks
+// released where ClearStaleHook finds it stale. The method itself asks
 // the gateway nothing: the caller has already judged the sandbox, by the walk's
 // existence and phase questions or, when the session probe errored, by the phase
 // question alone, and the end it runs asks its own.
@@ -272,16 +271,16 @@ func (h *patrolScanHost) endListedSandbox(name string, rec session.SandboxRecord
 
 // dropKeptSandboxSeatsWithoutRecord settles the gateway-silent kept record of a
 // seat whose sandbox record is gone and whose sandbox its own gateway no longer
-// has (gt-5lel7f). A keep for another reason is left, and so is a record whose
+// has. A keep for another reason is left, and so is a record whose
 // seat or gateway cannot be resolved or whose gateway does not answer. Its
 // gateway questions come out of the tick's shared budget, and a later tick
 // continues where this one stopped.
 //
 // A record that holds landing facts is released by running the seat end with
 // them (completeKeptSeatEnd), which writes the usage record the drop would lose;
-// the end clears the kept record, and the drop is logged once it is gone
-// (gt-q6qkso). A record with no landing facts has no end to run, so the keep
-// stands, logged once, and keeps its bead id for the usage record (gt-u51j2s).
+// the end clears the kept record, and the drop is logged once it is gone.
+// A record with no landing facts has no end to run, so the keep
+// stands, logged once, and keeps its bead id for the usage record.
 func (h *patrolScanHost) dropKeptSandboxSeatsWithoutRecord() {
 	seats, _, err := KeptSandboxSeats(h.town())
 	if err != nil {
@@ -302,7 +301,7 @@ func (h *patrolScanHost) dropKeptSandboxSeatsWithoutRecord() {
 			continue
 		}
 		key := seat.Rig + "/" + seat.Name
-		// No landing facts means no end to run, so nothing is asked of the gateway (gt-u51j2s).
+		// No landing facts means no end to run, so nothing is asked of the gateway.
 		if kept, ok, err := h.readKeptSeatFor(seat.Rig, seat.Name); err == nil && ok && kept.Landing == nil {
 			h.keptDropLogOnce(key, keptDropNoLandingFactsLine(key))
 			continue
@@ -353,7 +352,7 @@ func (h *patrolScanHost) dropKeptSandboxSeatsWithoutRecord() {
 				endTheSeat = true
 				return nil
 			}
-			// The facts are gone since the pass read the record: still no end to run (gt-u51j2s).
+			// The facts are gone since the pass read the record: still no end to run.
 			h.keptDropLogOnce(key, keptDropNoLandingFactsLine(key))
 			return nil
 		})
@@ -392,7 +391,7 @@ func (h *patrolScanHost) readSandboxRecord(name string) (session.SandboxRecord, 
 // not a seat's.
 const keptDropBudgetKey = "\x00budget"
 
-// keptDropNoLandingFactsLine is the keep line of a record whose end cannot run (gt-u51j2s).
+// keptDropNoLandingFactsLine is the keep line of a record whose end cannot run.
 func keptDropNoLandingFactsLine(key string) string {
 	return "patrol_scan: kept record of " + key + " kept: no landing facts, so its end cannot run; the keep stands"
 }
@@ -420,7 +419,7 @@ func (h *patrolScanHost) removeKeptSeatRecord(rig, name string) error {
 }
 
 // completeKeptSeatEnd offers the end of a seat the end kept once the patrol has
-// deleted the sandbox that kept it and removed its record (gt-cz5tdz). The end
+// deleted the sandbox that kept it and removed its record. The end
 // runs again through Daemon.sandboxSeatEnder with the landing facts the kept
 // record holds, so it measures the sandbox gone and every other guard afresh:
 // a seat whose work is unlanded or unpushed stays kept, with that reason
@@ -474,14 +473,14 @@ func (h *patrolScanHost) completeKeptSeatEnd(rec session.SandboxRecord) {
 // name. The routed tmux client asks the sandbox itself, so a running sandboxed
 // seat answers live, and a set ended marker alone does not prove that session
 // has ended. It returns the tmux error rather than a verdict: a caller decides
-// what an unknown answer means (gt-0vb2fy).
+// what an unknown answer means.
 func (h *patrolScanHost) sandboxSeatSessionLive(name string) (bool, error) {
 	return h.d.tmux.HasSession(name)
 }
 
 // deleteHeldSandbox deletes a held sandbox the patrol's pass found, under the
 // seat lock the landing's own end takes, so a landing that removed the record
-// first is seen and neither path deletes the sandbox twice (gt-0vb2fy). It
+// first is seen and neither path deletes the sandbox twice. It
 // re-reads the record under the lock. It reports whether the record is gone
 // (true: the patrol completes the seat's end) and, when the sandbox is kept,
 // why. A record removed between the pass's read and this lock is a quiet skip:
@@ -528,7 +527,7 @@ func (h *patrolScanHost) withSeatLock(rig, name string, fn func() error) error {
 }
 
 // endHeldSandboxCopyingOutbox is the patrol pass's end of a held sandbox: it
-// copies the seat's outbox to the host first (gt-qem69c). The landing's own end
+// copies the seat's outbox to the host first. The landing's own end
 // copies the outbox before it gets here, so it calls endHeldSandbox, which does
 // not.
 func (h *patrolScanHost) endHeldSandboxCopyingOutbox(caller, name string, rec session.SandboxRecord) string {
@@ -549,15 +548,14 @@ func (h *patrolScanHost) endHeldSandbox(caller, name string, rec session.Sandbox
 // the patrol's own path, a seat whose intent record still hooks a bead copies
 // its outbox and applies it. Once the apply succeeds, the submitted-seat end
 // deletes the sandbox and its record when the hooked bead wears
-// gt:ready-to-land (gt-6lzzae), keeping the seat's hook for the landing. A
-// failed copy or apply, an end that keeps, and an unreadable record keep both
-// (gt-oxahwh). A hook naming rejectedBead, the bead a rejected landing left the
-// seat on, is ended as one with no hook (gt-hcccy1); an empty rejectedBead keeps
-// a hook no landing rejected (gt-dd66pj). caller labels the delete it logs,
+// gt:ready-to-land, keeping the seat's hook for the landing. A
+// failed copy or apply, an end that keeps, and an unreadable record keep both.
+// A hook naming rejectedBead, the bead a rejected landing left the
+// seat on, is ended as one with no hook; an empty rejectedBead keeps
+// a hook no landing rejected. caller labels the delete it logs,
 // since both the record pass and the landing's end call it.
-// A seat that stopped on an escalation keeps its sandbox for the resume (gt-kf9bfo),
-// unless the bead it ended on is closed, open, or assigned to another seat
-// (gt-87c7k2, gt-a73e6v).
+// A seat that stopped on an escalation keeps its sandbox for the resume,
+// unless the bead it ended on is closed, open, or assigned to another seat.
 func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.SandboxRecord, copyOutbox bool, rejectedBead string) string {
 	ended, err := h.sandboxEndedMarkerSet(rec.Gateway, name)
 	if err != nil {
@@ -575,18 +573,18 @@ func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.San
 	// A files-mode seat's result lives only in its outbox, which the deleter
 	// does not copy, so the patrol copies it first from the record it holds, with
 	// no second read of the record; a copy that fails keeps the sandbox with the
-	// copy's reason (gt-qem69c). A record that names no seat has no outbox to read.
+	// copy's reason. A record that names no seat has no outbox to read.
 	if copyOutbox && rec.Rig != "" && rec.Polecat != "" {
 		// A seat that still hooks a bead may hold work nothing saved: the overrun
 		// stop that left it hooked could not push it, so the patrol keeps the
-		// seat's sandbox and record as the landing's own end does (gt-oxahwh). An
+		// seat's sandbox and record as the landing's own end does. An
 		// intent record that cannot be read keeps them too: the hook is unknown,
 		// never clear. The read comes before the outbox copy and the delete.
 		fields, err := h.seatAgentFields(rec.Rig, rec.Polecat)
 		if err != nil {
 			return err.Error()
 		}
-		// A rejection's end can be lost at a restart (gt-dd66pj): ask the hook bead.
+		// A rejection's end can be lost at a restart: ask the hook bead.
 		if fields != nil && rejectedBead == "" {
 			rejected, keep := h.hookWasRejected(fields.HookBead)
 			if keep != "" {
@@ -596,10 +594,10 @@ func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.San
 				rejectedBead = fields.HookBead
 			}
 		}
-		// A stopped-on-escalation seat keeps its sandbox for the resume (gt-kf9bfo).
+		// A stopped-on-escalation seat keeps its sandbox for the resume.
 		// An ESCALATED turn end stores its bead in last_work_bead, not
 		// work_bead, and a bead the seat no longer holds is not kept: closed,
-		// open, or assigned to another seat (gt-87c7k2, gt-a73e6v).
+		// open, or assigned to another seat.
 		if fields != nil && rejectedBead == "" {
 			asked := fields.HookBead
 			if asked == "" {
@@ -617,27 +615,27 @@ func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.San
 			// A seat that ended after a good gt done still hooks its bead until it
 			// lands, and a file-mode seat's submission reaches the bead only by this
 			// apply: without it the bead never gets its ready-to-land label and the
-			// scan restarts the seat as dead (gt-soi3ie, gt-jzn2z4). The caller
+			// scan restarts the seat as dead. The caller
 			// holds the seat lock (endHeldSandbox), as the landing's end does. Once
 			// the apply succeeds, the submitted-seat end deletes the sandbox and its
-			// record at submission and the hook stays (gt-6lzzae); a failed copy or
-			// apply, and an end that keeps, keep both (gt-1r2ey0). A rejection's end
+			// record at submission and the hook stays; a failed copy or
+			// apply, and an end that keeps, keep both. A rejection's end
 			// holds the rejected run's sandbox, whose outbox belongs to the rejected
 			// bead, not to the bead this seat now hooks, so only the patrol's own
-			// end (no rejected bead) applies it (gt-bjyfgz).
+			// end (no rejected bead) applies it.
 			if rejectedBead == "" {
 				outboxSeat := rec.Rig + "/" + rec.Polecat
 				if reason := h.applyEndedSeatOutbox(rec, fields.HookBead); reason != "" {
 					h.d.logger.Printf("patrol_scan: sandbox record %s: its ended seat's outbox is not applied: %s", name, reason)
-					// The no-bead refusal is not an apply failure, so it records nothing (gt-79rmji).
+					// The no-bead refusal is not an apply failure, so it records nothing.
 					if reason != endedSeatOutboxNoBeadReason {
 						h.d.noteOutboxApplyFailed(rec.Rig, outboxSeat, fields.HookBead, reason)
 					}
 				} else {
-					// A successful apply clears the failure; a deleted record does not, as the result is still owed (gt-79rmji).
+					// A successful apply clears the failure; a deleted record does not, as the result is still owed.
 					h.d.clearOutboxApplyFailed(outboxSeat)
 					if keep := h.submittedSeatEnd(rec, fields.HookBead, h.submittedSeatDeleter()); keep != "" {
-						// The submitted seat's sandbox goes before its landing (gt-6lzzae).
+						// The submitted seat's sandbox goes before its landing.
 						h.d.logger.Printf("patrol_scan: sandbox record %s: its submitted seat's end keeps the sandbox: %s", name, keep)
 					} else {
 						return ""
@@ -658,7 +656,7 @@ func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.San
 }
 
 // sandboxEscalationKeep says whether an ended sandbox is kept for the resume of
-// a seat that stopped on an escalation (gt-kf9bfo), from a verdict the caller
+// a seat that stopped on an escalation, from a verdict the caller
 // read with patrolscan.SeatEscalationHold: an open, or closed but not yet
 // resumed, escalation keeps it, and a resumed, released or unnamed seat answers
 // "". It reads nothing.
@@ -677,7 +675,7 @@ func sandboxEscalationKeep(v patrolscan.SeatEscalation, hookBead string) string 
 
 // escalationBeadReleased reports whether the bead an escalated seat stopped on
 // no longer belongs to that seat: it reads with a terminal status, it is open,
-// or it names another assignee (gt-87c7k2, gt-a73e6v). A missing bead, a nil
+// or it names another assignee. A missing bead, a nil
 // issue and a failed read all answer false, so the sandbox is kept.
 func (h *patrolScanHost) escalationBeadReleased(bead, seat string) bool {
 	issue, err := h.recoveryBeads().Show(bead)
@@ -692,7 +690,7 @@ func (h *patrolScanHost) escalationBeadReleased(bead, seat string) bool {
 }
 
 // seatEscalationVerdict reads an ended seat's escalation verdict, or a keep naming
-// the failed read; an empty hookBead reads nothing (gt-08u2ka).
+// the failed read; an empty hookBead reads nothing.
 func (h *patrolScanHost) seatEscalationVerdict(rig, polecat, hookBead string) (v patrolscan.SeatEscalation, keep string) {
 	if hookBead == "" {
 		return patrolscan.SeatEscalation{}, ""
@@ -725,8 +723,7 @@ func (h *patrolScanHost) seatEscalationVerdict(rig, polecat, hookBead string) (v
 // work is not proven landed stays, kept with stoppedUnlandedReason. The intent
 // record's ended state is deliberately not an alternative: only a kept record with
 // landing facts, bound to the seat's current bead and branch, authorizes the
-// delete. It returns the reason the sandbox is kept, or "" when it was deleted
-// (gt-7h38pd, gt-nb2xnw).
+// delete. It returns the reason the sandbox is kept, or "" when it was deleted.
 // A Stopped sandbox cannot answer an exec, so its outbox cannot be copied out
 // either: the delete below goes on without it, warned like the transcripts.
 func (h *patrolScanHost) endStoppedSandbox(caller, name string, rec session.SandboxRecord) string {
@@ -772,7 +769,7 @@ func (h *patrolScanHost) endStoppedSandbox(caller, name string, rec session.Sand
 // what gt done leaves after a landing. A mismatch keeps the sandbox, records the
 // keep with sandboxKeptRecordStaleReason, and returns it. A seat whose intent
 // record cannot be read is kept with the read's error and nothing recorded. It
-// returns "" when the facts describe the seat (gt-7h38pd).
+// returns "" when the facts describe the seat.
 //
 // A same-bead sling with the same branch name is not told apart here: the intent
 // record carries no sling time, and the sling helper the landing path uses
@@ -806,7 +803,7 @@ func (h *patrolScanHost) staleStoppedKeep(rig, name string, landing sandboxSeatL
 // value, so gt-nb2xnw cannot lose that work. An intent record that cannot be
 // read or is silent keeps the sandbox with the read's reason and records
 // nothing, as staleStoppedKeep does. It returns "" when the record records safe
-// work (gt-nb2xnw).
+// work.
 func (h *patrolScanHost) stoppedCleanupKeep(rig, name string, landing sandboxSeatLanding) string {
 	fields, err := h.seatAgentFields(rig, name)
 	switch {
@@ -826,7 +823,7 @@ func (h *patrolScanHost) stoppedCleanupKeep(rig, name string, landing sandboxSea
 // stoppedUnsafeCleanupReason is the keep reason of a Stopped sandbox whose seat's
 // intent record records a cleanup status that IsSafe does not accept, the same
 // text the landing's end gives the keep. A status nothing recorded renders
-// <missing> (gt-nb2xnw).
+// <missing>.
 func stoppedUnsafeCleanupReason(status polecat.CleanupStatus) string {
 	return "cleanup_status=" + orMissing(status) + ": unpushed or unrecorded work keeps the seat"
 }

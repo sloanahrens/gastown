@@ -17,7 +17,7 @@ import (
 	"github.com/steveyegge/gastown/internal/peopleeater"
 )
 
-// The people_eater patrol (gt-cm5igf): its stable alert keys, Evaluate line mapping and token reader (gt-87dtm9).
+// The people_eater patrol: its stable alert keys, Evaluate line mapping and token reader.
 
 // peopleEaterPatrol is the patrol's name in daemon.patrols and in
 // daemon.container_off.
@@ -25,14 +25,14 @@ const peopleEaterPatrol = "people_eater"
 
 // Alert keys for the patrol's conditions, so a repeat records on the open escalation.
 // The proposals-auth key is outside peopleEaterAlertKeys: a good reading clears
-// every key it did not raise, and that would close this one on every tick (gt-hle648).
+// every key it did not raise, and that would close this one on every tick.
 const (
 	alertKeyPeopleEaterSoft          = "people_eater:soft"
 	alertKeyPeopleEaterUnreachable   = "people_eater:unreachable"
 	alertKeyPeopleEaterProposalsAuth = "people_eater:proposals_auth"
 )
 
-// peopleEaterProposalsAuthLine is the attention item for a token the service refused on the proposals endpoint (gt-hle648).
+// peopleEaterProposalsAuthLine is the attention item for a token the service refused on the proposals endpoint.
 const peopleEaterProposalsAuthLine = "people-eater refused the daemon token on the proposals endpoint (HTTP 401 or 403): file_proposals is on but the proposals step cannot run; check the callers purposes proposals and decide"
 
 // peopleEaterAlertKeys is every key the patrol files a condition under, so a
@@ -62,17 +62,17 @@ func peopleEaterConfig(cfg *DaemonPatrolConfig) *agentconfig.PeopleEaterConfig {
 	return cfg.Patrols.PeopleEater
 }
 
-// peopleEaterInterval returns the tick period from the config the loader judged (gt-an93l6).
+// peopleEaterInterval returns the tick period from the config the loader judged.
 func peopleEaterInterval(cfg *DaemonPatrolConfig) (time.Duration, error) {
 	return peopleEaterConfig(cfg).IntervalDuration()
 }
 
-// peopleEaterTokenFile returns the token file path, refusing a relative one built in code (gt-an93l6).
+// peopleEaterTokenFile returns the token file path, refusing a relative one built in code.
 func peopleEaterTokenFile(cfg *DaemonPatrolConfig) (string, error) {
 	return peopleEaterConfig(cfg).ParseTokenFile()
 }
 
-// peopleEaterURL returns the service URL with its trailing slash trimmed (gt-an93l6).
+// peopleEaterURL returns the service URL with its trailing slash trimmed.
 func peopleEaterURL(cfg *DaemonPatrolConfig) (string, error) {
 	return peopleEaterConfig(cfg).ParseURL()
 }
@@ -83,7 +83,7 @@ func peopleEaterURL(cfg *DaemonPatrolConfig) (string, error) {
 // The caller's clear pass reads the lines, not this result, so a refused key
 // stays wanted. It does not share raiseDeepSeekBalanceAlerts's loop: that one
 // records the key before the call, so a refused filing would still read as
-// raised (gt-og6wag).
+// raised.
 func (d *Daemon) raisePeopleEaterAlerts(ctx context.Context, lines []string) error {
 	var err error
 	for _, line := range lines {
@@ -142,7 +142,7 @@ func peopleEaterSeamsOf(client *http.Client, baseURL string) peopleEaterTickSeam
 
 // withIdeaFiling returns s with the ideas seams bound to the weekly fetch, which
 // reads through FetchWeekly with the token, and to fileIdeas through f. A nil
-// client is http.DefaultClient, as in peopleEaterSeamsOf (gt-sbt4g3).
+// client is http.DefaultClient, as in peopleEaterSeamsOf.
 func withIdeaFiling(s peopleEaterTickSeams, client *http.Client, baseURL string, f ideaFiler) peopleEaterTickSeams {
 	if client == nil {
 		client = http.DefaultClient
@@ -161,7 +161,7 @@ func withIdeaFiling(s peopleEaterTickSeams, client *http.Client, baseURL string,
 // withProposalFiling returns s with the proposals fetch bound to FetchProposals, which
 // reads with the token, the proposals file bound to fileProposals through f, and the
 // settle bound to settleGoneProposals through f. settle takes no token and posts
-// nothing. A nil client is http.DefaultClient, as in withIdeaFiling (gt-fk6mh8, gt-vg0j9u).
+// nothing. A nil client is http.DefaultClient, as in withIdeaFiling.
 func withProposalFiling(s peopleEaterTickSeams, client *http.Client, baseURL string, f interface {
 	proposalFiler
 	proposalBeads
@@ -183,14 +183,14 @@ func withProposalFiling(s peopleEaterTickSeams, client *http.Client, baseURL str
 }
 
 // newBeadsIdeaFiler returns the production filer: idea beads go through the
-// town's .beads store, with bd at bdPath (gt-sbt4g3).
+// town's .beads store, with bd at bdPath.
 func newBeadsIdeaFiler(townRoot, bdPath string) *beadsIdeaFiler {
 	return &beadsIdeaFiler{client: beads.NewPinned(filepath.Join(townRoot, ".beads"), beads.WithBin(bdPath))}
 }
 
 // startPeopleEaterTicker makes the patrol's own ticker whether or not the patrol
 // is on, so a reload that switches it on runs from the next tick; a tick while it
-// is off does nothing, since the tick checks isPatrolActive (gt-9866my). A town
+// is off does nothing, since the tick checks isPatrolActive. A town
 // that names no people_eater block, or disables it, gets the default interval.
 // An interval the config refuses gets a nil channel and stop func, as it is logged.
 func (d *Daemon) startPeopleEaterTicker() (<-chan time.Time, func()) {
@@ -227,7 +227,7 @@ func (d *Daemon) triggerPeopleEater() {
 			s := peopleEaterSeamsOf(d.peopleEaterHTTP, url)
 			if block := peopleEaterConfig(cfg); block != nil && block.FileIdeas {
 				s = withIdeaFiling(s, d.peopleEaterHTTP, url, newBeadsIdeaFiler(d.config.TownRoot, d.bdPathOrDefault()))
-				// The idea fetch is the tick's weekly read: a good report is recorded, and an error passes through unchanged (gt-0ti1gv).
+				// The idea fetch is the tick's weekly read: a good report is recorded, and an error passes through unchanged.
 				weekly := s.ideas.weekly
 				s.ideas.weekly = func(ctx context.Context, token string) (peopleeater.Weekly, error) {
 					w, err := weekly(ctx, token)
@@ -270,7 +270,7 @@ func (d *Daemon) startPeopleEaterTick(f *peopleEaterFlight) {
 	}()
 }
 
-// onPeopleEaterBeat is the run loop's call on each tick of the patrol's ticker: it starts one tick unless a shutdown is in progress (gt-pu8ep5).
+// onPeopleEaterBeat is the run loop's call on each tick of the patrol's ticker: it starts one tick unless a shutdown is in progress.
 func (d *Daemon) onPeopleEaterBeat() {
 	if d.isShutdownInProgress() {
 		return
@@ -279,7 +279,7 @@ func (d *Daemon) onPeopleEaterBeat() {
 }
 
 // peopleEaterState is the patrol's state across ticks: mu guards failures (the count
-// of consecutive failed fetches, reset to zero by a good reading), unconfiguredSaid (the unconfigured line was said for this absence) (gt-wyq1ud), ideas (the week last filed) and checked (the last tick fetched the status, so it checked the spend).
+// of consecutive failed fetches, reset to zero by a good reading), unconfiguredSaid (the unconfigured line was said for this absence), ideas (the week last filed) and checked (the last tick fetched the status, so it checked the spend).
 type peopleEaterState struct {
 	mu               sync.Mutex
 	failures         int
@@ -297,10 +297,10 @@ type peopleEaterState struct {
 // it stays open. When both idea seams are set, a good reading also files the week's
 // ideas, and that error is joined in without raising an alert. When all three
 // proposal seams are set, a good reading then runs the proposals step with the
-// token (gt-r39oic) and joins its error in. A refusal wrapping ErrUnauthorized also
-// raises the proposals-auth alert, and a failed raise of it is joined in (gt-hle648).
+// token and joins its error in. A refusal wrapping ErrUnauthorized also
+// raises the proposals-auth alert, and a failed raise of it is joined in.
 // A proposals step that returns nil clears that alert, and a failed clear is joined
-// in; a step that errs, or a tick that does not run it, clears nothing (gt-gihbah).
+// in; a step that errs, or a tick that does not run it, clears nothing.
 func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s peopleEaterTickSeams, tokenFile string) error {
 	if err := ctx.Err(); err != nil {
 		return err
