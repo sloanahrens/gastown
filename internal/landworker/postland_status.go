@@ -488,6 +488,7 @@ func (p *PostLandRunner) PollPending(ctx context.Context) {
 	entries := st.PostLandPending
 	changed := false
 	var decided []string
+	var greens []string
 	var dropped *PostLandDropped
 
 	// An entry whose alarm window has ended is dropped, with a log line.
@@ -587,6 +588,9 @@ func (p *PostLandRunner) PollPending(ctx context.Context) {
 			p.markDone(pl.Commit)
 			decided = append(decided, pl.Commit)
 			removed[i] = true
+			if res.Verdict == PostLandStatusGreen {
+				greens = append(greens, pl.Commit)
+			}
 			fires = append(fires, func() { p.fire(ctx, pl, name, res) })
 			continue
 		}
@@ -636,7 +640,7 @@ func (p *PostLandRunner) PollPending(ctx context.Context) {
 		return
 	}
 	var covered []string
-	fresh.PostLandPending, covered = p.coveredByGreen(fresh.LastGreen, keep)
+	fresh.PostLandPending, covered = p.coveredByGreen(fresh.LastGreen, greens, keep)
 	orphanLines = append(orphanLines, covered...)
 	if dropped != nil {
 		fresh.PostLandDropped = dropped
@@ -706,12 +710,19 @@ func (p *PostLandRunner) checkOrphan(ctx context.Context, e *PendingPostLand, re
 	return ""
 }
 
-// coveredByGreen drops the entries a green on a descendant covers: a canceled
-// read or one whose run was found ended with the status still
-// pending. The caller logs the returned lines once the save lands.
-// A PerCommit runner covers nothing: each such entry waits for its own timeout.
-func (p *PostLandRunner) coveredByGreen(green string, entries []PendingPostLand) ([]PendingPostLand, []string) {
-	if green == "" || p.IsAncestor == nil || p.PerCommit {
+// coveredByGreen drops the entries a green on a descendant covers. A runner
+// that is not per-commit covers a canceled or orphaned entry by lastGreen
+// (MainState.LastGreen); a per-commit runner records no LastGreen and covers
+// only a skipped entry, by any green commit this pass decided (greens). The
+// caller logs the returned lines once the save lands.
+func (p *PostLandRunner) coveredByGreen(lastGreen string, greens []string, entries []PendingPostLand) ([]PendingPostLand, []string) {
+	if p.IsAncestor == nil {
+		return entries, nil
+	}
+	if p.PerCommit {
+		return p.coveredSkippedByGreens(greens, entries)
+	}
+	if lastGreen == "" {
 		return entries, nil
 	}
 	var lines []string
@@ -722,19 +733,53 @@ func (p *PostLandRunner) coveredByGreen(green string, entries []PendingPostLand)
 			kept = append(kept, e)
 			continue
 		}
-		covered, err := p.IsAncestor(e.Land.Commit, green)
+		covered, err := p.IsAncestor(e.Land.Commit, lastGreen)
 		switch {
 		case err != nil:
-			lines = append(lines, fmt.Sprintf("covering %s (%s) by %s: %s; the entry keeps waiting", short(e.Land.Commit), e.Land.by(), short(green), sanitizeStatusText(err.Error())))
+			lines = append(lines, fmt.Sprintf("covering %s (%s) by %s: %s; the entry keeps waiting", short(e.Land.Commit), e.Land.by(), short(lastGreen), sanitizeStatusText(err.Error())))
 		case covered:
 			why := "its run was canceled"
 			if orphaned {
 				why = "its run ended without a verdict"
 			}
-			lines = append(lines, fmt.Sprintf("dropping the pending verdict for %s (%s): %s and the newer commit %s passed", short(e.Land.Commit), e.Land.by(), why, short(green)))
+			lines = append(lines, fmt.Sprintf("dropping the pending verdict for %s (%s): %s and the newer commit %s passed", short(e.Land.Commit), e.Land.by(), why, short(lastGreen)))
 			continue
 		}
 		kept = append(kept, e)
+	}
+	return kept, lines
+}
+
+// coveredSkippedByGreens drops the skipped entries an ancestor of a green the
+// pass decided. Any other entry waits; when no green covers it, ancestry is
+// unknown or the read fails (logged as coveredByGreen does), the entry stays.
+func (p *PostLandRunner) coveredSkippedByGreens(greens []string, entries []PendingPostLand) ([]PendingPostLand, []string) {
+	if len(greens) == 0 {
+		return entries, nil
+	}
+	var lines []string
+	kept := make([]PendingPostLand, 0, len(entries))
+	for _, e := range entries {
+		if e.LastState != string(forgejo.StateSkipped) {
+			kept = append(kept, e)
+			continue
+		}
+		covered := false
+		for _, green := range greens {
+			ok, err := p.IsAncestor(e.Land.Commit, green)
+			if err != nil {
+				lines = append(lines, fmt.Sprintf("covering %s (%s) by %s: %s; the entry keeps waiting", short(e.Land.Commit), e.Land.by(), short(green), sanitizeStatusText(err.Error())))
+				break
+			}
+			if ok {
+				lines = append(lines, fmt.Sprintf("dropping the pending verdict for %s (%s): its check was skipped and the newer commit %s passed", short(e.Land.Commit), e.Land.by(), short(green)))
+				covered = true
+				break
+			}
+		}
+		if !covered {
+			kept = append(kept, e)
+		}
 	}
 	return kept, lines
 }

@@ -117,8 +117,9 @@ type PostLandRunner struct {
 	// nothing. nil, or an error, reads as "not older" and the verdict fires.
 	IsAncestor func(ancestor, descendant string) (bool, error)
 	// PerCommit makes each verdict cover only its own commit, for a check that
-	// tests only what its landing changed: an older commit's verdict fires, and
-	// a newer green covers no canceled or orphaned entry.
+	// tests only what its landing changed: an older verdict fires, a newer
+	// green covers no canceled or orphaned entry, and it covers a skipped entry
+	// only for a commit it contains.
 	PerCommit bool
 	// readTimeoutOverride bounds one status read in place of
 	// PostLandStatusReadTimeout, which production uses. A test shortens it so
