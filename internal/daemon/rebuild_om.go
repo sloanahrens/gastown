@@ -17,7 +17,7 @@ import (
 )
 
 // The rebuild_om job keeps the installed om at the om origin's main, the way
-// rebuild_gt does for gt (gt-0f228). Without it the om that reviews landings
+// rebuild_gt does for gt. Without it the om that reviews landings
 // only moves when someone installs by hand, which is the skew om_skew.go
 // reports. This job decides; ominstaller.Run installs, in process.
 //
@@ -51,7 +51,7 @@ const (
 
 	// rebuildOMDrainBound is how long the job waits for the passes in flight
 	// once it holds new ones off. It is the bound the upgrade restart gives the
-	// same wait (postLandRestartCap), never a longer one (gt-0hsf6).
+	// same wait (postLandRestartCap), never a longer one.
 	rebuildOMDrainBound = postLandRestartCap
 
 	// rebuildOMGitTimeout bounds one git read or write, rebuildOMCloneTimeout
@@ -69,7 +69,7 @@ const (
 	rebuildOMSrcDir = ".runtime/om-src"
 )
 
-// Alert keys this job owns, one per condition (gt-vwry).
+// Alert keys this job owns, one per condition.
 const (
 	alertKeyRebuildOMStarved     = "rebuild-om:starved"
 	alertKeyRebuildOMInstallFail = "rebuild-om:install-failed"
@@ -111,7 +111,7 @@ func (d *Daemon) triggerRebuildOM() {
 		d.logger.Printf("rebuild_om: WARNING: %s — %s", dec.warn, dec.note)
 	}
 	go func() {
-		// Registered first so it runs last, after the guard clears (gt-v0t6k).
+		// Registered first so it runs last, after the guard clears.
 		defer d.noteRebuildOMCycleDone()
 		defer d.rebuildOMRunning.Store(false)
 		defer d.recoverPatrolPanic("rebuild_om")
@@ -304,7 +304,7 @@ func (d *Daemon) rebuildOMBusy() string {
 // heartbeat unless the block has outlasted the drain wait and a landing pass is
 // the blocker; then the job takes the landing hold the upgrade restart uses,
 // waits for the passes in flight up to rebuildOMDrainBound, and returns the
-// release for the cycle to defer across the install (gt-0hsf6).
+// release for the cycle to defer across the install.
 func (d *Daemon) rebuildOMQuietForInstall(ctx context.Context, now time.Time) (release func(), why string) {
 	busy := d.rebuildOMBusy()
 	if busy == "" {
@@ -358,7 +358,7 @@ func (d *Daemon) noteRebuildOMDrain() {
 // rebuildOMDrainAfter is how long a blocked om runs before the job holds new
 // landing passes off: patrols.rebuild_om.drain_after, default 10m. A value that
 // is not a positive duration takes the default and says so, because a block
-// nobody drains is the starvation this wait exists to end (gt-0hsf6).
+// nobody drains is the starvation this wait exists to end.
 func (d *Daemon) rebuildOMDrainAfter() time.Duration {
 	cfg := d.patrol()
 	if cfg == nil || cfg.Patrols == nil || cfg.Patrols.RebuildOM == nil {
@@ -501,7 +501,7 @@ func (d *Daemon) rebuildOMAlert(key, message string) error {
 // rebuildOMNoteBlocked records a cycle that left a stale om uninstalled: it
 // opens (or ages) the block and escalates once, when the block outlasts
 // rebuildOMStarveAfter. One firing per episode keeps a long block from costing
-// a Dolt commit per heartbeat (gt-kox0).
+// a Dolt commit per heartbeat.
 func (d *Daemon) rebuildOMNoteBlocked(cycle *dogCycle, reason string) {
 	cycle.skipStep("blocked", reason)
 	age := d.rebuildOMBlock.open(d.clk().Now())

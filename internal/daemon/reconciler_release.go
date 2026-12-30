@@ -12,7 +12,7 @@ import (
 // acknowledged after the park, so the duty runs again. Nothing releases a duty
 // by elapsed time. An unreadable record or acks file releases nothing and is
 // returned; a failed release is joined into the result and the remaining duties
-// are still tried (gt-9audil).
+// are still tried.
 func (d *Daemon) releaseAckedDuties() error {
 	// An empty root would read a path no writer uses, so an acked park would
 	// never release.
@@ -51,7 +51,7 @@ func (d *Daemon) releaseAckedDuties() error {
 
 // releaseDutyParkedAt clears duty's park only while it is still the park whose
 // Since is since, so a release decided from an older read cannot clear a newer
-// park (gt-9audil).
+// park.
 func releaseDutyParkedAt(townRoot, duty string, since time.Time) error {
 	return updateDuty(townRoot, duty, "release", func(r *DutyRecord) {
 		if r.Parked != nil && r.Parked.Since.Equal(since) {

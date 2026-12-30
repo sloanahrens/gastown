@@ -81,7 +81,7 @@ func (w *cloudDSNWatch) allowLog(key string, now time.Time) bool {
 // The cloud-check plugin fails on every run while the cloud patrol's report
 // holds an urgent finding, and the operator closes the escalation each time it
 // pages: without a key that changes with the finding set the next run minted a
-// fresh escalation and the attention queue never drained (gt-ggd75).
+// fresh escalation and the attention queue never drained.
 //
 // The key is the sorted set of urgent finding ids. Before changing it, read
 // the cloud-check paragraph of docs/design/plugin-system.md: it states the
@@ -483,8 +483,7 @@ func (d *Daemon) logCloudDSN(key, format string, args ...any) {
 // The reasons the daemon closes a plugin escalation with itself. A close that
 // carries one of them is the daemon tidying its own escalation, not an operator
 // who read the failure and closed it, so it never counts toward the reopen
-// window: a set that failed, was superseded, and failed again must page again
-// (gt-ggd75).
+// window: a set that failed, was superseded, and failed again must page again.
 const (
 	pluginCloseSupersededPrefix = "superseded by "
 	pluginCloseCleared          = "cleared: the plugin passed"
@@ -508,8 +507,8 @@ func daemonClosedEscalation(reason string) bool {
 
 // pluginEscalationClosedRecently reports whether the escalation for key was
 // closed by an operator less than pluginEscalationReopenWindow ago, so a failure
-// the operator already closed does not page again until the window passes
-// (gt-ggd75). A close the daemon made itself (daemonClosedEscalation) is not an
+// the operator already closed does not page again until the window passes.
+// A close the daemon made itself (daemonClosedEscalation) is not an
 // operator's and does not suppress.
 //
 // An open escalation under key is a refresh, not a suppression. A read that

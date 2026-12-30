@@ -3,12 +3,12 @@ package daemon
 import "time"
 
 // refusalWindowSpan is the hour Growth measures over, so a rise that follows a
-// restart is read over the same window as an ordinary one (gt-gzlytq).
+// restart is read over the same window as an ordinary one.
 const refusalWindowSpan = time.Hour
 
 // RefusalWindow holds the gateway's per-reason refusal counters for the last
 // hour, so Growth reports the rise since the oldest sample in the window
-// rather than the counter's lifetime total (gt-gzlytq).
+// rather than the counter's lifetime total.
 //
 // A reason's count that falls below its previous sample means the gateway
 // restarted and began counting again, so that reason's earlier samples are

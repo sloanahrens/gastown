@@ -10,11 +10,10 @@ import (
 )
 
 // logPluginCensus logs one census line from the file a plugin's child wrote and
-// removes it so no later run counts those calls (gt-jgs2hc); a file holding no
+// removes it so no later run counts those calls; a file holding no
 // calls is removed without a line. A missing file logs nothing; an unreadable
 // one is named with its path and kept; one read but not removed is named, and
-// its line is still logged once. The plugin runner calls it once a run ends
-// (gt-2cbj58).
+// its line is still logged once. The plugin runner calls it once a run ends.
 func logPluginCensus(townRoot, plugin string, logf func(format string, args ...any)) {
 	logPluginCensusFile(dispatch.PluginCensusPath(townRoot, plugin), plugin, logf, os.Remove)
 }

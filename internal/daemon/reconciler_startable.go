@@ -3,7 +3,7 @@ package daemon
 // reconcilerStartable answers which of duties may start a cycle: in input
 // order, those the duty record does not park and the daemon does not hold as
 // unrecorded. A DutyParked error answers no duties and that error, never a
-// duty read as not parked (gt-rcv1uo).
+// duty read as not parked.
 func (d *Daemon) reconcilerStartable(duties []string) ([]string, error) {
 	var townRoot string
 	if d.config != nil {

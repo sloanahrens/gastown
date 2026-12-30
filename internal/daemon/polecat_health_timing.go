@@ -9,7 +9,7 @@ import (
 )
 
 // slowSeatCheck is the duration from which one seat's health check logs a line
-// of its own (gt-2a5z6).
+// of its own.
 const slowSeatCheck = time.Second
 
 // slowestSeatsLogged is how many seats the step's summary line names.

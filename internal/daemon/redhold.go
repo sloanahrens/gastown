@@ -100,7 +100,7 @@ const redHoldMainRedKey = "\x00mainred"
 //
 // MainState reads one rig's land-main record; RevertOpen answers whether the
 // revert bead that record names is still open, so a marker left behind after
-// its bead closed never holds dispatch (gt-gqlbm1).
+// its bead closed never holds dispatch.
 type redHoldSources struct {
 	Rigs       []string
 	Read       func(rig string) (tierSweepState, error)
@@ -119,8 +119,8 @@ type redHoldSources struct {
 // prior state, and named in the second value in Rigs order so the caller can log
 // it. Each sweep carries its rig's newer LastGreenAt and LastGreenConfirmedAt as
 // GreenAt, zero when the rig has neither; there is no town-wide oldest date, so
-// green staleness is judged per sweep and one undated rig hides no other
-// (gt-xhnnm1). ImagesRetries is the largest count across the known rigs.
+// green staleness is judged per sweep and one undated rig hides no other.
+// ImagesRetries is the largest count across the known rigs.
 func redHoldInputsOf(src redHoldSources) (redHoldInputs, []string) {
 	var in redHoldInputs
 	var unknown []string
@@ -134,7 +134,7 @@ func redHoldInputsOf(src redHoldSources) (redHoldInputs, []string) {
 		// LastGreenAt dates the cycle that proved the tip, so it never moves while
 		// main idles; LastGreenConfirmedAt dates the last skip that found the tip
 		// unchanged. The newer of the two is when the green tip was last proven or
-		// re-confirmed, so a run of skips keeps the evidence fresh (gt-fxb1id).
+		// re-confirmed, so a run of skips keeps the evidence fresh.
 		greenAt := st.LastGreenAt
 		if st.LastGreenConfirmedAt.After(greenAt) {
 			greenAt = st.LastGreenConfirmedAt
@@ -169,7 +169,7 @@ type redHoldGroup struct {
 // GreenAt is older than redHoldGreenStale is green-stale at the same scope, its
 // Detail prefixed with the rig name for a rig other than gastown; the zero
 // GreenAt is unknown and adds nothing, so a rig that has never had a green sweep
-// is never paused and one undated rig hides no other (gt-xhnnm1). Waiting at or
+// is never paused and one undated rig hides no other. Waiting at or
 // above redHoldBehind is behind-main; an unread count keeps prev's behind-main
 // reason. An UpdateOutcome other than "", "ok" or "running" is roll-failed;
 // ImagesRetries at or above tierSweepImagesRetryMax is images-failed; any
@@ -331,7 +331,7 @@ func (d *Daemon) redHoldMainState(rig string) (landworker.MainState, error) {
 // redHoldMainRedOf reports whether a rig's main reads red: its last run past
 // the last green, or a revert still in flight. A revert is in flight only while
 // it has no bead yet or its bead is open; a closed or missing bead means the
-// revert is over, so a marker left behind never holds dispatch (gt-gqlbm1). A
+// revert is over, so a marker left behind never holds dispatch. A
 // bead that cannot be read is the error, which keeps the previous hold.
 func redHoldMainRedOf(rig string, st landworker.MainState, revertOpen func(rig, beadID string) (bool, error)) (bool, error) {
 	if st.LastRun != "" && st.LastRun != st.LastGreen {
@@ -497,7 +497,7 @@ func runRedHold(townRoot string, src redHoldSources, unreadLog map[string]bool, 
 		return fmt.Errorf("read lift request: %w", err)
 	}
 	// An unread record may hide a red unseen, so a lift is refused while any
-	// record is unread, even with no reason carried or evaluated (gt-q78ccb).
+	// record is unread, even with no reason carried or evaluated.
 	if requested && len(next.Reasons) == 0 && len(unknown) == 0 {
 		return liftRedHold(townRoot, req, at, logf)
 	}

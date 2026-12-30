@@ -3,7 +3,7 @@ package daemon
 import "strings"
 
 // rejectedSeatHookKeeps reports whether a seat's hook keeps the sandbox of a
-// seat whose landing was rejected (gt-hcccy1). A seat that submitted still
+// seat whose landing was rejected. A seat that submitted still
 // hooks the bead the landing rejected, so only a hook naming that bead lets
 // the rejection end free the sandbox; any other non-empty hook keeps it.
 //
