@@ -9,7 +9,7 @@ func NewPushHandler(g *Gateway) http.Handler {
 }
 
 // pushHandler routes the two repair routes without consulting Ready, so a pod
-// whose workspace volume is fresh or lost can still be pushed a tree (gt-9vg8a4).
+// whose workspace volume is fresh or lost can still be pushed a tree.
 type pushHandler struct {
 	g *Gateway
 }

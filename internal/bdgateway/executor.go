@@ -30,7 +30,7 @@ const (
 
 	// DefaultMaxConcurrent caps bd processes running at once: 8, below the about
 	// 12 simultaneous new connections the path from the gateway's VM to the host's
-	// Dolt admits, since each bd process opens its own (gt-w0iqhu).
+	// Dolt admits, since each bd process opens its own.
 	DefaultMaxConcurrent = 8
 
 	// DefaultTimeout bounds a call whose head names no timeout_ms. The design's
@@ -724,7 +724,7 @@ type ExecResult struct {
 }
 
 // ExecResultSink is a frames writer that keeps the executor's result for the
-// call, so the call log can tell a slow call from a starved one (gt-w7alwy).
+// call, so the call log can tell a slow call from a starved one.
 // A runner that is not an Executor never calls SetExecResult, so its call
 // records no result.
 type ExecResultSink interface {
@@ -1006,7 +1006,7 @@ func isSQLCall(load func() (*Policy, error), argv []string) bool {
 // is refused by the same rule, since init is not served.
 //
 // GT_TOWN_ROOT names the workspace root, where the push carries the town's
-// formulas a cook needs (gt-x49njj).
+// formulas a cook needs.
 //
 // The Dolt credential file is read on every call, so a rotated credential
 // reaches the next call without a restart, and its values reach bd through the

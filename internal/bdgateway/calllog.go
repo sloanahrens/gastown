@@ -106,10 +106,10 @@ const (
 	// noneActor is the key a call that named no actor is counted under.
 	noneActor = "(none)"
 	// namedNoneActor is the key an actor the caller named "(none)" is counted
-	// under, so it never merges with noneActor's bucket (gt-1eqwnn).
+	// under, so it never merges with noneActor's bucket.
 	namedNoneActor = "(named:none)"
 	// namedOtherActor is the key an actor the caller named "(other)" is counted
-	// under, so it never merges with otherActor's bucket (gt-1eqwnn).
+	// under, so it never merges with otherActor's bucket.
 	namedOtherActor = "(named:other)"
 )
 
@@ -132,7 +132,7 @@ type CallLogOptions struct {
 	Buffer int
 	// BeadPrefixes names every bead id prefix the town uses, without the hyphen
 	// ("gt", "hq"). A token is logged as a bead id only when its prefix is named
-	// here, so a title that merely looks like an id is not (gt-itjuwu).
+	// here, so a title that merely looks like an id is not.
 	BeadPrefixes []string
 	// Now stamps each line; nil means time.Now.
 	Now func() time.Time
@@ -397,7 +397,7 @@ var (
 
 // Log records one call and counts it for GET /v1/stats. It never blocks: a full
 // buffer or a closed log drops the line and counts the drop, and a line is
-// discarded rather than delay the call (gt-itjuwu).
+// discarded rather than delay the call.
 func (l *CallLog) Log(rec CallRecord) {
 	l.log(rec, true, true)
 }
@@ -551,9 +551,9 @@ func sentinelNamedKey(actor string) (string, bool) {
 // conflict too when conflict is set. An empty actor counts under noneActor, and
 // a named actor that would be the maxActorKeys+1st counts under otherActor. An
 // actor named like a sentinel counts under its own key, which takes no slot of
-// the maxActorKeys cap (gt-2amphc). The actor is the bounded value the line
+// the maxActorKeys cap. The actor is the bounded value the line
 // carries (boundText: control characters stripped, cut to maxFieldBytes), so
-// two longer names that share that prefix share one counter (gt-s0u1v5). The
+// two longer names that share that prefix share one counter. The
 // caller holds l.mu.
 func (l *CallLog) countActor(actor string, write, conflict bool) {
 	key := actor
@@ -693,7 +693,7 @@ func (l *CallLog) setErr(err error) {
 }
 
 // drop counts a line the writer could not store, so Stats reports a failing log
-// as failing rather than clean (gt-itjuwu review).
+// as failing rather than clean.
 func (l *CallLog) drop() {
 	l.mu.Lock()
 	l.dropped++
@@ -713,24 +713,24 @@ type logParts struct {
 // verb, the flags and which tokens are operands, and the log adds only the
 // bead-id filter and the per-field bounds on top. It keeps the first command
 // word as the verb, the word after it only when the fixed table lists it under
-// that verb (subcommandOf, gt-87x0gj), each flag's name (never a value), and
-// the operands that are bead ids in any position (gt-37qy44). Operands that are
+// that verb (subcommandOf), each flag's name (never a value), and
+// the operands that are bead ids in any position. Operands that are
 // not bead ids — titles, descriptions, comment bodies — are never kept.
 //
 // An id-shaped value of an unknown command flag is an operand to the scanner,
 // which cannot tell `--reason gt-abc` from `--force gt-abc` once the verb is
-// settled, so the log keeps it: a dropped id is the bug (gt-37qy44) and an
+// settled, so the log keeps it: a dropped id is the bug and an
 // extra id-shaped value is a harmless over-log. Do not add a value-skipping
 // rule back here; a known value-taking root flag already takes its value inside
 // the scan, so that value is never an operand.
 //
 // An argv the scanner cannot place is counted under unparsedVerb, so an
-// unreadable call is visible rather than blank (gt-itjuwu review). It keeps no
+// unreadable call is visible rather than blank. It keeps no
 // ids. Its flag names are kept only once a command word was read: before the
 // first word, an unknown flag may take that word as its value, so the scan
 // refuses with no word read and its flags list stays empty. The one flag the
-// scan refused still reaches the line, in refusedFlag, named without its value
-// (gt-bfqtip). After a word, the flags the scan placed up to the token it could
+// scan refused still reaches the line, in refusedFlag, named without its value.
+// After a word, the flags the scan placed up to the token it could
 // not are named too, so a refused call's flags reach its line.
 func (l *CallLog) parseArgv(argv []string) logParts {
 	parts := logParts{flags: []string{}, beads: []string{}}
@@ -754,7 +754,7 @@ func (l *CallLog) parseArgv(argv []string) logParts {
 
 // verbSubcommands is the fixed table a line's subcommand comes from: the second
 // command word each verb may log. The table is the authority, so a token it does
-// not list under the verb is never stored (gt-87x0gj).
+// not list under the verb is never stored.
 var verbSubcommands = map[string]map[string]bool{
 	"dep":      {"add": true, "remove": true, "list": true, "tree": true, "cycles": true},
 	"comments": {"add": true, "list": true},

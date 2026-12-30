@@ -300,7 +300,7 @@ func doltProbeWithin(ctx context.Context, probe func(context.Context) error) err
 // --actor in argv, else BEADS_ACTOR, else BD_ACTOR, else nothing.
 //
 // bd ranks the flag above the environment, so the log does too: a call that
-// names its actor with the flag is logged under that name (gt-ax3lvh). The flag
+// names its actor with the flag is logged under that name. The flag
 // and the env both come from the caller, so the line bounds the value. Both call
 // log sites — the HTTP handler and bdgw exec — read it here, so they cannot
 // disagree about which name wins.

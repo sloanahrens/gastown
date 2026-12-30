@@ -207,7 +207,7 @@ func readCallFile(path string, since time.Time) ([]stamped, error) {
 		var e CallEntry
 		if err := json.Unmarshal(line, &e); err != nil {
 			// A torn line is one crash wide; the lines around it still read, as
-			// the landings file's reader does (gt-jr90x).
+			// the landings file's reader does.
 			continue
 		}
 		ts, err := time.Parse(time.RFC3339Nano, e.TS)

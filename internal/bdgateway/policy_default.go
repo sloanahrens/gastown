@@ -42,8 +42,8 @@ var defaultPolicy = embeddedPolicy{raw: bd.VerbsJSON}
 func DefaultPolicy() (*Policy, error) { return defaultPolicy.load() }
 
 // IsReadCall reports whether argv runs a verb the embedded policy classes as a
-// read, which is what lets a caller retry the call after a transport failure
-// (gt-vdadv0). It answers false for every doubt — a policy that failed to
+// read, which is what lets a caller retry the call after a transport failure.
+// It answers false for every doubt — a policy that failed to
 // load, a verb the policy does not place, an argv the scan cannot place, a
 // refused flag, an empty argv — because a write retried as a read can land
 // twice while a read treated as a write only stays unretried.
