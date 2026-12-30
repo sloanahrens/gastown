@@ -50,7 +50,7 @@ const (
 )
 
 // updateJobParkedNote ends the log line of a parked launch: what ends the park.
-// A clock never does (gt-k7k4wf).
+// A clock never does.
 const updateJobParkedNote = "no retry until a newer pair-ready commit, an update Job for it in the cluster, or a daemon restart"
 
 // errUpdateJobExists is what a cluster client returns when the Job it was asked
@@ -63,7 +63,7 @@ var errUpdateJobExists = errors.New("the update Job already exists")
 var errUpdateJobNoAnswer = errors.New("the cluster did not answer the create within its bound")
 
 // errUpdateJobPanicked is the create's outcome when the create panicked. The
-// launch returns it at once rather than waiting out the bound (gt-p3x107).
+// launch returns it at once rather than waiting out the bound.
 var errUpdateJobPanicked = errors.New("the update job create panicked")
 
 // errUpdateJobOutstanding refuses an attempt while an earlier abandoned create
@@ -225,7 +225,7 @@ func updateJobName(sha string) string {
 // template rendered for that commit, with the running daemon image, renamed to
 // updateJobName(sha). A Job that already exists is errUpdateJobExists and is not
 // created twice. The run it starts records its source as the daemon, since the
-// patrol started it: the update container carries --from-daemon (gt-x2y21p).
+// patrol started it: the update container carries --from-daemon.
 func (d *Daemon) launchUpdateJob(ctx context.Context, settings config.UpdateSettings, sha string) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -251,7 +251,7 @@ func (d *Daemon) launchUpdateJob(ctx context.Context, settings config.UpdateSett
 		BdGatewayURL: gatewayURL,
 		// The patrol starts this Job, so the run it begins records the daemon as
 		// its source, not manual. The admission policy admits the flag only as the
-		// update container's seventh argument (gt-x2y21p).
+		// update container's seventh argument.
 		FromDaemon: true,
 	})
 	if err != nil {
@@ -292,7 +292,7 @@ const bdGatewayServiceHost = k8sdaemon.BdGatewayName + "." + updatejob.DefaultNa
 // gatewayURLForJob is the gateway URL the update Job is given: the daemon's own
 // BD_GATEWAY_URL with its host name, when it is a name, replaced by the address the
 // daemon resolves. The daemon pod reaches the gateway through a hostAlias, which
-// the admission policy forbids on the Job (gt-j571bu), so the Job is handed the
+// the admission policy forbids on the Job, so the Job is handed the
 // address instead of the name the daemon's own environment carries. A host that is
 // the gateway's in-cluster Service name is handed on as it is, since the Job reaches
 // that name through cluster DNS. An unset variable stays empty and the Job renders
@@ -365,7 +365,7 @@ func (d *Daemon) updateJobRequestTimeout() time.Duration {
 // launchUpdateJobBounded runs launchUpdateJob under updateJobBound on the
 // daemon's clock. The create is abandoned at the deadline whether or not the
 // cluster client honors its context, so one hung cluster costs the heartbeat one
-// bound (gt-hlo2ac). An abandoned create keeps its goroutine until it returns;
+// bound. An abandoned create keeps its goroutine until it returns;
 // until then a later attempt returns errUpdateJobOutstanding instead of starting
 // a second create. A create that times out is never recorded as launched: the
 // retry finds the Job by its name if the server took it.
@@ -394,7 +394,7 @@ func (d *Daemon) launchUpdateJobBounded(settings config.UpdateSettings, sha stri
 	go func() {
 		defer d.recoverPatrolPanic("update")
 		// A panic in the create answers the caller here, ahead of the guard, so the
-		// launch does not wait out the bound (gt-p3x107).
+		// launch does not wait out the bound.
 		completed := false
 		defer func() {
 			if !completed {
@@ -429,14 +429,14 @@ func (d *Daemon) launchUpdateJobBounded(settings config.UpdateSettings, sha stri
 // whole decision, so an unjudged pair never stands in for a judged one. A candidate
 // whose commit carries the skew guard's unreadable item is skipped, so one unread
 // level does not stop a roll to a commit that reads fine; when nothing is left to
-// roll and a candidate was shadowed, the reason names the unread level (gt-p1wckq).
+// roll and a candidate was shadowed, the reason names the unread level.
 func pairReadySHAForRoll(items []attention.Item, running string, clone func(rig string) pairReadyGit) (string, string) {
 	type candidate struct {
 		sha string
 		git pairReadyGit
 	}
 	// The guard's unreadable item can sit beside a ready item for the same commit
-	// when the two cross passes; that commit is not a roll target (gt-p1wckq).
+	// when the two cross passes; that commit is not a roll target.
 	unread := map[string]bool{}
 	for _, it := range items {
 		if it.Kind == attention.KindDeployPairUnreadable && strings.HasPrefix(it.Key, pairReadySkewUnreadableKeyPrefix) {
@@ -451,7 +451,7 @@ func pairReadySHAForRoll(items []attention.Item, running string, clone func(rig 
 		}
 		// A commit whose schema level the pass could not read is skipped, never
 		// a reason to refuse the whole decision: a ready pair for a commit that
-		// reads fine still rolls (gt-p1wckq).
+		// reads fine still rolls.
 		if unread[it.SHA] {
 			if shadowed == "" {
 				shadowed = it.SHA
@@ -473,12 +473,12 @@ func pairReadySHAForRoll(items []attention.Item, running string, clone func(rig 
 	switch len(cands) {
 	case 0:
 		// A shadowed commit is skipped above, so the reason names why nothing
-		// was left to roll (gt-p1wckq).
+		// was left to roll.
 		if shadowed != "" {
 			return "", fmt.Sprintf("the schema level of the bd pin of green/%s could not be read, so no roll starts", greenRefShortSHA(shadowed))
 		}
 		// A pair equal to the running commit is the build the daemon already
-		// runs: naming it says why no roll starts (gt-5z8ac2).
+		// runs: naming it says why no roll starts.
 		for _, it := range items {
 			if it.Kind == attention.KindDeployPairReady && it.SHA == running {
 				return "", "the daemon already runs " + greenRefShortSHA(running)
@@ -514,7 +514,7 @@ func pairReadySHAForRoll(items []attention.Item, running string, clone func(rig 
 // build commit when it is one, else the commit line of the town's values file. A
 // partial roll leaves the values file naming the old commit, so the file alone
 // makes the build already live read as newer than the one the daemon runs; the
-// daemon's own commit is the authority when it is known in full (gt-5z8ac2).
+// daemon's own commit is the authority when it is known in full.
 func (d *Daemon) runningCommit() (string, error) {
 	if sha, err := d.fullBuildCommit(); err == nil {
 		if _, err := buildstamp.Short(sha); err == nil {
@@ -552,7 +552,7 @@ func (d *Daemon) triggerPodUpdate(now time.Time, settings config.UpdateSettings,
 	// (or an operator's delete) can take the Job away, and a Job that is gone is
 	// no evidence the roll ran, so the pair is due again. A parked commit is
 	// checked the same way, so a Job a person launched for it by hand reads as
-	// already ran and clears the park (gt-k7k4wf).
+	// already ran and clears the park.
 	parkedSHA, parkedWhy := d.updateJobParked()
 	if d.updateJobKnownExists(sha) || parkedSHA == sha {
 		held, err := d.updateJobPresent(sha)
@@ -574,8 +574,8 @@ func (d *Daemon) triggerPodUpdate(now time.Time, settings config.UpdateSettings,
 	} else {
 		// A daemon that did not create the Job (a new process, or one another
 		// hand made) reads the cluster before the due line, so a Job the cluster
-		// holds is reported not due rather than as a roll that never starts
-		// (gt-8ke03l). A read that fails holds nothing here: the roll is decided
+		// holds is reported not due rather than as a roll that never starts.
+		// A read that fails holds nothing here: the roll is decided
 		// as before, and a cluster the create cannot reach is reported there.
 		if held, readErr := d.updateJobPresent(sha); readErr == nil && held {
 			d.noteUpdateJobSuccess()
@@ -595,7 +595,7 @@ func (d *Daemon) triggerPodUpdate(now time.Time, settings config.UpdateSettings,
 	d.clearUpdateNotDue()
 	// The pod's due maintenance runs before the roll replaces the daemon. Its
 	// cycle runs on its own goroutine, so the heartbeat never waits: the roll
-	// waits for a later check once the cycle has ended (gt-k6n3iv).
+	// waits for a later check once the cycle has ended.
 	if _, waiting := d.maintenanceBeforeRoll(d.ctx); waiting {
 		return
 	}
