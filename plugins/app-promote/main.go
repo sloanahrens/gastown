@@ -40,8 +40,7 @@ const (
 	// says skipped instead of claiming the plugin promoted something.
 	skippedMarker = "[plugin-result skipped]"
 
-	// defaultAPIURL is the API root internal/forgejo defaults to, and the one
-	// forgejo-cutover honors an override of.
+	// defaultAPIURL is the API root internal/forgejo defaults to and FORGEJO_API_URL overrides.
 	defaultAPIURL = "http://127.0.0.1:3000/api/v1"
 
 	// defaultTownDir is the town root under the home directory when neither

@@ -1,9 +1,8 @@
 # Forgejo runbook
 
-Read this before provisioning a rig on the local Forgejo, cutting one over or
-rolling one back, resyncing Forgejo from GitHub, rotating a bot token, or
+Read this before provisioning a rig on the local Forgejo, adding a repo, resyncing Forgejo from GitHub, rotating a bot token, or
 acting on a landing failure. It covers the bots, their tokens, their repository
-access and the branch protection, the cutover, rollback and break-glass
+access and the branch protection, adding a repo, resync and break-glass
 procedures, and every class of landing failure. The why behind every rule the
 provisioner sets is in [forgejo-primary-landing.md](design/forgejo-primary-landing.md);
 this page is the operations.
@@ -13,9 +12,7 @@ Provision and resync run as Go commands (`cmd/forgejo-provision`,
 `sudo -u gt-forge gt-approve run <rule> -- <its own arguments>`, with the rules
 `forgejo-provision-go` and `forgejo-resync-go` (the constants `ProvisionRule`
 and `ResyncRule` in `internal/forgejoprov/admintoken.go` are the source of these
-names; below, the commands write `<provision rule>` and `<resync rule>`). The
-cutover (`cmd/forgejo-cutover`) does not run through the broker: it acts on the
-town with the admin token the town holds. The operator installed the broker
+names; below, the commands write `<provision rule>` and `<resync rule>`). The operator installed the broker
 programs and pinned their hashes in the broker policy at the 2026-11-11 sitting.
 The broker shows the program, its hash, the account, the repositories and the
 scopes, asks for `yes` on the terminal, and mints a token scoped to that rule
@@ -137,11 +134,11 @@ role, the client reads the file.
 
 ## After the bots exist
 
-The gate workflow lives in the rig repo, and connecting the rig to GitHub — a
-promotion by default, a push mirror with `--mirror` — is the cutover's work
-(below). The protection rule names the workflow's context, so a renamed job
-orphans the requirement: re-running the provisioner with the new context is
-what reports the mismatch.
+The gate workflow lives in the rig repo. The rig is connected to GitHub by
+promotion when the repo is added (see "Adding a repo with a GitHub copy"). The
+protection rule names the workflow's context, so a renamed job orphans the
+requirement: re-running the provisioner with the new context is what reports
+the mismatch.
 
 Verify in the web UI under Repository → Settings → Branches, and under Site
 administration → User accounts.
@@ -182,100 +179,60 @@ The failures seen on the live rigs so far, each closed or ticketed:
 | The branch is outdated (409) | — | rebuilds the candidate and retries | nothing |
 | A rejected head cannot be resubmitted (`gt done` ends `DONE_CLOSE_SKIPPED`) | Operator | `gt done` stands down and says why (gt-3e1z4) | `gt land requeue <bead> --reason "<why>"` |
 | A push to Forgejo has no git credentials | Operator | — | install the role-keyed credential helper (`~/forgejo/README.md`) |
-| The mirror prunes a GitHub-only ref | Operator | — | import every GitHub ref before the mirror exists (see "Cutting a rig over") |
+| The mirror prunes a GitHub-only ref | Operator | — | import every GitHub ref before the mirror exists (see "Adding a repo with a GitHub copy") |
 | A protected branch cannot be deleted | Operator | — | only `main` is protected (gt-fn9e6.21) |
 | The dashboard's Forgejo pane names a rig repo it cannot read | Operator | reads that repo's landings not at all, and says so in the panel instead of looking quiet (gt-faml5) | `sudo -u gt-forge gt-approve run <provision rule> -- --role viewer --repo OWNER/NAME` |
 | Provisioning a fresh repo never converges | Operator | — | the collaborator grant lands before the rule (gt-fn9e6.23) |
 | The startup context check alarms after a restart | Operator | raises `landing-forgejo-context:<rig>` | `gt escalate clear --fingerprint landing-forgejo-context:<rig>` once the landing is known good (gt-fn9e6.24) |
-| A rig's new Forgejo block is read only at daemon start | Operator | — | restart the daemon when no landing is in flight (see "Cutting a rig over") |
+| A rig's new Forgejo block is read only at daemon start | Operator | — | restart the daemon when no landing is in flight (see "Adding a repo with a GitHub copy") |
 | GitHub `main` is not an ancestor of the green commit that wanted promoting | Operator | leaves GitHub alone and raises `landing-promote-diverged:<rig>` | reconcile GitHub `main` with Forgejo's, then `gt escalate clear --fingerprint landing-promote-diverged:<rig>` (gt-fn9e6.37) |
 
-## Cutting a rig over
-
-Before a rig's cutover its gate workflow is on the GitHub `main` — landed
-through the old path first, so Forgejo never falls back to
-`.github/workflows` — and its runner image can run that gate.
+## Proving a rig's gate
 
 There is no standing `forgejo-probe-go` rule. A probe rule is an ordinary
-per-rig rule, added at a sitting only when that rig is about to be cut over and
+per-rig rule, added at a sitting when a rig's gate is to be proved and
 removed when the probing is over (dv-vjcd.2, devops repo).
 
-To prove the gate before a cutover, ask the overseer for that rig's rule and run
-`sudo -u gt-forge gt-approve run forgejo-probe-go -- <rig> --repo OWNER/NAME`,
-which proves the last of those before anything changes: it clones the rig's
-GitHub `main`, pushes it to the rig's Forgejo copy as `land/probe-<rig>` from a
-throwaway worktree of the rig's own repository — the same push the landing
-worker makes, done by hand, so the rig's pre-push hook runs and a hook that refuses
-`land/*` fails the probe rather than a later landing — then waits for the real
-gate status and requires green; the branch and the worktree are deleted on every
-path, red, timed out or green.
-The landing worker's own pushes run hook-free (see the header of `.githooks/pre-push`);
-polecat and crew pushes keep the fence, and Forgejo protects the target.
-`--town-root` says which town holds the rig; where that repository is absent the
-probe pushes from the clone instead, warns that the hooks were not exercised and
-exits 3, which the cutover reads as not green. The cutover runs the probe in
-process and refuses unless it is green, so a cutover that starts is one the real
-runner has already passed. A green probe records itself at
-`~/.config/gt/probe-<rig>.record`, mode 600: key=value lines naming the rig, the
-repository, the probed commit, the context, the verdict and
-the time, with `epoch=` as the Unix time of the run in seconds and each green run
-overwriting the last. A `--dry-run` writes no record, so it prints the probe
-instead of running it.
+Ask the overseer for the rig's rule and run
+`sudo -u gt-forge gt-approve run forgejo-probe-go -- <rig> --repo OWNER/NAME`.
+The probe clones the rig's GitHub `main`, pushes it to the rig's Forgejo copy
+as `land/probe-<rig>` from a throwaway worktree of the rig's own repository
+(the same push the landing worker makes, so the rig's pre-push hook runs and
+a hook that refuses `land/*` fails the probe), waits for the real gate status
+and requires green. The branch and the worktree are deleted on every path.
+The landing worker's own pushes run hook-free (see the header of
+`.githooks/pre-push`); polecat and crew pushes keep the fence.
+`--town-root` says which town holds the rig; where that repository is absent
+the probe pushes from the clone, warns that the hooks were not exercised and
+exits 3, which is not a green run. A green probe records itself at
+`~/.config/gt/probe-<rig>.record`, mode 600: key=value lines naming the rig,
+the repository, the probed commit, the context, the verdict and the time,
+with `epoch=` in seconds. A `--dry-run` writes no record.
 
-`forgejo-cutover <rig> --repo OWNER/NAME` runs the procedure directly, with no
-broker run. It reads `FORGEJO_ADMIN_TOKEN` from the environment, or from the
-file named by `--admin-token-file` when the environment has none. `--help` lists
-the flags, and the `forgejocut` package comment gives the order and the reason
-for each step. It refuses while a `gt:ready-to-land` bead
-is queued. `--dry-run` prints every command and writes nothing.
+## Adding a repo with a GitHub copy
 
-The Go port of step 5 (`internal/forgejocut`, gt-tpg0p.48) repoints `origin` in the
-rig's bare repository and in every crew clone, then sets
-`registry.rigs.<rig>.git_url` in `mayor/town.json`. It is the live step of the
-cutover: run it only after the promote key exists and the first L3 checks have
-passed, never from a landing. Each repoint logs the origin it replaced, and the
-undo for one directory is `git -C <dir> remote set-url origin <old url>`. Before
-`town.json` changes it is copied to `town.json.bak-<yyyymmdd-hhmmss>`, and the
-undo is copying that file back over `town.json`; a `git_url` that already matches
-is left alone and gets no backup.
+A repo with a GitHub copy is added from its Forgejo copy; no remote is repointed.
+Its refs must be in Forgejo first (push or import every branch and tag), and its
+gate workflow must be on Forgejo `main` so Forgejo never falls back to `.github/workflows`.
+Then, from the town: `gt rig add <rig> <forgejo url>`; create the promote key
+with `ssh-keygen -q -t ed25519 -N '' -C promote-<rig> -f <config dir>/promote-<rig>.key`
+(mode 600, never printed); and set the whole `merge_queue.forgejo` block in one
+JSON value: `gt rig settings set <rig> merge_queue.forgejo '<json>'`, with
+`remote_url`, `gate_workflow`, `bots`, `promote_target` and `promote_key_file`
+(the key's path); `gt rig settings set --help` shows the value forms. Add the
+key's public half to GitHub as a write deploy key:
+`gh repo deploy-key add <config dir>/promote-<rig>.key.pub --repo OWNER/NAME --title promote-<rig> --allow-write`.
+Disable GitHub Actions with `gh api --method PUT repos/OWNER/NAME/actions/permissions -F enabled=false`
+(`-F`, not `-f`), and stop any self-hosted GitHub runner for it, not remove it.
 
-Step 6 in Go (`WriteSettings`, same package and same status) sets
-`merge_queue.forgejo` in the rig's `settings/config.json`: the Forgejo URL, the
-gate workflow, one bot login per role, and the promote target and key file. Every
-other key keeps its place; a block that already means the same thing is left
-alone with no backup; a missing file is created with its type and version. The
-file is copied to `config.json.bak-<yyyymmdd-hhmmss>` first, and the undo is
-copying that backup back over `config.json`. It is a live step on the same terms as
-the repoint above, since the daemon reads the block at start.
-
-When the rig's credential-helper hostname is not the admin base — the usual
-case, since it is the form every rig remote carries — pass `--forgejo-url` that
-hostname form. It is what lands in the remotes, `town.json` and the rig block;
-the command's own git work rides the admin base instead, because it runs before
-the bots have access, so leaving the flag off writes an admin URL the bots
-cannot use.
-
-By default the cutover promotes: it mints an ed25519 keypair under the config
-dir (`promote-<rig>.key`, mode 600, reused on a second run and never printed)
-and writes `promote_target` and `promote_key_file` into the rig block, so a
-green main verdict fast-forwards GitHub `main` through `internal/promote`
-instead of a mirror that pushes every commit before the slow tiers. With
-`--mirror` it creates the push mirror instead, which carries no branch filter on
-purpose: Forgejo then pushes every ref and prunes every GitHub ref it does not
-hold, which is why the import step runs first and why skipping it loses
-GitHub-only branches. It syncs on commit and every 10 minutes, and GitHub keeps
-a ref Forgejo has deleted until that next sync.
-
-A rig that promotes has no push mirror for `main`: GitHub's `main` is advanced
-only by the promotion in `internal/promote`, which pushes the green commit as
-`<commit>:refs/heads/main` and only when that is a fast-forward. Promotion rides
-the two checks that call a commit green — the green post-land verdict at the
-landed commit (`internal/landworker`) and a scheduled sweep that covered every
-tier green (`internal/daemon`) — so GitHub's `main` is a commit Gas Town's own
-checks called good, never one pushed ahead of them. A target whose `main` is not
-an ancestor of the green commit is left alone and raises
-`landing-promote-diverged:<rig>`; before reconciling the two, read the
-divergence row in "When a landing fails".
+The daemon reads a rig's Forgejo block only at start, so restart it (`gt daemon restart`)
+when no landing is in flight; restarting over a queued landing drops it. Then watch
+the first landing: `ci / gate (push)` green with no user creator, the PR merged by
+`bot-landing` as a fast-forward whose commit is the candidate, `om / review` created
+by the same bot, and Forgejo `main` equal to GitHub `main`. The green main verdict
+(`internal/landworker`) and tier sweep (`internal/daemon`) advance GitHub `main` through
+`internal/promote` as a fast-forward push of `<commit>:refs/heads/main`; a target whose
+`main` is not an ancestor raises `landing-promote-diverged:<rig>` (see "When a landing fails").
 
 ### Promoting a commit on demand
 
@@ -295,38 +252,6 @@ never leads it (dv-jokk). Before installing it or adding a rig to it, read
 `rigs.conf`, and `plugin.md` defines the gate. Use the command by hand to retry one of those promotions after a
 failure, and to prove a rig's deploy key and target before the plugin is
 installed.
-
-Four things stay with the operator, and the command prints them at the end:
-
-- the `gh repo deploy-key add` command for the cutover's deploy key — the
-  promote key's public half by default, the mirror's key with `--mirror`. The
-  command mints the promote keypair itself; Forgejo mints a new keypair per
-  mirror and offers no API to replace one. Either key goes on GitHub by hand,
-  and until it is there a promotion cannot push and the mirror syncs nothing;
-- GitHub Actions disabled on the GitHub repo — the command prints the exact
-  command, `gh api --method PUT repos/OWNER/NAME/actions/permissions -F
-  enabled=false`. It must be `-F` (the value is typed) and not `-f` (which sends
-  a string), or GitHub answers 422;
-- any self-hosted GitHub runner for it stopped, not removed;
-- the gate workflow unchanged in the Forgejo copy.
-
-Then prove the connection: with the default, the rig's next green main verdict
-advances GitHub `main`; with `--mirror`, the mirror's first sync and the rig's
-next landing, after which the rig's GitHub-only workflows, if any remain, can
-go.
-
-The daemon reads a rig's Forgejo block only at start, so a cutover restarts it
-(`gt daemon restart`) — but only when no landing is in flight. Restarting over
-a queued landing drops it; repointing a remote mid-landing is safe.
-
-Then watch the first landing: `ci / gate (push)` green with no user creator,
-the PR merged by `bot-landing` as a fast-forward whose commit is the candidate,
-`om / review` created by the same bot, and Forgejo `main` equal to GitHub
-`main`.
-
-Every file the command edits is copied to a dated `.bak-` sibling first — a
-`--dry-run` prints the copy it would make and leaves none — and a second run
-over converged state reports each step as already converged and writes nothing.
 
 ## No rollback to a local gate
 
@@ -623,8 +548,6 @@ Run these first. Each passes on the condition after it:
 
 ## Tests
 
-The Go packages `internal/forgejoprov`, `internal/forgejoresync` and
-`internal/forgejocut` test every path above against the Forgejo fake in
-`internal/forgejotest`, with no live instance and no network. The probe's own
+The Go packages `internal/forgejoprov` and `internal/forgejoresync` test every path above against the Forgejo fake in `internal/forgejotest`, with no live instance and no network. The probe's own
 tests are in `internal/forgejoprobe` and run under `go test`; no shell test is
 left for the probe.
