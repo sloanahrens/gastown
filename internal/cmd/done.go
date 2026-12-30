@@ -286,6 +286,8 @@ type doneSeatGit interface {
 	// DiffNamesKept and ShowFileBytesAtRev feed the Go parse check (done_format.go).
 	DiffNamesKept(base, head string) ([]string, error)
 	ShowFileBytesAtRev(ref, path string) ([]byte, error)
+	// Output runs git in the worktree and returns raw stdout; presubmit.ReadDiff takes it as its Runner.
+	Output(args []string) ([]byte, error)
 	WorkDir() string
 }
 
@@ -461,6 +463,9 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 			return err
 		}
 		if err := refuseUnparsedGoFiles(g, "origin/"+base); err != nil {
+			return err
+		}
+		if err := refuseUnboundedTestWaits(g, "origin/"+base); err != nil {
 			return err
 		}
 		// The strip rewrites only origin/<base>..HEAD, so a rework whose earlier
