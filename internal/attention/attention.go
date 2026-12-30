@@ -77,9 +77,6 @@ const (
 	// KindOverrunStopped: the overrun guard stopped a polecat at the
 	// 20-minute rule and handed its bead back to be split.
 	KindOverrunStopped Kind = "overrun-stopped"
-	// KindScheduledGate: a scheduled sling's gate_command failed or timed out
-	// three ticks in a row, so the schedule is not running.
-	KindScheduledGate Kind = "scheduled-gate"
 	// KindHostDisk: the volume holding the town root is filling.
 	KindHostDisk Kind = "host-disk"
 	// KindHostNodeDisk: the control node's data disk, the image filesystem
@@ -401,7 +398,7 @@ func Kinds() []Kind {
 		KindPolecatStall, KindLandingStuck, KindQueueStuck, KindDirectPush,
 		KindSlotHeld, KindSlotDeadHolder, KindBDSlow, KindTierSweepRed,
 		KindTierSweepStarved, KindTierSweepStuck, KindTierSweepGuardUnreadable, KindTierBudgetOver,
-		KindRevertRefused, KindBlockedMail, KindOverrunStopped, KindScheduledGate,
+		KindRevertRefused, KindBlockedMail, KindOverrunStopped,
 		KindHostDisk, KindHostNodeDisk, KindHostMem, KindHostGoCacheTrim, KindHostDesktopPrune, KindHostBeadTablePublish,
 		KindHostForgejo, KindHostForgejoBackup, KindHostBackupUpload, KindHostDeployerCert, KindOMRubric, KindOutboxUnfiled, KindOutboxApplyFailed, KindHostProbe, KindTownStateOmitted,
 		KindQuestionNew, KindQuestionAnswered, KindQuestionStale,

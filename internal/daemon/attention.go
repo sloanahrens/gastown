@@ -891,7 +891,6 @@ func (s *attentionSources) collectors() []attentionCollector {
 		{kind: attention.KindOverrunStopped, collect: s.collectOverrunParkedSeats, owns: overrunParkedSeatItem},
 		// The guard blind for three ticks in a row (gt-0vl1d4).
 		{kind: attention.KindOverrunBlind, collect: s.collectOverrunBlind},
-		{kind: attention.KindScheduledGate, collect: s.collectScheduledGate},
 		{kind: attention.KindHostDisk, collect: s.collectHostDisk},
 		{kind: attention.KindHostNodeDisk, collect: s.collectHostNodeDisk},
 		{kind: attention.KindHostMem, collect: s.collectHostMem},

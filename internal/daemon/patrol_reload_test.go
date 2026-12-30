@@ -302,14 +302,23 @@ func TestPatrolConfigReloadLogsLineAndDaemonEnvNote(t *testing.T) {
 	}
 }
 
+// TestScheduledSlingsIsNoTickerPatrol: the scheduled_slings patrol is deleted,
+// so no ticker is made for it at start.
+func TestScheduledSlingsIsNoTickerPatrol(t *testing.T) {
+	t.Parallel()
+	if slices.Contains(patrolTickerAlways(), "scheduled_slings") {
+		t.Error(`patrolTickerAlways() names "scheduled_slings", which is deleted`)
+	}
+}
+
 // TestPatrolTickerAlwaysNames compares patrolTickerAlways, as a set, with the
-// 27 patrols whose ticker is made at start whether or not the patrol is on.
+// 26 patrols whose ticker is made at start whether or not the patrol is on.
 func TestPatrolTickerAlwaysNames(t *testing.T) {
 	t.Parallel()
 	want := map[string]bool{
 		"findings_filer": true, "jsonl_git_backup": true, "town_state_backup": true, "wisp_reaper": true, "doctor_dog": true,
 		"compactor_dog": true, "checkpoint_dog": true, "overrun_guard": true, "landing_infra": true, "scheduled_maintenance": true,
-		"disk_maintenance": true, "cloud_check": true, "scheduled_slings": true, "spec_dispatch": true,
+		"disk_maintenance": true, "cloud_check": true, "spec_dispatch": true,
 		"overseer_report": true, "bird_reports": true, "patrol_scan": true, "resource_sampler": true, "image_pins": true,
 		"sandbox_sampler": true, "deepseek_balance": true, "people_eater": true, "reconciler": true, "om_lessons": true,
 		"outbox_poll": true, "rework_numbers": true, "image_pin_layers": true,
@@ -319,7 +328,7 @@ func TestPatrolTickerAlwaysNames(t *testing.T) {
 		got[name] = true
 	}
 	if !maps.Equal(got, want) {
-		t.Errorf("patrolTickerAlways() = %v, want the 27 converted patrols as a set", patrolTickerAlways())
+		t.Errorf("patrolTickerAlways() = %v, want the 26 converted patrols as a set", patrolTickerAlways())
 	}
 	if got["rebuild_gt"] {
 		t.Error("patrolTickerAlways() names rebuild_gt, which is not a converted patrol")

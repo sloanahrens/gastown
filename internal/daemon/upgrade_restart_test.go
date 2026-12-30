@@ -982,7 +982,7 @@ func TestUpgradeNewerMarkerBusyDoesNotRestart(t *testing.T) {
 	keys := captureEscalations(d)
 	withOwnCommit(d, "aaa")
 	fakeHistory(t, d, "aaa", "bbb")
-	d.scheduledSlingsRunning.Store(true)
+	d.landingPasses.Add(1)
 	writeMarker(t, d, restartPendingMarker{Commit: "bbb", Repo: "/repo"})
 
 	now := time.Now()
@@ -1006,7 +1006,7 @@ func TestUpgradeNewerMarkerBusyDoesNotRestart(t *testing.T) {
 
 	// The idle predicate is read live: once the work finishes, the next
 	// heartbeat restarts.
-	d.scheduledSlingsRunning.Store(false)
+	d.landingPasses.Add(-1)
 	if !d.checkUpgradeRestart(now.Add(41 * time.Minute)) {
 		t.Fatal("daemon that became idle must restart on the next check")
 	}
@@ -1097,46 +1097,9 @@ func TestUpgradeWaitsForHousekeepingUpToTheCap(t *testing.T) {
 
 // gt-rtbbr review (om score 0.45): daemonWorkHold is hard-first, so soft work in
 // flight with hard work can never mask it and let the restart cut at
-// housekeepingRestartCap over a landing pass, a scheduled slings
-// cycle or a held install lock.
+// housekeepingRestartCap over a landing pass or a held install lock.
 func TestUpgradeHardHoldIsNotMaskedBySoftWork(t *testing.T) {
 	t.Parallel()
-
-	t.Run("a plugin run does not hide a scheduled slings cycle", func(t *testing.T) {
-		d := upgradeTestDaemon(t)
-		var logs strings.Builder
-		d.logger = log.New(&logs, "", 0)
-		captureEscalations(d)
-		withOwnCommit(d, "aaa")
-		fakeHistory(t, d, "aaa", "bbb")
-		d.scripts = newScriptRunner()
-		d.scripts.tryStart("hm-sync")
-		d.scheduledSlingsRunning.Store(true)
-		writeMarker(t, d, restartPendingMarker{Commit: "bbb", Repo: upgradeRepo})
-
-		now := time.Now()
-		if d.checkUpgradeRestart(now) {
-			t.Fatal("restarted under a scheduled slings cycle")
-		}
-		// Past the housekeeping cap the plugin run alone would be cut; the
-		// slings cycle alongside it must keep holding.
-		if d.checkUpgradeRestart(now.Add(housekeepingRestartCap)) {
-			t.Fatal("the restart cut over a scheduled slings cycle at the housekeeping cap")
-		}
-		if !strings.Contains(logs.String(), "waiting for a scheduled slings cycle") {
-			t.Fatalf("the wait named the soft hold instead of the hard one:\n%s", logs.String())
-		}
-		if strings.Contains(logs.String(), "a scheduled slings cycle is still in flight") {
-			t.Fatalf("a hard hold was cut:\n%s", logs.String())
-		}
-
-		// The cycle ends; the plugin run alone is past the cap by now, so the
-		// restart goes rather than waiting out a fresh cap.
-		d.scheduledSlingsRunning.Store(false)
-		if !d.checkUpgradeRestart(now.Add(housekeepingRestartCap + time.Minute)) {
-			t.Fatal("the restart must go once the hard hold clears")
-		}
-	})
 
 	t.Run("a dog cycle does not hide a held install lock", func(t *testing.T) {
 		d := upgradeTestDaemon(t)
