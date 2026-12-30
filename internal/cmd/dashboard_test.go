@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/dashboard"
@@ -341,7 +342,7 @@ func TestDashWhyNamesTheFirstLineWithNoPath(t *testing.T) {
 		"nil error":            {nil, ""},
 		"first line only":      {errors.New("bd list failed\n  stack line"), "bd list failed"},
 		"path cut to its file": {errors.New("open /sandbox/gt/town/.beads/routes.jsonl: no such file"), "open routes.jsonl: no such file"},
-		"held to the limit":    {errors.New(strings.Repeat("é", dashWhyMax+50)), strings.Repeat("é", dashWhyMax)},
+		"held to the limit":    {errors.New(strings.Repeat("é", dashWhyMax+50)), strings.Repeat("é", dashWhyHead) + dashWhyGap + strings.Repeat("é", dashWhyMax-dashWhyHead-utf8.RuneCountInString(dashWhyGap))},
 		"no first line text":   {errors.New("\n  stack line"), dashWhyNoText},
 		"empty error":          {errors.New(""), dashWhyNoText},
 	} {
@@ -352,9 +353,9 @@ func TestDashWhyNamesTheFirstLineWithNoPath(t *testing.T) {
 }
 
 // A reason is logged and drawn as plain text: control characters and newlines
-// are gone, a secret the scrubber knows is its mask, and the reason stops at
-// dashWhyMax characters, in the log line and in the page's data alike
-// (gt-6qc3nw.2).
+// are gone, a secret the scrubber knows is its mask, and a reason over
+// dashWhyMax characters keeps its first dashWhyHead runes, the gap, and its end,
+// in the log line and in the page's data alike (gt-6qc3nw.2, gt-h2knpj).
 func TestWhyTextIsSafe(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct{ in, want string }{
@@ -363,7 +364,17 @@ func TestWhyTextIsSafe(t *testing.T) {
 		"token is masked":       {"login rejected token=hunter2", "login rejected token=[REDACTED:assignment]"},
 		"url credentials go":    {"clone https://bob:s3cret@git.example.com/repo.git failed", "clone https://[REDACTED:url-userinfo]@git.example.com/repo.git failed"},
 		"path is its file":      {"open /sandbox/gt/town/routes.jsonl: no such file", "open routes.jsonl: no such file"},
-		"held to the limit":     {strings.Repeat("é", dashWhyMax+50), strings.Repeat("é", dashWhyMax)},
+		"held to the limit":     {strings.Repeat("é", dashWhyMax+50), strings.Repeat("é", dashWhyHead) + dashWhyGap + strings.Repeat("é", dashWhyMax-dashWhyHead-utf8.RuneCountInString(dashWhyGap))},
+		"first over the limit":  {strings.Repeat("é", dashWhyMax+1), strings.Repeat("é", dashWhyHead) + dashWhyGap + strings.Repeat("é", dashWhyMax-dashWhyHead-utf8.RuneCountInString(dashWhyGap))},
+		"cause at the end is kept": {
+			strings.Repeat("é", 60) + strings.Repeat("x", 50) + strings.Repeat("中", 131) + " cause",
+			strings.Repeat("é", dashWhyHead) + dashWhyGap + strings.Repeat("中", 131) + " cause",
+		},
+		"exactly the limit is unchanged": {strings.Repeat("é", dashWhyMax-5) + "cause", strings.Repeat("é", dashWhyMax-5) + "cause"},
+		"secret near the end is masked": {
+			strings.Repeat("word ", 60) + "token=hunter2",
+			strings.Repeat("word ", 12) + " … " + strings.Repeat("word ", 22) + "token=[REDACTED:assignment]",
+		},
 	} {
 		if got := dashWhyText(c.in); got != c.want {
 			t.Errorf("%s: dashWhyText(%q) = %q, want %q", name, c.in, got, c.want)
