@@ -1,5 +1,6 @@
 ## Changelog
 
+- 2026-12-30 gt-s7e29s: rule 17 points at the Testing norms condition for run instructions instead of stating the run itself, rendered size 11,372 to 11,328 and the ceiling lowered (seventeen rules).
 - 2026-12-24 gt-cqzp4e: rule 14 names what a comment must keep (what nil or zero means, thread and lock rules, must-nots) and says update every sentence that cites what an edited doc or comment says; paid for by cutting the backtick reason from the bead text rule and shortening that citing sentence, rendered size 11,386 to 11,383 and the ceiling lowered (seventeen rules).
 - 2026-12-24 gt-yaf4rl: rule 9's line-limit bullet becomes the cap line: a branch `gt done` returns for a split ends the seat's work, pushed and taken by the host; paid for by cutting ", not only the lines a finding named" from rule 15, rendered size 11,395 to 11,386 and the ceiling lowered (seventeen rules).
 - 2026-12-24 gt-5swylf: rule 14 says a comment states the promise and the constraints a reader would otherwise break, and that history stays in the bead, which an id may name; paid for by shortening rule 14's cross-reference sentence and cutting the tap-guard clause from the bead text rule, rendered size 11,401 to 11,395 and the ceiling lowered (seventeen rules).
@@ -165,7 +166,7 @@ Code that builds a view, total or limit for one workspace checks that every reco
 
 ## 17. Run the tier the gate skips
 
-`make gate` runs the unit tier only. When your diff changes a function, type or fixture that a file tagged `//go:build integration` uses, in your package or a caller's, run those packages with `go test -tags integration ./<pkg>/...` and paste the result, or write "not run: <reason>" in the bead notes.
+If you run code (see Testing norms): when your diff changes code that a file tagged `//go:build integration` uses, in your package or a caller's, run `go test -tags integration ./<pkg>/...` and paste the result, or write "not run: <reason>" in the bead notes.
 - om flags: "integration-tagged callers not run", "gate does not exercise this change".
 
 # Before gt done
