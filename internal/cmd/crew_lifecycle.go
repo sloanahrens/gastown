@@ -172,7 +172,7 @@ func runCrewRemoveWith(args []string, rigFlag string, force, purge bool, env cre
 
 		// The workspace is gone, so the member's tracker token ends with it; a
 		// rig on Dolt has none. The revoke is idempotent, and a failure warns
-		// rather than failing a removal that has already happened (gt-p85pw.86).
+		// rather than failing a removal that has already happened.
 		//
 		// It needs the town root: the route table that says which store the rig
 		// is on, and the token file, are both under it. With the root unresolved

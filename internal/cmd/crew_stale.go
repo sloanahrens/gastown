@@ -15,7 +15,7 @@ import (
 )
 
 // crewStaleMaxAge is how long a crew clone may go unfetched before gt crew
-// stale lists it: the day the overseer report wants named (gt-f1qng).
+// stale lists it: the day the overseer report wants named.
 const crewStaleMaxAge = 24 * time.Hour
 
 var crewStaleCmd = &cobra.Command{

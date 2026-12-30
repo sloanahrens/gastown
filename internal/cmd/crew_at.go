@@ -177,9 +177,8 @@ func runCrewAt(cmd *cobra.Command, args []string) error {
 	sessionID := crewSessionName(townRegistry(), r.Name, name)
 
 	// Every start syncs the managed settings and reports hooks:present or
-	// hooks:absent for the session (gt-4k3fj.8.3). Only a start reports: an
-	// attach to a running agent says nothing about the settings it loaded
-	// (gt-4k3fj.8.4).
+	// hooks:absent for the session. Only a start reports: an
+	// attach to a running agent says nothing about the settings it loaded.
 	crewSettingsDir := config.RoleSettingsDir("crew", r.Path)
 	hooksStatus, err := runtime.SyncSessionSettings(crewSettingsDir, worker.ClonePath, "crew")
 	reportHooks := func() {
@@ -316,15 +315,15 @@ func runCrewAt(cmd *cobra.Command, args []string) error {
 		// since crew members launch via bash -c wrappers that cause
 		// false-negative detection with IsAgentRunning (see #1315, #1330).
 		// A failed liveness query is UNKNOWN: refuse to respawn a pane that
-		// may hold a running agent (gt-fcxe9.1).
+		// may hold a running agent.
 		alive, aliveErr := t.IsAgentAliveChecked(sessionID)
 		if aliveErr != nil {
 			return fmt.Errorf("could not verify agent in %s is running (not restarting): %w", sessionID, aliveErr)
 		}
 		if !alive {
 			// Reviving an exited runtime is a restart: it goes through the
-			// supervisor, which an e-stop or a parked seat refuses
-			// (gt-4k3fj.4.1). The stale-pane kill below is part of it.
+			// supervisor, which an e-stop or a parked seat refuses.
+			// The stale-pane kill below is part of it.
 			var retry bool
 			seat := supervisor.SeatIn(townRegistry(), r.Name, string(session.RoleCrew), name)
 			err := operatorSupervisor(townRoot).Respawn(seat, "crew at: runtime exited", operatorActor("gt crew at"), func() error {
@@ -417,7 +416,7 @@ func runCrewAt(cmd *cobra.Command, args []string) error {
 	if isInTmuxSession(sessionID) {
 		// Check if agent is already alive - don't restart if so
 		// Uses descendant process check (see #1315, #1330). A failed
-		// liveness query is UNKNOWN: do not start a second agent (gt-fcxe9.1).
+		// liveness query is UNKNOWN: do not start a second agent.
 		alive, aliveErr := t.IsAgentAliveChecked(sessionID)
 		if aliveErr != nil {
 			return fmt.Errorf("could not verify agent in %s is running (not starting another): %w", sessionID, aliveErr)

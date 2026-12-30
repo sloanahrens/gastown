@@ -31,7 +31,7 @@ func claudeExec(s claudeExecSeams, tokenFile string, args []string) (int, error)
 		return 0, fmt.Errorf("--%s is required; claude was not started", config.OMTokenFileFlag)
 	}
 	// The token file and the API-credential refusal are the container
-	// entrypoint's own (gt-qpeei.36), so the two commands read one token the
+	// entrypoint's own, so the two commands read one token the
 	// same way instead of holding copies that can drift.
 	e := containerEntrypoint{getenv: s.getenv, readFile: s.readFile, omTokenFile: tokenFile}
 	if err := e.refuseAPICredentials(); err != nil {

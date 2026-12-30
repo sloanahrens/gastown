@@ -366,17 +366,16 @@ func (c *daemonControl) stopDaemon(w io.Writer, townRoot string) error {
 	// A signal alone does not stop a supervised daemon: the running unit
 	// respawns the process it manages, and one it does not manage takes the
 	// lock the moment the signal lands. Stop the job through the supervisor so
-	// the job is left stopped, then mop up whatever still holds the lock
-	// (gt-sq9e).
+	// the job is left stopped, then mop up whatever still holds the lock.
 	//
 	// A probe or stop that fails leaves the job's state unestablished, and
 	// "a signal was sent" is not "the daemon is stopped": that case is carried
 	// out of here as an error, after the mop-up has run, so the operator gets
-	// the uncertainty and the mechanism that was used instead (gt-ojbb).
+	// the uncertainty and the mechanism that was used instead.
 	stoppedUnder := ""
 	// absentContainer names the container docker reported as absent, if it
 	// did: nothing of this town runs there, so the lock is stale and no
-	// signal is owed to its PID (gt-qpeei.18).
+	// signal is owed to its PID.
 	absentContainer := ""
 	var unconfirmed error
 	sup, supErr := c.detectDaemonSupervisor(townRoot)
@@ -410,7 +409,7 @@ func (c *daemonControl) stopDaemon(w io.Writer, townRoot string) error {
 		// A container town's daemon runs in another namespace, so the lock's
 		// PID is not a host process to signal: the stop is its supervisor's
 		// argv or an error (containerStopError), never the mop-up the systemd
-		// kind may fall back on (gt-qpeei.10).
+		// kind may fall back on.
 		if containerTown {
 			if absentContainer != "" {
 				return fmt.Errorf("daemon.lock holds PID %d, but docker reports no container %s: the daemon is not running there, so the lock is stale and its PID was not signaled", pid, absentContainer)
@@ -425,7 +424,7 @@ func (c *daemonControl) stopDaemon(w io.Writer, townRoot string) error {
 			// The supervisor's SIGTERM can land between that re-check and
 			// StopDaemon's own: the process releases the lock and StopDaemon
 			// finds nothing to stop. The stop this path is after still
-			// happened, so a free lock is the outcome, not an error (gt-ojbb).
+			// happened, so a free lock is the outcome, not an error.
 			nowRunning, _, checkErr := c.isRunning(townRoot)
 			if checkErr != nil || nowRunning {
 				return fmt.Errorf("stopping daemon: %w", err)
@@ -463,7 +462,7 @@ func runDaemonStatus(cmd *cobra.Command, args []string) error {
 func (c *daemonControl) daemonStatus(w io.Writer, townRoot string) error {
 	// A container town's daemon lives in another namespace: the flock it takes
 	// on the bind-mounted town is not visible from this host, so the lock
-	// answers nothing about it (gt-i2z9l). Its container is asked instead.
+	// answers nothing about it. Its container is asked instead.
 	cfg, containerTown, settingsErr := c.townDaemonKind(townRoot)
 	switch {
 	case settingsErr != nil:
@@ -471,7 +470,7 @@ func (c *daemonControl) daemonStatus(w io.Writer, townRoot string) error {
 		// it fails closed; every other town's lock still answers, and keeps
 		// the reading it had. The compose file a container install writes is
 		// the marker, and MayBeContainerTown reads it without the settings
-		// that just failed (gt-i2z9l).
+		// that just failed.
 		if !config.MayBeContainerTown(townRoot) {
 			break
 		}
@@ -494,7 +493,7 @@ func (c *daemonControl) daemonStatus(w io.Writer, townRoot string) error {
 		fmt.Fprintf(w, "  Town: %s\n", townRoot)
 		// Reports on the supervisor's own process, not just its file: a daemon
 		// holding the lock while the provisioned job crash-loops behind it is
-		// the state this line has to name (gt-sq9e).
+		// the state this line has to name.
 		fmt.Fprintf(w, "  Supervised: %s\n", c.statusLine(townRoot, pid))
 		fmt.Fprintf(w, "  Dispatch hold: %s\n", dispatch.HoldView(townRoot).Summary())
 
@@ -529,8 +528,7 @@ func (c *daemonControl) daemonStatus(w io.Writer, townRoot string) error {
 // Supervised: value the caller read and the dispatch hold the town reads now,
 // and is the exit-3 result that form ends in. Exit 3 (LSB "program is not
 // running") so scripts can use status as the running probe: make install
-// restarts only a running daemon and mol-gastown-boot runs `status || start`
-// (gt-o848l).
+// restarts only a running daemon and mol-gastown-boot runs `status || start`.
 func daemonNotRunning(w io.Writer, townRoot, supervised string) error {
 	fmt.Fprintf(w, "%s Daemon is %s\n",
 		style.Dim.Render("○"),
@@ -556,7 +554,7 @@ func daemonStateUnknown(w io.Writer, supervised string, err error) error {
 // the container supervisor. The container's live state, together with
 // state.json, decides running: the daemon's flock on the bind-mounted town is
 // taken in the container's namespace and is not visible from this host, so it
-// is never read here (gt-i2z9l). A container state that could not be read, and
+// is never read here. A container state that could not be read, and
 // a state.json that could not be, are errors that name what failed — an
 // unreadable read is not a daemon that is not running, and neither is a
 // container restarting or paused, which may hold a live daemon.
@@ -694,21 +692,21 @@ func runDaemonRun(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("creating daemon: %w", err)
 	}
 
-	// The heartbeat's dispatch tick runs the scheduler in process (gt-638go.9).
+	// The heartbeat's dispatch tick runs the scheduler in process.
 	// The sling and the polecat-capacity probe it needs live in this package,
 	// so the one construction site hands them over.
 	d.SetSchedulerDeps(schedulerDeps())
 
 	// The spec_split step runs the same apply gt spec split --apply runs, in
 	// process; the split command lives in this package, so it hands the apply
-	// over here (gt-tal4li).
+	// over here.
 	d.SetSpecSplitDeps(daemon.SpecSplitDeps{Apply: specSplitApplyForDaemon})
 
 	return daemonRunExit(d.Run(), os.Exit)
 }
 
 // wireJobListSource installs the collector's job list, which only this package
-// can pair with jobs.List: internal/jobs imports internal/daemon (gt-poy10l).
+// can pair with jobs.List: internal/jobs imports internal/daemon.
 func wireJobListSource() {
 	daemon.JobListSource = func(townRoot string, now time.Time) ([]daemon.JobReading, error) {
 		return jobListSource(townRoot, now)
@@ -727,8 +725,7 @@ func jobListSource(townRoot string, now time.Time) ([]daemon.JobReading, error) 
 // jobReadingsFromJobs maps each job onto the fields the collector judges; state
 // and outcome are strings, so a state jobs gains later passes through unchanged.
 // Due comes from the newest run's recorded next-due only: the row's own Due is
-// also set from the cadence, and a cadence-judged job keeps its cadence text
-// (gt-clk042).
+// also set from the cadence, and a cadence-judged job keeps its cadence text.
 func jobReadingsFromJobs(list []jobs.Job) []daemon.JobReading {
 	readings := make([]daemon.JobReading, 0, len(list))
 	for _, j := range list {
@@ -777,7 +774,7 @@ func enableSupervisorOn(c *daemonControl, townRoot string) error {
 // enableSupervisor installs the town's supervisor file through provision
 // (templates.ProvisionSupervisor) unless a daemon already runs.
 //
-// guard is the startup guard (gt-qpeei.28): the systemd provision enables and
+// guard is the startup guard: the systemd provision enables and
 // starts the unit, and a launchd job is already loaded from an earlier
 // provision, so a town another owner holds is refused before the file is
 // written.

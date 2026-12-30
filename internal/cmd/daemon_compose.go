@@ -25,62 +25,60 @@ type daemonComposeFlags struct {
 	// omTokenFile is the om subscription token file's path on the host, which
 	// the render mounts read-only into the container; "" renders neither the
 	// mount nor the flag. The command never reads the file, so its contents are
-	// in no output and no error (gt-yaqct).
+	// in no output and no error.
 	omTokenFile string
 	// omTokenFileSet is whether --om-token-file was given at all. A blank value
 	// on a flag the operator named is refused rather than read as unset: it
-	// names no file, so the render would silently carry no token mount
-	// (gt-0pb64).
+	// names no file, so the render would silently carry no token mount.
 	omTokenFileSet bool
 	// forgeHost and forgeTokenFile are --forge-host and --forge-token-file: the
 	// Forgejo's host:port and the host path of the landing bot's token file,
 	// which the render mounts read-only into the container and passes to the
-	// entrypoint. Both or neither; the render refuses one alone (gt-rpx80).
+	// entrypoint. Both or neither; the render refuses one alone.
 	forgeHost      string
 	forgeTokenFile string
 	// kubeconfig is the host kubeconfig the container's kubectl and openshell
 	// use, under the town; the render derives a copy that reaches the cluster on
-	// host.docker.internal and lists it first in KUBECONFIG (gt-yj0vh).
+	// host.docker.internal and lists it first in KUBECONFIG.
 	kubeconfig string
 	// openShellConfigDir is the host's openshell config directory (the gateway's
 	// mTLS client certificates), mounted read-only.
 	openShellConfigDir string
 	// extraHosts are --extra-host values, one "<hostname>:<ipv4 or host-gateway>"
 	// each, in the order given. The render sorts them into the daemon service's
-	// extra_hosts and refuses a malformed entry by name (gt-gg9hv.2).
+	// extra_hosts and refuses a malformed entry by name.
 	extraHosts []string
 	// configDir is --config-dir: the town's config directory on the host, an
 	// absolute path. The render mounts it read-only at that path and at the
 	// container's XDG path, or with --secrets-manifest only the files the
-	// manifest lists (gt-gg9hv.3, gt-gg9hv.66).
+	// manifest lists.
 	configDir string
 	// secretsManifest is --secrets-manifest: the path of the enumerated list of
 	// files the daemon reads from the config directory. With it the render
 	// mounts those files read-only and no directory of the tree; without it the
-	// render is unchanged (gt-gg9hv.66).
+	// render is unchanged.
 	secretsManifest string
 	// secretsManifestSet is whether --secrets-manifest was given at all, so a
 	// blank value is refused rather than read as unset.
 	secretsManifestSet bool
 	// backupDir is --backup-dir: the host's Dolt backup directory, an absolute
 	// path. The render mounts it read-write at that path and sets
-	// GT_DOLT_BACKUP_ROOT to it; a relative path is refused by the render
-	// (gt-gg9hv.17).
+	// GT_DOLT_BACKUP_ROOT to it; a relative path is refused by the render.
 	backupDir string
 	// bindRO are --bind-ro values: host directories the render mounts read-only at
 	// the same path, in the order given. Each is checked to be a directory here;
-	// the render checks the rest (gt-vqexg).
+	// the render checks the rest.
 	bindRO []string
 	// claudeBeadsDir is --claude-beads-dir: the host's ~/.claude/.beads directory,
 	// an absolute path. The render mounts it read-write at that path so the
-	// wisp_reaper can reach the claude database from the container (gt-he92oj).
+	// wisp_reaper can reach the claude database from the container.
 	claudeBeadsDir string
 	// claudeBeadsDirSet is whether --claude-beads-dir was given at all, so a blank
 	// value is refused rather than read as unset.
 	claudeBeadsDirSet bool
 	// townStateVolume is --town-state-volume: the name of an external docker
 	// volume mounted at the town root in place of the Mac's bind, so the
-	// daemon's state lives in the volume (gt-yjzepk.6). "" renders today's bind.
+	// daemon's state lives in the volume. "" renders today's bind.
 	townStateVolume string
 	// townStateVolumeSet is whether --town-state-volume was given at all, so a
 	// blank value is refused rather than read as unset.
@@ -108,7 +106,7 @@ type daemonComposeDeps struct {
 	// check.
 	evalSymlinks func(path string) (string, error)
 	// isDir reports whether path is a directory; an error is a path it cannot
-	// stat. A --bind-ro path must be one (gt-vqexg).
+	// stat. A --bind-ro path must be one.
 	isDir func(path string) (bool, error)
 	// townZone is the IANA zone name for the container's TZ ("" for none).
 	townZone func(townRoot string) (string, error)
@@ -117,7 +115,7 @@ type daemonComposeDeps struct {
 	omConfig func() ([]byte, error)
 	// secretsFS is the seam the secrets render reads the config directory
 	// through. Nil is the host's filesystem; a test supplies a fake that records
-	// every call and refuses a content read (gt-gg9hv.66).
+	// every call and refuses a content read.
 	secretsFS templates.SecretFS
 	// hmConfig reads the Mac's hm config the container's copy is derived from.
 	// configDir is --config-dir; empty means the config directory's default.
@@ -150,8 +148,7 @@ type doltEndpointResolver func(townRoot string, inContainer bool) (config.DoltEn
 
 // containerDoltHost is the host the daemon in the container reaches Dolt
 // through. The process asking is not the container, but the daemon this file
-// starts is: the endpoint is resolved in container mode whichever process asks
-// (gt-qpeei.17).
+// starts is: the endpoint is resolved in container mode whichever process asks.
 func containerDoltHost(resolve doltEndpointResolver) func(townRoot string) (string, bool) {
 	return func(townRoot string) (string, bool) {
 		ep, ok := resolve(townRoot, true)
@@ -195,7 +192,7 @@ func realDaemonComposeDeps(out io.Writer) daemonComposeDeps {
 		errOut: os.Stderr,
 	}
 	// The Mac's hm config holds the database password, so it is read through the
-	// same seam the command reads every host file through (gt-gg9hv.66).
+	// same seam the command reads every host file through.
 	deps.hmConfig = func(configDir string) ([]byte, error) {
 		path, err := hostHMConfigPath(configDir, os.Getenv, os.UserHomeDir)
 		if err != nil {
@@ -231,7 +228,7 @@ func hostHMConfigPath(configDir string, getenv func(string) string, homeDir func
 
 // containerOMConfigRP is where the derived om config is written: under the town's
 // .runtime beside the derived kubeconfig, which the town bind carries into the
-// container for the read-only mount to name (gt-gg9hv.13).
+// container for the read-only mount to name.
 const containerOMConfigRP = ".runtime/container/om-config.json"
 
 // containerOMConfigPath is the host path of the derived om config.
@@ -241,7 +238,7 @@ func containerOMConfigPath(townRoot string) string {
 
 // containerHMConfigPath is the host path of the derived hm config, beside the om
 // config the same write derives. The town bind carries it into the container,
-// and the render mounts it at the path HM_CONFIG names (gt-yjzepk.13).
+// and the render mounts it at the path HM_CONFIG names.
 func containerHMConfigPath(townRoot string) string {
 	return filepath.Join(townRoot, filepath.FromSlash(templates.ContainerHMConfigRP))
 }
@@ -508,7 +505,7 @@ func runDaemonCompose(f daemonComposeFlags, d daemonComposeDeps) error {
 	}
 	// Each --bind-ro must name a directory the command can stat. A blank value
 	// names nothing, so it is refused rather than rendered as unset. The render
-	// refuses the rest of what a read-only mount cannot carry (gt-vqexg).
+	// refuses the rest of what a read-only mount cannot carry.
 	bindRO := make([]string, 0, len(f.bindRO))
 	for _, p := range f.bindRO {
 		p = strings.TrimSpace(p)
@@ -550,7 +547,7 @@ func runDaemonCompose(f daemonComposeFlags, d daemonComposeDeps) error {
 	}
 	// The om config is derived from the default settings and names the token
 	// mount, never the token: it is written only when the token file is named,
-	// so a render without the flag writes no om config (gt-gg9hv.13).
+	// so a render without the flag writes no om config.
 	var omConfig []byte
 	var omConfigFile string
 	if omTokenFile != "" {
@@ -561,7 +558,7 @@ func runDaemonCompose(f daemonComposeFlags, d daemonComposeDeps) error {
 	}
 	// The hm config is derived from the Mac's, whichever directory names it: an
 	// unreadable or unparsable one refuses, since a render that left hm the Mac's
-	// file would send it to the container's own loopback (gt-yjzepk.13).
+	// file would send it to the container's own loopback.
 	hostHMConfig, err := d.hmConfig(configDir)
 	if err != nil {
 		return fmt.Errorf("reading the Mac's hm config, and no compose file was written: %w", err)
