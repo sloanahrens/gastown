@@ -38,8 +38,14 @@ const (
 	// eventsFullExportEvery bounds how long the export may go without being
 	// rebuilt from the whole table: a deleted issue takes its events with it
 	// through the foreign-key cascade, and an append-only file would keep them
-	// for ever (gt-l7eeb).
-	eventsFullExportEvery = 24 * time.Hour
+	// for ever (gt-l7eeb). The pass runs weekly (gt-k493s0): it takes hours and reads about 135 MB of stored values.
+	eventsFullExportEvery = 7 * 24 * time.Hour
+
+	// eventsPartialFailAfter is how long a full pass may stay in progress before the cycle reports it as a failure.
+	eventsPartialFailAfter = 24 * time.Hour
+
+	// eventsWeightWindow is the window of rows fullExportWeightRows counts when no record is newer.
+	eventsWeightWindow = 24 * time.Hour
 )
 
 // errEventsBoundarySpansShards marks an append that cannot keep the file in
@@ -457,7 +463,7 @@ func (d *Daemon) exportAllEventsToJsonlWith(ops eventsExportOps, db, dir, dataDi
 		}
 	}
 	// A completed full pass counts only the rows newer than the record's
-	// counted_at and the last 24 hours; Add would file the whole export under
+	// counted_at and eventsWeightWindow; Add would file the whole export under
 	// the current hour (gt-nuaj5d, gt-yybw7m).
 	d.recordEventsWeight(ops, db, d.fullExportWeightRows(ops, db, dir, state.FullExportedAt))
 	return n, nil
@@ -537,12 +543,12 @@ func parseEventsCount(line string) (int64, error) {
 }
 
 // fullExportWeightRows returns the export's rows newer than both the record's
-// counted_at and 24 hours before now, read from the last shard backwards and
-// stopping at the first row not newer. A record that is missing or unreadable
-// uses now minus 24 hours. A shard or row it cannot read is logged with db and
-// ends the walk, so the export still completes (gt-yybw7m).
+// counted_at and eventsWeightWindow before now, stopping at the first older
+// row. A record that is missing or unreadable uses now minus eventsWeightWindow.
+// A shard or row it cannot read is logged with db and ends the walk, so the
+// export still completes (gt-yybw7m).
 func (d *Daemon) fullExportWeightRows(ops eventsExportOps, db, dir string, now time.Time) []eventsRow {
-	cutoff := now.Add(-eventsFullExportEvery)
+	cutoff := now.Add(-eventsWeightWindow)
 	if w, err := LoadEventsWeight(d.config.TownRoot, db); err == nil && w.CountedAt.After(cutoff) {
 		cutoff = w.CountedAt
 	}
