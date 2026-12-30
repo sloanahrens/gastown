@@ -43,7 +43,7 @@ const (
 	// (add, diff --cached, commit) as a whole, not per command. gitCmdTimeout is
 	// a network budget, and a loaded host blows through it while staging the
 	// export tree; the `git add` it killed is what orphaned .git/index.lock and
-	// poisoned every later tick (gt-1aj2). One shared deadline still bounds a
+	// poisoned every later tick. One shared deadline still bounds a
 	// wedged tick to well under the 15-minute interval, where three stacked
 	// per-command budgets would not.
 	gitLocalPhaseTimeout = 5 * time.Minute
@@ -58,21 +58,20 @@ const (
 	// jsonlSupplementalExportTimeout bounds one database's whole supplemental
 	// export — the six non-issues tables together, not each table on its own:
 	// per table, a wedged dolt held the backup cycle and its doltMaintMu read
-	// lock for half an hour, past the 15-minute tick (gt-4nqej). Five minutes
-	// gives events, the largest table, the room the 60 s issues bound did not
-	// (gt-e38w6).
+	// lock for half an hour, past the 15-minute tick. Five minutes
+	// gives events, the largest table, the room the 60 s issues bound did not.
 	jsonlSupplementalExportTimeout = 5 * time.Minute
 
 	defaultSpikeThreshold = 0.50 // 50% delta triggers halt (was 20%, too sensitive for bulk ops)
 
 	// defaultSpikeFloor is the baseline size below which a jump (a rise in
-	// records) is not judged (gt-5tpas2). Drops are judged at any size. A zero
+	// records) is not judged. Drops are judged at any size. A zero
 	// baseline is exempt: it has no ratio, and its growth is what the
-	// small-change floor guards (gt-ttqq8).
+	// small-change floor guards.
 	defaultSpikeFloor = 500
 
 	// defaultSpikeGrowthCap is the record count a jump under the floor may add
-	// before it is judged anyway (gt-5tpas2).
+	// before it is judged anyway.
 	defaultSpikeGrowthCap = 2000
 
 	// defaultEscalationTimeout is the timeout for the gt escalate child
@@ -88,19 +87,19 @@ const (
 	// snapshot commits between successful pushes, so the pack GitHub receives
 	// can exceed 1 MB; over that, GitHub's git-receive-pack rejects the chunked
 	// POST with "HTTP 400" (curl 22) and pushes fail until someone notices and
-	// sets this by hand (gt-kxa1).
+	// sets this by hand.
 	gitPostBufferBytes = "524288000" // 500 MB
 )
 
 // testPollutionIDPatterns matches issue IDs that indicate test data leaked
 // into production exports; testPollutionTitlePatterns matches titles. An id is
 // judged only by the id list and a title only by the title list, so a real bead
-// whose title mentions a wisp id stays in the backup (gt-nzlrgt).
+// whose title mentions a wisp id stays in the backup.
 //
 // The bar for a title pattern is that the sweep itself generates the form, never
 // that a title merely contains a word: a pattern that fires on real work drops
 // real beads from the offsite backup every cycle, and verifyNoPollution cannot
-// see the loss because it shares the definition (gt-q6ljl). So the generated
+// see the loss because it shares the definition. So the generated
 // forms are matched exactly — an underscore test slug ("test_something", the
 // form the suites mint) or the "test issue <n>" titles the sweep creates — and
 // ordinary prose such as "Test coverage for X" or "test the pager" is kept.
@@ -159,7 +158,7 @@ func jsonlGitBackupInterval(config *DaemonPatrolConfig) time.Duration {
 // The ticker that drives this call is a check cadence, not a run cadence: an
 // in-process ticker resets its countdown on every daemon restart, so due-ness
 // is instead decided from the persisted last-run time in
-// daemon/patrol_last_run.json, which survives a restart (gt-ima2, gt-gxpwc).
+// daemon/patrol_last_run.json, which survives a restart.
 //
 // Dispatched onto its own goroutine, like the gt-ima2 fix for compactor_dog:
 // a cycle can hold for several minutes (git add/commit/push), and running it
@@ -223,7 +222,7 @@ func (d *Daemon) syncJsonlGitBackup() {
 	// An unwritable daemon directory only means the next restart or tick
 	// re-checks; it does not fail the cycle itself.
 	// A cycle the daemon's shutdown canceled records no run, so the restarted
-	// daemon backs up at once instead of one interval later (gt-bv5wx5).
+	// daemon backs up at once instead of one interval later.
 	defer func() {
 		if d.ctx != nil && d.ctx.Err() != nil {
 			return
@@ -235,7 +234,7 @@ func (d *Daemon) syncJsonlGitBackup() {
 	defer cycle.close()
 
 	// The ratios belong to one cycle: start this one with none, so a budget
-	// reading it never sees the last cycle's slowdown (gt-sctvqf).
+	// reading it never sees the last cycle's slowdown.
 	d.jsonlRatios = nil
 
 	config := pc.Patrols.JsonlGitBackup
@@ -244,7 +243,7 @@ func (d *Daemon) syncJsonlGitBackup() {
 	// display path and where JSONL exports actually land) — NOT $HOME, which
 	// silently diverges from TownRoot whenever the town isn't rooted at
 	// $HOME/gt directly, leaving this patrol permanently unable to find its
-	// own target directory (gt-kme).
+	// own target directory.
 	gitRepo, fromSetting := JsonlBackupRepo(d.config.TownRoot, pc)
 	d.jsonlRepoLogOnce.Do(func() {
 		source := "default"
@@ -254,13 +253,13 @@ func (d *Daemon) syncJsonlGitBackup() {
 		d.logger.Printf("jsonl_git_backup: repo %s (git_repo setting %s)", gitRepo, source)
 	})
 
-	// A cycle killed mid-git leaves ref and config locks; clear stale ones first (gt-8nx4os).
+	// A cycle killed mid-git leaves ref and config locks; clear stale ones first.
 	d.clearAbandonedGitLocks(gitRepo)
 
 	// Ensure the backup repo exists, initializing it on first run instead of
 	// silently no-op'ing forever. A missing repo used to mean this patrol
 	// never ran a single cycle (0 successes across every dispatch) with no
-	// signal anywhere that offsite backup was dead (gt-kme).
+	// signal anywhere that offsite backup was dead.
 	if err := d.ensureGitRepoInitialized(gitRepo); err != nil {
 		d.logger.Printf("jsonl_git_backup: cannot initialize git repo %s: %v", gitRepo, err)
 		cycle.failStep("export", "git repo init failed: "+err.Error())
@@ -317,7 +316,7 @@ func (d *Daemon) syncJsonlGitBackup() {
 	// list (see the "daemon" section of settings/config.json), so falling through to a bare skip here
 	// meant this patrol did nothing on every single tick regardless of the
 	// git-repo fix above — the documented "auto-discovers from dolt server"
-	// behavior (types.go) was never implemented (gt-kme).
+	// behavior (types.go) was never implemented.
 	databases := config.Databases
 	if len(databases) == 0 && remote {
 		served, err := d.listServerJsonlDatabases(cmdDir, target)
@@ -335,7 +334,7 @@ func (d *Daemon) syncJsonlGitBackup() {
 		// The remote alert covers both the client directory and the list, so a
 		// tick that reaches here closes it: the directory was made, and the list,
 		// when it ran, succeeded. A configured database list means no list runs,
-		// and the directory alone answers the alert (gt-4ko5ko).
+		// and the directory alone answers the alert.
 		d.clearAlerts("the remote server backup has its client directory and database list", alertKeyJSONLRemote)
 	}
 	if len(databases) == 0 {
@@ -436,7 +435,7 @@ func (d *Daemon) syncJsonlGitBackup() {
 	// A cycle the daemon's shutdown canceled during its exports says nothing
 	// about the databases it did not finish: the canceled exports are not
 	// failures, so the cycle raises and clears no alert, and the next whole
-	// cycle decides it (gt-tlahhv). The decision is the context's, not the
+	// cycle decides it. The decision is the context's, not the
 	// error text.
 	if len(failed) > 0 && d.ctx != nil && d.ctx.Err() != nil {
 		d.logger.Printf("jsonl_git_backup: stopped by daemon shutdown with %d export(s) unfinished", len(failed))
@@ -446,14 +445,14 @@ func (d *Daemon) syncJsonlGitBackup() {
 
 	if exported == 0 && len(failed) > 0 {
 		// The all-failed case escalates like the init and no-databases paths: a
-		// cycle that exports nothing is a backup an operator must hear about
-		// (gt-fxm2i). A cycle whose databases are only partial exports is held
+		// cycle that exports nothing is a backup an operator must hear
+		// about. A cycle whose databases are only partial exports is held
 		// back on purpose, not failed.
 		d.logger.Printf("jsonl_git_backup: no databases exported successfully")
 		cycle.failStep("export", "no databases exported successfully")
 		// Forget the detail a partial cycle recorded: this raise replaces that
 		// alert's text, so the next partial cycle raises rather than matching a
-		// text that no longer describes what is failing (gt-ga9hx).
+		// text that no longer describes what is failing.
 		d.jsonlExportAlert = ""
 		d.escalateAlert(alertKeyJSONLExport, "jsonl_git_backup", fmt.Sprintf(
 			"every database export failed — the offsite backup exported nothing this cycle:\n%s",
@@ -474,7 +473,7 @@ func (d *Daemon) syncJsonlGitBackup() {
 		d.clearAlerts("every database export succeeded", alertKeyJSONLExport)
 		// The failure is over, and the detail that stood for it with it: the
 		// same failure returning later is a new alert, not a repeat of this
-		// one (gt-ga9hx).
+		// one.
 		d.jsonlExportAlert = ""
 	}
 
@@ -487,8 +486,7 @@ func (d *Daemon) syncJsonlGitBackup() {
 		// Take the filtered records out of the counts so spike detection
 		// uses accurate numbers. A count we could not adjust leaves the
 		// pre-filter totals, which the spike guard must not compare
-		// against — halt rather than commit a count we know is wrong
-		// (gt-q6ljl).
+		// against — halt rather than commit a count we know is wrong.
 		if err := recountAfterFilter(counts, removed); err != nil {
 			d.logger.Printf("jsonl_git_backup: HALTING — %v", err)
 			d.escalateAlert(alertKeyJSONLSpike, "jsonl_git_backup", fmt.Sprintf("cannot recount exports after the pollution filter: %v — refusing to commit counts that were not verified", err))
@@ -501,12 +499,12 @@ func (d *Daemon) syncJsonlGitBackup() {
 	// Only the databases whose files the commit below carries are checked: the
 	// ones that exported and counted partial databases, whose other tables are
 	// committed. A failed database keeps the copy already in the repo, which the
-	// commit phase unstages, and the export alert already names it (gt-fhcwe).
+	// commit phase unstages, and the export alert already names it.
 	remaining, err := d.verifyNoPollution(gitRepo, exportedDBs)
 	if err != nil {
 		// An export this check could not read is an export nothing looked at.
 		// Committing it would push whatever the unread shards hold and clear the
-		// alert on a result that was never reached (gt-fhcwe).
+		// alert on a result that was never reached.
 		d.logger.Printf("jsonl_git_backup: HALTING — post-scrub verification failed: %v", err)
 		d.escalateAlert(alertKeyJSONLScrub, "jsonl_git_backup", fmt.Sprintf("post-scrub verification could not read the export: %v — refusing to push a backup that was not checked for test pollution", err))
 		cycle.failStep("verify", err.Error())
@@ -623,11 +621,11 @@ func (d *Daemon) syncJsonlGitBackup() {
 // skip). A failure that changed — another database, another error — is raised
 // onto that same bead, which is what refreshes its text, and a cycle where
 // every database exported, none held back as partial, clears the alert and
-// forgets the detail (gt-ga9hx).
+// forgets the detail.
 //
 // The detail is remembered only once the escalation landed, so an alert gt
 // escalate dropped is raised again next cycle rather than recorded as
-// delivered (gt-kox0).
+// delivered.
 func (d *Daemon) raiseExportAlert(detail string) {
 	if d.jsonlExportAlert == detail {
 		d.logger.Printf("jsonl_git_backup: the export alert is already raised for this failure — not raising it again")
@@ -727,7 +725,7 @@ func (d *Daemon) exportDatabaseToJsonlFor(db, gitRepo, dataDir string, scrub boo
 
 	// 1. Export issues table (with scrub filter). Its budget follows the size the
 	// last good export remembered and this cycle's slowdown; a table with no
-	// sample has zero rows and gets the floor, jsonlExportTimeout (gt-o1euzs).
+	// sample has zero rows and gets the floor, jsonlExportTimeout.
 	issuesRows, issuesPerRow, _ := d.jsonlRates.PerRow(db, "issues")
 	issuesBudget := jsonlTableBudget(issuesRows, issuesPerRow, jsonlSlowdown(d.jsonlRatios), jsonlExportTimeout, jsonlIssuesBudgetCeiling)
 	n, err := exportTable("issues", backupIssuesQuery(db, scrub), dbDir, dataDir, issuesBudget)
@@ -740,7 +738,7 @@ func (d *Daemon) exportDatabaseToJsonlFor(db, gitRepo, dataDir string, scrub boo
 	// does not stop the others, but its rows are missing from total, which must
 	// not pass for a full export. The six share one budget per database: each
 	// gets what is left of it, and once it is spent the rest are not attempted,
-	// so a dolt that stops answering costs the cycle one bound (gt-4nqej).
+	// so a dolt that stops answering costs the cycle one bound.
 	// Each table that is still to come keeps a floor of that budget back, so a
 	// table that is slow but succeeds cannot leave the later ones unattempted
 	// every cycle.
@@ -765,7 +763,7 @@ func (d *Daemon) exportDatabaseToJsonlFor(db, gitRepo, dataDir string, scrub boo
 		if table == "events" {
 			// events is the one table read from a boundary rather than whole
 			// (jsonl_git_backup_events.go): it is the largest by far, and a
-			// full read of it outlasts the backup interval (gt-l7eeb).
+			// full read of it outlasts the backup interval.
 			tn, err = d.exportEventsToJsonl(db, dbDir, dataDir, budget, exportTable)
 		} else {
 			tn, err = exportTable(table, beadsql.BackupTable(db, table), dbDir, dataDir, budget)
@@ -808,7 +806,7 @@ type supplementalTableError struct {
 
 func (e supplementalTableError) Unwrap() error { return e.err }
 
-// supplementalExportError joins failed supplemental tables as before; only a lone partial events pass matches errEventsExportPartial, any other matches nothing new (gt-ixh1fn).
+// supplementalExportError joins failed supplemental tables as before; only a lone partial events pass matches errEventsExportPartial, any other matches nothing new.
 func supplementalExportError(failures []supplementalFailure) error {
 	parts := make([]string, len(failures))
 	for i, f := range failures {
@@ -834,7 +832,7 @@ func supplementalExportError(failures []supplementalFailure) error {
 // An events read and its page-size read pass through unsampled. The events
 // table is read in pages by a full export, which exportAllEventsToJsonlWith
 // samples once as a whole; a page or an incremental read measures another
-// quantity and is not a sample (gt-mzkucw). Sampling waits for the full read.
+// quantity and is not a sample. Sampling waits for the full read.
 func (d *Daemon) recordJsonlExportSamples(db string, exportTable jsonlTableExporter) jsonlTableExporter {
 	return func(table string, q beadsql.Query, dir, dataDir string, budget time.Duration) (int, error) {
 		if table == "events" || table == "event_sizes" || table == "event_columns" {
@@ -867,8 +865,8 @@ func (d *Daemon) recordJsonlSample(db, table string, rows int, took time.Duratio
 // in mayor/town.json — dolt.host, or dolt.container_host for a process in the
 // container — and embedded mode reads the files under that server instead. The
 // Mac gets away with that because the server's locks do not reach the host, but
-// where they are visible every database fails with "database locked"
-// (gt-gg9hv.4). Only a town naming no port at all has no server to read
+// where they are visible every database fails with "database
+// locked". Only a town naming no port at all has no server to read
 // through, so only then does the export stay embedded.
 //
 // The caller (resolveJsonlTarget) reads the town's config with
@@ -931,7 +929,7 @@ func (d *Daemon) resolveJsonlTarget() jsonlTarget {
 //
 // The password travels in DOLT_CLI_PASSWORD, never in argv: argv is world
 // readable in `ps` on the shared host, so -p leaked the Dolt password to every
-// local user (gt-q6ljl). This is the path internal/doltserver (doltserver.go)
+// local user. This is the path internal/doltserver (doltserver.go)
 // and the daemon's own dolt checks already use. An inherited DOLT_CLI_PASSWORD
 // is stripped first so the one canonical value wins, as doltCommand does
 // (dolt.go); duplicate keys would otherwise let a stale credential through.
@@ -1017,7 +1015,7 @@ func (d *Daemon) exportTableToJsonl(target jsonlTarget, table string, q beadsql.
 	// The export runs under the daemon's context, so a SIGTERM kills this
 	// table's dolt child with it instead of letting a full export read on into
 	// the drain, and the failure the caller reports names the table, as it
-	// does for a timeout (gt-3kcbst). Run always sets d.ctx; the Background
+	// does for a timeout. Run always sets d.ctx; the Background
 	// fallback is for a Daemon built without one (tests), whose export only
 	// its budget ends.
 	parent := d.ctx
@@ -1075,7 +1073,7 @@ const jsonlShardMaxBytes = 50 * 1024 * 1024
 // shard. A backup appends to the events table every cycle and rewrites that
 // table's last shard, so at the table-wide cut a backup wrote up to 50 MiB to
 // add a few rows. The events table is cut at 8 MiB; every other table keeps
-// jsonlShardMaxBytes (gt-086stn).
+// jsonlShardMaxBytes.
 const jsonlEventsShardMaxBytes = 8 * 1024 * 1024
 
 // jsonlShardHardLimit is the size no exported file may reach. It sits under
@@ -1086,7 +1084,7 @@ const jsonlShardHardLimit = 90 * 1024 * 1024
 // jsonlPushFileLimitBytes is the per-file size the backup's remote refuses a
 // push for. GitHub checks it against the objects the push SENDS — the whole
 // unpushed range — not against the tree being committed, which is why a
-// sharded export can still be unpushable (gt-q30zx). A test lowers the bound
+// sharded export can still be unpushable. A test lowers the bound
 // through Daemon.jsonlPushFileLimit rather than writing a real 100 MB export.
 const jsonlPushFileLimitBytes = 100 * 1024 * 1024
 
@@ -1148,13 +1146,13 @@ func jsonlShardPaths(dir, table string) ([]string, error) {
 // jsonlShardOps is the filesystem work a shard swap does. Production passes
 // the os package; a test that drives the rollback of a failing call passes its
 // own, since neither a rename nor a remove that fails part way through the swap
-// can be arranged on a directory that accepts all of them (gt-fhcwe).
+// can be arranged on a directory that accepts all of them.
 type jsonlShardOps struct {
 	rename func(oldpath, newpath string) error
 	remove func(path string) error
 	// removeAll takes a temp whatever shape it is in. Remove refuses a
 	// directory, and a write that failed on a path a directory sits at is one
-	// of the ways a temp survives (gt-1911b).
+	// of the ways a temp survives.
 	removeAll func(path string) error
 	verify    func(dir, table string, wantRows int, maxFileBytes int64) error
 }
@@ -1170,8 +1168,8 @@ func osShardOps() jsonlShardOps {
 //
 // The export in dir is replaced whole or not at all: the shards already there
 // are moved aside, the new ones are published, and a failure at any point puts
-// the old export back, so the directory never holds shards from both
-// (gt-fhcwe). A shard over jsonlShardHardLimit is refused while the shards are
+// the old export back, so the directory never holds shards from
+// both. A shard over jsonlShardHardLimit is refused while the shards are
 // still in memory, and the export on disk is verified, before either happens.
 func writeTableShards(dir, table string, rows []json.RawMessage, maxBytes int) (int, error) {
 	return writeTableShardsWith(osShardOps(), dir, table, rows, maxBytes)
@@ -1333,7 +1331,7 @@ func publishTableShards(ops jsonlShardOps, dir, table string, shards []*bytes.Bu
 	// longer write, so the swap stepped over it. It is the same stale tail as
 	// the set-aside shards below, and `git add -A` over the directory would
 	// commit it, so a temp that will not go withdraws the new export rather
-	// than leave it beside a file the commit carries (gt-1911b).
+	// than leave it beside a file the commit carries.
 	//
 	// The sweep runs before the set-aside removal: the withdrawal puts those
 	// files back, so they have to still be there.
@@ -1344,8 +1342,7 @@ func publishTableShards(ops jsonlShardOps, dir, table string, shards []*bytes.Bu
 	// The set-aside files are the stale tail of an earlier, longer export, and
 	// nothing else now that the new export has verified. Until they are gone
 	// the directory holds two generations of the export, so one that will not go
-	// withdraws the new export instead of leaving the pair to be committed
-	// (gt-fhcwe).
+	// withdraws the new export instead of leaving the pair to be committed.
 	var residue []error
 	for _, bak := range setAside {
 		if err := ops.remove(bak); err != nil {
@@ -1360,8 +1357,7 @@ func publishTableShards(ops jsonlShardOps, dir, table string, shards []*bytes.Bu
 }
 
 // checkShardSizes returns an error naming the first shard over hardLimit, so a
-// shard too big to push is refused while the export is still only in memory
-// (gt-fhcwe).
+// shard too big to push is refused while the export is still only in memory.
 func checkShardSizes(table string, shards []*bytes.Buffer, hardLimit int64) error {
 	for i, shard := range shards {
 		if int64(shard.Len()) > hardLimit {
@@ -1395,8 +1391,8 @@ func removeShardBackups(dir, table string) error {
 // removeShardTemps deletes the {table}.jsonl.tmp and {table}.N.jsonl.tmp files
 // in dir. A write that failed and a cycle killed part way through one both
 // leave them, and jsonlShardPaths does not read a .tmp as a shard, so the next
-// export's swap steps over them and `git add -A` commits them with it
-// (gt-1911b). The path goes whatever sits at it, since nothing else writes
+// export's swap steps over them and `git add -A` commits them with
+// it. The path goes whatever sits at it, since nothing else writes
 // under a temp's name.
 //
 // remove is the swap's own removal (jsonlShardOps.removeAll), so a test can
@@ -1425,7 +1421,7 @@ func verifyJsonlShards(dir, table string, wantRows int, maxFileBytes int64) erro
 }
 
 // verifyJsonlShardsWith lists table's export shards in dir and verifies them
-// with verify, so a caller can stand in for the check (gt-nsefz0).
+// with verify, so a caller can stand in for the check.
 func verifyJsonlShardsWith(verify func(table string, paths []string, wantRows int, maxFileBytes int64) error, dir, table string, wantRows int, maxFileBytes int64) error {
 	paths, err := jsonlShardPaths(dir, table)
 	if err != nil {
@@ -1565,13 +1561,13 @@ func parseValueLength(raw json.RawMessage) (int, error) {
 //
 // A tick with nothing to commit still pushes (see pushJsonlBackup), so an
 // earlier tick's commit that failed to reach origin is retried rather than
-// reported as success (gt-fxm2i).
+// reported as success.
 //
 // failed and spiked are unstaged whole, leaving the last verified copy in the
 // repo; spiked gets its own marker because an export that succeeded is not a
-// failed one (gt-5tpas2). partial names a database whose resumable events export
-// is still in progress (gt-j0xvc3): unless it has a count and is neither failed
-// nor spiked (gt-6nwdbk), it is unstaged whole, and otherwise only its events
+// failed one. partial names a database whose resumable events export
+// is still in progress: unless it has a count and is neither failed
+// nor spiked, it is unstaged whole, and otherwise only its events
 // files are (partialWithheldPaths).
 func (d *Daemon) commitAndPushJsonlBackup(gitRepo string, databases []string, counts map[string]int, failed, spiked []string, partial ...string) error {
 	// The local commands below share one deadline, so a single slow one can use
@@ -1643,7 +1639,7 @@ func (d *Daemon) commitAndPushJsonlBackup(gitRepo string, databases []string, co
 	}
 	if len(spiked) > 0 {
 		// Name the withheld database in history so a reader of the backup repo
-		// can tell the copy in it is stale, and why (gt-5tpas2).
+		// can tell the copy in it is stale, and why.
 		sort.Strings(spiked)
 		msg += fmt.Sprintf(" [SPIKE: %s]", strings.Join(spiked, ", "))
 	}
@@ -1726,14 +1722,14 @@ func (d *Daemon) checkJsonlBackupLoose(gitRepo string) {
 //
 // It runs whether or not this tick committed: a push-less tick still pushes an
 // earlier tick's unpushed commit, so a failed push is retried rather than
-// reported as success (gt-fxm2i).
+// reported as success.
 func (d *Daemon) pushJsonlBackup(gitRepo string, committed bool, msg string) error {
 	// Push requires a remote. This is the OFFSITE layer — a repo with commits
 	// but no remote is data sitting on the same disk it started on, which is
 	// exactly the failure this patrol exists to prevent. Treat it as a hard
 	// error (not a graceful skip) so it surfaces through the same
 	// consecutive-failure escalation as a real push failure, instead of
-	// silently "succeeding" forever (gt-kme).
+	// silently "succeeding" forever.
 	local := d.backupGitAt(gitRepo, gitCmdTimeout)
 	if _, err := local.RemoteURL("origin"); err != nil {
 		return fmt.Errorf("backup repo %s has no 'origin' remote — an origin must be added to that repo; offsite backup cannot push", gitRepo)
@@ -1760,7 +1756,7 @@ func (d *Daemon) pushJsonlBackup(gitRepo string, committed bool, msg string) err
 		}
 		// The remote weighed what the push sends and refused it for a file
 		// over its limit. Re-exporting cannot clear that: the file is in the
-		// unpushed history, not in the tree (gt-q30zx).
+		// unpushed history, not in the tree.
 		if rerr := d.recoverOversizeBackupPush(gitRepo, branch, msg); rerr != nil {
 			return fmt.Errorf("git push: %w; replacing the unpushed history: %v", err, rerr)
 		}
@@ -1796,7 +1792,7 @@ func (d *Daemon) pushFileLimitBytes() int64 {
 
 // recoverOversizeBackupPush replaces the backup repository's unpushed range
 // with one commit parented on origin's tip and pushes it, so a push refused
-// for a blob an unpushed commit still carries can succeed (gt-q30zx). It
+// for a blob an unpushed commit still carries can succeed. It
 // declines rather than drop a range this repository cannot account for,
 // leaving HEAD and the remote untouched for the caller to report.
 func (d *Daemon) recoverOversizeBackupPush(gitRepo, branch, msg string) error {
@@ -1854,8 +1850,7 @@ func (d *Daemon) recoverOversizeBackupPush(gitRepo, branch, msg string) error {
 			return nil
 		}
 		// The replacing commit reuses this tick's subject, counts and metric
-		// version included: the spike baseline is read back out of those lines
-		// (gt-26qqh).
+		// version included: the spike baseline is read back out of those lines.
 		return g.CommitWithAuthor(msg, jsonlBackupAuthor)
 	}); err != nil {
 		return fmt.Errorf("replacing the unpushed range with a commit on %s: %w", originTip, err)
@@ -1924,7 +1919,7 @@ func (d *Daemon) jsonlBackupAheadOf(gitRepo, remote, branch string) bool {
 // initializing it (mkdir + git init) on first use instead of silently
 // skipping forever when the directory doesn't exist yet. A remote is NOT
 // configured here — that still requires an explicit `git remote add origin`
-// — but at least the local half stops being permanently inert (gt-kme).
+// — but at least the local half stops being permanently inert.
 func (d *Daemon) ensureGitRepoInitialized(gitRepo string) error {
 	g := d.backupGitAt(gitRepo, gitCmdTimeout)
 	if _, err := os.Stat(filepath.Join(gitRepo, ".git")); err != nil {
@@ -1938,11 +1933,11 @@ func (d *Daemon) ensureGitRepoInitialized(gitRepo string) error {
 
 	// Set unconditionally (idempotent) rather than only on fresh init, so a
 	// pre-existing repo created before this fix — or one where the config was
-	// lost — also gets covered on the next daemon start (gt-kxa1).
+	// lost — also gets covered on the next daemon start.
 	if err := g.ConfigSet("http.postBuffer", gitPostBufferBytes); err != nil {
 		return fmt.Errorf("git config http.postBuffer: %w", err)
 	}
-	// The daemon owns packing (gt-t21p6l): on 2026-11-27 git's auto gc packed
+	// The daemon owns packing: on 2026-11-27 git's auto gc packed
 	// 5.6 GiB in the 6 GiB container and the daemon was killed.
 	for _, kv := range [][2]string{{"gc.auto", "0"}, {"maintenance.auto", "false"}} {
 		if err := g.ConfigSet(kv[0], kv[1]); err != nil {
@@ -1955,8 +1950,8 @@ func (d *Daemon) ensureGitRepoInitialized(gitRepo string) error {
 // isPostBufferPushError reports whether a git push error looks like GitHub
 // rejecting an oversized pack sent as a chunked HTTP POST — the classic
 // "error: RPC failed; HTTP 400 curl 22 The requested URL returned error: 400"
-// failure that occurs when http.postBuffer is left at git's 1 MB default
-// (gt-kxa1). It's a plain string classifier (no exec) so it stays cheap to
+// failure that occurs when http.postBuffer is left at git's 1 MB
+// default. It's a plain string classifier (no exec) so it stays cheap to
 // call from a hot error path and easy to table-test.
 func isPostBufferPushError(errMsg string) bool {
 	return strings.Contains(errMsg, "HTTP 400") || strings.Contains(errMsg, "curl 22")
@@ -2142,7 +2137,7 @@ func (d *Daemon) jsonlLocalPhaseBudget() time.Duration {
 // git runner sets a context timeout only above zero (internal/git/exec.go), so
 // a spent budget would run the command with no deadline at all, and a `git
 // commit` that hangs holds jsonlGitBackupRunning — and every later trigger with
-// it (gt-ttqq8). remaining and the deadline it counts down to are read for each
+// it. remaining and the deadline it counts down to are read for each
 // attempt, so the retry after an index-lock race gets the time left then rather
 // than the time the first attempt started with.
 func (d *Daemon) stageGit(gitRepo, desc string, remaining func() time.Duration, op func(g daemonGit) error) error {
@@ -2159,7 +2154,7 @@ func (d *Daemon) stageGit(gitRepo, desc string, remaining func() time.Duration, 
 // steering around the index lock a previous tick may have left behind. A tick
 // whose `git add` is killed on its deadline cannot release that lock, and
 // without this every later tick fails "index.lock: File exists" until a human
-// removes it (gt-1aj2). desc names the command in the log.
+// removes it. desc names the command in the log.
 func (d *Daemon) runGitIndexOp(gitRepo, desc string, op func() error) error {
 	// Two attempts at most: the first may find a lock orphaned by an earlier
 	// tick, the second runs only after this clears that lock.
@@ -2248,8 +2243,7 @@ func resolveProcDir(dir string) string {
 
 // clearAbandonedGitLocks removes and logs stale locks under gitRepo/.git while
 // the cycle holds jsonlGitBackupRunning; .dolt path elements are refused, and
-// no lock is removed unless noGitRunningIn passes for gitRepo (gt-8nx4os,
-// gt-ipnkop).
+// no lock is removed unless noGitRunningIn passes for gitRepo.
 func (d *Daemon) clearAbandonedGitLocks(gitRepo string) {
 	for _, elem := range strings.Split(filepath.Clean(gitRepo), string(filepath.Separator)) {
 		if elem == ".dolt" {
@@ -2331,7 +2325,7 @@ func escalationTitle(source, message string) string {
 // `gt escalate` records a repeat of a key onto the bead that already represents
 // it, and clearAlerts closes the key when the condition goes away, so a
 // condition that persists across many patrol cycles leaves exactly one open
-// escalation behind (gt-vwry) instead of one per cycle.
+// escalation behind instead of one per cycle.
 const (
 	alertKeyJSONLInit   = "jsonl_git_backup:init"
 	alertKeyJSONLNoDBs  = "jsonl_git_backup:no-databases"
@@ -2380,10 +2374,10 @@ func (d *Daemon) escalate(source, message string) {
 // Under load (slot-starvation, Dolt contention) gt escalate can take >10 s.
 // We raise the per-attempt timeout to 60 s, make one attempt per call (no retry
 // and no backoff), return the error, and on the drop log the full message to the
-// feed as a last-resort fallback (gt-tlwv).
+// feed as a last-resort fallback.
 func (d *Daemon) escalateAlert(key, source, message string) {
-	// A panic here would end the daemon from its own goroutine; log and drop it (gt-34q8yd),
-	// and record it as patrol:alert_sender for the synchronous patrols that call this (gt-7tgguc).
+	// A panic here would end the daemon from its own goroutine; log and drop it,
+	// and record it as patrol:alert_sender for the synchronous patrols that call this.
 	defer func() {
 		if r := recover(); r != nil {
 			d.logger.Printf("escalate(%s): alert %q panicked; the alert was not sent: %s", source, key, tierSweepScrubCause(fmt.Sprint(r)))
@@ -2405,7 +2399,7 @@ func (d *Daemon) escalateAlertErr(key, source, message string) error {
 
 // escalateAlertCtx is escalateAlertErr under a caller's context: the delivery
 // ends with the pass that asked for it, so a notifier stuck on this alert holds
-// nothing else off (gt-gg9hv.48).
+// nothing else off.
 func (d *Daemon) escalateAlertCtx(ctx context.Context, key, source, message string) error {
 	return d.escalateAlertSeverityCtx(ctx, "HIGH", key, source, message)
 }
@@ -2425,7 +2419,7 @@ func (d *Daemon) escalateAlertSeverityCtx(base context.Context, severity, key, s
 	if err := base.Err(); err != nil {
 		// The pass that owns this send has ended. Abandoning it leaves the
 		// alert's state for the next pass to decide again, rather than spending
-		// the one attempt on a send nobody is waiting for (gt-gg9hv.48).
+		// the one attempt on a send nobody is waiting for.
 		return err
 	}
 	ctx, cancel := context.WithTimeout(base, defaultEscalationTimeout)
@@ -2438,7 +2432,7 @@ func (d *Daemon) escalateAlertSeverityCtx(base context.Context, severity, key, s
 	cancel()
 
 	// A timed-out attempt is logged as a timeout rather than an ordinary
-	// failure (gt-tlwv).
+	// failure.
 	if errors.Is(err, context.DeadlineExceeded) {
 		d.logger.Printf("escalate(%s): attempt 1/1 timed out after %s — %s",
 			source, defaultEscalationTimeout, message)
@@ -2468,7 +2462,7 @@ func (d *Daemon) escalateAlertSeverityCtx(base context.Context, severity, key, s
 }
 
 // clearAlerts auto-closes the escalations for the given keys, because the
-// conditions they describe no longer hold (gt-vwry).
+// conditions they describe no longer hold.
 //
 // An escalation that fails to send loses an alert nobody has seen yet, while a
 // clear that fails leaves an alert open for one more cycle, and the next cycle
@@ -2491,7 +2485,7 @@ func (d *Daemon) clearAlertsErr(reason string, keys ...string) error {
 
 // clearAlertsCtx is clearAlertsErr under a caller's context: a clear abandoned
 // with the pass that asked for it leaves the alert open, and the next pass
-// clears it again (gt-gg9hv.48).
+// clears it again.
 func (d *Daemon) clearAlertsCtx(ctx context.Context, reason string, keys ...string) error {
 	if len(keys) == 0 {
 		return nil
@@ -2567,7 +2561,7 @@ func matchesTestPollution(record map[string]interface{}, field string, patterns 
 // It reads whole lines with no length cap — bufio.Scanner's is fixed, and a
 // line over it ends the scan, so every later record is silently dropped and,
 // with at least one pollution record removed, the truncated buffer is written
-// back over the export and pushed offsite (gt-q6ljl). A read error is returned,
+// back over the export and pushed offsite. A read error is returned,
 // never mistaken for end of input. "issues export writes description, design
 // and notes whole", so multi-megabyte lines are ordinary data. Each onDropped
 // callback gets the id (see pollutionRecordID) of every record removed.
@@ -2642,7 +2636,7 @@ var errSpikeBaselineBootstrap = errors.New("no backup commit history yet")
 // Only commits counted under countMetricVersion enter the window. A database
 // whose counts all come from another version is listed in the baseline's
 // Rebaselined set instead, so the caller rebaselines that database alone and
-// still checks every database that has same-version history (gt-26qqh).
+// still checks every database that has same-version history.
 //
 // Commit history is the sole authority for the window. The in-repo cache
 // (saveSpikeBaselineHistory) is consulted only when history yields no counts at
@@ -2686,8 +2680,7 @@ func (d *Daemon) recomputeSpikeBaseline(gitRepo string) (*spikeBaseline, error) 
 	var commits []commitSubject
 	// otherVersion maps a database to the newest version it was counted under
 	// when that is not the current metric; only same-version commits enter the
-	// window, since a count measured under another definition is not comparable
-	// (gt-26qqh).
+	// window, since a count measured under another definition is not comparable.
 	otherVersion := map[string]int{}
 	total := 0
 	seen := map[string]bool{}
@@ -2985,7 +2978,7 @@ type spikeBaseline struct {
 	// was last counted under, for each database whose only levels were measured
 	// under a version other than countMetricVersion. Such a database has no
 	// comparable level, so the spike check treats its next count as a new
-	// baseline. Derived on every run, never cached (gt-26qqh).
+	// baseline. Derived on every run, never cached.
 	Rebaselined map[string]int `json:"-"`
 }
 
@@ -3010,7 +3003,7 @@ const (
 // counts of the same version. A change to what the count measures MUST bump this
 // number: a count measured under another definition reads as a spike against
 // the old history, which would halt the backup for good, since a halt commits
-// nothing and so never advances that history (gt-26qqh).
+// nothing and so never advances that history.
 //
 // Version 1 is the issue-file line count, and is also what a subject without the
 // token means, so history from before the token parses unchanged.
@@ -3047,7 +3040,7 @@ func parseCommitVersion(subject string) int {
 // count metric other than countMetricVersion and lists the databases left with
 // none in Rebaselined. A cache entry without a version reads as version 1, like
 // a subject without the token. A database with a current-version level keeps its
-// check even when another database's cache entries are stale (gt-26qqh).
+// check even when another database's cache entries are stale.
 func withoutStaleLevels(sb *spikeBaseline) *spikeBaseline {
 	sb.Rebaselined = map[string]int{}
 	for db, entries := range sb.Counts {
@@ -3229,12 +3222,12 @@ func ensureGitIgnore(gitRepo, entry string) {
 // The floor gates jumps only. A jump from a nonzero baseline under floor
 // records is not judged unless it adds more than growthCap records: a database
 // that small moves by a large fraction on a few records, and the ratio says
-// nothing about growth (gt-5tpas2). A drop is judged at any baseline, since a
+// nothing about growth. A drop is judged at any baseline, since a
 // lost export must never pass as small. A drop that keeps under a tenth of its
 // baseline (zero included) halts whatever the threshold and is never excused by
 // the small-change guard. A zero baseline is still judged against the
 // small-change floor, since it has no ratio to check and its growth is the bulk
-// load an operator confirms (gt-ttqq8).
+// load an operator confirms.
 //
 // A database absent from the baseline window is a first export and is skipped;
 // there is no level to compare against. A database whose newest level was
@@ -3281,7 +3274,7 @@ func (d *Daemon) verifyExportCounts(gitRepo string, databases []string, counts m
 			// The count metric changed since this database was last committed,
 			// so the history holds no count comparable to this run's. Committing
 			// this run's count is what ends the mismatch; halting would commit
-			// nothing and stay mismatched for ever (gt-26qqh).
+			// nothing and stay mismatched for ever.
 			d.logger.Printf("jsonl_git_backup: verify: %s: count metric changed from m%d to m%d — rebaselining: this run's count (%d) becomes the new baseline, spike check skipped",
 				db, from, countMetricVersion, currentCount)
 			continue
@@ -3330,13 +3323,13 @@ func (d *Daemon) verifyExportCounts(gitRepo string, databases []string, counts m
 		}
 		compared = append(compared, alertKeyJSONLStoreFlip+db)
 
-		// A ratio against a tiny baseline is noise (gt-5tpas2). The floor gates
+		// A ratio against a tiny baseline is noise. The floor gates
 		// jumps only: a jump is judged when its baseline holds at least floor
 		// records, or when it adds more than growthCap records. A drop is judged
 		// at any size, so a small database that loses its records halts rather
 		// than passing as small. A zero baseline is exempt — it has no ratio, and
 		// the minAbsoluteDelta guard below is what catches a bulk load into an
-		// empty database (gt-ttqq8).
+		// empty database.
 		if currentCount > prevCount && prevCount > 0 && prevCount < floor && currentCount-prevCount <= growthCap {
 			continue
 		}
@@ -3350,7 +3343,7 @@ func (d *Daemon) verifyExportCounts(gitRepo string, databases []string, counts m
 		// drop that keeps under a tenth of its baseline is near zero: an export
 		// that came back nearly empty of a database that had records is the loss
 		// this guard must not excuse, so it is judged past the guard and halts
-		// whatever the threshold (gt-5tpas2).
+		// whatever the threshold.
 		nearZeroDrop := currentCount < prevCount && currentCount*10 < prevCount
 		if absDelta < minAbsoluteDelta && !nearZeroDrop {
 			continue
@@ -3359,7 +3352,7 @@ func (d *Daemon) verifyExportCounts(gitRepo string, databases []string, counts m
 		// A zero baseline leaves the ratio without a denominator: |c-0|/0 is
 		// +Inf, which beats every threshold, and a halted tick commits nothing,
 		// so the level stayed zero and the database could never be accepted at
-		// all (gt-ttqq8). Measuring the growth against the small-change floor
+		// all. Measuring the growth against the small-change floor
 		// keeps the ratio finite and keeps a bulk load into an empty database
 		// halting for an operator to accept.
 		denominator := prevCount
@@ -3423,8 +3416,8 @@ func formatSpikeReport(spikes []spikeInfo) string {
 
 // spikeAcceptHint is how a halt ends: the baseline is the per-database counts in
 // the newest backup commit subjects, and a halted tick commits nothing, so
-// every tick halts on the same level until a newer count-bearing commit exists
-// (gt-ttqq8). The subject is built by jsonlBackupSubject, the writer's own
+// every tick halts on the same level until a newer count-bearing commit
+// exists. The subject is built by jsonlBackupSubject, the writer's own
 // formatter, so the command given to an operator is one the parser reads back —
 // the tracker mark included, since a subject that dropped it would land the
 // accepted count as one measured over Dolt.
@@ -3456,7 +3449,7 @@ func spikeHaltHint(accept string) string {
 
 // countFileLines counts the number of non-empty lines in a file. It reads
 // whole lines with no length cap and reports a read error rather than treating
-// it as end of input, so a long line never shortens the count (gt-q6ljl).
+// it as end of input, so a long line never shortens the count.
 func countFileLines(path string) (int, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -3487,18 +3480,17 @@ func countFileLines(path string) (int, error) {
 // tables, the same metric the spike baseline is built from. Recounting
 // issues.jsonl alone switched metrics on exactly the ticks the filter fired,
 // so the spike guard read a 76% drop (or, after a polluted first commit, a
-// 3x spike) and halted every later tick (gt-tx0ia).
+// 3x spike) and halted every later tick.
 //
 // A database the filter left alone keeps its count. A removed count above the
 // database's total cannot come from one export, so it is returned rather than
-// clamped: the caller must not commit counts it could not verify (gt-q6ljl).
+// clamped: the caller must not commit counts it could not verify.
 //
 // The recounts are validated as a set before any of them is applied. Adjusting
 // each database as it is reached left counts partly recounted when a later one
 // was rejected, and map order — not the data — decided which databases those
 // were. The caller halts on the error either way, but a partly adjusted map is
-// indistinguishable from a verified one to anything that reads counts next
-// (gt-83c3w).
+// indistinguishable from a verified one to anything that reads counts next.
 func recountAfterFilter(counts, removed map[string]int) error {
 	type adjustment struct {
 		db        string
@@ -3537,7 +3529,7 @@ func sumRemoved(removed map[string]int) int {
 //
 // The file is rewritten only when the read and the filter both succeed. A read
 // error means the buffer is a partial read, and writing it back would truncate
-// the export — the failure this filter exists to prevent (gt-q6ljl).
+// the export — the failure this filter exists to prevent.
 func (d *Daemon) applyPollutionFilter(gitRepo string, databases []string) map[string]int {
 	removedByDB := make(map[string]int)
 	for _, db := range databases {
@@ -3630,13 +3622,12 @@ func filterIssuesFile(path string, onDropped ...func(id string)) (int, error) {
 // A shard it cannot read, and a database whose export it cannot find at all,
 // are errors rather than a clean result: this is the check that decides whether
 // a polluted export gets pushed, so anything it did not read leaves the export
-// unverified and halts the cycle (gt-fhcwe). Every database it is given
+// unverified and halts the cycle. Every database it is given
 // exported this cycle, and an export writes at least one issues shard, so
 // nothing to read means the export is not there.
 //
 // The scan uses the same uncapped reader as the filter: a long line must not
-// hide the records after it from the check that shares the filter's definition
-// (gt-q6ljl).
+// hide the records after it from the check that shares the filter's definition.
 func (d *Daemon) verifyNoPollution(gitRepo string, databases []string) (int, error) {
 	total := 0
 	for _, db := range databases {
