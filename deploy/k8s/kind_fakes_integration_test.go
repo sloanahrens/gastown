@@ -1,0 +1,440 @@
+//go:build integration
+
+package k8s
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/steveyegge/gastown/internal/testutil"
+)
+
+// TestMain runs the integration tier, except that a symlink to this binary
+// named for a fake tool acts as that tool: the harness links each name in
+// fakeTools into the child's PATH. syscall.Exit keeps a coverage build's exit
+// hook off stderr.
+func TestMain(m *testing.M) {
+	name := filepath.Base(os.Args[0])
+	if fn, ok := fakeTools[name]; ok {
+		syscall.Exit(fn(name, os.Getenv("STATE"), os.Getenv("CALLS"), os.Args[1:]))
+	}
+	os.Exit(testutil.HermeticMain(m))
+}
+
+type fakeFn func(name, state, calls string, args []string) int
+
+// fakeTools are the stubbed commands on the child PATH: the tools up.sh checks
+// and calls, so a call never reaches a host binary.
+var fakeTools = map[string]fakeFn{
+	"docker":    fakeDocker,
+	"colima":    fakeColima,
+	"sudo":      fakeSudo,
+	"sysctl":    fakeSysctl,
+	"kind":      fakeKind,
+	"lsof":      fakeLsof,
+	"curl":      fakeCurl,
+	"go":        fakeGo,
+	"gt":        logOnly,
+	"kubectl":   logOnly,
+	"helm":      logOnly,
+	"openssl":   logOnly,
+	"openshell": logOnly,
+}
+
+func logOnly(name, state, calls string, args []string) int {
+	logCall(calls, name, args)
+	return 0
+}
+
+func logCall(calls, name string, args []string) {
+	appendFile(calls, fmt.Sprintf("%s %s [DOCKER_HOST=%s KUBECONFIG=%s XDG=%s UMASK=%04o]\n",
+		name, strings.Join(args, " "), os.Getenv("DOCKER_HOST"), os.Getenv("KUBECONFIG"),
+		os.Getenv("XDG_CONFIG_HOME"), umask()))
+}
+
+func fakeDocker(name, state, calls string, args []string) int {
+	sub := argAt(args, 0)
+	if sub == "context" && argAt(args, 1) == "show" {
+		fmt.Fprint(os.Stdout, readFile(state+"/ctx"))
+		return 0
+	}
+	logCall(calls, name, args)
+	switch {
+	case sub == "context" && argAt(args, 1) == "use":
+		writeStateFile(state+"/ctx", argAt(args, 2)+"\n")
+	case sub == "inspect":
+		if !exists(state + "/has-registry") {
+			return 1
+		}
+	case sub == "run":
+		writeStateFile(state+"/has-registry", "")
+	case sub == "rm":
+		removeIfExists(state + "/has-registry")
+	case sub == "exec" && argAt(args, 1) == "-i":
+		appendFile(state+"/hosts.toml", readAll(os.Stdin))
+	}
+	return 0
+}
+
+func fakeColima(name, state, calls string, args []string) int {
+	logCall(calls, name, args)
+	switch argAt(args, 0) {
+	case "status":
+		if !exists(state + "/colima-running") {
+			return 1
+		}
+	case "start":
+		flipContext(state)
+		if os.Getenv("STUB_COLIMA_FAIL") != "" {
+			return 1
+		}
+		writeStateFile(state+"/colima-running", "")
+	case "stop":
+		flipContext(state)
+		removeIfExists(state + "/colima-running")
+	case "ssh":
+		return colimaSSH(state, strings.Join(args, " "))
+	}
+	return 0
+}
+
+// flipContext models colima start switching docker's global context when
+// STUB_CTX_FLIP names the profile.
+func flipContext(state string) {
+	if v := os.Getenv("STUB_CTX_FLIP"); v != "" {
+		writeStateFile(state+"/ctx", v+"\n")
+	}
+}
+
+func fakeSudo(name, state, calls string, args []string) int {
+	if len(args) == 0 {
+		return 1
+	}
+	mapped := make([]string, len(args))
+	for i, a := range args {
+		mapped[i] = strings.ReplaceAll(a, "/gt-absent-sysctl.d", state+"/sysctl.d")
+	}
+	return run(mapped[0], mapped[1:])
+}
+
+func fakeSysctl(name, state, calls string, args []string) int {
+	logCall(calls, name, args)
+	if argAt(args, 0) != "--system" {
+		return 0
+	}
+	// Apply the value the sysctl.d file holds, as the VM's sed does: only a
+	// line that starts with the key counts.
+	val := ""
+	for _, line := range strings.Split(readFileOr(state+"/sysctl.d/99-gt-inotify.conf", ""), "\n") {
+		if v, ok := strings.CutPrefix(line, "fs.inotify.max_user_instances = "); ok {
+			val = v + "\n"
+			break
+		}
+	}
+	writeStateFile(state+"/inotify-max", val)
+	return 0
+}
+
+func fakeKind(name, state, calls string, args []string) int {
+	logCall(calls, name, args)
+	switch argAt(args, 0) + " " + argAt(args, 1) {
+	case "get clusters":
+		if exists(state + "/cluster") {
+			fmt.Fprintln(os.Stdout, "gt-sbx")
+		}
+	case "get nodes":
+		fmt.Fprintln(os.Stdout, "gt-sbx-control-plane")
+	case "create cluster":
+		cfg := argAt(args, 3)
+		if cfg == "" {
+			cfg = "/dev/null"
+		}
+		writeStateFile(state+"/kind-config.yaml", readFile(cfg))
+		writeStateFile(state+"/cluster", "")
+	case "delete cluster":
+		removeIfExists(state + "/cluster")
+	}
+	return 0
+}
+
+func fakeLsof(name, state, calls string, args []string) int {
+	if os.Getenv("STUB_LSOF_FAIL") != "" {
+		return 2
+	}
+	busy := strings.TrimSpace(readFileOr(state+"/busy-port", ""))
+	if busy != "" && strings.Contains(strings.Join(args, " "), ":"+busy) {
+		fmt.Fprintf(os.Stdout, "kubectl 52678 someone 8u IPv4 TCP 127.0.0.1:%s (LISTEN)\n", busy)
+	}
+	return 0
+}
+
+func fakeCurl(name, state, calls string, args []string) int {
+	logCall(calls, name, args)
+	out := ""
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] == "-o" {
+			out = args[i+1]
+		}
+	}
+	if out != "" && out != "/dev/null" {
+		writeStateFile(out, "kind: List\n")
+		return 0
+	}
+	n := atoi(readFileOr(state+"/curl-calls", ""))
+	writeStateFile(state+"/curl-calls", strconv.Itoa(n+1)+"\n")
+	if n < atoi(os.Getenv("STUB_CURL_FAILS")) {
+		return 1
+	}
+	return 0
+}
+
+func fakeGo(name, state, calls string, args []string) int {
+	logCall(calls, name, args)
+	wd, err := os.Getwd()
+	if err != nil {
+		must(err)
+	}
+	appendFile(calls, "go-cwd="+wd+"\n")
+	if os.Getenv("STUB_GO_FAILS") != "" {
+		return 1
+	}
+	return 0
+}
+
+func colimaSSH(state, joined string) int {
+	switch {
+	case strings.Contains(joined, "sysctl -n fs.inotify.max_user_instances"):
+		if os.Getenv("STUB_SYSCTL_READ_FAILS") != "" {
+			return 1
+		}
+		fmt.Fprint(os.Stdout, readFileOr(state+"/inotify-max", "128\n"))
+	case strings.Contains(joined, "sysctl --system"):
+		if os.Getenv("STUB_SYSCTL_WRITE_FAILS") != "" {
+			return 1
+		}
+		return applySysctl(state, joined)
+	}
+	return 0
+}
+
+func applySysctl(state, joined string) int {
+	must(os.MkdirAll(state+"/sysctl.d", 0o755))
+	_, remote, _ := strings.Cut(joined, "-- ")
+	return run("sh", []string{"-c", strings.ReplaceAll(remote, "/etc/sysctl.d", "/gt-absent-sysctl.d")})
+}
+
+func argAt(args []string, i int) string {
+	if i < len(args) {
+		return args[i]
+	}
+	return ""
+}
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+func readFile(path string) string {
+	b, err := os.ReadFile(path)
+	must(err)
+	return string(b)
+}
+
+func writeStateFile(path, content string) {
+	must(os.WriteFile(path, []byte(content), 0o644))
+}
+
+func appendFile(path, content string) {
+	writeStateFile(path, readFileOr(path, "")+content)
+}
+
+func readAll(r io.Reader) string {
+	b, err := io.ReadAll(r)
+	must(err)
+	return string(b)
+}
+
+func readFileOr(path, fallback string) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return fallback
+	}
+	return string(b)
+}
+
+func removeIfExists(path string) {
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		must(err)
+	}
+}
+
+func atoi(s string) int {
+	n, err := strconv.Atoi(strings.TrimSpace(s))
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+func umask() int {
+	m := syscall.Umask(0)
+	syscall.Umask(m)
+	return m
+}
+
+func must(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+
+func run(name string, args []string) int {
+	cmd := exec.Command(name, args...)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	return exitCode(cmd.Run())
+}
+
+func exitCode(err error) int {
+	var ee *exec.ExitError
+	switch {
+	case err == nil:
+		return 0
+	case errors.As(err, &ee):
+		return ee.ExitCode()
+	}
+	return -1
+}
+
+type kindHarness struct{ root, up, bin string }
+
+// newKindHarness copies the scripts, values and priority classes the run reads
+// into t.TempDir() and links the fake tools beside it.
+func newKindHarness(t *testing.T) *kindHarness {
+	t.Helper()
+	base := t.TempDir()
+	h := &kindHarness{root: filepath.Join(base, "root"), bin: filepath.Join(base, "bin")}
+	dst := filepath.Join(h.root, "deploy", "k8s")
+	must(os.CopyFS(filepath.Join(dst, "kind"), os.DirFS("kind")))
+	must(os.CopyFS(filepath.Join(dst, "values"), os.DirFS("values")))
+	writeStateFile(filepath.Join(dst, "priority-classes.yaml"), readFile("priority-classes.yaml"))
+	h.up = filepath.Join(dst, "kind", "up.sh")
+	must(os.MkdirAll(h.bin, 0o755))
+	self, err := os.Executable()
+	must(err)
+	for name := range fakeTools {
+		must(os.Symlink(self, filepath.Join(h.bin, name)))
+	}
+	return h
+}
+
+type kindScenario struct{ home, state, calls, tmp string }
+
+func newKindScenario(t *testing.T) *kindScenario {
+	t.Helper()
+	d := t.TempDir()
+	s := &kindScenario{home: filepath.Join(d, "home"), state: filepath.Join(d, "state"), calls: filepath.Join(d, "calls.log"), tmp: filepath.Join(d, "tmp")}
+	for _, dir := range []string{s.home, s.state, s.tmp} {
+		must(os.MkdirAll(dir, 0o755))
+	}
+	writeStateFile(s.state+"/ctx", "desktop-linux\n")
+	writeStateFile(s.calls, "")
+	return s
+}
+
+// run runs script with the child environment named in full: no os.Environ, and
+// PATH is the fake tools directory then the system directories only, so a
+// missing fake cannot reach a real tool on the host.
+func (s *kindScenario) run(t *testing.T, h *kindHarness, env []string, script string, args ...string) (string, int, string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "bash", append([]string{script}, args...)...)
+	cmd.Env = append([]string{
+		"HOME=" + s.home, "CALLS=" + s.calls, "STATE=" + s.state, "GT_K8S_POLL_INTERVAL=0",
+		"TMPDIR=" + s.tmp, "PATH=" + h.bin + ":/usr/bin:/bin:/usr/sbin:/sbin",
+	}, env...)
+	cmd.Dir = h.root
+	out, err := cmd.CombinedOutput()
+	code := exitCode(err)
+	if code == -1 {
+		t.Fatalf("running %s: %v", script, err)
+	}
+	return string(out), code, strings.TrimSpace(readFileOr(s.calls, ""))
+}
+
+// TestIntegrationKindFakesRecordCalls runs each logging fake through the
+// harness's run and asserts every line of the call log: one line per call,
+// plus the go-cwd line for go; docker context show, sudo and lsof record none.
+func TestIntegrationKindFakesRecordCalls(t *testing.T) {
+	t.Parallel()
+	h := newKindHarness(t)
+	cases := []struct {
+		name string
+		cmd  string
+		want []string // one prefix per call-log line; nil expects an empty log
+	}{
+		{name: "docker", cmd: "docker inspect gt-registry", want: []string{"docker inspect gt-registry ["}},
+		{name: "docker context use", cmd: "docker context use colima-gt-sbx", want: []string{"docker context use colima-gt-sbx ["}},
+		{name: "docker run", cmd: "docker run -d --name gt-registry registry:2", want: []string{"docker run -d --name gt-registry registry:2 ["}},
+		{name: "docker context show", cmd: "docker context show"},
+		{name: "colima", cmd: "colima status", want: []string{"colima status ["}},
+		{name: "sysctl", cmd: "sysctl --system", want: []string{"sysctl --system ["}},
+		{name: "kind", cmd: "kind get clusters", want: []string{"kind get clusters ["}},
+		{name: "curl", cmd: "curl -o /dev/null https://example.invalid/", want: []string{"curl -o /dev/null https://example.invalid/ ["}},
+		{name: "go", cmd: "go version", want: []string{"go version [", "go-cwd=" + h.root}},
+		{name: "gt", cmd: "gt version", want: []string{"gt version ["}},
+		{name: "kubectl", cmd: "kubectl get nodes", want: []string{"kubectl get nodes ["}},
+		{name: "helm", cmd: "helm list", want: []string{"helm list ["}},
+		{name: "openssl", cmd: "openssl version", want: []string{"openssl version ["}},
+		{name: "openshell", cmd: "openshell gateway list", want: []string{"openshell gateway list ["}},
+		{name: "sudo", cmd: "sudo true"},
+		{name: "lsof", cmd: "lsof -nP -iTCP:1"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := newKindScenario(t)
+			_, _, calls := s.run(t, h, nil, "-c", tc.cmd)
+			if len(tc.want) == 0 {
+				if calls != "" {
+					t.Fatalf("%s recorded calls, want none:\n%s", tc.cmd, calls)
+				}
+				return
+			}
+			var lines []string
+			if calls != "" {
+				lines = strings.Split(calls, "\n")
+			}
+			if len(lines) != len(tc.want) {
+				t.Fatalf("%s wrote %d call-log lines, want %d:\n%s", tc.cmd, len(lines), len(tc.want), calls)
+			}
+			for i, want := range tc.want {
+				line := lines[i]
+				if strings.HasPrefix(want, "go-cwd=") {
+					if line != want {
+						t.Errorf("call-log line %d = %q, want %q", i+1, line, want)
+					}
+					continue
+				}
+				if !strings.HasPrefix(line, want) {
+					t.Errorf("call-log line %d = %q, want prefix %q", i+1, line, want)
+				}
+				for _, field := range []string{" [DOCKER_HOST=", "KUBECONFIG=", "XDG=", "UMASK="} {
+					if !strings.Contains(line, field) {
+						t.Errorf("call-log line %d lacks %q: %q", i+1, field, line)
+					}
+				}
+			}
+		})
+	}
+}
