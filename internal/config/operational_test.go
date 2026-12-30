@@ -672,9 +672,6 @@ func TestOverseerThresholds(t *testing.T) {
 	if got := o.SilentAfterD(); got != DefaultOverseerSilentAfter || DefaultOverseerSilentAfter != 90*time.Minute {
 		t.Errorf("default SilentAfterD = %v, want 90m", got)
 	}
-	if got := o.SilentPushName(); got != "" {
-		t.Errorf("default SilentPushName = %q, want none", got)
-	}
 
 	for _, tc := range []struct {
 		in   string
@@ -691,15 +688,13 @@ func TestOverseerThresholds(t *testing.T) {
 			t.Errorf("SilentAfterD(%q) = %v, want %v", tc.in, got, tc.want)
 		}
 	}
-	if got := (&OverseerThresholds{SilentPush: " ntfy "}).SilentPushName(); got != "ntfy" {
-		t.Errorf("SilentPushName = %q, want ntfy", got)
-	}
 
+	// A config naming silent_push still loads; the value is no longer read.
 	var parsed OperationalConfig
 	if err := json.Unmarshal([]byte(`{"overseer":{"silent_after":"2h","silent_push":"ntfy"}}`), &parsed); err != nil {
 		t.Fatal(err)
 	}
-	if o := parsed.GetOverseerConfig(); o.SilentAfterD() != 2*time.Hour || o.SilentPushName() != "ntfy" {
+	if o := parsed.GetOverseerConfig(); o.SilentAfterD() != 2*time.Hour || o.SilentPush != "ntfy" {
 		t.Errorf("parsed overseer section = %+v", o)
 	}
 }

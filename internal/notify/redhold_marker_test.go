@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/attention"
+	"github.com/steveyegge/gastown/internal/dispatch"
 	"github.com/steveyegge/gastown/internal/testutil"
 )
 
@@ -31,7 +32,7 @@ func TestRedHoldMarkerRoundTrip(t *testing.T) {
 	}
 
 	want := RedHoldMarker{Since: time.Date(2026, 11, 26, 9, 30, 0, 0, time.UTC),
-		TextedAt: time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)}
+		MailedAt: time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)}
 	if err := WriteRedHoldMarker(root, want); err != nil {
 		t.Fatalf("WriteRedHoldMarker = %v", err)
 	}
@@ -51,8 +52,41 @@ func TestRedHoldMarkerRoundTrip(t *testing.T) {
 	}
 }
 
+// A marker file left by the removed text leg still loads, and its recorded
+// email is not sent again (gt-b28tuz).
+func TestRedHoldMarkerWithTextedAtLoads(t *testing.T) {
+	t.Parallel()
+	root := testutil.PrivateTempDir(t)
+	if err := os.MkdirAll(filepath.Dir(redHoldMarkerPathIn(root)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const data = `{"Since":"2026-11-26T09:30:00Z","TextedAt":"2026-11-26T10:00:00Z","MailedAt":"2026-11-26T12:30:00Z"}`
+	if err := os.WriteFile(redHoldMarkerPathIn(root), []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	since := time.Date(2026, 11, 26, 9, 30, 0, 0, time.UTC)
+	mailed := time.Date(2026, 11, 26, 12, 30, 0, 0, time.UTC)
+	m, err := ReadRedHoldMarker(root)
+	if err != nil {
+		t.Fatalf("ReadRedHoldMarker on a marker holding TextedAt = %v, want it to load", err)
+	}
+	if !sameMarker(m, RedHoldMarker{Since: since, MailedAt: mailed}) {
+		t.Errorf("ReadRedHoldMarker = %+v, want Since %v and MailedAt %v", m, since, mailed)
+	}
+	run := RedHoldPushRun{
+		Hold:   func() (dispatch.RedHoldRecord, error) { return redHoldAt(since, "sweep-red"), nil },
+		Acks:   func() (attention.Acks, error) { return attention.Acks{}, nil },
+		Marker: func() (RedHoldMarker, error) { return ReadRedHoldMarker(root) },
+		Write:  func(RedHoldMarker) error { t.Error("wrote the marker"); return nil },
+		Mail:   func(string) error { t.Error("sent an email already recorded"); return nil },
+	}
+	if err := run.Run(mailed.Add(time.Hour)); err != nil {
+		t.Errorf("Run = %v, want nothing sent", err)
+	}
+}
+
 // A marker file that cannot be read is an error, never the zero marker, which
-// would push the text and mail again.
+// would push the email again.
 func TestRedHoldMarkerRefuses(t *testing.T) {
 	t.Parallel()
 	t.Run("garbage content", func(t *testing.T) {

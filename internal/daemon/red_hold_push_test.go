@@ -43,9 +43,6 @@ func redHoldPushLog(townRoot string, push func(string, time.Time) error) string 
 // TestRedHoldPushStepLogsSendAndError: a stamped send, a failed push, and a push owing nothing.
 func TestRedHoldPushStepLogsSendAndError(t *testing.T) {
 	t.Parallel()
-	texted := func(townRoot string, at time.Time) error {
-		return notify.WriteRedHoldMarker(townRoot, notify.RedHoldMarker{TextedAt: at})
-	}
 	emailed := func(townRoot string, at time.Time) error {
 		return notify.WriteRedHoldMarker(townRoot, notify.RedHoldMarker{MailedAt: at})
 	}
@@ -54,9 +51,8 @@ func TestRedHoldPushStepLogsSendAndError(t *testing.T) {
 		push func(string, time.Time) error
 		want string
 	}{
-		{"text", texted, "red hold push: texted the red hold\n"},
 		{"email", emailed, "red hold push: emailed the red hold\n"},
-		{"error", func(string, time.Time) error { return errors.New("no notify command") }, "red hold push: no notify command\n"},
+		{"error", func(string, time.Time) error { return errors.New("no email contact") }, "red hold push: no email contact\n"},
 		{"nothing owed", func(string, time.Time) error { return nil }, ""},
 	}
 	for _, tc := range cases {
@@ -71,7 +67,7 @@ func TestRedHoldPushStepLogsSendAndError(t *testing.T) {
 func TestRedHoldPushStepUnreadableMarker(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
-	require.NoError(t, notify.WriteRedHoldMarker(townRoot, notify.RedHoldMarker{TextedAt: time.Now()}))
+	require.NoError(t, notify.WriteRedHoldMarker(townRoot, notify.RedHoldMarker{MailedAt: time.Now()}))
 	entries, err := os.ReadDir(attention.Dir(townRoot))
 	require.NoError(t, err)
 	require.Len(t, entries, 1, "the marker is the only file in the attention dir")
@@ -81,5 +77,5 @@ func TestRedHoldPushStepUnreadableMarker(t *testing.T) {
 	require.NoError(t, os.Mkdir(marker, 0o700))
 	got := redHoldPushLog(townRoot, func(string, time.Time) error { return nil })
 	require.Contains(t, got, "red hold push: marker unreadable, sends unknown")
-	require.NotContains(t, got, "texted the red hold")
+	require.NotContains(t, got, "emailed the red hold")
 }
