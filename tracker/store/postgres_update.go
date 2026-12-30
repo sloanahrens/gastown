@@ -41,6 +41,7 @@ type current struct {
 	priority                                                int
 	ephemeral                                               bool
 	startedAt                                               *time.Time
+	deferUntil                                              *time.Time
 	metadata                                                map[string]json.RawMessage
 	revision                                                int64
 }
@@ -48,8 +49,8 @@ type current struct {
 func lockIssue(ctx context.Context, tx pgx.Tx, id string) (current, error) {
 	var c current
 	var meta []byte
-	err := tx.QueryRow(ctx, `SELECT title, description, acceptance_criteria, notes, status, assignee, priority, ephemeral, started_at, metadata, revision
-FROM tracker.issues WHERE id = $1 FOR UPDATE`, id).Scan(&c.title, &c.description, &c.acceptance, &c.notes, &c.status, &c.assignee, &c.priority, &c.ephemeral, &c.startedAt, &meta, &c.revision)
+	err := tx.QueryRow(ctx, `SELECT title, description, acceptance_criteria, notes, status, assignee, priority, ephemeral, started_at, defer_until, metadata, revision
+FROM tracker.issues WHERE id = $1 FOR UPDATE`, id).Scan(&c.title, &c.description, &c.acceptance, &c.notes, &c.status, &c.assignee, &c.priority, &c.ephemeral, &c.startedAt, &c.deferUntil, &meta, &c.revision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, api.NotFound(id)
 	}
@@ -329,7 +330,8 @@ func updateInTx(ctx context.Context, tx pgx.Tx, id string, patch api.UpdatePatch
 		} else {
 			sets = append(sets, "defer_until = "+arg(*patch.DeferUntil))
 		}
-		events = append(events, ev{op: "updated", comment: str("defer_until")})
+		oldValue, newValue := deferUntilValues(cur.deferUntil, patch.DeferUntil)
+		events = append(events, ev{op: "updated", old: oldValue, new: newValue, comment: str("defer_until")})
 	}
 	if patch.Persistent && cur.ephemeral {
 		sets = append(sets, "ephemeral = false")
@@ -361,7 +363,8 @@ func updateInTx(ctx context.Context, tx pgx.Tx, id string, patch api.UpdatePatch
 		}
 		sets = append(sets, "metadata = "+arg(obj)+"::jsonb")
 		for _, k := range keys {
-			events = append(events, ev{op: "updated", comment: str("metadata." + k)})
+			oldValue, newValue := metadataEventValues(cur.metadata, patch, k)
+			events = append(events, ev{op: "updated", old: oldValue, new: newValue, comment: str("metadata." + k)})
 		}
 	}
 
@@ -397,6 +400,37 @@ func updateInTx(ctx context.Context, tx pgx.Tx, id string, patch api.UpdatePatch
 		return closeRow(ctx, tx, id, "", patch.Force, patch.Actor, []string{id}, false)
 	}
 	return nil
+}
+
+// deferUntilValues returns the old and new event values for a defer_until
+// change: RFC 3339 with nanoseconds in UTC, nil for SQL NULL or the zero time.
+func deferUntilValues(old, new *time.Time) (oldValue, newValue *string) {
+	format := func(t *time.Time) *string {
+		if t == nil || t.IsZero() {
+			return nil
+		}
+		s := t.UTC().Format(time.RFC3339Nano)
+		return &s
+	}
+	return format(old), format(new)
+}
+
+// metadataEventValues returns the old and new event values for one metadata
+// key patch changes in cur: a stored JSON string is decoded, another stored
+// value is its JSON text, an absent key gives nil old and an unset key nil new.
+func metadataEventValues(cur map[string]json.RawMessage, patch api.UpdatePatch, key string) (old, new *string) {
+	if raw, ok := cur[key]; ok {
+		text := string(raw)
+		old = &text
+		var s string
+		if strings.HasPrefix(strings.TrimSpace(text), `"`) && json.Unmarshal(raw, &s) == nil {
+			old = &s
+		}
+	}
+	if v, ok := patch.SetMetadata[key]; ok {
+		new = &v
+	}
+	return old, new
 }
 
 // metadataChanges returns the keys patch changes in cur; a no-op set or unset is none.
