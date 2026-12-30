@@ -1,7 +1,7 @@
 package daemon
 
 // rememberUnrecorded adds duties to the set of duties whose park could not be
-// written (gt-h480gt).
+// written.
 func (d *Daemon) rememberUnrecorded(duties []string) {
 	d.unrecordedMu.Lock()
 	defer d.unrecordedMu.Unlock()
@@ -13,7 +13,7 @@ func (d *Daemon) rememberUnrecorded(duties []string) {
 	}
 }
 
-// unrecordedDuty answers whether duty is in that set (gt-h480gt).
+// unrecordedDuty answers whether duty is in that set.
 func (d *Daemon) unrecordedDuty(duty string) bool {
 	d.unrecordedMu.Lock()
 	defer d.unrecordedMu.Unlock()

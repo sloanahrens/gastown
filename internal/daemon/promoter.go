@@ -12,7 +12,7 @@ import (
 // PromoteDivergedAlertKey is the alert key one rig's GitHub promotion
 // divergence is raised under, whichever caller found it. The landing worker's
 // verdict, the tier sweep and `gt promote` record the same condition on the
-// same rig, so a second key would page a human twice for it (gt-wilev).
+// same rig, so a second key would page a human twice for it.
 func PromoteDivergedAlertKey(rigName string) string {
 	return "landing-promote-diverged:" + rigName
 }
@@ -20,8 +20,7 @@ func PromoteDivergedAlertKey(rigName string) string {
 // NewRigPromoter builds a rig's GitHub promotion owner from the operator's
 // promote_target and promote_key_file (merge_queue.forgejo, resolved before
 // this call), over repo, the rig's own repository. One constructor for every
-// caller is what keeps a rig to one push path, one lock and one record
-// (gt-fn9e6.38).
+// caller is what keeps a rig to one push path, one lock and one record.
 //
 // It returns nil for a rig that does not promote — no promote_target, or a
 // target with no deploy key — so a caller has nothing to wire. The key path

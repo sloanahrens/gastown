@@ -8,7 +8,7 @@ import (
 
 // parkDuties parks each of duties in the duty record under the town root at at
 // for reason, through ParkDuty. A failed park does not stop the others: the
-// errors come back joined, each naming its duty (gt-u3esmo).
+// errors come back joined, each naming its duty.
 func (d *Daemon) parkDuties(duties []string, at time.Time, reason string) error {
 	var townRoot string
 	if d.config != nil {
@@ -24,7 +24,7 @@ func (d *Daemon) parkDuties(duties []string, at time.Time, reason string) error 
 }
 
 // parkOrRemember parks duties and, when the park cannot be written, remembers
-// them, logs the failure and escalates once under duty-failed:unrecorded (gt-pqzv4x).
+// them, logs the failure and escalates once under duty-failed:unrecorded.
 func (d *Daemon) parkOrRemember(duties []string, at time.Time, reason string) {
 	if err := d.parkDuties(duties, at, reason); err != nil {
 		d.rememberUnrecorded(duties)

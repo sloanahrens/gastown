@@ -17,13 +17,13 @@ type postLandIntegrationAPI interface {
 }
 
 // postLandIntegrationItemPrefix heads the landed-integration items' keys and
-// summaries, so they never collide with the post-land command's (gt-qnn5lq).
+// summaries, so they never collide with the post-land command's.
 const postLandIntegrationItemPrefix = "post-land-integration"
 
 // postLandIntegrationRunnerSet holds each rig's landed-integration runner, the
 // checkout its settings file lives in, and the Forgejo client its landing built.
 // It is a set of its own, never postLandRunners, so the update job's roll never
-// reads this check (gt-4d8hh0). The runners and paths are for the attention
+// reads this check. The runners and paths are for the attention
 // items of gt-qnn5lq and gt-841c96 to read.
 type postLandIntegrationRunnerSet struct {
 	postLandRunnerSet

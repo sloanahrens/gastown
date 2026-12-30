@@ -1,8 +1,7 @@
 package daemon
 
 // holdDuties stores a copy of duties as the duties the running reconciler
-// cycle was started for, so a later takeHeldDuties answers them once
-// (gt-lbpqtj).
+// cycle was started for, so a later takeHeldDuties answers them once.
 func (d *Daemon) holdDuties(duties []string) {
 	d.unrecordedMu.Lock()
 	defer d.unrecordedMu.Unlock()
@@ -10,7 +9,7 @@ func (d *Daemon) holdDuties(duties []string) {
 }
 
 // takeHeldDuties answers the held duties and clears them, so a second call
-// answers nothing (gt-lbpqtj).
+// answers nothing.
 func (d *Daemon) takeHeldDuties() []string {
 	d.unrecordedMu.Lock()
 	defer d.unrecordedMu.Unlock()

@@ -28,7 +28,7 @@ type reconcilerPlan struct {
 // gate (infrastructure not answering) and is backup-only — the backup-class
 // duties, never a gc — under a town ESTOP or a Waned Ring; otherwise the
 // town_state duty is judged with townStateNightlyRoot's error, so a duty whose
-// root cannot be read is left out. It starts nothing (gt-y9xml3, gt-vejzoo).
+// root cannot be read is left out. It starts nothing.
 func (d *Daemon) reconcilerCyclePlan(now time.Time, obs []reconcile.Observation) reconcilerPlan {
 	if d.reconcilerShadow() {
 		return reconcilerPlan{}
@@ -114,23 +114,23 @@ func isGCDuty(duty string) bool {
 // duties, and after the plan it may only tighten: one estop.IsActive read right
 // before the dispatch makes the cycle backup-only when an ESTOP was raised
 // after the plan, while a cleared ESTOP, a Ring or the boot gate never undo the
-// plan's flag, since only the plan reads them (gt-2ld8e9). The observations
+// plan's flag, since only the plan reads them. The observations
 // keep their verdict, so a parked duty still reads due in the record. It
 // releases acknowledged parks before it reads them; a failed release is logged
 // and its parks stand. It holds
 // maintenanceGCRunning from the list through the dispatch: releasing it before
 // dispatchMaintenanceGC lets another starter take it and reports a cycle that
-// never ran (gt-5x01ng). While it holds the flag it names itself in
+// never ran. While it holds the flag it names itself in
 // maintenanceFlagHolder. A failed list clears the name, releases the flag and
 // starts nothing.
 //
 // A duty tonight's backup night already settles — backup, and the gc of a
 // database the night does not hold — starts no cycle, since the night is
 // written once and the cycle would copy nothing; it is logged as left and,
-// when nothing else keeps the cycle wanted, it starts nothing (gt-cvmsmd). A
+// when nothing else keeps the cycle wanted, it starts nothing. A
 // backupRoot error leaves the duties unchanged: the cycle's own backup step
 // then fails and parks them. A held flag is named once per holder when the
-// patrol is live and a duty is due; the latch forgets it on release (gt-y93ft9).
+// patrol is live and a duty is due; the latch forgets it on release.
 // An update Job the cluster still runs holds the start before the flag is taken,
 // and nothing is marked, so the duties stay due (updateRunHold).
 func (d *Daemon) reconcilerStartCycle(now time.Time, obs []reconcile.Observation) bool {
@@ -198,7 +198,7 @@ func (d *Daemon) reconcilerStartCycle(now time.Time, obs []reconcile.Observation
 			// and a standby is when nobody reads the log: a failed or empty
 			// one escalates, as the old standby path did. The wrapper's cause
 			// is nil for the empty list, which externalDatabasesError names
-			// as a server serving no databases (gt-jgtk0c).
+			// as a server serving no databases.
 			d.maintenanceBackupFailed(externalDatabasesError(nil, errors.Unwrap(err)), "")
 		}
 		return false
@@ -225,8 +225,7 @@ func (d *Daemon) reconcilerStartCycle(now time.Time, obs []reconcile.Observation
 // logged once with its reason, when the daemon has a logger: the list comes
 // from the server and the gc runs over SQL, due weekly only. localDataDir is
 // the negation of that answer. A list error is returned wrapped; an empty list
-// is an error too. It starts nothing and does not touch maintenanceGCRunning
-// (gt-q51bzr).
+// is an error too. It starts nothing and does not touch maintenanceGCRunning.
 func (d *Daemon) reconcilerCycleList() (databases []string, localDataDir bool, err error) {
 	external, why := d.maintenance().gcExternal(d)
 	localDataDir = !external

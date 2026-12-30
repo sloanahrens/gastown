@@ -8,7 +8,7 @@ import (
 
 // holdsDuty reports whether name is one of the duties the running reconciler
 // cycle was started for. It reads the held list without clearing it, so a
-// cycle that parks both failed duties still sees both (gt-xqoyx8).
+// cycle that parks both failed duties still sees both.
 func (d *Daemon) holdsDuty(name string) bool {
 	d.unrecordedMu.Lock()
 	defer d.unrecordedMu.Unlock()
@@ -19,7 +19,7 @@ func (d *Daemon) holdsDuty(name string) bool {
 // for whose own step failed: archive when archiveErr is not nil, for the error's
 // text, and town_state when the town-state step failed. A duty the cycle does
 // not hold is not parked, so a cycle the window started parks nothing. Each park
-// remembers and escalates a write it cannot make (gt-xqoyx8).
+// remembers and escalates a write it cannot make.
 func (d *Daemon) reconcilerParkSteps(archiveErr error, town townStateNightlyOutcome) {
 	now := d.maintenance().now()
 	if archiveErr != nil && d.holdsDuty(config.ReconcilerDutyArchive) {

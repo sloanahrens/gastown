@@ -14,7 +14,7 @@ import (
 // either the command had already exited, so exec had nothing left to cancel,
 // or the child left the group. Unbounded, the caller's buffer copy — and the
 // single-flight guard behind it — outlive the command by as long as that
-// child lives (gt-7uyfc).
+// child lives.
 const daemonCmdWaitDelay = 5 * time.Second
 
 // boundDaemonCmd gives a daemon-launched command a process group of its own
@@ -24,7 +24,7 @@ const daemonCmdWaitDelay = 5 * time.Second
 //
 // runCmd and combinedOutput are the daemon's own seams, and this runs in
 // both: the commands built for them are bounded here rather than at each
-// call site (gt-7uyfc).
+// call site.
 func boundDaemonCmd(cmd *exec.Cmd) *exec.Cmd {
 	util.SetProcessGroup(cmd)
 	cmd.WaitDelay = daemonCmdWaitDelay
@@ -71,13 +71,13 @@ func combinedOutputWith(run cmdRunFunc, cmd *exec.Cmd) ([]byte, error) {
 }
 
 // runCmd runs a subprocess the daemon built through its execCmd seam, in a
-// process group of its own and with a bounded wait on its output (gt-7uyfc).
+// process group of its own and with a bounded wait on its output.
 func (d *Daemon) runCmd(cmd *exec.Cmd) (stdout, stderr []byte, err error) {
 	return runWith(d.execCmd, boundDaemonCmd(cmd))
 }
 
 // combinedOutput is cmd.CombinedOutput through the daemon's execCmd seam, in
-// a process group of its own and with a bounded wait on its output (gt-7uyfc).
+// a process group of its own and with a bounded wait on its output.
 func (d *Daemon) combinedOutput(cmd *exec.Cmd) ([]byte, error) {
 	return combinedOutputWith(d.execCmd, boundDaemonCmd(cmd))
 }

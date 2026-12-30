@@ -15,7 +15,7 @@ import (
 )
 
 // The rebuild_hm job installs the hm origin's main when the hm-skew monitor reads
-// the installed hm as behind it (gt-bllo8). hm syncs the index history-man reads,
+// the installed hm as behind it. hm syncs the index history-man reads,
 // so an hm left behind keeps serving old code and nothing reports it. The monitor
 // reports; this job does the install an operator would otherwise run by hand.
 //
@@ -120,7 +120,7 @@ func (d *Daemon) triggerRebuildHM() {
 	}
 	go func() {
 		// Registered after the flag reset so it runs first: the panic record exists
-		// before the running flag clears (gt-5s29no).
+		// before the running flag clears.
 		defer d.rebuildHMRunning.Store(false)
 		defer d.recoverPatrolPanic("rebuild_hm")
 		if !d.runRebuildHM() {

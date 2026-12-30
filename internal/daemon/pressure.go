@@ -38,7 +38,7 @@ type PressureResult struct {
 //
 //  1. CPU pressure: share of the host's cores busy (100% minus CPU idle)
 //     vs threshold. Not the load average: macOS counts runnable threads in
-//     it, so a 24-core host with half its CPU idle reads load 30 (gt-kc8v1).
+//     it, so a 24-core host with half its CPU idle reads load 30.
 //  2. Memory pressure: available memory vs minimum threshold.
 //  3. Session concurrency: active tmux sessions vs maximum cap.
 //
@@ -119,7 +119,7 @@ func (d *Daemon) checkPressure(_ string) PressureResult {
 // warnPressureScale says once that a CPU threshold past 1.0 can never trip: it
 // is the busy share of the host's cores, no longer a load average per core, so
 // a value tuned for the old scale leaves the tier dead. Run calls it at start
-// so the warning does not wait for the first spawn check (gt-kc8v1).
+// so the warning does not wait for the first spawn check.
 func (d *Daemon) warnPressureScale(cpuThreshold float64) {
 	if cpuThreshold <= 1 {
 		return
@@ -195,7 +195,7 @@ func loadAverage1() float64 {
 // CPU-runnable ones, so on a many-core host with bursty non-CPU load (e.g. a
 // Dolt server) load1/NumCPU reports "busy" long before the CPU actually is.
 // Gates that need to match the operator's own "don't retry above load1 60"
-// rule of thumb read this directly instead (gt-e6xh).
+// rule of thumb read this directly instead.
 func EstimateLoad1() float64 {
 	return loadAverage1()
 }
