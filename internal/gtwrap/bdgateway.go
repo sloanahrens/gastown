@@ -89,8 +89,6 @@ type BdGateway struct {
 	TokenFile string
 	// Caller is the X-Gt-Caller value the gateway logs.
 	Caller string
-	// ParentArgv returns the parent's argv; nil reads /proc/<ppid>/cmdline.
-	ParentArgv func() ([]string, error)
 	// TimeoutMS is the head's requested limit. Zero means gatewayDefaultTimeoutMS.
 	TimeoutMS int
 	// HTTP sends the requests. Nil uses an http.Client bounded by the call's
@@ -114,9 +112,11 @@ type BdGateway struct {
 	// and routed to another rig; a -C directory that cannot be read is refused
 	// too.
 	Stat func(string) (fs.FileInfo, error)
-	// ReadFile reads the redirect file a walked .beads directory may hold. Nil
-	// uses os.ReadFile. A redirect that exists but cannot be read refuses the
-	// call, since read as absent it would name the worktree's own .beads.
+	// ReadFile reads the redirect file a walked .beads directory may hold, and the
+	// parent's /proc/<ppid>/cmdline for X-Gt-Origin. Nil uses os.ReadFile. A
+	// redirect that exists but cannot be read refuses the call, since read as
+	// absent it would name the worktree's own .beads; an unreadable cmdline sends
+	// no X-Gt-Origin and the call still runs.
 	ReadFile func(string) ([]byte, error)
 	// Dial receives the *net.Dialer the real client's transport built; nil uses that dialer's DialContext.
 	Dial func(ctx context.Context, dialer *net.Dialer, network, addr string) (net.Conn, error)
@@ -719,12 +719,11 @@ func (g BdGateway) origin() string {
 	return ""
 }
 
-// parentArgv reads the parent's argv with the injected reader, or /proc when none is set.
+// parentArgv reads the parent's argv from /proc/<ppid>/cmdline through ReadFile.
+// The kernel ends each argument with a NUL, so the trailing one is dropped
+// before the split.
 func (g BdGateway) parentArgv() ([]string, error) {
-	if g.ParentArgv != nil {
-		return g.ParentArgv()
-	}
-	data, err := os.ReadFile("/proc/" + strconv.Itoa(os.Getppid()) + "/cmdline")
+	data, err := readFileOf(g.ReadFile)("/proc/" + strconv.Itoa(os.Getppid()) + "/cmdline")
 	if err != nil {
 		return nil, err
 	}
