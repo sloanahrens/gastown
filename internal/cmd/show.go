@@ -36,6 +36,13 @@ Examples:
 }
 
 func runShow(cmd *cobra.Command, args []string) error {
+	return runShowAt(cmd, args, primeSeatTaskPath())
+}
+
+// runShowAt is runShow over the seat's TASK.md path, so a test names a temp
+// seat. A file-mode seat has no route to the bead store, so it is refused
+// before any store opens; the refusal names its task file (gt-uzpggx).
+func runShowAt(cmd *cobra.Command, args []string, taskPath string) error {
 	// Handle --help since DisableFlagParsing bypasses Cobra's help handling
 	if helped, err := checkHelpFlag(cmd, args); helped || err != nil {
 		return err
@@ -43,6 +50,14 @@ func runShow(cmd *cobra.Command, args []string) error {
 
 	if len(args) == 0 {
 		return fmt.Errorf("bead ID required\n\nUsage: %s <bead-id> [flags]", cmd.CommandPath())
+	}
+
+	work, err := hookSeatTask(taskPath)
+	if err != nil {
+		return err
+	}
+	if work.fileMode {
+		return fmt.Errorf("%s: this seat is in file mode, so it has no bead access and reads no bead store; its task is the file %s. If the task needs facts from another bead, escalate instead of reading it", cmd.CommandPath(), work.taskPath)
 	}
 
 	cwd, err := os.Getwd()
