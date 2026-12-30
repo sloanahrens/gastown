@@ -16,7 +16,7 @@ import (
 // SweepSmokeRecord is what the daemon's startup smoke launch proved about
 // launching the sweeper: the outcome, the first line of the error when it
 // failed, when the launch was classified, and the daemon start it belongs to,
-// so the verify probe can tell a stale record from this daemon's (gt-ohgh0v).
+// so the verify probe can tell a stale record from this daemon's.
 type SweepSmokeRecord struct {
 	Time        time.Time `json:"time"`
 	DaemonStart time.Time `json:"daemon_start"`
@@ -30,7 +30,7 @@ type sweepSmokeRecord = SweepSmokeRecord
 // sweep Job of the rig holds the claim guard, declined when the capacity
 // preflight refused it, failed with the error's first line as Detail, and
 // started otherwise. It fills only Outcome and Detail; the caller stamps Time
-// and DaemonStart (gt-ohgh0v).
+// and DaemonStart.
 func classifySweepSmoke(l tierSweepLaunch) sweepSmokeRecord {
 	var busy *sweeprunner.ActiveJob
 	if errors.As(l.err, &busy) {
@@ -47,17 +47,17 @@ func classifySweepSmoke(l tierSweepLaunch) sweepSmokeRecord {
 }
 
 // sweepSmokeLaunch launches the rig's first sweep stage the runner takes and
-// reports the outcome without waiting for the run (gt-ohgh0v). A sweep marked
+// reports the outcome without waiting for the run. A sweep marked
 // in flight younger than the run budget is reported busy without launching, as
 // is a launch the capacity preflight declined while another configured sweep
-// rig's mark is young (gt-uvbuoz). The stop runs once the launch returns, except
+// rig's mark is young. The stop runs once the launch returns, except
 // for a busy launch: it created nothing, and its stop could end the run already
 // going.
 func (d *Daemon) sweepSmokeLaunch(ctx context.Context, rig string) sweepSmokeRecord {
 	now := d.clk().Now()
 	// A mark outlives a cycle its daemon died under, and its Job's output claims
-	// wait for the resumed cycle (gt-vbdeh9); a launch here would remove them
-	// first. An unreadable mark is logged and the launch goes on (gt-rp65v0).
+	// wait for the resumed cycle; a launch here would remove them
+	// first. An unreadable mark is logged and the launch goes on.
 	if mark, err := readTierSweepInFlight(d.config.TownRoot, rig); err == nil && tierSweepMarkYoung(mark, now) {
 		return sweepSmokeRecord{Time: now, Outcome: "busy", Detail: "a sweep of " + mark.SHA + " is still marked in flight"}
 	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -71,14 +71,14 @@ func (d *Daemon) sweepSmokeLaunch(ctx context.Context, rig string) sweepSmokeRec
 		removed = true
 	}
 	// A launch the capacity preflight declined because another rig's sweep holds
-	// the node is that sweep working, not a fault in the smoke (gt-uvbuoz).
+	// the node is that sweep working, not a fault in the smoke.
 	if rec.Outcome == "declined" {
 		if detail, ok := d.sweepSmokeDeclinedBesideASweep(rig, now); ok {
 			rec.Outcome, rec.Detail = "busy", detail
 		}
 	}
 	rec.Time = d.clk().Now()
-	// Only a launch that reached the runner has a run to name (gt-lveq0f).
+	// Only a launch that reached the runner has a run to name.
 	if runID != "" {
 		line := "tier-sweep start-up launch smoke: " + rig + ": run " + runID + " " + rec.Outcome
 		if rec.Detail != "" {
@@ -91,7 +91,7 @@ func (d *Daemon) sweepSmokeLaunch(ctx context.Context, rig string) sweepSmokeRec
 		d.logger.Print(line + how)
 		// The step output is the only place a failed launch's own message is
 		// kept: the outcome line carries the error's first line alone, which
-		// said only "the run did not start" (gt-gwis6l).
+		// said only "the run did not start".
 		if rec.Outcome == "failed" && l.output != "" {
 			d.logger.Print("tier-sweep start-up launch smoke: " + rig + ": run " + runID + " failed; last lines:\n" + lastLines(l.output))
 		}
@@ -101,7 +101,7 @@ func (d *Daemon) sweepSmokeLaunch(ctx context.Context, rig string) sweepSmokeRec
 
 // sweepSmokeDeclinedBesideASweep names a configured sweep rig, other than the
 // smoked one, whose young in-flight mark explains a declined launch: its sweep
-// holds the node the preflight found short (gt-uvbuoz). No young mark, an old
+// holds the node the preflight found short. No young mark, an old
 // one, or an unreadable one (logged) leaves the decline standing.
 func (d *Daemon) sweepSmokeDeclinedBesideASweep(rig string, now time.Time) (string, bool) {
 	for _, r := range tierSweepRigs(d.patrol(), d.getKnownRigs()) {
@@ -154,7 +154,7 @@ func (d *Daemon) sweepSmokeRun(ctx context.Context, rig string) (tierSweepLaunch
 // gains a "-smoke" suffix and its OutDir moves to that name beside the sweep's.
 // A running sweep's Job is then never this run's Job, so the claim guard refuses
 // it as a foreign Job (busy) instead of the smoke adopting that run and taking
-// it down (gt-9ieuas).
+// it down.
 func sweepSmokeSpec(spec sweeprunner.Spec) sweeprunner.Spec {
 	spec.RunID += "-smoke"
 	spec.OutDir = filepath.Join(filepath.Dir(spec.OutDir), spec.RunID)
@@ -165,7 +165,7 @@ func sweepSmokeSpec(spec sweeprunner.Spec) sweeprunner.Spec {
 // cycle single-flights with (tier_sweep.go), and releases it after the launch
 // and its stop. A cycle holding the guard is not run beside — both fill the
 // rig's one repo claim and sync pod — so the smoke launches nothing and records
-// busy, leaving the cycle to the heartbeat's retry (gt-mn57nd).
+// busy, leaving the cycle to the heartbeat's retry.
 func (d *Daemon) sweepSmokeUnderGuard(ctx context.Context, rig string) sweepSmokeRecord {
 	now := d.clk().Now()
 	if !d.tierSweepRunning.CompareAndSwap(false, true) {
@@ -178,25 +178,25 @@ func (d *Daemon) sweepSmokeUnderGuard(ctx context.Context, rig string) sweepSmok
 }
 
 // sweepSmokeRecordPath is the file the startup smoke launch's record is written
-// to under the town root, read by the verify probe (gt-r2497d).
+// to under the town root, read by the verify probe.
 func sweepSmokeRecordPath(townRoot string) string {
 	return filepath.Join(constants.TownRuntimePath(townRoot), "tier-sweep", "launch-smoke.json")
 }
 
 // sweepSmokeWaitBound bounds how long waitForSweepSmoke waits for the start-time
 // smoke launch; one that does not stop is left behind rather than holding the
-// caller (gt-fgglou).
+// caller.
 const sweepSmokeWaitBound = 5 * time.Second
 
 // startSweepSmoke runs the smoke launch in its own goroutine, tracked by
 // d.sweepSmoke so waitForSweepSmoke can join it; the launch never holds up the
-// start (gt-r2497d, gt-fgglou).
+// start.
 func (d *Daemon) startSweepSmoke(daemonStart time.Time) {
 	d.sweepSmoke.Add(1)
 	go func() {
 		defer d.sweepSmoke.Done()
 		// Registered after Done, so it runs before Done: the panic record exists
-		// before waitForSweepSmoke's Wait returns (gt-zef9oy).
+		// before waitForSweepSmoke's Wait returns.
 		defer d.recoverPatrolPanic("tier_sweep_smoke")
 		d.recordSweepSmokeAtStart(d.ctx, daemonStart)
 	}()
@@ -205,7 +205,7 @@ func (d *Daemon) startSweepSmoke(daemonStart time.Time) {
 // waitForSweepSmoke waits for the start-time smoke launch for at most the bound
 // and says so when it gives up, following waitForAttention
 // (attention_background.go). The launch starts once, at startup, so unlike the
-// attention tick there is no late start to refuse (gt-fgglou).
+// attention tick there is no late start to refuse.
 func (d *Daemon) waitForSweepSmoke() {
 	done := make(chan struct{})
 	go func() {
@@ -231,8 +231,7 @@ func (d *Daemon) waitForSweepSmoke() {
 // recordSweepSmokeAtStart runs the smoke launch once for the first rig when
 // tier_sweep is active with a runner, and writes its record stamped with the
 // daemon's start. startSweepSmoke runs it in its own goroutine, so the launch
-// never holds up the start; a write error is logged and the start goes on
-// (gt-r2497d).
+// never holds up the start; a write error is logged and the start goes on.
 func (d *Daemon) recordSweepSmokeAtStart(ctx context.Context, daemonStart time.Time) {
 	if d.patrolOffReason("tier_sweep") != "" || tierSweepRunnerConfig(d.patrol()) == nil {
 		return
