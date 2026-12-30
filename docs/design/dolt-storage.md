@@ -146,7 +146,7 @@ even when the Gas Town Dolt server on port 3307 is healthy.
 
 ## Write Concurrency: All-on-Main
 
-All agents — polecats, crew, mayor, the daemon — write directly
+All agents — polecats, crew, the overseer, the daemon — write directly
 to `main`. Concurrency is managed through transaction discipline: every
 write wraps `BEGIN` / `DOLT_COMMIT` / `COMMIT` atomically.
 

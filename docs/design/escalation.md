@@ -78,7 +78,7 @@ cycle, and a condition that persists for days would never say so twice.
 | Action | Format | Behavior |
 |--------|--------|----------|
 | `bead` | `bead` | Create escalation bead (always first, implicit) |
-| `mail:<target>` | `mail:gastown/witness` | Send gt mail to target |
+| `mail:<target>` | `mail:gastown/crew/<name>` | Send gt mail to target |
 | `email:human` | `email:human` | Send email to `contacts.human_email` |
 | `sms:human` | `sms:human` | Send SMS to `contacts.human_sms` |
 | `slack` | `slack` | Post to `contacts.slack_webhook` |
