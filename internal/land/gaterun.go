@@ -59,6 +59,9 @@ type GateRun struct {
 	// series line with a reading. Tierwall samples it when it renders the series, after the unit
 	// tier's test stream has ended, not at the start. Nil when no reading is kept.
 	Load1 *float64 `json:"load1,omitempty"`
+	// FailedCheck is the check a failed run names: the FAILED line's stage, or the make
+	// target of its Error line when no FAILED line named one. Empty on a pass; old rows read "".
+	FailedCheck string `json:"failed_check,omitempty"`
 }
 
 // gateRunPackagesKept is how many packages a row stores: the slowest. The tier lists every
@@ -111,6 +114,14 @@ var gateWallRE = regexp.MustCompile(`(?:after|PASSED in) (\d+)s wall`)
 // line is matched whole, so a stray word after the seconds is not read.
 var gateCheckRE = regexp.MustCompile(`^gate: check ([A-Za-z0-9_-]+) ([0-9]+)s$`)
 
+// gateMakeErrorRE reads the target off make's closing error line: "make: *** [Makefile:328: lint] Error 1".
+// The line is matched whole, so a line that does not name a Makefile target is not read.
+var gateMakeErrorRE = regexp.MustCompile(`^make(?:\[[0-9]+\])?: \*\*\* \[Makefile:[0-9]+: ([A-Za-z0-9_.-]+)\] Error [0-9]+$`)
+
+// gateFailedStageRE reads the stage off "gate: FAILED at <stage>", without its parenthetical
+// detail or "after Ns wall" tail.
+var gateFailedStageRE = regexp.MustCompile(`^gate: FAILED at (.+?)(?: \(.*)?(?: after [0-9]+s wall)?$`)
+
 // vetWallRE reads the integration vet's summary line, as internal/testpolicy/cmd/integrationvet
 // writes it: "integration vet: 79 packages in 2 modules type-check with -tags integration in
 // 1m5.8s". The package and module counts are not kept. The line is matched whole, so the vet's
@@ -132,7 +143,7 @@ type gateSeriesLine struct {
 
 // ParseGateRunLog reads a gate job log into a GateRun. Setup runs from the runner's task line
 // ("Runner <id> ... received task <n> ...") to the first lint line, lint to the build line and
-// build to the unit tier line; the verdict line gives the unit wall and passed. The integration
+// build to the unit tier line; the verdict line gives the unit wall, passed and FailedCheck. The integration
 // vet's summary line gives its wall in seconds as VetS, and each "gate: check <name> <seconds>s"
 // line adds one branch check's seconds to Checks. The tierwall report gives the tier, the
 // gateRunPackagesKept slowest packages with a count of the rest, the first gateRunSlowTestsMax
@@ -166,11 +177,20 @@ func ParseGateRunLog(log string) GateRun {
 			unit = at
 		case strings.HasPrefix(msg, "gate: PASSED in "), strings.HasPrefix(msg, "gate: FAILED at "):
 			run.Passed = strings.HasPrefix(msg, "gate: PASSED in ")
+			// A FAILED line is authoritative and names the failed check.
+			if m := gateFailedStageRE.FindStringSubmatch(strings.TrimSuffix(msg, "\r")); !run.Passed && m != nil {
+				run.FailedCheck = gateRunText(m[1])
+			}
 			// A wall too large for a float64 is left zero; the verdict still counts.
 			if m := gateWallRE.FindStringSubmatch(msg); m != nil {
 				if wall, err := strconv.ParseFloat(m[1], 64); err == nil {
 					run.UnitWallS = wall
 				}
+			}
+		case run.FailedCheck == "" && strings.HasPrefix(msg, "make"):
+			// A lint failure prints no FAILED line: its make Error line names the target.
+			if m := gateMakeErrorRE.FindStringSubmatch(strings.TrimSuffix(msg, "\r")); m != nil {
+				run.FailedCheck = gateRunText(m[1])
 			}
 		case strings.HasPrefix(msg, "integration vet: "):
 			// A duration that does not parse, or a negative one, is no wall: leave VetS zero.
