@@ -647,7 +647,7 @@ const backupScrub = ` WHERE (ephemeral IS NULL OR ephemeral != 1)` +
 
 // backupScrubTail follows the per-prefix exclusions.
 const backupScrubTail = ` AND id NOT LIKE 'offlinebrew-%'` +
-	` AND title NOT LIKE '--%'` +
+	` AND NOT (title LIKE '--%' AND title NOT LIKE '% %')` +
 	` AND title NOT LIKE 'Usage: %'`
 
 // ScrubRow is the part of an issues row the backup scrub reads.
@@ -664,7 +664,8 @@ func BackupKeepsRow(row ScrubRow, excludeIDPrefixes []string) bool {
 		!slices.Contains([]string{"message", "event", "agent", "convoy", "molecule", "role", "merge-request", "rig"}, row.IssueType) &&
 		!strings.Contains(row.ID, "-wisp-") && !strings.Contains(row.ID, "-cv-") && !strings.Contains(row.ID, "-wf-") &&
 		!strings.HasPrefix(row.ID, "test") && !excluded &&
-		!strings.HasPrefix(row.ID, "offlinebrew-") && !strings.HasPrefix(row.Title, "--") && !strings.HasPrefix(row.Title, "Usage: ")
+		!strings.HasPrefix(row.ID, "offlinebrew-") && !(strings.HasPrefix(row.Title, "--") && !strings.Contains(row.Title, " ")) &&
+		!strings.HasPrefix(row.Title, "Usage: ")
 }
 
 // BackupIssues reads every column of database's issues for the JSONL
