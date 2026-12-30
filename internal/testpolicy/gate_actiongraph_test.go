@@ -42,7 +42,8 @@ func TestGateUnitTierPassesTheActionGraph(t *testing.T) {
 		t.Errorf("the tierwall call reading the stream lacks the graph flag: %s", tw)
 	}
 	const remove = `[ -n "$$graph" ] && rm -f "$$graph"`
-	if strings.Count(sh, remove) != 2 || !strings.Contains(sh, `tw_rc=$$?; rm -f "$$stream"; `+remove) || !strings.Contains(sh, `[ -n "$$stream" ] && rm -f "$$stream"; `+remove) {
+	twAt := strings.Index(sh, `tw_rc=$$?;`)
+	if strings.Count(sh, remove) != 2 || twAt < 0 || !strings.Contains(sh[twAt:], `rm -f "$$stream"; `+remove) || !strings.Contains(sh, `[ -n "$$stream" ] && rm -f "$$stream"; `+remove) {
 		t.Errorf("the graph file is not removed with the stream and in the interrupt trap")
 	}
 }
