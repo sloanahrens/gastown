@@ -403,6 +403,11 @@ func (g *CandidateGate) record(parent context.Context, wf GateWorkflow, w Work, 
 	row.RunningRuns = g.runningRuns(parent, w.BeadID, res.SHA)
 	// Passed is the verdict's: a failed log read must not record a pass as red.
 	row.Passed = res.State == CandidatePassed
+	if row.Passed {
+		row.FailedCheck = ""
+	} else if row.FailedCheck == "" {
+		row.FailedCheck = "unknown" // the log named no check or could not be read
+	}
 	g.Recorder(row)
 }
 
