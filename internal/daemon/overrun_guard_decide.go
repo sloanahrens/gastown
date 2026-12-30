@@ -90,9 +90,6 @@ const (
 	// would otherwise hold the bead for good: the drop is recorded in the town
 	// feed and the hand-back note carries the reason.
 	overrunOriginRaiseMaxAttempts = 5
-	// overrunCommentMaxAttempts is how many failed bead comments a scheduled
-	// stop tolerates, one per tick, before it ends without one.
-	overrunCommentMaxAttempts = 5
 )
 
 // overrunSessionGrace is how long after a sling the seat's session may have
@@ -388,8 +385,8 @@ type overrunState struct {
 	// boundary the dispatch clock and the stopped-run skip share
 	// (stoppedInsideRun). StoppedAt is set last, once the bead is handed back:
 	// it marks the stop finished, and a stop that recorded no end — one
-	// abandoned when the seat was taken back, or a scheduled run — leaves it as
-	// the only record of the sling it stopped.
+	// abandoned when the seat was taken back — leaves it as the only record of
+	// the sling it stopped.
 	StopBeganAt      time.Time `json:"stop_began_at,omitzero"`
 	SessionStoppedAt time.Time `json:"session_stopped_at,omitzero"`
 	CheckpointedAt   time.Time `json:"checkpointed_at,omitzero"`
@@ -474,8 +471,8 @@ type overrunState struct {
 	// delete the commits only it holds, so the sandbox, the worktree and the
 	// pause are kept, and the bead is handed back with this note. The note lasts
 	// for that stop: once it has handed the bead back (StoppedAt is set), the
-	// next stop starts from a fresh state (overrunStop, overrunScheduledStop),
-	// which clears it; overrunStop then asks the sandbox again.
+	// next stop starts from a fresh state (overrunStop), which clears it;
+	// overrunStop then asks the sandbox again.
 	SandboxDiverged string `json:"sandbox_diverged,omitempty"`
 
 	// ReworkSHA is the commit the kept branch held on origin before the stop's
@@ -488,21 +485,6 @@ type overrunState struct {
 	ReworkDecidedAt time.Time `json:"rework_decided_at,omitzero"`
 
 	StoppedAt time.Time `json:"stopped_at,omitzero"`
-
-	// Scheduled marks a stop of a scheduled sling (overrunScheduledStop): it
-	// stops the session, comments once, closes the run bead and releases the
-	// seat, so a pending one is resumed there and never by overrunStop, which
-	// would hand the bead back as work. CommentFailures counts the failed
-	// comments; at overrunCommentMaxAttempts the stop goes on without one.
-	// CommentedAt and ClosedAt stamp those two steps so a retry of a later
-	// step does not repeat them; CloseFailures counts the failed closes, and
-	// at overrunCommentMaxAttempts the stop ends with the seat left paused and
-	// the bead hooked, as before this release step existed.
-	Scheduled       bool      `json:"scheduled,omitempty"`
-	CommentFailures int       `json:"comment_failures,omitempty"`
-	CommentedAt     time.Time `json:"commented_at,omitzero"`
-	ClosedAt        time.Time `json:"closed_at,omitzero"`
-	CloseFailures   int       `json:"close_failures,omitempty"`
 }
 
 // overrunStatePath is <town>/.runtime/overrun-guard/<bead>.json. A bead id
@@ -574,9 +556,9 @@ func writeOverrunState(townRoot string, s overrunState) error {
 // and the one the dispatch clock reads: a dispatch strictly before it belongs to
 // the ended run, one dated at or after it is the new run's and is policed. The
 // stop writes StoppedAt after the hand-back, so a re-sling landing in between is
-// the new run's too (gt-lfszo). A stop that recorded no end — a scheduled run,
-// whose close is its end, or one abandoned when the seat was taken back — leaves
-// StoppedAt as the only record that its sling was stopped.
+// the new run's too (gt-lfszo). A stop that recorded no end — one abandoned
+// when the seat was taken back — leaves StoppedAt as the only record that its
+// sling was stopped.
 func (s overrunState) stoppedInsideRun(slung time.Time) bool {
 	if !s.RunEndedAt.IsZero() {
 		return slung.Before(s.RunEndedAt)

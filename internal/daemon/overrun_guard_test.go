@@ -175,10 +175,6 @@ type overrunFake struct {
 	// "<bead> <at>" each successful close was given, in call order.
 	spanEnd  func(seat overrunSeat, at time.Time) error
 	spanEnds []string
-	// comments lists "<bead>: <text>" for each comment a scheduled stop added;
-	// closed lists "<bead>: <reason>" for each run bead it closed.
-	comments []string
-	closed   []string
 	// usageWrites lists the seats the stop's usage write was called with;
 	// usageErr, when set, is what it returns.
 	usageWrites []overrunSeat
@@ -271,20 +267,6 @@ func (f *overrunFake) baseSeams() overrunSeams {
 			return nil
 		},
 		checkpoint: func(seat overrunSeat) error { return f.step("checkpoint", seat) },
-		comment: func(seat overrunSeat, text string) error {
-			if err := f.step("comment", seat); err != nil {
-				return err
-			}
-			f.comments = append(f.comments, seat.Bead+": "+text)
-			return nil
-		},
-		closeBead: func(seat overrunSeat, reason string) error {
-			if err := f.step("close", seat); err != nil {
-				return err
-			}
-			f.closed = append(f.closed, seat.Bead+": "+reason)
-			return nil
-		},
 		push: func(seat overrunSeat) error {
 			if err := f.step("push", seat); err != nil {
 				return err
@@ -437,56 +419,54 @@ func TestRunOverrunGuard_SkipsSubmittedAndParked(t *testing.T) {
 	}
 }
 
-// The scheduled deep-review runs past 20 minutes by design, so a seat on a
-// scheduled: bead gets no nudge and no 20 minute stop (its own limit is
-// scheduled_stop_after, see overrun_guard_scheduled_test.go), while an
-// identical seat without the label is still judged.
-func TestRunOverrunGuard_SkipsScheduledSlings(t *testing.T) {
+// A bead carrying a scheduled: label gets the ordinary overrun rule like any
+// other bead: a seat on it is stopped once it passes the ordinary stop time.
+func TestRunOverrunGuard_ScheduledLabelGetsOrdinaryRule(t *testing.T) {
 	t.Parallel()
-	for _, elapsed := range []time.Duration{13 * time.Minute, 21 * time.Minute} {
-		d, buf := newOverrunDaemon(t, false)
-		f := newOverrunFake(elapsed,
-			overrunSeat{Rig: "gastown", Polecat: "capable", Bead: "gt-r71dd", Scheduled: true},
-			overrunSeat{Rig: "gastown", Polecat: "nux", Bead: "gt-plain"},
-		)
+	d, _ := newOverrunDaemon(t, false)
+	tm := newFakeTmux(newFixedClock())
+	d.tmux = tm
+	d.openWorkBeads = workBeadStore{
+		"gt-sch01": {ID: "gt-sch01", Labels: []string{"scheduled:deep-review"}},
+	}.open
 
-		d.runOverrunGuard(f.seams())
+	seatFor := supervisor.SeatFor("gastown", string(constants.RolePolecat), "furiosa")
+	if _, err := intent.Update(d.config.TownRoot, supervisor.IntentSeat(seatFor), func(r *intent.Record) error {
+		r.WorkBead = "gt-sch01"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	created := testEpoch.Add(-time.Hour)
+	tm.addSession(session.PolecatSessionName(d.prefixRegistry().PrefixForRig("gastown"), "furiosa"), "node", created)
+	seat, ok := d.overrunSeatFor(t.TempDir(), "gastown", "furiosa")
+	if !ok {
+		t.Fatal("scheduled-label seat was dropped")
+	}
+	f := newOverrunFake(21*time.Minute, seat)
 
-		wantNudges, wantStops := []string{"gastown/nux"}, 0
-		if elapsed >= 20*time.Minute {
-			wantNudges, wantStops = nil, 1
-		}
-		if !slices.Equal(f.nudges, wantNudges) || len(f.stops) != wantStops {
-			t.Errorf("after %v: nudges %v, stops %v; want nudges %v and %d stop of the unlabelled seat only", elapsed, f.nudges, f.stops, wantNudges, wantStops)
-		}
-		if wantStops == 1 && f.stops[0] != "gastown/nux" {
-			t.Errorf("after %v: stopped %v, want gastown/nux", elapsed, f.stops)
-		}
-		if strings.Contains(buf.String(), "gt-r71dd") {
-			t.Errorf("skipped scheduled seat logged at normal level:\n%s", buf.String())
-		}
-		if st, _ := readOverrunState(d.config.TownRoot, "gt-r71dd"); !st.NudgedAt.IsZero() {
-			t.Errorf("scheduled seat has nudge state %+v", st)
-		}
+	d.runOverrunGuard(f.seams())
+
+	if want := []string{"gastown/furiosa"}; !slices.Equal(f.stops, want) {
+		t.Errorf("stops = %v, want %v: a scheduled: label must get the ordinary stop", f.stops, want)
 	}
 }
 
-func TestHasScheduledSlingLabel(t *testing.T) {
+// A state file saved before the scheduled stop was deleted still loads: the
+// removed scheduled field is ignored by the JSON decode.
+func TestReadOverrunState_IgnoresRemovedScheduledField(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		labels []string
-		want   bool
-	}{
-		{nil, false},
-		{[]string{"gt:ready-to-land"}, false},
-		{[]string{"unscheduled:x", "scheduled"}, false},
-		{[]string{"gt:task", "scheduled:deep-review"}, true},
-		{[]string{scheduledSlingLabel(ScheduledSlingEntry{Name: "doc-audit"})}, true},
+	town := t.TempDir()
+	dir := filepath.Join(town, ".runtime", "overrun-guard")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
 	}
-	for _, tt := range tests {
-		if got := hasScheduledSlingLabel(tt.labels); got != tt.want {
-			t.Errorf("hasScheduledSlingLabel(%v) = %v, want %v", tt.labels, got, tt.want)
-		}
+	if err := os.WriteFile(filepath.Join(dir, "gt-old01.json"),
+		[]byte(`{"bead":"gt-old01","scheduled":true}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readOverrunState(town, "gt-old01"); err != nil {
+		t.Fatalf("readOverrunState with a removed field: %v", err)
 	}
 }
 
@@ -689,9 +669,9 @@ func TestRunOverrunGuard_StoppedRunSkipIsDatedByTheRecordedRunEnd(t *testing.T) 
 	}
 }
 
-// A stop that recorded no run end — abandoned when the seat was taken back, or
-// a scheduled run whose close is its end — keeps its sling from a second stop:
-// StoppedAt is then the only record of it (gt-lfszo).
+// A stop that recorded no run end — abandoned when the seat was taken back —
+// keeps its sling from a second stop: StoppedAt is then the only record of it
+// (gt-lfszo).
 func TestRunOverrunGuard_StoppedRunWithoutARecordedEndKeepsItsSling(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)

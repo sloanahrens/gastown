@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -32,9 +31,6 @@ const (
 	defaultOverrunGuardInterval   = time.Minute
 	defaultOverrunGuardNudgeAfter = 12 * time.Minute
 	defaultOverrunGuardStopAfter  = 20 * time.Minute
-	// defaultOverrunGuardScheduledStopAfter is the one limit on a scheduled
-	// sling. A deliberate deep-review runs long, but not without end.
-	defaultOverrunGuardScheduledStopAfter = 60 * time.Minute
 
 	// overrunKeptReadMaxAge is how old the last good read of a seat's bead may
 	// be and still stand in when this tick's read fails. Past it the seat is
@@ -57,10 +53,10 @@ func overrunMaxGateCharge(interval time.Duration) time.Duration { return 2 * int
 // bank, used when gate_allowance is unset or unusable (overrunGateAllowance):
 // twice the stop threshold. A gate that never returns is a stuck seat, and the
 // exemption must not hold its clock for good. At the default stop the ceiling
-// bounds any sling, gated or not, at an hour of wall time — the same hour the
-// scheduled-sling limit gives a deep review — and leaves a real gate the margin
-// over the slowest one seen (the devops suite, 10 to 25 minutes on a loaded
-// host) that keeps a long gate from counting as the seat's own time (gt-vfwuc).
+// bounds any sling, gated or not, at an hour of wall time — and leaves a real
+// gate the margin over the slowest one seen (the devops suite, 10 to 25
+// minutes on a loaded host) that keeps a long gate from counting as the seat's
+// own time (gt-vfwuc).
 func overrunMaxGateTotal(stopAfter time.Duration) time.Duration { return 2 * stopAfter }
 
 // overrunGateAllowance is the configured ceiling on the gate time one sling may
@@ -119,13 +115,6 @@ type overrunSeat struct {
 	Stale bool
 	// StaleFor is how old the kept read a Stale seat is judged on is.
 	StaleFor time.Duration
-	// Scheduled is set when the bead carries a scheduled: label, the mark of a
-	// run the daemon's scheduled_slings patrol created. Those run long by
-	// design (the deep-review is report-only), so the guard never marks them
-	// and gives them the longer scheduled_stop_after limit in place of the 12
-	// and 20 minute rule. Past it the session is stopped and the bead is not
-	// handed back (overrunScheduledStop).
-	Scheduled bool
 	// SlingAt dates the bead's dispatch clock, when known: the earliest sling
 	// of the bead this run, not necessarily one to this seat. The stop carries
 	// it so it can tell a head the seat produced during the run from one it
@@ -398,9 +387,9 @@ type overrunSeams struct {
 	// push puts the seat's kept branch on origin, after the checkpoint and
 	// before handBack, so the comment never names a branch that exists only
 	// in the worktree. resetAgentBead clears the seat's agent bead of the
-	// handed-back bead in the release step before retire, for the scheduled
-	// and seat-unreachable stops; the overrun stop writes no agent bead. nil
-	// means no push / no reset.
+	// handed-back bead in the release step before retire, for the
+	// seat-unreachable stop; the overrun stop writes no agent bead. nil means
+	// no push / no reset.
 	push           func(seat overrunSeat) error
 	resetAgentBead func(seat overrunSeat) error
 
@@ -438,17 +427,6 @@ type overrunSeams struct {
 	// unconfirmed push is not an error: it leaves the worktree as it is. An
 	// error is logged and the release goes on. nil means no reset.
 	resetWorktree func(seat overrunSeat) error
-
-	// comment adds one comment to the seat's bead: the scheduled stop's
-	// record. nil means no comment.
-	comment func(seat overrunSeat, text string) error
-
-	// closeBead closes a stopped scheduled run's bead with reason, after
-	// clearing its assignee (a close by an actor that is not the assignee is
-	// refused). It is the scheduled stop's hand-back: the run is report-only and
-	// the scheduled_slings patrol creates the next one. nil means the bead is
-	// left hooked and the seat stays paused.
-	closeBead func(seat overrunSeat, reason string) error
 
 	// stopLapsed re-reads, before a resumed stop runs its checkpoint or
 	// hand-back, whether the stop still owns the seat. It returns why not
@@ -701,22 +679,6 @@ func overrunGuardThresholds(c *DaemonPatrolConfig) (nudgeAfter, stopAfter time.D
 		overrunDuration(cfg.StopAfter, defaultOverrunGuardStopAfter)
 }
 
-// overrunScheduledStopAfter returns the limit on a scheduled sling: the
-// configured scheduled_stop_after, 60m when unset or unusable, and zero when it
-// is set to zero, which never stops one. The config loader keeps a negative or
-// unparseable value as written, so it falls back to 60m here.
-func overrunScheduledStopAfter(c *DaemonPatrolConfig) time.Duration {
-	cfg := overrunGuardConfig(c)
-	if cfg == nil || cfg.ScheduledStopAfter == "" {
-		return defaultOverrunGuardScheduledStopAfter
-	}
-	d, err := time.ParseDuration(cfg.ScheduledStopAfter)
-	if err != nil || d < 0 {
-		return defaultOverrunGuardScheduledStopAfter
-	}
-	return d
-}
-
 // triggerOverrunGuard runs an overrun_guard cycle when the patrol is due, on
 // its own goroutine. Due-ness comes from the persisted last-run time, as for
 // checkpoint_dog (triggerCheckpointDog), so a daemon restart does not reset
@@ -761,10 +723,9 @@ func (d *Daemon) runOverrunGuardPass(cycle func()) {
 // parked or undated is left alone. At the nudge threshold the seat is marked
 // once per run of the bead — the time saved in the bead's state file and the
 // progress hook called, no message sent; past the stop threshold the stop seam
-// runs. A seat on a scheduled sling is never marked and is judged by
-// scheduled_stop_after alone (zero leaves it alone). The clock it judges is the
-// later of the bead's dispatch (slungAt) and a restart of the seat since then,
-// less the time the seat spends inside its gate, or waiting on an escalation it
+// runs. The clock it judges is the later of the bead's dispatch (slungAt) and
+// a restart of the seat since then, less the time the seat spends inside its
+// gate, or waiting on an escalation it
 // raised. A failed gate read carries the seat's last gate answer for two
 // consecutive failures, then counts all of its time; a state that cannot be
 // read counts all of its time (overrun_guard_gate.go, overrun_guard_escalation.go,
@@ -790,7 +751,6 @@ func (d *Daemon) runOverrunGuard(s overrunSeams) {
 		}
 	}()
 	nudgeAfter, stopAfter := overrunGuardThresholds(pc)
-	scheduledStopAfter := overrunScheduledStopAfter(pc)
 	dry := false
 	// split_added_lines, the runaway-bead tripwire: at the mark, a seat over
 	// this many added lines is stopped early for a split (gt-1eg5u3). 0 is off.
@@ -862,7 +822,7 @@ func (d *Daemon) runOverrunGuard(s overrunSeams) {
 	}
 	slots := make([]seatSlot, len(seats))
 	for i, seat := range seats {
-		if seat.Submitted || seat.Parked || (seat.Scheduled && scheduledStopAfter <= 0) || seat.Bead == "" || resumed[seat.Bead] {
+		if seat.Submitted || seat.Parked || seat.Bead == "" || resumed[seat.Bead] {
 			continue
 		}
 		who := seat.Rig + "/" + seat.Polecat
@@ -1024,11 +984,6 @@ func (d *Daemon) runOverrunGuard(s overrunSeams) {
 			Now: now, SlungAt: clockStart, Nudged: nudged,
 			NudgeAt: nudgeAfter, StopAt: stopAfter, GateSpent: gateSpent, EscalationSpent: escalationSpent,
 		}
-		if seat.Scheduled {
-			// Both thresholds at the one limit: the stop wins from there on
-			// and no mark can fall due before it.
-			in.NudgeAt, in.StopAt = scheduledStopAfter, scheduledStopAfter
-		}
 		action := decideOverrun(in)
 		// A seat judged on a kept read may be marked but never stopped: the
 		// submission that ends its run is what this tick's read could not see
@@ -1092,15 +1047,7 @@ func (d *Daemon) runOverrunGuard(s overrunSeams) {
 				continue
 			}
 			if dry {
-				kind := ""
-				if seat.Scheduled {
-					kind = "scheduled "
-				}
-				d.logger.Printf("overrun_guard: dry run: would stop %s%s on %s after %s", kind, who, seat.Bead, elapsed.Round(time.Second))
-				continue
-			}
-			if seat.Scheduled {
-				d.overrunScheduledStop(s, seat, state, elapsed)
+				d.logger.Printf("overrun_guard: dry run: would stop %s on %s after %s", who, seat.Bead, elapsed.Round(time.Second))
 				continue
 			}
 			// The stop's rework decision needs the sling it is stopping: a head
@@ -1350,7 +1297,6 @@ func (d *Daemon) overrunSeatRead(polecatsDir, rigName, name string) (seat overru
 	seat.Submitted = st.submitted
 	seat.SubmittedAt = st.submittedAt
 	seat.EscalatedEnd = st.escalatedAt
-	seat.Scheduled = hasScheduledSlingLabel(st.labels)
 
 	if workDir := resolvePolecatWorktree(polecatsDir, name, rigName); workDir != "" {
 		if branch, err := d.gitAt(workDir).CurrentBranch(); err == nil {
@@ -1399,12 +1345,6 @@ func latestRestart(stamps []time.Time) time.Time {
 		}
 	}
 	return out
-}
-
-// hasScheduledSlingLabel reports whether labels include one with the
-// scheduled: prefix that scheduledSlingLabel gives a scheduled sling's bead.
-func hasScheduledSlingLabel(labels []string) bool {
-	return slices.ContainsFunc(labels, func(l string) bool { return strings.HasPrefix(l, scheduledSlingLabelPrefix) })
 }
 
 // overrunSlungReader dates slings from the town event log, reading it once

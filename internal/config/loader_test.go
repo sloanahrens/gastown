@@ -2784,9 +2784,9 @@ func TestDaemonPatrolConfigRoundTrip(t *testing.T) {
 	}
 }
 
-// overrunScheduledLimit is a daemon patrol config whose overrun guard sets
+// scheduledStopAfterPatrol is a daemon patrol config whose overrun guard sets
 // scheduled_stop_after to limit.
-func overrunScheduledLimit(limit string) *DaemonPatrolConfig {
+func scheduledStopAfterPatrol(limit string) *DaemonPatrolConfig {
 	return &DaemonPatrolConfig{
 		Type:    "daemon-patrol-config",
 		Version: 1,
@@ -2830,11 +2830,11 @@ func TestDaemonPatrolConfigValidation(t *testing.T) {
 			},
 			wantErr: true,
 		},
-		{name: "scheduled stop limit", config: overrunScheduledLimit("90m"), wantErr: false},
-		{name: "scheduled stop limit unset", config: overrunScheduledLimit(""), wantErr: false},
-		{name: "scheduled stop limit zero means never", config: overrunScheduledLimit("0"), wantErr: false},
-		{name: "scheduled stop limit negative rejected", config: overrunScheduledLimit("-5m"), wantErr: true},
-		{name: "scheduled stop limit unparseable rejected", config: overrunScheduledLimit("an hour"), wantErr: true},
+		{name: "scheduled stop limit", config: scheduledStopAfterPatrol("90m"), wantErr: false},
+		{name: "scheduled stop limit unset", config: scheduledStopAfterPatrol(""), wantErr: false},
+		{name: "scheduled stop limit zero means never", config: scheduledStopAfterPatrol("0"), wantErr: false},
+		{name: "scheduled stop limit negative rejected", config: scheduledStopAfterPatrol("-5m"), wantErr: true},
+		{name: "scheduled stop limit unparseable rejected", config: scheduledStopAfterPatrol("an hour"), wantErr: true},
 		{name: "gate allowance", config: overrunGateLimit("5m"), wantErr: false},
 		{name: "gate allowance unset", config: overrunGateLimit(""), wantErr: false},
 		{name: "gate allowance zero banks nothing", config: overrunGateLimit("0"), wantErr: false},
@@ -2899,7 +2899,7 @@ func TestLoadDaemonPatrolConfigKeepsBadScheduledStopAfterForWriteback(t *testing
 
 func TestWarnBadScheduledStopAfterWarns(t *testing.T) {
 	t.Parallel()
-	cfg := overrunScheduledLimit("90min")
+	cfg := scheduledStopAfterPatrol("90min")
 	var buf strings.Builder
 	warnBadScheduledStopAfter(&buf, cfg)
 	if got := buf.String(); !strings.Contains(got, `"90min"`) || !strings.Contains(got, "scheduled_stop_after") {
@@ -2909,7 +2909,7 @@ func TestWarnBadScheduledStopAfterWarns(t *testing.T) {
 		t.Errorf("ScheduledStopAfter = %q, want the value left as written", got)
 	}
 
-	good := overrunScheduledLimit("90m")
+	good := scheduledStopAfterPatrol("90m")
 	buf.Reset()
 	warnBadScheduledStopAfter(&buf, good)
 	if buf.Len() != 0 || good.Patrols.OverrunGuard.ScheduledStopAfter != "90m" {
@@ -2920,7 +2920,7 @@ func TestWarnBadScheduledStopAfterWarns(t *testing.T) {
 func TestSaveDaemonPatrolConfigRefusesBadScheduledStopAfter(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "daemon.json")
-	if err := SaveDaemonPatrolConfig(path, overrunScheduledLimit("90min")); err == nil {
+	if err := SaveDaemonPatrolConfig(path, scheduledStopAfterPatrol("90min")); err == nil {
 		t.Fatal(`SaveDaemonPatrolConfig accepted scheduled_stop_after "90min"`)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
