@@ -3664,10 +3664,10 @@ func TestTriggerJsonlGitBackup_SkipsWhenNotDue(t *testing.T) {
 
 // partialExportFaults decides what a tick's exports do: every database named in
 // failing returns the deadline error, every database named in partial writes a
-// short file and returns a partial-export error with held as its reported
-// count (and skips the issues file when noIssues names it), and the others
-// export ten rows each. A caller flips the maps between ticks to drive a
-// failure, a recovery and a relapse through one daemon.
+// short issues file and two events shards and returns a partial-export error
+// with held as its reported count (and skips the issues file when noIssues
+// names it), and the others export ten rows each. A caller flips the maps
+// between ticks to drive a failure, a recovery and a relapse through one daemon.
 type partialExportFaults struct {
 	failing  map[string]bool
 	partial  map[string]bool
@@ -3710,6 +3710,8 @@ func partialExportDaemon(t *testing.T, faults *partialExportFaults) (*Daemon, *n
 			if !faults.noIssues[db] {
 				writeNLines(t, filepath.Join(dbDir, "issues.jsonl"), 3)
 			}
+			writeNLines(t, filepath.Join(dbDir, "events.jsonl"), 2)
+			writeNLines(t, filepath.Join(dbDir, "events.2.jsonl"), 1)
 			held := faults.held[db]
 			if started := faults.started[db]; !started.IsZero() {
 				return held, fmt.Errorf("%s: 4 rows so far: %w", db, eventsExportPartialError{FullStartedAt: started, PriorRows: held})
@@ -3825,18 +3827,30 @@ func TestBackupCycleCommitsAPartialDatabasesOtherTables(t *testing.T) {
 		if sizes["hq/issues.jsonl"] == 0 {
 			t.Errorf("HEAD = %v, want the partial database's issues.jsonl committed", sizes)
 		}
+		for _, path := range []string{"hq/events.jsonl", "hq/events.2.jsonl"} {
+			if _, ok := sizes[path]; ok {
+				t.Errorf("HEAD = %v, want %s absent — the partial database's events files must stay unstaged", sizes, path)
+			}
+		}
 	})
 
 	t.Run("a counted partial database with no issues shard halts the cycle", func(t *testing.T) {
 		t.Parallel()
 		faults := &partialExportFaults{partial: map[string]bool{"hq": true}, held: map[string]int{"hq": 12}, noIssues: map[string]bool{"hq": true}}
-		d, _ := partialExportDaemon(t, faults)
+		d, rec := partialExportDaemon(t, faults)
 		gitRepo := d.patrolConfig.Patrols.JsonlGitBackup.GitRepo
 
 		d.syncJsonlGitBackup()
 
 		if subjects := backupSubjects(t, d, gitRepo); len(subjects) != 1 {
 			t.Errorf("subjects = %v, want only the seed — the failed scan must halt before committing", subjects)
+		}
+		open := rec.OpenEscalations(alertKeyJSONLScrub)
+		if len(open) != 1 {
+			t.Fatalf("open %s escalations = %+v, want one", alertKeyJSONLScrub, open)
+		}
+		if !strings.Contains(open[0].Reason, "post-scrub verification could not read the export") {
+			t.Errorf("reason = %q, want it to name the unreadable export", open[0].Reason)
 		}
 	})
 }
