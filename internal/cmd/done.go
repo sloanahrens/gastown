@@ -468,6 +468,9 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 		if err := refuseUnboundedTestWaits(g, "origin/"+base); err != nil {
 			return err
 		}
+		if err := refuseNewFailOpenGuards(g); err != nil {
+			return err
+		}
 		// The strip rewrites only origin/<base>..HEAD, so a rework whose earlier
 		// commits are already on origin stays a fast-forward. A trailer-carrying
 		// commit pushed before (a deferral push) diverges: the push is refused

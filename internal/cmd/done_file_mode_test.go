@@ -1279,3 +1279,85 @@ func TestFileModeDoneRefusesWhenTheWaitCheckCannotRun(t *testing.T) {
 		})
 	}
 }
+
+// failOpenGuardPath and failOpenGuardSrc are a function guardlint flags at line
+// 5 (key failOpenGuardPath+":guard"), returning true on a path already holding a non-nil error.
+const (
+	failOpenGuardPath = "internal/cmd/guard.go"
+	failOpenGuardSrc  = "package cmd\n\nfunc guard(path string) (bool, error) {\n\tif _, err := stat(path); err != nil {\n\t\treturn true, nil\n\t}\n\treturn false, nil\n}\n"
+)
+
+// TestFileModeDoneRefusesANewFailOpenBranch: a fail-open guard finding not in the baseline refuses the submission, naming file, line and function, and pushes nothing; the same finding with its key in the baseline, and a worktree without the baseline file, are pushed.
+func TestFileModeDoneRefusesANewFailOpenBranch(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		worktree map[string][]byte
+		wantErr  bool
+	}{
+		"a new finding is refused":         {map[string][]byte{failOpenGuardPath: []byte(failOpenGuardSrc), failOpenBaselineFile: []byte("# empty\n")}, true},
+		"a baselined finding is pushed":    {map[string][]byte{failOpenGuardPath: []byte(failOpenGuardSrc), failOpenBaselineFile: []byte(failOpenGuardPath + ":guard\n")}, false},
+		"no baseline file skips the check": {map[string][]byte{failOpenGuardPath: []byte(failOpenGuardSrc)}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g := goFileSeatGit(nil, nil)
+			setGoWorktree(t, &g, tc.worktree)
+			_, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+			handled, err := runDoneFileMode(worktree, ExitCompleted, &g, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0).UTC())
+			wantPushes := 1
+			if tc.wantErr {
+				wantPushes = 0
+			}
+			if !handled || (err != nil) != tc.wantErr || g.pushes != wantPushes {
+				t.Fatalf("runDoneFileMode = (handled %v, err %v, pushes %d), want (true, wantErr %v, pushes %d)", handled, err, g.pushes, tc.wantErr, wantPushes)
+			}
+			if tc.wantErr && (!strings.Contains(err.Error(), failOpenGuardPath+":5:") || !strings.Contains(err.Error(), "func guard") || !strings.Contains(err.Error(), failOpenBaselineFile)) {
+				t.Errorf("refusal %q does not name %s:5, func guard and the baseline", err, failOpenGuardPath)
+			}
+		})
+	}
+}
+
+// TestFileModeDoneRefusesWhenTheGuardCannotRun: a stat error other than "not exist", a Go file that does not parse and an unreadable baseline each refuse the push.
+func TestFileModeDoneRefusesWhenTheGuardCannotRun(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		worktree func(t *testing.T) string
+		wantText string
+	}{
+		"a stat error other than not exist": {func(t *testing.T) string {
+			workDir := t.TempDir()
+			mustMkdirAll(t, filepath.Join(workDir, "internal"))
+			writeDoneSeatFile(t, filepath.Join(workDir, "internal", "guardlint"), "not a directory")
+			return workDir
+		}, "fail-open guard check applies"},
+		"a Go file that does not parse": {func(t *testing.T) string {
+			workDir := t.TempDir()
+			mustMkdirAll(t, filepath.Join(workDir, "internal", "guardlint"))
+			writeDoneSeatFile(t, filepath.Join(workDir, failOpenBaselineFile), "")
+			mustMkdirAll(t, filepath.Join(workDir, "internal", "cmd"))
+			writeDoneSeatFile(t, filepath.Join(workDir, "internal", "cmd", "broken.go"), "package cmd\nfunc (\n")
+			return workDir
+		}, "broken.go"},
+		"an unreadable baseline": {func(t *testing.T) string {
+			workDir := t.TempDir()
+			mustMkdirAll(t, filepath.Join(workDir, "internal", "guardlint"))
+			writeDoneSeatFile(t, filepath.Join(workDir, failOpenBaselineFile), "")
+			if err := os.Chmod(filepath.Join(workDir, failOpenBaselineFile), 0o000); err != nil {
+				t.Fatal(err)
+			}
+			return workDir
+		}, "fail-open guard baseline"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g := goFileSeatGit(nil, nil)
+			g.workDir = tc.worktree(t)
+			_, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+			handled, err := runDoneFileMode(worktree, ExitCompleted, &g, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0).UTC())
+			if !handled || err == nil || !strings.Contains(err.Error(), tc.wantText) || g.pushes != 0 {
+				t.Errorf("runDoneFileMode = (handled %v, err %v, pushes %d), want a refusal naming %q, unpushed", handled, err, g.pushes, tc.wantText)
+			}
+		})
+	}
+}
