@@ -3051,20 +3051,6 @@ func (c *EscalationConfig) GetRenotifyWindow() time.Duration {
 	return d
 }
 
-// DefaultEscalationUnhandledAfter is how long an escalation the overseer owns
-// may stay open before the human is pushed about it (gt-71714).
-const DefaultEscalationUnhandledAfter = 30 * time.Minute
-
-// GetUnhandledAfter returns how long an escalation the overseer owns may stay
-// open before the human is pushed about it. Returns the default if not
-// configured, invalid or not positive.
-func (c *EscalationConfig) GetUnhandledAfter() time.Duration {
-	if d, err := time.ParseDuration(c.UnhandledAfter); err == nil && d > 0 {
-		return d
-	}
-	return DefaultEscalationUnhandledAfter
-}
-
 // GetRouteForSeverity returns the escalation route actions for a given severity.
 // A retired action is filtered out even when the config was built in code
 // rather than loaded, so it never fires (gt-rwp7z.6). Falls back to ["bead"]

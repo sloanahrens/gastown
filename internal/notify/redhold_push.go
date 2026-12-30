@@ -9,6 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/dispatch"
+	"github.com/steveyegge/gastown/internal/townhealth"
 )
 
 // redHoldAckKey is the attention item key that acknowledges the red hold.
@@ -110,6 +111,15 @@ func oldestRedHoldSince(reasons []dispatch.RedHoldReason) time.Time {
 		}
 	}
 	return oldest
+}
+
+// ageText is a wait as a message spells it: whole minutes below an hour, and
+// townhealth's short form (seconds, hours, days) otherwise.
+func ageText(age time.Duration) string {
+	if age >= time.Minute && age < time.Hour {
+		return fmt.Sprintf("%d min", int(age/time.Minute))
+	}
+	return townhealth.Short(age)
 }
 
 // redHoldPushLine is the text line: the hold's age, hold:red, then the reasons
