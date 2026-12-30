@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -81,6 +82,23 @@ func TestPostLandWorkflowRunsOnTheAuxRunner(t *testing.T) {
 	}
 	if got := doc.Jobs["check"].RunsOn; got != "ci-aux" {
 		t.Fatalf("the post-land check job runs on %q, want ci-aux", got)
+	}
+}
+
+// TestPostLandWorkflowQueuesEveryRun holds the workflow to one concurrency group
+// that cancels nothing. With no block Forgejo cancels each run at the next push,
+// and most landed commits are never judged.
+func TestPostLandWorkflowQueuesEveryRun(t *testing.T) {
+	t.Parallel()
+	var doc struct {
+		Concurrency map[string]any `yaml:"concurrency"`
+	}
+	if err := yaml.Unmarshal(postLandWorkflowData(t), &doc); err != nil {
+		t.Fatalf("parsing this repo's post-land workflow: %v", err)
+	}
+	want := map[string]any{"group": "post-land", "cancel-in-progress": false}
+	if !reflect.DeepEqual(doc.Concurrency, want) {
+		t.Fatalf("post-land concurrency = %v, want %v", doc.Concurrency, want)
 	}
 }
 

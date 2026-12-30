@@ -17,14 +17,17 @@
 # them turned every post-land check on main red from 7ae99ed7 (gt-b14yam).
 # TestPostLandWorkflowKeepsHistoryAndTags pins both.
 #
-# No concurrency block on purpose: Forgejo then cancels the earlier run of this
-# workflow when the next push to main arrives, which saves runner time. A
-# canceled status is no verdict (gt-ybeeqc), and a newer green on a descendant
-# commit clears the older entry (gt-82n9ew).
+# One concurrency group with cancel-in-progress false: every landed commit is judged, one run at a
+# time, the others waiting. With no block Forgejo canceled each run when the next push arrived
+# (cancel-in-progress defaults to true on push), and on 2026-12-30 it judged 9 of 102 commits.
 name: post-land
 on:
   push:
     branches: [main]
+
+concurrency:
+  group: post-land
+  cancel-in-progress: false
 
 jobs:
   check:
