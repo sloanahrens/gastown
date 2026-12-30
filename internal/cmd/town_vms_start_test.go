@@ -160,7 +160,7 @@ func TestTownVMsStartOK(t *testing.T) {
 	if err != nil {
 		t.Fatalf("start on a healthy host = %v, want exits 0", err)
 	}
-	want := "desktop-linux  docker --context desktop-linux start gt-dolt hm-postgres forgejo-db-1  ok\n" +
+	want := "desktop-linux  docker --context desktop-linux start gt-dolt hm-postgres forgejo-db-1 tracker-tracker-db-1  ok\n" +
 		"gt-sbx  colima start -p gt-sbx --activate=false  ok\n" +
 		"gt-control  colima start -p gt-control --activate=false  ok\n" +
 		"gt-sbx  docker --context colima-gt-sbx start gt-sbx-control-plane gt-sbx-worker gt-sbx-worker2 gt-registry  ok\n" +
@@ -263,7 +263,7 @@ func TestTownVMsStartError(t *testing.T) {
 		t.Errorf("error = %v, want it to name the failed command", err)
 	}
 	// The database start is tried three times, one report row per try.
-	dbRow := "desktop-linux  docker --context desktop-linux start gt-dolt hm-postgres forgejo-db-1  error: exit status 1\n"
+	dbRow := "desktop-linux  docker --context desktop-linux start gt-dolt hm-postgres forgejo-db-1 tracker-tracker-db-1  error: exit status 1\n"
 	wantPrefix := dbRow + dbRow + dbRow +
 		"gt-sbx  colima start -p gt-sbx --activate=false  ok\n" +
 		"gt-control  colima start -p gt-control --activate=false  ok\n" +

@@ -38,7 +38,7 @@ func startArgv(profile string) []string {
 
 // databasesArgv is the database start, written out so a change fails a test.
 var databasesArgv = []string{"docker", "--context", "desktop-linux", "start",
-	"gt-dolt", "hm-postgres", "forgejo-db-1"}
+	"gt-dolt", "hm-postgres", "forgejo-db-1", "tracker-tracker-db-1"}
 
 // containersArgv is the command Start runs after both VMs, written out here
 // rather than read from containerStartArgv so a change to it fails a test.

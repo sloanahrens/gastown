@@ -11,15 +11,16 @@ import (
 // output, which can hold a secret.
 type Runner func(ctx context.Context, name string, args ...string) ([]byte, error)
 
-// databaseContainers are the three containers the reboot leaves stopped; they
-// hold every bead, Forgejo's data and history-man's index (gt-k3bf8x).
-var databaseContainers = []string{"gt-dolt", "hm-postgres", "forgejo-db-1"}
+// databaseContainers are the four containers the reboot leaves stopped; they
+// hold every bead, Forgejo's data, history-man's index and the tracker's
+// projects (gt-k3bf8x).
+var databaseContainers = []string{"gt-dolt", "hm-postgres", "forgejo-db-1", "tracker-tracker-db-1"}
 
-// databasesFix starts the three containers, the operations doc's repair for a
+// databasesFix starts the four containers, the operations doc's repair for a
 // stopped database (gt-k3bf8x).
-const databasesFix = "docker --context desktop-linux start gt-dolt hm-postgres forgejo-db-1"
+const databasesFix = "docker --context desktop-linux start gt-dolt hm-postgres forgejo-db-1 tracker-tracker-db-1"
 
-// DatabaseCheck reads the running containers over run and passes when all three
+// DatabaseCheck reads the running containers over run and passes when all four
 // databases are listed.
 func DatabaseCheck(run Runner) Check {
 	return Check{

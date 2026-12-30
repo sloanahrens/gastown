@@ -175,7 +175,7 @@ func TestRebootCheckHostChecksOrder(t *testing.T) {
 		calls = append(calls, append([]string{name}, args...))
 		switch name {
 		case "docker":
-			return []byte("gt-dolt\nhm-postgres\nforgejo-db-1\n"), nil
+			return []byte("gt-dolt\nhm-postgres\nforgejo-db-1\ntracker-tracker-db-1\n"), nil
 		case "colima":
 			return []byte(`[{"name":"gt-control","status":"Running"},` +
 				`{"name":"gt-sbx","status":"Running"},` +
