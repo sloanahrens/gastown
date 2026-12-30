@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/taskmap"
 )
 
 // backlogTestNow is the fixed clock every digest test builds with, so printed
@@ -141,7 +142,7 @@ func TestBacklogDigestRefusesOutsideATown(t *testing.T) {
 	var out bytes.Buffer
 	err := runBacklogDigestFrom(&out, func() (string, error) {
 		return "", errors.New("no workspace")
-	}, backlogTestNow)
+	}, readRigBeads, backlogTestNow)
 	if err == nil || !strings.Contains(err.Error(), "not in a Gas Town workspace") {
 		t.Fatalf("error = %v, want a not in a Gas Town workspace error", err)
 	}
@@ -254,5 +255,177 @@ func TestBacklogDigestRefusesAnUnreadableOrEmptyTown(t *testing.T) {
 				t.Errorf("printed %q, want nothing", out.String())
 			}
 		})
+	}
+}
+
+func backlogTestTown(t *testing.T, rigs string) string {
+	t.Helper()
+	town := t.TempDir()
+	mustMkdirAll(t, filepath.Join(town, "mayor"))
+	writeTestFile(t, filepath.Join(town, "mayor", "rigs.json"), rigs)
+	return town
+}
+
+func TestBacklogDigestPrintsTownAndClaudeTrackers(t *testing.T) {
+	t.Parallel()
+	town := backlogTestTown(t, `{"version":1,"rigs":{"gastown":{}}}`)
+	mustMkdirAll(t, filepath.Join(town, "claude-beads"))
+	beadsByDir := map[string][]*beads.Issue{
+		beads.ResolveBeadsDir(town):                                {backlogTestBead("hq-1", "task", 1, 20, "mayor", "town")},
+		beads.ResolveBeadsDir(filepath.Join(town, "claude-beads")): {backlogTestBead("claude-1", "bug", 3, 30, "user", "claude")},
+	}
+	read := func(dir string) ([]*beads.Issue, error) { return beadsByDir[dir], nil }
+	var out bytes.Buffer
+	if err := runBacklogDigestFrom(&out, func() (string, error) { return town, nil }, read, backlogTestNow); err != nil {
+		t.Fatal(err)
+	}
+	want := `gastown: no stale beads
+town: 1 stale bead (P1 1)
+  hq-1 [P1] mayor 20d town
+claude: 1 stale bead (P3 1)
+  claude-1 [P3] user 30d claude
+`
+	if out.String() != want {
+		t.Errorf("output:\n%s\nwant:\n%s", out.String(), want)
+	}
+}
+
+func TestBacklogDigestTrackerRows(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name      string
+		claude    string // the claude-beads entry: none, a file, a symlink loop or a directory
+		townErr   error
+		claudeErr error
+		want      string
+	}{
+		{"no claude-beads directory", "", nil, nil, "gastown: no stale beads\ntown: no stale beads\n"},
+		{"claude-beads is a file", "file", nil, nil, "rig claude: unavailable (claude-beads is not a directory)"},
+		{"claude-beads cannot be stat'ed", "loop", nil, nil, "rig claude: unavailable (stat "},
+		{"failed town read", "", errors.New("connection refused"), nil, "rig town: unavailable (connection refused)"},
+		{"failed claude read", "dir", nil, errors.New("connection refused"), "rig claude: unavailable (connection refused)"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := backlogTestTown(t, `{"version":1,"rigs":{"gastown":{}}}`)
+			claudeRoot := filepath.Join(town, "claude-beads")
+			switch tc.claude {
+			case "file":
+				writeTestFile(t, claudeRoot, "x")
+			case "loop":
+				mustSymlink(t, "claude-beads", claudeRoot)
+			case "dir":
+				mustMkdirAll(t, claudeRoot)
+			}
+			readErrs := map[string]error{
+				beads.ResolveBeadsDir(town):       tc.townErr,
+				beads.ResolveBeadsDir(claudeRoot): tc.claudeErr,
+			}
+			read := func(dir string) ([]*beads.Issue, error) { return nil, readErrs[dir] }
+			var out bytes.Buffer
+			err := runBacklogDigestFrom(&out, func() (string, error) { return town, nil }, read, backlogTestNow)
+			if !strings.Contains(out.String(), tc.want) || strings.Contains(out.String(), "claude") != (tc.claude != "") {
+				t.Errorf("output:\n%s\nwant %q", out.String(), tc.want)
+			}
+			if unavailable := strings.Contains(out.String(), "unavailable"); (err != nil) != unavailable {
+				t.Errorf("error = %v, want an error exactly when a line is unavailable", err)
+			}
+		})
+	}
+}
+
+// TestBacklogDigestClaudeStatOutcomes injects lstat and stat: only an lstat
+// not-exist leaves the claude row out. A stat error after a good lstat, the
+// not-exist one included (a dangling link), keeps its error on the row. The
+// fake lstat returns no info, so the code must not read it.
+func TestBacklogDigestClaudeStatOutcomes(t *testing.T) {
+	t.Parallel()
+	town := backlogTestTown(t, `{"version":1,"rigs":{"gastown":{}}}`)
+	read := func(string) ([]*beads.Issue, error) { return nil, nil }
+	boom := errors.New("boom")
+	notExist := func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
+	fails := func(string) (os.FileInfo, error) { return nil, boom }
+	lstatOK := func(string) (os.FileInfo, error) { return nil, nil }
+	cases := []struct {
+		name    string
+		lstat   func(string) (os.FileInfo, error)
+		stat    func(string) (os.FileInfo, error)
+		wantRow bool
+		wantErr error
+	}{
+		{"lstat not-exist gives no claude row", notExist, fails, false, nil},
+		{"lstat error gives a claude row", fails, notExist, true, boom},
+		{"stat not-exist after a good lstat gives a claude row", lstatOK, notExist, true, os.ErrNotExist},
+		{"stat error after a good lstat gives a claude row", lstatOK, fails, true, boom},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			rows, err := readBacklogTrackers(town, read, tc.lstat, tc.stat)
+			if err != nil {
+				t.Fatal(err)
+			}
+			hasRow := len(rows) > 0 && rows[len(rows)-1].name == "claude"
+			if hasRow != tc.wantRow {
+				t.Fatalf("claude row = %v, want %v; rows %+v", hasRow, tc.wantRow, rows)
+			}
+			if tc.wantRow && !errors.Is(rows[len(rows)-1].err, tc.wantErr) {
+				t.Errorf("claude err = %v, want %v", rows[len(rows)-1].err, tc.wantErr)
+			}
+		})
+	}
+}
+
+// TestBacklogDigestRefusesARigNamedLikeATracker: a rig named "town" or "claude"
+// would print under the tracker's name, so the list is refused with the rig
+// named and no tracker row is added.
+func TestBacklogDigestRefusesARigNamedLikeATracker(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"town", "claude"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			town := backlogTestTown(t, fmt.Sprintf(`{"version":1,"rigs":{%q:{}}}`, name))
+			read := func(string) ([]*beads.Issue, error) { return nil, nil }
+			rows, err := readBacklogTrackers(town, read, os.Lstat, os.Stat)
+			if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("%q", name)) {
+				t.Fatalf("error = %v, want one naming rig %q", err, name)
+			}
+			if rows != nil {
+				t.Errorf("rows = %+v, want none", rows)
+			}
+		})
+	}
+}
+
+func TestBacklogDigestEmptyRegistryWithTrackersRefused(t *testing.T) {
+	t.Parallel()
+	town := backlogTestTown(t, `{"version":1,"rigs":{}}`)
+	for _, dir := range []string{".beads", "claude-beads"} {
+		mustMkdirAll(t, filepath.Join(town, dir))
+	}
+	var out bytes.Buffer
+	read := func(string) ([]*beads.Issue, error) { return nil, nil }
+	err := runBacklogDigestFrom(&out, func() (string, error) { return town, nil }, read, backlogTestNow)
+	if err == nil || !strings.Contains(err.Error(), "no rigs registered") {
+		t.Fatalf("error = %v, want no rigs registered", err)
+	}
+	if out.Len() != 0 {
+		t.Errorf("printed %q, want nothing", out.String())
+	}
+}
+
+func TestBacklogDigestHelpAndTaskMapNameTheTrackers(t *testing.T) {
+	t.Parallel()
+	entry, ok := taskmap.Lookup("backlog digest")
+	if !ok {
+		t.Fatal("backlog digest has no task map entry")
+	}
+	for name, text := range map[string]string{"help": backlogDigestCmd.Long, "task map": entry.Use} {
+		for _, phrase := range []string{"town tracker", "claude tracker"} {
+			if !strings.Contains(text, phrase) {
+				t.Errorf("%s does not contain %q: %s", name, phrase, text)
+			}
+		}
 	}
 }

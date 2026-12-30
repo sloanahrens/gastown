@@ -19,8 +19,8 @@ import (
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
-// backlog.go is `gt backlog digest`: the stale backlog of every rig, as text.
-// It reads and prints only; it never writes a bead (gt-fo0l8l).
+// backlog.go is `gt backlog digest`: the stale backlog of every rig and of the
+// town and claude trackers, as text. It reads and prints only; it never writes a bead (gt-fo0l8l).
 
 // backlogDays is how long a bead must sit untouched to count as stale.
 const backlogDays = 14
@@ -40,7 +40,7 @@ var backlogCmd = &cobra.Command{
 
 var backlogDigestCmd = &cobra.Command{
 	Use:   "digest",
-	Short: "Print each rig's stale backlog, oldest first",
+	Short: "Print each rig's and tracker's stale backlog, oldest first",
 	Long: `Print, per rig, the work beads (task, bug or feature) in open, in_progress,
 blocked or hooked status whose last update is more than 14 days old: the rig's
 count by priority, then each bead's id, priority, assignee, age in days and
@@ -48,8 +48,12 @@ title, oldest first. Deferred beads are left out, and so is any bead labeled
 handoff: a crew session's handoff bead is its resume record. A rig lists at most
 20 beads; the count covers every stale bead of the rig.
 
-A rig whose beads cannot be read prints one "rig <name>: unavailable" line
-instead, the other rigs still print, and the command exits non-zero after
+The town tracker (hq- beads) and the claude tracker (claude- beads, when the town
+has a claude-beads entry) print after the rigs as "town" and "claude". A claude-beads
+entry that is not a readable directory prints as an unavailable "claude" line.
+
+A rig or tracker whose beads cannot be read prints one "rig <name>: unavailable"
+line instead, the others still print, and the command exits non-zero after
 printing. Read-only: no bead is written and no model is called.
 
 Examples:
@@ -64,18 +68,18 @@ func init() {
 }
 
 func runBacklogDigestCmd(cmd *cobra.Command, args []string) error {
-	return runBacklogDigestFrom(cmd.OutOrStdout(), workspace.FindFromCwdOrError, time.Now())
+	return runBacklogDigestFrom(cmd.OutOrStdout(), workspace.FindFromCwdOrError, readRigBeads, time.Now())
 }
 
 // runBacklogDigestFrom is runBacklogDigestCmd's body with the workspace lookup
-// injected, so the "not in a workspace" refusal has a test needing no chdir.
-func runBacklogDigestFrom(out io.Writer, find func() (string, error), now time.Time) error {
+// and the bead read injected, so the refusals have tests needing no chdir or bd.
+func runBacklogDigestFrom(out io.Writer, find func() (string, error), read func(beadsDir string) ([]*beads.Issue, error), now time.Time) error {
 	townRoot, err := find()
 	if err != nil {
 		return fmt.Errorf("not in a Gas Town workspace: %w", err)
 	}
 	return runBacklogDigest(out, func() ([]backlogRig, error) {
-		return readBacklogRigs(townRoot, readRigBeads)
+		return readBacklogTrackers(townRoot, read, os.Lstat, os.Stat)
 	}, now)
 }
 
@@ -107,6 +111,43 @@ func readBacklogRigs(townRoot string, read func(beadsDir string) ([]*beads.Issue
 		rigs = append(rigs, backlogRig{name: name, beads: issues, err: err})
 	}
 	return rigs, nil
+}
+
+// readBacklogTrackers returns readBacklogRigs's rows and then the town tracker
+// ("town") and the claude tracker ("claude"). The claude row exists only when
+// claude-beads is there: an lstat not-exist leaves it out, while any other lstat
+// error, any stat error (a dangling link included) or a non-directory keeps its
+// error on the row. A rig named like a tracker is refused, since its row would
+// share the tracker's name.
+func readBacklogTrackers(townRoot string, read func(beadsDir string) ([]*beads.Issue, error), lstat, stat func(string) (os.FileInfo, error)) ([]backlogRig, error) {
+	rigs, err := readBacklogRigs(townRoot, read)
+	if err != nil || len(rigs) == 0 {
+		return nil, err
+	}
+	for _, r := range rigs {
+		if r.name == "town" || r.name == "claude" {
+			return nil, fmt.Errorf("rig %q is named like a tracker: rename it in mayor/rigs.json", r.name)
+		}
+	}
+	issues, err := read(beads.ResolveBeadsDir(townRoot))
+	rigs = append(rigs, backlogRig{name: "town", beads: issues, err: err})
+	claudeRoot := filepath.Join(townRoot, "claude-beads")
+	_, err = lstat(claudeRoot)
+	if errors.Is(err, os.ErrNotExist) {
+		return rigs, nil
+	}
+	if err != nil {
+		return append(rigs, backlogRig{name: "claude", err: fmt.Errorf("lstat claude-beads: %w", err)}), nil
+	}
+	info, err := stat(claudeRoot)
+	if err != nil {
+		return append(rigs, backlogRig{name: "claude", err: fmt.Errorf("stat claude-beads: %w", err)}), nil
+	}
+	if !info.IsDir() {
+		return append(rigs, backlogRig{name: "claude", err: errors.New("claude-beads is not a directory")}), nil
+	}
+	issues, err = read(beads.ResolveBeadsDir(claudeRoot))
+	return append(rigs, backlogRig{name: "claude", beads: issues, err: err}), nil
 }
 
 // backlogStatuses are the states of work to report: open work and work somebody
