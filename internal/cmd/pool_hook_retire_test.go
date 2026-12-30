@@ -2,20 +2,21 @@ package cmd
 
 import (
 	"go/ast"
-	"go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/steveyegge/gastown/internal/testutil/gosrc"
 )
 
 // poolPackageSources names the package's non-test Go files, in the directory
 // `go test` runs each test from.
 func poolPackageSources(t *testing.T) []string {
 	t.Helper()
-	entries, err := os.ReadDir(".")
+	entries, err := gosrc.For(".").ReadDir(".")
 	if err != nil {
 		t.Fatalf("reading the package directory: %v", err)
 	}
@@ -55,9 +56,9 @@ func TestPoolHookRetirePlumbing(t *testing.T) {
 		t.Error("poolRouter still has a hookHeld field")
 	}
 
-	fset := token.NewFileSet()
+	tree := gosrc.For(".")
 	for _, path := range poolPackageSources(t) {
-		file, err := parser.ParseFile(fset, path, nil, 0)
+		file, err := tree.Parse(path, 0)
 		if err != nil {
 			t.Fatalf("parsing %s: %v", path, err)
 		}
@@ -114,9 +115,9 @@ func TestPoolHookRetireSignature(t *testing.T) {
 		}
 	}
 
-	fset := token.NewFileSet()
+	tree := gosrc.For(".")
 	for _, path := range poolPackageSources(t) {
-		file, err := parser.ParseFile(fset, path, nil, 0)
+		file, err := tree.Parse(path, 0)
 		if err != nil {
 			t.Fatalf("parsing %s: %v", path, err)
 		}

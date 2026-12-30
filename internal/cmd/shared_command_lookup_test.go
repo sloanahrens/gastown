@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"errors"
 	"go/ast"
 	"go/parser"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/testutil"
+	"github.com/steveyegge/gastown/internal/testutil/gosrc"
 )
 
 // sharedCmdLookups reports each call X.Find( or X.Traverse( in src where X
@@ -51,26 +53,46 @@ func sharedCmdLookups(name string, src []byte, names map[string]bool) ([]string,
 // records the name on that command, a write parallel tests race on (gt-06ysvi).
 func TestNoTestLooksUpASharedCommandWithFind(t *testing.T) {
 	t.Parallel()
-	pkgs, err := parser.ParseDir(token.NewFileSet(), ".", nil, 0)
+	tree := gosrc.For(".")
+	entries, err := tree.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
 	}
 	names := map[string]bool{}
 	var tests []string
-	for _, pkg := range pkgs {
-		for name, f := range pkg.Files {
-			if strings.HasSuffix(name, "_test.go") {
-				tests = append(tests, name)
-			}
-			for n, obj := range f.Scope.Objects {
-				if obj.Kind == ast.Var && strings.HasSuffix(n, "Cmd") {
-					names[n] = true
-				}
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".go") {
+			continue
+		}
+		file, err := tree.Parse(name, 0)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if strings.HasSuffix(name, "_test.go") {
+			tests = append(tests, name)
+		}
+		for n, obj := range file.Scope.Objects {
+			if obj.Kind == ast.Var && strings.HasSuffix(n, "Cmd") {
+				names[n] = true
 			}
 		}
 	}
+	// sharedCmdLookups refuses an empty set, but it runs only for a test file
+	// holding Find( or Traverse(, so the refusal is made here as well.
+	if len(names) == 0 {
+		t.Fatal("no package-level var ending in Cmd found")
+	}
 	for _, name := range tests {
-		reports, err := sharedCmdLookups(name, nil, names)
+		src, err := tree.Source(name)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		// A file that never names either lookup cannot hold a report.
+		if !bytes.Contains(src, []byte("Find(")) && !bytes.Contains(src, []byte("Traverse(")) {
+			continue
+		}
+		reports, err := sharedCmdLookups(name, src, names)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
