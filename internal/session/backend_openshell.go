@@ -43,7 +43,7 @@ func init() { NewOpenShellBackend = newOpenShellBackend }
 const (
 	sandboxHome             = "/sandbox"         // the sandbox's root; uploads land here
 	sandboxTownRoot         = "/sandbox/gt"      // the skeleton's town root inside the sandbox (SandboxTownRootPath)
-	sandboxCommonWork       = "/sandbox/gt/work" // the link each seat's worktree sits behind; the seat starts here (gt-f80lq2)
+	sandboxCommonWork       = "/sandbox/gt/work" // the link each seat's worktree sits behind; the seat starts here
 	sandboxCacheDir         = "/tmp/gt-cache"    // the cache claim's mount point, outside /sandbox
 	dockerCacheDir          = "/sandbox/.cache"  // the docker cache volume's mount point
 	defaultControlPlaneHost = "host.docker.internal"
@@ -145,8 +145,7 @@ const sandboxMainScript = `S="$1"; W="${2:-` + sandboxSessionWaitSeconds + `}"; 
 
 // sandboxEndedMarker is the file the main script writes under the sandbox home
 // once the agent's session has ended, holding the seconds it ended and the
-// pane's last poll answer, or none when the poll never answered (gt-yck7hz,
-// gt-s76jzi).
+// pane's last poll answer, or none when the poll never answered.
 const sandboxEndedMarker = ".gt-agent-ended"
 
 // sandboxEndedHoldDefault is the hold $6 defaults to when a caller leaves it
@@ -201,7 +200,7 @@ type openshellBackend struct {
 	imageGT func(ctx context.Context, image string) (string, error)
 	// imageRef resolves image to the reference the create names and the local
 	// image the label check reads, for a gateway that pulls its images from a
-	// registry or one that runs them from the host's docker (gt-16oj9, gt-jbuow).
+	// registry or one that runs them from the host's docker.
 	// Tests set it.
 	imageRef func(ctx context.Context, image string, pull bool) (resolvedImage, error)
 	// docker runs the docker CLI for the profile's cache volume. Tests set it.
@@ -217,13 +216,13 @@ type openshellBackend struct {
 	// commits carry (host polecats commit with it too); "" when it is unset.
 	gitEmail func() string
 	// renderPrompt renders the sandbox's system prompt bytes on the host; nil means the installed
-	// renderer, read at the spawn (gt-uvwi6).
+	// renderer, read at the spawn.
 	renderPrompt config.SystemPromptRender
-	// comments posts the spawn's prompt stamp on the work bead (gt-2lu00).
+	// comments posts the spawn's prompt stamp on the work bead.
 	// Tests set it.
 	comments promptCommentStore
 	// seatToken ensures a tracker-routed seat's token file and returns its host
-	// path; the sandbox only ever reads the file (gt-p85pw.84). Tests set it.
+	// path; the sandbox only ever reads the file. Tests set it.
 	seatToken   func(ctx context.Context, seat intent.Seat) (string, error)
 	installedGT func() string
 	// phaseWatch is how long this session's gateway phase has been a terminal
@@ -264,7 +263,7 @@ func newOpenShellBackendAt(townRoot string, p Profile, pinFile string) (Backend,
 
 // hostSeatToken is the production seat-token seam: seattoken's one file per
 // seat under the town's runtime directory, issued through the admin credential
-// settings/daemon.env holds (gt-p85pw.80). Neither the credential nor the token
+// settings/daemon.env holds. Neither the credential nor the token
 // reaches a sandbox's environment; only the file's bytes go into the archive.
 func hostSeatToken(townRoot string) func(context.Context, intent.Seat) (string, error) {
 	return func(ctx context.Context, seat intent.Seat) (string, error) {
@@ -302,7 +301,7 @@ func runDocker(ctx context.Context, args ...string) ([]byte, []byte, error) {
 
 // imageGTFrom reads the gt commit label of image through run. Only stdout
 // carries the label: a warning docker prints on stderr must not read as a
-// commit (gt-pmxo9).
+// commit.
 func imageGTFrom(ctx context.Context, run dockerRun, image string) (string, error) {
 	format := `{{index .Config.Labels "` + gtCommitLabel + `"}}`
 	out, stderr, err := run(ctx, "image", "inspect", "--format", format, image)
@@ -337,10 +336,10 @@ func driverPullsImage(driver string) bool { return driver == DriverKubernetes }
 // host's docker holds for the profile's reference, which the gt label check
 // reads. Create is the reference the sandbox create names: Local for a gateway
 // that runs images from the host's daemon, the registry's manifest digest for
-// one that pulls them (gt-jbuow).
+// one that pulls them.
 //
 // A pulling gateway's image is resolved through its registry alone, with no
-// docker call (gt-xzze6g): Local is the digest of the image config the registry
+// docker call: Local is the digest of the image config the registry
 // serves, Commit is the gt label read from that config, and CommitRead says the
 // label was read, so Prepare checks it and does not ask the host's docker. Source
 // then names the registry for the refusal when the config carries no label.
@@ -418,7 +417,7 @@ func dockerImageRef(ctx context.Context, image string, pull bool) (resolvedImage
 // pulledImage resolves image for a gateway that pulls it, through the registry
 // the reference names and nothing else: the host's docker is never asked, because
 // the sandbox pulls by the registry's digest and the pod running the daemon has
-// no engine (gt-xzze6g). The create names repository@manifest digest, the digest
+// no engine. The create names repository@manifest digest, the digest
 // the registry holds for the tag; the gt commit comes from the label of the config
 // blob the platform's manifest names. A registry that does not answer, holds no entry for
 // the sandbox's platform, serves a config that does not hash to its digest, or
@@ -462,14 +461,14 @@ func pulledImage(ctx context.Context, inspect imageInspector, image string) (res
 // images from the host's daemon: the local image id is both the image the label
 // check reads and the reference the create names, content a retag cannot move,
 // read here before the push and the create so a rebuild between Prepare's check
-// and its create leaves the sandbox on the image that was read (gt-16oj9). A
+// and its create leaves the sandbox on the image that was read. A
 // reference docker does not have fails here rather than after the push. A rebuild
 // that lands between the two reads is caught after the create by checkSandboxGT,
-// which refuses and deletes the sandbox (gt-zdilt). A reference that already
+// which refuses and deletes the sandbox. A reference that already
 // names its digest is created as it stands.
 //
 // A gateway that pulls from a registry goes through pulledImage, which asks the
-// registry only (gt-xzze6g).
+// registry only.
 func imageRefFor(ctx context.Context, run dockerRun, image string) (resolvedImage, error) {
 	id, err := imageIDFrom(ctx, run, image)
 	if err != nil {
@@ -524,7 +523,7 @@ type gitRun func(dir string, args ...string) ([]byte, error)
 // gitRepoEnvVars name a repository other than the one a command runs in. A
 // session started inside a worktree or a hook carries them, and a comparison
 // that inherited them would read the caller's repository instead of the
-// town's gt source checkout (gt-aq1d1).
+// town's gt source checkout.
 var gitRepoEnvVars = map[string]bool{
 	"GIT_DIR":                          true,
 	"GIT_WORK_TREE":                    true,
@@ -574,13 +573,13 @@ type gtImageDiff func(imageCommit, installed string) ([]string, error)
 // an abbreviation down to the 7 two ids need to be told apart
 // (version.SameCommit). The image's commit is written by the image, in a docker
 // label and in its `gt version` output, so a value git would read as an option
-// never reaches its argv (gt-aq1d1).
+// never reaches its argv.
 var commitIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{7,40}$`)
 
 // errNotAncestor is imagePathsBetween's refusal for two commits that are not on
 // one line of history: git judged the image drifted, so the refusal still names
 // the rebuild. Any other failure means git could not run the comparison at all,
-// and the refusal reports that reason instead (gt-aq1d1).
+// and the refusal reports that reason instead.
 var errNotAncestor = errors.New("the image's gt commit is not an ancestor of the installed gt's commit")
 
 // imagePathsBetween lists the paths whose content differs between from and to,
@@ -628,8 +627,7 @@ func (b *openshellBackend) imageDiff(imageCommit, installed string) ([]string, e
 // can observe. An empty listing for two commits that differ reports false with
 // no error, and the caller refuses the image as drift. A comparison git could
 // not make reports false with its reason, so the caller names that reason
-// instead of sending the operator to rebuild an image git never judged
-// (gt-aq1d1).
+// instead of sending the operator to rebuild an image git never judged.
 func ancestryWithoutBuildChange(diff gtImageDiff, imageCommit, installed string) (bool, error) {
 	if diff == nil {
 		return false, nil
@@ -651,13 +649,12 @@ func ancestryWithoutBuildChange(diff gtImageDiff, imageCommit, installed string)
 
 // checkImageGT refuses a sandbox image whose gt is not the installed gt's
 // commit, so a drifted image fails rather than becoming a settings warning
-// inside a sandbox (gt-pmxo9). An image only non-build commits behind is not
+// inside a sandbox. An image only non-build commits behind is not
 // drift: a manual install at a docs-only HEAD leaves the image's gt the same
-// binary, and refusing it would force a full rebuild (gt-v18z6). source says
+// binary, and refusing it would force a full rebuild. source says
 // where imageCommit was read, so a missing commit names the place to fix. A
 // comparison git could not make is refused with its own reason, because the
-// rebuild instruction would misdirect an operator whose checkout is the fault
-// (gt-aq1d1).
+// rebuild instruction would misdirect an operator whose checkout is the fault.
 func checkImageGT(image, source, imageCommit, installed string, diff gtImageDiff) error {
 	switch {
 	case installed == "":
@@ -796,14 +793,14 @@ func isNonFastForwardRejection(err error) bool {
 // refusal is stale, so the plain push runs again, and a retry origin refuses
 // again is classified the same way, once. A diverged branch whose local commits
 // are all on origin by patch identity counts as pushed; any other diverged
-// branch is refused with the divergence named, and nothing is forced (gt-gii34,
-// gt-mqxa26). Every accepted outcome records the host head as the published tip
+// branch is refused with the divergence named, and nothing is forced.
+// Every accepted outcome records the host head as the published tip
 // at refs/gt/published/<branch> so a later push can tell a superseded host tip
 // from a lost one; a failed record is reported on stderr, never failing the
-// push (gt-iiwpry). A diverged host branch whose published tip origin has since
-// replaced is moved to origin's tip in workDir, the old tip kept at a backup ref
-// (gt-bcizpl). A push that recreates a deleted published branch is still made
-// for the sandbox clone and warns naming the branch and head (gt-gjbcu2).
+// push. A diverged host branch whose published tip origin has since
+// replaced is moved to origin's tip in workDir, the old tip kept at a backup ref.
+// A push that recreates a deleted published branch is still made
+// for the sandbox clone and warns naming the branch and head.
 func pushOrAcceptRemoteAhead(g pushGit, workDir, branch string) error {
 	return pushOrAcceptRemoteAheadTo(g, workDir, branch, os.Stderr)
 }
@@ -847,7 +844,7 @@ func hostWorktree(workDir string) hostBranchGit {
 // origin holds now. host is the seat's host worktree, or nil when the push has
 // none. mayRetry allows one plain retry when the local head is ahead; the
 // classification of a refused retry runs with mayRetry false, so a local head
-// that is still ahead is refused rather than pushed a third time (gt-mqr7w1).
+// that is still ahead is refused rather than pushed a third time.
 func pushAfterRefusal(g pushGit, host hostBranchGit, branch string, pushErr error, mayRetry bool, warn io.Writer) error {
 	if pushErr == nil {
 		return nil
@@ -883,7 +880,7 @@ func pushAfterRefusal(g pushGit, host hostBranchGit, branch string, pushErr erro
 	// origin has under other shas. Origin is the truth for a sandbox seat: the
 	// clone inside it fetches origin, never the host branch. When every commit the
 	// local head holds is on origin by patch identity, the work is already there
-	// and nothing is pushed again (gt-mqxa26). Only a clean cherry counts: an
+	// and nothing is pushed again. Only a clean cherry counts: an
 	// error, or no output for a diverged pair, is not a match, and the divergence
 	// is refused below.
 	if out, err := g.Cherry(remote, local); err == nil && strings.TrimSpace(out) != "" && git.CountCherryUnmergedCommits(out) == 0 {
@@ -893,7 +890,7 @@ func pushAfterRefusal(g pushGit, host hostBranchGit, branch string, pushErr erro
 	// A seat restarted after its rework rebased and pushed the branch: the host
 	// tip that was published is not on origin's history any more, so origin holds
 	// the branch's successor and moving the host branch to it loses no host-only
-	// commit (gt-bcizpl). A host head past the published tip, a missing published
+	// commit. A host head past the published tip, a missing published
 	// ref, a dirty worktree or a failed move falls through to the refusal below.
 	if host != nil && hostTipSuperseded(g, branch, local) {
 		if err := fastForwardHost(host, branch, local, remote); err == nil {
@@ -959,7 +956,7 @@ func markPublished(g publishedGit, branch string) error {
 // remote branch. It reads the published marker at refs/gt/published/<branch>,
 // then origin, then the host head. A marker that is absent prints nothing; a
 // failed read of the marker, of origin or of the host head writes one warning
-// line naming the branch and error and never stops the push (gt-gjbcu2).
+// line naming the branch and error and never stops the push.
 func deletedBranchCheck(g pushGit, branch string, warn io.Writer) (string, bool) {
 	published, err := g.RefExists(publishedRef(branch))
 	if err != nil {
@@ -993,7 +990,7 @@ type supersedeGit interface {
 
 // hostTipSuperseded reports whether the host head local of branch was published
 // to Forgejo once: the published ref is local or a descendant of it, so a remote
-// rewritten since loses no host-only commit (gt-bcizpl). False on a missing ref,
+// rewritten since loses no host-only commit. False on a missing ref,
 // a failed read, or local past the published tip.
 func hostTipSuperseded(g supersedeGit, branch, local string) bool {
 	published, err := g.Rev(publishedRef(branch))
@@ -1031,7 +1028,7 @@ func supersededRef(branch, local string) string {
 // Forgejo holds, keeping local at refs/gt/superseded/<branch>/<local[:12]> first
 // and never pushing. A worktree that is dirty or cannot be read is refused before
 // anything moves; a diverged host branch is reconciled to origin, never forced
-// over it (gt-bcizpl).
+// over it.
 func fastForwardHost(h hostBranchGit, branch, local, remote string) error {
 	dirty, err := h.HasUncommittedChanges()
 	if err != nil || dirty {
@@ -1079,8 +1076,8 @@ func (b *openshellBackend) Prepare(ctx context.Context, spec SpawnSpec) (*Prepar
 		return nil, fmt.Errorf("sandbox %s: spec needs rig, polecat, branch and repo URL", spec.Session)
 	}
 	// A detached worktree's branch reads as HEAD, and a push of HEAD in the
-	// rig's bare repo pushes that repo's own HEAD, the default branch
-	// (gt-i6watn). Refused here, before anything is pushed or created.
+	// rig's bare repo pushes that repo's own HEAD, the default branch.
+	// Refused here, before anything is pushed or created.
 	if spec.Branch == "HEAD" {
 		return nil, fmt.Errorf("sandbox %s: branch is HEAD: the seat's worktree is on no branch, so there is nothing to push", spec.Session)
 	}
@@ -1093,8 +1090,7 @@ func (b *openshellBackend) Prepare(ctx context.Context, spec SpawnSpec) (*Prepar
 	}
 	// Resolved before anything is pushed or created: a tracker-routed rig's seat
 	// has its token file by the time the runtime archive stages it, and a route
-	// that cannot be read or a token that cannot be issued leaves nothing behind
-	// (gt-p85pw.84).
+	// that cannot be read or a token that cannot be issued leaves nothing behind.
 	tracker, err := b.trackerFor(ctx, spec)
 	if err != nil {
 		return nil, fmt.Errorf("sandbox %s: %w", spec.Session, err)
@@ -1105,21 +1101,21 @@ func (b *openshellBackend) Prepare(ctx context.Context, spec SpawnSpec) (*Prepar
 		return nil, err
 	}
 	// Resolved once, so the label check and the create name the same image even
-	// if a rebuild retags the profile's reference between them (gt-16oj9). A
-	// pulling gateway's create names the registry digest read here (gt-jbuow).
+	// if a rebuild retags the profile's reference between them. A
+	// pulling gateway's create names the registry digest read here.
 	image, err := b.imageRef(ctx, b.profile.Image, driverPullsImage(b.profile.Driver))
 	if err != nil {
 		return nil, fmt.Errorf("sandbox %s: %w", spec.Session, err)
 	}
 	create.Image = image.Create
 	// The image's gt must be the installed gt's commit. Checked before the push
-	// and the create, so a drifted image leaves nothing behind (gt-pmxo9). A
+	// and the create, so a drifted image leaves nothing behind. A
 	// docker-driver gateway reads the host docker's image for the reference. A
 	// pulling gateway's label comes from the config the registry serves for the
-	// digest the create names, read in imageRef with no docker call (gt-xzze6g),
+	// digest the create names, read in imageRef with no docker call,
 	// so the check and the create see the same artifact. The second check, once
 	// the sandbox is Ready, still reads what the gateway pulled and rolls the
-	// sandbox back on a drift (gt-zdilt), which catches a tag that moved after the
+	// sandbox back on a drift, which catches a tag that moved after the
 	// read.
 	imageCommit, source := image.Commit, image.Source
 	if !image.CommitRead {
@@ -1134,7 +1130,7 @@ func (b *openshellBackend) Prepare(ctx context.Context, spec SpawnSpec) (*Prepar
 	}
 
 	// Before the push and the create, as the image check is: a missing cache
-	// volume that cannot be made leaves nothing behind (gt-td6pl). A kubernetes
+	// volume that cannot be made leaves nothing behind. A kubernetes
 	// gateway has no docker volumes, so it does none of this.
 	if b.usesDockerVolumes() {
 		if err := ensureCacheVolume(ctx, b.docker, cacheVolumeName(b.profile.CacheVolume, spec.Rig)); err != nil {
@@ -1151,7 +1147,7 @@ func (b *openshellBackend) Prepare(ctx context.Context, spec SpawnSpec) (*Prepar
 	}
 
 	// An ended sandbox holding the name keeps commits origin lacks: they are
-	// pushed from inside it before the host push and the replace (gt-sqpy5w).
+	// pushed from inside it before the host push and the replace.
 	if err := b.pushEndedSeat(spec.Session); err != nil {
 		return nil, err
 	}
@@ -1206,8 +1202,8 @@ func (b *openshellBackend) Prepare(ctx context.Context, spec SpawnSpec) (*Prepar
 	// existed must not say it is absent or stale.
 	routing.forget(spec.Session)
 
-	// The claim holds the seat name from the create until the record is written
-	// (gt-5j8bcy). A claim refused before its lock was taken may be another
+	// The claim holds the seat name from the create until the record is written.
+	// A claim refused before its lock was taken may be another
 	// writer's, so only this spawn's sandbox goes; a claim whose write failed
 	// under the lock still holds it, and keeps it through the rollback's revoke.
 	claim, err := writeSandboxClaim(b.townRoot, spec.Session, b.profile.Gateway)
@@ -1237,7 +1233,7 @@ func (b *openshellBackend) Prepare(ctx context.Context, spec SpawnSpec) (*Prepar
 }
 
 // createOrReplaceEndedSeat creates the sandbox. A failed create whose name the
-// gateway still holds is wrapped with ErrSandboxNameHeld (gt-kv0axf), so the
+// gateway still holds is wrapped with ErrSandboxNameHeld, so the
 // caller can tell the seat name is held; the create's own error text stands.
 func (b *openshellBackend) createOrReplaceEndedSeat(ctx context.Context, create sandbox.CreateSpec) error {
 	if err := b.replaceEndedSeat(ctx, create); err != nil {
@@ -1248,7 +1244,7 @@ func (b *openshellBackend) createOrReplaceEndedSeat(ctx context.Context, create 
 
 // replaceEndedSeat creates the sandbox, and a create the gateway
 // refuses because the seat name is held by a sandbox whose seat has ended
-// deletes that sandbox and creates once more (gt-vgm971). A finished seat's
+// deletes that sandbox and creates once more. A finished seat's
 // sandbox stays up, with its ended marker set, for the profile's hold until the
 // daemon's record patrol deletes it, and a rework sling of the same seat inside
 // that window must not fail. The gateway answers whether the name is taken: the
@@ -1272,12 +1268,12 @@ func (b *openshellBackend) replaceEndedSeat(ctx context.Context, create sandbox.
 	}
 	if !ok {
 		// A spawn killed between its create and its record leaves a claim
-		// naming this session and gateway and no record (gt-5dw70j). The next
+		// naming this session and gateway and no record. The next
 		// spawn takes that claim when its lock is free, so the sandbox is the
 		// remains of its own seat: delete it, drop the claim, and create once
 		// more. With no record no agent ran there, so no transcript is copied
 		// and no seat token ends. A missing, held or foreign claim may belong
-		// to a live writer, so the sandbox is left alone (gt-kp3uz1).
+		// to a live writer, so the sandbox is left alone.
 		claim, taken, err := takeDeadClaim(b.townRoot, create.Name, b.profile.Gateway)
 		if err != nil {
 			return fmt.Errorf("%w; taking the claim of the recordless sandbox holding the name: %v", createErr, err)
@@ -1324,7 +1320,7 @@ func (b *openshellBackend) replaceEndedSeat(ctx context.Context, create sandbox.
 	}
 	// The seat token is not ended: Prepare's trackerFor already ensured this
 	// seat's token for the new sandbox, and ending it here would revoke the
-	// token the new sandbox is about to use (gt-p85pw.84).
+	// token the new sandbox is about to use.
 	if err := CleanupSandboxWithRecord(nil, b.townRoot, create.Name, rec); err != nil {
 		return fmt.Errorf("%w; removing the record of the ended sandbox holding the name: %v", createErr, err)
 	}
@@ -1352,7 +1348,7 @@ func (b *openshellBackend) populate(ctx context.Context, spec SpawnSpec, workDir
 		return err
 	}
 	// The sandbox's own gt is the one that will run; Prepare's label check only
-	// saw the host docker's image for the same reference (gt-zdilt).
+	// saw the host docker's image for the same reference.
 	if err := spec.Trace.Phase("gt check", func() error { return b.checkSandboxGT(ctx, spec.Session) }); err != nil {
 		return err
 	}
@@ -1407,12 +1403,12 @@ func (b *openshellBackend) populate(ctx context.Context, spec SpawnSpec, workDir
 		// populate writes, so a failed link rolls back with no record behind.
 		// -T: without it, a real directory already at the destination makes ln
 		// link inside it and exit 0, leaving the seat somewhere that is not its
-		// worktree (gt-0b1ly9).
+		// worktree.
 		if err := b.run(ctx, spec.Session, "ln", "-sfnT", workDir, sandboxCommonWork); err != nil {
 			return fmt.Errorf("linking %s to %s: %w", sandboxCommonWork, workDir, err)
 		}
 		// Any outbox copy here is an earlier run's; a vanished sandbox must not
-		// leave it read as this run's (gt-45ld75).
+		// leave it read as this run's.
 		if plainPathName(spec.Rig) && plainPathName(spec.Polecat) {
 			if err := os.RemoveAll(SandboxOutboxCopyDir(b.townRoot, spec.Rig, spec.Polecat)); err != nil {
 				return fmt.Errorf("sandbox %s: clearing its outbox copy from an earlier run failed: %w", spec.Session, err)
@@ -1554,8 +1550,8 @@ func (b *openshellBackend) run(ctx context.Context, name string, argv ...string)
 // checkSandboxGT refuses a sandbox whose own gt is not the installed gt's
 // commit. Prepare's label check reads the host docker's image for the
 // profile's reference; the gateway can run a different image for that
-// reference, so the gt inside the sandbox is what this check trusts
-// (gt-zdilt). A refusal here rolls the sandbox back like any failed populate.
+// reference, so the gt inside the sandbox is what this check trusts.
+// A refusal here rolls the sandbox back like any failed populate.
 func (b *openshellBackend) checkSandboxGT(ctx context.Context, name string) error {
 	out, _, err := b.cli.Exec(ctx, name, nil, sandboxVersionArgv, nil)
 	if err != nil {
@@ -1569,11 +1565,11 @@ func (b *openshellBackend) checkSandboxGT(ctx context.Context, name string) erro
 // seat's tracker token ends with it; the seat comes from the spec, because the
 // record is the last thing populate writes and a failed populate often has not
 // written one. The cleanup runs on its own context, so a canceled spawn still
-// cleans up (gt-p85pw.86). The claim goes with the sandbox when the delete
+// cleans up. The claim goes with the sandbox when the delete
 // succeeded; when the delete failed the sandbox may still be there, so the claim
 // file that names it is only unlocked. A nil claim is one this spawn holds no
 // lock on. The claim is released after the seat's token is revoked, so no other
-// writer takes the name while the token is live (gt-5j8bcy).
+// writer takes the name while the token is live.
 func (b *openshellBackend) rollback(spec SpawnSpec, cause error, trace *SandboxTrace, claim *sandboxClaim) error {
 	var deleteErr error
 	err := trace.Phase("teardown", func() error {
@@ -1585,7 +1581,7 @@ func (b *openshellBackend) rollback(spec SpawnSpec, cause error, trace *SandboxT
 		// failed rollback: the sandbox is already deleted, a record that
 		// survives is removed by the patrol scan, and a seat-end line that
 		// cannot be written is metering lost. Both are warned like a failed
-		// token revoke, never reported as the rollback failing (gt-pe98l).
+		// token revoke, never reported as the rollback failing.
 		if removeErr := RemoveSandboxRecord(b.townRoot, spec.Session); removeErr != nil {
 			b.warn("sandbox %s: removing its record while rolling back: %v", spec.Session, removeErr)
 		}
@@ -1629,7 +1625,7 @@ func (b *openshellBackend) refuseUnclaimed(spec SpawnSpec, cause error, trace *S
 }
 
 // forgejoPolecatProvider is what a per-seat profile replaces in the create
-// request; forgejoSeatProviderPrefix begins the seat's own forgejo-seat-<polecat> (gt-9x9wv8).
+// request; forgejoSeatProviderPrefix begins the seat's own forgejo-seat-<polecat>.
 const (
 	forgejoPolecatProvider    = "forgejo-polecat"
 	forgejoSeatProviderPrefix = "forgejo-seat-"
@@ -1637,8 +1633,7 @@ const (
 
 // createProviders is the create request's provider list: with ForgejoPerSeat
 // on, forgejo-polecat becomes this seat's forgejo-seat-<polecat>, in place and
-// without touching the profile's slice; otherwise it is the profile's list
-// (gt-9x9wv8).
+// without touching the profile's slice; otherwise it is the profile's list.
 func (b *openshellBackend) createProviders(polecat string) []string {
 	if !b.profile.ForgejoPerSeat {
 		return b.profile.Providers
@@ -1753,7 +1748,7 @@ func (b *openshellBackend) contract(spec SpawnSpec, tracker sandboxTracker) map[
 	if b.profile.Driver == DriverKubernetes && b.profile.KubernetesCacheClaim != "" {
 		// The same claim the driver config mounts at sandboxCacheDir. Go's
 		// caches go in the two directories the seed Job writes, so a sandbox
-		// compiles against the entries the seed put there (gt-nposw). Without
+		// compiles against the entries the seed put there. Without
 		// the claim there is nothing to point at, and Go keeps the image's
 		// defaults.
 		env["GOCACHE"] = path.Join(sandboxCacheDir, cachevol.SeedBuildCacheDir)
@@ -1808,7 +1803,7 @@ func (b *openshellBackend) controlPlaneHost() string {
 }
 
 // SandboxTrackerTokenFile is the path a tracker-routed sandbox reads its seat
-// token from, the value TRACKER_TOKEN_FILE carries (gt-874y8).
+// token from, the value TRACKER_TOKEN_FILE carries.
 const SandboxTrackerTokenFile = sandboxHome + "/" + runtimeTrackerToken
 
 // sandboxTracker is the tracker a sandbox's rig is routed to, as the sandbox
@@ -1857,7 +1852,7 @@ func (b *openshellBackend) trackerFor(ctx context.Context, spec SpawnSpec) (sand
 	}
 	// A token file can end in a newline (seattoken writes one); the sandbox
 	// stages the token itself, so a reader that takes the file's bytes as its
-	// bearer value gets the token and not the newline after it (gt-psyvw).
+	// bearer value gets the token and not the newline after it.
 	token = bytes.TrimSpace(token)
 	if len(token) == 0 {
 		return sandboxTracker{}, fmt.Errorf("the seat's tracker token: %s holds no token", path)
@@ -2049,7 +2044,7 @@ type kubernetesPodDriverConfig struct {
 }
 
 // kubernetesVolume is one volume of the sandbox pod: the shared claim the agent
-// mounts as its cache (gt-zl804).
+// mounts as its cache.
 type kubernetesVolume struct {
 	Name                  string                `json:"name"`
 	PersistentVolumeClaim kubernetesClaimSource `json:"persistent_volume_claim"`
@@ -2128,7 +2123,7 @@ func kubernetesDriverConfig(p Profile) (string, error) {
 		}}
 		// The claim is mounted outside /sandbox: a mount under /sandbox replaces
 		// the sandbox's workspace PVC, and the gateway refuses the workspace
-		// volume the driver config used to name (gt-kih5p).
+		// volume the driver config used to name.
 		agent.VolumeMounts = []kubernetesVolumeMount{{Name: kubernetesCacheVolumeName, MountPath: sandboxCacheDir}}
 	}
 	if agent.Resources != nil || agent.VolumeMounts != nil {
@@ -2251,20 +2246,19 @@ var SeatPeakRecorder func(ctx context.Context, townRoot string, exec SeatPeakExe
 // long the end waits for the row before the delete. The read prints three small
 // files, so one that takes longer is a wedged gateway call, and the row is best
 // effort: the end waits half a second for it, not the two seconds that held
-// every end whose read hung (gt-wi50nw, gt-b3yb24).
+// every end whose read hung.
 const seatPeakTimeout = 500 * time.Millisecond
 
 // recordSeatPeak runs the recorder over a seat that is ending, before the
 // gateway deletes the sandbox the read addresses, under the seatPeakBound the
 // recorder's exec is bounded by. It is best effort by design: a read that fails
 // or outlasts the bound, and a row the recorder refuses or cannot append, write
-// no row; the seat's end completes either way (gt-wi50nw).
+// no row; the seat's end completes either way.
 //
 // It returns why the seat's peak row is not written, "" when a row may have
 // been written or there was none to lose, and warns nothing itself: a delete
 // that fails keeps the record and its sandbox, so the next attempt reads the
-// peak again, and only an end that completes has lost the row for good
-// (gt-b3yb24).
+// peak again, and only an end that completes has lost the row for good.
 func (b *openshellBackend) recordSeatPeak(rec SandboxRecord) string {
 	recorder := b.seatPeak
 	if recorder == nil {
