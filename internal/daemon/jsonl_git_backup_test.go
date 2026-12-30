@@ -3916,7 +3916,7 @@ func TestBackupCyclePartialCountIsGuarded(t *testing.T) {
 }
 
 // TestBackupCycleAgedPartialExportIsFailed: a partial events pass in progress
-// for eventsFullExportEvery or more raises the export alert naming the database
+// for eventsPartialFailAfter or more raises the export alert naming the database
 // and its start time; a younger pass raises none and is only held back. An aged
 // pass stays failed and withheld whole even when the export reports a count.
 func TestBackupCycleAgedPartialExportIsFailed(t *testing.T) {
@@ -3926,9 +3926,9 @@ func TestBackupCycleAgedPartialExportIsFailed(t *testing.T) {
 		held      int
 		wantAlert bool
 	}{
-		{eventsFullExportEvery, 0, true},
-		{eventsFullExportEvery - time.Second, 0, false},
-		{eventsFullExportEvery, 12, true},
+		{eventsPartialFailAfter, 0, true},
+		{eventsPartialFailAfter - time.Second, 0, false},
+		{eventsPartialFailAfter, 12, true},
 	} {
 		started := eventsFailureNow.Add(-tc.age)
 		d, rec := partialExportDaemon(t, &partialExportFaults{
@@ -3966,6 +3966,64 @@ func TestBackupCycleAgedPartialExportIsFailed(t *testing.T) {
 				t.Errorf("HEAD carries %s from the aged partial database, want it withheld whole", path)
 			}
 		}
+	}
+}
+
+// TestEventsFullPassIsWeekly: a finished events export 6 days 23 hours old
+// still appends, and one 7 days old is read in full (gt-k493s0).
+func TestEventsFullPassIsWeekly(t *testing.T) {
+	t.Parallel()
+	d, _ := backupTestDaemon(t)
+	clk := clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC))
+	d.clock = clk
+	fake := &eventsTableFake{rows: []eventsTestRow{{"e1", "2026-10-31 10:00:00"}, {"e2", "2026-10-31 10:01:00"}}}
+	d.jsonlTableExportFn = fake.exporter(t, nil)
+	gitRepo := t.TempDir()
+	dbDir, dataDir := filepath.Join(gitRepo, "hq"), t.TempDir()
+	if _, err := d.exportDatabaseToJsonl("hq", gitRepo, dataDir, false); err != nil {
+		t.Fatalf("first export: %v", err)
+	}
+	fake.rows = append(fake.rows, eventsTestRow{"e3", "2026-10-31 10:02:00"})
+	clk.Advance(7*24*time.Hour - time.Hour)
+	if _, err := d.exportDatabaseToJsonl("hq", gitRepo, dataDir, false); err != nil {
+		t.Fatalf("export 6 days 23 hours old: %v", err)
+	}
+	if q := rowQueries(fake.queries); len(q) != 3 {
+		t.Fatalf("the events table was read %d times, want 3", len(q))
+	} else if bound, ok := eventsQueryBound(q[2]); !ok || bound != "2026-10-31 10:01:00" {
+		t.Errorf("the 6-day-23-hour export read from bound %q (bounded %v), want the boundary it appends from", bound, ok)
+	}
+	clk.Advance(time.Hour)
+	if _, err := d.exportDatabaseToJsonl("hq", gitRepo, dataDir, false); err != nil {
+		t.Fatalf("export at 7 days: %v", err)
+	}
+	if q := rowQueries(fake.queries); len(q) != 5 {
+		t.Fatalf("the events table was read %d times, want 5", len(q))
+	} else if bound, ok := eventsQueryBound(q[3]); ok {
+		t.Errorf("the 7-day export read from bound %q, want the whole table", bound)
+	}
+	if got, want := eventsExportIDs(t, dbDir), []string{"e1", "e2", "e3"}; !slices.Equal(got, want) {
+		t.Errorf("the export holds %v, want %v", got, want)
+	}
+}
+
+// TestEventsWeightWindowStaysADay: with no record, fullExportWeightRows counts only rows newer than 24 hours before now (gt-k493s0).
+func TestEventsWeightWindowStaysADay(t *testing.T) {
+	t.Parallel()
+	d, _ := backupTestDaemon(t)
+	dir := t.TempDir()
+	writeEventsShard(t, dir, "events.jsonl",
+		eventsLine("old", "2026-10-30 10:04:00"),
+		eventsLine("edge", "2026-10-30 10:05:00"),
+		eventsLine("newer", "2026-10-30 10:06:00"),
+		eventsLine("newest", "2026-10-31 09:00:00"))
+	now := time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC)
+	var got []string
+	for _, row := range d.fullExportWeightRows(osEventsExportOps(), "hq", dir, now) {
+		got = append(got, row.id)
+	}
+	if want := []string{"newest", "newer"}; !slices.Equal(got, want) {
+		t.Errorf("weight rows = %v, want %v (only rows newer than 24 hours before %v)", got, want, now)
 	}
 }
 
