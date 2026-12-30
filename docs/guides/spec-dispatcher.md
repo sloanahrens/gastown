@@ -295,33 +295,9 @@ The tick skips, and does not label failed, a bead whose declaration it cannot
 run: `bad formula vars: <line>` for a line without `=` or with an empty key,
 `bad formula label: formula:` or `conflicting formula labels: a, b` for the
 label, and `unknown formula: <name>` when the rig has no such formula. The
-bead stays ready, so fixing the bead clears the skip. A bead that also wears
-`scheduled:<name>` is slung with the actor `daemon/scheduled:<name>`, so
-usage attribution and the overrun guard's scheduled-run limit still see a
-scheduled run. `gt spec dispatch --dry-run` and the dispatched line print
-`, formula <name>` after the seat.
-
-A scheduled sling entry with `"dispatch": "spec"` in `daemon.patrols.scheduled_slings` (`settings/config.json`) hands its due
-run to this dispatcher (gt-z5g3c): the `scheduled_slings` patrol creates one
-shaped, report-only bead labeled `scheduled:<name>` and `formula:<formula>`, with
-the entry's `vars` sorted in a `## Formula vars` section, and does not sling. The
-entry takes no `agent`: the review is an ordinary bead and draws a seat from the
-[seat map](#seats-and-budget) like any other (gt-mukgk). The config load refuses
-an `agent` on a spec entry, and the error names the replacement. To keep a
-scheduled job on one model (deep reviews never run on DeepSeek, gt-co54d), set
-`"run_agent": "<agent>"` on the entry: the patrol labels each run bead
-`agent:<agent>`, so only that agent's seats take it (gt-tplg6). The agent needs a
-seat in `polecat_pool.seats`; the config load refuses an entry without one, and
-the patrol fails the tick rather than create a bead no seat can take. It also
-refuses `run_agent` on an entry whose `dispatch` is not `"spec"`, which the
-patrol could only skip on every tick (gt-nosod). The open
-bead is the queue: the entry's skip-open rule holds the next run, and the patrol
-never retires it as stalled however long a full pool keeps it waiting. The bead's
-priority is the entry's `priority` (3 when unset), held at
-`polecat_pool.max_priority`, so a default entry is created at P2 and the
-dispatcher accepts it. A run still open and unhooked after the entry's `interval`
-(at least 6 hours) counts as a failed tick, so the third in a row escalates
-instead of the entry skipping the open run forever.
+bead stays ready, so fixing the bead clears the skip.
+`gt spec dispatch --dry-run` and the dispatched line print `, formula <name>`
+after the seat.
 
 The overrun guard times a bead, not a seat. Its clock is the bead's first
 dispatch since the bead's last run end — the seat's `gt done`, the guard's own
@@ -340,28 +316,6 @@ the saved end instead of writing a later one each time, which would creep past
 the dispatch it ends. It is written only while the bead is still the stopped
 seat's, so a bead closed or handed to another polecat in the meantime keeps that
 holder's clock.
-
-The overrun guard (`daemon.patrols.overrun_guard`) does not apply its 12 and 20
-minute rule to a seat on a `scheduled:` bead, because a deep review runs long by
-design, but it does not leave one unbounded. `scheduled_stop_after` (a duration
-such as `"90m"`, default `60m`) is the only limit on such a seat, counted from the
-sling. Past it the guard stops the session with the same deliberate-stop record
-`gt session stop` writes, so `patrol_scan` and the zombie detector leave the seat
-down, logs `overrun_guard: stopped scheduled <rig>/<polecat> on <bead> after
-<elapsed>` and adds one comment to the bead naming the limit. It then closes the
-run bead (clearing its assignee first) and releases the seat the way an ordinary
-overrun stop does: record the cleanup status, retire the
-seat. It does not hand the bead back as work, label it `needs-split`, checkpoint
-or push: a scheduled run is report-only, and the `scheduled_slings` patrol
-creates the next one on the entry's own interval and gate (a run left hooked
-would pin the seat against `max_total` and keep the entry in skip-open). A step
-that fails is retried on the next tick without repeating the comment or the
-close; a close that fails five times leaves the seat paused and the bead hooked
-for an operator, as before. `"0"` never
-stops a scheduled seat, which is how the guard behaved before the limit; a
-negative or unparseable value is refused when the config loads. Add the key to
-`settings/config.json` only after the running `gt` binary knows it, because the
-strict parser parks every rig on an unknown key.
 
 ## Seats and budget
 

@@ -6441,8 +6441,7 @@ func hasCommentWithPrefix(comments []beads.Comment, key string) bool {
 // the gt sling --branch a recovered bead's surviving work resumes on.
 //
 // A bead that declares its own formula (gt-j5cr2) is slung with that formula,
-// its variables, and — for a scheduled run — the scheduler's actor; the rig's
-// default formula, passed as formula, applies to every other bead.
+// and its variables; the rig's default formula applies to every other bead.
 func specSlingParams(townRoot, beadsDir, formula string, c specCandidate, resumeBranch string, seat specdispatch.SeatChoice) SlingParams {
 	if c.Run.Declared() {
 		formula = c.Run.Formula
@@ -6452,7 +6451,6 @@ func specSlingParams(townRoot, beadsDir, formula string, c specCandidate, resume
 		RigName:          c.Rig,
 		FormulaName:      formula,
 		Vars:             c.Run.Vars,
-		Actor:            c.Run.Actor,
 		Agent:            seat.Agent,
 		ResumeBranch:     resumeBranch,
 		Args:             specdispatch.HostSafetyPrompt,

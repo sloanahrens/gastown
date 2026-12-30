@@ -282,7 +282,7 @@ the limit is collected by that cycle. Restore: `docs/dolt-restore.md`.
 Due databases run largest first, ties by name, one at a time, each bounded by 10
 minutes: a run that stops early must not cut off the database that needs the
 most time. Before each database the patrol re-checks the guard: no hard daemon
-work in flight — a landing pass, a scheduled slings cycle, the install
+work in flight — a landing pass, the install
 lock — no container-gate slot or in-flight marker held by anyone, and no
 pause marker held by another actor. If a hold is in flight it logs which
 one and stops; the next 5-minute tick retries, and databases
