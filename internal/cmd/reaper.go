@@ -40,7 +40,7 @@ var (
 
 // parseReaperAge parses an age flag, accepting the day suffix the mol-dog-reaper
 // formula emits for its 30d default. time.ParseDuration alone rejects "30d" as
-// "unknown unit d" (gt-2qzr).
+// "unknown unit d".
 func parseReaperAge(flag, value string) (time.Duration, error) {
 	d, err := agentconfig.ParseAgeDuration(value)
 	if err != nil {
@@ -65,7 +65,7 @@ func reaperAutoCloseDisarmed() (bool, string) {
 // townRoot, which the tests drive directly instead of chdir-ing into a town.
 // ReadPatrolConfig is the one reader: it refuses a settings/config.json that
 // cannot be read or does not parse, in place of the caller-side check this
-// function used to run on the operator's file (gt-dcxbw).
+// function used to run on the operator's file.
 func reaperAutoCloseDisarmedAt(townRoot string) (bool, string) {
 	cfg, readErr := daemon.ReadPatrolConfig(townRoot)
 	return reaperDisarmFromConfig(cfg, readErr, daemon.PatrolConfigSource(townRoot))
@@ -85,7 +85,7 @@ func reaperAutoCloseDisarmedAt(townRoot string) (bool, string) {
 // A *config.ParseError names the file it read, and that path wins over source:
 // a broken settings/config.json is the operator's whole file, not the "daemon"
 // section the patrol config would live in, so the refusal must not point the
-// operator at a section of the file they cannot be told to fix (gt-dcxbw).
+// operator at a section of the file they cannot be told to fix.
 func reaperDisarmFromConfig(cfg *daemon.DaemonPatrolConfig, readErr error, source string) (bool, string) {
 	if readErr != nil {
 		msg := readErr.Error()
@@ -110,8 +110,8 @@ func reaperDisarmFromConfig(cfg *daemon.DaemonPatrolConfig, readErr error, sourc
 
 // reaperWriter returns the bd writer a live reaper run against dbName writes
 // through, and nil for a dry run. The reaper selects candidates with SQL but
-// every write is a bd verb against the beads dir whose metadata names dbName
-// (gt-fcxe9.12), so a database no beads dir claims is skipped, not written.
+// every write is a bd verb against the beads dir whose metadata names
+// dbName, so a database no beads dir claims is skipped, not written.
 func reaperWriter(dbName string) (reaper.Writer, error) {
 	if reaperDryRun {
 		return nil, nil
@@ -285,7 +285,7 @@ func reapResultLine(r *reaper.ReapResult) string {
 
 // printAutoCloseCandidates lists the issues a sweep selected. Printed on every
 // refusal as well as a dry run: a refusal is only actionable if it shows what
-// tripped it, and for the below-floor one (gt-ecpj) the set is the whole report
+// tripped it, and for the below-floor one the set is the whole report
 // — nothing was closed, so the count and the list are what the operator has to
 // read before deciding whether to pass --force.
 func printAutoCloseCandidates(out io.Writer, result *reaper.AutoCloseResult) {
@@ -296,7 +296,7 @@ func printAutoCloseCandidates(out io.Writer, result *reaper.AutoCloseResult) {
 }
 
 // writeAutoCloseReport prints one database's auto-close outcome — the floor
-// notice when the sweep was refused for a mis-set threshold (gt-ecpj), the
+// notice when the sweep was refused for a mis-set threshold, the
 // candidate list, and the summary line — and returns the number closed so the
 // caller can total across databases.
 //
@@ -372,7 +372,7 @@ func parseReaperPreviewHashes(list string) []string {
 // read here, and its own hash authorizes the sweep only when the operator's
 // dry run printed it. A database whose set the dry run did not show gets no
 // hash, so the sweep refuses with the one to re-run for instead of tripping
-// over a hash that belongs to a sibling database (gt-fokkb).
+// over a hash that belongs to a sibling database.
 //
 // opts is the live sweep's own options: the preview is that sweep with only
 // the write defeated, so it cannot hash a different set because an option
@@ -442,7 +442,7 @@ func reaperUserInfoFor(townRoot string) string {
 	return doltserver.DefaultConfig(townRoot).UserDSN()
 }
 
-// reaperEndpoint is the town's Dolt host and port (gt-y3pgh.3), with host
+// reaperEndpoint is the town's Dolt host and port, with host
 // 127.0.0.1 when the town names none. The port is 0 when there is no town
 // endpoint: the reaper then needs --port and never guesses one.
 func reaperEndpoint(townRoot string) (string, int) {
@@ -581,7 +581,7 @@ Use this to understand the state before deciding what to reap.`,
 			for _, r := range results {
 				fmt.Printf("Database: %s\n", r.Database)
 				if r.Floored {
-					// Soft floor (gt-ecpj): the stale count is at the threshold
+					// Soft floor: the stale count is at the threshold
 					// that was asked for — the same set auto-close's refusal
 					// reports — so name the threshold the count belongs to.
 					// Counting at the floor would show a smaller set than the
@@ -651,7 +651,7 @@ Returns the count of reaped wisps. Use --dry-run to preview.`,
 		var results []*reaper.ReapResult
 		// reapFailures counts the databases that contributed no reading, so the
 		// open-wisp alert can tell a reading of the town from a reading of part
-		// of it (gt-11kyy).
+		// of it.
 		var reapFailures int
 		for i, dbName := range databases {
 			if err := waitBeforeReaperDatabase(clockwork.NewRealClock(), i, reaperDBDelay); err != nil {
@@ -752,7 +752,7 @@ type reaperRunAlert struct {
 // accumulation.
 //
 // Only a whole-town, non-JSON run that lost no database is a reading of the
-// town (gt-11kyy): a --db run measures a subset, a --json run usually feeds a
+// town: a --db run measures a subset, a --json run usually feeds a
 // monitor sampling at its own rate, and a run missing a database counts low —
 // each would post a reading the next real cycle reads as growth or as a fall.
 func reportReaperRunOpenWisps(w io.Writer, townRoot string, run reaperRunAlert) {
@@ -770,8 +770,7 @@ func reportReaperRunOpenWisps(w io.Writer, townRoot string, run reaperRunAlert) 
 
 // reportReaperOpenWispAlert warns on w when this reading has grown enough over
 // the last one recorded for hand runs to mean accumulation rather than a
-// working set, then records it as the reading the next run is judged against
-// (gt-11kyy).
+// working set, then records it as the reading the next run is judged against.
 func reportReaperOpenWispAlert(w io.Writer, townRoot string, sample reaper.OpenWispSample) {
 	path := daemon.WispAlertCLIBaselinePath(townRoot)
 	previous, err := daemon.LoadWispAlertState(path)
@@ -805,7 +804,7 @@ Returns counts of purged rows. Use --dry-run to preview.`,
 }
 
 // reaperPurgeWith is the command's body with the town-root lookup it is given, so a
-// test drives a failed lookup without a working directory (gt-arefvq).
+// test drives a failed lookup without a working directory.
 func reaperPurgeWith(find func() (string, error)) func(*cobra.Command, []string) error {
 	return func(cmd *cobra.Command, args []string) error {
 		purgeAge, err := parseReaperAge("--purge-age", reaperPurgeAge)
@@ -846,7 +845,7 @@ func reaperPurgeWith(find func() (string, error)) func(*cobra.Command, []string)
 // reaperTownRoot is the town-root lookup the hand-run reaper commands make
 // before their sweep. "" is a town-less run, which sweeps without intent
 // protection; a failed lookup is refused rather than read no records and drop
-// the protection silently (gt-arefvq).
+// the protection silently.
 func reaperTownRoot(find func() (string, error)) (string, error) {
 	townRoot, err := find()
 	if err != nil {
@@ -880,7 +879,7 @@ type reaperPurgeReport struct {
 // reportPurgeResponse prints each database's purge result and returns the
 // joined error that makes `gt reaper purge` exit non-zero. Each database's
 // count is printed to stdout before its failures go to stderr, so a partial
-// purge names both what it deleted and what it could not (gt-2wesb).
+// purge names both what it deleted and what it could not.
 func reportPurgeResponse(r reaperPurgeReport) error {
 	var results []*reaper.PurgeResult
 	for _, o := range r.outcomes {
@@ -914,7 +913,7 @@ func reportPurgeResponse(r reaperPurgeReport) error {
 			}
 			if o.err != nil {
 				// The count above is what this database did delete; the
-				// failures follow it, so a partial purge names both (gt-2wesb).
+				// failures follow it, so a partial purge names both.
 				fmt.Fprintf(r.stderr, "%s: purge error: %v\n", o.db, o.err)
 				if o.result != nil {
 					for _, c := range o.result.FailedChunks {
@@ -977,7 +976,7 @@ func purgeReaperDatabase(townRoot, dbName string, purgeAge, mailAge time.Duratio
 // session, diagnostic output going to stderr. A live run's connect, schema and
 // writer failures come back as errors, wrapped with what failed and joined by
 // reportPurgeResponse with the database name, so a purge that never ran fails
-// the command instead of exiting 0 (gt-2wesb). A dry run keeps the older
+// the command instead of exiting 0. A dry run keeps the older
 // behavior: those branches print and return no error, because reaperWriter
 // itself is nil for a dry run and a preview that cannot reach a database does
 // not have a partial deletion to report.
@@ -1120,7 +1119,7 @@ Returns the count of closed issues. Use --dry-run to preview.`,
 			result, err := reaper.AutoClose(db, w, dbName, opts)
 			db.Close()
 			if err != nil {
-				// A below-floor stale-age is a soft error (gt-ecpj): the sweep
+				// A below-floor stale-age is a soft error: the sweep
 				// closed nothing, and its result carries the set the mis-set
 				// threshold would take. The command exits 0 so a cycle passing
 				// on status still completes — the notice is the refusal, not
@@ -1203,7 +1202,7 @@ it by hand.`,
 }
 
 // reaperRunWith is the command's body with the town-root lookup it is given, so a
-// test drives a failed lookup without a working directory (gt-arefvq).
+// test drives a failed lookup without a working directory.
 func reaperRunWith(find func() (string, error)) func(*cobra.Command, []string) error {
 	return func(cmd *cobra.Command, args []string) error {
 		maxAge, err := parseReaperAge("--max-age", reaperMaxAge)
@@ -1237,7 +1236,7 @@ func reaperRunWith(find func() (string, error)) func(*cobra.Command, []string) e
 		var totalReaped, totalMoleculeSteps, totalPurged, totalMailPurged, totalClosed, totalOpen int
 		// openDBs counts the databases totalOpen covers and openFailures the ones
 		// that contributed no reading, so the open-wisp alert can tell a reading
-		// of the town from a reading of part of it (gt-11kyy).
+		// of the town from a reading of part of it.
 		var openDBs, openFailures int
 
 		for i, dbName := range databases {
@@ -1314,7 +1313,7 @@ func reaperRunWith(find func() (string, error)) func(*cobra.Command, []string) e
 
 			// Auto-close composes its own preview: this path has no caller to
 			// order the two phases, and a live sweep closes only what a preview
-			// showed (gt-39bu).
+			// showed.
 			if autoCloseDisarmed && !reaperForce {
 				fmt.Printf("%s: auto-close skipped (disarmed by %s)\n", dbName, autoCloseReason)
 			} else {
@@ -1330,7 +1329,7 @@ func reaperRunWith(find func() (string, error)) func(*cobra.Command, []string) e
 					continue
 				}
 				if preview.Floored {
-					// A below-floor threshold is refused (gt-ecpj), and the
+					// A below-floor threshold is refused, and the
 					// refusal is a notice rather than a stop: report the set
 					// that threshold would take — its blast radius, which is
 					// the number the refusal is for — and carry on.
@@ -1353,7 +1352,7 @@ func reaperRunWith(find func() (string, error)) func(*cobra.Command, []string) e
 					fmt.Printf("%s: auto-close refused: %v\n", dbName, err)
 				}
 				if closeResult != nil {
-					// A below-floor refusal (gt-ecpj) is soft and reports the
+					// A below-floor refusal is soft and reports the
 					// set the mis-set threshold would take: it closes nothing,
 					// so it counts as nothing closed, and it arrives with a
 					// non-nil error, so neither the error nor its Close count
@@ -1430,7 +1429,7 @@ func init() {
 	for _, cmd := range []*cobra.Command{reaperScanCmd, reaperAutoCloseCmd, reaperRunCmd} {
 		cmd.Flags().StringVar(&reaperStaleAge, "stale-age", "720h", "Max issue staleness before auto-close (30d; below 7d is a soft refusal that reports the set and closes nothing; --force lifts it)")
 	}
-	// Guardrails on the auto-close write (gt-2qzr). --force is deliberately
+	// Guardrails on the auto-close write. --force is deliberately
 	// absent from scan: a preview should never need overriding.
 	for _, cmd := range []*cobra.Command{reaperAutoCloseCmd, reaperRunCmd} {
 		cmd.Flags().IntVar(&reaperMaxCloses, "max-closes", reaper.DefaultAutoCloseMaxPerRun,
@@ -1440,7 +1439,7 @@ func init() {
 	}
 
 	// --preview is auto-close's own: `gt reaper run` previews in-process before
-	// it writes, so it has no separate preview to be handed (gt-39bu).
+	// it writes, so it has no separate preview to be handed.
 	reaperAutoCloseCmd.Flags().StringVar(&reaperPreview, "preview", "",
 		"Preview hash from a preceding --dry-run; a live run without it is refused. A whole-town dry run prints one per database: pass them comma-separated")
 
