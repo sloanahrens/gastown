@@ -134,11 +134,11 @@ role, the client reads the file.
 
 ## After the bots exist
 
-The gate workflow lives in the rig repo, and connecting the rig to GitHub — a
-promotion — is done when the repo is added (see "Adding a repo with a GitHub
-copy"). The protection rule names the workflow's context, so a renamed job
-orphans the requirement: re-running the provisioner with the new context is
-what reports the mismatch.
+The gate workflow lives in the rig repo. The rig is connected to GitHub by
+promotion when the repo is added (see "Adding a repo with a GitHub copy"). The
+protection rule names the workflow's context, so a renamed job orphans the
+requirement: re-running the provisioner with the new context is what reports
+the mismatch.
 
 Verify in the web UI under Repository → Settings → Branches, and under Site
 administration → User accounts.
@@ -186,6 +186,28 @@ The failures seen on the live rigs so far, each closed or ticketed:
 | The startup context check alarms after a restart | Operator | raises `landing-forgejo-context:<rig>` | `gt escalate clear --fingerprint landing-forgejo-context:<rig>` once the landing is known good (gt-fn9e6.24) |
 | A rig's new Forgejo block is read only at daemon start | Operator | — | restart the daemon when no landing is in flight (see "Adding a repo with a GitHub copy") |
 | GitHub `main` is not an ancestor of the green commit that wanted promoting | Operator | leaves GitHub alone and raises `landing-promote-diverged:<rig>` | reconcile GitHub `main` with Forgejo's, then `gt escalate clear --fingerprint landing-promote-diverged:<rig>` (gt-fn9e6.37) |
+
+## Proving a rig's gate
+
+There is no standing `forgejo-probe-go` rule. A probe rule is an ordinary
+per-rig rule, added at a sitting when a rig's gate is to be proved and
+removed when the probing is over (dv-vjcd.2, devops repo).
+
+Ask the overseer for the rig's rule and run
+`sudo -u gt-forge gt-approve run forgejo-probe-go -- <rig> --repo OWNER/NAME`.
+The probe clones the rig's GitHub `main`, pushes it to the rig's Forgejo copy
+as `land/probe-<rig>` from a throwaway worktree of the rig's own repository
+(the same push the landing worker makes, so the rig's pre-push hook runs and
+a hook that refuses `land/*` fails the probe), waits for the real gate status
+and requires green. The branch and the worktree are deleted on every path.
+The landing worker's own pushes run hook-free (see the header of
+`.githooks/pre-push`); polecat and crew pushes keep the fence.
+`--town-root` says which town holds the rig; where that repository is absent
+the probe pushes from the clone, warns that the hooks were not exercised and
+exits 3, which is not a green run. A green probe records itself at
+`~/.config/gt/probe-<rig>.record`, mode 600: key=value lines naming the rig,
+the repository, the probed commit, the context, the verdict and the time,
+with `epoch=` in seconds. A `--dry-run` writes no record.
 
 ## Adding a repo with a GitHub copy
 
