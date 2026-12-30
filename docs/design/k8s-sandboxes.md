@@ -29,7 +29,12 @@ Polecats run in OpenShell sandboxes on Kubernetes: the gateway and the sandbox p
 1. Run `up.sh --register-town`. Skipped, the daemon's `openshell -g k8s` finds no `k8s` gateway. On the 12-07 rebuild its provider step failed once and passed when run again, so run it again if the provider step fails.
 2. Recreate every per-seat provider with `openshell-providers -g k8s --all-seats`. Skipped, the per-seat providers are gone and a seat has no credentials of its own.
 3. Recreate the `anthropic-oauth` provider from its token file. Skipped, the provider is absent and a seat cannot authenticate to Claude.
-4. Copy the seat image into the new registry before the first sling. The registry starts empty, so skipped, the first sling finds no seat image.
+4. Restart the daemon after step 9 and before the first sling: a daemon start copies the running commit's polecat image
+   from the CI registry into the sandbox registry's `gastown-polecat:dev`, keeping its digest
+   (`internal/daemon/polecat_image_devtag.go`). In its log, check for the `polecat image:` line saying
+   `dev moved to gt commit`. Seats pull by the digest the daemon pod records (`internal/session/image_pin.go`, gt-v2luii):
+   skipped, the first sling finds no seat image. Never fill the registry by rebuilding the image or with a tool that
+   rewrites the manifest. This path has not been observed on a rebuilt cluster.
 5. Apply `deploy/k8s/gt-cache/claim.yaml`. Skipped, every sling fails with `PersistentVolumeClaim does not exist`.
 6. Add the new cluster's entry to the daemon's own container kubeconfig: server `host.docker.internal:28444`, `tls-server-name localhost`. Skipped, `disk_maintenance` cannot see the cluster.
 7. Apply `deploy/k8s/sbx-deployer-rbac.yaml` with the admin kubeconfig, once per rebuild; see [The deployer's rights](#the-deployers-rights). Skipped, every deployer certificate is refused for read, policy and apply.
