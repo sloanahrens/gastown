@@ -39,7 +39,7 @@ var _ Writer = (*beads.Beads)(nil)
 // candidates were read from. Prefix routing is off: an id's prefix does not
 // get to send the write to another database. extraRoots are the directories
 // searched after the town root (see doltserver.BeadsDirForDatabase), for a
-// database whose workspace lives outside the town (gt-33etw).
+// database whose workspace lives outside the town.
 func WriterForDatabase(townRoot, dbName string, extraRoots ...string) (Writer, error) {
 	beadsDir, err := doltserver.BeadsDirForDatabase(townRoot, dbName, extraRoots...)
 	if err != nil {
@@ -67,7 +67,7 @@ func closeInChunks(ids []string, close func(ids ...string) error) (int, error) {
 
 const (
 	// deleteChunkAttempts is how many times one delete chunk is tried before
-	// the reaper gives up on it: the first try and two retries (gt-ujklm).
+	// the reaper gives up on it: the first try and two retries.
 	deleteChunkAttempts = 3
 	// deleteChunkRetryDelay is the wait before the first retry. Each further
 	// retry doubles it, so a chunk that fails twice waits 1 s and then 2 s.
@@ -80,7 +80,7 @@ const (
 // connection that died before the command ran. A lost reply is left out: the
 // delete may have landed, and a retry would then report a landed delete as
 // failed (the same line bdSerializationFailure draws in cmd/bd_contention_retry.go,
-// gt-ye21). A refusal or a bad id matches none of them and fails at once (gt-ujklm).
+// gt-ye21). A refusal or a bad id matches none of them and fails at once.
 var transientDeleteErrors = []string{
 	// Serialization failure: Dolt rolled the transaction back, so a retry
 	// cannot apply a delete twice (cmd/bd_contention_retry.go, landworker/retry.go).
@@ -96,7 +96,7 @@ var transientDeleteErrors = []string{
 // isTransientDeleteError reports whether a failed bd delete chunk may succeed
 // on a retry. Everything else is permanent or ambiguous: a refusal ("is still
 // referenced"), a bad id, a malformed request, or a lost reply fails the chunk
-// without waiting (gt-ujklm, gt-n0mcm).
+// without waiting.
 func isTransientDeleteError(err error) bool {
 	if err == nil {
 		return false
@@ -115,7 +115,7 @@ func isTransientDeleteError(err error) bool {
 // chunk all or nothing, so a failed chunk adds no count and the rest still run.
 // A chunk that fails on a transient error is tried deleteChunkAttempts times in
 // all (the first try and two retries) with a doubling backoff before it is
-// reported failed (gt-ujklm).
+// reported failed.
 func deleteInChunks(w Writer, ids []string) (int, int, []PurgeChunkFailure, error) {
 	return deleteInChunksSleeping(w, ids, time.Sleep)
 }
