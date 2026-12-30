@@ -9,15 +9,6 @@ Polecats run in OpenShell sandboxes on Kubernetes: the gateway and the sandbox p
 - **The control cluster is the control plane.** The daemon runs there and reaches the gateway through a relay. See [the architecture](../architecture.md#the-control-plane).
 - **Isolated from the town by default.** The kind VM has its own Colima profile, and the gateway is registered in a private CLI config (`XDG_CONFIG_HOME`).
 
-## Decisions (the operator, 2026-10-24)
-
-1. The gateway is reached on a fixed loopback port through a kind port mapping and a NodePort Service, not `kubectl port-forward`.
-2. A local registry runs beside kind; the polecat image is published to it, and the profile image becomes a registry reference.
-3. Sandboxes use the stable `forgejo` name.
-4. No persistent per-rig Go build cache at first; measure cold builds, then add a module proxy if needed.
-5. First seat `deepseek-flash-sandbox-k8s` at cap 1, done when five beads land through it.
-6. Order: kind wiring and registry, small backend beads, one bead end to end, then Dolt and Forgejo in-cluster, then GKE.
-
 ## Running it
 
 `deploy/k8s/kind/up.sh` builds the environment and prints the `export` line for the next shell; `--register-town` also copies the `k8s` entry and its client certificates into `~/.config/openshell`, where the daemon's `openshell -g k8s` looks. `down.sh` removes that town entry before it tears anything down, and refuses while `k8s` is the active gateway, since removing it would leave none selected (`--stop-vm` also stops the VM). `kind_test.sh` runs the stub-tool tests without a VM. `up.sh` runs helm only on a first install; a rerun on a deployed release never upgrades, since every upgrade regenerates the gateway's certificates, and chart or values changes reach the cluster through `gt town cluster apply --cluster gt-sbx` from an approved plan (`GT_K8S_FORCE_HELM` on a deployed release stops the run). Before changing a port, the profile or the directory, read the `GT_K8S_*` defaults in `deploy/k8s/kind/common.sh`.
@@ -50,18 +41,18 @@ The gt-sbx cluster has a control plane and two workers, `core` and `sandbox`; th
 - **Chart pin.** Use OpenShell chart 0.1.12 from `oci://quay.io/ai-openshell/charts/openshell`. The chart is published there under the `openshell` name from 0.1.10; the old ghcr reference has no 0.1.12.
 - **Manifest pins.** The first fetch records each downloaded manifest's digest beside it (agent-sandbox, metrics-server), and a changed manifest fails the run; set `GT_K8S_AGENT_SANDBOX_SHA256` or `GT_K8S_METRICS_SERVER_SHA256` to pin one from the first fetch.
 - **The first certificate read can be stale.** After install the chart's certificate job can leave the gateway serving a different CA than the one first read from the secret. `up.sh` re-exports the client certificates until `gateway info` is healthy, bounded by `GT_K8S_CERT_TRIES`.
-- **Control-plane resources.** `up.sh` gives every container of the gateway statefulset (500m CPU, 1Gi memory) and of the agent-sandbox controller (100m, 128Mi) requests equal to limits, so both pods run Guaranteed and the kubelet evicts them after the BestEffort and Burstable pods under memory pressure. The gateway numbers come from a measured pod memory peak of 1541 MB across its restarts on 2026-11-25; its two containers share that figure, so 1Gi per container covers it where 768Mi per container had no room once the VM was starved (gt-1sf6og). The resource patches restart the pods but do not regenerate the gateway's certificates, so they need no certificate export. A first-install helm run does create them, and `up.sh`'s certificate export step exports the client certificates in the same run.
+- **Control-plane resources.** `up.sh` gives every container of the gateway statefulset (500m CPU, 1Gi memory) and of the agent-sandbox controller (100m, 128Mi) requests equal to limits, so both pods run Guaranteed and the kubelet evicts them after the BestEffort and Burstable pods under memory pressure. The gateway's two containers share the pod's memory peak, so each is given 1Gi. The resource patches restart the pods but do not regenerate the gateway's certificates, so they need no certificate export. A first-install helm run does create them, and `up.sh`'s certificate export step exports the client certificates in the same run.
 - **Client key format.** The CLI needs a PKCS8 key; escape the dot in jsonpath keys (`tls\.key`) or the file is silently empty.
 - **Active gateway.** `openshell gateway add` makes the new gateway active, so a town registration reads the active gateway first and selects it back afterwards; a restore that fails stops the run and names the `openshell gateway select` to run. A rebuild replaces the client certificates, so `--register-town` re-adds only the `k8s` entry on every run. The old entry is removed before the new certificates are written, and an exit trap re-adds it and selects the previous gateway if the run stops in between, so a failed registration never leaves the daemon without `k8s`. A run that finds no active gateway in the town config says so and leaves `k8s` active.
 - **Docker context.** `colima start` switches Docker's global context and sends the town's plain `docker` calls to the wrong VM. Every kind and registry call here uses the VM's socket through `DOCKER_HOST`; if colima flips the context anyway, `up.sh` restores the original.
 - **Ports.** Someone else may already listen on a port; `up.sh` refuses a busy gateway port and never signals the other process.
-- **Image GC.** kind's kubelet garbage-collects no images by default, which once filled the VM's disk (gt-ppgga). Read `deploy/k8s/kind/cluster.yaml` for the thresholds before changing the kubelet's image GC; it applies to every node, so a rebuilt cluster prunes unused images from its first start.
+- **Image GC.** kind's kubelet garbage-collects no images by default, which fills the VM's disk. Read `deploy/k8s/kind/cluster.yaml` for the thresholds before changing the kubelet's image GC; it applies to every node, so a rebuilt cluster prunes unused images from its first start.
 - **NetworkPolicy lag.** kindnet starts filtering a new pod some time after the pod has its address (about 1 s observed, no bound in its code), so a policy created before the workload does not cover the pod's first moments, and a connection opened then stays open. Seat commands do not depend on it: OpenShell binds every workload socket to loopback and brokers each connect inside the pod, and fails closed at start if it cannot. Only the runtime's own start code runs outside that confinement. The control cluster's k3s controller has the same per-pod lag.
 - **VM inotify limit.** `up.sh` sets `fs.inotify.max_user_instances` in the sandbox VM to 1024 (`inotify_min` in `deploy/k8s/kind/up.sh`). Every run reads the limit and raises it when it is lower, and a read or write that fails stops the run. A rebuilt VM starts at the kernel's 128, which containerd's OOM watches exhaust. A seat's OOM kill then has no exit code.
 
 ## What the render keeps and drops
 
-The OpenShell gateway lives in the `gt-sbx` cluster and creates one pod per running polecat. The gateway and the agent-sandbox controller run Guaranteed (requests equal limits), so the kubelet evicts them last under memory pressure. The OpenShell render (`deploy/k8s/sbx/openshell.go`) drops the chart's helm hook documents and every Secret from the objects it applies, and names the Secrets for the existence check. A sandbox can reach only what its policy allows.
+The OpenShell gateway lives in the `gt-sbx` cluster and creates two pods per running polecat, the agent pod and its `os-supervisor-<id>` pod. The gateway and the agent-sandbox controller run Guaranteed (requests equal limits), so the kubelet evicts them last under memory pressure. The OpenShell render (`deploy/k8s/sbx/openshell.go`) drops the chart's helm hook documents and every Secret from the objects it applies, and names the Secrets for the existence check. A sandbox can reach only what its policy allows.
 
 ## VM DNS after a Mac reboot
 
@@ -69,7 +60,7 @@ A Mac reboot can leave a Colima VM's resolver pointing at an address that no lon
 
 ## The gt-sbx desired set
 
-This section says what the deployer owns on the gt-sbx cluster and what stays in the bootstrap. Each claim names the file or command that shows it; the last subsection says what was not checked. There is no live cluster or chart render in the sandbox this was written in, so the code is the source.
+This section says what the deployer owns on the gt-sbx cluster and what stays in the bootstrap. Each claim names the file or command that shows it.
 
 ### Apply order
 
@@ -110,7 +101,7 @@ printed before the first apply are how an operator undoes by hand.
 - **The metrics-server manifest** that `up.sh` applies, including the APIService `v1beta1.metrics.k8s.io`.
 - **The deployer's own RBAC objects,** which the operator applies from `deploy/k8s/sbx-deployer-rbac.yaml` in the sitting; see [The deployer's rights](#the-deployers-rights).
 
-The cluster lists were copied by hand from `deploy/k8s/kind/cluster.yaml`, `up.sh` and kind's defaults; the `sbxRuntime` comment says no live cluster was read for them. A missed object shows as an extra in the compare, and the fix is one more row.
+The cluster lists were copied by hand from `deploy/k8s/kind/cluster.yaml`, `up.sh` and kind's defaults. A missed object shows as an extra in the compare, and the fix is one more row.
 
 ### The deployer's rights
 
@@ -159,10 +150,3 @@ The deployer does not apply these. Each is run by `deploy/k8s/kind/up.sh` or `do
 - **Sandbox profiles and providers:** created on the gateway through the CLI, not as cluster objects and not in the render. `up.sh --register-town` runs `cmd/openshell-providers`, which creates the `deepseek` and `forgejo-polecat` providers from the key files under `~/.config/gt`. A provider the gateway already has is left alone. It does not create the `anthropic-oauth` provider or the per-seat `forgejo-seat-NAME` providers. Before creating a per-seat provider, read [Per-seat Forgejo providers](../openshell-gateway.md#per-seat-forgejo-providers).
 
 `up.sh` also applies the PriorityClasses (`up.sh`, before the metrics-server step), `gateway-nodeport.yaml` and `control-plane-services.yaml`, and the render places the same objects. The PriorityClasses apply only on a first install (no deployed openshell release). The gateway NodePort and the control-plane Services apply only while the install is unfinished: a first install, or a run that finds no `gt-bootstrap` marker because an earlier run stopped before writing it. On a deployed cluster that has the marker, `up.sh` leaves all three to the deployer from an approved plan.
-
-### What was not verified
-
-- No live cluster was read. The runtime lists are copies of the code's lists, not observations.
-- No real chart was rendered. `helm` and the pinned chart are not in the sandbox, and the chart fixture is trimmed, so the certgen Secret names come from the fixture, and the random value of the template Secret comes from the render's comment.
-- The agent-sandbox manifest's objects were not listed one by one; its bytes must match `AgentSandboxSHA256` before the render uses them.
-- The sandbox profiles and providers were checked against the docs and bead titles, not against a gateway.
