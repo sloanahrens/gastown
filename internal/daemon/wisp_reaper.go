@@ -250,8 +250,7 @@ func (d *Daemon) openReaperDB(dbName string, readTimeout, writeTimeout time.Dura
 // reaper package, which selects with SQL and writes through bd.
 func (d *Daemon) reapWispsInline(config *WispReaperConfig, maxAge, deleteAge, staleIssueAge time.Duration, cycle *dogCycle) {
 	// A daemon runs under a town root. With none, the sweep would read no
-	// intent records and run without their protection, so it refuses
-	//.
+	// intent records and run without their protection, so it refuses.
 	if d.config.TownRoot == "" {
 		d.logger.Printf("wisp_reaper: refusing the sweep: no town root to read the intent records")
 		cycle.failStep("scan", "no town root")

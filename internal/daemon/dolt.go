@@ -67,8 +67,7 @@ const DefaultDoltHealthCheckInterval = agentconfig.DefaultDoltHealthCheckInterva
 // DefaultDoltServerConfig returns the paths and identity of the server the
 // daemon manages. The backoff knobs are left unset: the accessors on
 // DoltServerConfig hold their defaults, so a daemon.json block that sets one
-// is read through them and one that omits it gets the same value here
-// .
+// is read through them and one that omits it gets the same value here.
 func DefaultDoltServerConfig(townRoot string) *DoltServerConfig {
 	return &DoltServerConfig{
 		Enabled: false, // Opt-in
@@ -223,8 +222,7 @@ func (m *DoltServerManager) containerStop(townRoot string) error {
 
 // containerStateUnknownError marks isRunningWithError's answer when the
 // container's docker state could not be read: the daemon knows neither that
-// the container is up nor that it is stopped, so no stop or start is safe
-// .
+// the container is up nor that it is stopped, so no stop or start is safe.
 type containerStateUnknownError struct{ err error }
 
 func (e *containerStateUnknownError) Error() string { return e.err.Error() }
@@ -452,8 +450,8 @@ func (m *DoltServerManager) Status() *DoltServerStatus {
 		Host: m.config.Host,
 	}
 
-	// A container's Dolt has no pid here: its status is the SQL ping's answer
-	//. A setting that will not parse is reported, never read as a
+	// A container's Dolt has no pid here: its status is the SQL ping's
+	// answer. A setting that will not parse is reported, never read as a
 	// stopped server.
 	if name, err := m.externalContainer(); err != nil {
 		status.Error = err.Error()
