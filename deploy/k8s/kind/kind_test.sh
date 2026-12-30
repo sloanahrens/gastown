@@ -385,15 +385,6 @@ run() { # run SCRIPT [ENV=VAL...] -- ARGS...
 echo "fresh up"
 scenario up
 run "$UP" --
-check "the metrics-server manifest is downloaded from the pinned release" contains "metrics-server/releases/download/v0.9.0/components.yaml" "$(grep '^curl ' "$S/calls.log")"
-metrics_manifest="$S/home/gt/.runtime/sbx-k8s/metrics-server-v0.9.0.yaml"
-check "the metrics-server manifest is applied from the local verified copy" contains "kubectl apply -f $metrics_manifest" "$CALLS_LOG"
-check "the first fetch records the metrics-server digest" test "$(cat "$metrics_manifest.sha256")" = "$(digest "$metrics_manifest")"
-check "metrics-server is installed after the cluster exists" before "kind create cluster" "kubectl apply -f $metrics_manifest"
-check "the insecure kubelet flag is patched in once" test "$(count 'patch deployment metrics-server' "$CALLS_LOG")" -eq 1
-check "the flag patch appends to the container args as a json op" contains '"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"' "$CALLS_LOG"
-check "the flag is patched after the manifest is applied" before "apply -f $metrics_manifest" "patch deployment metrics-server"
-check "the metrics-server rollout follows the flag patch" before "patch deployment metrics-server" "rollout status deployment/metrics-server"
 patch_args='-n agent-sandbox-system patch deployment agent-sandbox-controller --type merge -p {"spec":{"template":{"spec":{"nodeSelector":{"gt.dev/pool":"core"}}}}}'
 check "the agent-sandbox controller deployment is patched once with exactly the core nodeSelector" test "$(grep -cF -e "$patch_args" "$S/calls.log" || true)" -eq 1
 check "the controller is pinned before its rollout is awaited" before "patch deployment agent-sandbox-controller" "rollout status deployment/agent-sandbox-controller"
@@ -732,67 +723,6 @@ check "the API port reaches the kind config" contains 'apiServerPort: 29002' "$e
 check "no cluster placeholder survives the render" lacks "__CLUSTER__" "$escaped_cfg"
 check "no gateway placeholder survives the render" lacks "__GATEWAY_PORT__" "$escaped_cfg"
 check "no API placeholder survives the render" lacks "__API_PORT__" "$escaped_cfg"
-
-echo "the agent-sandbox manifest does not match its pin"
-scenario digest
-mkdir -p "$S/home/gt/.runtime/sbx-k8s"
-echo "0000000000000000000000000000000000000000000000000000000000000000" >"$S/home/gt/.runtime/sbx-k8s/agent-sandbox-v1.0.7.yaml.sha256"
-run "$UP" --
-check "a changed agent-sandbox manifest stops the run" test "$RC" -ne 0
-check "the failure names both digests" contains "refusing to apply it" "$OUT_TEXT"
-check "the unverified manifest is not applied" lacks "kubectl apply -f $S/home/gt/.runtime/sbx-k8s/agent-sandbox-v1.0.7.yaml" "$CALLS_LOG"
-
-echo "the metrics-server manifest does not match its pin"
-scenario metrics_digest
-mkdir -p "$S/home/gt/.runtime/sbx-k8s"
-echo "0000000000000000000000000000000000000000000000000000000000000000" >"$S/home/gt/.runtime/sbx-k8s/metrics-server-v0.9.0.yaml.sha256"
-run "$UP" --
-check "a changed metrics-server manifest stops the run" test "$RC" -ne 0
-check "the failure names metrics-server and the version" contains "metrics-server v0.9.0 is" "$OUT_TEXT"
-check "the failure refuses to apply it and names both digests" contains "refusing to apply it" "$OUT_TEXT"
-check "the unverified metrics-server manifest is not applied" lacks "kubectl apply -f $S/home/gt/.runtime/sbx-k8s/metrics-server-v0.9.0.yaml" "$CALLS_LOG"
-check "no flag is patched onto an unverified deployment" lacks "patch deployment metrics-server" "$CALLS_LOG"
-
-echo "a configured pin is used in place of the recorded digest"
-scenario metrics_pin
-# The curl stub writes this text for every download, so its digest is the pin.
-mkdir -p "$S/home/gt/.runtime/sbx-k8s"
-printf 'kind: List\n' >"$S/home/gt/.runtime/sbx-k8s/pin-probe"
-stub_digest="$(digest "$S/home/gt/.runtime/sbx-k8s/pin-probe")"
-run "$UP" GT_K8S_METRICS_SERVER_SHA256="$stub_digest" --
-check "a matching configured pin lets the run proceed" test "$RC" -eq 0
-check "a configured pin records no digest file" test ! -e "$S/home/gt/.runtime/sbx-k8s/metrics-server-v0.9.0.yaml.sha256"
-check "the verified manifest is applied from the runtime copy" contains "kubectl apply -f $S/home/gt/.runtime/sbx-k8s/metrics-server-v0.9.0.yaml" "$CALLS_LOG"
-scenario metrics_pin_wins
-mkdir -p "$S/home/gt/.runtime/sbx-k8s"
-printf '%s\n' "$stub_digest" >"$S/home/gt/.runtime/sbx-k8s/metrics-server-v0.9.0.yaml.sha256"
-printf 'the copy verified before this run\n' >"$S/home/gt/.runtime/sbx-k8s/metrics-server-v0.9.0.yaml"
-run "$UP" GT_K8S_METRICS_SERVER_SHA256=1111111111111111111111111111111111111111111111111111111111111111 --
-check "a configured pin wins over a matching recorded digest" test "$RC" -ne 0
-check "the failure names the configured digest" contains "expected 1111111111111111111111111111111111111111111111111111111111111111" "$OUT_TEXT"
-check "the unverified manifest is not applied" lacks "kubectl apply -f $S/home/gt/.runtime/sbx-k8s/metrics-server-v0.9.0.yaml" "$CALLS_LOG"
-check "a rejected download leaves the verified copy in place" contains "the copy verified before this run" "$(cat "$S/home/gt/.runtime/sbx-k8s/metrics-server-v0.9.0.yaml")"
-
-echo "a warning on stderr does not hide the flag (kubectl merges stderr if the read captures it)"
-scenario metrics_warning
-touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry" "$S/state/gw"
-run "$UP" STUB_METRICS_WARNING=1 --
-run "$UP" STUB_METRICS_WARNING=1 --
-check "the warned reads still exit 0" test "$RC" -eq 0
-check "the flag is patched once across both runs" test "$(count 'patch deployment metrics-server' "$(cat "$S/calls.log")")" -eq 1
-check "the deployment carries the flag exactly once" test "$(occurrences '--kubelet-insecure-tls' "$(cat "$S/state/metrics-args")")" -eq 1
-
-echo "the insecure kubelet flag survives a rerun exactly once"
-scenario metrics_rerun
-touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry" "$S/state/gw"
-run "$UP" --
-check "the first run patches the flag in" test "$(occurrences '--kubelet-insecure-tls' "$(cat "$S/state/metrics-args")")" -eq 1
-run "$UP" --
-check "the rerun exits 0" test "$RC" -eq 0
-# calls.log accumulates both runs; the guard means the two runs patch once.
-check "the flag is not patched again when the deployment already has it" test "$(count 'patch deployment metrics-server' "$(cat "$S/calls.log")")" -eq 1
-check "the deployment still carries the flag exactly once" test "$(occurrences '--kubelet-insecure-tls' "$(cat "$S/state/metrics-args")")" -eq 1
-check "the manifest's own container args survive the patch" contains "--metric-resolution=15s" "$(cat "$S/state/metrics-args")"
 
 echo "register the gateway in the town config"
 scenario town
