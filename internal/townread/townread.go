@@ -51,6 +51,7 @@ var entries = []entry{
 	{"respawn-counts", 0, ".runtime/bead-respawn-counts.json"},
 	{"bird-report", 1, ".runtime/reports/%s/daily.html"},
 	{"hm-eval", 0, ".runtime/hm-eval.jsonl"},
+	{"attention-acks", 0, ".runtime/attention/acks-history.jsonl"},
 }
 
 // Names returns the listed names, in the order Path accepts them.
