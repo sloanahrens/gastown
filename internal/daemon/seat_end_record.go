@@ -222,23 +222,23 @@ func readSeatEndNoRecord(path string) (seatEndNoRecord, error) {
 // collectSeatEndNoRecords raises one high item per seat whose end found no
 // record of its work, keyed by the seat so it holds one item however many ticks
 // its marker stands. An item clears in either of two ways: a SEAT-END comment
-// naming the seat and its bead appears on the bead, or the bead is closed (a
-// seat that ended long ago never writes the comment).
+// naming the seat and its bead appears on the bead, or the bead is closed.
 //
 // A marker store that cannot be read fails the collection, so the previous
 // tick's items stand rather than clearing. A comment read or a status read that
-// does not answer is logged, and the item stands unless the other check clears
-// it: an unreadable check is unknown, not a record that appeared or a bead that
-// closed (gt-oa16rk, gt-gpy7o4).
+// fails is logged, and the item stands unless the other check clears it: an
+// unreadable check is unknown, not a record that appeared or a bead that closed.
+// A status read that answers no issue, with no error, is not logged; the item
+// stands (gt-oa16rk, gt-gpy7o4).
 func (s *attentionSources) collectSeatEndNoRecords(_ context.Context) ([]attention.Item, error) {
 	markers, err := readSeatEndNoRecords(s.d.config.TownRoot)
 	if err != nil {
 		return nil, err
 	}
+	h := &patrolScanHost{d: s.d, openRecoveryBeads: s.d.openRecoveryBeads}
 	read := s.seatEndRecord
 	if read == nil {
 		read = func(rig, name, bead string) (bool, error) {
-			h := &patrolScanHost{d: s.d, openRecoveryBeads: s.d.openRecoveryBeads}
 			_, found, err := h.seatEndRecord(rig, name, bead)
 			return found, err
 		}
@@ -252,7 +252,7 @@ func (s *attentionSources) collectSeatEndNoRecords(_ context.Context) ([]attenti
 		if found {
 			continue
 		}
-		closed, err := s.seatEndBeadClosed(marker.Bead)
+		closed, err := seatEndBeadClosed(h, marker.Bead)
 		if err != nil {
 			s.d.logger.Printf("attention: seat-end-no-record %s/%s on %s: reading the bead's status: %v", marker.Rig, marker.Polecat, marker.Bead, err)
 		}
@@ -264,16 +264,12 @@ func (s *attentionSources) collectSeatEndNoRecords(_ context.Context) ([]attenti
 	return out, nil
 }
 
-// seatEndBeadClosed reports whether bead is closed; a failed Show, or a status
-// it cannot read, is an error and never closed.
-func (s *attentionSources) seatEndBeadClosed(bead string) (bool, error) {
-	h := &patrolScanHost{d: s.d, openRecoveryBeads: s.d.openRecoveryBeads}
+// seatEndBeadClosed reports whether bead is closed. A failed Show, or a Show
+// that answers no issue, is never closed, so the item stands.
+func seatEndBeadClosed(h *patrolScanHost, bead string) (bool, error) {
 	is, err := h.recoveryBeads().Show(bead)
-	if err != nil {
+	if err != nil || is == nil {
 		return false, err
-	}
-	if is == nil {
-		return false, errors.New("the bead client returned no issue")
 	}
 	return beads.IssueStatus(strings.TrimSpace(is.Status)) == beads.StatusClosed, nil
 }

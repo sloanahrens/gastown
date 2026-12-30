@@ -502,33 +502,27 @@ func TestSeatEndNoRecordClears(t *testing.T) {
 	t.Errorf("events hold no cleared transition for %s", key)
 }
 
-// TestSeatEndNoRecordClearsWhenBeadClosed: a seat's item clears when its bead
-// closes; a bead the client cannot show keeps its item and is logged (gt-gpy7o4).
+// TestSeatEndNoRecordClearsWhenBeadClosed: a closed bead clears its item; a bead the client cannot show keeps it (gt-gpy7o4).
 func TestSeatEndNoRecordClearsWhenBeadClosed(t *testing.T) {
 	t.Parallel()
 	f := newAttentionFixture(t, keptSeatAttentionNow)
 	bd := beadsfake.New()
 	bd.Seed(beads.Issue{ID: endBead, Title: "seat"}, beads.Issue{ID: "gt-b2c3d", Title: "seat"})
 	f.d.openRecoveryBeads = func([]string) beads.Client { return bd }
-	seats := []seatEndNoRecord{
-		{Rig: endRig, Polecat: endPolecat, Bead: endBead},
-		{Rig: endRig, Polecat: "basalt", Bead: "gt-b2c3d"},
-		{Rig: endRig, Polecat: "nux", Bead: "gt-missing"}, // the fake does not hold this bead
-	}
+	seats := []seatEndNoRecord{{Rig: endRig, Polecat: endPolecat, Bead: endBead},
+		{Rig: endRig, Polecat: "basalt", Bead: "gt-b2c3d"}, {Rig: endRig, Polecat: "nux", Bead: "gt-missing"}}
 	for _, m := range seats {
-		if err := recordSeatEndNoRecord(f.d.config.TownRoot, m.Rig, m.Polecat, m.Bead); err != nil {
-			t.Fatalf("recordSeatEndNoRecord: %v", err)
-		}
+		writeSeatEndNoRecordFile(t, f.d.config.TownRoot, m.Polecat+".json", `{"bead":"`+m.Bead+`"}`)
 	}
-	seatEndNoRecordSource(f, nil) // no seat carries a SEAT-END comment
+	seatEndNoRecordSource(f, nil)
 	st := f.tick(t, keptSeatAttentionNow)
 	for _, m := range seats {
 		if _, ok := attention.Find(st, seatEndNoRecordKey(m.Rig, m.Polecat)); !ok {
 			t.Errorf("first tick holds no item for %s/%s, want one", m.Rig, m.Polecat)
 		}
 	}
-	if want := "seat-end-no-record gastown/nux on gt-missing"; !strings.Contains(f.logs.String(), want) {
-		t.Errorf("log %q does not name the seat and bead the client cannot show, want %q", f.logs.String(), want)
+	if !strings.Contains(f.logs.String(), "seat-end-no-record gastown/nux on gt-missing") {
+		t.Errorf("log %q does not name the seat and bead the client cannot show", f.logs.String())
 	}
 	if err := bd.Close(endBead); err != nil {
 		t.Fatalf("Close: %v", err)
