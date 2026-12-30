@@ -8,6 +8,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -48,6 +49,24 @@ func sharedCmdLookups(name string, src []byte, names map[string]bool) ([]string,
 	return reports, nil
 }
 
+// sharedCmdNames returns the package-level vars whose names end in Cmd, across
+// files. It is an error when there are none: the scan would then match nothing
+// and pass.
+func sharedCmdNames(files []*ast.File) (map[string]bool, error) {
+	names := map[string]bool{}
+	for _, file := range files {
+		for n, obj := range file.Scope.Objects {
+			if obj.Kind == ast.Var && strings.HasSuffix(n, "Cmd") {
+				names[n] = true
+			}
+		}
+	}
+	if len(names) == 0 {
+		return nil, errors.New("no package-level var ending in Cmd found")
+	}
+	return names, nil
+}
+
 // TestNoTestLooksUpASharedCommandWithFind fails when a test calls Find or
 // Traverse on a package-level command var the whole package shares: cobra
 // records the name on that command, a write parallel tests race on (gt-06ysvi).
@@ -58,7 +77,7 @@ func TestNoTestLooksUpASharedCommandWithFind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	names := map[string]bool{}
+	var files []*ast.File
 	var tests []string
 	for _, e := range entries {
 		name := e.Name()
@@ -72,23 +91,20 @@ func TestNoTestLooksUpASharedCommandWithFind(t *testing.T) {
 		if strings.HasSuffix(name, "_test.go") {
 			tests = append(tests, name)
 		}
-		for n, obj := range file.Scope.Objects {
-			if obj.Kind == ast.Var && strings.HasSuffix(n, "Cmd") {
-				names[n] = true
-			}
-		}
+		files = append(files, file)
 	}
-	// sharedCmdLookups refuses an empty set, but it runs only for a test file
-	// holding Find( or Traverse(, so the refusal is made here as well.
-	if len(names) == 0 {
-		t.Fatal("no package-level var ending in Cmd found")
+	names, err := sharedCmdNames(files)
+	if err != nil {
+		t.Fatal(err)
 	}
 	for _, name := range tests {
 		src, err := tree.Source(name)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		// A file that never names either lookup cannot hold a report.
+		// A file that never names either lookup cannot hold a report. A file
+		// holding one is parsed again by sharedCmdLookups, which keeps its own
+		// signature.
 		if !bytes.Contains(src, []byte("Find(")) && !bytes.Contains(src, []byte("Traverse(")) {
 			continue
 		}
@@ -118,6 +134,44 @@ func TestNoTestLooksUpASharedCommandSynthetic(t *testing.T) {
 	}
 	if _, err := sharedCmdLookups("x_test.go", []byte("package cmd\nfunc f() {}\n"), nil); err == nil {
 		t.Error("empty package-level command set was accepted")
+	}
+}
+
+// TestSharedCmdNames checks the refusal of sharedCmdNames: a package with no
+// command var name is an error, so the lookup scan cannot pass by matching
+// nothing.
+func TestSharedCmdNames(t *testing.T) {
+	t.Parallel()
+	parse := func(t *testing.T, src string) *ast.File {
+		t.Helper()
+		file, err := parser.ParseFile(token.NewFileSet(), "x.go", src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	tests := []struct {
+		name    string
+		files   []*ast.File
+		want    map[string]bool
+		wantErr bool
+	}{
+		{name: "no files", wantErr: true},
+		{name: "no var ending in Cmd", files: []*ast.File{parse(t, "package cmd\nvar sharedName = 1\n")}, wantErr: true},
+		{name: "a var ending in Cmd", files: []*ast.File{parse(t, "package cmd\nvar sharedCmd = newCmd()\n")}, want: map[string]bool{"sharedCmd": true}},
+	}
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := sharedCmdNames(tt.files)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v, want error %v", err, tt.wantErr)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("names = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 
