@@ -38,11 +38,11 @@ type hostSource struct {
 	// connections to it, which answers without a database round trip, so a
 	// server too busy to answer still reports its connection count.
 	doltPort string
-	// dockerContainer is a container whose filesystem is the Docker VM's disk,
-	// so df inside it reads the usage Docker Desktop fills (gt-mexpf). The
-	// default is hostprobe.DockerDiskContainer, the container the host agent
-	// probes for the same disk: the runner container the column used to name
-	// was retired with the Docker Forgejo stack (gt-gg9hv.35).
+	// dockerContainer is a container whose filesystem is the Docker
+	// VM's disk, so df inside it reads the usage Docker Desktop
+	// fills. The default is
+	// hostprobe.DockerDiskContainer, the container the host agent
+	// probes for the same disk.
 	dockerContainer string
 }
 

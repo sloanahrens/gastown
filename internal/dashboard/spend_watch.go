@@ -109,11 +109,10 @@ func writeSpendWatchVia(dir string, data []byte, create func(dir string) (spendT
 // createSpendTemp creates a temporary file beside the watch file under a random
 // name no other writer holds, so two writers of the same town each rename
 // their own reading and neither renames over a file the other is still writing.
-// It is created 0644 as os.WriteFile creates it, so the umask applies as it
-// always has. O_EXCL means a name already taken is an error the write reports,
-// never a file it overwrites; a 64-bit random name makes that unlikely, and the
-// next write draws a new name. A run that died mid-write leaves its own *.tmp
-// behind, where the fixed name used to be overwritten by the next run.
+// It is created 0644 as os.WriteFile creates it, so the umask applies.
+// O_EXCL means a name already taken is an error the write reports, never a file
+// it overwrites; a 64-bit random name makes that unlikely, and the next write
+// draws a new name. A run that died mid-write leaves its own *.tmp behind.
 func createSpendTemp(dir string) (spendTempFile, error) {
 	name := filepath.Join(dir, fmt.Sprintf("%s.%016x.tmp", spendWatchName, rand.Uint64()))
 	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)

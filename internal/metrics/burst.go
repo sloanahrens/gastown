@@ -59,14 +59,12 @@ func BurstInterval(idlePct, execTaxMS *float64) time.Duration {
 // RunBurst as one JSON line.
 //
 // The hourly snapshot cannot explain a spike: by the time it is taken the
-// burst is over. The reference burst is 17:07 on 2026-10-26 — 0 percent idle,
-// 243 ms of exec tax per exec, the overrun guard's tick 4 minutes late — and
-// the record holds none of it. A burst row is sampled often while the host is
-// pressed (BurstInterval), and each reading it cannot take is null rather than
-// zero, as the snapshot's groups leave theirs: a host whose top failed is not
-// a host with no load. A row holding no reading at all is an error, and
-// RunBurst writes nothing for it, so a sampler that lost every seam cannot
-// pass for a quiet host.
+// burst is over. A burst row is sampled often while the host is pressed
+// (BurstInterval), and each reading it cannot take is null rather than zero,
+// as the snapshot's groups leave theirs: a host whose top failed is not a host
+// with no load. A row holding no reading at all is an error, and RunBurst
+// writes nothing for it, so a sampler that lost every seam cannot pass for a
+// quiet host.
 //
 // One sample costs the host_cpu group's four process-table reads and its
 // one-second window, one top, one daemon-log tail and one bd read per rig
