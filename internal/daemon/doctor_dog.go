@@ -92,6 +92,9 @@ type doctorLimits struct {
 	latency     time.Duration
 	orphans     int
 	backupStale time.Duration
+	// inContainer: the daemon runs in its container, which has no engine by
+	// design, so an engine-absent reap adds no note.
+	inContainer bool
 }
 
 // doctorReport is one cycle: findings fail the cycle, notes are logged.
@@ -118,7 +121,7 @@ func doctorDogFindings(p doctorProbes, lim doctorLimits) doctorReport {
 	if err != nil {
 		r.findings = append(r.findings, fmt.Sprintf("Dolt server unreachable: %v", err))
 		// Every other server check would fail for the same reason.
-		r.notes = append(r.notes, reapNotes(p, &r)...)
+		r.notes = append(r.notes, reapNotes(p, &r, lim.inContainer)...)
 		return r
 	}
 	r.latency = latency
@@ -173,7 +176,7 @@ func doctorDogFindings(p doctorProbes, lim doctorLimits) doctorReport {
 		}
 	}
 
-	r.notes = append(r.notes, reapNotes(p, &r)...)
+	r.notes = append(r.notes, reapNotes(p, &r, lim.inContainer)...)
 	return r
 }
 
@@ -189,7 +192,7 @@ func (e doctorSettingError) Unwrap() error { return e.err }
 // engineAbsentMarkers are the texts of a reap error that says the container
 // engine is not here at all: no docker program, no socket, no daemon behind it.
 // A daemon pod has none (gt-1saf37). Nothing in the cycle can start one, so the
-// step is skipped with a note.
+// step is skipped, with a note outside the container.
 var engineAbsentMarkers = []string{
 	"executable file not found",
 	"cannot connect to the docker daemon",
@@ -210,9 +213,9 @@ func engineAbsent(err error) bool {
 
 // reapNotes runs the debris reap. A removal that failed, an unusable
 // dolt.external_container, or an engine error that is not the engine's absence is
-// a finding; an engine that is absent is one skip note, since nothing here can
-// start it.
-func reapNotes(p doctorProbes, r *doctorReport) []string {
+// a finding; an absent engine is one skip note outside the container, and no note
+// inside it, where the absence is the design (gt-o5rg9c).
+func reapNotes(p doctorProbes, r *doctorReport, inContainer bool) []string {
 	var notes []string
 	rep, err := p.reap()
 	var setting doctorSettingError
@@ -220,7 +223,9 @@ func reapNotes(p doctorProbes, r *doctorReport) []string {
 	case errors.As(err, &setting):
 		r.findings = append(r.findings, fmt.Sprintf("slot reap skipped: %v", err))
 	case err != nil && engineAbsent(err):
-		notes = append(notes, fmt.Sprintf("slot reap skipped: no container engine here: %v", err))
+		if !inContainer {
+			notes = append(notes, fmt.Sprintf("slot reap skipped: no container engine here: %v", err))
+		}
 	case err != nil:
 		r.findings = append(r.findings, fmt.Sprintf("slot reap failed: %v", err))
 	}
@@ -323,6 +328,7 @@ func (d *Daemon) runDoctorDog() {
 		latency:     time.Duration(latencyMs) * time.Millisecond,
 		orphans:     orphanCount,
 		backupStale: time.Duration(backupStaleSec) * time.Second,
+		inContainer: d.containerMode,
 	})
 	for _, n := range r.notes {
 		d.logger.Printf("doctor_dog: %s", n)
