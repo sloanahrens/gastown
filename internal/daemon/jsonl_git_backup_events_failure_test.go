@@ -14,8 +14,9 @@ import (
 	"github.com/steveyegge/gastown/internal/beadsql"
 )
 
-// eventsFailureNow is the fake clock these tests start at; it is inside the
-// day a full export is allowed to wait for (eventsFullExportEvery).
+// eventsFailureNow is the fake clock these tests start at; it is within the
+// age a finished export may reach before a full pass
+// (eventsFullExportEvery).
 var eventsFailureNow = time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC)
 
 // seedEventsExport writes the events export and the state that matches it, so

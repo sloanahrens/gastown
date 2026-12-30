@@ -1961,12 +1961,17 @@ func TestEventsFullExportCountRead(t *testing.T) {
 			case tc.wantErr != "":
 				if len(escalations) != 1 || escalations[0].Escalation.Fingerprint != key || !strings.Contains(escalations[0].Escalation.Reason, tc.wantErr) {
 					t.Errorf("escalations = %+v, want one %s alert carrying %q", escalations, key, tc.wantErr)
+				} else if reason := escalations[0].Escalation.Reason; !strings.Contains(reason, "the next weekly full pass writes any missing rows again") || strings.Contains(reason, "within 24 hours") {
+					t.Errorf("alert reason = %q, want the next weekly full pass wording and no 24-hour promise", reason)
 				}
 			case tc.wantCount > len(exported):
 				if len(escalations) != 1 || escalations[0].Escalation.Fingerprint != key || len(clears) != 0 {
 					t.Fatalf("escalations = %+v, clears = %+v; want one %s alert and no clear", escalations, clears, key)
 				}
-				wantParts := []string{fmt.Sprintf("hq: %d rows are missing from the export", tc.wantDiff), "the next full pass, within 24 hours, writes them again"}
+				wantParts := []string{fmt.Sprintf("hq: %d rows are missing from the export", tc.wantDiff), "the next weekly full pass writes them again"}
+				if strings.Contains(escalations[0].Escalation.Reason, "within 24 hours") {
+					t.Errorf("alert reason = %q, want no 24-hour promise", escalations[0].Escalation.Reason)
+				}
 				if tc.zero {
 					wantParts = append(wantParts, "wrote 0 rows", fmt.Sprintf("the live table holds %d", tc.wantCount))
 				} else {

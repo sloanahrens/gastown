@@ -38,7 +38,8 @@ const (
 	// eventsFullExportEvery bounds how long the export may go without being
 	// rebuilt from the whole table: a deleted issue takes its events with it
 	// through the foreign-key cascade, and an append-only file would keep them
-	// for ever (gt-l7eeb). The pass runs weekly (gt-k493s0): it takes hours and reads about 135 MB of stored values.
+	// for ever (gt-l7eeb). The pass is weekly because it reads the whole table
+	// and takes hours.
 	eventsFullExportEvery = 7 * 24 * time.Hour
 
 	// eventsPartialFailAfter is how long a full pass may stay in progress before the cycle reports it as a failure.
@@ -436,11 +437,11 @@ func (d *Daemon) exportAllEventsToJsonlWith(ops eventsExportOps, db, dir, dataDi
 		count, err := d.eventsCount(db, dataDir, beadsql.BackupEventsCountThrough(db, countThrough, countID), exportTable)
 		if err != nil {
 			d.logger.Printf("jsonl_git_backup: %s/events: counting the live rows through the export's last row: %v", db, err)
-			d.escalateAlert(key, "jsonl_git_backup", fmt.Sprintf("%s: the full events export of %d rows could not be compared with the live table through (%s, %s): %v; the next full pass, within 24 hours, writes any missing rows again", db, n, countThrough, countID, err))
+			d.escalateAlert(key, "jsonl_git_backup", fmt.Sprintf("%s: the full events export of %d rows could not be compared with the live table through (%s, %s): %v; the next weekly full pass writes any missing rows again", db, n, countThrough, countID, err))
 		} else {
 			d.logger.Printf("jsonl_git_backup: %s/events: full export wrote %d rows, live count through (%q, %q) is %d, difference %d", db, n, countThrough, countID, count, count-int64(n))
 			if diff := count - int64(n); diff > 0 {
-				d.escalateAlert(key, "jsonl_git_backup", fmt.Sprintf("%s: %d rows are missing from the export: the full events export wrote %d rows, the live table holds %d through the export's last row (%s, %s). A row that commits during a pass behind its cursor waits; the next full pass, within 24 hours, writes them again.", db, diff, n, count, countThrough, countID))
+				d.escalateAlert(key, "jsonl_git_backup", fmt.Sprintf("%s: %d rows are missing from the export: the full events export wrote %d rows, the live table holds %d through the export's last row (%s, %s). A row that commits during a pass behind its cursor waits; the next weekly full pass writes them again.", db, diff, n, count, countThrough, countID))
 			} else {
 				d.clearAlerts("the full events export holds every live row through its last row", key)
 			}
@@ -452,11 +453,11 @@ func (d *Daemon) exportAllEventsToJsonlWith(ops eventsExportOps, db, dir, dataDi
 		count, err := d.eventsCount(db, dataDir, beadsql.BackupEventsCount(db), exportTable)
 		if err != nil {
 			d.logger.Printf("jsonl_git_backup: %s/events: counting the live rows of a zero-row full export: %v", db, err)
-			d.escalateAlert(key, "jsonl_git_backup", fmt.Sprintf("%s: the full events export of 0 rows could not be compared with the live table: %v; the next full pass, within 24 hours, writes any missing rows again", db, err))
+			d.escalateAlert(key, "jsonl_git_backup", fmt.Sprintf("%s: the full events export of 0 rows could not be compared with the live table: %v; the next weekly full pass writes any missing rows again", db, err))
 		} else {
 			d.logger.Printf("jsonl_git_backup: %s/events: full export wrote 0 rows, the live table holds %d rows", db, count)
 			if count > 0 {
-				d.escalateAlert(key, "jsonl_git_backup", fmt.Sprintf("%s: %d rows are missing from the export: the full events export wrote 0 rows, the live table holds %d; the next full pass, within 24 hours, writes them again.", db, count, count))
+				d.escalateAlert(key, "jsonl_git_backup", fmt.Sprintf("%s: %d rows are missing from the export: the full events export wrote 0 rows, the live table holds %d; the next weekly full pass writes them again.", db, count, count))
 			} else {
 				d.clearAlerts("the full events export holds every live row", key)
 			}
