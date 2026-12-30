@@ -3996,7 +3996,10 @@ func TestPartialExportCount(t *testing.T) {
 					return 0, errors.New("the comments read failed")
 				}
 				if name == "events" {
-					clk.Advance(75 * time.Second)
+					// The first page sends two events statements (After, then Group), so
+					// 40s each spends 80s of the 70s events budget: page one is appended,
+					// the next page finds the budget spent and the pass stays partial.
+					clk.Advance(40 * time.Second)
 				}
 				return table(name, q, dir, dataDir, budget)
 			}
