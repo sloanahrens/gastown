@@ -158,6 +158,50 @@ func TestResolveFormula(t *testing.T) {
 	})
 }
 
+// TestResolveFormulaRigPrefix: the rig resolveFormula reads default_formula from
+// carries the registry's beads config, so its identity bead is read under the
+// rig's own prefix. A rig the registry does not list, or a registry that cannot
+// be read, leaves Config nil.
+func TestResolveFormulaRigPrefix(t *testing.T) {
+	t.Parallel()
+	devops := `{"version":1,"rigs":{"devops":{"git_url":"x","beads":{"prefix":"dv"}}}}`
+	tests := []struct {
+		name, rigsJSON, rigName, wantPrefix string // rigsJSON "" writes no file; wantPrefix "" wants Config nil
+	}{
+		{"rig listed with its own prefix", devops, "devops", "dv"},
+		{"rig not in the registry", devops, "beads", ""},
+		{"registry file missing", "", "devops", ""},
+		{"registry unreadable", `{"version":1,"rigs":`, "devops", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			if tt.rigsJSON != "" {
+				if err := os.MkdirAll(filepath.Join(town, "mayor"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(town, "mayor", "rigs.json"), []byte(tt.rigsJSON), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r := townRigWithConfig(town, tt.rigName)
+			if tt.wantPrefix == "" {
+				if r.Config != nil {
+					t.Errorf("Config.Prefix = %q, want nil Config", r.Config.Prefix)
+				}
+				return
+			}
+			if r.Config == nil {
+				t.Fatalf("Config = nil, want prefix %q", tt.wantPrefix)
+			}
+			if r.Config.Prefix != tt.wantPrefix {
+				t.Errorf("Config.Prefix = %q, want %q", r.Config.Prefix, tt.wantPrefix)
+			}
+		})
+	}
+}
+
 // TestValidateNoTaskOnlySchedulerFlagsRejectsBranchAndPR: --branch and --pr
 // resume an existing branch, which only a task bead has; epic and convoy mode
 // must refuse them rather than drop them silently.
