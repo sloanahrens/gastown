@@ -384,6 +384,25 @@ func TestPolecatDirectiveUSSpelling(t *testing.T) {
 	}
 }
 
+// TestPolecatDirectiveNoBeadIDsInComments holds rule 14 to its no-bead-ids
+// bullet in rule 14's own section, so the same words in another rule fail it.
+func TestPolecatDirectiveNoBeadIDsInComments(t *testing.T) {
+	t.Parallel()
+	text := readDirective(t, "polecat.md")
+	start := strings.Index(text, "\n## 14. Docs and comments say what the code does\n")
+	end := strings.Index(text[start+1:], "\n## 15.")
+	if start < 0 || end < 0 {
+		t.Fatalf("polecat.md has no rule 14 section: heading at %d, rule 15 at %d", start, end)
+	}
+	rule := text[start : start+1+end]
+	if !strings.Contains(rule, "No bead ids") {
+		t.Error("rule 14 lacks the \"No bead ids\" clause")
+	}
+	if strings.Contains(rule, "which an id may name") {
+		t.Error("rule 14 still says history stays in the bead, which an id may name")
+	}
+}
+
 // TestPolecatDirectiveContradictionRule pins gt-hkllkj: rule 9 of the rendered
 // polecat directive carries the formula's contradiction rule -- when an
 // acceptance box and a Constraint cannot both hold, the seat escalates rather
