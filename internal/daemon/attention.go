@@ -1291,8 +1291,49 @@ func (s *attentionSources) collectGatewayRefusals(ctx context.Context) ([]attent
 		Key:      gatewayRefusalsKey,
 		Kind:     attention.KindBdGatewayRefusals,
 		Severity: attention.SeverityMedium,
-		Summary:  fmt.Sprintf("bd gateway refused %d calls in the last hour: %s", total, strings.Join(named, ", ")),
+		Summary:  fmt.Sprintf("bd gateway refused %d calls in the last hour: %s", total, strings.Join(named, ", ")) + gatewayRefusalCallers(s.now, stats.RecentRefusals),
 	}}, nil
+}
+
+// gatewayRefusalCallers is the "; by" part of the refusals summary: the refusals
+// in recent within the hour before now, grouped by actor and verb, the largest
+// first and ties by actor then verb, at most three groups. It is empty when none
+// falls in the hour; an empty actor is written (none) (gt-bbibgm).
+func gatewayRefusalCallers(now time.Time, recent []bdgateway.RecentRefusal) string {
+	type caller struct{ actor, verb string }
+	counts := make(map[caller]uint64)
+	for _, r := range recent {
+		if r.At.Before(now.Add(-refusalWindowSpan)) {
+			continue
+		}
+		actor := r.Actor
+		if actor == "" {
+			actor = "(none)"
+		}
+		counts[caller{actor, r.Verb}]++
+	}
+	groups := make([]caller, 0, len(counts))
+	for c := range counts {
+		groups = append(groups, c)
+	}
+	sort.Slice(groups, func(i, j int) bool {
+		a, b := groups[i], groups[j]
+		if counts[a] != counts[b] {
+			return counts[a] > counts[b]
+		}
+		if a.actor != b.actor {
+			return a.actor < b.actor
+		}
+		return a.verb < b.verb
+	})
+	if len(groups) == 0 {
+		return ""
+	}
+	named := make([]string, 0, 3)
+	for _, c := range groups[:min(len(groups), 3)] {
+		named = append(named, fmt.Sprintf("%s %s %d", c.actor, c.verb, counts[c]))
+	}
+	return "; by " + strings.Join(named, ", ")
 }
 
 // collectBDGatewayCap runs the cap collector this source holds. A nil

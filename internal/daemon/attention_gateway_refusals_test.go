@@ -150,3 +150,41 @@ func TestGatewayRefusalsAttentionEdgesNoAdd(t *testing.T) {
 		t.Errorf("failed reads changed the window from %d to %d samples, want no Add", samples, n)
 	}
 }
+
+// TestGatewayRefusalsAttentionNamesCallers: the summary names the three largest
+// actor and verb groups of the refusals in the hour before the tick, and an older
+// refusal is not counted: with only an older one there is no "; by" part.
+func TestGatewayRefusalsAttentionNamesCallers(t *testing.T) {
+	t.Parallel()
+	f := newAttentionFixture(t, refusalsTick)
+	f.src.refusalWindow = &RefusalWindow{}
+	var recent []bdgateway.RecentRefusal
+	tick := refusalsTick.Add(10 * time.Minute)
+	add := func(ago time.Duration, actor, verb string, n int) {
+		for i := 0; i < n; i++ {
+			recent = append(recent, bdgateway.RecentRefusal{At: tick.Add(-ago), Actor: actor, Verb: verb})
+		}
+	}
+	tickWith := func(at time.Time, forbidden uint64) []attention.Item {
+		return refusalsTickWith(t, f, at, func(context.Context) (bdgateway.GatewayStats, error) {
+			return bdgateway.GatewayStats{Refusals: map[string]uint64{"forbidden": forbidden}, RefusalsPresent: true, RecentRefusals: recent}, nil
+		})
+	}
+	tickWith(refusalsTick, 0)
+	add(61*time.Minute, "town/crew/kestrel", "read", 5)
+	add(50*time.Minute, "town/crew/robin", "update", 3)
+	add(20*time.Minute, "town/crew/eagle", "update", 2)
+	add(5*time.Minute, "", "show", 2)
+	add(5*time.Minute, "town/crew/kestrel", "read", 1)
+	const want = "bd gateway refused 6 calls in the last hour: forbidden 6; by town/crew/robin update 3, (none) show 2, town/crew/eagle update 2"
+	if items := tickWith(tick, 6); len(items) != 1 || items[0].Summary != want {
+		t.Fatalf("items = %+v, want one item with summary %q", items, want)
+	}
+
+	recent = nil
+	add(61*time.Minute, "town/crew/kestrel", "read", 5)
+	const quiet = "bd gateway refused 12 calls in the last hour: forbidden 12"
+	if items := tickWith(tick.Add(10*time.Minute), 12); len(items) != 1 || items[0].Summary != quiet {
+		t.Fatalf("items = %+v, want one item with summary %q", items, quiet)
+	}
+}
