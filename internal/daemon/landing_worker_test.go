@@ -3100,7 +3100,7 @@ func TestRigListedForGateAheadLandsSerially(t *testing.T) {
 	townRoot := t.TempDir()
 	promoteRigConfig(t, townRoot, "gastown", filepath.Join(t.TempDir(), "promote-gastown.key"))
 	d := newForgejoPromoteDaemon(t, townRoot, "")
-	d.patrolConfig.Patrols.LandingWorker.GateAhead = &config.GateAheadConfig{Rigs: []string{"gastown"}, MinReady: 3}
+	d.patrolConfig.Patrols.LandingWorker.GateAhead = json.RawMessage(`{"rigs":["gastown"],"min_ready":3}`)
 	w, err := d.newRigLandingWorker("gastown")
 	if err != nil {
 		t.Fatalf("newRigLandingWorker: %v", err)
