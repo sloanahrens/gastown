@@ -27,8 +27,9 @@ func TestBeadShow(t *testing.T) {
 			return "◇ gt-x · title\n", readErr
 		}))
 		c.SetOut(io.Discard)
-		c.SetArgs([]string{"--json", "-v", "gt-x"})
-		err := c.Execute()
+		taskDir := t.TempDir()
+		writeFile(t, filepath.Join(taskDir, taskfile.ModeFile), "dolt\n")
+		err := runShowAt(c, []string{"--json", "-v", "gt-x"}, filepath.Join(taskDir, "TASK.md"))
 		if !errors.Is(err, readErr) {
 			t.Errorf("err = %v, want the read's error", err)
 		}
@@ -50,13 +51,11 @@ func TestBeadShow(t *testing.T) {
 	})
 }
 
-// TestShowFileMode runs the show body over a seat's task path. A file-mode seat
-// is refused before any bead read, an unreadable marker returns its error, and
-// a seat outside file mode still reads the bead (gt-uzpggx).
+// TestShowFileMode runs show over a seat's task path: file mode refuses before any
+// bead read, an unreadable marker returns its error, and other seats still read (gt-uzpggx).
 func TestShowFileMode(t *testing.T) {
 	t.Parallel()
 	const task = "# TASK gt-uzpggx: file mode\n\n## Goal\n\nRead the task file.\n"
-	// showOver runs show over taskPath; reads counts the bead reads it ran.
 	showOver := func(taskPath string, args ...string) (string, int, error) {
 		reads := 0
 		c := newBeadShowCmd()
