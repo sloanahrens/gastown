@@ -400,7 +400,7 @@ const (
 	TrackerBackupCopyContainer = "trackerbackup-copy"
 	TrackerBackupDumpContainer = "trackerbackup"
 	// TrackerBackupKeep is how many dumps trackerbackup keeps, tonight's included.
-	TrackerBackupKeep = 7
+	TrackerBackupKeep = 14
 	// TrackerBackupPgBin is the postgres image's pg_dump directory. The image's
 	// major version is the caller's TrackerBackupImage, which must match the 17.x
 	// server in deploy/tracker/docker-compose.yml.
