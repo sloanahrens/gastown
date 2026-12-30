@@ -352,6 +352,23 @@ func TestCostProvidersClaudeFigures(t *testing.T) {
 	}
 }
 
+// A window under six hours draws no per-hour figure, and the row says so in
+// place of the last day's pace (gt-45bddc).
+func TestClaudeRowSaysThePaceIsTooYoung(t *testing.T) {
+	t.Parallel()
+
+	plan, charts := claudeFixture()
+	plan.PaceTooYoung = true
+	p := claudeCostProvider(costProvidersNow, nil, plan, charts, nil)
+
+	if p.PerHour1h != nil {
+		t.Errorf("per_hour_1h = %v, want unset while the pace is too young", *p.PerHour1h)
+	}
+	if !slices.Contains(p.Detail, "plan pace: under 6h of this week measured") {
+		t.Errorf("detail %q does not say the pace is too young", p.Detail)
+	}
+}
+
 // The month line names the weeks the history did not measure when there are
 // any, in the singular for one, and a month whose every week was measured says
 // nothing about them.
