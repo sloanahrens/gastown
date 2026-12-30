@@ -3991,15 +3991,20 @@ func TestPartialExportCount(t *testing.T) {
 			mustMkdirAll(t, filepath.Join(gitRepo, "hq"))
 			mustNoErr(t, writeEventsExportState(filepath.Join(gitRepo, "hq"), eventsExportState{Version: eventsExportStateVersion, LastCreatedAt: "2026-10-30 09:00:00", Rows: tc.priorRows, FullExportedAt: time.Date(2026, 10, 30, 9, 0, 0, 0, time.UTC)}))
 			table := (&eventsTableFake{rows: rows}).exporter(t, others)
+			eventsCalls := 0
 			d.jsonlTableExportFn = func(name string, q beadsql.Query, dir, dataDir string, budget time.Duration) (int, error) {
 				if name == "comments" && tc.failComments {
 					return 0, errors.New("the comments read failed")
 				}
 				if name == "events" {
-					// The first page sends two events statements (After, then Group), so
-					// 40s each spends 80s of the 70s events budget: page one is appended,
-					// the next page finds the budget spent and the pass stays partial.
-					clk.Advance(40 * time.Second)
+					// A page sends two events statements (After, then Group) and the 70s
+					// page budget restarts with each page. Advancing 75s on page two's
+					// first statement (call 3) lets page one append and leaves page two's
+					// next statement with its budget spent, so the pass stays partial.
+					eventsCalls++
+					if eventsCalls == 3 {
+						clk.Advance(75 * time.Second)
+					}
 				}
 				return table(name, q, dir, dataDir, budget)
 			}
