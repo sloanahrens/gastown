@@ -5,6 +5,10 @@ date: 2026-09-29
 
 > Update 2026-10-25: the SQLite trigger below is superseded by ADR 0006 (a town-owned tracker on
 > Postgres). The rest of this record stands while any rig still runs on Dolt.
+>
+> Update 2026-12-30: the backup is now a nightly `dolt_backup` of every database plus the JSONL
+> export to a separate repository, and history is now rewritten routinely by the rolling squash
+> for enabled databases (docs/design/dolt-squash.md).
 
 # Dolt stays for now, with no remote sync and no routine history rewrite
 
