@@ -3969,7 +3969,7 @@ func TestExportDatabaseToJsonlSupplementalSuccess(t *testing.T) {
 func TestPartialExportCount(t *testing.T) {
 	t.Parallel()
 	const priorRows, otherRows = 7, 25
-	rows := []eventsTestRow{{"11111111-1111-1111-1111-111111111111", "2026-10-31 10:00:00"}, {"11111111-1111-1111-1111-111111111112", "2026-10-31 10:00:01"}, {"11111111-1111-1111-1111-111111111113", "2026-10-31 10:00:02"}, {"11111111-1111-1111-1111-111111111114", "2026-10-31 10:00:03"}, {"11111111-1111-1111-1111-111111111115", "2026-10-31 10:00:04"}}
+	rows := bigEventRows(eventsFullPageRows + 1)
 	others := map[string]int{"issues": 10, "comments": 5, "config": 3, "dependencies": 2, "labels": 4, "metadata": 1}
 	for _, tc := range []struct {
 		priorRows    int
@@ -3989,14 +3989,14 @@ func TestPartialExportCount(t *testing.T) {
 			d.jsonlSupplementalTimeout = 84 * time.Second
 			gitRepo := t.TempDir()
 			mustMkdirAll(t, filepath.Join(gitRepo, "hq"))
-			mustNoErr(t, writeEventsExportState(filepath.Join(gitRepo, "hq"), eventsExportState{Version: eventsExportStateVersion, Rows: tc.priorRows, FullExportedAt: time.Date(2026, 10, 30, 9, 0, 0, 0, time.UTC)}))
+			mustNoErr(t, writeEventsExportState(filepath.Join(gitRepo, "hq"), eventsExportState{Version: eventsExportStateVersion, LastCreatedAt: "2026-10-30 09:00:00", Rows: tc.priorRows, FullExportedAt: time.Date(2026, 10, 30, 9, 0, 0, 0, time.UTC)}))
 			table := (&eventsTableFake{rows: rows}).exporter(t, others)
 			d.jsonlTableExportFn = func(name string, q beadsql.Query, dir, dataDir string, budget time.Duration) (int, error) {
 				if name == "comments" && tc.failComments {
 					return 0, errors.New("the comments read failed")
 				}
-				if name == "events" || name == "event_sizes" || name == "event_last" || name == "event_count" {
-					clk.Advance(10 * time.Second)
+				if name == "events" {
+					clk.Advance(75 * time.Second)
 				}
 				return table(name, q, dir, dataDir, budget)
 			}
