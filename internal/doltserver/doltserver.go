@@ -372,8 +372,8 @@ func (h *host) DefaultConfig(townRoot string) *Config {
 	// refuses: there is no fallback to DefaultPort.
 	ep, _ := h.resolveDoltEndpoint(townRoot)
 	config.Host, config.Port = ep.Host, ep.Port
-	// A town that names a container for its Dolt manages no host process
-	//. A name that does not parse is carried as an error so every
+	// A town that names a container for its Dolt manages no host
+	// process. A name that does not parse is carried as an error so every
 	// caller refuses instead of falling back to one.
 	if name, err := ep.ParseExternalContainer(); err != nil {
 		config.externalContainerErr = err
@@ -1433,8 +1433,8 @@ func (h *host) KillImposters(townRoot string) error {
 	// Any other port holder is only a candidate: never signal it before
 	// proving it is a dolt sql-server. On macOS Docker Desktop's
 	// com.docker.backend holds every published container port, so a test
-	// pointed at a Dolt container port found — and SIGTERMed — Docker itself
-	//. A holder that is not provably dolt (Docker fronting a
+	// pointed at a Dolt container port found — and SIGTERMed — Docker
+	// itself. A holder that is not provably dolt (Docker fronting a
 	// containerized Dolt, say) is skipped with a warning, not an error: there
 	// is no imposter we can act on, and `gt down` must not report a failure.
 	if err := h.VerifyDoltSQLServerPID(pid); err != nil {
@@ -1776,8 +1776,8 @@ var ErrIdentityUnverified = errors.New("process identity could not be verified")
 // from a pid file, or found listening on a port — must call this first, and
 // again right before any SIGKILL escalation: a port can be held by anything
 // (Docker Desktop's com.docker.backend holds every published container port
-// on macOS), and a pid file can outlive its process and name a reused PID
-// . On Windows there is no ps(1) and no argv to check; callers keep
+// on macOS), and a pid file can outlive its process and name a reused
+// PID. On Windows there is no ps(1) and no argv to check; callers keep
 // their previous behavior there.
 func (h *host) VerifyDoltSQLServerPID(pid int) error {
 	if pid <= 0 {
@@ -2163,8 +2163,8 @@ func (h *host) startExternalContainer(config *Config, name string) error {
 		if status := exitCode(err); status >= 0 {
 			// A non-zero exit is any reason docker refuses the start — no such
 			// container, a port clash, an engine that is down — so the message
-			// names both checks instead of asserting the container is missing
-			//. docker's stderr is not repeated: it can carry host
+			// names both checks instead of asserting the container is
+			// missing. docker's stderr is not repeated: it can carry host
 			// detail, and it is not needed to act.
 			return fmt.Errorf("docker start %s exited with status %d: check that dolt.external_container names a container that exists and that Docker can start it", name, status)
 		}
@@ -3379,8 +3379,8 @@ type InitRigResult struct {
 	// SkipReason is the line the caller reports when InitRig made no database
 	// for a rig that has none: its route names the tracker backend. It is
 	// empty whenever Created is true or the database already existed, so a
-	// caller can tell those cases apart without looking at the filesystem
-	//.
+	// caller can tell those cases apart without looking at the filesystem.
+	//
 	SkipReason string
 	// Remote says this run took InitRig's remote path, so the database lives on
 	// the town's remote Dolt server and has no local data directory. It reports
@@ -3410,8 +3410,8 @@ func (h *host) InitRig(townRoot, rigName string) (InitRigResult, error) {
 
 	// A rig whose route names the tracker backend keeps its beads there, so a
 	// database made here is one nothing reads: every data-directory walk still
-	// finds it, backs it up, measures it and reaps it as a leftover
-	//.
+	// finds it, backs it up, measures it and reaps it as a leftover.
+	//
 	route, err := rigTrackerRoute(townRoot, rigName)
 	if err != nil {
 		return InitRigResult{}, err
@@ -3630,8 +3630,8 @@ func databaseIdentifier(name string) (string, error) {
 // prefixes first: every route whose path starts with the rig's name (the way
 // beads.GetPrefixForRig reads it), and the beads prefix mayor/rigs.json records
 // for the rig. A table that cannot be read is an error, never nil: reading it
-// as "not on the tracker" would create the database the route refuses
-// .
+// as "not on the tracker" would create the database the route refuses.
+
 func rigTrackerRoute(townRoot, rigName string) (*beads.Route, error) {
 	routes, err := beads.LoadRoutes(beads.GetTownBeadsPath(townRoot))
 	if err != nil {
@@ -4371,8 +4371,8 @@ func (h *host) RemoveDatabase(townRoot, dbName string, force bool) error {
 			// A server that does not know the database has nothing open, so
 			// removing the directory is safe. Any other failure (timeout, lock,
 			// connection error) leaves the server possibly holding the files,
-			// so without --force stop here rather than delete them from under it
-			//.
+			// so without --force stop here rather than delete them from under it.
+			//
 			if !force && !isDatabaseUnknownError(dropErr.Error()) {
 				return fmt.Errorf("DROP DATABASE %q failed, directory left in place (use --force to remove anyway): %w", dbName, dropErr)
 			}
@@ -4634,8 +4634,8 @@ func (h *host) EnsureMetadataForBeadsDir(townRoot, beadsDir, rigName string, dol
 	// Callers from EnsureAllMetadata pass the actual DB prefix ("at", "be") so
 	// that rigs with short prefixes get the correct database name, not the full
 	// rig directory name.
-	// A registered rig's registry dolt_database outranks the rig name
-	//.
+	// A registered rig's registry dolt_database outranks the rig name.
+	//
 	explicitDB := len(doltDatabase) > 0 && doltDatabase[0] != ""
 	effectiveDB := rigName
 	if explicitDB {
@@ -5339,8 +5339,8 @@ var errNoProbeDatabase = errors.New("no database to probe")
 // Returns guard.Result: Pass if the server is writable, Fail if it is
 // read-only, Unknown if the probe could not run — no database to aim at, or
 // the write probe failed for some reason other than read-only. Unknown is not
-// "writable": a caller that acts only on Fail has decided that itself
-// .
+// "writable": a caller that acts only on Fail has decided that itself.
+
 func (h *host) CheckReadOnly(townRoot string) guard.Result {
 	config := h.DefaultConfig(townRoot)
 
