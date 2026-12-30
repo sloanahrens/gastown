@@ -45,38 +45,25 @@ func (l *Lander) gateCar(ctx context.Context, c *car, r reviewed) (gated, error)
 		// discarded if the gate ends the landing.
 		candRes *CandidateResult
 	)
-	if c.stored != nil {
-		// A stored run is rendered, not gated: no candidate gate runs, so there
-		// is no commit to announce as about to be gated (gt-kbzz2i).
-		run := *c.stored
-		candRes = &run
-		gateRes, gateErr = l.renderCandidate(w, run, 0)
-	} else {
-		// The candidate is announced just before its gate runs, so the hook sees
-		// the commit being gated ahead of the verdict (gt-49dh3n).
-		if l.CandidateBuilt != nil {
-			l.CandidateBuilt(w, merged)
-		}
-		run, ciVerdict, err := l.candidateGate(gateCtx, wt, dir, w, merged)
-		candRes, gateRes, gateErr = &run, ciVerdict, err
-		// A passed run at another sha adopted a remote candidate:
-		// CandidateGate.Run adopts only when adoptableCandidate proved it has
-		// the same parents and tree as the rebuilt merge (gt-ki68xf), so
-		// merging that sha is the same change on the same base and needs no
-		// new git call to prove it descends from base. c.merged and
-		// CandidateHead move only for a passed run, so a red run's refusal
-		// still names the sha handed to the gate. The sha becomes a merge head
-		// and a git argument, so only a full lowercase hex object name is
-		// taken; any other shape is refused.
-		if err == nil && run.State == CandidatePassed && run.SHA != "" && run.SHA != c.merged {
-			if (len(run.SHA) != 40 && len(run.SHA) != 64) || !isHexSHA(run.SHA) {
-				gateErr = &InfraError{Stage: "gate", Err: fmt.Errorf("the candidate gate passed %q, which is not a full hex commit sha", run.SHA)}
-			} else {
-				rebuilt := c.merged
-				c.merged = run.SHA
-				c.w.CandidateHead = run.SHA
-				l.logf("%s: merging the adopted candidate %s (rebuilt %s)", c.w.BeadID, shortSHA(run.SHA), shortSHA(rebuilt))
-			}
+	run, ciVerdict, err := l.candidateGate(gateCtx, wt, dir, w, merged)
+	candRes, gateRes, gateErr = &run, ciVerdict, err
+	// A passed run at another sha adopted a remote candidate:
+	// CandidateGate.Run adopts only when adoptableCandidate proved it has
+	// the same parents and tree as the rebuilt merge (gt-ki68xf), so
+	// merging that sha is the same change on the same base and needs no
+	// new git call to prove it descends from base. c.merged and
+	// CandidateHead move only for a passed run, so a red run's refusal
+	// still names the sha handed to the gate. The sha becomes a merge head
+	// and a git argument, so only a full lowercase hex object name is
+	// taken; any other shape is refused.
+	if err == nil && run.State == CandidatePassed && run.SHA != "" && run.SHA != c.merged {
+		if (len(run.SHA) != 40 && len(run.SHA) != 64) || !isHexSHA(run.SHA) {
+			gateErr = &InfraError{Stage: "gate", Err: fmt.Errorf("the candidate gate passed %q, which is not a full hex commit sha", run.SHA)}
+		} else {
+			rebuilt := c.merged
+			c.merged = run.SHA
+			c.w.CandidateHead = run.SHA
+			l.logf("%s: merging the adopted candidate %s (rebuilt %s)", c.w.BeadID, shortSHA(run.SHA), shortSHA(rebuilt))
 		}
 	}
 	ciContext = ciGateContext(gateRes)
