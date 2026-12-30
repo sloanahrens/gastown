@@ -787,10 +787,9 @@ func badStoryPointsLintBudgetMaxLines(c *DaemonPatrolConfig) (int, bool) {
 }
 
 // warnBadScheduledStopAfter says on warn that scheduled_stop_after is not a
-// usable duration and leaves the value in place: the overrun guard falls back
-// to its default limit on one it cannot use (overrunScheduledStopAfter), and a
-// caller that reads the config and saves it back must not erase what the
-// operator wrote. Save still refuses the value (validateDaemonPatrolConfig).
+// usable duration and leaves the value in place, so a caller that reads the
+// config and saves it back must not erase what the operator wrote. Save still
+// refuses the value (validateDaemonPatrolConfig).
 func warnBadScheduledStopAfter(warn io.Writer, c *DaemonPatrolConfig) {
 	if s := badScheduledStopAfter(c); s != "" {
 		fmt.Fprintf(warn, "warning: daemon.patrols.overrun_guard.scheduled_stop_after %q is not a duration of zero or more, using the default\n", s)
