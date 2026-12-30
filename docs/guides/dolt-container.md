@@ -18,11 +18,10 @@ storage](../design/dolt-storage.md).
 
 Before any rewrite of the database, read "Before any rewrite" in [Dolt history
 rewrites: offline procedures](../dolt-history-offline.md). Before any stop or
-restart of the server, drain it. The drain reads three things, and each must
-settle: no polecat in the `working` state, every `landing/<rig>` row at
-`0 pending`, and no Dolt maintenance running. Step 3 under "Pausing, stopping,
-starting and recovering the container" reads each one with its command. An
-unreadable reading is not zero, and it keeps the drain waiting.
+restart of the server, drain it: the three readings are polecats in the
+`working` state, the landing queue and Dolt maintenance, and step 3 under
+"Pausing, stopping, starting and recovering the container" gives each one's
+command and what it must read.
 
 ## Pausing, stopping, starting and recovering the container
 
@@ -30,22 +29,26 @@ When the server is already down, run `gt dolt dump` first to keep the evidence.
 Then skip step 3: there is nothing to drain and the readings cannot be taken.
 Set the holds in steps 1 and 2, and go to step 4.
 
-1. Dispatch hold. The overseer sets `seat-refill.hold` in the pod's town root,
-   using the exec form of the /gastown handbook. A seat never sets it, and a
-   file in the Mac's `~/gt` does nothing. Check: `gt town read daemon-log
-   --match 'Deferring scheduler dispatch: operator dispatch hold present' --tail 1`
-   prints a line timed after the hold was set, and `gt status` shows the
-   `dispatch` row as `held`.
+1. Dispatch hold. Ask the overseer to set the dispatch hold, the file
+   `seat-refill.hold` in the pod's town root; only the overseer sets it. Check,
+   this one only: `gt status` shows the `dispatch` row with the value `held`
+   (the health report refreshes on its own schedule, so read again until it
+   does).
 2. Roll hold. The dispatch hold does not stop a roll, so run `gt update hold
-   --reason "Dolt maintenance"`. Check: it exits 0. Then confirm no update Job is
-   running, as [the update guide](gt-update.md#holding-rolls-for-a-sitting) says.
-3. Drain. Read all three. A reading that cannot be taken, or that does not match
-   what is listed here, is not zero: wait and read again. Check: each bullet
-   below reads as stated.
+   --reason "Dolt maintenance"`. Check: it prints `roll hold set by <owner>:
+   Dolt maintenance`. Then confirm no update Job runs: `kubectl -n gt get jobs -l
+   app.kubernetes.io/name=gt-update` shows no active Job, and `gt update status`
+   prints the `roll hold:` line, as [the update guide](gt-update.md#holding-rolls-for-a-sitting) says.
+3. Drain. Read all three. A reading that cannot be taken is not zero: wait and
+   read again. Check: each bullet below reads as stated.
    - Polecats: `gt polecat list --all --json | jq '[.[] | select(.state=="working")] | length'` prints `0`.
-   - Landings: every `landing/<rig>` row in `gt status` reads `0 pending`. Do not set a landing hold first: the queue would never empty.
-   - Maintenance: `gt dolt status` prints no `⏸` pause line, and for each database `gt town read daemon-log --match 'squash: (WARNING: )?<db>: ' --tail 1` shows a line containing one of `no threshold tripped`, `, but the last run started`, `holding: the last backup`, `the run waits`, `the run held`, `the run finished` or `the run failed`. A line containing `, cut` (a run due now), `another daemon holds the run marker`, or other text may be a squash in flight: wait and read again.
-4. Pause, only once the drain reads zero: `gt dolt pause --reason 'Dolt container maintenance' --until 1h`. It writes the pause marker, `daemon/dolt.pause` in the pod's town root, and `gt dolt start` refuses while the pause holds. Check: `gt dolt status` prints a `⏸` line of the form `Dolt paused by <actor> until <time>: <reason>`.
+   - Landings: every `landing/<rig>` row in `gt status` has the value `0 pending`. A row with work reads `<n> pending, oldest <age>`. Do not set a landing hold first: the queue would never empty.
+   - Maintenance: `gt dolt status` shows no line `Dolt paused by ...`. Then read `gt town read daemon-log --match 'squash: ' --tail 60`. No squash run is in flight unless one of these two holds:
+     - the newest line starting `squash: due — ` has no later `squash: ` line: a check has started and has not reported;
+     - a database has a line `squash: <db>: due: ...` with no later line for that database containing one of: `the run finished`, `the run held`, `the run failed`, `the run waits`, `holding: the last backup`, `skipping this check`, `the run did not start`, `the deferral is not stamped`.
+
+   In either case wait and read again. If the ending line has not appeared after an hour (a daemon restart can cut a run off), ask the overseer before going on. Any other line, `no threshold tripped` among them, means no run for that database.
+4. Pause, only once the drain reads zero: `gt dolt pause --reason 'Dolt container maintenance' --until 1h`. It writes the pause marker, `daemon/dolt.pause` in the pod's town root, and `gt dolt start` refuses while the pause holds. Check: `gt dolt pause` prints `Dolt paused by <actor> until <time>: Dolt container maintenance`, and `gt dolt status` shows the same line.
 5. Stop, on the Mac: `docker stop gt-dolt`. Check: `docker inspect -f '{{.State.Running}}' gt-dolt` prints `false`.
 6. Do the work. To recover data, follow [Restoring a Dolt database from the
    nightly backup](../dolt-restore.md). It defines a night, a `.partial`
@@ -56,9 +59,10 @@ Set the holds in steps 1 and 2, and go to step 4.
    one-row table holding `1` (no password is needed from inside the data
    directory). Repeat until it does. If it does not after a few minutes, read
    `docker logs gt-dolt` and leave the pause and holds in place.
-8. Unpause: `gt dolt unpause`. Check: `gt dolt status` shows `running
-   (container gt-dolt)` and no `⏸` line.
-9. Release: `gt update release`, which prints whether a hold was lifted. Then the
+8. Unpause: `gt dolt unpause`. Check: it prints `Dolt pause lifted`, and `gt dolt
+   status` shows `Dolt server is running (container gt-dolt)` with no `Dolt
+   paused by` line.
+9. Release: `gt update release`. Check: it prints `roll hold released`. Then the
    overseer lifts the dispatch hold. Check: `gt status` no longer shows
    `dispatch` as `held`.
 
