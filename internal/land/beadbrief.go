@@ -39,6 +39,9 @@ const (
 	beadBriefDecisionsHeading = "\n## Decision comments\n\n"
 )
 
+// beadBriefCutLine ends the description part of a brief the cap cut.
+const beadBriefCutLine = "[brief cut here at the size cap: the rest of the description is not shown]"
+
 // beadBriefSections are the description sections the brief carries, in the
 // order it carries them rather than the order the author wrote them.
 var beadBriefSections = []string{"Goal", "Constraints", "Out of scope", "Gate"}
@@ -70,16 +73,19 @@ var decisionMarkers = func() []decisionMarker {
 	)
 }()
 
-// BeadBrief renders the work-item file om reads at landing (gt-0sztd): the
-// bead's Goal, Constraints, Out of scope and Gate sections, then its decision
-// comments oldest first, each under a line naming the author who wrote it.
+// BeadBrief renders the work-item file om reads at landing (gt-0sztd): Goal,
+// Constraints, Out of scope and Gate, then every other non-empty section in
+// description order as written except Acceptance, Size and Decision comments,
+// then decision comments oldest first under a line naming the author who wrote it.
 //
 // A section the description lacks or leaves empty is omitted, and a "## " line
 // inside a section body is demoted to "### " so the body cannot open a section
 // the description never had. The text is capped at beadBriefCap bytes by
 // dropping the oldest comment first; the newest is kept even when the sections
 // must be cut to make room for it, and cut to fit when it alone outgrows the
-// cap. The cut lands on a rune boundary, so the file is valid UTF-8. A
+// cap. The description part is cut from the end and ends with beadBriefCutLine
+// whenever the cap cuts it; the cut lands on a rune boundary, so the file is
+// valid UTF-8. A
 // description with no sections and a bead with no qualifying comment leave the
 // title alone.
 //
@@ -93,10 +99,10 @@ func BeadBrief(description string, comments []beads.Comment, op *config.Operator
 	head := beadBriefHead(description)
 	entries := beadBriefDecisionEntries(comments, op)
 	if len(entries) == 0 {
-		return cutToBytes(head, beadBriefCap)
+		return cutBriefHead(head, beadBriefCap)
 	}
 	if room := beadBriefCap - beadBriefDecisionFloor; len(head) > room {
-		head = cutToBytes(head, room)
+		head = cutBriefHead(head, room)
 	}
 	// One byte stays for the trailing newline, so the file ends on a line.
 	budget := beadBriefCap - len(head) - len(beadBriefDecisionsHeading) - 1
@@ -121,21 +127,45 @@ func WriteBeadBrief(dir, description string, comments []beads.Comment, op *confi
 	return writeTemp(dir, "om-brief-*.txt", []byte(BeadBrief(description, comments, op)))
 }
 
-// beadBriefHead renders the title and the sections the description carries, in
-// beadBriefSections order, with the canonical heading spelling: the file reads
-// the same whichever casing or order the author wrote.
+// beadBriefHead renders the title and the sections the description carries: the
+// four beadBriefSections in their own order with the canonical heading
+// spelling, then every other non-empty section in description order headed as
+// the author wrote it.
 func beadBriefHead(description string) string {
 	sections := specdispatch.Sections(description)
+	names := append(append([]string{}, beadBriefSections...), specdispatch.SectionNames(description)...)
 	var b strings.Builder
 	b.WriteString(beadBriefTitle)
-	for _, name := range beadBriefSections {
-		body := sections[strings.ToLower(name)]
+	carried := map[string]bool{}
+	for _, name := range names {
+		key := strings.ToLower(name)
+		if carried[key] || beadBriefOmitted[key] {
+			continue
+		}
+		carried[key] = true
+		body := sections[key]
 		if body == "" {
 			continue
 		}
 		fmt.Fprintf(&b, "\n## %s\n\n%s\n", name, quoteBody(demoteSectionHeadings(body)))
 	}
 	return strings.TrimRight(b.String(), "\n") + "\n"
+}
+
+// beadBriefOmitted are the lower-case section names beyond the four the brief
+// never carries: om reads Acceptance from the criteria file, Size is not review
+// input, and Decision comments must not forge the decisions block.
+var beadBriefOmitted = map[string]bool{"acceptance": true, "size": true, "decision comments": true}
+
+// cutBriefHead cuts the description part of a brief to at most n bytes, ending
+// it with beadBriefCutLine when it does not fit; a brief that fits is returned
+// unchanged.
+func cutBriefHead(head string, n int) string {
+	if len(head) <= n {
+		return head
+	}
+	keep := max(n-len(beadBriefCutLine)-2, 0)
+	return strings.TrimRight(cutToBytes(head, keep), "\n") + "\n" + beadBriefCutLine + "\n"
 }
 
 // demoteSectionHeadings moves any "## " line in a section body down to "### ",
