@@ -3855,6 +3855,66 @@ func TestBackupCycleCommitsAPartialDatabasesOtherTables(t *testing.T) {
 	})
 }
 
+// TestBackupCyclePartialCountIsGuarded: the spike guard still judges a partial
+// database's count: a jump far above the spike growth cap, or no count at all,
+// withholds that database whole (gt-5m031).
+func TestBackupCyclePartialCountIsGuarded(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name      string
+		held      int
+		wantSpike bool
+	}{
+		{"a count far above the spike growth cap is withheld whole", defaultSpikeGrowthCap * 5, true},
+		{"a count of 0 is withheld whole", 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			faults := &partialExportFaults{partial: map[string]bool{"hq": true}, held: map[string]int{"hq": tc.held}}
+			d, rec := partialExportDaemon(t, faults)
+			gitRepo := d.patrolConfig.Patrols.JsonlGitBackup.GitRepo
+			d.syncJsonlGitBackup()
+
+			subjects := backupSubjects(t, d, gitRepo)
+			if len(subjects) < 2 {
+				t.Fatalf("subjects = %v, want a new backup commit", subjects)
+			}
+			subject := subjects[0]
+			if !strings.Contains(subject, "[PARTIAL: hq]") {
+				t.Errorf("subject = %q, want [PARTIAL: hq]", subject)
+			}
+			sizes, err := d.backupGitAt(gitRepo, 0).TreeFileSizes("HEAD")
+			if err != nil {
+				t.Fatalf("tree sizes: %v", err)
+			}
+			for path := range sizes {
+				if strings.HasPrefix(path, "hq/") || path == "hq.jsonl" {
+					t.Errorf("HEAD carries %s from the withheld partial database, want it withheld whole", path)
+				}
+			}
+			if sizes["gt/issues.jsonl"] == 0 {
+				t.Errorf("HEAD = %v, want the healthy gt/issues.jsonl committed", sizes)
+			}
+			open := rec.OpenEscalations(alertKeyJSONLSpike)
+			if tc.wantSpike {
+				if len(open) != 1 {
+					t.Fatalf("open %s escalations = %+v, want one", alertKeyJSONLSpike, open)
+				}
+				if !strings.Contains(subject, "[SPIKE: hq]") || !strings.Contains(subject, "hq=10") {
+					t.Errorf("subject = %q, want [SPIKE: hq] kept at its last verified hq=10", subject)
+				}
+			} else {
+				if len(open) != 0 {
+					t.Errorf("open %s escalations = %+v, want none for a database with no count", alertKeyJSONLSpike, open)
+				}
+				if strings.Contains(subject, "hq=") {
+					t.Errorf("subject = %q, want no hq count for a database with no count", subject)
+				}
+			}
+		})
+	}
+}
+
 // TestBackupCycleAgedPartialExportIsFailed: a partial events pass in progress
 // for eventsFullExportEvery or more raises the export alert naming the database
 // and its start time; a younger pass raises none and is only held back. An aged
