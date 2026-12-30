@@ -19,8 +19,8 @@ import (
 // the sandbox, with a reason naming both branches: a pool seat reuses the
 // polecat's name, so the record may be a later seat's whose sandbox is not the
 // rejected seat's. Every other answer is endHeldSandboxWith with the outbox
-// copied, whose refusals stand (gt-5fld0g); a hook naming bead does not keep
-// the seat (gt-8vko7e).
+// copied, whose refusals stand; a hook naming bead does not keep
+// the seat.
 func (h *patrolScanHost) rejectedBranchEnd(branch, bead string) func(caller, name string, rec session.SandboxRecord) string {
 	want := strings.TrimSpace(branch)
 	return func(caller, name string, rec session.SandboxRecord) string {
@@ -37,7 +37,7 @@ func (h *patrolScanHost) rejectedBranchEnd(branch, bead string) func(caller, nam
 // applies before it names a step by the seat — a non-empty worker that is one
 // safe path segment, on a branch that is not a crew's. A crew branch, an empty
 // worker and a worker no seat name may hold each answer "" and false, because
-// the landing is not that seat's to end (gt-q9hdm3).
+// the landing is not that seat's to end.
 func rejectedSandboxSeat(rigName string, w land.Work) (string, bool) {
 	name := strings.TrimSpace(w.Worker)
 	if name == "" || polecat.CheckSandboxSeatNames(rigName, name) != nil || strings.HasPrefix(w.Branch, authorkind.CrewPrefix) {
@@ -53,10 +53,9 @@ func rejectedSandboxSeat(rigName string, w land.Work) (string, bool) {
 // lock with rejectedBranchEnd, which ends it only while the record still names
 // the rejected branch, frees a seat whose hook names bead, and removes the
 // record on success, then ClearStaleHook releases the seat's claim where its
-// conditions hold (gt-nayme0). A seat with no sandbox record left releases its
-// claim only (gt-3omogk). A keep writes one log line naming the seat and the
-// reason; no kept record is written and no host directory is removed
-// (gt-l6ekgh).
+// conditions hold. A seat with no sandbox record left releases its
+// claim only. A keep writes one log line naming the seat and the
+// reason; no kept record is written and no host directory is removed.
 func (h *patrolScanHost) endRejectedSeatSandbox(rig, name, branch, bead string) {
 	rec, ok, absent := h.rejectedSeatRecord(rig, name)
 	if !ok {
@@ -82,7 +81,7 @@ func (h *patrolScanHost) endRejectedSeatSandbox(rig, name, branch, bead string) 
 // releaseRejectedSeatClaim releases a rejected seat's claim when its sandbox
 // record is already gone, running the delete path's two calls in its order.
 // Only a record still hooking the rejected bead is released; another hook, none
-// and a record that cannot be read all change nothing (gt-3omogk).
+// and a record that cannot be read all change nothing.
 func (h *patrolScanHost) releaseRejectedSeatClaim(rig, name, bead string) {
 	bead = strings.TrimSpace(bead)
 	if bead == "" {
@@ -103,12 +102,12 @@ func (h *patrolScanHost) releaseRejectedSeatClaim(rig, name, bead string) {
 }
 
 // recordRejectedCleanStatus records clean as a rejected seat's cleanup status
-// once its sandbox is deleted (gt-e60dy6): a files-mode seat never records one,
+// once its sandbox is deleted: a files-mode seat never records one,
 // so the reuse decision reads it cleanup-unknown. Clean is true because the
 // rejected head was pushed and submitted, and a files-mode gt done refuses
 // uncommitted work before its push, so the seat left no uncommitted work. It
 // writes no turn state (ClearClaim refuses one), keeps a status already
-// recorded, and builds no absent record (gt-zgl13s).
+// recorded, and builds no absent record.
 func (h *patrolScanHost) recordRejectedCleanStatus(rig, name string) {
 	seat := intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name}
 	exists, err := intent.Exists(h.town(), seat)
@@ -145,7 +144,7 @@ func (d *Daemon) rejectedSandboxEnder() func(rig, name, branch, bead string) {
 // goroutine through the seat-end accounting: a stopping daemon starts none, and a
 // failure never takes the landing down. It returns at once and never fails its
 // caller. The landing's bead id goes with the seat, so the end frees a seat still
-// hooked to the rejected bead (gt-i1hxzr, gt-8vko7e).
+// hooked to the rejected bead.
 func (d *Daemon) startRejectedSandboxEnd(rigName string, w land.Work) {
 	name, ok := rejectedSandboxSeat(rigName, w)
 	if !ok {
@@ -160,8 +159,7 @@ func (d *Daemon) startRejectedSandboxEnd(rigName string, w land.Work) {
 // patrol may judge now: that record and true only when no session is live and
 // the record reads. A live session, an unanswerable probe and an unreadable
 // record answer false with absent false and log why; no record answers false
-// with absent true, the one answer the seat end releases the claim on
-// (gt-a6dc64, gt-3omogk).
+// with absent true, the one answer the seat end releases the claim on.
 func (h *patrolScanHost) rejectedSeatRecord(rig, name string) (rec session.SandboxRecord, ok, absent bool) {
 	sessionName := h.sessionName(rig, name)
 	live, err := h.sandboxSeatSessionLive(sessionName)

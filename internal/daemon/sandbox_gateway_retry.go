@@ -12,22 +12,22 @@ import (
 
 // gatewayNoAnswerReason opens the keep reason of a seat whose gateway did not
 // answer. The full reason also names the time of the last try, so a reader
-// matches it by this prefix (gt-7h38pd).
+// matches it by this prefix.
 const gatewayNoAnswerReason = "gateway did not answer"
 
 // stoppedUnlandedReason is the keep reason of a Stopped sandbox whose seat's
-// landing record does not prove the work landed. The sandbox stays (gt-7h38pd).
+// landing record does not prove the work landed. The sandbox stays.
 const stoppedUnlandedReason = "stopped, work not proven landed"
 
 // sandboxKeptRecordStaleReason is the keep reason of a Stopped sandbox whose kept
 // record names a bead or branch the seat no longer holds, so the seat was slung
 // again since the landing. Its arguments are the recorded bead and branch, then
-// the bead and branch the seat holds now (gt-7h38pd).
+// the bead and branch the seat holds now.
 const sandboxKeptRecordStaleReason = "kept record names %s/%s, the seat now holds %s/%s"
 
 // gatewaySilentTickLimit is how many patrol ticks a kept seat's gateway may stay
 // silent before the queue raises the seat's item. It is a constant on purpose,
-// not a config key or a field: the limit was decided on the bead (gt-7h38pd).
+// not a config key or a field: the limit was decided on the bead.
 const gatewaySilentTickLimit = 6
 
 // gatewayNoAnswerKeepReason is the reason of a keep whose last gateway question
@@ -67,7 +67,7 @@ func (h *patrolScanHost) readKeptSeatFor(rig, name string) (keptSandboxSeatRecor
 // the gateway has stayed silent since it last answered. alarm is set when the
 // count cannot be kept in the seat's record: the kept record cannot be read or
 // written. The attention queue raises the seat's item at once, naming alarm,
-// without waiting for the count (gt-7h38pd).
+// without waiting for the count.
 type gatewayTally struct {
 	tries int
 	alarm string
@@ -134,7 +134,7 @@ func (h *patrolScanHost) writeKeptSeat(rig, name string, rec keptSandboxSeatReco
 // read is dated from now. The count of ticks is kept in memory as well as the
 // record: when the record cannot be written, the tally's alarm raises the seat,
 // and a write that works again clears that alarm. The caller holds the seat's
-// lock: the landing's end does, and countGatewayTryLocked does (gt-7h38pd).
+// lock: the landing's end does, and countGatewayTryLocked does.
 func (h *patrolScanHost) recordGatewayNoAnswer(rig, name string, landing sandboxSeatLanding, tick bool) {
 	now := h.d.clk().Now().UTC()
 	since, prevTries := now, 0
@@ -168,7 +168,7 @@ func (h *patrolScanHost) recordGatewayNoAnswer(rig, name string, landing sandbox
 // seat is kept and worth the lock; the count is made on a read taken under it. A
 // record that cannot be read raises the tally's alarm on this tick, since its
 // tries cannot be kept, and so does a lock that is not free in time. Any other
-// seat is asked again on the next tick with nothing recorded (gt-7h38pd).
+// seat is asked again on the next tick with nothing recorded.
 func (h *patrolScanHost) countGatewayTry(rec session.SandboxRecord) {
 	if rec.Rig == "" || rec.Polecat == "" {
 		return
@@ -197,7 +197,7 @@ func (h *patrolScanHost) countGatewayTry(rec session.SandboxRecord) {
 // lock: a landing that held the lock and cleared the record in between must not
 // be undone by this tick's write. A record that is gone counts nothing, writes
 // nothing, and drops the seat's tally. A record that no longer holds landing
-// facts is not a keep the tick can count, so it is left as it is (gt-7h38pd).
+// facts is not a keep the tick can count, so it is left as it is.
 func (h *patrolScanHost) countGatewayTryLocked(rec session.SandboxRecord) {
 	kept, ok, err := h.readKeptSeatFor(rec.Rig, rec.Polecat)
 	switch {
@@ -216,7 +216,7 @@ func (h *patrolScanHost) countGatewayTryLocked(rec session.SandboxRecord) {
 
 // settleGatewayKeep replaces a gateway keep with the reason the seat's end gives
 // once the gateway has answered and the end keeps the seat, so the keep does not
-// go on saying the gateway is silent (gt-7h38pd). A keep for any other reason is
+// go on saying the gateway is silent. A keep for any other reason is
 // left as it is.
 func (h *patrolScanHost) settleGatewayKeep(rec session.SandboxRecord, why string) {
 	if rec.Rig == "" || rec.Polecat == "" {

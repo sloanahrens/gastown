@@ -12,43 +12,43 @@ import (
 )
 
 // sandboxSeatSource is the one call a tick makes of the live seats: the seat
-// source read over the sandbox registry (gt-a24bcc).
+// source read over the sandbox registry.
 type sandboxSeatSource interface {
 	Tick(ctx context.Context) (resourcesampler.SeatTick, error)
 }
 
 // sandboxVMSource is the one call a tick makes of the VM's proc files: the VM
-// source read through one live seat's exec seam (gt-2qe2m6).
+// source read through one live seat's exec seam.
 type sandboxVMSource interface {
 	Tick(ctx context.Context) (resourcesampler.VMTick, error)
 }
 
 // sandboxRowWriter appends one row to the metrics directory, where the seat
 // rows join the host rows in the day file the metrics snapshot reads.
-// resourcesampler.AppendRow is the production writer (gt-6bmp5y).
+// resourcesampler.AppendRow is the production writer.
 type sandboxRowWriter func(metricsDir string, row resourcesampler.Row, now time.Time) error
 
 // defaultSandboxSamplerTimeout bounds one tick's seat read at 15 seat reads'
 // own bounds: the backstop behind the source's per-seat DefaultSeatTimeout,
-// since one tick pays one exec per seat (gt-psegop). The VM read is bounded
-// separately, after the seat rows are written (gt-2qe2m6).
+// since one tick pays one exec per seat. The VM read is bounded
+// separately, after the seat rows are written.
 const defaultSandboxSamplerTimeout = 15 * resourcesampler.DefaultSeatTimeout
 
 // vmSeatAttempts is how many live seats the VM read may try in one tick: each
 // attempt is bounded by the source's per-seat DefaultSeatTimeout, so a seat that
-// hangs for all of its bound still leaves budget for the next seat (gt-2qe2m6).
+// hangs for all of its bound still leaves budget for the next seat.
 const vmSeatAttempts = 3
 
 // defaultVMReadTimeout bounds one tick's whole VM read at vmSeatAttempts per-seat
-// bounds, and is a bound of its own so a VM read that hangs costs the VM row only
-// (gt-2qe2m6). It is longer than one seat's bound on purpose: with equal bounds a
+// bounds, and is a bound of its own so a VM read that hangs costs the VM row only.
+// It is longer than one seat's bound on purpose: with equal bounds a
 // hung first seat would use up the whole budget and the next-seat fallback would
 // never run.
 const defaultVMReadTimeout = vmSeatAttempts * resourcesampler.DefaultSeatTimeout
 
 // defaultSandboxSamplerInterval is the period between two seat samples: the
 // seat rows are a 60 s series beside the host's, so the patrol runs a ticker
-// of its own rather than the heartbeat (gt-7d7jvn).
+// of its own rather than the heartbeat.
 const defaultSandboxSamplerInterval = 60 * time.Second
 
 // minSandboxSamplerInterval bounds a configured interval up: one tick pays one
@@ -87,7 +87,7 @@ func gatewayVMSource(townRoot string, clock resourcesampler.Clock, timeout time.
 
 // sandboxSampler turns one tick of the seat and VM sources into rows in the
 // town's metrics. Both sources, the writer, the clock and the logger are seams;
-// the patrol supplies the live ones (gt-7d7jvn, gt-2qe2m6).
+// the patrol supplies the live ones.
 type sandboxSampler struct {
 	metricsDir string
 	source     sandboxSeatSource
@@ -137,14 +137,13 @@ func newSandboxSampler(metricsDir string, source sandboxSeatSource, vm sandboxVM
 // tick: the rest of the rows share whatever refused that one.
 //
 // The bound ends the read through the context the source honors, not by
-// outlasting the source: the seat source kills each seat's exec with it
-// (gt-psegop).
+// outlasting the source: the seat source kills each seat's exec with it.
 //
 // The VM row is read after the seat rows are written and under a bound of its
 // own: a VM read that fails or ends at its bound logs one line and writes no VM
-// row, and the seat rows are already the tick's (gt-2qe2m6).
+// row, and the seat rows are already the tick's.
 //
-// Tick reports whether the read succeeded and every row was written (gt-99kfhp).
+// Tick reports whether the read succeeded and every row was written.
 func (s *sandboxSampler) Tick(ctx context.Context) bool {
 	if s.source == nil {
 		s.log("sandbox_sampler: no seat source")
@@ -190,7 +189,7 @@ func (s *sandboxSampler) Tick(ctx context.Context) bool {
 // rows the tick already wrote. A read that fails or ends at its bound logs one
 // line and writes no row; a seat the source skipped logs its reason, and a tick
 // with no live seat logs nothing and writes no row. A VM that could not be read
-// is never a VM of zeros (gt-2qe2m6).
+// is never a VM of zeros.
 func (s *sandboxSampler) tickVM(ctx context.Context, now time.Time) {
 	if s.vm == nil {
 		return
@@ -236,7 +235,7 @@ func (s *sandboxSampler) log(format string, args ...any) {
 
 // triggerSandboxSampler runs one seat sample. The patrol's own ticker calls it
 // (daemon.go): the heartbeat is minutes apart, and the seat rows are a 60 s
-// series (gt-7d7jvn).
+// series.
 func (d *Daemon) triggerSandboxSampler() {
 	if d.config == nil || !d.isPatrolActive("sandbox_sampler") {
 		return
@@ -245,7 +244,7 @@ func (d *Daemon) triggerSandboxSampler() {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	// Only a tick that wrote its rows is a run (gt-ggj10w).
+	// Only a tick that wrote its rows is a run.
 	if d.sandboxSampler().Tick(ctx) {
 		d.recordPatrolRun(&patrolLastRunMemory{}, "sandbox_sampler", d.clk().Now())
 	}
