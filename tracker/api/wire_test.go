@@ -25,6 +25,14 @@ func TestZeroValuesStayOffTheWire(t *testing.T) {
 	if got, want := string(b), `{"append_notes":"n"}`; got != want {
 		t.Errorf("UpdatePatch wire = %s, want %s: a nil pointer means leave the field alone", got, want)
 	}
+	empty := ""
+	b, err = json.Marshal(UpdatePatch{Notes: &empty})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := string(b), `{"notes":""}`; got != want {
+		t.Errorf("UpdatePatch with a pointer to empty notes = %s, want %s: empty clears the field, nil leaves it alone", got, want)
+	}
 }
 
 func TestIssueUsesBeadsJSONNames(t *testing.T) {

@@ -73,7 +73,8 @@ var InfraTypes = []string{"agent", "role", "message"}
 func IsInfraType(t string) bool { return slices.Contains(InfraTypes, t) }
 
 // UpdatePatch changes the fields it sets. A nil pointer leaves a field alone.
-// AppendNotes adds a line to the notes; Persistent promotes a wisp.
+// Notes replaces the whole notes field (a pointer to "" clears it) and may not
+// be combined with AppendNotes, which adds a line. Persistent promotes a wisp.
 type UpdatePatch struct {
 	Title        *string  `json:"title,omitempty"`
 	Status       *string  `json:"status,omitempty"`
@@ -84,6 +85,7 @@ type UpdatePatch struct {
 	AddLabels    []string `json:"add_labels,omitempty"`
 	RemoveLabels []string `json:"remove_labels,omitempty"`
 	SetLabels    []string `json:"set_labels,omitempty"`
+	Notes        *string  `json:"notes,omitempty"`
 	AppendNotes  string   `json:"append_notes,omitempty"`
 	Persistent   bool     `json:"persistent,omitempty"`
 	// DeferUntil sets when a deferred or open issue becomes workable again; a
