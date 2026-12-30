@@ -28,7 +28,7 @@ var containerStartArgv = []string{"docker", "--context", "colima-" + profileSand
 // The context is named because colima start switches Docker's global context,
 // so the global one cannot be trusted to reach Docker Desktop (gt-igzpx9).
 var databaseStartArgv = []string{"docker", "--context", "desktop-linux", "start",
-	"gt-dolt", "hm-postgres", "forgejo-db-1"}
+	"gt-dolt", "hm-postgres", "forgejo-db-1", "tracker-tracker-db-1"}
 
 // profileKind is the VM started last, and only when colima lists it: a colima
 // start of a missing profile would create a default-sized VM (gt-na3ujb).

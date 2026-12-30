@@ -21,11 +21,11 @@ func databaseRow(run Runner) Row {
 }
 
 // TestRebootCheckHostDatabasesRows pins the databases check's findings: OK when
-// all three containers are listed, a not-OK row with the start fix when one is
+// all four containers are listed, a not-OK row with the start fix when one is
 // missing, and a not-OK row naming the error when the call fails (gt-k3bf8x).
 func TestRebootCheckHostDatabasesRows(t *testing.T) {
 	t.Parallel()
-	const fix = "docker --context desktop-linux start gt-dolt hm-postgres forgejo-db-1"
+	const fix = "docker --context desktop-linux start gt-dolt hm-postgres forgejo-db-1 tracker-tracker-db-1"
 	tests := []struct {
 		name       string
 		run        Runner
@@ -34,20 +34,26 @@ func TestRebootCheckHostDatabasesRows(t *testing.T) {
 		wantFix    string
 	}{
 		{
-			name:       "all three running",
-			run:        dockerListing("gt-dolt\nhm-postgres\nforgejo-db-1\n"),
+			name:       "all four running",
+			run:        dockerListing("gt-dolt\nhm-postgres\nforgejo-db-1\ntracker-tracker-db-1\n"),
 			wantOK:     true,
-			wantDetail: "gt-dolt, hm-postgres, forgejo-db-1 running",
+			wantDetail: "gt-dolt, hm-postgres, forgejo-db-1, tracker-tracker-db-1 running",
 		},
 		{
 			name:       "one missing",
-			run:        dockerListing("gt-dolt\nhm-postgres\n"),
+			run:        dockerListing("gt-dolt\nhm-postgres\ntracker-tracker-db-1\n"),
 			wantDetail: "not running: forgejo-db-1",
 			wantFix:    fix,
 		},
 		{
+			name:       "the tracker's database missing",
+			run:        dockerListing("gt-dolt\nhm-postgres\nforgejo-db-1\n"),
+			wantDetail: "not running: tracker-tracker-db-1",
+			wantFix:    fix,
+		},
+		{
 			name:       "a name that contains a database name is not a match",
-			run:        dockerListing("gt-dolt\nhm-postgres\nforgejo-db-1-old\n"),
+			run:        dockerListing("gt-dolt\nhm-postgres\ntracker-tracker-db-1\nforgejo-db-1-old\n"),
 			wantDetail: "not running: forgejo-db-1",
 			wantFix:    fix,
 		},
@@ -93,7 +99,7 @@ func TestRebootCheckHostDatabasesReadOnly(t *testing.T) {
 		name string
 		out  string
 	}{
-		{name: "all running", out: "gt-dolt\nhm-postgres\nforgejo-db-1\n"},
+		{name: "all running", out: "gt-dolt\nhm-postgres\nforgejo-db-1\ntracker-tracker-db-1\n"},
 		{name: "one missing", out: "gt-dolt\n"},
 	}
 	for _, tt := range tests {
