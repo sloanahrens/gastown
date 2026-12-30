@@ -40,8 +40,19 @@ const (
 	attentionDispatchIdleKept = 64
 )
 
-// dispatchIdleKey is the one item the rule raises.
-const dispatchIdleKey = "dispatch:idle"
+// The empty-queue rule (gt-8mggr1): dispatch.empty holds while seats have been
+// free with nothing to dispatch for attentionDispatchEmptyAfter.
+const (
+	// attentionDispatchEmptyAfter is how long a free seat may sit with nothing
+	// to dispatch before the rule raises.
+	attentionDispatchEmptyAfter = 30 * time.Minute
+)
+
+// dispatchIdleKey and dispatchEmptyKey are the one item each rule raises.
+const (
+	dispatchIdleKey  = "dispatch:idle"
+	dispatchEmptyKey = "dispatch:empty"
+)
 
 // dispatchIdleStatus is the tracker's reading: the run of idle ticks ending at
 // the newest tick, and what the newest of them found.
@@ -476,4 +487,33 @@ func dispatchIdleSummary(st dispatchIdleStatus) string {
 	}
 	return fmt.Sprintf("dispatcher idle for %d ticks: roster %s has a free seat, %d dispatchable bead(s) waiting; top skips: %s",
 		st.Streak, st.Roster, st.Waiting, strings.Join(named, "; "))
+}
+
+// collectDispatchEmpty raises dispatch.empty while seats have been free and
+// the newest tick found nothing to dispatch for attentionDispatchEmptyAfter.
+// It raises nothing under an operator hold, with no tracker reader, while the
+// newest tick is not empty, or when that tick is older than the status Fresh
+// bound.
+func (s *attentionSources) collectDispatchEmpty(ctx context.Context) ([]attention.Item, error) {
+	if s.dispatchIdle == nil {
+		return nil, nil
+	}
+	if s.dispatchHold != nil && s.dispatchHold() != "" {
+		return nil, nil
+	}
+	st := s.dispatchIdle()
+	if st.EmptySince.IsZero() || s.now.Sub(st.At) > st.Fresh || st.At.Sub(st.EmptySince) < attentionDispatchEmptyAfter {
+		return nil, nil
+	}
+	return []attention.Item{{
+		Key:      dispatchEmptyKey,
+		Kind:     attention.KindDispatchEmpty,
+		Severity: attention.SeverityMedium,
+		Summary:  dispatchEmptySummary(st),
+	}}, nil
+}
+
+// dispatchEmptySummary names how long the empty run has lasted.
+func dispatchEmptySummary(st dispatchIdleStatus) string {
+	return fmt.Sprintf("seats free with nothing to dispatch for %s", st.At.Sub(st.EmptySince).Round(time.Second))
 }

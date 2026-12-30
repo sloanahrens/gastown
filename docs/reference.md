@@ -1695,6 +1695,15 @@ The thresholds are `attentionDispatchIdleTicks`, `attentionDispatchIdleFresh`
 and `attentionDispatchIdleReasons` in
 `internal/daemon/attention_dispatch_idle.go`.
 
+### Empty Queue Rule
+
+`dispatch.empty` (operator_action, wakes) holds while seats are free and the
+newest dispatcher tick found nothing to dispatch, once the empty run has
+lasted `attentionDispatchEmptyAfter` (30 minutes); its summary names how long
+the run has lasted. It clears on a tick that is not empty, once that tick is
+older than the status Fresh bound, under an operator dispatch hold, or when no
+tracker reader is wired.
+
 ### Review Backlog Rule
 
 `review.backlog` (operator_action, wakes) is raised once when the number of

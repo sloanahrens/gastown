@@ -922,6 +922,7 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// on after the read grant is applied (gt-b6j1k5).
 		{kind: attention.KindClusterDrift, collect: s.collectClusterDrift},
 		{kind: attention.KindDispatchIdle, collect: s.collectDispatchIdle},
+		{kind: attention.KindDispatchEmpty, collect: s.collectDispatchEmpty},
 		// The stores the last scheduled-dispatch pass skipped (gt-5jgv7r).
 		{kind: attention.KindSchedulerStoreUnreadable, collect: s.collectSchedulerStore},
 		// Raises nothing when no gateway is configured: gatewayCap is nil then
