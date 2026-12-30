@@ -11,15 +11,16 @@ import (
 )
 
 // TestHeldEditCheck: an operator text edit of a hooked or in_progress bead is refused
-// unless the actor is its assignee or the call names it with --if-assignee=, and a
+// unless the actor is its assignee or the call names it with --if-assignee (attached or
+// as a separate word), and a
 // failed read lets the call through with one log line. A daemon call, an update that
 // edits no text, and a bead with no assignee pass; the daemon call and the no-text
 // update never read the bead. A crew actor's text edit is guarded whatever the class.
 func TestHeldEditCheck(t *testing.T) {
 	t.Parallel()
-	const refusal = "bead gt-abc1 is hooked and held by a: comment on it instead of editing its text; an edit passes as the assignee or with --if-assignee=a, attached with = as one word (a separate --if-assignee <assignee> is not read as the guard)"
-	const progRefusal = "bead gt-prog1 is in_progress and held by a: comment on it instead of editing its text; an edit passes as the assignee or with --if-assignee=a, attached with = as one word (a separate --if-assignee <assignee> is not read as the guard)"
-	const crewRefusal = "bead gt-crew1 is hooked and held by town/crew/a: comment on it instead of editing its text; an edit passes as the assignee or with --if-assignee=town/crew/a, attached with = as one word (a separate --if-assignee <assignee> is not read as the guard)"
+	const refusal = "bead gt-abc1 is hooked and held by a: comment on it instead of editing its text; an edit passes as the assignee or with --if-assignee=a"
+	const progRefusal = "bead gt-prog1 is in_progress and held by a: comment on it instead of editing its text; an edit passes as the assignee or with --if-assignee=a"
+	const crewRefusal = "bead gt-crew1 is hooked and held by town/crew/a: comment on it instead of editing its text; an edit passes as the assignee or with --if-assignee=town/crew/a"
 	tests := []struct {
 		name, actor string
 		argv        []string
@@ -31,6 +32,9 @@ func TestHeldEditCheck(t *testing.T) {
 		{"another actor", "b", []string{"update", "gt-abc1", "--description=x"}, refusal, nil, TokenOperator, false},
 		{"the assignee", "a", []string{"update", "gt-abc1", "--description=x"}, "", nil, TokenOperator, false},
 		{"a matching --if-assignee", "b", []string{"update", "gt-abc1", "--description=x", "--if-assignee=a"}, "", nil, TokenOperator, false},
+		{"a matching two-word --if-assignee", "b", []string{"update", "gt-abc1", "--description=x", "--if-assignee", "a"}, "", nil, TokenOperator, false},
+		{"a two-word --if-assignee naming another actor", "b", []string{"update", "gt-abc1", "--description=x", "--if-assignee", "c"}, refusal, nil, TokenOperator, false},
+		{"--if-assignee as the last token", "b", []string{"update", "gt-abc1", "--description=x", "--if-assignee"}, refusal, nil, TokenOperator, false},
 		{"attached -d", "b", []string{"update", "gt-abc1", "-dx"}, refusal, nil, TokenOperator, false},
 		{"-m", "b", []string{"update", "gt-abc1", "-m", "x"}, refusal, nil, TokenOperator, false},
 		{"attached -m", "b", []string{"update", "gt-abc1", "-mx"}, refusal, nil, TokenOperator, false},
