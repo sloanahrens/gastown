@@ -143,8 +143,9 @@ func (g *guardTx) Scan(dest ...any) error {
 	*dest[0].(*string), *dest[1].(*string), *dest[4].(*string) = "title", g.description, "open"
 	*dest[2].(*string), *dest[3].(*string), *dest[5].(*string) = g.acceptance, "", ""
 	*dest[6].(*int), *dest[7].(*bool) = 0, false
-	*dest[9].(*[]byte) = []byte("{}")
-	*dest[10].(*int64) = g.revision
+	// dest[9] is defer_until, left NULL.
+	*dest[10].(*[]byte) = []byte("{}")
+	*dest[11].(*int64) = g.revision
 	return nil
 }
 func (g *guardTx) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
