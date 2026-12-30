@@ -92,8 +92,10 @@ const (
 	gitPostBufferBytes = "524288000" // 500 MB
 )
 
-// testPollutionPatterns matches issue IDs or titles that indicate test data leaked
-// into production exports. These records are filtered out before writing JSONL.
+// testPollutionIDPatterns matches issue IDs that indicate test data leaked
+// into production exports; testPollutionTitlePatterns matches titles. An id is
+// judged only by the id list and a title only by the title list, so a real bead
+// whose title mentions a wisp id stays in the backup (gt-nzlrgt).
 //
 // The bar for a title pattern is that the sweep itself generates the form, never
 // that a title merely contains a word: a pattern that fires on real work drops
@@ -102,16 +104,21 @@ const (
 // forms are matched exactly — an underscore test slug ("test_something", the
 // form the suites mint) or the "test issue <n>" titles the sweep creates — and
 // ordinary prose such as "Test coverage for X" or "test the pager" is kept.
-var testPollutionPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)^test[_\s]issue\b`),     // title: "Test issue 42", "test issue for validation"
-	regexp.MustCompile(`(?i)^test_`),                // title: "test_something" (underscore slug)
-	regexp.MustCompile(`^bd-[0-9]{1,2}$`),           // id: bd-1, bd-99 (suspiciously short IDs)
-	regexp.MustCompile(`^bd-[a-z]{3,5}[0-9]{1,2}$`), // id: bd-abc12 (test-style IDs)
-	testDatabaseIDPattern(),                         // id prefixes from test databases
-	regexp.MustCompile(`(?i)^--help`),               // title: "--help" CLI artifacts
-	regexp.MustCompile(`(?i)^Usage:\s`),             // title: "Usage: ..." CLI help output
-	regexp.MustCompile(`^offlinebrew-`),             // id: offlinebrew-* test prefixes
-	regexp.MustCompile(`-wisp-`),                    // id: wisp-pattern IDs leaked into issues table
+// "Usage:" is case sensitive (a real bead starts "usage: ") and "--help" must
+// be the whole title (titles mention it in prose).
+var testPollutionIDPatterns = []*regexp.Regexp{
+	regexp.MustCompile(`^bd-[0-9]{1,2}$`),           // bd-1, bd-99 (suspiciously short IDs)
+	regexp.MustCompile(`^bd-[a-z]{3,5}[0-9]{1,2}$`), // bd-abc12 (test-style IDs)
+	testDatabaseIDPattern(),                         // prefixes from test databases
+	regexp.MustCompile(`^offlinebrew-`),             // offlinebrew-* test prefixes
+	regexp.MustCompile(`-wisp-`),                    // wisp-pattern IDs leaked into issues table
+}
+
+var testPollutionTitlePatterns = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)^test[_\s]issue\b`), // "Test issue 42", "test issue for validation"
+	regexp.MustCompile(`(?i)^test_`),            // "test_something" (underscore slug)
+	regexp.MustCompile(`^--help$`),              // "--help" CLI artifact, exact title only
+	regexp.MustCompile(`^Usage:\s`),             // "Usage: ..." CLI help output
 }
 
 // testDatabaseIDPattern matches an issue ID that starts with a test-database
@@ -2524,21 +2531,21 @@ func spikeGrowthCap(config *JsonlGitBackupConfig) int {
 }
 
 // isTestPollution checks if a JSONL record looks like test data that leaked into
-// production. Checks both "id" and "title" fields against known test patterns.
+// production. The "id" field is tested against the id patterns and the "title"
+// field against the title patterns.
 func isTestPollution(record map[string]interface{}) bool {
-	for _, field := range []string{"id", "title"} {
-		val, ok := record[field]
-		if !ok {
-			continue
-		}
-		s, ok := val.(string)
-		if !ok {
-			continue
-		}
-		for _, pat := range testPollutionPatterns {
-			if pat.MatchString(s) {
-				return true
-			}
+	return matchesTestPollution(record, "id", testPollutionIDPatterns) ||
+		matchesTestPollution(record, "title", testPollutionTitlePatterns)
+}
+
+func matchesTestPollution(record map[string]interface{}, field string, patterns []*regexp.Regexp) bool {
+	s, ok := record[field].(string)
+	if !ok {
+		return false
+	}
+	for _, pat := range patterns {
+		if pat.MatchString(s) {
+			return true
 		}
 	}
 	return false

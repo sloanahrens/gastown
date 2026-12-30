@@ -429,6 +429,36 @@ func TestIsTestPollution(t *testing.T) {
 			expected: false,
 		},
 		{
+			name:     "wisp id mentioned in title of normal bead",
+			record:   map[string]interface{}{"id": "gt-nzlr1", "title": "Follow-up (om major on gt-wisp-abc)"},
+			expected: false,
+		},
+		{
+			name:     "wisp id",
+			record:   map[string]interface{}{"id": "gt-wisp-abc", "title": "Something"},
+			expected: true,
+		},
+		{
+			name:     "lowercase usage prefix is a real bead",
+			record:   map[string]interface{}{"id": "hq-6f2nz", "title": "usage: Headroom reports the percent"},
+			expected: false,
+		},
+		{
+			name:     "--help mentioned in a real title",
+			record:   map[string]interface{}{"id": "gt-hlp1", "title": "--help claims gh pr create is blocked"},
+			expected: false,
+		},
+		{
+			name:     "Usage: CLI help output",
+			record:   map[string]interface{}{"id": "gt-use1", "title": "Usage: bd create"},
+			expected: true,
+		},
+		{
+			name:     "bare --help title",
+			record:   map[string]interface{}{"id": "gt-hlp2", "title": "--help"},
+			expected: true,
+		},
+		{
 			name:     "empty record",
 			record:   map[string]interface{}{},
 			expected: false,
