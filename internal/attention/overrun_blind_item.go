@@ -4,7 +4,7 @@ import "fmt"
 
 // OverrunBlindItem returns no item below three blind ticks in a row and one
 // info item at three or more, naming the seats the last tick could not judge
-// and the first read error (gt-13d389).
+// and the first read error.
 func OverrunBlindItem(streak, seats int, firstErr string) (Item, bool) {
 	if streak < 3 {
 		return Item{}, false

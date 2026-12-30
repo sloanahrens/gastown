@@ -3,7 +3,7 @@ package attention
 import "fmt"
 
 // WrapperReading is what the town knows about the build revision the Mac
-// wrapper recorded, once the daemon has judged it (gt-rdzf9x).
+// wrapper recorded, once the daemon has judged it.
 type WrapperReading struct {
 	Revision string // the recorded build revision, empty when no file records one
 	Missing  bool   // the town's repository lacks the recorded commit
@@ -18,7 +18,7 @@ const staleWrapperFix = "fix: run gt-wrap install (docs/design/gt-in-container-c
 // build: no recorded revision, one that is not a commit id, one the town's
 // repository lacks, or one behind its wrapper-source commits. The key never
 // holds the count, so one installed wrapper raises one item however far main
-// moves (gt-rdzf9x).
+// moves.
 func StaleWrapperItem(r WrapperReading) (Item, bool) {
 	if r.Revision == "" {
 		return wrapperItem("stale-wrapper:unrecorded",

@@ -8,7 +8,7 @@ import (
 
 // OutboxUnfiled is one seat's run of consecutive outbox poll failures: the
 // seat and rig, the bead the lost escalation named, the cause filing gave and
-// the count of failed polls (gt-xpcgzb).
+// the count of failed polls.
 type OutboxUnfiled struct {
 	Seat  string
 	Rig   string
@@ -20,13 +20,13 @@ type OutboxUnfiled struct {
 // outboxUnfiledAfter is the consecutive failure count at which an item rises.
 // The poll runs at the outbox poll's interval, ten minutes by default, and a
 // seat does not live past the interval following its second failure, so waiting
-// for a third poll would raise the item too late (gt-xpcgzb).
+// for a third poll would raise the item too late.
 const outboxUnfiledAfter = 2
 
 // OutboxUnfiledItems returns one high item per seat whose outbox request has
 // failed to file on at least outboxUnfiledAfter consecutive polls, sorted by
 // seat. A seat below the threshold raises nothing, and the cause is used as
-// given (gt-xpcgzb).
+// given.
 func OutboxUnfiledItems(fails []OutboxUnfiled) []Item {
 	var items []Item
 	for _, f := range fails {

@@ -6,7 +6,7 @@ import (
 )
 
 // WorkspacePushItems returns one medium bd-gateway-workspace-push item naming
-// the first line of lastError, and none when lastError is empty (gt-20kvvn).
+// the first line of lastError, and none when lastError is empty.
 func WorkspacePushItems(lastError string) []Item {
 	if lastError == "" {
 		return nil

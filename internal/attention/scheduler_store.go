@@ -4,7 +4,7 @@ import "fmt"
 
 // SchedulerStoreItems returns one medium scheduler-store-unreadable item for
 // each store directory the scheduler skipped, keyed by the rule and the
-// directory so two skipped stores reconcile apart (gt-janll6). With no skipped
+// directory so two skipped stores reconcile apart. With no skipped
 // store it returns none.
 func SchedulerStoreItems(skipped []string) []Item {
 	items := make([]Item, 0, len(skipped))

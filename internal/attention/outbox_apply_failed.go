@@ -14,7 +14,7 @@ type OutboxApplyFailed struct {
 	Count int
 }
 
-// OutboxApplyFailedItems returns one high item per failed seat, sorted (gt-hiu6h7).
+// OutboxApplyFailedItems returns one high item per failed seat, sorted.
 func OutboxApplyFailedItems(fails []OutboxApplyFailed) []Item {
 	var items []Item
 	for _, f := range fails {

@@ -17,7 +17,7 @@ import (
 // the daemon's revert-refused collector reads it back. It lives beside the
 // queue but is written by a short-lived CLI process rather than the daemon:
 // the refusal is over in the refused pane the moment it prints, so nothing
-// else would carry it to the operator (gt-vsct7.6).
+// else would carry it to the operator.
 const (
 	// RefusalsFileName is the append-only ledger of refused submissions.
 	RefusalsFileName = "refusals.jsonl"
@@ -28,7 +28,7 @@ const (
 )
 
 // KindRevertGuard is the refusal kind for a branch gt done refused because it
-// undoes work already merged to the target (gt-63sz). It is the kind recorded
+// undoes work already merged to the target. It is the kind recorded
 // in the ledger, distinct from the queue item kind KindRevertRefused.
 const KindRevertGuard = "revert-guard"
 
