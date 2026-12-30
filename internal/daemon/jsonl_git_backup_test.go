@@ -4383,6 +4383,60 @@ func TestPartialExportCount(t *testing.T) {
 	}
 }
 
+// TestPartialPassIsLoggedAsProgress: a partial events pass is logged as an
+// export in progress, not a failed export, while an ordinary events error is
+// still logged as export failed (gt-afg96x).
+func TestPartialPassIsLoggedAsProgress(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name      string
+		eventsErr error
+		want      []string
+		reject    string
+	}{
+		{
+			name:      "a partial events pass is progress",
+			eventsErr: fmt.Errorf("hq: 4 rows so far: %w", eventsExportPartialError{FullStartedAt: eventsFailureNow}),
+			want:      []string{"hq/events: export in progress", "hq: events export in progress"},
+			reject:    "export failed",
+		},
+		{
+			name:      "an ordinary events error is a failed export",
+			eventsErr: errors.New("the events read was killed"),
+			want:      []string{"hq/events: export failed", "hq: export failed"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, _ := partialExportDaemon(t, &partialExportFaults{})
+			d.jsonlExportFn = nil
+			d.clock = clockwork.NewFakeClockAt(eventsFailureNow)
+			var logs strings.Builder
+			d.logger = log.New(&logs, "", 0)
+			fake := &eventsTableFake{rows: []eventsTestRow{{"e1", "2026-10-31 10:00:00"}}}
+			base := fake.exporter(t, map[string]int{"issues": 10})
+			d.jsonlTableExportFn = func(table string, q beadsql.Query, dir, dataDir string, budget time.Duration) (int, error) {
+				if table == "events" {
+					return 0, tc.eventsErr
+				}
+				return base(table, q, dir, dataDir, budget)
+			}
+
+			d.syncJsonlGitBackup()
+
+			got := logs.String()
+			for _, want := range tc.want {
+				if !strings.Contains(got, want) {
+					t.Errorf("log = %q, want it to hold %q", got, want)
+				}
+			}
+			if tc.reject != "" && strings.Contains(got, tc.reject) {
+				t.Errorf("log = %q, want no line holding %q for a pass in progress", got, tc.reject)
+			}
+		})
+	}
+}
+
 // TestExportDatabaseToJsonlSupplementalBudgetIsPerDatabase: the six
 // supplemental tables share one bound per database, so a dolt that stops
 // answering costs the cycle that bound and no more. Before the fix each table
