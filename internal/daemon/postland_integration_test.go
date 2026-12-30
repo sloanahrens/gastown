@@ -3,11 +3,34 @@ package daemon
 import (
 	"context"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/landworker"
 )
+
+// TestPostLandIntegrationRunnerCarriesItsAncestryReader: the rig builder
+// wires the passed ancestry reader as the runner's IsAncestor, so a skipped
+// entry can be covered by a newer green commit (gt-ziilat).
+func TestPostLandIntegrationRunnerCarriesItsAncestryReader(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	d := &Daemon{logger: discardLogger, config: &Config{TownRoot: townRoot}}
+	isAncestor := func(ancestor, descendant string) (bool, error) {
+		return ancestor == "older" && descendant == "newer", nil
+	}
+	r := d.newRigPostLandIntegrationRunner("gastown", t.TempDir(), nil, "gt", "gastown", nil, time.Minute, isAncestor)
+	if r.IsAncestor == nil || reflect.ValueOf(r.IsAncestor).Pointer() != reflect.ValueOf(isAncestor).Pointer() {
+		t.Fatalf("runner IsAncestor = %v, want the passed reader", r.IsAncestor != nil)
+	}
+	if ok, err := r.IsAncestor("older", "newer"); err != nil || !ok {
+		t.Fatalf("runner IsAncestor(older, newer) = %v, %v, want true", ok, err)
+	}
+	if got := d.postLandIntegrationRunners.get("gastown"); got != r {
+		t.Errorf("the integration set holds %p, want the built runner %p", got, r)
+	}
+}
 
 // TestPostLandIntegrationWireWorkerCarriesItsRunner drives the production
 // construction: a built worker carries the integration runner its set holds, with

@@ -2,12 +2,76 @@ package landworker
 
 import (
 	"context"
+	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/forgejo"
 )
+
+// skippedRun is a superseded commit's check the workflow skipped.
+var skippedRun = combinedFor(statusContext, forgejo.StateSkipped)
+
+// TestPostLandPerCommitSkippedEntryCoveredByNewerGreen: a per-commit runner
+// drops a skipped older entry when a newer commit it is an ancestor of reads
+// success in the same pass; other entries and unproven ancestry wait (gt-ziilat).
+func TestPostLandPerCommitSkippedEntryCoveredByNewerGreen(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name    string
+		entry   *forgejo.CombinedStatus
+		setup   func(o *orderedStatus)
+		later   bool
+		pending []string
+		log     string
+	}{
+		{"a skipped ancestor is dropped", skippedRun, nil, false, nil, "dropping the pending verdict for " + short(redSHA) + " (landed by gt-sup): its check was skipped and the newer commit " + short(newerSHA) + " passed"},
+		{"IsAncestor false keeps it", skippedRun, func(o *orderedStatus) { o.order = []string{greenSHA, newerSHA, redSHA} }, false, []string{redSHA}, ""},
+		{"an ancestry error keeps it", skippedRun, func(o *orderedStatus) { o.ancErr = errors.New("git: bad object") }, false, []string{redSHA}, "covering " + short(redSHA)},
+		{"no ancestry reader keeps it", skippedRun, func(o *orderedStatus) { o.run.IsAncestor = nil }, false, []string{redSHA}, ""},
+		{"a pass with no green keeps it", skippedRun, nil, true, []string{redSHA}, ""},
+		{"a canceled ancestor stays under a green", canceledRun, nil, false, []string{redSHA}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			o := newOrderedStatus(t, "", redSHA, newerSHA)
+			o.run.PerCommit = true
+			if tc.setup != nil {
+				tc.setup(o)
+			}
+			o.status(redSHA, tc.entry)
+			o.status(newerSHA, green())
+			o.run.Trigger(ctx, landOf("gt-new", newerSHA))
+			if !tc.later {
+				o.run.Trigger(ctx, landOf("gt-sup", redSHA))
+			}
+			o.poll(ctx)
+			if tc.later {
+				o.run.Trigger(ctx, landOf("gt-sup", redSHA))
+				o.later()
+				o.poll(ctx)
+			}
+			st, err := o.run.State.Load()
+			if err != nil {
+				t.Fatalf("loading the state: %v", err)
+			}
+			var got []string
+			for _, e := range st.PostLandPending {
+				got = append(got, e.Land.Commit)
+			}
+			if !slices.Equal(got, tc.pending) {
+				t.Fatalf("pending = %v, want %v:\n%s", got, tc.pending, o.logText())
+			}
+			log := o.logText()
+			if !strings.Contains(log, tc.log) || (tc.log == "" && strings.Contains(log, "covering ")) {
+				t.Fatalf("log lacks %q:\n%s", tc.log, log)
+			}
+		})
+	}
+}
 
 // TestPostLandPerCommitLateVerdictFires: with PerCommit set, a late red or green
 // for an older commit fires (OnRed, OnGreen); without it the same verdicts move

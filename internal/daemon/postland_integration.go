@@ -53,8 +53,9 @@ func (s *postLandIntegrationRunnerSet) client(rig string) postLandIntegrationAPI
 // registers it with its settings path, so a named status context switches the
 // check on and gt-841c96 can tell an unreadable file from no status.
 func (d *Daemon) newRigPostLandIntegrationRunner(rigName, rigPath string, api postLandIntegrationAPI, owner, repo string,
-	beads landworker.RedMainBeads, timeout time.Duration) *landworker.PostLandRunner {
+	beads landworker.RedMainBeads, timeout time.Duration, isAncestor func(ancestor, descendant string) (bool, error)) *landworker.PostLandRunner {
 	r := newPostLandIntegrationRunner(rigName, rigPath, d.config.TownRoot, api, owner, repo, beads, timeout, d.logger.Printf)
+	r.IsAncestor = isAncestor
 	d.postLandIntegrationRunners.set(rigName, r)
 	d.postLandIntegrationRunners.setSettingsPath(rigName, rigPath)
 	return r
@@ -64,7 +65,8 @@ func (d *Daemon) newRigPostLandIntegrationRunner(rigName, rigPath string, api po
 // per-commit check whose verdict is the landed commit's status in the context
 // merge_queue.post_land_integration_status_context names. Because each landing
 // is tested alone, PerCommit keeps its verdict from being covered or dropped by
-// another commit's. On red it files the run's findings as beads and on green it
+// another commit's, except a skipped entry for a commit the newer one contains.
+// On red it files the run's findings as beads and on green it
 // closes the beads of the tests the run showed pass; neither reverts. It reads
 // the rig's own settings and stores its pending verdicts in the integration
 // state file, so this check never shares the post-land command's state.

@@ -946,7 +946,7 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 	// The landed-integration check is a second runner on its own state file,
 	// registered in its own set so a roll never reads it (gt-4d8hh0).
 	postLandIntegration := d.newRigPostLandIntegrationRunner(rigName, rigPath,
-		d.postLandIntegrationRunners.client(rigName), merger.Owner, merger.RepoName, bd, postLandTimeout)
+		d.postLandIntegrationRunners.client(rigName), merger.Owner, merger.RepoName, bd, postLandTimeout, isAncestor)
 	// The human's recorded identity is what the worker refuses a submission
 	// under, so a town whose overseer identity cannot be read gets no worker:
 	// without the name no submission can be checked, and landing one would
