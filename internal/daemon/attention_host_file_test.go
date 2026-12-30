@@ -462,3 +462,57 @@ func TestAttentionHostProbesSelectByMode(t *testing.T) {
 		}
 	}
 }
+
+func TestAttentionHostRefusedProbeFileQuietWhileWarming(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)
+	noControlNode := func(context.Context) ([]hostNodeRead, error) { return nil, nil }
+	cases := []struct {
+		name      string
+		started   time.Time
+		wantKey   string
+		wantAlarm bool
+	}{
+		{"within one max age of start is quiet", now.Add(-time.Minute), "", false},
+		{"past one max age raises the disk probe item", now.Add(-fileHostProbeMaxAge - time.Second), hostProbeFailedPrefix + hostProbeDisk, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			d := &Daemon{
+				config:        &Config{TownRoot: town},
+				logger:        log.New(&bytes.Buffer{}, "", 0),
+				clock:         clockwork.NewFakeClockAt(now),
+				openWorkBeads: (&labelBeads{}).open,
+				getenv:        func(string) string { return "" },
+			}
+			d.hostProbes = attentionHostProbes(town, func(string) string { return config.SupervisorContainer }, noForgejo, noControlNode)
+			fp, ok := d.hostProbes.(fileHostProbes)
+			if !ok {
+				t.Fatalf("container mode selected %T, want fileHostProbes", d.hostProbes)
+			}
+			fp.cgroupDir = cgroupFiles(t, map[string]string{"memory.max": "1000", "memory.current": "250", "memory.stat": "inactive_file 0\n"})
+			fp.meminfoPath = meminfoFile(t, meminfoTable)
+			d.hostProbes = fp
+			pinOMConfigAbsent(d)
+			if err := SaveState(town, &State{StartedAt: tc.started}); err != nil {
+				t.Fatal(err)
+			}
+			d.writeAttention()
+			st, err := attention.ReadState(town)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.wantAlarm {
+				itemByKey(t, st, tc.wantKey)
+				return
+			}
+			for _, it := range st.Items {
+				if strings.HasPrefix(it.Key, hostProbeFailedPrefix) {
+					t.Errorf("item %q raised while the daemon is warming", it.Key)
+				}
+			}
+		})
+	}
+}

@@ -666,7 +666,35 @@ func withForgejoUnreadableReason(summary, reason string) string {
 // whatever it last held rather than clearing a real alarm (townhealth's
 // UNKNOWN rule). The other probes are other collectors and are unaffected.
 func (s *attentionSources) hostProbeFailed(probe string, err error, kind attention.Kind) []attention.Item {
+	if hostProbeFileWarming(err, s.now, s.daemonStart(), fileHostProbeMaxAge) {
+		return prevOfKind(s.prev, kind)
+	}
 	return append(prevOfKind(s.prev, kind), hostProbeItem(probe, err))
+}
+
+// daemonStart is when this daemon started, the zero time when unknown: a nil
+// daemonStartedAt field is an unknown start.
+func (s *attentionSources) daemonStart() time.Time {
+	if s.daemonStartedAt == nil {
+		return time.Time{}
+	}
+	return s.daemonStartedAt()
+}
+
+// hostProbeFileWarming reports whether a refused host probe file is the
+// daemon's own boot rather than a fault: the publisher cannot write a fresh
+// file until the pod exists again, so a refusal while the daemon is within one
+// probe-file maximum age of its start raises no item. An unknown start (the
+// zero time), a clock before the start, or any error other than a refused file
+// is never warming.
+func hostProbeFileWarming(err error, now, started time.Time, maxAge time.Duration) bool {
+	if !errors.Is(err, errProbeFileRefused) {
+		return false
+	}
+	if started.IsZero() || now.Before(started) {
+		return false
+	}
+	return now.Sub(started) <= maxAge
 }
 
 // hostProbeItem is the info item a failed probe raises, keyed by the probe's

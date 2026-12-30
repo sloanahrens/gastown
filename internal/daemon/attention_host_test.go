@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"strings"
 	"testing"
@@ -447,6 +448,35 @@ func TestAttentionHostMemFreePctReadsSharedParser(t *testing.T) {
 			got, err := memFreePctFrom(tt.out, tt.runErr)
 			if (err != nil) != tt.wantErr || got != tt.want {
 				t.Errorf("memFreePctFrom = %v, %v; want %v, err %v", got, err, tt.want, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestHostProbeFileWarming(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	refused := fmt.Errorf("%w: %w", errProbeFileRefused, errors.New("probe file older than max age"))
+	notRefused := fieldErr("probes.json", hostProbeDisk, "read failed")
+	cases := []struct {
+		name    string
+		err     error
+		now     time.Time
+		started time.Time
+		want    bool
+	}{
+		{"refused 60s after start is warming", refused, start.Add(60 * time.Second), start, true},
+		{"refused exactly maxAge after start is warming", refused, start.Add(fileHostProbeMaxAge), start, true},
+		{"refused maxAge plus one second after start is not warming", refused, start.Add(fileHostProbeMaxAge + time.Second), start, false},
+		{"non-refusal error inside the window is not warming", notRefused, start.Add(60 * time.Second), start, false},
+		{"zero start is not warming", refused, start.Add(60 * time.Second), time.Time{}, false},
+		{"now before start is not warming", refused, start.Add(-time.Second), start, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := hostProbeFileWarming(tc.err, tc.now, tc.started, fileHostProbeMaxAge); got != tc.want {
+				t.Errorf("hostProbeFileWarming = %v, want %v", got, tc.want)
 			}
 		})
 	}
