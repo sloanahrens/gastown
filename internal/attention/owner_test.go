@@ -129,3 +129,24 @@ func TestImagePinDurabilityDeadLayerIsTheOverseers(t *testing.T) {
 		t.Errorf("RuleOwner(%q) = %q, want the table's %q", RuleImagePinsDeadLayer, owner, got)
 	}
 }
+
+// EscalationOwner is the rule the push gate reads: only the human's own session
+// speaks for the human.
+func TestEscalationOwner(t *testing.T) {
+	t.Parallel()
+	cases := map[string]Owner{
+		"overseer":                 OwnerOperator,
+		"gastown/overseer":         OwnerOperator,
+		"gastown/polecats/rictus":  OwnerOverseer,
+		"gastown/crew/operator":    OwnerOverseer,
+		"daemon":                   OwnerOverseer,
+		"":                         OwnerOverseer,
+		"gastown/overseer/polecat": OwnerOverseer,
+		"  gastown/overseer  ":     OwnerOperator,
+	}
+	for address, want := range cases {
+		if got := EscalationOwner(address); got != want {
+			t.Errorf("EscalationOwner(%q) = %q, want %q", address, got, want)
+		}
+	}
+}

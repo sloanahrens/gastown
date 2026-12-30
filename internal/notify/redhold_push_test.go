@@ -273,6 +273,32 @@ func TestRedHoldPushDoesNothingWithoutAChannel(t *testing.T) {
 	}
 }
 
+// ageText spells a wait in whole minutes under an hour, and in townhealth's short
+// form (seconds, hours, days) otherwise.
+func TestAgeText(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		age  time.Duration
+		want string
+	}{
+		{45 * time.Second, "45s"},
+		{90 * time.Second, "1 min"},
+		{31 * time.Minute, "31 min"},
+		{59*time.Minute + 59*time.Second, "59 min"},
+		{time.Hour, "1h"},
+		{90 * time.Minute, "1h"},
+		{119 * time.Minute, "1h"},
+		{2 * time.Hour, "2h"},
+		{5 * time.Hour, "5h"},
+		{72 * time.Hour, "3d"},
+	}
+	for _, tc := range cases {
+		if got := ageText(tc.age); got != tc.want {
+			t.Errorf("ageText(%v) = %q, want %q", tc.age, got, tc.want)
+		}
+	}
+}
+
 // A town whose escalation config cannot be parsed is an error, never a pass read
 // as no hold.
 func TestRedHoldPushRefusesABadConfig(t *testing.T) {

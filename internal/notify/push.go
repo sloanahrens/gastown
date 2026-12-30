@@ -81,8 +81,7 @@ func sendEscalationExec(run commandRunner, cfg *config.EscalationConfig, name, b
 //
 // An escalation the overseer owns pushes no text when it is filed: a text is
 // for what the human must act on, and the overseer is the one who acts on this
-// one. It reaches the human by text only if it is still open after the
-// unhandled window (PushUnhandled, gt-71714).
+// one.
 func PushActions(actions []string, owner attention.Owner) []string {
 	if owner == attention.OwnerOperator {
 		return actions

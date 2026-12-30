@@ -3348,10 +3348,6 @@ var heartbeatSteps = []heartbeatStep{
 	// in the background, one at a time (attention_background.go, gt-zszj0).
 	{name: "attention", run: (*Daemon).startAttention},
 
-	// Tell the human once about each escalation the overseer left open past
-	// its unhandled window (gt-71714). Last, so it reads the escalations the
-	// steps above filed this tick.
-	{name: "unhandled-escalations", outside: true, run: (*Daemon).pushUnhandledEscalations},
 	// Text or email the owed red hold (gt-e678p8); non-lifecycle, so the E-stop does not hold it.
 	{name: "red-hold-push", outside: true, run: (*Daemon).pushRedHold},
 }
