@@ -13,8 +13,6 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/steveyegge/gastown/internal/jev/scorecard"
 )
 
 // inPodEnv is the environment lookup of a session inside the daemon pod:
@@ -45,9 +43,6 @@ var jevGuardedCommands = []struct {
 }{
 	{"spend", []string{"--usd-per-billion-tokens", "3", "--json"}, func(findTown func() (string, error), getenv func(string) string) *cobra.Command {
 		return newJevSpendCmd(jevSpendDeps{findTownRoot: findTown, getenv: getenv})
-	}},
-	{"scorecard", []string{"--battery", scorecard.FixtureBattery, "--json"}, func(findTown func() (string, error), getenv func(string) string) *cobra.Command {
-		return newJevScorecardCmd(jevScorecardDeps{findTownRoot: findTown, getenv: getenv})
 	}},
 	{"requests", nil, func(findTown func() (string, error), getenv func(string) string) *cobra.Command {
 		return newJevRequestsCmd(jevRequestsDeps{findTownRoot: findTown, getenv: getenv})
@@ -92,14 +87,13 @@ func TestJevRequirePodRefusesOutsideThePodAndNamesThePodCommand(t *testing.T) {
 		assert.True(t, strings.HasSuffix(runJevPodCase(t, "spend", []string{"--json"}).Error(),
 			jevPodCommandLine+"spend --json"))
 
-		got := runJevPodCase(t, "scorecard", []string{"--battery", scorecard.FixtureBattery,
-			"--since", "30d"}).Error()
-		assert.True(t, strings.HasSuffix(got, jevPodCommandLine+"scorecard --battery=fixture --since=30d"),
+		got := runJevPodCase(t, "spend", []string{"--hours", "12", "--json"}).Error()
+		assert.True(t, strings.HasSuffix(got, jevPodCommandLine+"spend --hours=12 --json"),
 			"the refusal = %q, want the caller's flags in the pod command", got)
 
 		// A flag left at its default is not named: the pod's command takes the
 		// same default.
-		assert.NotContains(t, got, "--json=")
+		assert.NotContains(t, got, "--usd-per-billion-tokens=")
 	})
 
 	t.Run("every log-reading subcommand names its own name", func(t *testing.T) {
@@ -346,19 +340,6 @@ func TestJevCommandsRunUnchangedInsideThePod(t *testing.T) {
 		require.NoError(t, cmd.Execute())
 
 		assert.Contains(t, out.String(), "triage")
-	})
-
-	t.Run("scorecard", func(t *testing.T) {
-		town := jevPodTestTown(t)
-		writeScorecardFixture(t, town)
-		var out bytes.Buffer
-		cmd := newJevScorecardCmd(jevScorecardDeps{findTownRoot: townFinder(town), getenv: inPodEnv()})
-		cmd.SetOut(&out)
-		cmd.SetArgs([]string{"--battery", scorecard.FixtureBattery, "--json"})
-
-		require.NoError(t, cmd.Execute())
-
-		assert.Contains(t, out.String(), scorecard.FixtureBattery)
 	})
 
 	t.Run("requests", func(t *testing.T) {

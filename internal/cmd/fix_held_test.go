@@ -554,3 +554,32 @@ func TestFixHeldRefusesARowItCannotPlace(t *testing.T) {
 		})
 	}
 }
+
+func TestParseSince(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
+	good := []struct {
+		in   string
+		want time.Time
+	}{
+		{"", time.Time{}},
+		{"14d", now.Add(-14 * 24 * time.Hour)},
+		{"1d", now.Add(-24 * time.Hour)},
+		{"36h", now.Add(-36 * time.Hour)},
+	}
+	for _, tc := range good {
+		got, err := parseSince(tc.in, now)
+		if err != nil {
+			t.Errorf("parseSince(%q): %v", tc.in, err)
+			continue
+		}
+		if !got.Equal(tc.want) {
+			t.Errorf("parseSince(%q) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+	for _, in := range []string{"0d", "-1d", "soon", "1.5d", "0h"} {
+		if _, err := parseSince(in, now); err == nil {
+			t.Errorf("parseSince(%q) accepted a bad window", in)
+		}
+	}
+}

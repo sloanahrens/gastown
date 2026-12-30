@@ -1813,110 +1813,6 @@ caller name plus `-scrubcheck` and honors the daily cap. A capped day is said
 once in the warnings, with its count, when the next day's first capped check
 arrives.
 
-### Scorecard (`gt jev scorecard`)
-
-`gt jev scorecard --battery <name>` scores a battery's log against the labels
-its adapter finds, one block per question. Batteries only log; the scorecard is
-where their answers are judged. Flags are in `gt jev scorecard --help`. The
-command is read-only. A battery with no log yet gives an empty report with
-`log_missing` set (`No log yet` in the text), and exits 0.
-
-Each battery is an adapter in `internal/jev/scorecard`, registered by name from
-an `init` with `scorecard.Register(name, factory)`; the factory takes the town
-root. The adapter implements:
-
-- `Battery()`: the name passed to `--battery`.
-- `LogPath()`: the JSONL log the battery appends to.
-- `Parse(raw) (Item, error)`: one log line as an `Item` (id, time, model, the
-  answers keyed by question id, and any adapter refs it needs to label). An
-  error skips the line and counts it in `lines_skipped`.
-- `Label(ctx, item) (Labeling, error)`: the item's labels, whether it is labeled
-  at all, the rule that set them, and their source when an adapter draws labels
-  from more than one. An unlabeled item counts as logged but not
-  labeled. A label on an item with no usable answer to the question counts as
-  `unmatched` and is not scored. An error that cannot be read fails the whole
-  report, so a broken label source cannot pass as "no labels yet".
-
-An adapter may also implement `Context() []string`, which adds context lines to
-the report: facts gathered while labeling that the metrics do not carry. They
-print under the item counts, and the JSON report carries them as `context`.
-
-An item may also carry `Context`: a value per question, printed beside that
-question's block and counted over its logged lines, never scored or labeled.
-
-Each question is scored by the kind of answer Jev gave. A noul is scored at
-0.5. A choice names its `positive` option, and precision and recall are at the
-option it chose, with the threshold sweep over that option's probability. A
-score has no cut at 0.5; it reports the mean score by label and the best cut.
-
-The verdict for each question:
-
-- `not-yet`: fewer than 30 labeled lines, fewer than 10 positives or 10
-  negatives, or, for a noul or choice whose best cut flags a line, fewer than
-  10 labeled lines flagged there.
-- `earning`: on at least 30 labeled lines and the count floors above. A noul or
-  choice earns when its precision at the best cut beats the label base rate
-  (positives over labeled lines) by 0.1 or more, or by twice the base rate when
-  the base is under 0.1, and the best cut flags under 90% of the labeled lines.
-  A score earns when the best F1 beats the base rate by 0.1 or more.
-- `no-signal`: anything else, including a noul or choice whose best cut has no
-  precision to read or flags nearly every line.
-
-The best F1 is taken over every distinct value as a cut, predicting yes at or
-above it; a tie keeps the higher cut. The precision a noul or choice is judged
-on is taken at that same cut. A noul whose base rate is over 80% or under 20%
-also prints a `low tail` line: the lowest calibration band (0.0 to 0.2) with its
-labeled count, the label the base rate makes rare (the minority label), and that
-band's precision for it and recall of it. A balanced noul prints no such line,
-and the line changes no verdict. `--json` names the rule that labeled each
-line in its `lines` array, and the label's source where it has one.
-
-Every battery is registered with `Register` in `internal/jev/scorecard/`. The
-test-only `fixture` battery reads `.runtime/jev/fixture.jsonl` with labels from
-`fixture-labels.json`, and exists so tests can drive the command end to end. No
-live battery reads it.
-
-### Scorecard cache and its daemon patrol (`jev_scorecard`)
-
-`gt jev scorecard --refresh` scores every registered battery over the last 7
-days (`--since` overrides the window) and writes
-`<town>/.runtime/jev/scorecard.json` by temp file and rename, so a failed write
-leaves the previous file as it was. A battery whose scoring fails keeps its
-last good block in the file; the command names the failed batteries and exits
-non-zero. A missing cache starts fresh. A corrupt cache stops the refresh before
-it scores anything — the error names the file, and the remedy is to delete it
-and run `gt jev scorecard --refresh` again.
-
-Each refresh also appends to the scorecard history file. Before reading or
-changing that file or its `--history` view, run `gt jev scorecard --help`.
-
-The daemon patrol `jev_scorecard` (heartbeat step `jev-scorecard`) keeps the
-cache fresh. It is off unless `daemon.json` enables it:
-
-```json
-{"patrols": {"jev_scorecard": {
-  "enabled": true, "hour": "04:30", "interval": "24h",
-  "batteries": ["progress"]}}}
-```
-
-`hour` is the local time of day the refresh runs, default `04:30`. `interval`
-is how old the cache may be when the daemon starts, default `24h`: an older
-cache is refreshed at once, a newer one waits for the hour. With no recorded
-run the daily clock is counted from the daemon's start, so an hour that passed
-while the daemon was down does not refresh at startup. A refresh runs on its own
-goroutine; a tick that finds one in flight is skipped, and the skip is logged
-once an hour. A refresh that exits non-zero is logged, raises no attention item,
-and is not retried until the next scheduled run; when the cache itself is
-corrupt, the failure line names the file and the remedy above.
-
-`batteries` is the set the town expects the refresh to score; an empty list
-refreshes nothing. A name the binary does not register — a battery the
-2026-11-20 review retired, say — is refused by `gt config validate`, by
-`gt jev scorecard --refresh`, and by the patrol's own tick (which logs it once
-an hour and refreshes nothing), each naming the battery. The check stays off
-the shared patrol-config load, so a retired name never fails an unrelated
-patrol's read. The refresh itself scores every registered battery.
-
 ### Progress battery (`jev_progress`)
 
 When the overrun guard marks a polecat at its nudge threshold, it queues the
@@ -1929,9 +1825,7 @@ and asks five questions in one call: `making_progress`, `looping`,
 `remaining`, a `score` whose levels run from `barely started` up to `done`, so a
 finished bead scores at the top. It appends one line to
 `.runtime/jev/progress.jsonl`: `{ts, rig, polecat, bead, session, nudge_at,
-model, answers, question_version}`. A level's position is its score, so the
-scorecard reads one question set only: a line logged under another one is
-skipped rather than swept with its direction reversed.
+model, answers, question_version}`. A level's position is its score.
 
 A nudge that cannot be asked logs null `answers` and a `reason` instead. The
 reasons are `no_transcript`, `transcript_unreadable` (missing or unreadable),
@@ -1970,42 +1864,6 @@ is off the guard queues nothing:
 
 `usd_per_billion_tokens` is required. `max_usd_per_day` is optional and draws on
 the same town-wide cap as the other batteries.
-
-`gt jev scorecard --battery progress` scores that log. Each line is one nudge,
-stamped with its `nudge_at`, and a line younger than 30 minutes is unlabeled.
-The labels come from the bead's `LANDING RECORD` note and the overrun guard's
-`.runtime/overrun-guard/<bead>.json`:
-
-- `making_progress` true, and `remaining` true (done or nearly done), when the
-  bead's landing record falls within 20 minutes after the nudge
-  (`progress:landed-in-window`).
-- `remaining` false when no landing falls in that window: the bead was not shown
-  done or nearly done at the nudge (`progress:not-landed-in-window`). The label
-  reads the nudge's window, not the bead's end state, so a bead that lands later
-  is still false for the earlier nudge. A bead the store no longer holds takes
-  no remaining label, since its state cannot be read.
-- `making_progress` false when the overrun guard stopped the seat at or after
-  the nudge (`progress:stopped-by-overrun`). A landing in the window wins over a
-  stop.
-- `blocked_on_environment` true when the overrun record charged gate time seen
-  at or after the nudge (`progress:gate-wait`). Network waits are not recorded,
-  so no rule labels them. Once the nudge's 20-minute window has passed with an
-  overrun record and no such charge, it is false (`progress:no-gate-wait-after-window`);
-  inside the window it is unlabeled, since a charge may still come. A nudge with
-  no overrun record is unlabeled, since its absence says nothing about gate time.
-- `looping` true when the overrun guard stopped the seat at or after the nudge
-  and the stop was not charged to gate time (`progress:stopped-by-overrun`). A
-  stop charged to gate time is the environment's wait, not the seat repeating a
-  command. A bead the store no longer holds takes no `looping` label, and a
-  landing in the window labels it false.
-- `drifted_from_bead` true when a MERGE REJECTION block answering a submission
-  made at or after the nudge names scope, unrelated or beyond as a whole word in
-  its reason or a finding title (`progress:rejection-names-scope`). The block's
-  attempt, kind, branch, target, MR, head, receipt, conflicting files, quoted
-  gate tail and gate log are not read. A landing in the window labels it
-  false.
-
-The rules are in `internal/jev/scorecard/progress.go`.
 
 ## Beads Commands (bd)
 

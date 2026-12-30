@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,7 +16,6 @@ import (
 
 	"github.com/steveyegge/gastown/internal/daemon"
 	"github.com/steveyegge/gastown/internal/jev"
-	"github.com/steveyegge/gastown/internal/jev/scorecard"
 )
 
 // newJevHealthTown writes a fixture town whose only battery is progress,
@@ -128,24 +126,6 @@ func TestJevJSONCarriesCopyFieldsAndKeepsTheOldOnes(t *testing.T) {
 		assert.False(t, doc.CopyStale)
 		assert.Empty(t, doc.CopyWarning, "a copy that was read carries no warning")
 	})
-
-	t.Run("scorecard", func(t *testing.T) {
-		t.Parallel()
-		town := t.TempDir()
-		writeScorecardFixture(t, town)
-
-		var out bytes.Buffer
-		require.NoError(t, jevScorecardWithFlags(context.Background(), &out, town, scorecard.FixtureBattery, "", true, now))
-		raw := decode(t, out.Bytes())
-		assert.Contains(t, raw, "battery")
-
-		var doc jevScorecardDoc
-		require.NoError(t, json.Unmarshal(out.Bytes(), &doc))
-		assert.Equal(t, scorecard.FixtureBattery, doc.Battery)
-		require.NotNil(t, doc.CopyNewestWrite)
-		assert.Equal(t, scorecard.FixtureLogPath(town), doc.CopyNewestWrite.Path, "the copy is the log the report read")
-		assert.False(t, doc.CopyStale)
-	})
 }
 
 // TestJevCopyAgeReportsUnreadableInputAndNeverReturnsAnError covers the one
@@ -194,16 +174,6 @@ func TestJevCopyAgeReportsUnreadableInputAndNeverReturnsAnError(t *testing.T) {
 		assert.Contains(t, note.Warning, filepath.Base(ledger))
 		assert.Nil(t, note.Doc)
 		assert.True(t, note.Stale)
-	})
-
-	t.Run("a scorecard names only the one log it read", func(t *testing.T) {
-		t.Parallel()
-		town := t.TempDir()
-		writeScorecardFixture(t, town)
-		logPath := scorecard.FixtureLogPath(town)
-		note := jevCopyAge(town, now, os.Stat, logPath)
-		require.NotNil(t, note.Doc)
-		assert.Equal(t, logPath, note.Doc.Path)
 	})
 
 	t.Run("a disabled battery's log is left out of the copy", func(t *testing.T) {
