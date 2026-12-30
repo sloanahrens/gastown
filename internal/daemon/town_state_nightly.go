@@ -23,7 +23,7 @@ import (
 
 const (
 	// alertKeyTownStateConfigOmitted is the alert a night raises when its export
-	// left the town config out for holding a credential-shaped value (gt-zz76o8).
+	// left the town config out for holding a credential-shaped value.
 	alertKeyTownStateConfigOmitted = "town_state_nightly:config-omitted"
 	// townStateConfigName is the town-root-relative name the alert watches, as
 	// the export reports it in ExportSummary.Omitted.
@@ -39,7 +39,7 @@ const (
 	townStateOmittedUnknown = "unknown"
 )
 
-// The nightly town-state backup (gt-xg1avw): one date's backup set, exported
+// The nightly town-state backup: one date's backup set, exported
 // and verified before it is committed. The layout, the partial-directory
 // rename and rotation belong to internal/townbackup; the caller decides when a
 // night runs (the scheduled-maintenance step, gt-5dgbcy). A night is committed
@@ -57,7 +57,7 @@ func (d *Daemon) maintenanceTownStateBackup(root string, now time.Time) error {
 // injected. rotate trims root to keep nights and returns the names it removed;
 // production passes townbackup.Rotate, and a test passes one that fails so the
 // rotation-failure warning is driven on a platform whose root ignores the mode
-// bits that would otherwise deny a removal (gt-18rrbw).
+// bits that would otherwise deny a removal.
 func (d *Daemon) takeTownStateNight(root string, now time.Time, rotate func(string, int) ([]string, error)) error {
 	if townbackup.Taken(root, now) {
 		return nil
@@ -74,7 +74,7 @@ func (d *Daemon) takeTownStateNight(root string, now time.Time, rotate func(stri
 	}
 	archive := filepath.Join(partial, townbackup.ArchiveName)
 	// The date, never the path: the log avoids naming the town's files, and the
-	// path tells a reader nothing the configured backup root does not (gt-18rrbw).
+	// path tells a reader nothing the configured backup root does not.
 	d.logger.Printf("scheduled_maintenance: town-state backup for %s", now.Format(time.DateOnly))
 
 	sum, digest, err := d.exportTownStateArchive(archive, os.Chmod)
@@ -86,7 +86,7 @@ func (d *Daemon) takeTownStateNight(root string, now time.Time, rotate func(stri
 	// An omission is reported, never fatal: the night still commits what the
 	// export wrote, and a lost town config is the one omission that is alerted.
 	// The names are logged because a backup that silently lacks a file is what
-	// this line exists to prevent (gt-zz76o8).
+	// this line exists to prevent.
 	if len(sum.Omitted) > 0 {
 		d.logger.Printf("town_state_backup: night omitted %d file(s): %s",
 			len(sum.Omitted), townStateOmittedNames(sum.Omitted, sum.OmittedWhy))
@@ -123,7 +123,7 @@ func (d *Daemon) takeTownStateNight(root string, now time.Time, rotate func(stri
 		now.Format(time.DateOnly), verified.Files, verified.Bytes)
 
 	// Written only once committed: a failed night leaves the record as it was, and
-	// a record that cannot be written never fails the night (gt-dpg7so).
+	// a record that cannot be written never fails the night.
 	if err := writeTownStateOmitted(d.config.TownRoot, now, sum); err != nil {
 		d.logger.Printf("town_state_backup: the omitted-files record was not written: %v", err)
 	}
@@ -150,7 +150,7 @@ type townStateOmittedRecord struct {
 
 // writeTownStateOmitted records the night's omitted files for the attention
 // item: every file, names in full and withheld when credential-shaped, with the
-// rules the log renders. A clean night writes an empty list (gt-dpg7so). An
+// rules the log renders. A clean night writes an empty list. An
 // empty name is refused before anything is written, and a file with no reason
 // is written as unknown, since the collector reads an empty field as an error.
 func writeTownStateOmitted(townRoot string, now time.Time, sum townstate.ExportSummary) error {
@@ -282,7 +282,7 @@ func townStateOmittedNames(omitted []string, why map[string]string) string {
 // carriage return, an escape sequence or a NUL shows escaped and one name is one
 // token, never a second log line), cut to omittedNameMax bytes, and withheld
 // altogether when it holds a credential-shaped value, judged on the whole name
-// before the cut (gt-ea3yjo).
+// before the cut.
 func townStateOmittedName(name string) string {
 	if townstate.NameHoldsCredential(name) {
 		return strconv.Quote(townStateOmittedWithheldName)

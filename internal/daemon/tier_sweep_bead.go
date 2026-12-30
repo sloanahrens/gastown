@@ -19,10 +19,10 @@ import (
 
 // The bead the tier sweep files for a red tier is born shaped: the spec
 // dispatcher holds an unshaped bead, so a bead carrying only the one-line
-// detail waits for an overseer to describe it before a polecat ever sees it
-// (gt-1lzy1). tierSweepBeadShape writes the sections the dispatcher's lint
+// detail waits for an overseer to describe it before a polecat ever sees it.
+// tierSweepBeadShape writes the sections the dispatcher's lint
 // reads, and one acceptance item a polecat can tick on its own: the proof
-// item, which names what the diff must fix and asks for no run (gt-1u0qww).
+// item, which names what the diff must fix and asks for no run.
 
 const (
 	// tierSweepBeadIntro opens every sweep bead's description, before the
@@ -32,8 +32,8 @@ const (
 
 	// tierSweepBeadSize is the D10 Size section: the shape lint refuses a
 	// Size that does not say one worker, and the dispatcher holds one stating
-	// no Change line while story_points.lint_budget_required is on
-	// (gt-t8dfrz, gt-j0xfx5), so this states a budget the sweep's beads fit.
+	// no Change line while story_points.lint_budget_required is on,
+	// so this states a budget the sweep's beads fit.
 	tierSweepBeadSize = "One worker, one landing.\n" +
 		"Change: at most 150 added lines in 5 files."
 
@@ -52,7 +52,7 @@ const (
 	// opens with: slowcheck's own name for itself, which the finding line the
 	// host log showed carries (hq-in8pg), and the marker gt-j6vlz names when it
 	// asks for "the slowcheck: finding lines". Such a run writes no FAIL line,
-	// so the stage log the sweep captures names no test for it (gt-j6vlz).
+	// so the stage log the sweep captures names no test for it.
 	//
 	// Only the marker is matched: slowcheck's source is not on this host, so a
 	// rule for the rest of the line could not be checked against its writer, and
@@ -71,7 +71,7 @@ const (
 	// tierSweepFailureLines caps the failing-test excerpt of one package, in
 	// lines. A failing test takes two lines (its --- FAIL line and its assertion),
 	// so a package whose excerpt runs past this many lines is cut, and the bead
-	// says so (gt-1comao).
+	// says so.
 	tierSweepFailureLines = 40
 
 	// tierSweepAssertionLineLen caps each quoted assertion line, the way
@@ -81,7 +81,7 @@ const (
 	// tierSweepBeadNameLen caps a joined reason's name: its title and its open-bead key are that cut.
 	tierSweepBeadNameLen = 120
 
-	// tierSweepAcceptanceNamesBytes caps the names one acceptance item joins, so the bead fits the bd gateway (gt-r1vex4).
+	// tierSweepAcceptanceNamesBytes caps the names one acceptance item joins, so the bead fits the bd gateway.
 	tierSweepAcceptanceNamesBytes = 8192
 )
 
@@ -117,13 +117,13 @@ func tierSweepBeadUnit(word string) (string, bool) {
 
 // tierSweepRaceAllPackagesLabel is the race tier's all-packages entry label
 // (internal/tiersweep/race.go): that entry runs `go test -race` with no build
-// tag, while integration-walk keeps its -tags (gt-od1bx9).
+// tag, while integration-walk keeps its -tags.
 const tierSweepRaceAllPackagesLabel = "all-packages"
 
 // tierSweepUnitPackage splits a unit name into the package a command runs and
 // the label the bead keeps: the race tier names a unit "./pkg~label" so two
 // entries on one package keep their own log and key, and no go test command
-// takes the label (gt-od1bx9).
+// takes the label.
 func tierSweepUnitPackage(unit string) (pkg, label string) {
 	pkg, label, _ = strings.Cut(unit, "~")
 	return pkg, label
@@ -132,7 +132,7 @@ func tierSweepUnitPackage(unit string) (pkg, label string) {
 // tierSweepBeadNames turns a tier's failed list into one name per unit and one
 // per reason, split on spaces as the summary writes it: a list opening with a
 // unit files each unit then the other words joined, anything else is one
-// reason whole (gt-d6zc1s), and an empty list keeps tierSweepNoName.
+// reason whole, and an empty list keeps tierSweepNoName.
 func tierSweepBeadNames(words []string) []string {
 	if len(words) == 0 {
 		return []string{tierSweepNoName}
@@ -279,15 +279,14 @@ func tierSweepUnitLogPath(logDir, mtier, unit string) string {
 
 // tierSweepFindingTestRE is the token a finding line can be read for: a
 // top-level test's name, as go test runs one. "TestMain" is no test, so a -run
-// filter naming it matches nothing and passes without running anything
-// (gt-j6vlz).
+// filter naming it matches nothing and passes without running anything.
 var tierSweepFindingTestRE = regexp.MustCompile(`^Test[A-Z_0-9][A-Za-z0-9_]*$`)
 
 // tierSweepFindingLine reports whether line is a finding slowcheck wrote, and
 // returns it trimmed. Only the marker is read: the rest of the line is kept
 // exactly as slowcheck wrote it, because it is quoted into the bead and a
 // reader must be able to see the finding whether or not its spelling matches
-// any this daemon knows (gt-j6vlz).
+// any this daemon knows.
 func tierSweepFindingLine(line string) (string, bool) {
 	line = strings.TrimSpace(line)
 	if !strings.HasPrefix(line, tierSweepSlowcheckPrefix) {
@@ -299,7 +298,7 @@ func tierSweepFindingLine(line string) (string, bool) {
 // tierSweepFindingTest reads the test a finding line names, from the token the
 // marker opens with. A line whose token is not a test's name names no test:
 // the finding is still quoted, but no -run filter is invented from it, since a
-// filter that matches nothing passes without running a test (gt-j6vlz). A
+// filter that matches nothing passes without running a test. A
 // subtest's entry repeats the parent's name with a "/" suffix; the name stops
 // there, the way a FAIL line's name is cut.
 func tierSweepFindingTest(line string) (string, bool) {
@@ -329,7 +328,7 @@ func tierSweepFindingTest(line string) (string, bool) {
 // writes one unit's own output to its own file (tiersweep.LogName: the tier,
 // the package with _ for /, then a hash). Nothing in a line's spelling of a
 // package is parsed or compared, so a finding cannot be lost to a spelling this
-// daemon does not know, and cannot be handed to another unit either (gt-j6vlz).
+// daemon does not know, and cannot be handed to another unit either.
 func tierSweepSlowcheckFindings(log string) []string {
 	var lines []string
 	for _, line := range strings.Split(log, "\n") {
@@ -414,7 +413,7 @@ func tierSweepLogFailures(log string) []tierSweepFailure {
 const tierSweepReportLines = 40
 
 // tierSweepRaceLines caps a race report. A longer one keeps its first access and
-// its Previous side, each cut to tierSweepRaceSideLines lines (gt-2ycdo5).
+// its Previous side, each cut to tierSweepRaceSideLines lines.
 const (
 	tierSweepRaceSideLines = 40
 	tierSweepRaceLines     = 80
@@ -429,7 +428,7 @@ var (
 
 // tierSweepRaceCascadeLine is go test's assertion for a test that ran after a
 // data race; tierSweepRaceKeep is how many such failures stay when a race
-// report names none, so the bead still names tests to fix (gt-dgp4bz).
+// report names none, so the bead still names tests to fix.
 const (
 	tierSweepRaceCascadeLine = "race detected during execution of test"
 	tierSweepRaceKeep        = 5
@@ -459,7 +458,7 @@ func tierSweepLogReports(log string) []string {
 
 // tierSweepFirstRaceBlock returns the first WARNING: DATA RACE report's lines,
 // through the closing rule line, before tierSweepCapRace cuts it, so the
-// cascade drop can read test names the cap cuts away (gt-85smt9). nil when the
+// cascade drop can read test names the cap cuts away. nil when the
 // log holds no race report.
 func tierSweepFirstRaceBlock(lines []string) []string {
 	i := slices.IndexFunc(lines, func(l string) bool {
@@ -537,7 +536,7 @@ type tierSweepUnitRed struct {
 	Failures []tierSweepFailure
 	// LogRead is whether one of the unit's own logs could be read.
 	LogRead bool
-	// LogPaths are the unit's own logs that could be read, each named in the bead (gt-ilshew).
+	// LogPaths are the unit's own logs that could be read, each named in the bead.
 	LogPaths []string
 	// Mixed is whether the unit ran both tagged and untagged in this tier. No one
 	// command re-runs both, so none of its failures is reported as one run's.
@@ -547,7 +546,7 @@ type tierSweepUnitRed struct {
 	// Reports holds the quoted blocks: the first data race and first panic in the unit's logs.
 	Reports []string
 	// RaceNames are the test names in the whole first race report of each unit
-	// log, read before tierSweepCapRace cuts it (gt-85smt9).
+	// log, read before tierSweepCapRace cuts it.
 	RaceNames []string
 	// RaceCascade is how many failures were dropped as a data race's cascade.
 	RaceCascade int
@@ -562,7 +561,7 @@ type tierSweepUnitRed struct {
 // and their first assertion lines the unit's own logs hold, the slowcheck
 // findings that unit's own log holds, and the build tag the runs used. A
 // finding is evidence of its own: a cap trip writes no FAIL line, so the stage
-// log names nothing for it and only the unit log does (gt-j6vlz). Both logs are
+// log names nothing for it and only the unit log does. Both logs are
 // read here, once, and the result is passed to everything that renders the bead.
 //
 // A log that cannot be read contributes nothing, so filing a shaped bead never
@@ -601,7 +600,7 @@ func tierSweepReadUnitRed(ts tierSweepTierResult, tier, unit string) tierSweepUn
 		}
 		mtag := tierSweepMarkerBuildTag(mtier)
 		// The all-packages entry runs -race alone, so its re-run compiles the
-		// same file set: no -tags (gt-od1bx9).
+		// same file set: no -tags.
 		if tier == tiersweep.TierRace && label == tierSweepRaceAllPackagesLabel {
 			mtag = ""
 		}
@@ -626,7 +625,7 @@ func tierSweepNeedsTrace(red tierSweepUnitRed) bool {
 
 // tierSweepDropRaceCascade drops and counts the failures a held data race
 // report caused only as a cascade: a failure whose assertion is the race line
-// and whose test no report names (gt-dgp4bz). Without a held race report
+// and whose test no report names. Without a held race report
 // nothing changes; when nothing would be left it keeps the first
 // tierSweepRaceKeep. A second race's tests are dropped and counted too. The
 // names matched are those in the quoted reports and in RaceNames, the whole
@@ -669,7 +668,7 @@ func tierSweepDropRaceCascade(red tierSweepUnitRed) tierSweepUnitRed {
 
 // tierSweepBoundNames returns the leading names whose joined text fits
 // tierSweepAcceptanceNamesBytes, and the count in all: whole names only, none
-// when the first is over (gt-r1vex4).
+// when the first is over.
 func tierSweepBoundNames(names []string, sep string) ([]string, int) {
 	used := 0
 	for i, name := range names {
@@ -684,7 +683,7 @@ func tierSweepBoundNames(names []string, sep string) ([]string, int) {
 	return names, len(names)
 }
 
-// tierSweepCheckNames is the tests a Go unit's check re-runs, each named once (gt-k2lz3g).
+// tierSweepCheckNames is the tests a Go unit's check re-runs, each named once.
 func tierSweepCheckNames(red tierSweepUnitRed) []string {
 	names := append([]string(nil), red.Names...)
 	for _, f := range red.Failures {
@@ -729,7 +728,7 @@ func tierSweepUnitSubject(tier, unit string) string {
 // tierSweepProofItem is the criterion for a red unit whose proof is the next
 // sweep, not a run in the sandbox: a seat runs no check there, so the box names
 // what the diff must fix and the sweep that follows closes the bead. The failing
-// names the sweep saw are quoted, bounded like the other items (gt-x9su1j).
+// names the sweep saw are quoted, bounded like the other items.
 func tierSweepProofItem(tier, subject string, red tierSweepUnitRed) string {
 	item := fmt.Sprintf("- [ ] The diff fixes what the %s sweep saw red in %s", tier, subject)
 	names, total := tierSweepBoundNames(tierSweepCheckNames(red), "`, `")
@@ -749,7 +748,7 @@ func tierSweepProofItem(tier, subject string, red tierSweepUnitRed) string {
 // tierSweepAcceptanceItem is the one criterion a polecat ticks: the proof item.
 // A seat runs no check in its sandbox, so no box asks for a run or names a log
 // path. The subject is tierSweepUnitSubject, which names the tier when the
-// sweep could not name a unit (gt-x9su1j, gt-1u0qww).
+// sweep could not name a unit.
 func tierSweepAcceptanceItem(tier, unit string, red tierSweepUnitRed) string {
 	return tierSweepProofItem(tier, tierSweepUnitSubject(tier, unit), red)
 }
@@ -767,7 +766,7 @@ func tierSweepRedDetail(tier, sha string, ts tierSweepTierResult) string {
 // character and a control character (an escape sequence slowcheck echoed from
 // a test's output included) is dropped, so the quoting keeps the finding's
 // printable text instead of losing the line or pasting terminal control into a
-// bead (gt-j6vlz). A tab or other whitespace control reads as a space, so it
+// bead. A tab or other whitespace control reads as a space, so it
 // separates words as it did; any other control character is dropped. A run of
 // spaces is collapsed to one, and a cut never ends on a space before the "..."
 // marker, so the quoted line reads as slowcheck's text with nothing of the
@@ -807,7 +806,7 @@ func tierSweepClip(line string, n int) string {
 
 // tierSweepFirstReports adds to have each report in more whose kind have lacks,
 // the data race before the panic, so a unit keeps only the first data race and
-// the first panic across all the logs it reads (gt-d0ncqe).
+// the first panic across all the logs it reads.
 func tierSweepFirstReports(have, more []string) []string {
 	out := slices.Clone(have)
 	held := map[bool]bool{}
@@ -835,7 +834,7 @@ func tierSweepIsRaceReport(report string) bool {
 	return strings.HasPrefix(strings.TrimSpace(first), "WARNING: DATA RACE")
 }
 
-// tierSweepReportsBlock quotes the first data race and panic, each line clipped (gt-d0ncqe).
+// tierSweepReportsBlock quotes the first data race and panic, each line clipped.
 func tierSweepReportsBlock(red tierSweepUnitRed) string {
 	if len(red.Reports) == 0 {
 		return ""
@@ -854,10 +853,10 @@ func tierSweepReportsBlock(red tierSweepUnitRed) string {
 // open the host's unit log can reproduce the failure from the bead alone. The
 // excerpt is capped at tierSweepFailureLines lines and says how many it cut. A
 // unit whose logs name no test and no finding says why, so the bead never leaves
-// a red package without a reason (gt-1comao). The no-test-name line is left out
+// a red package without a reason. The no-test-name line is left out
 // for the shell tier, whose logs are not a go test stream, and for a unit a
 // finding already explains. A unit that is the sweep's own reason, not a package
-// or script, has no unit log, so an integration or race bead quotes it (gt-2oyrcq).
+// or script, has no unit log, so an integration or race bead quotes it.
 func tierSweepFailuresBlock(tier, unit string, red tierSweepUnitRed) string {
 	if red.Mixed {
 		return "This unit ran both tagged and untagged in this tier, so its failures are not one run's: read the tier log for them."
@@ -912,7 +911,7 @@ func tierSweepFailuresBlock(tier, unit string, red tierSweepUnitRed) string {
 // run, so it is sanitized and bounded before it reaches a bead an agent reads.
 // The whole line is quoted whatever its spelling, so a finding is never lost to
 // a shape this daemon does not know. Empty when the unit has no readable
-// finding, which leaves the bead as it was (gt-j6vlz).
+// finding, which leaves the bead as it was.
 func tierSweepFindingsBlock(red tierSweepUnitRed) string {
 	findings := red.Findings
 	if len(findings) == 0 {
@@ -931,7 +930,7 @@ func tierSweepFindingsBlock(red tierSweepUnitRed) string {
 
 // tierSweepTemplate is the spec template the dispatcher lints against: the
 // patrol block's template field, else the operator's default file, read by the
-// same loader the dispatcher uses (gt-uzkic). The patrol block is read through
+// same loader the dispatcher uses. The patrol block is read through
 // ReadPatrolConfig, the reader the dispatcher's tick uses too. A block that
 // cannot be read leaves the default path in place, and LoadTemplate falls back
 // to the built-in sections, so filing a bead never fails on its shape. The
@@ -973,11 +972,11 @@ func tierSweepSectionBody(section, tier, subject, sha, item string) string {
 // tierSweepBeadShape returns the description the dispatcher's shape lint reads
 // and the acceptance block for the bead's field. Both carry the same items:
 // gt done reads the field and `gt spec lint` reads the description, so one
-// without the other is a bead half a polecat can finish (gt-1lzy1).
+// without the other is a bead half a polecat can finish.
 //
 // The sections come from tmpl, the template the dispatcher lints against, in
 // its order, so a template that adds or renames a section still yields a bead
-// that passes the lint (gt-uzkic). The Acceptance section always closes the
+// that passes the lint. The Acceptance section always closes the
 // description unless the template names it itself.
 func tierSweepBeadShape(tier, unit, sha string, ts tierSweepTierResult, tmpl specdispatch.Template) (description, acceptance string) {
 	red := tierSweepReadUnitRed(ts, tier, unit)
@@ -993,13 +992,13 @@ func tierSweepBeadShape(tier, unit, sha string, ts tierSweepTierResult, tmpl spe
 		parts = append(parts, "## "+name+"\n\n"+body)
 	}
 	detail := tierSweepBeadIntro + tierSweepRedDetail(tier, sha, ts)
-	// Each unit log read is named on the line after the detail (gt-ilshew).
+	// Each unit log read is named on the line after the detail.
 	for _, path := range red.LogPaths {
 		detail += "\nUnit log: " + path
 	}
 	// The failing tests and the findings follow the one-line detail, so a polecat
 	// that cannot read the host's unit log still has the names it must re-run and
-	// learns what tripped the cap (gt-1comao, gt-j6vlz).
+	// learns what tripped the cap.
 	for _, block := range []string{tierSweepReportsBlock(red), tierSweepFailuresBlock(tier, unit, red), tierSweepFindingsBlock(red)} {
 		if block != "" {
 			detail += "\n\n" + block
@@ -1010,8 +1009,8 @@ func tierSweepBeadShape(tier, unit, sha string, ts tierSweepTierResult, tmpl spe
 
 // tierSweepReshapeOpen rewrites the open sweep bead for a unit that a red run
 // found still red, when the dispatcher's lint refuses its text for a missing
-// section or acceptance. A bead filed before the shape fix (gt-1lzy1) is
-// prose-only, so the dispatcher holds it forever (gt-hang2). A bead a polecat
+// section or acceptance. A bead filed before the shape fix is
+// prose-only, so the dispatcher holds it forever. A bead a polecat
 // has claimed is left to its owner, and a bead already in shape keeps its text.
 func (d *Daemon) tierSweepReshapeOpen(bd tierSweepBeadStore, rig, tier, name, sha string, ts tierSweepTierResult, open tierSweepUnitBead) {
 	if open.issue == nil {

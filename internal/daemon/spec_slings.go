@@ -22,7 +22,7 @@ import (
 	"github.com/steveyegge/gastown/internal/supervisor"
 )
 
-// Background slings (gt-5h70s).
+// Background slings.
 //
 // A sling spawns a worktree and a session, and on a loaded host it takes from
 // one to five minutes. The tick used to wait for its slowest sling before the
@@ -44,7 +44,7 @@ const specSlingHoldLabel = "a spec dispatch sling"
 // specSlingFlight is one running sling. job is the tick's job object, passed
 // to `gt spec sling` as it came; the bead and its seat are the only parts of
 // it the daemon reads, the job's file and test lists being the sling's own
-// business (gt-mx656).
+// business.
 type specSlingFlight struct {
 	Bead  string `json:"bead"`
 	Rig   string `json:"rig"`
@@ -53,13 +53,13 @@ type specSlingFlight struct {
 	job     json.RawMessage
 	started time.Time
 	// tickSeq is the tick that planned the sling: its outcome is counted back
-	// into that tick's record and idle run (gt-pk2q8).
+	// into that tick's record and idle run.
 	tickSeq uint64
 }
 
 // specSlingResult is how a background sling ended, as the tick that planned it
 // counts it: the tick counts every job it hands over as dispatched until the
-// sling reports back (gt-pk2q8).
+// sling reports back.
 type specSlingResult int
 
 const (
@@ -73,7 +73,7 @@ const (
 )
 
 // specSlings is the in-flight set, keyed by bead: one sling per bead, running
-// or queued for a slot (gt-16pqa).
+// or queued for a slot.
 type specSlings struct {
 	mu      sync.Mutex
 	flights map[string]specSlingFlight
@@ -154,7 +154,7 @@ func (s *specSlings) stop() ([]specSlingFlight, <-chan struct{}) {
 
 // claim takes the oldest queued sling when fewer than limit slings run, and
 // reports whether it took one. The sling counts as running from now, so now is
-// its start: a queued sling has none (gt-vames).
+// its start: a queued sling has none.
 func (s *specSlings) claim(limit int, now time.Time) (specSlingFlight, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -173,7 +173,7 @@ func (s *specSlings) claim(limit int, now time.Time) (specSlingFlight, bool) {
 }
 
 // dropQueued removes every sling waiting for a slot from the set and returns
-// them, so a shutdown that runs none of them can report each back (gt-16pqa).
+// them, so a shutdown that runs none of them can report each back.
 func (s *specSlings) dropQueued() []specSlingFlight {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -233,7 +233,7 @@ func (s *specSlings) list() []specSlingFlight {
 // newest is when the youngest running sling started; false when none runs. The
 // upgrade restart freezes this start as its wait's origin rather than taking
 // the oldest's: a sling outlives its own bound only until the kill reaches it,
-// and the younger ones behind it may still have most of theirs left (gt-nosod).
+// and the younger ones behind it may still have most of theirs left.
 func (s *specSlings) newest() (time.Time, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -252,7 +252,7 @@ func specSlingBound() time.Duration { return specDispatchTimeout }
 
 // specSlingContext is the context one background sling runs under: its own
 // bound nested in the daemon's context, so a sling cut by a shutdown and one
-// that ran out of time are told apart by their contexts (gt-vaivp).
+// that ran out of time are told apart by their contexts.
 func specSlingContext(parent context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(parent, specSlingBound())
 }
@@ -261,18 +261,18 @@ func specSlingContext(parent context.Context) (context.Context, context.CancelFu
 // at its bound is given. A kill at the bound is the host's load reaching the
 // sling, not a defect in the bead, so the dispatcher clears the label this kill
 // writes and slings the bead again; past this many kills the load is not
-// clearing, and the label stays for a person (gt-vaivp).
+// clearing, and the label stays for a person.
 const specSlingTimeoutRetries = specdispatch.TimeoutRetries
 
 // specTickFlight is a running sling as the tick reads it: the bead, the seat it
-// occupies, and the start the stagger measures from (gt-vames). The job's file
-// and test lists stay out: the tick never reads them (gt-mx656).
+// occupies, and the start the stagger measures from. The job's file
+// and test lists stay out: the tick never reads them.
 type specTickFlight struct {
 	Bead  string `json:"bead"`
 	Rig   string `json:"rig"`
 	Agent string `json:"agent"`
 	// omitzero: omitempty has no effect on a time.Time, so a flight with no
-	// start time would be written as 0001-01-01T00:00:00Z (gt-fzcge).
+	// start time would be written as 0001-01-01T00:00:00Z.
 	Started time.Time `json:"started,omitzero"`
 }
 
@@ -298,20 +298,19 @@ func (d *Daemon) specTickArgs() ([]string, error) {
 
 // startSpecSlings runs each job a tick handed back in the background. It
 // starts none while an upgrade restart is pending: the restart would cut it
-// mid-sling (gt-cbaoy), and the bead stays ready for the new daemon's first
+// mid-sling, and the bead stays ready for the new daemon's first
 // tick. A job it does not run was counted as dispatched by the tick, so its
-// outcome is fed back as not started (gt-pk2q8).
+// outcome is fed back as not started.
 //
-// At most specSlingInFlightCap jobs run at once (gt-16pqa). A job past the cap
+// At most specSlingInFlightCap jobs run at once. A job past the cap
 // is queued, still in the in-flight set so the next tick leaves its bead and
 // seat alone, and runs when a running sling frees its slot; nothing is dropped.
 //
 // It returns the beads whose refused jobs it could name, so the caller drops
-// the tick's "started in the background" line for them (gt-z0ra6l).
+// the tick's "started in the background" line for them.
 func (d *Daemon) startSpecSlings(jobs []json.RawMessage, tickSeq uint64) map[string]bool {
 	// A cap nothing can read starts nothing: the cap is the bound every sling
-	// runs under, and an unknown bound must not be guessed in its place
-	// (gt-16pqa).
+	// runs under, and an unknown bound must not be guessed in its place.
 	limit, capErr := d.specSlingInFlightCap()
 	notStarted := map[string]bool{}
 	for _, raw := range jobs {
@@ -320,7 +319,7 @@ func (d *Daemon) startSpecSlings(jobs []json.RawMessage, tickSeq uint64) map[str
 		if err := json.Unmarshal(raw, &f); err != nil || f.Bead == "" {
 			d.logger.Printf("spec_dispatch: sling job unreadable, not run: %v", err)
 			// The job names no bead, so each reader drops one lost dispatch
-			// without naming which (gt-pk2q8).
+			// without naming which.
 			reason := "the job names no bead"
 			if err != nil {
 				reason = err.Error()
@@ -362,7 +361,7 @@ func (d *Daemon) startSpecSlings(jobs []json.RawMessage, tickSeq uint64) map[str
 // startQueuedSpecSlings starts a chain per free slot and returns once no slot
 // is free. Each chain runs its sling, frees the slot, and takes the next
 // queued one, so a queue left by this tick or an earlier one drains at the
-// cap's pace (gt-16pqa).
+// cap's pace.
 func (d *Daemon) startQueuedSpecSlings(limit int) {
 	for {
 		f, ok := d.specSlings.claim(limit, d.clk().Now())
@@ -383,9 +382,9 @@ func (d *Daemon) runSpecSlingChain(f specSlingFlight, limit int) {
 	defer d.specDispatchCycles.Done()
 	for {
 		// One sling is guarded, so a panic in it ends that sling and not the
-		// daemon (gt-op6hw6). A recovered panic is a lost sling: the tick counts
-		// it lost and the failure path labels the bead, as for a dead process
-		// (gt-jo0gvw). The claim, the shutdown check and the release of queued
+		// daemon. A recovered panic is a lost sling: the tick counts
+		// it lost and the failure path labels the bead, as for a dead process.
+		// The claim, the shutdown check and the release of queued
 		// slings stay unguarded: a crash and restart is right there.
 		if d.guardIteration("spec_sling", func() { d.runSpecSling(f) }) {
 			d.logger.Printf("spec_dispatch: %s: the sling panicked", f.Bead)
@@ -408,8 +407,8 @@ func (d *Daemon) runSpecSlingChain(f specSlingFlight, limit int) {
 
 // releaseQueuedSpecSlings drops the slings still waiting for a slot when the
 // daemon shuts down, and feeds each back as not started: the tick counted every
-// job it handed over as dispatched (gt-pk2q8), and a shutdown ran none of them,
-// so their beads stay ready for the next daemon's tick (gt-16pqa).
+// job it handed over as dispatched, and a shutdown ran none of them,
+// so their beads stay ready for the next daemon's tick.
 func (d *Daemon) releaseQueuedSpecSlings() {
 	d.reportNotStartedSlings(d.specSlings.dropQueued())
 }
@@ -428,7 +427,7 @@ func (d *Daemon) reportNotStartedSlings(slings []specSlingFlight) {
 // from the patrol block the tick reads. A town with no patrol block keeps the
 // code default. A block that cannot be read is an error and not the default:
 // the cap is the bound the setting exists to make, so the caller starts no
-// sling it cannot bound (gt-16pqa).
+// sling it cannot bound.
 func (d *Daemon) specSlingInFlightCap() (int, error) {
 	if d.config == nil || d.config.TownRoot == "" {
 		return agentconfig.DefaultSpecMaxInFlight, nil
@@ -447,7 +446,7 @@ func (d *Daemon) specSlingInFlightCap() (int, error) {
 
 // specSlingNotStartedReason heads the entry of a planned bead the daemon did
 // not start, which the idle rule reads as work waiting on neither the
-// dispatcher nor a person (gt-pk2q8).
+// dispatcher nor a person.
 const specSlingNotStartedReason = "sling not started: "
 
 // specSlingNotStartedEntry is the waiting-work entry a job that never ran
@@ -467,10 +466,10 @@ func (d *Daemon) runSpecSling(f specSlingFlight) {
 	defer cancel()
 	// The sling reports its own bd census to a file of its own beside the
 	// tick's sink, which this daemon folds into its census line, so the sling's
-	// calls are named by the same log as the tick's (gt-3y319). The owner names
+	// calls are named by the same log as the tick's. The owner names
 	// this daemon to the design/notes cache its tick filled, so the child's
-	// duplicate check reads that file instead of showing every pool bead
-	// (gt-nebs9). Both are flags, since the child reads no new GT_ variable.
+	// duplicate check reads that file instead of showing every pool bead.
+	// Both are flags, since the child reads no new GT_ variable.
 	censusPath := d.specSlingCensusPath()
 	cmd := exec.CommandContext(ctx, d.gtPath, "spec", "sling",
 		"--detail-cache-owner", specDetailOwner, "--job", string(f.job), "--census-path", censusPath) //nolint:gosec // G204: gtPath resolved at daemon init
@@ -482,7 +481,7 @@ func (d *Daemon) runSpecSling(f specSlingFlight) {
 	elapsed := took.Round(time.Second)
 	if err != nil {
 		// A sling writes each phase to stderr as it ends, so a sling killed at
-		// its bound leaves the phases it did finish (gt-p97r7p).
+		// its bound leaves the phases it did finish.
 		phases, last := splitSpecSlingStderr(string(stderr))
 		reason := fmt.Sprintf("sling process failed after %s of its %s bound: %v %s", elapsed, specSlingBound(), err, last)
 		if len(phases) > 0 {
@@ -494,7 +493,7 @@ func (d *Daemon) runSpecSling(f specSlingFlight) {
 		// by the daemon: the daemon's ctx is untouched, so a canceled sling is
 		// the shutdown path, which failSpecSling leaves alone. The run is
 		// timed on the daemon's clock so the kill can be answered without
-		// waiting one out (gt-vaivp).
+		// waiting one out.
 		killedAtBound := errors.Is(ctx.Err(), context.DeadlineExceeded) || (took >= specSlingBound() && !exitedOnItsOwn(err))
 		d.logger.Printf("spec_dispatch: %s: %s", f.Bead, reason)
 		d.failSpecSling(f, reason, killedAtBound)
@@ -507,8 +506,7 @@ func (d *Daemon) runSpecSling(f specSlingFlight) {
 		d.logger.Printf("spec_dispatch: %s (sling took %s)", line, elapsed)
 	}
 	// An unreadable report cannot show the bead hooked, so the tick must not
-	// keep counting it dispatched: the sling is a loss the health records see
-	// (gt-pk2q8).
+	// keep counting it dispatched: the sling is a loss the health records see.
 	if perr != nil {
 		d.feedSpecSlingOutcome(f, specSlingLost, specDispatchTickEntry{Bead: f.Bead, Rig: f.Rig,
 			Line: f.Bead + ": sling output unreadable: " + perr.Error()})
@@ -520,7 +518,7 @@ func (d *Daemon) runSpecSling(f specSlingFlight) {
 
 // splitSpecSlingStderr separates a failed sling's phase reports from the rest
 // of its stderr, so the log can name the phases a kill cut short while the
-// failure reason still quotes a line that is not one of them (gt-d68ibg).
+// failure reason still quotes a line that is not one of them.
 func splitSpecSlingStderr(stderr string) (phases []string, last string) {
 	for _, line := range strings.Split(stderr, "\n") {
 		line = strings.TrimSpace(line)
@@ -537,7 +535,7 @@ func splitSpecSlingStderr(stderr string) (phases []string, last string) {
 
 // specSlingCensusPath names the file this sling writes its bd census to: the
 // launch time and a sequence, so concurrent slings never share a file and a
-// restarted daemon never overwrites rows it left unfolded (gt-3y319).
+// restarted daemon never overwrites rows it left unfolded.
 func (d *Daemon) specSlingCensusPath() string {
 	run := fmt.Sprintf("%d-%d", d.clk().Now().UnixNano(), d.specSlingCensusSeq.Add(1))
 	return dispatch.SpecSlingCensusPath(d.config.TownRoot, run)
@@ -582,7 +580,7 @@ func specSlingResultOf(r specDispatchTickReport, bead string) (specSlingResult, 
 
 // feedSpecSlingOutcome records one background sling's result where the two
 // health readers keep it: the tick record townhealth judges, and the idle run
-// the attention rule judges (gt-pk2q8).
+// the attention rule judges.
 func (d *Daemon) feedSpecSlingOutcome(f specSlingFlight, result specSlingResult, entry specDispatchTickEntry) {
 	d.correctDispatchTick(f.tickSeq, result)
 	d.dispatchIdle.resolveSling(f.tickSeq, f.Bead, entry, result)
@@ -591,8 +589,7 @@ func (d *Daemon) feedSpecSlingOutcome(f specSlingFlight, result specSlingResult,
 // correctDispatchTick takes one sling's outcome out of the tick that planned
 // it. A sling that never started joins the tick's skipped count; one that ran
 // and was lost joins its failed count, which the dispatch field reads as a tick
-// that attempted and lost rather than one that turned a bead away on purpose
-// (gt-pk2q8).
+// that attempted and lost rather than one that turned a bead away on purpose.
 func (d *Daemon) correctDispatchTick(seq uint64, result specSlingResult) {
 	if result == specSlingStarted || seq == 0 {
 		return
@@ -623,15 +620,15 @@ func (d *Daemon) correctDispatchTick(seq uint64, result specSlingResult) {
 // A kill at the sling's own bound is the host's load, not the bead: the bead
 // wears the timeout label and a metadata count of the kills, which the
 // dispatcher reads to clear the failure label and sling the bead again until
-// specSlingTimeoutRetries kills have spent the retries (gt-vaivp). Every other
+// specSlingTimeoutRetries kills have spent the retries. Every other
 // failure drops that pair, so its bead is not retried on a kill's retries.
 //
 // A kill between the hook and the session start leaves a hook nothing works, so
 // a timeout-killed bead is unslung before it is labeled; a polecat with a
 // session keeps its bead, since nothing clears the label if that polecat later
-// dies (gt-nosod), and a failure that is not the bound leaves the hook alone.
+// dies, and a failure that is not the bound leaves the hook alone.
 // A bead the daemon could not release stays hooked and unlabeled, and a note on
-// it records the hook and the release a person can make (gt-vaivp). A daemon
+// it records the hook and the release a person can make. A daemon
 // shutting down cut the sling itself and leaves the bead as it is.
 func (d *Daemon) failSpecSling(f specSlingFlight, reason string, killedAtBound bool) {
 	if d.ctx.Err() != nil {
@@ -641,7 +638,7 @@ func (d *Daemon) failSpecSling(f specSlingFlight, reason string, killedAtBound b
 	if err != nil {
 		// The label is the one write nothing clears without an operator, so a
 		// read that failed withholds it: no read is no evidence the polecat
-		// does not own the bead (gt-nosod).
+		// does not own the bead.
 		d.logger.Printf("spec_dispatch: %s: the bead could not be read before the failure label; leaving it unlabeled", f.Bead)
 		return
 	}
@@ -649,7 +646,7 @@ func (d *Daemon) failSpecSling(f specSlingFlight, reason string, killedAtBound b
 	if !known {
 		// An empty or unrecognized status is no answer: the label is the one
 		// write nothing clears, so only a status that says the bead is not held
-		// lets it be written (gt-nosod).
+		// lets it be written.
 		d.logger.Printf("spec_dispatch: %s: the bead's status is no answer for the failure label; leaving it unlabeled", f.Bead)
 		return
 	}
@@ -667,8 +664,8 @@ func (d *Daemon) failSpecSling(f specSlingFlight, reason string, killedAtBound b
 			}
 			// The label is the one write nothing clears without an operator,
 			// and a polecat the daemon could not unsling may still own the
-			// bead (gt-nosod), so only a note records the unconfirmed hook and
-			// the release a person can make (gt-vaivp).
+			// bead, so only a note records the unconfirmed hook and
+			// the release a person can make.
 			d.beadWrite(f, "bead", "note", f.Bead, specSlingHalfHookNote(f.Bead, issue, unconfirmed))
 			return
 		}
@@ -689,7 +686,7 @@ func (d *Daemon) failSpecSling(f specSlingFlight, reason string, killedAtBound b
 	// its bound and then failing for a reason of its own is that reason's bead,
 	// and the retry must not sling it again. A spent contention goes the same
 	// way, or its label and schedule would hold the bead past a pause for a
-	// reason that is no longer its own (gt-nnq9a2).
+	// reason that is no longer its own.
 	d.beadWrite(f, "bead", "update", f.Bead,
 		"--add-label", constants.LabelSpecDispatchFailed,
 		"--remove-label", specdispatch.TimeoutLabel,
@@ -715,7 +712,7 @@ func specSlingTimeoutNext(attempt int) string {
 // or in progress, so the failure label does not hold out work a polecat owns,
 // and whether that could be answered at all. An empty or unrecognized status is
 // no answer: known is false, which the caller must read as "leave the bead
-// alone", as a failed read is in workBeadStillSubmitted (gt-nosod).
+// alone", as a failed read is in workBeadStillSubmitted.
 func specSlingBeadHeld(issue *beads.Issue) (held, known bool) {
 	switch beads.IssueStatus(strings.TrimSpace(issue.Status)) {
 	case beads.IssueStatusHooked, beads.StatusInProgress:
@@ -736,7 +733,7 @@ func specSlingBeadHeld(issue *beads.Issue) (held, known bool) {
 //
 // A bead that stays held because nothing could be learned or the release was
 // refused comes back with the reason in unconfirmed, which the caller notes on
-// the bead; a live polecat's bead comes back with none (gt-vaivp).
+// the bead; a live polecat's bead comes back with none.
 func (d *Daemon) handBackHalfHooked(f specSlingFlight, issue *beads.Issue) (released bool, unconfirmed string) {
 	holder := strings.TrimSpace(issue.Assignee)
 	parts := strings.Split(holder, "/")
@@ -764,7 +761,7 @@ func (d *Daemon) handBackHalfHooked(f specSlingFlight, issue *beads.Issue) (rele
 
 // specSlingHalfHookNote is the note a bead keeps when its sling was killed at
 // its bound after hooking it and the daemon could not confirm it released: the
-// bead is still hooked, so the note says how to free it (gt-vaivp).
+// bead is still hooked, so the note says how to free it.
 func specSlingHalfHookNote(bead string, issue *beads.Issue, unconfirmed string) string {
 	holder := strings.TrimSpace(issue.Assignee)
 	return fmt.Sprintf("spec-dispatch: sling killed at its %s bound after hooking this bead to %s, and the bead could not be handed back (%s); if nothing is running it, clear the hook with: gt unsling %s %s",
@@ -773,7 +770,7 @@ func specSlingHalfHookNote(bead string, issue *beads.Issue, unconfirmed string) 
 
 // polecatSessionAlive reports whether rig/polecats/name has a live session, and
 // whether it could be told. A seat with no tmux session is read where it lives,
-// and only a Dead verdict is taken as ended (gt-cblvm6).
+// and only a Dead verdict is taken as ended.
 func (d *Daemon) polecatSessionAlive(rig, polecat string) (alive, known bool) {
 	if d.tmux == nil {
 		return false, false
