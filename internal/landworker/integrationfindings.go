@@ -9,8 +9,8 @@ import (
 // IntegrationFinding is one bead a red post-land integration run files.
 type IntegrationFinding struct{ Title, Detail string }
 
-// IntegrationFindings turns a landing's integration log into the beads to file
-// (gt-jparwb). A read error, a parse error or no FAIL line gives one finding
+// IntegrationFindings turns a landing's integration log into the beads to file.
+// A read error, a parse error or no FAIL line gives one finding
 // naming no test. Otherwise there is one per distinct FAIL, in log order.
 func IntegrationFindings(rig, commit, log string, readErr error) []IntegrationFinding {
 	if readErr != nil {

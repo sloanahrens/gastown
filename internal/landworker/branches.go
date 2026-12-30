@@ -25,7 +25,7 @@ type RemoteRef struct {
 // the branch it landed and every earlier attempt for the bead, which no later
 // landing preserves because a rework is pushed to a new branch. The head that
 // landed stays reachable at refs/landed/<bead>, written by Land before this
-// reap can run (gt-as9v8), so the delete takes no history with it. The rig
+// reap can run, so the delete takes no history with it. The rig
 // repository's copy of the branch that landed goes with it, and only that one
 // (deleteLocalBranch, gt-kne58, gt-xpmr7): reaping origin alone left every
 // branch the rig ever pushed in its refs/heads forever, and taking the rig's
@@ -35,15 +35,14 @@ type RemoteRef struct {
 //
 // A branch another open ready-to-land bead names is kept, on origin and in the
 // rig repository alike: that bead's work is on it, and the landed bead's id in
-// the name proves nothing about whose commits it holds (gt-9c46mz). The name
+// the name proves nothing about whose commits it holds. The name
 // is read from the bead's READY TO LAND block, or, when that block is absent or
-// does not parse, from its notes (gt-ebg6yx). A ready list that cannot be read
+// does not parse, from its notes. A ready list that cannot be read
 // keeps every branch of the reap, because an answer that was not read cannot
 // clear a branch.
 //
 // It returns every branch it found for the bead, deleted or not, so the
-// landing path can also refresh the seat of each polecat that authored one
-// (gt-fn9e6.55).
+// landing path can also refresh the seat of each polecat that authored one.
 func (w *Worker) reapBeadBranches(beadID string) []string {
 	if beadID == "" {
 		return nil
@@ -96,7 +95,7 @@ func (w *Worker) reapBeadBranches(beadID string) []string {
 // than beadID holds to that bead's id. A bead holds the branch its last READY
 // TO LAND block names, and — when that block is absent or does not parse — any
 // polecat branch its notes name, because the notes are then the only place the
-// branch is written and the work is still on it (gt-ebg6yx). The list is the
+// branch is written and the work is still on it. The list is the
 // landing pass's own (the label, every status but closed), so a deferred bead
 // that still waits to land holds its branch too.
 func (w *Worker) readyBranchHolders(beadID string) (map[string]string, error) {
@@ -145,23 +144,23 @@ func polecatBranchesIn(notes string) []string {
 }
 
 // deleteLocalBranch deletes the rig repository's copy of a polecat branch
-// whose origin copy has just been reaped (gt-kne58), keeping the branch
+// whose origin copy has just been reaped, keeping the branch
 // unless its tip holds nothing the landed head lacks. The landing reap and
 // the leftover sweep both come through here, so the rig repository loses a
 // branch only by one rule; logf is the caller's, because the sweep reports a
 // branch at most once a run and the reap reports every bead once.
 //
 // A branch goes only while its tip is the landed head — the commit whose
-// content the landing took — or an ancestor of it (gt-jczy2c): either way the
+// content the landing took — or an ancestor of it: either way the
 // head already holds every commit the delete takes, so nothing the target
 // does not hold is dropped. The delete is pinned at that tip: a seat that
 // committed past the head it landed carries work no landing took, and the rig
 // repository's copy is then the only one left, while a branch that moves
-// between the check and the delete fails the pin and is kept (gt-xpmr7).
+// between the check and the delete fails the pin and is kept.
 // Git's own merged test can stand in for neither:
 // git branch -d reads the repository's own HEAD branch, which here is the rig
-// repository's main, and a landing moves the target on the remote, not here
-// (gt-22ewa). Everything else keeps the branch, every lookup failure
+// repository's main, and a landing moves the target on the remote, not here.
+// Everything else keeps the branch, every lookup failure
 // included: an unmerged branch deleted by mistake is the one outcome nothing
 // here can undo.
 func (w *Worker) deleteLocalBranch(beadID, branch, hash string, provenByCaller bool, logf func(format string, args ...any)) {
@@ -177,7 +176,7 @@ func (w *Worker) deleteLocalBranch(beadID, branch, hash string, provenByCaller b
 	}
 	if tip == "" {
 		// Already gone: a branch reaped twice has nothing to take again, and
-		// that is not an error (gt-kne58).
+		// that is not an error.
 		return
 	}
 	if tip != head {
@@ -210,7 +209,7 @@ func (w *Worker) deleteLocalBranch(beadID, branch, hash string, provenByCaller b
 // with none passes false to have one looked for: the head the landings file's
 // latest record for the bead names, or, where there is no record, the hash
 // itself, where the branch the worker lands contains it. The record's head
-// and not the record (gt-xpmr7): the bead having landed somewhere says
+// and not the record: the bead having landed somewhere says
 // nothing about the branch in hand, which may be an earlier attempt the
 // landing never took.
 func (w *Worker) landedHead(beadID, hash string, provenByCaller bool) (head, unproven string) {
@@ -304,7 +303,7 @@ func startsBeadID(c byte) bool {
 // BeadForBranch returns the bead that beadForBranch reads from a polecat
 // branch, "" when branch is not one. It is exported so a test outside this
 // package — internal/sling's parity test — can call the landing worker's
-// parser; run.go does not import landworker (gt-iy9apl).
+// parser; run.go does not import landworker.
 func BeadForBranch(branch string) string {
 	return beadForBranch(branch)
 }
@@ -323,7 +322,7 @@ const leftoverBranchMinAge = time.Hour
 // interval, because the run starts after a restart and a restart is what
 // leaves a just-landed bead's branches behind.
 // A non-empty queue sweeps past the interval; sweptAt is stamped by the
-// queue's listing and by the pass's end (gt-j06rsg).
+// queue's listing and by the pass's end.
 func (w *Worker) sweepIfDue(ctx context.Context) {
 	if w.WatchTarget == "" || ctx.Err() != nil {
 		return
@@ -431,10 +430,9 @@ func (w *Worker) sweepQueueDue() []RemoteRef {
 // rig repository for work that is finished and landed, whatever left them
 // there: reapBeadBranches runs only in the moment right after a landing, so a
 // restart in that window, a bead closed without a landing, and branches
-// pushed as transport before the Forgejo cut-over keep their branch forever
-// (gt-xz4ir, gt-4j1pl).
+// pushed as transport before the Forgejo cut-over keep their branch forever.
 // It judges one slice of the queue sweepQueueDue answers, so a pass holds the
-// landing worker for a slice; the refs after it stay queued (gt-j06rsg).
+// landing worker for a slice; the refs after it stay queued.
 //
 // Deleting is the riskier half, so a branch goes only when every rule holds:
 // its bead is closed or has a landing record, its work is provably on the
@@ -448,7 +446,7 @@ func (w *Worker) sweepQueueDue() []RemoteRef {
 // The target is fetched once per slice, just before the first merge test; a
 // listing that just ran the local sweep has already fetched it (prefetched),
 // and fetching per branch made a slice of hundreds pay for the same fetch over
-// and over (gt-mcs1uj). A failed fetch judges, deletes and remembers nothing
+// and over. A failed fetch judges, deletes and remembers nothing
 // of the slice, re-listed next sweep.
 func (w *Worker) sweepLeftoverBranches(ctx context.Context, prefetched bool) {
 	slice := w.sweepQueueDue()
@@ -458,7 +456,7 @@ func (w *Worker) sweepLeftoverBranches(ctx context.Context, prefetched bool) {
 	// The beads of this slice's branches with no landing record are read in one
 	// batch: one show per branch was about a hundred sequential reads after
 	// every start. A store that cannot batch, or a batch that fails, leaves the
-	// map empty and sweepBeadDone reads one at a time as before (gt-f5os6z).
+	// map empty and sweepBeadDone reads one at a time as before.
 	var ids []string
 	for _, ref := range slice {
 		bead := beadForBranch(strings.TrimPrefix(ref.Name, "refs/heads/"))
@@ -527,7 +525,7 @@ func (w *Worker) sweepLeftoverBranches(ctx context.Context, prefetched bool) {
 		if w.now().Sub(at) < leftoverBranchMinAge {
 			continue
 		}
-		// ref may be minutes old and the delete leases its hash: read the tip again (gt-infrkc).
+		// ref may be minutes old and the delete leases its hash: read the tip again.
 		tips, err := w.Remote.ListRemoteRefs("refs/heads/" + branch)
 		if err != nil {
 			w.sweepLog(branch, "leftover polecat branch %s: re-reading its tip: %v", branch, err)
@@ -551,7 +549,7 @@ func (w *Worker) sweepLeftoverBranches(ctx context.Context, prefetched bool) {
 		// The rig repository's own copy goes with origin's, through the
 		// landing reap's local half so one rule decides what the rig loses:
 		// a branch the sweep got this far on is proven done and on the
-		// target, and that proof is the one it passes down (gt-4j1pl).
+		// target, and that proof is the one it passes down.
 		w.deleteLocalBranch(bead, branch, ref.Hash, true, func(format string, args ...any) {
 			w.sweepLog(branch, format, args...)
 		})

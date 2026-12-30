@@ -13,7 +13,7 @@ import (
 // bookJobBound is how long one job may run before the queue reports it as
 // still running. A job writes a bead's record and reaps its branch, so one
 // past this is hung; naming its bead lets an operator see what a hold or a
-// maintenance pass is waiting on instead of only that something is (gt-2hqjbi).
+// maintenance pass is waiting on instead of only that something is.
 const bookJobBound = 10 * time.Minute
 
 // BookQueue runs bookkeeping jobs one at a time, in the order they were added,
@@ -95,7 +95,7 @@ func (q *BookQueue) Holds(beadID string) bool {
 
 // Later stores fn to run at the next RunLater, in the order the jobs stored
 // them: a job uses it for work that touches Worker or RedMain state, which only
-// the worker's own goroutine may run (gt-rx2kl7).
+// the worker's own goroutine may run.
 func (q *BookQueue) Later(fn func()) {
 	q.mu.Lock()
 	defer q.mu.Unlock()

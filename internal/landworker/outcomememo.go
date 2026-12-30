@@ -6,8 +6,7 @@ import "time"
 // bead is worth reading again. Processing one bead costs a Show, a Children and
 // a Comments, and a held bead — a refused submission, a missing branch, a
 // failure backing off — stays in the ready list unchanged, so without this the
-// worker pays those reads every pass for a row it has already judged
-// (gt-r9pj9).
+// worker pays those reads every pass for a row it has already judged.
 //
 // The key is the bead's updated_at from the list row: a label, a comment or a
 // status change moves it, so a changed bead is read on the next pass. A change
@@ -21,7 +20,7 @@ type outcomeMemos struct {
 type memoEntry struct {
 	updatedAt string
 	until     time.Time
-	logged    time.Time // due time this hold's skip line was logged at (gt-u2fupq)
+	logged    time.Time // due time this hold's skip line was logged at
 }
 
 func newOutcomeMemos(now func() time.Time) *outcomeMemos {
