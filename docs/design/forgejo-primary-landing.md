@@ -152,3 +152,16 @@ the town holds.
 
 The Mac's default Forgejo credential is the landing bot's, which the hook
 refuses.
+
+## Limits
+
+- **The Forgejo block is operator-only.** `merge_queue.forgejo` is read through
+  `rig.ResolveForgejoConfig`, from the rig root `config.json` and the rig-local
+  `settings/config.json`. A block committed in the repository is stripped before
+  the merge (`config.StripRepoForgejo`), so a landed commit cannot choose the
+  remote that receives the bot token or the bots the creator check trusts.
+- **The landing remote is named by URL.** The worker pushes the candidate to the
+  rig's remote whose URL equals `merge_queue.forgejo.remote_url`. With no Forgejo
+  block or no URL it is `origin`. A configured URL that no remote carries is an
+  error; the rig does not fall back to `origin`
+  (`rig.ResolveLandingRemoteIn`).
