@@ -1212,7 +1212,7 @@ the `gt done` lifecycle contract (`CLAUDE.local.md` when the repo already tracks
 
 Gas Town no longer uses git sparse checkout to hide customer repo files. Customer
 repositories can have their own `.claude/` directory and `CLAUDE.md` — these are
-preserved in all worktrees (crew, polecats, and the refinery clone).
+preserved in all worktrees (crew and polecats).
 
 Gas Town's context comes from the town-root `CLAUDE.md` identity anchor
 (picked up by all agents via Claude Code's upward directory traversal),
