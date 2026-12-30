@@ -8,9 +8,9 @@ import (
 )
 
 // syncDaemonFormulas makes the town's formulas match the binary and logs what
-// moved: a pod roll runs no sync, so the town keeps the image's older text (gt-d3o38z).
+// moved: a pod roll runs no sync, so the town keeps the image's older text.
 // Orphaned and unowned files are named in the log, not removed; they are the
-// operator's to promote into source or delete (gt-fd2cu.3).
+// operator's to promote into source or delete.
 func syncDaemonFormulas(update func(beadsPath string) (*formula.SyncPlan, error), townRoot string, logf func(format string, args ...any)) error {
 	plan, err := update(townRoot)
 	if err != nil {

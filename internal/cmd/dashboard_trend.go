@@ -89,7 +89,7 @@ func buildTrendIn(now time.Time, recs []omRecord, stages []omStage, rejs []omRej
 	}
 	// The last-hour figure is a rolling 60 minutes up to now, not the clock hour
 	// the buckets cut: a landing 59 minutes back is in, one 61 minutes back and
-	// one still ahead of now are out (gt-n89i71).
+	// one still ahead of now are out.
 	lastHourFloor := now.Add(-time.Hour)
 	lastHour := 0
 	for _, rec := range recs {
@@ -192,13 +192,13 @@ func buildTrendIn(now time.Time, recs []omRecord, stages []omStage, rejs []omRej
 const estimateDayMinMeasured = 5
 
 // estimateDays folds the landings in [since, until) into one EstimateDay per
-// local landing day, oldest first (gt-mp1rh0). A landing is measured when its
-// record carries the minutes its sp: estimate was computed as (gt-iwzoje), a
+// local landing day, oldest first. A landing is measured when its
+// record carries the minutes its sp: estimate was computed as, a
 // polecat time above zero, and no bound flag; a bound-flagged landing counts
 // in its day's N and not in the ratio, since a bound is not a measured time. A
 // landing with no usable estimate is skipped and counted in its day's Skipped
-// total, so a day the line cannot judge still shows how much it left out
-// (gt-9sh1bl). A landing with an estimate but no polecat time counts in no
+// total, so a day the line cannot judge still shows how much it left out.
+// A landing with an estimate but no polecat time counts in no
 // day: the estimate is not what is missing there.
 func estimateDays(recs []omRecord, since, until time.Time, loc *time.Location) []dashboard.EstimateDay {
 	type dayAcc struct {
@@ -254,12 +254,12 @@ func estimateDays(recs []omRecord, since, until time.Time, loc *time.Location) [
 }
 
 // landingDays folds the landings of every rig into one LandingDay per local
-// calendar day of the last 14, oldest first and ending with now's local day
-// (gt-1vmtc9). A landing is placed by its day on loc, since landings are stamped
+// calendar day of the last 14, oldest first and ending with now's local day.
+// A landing is placed by its day on loc, since landings are stamped
 // in UTC. The days are calendar dates, not 24-hour steps back from now, so a day
 // of 23 or 25 hours is still one day. A landing after now, or older than the
 // first day, is in no day. Each day's Rigs splits its Landed by rig, sorted by
-// name, with a landing that has no rig under "unknown" (gt-xxut49).
+// name, with a landing that has no rig under "unknown".
 func landingDays(recs []omRecord, now time.Time, loc *time.Location) []dashboard.LandingDay {
 	const days = 14
 	y, m, d := now.In(loc).Date()
@@ -317,7 +317,7 @@ const recentLandingRows = 2000
 // recentTitleRows is how many of those rows look up a bead title. A title is a
 // bd read (cached after the first), so the rows past it take only what the
 // cache already answers, plus recentExtraTitleLookups fresh reads a poll, which
-// keeps a day of landings from costing a read per row (gt-1kttu).
+// keeps a day of landings from costing a read per row.
 const recentTitleRows = 10
 
 // recentExtraTitleLookups is how many titles a poll reads for the rows past
@@ -335,12 +335,12 @@ const submissionNameRows = 500
 
 // dashSubmitters answers who submitted a bead's landing, for the Landings rows
 // whose own record carries no branch: a rejected landing, and one the worker is
-// retrying. The name comes from the first-sight submission log's branch
-// (gt-l7ciu), and never from the bead's assignee, because a rejection reassigns
-// the bead or resets it to open, so its current holder is not who submitted it
-// (gt-gclus). The one bead read is the author of the bead's newest "Submitted
-// for landing" comment, which resolves a reserved ops branch's builder
-// (gt-6ua0sn). The name does not come from the om review log either: that
+// retrying. The name comes from the first-sight submission log's branch,
+// and never from the bead's assignee, because a rejection reassigns
+// the bead or resets it to open, so its current holder is not who submitted it.
+// The one bead read is the author of the bead's newest "Submitted
+// for landing" comment, which resolves a reserved ops branch's builder.
+// The name does not come from the om review log either: that
 // record's agent field is the model the seat ran on ("claude-haiku"), not the
 // polecat or crew member the By column says built the landing, so a row with
 // no branch draws the dash rather than a model name.
@@ -348,7 +348,7 @@ type dashSubmitters struct {
 	townRoot string
 	// logf reports a read that failed. The operator has no other sight of it:
 	// a failed read is not a row, and the page it feeds is the only place the
-	// rows appear (gt-gclus).
+	// rows appear.
 	logf func(format string, args ...any)
 
 	mu    sync.Mutex
@@ -357,15 +357,15 @@ type dashSubmitters struct {
 	names func(rig, bead string) string
 	// crew reports whether the bead's newest submission is on a crew session's
 	// branch, read from the same records the names are: a crew landing has no
-	// polecat seat, and its row says so rather than drawing a dash (gt-kmp7c).
+	// polecat seat, and its row says so rather than drawing a dash.
 	crew func(rig, bead string) bool
 	// submittedBy names the actor who submitted a bead, read from its newest
 	// "Submitted for landing" comment. It resolves a reserved ops branch's
 	// builder, which names the operator's workflow convention rather than an
-	// agent (gt-6ua0sn); nil answers "operator", never "ops".
+	// agent; nil answers "operator", never "ops".
 	submittedBy func(rig, bead string) string
 	// failed is the read failure already reported, so a log that stays
-	// unreadable reports once rather than on every poll (gt-72xqp).
+	// unreadable reports once rather than on every poll.
 	failed readFailure
 }
 
@@ -385,7 +385,7 @@ func newDashSubmitters(townRoot string, logf func(format string, args ...any)) *
 
 // withSubmittedBy gives the reader the bead lookup that names a reserved ops
 // branch's submitter. Without one an ops branch reads "operator" rather than
-// "ops" (gt-6ua0sn).
+// "ops".
 func (s *dashSubmitters) withSubmittedBy(fn func(rig, bead string) string) *dashSubmitters {
 	s.submittedBy = fn
 	return s
@@ -394,7 +394,7 @@ func (s *dashSubmitters) withSubmittedBy(fn func(rig, bead string) string) *dash
 // unreadableSubmitters is the lookup while the submission log cannot be read:
 // it names "?", the page's mark for a source that could not be read, so a row
 // does not claim its submitter is unknown when the answer was merely not
-// readable (gt-72xqp).
+// readable.
 func unreadableSubmitters(string, string) string { return "?" }
 
 // get returns the name lookup, re-reading the log only when it moved. A log
@@ -403,7 +403,7 @@ func unreadableSubmitters(string, string) string { return "?" }
 // reported once for the failure it is — the same unreadable log again has
 // nothing new to say — and is not remembered as a read: the log is marked read
 // only when the read succeeded, so the next poll tries again rather than
-// serving the empty answer until the file moves (gt-72xqp).
+// serving the empty answer until the file moves.
 func (s *dashSubmitters) get() func(rig, bead string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -447,10 +447,10 @@ func (s *dashSubmitters) crewLookup() func(rig, bead string) bool {
 // landingNames are the two reads that name who built a Landings row: who names
 // the builder the bead's newest submitted branch carries, and submitter names
 // the actor who wrote the bead's newest submission comment, the builder of a
-// landing on the reserved ops branch (gt-6ua0sn). They travel together because
+// landing on the reserved ops branch. They travel together because
 // both fill the row's By and Polecat cells, so a read added for those cells is
 // a named field rather than one more positional argument at call sites that
-// already pass a dozen (gt-f1fc2f).
+// already pass a dozen.
 type landingNames struct {
 	who       func(rig, bead string) string
 	submitter func(rig, bead string) string
@@ -461,7 +461,7 @@ type landingNames struct {
 // ("polecat/<name>/..." or "crew/<name>/..."), else "" — the page draws that as
 // a dash. A resubmission supersedes an earlier branch, so the name is the one
 // on the last submitted branch. A reserved ops branch has no agent name to
-// give (gt-6ua0sn), so it is resolved through landingBuilder with the bead's
+// give, so it is resolved through landingBuilder with the bead's
 // submitter.
 func (n landingNames) withSubmissions(subs []land.SubmissionRecord) landingNames {
 	type beadKey struct{ rig, bead string }
@@ -522,11 +522,11 @@ type rejectedBeadFields struct {
 
 // buildRecentLandings joins the last 24 hours of landings and rejections with
 // the stage lines that say what each cost, newest first, keeping the newest
-// limit rows: limit is the table's row bound, and the caller always passes one
-// (gt-1j1bf). live is the landings in flight, which go above the bound rather
+// limit rows: limit is the table's row bound, and the caller always passes one.
+// live is the landings in flight, which go above the bound rather
 // than inside it: a landing running now is not one of the day's finished rows.
 // Each live row carries how often its bead was refused, counted over every
-// rejection record handed in rather than the day the table draws (gt-6eb4qk).
+// rejection record handed in rather than the day the table draws.
 // The title of a bead is asked for only once the rows to show are known, and
 // only for the first recentTitleRows of them, so that read is bounded by the
 // table rather than by the day's traffic. The rows past that take their title
@@ -537,17 +537,17 @@ type rejectedBeadFields struct {
 // the rig; a rejection never carries one, and ship is asked for every landed
 // record in the window as its row is built, before the bound. The polecat
 // time a landing's record carries — the spans-log reading the worker writes
-// (gt-yxl22) — comes with it, for the pane's Polecat column (gt-90wi1).
+// — comes with it, for the pane's Polecat column.
 // names.who names who submitted a row whose record carries no branch: a
 // rejection keeps its branch on the bead's rejection note, which a row does not
-// read, so the name comes from the first-sight submission log instead
-// (gt-gclus). crew is
+// read, so the name comes from the first-sight submission log instead.
+// crew is
 // that same log's branch: a rejected or running row built on a crew session's
 // branch is marked crew, which the page draws in place of a dash, and a landed
 // row is marked from the branch its own record carries. A crew row also carries
 // the branch's agent segment in CrewAgent — from names.who for a rejected or
 // running row, from the branch for a landed one — so its By cell names the
-// builder rather than the bead's assignee (gt-830fd). polecat reads a bead's
+// builder rather than the bead's assignee. polecat reads a bead's
 // polecat time from the spans log: a rejected row takes the reading a landed
 // record would carry (asOf zero), and a running row takes the time so far (asOf
 // now). crew and polecat are asked only for the rows the table keeps — the
@@ -557,15 +557,15 @@ type rejectedBeadFields struct {
 // crew row to name its builder. A rejected row takes its rig from the landed
 // record of its bead when there is one; a bead with no landed record has only
 // its id, so rigOfBead names the rig its prefix routes to through the town's
-// routes table (gt-a64mi). An empty answer falls back to gastown. names fills
+// routes table. An empty answer falls back to gastown. names fills
 // the By and Polecat cells: who names a row whose record carries no branch,
-// and submitter names a landing on the reserved ops branch (gt-6ua0sn), asked
+// and submitter names a landing on the reserved ops branch, asked
 // only when the branch naming the row is that reserved one. A rejected row
 // takes its priority, sp: estimate and agent from the landed record of its
 // bead when recs holds one; a bead with no landed record carries them itself,
 // so rejectedFields reads them from the bead — asked once, with the beads of
 // every kept rejection, so a poll costs a batched read rather than one bd call
-// per row (gt-4ppnp3). A read that fails leaves those cells empty, as they
+// per row. A read that fails leaves those cells empty, as they
 // were, and never blocks the row.
 func buildRecentLandings(now time.Time, recs []omRecord, stages []omStage, rejs []omRejection, live []dashboard.LandingRow, ship func(rig, bead string) tailShip, title func(rig, bead string) string, names landingNames, crew func(rig, bead string) bool, polecat func(bead string, asOf time.Time) (float64, []land.PolecatAttempt, bool), rigOfBead func(bead string) string, cachedTitle func(rig, bead string) (string, bool), rejectedFields func(keys []rejectedBeadKey) (map[rejectedBeadKey]rejectedBeadFields, error), limit int) []dashboard.LandingRow {
 	since := now.Add(-trendHours * time.Hour)
@@ -583,7 +583,7 @@ func buildRecentLandings(now time.Time, recs []omRecord, stages []omStage, rejs 
 	}
 	// rejectTimes indexes every rejection record read by bead, oldest first, so
 	// a row's count reaches back past the day the table draws: a bead refused
-	// before the window and retried inside it is still a retry (gt-qyc95m).
+	// before the window and retried inside it is still a retry.
 	rejectTimes := make(map[string][]time.Time, len(rejs))
 	for _, rj := range rejs {
 		if rj.Bead == "" {
@@ -595,14 +595,14 @@ func buildRecentLandings(now time.Time, recs []omRecord, stages []omStage, rejs 
 		sort.Slice(ts, func(i, j int) bool { return ts[i].Before(ts[j]) })
 	}
 	// rejectionsThrough counts a bead's refusals at or before at: the refusal a
-	// rejected row shows is itself the last one counted (gt-qyc95m).
+	// rejected row shows is itself the last one counted.
 	rejectionsThrough := func(bead string, at time.Time) int {
 		ts := rejectTimes[bead]
 		return sort.Search(len(ts), func(i int) bool { return ts[i].After(at) })
 	}
 	// reworkBefore counts a bead's refusals before at, the rounds a landed row
 	// took to land; a refusal after the landing is a later submission's, not
-	// rework this landing did (gt-qyc95m).
+	// rework this landing did.
 	reworkBefore := func(bead string, at time.Time) int {
 		ts := rejectTimes[bead]
 		return sort.Search(len(ts), func(i int) bool { return !ts[i].Before(at) })
@@ -641,7 +641,7 @@ func buildRecentLandings(now time.Time, recs []omRecord, stages []omStage, rejs 
 		}
 		row.PolecatLowerBound, row.PolecatUpperBound = rec.PolecatLowerBound, rec.PolecatUpperBound
 		// The actual is read off the time the row carries, so it is measured
-		// whether or not the bead has an estimate (gt-cdhagm).
+		// whether or not the bead has an estimate.
 		if pts, weighted := storypoints.Actual(rec.PolecatSecs, rec.PolecatLowerBound, rec.PolecatUpperBound); weighted {
 			row.SPActual = &pts
 		}
@@ -682,7 +682,7 @@ func buildRecentLandings(now time.Time, recs []omRecord, stages []omStage, rejs 
 		copy(running, live)
 		// A running row is a retry when its bead was refused before, however
 		// long ago: the count is over every record the reader handed in, not
-		// the day the table draws (gt-6eb4qk).
+		// the day the table draws.
 		for i := range running {
 			running[i].RejectCount = len(rejectTimes[running[i].Bead])
 		}
@@ -709,7 +709,7 @@ func buildRecentLandings(now time.Time, recs []omRecord, stages []omStage, rejs 
 			if err != nil {
 				// A failed read leaves the cells empty, as the page drew them
 				// before this read existed: the row itself is built from the
-				// rejection line, and a bead read must not block it (gt-4ppnp3).
+				// rejection line, and a bead read must not block it.
 				got = nil
 			}
 			for i := range rows {
@@ -736,7 +736,7 @@ func buildRecentLandings(now time.Time, recs []omRecord, stages []omStage, rejs 
 	for i := range rows {
 		// A landed row carries its own branch; a rejected or running row has
 		// none, so a crew build is read from the submission log the name comes
-		// from (gt-kmp7c).
+		// from.
 		var asOf time.Time
 		switch rows[i].Outcome {
 		case "rejected":
@@ -886,7 +886,7 @@ const opsNoSubmitter = "operator"
 // through the town path, so its builder is the actor who submitted the bead:
 // the author of the bead's newest "Submitted for landing" comment, read by
 // submittedBy. It is "operator" when that read names no submission, and
-// submitterUnknown when the comments cannot be read (gt-f1fc2f). Every other
+// submitterUnknown when the comments cannot be read. Every other
 // branch keeps polecatOfBranch's answer, and submittedBy is not asked for it,
 // so only a landing that needs the bead read pays for it.
 func landingBuilder(branch, rig, bead string, submittedBy func(rig, bead string) string) string {
@@ -937,7 +937,7 @@ func setPolecatReading(row *dashboard.LandingRow, secs float64, attempts []land.
 // worker's own reader over the town's spans log, so a rejected or running row
 // and a landed record read the one way. The store under it keeps each bead's
 // summary until its log moves, so a poll reads a rejected bead's log once
-// rather than on every publish (gt-kmp7c).
+// rather than on every publish.
 func spanPolecatTimes(townRoot string) func(bead string, asOf time.Time) (float64, []land.PolecatAttempt, bool) {
 	f := &land.LandingsFile{Spans: newSpanCache(spans.DefaultDir(townRoot))}
 	return f.PolecatTime
@@ -953,7 +953,7 @@ const spanCacheRows = 512
 // bead's log changes. A rejected bead's log never moves again, so re-reading it
 // on every poll would spend the disk on an answer that cannot have changed,
 // while a running bead's log is stamped anew by each open and close, so its
-// time so far is read again (gt-kmp7c).
+// time so far is read again.
 type spanCache struct {
 	dir   string
 	store *spans.Store

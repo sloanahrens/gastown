@@ -41,8 +41,7 @@ const (
 	// variable: the GT_ environment-read guard forbids a new one, and the compose
 	// project's command line is where the scratch flag already travels. The
 	// entrypoint reads the file and puts the token into the environment of the
-	// daemon it execs as omTokenEnv; with the flag unset no token is loaded
-	// (gt-qpeei.36).
+	// daemon it execs as omTokenEnv; with the flag unset no token is loaded.
 	containerOMTokenFileFlag = config.OMTokenFileFlag
 	// omTokenEnv is the variable the claude CLI reads a subscription token from.
 	omTokenEnv = "CLAUDE_CODE_OAUTH_TOKEN" //nolint:gosec // an environment variable name, not a credential
@@ -50,7 +49,7 @@ const (
 	// containerImagePluginsDir is where the image carries the Linux plugin
 	// binaries, one directory per plugin holding the binary of the same name.
 	// The town's plugin directories live on the shared town volume, so the
-	// entrypoint copies each binary into the town at start (gt-gg9hv.10).
+	// entrypoint copies each binary into the town at start.
 	containerImagePluginsDir = "/usr/local/lib/gt/plugins"
 
 	// containerImageDevopsPluginsDir is where the image carries the devops
@@ -61,7 +60,7 @@ const (
 	// platform the daemon runs on, with the commit it was built from
 	// (deploy/daemon/Dockerfile). The town's runtime directory lives on the
 	// shared town volume, so the entrypoint copies both files into the town at
-	// start (gt-eijn2z).
+	// start.
 	containerImageMangoDir = "/usr/local/lib/gt/mango"
 
 	// mangoBinName and mangoShaName are the two files the image's mango
@@ -72,7 +71,7 @@ const (
 	mangoShaName = "mango.sha"
 )
 
-// containerRehearsalFlag is --rehearsal without its dashes (gt-68ge12).
+// containerRehearsalFlag is --rehearsal without its dashes.
 var containerRehearsalFlag = strings.TrimLeft(k8sdaemon.RehearsalFlag, "-")
 
 // entrypointFlags are the values the command's flags parsed.
@@ -457,14 +456,14 @@ func runContainerEntrypoint(e containerEntrypoint) error {
 	// The daemon runs the town's plugin binaries itself, so the image's Linux
 	// builds are in place before it starts; a scratch install has made the
 	// plugin directories by now. A copy that fails refuses rather than let the
-	// daemon run the Mac binaries the town volume also holds (gt-gg9hv.10).
+	// daemon run the Mac binaries the town volume also holds.
 	if err := e.installPlugins(townRoot); err != nil {
 		return fmt.Errorf("install the image's plugin binaries under %s: %w; the daemon was not started", townRoot, err)
 	}
 	// The metrics lookup runs the town's mango binary; the town runtime is on
 	// the shared volume, so the image's build and its commit stamp are in place
 	// before the daemon starts. An image without mango is older than the
-	// per-platform build and is not an error (gt-eijn2z).
+	// per-platform build and is not an error.
 	if err := e.installMango(townRoot); err != nil {
 		return fmt.Errorf("install the image's mango under %s: %w; the daemon was not started", townRoot, err)
 	}
@@ -475,18 +474,17 @@ func runContainerEntrypoint(e containerEntrypoint) error {
 		return fmt.Errorf("deploy the rigs' directives under %s: %w; the daemon was not started", townRoot, err)
 	}
 	// The image's devops plugins are synced on every start; a missing source or
-	// a failed sync is logged and raised, and the daemon still starts (gt-87vt87).
+	// a failed sync is logged and raised, and the daemon still starts.
 	syncDevopsPluginsAtStart(e.devopsPluginsDir, townRoot, e.logf, e.raisePluginFailure)
 	// A pod roll runs no update job, so the start writes the image's formulas
-	// into the town, which the workspace reconcile carries to the bd gateway
-	// (gt-qgh0t4).
+	// into the town, which the workspace reconcile carries to the bd gateway.
 	if err := e.syncFormulas(townRoot); err != nil {
 		return fmt.Errorf("sync the town's formulas under %s: %w; the daemon was not started", townRoot, err)
 	}
 	// A rehearsal pod has no bd gateway and no Dolt data, so its daemon starts
-	// with the bd handshake skipped (gt-68ge12). Its town is an archive older
-	// than the daemon, so the start check's gt source checkout is skipped too
-	// (gt-3gxip8). Only this exec passes the flags.
+	// with the bd handshake skipped. Its town is an archive older
+	// than the daemon, so the start check's gt source checkout is skipped too.
+	// Only this exec passes the flags.
 	argv := []string{self, "daemon", "run"}
 	if e.rehearsal {
 		argv = append(argv, "--"+skipBDHandshakeFlag)
@@ -945,7 +943,7 @@ var forgeCredentialPathRe = regexp.MustCompile(`^/[A-Za-z0-9._/-]+$`)
 // host:port, and a token file path that is not absolute or holds a character a
 // shell would read. Both containers take the pair: the scratch project's git
 // pushes to its throwaway Forgejo, and the live container's landing worker
-// pushes to the live one (gt-rpx80). Every refusal runs before the first
+// pushes to the live one. Every refusal runs before the first
 // command.
 func (e containerEntrypoint) refuseForgeCredential() error {
 	if !e.forgeHostSet && !e.forgeTokenFileSet {
@@ -1002,7 +1000,7 @@ func (e containerEntrypoint) setForgeCredentialHelper(self string) error {
 // files are read before either is written, so a broken image writes nothing,
 // and the pair already installed is read before it is replaced and put back
 // when either write fails, so a failed install never leaves the image's new
-// binary under the stamp of the build it replaced (gt-50mngy). The roots are
+// binary under the stamp of the build it replaced. The roots are
 // parameters, so a test uses temporary directories.
 func installMangoBinary(imageDir, townRoot string) error {
 	if _, err := os.Stat(imageDir); errors.Is(err, os.ErrNotExist) {
@@ -1138,7 +1136,7 @@ func (m installedMango) putBack() error {
 
 // installPluginBinaries copies each plugin binary the image carries into the
 // town's plugin directory for this platform, where the plugin runner looks for
-// it: bin/<goos>-<goarch>/<name> (gt-gg9hv.6). The town's plugin set comes from
+// it: bin/<goos>-<goarch>/<name>. The town's plugin set comes from
 // the shared volume, so a plugin the town carries no plugin.md for is skipped
 // and logged once, and an image directory that does not exist is not an error.
 // The roots are parameters, so a test uses temporary directories.

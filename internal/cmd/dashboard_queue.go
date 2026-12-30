@@ -39,7 +39,7 @@ type dashQueueReader struct {
 }
 
 // withPolecatTimes wires the spans-log reader the Landings table already reads a
-// rejected row with, so a bead waiting to land takes the same reading (gt-du2p9d).
+// rejected row with, so a bead waiting to land takes the same reading.
 func (r *dashQueueReader) withPolecatTimes(polecat func(bead string, asOf time.Time) (float64, []land.PolecatAttempt, bool)) *dashQueueReader {
 	r.polecat = polecat
 	return r
@@ -101,7 +101,7 @@ func newDashQueueReader(townRoot string) *dashQueueReader {
 // addLiveMolecules adds to live the molecules a seat is running: the attached
 // molecule of every work bead that is hooked or in progress and has an
 // assignee. A bead that is closed, or that nobody holds, keeps its molecule out
-// of the set, which is what makes the molecule's steps leaked (gt-xmys9). The
+// of the set, which is what makes the molecule's steps leaked. The
 // assignee is the seat's claim on the bead; whether that seat's session is
 // still up is not read here, the queue read having no per-seat probe to spend.
 func addLiveMolecules(live map[string]bool, held []*beads.Issue) {
@@ -138,8 +138,7 @@ func dashQueueRow(rig string, i *beads.Issue) dashboard.QueueBead {
 
 // dashShape runs the dispatcher's shape lint on a bead and names the verdict.
 // It is LintShape, not Lint: the badge describes the bead's text, so it costs
-// no subprocess and asks nothing of the git tree the target-path check reads
-// (gt-7t1im).
+// no subprocess and asks nothing of the git tree the target-path check reads.
 func dashShape(t specdispatch.Template, i *beads.Issue) (shape, note string) {
 	v := specdispatch.LintShape(specdispatch.Spec{
 		ID: i.ID, Title: i.Title, Type: i.Type, Status: i.Status, Assignee: i.Assignee, Priority: i.Priority,
@@ -159,8 +158,7 @@ func dashShape(t specdispatch.Template, i *beads.Issue) (shape, note string) {
 
 // dashVerdictTTL is how old the verdict ledger may be before the page must not
 // present its verdicts as current: a held or stopped dispatcher stops writing,
-// so its last tick's verdicts read as fresh would be a claim nothing backs
-// (gt-ckncx).
+// so its last tick's verdicts read as fresh would be a claim nothing backs.
 const dashVerdictTTL = 5 * time.Minute
 
 // dashVerdicts is one queue read's view of the dispatch ledger: the verdicts to
@@ -193,8 +191,8 @@ func (r *dashQueueReader) readVerdicts(now time.Time) dashVerdicts {
 	return dashVerdicts{byBead: l.Verdicts, at: l.SavedAt, stale: now.Sub(l.SavedAt) > dashVerdictTTL}
 }
 
-// dashOverlayVerdict puts the dispatcher's own last verdict on a ready row
-// (gt-ckncx). The lint's "ok" says the bead's text is well formed, not that the
+// dashOverlayVerdict puts the dispatcher's own last verdict on a ready row.
+// The lint's "ok" says the bead's text is well formed, not that the
 // dispatcher took it: a bead whose named file is absent from main, or that sits
 // behind a bead in progress, lints clean and is still passed over. So a row the
 // ledger says was skipped, refused or deferred stops wearing "ok" — it becomes
@@ -295,7 +293,7 @@ func (r *dashQueueReader) read(now time.Time) *dashboard.Queue {
 				row.Shape, row.ShapeNote = "held", "assigned to "+row.Assignee+": the dispatcher takes only unassigned beads"
 			}
 			// The dispatcher's own last verdict outranks a shape derived from the
-			// bead's text; an old verdict outranks nothing (gt-ckncx).
+			// bead's text; an old verdict outranks nothing.
 			if !v.stale {
 				dashOverlayVerdict(&row, v.byBead)
 			}
@@ -312,7 +310,7 @@ func (r *dashQueueReader) read(now time.Time) *dashboard.Queue {
 				row := dashQueueRow(name, i)
 				// The ready-to-land list carries each issue's notes, so the
 				// refusals a resubmission took are counted from the row the
-				// list already returned (gt-vg3rjz).
+				// list already returned.
 				row.RejectCount = land.CountRejections(i.Notes)
 				landing = append(landing, row)
 			}
@@ -336,7 +334,7 @@ func (r *dashQueueReader) read(now time.Time) *dashboard.Queue {
 	q.Landing, q.LandingTotal, q.LandingRigs = dashboard.CapQueueRows(landing)
 	// The blocked list mixes beads parked on a decision with beads waiting on
 	// another. Count the deferred ones over the whole list, before the cap below
-	// trims the rows, so the count can never exceed the total (gt-bxt1y9).
+	// trims the rows, so the count can never exceed the total.
 	for _, b := range blocked {
 		if b.Status == string(beads.StatusDeferred) {
 			q.BlockedDeferred++

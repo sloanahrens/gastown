@@ -14,8 +14,7 @@ type backoffReader func(path string) (landings.BackoffState, error)
 
 // dashBackoff reads every rig's landing backoff snapshot and turns each bead
 // the landing worker parked into a Landings row. A landing that was parked
-// after repeated failures was otherwise visible only in daemon.log
-// (gt-fn9e6.44).
+// after repeated failures was otherwise visible only in daemon.log.
 type dashBackoff struct {
 	townRoot string
 	read     backoffReader
@@ -33,8 +32,7 @@ func newDashBackoff(townRoot string) *dashBackoff {
 }
 
 // get returns one row per parked landing. It re-reads a file whose size or
-// modification time moved, and always re-reads a file whose last read failed
-// (gt-3nprb1).
+// modification time moved, and always re-reads a file whose last read failed.
 func (b *dashBackoff) get() []dashboard.LandingRow {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -66,8 +64,7 @@ func (b *dashBackoff) get() []dashboard.LandingRow {
 		if err != nil {
 			// A snapshot that cannot be read is not a landing in trouble; the
 			// rows it would have contributed are missing, not wrong. Remember
-			// the failure and forget the stamp so the next get reads it again
-			// (gt-3nprb1).
+			// the failure and forget the stamp so the next get reads it again.
 			failed[rig] = true
 			delete(next, path)
 			continue
@@ -79,7 +76,7 @@ func (b *dashBackoff) get() []dashboard.LandingRow {
 }
 
 // unread names every rig whose backoff file the last get could not read,
-// sorted, so the Landings feed says its parked rows may be short (gt-3nprb1).
+// sorted, so the Landings feed says its parked rows may be short.
 func (b *dashBackoff) unread() []string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -92,7 +89,7 @@ func (b *dashBackoff) unread() []string {
 }
 
 // markBackoffUnread appends names to tr.Unread; the Trend closure calls it
-// with backoff.unread() after backoff.get() (gt-3nprb1).
+// with backoff.unread() after backoff.get().
 func markBackoffUnread(tr *dashboard.Trend, names []string) {
 	tr.Unread = append(tr.Unread, names...)
 }
@@ -121,7 +118,7 @@ func backoffRows(rig string, snap landings.BackoffState) []dashboard.LandingRow 
 // rows it joins are named, and its submitter the way a rejected row's is: a
 // parked landing is one the worker stopped retrying until the cause is fixed,
 // and the branch it was submitted on is on the submission record, not on the
-// bead (gt-gclus).
+// bead.
 func withBackoffRows(rows, backoff []dashboard.LandingRow, title, who func(rig, bead string) string) []dashboard.LandingRow {
 	if len(backoff) == 0 {
 		return rows
@@ -133,7 +130,7 @@ func withBackoffRows(rows, backoff []dashboard.LandingRow, title, who func(rig, 
 		}
 		// The lookup fills the By of a row that names no one; a row that
 		// already carries a name keeps it, since that name came from a closer
-		// record than the submission log (gt-gclus).
+		// record than the submission log.
 		if row.Polecat == "" {
 			row.Polecat = landingName(who, row.Rig, row.Bead)
 		}

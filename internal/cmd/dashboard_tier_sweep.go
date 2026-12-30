@@ -20,8 +20,8 @@ import (
 
 // The feed's tiersweep section reads the daemon log, the only place a sweep's
 // history survives: each rig's .runtime/tier-sweep/<rig>.json keeps just its
-// latest run (internal/daemon/tier_sweep.go). The page draws no pane for it
-// (gt-gfglv0), but the section still goes out to other feed readers. The log is
+// latest run (internal/daemon/tier_sweep.go). The page draws no pane for it,
+// but the section still goes out to other feed readers. The log is
 // scanned incrementally, the way the om panel scans it, so a poll reads only
 // what it gained.
 
@@ -47,14 +47,14 @@ var (
 	// duration is captured because the wall trend charts each tier's own time,
 	// which the swept line that closes the cycle does not carry. A stage the
 	// runner ran appends the split of its wall time after the duration, as
-	// internal/daemon's tierSweepRunnerTimingNote renders it (gt-qc72jj).
+	// internal/daemon's tierSweepRunnerTimingNote renders it.
 	tierSweepStageRe = regexp.MustCompile(`^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) tier_sweep: (\S+): (\S+) finished \(exit -?\d+\) in (\S+)(?: \(start lag [^)]*\))?; last lines:$`)
 	// tierSweepSweptRe matches the line closing a cycle, whose trailing " in
 	// <dur>" is absent on a cycle that ran before gt-iqzr0:
 	// "tier_sweep: gastown: swept a9be03e4 (shell GREEN, integration GREEN) in 9m36s".
 	tierSweepSweptRe = regexp.MustCompile(`^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) tier_sweep: (\S+): swept (\S+) \(([^)]*)\)(?: in (\S+))?\s*$`)
 	// tierSweepStartedRe matches the line opening a cycle, which names the
-	// tiers the cycle will run (gt-rntre):
+	// tiers the cycle will run:
 	// "tier_sweep: gastown: sweep started a9be03e4 (shell, integration, race)".
 	tierSweepStartedRe = regexp.MustCompile(`^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) tier_sweep: (\S+): sweep started (\S+) \(([^)]*)\)\s*$`)
 	// tierSweepAbortedRe matches the line closing a cycle that started and
@@ -75,7 +75,7 @@ type tierSweepEvent struct {
 
 // tierSweepStarted is a cycle the log opened and no swept line has closed: what
 // the "sweep started" line said, so the pane names the stages the cycle runs
-// and times it from its true start rather than inferring it (gt-rntre).
+// and times it from its true start rather than inferring it.
 type tierSweepStarted struct {
 	at    time.Time
 	sha   string
@@ -91,7 +91,7 @@ type tierSweepReader struct {
 	// assumes; a custom patrol output_root is not followed.
 	sweepRunsRoot string
 	// rigs lists the town's known rig names. A rig the log names is used in a
-	// path under stateDir only when this names it (gt-2czgm).
+	// path under stateDir only when this names it.
 	rigs func() ([]string, error)
 
 	mu     sync.Mutex
@@ -378,7 +378,7 @@ const tierSweepUnderLoadWord = "under"
 // swept line. An entry the line does not name is left out, which is how the
 // panel tells a tier that did not run from one that passed. Only the field
 // after the tier name is the verdict: the daemon annotates a stage it started
-// beside a busy CI runner, "integration GREEN under load" (gt-5ejux), and the
+// beside a busy CI runner, "integration GREEN under load", and the
 // panel still has to read that as GREEN. A tier marked loaded whose run did not
 // happen carries the annotation and no verdict ("integration  under load"), so
 // the field after its name is the annotation's own "under": no verdict, and the
@@ -398,8 +398,8 @@ func parseTierSweepVerdicts(s string) []dashboard.TierSweepStage {
 // running is the sweep at least one rig is in flight in now. A cycle the log
 // opened with a "sweep started" line and no swept line has closed is running by
 // definition: the line names the tiers the cycle will run, and its timestamp is
-// the cycle's start (gt-rntre). The tier it is in follows the stage lines
-// logged since then, not the start line's first tier (gt-5v4da7). A rig with no
+// the cycle's start. The tier it is in follows the stage lines
+// logged since then, not the start line's first tier. A rig with no
 // open start is read the old way, for a log from a daemon that logs none: the
 // shell stage's finished line is the sign, a cycle whose integration stage
 // (which carries race) is running in the silence that follows.
@@ -408,10 +408,10 @@ func parseTierSweepVerdicts(s string) []dashboard.TierSweepStage {
 // progress.json of its run under sweepRunsRoot, and readTierSweepProgress reads
 // it. That file also names the tier running now, which replaces the
 // stage-derived tier when it names one: the shared Job's stages are not one per
-// tier, so only the runner knows integration ended and race began (gt-u4o5rk).
+// tier, so only the runner knows integration ended and race began.
 // Only the started reading knows the cycle's sha, so the fallback reading
 // carries none. A progress read that fails is returned with the run it belongs
-// to, for read to mark the section unavailable (gt-ph60ia).
+// to, for read to mark the section unavailable.
 func (r *tierSweepReader) running(now time.Time) (*dashboard.TierSweepRun, error) {
 	var best *dashboard.TierSweepRun
 	consider := func(run *dashboard.TierSweepRun) {
@@ -463,7 +463,7 @@ func (r *tierSweepReader) running(now time.Time) (*dashboard.TierSweepRun, error
 		best.Stages = progress.Tiers
 		// The runner names the tier it is in now, the tier in flight after the
 		// last one it finished. A file naming none has finished every tier, so
-		// it leaves the reading the log gave (gt-u4o5rk).
+		// it leaves the reading the log gave.
 		if progress.Running != "" {
 			best.Tier = progress.Running
 		}
@@ -501,7 +501,7 @@ func (r *tierSweepReader) runningTier(rig string, s tierSweepStarted) string {
 // so its names are used only for the row whose sha it carries. A tier a cycle
 // carried forward from an earlier tip is in the record but not in the row: the
 // swept line names a tier that did not run with no verdict and the parser drops
-// it, so no stage can pick up a red nobody re-ran (gt-euxf1).
+// it, so no stage can pick up a red nobody re-ran.
 func (r *tierSweepReader) recent() []dashboard.TierSweepRow {
 	rows := append([]dashboard.TierSweepRow(nil), r.rows...)
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].At.After(rows[j].At) })
@@ -536,7 +536,7 @@ type tierSweepTier struct {
 // log's, and the names are only ever a bonus. The rig comes from that same log
 // line, so it becomes a path only when the registry names it: a name the
 // registry does not hold — including one carrying a path separator — never
-// reaches outside the state directory (gt-2czgm).
+// reaches outside the state directory.
 func (r *tierSweepReader) recordFailed(rig, sha string, known map[string]bool) map[string][]string {
 	if rig == "" || sha == "" || !known[rig] {
 		return nil
