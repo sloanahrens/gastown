@@ -4,6 +4,7 @@ package k8s
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -45,10 +46,10 @@ var fakeTools = map[string]fakeFn{
 	"curl":      fakeCurl,
 	"go":        fakeGo,
 	"gt":        logOnly,
-	"kubectl":   logOnly,
-	"helm":      logOnly,
-	"openssl":   logOnly,
-	"openshell": logOnly,
+	"kubectl":   fakeKubectl,
+	"helm":      fakeHelm,
+	"openssl":   fakeOpenssl,
+	"openshell": fakeOpenshell,
 }
 
 func logOnly(name, state, calls string, args []string) int {
@@ -207,6 +208,135 @@ func fakeGo(name, state, calls string, args []string) int {
 	appendFile(calls, "go-cwd="+wd+"\n")
 	if os.Getenv("STUB_GO_FAILS") != "" {
 		return 1
+	}
+	return 0
+}
+
+// fakeKubectl keeps the cluster objects up.sh reads as state files.
+func fakeKubectl(name, state, calls string, args []string) int {
+	logCall(calls, name, args)
+	joined := strings.Join(args, " ")
+	switch {
+	case strings.Contains(joined, "get statefulset/openshell"):
+		fmt.Fprint(os.Stdout, podNames(joined, "openshell"))
+	case strings.Contains(joined, "get deployment/agent-sandbox-controller"):
+		fmt.Fprint(os.Stdout, podNames(joined, "agent-sandbox-controller"))
+	case strings.Contains(joined, "patch statefulset/openshell"):
+		writeStateFile(state+"/patch-gateway", patchBody(args))
+	case strings.Contains(joined, "patch deployment/agent-sandbox-controller"):
+		writeStateFile(state+"/patch-controller", patchBody(args))
+	case strings.Contains(joined, "get nodes -l gt.dev/pool"):
+		fmt.Fprint(os.Stdout, "node/core-node\nnode/sandbox-node\n")
+	case strings.Contains(joined, "get secret openshell-client-tls"):
+		secretValue(joined)
+	case strings.Contains(joined, "get configmap gt-bootstrap"):
+		if exists(state + "/marker") {
+			fmt.Fprint(os.Stdout, "gt-bootstrap")
+		}
+	case strings.Contains(joined, "create configmap gt-bootstrap"):
+		for _, a := range args {
+			if v, ok := strings.CutPrefix(a, "--from-literal="); ok {
+				fmt.Fprintln(os.Stdout, v)
+			}
+		}
+	case strings.Contains(joined, "apply -f -"):
+		for _, line := range strings.Split(readAll(os.Stdin), "\n") {
+			if v, ok := strings.CutPrefix(line, "helm="); ok {
+				writeStateFile(state+"/marker", v)
+			}
+		}
+	}
+	return 0
+}
+
+// podNames answers the containers or init containers a pod template query names.
+func podNames(joined, fallback string) string {
+	if strings.Contains(joined, "initContainers") {
+		return ""
+	}
+	return fallback
+}
+
+func patchBody(args []string) string {
+	body := ""
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] == "-p" {
+			body = args[i+1]
+		}
+	}
+	return body
+}
+
+func secretValue(joined string) {
+	i := strings.LastIndex(joined, "['")
+	if i < 0 {
+		return
+	}
+	name, _, ok := strings.Cut(joined[i+2:], "']")
+	if ok {
+		fmt.Fprintln(os.Stdout, base64.StdEncoding.EncodeToString([]byte("FAKE-"+name+"-SECRETVALUE")))
+	}
+}
+
+func fakeHelm(name, state, calls string, args []string) int {
+	logCall(calls, name, args)
+	switch argAt(args, 0) {
+	case "upgrade":
+		writeStateFile(state+"/helm-release", "")
+	case "list":
+		if exists(state + "/helm-release") {
+			fmt.Fprintln(os.Stdout, "openshell")
+		}
+	}
+	return 0
+}
+
+func fakeOpenssl(name, state, calls string, args []string) int {
+	logCall(calls, name, args)
+	in, out := "", ""
+	for i := 0; i+1 < len(args); i++ {
+		switch args[i] {
+		case "-in":
+			in = args[i+1]
+		case "-out":
+			out = args[i+1]
+		}
+	}
+	data, err := os.ReadFile(in)
+	if err != nil {
+		return 1
+	}
+	if err := os.WriteFile(out, data, 0o644); err != nil {
+		return 1
+	}
+	must(os.Chmod(out, 0o644)) // a tool that ignores the caller's umask
+	return 0
+}
+
+// fakeOpenshell is the private-config half of the shell stub: with an XDG
+// config other than the town's, gateways live in state files; a town-config
+// call is refused until its scenarios are ported.
+func fakeOpenshell(name, state, calls string, args []string) int {
+	logCall(calls, name, args)
+	home := os.Getenv("HOME")
+	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg == "" || xdg == home+"/.config" {
+		return 1
+	}
+	joined := strings.Join(args, " ")
+	switch {
+	case joined == "gateway list":
+		fmt.Fprint(os.Stdout, readFileOr(state+"/gw-list", ""))
+		if exists(state + "/gw") {
+			fmt.Fprintln(os.Stdout, "k8s")
+		}
+	case strings.HasPrefix(joined, "gateway add"):
+		writeStateFile(state+"/gw", "")
+	case strings.HasPrefix(joined, "gateway remove"):
+		removeIfExists(state + "/gw")
+	case strings.Contains(joined, "gateway info"):
+		n := atoi(readFileOr(state+"/info-calls", ""))
+		writeStateFile(state+"/info-calls", strconv.Itoa(n+1)+"\n")
+		fmt.Fprintln(os.Stdout, "Status: healthy")
 	}
 	return 0
 }
