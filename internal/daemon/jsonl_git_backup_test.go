@@ -2966,6 +2966,82 @@ func TestCommitAndPushJsonlBackup_ExhaustedLocalBudgetFailsFast(t *testing.T) {
 	}
 }
 
+// TestCommitHoldsBackOnlyEvents is the gt-6nwdbk regression: a partial database
+// with a count commits its issues file and holds back only its events files,
+// where main unstaged the whole database.
+func TestCommitHoldsBackOnlyEvents(t *testing.T) {
+	t.Parallel()
+	seed := map[string]string{"gt/issues.jsonl": "issues 1\n", "gt/events.jsonl": "events 1\n", "gt/events.export-state.json": "{\"v\":1}\n"}
+	next := map[string]string{"gt/issues.jsonl": "issues 2, longer\n", "gt/events.jsonl": "events 2, longer\n", "gt/events.2.jsonl": "events shard two\n", "gt/events.export-state.json": "{\"v\":1,\"rows\":9}\n", "gt/.events-incoming/events.jsonl": "staged read\n"}
+	tests := []struct {
+		name           string
+		counts         map[string]int
+		failed, spiked []string
+		committed      []string // the paths HEAD must carry from next
+	}{
+		{"a partial database with a count commits its issues file", map[string]int{"gt": 5}, nil, nil, []string{"gt/issues.jsonl"}},
+		{"a partial database with no count is unstaged whole", map[string]int{}, nil, nil, nil},
+		{"a partial database that also failed is unstaged whole", map[string]int{"gt": 5}, []string{"gt"}, nil, nil},
+		{"a partial database that also spiked is unstaged whole", map[string]int{"gt": 5}, nil, []string{"gt"}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d, f := backupTestDaemon(t)
+			remote := filepath.Join(t.TempDir(), "origin.git")
+			f.InitBare(t, remote)
+			f.Commit(t, remote, "main", "seed", seed)
+			gitRepo := filepath.Join(t.TempDir(), "repo")
+			f.Clone(t, remote, gitRepo)
+			if err := os.MkdirAll(filepath.Join(gitRepo, "gt", eventsIncomingDir), 0755); err != nil {
+				t.Fatal(err)
+			}
+			for p, content := range next {
+				if err := os.WriteFile(filepath.Join(gitRepo, p), []byte(content), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			if err := d.commitAndPushJsonlBackup(gitRepo, []string{"gt"}, tt.counts, tt.failed, tt.spiked, "gt"); err != nil {
+				t.Fatalf("commitAndPushJsonlBackup: %v", err)
+			}
+			sizes, err := d.backupGitAt(gitRepo, 0).TreeFileSizes("HEAD")
+			if err != nil {
+				t.Fatalf("tree sizes: %v", err)
+			}
+			// seed's paths are all in next, so next names every path HEAD carries.
+			for p := range next {
+				want := int64(len(seed[p]))
+				if slices.Contains(tt.committed, p) {
+					want = int64(len(next[p]))
+				}
+				if got := sizes[p]; got != want {
+					t.Errorf("HEAD carries %s at %d bytes, want %d", p, got, want)
+				}
+			}
+		})
+	}
+}
+
+// TestPartialWithheldPaths is the table of the paths a partial database holds back.
+func TestPartialWithheldPaths(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		list func() ([]string, error)
+		want []string
+	}{
+		{"every shard, in list order", func() ([]string, error) { return []string{"/repo/gt/events.jsonl", "/repo/gt/events.2.jsonl"}, nil }, []string{"gt/events.jsonl", "gt/events.2.jsonl", "gt/events.export-state.json", "gt/.events-incoming"}},
+		{"no shard still names the state file and the incoming directory", func() ([]string, error) { return nil, nil }, []string{"gt/events.export-state.json", "gt/.events-incoming"}},
+		{"a listing error names the whole database", func() ([]string, error) { return nil, errors.New("listing failed") }, []string{"gt", "gt.jsonl"}},
+	}
+	for _, tt := range tests {
+		if got := partialWithheldPaths("gt", tt.list); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: partialWithheldPaths = %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
 // TestStageGit_ReReadsTheBudgetForEachAttempt: runGitIndexOp retries an op that
 // lost a race for the index lock, so a budget read once for the phase would let
 // the retry outlive the deadline — and the command it then runs carries no
@@ -3961,6 +4037,64 @@ func TestExportDatabaseToJsonlSupplementalSuccess(t *testing.T) {
 	}
 	if want := 30 + 10 + 60; n != want {
 		t.Errorf("total = %d, want %d", n, want)
+	}
+}
+
+// TestPartialExportCount: an events-only partial export returns the other
+// tables' rows plus PriorRows, and 0 when PriorRows is 0 or another table failed.
+func TestPartialExportCount(t *testing.T) {
+	t.Parallel()
+	const priorRows, otherRows = 7, 25
+	rows := bigEventRows(eventsFullPageRows + 1)
+	for i := range rows { // an events group statement takes only a UUID cursor id
+		rows[i].id = fmt.Sprintf("11111111-1111-1111-1111-%012d", i)
+	}
+	others := map[string]int{"issues": 10, "comments": 5, "config": 3, "dependencies": 2, "labels": 4, "metadata": 1}
+	for _, tc := range []struct {
+		priorRows    int
+		failComments bool
+		wantCount    int
+		wantPartial  bool
+	}{
+		{priorRows, false, otherRows + priorRows, true},
+		{0, false, 0, true},
+		{priorRows, true, 0, false},
+	} {
+		t.Run(fmt.Sprintf("prior %d comments fail %v", tc.priorRows, tc.failComments), func(t *testing.T) {
+			t.Parallel()
+			d, _ := backupTestDaemon(t)
+			clk := clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC))
+			d.clock = clk
+			d.jsonlSupplementalTimeout = 84 * time.Second
+			gitRepo := t.TempDir()
+			mustMkdirAll(t, filepath.Join(gitRepo, "hq"))
+			mustNoErr(t, writeEventsExportState(filepath.Join(gitRepo, "hq"), eventsExportState{Version: eventsExportStateVersion, LastCreatedAt: "2026-10-30 09:00:00", Rows: tc.priorRows, FullExportedAt: time.Date(2026, 10, 30, 9, 0, 0, 0, time.UTC)}))
+			table := (&eventsTableFake{rows: rows}).exporter(t, others)
+			eventsCalls := 0
+			d.jsonlTableExportFn = func(name string, q beadsql.Query, dir, dataDir string, budget time.Duration) (int, error) {
+				if name == "comments" && tc.failComments {
+					return 0, errors.New("the comments read failed")
+				}
+				if name == "events" {
+					// A page sends two events statements (After, then Group) and the 70s
+					// page budget restarts with each page. Advancing 75s on page two's
+					// first statement (call 3) lets page one append and leaves page two's
+					// next statement with its budget spent, so the pass stays partial.
+					eventsCalls++
+					if eventsCalls == 3 {
+						clk.Advance(75 * time.Second)
+					}
+				}
+				return table(name, q, dir, dataDir, budget)
+			}
+			n, err := d.exportDatabaseToJsonlFor("hq", gitRepo, t.TempDir(), false, d.jsonlTrackerRoutes(), nil)
+			if err == nil || errors.Is(err, errEventsExportPartial) != tc.wantPartial {
+				t.Fatalf("export = %d, %v; want an error matching errEventsExportPartial = %v", n, err, tc.wantPartial)
+			}
+			if n != tc.wantCount {
+				t.Errorf("count = %d, want %d", n, tc.wantCount)
+			}
+		})
 	}
 }
 

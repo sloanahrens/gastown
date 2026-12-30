@@ -3093,8 +3093,7 @@ func landingLoopFixture(t *testing.T, d *Daemon) context.CancelFunc {
 }
 
 // TestRigListedForGateAheadLandsSerially pins that gate ahead is gone (gt-6iq8m3):
-// a rig the gate_ahead block lists still gets a Worker with no GateAhead hook
-// and a Lander with no CandidateBuilt hook or AheadSlot. It builds the worker
+// a rig the gate_ahead block lists still gets a land.Lander. It builds the worker
 // through the daemon's own construction and runs no program.
 func TestRigListedForGateAheadLandsSerially(t *testing.T) {
 	t.Parallel()
@@ -3106,18 +3105,8 @@ func TestRigListedForGateAheadLandsSerially(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newRigLandingWorker: %v", err)
 	}
-	l, ok := w.Lander.(*land.Lander)
-	if !ok {
+	if _, ok := w.Lander.(*land.Lander); !ok {
 		t.Fatalf("Lander = %T, want *land.Lander", w.Lander)
-	}
-	if l.Ahead2 != nil {
-		t.Error("the listed rig's Lander was given an AheadSlot")
-	}
-	if l.CandidateBuilt != nil {
-		t.Error("the listed rig's Lander was given a CandidateBuilt hook")
-	}
-	if w.GateAhead != nil {
-		t.Error("the listed rig's Worker was given a GateAhead hook")
 	}
 }
 

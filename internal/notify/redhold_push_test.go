@@ -18,17 +18,15 @@ type redHoldPushFake struct {
 	hold      dispatch.RedHoldRecord
 	acks      attention.Acks
 	marker    RedHoldMarker
-	texts     []string
 	mails     []string
 	holdErr   error
 	acksErr   error
 	markerErr error
 	writeErr  error
-	pushErr   error
 	mailErr   error
 }
 
-func (f *redHoldPushFake) run(name string) RedHoldPushRun {
+func (f *redHoldPushFake) run() RedHoldPushRun {
 	return RedHoldPushRun{
 		Hold:   func() (dispatch.RedHoldRecord, error) { return f.hold, f.holdErr },
 		Acks:   func() (attention.Acks, error) { return f.acks, f.acksErr },
@@ -39,13 +37,6 @@ func (f *redHoldPushFake) run(name string) RedHoldPushRun {
 			}
 			return f.writeErr
 		},
-		Push: func(_, title, _ string) error {
-			if f.pushErr == nil {
-				f.texts = append(f.texts, title)
-			}
-			return f.pushErr
-		},
-		Name: name,
 		Mail: func(line string) error {
 			if f.mailErr == nil {
 				f.mails = append(f.mails, line)
@@ -64,39 +55,33 @@ func redHoldAt(since time.Time, kinds ...string) dispatch.RedHoldRecord {
 	return rec
 }
 
-// An unacknowledged red hold texts once at 30 minutes with a line naming the
+// An unacknowledged red hold is emailed once at 3 hours with a line naming the
 // dashboard item and the hold's age, and the marker records it.
-func TestRedHoldPushText(t *testing.T) {
+func TestRedHoldPushEmail(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
 	ago := func(d time.Duration) time.Time { return now.Add(-d) }
 	acked := attention.Acks{Acks: []attention.Ack{{Key: "hold:red", At: ago(time.Hour)}}}
-	sent := RedHoldMarker{Since: ago(3 * time.Hour), TextedAt: ago(150 * time.Minute)}
 	cases := []struct {
 		name       string
-		command    string
 		hold       dispatch.RedHoldRecord
 		acks       attention.Acks
 		marker     RedHoldMarker
 		want       []string
 		wantMarker RedHoldMarker
 	}{
-		{"nothing owed under 30 minutes", "imessage", redHoldAt(ago(10*time.Minute), "sweep-red"), attention.Acks{}, RedHoldMarker{}, nil, RedHoldMarker{}},
-		{"no red hold reads nothing further", "imessage", dispatch.RedHoldRecord{}, attention.Acks{}, RedHoldMarker{}, nil, RedHoldMarker{}},
-		{"text owed: sent with the age and item", "imessage", redHoldAt(ago(45*time.Minute), "sweep-red", "main-red"), attention.Acks{}, RedHoldMarker{},
-			[]string{"Red hold unacknowledged for 45 min: hold:red sweep-red, main-red"}, RedHoldMarker{Since: ago(45 * time.Minute), TextedAt: now}},
-		{"text and email owed: both sent", "imessage", redHoldAt(ago(3*time.Hour), "sweep-red"), attention.Acks{}, RedHoldMarker{},
-			[]string{"Red hold unacknowledged for 3h: hold:red sweep-red"}, RedHoldMarker{Since: ago(3 * time.Hour), TextedAt: now, MailedAt: now}},
-		{"the oldest reason sets the age, a zero Since is skipped", "imessage", dispatch.RedHoldRecord{Reasons: []dispatch.RedHoldReason{
+		{"nothing owed under 3 hours", redHoldAt(ago(31*time.Minute), "sweep-red"), attention.Acks{}, RedHoldMarker{}, nil, RedHoldMarker{}},
+		{"no red hold reads nothing further", dispatch.RedHoldRecord{}, attention.Acks{}, RedHoldMarker{}, nil, RedHoldMarker{}},
+		{"email owed: sent with the age and item", redHoldAt(ago(3*time.Hour), "sweep-red", "main-red"), attention.Acks{}, RedHoldMarker{},
+			[]string{"Red hold unacknowledged for 3h: hold:red sweep-red, main-red"}, RedHoldMarker{Since: ago(3 * time.Hour), MailedAt: now}},
+		{"the oldest reason sets the age, a zero Since is skipped", dispatch.RedHoldRecord{Reasons: []dispatch.RedHoldReason{
 			{Kind: "sweep-red", Since: ago(10 * time.Minute)}, {Kind: "main-red", Since: ago(3 * time.Hour)}, {Kind: "behind-main"}}},
 			attention.Acks{}, RedHoldMarker{},
 			[]string{"Red hold unacknowledged for 3h: hold:red sweep-red, main-red, behind-main"},
-			RedHoldMarker{Since: ago(3 * time.Hour), TextedAt: now, MailedAt: now}},
-		{"acknowledged: nothing owed", "imessage", redHoldAt(ago(3*time.Hour), "sweep-red"), acked, RedHoldMarker{}, nil, RedHoldMarker{}},
-		{"a different ack does not acknowledge it", "imessage", redHoldAt(ago(45*time.Minute), "sweep-red"), attention.Acks{Acks: []attention.Ack{{Key: "hold:landing"}}}, RedHoldMarker{},
-			[]string{"Red hold unacknowledged for 45 min: hold:red sweep-red"}, RedHoldMarker{Since: ago(45 * time.Minute), TextedAt: now}},
-		{"no notify command texts nothing and records nothing", "", redHoldAt(ago(time.Hour), "sweep-red"), attention.Acks{}, RedHoldMarker{}, nil, RedHoldMarker{}},
-		{"an owed email alone is sent and recorded", "imessage", redHoldAt(ago(3*time.Hour), "sweep-red"), attention.Acks{}, sent, nil, RedHoldMarker{Since: ago(3 * time.Hour), TextedAt: ago(150 * time.Minute), MailedAt: now}},
+			RedHoldMarker{Since: ago(3 * time.Hour), MailedAt: now}},
+		{"acknowledged: nothing owed", redHoldAt(ago(3*time.Hour), "sweep-red"), acked, RedHoldMarker{}, nil, RedHoldMarker{}},
+		{"a different ack does not acknowledge it", redHoldAt(ago(3*time.Hour), "sweep-red"), attention.Acks{Acks: []attention.Ack{{Key: "hold:landing"}}}, RedHoldMarker{},
+			[]string{"Red hold unacknowledged for 3h: hold:red sweep-red"}, RedHoldMarker{Since: ago(3 * time.Hour), MailedAt: now}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -104,21 +89,21 @@ func TestRedHoldPushText(t *testing.T) {
 			if len(tc.hold.Reasons) == 0 {
 				f.acksErr = errors.New("read the acks with no red hold")
 			}
-			if err := f.run(tc.command).Run(now); err != nil {
+			if err := f.run().Run(now); err != nil {
 				t.Fatalf("Run = %v", err)
 			}
-			if strings.Join(f.texts, "\n") != strings.Join(tc.want, "\n") || !sameMarker(f.marker, tc.wantMarker) {
-				t.Errorf("texts = %q, marker = %+v; want %q, %+v", f.texts, f.marker, tc.want, tc.wantMarker)
+			if strings.Join(f.mails, "\n") != strings.Join(tc.want, "\n") || !sameMarker(f.marker, tc.wantMarker) {
+				t.Errorf("mails = %q, marker = %+v; want %q, %+v", f.mails, f.marker, tc.want, tc.wantMarker)
 			}
-			if err := f.run(tc.command).Run(now); err != nil || len(f.texts) != len(tc.want) {
-				t.Errorf("second Run = %v, texts = %q; want nothing sent again", err, f.texts)
+			if err := f.run().Run(now); err != nil || len(f.mails) != len(tc.want) {
+				t.Errorf("second Run = %v, mails = %q; want nothing sent again", err, f.mails)
 			}
 		})
 	}
 }
 
-// Both the text and the email name the rig of a rig-scoped reason, and a town
-// reason of the same kind stays bare, so both appear (gt-rjlrgd).
+// The email names the rig of a rig-scoped reason, and a town reason of the same
+// kind stays bare, so both appear (gt-rjlrgd).
 func TestRedHoldPushLineNamesRig(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
@@ -127,13 +112,10 @@ func TestRedHoldPushLineNamesRig(t *testing.T) {
 		{Kind: dispatch.RedHoldSweepRed, Since: since},
 		{Kind: dispatch.RedHoldSweepRed, Rig: "devops", Since: since},
 	}}}
-	if err := f.run("imessage").Run(now); err != nil {
+	if err := f.run().Run(now); err != nil {
 		t.Fatalf("Run = %v", err)
 	}
 	const want = "Red hold unacknowledged for 3h: hold:red sweep-red, sweep-red (devops)"
-	if got := strings.Join(f.texts, "\n"); got != want {
-		t.Errorf("texts = %q, want %q", got, want)
-	}
 	if got := strings.Join(f.mails, "\n"); got != want {
 		t.Errorf("mails = %q, want %q", got, want)
 	}
@@ -144,7 +126,7 @@ func TestRedHoldPushLineNamesRig(t *testing.T) {
 func TestRedHoldPushFailures(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
-	since := now.Add(-45 * time.Minute)
+	since := now.Add(-3 * time.Hour)
 	unchanged := RedHoldMarker{Since: since}
 	cases := []struct {
 		name string
@@ -154,13 +136,13 @@ func TestRedHoldPushFailures(t *testing.T) {
 		{"unreadable red hold", redHoldPushFake{holdErr: errors.New("garbage")}, "red hold"},
 		{"unreadable acks", redHoldPushFake{acksErr: errors.New("garbage")}, "acks"},
 		{"unreadable marker", redHoldPushFake{markerErr: errors.New("garbage")}, "marker"},
-		{"failed send leaves the marker", redHoldPushFake{pushErr: errors.New("timed out")}, "timed out"},
+		{"failed email leaves the marker", redHoldPushFake{mailErr: errors.New("timed out")}, "timed out"},
 		{"failed marker write", redHoldPushFake{writeErr: errors.New("disk full")}, "disk full"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.fake.hold, tc.fake.marker = redHoldAt(since, "sweep-red"), unchanged
-			err := tc.fake.run("imessage").Run(now)
+			err := tc.fake.run().Run(now)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("Run = %v, want an error naming %q", err, tc.want)
 			}
@@ -171,27 +153,27 @@ func TestRedHoldPushFailures(t *testing.T) {
 	}
 }
 
-// An owed email is sent once at three hours with the text's line, and the marker
+// An owed email is sent once at three hours with the hold's line, and the marker
 // records MailedAt; a later pass sends nothing more.
 func TestRedHoldPushMail(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
 	since := now.Add(-3 * time.Hour)
 	const line = "Red hold unacknowledged for 3h: hold:red sweep-red"
-	f := &redHoldPushFake{hold: redHoldAt(since, "sweep-red"), marker: RedHoldMarker{Since: since, TextedAt: now.Add(-150 * time.Minute)}}
-	if err := f.run("imessage").Run(now); err != nil {
+	f := &redHoldPushFake{hold: redHoldAt(since, "sweep-red")}
+	if err := f.run().Run(now); err != nil {
 		t.Fatalf("Run = %v", err)
 	}
-	if strings.Join(f.mails, "\n") != line || !sameMarker(f.marker, RedHoldMarker{Since: since, TextedAt: now.Add(-150 * time.Minute), MailedAt: now}) {
+	if strings.Join(f.mails, "\n") != line || !sameMarker(f.marker, RedHoldMarker{Since: since, MailedAt: now}) {
 		t.Errorf("mails = %q, marker = %+v; want the line once and MailedAt recorded", f.mails, f.marker)
 	}
-	if err := f.run("imessage").Run(now); err != nil || len(f.mails) != 1 {
+	if err := f.run().Run(now); err != nil || len(f.mails) != 1 {
 		t.Errorf("second Run = %v, mails = %q; want no email sent again", err, f.mails)
 	}
 }
 
 // The email goes out as the hold's escalation: its item key at high severity, with
-// the text's line as the description.
+// the hold's line as the description.
 func TestRedHoldPushMailSendsTheLine(t *testing.T) {
 	t.Parallel()
 	cfg := &config.EscalationConfig{}
@@ -208,9 +190,8 @@ func TestRedHoldPushMailSendsTheLine(t *testing.T) {
 	}
 }
 
-// A failed email leaves MailedAt unset and the text is still recorded; a failed
-// text does not hold back the email; a town with no email contact returns an error
-// that names it, sends nothing, and still records the text.
+// A failed email leaves MailedAt unset; a town with no email contact returns an
+// error that names it and sends nothing.
 func TestRedHoldPushMailFailures(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
@@ -221,21 +202,18 @@ func TestRedHoldPushMailFailures(t *testing.T) {
 		fake       redHoldPushFake
 		noContact  bool
 		want       string
-		wantTexts  []string
 		wantMails  []string
 		wantMarker RedHoldMarker
 	}{
-		{"failed email leaves MailedAt unset, the text is recorded", redHoldPushFake{mailErr: errors.New("smtp refused")}, false,
-			"smtp refused", []string{line}, nil, RedHoldMarker{Since: since, TextedAt: now}},
-		{"a failed text does not hold back the email", redHoldPushFake{pushErr: errors.New("timed out")}, false,
-			"timed out", nil, []string{line}, RedHoldMarker{Since: since, MailedAt: now}},
-		{"no email contact: error naming it, nothing sent, text recorded", redHoldPushFake{}, true,
-			"no email contact", []string{line}, nil, RedHoldMarker{Since: since, TextedAt: now}},
+		{"failed email leaves MailedAt unset", redHoldPushFake{mailErr: errors.New("smtp refused")}, false,
+			"smtp refused", nil, RedHoldMarker{Since: since}},
+		{"no email contact: error naming it, nothing sent", redHoldPushFake{}, true,
+			"no email contact", nil, RedHoldMarker{Since: since}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.fake.hold, tc.fake.marker = redHoldAt(since, "sweep-red"), RedHoldMarker{Since: since}
-			run := tc.fake.run("imessage")
+			run := tc.fake.run()
 			if tc.noContact {
 				run.Mail = func(line string) error {
 					return redHoldEmail(&config.EscalationConfig{}, func(*config.EscalationConfig, string, string, string) error {
@@ -248,8 +226,8 @@ func TestRedHoldPushMailFailures(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("Run = %v, want an error naming %q", err, tc.want)
 			}
-			if strings.Join(tc.fake.texts, "\n") != strings.Join(tc.wantTexts, "\n") || strings.Join(tc.fake.mails, "\n") != strings.Join(tc.wantMails, "\n") {
-				t.Errorf("texts = %q, mails = %q; want %q, %q", tc.fake.texts, tc.fake.mails, tc.wantTexts, tc.wantMails)
+			if strings.Join(tc.fake.mails, "\n") != strings.Join(tc.wantMails, "\n") {
+				t.Errorf("mails = %q; want %q", tc.fake.mails, tc.wantMails)
 			}
 			if !sameMarker(tc.fake.marker, tc.wantMarker) {
 				t.Errorf("marker = %+v, want %+v", tc.fake.marker, tc.wantMarker)
@@ -258,13 +236,13 @@ func TestRedHoldPushMailFailures(t *testing.T) {
 	}
 }
 
-// A town with no notify command and no email contact has nowhere to send.
+// A town with no email contact has nowhere to send.
 func TestRedHoldPushDoesNothingWithoutAChannel(t *testing.T) {
 	t.Parallel()
 	if err := PushRedHold(t.TempDir(), time.Now()); err != nil {
 		t.Fatalf("PushRedHold = %v, want nil", err)
 	}
-	noSend := RedHoldPushRun{Name: "imessage", Hold: func() (dispatch.RedHoldRecord, error) {
+	noSend := RedHoldPushRun{Hold: func() (dispatch.RedHoldRecord, error) {
 		t.Error("read the red hold with no sender")
 		return dispatch.RedHoldRecord{}, nil
 	}}

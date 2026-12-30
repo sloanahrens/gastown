@@ -35,6 +35,46 @@ func appendNote(notes, line string) string {
 	return strings.TrimRight(notes, "\n") + "\n" + line
 }
 
+// notesChange is what a patch's notes fields do over cur: changed false writes
+// nothing and emits no event. old, new and comment are the updated event's.
+type notesChange struct {
+	changed  bool
+	notes    string
+	old, new *string
+	comment  string
+}
+
+// notesPatchConflict refuses a patch that sets both notes fields.
+func notesPatchConflict(patch api.UpdatePatch) error {
+	if patch.Notes != nil && patch.AppendNotes != "" {
+		return api.Invalid("notes and append_notes cannot both be set")
+	}
+	return nil
+}
+
+// planNotes decides what patch does to notes over cur. Notes replaces the
+// whole field; an equal value is no change, and a change's event carries the
+// whole previous and new notes. AppendNotes adds a line and its event carries
+// the line, so replay appends it (bd update --append-notes). Both fields
+// together is api.Invalid.
+func planNotes(cur string, patch api.UpdatePatch) (notesChange, error) {
+	if err := notesPatchConflict(patch); err != nil {
+		return notesChange{}, err
+	}
+	switch {
+	case patch.Notes != nil:
+		if *patch.Notes == cur {
+			return notesChange{}, nil
+		}
+		old := cur
+		return notesChange{changed: true, notes: *patch.Notes, old: &old, new: patch.Notes, comment: "notes_replaced"}, nil
+	case patch.AppendNotes != "":
+		line := patch.AppendNotes
+		return notesChange{changed: true, notes: appendNote(cur, line), new: &line, comment: "notes"}, nil
+	}
+	return notesChange{}, nil
+}
+
 // current is the state of an issue a write reads under its row lock.
 type current struct {
 	title, description, acceptance, notes, status, assignee string
@@ -89,6 +129,9 @@ func validateStatus(ctx context.Context, tx pgx.Tx, status string) error {
 func validatePatch(patch api.UpdatePatch) error {
 	if patch.Title != nil && strings.TrimSpace(*patch.Title) == "" {
 		return api.Invalid("title cannot be empty")
+	}
+	if err := notesPatchConflict(patch); err != nil {
+		return err
 	}
 	for _, k := range slices.Concat(slices.Collect(maps.Keys(patch.SetMetadata)), patch.UnsetMetadata) {
 		if k == "" {
@@ -318,11 +361,13 @@ func updateInTx(ctx context.Context, tx pgx.Tx, id string, patch api.UpdatePatch
 		sets = append(sets, "assignee = "+arg(*patch.Assignee))
 		events = append(events, ev{op: "updated", old: str(cur.assignee), new: patch.Assignee, comment: str("assignee")})
 	}
-	if patch.AppendNotes != "" {
-		sets = append(sets, "notes = "+arg(appendNote(cur.notes, patch.AppendNotes)))
-		// The event carries the appended line, not the whole field: replaying
-		// it appends the same line (bd update --append-notes).
-		events = append(events, ev{op: "updated", new: str(patch.AppendNotes), comment: str("notes")})
+	plan, err := planNotes(cur.notes, patch)
+	if err != nil {
+		return err
+	}
+	if plan.changed {
+		sets = append(sets, "notes = "+arg(plan.notes))
+		events = append(events, ev{op: "updated", old: plan.old, new: plan.new, comment: str(plan.comment)})
 	}
 	if patch.DeferUntil != nil {
 		if patch.DeferUntil.IsZero() {

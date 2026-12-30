@@ -43,8 +43,11 @@ var errEventsPageBudget = errors.New("the events export spent its budget")
 // and the next call resumes it from its checkpoint.
 var errEventsExportPartial = errors.New("the events export is in progress")
 
-// eventsExportPartialError carries the pass's FullStartedAt; errors.Is matches errEventsExportPartial.
-type eventsExportPartialError struct{ FullStartedAt time.Time }
+// eventsExportPartialError carries the pass's FullStartedAt and the last complete export's rows; errors.Is matches errEventsExportPartial.
+type eventsExportPartialError struct {
+	FullStartedAt time.Time
+	PriorRows     int
+}
 
 func (e eventsExportPartialError) Error() string        { return errEventsExportPartial.Error() }
 func (e eventsExportPartialError) Is(target error) bool { return target == errEventsExportPartial }
@@ -178,7 +181,10 @@ func (d *Daemon) exportEventsPagesFromWith(ctx context.Context, ops eventsExport
 	if resume != nil {
 		state, afterCreatedAt, afterID, written, paths = *resume, resumeCreatedAt, resumeID, resume.Rows, nil
 	} else {
-		state = eventsExportState{Version: eventsExportStateVersion, FullStartedAt: d.clk().Now()}
+		// Read the old state before the new one replaces it: its rows are the
+		// last complete export's, which this pass records as PriorRows.
+		old, oldErr := readEventsExportState(dir)
+		state = eventsExportState{Version: eventsExportStateVersion, FullStartedAt: d.clk().Now(), PriorRows: eventsPriorRows(old, oldErr)}
 	}
 	rows, err := readPage(afterCreatedAt, afterID, pageRows)
 	if err != nil {
@@ -240,7 +246,7 @@ func (d *Daemon) exportEventsPagesFromWith(ctx context.Context, ops eventsExport
 					return written, nil
 				}
 			}
-			return written, fmt.Errorf("%s: the events export reached its %d-byte bound: %w", db, byteBound, eventsExportPartialError{FullStartedAt: state.FullStartedAt})
+			return written, fmt.Errorf("%s: the events export reached its %d-byte bound: %w", db, byteBound, eventsExportPartialError{FullStartedAt: state.FullStartedAt, PriorRows: state.PriorRows})
 		}
 		if err := ctx.Err(); err != nil {
 			return written, fmt.Errorf("%s: events: the paged read stopped after %d rows: %w", db, written, err)
@@ -380,7 +386,8 @@ func (d *Daemon) exportEventsFullPagedWithResume(ops eventsExportOps, db, dir, d
 		counts.valueBytes += pageValueBytes
 	}, func() int64 { return pageValueBytes })
 	if err != nil && n > prior && (errors.Is(err, errEventsPageBudget) || d.clk().Now().Sub(start) >= budget) {
-		return n, ok, fmt.Errorf("%s: %d rows so far, started %s: %w: %w", db, n, fullStartedAt.UTC().Format(time.RFC3339), eventsExportPartialError{FullStartedAt: fullStartedAt}, err)
+		priorState, priorErr := readEventsExportState(dir)
+		return n, ok, fmt.Errorf("%s: %d rows so far, started %s: %w: %w", db, n, fullStartedAt.UTC().Format(time.RFC3339), eventsExportPartialError{FullStartedAt: fullStartedAt, PriorRows: eventsPriorRows(priorState, priorErr)}, err)
 	}
 	return n, ok, err
 }

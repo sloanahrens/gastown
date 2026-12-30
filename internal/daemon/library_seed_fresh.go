@@ -49,11 +49,13 @@ func librarySeedFreshDue(knownKey string, known bool, wantKey string) bool {
 // librarySeedFreshCheck lists the versions every claim's modules publish and
 // makes the cache trim due unless the claim is known to carry that listing, so a
 // publish is seeded within minutes. It logs a due claim once per gap and keeps
-// the trim forced on every check. A listing that fails is logged once per gap
-// for that module and forces nothing; a claim two profiles seed differently is
-// logged once and skipped. A listing whose key the seed already attempted forces
-// nothing, so a failure, a parked claim or a running Job is not retried; a newly
-// published version is a new key and is attempted once.
+// the trim forced on every check; when the known key is unset it says the key is
+// not known yet since the daemon started instead of calling the versions
+// unapplied. A listing that fails is logged once per gap for that module and
+// forces nothing; a claim two profiles seed differently is logged once and
+// skipped. A listing whose key the seed already attempted forces nothing, so a
+// failure, a parked claim or a running Job is not retried; a newly published
+// version is a new key and is attempted once.
 func (d *Daemon) librarySeedFreshCheck(ctx context.Context, profiles map[string]agentconfig.SandboxProfile) {
 	claims, skipped := librarySeedFreshClaims(profiles)
 	for _, claim := range skipped {
@@ -94,7 +96,11 @@ func (d *Daemon) librarySeedFreshCheck(ctx context.Context, profiles map[string]
 		// forced on every check; only the line is said once per gap, since a
 		// trim slower than the tick would otherwise log on each pass.
 		if d.diskMaintSchedule.allowLog("library seed fresh due: "+claim.Claim, s.now(), cacheTrimEarlyMinGap) {
-			d.logger.Printf("disk_maintenance: library seed fresh: the cache claim %s: modules %s publish %d version(s) the seed has not applied", claim.Claim, strings.Join(claim.Modules, ", "), versions)
+			if !known {
+				d.logger.Printf("disk_maintenance: library seed fresh: the cache claim %s: the seed's key is not known yet since the daemon started; the trim is being checked", claim.Claim)
+			} else {
+				d.logger.Printf("disk_maintenance: library seed fresh: the cache claim %s: modules %s publish %d version(s) the seed has not applied", claim.Claim, strings.Join(claim.Modules, ", "), versions)
+			}
 		}
 		d.diskMaintSchedule.forceCacheTrimDue()
 	}

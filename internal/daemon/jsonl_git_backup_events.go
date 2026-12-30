@@ -87,8 +87,21 @@ type eventsExportState struct {
 	LastCreatedAt  string    `json:"last_created_at"`
 	BoundaryIDs    []string  `json:"boundary_ids,omitempty"`
 	Rows           int       `json:"rows"`
+	PriorRows      int       `json:"prior_rows,omitempty"` // rows the last complete export held
 	FullStartedAt  time.Time `json:"full_started_at"`
 	FullExportedAt time.Time `json:"full_exported_at"`
+}
+
+// eventsPriorRows is the rows the last complete export held: Rows once a full
+// export finished, PriorRows while one is in progress; 0 for an untrusted state or a negative figure.
+func eventsPriorRows(st *eventsExportState, readErr error) int {
+	if st == nil || readErr != nil {
+		return 0
+	}
+	if !st.FullExportedAt.IsZero() {
+		return max(st.Rows, 0)
+	}
+	return max(st.PriorRows, 0)
 }
 
 // eventsExportStatePath is where dir's events export records its boundary.

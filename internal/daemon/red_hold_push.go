@@ -24,9 +24,6 @@ func (d *Daemon) runRedHoldPush(push func(townRoot string, now time.Time) error)
 		d.logger.Printf("red hold push: marker unreadable, sends unknown: %v", err)
 		return
 	}
-	if !after.TextedAt.Equal(before.TextedAt) {
-		d.logger.Printf("red hold push: texted the red hold")
-	}
 	if !after.MailedAt.Equal(before.MailedAt) {
 		d.logger.Printf("red hold push: emailed the red hold")
 	}

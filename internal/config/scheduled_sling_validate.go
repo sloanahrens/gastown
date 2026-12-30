@@ -9,13 +9,9 @@ import (
 	"time"
 )
 
-// The dispatch values a scheduled_slings entry accepts: "spec" creates the run
-// bead for the spec dispatcher, and "shadow" runs the deep-review plan without
-// slinging anything.
-const (
-	ScheduledDispatchSpec   = "spec"
-	ScheduledDispatchShadow = "shadow"
-)
+// ScheduledDispatchSpec is the dispatch value that creates the run bead for the
+// spec dispatcher.
+const ScheduledDispatchSpec = "spec"
 
 // scheduledSlingNamePattern is an entry's name, the identity its run beads
 // carry as the label "scheduled:<name>".
@@ -54,15 +50,12 @@ func ValidateScheduledSlingDispatch(e ScheduledSlingEntry) error {
 	if e.RunAgent != "" && e.Dispatch != ScheduledDispatchSpec {
 		return fmt.Errorf("scheduled_slings[%s]: run_agent is valid only with dispatch %q", e.Name, ScheduledDispatchSpec)
 	}
-	if e.Agent != "" && e.Dispatch == ScheduledDispatchShadow {
-		return fmt.Errorf("scheduled_slings[%s]: agent is valid only for a slung entry; dispatch %q slings nothing", e.Name, ScheduledDispatchShadow)
-	}
 	switch e.Dispatch {
 	case "":
 		return nil
-	case ScheduledDispatchSpec, ScheduledDispatchShadow:
+	case ScheduledDispatchSpec:
 	default:
-		return fmt.Errorf("scheduled_slings[%s]: dispatch %q must be empty, %q or %q", e.Name, e.Dispatch, ScheduledDispatchSpec, ScheduledDispatchShadow)
+		return fmt.Errorf("scheduled_slings[%s]: dispatch %q must be empty or %q", e.Name, e.Dispatch, ScheduledDispatchSpec)
 	}
 	for _, k := range slices.Sorted(maps.Keys(e.Vars)) {
 		v := e.Vars[k]

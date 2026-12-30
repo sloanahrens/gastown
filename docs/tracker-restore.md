@@ -32,7 +32,7 @@ newest dump for the off-site copy. Restore from these dumps first.
 
 The `tracker-backup` CronJob in namespace `gt` runs `trackerbackup` nightly, and
 the job's pod mounts the `tracker-backup` claim at `/backups`. The job keeps the
-newest seven dumps. With a host directory, the render takes the flag
+newest fourteen dumps. With a host directory, the render takes the flag
 `--tracker-backup-host-path "$HOME/gt-backups/tracker"`, and the dump pod
 mounts that host directory at `/backups` instead of the claim, so the dumps are
 written straight into that host directory and no reader Pod is needed; steps 1

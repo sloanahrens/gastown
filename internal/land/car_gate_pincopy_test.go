@@ -58,11 +58,10 @@ func (c *gateCarCandidate) Discard(_ context.Context, _ Work, r CandidateResult)
 	c.discarded = append(c.discarded, r.Branch)
 }
 
-// gateCarOpts configures the landing: the pin-copy switch, a stored run and a
-// failing patch-id read.
+// gateCarOpts configures the landing: the pin-copy switch and a failing
+// patch-id read.
 type gateCarOpts struct {
 	pinCopy bool
-	stored  *CandidateResult
 	patchID error
 }
 
@@ -93,7 +92,7 @@ func gateCar(t *testing.T, results []CandidateResult, o gateCarOpts) *gateCarCal
 		r.pf = newPinCopyFake()
 		l.PinCopy, l.pinGit = &PinCopySettings{TrustPaths: []string{"tools/pin"}}, func(string) PinCopyGit { return r.pf }
 	}
-	r.c = &car{w: f.work, issue: issue, wt: gateCarRepo{patchErr: o.patchID}, dir: dir, base: f.base, merged: "merged", stored: o.stored}
+	r.c = &car{w: f.work, issue: issue, wt: gateCarRepo{patchErr: o.patchID}, dir: dir, base: f.base, merged: "merged"}
 	r.gr, r.err = l.gateCar(context.Background(), r.c, reviewed{verdict: Verdict{Verdict: VerdictApprove}})
 	return r
 }
@@ -137,19 +136,17 @@ func TestGateCarPinCopyFallsBackToRejection(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
 		pin         bool
-		stored      *CandidateResult
 		first       CandidateResult
 		wantTail    string
 		wantRuns    int
 		wantLogLine string
 	}{
-		{"switch off", false, nil, red, red.Tail, 1, ""},
-		{"stored skip", true, &red, red, red.Tail, 0, "pin copy skipped: gated-ahead run, no job log to read"},
-		{"refusal", true, nil, noDigests, noDigests.Tail + "\n" + pinRefusalLine, 1, pinRefusalLine},
+		{"switch off", false, red, red.Tail, 1, ""},
+		{"refusal", true, noDigests, noDigests.Tail + "\n" + pinRefusalLine, 1, pinRefusalLine},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			r := gateCar(t, []CandidateResult{tc.first}, gateCarOpts{pinCopy: tc.pin, stored: tc.stored})
+			r := gateCar(t, []CandidateResult{tc.first}, gateCarOpts{pinCopy: tc.pin})
 			var rej *Rejection
 			if !errors.As(r.err, &rej) || rej.Kind != RejectGate {
 				t.Fatalf("gateCar = %v, want a gate rejection", r.err)

@@ -135,7 +135,7 @@ func TestTrackerBackupContainers(t *testing.T) {
 	if want := []string{trackerBackupBinary}; !slices.Equal(dump.Command, want) {
 		t.Errorf("the dump command = %q, want %q: Command replaces the postgres entrypoint", dump.Command, want)
 	}
-	wantArgs := []string{"-dir", "/backups", "-keep", "7", "-pg-bin", "/usr/lib/postgresql/17/bin"}
+	wantArgs := []string{"-dir", "/backups", "-keep", "14", "-pg-bin", "/usr/lib/postgresql/17/bin"}
 	if !slices.Equal(dump.Args, wantArgs) {
 		t.Errorf("the dump args = %q, want %q", dump.Args, wantArgs)
 	}

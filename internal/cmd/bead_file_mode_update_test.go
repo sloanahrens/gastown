@@ -163,6 +163,7 @@ func TestNoBeadAccessUpdateRefusesWhatTheOutboxCannotCarry(t *testing.T) {
 	// that must not let the pair by unreported.
 	cases := map[string]beads.UpdateOptions{
 		"--priority":       {Priority: &priority},
+		"--notes":          {Notes: strPtr("new notes"), Title: strPtr("a new title")},
 		"--add-label":      {AddLabels: []string{"needs-review"}},
 		"--remove-label":   {RemoveLabels: []string{"needs-review"}},
 		"--set-metadata":   {Title: strPtr("a new title"), SetMetadata: []string{"key=value"}},

@@ -42,7 +42,7 @@ spec:
                 - -dir
                 - /backups
                 - -keep
-                - "7"
+                - "14"
                 - -pg-bin
                 - /usr/lib/postgresql/17/bin
               env:

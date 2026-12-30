@@ -10,8 +10,9 @@
 // handlers make (gt-p85pw.94), CommentCounts returns each issue's comment
 // count in one read, UpdateIssue answers the status the shim's update, close
 // and reopen write (gt-p85pw.96), the text fields its delete and defer write
-// (gt-p85pw.97) and the label patches its label handler writes (gt-p85pw.98),
-// and DeleteIssues deletes a batch with its links and writes the deleted event
+// (gt-p85pw.97), the notes a patch replaces (gt-zlxmw6) and the label patches
+// its label handler writes (gt-p85pw.98), and DeleteIssues deletes a batch
+// with its links and writes the deleted event
 // EventsAfter reads. Every other method returns
 // store.ErrUnimplemented, so a unit test that reaches past them fails loudly
 // rather than reading a store that only looks modeled.
@@ -292,11 +293,14 @@ func (f *Fake) revisionLocked() *int64 {
 
 // UpdateIssue applies the fields of patch the fake models while g holds: the
 // status the bd shim's update, close and reopen handlers write (gt-p85pw.96),
-// the title, description, acceptance criteria and appended notes its delete
-// and defer handlers write (gt-p85pw.97), and the labels its label handler
-// writes (gt-p85pw.98). A status of closed obeys the fences Postgres applies to
-// a status write, the open children and blockers; the pin and another-actor
-// claim fences belong to the close verb alone. A status that leaves closed
+// the title, description, acceptance criteria and notes its delete and defer
+// handlers write (gt-p85pw.97), a notes patch that replaces the field
+// (gt-zlxmw6), and the labels its label handler writes (gt-p85pw.98). An
+// equal notes patch writes nothing, and a patch combining Notes with
+// AppendNotes is refused as invalid before any change. A status of closed
+// obeys the fences Postgres applies to a status write, the open children and
+// blockers; the pin and another-actor claim fences belong to the close verb
+// alone. A status that leaves closed
 // clears the close, as the Postgres store does; the labels
 // are applied in the Postgres store's order (SetLabels, AddLabels,
 // RemoveLabels); a guard that does not hold writes nothing. Any other patch
@@ -304,6 +308,9 @@ func (f *Fake) revisionLocked() *int64 {
 func (f *Fake) UpdateIssue(_ context.Context, id string, patch api.UpdatePatch, g api.Guard) error {
 	if err := fakePatch(patch); err != nil {
 		return err
+	}
+	if patch.Notes != nil && patch.AppendNotes != "" {
+		return api.Invalid("notes and append_notes cannot both be set")
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -337,7 +344,11 @@ func (f *Fake) UpdateIssue(_ context.Context, id string, patch api.UpdatePatch, 
 	if patch.Acceptance != nil && *patch.Acceptance != is.AcceptanceCriteria {
 		is.AcceptanceCriteria, changed = *patch.Acceptance, true
 	}
-	if patch.AppendNotes != "" {
+	if patch.Notes != nil {
+		if *patch.Notes != is.Notes {
+			is.Notes, changed = *patch.Notes, true
+		}
+	} else if patch.AppendNotes != "" {
 		is.Notes, changed = appendNote(is.Notes, patch.AppendNotes), true
 	}
 	if applyLabels(&is, patch) {

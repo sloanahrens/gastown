@@ -301,17 +301,11 @@ type Lander struct {
 	// repair bead (gt-xvw20). It runs on the landing's goroutine and must
 	// return promptly; the watch does its alerting off it.
 	CIFailure func(f CIFailure)
-	// CandidateBuilt, when set, is told the merge commit once per landing,
-	// just before the candidate gate runs on it (gt-49dh3n). Nil does nothing.
-	CandidateBuilt func(w Work, merged string)
 
 	// Ahead is the review-ahead store a review made before its landing is
 	// kept in, so the landing can reuse that verdict (gt-vq81d1). Nil means
 	// the feature is off and every landing runs om inline.
 	Ahead *AheadStore
-	// Ahead2 is the slot one candidate is built and gated in ahead of its
-	// turn (train 3c). Nil is the switch off: GateAhead starts nothing.
-	Ahead2 *AheadSlot
 	// OMConfigPath is the rig checkout's .om.json path the review key reads
 	// the config from. Nothing reads it yet (gt-vq81d1).
 	OMConfigPath string

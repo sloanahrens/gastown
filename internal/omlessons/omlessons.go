@@ -202,6 +202,13 @@ type Window struct {
 	NoFindingText int `json:"no_finding_text"`
 }
 
+// ReviewsWithText returns how many verdicts in the window carried finding text,
+// the divisor of a findings-per-review rate. It is not positive when no
+// verdict did, so callers check before dividing.
+func (w Window) ReviewsWithText() int {
+	return w.Verdicts - w.NoFindingText
+}
+
 // ClassRow is one class's figures in the current window and the one before it.
 type ClassRow struct {
 	ID      string      `json:"id"`

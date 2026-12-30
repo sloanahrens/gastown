@@ -169,6 +169,7 @@ func testConfig(t *testing.T, reg *fakeRegistry, records ...string) Config {
 		Kubeconfig: "/kubeconfig",
 		Context:    testKubeContext,
 		RecordsDir: dir,
+		PinFile:    filepath.Join(dir, "polecat-image"),
 		Run:        podRunner(`{"items":[]}`),
 		Installed:  func() (string, error) { return commit("c000099"), nil },
 	}
@@ -752,6 +753,55 @@ func TestPlanRefusesWhenTheInUseReadFails(t *testing.T) {
 	assertRefused(t, plan)
 	if !strings.Contains(plan.Refused, "kubectl") {
 		t.Fatalf("Refused = %q, want it to name the in-use read", plan.Refused)
+	}
+}
+
+// TestPlanReadsThePinFile: a pinned digest past the Keep window that no pod runs
+// is kept; a missing file changes nothing; an unreadable file, or one with no
+// digest, refuses the plan and names the file. Keep 3 over four tags skips the
+// manifest fetch, so a refusal there comes from the read alone.
+func TestPlanReadsThePinFile(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, pin string
+		dir       bool // the pin path is a directory, so it cannot be read
+		keep      int
+		actions   []string
+		refused   bool
+	}{
+		{name: "pinned digest is kept", pin: "localhost:5001/gastown-polecat@" + dg("a1"), keep: 1, actions: []string{mainRef(dg("a2"))}},
+		{name: "missing file adds nothing", keep: 1, actions: []string{mainRef(dg("a1")), mainRef(dg("a2"))}},
+		{name: "unreadable", dir: true, keep: 3, refused: true},
+		{name: "no digest", pin: "localhost:5001/gastown-polecat:c000001", keep: 3, refused: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			cfg := testConfig(t, newFakeRegistry(threeCandidates()))
+			cfg.Installed = func() (string, error) { return commit("c000003"), nil }
+			switch {
+			case tc.dir:
+				cfg.PinFile = t.TempDir()
+			case tc.pin != "":
+				if err := os.WriteFile(cfg.PinFile, []byte(tc.pin), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			plan, err := NewTarget(cfg).Plan(context.Background(), diskmaint.Policy{Keep: tc.keep})
+			if err != nil {
+				t.Fatalf("Plan: %v", err)
+			}
+			if tc.refused {
+				assertRefused(t, plan)
+				if !strings.Contains(plan.Refused, cfg.PinFile) {
+					t.Fatalf("Refused = %q, want it to name the pin file %s", plan.Refused, cfg.PinFile)
+				}
+				return
+			}
+			if got := actionRefs(plan); !slices.Equal(got, tc.actions) {
+				t.Fatalf("actions = %v, want %v: the pinned digest is kept and nothing else changes", got, tc.actions)
+			}
+		})
 	}
 }
 

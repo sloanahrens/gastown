@@ -92,15 +92,4 @@ func TestUpstreamFetch(t *testing.T) {
 			}
 		}
 	})
-
-	t.Run("gateAheadCheck returns the InfraError for a failed upstream fetch", func(t *testing.T) {
-		t.Parallel()
-		f, l, rec := newUpstreamFixture(t, upstream, true)
-		var runs int
-		l.RangeChecks = []RangeCheck{countingRange(func() { runs++ })}
-		wantStage(t, l.gateAheadCheck(rec, f.work, f.base), "fetch upstream")
-		if runs != 0 {
-			t.Errorf("range check runs = %d, want 0", runs)
-		}
-	})
 }

@@ -1011,6 +1011,10 @@ type UpdateOptions struct {
 	// a stale revision is ErrGuardNotHeld with nothing written; nil sends no guard.
 	IfRevision *int64
 
+	// Notes replaces the whole notes field, bd's own --notes semantics. Nil
+	// leaves the notes alone; a pointer to "" clears them (gt-28yqx4).
+	Notes *string
+
 	// AppendNotes is appended to the existing notes, bd's own --append-notes
 	// semantics (a newline separates it from what is there). It rides in the
 	// same bd update as the label and field changes, so a note and the state
@@ -4704,6 +4708,10 @@ func (b *Beads) Update(id string, opts UpdateOptions) error {
 	}
 	if opts.Acceptance != nil {
 		args = append(args, "--acceptance="+*opts.Acceptance)
+	}
+	if opts.Notes != nil {
+		// The joined form takes a dash-leading note as the value.
+		args = append(args, "--notes="+*opts.Notes)
 	}
 	if opts.AppendNotes != "" {
 		// The joined form takes a dash-leading note as the value (gt-1q9nl).

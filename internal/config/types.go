@@ -359,9 +359,9 @@ type OverseerThresholds struct {
 	// overseer.silent (default "90m").
 	SilentAfter string `json:"silent_after,omitempty"`
 
-	// SilentPush names the notify.commands entry the daemon pushes through,
-	// once per silent period. Unset pushes nothing; the rule still raises its
-	// info event.
+	// SilentPush names the notify.commands entry the daemon once pushed through
+	// for the silent rule. The value is no longer read; it stays so existing
+	// config files still load.
 	SilentPush string `json:"silent_push,omitempty"`
 
 	// The review.backlog rule's two knobs, both in open landing.risk_path

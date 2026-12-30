@@ -37,10 +37,10 @@ var landOmLessonsCmd = &cobra.Command{
 	Long: `Cluster om's findings into the rejection classes the lessons pass counts.
 
 Reads the town's review records (.runtime/landings/reviews.jsonl) and prints, per
-class of the class table, the findings, the beads they were found on and the
-landing rounds burned — the attempts past the first on a bead where the class
-carried a major or critical finding — in the window and in the window before it,
-so a class that grew or shrank reads at a glance.
+class of the class table, the findings, the findings per review, the beads they
+were found on and the landing rounds burned — the attempts past the first on a
+bead where the class carried a major or critical finding — in the window and in
+the window before it, so a class that grew or shrank reads at a glance.
 
 A window is --days calendar days (7 by default). Without --since it ends today,
 so each run counts the week just gone; --since pins its first day.
@@ -265,11 +265,13 @@ func writeLandOmLessonsTable(w io.Writer, report omlessons.Report) error {
 	fmt.Fprintf(&b, "om lessons: %s (%d days), against %s\n",
 		landOmLessonsRange(report.Window), report.Days, landOmLessonsRange(report.Prior))
 	tw := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "Class\tRule\tFindings\tBeads\tRounds\tPrior findings\tPrior beads\tPrior rounds")
+	fmt.Fprintln(tw, "Class\tRule\tFindings\tPer review\tBeads\tRounds\tPrior findings\tPrior per review\tPrior beads\tPrior rounds")
+	curReviews := report.Window.ReviewsWithText()
+	priReviews := report.Prior.ReviewsWithText()
 	for _, c := range report.Classes {
-		fmt.Fprintf(tw, "%s\t%s\t%d\t%d\t%d\t%d\t%d\t%d\n", c.Name, landOmLessonsRule(c.Rule),
-			c.Current.Findings, c.Current.Beads, c.Current.Rounds,
-			c.Prior.Findings, c.Prior.Beads, c.Prior.Rounds)
+		fmt.Fprintf(tw, "%s\t%s\t%d\t%s\t%d\t%d\t%d\t%s\t%d\t%d\n", c.Name, landOmLessonsRule(c.Rule),
+			c.Current.Findings, omlessons.ReviewRate(c.Current.Findings, curReviews), c.Current.Beads, c.Current.Rounds,
+			c.Prior.Findings, omlessons.ReviewRate(c.Prior.Findings, priReviews), c.Prior.Beads, c.Prior.Rounds)
 	}
 	_ = tw.Flush()
 
