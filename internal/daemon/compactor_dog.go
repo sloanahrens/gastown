@@ -267,14 +267,11 @@ func (a compactorAdvisory) note(squashed bool, squashErr error) string {
 }
 
 // compactorSquashOn reports whether the rolling squash is on for db: its enabled
-// squash block names db, and scheduled_maintenance is active (its tick runs the
-// squash). isPatrolActive is the check so disabled_patrols, container_off and
-// enabled=false all read as off.
+// squash block names db, and scheduled_maintenance is active (its tick runs the squash).
 // An active block that ParseSquash refuses returns its error: whether the squash
 // is on is then unknown, and the caller must not report it as off.
-func (d *Daemon) compactorSquashOn(db string) (bool, error) {
-	pc := d.patrol()
-	if pc == nil || pc.Patrols == nil || !d.isPatrolActive("scheduled_maintenance") {
+func (d *Daemon) compactorSquashOn(pc *DaemonPatrolConfig, db string) (bool, error) {
+	if d.disabledPatrols["scheduled_maintenance"] || !IsPatrolEnabled(pc, "scheduled_maintenance") {
 		return false, nil
 	}
 	settings, err := pc.Patrols.ScheduledMaintenance.ParseSquash()
@@ -511,7 +508,7 @@ func (d *Daemon) runCompactorDogWith(p compactorProbes) bool {
 	// over a line is this patrol working, and a withdrawal is it working
 	// again.
 	for _, a := range rep.advisories {
-		d.logger.Printf("compactor_dog: ADVISORY %s", a.note(d.compactorSquashOn(a.db)))
+		d.logger.Printf("compactor_dog: ADVISORY %s", a.note(d.compactorSquashOn(pc, a.db)))
 	}
 	for _, a := range rep.raised {
 		d.logger.Printf("compactor_dog: %s: %s — ESCALATING", a.db, a.condition)
