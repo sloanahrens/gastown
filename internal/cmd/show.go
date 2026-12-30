@@ -36,13 +36,6 @@ Examples:
 }
 
 func runShow(cmd *cobra.Command, args []string) error {
-	return runShowAt(cmd, args, primeSeatTaskPath())
-}
-
-// runShowAt is runShow over the seat's TASK.md path, so a test names a temp
-// seat. A file-mode seat has no route to the bead store, so it is refused
-// before any store opens; the refusal names its task file (gt-uzpggx).
-func runShowAt(cmd *cobra.Command, args []string, taskPath string) error {
 	// Handle --help since DisableFlagParsing bypasses Cobra's help handling
 	if helped, err := checkHelpFlag(cmd, args); helped || err != nil {
 		return err
@@ -52,6 +45,13 @@ func runShowAt(cmd *cobra.Command, args []string, taskPath string) error {
 		return fmt.Errorf("bead ID required\n\nUsage: %s <bead-id> [flags]", cmd.CommandPath())
 	}
 
+	// A file-mode seat has no bead store to read, so it is refused before any store opens (gt-uzpggx).
+	taskPath := primeSeatTaskPath()
+	if ctx := cmd.Context(); ctx != nil {
+		if pinned, ok := ctx.Value(showTaskContextKey{}).(string); ok {
+			taskPath = pinned
+		}
+	}
 	work, err := hookSeatTask(taskPath)
 	if err != nil {
 		return err
@@ -76,6 +76,9 @@ func runShowAt(cmd *cobra.Command, args []string, taskPath string) error {
 
 // showReadContextKey pins a test's show read in a command's context.
 type showReadContextKey struct{}
+
+// showTaskContextKey pins a test's seat TASK.md path in a command's context.
+type showTaskContextKey struct{}
 
 // runShowWith is runShow's body over the writer and the show read, so a test
 // drives the call site where bd's failure becomes the command's exit code.

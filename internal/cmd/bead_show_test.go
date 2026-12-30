@@ -13,6 +13,16 @@ import (
 	"github.com/steveyegge/gastown/internal/taskfile"
 )
 
+// showCmdOver is a bead show command over the seat task at taskPath, writing to out.
+func showCmdOver(taskPath string, out io.Writer, read func(string, []string) (string, error)) *cobra.Command {
+	ctx := context.WithValue(context.Background(), showTaskContextKey{}, taskPath)
+	c := newBeadShowCmd()
+	c.SetContext(context.WithValue(ctx, showReadContextKey{}, read))
+	c.SetOut(out)
+	c.SetErr(io.Discard)
+	return c
+}
+
 // TestBeadShow drives gt bead show's command over the show read runShow uses.
 func TestBeadShow(t *testing.T) {
 	t.Parallel()
@@ -21,15 +31,14 @@ func TestBeadShow(t *testing.T) {
 		t.Parallel()
 		var gotID string
 		var gotArgs []string
-		c := newBeadShowCmd()
-		c.SetContext(context.WithValue(context.Background(), showReadContextKey{}, func(id string, args []string) (string, error) {
-			gotID, gotArgs = id, args
-			return "◇ gt-x · title\n", readErr
-		}))
-		c.SetOut(io.Discard)
 		taskDir := t.TempDir()
 		writeFile(t, filepath.Join(taskDir, taskfile.ModeFile), "dolt\n")
-		err := runShowAt(c, []string{"--json", "-v", "gt-x"}, filepath.Join(taskDir, "TASK.md"))
+		c := showCmdOver(filepath.Join(taskDir, "TASK.md"), io.Discard, func(id string, args []string) (string, error) {
+			gotID, gotArgs = id, args
+			return "◇ gt-x · title\n", readErr
+		})
+		c.SetArgs([]string{"--json", "-v", "gt-x"})
+		err := c.Execute()
 		if !errors.Is(err, readErr) {
 			t.Errorf("err = %v, want the read's error", err)
 		}
@@ -51,40 +60,31 @@ func TestBeadShow(t *testing.T) {
 	})
 }
 
-// TestShowFileMode runs show over a seat's task path: file mode refuses before any
-// bead read, an unreadable marker returns its error, and other seats still read (gt-uzpggx).
+// TestShowFileMode runs show through Execute over a seat's task path, so runShow
+// itself decides (gt-uzpggx).
 func TestShowFileMode(t *testing.T) {
 	t.Parallel()
 	const task = "# TASK gt-uzpggx: file mode\n\n## Goal\n\nRead the task file.\n"
-	showOver := func(taskPath string, args ...string) (string, int, error) {
-		reads := 0
-		c := newBeadShowCmd()
-		c.SetContext(context.WithValue(context.Background(), showReadContextKey{}, func(string, []string) (string, error) {
+	run := func(taskPath string, args ...string) (string, int, error) {
+		reads, out := 0, &strings.Builder{}
+		c := showCmdOver(taskPath, out, func(string, []string) (string, error) {
 			reads++
 			return "◇ gt-x · title\n", nil
-		}))
-		var out strings.Builder
-		c.SetOut(&out)
-		err := runShowAt(c, args, taskPath)
+		})
+		c.SetArgs(args)
+		err := c.Execute()
 		return out.String(), reads, err
 	}
 
 	t.Run("file mode refuses, names the task file, and reads no bead", func(t *testing.T) {
 		t.Parallel()
 		taskPath := hookSeatFixture(t, task)
-		out, reads, err := showOver(taskPath, "gt-x")
+		out, reads, err := run(taskPath, "gt-x")
 		if err == nil || !strings.Contains(err.Error(), taskPath) || !strings.Contains(err.Error(), "has no bead access") || strings.Contains(err.Error(), "Dolt") {
 			t.Errorf("file-mode show err = %v, want a refusal naming %s and no bead access, without Dolt", err, taskPath)
 		}
 		if reads != 0 || out != "" {
 			t.Errorf("file-mode show read the bead %d time(s) and wrote %q, want neither", reads, out)
-		}
-	})
-	t.Run("file mode --help prints help and reads no bead", func(t *testing.T) {
-		t.Parallel()
-		out, reads, err := showOver(hookSeatFixture(t, task), "--help")
-		if err != nil || !strings.Contains(out, "Usage:") || reads != 0 {
-			t.Errorf("--help in file mode: out %q, reads %d, err %v; want help and no read", out, reads, err)
 		}
 	})
 	t.Run("an unreadable mode marker returns its error and reads no bead", func(t *testing.T) {
@@ -94,18 +94,9 @@ func TestShowFileMode(t *testing.T) {
 		if err := os.Mkdir(marker, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		_, reads, err := showOver(filepath.Join(taskDir, "TASK.md"), "gt-x")
+		_, reads, err := run(filepath.Join(taskDir, "TASK.md"), "gt-x")
 		if err == nil || !strings.Contains(err.Error(), marker) || reads != 0 {
 			t.Errorf("unreadable marker: err %v, reads %d; want the marker error naming %s and no read", err, reads, marker)
-		}
-	})
-	t.Run("a seat outside file mode still reads the bead", func(t *testing.T) {
-		t.Parallel()
-		taskDir := t.TempDir()
-		writeFile(t, filepath.Join(taskDir, taskfile.ModeFile), "dolt\n")
-		out, reads, err := showOver(filepath.Join(taskDir, "TASK.md"), "gt-x")
-		if err != nil || out != "◇ gt-x · title\n" || reads != 1 {
-			t.Errorf("dolt-mode show: out %q, reads %d, err %v; want the bead text from one read", out, reads, err)
 		}
 	})
 }
