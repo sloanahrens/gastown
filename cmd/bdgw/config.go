@@ -27,7 +27,7 @@ const (
 
 // config is the gateway's fixed settings, shared by all three modes. The names
 // are this command's; the design names only the values (the design's "The
-// workspace", "The compose unit" and "Environment allowlist").
+// workspace" and "Environment allowlist").
 type config struct {
 	bd               string
 	workspaceRoot    string
