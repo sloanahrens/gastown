@@ -13,7 +13,7 @@ import (
 // TestNoVerdictReplyComment: an om execution error's reply is written whole on
 // the bead, named by attempt and head, defused and apart from the rest of the
 // error; an error that carried no reply writes nothing; a failed write is
-// logged, naming the bead (gt-7qtrif, gt-ri7cu1).
+// logged, naming the bead.
 func TestNoVerdictReplyComment(t *testing.T) {
 	t.Parallel()
 	long := ": raw reply: " + strings.Repeat("the reviewer's prose. ", 20)
@@ -79,7 +79,7 @@ func (b *blockingCommentBeads) AddComment(string, string) error {
 
 // TestNoVerdictReplyCommentTimeout: a comment write that does not return lets
 // the method return once commentTimeout passes, logging the bead and the write
-// it gave up on, so a wedged bead cannot hold the landing (gt-ri7cu1).
+// it gave up on, so a wedged bead cannot hold the landing.
 func TestNoVerdictReplyCommentTimeout(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

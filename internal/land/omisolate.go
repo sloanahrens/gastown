@@ -9,7 +9,7 @@ import (
 
 // Isolator is a Reviewer that can return a copy of itself whose verdict files
 // live under a directory of the caller's, so a review run beside a landing
-// shares none of om's files with the landing's review (gt-ozk4zj).
+// shares none of om's files with the landing's review.
 type Isolator interface {
 	Isolated(tmp string) Reviewer
 }
@@ -17,7 +17,7 @@ type Isolator interface {
 // Isolated returns a copy of r whose verdict files go under tmp/out; r is not
 // changed. The copy drops Out: a pool review must not stream om's output into
 // the landing's writer. It keeps Verdicts: a landing that reuses a pool review
-// reads its verdict back from the store, so the store must hold it (gt-c789n9).
+// reads its verdict back from the store, so the store must hold it.
 // Two reviews writing one store are safe without a lock: Write is atomic per
 // head, and prune tolerates a file another review already removed. An empty tmp
 // leaves the copy with no verdict directory, so its review refuses instead of
@@ -31,7 +31,7 @@ type Isolator interface {
 //
 // The copy reads a failed review's raw reply from tmp too, the directory its own
 // om saves one in: the receiver's RawDir is another review's, so a pool review
-// that exits without a verdict would otherwise quote that one (gt-hnbpyp).
+// that exits without a verdict would otherwise quote that one.
 func (r OMReviewer) Isolated(tmp string) Reviewer {
 	c := r
 	c.Out = nil
@@ -45,8 +45,7 @@ func (r OMReviewer) Isolated(tmp string) Reviewer {
 }
 
 // VersionProber is a Reviewer that can be asked the version of the om it runs,
-// so a caller holding only a Reviewer can compare it with a stored verdict's
-// (gt-spfj2z).
+// so a caller holding only a Reviewer can compare it with a stored verdict's.
 type VersionProber interface {
 	OMVersion(ctx context.Context, in ReviewInput) string
 }
@@ -55,7 +54,7 @@ var _ VersionProber = OMReviewer{}
 
 // OMVersion returns the version of the om this reviewer runs, the string
 // ReviewBead stamps on Verdict.Version: a stored review is only reusable under
-// the om that made it, so a caller compares it before reusing one (gt-jtdmp4).
+// the om that made it, so a caller compares it before reusing one.
 //
 // It is the same cached probe ReviewBead reads (omVersion), so the answer a
 // caller gets is the one that review would record, and a probe that fails

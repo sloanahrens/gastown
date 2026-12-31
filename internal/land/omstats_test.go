@@ -413,7 +413,7 @@ func TestAggregateOmStatsSkipsAnOversizedLine(t *testing.T) {
 
 // TestAggregateOmStatsLeavesOutAQueueLine: the follow-up feed's queue line
 // carries an instant and no verdict, and it is its own bookkeeping rather than
-// a review — it enters no count, no mean and not the skipped tally (gt-3arxj).
+// a review — it enters no count, no mean and not the skipped tally.
 func TestAggregateOmStatsLeavesOutAQueueLine(t *testing.T) {
 	t.Parallel()
 	queue := omStatsRecordLine(t, ReviewRecord{
@@ -483,7 +483,7 @@ func TestAggregateOmStatsRecordMeansIgnoreAbsentFigures(t *testing.T) {
 // TestOmStatsIgnoresTheHeadField: the head names the tree a record judged, for
 // the readers that join a round on (bead, attempt). It is no figure the report
 // counts, so the report over the same records is the same whether or not they
-// carry it (gt-lh22v).
+// carry it.
 func TestOmStatsIgnoresTheHeadField(t *testing.T) {
 	t.Parallel()
 	plain := []ReviewRecord{
@@ -512,7 +512,7 @@ func TestOmStatsIgnoresTheHeadField(t *testing.T) {
 // TestOmStatsRecordParse: the report's record parser keeps the review log's
 // author kind and branch as plain strings, and a line written before the log
 // carried them reads both empty. Neither decides which lines count, so a
-// malformed line is still skipped and counted (gt-qgvgep).
+// malformed line is still skipped and counted.
 func TestOmStatsRecordParse(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -621,7 +621,7 @@ func TestOmStatsAuthors(t *testing.T) {
 
 // TestOmStatsAuthorsPreferTheRecordKind: a record that names its author kind is
 // grouped by that field even when its branch names another kind, because the
-// kind was read from the branch when the line was written (gt-rupcpu).
+// kind was read from the branch when the line was written.
 func TestOmStatsAuthorsPreferTheRecordKind(t *testing.T) {
 	t.Parallel()
 	records := omStatsRecords(t,

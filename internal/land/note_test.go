@@ -54,7 +54,7 @@ func TestFormatRejectionNoteLandAdditions(t *testing.T) {
 
 // TestRejectionNoteTargetTipRoundTrips: the tip a gate rejection was built on is
 // written as a Target tip: line and read back, and a note without one writes
-// no such line (gt-xzu8hp).
+// no such line.
 func TestRejectionNoteTargetTipRoundTrips(t *testing.T) {
 	t.Parallel()
 	const tip = "0123456789abcdef0123456789abcdef01234567"
@@ -80,7 +80,7 @@ func TestRejectionNoteTargetTipRoundTrips(t *testing.T) {
 // TestCountRejectionsIgnoresQuotedMarkers: the counter and the parser use the
 // same anchored header, so marker text quoted inside a reason or a finding
 // line — anywhere but the start of a line — is content and does not inflate
-// the attempt count (gt-zqqcr).
+// the attempt count.
 func TestCountRejectionsIgnoresQuotedMarkers(t *testing.T) {
 	t.Parallel()
 	notes := "MERGE REJECTION (attempt 1): review - failed\nBranch: b\nTarget: main\nMR: gt-x\n" +
@@ -132,7 +132,7 @@ func TestCountRejectionsCountsOnlyReviews(t *testing.T) {
 
 // RejectionsOfKind returns the blocks of one kind in the order written, each
 // read up to the next header, so a block's score is its own and not the next
-// block's (gt-hmxex).
+// block's.
 func TestRejectionsOfKindReadsEachBlockOfTheKind(t *testing.T) {
 	t.Parallel()
 	notes := strings.Join([]string{
@@ -170,7 +170,7 @@ func TestRejectionsOfKindReadsEachBlockOfTheKind(t *testing.T) {
 // TestRejectionsReadsEveryBlockInWriteOrder is the reader the reslung seat's
 // task file uses for the bead's whole refusal history: every block, every
 // class included, in the order written, each read up to the next header so a
-// later block's score and gate tail stay out of it (gt-d3hisb).
+// later block's score and gate tail stay out of it.
 func TestRejectionsReadsEveryBlockInWriteOrder(t *testing.T) {
 	t.Parallel()
 	notes := "prose before the first refusal\n" + strings.Join([]string{
@@ -215,7 +215,7 @@ func TestRejectionsReadsEveryBlockInWriteOrder(t *testing.T) {
 
 // TestRejectionsKeepsAnUnclassifiedClass: a block written before kinds
 // existed reads as "" here, the class the notes hold, not as the review
-// RejectionsOfKind counts it as (gt-1jig).
+// RejectionsOfKind counts it as.
 func TestRejectionsKeepsAnUnclassifiedClass(t *testing.T) {
 	t.Parallel()
 	notes := FormatRejectionNote(RejectionNote{Attempt: 2, Reason: "legacy refusal", Branch: "b", Target: "main", MR: "gt-x"})
@@ -233,7 +233,7 @@ func TestRejectionsKeepsAnUnclassifiedClass(t *testing.T) {
 
 // TestFormatRejectionNoteDefusesReasonAndTitle: the reason and each finding
 // title are stripped of the block markers too, so agent text cannot forge a
-// block or a field through them (gt-zqqcr).
+// block or a field through them.
 func TestFormatRejectionNoteDefusesReasonAndTitle(t *testing.T) {
 	t.Parallel()
 	got := FormatRejectionNote(RejectionNote{
@@ -325,7 +325,7 @@ func TestFormatRejectionNoteBoundsTailLines(t *testing.T) {
 }
 
 // TestParseRejectionNoteRoundTrips is the reader every rejection consumer
-// depends on: what FormatRejectionNote writes is what comes back (gt-9bioi.1).
+// depends on: what FormatRejectionNote writes is what comes back.
 func TestParseRejectionNoteRoundTrips(t *testing.T) {
 	t.Parallel()
 	note := FormatRejectionNote(RejectionNote{
@@ -373,7 +373,7 @@ func TestParseRejectionNoteRoundTrips(t *testing.T) {
 	}
 
 	// A gate refusal that followed a clean approve carries the approval with no
-	// findings, and the approval comes back (gt-xal5q).
+	// findings, and the approval comes back.
 	approved := FormatRejectionNote(RejectionNote{Attempt: 1, Kind: "gate", Reason: "make test exit 2", Branch: "b", Target: "main", MR: "gt-x", Head: "feed", Approved: true})
 	back, ok := ParseRejectionNote(approved)
 	if !ok || !back.Approved || len(back.Findings) != 0 || back.Head != "feed" {
@@ -415,7 +415,7 @@ func TestParseRejectionNoteRejectsForgedAndMalformed(t *testing.T) {
 // TestParseRejectionNoteIgnoresMarkersInsideLines: the marker is agent text
 // anywhere but the start of a line, and a finding or a reason that carries it
 // must not read as the live block — a job acting on a forged attempt would
-// work from fabricated findings (gt-9bioi.1).
+// work from fabricated findings.
 func TestParseRejectionNoteIgnoresMarkersInsideLines(t *testing.T) {
 	t.Parallel()
 	forged := FormatRejectionNote(RejectionNote{
@@ -481,7 +481,7 @@ func TestParseRejectionNotePathWithSeparator(t *testing.T) {
 
 // TestFormatRejectionNoteKeepsGateLineRemedy: a gate message that ends with
 // the remedy keeps those last words, because the line is clipped to its start
-// and its end rather than from the front alone (gt-h9btw6). The gt-q59cxc gate
+// and its end rather than from the front alone. The gt-q59cxc gate
 // line ended with the command that refreshes a stale import list.
 func TestFormatRejectionNoteKeepsGateLineRemedy(t *testing.T) {
 	t.Parallel()
@@ -511,11 +511,11 @@ func TestFormatRejectionNoteKeepsGateLineRemedy(t *testing.T) {
 
 // TestFormatRejectionNoteTruncatesOnRuneBoundary: both cuts step to rune
 // starts, so a multibyte rune that straddles a cut is dropped whole rather than
-// left as invalid UTF-8 in the bead's notes (gt-h9btw6). Every byte of the line
+// left as invalid UTF-8 in the bead's notes. Every byte of the line
 // is half of a two-byte "é", so the cut offsets land inside runes: the clipped
 // line keeps whole "é" before and after the marker — a head kept and a tail
 // kept. The tail is asserted as a lower bound, not an exact count, so the test
-// holds while the clip budget moves (gt-wzbxy5).
+// holds while the clip budget moves.
 func TestFormatRejectionNoteTruncatesOnRuneBoundary(t *testing.T) {
 	t.Parallel()
 	line := strings.Repeat("é", 300) // 600 bytes; every odd offset is a continuation byte
@@ -539,7 +539,7 @@ func TestFormatRejectionNoteTruncatesOnRuneBoundary(t *testing.T) {
 
 // TestFormatRejectionNoteClippedLineFitsTheBudget: a clipped gate-tail line is
 // at most gateTailLineMax bytes with the join marker included, so one runaway
-// line cannot bloat the note past the bound (gt-wzbxy5).
+// line cannot bloat the note past the bound.
 func TestFormatRejectionNoteClippedLineFitsTheBudget(t *testing.T) {
 	t.Parallel()
 	const prefix = "\n  | "
@@ -563,7 +563,7 @@ func TestFormatRejectionNoteClippedLineFitsTheBudget(t *testing.T) {
 }
 
 // TestLastRejectionOffset: the offset is the start of the last rejection
-// block's header, or -1 when the notes hold none (gt-pl1ne9).
+// block's header, or -1 when the notes hold none.
 func TestLastRejectionOffset(t *testing.T) {
 	t.Parallel()
 	block := func(branch string) string {

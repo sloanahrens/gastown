@@ -16,8 +16,7 @@ import (
 
 // signalFIFO returns a FIFO the fake om writes one byte to once it has printed,
 // the channel that closes on that byte, and stop. The test holds the FIFO open
-// read-write, so no open waits for a peer; stop closes that and joins the reader
-// (gt-6n3amo).
+// read-write, so no open waits for a peer; stop closes that and joins the reader.
 func signalFIFO(t *testing.T) (path string, printed chan struct{}, stop func()) {
 	t.Helper()
 	path = filepath.Join(t.TempDir(), "printed.fifo")
@@ -59,7 +58,7 @@ func signalFIFO(t *testing.T) (path string, printed chan struct{}, stop func()) 
 }
 
 // timeoutOnSignal ends the attempt when printed closes, as a timeout does; the
-// duration is not read, so no wall clock bounds it (gt-6n3amo).
+// duration is not read, so no wall clock bounds it.
 func timeoutOnSignal(printed <-chan struct{}) func(context.Context, time.Duration) (context.Context, context.CancelFunc) {
 	return func(parent context.Context, _ time.Duration) (context.Context, context.CancelFunc) {
 		ctx, cancel := context.WithCancel(parent)
@@ -91,8 +90,8 @@ func (c signalCtx) Err() error {
 
 // TestOMTimeoutTailNamesLastOutput pins that a timed-out om's error carries the
 // last lines it printed, so an escalation names where the hung review stopped
-// instead of only that it did (gt-6n3amo). The attempt ends on the fake's signal,
-// not the wall clock (gt-e4nr6l).
+// instead of only that it did. The attempt ends on the fake's signal,
+// not the wall clock.
 func TestOMTimeoutTailNamesLastOutput(t *testing.T) {
 	t.Parallel()
 	const lastOutput = "om: reading the diff"
@@ -115,7 +114,7 @@ func TestOMTimeoutTailNamesLastOutput(t *testing.T) {
 
 // TestOMContractTimeout pins that an om that outlives the reviewer's Timeout
 // is stopped and reported as ErrOMTimeout, with no verdict. The attempt ends on
-// the fake's signal, not the wall clock (gt-e4nr6l).
+// the fake's signal, not the wall clock.
 func TestOMContractTimeout(t *testing.T) {
 	t.Parallel()
 	signal, printed, stop := signalFIFO(t)
@@ -133,8 +132,8 @@ func TestOMContractTimeout(t *testing.T) {
 }
 
 // TestOMTimeoutTailSilent pins that a timed-out om that printed nothing says so
-// in the error, rather than trailing off after the timeout duration (gt-6n3amo).
-// The attempt ends on the fake's signal, not the wall clock (gt-e4nr6l).
+// in the error, rather than trailing off after the timeout duration.
+// The attempt ends on the fake's signal, not the wall clock.
 func TestOMTimeoutTailSilent(t *testing.T) {
 	t.Parallel()
 	signal, printed, stop := signalFIFO(t)
@@ -157,8 +156,7 @@ func TestOMTimeoutTailSilent(t *testing.T) {
 // TestOMTimeoutNeverSignaledReturnsOnTheAnswerPath pins that an om which exits
 // without ever signalling answers through the answer path, not as a timeout,
 // and that stop closes the test's descriptor and the reader's done arrives, so a
-// fake that dies before it signals leaves no goroutine stuck in open or read
-// (gt-e4nr6l).
+// fake that dies before it signals leaves no goroutine stuck in open or read.
 func TestOMTimeoutNeverSignaledReturnsOnTheAnswerPath(t *testing.T) {
 	t.Parallel()
 	signal, printed, stop := signalFIFO(t)

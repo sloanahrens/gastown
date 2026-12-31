@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// openPriorsFixture is the previous round's findings (gt-4r42bd).
+// openPriorsFixture is the previous round's findings.
 var openPriorsFixture = []Finding{
 	{ID: "u-major", Severity: "major", Path: "a.go", Line: 4, Title: "unresolved major", Detail: "the detail"},
 	{ID: "r-critical", Severity: "Critical", Path: "b.go", Line: 9, Title: "regressed critical"},
@@ -20,7 +20,7 @@ var openPriorsFixture = []Finding{
 
 // TestOpenPriorAppendsBlockingPriors: an unresolved major and a regressed
 // critical are appended; a resolved major, an unresolved minor, an approve and
-// a prior already a finding are not (gt-4r42bd).
+// a prior already a finding are not.
 func TestOpenPriorAppendsBlockingPriors(t *testing.T) {
 	t.Parallel()
 	v := Verdict{Verdict: VerdictRequestChanges, Findings: []Finding{{ID: "new", Severity: "info"}},
@@ -90,7 +90,7 @@ func TestOpenPriorRejectionNoteGivesPriorBack(t *testing.T) {
 }
 
 // TestOpenPriorReusedVerdictCarriesMajor: a stored request for changes with the
-// prior major unresolved is reused with the major carried (gt-4r42bd).
+// prior major unresolved is reused with the major carried.
 func TestOpenPriorReusedVerdictCarriesMajor(t *testing.T) {
 	t.Parallel()
 	f, l, wt := keyFixture(t)
@@ -124,7 +124,7 @@ func isOpenPriorMajor(f Finding) bool {
 	return f.ID == "u-major" && f.Severity == "major"
 }
 
-// TestOpenPriorFormatsOpenSince: a carried finding names the round it is still open from (gt-hz4n3j).
+// TestOpenPriorFormatsOpenSince: a carried finding names the round it is still open from.
 func TestOpenPriorFormatsOpenSince(t *testing.T) {
 	t.Parallel()
 	note := FormatRejectionNote(RejectionNote{Attempt: 3, Kind: string(RejectReview), Findings: []Finding{
@@ -142,7 +142,7 @@ func TestOpenPriorFormatsOpenSince(t *testing.T) {
 	}
 }
 
-// TestOpenPriorCarriesOpenSinceAcrossRounds: a round-2 major still open in rounds 3 and 4 is named "round 2" once (gt-hz4n3j).
+// TestOpenPriorCarriesOpenSinceAcrossRounds: a round-2 major still open in rounds 3 and 4 is named "round 2" once.
 func TestOpenPriorCarriesOpenSinceAcrossRounds(t *testing.T) {
 	t.Parallel()
 	notes := FormatRejectionNote(RejectionNote{Attempt: 2, Kind: string(RejectReview), Findings: []Finding{{ID: "u-major", Severity: "major", Title: "unresolved major"}}})
@@ -156,7 +156,7 @@ func TestOpenPriorCarriesOpenSinceAcrossRounds(t *testing.T) {
 	}
 }
 
-// TestOpenPriorVerdictHoldingPriorTakesOpenSince: a stored verdict holding the carried finding takes its OpenSince, with no second finding (gt-hz4n3j).
+// TestOpenPriorVerdictHoldingPriorTakesOpenSince: a stored verdict holding the carried finding takes its OpenSince, with no second finding.
 func TestOpenPriorVerdictHoldingPriorTakesOpenSince(t *testing.T) {
 	t.Parallel()
 	v := openPriors(Verdict{Verdict: VerdictRequestChanges, Findings: []Finding{{ID: "u-major", Severity: "major"}}, PriorFindings: &PriorClassification{Unresolved: []string{"u-major"}}}, []Finding{{ID: "u-major", Severity: "major", OpenSince: 2}})
@@ -165,7 +165,7 @@ func TestOpenPriorVerdictHoldingPriorTakesOpenSince(t *testing.T) {
 	}
 }
 
-// TestOpenPriorParseKeepsOverflowTitle: a round that overflows an int stays in the title, with no OpenSince (gt-hz4n3j).
+// TestOpenPriorParseKeepsOverflowTitle: a round that overflows an int stays in the title, with no OpenSince.
 func TestOpenPriorParseKeepsOverflowTitle(t *testing.T) {
 	t.Parallel()
 	title := "unresolved major (still open from round 99999999999999999999)"

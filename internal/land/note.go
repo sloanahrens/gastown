@@ -25,7 +25,7 @@ const LandingNoteMarker = "LANDING RECORD"
 // RiskPathReviewSkippedLine opens the last line of the LANDING RECORD block of
 // a landing RiskPathsRecorded left with no risk path; the label that did it
 // follows in parentheses. No reader of the block parses by line (they match
-// the marker and landed_commit), so the extra line breaks none (gt-g349w).
+// the marker and landed_commit), so the extra line breaks none.
 const RiskPathReviewSkippedLine = "risk-path review skipped: review-generated"
 
 // Receipt is the om score and still-unresolved finding ids a rejection
@@ -37,11 +37,11 @@ type Receipt struct {
 
 // RejectionNote is one MERGE REJECTION block. The first part (header,
 // Branch, Target, MR, findings, receipt) is the refinery's format, moved here
-// unchanged so every reader keeps working (gt-s4f6). Head, Conflicting,
+// unchanged so every reader keeps working. Head, Conflicting,
 // GateTail and GateLog are Land's additions and are written only when set.
 type RejectionNote struct {
 	Attempt  int
-	Kind     string // failure class; empty means unclassified (gt-1jig)
+	Kind     string // failure class; empty means unclassified
 	Reason   string
 	Branch   string
 	Target   string
@@ -50,7 +50,7 @@ type RejectionNote struct {
 	Receipt  *Receipt
 	// Approved is set on a gate refusal that followed an om approve: om
 	// answered this round, so the next review reads nothing past the block,
-	// even when the approve raised no findings (gt-xal5q). A note without the
+	// even when the approve raised no findings. A note without the
 	// field parses as before.
 	Approved bool
 
@@ -65,14 +65,14 @@ type RejectionNote struct {
 	Conflicting []string
 	GateTail    string
 	// GateLog is where the rejected gate's whole job log is kept, for reading
-	// the failure past the excerpt's cut (gt-wwqx8). Empty when none was kept.
+	// the failure past the excerpt's cut. Empty when none was kept.
 	GateLog string
 }
 
 // FormatRejectionNote renders n. Every agent-supplied field is collapsed onto
 // one line, and the fields that carry free text — the reason, each finding
 // title and the gate tail — are stripped of the markers other readers split
-// on, so no output can forge a block or a field (gt-zqqcr).
+// on, so no output can forge a block or a field.
 func FormatRejectionNote(n RejectionNote) string {
 	attempt := n.Attempt
 	if attempt < 1 {
@@ -130,7 +130,7 @@ func FormatRejectionNote(n RejectionNote) string {
 }
 
 // approvedBy is the reviewer an Approved line names: the om approve that the
-// gate refusal followed (gt-xal5q).
+// gate refusal followed.
 const approvedBy = "om"
 
 // gateTailLineMax bounds each quoted output line, so one runaway line (a
@@ -143,7 +143,7 @@ const gateTailMarker = " … "
 // clipGateTailLine shortens a line that the caller found longer than
 // gateTailLineMax. It keeps the line's first part and its last, joining them
 // with gateTailMarker: a gate message often puts the remedy in its last words
-// ("regenerate it with ..."), which a front-only cut drops (gt-h9btw6). Both
+// ("regenerate it with ..."), which a front-only cut drops. Both
 // cuts step to a rune start, so no multibyte rune is split, and the clipped
 // line, marker included, is at most gateTailLineMax bytes.
 func clipGateTailLine(line string) string {
@@ -189,26 +189,25 @@ func defuseFindingPath(path string) string {
 // CountRejections is the number of review rejections in notes: the review
 // round the bead is on. Only a review refusal spends a rework attempt; a gate,
 // policy or conflict refusal costs no om review and is fixed before the next
-// round, so it does not count (gt-l3zak). A block whose header names no class
-// counts as a review: a refusal nobody classified records no class at all
-// (gt-1jig).
+// round, so it does not count. A block whose header names no class
+// counts as a review: a refusal nobody classified records no class at all.
 //
 // It counts the same anchored headers the parser finds, so marker text quoted
 // inside a reason or a finding title — anywhere but the start of a line — is
-// content, not a block, and does not inflate the count (gt-zqqcr).
+// content, not a block, and does not inflate the count.
 func CountRejections(notes string) int {
 	return countKind(rejectionKinds(notes), string(RejectReview))
 }
 
 // RejectionBlocks is the number of rejection blocks in notes, whatever their
 // kind: how often the landing has refused the bead, which is what a loop
-// signal counts even when the refusals spend no rework attempt (gt-l3zak).
+// signal counts even when the refusals spend no rework attempt.
 func RejectionBlocks(notes string) int {
 	return len(rejectionBlockRE.FindAllStringIndex(notes, -1))
 }
 
 // LastRejectionOffset returns the byte offset where the last MERGE REJECTION
-// block in notes starts, or -1 when notes holds none (gt-pl1ne9).
+// block in notes starts, or -1 when notes holds none.
 func LastRejectionOffset(notes string) int {
 	blocks := rejectionBlockRE.FindAllStringIndex(notes, -1)
 	if len(blocks) == 0 {
@@ -219,16 +218,16 @@ func LastRejectionOffset(notes string) int {
 
 // reviewAttempt is the rework attempt a verdict on notes belongs to: the review
 // rejections in branch's lane, plus one. That is the number the refusal header
-// writes for the lane before the ceiling caps it (gt-df37yo). The reviews log
+// writes for the lane before the ceiling caps it. The reviews log
 // and the rounds ledger both read it here, so a reviewed round and its record
-// cannot disagree about which attempt it is (gt-yphcl).
+// cannot disagree about which attempt it is.
 func reviewAttempt(notes, branch string) int {
 	return laneAttempt(notes, branch, string(RejectReview)) + 1
 }
 
 // rejectionKinds returns the class of every rejection block in notes, in the
 // order they were written. A block with no class reads as a review: a refusal
-// nobody classified records no class at all (gt-1jig).
+// nobody classified records no class at all.
 func rejectionKinds(notes string) []string {
 	blocks := rejectionBlockRE.FindAllStringIndex(notes, -1)
 	kinds := make([]string, len(blocks))
@@ -254,18 +253,18 @@ func countKind(kinds []string, kind string) int {
 	return n
 }
 
-// loopEscalatedNote closes a capped block's reason; the writer and the lane check share it (gt-dtx3ht).
+// loopEscalatedNote closes a capped block's reason; the writer and the lane check share it.
 const loopEscalatedNote = "the loop is escalated, not reworked again"
 
 // laneOther is the lane every branch outside polecat/ and crew/ counts in. It
 // is one lane rather than one per branch so renaming the branch cannot reset
-// the rework cap (gt-mo4uj3).
+// the rework cap.
 const laneOther = "other"
 
 // laneOf is the lane a branch's refusals count in: polecat/ branches and blocks
 // naming no branch share one, crew/<owner> and crew/<owner>/<branch> get one
 // per owner, and every other branch shares laneOther. A polecat's branch name
-// changes on each dispatch (gt-mo4uj3).
+// changes on each dispatch.
 func laneOf(branch string) string {
 	if branch == "" || strings.HasPrefix(branch, "polecat/") {
 		return "polecat"
@@ -280,10 +279,10 @@ func laneOf(branch string) string {
 
 // LaneOf is laneOf for callers outside the package: the worker keys a capped
 // loop's escalation by it, so the lane it asks about is the lane the refusals
-// count in (gt-fjzstx).
+// count in.
 func LaneOf(branch string) string { return laneOf(branch) }
 
-// laneAttempt counts the refusals of kind in notes within branch's lane (gt-mo4uj3).
+// laneAttempt counts the refusals of kind in notes within branch's lane.
 func laneAttempt(notes, branch, kind string) int {
 	n := 0
 	for _, rej := range RejectionsOfKind(notes, kind) {
@@ -295,7 +294,7 @@ func laneAttempt(notes, branch, kind string) int {
 }
 
 // escalatedInLane reports whether branch's lane has a block carrying loopEscalatedNote.
-// With repeat, the last block is the one this pass completes, so it is not earlier (gt-dtx3ht).
+// With repeat, the last block is the one this pass completes, so it is not earlier.
 func escalatedInLane(notes, branch string, repeat bool) bool {
 	if starts := rejectionBlockRE.FindAllStringIndex(notes, -1); repeat && len(starts) > 0 {
 		notes = notes[:starts[len(starts)-1][0]]
@@ -310,7 +309,7 @@ func escalatedInLane(notes, branch string, repeat bool) bool {
 
 // rejectionBlockRE finds a rejection block's header. The marker must open a
 // line: findings, reasons and gate tails are agent-supplied text, and a
-// marker quoted inside one of them is content, not a block (gt-9bioi.1).
+// marker quoted inside one of them is content, not a block.
 var rejectionBlockRE = regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(MergeRejectionNoteMarker) + ` \(attempt [0-9]+\): `)
 
 // openSinceFormat ends a carried finding's title with the attempt that first raised it.
@@ -331,7 +330,7 @@ var rejectionFindingRE = regexp.MustCompile(`^- id:(\S+) sev:(\S+) (.*?):(\d+) �
 //
 // A reader that needs only which attempt a bead is on, or what the last
 // refusal said, reads this rather than re-splitting the notes: the format is
-// FormatRejectionNote's, and a second parser drifts from it (gt-9bioi.1).
+// FormatRejectionNote's, and a second parser drifts from it.
 func ParseRejectionNote(notes string) (RejectionNote, bool) {
 	blocks := rejectionBlockRE.FindAllStringIndex(notes, -1)
 	if len(blocks) == 0 {
@@ -343,9 +342,9 @@ func ParseRejectionNote(notes string) (RejectionNote, bool) {
 // Rejections returns every rejection block in notes, in the order they were
 // written, every class included. A reader that needs each attempt's findings
 // reads this rather than re-splitting the notes: the format is
-// FormatRejectionNote's, and a second parser drifts from it (gt-9bioi.1).
+// FormatRejectionNote's, and a second parser drifts from it.
 // Unlike RejectionsOfKind the class is left as written: an unclassified block
-// reads as "" (gt-1jig).
+// reads as "".
 func Rejections(notes string) []RejectionNote {
 	starts := rejectionBlockRE.FindAllStringIndex(notes, -1)
 	var out []RejectionNote
@@ -364,7 +363,7 @@ func Rejections(notes string) []RejectionNote {
 // RejectionsOfKind returns the rejection blocks of kind in notes, in the order
 // they were written: the record of each refusal of that kind, so a reader that
 // needs the nth one counts from the notes, which are never pruned. A block with
-// no class reads as a review (gt-1jig). Each block runs to the next header, so
+// no class reads as a review. Each block runs to the next header, so
 // a block's fields are never read from the block after it.
 func RejectionsOfKind(notes, kind string) []RejectionNote {
 	starts := rejectionBlockRE.FindAllStringIndex(notes, -1)
@@ -475,7 +474,7 @@ func parseRejectionBlock(block string) (RejectionNote, bool) {
 
 // RejectionForAttempt returns the MERGE REJECTION block that opened attempt in
 // notes: the review block carrying that attempt, or a gate or policy block of
-// the same count where no review block carries it (gt-l3zak).
+// the same count where no review block carries it.
 //
 // ParseRejectionNote reads the last block of the text it is given, so each
 // block is cut out up to the next header before it is parsed. The rework pass
@@ -515,9 +514,9 @@ func RejectionForAttempt(notes string, attempt int) (RejectionNote, bool) {
 // nothing leaves the next round nothing to classify, and an older round's
 // findings must not outlive the round that answered them), or a non-review
 // refusal that carries findings or follows an om approve, even one whose
-// approve raised nothing (gt-cz07b, gt-xal5q). A gate, conflict or policy
+// approve raised nothing. A gate, conflict or policy
 // refusal with neither carries no om verdict, so the walk reads past it to the
-// round that sent the work back (gt-g8otg).
+// round that sent the work back.
 //
 // Empty on a bead no refusal has rejected — which is exactly attempt 1 — and on
 // a refusal that raised none: that round has nothing for om to classify, and
@@ -533,10 +532,10 @@ func priorReviewFindings(notes string) []Finding {
 		if !ok {
 			continue
 		}
-		// A block with no class is a review too (gt-1jig), and a review block
+		// A block with no class is a review too, and a review block
 		// answers even when it raised nothing.
 		if n.Kind == "" || n.Kind == string(RejectReview) {
-			// A carried finding keeps the round it was first raised in (gt-hz4n3j).
+			// A carried finding keeps the round it was first raised in.
 			for j := range n.Findings {
 				n.Findings[j].OpenSince = cmp.Or(n.Findings[j].OpenSince, n.Attempt)
 			}
@@ -591,7 +590,7 @@ func parseFindingLine(line string) (Finding, bool) {
 	return f, true
 }
 
-// EmptyMerge is one empty-merge refusal's evidence (gt-j5cc).
+// EmptyMerge is one empty-merge refusal's evidence.
 type EmptyMerge struct {
 	// Target is the branch being merged into, for the message.
 	Target string
@@ -695,8 +694,8 @@ type LandingRecord struct {
 	OMVerdict    string  `json:"om_verdict"`
 	OMScore      float64 `json:"om_score"`
 	// OMRounds is how many review rounds the landed bead took: the highest
-	// attempt the town's review ledger held for it when the record was written
-	// (gt-hx18i9). It goes to the landings file only, not the note block. A bead
+	// attempt the town's review ledger held for it when the record was written.
+	// It goes to the landings file only, not the note block. A bead
 	// with no review rows, and a ledger that could not be read, leave it zero,
 	// and a zero is left out of the JSON.
 	OMRounds int       `json:"om_rounds,omitempty"`
@@ -705,7 +704,7 @@ type LandingRecord struct {
 	// RiskPaths are the changed paths this landing touched that matched
 	// internal/land/riskpaths.txt at the base commit. They are the record the
 	// attention queue's risk-path item reads, and the reason the work bead
-	// carries gt:overseer-review-wanted (gt-vsct7.4). Empty on a landing that
+	// carries gt:overseer-review-wanted. Empty on a landing that
 	// touched nothing on the list.
 	RiskPaths []string `json:"risk_paths,omitempty"`
 	// RiskPathReviewSkippedBy is the label that left RiskPaths empty; the note
@@ -713,25 +712,23 @@ type LandingRecord struct {
 	RiskPathReviewSkippedBy string `json:"risk_path_review_skipped_by,omitempty"`
 	// Agent is the agent the polecat's seat ran on, from its agent bead. A
 	// crew landing has no seat and records none, so the field is left out of
-	// the JSON and the note rather than written empty (gt-mukgk.6).
+	// the JSON and the note rather than written empty.
 	Agent string `json:"agent,omitempty"`
 	// Priority is the landed bead's priority, read from the bead by the landing
 	// worker. It is written to the landings file only: a landing whose bead
-	// read failed leaves it nil, and the landing stands (gt-tnml1k).
+	// read failed leaves it nil, and the landing stands.
 	Priority *int `json:"priority,omitempty"`
 	// SPEstimate is the landed bead's sp: estimate, read from the bead by the
 	// landing worker. It is written to the landings file only: a bead with no
-	// estimate, or a read that failed, leaves it nil (gt-cdhagm).
+	// estimate, or a read that failed, leaves it nil.
 	SPEstimate *int `json:"sp_estimate,omitempty"`
 	// SPMinutes is the minutes the landed bead's sp: estimate was computed as,
 	// read from the bead by the landing worker. It is written to the landings
-	// file only: a bead that carries none, or a read that failed, leaves it nil
-	// (gt-iwzoje).
+	// file only: a bead that carries none, or a read that failed, leaves it nil.
 	SPMinutes *float64 `json:"sp_minutes,omitempty"`
 	// SPSlung is the reason a bead at or over the sp: trigger was slung, read
 	// from the bead by the landing worker. It is written to the landings file
-	// only: a bead that carries none leaves it empty and out of the JSON
-	// (gt-iwzoje).
+	// only: a bead that carries none leaves it empty and out of the JSON.
 	SPSlung string `json:"sp_slung,omitempty"`
 	// PolecatSecs, PolecatAttempts and the two bound flags are the time the
 	// bead's polecat seats spent hooked on it, read from the spans log when
@@ -740,10 +737,10 @@ type LandingRecord struct {
 	// that may understate the time sets PolecatLowerBound, with the time still
 	// recorded where there is any: an attempt that is still open adds no time,
 	// one a dead seat closed adds the time to its close, and an unreadable log
-	// leaves the time out entirely (gt-yxl22). A time read from the bead's
+	// leaves the time out entirely. A time read from the bead's
 	// dispatch instead of a span start sets PolecatUpperBound: the interval
 	// begins before the seat could have been working, so the time is at most
-	// that (gt-v7ptp).
+	// that.
 	PolecatSecs       float64          `json:"polecat_secs,omitempty"`
 	PolecatAttempts   []PolecatAttempt `json:"polecat_attempts,omitempty"`
 	PolecatLowerBound bool             `json:"polecat_lower_bound,omitempty"`
@@ -752,35 +749,35 @@ type LandingRecord struct {
 	// included, and its changed files, read from the landed diff's numstat
 	// when the record is written. They go to the landings file only, not the
 	// note block. A diff that could not be read leaves both zero, and a zero
-	// is left out of the JSON (gt-8ldz1g).
+	// is left out of the JSON.
 	AddedLines   int `json:"added_lines,omitempty"`
 	FilesChanged int `json:"files_changed,omitempty"`
-	// Commits is the non-merge commit count of Base..Head, zero when unrecorded (gt-dhun8o).
+	// Commits is the non-merge commit count of Base..Head, zero when unrecorded.
 	Commits int `json:"commits,omitempty"`
 }
 
 // PolecatAttempt is one seat's time on the landing's bead, an entry of
-// polecat_attempts (gt-yxl22).
+// polecat_attempts.
 type PolecatAttempt struct {
 	Seat string `json:"seat"`
 	// Secs is the attempt's duration: the time to its close. An attempt its
 	// seat never ended adds none. Either way LowerBound marks the duration a
 	// floor — the seat's time past the open attempt or the dead close is not in
 	// the record — and UpperBound marks one read from a clock that starts
-	// before the seat could have been working (gt-v7ptp).
+	// before the seat could have been working.
 	Secs       float64 `json:"secs"`
 	LowerBound bool    `json:"lower_bound,omitempty"`
 	UpperBound bool    `json:"upper_bound,omitempty"`
 	// From names the clock an attempt was read from when the seat wrote no
 	// start event: PolecatFromSling is the bead's dispatch to the end the
 	// landing trusts for the submission. It is empty for an attempt timed from
-	// its own start event (gt-v7ptp).
+	// its own start event.
 	From string `json:"from,omitempty"`
 }
 
 // PolecatFromSling is the From of an attempt whose seat wrote no start event,
 // so its duration is the interval from the bead's dispatch to the end the
-// landing trusts for the submission (gt-v7ptp).
+// landing trusts for the submission.
 const PolecatFromSling = "sling"
 
 // NoteBlock is the LANDING RECORD block Land appends to the work bead.
@@ -789,7 +786,7 @@ func (r LandingRecord) NoteBlock() string {
 		LandingNoteMarker, r.LandedCommit, r.PatchID, NoteField(r.Target), r.Base, NoteField(r.Branch), r.Head,
 		NoteField(r.GateResult), NoteField(r.OMVerdict), r.OMScore, NoteField(r.Route), r.LandedAt.UTC().Format(time.RFC3339))
 	// A crew landing has no seat, so it carries no agent line at all: an
-	// empty "agent:" would read as a seat nobody could name (gt-mukgk.6).
+	// empty "agent:" would read as a seat nobody could name.
 	if r.Agent != "" {
 		note += "\nagent: " + NoteField(r.Agent)
 	}

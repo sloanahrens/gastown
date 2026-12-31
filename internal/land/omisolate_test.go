@@ -193,7 +193,7 @@ var isolatedReject = `{"score":0.2,"verdict":"request_changes","findings":[{"id"
 
 // TestIsolatedReviewKeepsTheLandingsVerdictStore: the copy keeps the receiver's
 // verdict store, so a pool review of a bead writes a record a landing reusing
-// it reads back with the finding's detail (gt-c789n9).
+// it reads back with the finding's detail.
 func TestIsolatedReviewKeepsTheLandingsVerdictStore(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -295,7 +295,7 @@ func recordOMEnv(t *testing.T, calls *[]omEnvCall) runFunc {
 
 // TestVerdictReuseIsolatedProbesGetTMPDIR: the copy's version and help probes
 // run through the same withEnv-wrapped runner as its review, so they see
-// TMPDIR=tmp too (gt-1h6tvh). A probe left on the landing's environment would
+// TMPDIR=tmp too. A probe left on the landing's environment would
 // keep om's raw replies in os.TempDir(), where every other review on the host
 // keeps its own.
 func TestVerdictReuseIsolatedProbesGetTMPDIR(t *testing.T) {
@@ -329,7 +329,7 @@ func TestVerdictReuseIsolatedProbesGetTMPDIR(t *testing.T) {
 
 // TestVerdictReuseIsolatedOriginalHasNoTMPDIR: Isolated wraps only the copy's
 // runner, so a review through the receiver after the copy is made gives its om
-// and its probes exactly omUnsetEnv, with no TMPDIR entry (gt-1h6tvh). A
+// and its probes exactly omUnsetEnv, with no TMPDIR entry. A
 // landing's om that inherited a pool's TMPDIR would keep its raw replies in
 // another review's directory.
 func TestVerdictReuseIsolatedOriginalHasNoTMPDIR(t *testing.T) {
@@ -374,7 +374,7 @@ func omProbeFile(t *testing.T) string {
 // TestVerdictReuseOMVersionUsesTheProbe: OMVersion answers with the version
 // ReviewBead stamps on Verdict.Version, because it asks the same cached probe,
 // so a caller deciding whether a stored verdict may be reused reads the version
-// that review would record (gt-jtdmp4). A probe that fails reports
+// that review would record. A probe that fails reports
 // omVersionUnknown, as the verdict does.
 func TestVerdictReuseOMVersionUsesTheProbe(t *testing.T) {
 	t.Parallel()
@@ -420,7 +420,7 @@ func TestVerdictReuseOMVersionUsesTheProbe(t *testing.T) {
 // TestVerdictReuseOMVersionCached: two OMVersion calls on one reviewer for one
 // installed om exec `om version` once, the second answered from the probe cache
 // ReviewBead fills, so a caller comparing a stored verdict with the installed om
-// does not run om again (gt-y8jcu2).
+// does not run om again.
 func TestVerdictReuseOMVersionCached(t *testing.T) {
 	t.Parallel()
 	var probes int
@@ -445,8 +445,8 @@ func TestVerdictReuseOMVersionCached(t *testing.T) {
 
 // TestVerdictReuseIsolatedReadsItsOwnRawDir: a pool review that exits without a
 // verdict quotes the raw reply its own om saved under tmp, never the one the
-// receiver's RawDir points at, so a failure never reports another review's reply
-// (gt-hnbpyp). The fake writes its reply into the directory its TMPDIR entry
+// receiver's RawDir points at, so a failure never reports another review's reply.
+// The fake writes its reply into the directory its TMPDIR entry
 // names, as om does, so the row exercises the invocation path rather than a
 // layout the test assumes.
 func TestVerdictReuseIsolatedReadsItsOwnRawDir(t *testing.T) {
@@ -487,7 +487,7 @@ func TestVerdictReuseIsolatedReadsItsOwnRawDir(t *testing.T) {
 // TestVerdictReuseVersionProberAssertion: a Reviewer value that holds an
 // OMReviewer type-asserts to VersionProber, so a pool can ask it for om's
 // version, while a Reviewer that only reviews is refused and the pool can skip
-// the question (gt-spfj2z).
+// the question.
 func TestVerdictReuseVersionProberAssertion(t *testing.T) {
 	t.Parallel()
 

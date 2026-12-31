@@ -23,8 +23,7 @@ const OmStatsDayLayout = "2006-01-02"
 const OmStatsTopBeads = 10
 
 // OmStatsUnnamed labels a rig or agent seat the record leaves blank: a crew
-// review records no seat, and a line written before that field carries none
-// (gt-mukgk.6).
+// review records no seat, and a line written before that field carries none.
 const OmStatsUnnamed = "(none)"
 
 // OmStats is the town's om verdicts aggregated: how often om rejects a
@@ -42,7 +41,7 @@ type OmStats struct {
 	// CrewBirds groups the crew-written records by the bird their branch names
 	// (crewBirdOf), keyed OmStatsUnnamed when it names none, so a week's
 	// rejection rate can be read per bird; a record of another author kind is
-	// in no row (gt-rf138t).
+	// in no row.
 	CrewBirds []OmStatsGroup `json:"crew_birds,omitempty"`
 	Rounds    OmStatsRounds  `json:"rounds"`
 	TopBeads  []OmStatsBead  `json:"top_beads"`
@@ -158,7 +157,7 @@ func AggregateOmStats(records, log io.Reader, since time.Time) (OmStats, error) 
 			agentCounts := omStatsCountsFor(agents, agent)
 			authorCounts := omStatsCountsFor(authors, author)
 			// The crew-bird table is a third view of the crew records alone: a
-			// record of another kind has no bird to be judged by (gt-rf138t).
+			// record of another kind has no bird to be judged by.
 			var birdCounts *omStatsCounts
 			if author == authorkind.Crew {
 				birdCounts = omStatsCountsFor(crewBirds, orOmStatsUnnamed(crewBirdOf(line.branch)))
@@ -383,7 +382,7 @@ type omStatsReviewRecord struct {
 	// of seat that wrote the branch and the branch it submitted on. A line
 	// written before the log carried them reads both empty. The authors table
 	// reads them: the kind when the line names one, else the kind its branch
-	// names (gt-qgvgep, gt-rupcpu).
+	// names.
 	authorKind string
 	branch     string
 }
@@ -391,7 +390,7 @@ type omStatsReviewRecord struct {
 // parseOmStatsReviewRecord decodes raw as one ReviewRecord line. The outer
 // score and findings fields win over the embedded record's, so the pointers
 // report whether the line named each figure. The author fields are plain
-// strings, so a line that names neither reads both empty (gt-qgvgep).
+// strings, so a line that names neither reads both empty.
 func parseOmStatsReviewRecord(raw []byte) (omStatsReviewRecord, bool) {
 	var line struct {
 		ReviewRecord
@@ -400,7 +399,7 @@ func parseOmStatsReviewRecord(raw []byte) (omStatsReviewRecord, bool) {
 	}
 	// A queue line carries an instant and no verdict: it is the follow-up feed's
 	// bookkeeping, and counting it as a review would put an approval the report
-	// never saw into its counts (gt-3arxj).
+	// never saw into its counts.
 	if IsQueueLine(raw) || json.Unmarshal(raw, &line) != nil || line.At.IsZero() {
 		return omStatsReviewRecord{}, false
 	}
@@ -423,7 +422,7 @@ func parseOmStatsReviewRecord(raw []byte) (omStatsReviewRecord, bool) {
 // readOmStatsRecords reads the review-record lines of r. A line that does not
 // decode as a ReviewRecord, or carries no instant, is skipped and counted; a
 // follow-up queue line is skipped uncounted, since it is the feed's bookkeeping
-// rather than a line the report could not use (gt-3arxj).
+// rather than a line the report could not use.
 func readOmStatsRecords(r io.Reader) ([]omStatsReviewRecord, int, error) {
 	var recs []omStatsReviewRecord
 	skipped := 0
@@ -470,7 +469,7 @@ var (
 	// reached om. Three reasons are one: a request for changes, logged as "om
 	// requested changes (score S, N finding(s))", and the two findings refusals
 	// an approving verdict earns, which the worker logs as the review rejection
-	// they are (gt-oi4je, gt-9wxef). A review that returned no verdict is not
+	// they are. A review that returned no verdict is not
 	// one: it judged nothing and has no record (reviewlog.go), so its
 	// "rejected (review): om review returned no verdict ..." line stays out.
 	omStatsLogRejectRe = regexp.MustCompile(`^rejected \(review\): (?:` +
@@ -548,7 +547,7 @@ func orOmStatsUnnamed(name string) string {
 }
 
 // crewBirdOf names the bird that owns a crew branch, the segment after crew/,
-// so the om-stats crew-bird table groups a bird's submissions (gt-rf138t). A
+// so the om-stats crew-bird table groups a bird's submissions. A
 // branch that is not under crew/, or that names no bird, belongs to none.
 func crewBirdOf(branch string) string {
 	rest, ok := strings.CutPrefix(branch, authorkind.CrewPrefix)

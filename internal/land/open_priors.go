@@ -12,7 +12,7 @@ type PriorClassification struct {
 
 // openPriors carries the previous round's blocking findings that om still holds
 // open into a request for changes, so the rejection note and the next round see
-// them (gt-4r42bd). A prior of blocking severity whose id is unresolved or
+// them. A prior of blocking severity whose id is unresolved or
 // regressed, and that is not already a finding, is appended. An approve is left
 // alone.
 func openPriors(v Verdict, priors []Finding) Verdict {
@@ -29,7 +29,7 @@ func openPriors(v Verdict, priors []Finding) Verdict {
 		if !slices.Contains(open, p.ID) || blockingSeverity([]Finding{p}) == "" {
 			continue
 		}
-		// A stored verdict holds the finding without OpenSince, which is not stored (gt-hz4n3j).
+		// A stored verdict holds the finding without OpenSince, which is not stored.
 		if i := slices.IndexFunc(v.Findings, func(f Finding) bool { return f.ID == p.ID }); i >= 0 {
 			v.Findings[i].OpenSince = p.OpenSince
 			continue
