@@ -572,7 +572,7 @@ func TestSpecSplitTickRecordsTheLastRun(t *testing.T) {
 
 // TestPatrolGuardSpecSplitSurvivesAPanic: a panic at the candidates seam ends
 // the tick, not the daemon: it is recorded under patrol:spec_split and the
-// running flag clears (gt-5s29no). The seam panics before any bead or store is
+// running flag clears. The seam panics before any bead or store is
 // touched, so the bubble sees no I/O.
 func TestPatrolGuardSpecSplitSurvivesAPanic(t *testing.T) {
 	t.Parallel()

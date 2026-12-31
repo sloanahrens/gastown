@@ -10,8 +10,7 @@ import (
 )
 
 // A patrol block that cannot be read leaves the tick bound at the one-sling
-// size, and the log says so once per distinct error rather than every tick
-// (gt-zeqqg).
+// size, and the log says so once per distinct error rather than every tick.
 func TestSpecDispatchTickBoundLogsAnUnreadablePatrolConfig(t *testing.T) {
 	t.Parallel()
 	logger, lines := lineLogger()
@@ -51,7 +50,7 @@ func TestSpecDispatchTickBoundLogsAnUnreadablePatrolConfig(t *testing.T) {
 }
 
 // A tick reads its bound once: the failure line names the bound the command ran
-// under even when the patrol block changes while the tick runs (gt-zeqqg).
+// under even when the patrol block changes while the tick runs.
 func TestSpecDispatchFailureNamesTheBoundTheTickRanUnder(t *testing.T) {
 	t.Parallel()
 	logger, lines := lineLogger()
@@ -74,7 +73,7 @@ func TestSpecDispatchFailureNamesTheBoundTheTickRanUnder(t *testing.T) {
 }
 
 // The hooked line sling.Run prints and the count the ticker takes of it share
-// one constant (gt-zeqqg).
+// one constant.
 func TestSpecSlingsHookedCountsTheSharedMarker(t *testing.T) {
 	t.Parallel()
 	out := strings.Repeat("  ✓ "+dispatch.SlingHookedLine("p")+"\n", 3)

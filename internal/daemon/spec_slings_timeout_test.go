@@ -20,7 +20,7 @@ import (
 // defect in its bead: the daemon labels it as any failed sling, records the
 // kill as an attempt in the bead's metadata and marks it with the timeout
 // label, which the dispatcher reads to clear the label and sling the bead again
-// while retries remain (gt-vaivp).
+// while retries remain.
 func TestASlingKilledAtItsBoundRecordsTheAttempt(t *testing.T) {
 	t.Parallel()
 	fake, d, lines := boundKilledSling(t)
@@ -56,7 +56,7 @@ func TestASlingKilledAtItsBoundRecordsTheAttempt(t *testing.T) {
 
 // A sling writes each phase to stderr as it ends, so a sling killed at its
 // bound leaves the phases it finished, and the daemon logs them rather than a
-// failure with no sign of where the sling spent its bound (gt-d68ibg). The
+// failure with no sign of where the sling spent its bound. The
 // failure reason still quotes the last line that is not one of those phases.
 func TestASlingKilledAtItsBoundLogsThePhasesItCompleted(t *testing.T) {
 	t.Parallel()
@@ -99,8 +99,7 @@ func TestASlingKilledAtItsBoundLogsThePhasesItCompleted(t *testing.T) {
 }
 
 // Each kill counts the ones before it from the bead's metadata, so the kill
-// that spends the last retry says so and leaves the label for a person
-// (gt-vaivp).
+// that spends the last retry says so and leaves the label for a person.
 func TestASlingKilledAtItsBoundCountsTheAttemptsBeforeIt(t *testing.T) {
 	t.Parallel()
 	fake, d, _ := boundKilledSling(t)
@@ -129,7 +128,7 @@ func TestASlingKilledAtItsBoundCountsTheAttemptsBeforeIt(t *testing.T) {
 
 // A failure that is not a kill at the bound drops the timeout label and the
 // count a kill may have left: the dispatcher would otherwise sling that bead
-// again on the kill's retries (gt-vaivp).
+// again on the kill's retries.
 func TestAFailureOfItsOwnDropsTheTimeoutRetry(t *testing.T) {
 	t.Parallel()
 	fake, d, _ := failedSling(t)
@@ -164,8 +163,7 @@ func TestAFailureOfItsOwnDropsTheTimeoutRetry(t *testing.T) {
 
 // A sling killed after it hooked its bead but before its polecat's session
 // started leaves a hook nothing works: the daemon hands the bead back from that
-// polecat, so the retry slings it rather than leaving it hooked and idle
-// (gt-vaivp).
+// polecat, so the retry slings it rather than leaving it hooked and idle.
 func TestASlingKilledAtItsBoundHandsBackAHalfHookedBead(t *testing.T) {
 	t.Parallel()
 	fake, d, _ := boundKilledSling(t)
@@ -191,7 +189,7 @@ func TestASlingKilledAtItsBoundHandsBackAHalfHookedBead(t *testing.T) {
 }
 
 // sandboxSeatKilledAtItsBound runs a sling killed at its bound after hooking
-// gt-z to a sandboxed polecat with no tmux session, read as res (gt-cblvm6).
+// gt-z to a sandboxed polecat with no tmux session, read as res.
 func sandboxSeatKilledAtItsBound(t *testing.T, res liveness.Result) *fakeCLI {
 	t.Helper()
 	fake, d, _ := boundKilledSling(t)
@@ -208,7 +206,7 @@ func sandboxSeatKilledAtItsBound(t *testing.T, res liveness.Result) *fakeCLI {
 }
 
 // A sandboxed seat still writing its transcript has no tmux session but is not
-// Dead, so the bead stays hooked and the hook is noted (gt-cblvm6).
+// Dead, so the bead stays hooked and the hook is noted.
 func TestASlingKilledAtItsBoundLeavesASandboxSeatWithNoTmuxSession(t *testing.T) {
 	t.Parallel()
 	fake := sandboxSeatKilledAtItsBound(t, liveness.Result{Verdict: liveness.Unknown,
@@ -240,7 +238,7 @@ func TestASlingKilledAtItsBoundHandsBackAnEndedSandboxSeat(t *testing.T) {
 }
 
 // A polecat that has a session owns the bead it was hooked: unslinging it would
-// take work away from an agent mid-task, so the daemon leaves it (gt-nosod).
+// take work away from an agent mid-task, so the daemon leaves it.
 func TestASlingKilledAtItsBoundLeavesABeadItsPolecatIsWorking(t *testing.T) {
 	t.Parallel()
 	fake, d, _ := boundKilledSling(t)
@@ -272,7 +270,7 @@ func TestASlingKilledAtItsBoundLeavesABeadItsPolecatIsWorking(t *testing.T) {
 
 // A failure that is not a kill at the bound leaves the hook alone: the bound is
 // what makes a half-made sling certain, and unslinging on every failure takes a
-// bead away from a sling that may still be working (gt-vaivp).
+// bead away from a sling that may still be working.
 func TestAFailureOfItsOwnLeavesAHookedBeadHooked(t *testing.T) {
 	t.Parallel()
 	fake, d, _ := failedSling(t)
@@ -304,7 +302,7 @@ func TestAFailureOfItsOwnLeavesAHookedBeadHooked(t *testing.T) {
 // killed sling hooked is not unslung: an unanswered session read is no proof
 // the polecat is gone. The hook may still be a dead one, so the bead carries a
 // note saying so and how to clear it, and the label is left off because that
-// polecat may own the bead (gt-nosod, gt-vaivp).
+// polecat may own the bead.
 func TestASlingKilledAtItsBoundLeavesAHookedBeadNoted(t *testing.T) {
 	t.Parallel()
 	fake, d, lines := boundKilledSling(t)
@@ -345,8 +343,8 @@ func TestASlingKilledAtItsBoundLeavesAHookedBeadNoted(t *testing.T) {
 
 // A hand-back that fails leaves the bead hooked and says so once: the bead is
 // still on a hook nothing works, but the label is the one write only an
-// operator clears, and a polecat the daemon could not unsling may still own it
-// (gt-nosod, gt-vaivp). The note is the record that the hook is half-done.
+// operator clears, and a polecat the daemon could not unsling may still own it.
+// The note is the record that the hook is half-done.
 func TestASlingKilledAtItsBoundNotesAFailedHandBack(t *testing.T) {
 	t.Parallel()
 	fake, d, lines := daemonWhoseSlingFailed(t, slingFailure{
@@ -386,7 +384,7 @@ func TestASlingKilledAtItsBoundNotesAFailedHandBack(t *testing.T) {
 }
 
 // An assignee that is not a polecat's seat address names nothing the daemon can
-// unsling, so the bead is left to a person and the note says why (gt-vaivp).
+// unsling, so the bead is left to a person and the note says why.
 func TestASlingKilledAtItsBoundLeavesAMalformedHolderToAPerson(t *testing.T) {
 	t.Parallel()
 	for _, holder := range []string{"gastown/polecats", "gastown/crew/alice", "alice"} {
@@ -426,7 +424,7 @@ func TestASlingKilledAtItsBoundLeavesAMalformedHolderToAPerson(t *testing.T) {
 // answers the tick, and the fake clock is carried past the sling's whole bound
 // while the sling's process is run and reports the kill the daemon's
 // process-group kill leaves, so the daemon reads the kill's own timing without
-// waiting one out (gt-vaivp).
+// waiting one out.
 func boundKilledSling(t *testing.T) (*fakeCLI, *Daemon, func() []string) {
 	t.Helper()
 	return daemonWhoseSlingFailed(t, slingFailure{took: specSlingBound()})

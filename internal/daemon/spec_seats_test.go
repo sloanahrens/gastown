@@ -79,7 +79,7 @@ func specSeatTick(d *Daemon) bool {
 // A seat the file gains is the seat the next tick runs with, and the daemon
 // says so once: the ticker reads the mix on every tick, so an operator who
 // moves the second seat sees it land instead of restarting the daemon to force
-// it, which costs the tick or the landing in flight (gt-jdnab).
+// it, which costs the tick or the landing in flight.
 func TestTriggerSpecDispatchAnnouncesASeatChangeAndTicksOnIt(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -116,7 +116,7 @@ func TestTriggerSpecDispatchAnnouncesASeatChangeAndTicksOnIt(t *testing.T) {
 }
 
 // Closing every seat is a change like any other: the keys go away, and the
-// ticker says the mix is empty rather than going quiet about it (gt-jdnab).
+// ticker says the mix is empty rather than going quiet about it.
 func TestTriggerSpecDispatchAnnouncesEverySeatClosed(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -138,7 +138,7 @@ func TestTriggerSpecDispatchAnnouncesEverySeatClosed(t *testing.T) {
 // A seat file that does not parse parks the ticker instead of ticking on a
 // picture that lost a seat to a typo: no tick runs, the seats in force stay the
 // ones the last good read named, and the error is one line per distinct error
-// rather than one per tick (gt-jdnab).
+// rather than one per tick.
 func TestTriggerSpecDispatchParksOnASeatFileThatDoesNotParse(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -161,8 +161,7 @@ func TestTriggerSpecDispatchParksOnASeatFileThatDoesNotParse(t *testing.T) {
 		t.Errorf("park lines = %d, want one for one error:\n%s", n, strings.Join(lines(), "\n"))
 	}
 	// townhealth reads the park off the tracker: a parked ticker runs no tick
-	// to record, so this is what keeps it from reading as a silent dispatcher
-	// (gt-jdnab).
+	// to record, so this is what keeps it from reading as a silent dispatcher.
 	if why := d.specSeats.parked(); !strings.Contains(why, "seat settings could not be read") {
 		t.Errorf("parked reason = %q, want the read error townhealth reports", why)
 	}
@@ -177,7 +176,7 @@ func TestTriggerSpecDispatchParksOnASeatFileThatDoesNotParse(t *testing.T) {
 	}
 
 	// A file that parses again resumes the ticker, and the mix it names is the
-	// one already announced: unchanged seats are no new line (gt-jdnab).
+	// one already announced: unchanged seats are no new line.
 	writeSpecSeatTown(t, root, specSeatPool("claude-sonnet", 2))
 	if !specSeatTick(d) {
 		t.Fatal("the ticker did not resume after the file parsed again")
@@ -199,7 +198,7 @@ func TestTriggerSpecDispatchParksOnASeatFileThatDoesNotParse(t *testing.T) {
 // A read that failed is retried on the next tick even with both files where
 // they were: a failure that clears without an operator edit — a writer that was
 // mid-file when the tick read it — must not park the ticker until a stamp
-// happens to move (gt-jdnab).
+// happens to move.
 func TestSpecSeatTrackerRetriesAReadThatFailed(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -241,7 +240,7 @@ func TestSpecSeatTrackerRetriesAReadThatFailed(t *testing.T) {
 }
 
 // The read opens nothing for writing: a town with no settings file reads as the
-// dispatcher's defaults and leaves that file as absent as it found it (gt-jdnab).
+// dispatcher's defaults and leaves that file as absent as it found it.
 func TestSpecSeatReadLeavesTheFilesItReadsAlone(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -258,7 +257,7 @@ func TestSpecSeatReadLeavesTheFilesItReadsAlone(t *testing.T) {
 }
 
 // The read is keyed by the size and mtime of the seat files, so a tick with no
-// operator edit costs one stat each (gt-jdnab).
+// operator edit costs one stat each.
 func TestSpecSeatTrackerReadsOnlyWhenAFileMoved(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -297,7 +296,7 @@ func TestSpecSeatTrackerReadsOnlyWhenAFileMoved(t *testing.T) {
 // The picture names the seat map in the loader's order, sorted by agent, with a
 // closed window beside its seat, and the total cap last. A seat with a cap of 0
 // is a closed seat and renders as one; max_total is a pointer, so its 0 is the
-// cap explicitly removed and renders (gt-jdnab, gt-mukgk).
+// cap explicitly removed and renders.
 func TestSpecSeatPictureNamesTheSeatMap(t *testing.T) {
 	t.Parallel()
 	four, zero := 4, 0
@@ -333,7 +332,7 @@ func TestSpecSeatPictureNamesTheSeatMap(t *testing.T) {
 
 // A settings file that still holds a retired seat key parks the ticker with the
 // pointer to the migration, rather than ticking on seats the dispatcher no
-// longer reads (gt-mukgk).
+// longer reads.
 func TestTriggerSpecDispatchParksOnARetiredSeatKey(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
