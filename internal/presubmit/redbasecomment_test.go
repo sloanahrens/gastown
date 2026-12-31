@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// TestGoCommentOnly holds one row per rule for judging a comment-and-layout edit (gt-czabx4).
+// TestGoCommentOnly holds one row per rule for judging a comment-and-layout edit.
 func TestGoCommentOnly(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

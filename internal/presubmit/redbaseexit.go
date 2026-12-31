@@ -8,7 +8,7 @@ import (
 
 // RedBaseExit parses -base (default origin/main, an empty value refused) and
 // makes a directory with mkdirTemp("", "redbase-*"), calls check on it, and
-// removes it with removeAll after the check on every path (gt-khdcj6). An
+// removes it with removeAll after the check on every path. An
 // unknown flag or empty base is 2 before either call; a make, check or removal
 // failure, or a not-ok check, is 1 with the error on stderr; an ok check is 0.
 func RedBaseExit(args []string, stdout, stderr io.Writer, mkdirTemp func(dir, pattern string) (string, error), removeAll func(string) error, check func(base, dir string, out io.Writer) (bool, error)) int {

@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// TestRedBasePassed holds one row per rule for naming the top-level tests that passed in `go test -json` output (gt-32afsw).
+// TestRedBasePassed holds one row per rule for naming the top-level tests that passed in `go test -json` output.
 func TestRedBasePassed(t *testing.T) {
 	t.Parallel()
 	pass := `{"Action":"pass","Package":"p","Test":"TestA"}`
@@ -39,7 +39,7 @@ func TestRedBasePassed(t *testing.T) {
 	}
 }
 
-// TestRedBaseRanReadsATimeout holds that output saying the test binary timed out reads as TimedOut and as a failed package, that output without the panic line does not, and that the tests the panic lists as running read as HungTests only then (gt-8clymx, gt-of7rdb).
+// TestRedBaseRanReadsATimeout holds that output saying the test binary timed out reads as TimedOut and as a failed package, that output without the panic line does not, and that the tests the panic lists as running read as HungTests only then.
 func TestRedBaseRanReadsATimeout(t *testing.T) {
 	t.Parallel()
 	panicLine := `{"Action":"output","Package":"p","Output":"panic: test timed out after 2m0s\n"}`
@@ -64,7 +64,7 @@ func TestRedBaseRanReadsATimeout(t *testing.T) {
 	}
 }
 
-// TestRedBaseRan holds one row per rule for the top-level tests that ran and the package result (gt-gxnlab).
+// TestRedBaseRan holds one row per rule for the top-level tests that ran and the package result.
 func TestRedBaseRan(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
