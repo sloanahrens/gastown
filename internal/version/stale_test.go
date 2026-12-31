@@ -490,7 +490,7 @@ func staleLocalMainFixture(t *testing.T) (*fakeGit, *fakeRepo) {
 }
 
 // TestCheckStaleBinaryFresh_RefreshesLaggingOriginMain is the gt-cq0
-// regression. CheckStaleBinary trusts repoDir's cached refs/remotes/origin/main
+// regression. An unrefreshed check trusts repoDir's cached refs/remotes/origin/main
 // exactly as of its last fetch. If the binary happens to match that stale
 // cache, the check reports "fresh" even though the real origin/main has since
 // moved on. CheckStaleBinaryFresh must refresh the ref first and catch it.

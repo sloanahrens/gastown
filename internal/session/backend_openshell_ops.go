@@ -680,14 +680,9 @@ func sandboxEndedMarkerPresentWith(cli *sandbox.CLI, name string) (bool, error) 
 // endedMarkerTextScript prints the marker's text, or "absent" when it is missing; head bounds a runaway marker.
 const endedMarkerTextScript = `if test -e "` + sandboxHome + `/` + sandboxEndedMarker + `"; then head -c 200 "` + sandboxHome + `/` + sandboxEndedMarker + `"; else echo absent; fi`
 
-// SandboxEndedMarkerText returns what the ended marker of the sandbox called
-// name on gateway says: its text, "absent" when there is none, or "empty" when
-// it is empty; a failed exec is an error.
-func SandboxEndedMarkerText(gateway, name string) (string, error) {
-	return sandboxEndedMarkerTextWith(&sandbox.CLI{Gateway: gateway}, name)
-}
-
-// sandboxEndedMarkerTextWith is SandboxEndedMarkerText over a caller-built CLI.
+// sandboxEndedMarkerTextWith returns what the ended marker of the sandbox called
+// name says: its text, "absent" when there is none, or "empty" when it is empty;
+// a failed exec is an error.
 func sandboxEndedMarkerTextWith(cli *sandbox.CLI, name string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), sandboxPhaseTimeout)
 	defer cancel()
