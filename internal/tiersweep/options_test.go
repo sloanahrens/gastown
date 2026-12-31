@@ -114,16 +114,16 @@ func TestParseOptions(t *testing.T) {
 		},
 		{
 			name: "the tiers keep the order given",
-			args: []string{TierRace, TierShell},
-			want: Options{Tiers: []string{TierRace, TierShell}, Timeout: DefaultTimeout, LogDir: madeDir,
+			args: []string{TierRace, TierIntegration},
+			want: Options{Tiers: []string{TierRace, TierIntegration}, Timeout: DefaultTimeout, LogDir: madeDir,
 				OwnsLogDir: true, LogDirParent: DefaultTempDir, Jobs: 1},
 			wantTmp: defaultTemps,
 			wantMk:  []string{madeDir},
 		},
 		{
 			name: "an unknown tier stays in the list for the run to report",
-			args: []string{TierShell, "bogus", TierRace},
-			want: Options{Tiers: []string{TierShell, "bogus", TierRace}, Timeout: DefaultTimeout, LogDir: madeDir,
+			args: []string{"bogus", TierRace},
+			want: Options{Tiers: []string{"bogus", TierRace}, Timeout: DefaultTimeout, LogDir: madeDir,
 				OwnsLogDir: true, LogDirParent: DefaultTempDir, Jobs: 1},
 			wantTmp: defaultTemps,
 			wantMk:  []string{madeDir},
@@ -204,7 +204,7 @@ func TestParseOptions(t *testing.T) {
 			wantMk:  []string{madeDir},
 		},
 		{
-			name:    "SHELL_TESTS is the shell-tier runner's, not the sweep's",
+			name:    "SHELL_TESTS is not a name the sweep reads",
 			env:     map[string]string{"SHELL_TESTS": "scripts/x_test.sh"},
 			want:    defaults,
 			wantTmp: defaultTemps,
@@ -350,7 +350,7 @@ func TestParseOptionsJobsRefusals(t *testing.T) {
 // line (tierSweepUnknownTierRE in internal/daemon/tier_sweep.go).
 func TestParseOptionsUnknownTier(t *testing.T) {
 	t.Parallel()
-	const want = "tier-sweep: unknown tier bogus (want shell, integration or race)"
+	const want = "tier-sweep: unknown tier bogus (want integration or race)"
 	if got := (&UnknownTierError{Tier: "bogus"}).Error(); got != want {
 		t.Errorf("unknown tier line = %q, want %q", got, want)
 	}
@@ -363,10 +363,13 @@ func TestParseOptionsUnknownTier(t *testing.T) {
 	if m == nil || m[1] != "bogus" {
 		t.Errorf("the daemon's regexp over %q = %q, want the tier bogus", want, m)
 	}
-	for _, tier := range []string{TierShell, TierIntegration, TierRace} {
+	for _, tier := range []string{TierIntegration, TierRace} {
 		if !KnownTier(tier) {
 			t.Errorf("KnownTier(%q) = false, want true", tier)
 		}
+	}
+	if KnownTier(TierShell) {
+		t.Errorf("KnownTier(%q) = true, want false: the sweep no longer offers the shell tier", TierShell)
 	}
 	if KnownTier("bogus") {
 		t.Error("KnownTier(\"bogus\") = true, want false")

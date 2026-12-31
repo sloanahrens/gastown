@@ -90,7 +90,6 @@ func TestBudgetTierKnown(t *testing.T) {
 			t.Parallel()
 			r := newRig(t)
 			oneTagged(r.repo)
-			r.shellOut = shellLine("GREEN")
 			code, _, stderr := r.run(tc.args...)
 			if code != 0 {
 				t.Fatalf("exit code = %d, want 0 (stderr %q)", code, stderr)

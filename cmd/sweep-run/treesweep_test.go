@@ -152,7 +152,7 @@ func TestTreeSweepRefusesArgumentsTreeRootRefusesAndBuildsNothing(t *testing.T) 
 		args []string
 	}{
 		{"no arguments", nil},
-		{"first argument not root", []string{"shell", "/fake/work"}},
+		{"first argument not root", []string{"race", "/fake/work"}},
 		{"--root alone", []string{"--root"}},
 		{"empty value", []string{"--root", ""}},
 	} {

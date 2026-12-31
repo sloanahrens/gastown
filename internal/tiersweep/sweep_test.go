@@ -24,9 +24,6 @@ func (c *fakeClock) now() time.Time { return c.at }
 type rig struct {
 	repo *fakeRepo
 	tier *fakeTier
-	// shellOut is what the shell-tier runner prints, shellCode its exit code.
-	shellOut  string
-	shellCode int
 	// goTestTakes is how long each go test (a gt slot run) advances the clock.
 	goTestTakes time.Duration
 	clock       *fakeClock
@@ -107,10 +104,6 @@ func (r *rig) run(args ...string) (code int, stdout, stderr string) {
 	out := &lineWriter{events: &r.events}
 	var errw bytes.Buffer
 	exec := func(dir string, env []string, argv []string, w io.Writer) int {
-		if len(argv) > 2 && argv[1] == "run" && argv[2] == shellPkg {
-			fmt.Fprint(w, r.shellOut)
-			return r.shellCode
-		}
 		if argv[0] == "gt" {
 			r.clock.at = r.clock.at.Add(r.goTestTakes)
 		}
@@ -186,11 +179,6 @@ func (r *rig) run(args ...string) (code int, stdout, stderr string) {
 	return code, out.buf.String(), errw.String()
 }
 
-// shellLine is the shell-tier runner's summary line with the verdict given.
-func shellLine(verdict string) string {
-	return "tier-sweep: shell " + verdict + " passed=2 failed=0 skipped=0 (logs /l) in 3s\n"
-}
-
 // oneTagged makes the root module hold one integration-tagged package, ./r.
 func oneTagged(r *fakeRepo) {
 	r.lists[". *_test.go"] = []string{"r/r_test.go"}
@@ -214,8 +202,7 @@ func TestSweepTierOrderAndExit(t *testing.T) {
 	cases := []struct {
 		name      string
 		args      []string
-		shellCode int
-		shellOut  string
+		codes     map[string]int
 		wantCode  int
 		wantTiers []string
 		wantErr   string
@@ -226,25 +213,25 @@ func TestSweepTierOrderAndExit(t *testing.T) {
 			wantCode: 0, wantTiers: []string{"integration", "race"},
 		},
 		{
-			name: "the order given is the order run",
-			args: []string{"race", "shell"}, shellOut: shellLine("GREEN"),
-			wantCode: 0, wantTiers: []string{"race", "shell"},
+			name:     "the order given is the order run",
+			args:     []string{"race", "integration"},
+			wantCode: 0, wantTiers: []string{"race", "integration"},
 		},
 		{
 			name: "a RED tier makes the exit 1 and the later tiers still run",
-			args: []string{"shell", "race"}, shellOut: shellLine("RED"), shellCode: 1,
-			wantCode: 1, wantTiers: []string{"shell", "race"},
+			args: []string{"race", "integration"}, codes: map[string]int{". ./r": 1},
+			wantCode: 1, wantTiers: []string{"race", "integration"},
 		},
 		{
 			name:     "an unknown tier exits 2 after the earlier lines and prints no line of its own",
-			args:     []string{"race", "bogus", "shell"},
+			args:     []string{"race", "bogus", "integration"},
 			wantCode: 2, wantTiers: []string{"race"},
-			wantErr: "tier-sweep: unknown tier bogus (want shell, integration or race)",
+			wantErr: "tier-sweep: unknown tier bogus (want integration or race)",
 		},
 		{
 			name: "a RED tier before an unknown one is still printed, and the exit is 2",
-			args: []string{"shell", "bogus"}, shellOut: shellLine("RED"), shellCode: 1,
-			wantCode: 2, wantTiers: []string{"shell"},
+			args: []string{"race", "bogus"}, codes: map[string]int{". ./r": 1},
+			wantCode: 2, wantTiers: []string{"race"},
 			wantErr: "unknown tier bogus",
 		},
 	}
@@ -253,7 +240,7 @@ func TestSweepTierOrderAndExit(t *testing.T) {
 			t.Parallel()
 			r := newRig(t)
 			oneTagged(r.repo)
-			r.shellOut, r.shellCode = tc.shellOut, tc.shellCode
+			r.tier.codes = tc.codes
 			code, stdout, stderr := r.run(tc.args...)
 			if code != tc.wantCode {
 				t.Errorf("exit code = %d, want %d (stderr %q)", code, tc.wantCode, stderr)
@@ -590,11 +577,6 @@ func TestSweepCaseTable(t *testing.T) {
 			name: "TIER_SWEEP_TRIGGER=0 reaches the trigger", tier: "integration",
 			setup:    func(r *rig) { r.repo.files[dockerList] = "internal/beads\n"; r.trigger = "0" },
 			wantLine: "integration GREEN passed=1", wantRuns: []string{". ./internal/beads"},
-		},
-		{
-			name: "the shell tier's line is the runner's, unchanged", tier: "shell",
-			setup:    func(r *rig) { r.shellOut = shellLine("GREEN") },
-			wantLine: "tier-sweep: shell GREEN passed=2 failed=0 skipped=0 (logs /l) in 3s",
 		},
 	}
 	for _, tc := range cases {

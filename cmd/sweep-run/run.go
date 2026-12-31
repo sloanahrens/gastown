@@ -39,7 +39,7 @@ const (
 )
 
 // usage is the line every refusal of the command line prints.
-const usage = "usage: sweep-run --rig R --sha S [--tiers shell,integration,race] [--jobs N] [--out DIR] [--repo DIR]"
+const usage = "usage: sweep-run --rig R --sha S [--tiers integration,race] [--jobs N] [--out DIR] [--repo DIR]"
 
 // envJobs is the worker count the runner passes to the sweep. The sweep reads
 // its own knobs from the environment it is given, so the runner sets this one
@@ -730,7 +730,7 @@ func stableWorkDir(env []string, rig string, tiers []string) (string, string) {
 }
 
 // timingsFile is the file a run replaces with its timings lines, named for the
-// rig and tiers so the shell and integration-race runs keep separate files.
+// rig and tiers so runs of different tier sets keep separate files.
 func timingsFile(env []string, rig string, tiers []string) (string, string) {
 	return claimPath(env, rig, tiers, "timings-"+rig+"-"+strings.Join(tiers, "+")+".jsonl")
 }

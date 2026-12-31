@@ -9,7 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/tiersweep"
 )
 
-// progressCycle is the order the runner's Job runs the tiers after shell.
+// progressCycle is the order the runner's Job runs the tiers.
 var progressCycle = []string{"integration", "race"}
 
 // summaryLine is the line tiersweep.Summary prints for a tier, so every fixture
@@ -34,15 +34,15 @@ func TestProgressNewStartsOnFirstTier(t *testing.T) {
 	}
 }
 
-func TestProgressGreenIntegrationAfterShellAdvancesToRace(t *testing.T) {
+func TestProgressGreenIntegrationAdvancesToRace(t *testing.T) {
 	t.Parallel()
 
 	p := NewProgress("gastown", testSHA, progressCycle)
-	if p.Feed(summaryLine("shell", 3, 0, 0, "", 2)) {
-		t.Fatal("a shell line outside the cycle changed the record")
+	if p.Feed(summaryLine("lint", 3, 0, 0, "", 2)) {
+		t.Fatal("a lint line outside the cycle changed the record")
 	}
 	if p.Running != "integration" {
-		t.Fatalf("Running = %q after shell, want it to stay on integration", p.Running)
+		t.Fatalf("Running = %q after a line outside the cycle, want it to stay on integration", p.Running)
 	}
 	if !p.Feed(summaryLine("integration", 12, 0, 1, "", 45)) {
 		t.Fatal("the integration summary line was not recorded")

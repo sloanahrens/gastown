@@ -154,47 +154,6 @@ func TestRunWritesResultForAPassingSweep(t *testing.T) {
 	}
 }
 
-// TestSweepRunShellTierRunsTheShelltierCommand: a run asked for the shell tier
-// hands the tree's own sweep the clone as its root and the tier name, so the
-// shared shelltier command runs against the checked-out tree, and the runner's
-// summary line and exit reach result.json like any other tier's (gt-b0mwr).
-func TestSweepRunShellTierRunsTheShelltierCommand(t *testing.T) {
-	t.Parallel()
-	const shellSummary = "tier-sweep: shell RED passed=12 failed=1 skipped=0 failed: scripts/a_test.sh (logs %s) in 3m2s"
-	h := newHarness(t, nil, func(_ []string, overrides map[string]string, stdout, _ io.Writer) int {
-		fmt.Fprintf(stdout, "tier-sweep: shell scripts/a_test.sh ...\n")
-		fmt.Fprintf(stdout, shellSummary+"\n", overrides[tiersweep.EnvLogDir])
-		return 1
-	})
-	if code := h.run("--rig", "gastown", "--sha", testSHA, "--tiers", "shell", "--out", h.out, "--repo", "/repo.git"); code != 0 {
-		t.Fatalf("exit code = %d, want 0: a RED tier still leaves a result (stderr %q)", code, h.stderr.String())
-	}
-	if want := []string{"--root", h.work, "shell"}; !equal(h.sweepAt, want) {
-		t.Errorf("sweep ran with %q, want %q: the shell tier runs in the clone", h.sweepAt, want)
-	}
-	r, err := sweeprunner.Read(h.out, "gastown", testSHA)
-	if err != nil {
-		t.Fatalf("read the result: %v", err)
-	}
-	if len(r.Tiers) != 1 || r.Tiers[0].Tier != tiersweep.TierShell {
-		t.Fatalf("result tiers = %+v, want one %s tier", r.Tiers, tiersweep.TierShell)
-	}
-	verdicts, err := sweeprunner.ToTierResults(r)
-	if err != nil {
-		t.Fatalf("convert the result: %v", err)
-	}
-	shell := verdicts[tiersweep.TierShell]
-	if shell.Verdict != "RED" || shell.Passed != 12 || shell.Failed != 1 {
-		t.Errorf("shell = %+v, want RED passed=12 failed=1 from the runner's line and exit", shell)
-	}
-	if !slices.Contains(shell.FailedNames, "scripts/a_test.sh") {
-		t.Errorf("shell failed names = %q, want the script the runner blamed", shell.FailedNames)
-	}
-	if want := filepath.Join(h.out, "logs"); shell.LogDir != want {
-		t.Errorf("shell log dir = %q, want the run's log directory %q", shell.LogDir, want)
-	}
-}
-
 // TestRunReadsTheContainerEnvironment: with no --rig, --sha, --tiers or --jobs on
 // the command line, the run takes the values the rendered container sets.
 func TestRunReadsTheContainerEnvironment(t *testing.T) {
@@ -453,7 +412,7 @@ func TestSweepRunTimings(t *testing.T) {
 	claim := t.TempDir()
 	for _, tc := range []struct{ tiers, file string }{
 		{"integration,race", "timings-gastown-integration+race.jsonl"},
-		{"shell", "timings-gastown-shell.jsonl"},
+		{"race", "timings-gastown-race.jsonl"},
 	} {
 		h := newHarness(t, nil, nil)
 		h.deps.Environ = []string{"GOCACHE=" + filepath.Join(claim, "gocache")}
@@ -1277,16 +1236,16 @@ func TestRunTakesTheVerdictFromTheSweepExit(t *testing.T) {
 	t.Run("a non-zero exit beside one RED tier leaves the GREEN tier GREEN", func(t *testing.T) {
 		t.Parallel()
 		h := newHarness(t, nil, func(_ []string, overrides map[string]string, stdout, _ io.Writer) int {
-			fmt.Fprintf(stdout, "tier-sweep: shell GREEN passed=9 failed=0 skipped=0 (logs %s) in 1s\n", overrides[tiersweep.EnvLogDir])
+			fmt.Fprintf(stdout, "tier-sweep: race GREEN passed=9 failed=0 skipped=0 (logs %s) in 1s\n", overrides[tiersweep.EnvLogDir])
 			fmt.Fprintf(stdout, "tier-sweep: integration RED passed=6 failed=1 skipped=0 failed: pkg/a (logs %s) in 2s\n", overrides[tiersweep.EnvLogDir])
 			return 1
 		})
-		got := runAndReadAll(t, h, "shell", "integration")
-		if got["shell"].Result.Verdict != "GREEN" {
-			t.Errorf("shell = %+v, want GREEN: the sweep ran it and it passed, the failure is integration's", got["shell"].Result)
+		got := runAndReadAll(t, h, "race", "integration")
+		if got["race"].Result.Verdict != "GREEN" {
+			t.Errorf("race = %+v, want GREEN: the sweep ran it and it passed, the failure is integration's", got["race"].Result)
 		}
-		if strings.Contains(got["shell"].Summary, "sweep exited") {
-			t.Errorf("the GREEN tier's summary %q names a contradiction it does not have", got["shell"].Summary)
+		if strings.Contains(got["race"].Summary, "sweep exited") {
+			t.Errorf("the GREEN tier's summary %q names a contradiction it does not have", got["race"].Summary)
 		}
 		if got["integration"].Result.Verdict != "RED" || strings.Contains(got["integration"].Summary, "sweep exited") {
 			t.Errorf("integration = %+v, summary %q, want the sweep's own RED line unchanged", got["integration"].Result, got["integration"].Summary)
@@ -1296,12 +1255,12 @@ func TestRunTakesTheVerdictFromTheSweepExit(t *testing.T) {
 	t.Run("a non-zero exit beside only GREEN lines turns each RED, naming the contradiction", func(t *testing.T) {
 		t.Parallel()
 		h := newHarness(t, nil, func(_ []string, overrides map[string]string, stdout, _ io.Writer) int {
-			fmt.Fprintf(stdout, "tier-sweep: shell GREEN passed=9 failed=0 skipped=0 (logs %s) in 1s\n", overrides[tiersweep.EnvLogDir])
+			fmt.Fprintf(stdout, "tier-sweep: race GREEN passed=9 failed=0 skipped=0 (logs %s) in 1s\n", overrides[tiersweep.EnvLogDir])
 			fmt.Fprintf(stdout, "tier-sweep: integration GREEN passed=7 failed=0 skipped=0 (logs %s) in 1s\n", overrides[tiersweep.EnvLogDir])
 			return 3
 		})
-		got := runAndReadAll(t, h, "shell", "integration")
-		for _, tier := range []string{"shell", "integration"} {
+		got := runAndReadAll(t, h, "race", "integration")
+		for _, tier := range []string{"race", "integration"} {
 			if !strings.Contains(got[tier].Summary, " RED ") || !strings.Contains(got[tier].Note, "sweep exited 3") {
 				t.Errorf("%s summary %q / note %q, want RED with the exit named in the note: no tier can be blamed", tier, got[tier].Summary, got[tier].Note)
 			}
@@ -1601,9 +1560,9 @@ func TestSweepRunNote(t *testing.T) {
 	t.Run("a truncated run keeps the note off every summary and the byte count in every note", func(t *testing.T) {
 		t.Parallel()
 		const pkg = "./internal/race"
-		got, printed := noteRun(t, []string{"tier-sweep: integration RED passed=12 failed=1 skipped=0 failed: " + pkg + " (logs %s) in 3m2s\n"}, 0, "shell", "integration")
+		got, printed := noteRun(t, []string{"tier-sweep: integration RED passed=12 failed=1 skipped=0 failed: " + pkg + " (logs %s) in 3m2s\n"}, 0, "race", "integration")
 		want := fmt.Sprintf(dropped, printed-maxCaptureBytes)
-		for _, tier := range []string{"shell", "integration"} {
+		for _, tier := range []string{"race", "integration"} {
 			if got[tier].Note != want {
 				t.Errorf("%s note = %q, want %q", tier, got[tier].Note, want)
 			}

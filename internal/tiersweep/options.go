@@ -1,6 +1,6 @@
 // Package tiersweep is the hourly tier sweep: the tiers `make gate` does not
-// run (shell, integration, race), plus TierBudget when a command line names
-// it, each reported as one summary line the daemon parses byte for byte.
+// run (integration, race), plus TierBudget when a command line names it, each
+// reported as one summary line the daemon parses byte for byte.
 package tiersweep
 
 import (
@@ -18,15 +18,16 @@ const Name = "tier-sweep"
 
 // The tiers a command line may name, in this order. A run naming none tests
 // TierIntegration then TierRace. TierBudget (budget.go) is a tier a run may
-// also name, but the default run leaves it out.
+// also name, but the default run leaves it out. TierShell is retired: the
+// daemon still reads old records naming it, but the sweep no longer offers it.
 const (
 	TierShell       = "shell"
 	TierIntegration = "integration"
 	TierRace        = "race"
 )
 
-// The environment names the sweep reads. SHELL_TESTS is not among them: the
-// shell tier is the shell-tier runner's, and it passes SHELL_TESTS there.
+// The environment names the sweep reads. SHELL_TESTS is not among them: it
+// belongs to the shell scripts a tree runs, never to the sweep.
 const (
 	EnvSkip    = "TIER_SWEEP_SKIP"
 	EnvTimeout = "TIER_SWEEP_TIMEOUT"
@@ -122,15 +123,15 @@ type Options struct {
 type UnknownTierError struct{ Tier string }
 
 func (e *UnknownTierError) Error() string {
-	return fmt.Sprintf("%s: unknown tier %s (want %s, %s or %s)",
-		Name, e.Tier, TierShell, TierIntegration, TierRace)
+	return fmt.Sprintf("%s: unknown tier %s (want %s or %s)",
+		Name, e.Tier, TierIntegration, TierRace)
 }
 
-// KnownTier reports whether name is a tier a run may name: TierShell, the two
-// tiers a command line naming none runs, and TierBudget.
+// KnownTier reports whether name is a tier a run may name: the two tiers a
+// command line naming none runs, and TierBudget.
 func KnownTier(name string) bool {
 	switch name {
-	case TierShell, TierIntegration, TierRace, TierBudget:
+	case TierIntegration, TierRace, TierBudget:
 		return true
 	}
 	return false

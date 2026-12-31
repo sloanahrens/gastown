@@ -168,7 +168,7 @@ func flagValue(argv []string, flag string) (string, bool) {
 func TestDockerRenderPassesTheTiersItWasGiven(t *testing.T) {
 	t.Parallel()
 	spec := goldenSpec()
-	spec.Tiers = []string{"race", "shell"}
+	spec.Tiers = []string{"race", "integration"}
 	spec.Jobs = 6
 	plan, err := Docker{}.Render(spec)
 	if err != nil {
@@ -178,7 +178,7 @@ func TestDockerRenderPassesTheTiersItWasGiven(t *testing.T) {
 	if !ok {
 		t.Fatalf("the plan renders no step named %q: %v", runnerName(spec), plan.Steps)
 	}
-	if got, _ := envValue(runner.Argv, EnvTiers); got != "race,shell" {
+	if got, _ := envValue(runner.Argv, EnvTiers); got != "race,integration" {
 		t.Errorf("%s = %q, want the tiers in the Spec's order", EnvTiers, got)
 	}
 	if got, _ := envValue(runner.Argv, EnvJobs); got != "6" {
@@ -308,7 +308,7 @@ var invalidSpecRows = []specRow{
 	{"image holds a space", "image", func(s *Spec) { s.Image = "gt-polecat gt-74ix9" }},
 	{"image holds a control character", "image", func(s *Spec) { s.Image = "gt-polecat:\n74ix9" }},
 	{"tier is not one the sweep offers", "tiers", func(s *Spec) { s.Tiers = []string{"weekly"} }},
-	{"tier appears twice", "tiers", func(s *Spec) { s.Tiers = []string{"shell", "shell"} }},
+	{"tier appears twice", "tiers", func(s *Spec) { s.Tiers = []string{"integration", "integration"} }},
 	{"out dir is relative", "outDir", func(s *Spec) { s.OutDir = "out" }},
 	{"out dir holds a control character", "outDir", func(s *Spec) { s.OutDir = "/Users/ops/gt\n/out" }},
 	{"repo dir holds a colon", "repoDir", func(s *Spec) { s.RepoDir = "/Users/ops/gt:stale/.repo.git" }},

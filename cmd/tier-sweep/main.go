@@ -1,7 +1,7 @@
 // Command tier-sweep runs the hourly tier sweep: the tiers `make gate` does not
 // run, each reported as one summary line.
 //
-//	tier-sweep [--root dir] [shell] [integration] [race] [budget]
+//	tier-sweep [--root dir] [integration] [race] [budget]
 //
 // With no tier named it runs integration and race, in that order. Each
 // tier's summary line goes to stdout as the tier ends; the progress lines and
