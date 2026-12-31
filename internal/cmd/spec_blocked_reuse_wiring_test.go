@@ -32,7 +32,7 @@ func (s blockedWiringStore) ShowMultiple(ids []string) (map[string]*beads.Issue,
 // hashes hold across both, so its blocked list is read once; beads' head moves
 // between them, so its list is read on both. Each tick orders the candidates by
 // the inherited priority: be-cand inherits P0 from gt-hi in gastown, so it leads
-// gt-cand, which has the same own priority P2 (gt-bbtsi4).
+// gt-cand, which has the same own priority P2.
 func TestTickBlockedReuseWiring(t *testing.T) {
 	t.Parallel()
 	town := quietWiringTown(t)

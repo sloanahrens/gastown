@@ -17,7 +17,7 @@ import (
 
 // A held rig's bead is skipped by its hold even when its edges also refuse it:
 // the hold, not the blocker, is what stops the rig's beads, and a blocker line
-// would hide it (gt-acn51, gt-vty1v).
+// would hide it.
 func TestSpecDispatchNamesTheRigHoldBeforeABlockersRefusal(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown(cleanSpec("gt-acn51", 2, "2026-09-29T10:00:00Z"))
@@ -34,7 +34,7 @@ func TestSpecDispatchNamesTheRigHoldBeforeABlockersRefusal(t *testing.T) {
 	}
 }
 
-// The admission wiring runs end to end (gt-acn51): the ready board carries no
+// The admission wiring runs end to end: the ready board carries no
 // dependency rows, so the edges the tick refuses on are the ones
 // specBoardDetails read from the rig's store, and the skip line is the tick's
 // own. A tick handed Blockers directly, as the fake does, says nothing about
@@ -156,8 +156,7 @@ func TestSpecDispatchSkipsACandidateItsBlockersRefuse(t *testing.T) {
 // unreadDependencyBeads is a bd whose show answers every id with
 // dependencies_unread set and no listed edge. Its reads go through the real
 // reader, so the one blocking entry the consumers refuse on is the one
-// parseShowIssues appends; deleting that append leaves the bead unblocked
-// (gt-rxlpuq).
+// parseShowIssues appends; deleting that append leaves the bead unblocked.
 func unreadDependencyBeads(t *testing.T) *beads.Beads {
 	t.Helper()
 	return beads.NewPinned(t.TempDir(), beads.WithRunner(func(_ context.Context, args []string) ([]byte, []byte, error) {
@@ -177,7 +176,7 @@ func unreadDependencyBeads(t *testing.T) *beads.Beads {
 
 // A bead whose dependency list bd could not read is a skip, not a dispatch: the
 // board's detail read carries the entry the reader appends, so the tick names
-// it and slings nothing (gt-rxlpuq).
+// it and slings nothing.
 func TestSpecDispatchSkipsABeadWhoseDependencyListIsUnread(t *testing.T) {
 	t.Parallel()
 	store := newCountingStore(unreadDependencyBeads(t))
@@ -205,8 +204,8 @@ func TestSpecDispatchSkipsABeadWhoseDependencyListIsUnread(t *testing.T) {
 // A rework candidate — a bead carrying a resume branch, the work of a seat
 // that died — is admitted by the same blocked-work check as any other
 // candidate. One open blocking edge holds it at the tick: it slings nothing and
-// is a skip, not an error, so the next tick asks again once the blocker closes
-// (gt-1bbhi0). The branch is present on origin, so without the blocker the
+// is a skip, not an error, so the next tick asks again once the blocker closes.
+// The branch is present on origin, so without the blocker the
 // bead would sling onto it; the existing blocker rows never set a resume branch,
 // so this is the row that fails if the rework path were let past admission.
 func TestSpecDispatchSkipsAReworkCandidateWithAnOpenBlocker(t *testing.T) {
@@ -281,7 +280,7 @@ func TestSpecSlingRefusesABeadBlockedAfterTheBoardRead(t *testing.T) {
 
 // A sling whose first read carries an unread dependency list refuses with the
 // sling-refusal marker, so the tick defers the bead and the next board asks
-// again (gt-rxlpuq). The read is the production reader's, not a stub's.
+// again. The read is the production reader's, not a stub's.
 func TestSpecSlingRefusesABeadWhoseDependencyListIsUnread(t *testing.T) {
 	t.Parallel()
 	h := newSlingHarness(t)
@@ -305,8 +304,8 @@ func TestSpecSlingRefusesABeadWhoseDependencyListIsUnread(t *testing.T) {
 }
 
 // A rework sling carries a resume branch the admission must not skip: an open
-// blocker refuses it before any spawn or hook, and --force does not open it
-// (gt-8x7lal). The existing rows never set a resume branch.
+// blocker refuses it before any spawn or hook, and --force does not open it.
+// The existing rows never set a resume branch.
 func TestSpecSlingRefusesAReworkWithAnOpenBlocker(t *testing.T) {
 	t.Parallel()
 	dep := func(id, status string) beads.IssueDep {
@@ -344,7 +343,7 @@ func TestSpecSlingRefusesAReworkWithAnOpenBlocker(t *testing.T) {
 }
 
 // A rework whose blocker has closed dispatches with its resume branch intact,
-// so the rows above refuse the blocker and not every rework (gt-8x7lal).
+// so the rows above refuse the blocker and not every rework.
 func TestSpecSlingDispatchesAReworkWhoseBlockerClosed(t *testing.T) {
 	t.Parallel()
 	const resume = "polecat/garnet/gt-abc123+muu1"
@@ -370,7 +369,7 @@ func TestSpecSlingDispatchesAReworkWhoseBlockerClosed(t *testing.T) {
 }
 
 // A degraded duplicate pool only warns: the bead's own show answered and shows
-// no open blocker, so it still dispatches (gt-ewrtm).
+// no open blocker, so it still dispatches.
 func TestSpecSlingDispatchesWhenOnlyThePoolFetchFailed(t *testing.T) {
 	t.Parallel()
 	h := newSlingHarness(t)
@@ -401,8 +400,8 @@ func TestSpecSlingReadFailureStaysTheReadsError(t *testing.T) {
 }
 
 // The wrapper checks the read a dispatch starts from and no other. executeSling
-// reads the bead again after the spawn to catch a hold written meanwhile
-// (gt-0k7kb); a blocker that opens between the two reads is not that read's
+// reads the bead again after the spawn to catch a hold written meanwhile;
+// a blocker that opens between the two reads is not that read's
 // question, and refusing there would call the bead's fields unreadable.
 func TestSpecSlingChecksBlockersOnlyOnTheFirstRead(t *testing.T) {
 	t.Parallel()
@@ -429,7 +428,7 @@ func TestSpecSlingChecksBlockersOnlyOnTheFirstRead(t *testing.T) {
 }
 
 // Existing skip reasons and dispatch order for a bead that is not blocked are
-// byte-identical with and without the wrapper (gt-ewrtm): the same calls in the
+// byte-identical with and without the wrapper: the same calls in the
 // same order, the same output, and a failed read keeps its own error.
 func TestSpecSlingWrapperLeavesAnUnblockedDispatchUnchanged(t *testing.T) {
 	t.Parallel()
@@ -485,7 +484,7 @@ func blockerGraph(descriptions map[string]string, blockers map[string][]string) 
 }
 
 // A bead two edges above one that creates a path gets that path: the walk is
-// the whole chain, not the direct blockers alone (gt-hgt9j.12).
+// the whole chain, not the direct blockers alone.
 func TestBlockerCreatesWalksTransitive(t *testing.T) {
 	t.Parallel()
 	read := blockerGraph(
@@ -506,7 +505,7 @@ func TestBlockerCreatesWalksTransitive(t *testing.T) {
 }
 
 // A blocker with no Files section declares no path, and skipping it is not an
-// error: most blockers in a plan predate the Files section (gt-hgt9j.12).
+// error: most blockers in a plan predate the Files section.
 func TestBlockerCreatesSkipsBeadsWithoutFiles(t *testing.T) {
 	t.Parallel()
 	read := blockerGraph(
@@ -526,7 +525,7 @@ func TestBlockerCreatesSkipsBeadsWithoutFiles(t *testing.T) {
 }
 
 // A cycle between two beads terminates, each bead is read once, and the path
-// both of them create is returned once (gt-hgt9j.12).
+// both of them create is returned once.
 func TestBlockerCreatesCycleSafe(t *testing.T) {
 	t.Parallel()
 	read := blockerGraph(
@@ -557,7 +556,7 @@ func TestBlockerCreatesCycleSafe(t *testing.T) {
 }
 
 // The walk stops at depth 8: a chain of ten beads answers the eight blockers a
-// path check can resolve and no more (gt-hgt9j.12).
+// path check can resolve and no more.
 func TestBlockerCreatesDepthCap(t *testing.T) {
 	t.Parallel()
 	descriptions := map[string]string{"gt-b0": "## Files\nmodify: f0.go\n"}
@@ -584,8 +583,7 @@ func TestBlockerCreatesDepthCap(t *testing.T) {
 }
 
 // A blocker that cannot be read is an error naming it, never an empty set: the
-// caller refuses the bead rather than passing a path the graph may have held
-// (gt-hgt9j.12).
+// caller refuses the bead rather than passing a path the graph may have held.
 func TestBlockerCreatesReadFailureFailsClosed(t *testing.T) {
 	t.Parallel()
 	read := blockerGraph(
@@ -605,7 +603,7 @@ func TestBlockerCreatesReadFailureFailsClosed(t *testing.T) {
 }
 
 // A blocker whose Files section does not parse is not read as one declaring no
-// paths: the error names the blocker and the bead is refused (gt-hgt9j.12).
+// paths: the error names the blocker and the bead is refused.
 func TestBlockerCreatesUnparsableFilesFailsClosed(t *testing.T) {
 	t.Parallel()
 	read := blockerGraph(
@@ -622,7 +620,7 @@ func TestBlockerCreatesUnparsableFilesFailsClosed(t *testing.T) {
 }
 
 // A bead with no Files section asks nothing of the graph: the path check never
-// reads the set for it, so no blocker is read either (gt-hgt9j.12).
+// reads the set for it, so no blocker is read either.
 func TestBlockerCreatesRootWithoutFilesSkipsTheWalk(t *testing.T) {
 	t.Parallel()
 	reads := 0
@@ -657,8 +655,7 @@ func unexpectedBlockerRead(t *testing.T) func(string) (specdispatch.Spec, []stri
 }
 
 // specFilesBead is a dispatchable bead whose Files section names path with verb,
-// so the lint asks the blocker graph whether an open blocker creates it
-// (gt-hgt9j.12).
+// so the lint asks the blocker graph whether an open blocker creates it.
 func specFilesBead(id, verb, path string) specdispatch.Spec {
 	s := cleanSpec(id, 2, "2026-09-29T12:00:00Z")
 	s.Description = specTestDescription + "\n\n## Files\n" + verb + ": " + path
@@ -669,7 +666,7 @@ func specFilesBead(id, verb, path string) specdispatch.Spec {
 // returns the walk's error naming the blocker, and runSpecLintAt reports that
 // as a refusal rather than a clean lint. A blocker whose Files section does not
 // parse holds the dependent bead the same way (intended: fail closed), since a
-// section that does not parse cannot answer what it creates (gt-hgt9j.12).
+// section that does not parse cannot answer what it creates.
 func TestSpecForLintRefusesAnUnreadableBlocker(t *testing.T) {
 	t.Parallel()
 	bead := specFilesBead("gt-files", "modify", "internal/cmd/new.go")
@@ -717,7 +714,7 @@ func TestSpecForLintRefusesAnUnreadableBlocker(t *testing.T) {
 
 // The tick refuses a bead whose blocker graph cannot be read, with the read's
 // error on the bead's line and no sling: an unreadable graph is never an empty
-// one (gt-hgt9j.12).
+// one.
 func TestBlockerCreatesTickRefusesAnUnreadableGraph(t *testing.T) {
 	t.Parallel()
 	readErr := errors.New("bd show: connection refused")
@@ -744,7 +741,7 @@ func TestBlockerCreatesTickRefusesAnUnreadableGraph(t *testing.T) {
 }
 
 // A Files modify path absent from the target branch passes when an open
-// blocker creates it, and the bead dispatches (gt-hgt9j.12).
+// blocker creates it, and the bead dispatches.
 func TestBlockerCreatesTickPassesAPathABlockerAdds(t *testing.T) {
 	t.Parallel()
 	bead := specFilesBead("gt-files", "modify", "internal/cmd/new.go")
@@ -769,8 +766,7 @@ func TestBlockerCreatesTickPassesAPathABlockerAdds(t *testing.T) {
 }
 
 // A blocker read that fails is returned as its own error, never read as a bead
-// with no blockers: the walk that calls this refuses the bead on it
-// (gt-hgt9j.12).
+// with no blockers: the walk that calls this refuses the bead on it.
 func TestBlockerCreatesReadHelperReturnsTheReadError(t *testing.T) {
 	t.Parallel()
 	readErr := errors.New("bd show: connection refused")

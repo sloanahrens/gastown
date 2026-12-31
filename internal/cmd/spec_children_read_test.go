@@ -80,7 +80,7 @@ func specChildrenFixture(t *testing.T) (db *beadsfake.Fake, ids []string, parent
 // Fifty childless parents cost one ChildrenOf and one ShowMultiple, not one
 // read each: they exist, so each is keyed with an empty list. The parent with a
 // child keeps its child, and the id that does not exist has no key, so the scan
-// reads it alone (gt-4u2gt).
+// reads it alone.
 func TestSpecChildrenReadChildlessParentsCostTwoReads(t *testing.T) {
 	t.Parallel()
 	db, ids, parent, child, missing := specChildrenFixture(t)
@@ -110,8 +110,7 @@ func TestSpecChildrenReadChildlessParentsCostTwoReads(t *testing.T) {
 // through the production default read: specCandidateChildren is given
 // specChildrenReader, the function the tick's default read is, over a store that
 // counts its calls. The children read that runs is specChildrenRead itself, so
-// deleting its ShowMultiple step or reverting it to ChildrenOf turns this red
-// (gt-4u2gt).
+// deleting its ShowMultiple step or reverting it to ChildrenOf turns this red.
 func TestSpecChildrenReadDefaultWiringCostsTwoReadsForChildless(t *testing.T) {
 	t.Parallel()
 	db, ids, _, _, _ := specChildrenFixture(t)
@@ -144,7 +143,7 @@ func (f sqlReaderFunc) SQLCSV(q beadsql.Query) ([][]string, error) { return f(q)
 
 // sqlChildrenClient is a store that answers SQLCSV as a bd database would, or
 // fails with sqlErr, and counts both children reads, so a wiring test holds the
-// default read to the one store's kind takes (gt-ci4bf3, gt-jvv9do).
+// default read to the one store's kind takes.
 type sqlChildrenClient struct {
 	beads.Client
 	records                [][]string
@@ -187,7 +186,7 @@ func bdSQLChildrenRead(b *beads.Beads) error {
 // bdReadFailure runs call against a real bd wrapper over run, and returns the
 // error the wrapper built: the chain a caller of the real store reads — the
 // deadline conversion and the "bd <args>:" prefix — rather than a hand-built
-// one. opts carry the call context a deadline needs (gt-p50pua).
+// one. opts carry the call context a deadline needs.
 func bdReadFailure(t *testing.T, call func(*beads.Beads) error, run func(context.Context, []string) ([]byte, []byte, error), opts ...beads.Option) error {
 	t.Helper()
 	store := beads.NewPinned(t.TempDir(), append(opts, beads.WithRunner(run))...)
@@ -201,7 +200,7 @@ func bdReadFailure(t *testing.T, call func(*beads.Beads) error, run func(context
 // bdDeadlineFailure is the error a bd read returns when the call's deadline
 // ended it before bd answered: the wrapper converts the killed subprocess into
 // its "timed out after ...: context deadline exceeded" chain. The call context
-// is already past its deadline, so no wait is spent (gt-p50pua).
+// is already past its deadline, so no wait is spent.
 func bdDeadlineFailure(t *testing.T, call func(*beads.Beads) error) error {
 	t.Helper()
 	ctx, cancel := context.WithDeadline(context.Background(), time.Time{})
@@ -213,7 +212,7 @@ func bdDeadlineFailure(t *testing.T, call func(*beads.Beads) error) error {
 
 // bdGatewayKillFailure is the error a bd read returns when the gateway ended
 // the call at its cap: exit status 124, as the gateway's shim exits, wrapped by
-// the bd client (gt-p50pua).
+// the bd client.
 func bdGatewayKillFailure(t *testing.T, call func(*beads.Beads) error) error {
 	t.Helper()
 	return bdReadFailure(t, call, func(context.Context, []string) ([]byte, []byte, error) {
@@ -240,7 +239,7 @@ func sqlChildrenCandidates(t *testing.T, db *beadsfake.Fake, n int) (ids []strin
 // installs, specChildrenReader, takes one SQL call and no bd read for a store
 // that answers SQLCSV, and the ChildrenOf read for a store that does not.
 // Mutation: dropping the sqlReader assertion sends the SQLCSV store through
-// ChildrenOf and turns the first leg red (gt-ci4bf3).
+// ChildrenOf and turns the first leg red.
 func TestTickEffSQLChildrenWiring(t *testing.T) {
 	t.Parallel()
 	t.Run("a store with SQLCSV reads one SQL call and no ChildrenOf", func(t *testing.T) {
@@ -283,8 +282,8 @@ func TestTickEffSQLChildrenWiring(t *testing.T) {
 
 // TestTickEffSQLChildrenFallback: a SQL children read that fails for any
 // reason but the deadline is answered by specChildrenRead for its chunk, with
-// the children the SQL read gives; a timed-out chunk makes no second call
-// (gt-jvv9do). Mutation: dropping the fallback fails the chunk's ids, and
+// the children the SQL read gives; a timed-out chunk makes no second call.
+// Mutation: dropping the fallback fails the chunk's ids, and
 // applying it to a timeout calls ChildrenOf and hides the timeout.
 func TestTickEffSQLChildrenFallback(t *testing.T) {
 	t.Parallel()
@@ -372,7 +371,7 @@ func TestTickEffSQLChildrenFallback(t *testing.T) {
 // TestTickEffSQLChildren: one chunk of three ids is one SQL call, its records
 // parsed per parent. Mutation: a per-id read costs three calls, reading the
 // header record as data keys a third parent, and dropping the parse empties the
-// map (gt-x24i61).
+// map.
 func TestTickEffSQLChildren(t *testing.T) {
 	t.Parallel()
 	var calls []beadsql.Query
@@ -409,7 +408,7 @@ func TestTickEffSQLChildren(t *testing.T) {
 // A chunk of three parents, two with children and one childless, is keyed as
 // specChildrenRead keys it: each child keeps its id and status, the childless
 // parent has an entry with no children, and an id the database does not hold
-// has no key (gt-78t3bz).
+// has no key.
 func TestTickEffSQLChildrenKeys(t *testing.T) {
 	t.Parallel()
 	read := sqlReaderFunc(func(beadsql.Query) ([][]string, error) {
@@ -440,8 +439,8 @@ func TestTickEffSQLChildrenKeys(t *testing.T) {
 
 // A chunk read the deadline ended is left for the next tick: one call, no
 // per-bead call, and every id of the chunk reports the timeout. A failure that
-// is not a timeout keeps the per-bead fallback, for that chunk's ids only
-// (gt-qrz8rm). Mutation: dropping the isBDTimeout branch reads each id alone
+// is not a timeout keeps the per-bead fallback, for that chunk's ids only.
+// Mutation: dropping the isBDTimeout branch reads each id alone
 // and reports the reader's own error.
 func TestTickEffTimeoutDoesNotFallBack(t *testing.T) {
 	t.Parallel()
@@ -514,7 +513,7 @@ func (s *chunkReadSpy) read(_ string, ids []string) (map[string][]*beads.Issue, 
 	return kids, nil
 }
 
-// A loop that stops after the third candidate reads the first chunk and no id of the second (gt-4n5f3c).
+// A loop that stops after the third candidate reads the first chunk and no id of the second.
 func TestTickEffChunkNeverAskedNeverRead(t *testing.T) {
 	t.Parallel()
 	cands := specCandidateBoardRead(t, specCandidateFixture()).Candidates[:20]
@@ -535,7 +534,7 @@ func TestTickEffChunkNeverAskedNeverRead(t *testing.T) {
 	}
 }
 
-// An id the loop asks for twice is read once; dropping the served-from-memory check in specCandidateChildren turns this red (gt-4n5f3c).
+// An id the loop asks for twice is read once; dropping the served-from-memory check in specCandidateChildren turns this red.
 func TestTickEffChunkReadOncePerTick(t *testing.T) {
 	t.Parallel()
 	cands := specCandidateBoardRead(t, specCandidateFixture()).Candidates[:20]
@@ -553,7 +552,7 @@ func TestTickEffChunkReadOncePerTick(t *testing.T) {
 
 // Nine wanted candidates asked for in order read eight, then the ninth alone:
 // the chunk's read does not cover the boundary. A chunk size of nine reads all
-// nine once and turns this red (gt-7fv8vp).
+// nine once and turns this red.
 func TestTickEffChunkBoundary(t *testing.T) {
 	t.Parallel()
 	cands := specCandidateBoardRead(t, specCandidateFixture()).Candidates[:9]
@@ -582,8 +581,8 @@ func TestTickEffChunkBoundary(t *testing.T) {
 
 // The ids a chunk left unread because its read timed out fill the next chunk
 // only after the ids that are not late, so a chunk that keeps timing out does
-// not hold the same parents at the front of every tick (gt-6f2yal). With no
-// late set the chunk is the one the loop has always read (gt-8gvizh).
+// not hold the same parents at the front of every tick. With no
+// late set the chunk is the one the loop has always read.
 func TestSpecChildrenChunk(t *testing.T) {
 	t.Parallel()
 	wanted := []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"}
@@ -645,8 +644,7 @@ func lateTickRead(t *testing.T, root, path string, cands []specCandidate, timeou
 
 // The ids of a chunk the deadline ended are kept in a file, and the next tick,
 // which is its own process, fills its chunk with the ids that are not late
-// first, so a chunk that keeps timing out cannot hold the front of every tick
-// (gt-6f2yal).
+// first, so a chunk that keeps timing out cannot hold the front of every tick.
 func TestTickEffTimeoutLeavesTheIdsLateForTheNextTick(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -677,7 +675,7 @@ func TestTickEffTimeoutLeavesTheIdsLateForTheNextTick(t *testing.T) {
 }
 
 // A late-ids file the tick cannot read or keep is an error it reports and a
-// tick that reads in list order, never a clean read (gt-6f2yal).
+// tick that reads in list order, never a clean read.
 func TestSpecLateIDsRefusals(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -703,8 +701,7 @@ func TestSpecLateIDsRefusals(t *testing.T) {
 
 // A late-ids file the tick cannot parse is an error in its report: the daemon
 // discards a successful tick's stderr, so the report is the one path by which
-// the operator learns the tick is reading in list order for want of it
-// (gt-6f2yal).
+// the operator learns the tick is reading in list order for want of it.
 func TestSpecDispatchAtReportsALateIDsFileItCouldNotRead(t *testing.T) {
 	t.Parallel()
 	root := specTickTownWithHold(t)

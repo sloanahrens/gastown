@@ -200,7 +200,7 @@ func TestSpecAnnotatedSavePrunesToListedBeads(t *testing.T) {
 
 // TestSpecAnnotatedTickWiring drives the memory through the wiring the tick
 // runs rather than a copy of it: a first tick annotates a held bead once, and
-// a second tick over the same board makes no comment read (gt-fpxlb).
+// a second tick over the same board makes no comment read.
 func TestSpecAnnotatedTickWiring(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -238,7 +238,7 @@ func TestSpecAnnotatedTickWiring(t *testing.T) {
 
 // TestSpecAnnotatedSecondKeySameTickIsNotReadAgain is the regression test for
 // the stale first entry: two note keys on one bead in one tick both leave the
-// bead remembered at its board count, so the next tick reads nothing (gt-fpxlb).
+// bead remembered at its board count, so the next tick reads nothing.
 func TestSpecAnnotatedSecondKeySameTickIsNotReadAgain(t *testing.T) {
 	t.Parallel()
 	db := annotatedStore(t, "gt-a")
@@ -281,7 +281,7 @@ func TestSpecAnnotatedSecondKeySameTickIsNotReadAgain(t *testing.T) {
 // TestSpecAnnotatedTicksRunConcurrently is the regression test for the
 // unsynchronized memory maps: the tick's callbacks are function values the
 // dispatcher holds, so a second caller must cost a slow read rather than a map
-// race. Run under -race, as CI does (gt-fpxlb).
+// race. Run under -race, as CI does.
 func TestSpecAnnotatedTicksRunConcurrently(t *testing.T) {
 	t.Parallel()
 	a := loadSpecAnnotated(filepath.Join(t.TempDir(), "spec_annotated.json"), "daemon-1")
@@ -365,8 +365,7 @@ func quietRigSaved(t *testing.T, owner string, base time.Time) string {
 }
 
 // TestTickEffQuietRigMemoryAcrossDaemons: the next tick under the same daemon
-// loads the saved read, and a restarted daemon, with a new owner, loads cold
-// (gt-wduoe3).
+// loads the saved read, and a restarted daemon, with a new owner, loads cold.
 func TestTickEffQuietRigMemoryAcrossDaemons(t *testing.T) {
 	t.Parallel()
 	base := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)

@@ -69,7 +69,7 @@ func TestPrintSlotReapReport(t *testing.T) {
 	})
 
 	// A held gate leaves age-only debris in Kept, so the report must not read
-	// as "no gate debris" (gt-c115n).
+	// as "no gate debris".
 	t.Run("held gate", func(t *testing.T) {
 		out := &bytes.Buffer{}
 		printSlotReapReport(slotTestCmd(out), slot.ReapReport{
@@ -172,7 +172,7 @@ func reapWithFailedRemoval() (slot.ReapReport, slot.ContainerVerdict, slot.Conta
 
 // A container whose removal errored sits in Debris and Failed with no error
 // from Reap, so the command must turn it into a non-zero exit and must not
-// count it as removed (gt-uh7hy).
+// count it as removed.
 func TestReap_FailedRemovalIsReported(t *testing.T) {
 	t.Parallel()
 	report, stuck, gone := reapWithFailedRemoval()
@@ -203,7 +203,7 @@ func TestReap_FailedRemovalIsReported(t *testing.T) {
 // TestReapGateContainers drives the command from the town lookup to the exit
 // error in both output modes, so a failed removal that reaches the report but
 // not the exit code, or that the JSON path leaves out, is caught where the
-// operator sees it (gt-ylkm2).
+// operator sees it.
 func TestReapGateContainers(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

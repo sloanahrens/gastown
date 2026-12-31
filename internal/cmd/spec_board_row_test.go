@@ -13,7 +13,7 @@ import (
 )
 
 // A ready-board row carries the fields the lint and the held check read, so the
-// spec a candidate is drawn with is the row's, not a second read (gt-bqj8q).
+// spec a candidate is drawn with is the row's, not a second read.
 func TestSpecFromBoardRowCarriesTheSpec(t *testing.T) {
 	t.Parallel()
 	row := `[{"id":"gt-r1","title":"row title","issue_type":"task","status":"open","priority":1,` +
@@ -40,8 +40,7 @@ func TestSpecFromBoardRowCarriesTheSpec(t *testing.T) {
 
 // The last-moment re-read before a sling is a full show, so the bead's metadata
 // reaches the sling: the consecutive assignee-lock-timeout count is read from
-// there, and a read that dropped it would defer a stuck lock forever
-// (gt-a4cdcd).
+// there, and a read that dropped it would defer a stuck lock forever.
 func TestShowSpecCarriesTheBeadsMetadata(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()
@@ -57,7 +56,7 @@ func TestShowSpecCarriesTheBeadsMetadata(t *testing.T) {
 
 // A ready-board row carries neither the design nor the blocking edges the tick
 // decides on, so one ShowMultiple per rig fills both, over every candidate of
-// the rig (gt-bqj8q, gt-ndad8). A design the row does carry is kept as it is,
+// the rig. A design the row does carry is kept as it is,
 // and the edges are always the read's: a row that says nothing about
 // dependencies is not a row that says there are none.
 func TestSpecBoardDetailsReadsEveryCandidateOncePerRig(t *testing.T) {
@@ -133,7 +132,7 @@ func TestSpecBoardDetailsReadsEveryCandidateOncePerRig(t *testing.T) {
 
 // A failed batched read drops every candidate of that rig, naming the read's
 // own error: with the edges unread, no bead of the batch can be told from a
-// blocked one, so each waits for the next tick (gt-bqj8q, gt-ndad8).
+// blocked one, so each waits for the next tick.
 func TestSpecBoardDetailsDropsCandidatesWhenTheBatchFails(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()
@@ -163,7 +162,7 @@ func TestSpecBoardDetailsDropsCandidatesWhenTheBatchFails(t *testing.T) {
 
 // The candidate loop reads no bead however many candidates the board holds, so
 // its reads do not grow with N. Each bead the tick slings still gets its
-// last-moment re-read before the sling (gt-bqj8q).
+// last-moment re-read before the sling.
 func TestSpecTickCandidateLoopReadsNothing(t *testing.T) {
 	t.Parallel()
 	for _, n := range []int{3, 40} {
@@ -199,8 +198,7 @@ func TestSpecTickCandidateLoopReadsNothing(t *testing.T) {
 }
 
 // The production board reader takes a bare array and an envelope alike. A zero
-// dependent_count on a row no longer says anything about the bead's children
-// (gt-603wu).
+// dependent_count on a row no longer says anything about the bead's children.
 func TestSpecFromBoardRowReadsBothShapes(t *testing.T) {
 	t.Parallel()
 	rows := `[{"id":"gt-zero","issue_type":"task","status":"open","dependent_count":0}]`
@@ -217,10 +215,10 @@ func TestSpecFromBoardRowReadsBothShapes(t *testing.T) {
 
 // Every candidate gets the children read, whatever its board row counted: bd
 // counts only blocks edges there, so a parent whose only children are
-// parent-child edges carries a zero and must still be held on its open child
-// (gt-603wu). The read count is pinned to the candidate count, one each: a
+// parent-child edges carries a zero and must still be held on its open child.
+// The read count is pinned to the candidate count, one each: a
 // candidate that skips the read and a read for a bead that is not a candidate
-// both fail (gt-cjt1p).
+// both fail.
 func TestSpecTickReadsChildrenForEveryCandidate(t *testing.T) {
 	t.Parallel()
 	childless := []string{"gt-k1", "gt-k2", "gt-k3"}

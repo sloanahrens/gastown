@@ -83,7 +83,7 @@ type verdictTick struct {
 
 // newVerdictTick is a tick over n clean beads. No seat is free, so every
 // candidate is skipped at the seat choice: the tick runs every check up to the
-// sling and hooks nothing between ticks (gt-myexrt).
+// sling and hooks nothing between ticks.
 func newVerdictTick(t *testing.T, n int) *verdictTick {
 	t.Helper()
 	v := &verdictTick{
@@ -124,11 +124,11 @@ func (v *verdictTick) wire(f *fakeSpecTown, verdicts *specCandidateVerdicts) spe
 	v.reads = reads
 	env.Reads = reads
 	// The pool has free seats, so a tick with none would refuse every candidate
-	// before its children are read (gt-n3l0sm). Each fixture candidate is pinned
+	// before its children are read. Each fixture candidate is pinned
 	// to an agent the pool has no seat for instead: it reaches the seat choice
 	// and is skipped there, after the checks above it (the children read
 	// included), and none is hooked between ticks. The per-tick limit is set
-	// above every fixture candidate so it never stops the walk (gt-myexrt).
+	// above every fixture candidate so it never stops the walk.
 	env.PerTick = specCandidateFixtureSize + 1
 	env.Verdicts = verdicts
 	board := env.Candidates
@@ -221,8 +221,7 @@ func (v *verdictTick) childRead(_ string, ids []string) (map[string][]*beads.Iss
 // children view. A second tick over the unchanged rows reads no edge at all,
 // since no candidate has a blocking edge, and still reads the children of every
 // candidate in one grouped view: a child added to a childless parent does not
-// move the parent's row, so the memory cannot say the parent is still childless
-// (gt-km9jt, gt-qcl61).
+// move the parent's row, so the memory cannot say the parent is still childless.
 func TestSpecCandidateVerdictsSecondTickReadsNoEdgesButChildren(t *testing.T) {
 	t.Parallel()
 	v := newVerdictTick(t, specCandidateFixtureSize)
@@ -256,7 +255,7 @@ func TestSpecCandidateVerdictsSecondTickReadsNoEdgesButChildren(t *testing.T) {
 		t.Errorf("the second tick counted %d bd reads, want its %d chunked children views only", got, chunks)
 	}
 	// The phase costs at most half the bd reads a tick made before this change,
-	// over the same fixture (gt-km9jt).
+	// over the same fixture.
 	if got := v.reads.Calls(); got > specCandidateReadsBeforeGTKM9JT/2 {
 		t.Errorf("the second tick cost %d bd reads, want at most half the pre-change %d", got, specCandidateReadsBeforeGTKM9JT)
 	}
@@ -274,7 +273,7 @@ func newFakeVerdictTown(v *verdictTick) *fakeSpecTown {
 
 // The scan with no verdict memory and the pre-change per-bead children wiring
 // costs the old number of bd reads, counted at the store: one details batch and
-// one children read per candidate (gt-km9jt).
+// one children read per candidate.
 func TestSpecCandidateScanBeforeTheMemoryReadsChildrenPerBead(t *testing.T) {
 	t.Parallel()
 	v := newVerdictTick(t, specCandidateFixtureSize)
@@ -297,7 +296,7 @@ func TestSpecCandidateScanBeforeTheMemoryReadsChildrenPerBead(t *testing.T) {
 // TestSpecCandidateVerdictsKeyOnTheRigList pins that a verdict is keyed on the
 // town's rig names: the same rig under another rig list is another input, so a
 // verdict stored before the other-rig check is decided again, and the same list
-// in another order is not (gt-qotsst).
+// in another order is not.
 func TestSpecCandidateVerdictsKeyOnTheRigList(t *testing.T) {
 	t.Parallel()
 	none := func(string) *specdispatch.TargetTree { return nil }
@@ -317,7 +316,7 @@ func TestSpecCandidateVerdictsKeyOnTheRigList(t *testing.T) {
 
 // The size gate is one of the knobs a verdict was decided under: a clean
 // verdict reached with lint_over_minutes off is not served to the tick that
-// runs with it set (gt-mtzx6s).
+// runs with it set.
 func TestSpecCandidateVerdictsKeyOnTheSizeGate(t *testing.T) {
 	t.Parallel()
 	none := func(string) *specdispatch.TargetTree { return nil }
@@ -333,8 +332,7 @@ func TestSpecCandidateVerdictsKeyOnTheSizeGate(t *testing.T) {
 }
 
 // A candidate whose row moved is read again, and the verdict the tick reaches
-// is the new one: an edit that unshapes the bead is refused at the next tick
-// (gt-km9jt).
+// is the new one: an edit that unshapes the bead is refused at the next tick.
 func TestSpecCandidateVerdictsAreRereadWhenTheBeadIsEdited(t *testing.T) {
 	t.Parallel()
 	v := newVerdictTick(t, 1)
@@ -359,7 +357,7 @@ func TestSpecCandidateVerdictsAreRereadWhenTheBeadIsEdited(t *testing.T) {
 }
 
 // A label added after a refusal is seen at the next tick on the same row: the
-// size-ok the overseer adds dispatches the bead (gt-j1vazj).
+// size-ok the overseer adds dispatches the bead.
 func TestSpecCandidateVerdictsAreRereadWhenTheLabelsChange(t *testing.T) {
 	t.Parallel()
 	v := newVerdictTick(t, 1)
@@ -381,7 +379,7 @@ func TestSpecCandidateVerdictsAreRereadWhenTheLabelsChange(t *testing.T) {
 	}
 }
 
-// The same labels in another order are the same verdict, served (gt-j1vazj).
+// The same labels in another order are the same verdict, served.
 func TestSpecCandidateVerdictsServeTheSameLabelSetInAnyOrder(t *testing.T) {
 	t.Parallel()
 	v := newVerdictTick(t, 1)
@@ -397,7 +395,7 @@ func TestSpecCandidateVerdictsServeTheSameLabelSetInAnyOrder(t *testing.T) {
 	}
 }
 
-// A record from before the labels field is not served, and is decided again (gt-j1vazj).
+// A record from before the labels field is not served, and is decided again.
 func TestSpecCandidateVerdictsDecideALabellessRecordAgain(t *testing.T) {
 	t.Parallel()
 	v := newVerdictTick(t, 1)
@@ -416,8 +414,7 @@ func TestSpecCandidateVerdictsDecideALabellessRecordAgain(t *testing.T) {
 
 // A blocking edge added between two ticks is seen at the next one, though the
 // bead's own fields did not move and its stored label and shape verdict still
-// applies: the admission edges are the details read's, fresh every tick
-// (gt-km9jt).
+// applies: the admission edges are the details read's, fresh every tick.
 func TestSpecCandidateVerdictsSeeAnAddedEdge(t *testing.T) {
 	t.Parallel()
 	v := newVerdictTick(t, 1)
@@ -437,7 +434,7 @@ func TestSpecCandidateVerdictsSeeAnAddedEdge(t *testing.T) {
 
 // A tick whose knobs differ reads every candidate again: the verdict is a
 // function of the bead and the rules it was decided under, not of the bead
-// alone (gt-km9jt).
+// alone.
 func TestSpecCandidateVerdictsAreRereadWhenTheRulesChange(t *testing.T) {
 	t.Parallel()
 	v := newVerdictTick(t, 1)
@@ -459,7 +456,7 @@ func TestSpecCandidateVerdictsAreRereadWhenTheRulesChange(t *testing.T) {
 
 // A candidate blocked at one tick is eligible at the next once its blocker
 // closes: the blocker's change does not move the dependent's row, so the edges
-// must be the tick's own read, never a served verdict (gt-km9jt).
+// must be the tick's own read, never a served verdict.
 func TestSpecCandidateVerdictsSeeABlockerClose(t *testing.T) {
 	t.Parallel()
 	v := newVerdictTick(t, 1)
@@ -480,7 +477,7 @@ func TestSpecCandidateVerdictsSeeABlockerClose(t *testing.T) {
 
 // A candidate free at one tick is blocked at the next once a blocker reopens:
 // serving the edge verdict from the memory would sling it over the reopened
-// blocker (gt-km9jt).
+// blocker.
 func TestSpecCandidateVerdictsSeeABlockerReopen(t *testing.T) {
 	t.Parallel()
 	v := newVerdictTick(t, 1)
@@ -503,7 +500,7 @@ func TestSpecCandidateVerdictsSeeABlockerReopen(t *testing.T) {
 
 // A candidate the board refuses on its own fields costs no details read once
 // its unchanged row's refusal is known, and is read again the moment the row
-// moves (gt-km9jt).
+// moves.
 func TestSpecCandidateRefusalSkipsTheDetailsRead(t *testing.T) {
 	t.Parallel()
 	v := newVerdictTick(t, 0)
@@ -541,7 +538,7 @@ func TestSpecCandidateRefusalSkipsTheDetailsRead(t *testing.T) {
 // A refused candidate never reaches the container hold, so an open child under
 // it holds nothing: the cycle skips it at the eligibility check, and its
 // children are not asked for (specCandidateChildren leaves it unread). The
-// refusal is named on every tick, not a container hold (gt-qcl61).
+// refusal is named on every tick, not a container hold.
 func TestSpecCandidateRefusedCandidateNeverReachesTheChildrenHold(t *testing.T) {
 	t.Parallel()
 	v := newVerdictTick(t, 0)
@@ -566,8 +563,7 @@ func TestSpecCandidateRefusedCandidateNeverReachesTheChildrenHold(t *testing.T) 
 }
 
 // A child's change is seen by the very next tick: the container hold reads the
-// child set fresh each tick, never from a memory keyed on the parent's row
-// (gt-km9jt).
+// child set fresh each tick, never from a memory keyed on the parent's row.
 func TestSpecCandidateChildrenSeeAChildChangeAtTheNextTick(t *testing.T) {
 	t.Parallel()
 	v := newVerdictTick(t, 1)
@@ -587,7 +583,7 @@ func TestSpecCandidateChildrenSeeAChildChangeAtTheNextTick(t *testing.T) {
 
 // The grouped children read answers eighty candidates in chunks of eight, and a
 // grouped read that fails falls back to one read per bead so only the bead that
-// cannot be read reports (gt-km9jt).
+// cannot be read reports.
 func TestSpecCandidateChildrenReadGrouped(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -634,7 +630,7 @@ func TestSpecCandidateChildrenReadGrouped(t *testing.T) {
 
 // The memory outlives a tick through the annotations file: a verdict saved by
 // one tick is served to the next, and a bead the board no longer lists is
-// dropped (gt-km9jt).
+// dropped.
 func TestSpecCandidateVerdictsPersistAndPrune(t *testing.T) {
 	t.Parallel()
 	v := newVerdictTick(t, 2)
@@ -662,7 +658,7 @@ func TestSpecCandidateVerdictsPersistAndPrune(t *testing.T) {
 
 // An eligible record without a shape is never served — the tick that wrote it
 // never got past the admission check — while a shaped one for an unchanged row
-// is, and a row that moved is never served (gt-km9jt).
+// is, and a row that moved is never served.
 func TestSpecCandidateVerdictsServeOnlyAShapedRecordOfTheSameRow(t *testing.T) {
 	t.Parallel()
 	memory := newSpecAnnotatedTick(t.TempDir(), "daemon-1", func(string) beads.Client { return nil }).memory
@@ -686,7 +682,7 @@ func TestSpecCandidateVerdictsServeOnlyAShapedRecordOfTheSameRow(t *testing.T) {
 }
 
 // A candidate the tick found ineligible is remembered as such: its details are
-// not read again, and the next tick skips it with the same reason (gt-km9jt).
+// not read again, and the next tick skips it with the same reason.
 func TestSpecCandidateVerdictsRememberAnIneligibleRow(t *testing.T) {
 	t.Parallel()
 	memory := newSpecAnnotatedTick(t.TempDir(), "daemon-1", func(string) beads.Client { return nil }).memory
@@ -701,7 +697,7 @@ func TestSpecCandidateVerdictsRememberAnIneligibleRow(t *testing.T) {
 }
 
 // The memory's file is the annotations file the tick already saves, so a tick
-// with no owner keeps no verdicts either (gt-km9jt).
+// with no owner keeps no verdicts either.
 func TestSpecCandidateVerdictsWithoutAnOwnerAreNotRemembered(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -720,8 +716,8 @@ func TestSpecCandidateVerdictsWithoutAnOwnerAreNotRemembered(t *testing.T) {
 // A parent missing from a SUCCESSFUL grouped read is read alone and never read
 // as "no children" from the group: a held container's children must not vanish
 // from the container hold. beads.ChildrenOf drops a childless parent, so a single
-// read that succeeds and has no entry for the parent means it has none
-// (gt-k3me9); only a failed read is an error. Mutation: taking the grouped
+// read that succeeds and has no entry for the parent means it has none;
+// only a failed read is an error. Mutation: taking the grouped
 // absence as an empty child set turns the first row red; reading the single
 // read's absence as an error turns the last row red.
 func TestSpecCandidateChildrenAbsentParentIsReadAloneNotEmpty(t *testing.T) {
@@ -759,7 +755,7 @@ func TestSpecCandidateChildrenAbsentParentIsReadAloneNotEmpty(t *testing.T) {
 
 	// The read has nothing for the parent even alone, as beads.ChildrenOf answers
 	// for a childless parent: no children and no error. Without this the whole
-	// dispatcher stalls on every childless candidate (gt-k3me9).
+	// dispatcher stalls on every childless candidate.
 	silent := specCandidateChildren(root, newSpecTickReads(), read.Candidates, nil, func(_ string, ids []string) (map[string][]*beads.Issue, error) {
 		out := make(map[string][]*beads.Issue, len(ids))
 		for _, id := range ids {
@@ -810,7 +806,7 @@ func skipLines(r specDispatchReport) string {
 
 // A memorised dependent whose blocker reopens is held at the next tick: a
 // candidate with a blocking edge is read in full each tick, since the reopen
-// moves nothing in its row (gt-km9jt, gt-qcl61).
+// moves nothing in its row.
 func TestSpecCandidateVerdictsHoldAMemorisedDependentWhenItsBlockerReopens(t *testing.T) {
 	t.Parallel()
 	v := newVerdictTick(t, 1)
@@ -832,7 +828,7 @@ func TestSpecCandidateVerdictsHoldAMemorisedDependentWhenItsBlockerReopens(t *te
 
 // A memorised dependent is freed at the next tick once its blocker closes again,
 // after a reopen the memory also saw: both directions come from the tick's own
-// read of the edges, never from a stale verdict (gt-km9jt, gt-qcl61).
+// read of the edges, never from a stale verdict.
 func TestSpecCandidateVerdictsFreeAMemorisedDependentWhenItsBlockerCloses(t *testing.T) {
 	t.Parallel()
 	v := newVerdictTick(t, 1)
@@ -857,7 +853,7 @@ func TestSpecCandidateVerdictsFreeAMemorisedDependentWhenItsBlockerCloses(t *tes
 // An edge swapped for another of the same count moves neither the dependent's
 // updated_at (bd keeps it when an edge changes) nor its dependency_count, so the
 // memory cannot see it; the tick reads a candidate with a blocking edge in full
-// and holds the bead on the new blocker (gt-qcl61).
+// and holds the bead on the new blocker.
 func TestSpecCandidateVerdictsSeeASameCountEdgeSwap(t *testing.T) {
 	t.Parallel()
 	v := newVerdictTick(t, 1)
@@ -885,7 +881,7 @@ func TestSpecCandidateVerdictsSeeASameCountEdgeSwap(t *testing.T) {
 }
 
 // The memory's answer matches a fresh read at every blocker state, both
-// directions in turn (gt-km9jt): the same skip lines with the memory and with
+// directions in turn: the same skip lines with the memory and with
 // none.
 func TestSpecCandidateVerdictsMatchAFreshReadAcrossBlockerChanges(t *testing.T) {
 	t.Parallel()
@@ -903,8 +899,7 @@ func TestSpecCandidateVerdictsMatchAFreshReadAcrossBlockerChanges(t *testing.T) 
 }
 
 // A record written before the edges field existed has none: it is read as
-// unremembered and decided fresh, and the tick writes the new record with it
-// (gt-km9jt).
+// unremembered and decided fresh, and the tick writes the new record with it.
 func TestSpecCandidateVerdictsReadAnEdgelessRecordAsUnremembered(t *testing.T) {
 	t.Parallel()
 	v := newVerdictTick(t, 1)
@@ -942,7 +937,7 @@ func TestSpecCandidateVerdictsReadAnEdgelessRecordAsUnremembered(t *testing.T) {
 
 // A container whose children read fails is not dispatched on that tick: the
 // read's error is reported, and the next tick reads the children again and holds
-// the container (gt-km9jt).
+// the container.
 func TestSpecCandidateChildrenAFailedReadIsReadAgainNextTick(t *testing.T) {
 	t.Parallel()
 	v := newVerdictTick(t, 1)
@@ -965,7 +960,7 @@ func TestSpecCandidateChildrenAFailedReadIsReadAgainNextTick(t *testing.T) {
 // A remembered eligible candidate's children are read every tick, not only a
 // container's: the memory keeps no childless verdict, so the grouped read names
 // all three candidates on the second tick too, and the container is still held
-// while its child is open (gt-qcl61).
+// while its child is open.
 func TestSpecCandidateVerdictsReadEveryCandidatesChildrenEachTick(t *testing.T) {
 	t.Parallel()
 	v := newVerdictTick(t, 3)
@@ -987,7 +982,7 @@ func TestSpecCandidateVerdictsReadEveryCandidatesChildrenEachTick(t *testing.T) 
 
 // A child added to a candidate the memory remembers as childless is seen at the
 // next tick: the parent's row does not move when a child is added, so only a
-// read of its children can hold it (gt-qcl61).
+// read of its children can hold it.
 func TestSpecCandidateChildrenAddedToARememberedChildlessParentIsHeld(t *testing.T) {
 	t.Parallel()
 	v := newVerdictTick(t, 1)
@@ -1005,7 +1000,7 @@ func TestSpecCandidateChildrenAddedToARememberedChildlessParentIsHeld(t *testing
 
 // A container held by its open child, whose blocker then closes, is held as a
 // container and not dispatched: the blocked tick decides nothing to remember,
-// so the freed tick reads the children in full (gt-qcl61).
+// so the freed tick reads the children in full.
 func TestSpecCandidateBlockedContainerIsHeldOnceItsBlockerCloses(t *testing.T) {
 	t.Parallel()
 	v := newVerdictTick(t, 1)
@@ -1026,8 +1021,8 @@ func TestSpecCandidateBlockedContainerIsHeldOnceItsBlockerCloses(t *testing.T) {
 // A ready chore is refused by the dispatcher's type rule and is reported as one
 // not-eligible skip line naming its refusal, so the tick log says why it took no
 // seat. A ready P5 task is refused by the priority ceiling too, but it is backlog
-// and prints no line, or every backlog bead would print one on every tick
-// (gt-jr5elm). The P2 task beside them is the candidate.
+// and prints no line, or every backlog bead would print one on every tick.
+// The P2 task beside them is the candidate.
 func TestSpecCandidatesReportTypeRefusalAndSkipBacklog(t *testing.T) {
 	t.Parallel()
 	board := []*beads.Issue{
@@ -1062,7 +1057,7 @@ func TestSpecCandidatesReportTypeRefusalAndSkipBacklog(t *testing.T) {
 
 // A bead refused as an agent or epic kind, as assigned, or as deferred gets no
 // skip line: those refusals are the bead's own state or kind, and reporting them
-// would print one line per such bead on every tick (gt-jr5elm).
+// would print one line per such bead on every tick.
 func TestSpecCandidatesStaySilentOnKindAndStateRefusals(t *testing.T) {
 	t.Parallel()
 	board := []*beads.Issue{
@@ -1085,7 +1080,7 @@ func TestSpecCandidatesStaySilentOnKindAndStateRefusals(t *testing.T) {
 
 // The dry run prints the type refusal in its skipped section and no line for the
 // backlog bead: the report is built from the production candidate read, and no
-// bead is slung (gt-jr5elm).
+// bead is slung.
 func TestSpecDispatchDryRunReportsTypeRefusalNotBacklog(t *testing.T) {
 	t.Parallel()
 	townRoot := specTown(t)
@@ -1117,7 +1112,7 @@ func TestSpecDispatchDryRunReportsTypeRefusalNotBacklog(t *testing.T) {
 
 // A backlog bead past the priority ceiling is refused every tick and prints no
 // skip line: the board read reports nothing for it, so a busy backlog stays out
-// of the tick log (gt-jr5elm).
+// of the tick log.
 func TestSpecCandidatesStaySilentOnBacklogPriority(t *testing.T) {
 	t.Parallel()
 	board := []*beads.Issue{
