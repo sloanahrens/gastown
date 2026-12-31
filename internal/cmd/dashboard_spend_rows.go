@@ -185,6 +185,33 @@ func noteLines(note string) []string {
 	return strings.Split(note, "\n")
 }
 
+// samplesIn wraps a cost samples read so every row's At carries loc. The
+// spend report formats a row's time in the time's own zone, and the rest of the
+// dashboard reads those strings as local wall clock, so the rows are stamped
+// in the reader's zone before the report sees them. A failed read returns its
+// error unchanged with no rows, and a nil read stays nil so the caller's
+// fallback is untouched.
+func samplesIn(read costSamplesRead, loc *time.Location) costSamplesRead {
+	if read == nil {
+		return nil
+	}
+	return func(kind string, since time.Time, limit int) ([]beads.Sample, error) {
+		rows, err := read(kind, since, limit)
+		if err != nil {
+			return nil, err
+		}
+		if rows == nil {
+			return nil, nil
+		}
+		out := make([]beads.Sample, len(rows))
+		for i, row := range rows {
+			row.At = row.At.In(loc)
+			out[i] = row
+		}
+		return out, nil
+	}
+}
+
 // deepSeekSpendRowsFirst is the spend source when the town may have
 // deepseek_balance rows: every poll folds them before the file source, and a
 // town with usable rows is answered from them. file answers only while the town

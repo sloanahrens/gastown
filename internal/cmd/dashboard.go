@@ -542,7 +542,7 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 	rework := newDashReworkReader(townRoot).withStages(om.stagesSince)
 	loads := newDashLoads(townRoot, time.Now)
 	mango := dashboardMangoPath(townRoot, mangoDir)
-	spend, spendReason := resolveSpend(spendCmd, beadReads.costSamples, whyLog)
+	spend, spendReason := resolveSpend(spendCmd, samplesIn(beadReads.costSamples, time.Local), whyLog)
 	// The System updates section joins the pipeline runs through the same
 	// cadence the Deploys reader uses (Config.DeploysEvery is set from the same
 	// constant), so the section's own faster poll costs no Forgejo calls.
