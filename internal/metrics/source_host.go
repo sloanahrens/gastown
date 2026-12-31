@@ -23,8 +23,8 @@ const hostCommandTimeout = 5 * time.Second
 // the macOS commands the operator uses by hand, plus one timed bead read for
 // what bd costs it. In container mode the CPU share comes from the container's
 // own cgroup and the Docker Desktop disk from the host agent's probe file,
-// because sysctl, top, lsof and docker inside a container read the container
-// (gt-jd1fcj). A probe that cannot give a reading leaves its column nil rather
+// because sysctl, top, lsof and docker inside a container read the container.
+// A probe that cannot give a reading leaves its column nil rather
 // than inventing a number, and the failure is counted in host_probe_failures so
 // a column that is nil because its command failed, hung, printed nothing or
 // printed something the parser could not read is a number in the record and not
@@ -301,7 +301,7 @@ func (s hostSource) probes() []hostProbe {
 	return []hostProbe{
 		{
 			// The one-minute load average, so the record's seat counts are read
-			// against the host they share (gt-b9j3o.3). One minute is the window
+			// against the host they share. One minute is the window
 			// the snapshot's hour is about; the five- and fifteen-minute figures
 			// wash it out.
 			column: "load1",

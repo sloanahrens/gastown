@@ -81,7 +81,7 @@ type UsageSeats struct {
 
 // ReadUsageSeats indexes the seats the usage records name, so a landing whose
 // bead carries no model of its own can still be given the model of the seat
-// that wrote it (gt-p9pok).
+// that wrote it.
 //
 // A seat whose records name two models is ambiguous and left out of SeatModels:
 // a polecat's name is bound to its model (internal/polecat's name pool), so two

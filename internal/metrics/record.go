@@ -6,7 +6,7 @@
 // A record is one JSON line: the fixed keys v, ts, placement, errors and
 // durations, then one top-level key per source group. Keys and columns are
 // additive within Version and a column is never renamed, so a reader of an
-// older record keeps working on a newer one (gt-pkrmg).
+// older record keeps working on a newer one.
 package metrics
 
 import (

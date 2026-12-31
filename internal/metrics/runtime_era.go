@@ -29,7 +29,7 @@ const (
 
 // eraHoldoutMinLandings is the fewest landings the last era must hold before the
 // holdout is that whole era; under it the holdout is the later 30% of the last
-// era. The figure is the floor the bead's Constraints set (gt-t9b5e4). Nothing in
+// era. The figure is the floor the bead's Constraints set. Nothing in
 // the tree measures it, so it is a chosen floor, not a derived one.
 const eraHoldoutMinLandings = 300
 

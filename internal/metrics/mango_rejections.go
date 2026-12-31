@@ -18,7 +18,7 @@ import (
 // by the om checklist pattern each refusal matched and by the agent seat that
 // authored the work, week by week. It joins the landing worker's review log to
 // the MERGE REJECTION notes the refusals left on the beads and reads nothing
-// else; gt land om-stats owns the town-wide verdict counts (gt-b9j3o.10).
+// else; gt land om-stats owns the town-wide verdict counts.
 
 // RejectionPatternUnclassified is the row a rejection counts in when its note
 // matched no checklist rule.
@@ -93,7 +93,7 @@ func classifyRejectionPattern(findings []string) string {
 // rejectionBlockRE finds a rejection block's header, anchored the way
 // land.ParseRejectionNote anchors it: a marker quoted inside a finding is
 // content, not a block. Only the boundary is read here; the fields inside a
-// block belong to land (gt-9bioi.1).
+// block belong to land.
 var rejectionBlockRE = regexp.MustCompile(`^` + regexp.QuoteMeta(land.MergeRejectionNoteMarker) + ` \(attempt ([0-9]+)\): `)
 
 // rejectionFindingRE reads a rejection block's finding line, the
@@ -119,8 +119,8 @@ type rejectionBlock struct {
 // order. A block is its header and the lines that continue it: the fields and
 // findings FormatRejectionNote writes, and the gate tail. The notes carry
 // later notes after a block, and their prose is not part of the refusal, so a
-// block ends at its first line the block's grammar does not admit
-// (gt-b9j3o.10). A note with no block yields none.
+// block ends at its first line the block's grammar does not admit.
+// A note with no block yields none.
 func rejectionBlocks(notes string) []rejectionBlock {
 	lines := strings.Split(notes, "\n")
 	var blocks []rejectionBlock
@@ -288,8 +288,7 @@ func MangoRejectionsSection(ctx context.Context, env Env) (string, error) {
 
 // townReviewRecords reads the town's review log: the records the digest's
 // tables join, and the lines that are not records. The digest reads it once
-// and hands the same lines to the refusal tables and the first-pass table
-// (gt-b9j3o.15).
+// and hands the same lines to the refusal tables and the first-pass table.
 func townReviewRecords(env Env) ([]land.ReviewRecord, int, error) {
 	path := land.TownReviewsFile(env.Town).Path
 	data, err := env.ReadFile(path)
@@ -321,7 +320,7 @@ func mangoRejectionsSection(ctx context.Context, env Env, records []land.ReviewR
 // parseReviewRecords reads the log's lines into records. A line that is not a
 // record, names no bead or no verdict is skipped and counted, so the section
 // can say how many lines it could not attribute; a follow-up queue line names
-// no verdict on purpose and is skipped uncounted (gt-3arxj); a record with no
+// no verdict on purpose and is skipped uncounted; a record with no
 // instant is kept, so a log that lost one fails the section rather than a week.
 func parseReviewRecords(data []byte) ([]land.ReviewRecord, int) {
 	var records []land.ReviewRecord
@@ -337,8 +336,7 @@ func parseReviewRecords(data []byte) ([]land.ReviewRecord, int) {
 			continue
 		}
 		// A follow-up queue line is the feed's bookkeeping rather than a
-		// verdict, and land.IsQueueLine is the one decision on what one is
-		// (gt-3arxj).
+		// verdict, and land.IsQueueLine is the one decision on what one is.
 		if land.IsQueueLine([]byte(line)) {
 			continue
 		}

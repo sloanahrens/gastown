@@ -19,7 +19,7 @@ import (
 // merged passed their first om review, and how many reviews a merge took. It is
 // the view the polecat context fix is read against, so it counts the towns'
 // merged beads by the author kind the review data already carries rather than
-// deriving a kind of its own (gt-b9j3o.15).
+// deriving a kind of its own.
 
 // firstPassKinds are the kinds the table prints, in its row order. The
 // overseer's work is counted beside the table, not in it: the view is the

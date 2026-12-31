@@ -28,7 +28,7 @@ type EvalRow struct {
 	EmbedMinutes   *float64
 	JevMinutes     *float64
 	// OMRounds and Agent are the review rounds and the seat agent the landing
-	// record carries, which the evaluation splits its rows by (gt-he1f8o). A
+	// record carries, which the evaluation splits its rows by. A
 	// record with no review rows and a crew landing leave them zero and empty.
 	OMRounds int
 	Agent    string

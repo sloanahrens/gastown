@@ -108,7 +108,7 @@ func firstStderrLine(stderr string) string {
 
 // unwrapBdData returns the data member of a bd JSON envelope: bd 1.2.2 prints
 // {"schema_version": N, "data": ...} where the loaders read the rows, so an
-// array read as one would decode to nothing (gt-rgj98). Output with no
+// array read as one would decode to nothing. Output with no
 // schema_version is returned unchanged, so a bare array still decodes. An
 // envelope with no data member yields nil, which the loaders refuse rather
 // than read as an empty answer.

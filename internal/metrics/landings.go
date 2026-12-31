@@ -231,8 +231,8 @@ func landingModel(l LedgerRow, usage map[string]Usage, seats UsageSeats) string 
 }
 
 // landingSubmitted is when a landing was submitted: the READY TO LAND block's
-// own stamp, which gt done writes with the submission and no comment moves
-// (gt-t2jhf), else the bead's latest done event. A stamp after the landing
+// own stamp, which gt done writes with the submission and no comment moves,
+// else the bead's latest done event. A stamp after the landing
 // belongs to a run that did not produce it, so it is not this landing's stamp,
 // whether the notes or the feed carries it: a later run that resubmitted the
 // bead rewrites the note too.
@@ -356,7 +356,7 @@ func WriteLandings(w io.Writer, header []string, rows []Row) error {
 //
 // The cells are copied verbatim, which encoding/csv's CRLF mode does not do: it
 // drops a bare CR and rewrites every LF in a cell as CRLF, so a value a
-// snapshot carried would not reach the file as written (gt-yr3kn).
+// snapshot carried would not reach the file as written.
 func writeRecord(w io.Writer, cells []string) error {
 	var b strings.Builder
 	for i, c := range cells {

@@ -112,7 +112,7 @@ func (reviewSource) Collect(ctx context.Context, env Env) (map[string]any, error
 		// tail of an append, or a line this source cannot attribute. A
 		// follow-up queue line has no verdict on purpose: land.IsQueueLine is
 		// the one decision on what one is, and the feed's bookkeeping is not a
-		// review (gt-3arxj).
+		// review.
 		if json.Unmarshal(line, &rec) != nil || rec.BeadID == "" || rec.Verdict == "" || land.IsQueueLine(line) {
 			continue
 		}
@@ -242,7 +242,7 @@ func reviewDir(town, rig string) (string, bool) {
 // hold, which is the store's answer rather than a failed read.
 //
 // The store's argv carries --allow-stale, so a bead reads as stale as the store
-// last synced: the hourly counts tolerate that (gt-vu312).
+// last synced: the hourly counts tolerate that.
 func reviewBeadRow(ctx context.Context, env Env, dir, bead string) (BeadRow, bool, error) {
 	callCtx, cancel := context.WithTimeout(ctx, reviewBdTimeout)
 	defer cancel()

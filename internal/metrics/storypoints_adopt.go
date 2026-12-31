@@ -19,7 +19,7 @@ import (
 	"github.com/steveyegge/gastown/internal/storypoints"
 )
 
-// The story-points adoption step (gt-y2xi5a). The retrain proposes weights; this
+// The story-points adoption step. The retrain proposes weights; this
 // step decides with storypoints.Adopt and, on adoption, writes the proposal as
 // the town's runtime weights — the file the estimator reads — keeping the file it
 // replaced as a numbered version beside it. The step never writes a proposal it
@@ -494,7 +494,7 @@ func (c Commands) revertToCheckedInStoryPoints(real RealTown, env Env) error {
 }
 
 // storyPointsAdoptionsName is the log, beside the runtime weights, of each adoption
-// the weekly run makes, for the week-after check of the next bead (gt-q2rrvb).
+// the weekly run makes, for the week-after check of the next bead.
 const storyPointsAdoptionsName = "adoptions.jsonl"
 
 // storyPointsAdoption is one line of the adoptions log: the adoption's time, the
@@ -610,7 +610,7 @@ func (c Commands) firstAdoptionRevertedUnrecorded(env Env, runtimePath string, a
 
 // recordRevertFound records the check of an adoption whose revert happened and whose
 // check line did not get written, as reverted, and says so: the next weekly run then
-// finds the adoption checked and goes on to the retrain (gt-skeyaw).
+// finds the adoption checked and goes on to the retrain.
 func (c Commands) recordRevertFound(env Env, logPath string, adopted *storyPointsAdoption, now time.Time, inferred string) error {
 	at := adopted.At
 	check := storyPointsAdoption{Event: "checked", At: now, Adopted: &at, Outcome: "reverted",
@@ -669,7 +669,7 @@ func (c Commands) checkStoryPointsAdoption(ctx context.Context, real RealTown, e
 	if err != nil {
 		// A first adoption's revert removes the runtime file: when that is the file
 		// missing and the revert's own version file is there, the revert happened
-		// and its check line was not written (gt-skeyaw).
+		// and its check line was not written.
 		if adopted.Previous == "" && errors.Is(err, fs.ErrNotExist) {
 			if reverted, rerr := c.firstAdoptionRevertedUnrecorded(env, runtimePath, adopted); rerr != nil {
 				return rerr
@@ -691,7 +691,7 @@ func (c Commands) checkStoryPointsAdoption(ctx context.Context, real RealTown, e
 		if previous, err = storyPointsReadWeights(env, filepath.Join(filepath.Dir(runtimePath), adopted.Previous)); err != nil {
 			// A later adoption's revert renames the version file it replaced over the
 			// runtime file, so the version file the log names is gone and the runtime
-			// file, which loaded, holds the restored weights (gt-skeyaw).
+			// file, which loaded, holds the restored weights.
 			if errors.Is(err, fs.ErrNotExist) {
 				return c.recordRevertFound(env, logPath, adopted, now, "inferred: the version file "+adopted.Previous+" is missing and the runtime weights file loads")
 			}

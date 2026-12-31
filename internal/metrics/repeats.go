@@ -59,8 +59,7 @@ type RepeatBead struct {
 
 // RepeatedFindings reports the findings that restate a finding of an earlier
 // round of their own bead, matched by file and by the words of title and claim
-// rather than by the finding id, which the review log re-hashes every round
-// (gt-657q2).
+// rather than by the finding id, which the review log re-hashes every round.
 //
 // A finding repeats when a record of the same bead with a lower Attempt names a
 // finding on the same file whose title and claim share at least
@@ -179,7 +178,7 @@ var repeatWordRe = regexp.MustCompile(`[\p{L}\p{N}]+`)
 // least RepeatSimilarityThreshold of the words of their title and claim.
 //
 // It is the match RepeatedFindings counts a repeat by, exported so the
-// recurrence comparison reuses it instead of copying the rule (gt-3ohcu0).
+// recurrence comparison reuses it instead of copying the rule.
 func SimilarFindings(a, b land.ReviewFindingText) bool {
 	return similarFindings(newRepeatFinding(a), newRepeatFinding(b))
 }
@@ -228,7 +227,7 @@ func repeatShare(repeated, findings int) float64 {
 //
 // A line that is not a review record counts in Skipped, so a log the reader
 // cannot read is never an empty report. A follow-up queue line is the feed's
-// bookkeeping rather than a verdict and is skipped uncounted (gt-3arxj); a
+// bookkeeping rather than a verdict and is skipped uncounted; a
 // line with no bead names no review a report could place.
 func ReadRepeatReport(r io.Reader, since time.Time) (RepeatReport, error) {
 	records, skipped, err := readRepeatRecords(r)
@@ -258,7 +257,7 @@ func readRepeatRecords(r io.Reader) ([]land.ReviewRecord, int, error) {
 	skipped := 0
 	tooLong, err := land.ScanReviewLines(r, func(raw []byte) {
 		// A queue line carries a bead and an instant like a verdict, so it is
-		// refused before it can pass as one (gt-3arxj).
+		// refused before it can pass as one.
 		if len(raw) == 0 || land.IsQueueLine(raw) {
 			return
 		}

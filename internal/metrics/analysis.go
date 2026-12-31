@@ -105,7 +105,7 @@ type AnalysisOptions struct {
 	// the mango stage (ensureMango) and runs the stage over the targets. Zero
 	// means off: no git archive, no go build and no mango command run, and the
 	// panel's targets is an empty list. The operator parked the box search as a
-	// quarterly offline re-run (gt-3w21le, gt-maf1kh).
+	// quarterly offline re-run.
 	BoxSearch bool
 	// LookPath finds go on PATH: the build runs only when it is found, so a
 	// daemon image with no toolchain uses the binary it carries. Nil is the
@@ -205,7 +205,7 @@ func AnalysisDir(town string) string {
 type AnalysisResult struct {
 	// DayDir is the directory the extract wrote the day's tables into, so a
 	// caller can read the footer beside them. It is empty on a run that was not
-	// due, where no extract ran (gt-t9ll9c).
+	// due, where no extract ran.
 	DayDir   string
 	Ran      bool
 	Dir      string
@@ -229,7 +229,7 @@ var errNoAnalysisBdGatewayDecision = errors.New("analysis: AnalysisOptions.BdGat
 
 // analysisPhases times the daily analysis's phases on Env's clock and reports
 // each one when it ends, failed or not, so a slow hour names the phase that
-// spent its time (gt-a8jgci). The end of one phase is the start of the next, so
+// spent its time. The end of one phase is the start of the next, so
 // the lines partition the analysis rather than overlap.
 type analysisPhases struct {
 	now     func() time.Time
@@ -313,7 +313,7 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 	}
 	phases := newAnalysisPhases(env, o.Reportf)
 	// A day whose extract finished before an earlier run timed out is reused, so
-	// this run pays for the analysis steps alone (gt-zd3zsq).
+	// this run pays for the analysis steps alone.
 	dayDir, reused := reusableExtract(env, filepath.Join(env.Town, ".runtime", "metrics"), now)
 	if reused {
 		o.Reportf("analyse: reusing today's extract in %s", dayDir)

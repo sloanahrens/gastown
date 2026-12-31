@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// The split and the statistics of the story-points evaluation (gt-wizcsy): the
+// The split and the statistics of the story-points evaluation: the
 // held-out test part of the landed rows, and for the blended estimate, each of
 // its three inputs and a constant, how far the predicted minutes land from the
 // polecat minutes the bead took. Printing them is gt-htz2cb.
