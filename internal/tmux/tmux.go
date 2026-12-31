@@ -196,16 +196,15 @@ const noTownSocket = "gt-no-town-socket"
 // EnvAgentReady is the tmux session env var the agent's SessionStart hook
 // (gt prime --hook) sets to signal the agent has started. WaitForCommand uses
 // it as a ZFC-compliant fallback to detect wrapped agents whose
-// pane_current_command stays a shell (gt-sk5u).
+// pane_current_command stays a shell.
 const EnvAgentReady = "GT_AGENT_READY"
 
-// AllowLiveTmuxEnv set to "1" opts a test binary out of the live-socket guards
-// (gt-yav3).
+// AllowLiveTmuxEnv set to "1" opts a test binary out of the live-socket guards.
 const AllowLiveTmuxEnv = "BEADS_TEST_ALLOW_LIVE_TMUX"
 
 // refuseLiveSessionCreate refuses a create that would land on the tmux server
-// the test process itself runs inside, where it reads as a phantom polecat
-// (gt-2bj). It guards creation, not NewTmux, so read-only tests need no harness.
+// the test process itself runs inside, where it reads as a phantom polecat.
+// It guards creation, not NewTmux, so read-only tests need no harness.
 func (t *Tmux) refuseLiveSessionCreate() error {
 	if !testing.Testing() {
 		return nil
@@ -249,8 +248,8 @@ func NewTmux() *Tmux {
 // socket, else GT_TMUX_SOCKET (tmuxEnv), which EnsureBindingsOnSocket embeds
 // in its bindings so an interactive CLI without InitRegistry still targets the
 // town server. For a test binary (refuseTmuxEnv) that fallback is refused,
-// since an inherited GT_TMUX_SOCKET would attach it to the production server
-// (gt-yav3); a hermetic harness (internal/testutil) sets an isolated gt-test-*
+// since an inherited GT_TMUX_SOCKET would attach it to the production server;
+// a hermetic harness (internal/testutil) sets an isolated gt-test-*
 // default socket with SetDefaultSocket before this runs, so only a test
 // bypassing that harness reaches the refusal.
 func resolveNewTmuxSocket(defaultSocket, tmuxEnv string, refuseTmuxEnv bool) (string, error) {
@@ -353,12 +352,12 @@ func (t *Tmux) wrapError(err error, stderr string, args []string) error {
 	}
 	// tmux names a missing target differently per subcommand family:
 	// set-environment and show-environment say "no such session", while
-	// has-session and kill-session say "can't find session" (gt-jv0k3).
+	// has-session and kill-session say "can't find session".
 	// A sandboxed session is reached through `openshell sandbox exec`, whose
 	// gateway answers with its not-found status once the sandbox is gone; that
 	// is a session that does not exist. Only the status's quoted message field
 	// counts: the same words in a proxy or log line would hide a live sandbox
-	// behind a false "gone" (gt-u0rwr). internal/sandbox.CLI draws the same line.
+	// behind a false "gone". internal/sandbox.CLI draws the same line.
 	if strings.Contains(stderr, "session not found") ||
 		strings.Contains(stderr, "can't find session") ||
 		strings.Contains(stderr, "no such session") ||
@@ -390,7 +389,7 @@ func (e tmuxTextError) Is(target error) bool { return target == e.is }
 // checkHostPaths validates workDir and the command's binary on this host before
 // a session starts. A prefixed Tmux cannot stat either: the session runs inside
 // a wrapper (a sandbox) and a host stat would refuse a session that starts
-// there (gt-jqg8s). It still refuses a relative workDir, which has no anchor.
+// there. It still refuses a relative workDir, which has no anchor.
 func (t *Tmux) checkHostPaths(workDir, command string) error {
 	if len(t.execPrefix) != 0 {
 		if workDir != "" && !filepath.IsAbs(workDir) {
@@ -458,8 +457,7 @@ func (t *Tmux) NewSessionWithCommand(name, workDir, command string) error {
 		return err
 	}
 	// A session the router sends to a sandbox is created by the routed client,
-	// guards included: workDir and the binary exist only inside the sandbox
-	// (gt-byiyo).
+	// guards included: workDir and the binary exist only inside the sandbox.
 	if rt := t.routeFor(name); rt != nil {
 		return rt.NewSessionWithCommand(name, workDir, command)
 	}
@@ -473,7 +471,7 @@ func (t *Tmux) NewSessionWithCommand(name, workDir, command string) error {
 	// Defense-in-depth: unset CLAUDECODE and config.IdentityEnvVars from the tmux
 	// server's global environment so new sessions do not inherit them: CLAUDECODE
 	// breaks nested-session detection (GH#1666), and a BD_ACTOR=daemon global
-	// makes gt done reject a polecat with "you are daemon" (gt-xyr). Each session
+	// makes gt done reject a polecat with "you are daemon". Each session
 	// gets identity vars only from its own command or -e flags.
 	_, _ = t.run("set-environment", "-g", "-u", "CLAUDECODE")
 	for _, k := range config.IdentityEnvVars {
@@ -520,7 +518,7 @@ func (t *Tmux) NewSessionWithCommandAndEnv(name, workDir, command string, env ma
 	if err := validateSessionName(name); err != nil {
 		return err
 	}
-	// Same delegation as NewSessionWithCommand (gt-byiyo).
+	// Same delegation as NewSessionWithCommand.
 	if rt := t.routeFor(name); rt != nil {
 		return rt.NewSessionWithCommandAndEnv(name, workDir, command, env)
 	}
@@ -672,7 +670,7 @@ func (t *Tmux) EnsureSessionFreshWithCommand(name, workDir, command string) erro
 // EnsureSessionFreshWithCommandAndEnv is EnsureSessionFreshWithCommand but
 // also seeds session env via -e, which sets it before the shell starts so the
 // initial pane and its subprocesses (e.g. bd) inherit it; SetEnvironment after
-// creation reaches only new panes, not the running pane's tree (gt-neycp).
+// creation reaches only new panes, not the running pane's tree.
 // If an existing session has a healthy agent, returns ErrSessionRunning.
 func (t *Tmux) EnsureSessionFreshWithCommandAndEnv(name, workDir, command string, env map[string]string) error {
 	if err := validateSessionName(name); err != nil {
@@ -697,7 +695,7 @@ func (t *Tmux) EnsureSessionFreshWithCommandAndEnv(name, workDir, command string
 
 // exactSessionTarget returns name as a tmux session target matching that
 // session only: tmux resolves a session target by prefix, so "kx" also matches
-// "kx-b" and a kill aimed at a dead session can hit a neighbor (gt-u4lr9). The
+// "kx-b" and a kill aimed at a dead session can hit a neighbor. The
 // "=" prefix restricts lookup to an exact match. psmux (the Windows tmux) does
 // not support it, so Windows keeps the bare session name.
 func exactSessionTarget(name string) string {
@@ -784,7 +782,7 @@ func (t *Tmux) KillSessionWithProcesses(name string) error {
 		return rt.KillSessionWithProcesses(name)
 	}
 	// Disarm any pane-died hook BEFORE killing anything. gt no longer installs
-	// the auto-respawn hook (gt-4k3fj.3), but a session made by an older
+	// the auto-respawn hook, but a session made by an older
 	// binary may still carry it, and it would respawn the process 3 seconds
 	// after we kill it, creating a zombie that fights every kill attempt.
 	_ = t.SetRemainOnExit(exactPaneTarget(name), false)
@@ -1236,8 +1234,7 @@ func (t *Tmux) KillServer() error {
 
 // removeDeadSocketFile unlinks this server's socket file once no server answers
 // on it. tmux never unlinks a socket when its server exits, so the file
-// outlived every kill and nothing pruned it — one per test server per run
-// (gt-20di).
+// outlived every kill and nothing pruned it — one per test server per run.
 func (t *Tmux) removeDeadSocketFile() {
 	if !t.ownsSocketFile() {
 		return
@@ -1465,7 +1462,7 @@ func (t *Tmux) SendKeys(session, keys string) error {
 // This prevents race conditions where Enter arrives before paste is processed.
 func (t *Tmux) SendKeysDebounced(session, keys string, debounceMs int) (retErr error) {
 	// Send text using literal mode (-l) to handle special chars. The "--"
-	// terminator stops tmux from parsing leading-dash text as flags (gt-cs0).
+	// terminator stops tmux from parsing leading-dash text as flags.
 	if _, err := t.run("send-keys", "-t", session, "-l", "--", keys); err != nil {
 		return err
 	}
@@ -1479,7 +1476,7 @@ func (t *Tmux) SendKeysDebounced(session, keys string, debounceMs int) (retErr e
 }
 
 // SendKeysRaw sends keystrokes without adding Enter.
-// The "--" terminator prevents leading-dash keys from being parsed as flags (gt-cs0).
+// The "--" terminator prevents leading-dash keys from being parsed as flags.
 func (t *Tmux) SendKeysRaw(session, keys string) error {
 	_, err := t.run("send-keys", "-t", session, "--", keys)
 	return err
@@ -1784,7 +1781,7 @@ func (t *Tmux) sendMessageToTarget(target, text string) error {
 			}
 		} else {
 			// "--" stops tmux from parsing a chunk that happens to start
-			// with a dash as flags (gt-cs0).
+			// with a dash as flags.
 			if _, err := t.run("send-keys", "-t", target, "-l", "--", chunk); err != nil {
 				return err
 			}
@@ -1816,7 +1813,7 @@ func (t *Tmux) sendKeysLiteralWithRetry(target, text string, timeout time.Durati
 	var lastErr error
 
 	for t.clk().Now().Before(deadline) {
-		// "--" stops tmux from parsing leading-dash message text as flags (gt-cs0).
+		// "--" stops tmux from parsing leading-dash message text as flags.
 		_, err := t.run("send-keys", "-t", target, "-l", "--", text)
 		if err == nil {
 			return nil
@@ -1937,7 +1934,7 @@ func isTmuxIndex(value string) bool {
 // SessionAgentPreset resolves the harness preset of the agent running in
 // session from the session's own GT_AGENT, GT_TOWN_ROOT and GT_RIG. The town
 // root falls back to townRootHint, then the process town root. It returns the
-// GT_AGENT value; ok=false means the harness is unknown. (claude-9a8)
+// GT_AGENT value; ok=false means the harness is unknown.
 func (t *Tmux) SessionAgentPreset(session, townRootHint string) (string, *config.AgentPresetInfo, bool) {
 	if session == "" {
 		return "", nil, false
@@ -1953,7 +1950,7 @@ func (t *Tmux) SessionAgentPreset(session, townRootHint string) (string, *config
 
 // SessionAgentRegistry returns the agent registry of the town and rig the
 // session belongs to (see sessionScope), so presets overridden in that town's
-// or rig's settings/agents.json apply and no other rig's do (gt-rg4f1).
+// or rig's settings/agents.json apply and no other rig's do.
 func (t *Tmux) SessionAgentRegistry(session, townRootHint string) *config.AgentRegistry {
 	townRoot, rigPath := t.sessionScope(session, townRootHint)
 	return config.AgentRegistryFor(townRoot, rigPath)
@@ -1978,8 +1975,8 @@ func (t *Tmux) sessionScope(session, townRootHint string) (townRoot, rigPath str
 
 // escapeAllowed reports whether agent identity permits the vim-mode Escape
 // (nudge delivery step 5). Claude Code reads a mid-tool-call Escape as an
-// operator interrupt (gt-cyyg). An unidentified harness fails safe: custom
-// town agents went unidentified and were interrupted for weeks (claude-9a8).
+// operator interrupt. An unidentified harness fails safe: custom
+// town agents went unidentified and were interrupted for weeks.
 func escapeAllowed(preset *config.AgentPresetInfo, ok bool) bool {
 	if !ok || preset == nil {
 		return false
@@ -2001,7 +1998,7 @@ func (t *Tmux) NudgeSessionWithOpts(session, message string, opts NudgeOpts) err
 	// Each `gt nudge` CLI invocation is a separate process, so the in-process
 	// channel semaphore below provides no cross-process protection. Without
 	// this, concurrent nudges interleave send-keys/Enter and produce garbled
-	// or empty input. (GH#gt-ukl8)
+	// or empty input.
 	if opts.TownRoot != "" {
 		lockPath := nudgeFlockPath(opts.TownRoot, session)
 		unlock, err := acquireFlockLock(t.clk(), lockPath, nudgeLockTimeout)
@@ -2027,7 +2024,7 @@ func (t *Tmux) NudgeSessionWithOpts(session, message string, opts NudgeOpts) err
 	// 0. Pre-delivery: dismiss Rewind menu if the session is stuck in it.
 	// A previous nudge or user action may have triggered Claude Code's
 	// double-Escape Rewind UI, which captures all input. Dismiss it first
-	// so the nudge can be delivered normally. (GH#gt-8el)
+	// so the nudge can be delivered normally.
 	if t.isInRewindMode(target) {
 		t.dismissRewindMode(target)
 	}
@@ -2053,7 +2050,7 @@ func (t *Tmux) NudgeSessionWithOpts(session, message string, opts NudgeOpts) err
 	}
 
 	// 4. Adaptive post-text delay: scales with message length to give tmux
-	// enough time to process all chunks under load. (GH#gt-0b5)
+	// enough time to process all chunks under load.
 	t.clk().Sleep(adaptiveTextDelay(len(sanitized)))
 
 	if sendEscape {
@@ -2072,7 +2069,7 @@ func (t *Tmux) NudgeSessionWithOpts(session, message string, opts NudgeOpts) err
 		// combining with ours to form the double-Escape that activates Rewind.
 		// If triggered, dismiss Rewind and re-send the message (Rewind
 		// consumed the original input). Skip the second Escape to avoid
-		// re-triggering. (GH#gt-8el)
+		// re-triggering.
 		if t.isInRewindMode(target) {
 			t.dismissRewindMode(target)
 			// Re-send message text — Rewind consumed the original input.
@@ -2121,7 +2118,7 @@ func (t *Tmux) NudgePane(pane, message string) error {
 	}
 	defer releaseNudgeLock(pane)
 
-	// 0. Pre-delivery: dismiss Rewind menu if active. (GH#gt-8el)
+	// 0. Pre-delivery: dismiss Rewind menu if active.
 	if t.isInRewindMode(pane) {
 		t.dismissRewindMode(pane)
 	}
@@ -2145,7 +2142,7 @@ func (t *Tmux) NudgePane(pane, message string) error {
 		return err
 	}
 
-	// 4. Adaptive post-text delay: scales with message length. (GH#gt-0b5)
+	// 4. Adaptive post-text delay: scales with message length.
 	t.clk().Sleep(adaptiveTextDelay(len(sanitized)))
 
 	if sendEscape {
@@ -2156,7 +2153,7 @@ func (t *Tmux) NudgePane(pane, message string) error {
 		// 6. Wait 600ms — must exceed bash readline's keyseq-timeout (500ms default)
 		t.clk().Sleep(600 * time.Millisecond)
 
-		// 6.5. Post-Escape: check if our Escape triggered Rewind mode. (GH#gt-8el)
+		// 6.5. Post-Escape: check if our Escape triggered Rewind mode.
 		if t.isInRewindMode(pane) {
 			t.dismissRewindMode(pane)
 			_ = t.sendMessageToTarget(pane, sanitized)
@@ -2221,7 +2218,7 @@ func (t *Tmux) CheckStartupBlocked(session string) error {
 //
 // The dialog is a select list whose option order and default focus are not
 // stable across agent releases, so the option to choose is read from the pane
-// and the cursor is moved onto it (gt-nc1t). Claude Code 2.1.274 focuses
+// and the cursor is moved onto it. Claude Code 2.1.274 focuses
 // "No, exit" first, which makes the previous blind Enter quit Claude and kill
 // the pane.
 //
@@ -2265,7 +2262,7 @@ func (t *Tmux) AcceptWorkspaceTrustDialog(session string) error {
 // It returns an error, leaving the dialog untouched, when the pane does not show
 // a single focused option and a single trust-granting option: every keypress
 // into an unread dialog is a coin flip between granting trust and exiting the
-// agent, and exiting destroys the session (gt-nc1t). Returning the error instead
+// agent, and exiting destroys the session. Returning the error instead
 // leaves the pane alive for CheckStartupBlocked to report, which fails the spawn
 // loudly and lets the caller roll back.
 func (t *Tmux) selectTrustDialogOption(session, content string) error {
@@ -2273,7 +2270,7 @@ func (t *Tmux) selectTrustDialogOption(session, content string) error {
 	// live dialog does, so it has to be ruled out before the list is read:
 	// navigation would otherwise succeed and send the keys into the agent's
 	// composer. A live dialog renders at the bottom of the pane, so a prompt
-	// drawn below the dialog markers is what separates the two (gt-sd1o).
+	// drawn below the dialog markers is what separates the two.
 	if promptAppearsAfterStartupBlocker(content) {
 		return nil
 	}
@@ -2300,7 +2297,7 @@ func (t *Tmux) selectTrustDialogOption(session, content string) error {
 // loudly when the session died instead. Selecting a dialog's exit option is
 // indistinguishable from a successful accept at the moment Enter is sent; the
 // pane's survival is the signal that separates them, and without this check the
-// spawn fails later with an opaque "can't find pane" (gt-nc1t).
+// spawn fails later with an opaque "can't find pane".
 //
 // blocker is the name containsBlockingStartupDialog reports for the dialog, so a
 // different blocking dialog appearing next (the bypass warning, say) counts as
