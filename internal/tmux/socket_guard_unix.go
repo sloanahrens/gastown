@@ -19,7 +19,7 @@ const (
 	// newSessionSocketProbeTimeout bounds the list-sessions probe. It has to
 	// outlast a healthy server on a loaded host, where the tmux client's own
 	// exec is slow: at 1s a concurrent create at load 30 was refused as a
-	// hijacked socket (gt-h9z false positive, 2026-09-27). A listener that
+	// hijacked socket (false positive, 2026-09-27). A listener that
 	// never answers is still refused, just after this long.
 	newSessionSocketProbeTimeout = 5 * time.Second
 )
@@ -110,7 +110,7 @@ func unlinkDeadSocketFile(clk clockwork.Clock, ops socketOps, socketPath string)
 			// to any inode that is not a socket with the same ECONNREFUSED a
 			// dead socket gets, so without this a plain file, a directory or
 			// a symlink at the path read as a dead socket and was deleted
-			// (gt-22hdp.39; macOS answers ENOTSOCK, which hid it).
+			// (macOS answers ENOTSOCK, which hid it).
 			if info, err := ops.lstat(socketPath); err == nil && info.Mode()&os.ModeSocket != 0 {
 				_ = ops.remove(socketPath)
 			}

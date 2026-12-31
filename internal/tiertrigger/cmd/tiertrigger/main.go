@@ -129,7 +129,7 @@ func runGo(args ...string) ([]byte, error) {
 // out. It asks twice, untagged and with the integration tag, both times with
 // the package's tests, because an import reached only from a _test.go file or a
 // tagged file is still code those tests build: a change to it must run them
-// (om, gt-e69b2).
+// (om).
 func listDeps(run func(args ...string) ([]byte, error), getwd func() (string, error), pkg string) ([]string, error) {
 	root, err := getwd()
 	if err != nil {
@@ -140,7 +140,7 @@ func listDeps(run func(args ...string) ([]byte, error), getwd func() (string, er
 	// Mac's /tmp is /private/tmp). Resolving the root, and comparing each
 	// directory with both spellings, keeps every repo import from reading as
 	// the module cache — which would silently shrink the trigger set to the
-	// package's own directory (om, gt-e69b2).
+	// package's own directory (om).
 	if root, err = filepath.EvalSymlinks(root); err != nil {
 		return nil, fmt.Errorf("resolve the repo root: %w", err)
 	}
@@ -176,7 +176,7 @@ func listDeps(run func(args ...string) ([]byte, error), getwd func() (string, er
 // repoRel places dir under root, returning it slash-spelled and relative. ok is
 // false for a directory that is genuinely outside the repository, such as the
 // module cache. A directory the root cannot be compared with at all is an
-// error: unknown runs the package, a silent drop would not (om, gt-e69b2).
+// error: unknown runs the package, a silent drop would not (om).
 func repoRel(root, dir string) (string, bool, error) {
 	rel, err := filepath.Rel(root, dir)
 	if err != nil {

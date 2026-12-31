@@ -22,7 +22,7 @@ const RevertStaleAge = 30 * time.Minute
 // landing being reverted, the revert work bead once it is filed (empty while
 // the branch is still being built), and when the build began. The landing
 // worker writes it in the rig's red-main state file under "revert"
-// (landworker.MainState, gt-zkdwt).
+// (landworker.MainState).
 type Revert struct {
 	Culprit string `json:"culprit"`
 	Bead    string `json:"bead,omitempty"`

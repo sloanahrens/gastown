@@ -3,8 +3,8 @@
 //
 // Evaluate is pure: it reads no clock and does no I/O, so the day it judges is
 // the UTC day of the now its caller passes. Its callers are the dispatcher
-// gate, the abuse limiter and the customer dashboard (plan rows S5 and O6,
-// gt-6eejf); none calls it yet.
+// gate, the abuse limiter and the customer dashboard (plan rows S5 and
+// O6); none calls it yet.
 //
 // The spend lags what a workspace has run: a usage record is written when a
 // bead ends, so work still in flight is uncounted and the cap can be overshot

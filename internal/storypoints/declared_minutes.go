@@ -4,8 +4,8 @@ import "math"
 
 // The declared-lines curve maps a bead's declared added-line count to minutes.
 // It is the least-squares fit of ln(actual story points) on ln(declared lines)
-// over the 657 landed beads that declared a Change line (estimator v2 design,
-// gt-gl12sr; fit sd .62). It reads 6.6 minutes at 30 lines, 12.1 at 100 and
+// over the 657 landed beads that declared a Change line (estimator v2 design;
+// fit sd .62). It reads 6.6 minutes at 30 lines, 12.1 at 100 and
 // 17.26 at 200.
 const (
 	declaredMinutesScale    = 1.17

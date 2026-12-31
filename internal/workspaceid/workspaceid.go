@@ -2,8 +2,8 @@
 // optional town file settings/workspaces.json.
 //
 // Its callers are the beads that give the events feed, usage records, resource
-// sampler rows and the sandbox inventory a workspace id (plan rows M2 to M5,
-// gt-m7o6q).
+// sampler rows and the sandbox inventory a workspace id (plan rows M2 to
+// M5).
 package workspaceid
 
 import (

@@ -192,7 +192,7 @@ var DaemonClientTools = []ClientToolPin{
 	},
 	// Docker publishes no checksum file beside this tgz, so the docker sha256 is
 	// our own hash of the download, not a publisher digest (trust on first use;
-	// accepted risk, gt-sx34i).
+	// accepted risk).
 	{
 		Name:   "docker",
 		URL:    "http://forgejo:3000/api/packages/bot-registry/generic/docker/29.8.2/docker-29.8.2.tgz",
