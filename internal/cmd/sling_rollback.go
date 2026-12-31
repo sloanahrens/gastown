@@ -138,7 +138,7 @@ func (s slingRollback) rollback(spawnInfo *SpawnedPolecatInfo, beadID, hookWorkD
 
 	// 2. Release the bead — only while it is still hooked to this polecat —
 	// and undo the spawn: a fresh sandbox is removed, a reused one is kept,
-	// and only a branch this sling created may go (gt-7evi4).
+	// and only a branch this sling created may go.
 	//
 	// No seat claim to drop when there is no spawn: a claim belongs to a spawn
 	// and is dropped by its rollback, so a failure before the spawn has none
@@ -159,7 +159,7 @@ func (s slingRollback) cleanupSpawned(spawnInfo *SpawnedPolecatInfo, rigName, be
 	// wrote this sling's bead into the seat's intent record; a sling that
 	// claimed the seat since overwrote it with its own, and releasing the
 	// claim or removing the sandbox and branch under it would destroy that
-	// sling's work (gt-7izlwj). So read the seat's record before touching
+	// sling's work. So read the seat's record before touching
 	// anything.
 	//
 	// The read and the release below are two steps, not one atomic step: a
@@ -175,7 +175,7 @@ func (s slingRollback) cleanupSpawned(spawnInfo *SpawnedPolecatInfo, rigName, be
 		// An unreadable record does not say who holds the seat, so its slot
 		// and branch are not this sling's to undo. The seat claim
 		// still goes back: no session will ever exist for this spawn, and a
-		// leaked claim shadows a free seat until its TTL (gt-t8q5).
+		// leaked claim shadows a free seat until its TTL.
 		// releaseSeatClaim drops only this spawn's own claim file and needs no
 		// town root.
 		s.releaseSeat(spawnInfo)
@@ -200,13 +200,13 @@ func (s slingRollback) cleanupSpawned(spawnInfo *SpawnedPolecatInfo, rigName, be
 			style.Dim.Render("○"), spawnInfo.PolecatName, heldBead, not)
 		// The claim is this spawn's own, not the holding sling's: a claim
 		// belongs to one spawn, so releasing it cannot drop the other sling's
-		// seat, and left on disk it shadows a free seat until its TTL (gt-t8q5).
+		// seat, and left on disk it shadows a free seat until its TTL.
 		s.releaseSeat(spawnInfo)
 		s.clearSeatClaim(spawnInfo, spawnedFor)
 		// The seat now serves another sling's bead, but this sling's own bead
 		// may still be hooked to it. It belongs to this failed sling, not to
 		// the other, so it goes back too; only the seat's slot, sandbox and
-		// branch stay with the sling that holds them (gt-t04zom).
+		// branch stay with the sling that holds them.
 		if beadID == "" || beadID == heldBead {
 			return
 		}
@@ -217,7 +217,7 @@ func (s slingRollback) cleanupSpawned(spawnInfo *SpawnedPolecatInfo, rigName, be
 	// The spawn's seat claim goes with the spawn: no session will ever exist
 	// for this polecat, so the seat it reserved must not stay reserved. This is
 	// the one path every caller-side failure after a spawn comes through —
-	// returning before the cleanup below, which is best-effort (gt-t8q5).
+	// returning before the cleanup below, which is best-effort.
 	s.releaseSeat(spawnInfo)
 	s.clearSeatClaim(spawnInfo, spawnedFor)
 
@@ -281,7 +281,7 @@ func (s slingRollback) giveBackWork(spawnInfo *SpawnedPolecatInfo, beadID, hookW
 	if restoreErr != nil {
 		// The restore failed, so the bead is still hooked to the polecat being
 		// removed. Fall through and release it instead of dropping it from
-		// release and leaving it wedged (gt-34z9v).
+		// release and leaving it wedged.
 		fmt.Printf("  %s Restore failed, releasing instead: %v\n", style.Dim.Render("Warning:"), restoreErr)
 	}
 	if restored {

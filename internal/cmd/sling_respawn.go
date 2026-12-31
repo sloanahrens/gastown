@@ -17,7 +17,7 @@ import (
 )
 
 // A sling that follows a round of work is not a respawn, and the per-bead
-// respawn limit must not spend the bead on it (gt-tatcn). The limit is enforced
+// respawn limit must not spend the bead on it. The limit is enforced
 // in polecat_spawn.go, which clears the rounds behind a submission here before
 // it reads the count.
 //
@@ -119,8 +119,8 @@ func handDispatch(identity func() string, daemon daemonMarker, stdoutIsTTY func(
 // count is cleared once a seat exists (recordSlingRespawn), so an unreadable
 // state file does not stand between them and the work. An automated sling is
 // held to the limit — the rounds behind a submission for landing are cleared
-// first (gt-tatcn), and then the refusal stands — and --force overrides it
-// without spending or clearing anything (gt-jogkx). stores is where the bead's
+// first, and then the refusal stands — and --force overrides it
+// without spending or clearing anything. stores is where the bead's
 // submission is read from; the spawn path passes the real one.
 func admitSlingRespawn(stores slingStores, townRoot, rigName string, opts SlingSpawnOptions) error {
 	if opts.HookBead == "" || opts.Force || opts.Deliberate {
@@ -159,12 +159,12 @@ func admitSlingRespawn(stores slingStores, townRoot, rigName string, opts SlingS
 // spending it, and does so here rather than at the gate, so a sling that never
 // reaches a polecat leaves the count it found. An automated sling spends the
 // budget. --force does neither: the override gets past the limit without
-// touching the count (gt-jogkx).
+// touching the count.
 //
 // A count that cannot be written is reported (to warn) and the spawn keeps its
 // seat: the polecat is already attached, and the count it leaves behind is the
 // safe direction — a deliberate sling leaves the bead as it found it, and an
-// automated one stays at its limit rather than silently re-arming (gt-u3hc1).
+// automated one stays at its limit rather than silently re-arming.
 func recordSlingRespawn(warn io.Writer, townRoot string, opts SlingSpawnOptions) polecat.RespawnMark {
 	if opts.HookBead == "" || opts.Force {
 		return polecat.RespawnMark{}

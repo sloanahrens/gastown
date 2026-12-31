@@ -37,7 +37,7 @@ type slingStores struct {
 	routed func(dir string) slingStore
 	// opts are the construction options every bd store sling opens gets. The
 	// spec sling binds the tick trace's call observer here, so each store it
-	// opens counts its bd calls on the step that spends them (gt-h3bka5). A
+	// opens counts its bd calls on the step that spends them. A
 	// fake store (pinned or routed non-nil) answers its calls itself and takes
 	// none of them.
 	opts []beads.Option
@@ -136,7 +136,7 @@ func (s slingStores) show(townRoot, beadID string) (*beads.Issue, error) {
 // show reads the bead. It is bd's parent-child view (`bd show --children`,
 // which unions the issue and wisp tables), never the raw dependency scan: a
 // parent-child edge is stored child → parent, so a "down" scan of that table
-// answers a leaf bead with its PARENT (gt-gektq).
+// answers a leaf bead with its PARENT.
 func (s slingStores) children(townRoot, beadID string) ([]*beads.Issue, error) {
 	if townRoot == "" {
 		if root, err := workspace.FindFromCwdOrError(); err == nil {
@@ -148,7 +148,7 @@ func (s slingStores) children(townRoot, beadID string) ([]*beads.Issue, error) {
 
 // comments reads beadID's comments the way show reads the bead: from the
 // database that owns it. Used to find the submission a rework bead came back
-// from (gt-lid6d).
+// from.
 func (s slingStores) comments(townRoot, beadID string) ([]beads.Comment, error) {
 	if townRoot == "" {
 		if root, err := workspace.FindFromCwdOrError(); err == nil {
