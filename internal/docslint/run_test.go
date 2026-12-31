@@ -170,7 +170,7 @@ func TestRunCleanTreeExitsZero(t *testing.T) {
 }
 
 // TestRunEmptyGlobIsAnEmptyTier checks a root with none of the paths a tier scans
-// is an empty tier: findings still list, and a clean one exits 0 (gt-et39).
+// is an empty tier: findings still list, and a clean one exits 0.
 func TestRunEmptyGlobIsAnEmptyTier(t *testing.T) {
 	t.Parallel()
 	t.Run("a finding still prints", func(t *testing.T) {
