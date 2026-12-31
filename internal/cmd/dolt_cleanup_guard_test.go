@@ -231,7 +231,7 @@ func TestResolveDestructiveActor(t *testing.T) {
 
 // TestAuthorizeCleanupForceRefusesUnidentifiedActor covers the guard helper:
 // with no env identity and no terminal, --force must fail closed before the
-// authorization bead is looked up, so no database can be removed (gt-kz9k0).
+// authorization bead is looked up, so no database can be removed.
 func TestAuthorizeCleanupForceRefusesUnidentifiedActor(t *testing.T) {
 	t.Parallel()
 	err := authorizeCleanupForce(t.TempDir(), "", false, "hq-abc")

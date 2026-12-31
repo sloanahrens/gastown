@@ -11,7 +11,7 @@ import (
 )
 
 // externalContainerTownRoot writes a town root whose mayor/town.json names the
-// town's Dolt listener and the Docker container that runs it (gt-xeb1x), and
+// town's Dolt listener and the Docker container that runs it, and
 // returns it.
 func externalContainerTownRoot(t *testing.T, container string) string {
 	t.Helper()
@@ -43,7 +43,7 @@ var doltContainerCommands = []struct {
 // TestDoltContainerCommandsRefuseAnUnusableContainerName: every command that
 // resolves the town's Dolt reports a dolt.external_container that is not a
 // Docker container name, instead of reading it as a town with no container and
-// acting on a host process (gt-xeb1x).
+// acting on a host process.
 //
 //testpolicy:allow parallel — the dolt commands resolve the town root from process-wide cwd and GT_TOWN_ROOT
 func TestDoltContainerCommandsRefuseAnUnusableContainerName(t *testing.T) {
@@ -67,7 +67,7 @@ func TestDoltContainerCommandsRefuseAnUnusableContainerName(t *testing.T) {
 
 // TestDoltContainerCommandsSurfaceDockerFailures: start, stop and restart reach
 // Dolt through docker, and a docker that cannot run is the command's error; the
-// imposter sweep refuses a container town outright (gt-xeb1x).
+// imposter sweep refuses a container town outright.
 //
 //testpolicy:allow parallel — the dolt commands resolve the town root from process-wide cwd and GT_TOWN_ROOT
 func TestDoltContainerCommandsSurfaceDockerFailures(t *testing.T) {
@@ -110,7 +110,7 @@ func TestDoltContainerCommandsSurfaceDockerFailures(t *testing.T) {
 // town whose Dolt runs in a container reports the container's listener, not a
 // host pid: with nothing answering the SQL ping it prints the container as
 // unreachable even while a live process holds the pid file, names the
-// connection it tried, and leaves the pid file alone (gt-zbj2y).
+// connection it tried, and leaves the pid file alone.
 //
 //testpolicy:allow parallel — the command resolves the town root from process-wide cwd and GT_TOWN_ROOT, and the report goes to the process stdout
 func TestDoltContainerStatusReportsTheListenerNotThePid(t *testing.T) {
@@ -184,7 +184,7 @@ func TestDoltContainerStatusReportsTheListenerNotThePid(t *testing.T) {
 
 // TestDoltStatusUnreachableSaysSo: a failed SQL ping reads as unreachable, with
 // the ping error and the 2 s bound beside it, not as a stopped container that
-// sends the reader looking for a dead process (gt-1zklt8).
+// sends the reader looking for a dead process.
 func TestDoltStatusUnreachableSaysSo(t *testing.T) {
 	t.Parallel()
 	townRoot := externalContainerTownRoot(t, "gt-dolt")
@@ -211,7 +211,7 @@ func TestDoltStatusUnreachableSaysSo(t *testing.T) {
 }
 
 // TestDoltStatusStoppedContainer: the stopped branch keeps its own wording, so
-// only a failed ping reads unreachable (gt-1zklt8).
+// only a failed ping reads unreachable.
 func TestDoltStatusStoppedContainer(t *testing.T) {
 	t.Parallel()
 	townRoot := externalContainerTownRoot(t, "gt-dolt")

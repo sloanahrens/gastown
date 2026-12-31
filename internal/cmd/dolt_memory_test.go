@@ -10,7 +10,7 @@ import (
 
 // TestMemoryFootprintLine renders the status line's Memory: value: the
 // footprint and peak when vmmap answered, and "unavailable" when it did not —
-// never an error (gt-v1zyv).
+// never an error.
 func TestMemoryFootprintLine(t *testing.T) {
 	t.Parallel()
 

@@ -11,8 +11,7 @@ import (
 
 // TestDoltDumpContainerSectionNamesTheLogCommand: the section gt dolt dump
 // prints for a container town names the container and the host command that
-// reads its log, and prints no host read the container does not make
-// (gt-h0v2nw).
+// reads its log, and prints no host read the container does not make.
 func TestDoltDumpContainerSectionNamesTheLogCommand(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
@@ -35,7 +34,7 @@ func TestDoltDumpContainerSectionNamesTheLogCommand(t *testing.T) {
 // TestDoltDumpContainerSectionOnDumpCommand: gt dolt dump in a container town
 // prints the container section in place of the host reads — no live PID, no
 // host log path, no SQL metadata, no host log tail — and keeps the closing
-// advisory (gt-h0v2nw).
+// advisory.
 func TestDoltDumpContainerSectionOnDumpCommand(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
@@ -63,7 +62,7 @@ func TestDoltDumpContainerSectionOnDumpCommand(t *testing.T) {
 // TestDoltDumpContainerSectionRefusesUnusableContainer: a town whose
 // dolt.external_container is set but does not parse is the dump's error, and the
 // dump prints nothing — it never reads the town as a host town and dumps host
-// files (gt-h0v2nw).
+// files.
 func TestDoltDumpContainerSectionRefusesUnusableContainer(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
@@ -85,8 +84,7 @@ func TestDoltDumpContainerSectionRefusesUnusableContainer(t *testing.T) {
 }
 
 // TestDoltDumpContainerSectionListsSessions: the section prints each session
-// under a Sessions: heading, one per line and carrying no query text
-// (gt-f4uyom).
+// under a Sessions: heading, one per line and carrying no query text.
 func TestDoltDumpContainerSectionListsSessions(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
@@ -107,7 +105,7 @@ func TestDoltDumpContainerSectionListsSessions(t *testing.T) {
 
 // TestDoltDumpContainerSectionSessionErrorIsShown: a failed session read prints
 // its error in place of the list, and the dump still ends with its no-signal
-// line (gt-f4uyom).
+// line.
 func TestDoltDumpContainerSectionSessionErrorIsShown(t *testing.T) {
 	t.Parallel()
 	townRoot := externalContainerTownRoot(t, "gt-dolt")
