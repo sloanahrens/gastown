@@ -110,7 +110,7 @@ func (g fakeGit) run(argv []string) ([]byte, error) {
 // TestRunGuardsContentJudgesANonCmdGoChangeByItsInvocations: in -guards mode
 // the internal/cmd guard runs for a non-cmd Go change only when the file's gt
 // and bd invocations differ between the base and HEAD, read through the
-// runner; a failed show and the path rules keep it (gt-jvv5qb).
+// runner; a failed show and the path rules keep it.
 func TestRunGuardsContentJudgesANonCmdGoChangeByItsInvocations(t *testing.T) {
 	t.Parallel()
 	const (
@@ -210,7 +210,7 @@ func TestRunRefusesAnInventoryWithNoRows(t *testing.T) {
 // TestRunGuardsPrintsTheAlwaysGuardsOnADocsOnlyDiff pins the command line
 // presubmit runs for a docs-only diff: the union of the always entries' tests
 // and the retired-name guard's, one -run union over their packages, and
-// nothing for an empty diff (gt-t4rchq, gt-ntm1r4).
+// nothing for an empty diff.
 func TestRunGuardsPrintsTheAlwaysGuardsOnADocsOnlyDiff(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -222,7 +222,7 @@ func TestRunGuardsPrintsTheAlwaysGuardsOnADocsOnlyDiff(t *testing.T) {
 			// The three always entries: internal/mayorrig, internal/podengine
 			// and internal/testpolicy, with their tests in one -run union. A
 			// doc under docs also selects the retired-name guard, whose walk
-			// reads docs (gt-ntm1r4).
+			// reads docs.
 			name:       "a docs-only diff still runs the always guards",
 			nameStatus: nameStatus("M docs/testing.md"),
 			want: "-run ^(TestAllowedTools|TestDockerTier|" +
@@ -426,7 +426,7 @@ func TestRunPrintsNoRecoveryWhenTheInventoryPassesOrNothingPinnedMoved(t *testin
 
 // TestRunRefusesAnUncommittedChangeInEveryMode: the selection reads committed
 // diffs only, so a changed or untracked file it needs refuses the run in every
-// mode, naming each such path and saying to commit first (gt-7ks0qo).
+// mode, naming each such path and saying to commit first.
 func TestRunRefusesAnUncommittedChangeInEveryMode(t *testing.T) {
 	t.Parallel()
 	const goFile, podDoc = "internal/session/backend_openshell.go", "docs/design/pod-engine.md"

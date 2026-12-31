@@ -48,7 +48,7 @@ func (l *Lander) gateCar(ctx context.Context, c *car, r reviewed) (gated, error)
 	candRes, gateRes, gateErr = &run, ciVerdict, err
 	// A passed run at another sha adopted a remote candidate:
 	// CandidateGate.Run adopts only when adoptableCandidate proved it has
-	// the same parents and tree as the rebuilt merge (gt-ki68xf), so
+	// the same parents and tree as the rebuilt merge, so
 	// merging that sha is the same change on the same base and needs no
 	// new git call to prove it descends from base. c.merged and
 	// CandidateHead move only for a passed run, so a red run's refusal
@@ -138,9 +138,9 @@ func (l *Lander) gateCar(ctx context.Context, c *car, r reviewed) (gated, error)
 		l.discardCandidate(ctx, c.w, candRes)
 		// The refusal carries the verdict it followed, though that verdict
 		// approved: no block records an approval, so the next review reads the
-		// findings here or runs cold on the unchanged diff (gt-g8otg). The
+		// findings here or runs cold on the unchanged diff. The
 		// approval is marked too, so a clean approve still answers its round
-		// and the walk does not reach an older review (gt-xal5q). A waived
+		// and the walk does not reach an older review. A waived
 		// head and a review that reached no verdict leave both empty.
 		// base is the target tip the merged tree was built on: the gate judged
 		// that tree, so a later target tip is what lifts a resubmission.

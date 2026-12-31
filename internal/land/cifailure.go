@@ -12,7 +12,7 @@ type TestFailure struct {
 // CIFailure is one red candidate-gate verdict: the bead whose candidate it
 // gated, the failing job's log tail, and the Go tests parsed out of it. Tests
 // is empty when the tail named none, which is a failure to record as unparsed
-// rather than guess at (gt-xvw20).
+// rather than guess at.
 type CIFailure struct {
 	Bead  string
 	Tail  string
@@ -24,7 +24,7 @@ type CIFailure struct {
 // closes its package's block names the package those tests ran in. A subtest
 // failure is reported for its top-level test, so one test is one key. A tail
 // in no shape this reads yields nothing: an unparsed failure never counts
-// toward the repeat rule (gt-xvw20).
+// toward the repeat rule.
 func ParseTestFailures(tail string) []TestFailure {
 	var (
 		out     []TestFailure

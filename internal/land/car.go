@@ -51,7 +51,7 @@ func (l *Lander) finishCar(ctx context.Context, c *car, res Result, verdict Verd
 	}
 	// The candidate build and the review take minutes: a bead closed or stripped
 	// of its ready label in that time is a withdrawal, and the merge must not
-	// land it (gt-b3zpjb). A read that fails refuses too: an unknown state does
+	// land it. A read that fails refuses too: an unknown state does
 	// not merge, and the infrastructure error retries the landing.
 	cur, err := l.Beads.Show(w.BeadID)
 	if err != nil {
@@ -86,7 +86,7 @@ func (l *Lander) finishCar(ctx context.Context, c *car, res Result, verdict Verd
 	l.logf("%s: landed %s on %s/%s (patch-id %s)", w.BeadID, shortSHA(merged), remote, w.Target, shortSHA(patchID))
 
 	// A landed bead's stored review is spent, and nothing expires it: leaving it
-	// keeps one record per bead forever (gt-eq5nky). A failed delete is logged
+	// keeps one record per bead forever. A failed delete is logged
 	// and changes nothing else, so the landing stays landed.
 	if l.Ahead != nil {
 		if err := l.Ahead.Delete(w.BeadID); err != nil {
@@ -109,8 +109,7 @@ func (l *Lander) finishCar(ctx context.Context, c *car, res Result, verdict Verd
 	if err := l.record(g, w, res); err != nil {
 		return res, &RecordError{Result: res, Err: err}
 	}
-	// The landing is recorded, so the feed runs after it and cannot change it
-	// (gt-s01pn).
+	// The landing is recorded, so the feed runs after it and cannot change it.
 	l.fileFollowups(g, base, w, res)
 	return res, nil
 }

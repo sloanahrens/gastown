@@ -235,7 +235,7 @@ func TestGateCarPinCopyPatchIDError(t *testing.T) {
 }
 
 // TestCarLandedResultNamesThePinCommit: the Result finishCar records names the
-// merged commit and its patch-id, the pin commit when a pin copy made one (gt-740vx9).
+// merged commit and its patch-id, the pin commit when a pin copy made one.
 func TestCarLandedResultNamesThePinCommit(t *testing.T) {
 	t.Parallel()
 	verdict := Verdict{Verdict: VerdictApprove}

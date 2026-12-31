@@ -19,14 +19,14 @@ import (
 // the caller and is not run here.
 func (l *Lander) mergeCar(ctx context.Context, g Repo, issue *beads.Issue, w Work, base string, storedConflict bool, slot int) (c *car, cleanup func(), res Result, err error) {
 	// The merge commit's identity is read before the worktree is cut, so an
-	// unreadable head author fails the landing with no commit made (gt-vuv2n).
+	// unreadable head author fails the landing with no commit made.
 	env, err := l.landingCommitEnv(g, w)
 	if err != nil {
 		return nil, nil, Result{}, &InfraError{Stage: "head author", Err: fmt.Errorf("head %s: %w", shortSHA(w.Head), err)}
 	}
 	// The worktree calls share gitMu with the review pool's git calls, so a
 	// review's ref or worktree lock cannot collide with the add or with the
-	// cleanup that removes the worktree (gt-havcnw). The lock is held only for
+	// cleanup that removes the worktree. The lock is held only for
 	// the add here and for the removal at the end, never over the merge, the om
 	// run or the gate wait.
 	var dir, id string
@@ -61,20 +61,19 @@ func (l *Lander) mergeInWorktree(ctx context.Context, issue *beads.Issue, g Repo
 		// The last shape of a lost record: a squash whose head the target
 		// already carries stages nothing, so mergeWork's commit fails with an
 		// empty index and every pass reports the merge as infra over a landing
-		// that already took (gt-064oh). mergeWork has aborted the merge, so
+		// that already took. mergeWork has aborted the merge, so
 		// the worktree is clean whether or not the recovery finds a landing,
 		// and the merge's own error is the one to report when it does not.
 		// A lookup that fails says nothing about whether the landing exists,
 		// so the pass ends as the infra error the worker retries; rejecting
-		// here would send the author to rework work that may have landed
-		// (gt-xqpmc).
+		// here would send the author to rework work that may have landed.
 		if res, handled, cerr := l.finishedUnrecordedLanding(g, issue, w); handled {
 			return nil, res, cerr
 		}
 		// No land merge accounts for the head's content on the target, and
 		// merging it changes nothing: the work is already there by a route
 		// that left no record, so there is nothing for the author to land
-		// and nothing for an operator to repair (gt-sq2oe).
+		// and nothing for an operator to repair.
 		if out.EmptySquash {
 			return nil, Result{}, l.reject(ctx, issue, w, &Rejection{Kind: RejectEmpty, Rework: true, Reason: EmptyMergeReason(wt, EmptyMerge{
 				Target: w.Target, Base: base, Head: w.Head, Stage: "after merge",
@@ -87,15 +86,14 @@ func (l *Lander) mergeInWorktree(ctx context.Context, issue *beads.Issue, g Repo
 	if rej != nil {
 		// A conflict with the head's own landed squash is the landing meeting
 		// itself, not the author's to resolve; with no land merge naming this
-		// head on the target the recovery declines and the rejection stands
-		// (gt-01yt6).
+		// head on the target the recovery declines and the rejection stands.
 		if rej.Kind == RejectConflict {
 			if res, handled, err := l.finishedUnrecordedLanding(g, issue, w); handled {
 				return nil, res, err
 			}
 			// A stored conflict for this head that the merge still finds is
 			// spent: the rejection is its answer, and the record must not
-			// outlive it (gt-1yvte7). A delete that fails is logged and the
+			// outlive it. A delete that fails is logged and the
 			// rejection stands: the author's note is what the queue needs, and
 			// a later pass deletes the record as a mismatch once a new head is
 			// pushed.
@@ -108,8 +106,7 @@ func (l *Lander) mergeInWorktree(ctx context.Context, issue *beads.Issue, g Repo
 		return nil, Result{}, l.reject(ctx, issue, w, rej, nil)
 	}
 	// The stored conflict was for this head and the merge no longer conflicts,
-	// so the record is consumed and the pass ends before any review or gate
-	// (gt-1yvte7).
+	// so the record is consumed and the pass ends before any review or gate.
 	if storedConflict {
 		if err := l.Ahead.Delete(w.BeadID); err != nil {
 			return nil, Result{}, &InfraError{Stage: "stored review", Err: err}

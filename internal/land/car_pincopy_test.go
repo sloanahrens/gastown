@@ -50,7 +50,7 @@ func TestTryPinCopyPass(t *testing.T) {
 
 // TestTryPinCopyRefusals drives every branch that makes no pin commit: the two
 // silent rows keep the plain rejection, and each other names its cause once in
-// the log and the refusal (dv-2t4cs).
+// the log and the refusal.
 func TestTryPinCopyRefusals(t *testing.T) {
 	t.Parallel()
 	on := &PinCopySettings{TrustPaths: []string{"tools/pin"}}

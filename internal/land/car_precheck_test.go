@@ -105,7 +105,7 @@ func TestPrecheckCarRepairThatCannotRecordEndsWithItsResult(t *testing.T) {
 
 // TestPrecheckCarUnreadableRiskPathsLandUnlabelled: a risk-path file that cannot
 // be read is logged and the landing goes on unlabelled. It neither refuses the
-// landing nor stops the pass (gt-vsct7.4).
+// landing nor stops the pass.
 func TestPrecheckCarUnreadableRiskPathsLandUnlabelled(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
