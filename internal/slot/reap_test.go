@@ -358,7 +358,7 @@ func TestReap_HeldGateStillRemovesOwnerGoneDebris(t *testing.T) {
 }
 
 // TestReap_DryRunMatchesTheRealRun pins that a dry run reports exactly the
-// decisions the real run acts on, a held gate included (gt-c115n).
+// decisions the real run acts on, a held gate included.
 func TestReap_DryRunMatchesTheRealRun(t *testing.T) {
 	t.Parallel()
 	run := func(dryRun bool) (ReapReport, []string) {

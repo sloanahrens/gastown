@@ -43,7 +43,7 @@ type ResolvedHold struct {
 // only a Release writes held_s, so a hold that ended without one is
 // indistinguishable, in the ring file alone, from a hold still in progress —
 // which is how a history line came to claim an unreleased holder under a header
-// reading 0/5 held (gt-2tqe). The pool is the authority on what is held now,
+// reading 0/5 held. The pool is the authority on what is held now,
 // and the caller that prints the history prints that same report's held/free
 // picture directly above it, so the two cannot disagree.
 func ResolveHolds(entries []HistoryEntry, rep Report) []ResolvedHold {

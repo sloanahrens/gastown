@@ -263,8 +263,8 @@ func TestAcquire_RemovesOrphanWhosePIDWasReused(t *testing.T) {
 	}
 }
 
-// An hours-old container with no ryuk reaper and no owner labels is debris
-// (gt-ul1k): Acquire walks past it on the first check instead of queueing the
+// An hours-old container with no ryuk reaper and no owner labels is debris:
+// Acquire walks past it on the first check instead of queueing the
 // whole town behind it, but never removes it — age-only debris stays 'gt slot
 // reap's call, as before gt-ehlga.
 func TestAcquire_DoesNotRemoveUnlabeledDebris(t *testing.T) {

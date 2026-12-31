@@ -63,7 +63,7 @@ func TestReentrant_NestedGateWrapRidesTheHold(t *testing.T) {
 	}
 }
 
-// TestReentrant_MarkerTestsReadIsStable (gt-22hdp.56): `go test` keys a
+// TestReentrant_MarkerTestsReadIsStable: `go test` keys a
 // cached result on the value of every variable the test binary read. A test
 // binary run under `gt slot run` works in a sandbox town, so what it reads of
 // the inherited marker must be the same for every hold of the real town,

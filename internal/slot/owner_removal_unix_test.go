@@ -14,7 +14,7 @@ import (
 // while the slot's flock is still held. Releasing it first opens a window in
 // which the next acquirer takes the slot and publishes its own owner file,
 // which the removal then deletes — a live holder with no owner file for the
-// gate and the full-suite cap to read (gt-u0zq0).
+// gate and the full-suite cap to read.
 //
 // The stale file is a FIFO, which parks the sweep inside its own removal path —
 // after the flock probe, before the unlink — until this test opens the write
