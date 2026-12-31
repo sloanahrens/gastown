@@ -31,8 +31,8 @@ type TestWaitResult struct {
 }
 
 // ReadDiff reads base...HEAD as a context-free, rename-blind Go diff with the prefixes and quotePath
-// pinned, so the operator's git config cannot hide a path (gt-4ndz7z). It refuses an empty base,
-// which git would read as HEAD...HEAD and diff clean (gt-whjd81).
+// pinned, so the operator's git config cannot hide a path. It refuses an empty base,
+// which git would read as HEAD...HEAD and diff clean.
 func ReadDiff(run Runner, base string) ([]byte, error) {
 	if base == "" {
 		return nil, fmt.Errorf("read diff: empty base")
@@ -49,12 +49,12 @@ func ReadDiff(run Runner, base string) ([]byte, error) {
 // JudgeTestWaits reports the lines base...HEAD adds to _test.go files that wait with no bound: a channel receive,
 // a call to a method named Wait on any receiver, a `for` loop with no condition, or a `for range x` loop that names
 // no key or value and is not bounded (addBoundedRanges), each outside a bounding select (selectBounds); a line
-// already on the base is not judged (gt-4ndz7z, gt-whjd81). In a file that imports testing/synctest as synctest,
-// synctest.Wait is the bubble barrier and is not a wait (gt-10cacr), and a Wait on any receiver inside the func
+// already on the base is not judged. In a file that imports testing/synctest as synctest,
+// synctest.Wait is the bubble barrier and is not a wait, and a Wait on any receiver inside the func
 // literal of a synctest.Test call, at any nesting depth, is bounded too: a wait that never returns there is a deadlock
 // in the bubble, which panics. The bubble exemption covers Wait calls only; a channel receive or a loop inside the
 // literal is judged exactly as outside it. A variable-less `for range x` that the file shows is bounded is not a finding;
-// addBoundedRanges lists the bounded forms (gt-20kl5n, gt-uq8wrt, gt-ce4kjw). Anything else is judged, a map included.
+// addBoundedRanges lists the bounded forms. Anything else is judged, a map included.
 func JudgeTestWaits(diff io.Reader, read FileReader) (TestWaitResult, error) {
 	var res TestWaitResult
 	added, err := addedLines(diff)
@@ -120,7 +120,7 @@ func judgeTestFile(src []byte, path string, added []addedLine) ([]TestWaitFindin
 	}
 	// stack says, for each node being walked, whether it is a select that bounds the waits inside it.
 	var stack []bool
-	// testCtxStack says, for each node being walked, whether it is a select that holds a test-context Done arm (gt-13rkmi).
+	// testCtxStack says, for each node being walked, whether it is a select that holds a test-context Done arm.
 	var testCtxStack []bool
 	// bubble says, for each node being walked, whether it is inside the func literal of a synctest.Test call, where a
 	// Wait that never returns is a deadlock the bubble panics on rather than a hang.
@@ -195,12 +195,12 @@ func isSynctestTest(call *ast.CallExpr) bool {
 // receiver, since it cannot tell a sync.WaitGroup or exec.Cmd from a type with a Wait that never returns. A range
 // loop that binds the element is left alone: syntax cannot tell a channel, which ends only on close, from a table,
 // which ends on its own, and table loops are the common case. A variable-less range over a bounded x the file can
-// name (addBoundedRanges) runs a fixed count, so it is left alone (gt-20kl5n, gt-uq8wrt,
-// gt-ce4kjw); a map, a channel, a func and anything unresolved stay findings.
+// name (addBoundedRanges) runs a fixed count, so it is left alone;
+// a map, a channel, a func and anything unresolved stay findings.
 // In a file that imports the package, synctest.Wait is the exception: that barrier returns once every goroutine in
-// the bubble is blocked, or panics on deadlock, so it is always bounded (gt-10cacr). A Wait on any receiver inside
+// the bubble is blocked, or panics on deadlock, so it is always bounded. A Wait on any receiver inside
 // the func literal of a synctest.Test call is bounded the same way: a wait that never returns there is a deadlock the
-// bubble panics on, whatever its type (gt-nhbeeb). A channel receive and a loop inside that literal are still judged:
+// bubble panics on, whatever its type. A channel receive and a loop inside that literal are still judged:
 // the exemption names Wait calls only.
 func waitNodeLine(fset *token.FileSet, n ast.Node, synctestBounded, inBubble bool, boundedRanges map[*ast.RangeStmt]bool) (int, bool) {
 	switch n := n.(type) {
@@ -244,7 +244,7 @@ var builtinIntegers = []string{
 // addBoundedRanges marks in out each variable-less `for range x` loop in decl whose x the file shows is bounded. The
 // bounded forms are: a slice or array composite literal; an identifier declared in the file by := or var from one, from
 // make of a slice type, or with a written slice or array type (a parameter included); an identifier declared from an
-// integer literal (gt-20kl5n); and x.f, where the table element's field f is written as a slice, array or built-in
+// integer literal; and x.f, where the table element's field f is written as a slice, array or built-in
 // integer (countedField). A map, a named type, a channel or func type, a call result and an
 // unresolved name stay out: a map range can produce the entries its body adds, so it may not end. It reads the parser's
 // identifier links alone (ast.Ident.Obj, no type checking).
@@ -416,7 +416,7 @@ func selectBounds(sel *ast.SelectStmt, derived map[string]bool) bool {
 }
 
 // selectHoldsTestContextDone reports whether sel has a clause that receives from the test's context Done, or from a
-// context derived from it (isTestContextDone). Such a select is not a bound, so a wait in it is named as one (gt-13rkmi).
+// context derived from it (isTestContextDone). Such a select is not a bound, so a wait in it is named as one.
 func selectHoldsTestContextDone(sel *ast.SelectStmt, derived map[string]bool) bool {
 	if sel == nil || sel.Body == nil {
 		return false

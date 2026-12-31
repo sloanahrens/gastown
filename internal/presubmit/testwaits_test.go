@@ -47,7 +47,7 @@ func waitFiles(files map[string]string) FileReader {
 }
 
 // TestJudgeTestWaits judges each kind of unbounded wait, the select exemption,
-// and the rule that only added test lines are judged (gt-4ndz7z).
+// and the rule that only added test lines are judged.
 func TestJudgeTestWaits(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -170,7 +170,7 @@ func TestJudgeTestWaits(t *testing.T) {
 }
 
 // TestJudgeTestWaitsNamesATestContextDoneArm: a wait in a select that holds the test context's Done, direct or through a
-// derived context, is marked, since that arm ends only when the test does (gt-13rkmi).
+// derived context, is marked, since that arm ends only when the test does.
 func TestJudgeTestWaitsNamesATestContextDoneArm(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -221,7 +221,7 @@ func TestJudgeTestWaitsCountsEveryAddedTestLine(t *testing.T) {
 	}
 }
 
-// TestJudgeTestWaitsRefusesWhatItCannotJudge: an unreadable input fails the check rather than passing as a clean branch (gt-4ndz7z).
+// TestJudgeTestWaitsRefusesWhatItCannotJudge: an unreadable input fails the check rather than passing as a clean branch.
 func TestJudgeTestWaitsRefusesWhatItCannotJudge(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -246,7 +246,7 @@ func TestJudgeTestWaitsRefusesWhatItCannotJudge(t *testing.T) {
 	}
 }
 
-// TestReadDiffReportsAFailedGit: a git that fails fails the check with an error naming the range, never a wait (gt-4ndz7z).
+// TestReadDiffReportsAFailedGit: a git that fails fails the check with an error naming the range, never a wait.
 func TestReadDiffReportsAFailedGit(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("exit status 128")
@@ -257,7 +257,7 @@ func TestReadDiffReportsAFailedGit(t *testing.T) {
 }
 
 // TestReadDiffRefusesAnEmptyBase: an empty base is refused before git runs, rather than diffing HEAD against itself
-// and passing as a clean branch (gt-whjd81).
+// and passing as a clean branch.
 func TestReadDiffRefusesAnEmptyBase(t *testing.T) {
 	t.Parallel()
 	_, err := ReadDiff(func([]string) ([]byte, error) {
@@ -270,7 +270,7 @@ func TestReadDiffRefusesAnEmptyBase(t *testing.T) {
 }
 
 // TestWaitFormsNamedByTheDirective runs every go testwaits-accepted block in the committed polecat directive through
-// JudgeTestWaits, so the directive names only wait forms the gate accepts (gt-f5bkea).
+// JudgeTestWaits, so the directive names only wait forms the gate accepts.
 func TestWaitFormsNamedByTheDirective(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("..", "..", ".gastown", "directives", "polecat.md"))

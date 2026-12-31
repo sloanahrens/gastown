@@ -16,7 +16,7 @@ func listedFiles(paths ...string) FileLister {
 // TestUnwired judges which added exports it reports: the declaration line added, a caller in
 // another file, a caller below it in the same file, a recursive call, a comment or string that
 // spells the name, a method, an unexported name, a function on the base, a test file and a nested
-// module (gt-46ezdn).
+// module.
 func TestUnwired(t *testing.T) {
 	t.Parallel()
 	const (
@@ -79,7 +79,7 @@ func TestUnwired(t *testing.T) {
 }
 
 // TestUnwiredRefusesWhatItCannotJudge: every input the judge needs and cannot read fails it, so a
-// branch it could not read never reports as one with no unwired export (gt-46ezdn).
+// branch it could not read never reports as one with no unwired export.
 func TestUnwiredRefusesWhatItCannotJudge(t *testing.T) {
 	t.Parallel()
 	const declFn = "package x\n\nfunc Foo() {}\n"
