@@ -18,7 +18,7 @@ import (
 // workDir is the agent's working directory where slash commands are provisioned.
 //
 // Every runtime is the Claude CLI, so every role gets settings and hooks:
-// there is no provider that skips them (gt-be0z).
+// there is no provider that skips them.
 func EnsureSettingsForRole(settingsDir, workDir, role string) error {
 	return ensureSettingsForRole(hooks.EnvHome(), settingsDir, workDir, role)
 }

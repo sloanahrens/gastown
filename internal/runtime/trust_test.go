@@ -218,7 +218,7 @@ func TestEnsureWorkspaceTrust_ClaudePathVariants(t *testing.T) {
 // A preset can redirect claude's config dir through its own env (town settings
 // agents.<preset>.env). The spawn path merges that env into the agent command
 // after the caller's, so it wins — trust has to follow it there, or the entry
-// lands in a file the session never reads (gt-3vfs).
+// lands in a file the session never reads.
 func TestEnsureWorkspaceTrust_PresetEnvConfigDirWins(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
@@ -247,7 +247,7 @@ func TestEnsureWorkspaceTrust_PresetEnvConfigDirWins(t *testing.T) {
 // The preset env is merged last when the agent command is built, so it also
 // beats a caller-supplied config dir (accounts.json) and the gt process's own
 // CLAUDE_CONFIG_DIR. Seed the winner only — writing into another account's
-// config is the cross-contamination the config dir isolates against (gt-3vfs).
+// config is the cross-contamination the config dir isolates against.
 func TestEnsureWorkspaceTrust_PresetEnvConfigDirBeatsCallerAndProcessEnv(t *testing.T) {
 	t.Parallel()
 	presetDir := t.TempDir()
@@ -299,7 +299,7 @@ func TestEnsureWorkspaceTrust_CallerConfigDirBeatsProcessEnv(t *testing.T) {
 // A preset that declares CLAUDE_CONFIG_DIR but cannot resolve it (an unset
 // ${VAR} reference) must fail loudly: the spawn will refuse that reference
 // anyway, and silently falling back to ~/.claude.json would seed trust into a
-// file the session never reads (gt-3vfs).
+// file the session never reads.
 func TestEnsureWorkspaceTrust_UnresolvablePresetConfigDirErrors(t *testing.T) {
 	t.Parallel()
 	// GT_TRUST_TEST_UNSET is never set: the hermetic harness scrubs GT_*.
@@ -321,8 +321,7 @@ func TestEnsureWorkspaceTrust_UnresolvablePresetConfigDirErrors(t *testing.T) {
 
 // A wrapper/shim in front of claude is still a Claude harness: the spawn path
 // treats it as one (--settings, claude hooks, claude's own config file), so
-// trust seeding must agree instead of gating on the literal basename "claude"
-// (gt-zbty).
+// trust seeding must agree instead of gating on the literal basename "claude".
 func TestEnsureWorkspaceTrust_NonClaudeCommandWithClaudeProviderIsSeeded(t *testing.T) {
 	t.Parallel()
 	configDir := t.TempDir()
