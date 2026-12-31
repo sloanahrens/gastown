@@ -27,7 +27,7 @@ func clientSpec() templates.ComposeSpec {
 
 // The openshell config directory (the gateway's mTLS client certificates) is
 // bound read-only at the fixed path under XDG_CONFIG_HOME, and the file carries
-// the host path only, never a file's contents (gt-yj0vh).
+// the host path only, never a file's contents.
 func TestComposeBindsTheGatewayMTLSDirReadOnly(t *testing.T) {
 	t.Parallel()
 	out, f := render(t, clientSpec())
@@ -47,8 +47,7 @@ func TestComposeBindsTheGatewayMTLSDirReadOnly(t *testing.T) {
 
 // The town's config directory is bound read-only at its own host path and at
 // the container's XDG path, and XDG_CONFIG_HOME is set even with no openshell
-// directory, so a setting naming ~/.config/gt finds its file both ways
-// (gt-gg9hv.3).
+// directory, so a setting naming ~/.config/gt finds its file both ways.
 func TestLiveComposeMountsConfigDirAtBothPaths(t *testing.T) {
 	t.Parallel()
 	s := liveSpec()
@@ -82,7 +81,7 @@ func TestLiveComposeConfigDirMustBeAbsolute(t *testing.T) {
 // The config directory is mounted read-only with everything under it, so a
 // directory that holds a read-write mount would leave a writable tree behind a
 // read-only mount. The render refuses one, including an unclean path that
-// cleans to a parent of the town (gt-i7c1b).
+// cleans to a parent of the town.
 func TestLiveComposeRefusesAConfigDirThatHoldsAWritableMount(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -107,7 +106,7 @@ func TestLiveComposeRefusesAConfigDirThatHoldsAWritableMount(t *testing.T) {
 }
 
 // A sibling that shares a string prefix with the town is not inside it, so the
-// render accepts it: the check is path containment, not a string prefix (gt-i7c1b).
+// render accepts it: the check is path containment, not a string prefix.
 func TestLiveComposeAcceptsAConfigDirBesideTheTown(t *testing.T) {
 	t.Parallel()
 	s := liveSpec()
@@ -204,7 +203,7 @@ const claudeBeadsFixture = "/host/home/.claude/.beads"
 
 // The claude beads directory is bound read-write at its own path, with no
 // read_only key, so the reaper can write the claude database from the container.
-// A spec that names none renders the file it always has (gt-he92oj).
+// A spec that names none renders the file it always has.
 func TestComposeBindsTheClaudeBeadsDirReadWrite(t *testing.T) {
 	t.Parallel()
 	s := liveSpec()
@@ -242,7 +241,7 @@ func TestComposeBindsTheClaudeBeadsDirReadWrite(t *testing.T) {
 
 // ClaudeBeadsDir must be a path the daemon can mount at its own path beside the
 // town. Each refusal names what is wrong with it, and a scratch spec refuses the
-// field outright (gt-he92oj).
+// field outright.
 func TestComposeSpecValidateClaudeBeadsDir(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {

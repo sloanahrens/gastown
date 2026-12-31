@@ -6,7 +6,7 @@ import (
 )
 
 // within answers "cannot tell" as inside, so the scratch root check refuses a
-// pair it could not compare instead of accepting it (gt-qpeei.29).
+// pair it could not compare instead of accepting it.
 func TestWithin_ACannotComparePairCountsAsInside(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -33,7 +33,7 @@ func TestWithin_ACannotComparePairCountsAsInside(t *testing.T) {
 
 // A live spec takes the om token file: the refusal that kept the field off a
 // live spec is gone, and the checks that remain are the absolute path and the
-// control character, on the host path the live render mounts (gt-yaqct).
+// control character, on the host path the live render mounts.
 func TestComposeSpecValidateLiveOMToken(t *testing.T) {
 	t.Parallel()
 	liveSpec := func() ComposeSpec {

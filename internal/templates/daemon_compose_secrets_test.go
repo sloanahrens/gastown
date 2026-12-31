@@ -98,7 +98,7 @@ func TestDaemonComposeSecretsMountsOnlyListedFiles(t *testing.T) {
 
 // A manifest listed out of name order renders its mounts in name order, each
 // file's host path before its XDG path, so a manifest reordered by hand renders
-// the same file (gt-xmomer).
+// the same file.
 func TestDaemonComposeSecretsRendersInNameOrderWhateverTheManifestOrder(t *testing.T) {
 	t.Parallel()
 	const alpha, mu, zeta = "alpha.env", "mu.env", "zeta.env"
@@ -231,7 +231,7 @@ func TestDaemonComposeSecretsRefusesAMissingRequiredFile(t *testing.T) {
 // The manifest's mode is a maximum and the render enforces it: a file readable
 // by group or other, one carrying a bit beyond the entry's mode, and a symlink
 // are each refused naming the entry and the mode on disk, while a file with
-// fewer bits than the maximum is mounted (gt-gg9hv.66).
+// fewer bits than the maximum is mounted.
 func TestDaemonComposeSecretsEnforcesTheMode(t *testing.T) {
 	t.Parallel()
 
@@ -355,7 +355,7 @@ func shippedSecretEntry(t *testing.T, name string) templates.SecretFile {
 // read by the repo-local core.sshCommand rather than by daemon code. With the key
 // present the daemon mounts it read-only at its own path and at the XDG path; with
 // it absent the render succeeds and mounts nothing for it; with it readable by
-// group or other the render is refused, naming the entry and the mode (gt-l6h72l).
+// group or other the render is refused, naming the entry and the mode.
 func TestDaemonComposeSecretsDoltArchiveKey(t *testing.T) {
 	t.Parallel()
 	const name = "dolt-archive.key"
@@ -422,7 +422,7 @@ func TestDaemonComposeSecretsDoltArchiveKey(t *testing.T) {
 // The shipped manifest's shape for the backup repository's deploy key: an optional
 // 0600 files entry whose consumer names core.sshCommand, and no unclaimed line. The
 // behaviour tests above drive this entry; this one holds its shape, so no other
-// package asserts it (gt-l6h72l).
+// package asserts it.
 func TestDaemonComposeSecretsShippedDoltArchiveShape(t *testing.T) {
 	t.Parallel()
 	const name = "dolt-archive.key"
@@ -521,8 +521,7 @@ func TestDaemonComposeSecretsRefusesWhatTheSpecCannotCarry(t *testing.T) {
 // malformed manifest is refused naming the entry or the key it cannot take, so a
 // manifest a hand edit broke never reaches the render. The command's own
 // TestDaemonComposeSecretsManifestParses proves the refusal reaches its caller;
-// this table is the one place the parser's own refusals are enumerated
-// (gt-gg9hv.66).
+// this table is the one place the parser's own refusals are enumerated.
 func TestSecretsManifestParsing(t *testing.T) {
 	t.Parallel()
 
@@ -627,7 +626,7 @@ unclaimed:
 // either as a files entry the daemon reads or as an unclaimed line recording the
 // search that found no consumer, and a required entry names a file in that list.
 // The six rigs whose settings name a promote key are entries with their
-// rig-settings consumer, not unclaimed (gt-gg9hv.66).
+// rig-settings consumer, not unclaimed.
 func TestDaemonComposeSecretsManifestAccountsForEveryName(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("..", "..", "deploy", "daemon", "secrets.yaml"))

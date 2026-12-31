@@ -14,7 +14,7 @@ const testRigsJSON = `{
 }`
 
 // TestBuildPrefixRegistryFromTown_CanonicalExists: mayor/rigs.json is the
-// registry, and nothing is copied to the town root (gt-y3pgh.2.8).
+// registry, and nothing is copied to the town root.
 func TestBuildPrefixRegistryFromTown_CanonicalExists(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -40,8 +40,7 @@ func TestBuildPrefixRegistryFromTown_CanonicalExists(t *testing.T) {
 }
 
 // TestBuildPrefixRegistryFromTown_TownRootCopyIgnored: a leftover town-root
-// rigs.json registers nothing — only the config loaders read the registry
-// (gt-y3pgh.2.8).
+// rigs.json registers nothing — only the config loaders read the registry.
 func TestBuildPrefixRegistryFromTown_TownRootCopyIgnored(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

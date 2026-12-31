@@ -185,7 +185,7 @@ func TestRenderDaemonCompose_ServiceShape(t *testing.T) {
 
 // The daemon is PID 1 in its container and reaps nothing, so every dolt and sh
 // it spawns and finishes stands as a defunct process for as long as the
-// container lives. docker's init as PID 1 reaps them (gt-4pdud). The sweep
+// container lives. docker's init as PID 1 reaps them. The sweep
 // engine and the forge stack run their own init, so the key is the daemon's
 // alone.
 func TestRenderDaemonCompose_DaemonRunsUnderAnInit(t *testing.T) {
@@ -265,7 +265,7 @@ func TestRenderDaemonCompose_BindMountsTheTownRootAtItsOwnPath(t *testing.T) {
 // A live spec with an om token file carries it into the container: the host's
 // file is bind-mounted read-only at the one fixed path, and that path, never the
 // host's, is the entrypoint's flag. A live spec without one renders the golden
-// byte for byte; the mount's absence is what this test is red on (gt-yaqct).
+// byte for byte; the mount's absence is what this test is red on.
 func TestRenderDaemonCompose_LiveOMToken(t *testing.T) {
 	t.Parallel()
 	spec := liveSpec()
@@ -305,7 +305,7 @@ func TestRenderDaemonCompose_LiveOMToken(t *testing.T) {
 
 // A dollar sign in the host's token path reaches the container as itself: the
 // mount's source is escaped as every other spec value is, or compose would
-// substitute whatever the environment names (gt-yaqct).
+// substitute whatever the environment names.
 func TestRenderDaemonCompose_LiveOMTokenEscapesADollarInTheHostPath(t *testing.T) {
 	t.Parallel()
 	spec := liveSpec()
@@ -324,7 +324,7 @@ func TestRenderDaemonCompose_LiveOMTokenEscapesADollarInTheHostPath(t *testing.T
 
 // A live spec with an om token file and its derived config mounts the config
 // read-only at the XDG path om reads, and sets XDG_CONFIG_HOME to that path's
-// home, so om's backend is the one the config names (gt-gg9hv.13).
+// home, so om's backend is the one the config names.
 func TestLiveComposeMountsTheDerivedOMConfig(t *testing.T) {
 	t.Parallel()
 	spec := liveSpec()
@@ -382,7 +382,7 @@ func TestDerivedOMConfigBackendUsesClaudeExec(t *testing.T) {
 
 // Every setting is the spec's field, not a literal in the render: changing one
 // in the spec changes that value in the written file. TestDerivedOMConfigBackendUsesClaudeExec
-// already pins the defaults themselves (gt-spndp).
+// already pins the defaults themselves.
 func TestDerivedOMConfigTakesEachSettingFromTheSpec(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -545,7 +545,7 @@ func TestRenderDaemonCompose_ContainerNameIsTheOwnerID(t *testing.T) {
 
 // The engine is what the sweep drives, so the daemon's DOCKER_HOST and the
 // engine's service name are one string, and the daemon waits on the engine's
-// health before it starts (gt-qpeei.24).
+// health before it starts.
 func TestRenderDaemonCompose_SweepDindService(t *testing.T) {
 	t.Parallel()
 	_, f := render(t, liveSpec())
@@ -715,7 +715,7 @@ func TestRenderDaemonCompose_OnlyTheDaemonAndTheEngineJoinAnInternalNetwork(t *t
 }
 
 // A render that fell back to a default name would be a scratch town writing the
-// live daemon's container name (gt-ix1kz), so every empty or unusable field is
+// live daemon's container name, so every empty or unusable field is
 // a refusal, never a guess.
 func TestRenderDaemonCompose_RefusesASpecItCannotRenderSafely(t *testing.T) {
 	t.Parallel()
@@ -763,7 +763,7 @@ func TestRenderDaemonCompose_RefusesASpecItCannotRenderSafely(t *testing.T) {
 // inside the container is the container itself.
 func TestRenderDaemonCompose_AcceptsADoltHostItCanUse(t *testing.T) {
 	t.Parallel()
-	// The probe (gt-qpeei.4) answered the path to the Mac's Dolt at the VM's
+	// The probe answered the path to the Mac's Dolt at the VM's
 	// gateway address, so a literal non-loopback address is a host the
 	// container can use.
 	for _, host := range []string{"192.168.65.254", "host.docker.internal"} {
@@ -1052,8 +1052,7 @@ func TestMinimumStopGrace_CoversShutdownBudget(t *testing.T) {
 // The live container resolves the rigs' git remotes' host aliases through its
 // own /etc/hosts: the daemon service carries them as extra_hosts, sorted so the
 // same flags in any order render the same file, directly after the init line
-// that opens the service. The sweep engine and the forge stack alias nothing
-// (gt-gg9hv.2).
+// that opens the service. The sweep engine and the forge stack alias nothing.
 func TestLiveComposeRendersExtraHosts(t *testing.T) {
 	t.Parallel()
 	spec := liveSpec()
@@ -1129,7 +1128,7 @@ func TestLiveComposeRefusesMalformedExtraHost(t *testing.T) {
 
 // A hostname names one address: the render writes one /etc/hosts line per
 // entry, so a repeat would leave the name's address to their order. Each
-// refusal names the repeated entry and the one it repeats (gt-gh4n5).
+// refusal names the repeated entry and the one it repeats.
 func TestLiveComposeRefusesDuplicateExtraHost(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1312,8 +1311,7 @@ func TestLiveComposeWithoutBackupDirIsUnchanged(t *testing.T) {
 }
 
 // --bind-ro mounts each named host directory read-only at its own path, and the
-// mounts come out sorted by path whatever order the flags were given in
-// (gt-vqexg).
+// mounts come out sorted by path whatever order the flags were given in.
 func TestDaemonComposeBindRO(t *testing.T) {
 	t.Parallel()
 	const reports, releases = "/Users/Shared/gt-cloud/reports", "/Users/Shared/gt-cloud/releases"
@@ -1424,7 +1422,7 @@ func TestDaemonComposeBindRORefuses(t *testing.T) {
 // The town-overlap check of a --bind-ro path is made on resolved paths, so a
 // symlink that leads into the town, or to a directory holding it, is refused as
 // the directory it names would be. A path that cannot be resolved is refused, and
-// a link to a directory outside the town still renders (gt-7kjw1).
+// a link to a directory outside the town still renders.
 func TestDaemonComposeBindROSymlinkOverlap(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

@@ -264,7 +264,7 @@ func TestRenderDaemonCompose_ScratchPassesTheEntrypointFlagsAndTheLiveOneDoesNot
 
 // The forge golden is a second scratch spec, and its daemon command carries the
 // Dolt host too, then the forge host and the landing bot's token file so the
-// daemon's git can authenticate its pushes (gt-2d6f2). The plain scratch render
+// daemon's git can authenticate its pushes. The plain scratch render
 // has no forge and so carries neither forge flag.
 func TestRenderDaemonCompose_ScratchForgePassesTheDoltHost(t *testing.T) {
 	t.Parallel()
@@ -304,7 +304,7 @@ func TestRenderDaemonCompose_ScratchOperatorNoteAppearsOnceAsWholeLines(t *testi
 }
 
 // The scratch daemon starts only once the scratch Dolt server accepts a
-// connection, the same wait the engine's health gives it (gt-3bp5q). The live
+// connection, the same wait the engine's health gives it. The live
 // render has no scratch service and no such wait.
 func TestRenderDaemonCompose_ScratchDaemonWaitsForItsDoltServer(t *testing.T) {
 	t.Parallel()
@@ -428,7 +428,7 @@ func TestRenderDaemonCompose_ScratchEscapesADollarInTheTokenPath(t *testing.T) {
 }
 
 // The scratch render's token path is inside the container, so a relative one and
-// one with a control character are refused (gt-yaqct).
+// one with a control character are refused.
 func TestRenderDaemonCompose_ScratchOMTokenPathIsRefused(t *testing.T) {
 	t.Parallel()
 	relative := scratchSpec()
@@ -454,7 +454,7 @@ func TestRenderDaemonCompose_ScratchOMTokenPathIsRefused(t *testing.T) {
 
 // The scratch Dolt's healthcheck and the daemon's command read one port, the
 // spec's DoltPort. A value that is neither 3306 nor 3307 shows it: a probe or a
-// command with either number written in would carry it instead (gt-i2ekc).
+// command with either number written in would carry it instead.
 func TestRenderDaemonCompose_ScratchDoltPortIsOneValueInProbeAndCommand(t *testing.T) {
 	t.Parallel()
 	spec := scratchSpec()
@@ -507,7 +507,7 @@ func TestRenderDaemonCompose_RefusesADoltPortItCannotUse(t *testing.T) {
 
 // The scratch Dolt accepts root from the daemon's container: the image makes
 // root@localhost alone unless DOLT_ROOT_HOST says otherwise, and the L2 run of
-// 2026-10-31 failed with Error 1045 on that (gt-sd4za). A wildcard root host is
+// 2026-10-31 failed with Error 1045 on that. A wildcard root host is
 // only safe because the service publishes no port and sits on the scratch
 // internal network alone, so the test holds all three at once.
 func TestRenderDaemonCompose_ScratchDoltRootHostIsAWildcardOnTheInternalNetworkAlone(t *testing.T) {
