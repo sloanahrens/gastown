@@ -14,7 +14,7 @@ const installNowLine = "rebuild_gt: install requested: a gt:install-now bead lan
 
 // TestLandingInstallNowRequestsAnInstallAtOnce pins the label's shortcut: the
 // pass that landed a gt:install-now bead arms the install while beads are
-// still queued behind it, so no drain is waited for (gt-3qmv4.2).
+// still queued behind it, so no drain is waited for.
 func TestLandingInstallNowRequestsAnInstallAtOnce(t *testing.T) {
 	t.Parallel()
 	d, logs, loops := landingDrainDaemon(t)
@@ -41,7 +41,7 @@ func TestLandingInstallNowRequestsAnInstallAtOnce(t *testing.T) {
 
 // TestLandingInstallNowOnAnotherRigRequestsNoInstall pins the rig gate: a
 // gt:install-now bead landed on any rig but the gt source moves that rig's
-// main, not the main the installed binary is built from (gt-3qmv4.2).
+// main, not the main the installed binary is built from.
 func TestLandingInstallNowOnAnotherRigRequestsNoInstall(t *testing.T) {
 	t.Parallel()
 	d, logs, loops := landingDrainDaemon(t)

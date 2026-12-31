@@ -83,7 +83,7 @@ func TestKeepEvents(t *testing.T) {
 
 // TestKeepEventsFromTheAttentionTick: the transitions an attention tick makes
 // durable also reach the town's dashboard events file, so the EVENTS feed holds
-// them across restarts (gt-n3lyiq).
+// them across restarts.
 func TestKeepEventsFromTheAttentionTick(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
@@ -131,7 +131,7 @@ func TestKeepEventsFromTheAttentionTick(t *testing.T) {
 
 // TestKeepEventsFromALandingRejection: a refusal the rig's landing worker
 // records leaves one warn alert in the town's events file, and a refusal with
-// no bead id keeps nothing (gt-j8w2fk).
+// no bead id keeps nothing.
 func TestKeepEventsFromALandingRejection(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 3, 6, 0, 0, 0, time.UTC)

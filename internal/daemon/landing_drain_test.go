@@ -21,12 +21,12 @@ import (
 // The waits in this file carry no deadline: they block until the code under
 // test signals, and a signal that never comes is a hang the package's
 // go test -timeout reports. A deadline would be a wall-clock budget by another
-// name, which is the defect these waits replace (gt-v0t6k).
+// name, which is the defect these waits replace.
 
 // syncBuffer is the log sink the landing loop writes to from its own
 // goroutine: a plain bytes.Buffer read while that goroutine runs is a race.
 // Each write also wakes a reader, so awaitLog waits on a signal rather than on
-// a runtime.Gosched budget (gt-v0t6k).
+// a runtime.Gosched budget.
 type syncBuffer struct {
 	mu      sync.Mutex
 	buf     bytes.Buffer
@@ -71,7 +71,7 @@ const drainRequestLine = "rebuild_gt: install requested: queue drained after lan
 // landingDrainDaemon builds a town whose gt source checkout is the gastown
 // rig's own directory, with a second rig beside it, so a test can tell a drain
 // of the source rig from a drain of any other. Both rigs are operational, so
-// the landing worker passes rather than skipping (gt-3qmv4.1).
+// the landing worker passes rather than skipping.
 func landingDrainDaemon(t *testing.T) (*Daemon, *syncBuffer, *landingLoopSet) {
 	t.Helper()
 	townRoot := t.TempDir()
@@ -98,8 +98,7 @@ func landingDrainDaemon(t *testing.T) (*Daemon, *syncBuffer, *landingLoopSet) {
 	// Cancel first, then wait for the loops this fixture's tests start: a pass
 	// in flight writes patrol_last_run.json, and t.TempDir's cleanup deletes
 	// the tree. This cleanup is registered before the tests' own, so their
-	// channel releases run first and a pass blocked on one can return
-	// (gt-zv3ndb).
+	// channel releases run first and a pass blocked on one can return.
 	t.Cleanup(func() {
 		cancel()
 		loops.wait(t)
@@ -119,7 +118,7 @@ func landingDrainDaemon(t *testing.T) (*Daemon, *syncBuffer, *landingLoopSet) {
 // awaitLog blocks until the loop goroutine has written want, so a test reads
 // the request flag only after the line that reports it landed. It waits on the
 // sink's write signal, so the wait is correct at any load: the Gosched budget
-// it replaces could run out before the loop goroutine was scheduled (gt-v0t6k).
+// it replaces could run out before the loop goroutine was scheduled.
 func awaitLog(t *testing.T, logs *syncBuffer, want string) {
 	t.Helper()
 	for !strings.Contains(logs.String(), want) {
@@ -147,7 +146,7 @@ func watchRebuildGTCycle(d *Daemon) <-chan struct{} {
 // saw the cycle's own store. It wakes on the cycle's end signal rather than
 // spending a runtime.Gosched budget, which under load runs out before the
 // cycle goroutine is scheduled — TestRebuildGTRequestedInstallRetriesPastThe
-// Interval failed 1 run in 40 that way (gt-v0t6k).
+// Interval failed 1 run in 40 that way.
 func awaitRebuildGTIdle(t *testing.T, d *Daemon, cycleEnd <-chan struct{}) {
 	t.Helper()
 	for d.rebuildGTRunning.Load() {
@@ -189,7 +188,7 @@ func (p *passDone) done() {
 // wakes on the loop's own pass signal: the Gosched budget it replaces could
 // run out before the loop goroutine was scheduled, which failed
 // TestLandingInstallNowOnAnotherRigRequestsNoInstall 8 runs in 40 with
-// "passes = 1, want at least 3" (gt-v0t6k).
+// "passes = 1, want at least 3".
 func settlePasses(t *testing.T, passes *passDone, want int32) {
 	t.Helper()
 	for passes.n.Load() < want {
@@ -200,7 +199,7 @@ func settlePasses(t *testing.T, passes *passDone, want int32) {
 // TestLandingDrainRequestsAnInstall pins the drain signal: a pass that landed
 // and the idle pass right after it say main just moved under the installed gt
 // binary, so the next rebuild_gt heartbeat must install rather than hold the
-// hour it would otherwise wait (gt-3qmv4.1).
+// hour it would otherwise wait.
 func TestLandingDrainRequestsAnInstall(t *testing.T) {
 	t.Parallel()
 	d, logs, loops := landingDrainDaemon(t)
@@ -226,7 +225,7 @@ func TestLandingDrainRequestsAnInstall(t *testing.T) {
 
 // TestLandingDrainSurvivesANonLandingPass pins the drain across a pass that
 // did not land: a rejection sends its bead to rework, so it is not the queue
-// emptying, and the idle pass after it is still the quiet point (gt-3qmv4.4).
+// emptying, and the idle pass after it is still the quiet point.
 func TestLandingDrainSurvivesANonLandingPass(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -269,7 +268,7 @@ func TestLandingDrainSurvivesANonLandingPass(t *testing.T) {
 // TestLandingRejectWithWorkQueuedNeverRequestsAnInstall pins that a rejection
 // is not itself the drain: while the queue still holds work the pass after the
 // rejection lands rather than finds nothing, so the install waits for the pass
-// that actually empties it (gt-3qmv4.4).
+// that actually empties it.
 func TestLandingRejectWithWorkQueuedNeverRequestsAnInstall(t *testing.T) {
 	t.Parallel()
 	d, logs, loops := landingDrainDaemon(t)
@@ -363,7 +362,7 @@ func TestLandingOwnsGTSourceOnlyMatchesTheSourceRig(t *testing.T) {
 
 // TestRebuildGTInstallRequestIsArmedOnce pins the request's idempotence: a
 // second drain while one is pending adds no second line, so the log counts
-// drains rather than heartbeats (gt-3qmv4.1).
+// drains rather than heartbeats.
 func TestRebuildGTInstallRequestIsArmedOnce(t *testing.T) {
 	t.Parallel()
 	d, logs, _ := landingDrainDaemon(t)
@@ -380,7 +379,7 @@ func TestRebuildGTInstallRequestIsArmedOnce(t *testing.T) {
 // TestRebuildGTRequestedInstallRetriesPastTheInterval pins the request's
 // contract: it makes the job due while the patrol interval has not elapsed, it
 // survives a not-quiet deferral, and only a cycle that reached a verdict
-// clears it (gt-3qmv4.1).
+// clears it.
 func TestRebuildGTRequestedInstallRetriesPastTheInterval(t *testing.T) {
 	t.Parallel()
 	d, _ := rebuildGTTown(t)
@@ -405,7 +404,7 @@ func TestRebuildGTRequestedInstallRetriesPastTheInterval(t *testing.T) {
 	// A cycle reached its verdict inside the patrol interval but past the
 	// install window: the interval has not elapsed and the window has, so
 	// only the drain request can make the job run. A verdict recorded just
-	// now would hold the request for the window instead (gt-aiby1), which is
+	// now would hold the request for the window instead, which is
 	// the coalescing under test elsewhere, so the seed is the oldest instant
 	// at which the request is still the only thing making the job run.
 	if err := savePatrolLastRun(d.config.TownRoot, "rebuild_gt", d.clk().Now().Add(-45*time.Minute)); err != nil {

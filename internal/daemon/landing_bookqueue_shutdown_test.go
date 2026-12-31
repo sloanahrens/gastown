@@ -35,8 +35,8 @@ func shutdownBookQueue(t *testing.T) (*Daemon, *lockedBuffer, <-chan struct{}, f
 }
 
 // TestDeferredBookkeepingShutdown: shutdown waits for a queued job, and past the
-// bound returns naming the busy rig, whose record the next start repairs
-// (gt-yzgory). Both subtests drive d.shutdown, the production call site.
+// bound returns naming the busy rig, whose record the next start repairs.
+// Both subtests drive d.shutdown, the production call site.
 func TestDeferredBookkeepingShutdown(t *testing.T) {
 	t.Parallel()
 

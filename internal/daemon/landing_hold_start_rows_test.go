@@ -7,7 +7,7 @@ import (
 )
 
 // TestStartLandingWorkersHoldFileRows pins the other two answers of the
-// start-up landing.hold read (gt-j4sy4p), with the manager's first pass still
+// start-up landing.hold read, with the manager's first pass still
 // ahead of it: an unreadable file holds, and no file takes no hold.
 func TestStartLandingWorkersHoldFileRows(t *testing.T) {
 	t.Parallel()
