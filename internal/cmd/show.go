@@ -45,7 +45,7 @@ func runShow(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("bead ID required\n\nUsage: %s <bead-id> [flags]", cmd.CommandPath())
 	}
 
-	// A file-mode seat has no bead store to read, so it is refused before any store opens (gt-uzpggx).
+	// A file-mode seat has no bead store to read, so it is refused before any store opens.
 	taskPath := primeSeatTaskPath()
 	if ctx := cmd.Context(); ctx != nil {
 		if pinned, ok := ctx.Value(showTaskContextKey{}).(string); ok {
@@ -83,7 +83,7 @@ type showTaskContextKey struct{}
 // runShowWith is runShow's body over the writer and the show read, so a test
 // drives the call site where bd's failure becomes the command's exit code.
 func runShowWith(out io.Writer, args []string, show func(string, []string) (string, error)) error {
-	// Decision (gt-p85pw.10): bd now runs with its stdout piped to gt, not on
+	// Decision: bd now runs with its stdout piped to gt, not on
 	// the operator's terminal, so it prints without a tty. Its stderr is in the
 	// returned error, not shown directly.
 	text, err := show(extractBeadIDFromArgs(args), args)
@@ -91,7 +91,7 @@ func runShowWith(out io.Writer, args []string, show func(string, []string) (stri
 }
 
 // writeShowText prints bd show's text to out, then returns bd's error, so the
-// failure reaches the operator as the command's error (gt-p85pw.10).
+// failure reaches the operator as the command's error.
 func writeShowText(out io.Writer, text string, showErr error) error {
 	if text != "" {
 		if _, writeErr := io.WriteString(out, text); writeErr != nil {

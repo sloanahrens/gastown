@@ -10,7 +10,7 @@ import (
 )
 
 // slingEstimateFirst makes the story-point estimate a hand sling owes a bead
-// with no sp-minutes label before the bead is hooked (gt-t9kwfu). It is the
+// with no sp-minutes label before the bead is hooked. It is the
 // estimate gt spec estimate makes, run through the same seam, so a hand sling
 // never starts work that has no estimate. A bead that already carries one, and
 // a dry run, pay nothing. An estimate that makes none refuses the sling, naming

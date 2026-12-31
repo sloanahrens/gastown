@@ -52,7 +52,7 @@ func (d *slingDeps) executeSling(params SlingParams) (*SlingResult, error) {
 // store, a busy seat. Those are the town's load rather than a death of the
 // bead, and the dispatcher defers the bead and slings it again next tick, so a
 // count per tick would spend the bead's respawn budget on the queue in front
-// of it (gt-8d38p, gt-wsf3ht). Any other failure keeps its count. The engine
+// of it. Any other failure keeps its count. The engine
 // returns the spawn beside the error, unless the spawn itself failed: then
 // there is no count to give back.
 //

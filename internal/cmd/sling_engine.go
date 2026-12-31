@@ -37,7 +37,7 @@ func (d *slingDeps) engineDeps() *sling.Deps {
 		LockAssignee: d.lockAssignee,
 
 		// The seat's worktree branch, read at the claim so a reused seat whose
-		// worktree still sits on another bead's branch is refused (gt-u9fqky).
+		// worktree still sits on another bead's branch is refused.
 		WorktreeBranch: d.worktreeBranch,
 
 		SpawnPolecat: d.engineSpawnPolecat,
@@ -81,7 +81,7 @@ func (d *slingDeps) engineActor(opts sling.Options) string {
 // claim lives in the spawn's own store, so this is the spawn's release and not
 // a process-wide one: the daemon dispatches concurrently, and a release that
 // dropped whichever claim the process held last would free a seat another
-// in-flight dispatch is standing on (gt-t8q5).
+// in-flight dispatch is standing on.
 func (d *slingDeps) engineReleaseSeat(spawn *sling.Spawn) {
 	// Deliberately not cmdSpawn: that panics on a spawn this package did not
 	// make, and dropping a claim is not a step worth crashing a dispatch over.
