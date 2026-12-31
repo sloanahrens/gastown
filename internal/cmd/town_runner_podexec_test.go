@@ -29,8 +29,7 @@ func writeToPodExecStream(w io.Writer, s string) {
 
 // TestCollectPodExecReadsAfterTheRun pins that collectPodExec reads the child's
 // stdout and stderr after run has filled them: taking the bytes as arguments to
-// podExecOutcome before run gives the right status with an empty reply
-// (gt-czrolh).
+// podExecOutcome before run gives the right status with an empty reply.
 func TestCollectPodExecReadsAfterTheRun(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

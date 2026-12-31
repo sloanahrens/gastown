@@ -170,7 +170,7 @@ func TestTownVMsStartOK(t *testing.T) {
 	}
 }
 
-// TestTownVMsStartScale: the pods step runs even when a start step failed (gt-62q0f7).
+// TestTownVMsStartScale: the pods step runs even when a start step failed.
 func TestTownVMsStartScale(t *testing.T) {
 	t.Parallel()
 	t.Run("a failed scale exits 1", func(t *testing.T) {

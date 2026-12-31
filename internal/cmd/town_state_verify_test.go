@@ -367,7 +367,7 @@ func sortTownStateEntries(entries []fs.DirEntry) {
 // TestTownStateVerifyReadsNoContents proves verify looks at metadata only and
 // never descends into .dolt-data* or a .git tree. The one file it reads is the
 // rig registry, for the rig names; the registry paths are the only ones it may
-// open as a regular file. A mayor/rig clone is retired (gt-3lvcjz.26), so the
+// open as a regular file. A mayor/rig clone is retired, so the
 // walk reports every clone as information, without reading anything inside it,
 // and the town passes, whether the clone lies under a classified rig or under a
 // top-level directory holding nothing else.

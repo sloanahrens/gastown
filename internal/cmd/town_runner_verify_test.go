@@ -215,7 +215,7 @@ func TestRunnerVerifyImagesRefusesAnUnreadableRender(t *testing.T) {
 
 // TestRunnerVerifyImagesFailTheRollAndKeepTheHold: the roll runs the applier's
 // verify after the ready wait, and a failing check leaves the landing hold taken
-// for the overseer (gt-ie1tau).
+// for the overseer.
 func TestRunnerVerifyImagesFailTheRollAndKeepTheHold(t *testing.T) {
 	t.Parallel()
 	f := newRollFixture()

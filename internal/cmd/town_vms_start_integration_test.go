@@ -10,8 +10,8 @@ import (
 	"testing"
 )
 
-// execRunner returns a command's standard output when the command succeeds
-// (gt-gr4dmu): the child is a real sh process, so the bytes come from the OS.
+// execRunner returns a command's standard output when the command succeeds:
+// the child is a real sh process, so the bytes come from the OS.
 func TestIntegrationExecRunnerReturnsStdout(t *testing.T) {
 	t.Parallel()
 	out, err := execRunner(context.Background(), "sh", "-c", "printf ready")
@@ -26,7 +26,7 @@ func TestIntegrationExecRunnerReturnsStdout(t *testing.T) {
 // A failing exit is an *exec.ExitError carrying the exit status; the child's
 // stdout is returned beside the error and never in its text, because output can
 // hold a secret. CheckDNS reads a failed lookup's resolv.conf from it, so it
-// must survive a non-zero exit (gt-gr4dmu).
+// must survive a non-zero exit.
 func TestIntegrationExecRunnerFailingExitCarriesNoOutput(t *testing.T) {
 	t.Parallel()
 	out, err := execRunner(context.Background(), "sh", "-c", "printf secret-stdout; exit 3")

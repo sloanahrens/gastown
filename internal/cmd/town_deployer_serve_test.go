@@ -332,7 +332,7 @@ func (serveFailingWriter) Write([]byte) (int, error) { return 0, errors.New("pip
 func serveFailingRecord(string, []byte) error { return errors.New("disk full") }
 
 // TestTownDeployerServeOnceFails: each step of the run that can fail is an error naming its own
-// cause: an inbox, request, answer or record that cannot be read or written (gt-fqsb68, gt-h4e9wd).
+// cause: an inbox, request, answer or record that cannot be read or written.
 func TestTownDeployerServeOnceFails(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -402,7 +402,7 @@ func TestTownDeployerServeOnceFails(t *testing.T) {
 	}
 }
 
-// TestTownDeployerServePrintsFailedReason: a failed step's error reaches the output, not the file (gt-8ghj5q).
+// TestTownDeployerServePrintsFailedReason: a failed step's error reaches the output, not the file.
 func TestTownDeployerServePrintsFailedReason(t *testing.T) {
 	t.Parallel()
 	// Token-shaped, so the answer file is held to carrying none of it.
@@ -451,7 +451,7 @@ func TestTownDeployerServePrintsFailedReason(t *testing.T) {
 
 // TestTownDeployerServePrintsTheFailedReasonBeforeTheRecord: the reason line is
 // written before the record, so a record write that fails still leaves the reason
-// in the runner's log and returns an error (gt-h4e9wd).
+// in the runner's log and returns an error.
 func TestTownDeployerServePrintsTheFailedReasonBeforeTheRecord(t *testing.T) {
 	t.Parallel()
 	inbox, answers, state := newServeTestDirs(t)
@@ -476,7 +476,7 @@ func TestTownDeployerServePrintsTheFailedReasonBeforeTheRecord(t *testing.T) {
 	}
 }
 
-// TestTownDeployerServeSkipsRecordedNames: a name done holds, a link included, is skipped (gt-h4e9wd).
+// TestTownDeployerServeSkipsRecordedNames: a name done holds, a link included, is skipped.
 func TestTownDeployerServeSkipsRecordedNames(t *testing.T) {
 	t.Parallel()
 	t.Run("a regular record skips its request and the next one is answered", func(t *testing.T) {
@@ -525,7 +525,7 @@ func TestTownDeployerServeSkipsRecordedNames(t *testing.T) {
 }
 
 // TestTownDeployerServeRecordDoesNotFollowALink: a link that appears after the selection check is
-// not written through, so the record write fails and the link's target is never created (gt-h4e9wd).
+// not written through, so the record write fails and the link's target is never created.
 func TestTownDeployerServeRecordDoesNotFollowALink(t *testing.T) {
 	t.Parallel()
 	inbox, answers, state := newServeTestDirs(t)
@@ -549,7 +549,7 @@ func TestTownDeployerServeRecordDoesNotFollowALink(t *testing.T) {
 }
 
 // TestTownDeployerServeRefusesAFailedStepReasonThatCannotBePrinted: the reason
-// line's write failure is the run's error (gt-8ghj5q).
+// line's write failure is the run's error.
 func TestTownDeployerServeRefusesAFailedStepReasonThatCannotBePrinted(t *testing.T) {
 	t.Parallel()
 	inbox, answers, state := newServeTestDirs(t)
@@ -567,7 +567,7 @@ func serveClock() time.Time {
 	return time.Date(2026, 11, 19, 18, 15, 0, 0, time.UTC)
 }
 
-// TestRealStepsReadPlanRefuses: ReadPlan returns an error for a plan it cannot name or read, so a rollback never undoes a plan it did not read (gt-7ucfl2).
+// TestRealStepsReadPlanRefuses: ReadPlan returns an error for a plan it cannot name or read, so a rollback never undoes a plan it did not read.
 func TestRealStepsReadPlanRefuses(t *testing.T) {
 	t.Parallel()
 
