@@ -213,7 +213,7 @@ func Summarize(err error) error {
 // failureReason is the reason bd gave for a failure: the message of the error
 // envelope on stdout, else the last non-warning line of stderr, else the last
 // non-warning line of stdout. bd prints a permissions warning on every run, so
-// a failure whose only other text is that warning names no reason (gt-xnv94x).
+// a failure whose only other text is that warning names no reason.
 func failureReason(stdout, stderr []byte) string {
 	if msg := envelopeMessage(stdout); msg != "" {
 		return msg
@@ -315,7 +315,7 @@ func (b *Beads) runPlainOut(callCtx context.Context, stdin []byte, args []string
 	}
 	env := b.withActor(machineEnvForCall(b.workDir, b.plainEnv, args))
 	// gt install initializes the town database through a plain wrapper, so the
-	// new-database opt-in rides this path too (be-d4v).
+	// new-database opt-in rides this path too.
 	env = applyNewDatabaseOptIn(env, args)
 	stdout, stderr, err = b.runner()(ctx, bdCall{bin: b.bin, dir: b.workDir, env: env, args: args, stdin: stdin, plain: true, group: b.plainGroup})
 	if err != nil {

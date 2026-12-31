@@ -9,7 +9,7 @@ import (
 // was replaced. The assignee field holds only the last writer, so an audit that
 // starts from a bead — find its worker, find that worker's branch — lands on
 // the wrong polecat as soon as one reassignment has happened. The record
-// carries the outgoing assignee and its branches past that overwrite (gt-zd7c).
+// carries the outgoing assignee and its branches past that overwrite.
 const ReassignmentMarker = "REASSIGNED:"
 
 // formatReassignmentNote renders a ReassignmentMarker record. The Branch lines

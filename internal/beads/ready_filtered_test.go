@@ -13,7 +13,7 @@ import (
 // filteredBoardEnvelope is the shape bd prints under BD_JSON_ENVELOPE=1 for a
 // ready page: a data array and the pagination verdict. It is deliberately the
 // envelope runReadyCLI asks for, not machine mode's (which carries
-// contract_version): ReadyFiltered reads this shape (gt-p85pw.7).
+// contract_version): ReadyFiltered reads this shape.
 func filteredBoardEnvelope(returned, total int, truncated bool) string {
 	var items []string
 	for i := 0; i < returned; i++ {
@@ -26,7 +26,7 @@ func filteredBoardEnvelope(returned, total int, truncated bool) string {
 // filteredReadyOptions is a representative filtered query: an unassigned
 // board with the caller's own label and type exclusions, uncapped. It is not
 // a named caller's query — the spec dispatcher's options are its own, pinned
-// in internal/cmd (gt-p85pw.7).
+// in internal/cmd.
 func filteredReadyOptions() ReadyOptions {
 	return ReadyOptions{
 		Unassigned:    true,
@@ -136,7 +136,7 @@ func envValues(env []string, key string) []string {
 // TestReadyFiltered_CutWholeBoardStillReturnsTheBoard: --limit 0 asks for
 // every row, so a page bd cuts anyway is a partial board with the sentinel
 // saying so, not a refusal. The spec dispatcher reads the page and lets the
-// tick proceed on what it got (gt-p85pw.7).
+// tick proceed on what it got.
 func TestReadyFiltered_CutWholeBoardStillReturnsTheBoard(t *testing.T) {
 	t.Parallel()
 	rec := newRecorder(func([]string) reply { return reply{stdout: filteredBoardEnvelope(100, 373, true)} })

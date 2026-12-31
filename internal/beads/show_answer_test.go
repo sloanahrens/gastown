@@ -26,7 +26,7 @@ const notFoundEnvelope = `{
 // showAnswersThatAreNotAnIssueArray are answers a show has no business reading
 // as its result: the payload bd unwrapped a broken answer to, not the array
 // bd prints for a show, and bd's error envelope when it arrives on a call that
-// did not fail (gt-d7b60).
+// did not fail.
 var showAnswersThatAreNotAnIssueArray = []struct {
 	name   string
 	stdout string
@@ -42,7 +42,7 @@ var showAnswersThatAreNotAnIssueArray = []struct {
 // TestShowRefusesAnAnswerThatIsNotAnIssueArray: a show whose payload is not the
 // issue array is a failed read, never a bead the store does not hold. The old
 // parse read a null answer as an empty result, so Show answered ErrNotFound —
-// callers took a broken store for a purged bead (gt-avfip).
+// callers took a broken store for a purged bead.
 func TestShowRefusesAnAnswerThatIsNotAnIssueArray(t *testing.T) {
 	t.Parallel()
 	for _, tc := range showAnswersThatAreNotAnIssueArray {

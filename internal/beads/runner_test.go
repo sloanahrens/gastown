@@ -333,7 +333,7 @@ func TestPlainErrorKeepsOutput(t *testing.T) {
 // TestPlainRetriesWithoutFlatWhenBdRejectsIt: a plain call runs the same argv
 // run() built, so a List carries the --flat that bd older than v0.59 refuses.
 // The plain path retries once without it, as the policy path does, and a
-// failure that is not the flag is one call (gt-p85pw.18).
+// failure that is not the flag is one call.
 func TestPlainRetriesWithoutFlatWhenBdRejectsIt(t *testing.T) {
 	t.Parallel()
 	r := newRecorder(func(args []string) reply {
@@ -369,8 +369,8 @@ func TestPlainRetriesWithoutFlatWhenBdRejectsIt(t *testing.T) {
 	}
 }
 
-// TestReleaseDoesNotForceTheHoldersClaim pins that Release sends no --force
-// (gt-v8ujv): it clears the store's own claim, and bd's fence is left to
+// TestReleaseDoesNotForceTheHoldersClaim pins that Release sends no --force:
+// it clears the store's own claim, and bd's fence is left to
 // refuse another actor's live one. Recovering a dead worker's claim is
 // ReleaseIfAssignee/TransferIfAssignee.
 // TestIntegrationClientContract/release pins the same against real bd.
@@ -457,7 +457,7 @@ func TestBDProcessChoosesPlainOnlyForPlainCalls(t *testing.T) {
 
 // TestActingAsSetsBDActor: a wrapper made with WithActor or ActingAs runs
 // every bd call, its derived wrappers' and a plain wrapper's included, with
-// exactly one BD_ACTOR, its own, whatever the environment carried (gt-0wkug).
+// exactly one BD_ACTOR, its own, whatever the environment carried.
 func TestActingAsSetsBDActor(t *testing.T) {
 	t.Parallel()
 	r := newRecorder(nil)

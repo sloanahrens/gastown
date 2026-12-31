@@ -10,7 +10,7 @@ import (
 )
 
 // These tests run the rig-bead helpers over beadsfake, the way any Client runs
-// them now that they are free functions over beads.Client (gt-7iwy0.4.10). The
+// them now that they are free functions over beads.Client. The
 // helpers are exported from package beads, so the tests live in the external
 // test package to import the fake without an import cycle.
 

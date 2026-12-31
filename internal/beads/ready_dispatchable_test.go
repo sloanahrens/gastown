@@ -195,7 +195,7 @@ exit 0
 	// Cap must be the query's actual limit (bd's documented default of 100
 	// for a `ready --json` call with no -n), not the envelope's "returned"
 	// row count — the stub's returned:1 would leak through as Cap=1 if
-	// parseReadyOutput conflated the two (gt-m7pq).
+	// parseReadyOutput conflated the two.
 	if capped.Cap != bdReadyDefaultLimit {
 		t.Errorf("capped.Cap = %d, want %d (bd's default ready page limit)", capped.Cap, bdReadyDefaultLimit)
 	}

@@ -6,7 +6,7 @@ import "fmt"
 // reported the page capped. A count that is not the whole board silently
 // mis-sizes every consumer built on it (the 2026-09-21 patrol under-report),
 // so a full page has to be a loud answer, not a
-// quiet one (gt-m7pq).
+// quiet one.
 //
 // Found is the row count returned; Cap is the limit that bound the query
 // (100 — bd's default ready page, or the per-method cap); TrueCount is the

@@ -12,7 +12,7 @@ var flagShapedIDs = []string{"-x", "-h", "--help", "--json", "--"}
 
 // TestShowRefusesAFlagShapedID: Show stops at the wrapper, so bd never sees an
 // id that would change its behaviour, and the refusal is its own error rather
-// than the ErrNotFound a missing bead answers (gt-ecfaa).
+// than the ErrNotFound a missing bead answers.
 func TestShowRefusesAFlagShapedID(t *testing.T) {
 	t.Parallel()
 	for _, id := range flagShapedIDs {
@@ -35,7 +35,7 @@ func TestShowRefusesAFlagShapedID(t *testing.T) {
 
 // TestShowMultipleRefusesAFlagShapedID: one flag-shaped id refuses the whole
 // call before any store is reached, rather than being silently left out the way
-// an absent id is (gt-ecfaa).
+// an absent id is.
 func TestShowMultipleRefusesAFlagShapedID(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -67,8 +67,7 @@ func TestShowMultipleRefusesAFlagShapedID(t *testing.T) {
 
 // TestVerifyBatchClosedRefusesAFlagShapedID: the batch close re-read reaches
 // bd's show through showMultipleLocal without passing ShowMultiple, so the
-// builder refuses the id itself; the wrapper's check never sees this call
-// (gt-lw0mh).
+// builder refuses the id itself; the wrapper's check never sees this call.
 func TestVerifyBatchClosedRefusesAFlagShapedID(t *testing.T) {
 	t.Parallel()
 	for _, id := range flagShapedIDs {
@@ -87,7 +86,7 @@ func TestVerifyBatchClosedRefusesAFlagShapedID(t *testing.T) {
 }
 
 // TestShowReadsAnIDThatIsNotFlagShaped: the refusal covers a leading dash only,
-// so an ordinary id still reaches bd and comes back as its issue (gt-ecfaa).
+// so an ordinary id still reaches bd and comes back as its issue.
 func TestShowReadsAnIDThatIsNotFlagShaped(t *testing.T) {
 	t.Parallel()
 	r := newRecorder(func([]string) reply {

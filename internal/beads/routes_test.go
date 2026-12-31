@@ -86,7 +86,7 @@ func TestGetPrefixForRig_RigsConfigFallback(t *testing.T) {
 }
 
 // GetPrefixForRig keeps its "gt" default when rigs.json is unreadable: its
-// callers build ids from the result without an empty check (gt-71dgi).
+// callers build ids from the result without an empty check.
 func TestGetPrefixForRig_CorruptRigsJSONKeepsDefault(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
@@ -524,7 +524,7 @@ func TestResolveRepoAliasBeadsDir(t *testing.T) {
 	}
 }
 
-// seatTownWithRoutes builds the town a sandbox seat gets (gt-dmtmv): a routes
+// seatTownWithRoutes builds the town a sandbox seat gets: a routes
 // table naming rigs a and b and the town, the town's and rig a's workspaces on
 // disk, and the registry that names both rigs' databases. Rig b's workspace is
 // the one the skeleton leaves out.
@@ -600,7 +600,7 @@ func TestRepoAliasSkeletonTown(t *testing.T) {
 // does not hold resolves for a create, which pins bd to the rig's database by
 // name, and is refused to a caller that would open the workspace. Sling's
 // target-rig verification and dispatch are such callers: pinning them to an
-// absent directory would send bd at whatever it fell back to (gt-dmtmv).
+// absent directory would send bd at whatever it fell back to.
 func TestRepoAliasAbsentWorkspaceIsCreateOnly(t *testing.T) {
 	t.Parallel()
 	townRoot := seatTownWithRoutes(t)
@@ -1040,7 +1040,7 @@ func TestAgentBeadIDsWithPrefix(t *testing.T) {
 	}
 }
 
-// TestValidateRigPrefix verifies the post-creation prefix guard (gt-gpy).
+// TestValidateRigPrefix verifies the post-creation prefix guard.
 func TestValidateRigPrefix(t *testing.T) {
 	t.Parallel()
 	// Set up a town root with routes.jsonl.

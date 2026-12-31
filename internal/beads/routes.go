@@ -44,7 +44,7 @@ const RoutesFileName = "routes.jsonl"
 
 // RoutesTempPrefix is the os.CreateTemp prefix WriteRoutes uses to build its
 // atomic-write temp in beadsDir, before renaming it over RoutesFileName.
-// Exported so gt doctor's test-leaks check (gt-lqri) can recognize this temp's
+// Exported so gt doctor's test-leaks check can recognize this temp's
 // exact shape instead of duplicating ".routes-" as a second, driftable
 // source of truth.
 const RoutesTempPrefix = ".routes-"
@@ -68,7 +68,7 @@ func LoadRoutes(beadsDir string) ([]Route, error) {
 // ParseRoutes parses routes.jsonl contents. Blank lines and comments are
 // skipped, and a malformed line is reported to warn (nil ignores it) and
 // skipped. It takes the document rather than a path so a caller that already
-// holds the bytes parses them without reading the file twice (gt-dmtmv); a
+// holds the bytes parses them without reading the file twice; a
 // byte slice cannot fail to read, so it returns no error.
 func ParseRoutes(data []byte, warn func(line int, err error)) []Route {
 	var routes []Route
@@ -260,7 +260,7 @@ func GetPrefixForRig(townRoot, rigName string) string {
 // is checked, and a backend that is neither dolt nor tracker is an error naming
 // it, even when another route of the rig is on the tracker. An unreadable route
 // table is an error, never false: a caller revoking a seat's tracker token must
-// not read a table it could not load as "this rig has no token" (gt-p85pw.86).
+// not read a table it could not load as "this rig has no token".
 // A town root that is empty names no table, so it is not on the tracker.
 func RigOnTracker(townRoot, rigName string) (bool, error) {
 	if townRoot == "" {
@@ -309,7 +309,7 @@ func rigPrefixOrDefault(townRoot, rigName string) string {
 }
 
 // RegisteredRigDatabases returns the Dolt databases the town's rigs own, which
-// `gt rig add` must not drop as orphans (gt-1h1ea). registry is the caller's
+// `gt rig add` must not drop as orphans. registry is the caller's
 // snapshot of the town registry and may be nil.
 func RegisteredRigDatabases(townRoot string, registry map[string]config.RigEntry) (map[string]bool, error) {
 	routes, err := LoadRoutes(filepath.Join(townRoot, ".beads"))
@@ -397,7 +397,7 @@ func CheckPrefixAvailable(townRoot string, prefix string, newPath string) error 
 
 	// `gt rig add` drops the databases bd init leaves behind, named <prefix> and
 	// beads_<prefix>, so a prefix that names another rig's database resolves to
-	// that live database and takes its beads with it (gt-1h1ea). Routes carry no
+	// that live database and takes its beads with it. Routes carry no
 	// database names, so compare against the databases the rigs record.
 	databases, err := RegisteredRigDatabases(townRoot, nil)
 	if err != nil {
@@ -531,8 +531,7 @@ func ResolveRepoAliasBeadsDir(townRoot, repo string) (string, bool) {
 // workspace. It also resolves a rig whose workspace is not on disk: a sandbox
 // seat's town skeleton holds the seat's own rig alone while routes.jsonl names
 // every rig in the town, so a polecat there could not file a bead in another
-// rig and filed it in hq instead, which the spec dispatcher never reads
-// (gt-dmtmv).
+// rig and filed it in hq instead, which the spec dispatcher never reads.
 //
 // The absent case is narrower than the present one: the alias must be a rig the
 // routes name, and the town registry must name that rig's database, so a create
@@ -786,7 +785,7 @@ func ResolveBeadsDirForID(currentBeadsDir, beadID string) string {
 }
 
 // ValidateRigPrefix checks that a newly created bead landed in the expected rig's
-// database (gt-gpy). This is a POST-creation guard: the bead already exists, so
+// database. This is a POST-creation guard: the bead already exists, so
 // callers MUST treat a non-nil return as a warning, not a hard failure.
 //
 // A mismatch means the bead's prefix doesn't match the expected rig prefix, which
