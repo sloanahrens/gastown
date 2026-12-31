@@ -26,7 +26,7 @@ type gitRepo interface {
 	RemoteRefsContaining(sha string) ([]string, error)
 	// MergeBase, DiffNameOnly, DiffPathsNameOnly and CommitLandedOnTarget are
 	// what land.WorkLandedOnTarget reads to prove a seat's leftover commits
-	// actually landed (gt-jol0i).
+	// actually landed.
 	MergeBase(a, b string) (string, error)
 	DiffNameOnly(base, head string) ([]string, error)
 	DiffPathsNameOnly(a, b string, paths []string) ([]string, error)
@@ -128,7 +128,7 @@ func (o gitOpener) OpenDir(gitDir, workDir string) gitRepo {
 // RepoFile is the tracked-file reader at repoPath: git.NewGit(repoPath), or
 // the test's opener. It is the seam rig.ReadRepoFile takes and is separate
 // from gitRepo so a caller that reads a rig config does not widen the
-// interface every polecat git read is declared through (gt-gfp7a).
+// interface every polecat git read is declared through.
 func (o gitOpener) RepoFile(repoPath string) rig.RepoFileReader {
 	if o.repoFile == nil {
 		return git.NewGit(repoPath).WithRunObserver(o.observe)

@@ -42,7 +42,7 @@ type beadsSite struct {
 // second store is the one the agent-bead helpers read: for bd it is the
 // dual-scope wrapper (ForAgentBead), for an injected store the same store.
 // Everything the Manager does through it is a free function over
-// beads.Client (gt-7iwy0.4.6).
+// beads.Client.
 func openPolecatBeads(open func(beadsSite) polecatStore, site beadsSite) (store polecatBeads, agents beads.Client) {
 	if open != nil {
 		s := open(site)

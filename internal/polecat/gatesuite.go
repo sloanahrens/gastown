@@ -15,7 +15,7 @@ import (
 // right now", asked by both guards that need to know whether a seat is working
 // rather than gone: the daemon's overrun gate exemption
 // (internal/daemon/overrun_guard_gate.go) and the cmd Stop-hook guard
-// (internal/cmd/tap_polecat_stop.go) (gt-a1xhd).
+// (internal/cmd/tap_polecat_stop.go).
 //
 // The two guards disagree about policy, not about the question, so every
 // disagreement is an input here rather than a second copy: which role
@@ -99,7 +99,7 @@ func (f Found) Busy() bool { return f.Slot.Held || f.Invocation != "" }
 // a failed one leaves the reads after it to answer, so a slot read the host
 // refuses still lets the pane scan find the suite the seat is running. The Stop
 // hook asks the slot read first, and short-circuiting it there hid a live pane
-// suite from it (gt-a1xhd).
+// suite from it.
 //
 // The error comes out with whatever was found, and each caller maps it: the
 // overrun guard counts all of the seat's time on any error, the direction that
@@ -392,8 +392,8 @@ func InvocationIndex(tokens []string, program, target string) int {
 // invocationProgram reports whether tok names program in an argv. make is also
 // reached as gmake, the name GNU make carries on macOS, so a seat running
 // "gmake test" is running the rig's configured "make test" and its goals are
-// read the same way through either name, whichever side names it (gt-y1zks,
-// gt-gy5ro, gt-r54vy). Any other program keeps the exact word. Both sides are
+// read the same way through either name, whichever side names it.
+// Any other program keeps the exact word. Both sides are
 // InvocationTokens' reading, already lowercased basenames, so no path needs
 // stripping here.
 func invocationProgram(tok, program string) bool {

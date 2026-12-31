@@ -1,5 +1,5 @@
 // Command build compiles a bd from the commit the installed bd reports, or from
-// -commit's override, and prints that commit's full sha on stdout (gt-7b7a5).
+// -commit's override, and prints that commit's full sha on stdout.
 // The polecat image's context command builds bd by calling bdbuild.Compile
 // itself, from the source its pin names (internal/polecat/imagectx); this
 // command remains for building a bd from a checkout of your own.
@@ -8,7 +8,7 @@
 //
 // The compile happens in a clean worktree of the checkout, which is removed
 // before the command returns. bdbuild.Compile's doc states what happens to a
-// commit the checkout does not hold (gt-pme82).
+// commit the checkout does not hold.
 package main
 
 import (
@@ -60,8 +60,7 @@ func run(args []string, stdout, stderr io.Writer, installed bdbuild.Versioner, c
 	}
 
 	// One read of the installed bd answers both Commit and the build id Compile
-	// stamps, so the image's bd prints the host's id for the same commit
-	// (gt-7qinix).
+	// stamps, so the image's bd prints the host's id for the same commit.
 	info, versionErr := installed.Version()
 	rev, err := bdbuild.Commit(*commit, oneVersion{info: info, err: versionErr})
 	if err != nil {

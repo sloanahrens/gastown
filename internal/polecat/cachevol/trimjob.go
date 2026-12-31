@@ -22,10 +22,10 @@ const (
 	// TrimShardBytes is the most encoded list one shard holds, a quarter of the 1 MiB a ConfigMap's
 	// data is capped at.
 	TrimShardBytes = 256 << 10
-	// TrimMaxShards is the most shards one trim Job mounts: one set of shards (gt-284u5). A removal
+	// TrimMaxShards is the most shards one trim Job mounts: one set of shards. A removal
 	// list that packs into more shards than that is carried in the claim itself, so the number of
 	// Jobs and ConfigMaps a trim applies stops growing with its list, and no pod is given more mounts
-	// than the route was sized for (gt-2rq36). The route is decided on this object count, not on the
+	// than the route was sized for. The route is decided on this object count, not on the
 	// list's bytes: a shard holds at most TrimShardBytes, so a byte ceiling would still let a list
 	// near it pack into more than one set.
 	TrimMaxShards = 64
@@ -61,7 +61,7 @@ const (
 	TrimJobDeadline = 600
 	// TrimClaimJobDeadlineSeconds is the claim trim Job's activeDeadlineSeconds: the hand-run Jobs
 	// took about 2 minutes on a 53 GB claim and 5m25s on a 70 GB claim under five seats compiling on
-	// the same disk (gt-xwer1l). 30 minutes leaves better than five times the longest run, so a
+	// the same disk. 30 minutes leaves better than five times the longest run, so a
 	// healthy run is never cut off while a wedged pod stops holding the claim's pods for ever. It
 	// overrides TrimJobDeadline, whose ten minutes is sized for the shard route: the daemon waits
 	// twenty minutes on a claim Job (cacheTrimClaimWaitTimeout), so the claim's deadline has to
@@ -95,7 +95,7 @@ type TrimJobInput struct {
 	// without its age judged.
 	Now time.Time
 	// NodeSelector and Tolerations place the pod on the pool that mounts the claim, from the
-	// sandbox profile that owns it; empty leaves the placement to the cluster (gt-5paez).
+	// sandbox profile that owns it; empty leaves the placement to the cluster.
 	NodeSelector map[string]string
 	Tolerations  []Toleration
 }
@@ -122,7 +122,7 @@ const (
 //
 // The list leaves argv for a file mounted or written into the claim because the kernel caps one
 // exec's arguments and environment at about a quarter of the stack, 2 MB at the default 8 MB, and a
-// first trim of a badly overfilled claim names tens of thousands of paths (gt-cahkg).
+// first trim of a badly overfilled claim names tens of thousands of paths.
 type TrimManifest struct {
 	route TrimRoute
 	// shards is the shard route's list in ConfigMaps, in mount order; a claim-carried trim applies
@@ -233,7 +233,7 @@ func BuildTrimManifest(in TrimJobInput) (*TrimManifest, error) {
 	// The route is decided on the Kubernetes objects the shard route would need, not on the list's
 	// bytes: a shard holds at most TrimShardBytes, so a list under a byte ceiling can still pack into
 	// more than one set of shards. A list that packs into more than TrimMaxShards takes the claim, and
-	// a trim never splits over several Jobs (gt-2rq36).
+	// a trim never splits over several Jobs.
 	if trimShardCount(paths) > TrimMaxShards {
 		return claimTrimManifest(in, name, annotations), nil
 	}
@@ -371,7 +371,7 @@ func trimLabels() map[string]string {
 
 // TrimSelector is the label selector matching every object a trim applies, its shard ConfigMaps
 // included. Deleting by it reaches the shards a rerun does not overwrite, where deleting by name
-// leaves them; nothing in the tree deletes by it yet (gt-rm4am).
+// leaves them; nothing in the tree deletes by it yet.
 func TrimSelector() string {
 	labels := trimLabels()
 	keys := make([]string, 0, len(labels))
@@ -411,7 +411,7 @@ func TrimStale(m *TrimManifest, existing []TrimObject) []TrimObject {
 		named[shard.Metadata.Name] = true
 	}
 	// A Job is stale even though m names it: a completed Job's pod never runs again, and its template
-	// is immutable, so the rerun's Job cannot be applied over it (gt-tjhfe). A shard m names is updated
+	// is immutable, so the rerun's Job cannot be applied over it. A shard m names is updated
 	// by the apply, so only the ones it leaves out have to go.
 	//
 	// The Jobs lead because deleting one cascades to its pods: a shard deleted first could leave a pod
