@@ -131,6 +131,10 @@ type configDaemonEnv struct {
 	// config.UpdateConfigJSONNoWait; a test injects a writer that fails after
 	// the mutate (and its backup) ran, so the cleanup has a failure to answer.
 	update func(path string, perm os.FileMode, mutate func(*json.RawMessage, bool) error) error
+	// getenv reads the pod marker and stat checks the render record. Nil is
+	// os.Getenv and os.Stat; a test injects both.
+	getenv func(string) string
+	stat   func(string) (fs.FileInfo, error)
 }
 
 // updateConfig runs a write through the writer the command shares with the
@@ -250,7 +254,36 @@ func daemonConfigPath(e configDaemonEnv) (townRoot, path string, err error) {
 	if err != nil {
 		return "", "", fmt.Errorf("finding town root: %w", err)
 	}
+	if err := refuseHostSettingsCopy(e, townRoot); err != nil {
+		return "", "", err
+	}
 	return townRoot, config.TownSettingsPath(townRoot), nil
+}
+
+// refuseHostSettingsCopy refuses on a host whose town was rendered to a cluster:
+// its settings file is a stale copy the daemon never reads. Inside the pod the
+// file is the town's. A record that cannot be stat'ed refuses too.
+func refuseHostSettingsCopy(e configDaemonEnv, townRoot string) error {
+	getenv, stat := e.getenv, e.stat
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	if stat == nil {
+		stat = os.Stat
+	}
+	if getenv(podEnv) != "" {
+		return nil
+	}
+	record := renderFlagsPathIn(townRoot)
+	_, err := stat(record)
+	switch {
+	case err == nil:
+		return errors.New("gt config daemon: this town runs in the cluster and this host's settings file is not the town's copy; run the command with the town's gt, which runs in the daemon pod")
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	default:
+		return fmt.Errorf("gt config daemon: checking the render record %s, which says whether this town runs in the cluster: %w", record, err)
+	}
 }
 
 // readDaemonConfig reads and validates settings/config.json as the daemon
