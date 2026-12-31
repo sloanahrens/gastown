@@ -95,7 +95,7 @@ func TestBeadWithFullDependenciesFallsBackWhenShowFails(t *testing.T) {
 	}
 }
 
-// TestBeadWithFullDependenciesNilBead: findAgentWork can return a nil bead
+// TestBeadWithFullDependenciesNilBead: the work lookup can return a nil bead
 // (no work hooked); the re-fetch helper must not panic on it.
 func TestBeadWithFullDependenciesNilBead(t *testing.T) {
 	t.Parallel()

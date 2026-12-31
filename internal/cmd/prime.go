@@ -231,7 +231,7 @@ func runPrimeWith(cmd *cobra.Command, deps primeSeatDeps) (retErr error) {
 	}
 
 	// Compact/resume: fast path that skips setupPrimeSession and the
-	// retry-heavy findAgentWork. The agent already has role context and
+	// retry-heavy work lookup. The agent already has role context and
 	// work state in compressed memory — just confirm identity and inject
 	// any new mail. This keeps PreCompress hooks under 1s for non-Claude
 	// runtimes that have short hook timeouts (Gemini CLI).
@@ -465,7 +465,7 @@ func roleRequiresWorktreeIntegrity(role Role) bool {
 // runPrimeCompactResume runs a lighter prime after compaction or resume.
 // The agent already has full role context in compressed memory. This just
 // restores identity and injects any new mail. It deliberately skips
-// setupPrimeSession and findAgentWork (which hit Dolt) to stay fast
+// setupPrimeSession and the work lookup (which hit Dolt) to stay fast
 // enough for non-Claude runtimes with short hook timeouts.
 //
 // Unlike the full prime path, this outputs a brief recovery line instead of
@@ -992,7 +992,7 @@ func (p primeTools) mailCheck(workDir string) {
 // If found, displays AUTONOMOUS WORK MODE and tells the agent to execute immediately.
 // Returns true if hooked work was found (caller should skip normal startup directive).
 //
-// hookedBead is pre-fetched by the caller (runPrime) via findAgentWork to avoid a
+// hookedBead is pre-fetched by the caller (runPrime) to avoid a
 // redundant lookup and ensure work context is already injected before output runs.
 func checkSlungWork(w io.Writer, ctx RoleContext, hookedBead *beads.Issue) (bool, error) {
 	return checkSlungWorkIn(w, primeContinuationMode, ctx, hookedBead, nil)
@@ -1079,7 +1079,7 @@ type primeSeatDeps struct {
 // primeSeatWork reads the seat's assignment. When the directory holding
 // deps.taskPath carries the file-mode marker, the seat reads its task from that
 // file and deps.open — the door to the bead store — is never called. Outside
-// file mode deps.open is the door findAgentWork uses, and its failure comes
+// file mode deps.open is the door the work lookup uses, and its failure comes
 // back in beadErr rather than as this function's error.
 //
 // A marker that is there but cannot be read leaves the mode unknown, and a
@@ -1115,22 +1115,7 @@ func primeSeatWork(ctx RoleContext, deps primeSeatDeps) (primeWork, error) {
 	return primeWork{bead: bead, beadErr: err}, nil
 }
 
-// findAgentWork looks up hooked or in-progress beads assigned to this agent in
-// the town and every rig database. The agent bead's hook is not read (overseer
-// ruling 2026-12-01): a slung bead is found by its assignee, including a forced
-// cross-rig sling stored in another rig's database. For polecats and crew,
-// retries with a doubling backoff to handle the timing race where a slung
-// assignment has not propagated by the time gt prime runs.
-// See: https://github.com/steveyegge/gastown/issues/1438
-//
-// Returns (nil, nil) if no work is found.
-// Returns (nil, err) if all attempts failed due to database errors — the caller
-// MUST distinguish this from "no work" to avoid silently closing beads. (GH#2638)
-func findAgentWork(ctx RoleContext) (*beads.Issue, error) {
-	return findAgentWorkWithAttempts(ctx, agentWorkAttempts(ctx))
-}
-
-// agentWorkAttempts is the retry budget findAgentWork and findAgentWorkThrough
+// agentWorkAttempts is the retry budget findAgentWorkThrough and its callers
 // share: polecats and crew get five attempts to outlast the race where a slung
 // hook has not propagated, and everyone else (and a compact resume, which
 // must stay fast) gets one.
@@ -1141,19 +1126,28 @@ func agentWorkAttempts(ctx RoleContext) int {
 	return 1
 }
 
-// findAgentWorkThrough is findAgentWork over injected seams: every bead store
+// findAgentWorkThrough looks up the seat's work over injected seams: every bead store
 // is opened through open and the retry sleeps on clock. primeSeatWork passes
 // them on, so prime's one place to reach a bead store is named by its caller
 // and a test of the file-mode read can count the opens and does not sleep.
-// Its budget is the one findAgentWork computes.
+// Its budget is agentWorkAttempts.
 func findAgentWorkThrough(ctx RoleContext, open func(dir string) beads.Client, clock clockwork.Clock) (*beads.Issue, error) {
 	return retryAgentWork(ctx, agentWorkAttempts(ctx), clock, func(ctx RoleContext, agentID string) (*beads.Issue, error) {
 		return findAgentWorkVia(ctx, agentID, open)
 	})
 }
 
-// findAgentWorkWithAttempts is findAgentWork with an explicit retry budget.
-// Read-only callers (gt prime --step) pass 1 to avoid the ~15 s backoff.
+// findAgentWorkWithAttempts looks up hooked or in-progress beads assigned to this
+// agent in the town and every rig database. The agent bead's hook is not read
+// (overseer ruling 2026-12-01): a slung bead is found by its assignee, including a
+// forced cross-rig sling stored in another rig's database. It retries with a
+// doubling backoff, up to maxAttempts, for the race where a slung assignment has
+// not propagated by the time gt prime runs; read-only callers (gt prime --step)
+// pass 1. See: https://github.com/steveyegge/gastown/issues/1438
+//
+// Returns (nil, nil) if no work is found. Returns (nil, err) if all attempts
+// failed due to database errors: the caller MUST distinguish this from "no work"
+// to avoid silently closing beads. (GH#2638)
 func findAgentWorkWithAttempts(ctx RoleContext, maxAttempts int) (*beads.Issue, error) {
 	return retryAgentWork(ctx, maxAttempts, clockwork.NewRealClock(), findAgentWorkOnce)
 }
@@ -1344,7 +1338,7 @@ func outputDependencyMergeStatus(w io.Writer, ctx RoleContext, hookedBead *beads
 // like it was sourced from `bd list`, whose "dependencies" entries are bare
 // relation records (depends_on_id/type, no id or status field). Unmarshaled
 // through IssueDep, those records come out with an empty ID — ExtractIssueID
-// then drops them — so a bead found via findAgentWork (which lists rather
+// then drops them — so a bead found by the work lookup (which lists rather
 // than shows) always reads as dependency-free and the merge warning above
 // never fires for a real dispatched bead. `bd show` returns each dependency
 // as a full issue record instead, which is what the merge-status check

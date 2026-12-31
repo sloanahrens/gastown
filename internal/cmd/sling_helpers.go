@@ -379,7 +379,7 @@ func (s slingStores) burnMolecules(molecules []string, beadID, townRoot string) 
 
 	// Step 2: Detach molecule from the base bead using the Go API (with audit logging
 	// and advisory locking). This clears attached_molecule/attached_at from the description.
-	// Without this, storeFieldsInBead preserves the stale reference because it only
+	// Without this, storeFieldsInBeadFromTownRoot preserves the stale reference because it only
 	// overwrites when updates.AttachedMolecule is non-empty.
 	if _, err := beads.DetachMoleculeWithAudit(bd, beadID, beads.DetachOptions{
 		Operation: "burn",
@@ -545,14 +545,10 @@ func buildSlingFieldUpdates(
 	return updates
 }
 
-// storeFieldsInBead performs a single read-modify-write to update all attachment fields
+// storeFieldsInBeadFromTownRoot performs a single read-modify-write to update all attachment fields
 // in a bead's description atomically. This replaces the sequential storeDispatcherInBead,
 // storeArgsInBead, storeAttachedMoleculeInBead, and storeNoMergeInBead calls that each
 // independently read-modify-write and could race under concurrent access.
-func storeFieldsInBead(beadID string, updates beadFieldUpdates) error {
-	return storeFieldsInBeadFromTownRoot(slingStores{}, "", beadID, updates)
-}
-
 func storeFieldsInBeadFromTownRoot(stores slingStores, townRoot, beadID string, updates beadFieldUpdates) error {
 	// Read the bead, then write guarded on the revision read.
 	issue, err := stores.show(townRoot, beadID)
@@ -594,7 +590,7 @@ func storeFieldsInBeadFromTownRoot(stores slingStores, townRoot, beadID string, 
 }
 
 // applyBeadFieldUpdates returns issue's description with updates applied to
-// its attachment fields: the one write storeFieldsInBead makes. Workflow
+// its attachment fields: the one write storeFieldsInBeadFromTownRoot makes. Workflow
 // metadata (a molecule, a formula, no_merge or review_only) always carries a
 // fresh attached_at unless updates names one.
 func applyBeadFieldUpdates(issue *beads.Issue, updates beadFieldUpdates) string {
