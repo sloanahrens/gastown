@@ -1019,7 +1019,7 @@ type ScheduledMaintenanceConfig struct {
 
 	// ArchiveDir is where the history archive writes each database's new
 	// dolt_log commits and events rows as gzip CSV, one file per database per
-	// UTC day (gt-7nxj4). Empty turns archiving off. Read it through
+	// UTC day. Empty turns archiving off. Read it through
 	// ParseArchiveDir, which refuses a relative path.
 	ArchiveDir string `json:"archive_dir,omitempty"`
 
@@ -1035,7 +1035,7 @@ type ScheduledMaintenanceConfig struct {
 
 	// ArchiveCommitLimit bounds one maintenance run's dolt_log read per
 	// database, so a first export against a whole history writes a bounded
-	// batch and the next run reads the rest (gt-s6srv). Nil or zero means
+	// batch and the next run reads the rest. Nil or zero means
 	// DefaultArchiveCommitLimit; read it through ParseArchiveCommitLimit,
 	// which refuses a negative value and one above MaxArchiveLimit.
 	ArchiveCommitLimit *int `json:"archive_commit_limit,omitempty"`
@@ -1043,7 +1043,7 @@ type ScheduledMaintenanceConfig struct {
 	// ArchiveEventsLimit bounds one maintenance run's events read per
 	// database, the same way ArchiveCommitLimit bounds dolt_log; the read
 	// already skips the ids the watermark holds, so the bound counts fresh
-	// rows (gt-s6srv). Nil or zero means DefaultArchiveEventsLimit; read it
+	// rows. Nil or zero means DefaultArchiveEventsLimit; read it
 	// through ParseArchiveEventsLimit, which refuses a negative value and one
 	// above MaxArchiveLimit.
 	ArchiveEventsLimit *int `json:"archive_events_limit,omitempty"`
@@ -1051,7 +1051,7 @@ type ScheduledMaintenanceConfig struct {
 	// ArchiveBudget bounds how long one maintenance cycle keeps taking archive
 	// batches: each database's commits and events keep going in limit-sized
 	// batches until nothing more is behind or this budget ends, so a database
-	// that is many batches behind catches up within one cycle (gt-o4sk8.1). A
+	// that is many batches behind catches up within one cycle. A
 	// Go duration string, e.g. "10m". Empty means DefaultArchiveBudget; read it
 	// through ParseArchiveBudget, which refuses a value below MinArchiveBudget,
 	// one above MaxArchiveBudget, and one it cannot parse.
@@ -1060,7 +1060,7 @@ type ScheduledMaintenanceConfig struct {
 	// Squash is the rolling history squash's settings: which databases it may
 	// squash and when a trigger makes a run due. Absent or disabled means the
 	// daemon builds no squash step; read it through ParseSquash, which returns
-	// its defaults and refuses a value out of bounds (gt-f1or4z).
+	// its defaults and refuses a value out of bounds.
 	Squash *SquashConfig `json:"squash,omitempty"`
 
 	// Deprecated: have no effect. They configured the retired monitor,
@@ -1076,11 +1076,11 @@ type ScheduledMaintenanceConfig struct {
 
 // MaintenanceArchiveDirKey is the history archive's setting as it appears in
 // daemon.json, the path the daemon's logs and escalations tell an operator to
-// fix (gt-7nxj4). It is not yet a `gt config set maintenance.*` key.
+// fix. It is not yet a `gt config set maintenance.*` key.
 const MaintenanceArchiveDirKey = "patrols.scheduled_maintenance.archive_dir"
 
 // The history archive's per-run batch bounds as they appear in daemon.json, the
-// paths the daemon's logs and escalations tell an operator to fix (gt-s6srv).
+// paths the daemon's logs and escalations tell an operator to fix.
 const (
 	MaintenanceArchiveCommitLimitKey = "patrols.scheduled_maintenance.archive_commit_limit"
 	MaintenanceArchiveEventsLimitKey = "patrols.scheduled_maintenance.archive_events_limit"
@@ -1088,43 +1088,42 @@ const (
 
 // MaintenanceArchiveBudgetKey is the history archive's time budget as it
 // appears in daemon.json, the path the daemon's logs and escalations tell an
-// operator to fix (gt-o4sk8.1).
+// operator to fix.
 const MaintenanceArchiveBudgetKey = "patrols.scheduled_maintenance.archive_budget"
 
 // MaintenanceTownStateBackupRootKey is the nightly town-state backup's root as
 // it appears in daemon.json, the setting the daemon's log and alert name when
-// the step cannot run (gt-5dgbcy).
+// the step cannot run.
 const MaintenanceTownStateBackupRootKey = "patrols.scheduled_maintenance.town_state_backup_root"
 
 // DefaultArchiveBudget is how long one archive step keeps taking batches when
 // archive_budget is unset: long enough for a database a few batches behind to
 // catch up in one nightly cycle, short enough to leave the backup and gc room
-// in the step's 30-minute timeout (gt-o4sk8.1).
+// in the step's 30-minute timeout.
 const DefaultArchiveBudget = 10 * time.Minute
 
 // MinArchiveBudget and MaxArchiveBudget bound archive_budget: a budget shorter
 // than one limit-sized batch can take would rarely allow a second one, and the
 // archive step's own timeout is 30 minutes, so a longer one could never be
-// spent (gt-o4sk8.1).
+// spent.
 const (
 	MinArchiveBudget = time.Minute
 	MaxArchiveBudget = 30 * time.Minute
 )
 
 // The unset and zero reading of each batch bound: one run reads at most this
-// many rows per database, which is the behavior before the settings existed
-// (gt-s6srv).
+// many rows per database, which is the behavior before the settings existed.
 const (
 	DefaultArchiveCommitLimit = 5000
 	DefaultArchiveEventsLimit = 5000
 )
 
 // MaxArchiveLimit caps either batch bound so a mis-typed value cannot make one
-// maintenance run hold a whole table in memory (gt-s6srv).
+// maintenance run hold a whole table in memory.
 const MaxArchiveLimit = 1_000_000
 
 // The squash block's settings as they appear in daemon.json, the paths the
-// daemon's logs and escalations tell an operator to fix (gt-f1or4z).
+// daemon's logs and escalations tell an operator to fix.
 const (
 	SquashEnabledKey               = "patrols.scheduled_maintenance.squash.enabled"
 	SquashDatabasesKey             = "patrols.scheduled_maintenance.squash.databases"
@@ -1137,12 +1136,12 @@ const (
 )
 
 // DefaultSquashKeepDays is the history window a squash keeps: commits older
-// than this many days are squashed into the initial commit (gt-f1or4z).
+// than this many days are squashed into the initial commit.
 const DefaultSquashKeepDays = 7
 
 // The three triggers' defaults: a run is due when the last nightly backup is
 // larger than this many bytes, takes longer than this, or the bd-style query
-// p95 is above this (gt-f1or4z).
+// p95 is above this.
 const (
 	DefaultSquashTriggerBackupBytes    int64 = 5 << 30
 	DefaultSquashTriggerBackupDuration       = 5 * time.Minute
@@ -1151,7 +1150,7 @@ const (
 
 // DefaultSquashRetain is how long main-pre-squash is kept before the second
 // verification may drop it, and DefaultSquashMaxRuntime how long one run may
-// last before the next daily check recovers it by state (gt-f1or4z).
+// last before the next daily check recovers it by state.
 const (
 	DefaultSquashRetain     = 48 * time.Hour
 	DefaultSquashMaxRuntime = 30 * time.Minute
@@ -1159,7 +1158,7 @@ const (
 
 // The squash block's bounds. keep_days below a day would squash history the
 // archive cannot have reached yet, and above a year is a unit mistake that
-// would archive a decade before the cut (gt-f1or4z).
+// would archive a decade before the cut.
 const (
 	MinSquashKeepDays = 1
 	MaxSquashKeepDays = 365
@@ -1168,7 +1167,7 @@ const (
 // A trigger below the bound would have tripped on the previous run too, so it
 // would squash every day; one above the ceiling is a threshold the daily check
 // cannot reach. Neither does what the operator wrote, so both are refused; the
-// bytes ceiling also catches a value written in the wrong unit (gt-f1or4z).
+// bytes ceiling also catches a value written in the wrong unit.
 const (
 	MinSquashTriggerBackupBytes int64 = 1
 	MaxSquashTriggerBackupBytes int64 = 1 << 40
@@ -1180,7 +1179,7 @@ const (
 // before the old history is dropped; MaxSquashRetain is the longest anyone
 // needs it, since the space a squash frees is the point of the run. A
 // max_runtime below the bound cannot finish one rebase, and above it the run
-// is stuck rather than slow (gt-f1or4z).
+// is stuck rather than slow.
 const (
 	MinSquashRetain = time.Hour
 	MaxSquashRetain = 7 * 24 * time.Hour
@@ -1192,8 +1191,7 @@ const (
 // ParseArchiveDir returns the history archive's directory: empty (with no
 // error) means archiving is off. A set entry that is not an absolute path is
 // refused rather than resolved against the daemon's working directory, which is
-// not the operator's, so the history would land in a tree nobody meant
-// (gt-7nxj4).
+// not the operator's, so the history would land in a tree nobody meant.
 func (c *ScheduledMaintenanceConfig) ParseArchiveDir() (string, error) {
 	if c == nil {
 		return "", nil
@@ -1231,7 +1229,7 @@ func (c *ScheduledMaintenanceConfig) ParseArchiveEventsLimit() (int, error) {
 // reads DefaultArchiveBudget. A duration that does not parse, or one outside
 // MinArchiveBudget to MaxArchiveBudget, is refused rather than clamped, and the
 // error names the daemon.json key so the operator can fix the entry it came
-// from (gt-o4sk8.1).
+// from.
 func (c *ScheduledMaintenanceConfig) ParseArchiveBudget() (time.Duration, error) {
 	if c == nil {
 		return DefaultArchiveBudget, nil
@@ -1254,7 +1252,7 @@ func (c *ScheduledMaintenanceConfig) ParseArchiveBudget() (time.Duration, error)
 // parseArchiveLimit reads one batch bound. Nil and zero keep def; a negative
 // value or one above MaxArchiveLimit is refused rather than clamped, and the
 // error names the daemon.json key so the operator can fix the entry it came
-// from (gt-s6srv).
+// from.
 func parseArchiveLimit(key string, v *int, def int) (int, error) {
 	if v == nil || *v == 0 {
 		return def, nil
@@ -1267,7 +1265,7 @@ func parseArchiveLimit(key string, v *int, def int) (int, error) {
 
 // ReconcilerConfig is the daemon.patrols.reconciler block: how often the
 // reconciler patrol runs and the freshness limits it judges each maintenance
-// duty by (gt-709ssw). The patrol replaces each duty's hidden schedule — the
+// duty by. The patrol replaces each duty's hidden schedule — the
 // 03:00 maintenance window, the weekly gc's 164 hours, the backup's 25-hour
 // catch-up — with one rule: a duty is due when the age of its last good result
 // passes its limit, and overdue once its grace has passed too. An absent block
@@ -1280,7 +1278,7 @@ type ReconcilerConfig struct {
 
 	// Shadow makes a pass judge and log its duties without acting on them.
 	// Nil reads true, so the reconciler ships observing; only an explicit
-	// false is live (gt-pwuv30). Read it through ParseShadow.
+	// false is live. Read it through ParseShadow.
 	Shadow *bool `json:"shadow,omitempty"`
 
 	// Interval is how often a pass runs, as a Go duration. Empty means
@@ -1317,7 +1315,7 @@ type ReconcilerConfig struct {
 }
 
 // The reconciler duty names ParseLimit reads a limit for, and the daemon.json
-// keys its refusals name (gt-709ssw).
+// keys its refusals name.
 const (
 	ReconcilerDutyBackup    = "backup"
 	ReconcilerDutyArchive   = "archive"
@@ -1335,7 +1333,7 @@ const (
 // The reconciler's defaults when a key is unset. The limits sit just above the
 // cadence each duty shipped with: the nightly runs are daily, so 24 hours; the
 // gc is the weekly maintenanceGCWeekly (7 days minus its 4-hour catch-up
-// margin), so 164 hours (gt-709ssw).
+// margin), so 164 hours.
 const (
 	DefaultReconcilerInterval       = 5 * time.Minute
 	DefaultReconcilerGrace          = 2 * time.Hour
@@ -1350,7 +1348,7 @@ const (
 // health check that judges it by this interval; a grace under a minute is a
 // window no scheduled duty can land in, and over a week delays the alarm past
 // several nightly runs; a limit under an hour calls a nightly duty overdue
-// between passes, and over 30 days hides a duty dead for a month (gt-709ssw).
+// between passes, and over 30 days hides a duty dead for a month.
 const (
 	MinReconcilerInterval = time.Minute
 	MaxReconcilerInterval = time.Hour
@@ -1362,7 +1360,7 @@ const (
 
 // ParseShadow reports whether a pass only judges and logs its duties. A nil
 // receiver, an absent block, and an unset key all read true; only an explicit
-// false is live (gt-709ssw).
+// false is live.
 func (c *ReconcilerConfig) ParseShadow() bool {
 	return c == nil || c.Shadow == nil || *c.Shadow
 }
@@ -1370,7 +1368,7 @@ func (c *ReconcilerConfig) ParseShadow() bool {
 // ParseInterval returns how often a pass runs. A nil receiver or empty setting
 // reads DefaultReconcilerInterval; a duration that does not parse, or one
 // outside MinReconcilerInterval to MaxReconcilerInterval, is refused rather
-// than clamped, and the error names the daemon.json key (gt-709ssw).
+// than clamped, and the error names the daemon.json key.
 func (c *ReconcilerConfig) ParseInterval() (time.Duration, error) {
 	if c == nil {
 		return DefaultReconcilerInterval, nil
@@ -1381,7 +1379,7 @@ func (c *ReconcilerConfig) ParseInterval() (time.Duration, error) {
 
 // ParseGrace returns how long a duty may sit past its limit before a pass calls
 // it overdue. A nil receiver or empty setting reads DefaultReconcilerGrace; a
-// duration out of range or unparseable is refused, naming the key (gt-709ssw).
+// duration out of range or unparseable is refused, naming the key.
 func (c *ReconcilerConfig) ParseGrace() (time.Duration, error) {
 	if c == nil {
 		return DefaultReconcilerGrace, nil
@@ -1394,7 +1392,7 @@ func (c *ReconcilerConfig) ParseGrace() (time.Duration, error) {
 // due. duty is one of the ReconcilerDuty names; any other name is refused,
 // since a duty no pass grades has no limit to read. A nil receiver or empty
 // setting reads that duty's default; a duration out of range or unparseable is
-// refused, naming the duty's daemon.json key (gt-709ssw).
+// refused, naming the duty's daemon.json key.
 func (c *ReconcilerConfig) ParseLimit(duty string) (time.Duration, error) {
 	if c == nil {
 		c = &ReconcilerConfig{}
@@ -1419,8 +1417,7 @@ func (c *ReconcilerConfig) ParseLimit(duty string) (time.Duration, error) {
 
 // parseReconcilerDuration reads one reconciler duration setting. An empty
 // setting keeps def; one that does not parse, or falls outside min to max, is
-// refused rather than clamped, and the error names the daemon.json key
-// (gt-709ssw).
+// refused rather than clamped, and the error names the daemon.json key.
 func parseReconcilerDuration(key, setting string, def, min, max time.Duration) (time.Duration, error) {
 	setting = strings.TrimSpace(setting)
 	if setting == "" {
@@ -1441,7 +1438,7 @@ func parseReconcilerDuration(key, setting string, def, min, max time.Duration) (
 // when a run is due. A key left unset reads the DefaultSquash constant in this
 // file and a key set out of bounds is refused against the Min/Max constants
 // beside it, so changing one here changes what every town defaults to or
-// accepts (gt-f1or4z).
+// accepts.
 type SquashConfig struct {
 	// Enabled turns the squash on. Absent means off, and the daemon then
 	// builds no squash step.
@@ -1493,8 +1490,7 @@ type SquashConfig struct {
 // letters, digits, underscore and hyphen internal/beadsql accepts for a
 // database identifier before it splices one into SQL
 // (internal/beadsql/statements.go). An entry carrying a quote, a backtick, a
-// space or a path separator is refused here, before a run is built from it
-// (gt-u53z9u).
+// space or a path separator is refused here, before a run is built from it.
 var squashDatabaseNameShape = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 // SquashSettings is SquashConfig parsed into the values a run reads.
@@ -1514,8 +1510,7 @@ type SquashSettings struct {
 // first read on the load that turns it on. Otherwise a value that does not
 // parse or falls outside its bounds is refused rather than clamped, and the
 // error names the daemon.json key, so an operator who mistypes an entry is
-// told which one instead of getting a run with a bound they did not write
-// (gt-f1or4z).
+// told which one instead of getting a run with a bound they did not write.
 func (c *ScheduledMaintenanceConfig) ParseSquash() (*SquashSettings, error) {
 	if c == nil || c.Squash == nil || !c.Squash.Enabled {
 		return nil, nil
@@ -1716,7 +1711,7 @@ func (c DiskMaintenanceActionsRetention) RetentionKeepNewest() (int, error) {
 
 // CacheTrimEvery returns the cadence the cache trim runs on: the default when
 // the setting is empty, and an error naming the setting for a value the patrol
-// cannot schedule. The error never falls back to the default (gt-gg9hv.24.2).
+// cannot schedule. The error never falls back to the default.
 func (c DiskMaintenanceConfig) CacheTrimEvery() (time.Duration, error) {
 	raw := c.CacheTrimInterval
 	if raw == "" {
@@ -1747,8 +1742,7 @@ func (c DiskMaintenanceConfig) CacheTrimEarlyPercentValue() (int, error) {
 
 // CICacheTrimEvery returns the cadence the CI build-cache trim runs on: the
 // default when the setting is empty, and an error naming the setting for a value
-// the patrol cannot schedule. It never falls back to the default on an error
-// (gt-gg9hv.57).
+// the patrol cannot schedule. It never falls back to the default on an error.
 func (c DiskMaintenanceConfig) CICacheTrimEvery() (time.Duration, error) {
 	raw := c.CICacheTrimInterval
 	if raw == "" {
@@ -1808,7 +1802,7 @@ func (c DiskMaintenanceConfig) CIGocacheCapLimit() (int64, error) {
 
 // CIEnginePruneEvery returns the cadence the CI engine prune runs on: the
 // default when the setting is empty, and an error naming the setting for a value
-// the patrol cannot schedule (gt-i02983).
+// the patrol cannot schedule.
 func (c DiskMaintenanceConfig) CIEnginePruneEvery() (time.Duration, error) {
 	raw := c.CIEnginePruneInterval
 	if raw == "" {
@@ -2040,7 +2034,7 @@ func parseDiskMaintenanceCadence(raw string) (time.Duration, error) {
 // The maintenance targets the patrol knows, so a per-target interval applies
 // to one that exists. The registry prune is the only one the patrol builds; the
 // CI cache volumes are trimmed by the daemon's CI cache trim, not by a target
-// here (gt-qoqs74).
+// here.
 const (
 	DiskMaintenanceTargetRegistry = "registry"
 )
@@ -2062,7 +2056,7 @@ func isDiskMaintenanceTarget(name string) bool {
 //
 // Decoding refuses a config file's targets with it, and the daemon calls it for
 // a config built in code, so a per-target interval applies only to a target
-// that exists however the config was made (gt-kdbzb).
+// that exists however the config was made.
 func (c *DiskMaintenanceConfig) Cadence(name string) (time.Duration, error) {
 	if !isDiskMaintenanceTarget(name) {
 		return 0, fmt.Errorf("patrols.disk_maintenance.targets.%s: unknown target; the patrol knows %s",
@@ -2085,38 +2079,36 @@ const (
 	// DiskMaintenanceDefaultCacheTrimInterval is the cadence of a healthy trim
 	// pass, not a retry. The 75-minute age floor is fixed, so the interval is what
 	// bounds the shared Go cache: its steady state is about the write rate times
-	// (floor plus interval), and the cache grows about 21 to 35 GB an hour
-	// (gt-gg9hv.24.2, gt-fa2ihe).
+	// (floor plus interval), and the cache grows about 21 to 35 GB an hour.
 	DiskMaintenanceDefaultCacheTrimInterval = "15m"
 	// DiskMaintenanceDefaultCacheTrimEarlyPercent is the sandbox disk usage at
 	// which the cache trim runs before its interval is due, so a saturated pool
-	// cannot outrun the trim between its interval runs (gt-gg9hv.43).
+	// cannot outrun the trim between its interval runs.
 	DiskMaintenanceDefaultCacheTrimEarlyPercent = 75
 	// DiskMaintenanceMinCacheTrimEarlyPercent is the lowest accepted early percent:
-	// below it the trim would run on a disk with room (gt-gg9hv.43).
+	// below it the trim would run on a disk with room.
 	DiskMaintenanceMinCacheTrimEarlyPercent = 50
 	// DiskMaintenanceMaxCacheTrimEarlyPercent is the highest accepted early percent:
-	// above it the disk would fill before the trim ran (gt-gg9hv.43).
+	// above it the disk would fill before the trim ran.
 	DiskMaintenanceMaxCacheTrimEarlyPercent = 95
 	// DiskMaintenanceDefaultCICacheTrimInterval is the CI build-cache trim's
-	// cadence: the gate jobs fill that cache faster than a daily pass can hold it
-	// (gt-gg9hv.57).
+	// cadence: the gate jobs fill that cache faster than a daily pass can hold it.
 	DiskMaintenanceDefaultCICacheTrimInterval = "1h"
 	// DiskMaintenanceDefaultCICacheMaxAge is how long a CI build-cache entry may
 	// go unwritten before the trim removes it. An entry the build still uses is
-	// rewritten, so only cold entries age past it (gt-gg9hv.57).
+	// rewritten, so only cold entries age past it.
 	DiskMaintenanceDefaultCICacheMaxAge = "12h"
 	// DiskMaintenanceDefaultCICacheWarnBytes is the size above which a CI cache
-	// trim that removed nothing raises its attention item (gt-gg9hv.57).
+	// trim that removed nothing raises its attention item.
 	DiskMaintenanceDefaultCICacheWarnBytes = "30GB"
 	// DiskMaintenanceDefaultCIGocacheCapBytes is the size cap for the ci-gocache
-	// volume when the setting is empty (gt-zyu539).
+	// volume when the setting is empty.
 	DiskMaintenanceDefaultCIGocacheCapBytes = "40GB"
 	// DiskMaintenanceDefaultCIEnginePruneInterval is the CI runner engine prune's
-	// cadence: the engine fills its claim in hours, not days (gt-i02983).
+	// cadence: the engine fills its claim in hours, not days.
 	DiskMaintenanceDefaultCIEnginePruneInterval = "1h"
 	// DiskMaintenanceDefaultCIEnginePruneAge is how long an unused image may sit
-	// before the engine prune removes it (gt-i02983).
+	// before the engine prune removes it.
 	DiskMaintenanceDefaultCIEnginePruneAge = "48h"
 	// DiskMaintenanceDefaultSweepRunsPruneInterval is the sweep-runs prune's
 	// cadence: the tier sweep writes a run directory per sweep, and a day of them
@@ -2130,11 +2122,10 @@ const (
 	DiskMaintenanceDefaultSweepRunsMinAge = "72h"
 	// DiskMaintenanceDefaultCIEngineUnusedAge is how long a stopped container, an
 	// unused anonymous volume and an unused build cache record may sit before the
-	// engine prune removes them: the runner fills its claim in hours, not days
-	// (gt-w9nv86).
+	// engine prune removes them: the runner fills its claim in hours, not days.
 	DiskMaintenanceDefaultCIEngineUnusedAge = "6h"
 	// DiskMaintenanceMinCIEngineUnusedAge is the lowest accepted unused age: below
-	// it a job that just stopped would lose what it could resume from (gt-w9nv86).
+	// it a job that just stopped would lose what it could resume from.
 	DiskMaintenanceMinCIEngineUnusedAge = time.Hour
 	// DiskMaintenanceDefaultCIEngineOrphanJobAge is how long a CI job container
 	// may run past its job before the engine prune treats it as an orphan.
@@ -2143,24 +2134,22 @@ const (
 	// age: the runner's own job limit must stay well under it.
 	DiskMaintenanceMinCIEngineOrphanJobAge = 6 * time.Hour
 	// DiskMaintenanceDefaultCIEnginePruneMaxPerKind is how many candidates of
-	// each kind one engine prune run may remove when the setting is absent
-	// (gt-ul5n4r).
+	// each kind one engine prune run may remove when the setting is absent.
 	DiskMaintenanceDefaultCIEnginePruneMaxPerKind = 50
 	// DiskMaintenanceDefaultCIEngineCacheKeepBytes is the size the engine prune's
 	// build cache step keeps at most when the setting is empty: the age filter
-	// alone does not bound the cache, since the gates keep re-using its records
-	// (gt-mwlgcy).
+	// alone does not bound the cache, since the gates keep re-using its records.
 	DiskMaintenanceDefaultCIEngineCacheKeepBytes = "10GB"
 	// DiskMaintenanceDefaultActionsRetentionDays is how old a Forgejo Actions run
 	// must be before the retention step may delete it: the runs table grows
-	// without bound otherwise (gt-573420).
+	// without bound otherwise.
 	DiskMaintenanceDefaultActionsRetentionDays = 30
 	// DiskMaintenanceMaxActionsRetentionDays bounds the window. The step's cutoff
 	// is a time.Duration, which holds about 292 years; a longer window would
 	// overflow it into a cutoff in the future, and every run would read as old.
 	DiskMaintenanceMaxActionsRetentionDays = 36500
 	// DiskMaintenanceDefaultActionsKeepNewest is how many of a repository's newest
-	// runs the retention step keeps whatever their age (gt-573420).
+	// runs the retention step keeps whatever their age.
 	DiskMaintenanceDefaultActionsKeepNewest = 200
 )
 
@@ -2195,8 +2184,7 @@ func (c *DiskMaintenanceConfig) UnmarshalJSON(data []byte) error {
 }
 
 // validate refuses a block the patrol cannot act on, with the same checks its
-// decode applies, so a validator over a decoded document names the same errors
-// (gt-yjzepk.4).
+// decode applies, so a validator over a decoded document names the same errors.
 func (c *DiskMaintenanceConfig) validate() error {
 	switch c.Interval {
 	case "", DiskMaintenanceIntervalDaily:
@@ -2395,8 +2383,8 @@ const (
 	// name the town's deepseek.env uses (deploy/daemon/secrets.yaml).
 	DeepSeekBalanceKeyEnv = "DEEPSEEK_API_KEY"
 	// DeepSeekBalanceDefaultKeyFile is the file the patrol reads when the block
-	// names no key_file: the mount path the daemon pod's key Secret renders at
-	// (gt-hfcssw). A host whose key is elsewhere names key_file.
+	// names no key_file: the mount path the daemon pod's key Secret renders at.
+	// A host whose key is elsewhere names key_file.
 	DeepSeekBalanceDefaultKeyFile = "/var/run/secrets/gt-deepseek-balance/deepseek.env"
 )
 
@@ -2457,7 +2445,7 @@ func (c *DeepSeekBalanceConfig) UnmarshalJSON(data []byte) error {
 }
 
 // PeopleEaterConfig configures the people_eater patrol: whether it runs, its
-// interval, the service URL it reads and the file holding its token (gt-2ne6ai).
+// interval, the service URL it reads and the file holding its token.
 // The patrol is opt-in: each tick sends one request with the town's token, so a
 // town that has not asked for it must not get it from a default. FileIdeas turns
 // on filing the week's try-rated ideas as beads (the funnel); it is off unless set.
@@ -2476,7 +2464,7 @@ type PeopleEaterConfig struct {
 const (
 	PeopleEaterDefaultInterval  = "10m"
 	PeopleEaterMinInterval      = time.Minute
-	PeopleEaterDefaultTokenFile = "/var/run/secrets/gt-people-eater/token" //nolint:gosec // G101: a file path, not a credential (gt-2ne6ai)
+	PeopleEaterDefaultTokenFile = "/var/run/secrets/gt-people-eater/token" //nolint:gosec // G101: a file path, not a credential
 )
 
 // IntervalDuration returns the period between readings: the default when unset,
@@ -2607,7 +2595,7 @@ func (c *OutboxPollConfig) IntervalDuration() (time.Duration, error) {
 
 // ClusterDriftPatrolConfig configures the cluster_drift patrol: whether the
 // daemon compares the live control cluster with a render of the green commit
-// and raises cluster.drift when they differ (gt-b6j1k5).
+// and raises cluster.drift when they differ.
 //
 // The patrol is opt-in; the PatrolsConfig.ClusterDrift field says why.
 type ClusterDriftPatrolConfig struct {
@@ -2683,7 +2671,7 @@ func (c *OmLessonsConfig) UnmarshalJSON(data []byte) error {
 }
 
 // EventsPruneConfig bounds the town's raw event log, .events.jsonl, which
-// otherwise only grows (gt-ori5j). On when the key is absent; an explicit
+// otherwise only grows. On when the key is absent; an explicit
 // entry must set "enabled". Empty fields take the daemon's defaults
 // (see events_prune.go).
 type EventsPruneConfig struct {
@@ -2713,7 +2701,7 @@ type TownStateBackupConfig struct {
 	IntervalStr string `json:"interval,omitempty"`
 }
 
-// OverseerReportConfig configures the overseer_report patrol (gt-a6fg7): every
+// OverseerReportConfig configures the overseer_report patrol: every
 // interval the daemon writes the digest the overseer used to write by hand to
 // <town>/.runtime/overseer/reports/. Off unless enabled.
 type OverseerReportConfig struct {
@@ -2724,11 +2712,11 @@ type OverseerReportConfig struct {
 	IntervalStr string `json:"interval,omitempty"`
 
 	// StaleCrew adds the stale crew clones section, which lists the crew
-	// clones not fetched in a day (gt-t3mky). Default off.
+	// clones not fetched in a day. Default off.
 	StaleCrew bool `json:"stale_crew,omitempty"`
 }
 
-// BirdReportsConfig configures the bird_reports patrol (gt-cbsat): every hour
+// BirdReportsConfig configures the bird_reports patrol: every hour
 // the daemon checks the daily.json in the directory internal/reportdir
 // resolves for each reporter and, from StartHour on, raises one attention
 // item, bird-report-stale:<name>, while that report is missing, unreadable or
