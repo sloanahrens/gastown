@@ -1,5 +1,5 @@
 // Package deployerinbox defines the request files agents write into the
-// deployer's inbox and the answer files the deployer writes back (gt-r2nhus).
+// deployer's inbox and the answer files the deployer writes back.
 package deployerinbox
 
 import (
@@ -47,8 +47,7 @@ var (
 
 // IsRequestName reports whether name is a request file's name: a request id and ".json". The
 // inbox reader skips every other entry (a .DS_Store, a temporary file, a directory's name that
-// is not a request's), and ParseRequest then holds a request-named file to its content
-// (gt-fqsb68).
+// is not a request's), and ParseRequest then holds a request-named file to its content.
 func IsRequestName(name string) bool {
 	stem, ok := strings.CutSuffix(name, ".json")
 	return ok && requestID.MatchString(stem)
@@ -67,7 +66,7 @@ type Request struct {
 }
 
 // ParseRequest validates the request file named name and returns what it asks
-// for, refusing any file whose shape differs from the schema (gt-r2nhus).
+// for, refusing any file whose shape differs from the schema.
 func ParseRequest(name string, data []byte) (Request, error) {
 	if len(data) > MaxRequestBytes {
 		return Request{}, fmt.Errorf("the request file %s is %d bytes, over the %d-byte limit", name, len(data), MaxRequestBytes)

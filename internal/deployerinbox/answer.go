@@ -49,7 +49,7 @@ type Answer struct {
 	PlanSHA256 string    `json:"plan_sha256"`
 	Detail     string    `json:"detail"`
 	At         time.Time `json:"at"`
-	// Err is the failed step's own error, kept out of the world-readable file (gt-8ghj5q).
+	// Err is the failed step's own error, kept out of the world-readable file.
 	Err error `json:"-"`
 }
 
@@ -69,7 +69,7 @@ type AnswerFS interface {
 }
 
 // WriteAnswer publishes a as <dir>/<id>.json from a temp file it links into
-// place, and never replaces an existing answer (gt-r2nhus).
+// place, and never replaces an existing answer.
 func WriteAnswer(fsys AnswerFS, dir string, a Answer) error {
 	if !requestID.MatchString(a.ID) {
 		return fmt.Errorf("the answer id %q is not the id of a request", a.ID)

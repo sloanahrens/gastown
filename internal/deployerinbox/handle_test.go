@@ -136,7 +136,7 @@ func (f *fakeSteps) Rollback(_ context.Context, name string, verified clusterapp
 }
 
 // warningSteps is Steps in memory that also implements deployerinbox.Warner; a
-// bare fakeSteps does not, so the non-Warner row is unchanged (gt-4lmpxs).
+// bare fakeSteps does not, so the non-Warner row is unchanged.
 type warningSteps struct {
 	*fakeSteps
 	warning string
@@ -145,11 +145,10 @@ type warningSteps struct {
 func (w *warningSteps) Warning() string { return w.warning }
 
 // NotUndone reports nothing undone: these rows test warning propagation, and a
-// runner without the reporter would add the unreported notice to the answer
-// (gt-tdvkz4).
+// runner without the reporter would add the unreported notice to the answer.
 func (w *warningSteps) NotUndone(context.Context, string) ([]string, error) { return nil, nil }
 
-// TestHandleAppendsAStepWarning: a step's Warning reaches only a successful answer (gt-4lmpxs).
+// TestHandleAppendsAStepWarning: a step's Warning reaches only a successful answer.
 func TestHandleAppendsAStepWarning(t *testing.T) {
 	t.Parallel()
 
@@ -201,7 +200,7 @@ func (h *holdSteps) SetDaemonHold(statement string) {
 	h.calls = append(h.calls, "SetDaemonHold")
 }
 
-// TestHandlePassesTheDaemonHoldToTheSteps: Handle gives the statement to a step that takes it before Plan, and refuses one a step cannot take (gt-4u4upr).
+// TestHandlePassesTheDaemonHoldToTheSteps: Handle gives the statement to a step that takes it before Plan, and refuses one a step cannot take.
 func TestHandlePassesTheDaemonHoldToTheSteps(t *testing.T) {
 	t.Parallel()
 	const hold = "hold landings until the staging check passes"
@@ -710,10 +709,10 @@ func TestDeployerInboxHandleFails(t *testing.T) {
 	}
 }
 
-// credentialDetail is the answer a CredentialError earns: its own text (gt-b1ou9r).
+// credentialDetail is the answer a CredentialError earns: its own text.
 const credentialDetail = "the gt-deployer-apply credential expired 2027-01-06T13:46:00Z; reissue it with the gt-negjz0 sitting (gt town deployer csr --name gt-deployer-apply, then gt town deployer kubeconfig)"
 
-// TestHandleRefusesACredentialError: a step's CredentialError, bare or wrapped, answers refused with its own text; any other step error still answers failed (gt-b1ou9r).
+// TestHandleRefusesACredentialError: a step's CredentialError, bare or wrapped, answers refused with its own text; any other step error still answers failed.
 func TestHandleRefusesACredentialError(t *testing.T) {
 	t.Parallel()
 
@@ -764,7 +763,7 @@ func TestHandleRefusesACredentialError(t *testing.T) {
 	}
 }
 
-// TestHandleRefusesARefusalError: a step's RefusalError, bare or wrapped, answers refused with its own text, never the wrapper's; any other step error fails (gt-wmmoty).
+// TestHandleRefusesARefusalError: a step's RefusalError, bare or wrapped, answers refused with its own text, never the wrapper's; any other step error fails.
 func TestHandleRefusesARefusalError(t *testing.T) {
 	t.Parallel()
 
@@ -864,7 +863,7 @@ func TestDeployerInboxRollbackRuns(t *testing.T) {
 	}
 }
 
-// TestDeployerInboxRollbackAfterFailedApply: after a failed apply moved the live versions, a rollback undoes the plan on disk with the apply's plan (gt-7ucfl2).
+// TestDeployerInboxRollbackAfterFailedApply: after a failed apply moved the live versions, a rollback undoes the plan on disk with the apply's plan.
 func TestDeployerInboxRollbackAfterFailedApply(t *testing.T) {
 	t.Parallel()
 
