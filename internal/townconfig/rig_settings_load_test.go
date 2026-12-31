@@ -20,7 +20,7 @@ func repoRoot(t *testing.T) string {
 
 // TestLoadRejectsRigSettingsThatDoNotParse: a registered rig whose
 // settings/config.json does not decode fails the load, so no session spawns
-// for it with the town's default agent instead of the rig's (gt-ptysu).
+// for it with the town's default agent instead of the rig's.
 func TestLoadRejectsRigSettingsThatDoNotParse(t *testing.T) {
 	t.Parallel()
 	root := copyFixtureTown(t)
@@ -58,7 +58,7 @@ func TestLoadAcceptsAnAbsentRigSettingsFile(t *testing.T) {
 }
 
 // TestLoadAcceptsTheShippedExamples: an operator copies docs/examples into a
-// town, so both files go through the loaders that read them there (gt-ptysu).
+// town, so both files go through the loaders that read them there.
 // A comment key or a retired key would make the copy fail strict decode.
 func TestLoadAcceptsTheShippedExamples(t *testing.T) {
 	t.Parallel()
@@ -103,7 +103,7 @@ func withLocalRepo(t *testing.T, root, localRepo string) {
 
 // TestLoadValidatesRigSettingsInTheRigDirNotLocalRepo: local_repo is a git
 // reference clone, so a bad key in the rig directory's settings file fails the
-// load even when local_repo names a directory with a valid file (gt-4b0i1).
+// load even when local_repo names a directory with a valid file.
 func TestLoadValidatesRigSettingsInTheRigDirNotLocalRepo(t *testing.T) {
 	t.Parallel()
 	root := copyFixtureTown(t)

@@ -12,7 +12,7 @@ import (
 
 // A dispatch hold is written to the rig's registry entry and read back as the
 // dispatcher sees it: the holder, the reason, and the command that lifts it.
-// A second hold keeps the first record, the way a park does (gt-vty1v).
+// A second hold keeps the first record, the way a park does.
 func TestDispatchHoldRegistryField(t *testing.T) {
 	t.Parallel()
 	root := copyFixtureTown(t)
@@ -66,7 +66,7 @@ func TestDispatchHoldRegistryField(t *testing.T) {
 
 // The dispatch hold and the park record are independent: holding a parked rig
 // leaves it parked with its original record, releasing the hold leaves it
-// parked, and holding an unparked rig does not park it (gt-vty1v).
+// parked, and holding an unparked rig does not park it.
 func TestDispatchHoldLeavesParkStateAlone(t *testing.T) {
 	t.Parallel()
 	root := copyFixtureTown(t)
@@ -106,7 +106,7 @@ func TestDispatchHoldLeavesParkStateAlone(t *testing.T) {
 
 // A town with no rig registry has no hold records, so dispatch is not held by
 // this record; a registry that is present and does not load cannot rule the
-// hold out, so it reads as held (gt-vty1v).
+// hold out, so it reads as held.
 func TestDispatchHoldState_RegistryReadFailsClosed(t *testing.T) {
 	t.Parallel()
 	bare := t.TempDir()

@@ -1,6 +1,6 @@
 package townconfig
 
-// Dispatch holds (gt-vty1v).
+// Dispatch holds.
 //
 // A rig is held out of new automatic dispatches when its registry entry
 // carries a "dispatch_hold" record {since, by, reason}. gt rig hold and gt rig
@@ -22,7 +22,7 @@ import (
 // DispatchHoldState returns rigName's dispatch-hold record, or nil when the rig
 // carries none. A town with no rig registry has no records, so it answers nil;
 // a registry that is present and does not load answers an error, which a
-// dispatcher must treat as held (gt-vty1v).
+// dispatcher must treat as held.
 func DispatchHoldState(root, rigName string) (*config.RigDispatchHold, error) {
 	rigs, err := config.LoadRigsConfigOrEmpty(filepath.Join(root, FileRigs))
 	if err != nil {
@@ -79,7 +79,7 @@ func Release(root, rigName string) (bool, error) {
 // DispatchHeldReason is DispatchHoldState as the one-line hold reason an
 // automatic dispatcher reports, or "" when the rig may dispatch. An unreadable
 // registry fails closed: dispatching through a hold that cannot be ruled out is
-// what the record exists to prevent (gt-vty1v).
+// what the record exists to prevent.
 func DispatchHeldReason(root, rigName string) string {
 	held, err := DispatchHoldState(root, rigName)
 	if err != nil {

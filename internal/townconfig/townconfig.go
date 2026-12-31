@@ -184,14 +184,14 @@ func (t *Town) loadRigs() error {
 // loadRigSettings validates every registered rig's settings/config.json, the
 // sibling of the town file this kernel already reads. A rig file with an
 // unknown key decodes to nothing at resolve time, so the rig silently drops to
-// the town default agent; the load catches it instead (gt-ptysu). Absent is
+// the town default agent; the load catches it instead. Absent is
 // the one silent answer — that is the default.
 func (t *Town) loadRigSettings() error {
 	var errs []error
 	for _, name := range sortedKeys(t.rigs) {
 		// The rig directory under the town root, never local_repo: that is a
 		// reference clone for sharing git objects and holds no settings the
-		// town reads (gt-4b0i1).
+		// town reads.
 		path := config.RigSettingsPath(filepath.Join(t.root, name))
 		if _, err := config.LoadRigSettings(path); err != nil && !errors.Is(err, config.ErrNotFound) {
 			errs = append(errs, oneLine(path, err))
@@ -220,7 +220,7 @@ func (t *Town) loadSettings() error {
 // type and version, the polecat pool and seat rules, and the refuse_literals
 // switch. It returns the settings and the seats they resolve, and names
 // path in every error. A writer calls it to refuse a document the daemon would
-// refuse before it writes (gt-yjzepk.4).
+// refuse before it writes.
 func ValidateSettingsDocument(path string, data []byte) (*config.TownSettings, []config.Seat, error) {
 	var s config.TownSettings
 	if err := config.DecodeJSONFile(path, data, &s); err != nil {
@@ -249,7 +249,7 @@ func ValidateSettingsDocument(path string, data []byte) (*config.TownSettings, [
 // checkSandboxEndedHolds fails the load when a sandbox profile's ended hold is
 // below three patrol_scan intervals: the daemon's deleter would run after the
 // gateway had already deleted a finished seat's sandbox, and its transcripts
-// would be lost (gt-yck7hz). The hold and the interval live in two files, so
+// would be lost. The hold and the interval live in two files, so
 // only the load sees both.
 func (t *Town) checkSandboxEndedHolds() error {
 	if err := config.ValidateSandboxEndedHolds(t.settings, t.daemon); err != nil {

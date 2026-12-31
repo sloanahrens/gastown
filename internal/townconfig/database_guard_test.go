@@ -18,7 +18,7 @@ import (
 // These are the production functions (or "<decl>" for a type declaration)
 // allowed to name it, with the reason. Every other reader goes through
 // database.go: DatabaseForBeadsDir, RigDatabaseName, RegistryDatabase, or
-// config.BeadsMetadataDatabase for bd's own copy (gt-y3pgh.11).
+// config.BeadsMetadataDatabase for bd's own copy.
 var doltDatabaseKeyAllowed = map[string]string{
 	"internal/config/types.go:<decl>":                             "the registry field",
 	"internal/config/bd_metadata.go:BeadsFileDatabase":            "the one read of bd's copy",
