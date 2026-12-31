@@ -1,6 +1,6 @@
 // Package townstatus holds the town's runtime status model and the code that
 // gathers it. The cobra command in internal/cmd binds flags, calls Gather and
-// prints (gt-638go.10).
+// prints.
 //
 // It is a leaf package, so any in-process caller can share the model; it
 // imports no command and no daemon. It is separate from internal/townhealth,
@@ -97,7 +97,7 @@ func Gather(opts Options) (TownStatus, error) {
 
 	// Load rigs config. A missing file is an empty town; a file that does not
 	// parse is damage and must surface, not be rendered as a rigless
-	// dashboard (gt-52mgl).
+	// dashboard.
 	rigsConfigPath := constants.MayorRigsPath(townRoot)
 	rigsConfig, err := config.LoadRigsConfigOrEmpty(rigsConfigPath)
 	if err != nil {
@@ -130,7 +130,7 @@ func Gather(opts Options) (TownStatus, error) {
 				go func(name string) {
 					defer sessionWg.Done()
 					// A failed liveness query is unknown, not dead: show
-					// the session as present rather than hide it (gt-fcxe9.1).
+					// the session as present rather than hide it.
 					alive, aliveErr := t.IsAgentAliveChecked(name)
 					sessionMu.Lock()
 					if aliveErr != nil {
@@ -223,7 +223,7 @@ func Gather(opts Options) (TownStatus, error) {
 		}
 		// Stray Dolt servers: processes that are not the town's own, each with
 		// the command that clears it. kill-imposters only looks at the town's
-		// port, so a foreign-port leak gets `kill <pid>` instead (gt-gyw5w).
+		// port, so a foreign-port leak gets `kill <pid>` instead.
 		if !fast {
 			if orphans, err := util.FindOrphanDoltServers(townRoot); err == nil {
 				doltInfo.Stray = strayDoltInfos(orphans, doltCfg.Port, doltCfg.DataDir)
@@ -258,7 +258,7 @@ func Gather(opts Options) (TownStatus, error) {
 	status.Tmux = tmuxInfo
 
 	// Container-suite gate slot: only show a line when something is
-	// actually holding it (gt-bcsq). Best-effort — a lock-read failure
+	// actually holding it. Best-effort — a lock-read failure
 	// shouldn't break 'gt status'.
 	status.Slot = gateSlotHolder(townRoot)
 

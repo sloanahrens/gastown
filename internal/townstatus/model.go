@@ -19,16 +19,16 @@ type TownStatus struct {
 	Agents   []AgentRuntime `json:"agents"`             // Town-level agents; empty, none are registered
 	Rigs     []RigStatus    `json:"rigs"`
 	Summary  StatusSum      `json:"summary"`
-	Slot     *SlotInfo      `json:"container_slot,omitempty"` // Container-suite gate slot (gt-bcsq)
+	Slot     *SlotInfo      `json:"container_slot,omitempty"` // Container-suite gate slot
 	// LivenessUnknown lists sessions whose agent-liveness query failed. They
 	// are shown as running (unknown is not dead) and named here so the
-	// failure is visible (gt-fcxe9.1).
+	// failure is visible.
 	LivenessUnknown []string `json:"liveness_unknown,omitempty"`
 	// AgentBeadsUnread is never set: town status reads no agent beads, so the
 	// list is always empty and omitted from the JSON. The status text in
 	// internal/cmd still reads it.
 	AgentBeadsUnread []string `json:"agent_beads_unread,omitempty"`
-	// Health is the daemon's last health report (gt-s3rec.2); nil when
+	// Health is the daemon's last health report; nil when
 	// there is none. HealthLines is it rendered, every field — what
 	// `gt status --line` prints as its one line.
 	Health      *townhealth.Report `json:"health,omitempty"`
@@ -59,10 +59,10 @@ type DoltInfo struct {
 	PortConflict  bool   `json:"port_conflict,omitempty"`  // Port taken by another town's Dolt
 	ConflictOwner string `json:"conflict_owner,omitempty"` // --data-dir of the process holding the port
 	// Stray lists Dolt servers on the machine that are not the town's own,
-	// each with the command that clears it (gt-gyw5w). Empty when there are
+	// each with the command that clears it. Empty when there are
 	// none. Not read under --fast.
 	Stray []StrayDoltInfo `json:"stray,omitempty"`
-	// CommitsLastDay is the commits-per-day meter (gt-8z769.4): each
+	// CommitsLastDay is the commits-per-day meter: each
 	// database's Dolt commits in the last 24h. Not read under --fast.
 	CommitsLastDay []doltserver.DBCommits `json:"commits_last_day,omitempty"`
 	// CommitsPerDayWarn is the per-database limit the meter is held to
@@ -71,7 +71,7 @@ type DoltInfo struct {
 	// CommitAdvisories lists the databases the compactor found over its
 	// commit line, which the Services line shows as an advisory: the count is
 	// reported and nothing follows from it, because a count is not a reason to
-	// rewrite history (gt-3mu6q).
+	// rewrite history.
 	CommitAdvisories []CommitAdvisoryInfo `json:"commit_advisories,omitempty"`
 }
 
@@ -134,7 +134,7 @@ type AgentRuntime struct {
 	FirstSubject      string `json:"first_subject,omitempty"`      // Subject of first unread message
 	AgentAlias        string `json:"agent_alias,omitempty"`        // Configured agent name (e.g., "claude-opus")
 	AgentInfo         string `json:"agent_info,omitempty"`         // Runtime summary (e.g., "claude/opus")
-	Paused            bool   `json:"paused,omitempty"`             // True when the pause marker file says paused (gt-ahik)
+	Paused            bool   `json:"paused,omitempty"`             // True when the pause marker file says paused
 	PausedReason      string `json:"paused_reason,omitempty"`      // Reason from the pause marker (gt agent pause)
 }
 

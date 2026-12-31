@@ -531,8 +531,8 @@ func TestAgentMarkerTriple(t *testing.T) {
 		{"gastown/crew/opal", "gastown", constants.RoleCrew, "opal", true},
 		// Not addressable agents: no marker, no reason to look.
 		{"overseer", "", "", "", false},
-		{"mayor/", "", "", "", false},  // mayor role retired (gt-rwp7z)
-		{"deacon/", "", "", "", false}, // deacon role retired (gt-4k3fj.6.1)
+		{"mayor/", "", "", "", false},  // mayor role retired
+		{"deacon/", "", "", "", false}, // deacon role retired
 		{"", "", "", "", false},
 	}
 
@@ -565,7 +565,7 @@ func TestApplyPauseMarkerNamesAgent(t *testing.T) {
 
 	// Town-level roles have retired, so the status address "mayor/" no longer
 	// names an agent: a stale marker under the retired role must not resurface
-	// as a pause on the status line (gt-rwp7z).
+	// as a pause on the status line.
 	if err := agentpause.Pause(townRoot, "", "mayor", "", "operator hold", "human", ""); err != nil {
 		t.Fatalf("Pause retired mayor: %v", err)
 	}

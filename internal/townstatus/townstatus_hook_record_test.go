@@ -34,7 +34,7 @@ func writeHookRecord(t *testing.T, townRoot string, rec intent.Record) {
 
 // TestAgentBeadRetireStatusNoBeads: the town status discovers a rig's agents
 // from their seat records alone. A polecat's hook is the record's work bead,
-// and no agent bead is read to title it (gt-on5qr6).
+// and no agent bead is read to title it.
 func TestAgentBeadRetireStatusNoBeads(t *testing.T) {
 	t.Parallel()
 	r := &rig.Rig{Name: "myrig", Path: filepath.Join(t.TempDir(), "myrig"), Polecats: []string{"alpha"}}

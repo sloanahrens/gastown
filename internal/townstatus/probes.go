@@ -31,7 +31,7 @@ func readDoltCommitMeter(info *DoltInfo, townRoot string, measure func(context.C
 
 // strayDoltInfos turns the orphan scan into the status model's stray list,
 // pairing each process with the command that clears it: kill-imposters on the
-// town's port or data-dir, `kill <pid>` for a foreign-port leak (gt-gyw5w).
+// town's port or data-dir, `kill <pid>` for a foreign-port leak.
 func strayDoltInfos(orphans []util.DoltOrphanServer, townPort int, townDataDir string) []StrayDoltInfo {
 	if len(orphans) == 0 {
 		return nil
@@ -48,7 +48,7 @@ func strayDoltInfos(orphans []util.DoltOrphanServer, townPort int, townDataDir s
 	return out
 }
 
-// HealthView reads the health file the daemon writes every tick (gt-s3rec.2)
+// HealthView reads the health file the daemon writes every tick
 // and renders it at now: the one line, then one line per field. A file that is
 // missing, unreadable or stale is UNKNOWN; a broken operational.health block
 // falls back to the default stale age (the report's config field already says
@@ -86,7 +86,7 @@ func gatePool(townRoot string) slot.Pool {
 //
 // Flock-only (StatusPoolLocksOnly): its caller runs on every refresh and this
 // result carries nothing but the holder, so the full StatusPool's `docker ps`
-// cross-check would be a subprocess whose output is never read (gt-a8kx).
+// cross-check would be a subprocess whose output is never read.
 func gateSlotHolder(townRoot string) *SlotInfo {
 	rep, err := slot.StatusPoolLocksOnly(townRoot, gatePool(townRoot))
 	if err != nil || !rep.Held || rep.Owner == nil {
