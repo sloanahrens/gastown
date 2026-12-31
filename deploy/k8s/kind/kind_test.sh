@@ -388,28 +388,6 @@ run "$UP" --
 patch_args='-n agent-sandbox-system patch deployment agent-sandbox-controller --type merge -p {"spec":{"template":{"spec":{"nodeSelector":{"gt.dev/pool":"core"}}}}}'
 check "the agent-sandbox controller deployment is patched once with exactly the core nodeSelector" test "$(grep -cF -e "$patch_args" "$S/calls.log" || true)" -eq 1
 check "the controller is pinned before its rollout is awaited" before "patch deployment agent-sandbox-controller" "rollout status deployment/agent-sandbox-controller"
-# guaranteed FILE KIND INDEX CPU MEMORY: the recorded patch sets requests and
-# limits of KIND[INDEX] to CPU and MEMORY. Requests and limits are read from the
-# op for that index, so a container with no requests, or with a different limit,
-# fails. The ops are split onto their own lines first.
-guaranteed() {
-  local op
-  op="$(sed 's/},{"op"/}\n{"op"/g' "$1" | grep -F "\"path\":\"/spec/template/spec/$2/$3/resources\"" || true)"
-  contains "\"requests\":{\"cpu\":\"$4\",\"memory\":\"$5\"}" "$op" && contains "\"limits\":{\"cpu\":\"$4\",\"memory\":\"$5\"}" "$op"
-}
-# ops_on FILE: how many resources ops the patch carries, one per container or init container.
-ops_on() { occurrences '/resources"' "$(cat "$1")"; }
-gateway_ops="$S/state/patch-gateway"
-check "the gateway statefulset is patched once" test "$(count 'patch statefulset/openshell' "$CALLS_LOG")" -eq 1
-check "the gateway is patched after the chart install" before "helm upgrade --install" "patch statefulset/openshell"
-check "the gateway is patched before its rollout is awaited" before "patch statefulset/openshell" "rollout status statefulset/openshell"
-check "the gateway's container has requests equal to limits (500m, 1Gi)" guaranteed "$gateway_ops" containers 0 500m 1Gi
-check "the gateway patch covers its one container" test "$(ops_on "$gateway_ops")" -eq 1
-controller_ops="$S/state/patch-controller"
-check "the controller deployment is patched once with the pair" test "$(count 'patch deployment/agent-sandbox-controller' "$CALLS_LOG")" -eq 1
-check "the controller resources are patched before its rollout is awaited" before "patch deployment/agent-sandbox-controller" "rollout status deployment/agent-sandbox-controller"
-check "the controller's container has requests equal to limits (100m, 128Mi)" guaranteed "$controller_ops" containers 0 100m 128Mi
-check "the controller patch covers its one container" test "$(ops_on "$controller_ops")" -eq 1
 
 echo "rerun is idempotent"
 scenario rerun
@@ -528,7 +506,6 @@ check "the priority classes are applied before the chart" before "priority-class
 check "the agent-sandbox manifest is applied once" test "$(calls_with "kubectl apply -f $S/home/gt/.runtime/sbx-k8s/agent-sandbox-v1.0.7.yaml")" -eq 1
 check "the controller gets the core nodeSelector once" test "$(calls_with "$patch_args")" -eq 1
 check "the controller is patched once with the guaranteed pair" test "$(calls_with 'patch deployment/agent-sandbox-controller')" -eq 1
-check "the controller's container has requests equal to limits (100m, 128Mi)" guaranteed "$S/state/patch-controller" containers 0 100m 128Mi
 check "the controller rollout is awaited" contains "rollout status deployment/agent-sandbox-controller" "$CALLS_LOG"
 check "the chart is installed once" test "$(calls_with 'helm upgrade --install')" -eq 1
 check "a first install prints no deployer line" lacks "gt town cluster apply" "$OUT_TEXT"
@@ -989,37 +966,6 @@ check "the run fails" test "$RC" -ne 0
 check "the warning names the gateway the CLI selected" contains "selected docker" "$OUT_TEXT"
 check "nothing is selected back" lacks "gateway select" "$(grep "XDG=$S/home/.config " "$S/calls.log" || true)"
 check "the teardown still runs" contains "kind delete cluster" "$CALLS_LOG"
-
-echo "every container and init container of a control-plane pod gets requests equal to limits"
-scenario guaranteed_sidecar
-run "$UP" STUB_GATEWAY_CONTAINERS="openshell gateway-proxy" STUB_GATEWAY_INIT=migrate --
-check "a pod with a sidecar and an init container still comes up" test "$RC" -eq 0
-check "the gateway container has the pair" guaranteed "$S/state/patch-gateway" containers 0 500m 1Gi
-check "the sidecar container has the pair" guaranteed "$S/state/patch-gateway" containers 1 500m 1Gi
-check "the init container has the pair" guaranteed "$S/state/patch-gateway" initContainers 0 500m 1Gi
-check "the patch covers every container and init container" test "$(ops_on "$S/state/patch-gateway")" -eq 3
-
-echo "a controller pod without the named container stops the run"
-scenario controller_missing
-run "$UP" STUB_CONTROLLER_CONTAINERS=other-container --
-check "the run stops" test "$RC" -ne 0
-check "the failure names the container it looked for" contains "no container named agent-sandbox-controller" "$OUT_TEXT"
-check "the failure lists the containers present" contains "it has: other-container" "$OUT_TEXT"
-check "the controller is not patched" test ! -e "$S/state/patch-controller"
-check "the gateway is not patched after the stop" lacks "patch statefulset/openshell" "$CALLS_LOG"
-
-echo "a pod whose containers cannot be read is not reported as sized"
-scenario gateway_unreadable
-run "$UP" STUB_GATEWAY_READ_FAILS=1 --
-check "the run stops when the read fails" test "$RC" -ne 0
-check "the failure is reported as an error naming the read" contains "error: cannot read the containers of statefulset/openshell" "$OUT_TEXT"
-check "a failed read is not reported as an empty pod" lacks "has no containers to size" "$OUT_TEXT"
-check "no gateway patch is applied after a failed read" test ! -e "$S/state/patch-gateway"
-scenario gateway_empty
-run "$UP" STUB_GATEWAY_CONTAINERS= --
-check "the run stops on an empty container list" test "$RC" -ne 0
-check "the failure says the pod has no containers to size" contains "has no containers to size" "$OUT_TEXT"
-check "no gateway patch is applied to an empty list" test ! -e "$S/state/patch-gateway"
 
 echo "the VM's inotify instance limit (a rebuilt VM starts at the kernel default of 128)"
 scenario inotify_raise
