@@ -18,8 +18,7 @@ func (enqueueFails) Enqueue(land.PendingRecord) error { return errors.New("queue
 
 // TestAnnotateQueue: a failed annotation is logged once with its bead and key
 // and queued for the drain, and the key is set so a second pass neither posts
-// nor queues it; a nil queue, or one that refuses, leaves the key unset
-// (gt-o021qa).
+// nor queues it; a nil queue, or one that refuses, leaves the key unset.
 func TestAnnotateQueue(t *testing.T) {
 	t.Parallel()
 	key, msg, what := "rework:"+noteHead, "the rework comment", "adding the rework comment"

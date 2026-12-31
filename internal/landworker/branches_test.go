@@ -217,7 +217,7 @@ func TestReapBeadBranchesDeletesOnlyTheBranchNoReadyBeadNames(t *testing.T) {
 
 // TestReapBeadBranchesSparesAnUnparsedHolder: a ready-to-land bead whose READY
 // TO LAND block cannot be parsed still names its branch in its notes, and the
-// landed bead's reap must keep that branch on origin (gt-ebg6yx).
+// landed bead's reap must keep that branch on origin.
 func TestReapBeadBranchesSparesAnUnparsedHolder(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -327,7 +327,7 @@ func headFor(branch string) string {
 
 // TestSweepDeletesABranchALandingLeftBehind: the first pass of a run sweeps
 // the branch a landing left on origin when the daemon died before the
-// post-landing reap could run (gt-xz4ir). No bead is ready: the sweep is all
+// post-landing reap could run. No bead is ready: the sweep is all
 // this pass does.
 func TestSweepDeletesABranchALandingLeftBehind(t *testing.T) {
 	t.Parallel()
@@ -346,12 +346,11 @@ func TestSweepDeletesABranchALandingLeftBehind(t *testing.T) {
 
 // TestSweepDeletesTheRigReposCopyToo: the branch the sweep deletes on origin
 // goes from the rig repository with it. The sweep reaped origin alone, so the
-// rig's own copy of a branch its landing never reaped stayed there for good
-// (gt-4j1pl).
+// rig's own copy of a branch its landing never reaped stayed there for good.
 //
 // The proof is the sweep's own: BranchLandedOn saw the work on the target by
 // content, which is what a squash merge leaves and what the repository's own
-// main — and so git's merged test — would refuse (gt-22ewa). No landing
+// main — and so git's merged test — would refuse. No landing
 // record is seeded, and the target's containment is no help either, so the
 // branch goes on nothing but the proof the caller passed down.
 func TestSweepDeletesTheRigReposCopyToo(t *testing.T) {
@@ -472,7 +471,7 @@ func TestSweepLocalRunsWithEveryOriginListing(t *testing.T) {
 
 // TestSweepDeletesTheLocalCopyOfARecordedLanding: a landing record is proof
 // the bead's work is on the target whatever its tip's ancestry shows, so the
-// sweep's local half takes that branch too (gt-4j1pl).
+// sweep's local half takes that branch too.
 func TestSweepDeletesTheLocalCopyOfARecordedLanding(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -491,7 +490,7 @@ func TestSweepDeletesTheLocalCopyOfARecordedLanding(t *testing.T) {
 }
 
 // TestSweepKeepsTheRigReposCopyOfABranchItKeeps: one it keeps is kept in both
-// places (gt-4j1pl).
+// places.
 func TestSweepKeepsTheRigReposCopyOfABranchItKeeps(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -513,7 +512,7 @@ func TestSweepKeepsTheRigReposCopyOfABranchItKeeps(t *testing.T) {
 
 // TestSweepLogsALocalDeleteFailureOnce: the local half is best effort like the
 // rest of the pass — a failure leaves the branch and is reported through the
-// sweep's once-a-run line, never as a failure of the pass (gt-4j1pl).
+// sweep's once-a-run line, never as a failure of the pass.
 func TestSweepLogsALocalDeleteFailureOnce(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -540,7 +539,7 @@ func TestSweepLogsALocalDeleteFailureOnce(t *testing.T) {
 }
 
 // TestSweepSweepsWhatALandingLeftBehind: the shape of the branch that
-// started this (gt-ck1if) — the landing's reap never ran because the daemon
+// started this — the landing's reap never ran because the daemon
 // restarted in the moment after the push — and the next run's first pass
 // sweeps what it left.
 func TestSweepSweepsWhatALandingLeftBehind(t *testing.T) {
@@ -712,7 +711,7 @@ func (r *rereadRemote) ListRemoteRefs(prefix string) ([]RemoteRef, error) {
 }
 
 // TestSweepRereadsTheTipBeforeDeleting: the queue's listing can be minutes old
-// and the delete leases its hash, so the tip is read again (gt-infrkc).
+// and the delete leases its hash, so the tip is read again.
 func TestSweepRereadsTheTipBeforeDeleting(t *testing.T) {
 	t.Parallel()
 	ref := "refs/heads/" + branch
@@ -853,7 +852,7 @@ func TestBeadForBranch(t *testing.T) {
 }
 
 // TestBeadForBranchExportMatches fails where the exported wrapper and
-// beadForBranch disagree, so it cannot become a second parser (gt-iy9apl).
+// beadForBranch disagree, so it cannot become a second parser.
 func TestBeadForBranchExportMatches(t *testing.T) {
 	t.Parallel()
 	for _, c := range beadForBranchCases {
@@ -865,7 +864,7 @@ func TestBeadForBranchExportMatches(t *testing.T) {
 
 // TestPolecatBranchesIn: a branch named in free text is read with the
 // punctuation around it trimmed, under its full ref name too, and a field that
-// is not shaped like a polecat branch yields nothing (gt-ebg6yx).
+// is not shaped like a polecat branch yields nothing.
 func TestPolecatBranchesIn(t *testing.T) {
 	t.Parallel()
 	const b = "polecat/coma/gt-abc+x1"
@@ -889,7 +888,7 @@ func TestPolecatBranchesIn(t *testing.T) {
 // TestLandingRefreshesEachAuthorSeat: the landing that just deleted a bead's
 // origin branches refreshes the seat worktree of every polecat that authored
 // one — the landed branch's author and an earlier attempt's, which can differ
-// — and nobody else (gt-fn9e6.55).
+// — and nobody else.
 func TestLandingRefreshesEachAuthorSeat(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1024,7 +1023,7 @@ func TestAuthorSeats(t *testing.T) {
 // well as from origin, and leaves the bead's other branches there: the
 // ledger's record names one head, so it proves the branch at that head and,
 // of the bead's other branches, an earlier attempt the landing never took is
-// kept whatever it holds (gt-kne58, gt-xpmr7).
+// kept whatever it holds.
 func TestLandingDeletesOnlyTheBeadsLocalBranchAtTheLandedHead(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1062,8 +1061,7 @@ func TestLandingDeletesOnlyTheBeadsLocalBranchAtTheLandedHead(t *testing.T) {
 }
 
 // With no landing record the reap falls back to the target's containment: a
-// tip origin's target contains goes, and one it does not is kept and logged
-// (gt-kne58).
+// tip origin's target contains goes, and one it does not is kept and logged.
 //
 // That fallback is the accepted case of gt-22ewa: the branch's work reached
 // origin's target and the repository's own main has not merged it — nothing
@@ -1088,7 +1086,7 @@ func TestLandingDeletesTheLocalBranchTheTargetContains(t *testing.T) {
 
 // A seat that committed past the head it landed keeps that branch: those
 // commits are on no target, and with origin's copy reaped the rig
-// repository's is the only one left (gt-xpmr7).
+// repository's is the only one left.
 func TestLandingKeepsALocalBranchAheadOfTheLandedHead(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1111,7 +1109,7 @@ func TestLandingKeepsALocalBranchAheadOfTheLandedHead(t *testing.T) {
 }
 
 // A landing record that names no head proves no branch: the reap keeps the
-// branch rather than reading the missing head as any head (gt-xpmr7).
+// branch rather than reading the missing head as any head.
 func TestLandingKeepsTheLocalBranchWhenTheRecordNamesNoHead(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1155,8 +1153,7 @@ func TestLandingKeepsTheLocalBranchThatIsNotMerged(t *testing.T) {
 }
 
 // A branch a worktree has checked out is a polecat still working in it, and
-// the landing that reaps its origin copy leaves the local one alone
-// (gt-kne58).
+// the landing that reaps its origin copy leaves the local one alone.
 func TestLandingKeepsTheLocalBranchAWorktreeHasCheckedOut(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1180,7 +1177,7 @@ func TestLandingKeepsTheLocalBranchAWorktreeHasCheckedOut(t *testing.T) {
 }
 
 // A local delete that fails is logged and changes nothing: the landing, the
-// counters and reapBeadBranches' return are the origin half's (gt-kne58).
+// counters and reapBeadBranches' return are the origin half's.
 func TestLandingSurvivesAFailedLocalDelete(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1205,7 +1202,7 @@ func TestLandingSurvivesAFailedLocalDelete(t *testing.T) {
 }
 
 // Reaping one bead twice is a no-op: the branch the first pass took is not
-// there to take again, and that is not an error (gt-kne58).
+// there to take again, and that is not an error.
 func TestLocalReapTwiceIsANoOp(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1226,7 +1223,7 @@ func TestLocalReapTwiceIsANoOp(t *testing.T) {
 }
 
 // A landings file that cannot be read is a keep: the record is the proof,
-// and without it the branch stays (gt-kne58).
+// and without it the branch stays.
 func TestLocalDeleteKeepsTheBranchWhenTheLedgerCannotBeRead(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1247,7 +1244,7 @@ func TestLocalDeleteKeepsTheBranchWhenTheLedgerCannotBeRead(t *testing.T) {
 
 // A branch that moves between the reap's read of it and the delete stays: the
 // delete is pinned at the head the reap read, so the pin and not luck is what
-// keeps whatever commits moved it (gt-xpmr7).
+// keeps whatever commits moved it.
 func TestLocalDeleteKeepsABranchThatMovedUnderIt(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1268,7 +1265,7 @@ func TestLocalDeleteKeepsABranchThatMovedUnderIt(t *testing.T) {
 }
 
 // A branch the reap cannot read is a keep: the branch it cannot read is one it
-// cannot prove is the landed head (gt-xpmr7).
+// cannot prove is the landed head.
 func TestLocalDeleteKeepsTheBranchItCannotRead(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1292,7 +1289,7 @@ func TestLocalDeleteKeepsTheBranchItCannotRead(t *testing.T) {
 // is the landed head or an ancestor of it: a tip behind the head is a commit the
 // head already holds, so the delete is pinned at that tip and drops nothing.
 // A tip ahead of or diverged from the head, and a failed ancestry read, keep
-// the branch and are logged (gt-jczy2c).
+// the branch and are logged.
 func TestLocalDeleteByTipAgainstTheLandedHead(t *testing.T) {
 	t.Parallel()
 	const (
@@ -1338,7 +1335,7 @@ func TestLocalDeleteByTipAgainstTheLandedHead(t *testing.T) {
 
 // sweepFixture seeds n closed, merged leftover branches (gt-sw00 ... ) and
 // returns the harness: the sweep's reads of their beads are the subject of the
-// rows below (gt-f5os6z).
+// rows below.
 func sweepFixture(t *testing.T, n int) *harness {
 	t.Helper()
 	h := newHarness(t)
@@ -1350,7 +1347,7 @@ func sweepFixture(t *testing.T, n int) *harness {
 }
 
 // passUntilSwept runs passes until the sweep's queue is empty: one pass judges
-// at most sweepBatchSize branches (gt-j06rsg).
+// at most sweepBatchSize branches.
 func (h *harness) passUntilSwept(ctx context.Context) {
 	h.t.Helper()
 	for i := 0; i < 20; i++ {
@@ -1365,8 +1362,7 @@ func (h *harness) passUntilSwept(ctx context.Context) {
 // TestSweepReadsBeadsInOneBatch: the sweep reads its branches' beads with one
 // ShowMultiple and no Show, leaves a bead with a landing record out of the
 // batch, and falls back to one Show per branch for a store without ShowMultiple
-// or a batch that fails; every row still deletes the finished branches
-// (gt-f5os6z).
+// or a batch that fails; every row still deletes the finished branches.
 func TestSweepReadsBeadsInOneBatch(t *testing.T) {
 	t.Parallel()
 	const branches = 10
@@ -1482,7 +1478,7 @@ func (s *partialBatchStore) ShowMultiple(ids []string) (map[string]*beads.Issue,
 // its ids is not a whole answer. An open bead and one bd cannot find are each
 // read with one Show and keep their branch; a closed bead the batch left out
 // is read with Show and swept. Counting a missing bead done deletes the first
-// two (gt-vnktef).
+// two.
 func TestSweepPartialBatchReadsMissingBeads(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1525,7 +1521,7 @@ func TestSweepPartialBatchReadsMissingBeads(t *testing.T) {
 
 // TestSweepPartialBatchKeepsANilEntry: a batch entry with no record proves
 // nothing about its bead, so its branch stays. Counting a nil entry done
-// deletes it (gt-vnktef).
+// deletes it.
 func TestSweepPartialBatchKeepsANilEntry(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1569,7 +1565,7 @@ func (h *harness) queueRefs(n int) []RemoteRef {
 
 // unfilteredRemote hands a listing a ref the polecat prefix would not have
 // returned, so a test can prove the queue drops a name that is no polecat
-// branch rather than trusting the listing's filter (gt-jb5nz7).
+// branch rather than trusting the listing's filter.
 type unfilteredRemote struct {
 	*fakeRemote
 	extra []RemoteRef
@@ -1585,7 +1581,7 @@ func (r *unfilteredRemote) ListRemoteRefs(prefix string) ([]RemoteRef, error) {
 
 // TestSweepQueueAnswersFiveAtATime: one listing answers the first five
 // sweepable refs in listing order, the next call the next five with no
-// listing, and a name that is no polecat branch is never queued (gt-jb5nz7).
+// listing, and a name that is no polecat branch is never queued.
 func TestSweepQueueAnswersFiveAtATime(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1645,7 +1641,7 @@ func TestSweepQueueListsOnlyWhenEmptyAndDue(t *testing.T) {
 
 // TestSweepJudgesOneSlicePerPass: twelve branches take three passes — five,
 // five and two — from one listing, and a fourth pass inside the interval judges
-// nothing (gt-j06rsg).
+// nothing.
 func TestSweepJudgesOneSlicePerPass(t *testing.T) {
 	t.Parallel()
 	h := sweepFixture(t, 12)
@@ -1663,7 +1659,7 @@ func TestSweepJudgesOneSlicePerPass(t *testing.T) {
 
 // TestSweepSliceStopsOnDrain: a worker that starts draining, or whose context
 // ends, judges no further branch and keeps the rest of the slice queued for a
-// later pass (gt-j06rsg).
+// later pass.
 func TestSweepSliceStopsOnDrain(t *testing.T) {
 	t.Parallel()
 	for name, stop := range map[string]func(*harness) context.Context{
@@ -1695,8 +1691,7 @@ func TestSweepSliceStopsOnDrain(t *testing.T) {
 
 // TestSweepFetchesTheTargetOncePerSlice: the target is fetched once, before
 // the first merge test and shared with the local branch sweep; a slice with
-// no branch reaching a merge test still pays the local sweep's one fetch
-// (gt-mcs1uj).
+// no branch reaching a merge test still pays the local sweep's one fetch.
 func TestSweepFetchesTheTargetOncePerSlice(t *testing.T) {
 	t.Parallel()
 	t.Run("a slice judged", func(t *testing.T) {
@@ -1789,7 +1784,7 @@ func TestSweepLocalFetchFailureSkipsBothSteps(t *testing.T) {
 
 // TestSweepPartialBatchKeepsAnEmptyStatus: a batch entry whose status is empty
 // says nothing about the bead, and an unknown status never licenses a delete.
-// Counting an empty status done deletes the branch (gt-vnktef).
+// Counting an empty status done deletes the branch.
 func TestSweepPartialBatchKeepsAnEmptyStatus(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1815,7 +1810,7 @@ func TestSweepPartialBatchKeepsAnEmptyStatus(t *testing.T) {
 }
 
 // TestSweepRemembersABranchNotMerged: a branch answered not merged, no error,
-// stays out of the next listing at that hash; a moved head is judged (gt-g7tiv2).
+// stays out of the next listing at that hash; a moved head is judged.
 func TestSweepRemembersABranchNotMerged(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1843,7 +1838,7 @@ func TestSweepRemembersABranchNotMerged(t *testing.T) {
 }
 
 // TestSweepForgetsABranchGoneFromOrigin: a remembered branch that left origin
-// is forgotten at the next listing, so pushing it again judges it (gt-g7tiv2).
+// is forgotten at the next listing, so pushing it again judges it.
 func TestSweepForgetsABranchGoneFromOrigin(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1864,7 +1859,7 @@ func TestSweepForgetsABranchGoneFromOrigin(t *testing.T) {
 
 // TestSweepRemembersOnlyNotMerged: a bead read error, an open bead, a failed
 // merge test, a tip too young, an unreadable commit time and a failed delete
-// are no answer, so the branch is judged again next sweep (gt-g7tiv2).
+// are no answer, so the branch is judged again next sweep.
 func TestSweepRemembersOnlyNotMerged(t *testing.T) {
 	t.Parallel()
 	const parked = "polecat/opal/gt-nmo+x1"
