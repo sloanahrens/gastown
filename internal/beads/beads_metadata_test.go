@@ -112,7 +112,7 @@ func TestInitDatabaseTargetReadsLegacyConfigJSON(t *testing.T) {
 // TestInitDatabaseTargetRefusesAnUnreadableMetadata: a metadata.json that is
 // present but cannot be read does not fall through to the legacy config.json
 // beside it. The name metadata.json would hold is unknown, so bd init is refused
-// rather than run against a database read from the other file (gt-b3ar38).
+// rather than run against a database read from the other file.
 func TestInitDatabaseTargetRefusesAnUnreadableMetadata(t *testing.T) {
 	t.Parallel()
 	beadsDir := filepath.Join(t.TempDir(), "rig", ".beads")
@@ -355,7 +355,7 @@ func TestEnsureDatabaseInitializedNamesTheDatabaseItCreates(t *testing.T) {
 
 // TestEnsureDatabaseInitializedRepairsMetadataBDLeftUnnamed covers the state
 // that reproduced the orphan: bd init leaves the workspace naming no database,
-// where every later bd open falls back to the default "beads" (gt-170zk).
+// where every later bd open falls back to the default "beads".
 func TestEnsureDatabaseInitializedRepairsMetadataBDLeftUnnamed(t *testing.T) {
 	townRoot := newFakeTown(t)
 	beadsDir := filepath.Join(townRoot, "zzrig", ".beads")

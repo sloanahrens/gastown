@@ -128,7 +128,7 @@ func TestMatchClaimPattern(t *testing.T) {
 }
 
 // The prefix and suffix meet inside the identity, so there is no wildcard
-// segment for the pattern to consume (gt-p252t).
+// segment for the pattern to consume.
 func TestMatchClaimPattern_OverlappingPrefixSuffix(t *testing.T) {
 	t.Parallel()
 	if MatchClaimPattern("gastown/*/x", "gastown/x") {
@@ -138,7 +138,7 @@ func TestMatchClaimPattern_OverlappingPrefixSuffix(t *testing.T) {
 
 // The overlap guard's boundary: prefix and suffix meet exactly, so the wildcard
 // middle is empty. A glob star consumes nothing there; the zero-length slice
-// must not panic (gt-p252t).
+// must not panic.
 func TestMatchClaimPattern_EmptyMiddle(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

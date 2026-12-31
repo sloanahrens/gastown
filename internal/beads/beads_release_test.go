@@ -66,7 +66,7 @@ func TestReleaseIfAssigneeUsesGuard(t *testing.T) {
 
 // TransferIfHeld is the failed sling's hand-back: one bd update carrying both
 // the assignee and the status the caller read, so a bead another actor has
-// taken or moved in between is left alone (gt-moxlb).
+// taken or moved in between is left alone.
 func TestTransferIfHeldUsesBothGuards(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX bd stub")
@@ -91,7 +91,7 @@ func TestTransferIfHeldUsesBothGuards(t *testing.T) {
 
 // TransferIfUnassigned over *Beads is the failed force re-sling's guarded
 // hand-back: one bd update carrying both preconditions, where the empty
-// --if-assignee is the one bd reads as "still unassigned" (gt-ct2ob).
+// --if-assignee is the one bd reads as "still unassigned".
 func TestTransferIfUnassignedUsesGuard(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX bd stub")

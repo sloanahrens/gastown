@@ -11,12 +11,12 @@ import (
 // PreloadBeads warms this *Beads' wisps and issues snapshots, and the
 // dependency rows of both, from one bd sql round trip — the read behind `gt
 // polecat list`, whose readers would otherwise each spawn a bd subprocess per
-// rig (gt-92zx, gt-0hmt2, gt-59p7e).
+// rig.
 //
 // Wisps and issues travel together because one caller wants both at once and
 // each read is a subprocess. The wisp side is unfiltered — the whole wisps
 // table, split into per-label buckets in Go — because a label-filtered query
-// cannot see wisps whose label metadata is missing (gt-92zx). Labels and
+// cannot see wisps whose label metadata is missing. Labels and
 // statuses scope the issues side.
 //
 // The caches never refresh — the same caveat as PreloadMergeRequests: don't
@@ -25,7 +25,7 @@ import (
 //
 // A rig the town's route table puts on the tracker backend has no bd to warm:
 // every reader there takes its own per-call seam query, so the preload would
-// be one failed read and one warning per rig and warm nothing (gt-p85pw.108).
+// be one failed read and one warning per rig and warm nothing.
 //
 // The route check runs before any read, so an unreadable route table, or a
 // route naming a backend other than dolt or tracker, is an error from

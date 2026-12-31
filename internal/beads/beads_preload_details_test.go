@@ -7,7 +7,7 @@ import (
 )
 
 // The fixtures below are what the one preload read answers with once it
-// carries its dependency arms (gt-7dctf, gt-59p7e): the wisp and issue rows
+// carries its dependency arms: the wisp and issue rows
 // tagged with the table they came from, then a dep_row = 1 row per dependency,
 // keyed to its dependent by dep_issue_id. Three merge requests between them pin
 // the two ways a dependency decides readiness — an open `blocks` dependency

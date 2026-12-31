@@ -467,7 +467,7 @@ esac
 // both caches at once. It also logs every invocation, so a test can assert
 // PreloadBeads costs exactly one bd sql round trip and that a subsequent
 // ListMergeRequests reads the cache instead of
-// spawning its own (gt-92zx).
+// spawning its own.
 //
 // The unlabeled wisp is the regression case for the editorial rejection on
 // gt-92zx: it is an agent bead by ID pattern only, so it is invisible to any
@@ -554,13 +554,13 @@ func TestPreloadBeadsSingleQuery(t *testing.T) {
 // TestPreloadBeadsWispsArmIsUnfiltered: the read's wisps arm must take the
 // whole wisps table, not a label-filtered subset. A `WHERE l.label IN` there
 // would hide every wisp whose label metadata is missing from the preloaded
-// read, the regression the editorial gate caught on the first attempt
-// (gt-92zx). Asserting on the query text is the point: the behavior it protects
+// read, the regression the editorial gate caught on the first attempt.
+// Asserting on the query text is the point: the behavior it protects
 // is an absence, which the stub's
 // happy data cannot show.
 //
 // It is specifically the wisps arm that has to stay unfiltered. One statement
-// answers for both tables (gt-59p7e), and the labels it names are what scope
+// answers for both tables, and the labels it names are what scope
 // the issues arm, so the assertion slices the wisps arm out rather than
 // looking at the statement as a whole.
 func TestPreloadBeadsWispsArmIsUnfiltered(t *testing.T) {
@@ -640,7 +640,7 @@ func firstUnresolvedBlockerID(issue *Issue) string {
 // failingWispsRecorder answers every bd call but the wisps read: the issues
 // half is empty and the wisps read fails the way failure gives it. A merge
 // request lives in the wisps table, so that read is the whole answer, and an
-// empty issues table beside it is not a shorter one (gt-i9wzx).
+// empty issues table beside it is not a shorter one.
 func failingWispsRecorder(failure reply) *recorder {
 	return newRecorder(func(args []string) reply {
 		for _, arg := range args {

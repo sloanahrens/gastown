@@ -74,7 +74,7 @@ func TestListEscalationsAcrossRigsMergesStoresSortedByID(t *testing.T) {
 // that is absent: dropping it would hide its escalations from `gt escalate
 // list`, `gt status` and the dashboard with no error. The route here runs
 // through a regular file, so the stat fails with ENOTDIR whoever runs the test;
-// only fs.ErrNotExist is skipped (gt-lqlupr).
+// only fs.ErrNotExist is skipped.
 func TestListEscalationsAcrossRigsRefusesAStoreItCannotStat(t *testing.T) {
 	townRoot, _ := townWithRoutes(t)
 	if err := os.WriteFile(filepath.Join(townRoot, "afile"), []byte("not a directory"), 0o644); err != nil {
@@ -129,7 +129,7 @@ func TestListEscalationsAcrossRigsRefusesARoutesFileItCannotRead(t *testing.T) {
 // TestListEscalationsAcrossRigsFailedStoreNamesIt pins that one store that
 // cannot be read fails the whole read: the town store answered, the gt rig
 // store did not, and the list is not the town's alone with the rig's
-// escalations silently missing (gt-3zz0el). The error names the rig store's
+// escalations silently missing. The error names the rig store's
 // beads directory and wraps the read's own error.
 func TestListEscalationsAcrossRigsFailedStoreNamesIt(t *testing.T) {
 	townRoot, _ := townWithRoutes(t)
