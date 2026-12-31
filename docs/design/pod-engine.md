@@ -194,6 +194,7 @@ These unresolved programs are in packages the daemon does not reach, so the daem
 - `internal/gtwrap/native.go` `OSProcess.Run`
 - `internal/hmhints/hmhints.go` `ExecRunner`
 - `internal/holdclaim/holdclaim.go` `Kubectl`
+- `internal/mactests/cli.go` `ExecRunner`
 - `internal/polecat/imagectx/imagectx.go` `runArgv`
 - `internal/procutil/run.go` `Output`
 - `internal/procutil/run.go` `Start`
