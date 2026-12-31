@@ -263,6 +263,12 @@ func fakeKubectl(name, state, calls string, args []string) int {
 		if strings.Contains(joined, `"value":"--kubelet-insecure-tls"`) {
 			writeStateFile(state+"/metrics-args", metricsArgs(state)+" --kubelet-insecure-tls")
 		}
+	case strings.Contains(joined, "apply -f") && strings.Contains(joined, "gateway-nodeport.yaml"):
+		// STUB_NODEPORT_APPLY_FAILS fails the NodePort apply, as a run that
+		// stops before the install is marked finished.
+		if os.Getenv("STUB_NODEPORT_APPLY_FAILS") != "" {
+			return 1
+		}
 	case strings.Contains(joined, "apply -f -"):
 		for _, line := range strings.Split(readAll(os.Stdin), "\n") {
 			if v, ok := strings.CutPrefix(line, "helm="); ok {
@@ -324,6 +330,13 @@ func fakeHelm(name, state, calls string, args []string) int {
 	case "upgrade":
 		writeStateFile(state+"/helm-release", "")
 	case "list":
+		// STUB_HELM_LIST_FAILS_FROM=N fails the Nth and later list calls, as a
+		// query that cannot reach the cluster does.
+		n := atoi(readFileOr(state+"/helm-list-n", "")) + 1
+		writeStateFile(state+"/helm-list-n", strconv.Itoa(n)+"\n")
+		if v := os.Getenv("STUB_HELM_LIST_FAILS_FROM"); v != "" && n >= atoi(v) {
+			return 1
+		}
 		if exists(state + "/helm-release") {
 			fmt.Fprintln(os.Stdout, "openshell")
 		}
@@ -589,7 +602,9 @@ func TestIntegrationKindFakesRecordCalls(t *testing.T) {
 		{name: "kubectl get deployment agent-sandbox-controller", cmd: "kubectl -n agent-sandbox-system get deployment/agent-sandbox-controller -o 'jsonpath={.spec.template.spec.containers[*].name}'", want: []string{"kubectl -n agent-sandbox-system get deployment/agent-sandbox-controller -o jsonpath={.spec.template.spec.containers[*].name} ["}},
 		{name: "kubectl get deployment metrics-server", cmd: "kubectl -n kube-system get deployment metrics-server", want: []string{"kubectl -n kube-system get deployment metrics-server ["}},
 		{name: "kubectl patch deployment metrics-server", cmd: "kubectl -n kube-system patch deployment metrics-server -p x", want: []string{"kubectl -n kube-system patch deployment metrics-server -p x ["}},
+		{name: "kubectl apply gateway-nodeport fails", cmd: "kubectl apply -f /x/gateway-nodeport.yaml", env: []string{"STUB_NODEPORT_APPLY_FAILS=1"}, want: []string{"kubectl apply -f /x/gateway-nodeport.yaml ["}},
 		{name: "helm", cmd: "helm list", want: []string{"helm list ["}},
+		{name: "helm list fails from the first call", cmd: "helm list --namespace openshell --deployed", env: []string{"STUB_HELM_LIST_FAILS_FROM=1"}, want: []string{"helm list --namespace openshell --deployed ["}},
 		{name: "openssl", cmd: "openssl version", want: []string{"openssl version ["}},
 		{name: "openshell", cmd: "openshell gateway list", want: []string{"openshell gateway list ["}},
 		{name: "openshell gateway info", cmd: "openshell -g k8s gateway info", env: []string{"XDG_CONFIG_HOME=/x"}, want: []string{"openshell -g k8s gateway info ["}},
