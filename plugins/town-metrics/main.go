@@ -2,10 +2,10 @@
 // plugin.md's [execution] block names; plugin.md beside it is the schedule and
 // the contract. The hour has one implementation, `gt metrics run`, so this
 // program hands its process to that command rather than carrying a second copy
-// of the work (gt-hg64t).
+// of the work.
 //
 // The runner starts a plugin's binary in the plugin's own directory inside the
-// town with GT_TOWN_ROOT set (gt-tpg0p.1). The hour's record lands in the town
+// town with GT_TOWN_ROOT set. The hour's record lands in the town
 // that directory resolves to, so this program names that town before the
 // handoff and refuses a run where the two disagree.
 package main
@@ -45,7 +45,7 @@ type runner struct {
 // child writes its bd calls to, and returns the process status only when the
 // exec could not start. The child counts its bd calls in its own process, so
 // only the path handed over here makes them reach the daemon's census; without
-// it the hour's calls are counted and written nowhere (gt-mwnz2a). A gt that is
+// it the hour's calls are counted and written nowhere. A gt that is
 // not on PATH fails the hour rather than skipping it, because a skipped run
 // reads as a clean hour that appended nothing, and an hour placed in no town is
 // the same silent record.

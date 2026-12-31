@@ -44,7 +44,7 @@ func inTown(route string) func() (string, error) {
 
 // TestRunnerRunsTheHourAsGtMetricsRun holds the entry point to what the daemon
 // records: the program it execs, the argv and environment the exec carries, and
-// the status a start that never happens returns (gt-98pgy).
+// the status a start that never happens returns.
 func TestRunnerRunsTheHourAsGtMetricsRun(t *testing.T) {
 	t.Parallel()
 
@@ -166,9 +166,9 @@ func TestWrapperPassesTheCensusPath(t *testing.T) {
 // TestRunnerRefusesAnHourItCannotPlace pins the placement the hour's record
 // depends on: the town the plugin directory resolves to and GT_TOWN_ROOT name
 // one town, or the run fails before gt resolves a town this program never
-// checked (gt-bfrzq). The resolver is the production one, walked over a town
+// checked. The resolver is the production one, walked over a town
 // that exists on disk, so a route the test accepts is a route the program
-// accepts (gt-uzi83).
+// accepts.
 func TestRunnerRefusesAnHourItCannotPlace(t *testing.T) {
 	t.Parallel()
 

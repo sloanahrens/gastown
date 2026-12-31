@@ -132,7 +132,7 @@ func realEnv(executable func() (string, error)) env {
 // newHTTPClient is the client a real run reads with. Every read is bounded by
 // readTimeout, and a redirect is answered rather than followed: the curl this
 // replaced ran without -L, and a 3xx is a status the gate does not accept, so a
-// redirected read fails the run instead of reaching another host (gt-9x89a).
+// redirected read fails the run instead of reaching another host.
 func newHTTPClient() *http.Client {
 	return &http.Client{
 		Timeout:       readTimeout,
@@ -151,8 +151,7 @@ func run(e env) int {
 
 // promoteAll walks the rig list, promotes what the gate proves, and reports the
 // run as skipped when it promoted nothing. Every rig is checked even after one
-// fails, so a rig that cannot promote does not hide the rigs listed after it
-// (gt-lym1z).
+// fails, so a rig that cannot promote does not hide the rigs listed after it.
 func promoteAll(e env) error {
 	townRoot := townRoot(e.getenv)
 	if info, err := os.Stat(townRoot); err != nil || !info.IsDir() {
@@ -190,7 +189,7 @@ func promoteAll(e env) error {
 		didPromote, err := promoteRig(e, f, townRoot, rig, repo, job)
 		// A rig that fails does not stop the others, whatever failed it: a gt promote
 		// refusal or a Forgejo read. The failures are reported together after the
-		// last rig, so an earlier failure is never dropped (gt-lym1z).
+		// last rig, so an earlier failure is never dropped.
 		if err != nil {
 			failed = append(failed, fmt.Errorf("rig %s: %w", rig, err))
 			continue
@@ -286,8 +285,7 @@ func promoteRig(e env, f forgejo, townRoot, rig, repo, job string) (bool, error)
 	// A routine refusal is a state the next run resolves on its own, and it is
 	// logged with gt promote's own line so the run log names it. Every other
 	// non-zero exit is a failure: a refusal the plugin does not know is hard by
-	// default, so a message gt promote adds fails loudly until it is classified
-	// (gt-lym1z).
+	// default, so a message gt promote adds fails loudly until it is classified.
 	if routineSkip(code, cause) {
 		e.log("%s", cause)
 		return false, nil
@@ -297,7 +295,7 @@ func promoteRig(e env, f forgejo, townRoot, rig, repo, job string) (bool, error)
 
 // promoteFailure is one hard failure of gt promote: the sha it refused, its exit
 // code and the cause line. promoteAll names the rig it belongs to, so the run
-// reports every failed rig in one error, one line each (gt-lym1z).
+// reports every failed rig in one error, one line each.
 type promoteFailure struct {
 	sha   string
 	code  int
@@ -802,7 +800,7 @@ const (
 )
 
 // routineSkip reports whether gt promote's non-zero exit is a state the next run
-// resolves on its own, so this run is not failed for it (gt-lym1z). The commit is
+// resolves on its own, so this run is not failed for it. The commit is
 // not on the rig's Forgejo main yet, the tier sweep owns the promotion and has no
 // green cycle yet, another promotion holds the lock, or the target diverged and
 // gt promote has already raised its own escalation. Anything else is a refusal
@@ -824,7 +822,7 @@ func routineSkip(code int, cause string) bool {
 // usage block. The usage block starts at the first line that starts "Usage:" and
 // runs to the end of the output, flag help included, so a flag help line is never
 // the cause. With neither line the cause is a literal naming the exit code,
-// never an empty string (gt-lym1z).
+// never an empty string.
 func promoteCause(out string, code int) string {
 	lines := strings.Split(out, "\n")
 	usage := len(lines)
