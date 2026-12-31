@@ -4,6 +4,7 @@ package daemon
 
 import (
 	"os"
+	"runtime/debug"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/testutil"
@@ -18,5 +19,11 @@ import (
 // probes and alert mail through the manager's seams (identityCheckFn,
 // notifier and the rest), and the harness refuses any tool they miss.
 func TestMain(m *testing.M) {
+	// The unit tier allocates many short-lived fixtures, as cmd's tests do.
+	// Letting the heap grow to four times its live size between collections
+	// and capping the process at 900 MiB spends memory under the cap instead
+	// of collection CPU; every test still runs.
+	debug.SetGCPercent(400)
+	debug.SetMemoryLimit(900 << 20)
 	os.Exit(runDaemonTests(m, nil, testutil.WithoutGit()))
 }
