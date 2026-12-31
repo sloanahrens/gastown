@@ -8,7 +8,7 @@ import (
 )
 
 // specRigBlocked is a rig's blocked list under the hashes and time it was read.
-// Only its hashes and age decide reuse (gt-bbtsi4).
+// Only its hashes and age decide reuse.
 type specRigBlocked struct {
 	Head    string             `json:"head"`
 	Working string             `json:"working"`
@@ -46,7 +46,7 @@ func (a *specAnnotated) rigBlocked(rig string, heads map[string]beadsql.RigHash,
 }
 
 // noteRigBlocked remembers rig's blocked list as read under hash at at, so the
-// next tick, a new process, can answer it while the hashes hold (gt-s984k8).
+// next tick, a new process, can answer it while the hashes hold.
 func (a *specAnnotated) noteRigBlocked(rig string, hash beadsql.RigHash, at time.Time, issues []*beads.Issue) {
 	a.mu.Lock()
 	defer a.mu.Unlock()

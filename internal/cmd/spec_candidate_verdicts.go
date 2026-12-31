@@ -15,7 +15,7 @@ import (
 // tick gets from the ready board and from one details read per rig. Nearly every
 // candidate repeats the verdict of the last tick, so the scan keeps each
 // verdict in the annotations file, keyed by the board row it was decided from,
-// and decides an unchanged candidate again from the record (gt-km9jt).
+// and decides an unchanged candidate again from the record.
 //
 // The key is (bead id, updated_at, dependency_count), the bead's label set, and
 // the knobs the verdict was decided under (specCandidateInputs): a bead's own
@@ -52,11 +52,11 @@ type specCandidateInputs struct {
 	Target string `json:"target"`
 	// Rigs is the town's rig names the lint's other-rig check read, joined in
 	// sorted order: a verdict reached with another rig list is another verdict,
-	// so a verdict stored before the check existed is decided again (gt-qotsst).
+	// so a verdict stored before the check existed is decided again.
 	Rigs string `json:"rigs"`
 	// LintOver is the lint_over_minutes the size gate checked against, zero
 	// when the gate was off: a verdict stored before the operator set it is
-	// decided again rather than served as clean (gt-mtzx6s).
+	// decided again rather than served as clean.
 	LintOver float64 `json:"lint_over"`
 }
 
@@ -92,7 +92,7 @@ type specCandidateVerdict struct {
 	Edges *specCandidateEdges `json:"edges,omitempty"`
 	// EstimateCurrent reports that the estimate-ahead pass read this row and
 	// found the bead's estimate current, so the pass does not read it again while
-	// the row is served (gt-ldwxio).
+	// the row is served.
 	EstimateCurrent bool `json:"estimate_current,omitempty"`
 }
 
@@ -115,8 +115,7 @@ func newSpecCandidateVerdicts(memory *specAnnotated, inputs func(rig string) spe
 // template, the town's gate, ceiling and size gate, the rig's target inventory,
 // and the town's rig names. target is the tick's own per-rig cache, so a digest
 // is computed once a tick. rigs is the sorted list specTownRigs reads.
-// lintOver is story_points.lint_over_minutes, which the lint's size gate reads
-// (gt-mtzx6s).
+// lintOver is story_points.lint_over_minutes, which the lint's size gate reads.
 func specCandidateInputsFor(tmpl specdispatch.Template, shapeGate string, maxPriority int, lintOver float64, target func(rig string) *specdispatch.TargetTree, rigs []string) func(rig string) specCandidateInputs {
 	template := specTemplateKey(tmpl)
 	rigKey := strings.Join(rigs, ",")
