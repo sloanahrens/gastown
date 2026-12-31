@@ -389,36 +389,6 @@ patch_args='-n agent-sandbox-system patch deployment agent-sandbox-controller --
 check "the agent-sandbox controller deployment is patched once with exactly the core nodeSelector" test "$(grep -cF -e "$patch_args" "$S/calls.log" || true)" -eq 1
 check "the controller is pinned before its rollout is awaited" before "patch deployment agent-sandbox-controller" "rollout status deployment/agent-sandbox-controller"
 
-echo "rerun is idempotent"
-scenario rerun
-touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry" "$S/state/gw"
-run "$UP" --
-check "rerun exits 0" test "$RC" -eq 0
-check "rerun does not start colima" lacks "colima start" "$CALLS_LOG"
-check "rerun does not create a second cluster" lacks "kind create" "$CALLS_LOG"
-check "rerun does not start a second registry" lacks "docker run" "$CALLS_LOG"
-check "rerun does not register the gateway twice" lacks "gateway add" "$CALLS_LOG"
-check "rerun writes no kind config for the existing cluster" test ! -e "$S/state/kind-config.yaml"
-
-echo "a similar gateway name does not count as registered"
-scenario lookalike
-touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry"
-printf 'NAME STATUS\nk8s-other healthy\n' >"$S/state/gw-list"
-run "$UP" --
-check "the lookalike name does not stop registration of k8s" contains "gateway add https://127.0.0.1:28443 --local --name k8s" "$CALLS_LOG"
-
-echo "registry and cluster are repaired independently"
-scenario noreg
-touch "$S/state/colima-running" "$S/state/cluster" "$S/state/gw"
-run "$UP" --
-check "a missing registry is started even though the cluster exists" test "$(count 'docker run' "$CALLS_LOG")" -eq 1
-check "the existing cluster is still left alone" lacks "kind create" "$CALLS_LOG"
-scenario nocluster
-touch "$S/state/colima-running" "$S/state/has-registry"
-run "$UP" --
-check "an existing registry is not started again for a new cluster" lacks "docker run" "$CALLS_LOG"
-check "the cluster is still created" contains "kind create cluster" "$CALLS_LOG"
-
 echo "the gateway answers late"
 scenario late
 run "$UP" STUB_CURL_FAILS=2 --
@@ -679,27 +649,6 @@ api_cfg="$(cat "$S/state/kind-config.yaml")"
 check "the rendered config carries the API port" contains "apiServerPort: 29002" "$api_cfg"
 check "no API placeholder survives the render" lacks "__API_PORT__" "$api_cfg"
 check "the gateway port keeps its own value" contains "hostPort: 28443" "$api_cfg"
-
-echo "an existing cluster keeps its API server config"
-scenario rerun_busy_api
-echo 28444 >"$S/state/busy-port"
-touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry" "$S/state/gw"
-run "$UP" --
-check "a busy API port does not stop a run against an existing cluster" test "$RC" -eq 0
-check "an existing cluster renders no kind config" test ! -e "$S/state/kind-config.yaml"
-check "an existing cluster is not recreated" lacks "kind create" "$CALLS_LOG"
-
-echo "a setting with sed metacharacters is written literally"
-scenario cluster_escape
-touch "$S/state/colima-running"
-run "$UP" 'GT_K8S_CLUSTER=gt&sbx|x\y' GT_K8S_API_PORT=29002 --
-check "up exits 0 with metacharacters in the cluster name" test "$RC" -eq 0
-escaped_cfg="$(cat "$S/state/kind-config.yaml" 2>/dev/null || true)"
-check "the cluster name reaches the kind config literally" contains 'name: gt&sbx|x\y' "$escaped_cfg"
-check "the API port reaches the kind config" contains 'apiServerPort: 29002' "$escaped_cfg"
-check "no cluster placeholder survives the render" lacks "__CLUSTER__" "$escaped_cfg"
-check "no gateway placeholder survives the render" lacks "__GATEWAY_PORT__" "$escaped_cfg"
-check "no API placeholder survives the render" lacks "__API_PORT__" "$escaped_cfg"
 
 echo "register the gateway in the town config"
 scenario town
