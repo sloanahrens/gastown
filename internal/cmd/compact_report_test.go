@@ -417,7 +417,7 @@ func TestRunWeeklyRollupSkipsWhenAlreadySentSameDay(t *testing.T) {
 
 // A rollup already sent yesterday for yesterday's rolling window: today's
 // window is shifted by one day, so an exact title match would miss it and
-// re-send (gt-sqk) — the overlap check must catch it instead.
+// re-send — the overlap check must catch it instead.
 func TestRunWeeklyRollupSkipsWhenSentOneDayEarlier(t *testing.T) {
 	t.Parallel()
 	fx := newCompactReportFixture(t, time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC))
@@ -764,11 +764,11 @@ func TestQueryCompactionReportsRejectsMatchingEventsWithoutUsablePayload(t *test
 }
 
 // TestFindExistingWeeklyRollup: the idempotency check sees closed rollup
-// beads (gt-9t9), treats an overlapping later window as already sent
-// (gt-sqk), and lets a window that only touches the previous one at its end
-// day through, as the run seven days later does (gt-o8skm). The boundary is
+// beads, treats an overlapping later window as already sent,
+// and lets a window that only touches the previous one at its end
+// day through, as the run seven days later does. The boundary is
 // exclusive on the start side too, and zero-length windows are covered only
-// when they sit strictly inside an existing window (gt-wvyp4).
+// when they sit strictly inside an existing window.
 func TestFindExistingWeeklyRollup(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()

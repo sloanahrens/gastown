@@ -70,7 +70,7 @@ func TestUnknownSubcommandExitsTwo(t *testing.T) {
 					t.Errorf("%s has a subcommand named %s", child.CommandPath(), bogus)
 				} else {
 					// RunE writes SilenceUsage, so call it on a copy: this walk
-					// and every other parallel test share the real tree (gt-8v6g40).
+					// and every other parallel test share the real tree.
 					cp := *child
 					if code := exitCodeForError(cp.RunE(&cp, []string{bogus})); code != 2 {
 						t.Errorf("%s %s: exit %d, want 2", child.CommandPath(), bogus, code)
@@ -122,7 +122,7 @@ func TestTapGuardUnknownGuardBlocks(t *testing.T) {
 	if c.RunE == nil {
 		t.Fatal("gt tap guard has no RunE; cobra prints help and exits 0")
 	}
-	// RunE writes SilenceUsage; run it on a copy (gt-8v6g40).
+	// RunE writes SilenceUsage; run it on a copy.
 	cp := *c
 	if code := exitCodeForError(cp.RunE(&cp, rest)); code != 2 {
 		t.Fatalf("gt tap guard <unknown> exit = %d, want 2 (PreToolUse block)", code)

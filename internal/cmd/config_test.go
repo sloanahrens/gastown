@@ -810,7 +810,7 @@ func TestSchedulerConfigSetZero(t *testing.T) {
 func TestConfigMaintenanceSetGet(t *testing.T) {
 	t.Parallel()
 	// A section this writer creates names the town-state backup root as
-	// explicitly empty: an unset key alerts every night (gt-l9qnva).
+	// explicitly empty: an unset key alerts every night.
 	t.Run("a section the writer creates names the backup root explicitly empty", func(t *testing.T) {
 		townRoot := setupTestTownForConfig(t)
 		if err := setMaintenanceConfig(townRoot, "maintenance.town_state_backup_root", "/srv/gt-backups"); err != nil {
@@ -1008,7 +1008,7 @@ func TestConfigMaintenanceSetGet(t *testing.T) {
 		}
 	})
 
-	// The schedule is policy (gt-8z769.3): the retired mode, trigger and
+	// The schedule is policy: the retired mode, trigger and
 	// window keys are refused rather than written into a daemon.json nothing
 	// reads.
 	t.Run("retired maintenance keys are unknown", func(t *testing.T) {
@@ -1032,8 +1032,7 @@ func TestConfigMaintenanceSetGet(t *testing.T) {
 
 // gt config reads and writes the pool's dispatch policy through the same keys
 // the spec dispatcher reads: get reports the effective value (the file's, else
-// the default), and set refuses a value the dispatcher cannot act on
-// (gt-y3pgh.12).
+// the default), and set refuses a value the dispatcher cannot act on.
 func TestConfigSetGetPolecatPoolPolicy(t *testing.T) {
 	t.Parallel()
 	townRoot := setupTestTownForConfig(t)

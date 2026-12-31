@@ -181,7 +181,7 @@ func TestCommitIdentity(t *testing.T) {
 
 // TestCommitGitArgsCarryTheSeatIdentity pins what the wrapper hands git: the
 // author and committer both carry the seat's name and email, so a commit it
-// writes is one gt done's rework lease recognizes (gt-tip6u).
+// writes is one gt done's rework lease recognizes.
 func TestCommitGitArgsCarryTheSeatIdentity(t *testing.T) {
 	t.Parallel()
 	// The seat email is both the identity the wrapper is given and the -c
@@ -220,7 +220,7 @@ func TestCommitGitArgsCarryTheSeatIdentity(t *testing.T) {
 
 // TestWithAuthorEnvReplacesInheritedAuthor covers the bug's trigger: an
 // inherited GIT_AUTHOR_NAME outranks -c user.name, so the wrapper must replace
-// it rather than add a second entry git would read past (gt-tip6u). The same
+// it rather than add a second entry git would read past. The same
 // holds for the committer pair, which outranks the -c user.* commitGitArgs sets.
 func TestWithAuthorEnvReplacesInheritedAuthor(t *testing.T) {
 	t.Parallel()

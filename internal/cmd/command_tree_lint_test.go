@@ -54,34 +54,34 @@ func TestCommandTokensResolve(t *testing.T) {
 	// half of the 2026-09-29 counts (formulas 772, templates 583, plugins 234,
 	// go 153, hooks 17, role configs 3; templates jumped from 332 once
 	// {{ cmd }} counted as gt); lower one only when files that call gt/bd were
-	// really removed. The witness/deacon deletion (gt-4k3fj.6.1) took formulas
+	// really removed. The witness/deacon deletion took formulas
 	// to 319 and the role configs to none, so both floors dropped with it.
-	// The sling/convoy conversion (gt-z56xs.5) deleted dead bd-calling code
+	// The sling/convoy conversion deleted dead bd-calling code
 	// and took go to 69. Repo scripts, git hooks and agent wrappers (44) and
-	// the repo's .claude/.cursor commands and skills (20) joined on 2026-09-30
-	// (gt-fd2cu.4). The hooks floor went with the non-Claude hook templates
+	// the repo's .claude/.cursor commands and skills (20) joined on 2026-09-30.
+	// The hooks floor went with the non-Claude hook templates
 	// (D4): the Claude settings templates call {{GT_BIN}}, which the scanner
-	// does not read as gt. The dog-job conversion (gt-4k3fj.8.1/.8.5) deleted
+	// does not read as gt. The dog-job conversion deleted
 	// the compactor, dolt-backup, dolt-log-rotate, github-sheriff, git-hygiene,
 	// gitignore-reconcile, submodule-commit, dolt-archive and dolt-snapshots
 	// plugins and took plugins to 69. The one-client migration
-	// (gt-7iwy0.4.1) keeps moving raw bd argv onto typed beads methods, which
+	// keeps moving raw bd argv onto typed beads methods, which
 	// the scanner does not read; go was 34 after the handoff/hook/rollback move,
 	// 18 after the sling formula/duplicate/done move, and 17 after the
-	// scheduler-run leaf (gt-638go.9) deleted the daemon's `gt scheduler run`.
-	// The seat-refill plugin's deletion (gt-4k3fj.8.8) took plugins to 5: only
+	// scheduler-run leaf deleted the daemon's `gt scheduler run`.
+	// The seat-refill plugin's deletion took plugins to 5: only
 	// tool-updater still calls gt from a plugin, so the floor dropped with it.
-	// The tool-updater report rewrite (gt-th5it) dropped that plugin's `bd
+	// The tool-updater report rewrite dropped that plugin's `bd
 	// version` call, leaving `gt plugin record-run` its one invocation: floor 1.
-	// The tool-updater port to Go (gt-tpg0p.3) moved that invocation into a .go
+	// The tool-updater port to Go moved that invocation into a .go
 	// file, which this scanner does not read, taking plugins to 18. The floor
 	// stays 1: the other plugins still call gt from run.sh and plugin.md, so it
 	// remains the canary that the scanner reads the plugins directory at all.
-	// The mayor role's retirement (gt-rwp7z.13) deleted mayor.md.tmpl and
+	// The mayor role's retirement deleted mayor.md.tmpl and
 	// mol-gastown-boot.formula.toml and rewrote the templates and formulas that
 	// addressed the role: templates fell from 338 to 279 and formulas from 216
 	// to 210. The templates floor drops by the same 59 invocations.
-	// The openshell-providers port (gt-tpg0p) took the scripts floor to 1, a
+	// The openshell-providers port took the scripts floor to 1, a
 	// canary only.
 	// Ahead of gt-5pdg2r, which deletes the .claude skills and leaves .claude/commands/reaper.md
 	// and its 8 invocations as the whole agent source: floor 8.
