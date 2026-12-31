@@ -596,8 +596,7 @@ func (w *Worker) pollPending(ctx context.Context) {
 }
 
 // guardedPollPending runs pollPending under its own recover: a panic parks no bead,
-// and lastPollEnd is set so a poll that panics every time waits out the interval
-// (gt-7pfcie).
+// and lastPollEnd is set so a poll that panics every time waits out the interval.
 func (w *Worker) guardedPollPending(ctx context.Context) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -619,7 +618,7 @@ func (w *Worker) pollDue() bool {
 
 // cancelStaleGates cancels each gate run the worker holds past GateHold, on
 // every pass, parked bead or not: a parked bead is skipped by landReady, so
-// nothing else would read its run again (gt-0q3o7x).
+// nothing else would read its run again.
 func (w *Worker) cancelStaleGates(ctx context.Context) {
 	for id, st := range w.state {
 		if st.pendingRun != 0 && w.now().Sub(st.pendingSince) >= w.GateHold {
@@ -661,7 +660,7 @@ func (w *Worker) triggerPostLand(ctx context.Context, pl PostLand) {
 // writeBackoff records the beads whose landing is failing and waiting for a
 // retry. A bead drops out once it lands, is rejected, or its retry comes due,
 // so the file holds what the worker is actually backing off from and nothing
-// it has moved past (gt-fn9e6.44).
+// it has moved past.
 func (w *Worker) writeBackoff() {
 	if w.Backoff == nil {
 		return
@@ -688,8 +687,8 @@ func (w *Worker) draining() bool {
 
 // booksHold reports whether beadID's deferred bookkeeping is still queued or
 // running: the bead still reads as ready until that job writes its record and
-// removes the label, so landing or repairing it again would race the write
-// (gt-ppcl1g). False when no queue is set.
+// removes the label, so landing or repairing it again would race the write.
+// False when no queue is set.
 func (w *Worker) booksHold(beadID string) bool {
 	return w.Books != nil && w.Books.Holds(beadID)
 }
@@ -697,7 +696,7 @@ func (w *Worker) booksHold(beadID string) bool {
 func (w *Worker) landReady(ctx context.Context) Report {
 	var rep Report
 	// First, so the work a job stored touches this goroutine's state before the
-	// pass reads any of it (gt-rx2kl7).
+	// pass reads any of it.
 	if w.Books != nil {
 		w.Books.RunLater()
 	}
@@ -728,7 +727,7 @@ func (w *Worker) landReady(ctx context.Context) Report {
 	}
 
 	if count, skip := w.skipReadyList(); skip {
-		// The count the queue reads until this rig's next pass (gt-hw6ih). A
+		// The count the queue reads until this rig's next pass. A
 		// skipped pass is not a queue that emptied, so it republishes the last
 		// list's count rather than leaving the column unanswered.
 		w.Queue.Publish(w.Rig, count)
@@ -750,25 +749,25 @@ func (w *Worker) landReady(ctx context.Context) Report {
 	w.lastListEmpty = len(issues) == 0
 	w.lastListCount = len(issues)
 	w.noteListCount(len(issues))
-	// The count the queue reads until this rig's next pass (gt-hw6ih). It is
+	// The count the queue reads until this rig's next pass. It is
 	// the whole list, not the beads this pass still has to land, because the
 	// column it answers counts what waits.
 	w.Queue.Publish(w.Rig, len(issues))
-	// Prune before the pool reads or fills the store (gt-vlecqo).
+	// Prune before the pool reads or fills the store.
 	w.pruneStored(issues)
 	// The pool reviews this list while the pass lands it, so the landing has a
 	// verdict to reuse instead of running om inline. It is offered on ctx, the
 	// run context the pass was called with, which outlives one landing and one
-	// pass: a review must keep running past both (gt-mdv8eq).
+	// pass: a review must keep running past both.
 	w.offerReview(ctx, issues, "")
 	// The submissions this pass has looked at, whatever it left them on: a bead
 	// that stays ready after its attempt is not tried twice in one pass, and the
-	// loop ends once a fresh list holds nothing outside this set (gt-wgvu6p).
+	// loop ends once a fresh list holds nothing outside this set.
 	handled := make(map[string]bool, len(issues))
 	// The bead and head pairs this pass has already swept: one stored review is
 	// offered at most once per pass, even when the sweep counted nothing for it,
-	// so a kept record is not landed stored-only every round (gt-9nco9r). A new
-	// head for the bead is its own pair and is swept once (gt-k5s380).
+	// so a kept record is not landed stored-only every round. A new
+	// head for the bead is its own pair and is swept once.
 	swept := make(map[string]bool)
 	for {
 		if ctx.Err() != nil {
@@ -780,7 +779,7 @@ func (w *Worker) landReady(ctx context.Context) Report {
 		}
 		// The stored rejections are consumed before the next bead is chosen, so
 		// a bead's author is told the review refused it without waiting behind
-		// the landings queued ahead of it (gt-9nco9r).
+		// the landings queued ahead of it.
 		w.sweepStored(ctx, issues, handled, swept, &rep)
 		// The sweep may have learned that the run was canceled or a drain
 		// started; nothing more is started once either is true.
@@ -795,19 +794,18 @@ func (w *Worker) landReady(ctx context.Context) Report {
 		// IsActionable, not IsTerminal: deferring a submitted bead is the
 		// operator's only hold on it (gt bead reset refuses a ready bead), so
 		// the worker must read the same park the health count reports, or a
-		// "0 pending" field sits over a queue that still lands (gt-y7n1u).
+		// "0 pending" field sits over a queue that still lands.
 		if !beads.IssueStatus(strings.TrimSpace(issue.Status)).IsActionable() || !beads.HasLabel(issue, land.LabelReadyToLand) {
 			continue
 		}
 		// The operator's retry label starts a parked bead on a new run
 		// without a daemon restart. It comes off first: a failed write leaves
-		// it for the next pass (gt-46bh2y).
+		// it for the next pass.
 		if beads.HasLabel(issue, LabelLandingRetry) {
 			err := w.Beads.Update(issue.ID, beads.UpdateOptions{RemoveLabels: []string{LabelLandingRetry}})
 			if err != nil {
 				// The operator's retry has not started and the bead is left
-				// parked, so this is a failed pass and an alarm, not a skip
-				// (gt-h0ecma).
+				// parked, so this is a failed pass and an alarm, not a skip.
 				w.logf("%s: removing %s: %v; the park stands and the next pass tries the label again", issue.ID, LabelLandingRetry, err)
 				rep.Failed++
 				w.escalate(issue.ID, RetryLabelLane, fmt.Sprintf(
@@ -821,7 +819,7 @@ func (w *Worker) landReady(ctx context.Context) Report {
 				w.alertAsync(issue.ID, func() { w.RetryLabelClear(issue.ID) })
 			}
 			// A parked bead's run is ended here; on an unparked bead the label
-			// comes off and the run the pass is working with stays (gt-5nhzhw).
+			// comes off and the run the pass is working with stays.
 			if w.parked(issue.ID) {
 				w.endFailureRun(issue.ID)
 				delete(w.bead(issue.ID).annotated, "infra")
@@ -830,8 +828,7 @@ func (w *Worker) landReady(ctx context.Context) Report {
 		}
 		// A parked bead is skipped before the pass does anything with it:
 		// any write to it moves updated_at, so a hold keyed on the row lifts
-		// at the next pass and the fail-loud park would last one pass
-		// (gt-5phoiv).
+		// at the next pass and the fail-loud park would last one pass.
 		if w.parked(issue.ID) {
 			st := w.bead(issue.ID)
 			if !st.parkLogged.Equal(st.until) {
@@ -842,8 +839,7 @@ func (w *Worker) landReady(ctx context.Context) Report {
 			continue
 		}
 		// The bead keeps the label until its queued bookkeeping writes the
-		// record and removes it, so the listed row is the one already landed
-		// (gt-ppcl1g).
+		// record and removes it, so the listed row is the one already landed.
 		if w.booksHold(issue.ID) {
 			rep.Skipped++
 			continue
@@ -855,7 +851,7 @@ func (w *Worker) landReady(ctx context.Context) Report {
 			continue
 		}
 		// A bead whose row is the one its last outcome left, and whose hold
-		// has not come due, is not read again (gt-r9pj9).
+		// has not come due, is not read again.
 		if due, ok, first := w.outcomeMemo().heldUntil(issue.ID, issue.UpdatedAt); ok {
 			if first {
 				w.logf("%s: skipped: memo hold until %s", issue.ID, due.UTC().Format(time.RFC3339))
@@ -865,7 +861,7 @@ func (w *Worker) landReady(ctx context.Context) Report {
 		}
 		// The pool reviews this bead while the pass lands the beads ahead of it,
 		// so the landing reuses that verdict instead of starting a second om run:
-		// it waits for the review of the head it is about to land (gt-m9gfv9).
+		// it waits for the review of the head it is about to land.
 		if !w.waitForReview(ctx, issue) {
 			return rep
 		}
@@ -873,7 +869,7 @@ func (w *Worker) landReady(ctx context.Context) Report {
 		w.rememberOutcome(issue)
 		// A landing takes minutes, and a bead made ready while it ran must land
 		// in this pass's order, not after every bead the pass listed first: the
-		// fresh list is read after each attempt (gt-wgvu6p). The bookkeeping
+		// fresh list is read after each attempt. The bookkeeping
 		// above stays the first list's; a later list that fails ends the pass.
 		issues, err = w.Beads.List(beads.ListOptions{Label: land.LabelReadyToLand, Priority: -1})
 		if err != nil {
@@ -883,7 +879,7 @@ func (w *Worker) landReady(ctx context.Context) Report {
 		}
 		// The fresh list is offered again: a bead made ready while the landing
 		// ran, and a work that did not fit the pool's cap until a review ended,
-		// are reviewed without a queue (gt-20kjw5). The bead about to be landed
+		// are reviewed without a queue. The bead about to be landed
 		// is left out, since its review would be spent on a landing now due.
 		landing := ""
 		if next := nextChoice(issues, handled); next != nil {
@@ -899,9 +895,9 @@ func (w *Worker) landReady(ctx context.Context) Report {
 //
 // Only an empty list is skippable: a non-empty one must be listed again to see
 // the beads land and the column fall to zero. A stamp that cannot be read lists
-// (fail open), because it is not evidence that nothing was submitted
-// (gt-flo7a); the read failure is logged once for the run of failures, since
-// the pass falls back to listing for as long as it persists (gt-5obd1).
+// (fail open), because it is not evidence that nothing was submitted;
+// the read failure is logged once for the run of failures, since
+// the pass falls back to listing for as long as it persists.
 func (w *Worker) skipReadyList() (int, bool) {
 	if w.TownRoot == "" || w.lastListAt.IsZero() || !w.lastListEmpty {
 		return 0, false
@@ -952,11 +948,11 @@ func (w *Worker) queueRecentRepairs() {
 			ids = append(ids, rec.BeadID)
 		}
 	}
-	// One call for every bead, not one per record (gt-xzcjh).
+	// One call for every bead, not one per record.
 	issues, batched := w.showMultiple(ids)
 	for _, rec := range owned {
 		// The queued job is writing this record; a repair queued now would
-		// race it (gt-ppcl1g).
+		// race it.
 		if w.booksHold(rec.BeadID) {
 			continue
 		}
@@ -1031,10 +1027,10 @@ func (w *Worker) saySlowReads() {
 func workFromRecord(rec land.LandingRecord, issue *beads.Issue) land.Work {
 	// The record being finished already names the agent its landing ran on,
 	// so the repair writes it back rather than asking the agent bead again,
-	// which a seat reset since may answer differently (gt-mukgk.6).
+	// which a seat reset since may answer differently.
 	// The repair rewrites the record from this work, so the estimate the record
-	// holds is carried too, or the repair would drop it (gt-cdhagm), and so are
-	// the minutes behind it and the route's reason (gt-5eeqin).
+	// holds is carried too, or the repair would drop it, and so are
+	// the minutes behind it and the route's reason.
 	work := land.Work{BeadID: rec.BeadID, Rig: rec.Rig, Branch: rec.Branch, Head: rec.Head, Target: rec.Target, Agent: rec.Agent,
 		SPEstimate: rec.SPEstimate, SPMinutes: rec.SPMinutes, SPSlung: rec.SPSlung}
 	if ready, ok := land.ParseReadyNote(issue.Notes); ok {
@@ -1096,10 +1092,10 @@ func (w *Worker) process(ctx context.Context, issue *beads.Issue, rep *Report) {
 // turn, so a stored review the pool replaced for a new head while that turn
 // waits is swept once for the new head too. Each landing it makes records the
 // first-sight record and the outcome memo the loop records around its own. With
-// Stored nil nothing is swept (gt-5q8ayw). A hint that cannot be read is
+// Stored nil nothing is swept. A hint that cannot be read is
 // unknown, never "not rejecting": the error is logged in one line naming the
 // bead and the bead is left for its ordinary turn while the sweep goes on with
-// the rest (gt-end632).
+// the rest.
 func (w *Worker) sweepStored(ctx context.Context, issues []*beads.Issue, handled, swept map[string]bool, rep *Report) {
 	if w.Stored == nil {
 		return
@@ -1109,7 +1105,7 @@ func (w *Worker) sweepStored(ctx context.Context, issues []*beads.Issue, handled
 			continue
 		}
 		// A bead the pass has already looked at keeps its turn: sweeping it again
-		// would land it a second time (gt-wgvu6p).
+		// would land it a second time.
 		submission := handledKey(issue)
 		if handled[submission] {
 			continue
@@ -1132,7 +1128,7 @@ func (w *Worker) sweepStored(ctx context.Context, issues []*beads.Issue, handled
 			continue
 		}
 		// The loop skips a bead whose landing record is still being written, so
-		// the sweep must not land it stored-only in that window (gt-ppcl1g).
+		// the sweep must not land it stored-only in that window.
 		if w.booksHold(issue.ID) {
 			continue
 		}
@@ -1142,7 +1138,7 @@ func (w *Worker) sweepStored(ctx context.Context, issues []*beads.Issue, handled
 		head, rejecting, err := w.Stored.Hint(issue.ID)
 		if err != nil {
 			// The hint is unknown, not "not rejecting": the bead keeps its
-			// ordinary turn and the sweep goes on with the rest (gt-end632).
+			// ordinary turn and the sweep goes on with the rest.
 			w.logf("%s: reading the stored review: %v; the bead keeps its turn", issue.ID, err)
 			continue
 		}
@@ -1151,7 +1147,7 @@ func (w *Worker) sweepStored(ctx context.Context, issues []*beads.Issue, handled
 		}
 		// The head joins the key after the hint, so a record replaced for a new
 		// head while the bead waits its turn is swept once for that head; the
-		// same pair is offered only once per pass (gt-k5s380).
+		// same pair is offered only once per pass.
 		key := sweptKey(issue.ID, head)
 		if swept[key] {
 			continue
@@ -1161,13 +1157,13 @@ func (w *Worker) sweepStored(ctx context.Context, issues []*beads.Issue, handled
 		// The loop records a submission before it lands and what it left the
 		// bead on after, so a swept landing leaves the same trail: the first-sight
 		// record, and the outcome memo the next pass reads in
-		// place of the bead's row (gt-9nco9r).
+		// place of the bead's row.
 		w.recordFirstSight(issue)
 		w.processWith(ctx, issue, rep, true)
 		w.rememberOutcome(issue)
 		// An outcome the pass counted — a rejection, a skip or a failure — has
 		// spent the bead's turn, so the loop must not attempt it again while it
-		// stays ready (gt-9nco9r).
+		// stays ready.
 		if *rep != before {
 			handled[submission] = true
 		}
@@ -1179,12 +1175,12 @@ func (w *Worker) sweepStored(ctx context.Context, issues []*beads.Issue, handled
 // running om (land.Work.StoredOnly), and the recorded-landing repair is left to
 // the ready pass — a stored-only pass lands what the bead asks for now, never
 // finishes an earlier landing's record. It touches neither the ready pass's
-// handled set nor rememberOutcome, which belong to landReady (gt-t3fgce).
+// handled set nor rememberOutcome, which belong to landReady.
 func (w *Worker) processWith(ctx context.Context, issue *beads.Issue, rep *Report, storedOnly bool) {
 	// An attempt that starts ends the earlier wait: a takeover or a
 	// resubmission is not held by the previous attempt's wait when this one's
 	// outcome sets none. A past wait stays for infraFailure to tell a new run
-	// from the old one (gt-o5xinv).
+	// from the old one.
 	if st := w.bead(issue.ID); !st.parked && st.until.After(w.now()) {
 		st.until = time.Time{}
 	}
@@ -1194,7 +1190,7 @@ func (w *Worker) processWith(ctx context.Context, issue *beads.Issue, rep *Repor
 	}
 	// Read from the bead this pass loaded: a landed bead carrying the label
 	// arms the install request, and a rejected or skipped one never reaches
-	// the outcome that reads it (gt-3qmv4.2).
+	// the outcome that reads it.
 	w.bead(issue.ID).installNow = beads.HasLabel(issue, LabelInstallNow)
 
 	work, ok, err := w.resolveWork(issue)
@@ -1211,7 +1207,7 @@ func (w *Worker) processWith(ctx context.Context, issue *beads.Issue, rep *Repor
 	// A landing already on the target with an incomplete record is repaired,
 	// never landed twice, whatever the branch holds now. A stored-only pass
 	// leaves the repair to the ready pass, and so reads no landing record: it
-	// lands the submission the bead carries now (gt-t3fgce).
+	// lands the submission the bead carries now.
 	if !storedOnly {
 		if rec, found, err := w.Landings.LatestForBead(issue.ID); err != nil {
 			w.infraFailure(issue.ID, "reading the landings file", err, rep)
@@ -1235,7 +1231,7 @@ func (w *Worker) processWith(ctx context.Context, issue *beads.Issue, rep *Repor
 	// Who the bead records submitting the work, checked before anything
 	// lands: a submission under the human's own identity would read as the
 	// human's work, and one naming no submitter would pass the check by
-	// default (gt-2ge3z). A record whose comments cannot be read is unknown
+	// default. A record whose comments cannot be read is unknown
 	// too, and an unknown actor never lands.
 	actor, err := w.submissionActor(issue, work)
 	if err != nil {
@@ -1256,8 +1252,8 @@ func (w *Worker) processWith(ctx context.Context, issue *beads.Issue, rep *Repor
 	if tip == "" {
 		// The branch may be gone because the town already merged and deleted
 		// it. A submitted head the target carries is handed to the lander,
-		// whose own recovery finishes the unrecorded landing (gt-4av3vd,
-		// gt-mz3uxj). A head it does not carry still needs a human, and a read
+		// whose own recovery finishes the unrecorded landing.
+		// A head it does not carry still needs a human, and a read
 		// that fails is an infrastructure failure, never a human wait.
 		on, err := w.Remote.Contains(work.Target, work.Head)
 		if err != nil {
@@ -1286,7 +1282,7 @@ func (w *Worker) processWith(ctx context.Context, issue *beads.Issue, rep *Repor
 
 // landingWork fills the per-landing fields every handed work carries: the
 // seat's agent, the bead's priority and its story-point estimate, and whether
-// this pass is stored-only (gt-mz3uxj).
+// this pass is stored-only.
 func (w *Worker) landingWork(work land.Work, issueID string, storedOnly bool) land.Work {
 	work.Agent = w.seatAgent(work.Worker)
 	work.Priority = w.beadPriority(issueID)
@@ -1343,7 +1339,7 @@ func (w *Worker) resolveWork(issue *beads.Issue) (land.Work, bool, error) {
 
 // waitForReview waits for the review pool's review of the head issue's own
 // submission names, the head this pass is about to land, so the landing reuses
-// that verdict instead of starting a second om run (gt-m9gfv9). It reports
+// that verdict instead of starting a second om run. It reports
 // false when ctx is done once the wait ends, and the caller then returns from
 // the pass without landing the bead: ctx is the context Pass was called with,
 // so a daemon stop ends the wait and the pass. It reports true without waiting
@@ -1367,7 +1363,7 @@ func (w *Worker) waitForReview(ctx context.Context, issue *beads.Issue) bool {
 // bead named by landing (empty for none), to the review pool. A nil pool
 // offers nothing; an error building the works offers nothing that time and is
 // named on one line, since the pool can only save time and a broken offer must
-// never stop the pass landing the beads it can (gt-mdv8eq).
+// never stop the pass landing the beads it can.
 func (w *Worker) offerReview(ctx context.Context, issues []*beads.Issue, landing string) {
 	if w.Pool == nil {
 		return
