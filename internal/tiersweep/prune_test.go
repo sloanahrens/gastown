@@ -2,6 +2,7 @@ package tiersweep
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -185,6 +186,254 @@ func TestPruneReportsEveryFailure(t *testing.T) {
 	})
 }
 
+// TestRemoveTree: a failed removal is retried once after MakeWritable, and a nil
+// MakeWritable gives the first error with no retry.
+func TestRemoveTree(t *testing.T) {
+	t.Parallel()
+	errDenied := errors.New("permission denied")
+	errNotEmpty := errors.New("directory not empty")
+	errChmod := errors.New("operation not permitted")
+	tests := []struct {
+		name       string
+		removes    []error // what each RemoveAll call returns, in order
+		writeErr   error
+		noWritable bool
+		wantErrs   []error // each matched with errors.Is; none wants nil
+		wantCalls  int
+		wantWrites int
+	}{
+		{name: "first removal succeeds", removes: []error{nil}, wantCalls: 1},
+		{name: "second removal succeeds", removes: []error{errDenied, nil}, wantCalls: 2, wantWrites: 1},
+		{name: "both fail, MakeWritable fails", removes: []error{errDenied, errNotEmpty}, writeErr: errChmod, wantErrs: []error{errNotEmpty, errChmod}, wantCalls: 2, wantWrites: 1},
+		{name: "MakeWritable nil", removes: []error{errDenied}, noWritable: true, wantErrs: []error{errDenied}, wantCalls: 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var calls, writes int
+			host := Host{RemoveAll: func(string) error { calls++; return tc.removes[calls-1] }}
+			if !tc.noWritable {
+				host.MakeWritable = func(string) error { writes++; return tc.writeErr }
+			}
+			err := removeTree(host, "/tmp/tier-sweep.aB12")
+			if (err == nil) != (len(tc.wantErrs) == 0) {
+				t.Errorf("removeTree = %v, want an error: %t", err, len(tc.wantErrs) > 0)
+			}
+			for _, want := range tc.wantErrs {
+				if !errors.Is(err, want) {
+					t.Errorf("removeTree = %v, want it to match %v", err, want)
+				}
+			}
+			if calls != tc.wantCalls || writes != tc.wantWrites {
+				t.Errorf("RemoveAll ran %d times and MakeWritable %d, want %d and %d", calls, writes, tc.wantCalls, tc.wantWrites)
+			}
+		})
+	}
+}
+
+// TestPruneCountsFailedRemovals: one stuck directory does not stop the others,
+// and the error counts the failures and wraps the first.
+func TestPruneCountsFailedRemovals(t *testing.T) {
+	t.Parallel()
+	f := pruneFake(t,
+		fs.FileInfoToDirEntry(dirInfo("tier-sweep.aaa", 4096, pruneOld)),
+		fs.FileInfoToDirEntry(dirInfo("tier-sweep.bbb", 8192, pruneOld)),
+		fs.FileInfoToDirEntry(dirInfo("tier-sweep.ccc", 4096, pruneOld)),
+	)
+	f.infos["/tmp/tier-sweep.ccc"] = dirInfo("tier-sweep.ccc", 4096, pruneOld)
+	errBusy := errors.New("device or resource busy")
+	f.removeErr = map[string]error{"/tmp/tier-sweep.bbb": errBusy}
+	removed, err := Prune(f.host(), "/tmp", pruneNow, PruneMaxAge)
+	if err == nil || !strings.Contains(err.Error(), "1 of 3 could not be removed") || !errors.Is(err, errBusy) {
+		t.Errorf("Prune error = %v, want the count 1 of 3 and the failed removal", err)
+	}
+	if want := []string{"/tmp/tier-sweep.aaa", "/tmp/tier-sweep.ccc"}; !reflect.DeepEqual(removed, want) {
+		t.Errorf("removed = %q, want %q", removed, want)
+	}
+}
+
+// TestMakeWritable: only the read-only directory under root gains the write bit,
+// never the file, the symlink or the directory the link names.
+func TestMakeWritable(t *testing.T) {
+	t.Parallel()
+	root, outside := t.TempDir(), t.TempDir()
+	ro, target := filepath.Join(root, "ro"), filepath.Join(outside, "target")
+	for _, err := range []error{
+		os.Mkdir(ro, 0o555), os.Mkdir(target, 0o555),
+		os.WriteFile(filepath.Join(root, "file"), []byte("x"), 0o644),
+		os.Symlink(target, filepath.Join(root, "link")),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	targetBefore, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ProcessHost.MakeWritable == nil {
+		t.Error("ProcessHost.MakeWritable = nil, want makeWritable over chmodDirUnder")
+	}
+	errChmod := errors.New("operation not permitted")
+	if err := makeWritable(root, func(string, fs.FileMode) error { return errChmod }); !errors.Is(err, errChmod) {
+		t.Errorf("makeWritable with a failing chmod = %v, want the chmod error", err)
+	}
+	if err := makeWritable(filepath.Join(root, "missing"), os.Chmod); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("makeWritable on a missing root = %v, want a not-exist error", err)
+	}
+	var chmodded []string
+	record := func(path string, mode fs.FileMode) error {
+		chmodded = append(chmodded, path)
+		return os.Chmod(path, mode)
+	}
+	if err := makeWritable(root, record); err != nil {
+		t.Fatalf("makeWritable: %v", err)
+	}
+	if want := []string{ro}; !reflect.DeepEqual(chmodded, want) {
+		t.Errorf("chmod saw %q, want just %q", chmodded, want)
+	}
+	if info, err := os.Stat(ro); err != nil || info.Mode().Perm()&0o200 == 0 {
+		t.Errorf("%s after makeWritable = %v, %v, want the write bit", ro, info, err)
+	}
+	if info, err := os.Stat(target); err != nil || info.Mode() != targetBefore.Mode() {
+		t.Errorf("%s after makeWritable = %v, %v, want its mode unchanged", target, info, err)
+	}
+}
+
+// TestMakeWritableKeepsSticky: gaining the write bit keeps the directory's
+// sticky mode, which a Perm() mask would drop.
+func TestMakeWritableKeepsSticky(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	dir := filepath.Join(root, "sticky")
+	if err := os.Mkdir(dir, 0o555|fs.ModeSticky); err != nil {
+		t.Fatal(err)
+	}
+	var got fs.FileMode
+	if err := makeWritable(root, func(_ string, mode fs.FileMode) error { got = mode; return nil }); err != nil {
+		t.Fatalf("makeWritable: %v", err)
+	}
+	if want := 0o755 | fs.ModeSticky; got != want {
+		t.Errorf("chmod mode = %v, want %v", got, want)
+	}
+}
+
+// TestChmodDirUnder: the mode goes on an opened directory handle inside root,
+// so a link that leaves the root, a file, a missing root and a relative path
+// under an absolute root are refused without changing any mode.
+func TestChmodDirUnder(t *testing.T) {
+	t.Parallel()
+	must := func(t *testing.T, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	roDir := func(t *testing.T, dir string) {
+		t.Helper()
+		must(t, os.Mkdir(dir, 0o555))
+	}
+	tests := []struct {
+		name         string
+		setup        func(t *testing.T) (root, path, checked string)
+		wantErr      bool
+		wantMsg      string
+		wantNotExist bool
+		wantPerm     fs.FileMode // the mode after the call; zero means not checked
+		wantSame     bool        // the mode after the call is the one before it
+	}{
+		{
+			name: "a read-only directory gains the mode",
+			setup: func(t *testing.T) (string, string, string) {
+				root := t.TempDir()
+				dir := filepath.Join(root, "ro")
+				roDir(t, dir)
+				return root, dir, dir
+			},
+			wantPerm: 0o755,
+		},
+		{
+			name: "a link out of the root is refused and its target keeps its mode",
+			setup: func(t *testing.T) (string, string, string) {
+				root, target := t.TempDir(), filepath.Join(t.TempDir(), "target")
+				roDir(t, target)
+				link := filepath.Join(root, "link")
+				must(t, os.Symlink(target, link))
+				return root, link, target
+			},
+			wantErr:  true,
+			wantMsg:  "escapes",
+			wantSame: true,
+		},
+		{
+			name: "a regular file is refused and keeps its mode",
+			setup: func(t *testing.T) (string, string, string) {
+				root := t.TempDir()
+				file := filepath.Join(root, "file")
+				must(t, os.WriteFile(file, []byte("x"), 0o644))
+				must(t, os.Chmod(file, 0o644))
+				return root, file, file
+			},
+			wantErr:  true,
+			wantMsg:  "is no longer a directory",
+			wantPerm: 0o644,
+		},
+		{
+			name: "a root that does not exist",
+			setup: func(t *testing.T) (string, string, string) {
+				root := filepath.Join(t.TempDir(), "missing")
+				return root, filepath.Join(root, "dir"), ""
+			},
+			wantErr:      true,
+			wantNotExist: true,
+		},
+		{
+			name: "a relative path under an absolute root",
+			setup: func(t *testing.T) (string, string, string) {
+				return t.TempDir(), filepath.Join("rel", "dir"), ""
+			},
+			wantErr: true,
+			wantMsg: "Rel: can't make",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root, path, checked := tc.setup(t)
+			var before fs.FileMode
+			if tc.wantSame {
+				info, err := os.Stat(checked)
+				must(t, err)
+				before = info.Mode().Perm()
+			}
+			err := chmodDirUnder(root, path, 0o755)
+			if (err != nil) != tc.wantErr {
+				t.Errorf("chmodDirUnder = %v, want an error: %t", err, tc.wantErr)
+			}
+			if tc.wantMsg != "" && (err == nil || !strings.Contains(err.Error(), tc.wantMsg)) {
+				t.Errorf("chmodDirUnder = %v, want it to contain %q", err, tc.wantMsg)
+			}
+			if tc.wantNotExist && !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("chmodDirUnder = %v, want a not-exist error", err)
+			}
+			want := tc.wantPerm
+			if tc.wantSame {
+				want = before
+			}
+			if want == 0 {
+				return
+			}
+			info, err := os.Stat(checked)
+			if err != nil {
+				t.Fatalf("stat %s: %v", checked, err)
+			}
+			if info.Mode().Perm() != want {
+				t.Errorf("%s mode = %v, want %v", checked, info.Mode().Perm(), want)
+			}
+		})
+	}
+}
+
 // TestGreenSweepRemovesItsOwnLogDir: a GREEN run that made its own directory
 // prunes the old ones in TMPDIR first, then removes its directory once the last
 // summary line is printed.
@@ -321,22 +570,22 @@ func TestHostWithoutCleanupCallsIsLeftAlone(t *testing.T) {
 // the line of each directory the prune did remove.
 func TestPruneFailureIsNotAVerdict(t *testing.T) {
 	t.Parallel()
-	greenLine := shellLine("GREEN")
+	// race is the progress lines of the race tier's two packages, in run order.
+	const race = "tier-sweep: race ./internal/cmd~integration-walk ...\n" +
+		"tier-sweep: race ./r~all-packages ...\n"
 	cases := []struct {
 		name  string
 		setup func(r *rig)
-		// wantErr is a fragment of the one failure line.
-		wantErr string
-		// wantPruned is a directory the prune removed before the failure; it
-		// keeps its own line, so the stderr has one more line than wantErr's.
-		wantPruned string
+		// wantStderr is every line the run writes, in order; <logDir> is
+		// replaced by the rig's own log directory.
+		wantStderr string
 	}{
 		{
 			name: "the directory listing fails",
 			setup: func(r *rig) {
 				r.readErr = errors.New("permission denied")
 			},
-			wantErr: "prune /tmp: permission denied",
+			wantStderr: "tier-sweep: prune /tmp: permission denied (the sweep goes on)\n" + race,
 		},
 		{
 			name: "an old directory cannot be deleted",
@@ -347,7 +596,7 @@ func TestPruneFailureIsNotAVerdict(t *testing.T) {
 				r.infos = map[string]fs.FileInfo{"/tmp/tier-sweep.old": dirInfo("tier-sweep.old", 4096, pruneOld)}
 				r.removeErrs = map[string]error{"/tmp/tier-sweep.old": errors.New("busy")}
 			},
-			wantErr: "prune /tmp: busy",
+			wantStderr: "tier-sweep: prune /tmp: 1 of 1 could not be removed, first: busy (the sweep goes on)\n" + race,
 		},
 		{
 			name: "one old directory fails beside one that does not",
@@ -364,45 +613,33 @@ func TestPruneFailureIsNotAVerdict(t *testing.T) {
 				}
 				r.removeErrs = map[string]error{"/tmp/tier-sweep.aaa": errors.New("busy")}
 			},
-			wantErr:    "prune /tmp: busy",
-			wantPruned: "tier-sweep: pruned /tmp/tier-sweep.bbb",
+			wantStderr: "tier-sweep: pruned /tmp/tier-sweep.bbb\n" +
+				"tier-sweep: prune /tmp: 1 of 2 could not be removed, first: busy (the sweep goes on)\n" + race,
 		},
 		{
 			name: "the run's own directory cannot be deleted",
 			setup: func(r *rig) {
 				r.removeErrs = map[string]error{r.logDir: errors.New("busy")}
 			},
+			wantStderr: race + "tier-sweep: remove <logDir>: busy (the sweep goes on)\n",
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			r := newRig(t)
+			oneTagged(r.repo)
 			r.ownLogDir = true
-			r.shellOut, r.shellCode = greenLine, 0
 			if tc.setup != nil {
 				tc.setup(r)
 			}
-			wantErr := tc.wantErr
-			if wantErr == "" {
-				wantErr = "remove " + r.logDir
-			}
-			code, stdout, stderr := r.run("shell")
+			greenLine := fmt.Sprintf("tier-sweep: race GREEN passed=2 failed=0 skipped=0 (logs %s) in 0s\n", r.logDir)
+			code, stdout, stderr := r.run("race")
 			if code != 0 || stdout != greenLine {
 				t.Errorf("code %d, stdout %q, want the GREEN line and exit 0 unchanged", code, stdout)
 			}
-			wantLines := 1
-			if tc.wantPruned != "" {
-				wantLines = 2
-				if !strings.Contains(stderr, tc.wantPruned) {
-					t.Errorf("stderr = %q, want it to name the directory that was pruned %q", stderr, tc.wantPruned)
-				}
-			}
-			if got := strings.Count(stderr, "\n"); got != wantLines {
-				t.Fatalf("stderr = %q, want exactly %d line(s)", stderr, wantLines)
-			}
-			if !strings.Contains(stderr, wantErr) || !strings.Contains(stderr, sweepGoesOn) {
-				t.Errorf("stderr = %q, want it to name %q and say the sweep goes on", stderr, wantErr)
+			if want := strings.ReplaceAll(tc.wantStderr, "<logDir>", r.logDir); stderr != want {
+				t.Errorf("stderr = %q, want %q", stderr, want)
 			}
 		})
 	}

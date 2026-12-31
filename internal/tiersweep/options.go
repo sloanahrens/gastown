@@ -177,10 +177,15 @@ type Host struct {
 	Remove func(name string) error
 	// RemoveAll deletes a log directory and everything under it, as os.RemoveAll
 	// does: a GREEN run's own directory, and the old ones a prune deletes.
-	// Remove, RemoveAll, ReadDir and Lstat are the only way Run reaches a
-	// filesystem for cleanup, and it fills no os default for them: a host that
-	// leaves one nil has every cleanup skipped, named once on stderr (gt-xk9my).
+	// Remove, RemoveAll, ReadDir, Lstat and MakeWritable are the only ways Run
+	// reaches a filesystem for cleanup, and it fills no os default for them: a
+	// host that leaves RemoveAll, ReadDir or Lstat nil has every cleanup skipped,
+	// and a nil Remove keeps the resume record, each named once on stderr
+	// (gt-xk9my); a nil MakeWritable only means a failed removal is not retried.
 	RemoveAll func(path string) error
+	// MakeWritable gives the directories under path their write bit, so removeTree
+	// can retry a removal a read-only module cache failed; nil is no retry.
+	MakeWritable func(path string) error
 	// ReadDir lists a directory, as os.ReadDir does: the prune reads TMPDIR
 	// through it.
 	ReadDir func(name string) ([]fs.DirEntry, error)
@@ -196,6 +201,11 @@ var ProcessHost = Host{
 	AppendFile: appendToFile,
 	Remove:     os.Remove,
 	RemoveAll:  os.RemoveAll, ReadDir: os.ReadDir, Lstat: os.Lstat,
+	MakeWritable: func(path string) error {
+		return makeWritable(path, func(p string, mode fs.FileMode) error {
+			return chmodDirUnder(path, p, mode)
+		})
+	},
 	CgroupDir: "/sys/fs/cgroup",
 	Tick:      newTicker,
 }
