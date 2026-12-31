@@ -6,7 +6,7 @@ import (
 )
 
 // TestAwaitSignalSitsWithDispatch pins the grouping judgement place_p6d.go
-// records (gt-f9qwcc): an agent runs gt mol await-signal by hand inside a
+// records: an agent runs gt mol await-signal by hand inside a
 // patrol loop, so the internal rule for gt's own plumbing does not fit, and it
 // belongs in dispatch with the hook commands it waits on activity for.
 func TestAwaitSignalSitsWithDispatch(t *testing.T) {
@@ -22,7 +22,7 @@ func TestAwaitSignalSitsWithDispatch(t *testing.T) {
 }
 
 // TestAwaitSignalCheckNamesPrintedTimeoutLines pins the await-signal Check to
-// the lines internal/cmd/molecule_await_signal.go prints (gt-f9qwcc): every run
+// the lines internal/cmd/molecule_await_signal.go prints: every run
 // ends in "Signal received", or in a Timeout line marked "(no activity)". The
 // command keeps no idle cycle, so the Check promises no idle-cycle line.
 func TestAwaitSignalCheckNamesPrintedTimeoutLines(t *testing.T) {
@@ -43,7 +43,7 @@ func TestAwaitSignalCheckNamesPrintedTimeoutLines(t *testing.T) {
 }
 
 // TestBurnCheckNamesPrintedBurnLines pins the burn Check to what
-// internal/cmd/molecule_lifecycle.go prints (gt-f9qwcc): the run reports the
+// internal/cmd/molecule_lifecycle.go prints: the run reports the
 // burned molecule, or says there is nothing to burn. The hook state after the
 // run is not part of the output, so the Check does not promise it.
 func TestBurnCheckNamesPrintedBurnLines(t *testing.T) {

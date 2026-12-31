@@ -6,7 +6,7 @@ import (
 )
 
 // TestPlacementUsesNameTheSituation pins the rule for the placements in
-// place_p12bb.go (gt-vry3ku): a Use names the situation that calls for the
+// place_p12bb.go: a Use names the situation that calls for the
 // command. The lease length, the file the Ring lives in, the subcommand menu,
 // the verbs and the flags belong to the command's help, so a Use that restates
 // any of them is refused.

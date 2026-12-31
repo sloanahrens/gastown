@@ -7,7 +7,7 @@ import (
 
 // TestTownRunnerRollUsePointsAtDryRun: the roll's steps live in the command's
 // --dry-run, so its Use names the situation and points there instead of
-// restating them (gt-lt2wmc).
+// restating them.
 func TestTownRunnerRollUsePointsAtDryRun(t *testing.T) {
 	t.Parallel()
 	e, ok := Lookup("town runner roll")

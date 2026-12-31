@@ -6,7 +6,7 @@ import (
 )
 
 // TestTownVMsSitsWithHostTools pins the grouping judgement place_town_vms.go
-// records (gt-czoguq): the command starts the Mac's Colima VMs, so both entries
+// records: the command starts the Mac's Colima VMs, so both entries
 // belong in host, not sandboxes, which covers running work in an isolated
 // environment rather than the VMs the town runs on.
 func TestTownVMsSitsWithHostTools(t *testing.T) {

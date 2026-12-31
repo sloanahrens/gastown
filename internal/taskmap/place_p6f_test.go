@@ -6,7 +6,7 @@ import (
 )
 
 // TestAwaitEventCheckNamesPrintedEventTypes pins the await-event Check to what
-// internal/cmd/molecule_await_event.go prints (gt-xqb0yz): each received event
+// internal/cmd/molecule_await_event.go prints: each received event
 // is shown by its type, not by its file path, so the Check must name types.
 func TestAwaitEventCheckNamesPrintedEventTypes(t *testing.T) {
 	t.Parallel()

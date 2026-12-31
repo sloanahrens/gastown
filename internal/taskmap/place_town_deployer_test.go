@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// TestTownDeployerServeRecordsInDone pins the serve entry (gt-sasreo): a
+// TestTownDeployerServeRecordsInDone pins the serve entry: a
 // handled request is recorded in <state>/done and the inbox file stays where
 // the operator wrote it, so the entry names the record and not an inbox move.
 func TestTownDeployerServeRecordsInDone(t *testing.T) {
