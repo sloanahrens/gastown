@@ -929,8 +929,9 @@ func TestCloudCheckWorkflowDrift(t *testing.T) {
 		textTwo   = "acme/gadget .forgejo/workflows/k8s-test.yml differs from the template"
 		otherText = "acme/other .forgejo/workflows/ci.yml refused"
 		userinfo  = "acme/widget .forgejo/workflows/images.yml https://user:secret@example.com/x differs"
-		longText  = "acme/widget .forgejo/workflows/images.yml " + strings.Repeat("x", 300)
 	)
+	// Not a constant: strings.Repeat is a call.
+	longText := "acme/widget .forgejo/workflows/images.yml " + strings.Repeat("x", 300)
 	otherItems := func(n int, extra ...string) string {
 		items := make([]string, n, n+len(extra))
 		for i := range items {
