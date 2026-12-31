@@ -515,7 +515,7 @@ func TestSignRefusesATimeoutThatIsNotSeconds(t *testing.T) {
 }
 
 // The unlock is bounded by the same limit as codesign, so a hung unlock fails
-// the install the way a hung codesign does (gt-e2prc).
+// the install the way a hung codesign does.
 func TestSignBoundsTheUnlockWithTheConfiguredLimit(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

@@ -70,9 +70,9 @@ func immutableSeams(t *testing.T) (clear, set func(string) error, rename func(st
 // two installers replace the same target at once. It is the property the unit
 // tests cannot show: rename(2) inside a directory publishes a whole file, so a
 // reader sees an old complete binary or a new complete one, never a partial
-// copy (gt-0het). The per-target lock means the second of a concurrent pair
+// copy. The per-target lock means the second of a concurrent pair
 // waits for the first and then installs too: both succeed, one after the other,
-// instead of sharing the critical section (gt-tpg0p.66).
+// instead of sharing the critical section.
 func TestIntegrationConcurrentReadersNeverSeeAPartialBinary(t *testing.T) {
 	dir := t.TempDir()
 	destDir := filepath.Join(dir, "bin")

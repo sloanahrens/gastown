@@ -19,7 +19,7 @@ import (
 
 // signIdentifier is the designated-requirement identifier the installed binary
 // is signed under. A Developer Tools grant is keyed on it, not on the binary's
-// hash, so one stable identity survives every install path (gt-ykots).
+// hash, so one stable identity survives every install path.
 const signIdentifier = "com.gastown.gt"
 
 // The script's defaults for the signing settings the environment does not set.
@@ -34,7 +34,7 @@ const (
 // ErrSigningFailed is the error of a signing step that failed once the signing
 // material was found. The install must not go on unsigned then: a dev box with
 // no material installs ad-hoc, but a broken signing setup is a failed install,
-// so the copy never replaces the installed binary (gt-tpg0p.68). Run maps it to
+// so the copy never replaces the installed binary. Run maps it to
 // exit status 3.
 var ErrSigningFailed = errors.New("signing failed")
 
@@ -47,7 +47,7 @@ func (e signingError) Error() string { return ErrSigningFailed.Error() + ": " + 
 func (e signingError) Unwrap() error { return ErrSigningFailed }
 
 // Signer signs a copy of a binary with the town's identity before it replaces
-// the installed one (gt-ykots). None of the signing material is required: when
+// the installed one. None of the signing material is required: when
 // neither the keychain nor its password file is there, the copy is left unsigned
 // and installs ad-hoc exactly as it would with no signing at all, and the notice
 // says why. Once either file is there, the material must be complete, both
@@ -146,7 +146,7 @@ func (s Signer) Sign(tmp, src, name string) error {
 		return signingError{"password file " + passwordFile + " is empty"}
 	}
 	// The unlock runs under the same limit as codesign, so a hung unlock fails
-	// the install (gt-e2prc). Each step gets its own deadline.
+	// the install. Each step gets its own deadline.
 	unlockCtx, cancelUnlock := signing.Bound(context.Background(), s.now, limit)
 	err = signing.Unlock(unlockCtx, s.stdinExec(), keychain, password)
 	cancelUnlock()
@@ -198,7 +198,7 @@ func (s Signer) signDir() (string, bool) {
 // INSTALL_GT_SIGN_TIMEOUT, else 30. A value that is not a positive number of
 // seconds is an error, not a silent default: the error names it and the install
 // fails. So is one too short to hold a nanosecond: it would round to a zero
-// duration, a deadline already past (gt-e2prc).
+// duration, a deadline already past.
 func (s Signer) timeout() (time.Duration, error) {
 	raw := s.getenv("INSTALL_GT_SIGN_TIMEOUT")
 	if raw == "" {
@@ -274,7 +274,7 @@ func runStdin(ctx context.Context, stdin, name string, args ...string) (string, 
 // runStdinWith is runStdin with its run step injected, so a test drives the
 // failure path without starting a process. The command gets its own session
 // with no controlling terminal: security would otherwise read the password
-// from /dev/tty and ignore the piped stdin (gt-quujm).
+// from /dev/tty and ignore the piped stdin.
 func runStdinWith(ctx context.Context, run func(*exec.Cmd) error, stdin, name string, args ...string) (string, string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

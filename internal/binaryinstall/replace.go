@@ -1,7 +1,7 @@
 // Package binaryinstall replaces an installed binary atomically: the new bytes
 // land in a uniquely named temp file beside the target and are published with
 // rename(2), so a concurrent reader sees either the complete old binary or the
-// complete new one, never a partial copy (gt-0het).
+// complete new one, never a partial copy.
 //
 // Replaces of one target are serialized on a lock file beside it, so two
 // installs cannot interleave their flag clears, copies and renames: the second
@@ -11,7 +11,7 @@
 // from and offers nothing a replace needs, and the copy and immutable-flag
 // helpers beside it in that package's Files seam are unexported, so this
 // package carries its own with the same shape. The per-target lock reuses
-// internal/installlock, the flock the Go installer already holds (gt-tpg0p.66).
+// internal/installlock, the flock the Go installer already holds.
 package binaryinstall
 
 import (
@@ -32,13 +32,13 @@ import (
 )
 
 // ErrSourceNotFound is a replace whose source binary is not a regular file,
-// the shell's `[ ! -f "$src" ]` refusal (gt-tpg0p.66).
+// the shell's `[ ! -f "$src" ]` refusal.
 var ErrSourceNotFound = errors.New("source binary not found")
 
 // ErrReplaceInProgress reports that another replace held the target's lock for
 // the whole wait (LockWait). A replace waits for a peer, so two installs of
 // one target both succeed in turn; the refusal means the peer did not finish,
-// and the install is the caller's to retry (gt-tpg0p.66).
+// and the install is the caller's to retry.
 var ErrReplaceInProgress = errors.New("another install is in progress")
 
 // Files is the filesystem a replace touches. Every field is a seam with the
@@ -75,8 +75,7 @@ type Files struct {
 	// IsImmutable reports whether path carries the OS-immutable flag right now.
 	// It is asked before the clear, because a clear that returns no error does
 	// not say the flag was there: chattr -i exits 0 on a plain file even where
-	// the host never grants the flag. An error means the flag could not be read
-	// (gt-pkgew).
+	// the host never grants the flag. An error means the flag could not be read.
 	IsImmutable func(path string) (bool, error)
 	// SetImmutable puts the flag back on path.
 	SetImmutable func(path string) error
@@ -123,7 +122,7 @@ func (i Installer) warnf(format string, args ...any) {
 //
 // One replace of a target holds its lock from before the copy until the
 // immutable flag is back, and a second replace that finds it held waits for the
-// first rather than interlacing with it (gt-tpg0p.66).
+// first rather than interlacing with it.
 func (i Installer) Replace(src, destDir, name string) (err error) {
 	f := i.Files
 	if name == "" {
@@ -138,7 +137,7 @@ func (i Installer) Replace(src, destDir, name string) (err error) {
 	// The mode follows the built artifact rather than a fixed 0755, so an
 	// artifact built otherwise installs as it is; go build's own 0755 is the
 	// fallback when the mode cannot be read, as the script's failed
-	// `chmod --reference` falls back (gt-tpg0p.66).
+	// `chmod --reference` falls back.
 	perm := os.FileMode(0o755)
 	if mode, modeErr := f.mode(src); modeErr == nil {
 		perm = mode
@@ -151,8 +150,7 @@ func (i Installer) Replace(src, destDir, name string) (err error) {
 	// rename and the flag restore. Two replaces that interleaved there could
 	// have one restore the flag while the other is about to rename onto an
 	// immutable target, which the platform refuses. A peer's install is under
-	// way, so this one waits for it (up to LockWait) and then installs too
-	// (gt-tpg0p.66).
+	// way, so this one waits for it (up to LockWait) and then installs too.
 	lockPath := filepath.Join(destDir, "."+name+".replace.lock")
 	release, lockErr := f.lock(lockPath, i.lockWait())
 	if errors.Is(lockErr, installlock.ErrBusy) {
@@ -179,8 +177,7 @@ func (i Installer) Replace(src, destDir, name string) (err error) {
 		return fmt.Errorf("binaryinstall: set mode %#o on %s: %w", perm, tmp, chmodErr)
 	}
 	// The flag comes off here, at the rename it would block, and not a moment
-	// sooner, so the live binary is writable for no longer than the replace
-	// (gt-tqxdd).
+	// sooner, so the live binary is writable for no longer than the replace.
 	wasSet, probeErr := f.isImmutable(dest)
 	clearErr := f.clearImmutable(dest)
 	// ... and it goes back on whichever way the rename ends. Restoring only
@@ -193,7 +190,7 @@ func (i Installer) Replace(src, destDir, name string) (err error) {
 	// too) the platform is refusing a flag the target never had (chattr without
 	// CAP_LINUX_IMMUTABLE, where chattr -i on a plain file still exits 0): the
 	// install must not fail for a protection the platform will not grant, and
-	// it says so through Warnf (gt-pkgew).
+	// it says so through Warnf.
 	defer func() {
 		setErr := f.setImmutable(dest)
 		switch {
@@ -364,8 +361,7 @@ func copyFile(dst, src string) error {
 // clearImmutable strips the flag on macOS (chflags) and Linux (chattr). A
 // platform that grants neither reports the failure, and the caller treats it as
 // "there was nothing to take off" rather than as a failed install, because the
-// rename refuses an immutable destination with an error of its own
-// (gt-vya0s).
+// rename refuses an immutable destination with an error of its own.
 func clearImmutable(path string) error { return Files{}.realClearImmutable(path) }
 
 func (f Files) realClearImmutable(path string) error {

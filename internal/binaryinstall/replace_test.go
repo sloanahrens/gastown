@@ -39,7 +39,7 @@ var (
 // the immutable flag of each path as the platform holds it, and the fake
 // rename refuses a destination whose flag is set, the way the kernel does; a
 // faked immutable flag that the rename ignored would let the concurrency bug
-// through unseen (gt-tpg0p.66).
+// through unseen.
 type seam struct {
 	warnings []string // the notices a replace did not fail for
 	calls    []string
