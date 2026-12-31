@@ -157,18 +157,17 @@ control cluster with an embedded credential. It reads the kubeconfig named by
 Run it on a native gt on the Mac: a pod refuses, because the kubeconfig it
 checks is the host's. A kubeconfig it cannot read fails the run.
 
-Use --check data-unit to check the data compose unit (gt-data): the Dolt and bd
-services healthy in docker compose ps, the gateway's /readyz with the daemon
-token, and every token file in the town's gateway token directory
-(.runtime/bd-gateway/tokens) at mode 0600. The unit is read through the same
+Use --check data-unit to check the data compose unit (gt-data): the dolt service
+running and healthy in docker compose ps. The unit is read through the same
 project and file as gt dolt start, and the check never starts or repairs
 anything. When the cluster has a bd-gateway Deployment, the check reads the
 in-cluster gateway instead: the Deployment Available, its Service with an
 endpoint, and the workspace hash in the X-Bd-Workspace header of a 200 answer to
 a GET of the gateway's /v1/stats, sent with BD_GATEWAY_URL and the token in
 BD_GATEWAY_TOKEN_FILE, equal to the manifest hash of the town copy. A 401 or 403
-answer means the gateway refused the token. Without the flag it reports SKIPPED
-and never fails.`,
+answer means the gateway refused the token. With no Deployment it checks the
+compose unit and warns that no gateway was checked. Without the flag it reports
+SKIPPED and never fails.`,
 	RunE: runDoctor,
 }
 

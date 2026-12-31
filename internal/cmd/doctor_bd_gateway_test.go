@@ -212,6 +212,26 @@ func TestDoctorBdGatewayNoDeploymentFallsBack(t *testing.T) {
 	}
 }
 
+// TestDoctorBdGatewayNoDeploymentWarnsOnAHealthyUnit: with no Deployment and a healthy
+// Dolt service, the compose check passes, and the result is a warning that no gateway
+// was checked, so a cluster without the gateway never reads as one that has it.
+func TestDoctorBdGatewayNoDeploymentWarnsOnAHealthyUnit(t *testing.T) {
+	t.Parallel()
+	f := healthyBdGatewayFake()
+	f.deployment = bdGatewayKubeAnswer{}
+	townRoot := composeTown(t, composeRef("gastown-bd"))
+	var calls []composeCall
+	d := doctor.NewDoctor()
+	registerDataUnitCheck(d, []string{doctor.DataUnitCheckName}, fakeComposeDeps(townRoot, &calls, []byte("dolt running healthy\n"), nil), f.deps())
+	res := d.Checks()[0].Run(&doctor.CheckContext{TownRoot: townRoot})
+	if res.Status != doctor.StatusWarning {
+		t.Fatalf("status = %v, want warning; message %q", res.Status, res.Message)
+	}
+	if !strings.Contains(res.Message, "no gateway was checked") {
+		t.Errorf("message = %q, want it to say no gateway was checked", res.Message)
+	}
+}
+
 // TestDoctorBdGatewayUnreadableIsNotAbsent: a read that fails is an error that names
 // what it could not read. It never falls back to the host check, since an unreadable
 // Deployment is not an absent one.

@@ -66,9 +66,10 @@ func townWorkspaceHash(townRoot string) (string, error) {
 }
 
 // bdGatewayDataUnitCheck is the data unit check with the in-cluster bd gateway in
-// front of it. With no bd-gateway Deployment in the cluster it is the host-container
-// check, run unchanged. With one, it checks the gateway in the cluster. Its name,
-// its opt-in and its SKIPPED line are the data unit check's own.
+// front of it. With no bd-gateway Deployment in the cluster it is the compose unit
+// check, and a healthy unit is a warning there, since no gateway was checked. With
+// one, it checks the gateway in the cluster. Its name, its opt-in and its SKIPPED
+// line are the data unit check's own.
 type bdGatewayDataUnitCheck struct {
 	doctor.Check
 
@@ -99,9 +100,9 @@ type bdGatewayEndpoints struct {
 	} `json:"subsets"`
 }
 
-// Run checks the in-cluster gateway when the cluster has its Deployment, and runs
-// the host-container check when it does not. An unreadable cluster is an error,
-// never the host check: a Deployment kubectl could not read is not an absent one.
+// Run checks the in-cluster gateway when the cluster has its Deployment. Without
+// one it reads the compose unit, and an OK there becomes a warning that no gateway
+// was checked. An unreadable cluster is an error, never the compose check.
 func (c bdGatewayDataUnitCheck) Run(ctx *doctor.CheckContext) *doctor.CheckResult {
 	if !c.named {
 		return c.Check.Run(ctx)
@@ -115,7 +116,12 @@ func (c bdGatewayDataUnitCheck) Run(ctx *doctor.CheckContext) *doctor.CheckResul
 		return bdGatewayUnreadable(res, err)
 	}
 	if !found {
-		return c.Check.Run(ctx)
+		compose := c.Check.Run(ctx)
+		if compose.Status == doctor.StatusOK {
+			compose.Status = doctor.StatusWarning
+			compose.Message += "; the cluster has no bd-gateway Deployment, so no gateway was checked"
+		}
+		return compose
 	}
 
 	var passed []string
