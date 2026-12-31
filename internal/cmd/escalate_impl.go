@@ -68,7 +68,7 @@ type escalateRun struct {
 	beadsClient func(townRoot string) beads.Client
 	// pushBranch pushes a file-mode seat's branch before its request is written,
 	// and answers the line the request carries when the push failed, "" when it
-	// did not (gt-acdlvm). A nil pushBranch pushes nothing.
+	// did not. A nil pushBranch pushes nothing.
 	pushBranch func() string
 }
 
@@ -101,7 +101,7 @@ func escalateRunFromFlags() escalateRun {
 }
 
 // pushSeatBranch pushes the branch the caller's working directory is on, for a
-// file-mode escalation (gt-acdlvm). The caller's directory is required rather
+// file-mode escalation. The caller's directory is required rather
 // than fallen back on: gt may run where the seat's worktree is not, and pushing
 // from this process's directory would push the wrong branch. A directory that
 // cannot be resolved answers the unread line instead of pushing.
@@ -139,7 +139,7 @@ func (r escalateRun) escalate(args []string) error {
 	// instead of filing a bead; the host raises it from there (plan row F4,
 	// gt-9jrzm7). A marker that is there but unreadable is refused here: such a
 	// seat cannot tell whether it has a bead route, so the dolt path below is a
-	// door it may not have (gt-w1mzol).
+	// door it may not have.
 	fileMode, err := r.inFileMode()
 	if err != nil {
 		return fmt.Errorf("gt escalate: %w", err)
@@ -216,8 +216,8 @@ func (r escalateRun) escalate(args []string) error {
 	return nil
 }
 
-// A seat with no bead access reads its task from files and reports through them
-// (gt-1m0kb): the sandbox's runtime archive stages .gt/task/MODE beside
+// A seat with no bead access reads its task from files and reports through them:
+// the sandbox's runtime archive stages .gt/task/MODE beside
 // TASK.md, and the seat writes its result to .gt/outbox (internal/session's
 // runtimeTaskDir and sandboxOutboxDir). Both sit under the sandbox's .gt,
 // which is the seat's HOME/.gt, so gtDataDir names the same directory here.
@@ -241,7 +241,7 @@ func (r escalateRun) dataDir() string {
 // from its bead: the MODE marker the runtime archive stages beside TASK.md says
 // so (taskfile.ReadFileMode). A seat without the marker reads dolt mode; a
 // marker that is there but cannot be read is an error, because such a seat
-// cannot tell whether it has a bead route (gt-w1mzol).
+// cannot tell whether it has a bead route.
 func (r escalateRun) inFileMode() (bool, error) {
 	return taskfile.ReadFileMode(filepath.Join(r.dataDir(), seatTaskDirName))
 }
@@ -249,11 +249,11 @@ func (r escalateRun) inFileMode() (bool, error) {
 // escalateToOutbox writes the escalation request into the seat's outbox,
 // result.json's escalation field, and raises no bead: the host turns the
 // request into the escalation bead from there, at seat end or on its outbox
-// poll (gt-1m0kb, gt-5rmlks). severity has already been validated by escalate.
+// poll. severity has already been validated by escalate.
 //
 // The seat's branch is pushed once before the request is built (pushBranch,
 // not on a dry run). A push that failed is named on its own line in the request;
-// the push never refuses the request (gt-acdlvm).
+// the push never refuses the request.
 //
 // The request is raised on the seat's own bead, the one result.json names, so
 // --related does not apply, and nothing carries --source or --fingerprint: the
@@ -298,7 +298,7 @@ func (r escalateRun) escalateToOutbox(description, severity string) error {
 
 	// The branch is pushed before the request is built, so a push that failed
 	// is named in the request: the host then knows the sandbox holds the only
-	// copy of the seat's commits (gt-acdlvm). A push never refuses the request.
+	// copy of the seat's commits. A push never refuses the request.
 	requestText := escalationRequestText(description, severity, r.reason)
 	if !r.dryRun && r.pushBranch != nil {
 		if line := r.pushBranch(); line != "" {
@@ -309,7 +309,7 @@ func (r escalateRun) escalateToOutbox(description, severity string) error {
 	// A request the outbox already carries — the first, or one appended after
 	// furtherRequestMarker — is a repeat: nothing is written and the success
 	// lines still print. A different request is appended after the marker, so
-	// the changed bytes are a new content hash the host raises once (gt-0a77cl).
+	// the changed bytes are a new content hash the host raises once.
 	write := true
 	if existing.Escalation != nil {
 		write = !slices.Contains(strings.Split(existing.Escalation.Text, furtherRequestMarker), requestText)
@@ -361,7 +361,7 @@ func escalationRequestText(description, severity, reason string) string {
 
 // furtherRequestMarker separates the seat's first escalation request from each
 // later one appended to it. A request equal to any segment the marker splits the
-// carried text into is a repeat and writes nothing (gt-0a77cl).
+// carried text into is a repeat and writes nothing.
 const furtherRequestMarker = "\n\nFurther request:\n"
 
 // taskFileBeadID is the bead id the seat's task file names in its heading,
@@ -561,7 +561,7 @@ func (r escalateRun) printCreatedEscalation(res *notify.RaiseResult, severity st
 }
 
 // runEscalateClear closes open escalations that share an alert key, because the
-// condition that raised them no longer holds (gt-vwry).
+// condition that raised them no longer holds.
 //
 // Keys are taken from repeated --fingerprint flags verbatim, and/or derived
 // from --source plus the positional description the same way runEscalate
@@ -676,7 +676,7 @@ func listEscalations(w, errOut io.Writer, bd beads.Client, all, asJSON bool) err
 	var err error
 	// Both branches query across rigs: escalations live in the database of the
 	// rig that filed them, so a single-database list reports "No escalations
-	// found" while other rigs' escalations sit open (gt-wbxb).
+	// found" while other rigs' escalations sit open.
 	var issues []*beads.Issue
 	if all {
 		// List all (open and closed)

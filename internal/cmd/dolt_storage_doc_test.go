@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// TestDoltStorageDocMatchesServedTown pins docs/design/dolt-storage.md to the served town (gt-uwt4jq).
+// TestDoltStorageDocMatchesServedTown pins docs/design/dolt-storage.md to the served town.
 func TestDoltStorageDocMatchesServedTown(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("..", "..", "docs", "design", "dolt-storage.md"))
