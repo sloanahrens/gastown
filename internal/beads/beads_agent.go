@@ -49,7 +49,7 @@ type AgentFields struct {
 	// Note: RoleBead field removed - role definitions are now config-based.
 	// See internal/config/roles/*.toml and config-based-roles.md.
 
-	// Completion metadata fields (gt-x7t9).
+	// Completion metadata fields.
 	// Written by gt done, read by witness survey-workers to discover
 	// completion state from beads instead of POLECAT_DONE mail.
 	ExitType        string // COMPLETED, ESCALATED, DEFERRED, PHASE_COMPLETE (see witness.ExitType*)
@@ -57,7 +57,7 @@ type AgentFields struct {
 	Branch          string // Polecat working branch name
 	LastSourceIssue string // Last source/work bead ID, preserved after hook_bead is cleared
 	MRFailed        bool   // True when MR creation was attempted but failed
-	PushFailed      bool   // True when branch push to origin failed (gas-556)
+	PushFailed      bool   // True when branch push to origin failed
 	CompletionTime  string // RFC3339 timestamp of when gt done was called
 }
 
@@ -126,7 +126,7 @@ func FormatAgentDescription(title string, fields *AgentFields) string {
 		lines = append(lines, fmt.Sprintf("agent: %s", agentLineReplacer.Replace(fields.Agent)))
 	}
 
-	// Completion metadata fields (gt-x7t9)
+	// Completion metadata fields
 	if fields.ExitType != "" {
 		lines = append(lines, fmt.Sprintf("exit_type: %s", fields.ExitType))
 	}
@@ -192,7 +192,7 @@ func ParseAgentFields(description string) *AgentFields {
 			fields.Mode = value
 		case "agent":
 			fields.Agent = value
-		// Completion metadata fields (gt-x7t9)
+		// Completion metadata fields
 		case "exit_type":
 			fields.ExitType = value
 		case "mr_id":
@@ -213,7 +213,7 @@ func ParseAgentFields(description string) *AgentFields {
 	return fields
 }
 
-// SetHookBead and ClearHookBead removed (hq-l6mm5).
+// SetHookBead and ClearHookBead removed.
 // Hook slot on agent beads is no longer maintained. Work bead status=hooked
 // and assignee=<agent> is the authoritative source for hook tracking.
 
@@ -221,19 +221,19 @@ func ParseAgentFields(description string) *AgentFields {
 // gt done to the seat's intent-record write. A nil field carries no value; the
 // zero value means the caller gathered none.
 type AgentFieldUpdates struct {
-	AgentState        *string // Sync description agent_state with column (gt-ulom)
+	AgentState        *string // Sync description agent_state with column
 	CleanupStatus     *string
 	ActiveMR          *string
 	NotificationLevel *string
 	Mode              *string
-	HookBead          *string // Clear hook_bead on completion (gt-qbh)
-	// Completion metadata fields (gt-x7t9)
+	HookBead          *string // Clear hook_bead on completion
+	// Completion metadata fields
 	ExitType        *string
 	MRID            *string
 	Branch          *string
 	LastSourceIssue *string
 	MRFailed        *bool
-	PushFailed      *bool // True when branch push to origin failed (gas-556)
+	PushFailed      *bool // True when branch push to origin failed
 	CompletionTime  *string
 }
 
@@ -247,7 +247,7 @@ type CompletionMetadata struct {
 	Branch         string // Polecat working branch
 	HookBead       string // The work bead ID
 	MRFailed       bool   // True when MR creation was attempted but failed
-	PushFailed     bool   // True when branch push to origin failed (gas-556)
+	PushFailed     bool   // True when branch push to origin failed
 	CompletionTime string // RFC3339 timestamp
 }
 

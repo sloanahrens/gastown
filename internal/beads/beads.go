@@ -113,7 +113,7 @@ func (c *allowStaleCache) supported(path string, probe func() (supported, defini
 	ok, definitive := probe()
 	if !definitive {
 		// A timeout says nothing about the flag: answer "unsupported" for
-		// this call only, and probe again next time (gt-22hdp.27).
+		// this call only, and probe again next time.
 		return false
 	}
 	c.mu.Lock()
@@ -193,10 +193,10 @@ func probeAllowStale(ctx context.Context, bdPath string, env []string) (supporte
 // --allow-stale, and whether that is a definitive answer worth caching. Three
 // outcomes are: bd exited 0 (it ran the command, so it parsed the flag); bd
 // said "unknown flag"; or the bd gateway refused --allow-stale with HTTP 403,
-// gtwrap's wording for the flag being unplaceable (gt-d3v0iu). Any other
+// gtwrap's wording for the flag being unplaceable. Any other
 // failure (a timeout, a failure to start, or a nonzero exit over a lock or an
 // unreachable database) says nothing about the flag, and is unsupported for
-// this call only (gt-22hdp.27).
+// this call only.
 func allowStaleAnswer(ctx context.Context, err error, output string) (supported, definitive bool) {
 	out := strings.TrimSpace(output)
 	unknownFlag := strings.Contains(out, "unknown flag")
@@ -356,8 +356,7 @@ type Issue struct {
 
 	// DependenciesUnread is bd's report that it could not read this issue's
 	// dependency list, so the list below is not the whole set. parseShowIssues
-	// turns it into a blocking entry, so no reader takes it for unblocked
-	// (gt-rxlpuq).
+	// turns it into a blocking entry, so no reader takes it for unblocked.
 	DependenciesUnread bool `json:"dependencies_unread,omitempty"`
 
 	// Detailed dependency info from show output
@@ -518,7 +517,7 @@ func AcceptanceText(issue *Issue) string {
 //
 // This is the one definition of the rule: the submission refusal, the landing
 // policy and the spec lint all choose the acceptance section through it, so a
-// heading the lint accepts is a heading gt done counts (gt-a4ay1).
+// heading the lint accepts is a heading gt done counts.
 func AcceptanceSectionKey(headings []string) string {
 	best := ""
 	for _, heading := range headings {
@@ -584,7 +583,7 @@ func acceptanceSection(description string) string {
 // It reads the acceptance field only: the close gates have always applied it
 // to that field, so reading the description's section here would widen every
 // gate that shares this predicate. A gate judging the bead's whole acceptance
-// text counts UncheckedAcceptanceText instead (gt-zep4x).
+// text counts UncheckedAcceptanceText instead.
 func UncheckedCriteria(issue *Issue) []string {
 	if issue == nil {
 		return nil
@@ -596,7 +595,7 @@ func UncheckedCriteria(issue *Issue) []string {
 // acceptance field when set, else the description's "## Acceptance" section.
 // The submission refusal and the landing policy count through it, so a
 // criterion the spec dispatcher shaped into the description refuses exactly as
-// one in the field does (gt-1mrji).
+// one in the field does.
 func UncheckedAcceptanceText(issue *Issue) []string {
 	return uncheckedBoxes(AcceptanceText(issue))
 }
@@ -666,7 +665,7 @@ type IssueDep struct {
 	// depends on leaves them empty.
 	//
 	// Metadata is the value of a JSON string, or the raw text of any other JSON
-	// value (gt-l40eg).
+	// value.
 	CreatedAt string `json:"created_at,omitempty"`
 	CreatedBy string `json:"created_by,omitempty"`
 	Metadata  string `json:"metadata,omitempty"`
@@ -753,7 +752,7 @@ func knownDependencyRelation(depType string) string {
 // UnreadDependencyID is the id of the blocking entry parseShowIssues appends
 // to an issue whose dependency list bd could not read. It is not a bead: it
 // names the failed read, so a caller that prints the blocker says why it
-// refused the issue (gt-rxlpuq).
+// refused the issue.
 const UnreadDependencyID = "(dependency list unread)"
 
 // HasUnresolvedBlockers reports whether an issue has any unresolved blocking
@@ -862,7 +861,7 @@ func isResolvedDependency(dep IssueDep) bool {
 }
 
 // PriorityFilter is ListOptions.Priority: the one priority a List keeps, or
-// PriorityAny — the zero value — to keep every priority (gt-zdd0h).
+// PriorityAny — the zero value — to keep every priority.
 //
 // The constants' values are bd's priority plus one, an implementation detail
 // that keeps each of them clear of the zero value; read them by name.
@@ -955,7 +954,7 @@ type CreateOptions struct {
 	Priority    int      // 0-4
 	Description string
 	// Acceptance sets the criteria block on the new issue, the create-time
-	// twin of UpdateOptions.Acceptance (gt-iowd4).
+	// twin of UpdateOptions.Acceptance.
 	Acceptance string
 	Parent     string
 	Assignee   string // Who the issue is assigned to from creation ("" is nobody)
@@ -991,12 +990,12 @@ type UpdateOptions struct {
 
 	// Acceptance replaces the acceptance criteria block, bd's own
 	// --acceptance semantics: ticking one line means resending the block
-	// with '- [x]' on it (gt-n623a).
+	// with '- [x]' on it.
 	Acceptance *string
 	// IfAcceptance guards the Acceptance write (bd update --if-acceptance): the
 	// hex sha256 of the criteria block the caller read. bd writes nothing and
 	// exits 13 (ErrGuardNotHeld) when the field no longer hashes to it. Empty
-	// sends no guard, and a guard needs Acceptance set (gt-xmogc2).
+	// sends no guard, and a guard needs Acceptance set.
 	IfAcceptance string
 	// IfStatus guards the Status write (bd update --if-status): bd exits 13
 	// (ErrGuardNotHeld) and writes nothing when the status no longer matches.
@@ -1012,7 +1011,7 @@ type UpdateOptions struct {
 	IfRevision *int64
 
 	// Notes replaces the whole notes field, bd's own --notes semantics. Nil
-	// leaves the notes alone; a pointer to "" clears them (gt-28yqx4).
+	// leaves the notes alone; a pointer to "" clears them.
 	Notes *string
 
 	// AppendNotes is appended to the existing notes, bd's own --append-notes
@@ -1028,7 +1027,7 @@ type UpdateOptions struct {
 	// blocker. A caller reaches for it only on a claim it has established is
 	// abandoned — a crashed agent or an expired lease — because bd cannot see
 	// the holder's session and a plain update is refused on the claim's
-	// existence alone (gt-mabxx).
+	// existence alone.
 	Force bool
 
 	// Persistent promotes an ephemeral issue (a wisp) to a regular one, bd's
@@ -1130,7 +1129,7 @@ type Beads struct {
 	// wispDetails is the dependency arm of the same PreloadBeads() read: every
 	// wisp that read returned, with the dependency rows it carried for them
 	// (preloadDetails). ListMergeRequests' hydration answers from it for a wisp
-	// merge request instead of paying a `bd show --json` (gt-7dctf). nil means
+	// merge request instead of paying a `bd show --json`. nil means
 	// "not warmed", and hydration runs bd show as before.
 	wispDetails *preloadDetails
 
@@ -1154,7 +1153,7 @@ type Beads struct {
 // That guard test is what makes a copy #N+1 of gt-9i6z (forIssueID
 // hand-rolling pinnedToBeadsDir's workDir:filepath.Dir(...) pattern without
 // its existence check) impossible rather than merely absent, mirroring the
-// workstate/CleanupStatus precedent (gt-hsg).
+// workstate/CleanupStatus precedent.
 type beadsFields struct {
 	workDir    string
 	beadsDir   string
@@ -1192,7 +1191,7 @@ func WithBin(path string) Option {
 }
 
 // WithSQLRefusalMemory makes the wrapper's bd sql reads share m, so a refused
-// read is sent once across them (gt-gen77o). A nil m sends every read.
+// read is sent once across them. A nil m sends every read.
 func WithSQLRefusalMemory(m *SQLRefusalMemory) Option {
 	return func(f *beadsFields) { f.sqlRefusals = m }
 }
@@ -1397,8 +1396,8 @@ func NewWithBeadsDir(workDir, beadsDir string, opts ...Option) *Beads {
 // IDs that would normally route elsewhere.
 //
 // Use this when the target database is the point of the operation — e.g.
-// doctor fixes that must create rig-LOCAL agent beads in a specific database
-// (gt-abj, gt-8po), regardless of what routing or dual-scope resolution
+// doctor fixes that must create rig-LOCAL agent beads in a specific database,
+// regardless of what routing or dual-scope resolution
 // would pick.
 func NewRigLocal(workDir string) *Beads {
 	return newBeads(beadsFields{workDir: workDir, noRoute: true})
@@ -1458,7 +1457,7 @@ func (b *Beads) ForAgentBead() *Beads {
 // which database bd operates on. beadsDir's parent is a routed rig
 // directory that need not exist (e.g. an aliased rig never checked out
 // locally); chdir-ing into a missing directory fails the whole exec with an
-// opaque "fork/exec: no such file or directory" (gt-3vh2).
+// opaque "fork/exec: no such file or directory".
 //
 // Every wrapper pinned to a routed beadsDir (pinnedToBeadsDir, forIssueID)
 // must go through this shared helper rather than re-deriving workDir with
@@ -1565,7 +1564,7 @@ func (b *Beads) getTownRoot() string {
 
 // refuseLiveTownPath refuses a path inside the live town the hermetic harness
 // forbids, so an in-process test cannot open production beads — and the
-// production Dolt server behind them — through the beads client (gt-dr664).
+// production Dolt server behind them — through the beads client.
 // Under a test binary this panics at the call site; a gt/bd subprocess keeps
 // going, since refusing to crash is the only thing it can do with the error.
 func refuseLiveTownPath(what, dir string) {
@@ -1602,8 +1601,7 @@ func (b *Beads) targetBeadsDirForCreate(opts CreateOptions) (string, error) {
 				// route's address, and the create is pinned to the database
 				// the registry names for it. Writing config.yaml into it
 				// would create that workspace here, outside the target
-				// database, so config is ensured only where it exists
-				// (gt-dmtmv).
+				// database, so config is ensured only where it exists.
 				if err := ensureCreateConfigYAML(targetDir, townRoot, opts.Rig); err != nil {
 					return "", err
 				}
@@ -1692,8 +1690,8 @@ func (b *Beads) forIssueID(id string) *Beads {
 // Test-isolation callers (serverPort > 0) share ONE Dolt container across many
 // t.TempDir() projects (see testutil.RequireDoltContainer). Each project mints
 // its own project_id on init; fork bd's identity guard refuses a project_id
-// that doesn't match whatever was already recorded for the target database
-// (gt-uq28). Without an explicit --database, bd derives the database name from
+// that doesn't match whatever was already recorded for the target database.
+// Without an explicit --database, bd derives the database name from
 // --prefix, so every "gt"-prefixed test collided on the same database and only
 // the first init on the shared container ever succeeded. Routing each isolated
 // init to its own randomly named database sidesteps the guard entirely: every
@@ -1707,7 +1705,7 @@ func (b *Beads) forIssueID(id string) *Beads {
 //
 // Against the test container an init first takes one of this process's init
 // slots (AcquireTestContainerInitSlot), so a package's parallel tests cannot
-// all migrate a fresh database on the one shared server at once (gt-elvf4).
+// all migrate a fresh database on the one shared server at once.
 func InitForTest(b *Beads, prefix string) error {
 	args := []string{"init"}
 	if prefix != "" {
@@ -1724,7 +1722,7 @@ func InitForTest(b *Beads, prefix string) error {
 	if b.targetsTestDoltContainer() {
 		// One slot for the whole init, retries included: b.run reaches
 		// runBdWithRetry, whose gt-o8i9f loop re-mints and re-runs inside
-		// this one acquisition (gt-elvf4). InitForTest has no context, so the wait
+		// this one acquisition. InitForTest has no context, so the wait
 		// is bounded by testContainerInitSlotWait.
 		ctx, cancel := context.WithTimeout(context.Background(), testContainerInitSlotWait)
 		release, err := AcquireTestContainerInitSlot(ctx)
@@ -1804,7 +1802,7 @@ func testDatabaseFor(port int, ownerDir string) (string, error) {
 // Jetsam may SIGKILL the orphaned bd process before it ever returns.
 // 60s is large enough to cover normal slow-path retries (Dolt MySQL client
 // retries up to 30s) but short enough to fail fast and surface to callers.
-// Override via operational.session.bd_subprocess_timeout (gt-y3pgh.2.6).
+// Override via operational.session.bd_subprocess_timeout.
 // Investigation: dc-1pq8 (forensic report 2026-05-02).
 const bdSubprocessTimeout = 60 * time.Second
 
@@ -1812,7 +1810,7 @@ const bdSubprocessTimeout = 60 * time.Second
 // and installs integrations before it returns, rather than serving one query,
 // so the steady-state 60s left no headroom on a loaded host: an init killed
 // against a contended shared Dolt container was reported as whatever warning
-// bd had emitted first, never as a timeout (gt-824d). Measured against one
+// bd had emitted first, never as a timeout. Measured against one
 // container: 11s idle, 39s at eight concurrent inits. Five minutes is sized
 // for the gate-load multiple, because a false red gate costs more than
 // waiting out a wedged init.
@@ -1867,10 +1865,10 @@ func CommandTimeoutFor(dir string) time.Duration {
 // outside a town); testContainer is whether the call targets testutil's
 // ephemeral Dolt container (targetsTestDoltContainer). An explicit
 // operational.session.bd_subprocess_timeout wins over every per-command budget
-// — it replaced the retired env override of the same name (gt-y3pgh.2.6) — so an
+// — it replaced the retired env override of the same name — so an
 // operator can shorten a slow command without waiting it out; after it, init
 // keeps the init budget wherever it runs, other test-container calls get the
-// container budget (gt-elvf4), and everything else gets the steady-state 60s.
+// container budget, and everything else gets the steady-state 60s.
 func subprocessTimeoutFor(args []string, session *config.SessionThresholds, testContainer bool) time.Duration {
 	if d := session.BdSubprocessTimeoutD(); d > 0 {
 		return d
@@ -1895,17 +1893,17 @@ func (b *Beads) subprocessTimeout(args []string) time.Duration {
 // SubprocessFailureError names the cause of a bd failure that the exec error
 // hides. A subprocess killed at its deadline reports "signal: killed", which
 // reads as a crash, and wrapError prefers bd's stderr over it — together those
-// turned a 60s timeout into an unexplained bd warning (gt-824d). Callers that
+// turned a 60s timeout into an unexplained bd warning. Callers that
 // run bd through their own exec wiring, rather than through this package's run
 // paths, wrap their error with it so a timeout names itself.
 //
 // A process that exited with a status answered, whatever the caller's deadline
 // did meanwhile: its error is kept, so bd's own answer (a schema-ahead exit,
 // say) reaches the classifier instead of being restamped as a deadline kill
-// because the deadline had passed by the time the answer was read (gt-p0ha3).
+// because the deadline had passed by the time the answer was read.
 // Only a call the deadline ended — killed by it, or never started — carries
 // the timeout, which is the "signal: killed" gt-824d is about. When the killed
-// process left its CPU times, the timeout names them to tell busy from waiting (gt-fjx7fm).
+// process left its CPU times, the timeout names them to tell busy from waiting.
 func SubprocessFailureError(ctx context.Context, timeout time.Duration, err error) error {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) && exitCodeOf(err) < 0 {
 		if cpu, ok := killedCPU(err); ok {
@@ -2043,7 +2041,7 @@ func (b *Beads) applyAccessMode(env []string, args []string) []string {
 }
 
 // allowNewDatabaseEnv is the opt-in bd requires before it creates a database
-// on a server that already carries databases (be-d4v). gt sends the
+// on a server that already carries databases. gt sends the
 // environment form rather than --allow-new-database so a bd from before the
 // flag keeps working.
 const allowNewDatabaseEnv = "BD_ALLOW_NEW_DATABASE"
@@ -2051,7 +2049,7 @@ const allowNewDatabaseEnv = "BD_ALLOW_NEW_DATABASE"
 // applyNewDatabaseOptIn adds the new-database opt-in to the environment of a
 // bd init call, the only verb that creates a database. gt initializes
 // databases on purpose — gt install, gt rig add, a workspace bd never finished
-// — and one that refuses the create breaks all three (be-d4v). args is argv
+// — and one that refuses the create breaks all three. args is argv
 // before the --allow-stale/--flat injection, so args[0] is the command word.
 // An inherited value is stripped the way withDatabaseTarget strips an inherited
 // database selector: two entries for one key leave bd reading whichever its
@@ -2083,7 +2081,7 @@ func (b *Beads) runMachine(args ...string) ([]byte, error) {
 // Blocked, Comments, Create, Update, Close, ...) expect a bare array/object,
 // and bd is only documented to wrap the ready endpoint, so setting the env
 // var on every invocation gambled on an unverified hypothesis about an
-// external binary (gt-m7pq).
+// external binary.
 func (b *Beads) runReadyCLI(args ...string) ([]byte, error) {
 	args = InjectFlatForListJSON(args)
 	beadsDir := b.getResolvedBeadsDir()
@@ -2131,8 +2129,7 @@ func callParent(callCtx, wrapperCtx context.Context) (context.Context, context.C
 }
 
 // callNow is the clock runBdOnce reads around each bd subprocess. It is a
-// variable so a test can set one call's duration instead of measuring it
-// (gt-aibxst).
+// variable so a test can set one call's duration instead of measuring it.
 var callNow = time.Now
 
 // bdSubprocessStarted reports whether the call got as far as launching bd: a
@@ -2178,10 +2175,10 @@ func (b *Beads) runBdOnce(callCtx context.Context, stdinData []byte, runEnv []st
 		stdout.Reset()
 		stderr.Reset()
 		// Every routed call passes here, so counting here counts each started
-		// subprocess once and a --flat retry as the second one it is (gt-y3bzk).
+		// subprocess once and a --flat retry as the second one it is.
 		censusRow := censusRecord(argv)
 		// The reading brackets the subprocess alone, so the call-time total is
-		// what bd cost and not the census or the buffers around it (gt-aibxst).
+		// what bd cost and not the census or the buffers around it.
 		started := callNow()
 		out, errOut, err := b.runner()(ctx, bdCall{bin: b.bin, dir: b.workDir, env: b.withActor(runEnv), stdin: stdinData, args: argv})
 		elapsed := callNow().Sub(started)
@@ -2222,7 +2219,7 @@ func (b *Beads) runBdOnce(callCtx context.Context, stdinData []byte, runEnv []st
 // pinned to one database: buildRoutingEnv names the town's .beads, whose
 // routes.jsonl sends a bead of a listed prefix to the rig database that holds
 // it. `gt escalate list` reads this way because escalations live in the
-// database of the rig that filed them (gt-wbxb).
+// database of the rig that filed them.
 func (b *Beads) runWithRouting(args ...string) ([]byte, error) {
 	// Same --flat handling as run/runWithStdin: routed call sites are "list ...
 	// --json" queries too, and bd v0.59+ emits tree text for those without
@@ -2256,7 +2253,7 @@ func (b *Beads) Run(args ...string) ([]byte, error) {
 // PurgeClosedEphemeral deletes closed ephemeral beads (wisps) closed longer
 // ago than olderThan (a duration such as "48h") and returns bd's output, the
 // count purged. The grace period keeps a just-closed MR bead, and the verdict
-// in its close reason, from being deleted outright (gt-1q46).
+// in its close reason, from being deleted outright.
 func (b *Beads) PurgeClosedEphemeral(olderThan string) (string, error) {
 	out, err := b.run("purge", "--force", "--quiet", "--older-than", olderThan)
 	return strings.TrimSpace(string(out)), err
@@ -2385,7 +2382,7 @@ func (b *Beads) KVSet(key, value string) error {
 	args := []string{"kv", "set", key}
 	if strings.HasPrefix(value, "-") {
 		// bd reads a bare argument that starts with a dash as flags, so the
-		// separator keeps a value like "-x" positional (gt-m0fvn).
+		// separator keeps a value like "-x" positional.
 		args = append(args, "--")
 	}
 	_, err = b.run(append(args, value)...)
@@ -2398,7 +2395,7 @@ func (b *Beads) KVSet(key, value string) error {
 // withKVSetReason adds bd's own explanation to a failed kv set. bd runs in
 // machine mode, where it reports a failure's reason in the stdout error
 // envelope and writes nothing to stderr, so the run error alone reads as a
-// bare exit status (gt-gjuvg). withBDMessage decodes that envelope, and its
+// bare exit status. withBDMessage decodes that envelope, and its
 // message is appended here so the error keeps the command bd ran. A reason
 // the error already carries is not repeated.
 func withKVSetReason(err error) error {
@@ -2429,7 +2426,7 @@ func IsMemoryKey(key string) bool {
 // non-string value is kept as its compact JSON text only under a memory key,
 // so bd's metadata keys do not leak into the store's view, and null is no
 // entry. An envelope whose data is null is an empty store, and an object
-// claiming bd's envelope contract without the data key is refused (gt-ij4fl).
+// claiming bd's envelope contract without the data key is refused.
 func ParseKVListJSON(out []byte) (map[string]string, error) {
 	payload, err := kvPayload(out)
 	if err != nil {
@@ -2485,8 +2482,7 @@ func ParseKVGetJSON(out []byte) (string, error) {
 // for a clean exit and wrong here: a failing exit with {}, {"error":...} or a
 // null payload is a failure and must not be read as an unset key. In machine
 // mode bd prints the found=false answer and an error object for the failed exit
-// in one envelope, so the envelope's data is read even when it carries an error
-// (gt-kxny5).
+// in one envelope, so the envelope's data is read even when it carries an error.
 func kvStdoutSaysAbsent(out []byte) bool {
 	env, isEnvelope, err := readMachineEnvelope(out, "bd")
 	if err != nil {
@@ -2510,7 +2506,7 @@ func kvStdoutSaysAbsent(out []byte) bool {
 // the parsers repeat it so a caller may hand them either form. bd writes the
 // data key in every envelope, null when it has no payload, so an envelope
 // whose data is null is an empty store and never the envelope itself: parsed
-// as a map, its own fields would read as entries (gt-ij4fl).
+// as a map, its own fields would read as entries.
 func kvPayload(out []byte) ([]byte, error) {
 	env, ok, err := decodeMachineEnvelope(out, "bd")
 	if err != nil {
@@ -2568,7 +2564,7 @@ func (b *Beads) wrapError(err error, stdout []byte, stderr string, args []string
 	if stderr != "" {
 		// bd's last words never explain a deadline kill, so report the cause
 		// beside them. Every other message stays byte-identical, keeping log
-		// and caller expectations stable (gt-824d).
+		// and caller expectations stable.
 		if errors.Is(err, context.DeadlineExceeded) {
 			return &unavailableError{msg: fmt.Sprintf("bd %s: %s: %v", strings.Join(args, " "), stderr, err), cause: err, stdout: stdout, stderr: []byte(stderr)}
 		}
@@ -2612,7 +2608,7 @@ func (b *Beads) buildRunEnv() []string {
 			env = append(env, "BEADS_DOLT_AUTO_START=0")
 			// Declare a dedicated test server only for a container testutil
 			// registered: bd then connects the testdb_* databases InitForTest
-			// mints (gt-uq28). Any other port, 3307 above all, keeps bd's
+			// mints. Any other port, 3307 above all, keeps bd's
 			// test-database firewall on (deep review B2-03).
 			// Resume, don't refuse, a testdb_ an interrupted init left
 			// half-migrated (gt-elvf4; testContainerEnv). Same gate: on an
@@ -2637,8 +2633,8 @@ func (b *Beads) buildRunEnv() []string {
 // Non-isolated: strips every inherited target selector, then names the town's
 // own .beads, whose routes.jsonl routes each prefix to its rig's database. The
 // bd gateway forwarder refuses a call that sets no BEADS_DIR, since it cannot
-// tell which rig it runs in (gt-judxkm); a Beads with no town above its workDir
-// names its own resolved .beads through BuildRoutingBDEnv's fallback (gt-dl9ug0).
+// tell which rig it runs in; a Beads with no town above its workDir
+// names its own resolved .beads through BuildRoutingBDEnv's fallback.
 // In isolated mode: strips BEADS_DIR with the rest (BD_ACTOR, BEADS_*, GT_ROOT,
 // HOME), because a test must never be handed a workspace to write.
 func (b *Beads) buildRoutingEnv() []string {
@@ -2655,7 +2651,7 @@ func (b *Beads) buildRoutingEnv() []string {
 			env = append(env, "BEADS_DOLT_AUTO_START=0")
 			// Declare a dedicated test server only for a container testutil
 			// registered: bd then connects the testdb_* databases InitForTest
-			// mints (gt-uq28). Any other port, 3307 above all, keeps bd's
+			// mints. Any other port, 3307 above all, keeps bd's
 			// test-database firewall on (deep review B2-03).
 			// Resume, don't refuse, a testdb_ an interrupted init left
 			// half-migrated (gt-elvf4; testContainerEnv). Same gate: on an
@@ -2925,7 +2921,7 @@ func (b *Beads) ListIssueStatuses(statuses ...IssueStatus) ([]*Issue, error) {
 
 // ListAssignedIssueStatuses returns the issues assigned to assignee whose
 // status is any of statuses, from both the durable issues table and the
-// ephemeral wisps table, in one bd query (gt-t8tu).
+// ephemeral wisps table, in one bd query.
 //
 // The single query is the contract, not an implementation detail: the callers
 // are hook lookups, which run once per agent per probe, so a query per status
@@ -2937,7 +2933,7 @@ func (b *Beads) ListIssueStatuses(statuses ...IssueStatus) ([]*Issue, error) {
 //
 // A failed union query returns an error and no assignments. bd builds the union
 // by searching both tables, and that search can fail while the issues table
-// still answers (gt-osaep). Reading the issues table alone would return a
+// still answers. Reading the issues table alone would return a
 // partial answer, with the wisps unread and no way for the caller to tell, so
 // the failure is reported instead, naming the query step.
 func (b *Beads) ListAssignedIssueStatuses(assignee string, statuses ...IssueStatus) ([]*Issue, error) {
@@ -3084,7 +3080,7 @@ func quoteBDQueryValue(value string) string {
 // whenever it cannot find a persisted record that the notice was already
 // shown. In isolated mode, filterBeadsEnv strips HOME so bd has nowhere to
 // persist that record, and reprints this banner on every single invocation
-// (gt-iksp) — even under --quiet, and even when the command succeeds.
+// — even under --quiet, and even when the command succeeds.
 const (
 	bdFirstRunMetricsNoticeStart = "Thanks for using bd!"
 	bdFirstRunMetricsNoticeEnd   = "no restart needed)"
@@ -3110,7 +3106,7 @@ func stripFirstRunMetricsNotice(stderr string) string {
 // recorded (beads internal/storage/dolt/store.go). bd reaches that path only
 // when the recorded port was its own bookkeeping or none was configured, so
 // retargeting refreshes .beads/dolt-server.port instead of writing to another
-// project's database — informational, not a failure (gt-5pjp).
+// project's database — informational, not a failure.
 //
 // Both ports in the first line vary, so only its opening fragment and its
 // " (auto-start)" suffix are stable; the arrow between them is U+2192.
@@ -3253,7 +3249,7 @@ func (b *Beads) ListMergeRequests(opts ListOptions) ([]*Issue, error) {
 	}
 
 	// 2. Query the wisps table for merge-request wisps with full data. A
-	// PreloadBeads cache covering this label (gt-92zx) answers from memory;
+	// PreloadBeads cache covering this label answers from memory;
 	// otherwise this runs the label's own wisps query here. The status filter
 	// that used to live in the SQL WHERE clause is applied below instead, since the cache
 	// is fetched unfiltered by status.
@@ -3268,11 +3264,11 @@ func (b *Beads) ListMergeRequests(opts ListOptions) ([]*Issue, error) {
 		if wispErr != nil {
 			// A read token's bd sql is refused by the gateway, which would
 			// strand the dashboard's MR column; bd mol wisp list is a read the
-			// token may run, so that refusal alone falls back to it
-			// (gt-0iam89). An MR *is* the wisp carrying the label, so any
+			// token may run, so that refusal alone falls back to it.
+			// An MR *is* the wisp carrying the label, so any
 			// other failed wisps read is an unreadable merge queue, not an
 			// empty one: degrading to the issues table would drop every live
-			// MR and read as no open merge request (gt-i9wzx).
+			// MR and read as no open merge request.
 			if !gatewaySQLRefused(wispErr) {
 				return nil, markUnavailable(wispErr)
 			}
@@ -3342,7 +3338,7 @@ func listTrackerWisps(store TrackerStore, labels []string) ([]*Issue, error) {
 }
 
 // mergeRequestWispsByLabel is ListMergeRequests' fallback for a read token the
-// gateway refuses bd sql to (gt-0iam89): it keeps the wisps carrying label,
+// gateway refuses bd sql to: it keeps the wisps carrying label,
 // the set listWispsByLabels' join returns, and --all leaves the status filter
 // to finishMergeRequests, as over the sql and cached reads.
 func (b *Beads) mergeRequestWispsByLabel(label string) ([]*Issue, error) {
@@ -3608,7 +3604,7 @@ func (b *Beads) ListByAssignee(assignee string) ([]*Issue, error) {
 // calls this multiple times per invocation (mgr.Get's loadFromBeads fallback,
 // then again in recoveryHookBead's last-resort check), so the redundant
 // subprocesses compounded into a measurable share of check-recovery's ~20s
-// latency (gt-ct3). A single "status=all" query plus client-side precedence
+// latency. A single "status=all" query plus client-side precedence
 // filtering returns the same result with 1 bd call instead of 3.
 func (b *Beads) GetAssignedIssue(assignee string) (*Issue, error) {
 	store, err := b.trackerStore()
@@ -3644,7 +3640,7 @@ func (b *Beads) GetAssignedIssue(assignee string) (*Issue, error) {
 // bd builds old enough to predate the envelope emit a bare array, which the
 // plain-array branch of decodeReadyBoard covers, and the spec dispatcher's
 // board reader has also accepted an "issues" key, so that alias is read when
-// "data" is absent (gt-m7pq, gt-p85pw.7).
+// "data" is absent.
 type readyEnvelope struct {
 	SchemaVersion int             `json:"schema_version"`
 	Data          json.RawMessage `json:"data"`
@@ -3664,7 +3660,7 @@ type readyEnvelope struct {
 // carries no limit field — only returned/total/truncated — so Cap must come
 // from this known default rather than Pagination.Returned, which happens to
 // equal it only because bd stops exactly at the limit when truncated; that
-// coincidence is not an invariant this package enforces (gt-m7pq).
+// coincidence is not an invariant this package enforces.
 const bdReadyDefaultLimit = 100
 
 // parseReadyOutput unmarshals bd ready --json stdout into issues, returning
@@ -3753,12 +3749,12 @@ func hasReadyRows(raw json.RawMessage) bool {
 // Ready returns issues that are ready to work (not blocked). Bookkeeping
 // families (mail, escalations, identity, merge queue, event records) are
 // excluded server-side by the same --exclude flags ReadyDispatchable sends,
-// so the ready query answers the same question on every path (gt-0q80).
+// so the ready query answers the same question on every path.
 //
 // When the ready page came back capped at bd's default limit of 100, Ready
 // returns the page AND an ErrReadyTruncated sentinel so a caller that needs
 // the whole board can tell a full page from a whole board — a board whose
-// size is silently 100 mis-sizes every count built on it (gt-m7pq).
+// size is silently 100 mis-sizes every count built on it.
 //
 // On a tracker-backed rig the tracker store answers and bd does not run.
 func (b *Beads) Ready() ([]*Issue, error) {
@@ -3778,7 +3774,7 @@ func (b *Beads) Ready() ([]*Issue, error) {
 }
 
 // ReadyAll returns every ready issue Ready would, uncapped, and errors on a
-// page bd reports as truncated (gt-59o9). On a tracker-backed rig the tracker
+// page bd reports as truncated. On a tracker-backed rig the tracker
 // store answers and bd does not run.
 func (b *Beads) ReadyAll() ([]*Issue, error) {
 	store, err := b.trackerStore()
@@ -3813,8 +3809,8 @@ func (b *Beads) ReadyAll() ([]*Issue, error) {
 	return issues, nil
 }
 
-// ReadyFiltered runs one ready query with opts' filters applied server-side
-// (gt-p85pw.7), on the same BD_JSON_ENVELOPE=1 path Ready uses: the pagination
+// ReadyFiltered runs one ready query with opts' filters applied server-side,
+// on the same BD_JSON_ENVELOPE=1 path Ready uses: the pagination
 // verdict that makes a cut page a loud answer only arrives with the envelope,
 // and machine mode wraps the payload in a different shape (runMachine).
 //
@@ -3878,11 +3874,11 @@ func ReadyArgs(o ReadyOptions) []string {
 // readyDispatchable is the *Beads path behind the exported free function
 // ReadyDispatchable (ready_helpers.go): ready issues with the town's
 // bookkeeping families (mail, escalations, identity, merge queue, event
-// records) excluded server-side by the same filter Ready sends (gt-0q80): the
+// records) excluded server-side by the same filter Ready sends: the
 // --exclude-label/--exclude-type flags to bd. The exclusion travels with the
 // query, so it holds no matter which table a bead's labels live in at scan
 // time and whether they were hydrated into the response — a filterless fetch
-// followed by a client-side IsNonDispatchableBead pass did not hold (gt-b9wq).
+// followed by a client-side IsNonDispatchableBead pass did not hold.
 //
 // On a tracker-backed rig the tracker store answers and bd does not run.
 // On a bd build old enough to reject the exclude flags, this falls back to
@@ -3931,7 +3927,7 @@ func readyBaseArgs() []string {
 
 // readyMolEnvelope is the shape bd ready --mol --json prints: one molecule's
 // ready steps, each step object wrapping its issue beside the parallel-group
-// metadata callers ignore (gt-e2d9d). Steps stays raw so a steps key that is
+// metadata callers ignore. Steps stays raw so a steps key that is
 // absent (some other object shape) is distinguishable from one that is empty
 // (a molecule with nothing ready).
 type readyMolEnvelope struct {
@@ -4002,7 +3998,7 @@ func (b *Beads) readyForMol(moleculeID string) ([]*Issue, error) {
 // withoutMoleculeRoot drops the molecule's own issue from a ready-step list.
 // bd ready --mol counts the root wisp among its own ready steps, and a walker
 // that keeps it reads the root as a second ready step and continues to it
-// instead of the next one, so the molecule never advances (gt-mejma).
+// instead of the next one, so the molecule never advances.
 func withoutMoleculeRoot(steps []*Issue, moleculeID string) []*Issue {
 	kept := make([]*Issue, 0, len(steps))
 	for _, step := range steps {
@@ -4016,14 +4012,14 @@ func withoutMoleculeRoot(steps []*Issue, moleculeID string) []*Issue {
 
 // errFlagShapedID refuses an issue id that begins with a dash. bd reads a
 // positional id that starts with "-" as a flag, so an id read from a log line
-// or a bead field would choose bd's behavior instead of naming a bead
-// (gt-ecfaa). The id itself is left out of the message: it comes from the same
+// or a bead field would choose bd's behavior instead of naming a bead.
+// The id itself is left out of the message: it comes from the same
 // untrusted source.
 var errFlagShapedID = errors.New("beads: issue id begins with a dash")
 
 // refuseFlagShapedID reports an id bd would read as a flag. Every real bead id
 // starts with a letter or a digit, so a caller that passes one is never
-// refused (gt-ecfaa).
+// refused.
 func refuseFlagShapedID(id string) error {
 	if strings.HasPrefix(id, "-") {
 		return errFlagShapedID
@@ -4069,9 +4065,9 @@ func (b *Beads) Show(id string) (*Issue, error) {
 
 // parseShowIssues reads the issue array bd show --json prints and fails on any
 // other answer: unmarshalling a bare null into a slice leaves it empty with no
-// error, so a show that never answered read as a bead the store does not hold
-// (gt-avfip). bd's error envelope fails the array check too, so absence here
-// never rests on bd's exit status (gt-d7b60).
+// error, so a show that never answered read as a bead the store does not hold.
+// bd's error envelope fails the array check too, so absence here
+// never rests on bd's exit status.
 func parseShowIssues(out []byte) ([]*Issue, error) {
 	trimmed := bytes.TrimSpace(out)
 	if len(trimmed) == 0 || trimmed[0] != '[' {
@@ -4088,7 +4084,7 @@ func parseShowIssues(out []byte) ([]*Issue, error) {
 		if issue.DependenciesUnread {
 			// bd could not read the whole list, so the entries it did print
 			// are not the set: one blocking entry marks the read failed, and
-			// HasUnresolvedBlockers refuses the issue (gt-rxlpuq).
+			// HasUnresolvedBlockers refuses the issue.
 			issue.Dependencies = append(issue.Dependencies, IssueDep{
 				ID:             UnreadDependencyID,
 				Status:         "unread",
@@ -4116,8 +4112,7 @@ func (b *Beads) ShowText(id string, args []string) (string, error) {
 	}
 	// bd reads the Dolt port file from its working directory, not BEADS_DIR, so
 	// the call runs in the database's own directory: forIssueID sets that
-	// directory, and a polecat worktree's .beads holds only a redirect
-	// (gt-p85pw.10).
+	// directory, and a polecat worktree's .beads holds only a redirect.
 	target = target.pinnedToBeadsDir(target.getResolvedBeadsDir())
 	out, err := target.runText(append([]string{"show"}, args...)...)
 	return string(out), err
@@ -4312,7 +4307,7 @@ func (b *Beads) ShowMultiple(ids []string) (map[string]*Issue, error) {
 	}
 
 	// Before routing: a malformed id must not reach a store, whichever store
-	// it would have routed to (gt-ecfaa).
+	// it would have routed to.
 	for _, id := range ids {
 		if err := refuseFlagShapedID(id); err != nil {
 			return nil, err
@@ -4337,8 +4332,7 @@ func (b *Beads) ShowMultiple(ids []string) (map[string]*Issue, error) {
 					// fallback and carries isolation, the server port and the
 					// town root; hand-rolling the wrapper dropped all three, so
 					// a group whose rig was never checked out failed the whole
-					// hydration on a chdir into a directory that does not exist
-					// (gt-m0fvn).
+					// hydration on a chdir into a directory that does not exist.
 					target = b.pinnedToBeadsDir(targetDir)
 				}
 				issues, err := target.showMultipleLocal(groupIDs)
@@ -4367,7 +4361,7 @@ func (b *Beads) showMultipleLocal(ids []string) (map[string]*Issue, error) {
 	// This is the builder that turns ids into positional arguments, and not
 	// every path to it goes through ShowMultiple: verifyBatchClosed re-reads a
 	// closed batch here, so the refusal belongs at the builder rather than only
-	// at the public wrapper (gt-ecfaa, gt-lw0mh). ShowMultiple keeps its own
+	// at the public wrapper. ShowMultiple keeps its own
 	// check before routing so a malformed id refuses the whole call before any
 	// store is reached.
 	for _, id := range ids {
@@ -4713,7 +4707,7 @@ func (b *Beads) Update(id string, opts UpdateOptions) error {
 		args = append(args, "--notes="+*opts.Notes)
 	}
 	if opts.AppendNotes != "" {
-		// The joined form takes a dash-leading note as the value (gt-1q9nl).
+		// The joined form takes a dash-leading note as the value.
 		args = append(args, "--append-notes="+opts.AppendNotes)
 	}
 	for _, pair := range opts.SetMetadata {
@@ -4765,7 +4759,7 @@ func (b *Beads) AddComment(id, comment string) error {
 		// bd reads a bare argument that starts with a dash as flags, so
 		// "- [ ] x" failed the call with "unknown shorthand flag: ' '".
 		// The separator ends flag parsing; everything after it is positional,
-		// so bd takes the text as the comment (gt-m0fvn).
+		// so bd takes the text as the comment.
 		args = append(args, "--")
 	}
 	_, err = b.run(append(args, comment)...)
@@ -4795,7 +4789,7 @@ func (b *Beads) AddCommentAs(id, author, comment string) error {
 	if strings.HasPrefix(comment, "-") {
 		// A bare argument starting with a dash is read as flags, which failed
 		// the call with "unknown shorthand flag: ' '". "--" ends flag parsing
-		// and leaves the comment positional (gt-1q9nl).
+		// and leaves the comment positional.
 		args = append(args, "--")
 	}
 	_, err = b.run(append(args, comment)...)
@@ -4954,7 +4948,7 @@ func (b *Beads) closeInCurrentDB(opts closeOptions, ids ...string) error {
 		// A batch splits its own failures, forced ones included: --force
 		// bypasses bd's policy refusals, not its resolution of each id, so
 		// a forced batch naming an id bd cannot resolve still closes the
-		// rest and says so (be-sut).
+		// rest and says so.
 		return b.batchCloseFailure(ids, err)
 	}
 	if opts.force || len(ids) < 2 {
@@ -5006,7 +5000,7 @@ func (b *Beads) batchCloseFailure(ids []string, err error) error {
 			pe.Err = errors.Join(ErrCloseRefused, err)
 		case allMissing:
 			// bd closes every id a batch can resolve and reports the ids it
-			// cannot as not_found beside them (be-sut), so a batch naming a
+			// cannot as not_found beside them, so a batch naming a
 			// gone id closes the rest and still answers not-found for it.
 			pe.Err = errors.Join(ErrNotFound, err)
 		}
@@ -5081,7 +5075,7 @@ func (b *Beads) verifyBatchClosed(ids []string) error {
 
 // Release moves an in_progress issue back to open status and clears its
 // assignee. It does not force: bd refuses a release of an issue another actor
-// still holds in_progress (gt-v8ujv), so recovering a dead worker's claim is
+// still holds in_progress, so recovering a dead worker's claim is
 // ReleaseIfAssignee or TransferIfAssignee, not this.
 func (b *Beads) Release(id string) error {
 	store, err := b.idTrackerStore(id)
@@ -5110,7 +5104,7 @@ func (b *Beads) AddDependency(issue, dependsOn string) error {
 
 // AddTypedDependency records that issue depends on dependsOn with relation
 // depType, through bd dep add --type. It is one of the writes moved off the
-// library (gt-7iwy0.2). On a tracker-backed rig the tracker store records it.
+// library. On a tracker-backed rig the tracker store records it.
 func (b *Beads) AddTypedDependency(issue, dependsOn, depType string) error {
 	store, err := b.idTrackerStore(issue, dependsOn)
 	if err != nil {
@@ -5180,8 +5174,7 @@ func (b *Beads) depList(id, direction, depType string) ([]IssueDep, error) {
 
 // RemoveDependency removes a dependency.
 //
-// bd's dep remove maintains is_blocked, the journal and row_lock itself
-// (gt-fcxe9.11).
+// bd's dep remove maintains is_blocked, the journal and row_lock itself.
 func (b *Beads) RemoveDependency(issue, dependsOn string) error {
 	store, err := b.idTrackerStore(issue, dependsOn)
 	if err != nil {
@@ -5206,7 +5199,7 @@ func (b *Beads) IsBeadsRepo() bool {
 // for crew and polecat workers. This is the fallback if the SessionStart hook
 // fails, so it carries the same text as the rig's tracked .beads/PRIME.md:
 // TestPrimeContentMatchesTrackedPRIME pins the two together, and a re-sync that
-// edits one without the other fails the gate instead of drifting (gt-lq5kw).
+// edits one without the other fails the gate instead of drifting.
 const primeContent = `# Gas Town Worker Context
 
 > **Context Recovery**: Run ` + "`gt prime`" + ` for full context after compaction or new session.
