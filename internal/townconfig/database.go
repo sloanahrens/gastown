@@ -1,6 +1,6 @@
 package townconfig
 
-// Rig databases (gt-y3pgh.11, D5 Q3).
+// Rig databases (D5 Q3).
 //
 // A rig's database name on the town Dolt server is a gastown fact, and the
 // rig registry holds it: the entry's "dolt_database". It came from the

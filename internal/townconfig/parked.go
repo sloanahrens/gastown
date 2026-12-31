@@ -1,6 +1,6 @@
 package townconfig
 
-// Parked state (gt-y3pgh.4, D5 Q5, G3-11).
+// Parked state (D5 Q5, G3-11).
 //
 // A rig is parked when its mayor/rigs.json entry carries a "parked" record
 // {since, by, reason}. gt rig park and gt rig unpark are the only writers

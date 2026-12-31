@@ -54,7 +54,7 @@ type pkgOutput struct {
 // measurement). Package names are reported relative to module.
 //
 // The budget is on user CPU, not wall or system time, because those two
-// depend on the host (gt-ty2fy, docs/testing.md "The time budget"): under a
+// depend on the host (docs/testing.md "The time budget"): under a
 // loaded full run internal/testpolicy took 13.2 s of wall for the 2.1 s of
 // user CPU it uses alone, and internal/slot's system time went from 1.6 s to
 // 11.1 s while its user time stayed at 0.1-0.2 s.

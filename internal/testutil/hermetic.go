@@ -363,7 +363,7 @@ func (host *harnessHost) startHermetic(opts ...HermeticOption) (*Hermetic, error
 	// same var later in the process lifetime, from inside test bodies — see
 	// the caller's real opt-out instead of an env that was already wiped
 	// before anything checked it. Without this, BEADS_TEST_ALLOW_LIVE_TMUX=1
-	// was a documented but dead opt-out (gt-yav3 MR1 bounce).
+	// was a documented but dead opt-out (MR1 bounce).
 	allowLiveTmux := getenv(host.env, AllowLiveTmuxEnv) == "1"
 
 	scrubEnv(host.env, externalDolt)
@@ -490,11 +490,11 @@ func (host *harnessHost) startHermetic(opts ...HermeticOption) (*Hermetic, error
 // isolateTmuxSocket binds the package-level tmux default socket (see
 // tmux.SetDefaultSocket) to an isolated per-process name so any test in this
 // binary that constructs tmux.NewTmux() lands on a throwaway server instead
-// of a live town's production socket (gt-yav3: a `go test` run inside a live
-// polecat worktree previously inherited GT_TMUX_SOCKET and created real
-// sessions — including ones named like polecats — on the town's tmux
-// server, flapping zombie/capacity readings and risking a phantom-session
-// auto-nuke). Returns the socket name bound and the tmux found, or "" for
+// of a live town's production socket (a `go test` run inside a live polecat
+// worktree previously inherited GT_TMUX_SOCKET and created real sessions —
+// including ones named like polecats — on the town's tmux server, flapping
+// zombie/capacity readings and risking a phantom-session auto-nuke). Returns
+// the socket name bound and the tmux found, or "" for
 // both when tmux isn't installed or AllowLiveTmuxEnv opts out.
 func (h *harnessHost) isolateTmuxSocket() (socket, tmuxPath string) {
 	if getenv(h.env, AllowLiveTmuxEnv) == "1" {
@@ -591,7 +591,7 @@ func scrubEnv(env environment, keepDolt bool) {
 	// Without this, `GT_TEST_DOCKER=1 go test` would be wiped here before
 	// the WithDolt option or any RequireDoltContainer call could read it,
 	// and the opt-in would be a documented but dead switch (same shape as
-	// the AllowLiveTmuxEnv bounce, gt-yav3).
+	// the AllowLiveTmuxEnv bounce).
 	keep := map[string]bool{DockerTestsEnv: true}
 	if keepDolt {
 		for _, k := range doltPassthroughVars {

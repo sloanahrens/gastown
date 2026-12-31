@@ -53,7 +53,7 @@ type DoltOrphanServer struct {
 	ConfigPath string // --config value from argv, or "" if not present
 	// Port and DataDir are the endpoint the process's argv reveals: --port and
 	// --data-dir, else the --config file's directory. Zero/empty when it names
-	// none. They choose the remedy (StrayDoltRemedy, gt-gyw5w).
+	// none. They choose the remedy (StrayDoltRemedy).
 	Port    int
 	DataDir string
 	Age     int    // seconds, from ps etime

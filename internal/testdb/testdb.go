@@ -1,5 +1,5 @@
 // Package testdb owns the one list of database-name prefixes that mark a
-// Dolt database as test cruft (deep review B2-03, gt-fcxe9.9).
+// Dolt database as test cruft (deep review B2-03).
 //
 // Test code mints these names; orphan cleanup, the reaper, the JSONL backup
 // and gt dolt's migrate walk skip or remove them. The list used to live in

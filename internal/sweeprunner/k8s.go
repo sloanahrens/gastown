@@ -130,7 +130,7 @@ const (
 
 	// kindLabelKey and sweepOutKind label a run's output claim, with the rig and
 	// run labels, so a later launch finds the claims of runs that never tore
-	// theirs down (a daemon replaced mid-run, gt-2zl428).
+	// theirs down (a daemon replaced mid-run).
 	kindLabelKey = "gt.dev/kind"
 	sweepOutKind = "sweep-out"
 

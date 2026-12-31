@@ -77,8 +77,8 @@ const (
 const doltServerReadyLog = "Server ready. Accepting connections."
 
 // errDoltReadinessProbe marks a start whose container published its port but
-// did not answer the readiness probe (gt-f6msc: the first read through the
-// published port sat past the DSN's read timeout). The retry replaces such a
+// did not answer the readiness probe (the first read through the published
+// port sat past the DSN's read timeout). The retry replaces such a
 // container with a different one on a new port, and startupAttempts bounds how
 // many replacements a start may burn.
 var errDoltReadinessProbe = errors.New("dolt readiness probe")
@@ -165,8 +165,8 @@ func isReaperRemovingErr(err error) bool {
 // It does not use the testcontainers dolt module: the module's initialize
 // pings and creates its user with database/sql calls that take no context, on
 // a DSN with no read timeout, so a server that accepts the connection and
-// never answers holds the start forever after "Container is ready" (gt-16rk2:
-// a start sat 3.5 minutes there). The image's entrypoint already creates
+// never answers holds the start forever after "Container is ready" (a start
+// sat 3.5 minutes there). The image's entrypoint already creates
 // DOLT_DATABASE, and no test logs in as the module's user.
 func runDoltContainer(ctx context.Context) (ctr testcontainers.Container, err error) {
 	defer func() {
@@ -232,7 +232,7 @@ const doltEntrypointDoneLog = "Dolt init process done. Ready for connections."
 // (claude-yfj). A container's data is ~18 MB; the 2g cap bounds a runaway.
 //
 // Every container is labeled with this test process's pid, host and start time
-// (slot.TestContainerOwnerLabels, gt-ehlga), so the container-gate can tell a
+// (slot.TestContainerOwnerLabels), so the container-gate can tell a
 // container a killed or failed run left behind from a live suite's by
 // ownership instead of by age, and remove it before the next gate waits on it.
 func doltContainerOpts() []testcontainers.ContainerCustomizer {
@@ -594,10 +594,9 @@ func DoltContainerPort() string {
 // TerminateDoltContainer stops and removes the shared Dolt container.
 // Called from TestMain after m.Run(). Returns the termination error instead
 // of swallowing it: a container that fails to terminate keeps running and
-// holding memory on the shared Docker VM until something notices (gt-p98h,
-// gt-n5g6 - a fleet of hours-old leaked containers is exactly how the VM's
-// 7.6GiB got exhausted town-wide, undetected because this used to discard
-// the error).
+// holding memory on the shared Docker VM until something notices (a fleet
+// of hours-old leaked containers is exactly how the VM's 7.6GiB got exhausted
+// town-wide, undetected because this used to discard the error).
 //
 // Before the container goes, the pool's catalog guard runs (releaseDoltPool):
 // a database created or dropped while tests ran fails the package, with an

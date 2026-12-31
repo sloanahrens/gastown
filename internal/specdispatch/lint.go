@@ -240,7 +240,7 @@ type Spec struct {
 	CloseReason string
 	// Metadata is the bead's metadata JSON as bd returned it, filled by the
 	// caller from a full read (a show). The dispatcher reads the consecutive
-	// assignee-lock-timeout count from it (LockTimeoutAttempts, gt-a4cdcd); a
+	// assignee-lock-timeout count from it (LockTimeoutAttempts); a
 	// read that does not carry metadata leaves it empty.
 	Metadata []byte
 	// CommentCount is the comment_count of the row the spec was read from: the

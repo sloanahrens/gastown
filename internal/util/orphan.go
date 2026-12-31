@@ -705,8 +705,8 @@ type ZombieProcess struct {
 //
 // Like FindOrphanedClaudeProcesses, this requires that nobody owns the
 // process: a TTY-less child of a live parent belongs to that parent, not to
-// us (gt-h1tq — deacon patrol runs this scan automatically, so without the
-// ownership test it signaled the same headless `om review` backends).
+// us (deacon patrol runs this scan automatically, so without the ownership
+// test it signaled the same headless `om review` backends).
 func FindZombieClaudeProcesses() ([]ZombieProcess, error) {
 	return findZombieClaudeProcesses(liveSweepDeps())
 }

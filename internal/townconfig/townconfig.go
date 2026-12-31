@@ -1,4 +1,4 @@
-// Package townconfig is the town config kernel (gt-y3pgh.1, wayfinder D5).
+// Package townconfig is the town config kernel (wayfinder D5).
 //
 // Load reads the town's config files once into an immutable, validated Town:
 // mayor/town.json, mayor/rigs.json, settings/config.json, every registered

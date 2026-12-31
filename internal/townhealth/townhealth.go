@@ -1,5 +1,5 @@
-// Package townhealth computes the town's one health signal (wayfinder D8,
-// gt-s3rec.1): a list of fields, each with a verdict and a tag saying how it
+// Package townhealth computes the town's one health signal (wayfinder
+// D8): a list of fields, each with a verdict and a tag saying how it
 // was observed, and an overall verdict that is the worst field's.
 //
 //	LIVE      measured now, by this computation (a Dolt ping, a bd query)
@@ -1612,7 +1612,7 @@ func failedLabelCount(ticks []DispatchTick) int {
 // The count rides as a parenthesised clause after whatever state the field
 // already reads ("ok (2 failed)", "off (2 failed)", "stalled (1 failed)"), so
 // it composes with every state the dispatcher can be in without the state word
-// and the number running together as one phrase (om, gt-q6zoo attempt 1).
+// and the number running together as one phrase (om, attempt 1).
 func withFailedLabels(f Field, n int) Field {
 	detail := fmt.Sprintf("%d bead(s) labeled %s are out of the queue until the label is cleared", n, constants.LabelSpecDispatchFailed)
 	if f.Detail != "" {

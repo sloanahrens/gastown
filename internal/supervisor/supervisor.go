@@ -1,5 +1,5 @@
 // Package supervisor holds the town's only two lifecycle verbs, Kill and
-// Restart (ADR 0003, gt-4k3fj.3). Every automated path that ends or replaces
+// Restart (ADR 0003). Every automated path that ends or replaces
 // a seat's session calls one of them, and they enforce, in one place:
 //
 //   - the seat's hold: an operator park or a supervisor freeze in the seat's
@@ -48,7 +48,7 @@ import (
 	"github.com/steveyegge/gastown/internal/session"
 )
 
-// Default budget: 3 restarts per seat per hour (epic gt-4k3fj item 8).
+// Default budget: 3 restarts per seat per hour.
 const (
 	DefaultBudget = 3
 	DefaultWindow = time.Hour

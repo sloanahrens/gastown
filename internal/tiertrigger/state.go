@@ -30,7 +30,7 @@ var ErrNoRun = errors.New("no record of how the run began")
 // the commit the run began at, and the tracked files that already differed
 // from it. A record reads it to tell a tree that was dirty before the run (so
 // the run tested something other than the commit) from files the run itself
-// dirtied, which say nothing about what it tested (om, gt-e69b2).
+// dirtied, which say nothing about what it tested (om).
 type Run struct {
 	Commit string
 	Dirty  []string
@@ -95,7 +95,7 @@ func (st State) Ran(pkg, commit string, when time.Time) {
 //
 // A recorded commit that is not an object id is an error rather than a git
 // argument: the state file is input, and a record holding a flag or a revision
-// expression must not reach git's command line (om, gt-e69b2).
+// expression must not reach git's command line (om).
 func (st State) Changed(g Git, pkg string) ([]string, error) {
 	rec, ok := st[pkg]
 	if !ok {
@@ -154,7 +154,7 @@ type Package struct {
 // since unreadable is not unchanged and one stale record must not stop the
 // sweep (gt-42nss). Those packages are also returned in unreadable with the
 // diff error, so the caller can name them: a persistently broken repository
-// otherwise turns every package into a full run with no signal (om, gt-42nss).
+// otherwise turns every package into a full run with no signal (om).
 //
 // loc is the zone the daily window is read in and must not be nil.
 func Due(st State, pkgs []Package, g Git, now time.Time, loc *time.Location) (due []string, unreadable map[string]error) {

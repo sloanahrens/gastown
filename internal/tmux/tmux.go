@@ -2083,7 +2083,7 @@ func (t *Tmux) NudgeSessionWithOpts(session, message string, opts NudgeOpts) err
 
 	// 7. Submit with verification — confirms Enter was processed and the
 	// message actually left the composer instead of being stranded by a
-	// swallowed carriage return. (GH#gt-0b5, PR #4461 replacement)
+	// swallowed carriage return. (PR #4461 replacement)
 	if err := t.submitComposer(target, sanitized, readyPromptPrefixForSession(t, session)); err != nil {
 		return fmt.Errorf("nudge to session %q: %w", session, err)
 	}
@@ -2166,7 +2166,7 @@ func (t *Tmux) NudgePane(pane, message string) error {
 
 	// 7. Submit with verification — confirms Enter was processed and the
 	// message actually left the composer instead of being stranded by a
-	// swallowed carriage return. (GH#gt-0b5, PR #4461 replacement)
+	// swallowed carriage return. (PR #4461 replacement)
 	if err := t.submitComposer(pane, sanitized, DefaultReadyPromptPrefix); err != nil {
 		return fmt.Errorf("nudge to pane %q: %w", pane, err)
 	}
@@ -2683,7 +2683,7 @@ func (t *Tmux) GetPanePID(target string) (string, error) {
 // Every unattended agent session is unattached, so for that population this
 // value freezes at session creation time and never moves again — comparing
 // it against a staleness threshold silently collapses to comparing session
-// age against that threshold (see gt-2sln). Prefer GetWindowActivity for
+// age against that threshold. Prefer GetWindowActivity for
 // unattended-session liveness checks.
 func (t *Tmux) GetSessionActivity(session string) (time.Time, error) {
 	out, err := t.run("display-message", "-t", session, "-p", "#{session_activity}")
@@ -2702,7 +2702,7 @@ func (t *Tmux) GetSessionActivity(session string) (time.Time, error) {
 // window. Unlike #{session_activity}, tmux advances #{window_activity} for
 // unattached sessions too — it tracks real pane output rather than client
 // attachment, which makes it the correct liveness signal for unattended
-// agent sessions (see gt-2sln).
+// agent sessions.
 func (t *Tmux) GetWindowActivity(session string) (time.Time, error) {
 	out, err := t.run("display-message", "-t", session, "-p", "#{window_activity}")
 	if err != nil {
@@ -2813,7 +2813,7 @@ func (z ZombieStatus) IsZombie() bool {
 // session creation and the check above silently collapsed to "session age >
 // maxInactivity" — reporting every session older than the threshold as
 // agent-hung. #{window_activity} advances on real pane output for unattached
-// sessions too (see GetWindowActivity, gt-2sln).
+// sessions too (see GetWindowActivity).
 //
 // This is the preferred unified method for zombie detection across all agent types.
 func (t *Tmux) CheckSessionHealth(session string, maxInactivity time.Duration) ZombieStatus {
