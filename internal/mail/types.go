@@ -368,21 +368,6 @@ func (bm *BeadsMessage) ParseLabels() {
 	bm.deliveryState, bm.deliveryAckedBy, bm.deliveryAckedAt = ParseDeliveryLabels(bm.Labels)
 }
 
-// GetCC returns the parsed CC recipients.
-func (bm *BeadsMessage) GetCC() []string {
-	return bm.cc
-}
-
-// IsCCRecipient checks if the given identity is in the CC list.
-func (bm *BeadsMessage) IsCCRecipient(identity string) bool {
-	for _, cc := range bm.cc {
-		if cc == identity {
-			return true
-		}
-	}
-	return false
-}
-
 // ToMessage converts a BeadsMessage to a GGT Message.
 func (bm *BeadsMessage) ToMessage() *Message {
 	// Parse labels to extract metadata
@@ -436,26 +421,6 @@ func (bm *BeadsMessage) ToMessage() *Message {
 		DeliveryAckedBy: bm.deliveryAckedBy,
 		DeliveryAckedAt: bm.deliveryAckedAt,
 	}
-}
-
-// GetQueue returns the queue name for queue messages.
-func (bm *BeadsMessage) GetQueue() string {
-	return bm.queue
-}
-
-// GetChannel returns the channel name for broadcast messages.
-func (bm *BeadsMessage) GetChannel() string {
-	return bm.channel
-}
-
-// GetClaimedBy returns who claimed the queue message.
-func (bm *BeadsMessage) GetClaimedBy() string {
-	return bm.claimedBy
-}
-
-// GetClaimedAt returns when the queue message was claimed.
-func (bm *BeadsMessage) GetClaimedAt() *time.Time {
-	return bm.claimedAt
 }
 
 // IsQueueMessage returns true if this is a queue-routed message.
