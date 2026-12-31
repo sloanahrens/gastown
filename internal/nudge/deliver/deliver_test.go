@@ -280,7 +280,7 @@ func TestDeliveryWaitIdleWarnsWhenNudgeNotConsumed(t *testing.T) {
 
 // TestDeliveryWatcherWarnsWhenNudgeNotConsumed: a watcher that drains a queued
 // nudge into an idle target reports when the target took the input but
-// started no turn, as the direct delivery paths do (gt-eigw).
+// started no turn, as the direct delivery paths do.
 func TestDeliveryWatcherWarnsWhenNudgeNotConsumed(t *testing.T) {
 	t.Parallel()
 	ft := newDeliveryTmux(t, deliveryTarget)
@@ -367,8 +367,8 @@ func (p *probeRecordingTmux) probeWindows() []time.Duration {
 }
 
 // skipProbeAfterCtxEnds: a delivery whose context ends between the nudge and
-// the consumption probe reports the end and does not start the probe
-// (gt-2a2a6). The immediate and wait-idle twins cover both direct-delivery
+// the consumption probe reports the end and does not start the probe.
+// The immediate and wait-idle twins cover both direct-delivery
 // sites: immediate's send, and wait-idle's send once the target has gone idle.
 func skipProbeAfterCtxEnds(t *testing.T, mode string, idle bool) {
 	t.Helper()
@@ -401,7 +401,7 @@ func TestDeliveryWaitIdleSkipsConsumptionProbeAfterCtxEnds(t *testing.T) {
 
 // clampProbeToDeadline: a probe starts with at most the time left on the
 // caller's deadline, not the full ProbeWindow, so the deadline still bounds
-// it (gt-2a2a6). The deadline is an hour so that it cannot end during the
+// it. The deadline is an hour so that it cannot end during the
 // delivery on a loaded host, and the window is above it so that a missing
 // clamp shows as too long rather than passing with no probe.
 func clampProbeToDeadline(t *testing.T, mode string, idle bool) {
@@ -460,7 +460,7 @@ func TestDeliveryWatcherExitsOnEmptyQueue(t *testing.T) {
 }
 
 // TestRequeueAllNudgesGoBack: the ordinary case — nothing was refused, so
-// nothing is reported (gt-isb0g).
+// nothing is reported.
 func TestRequeueAllNudgesGoBack(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -482,7 +482,7 @@ func TestRequeueAllNudgesGoBack(t *testing.T) {
 
 // TestRequeueNamesHowManyNudgesWereNotRequeued: when the queue is full the
 // nudges cannot go back, and the report says how many were not re-queued and
-// where the preserved copies are (gt-isb0g).
+// where the preserved copies are.
 func TestRequeueNamesHowManyNudgesWereNotRequeued(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -508,7 +508,7 @@ func TestRequeueNamesHowManyNudgesWereNotRequeued(t *testing.T) {
 
 // TestRequeueNamesOnlyTheNudgesThatDidNotGoBack: the batch fills the queue
 // partway through, so the report distinguishes the nudge that went back from
-// the one that did not (gt-isb0g).
+// the one that did not.
 func TestRequeueNamesOnlyTheNudgesThatDidNotGoBack(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

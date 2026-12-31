@@ -21,7 +21,7 @@ func probeAnswering(verdict tmux.InputConsumption, err error, gotWindow *time.Du
 }
 
 // TestConsumptionWarningForEachVerdict pins what a nudge sender is told for
-// each thing the probe can see (gt-eigw, gt-7xnv): a wedged target is named
+// each thing the probe can see: a wedged target is named
 // with the recovery; an unreadable pane or an undated freeze is UNKNOWN and
 // never claims a wedge; a consumed or inconclusive delivery says nothing.
 func TestConsumptionWarningForEachVerdict(t *testing.T) {
