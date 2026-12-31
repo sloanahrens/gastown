@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"encoding/json"
 	"slices"
 	"testing"
 	"time"
@@ -9,7 +10,7 @@ import (
 )
 
 // gateRunHeader is the column list gate_runs.csv is written under, in order.
-var gateRunHeader = []string{"ts", "rig", "bead", "sha", "run_id", "queue_s", "run_s", "setup_s", "lint_s", "build_s", "unit_wall_s", "tier_s", "tier_bar_s", "over", "pole_pkg", "pole_s", "num_cpu", "gomaxprocs", "cgroup", "cached_pkgs", "passed", "running_runs", "runner_periods", "runner_throttled", "runner_throttled_usec", "runner_usage_usec", "load1"}
+var gateRunHeader = []string{"ts", "rig", "bead", "sha", "run_id", "queue_s", "run_s", "setup_s", "lint_s", "build_s", "unit_wall_s", "tier_s", "tier_bar_s", "over", "pole_pkg", "pole_s", "num_cpu", "gomaxprocs", "cgroup", "cached_pkgs", "passed", "running_runs", "runner_periods", "runner_throttled", "runner_throttled_usec", "runner_usage_usec", "load1", "runner_cpu_some_usec", "runner_cpu_full_usec", "runner_memory_some_usec", "runner_memory_full_usec"}
 
 // gateRunFixture is a run with every field off its zero value.
 func gateRunFixture() land.GateRun {
@@ -83,6 +84,10 @@ func TestGateRunRowsCellFormats(t *testing.T) {
 		{"a run with no load reading is an empty load1 cell", func(r *land.GateRun) { r.Load1 = nil }, "load1", ""},
 		{"a run written before usage existed reads 0", func(r *land.GateRun) { r.RunnerUsageUsec = 0 }, "runner_usage_usec", "0"},
 		{"a run whose usage reading was not taken is -1", func(r *land.GateRun) { r.RunnerUsageUsec = -1 }, "runner_usage_usec", "-1"},
+		{"a runner's some CPU stall total is -1 when not taken", func(r *land.GateRun) { r.RunnerCPUSomeUsec = -1 }, "runner_cpu_some_usec", "-1"},
+		{"a runner's full CPU stall total is -1 when not taken", func(r *land.GateRun) { r.RunnerCPUFullUsec = -1 }, "runner_cpu_full_usec", "-1"},
+		{"a runner's some memory stall total is -1 when not taken", func(r *land.GateRun) { r.RunnerMemorySomeUsec = -1 }, "runner_memory_some_usec", "-1"},
+		{"a runner's full memory stall total is -1 when not taken", func(r *land.GateRun) { r.RunnerMemoryFullUsec = -1 }, "runner_memory_full_usec", "-1"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -94,5 +99,22 @@ func TestGateRunRowsCellFormats(t *testing.T) {
 				t.Errorf("%s = %q, want %q", tc.column, got, tc.want)
 			}
 		})
+	}
+}
+
+// TestGateRunRowsLegacyJSONWithoutStallTotalsRendersZero decodes a row written before the
+// stall total fields existed; all four cells read 0, never empty.
+func TestGateRunRowsLegacyJSONWithoutStallTotalsRendersZero(t *testing.T) {
+	t.Parallel()
+	var run land.GateRun
+	if err := json.Unmarshal([]byte(`{"ts":"2026-11-19T04:19:05Z","rig":"gastown","bead":"gt-qh6p8w"}`), &run); err != nil {
+		t.Fatalf("decode legacy gate run: %v", err)
+	}
+	columns, rows := GateRunRows([]land.GateRun{run})
+	cells := gateRunByName(t, columns, rows[0])
+	for _, name := range []string{"runner_cpu_some_usec", "runner_cpu_full_usec", "runner_memory_some_usec", "runner_memory_full_usec"} {
+		if cells[name] != "0" {
+			t.Errorf("%s = %q, want 0", name, cells[name])
+		}
 	}
 }

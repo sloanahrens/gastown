@@ -9,7 +9,7 @@ import (
 )
 
 // gateRunColumns is the header gate_runs.csv is written under, in order.
-var gateRunColumns = []string{"ts", "rig", "bead", "sha", "run_id", "queue_s", "run_s", "setup_s", "lint_s", "build_s", "unit_wall_s", "tier_s", "tier_bar_s", "over", "pole_pkg", "pole_s", "num_cpu", "gomaxprocs", "cgroup", "cached_pkgs", "passed", "running_runs", "runner_periods", "runner_throttled", "runner_throttled_usec", "runner_usage_usec", "load1"}
+var gateRunColumns = []string{"ts", "rig", "bead", "sha", "run_id", "queue_s", "run_s", "setup_s", "lint_s", "build_s", "unit_wall_s", "tier_s", "tier_bar_s", "over", "pole_pkg", "pole_s", "num_cpu", "gomaxprocs", "cgroup", "cached_pkgs", "passed", "running_runs", "runner_periods", "runner_throttled", "runner_throttled_usec", "runner_usage_usec", "load1", "runner_cpu_some_usec", "runner_cpu_full_usec", "runner_memory_some_usec", "runner_memory_full_usec"}
 
 // GateRunRows renders one row per gate run in landings.csv's cell format: a
 // boolean as 1 or 0, a float through FormatFloat, an empty string as empty.
@@ -51,6 +51,10 @@ func gateRunCells(run land.GateRun) []string {
 		strconv.FormatInt(run.RunnerThrottledUsec, 10),
 		strconv.FormatInt(run.RunnerUsageUsec, 10),
 		loadCell(run.Load1),
+		strconv.FormatInt(run.RunnerCPUSomeUsec, 10),
+		strconv.FormatInt(run.RunnerCPUFullUsec, 10),
+		strconv.FormatInt(run.RunnerMemorySomeUsec, 10),
+		strconv.FormatInt(run.RunnerMemoryFullUsec, 10),
 	}
 }
 
