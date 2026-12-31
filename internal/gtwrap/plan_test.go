@@ -204,7 +204,7 @@ func TestPlanDefaultsTheOperatorActor(t *testing.T) {
 		{"bd with no terminal", "bd", []string{"GT_TOWN=/town"}, false, []string{"GT_TOWN=/town"}},
 		{"om on a terminal", "om", []string{"GT_TOWN=/town"}, true, []string{"GT_TOWN=/town"}},
 		{"hm on a terminal", "hm", []string{"GT_TOWN=/town"}, true, []string{"GT_TOWN=/town"}},
-		{"gt with CLAUDECODE set", "gt", []string{"CLAUDECODE=1", "GT_TOWN=/town"}, true, []string{"GT_TOWN=/town"}},
+		{"gt with CLAUDECODE set", "gt", []string{"CLAUDECODE=1", "GT_TOWN=/town"}, true, []string{"CLAUDECODE=1", "GT_TOWN=/town"}},
 		{"gt with CLAUDE_AGENT_NAME set", "gt", []string{"CLAUDE_AGENT_NAME=ace", "GT_TOWN=/town"}, true, []string{"CLAUDE_AGENT_NAME=ace", "GT_TOWN=/town"}},
 		{"gt with GT_ROLE set", "gt", []string{"GT_ROLE=polecat", "GT_TOWN=/town"}, true, []string{"GT_ROLE=polecat", "GT_TOWN=/town"}},
 		{"gt with a caller's BD_ACTOR", "gt", []string{"BD_ACTOR=town/crew/dipper", "GT_TOWN=/town"}, true, []string{"BD_ACTOR=town/crew/dipper", "GT_TOWN=/town"}},
@@ -219,6 +219,37 @@ func TestPlanDefaultsTheOperatorActor(t *testing.T) {
 			}
 			if !slices.Equal(call.Env, tt.want) {
 				t.Fatalf("Plan(%q) forwarded %d entries that differ from the %d wanted", tt.tool, len(call.Env), len(tt.want))
+			}
+		})
+	}
+}
+
+// The wrapper in the container plans the call again from what crossed, on a
+// terminal. It must not name an agent's call the operator's, and a person's
+// hand-typed call must still carry the operator actor after both.
+func TestPlanAgentCallStaysUnnamedAcrossASecondWrapper(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name         string
+		input        []string
+		wantOperator bool
+	}{
+		{"an agent session with no actor", []string{"CLAUDECODE=1"}, false},
+		{"a hand-typed call", nil, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			first, err := Plan("bd", []string{"status"}, tt.input, "/town", true)
+			if err != nil {
+				t.Fatalf("first Plan returned an error: %v", err)
+			}
+			second, err := Plan("bd", []string{"status"}, first.Env, "/town", true)
+			if err != nil {
+				t.Fatalf("second Plan returned an error: %v", err)
+			}
+			if got := slices.Contains(second.Env, operatorActorEntry); got != tt.wantOperator {
+				t.Fatalf("after two wrappers the call carries the operator actor: %t, want %t", got, tt.wantOperator)
 			}
 		})
 	}
