@@ -22,7 +22,7 @@ const BackupNameAttempts = 100
 // The copies kept beside a config file after each backup: the newest
 // backupRetentionCount, and every copy younger than backupRetentionAge. A copy
 // is written on every config change and the changes are frequent, so a
-// directory with nothing pruning it grows without limit (gt-9tx8h). A week
+// directory with nothing pruning it grows without limit. A week
 // covers an operator back from a holiday; the count covers a busy afternoon of
 // model switches.
 const (
@@ -67,14 +67,14 @@ type backupRun struct {
 // -3, ... instead, because the only copy of a file must not be lost to a second
 // write inside one stamp's resolution. More than BackupNameAttempts taken names
 // is an error, so a directory that collects copies is reported rather than
-// searched forever (gt-jaagc).
+// searched forever.
 func BackupFile(path, stamp string) (string, error) {
 	return backupFile(path, stamp, backupRun{now: time.Now, write: writeBackupCopy, prune: pruneCopies})
 }
 
 // BackupFileRetained is BackupFile with the retention it prunes by, and a line
 // reported to removed for each copy it deletes, so a caller that must say what
-// it dropped can (gt-yjzepk.4).
+// it dropped can.
 func BackupFileRetained(path, stamp string, r BackupRetention, removed func(string)) (string, error) {
 	return backupFile(path, stamp, backupRun{
 		now:   time.Now,
@@ -87,7 +87,7 @@ func BackupFileRetained(path, stamp string, r BackupRetention, removed func(stri
 
 // BackupFileRetainedWithoutPrune copies path like BackupFileRetained and
 // prunes nothing: a caller whose own write can still fail runs PruneBackups
-// after it succeeds, so a failed write deletes no older copy (gt-yjzepk.4).
+// after it succeeds, so a failed write deletes no older copy.
 func BackupFileRetainedWithoutPrune(path, stamp string) (string, error) {
 	return backupFile(path, stamp, backupRun{
 		now:   time.Now,
@@ -97,7 +97,7 @@ func BackupFileRetainedWithoutPrune(path, stamp string) (string, error) {
 }
 
 // PruneBackups removes the copies of path outside r, keeping keep and reporting
-// each copy it deletes to removed (gt-yjzepk.4).
+// each copy it deletes to removed.
 func PruneBackups(path, keep string, r BackupRetention, removed func(string)) error {
 	return pruneBackupsTo(path, keep, time.Now(), r, os.ReadDir, removed)
 }

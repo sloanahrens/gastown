@@ -198,7 +198,7 @@ func TestLoadAgentRegistryForTown(t *testing.T) {
 		t.Fatal("built-in 'claude' not found after loading registry")
 	}
 
-	// Loading a registry changes nothing process-wide (gt-rg4f1).
+	// Loading a registry changes nothing process-wide.
 	if GetAgentPresetByName("my-agent") != nil {
 		t.Fatal("custom agent leaked into the built-in registry")
 	}
@@ -676,7 +676,7 @@ func TestLoadAgentRegistryForRig(t *testing.T) {
 		}
 
 		// A rig without its own file gets the built-in claude preset, not
-		// the one loaded for another rig above (gt-rg4f1).
+		// the one loaded for another rig above.
 		info := reg.Preset("claude")
 		if info == nil {
 			t.Fatal("expected built-in claude preset")

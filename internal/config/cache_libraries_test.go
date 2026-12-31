@@ -15,7 +15,7 @@ func listProxyProfile(list string) SandboxProfile {
 }
 
 // cache_libraries needs a claim, gt.local/ modules and a credential-free http or
-// https proxy; a profile without it validates as before (gt-rms7ma).
+// https proxy; a profile without it validates as before.
 func TestSandboxProfileCacheLibraries(t *testing.T) {
 	t.Parallel()
 	const claim, proxy, mod = "gt-shared-cache", "https://goproxy.example.com", "gt.local/tools"
@@ -71,7 +71,7 @@ func TestSandboxProfileCacheLibraries(t *testing.T) {
 	}
 }
 
-// A refused proxy must not echo its password into the error (gt-rms7ma).
+// A refused proxy must not echo its password into the error.
 func TestSandboxProfileCacheLibrariesProxyErrorOmitsPassword(t *testing.T) {
 	t.Parallel()
 	err := libsProfile("gt-shared-cache", "https://ci:pw-fixture@goproxy.example.com", "gt.local/tools").Validate("gastown")
@@ -80,7 +80,7 @@ func TestSandboxProfileCacheLibrariesProxyErrorOmitsPassword(t *testing.T) {
 	}
 }
 
-// ListingProxy is the list_proxy when set, else the proxy (gt-c5qgr6).
+// ListingProxy is the list_proxy when set, else the proxy.
 func TestSandboxCacheLibrariesListingProxy(t *testing.T) {
 	t.Parallel()
 	libs := SandboxCacheLibraries{Proxy: "https://goproxy.example.com"}

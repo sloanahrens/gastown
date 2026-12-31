@@ -53,8 +53,8 @@ func IsValidTier(tier string) bool {
 var TierManagedRoles = []string{"polecat", "crew"}
 
 // tierAgentRoles is the subset of TierManagedRoles whose agent a tier sets in
-// role_agents. The polecat's agents are the seats in polecat_pool.seats
-// (gt-mukgk), so role_agents.polecat is a retired key that a tier never
+// role_agents. The polecat's agents are the seats in polecat_pool.seats,
+// so role_agents.polecat is a retired key that a tier never
 // writes. A tier still sets the polecat's effort.
 var tierAgentRoles = []string{"crew"}
 
@@ -207,7 +207,7 @@ func groqCompoundPreset() *RuntimeConfig {
 	// Env, and all normalisation logic stay in one place (agents.go). The Env
 	// keeps the ${GROQ_API_KEY} reference rather than the key's value: the
 	// reference is what ApplyCostTier writes into settings, and ExpandEnvRefs
-	// resolves it at spawn (gt-yih1).
+	// resolves it at spawn.
 	return RuntimeConfigFromPreset(AgentGroqCompound)
 }
 
