@@ -20,7 +20,7 @@ Writing a guard test that reads files its own package does not own, such as one 
 
 Adding a branch check? Judge the branch in `internal/presubmit` over readers — the diff and whatever else the check reads — so its tests run no process, and write the command that reads the real files under `internal/presubmit/cmd`. Wire it into the landing gate rather than `make presubmit` alone: the Makefile calls it from `gate-branch-checks` (before lint) or `gate-test` (after the build), as it calls `internal/land/cmd/changedpkgs` for presubmit.
 
-A nested module is invisible to `go test ./...` and `golangci-lint` at the root. The Makefile's `NESTED_MODULES` (plugins and `tracker/`) are built by the gate and presubmit; `TESTED_MODULES` (today `tracker/`, the town tracker) are also vetted and tested after the root suite in `make gate`, tested by `make presubmit` when the branch changes them, and linted by `make lint`. Add a module to `TESTED_MODULES` only with its own cases in the retired makefile-gate shell test (deleted by gt-u560q.28). `tracker/` tests that need a real PostgreSQL 17 (`tracker/store/pgtest`) carry the `integration` tag and run in `make test-integration`, not in the gate; set `TRACKER_PG_BIN` when `postgres` is not on `PATH` or in the Homebrew keg.
+A nested module is invisible to `go test ./...` and `golangci-lint` at the root. The Makefile's `NESTED_MODULES` (plugins and `tracker/`) are built by the gate and presubmit; `TESTED_MODULES` (today `tracker/`, the town tracker) are also vetted and tested after the root suite in `make gate`, tested by `make presubmit` when the branch changes them, and linted by `make lint`. Add a module to `TESTED_MODULES` only with its own cases in `internal/makegate`, beside those in `tracker_integration_test.go` (integration tier, so the landing gate does not run them). `tracker/` tests that need a real PostgreSQL 17 (`tracker/store/pgtest`) carry the `integration` tag and run in `make test-integration`, not in the gate; set `TRACKER_PG_BIN` when `postgres` is not on `PATH` or in the Homebrew keg.
 
 Exit codes, for every target:
 - 0 means green.
@@ -51,7 +51,7 @@ A test in this tier that cannot pass gets one of two answers, never a filter:
 - **delete it**, naming it and the reason in the commit that deletes it, as the triage rules below require; or
 - **skip it in place**, with the blocker named — a bead id and the evidence — so the missing coverage is visible in the run.
 
-The retired makefile-gate shell test (deleted by gt-u560q.28) pins the no-filter rule and exercises it on the recipe this target carried before gt-ik4a1.2.
+`TestIntegrationTestIntegrationPassesNoRunNameFilter` and `TestIntegrationTestIntegrationNoFilterCheckRejectsTheRecipeThatPassedRun` in `internal/makegate` pin the no-filter rule and exercise it on the recipe this target carried before gt-ik4a1.2; they are integration-tier tests, so the landing gate does not run them.
 
 The bd gateway's real-bd proofs in `internal/bdgateway` skip unless their inputs are set, and `proofPrereqs` names every missing one in the skip line. Set `BD_PROOF_BEAD` (a bead id the Dolt database holds) and `BEADS_DOLT_SERVER_HOST` with `BEADS_DOLT_SERVER_PORT` (the town's Dolt endpoint, which `gt dolt status` names), point `BD_REAL_BIN` at a native bd at the town's schema, and set `BD_PROOF_REQUIRE=1` so a missing input fails instead of skipping; run the proof by hand from the repository root with `BD_PROOF_BEAD=<bead> BEADS_DOLT_SERVER_HOST=127.0.0.1 BEADS_DOLT_SERVER_PORT=3307 BD_REAL_BIN=<bd> BD_PROOF_REQUIRE=1 go test -tags integration ./internal/bdgateway -count=1`.
 
@@ -59,7 +59,7 @@ A package whose unit-tier test files call a container entry point is Docker-back
 - it fails on a Docker-backed package that is not listed;
 - it fails on a listed package that no longer calls an entry point.
 
-The retired makefile-gate shell test (deleted by gt-u560q.28) pins the contract through a dry run of make (its `-n` flag): the stage order, no `gt slot run`, the opt-in written off, the test-Dolt init pool at the town slot count, the deleted targets gone, and every `docker.txt` package in the integration tier.
+`TestIntegrationGateRunsBuildThenUnitTierWithLintBeside`, `TestIntegrationGateNeverTakesTheSlot`, `TestIntegrationGateWritesTheContainerOptInOff`, `TestIntegrationTestIntegrationSetsTheTestDoltInitPoolToTheTownSlotCount`, `TestIntegrationGateRetiredTargetsAreGone` and `TestIntegrationTestIntegrationRunsEveryPackageInDockerTxt` in `internal/makegate` pin the contract through a dry run of make (its `-n` flag) or, for the retired targets, the Makefile text: the stage order, no `gt slot run`, the opt-in written off, the test-Dolt init pool at the town slot count, the deleted targets gone, and every `docker.txt` package in the integration tier; they are integration-tier tests, so the landing gate does not run them.
 
 ## Two tiers
 
