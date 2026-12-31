@@ -206,6 +206,7 @@ func TestJudgeNamesWhyAReturnWasNotJudged(t *testing.T) {
 	a := presubmit.Finding{Path: "a/x.go", Line: 4, Text: "return err"}
 	b := presubmit.Finding{Path: "b/y.go", Line: 6, Text: "return err"}
 	none := func(string) bool { return false }
+	boom := errors.New("diff")
 	passA := "{\"Action\":\"pass\",\"Package\":\"m/a\"}\n"
 	passB := "{\"Action\":\"pass\",\"Package\":\"m/b\"}\n"
 	failA := "{\"Action\":\"fail\",\"Package\":\"m/a\"}\n"
@@ -249,6 +250,13 @@ func TestJudgeNamesWhyAReturnWasNotJudged(t *testing.T) {
 				t.Errorf("report = %q: excluded wording present %v, want %v", out.String(), got, len(tc.want.Excluded) > 0)
 			}
 		})
+	}
+
+	// A diff that cannot be read is an error from judge, with no result: the check refuses rather than
+	// judging a branch it could not read (gt-htpqhx).
+	res, err := judge(iotest.ErrReader(boom), strings.NewReader(streamCover), "m", "", nil, none)
+	if !errors.Is(err, boom) || !reflect.DeepEqual(res, presubmit.Result{}) {
+		t.Errorf("judge over an unreadable diff = %+v, %v; want the zero result and the reader's error", res, err)
 	}
 }
 

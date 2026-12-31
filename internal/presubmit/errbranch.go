@@ -46,6 +46,7 @@ type Result struct {
 	Excluded []Finding
 	// NotPassed are the added error returns in packages that did not pass their tests: the caller
 	// dropped their cover blocks, so a failing test is why they were not judged.
+	// A return filed here does not fail the check by itself; a branch with no return judged still fails, as it did before this field.
 	NotPassed []Finding
 }
 
