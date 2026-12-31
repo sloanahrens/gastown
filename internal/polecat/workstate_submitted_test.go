@@ -8,8 +8,8 @@ import (
 
 // TestDecideWorkstateSubmittedIsNotARecoveryCase is the gt-eqiid regression for
 // the class-1 false positive: `gt polecat check-recovery-batch` reported
-// NEEDS_RECOVERY / lifecycle_state=submitted for amber (gt-acdfp) and pearl
-// (gt-tt8sg) — polecats whose bead is status=hooked with gt:ready-to-land,
+// NEEDS_RECOVERY / lifecycle_state=submitted for amber and pearl
+// — polecats whose bead is status=hooked with gt:ready-to-land,
 // i.e. work gt done handed to the landing worker.
 //
 // StateSubmitted is deliberately not reuse-eligible, so the classifier's
@@ -81,7 +81,7 @@ func TestDecideWorkstateSubmittedDoesNotOutrankAWorkingSession(t *testing.T) {
 }
 
 // TestDecideWorkstateSubmittedReportsMeasuredGitRisk pins the report-only half,
-// the same shape the not-idle branch uses (gt-d9z9z): landing reads the pushed
+// the same shape the not-idle branch uses: landing reads the pushed
 // branch, so a worktree a live probe measured dirty does not change the verdict
 // — but the reader should see it without re-probing, and an unmeasured probe's
 // zero values are not facts.
@@ -131,7 +131,7 @@ func TestDecideWorkstateSubmittedReportsMeasuredGitRisk(t *testing.T) {
 // seat is waiting on nothing. Reporting it hands-off would bury the one signal
 // that says the submission did not happen — and because gt done sets those
 // flags on the very seats this verdict was introduced for, "hands-off" is
-// exactly the wrong answer there (gt-eqiid).
+// exactly the wrong answer there.
 //
 // The PENDING_MR arm above tests the same two facts for the same reason;
 // these cases pin the SUBMITTED arm and its interaction with the not-idle

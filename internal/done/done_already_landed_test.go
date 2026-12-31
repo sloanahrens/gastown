@@ -10,8 +10,8 @@ import (
 
 // A bead whose notes already carry the landing record has nothing left to
 // preserve, so gt done pushes nothing for it on either the COMPLETED or the
-// ESCALATED exit; the lease alone cannot tell origin's tip is the landed work
-// (gt-ijimsb). A bead without the record pushes once, as before.
+// ESCALATED exit; the lease alone cannot tell origin's tip is the landed work.
+// A bead without the record pushes once, as before.
 const alreadyLandedNotes = "LANDING RECORD\nlanded_commit: 5ada1a68\npatch_id: p1\ntarget: main"
 
 // landedLine is the one line a skipped push prints.

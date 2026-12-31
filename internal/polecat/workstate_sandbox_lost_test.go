@@ -10,7 +10,7 @@ import (
 // work: the verdict names that, the seat is neither reusable nor safe to nuke,
 // and it counts toward capacity until the bead is sent back for rework. A
 // finished or submitted bead, a surviving branch, a sandbox the gateway did not
-// affirm gone, and a seat that names no bead are not lost work (gt-qq6rg.3).
+// affirm gone, and a seat that names no bead are not lost work.
 func TestDecideWorkstateOfASandboxSeatWithLostWork(t *testing.T) {
 	t.Parallel()
 	// A seat that ended idle and clean in a gone sandbox: nothing else to refuse.

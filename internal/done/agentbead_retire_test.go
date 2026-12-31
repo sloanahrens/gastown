@@ -56,7 +56,7 @@ func scanNonTestGo(t *testing.T, tree *gosrc.Tree, dir string, visit func(path s
 	}
 }
 
-// fixedAgentBeadCreators stay forbidden after their API is deleted (gt-pxhg8u).
+// fixedAgentBeadCreators stay forbidden after their API is deleted.
 var fixedAgentBeadCreators = []string{
 	"CreateAgentBead",
 	"CreateOrReopenAgentBead",
@@ -65,7 +65,7 @@ var fixedAgentBeadCreators = []string{
 }
 
 // agentBeadCreators builds the forbidden set from every AgentBead creator the scan finds in dir,
-// plus the fixed names that outlive the API (gt-pxhg8u).
+// plus the fixed names that outlive the API.
 func agentBeadCreators(t *testing.T, tree *gosrc.Tree, dir string) map[string]bool {
 	t.Helper()
 	forbidden := map[string]bool{}
@@ -91,7 +91,7 @@ func agentBeadCreators(t *testing.T, tree *gosrc.Tree, dir string) map[string]bo
 	return forbidden
 }
 
-// TestAgentBeadRetireFixedCreatorNamesStayForbidden: the fixed creators are forbidden even when no scanned package declares them (gt-pxhg8u).
+// TestAgentBeadRetireFixedCreatorNamesStayForbidden: the fixed creators are forbidden even when no scanned package declares them.
 func TestAgentBeadRetireFixedCreatorNamesStayForbidden(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -106,7 +106,7 @@ func TestAgentBeadRetireFixedCreatorNamesStayForbidden(t *testing.T) {
 	}
 }
 
-// TestAgentBeadRetireScanFindsDeclaredCreators: the scan still finds an exported creator a package declares, beside the fixed names (gt-pxhg8u).
+// TestAgentBeadRetireScanFindsDeclaredCreators: the scan still finds an exported creator a package declares, beside the fixed names.
 func TestAgentBeadRetireScanFindsDeclaredCreators(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -122,7 +122,7 @@ func TestAgentBeadRetireScanFindsDeclaredCreators(t *testing.T) {
 	}
 }
 
-// TestAgentBeadRetireNoRecreate scans internal/done so a call that creates or reopens an agent bead fails (gt-pb64nj).
+// TestAgentBeadRetireNoRecreate scans internal/done so a call that creates or reopens an agent bead fails.
 func TestAgentBeadRetireNoRecreate(t *testing.T) {
 	t.Parallel()
 	repoRoot := modroot.Root(t)

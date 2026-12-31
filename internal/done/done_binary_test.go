@@ -57,7 +57,7 @@ func TestBuiltBinaryRefusal(t *testing.T) {
 }
 
 // TestBuiltBinaryWiring: checkBranchForSubmit runs the binary check after the
-// throwaway one, and --allow-throwaway-paths skips both (gt-a2g6rq).
+// throwaway one, and --allow-throwaway-paths skips both.
 func TestBuiltBinaryWiring(t *testing.T) {
 	t.Parallel()
 	newRun := func(t *testing.T, allow bool, throwawayErr error) *doneRun {

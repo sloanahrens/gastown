@@ -85,7 +85,7 @@ func TestCrewSubmitMarksPushedBranchReadyToLand(t *testing.T) {
 
 // TestCrewSubmitPrintsNextStep: a crew submission that marks the bead ready
 // ends its output with the line naming gt land wait, so a crew session that
-// has forgotten its workflow still learns what to do next (gt-2ass0).
+// has forgotten its workflow still learns what to do next.
 func TestCrewSubmitPrintsNextStep(t *testing.T) {
 	t.Parallel()
 	h := newCrewSubmitHarness(t)
@@ -157,7 +157,7 @@ func TestCrewSubmitRefusals(t *testing.T) {
 
 // TestCrewDoneClaimsUnassignedBead: a crew submission of a bead nobody holds
 // leaves it in progress under the submitter, so a rejection keeps it with the
-// bird instead of releasing it to dispatch (gt-sa0bna).
+// bird instead of releasing it to dispatch.
 func TestCrewDoneClaimsUnassignedBead(t *testing.T) {
 	t.Parallel()
 	h := newCrewSubmitHarness(t)
@@ -181,7 +181,7 @@ func TestCrewDoneClaimsUnassignedBead(t *testing.T) {
 
 // TestCrewDoneClaimOverPolecatHolderRecordsHolderSeat: a crew submission that
 // claims a bead a polecat seat holds records that seat in the same write, so
-// the landing can still name the seat its assignee overwrote (gt-bulryp).
+// the landing can still name the seat its assignee overwrote.
 func TestCrewDoneClaimOverPolecatHolderRecordsHolderSeat(t *testing.T) {
 	t.Parallel()
 	const holder = "gastown/polecats/agate"
@@ -262,7 +262,7 @@ func crewEnv(env map[string]string) func(string) string {
 // TestCrewActorFromEnv: a crew submission writes as the session's agent
 // identity, never as the git committer the shell carries, which is the human
 // when the human runs gt done by hand — a submission the landing worker
-// refuses (gt-i817y). A session naming no identity names "" here, so gt done
+// refuses. A session naming no identity names "" here, so gt done
 // keeps the committer it always fell back to.
 func TestCrewActorFromEnv(t *testing.T) {
 	t.Parallel()
@@ -305,8 +305,7 @@ func crewRunFromEnv(t *testing.T, h *submitHarness, env map[string]string, commi
 
 // TestCrewSubmitCommentAuthoredBySessionActor: the Submitted-for-landing
 // comment the landing worker reads is added under BEADS_ACTOR when the
-// session has one, not under the git user.name the human's checkout carries
-// (gt-i817y).
+// session has one, not under the git user.name the human's checkout carries.
 func TestCrewSubmitCommentAuthoredBySessionActor(t *testing.T) {
 	t.Parallel()
 	const actor = "town/crew/overseer"
@@ -370,7 +369,7 @@ func TestCrewDoneRunSenderPrefersSessionActor(t *testing.T) {
 }
 
 // TestCrewSubmitRefusesWithNoIdentity: a submission nobody can be attributed
-// to is refused before any gate runs or any comment is written (gt-i817y).
+// to is refused before any gate runs or any comment is written.
 func TestCrewSubmitRefusesWithNoIdentity(t *testing.T) {
 	t.Parallel()
 	h := newCrewSubmitHarness(t)
@@ -387,7 +386,7 @@ func TestCrewSubmitRefusesWithNoIdentity(t *testing.T) {
 }
 
 // TestDoneIsCrewRun: crew is detected positively (a crew role, actor or
-// worktree path) and any polecat trace rules it out (gt-avwp2).
+// worktree path) and any polecat trace rules it out.
 func TestDoneIsCrewRun(t *testing.T) {
 	t.Parallel()
 	const (
@@ -471,9 +470,9 @@ func setCrewAssignee(t *testing.T, h *submitHarness, assignee string) {
 // TestClaimForCrewSubmit: a crew submission claims a bead nobody else is
 // building for the submitter, so the landing worker's rejection path keeps it
 // with that owner instead of releasing it to dispatch and getting the branch
-// built a second time (gt-42cryp). An unassigned bead and a polecat-held bead
+// built a second time. An unassigned bead and a polecat-held bead
 // are claimed; a bead another crew member holds is left as it is. A claim that
-// replaces a polecat seat records that seat as a holder note (gt-bulryp); an
+// replaces a polecat seat records that seat as a holder note; an
 // unassigned or bird-held bead gets none. A failed write is returned, never
 // read as a successful claim.
 func TestClaimForCrewSubmit(t *testing.T) {
