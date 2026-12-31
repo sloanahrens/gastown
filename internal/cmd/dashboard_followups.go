@@ -11,7 +11,7 @@ import (
 // follow-up in the rig that landed the bead, so one pinned list would read the
 // town's store alone while the rigs hold nearly all of them. The reader lists
 // each store once — the town's ("hq") and one per rig — and joins the answers.
-// This file is the issues half (gt-yy29ej); the landings read and the counts
+// This file is the issues half; the landings read and the counts
 // build on it.
 
 // dashFollowupStores is the beads stores the flow reads: the town's own first,

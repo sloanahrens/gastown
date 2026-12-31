@@ -96,7 +96,7 @@ func runMetricsSnapshotWith(ctx context.Context, out io.Writer, env metrics.Env,
 	}
 	// An all-stub or all-null collection leaves a record whose groups all
 	// carry no columns; the receipt says so rather than let the append, which
-	// succeeded, read as a snapshot of data (gt-pmovc).
+	// succeeded, read as a snapshot of data.
 	collected := len(rec.Placement) > 0
 	for _, cols := range rec.Groups {
 		if len(cols) > 0 {

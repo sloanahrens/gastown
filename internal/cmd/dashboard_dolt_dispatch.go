@@ -18,7 +18,7 @@ import (
 // spec-dispatch-failed label holds out of the queue, one row per registered
 // rig. Before changing which label counts as a held bead, read
 // internal/townhealth/townhealth.go: the health line counts the same one, so
-// the panel and the line must agree on what is stuck (gt-6i64xw).
+// the panel and the line must agree on what is stuck.
 
 // doltDispatchTitle is the section's heading.
 const doltDispatchTitle = "Beads the dispatcher failed on"

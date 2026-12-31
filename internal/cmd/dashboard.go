@@ -255,7 +255,7 @@ func runDashboard(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	// The feed's journal connections are held for the server's lifetime, and
-	// handed back when it ends with it (gt-jw9sr).
+	// handed back when it ends with it.
 	defer closeSources()
 	ln, inherited, err := dashboardListener(addr, os.Getenv(dashboardListenFDEnv))
 	if err != nil {
@@ -352,7 +352,7 @@ func closeCloudLedger(s cloudledger.Source) {
 
 // dashboardTailOptions selects the feed's sources: the landings, the daemon log
 // and the watch feed, and the gateway's call log when gateway is set. The feed
-// reads no store's bd events journal (gt-ug7zed). deploys is passed through as
+// reads no store's bd events journal. deploys is passed through as
 // the caller set it: with a tracker, the daemon source is wrapped in that
 // tracker.
 func dashboardTailOptions(townRoot string, cutoff time.Time, loc *time.Location, rigNames func(townRoot string) ([]string, error), beads *tailBeads, deploys *tailDeploys, gateway tailGatewayReader) tailOptions {
@@ -371,7 +371,7 @@ func dashboardTailOptions(townRoot string, cutoff time.Time, loc *time.Location,
 
 // dashboardTailSources is the feed's source list: buildTailSources's, with the
 // watch source reduced to the attention transitions alone, leaving out the
-// monitors' stale alerts file, which gt tail keeps (gt-d9djvn).
+// monitors' stale alerts file, which gt tail keeps.
 func dashboardTailSources(o tailOptions) ([]tailSource, []tailLine, error) {
 	sources, preface, err := buildTailSources(o)
 	if err != nil {
@@ -412,7 +412,7 @@ type dashboardHubSeam struct {
 // newDashboardHub wires a hub to the readers gt tail -f uses. The returned
 // function releases the connections the feed holds open; the caller runs it
 // when the server stops. A test passes at most one seam to give the hub's feed
-// a gateway reader and to see the options it builds (gt-5jz9bs); the command
+// a gateway reader and to see the options it builds; the command
 // passes none.
 func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spendCmd string, jevSpendArgv []string, claudePlanUSD float64, claudePlanRenewalDay int, mangoDir string, out io.Writer, seams ...dashboardHubSeam) (*dashboard.Hub, func(), error) {
 	// The cloud step's source comes from these settings, so a file that does
@@ -426,7 +426,7 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 	rigOfBead := landingRig(townRoot)
 	// Who submitted a bead, for a landing on the operator's reserved ops branch:
 	// gt done records it as the author of the bead's newest "Submitted for
-	// landing" comment, asked of the bead reader the rows already use (gt-6ua0sn).
+	// landing" comment, asked of the bead reader the rows already use.
 	submittedBy := func(rig, id string) string { return beadReads.submittedBy(rig, id) }
 	// The deploy block reads the same repos through the same viewer client as
 	// the Forgejo panel, so the two are wired together from one token read;
@@ -439,8 +439,8 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 	whyLog := newDashWhyLog(dashboardLogf(out))
 	// The dispatch clock the Age column reads and the overrun guard judges, one
 	// reader for the panel's whole life so each poll reads only the log's
-	// appended lines (gt-tzbtf). The deploy tracker reads it too, for a landing
-	// the daemon log holds no dispatch line for (gt-04hbp5), so it is built
+	// appended lines. The deploy tracker reads it too, for a landing
+	// the daemon log holds no dispatch line for, so it is built
 	// before the tracker.
 	dispatches := events.NewDispatchReader(townRoot)
 	deploys := dashboardDeploys(townRoot, rigOfBead, cutoff, stagingShip, whyLog, dispatches)
@@ -487,8 +487,8 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 	recs := newDashLandings(townRoot)
 	// Who submitted a landing, for the rows whose own record names no branch:
 	// read from the landing worker's submission record, never from the bead's
-	// holder, which a rejection reassigns (gt-gclus). The reserved ops branch
-	// reads the bead's submission comment through the same lookup (gt-6ua0sn).
+	// holder, which a rejection reassigns. The reserved ops branch
+	// reads the bead's submission comment through the same lookup.
 	submitters := newDashSubmitters(townRoot, dashboardLogf(out)).withSubmittedBy(submittedBy)
 	seatCache := newDashSeatCache()
 	// Who holds a bead, read once per row: the Landings pane's live rows and
@@ -501,7 +501,7 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 		return ""
 	}
 	// The polecat time a queued, rejected or running Landings row draws, read
-	// from the spans log through the landing worker's reader (gt-kmp7c, gt-du2p9d).
+	// from the spans log through the landing worker's reader.
 	polecatTimes := spanPolecatTimes(townRoot)
 	om := newOMReader(townRoot, recs, polecatFor)
 	models := newModelsReader(townRoot)
@@ -531,7 +531,7 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 		return beadReads.show(tailTownRig, id)
 	}, time.Now, whyLog.logf).Last)
 	// The reasons behind a failed seats, ready or questions read are logged
-	// once per change, so a read that stays down is one line (gt-6qc3nw.2).
+	// once per change, so a read that stays down is one line.
 	questions := newDashQuestionsReader(townRoot).withWhy(whyLog)
 	overseerPane := newDashOverseerReader(townRoot, func() (int, error) {
 		open, err := questions.list()
@@ -565,7 +565,7 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 		title := func(rig, id string) string { return beadReads.title(rig, id) }
 		cachedTitle := func(rig, id string) (string, bool) { return beadReads.cachedTitle(id) }
 		// A rejected row with no landed record takes its priority, sp:
-		// estimate and agent from the bead (gt-4ppnp3).
+		// estimate and agent from the bead.
 		rejectedFields := func(keys []rejectedBeadKey) (map[rejectedBeadKey]rejectedBeadFields, error) {
 			return beadReads.rejectedBeadFields(townRoot, keys)
 		}
@@ -639,8 +639,8 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 //
 // The table spans a whole day of landings while the feed's own window is the
 // --since it was started with. Without the horizon a row older than that
-// window has no record, so its Ship cell draws a dash however it shipped
-// (gt-b5hw2). why logs which repository the ancestry check reads; nil logs
+// window has no record, so its Ship cell draws a dash however it shipped.
+// why logs which repository the ancestry check reads; nil logs
 // nothing. dispatches is the panel's one dispatch reader; nil leaves hand-slung
 // landings undated.
 func dashboardDeploys(townRoot string, rigOf func(bead string) string, cutoff time.Time, staging tailShipStaging, why *dashWhyLog, dispatches *events.DispatchReader) *tailDeploys {
@@ -696,7 +696,7 @@ var dashboardVerdicts = []string{"green", "degraded", "red", "unknown"}
 // dashboardLandingsPause is the landing hold the Landings pane names, read from
 // the health report gt status --line reads. A report that cannot be read, or
 // is stale with no pause on it, is unknown rather than clear: the pane must not
-// show landings running when nothing has ruled out a pause (gt-ckc93z).
+// show landings running when nothing has ruled out a pause.
 func dashboardLandingsPause(townRoot string, now time.Time) *dashboard.LandingsPause {
 	_, v, rep := townstatus.HealthView(townRoot, now)
 	if rep == nil {
@@ -735,7 +735,7 @@ const dashboardHealthCauseMax = 3
 // dashboardHealthCauseMax. One sort orders them together, so a NEW field sorts
 // behind every fault and is capped away before one. Ordering and rank match
 // townhealth.Line, so the pill's first cause is the line's first token for a
-// reader cross-checking (gt-70aa6). A missing report reads as no causes.
+// reader cross-checking. A missing report reads as no causes.
 func dashboardHealthCauses(rep *townhealth.Report) []dashboard.HealthCause {
 	if rep == nil {
 		return nil
@@ -764,7 +764,7 @@ func dashboardHealthCauses(rep *townhealth.Report) []dashboard.HealthCause {
 // and the age of the oldest bead waiting to land. A reader that fails leaves
 // its fields out, flags the failure and names its reason. The hub keeps the
 // previous seats, ready-to-land reading and main picture; the escalation count
-// and the deploy figures are left out on failure and not kept (gt-q6h8e, gt-6qc3nw.2).
+// and the deploy figures are left out on failure and not kept.
 func dashboardSummary(townRoot string, deploys *tailDeploys, recs *dashLandings, seatCache *dashSeatCache, dispatches *events.DispatchReader, why *dashWhyLog) dashboard.Summary {
 	var s dashboard.Summary
 	ready := dashboardReadyPart(&s, func() (int, *time.Time, map[string]bool, error) {
@@ -832,7 +832,7 @@ func dashboardPolecats(s *dashboard.Summary, townRoot string, names []string, se
 type dashPolecatReaders struct {
 	seats func(townRoot string, names []string, sessionsKnown bool, cache *dashSeatCache, dispatches *events.DispatchReader, lister sessionLister) ([]dashSeat, error)
 	// readHeartbeat reads a polecat session's heartbeat file, nil when there is
-	// none or it does not read (gt-09j5gz).
+	// none or it does not read.
 	readHeartbeat func(townRoot, session string) *polecat.SessionHeartbeat
 }
 
@@ -846,7 +846,7 @@ func dashboardPolecatsWith(r dashPolecatReaders, s *dashboard.Summary, townRoot 
 	seats, err := r.seats(townRoot, names, sessionsKnown, seatCache, dispatches, lister)
 	if err != nil {
 		// The hub keeps the last good list and the page says unavailable rather
-		// than "no polecats" (gt-q6h8e). The page names why (gt-6qc3nw.2).
+		// than "no polecats". The page names why.
 		s.SeatsError = true
 		s.SeatsWhy = dashWhy(err)
 		return
@@ -862,7 +862,7 @@ func dashboardPolecatsWith(r dashPolecatReaders, s *dashboard.Summary, townRoot 
 
 // dashSeatHeartbeats reads the session heartbeat of each running seat the host
 // tmux does not clock: the sandboxed seats, whose sessions tmux never lists. It
-// is one small file read per such seat per poll (gt-09j5gz). A seat with no
+// is one small file read per such seat per poll. A seat with no
 // heartbeat, or one that does not read, has no entry, so its time stays unknown
 // and is never zero.
 func dashSeatHeartbeats(read func(townRoot, session string) *polecat.SessionHeartbeat, townRoot string, seats []dashSeat, sessions map[string]time.Time) map[string]time.Time {
@@ -922,12 +922,12 @@ func dashboardReadyToLand(townRoot string) (int, *time.Time, map[string]bool, er
 // dashboardReadyPart fills the summary's ready-to-land fields from the read it
 // is handed, and returns the ids of the beads waiting for the polecat rows. A
 // read that fails keeps no count, so the page cannot draw a drained queue for
-// it, and it names its reason (gt-q6h8e, gt-6qc3nw.2).
+// it, and it names its reason.
 func dashboardReadyPart(s *dashboard.Summary, read func() (int, *time.Time, map[string]bool, error)) map[string]bool {
 	n, oldest, ids, err := read()
 	if err != nil {
 		// The hub keeps the previous reading and the page marks it stale: an
-		// unread queue must not read as an empty one (gt-q6h8e).
+		// unread queue must not read as an empty one.
 		s.ReadyError = true
 		s.ReadyWhy = dashWhy(err)
 		return map[string]bool{}
@@ -944,12 +944,11 @@ const dashWhyMax = 200
 const dashWhyHead = 60
 
 // dashWhyGap is the mark that stands for the cut-out middle of a reason over
-// dashWhyMax, between its head and its end, where a failed command's cause sits
-// (gt-h2knpj).
+// dashWhyMax, between its head and its end, where a failed command's cause sits.
 const dashWhyGap = " … "
 
 // dashWhyNoText is the reason of a failed read whose error has no text to name,
-// so a failure never reads as a success (gt-6qc3nw.2).
+// so a failure never reads as a success.
 const dashWhyNoText = "read failed (no error text)"
 
 // dashWhyScrub redacts secret-shaped text from a reason before it is logged or
@@ -958,7 +957,7 @@ var dashWhyScrub = scrub.Default()
 
 // dashWhy is the reason a failed read names: the error's first line made safe
 // by dashWhyText, or dashWhyNoText when that leaves nothing. A nil error is a
-// success and names no reason (gt-6qc3nw.2).
+// success and names no reason.
 func dashWhy(err error) string {
 	if err == nil {
 		return ""
@@ -978,7 +977,7 @@ func dashWhy(err error) string {
 // it to a file name would drop its host. The result is held to dashWhyMax
 // characters: a longer reason keeps its first dashWhyHead runes, dashWhyGap,
 // and its last runes up to dashWhyMax, so a failed command's trailing cause
-// survives (gt-6qc3nw.2, gt-h2knpj).
+// survives.
 func dashWhyText(s string) string {
 	var clean strings.Builder
 	for _, r := range s {
@@ -1013,7 +1012,7 @@ func dashWhyText(s string) string {
 // dashWhyLog logs a failed read's reason once per change, so a read that fails
 // on every poll is one line in the log rather than one a minute. A read that
 // comes back logs once more. The page gets the reason from the summary or the
-// questions list; this only keeps the log quiet (gt-6qc3nw.2).
+// questions list; this only keeps the log quiet.
 type dashWhyLog struct {
 	logf func(format string, args ...any)
 
@@ -1124,7 +1123,7 @@ const spendToolSource = "spend tool"
 // the file source behind them. The rows are read first on every poll, so a pod
 // with no Mac ledger still draws the panel, and the ~/.claude tool or the report
 // built in process from the balance ledger answers only while the town has no
-// usable row (gt-u3fp8i). A --spend-cmd the operator named is an explicit
+// usable row. A --spend-cmd the operator named is an explicit
 // source, not a file ledger, so it answers alone.
 //
 // In the cluster the ledger comes first among the file sources and alone: the
@@ -1267,7 +1266,7 @@ func dashboardJevSpendWith(argv []string, run func(ctx context.Context, argv []s
 const jobsEvery = 5 * time.Minute
 
 // jobsArgv is the command line the dashboard's jobs source runs: the list
-// gt jobs --json prints, folded into the Maintenance jobs section (gt-ai07su).
+// gt jobs --json prints, folded into the Maintenance jobs section.
 func jobsArgv() []string { return []string{"gt", "jobs", "--json"} }
 
 // dashboardJobs runs the jobs command and folds its JSON into the section, nil
@@ -1294,8 +1293,8 @@ func dashboardJobs(argv []string, run func(context.Context, []string) ([]byte, e
 // reader the Landings table dates an app rig's landing with — to the read-only
 // viewer role: repos, when non-empty, is the explicit owner/name list to read,
 // and empty reads every rig that has cut over to Forgejo, so the panels name a
-// rig repo the viewer cannot see instead of silently reading a subset
-// (gt-faml5). No viewer token file means none of them, like the spend panel
+// rig repo the viewer cannot see instead of silently reading a subset.
+// No viewer token file means none of them, like the spend panel
 // with no spend command. The token is read once, here, and never leaves the
 // client. The client reads the API root the rigs' Forgejo remote names
 // (dashboardForgejoBase), so the panes reach the Forgejo the rigs use.
@@ -1346,7 +1345,7 @@ func dashboardNewsReader(townRoot string) (func() *dashboard.NewsFeed, error) {
 // dashboardNewsEnabled reads settings/config.json's dashboard.news.enabled: the
 // pane runs unless that key turns it off. A settings file the town cannot read
 // is an error rather than a default, so a mistyped config cannot quietly
-// reinstate a panel the operator switched off (gt-9ktrr).
+// reinstate a panel the operator switched off.
 func dashboardNewsEnabled(townRoot string) (bool, error) {
 	path := config.TownSettingsPath(townRoot)
 	settings, err := config.LoadOrCreateTownSettings(path)

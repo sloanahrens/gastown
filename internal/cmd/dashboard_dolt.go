@@ -17,7 +17,7 @@ import (
 // Each section registers its reader from its file's init through
 // registerDoltSection, so one bead adds one section without editing a list
 // another bead holds; dashboardDolt runs them and assembles the panel the hub
-// carries (gt-055sfu).
+// carries.
 
 // doltSectionRead fills one section of the Dolt panel. Its context carries the
 // town root (doltTownRoot) and ends at doltSectionTimeout: a read that outlives

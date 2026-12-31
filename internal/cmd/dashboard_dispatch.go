@@ -14,7 +14,7 @@ const dispatchTickMarker = "spec_dispatch: tick:"
 
 var (
 	// The overlap-hold bypass count is written only when nonzero, so it is an
-	// optional segment between the counts and the skipped list (gt-iydx1).
+	// optional segment between the counts and the skipped list.
 	dispatchTickRe = regexp.MustCompile(`^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) spec_dispatch: tick: (\d+) candidate\(s\), roster (.*?), (\d+) dispatched, (\d+) refused, (\d+) planning, (\d+) skipped, (\d+) failed, (\d+) held by the failed label(?:, (\d+) overlap hold bypassed)?(.*)$`)
 	skippedItemRe  = regexp.MustCompile(`^([A-Za-z0-9]+-[A-Za-z0-9.]+) \((.*)\)$`)
 	skippedMoreRe  = regexp.MustCompile(` \+(\d+) more$`)
@@ -22,7 +22,7 @@ var (
 
 // parseDispatchTick reads one spec_dispatch tick line: its counts, and the
 // skipped beads it names, which the dispatcher writes after the counts as
-// "; skipped: gt-a (reason); gt-b (reason) +N more" (gt-gzav5). A line that is
+// "; skipped: gt-a (reason); gt-b (reason) +N more". A line that is
 // not a tick, or a stamp the caller could not date, yields nil.
 func parseDispatchTick(line string, at time.Time) *dashboard.Dispatch {
 	m := dispatchTickRe.FindStringSubmatch(line)

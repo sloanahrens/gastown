@@ -17,13 +17,13 @@ import (
 // rows cannot name that span: the status line appends a row on every changed
 // reading and holds only an unchanged one to the ten-minute heartbeat, so a
 // busy town writes far more rows in a week than a count sized for a quiet one
-// holds, and the window's start would fall off the read (gt-u9dsir).
+// holds, and the window's start would fall off the read.
 const claudePlanRowScanSpan = 8 * 24 * time.Hour
 
 // claudePlanRowScanLimit caps one poll's row read over that span. It is this
 // package's count, never the store's default, which this repo does not define:
 // a read that leaves the limit to bd stops at whatever count bd holds and drops
-// the window's start without saying so (gt-u9dsir). The cap holds a quiet
+// the window's start without saying so. The cap holds a quiet
 // town's ten-minute heartbeat with room to spare and a busy session's changed
 // readings with it, and a read that fills it is refused rather than folded,
 // because a full cap is the one case where the window's start is not known to
@@ -48,7 +48,7 @@ func dashboardClaudePlanPath(townRoot string) string {
 // dashboardClaudePlanWeeksPath is the town's weekly closeout history: one JSON
 // line per closed week, beside dashboardClaudePlanPath. The series may be read
 // from the home directory, which the pod mounts read-only, so the history is
-// read here whichever series file answers (gt-rk08p0).
+// read here whichever series file answers.
 func dashboardClaudePlanWeeksPath(townRoot string) string {
 	return filepath.Join(townRoot, ".runtime", "claude-plan", "weeks.jsonl")
 }
@@ -56,7 +56,7 @@ func dashboardClaudePlanWeeksPath(townRoot string) string {
 // newDashboardClaudePlanReader builds the Cost panel's plan meter over the
 // series file at path, priced by the flag, with the usage scan's records
 // behind it so the plan line can lay what the town's Claude tokens would have
-// cost on the API beside the flat plan price (gt-d8sem). The records come
+// cost on the API beside the flat plan price. The records come
 // through the panel's own reader, whose cache the two share, so a month of
 // files is decoded once for both panels.
 func newDashboardClaudePlanReader(path string, usage *dashUsageReader, planUSDMonth float64) *dashboard.ClaudePlanReader {
@@ -68,7 +68,7 @@ func newDashboardClaudePlanReader(path string, usage *dashUsageReader, planUSDMo
 // resolveClaudePlanFile names the series file the plan meter reads when no
 // claude_plan row answers: the status line's copy under the home directory
 // when it exists, else the town's own, so the meter reads the live series
-// rather than a stale town copy (gt-q6qd1j). A home lookup that fails, or a
+// rather than a stale town copy. A home lookup that fails, or a
 // stat that fails for a reason other than absence, answers with the town's
 // copy and the reason goes to whyLog. Callers resolve it on every poll, so a
 // home series that appears after the hub started is picked up at the next
@@ -96,10 +96,10 @@ func resolveClaudePlanFile(townRoot string, home func() (string, error), stat fu
 // claudePlanRowSamples reads the town's claude_plan rows since the start of
 // the span the meter folds, as the plan series. A row missing one of its four
 // readings is not a reading and is skipped, never folded as a week at 0%, so a
-// partial row another writer left cannot pull the meter down (gt-j3ya0x). The
+// partial row another writer left cannot pull the meter down. The
 // skipped count comes back beside the samples so the caller can name the rows
 // it could not use; without it a fallback over unusable rows reads the same as
-// a town with no rows (gt-u9dsir). A read that fills the scan cap is refused,
+// a town with no rows. A read that fills the scan cap is refused,
 // never folded: the rows that fell off it are the window's start. A failed read
 // is the caller's error, never an empty series.
 func claudePlanRowSamples(read costSamplesRead, now time.Time) ([]dashboard.ClaudePlanSample, int, error) {
@@ -137,9 +137,9 @@ func claudePlanRowSamples(read costSamplesRead, now time.Time) ([]dashboard.Clau
 // newDashboardClaudePlanRead is the plan meter's read for the hub, choosing the
 // series on every poll: the claude_plan rows answer while their newest usable
 // reading is at least as new as the series file's newest sample, so a row left
-// behind cannot hold a meter the live file has moved past (gt-26om4h). A failed
+// behind cannot hold a meter the live file has moved past. A failed
 // rows read or file-time read is logged and the fallback answers; unusable rows
-// are named beside whichever source answered (gt-hutsr6, gt-u9dsir).
+// are named beside whichever source answered.
 func newDashboardClaudePlanRead(townRoot string, rows costSamplesRead, home func() (string, error), stat func(string) (fs.FileInfo, error), whyLog *dashWhyLog, usage *dashUsageReader, planUSDMonth float64, renewalDay int, now func() time.Time) func() *dashboard.ClaudePlan {
 	return func() *dashboard.ClaudePlan {
 		at := now()

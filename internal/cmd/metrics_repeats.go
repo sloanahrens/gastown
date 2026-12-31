@@ -24,7 +24,7 @@ var (
 
 // metricsRepeatsCmd is the operator's view of om asking for the same thing
 // twice. The review log re-hashes a finding's id every round, so the count
-// comes from the finding text, not the id (gt-657q2).
+// comes from the finding text, not the id.
 var metricsRepeatsCmd = &cobra.Command{
 	Use:   "repeats",
 	Short: "Report om findings that restate a finding of an earlier round",

@@ -21,7 +21,7 @@ import (
 // survives only in the daemon log's "spec_dispatch: <entry> (sling took
 // <duration>)" lines (internal/daemon/spec_slings.go). The section is one row
 // over the hour ending at the read, so an operator sees how long slings are
-// taking without digging the log out by hand (gt-nqs8th).
+// taking without digging the log out by hand.
 
 const (
 	// doltSlingWindow is the span the section reads: the hour ending at the

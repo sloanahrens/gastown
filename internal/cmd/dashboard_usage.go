@@ -75,7 +75,7 @@ type usageRowsRead func(ctx context.Context, since time.Time, limit int) ([]bead
 //
 // Two of the hub's pollers read through it - the Usage panel's day and the plan
 // line's month - and each runs on its own goroutine, so the cache is guarded by
-// mu (gt-d8sem).
+// mu.
 type dashUsageReader struct {
 	dir string
 	// rows reads the usage_records rows. Nil until withRows wires it; with no
@@ -226,7 +226,7 @@ type usageKeptRow struct {
 // dedupeUsageRows is the records of rows, newest built first, each session
 // counted once. A row that shares a session with an earlier (newer) kept row of
 // its bead and kind is dropped: each write files the bead's whole record as of
-// that run (gt-27kuyd), so the newer row holds every session the older one does
+// that run, so the newer row holds every session the older one does
 // and the older is superseded, and a session is never two runs. A row with no
 // sessions claims no session that could overlap, so it is dropped only when an
 // earlier sessionless row of its bead and kind is the same record; otherwise it

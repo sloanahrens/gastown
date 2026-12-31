@@ -54,7 +54,7 @@ func newDashOverseerReader(townRoot string, openQuestions func() (int, error)) *
 // dashboardHeadlineBird is the reporter whose daily report is the town's
 // headline: the overseer's own report, under the directory internal/overseer
 // names for the overseer's files. The name comes from that package rather than
-// being written here (gt-5c4df).
+// being written here.
 func dashboardHeadlineBird(townRoot string) string {
 	return filepath.Base(overseer.Dir(townRoot))
 }

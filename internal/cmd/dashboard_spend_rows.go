@@ -11,10 +11,10 @@ import (
 )
 
 // The Cost panel's DeepSeek spend, read from the town's deepseek_balance rows
-// before any file. The rows are what the balance patrol writes now (gt-a5c8ld),
+// before any file. The rows are what the balance patrol writes now,
 // so a pod with no Mac ledger still draws the panel; a file source answers only
 // while the town has no usable row, or when the row read failed or filled its
-// cap (gt-u3fp8i).
+// cap.
 
 // deepSeekRowScanLimit caps one poll's read of the town's deepseek_balance rows.
 // The spend report folds the whole series - spent_ledger, the credits list and
@@ -64,7 +64,7 @@ func (l *dashWhyLog) spendSource(source, why string) {
 // deepSeekRowsReport is the spend report built from the town's rows, plus the
 // instant its balance was read. The watch writer stamps spend.json with
 // BalanceAt, so a patrol that stopped leaves its last reading with its own age
-// downstream rather than passing as this poll's live rate (gt-u3fp8i).
+// downstream rather than passing as this poll's live rate.
 type deepSeekRowsReport struct {
 	deepseekspend.Report
 	BalanceAt time.Time `json:"balance_at"`

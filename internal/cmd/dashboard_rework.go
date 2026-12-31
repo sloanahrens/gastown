@@ -12,7 +12,7 @@ import (
 // AggregateRework into the table the page draws. It reads the log the worker
 // writes (<townRoot>/.runtime/landings/reviews.jsonl) and nothing else - the
 // daemon's own log is not a source the dashboard may parse, which is why the
-// worker writes this file at all (gt-mctxx).
+// worker writes this file at all.
 
 // dashReworkReader reads the review log. A log that does not exist yet is a
 // week with no reviews, since the landing worker creates it with its first

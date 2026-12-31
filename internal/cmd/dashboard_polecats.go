@@ -81,7 +81,7 @@ func (l *dashLandings) get() []omRecord {
 }
 
 // unread names every landings file whose last read failed, sorted, so the
-// Landings feed says its figures may be short (gt-jpiyd4).
+// Landings feed says its figures may be short.
 func (l *dashLandings) unread() []string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -94,7 +94,7 @@ func (l *dashLandings) unread() []string {
 }
 
 // markLandingsUnread appends names to tr.Unread; the Trend closure calls it
-// with recs.unread() after recs.get() (gt-jpiyd4).
+// with recs.unread() after recs.get().
 func markLandingsUnread(tr *dashboard.Trend, names []string) {
 	tr.Unread = append(tr.Unread, names...)
 }
@@ -126,14 +126,14 @@ type dashSeat struct {
 	Issue     *beads.Issue // the assigned work, nil when it holds none
 	// HookedAt is when Issue was dispatched: the same clock the overrun guard
 	// judges (events.DispatchStart), so the Age column and the guard's nudge
-	// and stop thresholds cannot disagree (gt-tzbtf). It is the bead's first
+	// and stop thresholds cannot disagree. It is the bead's first
 	// dispatch since its last run-end event (the seat's gt done, a hand close,
 	// or the guard's stop), not the sling that reached this seat, so a bead
 	// handed between seats keeps one age. A bead the events log does not
-	// dispatch gets the zero time, which reads as no age (gt-jwmxo).
+	// dispatch gets the zero time, which reads as no age.
 	HookedAt time.Time
 	// Sandbox is the seat's liveness where the host tmux cannot see it: a
-	// sandboxed seat's session lives inside its sandbox (gt-43k7c).
+	// sandboxed seat's session lives inside its sandbox.
 	Sandbox dashSandboxSeat
 }
 
@@ -197,7 +197,7 @@ func dashPolecatState(item polecatInventoryItem, hasWork, ready bool, labels []s
 	case item.Spawning:
 		// A seat inside its spawn grace is still starting: its git facts come
 		// from a host worktree that may be a leftover of an earlier run, so
-		// they do not read it as recovery yet (gt-915m14).
+		// they do not read it as recovery yet.
 		return dashboard.StateSpawning, "inside its spawn grace"
 	case d.NeedsRecovery:
 		if d.Reason == "cleanup-unknown" && item.GitStateSource != polecat.GitStateSourceLive {
@@ -212,7 +212,7 @@ func dashPolecatState(item polecatInventoryItem, hasWork, ready bool, labels []s
 // status reads recovery and names the command that measures its git state: a
 // probe that never ran (or failed) cannot clear the missing status, so the seat
 // is not reusable, and the bare cleanup-unknown hint would not say that its git
-// facts are simply unmeasured (gt-bk2wkh). A measured seat keeps its own reason.
+// facts are simply unmeasured. A measured seat keeps its own reason.
 func dashUnmeasuredGitReason(item polecatInventoryItem) string {
 	why := strings.TrimSpace(item.GitStateReason)
 	if why == "" {
@@ -222,9 +222,9 @@ func dashUnmeasuredGitReason(item polecatInventoryItem) string {
 }
 
 // dashPersonState names the person a person label points at, so the row says
-// who must act rather than that someone must (gt-slmaz): the overseer's label
+// who must act rather than that someone must: the overseer's label
 // first, then the operator's, and the old needs-human label a bead may still
-// carry (gt-zjel5) reads as the person hold it always has.
+// carry reads as the person hold it always has.
 func dashPersonState(labels []string) (state, reason string) {
 	switch {
 	case hasAnyLabel(labels, "needs-overseer", "gt:needs-overseer"):
@@ -239,9 +239,9 @@ func dashPersonState(labels []string) (state, reason string) {
 // state the hook time does not date: a bead submitted for landing entered
 // queued at its last write, the label write gt done makes, which is the wait
 // the Landings panel ages from the same field. Every other state answers nil,
-// and the page reads the hub's hook time (gt-iv7jf). A last write that does not
+// and the page reads the hub's hook time. A last write that does not
 // parse answers an error, so the caller reports the hook fallback instead of
-// letting it happen silently (gt-uqmdg).
+// letting it happen silently.
 func dashPolecatStateSince(state string, issue *beads.Issue) (*time.Time, error) {
 	if state != dashboard.StateQueued || issue == nil {
 		return nil, nil
@@ -301,7 +301,7 @@ func buildDashPolecats(in dashPolecatInputs) []dashboard.Polecat {
 			// The session is up where the host tmux neither lists nor clocks it
 			// (inside a sandbox), so the row says it has one. Its last activity is
 			// the seat's heartbeat when it has one, and unknown (nil) otherwise,
-			// never zero (gt-43k7c, gt-09j5gz).
+			// never zero.
 			p.HasSession = true
 			if at, ok := in.Heartbeats[s.Session]; ok && !at.IsZero() {
 				p.LastActive = &at
@@ -323,7 +323,7 @@ func buildDashPolecats(in dashPolecatInputs) []dashboard.Polecat {
 				p.SPEstimate = &n
 			}
 			// The seat's record of the hook dates the bead for the pane when
-			// the feed has no dispatch line for it (gt-jwmxo).
+			// the feed has no dispatch line for it.
 			if !s.HookedAt.IsZero() {
 				at := s.HookedAt
 				p.Hooked = &at
@@ -335,7 +335,7 @@ func buildDashPolecats(in dashPolecatInputs) []dashboard.Polecat {
 		case err != nil:
 			// The bead's last write could not be read, so the queued wait has no
 			// clock of its own and the page dates it from the hook: say so rather
-			// than let the fallback pass as the submit time (gt-uqmdg).
+			// than let the fallback pass as the submit time.
 			p.Reason = "the bead's last write could not be read, so the queued wait is dated from the hook"
 		case at != nil:
 			p.StateSince = at
@@ -345,7 +345,7 @@ func buildDashPolecats(in dashPolecatInputs) []dashboard.Polecat {
 		}
 		if s.Sandbox.Seat && hasWork && !s.Sandbox.Sampled && p.State == dashboard.StateStalled {
 			// A sandbox seat the patrol has not sampled yet: no session the host
-			// can see says nothing about it, so the seat is starting (gt-43k7c).
+			// can see says nothing about it, so the seat is starting.
 			p.State, p.Reason = dashboard.StateSpawning, "sandbox seat starting: no liveness sample yet"
 		}
 		if s.Sandbox.Unknown && hasWork && p.State == dashboard.StateStalled {
@@ -369,7 +369,7 @@ func buildDashPolecats(in dashPolecatInputs) []dashboard.Polecat {
 // the bead it holds was refused for review. The notes ride the issue the row
 // already reads for its description, so the count costs no bead read of its
 // own. A seat whose bead record was not read has no notes to count and keeps
-// an empty count, so the row is built as before (gt-k9s5lv).
+// an empty count, so the row is built as before.
 func dashSeatRejectCount(issue *beads.Issue) int {
 	if issue == nil {
 		return 0
@@ -380,7 +380,7 @@ func dashSeatRejectCount(issue *beads.Issue) int {
 // dashBeadSummary is what a seat's hover says about its bead: the description
 // without the dispatcher's attachment lines, cut to the body of its "## Goal"
 // section (up to the next "## " heading) or, with no such section, to its first
-// paragraph (gt-dhc6o).
+// paragraph.
 func dashBeadSummary(desc string) string {
 	lines := strings.Split(strings.TrimSpace(beads.StripAttachmentFields(desc)), "\n")
 	for i, l := range lines {
@@ -473,7 +473,7 @@ type dashSeatCache struct {
 
 	// refusals is the bd sql refusal memory every rig store this cache opens
 	// shares, so a merge-request read the gateway refused is sent once for the
-	// cache's life, not once per poll (gt-pcrz0u).
+	// cache's life, not once per poll.
 	refusals *beads.SQLRefusalMemory
 	// storeOpts are added to every rig store the cache opens. Production sets
 	// none; a test answers the store's bd runner through it.
@@ -498,7 +498,7 @@ func newDashSeatCache() *dashSeatCache {
 }
 
 // openBeads opens a rig's bead store through the cache's refusal memory, so
-// every poll's store shares one memory (gt-pcrz0u).
+// every poll's store shares one memory.
 func (c *dashSeatCache) openBeads(rigPath string) *beads.Beads {
 	return c.refusals.Open(rigPath, c.storeOpts...)
 }
@@ -520,17 +520,17 @@ func (c *dashSeatCache) put(id, key string, item polecatInventoryItem) {
 }
 
 // dashHookTime is when the seat's held bead went out: the clock the panel's Age
-// and the overrun guard share. It is the bead's dispatch (gt-tzbtf), dated with
+// and the overrun guard share. It is the bead's dispatch, dated with
 // the submission the bead's last READY TO LAND block records when that
 // submission ended the run the dispatch began: a rework slung after a landing
 // rejection is dated from its re-sling, not from the dispatch it was submitted
-// on, and shows the same age the guard judges it by (gt-chd44). A bead the
+// on, and shows the same age the guard judges it by. A bead the
 // event log does not date gets the zero time: the agent bead has no writers, so
 // its last write is stale.
 // The clock is the one dispatches.Starts read for this poll, so an unreadable
 // log has already failed the poll. A seat the guard restarted on the run is
 // dated from the restart the guard adopted for it (daemon.OverrunRestartClock),
-// the same clock the guard stops it on (gt-y9lkx).
+// the same clock the guard stops it on.
 func dashHookTime(townRoot string, bead *beads.Issue, dispatched map[string]time.Time, dispatches *events.DispatchReader) time.Time {
 	at, ok := dispatched[bead.ID]
 	if sub := land.ReadyBlockTime(bead.Notes); !sub.IsZero() {
@@ -547,8 +547,8 @@ func dashHookTime(townRoot string, bead *beads.Issue, dispatched map[string]time
 // a polecat is doing. (The capacity accounting's counts-only environment
 // reports a parked or finished polecat as stalled, which is right for counting
 // seats and wrong for describing them.) Sessions are the tmux names read once
-// by the caller, plus the sandbox registry's, which the host tmux cannot see
-// (gt-43k7c). A rig whose beads cannot be read is an error, not a rig of
+// by the caller, plus the sandbox registry's, which the host tmux cannot see.
+// A rig whose beads cannot be read is an error, not a rig of
 // idle polecats: a store that is down must not read as a quiet town.
 func dashSeats(townRoot string, sessionNames []string, sessionsKnown bool, cache *dashSeatCache, dispatches *events.DispatchReader, lister sessionLister) ([]dashSeat, error) {
 	return dashSeatsWith(townRoot, sessionNames, sessionsKnown, cache, dispatches, lister, cache.openBeads)
@@ -662,8 +662,8 @@ func dashSeatsWith(townRoot string, sessionNames []string, sessionsKnown bool, c
 				item, ok = cache.get(id, key)
 			}
 			if !ok {
-				// Nothing in the inventory reads the merge-request index
-				// (gt-t9yiiw), so a re-classified seat reads its hook and
+				// Nothing in the inventory reads the merge-request index,
+				// so a re-classified seat reads its hook and
 				// source beads straight from the rig.
 				env := polecatListInventoryEnv(rigPath, rig, name, rigBeads,
 					polecatSpawnFacts{UpdatedAt: clock, Grace: spawnWindow, Now: now})
@@ -693,7 +693,7 @@ func dashSeatsWith(townRoot string, sessionNames []string, sessionsKnown bool, c
 // the patrol has recorded dead. gt polecat list counts the registry's
 // sessions, and the host listing cannot see a session inside a sandbox, so a
 // set built from the host names alone reads every live sandbox seat as
-// sessionless (gt-43k7c).
+// sessionless.
 //
 // The registry's entries carry liveness alone — no agent, no creation time — so
 // a poll costs no exec into a sandbox. The seat's agent comes from its intent

@@ -69,7 +69,7 @@ func newQuestionsReader(b questionReads) *dashQuestionsReader {
 // read is the panel's whole question reading. A read that fails at any point is
 // an unavailable list that names why: the page cannot draw "awaiting you" for a
 // question whose comments it could not read, since that is the one wrong answer
-// it could give (gt-6qc3nw.2).
+// it could give.
 func (r *dashQuestionsReader) read(now time.Time) *dashboard.Questions {
 	out, err := r.readRows(now)
 	why := dashWhy(err)
