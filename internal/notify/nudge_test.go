@@ -197,8 +197,8 @@ func TestTownNudgerReturnsAtTheDeadlineWhenTmuxHangs(t *testing.T) {
 	}
 }
 
-// TestTownNudgerQueueOptionDeliversToABusySeat is the overrun guard's nudge
-// (gt-t61ft). The default mode queues the nudge for a seat that is mid-turn
+// TestTownNudgerQueueOptionDeliversToABusySeat is the overrun guard's nudge.
+// The default mode queues the nudge for a seat that is mid-turn
 // and then watches the seat for WatchTimeout, so a caller whose deadline is
 // shorter is told the deadline passed although the nudge is queued. Queue
 // mode writes the queue and returns without waiting on the seat.

@@ -53,7 +53,7 @@ func TestRedHoldMarkerRoundTrip(t *testing.T) {
 }
 
 // A marker file left by the removed text leg still loads, and its recorded
-// email is not sent again (gt-b28tuz).
+// email is not sent again.
 func TestRedHoldMarkerWithTextedAtLoads(t *testing.T) {
 	t.Parallel()
 	root := testutil.PrivateTempDir(t)

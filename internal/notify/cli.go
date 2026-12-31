@@ -178,7 +178,7 @@ func (c *CLI) exec(ctx context.Context, stdin string, args ...string) error {
 // A cobra command prints its error and then its entire usage text, and carrying
 // all of it in the error put that block into every caller's log line: the
 // patrol watchdog's nudge failure wrote gt nudge's usage into daemon.log on
-// every cycle, for every parked rig, until gt tail was unreadable (gt-7g14a).
+// every cycle, for every parked rig, until gt tail was unreadable.
 // The first line is the error the reader needs — "exit status 1 (Error: session
 // hm-witness not found)" — and the rest is boilerplate no log wants.
 func firstOutputLine(out string) string {

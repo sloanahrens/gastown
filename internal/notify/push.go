@@ -66,7 +66,7 @@ func pushMessage(title, body string) string {
 
 // sendEscalationExec pushes one escalation through the notify command a route's
 // exec:<name> action names. The title carries the bead id, so a text on a lock
-// screen names the dashboard row it is about (gt-71714).
+// screen names the dashboard row it is about.
 func sendEscalationExec(run commandRunner, cfg *config.EscalationConfig, name, beadID, severity, description string) error {
 	title := fmt.Sprintf("[Gas Town %s] %s: %s", strings.ToUpper(severity), beadID, description)
 	body := fmt.Sprintf("Bead: %s\nSeverity: %s\nAcknowledge: gt escalate ack %s", beadID, strings.ToUpper(severity), beadID)

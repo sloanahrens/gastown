@@ -99,8 +99,8 @@ func TestExecuteExternalActionsContactsConfiguredChannels(t *testing.T) {
 
 // TestSendNotificationsPushesOnlyTheHumansEscalations is the push gate as the
 // raise path applies it: a polecat's or the daemon's escalation to the overseer
-// runs no channel that reaches a person, and the human's own session does
-// (gt-71714). The route carries no mail action, so the mail the router sends
+// runs no channel that reaches a person, and the human's own session does.
+// The route carries no mail action, so the mail the router sends
 // for either owner is PushActions' business, not this test's.
 func TestSendNotificationsPushesOnlyTheHumansEscalations(t *testing.T) {
 	t.Parallel()
@@ -149,7 +149,7 @@ func TestSendNotificationsPushesOnlyTheHumansEscalations(t *testing.T) {
 
 // A route that reaches nobody reports no withheld push: the gate withholds what
 // a push action would have sent, and a route with none never had one to
-// withhold (gt-71714). The route carries no mail action, so the router is not
+// withhold. The route carries no mail action, so the router is not
 // asked to resolve a recipient here.
 func TestSendNotificationsReportsNoWithheldPushWithoutAPushAction(t *testing.T) {
 	t.Parallel()
@@ -168,7 +168,7 @@ func TestSendNotificationsReportsNoWithheldPushWithoutAPushAction(t *testing.T) 
 
 // Pins the no-router rule whose why is in sendNotifications: the injected
 // factory is the only builder the call has, so a route that mails nobody must
-// leave it uncalled, and reverting the rule turns this test red (gt-yav3).
+// leave it uncalled, and reverting the rule turns this test red.
 func TestSendNotificationsWithoutAMailTargetBuildsNoRouter(t *testing.T) {
 	t.Parallel()
 	built := false
@@ -205,7 +205,7 @@ func TestExecuteExternalActionsReportsSendFailure(t *testing.T) {
 
 // TestEscalationAlertKey covers the identity every alert is filed under. The
 // derived key is what makes a repeat firing record onto the existing open
-// escalation rather than mint a second one (gt-vwry), so the derivation rules
+// escalation rather than mint a second one, so the derivation rules
 // matter as much as the storage.
 func TestAlertKey(t *testing.T) {
 	t.Parallel()

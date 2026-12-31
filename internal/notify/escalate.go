@@ -81,7 +81,7 @@ func Raise(req EscalationRequest, cfg *config.EscalationConfig) (*RaiseResult, e
 
 	// Every alert carries a stable key so that a recurring condition upserts
 	// onto the one bead that represents it rather than minting a fresh P0/P1
-	// record per firing (gt-vwry). An explicit fingerprint wins; otherwise
+	// record per firing. An explicit fingerprint wins; otherwise
 	// the key is derived from the source and description, which is enough for
 	// producers that pass a stable class string (the daemon's patrol readers
 	// pass "jsonl_git_backup: ..." / "main_branch_test: ..." titles).
@@ -100,7 +100,7 @@ func Raise(req EscalationRequest, cfg *config.EscalationConfig) (*RaiseResult, e
 			// occurrence count and stops there, so a fast-recurring condition
 			// doesn't spam every channel on every cycle. One that arrives after
 			// the window elapsed must still reach a human, or a persisting
-			// condition would go silent forever after its first alert (gt-9qg1).
+			// condition would go silent forever after its first alert.
 			occurrences, renotify, err := beads.BumpEscalation(bd, existing.ID, req.Severity, req.Reason, req.Source, cfg.GetRenotifyWindow())
 			if err != nil {
 				return nil, fmt.Errorf("recording repeat of escalation %s: %w", existing.ID, err)
@@ -127,7 +127,7 @@ func Raise(req EscalationRequest, cfg *config.EscalationConfig) (*RaiseResult, e
 		Fingerprint: res.FingerprintLabel,
 		// The create path always notifies immediately, so LastNotifiedAt
 		// starts equal to EscalatedAt rather than empty — a repeat firing's
-		// renotify-window check (gt-9qg1) then measures from this bead's real
+		// renotify-window check then measures from this bead's real
 		// first notification instead of falling back to it implicitly.
 		LastNotifiedAt: notifiedAt,
 	}
@@ -154,7 +154,7 @@ func sendNotifications(req EscalationRequest, issueID string, cfg *config.Escala
 
 	// A route with no mail target sends no message, so it needs no router:
 	// the router resolves recipients through the town's tmux, and an
-	// escalation that never mailed anyone must not depend on one (gt-yav3).
+	// escalation that never mailed anyone must not depend on one.
 	newRouter := senders.newRouter
 	if newRouter == nil {
 		newRouter = func() *mail.Router { return mail.NewRouter(townRoot, req.Prefixes) }
@@ -165,7 +165,7 @@ func sendNotifications(req EscalationRequest, issueID string, cfg *config.Escala
 		defer router.WaitPendingNotifications()
 	}
 	statuses := []DeliveryStatus{{Channel: "bead", Created: true, Severity: severity}}
-	// The push gate (gt-71714): PushActions keeps email for every owner and
+	// The push gate: PushActions keeps email for every owner and
 	// drops the other actions that reach a person unless the human owns the
 	// escalation, so a route this gate shortens is one the owner rule withheld
 	// a push from.
@@ -247,7 +247,7 @@ func sendNotifications(req EscalationRequest, issueID string, cfg *config.Escala
 }
 
 // Clear closes the open escalations filed under any of keys, because the
-// condition that raised them no longer holds (gt-vwry), and returns the IDs
+// condition that raised them no longer holds, and returns the IDs
 // it closed. Clearing keys that match nothing is the healthy-path case and
 // returns no IDs and no error.
 func Clear(townRoot string, keys []string, closedBy, reason string) ([]string, error) {
@@ -282,7 +282,7 @@ func Clear(townRoot string, keys []string, closedBy, reason string) ([]string, e
 
 // OpenByKey reports whether c holds an open escalation filed under key, by the
 // lookup Raise uses for a repeat firing. A blank key names no escalation, so
-// it is an error, not a clean answer (gt-il3out).
+// it is an error, not a clean answer.
 func OpenByKey(c beads.Client, key string) (bool, error) {
 	label := FingerprintLabel(key)
 	if label == "" {
@@ -309,7 +309,7 @@ func FingerprintLabel(raw string) string {
 // AlertKey is the stable identity of an alert: its class (source, when the
 // producer names one) plus its subject. Two firings of the same condition
 // produce the same key, which is what lets Raise record the repeat on the
-// existing bead instead of minting a new one (gt-vwry), and what Clear later
+// existing bead instead of minting a new one, and what Clear later
 // matches on to auto-close it once the condition clears.
 //
 // An explicit fingerprint is returned verbatim: a producer that knows its
