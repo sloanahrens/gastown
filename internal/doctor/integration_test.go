@@ -234,7 +234,9 @@ func TestIntegrationDoctorFixReliability(t *testing.T) {
 	}
 
 	if !foundIssue {
-		t.Skip("runtime-gitignore check not detecting broken state")
+		var out strings.Builder
+		report1.Print(&out, true, DefaultSlowThreshold)
+		t.Fatalf("check runtime-gitignore did not detect the broken state; report:\n%s", out.String())
 	}
 
 	// Run fix
