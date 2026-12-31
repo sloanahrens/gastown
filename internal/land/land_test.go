@@ -2089,6 +2089,90 @@ func TestWorkflowChangeWaiverSkipsOM(t *testing.T) {
 	}
 }
 
+// overseerPathsReadFailsRepo fails the read of the .om-overseer-paths list and
+// passes every other read through.
+type overseerPathsReadFailsRepo struct {
+	Repo
+	err error
+}
+
+func (r overseerPathsReadFailsRepo) ShowFileAtRev(ref, path string) (string, error) {
+	if path == overseerPathsFile {
+		return "", r.err
+	}
+	return r.Repo.ShowFileAtRev(ref, path)
+}
+
+// TestOverseerOnlyPathsWaiverSkipsOM: a reviewed crew/ head changing only
+// paths the base .om-overseer-paths lists lands on the overseer's verdict and
+// calls no reviewer. Every other row calls om once: a second unlisted file,
+// no list at base, a list added only by the branch, a list read that fails,
+// and a head with no overseer note.
+// Mutant: dropping the list read in waiverCoversWorkflow makes om run on the
+// first row; returning a failed list read as covering the head skips om on the
+// failed-read row.
+func TestOverseerOnlyPathsWaiverSkipsOM(t *testing.T) {
+	t.Parallel()
+	const listed = "eval/manifest.yaml"
+	withList := map[string]string{listed: "old\n", overseerPathsFile: listed + "\n"}
+	changed := map[string]string{listed: "new\n"}
+	rows := []struct {
+		name     string
+		base     map[string]string
+		head     map[string]string
+		review   bool
+		failList bool
+		wantOM   bool
+	}{
+		{"a listed file only", withList, changed, true, false, false},
+		{"a second unlisted file", withList, map[string]string{listed: "new\n", "other.txt": "x\n"}, true, false, true},
+		{"no list at base", map[string]string{listed: "old\n"}, changed, true, false, true},
+		{"a list added only by the branch", map[string]string{listed: "old\n"},
+			map[string]string{listed: "new\n", overseerPathsFile: listed + "\n"}, true, false, true},
+		{"a list read that fails", withList, changed, true, true, true},
+		{"a head with no overseer note", withList, changed, false, false, true},
+	}
+	for _, tc := range rows {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newLandFixture(t)
+			f.base = f.git.Commit(t, f.origin, "main", "main: seed the listed files", tc.base)
+			f.git.SetRef(t, f.origin, "refs/heads/"+fixtureBranch, f.base)
+			head := f.git.Commit(t, f.origin, fixtureBranch, "feat: change the listed file", tc.head)
+			f.ready(head)
+			f.onCrewBranch()
+			if tc.review {
+				f.reviewHead()
+			}
+			l := f.lander()
+			if tc.failList {
+				l.openRepo = func(dir string) Repo {
+					return overseerPathsReadFailsRepo{Repo: f.git.Open(dir), err: errors.New("git show: fatal: bad object")}
+				}
+			}
+			res, err := l.Land(context.Background(), f.work)
+			if err != nil || f.originMain() != res.LandedCommit {
+				t.Fatalf("Land: landed=%v, err=%v; want a landing", f.originMain() == res.LandedCommit, err)
+			}
+			if tc.wantOM {
+				if n := len(f.review.calls); n != 1 {
+					t.Errorf("om ran %d time(s), want 1", n)
+				}
+				if res.Verdict.Verdict != VerdictApprove {
+					t.Errorf("verdict %q, want om's approve", res.Verdict.Verdict)
+				}
+				return
+			}
+			if n := len(f.review.calls); n != 0 {
+				t.Errorf("om ran %d time(s) on a listed-only reviewed head, want 0", n)
+			}
+			if want := VerdictOverseerPrefix + shortSHA(head); res.Verdict.Verdict != want {
+				t.Errorf("verdict %q, want %q", res.Verdict.Verdict, want)
+			}
+		})
+	}
+}
+
 func TestReviewedHeadFallsBackWhenOMHasNoVerdict(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

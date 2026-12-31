@@ -41,3 +41,34 @@ func TestHeldForgejoPaths(t *testing.T) {
 		}
 	}
 }
+
+// TestOverseerOnlyPaths checks the true case, comment and blank lines, and
+// every false case: empty paths, empty list, unlisted path, glob, list file.
+func TestOverseerOnlyPaths(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		paths []string
+		list  string
+		want  bool
+	}{
+		{"a listed path", []string{"eval/manifest.yaml"}, "eval/manifest.yaml\n", true},
+		{"comments and blank lines skipped", []string{"eval/manifest.yaml", "eval/baseline.json"},
+			"# the eval files the overseer confirms\n\neval/manifest.yaml\n  \n# baseline\neval/baseline.json\n", true},
+		{"empty paths", nil, "eval/manifest.yaml\n", false},
+		{"empty list", []string{"eval/manifest.yaml"}, "", false},
+		{"one unlisted path", []string{"eval/manifest.yaml", "internal/land/land.go"}, "eval/manifest.yaml\n", false},
+		{"the list file itself listed", []string{overseerPathsFile}, overseerPathsFile + "\n", false},
+		{"the list file itself beside a listed path", []string{"eval/manifest.yaml", overseerPathsFile},
+			"eval/manifest.yaml\n" + overseerPathsFile + "\n", false},
+		{"a glob is not expanded", []string{"eval/manifest.yaml"}, "eval/*.yaml\n", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := overseerOnlyPaths(tc.paths, tc.list); got != tc.want {
+				t.Fatalf("overseerOnlyPaths(%q, %q) = %v, want %v", tc.paths, tc.list, got, tc.want)
+			}
+		})
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/git"
 )
 
 // reviewCar runs the om review for a car's merge candidate and refuses the
@@ -36,9 +37,10 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 	// A waiver counts only on a crew/ branch: a seat can write the label and
 	// note straight to Dolt, but cannot push a crew/ branch.
 	released := WaiverHonoured(issue, w.Branch, w.Head)
-	// The overseer's verdict stands in for om only for a workflow change; any
-	// other reviewed head has its .om.json hold released, but om still reviews
-	// it. A diff read that fails leaves the head unwaived and om runs.
+	// The overseer's verdict stands in for om for a workflow change or a diff
+	// that touches only paths the base .om-overseer-paths lists; any other
+	// reviewed head has its .om.json hold released, but om still reviews it. A
+	// read that fails leaves the head unwaived and om runs.
 	waived := false
 	if released {
 		ok, err := waiverCoversWorkflow(g, base, merged)
@@ -224,13 +226,25 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 	return reviewed{verdict: verdict, omTime: omTime, omRetried: omRetried, waived: waived, reusedSuffix: reusedSuffix}, nil
 }
 
-// waiverCoversWorkflow reports whether the diff from from to to changes a path
-// heldForgejoPaths returns: the overseer's verdict stands in for om only for
-// a workflow change.
+// waiverCoversWorkflow reports whether the diff from from to to is one the
+// overseer's verdict stands in for om on: it changes a path heldForgejoPaths
+// returns, or only paths the root .om-overseer-paths names at from. The list
+// is read at from, never at to, so a branch cannot widen its own list; a
+// missing list is empty and any other read error is returned, leaving the head
+// unwaived.
 func waiverCoversWorkflow(g Repo, from, to string) (bool, error) {
 	paths, err := g.DiffNameOnly(from, to)
 	if err != nil {
 		return false, err
 	}
-	return len(heldForgejoPaths(paths)) > 0, nil
+	if len(heldForgejoPaths(paths)) > 0 {
+		return true, nil
+	}
+	list, err := g.ShowFileAtRev(from, overseerPathsFile)
+	if errors.Is(err, git.ErrNotAtRef) {
+		list = ""
+	} else if err != nil {
+		return false, err
+	}
+	return overseerOnlyPaths(paths, list), nil
 }

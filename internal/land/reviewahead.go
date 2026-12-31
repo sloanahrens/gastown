@@ -91,7 +91,8 @@ func (l *Lander) reviewAhead(ctx context.Context, w Work) (AheadOutcome, aheadBu
 		return "", aheadBuilt{}, &InfraError{Stage: "resolve target", Err: err}
 	}
 	// The overseer's review stands in for om only on a crew/ branch whose head
-	// changes a .forgejo/ path; a read that fails leaves the head unwaived, so
+	// changes a .forgejo/ path or only paths the merge base's
+	// .om-overseer-paths lists; a read that fails leaves the head unwaived, so
 	// the review is still made.
 	if WaiverHonoured(issue, w.Branch, w.Head) {
 		mergeBase, mbErr := g.MergeBase(base, w.Head)
