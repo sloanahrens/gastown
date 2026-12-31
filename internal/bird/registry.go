@@ -229,7 +229,7 @@ func (r *Registry) Record(a Agent) error {
 
 // Claim records a as the agent holding its name, writing it only when no
 // running process and no live reservation in the state file holds that name,
-// and reports whether it took it (gt-qipl5). The check and the write are one
+// and reports whether it took it. The check and the write are one
 // pass under the lock, so two launches racing for a name leave one winner; the
 // loser asks Plan again for a free name. A binding does not refuse a claim: see
 // State.HeldLive.
@@ -242,7 +242,7 @@ func (r *Registry) Claim(a Agent) (bool, error) {
 
 // ClaimPinned records a as the agent holding its name for a launch whose caller
 // chose the name, taking it over from any reservation the state file records
-// for that name; a live process still refuses it (gt-b58mk).
+// for that name; a live process still refuses it.
 func (r *Registry) ClaimPinned(a Agent) (bool, error) {
 	return r.claim(a, true)
 }

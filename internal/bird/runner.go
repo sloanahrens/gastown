@@ -12,8 +12,8 @@ import (
 )
 
 // Runner runs the gt bird operations: starting claude under a bird name,
-// binding the running session's name to a bead, and listing the live sessions
-// (gt-qipl5). Every process, file and bd call it makes is a field, so a unit
+// binding the running session's name to a bead, and listing the live sessions.
+// Every process, file and bd call it makes is a field, so a unit
 // test drives each one without starting anything.
 type Runner struct {
 	// Registry is the state the sessions are recorded in.
@@ -120,7 +120,7 @@ func (r *Runner) unclaim(l *Launch, bound bool, err error) error {
 
 // Bind binds the name in this session's environment to bead, in one write with
 // the bead's agent record, and reports a bead that last ran under another name,
-// since that is the session resuming the bead (gt-qipl5).
+// since that is the session resuming the bead.
 func (r *Runner) Bind(bead string) error {
 	name := envGet(r.environ(), agentNameVar)
 	if name == "" {

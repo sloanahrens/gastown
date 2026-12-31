@@ -716,7 +716,7 @@ func TestStateRoundTripsAnAwkwardCwd(t *testing.T) {
 // TestAWriterWaitingOnTheLockKeepsEveryEntry is the lock hand-off without
 // goroutines or real waiting: writer B finds the lock held, its Sleep seam
 // releases it (the holder finishing), and B must then write on top of what is
-// there, not over it (gt-ed525).
+// there, not over it.
 func TestAWriterWaitingOnTheLockKeepsEveryEntry(t *testing.T) {
 	t.Parallel()
 	reg := testRegistry(t, "wren", "robin")
@@ -759,8 +759,7 @@ func TestAWriterWaitingOnTheLockKeepsEveryEntry(t *testing.T) {
 
 // TestAFileInTheTownRootIsNoPolecatRig keeps the fail-closed read from failing
 // in a real town: the root holds plain files beside the rig directories, and a
-// file has no polecats under it (ENOTDIR), which is a miss and not an error
-// (gt-ed525).
+// file has no polecats under it (ENOTDIR), which is a miss and not an error.
 func TestAFileInTheTownRootIsNoPolecatRig(t *testing.T) {
 	t.Parallel()
 	reg := testRegistry(t, "wren")
@@ -785,7 +784,7 @@ func TestAFileInTheTownRootIsNoPolecatRig(t *testing.T) {
 // TestAStatErrorOtherThanMissingIsReported pins the fail-closed read: a literal
 // component whose stat fails for any reason but "not there" (a directory above
 // it that cannot be searched) is an error, never a taken set without the
-// polecat directories under it (gt-ed525).
+// polecat directories under it.
 func TestAStatErrorOtherThanMissingIsReported(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

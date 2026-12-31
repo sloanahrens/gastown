@@ -178,7 +178,7 @@ func (s *State) Taken(now time.Time, ttl time.Duration, isLive func(Agent) (bool
 // HeldLive returns the names a process holds at now — a recorded agent, or a
 // reservation still inside ttl — which is what a launch is refused a name on. A
 // binding is not one of these: it records that a name ran a bead, and the
-// session that resumes that bead runs under the same name (gt-qipl5).
+// session that resumes that bead runs under the same name.
 func (s *State) HeldLive(now time.Time, ttl time.Duration) map[string]bool {
 	taken := s.reserved(now, ttl)
 	for _, a := range s.Agents {
