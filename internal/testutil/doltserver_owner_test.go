@@ -13,7 +13,7 @@ import (
 
 // Every Dolt test container names the process that started it, so the
 // container-gate can remove what a killed or failed run leaves behind by
-// ownership rather than by age (gt-ehlga). Reads the request the options
+// ownership rather than by age. Reads the request the options
 // build; starts nothing.
 func TestDoltContainerOpts_LabelsOwnerProcess(t *testing.T) {
 	t.Parallel()

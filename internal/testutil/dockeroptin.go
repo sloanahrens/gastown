@@ -10,7 +10,7 @@ package testutil
 // without touching Docker or the container-gate slot. `make test` (the
 // refinery gate and the daemon's main-branch patrol) sets it; a polecat that
 // wants the container tests sets it explicitly and runs under gt slot run.
-// Measured 2026-09-18 (gt-pxlg): five polecats spent ~81 of 185 agent-minutes
+// Measured 2026-09-18: five polecats spent ~81 of 185 agent-minutes
 // queued on the slot for filtered runs Go finished in 4-17s, because any run
 // of a container-bearing package had to take the slot whether or not the
 // filter selected a container test.

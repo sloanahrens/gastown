@@ -15,7 +15,7 @@ func (r *doltFatalRecorder) Helper() {}
 
 func (r *doltFatalRecorder) Fatalf(format string, args ...any) { r.msg = fmt.Sprintf(format, args...) }
 
-// TestFailIfDoltServerFailed: a recorded verdict fails with its cause; no verdict does not fail (gt-qnze8r).
+// TestFailIfDoltServerFailed: a recorded verdict fails with its cause; no verdict does not fail.
 func TestFailIfDoltServerFailed(t *testing.T) {
 	t.Parallel()
 	cause := errors.New("dolt server stopped")

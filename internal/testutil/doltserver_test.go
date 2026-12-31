@@ -51,7 +51,7 @@ func probeFailure(t *testing.T) error {
 // published: a port-not-mapped failure that also wraps the deadline. It drives
 // the wait through the injected sleep, so the retry tests that call it do not
 // spend the poll budget in real time; the wait's own poll arithmetic is
-// TestWaitForMappedPortGivesUpAtBudget's to pin (gt-d8h2i).
+// TestWaitForMappedPortGivesUpAtBudget's to pin.
 func unmappedPortDeadlineErr(t *testing.T) error {
 	t.Helper()
 	err := awaitDoltReadySleeping(context.Background(),
@@ -139,7 +139,7 @@ func TestWaitForMappedPortGivesUpAtBudget(t *testing.T) {
 // A readiness step whose port never appears walks the whole poll budget through
 // the injected sleep: one gap of the poll interval between each lookup and
 // none after the last. The seam's record is the budget, so the test reads no
-// clock and a wait that sleeps by itself or stops short fails it (gt-ivkc7h).
+// clock and a wait that sleeps by itself or stops short fails it.
 func TestAwaitDoltReadyDoesNotSpendThePollBudgetInRealTime(t *testing.T) {
 	t.Parallel()
 	var sleeps []time.Duration
@@ -340,7 +340,7 @@ func TestRetryContainerStartExhaustedReportsLogs(t *testing.T) {
 
 // A readiness probe that stalls is retried on a replacement container: the
 // first read through the published port timing out says nothing about the
-// container that answers the second (gt-f6msc).
+// container that answers the second.
 func TestRetryContainerStartRetriesReadinessProbe(t *testing.T) {
 	t.Parallel()
 	f := &fakeContainerStart{

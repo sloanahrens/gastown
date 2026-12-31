@@ -26,8 +26,8 @@ import (
 // A lease is one container to one test, so a container's catalog change is
 // never made beside a live session, and the lease drops what its test created
 // before the next lessee starts. One container per test binary served those
-// lessees (gt-16rk2) until internal/cmd measured the cost: eight tests queued
-// for ~100s of the package's 170s wall on 24 idle cores (gt-6u1qd). The pool
+// lessees until internal/cmd measured the cost: eight tests queued
+// for ~100s of the package's 170s wall on 24 idle cores. The pool
 // starts another container when a lease finds the free list empty, up to
 // scratchContainers, so overlapping lessees run at once while a package whose
 // tests never overlap still starts exactly one container.
@@ -120,7 +120,7 @@ func scratchEnv(port string) []string {
 		"BEADS_DOLT_SERVER_PORT=" + port,
 		"BEADS_TEST_SERVER=1",
 		// bd init refuses a new database on a populated server without this
-		// opt-in (be-d4v).
+		// opt-in.
 		"BD_ALLOW_NEW_DATABASE=1",
 	}
 }

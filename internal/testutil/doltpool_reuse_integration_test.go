@@ -14,8 +14,8 @@ import (
 
 // TestIntegrationDoltPoolResetsAReturnedDatabaseOnARealServer proves the
 // pool's lease reset against the real Dolt image, the coverage gt-7iwy0.3.4
-// removed with the in-process beads library its old integration test used
-// (gt-0m13h). Every case is raw SQL over a lease, because the reset
+// removed with the in-process beads library its old integration test used.
+// Every case is raw SQL over a lease, because the reset
 // (resetDoltDatabase) is the same whichever kind of lease held the database.
 //
 // It builds a private pool on the scratch container (LeaseScratchDoltContainer)

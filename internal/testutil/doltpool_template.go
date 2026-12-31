@@ -12,7 +12,7 @@ import (
 	"github.com/steveyegge/gastown/internal/testdb"
 )
 
-// The bd init template (gt-ik4a1.4).
+// The bd init template.
 //
 // A bd init on an empty database runs every schema migration, one
 // DOLT_COMMIT each, before it records the workspace's identity: about 1.5s of

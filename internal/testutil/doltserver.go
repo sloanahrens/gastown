@@ -63,8 +63,7 @@ const (
 	// startAttemptTimeout bounds one container start: image pull, create,
 	// the log waits and the readiness probe. Every Docker and SQL call in a
 	// start runs under it, so a start that stalls fails with the container's
-	// logs instead of holding the package until the go test timeout
-	// (gt-16rk2).
+	// logs instead of holding the package until the go test timeout.
 	startAttemptTimeout = 3 * time.Minute
 	// logWaitTimeout bounds each log line a start waits for. A healthy
 	// container prints both within seconds.
@@ -103,7 +102,7 @@ func doltPortLookup(ctr testcontainers.Container) portLookup {
 // The lookup inspects the container's published bindings, and Docker can answer
 // it with no binding for a container it reports as running and serving: the
 // gates saw three tests in two packages die on `port "3306/tcp" not found`
-// while a concurrent container-backed suite held the Docker VM (gt-jvve). The
+// while a concurrent container-backed suite held the Docker VM. The
 // wait turns that window into a delay instead of a failed suite.
 func waitForMappedPort(ctx context.Context, lookup portLookup) (string, error) {
 	return waitForMappedPortSleeping(ctx, lookup, time.Sleep)
@@ -190,7 +189,7 @@ func runDoltContainer(ctx context.Context) (ctr testcontainers.Container, err er
 
 // awaitDoltReady is runDoltContainer's readiness step: wait for the port Docker
 // published, then probe it. A probe failure wraps errDoltReadinessProbe, which
-// is what makes the start retriable (gt-f6msc).
+// is what makes the start retriable.
 func awaitDoltReady(ctx context.Context, lookup portLookup, probe func(ctx context.Context, port string) error) error {
 	return awaitDoltReadySleeping(ctx, lookup, probe, time.Sleep)
 }
@@ -228,8 +227,8 @@ const doltEntrypointDoneLog = "Dolt init process done. Ready for connections."
 
 // doltContainerOpts is every option a test Dolt container starts with. The
 // data dir is tmpfs by default: each bd init DOLT_COMMITs 66 migrations, and
-// on the Docker Desktop VM disk every commit's fsync reaches the host SSD
-// (claude-yfj). A container's data is ~18 MB; the 2g cap bounds a runaway.
+// on the Docker Desktop VM disk every commit's fsync reaches the host SSD.
+// A container's data is ~18 MB; the 2g cap bounds a runaway.
 //
 // Every container is labeled with this test process's pid, host and start time
 // (slot.TestContainerOwnerLabels), so the container-gate can tell a
@@ -275,8 +274,8 @@ func isPortNotMappedErr(err error) bool {
 
 // isRetriableContainerStartErr reports whether a failed container start is one
 // a replacement attempt clears: the reaper still removing the previous
-// container's status, a port binding Docker had not published yet (gt-jvve),
-// or a readiness probe the container did not answer (gt-f6msc).
+// container's status, a port binding Docker had not published yet,
+// or a readiness probe the container did not answer.
 func isRetriableContainerStartErr(err error) bool {
 	return isReaperRemovingErr(err) || isPortNotMappedErr(err) || errors.Is(err, errDoltReadinessProbe)
 }
@@ -293,8 +292,7 @@ func settleDoltContainer(ctx context.Context, ctr testcontainers.Container) {
 // reapFailedContainer stops a container whose startup failed, so it does not
 // hold a host port and its share of the shared Docker VM while the next
 // attempt runs. The termination error is dropped because the startup failure
-// is the one worth reporting, and the reaper collects what this misses
-// (gt-p98h).
+// is the one worth reporting, and the reaper collects what this misses.
 func reapFailedContainer(ctr testcontainers.Container) {
 	if noContainer(ctr) {
 		return
@@ -304,7 +302,7 @@ func reapFailedContainer(ctr testcontainers.Container) {
 
 // containerLogTail returns the last startupLogTailLines of ctr's output, which
 // is what a startup failure is missing when it reports only the port lookup
-// that raced the container (gt-jvve).
+// that raced the container.
 func containerLogTail(ctx context.Context, ctr testcontainers.Container) (string, error) {
 	if noContainer(ctr) {
 		return "", errors.New("the failed start left no container to read")
@@ -352,7 +350,7 @@ func containerStartError(ctx context.Context, ctr testcontainers.Container, err 
 
 // containerStartHooks is one container start plus what the retry does with a
 // failed one. Fields rather than direct calls so the wait and retry path is
-// testable with a fake (gt-jvve); the production set is in
+// testable with a fake; the production set is in
 // doltContainerStartHooks.
 type containerStartHooks struct {
 	start  func(ctx context.Context) (testcontainers.Container, error)
@@ -498,7 +496,7 @@ func startSharedDoltContainer() {
 	os.Setenv("GT_TEST_EXTERNAL_DOLT", "1") //nolint:tenv // integration tests reuse this container
 	// This container is always ephemeral and test-only (never production), so
 	// declare it a dedicated test server. Without this, bd refuses to connect
-	// the testdb_* databases minted by isolated InitForTest calls (gt-uq28):
+	// the testdb_* databases minted by isolated InitForTest calls:
 	// "set BEADS_TEST_SERVER=1 on a dedicated test server". Process-wide
 	// because callers reaching this port through a non-isolated beads client
 	// (e.g. refinery's Manager, which inherits os.Environ() directly) need it
@@ -506,7 +504,7 @@ func startSharedDoltContainer() {
 	//testpolicy:allow prod-no-setenv — the shared container's routing must reach every test and subprocess in the binary
 	os.Setenv("BEADS_TEST_SERVER", "1") //nolint:tenv // intentional process-wide env
 	// Isolated beads clients strip BEADS_*; they pass BEADS_TEST_SERVER to bd
-	// only for a registered port (gt-fcxe9.9).
+	// only for a registered port.
 	beads.RegisterTestServerPort(portNum)
 }
 

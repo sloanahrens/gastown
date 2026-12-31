@@ -28,7 +28,7 @@ func cleanGTEnv(base []string, extraEnv ...string) []string {
 			!strings.HasPrefix(e, "GT_DOLT_HOST=") &&
 			!strings.HasPrefix(e, "GT_TEST_EXTERNAL_DOLT=") &&
 			// Hermetic harness markers must reach subprocesses: they suppress
-			// event writes and forbid resolving the live town root (gt-lwi).
+			// event writes and forbid resolving the live town root.
 			!strings.HasPrefix(e, "GT_TEST_HERMETIC=") &&
 			!strings.HasPrefix(e, "GT_TEST_FORBIDDEN_TOWN_ROOT=") {
 			continue

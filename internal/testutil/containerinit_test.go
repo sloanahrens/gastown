@@ -16,7 +16,7 @@ import (
 )
 
 // TestUnrelatedInitErrorFailsTheTest pins the classification FailContainerInit
-// reports (gt-cbtl): only a lost connection to the test Dolt container reads as
+// reports: only a lost connection to the test Dolt container reads as
 // "container gone"; a genuine bd, Dolt or Beads.Init regression reads as bd's
 // answer. Both fail the test.
 func TestUnrelatedInitErrorFailsTheTest(t *testing.T) {
@@ -55,7 +55,7 @@ func TestUnrelatedInitErrorFailsTheTest(t *testing.T) {
 		},
 		{
 			// A wedged init spent its whole five-minute budget; skipping it
-			// would only postpone the same answer (gt-824d). The message
+			// would only postpone the same answer. The message
 			// carries a connection marker alongside the deadline, so this
 			// pins that the deadline is read before the marker is.
 			name: "wedged init subprocess",
@@ -110,7 +110,7 @@ type recordingFatal struct {
 
 func (r *recordingFatal) Fatalf(format string, args ...any) { r.msg = fmt.Sprintf(format, args...) }
 
-// TestGoneContainerFailureCarriesDetail: a gone container fails with the original message, then how it ended and its log tail (gt-z0l8xi).
+// TestGoneContainerFailureCarriesDetail: a gone container fails with the original message, then how it ended and its log tail.
 func TestGoneContainerFailureCarriesDetail(t *testing.T) {
 	t.Parallel()
 	b := beads.NewIsolatedWithPort(t.TempDir(), 55107)
@@ -159,7 +159,7 @@ func TestGoneContainerFailureCarriesDetail(t *testing.T) {
 }
 
 // TestGoneContainerNilContainer: with no container, the gone failure reads
-// nothing and names that no container was started (gt-z0l8xi).
+// nothing and names that no container was started.
 func TestGoneContainerNilContainer(t *testing.T) {
 	t.Parallel()
 	b := beads.NewIsolatedWithPort(t.TempDir(), 55107)
@@ -180,7 +180,7 @@ func TestGoneContainerNilContainer(t *testing.T) {
 
 // TestContainerInitVerdict: a gone-container init records the failure its
 // message names, so a later init fails at once with that cause and reads
-// nothing; a bd answer fails alone and records nothing (gt-knhj2h).
+// nothing; a bd answer fails alone and records nothing.
 func TestContainerInitVerdict(t *testing.T) {
 	t.Parallel()
 	b := beads.NewIsolatedWithPort(t.TempDir(), 55107)
@@ -235,7 +235,7 @@ func TestContainerInitVerdict(t *testing.T) {
 
 // TestContainerInitVerdictConcurrent: init failures that reach the
 // gone-container path together keep exactly one cause, and every caller fails
-// with the cause kept rather than its own (gt-knhj2h).
+// with the cause kept rather than its own.
 func TestContainerInitVerdictConcurrent(t *testing.T) {
 	t.Parallel()
 	b := beads.NewIsolatedWithPort(t.TempDir(), 55107)

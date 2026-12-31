@@ -13,7 +13,7 @@ type containerState func(ctx context.Context) (status string, exitCode int, oomK
 // containerLog reads a dead container's log tail.
 type containerLog func(ctx context.Context) (string, error)
 
-// goneContainerDetail says how a dead test Dolt container ended, so a sweep failure names the death rather than only its absence, and appends the container's log tail (gt-t34tct, gt-albqs7).
+// goneContainerDetail says how a dead test Dolt container ended, so a sweep failure names the death rather than only its absence, and appends the container's log tail.
 func goneContainerDetail(ctx context.Context, state containerState, logTail containerLog) string {
 	if state == nil {
 		return "no shared Dolt container was started"
