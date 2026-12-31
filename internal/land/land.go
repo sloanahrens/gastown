@@ -76,7 +76,7 @@ type Repo interface {
 	TreesIdentical(a, b string) (bool, error)
 	CommitMessages(base, head string) ([]git.CommitMessage, error)
 	// AddedFiles and BlobBytes are builtbinary.Reader's two methods, so a
-	// RangeCheck can read the bytes a range adds (BinaryCheck, gt-rmm4u2).
+	// RangeCheck can read the bytes a range adds (BinaryCheck).
 	AddedFiles(base, head string) ([]git.AddedFile, error)
 	BlobBytes(blob string) ([]byte, error)
 	CommitLineStatsInRange(revRange string, limit int) ([]git.CommitLineStats, error)
@@ -138,7 +138,7 @@ type Upstream struct{ URL, Branch string }
 const UpstreamRef = "refs/gt/upstream"
 
 // Lander lands work for one rig. It holds no state between calls; the caller
-// (the daemon's landing worker, gt-v4ssj.2) runs one Land at a time per rig.
+// (the daemon's landing worker) runs one Land at a time per rig.
 type Lander struct {
 	// Repo is a clone of the rig's repository that throwaway worktrees are
 	// added from. It is never checked out onto anything by Land.
@@ -153,7 +153,7 @@ type Lander struct {
 	Route string
 	// TownRoot is the town whose settings name the operator identities every
 	// review's decision and accepted-risk comments are entitled by
-	// (operator.names, gt-ywuip). Empty entitles no operator identity: a
+	// (operator.names). Empty entitles no operator identity: a
 	// lander that was not told its town reads no name as the operator's.
 	TownRoot string
 	// BeadsDir is the rig's .beads directory, exported as BEADS_DIR on the git
@@ -281,7 +281,7 @@ type Lander struct {
 	// ReviewErrorLandsLabels names labels whose beads land a green tree with
 	// om_verdict error when om returns no verdict, whatever
 	// ReviewErrorRejects says: the red-main owner's reverts, so an om outage
-	// never keeps main red (gt-b5ugw review).
+	// never keeps main red.
 	ReviewErrorLandsLabels []string
 	// OMDiffTooLargeLines is the merged-tree change size (lines added plus
 	// removed) past which an om execution error is reported as the diff being
@@ -486,7 +486,7 @@ func (e *RaceError) Error() string {
 // merged" when the base has not moved: a required status is missing or red, so
 // the PR cannot merge and a retry never will. It is separate from the
 // outdated-branch race (a 409), which the worker answers by rebuilding; Land
-// turns this one into a rejection for a human (gt-fn9e6.5 review note).
+// turns this one into a rejection for a human.
 type MergeRefusedError struct {
 	Err error
 }
@@ -737,7 +737,7 @@ func (m *ForgejoMerger) Merge(parent context.Context, req MergeRequest) error {
 			// "not ready to be merged" with no moved base means a required
 			// status is missing or red, which a retry never fixes: a renamed
 			// workflow, a context that never reported, a status branch
-			// protection refused. A human owns it (gt-fn9e6.5 review note).
+			// protection refused. A human owns it.
 			m.logf("%s: %s refused the merge as not ready", w.BeadID, m.RepoName)
 			return &MergeRefusedError{Err: err}
 		}
@@ -1348,7 +1348,7 @@ func (l *Lander) now() time.Time {
 // acceptedRisks reads the work bead's comments, once per landing, and returns
 // the accepted-risk record the review is given through --context-file
 // (AcceptedRisksText) and the entries that record names, for the audit
-// (AcceptedRisksUsed, gt-tvhg8). A bead whose comments cannot be read is
+// (AcceptedRisksUsed). A bead whose comments cannot be read is
 // reviewed without them, as one that records none: the review still judges the
 // diff.
 func (l *Lander) acceptedRisks(id string, op *config.OperatorConfig) (string, []AcceptedRisk) {
@@ -1992,7 +1992,7 @@ func WithLandingID(ctx context.Context, id string) context.Context {
 // with -n appended. A fixed path per slot is what lets Go's build cache hit
 // across landings: its keys include each package's directory, so a new random
 // path per landing recompiled every package and wrote a whole new cache
-// generation each time (gt-2ycne.2, ~470 GB). One path per slot, and no path
+// generation each time (~470 GB). One path per slot, and no path
 // shared by two cars landing at once.
 const landWorktreeName = "wt"
 

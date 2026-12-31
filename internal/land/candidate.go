@@ -22,7 +22,7 @@ import (
 
 // The candidate gate's timings. Each Forgejo call carries its own deadline
 // inside the wait window, so a hung instance takes the infra retry instead of
-// stalling the landing worker (slice 1 review note, gt-fn9e6.5).
+// stalling the landing worker.
 const (
 	// DefaultCandidatePollInterval is the wait after a status read with no
 	// verdict yet.
@@ -326,7 +326,7 @@ const (
 	// candidateRunCancelled and candidateRunSkipped are the terminal run
 	// statuses a run reaches without judging the work. A cancel is what an
 	// operator's cancel, a runner restart or a dind recreate leaves behind
-	// (verified on Forgejo 16.0.5, gt-fn9e6.16). The infrastructure signature
+	// (verified on Forgejo 16.0.5). The infrastructure signature
 	// table carries them (signatures.go).
 	candidateRunCancelled = "cancelled" //nolint:misspell // the run status Forgejo reports
 	candidateRunSkipped   = "skipped"

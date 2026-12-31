@@ -6,7 +6,7 @@ import (
 )
 
 // MakePinCommit makes the pin commit on the merged tree, proves it and returns
-// its sha (dv-2t4cs, option A2). Every failure resets the worktree to p.Merged
+// its sha. Every failure resets the worktree to p.Merged
 // so the caller falls back to the plain gate rejection; a reset that also fails
 // is joined with the step's cause.
 func MakePinCommit(p PinCopy, plan PinCopyPlan) (string, error) {

@@ -20,7 +20,7 @@ const actionFetchFailureMarker = "[runner]: could not fetch remote"
 // run's terminal status, and the gate job's log when the whole of it is in hand.
 // A signature reads the runner's own lifecycle lines and never test output: a
 // run that got as far as executing a test has judged the work, whatever it said
-// (design 2.1, gt-fn9e6.30).
+// (design 2.1).
 type gateFacts struct {
 	// RunStatus is the status Forgejo reports for the run behind the red
 	// context, or "" when no run could be read.

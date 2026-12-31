@@ -18,7 +18,7 @@ import (
 // round (Verdict.Rework: its om argv carried --prior-findings), approved with
 // only minor and info findings, as reviewOnce makes (gt-dz7a2d, gt-rta88o,
 // gt-fez0de). The previous round's open blocking findings are carried into
-// it too (openPriors, gt-4r42bd).
+// it too (openPriors).
 // rec is that record, so a caller reads the verdict and a miss can name the
 // record it refused. key is the work's current key whenever it could be
 // computed, hit or miss.

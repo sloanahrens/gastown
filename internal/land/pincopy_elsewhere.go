@@ -11,7 +11,7 @@ type PinGrepper interface {
 	GrepFilesAtRev(rev string, needles ...string) ([]string, error)
 }
 
-// DigestsOnlyInPin refuses a pin copy when a gt-apply digest appears in a tracked file of rev other than the pin file (dv-2t4cs A2).
+// DigestsOnlyInPin refuses a pin copy when a gt-apply digest appears in a tracked file of rev other than the pin file.
 func DigestsOnlyInPin(g PinGrepper, rev string, digests ...string) error {
 	if len(digests) == 0 {
 		return errors.New("pin copy: no digest given")

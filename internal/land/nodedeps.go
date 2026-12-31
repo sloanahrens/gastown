@@ -13,7 +13,7 @@ const nodeDepsShown = 3
 
 // nodeDepsPreflight returns the warnings for a tree whose installed Node
 // packages disagree with its package-lock.json, or nil when they agree or
-// there is no npm install to compare (nodedeps, gt-wd12s). The gate prints
+// there is no npm install to compare (nodedeps). The gate prints
 // each as a "gate: WARNING" line, and none of them fails it: the gate's own
 // steps remain the verdict on the tree.
 func nodeDepsPreflight(dir string) []string {

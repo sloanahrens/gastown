@@ -75,7 +75,7 @@ func RevertGit(dir string) *git.Git {
 // GIT_COMMITTER_* loses (gt-dc4y3). A landing's merge commit is made through a
 // handle opened with CommittingEnv instead, which also sets the author, and a
 // revert commit through RevertGit. Every call retries once when git cannot read
-// its config files (git.WithConfigReadRetry, gt-n3slrv).
+// its config files (git.WithConfigReadRetry).
 func CommittingGit(dir string) *git.Git {
 	return git.NewGit(dir).WithEnv([]string{
 		"GIT_COMMITTER_NAME=" + LandingCommitterName,

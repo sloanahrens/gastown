@@ -3,7 +3,7 @@ package land
 import "fmt"
 
 // tryPinCopy makes the pin commit for a red candidate when the switch is on,
-// returning its sha or one "pin copy not applied: " line (dv-2t4cs, option A2).
+// returning its sha or one "pin copy not applied: " line.
 // It runs no gate and changes no car state: the second gate run is the caller's.
 func (l *Lander) tryPinCopy(c *car, candidate CandidateResult) (newCommit, refusal string) {
 	bead := c.w.BeadID
