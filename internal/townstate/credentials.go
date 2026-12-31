@@ -31,32 +31,32 @@ var (
 )
 
 var (
-	// envLine: NAME=value at a line start, after an optional list marker (- ) and export (gt-slmjp2).
+	// envLine: NAME=value at a line start, after an optional list marker (- ) and export.
 	envLine = regexp.MustCompile(`(?m)^[ \t]*(?:-[ \t]+)?(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$`)
 	// jsonMember scans text that is not valid JSON, so a truncated document is never skipped.
 	jsonMember = regexp.MustCompile(`"((?:[^"\\]|\\.)*)"[ \t\r\n]*:[ \t\r\n]*"((?:[^"\\]|\\.)*)"`)
 	// yamlLine matches a mapping entry in text that is not valid JSON: an
 	// optional list marker and a key, a colon and a space, then the rest of the
 	// line as the value. The value is optional, so an entry whose value is on the
-	// lines below it (gt-ffr5ej) matches too, with group 2 unset. The key starts
+	// lines below it matches too, with group 2 unset. The key starts
 	// with a letter or underscore, so a JSON member, whose key is quoted, is left
 	// to jsonMember.
 	yamlLine = regexp.MustCompile(`(?m)^[ \t]*(?:-[ \t]+)?([A-Za-z_][A-Za-z0-9_.-]*)[ \t]*:(?:[ \t]+(.*))?\r?$`)
 	// flowLine matches a line whose whole content, after an optional list marker,
 	// opens a flow mapping. A mapping's value on the key's own line is yamlLine's
-	// group 2 instead, so the two paths never read the same braces (gt-z2ecny).
+	// group 2 instead, so the two paths never read the same braces.
 	flowLine = regexp.MustCompile(`(?m)^[ \t]*(?:-[ \t]+)?(\{.*)$`)
 	// tomlLine matches a TOML or INI assignment in text that is not valid JSON: a
 	// quoted key beside = or :, or a bare key beside = with a space before it, and
 	// the rest of the line as the value. A bare key needs the space so a NAME=value
 	// line stays the env rule, and a bare key's colon is left to yamlLine. Group 1
 	// is a double-quoted key, 2 a single-quoted one, 3 the separator and 4 its
-	// value; 5 is a bare key and 6 its value (gt-ssxz66).
+	// value; 5 is a bare key and 6 its value.
 	tomlLine = regexp.MustCompile(`(?m)^[ \t]*(?:-[ \t]+)?(?:(?:"([^"]+)"|'([^']+)')[ \t]*([=:])[ \t]*(.*)|([A-Za-z_][A-Za-z0-9_.-]*)[ \t]+=[ \t]*(.*))$`)
 	// blockScalarHeader matches the header of a literal (|) or folded (>) block
 	// scalar: an indentation digit and a chomping sign in either order, and an
 	// optional trailing comment. The value is the body below it, so the header
-	// alone is never a verdict (gt-ultan3).
+	// alone is never a verdict.
 	blockScalarHeader = regexp.MustCompile(`^[|>](?:[1-9][+-]?|[+-][1-9]?)?(?:[ \t]+#.*)?$`)
 	// tokensSegment: the plural word as a whole name segment; camelTokens: the camel-case
 	// word Tokens after a lower-case letter or digit (inputTokens); countOrFlag: a number or a switch.
@@ -66,7 +66,7 @@ var (
 	// envRefOnly: the whole value is one environment reference, the form the town
 	// config uses to name where a token lives instead of holding it. The name
 	// follows config's env var rule, so a leading digit (a shell positional) is
-	// not a reference (gt-t5pxk8).
+	// not a reference.
 	envRefOnly = regexp.MustCompile(`^\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)$`)
 	// userinfoPasswordShape: scheme://user:password@ at the start of the value. It
 	// is the fail-closed reading of a URL url.Parse REJECTS, so a literal password
@@ -158,7 +158,7 @@ func leadingIndent(line []byte) int {
 // body of only comment lines, and a body of only environment-reference lines name
 // no secret, so they are clean. Any other body is judged by isSecret as written:
 // inside a literal or folded block a '#' line is content, not a comment, so a
-// '#'-prefixed line is left out only when every line is a comment (gt-ultan3).
+// '#'-prefixed line is left out only when every line is a comment.
 func blockScalarSecret(key string, body []string) bool {
 	if len(body) == 0 {
 		return false
@@ -191,7 +191,7 @@ func listItem(line string) (string, bool) {
 }
 
 // emptyEntrySecret reports whether a mapping entry under a credential name, whose
-// value is not on its own line, holds a secret in the body below it (gt-ffr5ej). A
+// value is not on its own line, holds a secret in the body below it. A
 // list body is judged item by item, each item as a value, and an item that is itself
 // a mapping entry is left to its own line. Any other body is a plain scalar, judged
 // by its first non-comment line, and a first line that is a mapping entry is a nested
@@ -224,8 +224,7 @@ func emptyEntrySecret(key string, body []string) bool {
 // a line entry is under the pair's key. ok is false when line is not a flow
 // mapping (or holds no pair), so the caller reads it as a scalar. The closing
 // brace is matched by depth, so an environment reference's braces do not end the
-// value; nested mappings are out of scope, so a pair splits on its first colon
-// (gt-z2ecny).
+// value; nested mappings are out of scope, so a pair splits on its first colon.
 func flowMappingSecrets(line string) (rules []string, ok bool) {
 	s := strings.TrimSpace(line)
 	if !strings.HasPrefix(s, "{") {
@@ -330,7 +329,7 @@ func credentialName(name string) bool {
 // finding holds under any key; a URL with a user and no password, or no userinfo,
 // is not one. It fails closed: url.Parse rejects an invalid percent escape and
 // ends the authority at an unescaped slash, so a value shaped like a userinfo
-// password is a finding even when the parsed URL shows none (gt-vvuewi).
+// password is a finding even when the parsed URL shows none.
 func urlCarriesPassword(s string) bool {
 	if !strings.Contains(s, "://") {
 		return false
@@ -570,7 +569,7 @@ func (f *jsonFrame) stepInto() pathSeg {
 // value rules isSecret applies; a boolean and a null are not. Every other string
 // value, in an object, an array or at the top, is a key hit when it is a URL with a
 // userinfo password, and is otherwise checked by shape. An object key is checked by
-// shape too, so a token-shaped key is a value:shape finding (gt-eksa5j). The walk is
+// shape too, so a token-shaped key is a value:shape finding. The walk is
 // linear in the document: opening a container costs O(1) and the path test reads three
 // steps.
 func jsonHits(data []byte) ([]hit, error) {
@@ -609,7 +608,7 @@ func jsonHits(data []byte) ([]hit, error) {
 				// A credential-named key owns the whole value under it, so a nested
 				// object or array inside that value is owned by the same key and its
 				// leaves are findings like a direct value; without this the key list
-				// was copied into the backup unredacted (gt-ourmlj, gt-pwfy1z). The
+				// was copied into the backup unredacted. The
 				// name exemption is applied by ownerKey at the key's position, so an
 				// exempt key owns nothing and its nested values are not owned either.
 				if owner, ok := top.ownerKey(); ok {
@@ -691,7 +690,7 @@ func numberStart(data []byte, end int) int {
 // numberHit reports a number literal held under the credential key owner as a
 // finding, unless isSecret refuses the value. It is judged on the literal text, so a
 // number is exempt exactly where a string under the same key is (a token count, a
-// field named keys). Booleans and null never reach it (gt-6seq32).
+// field named keys). Booleans and null never reach it.
 func numberHit(owner string, data []byte, end int) (hit, bool) {
 	start := numberStart(data, end)
 	if !isSecret(owner, string(data[start:end])) {
@@ -759,7 +758,7 @@ func FindCredentials(data []byte) []string {
 		}
 		// An entry with no value on its own line, or only a comment, has its value in
 		// the lines indented below it, as YAML reads it. That body is judged under a
-		// credential name, from the end of the key's line (gt-ffr5ej).
+		// credential name, from the end of the key's line.
 		if v := strings.TrimSpace(raw); v == "" || v[0] == '#' {
 			if credentialName(name) && emptyEntrySecret(name, blockScalarBody(data, loc[1], loc[2]-loc[0])) {
 				found = append(found, "yaml:"+key)
@@ -769,7 +768,7 @@ func FindCredentials(data []byte) []string {
 		// A block scalar header (| or >) opens a value made of the lines below it,
 		// indented deeper than the key. The header alone is not a verdict: that
 		// body is judged as the value, so a clean block under a credential name
-		// does not refuse the file (gt-ultan3).
+		// does not refuse the file.
 		if blockScalarHeader.MatchString(strings.TrimSpace(raw)) {
 			if credentialName(name) && blockScalarSecret(name, blockScalarBody(data, loc[5], loc[2]-loc[0])) {
 				found = append(found, "yaml:"+key)
@@ -779,7 +778,7 @@ func FindCredentials(data []byte) []string {
 		// A value that is itself a flow mapping has its pairs judged too, so a
 		// credential pair under a non-credential outer key is read. The outer key is
 		// still judged below as a scalar, as before, so a credential key whose value
-		// is a flow mapping stays a finding (gt-z2ecny).
+		// is a flow mapping stays a finding.
 		if rules, isFlow := flowMappingSecrets(raw); isFlow {
 			found = append(found, rules...)
 		}
@@ -789,7 +788,7 @@ func FindCredentials(data []byte) []string {
 		}
 	}
 	// A line that is a whole flow mapping has no key for yamlLine, so its pairs
-	// are read here (gt-z2ecny).
+	// are read here.
 	for _, m := range flowLine.FindAllSubmatch(data, -1) {
 		if rules, isFlow := flowMappingSecrets(string(m[1])); isFlow {
 			found = append(found, rules...)
@@ -822,7 +821,7 @@ func FindCredentials(data []byte) []string {
 		found = append(found, rule)
 	}
 	// Every word of every line is judged by shape, comment lines included, so a
-	// token is a finding wherever it sits in text that is not JSON (gt-xgijpb).
+	// token is a finding wherever it sits in text that is not JSON.
 	// It uses the same splits a JSON string uses; a newline splits words too.
 	for n := valueShapeCount(string(data)); n > 0; n-- {
 		found = append(found, valueShapeRule)

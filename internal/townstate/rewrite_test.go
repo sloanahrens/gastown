@@ -24,7 +24,7 @@ const (
 var errInjected = errors.New("injected failure")
 
 // rewriteQuery is the query every rewrite test runs: the old root and owner this
-// town's files spell, and the ones the rename (gt-ipp4uy) sets.
+// town's files spell, and the ones the rename sets.
 func rewriteQuery() RewriteQuery {
 	return RewriteQuery{
 		FromRoot:  rewriteOldRoot,

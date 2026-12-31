@@ -12,8 +12,7 @@ import (
 //
 // .dsn is caught because deploy/daemon/secrets.yaml mounts ledger-reader.dsn, a
 // Postgres DSN whose file holds the reader role's password: the guard over that
-// manifest fails without it, and a backup would carry the DSN verbatim
-// (gt-4kf6kk).
+// manifest fails without it, and a backup would carry the DSN verbatim.
 func SecretShape(name string) bool {
 	base := strings.ToLower(path.Base(name))
 	switch {
@@ -31,7 +30,7 @@ func SecretShape(name string) bool {
 // directory above it does. The first segment of a path with more is a row root
 // (a rig), and a top-level directory is a row root too: neither is dropped by
 // its name, so a rig whose own name holds "token" or "secret" keeps its rows,
-// while settings/secrets/ and anything below it is left out (gt-4kf6kk).
+// while settings/secrets/ and anything below it is left out.
 func backupSecretEntry(name string, isDir bool) bool {
 	segs := strings.Split(name, "/")
 	if len(segs) == 1 && isDir {

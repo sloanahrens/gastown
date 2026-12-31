@@ -21,7 +21,7 @@ func spillLedgerExport(t *testing.T, rel, content string) ([]byte, ExportSummary
 // TestExportBackupRedactsLedgerLineThroughSpill: a backed-up .jsonl ledger under
 // .runtime/landings/ over JSONLScanBound is judged through the spill file with
 // its token-shaped words blanked (after a space, after a \n escape and before
-// one), so the line stays with the marker and nothing is omitted (gt-4v6d36).
+// one), so the line stays with the marker and nothing is omitted.
 func TestExportBackupRedactsLedgerLineThroughSpill(t *testing.T) {
 	t.Parallel()
 	prefix := shortestSecretPrefix(t)
@@ -53,8 +53,7 @@ func TestExportBackupRedactsLedgerLineThroughSpill(t *testing.T) {
 
 // TestExportBackupSpillDropsStillFlaggedLedgerLine: on the spill path, a ledger
 // line under .runtime/landings/ that stays flagged after redaction (a value
-// under a credential-named key) is left out with its marker and listed
-// (gt-4v6d36).
+// under a credential-named key) is left out with its marker and listed.
 func TestExportBackupSpillDropsStillFlaggedLedgerLine(t *testing.T) {
 	t.Parallel()
 	token := shortestSecretPrefix(t) + strings.Repeat("d", 24)
@@ -84,7 +83,7 @@ func TestExportBackupSpillDropsStillFlaggedLedgerLine(t *testing.T) {
 
 // TestExportBackupSpillDropsFlaggedLineOutsideLandings: on the spill path, a
 // flagged line of a .jsonl outside .runtime/landings/ is left out with its
-// marker and listed as today (gt-4v6d36).
+// marker and listed as today.
 func TestExportBackupSpillDropsFlaggedLineOutsideLandings(t *testing.T) {
 	t.Parallel()
 	token := shortestSecretPrefix(t) + strings.Repeat("e", 24)

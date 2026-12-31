@@ -7,7 +7,7 @@ import (
 
 // TestNameHoldsCredential: a file name that carries a credential-shaped value is
 // reported by the detector the export runs over file content, and a plain name is
-// not (gt-ea3yjo). The credential is built from parts so no literal sits here.
+// not. The credential is built from parts so no literal sits here.
 func TestNameHoldsCredential(t *testing.T) {
 	t.Parallel()
 	token := "sk-" + "abcdefghijklmnop1234"

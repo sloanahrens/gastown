@@ -30,7 +30,7 @@ func redactTown(t *testing.T, rel, content string) string {
 }
 
 // TestExportBackupRedactsVerdictFileInPlace: a flagged verdict file under
-// .runtime/landings/ is archived with its values blanked, not omitted (gt-5s1t7v).
+// .runtime/landings/ is archived with its values blanked, not omitted.
 func TestExportBackupRedactsVerdictFileInPlace(t *testing.T) {
 	t.Parallel()
 	prefix := shortestSecretPrefix(t)
@@ -106,8 +106,7 @@ func TestExportBackupOmitsWholeWhenRedactionCannotSaveIt(t *testing.T) {
 
 // TestExportBackupRedactsLedgerLineInPlace: a flagged .jsonl review ledger under
 // .runtime/landings/ is archived with the token-shaped words on its line blanked
-// (after a space, after a \n escape and before one), not omitted or filtered
-// (gt-iak970).
+// (after a space, after a \n escape and before one), not omitted or filtered.
 func TestExportBackupRedactsLedgerLineInPlace(t *testing.T) {
 	t.Parallel()
 	prefix := shortestSecretPrefix(t)
@@ -145,7 +144,7 @@ func TestExportBackupRedactsLedgerLineInPlace(t *testing.T) {
 // TestExportBackupDropsStillFlaggedLedgerLine: a review ledger line under
 // .runtime/landings/ that stays flagged after redaction (a value under a
 // credential-named key) is left out with its marker line and the ledger is
-// listed; its token-shaped word never reaches the archive (gt-iak970).
+// listed; its token-shaped word never reaches the archive.
 func TestExportBackupDropsStillFlaggedLedgerLine(t *testing.T) {
 	t.Parallel()
 	token := shortestSecretPrefix(t) + strings.Repeat("e", 24)

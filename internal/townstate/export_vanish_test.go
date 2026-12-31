@@ -16,7 +16,7 @@ import (
 // a temporary name, so an entry the directory listing named can be gone by the
 // stat or by the open. Each window skips the entry under SkipVanished and the
 // archive stays whole; a vanish at the open leaves no header without a body,
-// because the file is opened before its header is written (gt-55evhv). Every
+// because the file is opened before its header is written. Every
 // other lstat or open error still fails the walk: TestExportDrivesWalkAndFileFailures.
 func TestExportSkipsAFileThatVanishesDuringTheWalk(t *testing.T) {
 	t.Parallel()
