@@ -1,9 +1,6 @@
 package config
 
-import (
-	"slices"
-	"strings"
-)
+import "slices"
 
 // DaemonStepClass is where a daemon step can run.
 type DaemonStepClass string
@@ -110,21 +107,14 @@ var daemonSteps = []DaemonStep{
 	{"workspace_reconcile", DaemonStepPatrol, DaemonStepRuns, nil, "in process: an HTTP push of the town's workspace to the bd gateway, and only when BD_GATEWAY_URL names one (internal/daemon/workspace_reconcile.go)"},
 }
 
-// daemonPatrolJevPrefix names the Jev patrol keys the config still declares. The
-// audit classifies them without a row each.
-const daemonPatrolJevPrefix = "jev_"
-
 // DaemonSteps returns the audit's rows.
 func DaemonSteps() []DaemonStep {
 	return append([]DaemonStep(nil), daemonSteps...)
 }
 
-// DaemonStepNamed reports whether the audit table, or the jev_ prefix rule for
-// patrols, classifies name as a step of the given kind.
+// DaemonStepNamed reports whether the audit table classifies name as a step of
+// the given kind.
 func DaemonStepNamed(name string, kind DaemonStepKind) bool {
-	if kind == DaemonStepPatrol && strings.HasPrefix(name, daemonPatrolJevPrefix) {
-		return true
-	}
 	return slices.ContainsFunc(daemonSteps, func(s DaemonStep) bool { return s.Name == name && s.Kind == kind })
 }
 

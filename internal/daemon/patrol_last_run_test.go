@@ -252,7 +252,7 @@ func TestPatrolLastRunMemoryKeepsNoMonotonicReading(t *testing.T) {
 // leaves no record at all: the file cannot be created, so the next check sees a
 // missing record rather than a stale one. A completion this process remembers
 // still stands in for it, or every check would read the patrol as due and run
-// it again — for jev_attention, a pass that reaches Jev (gt-4nqej).
+// it again.
 func TestEvaluatePatrolDueUsesInMemoryWhenTheRecordIsMissing(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
