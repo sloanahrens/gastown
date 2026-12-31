@@ -13,7 +13,7 @@ import (
 //
 // gt sling writes agent_state=spawning into the agent bead before the sandbox
 // and session exist, and nothing rewrites it until gt done: the bead stays
-// spawning for the whole run (gt-f77fr dropped the working write), so its
+// spawning for the whole run, so its
 // last write dates the spawn and callers pass that as updatedAt, never a work
 // bead's write, which a running polecat keeps refreshing. Query
 // paths that synthesize "stalled" from "work assigned, no live session" would
@@ -43,7 +43,7 @@ func SpawnGrace(agentState string, updatedAt, now time.Time, grace time.Duration
 
 // sessionDownState is the state for assigned work with no live session:
 // submitted when the work bead is labeled gt:ready-to-land (its session ended
-// because gt done finished, gt-obbx2), still spawning inside the grace window,
+// because gt done finished), still spawning inside the grace window,
 // stalled after it. work may be nil when the site has no bead to read. Every
 // "session dead, work assigned" site must build its state through this — a
 // grace applied at one site and hard-coded away at another reads the same

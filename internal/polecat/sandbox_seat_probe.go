@@ -21,8 +21,7 @@ const sandboxSeatTimeout = 15 * time.Second
 // SandboxSeatProbe answers the git state of a sandbox seat: agent is the agent
 // the polecat's agent bead recorded and sessionName its session, which is also
 // its sandbox's name. ok is false for a host seat, whose worktree the caller
-// measures as before. The gateway's answer decides (SandboxSeatGitState,
-// gt-qq6rg); a caller that holds a gone seat's host worktree passes it to
+// measures as before. The gateway's answer decides (SandboxSeatGitState); a caller that holds a gone seat's host worktree passes it to
 // SandboxSeatHostGitState.
 type SandboxSeatProbe func(agent, sessionName string) (state LiveGitState, ok bool)
 
@@ -151,7 +150,7 @@ func SandboxSeatOriginBranch(fields *beads.AgentFields) (branch, unknownReason s
 }
 
 // SandboxSeatFieldsWithBranch fills a gone sandbox seat's blank recorded branch
-// from the host judgement of the seat (SandboxSeatHostGitState, gt-ikemvl), so
+// from the host judgement of the seat (SandboxSeatHostGitState), so
 // the lost-work checks ask origin about the branch the sandbox pushed. Fields
 // that already name a branch, nil fields, and a blank judged branch come back
 // unchanged. A fill returns a copy and never mutates fields.

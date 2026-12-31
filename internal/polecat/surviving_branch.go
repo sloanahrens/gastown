@@ -101,8 +101,7 @@ func branchOnOrigin(gits gitOpener, rigRoot, branch string) (bool, error) {
 // A polecat killed mid-work — by a town halt, an operator park, or a crashed
 // session — never runs `gt done`, so its branch stays on origin while the
 // source bead still reads as stranded. Feeding that bead to a fresh polecat
-// spawns a second worker from main on work that already exists (gt-ibt8 saw
-// four polecats on one bead, gt-da2x three).
+// spawns a second worker from main on work that already exists.
 func FindSurvivingBranchesForIssue(rigRoot, issueID string) ([]string, error) {
 	return findSurvivingBranchesForIssue(gitOpener{}, rigRoot, issueID)
 }

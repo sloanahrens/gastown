@@ -883,7 +883,7 @@ func (m *SessionManager) launch(polecat, sessionID string, opts SessionStartOpti
 	}
 
 	// The pool's CPUs and seat total size this seat's go parallelism
-	// (config's seatGoParallelism, gt-3ueid). Read once and given to both env
+	// (config's seatGoParallelism). Read once and given to both env
 	// configs below, the session's and the startup command's.
 	pool, err := m.launchSeatPool(townRoot)
 	if err != nil {
@@ -1702,7 +1702,7 @@ func (m *SessionManager) renderTaskFile(issue *beads.Issue, workDir string, sinc
 		}
 	}
 	// The limit and floor are the values the host's line check holds the landing to.
-	// A waived rework (size-ok with rework, gt-530mb8) states no limit.
+	// A waived rework (size-ok with rework) states no limit.
 	if !specdispatch.SizeWaived(issue.Labels) {
 		for _, n := range specdispatch.DeclaredLineLimits(issue.Description) {
 			in.DeclaredLines = max(in.DeclaredLines, n)

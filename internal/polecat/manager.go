@@ -1190,7 +1190,7 @@ func (m *Manager) allocateAndAddPoolLocked(opts AddOptions) (string, *Polecat, e
 }
 
 // AddNamedWithOptions creates a polecat by an operator-chosen name (gt sling
-// <bead> <rig>/<name> --create, gt-2w4f9). It reserves the name the way
+// <bead> <rig>/<name> --create). It reserves the name the way
 // AllocateAndAdd does — directory created under the pool lock — so a
 // concurrent AllocateAndAdd cannot be handed the same name mid-build and tear
 // the new polecat down on its own error path. The name must pass
@@ -3187,7 +3187,7 @@ func (m *Manager) ReconcilePoolWith(namesWithDirs, namesWithSessions []string) {
 // compatibility for sessions started before heartbeat support was added).
 //
 // Returns true only when we can confirm the process is dead, not on transient
-// failures (gt-kncti: permission denied false positives).
+// failures (permission denied false positives).
 func isSessionProcessDead(t sessionProbe, sessionName string, townRoot string) bool {
 	return isSessionProcessDeadWith(t, sessionName, townRoot, session.IsSandboxed)
 }
@@ -3198,7 +3198,7 @@ func isSessionProcessDead(t sessionProbe, sessionName string, townRoot string) b
 // session (or one the registry cannot be read for) the pane pid being present is
 // the evidence, and the host signal is not sent.
 func isSessionProcessDeadWith(t sessionProbe, sessionName string, townRoot string, sandboxed func(townRoot, session string) (bool, error)) bool {
-	// Primary: heartbeat-based liveness check (gt-qjtq ZFC fix).
+	// Primary: heartbeat-based liveness check.
 	if townRoot != "" {
 		stale, exists := IsSessionHeartbeatStale(townRoot, sessionName)
 		if exists {
@@ -3513,7 +3513,7 @@ func (m *Manager) WorkstateDispositionForPolecat(name string, state State, issue
 
 // reworkResumeAllowed reports whether a reuse the workstate gate refused may
 // still be taken, because the dispatch resumes the branch the seat's rejected
-// work is already on (gt-lid6d, AddOptions.AllowRecovery).
+// work is already on (AddOptions.AllowRecovery).
 //
 // The gate's verdict is not wrong for this case, only beside the point: it
 // reads the seat's unmerged commits and its still-set hook as work in
@@ -4142,7 +4142,7 @@ func activeWorkBeadsForCleanup(issues []*beads.Issue) []*beads.Issue {
 // and reused across every polecat, instead of each polecat's loadFromBeads
 // issuing its own hooked/assigned/agent-bead bd subprocess. On an N-polecat
 // pool this collapses up to 3*N concurrent bd processes down to 2 total
-// (gt-ls4u: measured 18 concurrent 'bd list --json --status=all' calls plus
+// (measured 18 concurrent 'bd list --json --status=all' calls plus
 // one 'bd show <agent-id>' per polecat during a single gt sling dispatch —
 // 1234% CPU, host idle 0% for the duration).
 //
@@ -4240,7 +4240,7 @@ func (m *Manager) lookupAssignedIssue(assignee string, batch *beadsBatch) (*bead
 //     → working (compatibility fallback during migration)
 //  3. Issue assigned via beads assignee (open/in_progress/hooked) → working
 //  4. A fresh open sling on the intent record, with no assigned issue →
-//     spawning (the sling's claim, gt-lgcwd6)
+//     spawning (the sling's claim)
 //  5. Live session without active issue + clean cleanup → idle
 //  6. Live session without active issue + non-clean/unknown cleanup → review-needed
 //  7. Beads query failure + live/dead session → review-needed/stalled fallback

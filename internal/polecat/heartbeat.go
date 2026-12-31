@@ -169,7 +169,7 @@ func keepRenewing(clk clockwork.Clock, interval time.Duration, renew func()) fun
 }
 
 // TouchSessionHeartbeat writes or updates the heartbeat file for a polecat session.
-// Writes state="working" by default (heartbeat v2, gt-3vr5).
+// Writes state="working" by default (heartbeat v2).
 // This is best-effort: errors are silently ignored because heartbeat signals
 // are non-critical and should not interrupt gt commands.
 func TouchSessionHeartbeat(townRoot, sessionName string) {

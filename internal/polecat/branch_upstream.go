@@ -13,9 +13,7 @@ import (
 // git writes branch.<b>.remote/.merge at every branch creation whose start point
 // is a remote-tracking ref (branch.autoSetupMerge defaults on), and gt creates
 // polecat branches from whatever base a dispatch supplies — so a base naming
-// another polecat's branch becomes the new branch's upstream (gt-voz8q:
-// polecat/malachite/gt-hqji+mturmak0 was created from
-// origin/polecat/slate/gt-hqji+mturmak0 and tracked it). Nothing in gt sets an
+// another polecat's branch becomes the new branch's upstream. Nothing in gt sets an
 // upstream, so that inherited pair stands until one is written here.
 //
 // The inherited upstream is read back as @{u} by the preservation verdict, which
