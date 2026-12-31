@@ -3164,8 +3164,7 @@ func TestSpecDispatchFailureNoteFollowsTheReason(t *testing.T) {
 }
 
 // A bead that already carries the note an earlier dispatcher wrote keeps it as
-// the one note for that reason, and a retry that fails differently adds one
-// (gt-0vz9k).
+// the one note for that reason, and a retry that fails differently adds one.
 func TestSpecDispatchFailureNoteOnABeadWithTheOldNote(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown(cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z"))
@@ -3190,7 +3189,7 @@ func TestSpecDispatchFailureNoteOnABeadWithTheOldNote(t *testing.T) {
 	}
 }
 
-// assertFailedLineCarriesBoth checks the failed line and bead note each carry every want (gt-g976yz).
+// assertFailedLineCarriesBoth checks the failed line and bead note each carry every want.
 func assertFailedLineCarriesBoth(t *testing.T, f *fakeSpecTown, r specDispatchReport, wants ...string) {
 	t.Helper()
 	if len(r.Failed) != 1 || len(f.notes["gt-a"]) != 1 {
@@ -3207,7 +3206,7 @@ func assertFailedLineCarriesBoth(t *testing.T, f *fakeSpecTown, r specDispatchRe
 
 // A spawn failure's error is several lines, git's progress line first and the
 // error it died of last; the dispatch-failed line and the bead's spec-dispatch
-// note must carry both (gt-g976yz).
+// note must carry both.
 func TestDispatchFailedLineKeepsLastErrorLine(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown(cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z"))
@@ -3216,7 +3215,7 @@ func TestDispatchFailedLineKeepsLastErrorLine(t *testing.T) {
 }
 
 // The contention-failure line carries the first line and tail too: the bead's
-// contention schedule is spent, so its loss fails rather than defers (gt-g976yz).
+// contention schedule is spent, so its loss fails rather than defers.
 func TestDispatchFailedLineContentionKeepsLastErrorLine(t *testing.T) {
 	t.Parallel()
 	spec := cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z")
@@ -3227,7 +3226,7 @@ func TestDispatchFailedLineContentionKeepsLastErrorLine(t *testing.T) {
 }
 
 // The stuck-assignee-lock failure line carries the first line and tail too: two
-// recorded timeouts make this third one reach the bound (gt-g976yz).
+// recorded timeouts make this third one reach the bound.
 func TestDispatchFailedLineAssigneeLockKeepsLastErrorLine(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown(withLockTimeouts(cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z"), 2))
@@ -3238,7 +3237,7 @@ func TestDispatchFailedLineAssigneeLockKeepsLastErrorLine(t *testing.T) {
 
 // failureSummary keeps a multi-line error's reason on its first line: git
 // prints a progress line first and the reason ("fatal:" or "error:") after it,
-// and a trailing "hint:" never replaces the reason (gt-g976yz).
+// and a trailing "hint:" never replaces the reason.
 func TestFailureSummary(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ name, text, want string }{
@@ -3278,7 +3277,7 @@ func TestSpecDispatchDryRunTouchesNothing(t *testing.T) {
 }
 
 // TestSpecDispatchHoldsAtTheTownTotal is the town cap on top of the seats'
-// own (gt-bcpj5): the pool seat has room and the other seat is full, and the
+// own: the pool seat has room and the other seat is full, and the
 // town's total is what holds the bead — the state two agents each inside their
 // own cap produced, 5 live polecats where 3 was wanted. The picture the tick
 // reports names the total, so the operator reads the cap that held it.
@@ -3341,7 +3340,7 @@ func TestSpecDispatchNamesEveryHeldSeatAboveTheCap(t *testing.T) {
 
 // deadClassedSessions is the tally the class split is read from: three
 // dead-hooked seats on agent "a", two idle-submitted and one
-// idle-recovery-needed (gt-ueb3g2).
+// idle-recovery-needed.
 func deadClassedSessions() []poolSession {
 	return []poolSession{
 		{name: "dead/gastown/a", agent: "a", deadHooked: true, deadClass: "idle-submitted"},
@@ -3351,7 +3350,7 @@ func deadClassedSessions() []poolSession {
 }
 
 // TestSpecRosterCarriesDeadHookedClasses pins the split the roster carries per
-// agent beside its dead-hooked count (gt-ueb3g2). A dead-hooked seat whose read
+// agent beside its dead-hooked count. A dead-hooked seat whose read
 // named no class counts under "": the agent carries no split, since a blank
 // class name is not one the tick line can print.
 func TestSpecRosterCarriesDeadHookedClasses(t *testing.T) {
@@ -3373,7 +3372,7 @@ func TestSpecRosterCarriesDeadHookedClasses(t *testing.T) {
 
 // TestSpecTickLineNamesTheDeadHookedClasses is the tick line's half: the split
 // the roster carries reaches the picture the tick reports, so a seat whose
-// sessions died reads why it holds its number (gt-ueb3g2).
+// sessions died reads why it holds its number.
 func TestSpecTickLineNamesTheDeadHookedClasses(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown()
@@ -3399,8 +3398,8 @@ func specSeatTown(seats map[string]config.SeatConfig) *config.TownSettings {
 	return ts
 }
 
-// The town's total reaches the tick's budget from polecat_pool.max_total
-// (gt-bcpj5). An absent key and a written 0 are the same town — one with no
+// The town's total reaches the tick's budget from polecat_pool.max_total.
+// An absent key and a written 0 are the same town — one with no
 // total cap — which is why every reader tests the value above zero.
 func TestSpecBudgetCarriesTheTownTotal(t *testing.T) {
 	t.Parallel()
@@ -3431,7 +3430,7 @@ func TestSpecBudgetCarriesTheTownTotal(t *testing.T) {
 // The tick's budget is one seat per entry of the seat map at its own cap, in
 // the loader's order, with the pool's spawn gap. A cap of 0 is a closed seat:
 // it is listed at 0 and takes nothing, where the retired max_seats read 0 as a
-// default of 2 (gt-mukgk).
+// default of 2.
 func TestSpecBudgetForSeats(t *testing.T) {
 	t.Parallel()
 	ts := specSeatTown(map[string]config.SeatConfig{"deepseek-flash": {Cap: 3}})
@@ -3532,7 +3531,7 @@ func TestSpecRosterCountsDeadHookedSeats(t *testing.T) {
 }
 
 // TestSpecRosterCarriesTheNamesOfItsLiveSeats pins that a live seat is named
-// rig/polecat, so a running sling can be matched to it (gt-nih4xu). A dead-hooked
+// rig/polecat, so a running sling can be matched to it. A dead-hooked
 // seat has no live session and is not named.
 func TestSpecRosterCarriesTheNamesOfItsLiveSeats(t *testing.T) {
 	t.Parallel()
@@ -3547,7 +3546,7 @@ func TestSpecRosterCarriesTheNamesOfItsLiveSeats(t *testing.T) {
 }
 
 // TestSpecRosterLiveSeatNamesLeaveOutParkedStaleSeats pins that a released parked
-// seat (gt-t7k92), which is not in Live, is not named live either.
+// seat, which is not in Live, is not named live either.
 func TestSpecRosterLiveSeatNamesLeaveOutParkedStaleSeats(t *testing.T) {
 	t.Parallel()
 	r := specRosterFrom([]poolSession{
@@ -3561,7 +3560,7 @@ func TestSpecRosterLiveSeatNamesLeaveOutParkedStaleSeats(t *testing.T) {
 
 // TestSpecRosterLiveSeatNamesLeaveOutLandingSeats pins that a seat mid-landing is
 // not named live: its polecat has run gt done, so a sling for its bead is not
-// that seat (gt-nih4xu).
+// that seat.
 func TestSpecRosterLiveSeatNamesLeaveOutLandingSeats(t *testing.T) {
 	t.Parallel()
 	r := specRosterFrom([]poolSession{
@@ -3596,7 +3595,7 @@ func TestSpecLintCommandExitCodes(t *testing.T) {
 			var spec specdispatch.Spec
 			var showErr error
 			if tc.json == "" {
-				// A bead bd says does not exist: carry the sentinel (gt-hplot6).
+				// A bead bd says does not exist: carry the sentinel.
 				showErr = fmt.Errorf("bead %s not found: %w", beadID, beads.ErrNotFound)
 			} else {
 				var issues []beads.Issue
@@ -3618,7 +3617,7 @@ func TestSpecLintCommandExitCodes(t *testing.T) {
 				t.Errorf("output = %q, want %q", got, tc.want)
 			}
 			// A non-zero exit carries the skeleton on stderr; a clean bead
-			// prints nothing extra (gt-ngtev).
+			// prints nothing extra.
 			stderr := errOut.String()
 			if code == 0 {
 				if stderr != "" {
@@ -3640,7 +3639,7 @@ func TestSpecLintCommandExitCodes(t *testing.T) {
 
 // TestSpecLintBeadReadFailure pins that only bd saying the bead does not exist
 // refuses a bead read: any other failed read is the lint failing — "failed",
-// exit 1, no skeleton — because it never learned what the bead says (gt-hplot6).
+// exit 1, no skeleton — because it never learned what the bead says.
 func TestSpecLintBeadReadFailure(t *testing.T) {
 	t.Parallel()
 	tmpl := specHintTemplate(t)
@@ -3748,7 +3747,7 @@ func TestSpecLintJSONReport(t *testing.T) {
 				}
 				beadID, spec = issues[0].ID, specFromIssue(&issues[0])
 			} else {
-				// A bead bd says does not exist: carry the sentinel (gt-hplot6).
+				// A bead bd says does not exist: carry the sentinel.
 				showErr = fmt.Errorf("bead %s not found: %w", beadID, beads.ErrNotFound)
 			}
 			var out, errOut bytes.Buffer
@@ -3816,7 +3815,7 @@ var threeHintHits = []hmhints.Hit{
 
 // A bead whose text mentions a timeout gets up to three prior records on
 // stderr, and the verdict line and exit code are exactly what they are without
-// the hint (gt-p07bw).
+// the hint.
 func TestSpecLintHintsDoNotChangeTheVerdict(t *testing.T) {
 	t.Parallel()
 	tmpl := specHintTemplate(t)
@@ -3872,7 +3871,7 @@ func TestSpecLintHintsDoNotChangeTheVerdict(t *testing.T) {
 }
 
 // A bead whose text does not mention a slow or timed-out test never asks the
-// hint source (gt-p07bw).
+// hint source.
 func TestSpecLintHintsOnlyForSlowText(t *testing.T) {
 	t.Parallel()
 	tmpl := specHintTemplate(t)
@@ -3891,7 +3890,7 @@ func TestSpecLintHintsOnlyForSlowText(t *testing.T) {
 }
 
 // A hint source that fails (unavailable, timed out, bad output) prints nothing
-// and leaves the verdict and exit code alone (gt-p07bw).
+// and leaves the verdict and exit code alone.
 func TestSpecLintHintSourceFailureIsSilent(t *testing.T) {
 	t.Parallel()
 	tmpl := specHintTemplate(t)
@@ -3944,7 +3943,7 @@ func TestSpecLintEmptyHintsPrintNothing(t *testing.T) {
 }
 
 // --json carries the hints in the report and prints none of them to stderr; a
-// source with no hits leaves the array out (gt-p07bw).
+// source with no hits leaves the array out.
 func TestSpecLintJSONCarriesHints(t *testing.T) {
 	t.Parallel()
 	tmpl := specHintTemplate(t)
@@ -3985,7 +3984,7 @@ func TestSpecLintJSONCarriesHints(t *testing.T) {
 
 // hmHintSource is the production specHintSource. Its runner is the seam
 // hmhints.Query already takes, so these tests drive the real wrapper with a
-// fake and no hm process starts (gt-xoqk0).
+// fake and no hm process starts.
 
 // The wrapper hands the query a context bound by specHintTimeout, so a hung hm
 // delays the lint by at most that long.
@@ -4029,7 +4028,7 @@ func TestSpecHintSourceReturnsTheQueryHits(t *testing.T) {
 }
 
 // A failed query is returned, never swallowed: the caller decides that a hint
-// failure is silent (gt-xoqk0).
+// failure is silent.
 func TestSpecHintSourceReturnsTheQueryError(t *testing.T) {
 	t.Parallel()
 	run := func(context.Context, []string) ([]byte, error) {
@@ -4041,7 +4040,7 @@ func TestSpecHintSourceReturnsTheQueryError(t *testing.T) {
 }
 
 // TestSpecOrderByInheritance is the candidate read's order through the
-// inherited-priority seam (gt-6dzat3). A ready P2 the seam says inherits P0 ranks
+// inherited-priority seam. A ready P2 the seam says inherits P0 ranks
 // ahead of an older ready P2; a nil seam orders by own priority and age as
 // before; and the failed rigs the seam reports reach the read.
 func TestSpecOrderByInheritance(t *testing.T) {
@@ -4101,7 +4100,7 @@ func TestSpecOrderByInheritance(t *testing.T) {
 }
 
 // TestSpecCandidatesInheritedFailed is the candidate read's report of the rigs
-// the inherited seam could not read (gt-x64phi): each failed rig gets one
+// the inherited seam could not read: each failed rig gets one
 // notice naming the rig and its error, sorted by rig name, and a read with no
 // failure adds none, so a failed rig no longer looks like a successful one.
 func TestSpecCandidatesInheritedFailed(t *testing.T) {
@@ -4161,7 +4160,7 @@ func TestSpecCandidatesInheritedFailed(t *testing.T) {
 }
 
 // TestSpecPriorityInheritanceUnavailable is the candidate read's report of a rig
-// whose blocked list the inherited seam could not read (gt-a6xfgr), through the
+// whose blocked list the inherited seam could not read, through the
 // fake town: the tick line names that rig and its error, and the rigs whose
 // blocked lists did read still order their blockers by the inherited priority.
 func TestSpecPriorityInheritanceUnavailable(t *testing.T) {
@@ -4260,7 +4259,7 @@ func TestSpecCandidatesFromAFakeStore(t *testing.T) {
 			{ID: "gt-landing", Type: "task", Status: "open", Priority: 1, Labels: []string{"gt:ready-to-land"}},
 			// The label-less half of the same window: the READY TO LAND block
 			// is written first, so an answer that lags the label still carries
-			// the block and the bead stays off the board (gt-kr5xv).
+			// the block and the bead stays off the board.
 			{ID: "gt-mid", Type: "task", Status: "open", Priority: 1, Notes: readyBlock("operator/x", "abc1234", "main")},
 			{ID: "gt-human", Type: "task", Status: "open", Priority: 1, Labels: []string{"needs-human"}},
 			{ID: "gt-deferred", Type: "task", Status: "deferred", Priority: 1},
@@ -4290,7 +4289,7 @@ func TestSpecCandidatesFromAFakeStore(t *testing.T) {
 	}
 	// gt-stuck is ready, but spec-dispatch-failed holds it out of the queue:
 	// the read counts it instead of taking it, so the tick can surface the
-	// count (gt-q6zoo).
+	// count.
 	if got.LabeledFailed != 1 {
 		t.Errorf("LabeledFailed = %d, want 1", got.LabeledFailed)
 	}
@@ -4308,7 +4307,7 @@ func TestSpecCandidatesFromAFakeStore(t *testing.T) {
 
 // A split-labelled bead is not a candidate and not a generic "not eligible"
 // skip: it is carried apart so the tick can report it with the split route's
-// reason, which names the estimate and the trigger (gt-4yq0js).
+// reason, which names the estimate and the trigger.
 func TestSpecCandidatesSortsASplitHeldBeadOut(t *testing.T) {
 	t.Parallel()
 	townRoot := specTown(t)
@@ -4333,7 +4332,7 @@ func TestSpecCandidatesSortsASplitHeldBeadOut(t *testing.T) {
 
 // An epic wearing the split label was never the dispatcher's work — the ready
 // board leaves epics out — so the tick reports nothing for it: the split reason
-// would explain a bead the dispatcher never considered (gt-4yq0js).
+// would explain a bead the dispatcher never considered.
 func TestSpecCandidatesLeavesASplitEpicAlone(t *testing.T) {
 	t.Parallel()
 	townRoot := specTown(t)
@@ -4352,7 +4351,7 @@ func TestSpecCandidatesLeavesASplitEpicAlone(t *testing.T) {
 // A bead the spec-dispatch-failed label holds out because its sling was killed
 // at its bound is slung again while its retries remain: the read clears the
 // label, the bead is a candidate of this tick, and the tick says so. A labeled
-// bead the retry answers no for is still counted, not taken (gt-vaivp).
+// bead the retry answers no for is still counted, not taken.
 func TestSpecCandidatesRetriesASlingKilledAtItsBound(t *testing.T) {
 	t.Parallel()
 	townRoot := specTown(t)
@@ -4395,7 +4394,7 @@ func TestSpecCandidatesRetriesASlingKilledAtItsBound(t *testing.T) {
 
 // A probe that cannot be read is reported and every labeled bead stays held:
 // a retry set that could not be read does not name a bead, so the tick must
-// not sling one blind (gt-vaivp).
+// not sling one blind.
 func TestSpecCandidatesReportsAFailedRetryProbe(t *testing.T) {
 	t.Parallel()
 	townRoot := specTown(t)
@@ -4424,7 +4423,7 @@ func TestSpecCandidatesReportsAFailedRetryProbe(t *testing.T) {
 }
 
 // A clear that fails is reported and that bead stays held: a label that could
-// not be read off still holds the bead, so it is not slung blind (gt-vaivp).
+// not be read off still holds the bead, so it is not slung blind.
 func TestSpecCandidatesReportsAFailedClear(t *testing.T) {
 	t.Parallel()
 	townRoot := specTown(t)
@@ -4447,7 +4446,7 @@ func TestSpecCandidatesReportsAFailedClear(t *testing.T) {
 
 // specRetryTimedOutSlingFrom clears the failure label and nothing else: the
 // timeout label and the kill count stay, so the next kill counts on from them
-// rather than granting the bead a fresh set of retries (gt-vaivp).
+// rather than granting the bead a fresh set of retries.
 func TestSpecRetryTimedOutSlingFrom(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()
@@ -4478,7 +4477,7 @@ func TestSpecRetryTimedOutSlingFrom(t *testing.T) {
 
 // failingUpdate is a store whose write fails while its reads work: the clear's
 // write path has to report the failure rather than let the tick sling a bead
-// whose label is still on it (gt-vaivp).
+// whose label is still on it.
 type failingUpdate struct {
 	beads.Client
 	err error
@@ -4486,7 +4485,7 @@ type failingUpdate struct {
 
 func (f failingUpdate) Update(string, beads.UpdateOptions) error { return f.err }
 
-// A clear whose write fails reports the error (gt-vaivp).
+// A clear whose write fails reports the error.
 func TestSpecRetryTimedOutSlingFromFailures(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()
@@ -4507,7 +4506,7 @@ func TestSpecRetryTimedOutSlingFromFailures(t *testing.T) {
 
 // A probe whose list fails is an error, not an empty retry set: a set the tick
 // could not read names no bead, so every labeled bead stays held instead of
-// being slung on a guess (gt-vaivp).
+// being slung on a guess.
 func TestSpecTimedOutRetriesFromReportsAFailedList(t *testing.T) {
 	t.Parallel()
 	store := newCountingStore(beadsfake.New())
@@ -4519,7 +4518,7 @@ func TestSpecTimedOutRetriesFromReportsAFailedList(t *testing.T) {
 }
 
 // The probe is one list call for a rig, not a read per labeled bead: its cost
-// stays flat as beads pile up behind the failure label (gt-vaivp).
+// stays flat as beads pile up behind the failure label.
 func TestSpecTimedOutRetriesFromIsOneListCall(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()
@@ -4561,7 +4560,7 @@ func TestSpecTimedOutRetriesFromIsOneListCall(t *testing.T) {
 // A sling that fails for a reason of its own spends the retries an earlier kill
 // at the bound left on its bead: the failure label is written, and the timeout
 // label and the count go, so the dispatcher does not sling the bead again on
-// the kill's retries (gt-vaivp).
+// the kill's retries.
 func TestAFailedSlingDropsTheTimeoutRetry(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown(cleanSpec("gt-a", 2, "2026-09-29T12:00:00Z"))
@@ -4586,7 +4585,7 @@ func TestAFailedSlingDropsTheTimeoutRetry(t *testing.T) {
 
 // A dropped retry that fails is reported, and the failure label is still on the
 // bead: the bead waits for a person either way, but the tick's log says the
-// retry state could not be cleared (gt-vaivp).
+// retry state could not be cleared.
 func TestAFailedSlingReportsAFailedTimeoutDrop(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown(cleanSpec("gt-a", 2, "2026-09-29T12:00:00Z"))
@@ -4612,7 +4611,7 @@ func TestAFailedSlingReportsAFailedTimeoutDrop(t *testing.T) {
 // the read says why. An unverified rig is reported as an error line, the way a
 // failed board read is, so the tick log shows it was held for lack of a
 // verdict. A parked rig stays quiet: parking is the operator's choice, not a
-// fault to surface (gt-6d06g).
+// fault to surface.
 func TestSpecCandidatesReportsAnUnverifiedRig(t *testing.T) {
 	t.Parallel()
 	townRoot := specTown(t)
@@ -4647,8 +4646,7 @@ func TestSpecCandidatesReportsAnUnverifiedRig(t *testing.T) {
 // A ready, shaped bead a person labeled crew-only is skipped,
 // and the read says so: the skip line names the label, so the tick log and the
 // dry run show an operator why the bead never took a seat instead of dropping
-// it unseen. Its unlabelled twin, same type and priority, still dispatches
-// (gt-k1g3e).
+// it unseen. Its unlabelled twin, same type and priority, still dispatches.
 func TestSpecCandidatesSkipsCrewOnlyLabel(t *testing.T) {
 	t.Parallel()
 	townRoot := specTown(t)
@@ -4684,7 +4682,7 @@ func TestSpecCandidatesSkipsCrewOnlyLabel(t *testing.T) {
 
 // A ready, shaped human-only bead is skipped the same way, and so is one that
 // also wears rework: only a person can produce the branch of such a bead, so a
-// seat on it is a session that cannot land its work whoever holds it (gt-me800).
+// seat on it is a session that cannot land its work whoever holds it.
 // Both refusals name the label, and the unlabelled twin still dispatches.
 func TestSpecCandidatesSkipsHumanOnlyLabel(t *testing.T) {
 	t.Parallel()
@@ -4723,7 +4721,7 @@ func TestSpecCandidatesSkipsHumanOnlyLabel(t *testing.T) {
 // operator reads the dispatcher's decision: the daemon logs them from the
 // report's skipped list and prints them under --dry-run
 // (internal/daemon.SpecDispatchTickLine). A crew-only bead is never slung
-// under either (gt-k1g3e).
+// under either.
 func TestSpecDispatchReportsCrewOnlySkip(t *testing.T) {
 	t.Parallel()
 	crew := cleanSpec("gt-crew", 1, "2026-09-29T10:00:00Z")
@@ -4770,7 +4768,7 @@ func TestSpecDispatchReportsCrewOnlySkip(t *testing.T) {
 // carries labels at all. This one starts from bd's own JSON through the
 // production decoder, which is where om's critical finding lived (gt-q6zoo
 // attempt 1); keeping the decoder in the path is what makes the next shape
-// change in it visible here (gt-p85pw.7).
+// change in it visible here.
 func capturedSpecBoard(t *testing.T) specBoard {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("testdata", "spec_ready_labels.json"))
@@ -4898,7 +4896,7 @@ func TestHasCommentWithPrefix(t *testing.T) {
 }
 
 // The failure note is written once per reason: a retry that fails for another
-// reason has to leave that reason on the bead, not the first one (gt-zkqtn).
+// reason has to leave that reason on the bead, not the first one.
 func TestAnnotateSpecOnce_DispatchFailedDifferentReasonRecorded(t *testing.T) {
 	t.Parallel()
 	failNote := func(reason string) string {
@@ -4954,7 +4952,7 @@ func TestSpecReadyQuery(t *testing.T) {
 	// spec-dispatch-failed and crew-only are not excluded server-side: the
 	// board carries the beads those labels hold so the tick can count them and
 	// name them in its skip line, and Eligible keeps them out of the candidate
-	// set (gt-q6zoo, gt-k1g3e).
+	// set.
 	for _, carried := range []string{specdispatch.DispatchFailedLabel, specdispatch.CrewOnlyLabel} {
 		if slices.Contains(opts.ExcludeLabels, carried) {
 			t.Errorf("ready options exclude %s; the tick cannot report what it never reads", carried)
@@ -5036,8 +5034,8 @@ func TestSpecReadyBoardReportsAFailedQuery(t *testing.T) {
 
 // TestSpecReadyBoardCarriesTheSplitHeldBeads: the ready query filters the split
 // label server-side, so the board reads those beads apart and carries them,
-// which is what lets the tick report one as skipped with the route's reason
-// (gt-4yq0js). A bead on both reads is carried once: the label landed between
+// which is what lets the tick report one as skipped with the route's reason.
+// A bead on both reads is carried once: the label landed between
 // them, and the later read is the one that saw it.
 func TestSpecReadyBoardCarriesTheSplitHeldBeads(t *testing.T) {
 	t.Parallel()
@@ -5065,7 +5063,7 @@ func TestSpecReadyBoardCarriesTheSplitHeldBeads(t *testing.T) {
 // TestSpecReadyBoardKeepsTheReadyRowsWhenTheSplitReadFails: a split list that
 // cannot be read is reported, not read as a rig holding no split bead, but the
 // ready rows are still the board. The split label keeps held beads off the ready
-// query, so none of those rows is one of them (gt-4yq0js).
+// query, so none of those rows is one of them.
 func TestSpecReadyBoardKeepsTheReadyRowsWhenTheSplitReadFails(t *testing.T) {
 	t.Parallel()
 	stub := &specReadyStub{
@@ -5085,7 +5083,7 @@ func TestSpecReadyBoardKeepsTheReadyRowsWhenTheSplitReadFails(t *testing.T) {
 
 // A split read that fails keeps the rig's ready rows in the tick's candidates,
 // and the failure is reported beside them. A ready query that fails still holds
-// the whole rig out: there is no board to keep (gt-4yq0js).
+// the whole rig out: there is no board to keep.
 func TestSpecCandidatesKeepsTheReadyRowsWhenTheSplitReadFails(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -5259,7 +5257,7 @@ func TestSpecPeerHeldFromWarnsOnReadFailure(t *testing.T) {
 
 	// A nil backoff reader is a caller that never wired the question, not a
 	// bead with no record to read: the guard reads a resting head as next and
-	// refuses its whole cluster, silently, so it has to say so (gt-mqa3r).
+	// refuses its whole cluster, silently, so it has to say so.
 	t.Run("unwired backoff reader", func(t *testing.T) {
 		t.Parallel()
 		var warned bytes.Buffer
@@ -5290,7 +5288,7 @@ func TestSpecPeerHeldFromWarnsOnReadFailure(t *testing.T) {
 
 // TestSpecHoldKnobsWarnWriter: a knob set built without a writer still reports
 // an unanswered question, because the answer it falls back to — "not held" —
-// otherwise fails open in silence (gt-36qvt).
+// otherwise fails open in silence.
 func TestSpecHoldKnobsWarnWriter(t *testing.T) {
 	t.Parallel()
 	var sink bytes.Buffer
@@ -5345,7 +5343,7 @@ func TestSpecBudgetFromSeatMap(t *testing.T) {
 
 // A seat's pinned_only mark reaches the tick's budget, so the dispatcher's
 // unlabelled draw passes it over; a map that never sets the key leaves every
-// seat unmarked (gt-zor86).
+// seat unmarked.
 func TestSpecBudgetFromSeatMapCarriesPinnedOnly(t *testing.T) {
 	t.Parallel()
 	ts := config.NewTownSettings()
@@ -5385,7 +5383,7 @@ func TestSpecBudgetFromSeatMapCarriesPinnedOnly(t *testing.T) {
 // The tick's budget is built from one clock read, but the choice runs on a
 // later one: a tick that starts at 19:59:58 on a seat whose window shuts at
 // 20:00 must not sling onto it when the board read and the pre-sling holds
-// carry the choice past the boundary (gt-t8new).
+// carry the choice past the boundary.
 func TestSpecDispatchRechecksTheSeatWindow(t *testing.T) {
 	t.Parallel()
 	ts := config.NewTownSettings()
@@ -5408,7 +5406,7 @@ func TestSpecDispatchRechecksTheSeatWindow(t *testing.T) {
 	// The tick's clock advances a second on every read, so the reads before the
 	// choice carry it across the boundary: the picture and the revert check run
 	// at 19:59:58 and 19:59:59, and the choice runs at 20:00:00. Only a clock
-	// re-read at the choice sees the window shut (gt-t8new).
+	// re-read at the choice sees the window shut.
 	now := start
 	env.Now = func() time.Time {
 		t := now
@@ -5432,7 +5430,7 @@ func TestSpecDispatchRechecksTheSeatWindow(t *testing.T) {
 }
 
 // The window is read in polecat_pool.timezone and the picture shows the opening
-// in that zone's wall clock, whatever zone the tick's clock is in (gt-r23nm).
+// in that zone's wall clock, whatever zone the tick's clock is in.
 func TestSpecBudgetFromSeatMapShowsTheWindowInThePoolTimezone(t *testing.T) {
 	t.Parallel()
 	known := func(string) bool { return true }
@@ -5498,7 +5496,7 @@ func TestSpecBudgetFromSeatMapRejectsWhatTheLoaderRejects(t *testing.T) {
 
 // The seat map is the whole list: the tick's budget names the agents the map
 // holds, and a map emptied of its seats leaves the dispatcher with none rather
-// than a default agent to spend (gt-mukgk).
+// than a default agent to spend.
 func TestSpecBudgetForIsTheSeatMapAlone(t *testing.T) {
 	t.Parallel()
 	ts := specSeatTown(map[string]config.SeatConfig{"claude-haiku": {Cap: 1}})
@@ -5521,7 +5519,7 @@ func TestSpecBudgetForIsTheSeatMapAlone(t *testing.T) {
 }
 
 // A polecat that records no agent is listed in the tick's notices, sorted, so
-// the operator sees which sessions fill no seat (gt-mukgk). A roster with none
+// the operator sees which sessions fill no seat. A roster with none
 // says nothing.
 func TestSpecDispatchNoticesPolecatsWithNoRecordedAgent(t *testing.T) {
 	t.Parallel()
@@ -5581,7 +5579,7 @@ func TestSpecRosterFrom_ParkedStaleSeatIsListedNotCounted(t *testing.T) {
 // call shape the dispatcher uses: refs extracted from the bead's fields, then
 // specHoldFiles with the text those refs carry. A path marked (read-only) at
 // every mention drops out of the hold; the same path unmarked, or marked at
-// only one of two mentions, stays held (gt-5v13p).
+// only one of two mentions, stays held.
 func TestSpecHoldFilesHonorsTheReadOnlyMarkerThroughTheRealExtraction(t *testing.T) {
 	t.Parallel()
 	const work, shared = "internal/foo/foo.go", "internal/bar/shared.go"
@@ -5617,7 +5615,7 @@ func TestSpecHoldFilesHonorsTheReadOnlyMarkerThroughTheRealExtraction(t *testing
 // (read-only) in each text field the
 // refs are extracted from. A site that stops passing its text, or an extraction
 // that stops reading a field, leaves the path held and turns that subtest red;
-// its unmarked twin shows the pair would otherwise hold (gt-dilzl, gt-5v13p).
+// its unmarked twin shows the pair would otherwise hold.
 func TestSpecHoldReadOnlyMarkerReadsEveryTextField(t *testing.T) {
 	t.Parallel()
 	const shared = "internal/cmd/spec.go"
@@ -5626,7 +5624,7 @@ func TestSpecHoldReadOnlyMarkerReadsEveryTextField(t *testing.T) {
 	type fields struct{ title, description, design, notes string }
 	// named is a bead that names shared in field, with the marker when marked
 	// is set. The description keeps a parsed, non-empty Constraints section:
-	// specHoldFiles reads the marker only where one exists (gt-zs8fq).
+	// specHoldFiles reads the marker only where one exists.
 	named := func(field string, marked bool) fields {
 		f := fields{
 			title:       "Work on the thing",
@@ -5735,7 +5733,7 @@ func TestSpecHoldReadOnlyMarkerReadsEveryTextField(t *testing.T) {
 // Two open beads that name one test and one file both dispatch in one tick: the
 // tick holds neither for the other, and says nothing about a hold or a
 // deferral. Landings are serial per rig and a rebase conflict costs a bounce, so
-// the overlap is not worth an idle seat (gt-e1ufo).
+// the overlap is not worth an idle seat.
 func TestSpecDispatchSlingsEveryBeadOfAnOverlappingCluster(t *testing.T) {
 	t.Parallel()
 	cluster := func(id, created string) specdispatch.Spec {
@@ -5765,7 +5763,7 @@ func TestSpecDispatchSlingsEveryBeadOfAnOverlappingCluster(t *testing.T) {
 }
 
 // The spec dispatcher's sling admits a content overlap instead of refusing it,
-// because the tick slings every ready bead it reaches (gt-e1ufo). The manual
+// because the tick slings every ready bead it reaches. The manual
 // sling never builds these params, so it keeps the refusal.
 func TestSpecSlingParamsAdmitOverlap(t *testing.T) {
 	t.Parallel()
@@ -5778,7 +5776,7 @@ func TestSpecSlingParamsAdmitOverlap(t *testing.T) {
 
 // The tick's params reach the decision through sling.Run, not a fake: the
 // overlap that refused a manual sling hooks the bead once the dispatcher's
-// params carry it (gt-rd213, gt-e1ufo). Clearing AdmitOverlap on the same
+// params carry it. Clearing AdmitOverlap on the same
 // params brings the refusal back, so the flag is what the engine acts on.
 func TestSpecSlingParamsDriveSlingRunPastAContentOverlap(t *testing.T) {
 	t.Parallel()
@@ -5833,7 +5831,7 @@ func TestSpecSlingParamsDriveSlingRunPastAContentOverlap(t *testing.T) {
 }
 
 // skipSeamRigs builds a town with four rigs and returns it with a board that
-// counts each rig's read, safe if the rigs are ever read concurrently (gt-w2xa0f).
+// counts each rig's read, safe if the rigs are ever read concurrently.
 func skipSeamRigs(t *testing.T) (townRoot string, rigs map[string]config.RigEntry, board specBoard, reads func() map[string]int) {
 	t.Helper()
 	townRoot = specTown(t)
@@ -5871,7 +5869,7 @@ func skipSeamRigs(t *testing.T) (townRoot string, rigs map[string]config.RigEntr
 }
 
 // TestTickEffSkipNilReadsAllRigs: with skip nil the read still reads every rig
-// in the registry, as it did before the quiet-rig seam (gt-w2xa0f).
+// in the registry, as it did before the quiet-rig seam.
 func TestTickEffSkipNilReadsAllRigs(t *testing.T) {
 	t.Parallel()
 	townRoot, rigs, board, reads := skipSeamRigs(t)
@@ -5891,7 +5889,7 @@ func TestTickEffSkipNilReadsAllRigs(t *testing.T) {
 
 // skipRigStore is one rig's bead store for the skip seam: its ready rows are the
 // rig's board, and each split-list read and each full-bead re-read of the rig is
-// counted under its name (gt-rd87eq).
+// counted under its name.
 type skipRigStore struct {
 	beads.Client
 	rig   string
@@ -5936,7 +5934,7 @@ func (s *skipRigStore) ShowMultiple([]string) (map[string]*beads.Issue, error) {
 // TestTickEffSkippedRigsAreNotRead: with skip true for two of four rigs, the
 // production board read (the ready rows and the split-held list) and the
 // candidates' full-bead re-read run for the other two only. The skipped rigs get
-// neither the split-held read nor the duplicate read (gt-rd87eq).
+// neither the split-held read nor the duplicate read.
 func TestTickEffSkippedRigsAreNotRead(t *testing.T) {
 	t.Parallel()
 	townRoot, _, _, _ := skipSeamRigs(t)
@@ -5973,7 +5971,7 @@ func TestTickEffSkippedRigsAreNotRead(t *testing.T) {
 
 // TestTickEffSkippedRigsGetNoReadyRead: with skip true for two of four rigs,
 // only the other two get a ready read; the skipped rigs' boards are never asked
-// for (gt-svzybb).
+// for.
 func TestTickEffSkippedRigsGetNoReadyRead(t *testing.T) {
 	t.Parallel()
 	townRoot, _, board, reads := skipSeamRigs(t)
@@ -5999,7 +5997,7 @@ func TestTickEffSkippedRigsGetNoReadyRead(t *testing.T) {
 
 // TestTickEffSkippedRigsAreNoticed: with skip true for two of four rigs, the read
 // logs one notice naming the count, 2, and still returns the candidates of the
-// two rigs it read (gt-i3wvfv). A skipped read must never pass in silence.
+// two rigs it read. A skipped read must never pass in silence.
 func TestTickEffSkippedRigsAreNoticed(t *testing.T) {
 	t.Parallel()
 	townRoot, _, _, _ := skipSeamRigs(t)
@@ -6034,7 +6032,7 @@ func TestTickEffSkippedRigsAreNoticed(t *testing.T) {
 
 // TestTickEffNoSkipNoSkipNotice: with skip nil, or a skip that answers false for
 // every rig, the read logs no skip notice, so the notice never claims a rig the
-// tick read was skipped (gt-i3wvfv).
+// tick read was skipped.
 func TestTickEffNoSkipNoSkipNotice(t *testing.T) {
 	t.Parallel()
 	townRoot, _, board, _ := skipSeamRigs(t)
@@ -6053,8 +6051,7 @@ func TestTickEffNoSkipNoSkipNotice(t *testing.T) {
 
 // TestTickEffQuietSkip: quietSkip answers the quiet-rig memory over the tick's
 // hashes. With no hashes, or no memory, it returns nil so every rig is read.
-// Otherwise the skip is true only for a rig the memory calls quiet under heads
-// (gt-qw374d).
+// Otherwise the skip is true only for a rig the memory calls quiet under heads.
 func TestTickEffQuietSkip(t *testing.T) {
 	t.Parallel()
 	base := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
@@ -6100,7 +6097,7 @@ func TestTickEffQuietSkip(t *testing.T) {
 // TestTickEffHeadsRead: specTickHeads reads the rigs' hashes once through a
 // store that answers SQLCSV. A readable store gives the hashes with no log line.
 // A failing read gives nil and the unreadable line, so the tick reads every rig.
-// A store without SQLCSV gives nil with no line (gt-mery73).
+// A store without SQLCSV gives nil with no line.
 func TestTickEffHeadsRead(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -6158,9 +6155,9 @@ func TestTickEffHeadsRead(t *testing.T) {
 // TestTickEffQuietWiring drives the board closure the tick builds (specTickBoard,
 // the one runSpecDispatchAtWith calls) over a counting hashes store and a counting
 // ready board: two board reads in one tick read the hashes once, and a rig the
-// memory calls quiet under those hashes gets no ready read (gt-wdpcy8). The other
+// memory calls quiet under those hashes gets no ready read. The other
 // rig is read once: its empty answer is recorded, so the second read finds it quiet
-// too (gt-eu5n6o).
+// too.
 func TestTickEffQuietWiring(t *testing.T) {
 	t.Parallel()
 	town := quietWiringTown(t)
@@ -6234,7 +6231,7 @@ func quietWiringTown(t *testing.T) string {
 // specCandidateChildren, and both reads take the forms the tick passes, the rig
 // root and the rig's beads directory. The holder keys the rig by its name, so
 // the board is requested once for both forms, and no Dolt fallback (a bd read)
-// is reached (gt-kmhms5, gt-xo9xrv).
+// is reached.
 func TestSpecTickReadsATrackerRigThroughTheBoard(t *testing.T) {
 	t.Parallel()
 	town := specTownWithRigs(t, "gastown")
@@ -6302,7 +6299,7 @@ func TestSpecTickReadsATrackerRigThroughTheBoard(t *testing.T) {
 
 // TestTickEffQuietWiringHashFailure: over a failing hashes read the tick holds no
 // hashes, so the board closure's quiet answer skips no rig, even the one memory
-// calls quiet, and the failed read is asked once per tick (gt-9jd76i).
+// calls quiet, and the failed read is asked once per tick.
 func TestTickEffQuietWiringHashFailure(t *testing.T) {
 	t.Parallel()
 	town := quietWiringTown(t)
@@ -6356,7 +6353,7 @@ func TestTickEffQuietWiringHashFailure(t *testing.T) {
 // the rig's ready read. The hashes store answers differently on its second read,
 // so a closure that fetched the hashes again after a rig was read would store the
 // second answer; the memory must hold the first, and the change shows on the next
-// tick (gt-909myi).
+// tick.
 func TestTickEffQuietRecordsHeldHashes(t *testing.T) {
 	t.Parallel()
 	town := quietWiringTown(t)
@@ -6413,7 +6410,7 @@ func TestTickEffQuietRecordsHeldHashes(t *testing.T) {
 // fill, a second tick built as the dispatcher builds its board — a fresh closure
 // per tick — reads no rig whose ready board listed nothing. The first tick reads
 // the rig once and records it; the second, over the same held hashes and a minute
-// later, skips it, so its ready read still stands at one (gt-cd7059).
+// later, skips it, so its ready read still stands at one.
 func TestTickEffQuietSecondTickEmptyRig(t *testing.T) {
 	t.Parallel()
 	town := quietWiringTown(t)
@@ -6468,7 +6465,7 @@ func TestTickEffQuietSecondTickEmptyRig(t *testing.T) {
 // per tick — reads a rig whose ready board listed a bead again. The first tick
 // reads the rig once and records the bead it listed; a read that listed a bead is
 // not a quiet read, so the second, over the same held hashes and a minute later,
-// reads it once more (gt-5tm8k0). The rig whose board listed nothing is still
+// reads it once more. The rig whose board listed nothing is still
 // read once: its empty answer keeps it quiet.
 func TestTickEffQuietSecondTickLiveRig(t *testing.T) {
 	t.Parallel()
@@ -6534,8 +6531,8 @@ func TestTickEffQuietSecondTickLiveRig(t *testing.T) {
 // TestTickEffQuietRecordsNothingWithoutHashes: specTickBoard's recording leaves
 // the quiet-rig memory as it was for a rig whose hashes are absent from the tick's
 // held hashes — nil hashes, or a rig the hashes statement did not answer — because
-// noteRigRead would store an empty hash for it, and an empty hash reads the board
-// (gt-slthzl). The rigs are still read; only the recording is skipped, and a rig
+// noteRigRead would store an empty hash for it, and an empty hash reads the board.
+// The rigs are still read; only the recording is skipped, and a rig
 // the tick does hold is recorded.
 func TestTickEffQuietRecordsNothingWithoutHashes(t *testing.T) {
 	t.Parallel()
@@ -6603,11 +6600,11 @@ func TestTickEffQuietRecordsNothingWithoutHashes(t *testing.T) {
 }
 
 // TestTickEffQuietRecordsNothingAfterAFailedRead: specTickBoard records a rig's
-// read only after a ready read that answered no error (gt-eu5n6o), so a rig whose
+// read only after a ready read that answered no error, so a rig whose
 // ready read failed with an ordinary error leaves the quiet-rig memory as it was:
 // its stored read stands rather than being overwritten with a read the tick never
 // made. A partial board is not recorded either, and the rows it kept are still the
-// tick's candidates (gt-lojvig). The rig whose read succeeded is recorded, so a
+// tick's candidates. The rig whose read succeeded is recorded, so a
 // failure skips one rig and no more.
 func TestTickEffQuietRecordsNothingAfterAFailedRead(t *testing.T) {
 	t.Parallel()
@@ -6840,7 +6837,7 @@ func TestTickEffQuietSkippedRigReadAfterFive(t *testing.T) {
 
 // TestTickEffRecordRigRead: recordRigRead writes a rig's read into the quiet-rig
 // memory with the hashes the tick held for it, the time of the read and the number
-// of candidates it listed (gt-pa5zu3).
+// of candidates it listed.
 func TestTickEffRecordRigRead(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
@@ -6872,8 +6869,7 @@ func TestTickEffRecordRigRead(t *testing.T) {
 
 // TestTickEffRecordRigReadNilGuards: recordRigRead writes nothing, and does not
 // panic, for a nil memory and for nil hashes: noteRigRead would store an empty hash
-// for a rig the tick holds none for, and a nil memory has nowhere to write
-// (gt-mr74gi).
+// for a rig the tick holds none for, and a nil memory has nowhere to write.
 func TestTickEffRecordRigReadNilGuards(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
@@ -6897,7 +6893,7 @@ func TestTickEffRecordRigReadNilGuards(t *testing.T) {
 
 // TestTickEffRecordRigReadAbsentRig: a rig the tick holds no hashes for (absent from
 // a non-nil heads) is recorded as nothing, not as an empty hash that would read
-// the board as unknown, and a rig the tick does hold still records (gt-314i6w).
+// the board as unknown, and a rig the tick does hold still records.
 func TestTickEffRecordRigReadAbsentRig(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
@@ -6920,7 +6916,7 @@ func TestTickEffRecordRigReadAbsentRig(t *testing.T) {
 
 // TestTickEffRecordedRigQuiet: the read recordRigRead stores makes its rig quiet
 // over the hashes the tick held only when it listed no candidate; a read that
-// listed one leaves the rig to be read (gt-1sruj4).
+// listed one leaves the rig to be read.
 func TestTickEffRecordedRigQuiet(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
@@ -6948,8 +6944,7 @@ func TestTickEffRecordedRigQuiet(t *testing.T) {
 
 // TestInheritedBlockedReader: the reader maps each rig to the beads directory
 // ResolveBeadsDir names under the town root and keeps each rig's read its own,
-// and a failed read comes back with its error unchanged and no issues
-// (gt-dypas4).
+// and a failed read comes back with its error unchanged and no issues.
 func TestInheritedBlockedReader(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
