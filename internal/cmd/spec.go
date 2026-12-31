@@ -354,7 +354,7 @@ func specFromIssue(issue *beads.Issue) specdispatch.Spec {
 	if issue == nil {
 		return specdispatch.Spec{}
 	}
-	return specdispatch.Spec{
+	spec := specdispatch.Spec{
 		ID:           issue.ID,
 		Title:        issue.Title,
 		Type:         issue.Type,
@@ -375,6 +375,10 @@ func specFromIssue(issue *beads.Issue) specdispatch.Spec {
 
 		SubmittedForLanding: specLiveLandingRequest(issue.Notes),
 	}
+	if rej, ok := land.ParseRejectionNote(issue.Notes); ok && rej.Branch != "" {
+		spec.KeptBranchAdded = rej.AddedLines
+	}
+	return spec
 }
 
 // specLiveLandingRequest reports whether notes carry a landing request that
