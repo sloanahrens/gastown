@@ -12,7 +12,7 @@ import (
 
 // TestAgentBeadRetireStatusMute: gt status shows no muted marker and no DND
 // line for any role, because it no longer reads a notification level from an
-// agent bead (gt-lrb0sc). This supersedes TestPolecatNoMute and
+// agent bead. This supersedes TestPolecatNoMute and
 // TestPolecatNoMuteOtherRole: the marker they pinned is gone for every role,
 // not only for a polecat.
 func TestAgentBeadRetireStatusMute(t *testing.T) {

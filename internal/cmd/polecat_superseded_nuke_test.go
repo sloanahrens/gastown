@@ -22,7 +22,7 @@ func fakeSupersededJudge(string, string) (string, land.WorkLandedVerdict, error)
 	return supersededSHA, land.WorkLandedVerdict{Reason: land.WorkLandedSuperseded}, nil
 }
 
-// The superseded-head ref through the whole nuke (gt-e2968o): a host seat's
+// The superseded-head ref through the whole nuke: a host seat's
 // superseded head is written at its sha and the preserve push runs once; a
 // sandbox seat writes no ref; a failed write logs one warning, and the push and
 // its closing line still run.
@@ -77,7 +77,7 @@ func TestNukeSupersededHeadRefThroughTheWholeNuke(t *testing.T) {
 }
 
 // A superseded head is kept locally, and its preserve push skipped, only at the
-// local branch's tip (gt-6fnjsr). Every other case pushes as today.
+// local branch's tip. Every other case pushes as today.
 func TestNukeSupersededHeadSkipsThePushOnlyAtTheTip(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

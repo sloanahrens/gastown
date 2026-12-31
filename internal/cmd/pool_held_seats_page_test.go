@@ -33,7 +33,7 @@ func poolTestShowLineAfter(page, first string) string {
 // for the town's total, through the same writeHeldSeats call the page makes for
 // each. A seat at its cap keeps its line bare, so the note marks a reading that
 // disagrees with itself and not every count on the page. The scope is the
-// count's own name: a seat's agent, or "total" (gt-e6i442).
+// count's own name: a seat's agent, or "total".
 func TestPoolShowOverCapNoHeldEntries(t *testing.T) {
 	t.Parallel()
 	root := poolTestTown(t, `{"type":"town-settings","version":1,"agents":{"claude-sonnet":{"command":"claude"},"deepseek-flash":{"command":"claude"}},`+

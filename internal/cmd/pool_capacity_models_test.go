@@ -23,7 +23,7 @@ import (
 // counted.
 //
 // A row with intended set names one of the two exemptions the Goal allows: a
-// seat the pool frees through a named rule (gt-2nft, gt-b9ud0) rather than
+// seat the pool frees through a named rule rather than
 // through the disposition's own counts_toward_capacity. Every other row
 // asserts the pool's answer equals the list's.
 func TestPoolCapacityModelsAgreeWithTheList(t *testing.T) {
@@ -71,7 +71,7 @@ func TestPoolCapacityModelsAgreeWithTheList(t *testing.T) {
 
 	// A done seat with a clean, measured worktree and no recorded cleanup
 	// status: the agent bead was read and the probe answered, so the list
-	// frees it (gt-ui2x). Only the sessionless read sets AgentBeadRead for the
+	// frees it. Only the sessionless read sets AgentBeadRead for the
 	// pool (decision A2 of gt-v5n2be).
 	cleanNoCleanup := base
 	cleanNoCleanup.CleanupStatus = ""
@@ -195,7 +195,7 @@ func TestPoolCapacityModelsAgreeWithTheList(t *testing.T) {
 		{
 			// The list reads the same directory as cleanup-unknown and counts
 			// it; the pool's read never reached a disposition, and its zero
-			// value must count the seat rather than free it (gt-dtx3ht).
+			// value must count the seat rather than free it.
 			name:        "no agent bead",
 			facts:       unmeasured,
 			wantVerdict: polecat.WorkstateVerdictNeedsRecovery,
@@ -330,7 +330,7 @@ func TestPoolCapacityModelIntendedRows(t *testing.T) {
 
 	// A seat that still holds live work is not idle, so neither exemption
 	// frees it: the list reads it as working (live) or stalled (sessionless),
-	// both of which count (gt-v5n2be).
+	// both of which count.
 	if !poolSeatStateOccupied(poolSeatState{Disposition: d, HookHeld: true}, nil) {
 		t.Fatal("a seat whose only exemption is preserved commits was freed while still holding live work")
 	}

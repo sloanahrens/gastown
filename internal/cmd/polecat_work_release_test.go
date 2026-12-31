@@ -122,7 +122,7 @@ func TestReleasePolecatWorkComparesAssigneeBeforeRelease(t *testing.T) {
 	}
 }
 
-// --- gt polecat nuke (gt-vm5g4) ---------------------------------------------
+// --- gt polecat nuke ---------------------------------------------
 
 func survivesWith(branch string, err error) func(string) (string, error) {
 	return func(string) (string, error) { return branch, err }
@@ -224,7 +224,7 @@ func (c *countingReleaser) ReleaseBead(beadID, expected string) (bool, error) {
 
 // The verdict the nuke reaches before removal is the one it hands to removal,
 // so the two steps cannot ask the same bead separately and act on different
-// answers (gt-kud90).
+// answers.
 func TestNukeHandsItsVerdictToRemoval(t *testing.T) {
 	t.Parallel()
 	const me = "gastown/polecats/basalt"
