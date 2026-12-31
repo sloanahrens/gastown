@@ -21,7 +21,7 @@ func SeatBeadID(hookBead, branch string) string {
 }
 
 // ApplyWorkLanded records on facts whether the commits the worktree at g holds
-// are already landed (gt-jol0i). It is the one place a seat's bead is chosen
+// are already landed. It is the one place a seat's bead is chosen
 // and read and land.WorkLandedOnTarget asked, shared by check-recovery, gt
 // polecat list and the reuse gate, so the three cannot disagree about what
 // "landed" means.

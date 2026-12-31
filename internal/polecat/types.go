@@ -39,7 +39,7 @@ const (
 
 	// StateDone means the polecat has completed its assigned work and called
 	// 'gt done'; its session has exited. No code path promotes done to idle
-	// today (gt-iljx) — done + no session + clean tree is the normal resting
+	// today — done + no session + clean tree is the normal resting
 	// state a completed polecat sits in, not a transient one (see
 	// IsReuseEligible below). That is not, by itself, a "zombie" — zombie
 	// detection is a separate, session/state-mismatch condition (see
@@ -70,7 +70,7 @@ const (
 	// yet. The session is gone on purpose and the hook still holds the bead
 	// until the landing, so "work assigned + no session" is the evidence for
 	// it too, but it is not a stall: nothing needs restarting, and a restart
-	// would raise a session on finished work (gt-obbx2).
+	// would raise a session on finished work.
 	StateSubmitted State = "submitted"
 
 	// StateSpawning means the polecat was dispatched but has not come up yet:
@@ -78,7 +78,7 @@ const (
 	// window (config.RecoveryThresholds.HeartbeatStartupGrace, default 5m),
 	// while no tmux session is live yet. Without it, "work assigned + no
 	// session" read as stalled within seconds of dispatch, and the restart
-	// paths chased sessions that were still booting (gt-yteq).
+	// paths chased sessions that were still booting.
 	// Past the grace window the same evidence is StateStalled: a session that
 	// never came up.
 	StateSpawning State = "spawning"
@@ -117,10 +117,10 @@ func (s State) IsIdle() bool {
 // IsReuseEligible reports whether a polecat in this state may be considered
 // for slot reuse, subject to the workstate predicates (DecideWorkstate).
 // StateDone is included because it IS a normal resting state, not a
-// transient one — there is no code path that promotes it to StateIdle
-// (gt-iljx); the allocator (FindIdlePolecat) and the reporting path must
+// transient one — there is no code path that promotes it to StateIdle;
+// the allocator (FindIdlePolecat) and the reporting path must
 // apply the same set or 'gt polecat list' advertises a reusable pool that
-// 'gt sling' can never allocate from (gt-uu6).
+// 'gt sling' can never allocate from.
 func (s State) IsReuseEligible() bool {
 	return s == StateIdle || s == StateDone
 }

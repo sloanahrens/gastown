@@ -8,8 +8,8 @@ import (
 )
 
 // waiverFileFor builds the deletes-by-spec waiver file a file-mode seat reads
-// from its work bead (gt-btubsc). The label alone waives nothing; the
-// description is the second half of the claim (gt-b8f9z).
+// from its work bead. The label alone waives nothing; the
+// description is the second half of the claim.
 func waiverFileFor(issue *beads.Issue) []byte {
 	if issue == nil || !beads.HasLabel(issue, revertwaiver.Label) {
 		return nil
