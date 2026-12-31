@@ -9,5 +9,5 @@
 // and hands it back for rework.
 //
 // This package must not import internal/refinery: the refinery is deleted at
-// cutover (gt-v4ssj.6), and the helpers both need live here.
+// cutover, and the helpers both need live here.
 package land

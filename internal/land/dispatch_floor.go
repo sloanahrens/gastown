@@ -15,7 +15,7 @@ const dispatchLogBytes int64 = 8 << 20
 // SlungAtIn answers when the run a bead was working under was dispatched at
 // end, and the seat that dispatch named, read from the town's event log: the
 // earliest sling event of that run, with the run ends and seat moves before end
-// folded in (events.DispatchedBy) (gt-v7ptp).
+// folded in (events.DispatchedBy).
 //
 // The log is read on the call rather than kept: only a landing whose seat wrote
 // no start event asks, which is rare, and a log pruned between two landings

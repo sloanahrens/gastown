@@ -8,7 +8,7 @@ import (
 
 // TestFirstFailureTail: the gate tail opens with the raw log's first failure
 // block ahead of today's excerpt; a log with neither block keeps today's
-// excerpt and no "..." line; every tail stays within gateTailLines (gt-c1hgs1).
+// excerpt and no "..." line; every tail stays within gateTailLines.
 func TestFirstFailureTail(t *testing.T) {
 	t.Parallel()
 	filler := strings.Repeat(gateJobLog("ok  \tgithub.com/x/filler\t0.1s"), candidateTailBytes/40+1)

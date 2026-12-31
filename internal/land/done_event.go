@@ -19,7 +19,7 @@ import (
 const doneEventDedupeWindow = 15 * time.Minute
 
 // Event payload fields are bounded so a seat's own submission cannot put an
-// unbounded or unprintable string into the host's log (gt-1m9gr).
+// unbounded or unprintable string into the host's log.
 const (
 	eventSeatNameLimit = 64
 	eventBeadIDLimit   = 128
@@ -27,7 +27,7 @@ const (
 )
 
 // DoneEventRecorder writes the done event a sandboxed seat could not write
-// itself (gt-1m9gr). A seat's gt done appends to the events log of the town it
+// itself. A seat's gt done appends to the events log of the town it
 // runs in, which for a sandbox seat is the rendered skeleton extracted for the
 // sandbox and deleted with it. The host therefore sees the submission in the
 // bead's notes but no done event in its own log, and the crash detector, the
@@ -238,7 +238,7 @@ func validEventPayload(s string, limit int) bool {
 // cannot be read, marks the bead unjudged with that reason, and a bead stays
 // unjudged for the life of this read: the recorder then fails closed rather
 // than risk a duplicate, which is what a bead's remaining passes pay for one
-// corrupt line (gt-1m9gr, gt-qqmae).
+// corrupt line.
 type doneEventLog struct {
 	latest   map[string]time.Time
 	unjudged map[string]string
@@ -277,8 +277,7 @@ func (l *doneEventLog) alreadyDone(bead string, cutoff time.Time) (bool, error) 
 // latest time the bead's submissions carry. An escalated or deferred exit
 // writes a done event but submits nothing, so it does not stand in for the
 // seat's submission; a done event whose status cannot be read may or may not be
-// one, so it leaves the bead unjudged rather than let a duplicate through
-// (gt-qqmae).
+// one, so it leaves the bead unjudged rather than let a duplicate through.
 func (l *doneEventLog) fold(b []byte) {
 	for _, line := range bytes.Split(b, []byte("\n")) {
 		if len(bytes.TrimSpace(line)) == 0 {

@@ -15,7 +15,7 @@ import (
 // verdictCommentRE takes a work bead's verdict comment apart: every field of
 // the line Land writes, in the order it writes them. The re-score clause is the
 // one optional field: only a verdict a borderline rejection was re-scored into
-// carries it (gt-cz07b).
+// carries it.
 var verdictCommentRE = regexp.MustCompile(`^om (.+) (\d+\.\d\d) \(om (\S+), (\S+)–(\S+)\) \[head ([0-9a-f]{8})\]( \(re-scored: .+\))?$`)
 
 // parsedVerdictComment is a verdict comment's fields.
@@ -64,7 +64,7 @@ func (f *landFixture) beadComments() []beads.Comment {
 
 // TestLandCommentsTheOmVerdictOnEveryOutcome: every review outcome leaves
 // exactly one comment on the work bead naming the verdict, the om behind it
-// and the head it covered, so a bead can be tied to its review (gt-uebmq).
+// and the head it covered, so a bead can be tied to its review.
 func TestLandCommentsTheOmVerdictOnEveryOutcome(t *testing.T) {
 	t.Parallel()
 	const version = "v1.2.3"
@@ -92,7 +92,7 @@ func TestLandCommentsTheOmVerdictOnEveryOutcome(t *testing.T) {
 			// The findings bounce this approval after the review is over, so
 			// the verdict is still commented: a findings check ordered ahead
 			// of the comment would leave the rejected head with no line tying
-			// it to its review (gt-vu18r).
+			// it to its review.
 			name: "an approve the findings bounce",
 			setup: reviewing(Verdict{Verdict: VerdictApprove, Score: 0.93, Version: version,
 				Findings: []Finding{{ID: "f-1", Severity: "major", Path: "b.txt", Line: 1, Title: "not atomic"}}}),
@@ -194,7 +194,7 @@ func TestLandCommentsTheOmVerdictOnEveryOutcome(t *testing.T) {
 
 // TestLandWritesNoSecondVerdictCommentOnARetry: the comment is keyed on the
 // landing attempt — the candidate head and the verdict — so a pass that
-// already wrote its own finds it and writes nothing (gt-uebmq).
+// already wrote its own finds it and writes nothing.
 func TestLandWritesNoSecondVerdictCommentOnARetry(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -241,7 +241,7 @@ func commentTexts(comments []beads.Comment) []string {
 
 // seedingReviewer writes the comment its landing attempt is keyed on before
 // Land writes its own: an earlier pass over the same attempt that left the
-// record behind (gt-uebmq). It seeds the head Land told it it was reviewing,
+// record behind. It seeds the head Land told it it was reviewing,
 // so the record is keyed on the same attempt.
 type seedingReviewer struct {
 	t        *testing.T
@@ -274,7 +274,7 @@ func (r *seedingReviewer) ReviewBead(_ context.Context, in ReviewInput) (Verdict
 
 // TestLandSurvivesAVerdictCommentFailure: the landing is decided by the gate
 // and the review, so a bead's comments that cannot be read or written cost a
-// log line and leave the result where it was (gt-uebmq).
+// log line and leave the result where it was.
 func TestLandSurvivesAVerdictCommentFailure(t *testing.T) {
 	t.Parallel()
 	// The landing a working bead write produces, for the failing cases to be
@@ -370,7 +370,7 @@ func (b *commentBeads) AddComment(id, text string) error {
 
 // TestCommentVerdictTriesOnce: the verdict comment's write is tried once. A
 // write that fails is left off the bead, logged and queued for a later pass; a
-// write that succeeds is the only attempt and queues nothing (gt-emlnzk).
+// write that succeeds is the only attempt and queues nothing.
 func TestCommentVerdictTriesOnce(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -421,7 +421,7 @@ func (b *hangingCommentBeads) AddComment(string, string) error { <-b.release; re
 
 // TestCommentVerdictTimeoutLogs: a write that never answers logs 'did not
 // finish' and returns, so the landing is unaffected, and the comment is queued
-// for a later pass (gt-y82k93, gt-bqnv54).
+// for a later pass.
 func TestCommentVerdictTimeoutLogs(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -445,7 +445,7 @@ func TestCommentVerdictTimeoutLogs(t *testing.T) {
 
 // TestCommentVerdictCommentQueue: a comment whose write fails is queued under
 // the candidate head's marker; one that is written queues nothing, and a nil
-// queue keeps today's behaviour (gt-bqnv54).
+// queue keeps today's behaviour.
 func TestCommentVerdictCommentQueue(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -481,7 +481,7 @@ func TestCommentVerdictCommentQueue(t *testing.T) {
 
 // TestQueueVerdictComment: queueVerdictComment queues one comment record keyed
 // by the head marker, a nil queue keeps nothing, and a queue that refuses is
-// logged once (gt-yz041f).
+// logged once.
 func TestQueueVerdictComment(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

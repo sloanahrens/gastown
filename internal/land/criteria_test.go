@@ -225,7 +225,7 @@ func TestOMReviewerReprobesAReinstalledOM(t *testing.T) {
 
 // TestOMReviewerRetriesAFailedProbe: a probe that cannot run is not an answer,
 // so the criteria flag is left off, the failure is logged, and the next review
-// probes again. The bead's id is on the argv either way (gt-r3fg9): the flags
+// probes again. The bead's id is on the argv either way: the flags
 // the probe decides are never the one the review must carry.
 func TestOMReviewerRetriesAFailedProbe(t *testing.T) {
 	t.Parallel()
@@ -389,13 +389,13 @@ func TestOMReviewerRunsWithoutCriteriaWhenTheWriteFails(t *testing.T) {
 
 // TestLandGivesTheReviewerTheAcceptanceText: the landing hands the reviewer the
 // text of the bead it is landing, from the description section the dispatcher
-// writes when the bead's own field is empty (gt-yl7n4). The section shapes the
+// writes when the bead's own field is empty. The section shapes the
 // reader must handle are covered where the reader lives, in internal/beads.
 func TestLandGivesTheReviewerTheAcceptanceText(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
-	// Both ticked: an unchecked box in the section becomes a policy rejection
-	// (gt-1mrji), covered by TestPolicyRejectionCountsDescriptionAcceptance.
+	// Both ticked: an unchecked box in the section becomes a policy rejection,
+	// covered by TestPolicyRejectionCountsDescriptionAcceptance.
 	const criteria = "- [x] one\n- [x] two"
 	f.bd.Seed(beads.Issue{ID: "gt-abc", Title: "add b", Status: "hooked", Type: "task",
 		Description: "## Goal\n\nadd b\n\n## Acceptance\n\n" + criteria + "\n\n## Out of scope\n\nnothing\n",
