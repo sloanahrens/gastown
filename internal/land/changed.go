@@ -79,8 +79,7 @@ type ContentReader func(rel string, head bool) ([]byte, error)
 // empty diff returns nil, and a guard whose package holds no Go is left out.
 // It supplies no ContentReader, so every guard answers by path alone and a
 // guard without a removal rule is selected only by a path that exists after the
-// change: a deletion or a rename out selects nothing. Production calls it until
-// gt-jvv5qb supplies a reader to GuardSelectsWithContent.
+// change: a deletion or a rename out selects nothing. GuardSelectsWithContent takes the reader a removal rule needs.
 func GuardSelects(nameStatus string, hasGo func(dir string) bool) ([]GuardSelect, error) {
 	return GuardSelectsWithContent(nameStatus, hasGo, nil)
 }

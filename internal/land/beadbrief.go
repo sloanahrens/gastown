@@ -120,9 +120,8 @@ func BeadBrief(description string, comments []beads.Comment, op *config.Operator
 
 // WriteBeadBrief writes BeadBrief's text to a 0600 temp file named
 // om-brief-*.txt in dir and returns its path; the caller removes it after the
-// review (gt-0sztd). The lander passes it to om as --bead-file (gt-3l5qy),
-// which is why nothing in this bead calls it: the wiring is gt-3l5qy's, and
-// deleting the writer would leave that bead to rebuild it.
+// review. The review writes its --bead-file itself (OMReviewer.briefFile), so no
+// production code calls this.
 func WriteBeadBrief(dir, description string, comments []beads.Comment, op *config.OperatorConfig) (string, error) {
 	return writeTemp(dir, "om-brief-*.txt", []byte(BeadBrief(description, comments, op)))
 }
