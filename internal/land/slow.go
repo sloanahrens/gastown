@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -96,6 +97,9 @@ func (s *SlowAlarm) watch(ctx context.Context, l *Lander, w Work, dir, stage, sh
 	}
 	pids := &pidTracker{}
 	ctx = context.WithValue(ctx, pidTrackerKey{}, pids)
+	waits := new(atomic.Pointer[statusWait])
+	waits.Store(&statusWait{})
+	ctx = context.WithValue(ctx, waitTrackerKey{}, waits)
 	clk := s.clock()
 	start := clk.Now()
 	timer := clk.NewTimer(s.After)
@@ -224,7 +228,7 @@ func (s *SlowAlarm) raise(ctx context.Context, l *Lander, w Work, dir, stage, sh
 	if s.Escalate == nil {
 		return
 	}
-	s.Escalate(w.BeadID, stage, slowMessage(w, stage, elapsed, s.After, snap.PIDs, roots, path, werr))
+	s.Escalate(w.BeadID, stage, slowMessage(w, stage, elapsed, s.After, snap.PIDs, roots, statusWaitOf(ctx), path, werr))
 }
 
 func (s *SlowAlarm) writeEvidence(ctx context.Context, dir, stage string, w Work, elapsed time.Duration, snap slowSnapshot) (string, error) {
@@ -243,7 +247,7 @@ func (s *SlowAlarm) writeEvidence(ctx context.Context, dir, stage string, w Work
 	return path, os.WriteFile(path, []byte(body), 0o600)
 }
 
-func slowMessage(w Work, stage string, elapsed, after time.Duration, tree, roots []int, evidence string, evidenceErr error) string {
+func slowMessage(w Work, stage string, elapsed, after time.Duration, tree, roots []int, wait statusWait, evidence string, evidenceErr error) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Landing of %s (%s @ %s) is slow: its %s stage has run %s, past alarm_after %s. Nothing was killed; the stage deadlines decide that.",
 		w.BeadID, w.Branch, w.Head, stage, elapsed, after)
@@ -251,7 +255,16 @@ func slowMessage(w Work, stage string, elapsed, after time.Duration, tree, roots
 		tree = roots
 	}
 	if len(tree) == 0 {
-		b.WriteString(" No child process is running (waiting on the container slot or a lint lock).")
+		switch {
+		case wait != (statusWait{}):
+			fmt.Fprintf(&b, " No child process is running: waiting on the Forgejo status %s on %s", wait.Context, wait.SHA)
+			if wait.Link != "" {
+				fmt.Fprintf(&b, " (%s)", wait.Link)
+			}
+			b.WriteString(".")
+		default:
+			b.WriteString(" No child process is running (waiting on the container slot or a lint lock).")
+		}
 	} else {
 		shown := tree
 		if len(shown) > maxSlowPIDs {
@@ -278,6 +291,29 @@ func joinInts(ns []int) string {
 		parts[i] = strconv.Itoa(n)
 	}
 	return strings.Join(parts, " ")
+}
+
+// statusWait is the Forgejo status a stage waits on: context, short sha, run link.
+type statusWait struct{ Context, SHA, Link string }
+
+type waitTrackerKey struct{}
+
+// recordStatusWait records wait on the stage ctx belongs to; the zero wait
+// clears it. A stage with no tracker (one the slow alarm does not watch)
+// records nothing.
+func recordStatusWait(ctx context.Context, wait statusWait) {
+	if t, ok := ctx.Value(waitTrackerKey{}).(*atomic.Pointer[statusWait]); ok {
+		t.Store(&wait)
+	}
+}
+
+// statusWaitOf returns the status wait recorded on ctx's stage, zero when none.
+func statusWaitOf(ctx context.Context) statusWait {
+	t, _ := ctx.Value(waitTrackerKey{}).(*atomic.Pointer[statusWait])
+	if t == nil {
+		return statusWait{}
+	}
+	return *t.Load()
 }
 
 // pidTracker holds the pids of the processes a stage is running now.

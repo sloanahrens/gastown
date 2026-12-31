@@ -667,12 +667,15 @@ func (g *CandidateGate) state(parent context.Context, wf GateWorkflow, res *Cand
 	}
 	status := combined.StatusFor(wf.Context())
 	if status == nil {
+		recordStatusWait(ctx, statusWait{Context: wf.Context(), SHA: shortSHA(res.SHA)})
 		return CandidateSilent, nil
 	}
 	res.contextStatus = status.Status
 	if status.Status == forgejo.StatePending {
+		recordStatusWait(ctx, statusWait{Context: wf.Context(), SHA: shortSHA(res.SHA), Link: status.TargetURL})
 		return CandidateSilent, nil
 	}
+	recordStatusWait(ctx, statusWait{})
 	if status.Status == forgejo.StateSuccess {
 		return CandidatePassed, nil
 	}

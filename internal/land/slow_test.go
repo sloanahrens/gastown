@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/jonboulle/clockwork"
+
+	"github.com/steveyegge/gastown/internal/forgejo"
 )
 
 // lockedBuffer is Lander.Out for a test whose alarm logs from its own goroutine.
@@ -571,13 +573,74 @@ func TestSlowQueuedAfterEndIsNotCalled(t *testing.T) {
 	}
 }
 
-// TestSlowEscalationSaysWhenNothingRuns: a stage waiting on the container
-// slot has no child process, and the message says so instead of naming none.
+// TestSlowEscalationSaysWhenNothingRuns: with no child process the message
+// names the recorded Forgejo wait, or keeps the container slot text when none is
+// recorded; child processes are unchanged.
 func TestSlowEscalationSaysWhenNothingRuns(t *testing.T) {
 	t.Parallel()
-	msg := slowMessage(Work{BeadID: "gt-abc", Branch: "b", Head: "h"}, "gate", 9*time.Minute, 8*time.Minute, nil, nil, "", nil)
-	if !strings.Contains(msg, "No child process is running") {
-		t.Errorf("message = %q", msg)
+	const link = "https://forgejo.example/gastown/gastown/actions/runs/91"
+	cases := []struct {
+		name, want, wantNotIn string
+		tree                  []int
+		wait                  statusWait
+	}{
+		{"no wait", "No child process is running (waiting on the container slot or a lint lock).", "Forgejo", nil, statusWait{}},
+		{"wait with a link", "No child process is running: waiting on the Forgejo status ci / gate (push) on 1dbd3303 (" + link + ").", "", nil, statusWait{Context: "ci / gate (push)", SHA: "1dbd3303", Link: link}},
+		{"wait without a link", "No child process is running: waiting on the Forgejo status ci / gate (push) on 1dbd3303.", link, nil, statusWait{Context: "ci / gate (push)", SHA: "1dbd3303"}},
+		{"child processes", "Child pids: 4242", "No child process is running", []int{4242}, statusWait{Context: "ci / gate (push)", SHA: "1dbd3303", Link: link}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			msg := slowMessage(Work{BeadID: "gt-abc", Branch: "b", Head: "h"}, "gate", 9*time.Minute, 8*time.Minute, tc.tree, nil, tc.wait, "", nil)
+			if !strings.Contains(msg, tc.want) || (tc.wantNotIn != "" && strings.Contains(msg, tc.wantNotIn)) {
+				t.Errorf("message = %q, want %q and not %q", msg, tc.want, tc.wantNotIn)
+			}
+		})
+	}
+}
+
+// TestCandidateWaitRecordsTheStatusForTheSlowAlarm: the candidate gate records
+// on the stage context the Forgejo status it waits on, with the status's run
+// link, and clears it once the status reaches a verdict.
+func TestCandidateWaitRecordsTheStatusForTheSlowAlarm(t *testing.T) {
+	t.Parallel()
+	const contextName, link, sha = "ci / gate (push)", "https://forgejo.example/gastown/gastown/actions/runs/91", "0123456789abcdef0123456789abcdef01234567"
+	clk := clockwork.NewFakeClockAt(time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC))
+	stageCtx, end := (&SlowAlarm{After: 8 * time.Minute, Clock: clk}).watch(context.Background(), &Lander{}, Work{BeadID: "gt-abc"}, "", StageCI, sha)
+	defer end()
+	gate := &CandidateGate{Client: &fakeForgejo{statuses: []forgejo.CommitStatus{
+		{Status: forgejo.StatePending, Context: contextName, TargetURL: link},
+		{Status: forgejo.StateSuccess, Context: contextName},
+	}},
+		Owner: "gastown", RepoName: "gastown", Workflow: "gate", PollInterval: time.Second, CallTimeout: time.Second,
+		windowContext: func(parent context.Context, _ time.Duration) (context.Context, context.CancelFunc) {
+			return context.WithCancel(parent)
+		}}
+	gate.waitTimer = func(d time.Duration) <-chan time.Time { return clk.After(d) }
+	done := make(chan CandidateResult, 1)
+	go func() {
+		done <- gate.wait(stageCtx, GateWorkflow{Name: "ci", Job: "gate"}, CandidateResult{Branch: "land/gt-abc", SHA: sha})
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := clk.BlockUntilContext(ctx, 2); err != nil {
+		t.Fatalf("poll never armed: %v", err)
+	}
+	if got, want := statusWaitOf(stageCtx), (statusWait{Context: contextName, SHA: shortSHA(sha), Link: link}); got != want {
+		t.Errorf("recorded wait while pending = %+v, want %+v", got, want)
+	}
+	clk.Advance(time.Second)
+	select {
+	case res := <-done:
+		if res.State != CandidatePassed {
+			t.Fatalf("state = %v, err = %v; want passed", res.State, res.Err)
+		}
+	case <-ctx.Done():
+		t.Fatal("the candidate wait never returned")
+	}
+	if got := statusWaitOf(stageCtx); got != (statusWait{}) {
+		t.Errorf("recorded wait after the verdict = %+v, want none", got)
 	}
 }
 
