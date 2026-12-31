@@ -1,0 +1,164 @@
+package land
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/steveyegge/gastown/internal/beads"
+)
+
+// addTwoWorks seeds two disjoint stored-approved works on main's tip.
+func addTwoWorks(t *testing.T, bw *batchWorld) (Work, Work) {
+	t.Helper()
+	return bw.addWork(t, "gt-one", "polecat/one/gt-one+x1", bw.f.base, map[string]string{"g1.txt": "one\n"}, true),
+		bw.addWork(t, "gt-two", "polecat/two/gt-two+x1", bw.f.base, map[string]string{"g2.txt": "two\n"}, true)
+}
+
+// TestLandBatchLandsTheStackWithOneGate: one gate at the top merge, one merge
+// to it, and each member recorded with its own commit, base, patch-id and the
+// batch's bead ids.
+func TestLandBatchLandsTheStackWithOneGate(t *testing.T) {
+	t.Parallel()
+	bw := newBatchWorld(t)
+	cand := &fakeCandidate{res: CandidateResult{State: CandidatePassed, Context: "ci / gate (push)"}}
+	bw.l.Candidate = cand
+	w1, w2 := addTwoWorks(t, bw)
+	out, err := bw.l.LandBatch(context.Background(), []Work{w1, w2})
+	if err != nil || len(out) != 2 || out[0].Work.BeadID != "gt-one" || out[1].Work.BeadID != "gt-two" {
+		t.Fatalf("LandBatch = %+v, %v; want one outcome per work in order", out, err)
+	}
+	top := out[1].Result.LandedCommit
+	if len(cand.calls) != 1 || cand.calls[0].BeadID != "gt-two" || cand.calls[0].CandidateHead != top || len(bw.f.merger.calls) != 1 {
+		t.Fatalf("gate calls = %+v, merges = %+v; want one of each at the top %s", cand.calls, bw.f.merger.calls, top)
+	}
+	m := bw.f.merger.calls[0]
+	if out[0].Result.LandedCommit == "" || out[0].Result.LandedCommit == top || m.Work.BeadID != "gt-two" || m.Head != top || m.Verdict.Verdict != VerdictApprove || m.GateContext != "ci / gate (push)" {
+		t.Errorf("landed = %q, %q, merge = %+v; want distinct commits and gt-two at %s with its verdict and gate context", out[0].Result.LandedCommit, top, m, top)
+	}
+	if got := bw.f.originMain(); got != top {
+		t.Errorf("origin/main = %s; want the top merge %s", got, top)
+	}
+	if out[0].Result.Base != bw.f.base || out[1].Result.Base != out[0].Result.LandedCommit || out[0].Result.PatchID == "" || out[0].Result.PatchID == out[1].Result.PatchID {
+		t.Errorf("bases = %s, %s and patch ids = %q, %q; want %s, %s and distinct ids", out[0].Result.Base, out[1].Result.Base, out[0].Result.PatchID, out[1].Result.PatchID, bw.f.base, out[0].Result.LandedCommit)
+	}
+	batch := []string{"gt-one", "gt-two"}
+	lines := bw.f.landingLines()
+	if len(lines) != 2 {
+		t.Fatalf("landings file holds %d records; want 2", len(lines))
+	}
+	for i, o := range out {
+		var rec LandingRecord
+		if err := json.Unmarshal([]byte(lines[i]), &rec); err != nil {
+			t.Fatalf("decoding landing record %d: %v", i, err)
+		}
+		if o.Left || o.Err != nil || !o.Result.Gate.Passed || !slices.Equal(o.Result.BatchBeads, batch) || rec.BeadID != o.Work.BeadID || rec.LandedCommit != o.Result.LandedCommit || rec.Base != o.Result.Base || rec.PatchID != o.Result.PatchID || !slices.Equal(rec.BatchBeads, batch) {
+			t.Errorf("outcome %d = %+v, record = %+v; want its own commit, base, patch-id and batch beads %v", i, o, rec, batch)
+		}
+	}
+}
+
+// TestLandBatchLandsNothing: every refusal leaves each member ready to land
+// and main unchanged.
+func TestLandBatchLandsNothing(t *testing.T) {
+	t.Parallel()
+	pass := CandidateResult{State: CandidatePassed, Context: "ci / gate (push)"}
+	tests := []struct {
+		name          string
+		cand          CandidateResult
+		unreviewed    bool
+		merge         func(MergeRequest) error
+		wantErr       string // "", "merge pull request", "refusal", "read-back"
+		wantCalls     int
+		wantMerges    int
+		wantDiscarded int
+	}{
+		{name: "gate does not pass", cand: CandidateResult{State: CandidateFailed, Context: "ci / gate (push)", Tail: "--- FAIL: TestThing\n", Pushed: true}, wantCalls: 1, wantDiscarded: 1},
+		{name: "empty gate context", cand: CandidateResult{State: CandidatePassed}, wantErr: "merge pull request", wantCalls: 1},
+		{name: "merge refused", cand: pass, wantErr: "refusal", wantCalls: 1, wantMerges: 1, wantDiscarded: 1, merge: func(MergeRequest) error {
+			return &MergeRefusedError{Err: errors.New("not ready to be merged")}
+		}},
+		{name: "read-back fails", cand: pass, wantErr: "read-back", wantCalls: 1, wantMerges: 1, merge: func(MergeRequest) error { return nil }},
+		{name: "fewer than two members", cand: pass, unreviewed: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			bw := newBatchWorld(t)
+			cand := &fakeCandidate{res: tc.cand}
+			bw.l.Candidate = cand
+			bw.f.merger.fn = tc.merge
+			w1 := bw.addWork(t, "gt-one", "polecat/one/gt-one+x1", bw.f.base, map[string]string{"g1.txt": "one\n"}, true)
+			w2 := bw.addWork(t, "gt-two", "polecat/two/gt-two+x1", bw.f.base, map[string]string{"g2.txt": "two\n"}, !tc.unreviewed)
+			out, err := bw.l.LandBatch(context.Background(), []Work{w1, w2})
+			switch tc.wantErr {
+			case "":
+				if err != nil {
+					t.Errorf("LandBatch = %v; want no error", err)
+				}
+			case "refusal":
+				var refused *MergeRefusedError
+				if !errors.As(err, &refused) {
+					t.Errorf("LandBatch = %v; want the merger's refusal", err)
+				}
+			default:
+				var infra *InfraError
+				if !errors.As(err, &infra) || infra.Stage != tc.wantErr || (tc.wantErr == "read-back" && !errors.Is(err, ErrReadBack)) {
+					t.Errorf("LandBatch = %v; want an *InfraError at stage %q", err, tc.wantErr)
+				}
+			}
+			if len(out) != 2 || out[0].Work.BeadID != "gt-one" || out[1].Work.BeadID != "gt-two" {
+				t.Fatalf("outcomes = %+v; want one per work in order", out)
+			}
+			for _, o := range out {
+				if !o.Left || o.Err != nil || o.Result.LandedCommit != "" {
+					t.Errorf("outcome = %+v; want Left with nothing written", o)
+				}
+				if b := bw.bead(t, o.Work.BeadID); b.Status != "hooked" || !beads.HasLabel(b, LabelReadyToLand) || strings.Contains(b.Notes, LandingNoteMarker) {
+					t.Errorf("bead %s changed: status=%s labels=%v notes=%q", o.Work.BeadID, b.Status, b.Labels, b.Notes)
+				}
+			}
+			if got := bw.f.originMain(); got != bw.f.base || len(bw.f.landingLines()) != 0 {
+				t.Errorf("main = %s, landings = %q; want %s and no record", got, bw.f.landingLines(), bw.f.base)
+			}
+			if len(cand.calls) != tc.wantCalls || len(bw.f.merger.calls) != tc.wantMerges || len(cand.discarded) != tc.wantDiscarded {
+				t.Errorf("gate calls = %d, merges = %d, discarded = %v; want %d, %d, %d", len(cand.calls), len(bw.f.merger.calls), cand.discarded, tc.wantCalls, tc.wantMerges, tc.wantDiscarded)
+			}
+		})
+	}
+}
+
+// TestLandBatchRecordFailure: a member whose record fails after the merge is
+// a *RecordError in its outcome while the other members record.
+func TestLandBatchRecordFailure(t *testing.T) {
+	t.Parallel()
+	bw := newBatchWorld(t)
+	bw.l.Candidate = &fakeCandidate{res: CandidateResult{State: CandidatePassed, Context: "ci / gate (push)"}}
+	w1, w2 := addTwoWorks(t, bw)
+	calls := 0
+	bw.l.Landings.write = func(f *os.File, b []byte) (int, error) {
+		calls++
+		if calls == 2 {
+			return 0, errors.New("disk full")
+		}
+		return f.Write(b)
+	}
+	out, err := bw.l.LandBatch(context.Background(), []Work{w1, w2})
+	if err != nil || len(out) != 2 || out[0].Err != nil || out[0].Left || out[1].Left {
+		t.Fatalf("LandBatch = %+v, %v; want gt-one recorded and gt-two's record failed", out, err)
+	}
+	var recErr *RecordError
+	if !errors.As(out[1].Err, &recErr) || recErr.Result.LandedCommit != out[1].Result.LandedCommit || out[1].Result.LandedCommit == "" {
+		t.Fatalf("gt-two error = %T %v; want a *RecordError carrying the landing %s", out[1].Err, out[1].Err, out[1].Result.LandedCommit)
+	}
+	if b := bw.bead(t, w1.BeadID); b.Status != "closed" || !strings.Contains(b.Notes, LandingNoteMarker) {
+		t.Errorf("gt-one: status=%s notes=%q; want closed with its landing note", b.Status, b.Notes)
+	}
+	if b := bw.bead(t, w2.BeadID); b.Status == "closed" || !beads.HasLabel(b, LabelReadyToLand) {
+		t.Errorf("gt-two: status=%s labels=%v; want it left ready to land", b.Status, b.Labels)
+	}
+}

@@ -3,6 +3,7 @@ package land
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -26,6 +27,67 @@ type BatchOutcome struct {
 	Result Result
 	Err    error
 	Left   bool
+}
+
+// LandBatch lands a stack of works with one gate run: it stacks the works,
+// gates the top member's merge commit with gateBatch, merges that commit once
+// through Merger, reads it back and records each member with recordLanded. It
+// returns one outcome per input work in works order: a work that did not join
+// keeps stackBatch's outcome, and every member of a batch that did not land is
+// Left to land in its own turn. A merge error discards the candidate and
+// returns the error; a failed read-back returns an *InfraError and keeps it. A
+// failed record is a *RecordError in that member's outcome while the others
+// record.
+func (l *Lander) LandBatch(ctx context.Context, works []Work) ([]BatchOutcome, error) {
+	out := make([]BatchOutcome, len(works))
+	slots := make(map[string][]int, len(works))
+	for i, w := range works {
+		out[i] = BatchOutcome{Work: w, Left: true}
+		slots[w.BeadID] = append(slots[w.BeadID], i)
+	}
+	take := func(id string) int {
+		q := slots[id]
+		slots[id] = q[1:]
+		return q[0]
+	}
+	members, outcomes, cleanup := l.stackBatch(ctx, works)
+	defer cleanup()
+	for _, o := range outcomes {
+		out[take(o.Work.BeadID)] = o
+	}
+	if len(members) < 2 {
+		return out, nil
+	}
+	top := members[len(members)-1]
+	run, gate, pass := l.gateBatch(ctx, members)
+	if !pass {
+		return out, nil
+	}
+	ciContext := ciGateContext(gate)
+	if ciContext == "" {
+		return out, &InfraError{Stage: "merge pull request",
+			Err: errors.New("the batch gate reported no status context, so the merge's creator check has nothing to verify")}
+	}
+	if err := l.Merger.Merge(ctx, MergeRequest{Work: top.car.w, Head: top.car.merged,
+		Verdict: top.reviewed.verdict, GateContext: ciContext,
+		TargetHasCommit: l.targetHasCommit(top.car.g, top.car.w.Target)}); err != nil {
+		l.discardCandidate(ctx, top.car.w, &run)
+		return out, err
+	}
+	if err := top.car.wt.VerifyPushedCommitReachableFromPushTarget(l.remote(), top.car.w.Target, top.car.merged); err != nil {
+		return out, &InfraError{Stage: "read-back", Err: fmt.Errorf("%w: %v", ErrReadBack, err)}
+	}
+	batch := make([]string, len(members))
+	for i, m := range members {
+		batch[i] = m.car.w.BeadID
+	}
+	for _, m := range members {
+		res := Result{LandedCommit: m.car.merged, PatchID: m.car.patchID, Base: m.car.base,
+			Verdict: m.reviewed.verdict, Gate: gate, BatchBeads: batch}
+		res, err := l.recordLanded(m.car.g, m.car.w, m.car.base, res)
+		out[take(m.car.w.BeadID)] = BatchOutcome{Work: m.car.w, Result: res, Err: err}
+	}
+	return out, nil
 }
 
 // stackBatch stacks works as one landing, each merged on the one before and
