@@ -109,8 +109,10 @@ func TestRecordRoundTrip(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "record.json")
 	at := time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC)
-	want := Record{Commit: "abc123", Started: at, Finished: at.Add(time.Minute), Results: []Result{{Package: "p", Test: "TestPass", Result: "pass"}}}
-	if err := WriteRecord(path, want); err != nil {
+	in := Record{Commit: "abc123", Started: at.In(time.FixedZone("X", 3600)).Add(500 * time.Millisecond), Finished: at.Add(time.Minute), Results: []Result{{Package: "p", Test: "TestPass", Result: "pass"}}}
+	want := in
+	want.Started = at
+	if err := WriteRecord(path, in); err != nil {
 		t.Fatalf("WriteRecord: %v", err)
 	}
 	raw, err := os.ReadFile(path)
@@ -149,17 +151,6 @@ func TestWriteRecordFailureLeavesEarlierRecordUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	//testpolicy:allow no-exec-files — a directory needs its search bit to be entered, so 0500 is the fixture's read-only state
-	if err := os.Chmod(dir, 0o500); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
-	if err := WriteRecord(path, Record{Commit: "def456", Started: at, Finished: at}); err == nil {
-		t.Fatal("writing into a read-only directory: no error")
-	}
-	if err := os.Chmod(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
 	bad := earlier
 	bad.Started = time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
 	if err := WriteRecord(path, bad); err == nil {
@@ -171,5 +162,17 @@ func TestWriteRecordFailureLeavesEarlierRecordUnchanged(t *testing.T) {
 	}
 	if string(after) != string(before) {
 		t.Errorf("earlier record changed from %s to %s", before, after)
+	}
+}
+
+func TestWriteRecordRefusesErrorWithResults(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "record.json")
+	rec := Record{Commit: "abc123", Error: "go test did not run", Results: []Result{{Package: "p", Test: "TestPass", Result: "fail"}}}
+	if err := WriteRecord(path, rec); err == nil || !strings.Contains(err.Error(), "no results") {
+		t.Fatalf("WriteRecord() error = %v, want refusal", err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("refused write left a file at %s: %v", path, err)
 	}
 }

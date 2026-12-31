@@ -105,7 +105,7 @@ func Judge(pkg string, names []string, stream io.Reader) ([]Result, error) {
 	return out, nil
 }
 
-// Record is one Mac test run's record file; Error says why a run could not be made and leaves Results empty.
+// Record is one Mac test run's record file; Error says why a run could not be made, and a record with Error set carries no Results.
 type Record struct {
 	Commit   string    `json:"commit"`
 	Started  time.Time `json:"started"`
@@ -115,8 +115,15 @@ type Record struct {
 }
 
 // WriteRecord atomically replaces path via a temp file in the same directory
-// and a rename, so a failed write leaves the earlier record unchanged.
+// and a rename, so a failed write leaves the earlier record unchanged; it
+// refuses a record that sets Error with results, and writes Started and
+// Finished as UTC RFC3339 whole seconds.
 func WriteRecord(path string, rec Record) error {
+	if rec.Error != "" && len(rec.Results) > 0 {
+		return fmt.Errorf("record %s: Error is set with %d result(s); an error record carries no results", path, len(rec.Results))
+	}
+	rec.Started = rec.Started.UTC().Truncate(time.Second)
+	rec.Finished = rec.Finished.UTC().Truncate(time.Second)
 	if rec.Results == nil {
 		rec.Results = []Result{}
 	}
