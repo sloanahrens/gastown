@@ -159,7 +159,7 @@ func LoadRegistry(townRoot string) (*PrefixRegistry, error) {
 	// Report a malformed settings/agents.json early. Nothing is kept: agents
 	// are resolved against the registry of their own town and rig
 	// (config.LoadAgentRegistryFor), so one rig's overrides cannot leak into
-	// another's in a long-lived process (gt-rg4f1).
+	// another's in a long-lived process.
 	if _, err := config.LoadAgentRegistryFor(townRoot, ""); err != nil {
 		errs = append(errs, fmt.Errorf("agent registry: %w", err))
 	}
@@ -292,7 +292,7 @@ func isLiveTownSession(sess string) bool {
 //
 // It is IsKnownSession minus the live town sessions, so the legacy cleanup and
 // gt doctor's split-brain check cannot drift apart on which sessions are Gas
-// Town's (gt-2n5go).
+// Town's.
 func (r *PrefixRegistry) IsStaleDefaultSocketSession(sess string) bool {
 	return r.IsKnownSession(sess) && !isLiveTownSession(sess)
 }

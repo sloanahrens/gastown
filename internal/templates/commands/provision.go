@@ -100,7 +100,7 @@ func commandsDir(workspacePath string) string {
 // Provision writes the commands into workspacePath/.claude/commands/.
 // The embedded body is canonical: a copy on disk that differs from the template
 // is replaced, so a workspace provisioned before a template edit does not keep
-// the old body (gt-4czhp).
+// the old body.
 func Provision(workspacePath string) error {
 	dir := commandsDir(workspacePath)
 	if err := os.MkdirAll(dir, 0755); err != nil {

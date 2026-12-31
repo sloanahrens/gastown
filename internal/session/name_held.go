@@ -7,7 +7,7 @@ import (
 )
 
 // ErrSandboxNameHeld marks a create the gateway refused because a sandbox of
-// the seat's name still exists (gt-kv0axf).
+// the seat's name still exists.
 var ErrSandboxNameHeld = errors.New("the gateway still holds a sandbox of the seat's name")
 
 // markNameHeld wraps createErr with ErrSandboxNameHeld when the gateway still

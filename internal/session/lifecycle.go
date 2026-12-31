@@ -161,7 +161,7 @@ func StartSession(t *tmux.Tmux, cfg SessionConfig) (_ *StartResult, retErr error
 		settingsDir = cfg.WorkDir
 	}
 	// Every start syncs the managed settings and reports hooks:present or
-	// hooks:absent for the session (gt-4k3fj.8.3).
+	// hooks:absent for the session.
 	hooksStatus, err := runtime.SyncSessionSettings(settingsDir, cfg.WorkDir, cfg.Role)
 	actor := cfg.Role
 	if cfg.RigName != "" {
@@ -173,7 +173,7 @@ func StartSession(t *tmux.Tmux, cfg SessionConfig) (_ *StartResult, retErr error
 	}
 
 	// Pre-seed Claude's folder-trust entry for the workdir so unattended
-	// sessions in fresh worktrees never stall on the trust dialog (gt-22r).
+	// sessions in fresh worktrees never stall on the trust dialog.
 	runtime.SeedWorkspaceTrust(cfg.WorkDir, cfg.RuntimeConfigDir, runtimeConfig)
 
 	// 3. Build startup command if not provided.
@@ -198,7 +198,7 @@ func StartSession(t *tmux.Tmux, cfg SessionConfig) (_ *StartResult, retErr error
 	// can be passed via tmux -e flags. Setting env via SetEnvironment after
 	// session creation only affects newly spawned panes — the running pane
 	// (and any subprocess the agent spawns, e.g. bd) keeps its original
-	// environment (gt-neycp).
+	// environment.
 	envVars := config.AgentEnv(config.AgentEnvConfig{
 		Role:             cfg.Role,
 		Rig:              cfg.RigName,
@@ -283,7 +283,7 @@ func StartSession(t *tmux.Tmux, cfg SessionConfig) (_ *StartResult, retErr error
 		}
 	}
 
-	// 13. Record agent's pane_id for ZFC-compliant liveness checks (gt-qmsx).
+	// 13. Record agent's pane_id for ZFC-compliant liveness checks.
 	// Declared pane identity replaces process-tree inference in IsRuntimeRunning
 	// and FindAgentPane. Legacy sessions without GT_PANE_ID fall back to scanning.
 	if paneID, err := t.GetPaneID(cfg.SessionID); err == nil {
@@ -385,7 +385,7 @@ func MergeRuntimeLivenessEnv(envVars map[string]string, runtimeConfig *config.Ru
 			}
 		}
 		// Resolve against the agent registry of the session's own town and
-		// rig, never another rig's settings/agents.json (gt-rg4f1).
+		// rig, never another rig's settings/agents.json.
 		townRoot := envVars["GT_TOWN_ROOT"]
 		rigPath := ""
 		if rig := envVars["GT_RIG"]; rig != "" && townRoot != "" {

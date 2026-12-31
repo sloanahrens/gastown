@@ -49,8 +49,7 @@ type ComposeSpec struct {
 	// project. Only the live render takes it, and a name that is not a docker
 	// volume name is refused. With it set, no bind may mount a path the
 	// town-state manifest gives a session: the volume carries the daemon's
-	// paths, and a session's path would be a host bind shadowing it
-	// (gt-yjzepk.6).
+	// paths, and a session's path would be a host bind shadowing it.
 	TownStateVolume string
 
 	// SessionOwned is the seam the render reads the town-state manifest through:
@@ -104,9 +103,9 @@ type ComposeSpec struct {
 	// absolute on both renders; where it lives is the one thing that differs.
 	// The scratch render takes a path inside the container, which the scratch
 	// runbook mounts there, and passes it to the entrypoint as --om-token-file
-	// beside --scratch-town (gt-qpeei.36). The live render takes the file's path
+	// beside --scratch-town. The live render takes the file's path
 	// on the host, mounts it read-only at LiveOMTokenPath, and passes that path
-	// to the entrypoint, so the live container's om has a credential (gt-yaqct).
+	// to the entrypoint, so the live container's om has a credential.
 	// Unset, neither render carries the flag or the mount.
 	OMTokenFile string
 
@@ -116,7 +115,7 @@ type ComposeSpec struct {
 	// om's backend is the container's claude-exec and carries the token mount.
 	// A live spec with an om token file must carry it, since a token file with no
 	// config leaves om a bare claude with no credential; a config without a token
-	// file, or on a scratch spec, is refused (gt-gg9hv.13).
+	// file, or on a scratch spec, is refused.
 	OMConfigFile string
 
 	// HMConfigFile is the host path of the hm config RenderHMConfig derives for
@@ -124,7 +123,7 @@ type ComposeSpec struct {
 	// render mounts it read-only at LiveHMConfigPath and sets HM_CONFIG to that
 	// path, so the container's hm reaches the Mac's database instead of its own
 	// loopback. Unset, neither the mount nor the variable is rendered; a scratch
-	// spec may not set it (gt-yjzepk.13).
+	// spec may not set it.
 	HMConfigFile string
 
 	// ForgeHost and ForgeTokenFile give the live container's git the Forgejo
@@ -135,7 +134,7 @@ type ComposeSpec struct {
 	// and --forge-token-file, so the landing worker's pushes carry the bot's
 	// token; the file's path, never its contents, reaches the compose file. A
 	// scratch spec sets neither: its render takes the forge credential from
-	// ScratchForge and the scratch token directory (gt-rpx80).
+	// ScratchForge and the scratch token directory.
 	ForgeHost      string
 	ForgeTokenFile string
 
@@ -146,11 +145,11 @@ type ComposeSpec struct {
 	// sorted, and writes no line at all when the list is empty. A malformed or
 	// repeated entry is refused, named in the error, rather than written for
 	// docker to reject later. A scratch spec sets none: its project reaches
-	// nothing outside itself (gt-gg9hv.2).
+	// nothing outside itself.
 	ExtraHosts []string
 
 	// Env, KubeconfigFiles, OpenShellConfigDir and ConfigDir are the live
-	// container's client configuration (gt-yj0vh), the counterpart of what the
+	// container's client configuration, the counterpart of what the
 	// launchd plist and the operator's home give the host daemon. Env is rendered
 	// into the daemon's environment, sorted; it is the caller's already filtered
 	// daemon.env, and the render refuses a name it sets itself. KubeconfigFiles
@@ -161,7 +160,7 @@ type ComposeSpec struct {
 	// no Secrets it is mounted read-only both at its own path and at
 	// LiveConfigDirPath, so a setting that names either path finds its file;
 	// with Secrets only the listed files are mounted, because the directory
-	// holds far more than the daemon reads (gt-gg9hv.66). A scratch spec sets
+	// holds far more than the daemon reads. A scratch spec sets
 	// none of them.
 	Env                map[string]string
 	KubeconfigFiles    []string
@@ -177,18 +176,18 @@ type ComposeSpec struct {
 
 	// SecretsFS is the seam the render lstats and stats the listed files
 	// through. Unset, it is the host's filesystem; a test supplies a fake that
-	// records every call and refuses a content read (gt-gg9hv.66).
+	// records every call and refuses a content read.
 	SecretsFS SecretFS
 
 	// BackupDir is the host's Dolt backup directory, an absolute path. The Dolt
 	// server container writes each night's backup there at the same path, so the
 	// live daemon mounts it read-write at that path too, and GT_DOLT_BACKUP_ROOT
-	// is the variable that points the daemon at it (gt-gg9hv.17).
+	// is the variable that points the daemon at it.
 	// Unset, the render carries neither the mount nor the variable.
 	BackupDir string
 
 	// BindRO are host directories the live daemon mounts read-only at the same
-	// path, from `gt daemon compose write --bind-ro` (gt-vqexg). Each is absolute
+	// path, from `gt daemon compose write --bind-ro`. Each is absolute
 	// and cleaned, does not lie inside, contain or equal the town root, does not
 	// equal a path the render already mounts, and is given once. The render sorts
 	// them by path. Unset, the render carries none. A scratch spec sets none.
@@ -210,7 +209,7 @@ type ComposeSpec struct {
 	// directory (patrols.landing_worker.work_root), bound read-write at the same
 	// path so its clones outlive a redeploy. TimeZone is an IANA zone name for TZ,
 	// so the daemon's local windows fall at the host's local times; a name only,
-	// never zone data (gt-vi1p3).
+	// never zone data.
 	OMTokenMetaFile string
 	LandingWorkRoot string
 	TimeZone        string
@@ -289,13 +288,13 @@ const ScratchDoltService = "scratch-dolt"
 const ScratchDoltPort = 3306
 
 // LiveOMTokenPath is where the live render mounts the om token file inside the
-// container, and the path its command line passes to the entrypoint
-// (gt-rpx80). The path lives in manifestdata, which the cluster renderer may
+// container, and the path its command line passes to the entrypoint.
+// The path lives in manifestdata, which the cluster renderer may
 // import.
 const LiveOMTokenPath = manifestdata.LiveOMTokenPath //nolint:gosec // a mount path, not a credential
 
 // LiveOMConfigPath is where om reads the derived config beneath the container's
-// XDG home (gt-gg9hv.13).
+// XDG home.
 const LiveOMConfigPath = manifestdata.LiveOMConfigPath
 
 // LiveForgeTokenPath is the fixed path where the live render mounts the forge
@@ -541,8 +540,8 @@ func composeCommand(argv []string) string {
 // environment; --forge-host and --forge-token-file make git ask the forge
 // credential helper, and the helper reads the token file at push time. Either
 // credential may be absent, and a command line carrying neither is no command
-// line at all, so a live spec with neither renders as it always has (gt-yaqct,
-// gt-rpx80). No token reaches this file or an argv.
+// line at all, so a live spec with neither renders as it always has.
+// No token reaches this file or an argv.
 func liveDaemonCommand(s ComposeSpec) string {
 	argv := make([]string, 0, 5)
 	if s.OMTokenFile != "" {
@@ -662,7 +661,7 @@ func (s ComposeSpec) validateOMConfig() error {
 // that path, so a daemon.env entry naming another path is refused rather than
 // left pointing hm at a file no mount provides; the render writes HM_CONFIG
 // itself when it mounts the config, so an entry naming the same path is not
-// repeated (gt-yjzepk.13).
+// repeated.
 func (s ComposeSpec) validateHMConfig() error {
 	if s.HMConfigFile == "" {
 		return nil
@@ -692,7 +691,7 @@ var townStateVolumeName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]+$`)
 // root's state; every other mount the file writes stays as it is, so only a path
 // the manifest gives a session is refused, and a path it does not class is kept
 // as before. A session-owned path is refused, never silently bound over the
-// volume (gt-yjzepk.6).
+// volume.
 func (s ComposeSpec) validateTownState() error {
 	if s.TownStateVolume == "" {
 		return nil
@@ -786,7 +785,7 @@ func liveTokenMount(hostFile, containerPath string) string {
 // scratchDoltBody is the scratch project's Dolt server service. It has no
 // ports, so the only way in is the internal network the daemon also joins. Its
 // healthcheck holds the daemon until the server accepts a connection, which is
-// the wait the engine's own healthcheck gives the daemon (gt-3bp5q): the port
+// the wait the engine's own healthcheck gives the daemon: the port
 // is ScratchDoltPort, the Dolt server's default, which the service does not
 // change; the probe reads the constant, so it cannot drift from the command.
 //
@@ -825,7 +824,7 @@ const scratchDoltBody = `  %[1]s:
 
 // ScratchForgeTokenDir is the directory, under the scratch town root, where the
 // runbook's provisioning step writes the bots' token files. The landing bot's
-// file in it is what the daemon's git credential helper reads (gt-2d6f2).
+// file in it is what the daemon's git credential helper reads.
 const ScratchForgeTokenDir = "forge-tokens"
 
 // scratchForgeTokenFile is the landing bot's token file the daemon's git
@@ -962,26 +961,26 @@ const daemonComposeBody = DaemonComposeHeader + `services:
 // read-only at LiveOMTokenPath and passes that path to the entrypoint, which
 // loads it into the daemon's environment. The file's contents never enter this
 // file, an argv or an error; only its host path, and the fixed mount target,
-// do (gt-yaqct).
+// do.
 //
 // A live spec's HMConfigFile is mounted read-only at LiveHMConfigPath, and
 // HM_CONFIG names that path, so the container's hm reads the derived config
-// rather than the Mac's copy under the config directory mount (gt-yjzepk.13).
+// rather than the Mac's copy under the config directory mount.
 //
 // When a live spec carries ForgeHost and ForgeTokenFile, the render mounts the
 // host's token file read-only at LiveForgeTokenPath and passes both to the
 // entrypoint, which sets the container's git credential helper from them; with
-// neither, the file carries no mount and no command line, as before (gt-rpx80).
+// neither, the file carries no mount and no command line, as before.
 //
 // A live spec's TownStateVolume replaces the daemon's bind of the Mac's town
 // root with a volume of that name, declared external so compose never creates
 // or removes it, and mounted at the town root path. Every other mount stays as
 // it is, and a bind whose path the town-state manifest gives a session is
 // refused, because that path belongs to a session and the volume does not carry
-// it (gt-yjzepk.6).
+// it.
 //
 // It refuses a spec whose project or container name is empty rather than
-// falling back to the live town's defaults (gt-ix1kz): a scratch render that
+// falling back to the live town's defaults: a scratch render that
 // inherited them could stop or replace the live daemon's container.
 func RenderDaemonCompose(s ComposeSpec) ([]byte, error) {
 	if err := s.validate(); err != nil {
@@ -1057,7 +1056,7 @@ func RenderDaemonCompose(s ComposeSpec) ([]byte, error) {
 // town at the same path either way. The name is quoted as every other spec
 // value is: a volume name the regexp admits can still be a bare YAML scalar
 // that reads back as a number or a bool ("123", "true"), and the file must
-// name the volume the host has (gt-i0h1x6).
+// name the volume the host has.
 func townRootMount(s ComposeSpec) string {
 	if s.TownStateVolume != "" {
 		return fmt.Sprintf("      - type: volume\n        source: %s\n        target: %s\n",

@@ -13,14 +13,13 @@ import (
 
 // SecretsRecreateNotice is printed with every manifest render. It is the one Go
 // copy of the rotation line deploy/daemon/secrets.yaml's header carries; that
-// header defines what rotating a listed secret costs (gt-gg9hv.66,
-// gt-gg9hv.30).
+// header defines what rotating a listed secret costs.
 const SecretsRecreateNotice = "rotating any listed secret requires recreating the daemon service (a bind mount of one file pins its inode)"
 
 // SecretFS is the one seam through which the secrets code touches the host. The
 // render lstats each listed file and never reads one; ReadFile is on the seam so
 // a content read added later has one place to go through, and a fake can record
-// every call and refuse it. The host's filesystem is osSecretFS (gt-gg9hv.66).
+// every call and refuse it. The host's filesystem is osSecretFS.
 type SecretFS interface {
 	Stat(name string) (fs.FileInfo, error)
 	Lstat(name string) (fs.FileInfo, error)
@@ -141,7 +140,7 @@ func secretMounts(s ComposeSpec) (string, error) {
 // checkSecretMode enforces the manifest entry's mode maximum. The header of
 // deploy/daemon/secrets.yaml defines the maximum; this function compares the
 // mode on disk to it and names the entry and that mode, never the file's
-// contents (gt-gg9hv.66).
+// contents.
 func checkSecretMode(f SecretFile, perm fs.FileMode) error {
 	if perm&0o077 != 0 {
 		return fmt.Errorf("compose spec: secrets manifest entry %q is mode %04o on disk; it is readable by group or other, and the manifest mounts it for one account", f.Name, perm)

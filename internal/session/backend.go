@@ -35,10 +35,10 @@ type Profile struct {
 	CacheVolume    string // named volume for /sandbox/.cache; "{rig}" expands; "" = none
 	Driver         string // the gateway's compute driver: DriverDocker or DriverKubernetes; "" means docker
 	// KubernetesCacheClaim is the shared claim a kubernetes driver mounts at
-	// /tmp/gt-cache, outside /sandbox; "" means no cache mount (gt-zl804).
+	// /tmp/gt-cache, outside /sandbox; "" means no cache mount.
 	KubernetesCacheClaim string
 	// EndedHoldSeconds is how long the sandbox stays up after the agent's session
-	// ends, so the daemon can copy the seat's transcripts out (gt-yck7hz). 0 is
+	// ends, so the daemon can copy the seat's transcripts out. 0 is
 	// config.DefaultSandboxEndedHoldSeconds.
 	EndedHoldSeconds int
 
@@ -76,25 +76,25 @@ type SpawnSpec struct {
 	LocalExcludePatterns []string
 	// WorkBeadID is the bead the polecat was slung, "" when it was not slung
 	// one. The spawn stamps it with the stored prompt's hash, joining a
-	// landing's rejection to the prompt version its author had (gt-2lu00).
+	// landing's rejection to the prompt version its author had.
 	WorkBeadID string
 	// TaskFile is the rendered TASK.md a no-bead-access seat reads as its
 	// task, empty for none. A non-empty value is staged read-only in the
 	// sandbox's runtime archive at /sandbox/.gt/task/TASK.md, outside the
-	// seat's worktree (gt-0ne2hw). Nothing sets it yet (gt-kplyw2).
+	// seat's worktree. Nothing sets it yet.
 	TaskFile []byte
 	// TaskAt is when the spawn started rendering TaskFile, before the render; the
-	// openshell backend keeps it in the seat's record for a refresh (gt-sodcn5).
+	// openshell backend keeps it in the seat's record for a refresh.
 	TaskAt time.Time
 	// WaiverFile is the bead description a file-mode seat reads to see its
 	// bead's deletes-by-spec claim, empty for none. A non-empty value is
-	// staged read-only at /sandbox/.gt/task/DELETES_BY_SPEC.md (gt-btubsc).
+	// staged read-only at /sandbox/.gt/task/DELETES_BY_SPEC.md.
 	// Nothing sets it yet.
 	WaiverFile []byte
 	// TrackerTokenPlaceholder stages SandboxTrackerPlaceholder in a
 	// tracker-routed sandbox's token file. False keeps today's 0400 file
 	// holding the real token; nothing sets it true until the per-seat
-	// provider is wired (gt-874y8).
+	// provider is wired.
 	TrackerTokenPlaceholder bool
 	// Env is the startup environment the backend must set on the sandbox
 	// (the GT_* identity, the Dolt endpoint, the agent preset's non-secret
