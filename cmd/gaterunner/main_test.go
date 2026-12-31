@@ -304,7 +304,7 @@ func TestRunAppliesTheOptionalFlags(t *testing.T) {
 }
 
 // TestRunCarriesTheGoCacheProgValues drives the two cache program flags through
-// the command's render path (gt-8sng1g): the config.yml carries the exact
+// the command's render path: the config.yml carries the exact
 // GOCACHEPROG command, the volume mount and valid_volumes row, and no cap is refused.
 func TestRunCarriesTheGoCacheProgValues(t *testing.T) {
 	t.Parallel()

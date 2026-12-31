@@ -1,5 +1,5 @@
 // Command forgejo-resync makes a Forgejo repository's refs match GitHub's and
-// restores main's branch protection (gt-fn9e6.29). It exits 0 for help and for a
+// restores main's branch protection. It exits 0 for help and for a
 // resync that converged, 1 when the run fails, and 2 when the command line is
 // refused.
 package main

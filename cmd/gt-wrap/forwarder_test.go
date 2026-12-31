@@ -127,7 +127,7 @@ func TestRunForwarderWithoutConfig(t *testing.T) {
 
 // TestForwarderNoGatewayExit: a bd call in forwarder mode with BD_GATEWAY_URL
 // unset or empty prints the refusal on stderr and exits 125, and no target is built,
-// so nothing runs in place of the gateway (gt-q1beru).
+// so nothing runs in place of the gateway.
 func TestForwarderNoGatewayExit(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

@@ -1,5 +1,5 @@
-// Command check-deploy-source refuses to install a gt built from unmerged code
-// (gt-tpg0p.64). It is the precondition of make install-local (gt-o848l).
+// Command check-deploy-source refuses to install a gt built from unmerged code.
+// It is the precondition of make install-local.
 package main
 
 import (

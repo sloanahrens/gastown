@@ -33,7 +33,7 @@ func (f *fakeNotify) notify(parent context.Context, signals ...os.Signal) (conte
 
 // TestRehearsalCommandRunInterrupt: the run asks for an interrupt and SIGTERM,
 // and releases the handler once, the moment its context is done, so a second
-// signal kills the process (gt-13dre6.71).
+// signal kills the process.
 func TestRehearsalCommandRunInterrupt(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

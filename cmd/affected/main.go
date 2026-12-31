@@ -1,6 +1,6 @@
 // Command affected prints the Go packages whose tests a diff can affect, one
 // import path per line, so a gate can test those and leave the rest of the
-// suite to a slower cadence (gt-c3lp9). It prints ALL when every package has to
+// suite to a slower cadence. It prints ALL when every package has to
 // run and NONE when the diff is empty, exiting 0 either way; the caller reads
 // ALL as "run everything" and NONE as "nothing changed". It runs git and go
 // list in the directory it is started in, and prints ALL, never a short list,
