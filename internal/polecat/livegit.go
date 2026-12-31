@@ -142,7 +142,7 @@ func localPreservation(g gitRepo, branch string) (git.BranchPreservationStatus, 
 // disagreeing about what a probe measures.
 func probeLiveGitState(gits gitOpener, worktreePath string, checkUncommittedWork func(gitRepo) (*git.UncommittedWorkStatus, error), preservation func(gitRepo, string) (git.BranchPreservationStatus, error)) LiveGitState {
 	if !isWorktreeRoot(gits, worktreePath) {
-		// See IsWorktreeRoot: without this the upward resolution below would
+		// See isWorktreeRoot: without this the upward resolution below would
 		// measure the enclosing repository (the rig root, for a leftover
 		// polecat directory) and report *its* branch, dirt, and stashes as this
 		// polecat's — a "live" answer about the wrong tree, which is worse than
@@ -184,7 +184,7 @@ func probeLiveGitState(gits gitOpener, worktreePath string, checkUncommittedWork
 	return state
 }
 
-// IsWorktreeRoot reports whether path is itself the root of a git worktree,
+// isWorktreeRoot reports whether path is itself the root of a git worktree,
 // as opposed to either not being in a repository at all or merely sitting
 // inside one.
 //
@@ -195,10 +195,6 @@ func probeLiveGitState(gits gitOpener, worktreePath string, checkUncommittedWork
 // about the polecat. Measuring it would fabricate a confident live answer out
 // of another tree's state, so callers treat "not a worktree root" as an
 // unmeasurable worktree — which the verdict fails closed on.
-func IsWorktreeRoot(path string) bool {
-	return isWorktreeRoot(gitOpener{}, path)
-}
-
 func isWorktreeRoot(gits gitOpener, path string) bool {
 	if path == "" {
 		return false
