@@ -26,9 +26,9 @@ import (
 // TestIntegrationPostLandRunUsesAWorktreeAtTheLandedCommitUnderTheSlot runs the real
 // post-land runner against a real repository and a real container-gate hold,
 // in a temp town whose slot nobody else contends for. The hold is taken in
-// process by internal/land's CommandGate (gt-638go.12), so what this test can
+// process by internal/land's CommandGate, so what this test can
 // observe of it is the town's own slot history. A command that declares
-// GT_TEST_DOCKER=0 takes no hold at all (gt-7k0hz).
+// GT_TEST_DOCKER=0 takes no hold at all.
 func TestIntegrationPostLandRunUsesAWorktreeAtTheLandedCommitUnderTheSlot(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -63,7 +63,7 @@ func TestIntegrationPostLandRunUsesAWorktreeAtTheLandedCommitUnderTheSlot(t *tes
 	}
 	// The declaring run is a real post-land run and reports as one, through
 	// the same runner: the rule is wired at the daemon's call site, not only
-	// in internal/land (gt-7k0hz).
+	// in internal/land.
 	res = run(context.Background(), "GT_TEST_DOCKER=0 cat marker", landworker.PostLand{BeadID: "gt-a", Commit: commit})
 	if res.Err != nil || res.ExitCode != 0 || !strings.Contains(res.Tail, "landed") {
 		t.Fatalf("declared container-free run: %+v", res)
@@ -337,7 +337,7 @@ func TestIntegrationRedMainRevertsTheCulpritThroughLand(t *testing.T) {
 	const branch = "polecat/opal/gt-cul+x1"
 	lwGit(t, seed, "checkout", "-q", "-b", branch)
 	// A Go file, so the diff can have moved the package this landing is
-	// blamed for and red-main still reverts it (gt-40so9).
+	// blamed for and red-main still reverts it.
 	if err := os.WriteFile(filepath.Join(seed, "b.go"), []byte("package b\n\nfunc B() {}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -371,7 +371,7 @@ func TestIntegrationRedMainRevertsTheCulpritThroughLand(t *testing.T) {
 		Revert: postLandRevert(bare, workRoot, "origin"),
 		// The landing's real commit range, read out of the rig's own repo as
 		// the daemon wires it: red-main only reverts a landing whose diff can
-		// have moved what failed (gt-40so9).
+		// have moved what failed.
 		Diff: func(_ context.Context, rec land.LandingRecord) ([]string, error) {
 			return git.NewGit(bare).DiffNameOnly(rec.Base, rec.LandedCommit)
 		},
@@ -393,8 +393,7 @@ func TestIntegrationRedMainRevertsTheCulpritThroughLand(t *testing.T) {
 		t.Fatalf("status %q", last)
 	}
 	// The revert is a landing commit too: the automation is its author and its
-	// committer, at its own address and not the bare's configured one (gt-dc4y3,
-	// gt-vuv2n).
+	// committer, at its own address and not the bare's configured one.
 	refs := strings.Fields(lwGit(t, origin, "for-each-ref", "--format=%(refname)", "refs/heads/revert/"))
 	if len(refs) != 1 {
 		t.Fatalf("origin revert branches = %v, want the one the revert builder pushed", refs)
@@ -427,7 +426,7 @@ func TestIntegrationRedMainRevertsTheCulpritThroughLand(t *testing.T) {
 // whose bare repository carries a remote matching its merge_queue.forgejo URL,
 // every remote the landing path names — the lander, the branch-tip reads the
 // worker makes through gitRemote, and the candidate gate that pushes land/<bead>
-// — is that remote rather than an assumed origin (gt-fn9e6.9). A candidate
+// — is that remote rather than an assumed origin. A candidate
 // pushed to origin would go to GitHub and the Forgejo gate would wait on a
 // verdict that never comes.
 func TestIntegrationNewRigLandingWorkerUsesTheConfiguredLandingRemote(t *testing.T) {

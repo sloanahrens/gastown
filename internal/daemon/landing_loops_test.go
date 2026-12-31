@@ -17,7 +17,7 @@ const landingLoopJoinTimeout = 10 * time.Second
 // landingLoopSet owns the per-rig worker loops a test starts against its
 // fixture's daemon. The fixture cancels the daemon's context and then waits on
 // the set, so no pass is still writing patrol_last_run.json while t.TempDir
-// removes the town (gt-zv3ndb).
+// removes the town.
 type landingLoopSet struct {
 	d  *Daemon
 	mu sync.Mutex

@@ -141,7 +141,7 @@ func TestPostLandWiringDecidesInLandingOrder(t *testing.T) {
 // TestPostLandWiringInfraRed: a red status whose run died on the runner (the
 // runner lost its docker daemon) records an UNKNOWN verdict, files no red-main
 // bead and says so on the status line, so no seat is slung after a runner
-// death (gt-in3mgx).
+// death.
 func TestPostLandWiringInfraRed(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -353,7 +353,7 @@ func TestPostLandWiringRigWorkerOrdersByItsReader(t *testing.T) {
 // TestPostLandOrphanDisabledLineOncePerRig: a wiring with no run seam leaves the
 // orphan check off, and the daemon says so once per rig however many times the
 // landing manager builds that rig's runner, so it is not mistaken for a daemon
-// with no orphans (gt-tcnmb8).
+// with no orphans.
 func TestPostLandOrphanDisabledLineOncePerRig(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)

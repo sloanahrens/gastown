@@ -30,7 +30,7 @@ func (failedShow) Show(string) (*beads.Issue, error) { return nil, errors.New("b
 // TestLandingEscalationOpen: the escalation check the daemon builds asks
 // under the bead's key with the lane appended, so only that lane's open
 // escalation reads open. A check that cannot read answers not open, so the
-// worker raises it again and says so at every check (gt-il3out).
+// worker raises it again and says so at every check.
 func TestLandingEscalationOpen(t *testing.T) {
 	t.Parallel()
 	const laneKey = "landing-needs-overseer:gt-1#polecat"

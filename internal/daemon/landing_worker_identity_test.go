@@ -10,7 +10,7 @@ import (
 )
 
 // overseerTestName is the human identity the landing worker fixtures record:
-// the name a submission must not carry (gt-2ge3z).
+// the name a submission must not carry.
 const overseerTestName = "Test Operator"
 
 // writeOverseerIdentity writes the town's overseer identity document, which
@@ -29,7 +29,7 @@ func writeOverseerIdentity(t *testing.T, townRoot, name string) {
 
 // TestNewRigLandingWorkerCarriesTheHumanIdentity: the worker refuses a
 // submission under the town's overseer identity, so construction hands it that
-// name (gt-2ge3z).
+// name.
 func TestNewRigLandingWorkerCarriesTheHumanIdentity(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -49,7 +49,7 @@ func TestNewRigLandingWorkerCarriesTheHumanIdentity(t *testing.T) {
 
 // TestNewRigLandingWorkerRefusesATownWithNoOverseerIdentity: without the
 // human's name no submission can be checked, so the rig gets no worker and
-// nothing lands until the identity is readable (gt-2ge3z).
+// nothing lands until the identity is readable.
 func TestNewRigLandingWorkerRefusesATownWithNoOverseerIdentity(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

@@ -13,7 +13,7 @@ import (
 )
 
 // TestWirePinCopy: only a listed rig with clean trust paths gets the setting,
-// as a copy; every other input leaves the Lander as built and logs nothing (dv-2t4cs).
+// as a copy; every other input leaves the Lander as built and logs nothing.
 func TestWirePinCopy(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -50,7 +50,7 @@ func TestWirePinCopy(t *testing.T) {
 	}
 }
 
-// TestPinCopyBuilt drives newRigLandingWorker, so deleting the wirePinCopy call turns it red (dv-2t4cs).
+// TestPinCopyBuilt drives newRigLandingWorker, so deleting the wirePinCopy call turns it red.
 func TestPinCopyBuilt(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
