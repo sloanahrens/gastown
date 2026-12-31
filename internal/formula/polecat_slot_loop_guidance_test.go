@@ -6,7 +6,7 @@ import (
 )
 
 // polecatFormulaDoneWaitVerbatim is the instruction the polecat workflow
-// carries about a running `gt done` (gt-7dxw): it runs the rig's pre-submit
+// carries about a running `gt done`: it runs the rig's pre-submit
 // command itself, which can take minutes when that command checks, and the
 // polecat leaves it alone. A polecat once misread the wait as a hang and
 // bd-closed its bead mid-`gt done` (overseer hq-wisp-6q5ib).

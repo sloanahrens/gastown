@@ -6,7 +6,7 @@ import (
 )
 
 // A sandboxed polecat once read a refused shell connection to port 3307 as a
-// Dolt outage, escalated HIGH and parked (gt-0chpv). F7 (gt-fgnho3) removes the
+// Dolt outage, escalated HIGH and parked. F7 removes the
 // probe rather than fixing its wording: the load-context step reads the
 // assignment with `gt bead show`, and no step sends a seat to a Dolt health check.
 func TestNoBeadAccessPolecatReadsTheAssignmentWithBdShowOnly(t *testing.T) {

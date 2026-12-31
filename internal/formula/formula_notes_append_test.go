@@ -15,7 +15,7 @@ var rejectionWriteRE = regexp.MustCompile(`(gt bead note \S+|bd update[^\n]*?(?:
 var findingsWriteRE = regexp.MustCompile(`(gt bead note \S+|bd update[^\n]*?(?:--append-notes|--notes))\s+"Findings so far`)
 
 // appends reports whether a matched note write appends: gt bead note always
-// does (gt-7iwy0.8); a bd update only with --append-notes.
+// does; a bd update only with --append-notes.
 func appends(writer string) bool {
 	return strings.HasPrefix(writer, "gt bead note ") || strings.HasSuffix(writer, "--append-notes")
 }

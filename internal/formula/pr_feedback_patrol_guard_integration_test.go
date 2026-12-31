@@ -16,7 +16,7 @@ import (
 // The gate tier holds the dispatch guards' shape (TestPRFeedbackPatrolGuards-
 // ReadBeadsFromJSON). These tests hold their behaviour: they run the patrol's
 // own shell blocks with a stub bd first on PATH, so a populated, empty and
-// failing read each show what the guards actually do (gt-497s7).
+// failing read each show what the guards actually do.
 
 // patrolStubBd stands in for the bead store behind `gt bead list`: an empty
 // array, a populated one (BD_BEADS entries), or a hard failure. It logs every

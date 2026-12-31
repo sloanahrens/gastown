@@ -34,7 +34,7 @@ func TestGetEmbeddedFormulas(t *testing.T) {
 // holds a file the embed glob (formulas/*.formula.toml) leaves out. Nothing
 // ships such a file: it is invisible to the binary, to the town sync and to
 // every sweep that reads the embedded FS, so prose no agent executes and a
-// shell block no test scans both hide there unread (gt-jdi2m).
+// shell block no test scans both hide there unread.
 func TestFormulasDirHoldsOnlyEmbeddedFiles(t *testing.T) {
 	t.Parallel()
 	entries, err := os.ReadDir("formulas")

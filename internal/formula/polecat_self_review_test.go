@@ -44,7 +44,7 @@ func collapse(s string) string {
 // commit and build-check steps, and has ten numbered items whose first walks
 // the bead's requirements, whose fifth bounds the seats' waits, whose ninth
 // reports the integration tier in the commit body where om reads it, and whose
-// tenth is the contradiction rule (gt-emsjtj).
+// tenth is the contradiction rule.
 func TestPolecatSelfReviewIsThePreSubmitChecklist(t *testing.T) {
 	t.Parallel()
 	f := decodePolecatWork(t)
@@ -190,7 +190,7 @@ func TestSelfReviewItem4ListsAddedErrorReturns(t *testing.T) {
 // TestSelfReviewContradictionItem pins gt-emsjtj: when an acceptance box and a
 // Constraint cannot both hold, the seat stops and escalates naming both, rather
 // than inventing an exemption, allowlist row or special case that lets each
-// side pass (gt-s7suwn, gt-4kf6kk).
+// side pass.
 func TestSelfReviewContradictionItem(t *testing.T) {
 	t.Parallel()
 	step := decodePolecatWork(t).step(t, "self-review")
@@ -214,7 +214,7 @@ func TestSelfReviewContradictionItem(t *testing.T) {
 		}
 	}
 
-	// Items one to nine keep their text and order (gt-emsjtj), so the
+	// Items one to nine keep their text and order, so the
 	// contradiction rule is last.
 	if regexp.MustCompile(`(?m)^11\. `).MatchString(step) {
 		t.Errorf("the self-review step has an item after the contradiction rule")

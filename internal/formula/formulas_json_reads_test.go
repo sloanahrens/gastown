@@ -25,7 +25,7 @@ var requiredScanSources = []string{
 }
 
 // plainBdReadLines reports each line whose code holds bd show, bd list or bd
-// ready with no --json after it, naming the source and line (gt-a6t3eb). The
+// ready with no --json after it, naming the source and line. The
 // code is the line before its first " #", so a trailing comment does not
 // count, and the struck-through ~~bd ready~~ is not a read.
 func plainBdReadLines(name, text string) []string {
@@ -115,7 +115,7 @@ func TestMissingScanSources(t *testing.T) {
 }
 
 // TestAgentFormulasTeachJSONForBeadReads keeps embedded formulas and prime
-// output teaching bd reads with --json (gt-a6t3eb).
+// output teaching bd reads with --json.
 func TestAgentFormulasTeachJSONForBeadReads(t *testing.T) {
 	t.Parallel()
 	var scanned []string
