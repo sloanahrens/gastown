@@ -47,7 +47,7 @@ func aReader() *fakeReader {
 	}
 }
 
-// The three reads agree, so the subset passes (gt-p85pw.72).
+// The three reads agree, so the subset passes.
 func TestReadOnlySubsetPassesOnAConsistentCopy(t *testing.T) {
 	t.Parallel()
 	if err := ReadOnlySubset(context.Background(), aReader()); err != nil {
@@ -56,8 +56,7 @@ func TestReadOnlySubsetPassesOnAConsistentCopy(t *testing.T) {
 }
 
 // Every way the subset can disagree with itself or the copy fails the check,
-// and each case says which read refused, so an operator knows what broke
-// (gt-p85pw.72).
+// and each case says which read refused, so an operator knows what broke.
 func TestReadOnlySubsetRefuses(t *testing.T) {
 	t.Parallel()
 	errStats := errors.New("count failed")
@@ -130,7 +129,7 @@ func TestReadOnlySubsetRefuses(t *testing.T) {
 	}
 }
 
-// poolConfig carries the configured DSN's password so the default read authenticates (gt-q2spqc).
+// poolConfig carries the configured DSN's password so the default read authenticates.
 func TestPoolConfigCarriesThePassword(t *testing.T) {
 	t.Parallel()
 	cfg, err := poolConfig("host=db port=5433 user=tracker dbname=restorecheck_x sslmode=disable", "s3cr t")
@@ -142,7 +141,7 @@ func TestPoolConfigCarriesThePassword(t *testing.T) {
 	}
 }
 
-// An empty password leaves the parse's password so PGPASSWORD and pass files keep working (gt-q2spqc).
+// An empty password leaves the parse's password so PGPASSWORD and pass files keep working.
 func TestPoolConfigWithoutAPasswordLeavesTheParse(t *testing.T) {
 	t.Parallel()
 	uri, err := poolConfig("postgres://tracker:parsed@db/restorecheck_x?sslmode=disable", "")
@@ -155,7 +154,7 @@ func TestPoolConfigWithoutAPasswordLeavesTheParse(t *testing.T) {
 	}
 }
 
-// A malformed scratch connection string is refused without carrying the password (gt-q2spqc).
+// A malformed scratch connection string is refused without carrying the password.
 func TestPoolConfigRefusesAMalformedString(t *testing.T) {
 	t.Parallel()
 	const password = "s3cr t"
@@ -172,7 +171,7 @@ func TestPoolConfigRefusesAMalformedString(t *testing.T) {
 }
 
 // The by-id read runs only once the count and the list have answered: a copy
-// that holds no issue is reported without a further read (gt-p85pw.72).
+// that holds no issue is reported without a further read.
 func TestReadOnlySubsetStopsAtTheFirstRefusal(t *testing.T) {
 	t.Parallel()
 	r := aReader()

@@ -32,7 +32,7 @@ func (f *fakeSleep) sleep(_ context.Context, d time.Duration) error {
 // transport of its own with keep-alives off: httptest's Server.Close closes
 // http.DefaultTransport's idle connections, so on the shared transport a
 // parallel test's cleanup takes the connection a write is using, and a write
-// gets no retry (gt-ez3ju).
+// gets no retry.
 func newClient(t *testing.T, h http.Handler, mod func(*Config)) (*Client, *fakeSleep) {
 	t.Helper()
 	ts := httptest.NewServer(h)
@@ -51,7 +51,7 @@ func newClient(t *testing.T, h http.Handler, mod func(*Config)) (*Client, *fakeS
 }
 
 // The gate's order: a write, a sibling test's cleanup (its server's Close), a
-// write. Both writes must land (gt-ez3ju).
+// write. Both writes must land.
 func TestAWriteLandsAfterASiblingServersClose(t *testing.T) {
 	t.Parallel()
 	c, _ := newClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

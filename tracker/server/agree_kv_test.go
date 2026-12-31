@@ -25,7 +25,7 @@ func kvServer(t *testing.T) (ts *httptest.Server, seat, admin *client.Client) {
 	ts = httptest.NewServer(New(kvConfig(storetest.NewFake())).Handler())
 	t.Cleanup(ts.Close)
 	// The server's own client, bounded like adminHTTP, so ts.Close closes only
-	// the connections this server opened (gt-djzxe).
+	// the connections this server opened.
 	hc := ts.Client()
 	hc.Timeout = adminHTTP.Timeout
 	seat, err := client.New(client.Config{BaseURL: ts.URL, Token: "good-token", SchemaLevel: 3, HTTP: hc})

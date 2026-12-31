@@ -85,7 +85,7 @@ func okLinks() linkStub {
 
 // Unit tier: httptest, stub store, no Postgres; milliseconds per case.
 //
-// This pins the add-as contract that CommentRequest.Author documents (gt-gpn1n):
+// This pins the add-as contract that CommentRequest.Author documents:
 // dropping the override would break land's review records and done's notes, so
 // the explicit-author assertion is a contract, not a convenience.
 func TestAddCommentDefaultsTheAuthorToTheTokensActorAndHonorsAnExplicitOne(t *testing.T) {
@@ -106,7 +106,7 @@ func TestAddCommentDefaultsTheAuthorToTheTokensActorAndHonorsAnExplicitOne(t *te
 }
 
 // A seat that names another author is refused 403 before the store and writes
-// nothing; naming its own actor, or none, records its own (gt-qr8pe).
+// nothing; naming its own actor, or none, records its own.
 func TestSeatNamingAnotherCommentAuthorIsRefusedBeforeTheStore(t *testing.T) {
 	t.Parallel()
 	var authors []string
