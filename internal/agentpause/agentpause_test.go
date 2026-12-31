@@ -53,7 +53,7 @@ func TestPauseIsPausedRoundTrip(t *testing.T) {
 }
 
 // TestParkedStale pins the release window both the pool's seat count and the
-// daemon's release line read (gt-t7k92): strictly more than ParkedSeatRelease,
+// daemon's release line read: strictly more than ParkedSeatRelease,
 // and only for a pause with a park time.
 func TestParkedStale(t *testing.T) {
 	t.Parallel()
@@ -80,7 +80,7 @@ func TestParkedStale(t *testing.T) {
 // TestParkedStaleSparesSupervisorFreeze pins the freeze exemption through
 // IsPaused, the read the daemon and the pool both use: a supervisor freeze
 // 31 minutes old keeps its seat, while an operator park of the same age is
-// released (gt-0rvkw).
+// released.
 func TestParkedStaleSparesSupervisorFreeze(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -144,8 +144,7 @@ func TestResumeClearsMarker(t *testing.T) {
 
 // TestRetireEndsTheHoldAndStopsTheSeat: Retire is the release a seat's own
 // stop makes — the pause comes off and the record goes to stop in the one
-// write, so a sessionless seat is never left reading as a running one
-// (gt-6ixtp).
+// write, so a sessionless seat is never left reading as a running one.
 func TestRetireEndsTheHoldAndStopsTheSeat(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -200,7 +199,7 @@ func TestFilePathSingleton(t *testing.T) {
 	}
 }
 
-// TestPauseGateIsFileLayerOnly pins the simplified design (gt-ahik): the
+// TestPauseGateIsFileLayerOnly pins the simplified design: the
 // marker file is the ONLY source of truth. PauseGate has no bead to consult,
 // no reader argument, nothing to disagree with.
 func TestPauseGateIsFileLayerOnly(t *testing.T) {
@@ -254,8 +253,7 @@ func TestPauseGateFailsClosedOnBrokenMarker(t *testing.T) {
 // TestAddressForMatchesMarkerPath pins the invariant that lets `gt agent
 // pause`/`resume` and the gt status banner name one agent one way: the
 // address built from the marker coordinates is exactly the address derived
-// from the marker path, so pause output and the status banner agree
-// (gt-wisp-6ajo).
+// from the marker path, so pause output and the status banner agree.
 func TestAddressForMatchesMarkerPath(t *testing.T) {
 	t.Parallel()
 	town := "/town"
@@ -286,8 +284,7 @@ func TestAddressForMatchesMarkerPath(t *testing.T) {
 // TestPauseWriteIsAtomic hammers Pause while readers read the marker, and
 // fails if any read observes a partial file. An in-place rewrite truncates
 // first, so a reader (or a crash) can see an empty or half-written marker —
-// which reads as paused and strands the agent with a bogus reason
-// (gt-wisp-6ajo).
+// which reads as paused and strands the agent with a bogus reason.
 func TestPauseWriteIsAtomic(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -451,7 +448,7 @@ func TestUnpausedMarkerValueIsHonored(t *testing.T) {
 }
 
 // TestAddressFromMarkerPath covers the address derivation gt status uses to
-// name a paused agent in the PAUSED banner (gt-ahik). A banner that says
+// name a paused agent in the PAUSED banner. A banner that says
 // "PAUSED" without naming which agent is not actionable.
 func TestAddressFromMarkerPath(t *testing.T) {
 	t.Parallel()
@@ -523,7 +520,7 @@ func TestListPaused(t *testing.T) {
 		t.Fatalf("ListPaused = %d entries, want 2", len(got))
 	}
 	// Each entry must name its agent so gt status can print which agent
-	// is paused, not just that something is (gt-ahik).
+	// is paused, not just that something is.
 	byAddress := map[string]string{}
 	for _, st := range got {
 		byAddress[st.Address] = st.Reason
@@ -538,7 +535,7 @@ func TestListPaused(t *testing.T) {
 }
 
 // TestPauseAndResumeKeepTheSeatIntent: the pause marker is the seat's intent
-// record (gt-4k3fj.1). Pausing and resuming change the hold only; the restart
+// record. Pausing and resuming change the hold only; the restart
 // budget and incarnation the supervisor keeps in the same file survive both.
 func TestPauseAndResumeKeepTheSeatIntent(t *testing.T) {
 	t.Parallel()
