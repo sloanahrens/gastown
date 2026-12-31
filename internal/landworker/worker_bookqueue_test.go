@@ -33,8 +33,7 @@ func releaseBeadJob(ctx context.Context, t *testing.T, q *BookQueue, beadID stri
 }
 
 // TestBookQueueWorkerSkips: a bead whose deferred bookkeeping is queued already
-// landed, so the worker neither lands nor repairs it until the job returns
-// (gt-ppcl1g).
+// landed, so the worker neither lands nor repairs it until the job returns.
 func TestBookQueueWorkerSkips(t *testing.T) {
 	t.Parallel()
 
@@ -206,7 +205,7 @@ func deferredWorker(t *testing.T, q *BookQueue, res land.Result) (*harness, *def
 
 // TestBookQueueWorkerDefers: a deferred landing's four steps run as one job the
 // pass does not wait for when a queue is set, and run inline when it is not;
-// every other landing runs its steps inline as before (gt-c3vl2u).
+// every other landing runs its steps inline as before.
 func TestBookQueueWorkerDefers(t *testing.T) {
 	t.Parallel()
 	rec := land.LandingRecord{BeadID: "gt-abc", Rig: "gastown", Branch: branch, Head: noteHead,
@@ -284,8 +283,7 @@ func queueIdle(ctx context.Context, t *testing.T, q *BookQueue) {
 // TestBookQueueWorkerRevert: a deferred landing's revert call is stored by its
 // bookkeeping job and runs on the worker's own goroutine at the next pass, so
 // RevertLanded never runs on the queue goroutine; a deferred landing that is no
-// revert never calls it, and an inline landing is told inline as before
-// (gt-dci9k8).
+// revert never calls it, and an inline landing is told inline as before.
 func TestBookQueueWorkerRevert(t *testing.T) {
 	t.Parallel()
 	rec := land.LandingRecord{BeadID: "gt-abc", Rig: "gastown", Branch: branch, Head: noteHead,
@@ -399,7 +397,7 @@ func TestBookQueueWorkerRevert(t *testing.T) {
 
 // TestBookQueueFinishDeferred: the four landing steps run in order after the
 // record is finished; a finish it cannot make queues the repair instead, and
-// none of the four runs (gt-k78e8j).
+// none of the four runs.
 func TestBookQueueFinishDeferred(t *testing.T) {
 	t.Parallel()
 	res := land.Result{LandedCommit: "cccccccccc"}
