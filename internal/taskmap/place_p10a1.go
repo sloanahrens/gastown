@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P10, half A1 (gt-j669b4.14): the gt config commands,
+// Placements for batch P10, half A1: the gt config commands,
 // all in host because what they read and change are the town's settings.
 func init() {
 	Register(

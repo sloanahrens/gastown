@@ -1,6 +1,6 @@
 package taskmap
 
-// Placement for gt dolt repack-plan (gt-7isof4): the read that prints the
+// Placement for gt dolt repack-plan: the read that prints the
 // bounded repack plan for the archive repository, beside the commands that
 // inspect the Dolt server it backs up.
 func init() {

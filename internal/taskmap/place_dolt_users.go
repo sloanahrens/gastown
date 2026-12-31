@@ -1,6 +1,6 @@
 package taskmap
 
-// Placement for gt dolt users (gt-06tohf): the read that says whether the
+// Placement for gt dolt users: the read that says whether the
 // server's accounts still carry empty passwords. It sits in dolt, beside the
 // commands that inspect or operate that server.
 func init() {
