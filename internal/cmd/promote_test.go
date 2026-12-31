@@ -129,7 +129,7 @@ func TestPromotePushesTheSHAAndRecordsIt(t *testing.T) {
 
 // A rig whose promote_via leaves GitHub main to gt promote opts out of the
 // green verdict and the tier sweep, not out of gt promote itself: the plugin's
-// call is the one path that advances GitHub main (gt-182zb).
+// call is the one path that advances GitHub main.
 func TestPromoteStillPromotesAppPromoteRig(t *testing.T) {
 	t.Parallel()
 	fx := newPromoteFixture(t)
@@ -171,7 +171,7 @@ func TestPromoteRefusesACommitNotOnTheRigMain(t *testing.T) {
 
 // A rig the tier sweep covers promotes only the sweep's last green commit:
 // publishing anything else would put a commit on GitHub that the town's own
-// tier checks have not covered (gt-qk0pi).
+// tier checks have not covered.
 func TestPromoteRefusesACommitPastTheSweepsLastGreen(t *testing.T) {
 	t.Parallel()
 	fx := newPromoteFixture(t)
@@ -197,7 +197,7 @@ func TestPromoteRefusesACommitPastTheSweepsLastGreen(t *testing.T) {
 }
 
 // A sweep-covered rig with no fully green cycle has nothing promotable: the
-// sweep owns the promotion from the moment it covers the rig (gt-qk0pi).
+// sweep owns the promotion from the moment it covers the rig.
 func TestPromoteRefusesASweepCoveredRigWithNoGreenCycle(t *testing.T) {
 	t.Parallel()
 	fx := newPromoteFixture(t)
@@ -254,7 +254,7 @@ func TestPromoteLeavesARigOutsideTheSweepToTheCaller(t *testing.T) {
 }
 
 // A sweep that cannot be read is a failure, not a promotion: publishing past
-// an unread guard is the condition the guard exists to prevent (gt-qk0pi).
+// an unread guard is the condition the guard exists to prevent.
 func TestPromoteFailsWhenTheSweepCannotBeRead(t *testing.T) {
 	t.Parallel()
 	fx := newPromoteFixture(t)
@@ -435,7 +435,7 @@ func TestCommitOnRigMainResolvesAnAbbreviatedSHA(t *testing.T) {
 
 // midPushStore is a red-main store whose second Load returns what the daemon
 // wrote while the push ran: a verdict landing in the record after the command
-// read it and before it saves (gt-1ohu4).
+// read it and before it saves.
 type midPushStore struct {
 	loads int
 	saved landworker.MainState
@@ -457,7 +457,7 @@ func (s *midPushStore) Save(st landworker.MainState) error {
 // A verdict the daemon writes while the push runs survives the promotion: the
 // command re-reads the record after the push and replaces only the promotion
 // State, so last_green written mid-push is kept rather than overwritten with
-// the copy loaded before it (gt-1ohu4).
+// the copy loaded before it.
 func TestPromoteKeepsAVerdictWrittenDuringThePush(t *testing.T) {
 	t.Parallel()
 	fx := newPromoteFixture(t)
@@ -500,7 +500,7 @@ func (s *failingStore) Save(landworker.MainState) error { return s.saveErr }
 // A red-main state failure is a promotion failure, exit 2: exit 1 reads as
 // "not promotable" to the app-promote plugin (plugins/app-promote/main.go),
 // which logs it and skips without paging, so a push that landed with
-// last_promoted unrecorded went unseen (gt-0x25g).
+// last_promoted unrecorded went unseen.
 func TestPromoteReportsAStateSaveFailureAsFailed(t *testing.T) {
 	t.Parallel()
 	fx := newPromoteFixture(t)

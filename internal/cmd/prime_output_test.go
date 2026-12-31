@@ -255,7 +255,7 @@ func TestOutputRoleDirectives_WarnsAboutUnusedFiles(t *testing.T) {
 }
 
 // TestOutputPrimeContextFallbackDropsTheMayorRole pins the mayor role's
-// retirement from the prime fallback (gt-rwp7z.14). A session still carrying
+// retirement from the prime fallback. A session still carrying
 // GT_ROLE=mayor sets this role value and renders the unknown-role brief — the
 // directory list sends the agent to a live role — and never a mayor brief.
 func TestOutputPrimeContextFallbackDropsTheMayorRole(t *testing.T) {
@@ -280,7 +280,7 @@ func TestOutputPrimeContextFallbackDropsTheMayorRole(t *testing.T) {
 // TestOutputUnknownContextListsCrew pins the navigate list to every role
 // detectRole resolves from a directory. Crew is live (<rig>/crew/<name>/ maps
 // to RoleCrew at role.go), so omitting it sent a lost agent looking for a
-// directory the brief never named (gt-uflmc).
+// directory the brief never named.
 func TestOutputUnknownContextListsCrew(t *testing.T) {
 	t.Parallel()
 
@@ -301,7 +301,7 @@ func TestOutputUnknownContextListsCrew(t *testing.T) {
 // quick-reference table to the writer. Both role briefs once wrote it to
 // os.Stdout while every other line went to w, so the text staticRoleTextWarn
 // captures into a bytes.Buffer lost the table and the process stdout gained
-// it (gt-2u6i4).
+// it.
 //
 //testpolicy:allow parallel — swaps os.Stdout to prove nothing is written to the process stdout
 func TestOutputPrimeContextFallbackPolecatAndCrewIncludeQuickReference(t *testing.T) {

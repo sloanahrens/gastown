@@ -138,8 +138,8 @@ func TestSpawnRoleContext_RejectsRolesWithoutAFile(t *testing.T) {
 	t.Parallel()
 	town, rigPath := newSpawnRenderTown(t, "myrig", "nux")
 	for _, tc := range []struct{ role, rig, agent string }{
-		{"dog", "", "alpha"}, // retired role (gt-ckunw)
-		{"mayor", "", ""},    // retired role (gt-rwp7z.14)
+		{"dog", "", "alpha"}, // retired role
+		{"mayor", "", ""},    // retired role
 		{"polecat", rigPath, ""},
 		{"witness", "", ""},
 		{"deacon", "", ""},
@@ -194,7 +194,7 @@ func TestResolveRoleAgentConfig_FirstPolecatSpawnCarriesSystemPromptFlag(t *test
 }
 
 // A sandbox target writes the bytes the sandbox reads: the host town root rewritten to the sandbox's and
-// the sandbox note after the text. A host target writes the text as gt prime renders it (gt-uvwi6).
+// the sandbox note after the text. A host target writes the text as gt prime renders it.
 func TestRenderSystemPromptFileForSpawn_SandboxTargetIsTheSandboxBytes(t *testing.T) {
 	t.Parallel()
 	town, rigPath := newSpawnRenderTown(t, "myrig", "nux")

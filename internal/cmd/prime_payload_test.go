@@ -221,7 +221,7 @@ func TestStaticRoleText_TemplatePlusContextFile(t *testing.T) {
 }
 
 // A CONTEXT.md that exists but cannot be read must be said out loud, not
-// dropped as if it were absent (gt-udrrw, gt-bfale).
+// dropped as if it were absent.
 func TestStaticRoleText_UnreadableContextFileWarns(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -663,7 +663,7 @@ func TestPrimeStepFormulaName(t *testing.T) {
 // A role whose work formula is attached renders its checklist through the
 // hooked-work section (outputMoleculeWorkflow), so its molecule section stays
 // empty; no role text appears here, because in production it rides the role's
-// system-prompt file. For the dog (gt-mbuf) that file is what keeps the prime
+// system-prompt file. For the dog that file is what keeps the prime
 // inside the hook budget — TestBuildStartupCommand_FirstDogSpawnCarriesSystemPromptFlag
 // guards it.
 func TestPrimeRoleFixturesFitHookBudget(t *testing.T) {

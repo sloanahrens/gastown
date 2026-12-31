@@ -39,8 +39,8 @@ func TestFilterNonDispatchableBeads_ExcludesMailAndReports(t *testing.T) {
 
 // TestFilterNonDispatchableBeads_KeepsLowPriorityWork guards the other
 // direction: the family filter must not quietly become a priority filter.
-// Unstarted low-priority work is still a row someone can take. An epic is not
-// (gt-36lax): it is a container, and the shared predicate names it as such.
+// Unstarted low-priority work is still a row someone can take. An epic is not:
+// it is a container, and the shared predicate names it as such.
 func TestFilterNonDispatchableBeads_KeepsLowPriorityWork(t *testing.T) {
 	t.Parallel()
 

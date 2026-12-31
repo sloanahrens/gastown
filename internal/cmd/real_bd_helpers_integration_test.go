@@ -24,7 +24,7 @@ func requireBd(t *testing.T) {
 // bd update. The sweep image's bd is built at the committed pin and moves only
 // with an image pair; a pair cannot publish while a sweep is red, so a test that
 // needs a flag newer than that bd would hold the sweep red until the pair it
-// waits for exists (gt-8mvpvz). The skip names the bd found and the beads
+// waits for exists. The skip names the bd found and the beads
 // commit the test needs, so the reason is in the log, not a dropped test.
 func requireUpdateFlag(t *testing.T, b *beads.Beads, flag, neededBeadsCommit string) {
 	t.Helper()

@@ -194,7 +194,7 @@ func TestSessionStartCaller(t *testing.T) {
 	}
 }
 
-// TestShouldEmitSessionStart pins the once-per-session rule (gt-da73): a
+// TestShouldEmitSessionStart pins the once-per-session rule: a
 // session's start is recorded once, and only a run the runtime invoked as a
 // hook may record a later one.
 func TestShouldEmitSessionStart(t *testing.T) {

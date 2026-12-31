@@ -10,8 +10,8 @@ import (
 	"github.com/steveyegge/gastown/internal/formula"
 )
 
-// TestNoBeadAccessChecklistStillRendersFromTheShippedFormula pins W1b for F7
-// (gt-fgnho3): after the connectivity probe and the mail step are dropped, the
+// TestNoBeadAccessChecklistStillRendersFromTheShippedFormula pins W1b for F7:
+// after the connectivity probe and the mail step are dropped, the
 // shipped formula still cooks into steps and the checklist production renders
 // from them carries every remaining step title.
 func TestNoBeadAccessChecklistStillRendersFromTheShippedFormula(t *testing.T) {

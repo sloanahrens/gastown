@@ -740,7 +740,7 @@ func containsString(list []string, want string) bool {
 
 // TestMarkdownHeading pins what counts as a section heading: markdown's ATX
 // rule, so a shell comment, a shebang or an issue number inside a Goal body is
-// text rather than the end of the section (gt-40p93).
+// text rather than the end of the section.
 func TestMarkdownHeading(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
