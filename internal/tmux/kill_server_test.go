@@ -98,7 +98,7 @@ func TestUnlinkDeadSocketFileLeavesNonSocketFile(t *testing.T) {
 			fs := newFakeSockets()
 			// On Linux the dial of a non-socket is refused exactly like a dead
 			// socket's, so the refusal alone cannot tell them apart; the
-			// nightly deleted a plain file this way (gt-22hdp.39).
+			// nightly deleted a plain file this way.
 			fs.linuxConnect = kernel.linux
 			fs.set("/s/plain", st)
 			unlinkDeadSocketFile(newFixedClock(), *fs.ops(), "/s/plain")

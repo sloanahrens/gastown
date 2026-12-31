@@ -58,8 +58,7 @@ func TestIntegrationKillSessionWithProcesses_DoesNotKillUnrelatedProcesses(t *te
 // TestIntegrationKillSession_NoPrefixMatch: tmux resolves a session target by
 // prefix when no session carries the name outright, so once "kx" has died
 // KillSession("kx") matched "kx-b" and killed that instead. The clean-up kill
-// of a session that is already gone must leave its longer-named neighbor alone
-// (gt-u4lr9).
+// of a session that is already gone must leave its longer-named neighbor alone.
 func TestIntegrationKillSession_NoPrefixMatch(t *testing.T) {
 	tm := newTestTmux(t)
 	name, sibling := "gt-test-kx", "gt-test-kx-b"

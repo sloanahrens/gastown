@@ -109,7 +109,7 @@ func TestNewTmuxWithEmptyExecPrefixRunsDirectly(t *testing.T) {
 }
 
 // IsAgentAliveChecked's ps walks (the pane's descendants) read the sandbox's
-// process table, so they run through the wrapper too (gt-gi2ur).
+// process table, so they run through the wrapper too.
 func TestNewTmuxWithExecPrefixAgentAliveReadsProcessesInside(t *testing.T) {
 	t.Parallel()
 	s := newScripted(answering(func(program string, args []string) reply {
@@ -162,7 +162,7 @@ func TestNewTmuxWithExecPrefixAgentAliveReadsProcessesInside(t *testing.T) {
 
 // KillSessionWithProcesses signals PIDs from the sandbox's process table, so
 // its kill calls — the waitGone liveness probes and the signals — go through
-// the wrapper as well (gt-gi2ur).
+// the wrapper as well.
 func TestNewTmuxWithExecPrefixKillSignalsInside(t *testing.T) {
 	t.Parallel()
 	clk := newFixedClock()
@@ -214,7 +214,7 @@ func TestNewTmuxWithExecPrefixKillSignalsInside(t *testing.T) {
 
 // A prefixed Tmux's socket is inside the sandbox. A file of the same name on
 // this host is not that socket, so the new-session guard must not refuse over
-// it, and the create must run through the wrapper (gt-gi2ur).
+// it, and the create must run through the wrapper.
 func TestNewTmuxWithExecPrefixNewSessionIgnoresHostSocket(t *testing.T) {
 	t.Parallel()
 	fs := newFakeSockets()
@@ -300,7 +300,7 @@ func createPrefixedAndDrive(t *testing.T, s *scripted, create func(tm *Tmux) err
 
 // A prefixed Tmux's session runs inside the sandbox, so its workDir and the
 // command's binary exist only there: session creation must not stat either on
-// this host, where both are missing (gt-jqg8s).
+// this host, where both are missing.
 func TestNewTmuxWithExecPrefixSessionSkipsHostPathChecks(t *testing.T) {
 	t.Parallel()
 	workDir := t.TempDir() + "/sandbox-workdir" // never created
@@ -344,8 +344,7 @@ func TestNewTmuxWithExecPrefixSessionSkipsHostPathChecks(t *testing.T) {
 }
 
 // A prefixed Tmux cannot stat its workDir, but a relative one has no anchor
-// inside the wrapper either, so creation refuses it before any tmux call
-// (gt-jqg8s).
+// inside the wrapper either, so creation refuses it before any tmux call.
 func TestNewSessionWithExecPrefixRejectsRelativeWorkDir(t *testing.T) {
 	t.Parallel()
 	s := newScripted(nil)
@@ -361,7 +360,7 @@ func TestNewSessionWithExecPrefixRejectsRelativeWorkDir(t *testing.T) {
 }
 
 // A Tmux with no exec prefix runs on this host, so the workDir and binary
-// checks still run and still refuse what is missing (gt-jqg8s).
+// checks still run and still refuse what is missing.
 func TestNewSessionWithoutExecPrefixRejectsMissingHostPaths(t *testing.T) {
 	t.Parallel()
 	workDir := t.TempDir() + "/sandbox-workdir" // never created

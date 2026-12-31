@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Detection of a composed-but-unsubmitted instruction (gt-hkhu).
+// Detection of a composed-but-unsubmitted instruction.
 //
 // A Claude Code pane can hold input the agent will never act on: text typed
 // into the composer, or messages sitting in Claude Code's input queue with the
@@ -15,7 +15,7 @@ import (
 // the session is otherwise producing no output, the agent is idle forever and
 // every process-level liveness check still reports it as running — the session
 // exists and the agent process is alive. Both gastown and om refineries idled
-// 70-100 minutes in exactly this state (gt-hkhu).
+// 70-100 minutes in exactly this state.
 //
 // Pane shape alone is NOT sufficient evidence. An idle-await refinery between
 // cycles legitimately shows a non-empty input box with the send-now footer: the
@@ -33,13 +33,13 @@ import (
 // and 254s). So a stall verdict here requires unsubmitted input AND a clock that
 // has run out on it.
 //
-// The silence window alone is too weak a guard (gt-afa7): #{window_activity}
+// The silence window alone is too weak a guard: #{window_activity}
 // advances on ANY pane write, including each nudge typed into the composer by
 // the patrols trying to wake the session, so the one signal that could answer
 // "how long has this input been waiting?" is reset by the input itself. The
 // second clock is the pending-input age (PendingInputClock), which lives outside
 // the pane. Because an age alone cannot separate a wedged composer from a
-// working agent carrying a queued nudge (gt-hkhu), that clock only counts a run
+// working agent carrying a queued nudge, that clock only counts a run
 // it has EARNED: several observations spanning a minimum window, in the same tmux
 // session, with the pane's transcript region byte-identical throughout
 // (PaneProgressSignature). An agent that did anything at all during the window
@@ -48,7 +48,7 @@ import (
 // ErrComposerUnobservable means the pane was captured but could not be
 // classified: no prompt prefix to reason about, or no composer line in the
 // capture. It is an error rather than a zero-valued verdict because callers
-// read a nil error with Stalled false as a clean bill of health (gt-afa7).
+// read a nil error with Stalled false as a clean bill of health.
 var ErrComposerUnobservable = errors.New("composer state could not be classified")
 
 // ComposerState classifies what a Claude Code pane's input box holds.
@@ -259,7 +259,7 @@ type ComposerStall struct {
 	// PendingSamples is how many consecutive observations have seen the
 	// composer pending. A run needs several before its age may be acted on, so
 	// a large PendingFor under a small PendingSamples means the clock was
-	// restarted mid-run by progress (gt-afa7).
+	// restarted mid-run by progress.
 	PendingSamples int
 	// FrozenFor is the threshold Inactivity and PendingFor were compared
 	// against.
@@ -267,7 +267,7 @@ type ComposerStall struct {
 	// Stalled is the verdict: input is pending AND a clock has run out on it —
 	// no pane output for FrozenFor, or a continuous run of the input itself
 	// observed waiting for FrozenFor. Either one means nothing is coming to
-	// consume it (gt-afa7).
+	// consume it.
 	Stalled bool
 	// Evidence is a short human-readable justification for the verdict.
 	Evidence string
@@ -287,13 +287,12 @@ type ComposerStall struct {
 // A busy indicator in the pane does NOT suppress the detection if the session
 // has been silent for the full frozen window. A stale busy indicator (from a
 // previous turn that has ended) can linger in the capture and would otherwise
-// blind the detector to a real stall (gt-ncon). The activity check is the
+// blind the detector to a real stall. The activity check is the
 // authoritative signal: if the session has produced no output for frozenFor,
 // the busy indicator is stale and the pending input is stranded.
 //
 // An unclassifiable pane returns ErrComposerUnobservable rather than a
-// zero-valued verdict, so a caller cannot read "I could not tell" as "healthy"
-// (gt-afa7).
+// zero-valued verdict, so a caller cannot read "I could not tell" as "healthy".
 //
 // This form has no pending clock, so a stall requires the silence window.
 // Callers that can persist per-session state use DetectComposerStallTracked.
@@ -309,7 +308,7 @@ func (t *Tmux) DetectComposerStall(session string, frozenFor time.Duration) (Com
 // The age clock short-circuits a signal that the thing being detected can
 // reset: #{window_activity} advances on any pane write, including every nudge
 // typed into the stalled composer, so a session collecting nudges from an
-// anxious patrol never accumulates enough silence to be noticed (gt-afa7).
+// anxious patrol never accumulates enough silence to be noticed.
 //
 // The age clock is gated on evidence beyond "input was seen twice". It only
 // acts on a run whose samples are consecutive and span a minimum window, are
@@ -338,19 +337,19 @@ func (t *Tmux) DetectComposerStallTracked(session string, frozenFor time.Duratio
 	result.Evidence = probe.Evidence
 
 	// The pane was read but says nothing we can classify, and an unreadable
-	// composer must not read as a healthy one (gt-afa7).
+	// composer must not read as a healthy one.
 	if probe.State == ComposerUnknown {
 		return result, fmt.Errorf("%w for %q: %s", ErrComposerUnobservable, session, probe.Evidence)
 	}
 
 	// If the pane is busy, check the activity to distinguish a genuinely
-	// working agent from a stalled one with a stale busy indicator (gt-ncon).
+	// working agent from a stalled one with a stale busy indicator.
 	// A stale busy indicator can linger in the pane capture after a turn ends,
 	// and would otherwise blind the detector to a real stall.
 	if probe.State == ComposerBusy {
 		// The age clock is not consulted here: a long-running turn holds
 		// queued input past any useful threshold, so an age alone cannot
-		// separate that from a stale indicator (gt-cyyg). End the run — the
+		// separate that from a stale indicator. End the run — the
 		// running turn owns whatever is queued.
 		clock.Reset(session)
 		activity, err := t.GetWindowActivity(session)
@@ -391,7 +390,7 @@ func (t *Tmux) DetectComposerStallTracked(session string, frozenFor time.Duratio
 	// The age clock is fed the pane's transcript-region digest and the tmux
 	// session id, so it can tell a run that has been genuinely unattended from
 	// one where the agent kept working — or the session died and a fresh one
-	// took its name (gt-afa7).
+	// took its name.
 	wait := clock.Observe(session, t.sessionID(session), PaneProgressSignature(content, promptPrefix), t.clk().Now())
 	result.PendingFor = wait.Waiting
 	result.PendingSamples = wait.Samples
@@ -441,7 +440,7 @@ func (t *Tmux) sessionID(session string) string {
 // analyzeComposerStateNoBusy is like analyzeComposerState but skips the busy
 // indicator check. It is used by DetectComposerStall to re-probe a pane that
 // shows a busy indicator but has been silent for the frozen window — the
-// signature of a stale busy indicator masking a real stall (gt-ncon).
+// signature of a stale busy indicator masking a real stall.
 func analyzeComposerStateNoBusy(escContent, promptPrefix string) composerProbe {
 	if strings.TrimSpace(promptPrefix) == "" {
 		return composerProbe{State: ComposerUnknown, Evidence: "no prompt prefix for this agent"}
@@ -492,7 +491,7 @@ func (t *Tmux) SubmitPendingInput(target string, queued bool) error {
 	if queued {
 		// tmux send-keys takes each key as its own argument; passing "C-x C-s"
 		// as a single argument makes tmux type it as literal text instead of
-		// sending the two keystrokes (gt-rbfj).
+		// sending the two keystrokes.
 		keys = []string{"C-x", "C-s"}
 	}
 	args := append([]string{"send-keys", "-t", target}, keys...)
@@ -502,7 +501,7 @@ func (t *Tmux) SubmitPendingInput(target string, queued bool) error {
 	return nil
 }
 
-// Input-consumption liveness (gt-eigw).
+// Input-consumption liveness.
 //
 // Every other liveness signal in the town answers "is the process alive?".
 // None answers "is it consuming what we give it?" — and on 2026-09-09 those
@@ -623,7 +622,7 @@ func consumptionVerdict(baseline, current, promptPrefix string) InputConsumption
 	// the strand claim rests on the held input alone. The one hole left: with
 	// nothing above the input box the capture cannot date the session at all —
 	// a freshly cleared pane holds the same shape while wedged, slow to start,
-	// or healthy (gt-7xnv). That reads Undated, never NotConsumed.
+	// or healthy. That reads Undated, never NotConsumed.
 	if PaneProgressSignature(current, promptPrefix) == "" {
 		return InputConsumptionUndated
 	}
@@ -656,7 +655,7 @@ func (t *Tmux) captureForConsumption(session string) (string, error) {
 // error with InputConsumptionInconclusive means the pane was observed and had
 // nothing to say either way. The three non-consumed verdicts (Inconclusive,
 // Undated, Unknown) must never be read by a caller as "the input was taken and
-// is fine" — only Consumed() is positive (gt-7xnv).
+// is fine" — only Consumed() is positive.
 func (t *Tmux) WaitForInputConsumed(session string, window time.Duration) (InputConsumption, error) {
 	if strings.TrimSpace(session) == "" {
 		return InputConsumptionUnknown, fmt.Errorf("input-consumption probe: no session given")

@@ -21,7 +21,7 @@ func TestFindAgentPane_SinglePane(t *testing.T) {
 }
 
 // TestFindAgentPane_UsesDeclaredPane: GT_PANE_ID naming a pane of this
-// session is returned without scanning (gt-qmsx).
+// session is returned without scanning.
 func TestFindAgentPane_UsesDeclaredPane(t *testing.T) {
 	t.Parallel()
 	f := newFakeServer()

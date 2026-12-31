@@ -251,7 +251,7 @@ func TestTruncateRunes(t *testing.T) {
 }
 
 // analyzeComposerStateNoBusy skips the busy indicator check, so it can see
-// pending input that a stale busy indicator would otherwise mask (gt-ncon).
+// pending input that a stale busy indicator would otherwise mask.
 func TestAnalyzeComposerStateNoBusy(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -530,7 +530,7 @@ func TestDetectComposerStallQueuedFooterIsStalledAndQueued(t *testing.T) {
 	}
 }
 
-// --- Pending-input age (gt-afa7) ------------------------------------------
+// --- Pending-input age ------------------------------------------
 
 // clockStampPath is where PendingInputClock stores a session's stamp, so a test
 // can seed one the way an earlier probe would have.
@@ -753,7 +753,7 @@ func TestDetectComposerStallClockRestartsWhenThePaneShowsProgress(t *testing.T) 
 // the defect is precisely that the old design measured "first stamp to now" and
 // called that continuous. The witness re-probes a composer three times 750ms
 // apart after submitting, so a caller really can accumulate samples that fast;
-// only a span across observations makes them evidence (gt-afa7).
+// only a span across observations makes them evidence.
 func TestDetectComposerStallBurstOfSamplesIsNotARun(t *testing.T) {
 	t.Parallel()
 	tm, _ := shimTmux(t, map[string]string{
@@ -874,7 +874,7 @@ func TestDetectComposerStallWithoutClockKeepsTheSilenceOnlyVerdict(t *testing.T)
 	}
 }
 
-// --- Input-consumption liveness (gt-eigw) --------------------------------
+// --- Input-consumption liveness --------------------------------
 
 // consumptionVerdict is the whole classification, and it is pure, so every case
 // here is a captured pane rather than a live session. The fixtures are the same
@@ -1165,7 +1165,7 @@ func TestWaitForInputConsumedWaitsBeforeJudging(t *testing.T) {
 }
 
 // An idle target whose composer is clean is inconclusive, never a strand. This
-// is the regression guard for the rejection of attempt 1 (gt-eigw).
+// is the regression guard for the rejection of attempt 1.
 func TestWaitForInputConsumedIdleTargetIsInconclusive(t *testing.T) {
 	t.Parallel()
 	tm, clk, _ := captureTmux(t, []string{liveIdleCleanPane})
@@ -1184,7 +1184,7 @@ func TestWaitForInputConsumedIdleTargetIsInconclusive(t *testing.T) {
 
 // A freshly cleared pane holds the same shape while wedged, slow to start, or
 // healthy: nothing sits above the input box to date the session by, so the
-// probe must return Undated and must not claim a strand (gt-7xnv).
+// probe must return Undated and must not claim a strand.
 func TestWaitForInputConsumedUndatedPendingPaneIsUndated(t *testing.T) {
 	t.Parallel()
 	const undated = "────────────────────────────────────────\n" +
