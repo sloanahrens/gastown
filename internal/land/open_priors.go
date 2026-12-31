@@ -3,8 +3,9 @@ package land
 import "slices"
 
 // PriorClassification is om's classification of the previous round's findings:
-// the ids it holds unresolved and regressed.
+// the ids it holds resolved, unresolved and regressed.
 type PriorClassification struct {
+	Resolved   []string `json:"resolved,omitempty"`
 	Unresolved []string `json:"unresolved,omitempty"`
 	Regressed  []string `json:"regressed,omitempty"`
 }

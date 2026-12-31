@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -302,6 +303,83 @@ func (l *RoundsLedger) Settle(key FindingKey, outcome Outcome) error {
 		return fmt.Errorf("rounds ledger: no round records finding %s", key)
 	}
 	return l.save(doc)
+}
+
+// settlePriors settles every finding whose exact (file, id) key priorOutcomes
+// changes, in every round, writing once. When nothing changes it writes nothing.
+// An unreadable ledger settles nothing.
+func (l *RoundsLedger) settlePriors(pc *PriorClassification, comments []beads.Comment, op *config.OperatorConfig) error {
+	doc, err := l.load()
+	if err != nil {
+		return err
+	}
+	outcomes := priorOutcomes(doc.Rounds, pc, comments, op)
+	if len(outcomes) == 0 {
+		return nil
+	}
+	for i := range doc.Rounds {
+		for j := range doc.Rounds[i].Findings {
+			if outcome, ok := outcomes[doc.Rounds[i].Findings[j].key()]; ok {
+				doc.Rounds[i].Findings[j].Outcome = outcome
+			}
+		}
+	}
+	return l.save(doc)
+}
+
+// priorOutcomes is what each finding settles to: FindingOutcome from the outcome
+// the last round carrying it holds. A finding the verdict does not change is absent.
+func priorOutcomes(rounds []ledgerRound, pc *PriorClassification, comments []beads.Comment, op *config.OperatorConfig) map[FindingKey]Outcome {
+	prev := map[FindingKey]Outcome{}
+	for _, r := range rounds {
+		for _, f := range r.Findings {
+			if f.ID != "" {
+				prev[f.key()] = f.Outcome
+			}
+		}
+	}
+	out := map[FindingKey]Outcome{}
+	for key, was := range prev {
+		if got := FindingOutcome(was, priorClassification(pc, key.ID), comments, key, op); got != was {
+			out[key] = got
+		}
+	}
+	return out
+}
+
+// withoutRaised drops from pc's resolved ids any id a finding in raised carries:
+// a finding this verdict raises again is not resolved. Unresolved and Regressed
+// are kept, and pc and its slices are not changed. A nil pc stays nil.
+func withoutRaised(pc *PriorClassification, raised []Finding) *PriorClassification {
+	if pc == nil {
+		return nil
+	}
+	again := make(map[string]bool, len(raised))
+	for _, f := range raised {
+		again[f.ID] = true
+	}
+	out := &PriorClassification{Unresolved: pc.Unresolved, Regressed: pc.Regressed}
+	for _, id := range pc.Resolved {
+		if !again[id] {
+			out.Resolved = append(out.Resolved, id)
+		}
+	}
+	return out
+}
+
+// priorClassification is om's classification of id; regressed wins over the others.
+func priorClassification(pc *PriorClassification, id string) Classification {
+	switch {
+	case pc == nil:
+		return ""
+	case slices.Contains(pc.Regressed, id):
+		return ClassificationRegressed
+	case slices.Contains(pc.Unresolved, id):
+		return ClassificationUnresolved
+	case slices.Contains(pc.Resolved, id):
+		return ClassificationResolved
+	}
+	return ""
 }
 
 // Render returns the ledger as the JSON array gt-3l5qy writes for om, each

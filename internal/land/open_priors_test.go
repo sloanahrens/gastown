@@ -2,6 +2,7 @@ package land
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
 	"slices"
 	"strings"
@@ -56,6 +57,19 @@ func TestOpenPriorOMReviewerCarriesMajor(t *testing.T) {
 	}
 	if !slices.ContainsFunc(v.Findings, isOpenPriorMajor) {
 		t.Fatalf("verdict findings = %+v; want the open prior major", v.Findings)
+	}
+}
+
+// TestPriorFindingsReadResolved: the resolved ids om writes reach the verdict's
+// classification, where settlePriors reads them.
+func TestPriorFindingsReadResolved(t *testing.T) {
+	t.Parallel()
+	var v Verdict
+	if err := json.Unmarshal([]byte(`{"score":0.9,"verdict":"approve","prior_findings":{"resolved":["a"]}}`), &v); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	if v.PriorFindings == nil || !slices.Equal(v.PriorFindings.Resolved, []string{"a"}) {
+		t.Fatalf("PriorFindings = %+v; want Resolved [a]", v.PriorFindings)
 	}
 }
 
