@@ -83,7 +83,7 @@ func TestJudgeRedBase(t *testing.T) {
 	}
 }
 
-// TestJudgeRedBaseDropsRedCount holds that the judge adapter callers use returns JudgeRedBaseRuns's findings and not its count (gt-lbmdp6).
+// TestJudgeRedBaseDropsRedCount holds that the judge adapter callers use returns JudgeRedBaseRuns's findings and not its count.
 func TestJudgeRedBaseDropsRedCount(t *testing.T) {
 	t.Parallel()
 	plan := RedBasePlanResult{Packages: []RedBasePackage{

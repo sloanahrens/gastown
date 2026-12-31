@@ -25,7 +25,7 @@ type RedBasePlanResult struct {
 	OnlyTestsAndDocs bool             // the change is one RedBaseOnlyTestsAndDocs leaves unjudged
 }
 
-// RedBasePlan names, per package directory, the test files base...HEAD adds or modifies and the tests the branch adds or whose body it changes, with the line of each declaration at HEAD, so the gate can run those tests against the merge base and see them fail (gt-13dre6, gt-v6ay97). A change RedBaseOnlyTestsAndDocs leaves unjudged (gt-i3wgja) is not judged: it answers first, and when true the plan holds OnlyTestsAndDocs, no package and no not-judged file, with no further git or file read. The file list and the nested-module not-judged files come from RedBaseFiles, the names from ChangedTests, the build exclusion from RedBaseBuilds (a file the gate's build excludes is not judged) and the lines from RedBaseTests. A failed only-tests-and-docs diff, modified-paths diff, merge base, file read or show, a Go source file that does not parse, and a file that does not parse at HEAD or at the merge base are errors, so a branch the check could not read never reads as a branch with no test to run.
+// RedBasePlan names, per package directory, the test files base...HEAD adds or modifies and the tests the branch adds or whose body it changes, with the line of each declaration at HEAD, so the gate can run those tests against the merge base and see them fail. A change RedBaseOnlyTestsAndDocs leaves unjudged is not judged: it answers first, and when true the plan holds OnlyTestsAndDocs, no package and no not-judged file, with no further git or file read. The file list and the nested-module not-judged files come from RedBaseFiles, the names from ChangedTests, the build exclusion from RedBaseBuilds (a file the gate's build excludes is not judged) and the lines from RedBaseTests. A failed only-tests-and-docs diff, modified-paths diff, merge base, file read or show, a Go source file that does not parse, and a file that does not parse at HEAD or at the merge base are errors, so a branch the check could not read never reads as a branch with no test to run.
 func RedBasePlan(run Runner, read FileReader, base string) (RedBasePlanResult, error) {
 	var res RedBasePlanResult
 	only, err := RedBaseOnlyTestsAndDocs(run, read, base)
@@ -68,7 +68,7 @@ func RedBasePlan(run Runner, read FileReader, base string) (RedBasePlanResult, e
 		if err != nil {
 			return res, fmt.Errorf("%s: %w", f.Path, err)
 		}
-		// The file is parsed before the build check, so a file that does not parse is an error whatever its constraints. The gate's build compiles no test in an excluded file, so no run can judge it (gt-6xw9zr).
+		// The file is parsed before the build check, so a file that does not parse is an error whatever its constraints. The gate's build compiles no test in an excluded file, so no run can judge it.
 		builds, err := RedBaseBuilds(&build.Default, f.Path, head)
 		if err != nil {
 			return res, err

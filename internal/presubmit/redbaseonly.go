@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// RedBaseOnlyTestsAndDocs reports whether base...HEAD changes at least one file and every changed file is one no test can judge: a Go test file, a Markdown document, or a Go source file changed only in comments and layout (gt-nghgls, gt-i3wgja). A path that is neither, or a Go file the go tool skips (under testdata, a `_` or `.` directory, or named so), gives false at once, and every failed diff, merge base, read, show or GoCommentOnly is an error.
+// RedBaseOnlyTestsAndDocs reports whether base...HEAD changes at least one file and every changed file is one no test can judge: a Go test file, a Markdown document, or a Go source file changed only in comments and layout. A path that is neither, or a Go file the go tool skips (under testdata, a `_` or `.` directory, or named so), gives false at once, and every failed diff, merge base, read, show or GoCommentOnly is an error.
 func RedBaseOnlyTestsAndDocs(run Runner, read FileReader, base string) (bool, error) {
 	if base == "" {
 		return false, fmt.Errorf("red-base only tests and docs: empty base")

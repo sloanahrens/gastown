@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// TestRedBaseTests holds one row per rule for naming where each changed test is declared (gt-ko70aq).
+// TestRedBaseTests holds one row per rule for naming where each changed test is declared.
 func TestRedBaseTests(t *testing.T) {
 	t.Parallel()
 	const file = "x_test.go"
