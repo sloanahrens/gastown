@@ -38,7 +38,7 @@ func runUpdateLines(root string, w, errw io.Writer) int {
 
 // TestRunUpdateLinesExitStatus holds the flag's exit status: a rewrite that can
 // read the document exits 0, and one that cannot exits 1 with the failure on
-// stderr (gt-lrkmdj).
+// stderr.
 func TestRunUpdateLinesExitStatus(t *testing.T) {
 	t.Parallel()
 	t.Run("a document that is read exits 0", func(t *testing.T) {
