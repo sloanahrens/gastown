@@ -215,12 +215,7 @@ func LogFeedTo(townRoot, eventType, actor string, payload map[string]interface{}
 	return LogTo(townRoot, eventType, actor, payload, VisibilityFeed)
 }
 
-// LogAudit is a convenience wrapper for audit-only events.
-func LogAudit(eventType, actor string, payload map[string]interface{}) error {
-	return Log(eventType, actor, payload, VisibilityAudit)
-}
-
-// LogAuditTo is like LogAudit but writes to an explicitly provided town root.
+// LogAuditTo writes an audit-only event to an explicitly provided town root.
 func LogAuditTo(townRoot, eventType, actor string, payload map[string]interface{}) error {
 	return LogTo(townRoot, eventType, actor, payload, VisibilityAudit)
 }
