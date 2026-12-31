@@ -919,14 +919,16 @@ func workflowDriftItem(level, text string) string {
 }
 
 // TestCloudCheckWorkflowDrift: warn or fail app workflow items raise
-// cloud_check:workflow_drift; a clean section clears it, and off, cut, garbage and failed runs leave it.
+// cloud_check:workflow_drift; a section with no warn or fail item clears it,
+// and an off item, a cut list, garbage and failed runs leave it.
 func TestCloudCheckWorkflowDrift(t *testing.T) {
 	t.Parallel()
 	const (
-		textOne   = "sloan/mango .forgejo/workflows/images.yml differs from the template"
-		textTwo   = "sloan/api .forgejo/workflows/k8s-test.yml differs from the template"
-		otherText = "sloan/other .forgejo/workflows/ci.yml refused"
+		textOne   = "acme/widget .forgejo/workflows/images.yml differs from the template"
+		textTwo   = "acme/gadget .forgejo/workflows/k8s-test.yml differs from the template"
+		otherText = "acme/other .forgejo/workflows/ci.yml refused"
 	)
+	longText := "acme/widget .forgejo/workflows/images.yml " + strings.Repeat("x", 300)
 	otherItems := func(n int) string {
 		items := make([]string, n)
 		for i := range items {
@@ -936,7 +938,7 @@ func TestCloudCheckWorkflowDrift(t *testing.T) {
 	}
 	drifts := make([]string, 12)
 	for i := range drifts {
-		drifts[i] = workflowDriftItem("warn", fmt.Sprintf("sloan/app%02d .forgejo/workflows/w%02d.yml differs", i+1, i+1))
+		drifts[i] = workflowDriftItem("warn", fmt.Sprintf("acme/app%02d .forgejo/workflows/w%02d.yml differs", i+1, i+1))
 	}
 	driftStatus := cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", textOne))
 	refused := errors.New("refused")
@@ -954,19 +956,21 @@ func TestCloudCheckWorkflowDrift(t *testing.T) {
 		noLog      string
 		wantPath   bool
 	}{
-		{"warn and fail items raise naming repository and workflow file", cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", textOne), workflowDriftItem("fail", textTwo)), nil, false, nil, []string{textOne, textTwo}, nil, false, true, "", "", false},
-		{"twelve drifts name ten and count two more", cloudCheckStatusAt(cloudCheckNow, drifts...), nil, false, nil, []string{"sloan/app01 .forgejo/workflows/w01.yml differs", "sloan/app10 .forgejo/workflows/w10.yml differs", "and 2 more"}, []string{"sloan/app11", "sloan/app12"}, false, true, "", "", false},
-		{"no item of the section clears the key", cloudCheckStatusAt(cloudCheckNow), nil, false, nil, nil, nil, true, true, "", "", false},
-		{"a warning in another section raises nothing and clears", cloudCheckStatusAt(cloudCheckNow, fmt.Sprintf(`{"level":"warn","section":"Release bot","text":%q}`, otherText)), nil, false, nil, nil, nil, true, true, "", "", false},
-		{"an off item leaves the key as it is", cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("off", "checking is off"), workflowDriftItem("warn", textOne)), nil, false, nil, nil, nil, false, true, "", "", false},
-		{"a section item at another level leaves the key as it is", cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("info", "still checking")), nil, false, nil, nil, nil, false, true, "", "", false},
-		{"sixty items with none of the section leave the key as it is", otherItems(60), nil, false, nil, nil, nil, false, true, "", "", false},
-		{"fifty-nine items with none of the section clear the key", otherItems(59), nil, false, nil, nil, nil, true, true, "", "", false},
-		{"an unparseable status leaves the key and logs only its path", `{"at":1,"items":[{"level":"warn","section":"x","text":"sentinel-body"`, nil, false, nil, nil, nil, false, true, "", "sentinel-body", true},
-		{"a failed run leaves the key as it is", driftStatus, cloudCheckExitErr(2), false, nil, nil, nil, false, false, "", "", false},
-		{"a run that wrote no status leaves the key as it is", driftStatus, nil, true, nil, nil, nil, false, false, "", "", false},
-		{"a failed raise is logged and the pass is recorded", driftStatus, nil, false, refused, []string{textOne}, nil, false, true, "escalating " + cloudCheckWorkflowDriftAlertKey, "", false},
-		{"a failed clear is logged and the pass is recorded", cloudCheckStatusAt(cloudCheckNow), nil, false, refused, nil, nil, true, true, "clearing " + cloudCheckWorkflowDriftAlertKey, "", false},
+		{name: "warn and fail items raise naming repository and workflow file", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", textOne), workflowDriftItem("fail", textTwo)), wantRaise: []string{textOne, textTwo}, wantRecord: true},
+		{name: "twelve drifts name ten and count two more", status: cloudCheckStatusAt(cloudCheckNow, drifts...), wantRaise: []string{"acme/app01 .forgejo/workflows/w01.yml differs", "acme/app10 .forgejo/workflows/w10.yml differs", "and 2 more"}, noRaise: []string{"acme/app11", "acme/app12"}, wantRecord: true},
+		{name: "a long drift text is cut to 240 characters", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", longText)), wantRaise: []string{longText[:240]}, noRaise: []string{longText}, wantRecord: true},
+		{name: "no item of the section clears the key", status: cloudCheckStatusAt(cloudCheckNow), wantClear: true, wantRecord: true},
+		{name: "a warning in another section raises nothing and clears", status: cloudCheckStatusAt(cloudCheckNow, fmt.Sprintf(`{"level":"warn","section":"Release bot","text":%q}`, otherText)), wantClear: true, wantRecord: true},
+		{name: "an off item leaves the key as it is", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("off", "checking is off"), workflowDriftItem("warn", textOne)), wantRecord: true},
+		{name: "an off item alone leaves the key as it is", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("off", "checking is off")), wantRecord: true},
+		{name: "a section item at another level clears the key", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("info", "still checking")), wantClear: true, wantRecord: true},
+		{name: "sixty items with none of the section leave the key as it is", status: otherItems(60), wantRecord: true},
+		{name: "fifty-nine items with none of the section clear the key", status: otherItems(59), wantClear: true, wantRecord: true},
+		{name: "an unparseable status leaves the key and logs only its path", status: `{"at":1,"items":[{"level":"warn","section":"x","text":"sentinel-body"`, noLog: "sentinel-body", wantRecord: true, wantPath: true},
+		{name: "a failed run leaves the key as it is", status: driftStatus, runErr: cloudCheckExitErr(2)},
+		{name: "a run that wrote no status leaves the key as it is", status: driftStatus, noStatus: true},
+		{name: "a failed raise is logged and the pass is recorded", status: driftStatus, deliverErr: refused, wantRaise: []string{textOne}, wantRecord: true, wantLog: "escalating " + cloudCheckWorkflowDriftAlertKey},
+		{name: "a failed clear is logged and the pass is recorded", status: cloudCheckStatusAt(cloudCheckNow), deliverErr: refused, wantClear: true, wantRecord: true, wantLog: "clearing " + cloudCheckWorkflowDriftAlertKey},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
