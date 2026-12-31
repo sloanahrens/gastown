@@ -38,16 +38,16 @@ type DaemonStep struct {
 
 // daemonSteps is the audit, read from the code and the daemon log on 2026-11-01.
 // The rows the container daemon's own log shows running on 2026-11-08 are
-// stepRuns, and their reasons cite that log line (gt-0rqae4). A plugin or patrol
+// stepRuns, and their reasons cite that log line. A plugin or patrol
 // the town has that this table does not name fails the rehearsal until it is
 // classified.
 //
 // The container daemon cannot run everything the launchd daemon runs: some
 // plugins and patrols need the Mac's toolchain, its Docker Desktop engine, its
 // launchd or its files. The table classifies every one this town has, so a
-// daemon.container_off name can be checked against it (gt-1oz0t). It lives
+// daemon.container_off name can be checked against it. It lives
 // beside the patrol schema because the settings validator and the daemon
-// rehearsal both read it, so a name one knows the other knows (gt-yjzepk.4).
+// rehearsal both read it, so a name one knows the other knows.
 // The rows and their reasons describe this town (its plugins, its Mac and its
 // Docker Desktop), so a fork that contributes upstream keeps them out of the
 // shared diff.
