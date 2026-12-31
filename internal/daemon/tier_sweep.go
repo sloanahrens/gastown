@@ -41,18 +41,18 @@ import (
 
 // The tier_sweep job runs origin/main's integration and race tiers through the
 // Go command (cmd/tier-sweep), on an interval: the tiers `make gate` does not
-// run, which landings gate only for the submissions that can move them
-// (gt-vsct7.5). It replaces the overseer's
+// run, which landings gate only for the submissions that can move them.
+// It replaces the overseer's
 // hourly :37 cron, so it is silent while green and costs nothing while main is
 // unchanged.
 //
 // A cycle checks origin/main out detached in one fixed private worktree outside
 // the town root (landingWorkRoot), and runs the integration and race tiers
 // every time. It runs no `make gate`: every landing already gates the merged
-// tree (gt-vsct7.8).
+// tree.
 //
 // The stage takes the container-gate slot: the sweep runs on its own Docker
-// engine, so no CI gate shares one with it (gt-qpeei.8).
+// engine, so no CI gate shares one with it.
 //
 // Three things it deliberately does not do. It does not revert a red main: a
 // sweep RED files a bead, and the landing worker's red-main owner decides the
@@ -77,7 +77,7 @@ const (
 
 	// tierSweepStuckAfter is how long a cycle may run before the trigger calls
 	// it stuck and names its step: twice the stage budget, so a cycle still
-	// inside its own bounds is never named (gt-gg9hv.37).
+	// inside its own bounds is never named.
 	tierSweepStuckAfter = 2 * tierSweepIntegrationBudget
 
 	// tierSweepStuckLogGap is how often the stuck line repeats while the cycle
@@ -113,7 +113,7 @@ const (
 	// close-on-green would close a sweep bead on an unrelated landing.
 	tierSweepRedLabel = "tier-sweep-red"
 
-	// tierSweepFlakeLabel marks a sweep bead whose tier flaked (gt-72kqkn).
+	// tierSweepFlakeLabel marks a sweep bead whose tier flaked.
 	tierSweepFlakeLabel = "tier-sweep-flake"
 
 	// tierSweepLedgerJob is the job name a cycle's run carries in the town's job
@@ -127,7 +127,7 @@ const (
 	// tierSweepStatDurationMS is the ledger stat holding a cycle's duration.
 	tierSweepStatDurationMS = "duration_ms"
 
-	// tierSweepCacheTrimLedgerJob is the job name a run's cache trim figures carry (gt-oh2ywo).
+	// tierSweepCacheTrimLedgerJob is the job name a run's cache trim figures carry.
 	tierSweepCacheTrimLedgerJob = "sweep_cache_trim"
 
 	// tierSweepRetryMinGap is the least time between a red cycle and the early
@@ -139,17 +139,17 @@ const (
 	// stage failed and the re-run that retries it. The images build is
 	// remote: a failure is often a runner or network fault that clears on its
 	// own, so the sweep retries it well before the hourly interval instead of
-	// letting the green tip wait an hour (gt-bfvhqt).
+	// letting the green tip wait an hour.
 	tierSweepImagesRetryGap = 15 * time.Minute
 
 	// tierSweepImagesRetryMax caps the images retries recorded for one green
 	// sha. A failure that survives this many re-runs is not the transient kind
 	// the early retry is for, so the sweep waits for the interval and the
-	// attention item instead of looping (gt-bfvhqt).
+	// attention item instead of looping.
 	tierSweepImagesRetryMax = 3
 
 	// defaultTierSweepStaleAfter is how old the last sweep may be before a
-	// pending upgrade restart stops deferring the next one (gt-zvqn8). Every
+	// pending upgrade restart stops deferring the next one. Every
 	// landing that changes the binary leaves a restart pending, so during a run
 	// of landings the flag is set almost continuously and an unbounded deferral
 	// starves the only gate over the integration and race tiers. Ninety minutes
@@ -164,7 +164,7 @@ const (
 	// tierSweepRunnerNoResult is the RED reason a tier takes when the runner
 	// wrote no result the daemon could read: a launch that failed, a stage
 	// budget that passed with no file, or a file it cannot read. It is never
-	// GREEN: a run whose result never arrived judged nothing (gt-z4ppb).
+	// GREEN: a run whose result never arrived judged nothing.
 	tierSweepRunnerNoResult = "runner: no result"
 
 	// tierSweepRunnerPollInterval is how long the daemon waits between reads of
@@ -184,24 +184,24 @@ const (
 	// can reach it: the look in the sweep engine, the wait for another sweep's
 	// load to finish, and the save|load of the image when it is missing. An
 	// image that cannot be confirmed or loaded within it is RED, never a run
-	// against an image nobody confirmed (gt-c3sue).
+	// against an image nobody confirmed.
 	tierSweepRunnerImageBudget = 10 * time.Minute
 
 	// tierSweepPreflightDeclineInterval is how often the capacity preflight's
 	// decline line is logged while the reason stands. A deferred cycle retries
 	// on the next heartbeat, so the figures would otherwise be one line a
-	// minute for as long as the node is short (gt-gg9hv.38).
+	// minute for as long as the node is short.
 	tierSweepPreflightDeclineInterval = time.Hour
 
 	// tierSweepPolecatImage is the repository make polecat-image tags
 	// (POLE_IMAGE), so a run naming anything else starts an image no build on
 	// this town wrote. TestTierSweepRunnerImageMatchesMakefile holds it to the
-	// Makefile's default (gt-c3sue).
+	// Makefile's default.
 	tierSweepPolecatImage = "gastown-polecat"
 
 	// tierSweepFullCommitLen is the length of a full git commit hash. A
 	// revision that long is the module's vcs.revision, which a build outside
-	// make records, and make never tags an image with it (gt-c3sue).
+	// make records, and make never tags an image with it.
 	tierSweepFullCommitLen = 40
 )
 
@@ -214,7 +214,7 @@ const (
 // tierSweepStarvedAlertAfter is how many cycles in a row may starve the same
 // tier before its verdict is stale enough to raise an attention item: a tier
 // an earlier stage always cuts off never runs, so a regression in it would
-// otherwise stay hidden (gt-r2e0h).
+// otherwise stay hidden.
 const tierSweepStarvedAlertAfter = 3
 
 // tierSweepState is one rig's sweep record, .runtime/tier-sweep/<rig>.json.
@@ -224,7 +224,7 @@ const tierSweepStarvedAlertAfter = 3
 // tierSweepStampConfirmed, and all run on the one tier_sweep goroutine
 // triggerTierSweep single-flights with tierSweepRunning: the record's
 // read-modify-writes never interleave, and a fourth writer needs that guard or
-// a lock of its own (gt-o3hb4, gt-upeqb5).
+// a lock of its own.
 type tierSweepState struct {
 	LastRun time.Time `json:"last_run"`
 	// LastSHA is the tip the last cycle saw: every tier that cycle ran was
@@ -233,13 +233,13 @@ type tierSweepState struct {
 	// Partial is true while the last cycle stopped before running every stage
 	// it planned. Tiers then holds the tiers that cycle judged at LastSHA plus
 	// the verdicts carried forward for the tiers it never reached, and the tip
-	// owes the rest of itself to the next one (gt-icmdq).
+	// owes the rest of itself to the next one.
 	Partial bool `json:"partial,omitempty"`
 	// EarlyRun is true while an early re-run wrote the record rather than the
 	// hourly town-wide cycle. An early re-run runs inside the interval, so its
 	// record is no evidence about a town-wide cycle that deferred, and the
 	// cadence run reading it re-derives the tip instead of taking it for a
-	// deferred cycle's (gt-1911b).
+	// deferred cycle's.
 	EarlyRun bool `json:"early_run,omitempty"`
 	// LastGreenSHA is the tip of the last cycle that covered every tier the sweep
 	// command offers of the ones the sweep is scheduled to cover, and was green
@@ -248,18 +248,18 @@ type tierSweepState struct {
 	LastGreenSHA string `json:"last_green_sha"`
 	// LastGreenAt is when the cycle that set LastGreenSHA finished, so a reader
 	// can date the green tip. It moves exactly when LastGreenSHA does, and a
-	// record written before the field existed reads as the zero time (gt-igrpge).
+	// record written before the field existed reads as the zero time.
 	LastGreenAt time.Time `json:"last_green_at,omitempty"`
 	// LastGreenConfirmedAt is when a cycle last found origin/main still at
 	// LastGreenSHA and skipped: the time the green tip was last re-confirmed
 	// without a sweep. LastGreenAt dates the cycle that proved the tip and never
 	// moves while main idles, so this field carries the age of the evidence
 	// where LastGreenAt carries the age of the proof; a record written before
-	// the field existed reads as the zero time (gt-upeqb5).
+	// the field existed reads as the zero time.
 	LastGreenConfirmedAt time.Time `json:"last_green_confirmed_at,omitzero"`
 	// RedCycles counts the consecutive finished cycles that came back with a
 	// RED tier: a fully green cycle resets it, and a cycle that judged no RED
-	// tier leaves it (gt-9duu8b).
+	// tier leaves it.
 	RedCycles int `json:"red_cycles,omitempty"`
 	// ImagesRetries counts the re-runs an images failure at ImagesRetrySHA has
 	// already cost. The pair belongs together: the count is read only while
@@ -267,8 +267,7 @@ type tierSweepState struct {
 	// (tierSweepImagesRetryRecorded), so a green sweep that moves the tip and a
 	// green tip whose images are published both clear it. A tip whose images
 	// answer the pair check does not hold keeps the count, so a daemon restart
-	// reads back what the loop has already spent instead of lifting the cap
-	// (gt-opkfch).
+	// reads back what the loop has already spent instead of lifting the cap.
 	ImagesRetries int `json:"images_retries,omitempty"`
 	// ImagesRetrySHA is the green tip the ImagesRetries count belongs to. An
 	// empty value, or one naming another tip, reads as zero retries.
@@ -278,14 +277,14 @@ type tierSweepState struct {
 	Tiers map[string]tierSweepTierResult `json:"tiers"`
 	// OwedSince is when this rig was first seen owing a sweep. The zero time
 	// means it is caught up, which is why the field carries no omitempty: a
-	// zero time.Time is written out whatever its tag says (gt-icmdq).
+	// zero time.Time is written out whatever its tag says.
 	OwedSince time.Time `json:"owed_since"`
 	// Starved counts the consecutive cycles that stopped before reaching each
 	// tier the schedule names: a cut-off stage starves every tier of its own
 	// that never began. A cycle that judges the tier drops it from the map,
 	// which is what resets the count. collectTierSweepStarved raises an
 	// attention item at tierSweepStarvedAlertAfter, so a tier an earlier stage
-	// always keeps from running is not silently stale (gt-r2e0h).
+	// always keeps from running is not silently stale.
 	Starved map[string]int `json:"starved_cycles,omitempty"`
 }
 
@@ -299,28 +298,27 @@ type tierSweepTierResult struct {
 	Log string `json:"log,omitempty"`
 	// LogDir is the directory the sweep command wrote each unit's own log into,
 	// from the summary line's "(logs <dir>)" group. The stage log holds only
-	// what the command echoed, so a slowcheck finding is reachable only here
-	// (gt-j6vlz). Omitted when the sweep that wrote the record reported none,
+	// what the command echoed, so a slowcheck finding is reachable only here.
+	// Omitted when the sweep that wrote the record reported none,
 	// which is also how a record written before the field existed reads.
 	LogDir string `json:"log_dir,omitempty"`
 	// Command is the command the stage ran for this tier in the rig's checked-out
-	// tree. The sweep bead's check command names it. Empty when no command ran
-	// (gt-j0wki).
+	// tree. The sweep bead's check command names it. Empty when no command ran.
 	Command string `json:"command,omitempty"`
 	// SlotWaitSeconds is how long the tier's stage waited for the
 	// container-gate slot before holding it, in whole seconds. The stage's run
 	// time is separate from it, so a slow tier that was mostly a queue reads
 	// as such. Set for the tiers of a stage that held the slot, and omitted
-	// when there was no wait (gt-sy14g).
+	// when there was no wait.
 	SlotWaitSeconds int `json:"slot_wait_seconds,omitempty"`
 	// SHA is the tip this verdict was taken at: the cycle's own tip for a tier
 	// that cycle ran, an earlier one for a tier a later Partial cycle carried
-	// forward (gt-euxf1). It, not the record's LastSHA, is what a verdict's
+	// forward. It, not the record's LastSHA, is what a verdict's
 	// failing names belong to.
 	SHA string `json:"sha,omitempty"`
-	// Cause names the step that stopped a no-result stage, from its output (gt-jie24r).
+	// Cause names the step that stopped a no-result stage, from its output.
 	Cause string `json:"cause,omitempty"`
-	// Empty marks a GREEN verdict that passed, failed and skipped nothing (gt-i61h4b).
+	// Empty marks a GREEN verdict that passed, failed and skipped nothing.
 	Empty bool `json:"empty,omitempty"`
 }
 
@@ -369,7 +367,7 @@ func tierSweepInterval(config *DaemonPatrolConfig) time.Duration {
 // True lets a finished run's result answer a later cycle on a tip the record
 // already judged, which is the old adoption of any finished result; false, the
 // default, runs a fresh sweep on an unchanged red tip so a red hold re-sweeps
-// instead of stopping (gt-6prkmp). A nil config, or one with no tier_sweep
+// instead of stopping. A nil config, or one with no tier_sweep
 // block, reads false: no setting was made.
 func tierSweepReuseFinishedResult(config *DaemonPatrolConfig) bool {
 	if c := tierSweepConfig(config); c != nil {
@@ -385,7 +383,7 @@ func tierSweepReuseFinishedResult(config *DaemonPatrolConfig) bool {
 // the record is not Partial. Every other case is the zero time, which adopts
 // any finished result. A partial record gives zero on purpose: its tiers hold
 // verdicts at this tip and earlier ones carried forward, so a retry of the
-// deferred cycle still adopts the stages that finished (gt-ntnk8b).
+// deferred cycle still adopts the stages that finished.
 func tierSweepFreshAfterFor(state tierSweepState, sha string, reuse bool) time.Time {
 	if reuse || sha == "" || state.Partial || state.LastSHA != sha || state.LastRun.IsZero() {
 		return time.Time{}
@@ -426,7 +424,7 @@ func tierSweepStaleAfter(config *DaemonPatrolConfig) time.Duration {
 
 // tierSweepCoversRig reports whether the tier sweep this daemon runs sweeps
 // rig, which is what makes the sweep, not the post-land verdict, the owner of
-// the rig's GitHub promotion (gt-fn9e6.38). The patrol being off counts as no
+// the rig's GitHub promotion. The patrol being off counts as no
 // sweep: a disabled sweep that still held the promotion would leave the rig
 // promoting nowhere.
 func (d *Daemon) tierSweepCoversRig(rig string) bool {
@@ -437,7 +435,7 @@ func (d *Daemon) tierSweepCoversRig(rig string) bool {
 // patrol is on under the town's disabled list, and rig is one the sweep runs.
 // A caller outside the daemon (TierSweepCoverageFor, and through it gt promote)
 // shares it rather than restating the rule, so the coverage a promotion is
-// guarded by cannot drift from the sweep that performs it (gt-qk0pi).
+// guarded by cannot drift from the sweep that performs it.
 func tierSweepCovers(cfg *DaemonPatrolConfig, disabled map[string]bool, known []string, rig string) bool {
 	if disabled["tier_sweep"] || !IsPatrolEnabled(cfg, "tier_sweep") {
 		return false
@@ -456,8 +454,7 @@ type TierSweepCoverage struct {
 	// Covered is true when the town's tier_sweep patrol runs for the rig.
 	Covered bool
 	// LastGreenSHA is the rig's last fully green sweep, empty until one has
-	// run: while the sweep owns the rig, no other commit is promotable
-	// (gt-qk0pi).
+	// run: while the sweep owns the rig, no other commit is promotable.
 	LastGreenSHA string
 }
 
@@ -500,8 +497,7 @@ func knownRigNames(townRoot string) []string {
 // tierSweepPromoterFor resolves rig's promotion owner: a test's seam when it
 // set one, else the daemon's own builder over the rig's repository and forgejo
 // block. Nil means the daemon does not promote the rig: it names no
-// promote_target, or its promote_via leaves GitHub main to gt promote
-// (gt-182zb).
+// promote_target, or its promote_via leaves GitHub main to gt promote.
 func (d *Daemon) tierSweepPromoterFor(rigName, repo string) *promote.Promoter {
 	build := d.tierSweepSeams.promote
 	if build == nil {
@@ -512,8 +508,8 @@ func (d *Daemon) tierSweepPromoterFor(rigName, repo string) *promote.Promoter {
 
 // tierSweepPromote advances rig's GitHub main to sha, the fully green sweep's
 // commit, through the same promotion owner the post-land verdict uses: one
-// push path, one lock, one record (gt-fn9e6.38). A rig with no promote_target,
-// or one whose promote_via leaves promotion to gt promote (gt-182zb), has no
+// push path, one lock, one record. A rig with no promote_target,
+// or one whose promote_via leaves promotion to gt promote, has no
 // promoter and nothing happens; a failure is recorded in the rig's main state,
 // exactly as it is for a green post-land verdict.
 func (d *Daemon) tierSweepPromote(rigName, repo, sha string) {
@@ -529,7 +525,7 @@ func (d *Daemon) tierSweepPromote(rigName, repo, sha string) {
 // gained afterwards would wait for main to move, indefinitely on a quiet rig.
 // The rig's own record names the commit the target holds, so this promotes
 // exactly when it trails the sweep's LastGreenSHA; a rig that does not promote
-// and a record already at the green commit both do nothing (gt-fn9e6.52).
+// and a record already at the green commit both do nothing.
 func (d *Daemon) tierSweepRetryOwedPromotion(rigName, repo, sha string) {
 	if sha == "" {
 		// No green commit is recorded, so no promotion can be owed. The skip
@@ -568,8 +564,7 @@ func (d *Daemon) tierSweepPromoteWith(rigName string, p *promote.Promoter, sha s
 	// The push above runs for seconds against the network, and the landing
 	// worker writes its verdict into this same record meanwhile: re-read and
 	// carry over only the promotion State, so the verdict that landed during
-	// the push is kept rather than overwritten with the copy from before it
-	// (gt-8iq4h).
+	// the push is kept rather than overwritten with the copy from before it.
 	if st, err = state.Load(); err != nil {
 		d.logger.Printf("tier_sweep: %s: re-reading the main state: %v", rigName, err)
 		return
@@ -648,13 +643,12 @@ type tierSweepStageResult struct {
 	reason string
 	// slotWait is how long the stage's step waited for the container-gate slot
 	// before holding it, from the step's SlotWait. Elapsed begins after the
-	// hold, so a stage that sat out a queue reads as its own work alone
-	// (gt-sy14g).
+	// hold, so a stage that sat out a queue reads as its own work alone.
 	slotWait time.Duration
 	// timingNote is the start lag, tests and tail split of a runner stage's wall
 	// time (tierSweepRunnerTimingNote). It is empty for a host stage, and also
 	// when the result's stamps give no split, so the line may carry no split at
-	// all (gt-qc72jj).
+	// all.
 	timingNote string
 	// cacheNote is the over-cap figure the run's cache trim record names, or
 	// that the record could not be read (tierSweepCacheNote); empty for a host
@@ -702,7 +696,7 @@ type tierSweepSeams struct {
 	imageBudget time.Duration
 	// registry is the client the sweep asks the runner image registry with: a
 	// HEAD of the tag's manifest. Nil is the daemon's default client; a test
-	// sets one whose transport answers without a listener (gt-gg9hv.26).
+	// sets one whose transport answers without a listener.
 	registry *http.Client
 	// treeHas reports whether the checked-out tree at dir ships rel, a file or a
 	// directory, and an error when the tree cannot be read. Each stage's command
@@ -715,7 +709,7 @@ type tierSweepSeams struct {
 	// rig's repository and forgejo block.
 	promote func(rig, repo string) *promote.Promoter
 	// budget runs the daily budget check in place of TierSweepBudgetStep. Nil
-	// calls the step itself (gt-fk9qdl).
+	// calls the step itself.
 	budget func(ctx context.Context, rig, sha string)
 	// makeDir creates a rig's timings and resume directory. Nil resolves to
 	// os.MkdirAll at 0700.
@@ -731,21 +725,21 @@ type tierSweepSeams struct {
 	// imagesAnswer reports what the sweep knows about the images run for rig's
 	// green commit sha. Nil is the pair check's answer; a test sets one to steer
 	// it. A commit the answer's source holds nothing for is
-	// tierSweepImagesUnanswered, never a success (gt-ogt6jh, gt-opkfch).
+	// tierSweepImagesUnanswered, never a success.
 	imagesAnswer func(rig, sha string) tierSweepImagesAnswer
 	// writeState writes one rig's sweep record. Nil is writeTierSweepState; a
 	// test replaces it to drive a failed write, which the real filesystem will
-	// not produce on demand (gt-upeqb5).
+	// not produce on demand.
 	writeState func(townRoot, rig string, st tierSweepState) error
 	// readState reads one rig's sweep record. Nil is readTierSweepState; a test
 	// replaces it to answer the confirmation with a record another writer
-	// changed after the cycle's read (gt-upeqb5).
+	// changed after the cycle's read.
 	readState func(townRoot, rig string) (tierSweepState, error)
 	// resetRunDir empties a run's output directory and recreates it, so a stale
 	// finished result is replaced. Nil is tierSweepResetRunDir over os.RemoveAll
 	// and os.MkdirAll.
 	resetRunDir func(dir string) error
-	// keepRunDir moves a RED run aside before its reset; nil is os.Rename (gt-frv9qc).
+	// keepRunDir moves a RED run aside before its reset; nil is os.Rename.
 	keepRunDir func(from, to string) error
 }
 
@@ -758,7 +752,7 @@ const (
 	// tierSweepImagesUnanswered is a commit the pair check holds no answer for:
 	// it has not read the commit's pair, or its read did not reach it. It is not
 	// a success: the sweep cannot tell a failed build from one it never saw, so a
-	// record the answer would clear keeps what it has (gt-opkfch).
+	// record the answer would clear keeps what it has.
 	tierSweepImagesUnanswered tierSweepImagesAnswer = iota
 	// tierSweepImagesFailed is a commit whose newest images run ended failed or
 	// canceled.
@@ -786,7 +780,7 @@ func (d *Daemon) tierSweepImagesAnswerFor(rig, sha string) tierSweepImagesAnswer
 
 // tierSweepImagesFailedFor answers whether the images build for rig's green
 // commit sha is known to have failed. An answer the sweep does not hold is not
-// failed, so it lists no retry (gt-ogt6jh).
+// failed, so it lists no retry.
 func (d *Daemon) tierSweepImagesFailedFor(rig, sha string) bool {
 	return d.tierSweepImagesAnswerFor(rig, sha) == tierSweepImagesFailed
 }
@@ -800,7 +794,7 @@ const tierSweepPolecatImageFile = "/run/gt/image/polecat-image"
 // tierSweepBeadStore is the bead store the sweep files and closes beads
 // through. It declares ForceCloseWithReason, not CloseWithReason, because a
 // sweep bead is the daemon's own red-unit record, closed past an open cause
-// whether the tier went green or the run produced no result (gt-8km8uo).
+// whether the tier went green or the run produced no result.
 type tierSweepBeadStore interface {
 	Create(opts beads.CreateOptions) (*beads.Issue, error)
 	AddComment(id, text string) error
@@ -821,7 +815,7 @@ func (d *Daemon) triggerTierSweep() {
 	now := d.clk().Now()
 	// The guard's state is checked before any reason can return: a cycle past
 	// its bound holds every later trigger off, and that is the state a silent
-	// trigger would hide (gt-gg9hv.37).
+	// trigger would hide.
 	d.logTierSweepStuck(now)
 	if reason := d.patrolOffReason("tier_sweep"); reason != "" {
 		d.logTierSweepNotStarting("inactive:"+reason, func() string {
@@ -844,15 +838,15 @@ func (d *Daemon) triggerTierSweep() {
 		})
 		return
 	}
-	// A sweep hold starts no cycle, due or early; a running cycle finishes (gt-rwonzu).
+	// A sweep hold starts no cycle, due or early; a running cycle finishes.
 	if key, message, held := d.tierSweepHoldNotStarting(now); held {
 		d.logTierSweepNotStarting(key, message)
 		return
 	}
 	interval := tierSweepInterval(d.patrol())
 	dec := evaluatePatrolDue(d.config.TownRoot, "tier_sweep", d.tierSweepRun.last(), now, interval)
-	// Inside the interval, a rig whose last cycle was red may still be due early
-	// (gt-giai1). The state files pick the candidates; the bead store and
+	// Inside the interval, a rig whose last cycle was red may still be due early.
+	// The state files pick the candidates; the bead store and
 	// origin/main are read on the cycle's goroutine.
 	var early []string
 	if !dec.due {
@@ -878,7 +872,7 @@ func (d *Daemon) triggerTierSweep() {
 	d.logTierSweepNotStarting("", nil)
 	// The hold the restart reads starts here, with the cycle, not with the
 	// marker: a sweep that begins while the restart has already waited out
-	// tierSweepRestartCap gets that much of its own (gt-zvqn8).
+	// tierSweepRestartCap gets that much of its own.
 	d.tierSweepStartedAt.Store(now.UnixNano())
 	d.setTierSweepStep("start")
 	if dec.warn != "" {
@@ -887,7 +881,7 @@ func (d *Daemon) triggerTierSweep() {
 	go func() {
 		defer d.tierSweepRunning.Store(false)
 		// The step dies with the cycle, before the guard opens: a tick between
-		// the two must not name a step nothing is in (gt-gg9hv.37).
+		// the two must not name a step nothing is in.
 		defer d.setTierSweepStep("")
 		defer d.recoverPatrolPanic("tier_sweep")
 		if !dec.due {
@@ -906,7 +900,7 @@ func (d *Daemon) triggerTierSweep() {
 		// this trigger stored (now) to the same completion time the patrol
 		// record carries: the overdue rule allows a job its own run's duration
 		// on top of its cadence, and a failed append must not cost the patrol
-		// its record (gt-9g78tq).
+		// its record.
 		ended := d.clk().Now()
 		d.recordTierSweepJobRun(now, ended)
 		d.recordPatrolRun(&d.tierSweepRun, "tier_sweep", ended)
@@ -987,7 +981,7 @@ func (d *Daemon) tierSweepStepName() string {
 // logTierSweepStuck logs a cycle that has run past tierSweepStuckAfter, naming
 // its step and how long it has run, at most once per tierSweepStuckLogGap. The
 // attention queue raises the item; this line is what a reader of the daemon log
-// sees when nobody is watching the queue (gt-gg9hv.37).
+// sees when nobody is watching the queue.
 func (d *Daemon) logTierSweepStuck(now time.Time) {
 	if !d.tierSweepRunning.Load() {
 		return
@@ -1030,7 +1024,7 @@ func tierSweepEarlyDue(st tierSweepState, now time.Time) bool {
 //
 // Unlike tierSweepEarlyDue the tip has not moved: the sweep is green in every
 // local tier and only the remote images build failed, so the green tip waits
-// for the hourly interval unless this rule re-runs it early (gt-bfvhqt).
+// for the hourly interval unless this rule re-runs it early.
 func tierSweepImagesRetryDue(st tierSweepState, now time.Time, imagesFailed bool) bool {
 	return imagesFailed && tierSweepImagesRetryRecordDue(st, now)
 }
@@ -1056,7 +1050,7 @@ func tierSweepImagesRetryRecordDue(st tierSweepState, now time.Time) bool {
 
 // tierSweepImagesRetryRecorded returns the images retry pair a cycle leaves in
 // the rig's record: the retries a failed images run at the green tip has cost,
-// and the tip they belong to (gt-opkfch). prior is the record the cycle read,
+// and the tip they belong to. prior is the record the cycle read,
 // greenSHA the green tip it recorded (empty when it recorded none), early whether
 // the cycle is an early re-run, and now when it started.
 //
@@ -1093,8 +1087,7 @@ func (d *Daemon) tierSweepImagesRetryRecorded(rig string, prior tierSweepState, 
 
 // tierSweepEarlyCandidates lists the configured rigs whose record passes
 // tierSweepEarlyDue, or whose green commit's images build failed and whose
-// origin/main has moved off that tip so the re-run would sweep new work
-// (gt-heqwuy).
+// origin/main has moved off that tip so the re-run would sweep new work.
 func (d *Daemon) tierSweepEarlyCandidates(now time.Time) []string {
 	var out []string
 	for _, rig := range tierSweepRigs(d.patrol(), d.getKnownRigs()) {
@@ -1113,7 +1106,7 @@ func (d *Daemon) tierSweepEarlyCandidates(now time.Time) []string {
 // the record's own conditions hold, the images build at its green tip failed,
 // and origin/main has moved off that tip. The moved tip is the run's own
 // condition, and it is asked here too because a retry at the green tip would
-// rebuild the images that just failed, sweeping nothing new (gt-heqwuy).
+// rebuild the images that just failed, sweeping nothing new.
 //
 // Only a rig with a failed images build pays for the read: the red reason is
 // settled by the record alone. An origin/main this read cannot resolve lists
@@ -1150,7 +1143,7 @@ func (d *Daemon) tierSweepMainReader() func(context.Context, string) (string, er
 
 // tierSweepRedBeadsOpen reports whether rig has a sweep bead whose fix has not
 // landed. When idPrefix (the rig's configured beads prefix) is known it decides
-// by a bead's id, not its title, which shaping rewrites (gt-67d5ke); that is
+// by a bead's id, not its title, which shaping rewrites; that is
 // looser for a bead whose id lacks the prefix, intentionally. When idPrefix is
 // empty the prefix is not configured, and the title test decides.
 func tierSweepRedBeadsOpen(bd tierSweepBeadStore, rig, idPrefix string) (bool, error) {
@@ -1180,7 +1173,7 @@ func tierSweepRedBeadsOpen(bd tierSweepBeadStore, rig, idPrefix string) (bool, e
 // closed and whose origin/main has moved since their last cycle. A rig that
 // fails either test is left to the normal interval, without a word in the log.
 // A rig listed for a failed images build is held to the same two tests, so the
-// re-run sweeps a tip a fix could have landed on (gt-heqwuy).
+// re-run sweeps a tip a fix could have landed on.
 func (d *Daemon) runTierSweepEarly(rigs []string, now time.Time) {
 	if d.tierSweepDeferForRestart(now) {
 		return
@@ -1245,7 +1238,7 @@ func (d *Daemon) runTierSweepEarly(rigs []string, now time.Time) {
 			continue
 		}
 		// A tip the last cycle covered stands; one it only partly reached does
-		// not, which is what Partial records (gt-icmdq).
+		// not, which is what Partial records.
 		if sha == "" || sha == state.LastGreenSHA || tierSweepTipJudged(state, sha) {
 			continue
 		}
@@ -1265,8 +1258,8 @@ func (d *Daemon) runTierSweepEarly(rigs []string, now time.Time) {
 // the cycle at now, logging the skip once per pending restart, not once per
 // heartbeat.
 //
-// The deferral is bounded by the age of the oldest sweep still owed (gt-zvqn8,
-// gt-v8j5x). Every landing that
+// The deferral is bounded by the age of the oldest sweep still owed.
+// Every landing that
 // changes the binary installs it and leaves a restart pending, so during a run
 // of landings the flag is set almost continuously; an unbounded deferral left
 // the integration and race tiers — which only a sweep gates — unswept for
@@ -1276,14 +1269,14 @@ func (d *Daemon) runTierSweepEarly(rigs []string, now time.Time) {
 //
 // The age both lines carry is the owed interval (tierSweepAge), and the run
 // line has a latch of its own: shared with the skip line's, a restart that had
-// already deferred a younger sweep would swallow it (gt-icmdq).
+// already deferred a younger sweep would swallow it.
 func (d *Daemon) tierSweepDeferForRestart(now time.Time) bool {
 	if !d.upgradeRestartDrains() {
 		return false
 	}
 	age, swept, owed := d.tierSweepAge(now)
 	// The read above resolved these starts, so the dating write happens here:
-	// tierSweepAge only reads (gt-icmdq).
+	// tierSweepAge only reads.
 	for _, o := range owed {
 		d.tierSweepStampOwed(o.rig, o.since)
 	}
@@ -1311,7 +1304,7 @@ func (d *Daemon) tierSweepDeferForRestart(now time.Time) bool {
 
 // tierSweepOwed is a rig whose owed interval this read resolved a start for,
 // with that start: the caller writes it (tierSweepStampOwed). The read itself
-// writes nothing (gt-o3hb4).
+// writes nothing.
 type tierSweepOwed struct {
 	rig   string
 	since time.Time
@@ -1326,11 +1319,11 @@ type tierSweepOwed struct {
 // with no green sweep to compare origin/main against — its own last run. A tip
 // this read cannot read dates nothing, and leaves the last run measuring, so
 // the next read that can read the tip dates the interval from the move it sees
-// then rather than freezing a guess for good (gt-o3hb4).
+// then rather than freezing a guess for good.
 //
 // A rig caught up with origin/main is left out: its LastRun goes stale while the
 // patrol runs hourly, and counting it would retire the restart's deferral for
-// the busy rigs (gt-v8j5x). A rig whose tip cannot be read counts as not caught
+// the busy rigs. A rig whose tip cannot be read counts as not caught
 // up, since a sweep that may be starved must not be hidden.
 //
 // The second result is false when no remaining rig has a readable record yet —
@@ -1417,7 +1410,7 @@ func (d *Daemon) tierSweepStampOwed(rig string, since time.Time) {
 // now. The record is re-read for the write, so the stamp never overwrites a
 // field another writer changed after the cycle read it (tierSweepState). An
 // undated confirmation leaves the evidence aging, so a failed
-// read or write makes the caller defer and the heartbeat retry (gt-upeqb5).
+// read or write makes the caller defer and the heartbeat retry.
 func (d *Daemon) tierSweepStampConfirmed(rig string, now time.Time) bool {
 	read := d.tierSweepSeams.readState
 	if read == nil {
@@ -1465,7 +1458,7 @@ func (d *Daemon) recordTierSweepJobRun(started, ended time.Time) {
 // recordTierSweepCacheTrimRun appends one finished run's cache trim figures to
 // the town's job ledger, dated from the line's elapsed_ms. A run that left no
 // line (an earlier image) records nothing, an unreadable one logs its error, and
-// a refused append logs one line; none changes the sweep's verdict or line (gt-oh2ywo).
+// a refused append logs one line; none changes the sweep's verdict or line.
 func (d *Daemon) recordTierSweepCacheTrimRun(rig, outDir string) {
 	stats, ok, err := sweeprunner.ReadCacheTrimStats(filepath.Join(outDir, sweeprunner.LogsDirName))
 	if err != nil {
@@ -1498,7 +1491,7 @@ func (d *Daemon) runTierSweep() bool {
 	}
 	// The cycle's first line. A cycle that never reaches a stage still says
 	// what asked it to start, and a reader dating the silence has the
-	// due-ness the trigger used (gt-gg9hv.37).
+	// due-ness the trigger used.
 	dec := evaluatePatrolDue(d.config.TownRoot, "tier_sweep", d.tierSweepRun.last(),
 		d.clk().Now(), tierSweepInterval(pc))
 	d.logger.Printf("tier_sweep: cycle started (due: %s)", dec.note)
@@ -1562,18 +1555,18 @@ func (d *Daemon) runTierSweepRig(ctx context.Context, cycle *dogCycle, rig strin
 	if sha != "" && sha == state.LastGreenSHA {
 		// Nothing new to sweep, but the promotion the last green sweep named
 		// may still be outstanding: retrying it here is the only place a quiet
-		// rig would ever retry it (gt-fn9e6.52).
+		// rig would ever retry it.
 		d.tierSweepRetryOwedPromotion(rig, repo, state.LastGreenSHA)
 		// The green ref is retried here for the same reason: a push that
 		// failed, or that a previous process never made, would otherwise wait
-		// for main to move before the image build saw the commit
-		// (gt-gg9hv.61). The publish lists the ref first, so a ref already at
+		// for main to move before the image build saw the commit.
+		// The publish lists the ref first, so a ref already at
 		// the commit costs no push.
 		d.tierSweepPublishGreenRef(rig, state.LastGreenSHA)
 		// The tip is still the green one, so this cycle confirms rather than
 		// repeats it: LastGreenAt dates the sweep that proved the tip and does
 		// not move while main idles, so without this write the evidence of a
-		// healthy quiet main only ages (gt-upeqb5).
+		// healthy quiet main only ages.
 		if !d.tierSweepStampConfirmed(rig, d.clk().Now()) {
 			return false
 		}
@@ -1585,7 +1578,7 @@ func (d *Daemon) runTierSweepRig(ctx context.Context, cycle *dogCycle, rig strin
 		// This run is the retry of a cycle that deferred, so the tip's verdict
 		// is already in the record and re-deriving it costs the rig its whole
 		// stage budget. A cadence run still re-sweeps an unchanged tip: that is
-		// how a red recovers without waiting for main to move (gt-zq1pb).
+		// how a red recovers without waiting for main to move.
 		cycle.skipStep(rig, "origin/main "+shortSHA(sha)+" already judged by the last cycle")
 		d.logger.Printf("tier_sweep: %s: origin/main %s already judged by the last cycle; skipping the re-run", rig, shortSHA(sha))
 		return true
@@ -1596,8 +1589,7 @@ func (d *Daemon) runTierSweepRig(ctx context.Context, cycle *dogCycle, rig strin
 // tierSweepTipJudged reports whether state already carries a verdict for sha:
 // the last cycle saw that tip and ran every stage it planned at it, so the
 // record holds a verdict for every tier the sweep covers. A tip that cycle only
-// partly reached is not judged, because the record leaves tiers of it unjudged
-// (gt-icmdq).
+// partly reached is not judged, because the record leaves tiers of it unjudged.
 func tierSweepTipJudged(state tierSweepState, sha string) bool {
 	return sha != "" && sha == state.LastSHA && !state.Partial
 }
@@ -1606,10 +1598,9 @@ func tierSweepTipJudged(state tierSweepState, sha string) bool {
 // rig's tip was written by a cycle that never judged every rig. The sweep's own
 // last-run clock advances only on a cycle that did, so a rig record newer than
 // that clock is an unfinished cycle's work and the run reading it is that
-// cycle's retry (gt-zq1pb). A record an early re-run wrote, and one past the
+// cycle's retry. A record an early re-run wrote, and one past the
 // sweep's staleness bound, are neither: their tips are the cadence run's to
-// judge, so a red that recovered is re-read rather than held until main moves
-// (gt-1911b).
+// judge, so a red that recovered is re-read rather than held until main moves.
 func (d *Daemon) tierSweepJudgedByADeferredCycle(state tierSweepState) bool {
 	if state.EarlyRun {
 		return false
@@ -1620,7 +1611,7 @@ func (d *Daemon) tierSweepJudgedByADeferredCycle(state tierSweepState) bool {
 	// The clock is read the way the trigger reads it, with the completion this
 	// process recorded: after a failed clock save the disk alone is older than
 	// the cycle that judged the tip, and reading it would call that cycle's
-	// verdict a deferral's (gt-zq1pb).
+	// verdict a deferral's.
 	lastRun, found, _, err := latestPatrolLastRun(d.config.TownRoot, "tier_sweep", d.tierSweepRun.last())
 	if err != nil {
 		// An unreadable clock says nothing about a deferral, so the tip keeps
@@ -1676,7 +1667,7 @@ func tierSweepTierList(stages []tierSweepStage) string {
 
 // tierSweepRunKind names which run writes a record: the hourly town-wide cycle,
 // whose records a deferral's retry may read as its own work, or an early re-run,
-// whose records it may not (gt-1911b).
+// whose records it may not.
 type tierSweepRunKind bool
 
 const (
@@ -1687,14 +1678,14 @@ const (
 // tierSweepRigCycle runs the stages, writes the record, and files or closes the
 // beads the verdicts imply. The record says which run wrote it: kind is
 // tierSweepEarlyRun for an early re-run. sha is the tip to sweep unless a mark
-// from an interrupted cycle names the commit to resume (gt-vbdeh9).
+// from an interrupted cycle names the commit to resume.
 func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, repo, sha string, state tierSweepState, now time.Time, kind tierSweepRunKind) bool {
 	seams := d.tierSweepSeams
 
 	// A cycle the daemon was interrupted under leaves a mark naming its commit.
 	// Taking it before the checkout makes the tree, run ids, record and
 	// promotion all name that commit, instead of a newer tip whose result the
-	// interrupted run would lose (gt-vbdeh9).
+	// interrupted run would lose.
 	sha = d.tierSweepResumeSHA(rig, sha, now)
 
 	stepStart := d.clk().Now()
@@ -1724,9 +1715,9 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 	stages := tierSweepStages(rig)
 	// The mark names the commit this cycle sweeps before its first stage runs,
 	// so a daemon that dies mid-cycle resumes that commit rather than a newer
-	// tip whose result it would lose (gt-vbdeh9). One deferred step clears it on
+	// tip whose result it would lose. One deferred step clears it on
 	// every return, whatever the cycle's outcome: a mark left after a failed
-	// record write would sweep that commit again on every cycle (gt-nz89cq). A
+	// record write would sweep that commit again on every cycle. A
 	// cycle whose context ended keeps it, for the restart drain that reads it.
 	markErr := writeTierSweepInFlight(d.config.TownRoot, rig, tierSweepInFlightMark{SHA: sha, Started: now})
 	if markErr != nil {
@@ -1743,7 +1734,7 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 	// The cycle's start, logged before the first stage runs so the dashboard's
 	// tiersweep feed section reads a sweep as running from its true beginning,
 	// over the stages it will run, instead of inferring it from a stage
-	// finishing (gt-rntre). Nothing reaches here for a skipped cycle.
+	// finishing. Nothing reaches here for a skipped cycle.
 	d.logger.Printf("tier_sweep: %s: sweep started %s (%s)", rig, shortSHA(sha), tierSweepTierList(stages))
 	run := seams.run
 	if run == nil {
@@ -1756,7 +1747,7 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 	deferred := false
 	// starvedTiers names the tiers a stage was cut off before it could print:
 	// each has no verdict of this cycle, so the record keeps the one it had and
-	// the cycle is Partial (gt-34r68).
+	// the cycle is Partial.
 	starvedTiers := map[string]bool{}
 	treeHas := seams.treeHas
 	if treeHas == nil {
@@ -1765,8 +1756,8 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 	// A full red record that judged this very commit hands every stage its
 	// LastRun as freshAfter, so the result behind the red is stale and the
 	// runner runs fresh: that is how a cured cause clears a red hold with no
-	// landing (gt-6prkmp, gt-ntnk8b). reuse_finished_result true hands zero and
-	// keeps the old adoption (gt-fmlzbk).
+	// landing. reuse_finished_result true hands zero and
+	// keeps the old adoption.
 	pc := d.patrol()
 	reuse := tierSweepReuseFinishedResult(pc)
 	fresh := tierSweepFreshAfterFor(state, sha, reuse)
@@ -1778,17 +1769,17 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 	var workStarts []time.Time
 	for _, planned := range stages {
 		// The stage's own start, so `gt tail` shows a slow or hung stage on the
-		// line that names it (gt-iqzr0).
+		// line that names it.
 		stageStart := d.clk().Now()
 		d.setTierSweepStep(planned.step)
 		// The command is picked from the tree this cycle checked out, before the
-		// stage runs (gt-j0wki). A tree with neither the Go command nor
+		// stage runs. A tree with neither the Go command nor
 		// cmd/tier-sweep runs nothing, and a tree that cannot be read runs nothing
 		// either: the stage is RED with the reason, never skipped.
 		st, runnable, treeErr := planned.resolveIn(func(rel string) (bool, error) { return treeHas(dir, rel) })
 		// freshAfter travels with the stage copy this cycle runs, so the runner
 		// branch sees the record's LastRun and discards a finished result at or
-		// before it (gt-fmlzbk).
+		// before it.
 		st.freshAfter = fresh
 		res := tierSweepStageResult{exitCode: -1, ran: true, output: tierSweepNoCommandReason + "\n", reason: tierSweepNoCommandReason}
 		switch {
@@ -1814,14 +1805,14 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 			// own timeout killed it, so a stage cut off here arrives as exit -1
 			// with no summary line, and reading that as RED files a bead
 			// against a stage that never finished. Nothing was learned about
-			// the tree, so the cycle defers (gt-zq1pb).
+			// the tree, so the cycle defers.
 			d.logger.Printf("tier_sweep: %s: %s stage: the cycle's deadline ended it (exit %d, %v); deferring",
 				rig, st.tiers[0], res.exitCode, ctx.Err())
 			deferred = true
 			continue
 		}
 		// The tier a cut-off stage's own output shows it ended in, and the tiers
-		// it never named, which therefore never started (gt-34r68). A stage
+		// it never named, which therefore never started. A stage
 		// whose result carried a reason has no output to read.
 		endedIn := ""
 		neverStarted := map[string]bool{}
@@ -1841,7 +1832,7 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 					// The stage was cut off before this tier, so it never began
 					// and its silence is not a verdict against it. The record
 					// keeps the tier's previous verdict and the cycle is
-					// Partial, so the next one re-runs it (gt-34r68).
+					// Partial, so the next one re-runs it.
 					d.logger.Printf("tier_sweep: %s: %s did not run: %s", rig, tier, starvedNote)
 					starvedTiers[tier] = true
 					continue
@@ -1866,13 +1857,13 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 				d.logger.Printf("tier_sweep: %s: %s EMPTY: the tier ran no commands (GREEN)", rig, tier)
 			}
 			// The command that ran for this tier in this rig's tree, which the
-			// sweep bead's check command names (gt-j0wki). Empty when none ran.
+			// sweep bead's check command names. Empty when none ran.
 			if runnable {
 				ts.Command = st.command()
 			}
 			// The stage held the slot, so its wait is the tiers' own: a tier
 			// whose wall was mostly the queue says so in the record, apart from
-			// the run time (gt-sy14g).
+			// the run time.
 			if st.slot {
 				ts.SlotWaitSeconds = int(res.slotWait.Round(time.Second).Seconds())
 			}
@@ -1885,8 +1876,8 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 		if st.slot && res.slotWait >= time.Second {
 			waitNote = fmt.Sprintf(" (slot wait %s)", res.slotWait.Round(time.Second))
 		}
-		// The runner's note sits between the elapsed time and any slot wait
-		// (gt-qc72jj); the cache note ends the line (gt-fa3pkl).
+		// The runner's note sits between the elapsed time and any slot wait;
+		// the cache note ends the line.
 		d.logger.Printf("tier_sweep: %s: %s finished (exit %d) in %s%s%s%s; last lines:\n%s",
 			rig, st.tiers[0], res.exitCode, stageElapsed.Round(time.Second), res.timingNote, waitNote, res.cacheNote, lastLines(res.output))
 		workStarts = append(workStarts, res.workStart)
@@ -1918,8 +1909,8 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 	state.LastRun = now
 	state.EarlyRun = bool(kind)
 	// partial covers both kinds of incomplete cycle: one that deferred, and one
-	// whose multi-tier stage was starved before its later tiers could print
-	// (gt-34r68). Neither says anything about the tiers it did not judge.
+	// whose multi-tier stage was starved before its later tiers could print.
+	// Neither says anything about the tiers it did not judge.
 	partial := deferred || len(starvedTiers) > 0
 	state.Tiers = tierSweepRecordedTiers(results, prior, stages, sha, partial)
 	state.LastSHA = sha
@@ -1933,7 +1924,7 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 	if green {
 		state.LastGreenSHA = sha
 		// The cycle's finish, read after the stages have run: the green tip is
-		// dated by when it was proved, not by when the cycle was due (gt-igrpge).
+		// dated by when it was proved, not by when the cycle was due.
 		state.LastGreenAt = d.clk().Now()
 		// Caught up with the tip it covered: nothing is owed.
 		state.OwedSince = time.Time{}
@@ -1942,11 +1933,11 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 		// against; the heartbeat dates the rest (tierSweepAge). A cycle must
 		// leave an interval that is already running alone, or a rig that fails
 		// every hour would hold a fresh age and never reach the bound that
-		// retires the restart's deferral (gt-icmdq).
+		// retires the restart's deferral.
 		state.OwedSince = now
 	}
 	// The retries this cycle spent on a failed images run, written beside the
-	// tip they belong to in the same atomic record (gt-opkfch). A cycle that
+	// tip they belong to in the same atomic record. A cycle that
 	// produced a new green sha owns no retry at the old one, and neither does
 	// one whose images are published.
 	state.ImagesRetries, state.ImagesRetrySHA = d.tierSweepImagesRetryRecorded(rig, prior, state.LastGreenSHA, kind == tierSweepEarlyRun, now)
@@ -1956,13 +1947,13 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 		return false
 	}
 	// A cycle that covered every tier green is the verdict that advances the
-	// rig's GitHub main (gt-fn9e6.38): it is the only check that saw every
+	// rig's GitHub main: it is the only check that saw every
 	// tier at this commit. A red or partial cycle promotes nothing.
 	if green {
 		d.tierSweepPromote(rig, repo, sha)
 		// The image build's ref is not part of the promotion: a rig that
 		// promotes nowhere still publishes its green commits when
-		// tier_sweep.image_rigs names it (gt-gg9hv.61).
+		// tier_sweep.image_rigs names it.
 		d.tierSweepPublishGreenRef(rig, sha)
 	}
 	cycle.closeStep(rig)
@@ -1972,7 +1963,7 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 	d.tierSweepRecordFlakes(rig, sha, flaked)
 	d.tierSweepRecordBeads(rig, sha, results)
 	// The daily budget check runs last and holds nothing: its verdict never
-	// touches the sweep record, the green sha or the bead store (hq-jk295).
+	// touches the sweep record, the green sha or the bead store.
 	// The cycle does not wait for it: StartTierSweepBudget runs the check on
 	// its own goroutine under the daemon's context. The launcher runs one
 	// sweep Job per rig, so a gastown cycle that starts while the budget Job
@@ -1982,7 +1973,7 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 }
 
 // tierSweepMarkFlakes returns, sorted, the tiers GREEN in results that were RED
-// at sha in the record being replaced (gt-i7ye8m). results is not changed.
+// at sha in the record being replaced. results is not changed.
 func tierSweepMarkFlakes(prior tierSweepState, sha string, results map[string]tierSweepTierResult) []string {
 	var flaked []string
 	for tier, res := range results {
@@ -2011,7 +2002,7 @@ func (d *Daemon) tierSweepNoteFlakes(rig, sha string, prior tierSweepState, resu
 // tier the schedule names and this one never judged. A
 // tier nothing re-ran has no new verdict, and dropping the old one reads as a
 // clear the sweep never took: the red tier's beads stay open while its
-// attention item retires (gt-euxf1). A tier the schedule no longer names is
+// attention item retires. A tier the schedule no longer names is
 // dropped rather than carried, because no cycle would ever re-run it.
 func tierSweepRecordedTiers(results map[string]tierSweepTierResult, prior tierSweepState, stages []tierSweepStage, sha string, partial bool) map[string]tierSweepTierResult {
 	recorded := make(map[string]tierSweepTierResult, len(results))
@@ -2038,7 +2029,7 @@ func tierSweepRecordedTiers(results map[string]tierSweepTierResult, prior tierSw
 				// A record written before a verdict carried its own tip dates
 				// every tier in it at its LastSHA. Passing that tip on keeps
 				// the readers from falling back to this cycle's and dating
-				// the verdict to a commit nothing judged it at (gt-euxf1).
+				// the verdict to a commit nothing judged it at.
 				carried.SHA = prior.LastSHA
 			}
 			recorded[tier] = carried
@@ -2052,8 +2043,7 @@ func tierSweepRecordedTiers(results map[string]tierSweepTierResult, prior tierSw
 // count, a tier it judged drops out (so that is what resets the count), and any
 // other tier keeps the count it had: a cycle that deferred ran no stage, which
 // says nothing about a tier. A tier the schedule no longer names is dropped
-// too, since no cycle would ever judge it again and its count could only grow
-// (gt-r2e0h).
+// too, since no cycle would ever judge it again and its count could only grow.
 func tierSweepStarvedCycles(prior map[string]int, results map[string]tierSweepTierResult, starved map[string]bool, stages []tierSweepStage) map[string]int {
 	out := map[string]int{}
 	for _, st := range stages {
