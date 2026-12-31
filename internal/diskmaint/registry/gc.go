@@ -19,7 +19,7 @@ const collectConfigPath = "/etc/docker/registry/config.yml"
 // deadline still gets a bounded collect. It is the timeout the collect has always
 // carried (thirty minutes): a caller whose deadline is shorter gets the shorter
 // value (see collectTimeout), and internal/polecatimage reads the constant
-// below, so lowering it would change the retention's behavior there (gt-a5gan).
+// below, so lowering it would change the retention's behavior there.
 const collectCeilingSeconds = 30 * 60
 
 // CollectTimeoutSeconds is collectCeilingSeconds as the number the command

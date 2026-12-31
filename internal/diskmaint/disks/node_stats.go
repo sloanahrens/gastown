@@ -23,8 +23,7 @@ type nodeStats struct {
 //
 // A summary without node.fs, without either byte count, with a capacity that is
 // not positive, or with a share outside 0-100 is an error, never a reading: the
-// patrol must not mistake a disk it could not measure for an empty one
-// (gt-gg9hv.24.3).
+// patrol must not mistake a disk it could not measure for an empty one.
 func ParseNodeStats(summary string) (float64, error) {
 	u, err := ParseNodeStatsUsage(summary)
 	return u.UsedPct, err
@@ -32,7 +31,7 @@ func ParseNodeStats(summary string) (float64, error) {
 
 // ParseNodeStatsUsage is ParseNodeStats plus the byte counts the share is
 // computed from, so a caller that records a trend keeps the bytes the share
-// came from rather than a percent alone (gt-gj8zbw).
+// came from rather than a percent alone.
 func ParseNodeStatsUsage(summary string) (Usage, error) {
 	var stats nodeStats
 	if err := json.Unmarshal([]byte(summary), &stats); err != nil {

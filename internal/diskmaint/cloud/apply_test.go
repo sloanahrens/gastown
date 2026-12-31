@@ -535,8 +535,8 @@ func TestApplyReportsALedgerThatCannotBeWritten(t *testing.T) {
 	}
 }
 
-// TestApplyReturnsAnErrorWhenEveryRemovalFailed holds the third review's major
-// (gt-367d34): a run in which no image was removed is an error as well as a ledger
+// TestApplyReturnsAnErrorWhenEveryRemovalFailed holds the third review's major:
+// a run in which no image was removed is an error as well as a ledger
 // line, while one failure among successes (the test above) is not. The build
 // cache prune ran, and it does not turn the run into a success.
 func TestApplyReturnsAnErrorWhenEveryRemovalFailed(t *testing.T) {
