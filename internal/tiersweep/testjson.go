@@ -22,7 +22,7 @@ type testEvent struct {
 // seconds it took, and whether it passed, failed or was skipped. A subtest is
 // not listed; its time is inside the Elapsed of the test that holds it. Raw is
 // the event's line as the stream carried it, without its line break, so a
-// report can quote the figure's source (gt-5bkkl8).
+// report can quote the figure's source.
 type TestTime struct {
 	Test    string
 	Package string

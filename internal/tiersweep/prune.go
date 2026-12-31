@@ -30,7 +30,7 @@ type PruneEntry struct {
 // sorted by path. A symlink is never one, even when it points at a directory:
 // the Lstat answer carries the link, not the target. An entry that vanished
 // between the listing and its Lstat is skipped, since a concurrent sweep may
-// have pruned it first (gt-xk9my).
+// have pruned it first.
 //
 // The name test decides every candidate: only the pattern followed by at least
 // one character, with no path separator, so a listing can never point the prune
@@ -43,7 +43,7 @@ func PruneCandidates(host Host, dir string, now time.Time, maxAge time.Duration)
 
 // pruneCandidates is PruneCandidates with one path held back: the sweep's own
 // log directory, which Run passes as skip. Run keeps it out by name rather than
-// by age, so the rule holds however old its mtime is (gt-xk9my). An empty skip
+// by age, so the rule holds however old its mtime is. An empty skip
 // holds nothing back.
 func pruneCandidates(host Host, dir string, now time.Time, maxAge time.Duration, skip string) ([]PruneEntry, error) {
 	entries, err := host.ReadDir(dir)

@@ -17,11 +17,11 @@ import (
 // run uses that file. What keeps a bad value from costing a file is what the run
 // removes, not where it sits: the run deletes the record only when it is a
 // regular file in a real directory whose every line is a resume record, so a
-// variable that names anything else loses nothing (gt-loqew).
+// variable that names anything else loses nothing.
 
 // Resume is the record of the packages a sweep already passed at one commit,
-// so a sweep a restart cut picks up where it stopped instead of starting over
-// (gt-loqew). It is keyed by the commit, the skip list and the environment as
+// so a sweep a restart cut picks up where it stopped instead of starting over.
+// It is keyed by the commit, the skip list and the environment as
 // well as the package, so a record never carries a pass across a different
 // code, a different list of what runs or a different build environment.
 type Resume struct {
@@ -43,7 +43,7 @@ type Resume struct {
 	failed bool
 	// torn is set when the record as last read ends without a newline: its last
 	// line is a torn one, and the next append starts a new line so it is not
-	// glued onto the torn one (gt-loqew).
+	// glued onto the torn one.
 	torn bool
 }
 
@@ -167,7 +167,7 @@ func (r *Resume) Record(tier, name string) {
 // Remove deletes the record a GREEN run leaves nothing to resume from. It must
 // be a regular file on Lstat in a real directory, it must hold only resume
 // records, and it goes with one os.Remove. A host that wired no Remove keeps the
-// record and says so (gt-xk9my).
+// record and says so.
 func (r *Resume) Remove(host Host) {
 	if host.Remove == nil {
 		r.report("remove", errors.New("skipped, host has no Remove"))
@@ -272,8 +272,7 @@ func (r *Resume) report(verb string, err error) {
 // ParseResume reads resume lines into the packages they hold as passed at the
 // key given, keyed by TimingsKey. A line that does not parse, such as one a
 // restart tore, is dropped, and so is one whose key or verdict does not match:
-// reading either as a pass would report a package that never finished
-// (gt-loqew).
+// reading either as a pass would report a package that never finished.
 func ParseResume(data []byte, key ResumeKey) map[string]bool {
 	passed := make(map[string]bool)
 	for _, line := range strings.Split(string(data), "\n") {
@@ -301,14 +300,14 @@ func skipHash(list string) string {
 // envHash keys a record to the environment the sweep's children inherit: the go
 // command reads GOFLAGS from it, and a changed value can change which tests
 // build or run, so a record written under one GOFLAGS is not a pass under
-// another (gt-loqew).
+// another.
 func envHash(goflags string) string {
 	return hashString("GOFLAGS=" + goflags)
 }
 
 // goflags is the GOFLAGS a run's children inherit, read only from the host's
 // environment: a host that wires no Env has none to read, so it is empty and the
-// process's own environment is never consulted (gt-loqew).
+// process's own environment is never consulted.
 func goflags(host Host) string {
 	if host.Env == nil {
 		return ""

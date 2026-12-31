@@ -14,7 +14,7 @@ import (
 )
 
 // shardText is shard.txt: the packages the integration tier runs as K shards of
-// one test binary, one "./package K" per line (gt-rw118).
+// one test binary, one "./package K" per line.
 //
 //go:embed shard.txt
 var shardText string
@@ -104,7 +104,7 @@ func shardBinName(tier, name string) string {
 // the same -test.timeout and -test.count go test gives its binary, the
 // -test.paniconexit0 it adds, and -test.v=test2json, so its terminal events name
 // the tests that ran. A value joins its flag with "=", so no bare value follows
-// the binary (gt-lzwyc8).
+// the binary.
 func shardArgv(prefix []string, pkg, bin string, tests []string, timeout string) []string {
 	return append(append([]string{}, prefix...), "go", "tool", "test2json", "-t", "-p", pkg, bin,
 		"-test.run="+RunPattern(tests), "-test.count=1", "-test.paniconexit0",
@@ -124,8 +124,8 @@ func (r *Runner) testWalls(tier, name string, names []string) map[string]float64
 }
 
 // prepareGroup builds the package's test binary once, lists the tests it holds
-// and partitions them into the group's shards, balanced by the last run's walls
-// (gt-rw118). A step that fails leaves the group with prepErr and no shards, and
+// and partitions them into the group's shards, balanced by the last run's walls.
+// A step that fails leaves the group with prepErr and no shards, and
 // its log names the step and shows what the step printed.
 func (r *Runner) prepareGroup(tier, dir string, prefix, args []string, t *task) {
 	g := t.group
@@ -200,7 +200,7 @@ func (r *Runner) runShard(t *task, begin func()) packageResult {
 // the build and the list printed, then each shard's text in shard order. The
 // package is RED when a step failed, a shard failed, or a listed test appears in
 // no shard's output: a shard that drops a test cannot pass, and the missing name
-// is in the log (gt-rw118).
+// is in the log.
 func (r *Runner) finishGroup(tier string, t *task) {
 	g := t.group
 	var text strings.Builder

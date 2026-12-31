@@ -172,7 +172,7 @@ func TestRunPatternEmptyShardSelectsNothing(t *testing.T) {
 
 // TestRunPatternRefusesSubtestNames: a name with a '/' is a subtest path that no
 // shard pattern can select, so RunPattern panics for it, alone or beside a
-// top-level name. Dropping it would leave a shard that looks complete (gt-m1h7x).
+// top-level name. Dropping it would leave a shard that looks complete.
 func TestRunPatternRefusesSubtestNames(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

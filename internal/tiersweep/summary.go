@@ -24,11 +24,11 @@ func FormatDuration(seconds int) string {
 //
 // logDir amends the signature gt-tpg0p.97 states, which has no field the
 // "(logs <dir>)" text could come from; the caller's Options.LogDir is the
-// directory a sweep writes its package logs into (gt-jtyrs).
+// directory a sweep writes its package logs into.
 //
 // A tier with a failure is RED and names its failures when it has names. A
 // tier that counted nothing is RED too, since an empty tier's list broke and
-// GREEN would report nothing as passing (gt-tqxdd). Skips alone are GREEN:
+// GREEN would report nothing as passing. Skips alone are GREEN:
 // TIER_SWEEP_SKIP is deliberate.
 func Summary(tier, logDir string, passed, failed, skipped int, failedNames string, seconds int) (line string, red bool) {
 	verdict, note := "GREEN", ""
