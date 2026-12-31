@@ -2,10 +2,6 @@
 
 > Config-driven capacity-controlled polecat dispatch.
 
-The live town leaves deferred dispatch off (`scheduler.max_polecats` is -1,
-direct dispatch). Work is handed out there by the
-[spec dispatcher](../guides/spec-dispatcher.md).
-
 ## Quick Start
 
 This scheduler is off unless `scheduler.max_polecats` is above 0: at 0 or -1,
