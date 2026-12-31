@@ -137,6 +137,22 @@ func TestRedMainRevertsARedRunThatNamedNoUnit(t *testing.T) {
 	}
 }
 
+// A run the stop cut short files no revert and spends no git read on a named
+// unit's diff. A red that names no unit is not rerun, so this guard is the only
+// cancellation check it meets.
+func TestRedMainSkipsTheDiffReadWhenTheContextIsCancelled(t *testing.T) {
+	t.Parallel()
+	h := newRevertHarness(t, greenSHA)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	h.r.Red(ctx, "make test-slow", PostLand{BeadID: "gt-cul", Commit: redSHA, Target: "main"},
+		PostLandResult{ExitCode: 2, Tail: "build failed\n"})
+
+	if h.diffCalls != 0 || len(h.reverts) != 0 {
+		t.Fatalf("diff reads %d, reverts %v; want a cancelled red to read no diff and file no revert", h.diffCalls, h.reverts)
+	}
+}
+
 func TestRedMainDoesNotRevert(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
