@@ -5,7 +5,7 @@ import "fmt"
 // BDSamplesFloor is the oldest bd commit the daemon image may be pinned to: the
 // beads commit that has `bd sample` and `bd mol bond --root-only`. The rule is
 // that the pin descends from the samples build, not that the pin is the samples
-// build (gt-tgje6t): a later bd commit keeps both verbs, while a pin back at the
+// build: a later bd commit keeps both verbs, while a pin back at the
 // schema-66 build is what gt-fenu9p reverted.
 const BDSamplesFloor = "0f9f640fe0f1a4162f3aebdef7994135b1167a85"
 

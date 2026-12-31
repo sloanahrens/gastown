@@ -47,7 +47,7 @@ func TestBuildBDOnly(t *testing.T) {
 		t.Errorf("removed %d worktrees, want the one bd worktree", len(run.removed))
 	}
 	// The stamps are the ones BuildBinaries' bd build carries, so the two
-	// images' bd report one build id (gt-glsx8).
+	// images' bd report one build id.
 	binaries, binaryRun := builderFor(t)
 	if _, err := binaries.BuildBinaries(context.Background(), testRev); err != nil {
 		t.Fatalf("BuildBinaries: %v", err)
@@ -58,7 +58,7 @@ func TestBuildBDOnly(t *testing.T) {
 }
 
 // TestStageGatewayContext: the staged context holds bd.real, bdgw, bdshim and
-// verbs.json (gt-x1h99v); the policy is the built rev's bytes, never the working
+// verbs.json; the policy is the built rev's bytes, never the working
 // tree's; and the result names the full bd commit bd.real was stamped with.
 func TestStageGatewayContext(t *testing.T) {
 	t.Parallel()

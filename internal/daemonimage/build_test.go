@@ -215,7 +215,7 @@ func builderFor(t *testing.T) (Builder, *fakeRunner) {
 
 // wantBinaryNames is the six binaries BuildBinaries writes, in the order it
 // returns their paths. gt-wrap is the bd the image puts on PATH, with the real
-// bd beside it as bd.real (gt-p4xncz).
+// bd beside it as bd.real.
 var wantBinaryNames = []string{"gt", "bd", "om", "gt-wrap", "trackerd", "trackerbackup"}
 
 // checkBinaryNames fails the test unless paths name wantBinaryNames in order. A
@@ -286,7 +286,7 @@ func TestBuildBinariesRecordsTheCrossCompile(t *testing.T) {
 // TestBuildBinariesBuildsGtWrap: the image's bd is the gt-wrap forwarder, so
 // BuildBinaries builds cmd/gt-wrap from the gt checkout at rev for linux/arm64,
 // beside the five binaries, with the -s -w strip flags and no -ldflags stamp, and
-// from the worktree root rather than the tracker module (gt-p4xncz).
+// from the worktree root rather than the tracker module.
 func TestBuildBinariesBuildsGtWrap(t *testing.T) {
 	t.Parallel()
 	b, run := builderFor(t)
@@ -414,7 +414,7 @@ func TestBuildBinariesBuildsFromTheTrackerModule(t *testing.T) {
 			t.Errorf("%s worktree = checkout %s at %s, want the gt checkout %s at %s", build.name, add.src, add.commit, b.GTSrc, testRev)
 		}
 		// tracker/ is its own module: a compile run from the worktree root cannot
-		// name its packages, which failed every image build (gt-voam40). The fake
+		// name its packages, which failed every image build. The fake
 		// worktree declares the module under tracker/ and nothing at its root, so
 		// this fails when the build is pointed at the root.
 		if got := call.module; got != fakeTrackerModule {
@@ -462,7 +462,7 @@ func TestBuildBinariesStartsFromTheHermeticEnvironment(t *testing.T) {
 
 // TestGTCommitStampUsesBuildstamp: gt records the buildstamp stamp of the full
 // commit a build resolves, not git's abbreviation of it, so the stamp cannot
-// drift when git's abbreviation length changes (gt-x5kgt). It goes red if the
+// drift when git's abbreviation length changes. It goes red if the
 // stamp cuts at any width but buildstamp.Len.
 func TestGTCommitStampUsesBuildstamp(t *testing.T) {
 	t.Parallel()
@@ -480,8 +480,8 @@ func TestGTCommitStampUsesBuildstamp(t *testing.T) {
 
 // TestGTBuildStampsVersionAndCommit: the image's gt link line stamps Version and
 // Commit with the same short commit, so `gt version` names that commit on its
-// first line (gt-yjzepk.14), and carries the -s -w strip flags ahead of those
-// stamps (gt-aermmg). It goes red if the Version flag is dropped, if the two
+// first line, and carries the -s -w strip flags ahead of those
+// stamps. It goes red if the Version flag is dropped, if the two
 // flags carry different values, or if the strip flags go.
 func TestGTBuildStampsVersionAndCommit(t *testing.T) {
 	t.Parallel()
@@ -497,9 +497,9 @@ func TestGTBuildStampsVersionAndCommit(t *testing.T) {
 }
 
 // TestBDBuildFlagsAreUnchanged: the image's bd link line leads with the
-// -s -w strip flags (gt-aermmg) and keeps the stamps it had before gt's Version
+// -s -w strip flags and keeps the stamps it had before gt's Version
 // flag was added: main.Build from git's abbreviation of the commit, then
-// main.Commit with the full sha (gt-glsx8). It goes red if a change touches bd's
+// main.Commit with the full sha. It goes red if a change touches bd's
 // flags or drops the strip.
 func TestBDBuildFlagsAreUnchanged(t *testing.T) {
 	t.Parallel()
@@ -534,7 +534,7 @@ func TestBuildBinariesRefusesAnUnstampableCommit(t *testing.T) {
 // TestPlanStampsACommitShorterThanTheStampWhole: Plan stamps the commit the
 // caller named, and it accepts one as short as seven hex characters, so a
 // commit shorter than buildstamp.Len is stamped whole: the plan names the
-// commit it was given (gt-gg9hv.20).
+// commit it was given.
 func TestPlanStampsACommitShorterThanTheStampWhole(t *testing.T) {
 	t.Parallel()
 	const short = "0123456"
@@ -598,7 +598,7 @@ func TestBuildBinariesStillChecksOutTheFullCommit(t *testing.T) {
 
 // TestBuildBinariesBdStamps: the image's bd carries the -s -w strip flags and
 // both halves of the build id `bd version` prints, main.Build before main.Commit,
-// the way bdbuild stamps the polecat image's bd (gt-glsx8, gt-aermmg).
+// the way bdbuild stamps the polecat image's bd.
 func TestBuildBinariesBdStamps(t *testing.T) {
 	t.Parallel()
 	b, run := builderFor(t)
@@ -614,7 +614,7 @@ func TestBuildBinariesBdStamps(t *testing.T) {
 // TestBuildStampsOMWithItsCommit: the image's om is built with -X
 // main.version=<the pinned om commit> after the -s -w strip flags, the way om's
 // own Makefile stamps it, so `om version` names the commit the pin resolved and
-// the om skew monitor can compare it with the om rig's main (gt-odrkbm). The
+// the om skew monitor can compare it with the om rig's main. The
 // plan prints the same flag, so the plan and the build agree.
 func TestBuildStampsOMWithItsCommit(t *testing.T) {
 	t.Parallel()
@@ -647,7 +647,7 @@ func TestBuildStampsOMWithItsCommit(t *testing.T) {
 }
 
 // TestEveryImageBinaryLinksWithStripFlags: -s -w reaches every Go binary the
-// daemon image builds, through each call that builds one (gt-aermmg): the six
+// daemon image builds, through each call that builds one: the six
 // binaries of BuildBinaries, the two plugins, the gateway's bdgw and the four
 // tools. Every call's one -ldflags value is the strip flags, or begins with them
 // ahead of a binary's own stamps.
@@ -920,9 +920,9 @@ func TestBuildBinariesRefusesBeforeAnyBuild(t *testing.T) {
 // bd with against the argv bdbuild.Compile builds the polecat image's bd with,
 // both run through their production calls. Each side's full argv is pinned, so
 // the position and form of every flag are too (gt-aermmg, rework of gt-vmg7uw):
-// the two carry the same stamps (gt-glsx8) and the same -s -w, but the daemon
-// image puts the strip flags ahead of the stamps (gt-aermmg) while the polecat
-// build appends them (gt-rn1h6p), so the argvs are pinned side by side rather
+// the two carry the same stamps and the same -s -w, but the daemon
+// image puts the strip flags ahead of the stamps while the polecat
+// build appends them, so the argvs are pinned side by side rather
 // than compared equal.
 func TestBDPinMatchesThePolecatImageFlow(t *testing.T) {
 	t.Parallel()
@@ -946,7 +946,7 @@ func TestBDPinMatchesThePolecatImageFlow(t *testing.T) {
 	}
 	// Drop the leading "go": bdbuild's argv starts at the go subcommand.
 	got := run.calls[1].argv[1:]
-	// Both images' bd are stamped with the same build id (gt-glsx8, gt-15amz).
+	// Both images' bd are stamped with the same build id.
 	stamps := bdBuildFlag + testBDShort + " " + bdCommitFlag + testBDCommit
 	wantDaemon := []string{"build", "-trimpath", "-ldflags", "-s -w " + stamps, "-o", "OUT", BDPackage}
 	if !reflect.DeepEqual(withOut(got), wantDaemon) {
@@ -960,11 +960,11 @@ func TestBDPinMatchesThePolecatImageFlow(t *testing.T) {
 
 // TestGTPinMatchesTheSharedBuildArgv compares the argv the daemon image builds
 // gt with against bdbuild.GoBuildArgv, the shared argv the polecat context
-// command compiles gt with (gt-gg9hv.33). Each side's full argv is pinned, so
+// command compiles gt with. Each side's full argv is pinned, so
 // the position and form of every flag are pinned too (gt-aermmg, rework of
 // gt-vmg7uw): the polecat argv writes its strip flags in the joined
 // -ldflags=-s -w form, and the daemon image passes -ldflags separately, ahead of
-// the rev stamp it adds on purpose (gt-yjzepk.14).
+// the rev stamp it adds on purpose.
 // The polecat side's recorded call is compared in that package's
 // TestGTPinMatchesTheDaemonImageGtBuild: this package's test cannot import it
 // (the context package imports this one), so here the shared helper is what
