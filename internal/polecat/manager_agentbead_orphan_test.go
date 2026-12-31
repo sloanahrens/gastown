@@ -11,8 +11,8 @@ import (
 
 // TestAgentBeadRetireOrphanRemoval holds removePartialOrphanPolecatDir to the
 // intent record it reads: a seat with facts is refused before any other check,
-// and an unreadable record is an error that leaves the directory in place
-// (gt-hbrg6i). A seat with no record is covered by
+// and an unreadable record is an error that leaves the directory in place.
+// A seat with no record is covered by
 // TestManagerOrphanRecordAbsent.
 func TestAgentBeadRetireOrphanRemoval(t *testing.T) {
 	t.Parallel()

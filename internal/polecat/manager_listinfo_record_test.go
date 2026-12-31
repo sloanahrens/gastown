@@ -33,7 +33,7 @@ func TestManagerListInfoRecordWorking(t *testing.T) {
 }
 
 // TestManagerListInfoRecordSilent: a record that answers nothing about the
-// seat leaves the listing's state empty; the agent bead is not read (gt-8h5ktu).
+// seat leaves the listing's state empty; the agent bead is not read.
 func TestManagerListInfoRecordSilent(t *testing.T) {
 	t.Parallel()
 	if got := recordListing(t, intent.Record{Agent: "claude-sonnet"}, "stuck"); got != "" {
@@ -43,7 +43,7 @@ func TestManagerListInfoRecordSilent(t *testing.T) {
 
 // TestManagerListInfoRecordWorkBeadOnly: a record that names only a work bead
 // answers done with no turn state, so the listing reports done and the agent
-// bead's awaiting-gate is ignored (gt-8h5ktu).
+// bead's awaiting-gate is ignored.
 func TestManagerListInfoRecordWorkBeadOnly(t *testing.T) {
 	t.Parallel()
 	if got := recordListing(t, intent.Record{WorkBead: "gt-work"}, "awaiting-gate"); got != string(beads.AgentStateDone) {

@@ -10,7 +10,7 @@ import (
 	"github.com/steveyegge/gastown/internal/rig"
 )
 
-// LockSeatPick refuses when the lock path is a directory (gt-xqynlp). This holds only on
+// LockSeatPick refuses when the lock path is a directory. This holds only on
 // Linux: gofrs/flock opens the path with O_CREATE, and Linux fails O_CREAT on an existing
 // directory with EISDIR. macOS opens the directory and flocks it, so the lock is returned there.
 func TestLockSeatPickRefusesWhenTheLockPathIsADirectory(t *testing.T) {

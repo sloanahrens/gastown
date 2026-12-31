@@ -14,7 +14,7 @@ import (
 // TestAgentBeadRetireStale holds DetectStalePolecats to the intent record: a
 // recorded turn state decides the seat, a work bead with no turn state is a
 // turn not yet ended (done, unprotected), and an unreadable record is an
-// error, not a free seat (gt-gbtpjw). The agent bead is never read (gt-8h5ktu).
+// error, not a free seat. The agent bead is never read.
 func TestAgentBeadRetireStale(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -31,7 +31,7 @@ func TestAgentBeadRetireStale(t *testing.T) {
 		{name: "a finished turn on the record leaves the seat stale", record: &intent.Record{TurnState: "done"}, beadState: "stuck", wantState: "done", wantStale: true},
 		// The awaiting-gate protection is honoured from the record's turn state;
 		// the bead's state is ignored. No code writes this today, so the row
-		// seeds it directly (gt-8h5ktu).
+		// seeds it directly.
 		{name: "a recorded awaiting-gate turn keeps the seat protected", seat: &seatrecord.Fields{AgentState: "awaiting-gate", HookBead: "gt-work"}, beadState: "done", wantState: "awaiting-gate"},
 		// A work bead with no turn state is a turn not yet ended, not an
 		// awaiting-gate one, so the seat is not protected.
@@ -80,7 +80,7 @@ func TestAgentBeadRetireStale(t *testing.T) {
 
 // TestAgentBeadRetireStaleScanRecordOnly: a silent intent record (no facts for
 // the seat) leaves the scan's agent state empty whatever the agent bead says,
-// because DetectStalePolecats no longer reads the bead (gt-8h5ktu).
+// because DetectStalePolecats no longer reads the bead.
 func TestAgentBeadRetireStaleScanRecordOnly(t *testing.T) {
 	t.Parallel()
 	for _, beadState := range []string{"stuck", "awaiting-gate", "working", "done"} {

@@ -24,7 +24,7 @@ func (c *agentBeadShowRecorder) Show(id string) (*beads.Issue, error) {
 
 // TestManagerOrphanRecordRefuses: a seat with an intent record is not a
 // partial orphan, even when the record says nothing about its work, so the
-// removal is refused and the directory stays (gt-bslz2s).
+// removal is refused and the directory stays.
 func TestManagerOrphanRecordRefuses(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, _ := canonicalRig(t)
@@ -45,7 +45,7 @@ func TestManagerOrphanRecordRefuses(t *testing.T) {
 
 // TestManagerOrphanRecordAbsent: a seat with no intent record, no live
 // session and no assigned work is a partial orphan and is removed, without
-// reading its agent bead (gt-bslz2s).
+// reading its agent bead.
 func TestManagerOrphanRecordAbsent(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, _ := canonicalRig(t)
@@ -70,7 +70,7 @@ func TestManagerOrphanRecordAbsent(t *testing.T) {
 }
 
 // TestManagerOrphanRecordError: an unreadable intent record is an error, never
-// a free seat, and removes nothing (gt-bslz2s).
+// a free seat, and removes nothing.
 func TestManagerOrphanRecordError(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, _ := canonicalRig(t)
