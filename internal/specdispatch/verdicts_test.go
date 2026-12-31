@@ -130,8 +130,7 @@ func TestVerdictLedgerLoad(t *testing.T) {
 		path    string
 		wantErr bool
 		// wantCorrupt is a file that was read and did not parse, which a
-		// caller may replace; every other error is a file it must leave alone
-		// (gt-tcsnr).
+		// caller may replace; every other error is a file it must leave alone.
 		wantCorrupt bool
 	}{
 		{name: "a missing file is an empty ledger", path: filepath.Join(dir, "verdicts.json")},

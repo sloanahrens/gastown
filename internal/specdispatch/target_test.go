@@ -56,7 +56,7 @@ func specWithFiles(t *testing.T, goal, body, files string) Spec {
 }
 
 // A fixture splice refuses an anchor the description does not hold, and
-// replaces the first anchor it does hold, once (gt-yp3a4).
+// replaces the first anchor it does hold, once.
 func TestSpliceAtRefusesAnAbsentAnchor(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -87,7 +87,7 @@ func TestSpliceAtRefusesAnAbsentAnchor(t *testing.T) {
 // any token it cannot read as a repo file: a directory, a symbol, a glob and a
 // URL are not files to change. It also passes a path the spec's own words
 // introduce as a new file, in the Goal or the Constraints: a file the spec adds
-// is not one the branch is expected to hold (gt-7t1im).
+// is not one the branch is expected to hold.
 func TestLintChecksTheConstraintsPathsAgainstTheTargetBranch(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -131,7 +131,7 @@ func TestLintChecksTheConstraintsPathsAgainstTheTargetBranch(t *testing.T) {
 			target: targetOf("internal/cmd/spec.go"),
 		},
 		{
-			// The evidence bead's own Constraints (gt-08chr): the file it
+			// The evidence bead's own Constraints: the file it
 			// changes is named mid-sentence, beside no introduction, and the
 			// bead was slung against a base that never landed.
 			name:    "the evidence bead's Constraints",
@@ -253,7 +253,7 @@ func TestLintNamesTheTargetBranchInTheRefusal(t *testing.T) {
 }
 
 // A missing-path refusal ends with the rewrite that passes: both cues the lint
-// reads, written with the refused path, and where the cue must sit (gt-hgt9j.1).
+// reads, written with the refused path, and where the cue must sit.
 func TestTargetRefusalHintNamesBothFixes(t *testing.T) {
 	t.Parallel()
 	s := specNaming(t, "A thing exists.", "Change internal/cmd/bird.go.")
@@ -275,7 +275,7 @@ func TestTargetRefusalHintNamesBothFixes(t *testing.T) {
 }
 
 // The hint is appended to the sentence the dispatcher and the existing target
-// tests read, never a replacement for it (gt-hgt9j.1).
+// tests read, never a replacement for it.
 func TestTargetRefusalHintKeepsFirstSentence(t *testing.T) {
 	t.Parallel()
 	s := specNaming(t, "A thing exists.", "Change internal/cmd/bird.go.")
@@ -292,7 +292,7 @@ func TestTargetRefusalHintKeepsFirstSentence(t *testing.T) {
 
 // The appended hint keeps the one-line report one line, for one absent path and
 // for several; with several, the hint is an example written with the first of
-// them (gt-hgt9j.1).
+// them.
 func TestTargetRefusalHintStaysOneLine(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -331,8 +331,7 @@ func TestTargetRefusalHintStaysOneLine(t *testing.T) {
 // prints is printed, and a Constraints body holding only that form lints clean
 // against the same target, so a filer can copy it and the next run clears. The
 // body names no other form of the path, so each cue is read on its own: a body
-// carrying the bare path next to the cue would pass through any one cue
-// (gt-hgt9j.1).
+// carrying the bare path next to the cue would pass through any one cue.
 func TestTargetRefusalHintIsTheRewriteThatPasses(t *testing.T) {
 	t.Parallel()
 	const path = "internal/cmd/bird.go"
@@ -362,7 +361,7 @@ func TestTargetRefusalHintIsTheRewriteThatPasses(t *testing.T) {
 
 // An inventory that could not be read is held with its error named, never read
 // as one holding no files; a bead naming no repo file has nothing to check, so
-// the failed read does not hold it (gt-7t1im).
+// the failed read does not hold it.
 func TestLintHoldsABeadWhenTheTargetTreeCouldNotBeRead(t *testing.T) {
 	t.Parallel()
 	failed := &TargetTree{Branch: "main", Err: "no git repo under /town/gastown"}
@@ -387,7 +386,7 @@ func TestLintHoldsABeadWhenTheTargetTreeCouldNotBeRead(t *testing.T) {
 // A caller that read no inventory asked no path question, and the lint refuses
 // a bead naming a file for it rather than passing it: a check that did not run
 // is not a check that passed. A bead naming no file has nothing to check, so
-// the missing inventory does not hold it (gt-7t1im).
+// the missing inventory does not hold it.
 func TestLintRefusesANamedFileWithoutATargetTree(t *testing.T) {
 	t.Parallel()
 	named := specNaming(t, "A thing exists.", "Change internal/cmd/bird.go.")
@@ -468,8 +467,7 @@ func TestConstraintFilePaths(t *testing.T) {
 }
 
 // A mapping key in a closed yaml fence is a label, not a repo file; the same
-// key elsewhere, or in a fence that is not yaml or never closes, is still read
-// (gt-84vs56).
+// key elsewhere, or in a fence that is not yaml or never closes, is still read.
 func TestConstraintFilePathsYAMLKeys(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -495,7 +493,7 @@ func TestConstraintFilePathsYAMLKeys(t *testing.T) {
 
 // The display lint asks the shape alone: a caller with no inventory — the
 // dashboard's queue badge, the sweep's reshape — reads a file-naming bead as
-// shape-clean, which is why the dispatcher asks Lint instead (gt-7t1im).
+// shape-clean, which is why the dispatcher asks Lint instead.
 func TestLintShapeAsksNoPathQuestion(t *testing.T) {
 	t.Parallel()
 	s := specNaming(t, "A thing exists.", "Change internal/cmd/bird.go.")
@@ -509,7 +507,7 @@ func TestLintShapeAsksNoPathQuestion(t *testing.T) {
 
 // A bead with a Files section is checked from that section alone: a path its
 // Constraints names, with no cue and absent from the branch, is not refused
-// when the Files section does not list it (gt-hgt9j.10).
+// when the Files section does not list it.
 func TestPathCheckUsesFilesWhenPresent(t *testing.T) {
 	t.Parallel()
 	s := specWithFiles(t, "A thing exists.", "Change internal/cmd/bird.go.", "create: internal/cli/foo.go")
@@ -522,7 +520,7 @@ func TestPathCheckUsesFilesWhenPresent(t *testing.T) {
 // A modify path the Files section lists is checked from that section, not from
 // the Constraints body that also names it: the Constraints check would refuse
 // bird.go as absent from main, and an open blocker that creates it is what
-// makes the Files check pass it (gt-yp3a4).
+// makes the Files check pass it.
 func TestFilesSuppressesConstraintsCheckForModifyPath(t *testing.T) {
 	t.Parallel()
 	s := specWithFiles(t, "A thing exists.", "Change internal/cmd/bird.go.", "modify: internal/cmd/bird.go")
@@ -534,7 +532,7 @@ func TestFilesSuppressesConstraintsCheckForModifyPath(t *testing.T) {
 }
 
 // Without the blocker, the same modify path is refused once, on the Files
-// entry: the refusal names ## Files, not ## Constraints (gt-yp3a4).
+// entry: the refusal names ## Files, not ## Constraints.
 func TestFilesRefusesModifyPathNamedInConstraints(t *testing.T) {
 	t.Parallel()
 	s := specWithFiles(t, "A thing exists.", "Change internal/cmd/bird.go.", "modify: internal/cmd/bird.go")
@@ -549,7 +547,7 @@ func TestFilesRefusesModifyPathNamedInConstraints(t *testing.T) {
 }
 
 // A read path a bead declares must exist on the branch it lands on; a refusal
-// names the section, the verb and the path (gt-hgt9j.10).
+// names the section, the verb and the path.
 func TestPathCheckFilesReadMustExist(t *testing.T) {
 	t.Parallel()
 	s := specWithFiles(t, "A thing exists.", "Go only.", "read: internal/cmd/bird.go")
@@ -571,7 +569,7 @@ func TestPathCheckFilesReadMustExist(t *testing.T) {
 }
 
 // A modify path a bead declares must exist on the branch it lands on; a
-// refusal names the section, the verb and the path (gt-hgt9j.10).
+// refusal names the section, the verb and the path.
 func TestPathCheckFilesModifyMustExist(t *testing.T) {
 	t.Parallel()
 	s := specWithFiles(t, "A thing exists.", "Go only.", "modify: internal/cmd/bird.go")
@@ -592,8 +590,7 @@ func TestPathCheckFilesModifyMustExist(t *testing.T) {
 	}
 }
 
-// A create path is the bead's own addition, so the branch need not hold it
-// (gt-hgt9j.10).
+// A create path is the bead's own addition, so the branch need not hold it.
 func TestPathCheckFilesCreateNeedsNothing(t *testing.T) {
 	t.Parallel()
 	s := specWithFiles(t, "A thing exists.", "Go only.", "create: internal/cli/foo.go")
@@ -605,7 +602,7 @@ func TestPathCheckFilesCreateNeedsNothing(t *testing.T) {
 
 // A bead without a Files section keeps the cue grammar unchanged: an
 // uncued path absent from the branch is still refused against ## Constraints,
-// and the introduce and reference cues still pass (gt-hgt9j.10).
+// and the introduce and reference cues still pass.
 func TestPathCheckWithoutFilesUnchanged(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -640,7 +637,7 @@ func TestPathCheckWithoutFilesUnchanged(t *testing.T) {
 }
 
 // A Files section that does not parse is refused with the parse error, which
-// names the line and its text (gt-hgt9j.10).
+// names the line and its text.
 func TestPathCheckFilesMalformedRefused(t *testing.T) {
 	t.Parallel()
 	s := specWithFiles(t, "A thing exists.", "Go only.", "create: internal/cli/foo.go\nnot a verb line")
@@ -658,8 +655,7 @@ func TestPathCheckFilesMalformedRefused(t *testing.T) {
 
 // A modify or read path with no inventory behind it stays refused: a check
 // that did not run is not a check that passed. A bead whose Files section only
-// creates paths has nothing to check, so a missing inventory does not hold it
-// (gt-hgt9j.10).
+// creates paths has nothing to check, so a missing inventory does not hold it.
 func TestPathCheckFilesNeedAnInventory(t *testing.T) {
 	t.Parallel()
 	named := specWithFiles(t, "A thing exists.", "Go only.", "modify: internal/cmd/spec.go")
@@ -693,7 +689,7 @@ func TestPathCheckFilesNeedAnInventory(t *testing.T) {
 
 // A modify path absent from the branch passes when an open blocker bead
 // declares it creates that path: a chain of beads where the second edits what
-// the first adds is normal (gt-hgt9j.11).
+// the first adds is normal.
 func TestBlockerCreatesModifyPasses(t *testing.T) {
 	t.Parallel()
 	s := specWithFiles(t, "A thing exists.", "Go only.", "modify: internal/cli/foo.go")
@@ -704,8 +700,7 @@ func TestBlockerCreatesModifyPasses(t *testing.T) {
 	}
 }
 
-// A read path absent from the branch passes on a blocker's create path too
-// (gt-hgt9j.11).
+// A read path absent from the branch passes on a blocker's create path too.
 func TestBlockerCreatesReadPasses(t *testing.T) {
 	t.Parallel()
 	s := specWithFiles(t, "A thing exists.", "Go only.", "read: internal/cli/foo.go")
@@ -717,8 +712,7 @@ func TestBlockerCreatesReadPasses(t *testing.T) {
 }
 
 // A path neither the branch holds nor an open blocker creates is still
-// refused, and the reason says why the blocker set did not rescue it
-// (gt-hgt9j.11).
+// refused, and the reason says why the blocker set did not rescue it.
 func TestBlockerCreatesRefusalNamesTheGap(t *testing.T) {
 	t.Parallel()
 	s := specWithFiles(t, "A thing exists.", "Go only.", "modify: internal/cli/foo.go")
@@ -737,7 +731,7 @@ func TestBlockerCreatesRefusalNamesTheGap(t *testing.T) {
 
 // The blocker set is read only for a bead with a Files section: a cue-grammar
 // bead naming an absent path is refused exactly as before, even when the set
-// holds that path (gt-hgt9j.11).
+// holds that path.
 func TestBlockerCreatesIgnoredWithoutFiles(t *testing.T) {
 	t.Parallel()
 	s := specNaming(t, "A thing exists.", "Change internal/cmd/bird.go.")
@@ -755,8 +749,7 @@ func TestBlockerCreatesIgnoredWithoutFiles(t *testing.T) {
 }
 
 // Paths are compared exactly after path.Clean: a relative spelling in the
-// blocker set names the same file as the Files entry's clean path
-// (gt-hgt9j.11).
+// blocker set names the same file as the Files entry's clean path.
 func TestBlockerCreatesCleansPaths(t *testing.T) {
 	t.Parallel()
 	s := specWithFiles(t, "A thing exists.", "Go only.", "modify: b.go")
@@ -769,7 +762,7 @@ func TestBlockerCreatesCleansPaths(t *testing.T) {
 
 // A Files section mixing a path an open blocker creates with one it does not is
 // refused for the uncovered path alone: the covered path and the path the branch
-// holds are not named in the refusal (gt-hgt9j.11, gt-cwkeh).
+// holds are not named in the refusal.
 func TestBlockerCreatesMixedSetRefusesOnlyTheUncovered(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -812,7 +805,7 @@ func TestBlockerCreatesMixedSetRefusesOnlyTheUncovered(t *testing.T) {
 
 // When every path a Files section names is created by an open blocker, nothing is
 // left to check, so an absent or unreadable inventory does not hold the bead: the
-// nil tree and the errored tree both lint clean (gt-hgt9j.11, gt-cwkeh).
+// nil tree and the errored tree both lint clean.
 func TestBlockerCreatesAllCoveredPassesWithoutInventory(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
