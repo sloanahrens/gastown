@@ -46,7 +46,7 @@ func parkStepsWiringCycle(t *testing.T, failArchive bool, townErr error, deferGC
 	return d, f, logs
 }
 
-// TestReconcilerParkStepsWiringArchive: a failed archive parks its duty (gt-ebtwbh).
+// TestReconcilerParkStepsWiringArchive: a failed archive parks its duty.
 func TestReconcilerParkStepsWiringArchive(t *testing.T) {
 	t.Parallel()
 	d, _, _ := parkStepsWiringCycle(t, true, nil, false)

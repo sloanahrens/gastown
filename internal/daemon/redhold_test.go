@@ -123,7 +123,7 @@ func TestRedHoldInputsOf(t *testing.T) {
 
 // TestRedHoldInputsGreenAt pins that each sweep input carries its own newest
 // green date, so a per-rig staleness check reads one rig without the town's
-// oldest (gt-3dos7q).
+// oldest.
 func TestRedHoldInputsGreenAt(t *testing.T) {
 	t.Parallel()
 	proven := time.Unix(1_700_000_000, 0).UTC()
@@ -153,8 +153,7 @@ func TestRedHoldInputsGreenAt(t *testing.T) {
 // TestRedHoldInputsCountsASkipAsGreen pins that a rig's green date is the newer
 // of the sweep's last green and its skip confirmation, so a green tip that idles
 // while the sweep skips it keeps reading green; a rig with neither date reads
-// no-green, and a red tip keeps its sweep reason whatever the confirmation
-// (gt-fxb1id).
+// no-green, and a red tip keeps its sweep reason whatever the confirmation.
 func TestRedHoldInputsCountsASkipAsGreen(t *testing.T) {
 	t.Parallel()
 	now := time.Unix(1_700_000_000, 0).UTC()
@@ -293,7 +292,7 @@ func TestRedHoldEvalRigScope(t *testing.T) {
 // TestRedHoldEvalGreenStaleScope pins that green staleness is judged per sweep
 // at the sweep reason's scope: a stale gastown sweep holds the town, a stale
 // other rig's sweep holds that rig only, and an undated rig adds nothing and
-// hides no other rig (gt-xhnnm1).
+// hides no other rig.
 func TestRedHoldEvalGreenStaleScope(t *testing.T) {
 	t.Parallel()
 	now := time.Unix(1_700_000_000, 0).UTC()
@@ -968,7 +967,7 @@ func TestCheckRedHoldRollPairStuck(t *testing.T) {
 
 // TestRedHoldMainRed pins the main-red read against the revert beads it names:
 // a marker is red only while its bead is open, a closed or missing bead is over,
-// and a bead that cannot be read keeps the previous record (gt-gqlbm1).
+// and a bead that cannot be read keeps the previous record.
 func TestRedHoldMainRed(t *testing.T) {
 	t.Parallel()
 	now := time.Unix(1_700_000_000, 0).UTC()

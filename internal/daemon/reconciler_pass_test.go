@@ -15,7 +15,7 @@ import (
 // TestReconcilerPassKeepsObservations: an active pass keeps the observations it
 // judged, dutyObservations returns them, a later pass replaces them, and a
 // caller mutating the returned slice leaves the stored observations unchanged.
-// Dropping the store in runReconciler turns this red (gt-m4ubr4).
+// Dropping the store in runReconciler turns this red.
 func TestReconcilerPassKeepsObservations(t *testing.T) {
 	t.Parallel()
 	d := liveDaemon(t, time.Now())
@@ -58,8 +58,8 @@ func TestReconcilerPassKeepsObservations(t *testing.T) {
 // shadow mode and plain in live mode. An ok duty logs nothing, so a pass whose
 // duties are all fresh logs only its pass line. A live pass whose due duties a
 // cycle can fix also starts the cycle and logs its start line last; the cycle's
-// own scheduled_maintenance line is matched by prefix only (gt-7gh1rb). Logging
-// an ok duty turns the no-duty-line row red (gt-ucuzr9).
+// own scheduled_maintenance line is matched by prefix only. Logging
+// an ok duty turns the no-duty-line row red.
 func TestReconcilerPassLogsWouldRun(t *testing.T) {
 	t.Parallel()
 
@@ -133,7 +133,7 @@ func TestReconcilerPassLogsWouldRun(t *testing.T) {
 // backup starts one maintenance cycle, and a disabled patrol starts none. The
 // shared seams count the cycles dispatch is handed and run none, so no gc runs.
 // Removing the reconcilerStartCycle call from runReconciler turns the live row
-// red (gt-7gh1rb).
+// red.
 func TestReconcilerCyclePassStartsIt(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -265,7 +265,7 @@ func dutyObservation(t *testing.T, obs []reconcile.Observation, duty string) rec
 // real Dolt server or dispatches a real maintenance cycle: gcExternal answers
 // as an external server, and dispatch runs none. Each cycle dispatch is handed
 // is counted, and when the test ends the count must equal wantDispatch, so a
-// row that expects no cycle fails on one (gt-7gh1rb).
+// row that expects no cycle fails on one.
 func stubPassSeams(t *testing.T, d *Daemon, wantDispatch int) {
 	t.Helper()
 	dispatched := 0
@@ -280,7 +280,7 @@ func stubPassSeams(t *testing.T, d *Daemon, wantDispatch int) {
 
 // passLogLines returns the pass's log with each scheduled_maintenance line
 // removed. That line is the cycle's own log, so a row matches it by prefix
-// alone and asserts only the reconciler's lines (gt-7gh1rb).
+// alone and asserts only the reconciler's lines.
 func passLogLines(logs string) string {
 	var kept []string
 	for _, line := range strings.Split(strings.TrimSpace(logs), "\n") {
@@ -294,8 +294,7 @@ func passLogLines(logs string) string {
 
 // TestDutyStatePassWritesIt: one pass leaves the duty state record holding that
 // pass's observations in order, each with its family's limit in seconds (gc:<db>
-// reads the gc limit). Removing the call from runReconciler turns this red
-// (gt-pu7tka).
+// reads the gc limit). Removing the call from runReconciler turns this red.
 func TestDutyStatePassWritesIt(t *testing.T) {
 	t.Parallel()
 	d := liveDaemon(t, time.Now())

@@ -13,7 +13,7 @@ import (
 // TestReconcilerNightStart: a duty tonight's backup night already settles starts
 // no cycle, lists nothing and is logged as left; a duty it does not settle still
 // cycles; no night on disk, and an unreadable backup root, each leave the duties
-// unchanged so the cycle starts and its own backup step decides (gt-cvmsmd).
+// unchanged so the cycle starts and its own backup step decides.
 func TestReconcilerNightStart(t *testing.T) {
 	t.Parallel()
 	backup := reconcile.Observation{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue}

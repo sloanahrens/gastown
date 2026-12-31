@@ -18,7 +18,7 @@ func endedCycle(t *testing.T, held []string) (string, *Daemon) {
 	return root, d
 }
 
-// TestReconcilerParkEndedFailed: a failed cycle parks its held duties at the failure time and holds nothing after (gt-1d9l9g).
+// TestReconcilerParkEndedFailed: a failed cycle parks its held duties at the failure time and holds nothing after.
 func TestReconcilerParkEndedFailed(t *testing.T) {
 	t.Parallel()
 	root, d := endedCycle(t, endedDuties)
@@ -34,7 +34,7 @@ func TestReconcilerParkEndedFailed(t *testing.T) {
 	}
 }
 
-// TestReconcilerParkEndedOtherOutcomes: completed, deferred and interrupted cycles park nothing and hold nothing after (gt-1d9l9g).
+// TestReconcilerParkEndedOtherOutcomes: completed, deferred and interrupted cycles park nothing and hold nothing after.
 func TestReconcilerParkEndedOtherOutcomes(t *testing.T) {
 	t.Parallel()
 	for _, outcome := range []maintenanceGCOutcome{gcOutcomeCompleted, gcOutcomeDeferred, gcOutcomeInterrupted} {
@@ -54,7 +54,7 @@ func TestReconcilerParkEndedOtherOutcomes(t *testing.T) {
 	}
 }
 
-// TestReconcilerParkEndedNothingHeld: a failed cycle that held no duties parks nothing and reads no failure time (gt-1d9l9g).
+// TestReconcilerParkEndedNothingHeld: a failed cycle that held no duties parks nothing and reads no failure time.
 func TestReconcilerParkEndedNothingHeld(t *testing.T) {
 	t.Parallel()
 	root, d := endedCycle(t, nil)
