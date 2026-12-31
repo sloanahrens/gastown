@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// failingVerdicts fails its write through the store's own seam (gt-c789n9).
+// failingVerdicts fails its write through the store's own seam.
 func failingVerdicts(t *testing.T, err error) *VerdictStore {
 	return &VerdictStore{TownRoot: t.TempDir(), Rig: "gastown",
 		writeFile: func(string, []byte, os.FileMode) error { return err }}
@@ -20,7 +20,7 @@ func reviewStored(t *testing.T, r OMReviewer, bead string) (Verdict, error) {
 }
 
 // TestStoreFailed: a verdict the store could not write is reported to the
-// wired func once, and the review still returns its verdict (gt-c789n9).
+// wired func once, and the review still returns its verdict.
 func TestStoreFailed(t *testing.T) {
 	t.Parallel()
 	writeErr := errors.New("no room")

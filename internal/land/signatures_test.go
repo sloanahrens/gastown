@@ -14,8 +14,7 @@ import (
 // TestInfraSignaturesMatch walks every row of the table and the shapes that
 // must not match: a red that started a step is the work's, and a log that came
 // back truncated cannot say a step never started. Every row has to be matched by
-// a case here, so adding a signature is a row and a case, nothing else
-// (gt-fn9e6.30).
+// a case here, so adding a signature is a row and a case, nothing else.
 func TestInfraSignaturesMatch(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -112,8 +111,7 @@ func TestInfraSignaturesMatch(t *testing.T) {
 // TestCandidateGateStartFailureIsInfrastructure drives the captured
 // start-failure log through the real gate path: a job whose container image
 // could not be pulled ended before any step ran, so the red is infrastructure
-// and the error names the signature, never a rework for the work
-// (gt-fn9e6.30).
+// and the error names the signature, never a rework for the work.
 func TestCandidateGateStartFailureIsInfrastructure(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -141,8 +139,7 @@ func TestCandidateGateStartFailureIsInfrastructure(t *testing.T) {
 
 // TestCandidateGateStartedStepKeepsTheRed: the head of a real normal job log,
 // with a failing test appended, is a work red. The checkout step started, so no
-// signature claims it and the polecat gets a rework with the failure
-// (gt-fn9e6.30).
+// signature claims it and the polecat gets a rework with the failure.
 func TestCandidateGateStartedStepKeepsTheRed(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -182,7 +179,7 @@ func startFailureFixture(t *testing.T) string {
 
 // actionFetchFailureFixture is the captured action-fetch log: the container was
 // created, then the runner could not fetch an action and stopped before any
-// step, with no step marker in the log (gt-t8m6ro).
+// step, with no step marker in the log.
 func actionFetchFailureFixture(t *testing.T) string {
 	t.Helper()
 	return fixture(t, "action-fetch-failure.log")

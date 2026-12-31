@@ -167,7 +167,7 @@ func (r *slowRig) awaitEscalation(t *testing.T) slowEscalation {
 // run past alarm_after log one SLOW line and file one escalation naming the
 // bead, the stage and the stage's pids, with the process tree and TCP peers
 // saved beside the landing's logs; neither stage is stopped and the landing
-// lands (gt-lcu5p).
+// lands.
 func TestLandSlowStageAlarmsOncePerStage(t *testing.T) {
 	t.Parallel()
 	r, l := newSlowRig(t, 8*time.Minute)

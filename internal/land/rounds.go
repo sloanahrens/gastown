@@ -18,13 +18,13 @@ import (
 // DefaultRoundsCap bounds Render's output in bytes when the caller names no
 // cap: the 16 KiB a landing's rounds file is designed to stay under, small
 // enough for om to read whole. Over the cap Render drops the earliest rounds
-// whole, keeping every lane's newest even over the cap (gt-yphcl, gt-sp439m).
+// whole, keeping every lane's newest even over the cap.
 const DefaultRoundsCap = 16 << 10
 
 // ErrRoundsCorrupt reports a ledger that cannot be read or rendered: a file
 // that does not parse or breaks the ledger's own rules, or emitted rounds that
 // break om's ParseRounds rules. A caller treats it as a landing with no history,
-// and a corrupt file is left for a human (gt-yphcl, gt-2rvuze).
+// and a corrupt file is left for a human.
 var ErrRoundsCorrupt = errors.New("rounds ledger is unreadable")
 
 // Outcome is what became of one finding a review raised.
@@ -65,7 +65,7 @@ const (
 // FindingKey identifies a finding across rounds by its id and the file it is
 // in: om's ids are known unique only within one review, so the pair is the
 // identity and a comment naming a bare id settles every finding that carries
-// it (gt-yphcl).
+// it.
 type FindingKey struct {
 	File string
 	ID   string
@@ -92,8 +92,8 @@ const rebuttalMarker = "REBUTTAL:"
 // became of it, stored at <OutDir>/rounds-<bead>.json, where a round is the
 // landing's rework attempt, counted from the same read as ReviewRecord.Attempt
 // but stopping at no ceiling: an over-ceiling round is still a round, and
-// clamping it would overwrite the record of the round it clamped to
-// (gt-yphcl, gt-k10bq). The landing path appends; gt-3l5qy settles the history
+// clamping it would overwrite the record of the round it clamped to.
+// The landing path appends; gt-3l5qy settles the history
 // and hands it to om.
 type RoundsLedger struct {
 	// OutDir is the directory the ledger file lives in.
@@ -139,7 +139,7 @@ type ledgerDoc struct {
 
 // ledgerRound is one om round as stored: the attempt it belongs to, the lane it
 // was reviewed in, its head and its findings. A round is keyed by its lane and
-// number, so two lanes may each hold a round 1 (gt-p28de8).
+// number, so two lanes may each hold a round 1.
 type ledgerRound struct {
 	Round    int             `json:"round"`
 	Lane     string          `json:"lane,omitempty"`
@@ -169,7 +169,7 @@ type renderedRound struct {
 	// ledger was rendered, the count a landing's unfinished rework shows.
 	OpenAtLand int `json:"open_at_land"`
 	// lane is the lane the round was reviewed in; omRounds numbers a later
-	// lane's rounds after the earlier lanes' (gt-fca95u).
+	// lane's rounds after the earlier lanes'.
 	lane string
 }
 
@@ -201,7 +201,7 @@ type omFinding struct {
 // each lane's rounds from 1 and om refuses a file that repeats a round number,
 // so a later lane's rounds are numbered after the highest number the earlier
 // lanes carry: a polecat's rounds 1 to 3 and a takeover's round 1 read as 1, 2,
-// 3 and 4. The first lane keeps its stored numbers (gt-fca95u).
+// 3 and 4. The first lane keeps its stored numbers.
 func omRounds(rounds []renderedRound) []omRound {
 	out := make([]omRound, 0, len(rounds))
 	var lane string
@@ -227,7 +227,7 @@ func omRounds(rounds []renderedRound) []omRound {
 }
 
 // ledgerLane is the lane a branch's rounds are keyed by: "" is the polecat
-// lane, the one a record written before this change belongs to (gt-p28de8).
+// lane, the one a record written before this change belongs to.
 func ledgerLane(branch string) string {
 	if lane := laneOf(branch); lane != "polecat" {
 		return lane
@@ -244,7 +244,7 @@ func (l *RoundsLedger) Append(round int, head string, findings []Finding) error 
 // AppendLane records one round for head in lane, stamped with the injected
 // clock. A round already in lane is replaced, keeping the outcome every finding
 // it does not re-raise still carries: a settled outcome is the bead's, not the
-// retry's. Another lane's round of the same number is kept (gt-p28de8).
+// retry's. Another lane's round of the same number is kept.
 func (l *RoundsLedger) AppendLane(lane string, round int, head string, findings []Finding) error {
 	if round < 1 {
 		return fmt.Errorf("rounds ledger: round %d is not a landing attempt", round)
@@ -418,7 +418,7 @@ func (l *RoundsLedger) Render(maxBytes int) ([]byte, error) {
 // checkOMRounds returns data, or refuses it when the emitted rounds break om's
 // ParseRounds rules (internal/verdict/rounds.go in the om rig): a round number
 // below 1, a round number twice, or a finding without an id. A break costs the
-// landing its rounds, not the review (gt-2rvuze, gt-smmlw4).
+// landing its rounds, not the review.
 func checkOMRounds(data []byte, rounds []omRound) ([]byte, error) {
 	seen := make(map[int]bool, len(rounds))
 	for _, r := range rounds {
@@ -440,7 +440,7 @@ func checkOMRounds(data []byte, rounds []omRound) ([]byte, error) {
 
 // dropEarliest drops the lowest-numbered round among the lanes that still hold
 // more than one, ties going to the lane that appeared first, and reports false
-// when every lane holds a single round (gt-sp439m). rounds is lane-grouped and
+// when every lane holds a single round. rounds is lane-grouped and
 // ascending, so the first match for a round number is the earliest lane's.
 func dropEarliest(rounds []ledgerRound) ([]ledgerRound, bool) {
 	holds := make(map[string]int, len(rounds))
@@ -460,14 +460,14 @@ func dropEarliest(rounds []ledgerRound) ([]ledgerRound, bool) {
 }
 
 // FindingOutcome is what became of key, the finding an earlier round raised:
-// the mapping the ledger settles by (gt-yphcl). An allowlisted ACCEPTED-RISK
+// the mapping the ledger settles by. An allowlisted ACCEPTED-RISK
 // comment naming the finding accepts it and a REBUTTAL: comment naming it
 // rebuts it, whatever the round said. Otherwise the later round's
 // classification decides: resolved is fixed, regressed reopens what had been
 // fixed, and unresolved — including a round that does not mention the finding
 // — leaves the previous outcome standing, so a fixed finding stays fixed and
 // a finding nobody settled stays open. op is the operator identities the town
-// settings name, which the allowlist reads (gt-ywuip).
+// settings name, which the allowlist reads.
 func FindingOutcome(prev Outcome, class Classification, comments []beads.Comment, key FindingKey, op *config.OperatorConfig) Outcome {
 	if acceptedFinding(comments, key, op) {
 		return OutcomeAccepted
@@ -503,7 +503,7 @@ func rebuttedFinding(comments []beads.Comment, key FindingKey, op *config.Operat
 // naming the finding id is written by the overseer or the operator
 // (isAcceptedRiskAuthor); a seat's own answer does not settle one. The landing
 // ledger keeps its own rule for who may rebut a changed head; this answers only
-// whether gt done may lift an unchanged resubmission (gt-bj73dv).
+// whether gt done may lift an unchanged resubmission.
 func FindingSettledByDecision(comments []beads.Comment, id string, op *config.OperatorConfig) bool {
 	key := FindingKey{ID: strings.TrimSpace(id)}
 	if key.ID == "" {
@@ -627,7 +627,7 @@ func (l *RoundsLedger) load() (ledgerDoc, error) {
 }
 
 // sortRounds orders rounds by lane, lanes in first-appearance order and rounds
-// ascending inside one, so a lane's rounds read together (gt-sp439m).
+// ascending inside one, so a lane's rounds read together.
 func sortRounds(rounds []ledgerRound) {
 	rank := map[string]int{}
 	for _, r := range rounds {
@@ -643,7 +643,7 @@ func sortRounds(rounds []ledgerRound) {
 
 // check reports a document that cannot be this landing's ledger: another bead's
 // rounds, a round number a landing never has, a round twice in one lane, or an
-// outcome the ledger never writes. A round is keyed by its lane too (gt-p28de8).
+// outcome the ledger never writes. A round is keyed by its lane too.
 func (d ledgerDoc) check(name, bead string) error {
 	if d.Bead != "" && d.Bead != bead {
 		return fmt.Errorf("%w: %s records bead %q, not %q", ErrRoundsCorrupt, name, d.Bead, bead)

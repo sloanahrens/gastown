@@ -166,7 +166,7 @@ func TestSubmissionsSeenPathIsUnderTheJevRuntime(t *testing.T) {
 
 // TestFirstSeenInAnswersTheOldestRecordForTheKey: the first sight is the first
 // record of a bead at a head, so a later write of the same key does not move
-// it, and a key with no record answers zero rather than a time (gt-8yk78).
+// it, and a key with no record answers zero rather than a time.
 func TestFirstSeenInAnswersTheOldestRecordForTheKey(t *testing.T) {
 	t.Parallel()
 	path := SubmissionsSeenPath(t.TempDir())
@@ -202,7 +202,7 @@ func TestFirstSeenInAnswersTheOldestRecordForTheKey(t *testing.T) {
 
 // TestFirstSeenInReportsALogItCannotRead: a log that exists but cannot be read
 // is an error, not an empty log: the caller must not read "I saw nothing" from
-// "I could not look" (gt-8yk78).
+// "I could not look".
 func TestFirstSeenInReportsALogItCannotRead(t *testing.T) {
 	t.Parallel()
 	path := SubmissionsSeenPath(t.TempDir())
