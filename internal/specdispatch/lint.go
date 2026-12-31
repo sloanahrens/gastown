@@ -255,6 +255,10 @@ type Spec struct {
 	// while it wears no label. The caller fills it from the notes;
 	// nothing in this package parses the block.
 	SubmittedForLanding bool
+	// KeptBranchAdded is how many lines the rework's kept branch adds over its
+	// base, as the newest MERGE REJECTION block records; 0 is unknown (no
+	// block, no branch named, or no count). Nothing in this package parses it.
+	KeptBranchAdded int
 	// Ephemeral marks a wisp: an ephemeral bead (a molecule, a merge
 	// request) that bd keeps out of the issues table. No wisp is work.
 	Ephemeral bool
@@ -1035,14 +1039,17 @@ const (
 	// wear size-ok past the gate: the overseer's waiver is for a rework already
 	// built on its kept branch.
 	reworkLabel = "rework"
+	// keptBranchWaiverMaxLines is the most a rework's kept branch may add and
+	// still waive the size gates.
+	keptBranchWaiverMaxLines = 400
 )
 
 // storyPointsSizeRefusal is the size gate's verdict on a spec: the refusal when
 // the bead's own estimate says it is at or over overMinutes, false otherwise.
-// Off (overMinutes <= 0) reads no label. A rework bead labeled size-ok passes —
-// the overseer accepted its estimate — and so does one whose rung is none: no
-// estimate could be made, so no label can judge the size. A bead labeled
-// size-ok without rework is refused like any other.
+// Off (overMinutes <= 0) reads no label. A waived rework (ReworkWaived) passes,
+// as does one whose rung is none: no estimate could be made, so no label can
+// judge the size. A bead labeled size-ok without rework is refused like any
+// other.
 func storyPointsSizeRefusal(s Spec, overMinutes float64) (Refusal, bool) {
 	if !sizeGateApplies(s, overMinutes) {
 		return Refusal{}, false
@@ -1093,8 +1100,9 @@ func storyPointsEstimateRefusal(s Spec, required bool) (Refusal, bool) {
 // settings are at their off value, so a caller that sets neither reads no
 // budget and answers what it answered before the gate existed. A bead for the
 // overseer or the operator is not held to it: its budget counts a session's
-// work, not one polecat's landing. A size-ok rework is not held to the
-// maximum either: the overseer waived its size on the work already built.
+// work, not one polecat's landing. A rework ReworkWaived waives is not held to
+// the maximum either: the overseer waived its size on the work already built,
+// or its kept branch's count waives it.
 func changeBudgetRefusal(s Spec, size string, opts LintOptions) (Refusal, bool) {
 	if opts.BudgetMaxLines <= 0 && !opts.BudgetRequired {
 		return Refusal{}, false
@@ -1116,7 +1124,7 @@ func changeBudgetRefusal(s Spec, size string, opts LintOptions) (Refusal, bool) 
 	if opts.BudgetMaxLines <= 0 || budget.Lines <= opts.BudgetMaxLines {
 		return Refusal{}, false
 	}
-	if SizeWaived(s.Labels) {
+	if ReworkWaived(s) {
 		return Refusal{}, false
 	}
 	return Refusal{Field: "size", Reason: fmt.Sprintf(
@@ -1311,12 +1319,37 @@ func SizeWaived(labels []string) bool {
 	return s.HasLabel(sizeOkLabel) && s.HasLabel(reworkLabel)
 }
 
+// ReworkWaived reports whether s is waived from the size gates: the overseer's
+// size-ok label on a rework (SizeWaived), or a rework whose kept branch adds
+// from 1 to keptBranchWaiverMaxLines lines; KeptBranchAdded 0 waives nothing.
+func ReworkWaived(s Spec) bool {
+	if SizeWaived(s.Labels) {
+		return true
+	}
+	return s.HasLabel(reworkLabel) && s.KeptBranchAdded >= 1 && s.KeptBranchAdded <= keptBranchWaiverMaxLines
+}
+
+// AutoWaived reports whether the kept-branch rule, not a size-ok label, waived
+// s from a refusal it would otherwise earn: s lacks size-ok, ReworkWaived(s)
+// holds, and the story-point gate or change budget refuses it at count 0.
+func AutoWaived(s Spec, sizeSection string, opts LintOptions) bool {
+	if s.HasLabel(sizeOkLabel) || !ReworkWaived(s) {
+		return false
+	}
+	s.KeptBranchAdded = 0
+	if _, refused := storyPointsSizeRefusal(s, opts.LintOverMinutes); refused {
+		return true
+	}
+	_, refused := changeBudgetRefusal(s, sizeSection, opts)
+	return refused
+}
+
 // sizeGateApplies reports whether the size gate reads s at all: it is off at
 // zero or below, and a bead with no estimate (sp-rung:none) is never judged by
-// a label. A bead the overseer waived (size-ok) is exempt only when it is also
-// a rework: size-ok on any other bead does not waive the gate.
+// a label. A waived rework (ReworkWaived) is exempt; size-ok on any other bead
+// does not waive the gate.
 func sizeGateApplies(s Spec, overMinutes float64) bool {
-	return overMinutes > 0 && !SizeWaived(s.Labels) && !s.HasLabel(noneRungLabel)
+	return overMinutes > 0 && !ReworkWaived(s) && !s.HasLabel(noneRungLabel)
 }
 
 // storyPointsMinutes reads the one sp-minutes:<n> label among labels. A label
