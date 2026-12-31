@@ -215,3 +215,34 @@ func TestIntegrationRedFailedCallsAreLogged(t *testing.T) {
 		})
 	}
 }
+
+// createFailsByTitle is the beads fake whose Create fails for each title in fail, with that title's error.
+type createFailsByTitle struct {
+	*beadsfake.Fake
+	fail map[string]error
+}
+
+func (b createFailsByTitle) Create(o beads.CreateOptions) (*beads.Issue, error) {
+	if err := b.fail[o.Title]; err != nil {
+		return nil, err
+	}
+	return b.Fake.Create(o)
+}
+
+// TestIntegrationRedFileReturnsEveryWriteError: File returns the error of every failed write, and nil when every write lands.
+func TestIntegrationRedFileReturnsEveryWriteError(t *testing.T) {
+	t.Parallel()
+	errA := errors.New("disk full for red a")
+	errB := errors.New("disk full for red b")
+	a := IntegrationFinding{"red a", "commit c1: a failed"}
+	b := IntegrationFinding{"red b", "commit c1: b failed"}
+	r := &IntegrationRed{Rig: "gastown", Beads: createFailsByTitle{beadsfake.New(), map[string]error{"red a": errA, "red b": errB}}}
+	err := r.File(PostLand{BeadID: "gt-land1", Commit: "c1"}, []IntegrationFinding{a, b})
+	if !errors.Is(err, errA) || !errors.Is(err, errB) {
+		t.Fatalf("File returned %v; want both failed creates joined", err)
+	}
+	ok := &IntegrationRed{Rig: "gastown", Beads: beadsfake.New()}
+	if err := ok.File(PostLand{BeadID: "gt-land1", Commit: "c1"}, []IntegrationFinding{a, b}); err != nil {
+		t.Fatalf("File with every write landing returned %v; want nil", err)
+	}
+}

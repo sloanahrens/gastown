@@ -27,8 +27,26 @@ const postLandIntegrationItemPrefix = "post-land-integration"
 // items of gt-qnn5lq and gt-841c96 to read.
 type postLandIntegrationRunnerSet struct {
 	postLandRunnerSet
-	mu      sync.Mutex
-	clients map[string]postLandIntegrationAPI
+	mu        sync.Mutex
+	clients   map[string]postLandIntegrationAPI
+	schedules map[string]*postLandSchedule
+}
+
+// setSchedule records the rig's scheduled-run watcher; the attention items read its snapshot.
+func (s *postLandIntegrationRunnerSet) setSchedule(rig string, j *postLandSchedule) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.schedules == nil {
+		s.schedules = map[string]*postLandSchedule{}
+	}
+	s.schedules[rig] = j
+}
+
+// schedule returns the rig's scheduled-run watcher, nil when none was built.
+func (s *postLandIntegrationRunnerSet) schedule(rig string) *postLandSchedule {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.schedules[rig]
 }
 
 // setClient records the rig's Forgejo client; newForgejoLanding calls it before

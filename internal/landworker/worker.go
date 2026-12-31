@@ -214,6 +214,9 @@ type Worker struct {
 	PostLand PostLandTrigger
 	// PostLandIntegration is the rig's landed-integration runner (gt-bvh58k).
 	PostLandIntegration *PostLandRunner
+	// ScheduledPoll runs each time the pending verdicts are read, so the caller
+	// sets its own read interval. nil skips it.
+	ScheduledPoll func(ctx context.Context)
 	// HumanActor is the human's recorded identity, the town's overseer name,
 	// which the daemon reads from the town config. A submission whose actor is
 	// this identity is refused: the human must not be the name the dashboard
@@ -585,6 +588,9 @@ func (w *Worker) pollPending(ctx context.Context) {
 	}
 	if w.PostLandIntegration != nil {
 		w.PostLandIntegration.PollPending(ctx)
+	}
+	if w.ScheduledPoll != nil {
+		w.ScheduledPoll(ctx)
 	}
 	w.lastPollEnd = w.now()
 }

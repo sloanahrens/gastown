@@ -984,6 +984,9 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 		// PostLandIntegration fires and polls beside PostLand on its own state
 		// file, so a named integration status switches the check on with no restart.
 		PostLandIntegration: postLandIntegration,
+		// ScheduledPoll reads the rig's scheduled integration runs on each pass
+		// that reads the pending verdicts.
+		ScheduledPoll: d.newPostLandSchedulePoll(rigName, merger.Owner, merger.RepoName, bd),
 		// The landing merges on the remote, which moves main there and leaves
 		// the author seat's remote-tracking ref for it stale (gt-fn9e6.55).
 		RefreshAuthorSeat: refreshAuthorSeat,

@@ -45,21 +45,28 @@ func postLandIntegrationLog(api postLandIntegrationLogAPI, owner, repo string) f
 				newest = run
 			}
 		}
-		jobs, err := api.ListRunJobs(ctx, owner, repo, newest.ID)
-		if err != nil {
-			return "", fmt.Errorf("listing the jobs of run %d of %s: %w", newest.ID, pl.Commit, err)
-		}
-		if len(jobs) == 0 {
-			return "", fmt.Errorf("listing the jobs of run %d of %s: no job", newest.ID, pl.Commit)
-		}
-		var out strings.Builder
-		for _, job := range jobs {
-			log, err := api.JobLogs(ctx, owner, repo, job.ID)
-			if err != nil {
-				return "", fmt.Errorf("reading the log of job %s of run %d of %s: %w", job.Name, newest.ID, pl.Commit, err)
-			}
-			fmt.Fprintf(&out, "== job %s ==\n%s\n", job.Name, log)
-		}
-		return out.String(), nil
+		return postLandIntegrationRunLog(ctx, api, owner, repo, newest.ID, pl.Commit)
 	}
+}
+
+// postLandIntegrationRunLog reads the log of one integration run: each job's
+// log joined in API order. A failing step is an error naming the commit and
+// the step, and returns no log.
+func postLandIntegrationRunLog(ctx context.Context, api postLandIntegrationLogAPI, owner, repo string, runID int64, commit string) (string, error) {
+	jobs, err := api.ListRunJobs(ctx, owner, repo, runID)
+	if err != nil {
+		return "", fmt.Errorf("listing the jobs of run %d of %s: %w", runID, commit, err)
+	}
+	if len(jobs) == 0 {
+		return "", fmt.Errorf("listing the jobs of run %d of %s: no job", runID, commit)
+	}
+	var out strings.Builder
+	for _, job := range jobs {
+		log, err := api.JobLogs(ctx, owner, repo, job.ID)
+		if err != nil {
+			return "", fmt.Errorf("reading the log of job %s of run %d of %s: %w", job.Name, runID, commit, err)
+		}
+		fmt.Fprintf(&out, "== job %s ==\n%s\n", job.Name, log)
+	}
+	return out.String(), nil
 }
