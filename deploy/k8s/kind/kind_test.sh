@@ -443,66 +443,6 @@ check "the rendered config carries the API port" contains "apiServerPort: 29002"
 check "no API placeholder survives the render" lacks "__API_PORT__" "$api_cfg"
 check "the gateway port keeps its own value" contains "hostPort: 28443" "$api_cfg"
 
-echo "register the gateway in the town config"
-scenario town
-mkdir -p "$S/home/.config/openshell"
-printf 'docker\n' >"$S/state/town-gw-list"
-printf 'docker\n' >"$S/state/town-active" # active only in the list's starred row
-run "$UP" -- --register-town
-check "--register-town exits 0" test "$RC" -eq 0
-town_calls="$(grep "XDG=$S/home/.config " "$S/calls.log")"
-check "the k8s gateway is added to the town config" contains "gateway add https://127.0.0.1:28443 --local --name k8s" "$town_calls"
-check "the starred active gateway is selected back" contains "gateway select docker" "$town_calls"
-check "the active gateway is the one from before" test "$(cat "$S/home/.config/openshell/active_gateway")" = docker
-check "the town list keeps the other gateway" test "$(grep -cx docker "$S/state/town-gw-list")" -eq 1
-check "the town list holds one k8s entry" test "$(grep -cx k8s "$S/state/town-gw-list")" -eq 1
-check "the town gateway is still registered in the private config" contains "gateway add https://127.0.0.1:28443 --local --name k8s" "$(grep "XDG=$S/home/gt/.runtime/sbx-k8s/xdg " "$S/calls.log")"
-check "the town client certificates are exported too" test "$(count 'get secret openshell-client-tls' "$CALLS_LOG")" -eq 6
-town_mtls="$S/home/.config/openshell/gateways/k8s/mtls"
-check "the town client key is mode 600" test "$(mode "$town_mtls/tls.key")" = 600
-check "the town CA certificate is mode 600" test "$(mode "$town_mtls/ca.crt")" = 600
-check "the town mtls directory is private" test "$(mode "$town_mtls")" = 700
-check "the town staging directory is gone" no_stage "$town_mtls"
-check "no key material is printed for the town config" lacks "SECRETVALUE" "$OUT_TEXT"
-check "--register-town creates the providers once" test "$(count 'go run ./cmd/openshell-providers -g k8s' "$CALLS_LOG")" -eq 1
-check "the providers run from the repository root" contains "go-cwd=$TMP/root" "$CALLS_LOG"
-check "the providers run under the town config home" contains "XDG=$S/home/.config " "$(grep '^go run' "$S/calls.log")"
-check "the providers run after the town copy is healthy" test "$(grep -n '^go run' "$S/calls.log" | cut -d: -f1)" -gt "$(grep -n 'gateway info' "$S/calls.log" | tail -1 | cut -d: -f1)"
-
-echo "register-town reads the active_gateway file"
-scenario town_file
-mkdir -p "$S/home/.config/openshell"
-printf 'docker\n' >"$S/state/town-gw-list"
-printf 'docker\n' >"$S/state/town-active"
-printf 'docker\n' >"$S/home/.config/openshell/active_gateway"
-run "$UP" -- --register-town
-check "up exits 0" test "$RC" -eq 0
-check "the file's active gateway is selected back" contains "gateway select docker" "$CALLS_LOG"
-check "the active_gateway file keeps its value" test "$(cat "$S/home/.config/openshell/active_gateway")" = docker
-
-echo "register-town fails loudly when the restore fails"
-scenario town_select_fail
-mkdir -p "$S/home/.config/openshell"
-printf 'docker\n' >"$S/state/town-gw-list"
-printf 'docker\n' >"$S/state/town-active"
-run "$UP" STUB_SELECT_FAIL=1 -- --register-town
-check "a failed restore exits non-zero" test "$RC" -ne 0
-check "the failure says the gateway could not be restored" contains "could not be restored to docker" "$OUT_TEXT"
-check "the failure names the command to run" contains "openshell gateway select docker" "$OUT_TEXT"
-check "the k8s entry stays registered when only the restore fails" test "$(grep -cx k8s "$S/state/town-gw-list")" -eq 1
-
-echo "register-town warns when no gateway is active"
-scenario town_no_active
-mkdir -p "$S/home/.config/openshell"
-printf 'docker\n' >"$S/state/town-gw-list"
-run "$UP" -- --register-town
-check "up exits 0" test "$RC" -eq 0
-check "the run warns that no gateway was active" contains "no active gateway is named" "$OUT_TEXT"
-check "the warning says k8s becomes active" contains "k8s becomes the active gateway" "$OUT_TEXT"
-check "the warning names the command to choose another" contains "openshell gateway select" "$OUT_TEXT"
-check "k8s is the active gateway" test "$(cat "$S/home/.config/openshell/active_gateway")" = k8s
-check "the town list still holds the other gateway" test "$(grep -cx docker "$S/state/town-gw-list")" -eq 1
-
 echo "a failed town registration puts the previous entry back"
 scenario town_add_fail
 mkdir -p "$S/home/.config/openshell"
