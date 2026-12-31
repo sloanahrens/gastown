@@ -202,8 +202,7 @@ func (f *failingArchiveFS) fs() archiveFS {
 }
 
 // TestTranscriptArchivePruneReportsEachFailureOnce: every failing call of the
-// prune is reported once, naming its path, and the prune goes on with the rest
-// (gt-w8rs2l).
+// prune is reported once, naming its path, and the prune goes on with the rest.
 func TestTranscriptArchivePruneReportsEachFailureOnce(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)
@@ -287,7 +286,7 @@ func TestTranscriptArchivePruneReportsEachFailureOnce(t *testing.T) {
 }
 
 // TestTranscriptArchivePruneCountsAFileItCannotRemove: a file whose removal
-// fails still exists, so the total the cap is held to still counts it (gt-w8rs2l).
+// fails still exists, so the total the cap is held to still counts it.
 func TestTranscriptArchivePruneCountsAFileItCannotRemove(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)

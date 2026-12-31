@@ -17,7 +17,7 @@ import (
 const tmuxHandshakeTimeout = 30 * time.Second
 
 // TestIntegrationSandboxCommonWorkTmuxKeepsTheLink pins the premise of the
-// sandbox common work path (gt-f80lq2): a tmux pane started with -c <link>
+// sandbox common work path: a tmux pane started with -c <link>
 // keeps the link as its PWD instead of resolving it. Go takes its working
 // directory from $PWD, so a resolved link would give each seat its own path.
 func TestIntegrationSandboxCommonWorkTmuxKeepsTheLink(t *testing.T) {

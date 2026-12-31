@@ -110,7 +110,7 @@ func TestTranscriptArchiveMovesTheCopy(t *testing.T) {
 }
 
 // TestTranscriptArchiveRenameFailureNamesTheFile: a move that fails is an error
-// naming the file, and the failed file stays in the copy (gt-1xoiib).
+// naming the file, and the failed file stays in the copy.
 func TestTranscriptArchiveRenameFailureNamesTheFile(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -133,7 +133,7 @@ func TestTranscriptArchiveRenameFailureNamesTheFile(t *testing.T) {
 // untrusted sandbox. A subagent folder swapped for a link to a directory outside
 // the copy, between the listing and the move, must not move the transcript it
 // holds there: the move is refused with an error naming the path, the outside
-// file stays, and nothing reaches the archive (gt-1xoiib).
+// file stays, and nothing reaches the archive.
 func TestTranscriptArchiveRefusesAParentSwappedForALink(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -197,7 +197,7 @@ func (b brokenDirFS) ReadDir(name string) ([]fs.DirEntry, error) {
 
 // TestTranscriptArchiveListReportsAnUnreadableDirectory: a subdirectory that
 // cannot be read is reported naming it, and the transcripts beside it are still
-// listed (gt-1xoiib).
+// listed.
 func TestTranscriptArchiveListReportsAnUnreadableDirectory(t *testing.T) {
 	t.Parallel()
 	fsys := brokenDirFS{fstest.MapFS{
@@ -227,7 +227,7 @@ func archiveFixture(t *testing.T) (root *os.Root, own, dest, copyDir, archiveDir
 // TestTranscriptArchiveEveryFailedStepKeepsTheSource: each step of a move can
 // fail; the error names the file and the step, the source stays in the copy,
 // no .partial is left, and a truncated final name never exists. A failure after
-// the link leaves a complete archived file beside the kept source (gt-1xoiib).
+// the link leaves a complete archived file beside the kept source.
 func TestTranscriptArchiveEveryFailedStepKeepsTheSource(t *testing.T) {
 	t.Parallel()
 	for _, step := range []string{"open", "fstat", "mkdir", "create", "copy", "close", "chtimes", "link", "unpartial", "remove"} {
@@ -265,7 +265,7 @@ func TestTranscriptArchiveEveryFailedStepKeepsTheSource(t *testing.T) {
 // TestTranscriptArchiveRefusesALeafSwappedAfterTheLstat: the copy is written by
 // an untrusted sandbox, so the leaf can change between the Lstat and the open. A
 // FIFO must not hang the open and a link must not be read under its own name;
-// each is an error and the source stays (gt-1xoiib).
+// each is an error and the source stays.
 func TestTranscriptArchiveRefusesALeafSwappedAfterTheLstat(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []string{"fifo", "link"} {
@@ -312,7 +312,7 @@ func TestTranscriptArchiveRefusesALeafSwappedAfterTheLstat(t *testing.T) {
 // TestTranscriptArchiveARepeatedNameIsAnError: two files of one base name in
 // different folders are an error naming both, the second stays in the copy, and
 // the first is archived; a name the archive already held stays silently
-// "already archived" (gt-1xoiib).
+// "already archived".
 func TestTranscriptArchiveARepeatedNameIsAnError(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -334,7 +334,7 @@ func TestTranscriptArchiveARepeatedNameIsAnError(t *testing.T) {
 
 // TestTranscriptArchiveClearsALeftoverPartial: a kill mid-copy leaves a
 // .partial; the next run overwrites it and archives the whole file, and no
-// truncated final name exists in between (gt-1xoiib).
+// truncated final name exists in between.
 func TestTranscriptArchiveClearsALeftoverPartial(t *testing.T) {
 	t.Parallel()
 	_, own, dest, copyDir, archiveDir := archiveFixture(t)
@@ -358,8 +358,7 @@ func TestTranscriptArchiveClearsALeftoverPartial(t *testing.T) {
 // TestTranscriptArchiveRealStepFailuresKeepTheSource: the steps that read the
 // leaf fail for real states the hook arranges before them: a leaf gone before
 // the Lstat, a handle closed before its Stat, a leaf gone between the open and
-// the second Lstat. Each is an error naming the step, and nothing is archived
-// (gt-1xoiib).
+// the second Lstat. Each is an error naming the step, and nothing is archived.
 func TestTranscriptArchiveRealStepFailuresKeepTheSource(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -392,7 +391,7 @@ func TestTranscriptArchiveRealStepFailuresKeepTheSource(t *testing.T) {
 
 // TestTranscriptArchiveAPartialItCannotClearFailsTheMove: a leftover .partial
 // that cannot be removed (here a directory with a file in it) fails the move at
-// the create step naming it, and the source stays (gt-1xoiib).
+// the create step naming it, and the source stays.
 func TestTranscriptArchiveAPartialItCannotClearFailsTheMove(t *testing.T) {
 	t.Parallel()
 	root, own, dest, _, _ := archiveFixture(t)
@@ -413,8 +412,7 @@ func TestTranscriptArchiveAPartialItCannotClearFailsTheMove(t *testing.T) {
 
 // TestTranscriptArchiveANameCreatedBeforeTheLinkIsAlreadyArchived: a final name
 // that appears between the exists check and the link is not overwritten; the move
-// reports it as already archived, leaves no partial and keeps the source
-// (gt-1xoiib).
+// reports it as already archived, leaves no partial and keeps the source.
 func TestTranscriptArchiveANameCreatedBeforeTheLinkIsAlreadyArchived(t *testing.T) {
 	t.Parallel()
 	root, own, dest, _, archiveDir := archiveFixture(t)

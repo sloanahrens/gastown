@@ -57,7 +57,7 @@ func untarRuntime(t *testing.T, data []byte) map[string]runtimeEntry {
 
 // extractRuntime writes the archive's members under root the way the sandbox's
 // `tar xzf … -C root` does, so a test reads the layout the seat meets instead
-// of one it builds itself (gt-mgh2ga). A header the builder does not emit fails
+// of one it builds itself. A header the builder does not emit fails
 // the test rather than landing as a shape the sandbox would not produce.
 func extractRuntime(t *testing.T, data []byte, root string) {
 	t.Helper()
@@ -136,7 +136,7 @@ func TestBuildRuntimeArchiveHoldsTheRenderedSettingsAndPrompt(t *testing.T) {
 }
 
 // A polecat without its system prompt file fails the build and the error names
-// the file: a polecat must not start with none of its policy (gt-uoo5j).
+// the file: a polecat must not start with none of its policy.
 func TestBuildRuntimeArchiveFailsWithoutAPromptNamingTheFile(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -435,7 +435,7 @@ func TestGitEmailFromTrimsTheAnswerAndTreatsAFailureAsUnset(t *testing.T) {
 
 // openshellPromptRender is the renderer the archive tests pass in. It writes the host's prompt file
 // to path the way the real renderer does: the host text for a host target, and for a sandbox target
-// the host town root rewritten and the sandbox note appended (gt-uvwi6). The host file is the one
+// the host town root rewritten and the sandbox note appended. The host file is the one
 // beside the sandbox/ directory path sits in.
 func openshellPromptRender(_, townRoot, _, _, path string, target config.SystemPromptTarget) error {
 	raw, err := os.ReadFile(filepath.Join(filepath.Dir(filepath.Dir(path)), filepath.Base(path)))
@@ -450,7 +450,7 @@ func openshellPromptRender(_, townRoot, _, _, path string, target config.SystemP
 }
 
 // The tar entry, the file the host rendered and the logged hash are the same bytes: the upload copies
-// the render verbatim, so nothing between the render and the archive can change the prompt (gt-uvwi6).
+// the render verbatim, so nothing between the render and the archive can change the prompt.
 func TestBuildRuntimeArchiveUploadsTheRenderedPromptVerbatim(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -475,7 +475,7 @@ func TestBuildRuntimeArchiveUploadsTheRenderedPromptVerbatim(t *testing.T) {
 }
 
 // With no renderer installed the prompt cannot be rendered, so the build refuses and names the file:
-// the polecat would otherwise start with none of its policy (gt-uvwi6, gt-uoo5j).
+// the polecat would otherwise start with none of its policy.
 func TestBuildRuntimeArchiveRefusesWithoutAPromptRendererNamingTheFile(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -488,7 +488,7 @@ func TestBuildRuntimeArchiveRefusesWithoutAPromptRendererNamingTheFile(t *testin
 	}
 }
 
-// A render that fails refuses the build, names the prompt file and keeps the cause (gt-uvwi6).
+// A render that fails refuses the build, names the prompt file and keeps the cause.
 func TestBuildRuntimeArchiveFailsWhenThePromptWillNotRenderNamingTheFile(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -504,7 +504,7 @@ func TestBuildRuntimeArchiveFailsWhenThePromptWillNotRenderNamingTheFile(t *test
 }
 
 // A renderer that reports success but leaves no file cannot be uploaded: the build refuses and names the
-// file, rather than uploading an empty or missing prompt (gt-uvwi6).
+// file, rather than uploading an empty or missing prompt.
 func TestBuildRuntimeArchiveRefusesARenderThatWritesNoFileNamingTheFile(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -519,7 +519,7 @@ func TestBuildRuntimeArchiveRefusesARenderThatWritesNoFileNamingTheFile(t *testi
 }
 
 // A file where the sandbox render directory must go stops the render before it starts: the build refuses,
-// names the prompt file and keeps the cause (gt-uvwi6).
+// names the prompt file and keeps the cause.
 func TestBuildRuntimeArchiveRefusesWhenTheRenderDirectoryCannotBeMade(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -542,7 +542,7 @@ func TestBuildRuntimeArchiveRefusesWhenTheRenderDirectoryCannotBeMade(t *testing
 }
 
 // A store that cannot be written is logged in the spawn log, and the archive is
-// still built: the prompt store never fails a spawn (gt-js6di).
+// still built: the prompt store never fails a spawn.
 func TestBuildRuntimeArchiveSurvivesAStoreFailure(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -577,7 +577,7 @@ func (f *fakePromptComments) AddCommentAs(id, author, comment string) error {
 }
 
 // A polecat spawn with a work bead stamps the stored prompt's hash on it, so a
-// landing's rejection is joined to the prompt version its author had (gt-2lu00).
+// landing's rejection is joined to the prompt version its author had.
 func TestBuildRuntimeArchiveStampsTheStoredPromptOnTheWorkBead(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -608,7 +608,7 @@ func TestBuildRuntimeArchiveStampsTheStoredPromptOnTheWorkBead(t *testing.T) {
 }
 
 // A spawn of a polecat that was slung no bead has nothing to stamp, so it posts
-// no comment (gt-2lu00).
+// no comment.
 func TestBuildRuntimeArchiveStampsNothingWithoutAWorkBead(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -622,11 +622,11 @@ func TestBuildRuntimeArchiveStampsNothingWithoutAWorkBead(t *testing.T) {
 }
 
 // A build with no commenter posts nothing and says nothing about a comment,
-// which is what lets a caller that does not stamp a bead pass nil (gt-2lu00).
+// which is what lets a caller that does not stamp a bead pass nil.
 // The stamp is skipped before it reaches the store: without that guard the nil
 // store is called and the build panics, so this test reds when the skip goes.
 // The log is compared whole so the silence is a log with no comment line in it,
-// not an empty buffer that would satisfy a search for any line (gt-n7wny).
+// not an empty buffer that would satisfy a search for any line.
 func TestBuildRuntimeArchiveStampsNothingWithoutACommenter(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -645,8 +645,7 @@ func TestBuildRuntimeArchiveStampsNothingWithoutACommenter(t *testing.T) {
 	}
 }
 
-// A comment that fails is logged in the spawn log and never fails the spawn
-// (gt-2lu00).
+// A comment that fails is logged in the spawn log and never fails the spawn.
 func TestBuildRuntimeArchiveLogsACommentFailureAndStillBuilds(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -665,7 +664,7 @@ func TestBuildRuntimeArchiveLogsACommentFailureAndStillBuilds(t *testing.T) {
 }
 
 // A prompt the store refused is not stamped: the comment would name a hash the
-// store holds nothing under (gt-2lu00).
+// store holds nothing under.
 func TestBuildRuntimeArchiveStampsNothingWhenThePromptStoreFails(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -689,9 +688,8 @@ func TestBuildRuntimeArchiveStampsNothingWhenThePromptStoreFails(t *testing.T) {
 // A spawn that carries task text stages it at .gt/task/TASK.md in a directory
 // the archive creates, with the file-mode marker beside it. The file is
 // read-only but readable by every account in the sandbox, since the seat reads
-// it and never writes it (gt-0ne2hw). A spawn with no or empty task text is
-// refused: every sandbox seat reads its assignment from TASK.md alone
-// (gt-vcvu51, gt-9olxox).
+// it and never writes it. A spawn with no or empty task text is
+// refused: every sandbox seat reads its assignment from TASK.md alone.
 func TestRuntimeArchiveStagesTheTaskFile(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -760,7 +758,7 @@ func TestRuntimeArchiveStagesTheTaskFile(t *testing.T) {
 
 // A spawn that carries the bead's description as a waiver stages it at
 // .gt/task/DELETES_BY_SPEC.md; an empty one stages no waiver entry, while the
-// task text and the file-mode marker every spawn stages stay (gt-btubsc).
+// task text and the file-mode marker every spawn stages stay.
 func TestRuntimeArchiveStagesTheWaiverFile(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -812,9 +810,9 @@ func TestRuntimeArchiveStagesTheWaiverFile(t *testing.T) {
 }
 
 // Every sandbox spawn's archive carries .gt/task/MODE with ModeFiles: the seat
-// learns its bead access from the archive alone and asks no bead (gt-3qkaws).
-// "dolt" has no route to Dolt since gt-cgtvb8, so no spawn names it (gt-9olxox,
-// gt-v25tch). The marker's body is the one taskfile.FileMode reads as true.
+// learns its bead access from the archive alone and asks no bead.
+// "dolt" has no route to Dolt since gt-cgtvb8, so no spawn names it.
+// The marker's body is the one taskfile.FileMode reads as true.
 func TestNoBeadAccessRuntimeArchiveStagesTheFileModeMarker(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -859,7 +857,7 @@ func TestNoBeadAccessRuntimeArchiveStagesTheFileModeMarker(t *testing.T) {
 
 // A sandbox spawn with no task text is refused: its seat reads its assignment
 // from TASK.md alone. The refusal names the seat and its work bead, builds no
-// archive, and comes before any render or stamp on the bead (gt-vcvu51, gt-9olxox).
+// archive, and comes before any render or stamp on the bead.
 func TestNoBeadAccessRuntimeArchiveRefusesASeatWithoutATaskFile(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -905,7 +903,7 @@ func TestNoBeadAccessRuntimeArchiveRefusesASeatWithoutATaskFile(t *testing.T) {
 }
 
 // Prepare stages the file-mode marker for every sandbox seat: every sandbox
-// spawn is files mode (gt-3qkaws, gt-9olxox, gt-v25tch).
+// spawn is files mode.
 func TestNoBeadAccessPrepareStagesTheFileModeMarker(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

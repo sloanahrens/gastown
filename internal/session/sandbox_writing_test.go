@@ -12,7 +12,7 @@ import (
 	"github.com/steveyegge/gastown/internal/sandbox"
 )
 
-// TestNoSessionButWriting keeps a seat with no tmux session from reading dead while its agent still writes the transcript (gt-9rbwt1, gt-iav3yi).
+// TestNoSessionButWriting keeps a seat with no tmux session from reading dead while its agent still writes the transcript.
 func TestNoSessionButWriting(t *testing.T) {
 	t.Parallel()
 	const path = sandboxProjectsDir + "/-sandbox-gt-gastown/9f2.jsonl"

@@ -10,7 +10,7 @@ import (
 )
 
 // TestNukeErroredSandboxRefusals: each way CleanupErroredSandbox declines to
-// delete, and the one way it does (gt-jhoi1). A refusal leaves the record in
+// delete, and the one way it does. A refusal leaves the record in
 // place; only a terminal failure phase removes it.
 func TestNukeErroredSandboxRefusals(t *testing.T) {
 	t.Parallel()

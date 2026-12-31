@@ -183,7 +183,7 @@ func seatDenialsArchive(b *openshellBackend) string {
 
 // TestSeatDenialsSavesTheDenialLines: saveSeatDenials writes the picked lines
 // under <session>-<UTC time>-denials.log, and a log with no denial line writes
-// nothing and makes no directory (gt-bettng).
+// nothing and makes no directory.
 func TestSeatDenialsSavesTheDenialLines(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 11, 29, 1, 2, 3, 0, time.UTC)
@@ -215,7 +215,7 @@ func TestSeatDenialsSavesTheDenialLines(t *testing.T) {
 }
 
 // TestSeatDenialsErrors: a failed read is returned as seatDenialLines returns
-// it, and a failed mkdir or write is returned naming the sandbox (gt-bettng).
+// it, and a failed mkdir or write is returned naming the sandbox.
 func TestSeatDenialsErrors(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 11, 29, 1, 2, 3, 0, time.UTC)
@@ -264,7 +264,7 @@ func TestSeatDenialsErrors(t *testing.T) {
 }
 
 // TestSeatDenialsPruneFailureWarns: a failed prune is warned once naming the
-// sandbox, the save still succeeds, and the denial file is written (gt-bettng).
+// sandbox, the save still succeeds, and the denial file is written.
 func TestSeatDenialsPruneFailureWarns(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
@@ -294,7 +294,7 @@ func TestSeatDenialsPruneFailureWarns(t *testing.T) {
 
 // TestSeatDenialsSavedBeforeTheSandboxDelete: a recorded seat's delete reads
 // its log after the transcript copy and before the peak read, and the denial
-// lines outlive the sandbox (gt-dsahzw).
+// lines outlive the sandbox.
 func TestSeatDenialsSavedBeforeTheSandboxDelete(t *testing.T) {
 	t.Parallel()
 	fake := &sandbox.Fake{Reply: map[string]string{"logs": seatDenied + "\n"}}
@@ -316,7 +316,7 @@ func TestSeatDenialsSavedBeforeTheSandboxDelete(t *testing.T) {
 }
 
 // TestSeatDenialsAfterAFailedStep: a failed log read warns and the delete goes
-// on with stopOnCopyFailure set and unset; a stopped copy reads no log (gt-dsahzw).
+// on with stopOnCopyFailure set and unset; a stopped copy reads no log.
 func TestSeatDenialsAfterAFailedStep(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
