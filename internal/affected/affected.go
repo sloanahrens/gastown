@@ -1,6 +1,6 @@
 // Package affected selects the Go packages whose tests a diff can affect, so a
-// gate can test those and leave the rest of the suite to a slower cadence
-// (gt-c3lp9). It fails wide: a change to a build input, a file no package can
+// gate can test those and leave the rest of the suite to a slower cadence.
+// It fails wide: a change to a build input, a file no package can
 // place, or a diff it cannot read selects every package.
 package affected
 
@@ -33,8 +33,7 @@ type Selection struct {
 // Select returns the packages whose tests a diff from base to head can affect:
 // every changed package, and every package whose test imports one, directly or
 // through other packages. The Selection is All for the inputs that must run
-// everything, with an error naming the input it could not read or place
-// (gt-c3lp9).
+// everything, with an error naming the input it could not read or place.
 //
 // wd is the directory git and go list run in. The go list pattern is relative
 // to it, so a wd below the module root would list a subtree: the closure would
@@ -74,12 +73,12 @@ func Select(run Runner, wd, base, head string) (Selection, error) {
 // import one of dirs directly, in their own code or in their tests, sorted and
 // without dirs themselves. Packages that import dirs only through another
 // package are not returned: the caller tests the direct importers of the
-// packages it changed, not their whole reverse closure (gt-cwkzxk).
+// packages it changed, not their whole reverse closure.
 //
 // dirs are repo-relative directories ("internal/rig"). A dir whose Go files a
 // build constraint all excludes holds no package, so no package imports it and
-// it contributes no importer; it is skipped rather than read as an unknown dir
-// (gt-zjwe5w). Any other dir the graph does not hold, or an importer with no
+// it contributes no importer; it is skipped rather than read as an unknown dir.
+// Any other dir the graph does not hold, or an importer with no
 // directory of its own, is an error, as is a graph that cannot be read: the
 // caller must not fall back to the changed packages alone. The graph is read
 // only when dirs is non-empty.
@@ -350,7 +349,7 @@ func (g *pkgGraph) selectFiles(files []string) (Selection, error) {
 // directImporters names the directory of each package that imports one of dirs
 // directly, sorted, leaving out dirs themselves. A dir whose Go files a build
 // constraint all excludes is skipped: it holds no package, so it has no
-// importers (gt-zjwe5w). Any other dir the graph does not hold is an error: an
+// importers. Any other dir the graph does not hold is an error: an
 // unknown package has no importers the caller could test.
 func (g *pkgGraph) directImporters(run Runner, dirs []string) ([]string, error) {
 	targets := map[string]bool{}
@@ -404,7 +403,7 @@ func importsAny(imports []string, set map[string]bool) bool {
 // allGoFilesExcluded reports whether dir holds Go files that a build constraint
 // all excludes and none it builds, so the directory holds no package: `go list
 // ./...` never names it, and `go test` of it fails with "build constraints
-// exclude all Go files" (gt-zjwe5w). The directory is read by one go list with
+// exclude all Go files". The directory is read by one go list with
 // -e, since a pattern go list matches is an error without it. A record naming a
 // package, one naming no directory, and one listing a file that builds are not
 // an excluded directory: the answer is false and the caller reports the dir it
@@ -454,7 +453,7 @@ func packagesOfFiles(files []string, byDir map[string]string, module string) ([]
 // from the module path, so it is selected rather than dropped. A file of any
 // other kind narrows only when it sits directly in a package directory, which
 // is the only place that package's tests can read or embed it; a file anywhere
-// else is placed by nothing, so it widens the selection (gt-c3lp9).
+// else is placed by nothing, so it widens the selection.
 func packageOfFile(file string, byDir map[string]string, module string) (string, bool) {
 	dir := path.Dir(file)
 	importPath, inPackage := byDir[dir]

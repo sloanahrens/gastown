@@ -422,8 +422,7 @@ func TestDirectImportersFailsWithTheReason(t *testing.T) {
 
 // TestDirectImportersSkipsADirectoryWithOnlyExcludedGoFiles: a changed dir whose
 // Go files a build constraint all excludes holds no package, so nothing imports
-// it: the selection skips it instead of failing on a dir the graph cannot hold
-// (gt-zjwe5w).
+// it: the selection skips it instead of failing on a dir the graph cannot hold.
 func TestDirectImportersSkipsADirectoryWithOnlyExcludedGoFiles(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
