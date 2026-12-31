@@ -16,8 +16,8 @@ import (
 	"github.com/steveyegge/gastown/internal/jev"
 )
 
-// newJevHealthTown writes a fixture town with a day of ledger calls from two
-// callers.
+// newJevHealthTown writes a fixture town with two ledger calls in the half hour
+// before now, from two callers.
 func newJevHealthTown(t *testing.T, now time.Time) string {
 	t.Helper()
 	town := t.TempDir()

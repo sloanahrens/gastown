@@ -214,55 +214,6 @@ func TestJevSpendPrintsTheLogCopyAge(t *testing.T) {
 		"the line sits above the table")
 }
 
-// TestJevSpendStillPrintsNormalOutputWhenTheAgeReadFails covers the copy read's
-// advisory path. Spend's numbers come from the ledger, so a patrol config or a
-// log path that cannot be read is named as copy_warning and the command still
-// prints the spend it printed before the copy line existed.
-func TestJevSpendStillPrintsNormalOutputWhenTheAgeReadFails(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, 10, 19, 12, 0, 0, 0, time.UTC)
-	cases := map[string]struct {
-		breakTown func(t *testing.T, town string)
-		reason    string
-	}{
-		"patrol config does not parse": {
-			breakTown: func(t *testing.T, town string) {
-				require.NoError(t, os.WriteFile(filepath.Join(town, "settings", "config.json"), []byte("{"), 0o644))
-			},
-			reason: "reading the patrol config",
-		},
-		"enabled battery's log path is a directory": {
-			breakTown: func(t *testing.T, town string) {
-				logPath := filepath.Join(jevHealthDir(t, town), "progress.jsonl")
-				require.NoError(t, os.Remove(logPath))
-				require.NoError(t, os.MkdirAll(logPath, 0o700))
-			},
-			reason: "not a regular file",
-		},
-	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			// newJevHealthTown enables progress and writes two ledger calls in the window.
-			town := newJevHealthTown(t, now, 5*time.Minute)
-			tc.breakTown(t, town)
-
-			var out bytes.Buffer
-			require.NoError(t, jevSpendWithFlags(&out, town, 24, 1e9, true, now))
-			var doc jevSpendDoc
-			require.NoError(t, json.Unmarshal(out.Bytes(), &doc))
-			assert.Equal(t, 2, doc.Calls, "the spend is printed as before")
-			assert.Contains(t, doc.CopyWarning, tc.reason)
-			assert.True(t, doc.CopyStale, "a copy that cannot be read is not called fresh")
-
-			var text bytes.Buffer
-			require.NoError(t, jevSpendWithFlags(&text, town, 24, 1e9, false, now))
-			assert.Contains(t, text.String(), "log copy: WARNING: ")
-			assert.Contains(t, text.String(), "Calls", "the table is printed as before")
-		})
-	}
-}
-
 // TestJevSpendReportsAWriteFailure covers the copy line's write: a writer that
 // refuses is an error, not a table printed without the copy it came from.
 func TestJevSpendReportsAWriteFailure(t *testing.T) {
