@@ -12,7 +12,7 @@ import (
 )
 
 // heartbeatStepPanicWindow is how long a recovered heartbeat step panic keeps
-// its attention item (gt-2gtjpn).
+// its attention item.
 const heartbeatStepPanicWindow = time.Hour
 
 // heartbeatPanicRecord is one recovered panic of a heartbeat step: the step's
@@ -64,7 +64,7 @@ func (d *Daemon) noteHeartbeatStepPanic(name string, r any) {
 
 // collectHeartbeatStepPanic raises one heartbeat-step-panic item per step whose
 // newest recovered panic is no older than heartbeatStepPanicWindow at s.now,
-// sorted by step (gt-2gtjpn).
+// sorted by step.
 func (s *attentionSources) collectHeartbeatStepPanic(context.Context) ([]attention.Item, error) {
 	if s.d == nil {
 		return nil, nil

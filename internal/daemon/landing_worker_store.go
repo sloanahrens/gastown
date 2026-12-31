@@ -12,7 +12,7 @@ import (
 var _ landworker.RetryInner = backend.Store(nil)
 
 // LandingBeadStore is the landing worker's store for a rig: the tracker store
-// for a tracker rig, else bd. A tracker rig never falls back to bd (gt-oraj3).
+// for a tracker rig, else bd. A tracker rig never falls back to bd.
 func LandingBeadStore(townRoot, rigName, rigPath string, getenv func(string) string, open func(townRoot, beadsDir string, cfg backend.Config) (backend.Store, error)) (landworker.RetryInner, error) {
 	onTracker, err := beads.RigOnTracker(townRoot, rigName)
 	if err != nil {

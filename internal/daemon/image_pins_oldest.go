@@ -9,7 +9,7 @@ import (
 )
 
 // oldestCommitTime answers the smallest committer time in git log --format=%ct
-// output, one unix second per line, blank lines ignored (gt-hjzqdt). A non-number
+// output, one unix second per line, blank lines ignored. A non-number
 // line and output with no time are errors that never quote the output.
 func oldestCommitTime(out []byte) (time.Time, error) {
 	oldest, found := int64(0), false

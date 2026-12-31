@@ -10,7 +10,7 @@ import (
 )
 
 // ideaParent is the bead the funnel's idea beads hang under, and ideaLabel marks
-// them (gt-ab44y6).
+// them.
 const (
 	ideaParent = "hq-13iw9"
 	ideaLabel  = "funnel-idea"

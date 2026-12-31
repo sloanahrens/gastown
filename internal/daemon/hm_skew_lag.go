@@ -12,7 +12,7 @@ import (
 // commits, imagePinsFileAge): the commits `git rev-list --count installed..remote` counts, and the committer time
 // of remote minus that of installed. Both revisions are held to a commit id before they
 // reach git, and the calls run through omSkewGit as the diff does. An output that does
-// not parse is an error naming the git call, never a zero reading (gt-c88j63). The name
+// not parse is an error naming the git call, never a zero reading. The name
 // is generic so the om skew check can call the same reading later.
 func (d *Daemon) skewLag(src, installed, remote string) (commits int, age time.Duration, err error) {
 	if err := omSkewCommitRevs(installed, remote); err != nil {
@@ -55,7 +55,7 @@ func (d *Daemon) skewCommitTime(src, rev string) (time.Time, error) {
 // and the installed hm is imagePinsFileBehind commits or imagePinsFileAge behind
 // remote, the planner's two measures. The lag is read only for a diff that can change
 // the binary; below both measures the reading is not behind. A lag that cannot be
-// measured is an error and so no skew (gt-g7tfxp).
+// measured is an error and so no skew.
 func (d *Daemon) hmSkewPastThresholds(src, installed, remote string, changed []string, minCommits int, minAge time.Duration) (bool, error) {
 	reaches, err := d.hmSkewReachesBinary(src, remote, changed)
 	if err != nil || !reaches || (minCommits == 0 && minAge == 0) {

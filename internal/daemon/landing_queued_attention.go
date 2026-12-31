@@ -11,7 +11,7 @@ import (
 	"github.com/steveyegge/gastown/internal/attention"
 )
 
-// landingQueuedPrefix keys every landing-queued item, so a failed read keeps only them (gt-k4xkmx).
+// landingQueuedPrefix keys every landing-queued item, so a failed read keeps only them.
 const landingQueuedPrefix = "landing-queued:"
 
 // landingQueuedEntry is one landing past alarm_after waiting for a runner.
@@ -22,7 +22,7 @@ type landingQueuedEntry struct {
 }
 
 // landingQueuedRecord is the set of landings queued now, safe for several
-// landing workers at once; it is in memory only (gt-56w8tv).
+// landing workers at once; it is in memory only.
 type landingQueuedRecord struct {
 	mu      sync.Mutex
 	entries map[string]landingQueuedEntry
@@ -100,13 +100,13 @@ func landingQueuedItems(entries []landingQueuedEntry, now time.Time) []attention
 }
 
 // landingQueuedOwned picks the landing-queued items out of the previous items a
-// failed read keeps: the kind and the key prefix both have to match (gt-k4xkmx).
+// failed read keeps: the kind and the key prefix both have to match.
 func landingQueuedOwned(it attention.Item) bool {
 	return it.Kind == attention.KindLandingQueued && strings.HasPrefix(it.Key, landingQueuedPrefix)
 }
 
 // collectLandingQueued returns the record's items at this tick's time. The
-// record is the daemon's own memory, so the read cannot fail (gt-k4xkmx).
+// record is the daemon's own memory, so the read cannot fail.
 func (s *attentionSources) collectLandingQueued(context.Context) ([]attention.Item, error) {
 	return s.d.landingQueued.items(s.now), nil
 }

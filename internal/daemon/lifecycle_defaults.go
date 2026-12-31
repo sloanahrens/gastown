@@ -23,7 +23,7 @@ func DefaultLifecycleConfig() *DaemonPatrolConfig {
 	scrub := true
 	// The town-state backup root is written explicitly empty: an unset key alerts
 	// every night, and an install that has chosen no backup directory has chosen
-	// "off", so the default says so (gt-l9qnva).
+	// "off", so the default says so.
 	noBackupRoot := ""
 	return &DaemonPatrolConfig{
 		Type:    "daemon-patrol-config",
@@ -66,7 +66,7 @@ func DefaultLifecycleConfig() *DaemonPatrolConfig {
 			// Declared but switched off: the patrol prunes the town's registry,
 			// which an install must not start doing on its own. The key is here
 			// so an installed gt writes it once and the operator flips enabled
-			// and mode together (gt-dl4nv.15).
+			// and mode together.
 			DiskMaintenance: &DiskMaintenanceConfig{
 				Enabled:  false,
 				Interval: agentconfig.DiskMaintenanceIntervalDaily,
@@ -156,7 +156,7 @@ func EnsureLifecycleDefaults(config *DaemonPatrolConfig) bool {
 // This is the top-level function called by gt init and gt up.
 //
 // A daemon patrol config that does not parse is returned as an error and never
-// rewritten (gt-fcxe9.10): only an absent one is created from defaults.
+// rewritten: only an absent one is created from defaults.
 func EnsureLifecycleConfigFile(townRoot string) error {
 	config, err := ReadPatrolConfig(townRoot)
 	if err != nil {

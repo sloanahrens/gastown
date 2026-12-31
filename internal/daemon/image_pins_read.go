@@ -48,7 +48,7 @@ var pinRepoForm = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 // through cmp otherwise, neither of which is called for a pin already at its
 // tip. A pin with an input list is compared as well, since pathCount counts only
 // the commits that touch them: Total is that compare's count, the commits the
-// pin trails, its inputs or not (gt-a682mo). ownerOf names the Forgejo owner a
+// pin trails, its inputs or not. ownerOf names the Forgejo owner a
 // {owner} placeholder expands to and is called only when the file holds one; the
 // owner and repository the comparison addresses are read from the expanded pin
 // URL.

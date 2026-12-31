@@ -1,6 +1,6 @@
 package daemon
 
-// The image_pin_layers patrol (gt-rhrbyd): once a day it checks every
+// The image_pin_layers patrol: once a day it checks every
 // digest-pinned image against its registry, so a layer the registry no longer
 // serves is found before the next images build. This file is the patrol's
 // config key and off-by-default ticker, its last-run record under .runtime, the
@@ -67,7 +67,7 @@ const (
 	imagePinLayersCheckTick = time.Hour
 
 	// ImagePinLayersInterval is the patrol's cadence: it decides by the UTC day,
-	// and the jobs list reads this constant for its row (gt-jm5yhz).
+	// and the jobs list reads this constant for its row.
 	ImagePinLayersInterval = 24 * time.Hour
 
 	// imagePinLayersTickTimeout bounds a whole run, the registry reads

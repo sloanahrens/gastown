@@ -52,7 +52,7 @@ func imagesBuildGapDirs(ctx context.Context, api imagesLogAPI, owner, repo strin
 	if err != nil {
 		return nil, fmt.Errorf("reading the images build log for the input list gap: %w", err)
 	}
-	// A built run always prints output, so an empty log is unread, never clean (gt-mm7otm).
+	// A built run always prints output, so an empty log is unread, never clean.
 	if strings.TrimSpace(log) == "" {
 		return nil, errors.New("reading the images build log for the input list gap: the log is empty")
 	}

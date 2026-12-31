@@ -120,7 +120,7 @@ func (d *Daemon) logLibrarySeedDecision(claim cacheTrimClaim, libraries *agentco
 // cache claim. A claim no profile seeds, and a claim two profiles seed with
 // different libraries, are errors: the seed runs one fill, so none is chosen.
 // Two profiles' libraries differ when their proxy, their list address or their
-// modules differ (gt-f3mh9m).
+// modules differ.
 func (d *Daemon) librarySeedLibraries(claim string) (*agentconfig.SandboxCacheLibraries, error) {
 	profiles, err := d.diskMaintenanceSeams().sandboxes()
 	if err != nil {
