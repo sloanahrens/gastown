@@ -100,8 +100,8 @@ func archiveNowBehindScripted(t *testing.T, readings ...map[string]archiveNowRea
 }
 
 // The command files its request with no dispatch hold present: the archive
-// pass only reads the Dolt log and writes files, so it waits on no one
-// (gt-7ffx1z). The stat seam is left unscripted, so the command failing this
+// pass only reads the Dolt log and writes files, so it waits on no one.
+// The stat seam is left unscripted, so the command failing this
 // test reads a file path before it files the request.
 func TestDoltArchiveNowFilesItsRequestWithoutTheHold(t *testing.T) {
 	t.Parallel()
@@ -135,7 +135,7 @@ func TestDoltArchiveNowFilesItsRequestWithoutTheHold(t *testing.T) {
 
 // The pass's report is one before/after line per database from the two
 // readings, and the command exits 0 only when the daemon answered completed
-// and every database reads 0 behind afterwards (gt-xr2byt).
+// and every database reads 0 behind afterwards.
 func TestDoltArchiveNowPrintsBeforeAndAfterPerDatabase(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -216,8 +216,7 @@ func TestDoltArchiveNowPrintsBeforeAndAfterPerDatabase(t *testing.T) {
 
 // Each daemon answer maps to the exit code the runbook branches on: failed is
 // 1 with its detail, a stop still behind or a deferred pass is 2 saying to run
-// it again, and a request another job still waits for is refused at 3
-// (gt-xr2byt).
+// it again, and a request another job still waits for is refused at 3.
 func TestDoltArchiveNowExitCodes(t *testing.T) {
 	t.Parallel()
 
@@ -352,7 +351,7 @@ func (c *archiveNowTickingClock) Now() time.Time {
 
 // A wait the daemon never answers reaches the command's timeout bound through
 // the real request protocol, and is reported still pending with the request
-// left for the daemon's next tick (gt-ngqk20).
+// left for the daemon's next tick.
 func TestDoltArchiveNowReportsATimedOutWaitStillPending(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -401,7 +400,7 @@ func TestDoltArchiveNowReportsATimedOutWaitStillPending(t *testing.T) {
 
 // An interrupted wait leaves the request at the town root, so the command
 // reports it still pending rather than failed, and never takes the after
-// reading with a cancelled context (gt-ngqk20).
+// reading with a cancelled context.
 func TestDoltArchiveNowReportsAnInterruptedWaitStillPending(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -474,8 +473,8 @@ func archiveNowHelpExitCodes(t *testing.T, help string) map[byte]string {
 
 // The help's exit codes name every branch that returns them: the default
 // branch reports an outcome the command does not understand as 1, every
-// not-done answer is 2 (gt-ngqk20), and the only refusal left is a request
-// another job holds (gt-7ffx1z).
+// not-done answer is 2, and the only refusal left is a request
+// another job holds.
 func TestDoltArchiveNowHelpMatchesTheOutcomeBranches(t *testing.T) {
 	t.Parallel()
 	exit := archiveNowHelpExitCodes(t, doltArchiveNowCmd.Long)
@@ -530,7 +529,7 @@ func (r archiveNowStubReader) eventsBehind(_ context.Context, db string, _ daemo
 
 // The production reading refuses an unreadable watermark file and a count that
 // fails, rather than handing back a partial map the command could print and
-// check as zeros (gt-xr2byt).
+// check as zeros.
 func TestDoltArchiveNowBehindRefusesAnUnreadableReading(t *testing.T) {
 	t.Parallel()
 	databases := []string{"gt", "hq"}
@@ -587,7 +586,7 @@ func TestDoltArchiveNowBehindRefusesAnUnreadableReading(t *testing.T) {
 
 // Every read the command needs, failing, is an error (exit 1), never a pass
 // with nothing checked: the town root, the database list, the before and after
-// readings, the request write and the wait (gt-xr2byt).
+// readings, the request write and the wait.
 func TestDoltArchiveNowReadsRefuseFailures(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("boom")
@@ -792,8 +791,7 @@ const (
 )
 
 // The command drives the real archive request protocol and writes nothing but
-// the archive request: no maintenance request, no gc or backup file
-// (gt-xr2byt).
+// the archive request: no maintenance request, no gc or backup file.
 func TestDoltArchiveNowWritesOnlyTheArchiveRequest(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -856,8 +854,7 @@ func TestDoltArchiveNowWritesOnlyTheArchiveRequest(t *testing.T) {
 
 // With no dispatch hold present, the command files the archive request itself:
 // one file, under the archive request's own name, carrying this run's id and
-// the time it was written, and nothing else for the daemon to interpret
-// (gt-7ffx1z).
+// the time it was written, and nothing else for the daemon to interpret.
 func TestDoltArchiveNowFilesTheRequestShape(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

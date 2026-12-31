@@ -164,7 +164,7 @@ func TestDaemonJobListSourceMaps(t *testing.T) {
 
 // TestJobReadingCarriesDue: the reading carries the newest run's recorded
 // next-due, never the row's due, which is also set from the cadence; a row
-// with no recorded next-due stays the zero time (gt-clk042).
+// with no recorded next-due stays the zero time.
 func TestJobReadingCarriesDue(t *testing.T) {
 	t.Parallel()
 	due := time.Date(2026, 12, 7, 22, 45, 12, 0, time.UTC)

@@ -10,7 +10,7 @@ import (
 // TestRegisterWrapHostCommands: registerWrapHostCommands registers the
 // wrap-host-commands check from the default doctor set, and a home lookup
 // that fails leaves the check warning instead of passing as if no wrapper
-// config existed (gt-ze01qw).
+// config existed.
 func TestRegisterWrapHostCommands(t *testing.T) {
 	t.Parallel()
 	d := doctor.NewDoctor()

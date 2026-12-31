@@ -109,7 +109,7 @@ type startPath struct {
 	build func(t *testing.T, town string, probe daemon.OwnerProbe) (run func() error, launched func() bool)
 }
 
-// startPaths are the CLI start paths R1 lists (gt-qpeei.28): gt daemon start
+// startPaths are the CLI start paths R1 lists: gt daemon start
 // under a supervisor and by hand, gt daemon restart over a running daemon (gt
 // up's ensureDaemon calls startDaemon for a stopped daemon, which covers the
 // first three rows), and enable-supervisor.
@@ -241,7 +241,7 @@ func TestStartPathsAskTheStartupGuard(t *testing.T) {
 // A supervisor error refuses the start. The job state cannot be read, the
 // compose file is gone, the settings name no container, or the supervisor
 // command fails: none of them falls back to a hand spawn of gt daemon run
-// beside the supervisor (gt-3jrm). A fallback added to any row turns it red.
+// beside the supervisor. A fallback added to any row turns it red.
 func TestStartDaemonSupervisorErrorNeverFallsBackToASpawn(t *testing.T) {
 	t.Parallel()
 	notRunning := func(string) (bool, int, error) { return false, 0, nil }

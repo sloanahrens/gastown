@@ -19,7 +19,7 @@ type directiveLayer struct {
 
 // documentedDirectiveLayers is the layout the help documents, written out here
 // rather than read back through the config helpers that build the help, so a
-// helper that moves a directory leaves these tests red (gt-v1ln5).
+// helper that moves a directory leaves these tests red.
 var documentedDirectiveLayers = []directiveLayer{
 	{
 		name:      "central",
@@ -35,7 +35,7 @@ var documentedDirectiveLayers = []directiveLayer{
 
 // TestDirectiveHelp_NamesTheResolvedLayerPaths: `gt directive --help` names the
 // central and rig layer directories that the reader resolves and that
-// 'gt directive list' prints (gt-v1ln5).
+// 'gt directive list' prints.
 func TestDirectiveHelp_NamesTheResolvedLayerPaths(t *testing.T) {
 	t.Parallel()
 
@@ -49,7 +49,7 @@ func TestDirectiveHelp_NamesTheResolvedLayerPaths(t *testing.T) {
 
 // TestDirectiveHelp_DocumentsTheLayoutTheReaderResolves: a directive written in
 // a directory the help names is a file the reader resolves, so the help cannot
-// document a layout the config package does not read (gt-v1ln5).
+// document a layout the config package does not read.
 func TestDirectiveHelp_DocumentsTheLayoutTheReaderResolves(t *testing.T) {
 	t.Parallel()
 
@@ -83,7 +83,7 @@ func expandHelpPlaceholders(dir, town, rig string) string {
 
 // TestDirectiveHelp_NamesTheLegacyDirectoriesOnlyAsFallback: the pre-gt-oz73l
 // directories still reach an operator, but only in the paragraph that says a
-// file there is read as a fallback, never as the layout itself (gt-ivnbx).
+// file there is read as a fallback, never as the layout itself.
 func TestDirectiveHelp_NamesTheLegacyDirectoriesOnlyAsFallback(t *testing.T) {
 	t.Parallel()
 
@@ -108,7 +108,7 @@ func TestDirectiveHelp_NamesTheLegacyDirectoriesOnlyAsFallback(t *testing.T) {
 // from a layer's new directory to that same layer's legacy directory, so the
 // help has to pair them the same way. Each pair stands in one sentence, which
 // lets the test ask which new directory the sentence naming a legacy directory
-// promises, without matching the prose around it (gt-v1ln5).
+// promises, without matching the prose around it.
 func TestDirectiveHelp_PairsEachLegacyDirWithItsOwnLayer(t *testing.T) {
 	t.Parallel()
 

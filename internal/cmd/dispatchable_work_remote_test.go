@@ -11,7 +11,7 @@ import (
 // TestHasBeadsDatabaseRemoteDolt: a server-mode rig counts as initialized when the
 // Dolt server is not this town's own, and keeps today's rule when the town holds
 // the data. The stat and the environment are injected, so no case reads the
-// process's (gt-ti0dps).
+// process's.
 func TestHasBeadsDatabaseRemoteDolt(t *testing.T) {
 	t.Parallel()
 	const db = "beads_testrig"

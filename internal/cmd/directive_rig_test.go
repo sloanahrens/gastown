@@ -68,8 +68,7 @@ func TestDirectiveEdit_RegisteredRigStillWorks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("registered rig: %v", err)
 	}
-	// An edit writes the new path of the rig's layer: <rig>/.gastown/directives
-	// (gt-80rnu, gt-3lvcjz.11).
+	// An edit writes the new path of the rig's layer: <rig>/.gastown/directives.
 	want := filepath.Join(townRoot, "myrig", ".gastown", "directives", "polecat.md")
 	if len(opened) != 1 || opened[0] != want {
 		t.Errorf("editor opened %v, want [%s]", opened, want)
@@ -81,7 +80,7 @@ func TestDirectiveEdit_RegisteredRigStillWorks(t *testing.T) {
 
 // A town-level edit refuses and writes nothing: the central layer is the deployed
 // copy of the gastown repo's directives/, so no editor opens and no directory is
-// created (gt-3lvcjz.11).
+// created.
 func TestDirectiveEdit_TownLevelRefusesAndWritesNothing(t *testing.T) {
 	t.Parallel()
 

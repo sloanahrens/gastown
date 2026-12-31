@@ -97,7 +97,7 @@ func TestDeletedCommandsGone(t *testing.T) {
 	}
 }
 
-// TestExemptMapsNameLiveCommands (gt-0qh8z) pins the two pre-run exemption maps
+// TestExemptMapsNameLiveCommands pins the two pre-run exemption maps
 // to the command tree. isCommandOrAncestorExempt matches a name against the
 // command's own name and each ancestor's, so an entry no command carries
 // exempts nothing: it is dead weight, and it quietly claims a command is still
