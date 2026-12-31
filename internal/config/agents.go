@@ -378,11 +378,6 @@ func BuiltInAgentPresetSummary() string {
 	return strings.Join(ListAgentPresets(), ", ")
 }
 
-// DefaultAgentPreset returns the default agent preset (Claude).
-func DefaultAgentPreset() AgentPreset {
-	return AgentClaude
-}
-
 // RuntimeConfigFromPreset creates a RuntimeConfig from a built-in agent preset.
 // This provides the basic Command/Args/Env; additional fields from AgentPresetInfo
 // can be accessed separately for extended functionality.
@@ -720,25 +715,4 @@ func (r *AgentRegistry) ResolveProcessNames(agentName, command string, args ...s
 // IsKnownPreset checks if a string is a built-in agent preset name.
 func IsKnownPreset(name string) bool {
 	return builtinAgentRegistry.IsKnown(name)
-}
-
-// SaveAgentRegistry writes the agent registry to a file.
-func SaveAgentRegistry(path string, registry *AgentRegistry) error {
-	return WriteConfigJSON(path, registry, 0644)
-}
-
-// NewExampleAgentRegistry creates an example registry with comments.
-func NewExampleAgentRegistry() *AgentRegistry {
-	return &AgentRegistry{
-		Version: CurrentAgentRegistryVersion,
-		Agents: map[string]*AgentPresetInfo{
-			// One example custom agent: the Claude CLI pointed at another backend.
-			"claude-proxy": {
-				Name:    "claude-proxy",
-				Command: "claude",
-				Args:    []string{"--dangerously-skip-permissions"},
-				Env:     map[string]string{"ANTHROPIC_BASE_URL": "http://127.0.0.1:8080"},
-			},
-		},
-	}
 }

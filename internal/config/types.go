@@ -552,11 +552,6 @@ type RecoveryThresholds struct {
 	HeartbeatStartupGrace string `json:"heartbeat_startup_grace,omitempty"`
 }
 
-// DefaultOperationalConfig returns an OperationalConfig with all defaults.
-func DefaultOperationalConfig() *OperationalConfig {
-	return &OperationalConfig{}
-}
-
 // PolecatConfig configures per-polecat behavior. Added for hq-x0v7v
 // (target/ clean hook on reuse).
 type PolecatConfig struct {
@@ -1647,15 +1642,6 @@ type Account struct {
 
 // CurrentAccountsVersion is the current schema version for AccountsConfig.
 const CurrentAccountsVersion = 1
-
-// DefaultAccountsConfigDir returns the default base directory for account configs.
-func DefaultAccountsConfigDir() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("cannot determine home directory: %w", err)
-	}
-	return home + "/.claude-accounts", nil
-}
 
 // MessagingConfig represents the messaging configuration (config/messaging.json).
 // This defines mailing lists, work queues, and announcement channels.

@@ -2006,29 +2006,6 @@ func GetRuntimeCommand(rigPath string) string {
 	return ResolveAgentConfig(townRoot, rigPath).BuildCommand()
 }
 
-// GetRuntimeCommandWithAgentOverride returns the full command for starting an LLM session,
-// using agentOverride if non-empty.
-func GetRuntimeCommandWithAgentOverride(rigPath, agentOverride string) (string, error) {
-	if rigPath == "" {
-		townRoot, err := findTownRootFromCwd(processHost)
-		if err != nil {
-			return DefaultRuntimeConfig().BuildCommand(), nil
-		}
-		rc, _, resolveErr := ResolveAgentConfigWithOverride(townRoot, "", agentOverride)
-		if resolveErr != nil {
-			return "", resolveErr
-		}
-		return rc.BuildCommand(), nil
-	}
-
-	townRoot := filepath.Dir(rigPath)
-	rc, _, err := ResolveAgentConfigWithOverride(townRoot, rigPath, agentOverride)
-	if err != nil {
-		return "", err
-	}
-	return rc.BuildCommand(), nil
-}
-
 // GetRuntimeCommandWithPrompt returns the full command with an initial prompt.
 func GetRuntimeCommandWithPrompt(rigPath, prompt string) string {
 	if rigPath == "" {
@@ -2041,29 +2018,6 @@ func GetRuntimeCommandWithPrompt(rigPath, prompt string) string {
 	}
 	townRoot := filepath.Dir(rigPath)
 	return ResolveAgentConfig(townRoot, rigPath).BuildCommandWithPrompt(prompt)
-}
-
-// GetRuntimeCommandWithPromptAndAgentOverride returns the full command with an initial prompt,
-// using agentOverride if non-empty.
-func GetRuntimeCommandWithPromptAndAgentOverride(rigPath, prompt, agentOverride string) (string, error) {
-	if rigPath == "" {
-		townRoot, err := findTownRootFromCwd(processHost)
-		if err != nil {
-			return DefaultRuntimeConfig().BuildCommandWithPrompt(prompt), nil
-		}
-		rc, _, resolveErr := ResolveAgentConfigWithOverride(townRoot, "", agentOverride)
-		if resolveErr != nil {
-			return "", resolveErr
-		}
-		return rc.BuildCommandWithPrompt(prompt), nil
-	}
-
-	townRoot := filepath.Dir(rigPath)
-	rc, _, err := ResolveAgentConfigWithOverride(townRoot, rigPath, agentOverride)
-	if err != nil {
-		return "", err
-	}
-	return rc.BuildCommandWithPrompt(prompt), nil
 }
 
 // findTownRootFromCwd locates the town root by walking up from cwd.

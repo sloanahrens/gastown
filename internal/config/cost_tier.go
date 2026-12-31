@@ -120,11 +120,6 @@ func CostTierRoleEffort(tier CostTier) map[string]string {
 	}
 }
 
-// ValidEffortLevels returns all valid effort level values.
-func ValidEffortLevels() []string {
-	return []string{"low", "medium", "high", "max"}
-}
-
 // IsValidEffortLevel checks if a string is a valid effort level.
 func IsValidEffortLevel(level string) bool {
 	switch level {
