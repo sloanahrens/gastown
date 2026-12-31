@@ -439,7 +439,7 @@ const notReviewerDidNotRun = "not reviewer-did-not-run"
 
 // TestClassifyReviewerDidNotRun: the spellings om wrote when it could not run
 // the gate or judge test-first order join reviewer-did-not-run; a finding that
-// only names a file or a missing test does not (gt-r9fpg6).
+// only names a file or a missing test does not.
 func TestClassifyReviewerDidNotRun(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

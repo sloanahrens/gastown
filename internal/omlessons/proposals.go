@@ -104,7 +104,7 @@ func ProposalDraft(p Proposal, directivesDir string) string {
 // sentences.
 //
 // It carries no shaped section, so the shape lint refuses the filed bead and
-// no dispatcher slings the overseer's directive edit to a seat (gt-dw2vj2).
+// no dispatcher slings the overseer's directive edit to a seat.
 // ProposalDraft stays the shaped text `gt land om-lessons --propose` prints on
 // purpose. A proposal whose Drafts is false is left out, as with ProposalDraft.
 func ProposalNote(p Proposal, window, directivesDir string) string {
