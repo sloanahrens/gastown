@@ -7,7 +7,7 @@ import (
 	"github.com/steveyegge/gastown/internal/testutil"
 )
 
-// TestMain runs this package's tests under the hermetic harness (gt-lwi):
+// TestMain runs this package's tests under the hermetic harness:
 // GT_*/BD_* env scrubbed, HOME and town root redirected to a sandbox, and
 // workspace resolution refusing the live town. Tests name their config home as
 // a configHome instead of setting HOME. WithoutGit puts a refusing git first

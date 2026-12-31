@@ -32,7 +32,7 @@ func ManagedTargetKey(role, settingsDir string) string {
 // CheckManagedClaudeSettings is nil when the settings file at target.Path
 // exists, parses and carries exactly the managed hooks gt hooks sync writes
 // for target.Key; otherwise it says why a session loading it would run
-// without the managed guards (gt-be0z).
+// without the managed guards.
 func CheckManagedClaudeSettings(target Target) error {
 	return envConfigHome().checkManagedClaudeSettings(target)
 }

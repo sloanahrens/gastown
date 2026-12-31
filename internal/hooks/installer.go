@@ -14,8 +14,7 @@ import (
 // InstallForRole syncs settingsDir/.claude/settings.json for a role to the
 // managed hooks: what gt hooks sync writes, keyed as gt hooks sync keys it
 // (ManagedTargetKey), keeping non-hook settings fields. Each session start so
-// picks up guards added since, without an operator running gt hooks sync
-// (gt-8stz, gt-4k3fj.8.3).
+// picks up guards added since, without an operator running gt hooks sync.
 //
 // Parameters:
 //   - settingsDir: the gastown-managed parent (passed to Claude via --settings
