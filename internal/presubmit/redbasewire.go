@@ -26,7 +26,7 @@ func RedBaseRunCheck(a RedBaseAdapters, base, dir string, out io.Writer) (bool, 
 		func(files []string) (string, func() error, error) {
 			return RedBaseTree(a.Git, a.Read, a.Mkdir, a.Write, base, dir, files)
 		},
-		func(plan RedBasePlanResult, tree string) ([]RedBaseFinding, int, error) {
+		func(plan RedBasePlanResult, tree string) ([]RedBaseFinding, int, []RedBaseFinding, error) {
 			return JudgeRedBaseRuns(plan, tree, logHangs(a.GoTest, out))
 		},
 		out,
