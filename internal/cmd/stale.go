@@ -73,8 +73,8 @@ func runStale(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("cannot find gastown repo: %w", err)
 	}
 
-	// Check staleness against a freshly-refreshed remote-tracking ref
-	// (gt-cq0): repoRoot's cached origin/main can lag if nobody has fetched
+	// Check staleness against a freshly-refreshed remote-tracking ref:
+	// repoRoot's cached origin/main can lag if nobody has fetched
 	// it recently, which would otherwise report a stale binary as "fresh".
 	info := version.CheckStaleBinaryFresh(repoRoot)
 
@@ -165,7 +165,7 @@ func outputStaleText(w io.Writer, output StaleOutput) error {
 	} else {
 		// Every commit the build ref is ahead changes nothing the build reads:
 		// installing would produce the same binary, so it is current for the
-		// build while still being behind the ref by the raw count (gt-p62ku).
+		// build while still being behind the ref by the raw count.
 		nonBinaryAhead := output.CommitsBehind > 0 && output.BinaryAffectingKnown && output.BinaryAffecting == 0
 		head := "Binary is fresh"
 		if nonBinaryAhead {

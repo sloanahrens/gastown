@@ -34,7 +34,7 @@ func rigDatabases(townRoot string, rigs []string) map[string]string {
 // rigHeadsQuery is the one statement that asks every rig database for its head
 // and working hash, naming the databases in the order given. It takes the
 // statement out of the read so the text is fixed without a store; rigHeads
-// sends it (gt-ihvt1v).
+// sends it.
 func rigHeadsQuery(databases []string) beadsql.Query {
 	return beadsql.RigHeads(databases)
 }
@@ -53,7 +53,7 @@ type rigHashRow struct {
 // with its working hash by column name rather than position. Each database
 // becomes one row, sorted by database so two runs read the same. A result that
 // is not a header and one row is refused: reading the first of several rows
-// would pass a malformed answer off as one database per rig (gt-5v8y37).
+// would pass a malformed answer off as one database per rig.
 func parseRigHeads(records [][]string) ([]rigHashRow, error) {
 	if len(records) != 2 {
 		return nil, fmt.Errorf("rigHeads: %d SQLCSV records, want a header and one row", len(records))
@@ -78,15 +78,14 @@ func parseRigHeads(records [][]string) ([]rigHashRow, error) {
 // is named once, so two runs send the same statement and two rigs stored in one
 // database do not name it twice. A rig rigDatabases leaves out (on the tracker,
 // backend undecided, or metadata naming no database) is not asked for and is
-// keyed nowhere, and a set with none refuses rather than answering empty
-// (gt-j3vdg4, gt-ihvt1v, gt-5v8y37).
+// keyed nowhere, and a set with none refuses rather than answering empty.
 //
 // A database the server does not know — a stale metadata file names one the
 // server has dropped — costs only its own rig its hashes: it is dropped by
 // exact name and the statement sent once more without it, so its rig is absent
 // and every other rig is answered. When every database asked for is unknown
 // the read's refusal is returned, as every other failed read is, rather than an
-// empty answer no rig explains (gt-a8ak44).
+// empty answer no rig explains.
 func rigHeads(townRoot string, rigs []string, read sqlReader) (map[string]beadsql.RigHash, error) {
 	databases := rigDatabases(townRoot, rigs)
 	names := make([]string, 0, len(databases))

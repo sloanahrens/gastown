@@ -203,7 +203,7 @@ func runTail(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	// The follow run's journal connections live as long as the run, and are
-	// handed back when it returns (gt-jw9sr).
+	// handed back when it returns.
 	defer closeTailSources(sources)
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -345,7 +345,7 @@ type tailViewOptions struct {
 // The two behaviors that fold lines and annotate them — the update collapse,
 // the spec-tick latch, the comment text and the submitted line — are the plain
 // default view's alone. --iso keeps the stream as it was, and --all keeps every
-// raw line (gt-vxr95).
+// raw line.
 func newTailView(loc *time.Location, o tailViewOptions) tailView {
 	v := tailView{Loc: loc, Layout: tailClockLayout, FullSource: o.fullSource, Width: o.width}
 	if o.iso {
@@ -525,7 +525,7 @@ type tailView struct {
 	// collapse folds a bead's repeated status updates into one line, and
 	// newAnnotations prints the comment text and the submitted line a line
 	// carries. Both are the plain default view's; --iso, --all and --verbose
-	// leave them nil and false (gt-vxr95).
+	// leave them nil and false.
 	collapse       *tailUpdateCollapse
 	newAnnotations bool
 }
@@ -773,7 +773,7 @@ type tailSource interface {
 }
 
 // closeTailSources releases what the sources hold open between polls — a
-// source that reads over a connection of its own (gt-jw9sr). A viewer that
+// source that reads over a connection of its own. A viewer that
 // stops closes them rather than leaving a Dolt session to the process's exit.
 func closeTailSources(sources []tailSource) {
 	for _, s := range sources {
@@ -787,7 +787,7 @@ func closeTailSources(sources []tailSource) {
 const (
 	// tailKindEvents names a line from a store's bd events journal. The kind is
 	// retired: parseTailKinds refuses it, no source is built for it and its
-	// source is deleted (gt-itjvy8, gt-ysuu89). The filters, the title reader
+	// source is deleted. The filters, the title reader
 	// and parseTailKinds still name it.
 	tailKindEvents   = "events"
 	tailKindLandings = "landings"

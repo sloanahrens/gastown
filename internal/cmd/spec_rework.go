@@ -44,7 +44,7 @@ type reworkLandingReader interface {
 // a *LandingsFile and not this interface (function types are invariant); see
 // gt-ntel2p and openRigLandings. A read that fails returns the
 // error with the rig named and the underlying record's path text kept, never an
-// empty list the advisory would count as no landings (gt-wihqmh).
+// empty list the advisory would count as no landings.
 func reworkLandings(open func(townRoot, rig string) (reworkLandingReader, error), townRoot, rig string, now time.Time) ([]land.LandingRecord, error) {
 	reader, err := open(townRoot, rig)
 	if err != nil {
@@ -57,7 +57,7 @@ func reworkLandings(open func(townRoot, rig string) (reworkLandingReader, error)
 	return recs, nil
 }
 
-// openRigLandings is the closure the production caller passes (gt-ntel2p):
+// openRigLandings is the closure the production caller passes:
 // land.RigLandingsFile returns a *LandingsFile, not a reworkLandingReader, and
 // function types are invariant, so it is wrapped. On error it returns a nil
 // interface and not a nil *LandingsFile inside one, which a caller testing the

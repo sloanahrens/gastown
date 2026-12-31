@@ -98,20 +98,20 @@ func init() {
 // the whole line, so this guard must inspect each ;/&/&&/||/| segment
 // independently rather than only the start of the whole line, or a leading
 // unrelated segment lets a real PR-workflow command later on the line slip
-// through (gt-wisp-52y4). An unquoted
+// through. An unquoted
 // newline separates commands the same way and arrives here as ";" — see
-// spaceOutShellOperators (gt-3j8u).
+// spaceOutShellOperators.
 //
 // A background & belongs here with the others: it runs the following command
 // just as ; does, so leaving it out let a text-only command in front of it
 // speak for the real command behind — "echo hi & git clean -f" was judged a
-// single echo call and the clean ran unchecked (gt-wwwht).
+// single echo call and the clean ran unchecked.
 //
 // A "}" closing a brace group belongs here too, because the ";" that ends the
 // group's last command comes before it: the group's words would otherwise ride
 // into the following segment as "}"-prefixed tokens, hiding that segment's
 // command from every matcher keyed on its first words, and the walk would read
-// the group's cd as continuing an argument list (gt-ajyw8). The "{" that opens
+// the group's cd as continuing an argument list. The "{" that opens
 // the group is not a separator here — it must stay in the group's segment — so
 // shellCommandStart names it instead.
 var shellCommandSeparators = map[string]bool{
@@ -132,18 +132,18 @@ const maxPRWorkflowNestDepth = 3
 // matchesPRWorkflowCommand reports whether command runs gh pr create,
 // git checkout -b or git switch -c. The hook is registered without an "if"
 // glob and self-filters here, so a command that runs none of the three is
-// allowed and not every Bash call in agent context is blocked (gt-pjeh).
+// allowed and not every Bash call in agent context is blocked.
 //
 // Each shell segment is judged by the command it runs, not by its first words
 // (prWorkflowInvocations), so an env assignment, a launcher, a group opener, a
 // path-qualified binary, gh's -R flag or a bash -c or eval payload cannot
-// hide it (gt-zf2vy). Words are compared whole, so "git checkout -branch"
+// hide it. Words are compared whole, so "git checkout -branch"
 // does not match "git checkout -b", and quoted text is never a command word.
 //
 // Heredoc bodies are data, not shell syntax, so the parser keeps them out of
-// the words (gt-3j8u): a body line that spells "gh pr create" would
+// the words: a body line that spells "gh pr create" would
 // otherwise block an ordinary file write. A body fed to a shell invoker is
-// the exception, because that shell runs it (gt-9g0y, gt-q91m).
+// the exception, because that shell runs it.
 func matchesPRWorkflowCommand(command string) bool {
 	invocations, tooDeep := prWorkflowInvocations(command, 0)
 	if tooDeep {
@@ -207,7 +207,7 @@ func prWorkflowCommand(segment []string) (argv, payloads []string, standIn bool)
 		// A redirection ahead of the command is setup the shell performs
 		// before it runs the command, exactly as an assignment is, so it and
 		// its target are stepped over: "2>/dev/null gh pr create" creates the
-		// PR the unprefixed line does (gt-cwi1q).
+		// PR the unprefixed line does.
 		if skip := redirectionSkip(seg); skip != 0 {
 			seg = seg[skip:]
 			continue
@@ -220,10 +220,10 @@ func prWorkflowCommand(segment []string) (argv, payloads []string, standIn bool)
 		// A substitution in the command word's place expands to the command,
 		// and the shell runs the words behind it as that command's own when
 		// the expansion is empty ("$(echo) gh pr create" runs gh), so those
-		// words are judged as a command line (gt-qgya2). When it expands to
+		// words are judged as a command line. When it expands to
 		// gh or git instead ("$(echo gh) pr create"), the words behind it are
-		// that command's arguments; standIn lets the caller judge them so too
-		// (gt-n2gt8). The expansion itself is not read; its body is judged as
+		// that command's arguments; standIn lets the caller judge them so too.
+		// The expansion itself is not read; its body is judged as
 		// a command line of its own (Segment.Subs). A command named through a
 		// variable ("g=gh; $g pr create") is not resolved: the guard reads
 		// the text, not the shell's variables.
@@ -339,7 +339,7 @@ func skipLauncherArgsChdir(name string, launcher prWorkflowLauncher, rest []stri
 // launcherChdirFlag returns the directory a launcher flag changes into — the
 // empty string when it stands in the next word — and whether word is such a
 // flag. Only env -C/--chdir and sudo -D/--chdir do this: they run the command
-// behind them in that directory (gt-l18zp). A short flag inside a cluster
+// behind them in that directory. A short flag inside a cluster
 // counts only when launcherFlagWidth would hand it the directory, so "env -iC
 // dir" changes directory and "env -uC name" does not.
 func launcherChdirFlag(name string, launcher prWorkflowLauncher, word string) (dir string, ok bool) {
@@ -379,7 +379,7 @@ func launcherChdirFlag(name string, launcher prWorkflowLauncher, word string) (d
 // read one letter at a time the way getopt reads it — a value flag in it owns
 // the rest of the word ("-n1") or, with nothing after it, the next word
 // ("caffeinate -it 5", "sudo -Eu alice") — since the next word would otherwise
-// read as the command being run (gt-l18zp).
+// read as the command being run.
 func launcherFlagWidth(launcher prWorkflowLauncher, word string) int {
 	if launcher.valueFlags[word] {
 		return 2
@@ -405,7 +405,7 @@ func launcherFlagWidth(launcher prWorkflowLauncher, word string) int {
 // env -S string, the body of a heredoc fed to a shell, and the body of every
 // $(...) or backtick substitution the shell expands. A payload is read only
 // where a shell runs it, so "echo bash -c 'gh pr create'" is an echo, while
-// PR_URL=$(gh pr create --fill) runs the gh inside it (gt-z9asr).
+// PR_URL=$(gh pr create --fill) runs the gh inside it.
 //
 // A payload past maxPRWorkflowNestDepth is not read; tooDeep is set when it
 // still names gh or git, since a script the guard cannot reach is not one that
@@ -414,7 +414,7 @@ func launcherFlagWidth(launcher prWorkflowLauncher, word string) int {
 // A command shellparse cannot read has no invocations to judge. It is refused
 // (tooDeep) when its text could spell a blocked command (prWorkflowSpelled), and
 // allowed otherwise, the same fail-closed reading the bd-create-store guard
-// gives an unreadable bd create (gt-j41yim).
+// gives an unreadable bd create.
 func prWorkflowInvocations(command string, depth int) (invocations [][]string, tooDeep bool) {
 	script, err := shellparse.Parse(command)
 	if err != nil {
@@ -475,7 +475,7 @@ func prWorkflowScriptInvocations(script shellparse.Script, depth int) (invocatio
 			invocations = append(invocations, argv)
 			if standIn {
 				// The substitution may have expanded to gh or git, so the words
-				// behind it are read as the arguments of each (gt-n2gt8).
+				// behind it are read as the arguments of each.
 				invocations = append(invocations, append([]string{"gh"}, argv...), append([]string{"git"}, argv...))
 			}
 			name := strings.ToLower(filepath.Base(argv[0]))
@@ -640,8 +640,8 @@ func prWorkflowSpanUnterminated(text string, span substitutionSpan) bool {
 // the text, so a ")" there lands inside the body and hides the word it touches:
 // "x=$(echo `gh pr create)" hands "gh pr create)" over one level down, whose
 // last word is not the "create" the line would have run, and the gh inside it
-// went unjudged (gt-4t56h). A run of them hides a word per ")", so the whole
-// run is split (gt-qgya2).
+// went unjudged. A run of them hides a word per ")", so the whole
+// run is split.
 func prWorkflowSplitBodyParen(body string) string {
 	last := len(body) - 1
 	if last < 1 || body[last] != ')' {
@@ -690,7 +690,7 @@ func ghPositionals(args []string) []string {
 // startsWithSubcommands reports whether words open with the subcommands want,
 // reading a command-substitution stand-in as nothing or as one word, whichever
 // lets the rest match: "gh pr $(echo) create" is gh pr create, and so is "gh pr
-// $(echo create)" (gt-n2gt8). The shell splits an expansion into as many words
+// $(echo create)". The shell splits an expansion into as many words
 // as it holds, and a stand-in is read as at most one: the guard reads the text,
 // not what a command prints, as it does not resolve a variable either ("g=gh;
 // $g pr create" is not judged).
@@ -722,8 +722,8 @@ func isGhPRCreate(argv []string) bool {
 // "switch --create x"). git may be a path and may carry global options (-C dir,
 // -c k=v) in front of the subcommand. Words after "--" are paths, not flags.
 // The capitals create or reset the branch their lowercase spellings name, so
-// the guard reads both (gt-5wtmz); --force-create is the long spelling of -C
-// and is read with it (gt-g27m7).
+// the guard reads both; --force-create is the long spelling of -C
+// and is read with it.
 func isBranchCreation(argv []string) bool {
 	if len(argv) == 0 || filepath.Base(argv[0]) != "git" {
 		return false
@@ -739,7 +739,7 @@ func isBranchCreation(argv []string) bool {
 		}
 		// A substitution in the subcommand's place expands to nothing ("git
 		// $(echo) checkout -b x") or to the subcommand ("git $(echo checkout)
-		// -b x"), so both are judged (gt-n2gt8). One that is the value of a
+		// -b x"), so both are judged. One that is the value of a
 		// global option never gets here: gitSubcommandIndex skips it.
 		for _, subcommand := range []string{"checkout", "switch"} {
 			if createsBranch(subcommand, rest[at+1:]) {
@@ -780,7 +780,7 @@ func branchCreatingSubcommand(subcommand string) bool {
 // --force-create, bare, carrying their value after an "="
 // ("--create=feature/x"), or abbreviated to a prefix of the name
 // (switchLongFlagCreatesBranch). checkout has no long spelling for -b, and
-// -C's long form is --force-create (gt-g27m7).
+// -C's long form is --force-create.
 //
 // Both halves of the guard read through this one predicate — isBranchCreation
 // judges with it, isLeadingBranchCreation exempts with it — because an
@@ -818,8 +818,7 @@ var switchOptionsOverlappingCreation = []string{"--force"}
 // Reading one version's shortest resolvable prefix as the floor lets a
 // shorter prefix that another version resolves past the guard, which is the
 // bypass it exists to close; reading them all as the creation errs the other
-// way, and blocks only commands git refuses, which create no branch
-// (gt-osc72, gt-19s3v).
+// way, and blocks only commands git refuses, which create no branch.
 func switchLongFlagCreatesBranch(flag string) bool {
 	name, _, _ := strings.Cut(flag, "=")
 	if len(name) <= len("--") {
@@ -845,7 +844,7 @@ func shortFlagCluster(word string, letter byte) bool {
 }
 
 func runTapGuardPRWorkflow(cmd *cobra.Command, args []string) error {
-	// The hook carries no "if" pattern (gt-3mp1): it fires for every shell
+	// The hook carries no "if" pattern: it fires for every shell
 	// command and gets no argument saying whether gh pr create, git checkout
 	// -b or git switch -c ran, so the command is read back off stdin (Claude
 	// Code hook protocol) and judged in full.
@@ -859,11 +858,11 @@ func tapGuardPRWorkflow(stdin io.Reader, stderr io.Writer, proc guardProcess) er
 	if err != nil {
 		// Unreadable stdin is "we don't know what command this is", not
 		// "nothing to block" — the same distinction evaluatePRWorkflowGuard
-		// draws for an empty/unparsable payload (gt-wisp-52y4). Drop the
+		// draws for an empty/unparsable payload. Drop the
 		// partial bytes io.ReadAll returns alongside the error (a truncated
 		// command is not a command) and fall through to the unconditional
 		// context/origin check. Returning early here failed the guard open,
-		// letting the very command it exists to block through (gt-hift).
+		// letting the very command it exists to block through.
 		input = nil
 	}
 
@@ -893,8 +892,8 @@ const (
 // input is the raw hook JSON, or nil when stdin could not be read — the two
 // cases collapse deliberately: a payload we could not read and a payload
 // holding no command both mean "we don't know what command this is", and
-// self-filtering is only safe when the command is actually known
-// (gt-wisp-52y4). Unknown input therefore skips the role exemptions and the
+// self-filtering is only safe when the command is actually known.
+// Unknown input therefore skips the role exemptions and the
 // self-filter below and falls through to the unconditional context/origin
 // check — the guard's only behavior before the self-filter existed — rather
 // than allowing everything.
@@ -930,7 +929,7 @@ func evaluatePRWorkflowGuard(input []byte, proc guardProcess) prWorkflowGuardDec
 	//     honest: it runs with GT_POLECAT=live-fire, GT_POLECAT_PATH stripped
 	//     and cwd in a /tmp sandbox, so a bare role check would let its
 	//     blocked-shape 'git checkout -b' through and read that as broken
-	//     matcher wiring (gt-xy4b). Last because it is the only condition
+	//     matcher wiring. Last because it is the only condition
 	//     that touches the filesystem.
 	if isPolecatSession(proc) && isLeadingBranchCreation(command) &&
 		!isPRCreateCommand(command) && isInOwnPolecatWorktree(input, proc) {
@@ -1089,7 +1088,7 @@ func isInOwnPolecatWorktree(input []byte, proc guardProcess) bool {
 // isPRCreateCommand reports whether command runs "gh pr create" — the one
 // pr-workflow pattern that stays blocked for every role. It reads the same
 // invocations matchesPRWorkflowCommand does, so a gh pr create glued after an
-// "&&" (gt-cyz8) or behind a wrapper (gt-zf2vy) cannot chain past the
+// "&&" or behind a wrapper cannot chain past the
 // exemption that consults this check; a payload too deep to read counts.
 func isPRCreateCommand(command string) bool {
 	invocations, tooDeep := prWorkflowInvocations(command, 0)
@@ -1111,16 +1110,16 @@ func isPRCreateCommand(command string) bool {
 // flags, clusters, the long spellings; gt-g27m7) and no shape it does not.
 // Reading every word behind git as a flag counted its global options as
 // creation flags — "-C dir" and "-c k=v" are git's own, not switch's — so a
-// leading segment that only switches branches exempted the line (gt-oyvpp).
+// leading segment that only switches branches exempted the line.
 //
 // The one exemption the pr-workflow guard grants is keyed on this shape: a
-// polecat's fresh session branch (gt-6hg7), scoped to its own worktree.
+// polecat's fresh session branch, scoped to its own worktree.
 //
 // Leading-command by design: the exemption covers the command the line starts
 // with and nothing glued behind it. Keying the old
 // isFeatureBranchCommand's line-wide containment here instead would let a
 // "gh pr create && git checkout -b" chain its PR create past the exemption
-// (gt-cyz8) — so a checkout glued after an && on the same line is NOT branch
+// — so a checkout glued after an && on the same line is NOT branch
 // creation here and exempts nothing.
 func isLeadingBranchCreation(command string) bool {
 	// The same parse prWorkflowInvocations reads, so the leading segment is the
@@ -1128,7 +1127,7 @@ func isLeadingBranchCreation(command string) bool {
 	script, err := shellparse.Parse(command)
 	if err != nil {
 		// A command shellparse cannot read has no leading segment to read, so it
-		// is not granted the exemption (gt-mru91l).
+		// is not granted the exemption.
 		return false
 	}
 	if len(script.Segments) == 0 {

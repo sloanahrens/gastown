@@ -17,7 +17,7 @@ import (
 	"github.com/steveyegge/gastown/internal/storypoints/estimate"
 )
 
-// The story-point step (gt-5d9k2f.14, gt-5d9k2f.18) runs the estimate on each
+// The story-point step runs the estimate on each
 // bead the dispatcher is about to sling, just before the sling. The shadow
 // setting only observes, and a failed or timed-out estimate is one logged line.
 // The split route reads the same estimate: a bead at or over its trigger is
@@ -44,7 +44,7 @@ const specSplitStaleNotePrefix = "SPLIT LABEL STALE v1"
 // specSplitHysteresis is the band a bead already labeled under the split trigger
 // must clear before the route holds it: an estimate of unchanged text moves
 // between runs, so a bead near the trigger would otherwise flip between
-// dispatchable and held (gt-7dbjk5).
+// dispatchable and held.
 const specSplitHysteresis = 0.5
 
 // specSplitAutoLabel marks a split label the route itself added. The route adds
@@ -57,8 +57,8 @@ const specSplitAutoLabel = "sp-split-auto"
 // specSPSlungPrefix begins the label the tick writes on a bead it slings at or
 // over the split trigger without holding it. The label's reason says why the
 // route left the bead to a seat instead, so the landing record can read that
-// reason rather than infer it from what the route happened to be doing
-// (gt-l04nj0). The label is written once and never removed.
+// reason rather than infer it from what the route happened to be doing.
+// The label is written once and never removed.
 const specSPSlungPrefix = "sp-slung:"
 
 // The reasons the sp-slung label records, one for each way the split route
@@ -74,7 +74,7 @@ const (
 	specSPSlungOff = "off"
 	// specSPSlungSizeOk marks a size-ok rework bead at or over the trigger: its
 	// work is already built on its kept branch, so the route slings it instead
-	// of holding it for a split (gt-egtgf5).
+	// of holding it for a split.
 	specSPSlungSizeOk = "size-ok"
 )
 
@@ -101,7 +101,7 @@ type specStoryPointStepResult struct {
 // estimate runs on its own goroutine, so a timeout returns to the tick without
 // waiting for it. The deferred cancel stops the estimate when this returns, so
 // the timeout branch leaves it to that; a context error from the canceled
-// estimate is returned unwritten (gt-floskq).
+// estimate is returned unwritten.
 func specStoryPointRun(env specDispatchEnv, beadID string) specStoryPointAnswer {
 	if env.StoryPointEstimate == nil {
 		return specStoryPointAnswer{err: errNoStoryPointEstimator}
@@ -143,8 +143,8 @@ func specStoryPointStep(env specDispatchEnv, beadID string, latest specdispatch.
 		// The ready board reads a split bead apart from the candidates, so this
 		// only catches a label that landed after the board read. A label the
 		// bead's own estimate has outlived no longer holds it: the drop leaves
-		// its note and takes the label off, and this tick slings the bead
-		// (gt-71y4v3). A label that is not stale, and one whose drop failed,
+		// its note and takes the label off, and this tick slings the bead.
+		// A label that is not stale, and one whose drop failed,
 		// keeps the bead held as before.
 		dropped, line, err := specSplitStaleDropper(splitOver, env.DryRun, env.Annotate, env.RemoveLabel)(
 			&beads.Issue{ID: beadID, Labels: latest.Labels})
@@ -172,8 +172,7 @@ func specStoryPointStep(env specDispatchEnv, beadID string, latest specdispatch.
 	}
 	if splitOver <= 0 {
 		// The route is off, so it judged no bead: a bead whose estimate is at
-		// or over the trigger records the off route as the reason it was slung
-		// (gt-l04nj0).
+		// or over the trigger records the off route as the reason it was slung.
 		if line := specSPSlung(env, beadID, latest, earlier.Minutes, answer.outcome.Minutes, specSPSlungOff); line != "" {
 			res.Errors = append(res.Errors, line)
 		}
@@ -184,7 +183,7 @@ func specStoryPointStep(env specDispatchEnv, beadID string, latest specdispatch.
 		res.Notices = append(res.Notices, fmt.Sprintf("%s: %s%s; slung because the route cannot judge it",
 			beadID, specdispatch.SkipSplitOver, reason))
 		// The route can read no verdict from the fresh estimate, so the bead's
-		// own labels carry its estimate for the record (gt-l04nj0).
+		// own labels carry its estimate for the record.
 		if line := specSPSlung(env, beadID, latest, earlier.Minutes, answer.outcome.Minutes, specSPSlungUnjudged); line != "" {
 			res.Errors = append(res.Errors, line)
 		}
@@ -200,7 +199,7 @@ func specStoryPointStep(env specDispatchEnv, beadID string, latest specdispatch.
 		// A shape-only estimate is the weakest rung and is never acted on; an
 		// estimate under the trigger is a bead the seat can take. A shape-only
 		// bead at or over the trigger records the rung as the reason it was
-		// slung (gt-l04nj0).
+		// slung.
 		if specSplitRungWeak(rung) {
 			if line := specSPSlung(env, beadID, latest, earlier.Minutes, minutes, specSPSlungShape); line != "" {
 				res.Errors = append(res.Errors, line)
@@ -210,8 +209,7 @@ func specStoryPointStep(env specDispatchEnv, beadID string, latest specdispatch.
 	}
 	// A size-ok rework is not held. Its size was waived on the operator's ruling
 	// (12-04) because the work is already built on its kept branch, so the route
-	// slings it, records size-ok as the reason, and writes no split label or note
-	// (gt-egtgf5).
+	// slings it, records size-ok as the reason, and writes no split label or note.
 	if latest.HasLabel(land.LabelRework) && latest.HasLabel(specdispatch.SizeOkLabel) {
 		if line := specSPSlung(env, beadID, latest, earlier.Minutes, minutes, specSPSlungSizeOk); line != "" {
 			res.Errors = append(res.Errors, line)
@@ -340,8 +338,8 @@ func specSplitVerdict(answer specStoryPointAnswer) (minutes float64, rung, reaso
 // `shape`: the shape-only rung is the single-input estimate, and the design
 // sets it aside until the shadow recompute clears its correlation bar. A
 // shape-embed estimate is a two-input rung, and it is the normal rung now that
-// the estimate no longer asks Jev (gt-vel5tc). Its scale is set by the 0.92
-// blend of shape and embed alone (gt-q6g6w7), which is what lets it act
+// the estimate no longer asks Jev. Its scale is set by the 0.92
+// blend of shape and embed alone, which is what lets it act
 // without the minutes jump gt-s93y6n saw when a failed Jev call fell back to it.
 func specSplitRungActs(rung string) bool {
 	switch rung {
@@ -355,10 +353,10 @@ func specSplitRungActs(rung string) bool {
 // labels record an estimate the route acts on, and that estimate reads under
 // the trigger. A bird that splits a bead and re-estimates it updates sp-minutes
 // and leaves the split label in place, so the label outlives the estimate it
-// was cut for (gt-07z6ay). A label at a rung the route does not act on is stale
+// was cut for. A label at a rung the route does not act on is stale
 // whatever minutes it carries; a label set with no readable rung, or a trigger
-// of 0, is never stale (gt-ie2ehm). A split label the route added to a size-ok
-// rework is stale whatever estimate it carries (gt-clqup4).
+// of 0, is never stale. A split label the route added to a size-ok
+// rework is stale whatever estimate it carries.
 func specSplitLabelStale(labels []string, trigger float64) bool {
 	spec := specdispatch.Spec{Labels: labels}
 	if trigger <= 0 || !spec.HasLabel(specdispatch.SplitLabel) {
@@ -381,8 +379,8 @@ func specSplitLabelStale(labels []string, trigger float64) bool {
 
 // specSplitSizeOkAuto reports whether a bead wears a split label the route added
 // to a size-ok rework: the split label with its sp-split-auto marker, the rework
-// label and size-ok. The route slings a size-ok rework rather than holding it
-// (gt-egtgf5), so such a label is stale whatever estimate the bead carries. A
+// label and size-ok. The route slings a size-ok rework rather than holding it,
+// so such a label is stale whatever estimate the bead carries. A
 // split label without the marker is a person's, and this does not match it.
 func specSplitSizeOkAuto(labels []string) bool {
 	spec := specdispatch.Spec{Labels: labels}
@@ -393,11 +391,11 @@ func specSplitSizeOkAuto(labels []string) bool {
 // specSplitRungWeak reports whether rung is one the split route should not hold
 // a bead on: a split label recorded at shape is stale whatever minutes it
 // carries. shape-embed is not weak. It is the normal rung since the 2026-11-24
-// operator decision (gt-gl12sr), so a split label recorded there is kept by the
+// operator decision, so a split label recorded there is kept by the
 // stale-label drop. The route reads this same check wherever it sets a
 // shape-only estimate aside, so the weak rung is named in one place. The rung is
 // named here rather than read from specSplitRungActs, so the route's next rung
-// decision does not move which labels count as stale (gt-ie2ehm).
+// decision does not move which labels count as stale.
 func specSplitRungWeak(rung string) bool {
 	switch rung {
 	case "shape":
@@ -491,7 +489,7 @@ func specSplitStaleNote(labels []string, trigger float64) string {
 // specSplitHeldLine is the tick's skip line for a bead wearing the split label:
 // the route that holds it, the estimate the bead's own labels record, and the
 // trigger that estimate is at or over. The label is the split's record and
-// outlasts the children it was cut into (hq-et8bc), so the line is written with
+// outlasts the children it was cut into, so the line is written with
 // the route's setting off as well; a bead whose labels no longer stand the
 // decision up says what they say and claims no trigger. The decision is the
 // route's own: specSplitVerdict reads the labels, and the trigger is the

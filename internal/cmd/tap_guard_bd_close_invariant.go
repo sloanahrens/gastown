@@ -18,8 +18,8 @@ import (
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
-// tap_guard_bd_close_invariant.go implements `gt tap guard bd-close-invariant`
-// (gt-arno), the PreToolUse half of the gt-6hmz close-time invariant.
+// tap_guard_bd_close_invariant.go implements `gt tap guard bd-close-invariant`,
+// the PreToolUse half of the gt-6hmz close-time invariant.
 //
 // The gap: gt-6hmz made gt done re-verify, at close time, that a bead it is
 // about to close carries no unlanded work (zero unmerged commits, or an
@@ -74,7 +74,7 @@ import (
 const (
 	// bdCloseInvariantBeadPrefixMinLen is the shortest string accepted as a
 	// bead ID when matching against a branch name. Bead IDs are
-	// "<prefix>-<slug>" (gt-arno, hq-cv-vbvss), so a token without a dash —
+	// "<prefix>-<slug>", so a token without a dash —
 	// "temp", a git ref component, a hex suffix — is never a bead ID and must
 	// not be treated as one.
 	bdCloseInvariantBeadPrefixMinLen = 3
@@ -426,7 +426,7 @@ func isBeadIDShaped(s string) bool {
 // on its second segment, and a heredoc body that merely mentions "bd close" is
 // data, not a command. The tokens come from parsedTokens (bdCloseReadTokens); a
 // command it cannot read is judged by its text (bdCloseSpelled), not by a guessed
-// split (gt-k6z48o). This is the per-guard move of gt-crn9gu.
+// split. This is the per-guard move of gt-crn9gu.
 //
 // Only a segment whose command word is literally `bd` (or a path ending in
 // /bd) followed by `close` is an invocation. Everything a close can carry is
@@ -440,8 +440,7 @@ func parseBdCloseInvocations(command string) []bdCloseInvocation {
 // bdCloseReader reads a command into the argv-like tokens the bd-close parser
 // walks. parsed reports whether the tokens came from parsedTokens; false means
 // shellTokenize's reading. readable is false when parsedTokens cannot read the
-// command at all: tokens is then nil, and the caller judges the text instead
-// (gt-k6z48o).
+// command at all: tokens is then nil, and the caller judges the text instead.
 type bdCloseReader func(command string) (tokens []string, parsed, readable bool)
 
 // bdCloseReaderOf builds the production reader over the two readings it chooses
@@ -465,7 +464,7 @@ func bdCloseReaderOf(parsed func(string) ([]string, bool), shell func(string) []
 // bdCloseReadTokens is the production reader, the parsedTokens reading of gt-crn9gu.
 // It reads with shellTokenize only when the parsed tokens carry a shape the parsed
 // reading does not cover (bdCloseParsedUnsafe). A command parsedTokens cannot read
-// is not read by shellTokenize: it is judged by its text (gt-k6z48o).
+// is not read by shellTokenize: it is judged by its text.
 //
 // The routed shapes that still use shellTokenize, until gt-crn9gu moves them
 // off it: a case-arm terminator (;;), a quoted id after a line continuation, a
@@ -475,7 +474,7 @@ func bdCloseReadTokens(command string) ([]string, bool, bool) {
 }
 
 // bdCloseSpelled reports whether text could spell a bd close. It reads the text
-// the way bdCreateSpelled reads a bd create (gt-j41yim): the letters the shell
+// the way bdCreateSpelled reads a bd create: the letters the shell
 // could build its words from are read in order, and bd then close must both match
 // as subsequences, so a word built by quotes, an expansion or an escape still
 // shows its letters. A command that only spells a close is refused even when it
@@ -543,7 +542,7 @@ func parseBdCloseInvocationsWith(command string, read bdCloseReader) []bdCloseIn
 	// One marker covers both unknowns: a command no reading covers whose text
 	// could spell a bd close, and one whose substitutions cannot be read. The
 	// marker judges the branch's bead, whatever ids and reason the unreadable
-	// text seems to carry, so nothing in that text is trusted (gt-k6z48o).
+	// text seems to carry, so nothing in that text is trusted.
 	if (!readable && bdCloseSpelled(stripped)) || (!bodiesReadable && mayHoldSubstitution(trimmed)) {
 		invocations = append(invocations, bdCloseInvocation{IDsUnreadable: true})
 	}
@@ -653,16 +652,16 @@ func (inv *bdCloseInvocation) addReason(reason string) {
 }
 
 // isBdCloseSubcommand reports whether word is a name `bd close` answers to.
-// Matching only "close" let `bd done` close a bead past the invariant (gt-ltua8).
+// Matching only "close" let `bd done` close a bead past the invariant.
 func isBdCloseSubcommand(word string) bool {
 	return word == "close" || word == "done"
 }
 
 // bdSubcommandIndex returns the position of bd's subcommand in rest (the
 // tokens after "bd"), skipping global flags in both `--db x` and `--db=x`
-// forms, or -1 when rest ends before one (gt-kocid). The value-taking flags
+// forms, or -1 when rest ends before one. The value-taking flags
 // come from cmdtree's list, so `bd --db x close gt-1` and `bd --format json
-// close gt-1` both resolve to close (gt-m8efc).
+// close gt-1` both resolve to close.
 func bdSubcommandIndex(rest []string) int {
 	for i := 0; i < len(rest); i++ {
 		t := rest[i]
@@ -698,7 +697,7 @@ var (
 // bdCloseLauncherValueFlags names, per launcher, the flags that consume the
 // next token as their value. Without this table the value is left behind as the
 // command word and the close behind it is never parsed: `sudo -u alice bd close
-// gt-x` stopped at "alice" (gt-2bvyy). The table is per launcher because the
+// gt-x` stopped at "alice". The table is per launcher because the
 // same short letter means different things to different programs — nice's -n is
 // a priority, sudo's -h a host — and naming a flag the launcher does not take
 // would swallow a token that is really the next argument. A launcher flag not
@@ -765,8 +764,8 @@ func bdCloseCommandTokens(segment []string) []string {
 // A case arm is `case WORD in PATTERN) LIST`, so the header shares its segment
 // with the first arm's label and the LIST's command is never the segment's
 // first word. Without dropping the header, a `bd close` in the first arm is
-// invisible to the invariant where the same command outside a case is judged
-// (gt-37k43). A `case` whose `in` this scan does not reach leaves the segment
+// invisible to the invariant where the same command outside a case is judged.
+// A `case` whose `in` this scan does not reach leaves the segment
 // alone, which is the same "not a bd close" answer as before.
 func bdCloseCaseHeaderEnd(tokens []string) int {
 	if len(tokens) == 0 || tokens[0] != "case" {
@@ -789,8 +788,7 @@ func bdCloseCaseHeaderEnd(tokens []string) int {
 // (`a)`) arrives as one token; the tokenizer spaces a parenthesised one
 // (`(a)`), so its `)` arrives alone after the `(` opener has already been
 // dropped. Both are found by scanning to the first token that ends in `)` —
-// the shape test doneSlotLoopIsCaseArmPattern applies to the same labels
-// (gt-vjrpj).
+// the shape test doneSlotLoopIsCaseArmPattern applies to the same labels.
 //
 // Two shapes must not read as a label. A group's own `)` is the last token of
 // its segment — everything behind a group is a separator, which splits the
@@ -821,7 +819,7 @@ func bdCloseCaseArmLabelEnd(tokens []string) int {
 // command word stands alone for the matchers that follow. Bash accepts `case
 // a in a)echo hit;; esac`, and spaceOutShellOperators leaves a case pattern's
 // `)` attached to the word behind it, so the segment's command word arrived as
-// `a)bd` and the close behind it went unjudged (gt-5toy9). Only the first `)`
+// `a)bd` and the close behind it went unjudged. Only the first `)`
 // ends the label, and a token with `(` before it is a substitution or function
 // definition, not a label. A label with nothing behind it (`a)`) is
 // bdCloseCaseArmLabelEnd's. The caller passes only segments inside a case, so

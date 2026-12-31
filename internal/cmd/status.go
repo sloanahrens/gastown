@@ -95,7 +95,7 @@ func doltCommitMarker(info *townstatus.DoltInfo) string {
 // compactorCommitMarker is the Services-line marker for databases the
 // compactor found over its commit line, "" when it reports none. The count is
 // an advisory: it is shown and nothing else follows from it — no escalation,
-// and the health line stays green (gt-3mu6q).
+// and the health line stays green.
 func compactorCommitMarker(info *townstatus.DoltInfo) string {
 	if len(info.CommitAdvisories) == 0 {
 		return ""
@@ -292,7 +292,7 @@ func outputStatusText(w io.Writer, status townstatus.TownStatus) error {
 	fmt.Fprintf(w, "%s %s\n", style.Bold.Render("Town:"), status.Name)
 	fmt.Fprintf(w, "%s\n\n", style.Dim.Render(status.Location))
 
-	// Health report, every field (gt-s3rec.2)
+	// Health report, every field
 	if len(status.HealthLines) > 0 {
 		fmt.Fprintf(w, "%s %s\n", style.Bold.Render("Health:"), status.HealthLines[0])
 		for _, l := range status.HealthLines[1:] {
@@ -304,7 +304,7 @@ func outputStatusText(w io.Writer, status townstatus.TownStatus) error {
 	// E-stop banner (if active)
 	addEstopToStatus(w, status.Location)
 
-	// Paused-agent banner (gt-ahik): surface sanctioned pauses with reasons
+	// Paused-agent banner: surface sanctioned pauses with reasons
 	addPausedToStatus(w, status.Location)
 
 	// Overseer info
@@ -367,7 +367,7 @@ func outputStatusText(w io.Writer, status townstatus.TownStatus) error {
 
 	// Stray Dolt servers: processes that are not the town's own, each with the
 	// command that clears it. kill-imposters only looks at the town's port, so
-	// a foreign-port leak gets `kill <pid>` instead (gt-gyw5w).
+	// a foreign-port leak gets `kill <pid>` instead.
 	if status.Dolt != nil && len(status.Dolt.Stray) > 0 {
 		fmt.Fprintf(w, "⚠ %s\n", style.Bold.Render(fmt.Sprintf("%d stray Dolt server(s):", len(status.Dolt.Stray))))
 		for _, s := range status.Dolt.Stray {
@@ -384,7 +384,7 @@ func outputStatusText(w io.Writer, status townstatus.TownStatus) error {
 		fmt.Fprintln(w)
 	}
 
-	// Container-suite gate slot (gt-bcsq): only one Docker-backed test suite
+	// Container-suite gate slot: only one Docker-backed test suite
 	// may run at a time townwide. Only shown while held.
 	if status.Slot != nil {
 		fmt.Fprintf(w, "🔒 %s %s %s\n\n",
@@ -511,7 +511,7 @@ func renderAgentDetails(w io.Writer, agent townstatus.AgentRuntime, indent strin
 		// These should be derived from tmux, not bead.
 	}
 
-	// Sanctioned pause (gt-ahik): driven by agent.Paused (the marker file,
+	// Sanctioned pause: driven by agent.Paused (the marker file,
 	// the only source of truth), not beadState — the bead mirror can lag or
 	// fail to sync, and a marker-only pause must still show here.
 	if agent.Paused {
@@ -664,7 +664,7 @@ func buildStatusIndicator(agent townstatus.AgentRuntime) string {
 		// Ignore observable states: running, idle, dead, done, stopped, ""
 	}
 
-	// Sanctioned pause (gt-ahik): driven by agent.Paused (the marker file),
+	// Sanctioned pause: driven by agent.Paused (the marker file),
 	// not beadState — see the identical comment in renderAgentDetails.
 	if agent.Paused {
 		if agent.PausedReason != "" {
