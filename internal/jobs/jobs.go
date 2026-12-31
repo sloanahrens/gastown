@@ -212,7 +212,7 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 		j := Job{Name: s.Name, Kind: s.Kind, Source: source, off: off}
 		cadence, cadErr := cadenceOf(cadences, s.Name)
 		// A patrol config entry for the name wins; otherwise a cooldown
-		// plugin's gate duration plus script timeout sets the cadence (gt-o8ok33).
+		// plugin's gate duration plus script timeout sets the cadence.
 		if _, inConfig := cadences[s.Name]; !inConfig {
 			if pc, ok := pluginCads[s.Name]; ok {
 				cadence, cadErr = pc.duration, pc.err != nil
@@ -226,7 +226,7 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 		if s.Name == "cluster_drift" && cadence == 0 && !cadErr {
 			// The drift patrol's cadence is a constant in the daemon, not a
 			// config key: the list reads that constant, so a patrol that
-			// stopped running reads overdue rather than no_cadence (gt-sik4mh).
+			// stopped running reads overdue rather than no_cadence.
 			j.Cadence = daemon.ClusterDriftInterval
 		}
 		if c, ok := calendarCadences[s.Name]; ok && cadence == 0 && !cadErr {
@@ -235,7 +235,7 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 		}
 		if d, ok := daemon.PatrolDefaultInterval(s.Name); ok && cadence == 0 && !cadErr {
 			// A self-timed patrol with no interval in config reads its code
-			// default, so its row judges the runs it records (gt-pg7m5h).
+			// default, so its row judges the runs it records.
 			j.Cadence = d
 		}
 		if s.Name == updateJobName {
@@ -399,13 +399,13 @@ func graceOf(cadence time.Duration) time.Duration {
 }
 
 // Grace is graceOf for the daemon's job-overdue collector, which cannot import
-// this package to call it (gt-tg3a1i).
+// this package to call it.
 func Grace(cadence time.Duration) time.Duration {
 	return graceOf(cadence)
 }
 
 // statsDuration is the run duration a stats map records: its duration_ms stat,
-// or zero when it records none or a value that is not positive (gt-monfpo).
+// or zero when it records none or a value that is not positive.
 func statsDuration(stats map[string]int64) time.Duration {
 	ms := stats["duration_ms"]
 	if ms <= 0 {
@@ -418,7 +418,7 @@ func statsDuration(stats map[string]int64) time.Duration {
 // duration among its own stat and its newest runs, capped at one cadence so an
 // absurd duration cannot hold the job out of overdue for ever. Taking the
 // longest, not the newest, stops a short run reporting a job overdue while a
-// long earlier run's next cycle may still be going (gt-monfpo).
+// long earlier run's next cycle may still be going.
 func runAllowance(j Job) time.Duration {
 	longest := statsDuration(j.Stats)
 	for _, r := range j.Runs {
@@ -507,7 +507,7 @@ func stateOf(j Job, runsUnreadable, cadenceUnreadable bool, now time.Time) State
 	return StateOK
 }
 
-// quietAfterStart reads an overdue row ok when the shared ticker rule quiets it (gt-kbc2kx).
+// quietAfterStart reads an overdue row ok when the shared ticker rule quiets it.
 func quietAfterStart(j Job, start, now time.Time) Job {
 	if j.State == StateOverdue && j.LastRun != nil &&
 		daemon.TickerQuietAfterStart(j.Name, *j.LastRun, j.Outcome == OutcomeFailed, j.Cadence, graceOf(j.Cadence), start, now) {

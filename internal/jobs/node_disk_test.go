@@ -239,7 +239,7 @@ func TestJobsNodeDiskSandbox(t *testing.T) {
 
 // The daily bound is the sandbox key's alone. Every other node is refreshed
 // every minute, so its reading keeps the fifteen-minute bound and one two hours
-// old is unknown (gt-cgrzlr).
+// old is unknown.
 func TestNodeDiskOtherNodeKeepsFifteenMinutes(t *testing.T) {
 	t.Parallel()
 	for _, node := range []string{"colima-gt-control", "colima-gt-worker"} {
@@ -266,7 +266,7 @@ func TestNodeDiskOtherNodeKeepsFifteenMinutes(t *testing.T) {
 
 // The sandbox reading is written only on the daily pass and the interval
 // passes, so it is current for a day, while a control node's reading refreshed
-// every minute keeps the short bound (gt-jx56c6).
+// every minute keeps the short bound.
 func TestNodeDiskSandboxReadingIsFreshForADay(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

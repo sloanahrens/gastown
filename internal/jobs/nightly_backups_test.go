@@ -12,7 +12,7 @@ import (
 )
 
 // TestJobsNightlyBackupsFold covers the fold of the duty:backup and
-// duty:town_state rows into one nightly_backups row (gt-i5952f).
+// duty:town_state rows into one nightly_backups row.
 func TestJobsNightlyBackupsFold(t *testing.T) {
 	t.Parallel()
 	recent, older := testNow.Add(-time.Hour), testNow.Add(-3*time.Hour)
