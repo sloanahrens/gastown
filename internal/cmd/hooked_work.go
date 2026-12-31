@@ -10,39 +10,6 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 )
 
-// listBeadsAcrossTables lists matching durable issues and ephemeral wisps.
-// Hooked molecule roots can live in either table, so readers must merge both
-// sources instead of relying on issue-only bd list output.
-//
-// This costs two subprocesses. For a fleet-wide lookup use
-// beads.ListAssignedIssueStatuses, which unions both tables in one query;
-// this is left for the per-parent child scan.
-func listBeadsAcrossTables(b beads.Client, opts beads.ListOptions) ([]*beads.Issue, error) {
-	limit := opts.Limit
-
-	issueOpts := opts
-	issueOpts.Ephemeral = false
-	issueOpts.Limit = 0
-	issues, err := b.List(issueOpts)
-	if err != nil {
-		return nil, err
-	}
-
-	wispOpts := opts
-	wispOpts.Ephemeral = true
-	wispOpts.Limit = 0
-	wisps, err := b.List(wispOpts)
-	if err != nil {
-		return nil, err
-	}
-
-	merged := mergeBeadLists(issues, wisps)
-	if limit > 0 && len(merged) > limit {
-		return merged[:limit], nil
-	}
-	return merged, nil
-}
-
 func listAssignedActiveWork(b beads.Client, assignee string) ([]*beads.Issue, error) {
 	assignments, err := listAssignedActiveWorkAcrossStatuses(b, assignee)
 	if err != nil {
@@ -97,14 +64,6 @@ func preferHooked(assignments []*beads.Issue) []*beads.Issue {
 		return mergeBeadLists(hooked, nil)
 	}
 	return mergeBeadLists(inProgress, nil)
-}
-
-func listChildrenAcrossTables(b beads.Client, parentID string) ([]*beads.Issue, error) {
-	return listBeadsAcrossTables(b, beads.ListOptions{
-		Parent:   parentID,
-		Status:   "all",
-		Priority: -1,
-	})
 }
 
 func resolveHookLookupWorkDir(workDir, target, townRoot string) string {

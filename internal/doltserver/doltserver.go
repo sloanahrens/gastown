@@ -2653,13 +2653,6 @@ func Start(townRoot string) error {
 	return std.Start(townRoot)
 }
 
-// StartWithEnv is Start with env added to the environment of the sql-server it
-// starts, without writing the process environment. The server's config comes
-// from town settings, not from env.
-func StartWithEnv(townRoot string, env map[string]string) error {
-	return std.withEnv(env).Start(townRoot)
-}
-
 // WARNING: DO NOT remove, delete, or modify files inside Dolt's .dolt/
 // directory — including noms/LOCK files. These are Dolt-internal files.
 // Removing them WILL cause unrecoverable data corruption and data loss.

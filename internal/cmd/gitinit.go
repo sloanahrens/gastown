@@ -376,21 +376,3 @@ func InstallBranchProtection(hqRoot string) error {
 	fmt.Printf("   ✓ Installed branch protection (auto-reverts non-main checkouts)\n")
 	return nil
 }
-
-// IsPreCheckoutHookInstalled checks if branch protection is installed.
-// NOTE: Function name kept for backwards compatibility.
-func IsPreCheckoutHookInstalled(hqRoot string) bool {
-	return IsBranchProtectionInstalled(hqRoot)
-}
-
-// IsBranchProtectionInstalled checks if branch protection is in post-checkout.
-func IsBranchProtectionInstalled(hqRoot string) bool {
-	hookPath := filepath.Join(hqRoot, ".git", "hooks", "post-checkout")
-
-	content, err := os.ReadFile(hookPath)
-	if err != nil {
-		return false
-	}
-
-	return strings.Contains(string(content), BranchProtectionMarker)
-}
