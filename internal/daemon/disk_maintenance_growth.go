@@ -2,7 +2,7 @@ package daemon
 
 // disk_maintenance_growth keeps the samples the disk growth trend is fitted
 // from. After each read the patrol appends one sample per kept disk to that
-// disk's ring under the town's runtime directory (gt-gj8zbw). The samples are
+// disk's ring under the town's runtime directory. The samples are
 // the bytes the patrol already read, so nothing here reads a disk; a failed
 // write logs one line and changes no alert, keep or plan.
 

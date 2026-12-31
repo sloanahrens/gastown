@@ -11,15 +11,14 @@ import (
 
 // gateThrottleWindow is how many of a rig's newest gate runs must all carry the
 // recorder's not-read marker before the queue says the runner's throttling is
-// unknown (gt-38268i).
+// unknown.
 const (
 	gateThrottleWindow = 3
 	gateThrottlePrefix = "gate-throttle-unread:" // keys every gate-throttle-unread item
 )
 
 // gateThrottleOwned picks the gate-throttle-unread items out of the previous
-// items a failed read keeps: the kind and the key prefix both have to match
-// (gt-hnd1kj).
+// items a failed read keeps: the kind and the key prefix both have to match.
 func gateThrottleOwned(it attention.Item) bool {
 	return it.Kind == attention.KindGateThrottleUnread && strings.HasPrefix(it.Key, gateThrottlePrefix)
 }
@@ -56,7 +55,7 @@ func gateThrottleItems(runs []land.GateRun, rig string) []attention.Item {
 // collectGateThrottle raises the gate-throttle-unread items of every rig the run
 // log names. An unreadable log is the error, so collectAttention keeps the
 // previous items and logs it, rather than reading the log as a rig whose last
-// runs read the throttle (gt-oe1mqo).
+// runs read the throttle.
 func (s *attentionSources) collectGateThrottle(_ context.Context) ([]attention.Item, error) {
 	runs, _, err := land.ReadGateRuns(s.d.config.TownRoot)
 	if err != nil {

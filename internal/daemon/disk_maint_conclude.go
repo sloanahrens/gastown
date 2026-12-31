@@ -36,8 +36,8 @@ func diskMaintReasonText(why string) string {
 }
 
 // diskMaintConclude records a patrol's conclusion: every one sets the target's
-// next run a full interval ahead, since a failure is not retried on a timer
-// (gt-q9gvmy). A failure raises one item naming the label, time and why; an
+// next run a full interval ahead, since a failure is not retried on a timer.
+// A failure raises one item naming the label, time and why; an
 // item already open raises nothing. A conclusion that reaches a verdict clears
 // the item.
 func (d *Daemon) diskMaintConclude(ctx context.Context, name, label string, verdict bool, concluded time.Time, every time.Duration, why string) {

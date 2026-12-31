@@ -50,9 +50,9 @@ func dutyStatePath(townRoot string) string {
 // daemon/duty_state.json under townRoot, replacing any previous record
 // atomically so a reader sees one whole record or the other. The write holds
 // the record's file lock and carries each duty's park forward from the previous
-// record, so a pass cannot re-enable a duty the operator stopped (gt-64y56r). A
+// record, so a pass cannot re-enable a duty the operator stopped. A
 // park outlives a pass that does not observe its duty, so only an
-// acknowledgement releases it (gt-afqoa0). A previous record that cannot be read
+// acknowledgement releases it. A previous record that cannot be read
 // fails the write loudly: it may hold a park, so treating it as absent would
 // silently drop one.
 func WriteDutyState(townRoot string, at time.Time, obs []reconcile.Observation, limits map[string]time.Duration) error {

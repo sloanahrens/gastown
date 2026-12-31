@@ -9,12 +9,12 @@ import (
 	"github.com/steveyegge/gastown/internal/formula"
 )
 
-// formulasStaleKey is the one item the collector raises (gt-u661sv).
+// formulasStaleKey is the one item the collector raises.
 const formulasStaleKey = "formulas-stale"
 
 // collectFormulasStale raises one item while the town's formula copies differ
 // from the binary's, naming every formula a sync writes; orphaned and unowned
-// files alone raise nothing, and a failed read is returned (gt-u661sv). A town
+// files alone raise nothing, and a failed read is returned. A town
 // with no formulas directory is drift too: every formula is an install.
 func (s *attentionSources) collectFormulasStale(_ context.Context) ([]attention.Item, error) {
 	read := s.formulasStalePlan

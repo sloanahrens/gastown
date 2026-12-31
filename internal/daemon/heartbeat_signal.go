@@ -10,9 +10,9 @@ import (
 )
 
 // heartbeatSignalGrace bounds how long a shutdown signal waits for a heartbeat
-// step that does not stop on the canceled daemon context (gt-lbqgz). It stays
+// step that does not stop on the canceled daemon context. It stays
 // well inside launchd's 30 s stop. The value is manifestdata's, which sizes the
-// pod's grace period (gt-99ys4n).
+// pod's grace period.
 const heartbeatSignalGrace = manifestdata.HeartbeatSignalGrace
 
 // heartbeatRun is the state one heartbeat shares with the signal wait: the

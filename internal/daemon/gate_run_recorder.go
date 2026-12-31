@@ -15,7 +15,7 @@ const gateRunThrottleTimeout = 5 * time.Second
 
 // gateRunLogFailure is the last failed append to the gate-run log, kept for the
 // gate-run-log attention item: a failure sets it, the next success clears it. Every
-// rig's landing worker records through one, so it is guarded (gt-nwea8n). It is ONE
+// rig's landing worker records through one, so it is guarded. It is ONE
 // daemon-wide slot: a success from any rig clears a failure another rig recorded,
 // and a daemon restart drops it while the log may still be broken, so the item is an
 // alarm that the log failed lately, not a durable record of it.
@@ -48,7 +48,7 @@ func NewGateRunRecorder(exec func(context.Context, ...string) (string, error), t
 
 // gateRunPanicHook is the onPanic the landing worker hands NewGateRunRecorder: a panic
 // recovered from the runner throttle read is recorded under patrol:gate_run_recorder,
-// the step the heartbeat-step-panic item names (gt-0ls8o3).
+// the step the heartbeat-step-panic item names.
 func (d *Daemon) gateRunPanicHook() func(r any) {
 	return func(r any) { d.noteHeartbeatStepPanic("patrol:gate_run_recorder", r) }
 }

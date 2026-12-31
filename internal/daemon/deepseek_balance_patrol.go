@@ -1,6 +1,6 @@
 package daemon
 
-// The deepseek_balance patrol (gt-whaxw7): a ticker of its own on the cadence
+// The deepseek_balance patrol: a ticker of its own on the cadence
 // daemon.patrols.deepseek_balance names, and a tick that reads the DeepSeek key
 // from the key file the config names. A town with no key file is unconfigured:
 // the tick says so once and fetches nothing, so a missing Secret is one line
@@ -9,14 +9,14 @@ package daemon
 // The key reaches only the fetch seam. Every line this file logs names the key
 // file's path, never its contents, and so does every error the reader returns.
 // A configured tick fetches the balance and writes it as a deepseek_balance row
-// in cost_samples, whose note carries the alerts the reading raised (gt-a5c8ld,
-// gt-v1axxb). A tick whose seams carry no fetch refuses rather than reporting a
+// in cost_samples, whose note carries the alerts the reading raised.
+// A tick whose seams carry no fetch refuses rather than reporting a
 // balance it did not read.
 //
 // The alerts themselves are deepseekbalance.Evaluate's lines, filed as
 // escalations under one stable key per condition and cleared when the condition
 // ends, so a balance that stays low leaves one open escalation rather than one
-// per tick (gt-vwry). The previous good reading lives on the daemon: Evaluate
+// per tick. The previous good reading lives on the daemon: Evaluate
 // compares against it, and a lost tick sequence resets the comparison rather
 // than inventing a spend.
 
@@ -61,7 +61,7 @@ const (
 
 // Alert keys for the patrol's three conditions: the stable identity of each
 // one, so gt escalate records a repeat on the open escalation instead of
-// minting a bead per tick (gt-vwry).
+// minting a bead per tick.
 const (
 	alertKeyDeepSeekSpendJump   = "deepseek_balance:spend-jump"
 	alertKeyDeepSeekLowBalance  = "deepseek_balance:low-balance"
@@ -229,8 +229,7 @@ func (d *Daemon) writeDeepSeekBalanceRow(ctx context.Context, at time.Time, read
 // costSampleBeads opens the store the balance row is written to: the town
 // database, unless a test hands one in. A test binary that left the seam nil
 // is refused instead of given the town client: the write would land in the
-// live town database, so the tick fails at the seam the test did not inject
-// (gt-84iyam).
+// live town database, so the tick fails at the seam the test did not inject.
 func (d *Daemon) costSampleBeads() (beads.Client, error) {
 	if d.openCostSampleBeads != nil {
 		return d.openCostSampleBeads(), nil
@@ -379,7 +378,7 @@ func (d *Daemon) deepSeekBalanceRecordFailure() int {
 // raiseDeepSeekBalanceAlerts files each line as an escalation under the key its
 // condition has, and returns the keys it filed. A line no key names is
 // reported, never filed under a key derived from the line: a key that varies
-// with the amounts would mint a new bead per firing (gt-vwry).
+// with the amounts would mint a new bead per firing.
 func (d *Daemon) raiseDeepSeekBalanceAlerts(ctx context.Context, lines []string) (map[string]bool, error) {
 	filed := make(map[string]bool, len(lines))
 	var err error

@@ -10,7 +10,7 @@ import (
 )
 
 // gateSlowWindow is how many of a rig's newest gate runs must all be over the
-// tier bar before the queue says so (gt-023r2e).
+// tier bar before the queue says so.
 const (
 	gateSlowWindow = 3
 	gateSlowPrefix = "gate-slow:" // keys every gate-slow item, so a failed read keeps only them
