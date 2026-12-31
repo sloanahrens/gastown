@@ -17,7 +17,7 @@ import (
 // selected through DOCKER_CLI_IMAGE so a lost town mirror can be bypassed with
 // the upstream index (templates.SweepDockerUpstreamImage), pinned by digest, and
 // the copy is the client alone: a daemon in the image every seat runs would be a
-// capability no seat has today (gt-9lmam).
+// capability no seat has today.
 //
 // Mutation: drop the COPY, the digest ARG, DOCKER_CLI_IMAGE or its mirror
 // default, or copy a second binary out of the stage, and this goes red.
@@ -93,7 +93,7 @@ func TestPolecatImageInstallsDockerCLIPinned(t *testing.T) {
 // TestPolecatImageInstallsLsofPinned pins the tool the sweep runner's doltserver
 // integration test needs to name the process holding a port: the image has no
 // lsof or ss otherwise, and the test reads 0 from findDoltServerOnPort without
-// one (gt-i109j). The package rides the same apt layer as the other base tools,
+// one. The package rides the same apt layer as the other base tools,
 // at the version the LSOF_VERSION ARG names, so a rebuild cannot pull another.
 //
 // Mutation: delete lsof from the install line, or drop or empty the ARG, and

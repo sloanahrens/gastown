@@ -49,9 +49,9 @@ func dockerfileEnv(t *testing.T) map[string]string {
 }
 
 // The image carries no seeded Go caches: a cold cluster build of it died with an
-// out-of-memory error inside the seed RUN, which compiled every rig (gt-yvnsa).
+// out-of-memory error inside the seed RUN, which compiled every rig.
 // The shared cache claim carries what the seed built now, and the openshell
-// contract points Go at it (gt-nposw), so the image needs neither the RUN nor
+// contract points Go at it, so the image needs neither the RUN nor
 // its sources.
 func TestDockerfileHasNoSeedRun(t *testing.T) {
 	t.Parallel()
@@ -68,7 +68,7 @@ func TestDockerfileHasNoSeedRun(t *testing.T) {
 // The seed RUN's removal must leave the Go toolchain install and the
 // golangci-lint install with its cleanup in place, and their pins unchanged:
 // make lint refuses to run without golangci-lint, and every sandbox builds with
-// the image's Go (gt-yvnsa).
+// the image's Go.
 func TestDockerfileKeepsGoToolchainAndLint(t *testing.T) {
 	t.Parallel()
 	ins := dockerfileInstructions(t)

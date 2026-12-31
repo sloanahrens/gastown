@@ -14,7 +14,7 @@ import (
 // stages the build context that holds bin/sweep-run, which the context command
 // cross-compiles for the image's platform (internal/polecat/imagectx pins the
 // arm64 environment and the output path). A binary built for the host would not
-// start in the runner container (gt-q7wkn).
+// start in the runner container.
 // Mutation: drop the COPY, its --chmod=0755, or the staging command from the
 // recipe, or add a RUN chmod on the target, and this goes red.
 func TestPolecatImageCopiesSweepRun(t *testing.T) {

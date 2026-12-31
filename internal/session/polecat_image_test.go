@@ -61,7 +61,7 @@ func polecatImageStandardDirProblems(dockerfile string) []string {
 // TestPolecatImageStandardDir pins that the polecat image puts nothing into
 // /etc/gt except the test engineering standard: sandbox seats are about to
 // read that directory, and the operator approved the read on condition of this
-// guard (hq-5id2q, gt-d45g4p).
+// guard.
 func TestPolecatImageStandardDir(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile(filepath.Join(modroot.Root(t), "deploy", "polecat", "Dockerfile"))
