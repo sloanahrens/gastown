@@ -31,7 +31,7 @@ const typoRigConfigJSON = `{
 }`
 
 // TestLoadRigConfigIfPresent_AbsentConfig pins the distinction the accessor
-// exists for (gt-w8dw5): a rig with no config.json is not an error, so callers
+// exists for: a rig with no config.json is not an error, so callers
 // keep falling back without a warning.
 func TestLoadRigConfigIfPresent_AbsentConfig(t *testing.T) {
 	t.Parallel()

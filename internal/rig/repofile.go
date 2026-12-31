@@ -53,7 +53,7 @@ type RepoFile struct {
 // A rig with no .repo.git, a repo with no fetched main, and a main that does
 // not carry the file each answer not found with no error: none of them has a
 // copy of the file to serve, and the rig's working copy is never read in their
-// place (gt-yj6g1). A repo this run cannot read is an error naming the rig.
+// place. A repo this run cannot read is an error naming the rig.
 func ReadRepoFile(open RepoFileOpener, townRoot, rigName, relPath string) (RepoFile, error) {
 	return readRepoFile(open, townRoot, rigName, "", relPath)
 }
@@ -100,7 +100,7 @@ func readRepoFile(open RepoFileOpener, townRoot, rigName, rev, relPath string) (
 		return RepoFile{}, nil
 	case errors.Is(err, git.ErrRefNotFound) && rev == "":
 		// no fetched main: ShowFileBytesAtRev names the unresolved ref itself, so the
-		// reader asks no second question about it (gt-iuzcez).
+		// reader asks no second question about it.
 		return RepoFile{}, nil
 	default:
 		// an unresolved named rev or any other failure is a repo this run
@@ -128,8 +128,7 @@ var repoFileWarnedRigs sync.Map
 
 // WarnRepoFileUnreadable reports once per rig, until repoFileReadable clears
 // it, that the repo-committed tier was dropped: its repo cannot be read, so
-// there is no main to follow (gt-yj6g1), or its file reads but does not parse
-// (gt-mvbbe).
+// there is no main to follow, or its file reads but does not parse.
 func WarnRepoFileUnreadable(rigName string, err error) {
 	if err == nil {
 		return
@@ -150,7 +149,7 @@ func RepoFileUnreadableWarned(rigName string) bool {
 
 // repoFileReadable forgets rigName's report. Only a resolution that no longer
 // drops the tier calls it: a malformed file answers every read, so clearing in
-// ReadRepoFile would reprint the report on every daemon patrol (gt-mvbbe).
+// ReadRepoFile would reprint the report on every daemon patrol.
 func repoFileReadable(rigName string) {
 	repoFileWarnedRigs.Delete(rigName)
 }

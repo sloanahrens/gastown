@@ -19,7 +19,7 @@ const neutralMangoMirror = "git@github.com:example/mango.git"
 // overrides it, and rig-local settings/config.json has the final say. Both
 // gt sling (via loadRigCommandVars) and gt done (via resolvePreVerifiedClaim)
 // call ResolveMergeQueueConfig, so this test guards the single resolver both
-// depend on (gt-k4sy).
+// depend on.
 func TestResolveMergeQueueConfig_Precedence(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -193,8 +193,8 @@ func TestResolveMergeQueueConfig_NoConfig(t *testing.T) {
 }
 
 // TestResolveForgejoConfig_Precedence mirrors
-// TestResolveMergeQueueConfig_Precedence for the merge_queue.forgejo block
-// (gt-fn9e6.3). The reader delegates to ResolveMergeQueueConfig, so this test
+// TestResolveMergeQueueConfig_Precedence for the merge_queue.forgejo block.
+// The reader delegates to ResolveMergeQueueConfig, so this test
 // guards both that it reads the right block and that the operator-tier
 // precedence holds for it: the rig root config.json is the floor and the
 // rig-local settings/config.json has the final say. Fields the more specific

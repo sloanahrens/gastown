@@ -98,7 +98,7 @@ func TestIntegrationReadRepoFilePrefersRigRepoMain(t *testing.T) {
 
 // TestIntegrationReadRepoFileIgnoresAFileOnlyTheCloneHas: a clone-local
 // .gastown/settings.json that main does not commit is not read: real git
-// answers "not at this ref" and the read is not found (gt-yj6g1).
+// answers "not at this ref" and the read is not found.
 func TestIntegrationReadRepoFileIgnoresAFileOnlyTheCloneHas(t *testing.T) {
 	townRoot := t.TempDir()
 	rigName := "testrig"
@@ -118,7 +118,7 @@ func TestIntegrationReadRepoFileIgnoresAFileOnlyTheCloneHas(t *testing.T) {
 
 // TestIntegrationReadRepoFileNotFoundWhenMainDroppedTheFile: a file main no
 // longer carries is not read from the clone's leftover copy. Real git answers
-// "not at this ref", and the read is not found (gt-yj6g1).
+// "not at this ref", and the read is not found.
 func TestIntegrationReadRepoFileNotFoundWhenMainDroppedTheFile(t *testing.T) {
 	townRoot := t.TempDir()
 	rigName := "testrig"

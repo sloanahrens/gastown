@@ -97,7 +97,7 @@ func TestReadRepoFile_MainWinsOverAStaleClone(t *testing.T) {
 
 // TestReadRepoFile_UntrackedOnMainIsNotFound: a file the repo does not commit is
 // not found, even when the clone holds it. The clone's copy is never served
-// under main's name (gt-yj6g1).
+// under main's name.
 func TestReadRepoFile_UntrackedOnMainIsNotFound(t *testing.T) {
 	t.Parallel()
 	f := gitfake.New()
@@ -173,7 +173,7 @@ func TestReadRepoFile_MainNotFetchedIsNotFound(t *testing.T) {
 
 // TestReadRepoFile_UnreadableRepoFailsClosed: a .repo.git this run cannot read
 // is an error naming the rig, never the stale clone's copy it exists to stop
-// trusting (gt-yj6g1).
+// trusting.
 func TestReadRepoFile_UnreadableRepoFailsClosed(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -195,7 +195,7 @@ func TestReadRepoFile_UnreadableRepoFailsClosed(t *testing.T) {
 
 // TestReadRepoFile_UnreadableShowFailsClosed: a file read that fails for any
 // reason but "not at this ref" is the repo, not the file, and no fallback may
-// paper over it (gt-yj6g1).
+// paper over it.
 func TestReadRepoFile_UnreadableShowFailsClosed(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -215,7 +215,7 @@ func TestReadRepoFile_UnreadableShowFailsClosed(t *testing.T) {
 
 // TestReadRepoFile_FileNotOnMainIsNotFound: main answered for the path and
 // carries no such file, so the clone's leftover copy is not main's and is not
-// read — a rubric main deleted must not read as one main carries (gt-yj6g1).
+// read — a rubric main deleted must not read as one main carries.
 func TestReadRepoFile_FileNotOnMainIsNotFound(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -233,8 +233,7 @@ func TestReadRepoFile_FileNotOnMainIsNotFound(t *testing.T) {
 }
 
 // TestReadRepoFile_NoFetchedMainIsNotFound: a repo with no origin/<branch> ref
-// has no main to read, so the clone's copy is not served in its place
-// (gt-yj6g1).
+// has no main to read, so the clone's copy is not served in its place.
 func TestReadRepoFile_NoFetchedMainIsNotFound(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -242,7 +241,7 @@ func TestReadRepoFile_NoFetchedMainIsNotFound(t *testing.T) {
 	cloneFile(t, townRoot, "mango-unfetched", ".om.json", `{"unfetched":true}`)
 
 	// ShowFileBytesAtRev reports the unresolved ref as a typed error, so ReadRepoFile
-	// asks nothing else about it (gt-iuzcez).
+	// asks nothing else about it.
 	unresolved := stubRepo{fileErr: fmt.Errorf("resolving refs/remotes/origin/main: %w", git.ErrRefNotFound)}
 	got, err := ReadRepoFile(stubOpener(unresolved), townRoot, "mango-unfetched", ".om.json")
 	if err != nil {
@@ -308,7 +307,7 @@ func TestResolveMergeQueueConfig_RepoTierFollowsMain(t *testing.T) {
 
 // TestResolveMergeQueueConfig_UnreadableRepoDropsRepoTier: a repo tier this run
 // cannot read is dropped with a warning naming the rig, not resolved from the
-// clone (gt-yj6g1).
+// clone.
 func TestResolveMergeQueueConfig_UnreadableRepoDropsRepoTier(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -339,7 +338,7 @@ func TestResolveMergeQueueConfig_UnreadableRepoDropsRepoTier(t *testing.T) {
 
 // TestResolveMergeQueueConfig_RepoReadingAgainReportsTheNextDrop: the dropped
 // tier is reported once per run of failures, not once per process, so a repo
-// that fails again after reading fine is not silent (gt-yj6g1).
+// that fails again after reading fine is not silent.
 func TestResolveMergeQueueConfig_RepoReadingAgainReportsTheNextDrop(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -369,7 +368,7 @@ func TestResolveMergeQueueConfig_RepoReadingAgainReportsTheNextDrop(t *testing.T
 // settings file that is there and readable but does not parse drops the tier
 // and still resolves to origin. Failing closed on it instead stops the rig's
 // landing worker and every gt done on the rig, and the commit that repairs the
-// file is one of them (gt-mvbbe).
+// file is one of them.
 func TestResolveLandingRemoteWith_MalformedRepoSettingsFallsBack(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -393,7 +392,7 @@ func TestResolveLandingRemoteWith_MalformedRepoSettingsFallsBack(t *testing.T) {
 // TestResolveMergeQueueConfig_MalformedRepoTierIsReportedOnce: a malformed file
 // answers every read, so the tier stays dropped between resolutions — the
 // daemon resolves once per patrol per rig, and the warning is news once per
-// failure rather than once per resolution (gt-mvbbe).
+// failure rather than once per resolution.
 func TestResolveMergeQueueConfig_MalformedRepoTierIsReportedOnce(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -417,7 +416,7 @@ func TestResolveMergeQueueConfig_MalformedRepoTierIsReportedOnce(t *testing.T) {
 
 // TestReadRepoFile_AnsweringReadKeepsTheDropReported: a read that answers is not
 // a resolution that stopped dropping the tier, so ReadRepoFile — the editorial
-// check calls it too — leaves a report in place (gt-mvbbe).
+// check calls it too — leaves a report in place.
 func TestReadRepoFile_AnsweringReadKeepsTheDropReported(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -436,8 +435,7 @@ func TestReadRepoFile_AnsweringReadKeepsTheDropReported(t *testing.T) {
 
 // TestResolveLandingRemoteWith_UnreadableRepoFailsClosed: a repo-committed
 // block this run cannot read may name another host, so the landing remote is
-// not origin either — the rig lands through its Forgejo remote or not at all
-// (gt-fn9e6.18, gt-yj6g1).
+// not origin either — the rig lands through its Forgejo remote or not at all.
 func TestResolveLandingRemoteWith_UnreadableRepoFailsClosed(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -469,7 +467,7 @@ func TestResolveLandingRemoteWith_UnreadableRepoFailsClosed(t *testing.T) {
 // git-free (internal/testpolicy/gitfree.txt) — reads the repo-committed tier
 // through its own seam. The tier is read rather than skipped: the block is
 // stripped (a landed commit never chooses where the token goes), and the copy
-// that carried it is reported (gt-yj6g1).
+// that carried it is reported.
 func TestResolveForgejoConfigIn_RepoTierReadsTheOpener(t *testing.T) {
 	t.Parallel()
 	f := gitfake.New()
@@ -497,7 +495,7 @@ func TestResolveForgejoConfigIn_RepoTierReadsTheOpener(t *testing.T) {
 
 // TestResolveLandingRemoteWith_ResolvesThroughTheOpener: the landing remote is
 // resolved over the same seam, so the git-free unit tiers resolve a rig's
-// Forgejo block without starting git (gt-yj6g1).
+// Forgejo block without starting git.
 func TestResolveLandingRemoteWith_ResolvesThroughTheOpener(t *testing.T) {
 	t.Parallel()
 	f := gitfake.New()
