@@ -8,7 +8,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 )
 
-// writeFormulaList prints the seam's answer in both forms (gt-p85pw.11).
+// writeFormulaList prints the seam's answer in both forms.
 func TestWriteFormulaListPrintsTheSeam(t *testing.T) {
 	t.Parallel()
 	f := beadsfake.New()

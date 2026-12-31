@@ -21,7 +21,7 @@ import (
 // never reaches a polecat, so the run must return a non-nil error naming it and
 // must not print that the workflow was dispatched. Reporting success over a
 // step nobody picked up leaves the workflow looking dispatched when the work is
-// not running (gt-abr6v).
+// not running.
 func TestDispatchWorkflowStepsReportsAFailedSling(t *testing.T) {
 	t.Parallel()
 
@@ -65,7 +65,7 @@ func TestDispatchWorkflowStepsReportsAFailedSling(t *testing.T) {
 
 // TestDispatchWorkflowStepsReportsAnUnwiredStep: a step whose bead exists but
 // whose needs could not be wired is not ready, so the run must not sling it and
-// must name it in the error (gt-abr6v).
+// must name it in the error.
 func TestDispatchWorkflowStepsReportsAnUnwiredStep(t *testing.T) {
 	t.Parallel()
 
@@ -215,7 +215,7 @@ func TestAutoInferRig(t *testing.T) {
 
 		// A rigs.json that does not parse is damage, not an empty registry:
 		// autoInferRig reports the load failure rather than reading the town
-		// as one with no rigs (gt-52mgl).
+		// as one with no rigs.
 		_, _, err := autoInferRig(root)
 		if err == nil {
 			t.Fatal("expected error for malformed rigs.json, got nil")
@@ -255,7 +255,7 @@ func TestFormulaSyncMessage(t *testing.T) {
 }
 
 // TestBuildWorkflowStepSlingArgs: a step's sling carries the bead, the rig,
-// the context and the optional agent — and no --no-convoy (gt-gzhin.4).
+// the context and the optional agent — and no --no-convoy.
 func TestBuildWorkflowStepSlingArgs(t *testing.T) {
 	t.Parallel()
 
@@ -372,9 +372,9 @@ func TestAttachmentFormulaVarsRoundTripsPersistedVars(t *testing.T) {
 	}
 }
 
-// TestFormulaSyncMessage_ReplacesAndNamesDrift: the binary is canonical
-// (gt-fd2cu.3), so a town copy whose hash gt never wrote is replaced, and the
-// summary names it so the hand edit is not lost silently (gt-dt7r).
+// TestFormulaSyncMessage_ReplacesAndNamesDrift: the binary is canonical,
+// so a town copy whose hash gt never wrote is replaced, and the
+// summary names it so the hand edit is not lost silently.
 func TestFormulaSyncMessage_ReplacesAndNamesDrift(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -411,7 +411,7 @@ func TestFormulaSyncMessage_ReplacesAndNamesDrift(t *testing.T) {
 	// root is a bare temp dir with no gt source checkout under it, so drift must
 	// come back unknown, and it must say so of root. That is what keeps this
 	// test hermetic: resolving the ambient checkout instead is what used to
-	// reach the network (gt-vxjz).
+	// reach the network.
 	if !strings.Contains(msg, "is UNKNOWN") || !strings.Contains(msg, root) {
 		t.Errorf("drift should be unknown for the town root %s, with no ambient checkout consulted:\n%s", root, msg)
 	}
@@ -448,7 +448,7 @@ func TestBuildFormulaSyncReport_DryRunReplacesNothing(t *testing.T) {
 
 // TestFormatFormulaSyncReport_NamesOrphanedCopies: a town copy whose formula
 // left the binary is still listed by gt formula list, so the summary names it
-// and says how to remove it (gt-zggoh); so is a file gt never wrote (gt-fd2cu.3).
+// and says how to remove it; so is a file gt never wrote.
 func TestFormatFormulaSyncReport_NamesOrphanedCopies(t *testing.T) {
 	t.Parallel()
 	report := &formulaSyncReport{

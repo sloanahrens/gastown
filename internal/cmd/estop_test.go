@@ -57,7 +57,7 @@ func TestRunEstopStatusReportsPerRigEstop(t *testing.T) {
 	}
 }
 
-// TestAddPausedToStatusBannerNamesAgent (gt-ahik): the PAUSED banner must
+// TestAddPausedToStatusBannerNamesAgent: the PAUSED banner must
 // name which agent is parked and why. The original implementation printed a
 // bare "PAUSED" line with the reason but no agent, so a town with two paused
 // agents produced two indistinguishable lines.

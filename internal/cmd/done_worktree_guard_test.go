@@ -209,7 +209,7 @@ func TestResolveDonePolecatWorktreeIgnoresGTRootAlias(t *testing.T) {
 	t.Parallel()
 	townRoot, repoRoot := newDoneGuardWorktree(t, "nested", "shiny")
 	env := doneGuardEnv(townRoot, "gastown", "shiny", "gastown/polecats/shiny")
-	// GT_ROOT is the bd alias, not a town-root name gt validates (gt-syhch).
+	// GT_ROOT is the bd alias, not a town-root name gt validates.
 	env["GT_ROOT"] = filepath.Join(t.TempDir(), "other-town")
 
 	if _, err := done.ResolvePolecatWorktreeIn(repoRoot, envMap(env), markerGitTopLevel); err != nil {
@@ -252,7 +252,7 @@ func TestIsDoneCommand(t *testing.T) {
 	}
 
 	// Subcommands that happen to be named "done" (a nested gt dog done)
-	// must NOT trip the polecat-only guard (gt-lt7).
+	// must NOT trip the polecat-only guard.
 	dog := &cobra.Command{Use: "dog"}
 	dogDone := &cobra.Command{Use: "done [name]"}
 	dog.AddCommand(dogDone)

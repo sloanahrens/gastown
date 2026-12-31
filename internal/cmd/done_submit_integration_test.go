@@ -235,7 +235,7 @@ func TestIntegrationRunDoneExitsReadyRecordFailed(t *testing.T) {
 // TestRunDoneRefusesToPushOverSomeoneElsesWork: origin's branch holds a
 // commit this worktree does not have (another session reworked the branch).
 // The lease would let gt done replace it, so it compares change-sets first and
-// refuses real divergence (gt-bf5x, gt-i0z3): exit 10, origin untouched.
+// refuses real divergence: exit 10, origin untouched.
 func TestIntegrationRunDoneRefusesToPushOverSomeoneElsesWork(t *testing.T) {
 	var theirs string
 	r := runDoneSubmit(t, passingDoneGate(), func(t *testing.T, workDir string) {

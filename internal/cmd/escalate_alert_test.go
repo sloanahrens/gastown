@@ -56,7 +56,7 @@ func newEscalateFixture(t *testing.T) *escalateFixture {
 
 // TestRunEscalate_FirstFiringCreatesOneKeyedBead: a firing hands notify the
 // description, severity and sender it was given, so the alert lands under
-// the key notify derives from them (gt-vwry).
+// the key notify derives from them.
 func TestRunEscalate_FirstFiringCreatesOneKeyedBead(t *testing.T) {
 	t.Parallel()
 	fx := newEscalateFixture(t)
@@ -80,9 +80,9 @@ func TestRunEscalate_FirstFiringCreatesOneKeyedBead(t *testing.T) {
 // TestRunEscalate_RecordsTheSendingProcessAsEscalatedBy pins who an
 // escalation says raised it. The daemon runs gt from the town root with
 // daemonGTEnv — every identity variable dropped and BD_ACTOR=daemon
-// (gt-kyik6) — and no agent-directory rule matches the town root, so before
+// — and no agent-directory rule matches the town root, so before
 // detectSender read BD_ACTOR every automated alert landed
-// escalated_by=overseer, naming the human operator as its author (gt-bw6ai).
+// escalated_by=overseer, naming the human operator as its author.
 // An agent's own session must still record the agent's address.
 func TestRunEscalate_RecordsTheSendingProcessAsEscalatedBy(t *testing.T) {
 	t.Parallel()

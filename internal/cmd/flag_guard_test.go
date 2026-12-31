@@ -16,7 +16,7 @@ import (
 // The docs an agent reads are prose plus fenced shell, and nothing checks the
 // flags in that shell. A doc that names a flag its command does not define
 // stops the worker that follows it: mol-idea-to-plan told the operator to run
-// `gt sling --prompt`, and `gt sling` has never had that flag (gt-6lm4o). The
+// `gt sling --prompt`, and `gt sling` has never had that flag. The
 // rule "check every flag against --help" does not scale; this guard does it.
 //
 // It reads the shipped formulas and role prompts as the repo holds them (the

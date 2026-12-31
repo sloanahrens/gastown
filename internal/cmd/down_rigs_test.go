@@ -115,7 +115,7 @@ func TestDownStopsTownServicesWithUnreadableRigsJSON(t *testing.T) {
 // TestDownStopsTownServicesWithReadableRigsJSON: a registry that loads reaches
 // the same town-level teardown — the daemon and Dolt stop either way, which is
 // what lets the phases above be skipped for a town whose registry will not
-// load (gt-sjtps).
+// load.
 func TestDownStopsTownServicesWithReadableRigsJSON(t *testing.T) {
 	t.Parallel()
 	town := downTestTown(t, `{"version":1,"rigs":{"gastown":{"git_url":"file:///tmp/gastown","added_at":"2026-01-01T00:00:00Z"}}}`, "gastown")
