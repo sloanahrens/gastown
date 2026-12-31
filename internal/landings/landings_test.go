@@ -12,7 +12,7 @@ import (
 	"github.com/steveyegge/gastown/internal/land"
 )
 
-// d2Line is a landing as the D2 landing worker (gt-v4ssj.9) writes it:
+// d2Line is a landing as the D2 landing worker writes it:
 // json.Marshal of its landing record.
 const d2Line = `{"bead":"gt-abc","rig":"gastown","branch":"polecat/opal/gt-abc","head":"1111111111111111111111111111111111111111","target":"main","base":"2222222222222222222222222222222222222222","landed_commit":"3333333333333333333333333333333333333333","patch_id":"4444444444444444444444444444444444444444","gate_result":"pass","om_verdict":"approve","om_score":0.92,"route":"worker","landed_at":"2026-09-30T14:05:06Z"}`
 
@@ -35,8 +35,7 @@ func TestRecord_MatchesD2LandFields(t *testing.T) {
 		t.Fatalf("got %+v\nwant %+v", rec, want)
 	}
 	// A line written before the polecat time existed reads with it zero, and
-	// the rewrite below leaves it out: the three fields are additive
-	// (gt-yxl22).
+	// the rewrite below leaves it out: the three fields are additive.
 	if rec.PolecatSecs != 0 || rec.PolecatAttempts != nil || rec.PolecatLowerBound {
 		t.Fatalf("polecat time = %v, %+v, %v; an old line carries none", rec.PolecatSecs, rec.PolecatAttempts, rec.PolecatLowerBound)
 	}
@@ -52,7 +51,7 @@ func TestRecord_MatchesD2LandFields(t *testing.T) {
 
 // TestRecord_ReadsTheWritersPolecatTime: the polecat time the landing worker
 // writes from the spans log reads back unchanged here, so the two records
-// agree on its keys (gt-yxl22).
+// agree on its keys.
 func TestRecord_ReadsTheWritersPolecatTime(t *testing.T) {
 	t.Parallel()
 	writer := land.LandingRecord{
@@ -91,7 +90,7 @@ func TestRecord_ReadsTheWritersPolecatTime(t *testing.T) {
 
 // TestRecord_ReadsTheWritersPriority: the priority the landing worker writes
 // reads back unchanged, zero included, and a rewrite keeps its key, so a P0
-// landing is not read as one with no priority (gt-tnml1k).
+// landing is not read as one with no priority.
 func TestRecord_ReadsTheWritersPriority(t *testing.T) {
 	t.Parallel()
 	p0 := 0
@@ -130,7 +129,7 @@ const retiredCILine = `{"bead":"gt-abc","rig":"gastown","branch":"polecat/opal/g
 
 // TestRecord_ReadsALineWithRetiredKeys: a record the worker wrote with the ci_*
 // keys still reads, and a rewrite drops them, so the landings files already
-// written with them stay readable (gt-fn9e6.20).
+// written with them stay readable.
 func TestRecord_ReadsALineWithRetiredKeys(t *testing.T) {
 	t.Parallel()
 	var rec Record

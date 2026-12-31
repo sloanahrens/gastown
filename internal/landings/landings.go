@@ -1,5 +1,5 @@
 // Package landings reads a rig's append-only landings file: one JSON object
-// per landing, written by the D2 landing worker (gt-v4ssj.9) after the
+// per landing, written by the D2 landing worker after the
 // target's tip is read back.
 //
 // This package also reads the rig's backoff snapshot, the landing worker's
@@ -42,31 +42,29 @@ type Record struct {
 	Route        string    `json:"route"`
 	LandedAt     time.Time `json:"landed_at"`
 	// Agent is the agent the landing's polecat seat ran on, written from its
-	// agent bead; a crew landing has no seat and leaves it empty (gt-mukgk.6).
+	// agent bead; a crew landing has no seat and leaves it empty.
 	Agent string `json:"agent,omitempty"`
 	// Priority is the landed bead's priority, as the landing worker read it
 	// from the bead when it landed; a record written before the field existed
-	// leaves it nil (gt-tnml1k).
+	// leaves it nil.
 	Priority *int `json:"priority,omitempty"`
 	// SPEstimate is the landed bead's sp: estimate, as the landing worker read
 	// it from the bead when it landed; a record written before the field
-	// existed, or a bead with no estimate, leaves it nil (gt-cdhagm).
+	// existed, or a bead with no estimate, leaves it nil.
 	SPEstimate *int `json:"sp_estimate,omitempty"`
 	// PolecatSecs, PolecatAttempts and the two bound flags are the time the
 	// bead's polecat seats spent hooked on it, as the landing worker read them
 	// from the spans log; a crew landing, and a record written before the
-	// fields existed, leaves them at zero (gt-yxl22). PolecatUpperBound marks
-	// a time read from the bead's dispatch because the seat wrote no start
-	// (gt-v7ptp).
+	// fields existed, leaves them at zero. PolecatUpperBound marks
+	// a time read from the bead's dispatch because the seat wrote no start.
 	PolecatSecs       float64               `json:"polecat_secs,omitempty"`
 	PolecatAttempts   []land.PolecatAttempt `json:"polecat_attempts,omitempty"`
 	PolecatLowerBound bool                  `json:"polecat_lower_bound,omitempty"`
 	PolecatUpperBound bool                  `json:"polecat_upper_bound,omitempty"`
 	// AddedLines and FilesChanged are the landed change's added lines, tests
 	// included, and its changed files, written by the landing worker from the
-	// landed diff's numstat (gt-8ldz1g). A record written before the fields
-	// existed, or for a landing whose diff could not be read, reads zero
-	// (gt-9bkhff).
+	// landed diff's numstat. A record written before the fields
+	// existed, or for a landing whose diff could not be read, reads zero.
 	AddedLines   int `json:"added_lines,omitempty"`
 	FilesChanged int `json:"files_changed,omitempty"`
 	// OMRounds is the review rounds the landed bead took; zero means no count.
