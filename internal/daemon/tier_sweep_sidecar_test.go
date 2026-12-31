@@ -13,7 +13,7 @@ import (
 
 // TestTierSweepRunnerSidecarStoresOrFails: one parsed read stores one line in
 // the run directory through the file function, and every refusal returns an
-// error and stores nothing (gt-ios201).
+// error and stores nothing.
 func TestTierSweepRunnerSidecarStoresOrFails(t *testing.T) {
 	t.Parallel()
 	const good = "usage_usec 100\nthrottled_usec 10\nnr_throttled 1\n4096\n"
@@ -100,10 +100,9 @@ func TestTierSweepRunnerSidecarStoresOrFails(t *testing.T) {
 
 // TestTierSweepSidecarEarly: a failed dind cgroup read is early or done for the
 // four shapes the progress read also treats that way, and for an exec the
-// runtime tore down with its container (gt-ynojt0). It is a failure for the
+// runtime tore down with its container. It is a failure for the
 // runner container's own missing-container message, a refused connection, the
-// upgrade phrase alone, and the teardown report beside another line (gt-vg7y6r,
-// gt-tujo6s).
+// upgrade phrase alone, and the teardown report beside another line.
 func TestTierSweepSidecarEarly(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

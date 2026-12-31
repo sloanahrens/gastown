@@ -11,8 +11,7 @@ import (
 )
 
 // TestTierSweepRunnerFreshResetFailsRed: a stale finished result whose reset
-// fails is RED, names the reset error, launches nothing and folds no result
-// (gt-rymtu8).
+// fails is RED, names the reset error, launches nothing and folds no result.
 func TestTierSweepRunnerFreshResetFailsRed(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)

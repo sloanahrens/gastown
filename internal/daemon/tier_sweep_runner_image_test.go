@@ -22,7 +22,7 @@ import (
 // tierSweepInstalledBuild is the revision the runner-image tests pin as the
 // installed gt's build: twelve characters, the length the installed gt records
 // on this host, so the tag test shows the daemon uses the recorded revision
-// whole rather than shortening it to a width of its own (gt-c3sue).
+// whole rather than shortening it to a width of its own.
 const tierSweepInstalledBuild = "0123456789ab"
 
 // tierSweepImageRunner answers the docker commands the runner-image path
@@ -214,9 +214,9 @@ func TestTierSweepRunnerImageDefaultsToInstalledBuild(t *testing.T) {
 // STAMP_LEN is the length buildstamp.Len records, and the revision make embeds in
 // the installed gt (COMMIT) is the same stamp that names the image (POLE_TAG),
 // both taken from HEAD_STAMP, so the revision the daemon reads back from the
-// binary is the tag make polecat-image wrote (gt-ian66).
+// binary is the tag make polecat-image wrote.
 // Mutation: change either default, change the stamp length, or tag the image
-// with a different expression, and this names the mismatch (gt-c3sue).
+// with a different expression, and this names the mismatch.
 func TestTierSweepRunnerImageMatchesMakefile(t *testing.T) {
 	t.Parallel()
 	vars := makefileVariables(t)
@@ -370,7 +370,7 @@ func TestTierSweepLoadsMissingImageIntoSweepEngine(t *testing.T) {
 
 // runnerImageKubernetesDaemon is runnerImageDaemon with the Kubernetes backend
 // selected: its pods run from the images of the engine its context names, just
-// as the Docker backend's containers do (gt-uv611).
+// as the Docker backend's containers do.
 func runnerImageKubernetesDaemon(t *testing.T, now time.Time, image string) (*Daemon, *tierSweepImageRunner) {
 	t.Helper()
 	d, fake := runnerImageDaemon(t, now, image)
@@ -383,7 +383,7 @@ func runnerImageKubernetesDaemon(t *testing.T, now time.Time, image string) (*Da
 // engine its context names, so an installed-build image that engine lacks is
 // streamed in before the launch, through that context; an image it already has
 // causes no load. Without the ensure step the run waits on a sync pod that
-// never becomes Ready (gt-uv611).
+// never becomes Ready.
 func TestTierSweepEnsureLoadsTheInstalledImageForTheKubernetesBackend(t *testing.T) {
 	t.Parallel()
 
@@ -472,7 +472,7 @@ func TestTierSweepEnsureLoadsTheInstalledImageForTheKubernetesBackend(t *testing
 
 // TestTierSweepEnsureStaysOffForAPinnedImage: an explicit image pin on the
 // Kubernetes backend is the operator's and is used as it always was: the daemon
-// asks no engine for it and starts no load (gt-uv611).
+// asks no engine for it and starts no load.
 func TestTierSweepEnsureStaysOffForAPinnedImage(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -504,7 +504,7 @@ func TestTierSweepEnsureStaysOffForAPinnedImage(t *testing.T) {
 // TestTierSweepEnsureFailureIsRedForTheKubernetesBackend: an image the daemon
 // cannot stream into the context's engine, or cannot confirm within the budget,
 // is a RED stage naming the failure, and neither the host nor the cluster runs
-// anything against the image that was there before (gt-uv611).
+// anything against the image that was there before.
 func TestTierSweepEnsureFailureIsRedForTheKubernetesBackend(t *testing.T) {
 	t.Parallel()
 

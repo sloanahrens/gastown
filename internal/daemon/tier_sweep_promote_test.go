@@ -18,7 +18,7 @@ import (
 
 // promoteRigConfig is a rig config.json naming a Forgejo landing block and a
 // GitHub promote_target with a deploy key: the operator tier d.newPromoter
-// reads (gt-fn9e6.37).
+// reads.
 func promoteRigConfig(t *testing.T, townRoot, rigName, keyFile string) string {
 	t.Helper()
 	rigPath := filepath.Join(townRoot, rigName)
@@ -72,7 +72,7 @@ func redMainOf(t *testing.T, w *landworker.Worker) *landworker.RedMain {
 // TestNewRigLandingWorker_SweptRigPromotesOnlyFromTheSweep: for a rig the
 // tier sweep covers, a green post-land verdict is the tiers `make gate` ran,
 // not the full sweep, so the worker carries no promoter at all and the verdict
-// has no path that could push (gt-fn9e6.38).
+// has no path that could push.
 func TestNewRigLandingWorker_SweptRigPromotesOnlyFromTheSweep(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -92,7 +92,7 @@ func TestNewRigLandingWorker_SweptRigPromotesOnlyFromTheSweep(t *testing.T) {
 
 // TestNewRigLandingWorker_UnsweptRigPromotesOnAGreenVerdict: a rig the sweep
 // does not cover keeps the main-custody bead's behavior — its green post-land
-// verdict is the promotion candidate (gt-fn9e6.38).
+// verdict is the promotion candidate.
 func TestNewRigLandingWorker_UnsweptRigPromotesOnAGreenVerdict(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -242,7 +242,7 @@ func sweepFixture(t *testing.T, hour int, repo promote.Repo) (*Daemon, *tierSwee
 // TestRunTierSweep_AFullyGreenCyclePromotesItsCommit: a cycle that covered
 // every tier green is the rig's promotion verdict, so the commit it swept is
 // pushed to GitHub main through the one promotion owner, and recorded in the
-// record the post-land path keeps (gt-fn9e6.38).
+// record the post-land path keeps.
 func TestRunTierSweep_AFullyGreenCyclePromotesItsCommit(t *testing.T) {
 	t.Parallel()
 	repo := &tierSweepPromoteRepo{tip: "bbbb1111", ancestor: true}
@@ -332,8 +332,7 @@ func seedLastPromoted(t *testing.T, d *Daemon, sha string) {
 // TestRunTierSweep_ASkipRetriesAnOwedPromotion: a cycle that skips because
 // origin/main is unchanged runs no tier, so the only retry left for the
 // promotion its green sweep owed -- a failed push, an unreachable target, a rig
-// whose promote_target was configured afterwards -- is the skip itself
-// (gt-fn9e6.52).
+// whose promote_target was configured afterwards -- is the skip itself.
 func TestRunTierSweep_ASkipRetriesAnOwedPromotion(t *testing.T) {
 	t.Parallel()
 	repo := &tierSweepPromoteRepo{tip: "bbbb1111", ancestor: true}
@@ -364,8 +363,7 @@ func TestRunTierSweep_ASkipRetriesAnOwedPromotion(t *testing.T) {
 
 // TestRunTierSweep_ASkipWithThePromotionAlreadyMadePromotesNothing: a skip
 // whose record already names the green sweep's commit owes nothing, so it
-// neither pushes nor builds a promoter -- no repeated work, no log noise
-// (gt-fn9e6.52).
+// neither pushes nor builds a promoter -- no repeated work, no log noise.
 func TestRunTierSweep_ASkipWithThePromotionAlreadyMadePromotesNothing(t *testing.T) {
 	t.Parallel()
 	repo := &tierSweepPromoteRepo{tip: "bbbb1111", ancestor: true}
@@ -390,7 +388,7 @@ func TestRunTierSweep_ASkipWithThePromotionAlreadyMadePromotesNothing(t *testing
 
 // TestRunTierSweep_ASkipOnARigWithNoPromoterPromotesNothing: a rig whose
 // forgejo block names no promote_target has no promoter at all, so its skip
-// stays exactly the skip it was (gt-fn9e6.52).
+// stays exactly the skip it was.
 func TestRunTierSweep_ASkipOnARigWithNoPromoterPromotesNothing(t *testing.T) {
 	t.Parallel()
 	repo := &tierSweepPromoteRepo{tip: "bbbb1111", ancestor: true}
@@ -414,7 +412,7 @@ func TestRunTierSweep_ASkipOnARigWithNoPromoterPromotesNothing(t *testing.T) {
 
 // TestTierSweepRetryOwedPromotion_NoGreenCommitPromotesNothing: the skip guard
 // already refuses an empty LastGreenSHA, and the retry refuses it too rather
-// than treating an empty commit as owed (gt-fn9e6.52).
+// than treating an empty commit as owed.
 func TestTierSweepRetryOwedPromotion_NoGreenCommitPromotesNothing(t *testing.T) {
 	t.Parallel()
 	repo := &tierSweepPromoteRepo{tip: "bbbb1111", ancestor: true}
@@ -433,7 +431,7 @@ func TestTierSweepRetryOwedPromotion_NoGreenCommitPromotesNothing(t *testing.T) 
 
 // TestRunTierSweep_ARedCyclePromotesNothing: a red sweep files its beads and
 // reverts nothing, and promotes nothing — GitHub main keeps the last commit a
-// fully green cycle named (gt-fn9e6.38).
+// fully green cycle named.
 func TestRunTierSweep_ARedCyclePromotesNothing(t *testing.T) {
 	t.Parallel()
 	repo := &tierSweepPromoteRepo{tip: "bbbb1111", ancestor: true}
@@ -458,7 +456,7 @@ func TestRunTierSweep_ARedCyclePromotesNothing(t *testing.T) {
 
 // TestRunTierSweep_AnOddHourGreenCyclePromotesItsCommit: every cycle runs every
 // tier whatever the hour, so a green cycle at an odd hour is as complete a
-// verdict as one at an even hour and promotes its commit (gt-fn9e6.38).
+// verdict as one at an even hour and promotes its commit.
 func TestRunTierSweep_AnOddHourGreenCyclePromotesItsCommit(t *testing.T) {
 	t.Parallel()
 	repo := &tierSweepPromoteRepo{tip: "bbbb1111", ancestor: true}

@@ -9,7 +9,7 @@ import (
 // the start lag, the run's tests, and the tail, each rounded to the second; the
 // empty string for a result with no start, no finish, or a finish before its
 // start; and 0s for a lag or tail a clock skew between the pod and the daemon
-// makes negative (gt-hgf1li).
+// makes negative.
 func TestTierSweepRunnerTimingNote(t *testing.T) {
 	t.Parallel()
 	t0 := time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)
@@ -42,7 +42,7 @@ func TestTierSweepRunnerTimingNote(t *testing.T) {
 
 // TestTierSweepSweepSpan pins the span a swept line's total covers: from the
 // earliest work start that falls before the cycle began, or the cycle's start
-// when none does, to the end of the cycle (gt-gkase3).
+// when none does, to the end of the cycle.
 func TestTierSweepSweepSpan(t *testing.T) {
 	t.Parallel()
 	t0 := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)

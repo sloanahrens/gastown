@@ -44,7 +44,7 @@ func runnerFreshRun(t *testing.T, now time.Time) (*Daemon, sweeprunner.Spec, tie
 // TestTierSweepRunnerLostRunRelaunches: an adopted run whose ended Job leaves
 // no result is launched once more and its fresh result folded; a failed drop is
 // RED with its error and launches nothing; the relaunch never repeats, whether
-// its own run leaves a result or not (gt-23heja).
+// its own run leaves a result or not.
 func TestTierSweepRunnerLostRunRelaunches(t *testing.T) {
 	t.Parallel()
 

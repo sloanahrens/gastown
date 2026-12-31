@@ -11,8 +11,7 @@ import (
 )
 
 // TestTierSweepRunnerAdoptZero: a stage with no freshAfter adopts a finished
-// result already in the run's directory and never calls the launch seam
-// (gt-pyi532).
+// result already in the run's directory and never calls the launch seam.
 func TestTierSweepRunnerAdoptZero(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -36,7 +35,7 @@ func TestTierSweepRunnerAdoptZero(t *testing.T) {
 }
 
 // TestTierSweepRunnerAdoptNewer: a finished result newer than the stage's
-// freshAfter is adopted, and the launch seam is never called (gt-pyi532).
+// freshAfter is adopted, and the launch seam is never called.
 func TestTierSweepRunnerAdoptNewer(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
