@@ -17,21 +17,34 @@ import (
 	"github.com/steveyegge/gastown/internal/landworker"
 )
 
-// scheduleTestAPI answers the runs read, and every run's one job logs log.
+// scheduleTestAPI answers the runs read page by page and every run's one job log.
 type scheduleTestAPI struct {
 	runs    []forgejo.ActionRun
+	perPage int // page size emulated when > 0
 	listErr error
+	pageErr int // the page whose read fails; 0 fails every page
+	listNil bool
 	log     string
 	logErr  error
 	lists   int
+	maxPage int
 }
 
-func (a *scheduleTestAPI) ListRuns(context.Context, string, string, forgejo.RunFilter) (*forgejo.RunList, error) {
+func (a *scheduleTestAPI) ListRuns(_ context.Context, _, _ string, f forgejo.RunFilter) (*forgejo.RunList, error) {
 	a.lists++
-	if a.listErr != nil {
+	a.maxPage = max(a.maxPage, f.Page)
+	if a.listErr != nil && (a.pageErr == 0 || a.pageErr == f.Page) {
 		return nil, a.listErr
 	}
-	return &forgejo.RunList{TotalCount: len(a.runs), Runs: a.runs}, nil
+	if a.listNil {
+		return nil, nil
+	}
+	runs := a.runs
+	if a.perPage > 0 {
+		start := min((max(f.Page, 1)-1)*a.perPage, len(a.runs))
+		runs = a.runs[start:min(start+a.perPage, len(a.runs))]
+	}
+	return &forgejo.RunList{TotalCount: len(a.runs), Runs: runs}, nil
 }
 
 func (a *scheduleTestAPI) ListRunJobs(_ context.Context, _, _ string, runID int64) ([]forgejo.ActionRunJob, error) {
@@ -44,60 +57,110 @@ func (a *scheduleTestAPI) JobLogs(context.Context, string, string, int64) (strin
 
 // scheduleRun is a run with the given id, status and trigger; "" is a push run.
 func scheduleRun(id int64, status, trigger string) forgejo.ActionRun {
-	return forgejo.ActionRun{ID: id, Status: status, Event: "push", TriggerEvent: trigger, CommitSHA: "c0ffee",
-		HTMLURL: fmt.Sprintf("https://forgejo.test/gt/gastown/actions/runs/%d", id)}
+	return forgejo.ActionRun{ID: id, Status: status, Event: "push", TriggerEvent: trigger, CommitSHA: "c0ffee", HTMLURL: fmt.Sprintf("https://forgejo.test/gt/gastown/actions/runs/%d", id)}
 }
 
-// scheduleTestJudge is a rig's judge over a state file in t's temp directory,
-// reading the clock *now.
+// schedulePageRuns is pushes push runs with ids above 10, then a failed scheduled run id when nonzero.
+func schedulePageRuns(pushes int, schedID int64) []forgejo.ActionRun {
+	runs := make([]forgejo.ActionRun, 0, pushes+1)
+	for id := int64(pushes + 10); id > 10; id-- {
+		runs = append(runs, scheduleRun(id, forgejo.RunStatusSuccess, ""))
+	}
+	if schedID != 0 {
+		runs = append(runs, scheduleRun(schedID, forgejo.RunStatusFailure, "schedule"))
+	}
+	return runs
+}
+
+// scheduleBeads is the beads fake with write failures left; a negative count fails forever.
+type scheduleBeads struct {
+	*beadsfake.Fake
+	failCreate, failComment int
+}
+
+func (b *scheduleBeads) Create(o beads.CreateOptions) (*beads.Issue, error) {
+	if b.failCreate == 0 {
+		return b.Fake.Create(o)
+	}
+	b.failCreate = max(b.failCreate-1, -1)
+	return nil, errors.New("create failed")
+}
+
+func (b *scheduleBeads) AddComment(id, text string) error {
+	if b.failComment == 0 {
+		return b.Fake.AddComment(id, text)
+	}
+	b.failComment = max(b.failComment-1, -1)
+	return errors.New("comment failed")
+}
+
+// scheduleTestJudge is a rig's judge over a state file in t's temp directory, reading the clock *now.
 func scheduleTestJudge(t *testing.T, bd landworker.RedMainBeads, now *time.Time) *postLandSchedule {
-	return &postLandSchedule{rig: "gastown", owner: "gt", repo: "gastown", beads: bd,
-		path: filepath.Join(t.TempDir(), "gastown+schedule.json"), now: func() time.Time { return *now },
-		write: atomicfile.EnsureDirAndWriteJSON, logf: discardLogger.Printf}
+	return &postLandSchedule{rig: "gastown", owner: "gt", repo: "gastown", beads: bd, path: filepath.Join(t.TempDir(), "gastown+integration-schedule.json"),
+		now: func() time.Time { return *now }, write: atomicfile.EnsureDirAndWriteJSON, logf: discardLogger.Printf}
 }
 
-// scheduleRedLog is a go test -json log whose one failed test follows its CI timestamp.
 const scheduleRedLog = `2026-12-31T01:00:00.000Z {"Time":"2026-12-31T01:00:00Z","Action":"fail","Package":"example.com/beads/pkg","Test":"TestBoom"}
 `
 
-// TestPostLandScheduleJudgesEachRunOnce runs each row's reads against a fake
-// runs API and a beads fake, and checks the beads filed and the run recorded.
+// TestPostLandScheduleJudgesEachRunOnce runs each row's reads and checks the beads and record.
 func TestPostLandScheduleJudgesEachRunOnce(t *testing.T) {
 	t.Parallel()
 	failed := scheduleRun(10, forgejo.RunStatusFailure, "schedule")
 	for _, tc := range []struct {
-		name          string
-		runs          []forgejo.ActionRun
-		listErr       error
-		log           string
-		logErr        error
-		state         string // the state file before the first read, "" for none
-		writeErr      bool   // every write fails
-		reads         int    // each one interval after the last
-		wantFiled     int
-		wantDetail    []string // substrings of the first filed bead's description
-		wantRunID     int64    // recorded in the file, or held after a failed write
-		wantReadError bool
-		wantLoadErr   bool // the state file cannot be read after the reads
+		name                                string
+		runs, nextRuns                      []forgejo.ActionRun // nextRuns replaces runs before the second read
+		perPage, pageErr                    int
+		listErr                             error
+		listNil                             bool
+		log                                 string
+		logErr                              error
+		pre                                 []string // open beads seeded before the reads, by key after the title prefix
+		state                               string   // the state file before the first read, "" for none
+		writeErr                            bool     // every write fails
+		reads                               int      // each one interval after the last
+		restart                             bool     // a second judge reads the same state file after the reads
+		failCreate, failComment             int      // failures injected into the beads fake; negative is forever
+		wantFiled, wantClosed, wantComments int
+		wantDetail                          []string // substrings of the first filed bead's description
+		wantRunID                           int64    // recorded in the file, or held after a failed write
+		wantReadError, wantFileError        bool
+		wantMaxPage                         int  // the highest page the runs API was asked for, 0 skips
+		wantLoadErr                         bool // the state file cannot be read after the reads
 	}{
 		{name: "successful run files nothing", runs: []forgejo.ActionRun{scheduleRun(10, forgejo.RunStatusSuccess, "schedule")}, reads: 1, wantRunID: 10},
-		{name: "failed run files one bead naming the run and the test", runs: []forgejo.ActionRun{failed}, log: scheduleRedLog, reads: 1,
-			wantFiled: 1, wantDetail: []string{failed.HTMLURL, "example.com/beads/pkg TestBoom"}, wantRunID: 10},
+		{name: "successful run closes the beads its log passed", runs: []forgejo.ActionRun{scheduleRun(10, forgejo.RunStatusSuccess, "schedule")}, log: "landed-test: PASS example.com/beads/pkg TestBoom\n", pre: []string{"example.com/beads/pkg TestBoom"}, reads: 1, wantClosed: 1, wantRunID: 10},
+		{name: "failed run files one bead naming the run and the test", runs: []forgejo.ActionRun{failed}, log: scheduleRedLog, reads: 1, wantFiled: 1, wantDetail: []string{failed.HTMLURL, "example.com/beads/pkg TestBoom"}, wantRunID: 10},
 		{name: "same run id again files and comments nothing", runs: []forgejo.ActionRun{failed}, log: scheduleRedLog, reads: 2, wantFiled: 1, wantRunID: 10},
-		{name: "waiting, running, blocked and push runs file nothing", log: scheduleRedLog, reads: 1,
-			runs: []forgejo.ActionRun{scheduleRun(9, forgejo.RunStatusFailure, ""), scheduleRun(11, forgejo.RunStatusWaiting, "schedule"),
-				scheduleRun(12, forgejo.RunStatusRunning, "schedule"), scheduleRun(13, forgejo.RunStatusBlocked, "schedule")}},
+		{name: "a second judge on the same state file judges the recorded run once", runs: []forgejo.ActionRun{failed}, log: scheduleRedLog, reads: 1, restart: true, wantFiled: 1, wantRunID: 10},
+		{name: "waiting, running, blocked and push runs file nothing", log: scheduleRedLog, reads: 1, runs: []forgejo.ActionRun{scheduleRun(9, forgejo.RunStatusFailure, ""), scheduleRun(11, forgejo.RunStatusWaiting, "schedule"), scheduleRun(12, forgejo.RunStatusRunning, "schedule"), scheduleRun(13, forgejo.RunStatusBlocked, "schedule")}},
 		{name: "canceled run files nothing", runs: []forgejo.ActionRun{scheduleRun(14, forgejo.RunStatusCancelled, "schedule")}, log: scheduleRedLog, reads: 1, wantRunID: 14},
 		{name: "list error files nothing and records the error", runs: []forgejo.ActionRun{failed}, listErr: errors.New("forgejo returned 500"), reads: 1, wantReadError: true},
+		{name: "nil run list is an error", listNil: true, reads: 1, wantReadError: true},
 		{name: "unwritable state holds the run in memory", runs: []forgejo.ActionRun{failed}, log: scheduleRedLog, writeErr: true, reads: 2, wantFiled: 1, wantRunID: 10},
-		{name: "log read error still files the finding", runs: []forgejo.ActionRun{failed}, logErr: errors.New("log gone"), reads: 1,
-			wantFiled: 1, wantDetail: []string{"log could not be read", failed.HTMLURL}, wantRunID: 10},
+		{name: "log read error still files the finding", runs: []forgejo.ActionRun{failed}, logErr: errors.New("log gone"), reads: 1, wantFiled: 1, wantDetail: []string{"log could not be read", failed.HTMLURL}, wantRunID: 10},
+		{name: "log read error on a successful run leaves it unjudged", runs: []forgejo.ActionRun{scheduleRun(10, forgejo.RunStatusSuccess, "schedule")}, logErr: errors.New("log gone"), reads: 1, wantReadError: true},
+		{name: "a failing Create leaves the run unjudged with file_error", runs: []forgejo.ActionRun{failed}, log: scheduleRedLog, failCreate: -1, reads: 2, wantFileError: true},
+		{name: "a Create failure recovers on the next poll", runs: []forgejo.ActionRun{failed}, log: scheduleRedLog, failCreate: 1, reads: 2, wantFiled: 1, wantRunID: 10},
+		{name: "a failing AddComment leaves the run unjudged with file_error", runs: []forgejo.ActionRun{failed}, log: scheduleRedLog, pre: []string{"(no test named)"}, failComment: -1, reads: 2, wantFiled: 1, wantFileError: true},
+		{name: "an AddComment failure recovers on the next poll", runs: []forgejo.ActionRun{failed}, log: scheduleRedLog, pre: []string{"(no test named)"}, failComment: 1, reads: 2, wantFiled: 1, wantComments: 1, wantRunID: 10},
+		{name: "a newer finished run is judged in place of the unfiled one", runs: []forgejo.ActionRun{failed}, nextRuns: []forgejo.ActionRun{scheduleRun(11, forgejo.RunStatusFailure, "schedule"), failed}, log: scheduleRedLog, failCreate: 1, reads: 2, wantFiled: 1, wantRunID: 11, wantDetail: []string{"https://forgejo.test/gt/gastown/actions/runs/11"}},
+		{name: "control characters in a test name become spaces", runs: []forgejo.ActionRun{failed}, log: "2026-12-31T01:00:00.000Z {\"Time\":\"2026-12-31T01:00:00Z\",\"Action\":\"fail\",\"Package\":\"evil.com/a\\ninjected\",\"Test\":\"TestX\"}\n", reads: 1, wantFiled: 1, wantDetail: []string{"evil.com/a injected TestX"}, wantRunID: 10},
+		{name: "a scheduled run on page two is judged", runs: schedulePageRuns(50, 10), perPage: 50, log: scheduleRedLog, reads: 1, wantFiled: 1, wantRunID: 10, wantMaxPage: 2},
+		{name: "no finished scheduled run stops after four pages", runs: schedulePageRuns(200, 0), perPage: 50, reads: 1, wantMaxPage: 4},
+		{name: "a ListRuns error on page two sets read_error", runs: schedulePageRuns(50, 10), perPage: 50, listErr: errors.New("forgejo returned 500"), pageErr: 2, reads: 1, wantReadError: true, wantMaxPage: 2},
 		{name: "unreadable state judges nothing", runs: []forgejo.ActionRun{failed}, log: scheduleRedLog, state: "{not json", reads: 1, wantLoadErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			bd := beadsfake.New()
-			api := &scheduleTestAPI{runs: tc.runs, listErr: tc.listErr, log: tc.log, logErr: tc.logErr}
+			bd := &scheduleBeads{Fake: beadsfake.New()}
+			for _, key := range tc.pre {
+				if _, err := bd.Create(beads.CreateOptions{Title: "post-land integration red: gastown " + key, Labels: []string{landworker.LabelPostLandIntegrationRed}, Priority: 1}); err != nil {
+					t.Fatalf("seeding %q: %v", key, err)
+				}
+			}
+			bd.failCreate, bd.failComment = tc.failCreate, tc.failComment
+			api := &scheduleTestAPI{runs: tc.runs, perPage: tc.perPage, listErr: tc.listErr, pageErr: tc.pageErr, listNil: tc.listNil, log: tc.log, logErr: tc.logErr}
 			now := time.Date(2026, 12, 31, 1, 0, 0, 0, time.UTC)
 			j := scheduleTestJudge(t, bd, &now)
 			if tc.writeErr {
@@ -108,17 +171,38 @@ func TestPostLandScheduleJudgesEachRunOnce(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			for range tc.reads {
+			for read := 0; read < tc.reads; read++ {
+				if read == 1 && tc.nextRuns != nil {
+					api.runs = tc.nextRuns
+				}
 				j.poll(context.Background(), api)
 				now = now.Add(postLandScheduleInterval)
 			}
-			open, err := bd.List(beads.ListOptions{Status: "open", Label: landworker.LabelPostLandIntegrationRed, Priority: -1})
-			if err != nil || len(open) != tc.wantFiled {
-				t.Fatalf("open beads %d (err %v), want %d", len(open), err, tc.wantFiled)
+			if tc.restart {
+				j2 := scheduleTestJudge(t, bd, &now)
+				j2.path = j.path
+				j2.poll(context.Background(), api)
+			}
+			if tc.wantMaxPage > 0 && api.maxPage != tc.wantMaxPage {
+				t.Errorf("runs API asked for page %d, want %d", api.maxPage, tc.wantMaxPage)
+			}
+			all, err := bd.List(beads.ListOptions{Status: "all", Label: landworker.LabelPostLandIntegrationRed, Priority: -1})
+			var open []*beads.Issue
+			closed := 0
+			for _, is := range all {
+				if is.Status == "closed" {
+					closed++
+				} else if is.Status == "open" {
+					open = append(open, is)
+				}
+			}
+			if err != nil || len(open) != tc.wantFiled || closed != tc.wantClosed {
+				t.Fatalf("open %d closed %d (err %v), want %d and %d", len(open), closed, err, tc.wantFiled, tc.wantClosed)
 			}
 			for _, is := range open {
-				if cs, err := bd.Comments(is.ID); err != nil || len(cs) != 0 {
-					t.Errorf("bead %s has comments %v (err %v); a judged run files and comments nothing", is.ID, cs, err)
+				cs, err := bd.Comments(is.ID)
+				if err != nil || len(cs) != tc.wantComments {
+					t.Errorf("bead %s has %d comments (err %v), want %d", is.ID, len(cs), err, tc.wantComments)
 				}
 			}
 			for _, want := range tc.wantDetail {
@@ -136,15 +220,23 @@ func TestPostLandScheduleJudgesEachRunOnce(t *testing.T) {
 			if err != nil {
 				t.Fatalf("reading the state: %v", err)
 			}
-			if rec.RunID != tc.wantRunID || (rec.ReadError != "") != tc.wantReadError {
-				t.Errorf("recorded run %d read error %q, want run %d, read error set=%v", rec.RunID, rec.ReadError, tc.wantRunID, tc.wantReadError)
+			if rec.RunID != tc.wantRunID || (rec.ReadError != "") != tc.wantReadError || (rec.FileError != "") != tc.wantFileError {
+				t.Errorf("recorded run %d read error %q file error %q, want run %d, read error set=%v, file error set=%v",
+					rec.RunID, rec.ReadError, rec.FileError, tc.wantRunID, tc.wantReadError, tc.wantFileError)
 			}
 		})
 	}
 }
 
-// TestPostLandScheduleReadsAtMostOncePerInterval: a poll under an interval after
-// the last read reads nothing, and the poll at the interval reads again.
+func TestPostLandScheduleStatePath(t *testing.T) {
+	t.Parallel()
+	const want = "/town/.runtime/red-main/gastown+integration-schedule.json"
+	if got := postLandScheduleStatePath("/town", "gastown"); got != want {
+		t.Fatalf("scheduled state path = %q, want %q", got, want)
+	}
+}
+
+// TestPostLandScheduleReadsAtMostOncePerInterval: a poll under the interval reads nothing; the one at it reads again.
 func TestPostLandScheduleReadsAtMostOncePerInterval(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 31, 1, 0, 0, 0, time.UTC)
@@ -160,8 +252,7 @@ func TestPostLandScheduleReadsAtMostOncePerInterval(t *testing.T) {
 	}
 }
 
-// TestPostLandScheduleIsWiredIntoTheRigWorker: the gastown landing worker
-// carries the scheduled poll, built as the integration wiring test builds it.
+// TestPostLandScheduleIsWiredIntoTheRigWorker: the built landing worker carries the scheduled poll.
 func TestPostLandScheduleIsWiredIntoTheRigWorker(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

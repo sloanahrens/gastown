@@ -30,7 +30,7 @@ type IntegrationRed struct {
 // read error, so the run still files the one bead naming no test.
 func (r *IntegrationRed) Red(ctx context.Context, _ string, pl PostLand, _ PostLandResult) {
 	log, err := r.readLog(ctx, pl)
-	r.File(pl, IntegrationFindings(r.Rig, pl.Commit, log, err))
+	_ = r.File(pl, IntegrationFindings(r.Rig, pl.Commit, log, err))
 	r.closePassed(pl, log, err)
 }
 
@@ -91,19 +91,25 @@ func (r *IntegrationRed) logf(format string, args ...any) {
 }
 
 // File files one P1 bead per finding, or comments on the open bead with the
-// same title, naming the landing it came from.
-func (r *IntegrationRed) File(pl PostLand, findings []IntegrationFinding) {
+// same title, naming the landing it came from; it returns the joined errors of
+// every failed write, logging each.
+func (r *IntegrationRed) File(pl PostLand, findings []IntegrationFinding) error {
 	open, err := openBeadsByTitle(r.Beads, LabelPostLandIntegrationRed, "")
 	if err != nil && r.Logf != nil {
 		// A failed list files duplicates rather than leave one unreported.
 		r.Logf("landing_worker: %s: post-land integration: listing open beads: %v", r.Rig, err)
 	}
+	var errs []error
 	for _, f := range findings {
 		if _, err := fileOrComment(r.Beads, open[f.Title], "still red: "+f.Detail+" ("+pl.by()+")", beads.CreateOptions{
 			Title: f.Title, Labels: []string{LabelPostLandIntegrationRed}, Priority: 1,
 			Description: f.Detail + "\n\n" + pl.by(),
-		}); err != nil && r.Logf != nil {
-			r.Logf("landing_worker: %s: post-land integration: %s: %v", r.Rig, f.Title, err)
+		}); err != nil {
+			if r.Logf != nil {
+				r.Logf("landing_worker: %s: post-land integration: %s: %v", r.Rig, f.Title, err)
+			}
+			errs = append(errs, err)
 		}
 	}
+	return errors.Join(errs...)
 }
