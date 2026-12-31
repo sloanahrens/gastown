@@ -95,14 +95,10 @@ type formulaEngine interface {
 	Wisp(formula string, vars []string) ([]byte, error)
 }
 
-// bdFormulaEngine is the bd on PATH at site: run from site.dir, pinned to
-// its database, with the town's overlay dir and GT_ROOT.
-func bdFormulaEngine(site formulaSite) formulaEngine {
-	return bdFormulaEngineWith(site, nil)
-}
-
-// bdFormulaEngineWith is bdFormulaEngine built with opts as well, so a sling
-// passing its stores' options counts the formula cook and bond on its trace.
+// bdFormulaEngineWith is the bd on PATH at site: run from site.dir, pinned to its
+// database, with the town's overlay dir and GT_ROOT. A sling passes its stores'
+// options in opts, so the formula cook and bond are counted on its trace; nil
+// passes none.
 func bdFormulaEngineWith(site formulaSite, opts []beads.Option) formulaEngine {
 	beadsDir := site.beadsDir
 	if beadsDir == "" {
@@ -122,7 +118,7 @@ func formulaEnv(townRoot string) []string {
 }
 
 // formulaCooker reaches bd's cook. open is the engine at a site; nil is
-// bdFormulaEngine. opts are the sling's store construction options, so a
+// bdFormulaEngineWith. opts are the sling's store construction options, so a
 // sling's cook is counted on its trace.
 type formulaCooker struct {
 	open func(formulaSite) formulaEngine

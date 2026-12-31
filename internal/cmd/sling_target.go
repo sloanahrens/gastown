@@ -338,7 +338,7 @@ func (d *slingDeps) resolveSlingTarget(target string, opts ResolveTargetOptions)
 }
 
 // missingPolecatTargetName returns the polecat a target that
-// missingPolecatTargetRig accepted names: <rig>/polecats/<name> or the
+// missingPolecatTargetRigWith accepted names: <rig>/polecats/<name> or the
 // <rig>/<name> shorthand. The spawn must use exactly this polecat.
 // A malformed name is refused here: an empty one (a trailing
 // "polecats/") would otherwise fall through to the pool — the very
@@ -360,12 +360,9 @@ func missingPolecatTargetName(target string) (string, error) {
 	return name, nil
 }
 
-func missingPolecatTargetRig(target string, allowShorthand bool, townRoot string) (string, bool) {
-	return missingPolecatTargetRigWith(target, allowShorthand, townRoot, crewDirExists)
-}
-
-// missingPolecatTargetRigWith is missingPolecatTargetRig asking crewExists
-// whether a <rig>/<name> shorthand names a crew member rather than a polecat.
+// missingPolecatTargetRigWith returns the rig a polecat target names. With
+// allowShorthand it also reads <rig>/<name> as a polecat, unless crewExists says
+// a crew member of that rig has the name.
 func missingPolecatTargetRigWith(target string, allowShorthand bool, townRoot string, crewExists func(townRoot, rigName, name string) bool) (string, bool) {
 	if isPolecatTarget(target) {
 		parts := strings.Split(target, "/")
