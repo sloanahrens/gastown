@@ -36,7 +36,7 @@ func (s *redBaseSteps) check(out io.Writer) (bool, error) {
 	)
 }
 
-// TestRedBaseCheck: no finding is ok whatever red is, a finding is not ok unless red is above zero and then the passes line says so, an empty plan makes no tree, and every failure is returned with the tree removed exactly when it existed (gt-mwq44k, gt-6marp2).
+// TestRedBaseCheck: no finding is ok whatever red is, a finding is not ok unless red is above zero and then the passes line says so, an empty plan makes no tree, and every failure is returned with the tree removed exactly when it existed.
 func TestRedBaseCheck(t *testing.T) {
 	t.Parallel()
 	plan := RedBasePlanResult{Packages: []RedBasePackage{{Dir: "a", Files: []string{"a/a_test.go"}, Tests: []RedBaseTest{{Name: "TestA", File: "a/a_test.go", Line: 1}}}}}

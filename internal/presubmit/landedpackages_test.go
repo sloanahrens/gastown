@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// TestRunLandedPackages holds one row per rule for running the integration tests a landing changed, with the seam handed the run's own stdout writer (gt-42bk5a, gt-qqq0wl).
+// TestRunLandedPackages holds one row per rule for running the integration tests a landing changed, with the seam handed the run's own stdout writer.
 func TestRunLandedPackages(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("boom")

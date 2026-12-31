@@ -10,7 +10,7 @@ import (
 )
 
 // RunLandedIntegration runs the landed change's integration tests and prints each selected test's
-// outcome, returning 0 only when none failed (gt-d4usdc, gt-f8m9jr). Bad flags are 2, a list error is 1.
+// outcome, returning 0 only when none failed. Bad flags are 2, a list error is 1.
 func RunLandedIntegration(args []string, stdout, stderr io.Writer, list func(base string) ([]RedBasePackage, []string, error), goTest func(args []string, stdout io.Writer) error) int {
 	return runLandedRun(args, stdout, stderr, list, goTest, LandedOutput, LandedEvents)
 }
@@ -36,7 +36,7 @@ func runLandedRun(args []string, stdout, stderr io.Writer, list func(base string
 }
 
 // landedOutcomes returns the goTest seam: it prints each package's output, then one outcome line per
-// selected test, and errors on a FAIL, a go test, read or write error, or a package not selected (gt-f8m9jr).
+// selected test, and errors on a FAIL, a go test, read or write error, or a package not selected.
 func landedOutcomes(packages []RedBasePackage, goTest func([]string, io.Writer) error, output func(io.Reader) (string, error), events func(io.Reader, string, []string) ([]LandedOutcome, error)) func([]string, io.Writer) error {
 	byDir := make(map[string]RedBasePackage, len(packages))
 	for _, p := range packages {

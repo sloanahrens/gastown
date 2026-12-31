@@ -7,7 +7,7 @@ import (
 )
 
 // TestLandedOutcomeFormat checks each outcome's line parses back with and without
-// a Forgejo timestamp (gt-jcfpgh).
+// a Forgejo timestamp.
 func TestLandedOutcomeFormat(t *testing.T) {
 	t.Parallel()
 	for _, o := range []LandedOutcome{{"PASS", "internal/presubmit", "TestA"}, {"FAIL", ".", "Test"}, {"SKIP", "a", "TestB"}} {
@@ -21,7 +21,7 @@ func TestLandedOutcomeFormat(t *testing.T) {
 }
 
 // TestLandedOutcomeParse holds one row per parser rule. An error row names its
-// line and does not echo the bad line (gt-jcfpgh).
+// line and does not echo the bad line.
 func TestLandedOutcomeParse(t *testing.T) {
 	t.Parallel()
 	const stamp = "2026-12-01T15:48:13.9997220Z "

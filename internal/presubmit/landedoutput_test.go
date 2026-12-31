@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// TestLandedOutput checks the text keeps order and reads as no outcome (gt-vyaa6v).
+// TestLandedOutput checks the text keeps order and reads as no outcome.
 func TestLandedOutput(t *testing.T) {
 	t.Parallel()
 	const stream = `{"Action":"output","Test":"TestA","Output":"landed-test: PASS a TestA\n"}

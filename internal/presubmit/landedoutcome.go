@@ -14,7 +14,7 @@ import (
 // landedMarker starts each outcome line of a landing's integration run.
 const landedMarker = "landed-test:"
 
-// LandedOutcome is one test's result: Result is PASS, FAIL or SKIP (gt-jcfpgh).
+// LandedOutcome is one test's result: Result is PASS, FAIL or SKIP.
 type LandedOutcome struct{ Result, Package, Test string }
 
 // FormatLandedOutcome returns the line "landed-test: <Result> <Package> <Test>".

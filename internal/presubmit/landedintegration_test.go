@@ -26,7 +26,7 @@ const (
 )
 
 // TestChangedIntegrationTests holds one row per rule for naming the integration
-// tests a landing changed and the tagged files it cannot run (gt-10zcdg).
+// tests a landing changed and the tagged files it cannot run.
 func TestChangedIntegrationTests(t *testing.T) {
 	t.Parallel()
 	boom := fmt.Errorf("boom")
@@ -195,7 +195,7 @@ func TestChangedIntegrationTests(t *testing.T) {
 	}
 }
 
-// TestNonTestDeclChangedReportsAPrintFailure: a declaration the printer cannot print fails the check, naming the file, rather than reading as unchanged (gt-hrffgh).
+// TestNonTestDeclChangedReportsAPrintFailure: a declaration the printer cannot print fails the check, naming the file, rather than reading as unchanged.
 func TestNonTestDeclChangedReportsAPrintFailure(t *testing.T) {
 	t.Parallel()
 	src := []byte(taggedSrc("func helper() {}"))

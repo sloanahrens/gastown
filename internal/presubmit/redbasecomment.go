@@ -21,8 +21,7 @@ type tokenItem struct {
 // change of only comments and layout is true while any other edit is false; a
 // file importing "C" on either side is false, since its comments may be C code;
 // and a source whose package clause or imports do not parse or that the scanner
-// reports an error in is an error naming path and whether it is base or head
-// (gt-czabx4).
+// reports an error in is an error naming path and whether it is base or head.
 func GoCommentOnly(path string, base, head []byte) (bool, error) {
 	baseSig, baseImportsC, err := sourceSignature(path, "base", base)
 	if err != nil {

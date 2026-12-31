@@ -8,7 +8,7 @@ import (
 
 // RunLandedPackages runs the changed integration tests of each package through
 // goTest, which receives the package's arguments and this run's stdout writer so
-// a caller can read the test events (gt-42bk5a, gt-qqq0wl), returning 0 when all
+// a caller can read the test events, returning 0 when all
 // passed and 1 when any failed. Each notRun file prints "not run: <file>" on
 // stdout before any package runs and changes nothing else. Each package runs
 // with "test -tags integration -count=1 -run ^(names)$ ./<dir>" ("." for the
