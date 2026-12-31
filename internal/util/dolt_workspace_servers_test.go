@@ -66,7 +66,7 @@ func TestBeadsDirFromConfigPath(t *testing.T) {
 
 // TestDoltConfigListenerPort pins the port an imposter's config names: bd
 // starts the server with --config and no --port, so the random port exists
-// only in the file (gt-4js4f).
+// only in the file.
 func TestDoltConfigListenerPort(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

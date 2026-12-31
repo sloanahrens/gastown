@@ -10,8 +10,7 @@ import (
 // TestDiskSpaceFromStatfs pins the arithmetic on a statfs result the test builds:
 // available space is Bavail blocks times the block size, total is Blocks times
 // it, used is total less Bfree blocks, on every OS. A value it builds does not
-// move, unlike the free space of a disk another process is writing to
-// (gt-dgvuvb).
+// move, unlike the free space of a disk another process is writing to.
 func TestDiskSpaceFromStatfs(t *testing.T) {
 	t.Parallel()
 	var stat syscall.Statfs_t
@@ -53,8 +52,7 @@ func TestDiskSpaceFromStatfsEmptyFilesystem(t *testing.T) {
 // TestGetDiskSpace_StatfsOnEveryOS reads a real directory and asserts only what
 // holds however the disk moves while the test runs: the read succeeds, the disk
 // has a size, the free space fits in it and is whole blocks. It compares against
-// no second read, because free space changes between two reads on a busy disk
-// (gt-dgvuvb).
+// no second read, because free space changes between two reads on a busy disk.
 func TestGetDiskSpace_StatfsOnEveryOS(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

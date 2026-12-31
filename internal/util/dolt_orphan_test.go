@@ -193,7 +193,7 @@ func TestClassifyDoltOrphan(t *testing.T) {
 			// once its launching shell exits, but runs from a real,
 			// persistent --config rather than a test scratch dir or no
 			// --config at all. PPID<=1 alone must not tag it "orphan" —
-			// that's the shape Fix() SIGTERMs (gt-l7za1).
+			// that's the shape Fix() SIGTERMs.
 			name:       "ppid 1 with real non-test config is unexpected not orphan",
 			entry:      doltProcEntry{PID: 104, PPID: 1, Etime: "18:39:00", Args: "dolt sql-server --config /Users/x/gt/.dolt-data/config.yaml"},
 			wantOK:     true,

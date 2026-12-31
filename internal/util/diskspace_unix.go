@@ -20,7 +20,7 @@ func GetDiskSpace(path string) (*DiskSpaceInfo, error) {
 
 // diskSpaceFromStatfs is the arithmetic of GetDiskSpace over one statfs result,
 // apart from the call, so a test checks it on a value it builds instead of on a
-// disk whose free space moves between two reads (gt-dgvuvb).
+// disk whose free space moves between two reads.
 func diskSpaceFromStatfs(stat syscall.Statfs_t) *DiskSpaceInfo {
 	bsize := uint64(stat.Bsize)
 	total := stat.Blocks * bsize
