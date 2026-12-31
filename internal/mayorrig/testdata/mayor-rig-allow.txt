@@ -25,10 +25,8 @@ internal/cmd/polecat.go	1	pending-retirement	gt polecat: opens the beads and git
 internal/cmd/report.go	1	pending-retirement	gt report: help text saying the mayor/rig canonical clone is never fetched
 internal/cmd/rig.go	3	pending-retirement	gt rig: the help and status output, and the mayor/rig checkout and .beads paths it opens
 internal/cmd/rig_adopt_prefix.go	1	pending-retirement	gt rig adopt-prefix: reads the rig's mayor/rig/.beads and writes its route
-internal/cmd/rig_dock.go	1	pending-retirement	gt rig dock: the mayor/rig checkout as the beads working directory
 internal/cmd/rig_helpers.go	1	pending-retirement	rig helpers: the mayor/rig beads path the rig commands open
 internal/cmd/rig_retire_mayor.go	2	pending-retirement	rename step (retire-mayor): the help text names the rig's mayor/rig and its retired name
-internal/cmd/sling_helpers.go	1	pending-retirement	gt sling: the mayor/rig path used as a rig's work directory
 internal/config/directives.go	3	pending-retirement	directives loader: reads the central and per-rig directives under mayor/rig
 internal/config/loader.go	1	pending-retirement	config loader: the daemon patrol config path under constants.DirMayor
 internal/constants/constants.go	11	pending-retirement	constants: the DirMayor and DirRig definitions and the RigMayorPath and RigBeadsPath helpers built from them
