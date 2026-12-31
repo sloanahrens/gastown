@@ -22,8 +22,7 @@ func (s errorSweep) Sweep() (SweepRecord, error) { return SweepRecord{}, s.err }
 // green": RED after two red cycles in a row or three hours with no fully green
 // sweep, GREEN otherwise. A record that could not be read, one the daemon has
 // not filled, and one with no green sweep time are UNKNOWN, never GREEN: a
-// sweep nobody can see is exactly the failure the field exists to catch
-// (gt-82qa3x).
+// sweep nobody can see is exactly the failure the field exists to catch.
 func TestHealthSweep(t *testing.T) {
 	t.Parallel()
 	recent := ago(time.Hour)
@@ -77,7 +76,7 @@ func TestHealthSweep(t *testing.T) {
 // the sweep is red, or that its record is unknown, in place of the "red" both
 // red reasons share, and a green sweep adds nothing. The last two rows build the
 // field by hand: they pin a detail the evaluation does not write, and the
-// fallback that still names it (gt-6k21z3).
+// fallback that still names it.
 func TestHealthSweepLineNamesTheCause(t *testing.T) {
 	t.Parallel()
 	line := func(src Sweep) string {

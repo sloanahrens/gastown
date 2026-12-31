@@ -8,7 +8,7 @@ import (
 )
 
 // A lifted dispatch hold is not silence: the ticker returns on the hold with no
-// tick (gt-w61yng). The last three rows pin that older verdicts still come first.
+// tick. The last three rows pin that older verdicts still come first.
 func TestDispatchAfterHold(t *testing.T) {
 	t.Parallel()
 	old, lifted := ago(time.Hour), ago(30*time.Second)
