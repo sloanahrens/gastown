@@ -956,6 +956,9 @@ func (g GatewayPusher) Stats(ctx context.Context) (GatewayStats, error) {
 type CallsPage struct {
 	Entries []CallEntry
 	Dropped uint64
+	// Matched is true when the gateway applied the match MatchingCalls sent; an
+	// older gateway ignores it, and its entries are unmatched.
+	Matched bool
 }
 
 // callsReadRefusal is a non-200 answer to a calls read that carries no refusal
@@ -978,17 +981,25 @@ func (e callsReadRefusal) Unwrap() error { return ErrGatewayRefused }
 // answer, and an answer with no calls field are errors. A calls read observes
 // nothing: it says nothing about the workspace hash.
 func (g GatewayPusher) Calls(ctx context.Context, since time.Time, limit int) (CallsPage, error) {
-	return g.calls(ctx, since, limit, false, callsResponseLimit)
+	return g.calls(ctx, since, limit, false, "", callsResponseLimit)
 }
 
 // NewestCalls reads the call log's newest entries after since with newest=true
 // up to newestCallsResponseLimit, refusing a 200 answer not marked "newest": true
 // (an older gateway ignores the parameter and would answer the oldest calls).
 func (g GatewayPusher) NewestCalls(ctx context.Context, since time.Time, limit int) (CallsPage, error) {
-	return g.calls(ctx, since, limit, true, newestCallsResponseLimit)
+	return g.calls(ctx, since, limit, true, "", newestCallsResponseLimit)
 }
 
-func (g GatewayPusher) calls(ctx context.Context, since time.Time, limit int, newest bool, bound int) (CallsPage, error) {
+// MatchingCalls reads the newest entries after since whose JSON line match, a Go
+// regexp, matches, up to limit, as NewestCalls does with match sent too. The
+// answer's Matched says whether the gateway applied the match; when it did not,
+// the entries are the newest unmatched calls and the caller filters them.
+func (g GatewayPusher) MatchingCalls(ctx context.Context, since time.Time, limit int, match string) (CallsPage, error) {
+	return g.calls(ctx, since, limit, true, match, newestCallsResponseLimit)
+}
+
+func (g GatewayPusher) calls(ctx context.Context, since time.Time, limit int, newest bool, match string, bound int) (CallsPage, error) {
 	endpoint, err := g.endpoint(callsPath, purposeRead)
 	if err != nil {
 		return CallsPage{}, err
@@ -1007,6 +1018,9 @@ func (g GatewayPusher) calls(ctx context.Context, since time.Time, limit int, ne
 	query.Set("limit", strconv.Itoa(limit))
 	if newest {
 		query.Set("newest", "true")
+	}
+	if match != "" {
+		query.Set("match", match)
 	}
 	// endpoint checked the URL and the method is fixed, so building the request
 	// cannot fail, as in Probe.
@@ -1039,6 +1053,7 @@ func (g GatewayPusher) calls(ctx context.Context, since time.Time, limit int, ne
 		Calls   *[]CallEntry `json:"calls"`
 		Dropped uint64       `json:"dropped"`
 		Newest  bool         `json:"newest"`
+		Matched bool         `json:"matched"`
 	}
 	if err := json.Unmarshal(data, &body); err != nil {
 		return CallsPage{}, fmt.Errorf("bdgateway: the gateway's calls answer is not the call log: %w", err)
@@ -1049,7 +1064,7 @@ func (g GatewayPusher) calls(ctx context.Context, since time.Time, limit int, ne
 	if body.Calls == nil {
 		return CallsPage{}, errors.New("bdgateway: the gateway's calls answer has no calls field")
 	}
-	return CallsPage{Entries: *body.Calls, Dropped: body.Dropped}, nil
+	return CallsPage{Entries: *body.Calls, Dropped: body.Dropped, Matched: body.Matched}, nil
 }
 
 // ReportedHash is the manifest hash the gateway reports it serves. It sends GET

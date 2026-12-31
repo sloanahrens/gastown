@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"time"
 )
@@ -87,32 +88,41 @@ type stamped struct {
 // is no entries and no error. A pod log that cannot be read is an error that
 // names its directory: skipping it would show a partial window as the whole.
 func ReadCalls(dir string, since time.Time, limit int) ([]CallEntry, error) {
-	return readCallsMode(dir, since, limit, os.ReadDir, false)
+	return readCallsMode(dir, since, limit, os.ReadDir, false, nil)
 }
 
 // ReadNewestCalls returns the newest limit entries stamped after since, oldest
 // first, reading and refusing as ReadCalls does.
 func ReadNewestCalls(dir string, since time.Time, limit int) ([]CallEntry, error) {
-	return readCallsMode(dir, since, limit, os.ReadDir, true)
+	return readCallsMode(dir, since, limit, os.ReadDir, true, nil)
+}
+
+// ReadMatchingCalls is ReadCalls or ReadNewestCalls, keeping only the entries
+// whose JSON line match matches. The match is applied to every line in the window
+// before limit cuts the answer, so a match reaches as far back as the read does.
+// A nil match keeps every entry.
+func ReadMatchingCalls(dir string, since time.Time, limit int, newest bool, match *regexp.Regexp) ([]CallEntry, error) {
+	return readCallsMode(dir, since, limit, os.ReadDir, newest, match)
 }
 
 // readCalls is ReadCalls with the directory listing injected: a real directory
 // cannot fail a listing without permissions a test cannot set portably, so a
 // test passes a listing that fails.
 func readCalls(dir string, since time.Time, limit int, readDir func(string) ([]os.DirEntry, error)) ([]CallEntry, error) {
-	return readCallsMode(dir, since, limit, readDir, false)
+	return readCallsMode(dir, since, limit, readDir, false, nil)
 }
 
-// readCallsMode is the read and merge ReadCalls and ReadNewestCalls share;
-// newest keeps the newest limit entries, still oldest first.
-func readCallsMode(dir string, since time.Time, limit int, readDir func(string) ([]os.DirEntry, error), newest bool) ([]CallEntry, error) {
+// readCallsMode is the read and merge ReadCalls, ReadNewestCalls and
+// ReadMatchingCalls share; newest keeps the newest limit entries, still oldest
+// first, and match keeps only the lines it matches.
+func readCallsMode(dir string, since time.Time, limit int, readDir func(string) ([]os.DirEntry, error), newest bool, match *regexp.Regexp) ([]CallEntry, error) {
 	if dir == "" {
 		return nil, errors.New("bdgateway: read calls needs a log directory")
 	}
 	if limit <= 0 {
 		return nil, errors.New("bdgateway: read calls needs a positive limit")
 	}
-	kept, err := readCallFile(filepath.Join(dir, DefaultCallLogName), since)
+	kept, err := readCallFile(filepath.Join(dir, DefaultCallLogName), since, match)
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +131,7 @@ func readCallsMode(dir string, since time.Time, limit int, readDir func(string) 
 		return nil, err
 	}
 	for _, pod := range pods {
-		entries, err := readCallFile(filepath.Join(pod, DefaultCallLogName), since)
+		entries, err := readCallFile(filepath.Join(pod, DefaultCallLogName), since, match)
 		if err != nil {
 			return nil, fmt.Errorf("bdgateway: read pod call log in %s: %w", pod, err)
 		}
@@ -170,10 +180,10 @@ var tsToken = []byte(`"ts"`)   // quoted ts key: JSON matches keys case-insensit
 var longS = []byte{0xC5, 0xBF} // U+017F: JSON folds the long s to s
 
 // readCallFile parses the entries of one call log file stamped after since, each
-// with its stamp, in file order. A missing file is no entries and no error. A
-// torn line, or one whose stamp does not parse, is skipped: it cannot be placed
-// in the merge.
-func readCallFile(path string, since time.Time) ([]stamped, error) {
+// with its stamp, in file order, keeping only the lines match matches when it is
+// set. A missing file is no entries and no error. A torn line, or one whose stamp
+// does not parse, is skipped: it cannot be placed in the merge.
+func readCallFile(path string, since time.Time, match *regexp.Regexp) ([]stamped, error) {
 	f, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -215,7 +225,7 @@ func readCallFile(path string, since time.Time) ([]stamped, error) {
 			// Without a stamp the entry cannot be placed in the merge.
 			continue
 		}
-		if !ts.After(since) {
+		if !ts.After(since) || (match != nil && !match.Match(line)) {
 			continue
 		}
 		out = append(out, stamped{entry: e, ts: ts})

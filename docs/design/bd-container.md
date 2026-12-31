@@ -269,7 +269,9 @@ per process: each pod counts only the calls it served, so a read through the
 Service reports the pod the load balancer chose. The merged `GET /v1/calls`
 list carries the totals. With `newest=true`, `GET /v1/calls` serves the newest
 entries after `since` up to a `limit` of 5000 and marks the answer
-`"newest": true`; any other `newest` value is refused.
+`"newest": true`; any other `newest` value is refused. A `match` Go regexp keeps
+only the entries whose JSON line matches, before `limit` cuts the answer, and
+marks it `"matched": true`; a regexp that does not compile is refused.
 
 ## The workspace
 
