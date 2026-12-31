@@ -335,7 +335,7 @@ func TestDetectDrift_ExtraInTarget(t *testing.T) {
 	}
 	// An extra is drift: a caller that reads "up to date" over a plugin the
 	// source retired is how <town>/plugins/seat-refill kept dispatching
-	// after its source directory was deleted (gt-bw1wo).
+	// after its source directory was deleted.
 	if !report.HasDrift() {
 		t.Error("expected HasDrift true for a runtime plugin the source does not have")
 	}
@@ -554,7 +554,7 @@ func TestSyncPlugins_ProtectsRuntimeOnlyFile(t *testing.T) {
 
 // A rebuilt plugin binary is a build artifact, not a runtime edit: plugin.md
 // names the path the runner execs, so the source's newer copy replaces the
-// runtime one instead of protecting it (gt-tpg0p.3).
+// runtime one instead of protecting it.
 func TestSyncPlugins_ReplacesARebuiltBinary(t *testing.T) {
 	t.Parallel()
 	srcDir := t.TempDir()
@@ -604,7 +604,7 @@ func TestSyncPlugins_ProtectsAFileBesideTheBinary(t *testing.T) {
 
 // An unbuilt source names a binary it does not carry yet. That binary is a
 // build output, not an edit, so the plugin is copied with nothing protected and
-// the carry keeps the runtime binary: the plugin keeps its entry point (gt-0wbp2t).
+// the carry keeps the runtime binary: the plugin keeps its entry point.
 func TestSyncPlugins_KeepsTheBinaryAnUnbuiltSourceLacks(t *testing.T) {
 	t.Parallel()
 	srcDir := t.TempDir()

@@ -33,7 +33,7 @@ type SyncOptions struct {
 // SyncPlugins copies plugin directories from source to target.
 // If clean is true, removes plugins from target that don't exist in source.
 // Plugins whose runtime copy holds edits the source repo never had are left
-// untouched and reported in Protected (gt-o848l).
+// untouched and reported in Protected.
 func SyncPlugins(sourceDir, targetDir string, clean bool) (*SyncResult, error) {
 	return SyncPluginsWithOptions(sourceDir, targetDir, SyncOptions{Clean: clean})
 }
@@ -231,8 +231,8 @@ func DirHash(dir string) string {
 }
 
 // driftHash is DirHash for the drift report: the directory bin directly under
-// dir is skipped, so a built binary the source does not carry is not drift
-// (gt-0wbp2t). dirsMatch keeps DirHash, so the sync still ships a rebuilt bin.
+// dir is skipped, so a built binary the source does not carry is not drift.
+// dirsMatch keeps DirHash, so the sync still ships a rebuilt bin.
 func driftHash(dir string) string {
 	h := sha256.New()
 	err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
@@ -287,7 +287,7 @@ func copyDir(src, dst string) error {
 		return err
 	}
 
-	// The source checkout never builds bin/, so keep the runtime's builds (gt-0wbp2t).
+	// The source checkout never builds bin/, so keep the runtime's builds.
 	carrier := buildCarrier{fsys: os.DirFS(dst), copyFile: copyFile}
 	if err := carrier.carry(src, dst, tmpDir); err != nil {
 		return fmt.Errorf("carrying build outputs: %w", err)
@@ -384,8 +384,7 @@ const gastownSourceRule = "gastown build checkout"
 // FindGastownSource locates the gastown source plugins directory in the
 // gastown build checkout that build resolves, and reports the rule that chose
 // it. A resolver error fails the lookup: there is no fallback to another
-// checkout, so a stale copy cannot decide which plugins the town gets
-// (gt-2l1lr, gt-nc7q).
+// checkout, so a stale copy cannot decide which plugins the town gets.
 func FindGastownSource(ctx context.Context, townRoot string, build BuildCheckoutFunc) (GastownSource, error) {
 	if build == nil {
 		return GastownSource{}, errors.New("no build checkout resolver for the gastown plugin source")
@@ -472,7 +471,7 @@ func DetectDrift(sourceDir, targetDir string) (*DriftReport, error) {
 }
 
 // HasDrift reports whether the runtime copy differs at all from source,
-// counting a plugin source no longer has (gt-bw1wo).
+// counting a plugin source no longer has.
 func (r *DriftReport) HasDrift() bool {
 	return len(r.Drifted) > 0 || len(r.Missing) > 0 || len(r.Extra) > 0
 }

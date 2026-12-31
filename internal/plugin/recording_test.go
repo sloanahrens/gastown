@@ -140,8 +140,8 @@ func TestRunResultConstants(t *testing.T) {
 		t.Error("ResultWarning must not equal ResultSuccess")
 	}
 	// ResultPrinted must stay distinct from ResultSuccess: it is what `gt
-	// plugin run` records for a merely-printed, not-yet-executed run
-	// (gt-o1z7). Collapsing the two back together is the fail-open bug.
+	// plugin run` records for a merely-printed, not-yet-executed run.
+	// Collapsing the two back together is the fail-open bug.
 	if ResultPrinted != "printed" {
 		t.Errorf("expected ResultPrinted to be 'printed', got %q", ResultPrinted)
 	}

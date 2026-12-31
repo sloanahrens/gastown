@@ -24,7 +24,7 @@ const (
 	// ResultPrinted marks a `gt plugin run` receipt for a plugin whose
 	// instructions were printed but not executed: distinct from
 	// ResultSuccess so history, dashboards and cooldown accounting never
-	// read a merely-printed run as work that was actually done (gt-o1z7).
+	// read a merely-printed run as work that was actually done.
 	ResultPrinted RunResult = "printed"
 )
 
@@ -122,7 +122,7 @@ func (r *Recorder) GetRunsSince(pluginName string, since string) ([]*PluginRunBe
 
 // queryRuns queries plugin run beads from the ledger. Receipts are ephemeral,
 // so the read is pinned to the wisps plane: the durable issues table holds
-// none of them (gt-5sq).
+// none of them.
 func (r *Recorder) queryRuns(pluginName string, limit int, since string) ([]*PluginRunBead, error) {
 	opts := beads.ListOptions{
 		Status:    "all", // Include closed receipts too
@@ -178,7 +178,7 @@ func runFromIssue(issue *beads.Issue) *PluginRunBead {
 
 // RunLedger is one read of the plugin-run wisps, grouped by plugin name, so a
 // sweep that gates many plugins lists the ledger once instead of once per
-// plugin (gt-3bqfy).
+// plugin.
 type RunLedger struct {
 	// loadedAt is the instant the ledger's cutoffs are measured from, so every
 	// answer a sweep draws from one ledger agrees on what "since" means.

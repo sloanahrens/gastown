@@ -1075,7 +1075,7 @@ func TestScannerPluginCadenceUnlisted(t *testing.T) {
 }
 
 // TestScriptTimeoutDefault pins the one script timeout default the daemon and
-// the job list read (gt-o8ok33).
+// the job list read.
 func TestScriptTimeoutDefault(t *testing.T) {
 	t.Parallel()
 	if DefaultScriptTimeout != 10*time.Minute {
