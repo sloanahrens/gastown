@@ -6,7 +6,7 @@ package diskmaint
 // Every cluster call a maintenance target makes names it, so a call never
 // depends on which context the kubeconfig file happens to make current: the
 // container's derived kubeconfig carries clusters alone, and a kubectl that
-// found no context fell back to localhost:8080 (gt-gg9hv.24.6).
+// found no context fell back to localhost:8080.
 const SandboxContext = "kind-gt-sbx"
 
 // KubectlArgs is the prefix every maintenance cluster call starts with: the

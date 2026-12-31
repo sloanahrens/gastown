@@ -3,7 +3,7 @@
 //
 // The usage alert raises at RaiseAt and clears only below ClearAt, while the
 // keep tightens at RaiseAt only when every disk was read, so an alert can
-// outlive the tightened keep (gt-dl4nv.3).
+// outlive the tightened keep.
 package disks
 
 import (
@@ -19,7 +19,7 @@ const (
 	RaiseAt = 80.0
 	// ClearAt is the used share a disk must fall under to clear its usage
 	// alert; the gap below RaiseAt keeps a disk at the threshold from
-	// flapping (gt-dl4nv.3).
+	// flapping.
 	ClearAt = 70.0
 )
 
@@ -96,7 +96,7 @@ func ParseDF(out string) (float64, error) {
 // alerts to apply: a readable disk raises its usage alert at or over RaiseAt and
 // clears it below ClearAt, an unreadable disk raises its unreadable alert and
 // leaves the usage alert alone, and an unreadable alert that is already active
-// is reported as still unreadable rather than raised again (gt-dl4nv.3).
+// is reported as still unreadable rather than raised again.
 func Evaluate(readings []Reading, active map[string]bool) []Alert {
 	var alerts []Alert
 	for _, r := range readings {
@@ -157,8 +157,7 @@ func Evaluate(readings []Reading, active map[string]bool) []Alert {
 
 // Keep is the number of newest items a prune keeps, or the refusal to name one.
 // It is read through Count, which returns the refusal as an error, so a keep that
-// was refused cannot be applied as a number by a caller that drops the error
-// (gt-dl4nv.3).
+// was refused cannot be applied as a number by a caller that drops the error.
 type Keep struct {
 	count   int
 	decided bool

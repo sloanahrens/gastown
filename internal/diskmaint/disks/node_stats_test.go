@@ -43,7 +43,7 @@ func TestParseNodeStatsGivesUsedPercent(t *testing.T) {
 
 // TestParseNodeStatsUsageKeepsTheBytesTheShareCameFrom: the used and total
 // bytes are the same two numbers the share is computed from, so a trend records
-// them rather than a percent it cannot take back to bytes (gt-gj8zbw).
+// them rather than a percent it cannot take back to bytes.
 func TestParseNodeStatsUsageKeepsTheBytesTheShareCameFrom(t *testing.T) {
 	t.Parallel()
 	got, err := ParseNodeStatsUsage(`{"node":{"fs":{"capacityBytes":160000000000,"usedBytes":120000000000}}}`)

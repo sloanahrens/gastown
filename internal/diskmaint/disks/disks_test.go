@@ -290,7 +290,7 @@ func TestKeepForRefusesWhateverTheOtherDisksSay(t *testing.T) {
 }
 
 // The zero Keep is the value a caller holds when nothing computed one. It must
-// not read as "keep none" (gt-dl4nv.3).
+// not read as "keep none".
 func TestZeroKeepIsARefusalNotACount(t *testing.T) {
 	t.Parallel()
 	var k Keep

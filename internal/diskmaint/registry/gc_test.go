@@ -279,7 +279,7 @@ func TestGarbageCollectRunsAfterAPartialDeleteFailure(t *testing.T) {
 // TestGarbageCollectTimeoutIsARealBound: the collect is bounded inside the
 // container, so a hung collect ends there and docker exec returns. The bound
 // must be a real number of seconds, neither zero (timeout 0 is no timeout at
-// all) nor so large it is no bound (gt-dl4nv.13).
+// all) nor so large it is no bound.
 func TestGarbageCollectTimeoutIsARealBound(t *testing.T) {
 	t.Parallel()
 	secs, err := strconv.Atoi(CollectTimeoutSeconds)
@@ -303,8 +303,7 @@ func TestGarbageCollectTimeoutIsARealBound(t *testing.T) {
 // TestGarbageCollectTimeoutFollowsTheCallersDeadline: the collect's in-container
 // timeout is the time left on the caller's deadline less the grace, so the
 // collect is over before the deadline the retention set, and a deadline that
-// leaves more than the ceiling does not raise the collect's bound above it
-// (gt-dl4nv.13).
+// leaves more than the ceiling does not raise the collect's bound above it.
 func TestGarbageCollectTimeoutFollowsTheCallersDeadline(t *testing.T) {
 	t.Parallel()
 	reg := newRecordingRegistry(nil)
@@ -423,7 +422,7 @@ func TestGarbageCollectRefusedWhenTheCallersContextIsDone(t *testing.T) {
 // answers does not hold the plugin lock past the caller's deadline. The
 // deadline arrives while the collect runs, and the wait for the client is
 // abandoned without the client's context being ended, so the client keeps
-// running to see the container's timeout end the collect (gt-dl4nv.13).
+// running to see the container's timeout end the collect.
 func TestGarbageCollectAbandonedAtTheCallersDeadline(t *testing.T) {
 	t.Parallel()
 	reg := newRecordingRegistry(nil)
