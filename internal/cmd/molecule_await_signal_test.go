@@ -84,7 +84,7 @@ func TestCalculateEffectiveTimeout(t *testing.T) {
 		},
 		{
 			// The deacon formula's 15m cap outlived the 10m agent tool-call
-			// limit, so every capped wait was backgrounded (claude-9jq).
+			// limit, so every capped wait was backgrounded.
 			name:        "backoff max above the single-wait bound is clamped",
 			timeout:     "60s",
 			backoffBase: "60s",
@@ -242,7 +242,7 @@ func TestAwaitSignalResult(t *testing.T) {
 func TestEventRelevantToRig(t *testing.T) {
 	t.Parallel()
 	// Shapes below are copied from a live ~/gt/.events.jsonl, which is what an
-	// idle rig's witness was being woken by (gt-qwfp).
+	// idle rig's witness was being woken by.
 	tests := []struct {
 		name  string
 		line  string
@@ -393,8 +393,7 @@ func (c *awaitSignalCountingBeads) Update(string, beads.UpdateOptions) error {
 // signal returns that result, reports the full-effort contract, and touches no
 // agent-bead client. The fake is wired through the db seam, so a read of the
 // idle labels or a write of the backoff window or heartbeat would raise calls;
-// the wait must leave it at zero, and the result must carry no idle state
-// (gt-00adnt).
+// the wait must leave it at zero, and the result must carry no idle state.
 func TestAgentBeadRetireAwaitSignalNoBead(t *testing.T) {
 	t.Parallel()
 	fake := &awaitSignalCountingBeads{Client: beadsfake.New()}

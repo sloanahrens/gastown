@@ -684,7 +684,7 @@ func TestAwaitEventPerRigChannelConsumesOnlyOwnRig(t *testing.T) {
 		t.Errorf("expected riga events consumed, found %v", rigaEvents)
 	}
 
-	// rigb's event must be untouched — this is the cross-rig theft fix (gt-dsj).
+	// rigb's event must be untouched — this is the cross-rig theft fix.
 	rigbEvents, err := filepath.Glob(filepath.Join(root, "events", "refinery", "rigb", "*.event"))
 	if err != nil {
 		t.Fatal(err)
@@ -767,7 +767,7 @@ func TestResolveEventRig(t *testing.T) {
 
 // countingAgentBeads is a beads.Client that records every read or write, so a
 // test can prove await-event's wait never reaches an agent bead. `run` keeps
-// no state on one (gt-2wzmw3).
+// no state on one.
 type countingAgentBeads struct {
 	beads.Client
 	calls int

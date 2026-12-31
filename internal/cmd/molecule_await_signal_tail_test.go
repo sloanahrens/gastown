@@ -15,7 +15,7 @@ import (
 // poll synchronously with pollTailForRig. The old tests raced a writer
 // goroutine against the wait's own OpenTail behind a fixed sleep: bytes
 // written before the open were treated as history, so under load the event
-// was never seen and the wait ran to its deadline (gt-u3x6).
+// was never seen and the wait ran to its deadline.
 
 func writeEventsFile(t *testing.T, content string) string {
 	t.Helper()
@@ -217,8 +217,8 @@ func TestWaitForEventsFile_DrainsBacklogOfOtherRigs(t *testing.T) {
 	wantSignal(t, pollRig(t, tail, "om"), line) // one poll drains the whole backlog
 }
 
-// TestWaitForEventsFile_WakesAfterRenameRotation reproduces the 19:42 incident
-// (claude-9jq): a rotator renamed a rewritten events file over the path
+// TestWaitForEventsFile_WakesAfterRenameRotation reproduces the 19:42 incident:
+// a rotator renamed a rewritten events file over the path
 // mid-wait and the waiter, still reading the old inode, slept to its timeout.
 // A line written to the new file must wake it, and the history the rotator
 // retained must not.

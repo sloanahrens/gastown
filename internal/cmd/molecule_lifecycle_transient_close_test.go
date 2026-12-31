@@ -12,7 +12,7 @@ import (
 // close and whose second — the pass that finishes the molecule — closes for
 // real but returns the transient failure of the re-read that checks it. That
 // is the shape bd produces when the connection dies between the close and
-// the confirming read (gt-22hdp.36).
+// the confirming read.
 type rereadDiesClient struct {
 	beads.Client
 	closes int
@@ -41,7 +41,7 @@ func (c *rereadDiesClient) Close(ids ...string) error {
 // pass that ends on a failed re-read is not a refusal, so it must not borrow
 // that label. closeStepsThenRoot reads the label as "leave the root open",
 // and the steps are all closed by then — leaving the root open over no open
-// step strands the molecule as visible work nobody owns (gt-22hdp.36).
+// step strands the molecule as visible work nobody owns.
 func TestCloseStepsThenRootClosesTheRootOverATransientRereadFailure(t *testing.T) {
 	t.Parallel()
 	fake := beadsfake.New()

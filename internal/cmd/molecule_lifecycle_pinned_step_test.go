@@ -24,7 +24,7 @@ func pinStep(t *testing.T, fake *beadsfake.Fake, id string) {
 // molecule's steps unforced, and bd refuses to close a pinned issue. A step
 // still carrying an old hand-off pin is not unfinished work, so the sweep
 // releases the pin and closes the step instead of reporting it open and
-// stranding the molecule and every step behind it until the reaper (gt-z5m6j).
+// stranding the molecule and every step behind it until the reaper.
 func TestCloseStepsThenRootReleasesAPinnedStep(t *testing.T) {
 	t.Parallel()
 	fake := beadsfake.New()
@@ -74,7 +74,7 @@ func TestCloseStepsThenRootReleasesAPinnedStep(t *testing.T) {
 // TestCloseStepsThenRootKeepsAStrandedPinnedStepVisible: releasing the pin is
 // all the sweep does. A step bd refuses for a reason that outlives the pin —
 // an open blocker outside the molecule — still stays open, and so does the
-// root, so unfinished work stays visible (gt-7lx3).
+// root, so unfinished work stays visible.
 func TestCloseStepsThenRootKeepsAStrandedPinnedStepVisible(t *testing.T) {
 	t.Parallel()
 	fake := beadsfake.New()

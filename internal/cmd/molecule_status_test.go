@@ -41,7 +41,7 @@ func (c brokenReadClient) List(opts beads.ListOptions) ([]*beads.Issue, error) {
 // cannot be read is neither blocked (open steps missing from the map look like
 // unmet dependencies) nor working (zero steps look like an opaque attach). Both
 // name a state the read never established, so the status is unknown and carries
-// the error that stopped it (gt-abr6v).
+// the error that stopped it.
 func TestMoleculeCurrentReportsUnknownOnAReadFailure(t *testing.T) {
 	t.Parallel()
 
@@ -100,8 +100,7 @@ func TestMoleculeCurrentReportsUnknownOnAReadFailure(t *testing.T) {
 }
 
 // A rigs.json that exists but does not decode gives the rig no prefix, so
-// buildAgentBeadID returns no id instead of one built from an empty prefix
-// (gt-71dgi).
+// buildAgentBeadID returns no id instead of one built from an empty prefix.
 func TestBuildAgentBeadIDCorruptRigsJSONReturnsNoID(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -183,7 +182,7 @@ func TestOutputMoleculeStatus_FormulaWispShowsWorkflowContext(t *testing.T) {
 }
 
 // molStatusRecorderGit records the fetch the divergence warning makes, so a
-// test can assert it is bounded (gt-2czgm).
+// test can assert it is bounded.
 type molStatusRecorderGit struct {
 	branch     string
 	fetched    bool
@@ -204,7 +203,7 @@ func (g *molStatusRecorderGit) CountCommitsBehind(ref string) (int, error)    { 
 
 // TestShowGitDivergenceWarningBoundsTheFetch: gt mol status refreshes origin
 // through a bounded fetch, not a bare `git fetch origin` that can hang on an
-// unreachable remote (gt-2czgm).
+// unreachable remote.
 func TestShowGitDivergenceWarningBoundsTheFetch(t *testing.T) {
 	t.Parallel()
 	g := &molStatusRecorderGit{branch: "main"}
@@ -348,8 +347,7 @@ func TestMoleculeProgressOrWarnReportsUnreadableProgress(t *testing.T) {
 
 // TestStepWispRetireStatusRootOnly: gt mol status on a hooked bead whose
 // molecule poured no steps exits 0 and prints the hooked bead, the molecule
-// root and the not-tracked line, with no progress bar and nothing on stderr
-// (gt-86xvdz).
+// root and the not-tracked line, with no progress bar and nothing on stderr.
 func TestStepWispRetireStatusRootOnly(t *testing.T) {
 	t.Parallel()
 
@@ -385,7 +383,7 @@ func TestStepWispRetireStatusRootOnly(t *testing.T) {
 
 // TestStepWispRetireStatusPouredSteps: gt mol status on a molecule that poured
 // steps still prints its progress, so retiring step wisps does not hide the
-// checklist of an every-step bond (gt-86xvdz).
+// checklist of an every-step bond.
 func TestStepWispRetireStatusPouredSteps(t *testing.T) {
 	t.Parallel()
 
