@@ -1,10 +1,10 @@
 package taskmap
 
-// Placements for batch P12, half A2, part 2 (gt-tr4vyk): the gt hooks scan and
+// Placements for batch P12, half A2, part 2: the gt hooks scan and
 // gt hooks sync commands, which read and regenerate the Claude Code settings
 // files the town writes for its agents, and the gt init, gt install and gt
 // plugin commands. The two hooks commands sit in internal beside their sibling
-// hooks paths (gt-chip2n, gt-j669b4.27): a person or the daemon runs them, not
+// hooks paths: a person or the daemon runs them, not
 // an agent during a task.
 //
 // Group judgement: gt init and gt install set up a rig and the HQ on this

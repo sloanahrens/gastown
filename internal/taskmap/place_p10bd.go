@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P10, half B, part 4 (gt-sdadsq): four tap commands. Three
+// Placements for batch P10, half B, part 4: four tap commands. Three
 // are hook handlers that Claude Code calls (tap guard script-files, tap
 // nudge-drain and tap polecat-stop-check), so they go in internal, the same as
 // the other tap handlers (place_p10bb.go).

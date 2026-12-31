@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P12, half A2 (gt-chip2n): gt birds due and the four
+// Placements for batch P12, half A2: gt birds due and the four
 // paths of the gt hooks command this piece owns. All four hooks paths sit in
 // internal: they edit and regenerate the Claude Code settings files the town
 // writes for its agents, which is a step a person or the daemon runs, never one

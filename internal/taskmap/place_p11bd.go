@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P11, half B part 4 (gt-ci7hdc): the commands that
+// Placements for batch P11, half B part 4: the commands that
 // report whether the Dolt server is up, stop it, rank the statements keeping
 // it busy, and lift a deliberate pause on it.
 //
