@@ -16,7 +16,7 @@ import (
 
 // SampleKindUsageRecord is the sample kind of a usage record row: one run's
 // usage record, kept in the samples table beside the cost samples and read back
-// by its kind (beads be-1qqu; ADR 0001 keeps gastown to the bd CLI, so the rows
+// by its kind (ADR 0001 keeps gastown to the bd CLI, so the rows
 // are bd's, not a table gastown creates).
 const SampleKindUsageRecord = "usage_record"
 

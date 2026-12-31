@@ -10,7 +10,7 @@ import (
 // flag newer than the bd on PATH asks this before it runs: the image's bd is
 // built at the committed pin and moves only with an image pair, so the test
 // skips with the reason instead of holding a sweep red until the pair it waits
-// for exists (gastown gt-8mvpvz).
+// for exists.
 func (b *Beads) UpdateOffersFlag(flag string) (bool, error) {
 	help, err := b.run("update", "--help")
 	if err != nil {
@@ -44,8 +44,7 @@ var nonCommandHeadings = map[string]bool{
 // HelpOffersVerb reports whether a bd --help text lists verb as a command in
 // one of the groups real help prints, such as "Working With Issues:" or "Sync &
 // Data:". A verb named only in prose, an example, usage, flag or alias row, and
-// a longer verb that starts with the same letters are not offered (gastown
-// gt-dtibiv).
+// a longer verb that starts with the same letters are not offered.
 func HelpOffersVerb(help []byte, verb string) bool {
 	heading := ""
 	for _, line := range strings.Split(string(help), "\n") {

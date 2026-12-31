@@ -4,8 +4,8 @@ import "fmt"
 
 // ErrReadyTruncated is the sentinel every ready method returns when bd
 // reported the page capped. A count that is not the whole board silently
-// mis-sizes every consumer built on it (the 2026-09-21 patrol under-report
-// that gt-59o9 chased down), so a full page has to be a loud answer, not a
+// mis-sizes every consumer built on it (the 2026-09-21 patrol under-report),
+// so a full page has to be a loud answer, not a
 // quiet one (gt-m7pq).
 //
 // Found is the row count returned; Cap is the limit that bound the query

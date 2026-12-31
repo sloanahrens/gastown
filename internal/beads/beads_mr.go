@@ -93,7 +93,7 @@ type mrCacheState struct {
 // ListMergeRequests(status=all) call, so every subsequent
 // FindMRForBranch/FindMRForBranchAny made through this same instance answers
 // from memory instead of repeating the full-table label scan. Intended for
-// fleet-wide callers (e.g. check-recovery-batch, gt-b839) that need every
+// fleet-wide callers (e.g. check-recovery-batch) that need every
 // polecat's branch checked within one process lifetime; the cache never
 // refreshes, so don't enable it on a *Beads held across writes that could
 // create/close merge-request beads mid-run.

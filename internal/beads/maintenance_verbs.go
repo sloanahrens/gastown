@@ -1,7 +1,7 @@
 package beads
 
-// Maintenance writes that used to be raw SQL against bd tables (gt-fcxe9.12,
-// ADR 0001). Each is one bd verb in machine mode, so bd maintains is_blocked,
+// Maintenance writes that used to be raw SQL against bd tables (ADR
+// 0001). Each is one bd verb in machine mode, so bd maintains is_blocked,
 // the events journal and its own Dolt commit, and a refusal or partial
 // failure comes back as bd's typed exit status. All run against this
 // wrapper's own database: callers pin it (NewRigLocal) to the database the

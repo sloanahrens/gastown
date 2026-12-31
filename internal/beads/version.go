@@ -16,7 +16,7 @@ import (
 
 // VersionInfo is what `bd version --json` reports. BuildID, ContractVersion
 // and DBSchemaVersion are empty on upstream bd and on fork builds from before
-// the machine surface (beads be-3xa.3).
+// the machine surface.
 type VersionInfo struct {
 	Version         string `json:"version"`
 	Build           string `json:"build"`

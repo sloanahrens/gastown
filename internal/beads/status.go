@@ -21,7 +21,7 @@ const (
 	AgentStateRunning      AgentState = "running"
 	AgentStateNuked        AgentState = "nuked"
 	AgentStateAwaitingGate AgentState = "awaiting-gate"
-	// Deacon lifecycle states (hq-sa8de Phase A).
+	// Deacon lifecycle states.
 	// patrolling: mid-cycle. idle (shared): cycle done, awaiting daemon poke.
 	// paused: operator-held standby via `gt deacon pause`.
 	AgentStatePatrolling AgentState = "patrolling"

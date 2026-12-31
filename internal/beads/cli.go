@@ -54,7 +54,7 @@ func (b *Beads) ConfigSet(key, value string) error {
 //
 // It runs bd rename-prefix --config-only, the one verb that writes that cell:
 // bd config set refuses issue_prefix, and a plain rename rewrites every issue
-// id (beads be-qr3). bd refuses that rename when an existing id would have to
+// id. bd refuses that rename when an existing id would have to
 // be rewritten, and the refusal is what the caller gets — a prefix the ids
 // disagree with is not a state to write silently (gt-fcxe9.11).
 func (b *Beads) SetIssuePrefix(prefix string) error {

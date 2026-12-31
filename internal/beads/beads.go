@@ -622,7 +622,7 @@ func HasUncheckedCriteria(issue *Issue) int {
 
 // IsAgentBead checks if an issue is an agent bead by checking for the gt:agent
 // label (preferred) or the legacy type == "agent" field. This handles the migration
-// from type-based to label-based agent identification (see gt-vja7b).
+// from type-based to label-based agent identification (an older bead may carry only the type).
 func IsAgentBead(issue *Issue) bool {
 	if issue == nil {
 		return false
@@ -1039,7 +1039,7 @@ type UpdateOptions struct {
 // Beads wraps bd CLI operations for a working directory.
 //
 // Every read and write goes through the bd subprocess; gastown never links
-// beads' in-process library (D1, gt-7iwy0.3).
+// beads' in-process library (D1).
 type Beads struct {
 	workDir    string
 	beadsDir   string // Optional BEADS_DIR override for cross-database access
@@ -1108,7 +1108,7 @@ type Beads struct {
 	// (Show, Update, and the agent-bead helpers) resolve each ID to its
 	// canonical database only (see resolveAgentBead): rig-local for
 	// rig-prefixed agents, town for hq- agents — no town fallback for
-	// rig-prefixed IDs (gt-a6g completed the gt-8we migration).
+	// rig-prefixed IDs.
 	agentScope bool
 
 	// mrCache is the opt-in snapshot for merge-request beads, warmed by
@@ -1120,7 +1120,7 @@ type Beads struct {
 	// wispCache is an opt-in view of the wisps table, warmed by
 	// PreloadBeads() and keyed by label. The wisp lookup inside
 	// ListMergeRequests checks it first, so a caller that preloads a label
-	// (gt polecat list, gt-92zx) pays one bd sql subprocess for it instead of
+	// (gt polecat list) pays one bd sql subprocess for it instead of
 	// one more. nil, or a label missing from the map, means "not warmed for
 	// this label" — the reader falls back to its own bd subprocess unchanged.
 	// Same caveat as mrCache: never refreshes, so don't warm it
@@ -1422,7 +1422,7 @@ func NewPinned(beadsDir string, opts ...Option) *Beads {
 //
 // Per-ID operations (Show, Update, and the agent-bead helpers) resolve each
 // ID to its canonical prefix-routed database and nowhere else: there is no
-// town fallback for rig-prefixed IDs (gt-a6g completed the gt-8we migration).
+// town fallback for rig-prefixed IDs.
 // List-style operations run against the
 // wrapper's own database, so a wrapper built from a rig lists that rig's
 // agents and one built from the town root lists town agents.
@@ -1703,7 +1703,7 @@ func (b *Beads) forIssueID(id string) *Beads {
 //
 // A retried init gets a freshly minted name too, and the workspace the failed
 // attempt wrote into cleared, because a half-written .beads answers as a legacy
-// one (bdInitRetryReset, gt-o8i9f).
+// one (bdInitRetryReset).
 //
 // Against the test container an init first takes one of this process's init
 // slots (AcquireTestContainerInitSlot), so a package's parallel tests cannot
@@ -1743,7 +1743,7 @@ func InitForTest(b *Beads, prefix string) error {
 // cleanup already recognizes it as test-database cruft
 // (internal/daemon/jsonl_git_backup.go, gt dolt cleanup), and the container
 // retry reads it back off argv to scope the schema-era class to databases whose
-// name cannot pre-exist (bdInitOnTestDatabase, gt-w4sxk).
+// name cannot pre-exist (bdInitOnTestDatabase).
 const testDatabasePrefix = testdb.MintPrefix
 
 // testDatabaseName generates a unique database name for an isolated test init.
@@ -1821,7 +1821,7 @@ const bdInitSubprocessTimeout = 5 * time.Minute
 // sessionThresholdsCache memoizes LoadOperationalConfig per town root:
 // subprocessTimeout runs on every bd call, so re-reading settings/config.json
 // there would put a file read on the hot path. It is never invalidated — the
-// town reads config once per process (gt-y3pgh: no hot reload, no watchers) —
+// town reads config once per process (no hot reload, no watchers) —
 // and keyed by root so a process that touches two towns (a fixture town in
 // tests) resolves each correctly.
 var (
@@ -2613,7 +2613,7 @@ func (b *Beads) buildRunEnv() []string {
 			// Declare a dedicated test server only for a container testutil
 			// registered: bd then connects the testdb_* databases InitForTest
 			// mints (gt-uq28). Any other port, 3307 above all, keeps bd's
-			// test-database firewall on (gt-fcxe9.9, deep review B2-03).
+			// test-database firewall on (deep review B2-03).
 			// Resume, don't refuse, a testdb_ an interrupted init left
 			// half-migrated (gt-elvf4; testContainerEnv). Same gate: on an
 			// unregistered port it would let bd migrate a real database.
@@ -2656,7 +2656,7 @@ func (b *Beads) buildRoutingEnv() []string {
 			// Declare a dedicated test server only for a container testutil
 			// registered: bd then connects the testdb_* databases InitForTest
 			// mints (gt-uq28). Any other port, 3307 above all, keeps bd's
-			// test-database firewall on (gt-fcxe9.9, deep review B2-03).
+			// test-database firewall on (deep review B2-03).
 			// Resume, don't refuse, a testdb_ an interrupted init left
 			// half-migrated (gt-elvf4; testContainerEnv). Same gate: on an
 			// unregistered port it would let bd migrate a real database.
@@ -3057,8 +3057,7 @@ func (b *Beads) listEphemeral(opts ListOptions) ([]*Issue, error) {
 // statusQueryClause renders ListOptions.Status as a bd query condition. One
 // status is a plain status= condition. Several — the comma-joined form
 // ListOptions documents and bd list accepts — become one OR group, because bd
-// query rejects the comma spelling outright ("invalid status: open,hooked",
-// gt-p85pw.16).
+// query rejects the comma spelling outright ("invalid status: open,hooked").
 func statusQueryClause(status string) string {
 	parts := make([]string, 0, 2)
 	for _, part := range strings.Split(status, ",") {
@@ -3502,7 +3501,7 @@ func filterMergeRequestsByRig(issues []*Issue, rigName string) []*Issue {
 // hydrateMergeRequestDetails takes the listed merge requests to the detailed
 // form carrying their dependencies and blocker counts. A *Beads answers from
 // its preloaded snapshots when they cover every issue — the dependency rows
-// came down with the rows themselves (preloadDetails, gt-7dctf) — and falls
+// came down with the rows themselves (preloadDetails) — and falls
 // back to one `bd show --json <ids>` for the whole set otherwise.
 func hydrateMergeRequestDetails(c Client, issues []*Issue) ([]*Issue, error) {
 	if len(issues) == 0 {
@@ -4463,7 +4462,7 @@ func (b *Beads) Blocked() ([]*Issue, error) {
 // If opts.Actor is empty, it defaults to the BD_ACTOR environment variable.
 // This ensures created_by is populated for issue provenance tracking.
 func (b *Beads) Create(opts CreateOptions) (*Issue, error) {
-	// Guard against flag-like titles (gt-e0kx5: --help garbage beads)
+	// Guard against flag-like titles (--help garbage beads)
 	if IsFlagLikeTitle(opts.Title) {
 		return nil, fmt.Errorf("refusing to create bead: %w (got %q)", ErrFlagTitle, opts.Title)
 	}
@@ -4568,7 +4567,7 @@ func (b *Beads) Create(opts CreateOptions) (*Issue, error) {
 // agent-bead store uses. It is useful for agent beads, role beads, and other
 // beads that need deterministic IDs rather than auto-generated ones.
 func (b *Beads) createWithID(id string, opts CreateOptions) (*Issue, error) {
-	// Guard against flag-like titles (gt-e0kx5: --help garbage beads)
+	// Guard against flag-like titles (--help garbage beads)
 	if IsFlagLikeTitle(opts.Title) {
 		return nil, fmt.Errorf("refusing to create bead: %w (got %q)", ErrFlagTitle, opts.Title)
 	}
