@@ -267,7 +267,7 @@ func defaultDoctorLimits() doctorLimits {
 }
 
 // The all-clear case is the one the precheck exists for: no finding means no
-// molecule and no agent session (claude-l5w).
+// molecule and no agent session.
 func TestDoctorDogFindings_AllClear(t *testing.T) {
 	t.Parallel()
 	r := doctorDogFindings(healthyDoctorProbes(), defaultDoctorLimits())
@@ -410,7 +410,7 @@ func TestDoctorDogFindings_ReapListingErrorIsANoteNotAFinding(t *testing.T) {
 
 // TestDoctorDogReapEngineAbsentIsOneSkipNote: with the engine socket absent the
 // reap step is skipped with one note and the cycle has no finding; an engine
-// error that is not the engine's absence is a finding (gt-1saf37).
+// error that is not the engine's absence is a finding.
 func TestDoctorDogReapEngineAbsentIsOneSkipNote(t *testing.T) {
 	t.Parallel()
 	for _, absent := range []string{
@@ -478,7 +478,7 @@ func TestDoctorDogFindings_DistinctBackupErrorsStaySeparate(t *testing.T) {
 }
 
 // A town whose Dolt runs in a container must never have that container reaped
-// by name: the doctor's probe protects it (gt-90ph2).
+// by name: the doctor's probe protects it.
 func TestDoctorDogReapProtectsExternalContainer(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -541,7 +541,7 @@ func TestDoctorDogReapProtectUnparsableSettingSkipsReap(t *testing.T) {
 }
 
 // The daemon's container has no engine by design, so an engine-absent reap
-// logs no skip note there; outside it the one note stays (gt-o5rg9c).
+// logs no skip note there; outside it the one note stays.
 func TestRunDoctorDogEngineAbsentNoteFollowsContainerMode(t *testing.T) {
 	t.Parallel()
 	for _, inContainer := range []bool{false, true} {
@@ -571,7 +571,7 @@ func TestRunDoctorDogEngineAbsentNoteFollowsContainerMode(t *testing.T) {
 }
 
 // In the container only the engine's absence is expected: any other reap error,
-// and a bad dolt.external_container, stays a finding (gt-o5rg9c).
+// and a bad dolt.external_container, stays a finding.
 func TestDoctorDogReapOtherErrorIsFindingInContainer(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

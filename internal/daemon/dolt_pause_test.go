@@ -10,7 +10,7 @@ import (
 )
 
 // A paused server is neither started, probed nor restarted; once the pause
-// lapses the manager starts it again (gt-8z769.2).
+// lapses the manager starts it again.
 func TestEnsureRunning_PausedServerIsLeftAlone(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 9, 30, 3, 0, 0, 0, time.UTC)

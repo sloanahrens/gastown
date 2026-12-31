@@ -113,7 +113,7 @@ const doctorConnAlertPct = 80
 // doctorDogFindings runs the doctor checks deterministically. Every check is
 // a threshold comparison or a sanctioned reap; the agent session that once ran
 // them as the mol-dog-doctor formula added nothing to the all-clear case except
-// a ~24k-token uncached first turn every five minutes (claude-l5w).
+// a ~24k-token uncached first turn every five minutes.
 func doctorDogFindings(p doctorProbes, lim doctorLimits) doctorReport {
 	var r doctorReport
 
@@ -191,7 +191,7 @@ func (e doctorSettingError) Unwrap() error { return e.err }
 
 // engineAbsentMarkers are the texts of a reap error that says the container
 // engine is not here at all: no docker program, no socket, no daemon behind it.
-// A daemon pod has none (gt-1saf37). Nothing in the cycle can start one, so the
+// A daemon pod has none. Nothing in the cycle can start one, so the
 // step is skipped, with a note outside the container.
 var engineAbsentMarkers = []string{
 	"executable file not found",
@@ -214,7 +214,7 @@ func engineAbsent(err error) bool {
 // reapNotes runs the debris reap. A removal that failed, an unusable
 // dolt.external_container, or an engine error that is not the engine's absence is
 // a finding; an absent engine is one skip note outside the container, and no note
-// inside it, where the absence is the design (gt-o5rg9c).
+// inside it, where the absence is the design.
 func reapNotes(p doctorProbes, r *doctorReport, inContainer bool) []string {
 	var notes []string
 	rep, err := p.reap()
@@ -273,7 +273,7 @@ func doctorDogProbes(townRoot string, reap func(townRoot string, opts slot.ReapO
 		reap: func() (slot.ReapReport, error) {
 			// The container running this town's Dolt is not debris however
 			// still it looks: name it Protected so the stale window cannot
-			// remove the production server (gt-90ph2). A setting that does
+			// remove the production server. A setting that does
 			// not parse skips the reap rather than protecting nothing.
 			name, err := doltserver.DefaultConfig(townRoot).ExternalContainerSetting()
 			if err != nil {
@@ -315,7 +315,7 @@ func (d *Daemon) runDoctorDog() {
 
 	// A tick that takes the Dolt-task lock is a run, whether it ends clean or
 	// with findings, so gt jobs reads doctor_dog's last run instead of
-	// never_run (gt-nhz95j). The record sits below the lock: a tick skipped
+	// never_run. The record sits below the lock: a tick skipped
 	// for a gc made no run and records none.
 	defer d.recordPatrolRun(&d.doctorDogRun, "doctor_dog", d.clk().Now())
 

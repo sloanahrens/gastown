@@ -117,7 +117,7 @@ func TestWriteDaemonDoltConfigAutoGC(t *testing.T) {
 }
 
 // writeTownDoltSettings writes operational.dolt into townRoot's
-// settings/config.json (gt-y3pgh.2.3). doltJSON is the dolt object's body.
+// settings/config.json. doltJSON is the dolt object's body.
 func writeTownDoltSettings(t *testing.T, townRoot, doltJSON string) {
 	t.Helper()
 	dir := filepath.Join(townRoot, "settings")
@@ -154,7 +154,7 @@ func writeAndReadDaemonAutoGC(t *testing.T, doltSettings string) struct {
 	configPath := filepath.Join(dir, "config.yaml")
 	cfg := &DoltServerConfig{Port: 3307, DataDir: dir}
 	// The password comes from the town's settings reference, not the
-	// daemon's env (gt-y3pgh.2.4); the auto-GC knob comes from town settings.
+	// daemon's env; the auto-GC knob comes from town settings.
 	if err := writeDaemonDoltConfig(cfg, configPath, doltserver.DefaultConfig(dir)); err != nil {
 		t.Fatalf("writeDaemonDoltConfig: %v", err)
 	}
@@ -180,7 +180,7 @@ func writeAndReadDaemonAutoGC(t *testing.T, doltSettings string) struct {
 // TestWriteDaemonDoltConfig_LogLevel covers operational.dolt.log_level on the
 // daemon-managed server: the same setting the CLI path already honors. The
 // daemon keeps its own info default, where the CLI default is warning, and a
-// value Dolt would reject leaves the file at that default (gt-it0zt).
+// value Dolt would reject leaves the file at that default.
 func TestWriteDaemonDoltConfig_LogLevel(t *testing.T) {
 	t.Parallel()
 
@@ -276,7 +276,7 @@ func writeDaemonDoltConfigContent(t *testing.T, townRoot string) string {
 
 	configPath := filepath.Join(townRoot, "config.yaml")
 	cfg := &DoltServerConfig{Port: 3307, DataDir: townRoot}
-	// The log level comes from the same knobs the CLI path reads (gt-gbpvx);
+	// The log level comes from the same knobs the CLI path reads;
 	// DefaultConfig resolves them from the town's settings.
 	if err := writeDaemonDoltConfig(cfg, configPath, doltserver.DefaultConfig(townRoot)); err != nil {
 		t.Fatalf("writeDaemonDoltConfig: %v", err)

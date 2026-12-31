@@ -211,8 +211,7 @@ func TestGetBackoffDelay_InitialValue(t *testing.T) {
 
 // A block that omits restart_delay must still wait the documented 5s before
 // its first restart: the zero value reached the sleep and restarted the server
-// immediately, which is the crash-loop amplification the knob exists to damp
-// (gt-gqftr).
+// immediately, which is the crash-loop amplification the knob exists to damp.
 func TestGetBackoffDelay_FirstRestartUsesDefault(t *testing.T) {
 	t.Parallel()
 	m := newTestManager(t)
@@ -364,7 +363,7 @@ func TestMaybeResetBackoff_AccumulatesAcrossHeartbeats(t *testing.T) {
 // TestMaybeResetBackoff_RestartClearsHealthyClock pins that a restart starts
 // the healthy clock over: the interval it measures is continuous healthy time
 // of the current process, so a replacement that has been up for a minute
-// cannot reset the backoff the crash loop just built (gt-m7a48).
+// cannot reset the backoff the crash loop just built.
 func TestMaybeResetBackoff_RestartClearsHealthyClock(t *testing.T) {
 	t.Parallel()
 	var (
@@ -431,7 +430,7 @@ func TestMaybeResetBackoff_RestartClearsHealthyClock(t *testing.T) {
 // in flight) reaches neither stopLocked nor restartWithBackoff, so the branch's
 // clear is the only thing ending the healthy interval: a failing tick that
 // left the clock running would let the recovery tick read the gc's whole
-// duration as healthy time and wipe the backoff (gt-m7a48).
+// duration as healthy time and wipe the backoff.
 func TestMaybeResetBackoff_UnhealthyBranchClearsHealthyClock(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -495,7 +494,7 @@ func TestMaybeResetBackoff_UnhealthyBranchClearsHealthyClock(t *testing.T) {
 }
 
 // A server manager the daemon built without a dolt_server block must run on the
-// documented defaults, not on the zero values of the fields (gt-gqftr).
+// documented defaults, not on the zero values of the fields.
 func TestDefaultConfig_BackoffFields(t *testing.T) {
 	t.Parallel()
 	cfg := DefaultDoltServerConfig("/tmp/test")
@@ -882,8 +881,8 @@ func deadPID(t *testing.T) int {
 
 // A crashed Dolt is reported only if isRunning names the pid it saw gone; the
 // runningFn stub used to be alone in returning a pid with running=false, so
-// this drives the real isRunning over a tracked process that has exited
-// (gt-ijgck). Port 3307 is the canonical signal path IsDoltUnhealthy reads.
+// this drives the real isRunning over a tracked process that has exited.
+// Port 3307 is the canonical signal path IsDoltUnhealthy reads.
 func TestEnsureRunning_DeadTrackedProcessRaisesCrashSignal(t *testing.T) {
 	t.Parallel()
 	dead := deadPID(t)
@@ -925,7 +924,7 @@ func TestEnsureRunning_DeadTrackedProcessRaisesCrashSignal(t *testing.T) {
 
 // A daemon that starts against a pid file whose server is already gone never
 // tracked that process, so the pid the file names is the only evidence of the
-// crash and must reach the same alert (gt-ijgck).
+// crash and must reach the same alert.
 func TestEnsureRunning_DeadPIDFileRaisesCrashSignal(t *testing.T) {
 	t.Parallel()
 	dead := deadPID(t)
@@ -959,7 +958,7 @@ func TestEnsureRunning_DeadPIDFileRaisesCrashSignal(t *testing.T) {
 // observed dead, never that live pid, so EnsureRunning cannot alert a crash for
 // a process that is still there. The pid file names this test binary — alive,
 // and listening on nothing — and the three identity answers are isRunning's
-// own; the pid file's fate is pinned in pid_identity_test.go (gt-ijgck).
+// own; the pid file's fate is pinned in pid_identity_test.go.
 func TestIsRunning_AliveButNotAnsweringNeverNamesTheLivePID(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1001,7 +1000,7 @@ func TestIsRunning_AliveButNotAnsweringNeverNamesTheLivePID(t *testing.T) {
 }
 
 // auto_restart:false must leave a crashed server down for the operator: the
-// crash is still alerted, but nothing starts the server back up (gt-gqftr).
+// crash is still alerted, but nothing starts the server back up.
 func TestEnsureRunning_AutoRestartFalseLeavesDeadServer(t *testing.T) {
 	t.Parallel()
 	dead := deadPID(t)
@@ -1034,7 +1033,7 @@ func TestEnsureRunning_AutoRestartFalseLeavesDeadServer(t *testing.T) {
 
 // The refusal covers a server that is up but broken: stopping it would be the
 // first half of the restart the config forbids, so the manager leaves it
-// running and only alerts (gt-gqftr).
+// running and only alerts.
 func TestEnsureRunning_AutoRestartFalseLeavesUnhealthyServerUp(t *testing.T) {
 	t.Parallel()
 	m := newTestManager(t)
@@ -1064,7 +1063,7 @@ func TestEnsureRunning_AutoRestartFalseLeavesUnhealthyServerUp(t *testing.T) {
 // The read-only and identity branches refuse the same way the unhealthy branch
 // does: the failure is signalled and alerted, then the server is left up and
 // untouched. An imposter is not killed either, since killing it is the second
-// half of the restart the config forbids (gt-gqftr).
+// half of the restart the config forbids.
 func TestEnsureRunning_AutoRestartFalseLeavesReadOnlyAndImposterServersUp(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1125,8 +1124,7 @@ func TestEnsureRunning_AutoRestartFalseLeavesReadOnlyAndImposterServersUp(t *tes
 }
 
 // A server that is not running and has no dead PID on file is started, not
-// restarted, so auto_restart:false still brings the town's data plane up
-// (gt-gqftr).
+// restarted, so auto_restart:false still brings the town's data plane up.
 func TestEnsureRunning_AutoRestartFalseStillStartsColdServer(t *testing.T) {
 	t.Parallel()
 	m := newTestManager(t)
@@ -1791,7 +1789,7 @@ func TestEnsureRunning_HealthyAfterReadOnlyRecovery(t *testing.T) {
 // A server that exits after the first 5 seconds but inside the stop budget
 // ends the wait when it exits. stopLocked holds m.mu for the wait, so one that
 // sat out the full budget for a process already gone held the lock for 30s and
-// could outlive launchd's ExitTimeOut (gt-u3gph).
+// could outlive launchd's ExitTimeOut.
 func TestStopLockedSlowStopSignals(t *testing.T) {
 	t.Parallel()
 	const exitsAfter = 8 * time.Second

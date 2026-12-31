@@ -15,8 +15,8 @@ import (
 )
 
 // The daemon's automatic dispatch — the spec dispatcher and the queued-work
-// dispatch — stands down while the operator's town-wide hold file exists
-// (gt-ifijm). Each test uses a temp town root; the real ~/gt/seat-refill.hold
+// dispatch — stands down while the operator's town-wide hold file exists.
+// Each test uses a temp town root; the real ~/gt/seat-refill.hold
 // is never read.
 
 func writeOperatorHold(t *testing.T, townRoot string) {
@@ -120,7 +120,7 @@ func TestDispatchQueuedWork_OperatorHold_SkipsDispatchAndLogsOnce(t *testing.T) 
 
 // The hold-lifted line names the dispatchers that came back and whether each
 // is on, so the operator reading daemon.log learns what resumed without a
-// second lookup (gt-xiw7o).
+// second lookup.
 func TestDispatchQueuedWork_HoldLiftedLineNamesTheDispatchers(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

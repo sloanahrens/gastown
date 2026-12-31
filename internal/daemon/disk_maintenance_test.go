@@ -97,7 +97,7 @@ func diskMaintTestDaemon(t *testing.T) (*Daemon, *bytes.Buffer, *diskMaintFakes)
 	patrol := diskMaintEnabled("", "")
 	// The sweep-runs prune runs on the patrol too. Its interval is held past these
 	// tests' span, with its last run recorded at the start, as the engine prune is
-	// in the CI cache fixtures, so its pass does not count among theirs (gt-hhxczt).
+	// in the CI cache fixtures, so its pass does not count among theirs.
 	patrol.Patrols.DiskMaintenance.SweepRunsPruneInterval = "1000h"
 	d := &Daemon{
 		config:       &Config{TownRoot: t.TempDir()},
@@ -106,8 +106,8 @@ func diskMaintTestDaemon(t *testing.T) (*Daemon, *bytes.Buffer, *diskMaintFakes)
 		notifier:     f.notify,
 	}
 	d.diskMaintSchedule.record(sweepRunsPruneName, diskMaintNow)
-	// The engine prune runs over both runners, each on its own schedule key
-	// (gt-a7aijx); hold the aux runner's past these tests' span so they run no aux
+	// The engine prune runs over both runners, each on its own schedule key;
+	// hold the aux runner's past these tests' span so they run no aux
 	// pass unless a test records its key never run.
 	d.diskMaintSchedule.record(ciCacheAuxRunner.pruneName(), diskMaintNow.Add(1000*time.Hour))
 	d.maint.quiet = func(*Daemon) (bool, string) { return f.quiet, f.quietWhy }
@@ -502,7 +502,7 @@ func TestDiskMaintenanceCadenceForAnAbsentTargetIsSaidOncePerInterval(t *testing
 }
 
 // TestDiskMaintenanceCadenceRunsWhenNotQuiet: a due interval target runs on a
-// busy tick, like the daily pass, and the run spends the interval (gt-pc65u7).
+// busy tick, like the daily pass, and the run spends the interval.
 func TestDiskMaintenanceCadenceRunsWhenNotQuiet(t *testing.T) {
 	t.Parallel()
 	d, _, f := diskMaintTestDaemon(t)
@@ -661,8 +661,7 @@ func TestDiskMaintCacheTrimRunsWhileALandingPassIsInFlight(t *testing.T) {
 
 // TestDiskMaintTargetsRunWhileALandingPassIsInFlight: with the town busy and
 // both the daily targets and the trim due, the trim and the targets both run;
-// a landing pass in flight no longer defers the day's pass (gt-gg9hv.48,
-// gt-pc65u7).
+// a landing pass in flight no longer defers the day's pass.
 func TestDiskMaintTargetsRunWhileALandingPassIsInFlight(t *testing.T) {
 	t.Parallel()
 	d, logs, f := diskMaintTestDaemon(t)
@@ -697,7 +696,7 @@ func TestDiskMaintTargetsRunWhileALandingPassIsInFlight(t *testing.T) {
 
 // TestDiskMaintTargetsRunOnABusyTick: the tick plans a due target whether the
 // town is quiet or busy, for the daily pass and for a target on a cadence of
-// its own (gt-pc65u7).
+// its own.
 func TestDiskMaintTargetsRunOnABusyTick(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
@@ -726,7 +725,7 @@ func TestDiskMaintTargetsRunOnABusyTick(t *testing.T) {
 }
 
 // TestDiskMaintTargetPassInFlightRunsTheDueTrim: a target pass held in flight
-// does not hold off a trim that falls due again (gt-vek8mp).
+// does not hold off a trim that falls due again.
 func TestDiskMaintTargetPassInFlightRunsTheDueTrim(t *testing.T) {
 	t.Parallel()
 	d, _, _ := diskMaintTestDaemon(t)
@@ -757,7 +756,7 @@ func TestDiskMaintTargetPassInFlightRunsTheDueTrim(t *testing.T) {
 // that finds a target due and no trim due starts no second target pass: it logs
 // the target as skipped and leaves it due, and past the alert spacing it
 // dispatches the alert-only pass, which reads the disks and plans nothing;
-// inside the spacing, nothing dispatches (gt-vek8mp, gt-q5s5wy, gt-pc65u7).
+// inside the spacing, nothing dispatches.
 func TestDiskMaintTargetPassInFlightWithTargetDueAndNoTrimDueReadsTheAlerts(t *testing.T) {
 	t.Parallel()
 	d, logs, f := diskMaintTestDaemon(t)
@@ -867,7 +866,7 @@ func (w *logLineCounter) count() int {
 // TestDiskMaintAlertOnlyRunsOnABusyTickWithNothingDue: a busy town with nothing
 // due used to read the disks only when the trim came due, hours apart. The tick
 // reads them for the alerts alone: one read, the alert raised, and no schedule
-// entry written (gt-gg9hv.53).
+// entry written.
 func TestDiskMaintAlertOnlyRunsOnABusyTickWithNothingDue(t *testing.T) {
 	t.Parallel()
 	h := newDiskMaintAlertOnly(t)
@@ -900,8 +899,7 @@ func TestDiskMaintAlertOnlyRunsOnABusyTickWithNothingDue(t *testing.T) {
 
 // TestDiskMaintTargetDueOnABusyTickRunsWithTheAlerts: a busy tick with a
 // target due and the trim not due runs the target pass, which reads the disks
-// and applies their alerts; the target no longer waits for a quiet tick
-// (gt-gg9hv.53, gt-pc65u7).
+// and applies their alerts; the target no longer waits for a quiet tick.
 func TestDiskMaintTargetDueOnABusyTickRunsWithTheAlerts(t *testing.T) {
 	t.Parallel()
 	h := newDiskMaintAlertOnly(t)
@@ -936,7 +934,7 @@ func TestDiskMaintTargetDueOnABusyTickRunsWithTheAlerts(t *testing.T) {
 // TestDiskMaintAlertOnlyIsSpacedAndSharesTheClock: the alert-only pass runs at
 // most once per diskMaintBusyAlertEvery, measured from the last application any
 // pass made, and a tick inside the spacing makes no quiet call. A reading that
-// did not apply restarts nothing (gt-gg9hv.53).
+// did not apply restarts nothing.
 func TestDiskMaintAlertOnlyIsSpacedAndSharesTheClock(t *testing.T) {
 	t.Parallel()
 
@@ -1022,7 +1020,7 @@ func TestDiskMaintAlertOnlyIsSpacedAndSharesTheClock(t *testing.T) {
 // TestDiskMaintAlertOnlySingleFlight: the alert-only pass has a guard of its
 // own. A pass still in flight keeps the next tick from starting a second, and
 // that tick says nothing; once the pass ends the guard is free for the tick
-// past the spacing (gt-gg9hv.53).
+// past the spacing.
 func TestDiskMaintAlertOnlySingleFlight(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, testDiskMaintAlertOnlySingleFlight)
@@ -1072,7 +1070,7 @@ func testDiskMaintAlertOnlySingleFlight(t *testing.T) {
 // TestDiskMaintAlertOnlyIsBoundedByTheTurnGate: the alert-only pass waits for
 // the alert turn for at most diskMaintAlertTurnWait. When the turn never comes
 // it reads the disks, calls no notifier, says so once an hour, and leaves the
-// trim's guard and schedule as they were (gt-gg9hv.53).
+// trim's guard and schedule as they were.
 func TestDiskMaintAlertOnlyIsBoundedByTheTurnGate(t *testing.T) {
 	t.Parallel()
 	h := newDiskMaintAlertOnly(t)
@@ -1140,7 +1138,7 @@ func TestDiskMaintAlertOnlyIsBoundedByTheTurnGate(t *testing.T) {
 // TestDiskMaintAlertOnlyDoesNotRunWhenAPassWillRead: the alert-only pass is for
 // a tick nothing else reads on. A busy tick with the trim due runs the trim
 // pass alone, a quiet tick with nothing due runs nothing, and an inactive
-// patrol reads nothing (gt-gg9hv.53).
+// patrol reads nothing.
 func TestDiskMaintAlertOnlyDoesNotRunWhenAPassWillRead(t *testing.T) {
 	t.Parallel()
 
@@ -1206,7 +1204,7 @@ func TestDiskMaintAlertOnlyDoesNotRunWhenAPassWillRead(t *testing.T) {
 
 // TestDiskMaintTrimPassIsSingleFlight: the trim has a guard of its own. A trim
 // pass in flight keeps the next tick from starting a second, and a target pass
-// in flight does not keep a due trim off (gt-gg9hv.48).
+// in flight does not keep a due trim off.
 func TestDiskMaintTrimPassIsSingleFlight(t *testing.T) {
 	t.Parallel()
 	d, _, f := diskMaintTestDaemon(t)
@@ -1350,7 +1348,7 @@ func alertTurns(t *testing.T, noGate bool) (rec *notifyfake.Recorder, most int32
 // turns. The later pass reads after the earlier one has applied its own, so no
 // reading is older than the state it is applied over, no raise is lost, and a
 // raise and a clear for one key reach the notifier in the order they were
-// decided (gt-gg9hv.48).
+// decided.
 func TestDiskMaintAlertApplicationsRunOneAfterAnother(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, testDiskMaintAlertApplicationsRunOneAfterAnother)
@@ -1370,7 +1368,7 @@ func testDiskMaintAlertApplicationsRunOneAfterAnother(t *testing.T) {
 
 // TestDiskMaintAlertTurnTestDetectsAMissingGate: the test above is only worth
 // its name if it goes red when the gate goes. The same body with every pass
-// granted its turn at once must see the two reads overlap (gt-gg9hv.48).
+// granted its turn at once must see the two reads overlap.
 func TestDiskMaintAlertTurnTestDetectsAMissingGate(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, testDiskMaintAlertTurnTestDetectsAMissingGate)
@@ -1406,8 +1404,7 @@ func (n *blockedNotifier) Escalate(ctx context.Context, e notify.Escalation) err
 
 // TestDiskMaintBlockedNotifierDoesNotHoldTheTrim: the trim pass applies the
 // alerts beside the trim, so a notifier that does not answer delays the end of
-// the alerts and not the trim, which runs while the notifier is still blocked
-// (gt-gg9hv.48).
+// the alerts and not the trim, which runs while the notifier is still blocked.
 func TestDiskMaintBlockedNotifierDoesNotHoldTheTrim(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, testDiskMaintBlockedNotifierDoesNotHoldTheTrim)
@@ -1450,7 +1447,7 @@ func testDiskMaintBlockedNotifierDoesNotHoldTheTrim(t *testing.T) {
 // TestDiskMaintBlockedNotifierKeepsNoLaterTrimOff: the trim's guard is handed
 // back when the trim ends, not when the alerts do. With the notifier still
 // blocked on the first pass's alert, the trim that comes due again runs on a
-// pass of its own (gt-gg9hv.48).
+// pass of its own.
 func TestDiskMaintBlockedNotifierKeepsNoLaterTrimOff(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, testDiskMaintBlockedNotifierKeepsNoLaterTrimOff)
@@ -1529,7 +1526,7 @@ func (n *countingNotifier) Escalate(ctx context.Context, e notify.Escalation) er
 // TestAlertSendsEndWithTheirPassContext: a raise or a clear sent under a context
 // that has already ended is abandoned with that context's error and reaches the
 // notifier not at all, so a pass that has ended leaves the alert as it was and
-// the next pass decides again (gt-gg9hv.48).
+// the next pass decides again.
 func TestAlertSendsEndWithTheirPassContext(t *testing.T) {
 	t.Parallel()
 	d, _, f := diskMaintTestDaemon(t)
@@ -1571,8 +1568,8 @@ func TestAlertSendsEndWithTheirPassContext(t *testing.T) {
 // TestDiskMaintCombinedPassGoesOnWhenTheTurnIsNotGranted: a pass that waits for
 // its turn to apply the alerts and does not get it in time reads the disks for
 // itself and carries on to its targets, leaving the alerts to the pass that has
-// the turn (gt-gg9hv.48). The readings of that fallback read are the ones the
-// pass decides with, so the keep it plans is the tightened one (gt-gg9hv.54).
+// the turn. The readings of that fallback read are the ones the
+// pass decides with, so the keep it plans is the tightened one.
 func TestDiskMaintCombinedPassGoesOnWhenTheTurnIsNotGranted(t *testing.T) {
 	t.Parallel()
 	d, logs, f := diskMaintTestDaemon(t)
@@ -1610,7 +1607,7 @@ func TestDiskMaintCombinedPassGoesOnWhenTheTurnIsNotGranted(t *testing.T) {
 // TestDiskMaintCombinedPassEndsWhenItsContextEndsWhileWaitingForTheTurn: a pass
 // whose own context ends while it waits for the alert turn is over, not
 // fallback: it reads no disk, applies nothing, plans nothing, and leaves its
-// targets due for the next tick (gt-gg9hv.54).
+// targets due for the next tick.
 func TestDiskMaintCombinedPassEndsWhenItsContextEndsWhileWaitingForTheTurn(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, testDiskMaintCombinedPassEndsWhenItsContextEndsWhileWaitingForTheTurn)
@@ -1709,7 +1706,7 @@ func (*diskMaintNoSleepClock) Sleep(time.Duration) {}
 // TestDiskMaintPassCancelAbandonsABlockedAlertSend: ending a pass's context
 // while a notifier is inside the send ends the send, leaves the alert
 // unrecorded for the next pass to raise again, and lets the pass finish. The
-// send runs under the pass's context, not context.Background() (gt-gg9hv.54).
+// send runs under the pass's context, not context.Background().
 func TestDiskMaintPassCancelAbandonsABlockedAlertSend(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, testDiskMaintPassCancelAbandonsABlockedAlertSend)
@@ -1756,8 +1753,7 @@ func testDiskMaintPassCancelAbandonsABlockedAlertSend(t *testing.T) {
 
 // TestDiskMaintTrimDoesNotRunTwiceInOneInterval: a combined pass carries the due
 // set its tick found. When a busy tick's trim pass concludes before that pass
-// runs, the interval is spent and the combined pass must not trim again
-// (gt-gg9hv.48).
+// runs, the interval is spent and the combined pass must not trim again.
 func TestDiskMaintTrimDoesNotRunTwiceInOneInterval(t *testing.T) {
 	t.Parallel()
 	d, _, f := diskMaintTestDaemon(t)
@@ -1796,7 +1792,7 @@ func TestDiskMaintTrimDoesNotRunTwiceInOneInterval(t *testing.T) {
 // not make it due again and only the hot disk's early check runs it a second
 // time; its failure line is said once across both runs. The tick's targets run
 // beside the failed trim: a busy town no longer defers them, and the disk
-// alerts still go up (gt-gg9hv.48, gt-wkjdql, gt-pc65u7).
+// alerts still go up.
 func TestDiskMaintBusyTrimFailureIsLoggedOnceAndTargetsRun(t *testing.T) {
 	t.Parallel()
 	d, logs, f := diskMaintTestDaemon(t)
@@ -1919,7 +1915,7 @@ func TestDiskMaintenanceRefusesAnUnknownTarget(t *testing.T) {
 			now := diskMaintNow.Add(8 * time.Hour) // 12:45
 			d.diskMaint.now = func() time.Time { return now }
 			// The daily pass ran recently, so this tick is about the refusal and
-			// not about a daily pass that is due (gt-lkucfk).
+			// not about a daily pass that is due.
 			d.diskMaintenanceRun.record(now)
 
 			for i := 0; i < 2; i++ {
@@ -1940,7 +1936,7 @@ func TestDiskMaintenanceRefusesAnUnknownTarget(t *testing.T) {
 }
 
 // TestDiskMaintenanceRunsWhenNotQuiet: a town with work in flight gets the
-// day's pass rather than a skip line, and the pass settles (gt-pc65u7).
+// day's pass rather than a skip line, and the pass settles.
 func TestDiskMaintenanceRunsWhenNotQuiet(t *testing.T) {
 	t.Parallel()
 	d, logs, f := diskMaintTestDaemon(t)
@@ -2083,7 +2079,7 @@ func TestDiskMaintenanceTargetsErrorSettlesThePass(t *testing.T) {
 
 // TestDiskMaintenanceIgnoresTheWindowSetting: the window setting is still
 // accepted and selects nothing, so one that would not parse changes no
-// behaviour and says nothing; the age of the last run decides (gt-lkucfk).
+// behaviour and says nothing; the age of the last run decides.
 func TestDiskMaintenanceIgnoresTheWindowSetting(t *testing.T) {
 	t.Parallel()
 	d, logs, f := diskMaintTestDaemon(t)
@@ -2291,7 +2287,7 @@ func TestDiskMaintenanceBuiltTargetAppliesUnderThePluginLock(t *testing.T) {
 
 // TestDiskMaintenancePatrolTargetsAreGuarded pins that the patrol builds the
 // registry target alone, and that its config carries the push lock and the
-// in-flight reader. A due target runs on a busy tick (gt-pc65u7), so a target
+// in-flight reader. A due target runs on a busy tick, so a target
 // needs its own guard before it may join; this test fails until the map's one
 // target has both.
 func TestDiskMaintenancePatrolTargetsAreGuarded(t *testing.T) {
@@ -2678,7 +2674,7 @@ func TestDiskMaintEnabledPinsTheCacheTrimInterval(t *testing.T) {
 }
 
 // A panic in the alert read ends that helper, not the daemon: the trim still
-// runs and one patrol:disk_maintenance record is kept (gt-dmxs56). A hang fails
+// runs and one patrol:disk_maintenance record is kept. A hang fails
 // the row: synctest.Test panics on a goroutine left blocked.
 func TestPatrolGuardDiskMaintenanceAlertRead(t *testing.T) {
 	t.Parallel()
@@ -2698,7 +2694,7 @@ func TestPatrolGuardDiskMaintenanceAlertRead(t *testing.T) {
 }
 
 // A panic in the cache trim ends that helper, not the daemon: the alert read
-// still runs, and one patrol:disk_maintenance record is kept (gt-dmxs56).
+// still runs, and one patrol:disk_maintenance record is kept.
 func TestPatrolGuardDiskMaintenanceTrim(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

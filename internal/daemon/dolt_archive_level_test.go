@@ -12,7 +12,7 @@ import (
 // TestDoltConfigArchiveLevelZeroWhenAutoGCOn: with auto gc on, the config the
 // daemon writes carries archive_level 0 in the file itself. Reading the value
 // back through the YAML decoder cannot tell a written zero from a missing key,
-// and Dolt's own default for a missing key is not 0 (gt-k3u2e).
+// and Dolt's own default for a missing key is not 0.
 func TestDoltConfigArchiveLevelZeroWhenAutoGCOn(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

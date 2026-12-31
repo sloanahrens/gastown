@@ -55,7 +55,7 @@ func pingLatencyManager(t *testing.T, steps ...pingStep) (*DoltServerManager, *s
 }
 
 // TestDoltPingLatencyLogsAFailureWithItsDuration: a failed SQL ping logs how
-// long it took along with its error (gt-lno4d3).
+// long it took along with its error.
 func TestDoltPingLatencyLogsAFailureWithItsDuration(t *testing.T) {
 	t.Parallel()
 	pingErr := errors.New("dial tcp 127.0.0.1:3307: i/o timeout")
@@ -70,7 +70,7 @@ func TestDoltPingLatencyLogsAFailureWithItsDuration(t *testing.T) {
 }
 
 // TestDoltPingLatencySlowOnlyAtTheThreshold: a successful ping at or above
-// doltPingSlowAfter logs one slow line, a faster one logs nothing (gt-lno4d3).
+// doltPingSlowAfter logs one slow line, a faster one logs nothing.
 func TestDoltPingLatencySlowOnlyAtTheThreshold(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
