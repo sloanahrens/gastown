@@ -70,7 +70,7 @@ func TestClusterDriftExceptionsLoad(t *testing.T) {
 // TestClusterDriftExceptionsRefuse holds every entry the reader cannot apply to
 // a failed read: an exception it drops silently would leave a difference it was
 // meant to explain, and one it applies wrongly would hide a difference nobody
-// explained (gt-5gtb1x).
+// explained.
 func TestClusterDriftExceptionsRefuse(t *testing.T) {
 	t.Parallel()
 	valid := driftExceptionEntryYAML("Role/gt/gt-update", "rules[0].verbs[1]", "the operator keeps list on the live Role", "overseer", "2026-12-01")
@@ -221,7 +221,7 @@ func TestClusterDriftExceptionsFilter(t *testing.T) {
 
 // TestClusterDriftExceptionsFilterObjectDrift feeds the lines objectDrift prints
 // through filterExplained, so the cut at ": rendered " is held to the format the
-// compare writes and not to a line a test wrote by hand (gt-cnbzde). The exception
+// compare writes and not to a line a test wrote by hand. The exception
 // names spec.replicas; the strategy line, a second difference, stays unexplained.
 func TestClusterDriftExceptionsFilterObjectDrift(t *testing.T) {
 	t.Parallel()

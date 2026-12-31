@@ -96,7 +96,7 @@ func sweepBinaryUnusable(path, srcRoot string) string {
 // buildpaths.AffectsBuild counts as binary-affecting and that was modified last,
 // with its modification time. That covers Go sources, go.mod and what the
 // //go:embed directives compile in, the same rule the staleness check and the
-// daemon's rebuild job use (gt-p62ku). Hidden directories such as .git are
+// daemon's rebuild job use. Hidden directories such as .git are
 // skipped. buildGT calls it once per test process, so the walk runs once.
 func newestBuildInput(root string) (string, time.Time, error) {
 	var newest string
@@ -192,7 +192,7 @@ func buildGTBinary() (string, error) {
 	tmpBinary := filepath.Join(dir, binaryName)
 
 	// Dolt's go-icu-regex cgo build only reaches this point, so only this
-	// helper needs the include-path diagnosis (gt-mjll). icuEnv is what the
+	// helper needs the include-path diagnosis. icuEnv is what the
 	// `go build` below adds to its own environment; the probe checks flags
 	// with the same override applied, so a stale $GOENV that icuEnv would
 	// correct does not block a build that would otherwise succeed.
@@ -216,7 +216,7 @@ func buildGTBinary() (string, error) {
 // brew-discovered flags here, matching the precedence cmd/go itself gives a
 // process-env value over the go env file — then asks the C++ compiler
 // whether the header resolves under the result, reporting the flags and a
-// repair when it does not (gt-mjll).
+// repair when it does not.
 //
 // Skipped with a stderr notice when no include directory is configured or
 // no compiler is reachable: CGO_CFLAGS defaults to "-O2 -g" on every host,

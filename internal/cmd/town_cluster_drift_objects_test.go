@@ -14,8 +14,7 @@ import (
 // TestClusterShapeDriftObjectsHoldsAClusterInStep drives the compare over every
 // namespaced object a control-cluster render builds with the live objects in
 // step, and over the same objects differing only in a field the API server fills
-// in: neither is a difference, so each run exits 0 and prints nothing
-// (gt-03u02a).
+// in: neither is a difference, so each run exits 0 and prints nothing.
 func TestClusterShapeDriftObjectsHoldsAClusterInStep(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -102,7 +101,7 @@ func TestClusterShapeDriftObjectsHoldsAClusterInStep(t *testing.T) {
 // TestClusterShapeDriftObjectsReportsADifference moves one field of a rendered
 // namespaced object in the live one, so the run must exit 1 and name the
 // resource and the path. A row whose mutation once set a literal renders it, so
-// the derived value changes a render carrying it (gt-03u02a, gt-d6izyk).
+// the derived value changes a render carrying it.
 func TestClusterShapeDriftObjectsReportsADifference(t *testing.T) {
 	t.Parallel()
 	pruneArgs, olderIdx := driftPruneIfOlderThan(t)
@@ -248,7 +247,7 @@ func TestClusterShapeDriftObjectsReportsADifference(t *testing.T) {
 
 // TestClusterShapeDriftObjectsRefusesAnObjectItCannotRead holds each namespaced
 // kind the cluster does not answer for to the unreadable exit status, naming the
-// object, never 0 or 1 (gt-03u02a).
+// object, never 0 or 1.
 func TestClusterShapeDriftObjectsRefusesAnObjectItCannotRead(t *testing.T) {
 	t.Parallel()
 	for _, resource := range []string{
@@ -323,8 +322,7 @@ func driftPruneIfOlderThan(t *testing.T) ([]any, int) {
 
 // TestClusterShapeDriftObjectsNeverPrintsAValue holds a Service port and a claim
 // request that differ to lines naming the path and a fingerprint of each side,
-// with neither the rendered nor the live value anywhere in the output
-// (gt-03u02a).
+// with neither the rendered nor the live value anywhere in the output.
 func TestClusterShapeDriftObjectsNeverPrintsAValue(t *testing.T) {
 	t.Parallel()
 	d, out, town := driftEveryObjectSeams(t)

@@ -13,8 +13,7 @@ import (
 
 // TestTownClusterDriftStaticBuildsTheRBACTargets holds a ClusterRole and a
 // namespaced RoleBinding from the embedded set to the targets they build, named
-// by kind and name, and a policy row the same set holds to no target at all
-// (gt-cd1iso).
+// by kind and name, and a policy row the same set holds to no target at all.
 func TestTownClusterDriftStaticBuildsTheRBACTargets(t *testing.T) {
 	t.Parallel()
 	objects := driftStaticObjects(t,
@@ -44,7 +43,7 @@ func TestTownClusterDriftStaticBuildsTheRBACTargets(t *testing.T) {
 
 // TestTownClusterDriftStaticReportsAnRBACDifference drives each RBAC target's
 // read against a live object one field from its document, so the read reports
-// the path (gt-cd1iso).
+// the path.
 func TestTownClusterDriftStaticReportsAnRBACDifference(t *testing.T) {
 	t.Parallel()
 	objects := driftStaticObjects(t, "ClusterRole/gt-drift-reader", "RoleBinding/gt-sweeps/sweep-runner")
@@ -100,7 +99,7 @@ func TestTownClusterDriftStaticReportsAnRBACDifference(t *testing.T) {
 
 // TestTownClusterDriftStaticBuildsThePriorityClassAndNamespaceTargets holds a
 // cluster-scoped PriorityClass and Namespace to the targets they build, named by
-// kind and name (gt-cd1iso).
+// kind and name.
 func TestTownClusterDriftStaticBuildsThePriorityClassAndNamespaceTargets(t *testing.T) {
 	t.Parallel()
 	objects := append(driftStaticObjects(t, "PriorityClass/gt-control-plane"), driftStaticNamespaceFixture())
@@ -126,7 +125,7 @@ func TestTownClusterDriftStaticBuildsThePriorityClassAndNamespaceTargets(t *test
 
 // TestTownClusterDriftStaticReportsAPriorityClassAndNamespaceDifference drives a
 // PriorityClass's value and a Namespace's named label one field from their
-// documents, so each read reports the path (gt-cd1iso).
+// documents, so each read reports the path.
 func TestTownClusterDriftStaticReportsAPriorityClassAndNamespaceDifference(t *testing.T) {
 	t.Parallel()
 	objects := append(driftStaticObjects(t, "PriorityClass/gt-control-plane"), driftStaticNamespaceFixture())
@@ -166,7 +165,7 @@ func TestTownClusterDriftStaticReportsAPriorityClassAndNamespaceDifference(t *te
 
 // TestTownClusterDriftStaticNamesASecretNotCompared holds the set's token Secret
 // to no target and one line saying it is not compared, since the cluster fills a
-// Secret's data and the compare never reads it (gt-w6g6ok).
+// Secret's data and the compare never reads it.
 func TestTownClusterDriftStaticNamesASecretNotCompared(t *testing.T) {
 	t.Parallel()
 	objects := driftStaticObjects(t, "Secret/gt-sweeps/sweep-runner-token")
@@ -185,7 +184,7 @@ func TestTownClusterDriftStaticNamesASecretNotCompared(t *testing.T) {
 
 // TestTownClusterDriftStaticRefusesNoCoveredReport holds the nil cover report to
 // an error rather than a call through it, since a run that cannot tell the
-// policy rows' objects from the rest compares every one twice (gt-cd1iso).
+// policy rows' objects from the rest compares every one twice.
 func TestTownClusterDriftStaticRefusesNoCoveredReport(t *testing.T) {
 	t.Parallel()
 	targets, _, err := staticObjectTargets(driftStaticObjects(t, "PriorityClass/gt-control-plane"), nil)
@@ -201,8 +200,7 @@ func TestTownClusterDriftStaticRefusesNoCoveredReport(t *testing.T) {
 }
 
 // TestTownClusterDriftStaticRefusesAnObjectTwice holds an input that names the
-// same object twice to an error: two targets would read and print it twice
-// (gt-cd1iso).
+// same object twice to an error: two targets would read and print it twice.
 func TestTownClusterDriftStaticRefusesAnObjectTwice(t *testing.T) {
 	t.Parallel()
 	one := driftStaticObject(roleKind, "gt-mac-watch", "gt", false, "apiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata:\n  name: gt-mac-watch\n  namespace: gt\nrules: []\n")
@@ -220,7 +218,7 @@ func TestTownClusterDriftStaticRefusesAnObjectTwice(t *testing.T) {
 
 // TestTownClusterDriftStaticKeepsSameNamesInDifferentNamespaces holds a Role of
 // one name in two namespaces to two targets: the namespace is part of the
-// object's identity, not a duplicate (gt-cd1iso).
+// object's identity, not a duplicate.
 func TestTownClusterDriftStaticKeepsSameNamesInDifferentNamespaces(t *testing.T) {
 	t.Parallel()
 	objects := []k8s.StaticObject{
@@ -237,8 +235,7 @@ func TestTownClusterDriftStaticKeepsSameNamesInDifferentNamespaces(t *testing.T)
 }
 
 // TestTownClusterDriftStaticHasNoDuplicateTargets walks the embedded set and
-// holds the result to one target per object and none for a policy row
-// (gt-cd1iso).
+// holds the result to one target per object and none for a policy row.
 func TestTownClusterDriftStaticHasNoDuplicateTargets(t *testing.T) {
 	t.Parallel()
 	objects, want := driftStaticObjectsWithoutSecrets(t)
@@ -264,7 +261,7 @@ func TestTownClusterDriftStaticHasNoDuplicateTargets(t *testing.T) {
 
 // TestTownClusterDriftStaticReadsOnlyGets drives every target of the embedded
 // set against its live object in step: no difference, and every cluster call a
-// get (gt-cd1iso).
+// get.
 func TestTownClusterDriftStaticReadsOnlyGets(t *testing.T) {
 	t.Parallel()
 	objects, _ := driftStaticObjectsWithoutSecrets(t)
@@ -296,7 +293,7 @@ func TestTownClusterDriftStaticReadsOnlyGets(t *testing.T) {
 
 // TestTownClusterDriftStaticGuardsAccountForEveryObject fails unless every
 // embedded object is a policy row, a static target or a Secret's not-compared
-// line, so an object none of the three names drops silently (gt-im6aei).
+// line, so an object none of the three names drops silently.
 func TestTownClusterDriftStaticGuardsAccountForEveryObject(t *testing.T) {
 	t.Parallel()
 	objects := driftStaticSet(t)
@@ -310,7 +307,7 @@ func TestTownClusterDriftStaticGuardsAccountForEveryObject(t *testing.T) {
 }
 
 // TestTownClusterDriftStaticGuardsDriveEveryAccountingBranch drives each way
-// staticAccountingFindings can fail (gt-im6aei).
+// staticAccountingFindings can fail.
 func TestTownClusterDriftStaticGuardsDriveEveryAccountingBranch(t *testing.T) {
 	t.Parallel()
 	objects := driftStaticSet(t)
@@ -354,8 +351,7 @@ func TestTownClusterDriftStaticGuardsDriveEveryAccountingBranch(t *testing.T) {
 // TestTownClusterDriftStaticGuardsWholeCompareReadsOnlyGets runs the whole
 // compare against the fake kubectl runner, and holds every verb it asked the
 // runner for to a get, so a mutating read is refused. A run that read nothing
-// fails too, since an empty read list would otherwise pass as read-only
-// (gt-im6aei).
+// fails too, since an empty read list would otherwise pass as read-only.
 func TestTownClusterDriftStaticGuardsWholeCompareReadsOnlyGets(t *testing.T) {
 	t.Parallel()
 	d, out, town := driftTestSeams(t, nil)
@@ -379,7 +375,7 @@ func TestTownClusterDriftStaticGuardsWholeCompareReadsOnlyGets(t *testing.T) {
 
 // TestTownClusterDriftStaticGuardsDriveTheReadChecks drives both ways the
 // whole-compare guard can fail: a verb that is not get, and a run that read
-// nothing at all (gt-im6aei).
+// nothing at all.
 func TestTownClusterDriftStaticGuardsDriveTheReadChecks(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -411,7 +407,7 @@ func TestTownClusterDriftStaticGuardsDriveTheReadChecks(t *testing.T) {
 // staticReadFindings returns one finding per whole-compare read whose verb is
 // not get, and one when the compare read nothing, since an empty read list
 // would otherwise pass as read-only. It is a function so a table drives every
-// failing branch, which a runner that calls t.Fatalf cannot (gt-im6aei).
+// failing branch, which a runner that calls t.Fatalf cannot.
 func staticReadFindings(verbs []string) []string {
 	if len(verbs) == 0 {
 		return []string{"the whole compare read nothing, so it never asked the runner for a verb"}
@@ -428,7 +424,7 @@ func staticReadFindings(verbs []string) []string {
 // staticAccountingFindings returns one finding per object the compare does not
 // account for exactly once, from the targets it built and the not-compared lines
 // it printed. policyRows comes from policyTargetSpecs, not policyTargetsCovered,
-// so a bug there shows as an unaccounted object (gt-im6aei).
+// so a bug there shows as an unaccounted object.
 func staticAccountingFindings(objects []k8s.StaticObject, targets []driftTarget, notCompared []string, policyRows map[string]bool) []string {
 	if len(objects) == 0 {
 		return []string{"the embedded static set holds no objects to account for"}
@@ -501,7 +497,7 @@ func staticPolicyRowKeys() map[string]bool {
 // object's document can fail the build: a document that is not YAML, none, more
 // than one, one naming another object, a namespace the object does not name, an
 // object whose marked scope and kind disagree, a kind the compare does not read,
-// and a compared field the document lacks (gt-cd1iso).
+// and a compared field the document lacks.
 func TestTownClusterDriftStaticRefusesABrokenObject(t *testing.T) {
 	t.Parallel()
 	role := "apiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata:\n  name: gt-mac-watch\n  namespace: gt\nrules: []\n"
@@ -639,7 +635,7 @@ func driftStaticObjects(t *testing.T, keys ...string) []k8s.StaticObject {
 // driftStaticObjectsWithoutSecrets is the embedded set's objects the build
 // reads, and how many of them the policy rows do not hold. The Secrets are left
 // out because they build no target: the tests using this helper read every
-// target, and a Secret prints a not-compared line instead (gt-w6g6ok).
+// target, and a Secret prints a not-compared line instead.
 func driftStaticObjectsWithoutSecrets(t *testing.T) ([]k8s.StaticObject, int) {
 	t.Helper()
 	all, err := k8s.Static()
@@ -725,7 +721,7 @@ func driftStaticReader(t *testing.T, targets []driftTarget, mutate func(t *testi
 	return answer, &reads
 }
 
-// TestTownClusterDriftNamesASharedResourceByNamespace holds the deployer-ops Roles in gt and forgejo, which share a resource, to lines naming their namespace (gt-4005zg).
+// TestTownClusterDriftNamesASharedResourceByNamespace holds the deployer-ops Roles in gt and forgejo, which share a resource, to lines naming their namespace.
 func TestTownClusterDriftNamesASharedResourceByNamespace(t *testing.T) {
 	t.Parallel()
 	t.Run("the forgejo Role alone", func(t *testing.T) {

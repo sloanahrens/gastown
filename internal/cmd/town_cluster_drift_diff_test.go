@@ -95,7 +95,7 @@ func driftMirrorMarker(t *testing.T, path string, values ...any) string {
 }
 
 // driftWantDifference is driftWantLine under the marker the compare gives path.
-// The drift tests in other files call it (gt-2h7fjc).
+// The drift tests in other files call it.
 func driftWantDifference(t *testing.T, path string, rendered, live any) string {
 	t.Helper()
 	return driftWantLine(t, path, driftMirrorMarker(t, path, rendered, live), rendered, live)
@@ -109,7 +109,7 @@ func driftWantAbsent(t *testing.T, path string, rendered any) string {
 
 // driftLineShape is a drift line that hides its values: a JSON path, a
 // fingerprint or absent rendered side, a fingerprint or absent observed side, and
-// the marker that says why, never a value (gt-wi4885, gt-2h7fjc, gt-ddbwj4).
+// the marker that says why, never a value.
 var driftLineShape = regexp.MustCompile(`^.+: rendered (sha256:[0-9a-f]{12}|absent), observed (sha256:[0-9a-f]{12}|absent)(` +
 	regexp.QuoteMeta(driftHiddenMarker) + `|` + regexp.QuoteMeta(driftSecretMarker) + `)$`)
 
@@ -615,7 +615,7 @@ func TestDeploymentDriftReportsEveryFieldTheRenderNames(t *testing.T) {
 
 // TestDeploymentDriftNeverPrintsAValue holds every drift line to naming where the
 // two sides differ and never what they hold: a live env var and an argument that
-// carry a token are as invisible in the line as any other field (gt-wi4885).
+// carry a token are as invisible in the line as any other field.
 func TestDeploymentDriftNeverPrintsAValue(t *testing.T) {
 	t.Parallel()
 	const token = "0f3c9a1e5b7d-token-of-the-town"
@@ -724,7 +724,7 @@ func TestDeploymentDriftIgnoresImageRolls(t *testing.T) {
 			},
 		},
 		{
-			// The other keyed lists stay one-way (gt-ddbwj4).
+			// The other keyed lists stay one-way.
 			name: "a volume mount and a volume only the live object carries",
 			live: func(t *testing.T, live map[string]any) {
 				container := driftContainer(t, live, "daemon")
@@ -797,7 +797,7 @@ func TestDeploymentDriftRefusesAnUnreadableSide(t *testing.T) {
 
 // TestDeploymentDriftRefusesAValueItCannotFingerprint holds a side with no
 // canonical JSON to a failed run: a line cannot stand in for a value it could not
-// fingerprint, since the stand-in would be the value (gt-wi4885).
+// fingerprint, since the stand-in would be the value.
 func TestDeploymentDriftRefusesAValueItCannotFingerprint(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -841,8 +841,8 @@ func TestDeploymentDriftRefusesAValueItCannotFingerprint(t *testing.T) {
 }
 
 // TestDriftValueSafe holds the reviewed safe list to what the operator accepted:
-// the paths whose values a drift line may print, and none that can hold a secret
-// (gt-graamb). The rows are written out rather than derived from driftValueSafe,
+// the paths whose values a drift line may print, and none that can hold a secret.
+// The rows are written out rather than derived from driftValueSafe,
 // so widening the list, as marking an env path safe would, turns a row red.
 func TestDriftValueSafe(t *testing.T) {
 	t.Parallel()
@@ -882,7 +882,7 @@ func TestDriftValueSafe(t *testing.T) {
 
 // TestDriftReadableCutsAValueAtTheLimit holds a printed value to
 // driftReadableLimit bytes: a value at the limit prints whole, a longer one is cut
-// with an ellipsis, and the cut never splits a rune (gt-b8mgln).
+// with an ellipsis, and the cut never splits a rune.
 func TestDriftReadableCutsAValueAtTheLimit(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -926,8 +926,7 @@ func TestDriftReadableCutsAValueAtTheLimit(t *testing.T) {
 }
 
 // TestDriftReadableRefusesAValueItCannotPrint holds a value with no JSON to an
-// error and no text, since an empty string would read as a value that printed
-// (gt-b8mgln).
+// error and no text, since an empty string would read as a value that printed.
 func TestDriftReadableRefusesAValueItCannotPrint(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -965,7 +964,7 @@ func driftWithDind(object map[string]any) {
 
 // TestDriftReadablePrintsReviewedValues holds a path the reviewed list allows to
 // printing each side as its compact JSON, and a path off the list to its
-// fingerprints and the hidden marker (gt-2h7fjc). The compare walks a request's
+// fingerprints and the hidden marker. The compare walks a request's
 // quantities by key, so a changed cpu is named at its own key.
 func TestDriftReadablePrintsReviewedValues(t *testing.T) {
 	t.Parallel()
@@ -1016,7 +1015,7 @@ func TestDriftReadablePrintsReviewedValues(t *testing.T) {
 
 // TestDriftReadableRefusesAReviewedSideWithNoJSON holds a value on a reviewed path
 // with no JSON to a failed run and no lines: a line cannot stand in for a value it
-// could not print (gt-2h7fjc).
+// could not print.
 func TestDriftReadableRefusesAReviewedSideWithNoJSON(t *testing.T) {
 	t.Parallel()
 	rendered := driftRendered()
@@ -1039,7 +1038,7 @@ func TestDriftReadableRefusesAReviewedSideWithNoJSON(t *testing.T) {
 // TestDriftReadableFingerprintsASecretArg holds an args entry that names a secret
 // word, on either side, to its fingerprint line with the hidden marker, and never
 // to a value the line could print. An argument with no secret word still prints
-// its values (gt-2h7fjc).
+// its values.
 func TestDriftReadableFingerprintsASecretArg(t *testing.T) {
 	t.Parallel()
 	const arg = "spec.template.spec.containers[name=daemon].args[1]"
@@ -1101,7 +1100,7 @@ func TestDriftReadableFingerprintsASecretArg(t *testing.T) {
 
 // TestDriftMarkerLineShape holds the shape check to the marker rule: a line whose
 // sides are fingerprints carries one of the two hidden markers, and a line with no
-// marker prints its values (gt-2h7fjc). Each row states its shape literally.
+// marker prints its values. Each row states its shape literally.
 func TestDriftMarkerLineShape(t *testing.T) {
 	t.Parallel()
 	const fingerprint = "sha256:0123456789ab"
@@ -1132,7 +1131,7 @@ func TestDriftMarkerLineShape(t *testing.T) {
 // TestClusterDriftObjectKinds holds the compare to every kind it walks, not only
 // a Deployment: a Role's changed rule field and a ValidatingAdmissionPolicy's
 // changed validation are reported as their path and a fingerprint of each side,
-// never a value, and the refusal names the kind it could not read (gt-5gtb1x).
+// never a value, and the refusal names the kind it could not read.
 func TestClusterDriftObjectKinds(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1202,7 +1201,7 @@ func TestClusterDriftObjectKinds(t *testing.T) {
 			t.Parallel()
 			// The leak check below searches the printed line, marker included.
 			// A fixture value inside a marker's words would match the marker
-			// rather than a leak, so the fixture is refused first (gt-2h7fjc).
+			// rather than a leak, so the fixture is refused first.
 			for _, marker := range []string{driftHiddenMarker, driftSecretMarker} {
 				for _, value := range []any{tc.renderedValue, tc.liveValue} {
 					if text := fmt.Sprint(value); strings.Contains(marker, text) {
@@ -1305,7 +1304,7 @@ func driftRunnerConfigMap(name, key string, value any) map[string]any {
 }
 
 // TestDriftConfigTextPrintsChangedLinesAsPairs holds each changed line to a '-'
-// observed and a '+' rendered pair, in file order, with no unchanged line (gt-svm7ds).
+// observed and a '+' rendered pair, in file order, with no unchanged line.
 func TestDriftConfigTextPrintsChangedLinesAsPairs(t *testing.T) {
 	t.Parallel()
 	rendered := driftRunnerConfigMap(runnerConfigMapName, "config.yml", driftRunnerConfigText("ci-base:docker://registry.example.test/ci-base:latest", "--cpus 4"))
@@ -1326,7 +1325,7 @@ func TestDriftConfigTextPrintsChangedLinesAsPairs(t *testing.T) {
 	}
 }
 
-// TestDriftConfigTextPrintsNothingWhenUnchanged holds an unchanged config to no line (gt-svm7ds).
+// TestDriftConfigTextPrintsNothingWhenUnchanged holds an unchanged config to no line.
 func TestDriftConfigTextPrintsNothingWhenUnchanged(t *testing.T) {
 	t.Parallel()
 	text := driftRunnerConfigText("ci-base:docker://registry.example.test/ci-base:latest", "--cpus 4")
@@ -1342,7 +1341,7 @@ func TestDriftConfigTextPrintsNothingWhenUnchanged(t *testing.T) {
 }
 
 // TestDriftConfigTextFingerprintsATokenLine fingerprints a changed token line on
-// each side and still prints its neighbour (gt-wi4885, gt-svm7ds).
+// each side and still prints its neighbour.
 func TestDriftConfigTextFingerprintsATokenLine(t *testing.T) {
 	t.Parallel()
 	const renderedToken = `  FORGEJO_TOKEN: "rendered-token-value"`
@@ -1393,7 +1392,7 @@ func TestDriftConfigTextStopsAtFortyLines(t *testing.T) {
 }
 
 // TestDriftConfigTextKeepsFingerprintsOffTheRunnerConfig holds the text compare to
-// the runner's config.yml alone; every other input keeps a fingerprint (gt-svm7ds).
+// the runner's config.yml alone; every other input keeps a fingerprint.
 func TestDriftConfigTextKeepsFingerprintsOffTheRunnerConfig(t *testing.T) {
 	t.Parallel()
 	const renderedText = "runner:\n  labels:\n    - \"ci-base:latest\"\n"
@@ -1446,7 +1445,7 @@ func driftWithSecretEnv(t *testing.T, object map[string]any, key string) {
 // TestDriftReadableHidesUnreviewedValues holds a changed env value, a changed
 // volume and a changed Secret key on a Deployment, none of them on the reviewed
 // list, to one fingerprint line under the hidden marker each: no side's value is
-// printed, and the line is its path with fingerprints only (gt-k5j8ee).
+// printed, and the line is its path with fingerprints only.
 func TestDriftReadableHidesUnreviewedValues(t *testing.T) {
 	t.Parallel()
 	const (
@@ -1510,7 +1509,7 @@ func TestDriftReadableHidesUnreviewedValues(t *testing.T) {
 
 // TestDriftReadableHidesAConfigMapDataKey holds a ConfigMap data key that is not the
 // runner's config.yml to fingerprints under the hidden marker, both when the key
-// changed and when the live object lacks it: no data value is printed (gt-k5j8ee).
+// changed and when the live object lacks it: no data value is printed.
 func TestDriftReadableHidesAConfigMapDataKey(t *testing.T) {
 	t.Parallel()
 	const (
@@ -1564,7 +1563,7 @@ func TestDriftReadableHidesAConfigMapDataKey(t *testing.T) {
 
 // TestDeploymentDriftHidesAnUnreviewedValue holds a Deployment whose only change is
 // an unreviewed value to exactly one fingerprint line under the hidden marker, with
-// neither side's value anywhere on that line (gt-k5j8ee).
+// neither side's value anywhere on that line.
 func TestDeploymentDriftHidesAnUnreviewedValue(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1622,7 +1621,7 @@ func TestDeploymentDriftHidesAnUnreviewedValue(t *testing.T) {
 }
 
 // TestDriftOmittedFalse holds a rendered root globalDefault false against an
-// absent live key to no drift, and every other shape to its line (gt-n8064e).
+// absent live key to no drift, and every other shape to its line.
 func TestDriftOmittedFalse(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

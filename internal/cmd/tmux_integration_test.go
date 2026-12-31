@@ -105,8 +105,7 @@ const busyProofPrefix = "gt-test-busy-proof"
 // neither the joined token nor a "↓ <digits>" readout appears in the command
 // text. A pane shows the shell's ECHO of that text during SendKeys's debounce,
 // before Enter runs anything, and either string appearing verbatim in the
-// command would let that echo satisfy the barrier and the IsBusy check alike
-// (gt-a53g).
+// command would let that echo satisfy the barrier and the IsBusy check alike.
 func busyProofCommand() (cmd, proof string) {
 	tail := 1 + rand.Intn(1<<30)
 	return fmt.Sprintf(
@@ -122,8 +121,8 @@ func busyProofCommand() (cmd, proof string) {
 // busy for the life of the test.
 //
 // It polls rather than samples because IsBusy matches line by line and a wrap
-// landing inside the token readout makes a single snapshot return false
-// (gt-isp0): a slow host makes this slower, never flakier. It fails closed,
+// landing inside the token readout makes a single snapshot return false:
+// a slow host makes this slower, never flakier. It fails closed,
 // returning only once the proof token — which the echo cannot carry, see
 // busyProofCommand — is present, and giving up with the last capture as
 // evidence at paneBarrierTimeout. IsBusy reports true when it cannot capture
@@ -137,8 +136,8 @@ func markPaneBusy(t *testing.T, tm *tmux.Tmux, session string) {
 	// whatever the surrounding environment carries — a Claude Code identity
 	// inherited from it would let IsBusy discount this marker once the pane
 	// had been silent past isBusyStaleAfter, breaking the contract below
-	// (gt-z4gs) — and leaves the other harness-gated behaviour, the Escape
-	// gate, at its fail-safe default (claude-9a8).
+	// — and leaves the other harness-gated behaviour, the Escape
+	// gate, at its fail-safe default.
 	if err := tm.SetEnvironment(session, "GT_AGENT", "busy-pane-fixture"); err != nil {
 		t.Fatalf("SetEnvironment GT_AGENT: %v", err)
 	}
@@ -550,7 +549,7 @@ func TestIntegrationDeliverNudge_ImmediateMode_ForceOverridesBusyRefusal(t *test
 	// a barrier on the pane's contents, not a fixed budget: the message is one
 	// long hyphenated token typed after a real shell prompt whose rendered
 	// width varies, so flattenPane (see its comment) is what makes the search
-	// independent of where the pane wrapped (gt-isp0).
+	// independent of where the pane wrapped.
 	waitForPaneText(t, tm, sessionName, message, 40)
 }
 

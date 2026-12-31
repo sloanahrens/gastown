@@ -82,7 +82,7 @@ func sbxDriftRun(t *testing.T, set sbx.Set, runner update.RunFunc) (error, []str
 // TestClusterDriftSbxCompareReportsAServicePort holds a live port that differs
 // from the rendered one to exit 1 naming service/dashboard and the path, a live
 // object only Set.Runtime covers to no line, and an unrendered object to its
-// own extra line (gt-82a9fz).
+// own extra line.
 func TestClusterDriftSbxCompareReportsAServicePort(t *testing.T) {
 	t.Parallel()
 	live := `{"kind":"List","items":[` + sbxDriftService("dashboard", 8081) + "," + sbxDriftService("dashboard-runtime", 8080) + "," + sbxDriftService("sandbox-extra", 8080) + `]}`
@@ -101,7 +101,7 @@ func TestClusterDriftSbxCompareReportsAServicePort(t *testing.T) {
 
 // TestClusterDriftSbxCompareIgnoresHelmMetadata holds a matching live Service,
 // with the helm labels and annotations the chart stamps on it, to exit 0 and no
-// line: the walk visits the rendered keys only (gt-82a9fz).
+// line: the walk visits the rendered keys only.
 func TestClusterDriftSbxCompareIgnoresHelmMetadata(t *testing.T) {
 	t.Parallel()
 	live := `{"kind":"List","items":[` + sbxDriftService("dashboard", 8080) + `]}`
@@ -120,7 +120,7 @@ const sbxDriftOwnedService = `{"apiVersion":"v1","kind":"Service","metadata":{"n
 
 // TestClusterDriftSbxCompareSkipsSandboxOwnedObjects holds a Service owned by a
 // Sandbox to no line and exit 0, and an unowned Service beside it to its extra
-// line and exit 1 (gt-fafpjp).
+// line and exit 1.
 func TestClusterDriftSbxCompareSkipsSandboxOwnedObjects(t *testing.T) {
 	t.Parallel()
 	rendered := sbxDriftService("dashboard", 8080) + "," + sbxDriftService("dashboard-runtime", 8080)
@@ -145,7 +145,7 @@ func TestClusterDriftSbxCompareSkipsSandboxOwnedObjects(t *testing.T) {
 
 // TestClusterDriftSbxCompareReportsAMissingObject holds a set object the cluster
 // lacks to exit 1 with its rendered fields reported absent, under the object's
-// kind and name (gt-82a9fz).
+// kind and name.
 func TestClusterDriftSbxCompareReportsAMissingObject(t *testing.T) {
 	t.Parallel()
 	err, lines := sbxDriftRun(t, sbxDriftSet(), sbxDriftKubectl(t, `{"kind":"List","items":[]}`, 0, nil))
@@ -159,7 +159,7 @@ func TestClusterDriftSbxCompareReportsAMissingObject(t *testing.T) {
 
 // TestClusterDriftSbxCompareNamesAnUnreadableObject holds a read the cluster
 // fails to exit 2 naming the rendered object it could not compare, never 0 or 1,
-// with no line printed (gt-fl4i45).
+// with no line printed.
 func TestClusterDriftSbxCompareNamesAnUnreadableObject(t *testing.T) {
 	t.Parallel()
 	err, lines := sbxDriftRun(t, sbxDriftSet(), sbxDriftKubectl(t, "", 1, nil))
@@ -176,7 +176,7 @@ func TestClusterDriftSbxCompareNamesAnUnreadableObject(t *testing.T) {
 
 // TestClusterDriftSbxComparePrintsNoValue holds a rendered label that differs
 // from the live one to one line naming the path and a fingerprint of each side,
-// with neither value in the output or the returned error (gt-fl4i45).
+// with neither value in the output or the returned error.
 func TestClusterDriftSbxComparePrintsNoValue(t *testing.T) {
 	t.Parallel()
 	set := sbx.Set{Objects: []k8s.StaticObject{{Kind: "Service", Name: "dashboard", Namespace: "openshell", Doc: []byte(sbxDriftTokenDoc)}}}
@@ -203,7 +203,7 @@ func TestClusterDriftSbxComparePrintsNoValue(t *testing.T) {
 // answer, every set the compare cannot group or place its Secrets in, and every
 // Secret read that fails for anything but NotFound to exit 2 and to no line; a
 // set row's runner fails the row if it reads at all, and every row whose read
-// fails names the object it stood for (gt-82a9fz, gt-fl4i45, gt-eq3891).
+// fails names the object it stood for.
 func TestClusterDriftSbxCompareRefusesWhatItCannotRead(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -298,7 +298,7 @@ func sbxSecretsKubectl(t *testing.T, held ...string) update.RunFunc {
 
 // TestClusterDriftSbxSecretsReportTheNamesTheClusterLacks holds one named
 // Secret the fake cluster holds, which adds nothing, and one it lacks, which
-// exits 1 with the line naming it (gt-eq3891).
+// exits 1 with the line naming it.
 func TestClusterDriftSbxSecretsReportTheNamesTheClusterLacks(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -327,8 +327,7 @@ func TestClusterDriftSbxSecretsReportTheNamesTheClusterLacks(t *testing.T) {
 // TestClusterDriftSbxSecretsReadCarriesNoContextOrOutputFlag holds the exec
 // call the adapter gives the guarded runner to the one shape the guard admits:
 // the Secret read carries no --context pair (the adapter drops the one Missing
-// builds) and no output flag, so it reads the default table and never a value
-// (gt-f3kw4a).
+// builds) and no output flag, so it reads the default table and never a value.
 func TestClusterDriftSbxSecretsReadCarriesNoContextOrOutputFlag(t *testing.T) {
 	t.Parallel()
 	var calls [][]string
@@ -375,7 +374,7 @@ func TestClusterDriftSbxSecretsReadCarriesNoContextOrOutputFlag(t *testing.T) {
 // TestReadSbxLiveRefusesNoNamedObject holds the guard that keeps an empty read
 // from formatting a refusal naming nothing, and from reading the kind blind.
 // compareSbxDrift only asks for a group it built from at least one object, so
-// this is the one seam that drives the guard (gt-fl4i45).
+// this is the one seam that drives the guard.
 func TestReadSbxLiveRefusesNoNamedObject(t *testing.T) {
 	t.Parallel()
 	_, err := readSbxLive(context.Background(), driftNoRead(t), sbxDriftGroup{kind: "Service", namespace: "openshell"}, nil)
