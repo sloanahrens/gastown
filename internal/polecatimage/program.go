@@ -19,7 +19,7 @@ import (
 // tags, the build cache, the dangling images and the registry's retention.
 //
 // The trims follow a run that finished, a deferral included, and never follow a
-// failure, whose answer Program returns (gt-tpg0p.7).
+// failure, whose answer Program returns.
 func (r *Run) Program() error {
 	if err := r.Main(); err != nil {
 		return err
@@ -35,10 +35,10 @@ func (r *Run) Program() error {
 // script read, and reports the variables it cannot carry on without: an
 // unreadable POLECAT_IMAGE_STALE_MINUTES, which drives the lock takeover in the
 // run path, and a town settings/config.json that exists and cannot be read,
-// which leaves a registry it cannot resolve (gt-du3fi).
+// which leaves a registry it cannot resolve.
 //
 // The prune-only knobs are read as written and judged by the step that uses
-// them, so a typo there stops that trim alone (gt-tpg0p.7).
+// them, so a typo there stops that trim alone.
 func ConfigFromEnv(get func(string) string) (Config, error) {
 	town, err := townRoot(get)
 	if err != nil {
@@ -82,7 +82,7 @@ func ConfigFromEnv(get func(string) string) (Config, error) {
 		Published:      envOr(get, "POLECAT_IMAGE_PUBLISHED", filepath.Join(town, ".runtime", "polecat-image.published")),
 		BdStuck:        filepath.Join(town, ".runtime", "polecat-image.bd-stuck"),
 		// Only 1 turns it on, so a stray POLECAT_IMAGE_FAIL_CLOSED=0 cannot fail
-		// a run (gt-efupr).
+		// a run.
 		FailClosed:         get("POLECAT_IMAGE_FAIL_CLOSED") == "1",
 		Keep:               envOr(get, "POLECAT_IMAGE_KEEP", "3"),
 		TrimContext:        get("POLECAT_IMAGE_TRIM_CONTEXT"),
@@ -112,7 +112,7 @@ func townRoot(get func(string) string) (string, error) {
 // get's value, which the daemon and the installer export, else the town's
 // settings/config.json daemon.env, which a hand install's shell does not carry.
 // An exported value wins, so a town whose config cannot be read fails no run
-// that named both keys itself (gt-du3fi).
+// that named both keys itself.
 func imageSetting(get func(string) string, townRoot, key string) (string, error) {
 	if v := get(key); v != "" {
 		return v, nil
@@ -143,9 +143,9 @@ func Main(args []string) int {
 // Any other first argument is refused with exit 2 and the verbs this program
 // knows, rather than run as a plugin run: a plugin run builds, publishes and
 // trims, so a Job whose image predates the subcommand it names would print a
-// deferral, complete, and trim nothing (gt-gg9hv.47). The refusal protects an
+// deferral, complete, and trim nothing. The refusal protects an
 // image built since this change only: one built before it still falls through
-// to the plugin run, so the Jobs pull a moving tag (gt-gg9hv.45).
+// to the plugin run, so the Jobs pull a moving tag.
 func runProgram(args []string, stdout, stderr io.Writer, get func(string) string) int {
 	return runProgramWith(args, stdout, stderr, get, runMain)
 }
@@ -357,7 +357,7 @@ func trimPathsRun(args []string, stdout, stderr io.Writer, w trimPathsFS) int {
 // with a reason on stderr means nothing was written: the list is refused whole or written whole, so
 // the trim container never reads a list the writer did not vouch for. The clock is required for the
 // same reason: a plan at the pod's own time would judge ages by a time the Job's builder never saw.
-// A run whose claim was listed prints the plan line before its result or its refusal (gt-5oc0n1).
+// A run whose claim was listed prints the plan line before its result or its refusal.
 func trimListWriteMain(args []string, stdout, stderr io.Writer) int {
 	return trimListWriteRun(args, stdout, stderr, filepath.Walk, time.Now)
 }
@@ -407,8 +407,7 @@ func trimListWriteRun(args []string, stdout, stderr io.Writer, walk fileWalk, cl
 
 // trimListMain runs the reader: it prints the claim's listing under --root as JSON, the input a
 // caller builds a trim manifest from without mounting the claim itself. The disk_maintenance
-// patrol's trim is the caller, reading it through a kubectl exec into a pod that mounts the claim
-// (gt-rm4am).
+// patrol's trim is the caller, reading it through a kubectl exec into a pod that mounts the claim.
 //
 // Exit 3 with a reason on stderr means the listing could not be read whole: a partial listing would
 // plan a trim of a claim it never saw.

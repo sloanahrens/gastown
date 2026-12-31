@@ -15,7 +15,7 @@ import (
 )
 
 // LiveHMConfigPath is where the live container's hm reads its config, the path
-// its HM_CONFIG names (gt-yjzepk.13). It lies under the mounted config
+// its HM_CONFIG names. It lies under the mounted config
 // directory, so the derived file shadows the Mac's copy there.
 const LiveHMConfigPath = LiveConfigDirPath + "/hm-config.json"
 

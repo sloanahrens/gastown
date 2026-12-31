@@ -81,7 +81,7 @@ func (r *Run) ClaimLock() error {
 // in them: every claim and takeover holds it first, and a run that takes the
 // lock keeps it until Cleanup. A stale read and the rename it leads to cannot
 // then interleave with another run's, which is how two runs can otherwise move a
-// newer run's directory aside and each believe they hold the lock (gt-tpg0p.5).
+// newer run's directory aside and each believe they hold the lock.
 func (r *Run) TakeLock() (bool, error) {
 	r.HaveLock = false
 	if err := os.MkdirAll(filepath.Dir(r.Cfg.LockDir), 0o755); err != nil {

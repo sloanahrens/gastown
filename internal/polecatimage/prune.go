@@ -20,14 +20,14 @@ const containersFormat = "{{.Image}}"
 //
 // A reference this run cannot remove is logged with docker's reason and
 // answered as an error, so the caller keeps the tag rather than removing the
-// local one and orphaning the alias (gt-tpg0p.7).
+// local one and orphaning the alias.
 func (r *Run) DropRegistryAlias(ref string) error {
 	return r.DropRegistryAliasOn("", ref)
 }
 
 // DropRegistryAliasOn is DropRegistryAlias on the named engine, "" for the
 // default one: an alias tag a load carried into the sweep engine keeps the
-// image there just as it does here, so the trim removes it on both (gt-bxp17).
+// image there just as it does here, so the trim removes it on both.
 func (r *Run) DropRegistryAliasOn(context, ref string) error {
 	if r.Cfg.Registry == "" {
 		return nil
@@ -52,7 +52,7 @@ func (r *Run) DropRegistryAliasOn(context, ref string) error {
 // KeepCount reads Cfg.Keep: how many of the newest per-commit tags a prune
 // leaves. ok is false for anything but a whole, non-negative count, because a
 // typo there would otherwise read as "keep nothing" and untag the image :dev
-// may name (gt-tpg0p.7).
+// may name.
 func KeepCount(v string) (int, bool) {
 	n, err := strconv.Atoi(v)
 	if err != nil || n < 0 {
@@ -65,14 +65,14 @@ func KeepCount(v string) (int, bool) {
 // the newest Keep. It never touches :dev, a tag that is not a hex commit or the
 // image :dev names, and never forces a removal: a refusal keeps the tag and
 // logs docker's own reason, so a running sandbox and a real error read
-// differently (gt-mexpf).
+// differently.
 //
 // When POLECAT_IMAGE_TRIM_CONTEXT names a Docker context, the newest-N trim
 // runs there too, and a tag a container on that engine uses is kept: the tier
-// sweep fills that engine, which nothing else trims (gt-bxp17).
+// sweep fills that engine, which nothing else trims.
 //
 // A listing it cannot read prunes nothing and says so, so a broken docker never
-// reads as "no old tags" (gt-tpg0p.7).
+// reads as "no old tags".
 func (r *Run) PruneOldImages() {
 	r.pruneImages("")
 	trimContext := r.Cfg.TrimContext
@@ -108,7 +108,7 @@ func (r *Run) pruneImages(context string) {
 	if context != "" {
 		// Only this engine's containers are listed: a Kubernetes pod runs
 		// from its own runtime's store, so its image is either a docker
-		// container below or a copy this engine does not hold (gt-bxp17).
+		// container below or a copy this engine does not hold.
 		res := r.dockerCall(context, "ps", "-a", "--format", containersFormat)
 		if res.failed() {
 			r.Logf("%s: cannot list the containers (%s); nothing pruned", label, lastLine(res.combined()))
@@ -224,7 +224,7 @@ func lastPathSegment(ref string) string {
 // PruneBuildCache brings Docker's build cache back under Cfg.BuilderKeep by
 // running one of the two prunes this plugin may: builder prune by storage here,
 // and image prune of dangling images only in PruneDanglingImages. Never a
-// system, volume or --all prune (gt-atxdz, gt-n0tfr).
+// system, volume or --all prune.
 //
 // It runs under the plugin's lock, so a trim never overlaps a build, and a
 // failed prune is logged with docker's reason rather than failing the run.
@@ -254,7 +254,7 @@ func (r *Run) PruneBuildCache() {
 // PruneDanglingImages removes the dangling images, the untagged builds a moving
 // tag and the per-commit tags leave behind, by running image prune -f: the one
 // image prune this plugin may run, dangling images only, never -a, --all, a
-// system prune or a volume prune (gt-n0tfr).
+// system prune or a volume prune.
 //
 // It runs under the plugin's lock like PruneBuildCache, and a failed prune is
 // logged with docker's reason rather than failing the run.
@@ -332,7 +332,7 @@ func (r *Run) readSizeReport() sizeReport {
 
 // logSizes logs the kind's size before and after a prune on one line. A size
 // that could not be read is logged as unknown, with the reason, and the prune
-// that follows still runs (gt-n0tfr).
+// that follows still runs.
 func (r *Run) logSizes(kind string, before, after sizeReport) {
 	reason := before.why
 	if reason == "" {
@@ -352,7 +352,7 @@ var sizeUnits = []string{"B", "KB", "MB", "GB", "TB", "PB"}
 //
 // ok is false for anything else, including a count too large for int64: a typo
 // must trim nothing rather than read as a cap near zero, or as one nothing can
-// ever exceed (gt-3g7p2).
+// ever exceed.
 func CapBytes(v string) (int64, bool) {
 	if v == "" {
 		return 0, false

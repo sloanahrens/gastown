@@ -93,7 +93,7 @@ func (r *Run) PublishState() string {
 
 // PublishTags tags and pushes each local tag of the image. The image is saved
 // and pushed once, under its first tag, through TarDir; every other tag is made
-// on the registry with crane tag, which copies no layer (gt-roa0c). It stops at
+// on the registry with crane tag, which copies no layer. It stops at
 // the first failure, logs why, and removes nothing. A tag list with nothing to
 // push is a failure too: the step did not publish the image.
 func (r *Run) PublishTags() error {
@@ -198,7 +198,7 @@ func (r *Run) DeferLockWait(msg string) error {
 	return r.FailClosed(fmt.Sprintf("another run holds the lock %s, so this run fails", r.Cfg.LockDir))
 }
 
-// PushToRegistry publishes the image to Cfg.Registry (gt-mm7q6) and records the
+// PushToRegistry publishes the image to Cfg.Registry and records the
 // push in Cfg.Published when every tag went. A failure is logged and the run
 // carries on unless fail-closed is set, which makes it the run's failure.
 func (r *Run) PushToRegistry() error {

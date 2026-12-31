@@ -47,8 +47,8 @@ func (r *Run) BuildAt(commit string) error {
 	}
 	r.Logf("building %s at %s", r.Cfg.Image, shortCommit(full))
 	started := r.clock()
-	// The recipe stages its context from the pins and needs no checkout named
-	// (gt-gg9hv.33), so the build passes it no variable.
+	// The recipe stages its context from the pins and needs no checkout named,
+	// so the build passes it no variable.
 	build := r.in(r.Worktree, r.Cfg.Make, "polecat-image")
 	if build.failed() {
 		lines := strings.Split(strings.TrimRight(build.combined(), "\n"), "\n")
