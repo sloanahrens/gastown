@@ -14,10 +14,10 @@ type PinDiffer interface {
 
 // PinInputsUntouched refuses a landing that changes one of trustPaths, the pin
 // program and its build inputs, since the gate trusts the digests a candidate's
-// pin check prints only when they are untouched (gt-ol09pa, dv-2t4cs). A changed
+// pin check prints only when they are untouched. A changed
 // Go test file is skipped: neither `go run ./cmd/gt-host pin` nor the gt-apply
 // build compiles it, so it cannot change the digests, and refusing it forced a
-// hand re-pin for a test-only change (gt-htq1se).
+// hand re-pin for a test-only change.
 func PinInputsUntouched(g PinDiffer, base, merged string, trustPaths []string) error {
 	if len(trustPaths) == 0 {
 		return errors.New("no trust paths given")

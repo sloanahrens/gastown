@@ -7,14 +7,14 @@ import (
 )
 
 // PinDigests are the two gt-apply build digests a candidate gate prints for the
-// landing to copy into a stale pin (gt-3ct2pz).
+// landing to copy into a stale pin.
 type PinDigests struct {
 	AMD64 string
 	ARM64 string
 }
 
 // pinDigestsRE is the gate's PIN-DIGESTS line and nothing else: the marker at
-// the first character, then each digest as 64 lowercase hex characters (dv-5ca9x).
+// the first character, then each digest as 64 lowercase hex characters.
 var pinDigestsRE = regexp.MustCompile(`^PIN-DIGESTS sha256-amd64=([0-9a-f]{64}) sha256-arm64=([0-9a-f]{64})$`)
 
 // ParsePinDigests returns the digests from the gate log's one PIN-DIGESTS line

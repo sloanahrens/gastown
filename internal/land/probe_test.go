@@ -61,8 +61,7 @@ func probeWorktree(t *testing.T, f *landFixture) *probeRepo {
 
 // TestMergeChangesNothing pins the probe's answer on each branch and that it
 // hands the worktree back where it found it: a probe that merged cleanly
-// committed, and the next reader of the worktree must not see that commit
-// (gt-1eblc).
+// committed, and the next reader of the worktree must not see that commit.
 func TestMergeChangesNothing(t *testing.T) {
 	t.Parallel()
 	// The head's work is on a main that has moved on, so the probe's merge is

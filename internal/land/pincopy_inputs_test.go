@@ -17,7 +17,7 @@ func (d pinDiff) DiffNameOnly(_, _ string) ([]string, error) { return d.paths, d
 // TestPinInputsUntouched: a landing that changes no trust path passes; one that
 // changes a file named exactly or under a trust directory (with or without a
 // trailing slash) is refused naming that path, while a bare prefix and a
-// different case pass; no trust paths and a diff failure are refused (gt-ol09pa).
+// different case pass; no trust paths and a diff failure are refused.
 func TestPinInputsUntouched(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

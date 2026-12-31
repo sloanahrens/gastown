@@ -1,6 +1,6 @@
 // Package policy holds the fixed town-policy block om reads at landing: one
 // checked-in markdown file, so the rules om weighs are reviewed like code
-// rather than assembled at landing time (gt-lcpej).
+// rather than assembled at landing time.
 package policy
 
 import (
@@ -17,18 +17,17 @@ var block string
 
 // MaxBytes bounds PolicyBlock: om keeps a context file up to this size and
 // truncates past it, so policy text that outgrew the bound would reach a
-// review cut short without the write failing (gt-lcpej). It holds om-policy.md
-// plus the town test standard (gt-2igr1k).
+// review cut short without the write failing. It holds om-policy.md
+// plus the town test standard.
 const MaxBytes = 16 << 10
 
 // standardHeading separates om-policy.md from the standard after it: an om
 // that still cuts the block at 8 KiB shortens only the standard, never today's
-// policy (gt-2igr1k).
+// policy.
 const standardHeading = "\n## The town test standard follows and judges test debt\n\n"
 
 // PolicyBlock returns the embedded town-policy text followed by the town test
-// standard (docs/standards/test-engineering.md) that om judges test debt by
-// (gt-2igr1k).
+// standard (docs/standards/test-engineering.md) that om judges test debt by.
 func PolicyBlock() string {
 	return block + standardHeading + standards.TestEngineering
 }

@@ -9,8 +9,7 @@ import (
 )
 
 // ruleHeadings are the four rules the block must state, one heading each: a
-// rule that loses its heading drops the finding om would raise for it
-// (gt-lcpej).
+// rule that loses its heading drops the finding om would raise for it.
 var ruleHeadings = []string{
 	"## Unit tests run in-process",
 	"## Testable logic is Go, not a script",
@@ -46,7 +45,7 @@ func readRepoFile(t *testing.T, parts ...string) string {
 }
 
 // TestPolicyBlockCarriesTheWholeStandard checks the block ends with
-// docs/standards/test-engineering.md byte for byte and fits MaxBytes (gt-2igr1k).
+// docs/standards/test-engineering.md byte for byte and fits MaxBytes.
 func TestPolicyBlockCarriesTheWholeStandard(t *testing.T) {
 	t.Parallel()
 	text := PolicyBlock()
@@ -64,7 +63,7 @@ func TestPolicyBlockCarriesTheWholeStandard(t *testing.T) {
 
 // TestPolicyBlockKeepsThePolicyAheadOfAnEightKiBCut pins the order: in a block
 // over 8 KiB the whole of om-policy.md is its start and ends inside the first
-// 8 KiB, so an om that still cuts at 8 KiB shortens only the standard (gt-2igr1k).
+// 8 KiB, so an om that still cuts at 8 KiB shortens only the standard.
 func TestPolicyBlockKeepsThePolicyAheadOfAnEightKiBCut(t *testing.T) {
 	t.Parallel()
 	policyText := readRepoFile(t, "internal", "land", "policy", "om-policy.md")
