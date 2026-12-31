@@ -262,7 +262,7 @@ func setupReworkBranchGitRepo(t *testing.T, workDir, branch string) string {
 // assertDoneExitCode checks the process exit code and message of a gt done
 // failure. gt done's submission errors are raised in internal/done, so read
 // the code the way production does: exitCodeForError maps both this package's
-// ExitCodeError and done.ExitCodeError (gt-638go.14).
+// ExitCodeError and done.ExitCodeError.
 func assertDoneExitCode(t *testing.T, err error, want int, wantText string) {
 	t.Helper()
 	if err == nil {

@@ -11,7 +11,7 @@ import (
 // TestDoneRequiresWorktreeWithoutFacts: a caller whose directory is absent
 // from this process is refused before anything is read, unless it is a crew
 // submission that names both its branch and its head. A lone flag, or no
-// flags, keeps the worktree rule (gt-pyh5p6).
+// flags, keeps the worktree rule.
 //
 //testpolicy:allow parallel — GT_CALLER_CWD is the input under test, which t.Setenv shares with the whole process
 func TestDoneRequiresWorktreeWithoutFacts(t *testing.T) {
@@ -96,7 +96,7 @@ func TestDoneCallerDirRefusesUnusableDirectory(t *testing.T) {
 // both flags while its worktree is present in this process is not a flags
 // submission. Its directory is required like any other, so done.Run takes the
 // worktree path, where the flags are checked against the worktree and the
-// local gate runs (gt-pyh5p6).
+// local gate runs.
 //
 //testpolicy:allow parallel — GT_CALLER_CWD is the input under test, which t.Setenv shares with the whole process
 func TestDoneFlagsWithPresentWorktreeTakeWorktreeRule(t *testing.T) {

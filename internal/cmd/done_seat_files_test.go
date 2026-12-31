@@ -9,7 +9,7 @@ import (
 )
 
 // TestFileModeSeatCwd: the guard is true only under a files seat's root, false
-// for no root or a failed lookup, so a host session keeps the dolt path (gt-wdv37g).
+// for no root or a failed lookup, so a host session keeps the dolt path.
 func TestFileModeSeatCwd(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

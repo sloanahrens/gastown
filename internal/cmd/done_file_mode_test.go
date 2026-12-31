@@ -639,7 +639,7 @@ func TestNoBeadAccessDoneStopsAFileModeSeatBeforeTheDoltPush(t *testing.T) {
 
 // noBeadStore is the bead store a file-mode gt done must never reach. The
 // embedded interface is nil, so a call on any method panics and fails the test;
-// Show, which the dolt-mode control calls, fails it by name (gt-ekxgzt).
+// Show, which the dolt-mode control calls, fails it by name.
 type noBeadStore struct {
 	beads.Client
 	t     *testing.T
@@ -654,7 +654,7 @@ func (s *noBeadStore) Show(string) (*beads.Issue, error) {
 
 // TestNoBeadAccessDoneMakesNoBeadCall: a successful file-mode gt done pushes
 // the seat's branch and writes result.json without the dolt submission, whose
-// store fake here fails the test on any bead call (gt-ekxgzt).
+// store fake here fails the test on any bead call.
 func TestNoBeadAccessDoneMakesNoBeadCall(t *testing.T) {
 	t.Parallel()
 	root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
@@ -691,7 +691,7 @@ func TestNoBeadAccessDoneMakesNoBeadCall(t *testing.T) {
 
 // TestNoBeadAccessDoneRunsTheSubmissionForADoltSeat: a seat without the marker
 // runs the injected submit door, so the door in the test above is the one the
-// dolt path uses (gt-ekxgzt).
+// dolt path uses.
 func TestNoBeadAccessDoneRunsTheSubmissionForADoltSeat(t *testing.T) {
 	t.Parallel()
 	_, worktree := newDoneFileSeat(t, "")

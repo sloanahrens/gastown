@@ -14,7 +14,7 @@ import (
 
 // TestDoneNeedsPolecatWorktree: the pre-run worktree guard applies to every
 // gt done that is not positively crew; a crew gt done reaches runDoneCrew,
-// and a polecat worktree with no polecat env hits the guard (gt-avwp2).
+// and a polecat worktree with no polecat env hits the guard.
 func TestDoneNeedsPolecatWorktree(t *testing.T) {
 	t.Parallel()
 	root := &cobra.Command{Use: "gt"}

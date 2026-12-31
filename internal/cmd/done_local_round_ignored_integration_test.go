@@ -13,7 +13,7 @@ import (
 // operator retired the polecat's local review round on 2026-11-14, so gt done
 // no longer reads LOCAL ROUND blocks. A work bead whose notes carry a round
 // with an unanswered major — the state that refused a submit while the gate
-// existed (gt-mxz8kx) — submits like any other bead: the branch is on origin
+// existed — submits like any other bead: the branch is on origin
 // and the work bead is marked ready to land.
 func TestIntegrationRunDoneIgnoresAnUnansweredLocalRoundMajor(t *testing.T) {
 	r := runDoneSubmitRecording(t, passingDoneGate(), nil,

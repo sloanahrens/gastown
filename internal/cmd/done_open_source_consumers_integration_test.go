@@ -128,7 +128,7 @@ func bdLogCalls(bdLog string) []string {
 
 // readyToLandUpdate returns the one bd update that marks bd-source ready to
 // land. gt done writes the READY TO LAND note and the gt:ready-to-land label in
-// that single call (gt-uhdbi), so a note without the label, or the label in its
+// that single call, so a note without the label, or the label in its
 // own call, leaves a window where the landing worker sees half a submission.
 func readyToLandUpdate(t *testing.T, bdLog string) string {
 	t.Helper()
