@@ -398,16 +398,6 @@ func SetupRedirect(townRoot, worktreePath string) error {
 	return nil
 }
 
-// IsLocalBeadsDir returns true if resolvedPath is the cwd's own .beads/ directory
-// (i.e., no redirect was followed). This indicates the beads client will write to
-// a local database that other agents (e.g., the Refinery) will never read.
-func IsLocalBeadsDir(cwd, resolvedPath string) bool {
-	localBeads := filepath.Join(cwd, ".beads")
-	cleanResolved, _ := filepath.Abs(resolvedPath)
-	cleanLocal, _ := filepath.Abs(localBeads)
-	return cleanResolved == cleanLocal
-}
-
 // rigHasOwnDB checks if a rig's beads directory has its own database (the
 // registry's dolt_database, else its metadata.json's). Rigs with their own
 // database (e.g., laneassist with "lc-" prefix) must not be redirected to

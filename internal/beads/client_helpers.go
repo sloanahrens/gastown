@@ -113,19 +113,6 @@ func lockAgentBeadFor(c Client, id string) (func(), error) {
 	return func() { unlockAgentBead(fl) }, nil
 }
 
-// agentBeadsFromWisps selects the agent beads among wisps, keyed by ID: on
-// the type and label test, then on the ID shape for the wisps whose JSON
-// omits issue_type and labels (isAgentBeadByID).
-func agentBeadsFromWisps(wisps []*Issue) map[string]*Issue {
-	result := make(map[string]*Issue)
-	for _, w := range wisps {
-		if IsAgentBead(w) || isAgentBeadByID(w.ID) {
-			result[w.ID] = w
-		}
-	}
-	return result
-}
-
 // GetAgentNotificationLevel returns an agent's notification level, "normal"
 // when the agent bead or the field is absent.
 func GetAgentNotificationLevel(c Client, id string) (string, error) {

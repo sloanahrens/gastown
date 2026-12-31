@@ -94,11 +94,6 @@ func CrewBeadIDWithPrefix(prefix, rig, name string) string {
 	return AgentBeadIDWithPrefix(prefix, rig, constants.RoleCrew, name)
 }
 
-// CrewBeadID returns a Crew worker agent bead ID using "gt" prefix.
-func CrewBeadID(rig, name string) string {
-	return CrewBeadIDWithPrefix("gt", rig, name)
-}
-
 // PolecatBeadIDWithPrefix returns a Polecat agent bead ID using the specified prefix.
 func PolecatBeadIDWithPrefix(prefix, rig, name string) string {
 	return AgentBeadIDWithPrefix(prefix, rig, constants.RolePolecat, name)
