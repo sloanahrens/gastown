@@ -62,6 +62,10 @@ spec:
                   value: credential.http://forgejo:3000.helper
                 - name: GIT_CONFIG_VALUE_0
                   value: '!gt git-credential-forgejo --host forgejo:3000 --token-file /run/gt/xdg/gt/forgejo-viewer.env'
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
               volumeMounts:
                 - name: town-state
                   mountPath: /Users/sloan/gt

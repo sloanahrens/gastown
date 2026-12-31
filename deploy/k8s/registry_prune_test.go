@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -37,8 +38,12 @@ type registryPruneDoc struct {
 						ServiceAccountName           string `yaml:"serviceAccountName"`
 						AutomountServiceAccountToken *bool  `yaml:"automountServiceAccountToken"`
 						Containers                   []struct {
-							Image        string   `yaml:"image"`
-							Args         []string `yaml:"args"`
+							Image     string   `yaml:"image"`
+							Args      []string `yaml:"args"`
+							Resources struct {
+								Requests map[string]string `yaml:"requests"`
+								Limits   map[string]string `yaml:"limits"`
+							} `yaml:"resources"`
 							VolumeMounts []struct {
 								Name      string `yaml:"name"`
 								MountPath string `yaml:"mountPath"`
@@ -181,6 +186,28 @@ func TestRegistryPruneRunsUnsuspended(t *testing.T) {
 	}
 	if doc.Spec.Suspend {
 		t.Fatalf("%s spec.suspend is true, want false: the prune runs switched on", registryPruneFile)
+	}
+}
+
+// TestRegistryPruneRequests holds the prune container to the scheduler share it asks
+// for: 100m CPU and 128Mi memory, and no limit.
+func TestRegistryPruneRequests(t *testing.T) {
+	t.Parallel()
+	var doc registryPruneDoc
+	if err := yaml.Unmarshal(readRegistryPrune(t), &doc); err != nil {
+		t.Fatalf("%s is not a YAML object: %v", registryPruneFile, err)
+	}
+	pod := doc.Spec.JobTemplate.Spec.Template.Spec
+	if len(pod.Containers) != 1 {
+		t.Fatalf("pod has %d containers, want the one prune container", len(pod.Containers))
+	}
+	res := pod.Containers[0].Resources
+	want := map[string]string{"cpu": "100m", "memory": "128Mi"}
+	if !maps.Equal(res.Requests, want) {
+		t.Errorf("prune container requests = %v, want %v", res.Requests, want)
+	}
+	if len(res.Limits) != 0 {
+		t.Errorf("prune container limits = %v, want none", res.Limits)
 	}
 }
 
