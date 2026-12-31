@@ -60,7 +60,7 @@ type Remote interface {
 	LocalBranchTip(branch string) (string, error)
 	// IsAncestor reports whether ancestor is an ancestor of descendant in the
 	// rig's own repository, the read that tells a local branch behind the
-	// landed head from one that has diverged (gt-jczy2c).
+	// landed head from one that has diverged.
 	IsAncestor(ancestor, descendant string) (bool, error)
 	// MergedPolecatBranches lists the rig repository's local polecat branches
 	// contained in origin's fetched target that no worktree has checked out,
@@ -90,7 +90,7 @@ type Lander interface {
 	Land(ctx context.Context, w land.Work) (land.Result, error)
 }
 
-// finisher finishes a deferred landing's record; *land.Lander implements it (gt-k78e8j).
+// finisher finishes a deferred landing's record; *land.Lander implements it.
 type finisher interface {
 	FinishLanding(w land.Work, res land.Result) error
 }
@@ -112,12 +112,12 @@ const ReworkComment = "rebase onto main and re-gate"
 
 // LabelLandingRetry is the operator's label for starting one parked bead on a
 // new run without a daemon restart: the pass removes it, forgets the bead's
-// park and run, and lands the bead on that same pass (gt-46bh2y).
+// park and run, and lands the bead on that same pass.
 const LabelLandingRetry = "gt:landing-retry"
 
 // RetryLabelLane is the escalation lane for LabelLandingRetry: a removal that
 // fails raises there, so the bead is not left parked with only a log line, and
-// a removal that succeeds clears it (gt-h0ecma).
+// a removal that succeeds clears it.
 const RetryLabelLane = "retry-label"
 
 // Defaults for the worker's timing.
@@ -144,18 +144,18 @@ const (
 	// DefaultCISilenceEscalateAfter is the run of candidate-gate silences on
 	// one bead that earns an escalation: the first, because a silence is an
 	// infrastructure failure and parks the bead like any other, so only the
-	// escalation says out loud that a runner is down or hung (gt-fn9e6.5).
+	// escalation says out loud that a runner is down or hung.
 	DefaultCISilenceEscalateAfter = 1
 	// DefaultFailingEscalateAfter is the run of failures at any landing stage
 	// on one bead that earns an escalation: a landing failing repeatedly is
-	// otherwise visible only in daemon.log (gt-fn9e6.44).
+	// otherwise visible only in daemon.log.
 	DefaultFailingEscalateAfter = 1
 	// maxErrorLine bounds the error text a failing-landing record and a health detail
 	// carry, so a failure whose message is a wall of output stays one phrase.
 	maxErrorLine = 160
 	// readyListCeiling bounds how long a submission can wait when a pass skipped
 	// the list: a label written by hand with bd touches no stamp, so nothing
-	// else guarantees a list sooner (gt-flo7a).
+	// else guarantees a list sooner.
 	readyListCeiling = 3 * time.Minute
 )
 
@@ -171,11 +171,11 @@ type Worker struct {
 	Lander   Lander
 	Landings Landings
 	// Records, when set, is the queue of landing records an earlier pass could
-	// not write; each pass writes them once bd answers (gt-qa5ge8). nil skips it.
+	// not write; each pass writes them once bd answers. nil skips it.
 	Records RecordQueue
 	// Books, when set, is the queue a deferred bookkeeping job stores work on
 	// with Later; each pass runs that work at landReady's start, on this
-	// goroutine (gt-rx2kl7). nil skips it.
+	// goroutine. nil skips it.
 	Books *BookQueue
 	// noBatchSaid is set once the worker has said its beads client cannot batch
 	// reads, so the pass that repeats says so once, not on every pass.
@@ -187,32 +187,32 @@ type Worker struct {
 	// complete: after a new landing that finished its record, and after the
 	// repair pass that finishes a record left unfinished. Not after a rejection
 	// or a failure, nor after a landing whose record is still unfinished. The
-	// daemon removes a sandbox seat's host directories here (gt-sefzt). nil
+	// daemon removes a sandbox seat's host directories here. nil
 	// skips it.
 	AfterLanded func(w land.Work)
 	// AfterRejected runs once for a refusal the worker recorded on the bead —
 	// a rework refusal, or a human refusal whose record was written — so the
 	// caller can end the author seat the refusal leaves behind without a
-	// landing (gt-x98zm9). It does not run for a superseded refusal, a refusal
+	// landing. It does not run for a superseded refusal, a refusal
 	// whose record failed to write, or a landing. A human refusal keeps its
 	// ready label, so a later pass reads it and calls this again. nil skips it.
 	AfterRejected func(w land.Work)
 	// OnPanic runs once per panic landOne or the poll recovers, with the panic value,
-	// after the bead is parked for a landing panic (gt-32xqe6, gt-7pfcie). nil skips it.
+	// after the bead is parked for a landing panic. nil skips it.
 	OnPanic func(r any)
 	// CancelGate cancels a gate run held past GateHold; nil never cancels.
 	CancelGate func(ctx context.Context, runID int64) error
 	// GateHold is the age at which a held gate run is canceled, the cancel
-	// coming at or past it; zero or negative never cancels (gt-0q3o7x).
+	// coming at or past it; zero or negative never cancels.
 	GateHold time.Duration
 	// SeatAgentRecord answers the agent a polecat's seat record names, the sling's
-	// surviving statement of the agent the seat runs (gt-gznkza): a blank answer
+	// surviving statement of the agent the seat runs: a blank answer
 	// records no agent, an error logs and records none, and nil records none.
 	SeatAgentRecord func(polecat string) (string, error)
 	// PostLand, when set, runs the rig's post-landing command after each
 	// new landing (never after a record repair).
 	PostLand PostLandTrigger
-	// PostLandIntegration is the rig's landed-integration runner (gt-bvh58k).
+	// PostLandIntegration is the rig's landed-integration runner.
 	PostLandIntegration *PostLandRunner
 	// ScheduledPoll runs each time the pending verdicts are read, so the caller
 	// sets its own read interval. nil skips it.
@@ -220,7 +220,7 @@ type Worker struct {
 	// HumanActor is the human's recorded identity, the town's overseer name,
 	// which the daemon reads from the town config. A submission whose actor is
 	// this identity is refused: the human must not be the name the dashboard
-	// and the review data read as the submitter (gt-2ge3z). A worker with no
+	// and the review data read as the submitter. A worker with no
 	// identity refuses every submission rather than landing one it could not
 	// check.
 	HumanActor string
@@ -228,7 +228,7 @@ type Worker struct {
 	// bead's origin branches are reaped, once per polecat that authored one
 	// (the landing request's worker included when no branch names it): a
 	// Forgejo landing moves the default branch on the remote, and a seat that
-	// does not fetch it reads landed work as local-only (gt-fn9e6.55). Best
+	// does not fetch it reads landed work as local-only. Best
 	// effort — a missing worktree or a failed fetch is logged once and never
 	// fails, delays or reorders the landing. nil skips it.
 	RefreshAuthorSeat func(polecat string) error
@@ -240,16 +240,16 @@ type Worker struct {
 	FirstSight FirstSight
 	// Pool is the review pool a later bead reads to review submissions ahead
 	// of the landing; nil, the only value today, leaves the worker exactly as
-	// it was before the field existed (gt-8vfrwi).
+	// it was before the field existed.
 	Pool *ReviewPool
 	// Stored is where a later bead asks which ready beads have a stored
 	// rejecting review, so the worker can reuse a verdict instead of running
 	// om inline; nil, the only value today, leaves the worker exactly as it
-	// was before the field existed (gt-5q8ayw).
+	// was before the field existed.
 	Stored AheadHints
 	// PruneStored, when set, is called once, on the worker's first successful
 	// ready list, before any review is offered: it drops the review-ahead
-	// store's records for beads that list does not name (gt-vlecqo). nil
+	// store's records for beads that list does not name. nil
 	// prunes nothing.
 	PruneStored func(keep map[string]bool) (int, error)
 	// WatchTarget is the branch the worker watches for commits that reached
@@ -271,24 +271,24 @@ type Worker struct {
 	// new: the landing in flight finishes, no further ready bead is claimed
 	// and the watch and the sweep are skipped. The daemon sets it while any
 	// job holds new landing passes off, an upgrade restart or the om rebuild,
-	// so that job finds an idle moment (gt-nxvpe, gt-0hsf6).
+	// so that job finds an idle moment.
 	Draining func() bool
 	// Active is told which bead is being landed (and "" when it ends), so
 	// the daemon can say what a pending restart is waiting for.
 	Active func(beadID string)
 	// Escalate, when set, raises a rejection left for a human (gt:needs-overseer)
 	// to the operator, so it is not waiting unseen on a label: an om review
-	// that returned no verdict, a stage timeout, a policy refusal (gt-is0ep).
+	// that returned no verdict, a stage timeout, a policy refusal.
 	// It also raises a bead whose candidate gate reported nothing
 	// CISilenceEscalateAfter times in a row. lane keys the escalation per lane;
-	// "" names none (gt-il3out). It runs in its own goroutine, which recovers
+	// "" names none. It runs in its own goroutine, which recovers
 	// and logs a panic; the pass does not wait.
 	Escalate func(beadID, lane, message string)
 	// EscalationOpen, when set, answers whether beadID's lane already has an
 	// open escalation, so a lane whose capped-loop escalation was closed
-	// raises one on a new rejection and none while it is open (gt-fjzstx). A
+	// raises one on a new rejection and none while it is open. A
 	// check that errors, or no seam at all, raises it again and says so at
-	// every check: a silenced alarm is the defect (gt-il3out).
+	// every check: a silenced alarm is the defect.
 	EscalationOpen func(beadID, lane string) (bool, error)
 	// CISilenceEscalateAfter is how many consecutive candidate-gate silences
 	// on one bead raise a single escalation; 0 means
@@ -297,7 +297,7 @@ type Worker struct {
 	// FailingEscalate, when set, raises the escalation for a bead whose
 	// landing has failed FailingEscalateAfter times in a row at any stage. It
 	// is keyed per rig and bead, so a rerun upserts onto one escalation rather
-	// than minting another (gt-fn9e6.44). nil leaves the rule off.
+	// than minting another. nil leaves the rule off.
 	FailingEscalate func(beadID, message string)
 	// FailingClear, when set, closes that escalation: the bead landed or was
 	// rejected, so its run of failures is over.
@@ -316,7 +316,7 @@ type Worker struct {
 	Backoff BackoffWriter
 	// Queue, when set, receives this rig's ready-to-land count after each
 	// pass's list of the board, which is where a metrics sample reads the
-	// queue from instead of listing it again (gt-hw6ih). A list that failed
+	// queue from instead of listing it again. A list that failed
 	// publishes nothing: a count no pass read is not an empty queue. nil
 	// skips it.
 	Queue *LandingQueueView
@@ -325,7 +325,7 @@ type Worker struct {
 
 	state map[string]*beadState
 	// memo holds the beads this run judged already, so a held bead whose row
-	// has not moved is not read again before its hold is due (gt-r9pj9).
+	// has not moved is not read again before its hold is due.
 	memo *outcomeMemos
 	// pendingRepair holds landings whose record was left incomplete; the
 	// next pass finishes them before landing anything new.
@@ -334,7 +334,7 @@ type Worker struct {
 	// revertChecked is whether this run's check for a revert completion a
 	// restart dropped has answered: either the call was made or none is owed.
 	// A check that could not read leaves it false, and the next pass asks
-	// again (gt-qxm7y3).
+	// again.
 	revertChecked bool
 	// lastSeen is the WatchTarget tip the worker last saw or landed.
 	lastSeen string
@@ -344,7 +344,7 @@ type Worker struct {
 	// sweepQueue holds the refs a listing found, in listing order, until the caller takes them off.
 	sweepQueue []RemoteRef
 	// sweepNotMerged is the hash each leftover branch answered not merged at:
-	// a later listing skips it there until its head moves (gt-g7tiv2). Keyed
+	// a later listing skips it there until its head moves. Keyed
 	// on the hash alone because the target moves almost every pass, so a
 	// branch merged onto it another way waits for a new head or a restart.
 	sweepNotMerged map[string]string
@@ -357,7 +357,7 @@ type Worker struct {
 	// lastListAt is when the pass last listed the ready label, taken before the
 	// call so a label written during it is not missed; lastListEmpty is whether
 	// that list held nothing, and lastListCount is what it held, the count a
-	// skipped pass republishes (gt-flo7a).
+	// skipped pass republishes.
 	lastListAt time.Time
 	// lastPollEnd is when the pending post-land verdicts were last read, whether the
 	// read finished or ran out of its budget.
@@ -365,15 +365,15 @@ type Worker struct {
 	lastListEmpty bool
 	lastListCount int
 	// loggedListCount is the ready list count noteListCount last logged, and
-	// listCountLogged whether it logged one at all (gt-ijgohw).
+	// listCountLogged whether it logged one at all.
 	loggedListCount int
 	listCountLogged bool
 	// stampUnreadable is true while the last ready-stamp read failed, so the
 	// fallback to listing the board is logged once for the run of failures,
-	// not once per idle pass (gt-5obd1).
+	// not once per idle pass.
 	stampUnreadable bool
 	// prunedStored is true once the worker's one store prune has run, so it
-	// never runs again (gt-vlecqo).
+	// never runs again.
 	prunedStored bool
 }
 
@@ -389,7 +389,7 @@ type RevertHooks interface {
 	IsRevert(beadID string) bool
 	// RevertOwed returns the revert whose landing is recorded while it is
 	// still in flight, and false for none: the call a restart dropped between
-	// finishing the record and telling the owner (gt-qxm7y3). An unreadable
+	// finishing the record and telling the owner. An unreadable
 	// state or landings file is an error, never a false.
 	RevertOwed() (land.Work, land.Result, bool, error)
 	// RevertRejected is called on every rework rejection; true means the
@@ -405,7 +405,7 @@ type beadState struct {
 	announced string
 	// stage and lastErr are the last infrastructure failure's stage and error
 	// line, the facts the backoff snapshot carries to the dashboard and the
-	// health field (gt-fn9e6.44).
+	// health field.
 	stage   string
 	lastErr string
 	// ciSilences counts consecutive candidate-gate silences; every outcome but
@@ -413,10 +413,10 @@ type beadState struct {
 	// resets it.
 	ciSilences int
 	// pendingGate is the SHA of a gate the previous landing left running, handed
-	// on as Work.PendingGate; in memory, so a restart runs a fresh gate (gt-bbh235).
+	// on as Work.PendingGate; in memory, so a restart runs a fresh gate.
 	pendingGate string
 	// pendingHead is the head that the landing which left pendingGate running
-	// took; the gate is handed on only to a landing of that same head (gt-jvfbem).
+	// took; the gate is handed on only to a landing of that same head.
 	pendingHead string
 	// pendingRun is the run pendingGate is on, and pendingSince when it was first held.
 	pendingRun   int64
@@ -434,17 +434,17 @@ type beadState struct {
 	// annotated are the annotation keys this run has already posted on the
 	// bead: an outcome the bead already carries is not written again, and the
 	// keys outlive the failure runs they were posted in, so alternating
-	// outcomes do not take turns re-posting each other (gt-r9pj9).
+	// outcomes do not take turns re-posting each other.
 	annotated map[string]bool
 	// wrote is whether this pass commented on the bead, which moves its row.
-	// The pass consumes it when it records the bead's outcome (gt-r9pj9).
+	// The pass consumes it when it records the bead's outcome.
 	wrote bool
 	// parked is whether an infrastructure failure holds the bead until its
 	// park runs out. The park lives on this state, not on the bead's row, so
 	// no write to the bead lifts it; it ends when the park runs out or the
-	// bead's run ends (gt-5phoiv).
+	// bead's run ends.
 	parked     bool
-	parkLogged time.Time // due time the park's skip line was logged at (gt-u2fupq)
+	parkLogged time.Time // due time the park's skip line was logged at
 }
 
 // BackoffWriter records a rig's failing landings for readers outside the
@@ -460,7 +460,7 @@ type Report struct {
 	Landed, Repaired, Rejected, Skipped, Failed int
 	// InstallRequested is set when a bead landed in this pass carries
 	// LabelInstallNow: the operator wants gt installed as soon as that
-	// landing is on main, not at the next quiet point (gt-3qmv4.2).
+	// landing is on main, not at the next quiet point.
 	InstallRequested bool
 }
 
@@ -495,12 +495,12 @@ func (w *Worker) bead(id string) *beadState {
 
 // parked reports whether an infrastructure failure holds id until a time that
 // has not yet passed. The pass skips such a bead without reading it, and no
-// write to the bead lifts the hold (gt-5phoiv).
+// write to the bead lifts the hold.
 func (w *Worker) parked(id string) bool {
 	st := w.state[id]
 	if st == nil || !st.parked || !w.now().Before(st.until) {
 		if st != nil {
-			st.parked = false // a park whose time ran out is no hold (gt-5nhzhw)
+			st.parked = false // a park whose time ran out is no hold
 		}
 		return false
 	}
@@ -516,7 +516,7 @@ func (w *Worker) outcomeMemo() *outcomeMemos {
 
 // rememberOutcome records what the pass left the bead on: a bead held until a
 // time is not read again before then, and one the pass landed, or that carries
-// no hold, is read afresh on the next pass (gt-r9pj9).
+// no hold, is read afresh on the next pass.
 func (w *Worker) rememberOutcome(issue *beads.Issue) {
 	st := w.state[issue.ID]
 	wrote := st != nil && st.wrote
@@ -536,7 +536,7 @@ func (w *Worker) rememberOutcome(issue *beads.Issue) {
 // Show, a Children, a Comments and a whole landing attempt to find nothing new.
 // One Show in the pass that wrote instead. A failed read leaves the row unknown,
 // so the memo holds nothing and the next pass reads the bead: a row nothing can
-// prove is never skipped (gt-r9pj9).
+// prove is never skipped.
 func (w *Worker) outcomeRow(issue *beads.Issue, wrote bool) string {
 	if !wrote {
 		return issue.UpdatedAt
@@ -555,7 +555,7 @@ func (w *Worker) outcomeRow(issue *beads.Issue, wrote bool) string {
 // happened. It stops early only when ctx is done.
 func (w *Worker) Pass(ctx context.Context) Report {
 	// First, so a bd that has answered since the record was queued takes it
-	// before this pass claims anything (gt-qa5ge8).
+	// before this pass claims anything.
 	w.drainRecordQueue()
 	rep := w.landReady(ctx)
 	w.cancelStaleGates(ctx)
@@ -565,7 +565,7 @@ func (w *Worker) Pass(ctx context.Context) Report {
 		// mode never waits on CI, so a verdict still open holds no landing,
 		// and the reads share one PostLandStatusPassBudget (each also bounded
 		// by PostLandStatusReadTimeout), so a stalled remote cannot hold the
-		// pass either (gt-gg9hv.7.1).
+		// pass either.
 		if w.PostLand != nil || w.PostLandIntegration != nil {
 			w.guardedPollPending(ctx)
 		}
