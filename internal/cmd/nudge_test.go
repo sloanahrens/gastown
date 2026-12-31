@@ -157,7 +157,7 @@ func TestIfFreshSessionAgeCheck(t *testing.T) {
 
 func TestPostQueueIdleRecovery_SkipsDeliveryWhenDrainEmpty(t *testing.T) {
 	t.Parallel()
-	// Behavioral test (gt-y2zk): when the idle recovery path fires but
+	// Behavioral test: when the idle recovery path fires but
 	// another process already drained the queue, we must NOT deliver to
 	// avoid duplicates. This exercises the len(drained) > 0 guard.
 	townRoot := t.TempDir()

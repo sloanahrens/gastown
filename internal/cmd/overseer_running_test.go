@@ -47,7 +47,7 @@ func TestOverseerRunningSeats(t *testing.T) {
 
 // TestOverseerSeatsFromSnapshot pins the mapping the beat reads: a seat inside
 // its spawn grace counts as running, so a seat the sling just started does not
-// make the beat refuse as stalled (gt-ygo2pc).
+// make the beat refuse as stalled.
 func TestOverseerSeatsFromSnapshot(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -103,7 +103,7 @@ func TestOverseerSeatsFromSnapshot(t *testing.T) {
 
 // TestOverseerRunningSeatsReadsWithoutSweeping pins the snapshot call the
 // reader makes: the town root it was given, and clean=false so a heartbeat
-// check never sweeps stale seat reservations (gt-1l9x7e).
+// check never sweeps stale seat reservations.
 func TestOverseerRunningSeatsReadsWithoutSweeping(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -120,7 +120,7 @@ func TestOverseerRunningSeatsReadsWithoutSweeping(t *testing.T) {
 
 // TestOverseerSeatsScansAnUncappedTown: at scheduler.max_polecats -1 or 0 the
 // admission snapshot never scans a seat, so a failing session listing is an
-// error only from the uncapped scan the beat reads (gt-k7qlpp).
+// error only from the uncapped scan the beat reads.
 func TestOverseerSeatsScansAnUncappedTown(t *testing.T) {
 	t.Parallel()
 	for _, maxPolecats := range []int{-1, 0} {

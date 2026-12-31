@@ -165,7 +165,7 @@ func TestOverseerBeatRefusesWorkingWhileItemsAreOpen(t *testing.T) {
 	}
 }
 
-// TestOverseerBeatRefusesStalledTown refuses a stalled town and a read error (gt-3dqemn).
+// TestOverseerBeatRefusesStalledTown refuses a stalled town and a read error.
 func TestOverseerBeatRefusesStalledTown(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -211,7 +211,7 @@ func TestOverseerBeatRefusesStalledTown(t *testing.T) {
 
 // liveWithFakeSeats keeps the live attention and escalation readers and gives the seat and backlog
 // readers fakes. A working beat that clears the first two checks reaches those readers, and the
-// production ready board runs bd, which a unit test cannot fake (gt-3dqemn).
+// production ready board runs bd, which a unit test cannot fake.
 func liveWithFakeSeats(live overseerOpenWork) overseerOpenWork {
 	live.running = func(string) (int, error) { return 2, nil }
 	live.backlog = func(string) (int, error) { return 4, nil }
@@ -220,8 +220,7 @@ func liveWithFakeSeats(live overseerOpenWork) overseerOpenWork {
 
 // TestOverseerBeatLiveReadersRefuseWorkingAgainstATown runs the production attention and escalation
 // readers, the attention file and the bead plane's escalation count, against a temp town and an
-// in-memory bead client, so the wiring liveOverseerOpenWork builds is tested without a bd process
-// (gt-4tbmv).
+// in-memory bead client, so the wiring liveOverseerOpenWork builds is tested without a bd process.
 func TestOverseerBeatLiveReadersRefuseWorkingAgainstATown(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -262,7 +261,7 @@ func TestOverseerBeatLiveReadersRefuseWorkingAgainstATown(t *testing.T) {
 }
 
 // TestOverseerRefusalQuotesEachKey: keys are printed quoted, so a key with a newline or a quote
-// cannot break the refusal's lines (gt-4tbmv).
+// cannot break the refusal's lines.
 func TestOverseerRefusalQuotesEachKey(t *testing.T) {
 	t.Parallel()
 	open := overseerOpenWork{
@@ -280,7 +279,7 @@ func TestOverseerRefusalQuotesEachKey(t *testing.T) {
 
 // TestOverseerBeatLiveReaderCountsAcksFromAcksJSON: an item acknowledged in acks.json is not
 // counted, though the daemon leaves its state item unacked; the rest are refused by key. A corrupt
-// acks.json refuses the beat, since the acks cannot be read (gt-smdcj).
+// acks.json refuses the beat, since the acks cannot be read.
 func TestOverseerBeatLiveReaderCountsAcksFromAcksJSON(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -325,7 +324,7 @@ func TestOverseerBeatLiveReaderCountsAcksFromAcksJSON(t *testing.T) {
 }
 
 // TestOverseerBeatMissingAcksCountsEveryItem: with no acks.json yet, every item is unacked and is
-// named in the refusal (gt-smdcj).
+// named in the refusal.
 func TestOverseerBeatMissingAcksCountsEveryItem(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -344,7 +343,7 @@ func TestOverseerBeatMissingAcksCountsEveryItem(t *testing.T) {
 }
 
 // TestOverseerBeatCountsAnAckedAtAsAcked: a state item that carries acked_at, with no entry in
-// acks.json, is not listed as unacked (gt-smdcj).
+// acks.json, is not listed as unacked.
 func TestOverseerBeatCountsAnAckedAtAsAcked(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -365,7 +364,7 @@ func TestOverseerBeatCountsAnAckedAtAsAcked(t *testing.T) {
 }
 
 // TestOverseerBeatEscalationAckDecidesWhetherItCounts: only a needed-human ack on
-// esc:<id>, as the newest history line, stops an open escalation counting (gt-okd3d1).
+// esc:<id>, as the newest history line, stops an open escalation counting.
 func TestOverseerBeatEscalationAckDecidesWhetherItCounts(t *testing.T) {
 	t.Parallel()
 	esc := attention.Item{Key: "esc:hq-esc1", Kind: attention.KindEscalation}
@@ -428,7 +427,7 @@ func TestOverseerBeatEscalationAckDecidesWhetherItCounts(t *testing.T) {
 }
 
 // TestCountOpenEscalationsRefusesAnUnreadableAckFile: an acks.json or history
-// file that cannot be read is an error, not a count (gt-okd3d1).
+// file that cannot be read is an error, not a count.
 func TestCountOpenEscalationsRefusesAnUnreadableAckFile(t *testing.T) {
 	t.Parallel()
 	esc := attention.Item{Key: "esc:hq-esc1", Kind: attention.KindEscalation}
@@ -464,8 +463,7 @@ func TestCountOpenEscalationsRefusesAnUnreadableAckFile(t *testing.T) {
 
 // TestLiveOverseerOpenWorkWiresTheRunningReader: the live open-work struct
 // carries the stalled-town seat reader wired to the production seat scan, so a
-// town whose rigs config cannot be read is refused, not answered with a zero
-// (gt-zqzouj).
+// town whose rigs config cannot be read is refused, not answered with a zero.
 func TestLiveOverseerOpenWorkWiresTheRunningReader(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -479,7 +477,7 @@ func TestLiveOverseerOpenWorkWiresTheRunningReader(t *testing.T) {
 
 // TestLiveOverseerOpenWorkWiresTheBacklogReader: the live open-work struct
 // carries the stalled-town backlog reader wired to the production board and
-// counter, so a town whose settings cannot be read is refused (gt-zqzouj).
+// counter, so a town whose settings cannot be read is refused.
 func TestLiveOverseerOpenWorkWiresTheBacklogReader(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -499,7 +497,7 @@ func TestLiveOverseerOpenWorkWiresTheBacklogReader(t *testing.T) {
 // TestOverseerBeatEscalationNeededHumanExemptionIsNoWiderThanTheAck: only a
 // needed-human ack on esc:<id>, recorded in a readable history, stops an open
 // escalation counting. Every other ack, and a history that cannot be read,
-// still refuses a working beat (gt-bi095i).
+// still refuses a working beat.
 func TestOverseerBeatEscalationNeededHumanExemptionIsNoWiderThanTheAck(t *testing.T) {
 	t.Parallel()
 	const escKey = "esc:hq-esc1"

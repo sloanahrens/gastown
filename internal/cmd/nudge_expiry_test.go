@@ -11,7 +11,7 @@ import (
 
 // TestExpiryObserverInstalled guards the wiring that turns a queue expiry into
 // a mail notice: the nudge package cannot install its own handler, so a dropped
-// init leaves expiries preserved on disk but never delivered (gt-oexm).
+// init leaves expiries preserved on disk but never delivered.
 func TestExpiryObserverInstalled(t *testing.T) {
 	t.Parallel()
 	if nudge.ExpiryObserver == nil {
@@ -32,7 +32,7 @@ func TestExpiredNudgeMailTargetIsEmptyForUnparseableSession(t *testing.T) {
 // TestMailExpiredNudgeNoMailboxWarnsAndSkips: with no mailbox to reach the
 // expiry notice is not mailed at all, and the drop is reported — a silent
 // return would leave an operator reading the queue's expired/ trace as the
-// only sign that a nudge was lost (gt-oexm, gt-rwp7z).
+// only sign that a nudge was lost.
 func TestMailExpiredNudgeNoMailboxWarnsAndSkips(t *testing.T) {
 	t.Parallel()
 	var warn bytes.Buffer
@@ -49,7 +49,7 @@ func TestMailExpiredNudgeNoMailboxWarnsAndSkips(t *testing.T) {
 
 // TestFormatExpiredNudgeMailBodyCarriesTheMessage checks the notice is readable
 // on its own: the recipient must be able to act on it without the expired file
-// or the logs of the process that found the expiry (gt-oexm).
+// or the logs of the process that found the expiry.
 func TestFormatExpiredNudgeMailBodyCarriesTheMessage(t *testing.T) {
 	t.Parallel()
 	queued := time.Now().Add(-45 * time.Minute)

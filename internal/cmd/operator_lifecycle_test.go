@@ -183,7 +183,7 @@ func estopTown(t *testing.T) string {
 	return town
 }
 
-// Slice 2 (gt-4k3fj.4.1.1): a polecat SessionManager's hooks. Under an
+// Slice 2: a polecat SessionManager's hooks. Under an
 // e-stop, Start's replacement of a dead session (Respawn) is refused before
 // anything runs, while the operator stop (gt session stop, gt polecat nuke)
 // and a failed startup's Cleanup still kill, each logged with the actor.

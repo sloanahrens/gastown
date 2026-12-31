@@ -10,7 +10,7 @@ import (
 
 // TestPluginHistoryGlyph verifies `gt plugin history` picks a distinct glyph
 // per result, and in particular that ResultWarning does not collapse onto the
-// ResultSuccess checkmark (gt-hrt9): a warning is a run that found something
+// ResultSuccess checkmark: a warning is a run that found something
 // and reported it, not a quiet success. The same holds for ResultPrinted: a run
 // that only printed a plugin's instructions did no work and must not read as
 // the success checkmark.

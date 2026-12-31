@@ -9,7 +9,7 @@ import (
 
 // TestRecoveryBatchIdle pins the one condition that lets the batch sweep
 // answer a polecat from its seat record instead of paying for the
-// per-directory bd and git probes (gt-uoez5). Each false row is a seat the
+// per-directory bd and git probes. Each false row is a seat the
 // shortcut must hand to the full check.
 func TestRecoveryBatchIdle(t *testing.T) {
 	t.Parallel()
@@ -98,7 +98,7 @@ func TestRecoveryBatchIdle(t *testing.T) {
 
 // TestAgentBeadRetireRecoveryBatchIdleIgnoresPushFailed: a done, clean seat
 // whose fields say push_failed true still clears the batch shortcut, because
-// recoveryBatchIdle reads no push_failed (gt-uaid4h). Without that change the
+// recoveryBatchIdle reads no push_failed. Without that change the
 // shortcut sends the seat to the full check and ok is false.
 func TestAgentBeadRetireRecoveryBatchIdleIgnoresPushFailed(t *testing.T) {
 	t.Parallel()
@@ -111,7 +111,7 @@ func TestAgentBeadRetireRecoveryBatchIdleIgnoresPushFailed(t *testing.T) {
 
 // TestIdleRecoveryStatus holds the shortcut's report to the one the full check
 // gives an idle, clean polecat: safe to nuke, reusable, and counted against no
-// dispatch capacity, with the idle-from-agent-bead reason (gt-uoez5).
+// dispatch capacity, with the idle-from-agent-bead reason.
 func TestIdleRecoveryStatus(t *testing.T) {
 	t.Parallel()
 

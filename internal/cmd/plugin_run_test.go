@@ -120,7 +120,7 @@ Do the thing by hand.
 
 // A script-type plugin has no manual trigger: `gt plugin run` refuses it
 // outright, since there is no script interpreter here and the daemon
-// heartbeat is that plugin's only executor (gt-o1z7).
+// heartbeat is that plugin's only executor.
 func TestRunPluginRun_ScriptPluginRefuses(t *testing.T) {
 	t.Parallel()
 	rec := &fakePluginRecorder{}
