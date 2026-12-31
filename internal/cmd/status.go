@@ -677,18 +677,6 @@ func buildStatusIndicator(agent townstatus.AgentRuntime) string {
 	return indicator
 }
 
-// formatHookInfo formats the hook bead and title for display
-func formatHookInfo(hookBead, title string, maxLen int) string {
-	if hookBead == "" {
-		return ""
-	}
-	if title == "" {
-		return fmt.Sprintf(" → %s", hookBead)
-	}
-	title = truncateWithEllipsis(title, maxLen)
-	return fmt.Sprintf(" → %s", title)
-}
-
 // truncateWithEllipsis shortens a string to maxLen runes, adding "..." if
 // truncated. It cuts on rune boundaries so a multi-byte character is never split.
 func truncateWithEllipsis(s string, maxLen int) string {

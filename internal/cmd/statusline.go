@@ -108,24 +108,3 @@ func runWorkerStatusLine(polecat, crew, issue string) error {
 
 	return nil
 }
-
-// isSessionWorking detects if a Claude Code session is actively working.
-// Returns true if the ✻ symbol is visible in the pane (indicates Claude is processing).
-// Returns false for idle sessions (showing ❯ prompt) or if state cannot be determined.
-func isSessionWorking(t *tmux.Tmux, session string) bool {
-	// Capture last few lines of the pane
-	lines, err := t.CapturePaneLines(session, 5)
-	if err != nil || len(lines) == 0 {
-		return false
-	}
-
-	// Check all captured lines for the working indicator
-	// ✻ appears in Claude's status line when actively processing
-	for _, line := range lines {
-		if strings.Contains(line, "✻") {
-			return true
-		}
-	}
-
-	return false
-}

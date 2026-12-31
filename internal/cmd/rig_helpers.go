@@ -21,35 +21,6 @@ import (
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
-// checkRigNotParkedOrDocked checks if a rig is parked or docked and returns
-// an error if so. This prevents starting agents on rigs that have been
-// intentionally taken offline.
-func checkRigNotParkedOrDocked(rigName string) error {
-	townRoot, r, err := getRig(rigName)
-	if err != nil {
-		return err
-	}
-
-	if IsRigParked(townRoot, rigName) {
-		return fmt.Errorf("rig '%s' is parked - use 'gt rig unpark %s' first", rigName, rigName)
-	}
-
-	prefix := "gt"
-	if r.Config != nil && r.Config.Prefix != "" {
-		prefix = r.Config.Prefix
-	}
-
-	docked, err := IsRigDocked(townRoot, rigName, prefix)
-	if err != nil {
-		return fmt.Errorf("checking whether rig '%s' is docked: %w", rigName, err)
-	}
-	if docked {
-		return fmt.Errorf("rig '%s' is docked - use 'gt rig undock %s' first", rigName, rigName)
-	}
-
-	return nil
-}
-
 // getRig finds the town root and retrieves the specified rig.
 // This is the common boilerplate extracted from get*Manager functions.
 // Returns the town root path and rig instance.

@@ -337,12 +337,6 @@ func isRuntimeHookInvocationFrom(inputSeen bool, source string) bool {
 	return inputSeen || source != ""
 }
 
-// sessionStartAlreadyEmitted reports whether sessionID's session_start is
-// already on the record for this session.
-func sessionStartAlreadyEmitted(sessionID string) bool {
-	return realPrimeHookEnv().runtimeStateSearched(constants.FileSessionStartEmitted) == sessionID
-}
-
 // recordSessionStartEmitted notes that sessionID's session_start is on the
 // record. Written where the session ID is persisted — the cwd — so a later run
 // finds it the way it finds the ID.
@@ -499,19 +493,6 @@ func formatSessionMetadataLineFor(structured bool, actor, sessionID string) stri
 		return fmt.Sprintf("GAS TOWN role:%s pid:%d session:%s", actor, os.Getpid(), sessionID)
 	}
 	return fmt.Sprintf("[GAS TOWN] role:%s pid:%d session:%s", actor, os.Getpid(), sessionID)
-}
-
-// formatPrimeStatusLine applies the same convention as
-// formatSessionMetadataLine to prime's other bracketed status lines (e.g. the
-// deacon patrol-counter reset, gt-wdv9): the "[prime]" prefix is for normal
-// human-facing output only. Structured SessionStart output drops the leading
-// bracket so a runtime that sniffs a line's first character for JSON (Codex)
-// does not misparse it.
-func formatPrimeStatusLine(msg string) string {
-	if primeStructuredSessionStartOutput {
-		return "prime: " + msg
-	}
-	return "[prime] " + msg
 }
 
 // --- Session state detection (merged from prime_state.go) ---
