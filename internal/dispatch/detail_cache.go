@@ -7,8 +7,8 @@ import "path/filepath"
 // own, so what the tick learns about the pool's design and notes text survives
 // to the next one only in SpecDetailCachePath; the owner is what makes that
 // file the daemon's, and a file under another owner is taken over by the
-// daemon that finds it, so a restart keeps the cache its predecessor filled
-// (gt-l0vlf, gt-aaa5a). A tick run by hand sets none and keeps nothing between
+// daemon that finds it, so a restart keeps the cache its predecessor filled.
+// A tick run by hand sets none and keeps nothing between
 // runs.
 const SpecDetailOwnerEnv = "GT_SPEC_DETAIL_OWNER"
 

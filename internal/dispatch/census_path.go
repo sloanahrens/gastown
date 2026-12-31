@@ -5,7 +5,7 @@ import (
 )
 
 // SpecCensusPath is where a daemon's tick writes the bd census rows it made,
-// which the daemon logs once the tick returns (gt-139dp).
+// which the daemon logs once the tick returns.
 func SpecCensusPath(townRoot string) string {
 	return filepath.Join(townRoot, "daemon", "spec_census.txt")
 }
@@ -13,7 +13,7 @@ func SpecCensusPath(townRoot string) string {
 // specSlingCensusPrefix and specSlingCensusSuffix name one background sling's
 // census file beside the tick's sink: each sling run gets its own file, so two
 // slings never write one sink, and the daemon folds every matching file into
-// its census line (gt-3y319).
+// its census line.
 const (
 	specSlingCensusPrefix = "spec_census_sling_"
 	specSlingCensusSuffix = ".txt"
@@ -21,7 +21,7 @@ const (
 
 // SpecSlingCensusPath is where the background sling named run writes the bd
 // census rows it made, which the daemon folds into the tick's census line under
-// the sling label (gt-3y319).
+// the sling label.
 func SpecSlingCensusPath(townRoot, run string) string {
 	return filepath.Join(townRoot, "daemon", specSlingCensusPrefix+run+specSlingCensusSuffix)
 }

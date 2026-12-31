@@ -7,7 +7,7 @@ import (
 )
 
 // TestOperatorReservation pins the two records that reserve a bead for the
-// human operator (gt-21pl0): the operator label, and an assignee that is not an
+// human operator: the operator label, and an assignee that is not an
 // agent address. The human assignees are the handles the town's own beads carry
 // today, and the agent addresses are the forms every dispatch path writes.
 func TestOperatorReservation(t *testing.T) {
@@ -31,7 +31,7 @@ func TestOperatorReservation(t *testing.T) {
 		{name: "crew address", assignee: "gastown/crew/operator"},
 		{name: "witness address", assignee: "gastown/witness"},
 		{name: "dog address", assignee: "deacon/dogs/rex"},
-		// The mayor's seat was retired (gt-rwp7z.11). Its slash-qualified
+		// The mayor's seat was retired. Its slash-qualified
 		// address still parses as an agent address, but the bare older
 		// spelling no longer names one, so a bead left on it reads as the
 		// operator's and stays held until someone re-addresses it.
@@ -57,7 +57,7 @@ func TestOperatorReservation(t *testing.T) {
 // TestOperatorReservationUsesSettingsNames: an assignee equal to a name the
 // town settings list in operator.names is the operator's, whether the name is
 // bare or carries a slash, while an unlisted bare name follows the
-// bare-address rule (gt-ywuip).
+// bare-address rule.
 func TestOperatorReservationUsesSettingsNames(t *testing.T) {
 	t.Parallel()
 	op := &config.OperatorConfig{Names: []string{"Test Operator", "operator/handle"}}

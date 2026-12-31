@@ -8,7 +8,7 @@ import (
 )
 
 // TestDispatchHoldFields_Verdicts pins the field rule every automatic
-// dispatcher shares (gt-n38c6), case by case: the witness reads a polecat's
+// dispatcher shares, case by case: the witness reads a polecat's
 // hooked bead as JSON and holds no IssueSource, so the verdict here is the
 // whole rule it gets. Each hold names the phrase the reason quotes back, which
 // is what an operator reads in the log.
@@ -35,7 +35,7 @@ func TestDispatchHoldFields_Verdicts(t *testing.T) {
 		},
 		{
 			// A bead only a person can land: the crew holds it, and a polecat
-			// slung onto it can only waste a seat (gt-me800).
+			// slung onto it can only waste a seat.
 			name:  "human-only label",
 			issue: beads.Issue{Status: "open", Labels: []string{HumanOnlyLabel}},
 			want:  "label human-only",
@@ -46,7 +46,7 @@ func TestDispatchHoldFields_Verdicts(t *testing.T) {
 			want:  "label NEEDS-PRO",
 		},
 		{
-			// The reviewer label was retired with the role (gt-rwp7z.11): a
+			// The reviewer label was retired with the role: a
 			// bead still carrying it is held by nothing and dispatches as
 			// ordinary ready work.
 			name:  "retired review label",
@@ -70,7 +70,7 @@ func TestDispatchHoldFields_Verdicts(t *testing.T) {
 		{
 			// The ruling the retired role wrote is no longer a hold either: it
 			// named the decision's author, not a marker a dispatcher still
-			// reads (gt-rwp7z.11).
+			// reads.
 			name:  "retired design ruling",
 			issue: beads.Issue{Status: "open", Design: "## MAYOR DESIGN DECISION\npark it"},
 		},
@@ -115,7 +115,7 @@ func TestDispatchHoldFields_Verdicts(t *testing.T) {
 }
 
 // TestSlingHoldFields_Verdicts pins the read a sling makes at the moment it
-// takes a bead (gt-0k7kb): the fields a dispatch starting mid-flight can find
+// takes a bead: the fields a dispatch starting mid-flight can find
 // changed, less the routing labels. A hold written while a dispatch was
 // spawning — the operator parking a bead for themselves, a ruling added to its
 // notes — is the read's to catch, a selector the sling's own target reserves
@@ -159,7 +159,7 @@ func TestSlingHoldFields_Verdicts(t *testing.T) {
 		},
 		{
 			// A manual sling onto a human-only bead is refused here, which is
-			// the read a `gt sling` without --force answers to (gt-me800).
+			// the read a `gt sling` without --force answers to.
 			name:  "human-only label",
 			issue: beads.Issue{Status: "open", Labels: []string{"Human-Only"}},
 			want:  "label Human-Only",
@@ -194,8 +194,7 @@ func TestSlingHoldFields_Verdicts(t *testing.T) {
 }
 
 // TestUnvettedFollowupHolds pins the shared hold rule against a follow-up the
-// landing feed filed: it stays off every seat until a person vets it
-// (gt-m6ocj9).
+// landing feed filed: it stays off every seat until a person vets it.
 func TestUnvettedFollowupHolds(t *testing.T) {
 	t.Parallel()
 	if got := DispatchHoldFields("open", []string{"gt:unvetted"}, "", "", "", nil); got != "label gt:unvetted" {
@@ -204,7 +203,7 @@ func TestUnvettedFollowupHolds(t *testing.T) {
 }
 
 // TestHasLabel pins the fold the hold rule and its callers share: a label typed
-// by hand matches whatever its case or padding (gt-qaelo).
+// by hand matches whatever its case or padding.
 func TestHasLabel(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -262,7 +261,7 @@ func TestHumanHeld(t *testing.T) {
 // TestOverseerFirstLabelsHold pins the overseer-first labels to the hold rule
 // the old names follow: a bead wearing one is held by the dispatch read and by
 // the sling's read, with the reason naming the label as typed. The readers learn
-// these names before any writer moves to them (gt-ft52x).
+// these names before any writer moves to them.
 func TestOverseerFirstLabelsHold(t *testing.T) {
 	t.Parallel()
 	labels := []string{
@@ -290,7 +289,7 @@ func TestOverseerFirstLabelsHold(t *testing.T) {
 }
 
 // TestDispatchHoldLabelPrefixVerdicts pins the hold: labels the birds write on
-// a bead they file for the overseer to vet (gt-la0djc): a label starting with
+// a bead they file for the overseer to vet: a label starting with
 // the exact lower-case hold: prefix holds the bead, with the reason naming the
 // label as typed, and a label that merely carries "hold" does not. Both reads
 // of the shared rule refuse it — the dispatcher's draw through
@@ -355,7 +354,7 @@ func TestDispatchHoldLabelPrefixVerdicts(t *testing.T) {
 }
 
 // TestDispatchHoldLabelPrefixLeavesWorkingBeadsAlone pins the blast-radius
-// limit on the hold: arm (gt-la0djc): DispatchHoldFields is also the patrol
+// limit on the hold: arm: DispatchHoldFields is also the patrol
 // scan's restart read of a seat's hooked bead (internal/daemon/patrol_scan.go,
 // gt-n38c6), so a bead already worked must not be held by its hold: label. The
 // arm applies only to an open, unassigned bead; a hooked or in_progress bead,

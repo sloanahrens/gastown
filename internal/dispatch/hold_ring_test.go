@@ -75,7 +75,7 @@ func TestRingHold_ValidRingStillParksWithTheTownEstop(t *testing.T) {
 	}
 }
 
-// A ring that cannot be verified holds with the reason (gt-ifijm): here the
+// A ring that cannot be verified holds with the reason: here the
 // key the settings name does not resolve.
 func TestRingHold_UnresolvableKeyHolds(t *testing.T) {
 	t.Parallel()

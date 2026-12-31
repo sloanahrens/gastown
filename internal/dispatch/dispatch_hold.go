@@ -21,7 +21,7 @@ import (
 // HumanOnlyLabel marks a bead only a person can land: a crew member claims it
 // and runs gt done, but the branch comes from the human (a rig's pre-receive
 // hook admits no other author), so a polecat slung onto one can only waste a
-// seat (gt-me800).
+// seat.
 const HumanOnlyLabel = "human-only"
 
 // The overseer-first labels that replace human-only and needs-human. The
@@ -41,8 +41,8 @@ const (
 // dispatchHoldLabels records, kept apart because a reader that has already
 // routed the bead reads only the second one.
 //
-// routingHoldLabels ask for a seat rather than a hold. needs-pro matches no seat
-// (gt-kr91q), so the dispatcher holds a bead wearing it until the label is
+// routingHoldLabels ask for a seat rather than a hold. needs-pro matches no seat,
+// so the dispatcher holds a bead wearing it until the label is
 // swapped for agent:<name>; a sling that is given its target ignores it
 // (SlingHoldFields).
 //
@@ -80,7 +80,7 @@ const holdPrefix = "hold:"
 // can settle. A reader that must know the vocabulary before it sees a bead's
 // fields — the dashboard's page script, whose copy of the list the page tests
 // check against this one — reads it here rather than keeping a second
-// definition of it (gt-bgumb7).
+// definition of it.
 func HumanHoldLabels() []string { return append([]string(nil), humanHoldLabels...) }
 
 // dispatchHoldStatuses are the statuses beads calls CategoryFrozen, "excluded
@@ -99,7 +99,7 @@ var dispatchHoldProse = []string{"do not redispatch"}
 // It is the shared hold rule for a bead's fields, exported so a caller that has
 // a bead's fields but no IssueSource reaches the same verdict instead of a
 // second copy of the rule — the witness reads a polecat's hooked bead as JSON
-// to decide whether a restart may raise it (gt-n38c6). Comments are not part of
+// to decide whether a restart may raise it. Comments are not part of
 // the rule: bd show --json omits them. status is a plain string so that
 // JSON-reading caller needs no SDK type.
 func DispatchHoldFields(status string, labels []string, assignee, design, notes string, op *config.OperatorConfig) string {
@@ -110,9 +110,9 @@ func DispatchHoldFields(status string, labels []string, assignee, design, notes 
 	}
 	// The operator reservation is checked before the routing labels: a bead the
 	// operator owns is not the town's to route anywhere, and its reason is the
-	// one an operator reading the log needs named (gt-21pl0).
+	// one an operator reading the log needs named.
 	// Only an open, unassigned bead is dispatchable, so only it takes a hold:
-	// label. A hooked or in_progress bead keeps its restart read (gt-n38c6).
+	// label. A hooked or in_progress bead keeps its restart read.
 	return holdFieldReason(labels, assignee, design, notes, op, dispatchable(status, assignee))
 }
 
@@ -170,8 +170,7 @@ func holdFieldReason(labels []string, assignee, design, notes string, op *config
 // routing labels are dropped because a sling is already given its target: a
 // bead wearing a routing label is being routed, not held. Every other marker holds, the human labels included — which no guard at the
 // start reads at all, so this is the read that keeps a hold written
-// mid-dispatch from being overwritten by the dispatch's own hook write
-// (gt-0k7kb).
+// mid-dispatch from being overwritten by the dispatch's own hook write.
 func SlingHoldFields(labels []string, assignee, design, notes string, op *config.OperatorConfig) string {
 	// The status is not read here, so the hold: arm asks only that the bead is
 	// unassigned: a hooked bead being re-slung under --force keeps its hold-free
@@ -183,7 +182,7 @@ func SlingHoldFields(labels []string, assignee, design, notes string, op *config
 // HasLabel reports whether labels carries want, matching as the hold rule does
 // (case- and space-insensitive, since a label is typed by hand). A caller that
 // asks whether a bead wears a hold label, HumanOnlyLabel for one, reads it here
-// instead of folding case a second time (gt-qaelo).
+// instead of folding case a second time.
 func HasLabel(labels []string, want string) bool {
 	want = strings.TrimSpace(want)
 	for _, label := range labels {
@@ -197,7 +196,7 @@ func HasLabel(labels []string, want string) bool {
 // HumanHeld reports whether a bead wears a hold only a person can settle:
 // HumanOnlyLabel, OverseerOnlyLabel or OperatorOnlyLabel. A rejected or
 // reverted bead wearing one keeps its holder, since the holder is the one
-// who reads the refusal and can act on it (gt-me800, gt-4rivs).
+// who reads the refusal and can act on it.
 func HumanHeld(labels []string) bool {
 	for _, want := range []string{HumanOnlyLabel, OverseerOnlyLabel, OperatorOnlyLabel} {
 		if HasLabel(labels, want) {
@@ -221,7 +220,7 @@ func withoutLabels(labels, drop []string) []string {
 
 // holdDecisionIn returns the keep-off decision text asserts, or "". The
 // decision has to be asserted, not merely mentioned, so a note that quotes the
-// wording back — as this feature's own beads do — is not held by it (gt-tq6l).
+// wording back — as this feature's own beads do — is not held by it.
 func holdDecisionIn(text string) string {
 	return decisionOnLine(text, dispatchHoldProse)
 }

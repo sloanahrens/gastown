@@ -11,7 +11,7 @@ import (
 
 // RigRedHold returns the reason the red hold file holds dispatch for rig: ""
 // for an empty town root or rig, a missing file, or no reason naming rig, and
-// redHoldUnreadable's wording for a record it cannot trust (gt-kk2n8r).
+// redHoldUnreadable's wording for a record it cannot trust.
 func RigRedHold(townRoot, rig string) string {
 	if townRoot == "" || rig == "" {
 		return ""

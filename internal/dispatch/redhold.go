@@ -30,7 +30,7 @@ const (
 )
 
 // RedHoldReason is one failure holding automatic dispatch, with the beads that cure it.
-// An empty Rig holds the whole town; a set Rig holds only that rig (gt-kk2n8r).
+// An empty Rig holds the whole town; a set Rig holds only that rig.
 type RedHoldReason struct {
 	Kind      string    `json:"kind"`
 	Rig       string    `json:"rig,omitempty"`

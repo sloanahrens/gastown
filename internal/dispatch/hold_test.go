@@ -153,7 +153,7 @@ func TestHoldLatch_ReportsOnlyTransitions(t *testing.T) {
 }
 
 // writeRigs writes a registry with each named rig, the held ones carrying
-// the dispatch-hold record an operator writes with gt rig hold (gt-vty1v).
+// the dispatch-hold record an operator writes with gt rig hold.
 func writeRigs(t *testing.T, townRoot string, held, unheld []string) {
 	t.Helper()
 	entry := func(name string, hold bool) string {
@@ -179,7 +179,7 @@ func writeRigs(t *testing.T, townRoot string, held, unheld []string) {
 }
 
 // A rig held out of new dispatches is held with a reason naming the release
-// command, while an unheld rig beside it dispatches (gt-vty1v).
+// command, while an unheld rig beside it dispatches.
 func TestRigHold_DispatchHoldHoldsOnlyThatRig(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -195,7 +195,7 @@ func TestRigHold_DispatchHoldHoldsOnlyThatRig(t *testing.T) {
 }
 
 // The town-wide hold file wins over a rig's dispatch hold: it stops every rig,
-// so its reason is the one the dispatcher reports (gt-vty1v).
+// so its reason is the one the dispatcher reports.
 func TestRigHold_TownHoldWinsOverDispatchHold(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -227,7 +227,7 @@ func TestRigHold_UnreadableRegistryHolds(t *testing.T) {
 // TestRigHold_RigRedHold: a reason whose Rig is set holds that rig through
 // RigHold and through RigHoldIgnoring with the operator hold file ignored,
 // while another rig and the empty rig stay open. A rig ESTOP is answered
-// before the red hold, and an unreadable record holds fail closed (gt-kk2n8r).
+// before the red hold, and an unreadable record holds fail closed.
 //
 // The assertions for the rig's reason run with no operator hold file: that
 // town-wide source answers before the rig checks, so its presence would hide
@@ -306,7 +306,7 @@ func TestRedHold_RigReasonsOnly(t *testing.T) {
 	t.Parallel()
 	// The Rig values are the shape gt-li99ic writes: it is the switch-on that
 	// sets Rig on a non-gastown sweep reason, so this reader is tested ahead of
-	// its producer and the town is unchanged until that lands (gt-kk2n8r).
+	// its producer and the town is unchanged until that lands.
 	townSince := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
 	older := townSince.Add(-time.Hour)
 	tests := []struct {
@@ -356,7 +356,7 @@ func TestRedHold_RigReasonsOnly(t *testing.T) {
 // TestHoldView_RigRedHold: the view lists a rig a red hold names as "rig red
 // hold <rig>", once per rig in sorted order, and says not clear without
 // holding the town. A failed rig listing keeps them listed; no red hold file
-// adds none (gt-hghgda).
+// adds none.
 func TestHoldView_RigRedHold(t *testing.T) {
 	t.Parallel()
 	since := time.Date(2026, 11, 20, 10, 30, 0, 0, time.UTC)
