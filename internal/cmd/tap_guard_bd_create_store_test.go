@@ -18,7 +18,7 @@ type bdStoreTown struct {
 	// home is the fake hook process's HOME, a directory outside the town whose
 	// .beads is a symlink to the town's. A ~ row then tests expansion from a
 	// named HOME rather than from the town root, so its verdict does not ride
-	// on the fixture happening to set HOME to the town (gt-utked).
+	// on the fixture happening to set HOME to the town.
 	home string
 	// storeLink is a symlink, outside the town, to the town's .beads.
 	storeLink string
@@ -263,16 +263,15 @@ func TestTapGuardBdCreateStore(t *testing.T) {
 		{"no role, town root", "", b.town, `bd create --title=x`, false},
 		// A store export the shell may not run (an if body, the left side of a
 		// pipe) is unplaced for a create after it; one in an if condition always
-		// runs and is followed (gt-j41yim).
+		// runs and is followed.
 		{"conditional rig export, then create", polecatRole, b.worktree, `if false; then export BEADS_DB=` + rigDB + `; fi; bd create --title=x`, true},
 		{"rig export on the left of a pipe, then create", polecatRole, b.worktree, `export BEADS_DB=` + rigDB + ` | cat; bd create --title=x`, true},
 		{"rig export in an if condition, then create", polecatRole, b.worktree, `if export BEADS_DB=` + rigDB + `; then :; fi; bd create --title=x`, false},
-		// An unquoted heredoc body runs its substitutions; a quoted one is data
-		// (gt-j41yim).
+		// An unquoted heredoc body runs its substitutions; a quoted one is data.
 		{"unquoted heredoc substitution creates in the town", polecatRole, b.worktree, "cat <<EOF\n$(bd create --title=x --db " + townDB + ")\nEOF", true},
 		{"quoted heredoc substitution is data", polecatRole, b.worktree, "cat <<'EOF'\n$(bd create --title=x --db " + townDB + ")\nEOF", false},
 		// A construct header's substitution runs before the body, in the
-		// directory the line has reached when it runs (gt-j41yim).
+		// directory the line has reached when it runs.
 		{"for list creates in the town", polecatRole, b.worktree, `for x in $(bd create --title=x --db ` + townDB + `); do :; done`, true},
 		{"cd to the town before a for list that creates", polecatRole, b.worktree, `cd ` + b.town + ` && for x in $(bd create --title=x); do :; done`, true},
 		{"for list create past the nesting cap", polecatRole, b.worktree, `for a in $(for b in $(for c in $(for d in $(bd create --title=x); do :; done); do :; done); do :; done); do :; done`, true},
@@ -609,7 +608,7 @@ func TestTapGuardBdCreateStoreDashCTownSubdir(t *testing.T) {
 //
 // Each blocked case names the refusal it must give, so a create refused for the
 // wrong reason (a directory that never reached the town, an unplaceable
-// launcher value) fails the case instead of passing as blocked (gt-p911n).
+// launcher value) fails the case instead of passing as blocked.
 func TestTapGuardBdCreateStoreLauncherChdir(t *testing.T) {
 	t.Parallel()
 	b := newBdStoreTown(t)
@@ -813,7 +812,7 @@ func TestTapGuardBdCreateStoreFailsOpenOnUnreadableContext(t *testing.T) {
 
 // TestTapGuardBdCreateStoreUnreadableRefused pins the fail-closed rule for a
 // command shellparse cannot read: one whose text spells a bd create is refused,
-// with the construct named, wherever it runs (gt-j41yim). The first row was
+// with the construct named, wherever it runs. The first row was
 // allowed before the rule: the nested shell's open quote hid the town-store
 // create from the token reader.
 func TestTapGuardBdCreateStoreUnreadableRefused(t *testing.T) {

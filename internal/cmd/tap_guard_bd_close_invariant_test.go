@@ -154,8 +154,7 @@ func TestParseBdCloseInvocations(t *testing.T) {
 
 		// A case arm is `PATTERN) LIST`. The label is not the command word, so
 		// the close in the arm is the one the invariant must judge — whichever
-		// arm it sits in, and in every label spelling the shell accepts
-		// (gt-37k43).
+		// arm it sits in, and in every label spelling the shell accepts.
 		{name: "inside the first case arm", command: "case $x in a) bd close gt-arno ;; esac", want: []bdCloseInvocation{{IDs: []string{"gt-arno"}}}},
 		{name: "inside a parenthesised case label", command: "case $x in (a) bd close gt-arno ;; esac", want: []bdCloseInvocation{{IDs: []string{"gt-arno"}}}},
 		{name: "alongside a case label alternation", command: "case $x in a|b) bd close gt-arno ;; esac", want: []bdCloseInvocation{{IDs: []string{"gt-arno"}}}},
@@ -172,7 +171,7 @@ func TestParseBdCloseInvocations(t *testing.T) {
 		{name: "case arm with a non-close bd subcommand", command: "case $x in a) bd update gt-arno --status=open ;; esac", want: nil},
 		{name: "case arm with no close at all", command: "case $x in a) true ;; esac", want: nil},
 		// A label glued to its command (`a)bd`) is the same arm as the spaced
-		// form; bash accepts it (gt-5toy9).
+		// form; bash accepts it.
 		{name: "glued first case arm", command: "case $x in a)bd close gt-arno ;; esac", want: []bdCloseInvocation{{IDs: []string{"gt-arno"}}}},
 		{name: "glued wildcard case arm", command: "case $x in *)bd close gt-arno ;; esac", want: []bdCloseInvocation{{IDs: []string{"gt-arno"}}}},
 		{name: "glued alternation case arm", command: "case $x in a|b)bd close gt-arno ;; esac", want: []bdCloseInvocation{{IDs: []string{"gt-arno"}}}},
@@ -183,7 +182,7 @@ func TestParseBdCloseInvocations(t *testing.T) {
 		{name: "glued case arm with a command that is not bd", command: "case $x in a)echo bd close gt-arno ;; esac", want: nil},
 		// The parser cannot read a `)` that closes no case, so these commands have
 		// no reading. Their text spells a bd close, so the close is unknown and
-		// judged as one (gt-k6z48o), where the shell reading once found no arm.
+		// judged as one, where the shell reading once found no arm.
 		{name: "glued word outside a case is not an arm", command: "a)bd close gt-arno", want: []bdCloseInvocation{{IDsUnreadable: true}}},
 		{name: "glued word after a finished case is not an arm", command: "case $x in a) true ;; esac; a)bd close gt-arno", want: []bdCloseInvocation{{IDsUnreadable: true}}},
 		{name: "glued word as an argument is not an arm", command: "echo a)bd close gt-arno", want: []bdCloseInvocation{{IDsUnreadable: true}}},
@@ -888,7 +887,7 @@ func bdCloseLostInProduction(command string) string {
 
 // bdCloseLostWith is bdCloseLostInProduction over the reader read. Each invocation
 // of the shell reading must be covered by an invocation holding its ids. When the
-// command itself cannot be read (gt-k6z48o) it carries no ids, and the unknown
+// command itself cannot be read it carries no ids, and the unknown
 // marker stands for every close the text may hide, so the marker covers it. In a
 // readable command a marker covers only the unreadable closes the shell reading
 // also finds, so a dropped separator still shows as a lost id.

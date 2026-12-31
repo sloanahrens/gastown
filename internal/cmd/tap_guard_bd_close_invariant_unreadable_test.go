@@ -28,7 +28,7 @@ func bdCloseRefusesWith(command string, read bdCloseReader) bool {
 // TestBdCloseReadableVerdictsUnchanged pins the guard's verdict on commands the
 // parser reads. The table was recorded on the guard before the unreadable
 // fallback moved, so a change to the readable path that loosens any row fails
-// here (gt-k6z48o).
+// here.
 func TestBdCloseReadableVerdictsUnchanged(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -65,7 +65,7 @@ func TestBdCloseReadableVerdictsUnchanged(t *testing.T) {
 // is a possible close of the branch bead: it is judged as a close of that bead
 // whatever ids it names and whatever reason its unreadable text seems to carry,
 // so the branch (four unmerged commits) refuses it. A command that does not
-// spell one is allowed, as before (gt-k6z48o).
+// spell one is allowed, as before.
 func TestUnreadableCommandFailsClosedInBdCloseInvariant(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
