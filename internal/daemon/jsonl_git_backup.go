@@ -100,9 +100,10 @@ const (
 // that a title merely contains a word: a pattern that fires on real work drops
 // real beads from the offsite backup every cycle, and verifyNoPollution cannot
 // see the loss because it shares the definition. So the generated
-// forms are matched exactly — an underscore test slug ("test_something", the
-// form the suites mint) or the "test issue <n>" titles the sweep creates — and
-// ordinary prose such as "Test coverage for X" or "test the pager" is kept.
+// forms are matched exactly — a title that is one underscore slug and nothing
+// else ("test_something", the form the suites mint) or the "test issue <n>"
+// titles the sweep creates — and ordinary prose such as "Test coverage for X",
+// "test the pager" or "test_foo: the sheet test builds fewer cells" is kept.
 // "Usage:" is case sensitive (a real bead starts "usage: ") and "--help" must
 // be the whole title (titles mention it in prose).
 var testPollutionIDPatterns = []*regexp.Regexp{
@@ -115,7 +116,7 @@ var testPollutionIDPatterns = []*regexp.Regexp{
 
 var testPollutionTitlePatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)^test[_\s]issue\b`), // "Test issue 42", "test issue for validation"
-	regexp.MustCompile(`(?i)^test_`),            // "test_something" (underscore slug)
+	regexp.MustCompile(`(?i)^test_\S*$`),        // "test_something", the whole title
 	regexp.MustCompile(`^--help$`),              // "--help" CLI artifact, exact title only
 	regexp.MustCompile(`^Usage:\s`),             // "Usage: ..." CLI help output
 }

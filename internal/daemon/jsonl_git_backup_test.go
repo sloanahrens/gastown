@@ -399,6 +399,16 @@ func TestIsTestPollution(t *testing.T) {
 			expected: true,
 		},
 		{
+			name:     "real title test_artifact_formats with prose",
+			record:   map[string]interface{}{"id": "gt-slug1", "title": "test_artifact_formats: the cell-limit sheet test builds 10,000 cells"},
+			expected: false,
+		},
+		{
+			name:     "real title test_write_route_roles with prose",
+			record:   map[string]interface{}{"id": "gt-slug2", "title": "test_write_route_roles rows share one app"},
+			expected: false,
+		},
+		{
 			name:     "real bead titled test the pager",
 			record:   map[string]interface{}{"id": "gt-ok1", "title": "test the pager"},
 			expected: false,
