@@ -269,8 +269,7 @@ func (w *flakyWriter) DeleteIssues(ids ...string) error {
 
 // TestPurgeCountsRetriedChunks: a purge whose delete chunk rides out two
 // serialization failures deletes the chunk, reports no failed chunk, and counts
-// the chunk once in RetriedChunks. The backoff is injected, so nothing waits
-// (gt-ujklm, gt-n0mcm).
+// the chunk once in RetriedChunks. The backoff is injected, so nothing waits.
 func TestPurgeCountsRetriedChunks(t *testing.T) {
 	t.Parallel()
 	old := time.Now().UTC().Add(-30 * 24 * time.Hour)
@@ -326,7 +325,7 @@ func (w *chunkWriter) DeleteIssues(ids ...string) error {
 
 // TestDeleteInChunks: a failed chunk keeps the count of the chunks that did
 // delete, names the failed chunk's id range and error, and returns the joined
-// error (gt-2wesb).
+// error.
 func TestDeleteInChunks(t *testing.T) {
 	t.Parallel()
 	ids := make([]string, DefaultBatchSize*2+1)
@@ -389,7 +388,7 @@ func recordingSleep() (func(time.Duration), *[]time.Duration) {
 
 // TestDeleteInChunksRetriesATransientFailure: a chunk bd refused with a
 // serialization failure twice and then accepted is deleted once, counted once,
-// and the waits between the attempts are 1 s and 2 s (gt-ujklm).
+// and the waits between the attempts are 1 s and 2 s.
 func TestDeleteInChunksRetriesATransientFailure(t *testing.T) {
 	t.Parallel()
 	ids := []string{"w-a", "w-b", "w-c"}
@@ -415,8 +414,7 @@ func TestDeleteInChunksRetriesATransientFailure(t *testing.T) {
 }
 
 // TestDeleteInChunksDoesNotRetryAPermanentError: a permanent refusal is
-// attempted once, waits for nothing, and is reported as a failed chunk
-// (gt-ujklm).
+// attempted once, waits for nothing, and is reported as a failed chunk.
 func TestDeleteInChunksDoesNotRetryAPermanentError(t *testing.T) {
 	t.Parallel()
 	ids := []string{"w-a", "w-b"}
@@ -443,7 +441,7 @@ func TestDeleteInChunksDoesNotRetryAPermanentError(t *testing.T) {
 
 // TestDeleteInChunksGivesUpAfterThreeAttempts: a chunk that fails transiently
 // every time is tried three times and reported failed, while the next chunk
-// still deletes (gt-ujklm).
+// still deletes.
 func TestDeleteInChunksGivesUpAfterThreeAttempts(t *testing.T) {
 	t.Parallel()
 	ids := make([]string, DefaultBatchSize*2)
@@ -482,7 +480,7 @@ func TestDeleteInChunksGivesUpAfterThreeAttempts(t *testing.T) {
 // TestIsTransientDeleteError is the classification on its own: a rolled-back
 // conflict and a connection that died before the command ran may be retried.
 // A lost reply may not, because the delete may have landed; a refusal, a bad
-// id and a nil error may not either (gt-ujklm, gt-n0mcm).
+// id and a nil error may not either.
 func TestIsTransientDeleteError(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -514,7 +512,7 @@ func TestIsTransientDeleteError(t *testing.T) {
 
 // TestPurgeKeepsPartialCountOnFailure: a purge whose second delete chunk fails
 // returns the count the first chunk deleted together with the error, so the
-// caller reports a partial purge rather than nothing (gt-2wesb).
+// caller reports a partial purge rather than nothing.
 func TestPurgeKeepsPartialCountOnFailure(t *testing.T) {
 	t.Parallel()
 	old := time.Now().UTC().Add(-30 * 24 * time.Hour)
