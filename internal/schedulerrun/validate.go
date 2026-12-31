@@ -23,7 +23,7 @@ const ReasonStartupBackoff = "startup-backoff"
 
 // validateForDispatch refuses a planned bead before the sling runs.
 //
-// Cross-rig prefix guard (gt-el4): a bead whose ID prefix does not match the
+// Cross-rig prefix guard: a bead whose ID prefix does not match the
 // target rig's registered prefix must not be dispatched — the polecat would
 // land in a rig DB that cannot resolve the bead and hang in prime. The refusal
 // is escalated (debounced per rig/prefix) so a stuck context surfaces to the
@@ -100,7 +100,7 @@ func (r *runner) validateDryRun(townRoot string, plan capacity.DispatchPlan) cap
 // planDispatch batches the ready beads a run can actually dispatch. The rig
 // hold and the startup backoff are applied before PlanDispatch: a held bead at
 // the head of the queue must not take the batch slot, or every bead behind it
-// starves (gt-duisv).
+// starves.
 func (r *runner) planDispatch(townRoot string, freeSeats, batchSize int, ready []capacity.PendingBead) capacity.DispatchPlan {
 	dispatchable := r.dropStartupBackoffBeads(townRoot, r.dropRigHeldBeads(townRoot, capacity.DispatchPlan{ToDispatch: ready}))
 	if len(dispatchable.ToDispatch) == 0 && dispatchable.Skipped > 0 {
@@ -116,7 +116,7 @@ func (r *runner) planDispatch(townRoot string, freeSeats, batchSize int, ready [
 // dropRigHeldBeads removes from the plan every bead whose target rig is held
 // by its own ESTOP.<rig> (dispatch.RigHold), counting each as skipped rather
 // than failed: the bead's sling context stays open and queued, so the first
-// run after the rig is released dispatches it (gt-ifijm). When the hold leaves
+// run after the rig is released dispatches it. When the hold leaves
 // nothing to dispatch the plan's Reason becomes ReasonRigHeld.
 func (r *runner) dropRigHeldBeads(townRoot string, plan capacity.DispatchPlan) capacity.DispatchPlan {
 	kept := plan.ToDispatch[:0:0]
@@ -142,7 +142,7 @@ func (r *runner) dropRigHeldBeads(townRoot string, plan capacity.DispatchPlan) c
 // resting after a failure at session start (dispatch.StartupBackoff), counting
 // each as skipped rather than failed: the bead is open and unassigned, so the
 // first run after its window dispatches it. Without the check the scheduler
-// re-slings it on every tick, and each attempt fails the same way (gt-811f6).
+// re-slings it on every tick, and each attempt fails the same way.
 // A bead with no record, or one whose record cannot be read, is dispatched as
 // before, and an operator's own sling never comes through here.
 func (r *runner) dropStartupBackoffBeads(townRoot string, plan capacity.DispatchPlan) capacity.DispatchPlan {
@@ -195,7 +195,7 @@ func (r *runner) recordFailure(townBeads beads.Client, b capacity.PendingBead, d
 // then the rig's own config.json. An empty answer means the rig declares no
 // prefix, which capacity.AcceptsPrefix reports as a refusal. A config.json
 // that does not decode is reported once rather than read as declaring no
-// prefix (gt-8xk9k).
+// prefix.
 func rigBeadsPrefix(townRoot, rigPath, rigName string) string {
 	rigsConfigPath := constants.MayorRigsPath(townRoot)
 	if rigsConfig, err := config.LoadRigsConfig(rigsConfigPath); err == nil {
