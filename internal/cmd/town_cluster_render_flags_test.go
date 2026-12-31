@@ -83,7 +83,7 @@ func TestRenderFlagsSaveLoadRoundTrip(t *testing.T) {
 // TestMountedSecretsFlagRecorded holds --mounted-secrets to the recorded
 // flags: the flag takes a comma list, a named list is written under its key and
 // replayed, and an explicit empty list is written as given so a replay keeps it
-// apart from a flag that was never named (gt-y8nrv8).
+// apart from a flag that was never named.
 func TestMountedSecretsFlagRecorded(t *testing.T) {
 	t.Parallel()
 	if flag := townClusterRenderCmd.Flags().Lookup("mounted-secrets"); flag == nil {
@@ -182,7 +182,7 @@ func TestMountedSecretsFlagRecorded(t *testing.T) {
 
 // TestMountedSecretsFlagEmptyListRecorded: the record writes the given bit of
 // --mounted-secrets beside its list, so an explicit empty list replays as given
-// and an unnamed flag as unset (gt-vxyq05). A record the gt-y8nrv8 build wrote
+// and an unnamed flag as unset. A record the gt-y8nrv8 build wrote
 // has no given key, and its list alone answers the bit.
 func TestMountedSecretsFlagEmptyListRecorded(t *testing.T) {
 	t.Parallel()
@@ -896,7 +896,7 @@ func TestTownClusterRenderFlagsRefuseBadCloudPaths(t *testing.T) {
 
 // TestTownClusterRenderFlagsCloudHostPathsAreRegistered: both cloud directory
 // flags exist and are empty by default, so a render that names neither mounts
-// nothing (gt-s8yd4x).
+// nothing.
 func TestTownClusterRenderFlagsCloudHostPathsAreRegistered(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"cloud-reports-host-path", "cloud-releases-host-path"} {
@@ -912,8 +912,7 @@ func TestTownClusterRenderFlagsCloudHostPathsAreRegistered(t *testing.T) {
 // both directories in either), the recorded-flags mirror and a replay from it. The
 // two mirror keys are written only when set, so a render with neither flag writes
 // the mirror file it wrote before: its mirror has no cloud_ key at all, and its
-// Values leave both fields empty, the input the daemon package's own goldens pin
-// (gt-s8yd4x).
+// Values leave both fields empty, the input the daemon package's own goldens pin.
 func TestTownClusterRenderFlagsCarryTheCloudHostPaths(t *testing.T) {
 	t.Parallel()
 	const reports = "/Users/Shared/gt-cloud/reports"
@@ -995,7 +994,7 @@ func TestTownClusterRenderFlagsCarryTheCloudHostPaths(t *testing.T) {
 // (read-write live, read-only in a rehearsal), a render without the flag is the
 // same Deployment with that volume and mount taken out, and a relative path is
 // refused through the render by the daemon's own
-// validateTownStateBackupHostPath (gt-3c4ppq).
+// validateTownStateBackupHostPath.
 func TestClusterRenderTownStateBackupHostPath(t *testing.T) {
 	t.Parallel()
 	const path = "/Users/Shared/gt-backups/town-state"
@@ -1083,7 +1082,7 @@ func TestClusterRenderTownStateBackupHostPath(t *testing.T) {
 // TestClusterRenderRecordedFlagsTownStateBackupHostPath holds
 // --town-state-backup-host-path to the recorded flags: --record-flags writes
 // the path into the file, and a later --use-recorded render of that town, with
-// the flag unnamed, mounts the recorded host directory (gt-6iyjli).
+// the flag unnamed, mounts the recorded host directory.
 func TestClusterRenderRecordedFlagsTownStateBackupHostPath(t *testing.T) {
 	t.Parallel()
 	const path = "/Users/Shared/gt-backups/town-state"
@@ -1130,7 +1129,7 @@ func TestClusterRenderRecordedFlagsTownStateBackupHostPath(t *testing.T) {
 // TestClusterRenderFlagsRecordTheSbxClusterAndPaths holds the gt-sbx cluster and
 // its three paths to the record: --record-flags saves them under their keys, and
 // a replay that names none of them restores them, so a later drift or plan run
-// reads the same sandbox render back (gt-u4q8if).
+// reads the same sandbox render back.
 func TestClusterRenderFlagsRecordTheSbxClusterAndPaths(t *testing.T) {
 	t.Parallel()
 	want := renderFlagsFixture()
@@ -1182,7 +1181,7 @@ func TestClusterRenderFlagsRecordTheSbxClusterAndPaths(t *testing.T) {
 // TestClusterRenderFlagsOldRecordLoadsAsControl: a record written before the
 // cluster and the sandbox paths were recorded loads, its own flags keep their
 // meaning, and it reads as the control render with no sandbox paths, so an old
-// file cannot restore a gt-sbx run (gt-u4q8if).
+// file cannot restore a gt-sbx run.
 func TestClusterRenderFlagsOldRecordLoadsAsControl(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "render-flags.json")
@@ -1210,7 +1209,7 @@ func TestClusterRenderFlagsOldRecordLoadsAsControl(t *testing.T) {
 
 // TestClusterRenderFlagsOldRecordReplaysTheControlRender: a record written before
 // the cluster was recorded replays through --use-recorded as the control render:
-// its own flags come back, and no sandbox path rides along (gt-2bj447).
+// its own flags come back, and no sandbox path rides along.
 func TestClusterRenderFlagsOldRecordReplaysTheControlRender(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "render-flags.json")
@@ -1241,7 +1240,7 @@ func TestClusterRenderFlagsOldRecordReplaysTheControlRender(t *testing.T) {
 
 // TestClusterRenderFlagsCommandLineOverridesTheRecordedSbx: a flag named on the
 // command line wins over the recorded cluster and sandbox paths, and each flag
-// not named is still replayed from the record, one by one (gt-2bj447).
+// not named is still replayed from the record, one by one.
 func TestClusterRenderFlagsCommandLineOverridesTheRecordedSbx(t *testing.T) {
 	t.Parallel()
 	recorded := renderFlagsFixture()
@@ -1478,7 +1477,7 @@ func TestRenderFlagsChildMemoryLimitRoundTrip(t *testing.T) {
 	}
 }
 
-// TestRenderFlagsChildMemoryLimitWrittenOnlyWhenSet holds the child GOMEMLIMIT key out of a record with an empty limit and in one that sets it (gt-0lxviu).
+// TestRenderFlagsChildMemoryLimitWrittenOnlyWhenSet holds the child GOMEMLIMIT key out of a record with an empty limit and in one that sets it.
 func TestRenderFlagsChildMemoryLimitWrittenOnlyWhenSet(t *testing.T) {
 	t.Parallel()
 	for _, limit := range []string{"", "512MiB"} {

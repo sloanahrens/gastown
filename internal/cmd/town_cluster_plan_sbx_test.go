@@ -264,7 +264,7 @@ func TestClusterShapeSbxPlanRefuses(t *testing.T) {
 	}
 }
 
-// TestClusterShapeSbxPlanRefusesForbiddenSecret: a gt-sbx Deployment mounting a Secret the apply identity may not read refuses it and defers nothing (gt-gcr0j8).
+// TestClusterShapeSbxPlanRefusesForbiddenSecret: a gt-sbx Deployment mounting a Secret the apply identity may not read refuses it and defers nothing.
 func TestClusterShapeSbxPlanRefusesForbiddenSecret(t *testing.T) {
 	t.Parallel()
 	kube := func(ctx context.Context, dir string, env []string, name string, args ...string) (string, int, error) {

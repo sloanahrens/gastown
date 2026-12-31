@@ -138,7 +138,7 @@ func TestTownDeployerRequestWrites(t *testing.T) {
 }
 
 // TestTownDeployerRequestDaemonHold: --daemon-landing-hold writes daemon_hold
-// into the request, and an empty flag keeps the three-key request (gt-h7rywi).
+// into the request, and an empty flag keeps the three-key request.
 func TestTownDeployerRequestDaemonHold(t *testing.T) {
 	t.Parallel()
 

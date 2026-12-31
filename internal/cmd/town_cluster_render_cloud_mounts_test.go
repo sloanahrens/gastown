@@ -13,7 +13,7 @@ import (
 // directories to the two read-only hostPath mounts and the two daemon
 // environment names, and a render naming neither to the same Deployment with
 // those entries taken out: the whole Deployment, so a stray empty volume, mount
-// or variable fails it (gt-9n1jmp).
+// or variable fails it.
 func TestTownClusterRenderCloudInputMounts(t *testing.T) {
 	t.Parallel()
 	inputs := []struct{ path, volume, env string }{

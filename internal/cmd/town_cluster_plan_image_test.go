@@ -88,7 +88,7 @@ func TestClusterShapePlanImageRollShape(t *testing.T) {
 }
 
 // TestClusterShapePlanImageRollRefusal drives planImageRollRefusal: it names the
-// update Job as the way to roll an image and carries no image digest (gt-aphudu).
+// update Job as the way to roll an image and carries no image digest.
 func TestClusterShapePlanImageRollRefusal(t *testing.T) {
 	t.Parallel()
 	err := planImageRollRefusal()

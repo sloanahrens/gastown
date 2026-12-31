@@ -17,7 +17,7 @@ func failingProbe(t *testing.T) func(string) (bool, error) {
 }
 
 // TestResolveSecretMountsGivenMountsListedNamesOnly: with given true a listed
-// name is mounted and an unlisted one is not, in any order (gt-4x9phz).
+// name is mounted and an unlisted one is not, in any order.
 func TestResolveSecretMountsGivenMountsListedNamesOnly(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
