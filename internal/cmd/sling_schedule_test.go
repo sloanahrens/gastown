@@ -49,8 +49,7 @@ func TestAreScheduledFailClosed(t *testing.T) {
 // TestShouldDeferDispatchNoTownIsDirect pins the one case where an absent
 // answer legitimately means "direct dispatch": the cwd is readable and simply
 // not inside a town. It must not fall through to LoadOrCreateTownSettings
-// with an empty root, which would write settings/config.json into the cwd
-// (gt-udrrw, gt-bfale).
+// with an empty root, which would write settings/config.json into the cwd.
 func TestShouldDeferDispatchNoTownIsDirect(t *testing.T) {
 	t.Parallel()
 	deferred, err := shouldDeferDispatchWith(
@@ -255,8 +254,8 @@ func (f failingCreateContexts) Create(beads.CreateOptions) (*beads.Issue, error)
 
 // TestScheduleSlingTouchesContextStamp: the dispatch heartbeat answers "nothing
 // is scheduled" without reading a database while no context has been created
-// since its last empty scan, so a schedule that creates one has to stamp it
-// (gt-66e5d). A creation that fails writes no context and touches nothing.
+// since its last empty scan, so a schedule that creates one has to stamp it.
+// A creation that fails writes no context and touches nothing.
 func TestScheduleSlingTouchesContextStamp(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

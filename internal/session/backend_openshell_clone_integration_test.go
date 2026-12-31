@@ -57,7 +57,7 @@ func TestIntegrationCloneScriptLeavesOriginMainForGTDone(t *testing.T) {
 // carry no .gitignore, and checks the fresh clone ignores the seat's runtime
 // files through .git/info/exclude alone. An hm seat committed
 // .runtime/agent.lock, .beads/redirect and .claude/commands/*.md when that file
-// was still git's untouched template (hm-b7c).
+// was still git's untouched template.
 func TestIntegrationSeatCloneIgnoresRuntimeFiles(t *testing.T) {
 	t.Parallel()
 	remote := cloneReplayRemote(t, []string{"main", openshellTestBranch})

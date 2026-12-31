@@ -21,7 +21,7 @@ import (
 )
 
 // gt pool migrate converts a town config that still holds the two-seat keys
-// into the seat map (gt-mukgk). Those keys are rejected at load, so the typed
+// into the seat map. Those keys are rejected at load, so the typed
 // loaders cannot read the file it works on: it reads and writes the files as
 // raw JSON trees, and checks the result loads before it writes anything.
 

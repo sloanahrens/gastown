@@ -501,7 +501,7 @@ type PolecatListItem struct {
 	Blockers             []string `json:"blockers,omitempty"`
 	// SessionRunning is true when the seat's session is listed: for a sandbox
 	// seat its record exists in the sandbox registry, tmux inside is not asked,
-	// and the patrol has not sampled its session gone (gt-kxlgzr, gt-6o9a9i).
+	// and the patrol has not sampled its session gone.
 	SessionRunning   bool   `json:"session_running"`
 	Zombie           bool   `json:"zombie,omitempty"`
 	Foreign          bool   `json:"foreign,omitempty"`
@@ -517,7 +517,7 @@ type PolecatListItem struct {
 // spawning says the agent bead is still inside its spawn grace (see
 // polecatInventoryItem.Spawning): the dispatch is in flight, so the "session
 // dead + work assigned → stalled" rewrite below must not fire. A grace applied
-// in the inventory but undone here is the same polecat read two ways (gt-yteq).
+// in the inventory but undone here is the same polecat read two ways.
 func effectivePolecatState(item PolecatListItem, spawning bool) polecat.State {
 	state := item.State
 	// A running session only implies working when there is active work attached.
@@ -542,7 +542,7 @@ func effectivePolecatState(item PolecatListItem, spawning bool) polecat.State {
 // the Witness uses (config.RecoveryThresholds.HeartbeatStartupGrace, default
 // 5m), so list and witness agree on when spawning ends. An unreadable town root
 // yields the compiled-in default: the grace only ever delays a stalled verdict,
-// so failing to read the config must not fail it off (gt-yteq).
+// so failing to read the config must not fail it off.
 func polecatSpawnGraceWindow(townRoot string) time.Duration {
 	if strings.TrimSpace(townRoot) == "" {
 		return config.DefaultRecoveryHeartbeatStartupGrace
@@ -641,22 +641,21 @@ func getPolecatManager(rigName string) (*polecat.Manager, *rig.Rig, error) {
 }
 
 // preloadRigSeats warms the reads one rig's seat build makes, in ONE bd sql
-// round trip: the wisps table for the agent-bead join (gt-92zx) and the MR
+// round trip: the wisps table for the agent-bead join and the MR
 // index, and the issues table for the agent-bead and MR rows and the
-// active-work listing (gt-0hmt2), each carrying the dependency rows
-// ListMergeRequests hydrates from (gt-7dctf). They share a statement because
-// one caller wants all of it at once and each read is a subprocess (gt-59p7e).
+// active-work listing, each carrying the dependency rows
+// ListMergeRequests hydrates from. They share a statement because
+// one caller wants all of it at once and each read is a subprocess.
 //
 // A failure is a warning on warn, never fatal to the list: every reader falls
 // back to its own per-call query. On a rig the route table puts on the tracker
 // there is nothing to warm and nothing is read, so nothing is warned — the
-// per-call path is that rig's only path (gt-p85pw.108).
+// per-call path is that rig's only path.
 //
 // The gateway's refusal of the preload's bd sql with HTTP 403 is the policy as
-// written: sql is write class and the read token is excluded (gt-bbclhr). The
+// written: sql is write class and the read token is excluded. The
 // dashboard is one long-lived process that polls, so once that refusal is seen
-// the process stops asking: every later call sends nothing and warns nothing
-// (gt-uv89bw).
+// the process stops asking: every later call sends nothing and warns nothing.
 func preloadRigSeats(warn io.Writer, bd *beads.Beads, rigName string) {
 	if preloadSeatsRefused.Load() {
 		return
@@ -682,7 +681,7 @@ const bdSQLVerb = "sql"
 
 // gatewayRefusedSQL reports whether err is the bd gateway's HTTP 403 refusal of
 // a bd sql call, by the wording gtwrap produces. It is the same convention
-// beads' allowStaleAnswer reads for the --allow-stale refusal (gt-d3v0iu). Any
+// beads' allowStaleAnswer reads for the --allow-stale refusal. Any
 // other error is a warning for that call only.
 func gatewayRefusedSQL(err error) bool {
 	msg := err.Error()
@@ -694,8 +693,7 @@ func gatewayRefusedSQL(err error) bool {
 // session, in the same order the listing used to produce them when this was
 // inline in runPolecatList's per-rig loop. Called once per rig — concurrently
 // across rigs, bounded by polecatSeatPoolSize — so `--all` overlaps every
-// rig's Dolt round trips instead of paying them one rig after another
-// (gt-92zx).
+// rig's Dolt round trips instead of paying them one rig after another.
 func buildRigSeats(r *rig.Rig, sessions polecatSessionSet, spawnWindow time.Duration, now time.Time) []polecatSeat {
 	return buildRigSeatsFor(r, sessions, spawnWindow, now, "")
 }
@@ -703,7 +701,7 @@ func buildRigSeats(r *rig.Rig, sessions polecatSessionSet, spawnWindow time.Dura
 // buildRigSeatsFor is buildRigSeats narrowed to one polecat when only is set:
 // just that worktree's seat, and no orphan-session rows. `gt polecat status`
 // uses it so the state it prints comes out of the same row builder `gt polecat
-// list` renders, not a second derivation that can disagree (gt-aj7).
+// list` renders, not a second derivation that can disagree.
 func buildRigSeatsFor(r *rig.Rig, sessions polecatSessionSet, spawnWindow time.Duration, now time.Time, only string) []polecatSeat {
 	return buildRigSeatsOn(os.Stderr, beads.New(r.Path), r, sessions, spawnWindow, now, only)
 }
@@ -726,7 +724,7 @@ func buildRigSeatsReading(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions 
 	// directory listing, an in-memory lookup), so they come first: the
 	// queries below are the expensive part — several Dolt CLI round trips per
 	// rig — and a rig with no polecat directory and no tmux session has no row
-	// to build out of any of them (gt-8q0s).
+	// to build out of any of them.
 	polecatNames, err := listPolecatDirectoryNames(r.Path)
 	if err != nil {
 		fmt.Fprintf(warn, "warning: failed to list polecats in %s: %v\n", r.Name, err)
@@ -747,12 +745,12 @@ func buildRigSeatsReading(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions 
 	// one decision, made by the beads package from the route that names this
 	// wrapper's beads directory; a second opinion here could disagree with it
 	// (a rig name is not that route) and would read the table again on every
-	// Dolt rig (gt-mmgum).
+	// Dolt rig.
 	preloadRigSeats(warn, bd, r.Name)
 
 	// No merge-request index is read: the row builder leaves MRID, MRStatus and
-	// ActiveMR empty (gt-t9yiiw), and the env takes the zero index until a later
-	// bead removes the parameter (gt-z3hbwr).
+	// ActiveMR empty, and the env takes the zero index until a later
+	// bead removes the parameter.
 
 	// One read per seat feeds the hook map, the read-ahead batch and the seat. A
 	// failed read keeps no fields and lists as holding work, never as free. The
@@ -791,12 +789,11 @@ func buildRigSeatsReading(warn io.Writer, bd *beads.Beads, r *rig.Rig, sessions 
 	}
 
 	// Every bead a seat looks up by id, read in one batch before the seats
-	// resolve (gt-9bjd3): the hook, the source issue (the assigned work, or the
+	// resolve: the hook, the source issue (the assigned work, or the
 	// last one) and the work the listing found. Each seat is then served from
 	// memory rather than one bd show per polecat. The ids are the seats' own
 	// values. active_mr is left out: nothing writes the field since the merge
-	// queue was deleted, so a read-ahead of it could fetch only stale residue
-	// (gt-5aqaqp).
+	// queue was deleted, so a read-ahead of it could fetch only stale residue.
 	hookIDs := make([]string, 0, 4*len(polecatNames))
 	for _, name := range polecatNames {
 		if w := activeWork[name]; w != nil {
@@ -958,7 +955,7 @@ func polecatListRigArgNote(all bool, args []string) string {
 // polecatListRunningLegend returns the legend line `gt polecat list` appends
 // when a row prints the filled session mark: the session is listed, and for a
 // sandbox seat its record exists and the patrol has not sampled its session
-// gone (gt-kxlgzr, gt-6o9a9i).
+// gone.
 func polecatListRunningLegend(rows []PolecatListItem) string {
 	for _, p := range rows {
 		if p.SessionRunning {
@@ -1002,7 +999,7 @@ func runPolecatList(cmd *cobra.Command, args []string) error {
 	// would call it stalled (config.RecoveryThresholds.HeartbeatStartupGrace,
 	// default 5m). An unreadable town root falls back to the compiled-in
 	// default rather than switching grace off — grace only ever delays the
-	// stalled verdict (gt-yteq). One clock for the whole listing, so every
+	// stalled verdict. One clock for the whole listing, so every
 	// polecat is judged against the same instant.
 	townRoot, _ := workspace.FindFromCwd()
 	spawnWindow := polecatSpawnGraceWindow(townRoot)
@@ -1010,7 +1007,7 @@ func runPolecatList(cmd *cobra.Command, args []string) error {
 	// Every rig's rows, in rig order, fetched concurrently (bounded, same
 	// pool sizing as the seat probe below): each rig only pays a handful of
 	// Dolt CLI round trips, not CPU-bound work, so overlapping them is what
-	// keeps `--all` from paying every rig's list time serially (gt-92zx) —
+	// keeps `--all` from paying every rig's list time serially —
 	// the previous per-rig loop is what made a many-rig town time out.
 	rigSeats := buildAllRigSeats(rigs, func(r *rig.Rig) []polecatSeat {
 		return buildRigSeats(r, sessions, spawnWindow, now)
@@ -1278,7 +1275,7 @@ func polecatListRow(reg *session.PrefixRegistry, r *rig.Rig, name string) (Polec
 
 // polecatAssignedIssue is the issue a polecat's row reports as assigned work:
 // none for a spawning seat. loadFromBeads gives a spawning seat the hook_bead
-// of its claim as Issue, which is a claim and not yet hooked work (gt-9d12ys).
+// of its claim as Issue, which is a claim and not yet hooked work.
 func polecatAssignedIssue(state polecat.State, issue string) string {
 	if state == polecat.StateSpawning {
 		return ""
@@ -1339,7 +1336,7 @@ func runPolecatStatus(cmd *cobra.Command, args []string) error {
 	// polecat. Manager.Get derives state from hooked/assigned issues alone, so
 	// an agent bead still saying agent_state=working with no live session read
 	// "idle" here while list read "stalled" — the two surfaces disagreeing on
-	// the one signal the witness acts on (gt-aj7).
+	// the one signal the witness acts on.
 	if row, ok := polecatListRow(townRegistry(), r, polecatName); ok {
 		reconcilePolecatWithListRow(p, row)
 	}
@@ -1770,7 +1767,7 @@ type RecoveryStatus struct {
 	GitStateReason      string `json:"git_state_reason,omitempty"`
 	// SandboxPhase is the phase the gateway reported for a sandbox seat whose
 	// sandbox it still lists (Running, Stopped, Error...), empty when the seat
-	// has no such sandbox or the gateway did not say (gt-dtel4n).
+	// has no such sandbox or the gateway did not say.
 	SandboxPhase string `json:"sandbox_phase,omitempty"`
 }
 
@@ -1827,8 +1824,8 @@ func runPolecatCheckRecoveryBatch(cmd *cobra.Command, args []string) error {
 	// The merge-request preload degrades into a warning, so a failed one leaves
 	// every polecat to its own per-ID bd list instead of the sweep silently
 	// reporting the same wrong data for all of them — the same
-	// degrade-per-query pattern loadBeadsBatch uses for runPolecatList
-	// (gt-ls4u). It stays a store-side preload (PreloadMergeRequests) because
+	// degrade-per-query pattern loadBeadsBatch uses for runPolecatList.
+	// It stays a store-side preload (PreloadMergeRequests) because
 	// the wisp index it warms is engine state no Client method exposes
 	// (gt-7iwy0.4.7 notes).
 	//
@@ -1852,7 +1849,7 @@ func runPolecatCheckRecoveryBatch(cmd *cobra.Command, args []string) error {
 	}
 
 	// The record is the seat's own account of its turn, and the batch's
-	// record-only shortcut reads it alone (gt-1qmign).
+	// record-only shortcut reads it alone.
 	townRoot := filepath.Dir(r.Path)
 	record := func(rigName, polecatName string, beadFields *beads.AgentFields) (*beads.AgentFields, error) {
 		return townSeatAgentFields(townRoot, rigName, polecatName, beadFields)
@@ -1970,10 +1967,9 @@ func checkRecoveryForPolecat(bd recoveryBeads, r *rig.Rig, rigName, polecatName 
 
 // checkRecoveryForPolecatWith is checkRecoveryForPolecat with the sandbox probe
 // passed in: a running sandbox seat's host worktree is a stale leftover, so its
-// git facts come from the gateway and the host clone is never measured
-// (gt-qq6rg.2). A seat whose sandbox the gateway affirms gone is judged from
-// what survives on the host, its worktree or the shared repo's branch ref
-// (gt-zgoo3).
+// git facts come from the gateway and the host clone is never measured.
+// A seat whose sandbox the gateway affirms gone is judged from
+// what survives on the host, its worktree or the shared repo's branch ref.
 func checkRecoveryForPolecatWith(sandboxEnv sandboxSeatEnv, bd recoveryBeads, r *rig.Rig, rigName, polecatName string, p *polecat.Polecat, reconcileCleanup bool) RecoveryStatus {
 	assignee := fmt.Sprintf("%s/polecats/%s", rigName, polecatName)
 	// The intent record decides the seat's agent fields; an unreadable record
@@ -1984,7 +1980,7 @@ func checkRecoveryForPolecatWith(sandboxEnv sandboxSeatEnv, bd recoveryBeads, r 
 	sandboxed := false
 	// sandboxGone records the gateway's affirmative answer before the host
 	// worktree is measured: the lost-work rule reads it even when the
-	// measurement itself fails closed (gt-zgoo3).
+	// measurement itself fails closed.
 	sandboxGone := false
 	if fields != nil && sandboxEnv.probe != nil {
 		sandboxLive, sandboxed = sandboxEnv.probe(strings.TrimSpace(fields.Agent), polecatSessionNameIn(rigName, polecatName))
@@ -2017,7 +2013,7 @@ func checkRecoveryForPolecatWith(sandboxEnv sandboxSeatEnv, bd recoveryBeads, r 
 	// branch has an extra sourceHint input, so resolving it here unconditionally
 	// used to mean the agent-bead-found branch immediately discarded and
 	// recomputed it, paying for recoveryTargetRefs' bd lookups (including a
-	// FindMRForBranchAny call) twice per check-recovery invocation (gt-ct3).
+	// FindMRForBranchAny call) twice per check-recovery invocation.
 	var targetRefs []string
 	var targetRefLookupFailed bool
 	var mrForBranch *beads.Issue
@@ -2072,7 +2068,7 @@ func checkRecoveryForPolecatWith(sandboxEnv sandboxSeatEnv, bd recoveryBeads, r 
 			facts.HookBeadSafe = false
 		}
 		// Read straight off p.Issue, so it stands even when no seat record
-		// answers (gt-pldt).
+		// answers.
 		facts.AssignedBeadTerminal = beadTerminal
 		loadGitState()
 		applyGitStateToWorkstateFacts(&facts, p.ClonePath, gitState, gitErr)
@@ -2101,8 +2097,7 @@ func checkRecoveryForPolecatWith(sandboxEnv sandboxSeatEnv, bd recoveryBeads, r 
 		applyHookDispositionToWorkstateFacts(&facts, hookBead, hookDisposition)
 		// A paused seat's blocked hook can be one the queue took back; the
 		// nuke gate already reads that handback as clearable, so recovery must
-		// not keep reporting hook-still-set for work the seat no longer holds
-		// (gt-srtykn).
+		// not keep reporting hook-still-set for work the seat no longer holds.
 		facts.HookHandedBack = recoveryHookHandedBack(bd, hookBead, fields.AgentState, assignee, hookDisposition)
 		facts.MRFailed = fields.MRFailed
 		partialSpawn, diagnostic := partialSpawnWithoutDurableHook(bd, fields, assignee, status.Issue)
@@ -2146,7 +2141,7 @@ func checkRecoveryForPolecatWith(sandboxEnv sandboxSeatEnv, bd recoveryBeads, r 
 		// Settled here, before the ignore-gate diagnostic below reads
 		// facts.WorkTerminal(), so that diagnostic and the classifier agree;
 		// the MQ verdict reads this one fact as submission evidence, so a
-		// terminal hook bead or active-MR source is not folded in (gt-pldt).
+		// terminal hook bead or active-MR source is not folded in.
 		facts.AssignedBeadTerminal = beadTerminal
 		// gt-hsg: cleanup-status ignoring for BOTH the "partial spawn never
 		// durably hooked" case and the "stale dirty status, live facts prove
@@ -2165,7 +2160,7 @@ func checkRecoveryForPolecatWith(sandboxEnv sandboxSeatEnv, bd recoveryBeads, r 
 		} else if sandboxGone {
 			// The record may name no branch; the host judgement above resolved
 			// the one the sandbox pushed, so the lost-work check asks origin
-			// about that branch instead of the blank record (gt-pemnyi).
+			// about that branch instead of the blank record.
 			applySandboxLostWorkFacts(&facts, sandboxEnv, bd, r.Path, polecat.SandboxSeatFieldsWithBranch(fields, sandboxLive), hookBead, sourceHint, polecatName)
 		}
 		// gt-ivvgu: this diagnostic used to call ResolveIgnoreCleanupStatus
@@ -2196,7 +2191,7 @@ func checkRecoveryForPolecatWith(sandboxEnv sandboxSeatEnv, bd recoveryBeads, r 
 	disposition := polecat.DecideWorkstate(input)
 	// The workstate verdict does not model the agentpause marker, so overlay the
 	// same park refusal `gt polecat list` applies (WithParked) or a parked seat
-	// reports reusable here while the allocator refuses it (gt-b2jk0).
+	// reports reusable here while the allocator refuses it.
 	// WithParked only clears Reusable and rewords Reason/ReuseStatus/Blockers:
 	// verdict, safe_to_nuke, needs_recovery and counts_toward_capacity stay as
 	// DecideWorkstate computed them.
@@ -2279,7 +2274,7 @@ func renderCheckRecoveryText(w io.Writer, status RecoveryStatus) {
 		fmt.Fprintf(w, "  Verdict:         %s\n", style.Error.Render("NEEDS_RECOVERY"))
 		if status.Reason != "" {
 			// The predicate family the classifier used, so the text names the
-			// same thing --json's reason field does (gt-3r1h).
+			// same thing --json's reason field does.
 			fmt.Fprintf(w, "  Reason:          %s\n", status.Reason)
 		}
 		fmt.Fprintln(w)
@@ -2300,8 +2295,7 @@ func renderCheckRecoveryText(w io.Writer, status RecoveryStatus) {
 			// (WorkstateDisposition.Blockers), so a status that reaches here
 			// was assembled without it. Report that gap concretely instead of
 			// the former "refused by an unknown recovery predicate", which
-			// told the reader nothing and forced an escalation every time
-			// (gt-3r1h).
+			// told the reader nothing and forced an escalation every time.
 			fmt.Fprintf(w, "  %s Cleanup refused, but this status names no blocker (reason=%q).\n", style.Warning.Render("⚠"), status.Reason)
 			fmt.Fprintln(w, "  DecideWorkstate names a blocker for every refusal, so this status did not come from it. Report the gap before acting.")
 		}
@@ -2338,7 +2332,7 @@ func renderCheckRecoveryText(w io.Writer, status RecoveryStatus) {
 // applyHookDispositionToWorkstateFacts installs the live classification of a
 // hook reference on the facts the classifier reads. The four fields are one
 // answer, and a set half-copied by hand is how the reference gets read as if
-// it were the bead (gt-eqiid).
+// it were the bead.
 func applyHookDispositionToWorkstateFacts(facts *polecat.WorkstateFacts, hookBead string, d polecat.HookBeadDisposition) {
 	facts.HookBead = hookBead
 	facts.HookBeadSafe = d.Safe
@@ -2347,7 +2341,7 @@ func applyHookDispositionToWorkstateFacts(facts *polecat.WorkstateFacts, hookBea
 }
 
 // applyWorkLandedToWorkstateFacts records the landing evidence for the leftover
-// commits of the worktree at worktreePath (gt-jol0i). Bead choice and the
+// commits of the worktree at worktreePath. Bead choice and the
 // landed probe live in polecat.ApplyWorkLanded, which the reuse gate calls too;
 // this only opens the worktree, so every caller of the verdict asks one
 // predicate. rigPath is the seat's rig root, whose config names its landing
@@ -2368,7 +2362,7 @@ func applyWorkLandedToWorkstateFacts(facts *polecat.WorkstateFacts, open workLan
 // measured leftover to explain, and a landed head would waive an unmeasured
 // status. The list path (buildPolecatInventoryItem) and the pool's seat read
 // (poolPolecatSeatStateWith) both call this, so a seat is counted the way the
-// list shows it (gt-wfxa2).
+// list shows it.
 func applyLiveWorkLandedToWorkstateFacts(facts *polecat.WorkstateFacts, open workLandedOpener, worktreePath, rigPath string, store polecat.IssueReader, hookBead, branch string) {
 	if facts.GitStateSource != polecat.GitStateSourceLive {
 		return
@@ -2420,7 +2414,7 @@ func applyGitStateToWorkstateFacts(facts *polecat.WorkstateFacts, worktreePath s
 	// (gitStateOf) always names the fact that cleared Clean, so no host-seat
 	// verdict changes today. The guard stays unconditional: any future state
 	// that reports "not clean" without a counted fact must block rather than
-	// pass (gt-zgoo3).
+	// pass.
 	if !gitState.Clean && facts.UnpushedCommits == 0 && facts.StashCount == 0 && !facts.GitDirty {
 		facts.GitDirty = true
 		facts.GitDirtyReason = "git_state=has_uncommitted"
@@ -2431,7 +2425,7 @@ func applyGitStateToWorkstateFacts(facts *polecat.WorkstateFacts, worktreePath s
 // the caller already resolved via recoveryTargetRefs. FindMRForBranchAny scans
 // every gt:merge-request bead in the rig's Dolt db, so reusing it here instead
 // of querying again saves a second full scan on every check-recovery call for
-// a branch with submittable work (gt-ct3).
+// a branch with submittable work.
 //
 // bd is taken as issueShower rather than *beads.Beads because that is all this
 // needs (one Show call): a nil *beads.Beads converts to a NON-nil interface and
@@ -2443,7 +2437,7 @@ func applyGitStateToWorkstateFacts(facts *polecat.WorkstateFacts, worktreePath s
 // its own argument: it is a fact about the bead, and a caller-free parameter
 // slot is somewhere a wider notion of "terminal work ref" can be handed in
 // unnoticed — that is exactly how the MQ verdict widened to "submitted" for a
-// terminal hook bead (gt-pldt).
+// terminal hook bead.
 func applyMQFactsToWorkstateInput(input *polecat.WorkstateInput, status *RecoveryStatus, bd issueShower, worktreePath string, targetRefs []string, targetRefLookupFailed bool, gitState *GitState, gitErr error, mrForBranch *beads.Issue, mrForBranchErr error) {
 	if status.Branch == "" {
 		return
@@ -2484,8 +2478,7 @@ func applyWorkstateDispositionToRecoveryStatus(status *RecoveryStatus, dispositi
 	// Only a verdict that actually refuses carries recovery actions. SUBMITTED
 	// and WORKING report their blockers report-only (liveGitRiskBlockers), and
 	// synthesizing "preserve ... before cleanup" out of those would tell a
-	// --json consumer to recover a seat the same status says to leave alone
-	// (gt-eqiid).
+	// --json consumer to recover a seat the same status says to leave alone.
 	if disposition.NeedsRecovery {
 		status.RecoveryActions = recoveryActionsForBlockers(disposition.Blockers)
 	}
@@ -2646,11 +2639,11 @@ func reconcileCleanupStatusIfSafe(status *RecoveryStatus, townRoot string, seat 
 // cleanupReconcileFailedBlocker is the blocker a failed cleanup_status
 // reconcile adds. It is a constant because the recovery action for it is
 // derived by matching that blocker, exactly as the stash action matches
-// git_state=has_stash (gt-y6mhx).
+// git_state=has_stash.
 const cleanupReconcileFailedBlocker = "cleanup_reconcile_failed"
 
 // cleanupReconcileActor is the writer named to SetCleanupStatus. That write
-// records no actor (gt-v8ivf9), so the value only keeps the call shaped like
+// records no actor, so the value only keeps the call shaped like
 // recordCleanupStatusInIntent's "gt done".
 const cleanupReconcileActor = "gt polecat check-recovery"
 
@@ -2663,7 +2656,7 @@ const cleanupReconcileActor = "gt polecat check-recovery"
 // carries for the same recorded cleanup_status — the cleanup predicate's block
 // in DecideWorkstate: reason from cleanupStatusBlockReason, reuse_status
 // idle-recovery-needed, counts_toward_capacity true, and the recovery actions
-// for its blockers (gt-y6mhx).
+// for its blockers.
 func failCleanupReconcile(status *RecoveryStatus, blocker string) {
 	status.NeedsRecovery = true
 	status.Verdict = polecat.WorkstateVerdictNeedsRecovery
@@ -2763,8 +2756,7 @@ func recoveryActionsForBlockers(blockers []string) []string {
 		case strings.HasPrefix(blocker, cleanupReconcileFailedBlocker):
 			// The recorded cleanup_status still blocks reuse: the write that
 			// would have cleared it failed, so the seat stays at recovery
-			// until an operator clears it by hand or makes the write succeed
-			// (gt-y6mhx).
+			// until an operator clears it by hand or makes the write succeed.
 			return []string{"write cleanup_status=" + string(polecat.CleanupClean) + " on the agent bead (or rerun check-recovery --reconcile-cleanup once the write succeeds), then rerun check-recovery"}
 		}
 	}
@@ -2817,7 +2809,7 @@ func isRecoveryBaseBranch(branch string) bool {
 // for this branch" (e.g. applyMQFactsToWorkstateInput's submitted check) can
 // reuse it instead of re-running the same lookup — FindMRForBranchAny scans
 // every gt:merge-request bead in the rig's Dolt db, so repeating it per
-// check-recovery invocation was a real, measured cost (gt-ct3).
+// check-recovery invocation was a real, measured cost.
 func recoveryTargetRefs(bd recoveryBeads, issueID, activeMR, branch string, extraIssueIDs ...string) (refs []string, lookupFailed bool, mrForBranch *beads.Issue, mrForBranchErr error) {
 	appendMRTarget := func(issue *beads.Issue) {
 		if fields := beads.ParseMRFields(issue); fields != nil && fields.Target != "" {
@@ -2843,7 +2835,7 @@ func recoveryTargetRefs(bd recoveryBeads, issueID, activeMR, branch string, extr
 		// sourceHint (the caller's extraIssueIDs) is frequently identical to
 		// issueID (agentSourceIssueHint returns status.Issue verbatim whenever
 		// it's non-empty) — dedupe before showing, or the same bead gets a
-		// second bd subprocess call for no new information (gt-ct3).
+		// second bd subprocess call for no new information.
 		for _, candidateIssueID := range uniqueStrings(append([]string{issueID}, extraIssueIDs...)) {
 			if candidateIssueID == "" {
 				continue
@@ -3198,7 +3190,7 @@ var nukePreviewSafetyRefusal = nukePreviewRefusal{Clause: "without --force"}
 // nothing, and a preview that promised to nuke it disagreed with the run it
 // claims to describe. --force bypasses that gate, but not every gate: a forced
 // run still stops at preserveFailureBlocker when its self-preserve push fails,
-// so a target exposed to that is refused here too (gt-y6mhx).
+// so a target exposed to that is refused here too.
 func previewNukeDryRunBatch(w io.Writer, targets []polecatTarget, force bool, reg *session.PrefixRegistry,
 	deps nukePreviewDeps) int {
 	check := deps.Check
@@ -3218,7 +3210,7 @@ func previewNukeDryRunBatch(w io.Writer, targets []polecatTarget, force bool, re
 
 	// One evaluation per target, shared by this batch's header, listing and
 	// count: deciding them from separate reads let a polecat be judged twice
-	// and the three disagree (gt-y6mhx).
+	// and the three disagree.
 	results := make([]*SafetyCheckResult, len(targets))
 	batchBlocked := false
 	for i, p := range targets {
@@ -3373,15 +3365,15 @@ type nukeDeps struct {
 	// worktree. nil: the Manager's own check against the process directory.
 	ShellCheck func(polecatName string) error
 	// Reserve parks the seat out of reuse for the nuke's duration, so a sling
-	// cannot claim it mid-removal (gt-hbcl4d). nil: the Manager's ReserveForNuke.
+	// cannot claim it mid-removal. nil: the Manager's ReserveForNuke.
 	Reserve func(name string, refuse func() string) (release func() error, err error)
 	// ClaimEnv is the seat environment the live-claim refuse function reads, so
 	// a test can plant a sling claim. Its zero value keeps the production read
-	// and clock (gt-hbcl4d).
+	// and clock.
 	ClaimEnv sandboxSeatEnv
 	// Polecat is the seat's record at Step 2: its branch and clone path. nil:
 	// mgr.Get. A test answers a branch that names a bead, which the Manager's
-	// own git reads cannot be set to (gt-e2968o).
+	// own git reads cannot be set to.
 	Polecat func(name string) (*polecat.Polecat, error)
 	// Sessions stops the seat's tmux session. nil: the operator supervisor's
 	// polecat session manager over a fresh tmux.
@@ -3400,11 +3392,11 @@ type nukeDeps struct {
 	// worktree or bare repo that holds the branch.
 	Preserve func(branch string) (preserveOutcome, error)
 	// SupersededHead is the worktree HEAD, its landed verdict, and any read
-	// that failed, for a host seat (gt-5qp3ps).
+	// that failed, for a host seat.
 	SupersededHead func(worktreePath, branch string) (string, land.WorkLandedVerdict, error)
 	// WriteRef points a ref at a commit in the rig's bare repo.
 	WriteRef func(ref, commit string) error
-	// BranchTip reads a local branch's sha for a kept superseded head (gt-6fnjsr).
+	// BranchTip reads a local branch's sha for a kept superseded head.
 	// nil: the rig's bare repo, where a rig with none is a failed read.
 	BranchTip func(branch string) (string, error)
 	// SeatOrigin says where the seat's work is: whether it is a sandbox seat
@@ -3429,7 +3421,7 @@ type nukeDeps struct {
 // nukeSeatOrigin answers whether the seat is a sandbox seat and, for one, the
 // tip origin holds for its branch (empty when origin does not hold it). An
 // error means the seat's kind or its origin ref could not be read, and the
-// nuke must not treat the host's local ref as the seat's work (gt-wz5ct4).
+// nuke must not treat the host's local ref as the seat's work.
 type nukeSeatOrigin func(branch string) (tip string, sandboxed bool, err error)
 
 // polecatSessionStopper is the session surface the nuke's first step uses.
@@ -3462,11 +3454,11 @@ type preserveOutcome struct {
 // still reported the branch as preserved, so a nuke whose self-preserve push
 // was rejected (non-fast-forward: the remote branch had moved on) deleted the
 // worktree and local branch while claiming success. Nothing was lost only
-// because the commits happened to exist on a sibling ref (gt-yxys).
+// because the commits happened to exist on a sibling ref.
 //
 // git.PreserveBranch does the work: it skips a tip the remote already holds,
 // and otherwise pushes from a checkout whose HEAD is the branch — the branch's
-// own worktree, or a temporary one under workRoot (gt-7cps5).
+// own worktree, or a temporary one under workRoot.
 func preserveBranchBeforeNuke(g branchPreserver, branch, remote, workRoot string) (preserveOutcome, error) {
 	result, err := g.PreserveBranch(branch, remote, workRoot)
 	if err != nil {
@@ -3479,10 +3471,10 @@ func preserveBranchBeforeNuke(g branchPreserver, branch, remote, workRoot string
 }
 
 // keepSupersededHead writes refs/superseded/<bead>/<first 12 of head> at the
-// worktree's HEAD when the landing judged it superseded (gt-5qp3ps). A bead id
+// worktree's HEAD when the landing judged it superseded. A bead id
 // that is not a safe ref component writes nothing, and a failed judgment logs
 // one line and writes nothing. It returns the ref it wrote and the head that ref
-// names, or two empty strings when it wrote none (gt-6fnjsr).
+// names, or two empty strings when it wrote none.
 func keepSupersededHead(out io.Writer, deps *nukeDeps, rigPath, worktreePath, branch string) (ref, head string) {
 	bead := polecat.SeatBeadID("", branch)
 	if worktreePath == "" || !beads.IsBeadIDToken(bead) || strings.Contains(bead, "..") {
@@ -3519,7 +3511,7 @@ func keepSupersededHead(out io.Writer, deps *nukeDeps, rigPath, worktreePath, br
 }
 
 // supersededKeepsTip reports whether head, a kept superseded head, is the local
-// branch's tip (gt-6fnjsr). A failed read is no match, so the caller pushes.
+// branch's tip. A failed read is no match, so the caller pushes.
 func supersededKeepsTip(deps *nukeDeps, rigPath, branch, head string) bool {
 	tip := deps.BranchTip
 	if tip == nil {
@@ -3638,7 +3630,7 @@ func sha7(sha string) string {
 // preservedRefWords phrases where the nuke found a branch's tip already on
 // origin so no reader takes it for a landing of unmerged work: the branch's
 // own remote copy is a backup, another branch's ref is neither, and only the
-// rig's target branch means merged (gt-wz5ct4). target may be a branch name
+// rig's target branch means merged. target may be a branch name
 // or its remote-tracking ref.
 func preservedRefWords(branch, ref, target string) string {
 	if ref == "origin/"+branch {
@@ -3672,7 +3664,7 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 	}
 
 	// Park the seat before the first change so a sling cannot take it while it
-	// is removed (gt-hbcl4d); --force skips the live-claim check (gt-gfxvut).
+	// is removed; --force skips the live-claim check.
 	// The defer lifts the park on a later refusal or failure; after a successful
 	// removal the seat record is gone and Resume is a no-op.
 	reserve := deps.Reserve
@@ -3688,7 +3680,7 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 				read = intent.Read
 			}
 			// A claim the nuke cannot read must refuse, not read as a clean
-			// seat (gt-hbcl4d); slingClaimReason keeps its empty answer for
+			// seat; slingClaimReason keeps its empty answer for
 			// the safety check, whose own seat read refuses.
 			if _, err := read(townRoot, polecatIntentSeat(rigName, polecatName)); err != nil {
 				return fmt.Sprintf("cannot read the seat record: %v", err)
@@ -3720,13 +3712,13 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 	// grow a new unpushed commit before the worktree is deleted.
 	//
 	// An operator verb ending the session: the supervisor's Stop, logged and
-	// not refused by an e-stop or a park (gt-4k3fj.4.1).
+	// not refused by an e-stop or a park.
 	sessMgr := deps.Sessions
 	if sessMgr == nil {
 		sessMgr = supervisedPolecatSessions(tmux.NewTmux(), r, "polecat nuke", operatorActor("gt polecat nuke"))
 	}
 	// sessionAbsent and worktreeAbsent, with a not-found agent bead, mean the
-	// polecat was gone before this nuke: there was nothing to nuke (gt-g7nf8x).
+	// polecat was gone before this nuke: there was nothing to nuke.
 	var sessionAbsent, worktreeAbsent bool
 	if err := sessMgr.Stop(polecatName, true); err != nil {
 		sessionAbsent = errors.Is(err, polecat.ErrSessionNotFound)
@@ -3753,7 +3745,7 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 	// this is the last chance to get unpushed commits onto the remote. A failed
 	// push stops the nuke instead of being reported as "preserved".
 	var preservedRef string
-	// supersededLocal is the ref kept in place of a push (gt-6fnjsr).
+	// supersededLocal is the ref kept in place of a push.
 	var supersededLocal string
 	// alreadyOnRemote distinguishes "this run pushed the branch" from "the work
 	// was already reachable", which Step 4 reports differently: a merged branch
@@ -3767,8 +3759,8 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 	if branchToDelete != "" {
 		// Where the seat's work is. A sandbox seat works inside its sandbox and
 		// pushes from there, so the host's local ref of its branch stays at the
-		// spawn base — an ancestor of main that says nothing about the work
-		// (gt-wz5ct4). Only a host seat's local ref is the seat's work.
+		// spawn base — an ancestor of main that says nothing about the work.
+		// Only a host seat's local ref is the seat's work.
 		seatOrigin := deps.SeatOrigin
 		if seatOrigin == nil {
 			seatOrigin = nukeSeatOriginFromReads(
@@ -3810,7 +3802,7 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 			}
 		}
 
-		// A host seat's superseded head is kept in a ref before the push (gt-5qp3ps).
+		// A host seat's superseded head is kept in a ref before the push.
 		var keptRef, keptHead string
 		if !sandboxed && seatErr == nil {
 			keptRef, keptHead = keepSupersededHead(out, deps, r.Path, polecatInfo.ClonePath, branchToDelete)
@@ -3845,7 +3837,7 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 				style.Dim.Render("○"), branchToDelete)
 		case keptRef != "" && supersededKeepsTip(deps, r.Path, branchToDelete, keptHead):
 			// The kept ref holds the branch's tip. A push would put the superseded head
-			// back on origin under the name the daemon deletes (gt-rj521s), so skip it.
+			// back on origin under the name the daemon deletes, so skip it.
 			supersededLocal = keptRef
 			fmt.Fprintf(out, "  %s skipping the push of %s: its superseded head is kept at %s\n",
 				style.Success.Render("✓"), branchToDelete, keptRef)
@@ -3879,7 +3871,7 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 
 	// Step 2.76: Remove the sandbox the seat held and its registry record, the
 	// seat Step 1's Stop leaves behind: Stop removes only an errored sandbox,
-	// so a finished seat kept both and the dispatcher held it (gt-mex8vo). It
+	// so a finished seat kept both and the dispatcher held it. It
 	// runs whatever Stop returned, after the preserve step that can stop the
 	// nuke, and before the molecule burn and the worktree removal. Its failure
 	// stops the nuke before both, leaving them for a retry, unless --force with
@@ -3893,14 +3885,14 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 	// Step 2.8: Burn any molecule attached to the polecat's hooked work bead.
 	// Without this, nuked polecats leave orphan molecule refs that block re-sling.
 	// The stale attached_molecule in the work bead's description causes sling to
-	// fail with "bead already has N attached molecule(s)" on re-dispatch (gt-npzy).
+	// fail with "bead already has N attached molecule(s)" on re-dispatch.
 	// It runs after the preserve gate: a refused nuke leaves the molecule, its
 	// steps and bonds alone, so a resume still has its workflow state.
 	if getErr == nil && polecatInfo != nil && polecatInfo.Issue != "" {
 		nukeCleanupMolecules(polecatInfo.Issue, r, deps.MoleculeBeads)
 	}
 
-	// Step 2.9: Give the hooked work bead back (gt-vm5g4). Without this the
+	// Step 2.9: Give the hooked work bead back. Without this the
 	// bead stays hooked to a polecat that no longer exists: `gt session restart`
 	// fails with "polecat not found" and the work waits for a witness patrol to
 	// notice. Compare-and-release, so a bead already re-slung elsewhere is left
@@ -3910,7 +3902,7 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 	// Work that survives on a polecat branch (polecat.WorkSurvival: unmerged
 	// patches, local or on origin) keeps the hook instead, as does an unknown
 	// answer: releasing it would let a re-sling start a fresh polecat from main
-	// over that work (gt-ibt8, gt-da2x). Removal below applies the same rule.
+	// over that work. Removal below applies the same rule.
 	// The resume comment is written only once the final state is known.
 	var infoForHook *polecat.Polecat
 	if getErr == nil {
@@ -3952,7 +3944,7 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 	// Remote branch is never deleted during nuke — the merge pipeline owns
 	// remote branch cleanup after a successful merge (formerly gt mq
 	// post-merge, now removed). This prevents the race where nuke deletes the
-	// branch before the merge has landed. (gt-v5ku)
+	// branch before the merge has landed.
 	if branchToDelete != "" {
 		deleteErr := deleteRigPolecatBranch(r.Path, branchToDelete)
 		if deleteErr != nil {
@@ -3962,7 +3954,7 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 		}
 		// Only claim preservation for a ref this run actually verified. When the
 		// override let an unpreserved branch through, say so — silence here is
-		// how a nuke reports success after destroying the only copy (gt-yxys).
+		// how a nuke reports success after destroying the only copy.
 		switch {
 		case supersededLocal != "":
 			fmt.Fprintf(out, "  %s %s is kept locally at %s; the nuke left any origin copy as it was\n",
@@ -3989,7 +3981,7 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 
 	// Step 4.6: Forget the seat's kept sandbox-seat record. Only the daemon's end
 	// clears it, so a nuke left it to raise sandbox.seat_kept and to be read by a
-	// new seat of the same name (gt-0qrsul). The seat is already reset: a failed
+	// new seat of the same name. The seat is already reset: a failed
 	// removal is a warning.
 	forgetKept := deps.ForgetKept
 	if forgetKept == nil {
@@ -4003,14 +3995,14 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 
 	// Step 5: Purge closed ephemeral beads (wisps) accumulated during sessions.
 	// Without this, closed wisps from mol-polecat-work steps, mol-witness-patrol
-	// cycles, etc. accumulate across sessions and pollute bd ready/list (hq-6161m).
+	// cycles, etc. accumulate across sessions and pollute bd ready/list.
 	if opts.PurgeClosedEphemerals {
 		purgeClosedEphemeralBeads(beads.New(r.Path), beads.FindTownRoot(r.Path), r.Path)
 	}
 
 	// A seat with no session, no worktree and no intent record was gone before
 	// this nuke: name what is missing instead of "Nuked 1 polecat(s)". A record
-	// the seat owns keeps success; an unreadable one says so (gt-g7nf8x).
+	// the seat owns keeps success; an unreadable one says so.
 	if sessionAbsent && worktreeAbsent {
 		present, err := intent.Exists(filepath.Dir(r.Path), polecatIntentSeat(rigName, polecatName))
 		if err != nil {
@@ -4044,7 +4036,7 @@ type nukeHookedWork struct {
 	beadID   string
 	// verdict is the survival answer the pre-removal decision rested on; it is
 	// handed to removal so the two steps cannot reach different verdicts for
-	// this bead (gt-kud90).
+	// this bead.
 	verdict polecat.SurvivalVerdict
 }
 
@@ -4076,7 +4068,7 @@ func startNukeHookedWork(rel polecatWorkReleaser, survives func(beadID string) (
 		// Released before removal, but the verdict still rides into removal
 		// through judged(): unassignWorkBeads then replays it instead of asking
 		// the rig's git a second time, which for a rig with no .repo.git would
-		// fail closed and keep the hook the nuke has just released (gt-3lvcjz.4).
+		// fail closed and keep the hook the nuke has just released.
 		// finish() sees the bead is no longer held and does nothing.
 		h.release()
 	}
@@ -4085,7 +4077,7 @@ func startNukeHookedWork(rel polecatWorkReleaser, survives func(beadID string) (
 
 // judged reports the verdict this nuke reached for its hooked bead before
 // removal, so removal's unassignWorkBeads replays it instead of asking about
-// the same bead a second time (gt-kud90). A nothing-to-protect verdict rides
+// the same bead a second time. A nothing-to-protect verdict rides
 // too: the bead was released already, and the replay is what lets removal
 // record the reassignment without opening the rig's git, which for a rig with
 // no .repo.git would fail closed and keep a hook the nuke has released.
@@ -4149,7 +4141,7 @@ var readAgentHookBeadFn = readAgentHookBead
 // read at the town root derived from the rig's path. A silent or unreadable
 // record answers no work bead; an unreadable one also warns, naming the seat.
 // An empty answer leaves a bead assigned to the removed seat, which the
-// dead-hooked patrol reaps, and never makes a seat read as free (gt-cleg72).
+// dead-hooked patrol reaps, and never makes a seat read as free.
 func readAgentHookBeadWith(warn io.Writer, r *rig.Rig, rigName, polecatName string,
 	readFacts func(townRoot string, seat intent.Seat) (seatfacts.Facts, error)) string {
 	seat := polecatIntentSeat(rigName, polecatName)
@@ -4197,7 +4189,7 @@ func formatActorIdentity(roleInfo RoleInfo) string {
 }
 
 // nukeCleanupMolecules burns any molecule attached to a work bead during polecat nuke.
-// This prevents stale attached_molecule references from blocking re-dispatch (gt-npzy).
+// This prevents stale attached_molecule references from blocking re-dispatch.
 // Best-effort: failures are logged but don't abort the nuke.
 //
 // store, when non-nil, is the database to use instead of bd; the nuke's tests
@@ -4524,7 +4516,7 @@ func reportRemotePolecatPrune(out io.Writer, res remotePolecatPruneResult, dryRu
 // belongs to a polecat still mid-spawn in the very dispatch burst that
 // triggered this prune run: a brand-new branch with zero commits ahead of
 // the base is trivially "merged" into it, exactly like a merged-and-abandoned
-// one (gt-527j). This grace window is a backstop for state that has not
+// one. This grace window is a backstop for state that has not
 // propagated yet, independent of the liveness lookup below.
 const minRemoteBranchPruneAge = 15 * time.Minute
 
@@ -4591,7 +4583,7 @@ func remotePolecatBranchEligibleForPrune(lookup polecatStateLookup, branch strin
 // only error that could mean otherwise is a definitive "no such PR". One
 // consequence is that a rig whose origin is not a GitHub repo has no --remote
 // pruning at all — the same outcome the retired gt mq post-merge branch delete
-// reached when the guard was introduced there (gas-fk4).
+// reached when the guard was introduced there.
 //
 // It is a package-level var, like the prune flags above it, because
 // runPolecatPrune's tests drive real local file remotes: the lookup resolves the
@@ -4657,7 +4649,7 @@ func pruneRemotePolecatBranches(out io.Writer, lookup polecatStateLookup, hasOpe
 
 		// Deleting a branch that has an open pull request makes GitHub
 		// auto-close the PR as "closed" (not "merged"), destroying the PR
-		// audit trail (gas-fk4). The guard sits after every other gate, as it
+		// audit trail. The guard sits after every other gate, as it
 		// did in the retired gt mq post-merge cleanup, so only branches
 		// this pass would otherwise delete are reported as PR-protected.
 		if hasOpenPR(branch, ref.Hash) {
@@ -4696,7 +4688,7 @@ func runPolecatPoolInit(cmd *cobra.Command, args []string) error {
 	// Determine pool size: flag > rig config > default. A config.json that
 	// exists but does not decode stops the command: the operator is here to
 	// configure this rig, so silently using defaults would write the wrong
-	// pool (gt-w8dw5).
+	// pool.
 	rigCfg, cfgErr := rig.LoadRigConfigIfPresent(r.Path)
 	if cfgErr != nil {
 		return fmt.Errorf("reading %s: %w", filepath.Join(r.Path, "config.json"), cfgErr)

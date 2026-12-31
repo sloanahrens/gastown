@@ -1,5 +1,5 @@
-// The One's verbs: gt ring forge, renew, status and remove (gt-6mlik.2,
-// claude-aq9.5). The Ring is the town's signed lease in mayor/town.json. forge
+// The One's verbs: gt ring forge, renew, status and remove.
+// The Ring is the town's signed lease in mayor/town.json. forge
 // writes a new one, renew extends a standing one, status reads it and remove
 // deletes it. Each verb signs or verifies under the key settings/config.json's
 // ring.key names, and none of them prints that key.

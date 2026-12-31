@@ -32,7 +32,7 @@ func shouldDeferDispatchWith(findTown func() (string, error), loadSettings func(
 	if err != nil {
 		// FindFromCwd errs only when the cwd itself is unreadable — "no
 		// town" is an empty root below. Reading that as "direct dispatch"
-		// would bypass a configured scheduler cap (gt-udrrw, gt-bfale).
+		// would bypass a configured scheduler cap.
 		return false, fmt.Errorf("finding town root: %w (dispatch blocked — run from a readable directory)", err)
 	}
 	if townRoot == "" {
@@ -74,8 +74,7 @@ type ScheduleOptions struct {
 	Ralph        bool     // Ralph Wiggum loop mode
 	// IgnoreBlockers carries the sling's --ignore-blockers to the queued
 	// dispatch, which runs sling.Admit when the bead is finally slung: without
-	// it the override would be lost in the queue and the dispatch refused
-	// (gt-e3hl2).
+	// it the override would be lost in the queue and the dispatch refused.
 	IgnoreBlockers bool
 }
 
@@ -154,7 +153,7 @@ func (d *slingDeps) scheduleSlingBead(beadID, rigName string, opts ScheduleOptio
 		return fmt.Errorf("bead %s is already %s to %s\nUse --force to override", beadID, info.Status, info.Assignee)
 	}
 
-	// Blocked-work admission (gt-e3hl2): the queue dispatches this bead later,
+	// Blocked-work admission: the queue dispatches this bead later,
 	// and the dispatch would refuse it then, so refuse it here, before the
 	// sling context is written. --ignore-blockers passes through the context,
 	// and the queued dispatch records the override when it runs.
@@ -221,7 +220,7 @@ func (d *slingDeps) scheduleSlingBead(beadID, rigName string, opts ScheduleOptio
 	fields.IgnoreBlockers = opts.IgnoreBlockers
 	if opts.IgnoreBlockers {
 		// The queue dispatches as the daemon, so the operator who took the
-		// override is recorded here, where they are known (gt-e3hl2).
+		// override is recorded here, where they are known.
 		fields.BlockerOverrideActor = d.actor()
 	}
 	if opts.Ralph {
@@ -237,7 +236,7 @@ func (d *slingDeps) scheduleSlingBead(beadID, rigName string, opts ScheduleOptio
 
 	// The dispatch heartbeat answers "nothing is scheduled" without reading a
 	// database while no context has been created since its last empty scan, so
-	// a created context announces itself (gt-66e5d). The context bead exists and
+	// a created context announces itself. The context bead exists and
 	// the schedule stands either way, so a stamp that cannot be written warns
 	// instead of failing a schedule that worked. The warning says what the
 	// failure actually costs: a dropped empty-scan marker leaves the next scan
@@ -384,7 +383,7 @@ func areScheduled(beadIDs []string) map[string]bool {
 // discovering the town ambiently from cwd. Callers that already hold an
 // explicit town root must pass it through — otherwise this falls back to
 // ambient/cwd discovery, which can silently diverge from the caller's town
-// under test isolation or multi-town use (gt-80o).
+// under test isolation or multi-town use.
 func areScheduledForTown(townRoot string, beadIDs []string) map[string]bool {
 	return areScheduledWith(townRoot, beadIDs, workspace.FindFromCwd, beads.AreScheduled)
 }
@@ -420,7 +419,7 @@ func isScheduled(beadID string) bool {
 }
 
 // detectSchedulerIDType determines what kind of ID was passed for scheduling.
-// Returns "epic" or "task". Convoys were retired (gt-gzhin.7): a convoy is no
+// Returns "epic" or "task". Convoys were retired: a convoy is no
 // longer schedulable, so its IDs fall through to the task path.
 func detectSchedulerIDType(id string) (string, error) {
 	info, err := getBeadInfo(slingStores{}, id)
