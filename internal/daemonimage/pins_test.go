@@ -395,6 +395,7 @@ func TestCheckPinsAgeCountsTimeTrailed(t *testing.T) {
 var devopsInputs = []string{
 	"cmd/reporter", "cmd/release-reporter", "cmd/cloudcheck", "apps", "internal/forgeowner", "internal/ledgerdb",
 	"internal/runnerlive", "pkg/appregistry", "pkg/manifest", "pkg/patrol", "pkg/releasebot", "ops/cloud-check.apps", "ops/plugins", "go.mod", "go.sum",
+	"internal/workflowdrift", "internal/release", "internal/gcpnames", "proof/phase3-gke", "proof/internal/recordcheck",
 }
 
 // devopsPin is the devops fixture pin the counts below drive.
