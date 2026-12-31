@@ -40,7 +40,7 @@ const (
 
 	// EnvSessionStartReason is set by a spawner to record why it started an
 	// agent session. Read by `gt prime --hook` when it emits the session_start
-	// event, so every start can be attributed (gt-uj9k).
+	// event, so every start can be attributed.
 	EnvSessionStartReason = "GT_SESSION_START_REASON"
 
 	// EnvSessionStartCaller is set by a spawner to record who requested the
@@ -88,7 +88,6 @@ const (
 	// MinHandoffCooldown is the minimum time between handoffs for the same
 	// component. Prevents tight restart loops when a patrol agent (e.g.,
 	// witness) completes quickly on idle rigs and immediately hands off.
-	// (gt-058d)
 	MinHandoffCooldown = 2 * time.Minute
 
 	// HungSessionThreshold is how long a tmux session can be inactive before
@@ -141,7 +140,6 @@ const (
 
 	// FileLastHandoffTS records the timestamp of the last handoff.
 	// Used to enforce MinHandoffCooldown and prevent tight restart loops.
-	// (gt-058d)
 	FileLastHandoffTS = "last_handoff_ts"
 
 	// FileSessionID holds the runtime session ID a SessionStart hook resolved,
@@ -153,7 +151,7 @@ const (
 	// already on the record, so a second emitter for the same session — the
 	// agent's own `gt prime --hook`, which the startup beacon tells it to run —
 	// records nothing. Lives in .runtime/ beside FileSessionID, with the same
-	// lifetime: both answer questions about one session. (gt-da73)
+	// lifetime: both answer questions about one session.
 	FileSessionStartEmitted = "session_start_emitted"
 )
 
@@ -248,7 +246,7 @@ var SupportedShells = []string{"bash", "zsh", "sh", "fish", "tcsh", "ksh", "pwsh
 // internal/doctor's tmux-test-socket check reads the trailing field as the owner
 // pid and reaps the server once that pid is gone — and leaves the server alone
 // while it is alive. A socket not ending in its owner's pid is one nothing can
-// safely collect (gt-20di).
+// safely collect.
 //
 // The nanosecond field is what keeps two sockets in one test binary apart. It
 // is the wall clock bumped past the last value handed out, because the clock
@@ -297,7 +295,7 @@ func MayorTownPath(townRoot string) string {
 // DirRepoGit is the rig's shared bare repository directory name. The landing
 // worker, the promoter and the tier sweep run git in it; the town-state
 // manifest (internal/townstate) names it as daemon-owned, and a test holds the
-// manifest and this constant to one spelling (gt-gg9hv.67).
+// manifest and this constant to one spelling.
 const DirRepoGit = ".repo.git"
 
 // RigBareRepoPath returns the path to the rig's shared bare repository.
