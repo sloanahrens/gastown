@@ -43,7 +43,7 @@ func TownKey(getenv func(string) string) KeyFunc {
 //
 // A Waned Ring holds, naming its wane time. A ring section that exists but
 // cannot be verified holds with the reason: its config cannot be read, its key
-// cannot be resolved, or its signature or fields do not verify (gt-ifijm). A
+// cannot be resolved, or its signature or fields do not verify. A
 // town with no ring section (or no mayor/town.json at all) holds nothing, and
 // neither does a town whose settings name no ring.key. An Absent Ring does not
 // hold in this slice: Absent = off lands in slice 9, after the proving step

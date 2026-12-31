@@ -47,7 +47,7 @@ func setLabels(c scratchtown.Container, labels map[string]string) scratchtown.Co
 // TestMatchesOnlyTheDocumentedProject pins the identity rule: a container is
 // the project's only when the name, the compose project label, the compose file
 // under the scratch parent and the image repository all agree, because a name,
-// a label or an image alone is something any container can set (gt-4gixm).
+// a label or an image alone is something any container can set.
 func TestMatchesOnlyTheDocumentedProject(t *testing.T) {
 	t.Parallel()
 	id := testIdentity()
@@ -86,7 +86,7 @@ func TestMatchesOnlyTheDocumentedProject(t *testing.T) {
 		},
 		{
 			// The compose file renders the mirror, not the upstream repository,
-			// so the upstream name is not the project's (gt-1mhhh8).
+			// so the upstream name is not the project's.
 			"the project's dind on the upstream image",
 			scratchtown.Container{Name: scratchtown.DindContainer, Image: "data.forgejo.org/oci/docker@sha256:7dcdfc4a2024", Labels: labels},
 			false,
@@ -158,8 +158,7 @@ func TestMatchesOnlyTheDocumentedProject(t *testing.T) {
 // TestClassifySeparatesTheProjectFromEveryoneElse: the project's container is a
 // Holder while docker is simply running it and Building while the project is
 // mid-work, and every other container is Unrelated — an unknown suite, a ryuk
-// reaper, a name spoof — so the gate reads it exactly as it does today
-// (gt-4gixm).
+// reaper, a name spoof — so the gate reads it exactly as it does today.
 func TestClassifySeparatesTheProjectFromEveryoneElse(t *testing.T) {
 	t.Parallel()
 	id := testIdentity()
@@ -243,7 +242,7 @@ func TestIdentityWithNoParentExemptsNothing(t *testing.T) {
 }
 
 // TestImageRepository strips the tag and the digest and nothing else: a registry
-// port is not a tag (gt-4gixm).
+// port is not a tag.
 func TestImageRepository(t *testing.T) {
 	t.Parallel()
 	cases := map[string]string{
