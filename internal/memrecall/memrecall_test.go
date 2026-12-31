@@ -183,7 +183,7 @@ func TestParse(t *testing.T) {
 }
 
 // TestKeyType pins the types a key can name, including user, which the prime
-// index listed long before recall scoring recognized it (gt-fg4rh).
+// index listed long before recall scoring recognized it.
 func TestKeyType(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -212,7 +212,7 @@ func TestKeyType(t *testing.T) {
 }
 
 // TestKeySlug pins that a typed key's slug excludes the type segment in either
-// namespace, so the type word does not also score as a key word (gt-fg4rh).
+// namespace, so the type word does not also score as a key word.
 func TestKeySlug(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
