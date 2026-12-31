@@ -37,8 +37,7 @@ func blockedMarker(t *testing.T, town string) {
 }
 
 // A marker a previous daemon left is removed, and a town with no marker is not
-// an error; a marker that cannot be removed is returned, not passed over
-// (gt-niaopb).
+// an error; a marker that cannot be removed is returned, not passed over.
 func TestShutdownDrainClearsTheMarker(t *testing.T) {
 	t.Parallel()
 	t.Run("removes a marker a previous daemon left", func(t *testing.T) {
@@ -78,7 +77,7 @@ func TestShutdownDrainClearsTheMarker(t *testing.T) {
 }
 
 // The start clears a marker left by its predecessor before it dispatches
-// anything, so a listed command is accepted once the daemon is up (gt-niaopb).
+// anything, so a listed command is accepted once the daemon is up.
 func TestShutdownDrainRunClearsALeftMarker(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -99,7 +98,7 @@ func TestShutdownDrainRunClearsALeftMarker(t *testing.T) {
 
 // A start whose predecessor marker cannot be removed refuses at the lock step:
 // the error wraps the removal failure, and the start writes no pid file, so
-// nothing is dispatched into a town that refuses its commands (gt-niaopb).
+// nothing is dispatched into a town that refuses its commands.
 func TestShutdownDrainRunRefusesWhenTheMarkerCannotBeCleared(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

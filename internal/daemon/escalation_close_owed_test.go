@@ -10,8 +10,8 @@ import (
 
 // TestEscalationCloseOwed pins that the escalation-close pass runs no
 // between-pass sweep when none is owed and none when the patrol_scan flag is
-// held (gt-wpigb5), and runs the owed sweep as soon as it releases the flag
-// (gt-ibwibu). A pass that runs the sweep removes the stale registry record, so
+// held, and runs the owed sweep as soon as it releases the flag.
+// A pass that runs the sweep removes the stale registry record, so
 // a record still registered afterwards is a sweep that did not run; the held
 // row's owed sweep must survive for a release that actually happens.
 func TestEscalationCloseOwed(t *testing.T) {

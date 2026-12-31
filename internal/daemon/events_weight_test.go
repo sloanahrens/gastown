@@ -206,7 +206,7 @@ func TestAppendNewEventsRecordsEventsWeight(t *testing.T) {
 	}
 }
 
-// TestExportAllEventsMovesCountedAt: a completed full export moves counted_at with no row inside the last 24h to count; a partial pass leaves the record as it was (gt-nuaj5d).
+// TestExportAllEventsMovesCountedAt: a completed full export moves counted_at with no row inside the last 24h to count; a partial pass leaves the record as it was.
 func TestExportAllEventsMovesCountedAt(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 31, 16, 0, 0, 0, time.UTC)
@@ -268,7 +268,7 @@ func TestExportAllEventsMovesCountedAt(t *testing.T) {
 // rows newer than both the record's counted_at and the last 24 hours, from the
 // end of the export backwards across shards; a missing record counts just the
 // last 24 hours; an unreadable shard or row or an unlistable export is logged
-// with the database and the export still succeeds (gt-yybw7m).
+// with the database and the export still succeeds.
 func TestExportAllEventsCountsNewRows(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 31, 16, 0, 0, 0, time.UTC)

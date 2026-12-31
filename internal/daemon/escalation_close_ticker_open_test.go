@@ -9,7 +9,7 @@ import (
 // TestOpenEscalationCloseTicker: the daemon opens the escalation-close ticker
 // through one method that logs the interval it started and hands back the
 // ticker's channel and stop, so the run loop keeps both and a seat answered
-// without a session resumes inside a minute (gt-3nygtn). Rows are the log line,
+// without a session resumes inside a minute. Rows are the log line,
 // the channel and the stop.
 func TestOpenEscalationCloseTicker(t *testing.T) {
 	t.Parallel()

@@ -93,7 +93,7 @@ func TestDutyStateUpdateErrors(t *testing.T) {
 			t.Fatal(err)
 		}
 		// A self-link fails the open with ELOOP for every uid; a directory
-		// there opens and locks on macOS (gt-t6jipa).
+		// there opens and locks on macOS.
 		if err := os.Symlink(lockPath, lockPath); err != nil {
 			t.Fatal(err)
 		}

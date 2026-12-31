@@ -53,7 +53,7 @@ func TestDutyStateLockRefusals(t *testing.T) {
 			town := t.TempDir()
 			lockPath := dutyStatePath(town) + ".lock"
 			// A self-link fails the open with ELOOP for every uid; a directory
-			// there opens and locks on macOS (gt-t6jipa).
+			// there opens and locks on macOS.
 			if err := os.MkdirAll(filepath.Dir(lockPath), 0o755); err != nil {
 				t.Fatalf("creating the daemon directory: %v", err)
 			}

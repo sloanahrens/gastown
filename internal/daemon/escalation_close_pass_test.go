@@ -94,7 +94,7 @@ func TestRunEscalationClosePass(t *testing.T) {
 }
 
 // A panic in the close pass ends the pass, not the daemon: it is recorded as
-// patrol:escalation_close_pass and the running flag is free (gt-5s29no). The
+// patrol:escalation_close_pass and the running flag is free. The
 // trigger binds the live daemon, so it has no injectable seam. A daemon with no
 // config panics in the active gate (patrolScanDue reads d.config.TownRoot)
 // before the flag is taken or any I/O runs.
@@ -123,7 +123,7 @@ func TestPatrolGuardEscalationClosePass(t *testing.T) {
 }
 
 // TestEscalationCloseWanted pins the close pass's yield to a due patrol_scan
-// pass (gt-832yyv): only an active patrol whose next pass is not due is wanted.
+// pass: only an active patrol whose next pass is not due is wanted.
 func TestEscalationCloseWanted(t *testing.T) {
 	t.Parallel()
 

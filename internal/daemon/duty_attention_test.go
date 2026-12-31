@@ -10,7 +10,7 @@ import (
 
 // A duty row is not a patrol of its own: it is off exactly when the reconciler
 // patrol that writes it is off, while a non-duty name keeps reading its own
-// setting (gt-ubzyds).
+// setting.
 func TestDutyAttentionOffWithTheReconciler(t *testing.T) {
 	t.Parallel()
 	duty := JobReading{Name: "duty:backup", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-3 * 24 * time.Hour), Cadence: 24 * time.Hour}
@@ -63,8 +63,8 @@ func dutyAttentionItems(t *testing.T, f *attentionFixture, readings []JobReading
 
 // An overdue duty row raises the job-overdue item while the reconciler patrol
 // is enabled: a duty name is on with the reconciler, so the alert is not
-// silenced (gt-nnnn4o). duty:backup is in the wake table, so it raises the
-// wake key (gt-tovu8m).
+// silenced. duty:backup is in the wake table, so it raises the
+// wake key.
 func TestDutyAttentionRaisesOverdueRow(t *testing.T) {
 	t.Parallel()
 	f := newAttentionFixture(t, jobOverdueNow)
@@ -79,7 +79,7 @@ func TestDutyAttentionRaisesOverdueRow(t *testing.T) {
 }
 
 // A duty row in state unknown whose newest outcome failed raises its item: the
-// failed outcome outranks the unknown state (gt-nnnn4o).
+// failed outcome outranks the unknown state.
 func TestDutyAttentionRaisesFailedUnknown(t *testing.T) {
 	t.Parallel()
 	f := newAttentionFixture(t, jobOverdueNow)
