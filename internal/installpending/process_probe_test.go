@@ -7,7 +7,7 @@ import (
 
 // TestAliveOnOpenError pins the Windows "gone" rule: only the platform's
 // invalid-pid error reads as dead, and every other failure — access denied
-// included — fails safe to alive (gt-vc34c).
+// included — fails safe to alive.
 func TestAliveOnOpenError(t *testing.T) {
 	t.Parallel()
 	invalidID := errors.New("invalid parameter")
@@ -32,7 +32,7 @@ func TestAliveOnOpenError(t *testing.T) {
 
 // TestAliveOnExitCode pins the second Windows probe's rule: a failed exit-code
 // read fails safe to alive, and a code other than the still-active one means
-// the process has exited (gt-vc34c).
+// the process has exited.
 func TestAliveOnExitCode(t *testing.T) {
 	t.Parallel()
 	const stillActiveCode = 259

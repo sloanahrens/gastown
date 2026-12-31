@@ -11,7 +11,7 @@ const stillActive = 259
 // processAlive reports whether pid names a running process. Windows has no
 // signal 0, so the probe opens the process and reads its exit code. The
 // decisions about what each probe's answer means live in process_probe.go,
-// which every host's tests can drive (gt-vc34c).
+// which every host's tests can drive.
 func processAlive(pid int) bool {
 	if pid <= 0 {
 		return false

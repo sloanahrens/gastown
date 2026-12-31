@@ -4,8 +4,8 @@ import "errors"
 
 // aliveOnOpenError classifies an OpenProcess failure. Only an invalid pid is
 // a "gone" answer; access denied and every other error read as alive, because
-// a live writer read as dead would let a reader start work beside the install
-// (gt-vc34c). errInvalidID is the platform's invalid-pid error, passed in so
+// a live writer read as dead would let a reader start work beside the install.
+// errInvalidID is the platform's invalid-pid error, passed in so
 // the decision is unit-tested on every host.
 func aliveOnOpenError(err, errInvalidID error) bool {
 	return !errors.Is(err, errInvalidID)
