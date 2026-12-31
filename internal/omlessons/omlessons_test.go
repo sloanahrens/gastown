@@ -119,6 +119,27 @@ func TestClassTableClaimsItsFindings(t *testing.T) {
 	}
 }
 
+// TestClassifyWordsIgnoresClass: ClassifyWords matches by the words alone, so
+// the finding's own Class neither changes the class its words name nor makes
+// words no row has match one.
+func TestClassifyWordsIgnoresClass(t *testing.T) {
+	t.Parallel()
+	for _, class := range []string{"", "doc-contradicts-code", "fail-open", "a-class-not-in-the-table"} {
+		for _, f := range []land.ReviewFindingText{
+			{Title: "the package doc contradicts the code", Class: class},
+			{Claim: "documentation says otherwise", Class: class},
+		} {
+			if got := ClassifyWords(f); got != "doc-contradicts-code" {
+				t.Errorf("ClassifyWords(title %q, claim %q, class %q) = %q, want %q", f.Title, f.Claim, class, got, "doc-contradicts-code")
+			}
+		}
+		unknown := land.ReviewFindingText{Title: "a finding from a class not yet seeded", Claim: "nothing the table knows", Class: class}
+		if got := ClassifyWords(unknown); got != Unclassified {
+			t.Errorf("ClassifyWords(class %q) of words no row has = %q, want %q", class, got, Unclassified)
+		}
+	}
+}
+
 // TestEveryKeywordClassifiesToItsRow: a finding carrying any keyword of a row
 // joins that row, so a keyword moved to the wrong row fails here.
 func TestEveryKeywordClassifiesToItsRow(t *testing.T) {

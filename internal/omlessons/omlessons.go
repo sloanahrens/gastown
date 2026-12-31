@@ -380,6 +380,12 @@ func (w *windowTally) window(b Bounds) Window {
 
 // Classify returns the id of the first class f matches, or Unclassified.
 func Classify(f land.ReviewFindingText) string {
+	return ClassifyWords(f)
+}
+
+// ClassifyWords returns the id of the first class f's title or claim matches by
+// keyword, or Unclassified, reading the words alone and not f.Class.
+func ClassifyWords(f land.ReviewFindingText) string {
 	title, claim := strings.ToLower(f.Title), strings.ToLower(f.Claim)
 	for _, c := range classes {
 		if matchesAny(c.Title, title) || matchesAny(c.Claim, claim) {

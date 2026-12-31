@@ -173,7 +173,7 @@ func provisionSeats(p *Provisioner, opts *Options) error {
 // run that stops after a rule is written has already put the repository under the hook, then
 // the closed main rule, then the grants, then the final main rule, which names the landing
 // bot now that it is a collaborator. The viewer grant is made here only when the role loop
-// does not make it, so the access is never granted twice (gt-fn9e6.49).
+// does not make it, so the access is never granted twice.
 func provisionRepo(p *Provisioner, repo string, opts *Options) error {
 	// Each role's access is resolved before the first write, so a role the run knows
 	// nothing about is refused before the repository is touched.
@@ -195,7 +195,7 @@ func provisionRepo(p *Provisioner, repo string, opts *Options) error {
 		return err
 	}
 	// The closed rule comes before the grants: the landing bot cannot be named while it is
-	// not yet a collaborator (gt-fn9e6.23), so the first rule leaves nobody on the merge
+	// not yet a collaborator, so the first rule leaves nobody on the merge
 	// whitelist and a run that stops at a grant leaves the repository protected.
 	if err := p.EnsureClosedRule(repo, *opts); err != nil {
 		return err
@@ -211,7 +211,7 @@ func provisionRepo(p *Provisioner, repo string, opts *Options) error {
 		}
 	}
 	// The final rule comes only after the grants: Forgejo drops a merge whitelist entry for
-	// a login that is not yet a collaborator (gt-fn9e6.23), so the landing bot can be named
+	// a login that is not yet a collaborator, so the landing bot can be named
 	// by this patch and not by the closed rule written above.
 	if err := p.EnsureRule(repo, *opts); err != nil {
 		return err

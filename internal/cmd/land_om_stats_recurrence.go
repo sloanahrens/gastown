@@ -64,7 +64,7 @@ type landOmStatsRecurrenceClass struct {
 // recurrence tallies each hold-out class's minor findings whose record time
 // falls inside the half-open hold-out window: held out when a skips line
 // records it withheld for the hold-out, and filed otherwise, counted when minor and
-// Classify names the class, the only severity the follow-up feed files a bead
+// ClassifyWords names the class, the only severity the follow-up feed files a bead
 // for. A record is evidence when it names a bead, is not a queue
 // line, and its time is not after now: a record the report cannot
 // yet have seen is no evidence, and now is the only clock. A
@@ -81,7 +81,7 @@ func recurrence(records []land.ReviewRecord, heldOut map[string]bool, now time.T
 				continue
 			}
 			for _, f := range rec.FindingText {
-				if strings.ToLower(strings.TrimSpace(f.Severity)) != "minor" || omlessons.Classify(f) != class {
+				if strings.ToLower(strings.TrimSpace(f.Severity)) != "minor" || omlessons.ClassifyWords(f) != class {
 					continue
 				}
 				side := &row.Filed
