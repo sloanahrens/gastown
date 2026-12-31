@@ -44,6 +44,9 @@ type Result struct {
 	// exclude (GOOS, GOARCH, //go:build): no build can cover them there, so they are reported and
 	// do not fail the check.
 	Excluded []Finding
+	// NotPassed are the added error returns in packages that did not pass their tests: the caller
+	// dropped their cover blocks, so a failing test is why they were not judged.
+	NotPassed []Finding
 }
 
 // UntestedErrorBranches reports the added Go error returns that the cover profile records as never
