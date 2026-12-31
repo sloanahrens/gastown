@@ -13,8 +13,7 @@ import (
 // The pool lock is the count-and-claim every spawn of a rig takes, so what runs
 // while it is held is what another sling waits on. The count is the polecats
 // directory: a rig of a dozen seats that loaded each polecat's bead state for
-// it would spend every other spawn's wait on reads reconcile never uses
-// (gt-vaivp).
+// it would spend every other spawn's wait on reads reconcile never uses.
 func TestReconcileUnderThePoolLockReadsOnlyThePolecatsDirectory(t *testing.T) {
 	t.Parallel()
 	rigPath := t.TempDir()
@@ -37,8 +36,7 @@ func TestReconcileUnderThePoolLockReadsOnlyThePolecatsDirectory(t *testing.T) {
 }
 
 // The worktree prune is git work, and it runs once the pool lock is back: held
-// across it, the prune would make every other spawn of the rig wait on git
-// (gt-vaivp).
+// across it, the prune would make every other spawn of the rig wait on git.
 func TestTheWorktreePruneRunsAfterThePoolLockIsReleased(t *testing.T) {
 	t.Parallel()
 	rigPath := t.TempDir()
@@ -106,7 +104,7 @@ func fullPolecat(t *testing.T, rigPath, rigName, name string) {
 
 // ReconcilePool's unlock is deferred: a panic inside the reconcile still
 // releases the pool lock, so no later spawn of the rig waits on a lock a dead
-// call holds (gt-vaivp).
+// call holds.
 func TestReconcilePoolReleasesThePoolLockWhenTheReconcilePanics(t *testing.T) {
 	t.Parallel()
 	rigPath := t.TempDir()

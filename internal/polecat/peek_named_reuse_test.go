@@ -13,7 +13,7 @@ import (
 // stop exactly where ReuseIdlePolecat stops — no earlier (a refusal the sling
 // would not raise), no later (a reuse line printed for a polecat the sling
 // refuses). Each case peeks, then runs the gate for real, and asserts the two
-// agree; the peek must also leave the polecat untouched (gt-yxc7m).
+// agree; the peek must also leave the polecat untouched.
 func TestPeekNamedReuse_AgreesWithTheGate(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -120,7 +120,7 @@ func TestPeekNamedReuse_AgreesWithTheGate(t *testing.T) {
 
 // TestPeekNamedReuse_AbsentPolecat: a name with no polecat behind it is the
 // lookup's refusal, told apart from a refusal of an existing one so the
-// caller can offer --create (gt-2w4f9).
+// caller can offer --create.
 func TestPeekNamedReuse_AbsentPolecat(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "alpha")

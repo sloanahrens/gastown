@@ -326,8 +326,8 @@ func TestNewManager_NamepoolFromRigConfig(t *testing.T) {
 	}
 
 	// Write rig config.json with polecat_names (no settings/config.json).
-	// The identity keys are required now that one strict loader owns the file
-	// (gt-y3pgh.2.5); a names-only file does not decode.
+	// The identity keys are required now that one strict loader owns the file;
+	// a names-only file does not decode.
 	rigConfig := `{"type":"rig","version":1,"name":"myrig","polecat_names": ["alpha", "beta", "gamma"]}`
 	if err := os.WriteFile(filepath.Join(rigPath, "config.json"), []byte(rigConfig), 0644); err != nil {
 		t.Fatal(err)
@@ -726,7 +726,7 @@ func TestReconcilePoolWith(t *testing.T) {
 // TestReconcilePool_UnreadablePolecatsDirFreesNothing verifies that reconcile
 // treats a polecats directory it could not read as an unknown pool, not an
 // empty one: the directory is the whole in-use set, so reconciling from an
-// empty read would hand a live polecat's name to the next spawn (gt-vaivp).
+// empty read would hand a live polecat's name to the next spawn.
 func TestReconcilePool_UnreadablePolecatsDirFreesNothing(t *testing.T) {
 	t.Parallel()
 
@@ -941,7 +941,7 @@ func TestReconcilePoolWith_OrphanDoesNotBlockAllocation(t *testing.T) {
 // TestReconcilePool_ReapsOrphanUnderUnresolvedTheme: a rig whose theme file is
 // missing still reaps the orphan session of a name a seat lists. Reaping reads
 // the seat records, not the theme, so an unresolved theme does not keep a dead
-// polecat's session alive (gt-pno1e6).
+// polecat's session alive.
 func TestReconcilePool_ReapsOrphanUnderUnresolvedTheme(t *testing.T) {
 	t.Parallel()
 
@@ -1037,7 +1037,7 @@ func TestIsDoltOptimisticLockError(t *testing.T) {
 // A read-only Dolt server answers with "cannot update manifest: database is
 // read only", which isDoltOptimisticLockError also matches. The health check
 // must not take that for a busy server: it retries, then asks the server to
-// recover (gt-chx92).
+// recover.
 func TestCheckDoltHealth_ReadOnlyAttemptsRecovery(t *testing.T) {
 	t.Parallel()
 	readOnly := errors.New("bd show __health_check_nonexistent__ --json: cannot update manifest: database is read only")
@@ -1122,7 +1122,7 @@ func TestCheckShellOutsideWorktree_SiblingNamePrefix(t *testing.T) {
 	}
 }
 
-// A resume behind origin starts at the origin tip, not the stale one; another seat's branch gives toast its own there (gt-8d2lv3).
+// A resume behind origin starts at the origin tip, not the stale one; another seat's branch gives toast its own there.
 func TestAddWithOptions_ResumeBranchStaleLocalTip(t *testing.T) {
 	t.Parallel()
 	mgr, mayorRig, _, w := canonicalRig(t)
@@ -1184,7 +1184,7 @@ func (r probeFailsRepo) RemoteRefsContaining(sha string) ([]string, error) {
 
 // A resume takes origin's head only when origin rewrote the branch and another
 // remote-tracking branch holds the local tip; otherwise it keeps the local tip.
-// A failing probe is returned, wrapped with the branch (gt-urh5bo).
+// A failing probe is returned, wrapped with the branch.
 func TestAddWithOptions_ResumeBranchMovesOnlyWhenRewritten(t *testing.T) {
 	t.Parallel()
 	branch := "polecat/example/gh-1234@abcdef"
@@ -1629,7 +1629,7 @@ func TestReuseIdlePolecat_RunsSetupCommand(t *testing.T) {
 // TestFindIdlePolecat_AcceptsDoneCandidateWithZeroIdle is a regression test
 // for gt-uu6 exercised through the real allocator entrypoint (not just the
 // IsReuseEligible predicate in isolation, see TestStateIsReuseEligible).
-// No code path promotes a completed polecat from done to idle (gt-iljx) — a
+// No code path promotes a completed polecat from done to idle — a
 // clean done polecat with no session IS the normal resting state. FindIdlePolecat
 // must be able to hand it out, or every rig freezes at its polecat directory
 // cap the moment agent_state=done accumulates and nothing is ever idle.
@@ -1953,7 +1953,7 @@ func TestReuseIdlePolecat_UsesCanonicalOriginDefaultBranch(t *testing.T) {
 
 // TestAddWithOptions_ResumeBranch verifies gh#3602: a resume continues the
 // resumed branch's work rather than starting fresh; the branch is another
-// seat's, so the worktree gets toast a branch of its own there (gt-8d2lv3).
+// seat's, so the worktree gets toast a branch of its own there.
 func TestAddWithOptions_ResumeBranch(t *testing.T) {
 	t.Parallel()
 	mgr, mayorRig, _, w := canonicalRig(t)
@@ -1961,7 +1961,7 @@ func TestAddWithOptions_ResumeBranch(t *testing.T) {
 	// Create a "PR branch" with a marker commit, mimicking an existing open PR a
 	// polecat needs to resume. It is created as a ref alone: leaving it checked
 	// out in the rig's own clone would make this a second test, of the refusal to
-	// attach another worktree to a live ref (gt-0kk2).
+	// attach another worktree to a live ref.
 	prBranch := "polecat/example/gh-1234@abcdef"
 	prCommit := w.branchAtNewCommit(t, mayorRig, prBranch, w.rev(t, mayorRig, "main"), "PR work (gh-1234)")
 	w.SetRef(t, mayorRig, "refs/remotes/origin/"+prBranch, prCommit)
@@ -1996,7 +1996,7 @@ func TestAddWithOptions_ResumeBranch(t *testing.T) {
 }
 
 // A seat that resumes another seat's branch works on a branch of its own at
-// that tip (gt-8d2lv3): the per-seat push rule refuses a push to a branch
+// that tip: the per-seat push rule refuses a push to a branch
 // under another seat's prefix, while the resumed ref keeps its own commits.
 func TestAddWithOptions_ResumeBranchOfAnotherSeatGetsOwnBranch(t *testing.T) {
 	t.Parallel()
@@ -2044,7 +2044,7 @@ func TestAddWithOptions_ResumeBranchOfAnotherSeatGetsOwnBranch(t *testing.T) {
 }
 
 // An own branch that cannot be created fails the allocation, naming both
-// branches and leaving no half-built polecat behind (gt-8d2lv3).
+// branches and leaving no half-built polecat behind.
 func TestAddWithOptions_OwnBranchFailureNamesBothBranches(t *testing.T) {
 	t.Parallel()
 	mgr, mayorRig, _, w := canonicalRig(t)
@@ -2548,7 +2548,7 @@ func (r *agentWriteRecorder) wrote(id string) bool {
 // TestAgentBeadRetireSeatReuseNoBead: the add path and the reuse path claim
 // their seat on the intent record alone. Each runs against an agent-bead client
 // that records every create and update: neither writes an agent bead, and each
-// seat's record names the agent and the bead the sling gave it (gt-1v6uq5).
+// seat's record names the agent and the bead the sling gave it.
 func TestAgentBeadRetireSeatReuseNoBead(t *testing.T) {
 	t.Parallel()
 	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
@@ -2581,7 +2581,7 @@ func TestAgentBeadRetireSeatReuseNoBead(t *testing.T) {
 }
 
 // TestAgentBeadRetireClaimRefusals: a claim that cannot be recorded fails the
-// allocation rather than hand the seat out unclaimed (gt-1v6uq5).
+// allocation rather than hand the seat out unclaimed.
 func TestAgentBeadRetireClaimRefusals(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -2960,7 +2960,7 @@ func TestRepairWorktreeWithOptions_KillsLiveSession(t *testing.T) {
 	}
 }
 
-// A repair follows the add paths' rule (gt-l0jhla): a seat resuming another
+// A repair follows the add paths' rule: a seat resuming another
 // seat's branch gets a branch of its own at that tip, while its own branch is
 // kept. The resumed ref is left where it was, so the other seat's commits stay.
 func TestRepairWorktreeWithOptions_ResumeBranchOwnership(t *testing.T) {
@@ -3009,8 +3009,7 @@ func TestRepairWorktreeWithOptions_ResumeBranchOwnership(t *testing.T) {
 }
 
 // An own branch a repair cannot create returns the error naming both branches,
-// removes the temporary worktree and leaves the old worktree as it was
-// (gt-l0jhla).
+// removes the temporary worktree and leaves the old worktree as it was.
 func TestRepairWorktreeWithOptions_OwnBranchFailureKeepsOldWorktree(t *testing.T) {
 	t.Parallel()
 	mgr, mayorRig, _, _, w := canonicalWithPolecats(t, true, "toast")
@@ -3135,7 +3134,7 @@ func TestReuseIdlePolecat_NoSessionNoop(t *testing.T) {
 // TestResolveSetupCommandReadsRigRootMergeQueue reproduces gt-egiv finding 1:
 // resolveSetupCommand merged repo-committed .gastown/settings.json with
 // rig-local settings/config.json only, so a rig configuring setup_command
-// exclusively at rig-root onboarding time (gt-me9t) never surfaced it to
+// exclusively at rig-root onboarding time never surfaced it to
 // polecat worktree setup.
 func TestResolveSetupCommandReadsRigRootMergeQueue(t *testing.T) {
 	t.Parallel()
@@ -3572,7 +3571,7 @@ func TestSpawningClaimEntryPoints(t *testing.T) {
 
 // A removed polecat must take its intent record with it: townhealth reads
 // every record under .runtime/agents, so one that outlives its seat reports
-// that seat dead forever (gt-u7voe).
+// that seat dead forever.
 func TestRemoveDeletesThePolecatsIntentRecord(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "toast")
@@ -3621,7 +3620,7 @@ func TestRemoveKeepsTheIntentRecordWhenTheRemovalIsRefused(t *testing.T) {
 
 // An active_mr on an agent bead does not refuse a removal: nothing writes the
 // field since the merge queue was deleted, so a value left there is not
-// evidence of work still in flight (gt-otrb2p). The MR id names no issue,
+// evidence of work still in flight. The MR id names no issue,
 // which is the fail-closed case the old blocker refused on; removal still
 // refuses uncommitted or unpushed work through the cleanup-status check above
 // this one.
@@ -3714,8 +3713,7 @@ const seatTokenValue = "trk_toast-secret"
 
 // A removed polecat must not keep a tracker credential: its token file goes,
 // and the tokens issued to <rig>/polecats/<name> are revoked, in the one
-// removal gt polecat nuke, gt shutdown and the spawn rollbacks all reach
-// (gt-p85pw.85).
+// removal gt polecat nuke, gt shutdown and the spawn rollbacks all reach.
 func TestRemoveRevokesTheSeatTokenOnATrackerRig(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "toast")
@@ -3918,7 +3916,7 @@ func TestRemoveWarnsWhenTheRouteNamesAnUnknownBackend(t *testing.T) {
 }
 
 // The revoke a removal runs is bounded, so a tracker that never answers cannot
-// hold gt polecat nuke, gt shutdown or a spawn rollback open (gt-p85pw.85).
+// hold gt polecat nuke, gt shutdown or a spawn rollback open.
 func TestRemoveBoundsTheRevokeWithADeadline(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "toast")
@@ -3945,8 +3943,8 @@ func TestRemoveBoundsTheRevokeWithADeadline(t *testing.T) {
 }
 
 // Ending a polecat's session without removing the worktree revokes nothing:
-// the worktree survives and the seat restarts with the token it was given
-// (gt-p85pw.85). This is the Manager's own session end, the one an idle reuse,
+// the worktree survives and the seat restarts with the token it was given.
+// This is the Manager's own session end, the one an idle reuse,
 // a repair and a reconcile run, so the revoker a removal reaches is injected
 // here and observed not to run.
 func TestEndingASessionOutsideARemovalRevokesNothing(t *testing.T) {
@@ -4058,7 +4056,7 @@ func TestRemoveWarnsWhenTheSeatTokenFileCannotBeRemoved(t *testing.T) {
 
 // gc must not delete the only copy of work: unassignWorkBeads keeps a bead
 // hooked for a local polecat/* ref with unmerged commits, so a gc that then
-// deleted that ref would leave the bead pointing at a missing branch (gt-429ue).
+// deleted that ref would leave the bead pointing at a missing branch.
 func TestCleanupStaleBranches_KeepsBranchWithUnpushedCommits(t *testing.T) {
 	t.Parallel()
 	const (
@@ -4188,7 +4186,7 @@ func TestPlanStaleBranchesContainedFastPath(t *testing.T) {
 // A removal refused because the operator's shell is inside the worktree must
 // change nothing: the hooked work bead is not released and the worktree stays
 // on disk, or the work could be redispatched while the worktree is still
-// present (gt-m31te).
+// present.
 func TestRemoveWithOptions_ShellInWorktreeLeavesBeadsUntouched(t *testing.T) {
 	t.Parallel()
 	mgr, _, bd, added, _ := canonicalWithPolecats(t, true, "toast")
@@ -4226,7 +4224,7 @@ func TestRemoveWithOptions_SelfNukeIgnoresShellInWorktree(t *testing.T) {
 
 // bd writes Dolt's own "not found" text for a missing database or table. That
 // is a configuration failure, never bd answering that the probe id is absent,
-// so the spawn must stop before it builds a worktree (gt-fif9v).
+// so the spawn must stop before it builds a worktree.
 func TestCheckDoltHealth_DatabaseNotFoundIsUnhealthy(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -4268,7 +4266,7 @@ func TestCheckDoltHealth_DatabaseNotFoundIsUnhealthy(t *testing.T) {
 // made: it answers with the worktree facts the probe gathered and the error
 // git.Git returns once no comparison ref could be resolved — the shape a clone
 // sees when another clone advanced the remote branch past its object store, so
-// whether the commit is already preserved is unknown (gt-gy5ro). The fake world
+// whether the commit is already preserved is unknown. The fake world
 // produces neither refs nor that error, so a test spells it out here.
 type unjudgeableProbe struct {
 	gitRepo
@@ -4397,7 +4395,7 @@ func TestRemove_UnjudgeableWithoutForceKeepsClone(t *testing.T) {
 }
 
 // TestDetectStalePolecats_UnjudgeableComparisonReportsWork covers the same
-// fail-open pattern in the staleness listing (gt-gy5ro): a worktree whose
+// fail-open pattern in the staleness listing: a worktree whose
 // unpushed comparison could not be judged read as clean, which left it a
 // cleanup candidate with nothing having checked whether a remote holds its
 // commits.
@@ -4504,7 +4502,7 @@ func TestLoadFromBeadsClaimSurvivesOutage(t *testing.T) {
 }
 
 // TestAgentBeadRetireWorkstateInputIgnoresPushFailed: a bead saying push_failed
-// true still gives an input with PushFailed false (gt-mabynk); the seat input
+// true still gives an input with PushFailed false; the seat input
 // copies no push_failed.
 func TestAgentBeadRetireWorkstateInputIgnoresPushFailed(t *testing.T) {
 	t.Parallel()
@@ -4574,7 +4572,7 @@ func probeRepoBase(mgr *Manager, w *world, add func() error) {
 
 // Two spawns on one rig never add their worktrees at once: the add records
 // branch.<name>.remote/.merge in the shared bare repo's config, and git takes
-// that file's lock without waiting, so a sibling add fails on it (gt-nzmn4i).
+// that file's lock without waiting, so a sibling add fails on it.
 // The first add parks inside the seam; the rig's worktree-add lock is what the
 // second waits on. Both the lock and the seam are channels, never a flock or a
 // mutex, so a bubble-waiting goroutine counts as blocked: synctest.Wait then
@@ -4699,7 +4697,7 @@ func TestWorktreeAddsOnOneRigDoNotOverlap(t *testing.T) {
 }
 
 // An add that fails releases the rig's worktree-add lock, so the next spawn on
-// the rig is not left waiting on a dead add (gt-nzmn4i).
+// the rig is not left waiting on a dead add.
 func TestWorktreeAddLockReleasedOnFailure(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, w := canonicalRig(t)
@@ -4724,7 +4722,7 @@ func TestWorktreeAddLockReleasedOnFailure(t *testing.T) {
 
 // A create that cannot create the rig's worktree-add lock directory fails
 // naming the lock and rolls back the polecat it had begun, rather than build a
-// worktree beside a sibling spawn (gt-nzmn4i). The obstruction is a regular file
+// worktree beside a sibling spawn. The obstruction is a regular file
 // where the lock directory must be, placed before the create runs.
 func TestWorktreeAddLockMkdirFails(t *testing.T) {
 	t.Parallel()
@@ -4760,7 +4758,7 @@ func TestWorktreeAddLockMkdirFails(t *testing.T) {
 
 // A create that cannot open the rig's worktree-add lock fails naming the lock
 // and rolls back the polecat it had begun, rather than build a worktree beside
-// a sibling spawn (gt-nzmn4i). The obstruction is a self-pointing symlink at the
+// a sibling spawn. The obstruction is a self-pointing symlink at the
 // lock path, placed before the create runs.
 func TestWorktreeAddLockOpenFails(t *testing.T) {
 	t.Parallel()
@@ -4918,7 +4916,7 @@ func (p probeConfig) ConfigSet(key, value string) error {
 // A resumed seat's upstream pin writes branch.<name>.merge and .remote into the
 // shared bare repo's config, the file a sibling spawn's add writes, so it runs
 // under the rig's worktree-add lock like a fresh add; a lock it cannot take fails
-// the create and leaves no polecat behind (gt-nzmn4i).
+// the create and leaves no polecat behind.
 func TestResumeUpstreamPinRunsUnderWorktreeAddLock(t *testing.T) {
 	t.Parallel()
 	creates := []struct {
@@ -4980,15 +4978,14 @@ func TestResumeUpstreamPinRunsUnderWorktreeAddLock(t *testing.T) {
 }
 
 // A repair's fresh worktree add takes the rig's worktree-add lock, so it cannot
-// run beside a sibling spawn's add on the same rig (gt-4sgkjz). The seam parks
+// run beside a sibling spawn's add on the same rig. The seam parks
 // the add inside the lock; a named create beside it must then wait, so a repair
 // that skipped the lock leaves both adds inside and the bubble settles on that.
 func TestWorktreeAddLockCoversRepairPath(t *testing.T) {
 	t.Parallel()
 	// The fixture is built outside the bubble, on the real clock: inside it the
 	// clock can stand still, so the repair's fresh branch, named from the time,
-	// could repeat the seat's existing branch name and fail as "already exists"
-	// (gt-dmn1je).
+	// could repeat the seat's existing branch name and fail as "already exists".
 	mgr, _, _, _, w := canonicalWithPolecats(t, true, "toast")
 	synctest.Test(t, func(t *testing.T) {
 		held := make(chan struct{}, 1)
@@ -5018,7 +5015,7 @@ func TestWorktreeAddLockCoversRepairPath(t *testing.T) {
 		})
 		// Each add reports its result here, so the test body sees both finish
 		// before it returns: returning earlier lets the TempDir cleanup delete
-		// the rig while git is still working in it (gt-dmn1je).
+		// the rig while git is still working in it.
 		results := make(chan error, 2)
 		go func() {
 			_, err := mgr.RepairWorktreeWithOptions("toast", true, AddOptions{})
@@ -5060,7 +5057,7 @@ func TestWorktreeAddLockCoversRepairPath(t *testing.T) {
 }
 
 // A repair that cannot take the rig's worktree-add lock fails naming the lock,
-// runs no worktree add, and leaves the old worktree as it was (gt-4sgkjz). The
+// runs no worktree add, and leaves the old worktree as it was. The
 // second case lets the add run and fails the upstream pin's lock, which must
 // roll the temporary worktree back too.
 func TestWorktreeAddLockRepairUnavailable(t *testing.T) {
@@ -5130,8 +5127,8 @@ func (f failingConfig) ConfigSet(key, value string) error {
 
 // setupSharedBeads returns a failed beads config write, naming the key, rather
 // than dropping it: the write lands in the shared bare repo's config file, and
-// a lost one starts the polecat with bd warning about a missing prefix or role
-// (gt-sgy3g2). One row per refusing key, and both together.
+// a lost one starts the polecat with bd warning about a missing prefix or role.
+// One row per refusing key, and both together.
 func TestSetupSharedBeadsConfigErrors(t *testing.T) {
 	t.Parallel()
 	locked := errors.New("config file is locked")
