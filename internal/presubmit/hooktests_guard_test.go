@@ -49,7 +49,7 @@ func (b brokenHookFS) Open(name string) (fs.File, error) {
 	return b.FS.Open(name)
 }
 
-// TestHookTestsPatternMatchesATest holds every hookTestRules pattern to a Test function in an integration-tagged file of its package (gt-i0842r): CheckHookTests passes on the tree, and every refusal and read or parse error is driven over an in-memory repo.
+// TestHookTestsPatternMatchesATest holds every hookTestRules pattern to a Test function in an integration-tagged file of its package: CheckHookTests passes on the tree, and every refusal and read or parse error is driven over an in-memory repo.
 func TestHookTestsPatternMatchesATest(t *testing.T) {
 	t.Parallel()
 	if err := CheckHookTests(os.DirFS("../..")); err != nil {

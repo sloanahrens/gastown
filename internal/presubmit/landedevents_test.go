@@ -10,7 +10,7 @@ import (
 )
 
 // TestLandedEvents holds one row per rule for each selected test's outcome in a
-// go test -json stream; an unreadable stream is an error with every test FAIL (gt-ru4pkn).
+// go test -json stream; an unreadable stream is an error with every test FAIL.
 func TestLandedEvents(t *testing.T) {
 	t.Parallel()
 	const dir = "internal/presubmit"

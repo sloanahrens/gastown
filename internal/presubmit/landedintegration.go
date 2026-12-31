@@ -17,7 +17,7 @@ import (
 
 // sweepOnlyIntegrationDirs names the package directories whose integration
 // tests post-land cannot run, mapped to the reason, so the check leaves them
-// to the tier sweep (gt-jxiaot).
+// to the tier sweep.
 var sweepOnlyIntegrationDirs = map[string]string{
 	"internal/beads/trackerclient": "its integration tests need PostgreSQL 17, which the ci-base image does not carry and the tier sweep's polecat image does (gt-jxiaot)",
 	"internal/tmux":                "its integration tests need tmux, which the ci-base image does not carry and the tier sweep's polecat image does",
@@ -33,10 +33,10 @@ const (
 // ChangedIntegrationTests names, per package directory, the top-level Test
 // functions base...HEAD adds or whose body it changes in integration-tagged
 // test files, with each declaration's line at HEAD, so post-land can run the
-// tests a landing changed (gt-10zcdg). An added file counts every test, and so
+// tests a landing changed. An added file counts every test, and so
 // does a modified tagged file when a top-level declaration other than a Test
 // function or an import changed, was added or was removed, since a changed
-// helper or constant can affect any test in the file (gt-hrffgh); a comment,
+// helper or constant can affect any test in the file; a comment,
 // spacing or import edit alone counts no test. notRun names, sorted, each changed file
 // the check cannot run as "<path>: <reason>": a nested module's tagged file,
 // read through read, is "in a nested module, outside the root build"; a file

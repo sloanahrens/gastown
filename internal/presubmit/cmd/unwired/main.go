@@ -1,6 +1,6 @@
 // Command unwired prints, without failing, each exported function the branch adds that no
 // non-test file of the module names, so the "no in-tree caller" review finding arrives in the
-// author's own presubmit (gt-46ezdn). It is advisory: the Makefile prints its warning and carries
+// author's own presubmit. It is advisory: the Makefile prints its warning and carries
 // on, so a false positive costs a line of output rather than a landing. The Makefile hands it the
 // branch's own diff against PRESUBMIT_BASE.
 package main
