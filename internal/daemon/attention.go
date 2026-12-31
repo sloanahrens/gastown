@@ -1091,7 +1091,7 @@ func (s *attentionSources) collectOverrunBlind(context.Context) ([]attention.Ite
 }
 
 // gateSlowOwned picks the gate-slow items out of the previous items a failed
-// read keeps: the kind and the key prefix both have to match (gt-l0t2tg).
+// read keeps: the kind and the key prefix both have to match.
 func gateSlowOwned(it attention.Item) bool {
 	return it.Kind == attention.KindGateSlow && strings.HasPrefix(it.Key, gateSlowPrefix)
 }
@@ -1113,17 +1113,17 @@ func (s *attentionSources) collectGateRunLog(context.Context) ([]attention.Item,
 
 // updateMaintenanceItemMaxAge is how long a recorded maintenance outcome raises
 // the pre-roll item. An older record raises nothing, so one deferral does not
-// stand forever (gt-3y4ete).
+// stand forever.
 const updateMaintenanceItemMaxAge = 24 * time.Hour
 
 // updateMaintenanceFutureSlack is how far ahead of the daemon's clock a record
 // may be stamped and still count as now: a stamp past it is a clock step
-// backwards or a hand edit, and its age would be negative (gt-6gsggy).
+// backwards or a hand edit, and its age would be negative.
 const updateMaintenanceFutureSlack = time.Minute
 
 // collectUpdateRollHeld raises the maintenance-flag item past
 // maintenanceFlagAlarmBound (a free flag clears the hold) and the
-// sitting item when a person's roll hold is two hours old or unreadable (gt-l40n9t).
+// sitting item when a person's roll hold is two hours old or unreadable.
 func (s *attentionSources) collectUpdateRollHeld(context.Context) ([]attention.Item, error) {
 	if s.d == nil {
 		return nil, nil
@@ -1147,7 +1147,7 @@ func (s *attentionSources) collectUpdateRollHeld(context.Context) ([]attention.I
 }
 
 // collectSweepHeld raises the sitting item while a person's sweep hold is set,
-// or when its record cannot be read; an expired or absent hold raises nothing (gt-pp9070).
+// or when its record cannot be read; an expired or absent hold raises nothing.
 func (s *attentionSources) collectSweepHeld(context.Context) ([]attention.Item, error) {
 	if s.d == nil {
 		return nil, nil
@@ -1172,8 +1172,7 @@ func (s *attentionSources) collectSweepHeld(context.Context) ([]attention.Item, 
 // the future-stamped one naming the file and the stamp when it is more than
 // updateMaintenanceFutureSlack ahead of the daemon's clock; and a record older
 // than updateMaintenanceItemMaxAge raises nothing, so one deferral does not
-// stand forever. A sources value without a daemon raises nothing (gt-b3dag7,
-// gt-3y4ete, gt-6gsggy).
+// stand forever. A sources value without a daemon raises nothing.
 func (s *attentionSources) collectUpdateMaintenance(context.Context) ([]attention.Item, error) {
 	if s.d == nil {
 		return nil, nil
@@ -1217,7 +1216,7 @@ func (s *attentionSources) collectUpdateMaintenance(context.Context) ([]attentio
 // collectUpdateJobParked raises the item a parked update Job launch stands for,
 // naming the commit and the failure that parked it; it raises nothing when no
 // park is held, so the queue drops the item on the pass after the park clears.
-// A sources value without a daemon raises nothing (gt-76vc7o).
+// A sources value without a daemon raises nothing.
 func (s *attentionSources) collectUpdateJobParked(context.Context) ([]attention.Item, error) {
 	if s.d == nil {
 		return nil, nil
@@ -1230,7 +1229,7 @@ func (s *attentionSources) collectUpdateJobParked(context.Context) ([]attention.
 }
 
 // gatewayRefusalsGrowthBar is the growth in refused calls over the hour the
-// refusals item is raised above: more than five (gt-xu8fkg).
+// refusals item is raised above: more than five.
 const gatewayRefusalsGrowthBar = 5
 
 // gatewayRefusalsKey is the one item the refusals growth raises; a tick that
@@ -1238,7 +1237,7 @@ const gatewayRefusalsGrowthBar = 5
 const gatewayRefusalsKey = "bd-gateway-refusals"
 
 // gatewayRefusalsProbe names the gateway's stats read in the probe-failed item
-// a failed read raises (gt-dfklv5).
+// a failed read raises.
 const gatewayRefusalsProbe = "bd gateway stats"
 
 // collectGatewayRefusals adds this tick's refusal counts to the window and
@@ -1287,7 +1286,7 @@ func (s *attentionSources) collectGatewayRefusals(ctx context.Context) ([]attent
 // gatewayRefusalCallers is the "; by" part of the refusals summary: the refusals
 // in recent within the hour before now, grouped by actor and verb, the largest
 // first and ties by actor then verb, at most three groups. It is empty when none
-// falls in the hour; an empty actor is written (none) (gt-bbibgm).
+// falls in the hour; an empty actor is written (none).
 func gatewayRefusalCallers(now time.Time, recent []bdgateway.RecentRefusal) string {
 	type caller struct{ actor, verb string }
 	counts := make(map[caller]uint64)
@@ -1338,7 +1337,7 @@ func (s *attentionSources) collectBDGatewayCap(ctx context.Context) ([]attention
 // collectStaleWrapper runs the stale-wrapper collector this source holds. A nil
 // collector raises nothing and reads no error, as a daemon that has not built
 // one yet. A failed read or judge is returned unchanged for the queue to treat
-// as a failed collector, so the previous item stands (gt-autq32).
+// as a failed collector, so the previous item stands.
 func (s *attentionSources) collectStaleWrapper(ctx context.Context) ([]attention.Item, error) {
 	if s.staleWrapper == nil {
 		return nil, nil
@@ -1349,8 +1348,7 @@ func (s *attentionSources) collectStaleWrapper(ctx context.Context) ([]attention
 // staleWrapperSource builds the stale-wrapper collector from the pod's wrapper
 // revision file, the gastown bare repository that holds the town's wrapper
 // history, and this build's commit. A host daemon returns nil, since only the
-// pod carries the Mac wrapper's record and a nil collector raises nothing
-// (gt-xz1bwr).
+// pod carries the Mac wrapper's record and a nil collector raises nothing.
 func (d *Daemon) staleWrapperSource() *staleWrapperCollector {
 	if !d.containerMode {
 		return nil
@@ -1381,7 +1379,7 @@ func (d *Daemon) gatewayStatsRead(ctx context.Context) (bdgateway.GatewayStats, 
 // record raises none. A file that cannot be read raises its own item, so the
 // failure shows rather than passing as no hold; it returns no error, so the
 // keep-previous path never runs for this kind. When every reason names a rig,
-// only those rigs are held, so the summary opens by naming them (gt-13nl11).
+// only those rigs are held, so the summary opens by naming them.
 func (s *attentionSources) collectRedHold(context.Context) ([]attention.Item, error) {
 	rec, err := dispatch.ReadRedHold(s.d.config.TownRoot)
 	var summary string
@@ -1424,7 +1422,7 @@ func (s *attentionSources) collectRedHold(context.Context) ([]attention.Item, er
 
 // dutyJobPrefix names a reconciler duty row's job. internal/jobs imports this
 // package, so the prefix is repeated rather than shared: the two must stay the
-// same literal "duty:" (gt-ubzyds).
+// same literal "duty:".
 const dutyJobPrefix = "duty:"
 
 // attentionSources builds the production reads. The bead lists go through the
@@ -1475,7 +1473,7 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 	s.notifyContacts = d.productionNotifyContacts()
 	// The start time comes from the state file the running daemon writes at
 	// startup, the same source townhealth reads; a missing or unreadable state
-	// is an unknown start, which skips nothing (gt-h9gvol).
+	// is an unknown start, which skips nothing.
 	s.daemonStartedAt = func() time.Time {
 		st, err := LoadState(d.config.TownRoot)
 		if err != nil {
@@ -1490,7 +1488,7 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 	}
 	s.jobList = d.jobListFrom(JobListSource)
 	// A duty row is not a patrol of its own: the reconciler writes it, so it
-	// is off exactly when the reconciler patrol is off (gt-ubzyds).
+	// is off exactly when the reconciler patrol is off.
 	s.patrolOff = func(name string) bool {
 		if strings.HasPrefix(name, dutyJobPrefix) {
 			return d.patrolOffReason("reconciler") != ""
@@ -1499,7 +1497,7 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 	}
 	// The drift compare runs through the 15 minute cache, so a heartbeat between
 	// runs reads the last answer, failure included, and the compare is called
-	// no sooner than the next run (gt-menvlj).
+	// no sooner than the next run.
 	s.clusterDriftEnabled = func() bool {
 		cfg := d.patrol()
 		return cfg != nil && cfg.Patrols.ClusterDriftEnabled()
@@ -1522,7 +1520,7 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 		s.imagePinLayers = func() ([]attention.Item, error) { return imagePinLayersObserved(record) }
 	}
 	// A polecat-health pass that is off raises nothing, so its items clear
-	// rather than outliving the patrol that asked for them (gt-q6hafz).
+	// rather than outliving the patrol that asked for them.
 	if d.isPatrolActive("polecat-health") {
 		s.seatUnreachable = d.seatUnreachable.observed
 	}
@@ -1550,7 +1548,7 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 		// closed one is dropped by the collector (healthSources.actionableBeads
 		// reads the same way).
 		// A landing left for a person carries whichever person label the
-		// writer or the operator set; the count reads all of them (gt-zjel5).
+		// writer or the operator set; the count reads all of them.
 		for _, label := range []string{land.LabelRework, land.LabelNeedsHuman, land.LabelNeedsOverseer, land.LabelNeedsOperator} {
 			if err := ctx.Err(); err != nil {
 				return nil, err
@@ -1632,7 +1630,7 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 		branch, err := rigDefaultBranch(rigPath)
 		if err != nil {
 			// Fail closed: a config.json that does not decode names no branch,
-			// so there is no tip to read (gt-v4r0x).
+			// so there is no tip to read.
 			return "", fmt.Errorf("%s: %w", filepath.Join(rigPath, "config.json"), err)
 		}
 		return d.gitAt(constants.RigBareRepoPath(rigPath)).
@@ -1669,7 +1667,7 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 	if d.env(bdgateway.WorkspaceURLEnv) != "" {
 		s.gatewayStats = d.gatewayStatsRead
 		// The cap tracker's base outlives the tick, so the collector is the
-		// Daemon's, as the refusal window is (gt-01bka3). Its stats read is bound
+		// Daemon's, as the refusal window is. Its stats read is bound
 		// once, under the collector's lock, so a later tick never rewrites a
 		// field a collect may be reading.
 		d.gatewayCap.mu.Lock()
@@ -1691,14 +1689,13 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 		// The workspace-push collector reads the reconcile loop's last push
 		// outcome. workspaceDrift is set only when startWorkspaceReconcile starts
 		// the loop, which also needs the workspace_reconcile patrol enabled; when
-		// it is nil the collector stays nil and raises nothing (gt-jpu1s0).
+		// it is nil the collector stays nil and raises nothing.
 		if d.workspaceDrift != nil {
 			s.workspacePush = &d.workspaceDrift.push
 		}
 	}
 	// Only the pod carries the Mac wrapper's revision, so only the pod's
-	// daemon builds this collector; a host daemon's nil raises nothing
-	// (gt-xz1bwr).
+	// daemon builds this collector; a host daemon's nil raises nothing.
 	s.staleWrapper = d.staleWrapperSource()
 	// The extract read walks the town's .runtime/metrics, where the daily run
 	// writes one directory per day (internal/metrics/extract.go).
@@ -1711,7 +1708,7 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 
 // attentionRiskIssues reads the work beads ids of rig in one batched call when
 // the reader has one (the production client does), and one at a time when it
-// does not (gt-5req0).
+// does not.
 func (d *Daemon) attentionRiskIssues(ctx context.Context, rig string, ids []string) (map[string]*beads.Issue, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -1739,7 +1736,7 @@ func (d *Daemon) attentionRiskIssues(ctx context.Context, rig string, ids []stri
 //
 // Unparsable lines fail the read rather than being skipped: each record is a
 // risk-path item and part of the count the review-backlog rule reads, and a
-// count short by a landing can clear a standing backlog item (gt-8mm0g).
+// count short by a landing can clear a standing backlog item.
 // land.Since reports those lines through Logf instead of failing.
 func (d *Daemon) attentionRiskLandings(rig string, since time.Time) ([]land.LandingRecord, error) {
 	f, err := land.RigLandingsFile(d.config.TownRoot, rig)
@@ -1766,7 +1763,7 @@ func (d *Daemon) attentionRiskLandings(rig string, since time.Time) ([]land.Land
 // (landworker.Worker.pass), so the queue-stuck item and the worker never
 // disagree about whether there is anything waiting. The oldest submission
 // among them is the age queue-stuck judges, by land.SubmittedAt — the clock
-// the worker orders the queue by (gt-m36as).
+// the worker orders the queue by.
 func (d *Daemon) attentionReadyToLand(ctx context.Context, rig string) (readyQueue, error) {
 	if err := ctx.Err(); err != nil {
 		return readyQueue{}, err
@@ -1796,7 +1793,7 @@ func (d *Daemon) attentionReadyToLand(ctx context.Context, rig string) (readyQue
 
 // attentionSeats walks the town's seat records the way townhealth does, with
 // the same evidence window, so the stall item and the health report judge the
-// same samples. It samples nothing itself (gt-vsct7.3): the walk reads the
+// same samples. It samples nothing itself: the walk reads the
 // intent records the liveness sampler already writes.
 func (d *Daemon) attentionSeats(now time.Time) ([]townhealth.Seat, error) {
 	th, _, err := d.loadOperationalConfig().GetHealthSettings().Resolve()
@@ -1810,7 +1807,7 @@ func (d *Daemon) attentionSeats(now time.Time) ([]townhealth.Seat, error) {
 // compiled defaults when the health block is broken (the config field reports
 // that). The queue-stuck collector scales these with the queue's depth the
 // same way the townhealth landing field does, so the two read the same
-// limits (gt-cpefw).
+// limits.
 func (d *Daemon) attentionLandingLimits() townhealth.Limits {
 	th, _, err := d.loadOperationalConfig().GetHealthSettings().Resolve()
 	if err != nil {
@@ -1823,7 +1820,7 @@ func (d *Daemon) attentionLandingLimits() townhealth.Limits {
 // exemption: the gate time one sling may bank, the ceiling the overrun guard
 // applies (overrunGateAllowance). The two read the same configured bound, so a
 // gate the guard counts as stuck is one this item reports too; a gate that
-// does not return is a stuck seat, not an infinite silence (gt-mcvyw0).
+// does not return is a stuck seat, not an infinite silence.
 func (d *Daemon) attentionGateExemptFor() time.Duration {
 	pc := d.patrol()
 	_, stopAfter := overrunGuardThresholds(pc)
@@ -1834,7 +1831,7 @@ func (d *Daemon) attentionGateExemptFor() time.Duration {
 // run before the pass running it is wedged: the stage's own timeout — the CI
 // wait, om's review — plus one pass interval of slack. A landing that
 // outlives the stage it is running is wedged; one that is merely farther along
-// in a healthy pipeline is not (gt-84gcp). A stage the pipeline reports no
+// in a healthy pipeline is not. A stage the pipeline reports no
 // timeout for, the fast work before om runs, is judged against the whole
 // landing budget instead.
 func (d *Daemon) attentionLandingStuckBudget(stage string) time.Duration {
@@ -1863,8 +1860,8 @@ func (d *Daemon) attentionSeatWork(rig, name string) (bool, error) {
 // seatHoldsOpenWork reports whether list answers any work bead in a status a
 // sling sets (Daemon.hasAssignedOpenWork's set) that is not submitted for
 // landing: a seat whose bead carries gt:ready-to-land has finished its turn
-// and awaits the landing worker, so it is not stalled on work in hand
-// (gt-kd866f). The read's error is kept, so an unanswered query is UNKNOWN
+// and awaits the landing worker, so it is not stalled on work in hand.
+// The read's error is kept, so an unanswered query is UNKNOWN
 // rather than "no work", which would quietly clear a real stall (townhealth's
 // UNKNOWN rule).
 func seatHoldsOpenWork(list func(status string) ([]*beads.Issue, error)) (bool, error) {
@@ -1884,8 +1881,7 @@ func seatHoldsOpenWork(list func(status string) ([]*beads.Issue, error)) (bool, 
 }
 
 // attentionLandedCommit reports whether the rig's landings file records sha as
-// a landed commit: the landing worker's own record that the tip was its doing
-// (gt-vsct7.3).
+// a landed commit: the landing worker's own record that the tip was its doing.
 func (d *Daemon) attentionLandedCommit(rig, sha string) (bool, error) {
 	f, err := land.RigLandingsFile(d.config.TownRoot, rig)
 	if err != nil {
@@ -1944,7 +1940,7 @@ func (d *Daemon) measureBDLatency(ctx context.Context) (time.Duration, error) {
 }
 
 // collectRedMain raises one item per open red-main bead, the beads the
-// red-main owner files for a package that stayed red on main (gt-v4ssj.4).
+// red-main owner files for a package that stayed red on main.
 // An item clears when the bead closes: the read lists open beads only.
 func (s *attentionSources) collectRedMain(ctx context.Context) ([]attention.Item, error) {
 	var out []attention.Item
@@ -1977,7 +1973,7 @@ func (s *attentionSources) collectRedMain(ctx context.Context) ([]attention.Item
 
 // collectMainUnknown raises one item per landing rig whose red-main check has
 // judged main UNKNOWN for attentionMainUnknownRuns runs in a row, whatever the
-// cause (gt-8ceklp). The streak is the landing worker's record (gt-4nz0bj). A
+// cause. The streak is the landing worker's record. A
 // rig whose streak is short or back at zero raises nothing, so its item clears.
 // An unreadable state fails the collector, which keeps the previous items.
 func (s *attentionSources) collectMainUnknown(_ context.Context) ([]attention.Item, error) {
@@ -2015,7 +2011,7 @@ func mainUnknownSummary(st landworker.MainState) string {
 }
 
 // collectEscalations raises one item per open escalation record, read through
-// the same pinned query as the town-health escalation field (gt-9k2bx).
+// the same pinned query as the town-health escalation field.
 func (s *attentionSources) collectEscalations(ctx context.Context) ([]attention.Item, error) {
 	issues, err := s.escalations(ctx)
 	if err != nil {
@@ -2025,7 +2021,7 @@ func (s *attentionSources) collectEscalations(ctx context.Context) ([]attention.
 	// The condition each listed escalation is logged for on this pass. It
 	// replaces the previous pass's map even when every line is suppressed: an
 	// escalation that stops holding, or whose text is fixed, drops its entry,
-	// so its next refusal or failed read is said again (gt-l7wyt).
+	// so its next refusal or failed read is said again.
 	logged := make(map[string]string, len(issues))
 	for _, is := range issues {
 		if is == nil {
@@ -2053,10 +2049,10 @@ func (s *attentionSources) collectEscalations(ctx context.Context) ([]attention.
 // escalationOwner names the owner of the bead an escalation record relates to,
 // and what the escalation waits on: that bead's assignee. No related bead, no
 // assignee, or a failed read of the bead leaves both empty, and the escalation
-// is still raised (gt-sxmqs).
+// is still raised.
 //
 // logged is this pass's record of what each escalation was logged for, so a
-// refusal or failed read that has not changed is said once (gt-l7wyt).
+// refusal or failed read that has not changed is said once.
 func (s *attentionSources) escalationOwner(ctx context.Context, esc *beads.Issue, logged map[string]string) (owner, waiting string) {
 	related := strings.TrimSpace(beads.ParseEscalationFields(esc.Description).RelatedBead)
 	if related == "" || s.escalationBead == nil {
@@ -2065,7 +2061,7 @@ func (s *attentionSources) escalationOwner(ctx context.Context, esc *beads.Issue
 	// related_bead is author-written text and it is handed to bd as an
 	// argument, so a value not shaped like a bead ID is refused here rather
 	// than sent to bd show: a leading '-' would read as a flag and a sentence
-	// would read as a bead that does not exist (gt-sbaqz).
+	// would read as a bead that does not exist.
 	if !beads.IsBeadIDToken(related) {
 		s.logEscalationOnce(logged, esc.ID, "refused\x00"+related,
 			"attention: escalation %s: related_bead %q is not a bead ID, not read", esc.ID, related)
@@ -2076,9 +2072,9 @@ func (s *attentionSources) escalationOwner(ctx context.Context, esc *beads.Issue
 		// The escalation is the alarm; naming its bead's owner is what is lost
 		// when that read fails, so the item is raised without the owner line.
 		// The failure is logged rather than dropped: a routing or store fault
-		// that leaves every escalation ownerless must be visible (gt-sbaqz).
+		// that leaves every escalation ownerless must be visible.
 		// A fault that holds is said when it starts; the item stays raised on
-		// every pass, so what repeats is the alarm, not this line (gt-l7wyt).
+		// every pass, so what repeats is the alarm, not this line.
 		s.logEscalationOnce(logged, esc.ID, "read\x00"+related,
 			"attention: escalation %s: reading related bead %s: %v", esc.ID, related, err)
 		return "", ""
@@ -2097,7 +2093,7 @@ func (s *attentionSources) escalationOwner(ctx context.Context, esc *beads.Issue
 // pass said the same condition for it. The condition is the refusal or the
 // failed read, keyed on the related value, so a changed value is said again
 // while a fault that holds is not. It is recorded on this pass either way, so
-// the next pass compares against what holds now (gt-l7wyt).
+// the next pass compares against what holds now.
 func (s *attentionSources) logEscalationOnce(logged map[string]string, escID, condition, format string, args ...any) {
 	logged[escID] = condition
 	if s.escalationLogs[escID] == condition {
@@ -2109,9 +2105,9 @@ func (s *attentionSources) logEscalationOnce(logged map[string]string, escID, co
 // collectRejectedTwice raises one item per actionable rework bead whose notes
 // record at least attentionRejectedTwice MERGE REJECTION blocks: the landing
 // loop has refused it twice, so the next round is a polecat session and a gate
-// run spent on a bead that is not converging (gt-28ibg). The key carries the
+// run spent on a bead that is not converging. The key carries the
 // rejection count, so an ack covers one round and the next rejection is a new
-// item (gt-r1dek8). It clears when the bead lands or closes, because the read
+// item. It clears when the bead lands or closes, because the read
 // lists open, actionable beads only.
 //
 // The notes are read with one bd show per candidate, cached by updated_at:
@@ -2161,9 +2157,9 @@ func (s *attentionSources) collectRejectedTwice(ctx context.Context) ([]attentio
 // collectReviewRejected raises one item per actionable bead that the rework or
 // the submitted list names and whose notes record an om review rejection: the
 // bead's owner bird has findings to act on, and the overseer relays them the
-// same hour instead of reading the pod log (gt-r3vmgc). An item from the
+// same hour instead of reading the pod log. An item from the
 // previous pass is kept when no list gives its bead, so a re-slung bead
-// survives on no list and its ack is not dropped (gt-fkd7jx). The key is per
+// survives on no list and its ack is not dropped. The key is per
 // bead and rejection, so a rejection is one item and the next rejection is a
 // new one. It clears when the bead lands or closes.
 func (s *attentionSources) collectReviewRejected(ctx context.Context) ([]attention.Item, error) {
@@ -2174,7 +2170,7 @@ func (s *attentionSources) collectReviewRejected(ctx context.Context) ([]attenti
 			return nil, fmt.Errorf("%s: %w", rig, err)
 		}
 		// gt done moves a resubmitted bead to gt:ready-to-land, so the submitted
-		// list keeps its item raised until the bead lands (gt-hobj1z).
+		// list keeps its item raised until the bead lands.
 		if s.submitted != nil {
 			more, err := s.submitted(ctx, rig)
 			if err != nil {
@@ -2183,7 +2179,7 @@ func (s *attentionSources) collectReviewRejected(ctx context.Context) ([]attenti
 			issues = append(issues, more...)
 		}
 		// A re-slung bead is on no list, so keep its previous item while its
-		// bead is actionable and its notes hold the review rejection (gt-fkd7jx).
+		// bead is actionable and its notes hold the review rejection.
 		held, err := s.heldRejectionBeads(ctx, rig, issues)
 		if err != nil {
 			return nil, err
@@ -2231,8 +2227,7 @@ func (s *attentionSources) collectReviewRejected(ctx context.Context) ([]attenti
 }
 
 // heldRejectionBeads reads the previous review-rejected beads of rig that listed
-// did not give: a re-slung bead is on no list, so its item and ack would be lost
-// (gt-e2xtd5).
+// did not give: a re-slung bead is on no list, so its item and ack would be lost.
 func (s *attentionSources) heldRejectionBeads(ctx context.Context, rig string, listed []*beads.Issue) ([]*beads.Issue, error) {
 	have := map[string]bool{}
 	for _, is := range listed {
@@ -2259,7 +2254,7 @@ func (s *attentionSources) heldRejectionBeads(ctx context.Context, rig string, l
 
 // birdOwner is the bird an actor names when it has the form town/crew/NAME and
 // NAME is not the overseer. Any other actor, a polecat's or the overseer's, is
-// no bird, so an owner is never guessed from it (gt-r3vmgc).
+// no bird, so an owner is never guessed from it.
 func birdOwner(actor string) string {
 	parts := strings.Split(strings.TrimSpace(actor), "/")
 	if len(parts) != 3 || parts[0] != "town" || parts[1] != "crew" {
@@ -2323,7 +2318,7 @@ func reviewTitle(findings []land.Finding) string {
 
 // collectSlotHeld raises one item per container-build slot held longer than
 // attentionSlotHeld: the read is the same slot picture townhealth's slot
-// field reads (gt-a8kx), so a held slot is one condition reported in two
+// field reads, so a held slot is one condition reported in two
 // places, never two different pictures.
 func (s *attentionSources) collectSlotHeld(ctx context.Context) ([]attention.Item, error) {
 	rep, err := s.slots()
@@ -2391,7 +2386,7 @@ func slotName(st slot.SlotState) string {
 // The report is read before the timing probe, and a failed read raises the
 // item rather than returning the error: that failure is the condition this
 // collector reports — bd, or the Dolt under it, is down — and an error would
-// leave the queue silent in exactly the case it exists for (gt-cuzjj).
+// leave the queue silent in exactly the case it exists for.
 func (s *attentionSources) collectBDSlow(ctx context.Context) ([]attention.Item, error) {
 	f, red := doltRed(s.report)
 	slow, err := s.bdLatency(ctx)
@@ -2423,7 +2418,7 @@ func (s *attentionSources) collectBDSlow(ctx context.Context) ([]attention.Item,
 // collectRevertRefused raises one item per gt done refusal still standing: a
 // refusal recorded in the last attentionRefusalWindow whose bead is not closed
 // and has not since been submitted to land at another head. A refusal is the
-// strongest signal a polecat is destroying work other people merged (gt-63sz),
+// strongest signal a polecat is destroying work other people merged,
 // and until this it lived only in the refused pane.
 func (s *attentionSources) collectRevertRefused(ctx context.Context) ([]attention.Item, error) {
 	refusals, err := s.refusals()
@@ -2504,10 +2499,10 @@ func attentionPIDAlive(pid int) bool {
 // collectLandingStuck raises one item per rig whose in-flight landing has
 // outlived the stage it is running: the daemon's copy of the landing-worker
 // STUCK-INFLIGHT check, read from the Active and Stage callbacks the worker
-// already makes rather than by tailing the log (gt-vsct7.3). A pass is judged
+// already makes rather than by tailing the log. A pass is judged
 // against its own stage's timeout plus one pass interval of slack, so a
 // landing that is legitimately working — om, then the gate — is never an
-// item, however long the pipeline as a whole takes (gt-84gcp). A pass on no
+// item, however long the pipeline as a whole takes. A pass on no
 // reported stage, the fast work before om runs, is judged against the whole
 // landing budget instead. The item clears on its own: the next tick
 // returns no item once the pass moves to another bead or ends.
@@ -2551,10 +2546,10 @@ func (s *attentionSources) collectLandingStuck(ctx context.Context) ([]attention
 // submission has waited past its queue's wait allowance: the daemon's copy of
 // queue-watch STUCK-QUEUE. The allowance is townhealth.LandingWaitLimits, the
 // landing wait budget scaled by the queue's depth, so a healthy serial queue
-// of two or three behind a loaded gate is not an item (gt-cpefw); it is the
+// of two or three behind a loaded gate is not an item; it is the
 // same limits the health field judges, so the alert and the health line
 // cannot disagree. It judges the waiting bead's own age, not the time since
-// the rig last landed, so it does not measure an idle town (gt-m36as).
+// the rig last landed, so it does not measure an idle town.
 func (s *attentionSources) collectQueueStuck(ctx context.Context) ([]attention.Item, error) {
 	base := s.d.attentionLandingLimits()
 	var out []attention.Item
@@ -2599,7 +2594,7 @@ type readyQueue struct {
 
 // collectPolecatStall raises one item per running polecat whose progress
 // evidence has not changed for attentionPolecatStall, which holds assigned
-// open work and which is not inside its own gate (gt-vsct7.3, gt-nh2dgf): the
+// open work and which is not inside its own gate: the
 // daemon's copy of the polecat-stall monitor, read from the intent record the
 // liveness sampler already writes rather than from a fresh pane capture. It is
 // the queue's one low-severity item: a stalled seat costs a session, not a
@@ -2630,10 +2625,10 @@ func (s *attentionSources) collectPolecatStall(ctx context.Context) ([]attention
 		}
 		// A gate runs go test plus make lint for several minutes, longer with
 		// four seats compiling at once, so a seat that is quiet inside its own
-		// gate is doing what its bead told it to do (gt-nh2dgf). The exemption
+		// gate is doing what its bead told it to do. The exemption
 		// is bounded by the gate time one sling may bank, the overrun guard's
 		// ceiling: past it a gate that has not returned is a stuck seat, and
-		// the quiet is an item again (gt-mcvyw0). A gate state that cannot be
+		// the quiet is an item again. A gate state that cannot be
 		// read is not an exemption: the item is raised, the direction the
 		// overrun guard takes.
 		if s.gateRunning != nil {
@@ -2666,13 +2661,13 @@ func (s *attentionSources) collectPolecatStall(ctx context.Context) ([]attention
 
 // collectSeatFinishedLingering raises one low item per seat whose record says
 // done, whose last work bead reads closed, and which has stood that way
-// longer than attentionSeatFinishedLinger (gt-klpqb3, gt-qj3fvz): the turn
+// longer than attentionSeatFinishedLinger: the turn
 // ended and its work landed, yet the walk still lists the seat. Done is the
 // state a COMPLETED exit writes; stuck is the state a DEFERRED or ESCALATED
 // exit writes (done.DoneTurnState), so either ends a turn.
 //
 // A seat whose intent record is held (desired park, or frozen) is judged the
-// same way whatever its turn state (gt-s4ywbt): the overrun guard parks a
+// same way whatever its turn state: the overrun guard parks a
 // seat by writing that record and leaves the state as the turn left it, so a
 // seat the town parked and never ended is a finished seat nobody ended too.
 // Its last bead closed and its record old enough is the item, and its summary
@@ -2684,8 +2679,8 @@ func (s *attentionSources) collectPolecatStall(ctx context.Context) ([]attention
 // A seat's failed read is not the collection's: an unreadable intent record, a
 // work bead that cannot be shown, and a record with no update time each skip
 // that seat alone, keeping its previous item when the last tick raised one, so
-// the other seats are still judged (gt-ujxfez). A tick that skips any seat logs
-// one line naming each skipped seat and the read that failed (gt-w797qr). The
+// the other seats are still judged. A tick that skips any seat logs
+// one line naming each skipped seat and the read that failed. The
 // seat walk is the collection's own read, so a walk that cannot be listed still
 // fails it and the queue keeps every previous item.
 //
@@ -2701,7 +2696,7 @@ func (s *attentionSources) collectSeatFinishedLingering(_ context.Context) ([]at
 	h := &patrolScanHost{d: s.d}
 	var out []attention.Item
 	// unjudged names each seat this tick skipped and the read that failed: the
-	// one line the tick logs (gt-w797qr).
+	// one line the tick logs.
 	var unjudged []string
 	for _, seat := range seats {
 		role, name, named := strings.Cut(seat.Name, "/")
@@ -2721,7 +2716,7 @@ func (s *attentionSources) collectSeatFinishedLingering(_ context.Context) ([]at
 		state := beads.AgentState(strings.TrimSpace(rec.State))
 		// The intent is read for every seat that reaches the judgment: a held
 		// seat is judged whatever its state, and an unreadable record skips this
-		// seat alone, keeping its previous item (gt-s4ywbt).
+		// seat alone, keeping its previous item.
 		irec, err := intent.Read(s.d.config.TownRoot, supervisor.IntentSeat(supervisor.SeatFor(seat.Rig, constants.RolePolecat, name)))
 		if err != nil {
 			skip(err)
@@ -2775,7 +2770,7 @@ func (s *attentionSources) collectSeatFinishedLingering(_ context.Context) ([]at
 
 // keepSeatFinished is what a seat the rule cannot judge keeps: its own
 // previous item, if the last tick raised one, so a read that breaks does not
-// clear an item already reported (gt-ujxfez).
+// clear an item already reported.
 func keepSeatFinished(prev attention.State, key string, out []attention.Item) []attention.Item {
 	if it, ok := attention.Find(prev, key); ok {
 		return append(out, it)
@@ -2802,11 +2797,11 @@ func attentionGateRunning(running func(overrunSeat) (bool, error)) func(rig, nam
 //
 // A FAIL does not clear the item: the review found a defect, so the item
 // stays, with a summary that says so and names the finding beads the FAIL line
-// covers, until a later PASS for the same head (gt-86uzs).
+// covers, until a later PASS for the same head.
 //
 // Its severity is review debt's, judged by attention.RiskPathSeverity from the
 // verdict and the work bead's own priority: the queue holds dozens of these at
-// once, and only a failed review of a P1 landing is an incident (gt-zevjx).
+// once, and only a failed review of a P1 landing is an incident.
 //
 // The bead read is cached per rig and bead for the tick, so a bead landed twice
 // in the window costs one bd show. The cache lives for the one collector call:
@@ -2819,8 +2814,8 @@ func attentionGateRunning(running func(overrunSeat) (bool, error)) func(rig, nam
 //
 // A bead read that fails (a slow or failed bd show) skips that bead alone: the
 // rest of the window is still judged, and the landing whose read failed keeps
-// the item it already had, so a failed read never clears a review that is owed
-// (gt-pqpq8). The collector returns an error only when every bead read failed or
+// the item it already had, so a failed read never clears a review that is owed.
+// The collector returns an error only when every bead read failed or
 // the context is done, which is what collectAttention carries forward. A bead
 // that keeps failing is logged when it starts failing, not on every tick.
 func (s *attentionSources) collectRiskPaths(ctx context.Context) ([]attention.Item, error) {
@@ -2840,7 +2835,7 @@ func (s *attentionSources) collectRiskPaths(ctx context.Context) ([]attention.It
 			return nil, fmt.Errorf("%s: %w", rig, err)
 		}
 		// The rig's beads the audit has not read this tick, in batched reads of
-		// at most riskReadChunkSize (gt-12mix, gt-h3vez0).
+		// at most riskReadChunkSize.
 		rigReads := s.riskReads(ctx, rig, recs)
 		for _, rec := range recs {
 			if rec.BeadID == "" || rec.Head == "" || len(rec.RiskPaths) == 0 {
@@ -2912,12 +2907,12 @@ func (s *attentionSources) collectRiskPaths(ctx context.Context) ([]attention.It
 	}
 	// Published only when every rig and every bead read: a failed rig returned
 	// above, and a count short by a bead whose read failed is not one the
-	// backlog rule may clear a standing item on (gt-8mm0g).
+	// backlog rule may clear a standing item on.
 	s.riskOpen, s.riskCounted = len(out), beadFails == 0
 	return out, nil
 }
 
-// riskPathSummary words a risk-path item, naming the commit count when its paths cover more than one (gt-dhun8o).
+// riskPathSummary words a risk-path item, naming the commit count when its paths cover more than one.
 func riskPathSummary(rec land.LandingRecord, paths, wanted string) string {
 	if rec.Commits > 1 {
 		return fmt.Sprintf("%s landed head %s (%d commits) touching %s; %s", rec.BeadID, sha12(rec.Head), rec.Commits, paths, wanted)
@@ -2927,7 +2922,7 @@ func riskPathSummary(rec land.LandingRecord, paths, wanted string) string {
 
 // riskReadChunkSize is how many landing records one risk-path bead read
 // carries. A rig's qualified records can name hundreds of beads, and one bd
-// read of every id at once timed out under load (gt-4vuv24); a chunk at a
+// read of every id at once timed out under load; a chunk at a
 // time keeps one slow read to one chunk.
 const riskReadChunkSize = 50
 
@@ -2952,7 +2947,7 @@ func riskReadChunks(need []land.LandingRecord) [][]land.LandingRecord {
 // otherwise in batched calls of at most riskReadChunkSize records. A bead in a
 // chunk whose read failed carries that chunk's error; a bead the read did not
 // return and no error explains is a bead with no issue. Chunking keeps one slow
-// read to its own records instead of failing every bead of the window (gt-h3vez0).
+// read to its own records instead of failing every bead of the window.
 func (s *attentionSources) riskReads(ctx context.Context, rig string, recs []land.LandingRecord) map[string]riskRead {
 	out := map[string]riskRead{}
 	var need []land.LandingRecord
@@ -2994,11 +2989,11 @@ type riskRead struct {
 }
 
 // collectTierSweepRed raises one item per rig and tier whose last sweep
-// verdict is RED (gt-vsct7.5), read from the sweep job's own record and dated
+// verdict is RED, read from the sweep job's own record and dated
 // at the tip that verdict was taken at. The item clears on the next GREEN of
 // that tier, because that is what rewrites the record's verdict; nothing
 // clears it by hand, and a Partial cycle that never reached the tier leaves the
-// RED standing (gt-euxf1).
+// RED standing.
 func (s *attentionSources) collectTierSweepRed(ctx context.Context) ([]attention.Item, error) {
 	var out []attention.Item
 	for _, rig := range s.tierSweepRigs() {
@@ -3027,7 +3022,7 @@ func (s *attentionSources) collectTierSweepRed(ctx context.Context) ([]attention
 }
 
 // collectTierSweepStarved raises one item per rig and tier a stage has starved
-// tierSweepStarvedAlertAfter cycles in a row (gt-r2e0h): the tier's verdict is
+// tierSweepStarvedAlertAfter cycles in a row: the tier's verdict is
 // then stale, and a regression in it stays hidden behind an earlier stage that
 // keeps the tier from running. Its key is its own, so it stands beside a RED
 // item for the same tier rather than replacing it, and a cycle that judges the
@@ -3063,7 +3058,7 @@ func (s *attentionSources) collectTierSweepStarved(ctx context.Context) ([]atten
 }
 
 // collectTierSweepStuck raises one item while the cycle the tier sweep's guard
-// holds has run past tierSweepStuckAfter (gt-gg9hv.37): every later trigger
+// holds has run past tierSweepStuckAfter: every later trigger
 // starts nothing, and the daemon's own state is the only record of the cycle.
 // The reconciler clears the item on the first tick after the cycle ends,
 // because the guard then observes no cycle to report.
@@ -3092,7 +3087,7 @@ func (s *attentionSources) collectTierSweepStuck(context.Context) ([]attention.I
 }
 
 // collectTierBudget raises the daily unit tier time-budget verdict and, while
-// the tier_sweep patrol runs, the stale item from gastown's budget record beside the sweep record (hq-jk295); a read error is the collector's.
+// the tier_sweep patrol runs, the stale item from gastown's budget record beside the sweep record; a read error is the collector's.
 func (s *attentionSources) collectTierBudget(context.Context) ([]attention.Item, error) {
 	path := filepath.Join(filepath.Dir(tierSweepStatePath(s.d.config.TownRoot, "gastown")), "gastown-budget.json")
 	rec, err := tiersweep.ReadBudgetRecord(path)
@@ -3112,7 +3107,7 @@ func (s *attentionSources) collectTierBudget(context.Context) ([]attention.Item,
 }
 
 // collectTierSweepGuardUnreadable raises one item per rig whose tier-sweep
-// guard read failed at its last launch (gt-gg9hv.56). The cycle deferred
+// guard read failed at its last launch. The cycle deferred
 // without a verdict, so no RED item stands for it: the item names the read and
 // the first line of its stderr, and it clears when a cycle's guards answer.
 func (s *attentionSources) collectTierSweepGuardUnreadable(ctx context.Context) ([]attention.Item, error) {
@@ -3142,14 +3137,14 @@ func (s *attentionSources) collectTierSweepGuardUnreadable(ctx context.Context) 
 
 // collectTierSweepImagesRetryExhausted raises one item per rig whose record has
 // spent tierSweepImagesRetryMax early re-runs on its green commit and whose
-// images are not known to have published (gt-yhvp5m). Nothing retries the build
+// images are not known to have published. Nothing retries the build
 // until the hourly cycle then, and the commit has no daemon or polecat images
 // to roll onto. The item names the rig, the green commit, the retries spent and
 // the answer it read.
 //
 // Only a published answer clears it: a failed run raises it, and so does an
 // answer the pair check does not hold, because a read that has not reached the
-// commit is no proof of a success and must not clear a raised item (gt-opkfch).
+// commit is no proof of a success and must not clear a raised item.
 // A cycle whose images run succeeded clears the count (tierSweepImagesRetryRecorded
 // reads the published pair), and a new green sha moves the count with it.
 func (s *attentionSources) collectTierSweepImagesRetryExhausted(ctx context.Context) ([]attention.Item, error) {
