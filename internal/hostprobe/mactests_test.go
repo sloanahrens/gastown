@@ -10,8 +10,6 @@ import (
 // literal, so a renamed key fails here rather than drifting silently.
 const macTestsWire = `"mac_tests":{"value":{"commit":"abc123","finished":"2026-12-31T10:00:00Z","failed":["pkg TestFail"],"skipped":["pkg TestSkip"],"missing":["pkg TestMiss"]},"err":""}`
 
-// TestMacTestsReadsThePublishedWireText: the publisher's literal wire text
-// decodes with its commit, finish time and test names.
 func TestMacTestsReadsThePublishedWireText(t *testing.T) {
 	t.Parallel()
 	now := testAt()
@@ -29,14 +27,13 @@ func TestMacTestsReadsThePublishedWireText(t *testing.T) {
 		len(v.Missing) != 1 || v.Missing[0] != "pkg TestMiss" {
 		t.Errorf("MacTests.Value = %+v, want the published fields", v)
 	}
-	want := time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC)
-	if !v.Finished.Equal(want) {
+	if want := time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC); !v.Finished.Equal(want) {
 		t.Errorf("MacTests.Value.Finished = %v, want %v", v.Finished, want)
 	}
 }
 
-// TestMacTestsIsNilWhenTheFileHasNoKey: a version 3 file written before the
-// field decodes with it nil, not a zero reading a caller could take for a run.
+// TestMacTestsIsNilWhenTheFileHasNoKey: a file written before the field decodes
+// it to nil, not a zero reading a caller could take for a run.
 func TestMacTestsIsNilWhenTheFileHasNoKey(t *testing.T) {
 	t.Parallel()
 	now := testAt()

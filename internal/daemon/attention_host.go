@@ -112,6 +112,10 @@ type hostProbes interface {
 	// the field. errGoCacheTrimNotPublished says the reading exists only in the
 	// probe file; a refused file is an error, never a nil field.
 	GoCacheTrim() (*hostprobe.Field[hostprobe.GoCacheTrim], error)
+	// MacTests is the published Mac test run reading, nil for a probe file
+	// without the field. errMacTestsNotPublished says the reading exists only
+	// in the probe file; a refused file is an error, never a nil field.
+	MacTests() (*hostprobe.Field[hostprobe.MacTests], error)
 	// DesktopPrune is the published cleanup reading, nil for a probe file
 	// without the field. errDesktopPruneNotPublished says the reading exists
 	// only in the probe file; the machine reads it as unreadable, never as a

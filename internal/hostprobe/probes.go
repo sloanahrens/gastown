@@ -139,6 +139,10 @@ type Probes struct {
 	// before the field decodes to nil, which a reader takes as unknown, not as
 	// a trim at the zero time.
 	GoCacheTrim *Field[GoCacheTrim] `json:"go_cache_trim"`
+	// MacTests is a pointer for the same reason as Launchd: a file written
+	// before the field decodes to nil, which a reader takes as unknown, not as
+	// no recorded Mac test run.
+	MacTests *Field[MacTests] `json:"mac_tests"`
 	// ForgejoBackup is a pointer for the same reason as Launchd: a file written
 	// before the field decodes to nil, which a reader takes as unknown, not as
 	// a dump at the zero time.

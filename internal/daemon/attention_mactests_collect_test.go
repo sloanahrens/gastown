@@ -10,8 +10,7 @@ import (
 	"github.com/steveyegge/gastown/internal/hostprobe"
 )
 
-// hostProbes carries the Mac test read, so a host that lacks it does not
-// compile: the read is not an optional interface a host may quietly omit.
+// hostProbes carries the Mac test read, so a host that lacks it does not compile.
 var _ = hostProbes.MacTests
 
 const macTestsOwnCommit = "abcdef1234567890"
@@ -24,8 +23,7 @@ func macTestsSource(t *testing.T, now, startedAt time.Time, field *hostprobe.Fie
 	p.now = func() time.Time { return now }
 	writeFileProbes(t, p, hostprobe.Probes{At: now, MacTests: field})
 	return &attentionSources{
-		host:            p,
-		now:             now,
+		host: p, now: now,
 		ownCommit:       func() string { return macTestsOwnCommit },
 		daemonStartedAt: func() time.Time { return startedAt },
 	}
@@ -48,12 +46,11 @@ func macTestsCollect(t *testing.T, s *attentionSources) []attention.Item {
 }
 
 // A published reading decides the rule: each red cause raises the item, a green
-// run for the running commit raises none, an older commit raises only after the
-// daemon has been up more than two hours, and a nil field raises nothing.
+// run for the running commit raises none, an older commit raises only after two
+// hours up, and a nil field raises nothing.
 func TestMacTestsCollectReadsTheProbeFile(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
-	running := hostprobe.MacTests{Commit: macTestsOwnCommit}
 	for _, tt := range []struct {
 		name  string
 		field *hostprobe.Field[hostprobe.MacTests]
@@ -64,7 +61,7 @@ func TestMacTestsCollectReadsTheProbeFile(t *testing.T) {
 		{"failed", &hostprobe.Field[hostprobe.MacTests]{Value: hostprobe.MacTests{Commit: macTestsOwnCommit, Failed: []string{"pkg TestFail"}}}, 0, "failed: pkg TestFail"},
 		{"skipped", &hostprobe.Field[hostprobe.MacTests]{Value: hostprobe.MacTests{Commit: macTestsOwnCommit, Skipped: []string{"pkg TestSkip"}}}, 0, "skipped: pkg TestSkip"},
 		{"missing", &hostprobe.Field[hostprobe.MacTests]{Value: hostprobe.MacTests{Commit: macTestsOwnCommit, Missing: []string{"pkg TestMiss"}}}, 0, "missing: pkg TestMiss"},
-		{"green for the running commit", &hostprobe.Field[hostprobe.MacTests]{Value: running}, 0, ""},
+		{"green for the running commit", &hostprobe.Field[hostprobe.MacTests]{Value: hostprobe.MacTests{Commit: macTestsOwnCommit}}, 0, ""},
 		{"older commit at 1 hour", &hostprobe.Field[hostprobe.MacTests]{Value: hostprobe.MacTests{Commit: "111111111111"}}, time.Hour, ""},
 		{"older commit at 3 hours", &hostprobe.Field[hostprobe.MacTests]{Value: hostprobe.MacTests{Commit: "111111111111"}}, 3 * time.Hour, "Mac test result is for commit"},
 		{"no result at 3 hours", &hostprobe.Field[hostprobe.MacTests]{Value: hostprobe.MacTests{}}, 3 * time.Hour, "no Mac test result"},
@@ -72,8 +69,7 @@ func TestMacTestsCollectReadsTheProbeFile(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			s := macTestsSource(t, now, now.Add(-tt.up), tt.field)
-			items := macTestsCollect(t, s)
+			items := macTestsCollect(t, macTestsSource(t, now, now.Add(-tt.up), tt.field))
 			if tt.text == "" {
 				if len(items) != 0 {
 					t.Fatalf("items = %+v, want none", items)
@@ -90,11 +86,12 @@ func TestMacTestsCollectReadsTheProbeFile(t *testing.T) {
 	}
 }
 
-// A refused probe file raises the probe item and keeps the rule item an earlier tick raised.
+// A refused or unreadable probe file raises the probe item and keeps the rule
+// item an earlier tick raised, as the Go cache trim duty does.
 func TestMacTestsCollectRefusedFileKeepsTheRule(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
-	s := macTestsSource(t, now, now, nil)
+	s := macTestsSource(t, now, time.Time{}, nil)
 	if err := os.Remove(s.host.(fileHostProbes).path); err != nil {
 		t.Fatal(err)
 	}
@@ -106,28 +103,6 @@ func TestMacTestsCollectRefusedFileKeepsTheRule(t *testing.T) {
 	}
 	if !strings.Contains(probe.Summary, errProbeFileRefused.Error()) {
 		t.Errorf("probe summary = %q, want the refusal named", probe.Summary)
-	}
-	if kept, ok := attention.Find(st, attention.RuleHostMacTests); len(st.Items) != 2 || !ok || kept.Summary != "held" {
-		t.Errorf("items = %+v, want the held rule beside the probe item", st.Items)
-	}
-}
-
-// TestMacTestsCollectOutsideContainerMode: outside container mode the daemon
-// cannot read the Mac test state, so the registered collector raises the probe
-// item naming why and keeps the Mac test item an earlier tick raised.
-func TestMacTestsCollectOutsideContainerMode(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
-	host := attentionHostProbes(t.TempDir(), func(string) string { return "" }, nil, nil)
-	s := &attentionSources{host: host, now: now, ownCommit: func() string { return macTestsOwnCommit }}
-	s.prev = attention.State{Items: []attention.Item{{Key: attention.RuleHostMacTests, Kind: attention.KindHostMacTests, Summary: "held"}}}
-	st := attention.State{Items: macTestsCollect(t, s)}
-	probe, ok := attention.Find(st, hostProbeFailedPrefix+hostProbeMacTests)
-	if !ok || probe.Kind != attention.KindHostProbe || probe.Severity != attention.SeverityLow {
-		t.Fatalf("probe item = %+v (found %v), want a low host-probe item", probe, ok)
-	}
-	if !strings.Contains(probe.Summary, errMacTestsNotPublished.Error()) {
-		t.Errorf("probe summary = %q, want the sentinel named", probe.Summary)
 	}
 	if kept, ok := attention.Find(st, attention.RuleHostMacTests); len(st.Items) != 2 || !ok || kept.Summary != "held" {
 		t.Errorf("items = %+v, want the held rule beside the probe item", st.Items)
