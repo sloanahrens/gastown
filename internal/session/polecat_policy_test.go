@@ -48,7 +48,7 @@ func policyEndpoints(t *testing.T, doc map[string]any) map[string]policyEndpoint
 
 // parsePolicyEndpoints walks network_policies. Every field is read with a
 // checked assertion so a malformed policy names the offending field instead of
-// panicking mid-test (gt-xe8we). A host:port declared twice is an error naming
+// panicking mid-test. A host:port declared twice is an error naming
 // both groups: the same host under two groups hides which group's binaries and
 // rules win.
 func parsePolicyEndpoints(doc map[string]any) (map[string]policyEndpoint, error) {
@@ -127,7 +127,7 @@ type reviewedEndpoint struct {
 // plane on the Mac, the Go module hosts, the npm registry and the two Google
 // font hosts next/font/google fetches at build time. Each endpoint is pinned by
 // protocol, access and enforcement too, so narrowing one of those fields is as
-// reviewable as adding a host (gt-xe8we).
+// reviewable as adding a host.
 var reviewedEgress = map[string]reviewedEndpoint{
 	"host.docker.internal:3000":  {protocol: "rest", enforcement: "enforce"},
 	"host.docker.internal:7433":  {protocol: "tcp"},
@@ -189,7 +189,7 @@ func policyField(v any) string {
 }
 
 // A malformed policy must name the offending field, not panic on an unchecked
-// assertion (gt-xe8we).
+// assertion.
 func TestParsePolicyEndpointsReportsMalformedPolicy(t *testing.T) {
 	t.Parallel()
 	binaries := []any{map[string]any{"path": "/usr/bin/node"}}
@@ -255,7 +255,7 @@ func policyPaths(t *testing.T, doc map[string]any, key string) []string {
 
 // parsePolicyPaths reads filesystem_policy.<key> as a list of path strings. An
 // absent or empty key grants nothing; any other shape is an error naming the
-// field, so a malformed list cannot pass as an empty one (gt-tmi6n).
+// field, so a malformed list cannot pass as an empty one.
 func parsePolicyPaths(doc map[string]any, key string) ([]string, error) {
 	fs, ok := doc["filesystem_policy"].(map[string]any)
 	if !ok {
@@ -312,7 +312,7 @@ func pathWithin(path, dir string) bool {
 
 // DuckDB reads the cgroup CPU limit to pick its default thread count and aborts
 // the process when that read is denied, so the cgroup tree is readable and
-// never writable (gt-vhkxd).
+// never writable.
 func TestPolecatPolicyLetsTheCgroupTreeBeReadNotWritten(t *testing.T) {
 	t.Parallel()
 	doc := polecatPolicy(t)
@@ -326,7 +326,7 @@ func TestPolecatPolicyLetsTheCgroupTreeBeReadNotWritten(t *testing.T) {
 }
 
 // Seats read /etc/gt, which holds the test standard every bead tells them to
-// read first, and can never write there (gt-4z8srp).
+// read first, and can never write there.
 func TestPolecatPolicyLetsSeatsReadTheTestStandard(t *testing.T) {
 	t.Parallel()
 	doc := polecatPolicy(t)
@@ -340,7 +340,7 @@ func TestPolecatPolicyLetsSeatsReadTheTestStandard(t *testing.T) {
 }
 
 // /dev/zero is readable and never writable: `head -c N /dev/zero` and
-// `dd if=/dev/zero` failed with permission denied in a sandbox (gt-8yigq).
+// `dd if=/dev/zero` failed with permission denied in a sandbox.
 func TestPolecatPolicyLetsDevZeroBeReadNotWritten(t *testing.T) {
 	t.Parallel()
 	doc := polecatPolicy(t)
@@ -362,7 +362,7 @@ func TestPolecatPolicyLetsDevZeroBeReadNotWritten(t *testing.T) {
 }
 
 // A filesystem list of the wrong shape must name its field, not read as an empty
-// grant that fails the path checks for the wrong reason (gt-tmi6n).
+// grant that fails the path checks for the wrong reason.
 func TestParsePolicyPathsReportsMalformedList(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -388,7 +388,7 @@ func TestParsePolicyPathsReportsMalformedList(t *testing.T) {
 }
 
 // The cgroup checks depend on these edges: a trailing slash is the same path, and
-// a sibling that shares a prefix is not beneath it (gt-tmi6n).
+// a sibling that shares a prefix is not beneath it.
 func TestPathWithin(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

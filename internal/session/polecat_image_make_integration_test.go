@@ -20,8 +20,8 @@ import (
 // setresuid/setresgid is denied by the seccomp filter). The image builds 4.4.1
 // into /usr/local/bin and must also make /usr/bin/make that binary, or a process
 // with a restricted PATH (devops' host-rehearsal fixture builds with root's
-// directories only) still finds 4.3 and fails with "cp: Operation not permitted"
-// (gt-r1rd5). The build fails unless both paths report 4.4.1.
+// directories only) still finds 4.3 and fails with "cp: Operation not permitted".
+// The build fails unless both paths report 4.4.1.
 //
 // The test runs the Dockerfile's own RUN instruction against a scratch root that
 // holds a fake 4.3 in /usr/bin and a fake make in /usr/local/bin, so it checks

@@ -357,7 +357,7 @@ func TestPolecatImageSlimGoTree(t *testing.T) {
 }
 
 // TestPolecatImageSlimGoTreeLive pins the live Dockerfile's Go tarball RUN
-// against the same checks (gt-grcdef).
+// against the same checks.
 // Mutation: drop a directory from the rm, add src or pkg, or move the rm into
 // its own RUN, and this goes red.
 func TestPolecatImageSlimGoTreeLive(t *testing.T) {
@@ -422,7 +422,7 @@ func TestPolecatImageSlimNodeHeaders(t *testing.T) {
 }
 
 // TestPolecatImageSlimNodeHeadersLive pins the live Dockerfile's Node install
-// RUN against the same checks (gt-grcdef).
+// RUN against the same checks.
 // Mutation: drop the rm or move it into its own RUN, and this goes red.
 func TestPolecatImageSlimNodeHeadersLive(t *testing.T) {
 	t.Parallel()
@@ -528,7 +528,7 @@ func TestPolecatImageSlimLintStrip(t *testing.T) {
 }
 
 // TestPolecatImageSlimLintStripLive pins the live Dockerfile's golangci-lint
-// install against the same checks and the real Makefile pin (gt-grcdef). go
+// install against the same checks and the real Makefile pin. go
 // install takes build flags before the package argument; a -ldflags after it is
 // parsed as another package and the build RUN fails.
 // Mutation: drop -s or -w from -ldflags, move -ldflags after the package

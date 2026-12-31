@@ -26,7 +26,7 @@ func postgresInstallInstruction(t *testing.T) string {
 // TestPolecatImagePostgresJitOffWrittenByInstallRun pins that the postgres
 // install RUN makes jit = off the image's PostgreSQL default: the conf.d
 // directory is created and the setting written into it in that same RUN, so
-// the default arrives with the package and needs no later layer (gt-gays5j).
+// the default arrives with the package and needs no later layer.
 // Mutation: drop the printf or the conf.d directory, or write a different
 // setting, and this goes red.
 func TestPolecatImagePostgresJitOffWrittenByInstallRun(t *testing.T) {
@@ -44,7 +44,7 @@ func TestPolecatImagePostgresJitOffWrittenByInstallRun(t *testing.T) {
 
 // TestPolecatImagePostgresJitOffOnlyInInstallRun pins that no RUN other than
 // the postgres install writes the jit = off default: a later RUN would add a
-// layer for a line the install layer already carries (gt-gays5j).
+// layer for a line the install layer already carries.
 // Mutation: move the printf into its own RUN and this goes red.
 func TestPolecatImagePostgresJitOffOnlyInInstallRun(t *testing.T) {
 	t.Parallel()
@@ -120,7 +120,7 @@ func recursiveRemoval(instr, target string) bool {
 }
 
 // TestPolecatImagePostgresJitFilesRemovedByInstallRun pins that the postgres
-// install RUN deletes the LLVM JIT pieces the package installs (gt-d0glu1):
+// install RUN deletes the LLVM JIT pieces the package installs:
 // libLLVM in any multiarch directory at any version with its symlink target
 // resolved by readlink -f, llvmjit.so, and the bitcode directory recursively.
 // Mutation: drop a removal, narrow the glob, or drop readlink -f, and this goes red.
@@ -153,7 +153,7 @@ func TestPolecatImagePostgresJitFilesRemovedByInstallRun(t *testing.T) {
 }
 
 // TestPolecatImagePostgresJitFilesOnlyRemovedInInstallRun pins that no RUN other
-// than the postgres install deletes the JIT files (gt-d0glu1): a removal in a
+// than the postgres install deletes the JIT files: a removal in a
 // later RUN would add a layer that still holds what it deletes.
 // Mutation: move the removals into their own RUN and this goes red.
 func TestPolecatImagePostgresJitFilesOnlyRemovedInInstallRun(t *testing.T) {

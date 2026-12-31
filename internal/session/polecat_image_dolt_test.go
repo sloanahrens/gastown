@@ -15,7 +15,7 @@ import (
 // installs for, and a download that checks the digest before the binary reaches
 // /usr/local/bin. The tier-sweep runner's doltserver, deps and cmd tests start
 // a server or check its version on PATH, and an unchecked download would let a
-// rebuild ship a different server than the town runs (gt-q7wkn).
+// rebuild ship a different server than the town runs.
 // It also requires the server Dolt layer checkServerDoltLayer accepts, so a
 // Dockerfile without that layer is refused here too.
 // Mutation: drop the sha256sum check, a digest ARG, or the DOLT_VERSION ARG, or

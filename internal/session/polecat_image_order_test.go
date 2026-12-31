@@ -8,8 +8,7 @@ import (
 // TestPolecatImageCopiesPinnedBdBeforeGt pins the layer order that keeps the
 // pinned bd out of every build's push: a layer is rebuilt when an earlier layer
 // or its own content changes, and gt changes with every commit where the pinned
-// bd does not, so bd must be copied first for its layer to stay cached
-// (gt-kgm97c).
+// bd does not, so bd must be copied first for its layer to stay cached.
 //
 // Mutation: swap the two COPY lines and this goes red.
 func TestPolecatImageCopiesPinnedBdBeforeGt(t *testing.T) {
@@ -25,7 +24,7 @@ func TestPolecatImageCopiesPinnedBdBeforeGt(t *testing.T) {
 // TestPolecatImageKeepsPerCommitCopiesAfterBd pins that the binaries that change
 // with a commit — gt, polecat-image, sweep-run and gt-gocacheprog — still follow
 // the pinned bd in their order, each to the same destination with its mode from
-// the COPY (gt-kgm97c).
+// the COPY.
 //
 // Mutation: move any of the four above the bd COPY, drop one, or change its
 // destination or mode, and this goes red.

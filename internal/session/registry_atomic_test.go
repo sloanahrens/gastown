@@ -29,7 +29,7 @@ func TestLoadRegistryDoesNotLoadAgentRegistryGlobally(t *testing.T) {
 	t.Parallel()
 	// InitRegistry used to merge the town's settings/agents.json into a
 	// process-global agent registry; rig files merged later leaked into every
-	// other rig (gt-rg4f1). It now only reports a malformed file: agents are
+	// other rig. It now only reports a malformed file: agents are
 	// resolved against config.AgentRegistryFor(town, rig).
 
 	townRoot := t.TempDir()
