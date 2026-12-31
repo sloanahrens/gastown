@@ -40,8 +40,7 @@ func overseerDropPaused(candidates []specCandidate, queueHold map[string]string,
 	var kept []specCandidate
 	for _, c := range candidates {
 		last := lastLanded[c.Rig]
-		age := now.Sub(last)
-		if queueHold[c.Spec.ID] != "" && !last.IsZero() && age >= 0 && age <= townhealth.LandingWaitBudget {
+		if queueHold[c.Spec.ID] != "" && !last.IsZero() && !last.After(now) && now.Sub(last) <= townhealth.LandingWaitBudget {
 			continue
 		}
 		kept = append(kept, c)
