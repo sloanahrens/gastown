@@ -11,10 +11,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/testutil"
@@ -385,7 +388,11 @@ func writeStateFile(path, content string) {
 }
 
 func appendFile(path, content string) {
-	writeStateFile(path, readFileOr(path, "")+content)
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	must(err)
+	_, err = f.Write([]byte(content))
+	must(err)
+	must(f.Close())
 }
 
 func readAll(r io.Reader) string {
@@ -566,5 +573,42 @@ func TestIntegrationKindFakesRecordCalls(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestIntegrationKindAppendKeepsEveryLine drives appendFile from many goroutines
+// at once: a read-modify-write loses lines whenever two writers overlap, and the
+// kind fakes log concurrently (for example kubectl create | kubectl apply -f -).
+func TestIntegrationKindAppendKeepsEveryLine(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "calls")
+	synctest.Test(t, func(t *testing.T) {
+		var wg sync.WaitGroup
+		for g := range 50 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for i := range 20 {
+					appendFile(path, fmt.Sprintf("line-%02d-%02d\n", g, i))
+				}
+			}()
+		}
+		wg.Wait()
+	})
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading call log: %v", err)
+	}
+	got := strings.Split(strings.TrimSuffix(string(content), "\n"), "\n")
+	want := make([]string, 0, 1000)
+	for g := range 50 {
+		for i := range 20 {
+			want = append(want, fmt.Sprintf("line-%02d-%02d", g, i))
+		}
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("call log has %d lines (%d distinct), want %d distinct lines once each", len(got), len(slices.Compact(got)), len(want))
 	}
 }
