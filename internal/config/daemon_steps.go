@@ -110,8 +110,8 @@ var daemonSteps = []DaemonStep{
 	{"workspace_reconcile", DaemonStepPatrol, DaemonStepRuns, nil, "in process: an HTTP push of the town's workspace to the bd gateway, and only when BD_GATEWAY_URL names one (internal/daemon/workspace_reconcile.go)"},
 }
 
-// daemonPatrolJevPrefix names in-process readers of the town's own files. They
-// are patrols the audit classifies without a row each.
+// daemonPatrolJevPrefix names the Jev patrol keys the config still declares. The
+// audit classifies them without a row each.
 const daemonPatrolJevPrefix = "jev_"
 
 // DaemonSteps returns the audit's rows.

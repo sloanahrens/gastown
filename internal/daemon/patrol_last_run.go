@@ -214,9 +214,9 @@ func latestPatrolLastRun(townRoot, patrol string, inMemory time.Time) (lastRun t
 	// zero — it stands in for the record entirely when the write could not
 	// create one. Without the second half a town whose daemon directory cannot
 	// be written would read "due" on every check and re-run the patrol there,
-	// once per check, for as long as it stayed broken (jev_dedupe's passes make
-	// network calls, gt-4nqej). A read failure of that kind is the failed write
-	// seen again, and was logged when it happened, so nothing is warned.
+	// once per check, for as long as it stayed broken. A read failure of that
+	// kind is the failed write seen again, and was logged when it happened, so
+	// nothing is warned.
 	//
 	// A corrupt file is not that failure: it is a broken record in its own
 	// right, and every caller that passes an in-memory time would otherwise

@@ -785,13 +785,13 @@ func TestContainerRehearsalPluginsCheckNamesAMissingProgram(t *testing.T) {
 	}
 }
 
-// Jev patrols are in-process readers and need no row each.
+// The config still declares Jev patrol keys; the prefix rule classifies them without a row each.
 func TestContainerRehearsalClassifiesJevPatrols(t *testing.T) {
 	t.Parallel()
-	if !stepNamed("jev_dedupe", kindPatrol) || slices.Contains(containerOffNames(), "jev_dedupe") {
-		t.Error("jev_dedupe must be known and run in the container")
+	if !stepNamed("jev_progress", kindPatrol) || slices.Contains(containerOffNames(), "jev_progress") {
+		t.Error("jev_progress must be known and run in the container")
 	}
-	if stepNamed("jevish", kindPatrol) || stepNamed("jev_dedupe", kindPlugin) {
+	if stepNamed("jevish", kindPatrol) || stepNamed("jev_progress", kindPlugin) {
 		t.Error("a name that only resembles the prefix was classified")
 	}
 }

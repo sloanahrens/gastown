@@ -15,7 +15,7 @@ Every idea goes through the same six steps, in this order. A step that cannot be
 5. **Review date and decider.** The date the row is read. The overseer reads results and reports. The operator decides anything that acts, and sets its threshold.
 6. **Decision rule.** Earning: the result supports the hypothesis, so the idea may be proposed as a consumer. No-signal: enough data and no support, so the battery is retired or reworded. Not-yet: not enough data, so keep collecting to the next review date. Three reviews of not-yet with no growth in labeled items retire the idea. The decision is written as a dated review comment on the idea's bead.
 
-**2026-12-06:** the operator stopped the submission battery, and the town has switched it off. Jev integration is no longer an active mission, and no new Jev callers are built. The patrols stay in the code and stay opt-in. `gt done` no longer asks the submission question `claims_verified`: no polecat log showed it answering, so the check was removed (gt-ewqs7x). The submission battery's code was removed (gt-qa8dip).
+**2026-12-06:** the operator stopped the submission battery, and the town has switched it off. Jev integration is no longer an active mission, and no new Jev callers are built. No Jev patrol runs. `gt done` no longer asks the submission question `claims_verified`: no polecat log showed it answering, so the check was removed (gt-ewqs7x). The submission battery's code was removed (gt-qa8dip).
 
 ### Acting-threshold policy (confirmed by the operator, 2026-11-11)
 

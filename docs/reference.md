@@ -1813,58 +1813,6 @@ caller name plus `-scrubcheck` and honors the daily cap. A capped day is said
 once in the warnings, with its count, when the next day's first capped check
 arrives.
 
-### Progress battery (`jev_progress`)
-
-When the overrun guard marks a polecat at its nudge threshold, it queues the
-progress pass: the mark records the run as nudged and calls the battery's hook,
-and the seat is sent no message to read. The pass runs on the next heartbeat
-that finds an entry queued, so the answer lands while the seat is still inside
-its clock. The pass reads the seat's transcript for the window before the nudge
-and asks five questions in one call: `making_progress`, `looping`,
-`blocked_on_environment` and `drifted_from_bead`, each a `noul` probability, and
-`remaining`, a `score` whose levels run from `barely started` up to `done`, so a
-finished bead scores at the top. It appends one line to
-`.runtime/jev/progress.jsonl`: `{ts, rig, polecat, bead, session, nudge_at,
-model, answers, question_version}`. A level's position is its score.
-
-A nudge that cannot be asked logs null `answers` and a `reason` instead. The
-reasons are `no_transcript`, `transcript_unreadable` (missing or unreadable),
-`outside_town` (the transcript is not under an allowed root, and is never opened),
-`bead_unreadable`, `bad_response` (Jev returned nothing usable) and `ask_failed`.
-The pass goes on to the next nudge after each. A line that cannot be appended
-to the log ends the pass: the nudges it did not reach are dropped, and the
-daemon logs the pass as stopped with its counts.
-
-The battery is log-only. It never nudges, stops, messages or comments on a seat,
-and the guard's decisions never read the log. The state Jev reads is the bead's
-title and acceptance, then the window's events: assistant text in full, each tool
-call's input and each tool result cut to a fixed length, and every value passed
-through the report's credential scrub. The state has a token budget, estimated
-from its JSON size; when it is over, the oldest events go first and
-`events_dropped` counts them. The pass reads only the end of a transcript. When
-the window reaches back past what it read, the state carries
-`window_clipped: true`, so the events from its start are known to be missing.
-
-A transcript is opened only after its symlinks are resolved and the real path is
-under an allowed root. The allowed roots are the town root and the Claude projects
-directories the daemon searches for the nudged seat's worktree, under the config
-dir and under `~/.claude` (`projects/<hash>` for that worktree). Another seat's
-projects directory is not allowed, and nothing above the projects directories is.
-
-The queue lives in the daemon's memory and is bounded. A nudge is not held for a
-later pass: a pass that finds the town's daily cap spent, or cannot open, drops
-the nudges it has, and logs how many.
-
-The daemon patrol `jev_progress` is off unless `daemon.json` enables it. While it
-is off the guard queues nothing:
-
-```json
-{"patrols": {"jev_progress": {"enabled": true, "max_usd_per_day": 1, "usd_per_billion_tokens": 4}}}
-```
-
-`usd_per_billion_tokens` is required. `max_usd_per_day` is optional and draws on
-the same town-wide cap as the other batteries.
-
 ## Beads Commands (bd)
 
 Read with `bd`:

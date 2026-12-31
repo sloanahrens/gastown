@@ -15,14 +15,13 @@ import (
 // isIdleForUpgrade reports whether restarting the daemon now would kill no
 // in-flight work: no script plugin, compactor, boot triage, scheduled
 // slings or patrol watchdog run, no landing-worker pass, no
-// scheduled_maintenance gc cycle, and no
-// install holding install-gt.lock. The Dolt goroutines are not counted: they
-// are short or restartable. Post-landing runs and tier sweep cycles are not
-// here either: checkUpgradeRestart holds a bounded wait for each instead
-// (postLandRestartCap, tierSweepRestartCap), and a predicate that never
-// cleared would hold a restart forever. The maintenance gc cycle is the one
-// hold both places carry: the flag here, and the drain's bounded wait
-// (maintenanceGCRestartCap) in upgradeHold (gt-oucgn).
+// scheduled_maintenance gc cycle, and no install holding install-gt.lock. The
+// Dolt goroutines are not counted: they are short or restartable. Post-landing
+// runs and tier sweep cycles are not here either: checkUpgradeRestart holds a
+// bounded wait for each instead (postLandRestartCap, tierSweepRestartCap), and
+// a predicate that never cleared would hold a restart forever. The maintenance
+// gc cycle is the one hold both places carry: the flag here, and the drain's
+// bounded wait (maintenanceGCRestartCap) in upgradeHold.
 //
 // checkUpgradeRestart reads the named form instead — upgradeHold, which is
 // this predicate with each hold's cap and the wait line's name on it

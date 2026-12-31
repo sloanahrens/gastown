@@ -292,7 +292,8 @@ type overrunSeams struct {
 	// nothing. nil means no alert (gt-eb7bzu).
 	countFailed func(seat overrunSeat, err error) error
 	// nudged is told each seat the guard marks at the nudge threshold, and when.
-	// nil means nothing is told; the daemon sets no hook.
+	// It is nil in production, where the saved state is the mark; the package
+	// tests read which seats were marked, and how often, through it.
 	nudged func(seat overrunSeat, at time.Time)
 	// passDone is told what the pass measured when it ends: its seat count,
 	// wall time, slowest seat and failed reads. It is called once per pass,
