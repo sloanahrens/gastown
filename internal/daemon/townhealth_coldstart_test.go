@@ -118,7 +118,7 @@ func TestTownHealthColdStartRecordedFields(t *testing.T) {
 		{key: "needs-overseer", tag: townhealth.Live, verdict: townhealth.Green, value: "0"},
 		{key: "needs-operator", tag: townhealth.Live, verdict: townhealth.Green, value: "0"},
 		{key: "needs-human", tag: townhealth.Live, verdict: townhealth.Degraded, value: "1",
-			detail: "1 waiting for operator, oldest 2h"},
+			detail: "1 waiting for operator, oldest 0ms"},
 		{key: "seat:mayor", tag: townhealth.Recorded, verdict: townhealth.Red, value: "frozen",
 			detail: "frozen by the supervisor"},
 		{key: "seat/gastown:polecat/opal", tag: townhealth.Recorded, verdict: townhealth.Degraded, value: "stalled 44m",

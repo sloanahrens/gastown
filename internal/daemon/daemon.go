@@ -354,6 +354,16 @@ type Daemon struct {
 	// ticksUnknown are the patrols the previous health read found UNKNOWN. Heartbeat goroutine only.
 	ticksUnknown map[string]bool
 
+	// personHoldsRead is true once a health read has tried the person-holds
+	// file, so a file missing on a later tick is unknown rather than new.
+	// Heartbeat goroutine only.
+	personHoldsRead bool
+
+	// personHoldKept is each new hold's first-seen time kept across a failed
+	// write until one records it (zero: unknown until cleared). Heartbeat goroutine only.
+	personHoldKept   map[string]time.Time
+	writePersonHolds func(path string, body any) error // nil means atomicfile.EnsureDirAndWriteJSON; tests replace it
+
 	// lastAttention is the previous attention tick's queue state and cache. Heartbeat goroutine only.
 	lastAttention *attentionCache
 
