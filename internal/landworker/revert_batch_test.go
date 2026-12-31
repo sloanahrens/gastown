@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/land"
 )
 
@@ -131,5 +132,69 @@ func TestBatchCulprit(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// redBatchHarness is a batch harness whose top record names the batch and
+// whose gt-b2 member is the culprit bead: its diff is the only Go input.
+func redBatchHarness(t *testing.T) *revertHarness {
+	t.Helper()
+	h, rec := batchHarness(t)
+	h.files.recs[2].BatchBeads = rec.BatchBeads
+	h.bd.Seed(beads.Issue{ID: "gt-b2", Title: "batch work", Status: "closed", Type: "task", Assignee: "gastown/polecats/opal"})
+	h.diffByBead(map[string][]string{
+		"gt-b1": {"docs/a.md"},
+		"gt-b2": {"internal/a/a.go"},
+		"gt-b3": {"scripts/lint.sh"},
+	})
+	return h
+}
+
+// A red batch reverts the one member whose diff can have moved the failing
+// package, not the top member whose record names the batch.
+func TestRedMainRevertsTheBatchMemberThatCanHaveBrokenMain(t *testing.T) {
+	t.Parallel()
+	h := redBatchHarness(t)
+	h.red(context.Background(), PostLand{BeadID: "gt-b3", Commit: redSHA, Target: "main"})
+
+	wantBranch := RevertBranch("gt-b2", batchTopBase)
+	if len(h.reverts) != 1 || h.reverts[0] != batchTopBase+" on "+wantBranch {
+		t.Fatalf("reverts built %v; want %s on %s", h.reverts, batchTopBase, wantBranch)
+	}
+	rv := h.revertBeads(t)
+	if len(rv) != 1 || rv[0].Title != RevertTitle("gastown", "gt-b2") || !beads.HasLabel(rv[0], land.LabelReadyToLand) {
+		t.Fatalf("revert beads %+v; want one for gt-b2, ready to land", rv)
+	}
+	if culprit, landed, ok := ParseRevertNote(rv[0].Notes); !ok || culprit != "gt-b2" || landed != batchTopBase {
+		t.Fatalf("revert note %q; want gt-b2 at %s", rv[0].Notes, batchTopBase)
+	}
+	if s := h.lastStatus(); !strings.HasSuffix(s, "reverting gt-b2 as "+rv[0].ID) {
+		t.Fatalf("status %q; want the revert of gt-b2 named", s)
+	}
+	if st, _ := h.state.Load(); st.Revert == nil || st.Revert.Culprit != "gt-b2" || st.Revert.Bead != rv[0].ID {
+		t.Fatalf("state %+v; want the revert of gt-b2 in flight as %s", st, rv[0].ID)
+	}
+}
+
+// A red batch that no single member can be blamed for files no revert and
+// says why.
+func TestRedMainFilesNoRevertWhenABatchHasNoSingleCulprit(t *testing.T) {
+	t.Parallel()
+	h := redBatchHarness(t)
+	h.diffByBead(map[string][]string{
+		"gt-b1": {"internal/a/a.go"},
+		"gt-b2": {"internal/b/b.go"},
+		"gt-b3": {"docs/c.md"},
+	})
+	h.red(context.Background(), PostLand{BeadID: "gt-b3", Commit: redSHA, Target: "main"})
+
+	if len(h.reverts) != 0 || len(h.revertBeads(t)) != 0 {
+		t.Fatalf("reverts %v, beads %+v; want none when the batch has no single culprit", h.reverts, h.revertBeads(t))
+	}
+	if s := h.lastStatus(); !strings.Contains(s, "no revert: 2 members of the batch can have moved what failed (gt-b1, gt-b2, gt-b3)") {
+		t.Fatalf("status %q; want the batch's no-culprit reason", s)
+	}
+	if st, _ := h.state.Load(); st.Revert != nil {
+		t.Fatalf("state %+v; no revert was filed, so none is in flight", st)
 	}
 }
