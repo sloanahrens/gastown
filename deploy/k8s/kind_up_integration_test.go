@@ -148,7 +148,7 @@ func TestIntegrationKindFreshUpViolations(t *testing.T) {
 	}
 }
 
-// TestIntegrationKindFreshUp runs up.sh against a fresh state (gt-dti348.23).
+// TestIntegrationKindFreshUp runs up.sh against a fresh state.
 func TestIntegrationKindFreshUp(t *testing.T) {
 	t.Parallel()
 	h := newKindHarness(t)

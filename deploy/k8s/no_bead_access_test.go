@@ -7,7 +7,7 @@ import (
 
 // TestNoBeadAccessPolicyRoutesNoDoltPort checks the Docker sandbox policy and
 // its rendered kind copy: neither holds a dolt network policy, and no endpoint
-// in either routes port 3307 (gt-cgtvb8). The documents are parsed, so a change
+// in either routes port 3307. The documents are parsed, so a change
 // of YAML layout cannot hide an endpoint. The daemon's own Dolt Service is a
 // separate render; deploy/k8s/dolt pins it.
 func TestNoBeadAccessPolicyRoutesNoDoltPort(t *testing.T) {

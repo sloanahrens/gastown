@@ -9,8 +9,8 @@ import (
 )
 
 // The committed registry forwarder is exactly the render of the kind hosts
-// file, so its listener port and relay host cannot drift from the file
-// (gt-gg9hv.25). The cloud environment has no Mac registry to forward and gets
+// file, so its listener port and relay host cannot drift from the file.
+// The cloud environment has no Mac registry to forward and gets
 // no such file.
 func TestRegistryForwardIsFresh(t *testing.T) {
 	t.Parallel()

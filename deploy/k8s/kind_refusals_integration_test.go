@@ -71,7 +71,7 @@ func TestIntegrationKindRefusalViolations(t *testing.T) {
 }
 
 // TestIntegrationKindRefusals holds the up.sh refusals kind_test.sh ran before
-// any cluster exists (gt-dti348.22): each names its message and creates no cluster or kind config.
+// any cluster exists: each names its message and creates no cluster or kind config.
 func TestIntegrationKindRefusals(t *testing.T) {
 	t.Parallel()
 	h := newKindHarness(t)
