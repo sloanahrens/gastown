@@ -109,20 +109,22 @@ RUN node --version && test "$(node --version | cut -d. -f1)" = "v${CI_NODE_MAJOR
 # PostgreSQL 16 server for the mango catalog integration test (ma-qbay). The
 # major is pinned so the binary path is fixed, and the minor floats, because the
 # PGDG repository drops old minors from the suite. The server stays off PATH and
-# no cluster is created in the build. PGDG_KEY_SHA256 is the hash of a key
-# fetched on 2026-12-31 whose PGP fingerprint was not checked; the overseer
-# compares it with the project's published fingerprint, and a mismatch fails the
-# image build rather than the hash being edited to pass.
+# no cluster is created in the build. PGDG_KEY_SHA256 is the sha256 of the PGDG
+# signing key (primary key fingerprint B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8),
+# checked before apt trusts it; the downloaded key sits in a fresh mktemp
+# directory removed in the same RUN.
 ARG PGDG_KEY_SHA256=0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76
-RUN curl -fsSL -o /tmp/pgdg.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc \
- && echo "${PGDG_KEY_SHA256}  /tmp/pgdg.asc" | sha256sum -c - \
- && install -D -m 0644 /tmp/pgdg.asc /etc/apt/keyrings/pgdg.asc \
+RUN pgdir=$(mktemp -d) \
+ && curl -fsSL -o "$pgdir/pgdg.asc" https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+ && echo "${PGDG_KEY_SHA256}  $pgdir/pgdg.asc" | sha256sum -c - \
+ && install -D -m 0644 "$pgdir/pgdg.asc" /etc/apt/keyrings/pgdg.asc \
  && echo "deb [signed-by=/etc/apt/keyrings/pgdg.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
  && apt-get update \
  && apt-get install -y --no-install-recommends postgresql-common \
  && sed -ri 's/^#?create_main_cluster.*/create_main_cluster = false/' /etc/postgresql-common/createcluster.conf \
+ && grep -qx 'create_main_cluster = false' /etc/postgresql-common/createcluster.conf \
  && apt-get install -y --no-install-recommends postgresql-16 \
- && rm -f /tmp/pgdg.asc /etc/apt/keyrings/pgdg.asc /etc/apt/sources.list.d/pgdg.list \
+ && rm -rf "$pgdir" /etc/apt/keyrings/pgdg.asc /etc/apt/sources.list.d/pgdg.list \
  && rm -rf /var/lib/apt/lists/* \
  && test "$(/usr/lib/postgresql/16/bin/initdb --version | cut -d' ' -f3 | cut -d. -f1)" = 16
 

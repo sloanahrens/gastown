@@ -350,7 +350,7 @@ func TestCIBaseDockerfileJQDigest(t *testing.T) {
 	}{
 		{name: "shipped file"},
 		{name: "sha256sum line removed", old: " && echo \"${JQ_SHA256}  /usr/local/bin/jq\" | sha256sum -c - \\\n", wantErr: true},
-		{name: "sha256sum line ends in || true", old: "sha256sum -c - \\\n", new: "sha256sum -c - || true \\\n", wantErr: true},
+		{name: "sha256sum line ends in || true", old: "\"${JQ_SHA256}  /usr/local/bin/jq\" | sha256sum -c - \\\n", new: "\"${JQ_SHA256}  /usr/local/bin/jq\" | sha256sum -c - || true \\\n", wantErr: true},
 		{name: "sha256sum checks JQ_VERSION, not JQ_SHA256", old: "\"${JQ_SHA256}  /usr/local/bin/jq\"", new: "\"${JQ_VERSION}  /usr/local/bin/jq\"", wantErr: true},
 		{name: "sha256sum checks a literal digest", old: "\"${JQ_SHA256}  /usr/local/bin/jq\"", new: "\"" + strings.Repeat("0", 64) + "  /usr/local/bin/jq\"", wantErr: true},
 		{name: "chmod removed", old: " && chmod 0755 /usr/local/bin/jq \\\n", wantErr: true},
@@ -775,15 +775,17 @@ func TestCIBaseDockerfileServerDoltVersionMatchesTemplates(t *testing.T) {
 // postgresSteps are the && steps of the PostgreSQL layer, as the shipped
 // Dockerfile writes them.
 var postgresSteps = []string{
-	`curl -fsSL -o /tmp/pgdg.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc`,
-	`echo "${PGDG_KEY_SHA256}  /tmp/pgdg.asc" | sha256sum -c -`,
-	`install -D -m 0644 /tmp/pgdg.asc /etc/apt/keyrings/pgdg.asc`,
+	`pgdir=$(mktemp -d)`,
+	`curl -fsSL -o "$pgdir/pgdg.asc" https://www.postgresql.org/media/keys/ACCC4CF8.asc`,
+	`echo "${PGDG_KEY_SHA256}  $pgdir/pgdg.asc" | sha256sum -c -`,
+	`install -D -m 0644 "$pgdir/pgdg.asc" /etc/apt/keyrings/pgdg.asc`,
 	`echo "deb [signed-by=/etc/apt/keyrings/pgdg.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/apt/sources.list.d/pgdg.list`,
 	`apt-get update`,
 	`apt-get install -y --no-install-recommends postgresql-common`,
 	`sed -ri 's/^#?create_main_cluster.*/create_main_cluster = false/' /etc/postgresql-common/createcluster.conf`,
+	`grep -qx 'create_main_cluster = false' /etc/postgresql-common/createcluster.conf`,
 	`apt-get install -y --no-install-recommends postgresql-16`,
-	`rm -f /tmp/pgdg.asc /etc/apt/keyrings/pgdg.asc /etc/apt/sources.list.d/pgdg.list`,
+	`rm -rf "$pgdir" /etc/apt/keyrings/pgdg.asc /etc/apt/sources.list.d/pgdg.list`,
 	`rm -rf /var/lib/apt/lists/*`,
 	`test "$(/usr/lib/postgresql/16/bin/initdb --version | cut -d' ' -f3 | cut -d. -f1)" = 16`,
 }
@@ -841,10 +843,14 @@ func TestCIBaseDockerfilePostgres(t *testing.T) {
 		name, old, new, wantErr string
 	}{
 		{name: "shipped file"},
-		{name: "digest check dropped", old: " && echo \"${PGDG_KEY_SHA256}  /tmp/pgdg.asc\" | sha256sum -c - \\\n", wantErr: "sha256sum -c -"},
-		{name: "digest check ends in || true", old: "/tmp/pgdg.asc\" | sha256sum -c - \\\n", new: "/tmp/pgdg.asc\" | sha256sum -c - || true \\\n", wantErr: "sha256sum -c -"},
+		{name: "digest check dropped", old: " && echo \"${PGDG_KEY_SHA256}  $pgdir/pgdg.asc\" | sha256sum -c - \\\n", wantErr: "sha256sum -c -"},
+		{name: "digest check ends in || true", old: "$pgdir/pgdg.asc\" | sha256sum -c - \\\n", new: "$pgdir/pgdg.asc\" | sha256sum -c - || true \\\n", wantErr: "sha256sum -c -"},
 		{name: "createcluster line dropped", old: " && sed -ri 's/^#?create_main_cluster.*/create_main_cluster = false/' /etc/postgresql-common/createcluster.conf \\\n", wantErr: "create_main_cluster = false"},
+		{name: "grep step dropped", old: " && grep -qx 'create_main_cluster = false' /etc/postgresql-common/createcluster.conf \\\n", wantErr: "grep -qx"},
+		{name: "grep step ends in || true", old: "grep -qx 'create_main_cluster = false' /etc/postgresql-common/createcluster.conf \\\n", new: "grep -qx 'create_main_cluster = false' /etc/postgresql-common/createcluster.conf || true \\\n", wantErr: "grep -qx"},
 		{name: "version test dropped", old: " \\\n && test \"$(/usr/lib/postgresql/16/bin/initdb --version | cut -d' ' -f3 | cut -d. -f1)\" = 16", wantErr: "initdb --version"},
+		{name: "extra step after the version test", old: "test \"$(/usr/lib/postgresql/16/bin/initdb --version | cut -d' ' -f3 | cut -d. -f1)\" = 16", new: "test \"$(/usr/lib/postgresql/16/bin/initdb --version | cut -d' ' -f3 | cut -d. -f1)\" = 16 && true", wantErr: "extra step"},
+		{name: "temp key directory not removed", old: "rm -rf \"$pgdir\" /etc/apt/keyrings/pgdg.asc", new: "rm -rf /etc/apt/keyrings/pgdg.asc", wantErr: "$pgdir"},
 		{name: "pgdg source not removed", old: "/etc/apt/keyrings/pgdg.asc /etc/apt/sources.list.d/pgdg.list \\\n", new: "/etc/apt/keyrings/pgdg.asc \\\n", wantErr: "pgdg.list"},
 		{name: "apt lists not removed", old: " && rm -rf /var/lib/apt/lists/* \\\n", wantErr: "var/lib/apt/lists"},
 		{name: "layer not as root", old: "USER root\n", wantErr: "want USER root"},
