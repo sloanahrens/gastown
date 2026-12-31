@@ -14,7 +14,7 @@ import (
 	"unicode/utf8"
 )
 
-// ChangedTests names, sorted, the top-level Test functions a test file gained or whose body changed between its content at the merge base and at HEAD, so the gate can require them to fail without the change (gt-13dre6). A nil base means the file is absent at the merge base, so every test in head is new. Comment and layout edits are no body change, because bodies compare as gofmt prints them. An integration-tagged head file gives no names, since the gate runs no integration test. A file that does not parse at either side is an error naming it.
+// ChangedTests names, sorted, the top-level Test functions a test file gained or whose body changed between its content at the merge base and at HEAD, so the gate can require them to fail without the change. A nil base means the file is absent at the merge base, so every test in head is new. Comment and layout edits are no body change, because bodies compare as gofmt prints them. An integration-tagged head file gives no names, since the gate runs no integration test. A file that does not parse at either side is an error naming it.
 func ChangedTests(path string, base, head []byte) ([]string, error) {
 	return changedTests(path, base, head, func(w io.Writer, body *ast.BlockStmt) error {
 		return format.Node(w, token.NewFileSet(), body)

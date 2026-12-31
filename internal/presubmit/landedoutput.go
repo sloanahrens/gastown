@@ -10,7 +10,7 @@ import (
 // LandedOutput returns the readable text of a `go test -json` stream: each
 // event's Output and each line that is not an event, in order, every line
 // behind "  | " so ParseLandedOutcomes reads none of it as an outcome;
-// an unreadable stream is an error (gt-vyaa6v).
+// an unreadable stream is an error.
 func LandedOutput(stream io.Reader) (string, error) {
 	data, err := io.ReadAll(stream)
 	if err != nil {

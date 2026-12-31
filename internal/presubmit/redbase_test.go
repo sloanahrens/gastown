@@ -14,7 +14,7 @@ func testSrc(decls ...string) string {
 	return "package x\n\n" + strings.Join(decls, "\n\n") + "\n"
 }
 
-// TestChangedTests holds one row per rule for naming the tests a change added or whose body it changed (gt-13dre6).
+// TestChangedTests holds one row per rule for naming the tests a change added or whose body it changed.
 func TestChangedTests(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -59,7 +59,7 @@ func TestChangedTests(t *testing.T) {
 	}
 }
 
-// TestChangedTestsReportsAPrintFailure: a body the printer cannot print fails the check, naming the test, rather than reading as an unchanged body (gt-13dre6).
+// TestChangedTestsReportsAPrintFailure: a body the printer cannot print fails the check, naming the test, rather than reading as an unchanged body.
 func TestChangedTestsReportsAPrintFailure(t *testing.T) {
 	t.Parallel()
 	_, err := changedTests("x_test.go", nil, []byte(testSrc("func TestA(t *testing.T) {}")), func(io.Writer, *ast.BlockStmt) error {
