@@ -882,18 +882,18 @@ func TestWriteTownHealth_NeedsHumanCountsEveryPersonLabel(t *testing.T) {
 		want map[string]string
 	}{
 		{"an overseer hold", map[string][]*beads.Issue{land.LabelNeedsOverseer: {bead("gt-3")}},
-			map[string]string{"needs-overseer": "1"}},
+			map[string]string{"needs-overseer": "1(new)"}},
 		{"an operator hold", map[string][]*beads.Issue{land.LabelNeedsOperator: {bead("gt-4")}},
 			map[string]string{"needs-operator": "1"}},
 		{"a bead under two person labels", map[string][]*beads.Issue{
 			land.LabelNeedsHuman:    {bead("gt-5")},
 			land.LabelNeedsOverseer: {bead("gt-5")},
-		}, map[string]string{"needs-overseer": "1"}},
+		}, map[string]string{"needs-overseer": "1(new)"}},
 		{"one bead under each label", map[string][]*beads.Issue{
 			land.LabelNeedsHuman:    {bead("gt-6")},
 			land.LabelNeedsOverseer: {bead("gt-7")},
 			land.LabelNeedsOperator: {bead("gt-8")},
-		}, map[string]string{"needs-human": "1", "needs-overseer": "1", "needs-operator": "1"}},
+		}, map[string]string{"needs-human": "1", "needs-overseer": "1(new)", "needs-operator": "1"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

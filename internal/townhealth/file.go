@@ -78,12 +78,14 @@ func Effective(r Report, now time.Time, staleAfter time.Duration) Verdict {
 // pause when one stands (it is the reason no landing starts, so it is named
 // whatever the verdict), and then
 //
-//   - green: the day's landing count;
+//   - green: the day's landing count, then any green field whose value ends
+//     (new);
 //   - stale: the verdict the stale report carried;
 //   - otherwise: every non-green field, worst first, as key=value, with
 //     [R] after a RECORDED field and [?] after an UNKNOWN one (whose value
 //     is "?" and is left out), and "+N" for fields that do not fit in
-//     LineMax. The sweep field's cause replaces its value, which both red
+//     LineMax, then any green field whose value ends (new) while it fits.
+//     The sweep field's cause replaces its value, which both red
 //     reasons write as "red".
 //
 // Keys are the field name, /rig on per-rig fields and :subject on per-tick
@@ -102,7 +104,18 @@ func Line(r Report, now time.Time, staleAfter time.Duration) string {
 		if r.Landed != nil {
 			landed = fmt.Sprint(*r.Landed)
 		}
-		return fmt.Sprintf("%s, %s landed/24h", head, landed)
+		line := fmt.Sprintf("%s, %s landed/24h", head, landed)
+		for _, f := range r.Fields {
+			if !greenNew(f) {
+				continue
+			}
+			tok := ", " + token(f)
+			if len(line)+len(tok) > LineMax {
+				break
+			}
+			line += tok
+		}
+		return line
 	}
 	var bad []Field
 	for _, f := range r.Fields {
@@ -120,11 +133,29 @@ func Line(r Report, now time.Time, staleAfter time.Duration) string {
 			more = fmt.Sprintf(" +%d", rest)
 		}
 		if len(line)+len(tok)+len(more) > LineMax && i > 0 {
-			return line + fmt.Sprintf(" +%d", len(bad)-i)
+			line += fmt.Sprintf(" +%d", len(bad)-i)
+			break
+		}
+		line += tok
+	}
+	for _, f := range r.Fields {
+		if !greenNew(f) {
+			continue
+		}
+		tok := " " + token(f)
+		if len(line)+len(tok) > LineMax {
+			break
 		}
 		line += tok
 	}
 	return line
+}
+
+// greenNew reports whether f is a green field whose value ends (new): a hold
+// younger than its grace period, shown on the line without changing the
+// verdict.
+func greenNew(f Field) bool {
+	return f.Verdict == Green && strings.HasSuffix(f.Value, "(new)")
 }
 
 // token renders one non-green field for the line.

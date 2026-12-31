@@ -2,6 +2,7 @@ package townhealth
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -873,6 +874,80 @@ func TestPersonFieldsUnknownOnFailedRead(t *testing.T) {
 		if got := field(t, r, key); got.Verdict != VerdictUnknown {
 			t.Errorf("%s = %+v, want UNKNOWN", key, got)
 		}
+	}
+}
+
+// A needs-overseer hold younger than its grace period does not degrade the
+// town: it reads green with the (new) marker, which the GREEN line still
+// shows. A hold with no age, at or past the grace, under another label or
+// with no grace configured reads as before.
+func TestNewOverseerHoldDoesNotDegrade(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		wait     PersonWait
+		settings string
+		want     Verdict
+		wantVal  string
+		wantLine string
+	}{
+		"younger than the grace": {
+			wait: PersonWait{Label: FieldNeedsOverseer, Count: 1, Oldest: ago(time.Minute)},
+			want: Green, wantVal: "1(new)",
+			wantLine: "GREEN tick 40s ago, 7 landed/24h, needs-overseer=1(new)",
+		},
+		"just younger than the grace": {
+			wait: PersonWait{Label: FieldNeedsOverseer, Count: 1, Oldest: ago(10*time.Minute - time.Second)},
+			want: Green, wantVal: "1(new)",
+		},
+		"at the grace": {
+			wait: PersonWait{Label: FieldNeedsOverseer, Count: 1, Oldest: ago(10 * time.Minute)},
+			want: Degraded, wantVal: "1",
+		},
+		"past the grace": {
+			wait: PersonWait{Label: FieldNeedsOverseer, Count: 1, Oldest: ago(time.Hour)},
+			want: Degraded, wantVal: "1",
+		},
+		"no age": {
+			wait: PersonWait{Label: FieldNeedsOverseer, Count: 1},
+			want: Degraded, wantVal: "1",
+		},
+		"an operator hold": {
+			wait: PersonWait{Label: FieldNeedsOperator, Count: 1, Oldest: ago(time.Minute)},
+			want: Degraded, wantVal: "1",
+		},
+		"no grace configured": {
+			wait:     PersonWait{Label: FieldNeedsOverseer, Count: 1, Oldest: ago(time.Minute)},
+			settings: `{"needs_overseer_grace":"0s"}`,
+			want:     Degraded, wantVal: "1",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := healthy()
+			f.waits = []PersonWait{tc.wait}
+			in := inputs(f)
+			if tc.settings != "" {
+				var s Settings
+				if err := json.Unmarshal([]byte(tc.settings), &s); err != nil {
+					t.Fatal(err)
+				}
+				th, _, err := s.Resolve()
+				if err != nil {
+					t.Fatal(err)
+				}
+				in.Thresholds = th
+			}
+			r := Compute(context.Background(), in)
+			got := field(t, r, tc.wait.Label)
+			if got.Verdict != tc.want || got.Value != tc.wantVal {
+				t.Errorf("%s = %s %q, want %s %q", tc.wait.Label, got.Verdict, got.Value, tc.want, tc.wantVal)
+			}
+			if tc.wantLine != "" {
+				if line := Line(r, now.Add(40*time.Second), DefaultStaleAfter); line != tc.wantLine {
+					t.Errorf("Line = %q, want %q", line, tc.wantLine)
+				}
+			}
+		})
 	}
 }
 

@@ -231,6 +231,10 @@ type Thresholds struct {
 	// NeedsHuman judges the age of the oldest bead waiting on the operator;
 	// any such bead is at least degraded.
 	NeedsHuman Limits
+	// NeedsOverseerGrace is how long a needs-overseer hold may stand before
+	// it degrades the town; younger than it the field reads green with the
+	// (new) marker. Zero means no grace.
+	NeedsOverseerGrace time.Duration
 	// SeatStall judges how long a running seat's progress evidence has not
 	// changed.
 	SeatStall Limits
@@ -331,6 +335,7 @@ func DefaultThresholds() Thresholds {
 		SlotHolder:         Limits{Degraded: 30 * time.Minute, Red: 2 * time.Hour},
 		Backup:             Limits{Degraded: 36 * time.Hour, Red: 72 * time.Hour},
 		NeedsHuman:         Limits{Red: 24 * time.Hour},
+		NeedsOverseerGrace: 10 * time.Minute,
 		SeatStall:          Limits{Degraded: 30 * time.Minute, Red: 2 * time.Hour},
 		SeatEvidence:       30 * time.Minute,
 		DeadSamples:        deadseats.DefaultSamples,
@@ -1492,6 +1497,10 @@ func personWait(w PersonWait, in Inputs) Field {
 		age := in.Now.Sub(w.Oldest)
 		f.Verdict = f.Verdict.Worse(in.Thresholds.NeedsHuman.judge(age))
 		f.Detail += ", oldest " + Short(age)
+		if w.Label == FieldNeedsOverseer && in.Thresholds.NeedsOverseerGrace > 0 && age < in.Thresholds.NeedsOverseerGrace {
+			f.Verdict = Green
+			f.Value = strconv.Itoa(w.Count) + "(new)"
+		}
 	}
 	return f
 }

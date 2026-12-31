@@ -42,6 +42,7 @@ type Settings struct {
 	BackupRed           string  `json:"backup_red,omitempty"`
 	NeedsHumanDegraded  string  `json:"needs_human_degraded,omitempty"`
 	NeedsHumanRed       string  `json:"needs_human_red,omitempty"`
+	NeedsOverseerGrace  string  `json:"needs_overseer_grace,omitempty"`
 	SeatStallDegraded   string  `json:"seat_stall_degraded,omitempty"`
 	SeatStallRed        string  `json:"seat_stall_red,omitempty"`
 	SeatEvidence        string  `json:"seat_evidence,omitempty"`
@@ -80,6 +81,7 @@ func DefaultSettings() *Settings {
 		BackupRed:           th.Backup.Red.String(),
 		NeedsHumanDegraded:  th.NeedsHuman.Degraded.String(),
 		NeedsHumanRed:       th.NeedsHuman.Red.String(),
+		NeedsOverseerGrace:  th.NeedsOverseerGrace.String(),
 		SeatStallDegraded:   th.SeatStall.Degraded.String(),
 		SeatStallRed:        th.SeatStall.Red.String(),
 		SeatEvidence:        th.SeatEvidence.String(),
@@ -118,6 +120,7 @@ func (s *Settings) Resolve() (Thresholds, time.Duration, error) {
 		{"backup_red", s.BackupRed, &th.Backup.Red},
 		{"needs_human_degraded", s.NeedsHumanDegraded, &th.NeedsHuman.Degraded},
 		{"needs_human_red", s.NeedsHumanRed, &th.NeedsHuman.Red},
+		{"needs_overseer_grace", s.NeedsOverseerGrace, &th.NeedsOverseerGrace},
 		{"seat_stall_degraded", s.SeatStallDegraded, &th.SeatStall.Degraded},
 		{"seat_stall_red", s.SeatStallRed, &th.SeatStall.Red},
 		{"seat_evidence", s.SeatEvidence, &th.SeatEvidence},
