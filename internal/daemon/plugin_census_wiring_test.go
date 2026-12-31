@@ -12,7 +12,7 @@ import (
 )
 
 // TestPluginCensusHook: the hook built for a town root logs the plugin's
-// census line from the file its child wrote and consumes it (gt-ngeejy).
+// census line from the file its child wrote and consumes it.
 func TestPluginCensusHook(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -33,7 +33,7 @@ func TestPluginCensusHook(t *testing.T) {
 
 // TestPluginCensusHookWiresStartScriptPlugin: the hooks startScriptPlugin
 // builds carry the census hook, so a finished run logs and removes the
-// child's census file (gt-ngeejy). The fake CLI seam starts no process.
+// child's census file. The fake CLI seam starts no process.
 func TestPluginCensusHookWiresStartScriptPlugin(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

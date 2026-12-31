@@ -15,7 +15,7 @@ import (
 
 // TestPostLandIntegrationRunnerCarriesItsAncestryReader: the rig builder
 // wires the passed ancestry reader as the runner's IsAncestor, so a skipped
-// entry can be covered by a newer green commit (gt-ziilat).
+// entry can be covered by a newer green commit.
 func TestPostLandIntegrationRunnerCarriesItsAncestryReader(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

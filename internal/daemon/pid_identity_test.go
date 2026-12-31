@@ -49,8 +49,8 @@ func fixedProcess(argv []string, cwd string) processInfo {
 // otherPID is a PID that is never this test process's own. The verifiers
 // refuse os.Getpid() by design, so a literal standing in for "another
 // process" fails every case the day the test binary happens to hold it:
-// the landing gate failed exactly that way when its binary held the literal
-// (gt-jwb9ja). Deriving the value from this process keeps it out of reach.
+// the landing gate failed exactly that way when its binary held the literal.
+// Deriving the value from this process keeps it out of reach.
 func otherPID() int {
 	return os.Getpid() + 1
 }
@@ -151,8 +151,8 @@ func newStopTestManager(t *testing.T, pid int) (*DoltServerManager, *strings.Bui
 
 // The Dolt manager's stop path signals the PID isRunning reports, which comes
 // from a pid file plus "something answers on the port"; it is signaled only
-// once its verifyDolt check proves it is this town's dolt (gt-p7zy0,
-// gt-l9s6f). A refusal never signals. A PID provably not this town's dolt
+// once its verifyDolt check proves it is this town's dolt.
+// A refusal never signals. A PID provably not this town's dolt
 // makes the pid file stale, so it goes; one whose identity could not be read
 // keeps it for a later attempt. The PID is this test binary's own, so a
 // regression that signaled it would kill the test run, not a host process.
@@ -197,7 +197,7 @@ func TestDoltStopRefusalNeverSignals(t *testing.T) {
 	}
 }
 
-// The chain that SIGTERMed Docker Desktop (gt-p7zy0): an identity-check
+// The chain that SIGTERMed Docker Desktop: an identity-check
 // failure in EnsureRunning called doltserver.KillImposters, which signals
 // whatever holds GT_DOLT_PORT — under the hermetic harness a Docker
 // container port, held on the host by com.docker.backend. Test managers
@@ -221,7 +221,7 @@ func TestEnsureRunningIdentityFailureUsesKillImpostersSeam(t *testing.T) {
 
 // The pause before the identity-failure restart sleeps through the manager's
 // sleep seam, not the raw clock: a test that stubs only the seam must not wait
-// the pause out in real time (gt-2nh54).
+// the pause out in real time.
 func TestEnsureRunningIdentityFailureSleepsThroughTheSeam(t *testing.T) {
 	t.Parallel()
 	m := newTestManager(t)
@@ -248,7 +248,7 @@ func TestNewTestManagerStubsKillImposters(t *testing.T) {
 
 // A live dolt that misses one port dial (hung, or under load) is still our
 // dolt: isRunning must keep its pid file and report it running, or stopLocked
-// has no pid and a hung server can never be stopped (gt-dicyp). Only proof
+// has no pid and a hung server can never be stopped. Only proof
 // that the pid is not this town's dolt makes the pid file stale.
 func TestDoltIsRunningKeepsPIDFileOfLiveServerThatMissesTheDial(t *testing.T) {
 	t.Parallel()

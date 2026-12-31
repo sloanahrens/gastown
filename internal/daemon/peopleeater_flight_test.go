@@ -7,7 +7,7 @@ import (
 )
 
 // TestPeopleEaterFlight checks Begin admits one tick at a time and Drained
-// bounds the running tick's end (gt-1s9tey), in fake time.
+// bounds the running tick's end, in fake time.
 func TestPeopleEaterFlight(t *testing.T) {
 	t.Parallel()
 	const bound = time.Second

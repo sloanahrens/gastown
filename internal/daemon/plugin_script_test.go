@@ -326,8 +326,7 @@ func TestRunPluginScript_RefusesABinaryOutsideThePluginDirectory(t *testing.T) {
 
 // A script runs outside any tmux session, so a bare `tmux` in it asks the
 // default server. The daemon hands over the town socket it resolved at start;
-// without it a plugin that asks tmux about an agent reads the wrong server
-// (claude-l5w).
+// without it a plugin that asks tmux about an agent reads the wrong server.
 func TestRunPluginScript_ExportsTownTmuxSocket(t *testing.T) {
 	t.Parallel()
 	ambient := []string{"GT_TMUX_SOCKET=stale-ambient"}
@@ -348,8 +347,7 @@ func TestRunPluginScript_ExportsTownTmuxSocket(t *testing.T) {
 
 // daemonScriptEnv is the wiring for the pair above: the socket handed to a
 // script is the one the tmux package resolved for this process, and the
-// container mode is the daemon's own, not an environment read of the run's
-// (gt-8txy8).
+// container mode is the daemon's own, not an environment read of the run's.
 func TestDaemonScriptEnvCarriesTheResolvedSocket(t *testing.T) {
 	t.Parallel()
 	env := daemonScriptEnv(true)
@@ -383,7 +381,7 @@ func TestRunPluginScript_TimeoutIsReportedAsTimeout(t *testing.T) {
 // A run the daemon's own shutdown canceled is aborted, not failed: the
 // process-group kill at shutdown ends it with no exit code of its own, and
 // reading that as the script's verdict recorded a failure and escalated it
-// every time the daemon stopped mid-run (gt-7uyfc).
+// every time the daemon stopped mid-run.
 func TestRunPluginScript_DaemonShutdownAbortsTheRun(t *testing.T) {
 	t.Parallel()
 	p := scriptPlugin(t, "x", "exit 0\n")
@@ -402,7 +400,7 @@ func TestRunPluginScript_DaemonShutdownAbortsTheRun(t *testing.T) {
 // The abort verdict is the daemon's cancel alone. The runPluginScript timeout
 // above still reports a timeout, and a script that finished on its own exit
 // code keeps it however the run ended — the cancel landing in the same
-// instant does not rewrite a real result (gt-7uyfc).
+// instant does not rewrite a real result.
 func TestRunPluginScript_AbortOnlyForTheDaemonsOwnCancel(t *testing.T) {
 	t.Parallel()
 	p := scriptPlugin(t, "x", "exit 0\n")
@@ -545,7 +543,7 @@ func TestCompleteScriptRun_SkippedRecordsSkippedNoEscalation(t *testing.T) {
 // A deferral (exit 3) writes no record and escalates nothing. The record is
 // what satisfies a cooldown gate, so writing one for a run that accomplished
 // nothing is what starves a plugin whose window opens and closes on its own
-// (gt-oqbw) — and a deferral is not a failure, so there is nothing to
+// — and a deferral is not a failure, so there is nothing to
 // escalate either.
 func TestCompleteScriptRun_DeferralWritesNothing(t *testing.T) {
 	t.Parallel()
@@ -585,7 +583,7 @@ func TestCompleteScriptRun_DeferralWritesNothing(t *testing.T) {
 // A run aborted by the daemon's shutdown writes no record and escalates
 // nothing: its kill was the daemon's own, so a failure receipt would spend
 // the plugin's cooldown and a failure escalation would report the shutdown as
-// the plugin's fault (gt-7uyfc). It is not a deferral either — nothing was
+// the plugin's fault. It is not a deferral either — nothing was
 // accomplished and nothing is retried.
 func TestCompleteScriptRun_AbortedWritesNothing(t *testing.T) {
 	t.Parallel()
@@ -624,7 +622,7 @@ func TestCompleteScriptRun_AbortedWritesNothing(t *testing.T) {
 // is an ordinary failure: recorded and escalated like any other
 // nonzero exit. This is what keeps one plugin's private exit-code contract
 // from silently swallowing a real failure in an unrelated plugin that
-// happens to exit 3 (gt-oqbw).
+// happens to exit 3.
 func TestCompleteScriptRun_DeferralRequiresOptIn(t *testing.T) {
 	t.Parallel()
 	p := &plugin.Plugin{Name: "x", RigName: "gastown", Path: "/p"}
@@ -723,7 +721,7 @@ func (r *fakeRecorder) records() []plugin.PluginRunRecord {
 // End to end through the daemon: a failing script plugin is recorded as a
 // failure and escalated under its own fingerprint with the exit status and
 // output; its next good run closes that escalation; a plugin that never
-// failed escalates and clears nothing (gt-ckunw).
+// failed escalates and clears nothing.
 func TestStartScriptPlugin_FailureEscalatesAndRecoveryClears(t *testing.T) {
 	t.Parallel()
 	rec := &fakeRecorder{}
@@ -808,7 +806,7 @@ func TestStartScriptPlugin_FailureEscalatesAndRecoveryClears(t *testing.T) {
 
 // The hm-sync plugin's run is the only sync, so the daemon reads hm status
 // after each of its runs, failed or not. Any other plugin's run reads no
-// status (gt-teo3n1).
+// status.
 func TestStartScriptPlugin_HMSyncRunChecksHealth(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -984,7 +982,7 @@ func TestScriptRunnerWaitNilIsSafe(t *testing.T) {
 
 // A panic in the plugin_script pass ends that pass, not the daemon: it is
 // recorded as patrol:plugin_script and the plugin's running slot is freed, so
-// the next heartbeat can start it again (gt-vt44w0). The seam is execCmd,
+// the next heartbeat can start it again. The seam is execCmd,
 // which panics before any process starts.
 func TestPatrolGuardPluginScriptSurvivesAPanic(t *testing.T) {
 	t.Parallel()

@@ -25,7 +25,7 @@ import (
 )
 
 // TestPeopleEaterAlertKeyMap pins each real Evaluate line to its stable key,
-// against the package's own output, so a reworded alert fails here (gt-cm5igf).
+// against the package's own output, so a reworded alert fails here.
 func TestPeopleEaterAlertKeyMap(t *testing.T) {
 	t.Parallel()
 	soft := peopleeater.Evaluate(peopleeater.Status{
@@ -64,7 +64,7 @@ func TestPeopleEaterAlertKeyMap(t *testing.T) {
 }
 
 // TestPeopleEaterIsPatrolActive: people_eater is opt-in, active only with an
-// enabled block (gt-cm5igf).
+// enabled block.
 func TestPeopleEaterIsPatrolActive(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -93,7 +93,7 @@ func TestPeopleEaterIsPatrolActive(t *testing.T) {
 
 // TestPeopleEaterTicker: the patrol ticks at the interval its block names, and
 // a town with no block or one that disables it still gets a ticker, so a reload
-// that switches the patrol on runs it from the next tick (gt-9866my).
+// that switches the patrol on runs it from the next tick.
 func TestPeopleEaterTicker(t *testing.T) {
 	t.Parallel()
 	var intervals []time.Duration
@@ -147,7 +147,7 @@ func TestPeopleEaterTicker(t *testing.T) {
 	}
 }
 
-// TestPeopleEaterRaise: a soft line files one escalation under its stable key; an unknown line is reported and files nothing; a refused filing stays out of the raised set until a later call succeeds (gt-og6wag).
+// TestPeopleEaterRaise: a soft line files one escalation under its stable key; an unknown line is reported and files nothing; a refused filing stays out of the raised set until a later call succeeds.
 func TestPeopleEaterRaise(t *testing.T) {
 	t.Parallel()
 	soft := peopleeater.Evaluate(peopleeater.Status{Month: "2026-12", CommittedMicros: 5_000_000, SoftMicros: 4_000_000, HardMicros: 8_000_000, SoftReached: true}, 0)[0]
@@ -202,7 +202,7 @@ func TestPeopleEaterRaise(t *testing.T) {
 
 // TestPeopleEaterClear: a good reading that raised only the soft key clears the
 // unreachable key and leaves the soft key open; both keys raised clears nothing;
-// a refused clear is returned (gt-dk37mt).
+// a refused clear is returned.
 func TestPeopleEaterClear(t *testing.T) {
 	t.Parallel()
 	soft := map[string]bool{alertKeyPeopleEaterSoft: true}
@@ -248,7 +248,7 @@ func TestPeopleEaterClear(t *testing.T) {
 }
 
 // TestPeopleEaterTick: an absent token file is the unconfigured town, said once per
-// absence and re-armed by a token read; a canceled context stops the tick; a configured town fetches once and returns nil on a good reading; a read error is returned (gt-wyq1ud, gt-gop0xi).
+// absence and re-armed by a token read; a canceled context stops the tick; a configured town fetches once and returns nil on a good reading; a read error is returned.
 func TestPeopleEaterTick(t *testing.T) {
 	t.Parallel()
 	tokenFile := filepath.Join(t.TempDir(), "people-eater.token")
@@ -316,7 +316,7 @@ func TestPeopleEaterTick(t *testing.T) {
 	})
 }
 
-// TestPeopleEaterFailure: a failed fetch counts one failure and returns its error; the third raises the unreachable alert and the first two raise nothing; a refused raise is returned with the fetch error; no logged line, escalation or error carries the token (gt-gop0xi).
+// TestPeopleEaterFailure: a failed fetch counts one failure and returns its error; the third raises the unreachable alert and the first two raise nothing; a refused raise is returned with the fetch error; no logged line, escalation or error carries the token.
 func TestPeopleEaterFailure(t *testing.T) {
 	t.Parallel()
 	const token = "tok-test-0000"
@@ -376,8 +376,7 @@ func TestPeopleEaterFailure(t *testing.T) {
 
 // TestPeopleEaterTickReading: a good reading resets the failure count, raises the
 // alerts it owes and clears the keys it did not ask for; a failed filing keeps its
-// key wanted, so only the other key clears; raise and clear errors are joined
-// (gt-lyccp3).
+// key wanted, so only the other key clears; raise and clear errors are joined.
 func TestPeopleEaterTickReading(t *testing.T) {
 	t.Parallel()
 	soft := peopleeater.Status{Month: "2026-12", CommittedMicros: 5_000_000, SoftMicros: 4_000_000, HardMicros: 8_000_000, SoftReached: true}
@@ -443,7 +442,7 @@ func TestPeopleEaterTickReading(t *testing.T) {
 	}
 }
 
-// TestPeopleEaterTickFilesIdeas: a good reading files the week once and a repeat tick for it only asks; a filing error comes back with its cause and raises no alert; a failed fetch never asks for the week; unset idea seams are never called (gt-y89euw).
+// TestPeopleEaterTickFilesIdeas: a good reading files the week once and a repeat tick for it only asks; a filing error comes back with its cause and raises no alert; a failed fetch never asks for the week; unset idea seams are never called.
 func TestPeopleEaterTickFilesIdeas(t *testing.T) {
 	t.Parallel()
 	fetchErr := errors.New("peopleeater: status endpoint answered HTTP 503")
@@ -494,7 +493,7 @@ func TestPeopleEaterTickFilesIdeas(t *testing.T) {
 	}
 }
 
-// TestPeopleEaterTickProposals: a good reading runs the proposals step with the token when all three seams are set; unset or partly set seams run nothing; a failed status fetch runs nothing; a non-auth proposals error is joined into the tick's error and raises no alert (gt-r39oic).
+// TestPeopleEaterTickProposals: a good reading runs the proposals step with the token when all three seams are set; unset or partly set seams run nothing; a failed status fetch runs nothing; a non-auth proposals error is joined into the tick's error and raises no alert.
 func TestPeopleEaterTickProposals(t *testing.T) {
 	t.Parallel()
 	const token = "tok-test-0000"
@@ -566,7 +565,7 @@ func TestPeopleEaterTickProposals(t *testing.T) {
 	}
 }
 
-// TestPeopleEaterTickProposalsAuth: a proposals step refused with ErrUnauthorized raises the proposals-auth alert once with its message and returns the step's error; a failed raise is joined in; a non-auth error, unset seams and a failed status fetch raise nothing (gt-hle648).
+// TestPeopleEaterTickProposalsAuth: a proposals step refused with ErrUnauthorized raises the proposals-auth alert once with its message and returns the step's error; a failed raise is joined in; a non-auth error, unset seams and a failed status fetch raise nothing.
 func TestPeopleEaterTickProposalsAuth(t *testing.T) {
 	t.Parallel()
 	const token = "tok-test-0000"
@@ -655,7 +654,7 @@ func (f *keyClearFailer) ClearEscalations(ctx context.Context, reason string, fi
 // TestPeopleEaterTickProposalsClear: a proposals step that returns nil clears the
 // proposals-auth alert once with its reason, and a later auth refusal does not clear
 // it again; a proposals error of any kind, unset seams and a failed status fetch clear
-// nothing; a failed clear is joined into the tick's error (gt-gihbah).
+// nothing; a failed clear is joined into the tick's error.
 func TestPeopleEaterTickProposalsClear(t *testing.T) {
 	t.Parallel()
 	const token, reason = "tok-test-0000", "the proposals step ran without an auth refusal"
@@ -751,7 +750,7 @@ func TestPeopleEaterTickProposalsClear(t *testing.T) {
 	})
 }
 
-// TestWithIdeaFiling binds the ideas seams to the token-bearing weekly fetch and to the idea filer (gt-sbt4g3).
+// TestWithIdeaFiling binds the ideas seams to the token-bearing weekly fetch and to the idea filer.
 func TestWithIdeaFiling(t *testing.T) {
 	t.Parallel()
 	const token, baseURL = "tok-test-0000", "http://people-eater.test"
@@ -805,7 +804,7 @@ type fakeProposalStore struct {
 	*fakeProposalBeads
 }
 
-// TestWithProposalFiling binds the proposals fetch to FetchProposals with the token, the file to fileProposals through the filer, and the settle to settleGoneProposals through the store (gt-fk6mh8, gt-vg0j9u).
+// TestWithProposalFiling binds the proposals fetch to FetchProposals with the token, the file to fileProposals through the filer, and the settle to settleGoneProposals through the store.
 func TestWithProposalFiling(t *testing.T) {
 	t.Parallel()
 	const token, baseURL = "tok-test-0000", "http://people-eater.test"
@@ -914,7 +913,7 @@ func TestWithProposalFiling(t *testing.T) {
 	})
 }
 
-// TestTriggerPeopleEaterIdeaGate: a tick reads the weekly report only when file_ideas is set (gt-sbt4g3).
+// TestTriggerPeopleEaterIdeaGate: a tick reads the weekly report only when file_ideas is set.
 func TestTriggerPeopleEaterIdeaGate(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -947,7 +946,7 @@ func TestTriggerPeopleEaterIdeaGate(t *testing.T) {
 	}
 }
 
-// TestTriggerPeopleEaterRecordsFromTheIdeaFetch: with file_ideas set a tick makes one weekly request and records its report; unset, it makes none and writes no record (gt-0ti1gv).
+// TestTriggerPeopleEaterRecordsFromTheIdeaFetch: with file_ideas set a tick makes one weekly request and records its report; unset, it makes none and writes no record.
 func TestTriggerPeopleEaterRecordsFromTheIdeaFetch(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
@@ -981,7 +980,7 @@ func TestTriggerPeopleEaterRecordsFromTheIdeaFetch(t *testing.T) {
 	}
 }
 
-// TestTriggerPeopleEaterKeepsTheRecordWhenTheWeeklyFetchFails: a weekly answer of 500 records nothing, so an earlier record file stays byte for byte (gt-0ti1gv).
+// TestTriggerPeopleEaterKeepsTheRecordWhenTheWeeklyFetchFails: a weekly answer of 500 records nothing, so an earlier record file stays byte for byte.
 func TestTriggerPeopleEaterKeepsTheRecordWhenTheWeeklyFetchFails(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1006,7 +1005,7 @@ func TestTriggerPeopleEaterKeepsTheRecordWhenTheWeeklyFetchFails(t *testing.T) {
 	}
 }
 
-// peopleEaterRecordTick runs one tick of a daemon recording under town, with file_ideas as given; answer gives the status and body for each request path (gt-0ti1gv).
+// peopleEaterRecordTick runs one tick of a daemon recording under town, with file_ideas as given; answer gives the status and body for each request path.
 func peopleEaterRecordTick(t *testing.T, town string, now time.Time, fileIdeas bool, answer func(path string) (int, string)) {
 	t.Helper()
 	token := filepath.Join(t.TempDir(), "token")
@@ -1022,7 +1021,7 @@ func peopleEaterRecordTick(t *testing.T, town string, now time.Time, fileIdeas b
 	d.triggerPeopleEater()
 }
 
-// TestTriggerPeopleEaterProposalGate: a tick reads the proposals and files them through the bead store only when file_proposals is set (gt-r70inl).
+// TestTriggerPeopleEaterProposalGate: a tick reads the proposals and files them through the bead store only when file_proposals is set.
 func TestTriggerPeopleEaterProposalGate(t *testing.T) {
 	t.Parallel()
 	// The file step's log prefix. A tick that runs the step logs it only when the filer fails.
@@ -1072,7 +1071,7 @@ func TestTriggerPeopleEaterProposalGate(t *testing.T) {
 	}
 }
 
-// TestPeopleEaterToken: a token file reads back trimmed and configured; an absent file is the unconfigured town; a whitespace-only file and an unreadable path are errors naming the path and never the token (gt-87dtm9).
+// TestPeopleEaterToken: a token file reads back trimmed and configured; an absent file is the unconfigured town; a whitespace-only file and an unreadable path are errors naming the path and never the token.
 func TestPeopleEaterToken(t *testing.T) {
 	t.Parallel()
 	write := func(content string) func(*testing.T, string) {
@@ -1114,7 +1113,7 @@ func TestPeopleEaterToken(t *testing.T) {
 }
 
 // TestPeopleEaterSettings: the patrol's interval, token file and service URL read
-// from the daemon config, defaulting when absent and refusing a bad code-built block (gt-an93l6).
+// from the daemon config, defaulting when absent and refusing a bad code-built block.
 func TestPeopleEaterSettings(t *testing.T) {
 	t.Parallel()
 	block := func(c *agentconfig.PeopleEaterConfig) *DaemonPatrolConfig {
@@ -1173,7 +1172,7 @@ type peopleEaterTransport func(*http.Request) (*http.Response, error)
 // RoundTrip implements http.RoundTripper.
 func (f peopleEaterTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-// TestPeopleEaterTickStart: a second start while the first runs is skipped with the skip line and starts no second tick (gt-f3269y).
+// TestPeopleEaterTickStart: a second start while the first runs is skipped with the skip line and starts no second tick.
 func TestPeopleEaterTickStart(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -1210,7 +1209,7 @@ func TestPeopleEaterTickStart(t *testing.T) {
 	})
 }
 
-// TestPatrolGuardPeopleEaterSurvivesPanic: a panic at the fetch seam ends the pass, not the daemon: it is recorded as patrol:people_eater_patrol and the flight returns to idle (gt-xii10u).
+// TestPatrolGuardPeopleEaterSurvivesPanic: a panic at the fetch seam ends the pass, not the daemon: it is recorded as patrol:people_eater_patrol and the flight returns to idle.
 func TestPatrolGuardPeopleEaterSurvivesPanic(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -1237,7 +1236,7 @@ func TestPatrolGuardPeopleEaterSurvivesPanic(t *testing.T) {
 
 // TestPeopleEaterFetchSeam: the production fetch seam sends the bearer token to
 // /v1/status and reads a soft-reached status; a 500 is an error that never
-// carries the token (gt-hh1q51).
+// carries the token.
 func TestPeopleEaterFetchSeam(t *testing.T) {
 	t.Parallel()
 	const token = "tok-test-0000"
@@ -1367,7 +1366,7 @@ func TestTriggerPeopleEaterRecordsTheLastRun(t *testing.T) {
 	}
 }
 
-// TestPeopleEaterStop: stop calls stop and logs nothing when idle, tolerates a nil stop, and logs a tick past the bound (10s at bound <= 0) (gt-2ru1jn).
+// TestPeopleEaterStop: stop calls stop and logs nothing when idle, tolerates a nil stop, and logs a tick past the bound (10s at bound <= 0).
 func TestPeopleEaterStop(t *testing.T) {
 	t.Parallel()
 	const bound = 20 * time.Millisecond
@@ -1410,7 +1409,7 @@ func TestPeopleEaterStop(t *testing.T) {
 	}
 }
 
-// TestPeopleEaterBeat: the beat starts one tick against the fake service unless a shutdown holds the lock (gt-pu8ep5).
+// TestPeopleEaterBeat: the beat starts one tick against the fake service unless a shutdown holds the lock.
 func TestPeopleEaterBeat(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

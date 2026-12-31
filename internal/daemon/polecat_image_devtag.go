@@ -20,7 +20,7 @@ import (
 
 const (
 	// polecatDevTagName is the tag the sandbox gateway resolves the polecat
-	// image by (gt-xzze6g).
+	// image by.
 	polecatDevTagName = "dev"
 	// polecatDevTagOS and polecatDevTagArch are the platform the sandbox runs
 	// on, the same pair the spawn reads the image for.
@@ -33,7 +33,7 @@ const (
 	polecatDevTagSource = "polecat_image"
 	// polecatDevTagSourceLen is how many characters of the full commit the images
 	// workflow tags the polecat image with. The gt stamp (buildstamp.Len) is
-	// shorter and names no tag the workflow pushed (gt-mtiu7g).
+	// shorter and names no tag the workflow pushed.
 	polecatDevTagSourceLen = 12
 )
 
@@ -59,7 +59,7 @@ type polecatDevTagSeams struct {
 	imagePinFile string
 }
 
-// publishPolecatDevTag is the start-time step (gt-llx27r). When image_registry is
+// publishPolecatDevTag is the start-time step. When image_registry is
 // set and the registry's dev tag of the polecat image carries another commit than
 // the running gt, it copies the registry's tag at the running commit onto dev,
 // reads the label back, and logs one line. A step that fails files one
@@ -72,7 +72,7 @@ func (d *Daemon) publishPolecatDevTag() {
 		return
 	}
 	// SkipBuildCheckout is set only by a daemon started with --skip-build-checkout,
-	// which the container entrypoint passes only for a rehearsal pod (gt-jk2wx5), so
+	// which the container entrypoint passes only for a rehearsal pod, so
 	// it is this daemon's rehearsal marker: a rehearsal daemon must not move a
 	// registry tag or file an escalation.
 	if d.config.SkipBuildCheckout {
@@ -99,7 +99,7 @@ func (d *Daemon) publishPolecatDevTag() {
 // once the supervisor loop is up, so a slow registry holds no supervision step.
 // Until the copy lands, a spawn the lagging tag would refuse is deferred by the
 // dispatcher (spec dispatch's "sling deferred" line), not failed. A panic in the
-// pass is recorded by recoverPatrolPanic and does not end the daemon (gt-rlpjeu).
+// pass is recorded by recoverPatrolPanic and does not end the daemon.
 func (d *Daemon) startPolecatDevTag() {
 	go func() {
 		defer d.recoverPatrolPanic("polecat_dev_tag")
@@ -109,7 +109,7 @@ func (d *Daemon) startPolecatDevTag() {
 
 // republishDevTagAfterRollback starts the dev tag step once per rolled-back run,
 // for the heartbeat: the start-time step can run while the run is still recorded
-// as running (gt-8s0cyr). It reports whether it started the step.
+// as running. It reports whether it started the step.
 func (d *Daemon) republishDevTagAfterRollback() bool {
 	_, runID := d.rolledBackRun()
 	if runID == "" || runID == d.devTagRolledBackRun {
@@ -185,7 +185,7 @@ func (d *Daemon) copyPolecatDevTag(ctx context.Context, host string) error {
 	// A dev tag at a descendant of the running commit is newer than this build, so
 	// it is left alone: a daemon at an older commit never moves it back. The one
 	// exception is the target of a rolled-back update run, whose roll the rollback
-	// undid (gt-qz6qoy).
+	// undid.
 	if dev.present {
 		ahead, err := d.polecatDevTagAncestor(running, dev.label)
 		if err != nil {

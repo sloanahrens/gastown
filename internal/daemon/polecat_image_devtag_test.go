@@ -608,7 +608,7 @@ func TestPolecatImageDevTagRunsBesideTheLoop(t *testing.T) {
 		"reconciler":       true,
 		"resource_sampler": true,
 		"spec_dispatch":    true,
-		// Run starts the sweep smoke launch for an active tier_sweep (gt-r2497d): a
+		// Run starts the sweep smoke launch for an active tier_sweep: a
 		// real git in the rig's .repo.git and a record written into the town, in a
 		// goroutine nothing waits for. The test is about the dev tag copy.
 		"tier_sweep": true,
@@ -728,7 +728,7 @@ func TestPolecatImageDevTagEscalatesUnknownAncestry(t *testing.T) {
 
 // TestPolecatImageDevTagReachesRegistryOverHTTPForBareHost: the step reaches the
 // registry over http for a bare host:port setting. The validator refuses a
-// setting with a scheme, so the step has no https branch (gt-vv9ir0).
+// setting with a scheme, so the step has no https branch.
 func TestPolecatImageDevTagReachesRegistryOverHTTPForBareHost(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
