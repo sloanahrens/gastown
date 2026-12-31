@@ -382,8 +382,7 @@ func TestClaimListingRefusesACacheTreeItCannotRead(t *testing.T) {
 }
 
 // TestTrimListingNamesTheOutputAnActionFileNames: the listing carries the -d file each -a file's
-// header names, so the plan can remove the pair together, and no output for the -d file itself
-// (gt-udrvfw).
+// header names, so the plan can remove the pair together, and no output for the -d file itself.
 func TestTrimListingNamesTheOutputAnActionFileNames(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -443,7 +442,7 @@ func TestTrimListingLeavesAHeaderGoWouldMissUnpaired(t *testing.T) {
 
 // TestClaimListingRefusesAnActionFileItCannotRead: an -a file the listing cannot read leaves its -d
 // file's pairing unknown, so the listing is refused whole rather than letting the plan remove a -d
-// file whose index the lister never read (gt-udrvfw). The walk reports an action-file name whose path
+// file whose index the lister never read. The walk reports an action-file name whose path
 // is a symbolic link to itself, which is what opening it fails on.
 func TestClaimListingRefusesAnActionFileItCannotRead(t *testing.T) {
 	t.Parallel()
@@ -509,8 +508,7 @@ func TestTrimListingHeadersReadSixteenAtATime(t *testing.T) {
 }
 
 // TestTrimListPathsRemovesAnActionFileWithItsOutput drives the plan the init container writes: a cap
-// the -a file alone would reach still names the -d file it points at, because the pair goes whole
-// (gt-udrvfw).
+// the -a file alone would reach still names the -d file it points at, because the pair goes whole.
 func TestTrimListPathsRemovesAnActionFileWithItsOutput(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -867,8 +865,7 @@ func TestTrimListMainPrintsTheListing(t *testing.T) {
 // TestTrimListReplyStaysABareArray pins the trim-list reply's shape against the rollout skew that
 // matters: an image and a daemon are updated at different times, and an older daemon decodes the
 // reply as the bare JSON array trim-list has always printed. The reply may not grow a document
-// wrapper; the claim's room the trim needs is read by the daemon itself, not by this reply
-// (gt-gg9hv.41).
+// wrapper; the claim's room the trim needs is read by the daemon itself, not by this reply.
 func TestTrimListReplyStaysABareArray(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

@@ -575,7 +575,7 @@ func TestEstimateNeighborsSkipped(t *testing.T) {
 // TestEstimateNeighborDeadline: a context that ends during the neighbor step
 // keeps the finished estimate and records why it names no neighbors, because
 // that step only names past beads and never changes the number. A context that
-// ends while an input is built still refuses the whole run (gt-zzbd92).
+// ends while an input is built still refuses the whole run.
 func TestEstimateNeighborDeadline(t *testing.T) {
 	t.Parallel()
 	t.Run("context ends while hm names neighbors", func(t *testing.T) {
@@ -681,8 +681,7 @@ func (b blockingEmbedder) Embed(ctx context.Context, _ string) ([]float32, error
 
 // TestEstimateEmbedderBusy: a deadline that passes while the embedder has not
 // answered refuses the estimate with ErrEmbedderBusy and the deadline error, so
-// a caller can retry later. A canceled context keeps the context error alone
-// (gt-ya0gs9).
+// a caller can retry later. A canceled context keeps the context error alone.
 func TestEstimateEmbedderBusy(t *testing.T) {
 	t.Parallel()
 	t.Run("deadline passes while the embedder blocks", func(t *testing.T) {

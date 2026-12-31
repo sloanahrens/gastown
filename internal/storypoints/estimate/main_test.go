@@ -7,7 +7,7 @@ import (
 	"github.com/steveyegge/gastown/internal/testutil"
 )
 
-// TestMain runs the package's tests under the hermetic harness (gt-lwi): the
+// TestMain runs the package's tests under the hermetic harness: the
 // package's Jev dependency pulls in the beads SDK, so the town and Dolt
 // environment is sandboxed and a test that reaches live state fails instead of
 // reading it. The harness also runs the unit tier's checks.

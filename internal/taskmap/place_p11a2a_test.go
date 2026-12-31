@@ -6,7 +6,7 @@ import (
 )
 
 // TestCrewStaleUseStatesTheFilter pins the crew stale Use to the filter
-// crewfresh.Stale applies (gt-io9yja): a clone is listed when it has not
+// crewfresh.Stale applies: a clone is listed when it has not
 // fetched within a day, or when a read of it failed, whether or not it is
 // behind origin/main. A Use that promises only clones missing commits sends
 // the reader looking for a list the command never prints.

@@ -9,7 +9,7 @@ import (
 
 // TestNonLinuxStatFallbacks pins stat_other.go where the Linux-only trim tests
 // skip: the free-space read refuses, naming the platform, and lastUsed answers
-// the modification time, never a later access time (gt-qq5kv4).
+// the modification time, never a later access time.
 func TestNonLinuxStatFallbacks(t *testing.T) {
 	t.Parallel()
 	want := "cannot measure the filesystem's free space on this platform"

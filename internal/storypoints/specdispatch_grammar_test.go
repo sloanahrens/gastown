@@ -12,7 +12,7 @@ import (
 // copies must read a label the same way: a spelling this package accepts is
 // judged by the gate at the same minutes, and one this package refuses is named
 // unreadable instead of judged. A drift would let the gate pass in silence over
-// a bead this package wrote (gt-mtzx6s).
+// a bead this package wrote.
 func TestMinutesGrammarMatchesSpecDispatch(t *testing.T) {
 	t.Parallel()
 	const over = 11

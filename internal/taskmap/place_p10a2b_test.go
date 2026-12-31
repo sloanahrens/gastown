@@ -7,7 +7,7 @@ import (
 
 // TestConfigMigrateUseOpensWithRequiredOpener pins the config migrate Use to
 // the opener every Use line takes, "Use this when" or "Use this to", so an
-// agent reading the task map meets the situation first (gt-52jcpy).
+// agent reading the task map meets the situation first.
 func TestConfigMigrateUseOpensWithRequiredOpener(t *testing.T) {
 	t.Parallel()
 
