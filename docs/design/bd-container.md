@@ -7,20 +7,8 @@ source of truth. Related designs: [gt runs from the daemon image](gt-in-containe
 
 ## Architecture
 
-The diagram shows the state until the cutover. After it, the pods reach the
-gateway in the cluster, as described in
+The pods and the Mac reach the gateway in the cluster, as described in
 [The in-cluster gateway](#the-in-cluster-gateway).
-
-```
- Mac callers                        Docker Desktop (Mac)                    Colima VMs
- -----------                        --------------------                    ----------
- bd (gt-wrap, docker target)  --docker exec--> [ bd container "gt-bd" ]
-                                                  bdgw  (gateway)      <--HTTP, bearer-- daemon pod, dashboard pod
-                                                  bd    (-> bd.real)                      (bd = gt-wrap, bdgateway target,
-                                                  bd.real                                  via 192.168.5.2:7440)
-                                                  workspace tree  -----------> Dolt  [ "gt-dolt" container, same compose unit ]
-                                                  tracker client  -----------> trackerd Service (via 127.0.0.1:7433 forward)
-```
 
 - `bdgw` is one static Go binary (package `internal/bdgateway`, command
   `cmd/bdgw`). It is the container's entrypoint. It has two modes sharing one
@@ -32,35 +20,29 @@ gateway in the cluster, as described in
   `/usr/local/bin/bd.real`. The gateway runs `bd`, so the shim is on PATH in
   front of the real bd; it passes a command to `bd.real` unless the command's rig
   is a tracker route (the note at the top).
-- The bd container reaches Dolt over the compose network by service name, never
-  through a published port.
 - The gateway holds one tracker credential: an operator-class tracker token
   with the add-as capability (gt-qr8pe), in a mounted file named by
   `TRACKER_TOKEN_FILE`. The actor on a tracker write comes from the caller's
-  `BD_ACTOR`, which the gateway has authenticated by token class. This removes
-  the per-actor tracker token the flip left open: callers hold gateway tokens,
-  the gateway holds the one tracker token. It makes gt-qr8pe a prerequisite of
-  the first tracker rig behind the gateway.
+  `BD_ACTOR`, which the gateway has authenticated by token class. Callers hold
+  gateway tokens, and the gateway holds the one tracker token.
 
 ### Call path from each caller
 
-| Caller | Today | After |
-|---|---|---|
-| Mac shell, scripts, hooks | gt-wrap kubernetes target: `kubectl exec` into the daemon pod, 304 ms | gt-wrap `bdgateway` target at `127.0.0.1:7440`, the port-forward to the `bd-gateway` Service that `gt town forward bd-gateway` prints; until the cutover, the docker target: `docker exec gt-bd bdgw exec -- <args>` |
-| Daemon patrols, spec dispatcher, landing worker, sling, done | `bd` on PATH in the pod, exec per call | `bd` on PATH is gt-wrap with the `bdgateway` target: HTTP to the `bd-gateway` Service in the cluster ([The in-cluster gateway](#the-in-cluster-gateway)), class `daemon`; until the cutover, `http://host.docker.internal:7440` |
-| Dashboard Deployment | `internal/beads` in its own pod | same forwarder, class `read`, to the same Service |
-| Plugins (town-metrics, app-promote), hm-sync | inherit the daemon pod's `bd` | same forwarder; hm-sync's bd use is not verified |
-| gt commands run by sessions through gt-wrap in the pod | bd inside the pod | the forwarder, class `daemon`; the actor is logged from `BD_ACTOR` |
-| Polecat seats (sandboxes) | their own bd, Dolt via policy endpoint | unchanged until approach A; a gateway endpoint would need a new policy entry in deploy/polecat/policy.yaml and deploy/k8s/policy/kind.yaml |
+| Caller | How it reaches the gateway |
+|---|---|
+| Mac shell, scripts, hooks | gt-wrap `bdgateway` target at `127.0.0.1:7440`, the port-forward to the `bd-gateway` Service that `gt town forward bd-gateway` prints |
+| Daemon patrols, spec dispatcher, landing worker, sling, done | `bd` on PATH is gt-wrap in forwarder mode: HTTP to the `bd-gateway` Service in the cluster ([The in-cluster gateway](#the-in-cluster-gateway)), class `daemon` |
+| Dashboard Deployment | `internal/beads` in its own pod, same forwarder, class `read`, to the same Service |
+| Plugins (town-metrics, app-promote), hm-sync | inherit the daemon pod's `bd`, same forwarder; hm-sync's bd use is not verified |
+| gt commands run by sessions through gt-wrap in the pod | the forwarder, class `daemon`; the actor is logged from `BD_ACTOR` |
+| Polecat seats (sandboxes) | their own `bd`, not through the gateway |
 
-A forwarder per call cannot keep an HTTP connection alive. The first phase
-accepts that (one extra TCP connect, about 3 to 5 ms). A later, optional step
-gives the daemon an in-process client behind `bdRunFunc` with keepalive; it needs
-no protocol change.
+A forwarder per call cannot keep an HTTP connection alive, so each call pays one
+extra TCP connect, about 3 to 5 ms.
 
 ## The in-cluster gateway
 
-After the cutover the gateway is a workload in the cluster, rolled with the
+The gateway is a workload in the cluster, rolled with the
 daemon. Its Deployment, container and Service are all named `bd-gateway`, and
 the Service publishes port 7440 as `http://bd-gateway.<namespace>.svc:7440`.
 The render creates it only when the values file names a gateway image, and that
@@ -330,11 +312,13 @@ Under B:
   shim finds it by walking up from `BEADS_DIR`, which the gateway sets under `/ws`.
 - Dolt's own databases are not in the workspace; they stay in Dolt.
 
-Open: how `bd init` (a rig add) works under B. Init is not served over the
-network; `gt rig add` runs it once with `docker exec gt-bd bd.real init` against
-a temp workspace and then pushes the result. Not verified: that bd
-accepts a workspace whose `redirect` was rewritten; the first gateway task proves
-it with a real bd before anything else is built on it.
+A rig add needs `bd init`, which is not served over the network. With
+`BD_GATEWAY_URL` set, `gt rig add` runs `bd.real init` and two
+`bd.real config set` commands in a temporary workspace, beside the running `gt`,
+and then pushes the town copy (`internal/cmd/rig_add_workspace.go`).
+`internal/bdgateway/workspace_proof_integration_test.go` is the check that a real
+bd reads a tree laid out this way, with the redirect rewritten; it skips unless
+`BD_PROOF_BEAD` names a bead.
 
 ## Latency budget
 
@@ -383,13 +367,8 @@ builds no image.
 The pin: `deploy/values/images.yaml` (written by `gt update images --bd`, read by
 `internal/imagevalues`) holds a `bd:` key beside `daemon:` and `polecat:`.
 `gt update images --bd --sha <commit>` resolves the `gastown-bd:<sha12>` tag to
-a digest and writes it; the compose unit reads the digest from the values file,
+a digest and writes it; the render reads the digest from the values file,
 and nothing runs `:latest`.
-
-Docker Desktop must be able to pull from the Forgejo registry. The cluster
-pulls from `forgejo:3000/bot-registry`; whether Docker Desktop's daemon can
-resolve and trust that name is not verified, and it is the first thing the
-compose task checks (insecure-registry entry or a pull through `localhost`).
 
 ### Hands the operator must supply
 
@@ -404,5 +383,5 @@ copies:
    `SOURCES_TOKEN` (the source reader `bot-viewer`), set in the Forgejo UI; the
    bd build fetches the beads source with the second.
 3. the three gateway tokens and the tracker add-as token: created on the host,
-   never printed, put in the secrets directory the compose unit mounts and in a
-   Secret for the daemon and dashboard pods.
+   never printed, put in the gateway's token Secret and in a Secret for the
+   daemon and dashboard pods.
