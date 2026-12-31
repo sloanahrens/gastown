@@ -112,7 +112,7 @@ func TestCompletedDoneClosesTheSpanItsSlingStarted(t *testing.T) {
 
 // TestDoneEndsTheSpanOnEveryExit: the span is what the bead's landing record
 // reports, so every exit that ends the seat's turn ends the attempt — not just
-// the submission — and the reason says which way the turn ended (gt-8yk78).
+// the submission — and the reason says which way the turn ended.
 func TestDoneEndsTheSpanOnEveryExit(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -163,7 +163,7 @@ func TestDoneEndsTheSpanOnEveryExit(t *testing.T) {
 }
 
 // TestCrewDoneWritesNoPolecatSpan: only a polecat seat opens an attempt, so
-// gt done as a crew member ends none (gt-8yk78).
+// gt done as a crew member ends none.
 func TestCrewDoneWritesNoPolecatSpan(t *testing.T) {
 	t.Parallel()
 	townRoot, db := submittedSpanTown(t)
@@ -186,7 +186,7 @@ func TestCrewDoneWritesNoPolecatSpan(t *testing.T) {
 // TestEscalatedDoneClosesTheSpanItsSlingStarted: an ESCALATED exit ends the
 // attempt like any other turn — the seat stopped on a blocker — so a bead that
 // is resumed and escalated again reads as two attempts, not one that never
-// ended (gt-dz78b).
+// ended.
 func TestEscalatedDoneClosesTheSpanItsSlingStarted(t *testing.T) {
 	t.Parallel()
 	townRoot := escalatedTown(t)
@@ -245,7 +245,7 @@ func (c *beadCallCounter) AddComment(id, text string) error {
 
 // TestEscalatedDoneInAFileModeSeatTouchesNoBead: a seat has no route to Dolt,
 // so its ESCALATED exit leaves the hooked bead alone; a host session still
-// reads and notes it (gt-wdv37g).
+// reads and notes it.
 func TestEscalatedDoneInAFileModeSeatTouchesNoBead(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -278,7 +278,7 @@ func TestEscalatedDoneInAFileModeSeatTouchesNoBead(t *testing.T) {
 
 // TestDeferredDoneInAFileModeSeatTouchesNoBead: a seat has no route to Dolt, so
 // its DEFERRED exit reads no bead and the turn still ends; a host session still
-// reads the hooked bead and refuses the turn when the read fails (gt-ndl59j).
+// reads the hooked bead and refuses the turn when the read fails.
 func TestDeferredDoneInAFileModeSeatTouchesNoBead(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -388,8 +388,7 @@ func (showFailingBeads) Show(string) (*beads.Issue, error) {
 
 // TestAFailedDoneLeavesTheSpanOpen: an exit that returns an error does not end
 // the seat's turn — the session stays up to retry the same turn — so the
-// attempt stays open rather than reading as time the seat did not spend
-// (gt-8yk78).
+// attempt stays open rather than reading as time the seat did not spend.
 func TestAFailedDoneLeavesTheSpanOpen(t *testing.T) {
 	t.Parallel()
 	townRoot, db := submittedSpanTown(t)
@@ -418,7 +417,7 @@ func TestAFailedDoneLeavesTheSpanOpen(t *testing.T) {
 
 // TestCompletedDoneSurvivesAnUnreadableSpanLog: the span is a measurement, not
 // a gate — a log that cannot be read is reported and the submission stands,
-// with no end written on the strength of a read that failed (gt-8yk78).
+// with no end written on the strength of a read that failed.
 func TestCompletedDoneSurvivesAnUnreadableSpanLog(t *testing.T) {
 	t.Parallel()
 	townRoot, db := submittedSpanTown(t)

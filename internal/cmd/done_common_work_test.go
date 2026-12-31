@@ -5,9 +5,9 @@ import "testing"
 // TestDoneAgentFromTheCommonWorkPath pins how gt done resolves a sandbox
 // seat's agent: the worktree path alone names the polecat, the shared link
 // /sandbox/gt/work a seat may be standing in names no rig of its own, so an
-// incomplete GT_ROLE leaves the rig empty rather than filling it with "work"
-// (gt-fc82u2), and the seat's complete environment names the same agent from
-// either directory (gt-u12jff, gt-f80lq2). The directory and the environment
+// incomplete GT_ROLE leaves the rig empty rather than filling it with "work",
+// and the seat's complete environment names the same agent from
+// either directory. The directory and the environment
 // are arguments, so the test reads no town tree and no host environment.
 func TestDoneAgentFromTheCommonWorkPath(t *testing.T) {
 	t.Parallel()

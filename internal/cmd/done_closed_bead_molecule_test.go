@@ -143,8 +143,7 @@ func TestDoneDeferredExitLeavesOpenBeadsMoleculeAlone(t *testing.T) {
 // the hook was cleared over a molecule nothing left would close, because no
 // landing follows a DEFERRED exit and no reaper ends an attached workflow. The
 // branch refuses instead, exactly as the COMPLETED block does for the same
-// unknown, so the hook stays set and a retry still ends the molecule
-// (gt-7cmjp).
+// unknown, so the hook stays set and a retry still ends the molecule.
 func TestDoneDeferredExitShowErrorKeepsMoleculeRecoverable(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()

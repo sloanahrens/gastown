@@ -32,7 +32,7 @@ func readDoneIntent(t *testing.T, townRoot string) intent.Record {
 // only done-cp labels while preserving other labels.
 //
 // Moved here from done_convoy_test.go when the convoy helpers it shared a
-// file with were deleted (gt-gzhin.7).
+// file with were deleted.
 func TestClearDoneCheckpoints(t *testing.T) {
 	t.Parallel()
 	allLabels := []string{
@@ -72,7 +72,7 @@ func TestClearDoneCheckpoints(t *testing.T) {
 // `gt done --status DEFERRED` on a bead it no longer owns must lose neither
 // gt:ready-to-land nor its assignee. DEFERRED preserves the bead for resume;
 // the crew takeover nudge relies on this, since the landing flow owns the
-// bead's labels and assignee (gt-qmnm3).
+// bead's labels and assignee.
 func TestDeferredDoneLeavesReadyToLandBeadUntouched(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -127,7 +127,7 @@ func TestDeferredDoneLeavesReadyToLandBeadUntouched(t *testing.T) {
 // TestDeferredDoneRecordsTheTurnEnd: a DEFERRED exit records the turn's end —
 // stuck, exit DEFERRED and the cleanup status — on the seat's intent record.
 // The seat reads stuck, not done: patrol_scan restarts a stuck seat from its
-// DEFERRED exit (gt-ks62m).
+// DEFERRED exit.
 func TestDeferredDoneRecordsTheTurnEnd(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -175,7 +175,7 @@ func TestDeferredDoneRecordsTheTurnEnd(t *testing.T) {
 // on a rework bead still sitting on the head its rejection names skips the
 // close (the close-time invariant, gt-6hmz) and leaves the bead open — but the
 // reason it records is the actionable one: the head is unchanged, nothing was
-// resubmitted, and an operator can re-queue it (gt-3e1z4).
+// resubmitted, and an operator can re-queue it.
 func TestCompletedDoneOnUnchangedReworkRecordsTheRequeueHint(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -241,9 +241,9 @@ func TestCompletedDoneOnUnchangedReworkRecordsTheRequeueHint(t *testing.T) {
 // TestUnchangedReworkHeadLeavesTheSeatRestartable: a gt done that stands down
 // on a rework bead still on its rejected head resubmits nothing, so the seat
 // must not read as finished. Recorded as COMPLETED with the bead still hooked,
-// patrol_scan skips the seat as stopped on purpose and nothing restarts it
-// (gt-jfhvc). It records stuck with a DEFERRED exit instead, which patrol_scan
-// restarts on the preserved branch (gt-ks62m). The restart itself is tested in
+// patrol_scan skips the seat as stopped on purpose and nothing restarts it.
+// It records stuck with a DEFERRED exit instead, which patrol_scan
+// restarts on the preserved branch. The restart itself is tested in
 // internal/patrolscan (TestDeferredExitSeatIsRestartedNotSkipped); this test
 // pins the record it reads, including the cleanup status it names in the
 // restart reason.
@@ -324,7 +324,7 @@ func TestUnchangedReworkHeadLeavesTheSeatRestartable(t *testing.T) {
 
 // A stand-down leaves the bead open for the restart patrol_scan schedules, so
 // the workflow attached to it stays open too: force-closing the wisp ended the
-// molecule of a bead the restarted seat picks up again (gt-9x16z).
+// molecule of a bead the restarted seat picks up again.
 func TestReworkStandDownLeavesTheAttachedMoleculeOpen(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -394,7 +394,7 @@ func TestReworkStandDownLeavesTheAttachedMoleculeOpen(t *testing.T) {
 // TestCompletedDoneOnSubmittedWorkRecordsDone: a gt done that submits its work
 // (the bead is gt:ready-to-land) is a real completion. The seat records done
 // with exit COMPLETED, and the bead stays open for the landing worker to close.
-// The rework stand-down must not pull this path onto a DEFERRED exit (gt-jfhvc).
+// The rework stand-down must not pull this path onto a DEFERRED exit.
 func TestCompletedDoneOnSubmittedWorkRecordsDone(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -455,7 +455,7 @@ func TestCompletedDoneOnSubmittedWorkRecordsDone(t *testing.T) {
 // comes from the worktree gt done was handed, not from the process working
 // directory. gt done can resolve its agent and worktree from the environment,
 // so a run standing elsewhere would otherwise validate a rework stand-down (and
-// review evidence) against another repository's head (gt-u0zq0).
+// review evidence) against another repository's head.
 func TestDoneAgentStateAsksForHeadInItsOwnCwd(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -529,7 +529,7 @@ func (c showFailsClient) Show(id string) (*beads.Issue, error) {
 // the hooked bead fails for a reason other than absence, gt done refuses the
 // turn. Falling through would strand the work bead — hooked or in_progress,
 // with no polecat on it and nothing in the output — which is the dispatch-loop
-// shape gt-pftz named (gt-abr6v).
+// shape gt-pftz named.
 func TestDoneAgentStateRefusesAnUnreadableHookedBead(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -590,7 +590,7 @@ func TestDoneAgentStateRefusesAnUnreadableHookedBead(t *testing.T) {
 
 // TestDoneAgentStateRecordsTheTurnEndWhenTheBeadIsGone pins the other side of
 // that read: absence is an answer, so a hooked bead that no longer exists still
-// lets gt done record the turn's end and finish (gt-abr6v).
+// lets gt done record the turn's end and finish.
 func TestDoneAgentStateRecordsTheTurnEndWhenTheBeadIsGone(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -647,8 +647,8 @@ func TestDoneStateEnvZeroValueResolvesHeadInTheGivenDir(t *testing.T) {
 // closed wisps of the finishing rig's database, and of the town (hq) database
 // as well. Nothing else reclaims the town's: wisp_reaper, the patrol that
 // would, is enabled in no rig, so the plugin-run wisps accumulated there at
-// ~90 a day until an operator purged 9,488 of them by hand on 2026-10-12
-// (gt-j4rxz). Each directory is purged once, for the configured grace period.
+// ~90 a day until an operator purged 9,488 of them by hand on 2026-10-12.
+// Each directory is purged once, for the configured grace period.
 func TestDoneAgentStatePurgesTheTownDatabaseToo(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -702,8 +702,7 @@ func TestDoneAgentStatePurgesTheTownDatabaseToo(t *testing.T) {
 
 // TestDoneAgentStateToleratesAFailingTownPurge: the town purge is best-effort
 // like the rig's. A Dolt serialization conflict — another client committing at
-// that moment — must leave gt done's result and the agent state untouched
-// (gt-j4rxz).
+// that moment — must leave gt done's result and the agent state untouched.
 func TestDoneAgentStateToleratesAFailingTownPurge(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -750,7 +749,7 @@ func TestDoneAgentStateToleratesAFailingTownPurge(t *testing.T) {
 // TestWispPurgeDirs: gt done purges the rig's beads directory and the town
 // (hq) database's. A rig whose beads directory IS the town directory has one
 // database, not two, and is listed once — the alternative, two entries for one
-// directory, is a second bd purge on a database nothing changed (gt-j4rxz).
+// directory, is a second bd purge on a database nothing changed.
 func TestWispPurgeDirs(t *testing.T) {
 	t.Parallel()
 	townRoot := "/town"
