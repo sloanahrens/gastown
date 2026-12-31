@@ -1,5 +1,5 @@
 // Package installpending reads and writes the pending-install marker,
-// <daemon dir>/install-pending.json (gt-vc34c).
+// <daemon dir>/install-pending.json.
 //
 // The rebuilding job writes it when it concludes a binary-affecting install is
 // due and clears it when that cycle reaches a verdict, so a caller outside the
@@ -27,13 +27,12 @@ const FileName = "install-pending.json"
 // readers treat it as gone: longer than one install cycle may take, build and
 // gate wait included, so work in flight is never read as abandoned, and short
 // enough that a writer which stopped refreshing cannot hold the town out of
-// slings for long (gt-vc34c).
+// slings for long.
 const Ceiling = 45 * time.Minute
 
 // FutureSkew is how far ahead of a reader's clock a marker may be dated and
 // still read as in flight: writer and reader share the host clock, so a marker
-// further ahead than this is malformed and would otherwise never age out
-// (gt-vc34c).
+// further ahead than this is malformed and would otherwise never age out.
 const FutureSkew = time.Minute
 
 // Marker is the marker's content: when a cycle concluded the install was due,
@@ -49,7 +48,7 @@ type Marker struct {
 // Note names the pending install in operator terms: when the cycle recorded it,
 // by which daemon, and what lifts it. Every dispatcher that holds work under a
 // marker prints this one sentence, so an operator greps a single phrase to find
-// all of them (gt-2rp64).
+// all of them.
 func (m *Marker) Note() string {
 	return fmt.Sprintf("an install of gt is pending (recorded %s by daemon pid %d); no new sling starts until it lands or its marker clears",
 		m.At.UTC().Format(time.RFC3339), m.PID)
@@ -58,7 +57,7 @@ func (m *Marker) Note() string {
 // Store is one town's marker file. Resolve it where the environment is read —
 // the daemon, or a command that owns its own env — and pass it down, so a test
 // hands itself a temp file instead of whatever INSTALL_GT_DAEMON_DIR names in
-// the operator's environment (gt-vc34c).
+// the operator's environment.
 type Store struct{ path string }
 
 // StoreFor resolves the marker under the process environment, honoring the same
@@ -72,7 +71,7 @@ func StoreForEnv(townRoot string, getenv func(string) string) Store {
 }
 
 // storeFor is StoreFor with the environment passed in, so a test hands itself a
-// temp directory instead of reading INSTALL_GT_DAEMON_DIR (gt-y2ygl).
+// temp directory instead of reading INSTALL_GT_DAEMON_DIR.
 func storeFor(townRoot string, getenv func(string) string) Store {
 	return StoreIn(filepath.Join(dirFor(townRoot, getenv), FileName))
 }
@@ -158,7 +157,7 @@ func (s Store) Pending(now time.Time) (*Marker, error) {
 // that wrote it. A recorded start token answers that exactly, so a pid the
 // kernel handed to another process after the writer died is not the writer. A
 // marker written where the token could not be read falls back to the pid probe,
-// which Ceiling then bounds (gt-vc34c).
+// which Ceiling then bounds.
 func writerRunning(m Marker) bool {
 	if m.Start != "" {
 		return procid.ID{PID: m.PID, Start: m.Start}.Running(procid.StartToken)

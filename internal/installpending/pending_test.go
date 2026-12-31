@@ -16,7 +16,7 @@ func testNow() time.Time { return time.Date(2026, 10, 28, 12, 0, 0, 0, time.UTC)
 
 // testStore is a marker in a temp dir of the test's own. The tests hold the
 // path, so none of them reaches the operator's marker through
-// INSTALL_GT_DAEMON_DIR (gt-vc34c).
+// INSTALL_GT_DAEMON_DIR.
 func testStore(t *testing.T) Store {
 	t.Helper()
 	return StoreIn(filepath.Join(t.TempDir(), FileName))
@@ -97,7 +97,7 @@ func TestPending_MarkerOlderThanTheCeilingIsNotPending(t *testing.T) {
 // TestPending_AMarkerFarAheadOfTheClockIsNotPending pins the malformed-future
 // rule: a marker dated past the reader's clock by more than FutureSkew is not
 // evidence of an install, so it cannot stand until the clock catches up and
-// for Ceiling after that (gt-vc34c).
+// for Ceiling after that.
 func TestPending_AMarkerFarAheadOfTheClockIsNotPending(t *testing.T) {
 	t.Parallel()
 	now := testNow()
@@ -117,7 +117,7 @@ func TestPending_AMarkerFarAheadOfTheClockIsNotPending(t *testing.T) {
 
 // TestPending_AMarkerJustAheadOfTheClockStillStands pins the other side of the
 // FutureSkew rule: a reader that captured its clock just before the writer
-// wrote must not read the fresh marker as malformed (gt-vc34c).
+// wrote must not read the fresh marker as malformed.
 func TestPending_AMarkerJustAheadOfTheClockStillStands(t *testing.T) {
 	t.Parallel()
 	now := testNow()
@@ -343,7 +343,7 @@ func TestDirFor_HonoursTheDaemonDirOverride(t *testing.T) {
 // TestStoreFor_IsTheMarkerFileInsideTheDaemonDir pins the store the daemon
 // builds: its path is the marker FILE in the daemon runtime dir, not the dir
 // itself. StoreFor once handed the directory to StoreIn, so every Write renamed
-// its temp file onto the existing daemon directory and failed (gt-y2ygl).
+// its temp file onto the existing daemon directory and failed.
 func TestStoreFor_IsTheMarkerFileInsideTheDaemonDir(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -388,7 +388,7 @@ func TestStoreFor_HonoursTheDaemonDirOverride(t *testing.T) {
 
 // TestStoreFor_Production pins the function the daemon calls, whatever
 // INSTALL_GT_DAEMON_DIR holds in the environment running the test: the store
-// is the marker FILE inside Dir(townRoot), never the directory (gt-y2ygl).
+// is the marker FILE inside Dir(townRoot), never the directory.
 func TestStoreFor_Production(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
