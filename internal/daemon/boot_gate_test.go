@@ -389,8 +389,8 @@ func (h *guardHealth) Unhealthy(context.Context) string {
 }
 
 // TestPatrolGuardBootGateSurvivesAPanic: the panicking read holds the gate, the
-// next poll reads again, and the panic is recorded once as patrol:boot_gate
-// (gt-me83bq). The poll is joined by synctest.Wait only.
+// next poll reads again, and the panic is recorded once as patrol:boot_gate.
+// The poll is joined by synctest.Wait only.
 func TestPatrolGuardBootGateSurvivesAPanic(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

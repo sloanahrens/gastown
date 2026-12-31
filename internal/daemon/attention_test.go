@@ -87,7 +87,7 @@ func newAttentionFixture(t *testing.T, now time.Time) *attentionFixture {
 		host:           healthyHost(),
 		reworkNotes:    map[string]reworkNote{},
 		escalationBead: func(context.Context, string) (*beads.Issue, error) { return nil, nil },
-		// A temp town has no formulas directory, which the real plan reads as every formula to install; answer an empty plan so ticks raise nothing (gt-u661sv).
+		// A temp town has no formulas directory, which the real plan reads as every formula to install; answer an empty plan so ticks raise nothing.
 		formulasStalePlan: func(string) (*formula.SyncPlan, error) { return &formula.SyncPlan{}, nil },
 	}
 	return &attentionFixture{d: d, logs: logs, now: now, src: src}
@@ -301,7 +301,7 @@ func TestAttentionCollector_EscalationKeptWhenRelatedBeadReadFails(t *testing.T)
 		t.Errorf("item owner %q waiting %q, want neither", items[0].Owner, items[0].WaitingOn)
 	}
 	// The lost read is said out loud: an ownerless escalation must not hide a
-	// store or routing fault (gt-sbaqz).
+	// store or routing fault.
 	if got, want := f.logs.String(), "attention: escalation hq-9: reading related bead gt-abc: bd show: connection refused\n"; got != want {
 		t.Errorf("log = %q, want %q", got, want)
 	}
@@ -347,7 +347,7 @@ func TestAttentionCollector_EscalationRefusesANonBeadRelatedValue(t *testing.T) 
 }
 
 // writeAttentionTicks drives n attention ticks through the production entry
-// point, which is what carries the between-tick cache (gt-l7wyt).
+// point, which is what carries the between-tick cache.
 func (f *attentionFixture) writeAttentionTicks(t *testing.T, n int) {
 	t.Helper()
 	for i := 0; i < n; i++ {
@@ -357,7 +357,7 @@ func (f *attentionFixture) writeAttentionTicks(t *testing.T, n int) {
 
 // A refused related value holds on every pass, and the line describing it is
 // said once: a tick that changed nothing already says so with its queue, and a
-// line per pass buries the transition lines beside it (gt-l7wyt).
+// line per pass buries the transition lines beside it.
 func TestWriteAttentionEscalationRefusalIsSaidOnce(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 2, 12, 0, 0, 0, time.UTC)
@@ -391,7 +391,7 @@ func TestWriteAttentionEscalationRefusalIsSaidOnce(t *testing.T) {
 }
 
 // A failed read of an escalation's related bead is said when it starts, and
-// said again after the read recovers and fails anew (gt-l7wyt).
+// said again after the read recovers and fails anew.
 func TestWriteAttentionEscalationFailedReadIsSaidOnce(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 2, 12, 0, 0, 0, time.UTC)
@@ -466,7 +466,7 @@ func TestAttentionSources_EscalationBeadReadsTheBeadsOwnRig(t *testing.T) {
 }
 
 // A landing left for a person is a rework item whichever person label holds it,
-// so the attention queue shows it (gt-zjel5).
+// so the attention queue shows it.
 func TestAttentionSources_ReworkReadsEveryPersonLabel(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)
@@ -580,7 +580,7 @@ func TestAttentionTickRaisesReviewRejected(t *testing.T) {
 
 // TestAttentionTick_ReviewRejectedAckSurvivesReworkSeat: a re-slung bead on no
 // list keeps its acked review-rejected item while it is hooked and its notes
-// hold the rejection, and a closed bead clears it (gt-fkd7jx).
+// hold the rejection, and a closed bead clears it.
 func TestAttentionTick_ReviewRejectedAckSurvivesReworkSeat(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
@@ -739,7 +739,7 @@ func TestAttentionCollector_ReviewRejectedSubmittedReadFailure(t *testing.T) {
 	}
 }
 
-// The production submitted closure reads the ready-to-land label once (gt-hobj1z).
+// The production submitted closure reads the ready-to-land label once.
 func TestAttentionSources_SubmittedReadsReadyToLand(t *testing.T) {
 	t.Parallel()
 	bd := &labelBeads{issuesByLabel: map[string][]*beads.Issue{land.LabelReadyToLand: {{ID: "gt-ready", Status: "open"}}}}
@@ -872,7 +872,7 @@ func TestAttentionCollector_ReviewRejectedReadFailure(t *testing.T) {
 	}
 }
 
-// TestHeldRejectionBeads: an unlisted bead is read once, and listed, other-kind or other-rig items are not read (gt-e2xtd5).
+// TestHeldRejectionBeads: an unlisted bead is read once, and listed, other-kind or other-rig items are not read.
 func TestHeldRejectionBeads(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
@@ -969,7 +969,7 @@ func TestAttentionCollector_RejectedTwice(t *testing.T) {
 	}
 
 	// The count is part of the key, so an ack of this round must not hide the
-	// next one (gt-r1dek8): ack the two-rejection item, then reject the same
+	// next one: ack the two-rejection item, then reject the same
 	// bead once more and look for a new, unacked item.
 	if err := attention.Acknowledge(f.d.config.TownRoot, "rework:gt-twice:2", now); err != nil {
 		t.Fatalf("Acknowledge: %v", err)
@@ -1193,7 +1193,7 @@ func refusal(bead, rig, head string) attention.Refusal {
 	}
 }
 
-// TestAttentionCollector_RevertRefused (gt-vsct7.6): a record from the last
+// TestAttentionCollector_RevertRefused: a record from the last
 // 48 h whose bead is open and not since resubmitted at another head is an
 // item; the bead closing or a different READY TO LAND head clears it.
 func TestAttentionCollector_RevertRefused(t *testing.T) {
@@ -1359,7 +1359,7 @@ func TestAttentionTick_LogsOneLinePerTransitionAndNothingOnNoChange(t *testing.T
 	}
 
 	// A cleared line labels the item's last held text as the last read, so it
-	// does not read as a fresh failure (gt-t4n5r, gt-vv4v9y).
+	// does not read as a fresh failure.
 	f.logs.Reset()
 	f.src.redMain = gone
 	f.tick(t, now.Add(2*time.Minute))
@@ -1502,7 +1502,7 @@ func TestWriteAttention_WritesTheQueueFromTheDaemonsOwnReads(t *testing.T) {
 		},
 		wispsByLabel: map[string][]*beads.Issue{
 			// A real record beside the mail carrier routed for it: the shared
-			// query drops the carrier (gt-9k2bx).
+			// query drops the carrier.
 			"gt:escalation": {
 				{ID: "hq-9", Status: "open", Title: "dolt is wedged", Labels: []string{"gt:escalation"}, CreatedAt: now.Add(-90 * time.Minute).Format(time.RFC3339)},
 				{ID: "hq-msg", Status: "open", Title: "escalation carrier", Labels: []string{"gt:escalation", "gt:message"}},
@@ -1965,7 +1965,7 @@ func TestAttentionDirectPush(t *testing.T) {
 }
 
 // TestAttentionLandedCommitSeesThePinCommit: a landing that re-gated a red
-// candidate into a pin commit records it; an unrecorded sha stays false (gt-740vx9).
+// candidate into a pin commit records it; an unrecorded sha stays false.
 func TestAttentionLandedCommitSeesThePinCommit(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 2, 12, 0, 0, 0, time.UTC)
@@ -1991,7 +1991,7 @@ func TestAttentionLandedCommitSeesThePinCommit(t *testing.T) {
 // line clears it (gt-pe01w: a FAIL keeps it open until a later PASS): the
 // om-bypass marker "OVERSEER REVIEWED" and a review of another head both leave
 // it holding. A FAIL names the finding beads it covers in its summary, and a
-// FAIL written before that suffix existed reads the same way (gt-86uzs).
+// FAIL written before that suffix existed reads the same way.
 func TestAttentionRiskPath(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 2, 12, 0, 0, 0, time.UTC)
@@ -2034,7 +2034,7 @@ func TestAttentionRiskPath(t *testing.T) {
 		t.Errorf("items = %+v, want the item held for a review of another head", items)
 	}
 	// A FAIL review of this head keeps the item open, now saying the review
-	// failed (gt-pe01w): the review found a defect, so it is not an ack.
+	// failed: the review found a defect, so it is not an ack.
 	notes = land.OverseerReviewMarker + " " + head + " FAIL"
 	items = f.collect(t, f.src.collectRiskPaths)
 	if len(items) != 1 {
@@ -2045,7 +2045,7 @@ func TestAttentionRiskPath(t *testing.T) {
 		t.Errorf("item = %+v, want the review-debt item naming gt-abc and the failed review", g)
 	}
 	// A FAIL naming its findings holds the item and says which beads the
-	// landing broke, so the reader knows what the rework answers (gt-86uzs).
+	// landing broke, so the reader knows what the rework answers.
 	notes = land.OverseerReviewMarker + " " + head + " FAIL findings=gt-f1,gt-f2"
 	items = f.collect(t, f.src.collectRiskPaths)
 	if len(items) != 1 {
@@ -2070,7 +2070,7 @@ func TestAttentionRiskPath(t *testing.T) {
 	if items := f.collect(t, f.src.collectRiskPaths); len(items) != 1 {
 		t.Errorf("items = %+v, want the FAIL of this head to hold past another head's PASS", items)
 	}
-	// WAIVED and AUDITED clear it too, but only with their reason (gt-r5ne9).
+	// WAIVED and AUDITED clear it too, but only with their reason.
 	for _, tc := range []struct {
 		notes string
 		held  bool
@@ -2090,7 +2090,7 @@ func TestAttentionRiskPath(t *testing.T) {
 // A record whose file list covers more than one commit names the count and
 // calls the sha the head; one commit, or no count recorded, keeps the old
 // wording, and two landings in a row each report their own head, count and
-// files (gt-dhun8o).
+// files.
 func TestAttentionRiskPathNamesTheCommitCount(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 2, 12, 0, 0, 0, time.UTC)
@@ -2677,7 +2677,7 @@ func TestDirectPushTipsSurviveARestart(t *testing.T) {
 
 // TestCollectTierSweepRed_RaisesTheRedTiersAndClearsOnGreen walks one rig's
 // sweep record from RED to GREEN through a full tick, so the item's clear is
-// the reconcile's, not a collector-local special case (gt-vsct7.5).
+// the reconcile's, not a collector-local special case.
 func TestCollectTierSweepRed_RaisesTheRedTiersAndClearsOnGreen(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 2, 15, 0, 0, 0, time.UTC)

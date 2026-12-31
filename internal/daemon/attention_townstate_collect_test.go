@@ -14,7 +14,7 @@ import (
 // TestAttentionTownStateOmittedCollect runs the registered collector through
 // collectAttention over the real reader: a listed file outside usage raises its
 // item; a record that cannot be read, parsed or completed keeps the earlier item
-// and logs the record (gt-hxe7ua).
+// and logs the record.
 func TestAttentionTownStateOmittedCollect(t *testing.T) {
 	t.Parallel()
 	const held = "backup.town_state_omitted:review/ledger.jsonl"

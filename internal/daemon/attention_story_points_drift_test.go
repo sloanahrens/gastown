@@ -20,7 +20,7 @@ var driftTick = time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
 
 // driftReading is a read of the measure with one reading and one weights name.
 // The rank correlation is its own interval, so a case that names only a rho is
-// as precise as that rho at both ends (gt-le1e09); a case whose interval is
+// as precise as that rho at both ends; a case whose interval is
 // wider than its point uses driftReadingWithInterval.
 func driftReading(rho float64, measurable bool, weights string) metrics.StoryPointsDriftRead {
 	return metrics.StoryPointsDriftRead{
@@ -64,7 +64,7 @@ func driftReadingWithAUCPoint(rho, lo, hi, auc, aucLo, aucHi float64) metrics.St
 // item by storyPointsDriftFailing, through both signals: an interval that
 // reaches the bar raises nothing whatever the AUC says, a rank interval under
 // the bar raises nothing while the AUC for over 20 minutes is not low, and one
-// raises when both are (gt-o0brow).
+// raises when both are.
 func TestStoryPointsDriftAttentionUsesTheFailingDecision(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -108,7 +108,7 @@ func storyPointEvents(t *testing.T, f *attentionFixture, key string) []attention
 // TestStoryPointsDriftAttentionFixtureCarriesTheInterval: the fixture a drift
 // case is built from carries the 95% interval beside the point reading, so a
 // case that names only a rho is as precise as that rho at both ends, and a case
-// that needs a wider interval gets back the three values it gave (gt-le1e09).
+// that needs a wider interval gets back the three values it gave.
 func TestStoryPointsDriftAttentionFixtureCarriesTheInterval(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -194,8 +194,7 @@ func TestStoryPointsDriftAttentionSummaryNamesTheInterval(t *testing.T) {
 }
 
 // TestStoryPointsDriftAttentionSummaryNamesTheAUC: an AUC for beads over 20
-// minutes follows the rank interval; a reading with no AUC keeps its summary
-// (gt-yy8e7t).
+// minutes follows the rank interval; a reading with no AUC keeps its summary.
 func TestStoryPointsDriftAttentionSummaryNamesTheAUC(t *testing.T) {
 	t.Parallel()
 	const rank = "story points estimate drift: the 95% interval 0.17 to 0.47 of the rank correlation 0.31 over the last 100 landings of the 2026-11-14 extract lies wholly under 0.50"
@@ -228,7 +227,7 @@ func TestStoryPointsDriftAttentionSummaryNamesTheAUC(t *testing.T) {
 // TestStoryPointsDriftAttentionSummaryNamesTheAUCClause: the summary ends with
 // the AUC for beads over 20 minutes, its interval against storyPointsLongAUCBar
 // with the upper end rounded down as the rank interval's is, and says so when the
-// AUC was not measurable (gt-b6ojm2).
+// AUC was not measurable.
 func TestStoryPointsDriftAttentionSummaryNamesTheAUCClause(t *testing.T) {
 	t.Parallel()
 	const rank = "story points estimate drift: the 95% interval 0.10 to 0.40 of the rank correlation 0.25 over the last 100 landings of the 2026-11-14 extract lies wholly under 0.50"
@@ -458,7 +457,7 @@ func TestStoryPointsDriftAttentionRefusesAMeasurableReadingWithNoNumber(t *testi
 // TestStoryPointsDriftAttentionRefusesAnIntervalThatIsNotAnInterval: a measurable
 // reading whose interval has an end that is not a number, or a Lo above its Hi,
 // raises the unreadable item naming the field and no drift item; a drift item
-// already held stays beside it (gt-jo1lnr).
+// already held stays beside it.
 //
 // Rows that fail when a check in driftIntervalFault is removed:
 //   - the Lo NaN check: "a NaN Lo" and "a NaN Lo with a drift item held", since the
@@ -520,7 +519,7 @@ func TestStoryPointsDriftAttentionRefusesAnIntervalThatIsNotAnInterval(t *testin
 // is a fault in the read: it raises the unreadable item and keeps a drift item
 // held, since NaN under the AUC bar would otherwise silence a live item. An AUC
 // the measure did not take (LongMeasurable false, NaN fields) is not a fault: the
-// rank rule decides and raises the drift item alone (gt-7g4dgz).
+// rank rule decides and raises the drift item alone.
 func TestStoryPointsDriftAttentionRefusesAMeasurableBoundWithNoNumber(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -760,7 +759,7 @@ func TestStoryPointsDriftAttentionKeepsAHeldDriftWhenTheReadFails(t *testing.T) 
 // TestStoryPointsDriftAttentionNilReadSeamRaisesNothing: a hand-built sources
 // value with no drift read raises nothing, as the shared fixture does, because
 // the production sources always carry the read. Raising the unreadable item
-// here would change every tick test built on that fixture (gt-my0o23).
+// here would change every tick test built on that fixture.
 func TestStoryPointsDriftAttentionNilReadSeamRaisesNothing(t *testing.T) {
 	t.Parallel()
 	f := newAttentionFixture(t, driftTick)
@@ -815,7 +814,7 @@ func TestStoryPointsDriftFailingRank(t *testing.T) {
 
 // TestStoryPointsDriftFailingRankStraddle: the rule holds off while the 95%
 // interval straddles the bar or ends exactly at it, which is the noise the
-// whole-interval rule exists to filter (gt-i2ikz2). Each row here passes under a
+// whole-interval rule exists to filter. Each row here passes under a
 // wrong rule too, so together they pin the reading of Hi and the strict
 // comparison; TestStoryPointsDriftFailingRank holds the failing half.
 func TestStoryPointsDriftFailingRankStraddle(t *testing.T) {

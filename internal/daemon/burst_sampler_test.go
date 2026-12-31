@@ -500,7 +500,7 @@ func TestBurstSamplerStopJoinsTheLoop(t *testing.T) {
 	}
 }
 
-// A panic in one sample is recovered and recorded as patrol:burst_sampler (gt-a0s9de).
+// A panic in one sample is recovered and recorded as patrol:burst_sampler.
 func TestPatrolGuardBurstSampler(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -1093,7 +1093,7 @@ func TestContainerModeFromEnv(t *testing.T) {
 // A sample's Env carries the landing workers' published counts, and reads the
 // view live rather than a copy: a count published after the Env was built still
 // answers the sample, which is what lets a pass' own list reach the queue
-// column (gt-hw6ih).
+// column.
 func TestBurstSamplerEnvReadsTheLandingQueueView(t *testing.T) {
 	t.Parallel()
 	clock := clockwork.NewFakeClockAt(time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC))
@@ -1117,7 +1117,7 @@ func TestBurstSamplerEnvReadsTheLandingQueueView(t *testing.T) {
 
 // Every sample the sampler takes carries the sampler's one board cache, so two
 // samples less than a minute apart reuse each other's job of listing a rig that
-// publishes no count (gt-pg5rb).
+// publishes no count.
 func TestBurstSamplerSamplesShareTheBoardCache(t *testing.T) {
 	t.Parallel()
 	clk := newFixedClock()
