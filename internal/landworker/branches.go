@@ -27,7 +27,7 @@ type RemoteRef struct {
 // landed stays reachable at refs/landed/<bead>, written by Land before this
 // reap can run, so the delete takes no history with it. The rig
 // repository's copy of the branch that landed goes with it, and only that one
-// (deleteLocalBranch, gt-kne58, gt-xpmr7): reaping origin alone left every
+// (deleteLocalBranch): reaping origin alone left every
 // branch the rig ever pushed in its refs/heads forever, and taking the rig's
 // copy of an earlier attempt would drop whatever the seat made past the head
 // that landed. Best effort: a failed list or delete is logged, and the

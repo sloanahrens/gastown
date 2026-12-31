@@ -15,7 +15,7 @@ import (
 	"github.com/steveyegge/gastown/internal/storypoints"
 )
 
-// The story-points shadow report (gt-5d9k2f SP15). It reads the landings table
+// The story-points shadow report (SP15). It reads the landings table
 // the extract wrote and says how well the estimate ranks landed beads against
 // their measured points, per seat class and per rung, and what a split trigger
 // would have flagged. Below shadowMinLandings it prints the count and stops.

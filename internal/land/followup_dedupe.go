@@ -14,7 +14,7 @@ import (
 // across re-reviews (3,179 findings collapse to 1,994 distinct ids), and 5-10%
 // of the existing Found: beads are paraphrases of each other. Everything here
 // is pure: no I/O, no bd calls, so the decision is testable offline and the
-// next bead wires it to the beads store (design claude-cl7.27).
+// next bead wires it to the beads store.
 
 // FingerprintPrefix opens every finding fingerprint. Beads that already carry
 // a finding are labeled with it, which is how a later run recognizes the

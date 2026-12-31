@@ -194,7 +194,7 @@ func repoRoot(dir string, stat func(string) (fs.FileInfo, error)) (string, error
 // forgejo-<role>.env files the forgejo-polecat provider is built from, so the
 // key files and the tokens live in one directory. A GT_ override would be a
 // new environment read in production code, which the config kernel refuses
-// (TestNoNewGTEnvReads, gt-y3pgh.2).
+// (TestNoNewGTEnvReads).
 func configDir(getenv func(string) string) string {
 	if dir := getenv("XDG_CONFIG_HOME"); dir != "" {
 		return filepath.Join(dir, "gt")

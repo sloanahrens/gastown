@@ -13,7 +13,7 @@ import (
 
 // The author kinds an om review is attributed to: who wrote the branch the
 // review judged, as the landing worker writes them on the review record
-// (authorkind, gt-b9j3o.16).
+// (authorkind).
 const (
 	AuthorKindPolecat  = authorkind.Polecat
 	AuthorKindCrew     = authorkind.Crew

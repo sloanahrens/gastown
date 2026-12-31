@@ -680,8 +680,7 @@ func (m *Mailbox) markReadBeads(id string) error {
 func (m *Mailbox) closeInDir(id, beadsDir string) error {
 	// Close as the identity the message was addressed to, not the ambient
 	// actor: bd's assignee==actor close guard rejects a close when the two
-	// differ, and that refusal fails `gt mail archive` town-wide (gt-ovem,
-	// sibling of gt-cut).
+	// differ, and that refusal fails `gt mail archive` town-wide.
 	return mailWriteErr(bdCloseStore(m.bd, m.workDir, beadsDir, m.identity).Close(id), id)
 }
 

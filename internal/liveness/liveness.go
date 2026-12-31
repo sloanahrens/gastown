@@ -1,5 +1,5 @@
 // Package liveness is the town's one answer to "is this seat's agent alive
-// and making progress" (ADR 0003, gt-4k3fj.2). Every kill or restart
+// and making progress" (ADR 0003). Every kill or restart
 // decision reads a verdict from Assess:
 //
 //	Unknown  a query failed; the caller never acts on it
@@ -26,7 +26,7 @@ import (
 )
 
 // DefaultStallAfter is how long a seat may show no progress evidence before
-// it is Stalled (epic gt-4k3fj item 7; tunable after a measured week).
+// it is Stalled (tunable after a measured week).
 const DefaultStallAfter = 30 * time.Minute
 
 // paneLines is how much of the pane a sample captures.

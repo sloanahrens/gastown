@@ -210,7 +210,7 @@ func (d *Delivery) consumptionWarning(ctx context.Context, sessionName, mode str
 // warning line when the target took the input without acting on it — or when
 // consumption could not be established (an unreadable pane, or a frozen pane
 // with nothing to date it by, both read UNKNOWN and name a re-probe instead of
-// claiming a wedge, gt-7xnv). It returns "" only on a positive, unambiguous
+// claiming a wedge). It returns "" only on a positive, unambiguous
 // verdict.
 //
 // This exists because "the pty took the keystrokes" and "the agent acted on

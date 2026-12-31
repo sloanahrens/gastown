@@ -24,7 +24,7 @@ import (
 	"github.com/steveyegge/gastown/internal/storypoints/estlog"
 )
 
-// The story-points retrain step (gt-5d9k2f SP16). It reads the landings table the
+// The story-points retrain step (SP16). It reads the landings table the
 // extract wrote, fits the shape and embedding ridges on the beads that landed with
 // a measured time, and writes the proposed weights and a report beside the day's
 // tables. It never writes the checked-in weights: a person adopts a proposed file

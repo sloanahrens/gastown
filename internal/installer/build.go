@@ -8,7 +8,7 @@ import (
 )
 
 // slotAcquiredLine is the whole line `gt slot run` prints the moment it holds
-// the gate slot (internal/slot's acquiredFormat, gt-kox0). Without it the build
+// the gate slot (internal/slot's acquiredFormat). Without it the build
 // never started, whatever the command's status says, so the slot step reads the
 // line rather than the status alone. The whole line is matched because the
 // phrase alone also appears in output that is not the slot: an error naming the
@@ -31,7 +31,7 @@ func slotAcquired(stdout, stderr []byte) bool {
 
 // Build is the script's "Build and install" section up to the swap: `make
 // build` in the checkout, through the container-gate slot when the caller named
-// a role (rebuild-gt builds past its starvation threshold that way, gt-kox0).
+// a role (rebuild-gt builds past its starvation threshold that way).
 // It ends the run when the build failed (failed/build-failed) or when the slot
 // was not free in time (refused/slot-busy).
 func (r *Run) Build() (Exit, bool) {

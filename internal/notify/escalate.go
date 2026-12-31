@@ -69,7 +69,7 @@ type RaiseResult struct {
 
 // Raise files one firing of an escalation: it records a repeat on the open
 // escalation with the same alert key when there is one (re-notifying only
-// once the renotify window has elapsed, gt-9qg1), and otherwise creates the
+// once the renotify window has elapsed), and otherwise creates the
 // escalation bead and routes it to every channel cfg names for the severity.
 //
 // Delivery problems are reported in the result, not as an error: the
@@ -144,7 +144,7 @@ func Raise(req EscalationRequest, cfg *config.EscalationConfig) (*RaiseResult, e
 // channels (mail, email, sms, slack, log) and records the send to the
 // activity feed. Shared by the create path (which always notifies) and the
 // repeat-firing path (which notifies only once BumpEscalation says the
-// renotify window has elapsed, gt-9qg1) so the two can never drift into
+// renotify window has elapsed) so the two can never drift into
 // sending through different channels for the same alert.
 func sendNotifications(req EscalationRequest, issueID string, cfg *config.EscalationConfig, senders externalSenders) []DeliveryStatus {
 	severity, description, townRoot, agentID := req.Severity, req.Description, req.TownRoot, req.EscalatedBy

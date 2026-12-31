@@ -1,7 +1,7 @@
 package jobs
 
 // The disk maintenance rows: one per target in the ledger the disk maintenance
-// patrol writes (internal/daemon/disk_maintenance.go, bead gt-zxwd3h). The
+// patrol writes (internal/daemon/disk_maintenance.go). The
 // ledger is another writer's append-only JSON-lines file, and this reads its
 // bytes itself: Ledger.Tail takes a lock file beside it, which the dashboard's
 // read-only mount of the town cannot create.

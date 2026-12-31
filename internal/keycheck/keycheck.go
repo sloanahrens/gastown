@@ -1,5 +1,5 @@
 // Package keycheck decides, before a dispatch, whether a workspace's model
-// provider key still works (plan row K3, gt-thrtt).
+// provider key still works (plan row K3).
 //
 // Check reads the workspace's current key from the key store, asks a Provider
 // to verify it, and turns the answer into a Decision: dispatch, or do not

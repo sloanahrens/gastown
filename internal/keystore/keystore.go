@@ -6,7 +6,7 @@
 // custody logic around keys runs in tests against Fake.
 //
 // No code calls this package yet. Its callers are the pre-dispatch credential
-// check (gt-thrtt, plan K3), key rotation (gt-fn9nz, plan K5) and the gateway
+// check (plan K3), key rotation (plan K5) and the gateway
 // that loads a workspace's key.
 package keystore
 

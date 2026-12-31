@@ -225,7 +225,7 @@ func (s *Scanner) reap(rig, name string, left *int, trim *trimSeat) (Finding, bo
 	safe := rv.SafeToNuke && rv.Verdict == "SAFE_TO_NUKE" && rv.GitStateSource == "live"
 	if !safe && (unpushedOnly(rv) || unknownCleanupOnly(rv)) {
 		// The nuke pushes the tip to origin before it removes the seat, so it
-		// preserves a sandbox seat's only blocker (gt-aimwqy, reverses gt-xlazq).
+		// preserves a sandbox seat's only blocker.
 		// A recorded cleanup_status=unknown names nothing a live probe measured,
 		// so the nuke's own gate decides there too (gt-ylcm7c).
 		sandbox := false

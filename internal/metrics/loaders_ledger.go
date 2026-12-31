@@ -119,8 +119,8 @@ type StageStamps struct {
 //
 // A dispatch is the sling of the run that ended in the bead's last submission
 // before it landed: the feed's slings and run ends before that submission,
-// folded in order (the same clock the landing worker times a bead from,
-// gt-v7ptp). The landed run is read through its submission because a done event
+// folded in order (the same clock the landing worker times a bead
+// from). The landed run is read through its submission because a done event
 // ends its run; read at landed_at instead, the clock would be the empty run the
 // done left behind. A bead the feed holds no such sling for has no dispatch, so
 // the cell stays empty rather than borrow a later run's.

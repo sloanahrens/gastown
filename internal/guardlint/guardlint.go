@@ -239,7 +239,7 @@ func isIdent(e ast.Expr, name string) bool {
 // isErrNilCheck reports whether cond reads as (or contains, through && / ||)
 // an err-like identifier compared to nil — err != nil, or a compound
 // condition such as `err != nil || output == ""` that guardlint's own worked
-// example (state_collapse.go, before gt-udrrw) used to swallow a read failure
+// example (state_collapse.go, before the fix) used to swallow a read failure
 // through.
 func isErrNilCheck(cond ast.Expr) bool {
 	switch c := cond.(type) {
