@@ -1,7 +1,7 @@
 package daemon
 
 // A sandbox waiting for its landing still holds its seat-sized requests, so the
-// scheduler cannot place the next seat (gt-qi8zia, gt-qq9nkk).
+// scheduler cannot place the next seat.
 
 import (
 	"context"

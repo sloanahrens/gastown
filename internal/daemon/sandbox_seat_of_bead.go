@@ -7,7 +7,7 @@ import (
 )
 
 // sandboxSeatsOfBead names the polecats whose sandbox record says they were
-// slung beadID in rig (gt-vmaxkv). An empty beadID names none, an unreadable
+// slung beadID in rig. An empty beadID names none, an unreadable
 // record is skipped, and an unlistable registry is the error, with no names.
 func sandboxSeatsOfBead(townRoot, rig, beadID string) ([]string, error) {
 	if beadID == "" {

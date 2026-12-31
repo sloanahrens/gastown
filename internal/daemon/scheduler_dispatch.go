@@ -21,7 +21,7 @@ const schedulerDispatchTimeout = 5 * time.Minute
 // SetSchedulerDeps installs the collaborators scheduled dispatch runs on: the
 // sling, the polecat-capacity probe, and the cross-rig escalation. They live
 // in package cmd, which is what starts this daemon, so it hands them over
-// here rather than the daemon reaching back for them (gt-638go.9).
+// here rather than the daemon reaching back for them.
 //
 // A daemon with no deps installed does not dispatch: there is nothing to
 // dispatch with.
@@ -37,7 +37,7 @@ func (d *Daemon) dispatchScheduledWork(ctx context.Context) {
 	if d.schedulerDeps.Sling == nil {
 		// A daemon with no deps never dispatches, so it never rechecks a
 		// store: it keeps the last record standing rather than clearing items
-		// it has not re-read (gt-5jgv7r).
+		// it has not re-read.
 		return
 	}
 	pass := d.schedulerPass
@@ -54,7 +54,7 @@ func (d *Daemon) dispatchScheduledWork(ctx context.Context) {
 	}, d.schedulerDeps)
 	if err != nil {
 		// A pass that failed records nothing: the previous pass's items stand
-		// until a pass reads every store (gt-5jgv7r).
+		// until a pass reads every store.
 		d.logger.Printf("Scheduler dispatch failed: %v", err)
 		return
 	}

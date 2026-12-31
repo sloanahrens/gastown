@@ -77,7 +77,7 @@ var errSeatNoTranscriptCopy = errors.New("its transcript copy holds none of its 
 // seatStartedAt is when the seat started: the creation stamp of its sandbox
 // record. When a teardown has already removed that record, the removal left the
 // stamp on the seat-end ledger line it wrote, so the start is read from the line
-// whose record was alive at submitted (gt-kovllv). A seat that has neither has no
+// whose record was alive at submitted. A seat that has neither has no
 // start, and the zero time says so.
 func (h *patrolScanHost) seatStartedAt(rig, name string, submitted time.Time) (time.Time, error) {
 	sessionName := h.sessionName(rig, name)

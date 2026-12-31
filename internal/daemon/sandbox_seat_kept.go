@@ -30,18 +30,17 @@ type KeptSandboxSeat struct {
 	Bead   string
 	Reason string
 	Since  time.Time
-	// Tries is how many patrol ticks the gateway has not answered for the seat
-	// (gt-7h38pd). Zero for every other keep.
+	// Tries is how many patrol ticks the gateway has not answered for the seat.
+	// Zero for every other keep.
 	Tries int
 }
 
 // keptSandboxSeatRecord is what one file holds. The path is the seat's identity.
 // Landing holds the landing facts the end that kept the seat decided with, so
 // the patrol can offer the seat's end again once it has deleted the sandbox
-// that kept it (gt-cz5tdz). A record written before the facts were kept has
+// that kept it. A record written before the facts were kept has
 // none, and the patrol completes no end from it. Tries counts the patrol ticks
-// that found the gateway silent while the seat was kept on its account
-// (gt-7h38pd).
+// that found the gateway silent while the seat was kept on its account.
 type keptSandboxSeatRecord struct {
 	Bead    string              `json:"bead"`
 	Reason  string              `json:"reason"`

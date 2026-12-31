@@ -26,7 +26,7 @@ const runnerUsageKey = "usage_usec"
 
 // runnerThrottleArgs reads the named runner pod's dind cpu.stat through kubectl.
 // The pod is named outright: execing into deploy/forgejo-runner gets the
-// Deployment, which the sweep-runner Role does not grant (gt-3g3nm4).
+// Deployment, which the sweep-runner Role does not grant.
 func runnerThrottleArgs(pod string) []string {
 	return []string{"-n", "forgejo", "exec", pod, "-c", "dind", "--", "cat", "/sys/fs/cgroup/cpu.stat"}
 }

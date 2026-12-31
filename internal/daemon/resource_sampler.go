@@ -11,7 +11,7 @@ import (
 
 // The resource_sampler patrol appends one row per host component every
 // interval to <town>/.runtime/metrics/resources/<UTC date>.jsonl, the file the
-// metrics snapshot's resources group reads (gt-qqwey). The sampler measures;
+// metrics snapshot's resources group reads. The sampler measures;
 // this patrol only decides when the next tick runs.
 const defaultResourceSamplerInterval = resourcesampler.DefaultInterval
 

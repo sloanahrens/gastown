@@ -14,7 +14,7 @@ import (
 	"github.com/steveyegge/gastown/internal/session"
 )
 
-// refreshSeatComments refreshes each live sandbox seat's TASK.md for a comment after its start (TaskAt, or CreatedAt when zero), newer than the last refreshed one and not by the seat; failures log and retry next tick and ended seats drop (gt-tudbcw).
+// refreshSeatComments refreshes each live sandbox seat's TASK.md for a comment after its start (TaskAt, or CreatedAt when zero), newer than the last refreshed one and not by the seat; failures log and retry next tick and ended seats drop.
 func (d *Daemon) refreshSeatComments() {
 	if !d.seatCommentRunning.CompareAndSwap(false, true) {
 		return
@@ -42,7 +42,7 @@ func (d *Daemon) refreshSeatComments() {
 	maps.DeleteFunc(d.seatCommentAt, func(seat string, _ time.Time) bool { return !slices.Contains(names, seat) })
 }
 
-// refreshSeatComment refreshes rec's TASK.md for a newer comment from another writer (gt-tudbcw).
+// refreshSeatComment refreshes rec's TASK.md for a newer comment from another writer.
 func (d *Daemon) refreshSeatComment(rec session.SandboxRecord) error {
 	if rec.WorkBead != "" {
 		start, last := rec.TaskAt, d.seatCommentAt[rec.Session]
@@ -76,7 +76,7 @@ func (d *Daemon) refreshSeatComment(rec session.SandboxRecord) error {
 		if !newest.IsZero() {
 			res, err := d.escalationCloseRefresh(rec.Rig, rec.Polecat, rec.WorkBead)
 			if errors.Is(err, polecat.ErrIssueTerminal) {
-				// A closed bead renders no task file, so this comment is final and a retry cannot succeed (gt-9xaaa5).
+				// A closed bead renders no task file, so this comment is final and a retry cannot succeed.
 				d.seatCommentAt[rec.Session] = newest
 				d.logger.Printf("seat_comments: %s: bead %s is closed, TASK.md not refreshed", rec.Session, rec.WorkBead)
 				return nil

@@ -3,7 +3,7 @@ package daemon
 // A sandbox pod that is Running, with a reachable session, can still have an
 // agent that makes no progress: a seat parked at a prompt or looping on a
 // failed command holds its pool slot and its bead, and nothing in the queue
-// says so until the overrun bound (gt-oq4ele). The collector here reads, per
+// says so until the overrun bound. The collector here reads, per
 // live kubernetes sandbox seat, the newest transcript its agent wrote inside
 // the sandbox, and raises one item per seat whose newest transcript is older
 // than sandboxSilentAfter.
@@ -30,8 +30,7 @@ const (
 	// sandboxSilentAfter is how long a live sandbox seat's newest transcript
 	// may stand before it raises an item. An agent running a long command can
 	// be quiet for minutes, so the window is generous: half an hour with no
-	// transcript is a seat whose agent may be stuck, not one inside a turn
-	// (gt-oq4ele).
+	// transcript is a seat whose agent may be stuck, not one inside a turn.
 	sandboxSilentAfter = 30 * time.Minute
 
 	// sandboxSilentKeyPrefix is the item key's prefix; the seat's rig and
@@ -167,7 +166,7 @@ func (s *attentionSources) silentSandboxSeat(ctx context.Context, rec session.Sa
 // turn stopped on an escalation: exit_type ESCALATED beside turn_state stuck,
 // the pair gt done writes and the agent bead carries for the same stop
 // (patrolscan.AgentRecord.StoppedOnEscalated). The seat waits for the operator
-// there, so its silence is not an alarm (gt-851woj).
+// there, so its silence is not an alarm.
 func sandboxSeatStoppedOnEscalated(rec intent.Record) bool {
 	return strings.EqualFold(strings.TrimSpace(rec.TurnState), string(beads.AgentStateStuck)) &&
 		strings.EqualFold(strings.TrimSpace(rec.ExitType), patrolscan.ExitEscalated)

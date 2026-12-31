@@ -23,7 +23,7 @@ import (
 // writes them as one JSON document under .runtime/rework-numbers. No dashboard
 // poll reads it.
 //
-// The patrol that schedules it (gt-2232t4) is off unless
+// The patrol that schedules it is off unless
 // daemon.patrols.rework_numbers.enabled asks for it, and its due-ness comes from
 // a last-run record beside the document rather than from the ticker: a restart
 // inside the week reruns nothing. A patrol cannot be wired from the step's own
@@ -56,7 +56,7 @@ const (
 	reworkNumbersCheckTick = time.Hour
 
 	// ReworkNumbersInterval is the patrol's cadence: it decides by the calendar
-	// week, and the jobs list reads this constant for its row (gt-jm5yhz).
+	// week, and the jobs list reads this constant for its row.
 	ReworkNumbersInterval = 7 * 24 * time.Hour
 
 	// reworkNumbersJoinWait bounds how long Run waits for a run still going
@@ -203,8 +203,8 @@ type reworkNumbersDueDecision struct {
 // reworkNumbersDue decides whether now falls in a week the town has not run in.
 // The week is the calendar week now falls in, which the document a run writes
 // names as its window's last, and the record is the file beside the document,
-// so a daemon that restarts inside the week decides as the one that ran did
-// (gt-2232t4). A record that cannot be read makes the week due, and says so: a
+// so a daemon that restarts inside the week decides as the one that ran did.
+// A record that cannot be read makes the week due, and says so: a
 // week skipped on a broken record starves the numbers silently, while a run
 // only recomputes a document from the town's records.
 func reworkNumbersDue(lastRunPath string, now time.Time, weekOf func(string) (string, error)) (reworkNumbersDueDecision, error) {
@@ -484,7 +484,7 @@ func reworkNumbersDelta(before, after *float64) *float64 {
 	return &d
 }
 
-// The patrol that runs the step (gt-2232t4): its own ticker, off unless
+// The patrol that runs the step: its own ticker, off unless
 // daemon.patrols.rework_numbers.enabled asks for it. A tick is a due-ness check
 // rather than a run, so the ticker's cadence is not the run's cadence and a
 // restart loses at most the check it interrupted.
@@ -509,7 +509,7 @@ func (d *Daemon) startReworkNumbersTicker() (<-chan time.Time, func()) {
 	d.logger.Printf("Rework numbers ticker started (check interval %v)", reworkNumbersCheckTick)
 	// Catch up at start rather than waiting an hour for the first tick: the
 	// ticker's first tick is an hour out, so a daemon that restarts more often
-	// than that would never reach the week's run (gt-r5p0bd). The record still
+	// than that would never reach the week's run. The record still
 	// decides whether the week is due.
 	if !d.isShutdownInProgress() {
 		d.startReworkNumbersTick()

@@ -9,7 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/update"
 )
 
-// The archive-now request (gt-xr2byt): the command writes the archive-request
+// The archive-now request: the command writes the archive-request
 // file in the town's update directory, and the next scheduled_maintenance tick
 // runs the history archive pass alone and answers in archive-result.json. The
 // pass is maintenanceArchive, the same function the 03:00 window calls, run in

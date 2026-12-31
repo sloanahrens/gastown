@@ -68,7 +68,7 @@ func (h *patrolScanHost) closedBeadKeep(rig, name string, rec keptSandboxSeatRec
 			head += ", no seat record read"
 		}
 		key := movedOnLogPrefix + rig + "/" + name
-		// Dedupe on the facts before reading the sandbox record; another message under the shared key still logs (gt-uvppo3).
+		// Dedupe on the facts before reading the sandbox record; another message under the shared key still logs.
 		if prev, ok := h.d.keptDropLogged[key]; !ok || !strings.HasPrefix(prev, head) {
 			h.keptDropLogOnce(key, head+", sandbox record "+h.sandboxRecordState(rig, name)+")")
 		}
@@ -99,7 +99,7 @@ func (h *patrolScanHost) orphanSubmittedSeat(rig, name string, rec keptSandboxSe
 	return true, nil
 }
 
-// sandboxRecordState names the seat's sandbox record; a failed read is named in the line and never changes the keep (gt-uvppo3).
+// sandboxRecordState names the seat's sandbox record; a failed read is named in the line and never changes the keep.
 func (h *patrolScanHost) sandboxRecordState(rig, name string) string {
 	if _, ok, err := session.ReadSandboxRecord(h.town(), h.sessionName(rig, name)); err != nil {
 		return "unreadable: " + err.Error()
