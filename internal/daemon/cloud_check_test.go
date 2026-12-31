@@ -86,7 +86,7 @@ func cloudCheckTestDaemon(t *testing.T, cfg *DaemonPatrolConfig, keyFile func(*a
 			}
 			body := f.statusBody
 			if body == "" {
-				body = fmt.Sprintf(`{"at":%d,"ok":1,"warnings":0,"failed":0,"items":[]}`, f.now.Unix())
+				body = fmt.Sprintf(`{"at":%d,"ok":1,"warnings":0,"failed":0,"items":[],"sections":[%q]}`, f.now.Unix(), cloudCheckWorkflowDriftSection)
 			}
 			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 				t.Fatalf("writing the status: %v", err)
@@ -875,7 +875,7 @@ func TestCloudCheckUnreadableStatusBeforeTheRunIsNotAWrite(t *testing.T) {
 
 // cloudCheckStatusAt is a status body stamped at with the given item JSON.
 func cloudCheckStatusAt(at time.Time, items ...string) string {
-	return fmt.Sprintf(`{"at":%d,"items":[%s]}`, at.Unix(), strings.Join(items, ","))
+	return fmt.Sprintf(`{"at":%d,"items":[%s],"sections":[%q]}`, at.Unix(), strings.Join(items, ","), cloudCheckWorkflowDriftSection)
 }
 
 // cloudCheckKeyedDaemon builds a daemon whose cloud_check patrol runs inline on
@@ -920,8 +920,8 @@ func workflowDriftItem(level, text string) string {
 
 // TestCloudCheckWorkflowDrift: warn or fail app workflow items raise
 // cloud_check:workflow_drift; a short list without warn, fail or off items of
-// the section clears it, and an off item, a cut list, garbage and failed runs
-// leave it.
+// the section whose sections list names it clears it, and an off item, a cut
+// list, a missing sections list, garbage and failed runs leave it.
 func TestCloudCheckWorkflowDrift(t *testing.T) {
 	t.Parallel()
 	const (
@@ -972,6 +972,11 @@ func TestCloudCheckWorkflowDrift(t *testing.T) {
 		{name: "sixty items with none of the section leave the key as it is", status: otherItems(60), wantRecord: true, wantLog: "cut at 60"},
 		{name: "sixty items with an info item of the section leave the key as it is", status: otherItems(59, workflowDriftItem("info", "still checking")), wantRecord: true, wantLog: "cut at 60"},
 		{name: "fifty-nine items with none of the section clear the key", status: otherItems(59), wantClear: true, wantRecord: true},
+		{name: "a status with no sections key keeps the key", status: fmt.Sprintf(`{"at":%d,"items":[]}`, cloudCheckNow.Unix()), wantRecord: true, wantLog: "lists no sections"},
+		{name: "a null sections list keeps the key", status: fmt.Sprintf(`{"at":%d,"items":[],"sections":null}`, cloudCheckNow.Unix()), wantRecord: true, wantLog: "lists no sections"},
+		{name: "an empty sections list keeps the key", status: fmt.Sprintf(`{"at":%d,"items":[],"sections":[]}`, cloudCheckNow.Unix()), wantRecord: true, wantLog: "did not run"},
+		{name: "a sections list without the section keeps the key", status: fmt.Sprintf(`{"at":%d,"items":[],"sections":["Release bot"]}`, cloudCheckNow.Unix()), wantRecord: true, wantLog: "did not run"},
+		{name: "a sections value that is not a list keeps the key", status: fmt.Sprintf(`{"at":%d,"items":[],"sections":5}`, cloudCheckNow.Unix()), wantRecord: true, wantLog: "not a list"},
 		{name: "an unparseable status leaves the key and logs only its path", status: `{"at":1,"items":[{"level":"warn","section":"x","text":"sentinel-body"`, noLog: "sentinel-body", wantRecord: true, wantPath: true},
 		{name: "a status with no items key leaves the key as it is", status: `{}`, wantRecord: true, wantLog: "has no items list"},
 		{name: "a status without items leaves the key as it is", status: `{"at":1}`, wantRecord: true, wantLog: "has no items list"},
