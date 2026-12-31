@@ -169,6 +169,10 @@ type Worker struct {
 	Beads    Beads
 	Remote   Remote
 	Lander   Lander
+	// BatchMax, when set, reports how many waiting works one pass may land
+	// together; under 2, a non-batching lander or a draining worker lands one
+	// at a time (batchSize). nil lands one at a time.
+	BatchMax func() int
 	Landings Landings
 	// Records, when set, is the queue of landing records an earlier pass could
 	// not write; each pass writes them once bd answers. nil skips it.
