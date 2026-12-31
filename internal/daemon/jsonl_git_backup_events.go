@@ -544,10 +544,10 @@ func parseEventsCount(line string) (int64, error) {
 }
 
 // fullExportWeightRows returns the export's rows newer than both the record's
-// counted_at and eventsWeightWindow before now, stopping at the first older
-// row. A record that is missing or unreadable uses now minus eventsWeightWindow.
-// A shard or row it cannot read is logged with db and ends the walk, so the
-// export still completes.
+// counted_at and eventsWeightWindow before now, read from the last shard
+// backwards and stopping at the first row not newer. A record that is missing
+// or unreadable uses now minus eventsWeightWindow. A shard or row it cannot
+// read is logged with db and ends the walk, so the export still completes.
 func (d *Daemon) fullExportWeightRows(ops eventsExportOps, db, dir string, now time.Time) []eventsRow {
 	cutoff := now.Add(-eventsWeightWindow)
 	if w, err := LoadEventsWeight(d.config.TownRoot, db); err == nil && w.CountedAt.After(cutoff) {
