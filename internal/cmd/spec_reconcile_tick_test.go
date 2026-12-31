@@ -17,7 +17,7 @@ import (
 	"github.com/steveyegge/gastown/internal/specdispatch"
 )
 
-// Pool reconcile 2/2 (gt-nsbeg9): the tick line names the running sandboxes the
+// Pool reconcile 2/2: the tick line names the running sandboxes the
 // count does not hold, and the counted seats the gateway runs no sandbox for,
 // each with the disposition word its polecat's own state gives.
 

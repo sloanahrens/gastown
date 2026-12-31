@@ -12,7 +12,7 @@ import (
 
 // TestReworkAdvice: the advisory line names the bead's points, the share as a
 // whole percent and the measured landings, and it is withheld when the sample
-// is too thin or the bead has no positive estimate (gt-quiycq).
+// is too thin or the bead has no positive estimate.
 func TestReworkAdvice(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -71,7 +71,7 @@ func (f *fakeReworkLandings) Since(t time.Time) ([]land.LandingRecord, error) {
 // TestReworkLandings: reworkLandings returns the rig's landings inside the
 // advisory window through the read seam, keeps a landing exactly on the window
 // edge, and refuses a failed read with the rig named and the records nil rather
-// than an empty list the advisory would count as no landings (gt-wihqmh).
+// than an empty list the advisory would count as no landings.
 func TestReworkLandings(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)

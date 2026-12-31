@@ -61,7 +61,7 @@ func TestSpecDispatchSlingsFreeSeatsInParallel(t *testing.T) {
 	env.PerTick = 0 // the free seats: nine
 	// The in-flight cap is raised to those seats so this test measures the
 	// parallel design itself; the cap's own bound is
-	// TestSpecDispatchCapsSlingsInFlight (gt-16pqa).
+	// TestSpecDispatchCapsSlingsInFlight.
 	env.MaxInFlight = 9
 	// Every sling waits until all nine have started: a serial tick would
 	// never get past the first one and the test would hang at the barrier,
@@ -137,7 +137,7 @@ func TestSpecDispatchFailedSlingIsReportedInOrderAndLabeled(t *testing.T) {
 }
 
 // A tick runs at most max_in_flight slings at once: the rest of its candidates
-// wait for a slot as one frees (gt-16pqa). Every fake sling holds its slot
+// wait for a slot as one frees. Every fake sling holds its slot
 // until the test frees one, so a sling past the cap is kept at the cap's door
 // and cannot reach the starter until a slot frees.
 func TestSpecDispatchCapsSlingsInFlight(t *testing.T) {
@@ -218,8 +218,7 @@ func TestSpecDispatchCapsSlingsInFlight(t *testing.T) {
 }
 
 // The candidates past the in-flight cap are started as slots free, not dropped:
-// the cap bounds how many slings run, never how many the tick dispatches
-// (gt-16pqa).
+// the cap bounds how many slings run, never how many the tick dispatches.
 func TestSpecDispatchRemainderWaitsNotDropped(t *testing.T) {
 	t.Parallel()
 	const (
@@ -295,7 +294,7 @@ func TestSpecTickCostNamesTheParallelSlings(t *testing.T) {
 }
 
 // The tick times each phase on its own clock, so the daemon's 'tick took' line
-// can name the phase a slow tick spent its time in (gt-bqch0). The clock stands
+// can name the phase a slow tick spent its time in. The clock stands
 // still except inside each phase's one read, which moves it by a known step, so
 // every phase reports exactly the time its read took.
 func TestSpecDispatchReportsItsPhaseTimes(t *testing.T) {
@@ -374,7 +373,7 @@ func TestSpecDispatchHeldTickOmitsItsPhaseTimes(t *testing.T) {
 
 // Two candidates of one tick naming the same file both dispatch: the tick holds
 // the second on the first for an overlap it no longer reads, so both slings run
-// and neither line reports a hold (gt-e1ufo).
+// and neither line reports a hold.
 func TestSpecDispatchSlingsBothCandidatesOfOneTickOnTheSameFile(t *testing.T) {
 	t.Parallel()
 	const guard = "internal/daemon/overrun_guard.go"

@@ -11,8 +11,7 @@ import (
 
 // TestSpecLintSizeGate: gt spec lint refuses a bead whose own sp-minutes label
 // is at or over the town's lint_over_minutes, names the label, the setting and
-// the split rule, and with the gate off it answers exactly as it did before
-// (gt-mtzx6s).
+// the split rule, and with the gate off it answers exactly as it did before.
 func TestSpecLintSizeGate(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -100,7 +99,7 @@ func TestSpecLintSizeGate(t *testing.T) {
 
 // TestStoryPointsLintWireReadsTheDaemonConfig: gt spec lint and the dispatcher
 // tick both read the size gate from patrols.spec_dispatch.story_points through
-// the town's own config read, and an unset block leaves it off (gt-mtzx6s).
+// the town's own config read, and an unset block leaves it off.
 func TestStoryPointsLintWireReadsTheDaemonConfig(t *testing.T) {
 	t.Parallel()
 	const lintOn = `{"type":"daemon-patrol-config","version":1,` +
@@ -140,7 +139,7 @@ func TestStoryPointsLintWireReadsTheDaemonConfig(t *testing.T) {
 
 // TestStoryPointsLintTickHoldsAnOverSizeCandidate: the dispatcher's shape gate
 // holds a candidate the size gate refuses and slings the ones under it, one
-// whose rung is none (gt-mtzx6s).
+// whose rung is none.
 func TestStoryPointsLintTickHoldsAnOverSizeCandidate(t *testing.T) {
 	t.Parallel()
 	over := cleanSpec("gt-over", 2, "2026-09-29T10:00:00Z")
@@ -171,7 +170,7 @@ func TestStoryPointsLintTickHoldsAnOverSizeCandidate(t *testing.T) {
 // TestStoryPointsLintTickLogsAnUnreadableLabel: a candidate whose sp-minutes
 // labels disagree is slung anyway — an unreadable size is never a refusal — and
 // the tick says once why the size gate did not run, naming the bead and its
-// labels. A bead whose label reads logs nothing (gt-mtzx6s).
+// labels. A bead whose label reads logs nothing.
 func TestStoryPointsLintTickLogsAnUnreadableLabel(t *testing.T) {
 	t.Parallel()
 	unreadable := cleanSpec("gt-unreadable", 2, "2026-09-29T10:00:00Z")

@@ -9,7 +9,7 @@ import (
 )
 
 // overrunSpec is a bead in the overrun box's shape as far as the bead itself
-// goes: a shaped task with exactly one label (gt-b9j3o.4). The seat and the
+// goes: a shaped task with exactly one label. The seat and the
 // rig's threshold, the box's other two facts, are the fixture's.
 func overrunSpec(id string) specdispatch.Spec {
 	s := cleanSpec(id, 1, "2026-09-29T10:00:00Z")
