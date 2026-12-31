@@ -257,7 +257,7 @@ func TestSweepSyncCopyFailureTailIsLastEightLines(t *testing.T) {
 
 // TestStepSkipWhen: a step that names a SkipWhen tolerates only a failure whose
 // output holds that text, case-insensitively, and the run goes on; any other
-// failure stops it, and a step that names nothing is unchanged (gt-i5h7vc).
+// failure stops it, and a step that names nothing is unchanged.
 func TestStepSkipWhen(t *testing.T) {
 	t.Parallel()
 	const skip = "already exists and is not an empty directory"

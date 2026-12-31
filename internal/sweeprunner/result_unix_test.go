@@ -16,7 +16,7 @@ import (
 // resultReadyBound is how long a Read may take before the test calls it
 // blocked. A read of a few KB from a regular file takes microseconds; the
 // bound exists to end the test at once if the read is waiting on a FIFO that
-// will never have a writer (gt-u00wo).
+// will never have a writer.
 const resultReadyBound = 5 * time.Second
 
 // TestResultReadRefusesNonRegularFiles: the output directory is written by the

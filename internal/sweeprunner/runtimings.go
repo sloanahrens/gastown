@@ -34,7 +34,7 @@ func ReadRunLog(root, rig, run, name string) ([]byte, error) {
 		}
 	}
 	// The tree comes from the runner pod, so each level is Lstat'ed: a symlink
-	// or another kind there is refused, never followed (gt-u00wo).
+	// or another kind there is refused, never followed.
 	dir := root
 	for _, elem := range []string{rig, run, LogsDirName} {
 		dir = filepath.Join(dir, elem)

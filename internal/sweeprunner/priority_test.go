@@ -61,7 +61,7 @@ func priorityDeclineOf(t *testing.T, err error) *PriorityDecline {
 // The preflight declines a launch while a pod in a protected namespace runs at
 // or below the sweep's priority, with the line naming the pod and the fix, and
 // lets the same pod through at a priority above it. The daemon repeats that line
-// at most once an hour while it stands (gt-gg9hv.39).
+// at most once an hour while it stands.
 func TestPriorityDeclinesWhenAProtectedPodOutranksNothing(t *testing.T) {
 	t.Parallel()
 	spec := goldenSpec()
@@ -119,7 +119,7 @@ func TestPriorityReadsTheSweepClassFromTheCluster(t *testing.T) {
 // passes, a runner pod is read against the runner's row rather than the Forgejo
 // Deployment whose name it also starts with, a pod at another priority is
 // declined, and a pod whose priority or class cannot be read is declined, never
-// passed (gt-gg9hv.39).
+// passed.
 func TestPriorityTableChecksTheLivePods(t *testing.T) {
 	t.Parallel()
 	guard := PriorityGuard(goldenSpec(), []string{"forgejo"})
@@ -189,7 +189,7 @@ func TestPriorityTableChecksTheLivePods(t *testing.T) {
 
 // A pod being deleted is already going and the scheduler cannot shed it again:
 // it is not counted, while its Pending replacement, with no deletionTimestamp,
-// is live and declines (gt-gg9hv.39).
+// is live and declines.
 func TestPriorityTerminatingPodIsIgnored(t *testing.T) {
 	t.Parallel()
 	guard := PriorityGuard(goldenSpec(), []string{"forgejo"})
@@ -210,7 +210,7 @@ func TestPriorityTerminatingPodIsIgnored(t *testing.T) {
 // A Succeeded or Failed pod holds nothing and cannot be displaced, so a
 // protected namespace's completed pod at priority 0 does not refuse a launch;
 // the live cluster holds two such restore pods. A Running pod at priority 0
-// still does (gt-gg9hv.49).
+// still does.
 func TestPriorityEndedPodIsIgnored(t *testing.T) {
 	t.Parallel()
 	guard := PriorityGuard(goldenSpec(), []string{"forgejo"})
@@ -233,8 +233,7 @@ func TestPriorityEndedPodIsIgnored(t *testing.T) {
 
 // A pod belongs to a table row only when a ReplicaSet named for exactly that
 // Deployment owns it: a Deployment whose name only starts the same way is not
-// the row, and an owner of another kind is not a Deployment's ReplicaSet
-// (gt-gg9hv.39).
+// the row, and an owner of another kind is not a Deployment's ReplicaSet.
 func TestPriorityOwnerMatchIsExact(t *testing.T) {
 	t.Parallel()
 	guard := PriorityGuard(goldenSpec(), []string{"forgejo"})
@@ -281,7 +280,7 @@ func TestPriorityOwnerMatchIsExact(t *testing.T) {
 
 // A standing decline logs once and then stays silent inside the hour, but a
 // decline that clears and re-arises inside that hour logs at once: the log is
-// cleared by the launch that passed, not only by the hour (gt-gg9hv.39).
+// cleared by the launch that passed, not only by the hour.
 func TestPriorityDeclineLogRearmsWhenItClears(t *testing.T) {
 	t.Parallel()
 	guard := PriorityGuard(goldenSpec(), []string{"forgejo"})
@@ -325,8 +324,7 @@ func TestPriorityRefusesWithNoProtectedNamespaces(t *testing.T) {
 
 // The checked-in table is the live state: exactly the two control-plane
 // workloads, every row at a class deploy/k8s/priority-classes.yaml declares
-// above the sweep's, and the table the daemon carries equal to the file
-// (gt-gg9hv.39).
+// above the sweep's, and the table the daemon carries equal to the file.
 func TestPriorityTableMatchesTheLiveDeployments(t *testing.T) {
 	t.Parallel()
 	rows := readControlPrioritiesFile(t, filepath.Join("..", "..", "deploy", "k8s", "control-priorities.yaml"))

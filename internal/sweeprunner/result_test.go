@@ -23,9 +23,9 @@ import (
 // daemonTierSweepPath is the daemon source this package's summary expression
 // and TierResult shape must agree with. The tests read it rather than restating
 // it in a copy, because a copy only proves this package agrees with itself: a
-// change in the daemon would leave both sides of the test untouched and green
-// (gt-u00wo). The daemon declares both names unexported and will import this
-// package for the conversion (gt-z4ppb), so an import is a cycle and an
+// change in the daemon would leave both sides of the test untouched and green.
+// The daemon declares both names unexported and will import this
+// package for the conversion, so an import is a cycle and an
 // exported seam there would be the daemon's change to make: reading the
 // declaration is the only check this side can make.
 const daemonTierSweepPath = "../daemon/tier_sweep.go"
@@ -326,7 +326,7 @@ func TestResultRoundTrip(t *testing.T) {
 	})
 }
 
-// TestTierSweepNote: a note reads back with its tier, and a newline in one is refused by Write and by Read (gt-nl4xwr).
+// TestTierSweepNote: a note reads back with its tier, and a newline in one is refused by Write and by Read.
 func TestTierSweepNote(t *testing.T) {
 	t.Parallel()
 	base := sampleResult()

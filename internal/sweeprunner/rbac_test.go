@@ -19,7 +19,7 @@ import (
 // held to the kubectl reads the Kubernetes backend renders. The golden file
 // lists one line per distinct read as `<verb> <resource> <scope>`; the tests
 // below derive those lines from the rendered plan, and prove the manifest
-// grants each one (gt-gg9hv.55).
+// grants each one.
 const (
 	sweepRBACManifest  = "../../deploy/k8s/sweep-rbac.yaml"
 	sweepReadsGolden   = "testdata/rbac-reads.golden"

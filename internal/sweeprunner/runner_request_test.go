@@ -6,7 +6,7 @@ import "testing"
 const runnerRequestListing = `{"items": [{"kind": "Node", "metadata": {"name": "gt-control"}, "status": {"conditions": [{"type": "Ready", "status": "True"}], "allocatable": {"cpu": "64", "memory": "256Gi"}}}]}`
 
 // TestRunnerRendersTheCPURequest holds the runner container to the Spec's CPU
-// request (gt-13dre6.13): it asks for the configured request, its CPU limit
+// request: it asks for the configured request, its CPU limit
 // stays the whole share, and the preflight's figure falls by the difference.
 func TestRunnerRendersTheCPURequest(t *testing.T) {
 	t.Parallel()
