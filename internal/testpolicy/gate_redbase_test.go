@@ -9,7 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/testutil/modroot"
 )
 
-// The stages of gate-test's old red-on-base check (gt-kelgqa), as the Makefile wrote them before
+// The stages of gate-test's old red-on-base check, as the Makefile wrote them before
 // gt-2x1etm, with each recipe line's continuation backslash removed. The pin test refuses this
 // form now that the check starts beside the unit tier.
 const (
@@ -47,7 +47,7 @@ func gateRedbaseRecipe(lines ...string) string {
 // gateRedbaseProblem returns why makefile's gate-test recipe does not start the red-on-base check
 // beside the unit tier and wait for it after the error-branch check, before the verdict, or "".
 // The old form, which ran the check after the unit tier, the vet and the error-branch check, is
-// refused (gt-2x1etm). A failed earlier stage keeps its own verdict and ignores redbase's; a
+// refused. A failed earlier stage keeps its own verdict and ignores redbase's; a
 // redbase failure prints the FAILED line and exits non-zero.
 func gateRedbaseProblem(makefile string) string {
 	m := gateRecipe.FindStringSubmatch(makefile)
@@ -99,7 +99,7 @@ func gateRedbaseBesideValid() string {
 	return gateRedbaseRecipe(gateRedbaseBesideJob, gateRedbaseBesideReap, gateRedbaseErrbranch, gateRedbaseBesideWait, gateRedbaseBesideExit, gateRedbaseVerdict)
 }
 
-// TestGateRedbase pins the red-on-base check in the gate-test recipe (gt-kelgqa).
+// TestGateRedbase pins the red-on-base check in the gate-test recipe.
 func TestGateRedbase(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile(filepath.Join(modroot.Root(t), "Makefile"))
@@ -113,7 +113,7 @@ func TestGateRedbase(t *testing.T) {
 
 // TestGateRedbaseBesideMakefileIsNewForm accepts the Makefile's beside-form recipe and refuses a
 // recipe with no red-on-base check and the old form, which ran it after the unit tier, the vet and
-// the error-branch check (gt-2x1etm).
+// the error-branch check.
 func TestGateRedbaseBesideMakefileIsNewForm(t *testing.T) {
 	t.Parallel()
 	const (
@@ -166,7 +166,7 @@ func TestGateRedbaseBesideMakefileRefusesNoReap(t *testing.T) {
 }
 
 // TestGateRedbaseBesideMakefileRefusesLateTimer refuses a recipe that prints the red-on-base duration
-// after the wait, which times the whole gate and not redbase, or prints it a second time (gt-3azllg).
+// after the wait, which times the whole gate and not redbase, or prints it a second time.
 func TestGateRedbaseBesideMakefileRefusesLateTimer(t *testing.T) {
 	t.Parallel()
 	const (
@@ -184,7 +184,7 @@ func TestGateRedbaseBesideMakefileRefusesLateTimer(t *testing.T) {
 }
 
 // TestGateRedbaseBesideMakefileTimesTheJob reads the Makefile's gate-test recipe and refuses it
-// unless the red-on-base duration is timed and printed once inside the background job (gt-3azllg).
+// unless the red-on-base duration is timed and printed once inside the background job.
 func TestGateRedbaseBesideMakefileTimesTheJob(t *testing.T) {
 	t.Parallel()
 	if p := gateRedbaseProblem(string(readMakefile(t))); p != "" {

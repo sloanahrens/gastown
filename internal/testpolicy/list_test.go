@@ -51,7 +51,7 @@ func TestPackageDirsSkipsNestedModules(t *testing.T) {
 // The guard tests build root lexically (filepath.Abs of "../.."), so a checkout
 // reached through a symlink hands PackageDirs a symlink. filepath.WalkDir does
 // not follow a symlinked root, which once made the tree look empty with a nil
-// error and failed eight guard tests with unrelated messages (gt-91d613).
+// error and failed eight guard tests with unrelated messages.
 func TestPackageDirsFollowsASymlinkedRoot(t *testing.T) {
 	t.Parallel() // unit tier: a temp tree of one file and a symlink
 	target := t.TempDir()

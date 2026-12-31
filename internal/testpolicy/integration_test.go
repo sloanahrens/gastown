@@ -10,7 +10,7 @@ import (
 
 // TestIntegrationPackages pins the selection the gate's integration vet runs
 // on: a package the tag adds files to is selected, one it does not is not, and
-// the directories the Go tool ignores are not walked (gt-w3aby).
+// the directories the Go tool ignores are not walked.
 func TestIntegrationPackages(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

@@ -10,7 +10,7 @@ import (
 	"github.com/steveyegge/gastown/internal/testutil/modroot"
 )
 
-// gateQuotaCommand is the command the gate unit tier's width comes from (gt-g9fnsa).
+// gateQuotaCommand is the command the gate unit tier's width comes from.
 const gateQuotaCommand = "go run ./internal/testpolicy/cmd/cpuquota"
 
 var (
@@ -19,7 +19,7 @@ var (
 	// gateQuotaRefusal matches the case arm that refuses an empty or
 	// non-numeric quota. The empty alternative ('') and the glob *[!0-9]* are
 	// only visible in the raw recipe, and the glob does not match the empty
-	// string, so both are needed (gt-i84ty4).
+	// string, so both are needed.
 	gateQuotaRefusal = regexp.MustCompile(`case\s+\$\$?(\w+)\s+in\s+''\|\*\[!0-9\]\*\)([^\n]*?)(?:;;|esac)`)
 	// gateQuotaExit matches exit 1 as the arm's last command, so an earlier
 	// echo "exit 1" does not stand in for it.
@@ -43,14 +43,14 @@ func gateQuotaProblem(makefile string) string {
 	}
 	// Anchor the name at a word boundary, as the unit check below does: an
 	// assignment to a longer name that ends in q (xq=4) is not a second
-	// assignment of q (gt-h3ps91).
+	// assignment of q.
 	assign := regexp.MustCompile(`\b` + regexp.QuoteMeta(q) + `=`)
 	if len(assign.FindAllStringIndex(shell, -1)) != 1 {
 		return "the recipe assigns the quota variable more than once"
 	}
 	// GOMAXPROCS and go test -p must sit in one simple command: no shell
 	// separator (; && || |) between them, or the assignment skips the test
-	// binary (gt-hgpofn).
+	// binary.
 	d, cmd := `\$\$?`, regexp.QuoteMeta(gateQuotaCommand)
 	unit := regexp.MustCompile(`\b` + q + `=` + d + `\(` + cmd + `\)[^\n]*GOMAXPROCS=` + d + q + `[^;&|\n]*go test -p ` + d + q)
 	if !unit.MatchString(shell) {
@@ -59,7 +59,7 @@ func gateQuotaProblem(makefile string) string {
 	// The raw recipe keeps quotes so the empty alternative ('') stays visible.
 	// The arm's exit must be its last command and sit before the unit tier: an
 	// exit 1 after its ;; or esac runs as another command and cannot stop the
-	// unit tier (gt-i84ty4).
+	// unit tier.
 	raw := gateContinued.ReplaceAllString(gateComment.ReplaceAllString(m[1], ""), "")
 	loc := gateQuotaRefusal.FindStringSubmatchIndex(raw)
 	if loc == nil || raw[loc[2]:loc[3]] != q || !gateQuotaExit.MatchString(strings.TrimSpace(raw[loc[4]:loc[5]])) || strings.Index(raw, "go test -p") < loc[0] {
@@ -81,7 +81,7 @@ func readMakefile(t *testing.T) []byte {
 
 // TestGateRecipe pins one cpuquota read whose output is the unit tier's -p
 // width and GOMAXPROCS, and an empty or non-numeric quota refused before the
-// unit tier (gt-4fkvjg, gt-i84ty4).
+// unit tier.
 func TestGateRecipe(t *testing.T) {
 	t.Parallel()
 	data := readMakefile(t)
@@ -121,8 +121,7 @@ func TestGateRecipeRejects(t *testing.T) {
 	}
 	// The shipped recipe's refusal is load-bearing: drop its arm from the real
 	// gate-test recipe and gateQuotaProblem must refuse the result. On a tree
-	// without that arm there is nothing to drop, so this fails there too
-	// (gt-i84ty4).
+	// without that arm there is nothing to drop, so this fails there too.
 	m := gateRecipe.FindStringSubmatch(string(data))
 	if m == nil {
 		t.Fatalf("the Makefile has no gate-test recipe")
@@ -138,8 +137,7 @@ func TestGateRecipeRejects(t *testing.T) {
 
 // TestGateRecipeQuotaNameCount pins that the quota assignment count is
 // anchored at a word boundary: an assignment to a longer name that ends in the
-// quota name (xq=4) is not a second assignment of the quota variable
-// (gt-h3ps91).
+// quota name (xq=4) is not a second assignment of the quota variable.
 func TestGateRecipeQuotaNameCount(t *testing.T) {
 	t.Parallel()
 	const quota = "q=$$(go run ./internal/testpolicy/cmd/cpuquota)"
