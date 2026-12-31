@@ -16,7 +16,7 @@ import (
 //
 // The overrun guard queues its "write a split proposal" nudge rather than
 // waiting for an idle prompt (waiting overran the daemon's 30s context and
-// counted a failure every tick, gt-t61ft). The queue is otherwise drained only
+// counted a failure every tick). The queue is otherwise drained only
 // by the UserPromptSubmit hook, which a polecat running autonomous tool turns
 // never reaches, so the nudge expired unseen. PostToolUse fires after every
 // tool call, a boundary the seat passes through whatever it is doing.

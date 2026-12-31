@@ -119,7 +119,7 @@ func init() {
 // developer's own identity. The seams are struct fields, not the package-level
 // variables gt-5wyd9y named: the rig's test policy forbids steering a unit test
 // by setting a package-level variable, and a per-test struct keeps t.Parallel
-// safe (gt-z82llg, om finding 85d6feb2fa22).
+// safe (om finding 85d6feb2fa22).
 type deployerEnv struct {
 	// command names the subcommand in a refusal.
 	command string
@@ -252,7 +252,7 @@ func runTownDeployerCSRIn(env townDeployerCSREnv) error {
 
 // discardDeployerKey removes the key Store just wrote when the signing request
 // it was made for could not be written or printed: a key with no request to
-// sign is only a secret left on disk (gt-z82llg, om finding 2edb2c374671). An
+// sign is only a secret left on disk (om finding 2edb2c374671). An
 // absent key needs no removal, and a removal that also fails is reported with
 // the cause.
 func discardDeployerKey(env townDeployerCSREnv, id deployercred.Identity, cause error) error {

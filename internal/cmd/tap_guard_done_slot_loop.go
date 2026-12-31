@@ -117,7 +117,7 @@ var doneSlotLoopWrapperValueFlags = map[string]map[string]bool{
 // doneSlotLoopSlotPollVerbs are the `gt slot` subcommands this rule polices
 // inside a loop: the read-only poll, which only asks whether the slot is free.
 // `gt slot run` and `gt slot reap` take and release the slot, so repeating
-// them is a bounded sequence rather than a busy-wait (gt-7dxw review).
+// them is a bounded sequence rather than a busy-wait.
 var doneSlotLoopSlotPollVerbs = map[string]bool{"status": true}
 
 // doneSlotLoopMaxBodyDepth bounds the recursion into heredoc bodies written
@@ -240,7 +240,7 @@ func doneSlotLoopHasBlockingLoop(tokens, lowerTokens []string) bool {
 	// closed. A body only runs once its block closes, which is what separates
 	// a script from prose: a line that opens with "While gt done waits…" never
 	// closes, and a loop truncated at EOF runs nothing because the shell
-	// rejects the whole command (gt-7dxw review).
+	// rejects the whole command.
 	depths := make([]int, len(lowerTokens)+1)
 	depth := 0
 	for i := range lowerTokens {
@@ -370,7 +370,7 @@ func doneSlotLoopZshForBody(tokens, lowerTokens []string, name int) []string {
 // doneSlotLoopInListEnd returns the index of the `;` that closes the `in WORDS`
 // list starting at tokens[from], or -1 when a different separator ends it or
 // none comes. A separator inside a `$(...)` belongs to the substitution, so it
-// does not end the list (gt-yx8jn review). A bare `(` or `)` outside any
+// does not end the list. A bare `(` or `)` outside any
 // substitution is a quoted or escaped word of the list (the tokenizer strips
 // the quotes), not a substitution's paren, so it leaves the depth at zero.
 // The tokenizer cannot say which spelling a paren had, but a valid list cannot
@@ -400,7 +400,7 @@ func doneSlotLoopInListEnd(tokens []string, from int) int {
 // doneSlotLoopParenListEnd returns the index of the `)` that closes the `(WORDS)`
 // list starting at tokens[from], or -1 when the list never closes. The `)` must
 // bring the parenthesis depth back to zero, so a `)` that closes a substitution
-// inside the list does not end it early (gt-yx8jn review).
+// inside the list does not end it early.
 func doneSlotLoopParenListEnd(tokens []string, from int) int {
 	depth := 0
 	for k := from; k < len(tokens); k++ {
@@ -507,7 +507,7 @@ func doneSlotLoopForeachBody(tokens, lowerTokens []string, commandWords map[int]
 // the wrapper repeats: `git diff --name-only | xargs gofmt -w && gt done` runs
 // `gt done` once, after the pipeline has finished, and a command that merely
 // reads or writes the words ("rg -l Foo | xargs grep -n \"gt slot\"") runs the
-// gate nowhere (gt-7dxw review).
+// gate nowhere.
 func doneSlotLoopHasRepeater(tokens []string, read doneSlotLoopReader) bool {
 	for _, segment := range splitShellSegments(tokens) {
 		word, args := doneSlotLoopCommandWord(segment)
@@ -669,7 +669,7 @@ func doneSlotLoopFileWrittenBodies(raw string) ([]string, error) {
 // that only copies text (`cat`, `echo`, `printf`) reaches a file through
 // nothing else — reading either as a written script turned `gt mail send
 // --stdin <<EOF 2>/dev/null` and `cat <<EOF | git commit -F -` into retry
-// scripts (gt-7dxw review).
+// scripts.
 func doneSlotLoopLineWritesFile(script shellparse.Script, index int) bool {
 	lo, hi := index, index
 	for lo > 0 && heredocLineOperator(script.Segments[lo-1].After) {

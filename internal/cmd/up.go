@@ -426,7 +426,7 @@ func ensureDaemonWith(ctl *daemonControl, townRoot string) error {
 	}
 
 	// Start it — through the provisioned supervisor when there is one
-	// (gt-3jrm: a daemon spawned here by hand leaves a KeepAlive launchd job
+	// (a daemon spawned here by hand leaves a KeepAlive launchd job
 	// respawn-looping against it).
 	if _, _, err := ctl.startDaemon(townRoot); err != nil {
 		// A concurrent starter (another gt up) may have won the

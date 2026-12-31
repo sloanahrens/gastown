@@ -567,7 +567,7 @@ func sandboxSecretsHeaderTexts(command string, sub shellparse.Script) []string {
 
 // sandboxSecretsSubstitutionTexts returns the texts the walk judges for one
 // substitution: its body as written, or as the shell cuts it when the substitution
-// is a backquote (backquoteBodyCut, gt-4wd164). seg is the segment that holds the
+// is a backquote (backquoteBodyCut). seg is the segment that holds the
 // substitution, or nil when a construct header holds it. A "$(" body is judged as
 // written, and so is a body in a segment with no substitution form the parse shows:
 // that is the form the parse can read, so a substitution the parse cannot place as
@@ -1775,8 +1775,7 @@ func sandboxSecretsANSICHereStrings(command string) map[string]bool {
 // A here-string on a descriptor other than stdin takes its words and feeds
 // nothing. A here-string written before the command word takes its target alone: the
 // command's arguments follow the command word, not the redirection. ansi holds the
-// ANSI-C here-string texts whose escapes are decoded (sandboxSecretsANSICHereStrings,
-// gt-9q6sf).
+// ANSI-C here-string texts whose escapes are decoded (sandboxSecretsANSICHereStrings).
 func sandboxSecretsParsedHereStrings(seg shellparse.Segment, ansi map[string]bool) (texts []string, consumed map[int]bool) {
 	consumed = map[int]bool{}
 	for _, r := range seg.Redirs {
