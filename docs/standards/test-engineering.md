@@ -31,7 +31,7 @@ General policy for every town repo, written by agents or by hand: **do not add a
 
 - Before adding a test, say which tier it is and what it costs. Measure with the repo's tool (`go test -json`, `bats -T`), not a guess.
 - A new slow test is a finding in review even when it passes.
-- A shell test runs on Linux in CI and on the Mac host in the post-land tier: it must pass on both. BSD vs GNU traps seen: `wc -l` pads its number on macOS (compare numerically), `sed -i`, `date -d`, `stat -c`, `readlink -f` (2026-10-24: the town-metrics overlap assertion failed on every macOS run and passed on Linux CI, red main gt-sj7zs).
+- A shell test runs on Linux in CI and a person may run it on the Mac: it must pass on both. BSD vs GNU traps seen: `wc -l` pads its number on macOS (compare numerically), `sed -i`, `date -d`, `stat -c`, `readlink -f` (2026-10-24: the town-metrics overlap assertion failed on every macOS run and passed on Linux CI, red main gt-sj7zs).
 - If the honest way to test something is slow, it is integration tier with a trigger so it runs when its inputs change, plus a sweep; do not leave it in the fast gate.
 
 ## For reviewers (om and humans)

@@ -1,8 +1,7 @@
-# Packages the sweep runner leaves to the host sweep: integration-tagged
-# packages whose tests reach for the Mac (a darwin build step, launchctl,
-# osascript, codesign, /Library). The runner runs every other integration-
-# tagged package: SweepRunnerPackages in sweephost.go. The rule for changing
-# this list, and its pin, are at maxSweepHost in sweephost_test.go.
+# Integration-tagged packages whose tests reach for the Mac (a darwin build
+# step, launchctl, osascript, codesign, /Library). No host sweep runs: the
+# tier sweep runs them on Linux with the rest, and what needs macOS there is
+# not tested. The list's pin is maxSweepHost in sweephost_test.go.
 #
 # The seed is deliberately wide: each reason is the marker the seed rule found
 # in that package's test files, not proof that the package cannot run in the
