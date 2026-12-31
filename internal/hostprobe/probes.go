@@ -105,8 +105,7 @@ const DockerDiskNotCollected = "docker desktop disk not collected by this reader
 // the disk the town writes to. It is the town's Dolt container: the town cannot
 // run without it, so it is running whenever the town is. The host agent measures
 // the disk through it, and so does the daemon's non-container patrol, so the
-// name lives here rather than at either call site (gt-gg9hv.24.4,
-// gt-gg9hv.35).
+// name lives here rather than at either call site.
 const DockerDiskContainer = "gt-dolt"
 
 // Probes is one reading of the host: what the host agent writes to
@@ -121,7 +120,7 @@ type Probes struct {
 	Disk       Field[Disk]    `json:"disk"`
 	// DockerDisk is the Docker Desktop disk a container of the town writes to,
 	// which a container daemon cannot measure with docker exec into that
-	// container: the host agent reads it instead (gt-gg9hv.24.4). Only UsedPct
+	// container: the host agent reads it instead. Only UsedPct
 	// is filled; the agent parses it from the container's df.
 	DockerDisk   Field[Disk]       `json:"docker_disk"`
 	Containers   Field[[]string]   `json:"containers"`

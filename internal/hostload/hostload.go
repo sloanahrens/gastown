@@ -1,7 +1,7 @@
 // Package hostload writes the host's load average to a file a day, one line a
-// call, so a stall can be laid beside the load of the minute it happened
-// (gt-qri7ug). The number counts threads, not saturation: the Mac reads 30
-// with half its CPU idle (gt-auiji).
+// call, so a stall can be laid beside the load of the minute it happened.
+// The number counts threads, not saturation: the Mac reads 30
+// with half its CPU idle.
 package hostload
 
 import (

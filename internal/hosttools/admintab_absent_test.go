@@ -22,7 +22,7 @@ func adminTabDirExists(root string) (bool, error) {
 }
 
 // TestAdminTabPackageIsGone keeps the admin tab watcher out of gt: the package
-// internal/admintab lives in the devops repository now (gt-dofguc).
+// internal/admintab lives in the devops repository now.
 func TestAdminTabPackageIsGone(t *testing.T) {
 	t.Parallel()
 	root := repoRoot(t)

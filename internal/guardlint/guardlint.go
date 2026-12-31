@@ -1,5 +1,5 @@
-// Package guardlint is the checker half of the guard.Result migration
-// (gt-udrrw): a heuristic scan for the shape every cataloged instance shares
+// Package guardlint is the checker half of the guard.Result migration:
+// a heuristic scan for the shape every cataloged instance shares
 // — a function whose last two results are (bool, error) that, from inside a
 // branch already holding a non-nil error, returns a literal `true` for the
 // bool or a literal `nil` for the error. Either one throws away the

@@ -1,5 +1,5 @@
 // Package hmsync decides from history-man's status output whether the hm sync
-// patrol raises or clears its stale-sources alert (gt-z6qre.14).
+// patrol raises or clears its stale-sources alert.
 package hmsync
 
 import (
