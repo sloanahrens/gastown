@@ -303,7 +303,7 @@ func AgentEnv(cfg AgentEnvConfig) map[string]string {
 	// from being inherited through tmux into Claude's Node.js runtime.
 	// This is the PRIMARY guard: setting it here (the single source of truth
 	// for agent env) protects all AgentEnv-based paths automatically — tmux
-	// SetEnvironment, EnvForExecCommand, PrependEnv. SanitizeAgentEnv provides
+	// SetEnvironment, PrependEnv. SanitizeAgentEnv provides
 	// a SUPPLEMENTAL guard for non-AgentEnv paths (lifecycle default, handoff).
 	// In BuildStartupCommand, rc.Env is merged after AgentEnv and can override
 	// this empty value with intentional settings like --max-old-space-size.
@@ -921,16 +921,6 @@ func WithoutEnv(env map[string]string, keys ...string) map[string]string {
 		if !exclude[k] {
 			result[k] = v
 		}
-	}
-	return result
-}
-
-// EnvForExecCommand returns os.Environ() with the given env vars appended.
-// This is useful for setting cmd.Env on exec.Command.
-func EnvForExecCommand(env map[string]string) []string {
-	result := os.Environ()
-	for k, v := range env {
-		result = append(result, k+"="+v)
 	}
 	return result
 }

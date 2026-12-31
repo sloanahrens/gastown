@@ -141,8 +141,8 @@ func (p primeTools) hookedPathDupes(ctx RoleContext, hookedBead *beads.Issue) {
 // dupesRecentLog reads a day of origin/main history naming the given paths.
 // The day cap keeps this O(churn) for any worktree, fresh or stale; the cap
 // is the point, not the exactness. The commands run in workDir as Dir, the
-// polecat's own worktree — no getGitRoot call, which resolves relative to the
-// gt binary's cwd and would read the wrong repo.
+// polecat's own worktree — never the repository of the gt binary's cwd, which
+// would be the wrong one.
 //
 // Both commands go through primeTools.command, which is what keeps this
 // check from outliving its welcome: prime's external-tool deadline bounds each
