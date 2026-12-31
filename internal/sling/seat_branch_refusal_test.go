@@ -12,7 +12,7 @@ import (
 // TestSeatBranchRefusal pins which refusals after a spawn carry
 // ErrSeatBranchRefused: the seat's own branch is unreadable or names another
 // bead's work, and not a bead held at the claim. The sling give-back turns on
-// this distinction to hand the respawn count back (gt-znvgef).
+// this distinction to hand the respawn count back.
 func TestSeatBranchRefusal(t *testing.T) {
 	t.Parallel()
 	const branchErrText = "git rev-parse: not a repository"

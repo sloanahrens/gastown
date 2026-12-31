@@ -10,8 +10,7 @@ import (
 
 // TestRunRefusesWhenTheOperatorSettingsCannotBeRead: Run reads the operator
 // identities before any guard, and a town settings file that does not parse
-// refuses the dispatch rather than take a bead the setting may reserve
-// (gt-ywuip).
+// refuses the dispatch rather than take a bead the setting may reserve.
 func TestRunRefusesWhenTheOperatorSettingsCannotBeRead(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

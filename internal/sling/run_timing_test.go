@@ -147,7 +147,7 @@ func timingSpend() map[string]time.Duration {
 }
 
 // TestTimerNamesEveryStageOfTheRun is the regression test for the untimed 40 to
-// 50 seconds a spec sling's note left out (gt-7nctk): every stage the dispatch
+// 50 seconds a spec sling's note left out: every stage the dispatch
 // runs before the sandbox starts is named on the trace — including the seat
 // decision, which can hold a sling up on its own — and the phases add up to the
 // trace's total.

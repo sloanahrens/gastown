@@ -21,7 +21,7 @@ func hookBranchTestOptions() Options {
 // branchBeadShapes is every branch shape branchBead decides: the two polecat
 // branches it names a bead for and the six it refuses. The landing worker's
 // parser reads the same rows so the two agree on which branch carries which
-// bead's work (gt-u9fqky, gt-4p6lw6).
+// bead's work.
 var branchBeadShapes = []struct {
 	branch, want string
 }{
@@ -37,8 +37,7 @@ var branchBeadShapes = []struct {
 
 // TestBranchBeadShapes: the hook guard decides which bead a seat's branch
 // carries. Misreading an accept shape hooks a bead onto another bead's work;
-// misreading a reject shape claims a branch the town does not name a seat by
-// (gt-4p6lw6).
+// misreading a reject shape claims a branch the town does not name a seat by.
 func TestBranchBeadShapes(t *testing.T) {
 	t.Parallel()
 	for _, tc := range branchBeadShapes {
@@ -55,7 +54,7 @@ func TestBranchBeadShapes(t *testing.T) {
 // bead a seat's branch names, and a shape they read differently hooks a bead
 // onto one branch and lands it from another. Every row of branchBeadShapes
 // must read the same through branchBead and through landworker.BeadForBranch,
-// and both must give the row's want (gt-u9fqky, gt-4p6lw6).
+// and both must give the row's want.
 func TestBranchBeadParity(t *testing.T) {
 	t.Parallel()
 	for _, tc := range branchBeadShapes {
@@ -80,7 +79,7 @@ func TestBranchBeadParity(t *testing.T) {
 // for again may still have its worktree on the branch a first sling made for
 // another bead. Hooking here would put this bead's hook onto that work, which
 // is what the incident did when the other bead then landed and its branch
-// deletion took this bead's only commit with it (gt-u9fqky).
+// deletion took this bead's only commit with it.
 func TestRunHookBranchGuardRefusesAnotherBeadsBranch(t *testing.T) {
 	t.Parallel()
 	f := &fakeSlingDeps{branch: "polecat/coma/gt-ug7zed+mwmuimru"}
@@ -133,7 +132,7 @@ func TestRunHookBranchGuardRefusesAResumeOfAnotherBranch(t *testing.T) {
 // TestRunHookBranchGuardAllowsOwnResumeAndNonPolecatBranches: the guard is for
 // a seat that would take work it was not slung for. A branch named for this
 // bead, a deliberate resume of the branch it names, and a branch the town does
-// not name a seat by all hook as they did before (gt-u9fqky).
+// not name a seat by all hook as they did before.
 func TestRunHookBranchGuardAllowsOwnResumeAndNonPolecatBranches(t *testing.T) {
 	t.Parallel()
 	const other = "polecat/coma/gt-ug7zed+mwmuimru"
@@ -169,7 +168,7 @@ func TestRunHookBranchGuardAllowsOwnResumeAndNonPolecatBranches(t *testing.T) {
 // one the guard cannot judge. Hooking anyway would switch the guard off for as
 // long as the read keeps failing, so the dispatch re-reads it a bounded number
 // of times and then refuses with the refusal marker: the automatic dispatcher
-// defers the bead and asks again (gt-5wkraj, gt-u9fqky).
+// defers the bead and asks again.
 func TestRunHookUnreadableBranch(t *testing.T) {
 	t.Parallel()
 	const (
@@ -229,7 +228,7 @@ func TestRunHookUnreadableBranch(t *testing.T) {
 
 // TestRunHookUnreadableBranchRereadsBeforeJudging: a read that fails once and
 // then answers is judged by its answer, so a seat whose worktree holds another
-// bead's branch is still refused by the branch guard (gt-5wkraj).
+// bead's branch is still refused by the branch guard.
 func TestRunHookUnreadableBranchRereadsBeforeJudging(t *testing.T) {
 	t.Parallel()
 	const other = "polecat/coma/gt-ug7zed+mwmuimru"
