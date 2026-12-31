@@ -398,8 +398,9 @@ lets them decide.
 by its exact id, the word after the marker, so a comment carries one line per finding. A
 line that only mentions an id in prose settles nothing, and a file name settles nothing:
 the ledger's identity for a finding is the (file, id) pair, and a comment names only the id.
-Wiring the settlement into the landing review is gt-3l5qy's; until it lands, every finding
-the ledger records stays open.
+Nothing settles a finding in the rounds ledger today, so every finding it records stays
+open. The landing review reads these comments through the bead brief, and `gt done`
+reads them when it checks an unchanged resubmission.
 
 Never poll the slot, and never script a retry around `gt done` or `gt slot`: a
 polling loop holds the gate every other agent is queued behind, one pass at a
@@ -1759,11 +1760,9 @@ list and each section's source. It only reads: no Dolt write, no mail, no
 nudge. A source that cannot be read prints `<section>: unavailable
 (<reason>)` in that section's place and the command still exits 0.
 
-Two sections read writers that land later in the epic. `sweep` prints `no
-sweep record` until the daemon's tier sweep has run (gt-vsct7.5). `attention`
-prints unavailable until the daemon writes `.runtime/attention/state.json`
-(gt-vsct7.2): a queue that was never written and an empty queue must not read
-the same.
+`sweep` prints `no sweep record` for a rig until the daemon's tier sweep has run.
+`attention` prints unavailable until the daemon has written its attention state file:
+a queue that was never written and an empty queue must not read the same.
 
 `spend` is the one section left out whole rather than reported empty — a
 `.runtime/watch/spend.json` older than 15 minutes is not a live reading.
