@@ -557,7 +557,7 @@ func detectSessionState(ctx RoleContext, seams ...sessionStateSeam) SessionState
 		var err error
 		if ctx.TownRoot == "" {
 			// No town root means no rig registry: read only the seat's own
-			// database, as prime.go does in findAgentWork.
+			// database, as prime.go does in its work lookup.
 			work, err = listAssignedActiveWork(open(ctx.TownRoot, rigBeadsRoot(ctx)), agentID)
 		} else {
 			work, err = listAssignedActiveWorkAllRigs(open, ctx.TownRoot, agentID)
