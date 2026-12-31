@@ -13,8 +13,7 @@ import (
 // DispatchReader follows the town's events log and answers the dispatch clock,
 // reading only the bytes appended since its last call. It is the dashboard's
 // reader: the summary poll runs every minute for the panel's whole life, and
-// re-parsing a log that only grows would cost more every hour the town runs
-// (gt-tzbtf).
+// re-parsing a log that only grows would cost more every hour the town runs.
 //
 // A log that was replaced (the prune renames its replacement into place) or
 // truncated is read again from the start: the offsets name bytes of a file that
@@ -99,7 +98,7 @@ func (r *DispatchReader) Starts() (map[string]time.Time, error) {
 
 // StartSince returns bead's dispatch with end taken as a run end the log does
 // not hold (DispatchClock.StartSince): the submission the bead's notes record,
-// whose done event can be lost (gt-chd44). It answers from the clock the last
+// whose done event can be lost. It answers from the clock the last
 // Starts built, so a caller reads Starts first (the dashboard's poll does) and
 // an unreadable log is that call's error. The end is recorded and kept across
 // the log's re-reads, so the clock never falls back to the dispatch the
@@ -122,7 +121,7 @@ func (r *DispatchReader) StartSince(bead string, end time.Time) (time.Time, bool
 // Unlike StartSince the caller need not have polled first: the log is read on
 // the call, so a reader that has not answered Starts yet still answers here, and
 // a log that cannot be read is this call's error. The dashboard reads it for a
-// landing whose daemon log holds no dispatch line (gt-04hbp5), and shows the
+// landing whose daemon log holds no dispatch line, and shows the
 // landing without a ship time rather than with a guessed one.
 func (r *DispatchReader) StartBefore(bead string, before time.Time) (time.Time, bool, error) {
 	if _, err := r.Starts(); err != nil {

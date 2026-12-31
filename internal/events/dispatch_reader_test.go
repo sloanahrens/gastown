@@ -30,7 +30,7 @@ func appendLog(t *testing.T, town, text string) {
 
 // The reader folds appended lines into one clock across calls, so the
 // dashboard's Age and the guard read the same map without the log being parsed
-// again (gt-tzbtf).
+// again.
 func TestDispatchReaderReadsOnlyTheAppendedLines(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -71,7 +71,7 @@ func TestDispatchReaderReadsOnlyTheAppendedLines(t *testing.T) {
 
 // A second read folds in the lines the log gained and does not parse the bytes
 // it already read: rewriting those bytes in place stays unseen, so the reward
-// for reading incrementally is real (gt-lfszo).
+// for reading incrementally is real.
 func TestDispatchReaderDoesNotReadTheBytesItAlreadyFoldedIn(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -180,7 +180,7 @@ func TestDispatchReaderStartsOverOnAReplacedLog(t *testing.T) {
 // A run end the log does not hold — a bead's submission for landing — is a
 // boundary the reader keeps even when the log is replaced and its clock rebuilt
 // from the new file: the rework stays dated from its re-sling, which is the
-// reading the guard judges by (gt-chd44).
+// reading the guard judges by.
 func TestDispatchReaderKeepsAnEndRecordedOutsideTheLog(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -235,7 +235,7 @@ func TestDispatchReaderKeepsAnEndRecordedOutsideTheLog(t *testing.T) {
 // StartBefore answers from the log on the call, without the caller having
 // polled first: the dashboard asks it for a hand-slung landing, whose daemon log
 // holds no dispatch line, and the run that ended in that landing's submission is
-// what it must date (gt-04hbp5).
+// what it must date.
 func TestDispatchReaderStartBeforeReadsTheLogOnTheCall(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

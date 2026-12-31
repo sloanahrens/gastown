@@ -11,7 +11,7 @@ import (
 )
 
 // TestLogFeedTo_WritesToExplicitTownRoot verifies that the *To variants write
-// to the provided town root rather than resolving one from cwd (gt-x9o).
+// to the provided town root rather than resolving one from cwd.
 func TestLogFeedTo_WritesToExplicitTownRoot(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -52,7 +52,7 @@ func TestLogTo_EmptyTownRootIsNoop(t *testing.T) {
 
 // TestLog_NoopUnderGoTest verifies the cwd-resolving path never writes from a
 // test binary, even when cwd is inside a real Gas Town workspace. This is the
-// guard against fixture events polluting production ~/gt/.events.jsonl (gt-x9o).
+// guard against fixture events polluting production ~/gt/.events.jsonl.
 // It goes through writeFromCwd, which reads testing.Testing() itself, so the
 // guard is the production one; the resolver must not even be consulted.
 func TestLog_NoopUnderGoTest(t *testing.T) {
@@ -69,7 +69,7 @@ func TestLog_NoopUnderGoTest(t *testing.T) {
 }
 
 // TestLog_NoopUnderHermeticHarness covers gt subprocesses of tests: not test
-// binaries themselves, but marked by GT_TEST_HERMETIC (gt-lwi).
+// binaries themselves, but marked by GT_TEST_HERMETIC.
 func TestLog_NoopUnderHermeticHarness(t *testing.T) {
 	t.Parallel()
 	townRoot := fixtureTown(t)

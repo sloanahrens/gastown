@@ -28,7 +28,7 @@ const SpecDispatchActor = "daemon/spec-dispatch"
 // dispatched to a new seat starts over. Any other actor — the overseer, a crew
 // actor, a hand sling the log could not name — ends the run before it too,
 // though no event recorded that end, repeat to the same seat included: the time
-// the previous run spent is not the new holder's to answer for (gt-m14shr).
+// the previous run spent is not the new holder's to answer for.
 //
 // The second return is false when the log holds no such sling.
 func DispatchStart(evs []Event, bead string) (time.Time, bool) {
@@ -113,12 +113,12 @@ func (c *DispatchClock) add(ev Event) {
 		switch {
 		case polecatSeat(ev.Actor):
 			// A seat hands the bead on with the run it holds, so a
-			// seat-to-seat move keeps the clock (gt-m14shr).
+			// seat-to-seat move keeps the clock.
 		case ev.Actor == SpecDispatchActor:
 			// A repeat sling to the seat that already holds the bead is the
 			// same run, so a bead re-slung on every dispatcher tick cannot
 			// restart its clock; a sling to another seat means the bead went
-			// back to the pool and starts over (gt-3ga5l). A sling naming no
+			// back to the pool and starts over. A sling naming no
 			// seat cannot show the bead moved, so it keeps the run too.
 			if prev, ok := c.targets[bead]; ok && target != "" && prev != target {
 				c.EndRun(bead, ts)
@@ -127,7 +127,7 @@ func (c *DispatchClock) add(ev Event) {
 			// The overseer, a crew actor, a hand sling whose actor the log
 			// could not name: the same as a bead returned to the pool, even to
 			// the seat that already holds it. The time the previous run spent
-			// is not the new holder's to answer for (gt-m14shr).
+			// is not the new holder's to answer for.
 			c.EndRun(bead, ts)
 		}
 		if target != "" {
@@ -137,8 +137,7 @@ func (c *DispatchClock) add(ev Event) {
 	case TypeDone, TypeBeadClosed, TypeOverrunStop:
 		// A done ends the run whatever exit its payload records, so the status
 		// is never a condition on the end. A run left open is handed to the
-		// next seat, which the overrun guard then stops on the old clock
-		// (gt-ntvac).
+		// next seat, which the overrun guard then stops on the old clock.
 		at, err := runEndTime(ev)
 		if err != nil {
 			return
@@ -157,7 +156,7 @@ func (c *DispatchClock) add(ev Event) {
 // such sling.
 //
 // A landing uses it to time a bead whose seat wrote no span start, where the
-// dispatch is the earliest the seat can have been given the bead (gt-v7ptp).
+// dispatch is the earliest the seat can have been given the bead.
 func DispatchedBy(evs []Event, bead string, end time.Time) (time.Time, string, bool) {
 	c := NewDispatchClock()
 	for _, ev := range evs {
@@ -189,7 +188,7 @@ func (c *DispatchClock) addStart(bead string, ts time.Time, target string) {
 
 // EndRun records that bead's run ended at at, even when the log holds no event
 // for it: a submission for landing is written on the bead's notes, and its done
-// event can be lost (gt-chd44). A dispatch strictly before the end belongs to
+// event can be lost. A dispatch strictly before the end belongs to
 // the run it ended; one dated exactly at it is the new run's, so a bead is never
 // left without a clock, and sling and end are written in whole seconds. An end
 // not after the one held changes nothing, so replaying a log or re-reading a
@@ -218,7 +217,7 @@ func (c *DispatchClock) EndRun(bead string, at time.Time) {
 // StartSince returns when bead's current run was dispatched, with end taken as
 // a run end the log does not hold (EndRun), so a rework that follows a landing
 // rejection is dated from its re-sling rather than the dispatch the submitted
-// run began with (gt-chd44). A bead whose only sling is before end is dated from
+// run began with. A bead whose only sling is before end is dated from
 // end until the re-sling it waits for is logged; one the log never dispatched
 // has no clock from this call, whatever the end.
 func (c *DispatchClock) StartSince(bead string, end time.Time) (time.Time, bool) {
@@ -381,7 +380,7 @@ func runEndTime(ev Event) (time.Time, error) {
 // polecat, with a non-empty rig and name and the literal "polecats". A sling it
 // wrote is a seat-to-seat handoff that keeps the run; anything else, including a
 // real seat written in another form, is not a seat and its sling starts a new
-// run (gt-m14shr). The clock errs that way on purpose: a sling carries whatever
+// run. The clock errs that way on purpose: a sling carries whatever
 // actor its writer recorded, and a value that merely resembles a seat must not
 // inherit a run it cannot show it holds.
 func polecatSeat(actor string) bool {
