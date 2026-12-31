@@ -14,7 +14,7 @@ import (
 
 // userReposLimit bounds one page of the viewer's repository list. The list is
 // read page by page to its end: a report built from the first page alone would
-// silently leave every later repository out (gt-nlrpk).
+// silently leave every later repository out.
 const userReposLimit = 100
 
 // userReposMaxPages bounds the paging loop. A server that serves a full page
@@ -34,8 +34,7 @@ var ErrListNeverEnds = errors.New("forgejo: repository list never ended")
 type Repository struct {
 	FullName string `json:"full_name"`
 	// SizeKB is the repository's size in kilobytes. It is a pointer because a
-	// reply without the field is an unmeasured size, which is not zero bytes
-	// (gt-nlrpk).
+	// reply without the field is an unmeasured size, which is not zero bytes.
 	SizeKB *int64 `json:"size"`
 }
 
@@ -88,7 +87,7 @@ func (a Activity) HeadMessage() (string, bool) {
 // ListUserRepos returns every repository the token's user can see, read page
 // by page. It stops when a page comes back empty rather than when it is short:
 // a server caps a page at its own maximum, so a short page may still have more
-// behind it, while an empty one cannot (gt-nlrpk). Reading that closing empty
+// behind it, while an empty one cannot. Reading that closing empty
 // page is why the panel's refresh makes one more call than the listing
 // strictly needs. That call is accepted, not reduced: trusting a short page
 // would drop repositories from a billing report whenever the server's page cap
