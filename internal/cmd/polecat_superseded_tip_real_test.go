@@ -5,7 +5,7 @@ package cmd
 import "testing"
 
 // The rig's bare repository is cloned from origin, so its branch is the local
-// tip the default reader reads (gt-6fnjsr). Through a real rev-parse, the kept
+// tip the default reader reads. Through a real rev-parse, the kept
 // head matches that tip and no other, and a branch the clone lacks matches nothing.
 func TestIntegrationSupersededKeepsTipRealRigBareRepo(t *testing.T) {
 	t.Parallel()

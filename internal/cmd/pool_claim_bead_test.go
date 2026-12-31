@@ -3,7 +3,7 @@ package cmd
 import "testing"
 
 // A sling's seat claim names the bead it spawns for, so the roster counts the
-// running sling and the seat its claim holds once (gt-75fma5).
+// running sling and the seat its claim holds once.
 func TestPoolClaimNamesTheSpawnsBead(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ name, hook, want string }{

@@ -6,7 +6,7 @@ import (
 )
 
 // TestAdmissionCountsAClaimAndItsSeatOnce pins that begin counts a sling's
-// claim and the occupied seat hooking the same bead as one seat (gt-uwq612), in
+// claim and the occupied seat hooking the same bead as one seat, in
 // the dry run and the live decision alike: counting both reads one polecat as
 // two seats and refuses another sling a seat the town still has free.
 func TestAdmissionCountsAClaimAndItsSeatOnce(t *testing.T) {

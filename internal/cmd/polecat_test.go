@@ -57,7 +57,7 @@ func (failingShowBeads) Show(string) (*beads.Issue, error) { return nil, errors.
 // the old verdict flip with it (--json must not report safe_to_nuke true beside
 // needs_recovery true), the rest of the status reads like a native
 // NEEDS_RECOVERY for the same recorded cleanup_status, and the status the write
-// could not replace stays as recorded (gt-y6mhx, gt-xewp5b).
+// could not replace stays as recorded.
 func TestAgentBeadRetireReconcileWriteFails(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -142,8 +142,7 @@ func blockIntentRecordDir(t *testing.T, town string, seat intent.Seat) {
 }
 
 // failCleanupReconcile names an unknown or missing recorded status the way
-// DecideWorkstate does, so both spellings of "no usable status" read alike
-// (gt-y6mhx).
+// DecideWorkstate does, so both spellings of "no usable status" read alike.
 func TestFailCleanupReconcileNamesUnknownStatus(t *testing.T) {
 	t.Parallel()
 	for _, status := range []polecat.CleanupStatus{"", polecat.CleanupUnknown} {
@@ -213,7 +212,7 @@ func nukePreviewTarget(t *testing.T, reg *session.PrefixRegistry, name string) p
 // nukeSafetyRefusal refuses the WHOLE batch when one target is blocked, so the
 // dry-run of that batch must not promise to nuke the clean targets beside it:
 // "Would nuke c" for a batch that nukes nothing is the preview disagreeing with
-// the run it claims to describe (gt-y6mhx).
+// the run it claims to describe.
 func TestPreviewNukeDryRunRefusesTheWholeBatch(t *testing.T) {
 	t.Parallel()
 	reg := session.NewPrefixRegistry()
@@ -254,7 +253,7 @@ func TestPreviewNukeDryRunRefusesTheWholeBatch(t *testing.T) {
 // A --force run does not stop at the safety refusal, but it still stops at
 // preserveFailureBlocker when the self-preserve push fails: a target whose
 // branch no remote ref holds is where that can cost the work, so the forced
-// preview refuses it unless --acknowledge-unpreserved was given (gt-y6mhx).
+// preview refuses it unless --acknowledge-unpreserved was given.
 func TestPreviewNukeForcedModelsPreserveRefusal(t *testing.T) {
 	t.Parallel()
 	reg := session.NewPrefixRegistry()
@@ -294,7 +293,7 @@ func TestPreviewNukeForcedModelsPreserveRefusal(t *testing.T) {
 // The forced nuke's second gate is preserveFailureBlocker, and the branch it
 // guards is the one whose work no remote ref holds: a branch git reports as
 // preserved (or with nothing unpreserved on it) leaves the nuke nothing to
-// refuse (gt-y6mhx).
+// refuse.
 func TestUnpreservedBranchRefusalOnlyForUnpreservedWork(t *testing.T) {
 	t.Parallel()
 	target := polecatTarget{rigName: "gastown", polecatName: "basalt"}
@@ -334,7 +333,7 @@ func TestUnpreservedBranchRefusalOnlyForUnpreservedWork(t *testing.T) {
 // The preview used to judge a polecat twice — once for its header, once inside
 // the safety listing — so the header, the listing and the "Would refuse N of M"
 // count could disagree about the same seat. One evaluation per polecat, whose
-// result the listing is handed (gt-y6mhx).
+// result the listing is handed.
 func TestPreviewNukeDryRunEvaluatesEachPolecatOnce(t *testing.T) {
 	t.Parallel()
 	reg := session.NewPrefixRegistry()

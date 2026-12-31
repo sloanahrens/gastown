@@ -11,7 +11,7 @@ import (
 	"github.com/steveyegge/gastown/internal/session"
 )
 
-// TestDeadHookedSeatAwaitingPatrol pins the class of an unjudged seat (gt-8t1s66).
+// TestDeadHookedSeatAwaitingPatrol pins the class of an unjudged seat.
 func TestDeadHookedSeatAwaitingPatrol(t *testing.T) {
 	t.Parallel()
 	const rigName, polecat = "gastown", "dag"

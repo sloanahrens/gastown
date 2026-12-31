@@ -48,7 +48,7 @@ func TestStartSessionWithTraceTimesASandboxLaunch(t *testing.T) {
 }
 
 // A start that failed still spent the launch time, and the tick's line is the
-// only place that time can appear (gt-csltr).
+// only place that time can appear.
 func TestStartSessionWithTraceTimesAFailedLaunch(t *testing.T) {
 	t.Parallel()
 	clock := time.Unix(1_000_000, 0)

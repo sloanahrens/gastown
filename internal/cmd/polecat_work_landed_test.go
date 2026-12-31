@@ -17,7 +17,7 @@ import (
 const landedSeatBranch = "polecat/nitro/gt-seat+x1"
 
 // landedSeat is a seat's worktree left at an earlier point of a branch the
-// landing carried on to a later head and then reaped from origin (gt-jol0i):
+// landing carried on to a later head and then reaped from origin:
 // a modeled repository the landed probe reads through workLandedOpener.
 type landedSeat struct {
 	fake     *gitfake.Fake
@@ -58,7 +58,7 @@ func seatBeads(t *testing.T) *beadsfake.Fake {
 
 // The bead is the seat's hook while it has one, and the bead its branch name
 // encodes once the hook is cleared; either reaches the refs/landed ancestry
-// check (gt-jol0i).
+// check.
 func TestApplyWorkLandedToWorkstateFactsPicksTheSeatBead(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -220,7 +220,7 @@ func TestBuildPolecatInventoryItemClearsALandedSeat(t *testing.T) {
 }
 
 // supersededSafety runs the no-record nuke safety check on a seat whose
-// worktree holds a superseded head of a landed bead (gt-9va816).
+// worktree holds a superseded head of a landed bead.
 func supersededSafety(t *testing.T, status string, unreadable bool, gitState *GitState) *SafetyCheckResult {
 	t.Helper()
 	fake := gitfake.New()
