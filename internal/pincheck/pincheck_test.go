@@ -60,7 +60,7 @@ func TestImagePinDurabilityEveryLayerServed(t *testing.T) {
 	}
 }
 
-// TestImagePinDurabilityDeadLastLayer is the 2026-11-15 case (gt-mzoyya): the
+// TestImagePinDurabilityDeadLastLayer is the 2026-11-15 case: the
 // index and the first layers still answer, the last layer of arm64 does not.
 func TestImagePinDurabilityDeadLastLayer(t *testing.T) {
 	t.Parallel()

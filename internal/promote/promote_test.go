@@ -357,7 +357,7 @@ func TestPromotePushesExactlyTheGreenCommitToMainWithTheDeployKey(t *testing.T) 
 }
 
 // A push to any rig runs with the key environment, then pack.useBitmaps=false:
-// a bitmap a shallow repository wrote stops short at its boundary (gt-u08cgr).
+// a bitmap a shallow repository wrote stops short at its boundary.
 func TestPromotePushNoBitmapAnyRig(t *testing.T) {
 	t.Parallel()
 	for _, rig := range []string{"gastown", "devops", "beads"} {
@@ -398,7 +398,7 @@ func TestPromotePushNoBitmapKeyEnvStaysFirst(t *testing.T) {
 
 // The target's main is read under the deploy key, not ssh's default identity:
 // a headless container has no account key to fall back on, so a bare
-// ls-remote there fails with "Permission denied" (gt-4tc05).
+// ls-remote there fails with "Permission denied".
 func TestRemoteMainUsesDeployKey(t *testing.T) {
 	t.Parallel()
 	fx := newPromoterFixture(t)

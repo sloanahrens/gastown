@@ -13,7 +13,7 @@ import (
 // goroutine that Waits for them: each one that exits afterwards stays defunct
 // under the same pid until that process exits. The dashboard's hub has about ten
 // bd and git reads in flight at any moment, so an in-place restart stranded
-// about ten per install (gt-9rwye). Stopping the loop and waiting out the polls
+// about ten per install. Stopping the loop and waiting out the polls
 // in flight lets each poll's own Wait reap its child first.
 //
 // Start and Quiesce are called from one goroutine at a time.
@@ -31,8 +31,7 @@ type Stoppable struct {
 // killInterval is how often Quiesce kills the stragglers' children again while
 // it waits for them to return. One pass is not enough: a poll that starts
 // several children in sequence starts its next one after the pass, and that
-// child would still be running, and so stranded, when the process execs
-// (gt-6f0e8).
+// child would still be running, and so stranded, when the process execs.
 const killInterval = 200 * time.Millisecond
 
 func realTicker(d time.Duration) (<-chan time.Time, func()) {

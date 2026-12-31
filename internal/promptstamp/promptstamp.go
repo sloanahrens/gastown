@@ -1,7 +1,7 @@
 // Package promptstamp is the one rule for the comment a sandbox spawn posts on
-// its work bead naming the stored prompt its polecat ran (gt-2lu00): the spawn
+// its work bead naming the stored prompt its polecat ran: the spawn
 // writes it when it stores the prompt, and the landing worker reads it back
-// when it records the review (gt-b9j3o.16). A writer and a reader over the
+// when it records the review. A writer and a reader over the
 // same literal share Format and Parse rather than a second copy of it.
 package promptstamp
 
