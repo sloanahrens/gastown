@@ -8,8 +8,8 @@ import (
 // The image sets both Go cache paths to writable defaults under /tmp. A pod with
 // no cache claim, such as the tier-sweep runner, gets neither variable from the
 // sandbox contract, so an unset GOCACHE sends Go to $HOME/go under /sandbox,
-// which is not writable there (gt-84ylj). A sandbox with a claim overrides both
-// through the contract (gt-nposw).
+// which is not writable there. A sandbox with a claim overrides both
+// through the contract.
 func TestDockerfileSetsWritableGoCacheDefaults(t *testing.T) {
 	t.Parallel()
 	env := dockerfileEnv(t)

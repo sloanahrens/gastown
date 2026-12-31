@@ -39,7 +39,7 @@ func TestParseSessionName(t *testing.T) {
 		// Rig prefix "hq" collision: hq-<polecat>
 		// should resolve as rig-level roles when "hq" is a registered prefix.
 		{
-			// Refinery role removed (gt-v4ssj.6): no longer parses as refinery.
+			// Refinery role removed: no longer parses as refinery.
 			name:       "refinery session parses as polecat",
 			session:    "gt-refinery",
 			wantRole:   RolePolecat,
@@ -65,7 +65,7 @@ func TestParseSessionName(t *testing.T) {
 		},
 
 		{
-			// Witness role retired (gt-4k3fj.6.1): no longer parses as witness.
+			// Witness role retired: no longer parses as witness.
 			name:       "witness session parses as polecat",
 			session:    "gt-witness",
 			wantRole:   RolePolecat,
@@ -312,14 +312,14 @@ func TestParseAddress(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			// The mayor role is retired (gt-rwp7z.17): its bare address is
+			// The mayor role is retired: its bare address is
 			// no longer a role, just an unparseable town-level address.
 			name:    "mayor address is not a role",
 			address: "mayor/",
 			wantErr: true,
 		},
 		{
-			// Refinery role removed (gt-v4ssj.6): "<rig>/refinery" is now
+			// Refinery role removed: "<rig>/refinery" is now
 			// just a polecat that happens to be named "refinery".
 			name:    "refinery is no longer a role",
 			address: "rig-a/refinery",

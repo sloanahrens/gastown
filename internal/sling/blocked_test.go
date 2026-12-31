@@ -23,7 +23,7 @@ func parkedAnswer(reason string) func(townRoot, rigName string) (bool, string) {
 }
 
 // TestBlockedRefusalsRoundTripThroughSlingRefusalLine pins the contract between
-// Blocked's refusal text and dispatch.SlingRefusalLine (gt-vufiq). An automatic
+// Blocked's refusal text and dispatch.SlingRefusalLine. An automatic
 // dispatcher reads a subprocess's output, so it cannot see ErrRigUnavailable:
 // its only evidence that a rig-parked sling is a deferral rather than a failure
 // is the sentence Blocked prints. Nothing else ties Blocked's format strings to
@@ -51,7 +51,7 @@ func TestBlockedRefusalsRoundTripThroughSlingRefusalLine(t *testing.T) {
 			// A Waned Ring refuses the rig before the e-stop is read, and names
 			// its wane time so the operator knows what to renew. The Ring holds
 			// the town, not the rig, so it carries its own label: the e-stop's
-			// would send the operator to thaw a rig the Ring refuses (gt-j6sur).
+			// would send the operator to thaw a rig the Ring refuses.
 			name:   "waned Ring",
 			ring:   "the Ring waned at 2026-10-31T06:00:00Z; the town stands by",
 			estop:  estopAnswer(false, nil),

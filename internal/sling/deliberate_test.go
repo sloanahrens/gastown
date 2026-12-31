@@ -8,7 +8,7 @@ import (
 // TestRunCarriesTheDeliberateBitToTheSpawn: the classification the cobra layer
 // makes has to reach the spawn, because the per-bead respawn budget is charged
 // there. A Run that dropped the bit would make every hand sling spend the
-// bead's budget again, and hold a rework at the limit (gt-jogkx).
+// bead's budget again, and hold a rework at the limit.
 func TestRunCarriesTheDeliberateBitToTheSpawn(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

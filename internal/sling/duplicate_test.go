@@ -117,7 +117,7 @@ func TestIsPackageFixtureTest(t *testing.T) {
 
 // TestDuplicateRefusalIsAnAutomaticDispatchersRefusal: the report DecideDuplicates
 // renders for a blocking overlap must classify as a refusal by the text the
-// daemon reads, not only by the typed error (gt-g1xiy). The two are pinned
+// daemon reads, not only by the typed error. The two are pinned
 // together so a reworded report cannot quietly turn a deferral into a failure.
 func TestDuplicateRefusalIsAnAutomaticDispatchersRefusal(t *testing.T) {
 	t.Parallel()

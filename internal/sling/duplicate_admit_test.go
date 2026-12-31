@@ -10,7 +10,7 @@ import (
 // TestAdmitOverlapsDropsOnlyWhatWouldRefuse pins which overlaps a dispatcher
 // admits: the ones Blocking would refuse. Shared files alone and closed
 // duplicates are not refusals, so they stay in the list and still print as a
-// warning (gt-e1ufo).
+// warning.
 func TestAdmitOverlapsDropsOnlyWhatWouldRefuse(t *testing.T) {
 	t.Parallel()
 	candidate := Duplicate{ID: "gt-new", Status: "open", Priority: 2, CreatedAt: "2026-10-15T12:00:00Z"}
@@ -41,7 +41,7 @@ func TestAdmitOverlapsDropsOnlyWhatWouldRefuse(t *testing.T) {
 // TestRunAdmitsAnOverlapOnlyWhenTheDispatcherAsks drives Run through the claim
 // with an overlap the guard would refuse on work in flight. A manual sling
 // (AdmitOverlap unset) keeps the refusal; the spec dispatcher's sling
-// (AdmitOverlap set) hooks the bead anyway (gt-e1ufo).
+// (AdmitOverlap set) hooks the bead anyway.
 func TestRunAdmitsAnOverlapOnlyWhenTheDispatcherAsks(t *testing.T) {
 	t.Parallel()
 	candidate := &Duplicate{ID: holdTestBeadID, Status: "open", Priority: 2}
