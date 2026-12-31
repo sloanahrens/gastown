@@ -209,7 +209,7 @@ type podVerifyProbes struct {
 // readyPassthrough relays the readiness answer of the probe set a pod wrapper
 // carries. An embedded update.VerifyProbes interface promotes only its own four
 // methods, so a wrapper that embeds it drops the inner set's Ready and the roll's
-// health check falls back to the line rule (gt-v5eh75). A wrapper embeds this
+// health check falls back to the line rule. A wrapper embeds this
 // only when the inner set answers Ready, so a set that cannot answer readiness
 // never becomes a ReadyProbes and keeps the line rule.
 type readyPassthrough struct {
@@ -738,7 +738,7 @@ func writeTownValues(write func(path string, v imagevalues.Values) error, path s
 
 // writeTownSecretsManifest writes the town's checkout deploy/daemon/secrets.yaml
 // from the commit the images pin, so the drift compare reads the manifest those
-// images were built with (gt-94auc7). It is rewritten on every ok roll, as the
+// images were built with. It is rewritten on every ok roll, as the
 // values file is, so a copy from an older commit cannot stay. A read the commit
 // cannot answer, and a path that cannot be made, both refuse.
 func writeTownSecretsManifest(read func(townRoot, commit string) ([]byte, error), townRoot, commit string) error {

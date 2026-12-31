@@ -27,8 +27,8 @@ func townTrackingDeps(townRoot string) (trackingDeps, error) {
 
 func addTrackingRelation(townRoot, trackerID, issueID string) error {
 	// Refuse here rather than in each caller: this is the one place a tracks
-	// edge is written, and an edge to a non-ID target can never be resolved
-	// (gt-gsky). The refusal comes before the client, so it needs no town.
+	// edge is written, and an edge to a non-ID target can never be resolved.
+	// The refusal comes before the client, so it needs no town.
 	if !isTrackingTargetID(issueID) {
 		return fmt.Errorf("refusing to record a tracks edge to %q: not a bead ID", issueID)
 	}
@@ -42,7 +42,7 @@ func addTrackingRelation(townRoot, trackerID, issueID string) error {
 // addTrackingRelationWith writes trackerID --tracks--> issueID through bd
 // (bd dep add --type=tracks); a cross-rig target is stored as
 // external:<rig>:<id>. It is the only write path: the in-process store call it
-// replaced went with the beads library (gt-7iwy0.2, gt-7iwy0.3).
+// replaced went with the beads library.
 func addTrackingRelationWith(deps trackingDeps, townRoot, trackerID, issueID string) error {
 	if !isTrackingTargetID(issueID) {
 		return fmt.Errorf("refusing to record a tracks edge to %q: not a bead ID", issueID)
@@ -55,8 +55,7 @@ func addTrackingRelationWith(deps trackingDeps, townRoot, trackerID, issueID str
 }
 
 // validateTrackingTargets reports the targets in issues that are not bead IDs,
-// naming each offender, so a caller can refuse before it mutates anything
-// (gt-gsky).
+// naming each offender, so a caller can refuse before it mutates anything.
 func validateTrackingTargets(issues []string) error {
 	var invalid []string
 	for _, issueID := range issues {

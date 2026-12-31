@@ -140,7 +140,7 @@ func init() {
 }
 
 // syncUpFormulas writes the formulas this binary ships into the town formulas
-// dir. The binary is canonical (gt-y3pgh.6): gt up syncs as gt install does, so
+// dir. The binary is canonical: gt up syncs as gt install does, so
 // an upgraded binary's formulas reach disk and a hand-edited copy is replaced.
 // Files gt does not own are left on disk for gt doctor to report.
 func syncUpFormulas(townRoot string, out, errOut io.Writer) {
@@ -169,7 +169,7 @@ func runUp(cmd *cobra.Command, args []string) error {
 	// automation, it just won't have automated maintenance.
 	if err := daemon.EnsureLifecycleConfigFile(townRoot); err != nil {
 		// A daemon.json that does not parse is never rewritten and the town
-		// does not start from defaults (gt-fcxe9.10).
+		// does not start from defaults.
 		if errors.Is(err, config.ErrUnparseable) {
 			return err
 		}
@@ -276,7 +276,7 @@ func runUp(cmd *cobra.Command, args []string) error {
 	// Ensure Dolt server is fully ready before starting agents that depend on it.
 	// Agents run bd commands on startup (via gt prime) that connect to the Dolt
 	// SQL server. Without this gate, they race the server
-	// and get "connection refused" errors. (gt-zou1n)
+	// and get "connection refused" errors.
 	// Only wait if Dolt was actually started (or detected running). If it failed or
 	// was skipped, polling the port would just burn the full timeout. (review finding #1)
 	if !doltSkipped && doltOK {
@@ -650,8 +650,7 @@ func startPolecatsWithWork(townRoot, rigName string, out io.Writer) ([]string, m
 	if err != nil {
 		return []string{}, map[string]error{}
 	}
-	// A start over a dead session is a Respawn, which an e-stop refuses
-	// (gt-4k3fj.4.1).
+	// A start over a dead session is a Respawn, which an e-stop refuses.
 	t := tmux.NewTmux()
 	polecatMgr := supervisedPolecatSessions(t, r, "gt up", operatorActor("gt up"))
 	backendFor := townSeatBackend(townRoot, t)
@@ -664,7 +663,7 @@ func startPolecatsWithWork(townRoot, rigName string, out io.Writer) ([]string, m
 // polecatHasWork reports whether agentID has work in the rig's bead store: a
 // pinned bead (handoff work), or one sling left hooked or the polecat flow
 // claimed in_progress. polecatPath is polecats/<name>; bd resolves from it up
-// to the rig's .beads, which is where sling writes the hooked bead (gt-b3qpu).
+// to the rig's .beads, which is where sling writes the hooked bead.
 var polecatHasWork = polecatHasWorkIn(func(polecatPath string) beads.Client {
 	return beads.New(polecatPath)
 })
@@ -716,9 +715,9 @@ func startPolecatsWithWorkUsing(townRoot, rigName string, out io.Writer, hasWork
 		polecatPath := filepath.Join(polecatsDir, polecatName)
 
 		// A polecat the operator parked — gt agent pause, or the deliberate
-		// stop gt session stop records (gt-fojqs) — stays parked across a
-		// town restart: the marker is the choke point those stops rely on
-		// (gt-ahik), and starting the session here would undo the stop.
+		// stop gt session stop records — stays parked across a
+		// town restart: the marker is the choke point those stops rely on,
+		// and starting the session here would undo the stop.
 		if polecatSessionParked(townRoot, rigName, polecatName) {
 			fmt.Fprintf(out, "  %s %s/%s is parked; not starting it (resume with gt session start)\n",
 				style.Dim.Render("○"), rigName, polecatName)
@@ -760,7 +759,7 @@ const doltReadyTimeout = 10 * time.Second
 // waitForDoltReady waits for the Dolt SQL server to be reachable before
 // starting agents that depend on beads database access: a town with no
 // server-mode metadata has nothing to wait for and passes in silence, and a
-// failed wait is a warning on warn rather than a failed startup (gt-zou1n).
+// failed wait is a warning on warn rather than a failed startup.
 // warn and probe are parameters so a test reads what startup would say and
 // sees whether the readiness probe ran at all.
 func waitForDoltReady(townRoot string, warn io.Writer, probe func(townRoot string, timeout time.Duration) error) {

@@ -161,7 +161,7 @@ func unslingHook(cmd *cobra.Command, agentID, townRoot, targetAgent, targetBeadI
 
 	b := open(beadsPath)
 
-	// Find hooked bead by querying status+assignee directly (hq-l6mm5).
+	// Find hooked bead by querying status+assignee directly.
 	// The work bead itself is the authoritative source — no need to read
 	// the agent bead's hook_bead slot.
 	// The status set is the one gt hook shows (activeWorkStatuses), so an
@@ -174,7 +174,7 @@ func unslingHook(cmd *cobra.Command, agentID, townRoot, targetAgent, targetBeadI
 	// Town-level fallback: rig-level agents (polecats, crew) may have hooked
 	// HQ beads (hq-* prefix) stored in townRoot/.beads, not the rig's database.
 	// Without this, gt unsling can't find or clear these beads, even though
-	// gt mol status / gt hook (display) can see them. (gt-dtq7)
+	// gt mol status / gt hook (display) can see them.
 	if hookedBeadID == "" && townRoot != "" {
 		hookedBeadID, err = firstTownActiveWorkID(open(filepath.Join(townRoot, ".beads")), agentID)
 		if err != nil {
@@ -233,7 +233,7 @@ func unslingHook(cmd *cobra.Command, agentID, townRoot, targetAgent, targetBeadI
 		return nil
 	}
 
-	// No ClearHookBead call needed — agent bead hook slot is no longer maintained (hq-l6mm5).
+	// No ClearHookBead call needed — agent bead hook slot is no longer maintained.
 
 	// Update hooked bead status from "hooked" (or "in_progress") back to "open".
 	// Previously, only the agent's hook slot was cleared but the bead itself stayed
@@ -253,7 +253,7 @@ func unslingHook(cmd *cobra.Command, agentID, townRoot, targetAgent, targetBeadI
 
 	// Say only what unsling did: it released the work bead. It does not write
 	// the agent bead, so the old "hook cleared" line overstated the release
-	// and read as a free seat (gt-bi57a3).
+	// and read as a free seat.
 	fmt.Fprintf(cmd.OutOrStdout(), "%s Released work bead %s from agent %s; the agent bead is not changed\n",
 		style.Bold.Render("✓"), hookedBeadID, agentID)
 
@@ -317,7 +317,7 @@ func unslingGuard(beadID string, showErr error, force bool) error {
 // reopenBead returns a hooked or in_progress bead to "open" and clears its assignee.
 // Force is needed because a plain update refuses to clear the assignee of an
 // in_progress bead, and unsling is the explicit release of that claim. Before
-// gt unsling selected in_progress beads (gt-qbmzu) only hooked ones reached
+// gt unsling selected in_progress beads only hooked ones reached
 // this, so the refusal never showed.
 func reopenBead(b beads.Client, id string) error {
 	openStatus := "open"
@@ -343,7 +343,7 @@ func cleanStaleHookedBeads(cmd *cobra.Command, b beads.Client, open beadsOpener,
 		return false, fmt.Errorf("listing work assigned to %s: %w", agentID, err)
 	}
 
-	// Also search town-level beads for rig-level agents (gt-dtq7).
+	// Also search town-level beads for rig-level agents.
 	// HQ beads (hq-* prefix) live in townRoot/.beads, not the rig database.
 	// Without this, stale HQ beads hooked to crew/polecats are invisible to cleanup.
 	if townRoot != "" {
