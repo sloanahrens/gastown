@@ -974,7 +974,7 @@ func TestCallLogBoundsErrorText(t *testing.T) {
 
 // TestCallLogStderrErrorRule: SetStderrError fills a failed call's Error with
 // bd's first stderr line, and leaves the record alone for a zero exit, an
-// empty head or error text the gateway already set (gt-hbhi39).
+// empty head or error text the gateway already set.
 func TestCallLogStderrErrorRule(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1349,7 +1349,7 @@ func TestCallLogArgvParse(t *testing.T) {
 			// bd's tree records no arity for a command flag, so the scanner
 			// cannot tell --title's value from an operand: an id-shaped token
 			// is logged and free text is not. An extra id-shaped value is a
-			// harmless over-log; a dropped id is the bug (gt-37qy44).
+			// harmless over-log; a dropped id is the bug.
 			name:  "an id-shaped value of a command flag is logged",
 			argv:  []string{"create", "--title", "gt-fake", "refactor-sling"},
 			verb:  "create",
@@ -1641,7 +1641,7 @@ func TestCallLogLoggedCountsAreBounded(t *testing.T) {
 
 // TestCallLogSentinelNamedKey: a caller-chosen actor that spells a sentinel
 // bucket gets a key of its own, so a caller can never be counted as that
-// sentinel (gt-1eqwnn).
+// sentinel.
 func TestCallLogSentinelNamedKey(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1675,7 +1675,7 @@ func TestCallLogSentinelNamedKey(t *testing.T) {
 
 // TestCallLogSentinelNamedActor: an actor the caller names "(none)" or "(other)"
 // counts under its own key, so the (none) bucket holds only the call that named
-// no actor and the (other) bucket holds no call at all (gt-2amphc).
+// no actor and the (other) bucket holds no call at all.
 func TestCallLogSentinelNamedActor(t *testing.T) {
 	t.Parallel()
 	opts := testOptions(t)
@@ -1704,7 +1704,7 @@ func TestCallLogSentinelNamedActor(t *testing.T) {
 // TestCallLogSentinelNamedActorNoSlot: a named sentinel actor takes no slot of
 // the maxActorKeys cap. With the map already at the cap, an actor the caller
 // names "(none)" still counts under its own key, and a further distinct name
-// counts under (other) (gt-2amphc).
+// counts under (other).
 func TestCallLogSentinelNamedActorNoSlot(t *testing.T) {
 	t.Parallel()
 	opts := testOptions(t)
@@ -1735,8 +1735,7 @@ func TestCallLogSentinelNamedActorNoSlot(t *testing.T) {
 
 // TestCallLogSentinelNamedActorCap pins the sentinel-named actor at the actor
 // cap: with maxActorKeys named actors kept, a call whose actor the caller names
-// "(none)" counts under its own key, and the (other) overflow bucket stays empty
-// (gt-ydztac).
+// "(none)" counts under its own key, and the (other) overflow bucket stays empty.
 func TestCallLogSentinelNamedActorCap(t *testing.T) {
 	t.Parallel()
 	l, err := newCallLog(testOptions(t), func([]byte) error { return nil })

@@ -1694,7 +1694,7 @@ func serveExecOnce(t *testing.T, g *Gateway, head Request) (*httptest.ResponseRe
 
 // TestCallLogStderrNamesBdsFirstLine: a call bd itself failed carries bd's
 // first stderr line in its log line's error, and the caller still reads the
-// full stderr, so a failing write is no longer silent (gt-hbhi39).
+// full stderr, so a failing write is no longer silent.
 func TestCallLogStderrNamesBdsFirstLine(t *testing.T) {
 	t.Parallel()
 	const stderr = "Error resolving gt-x: no issue found\nsecond line\n"
@@ -1723,7 +1723,7 @@ func TestCallLogStderrNamesBdsFirstLine(t *testing.T) {
 
 // TestCallLogStderrKeepsExistingValues: a zero exit, a stdout-only failure and
 // a gateway refusal keep the error value their line had before the stderr head
-// was kept (gt-hbhi39).
+// was kept.
 func TestCallLogStderrKeepsExistingValues(t *testing.T) {
 	t.Parallel()
 	t.Run("a zero exit records no error", func(t *testing.T) {
@@ -1776,7 +1776,7 @@ func TestCallLogStderrKeepsExistingValues(t *testing.T) {
 
 // TestCallLogStderrIsBoundedAndStripped: a long stderr with control characters
 // logs at most the bounded first line, controls stripped, while the caller
-// still reads every byte (gt-hbhi39).
+// still reads every byte.
 func TestCallLogStderrIsBoundedAndStripped(t *testing.T) {
 	t.Parallel()
 	const escape, stripped = "\x1b[31m", "[31m"
