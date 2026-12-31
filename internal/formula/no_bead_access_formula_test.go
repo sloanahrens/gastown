@@ -104,7 +104,7 @@ func TestNoBeadAccessPolecatFormulaDefinesTheSeatSourceOnce(t *testing.T) {
 
 // TestNoBeadAccessPolecatFormulaNamesTheTickCommand pins that a file-mode
 // seat is told TASK.md is read-only and how to tick a box, so it can satisfy
-// gt done's refusal of an unticked box (gt-1zy6hr, gt-x9vat1).
+// gt done's refusal of an unticked box.
 func TestNoBeadAccessPolecatFormulaNamesTheTickCommand(t *testing.T) {
 	t.Parallel()
 	var load string

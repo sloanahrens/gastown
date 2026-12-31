@@ -9,7 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/townconfig"
 )
 
-// gt config migrate and gt config validate (gt-y3pgh.7): the two-file
+// gt config migrate and gt config validate: the two-file
 // layout (internal/config/layout.go).
 
 var configMigrateDryRun bool
@@ -92,7 +92,7 @@ func configMigrate(e configCmdEnv, dryRun bool) error {
 	}
 	// The registry absorbs each rig's database name after the layout move,
 	// so a leftover rigs.json still equals its section when the move
-	// compares them (gt-y3pgh.11).
+	// compares them.
 	absorbed, absorbErr := townconfig.AbsorbRigDatabases(townRoot, dryRun)
 	if !moved && len(absorbed) == 0 && absorbErr == nil {
 		return fmt.Errorf("%w; nothing to do", err)

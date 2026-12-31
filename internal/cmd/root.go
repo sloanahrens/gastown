@@ -71,16 +71,16 @@ var beadsExemptCommands = map[string]bool{
 	"tail":        true, // Read-only stream; reports an unreachable bd per rig and continues
 	"report":      true, // Read-only summary; reports an unreachable bd per section and exits 0
 	"notify":      true, // Reads escalation config only; the pager test must work when bd does not
-	"bird":        true, // Starts claude, which must work when bd is missing or outdated (gt-qipl5)
+	"bird":        true, // Starts claude, which must work when bd is missing or outdated
 
-	"git-credential-forgejo": true, // Runs on every git push; reads one file, needs no bd (gt-dhjz6)
+	"git-credential-forgejo": true, // Runs on every git push; reads one file, needs no bd
 
-	"gate": true, // The gate model reads git, go list and saved logs; no beads (gt-gg9hv.71)
+	"gate": true, // The gate model reads git, go list and saved logs; no beads
 
 	"reboot-check": true, // Runs while the daemon pod is down, so the Mac's bd wrapper cannot report a version
 	"vms":          true, // Reboot recovery (town vms start) runs while the daemon pod is down
-	"deployer":     true, // The deployer runner user has no bd, and no deployer command calls it (gt-pct964)
-	"images":       true, // The registry prune Job runs it where bd cannot report a version, and no command under it calls bd (gt-ci6tem)
+	"deployer":     true, // The deployer runner user has no bd, and no deployer command calls it
+	"images":       true, // The registry prune Job runs it where bd cannot report a version, and no command under it calls bd
 }
 
 // Commands exempt from the town root branch warning.
@@ -96,9 +96,9 @@ var branchCheckExemptCommands = map[string]bool{
 	"kill-all":    true, // Kill-all must always work
 	"install":     true, // Initial setup
 	"scheduler":   true, // Daemon hot path; scheduler handles beads internally
-	"bird":        true, // Runs claude; a branch warning before every session is noise (gt-qipl5)
+	"bird":        true, // Runs claude; a branch warning before every session is noise
 
-	"git-credential-forgejo": true, // Its stdout is git's credential answer; nothing else may reach it (gt-dhjz6)
+	"git-credential-forgejo": true, // Its stdout is git's credential answer; nothing else may reach it
 }
 
 // persistentPreRunE wraps body, the root pre-run, with the gt-li1y8b rule: a
@@ -130,7 +130,7 @@ func persistentPreRun(cmd *cobra.Command, args []string) error {
 	// Build to "Homebrew" via ldflags but doesn't set BuiltProperly).
 	// Also skip under `go test`: test binaries never carry the ldflags `make
 	// build` sets, so this would otherwise os.Exit(1) every test that calls
-	// persistentPreRun on a macOS agent shell (gt-2nu).
+	// persistentPreRun on a macOS agent shell.
 	if BuiltProperly == "" && Build == "dev" && runtime.GOOS == "darwin" && !testing.Testing() {
 		fmt.Fprintln(os.Stderr, "ERROR: This binary was built with 'go build' directly.")
 		fmt.Fprintln(os.Stderr, "       macOS will SIGKILL unsigned binaries. Use 'make build' instead.")
@@ -155,8 +155,8 @@ func persistentPreRun(cmd *cobra.Command, args []string) error {
 	}
 
 	// Town-running commands refuse to start on a town config file that does
-	// not parse (gt-fcxe9.10) or against a bd whose schema level or JSON
-	// contract gt does not know (gt-7iwy0.1). Read-only commands skip this
+	// not parse or against a bd whose schema level or JSON
+	// contract gt does not know. Read-only commands skip this
 	// and keep working on whatever bd is installed.
 	if err := gateTownCommand(cmd, processTownStartGate); err != nil {
 		return err
@@ -225,7 +225,7 @@ func isCommandOrAncestorExempt(cmd *cobra.Command, exemptions map[string]bool) b
 // isDoneCommand reports whether cmd is the top-level `gt done` command.
 // It must not match subcommands that merely share the name (a nested
 // `gt dog done`, say), or they would trip the polecat-only
-// worktree guard (gt-lt7).
+// worktree guard.
 func isDoneCommand(cmd *cobra.Command) bool {
 	return cmd != nil && cmd.Name() == "done" &&
 		cmd.Parent() != nil && cmd.Parent() == cmd.Root()
@@ -234,8 +234,8 @@ func isDoneCommand(cmd *cobra.Command) bool {
 // doneNeedsPolecatWorktree reports whether cmd is a polecat's gt done, which
 // must prove it runs in the assigned polecat worktree before pre-run writes.
 // A crew submission has no polecat worktree and neither autosaves nor
-// pushes; runDoneCrew checks its own worktree (gt-3e7tk). Crew must be
-// detected positively (gt-avwp2): a polecat that lost its env hits the
+// pushes; runDoneCrew checks its own worktree. Crew must be
+// detected positively: a polecat that lost its env hits the
 // guard and fails there.
 func doneNeedsPolecatWorktree(cmd *cobra.Command, getenv func(string) string, cwd string) bool {
 	return isDoneCommand(cmd) && !done.IsCrewRun(getenv, cwd)
@@ -277,7 +277,7 @@ func initCLITheme() {
 // touchPolecatHeartbeat touches the session heartbeat file for polecat agents.
 // Called from persistentPreRun on every gt command. The heartbeat signals that
 // the agent process is alive and actively running gt commands. Used by
-// isSessionProcessDead to determine liveness without PID signal probing (gt-qjtq).
+// isSessionProcessDead to determine liveness without PID signal probing.
 //
 // This is best-effort: errors are silently ignored. Non-polecat sessions and
 // sessions without GT_SESSION are skipped silently.
@@ -402,13 +402,13 @@ func buildCommandPath(cmd *cobra.Command) string {
 // requireSubcommand is the RunE of every parent command. Without a RunE,
 // cobra shows help and exits 0 for a missing or unknown subcommand like
 // "gt mol foobar", so a typo'd formula step "succeeds" and a misnamed
-// "gt tap guard" hook allows every tool call (gt-fcxe9.6). It fails with
+// "gt tap guard" hook allows every tool call. It fails with
 // exit status 2, which a Claude Code PreToolUse hook treats as block.
 // TestParentCommandsAreNotHelpOnly enforces it on the whole tree.
 func requireSubcommand(cmd *cobra.Command, args []string) error {
 	// A typo'd subcommand is a mistake in the command line, so its usage
-	// block stays; the root pre-run silences the block before this runs
-	// (gt-li1y8b). This overrides a parent's own SilenceUsage: no parent that
+	// block stays; the root pre-run silences the block before this runs.
+	// This overrides a parent's own SilenceUsage: no parent that
 	// uses this RunE opts out.
 	cmd.SilenceUsage = false
 	return &ExitCodeError{Code: 2, Err: subcommandError(cmd, args)}

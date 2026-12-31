@@ -52,7 +52,7 @@ func TestConfigMigrateDryRunThenOnce(t *testing.T) {
 	}
 
 	// A rig whose bd metadata.json appears after the move: migrate records
-	// its database in the registry instead of refusing (gt-y3pgh.11).
+	// its database in the registry instead of refusing.
 	meta := filepath.Join(town, "r", "mayor", "rig", ".beads", "metadata.json")
 	if err := os.MkdirAll(filepath.Dir(meta), 0o755); err != nil {
 		t.Fatal(err)

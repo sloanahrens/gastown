@@ -45,7 +45,7 @@ type polecatCapacitySnapshot struct {
 	capacityUsed    int
 
 	// rigUsed and rigReservations break the town totals down by rig so a per-rig
-	// cap is checked from the same scan that answers the town cap (gt-1kbi).
+	// cap is checked from the same scan that answers the town cap.
 	// Unexported: accounting detail, not part of the reported snapshot JSON.
 	rigUsed         map[string]int
 	rigReservations map[string]int
@@ -141,7 +141,7 @@ func (s *polecatCapacitySnapshot) addReusableIdle() {
 
 // addParked counts an idle slot that would be reusable but for its park marker.
 // It is kept apart from ReusableIdle so an operator reading free capacity is
-// not told a parked slot can take work (gt-q6nrm), and apart from
+// not told a parked slot can take work, and apart from
 // RecoveryBlocked because resuming the park, not recovering work, frees it.
 func (s *polecatCapacitySnapshot) addParked() {
 	s.Parked++
@@ -228,7 +228,7 @@ func (e *polecatCapacityAdmissionError) Error() string {
 // refuses with a polecatCapacityAdmissionError.
 //
 // Two caps can refuse: the town-wide scheduler.max_polecats, and the target
-// rig's own max_polecats (gt-1kbi). Both are read here because this is the one
+// rig's own max_polecats. Both are read here because this is the one
 // admission chokepoint every sling and spawn path goes through, so a rig cap
 // binds in direct dispatch as well as under a town cap.
 func acquirePolecatAdmission(townRoot, rigName, beadID, operation string) (*polecatAdmissionHandle, polecatCapacitySnapshot, error) {
@@ -236,7 +236,7 @@ func acquirePolecatAdmission(townRoot, rigName, beadID, operation string) (*pole
 }
 
 // acquirePolecatAdmissionFor is acquirePolecatAdmission with the sling's stores,
-// so a spec sling counts the capacity scan it spends on its trace (gt-h3bka5).
+// so a spec sling counts the capacity scan it spends on its trace.
 func acquirePolecatAdmissionFor(stores slingStores, townRoot, rigName, beadID, operation string) (*polecatAdmissionHandle, polecatCapacitySnapshot, error) {
 	max, err := configuredSchedulerMaxPolecats(townRoot)
 	if err != nil {
@@ -323,7 +323,7 @@ func configuredSchedulerMaxPolecats(townRoot string) (int, error) {
 // rig has none. The value is the rig's `max_polecats` config key, which the
 // operator sets with `gt rig config set <rig> max_polecats N`; its compiled-in
 // default is 0, so an unset rig is uncapped and only a rig someone deliberately
-// capped is throttled (gt-1kbi).
+// capped is throttled.
 //
 // A town or rigs.json that cannot be read counts as "no rig cap" rather than an
 // error. Admission sits on every spawn path, and a rig whose config cannot be
@@ -435,7 +435,7 @@ type polecatCapacitySeatFields func(townRoot, rigName, polecatName string, beadF
 
 // applyRigOccupancyToCapacitySnapshot adds one rig's polecats to snapshot, the
 // same accounting the town-wide scan applies to every rig. It is also the whole
-// scan for a single capped rig in direct dispatch (gt-1kbi), so it must not
+// scan for a single capped rig in direct dispatch, so it must not
 // depend on any town-level state beyond townRoot.
 func applyRigOccupancyToCapacitySnapshot(stores slingStores, snapshot *polecatCapacitySnapshot, townRoot, rigName string, sessions polecatSessionSet, seatFields polecatCapacitySeatFields) error {
 	if seatFields == nil {
@@ -543,7 +543,7 @@ func applyAgentFieldsToCapacitySnapshot(snapshot *polecatCapacitySnapshot, townR
 	// Near-zero env on purpose: the snapshot reports counts, not per-polecat
 	// state. Capacity also has no MR index — it never reports MR state. The park
 	// marker is one fact it does read: a parked slot is not free to take work,
-	// and counting it reusable overstated available capacity (gt-q6nrm). The
+	// and counting it reusable overstated available capacity. The
 	// spawn grace is the other (a seat slung inside it is starting, not stalled).
 	spawn := snapshot.spawnFacts
 	if spawn == nil {

@@ -809,7 +809,6 @@ func checkRowOf(table, name string) []string {
 // stepRuns. The plugins row test builds its container_off list from
 // containerOffNames(), so a row reclassified out of stepRuns slides into that
 // list unnoticed; this test names the seven so that reclassification turns red
-// (gt-oquf0m).
 func TestDaemonRehearseLogShownStepsRunInTheContainer(t *testing.T) {
 	t.Parallel()
 	logShown := []string{
