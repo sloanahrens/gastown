@@ -1,6 +1,7 @@
 package omlessons
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -801,6 +802,84 @@ func TestClusterNamesTheFirstExampleBeads(t *testing.T) {
 	}
 	if got := examples("wall-clock-wait"); len(got) != 0 {
 		t.Errorf("wall-clock-wait examples = %v, want none", got)
+	}
+}
+
+// TestClusterCountsUnmatchedFindingsUnderTheirOmClass: two findings of one om
+// class that no row's words match on a bead at attempt 3, one of them major,
+// get a row after the table's rows with findings 2, beads 1 and rounds 2, and
+// no title in the unclassified list.
+func TestClusterCountsUnmatchedFindingsUnderTheirOmClass(t *testing.T) {
+	t.Parallel()
+	sp, err := Windows(day(30, 12), time.Time{}, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recs := []land.ReviewRecord{
+		{BeadID: "gt-x", Attempt: 1, Verdict: land.VerdictRequestChanges, At: day(25, 10),
+			FindingText: []land.ReviewFindingText{{Severity: "major", Title: "the parser rejects a valid row", Class: land.FindingClassBehaviour}}},
+		{BeadID: "gt-x", Attempt: 3, Verdict: land.VerdictRequestChanges, At: day(27, 10),
+			FindingText: []land.ReviewFindingText{{Severity: "minor", Title: "the lookup reorders the columns", Class: land.FindingClassBehaviour}}},
+	}
+	rep := Cluster(recs, sp)
+	if len(rep.Classes) != len(classes)+1 {
+		t.Fatalf("report has %d classes, want the table's %d and one om class row", len(rep.Classes), len(classes))
+	}
+	row := rep.Classes[len(rep.Classes)-1]
+	want := ClassRow{
+		ID: "om-" + land.FindingClassBehaviour, Name: "om class " + land.FindingClassBehaviour + ", no row's words",
+		NoRow: true, Current: ClassCounts{Findings: 2, Beads: 1, Rounds: 2}, ExampleBeads: []string{"gt-x"},
+	}
+	if !reflect.DeepEqual(row, want) {
+		t.Errorf("om class row = %+v, want %+v", row, want)
+	}
+	if len(rep.Unclassified) != 0 {
+		t.Errorf("unclassified = %+v, want none", rep.Unclassified)
+	}
+}
+
+// TestClusterOmClassRowFromPriorWindow: a row is appended for an om class seen
+// only in the prior window, while a finding with no om class or one not of the
+// six stays unclassified and adds no row.
+func TestClusterOmClassRowFromPriorWindow(t *testing.T) {
+	t.Parallel()
+	sp, err := Windows(day(30, 12), time.Time{}, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recs := []land.ReviewRecord{
+		{BeadID: "gt-p", Attempt: 1, Verdict: land.VerdictRequestChanges, At: day(18, 10),
+			FindingText: []land.ReviewFindingText{{Severity: "minor", Title: "the parser rejects a valid row", Class: land.FindingClassDesign}}},
+		{BeadID: "gt-q", Attempt: 1, Verdict: land.VerdictRequestChanges, At: day(26, 10),
+			FindingText: []land.ReviewFindingText{{Severity: "minor", Title: "a finding with no om class"}}},
+		{BeadID: "gt-r", Attempt: 1, Verdict: land.VerdictRequestChanges, At: day(27, 10),
+			FindingText: []land.ReviewFindingText{{Severity: "minor", Title: "a finding from an unknown om class", Class: "a-class-not-in-om"}}},
+	}
+	rep := Cluster(recs, sp)
+	if len(rep.Classes) != len(classes)+1 {
+		t.Fatalf("report has %d classes, want the table's %d and one om class row", len(rep.Classes), len(classes))
+	}
+	row := rep.Classes[len(rep.Classes)-1]
+	if row.ID != "om-"+land.FindingClassDesign || !row.NoRow || row.Prior != (ClassCounts{Findings: 1, Beads: 1}) {
+		t.Errorf("prior om class row = %+v, want %q with prior findings 1 and beads 1", row, "om-"+land.FindingClassDesign)
+	}
+	want := []UnclassifiedTitle{{Title: "a finding with no om class", Current: 1}, {Title: "a finding from an unknown om class", Current: 1}}
+	if !reflect.DeepEqual(rep.Unclassified, want) {
+		t.Errorf("unclassified = %+v, want %+v", rep.Unclassified, want)
+	}
+}
+
+// TestProposalsDraftNothingForARowNoTableRowTook: a row of five or more
+// findings no table row took carries no coverage and drafts nothing.
+func TestProposalsDraftNothingForARowNoTableRowTook(t *testing.T) {
+	t.Parallel()
+	report := Report{Classes: []ClassRow{{ID: "om-" + land.FindingClassBehaviour,
+		Name: "om class " + land.FindingClassBehaviour + ", no row's words", NoRow: true,
+		Current: ClassCounts{Findings: ProposeMinFindings}, ExampleBeads: []string{"gt-a"}}}}
+	got := Proposals(report, map[string]bool{"1": true})
+	if len(got) != 1 || !got[0].NoRow || got[0].Coverage != "" || got[0].Drafts() || got[0].TooFew ||
+		got[0].Current.Findings != ProposeMinFindings || !reflect.DeepEqual(got[0].Examples, []string{"gt-a"}) {
+		t.Errorf("no-row proposal = %+v, want NoRow, no coverage, no draft, counts and examples kept", got)
 	}
 }
 

@@ -4,8 +4,11 @@
 // A class is a row of the table below: an id, a name, the directive rule that
 // covers it, the keywords a finding is matched by, and the om classes it can
 // mean. A finding joins the first row matching its words whose om classes hold
-// its class (any row when it has none); one matching no row is unclassified,
-// and its title is listed so a missing class is named before it is added.
+// its class (any row when it has none); one matching no row that carries one of
+// om's classes is counted under its om class in a row Cluster appends after the
+// table's; one with no om class, or one that is none of om's six, is
+// unclassified, and its title is listed so a missing class is named before it
+// is added.
 package omlessons
 
 import (
@@ -45,6 +48,9 @@ type Class struct {
 	Rule int `json:"rule,omitempty"`
 	// NoSeatAction marks a class no seat can act on: its Proposal drafts nothing.
 	NoSeatAction bool `json:"-"`
+	// NoRow marks a row Cluster appends for findings no table row took: no
+	// Proposal drafts one and no rule covers it.
+	NoRow bool `json:"-"`
 	// Title and Claim are the lowercase substrings a finding is matched by,
 	// against its title and its claim: one hit in either is a match.
 	Title []string `json:"-"`
@@ -126,6 +132,25 @@ var classes = []Class{
 		Title: []string{"gate not run", "gate not executed", "gate commands not executed", "test not run here", "test-first order", "integration-tagged tests not checked", "red-first order", "red-before-fix", "gate commands not run", "integration-tagged tests in the package are not", "integration-tagged files in the package are not"},
 		Claim: []string{"not run during this review", "not executed during this review", "not re-run here"},
 	},
+}
+
+// omClassOrder is om's six finding classes, in the order land declares them:
+// a finding no table row takes is counted under its class row in this order.
+var omClassOrder = []string{
+	land.FindingClassBehaviour,
+	land.FindingClassDesign,
+	land.FindingClassMissingTest,
+	land.FindingClassTestStyle,
+	land.FindingClassComment,
+	land.FindingClassProcess,
+}
+
+// omClassRowID is the id of the row for findings of omClass no table row took.
+func omClassRowID(omClass string) string { return "om-" + omClass }
+
+// omClassRowName is that row's name.
+func omClassRowName(omClass string) string {
+	return "om class " + omClass + ", no row's words"
 }
 
 // ClassNames maps each class id of the table to its name, so a battery can
@@ -223,6 +248,9 @@ type ClassRow struct {
 	Prior   ClassCounts `json:"prior"`
 	// NoSeatAction copies the class's flag: Proposals drafts nothing for it.
 	NoSeatAction bool `json:"-"`
+	// NoRow copies the class's flag: the row stands for findings no table row
+	// took, and Proposals drafts nothing for it.
+	NoRow bool `json:"-"`
 	// ExampleBeads are the first ExampleBeadLimit bead ids, in sorted order, of
 	// the current window's findings in the class. They are the first ids, not a
 	// sample, so a rerun over the same log names the same beads.
@@ -280,6 +308,17 @@ func Cluster(records []land.ReviewRecord, sp Span) Report {
 			ExampleBeads: cur.examples(c.ID),
 		})
 	}
+	for _, omClass := range omClassOrder {
+		id := omClassRowID(omClass)
+		current, prior := cur.counts(id), pri.counts(id)
+		if current == (ClassCounts{}) && prior == (ClassCounts{}) {
+			continue
+		}
+		rep.Classes = append(rep.Classes, ClassRow{
+			ID: id, Name: omClassRowName(omClass), Rule: 0, NoRow: true,
+			Current: current, Prior: prior, ExampleBeads: cur.examples(id),
+		})
+	}
 	return rep
 }
 
@@ -321,8 +360,11 @@ func (w *windowTally) add(rec land.ReviewRecord) {
 	for _, f := range rec.FindingText {
 		id := Classify(f)
 		if id == Unclassified {
-			w.unclassified[strings.TrimSpace(f.Title)]++
-			continue
+			if !slices.Contains(omClassOrder, f.Class) {
+				w.unclassified[strings.TrimSpace(f.Title)]++
+				continue
+			}
+			id = omClassRowID(f.Class)
 		}
 		t := w.class(id)
 		t.findings++
