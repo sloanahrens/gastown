@@ -184,7 +184,7 @@ func TestLibraryAttemptedKey(t *testing.T) {
 	}
 }
 
-// TestLibrarySeedJobKeepsProxy pins that the Job pulls from the proxy, not the list address (gt-f3mh9m).
+// TestLibrarySeedJobKeepsProxy pins that the Job pulls from the proxy, not the list address.
 func TestLibrarySeedJobKeepsProxy(t *testing.T) {
 	t.Parallel()
 	const proxy, listProxy = "http://in-cluster.invalid/go", "http://reachable.example/go"

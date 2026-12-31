@@ -12,7 +12,7 @@ import (
 // A caller that already holds maintenanceGCRunning can dispatch a cycle
 // without releasing it: dispatchMaintenanceGC runs the cycle, not taking the
 // flag, and the dispatched func clears it when the cycle ends. The reconciler's
-// start refuses while the flag is held and leaves it alone (gt-i09uqo, gt-d4ku52).
+// start refuses while the flag is held and leaves it alone.
 func TestDispatchMaintenanceGCDispatchesWhileCallerHoldsFlag(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -52,7 +52,7 @@ func TestDispatchMaintenanceGCDispatchesWhileCallerHoldsFlag(t *testing.T) {
 // TestDispatchMaintenanceGCBackupOnlyRunsNoGC: a backup-only dispatch archives
 // each database, takes the Dolt backup, the town-state backup and the cycle end,
 // and runs no gc; the same dispatch with the flag false still gc's, so an
-// ignored flag shows (gt-g85o0q).
+// ignored flag shows.
 func TestDispatchMaintenanceGCBackupOnlyRunsNoGC(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)

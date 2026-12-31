@@ -214,8 +214,7 @@ func TestCheckStaleMaintenanceGCRaisesOneKeyAndClearsItAfterAGc(t *testing.T) {
 }
 
 // A file that parses but holds nothing the daemon writes ({}) is unreadable here
-// too: the check raises the one unreadable-state item and judges no database
-// (gt-u43s2r).
+// too: the check raises the one unreadable-state item and judges no database.
 func TestCheckStaleMaintenanceGCEmptyObjectStateIsTheUnreadableItem(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -401,7 +400,7 @@ func (n *stuckEscalateNotifier) Escalate(ctx context.Context, e notify.Escalatio
 // The run loop must not wait on the alerts: with escalations that hang, a tick
 // over several stale databases returns at once, the delivery carries on off the
 // loop, and a tick that arrives while it is still stuck starts nothing beside
-// it (gt-3v0sf).
+// it.
 func TestCheckStaleMaintenanceGCDoesNotWaitOnEscalations(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -462,7 +461,7 @@ func TestCheckStaleMaintenanceGCRetriesAFailedRaiseOnALaterTick(t *testing.T) {
 	// The retry backoff (1s, then 2s) sleeps on the daemon clock, which is the
 	// real one for a Daemon a test built by hand: drive a fake clock through it
 	// so the three failed attempts cost no wall time, as the raised state below
-	// is what this test is about (gt-2nh54).
+	// is what this test is about.
 	clk := newFixedClock()
 	d.clock = clk
 	runOnClock(t, clk, time.Second, func() { d.checkStaleMaintenanceGC(gcTestNow, tickList(d)) })

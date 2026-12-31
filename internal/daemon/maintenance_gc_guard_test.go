@@ -356,7 +356,7 @@ func TestScheduledMaintenanceGCUsesDiscoveryNotCompactorList(t *testing.T) {
 
 // The pod's gc takes its database set from the server, not from a data dir
 // this host does not have: with local discovery naming a different database,
-// only the server's list is gc'd (gt-lc16x3).
+// only the server's list is gc'd.
 func TestScheduledMaintenanceGCRunsAgainstExternalServer(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -382,7 +382,7 @@ func TestScheduledMaintenanceGCRunsAgainstExternalServer(t *testing.T) {
 }
 
 // The pod's run is refused while another cycle holds the flag, before it lists
-// anything: the same maintenanceGCRunning guard every cycle takes (gt-lc16x3).
+// anything: the same maintenanceGCRunning guard every cycle takes.
 func TestScheduledMaintenancePodRefusesWhileCycleRunning(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -431,7 +431,7 @@ func TestMaintenanceGCExternal(t *testing.T) {
 // The container daemon reaches Dolt at a name that is not loopback, but the
 // compose render bind-mounts the town root at its own path, the data dir under
 // it included: the size trigger reads this container's disk, so the server is
-// not external (gt-gg9hv.5).
+// not external.
 func TestMaintenanceGCExternalContainerWithDataDirIsLocal(t *testing.T) {
 	t.Parallel()
 	ext, why := maintenanceGCExternalFor(false, true, true, false, "host.docker.internal")
@@ -444,8 +444,7 @@ func TestMaintenanceGCExternalContainerWithDataDirIsLocal(t *testing.T) {
 }
 
 // The same container without the data dir on the town bind reads a disk it
-// cannot see: the old verdict stands and the reason names the host
-// (gt-gg9hv.5).
+// cannot see: the old verdict stands and the reason names the host.
 func TestMaintenanceGCExternalContainerWithoutDataDirStaysExternal(t *testing.T) {
 	t.Parallel()
 	ext, why := maintenanceGCExternalFor(false, true, false, false, "host.docker.internal")
@@ -458,7 +457,7 @@ func TestMaintenanceGCExternalContainerWithoutDataDirStaysExternal(t *testing.T)
 }
 
 // Outside container mode a data dir on this host proves nothing about a
-// non-loopback server's disk, so the verdict is unchanged (gt-gg9hv.5).
+// non-loopback server's disk, so the verdict is unchanged.
 func TestMaintenanceGCExternalOutsideContainerUnchanged(t *testing.T) {
 	t.Parallel()
 	ext, why := maintenanceGCExternalFor(false, false, true, false, "10.0.0.5")
@@ -471,7 +470,7 @@ func TestMaintenanceGCExternalOutsideContainerUnchanged(t *testing.T) {
 }
 
 // An externally managed manager is external in every mode and with any data
-// dir, because its disk is not this host's at all (gt-gg9hv.5).
+// dir, because its disk is not this host's at all.
 func TestMaintenanceGCExternalManagedExternalAlwaysExternal(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -525,7 +524,7 @@ func containerWiringDaemon(t *testing.T) *Daemon {
 }
 
 // The wrapper drives the production shape: the town root is the bind mount and
-// the data dir lies inside it, so a remote host is local (gt-gg9hv.5).
+// the data dir lies inside it, so a remote host is local.
 func TestMaintenanceGCExternalContainerModeSeesDataDir(t *testing.T) {
 	t.Parallel()
 	if ext, why := containerWiringDaemon(t).maintenanceGCExternal(); ext {
@@ -556,7 +555,7 @@ func TestMaintenanceGCExternalContainerModeWithoutMountIsExternal(t *testing.T) 
 
 // Every way the mount shape can fail to prove the bind reports the remote
 // server external, so maintenance is skipped instead of reading a disk this
-// process cannot see (gt-gg9hv.5).
+// process cannot see.
 func TestMaintenanceGCExternalContainerModeWithoutTheBindIsExternal(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -641,7 +640,7 @@ func TestDataDirOnTownBindMountRefusesTheContainerRoot(t *testing.T) {
 
 // The default mount table read is the seam production uses when no test
 // replaces it: it reads the page it is pointed at and reports a failed read
-// rather than an empty table (gt-gg9hv.5).
+// rather than an empty table.
 func TestMaintenanceMountInfoDefaultReadsItsPath(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

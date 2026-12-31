@@ -7,7 +7,7 @@ import (
 )
 
 // The rounds ledger is written only when om reviews the landing: with review
-// off there is no om to hand the ledger to (gt-yphcl).
+// off there is no om to hand the ledger to.
 func TestRoundsDirForIsSetOnlyWhenOMReviews(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

@@ -172,7 +172,7 @@ func TestScheduledMaintenanceBackupShutdownInterruptsNotFails(t *testing.T) {
 // TestScheduledMaintenanceRequestLogsFailedBackup: a due cycle whose night
 // fails before any database is copied logs the "nightly backup FAILED" alert
 // and runs no gc. This is the log assertion the deleted window-start row
-// carried, now driven through dueCycleTick (gt-usb54k).
+// carried, now driven through dueCycleTick.
 func TestScheduledMaintenanceRequestLogsFailedBackup(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -243,7 +243,7 @@ func TestMaintenanceBackupTakenOncePerNight(t *testing.T) {
 }
 
 // A night already on disk reports the databases its manifest holds, not the
-// tick's list: the window's gc runs over the manifest's set alone (gt-gd75is).
+// tick's list: the window's gc runs over the manifest's set alone.
 func TestMaintenanceBackupReportsTheNightOnDisk(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -297,8 +297,7 @@ func TestMaintenanceBackupDefersToAnotherActorsPause(t *testing.T) {
 
 // The marker write for hq finds another actor's marker (the error Claim
 // returns, wrapping doltpause.ErrHeld) after gt is copied. The night's partial
-// is removed, the backup defers to the next tick, and nothing escalates
-// (gt-dty8q3).
+// is removed, the backup defers to the next tick, and nothing escalates.
 func TestMaintenanceBackupDefersWhenTheMarkerIsClaimed(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -337,7 +336,7 @@ func TestMaintenanceBackupDefersWhenTheMarkerIsClaimed(t *testing.T) {
 
 // The backup is a read through the running server, so it holds the read side of
 // doltMaintMu like the daemon's other Dolt tasks and waits for none of them;
-// only a gc, which takes the write side, defers it (gt-3b4iou).
+// only a gc, which takes the write side, defers it.
 func TestMaintenanceBackupRunsBesideADaemonDoltTask(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -357,7 +356,7 @@ func TestMaintenanceBackupRunsBesideADaemonDoltTask(t *testing.T) {
 }
 
 // A gc holds the write side while it runs dolt_gc, so the backup waits for it
-// and retries on the next tick (gt-3b4iou).
+// and retries on the next tick.
 func TestMaintenanceBackupDefersWhileAGCHoldsTheWriteSide(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -388,7 +387,7 @@ func TestMaintenanceBackupRefusesWhenPauseCannotBeWritten(t *testing.T) {
 	}
 }
 
-// The default pause seams keep another actor's marker (gt-wjj198). Until is
+// The default pause seams keep another actor's marker. Until is
 // relative to time.Now because the defaults read the real clock.
 func TestMaintenancePauseDefaultsKeepAnotherActorsMarker(t *testing.T) {
 	t.Parallel()
@@ -604,7 +603,7 @@ func TestMaintenanceServerDatabasesRefusesAnUnusableClientDir(t *testing.T) {
 // A scheduled tick with an external server takes the night's backup from the
 // server's list and then runs the gc over SQL: the server's data dir is not on
 // this host, so nothing is measured, due is the week alone, and both databases
-// (never gc'd) tie for the order, which goes by name (gt-lc16x3).
+// (never gc'd) tie for the order, which goes by name.
 func TestScheduledMaintenanceExternalServerTakesBackupThenGC(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)

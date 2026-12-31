@@ -11,7 +11,7 @@ import (
 // TestGCLandingHoldHeldAroundTheRun: a due gc takes its own hold on new landing
 // passes for the run. With the passes in flight already ended (the fake
 // waitIdle), the hold is on while the gc call runs and released after it, and
-// the gc is not deferred (gt-j5q02z).
+// the gc is not deferred.
 func TestGCLandingHoldHeldAroundTheRun(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -125,7 +125,7 @@ func TestGCLandingHoldWaitEndsWhenThePassesEnd(t *testing.T) {
 
 // TestGCLandingHoldReleasedOnEveryDeferral: a cycle that gives up at the quiet
 // guard, or at the Dolt lock wait, returns with the maintenance-gc hold
-// released, so a landing pass can start again (gt-j5q02z).
+// released, so a landing pass can start again.
 func TestGCLandingHoldReleasedOnEveryDeferral(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -169,7 +169,7 @@ func TestGCLandingHoldReleasedOnEveryDeferral(t *testing.T) {
 // TestGCLandingHoldTimeoutDefers: a wait that reports the landing passes did
 // not end within maintenanceGCHoldBound defers the cycle with the bound named,
 // runs no gc, and releases the hold on that exit. The seam answers, so no real
-// time passes (gt-eysfig).
+// time passes.
 func TestGCLandingHoldTimeoutDefers(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -206,7 +206,7 @@ func TestGCLandingHoldTimeoutDefers(t *testing.T) {
 
 // TestGCLandingHoldReleasedOnEveryExit: the maintenance-gc hold is released
 // after a gc that fails, and a cycle with nothing due returns before the hold,
-// leaving a hold another caller took as it found it (gt-eysfig).
+// leaving a hold another caller took as it found it.
 func TestGCLandingHoldReleasedOnEveryExit(t *testing.T) {
 	t.Parallel()
 	t.Run("a gc that fails", func(t *testing.T) {
@@ -250,7 +250,7 @@ func TestGCLandingHoldReleasedOnEveryExit(t *testing.T) {
 
 // TestGCLandingHoldQuietStillGuards: with the landing wait satisfied, a gate
 // slot held by another role still defers the database — a satisfied wait does
-// not skip the guard, and the gc's own hold is not hard work to it (gt-eysfig).
+// not skip the guard, and the gc's own hold is not hard work to it.
 func TestGCLandingHoldQuietStillGuards(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
