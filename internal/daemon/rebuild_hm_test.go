@@ -333,7 +333,7 @@ func TestRebuildHMInstallsWhenBehind(t *testing.T) {
 // TestRebuildHMOneCommitDifferenceStillRebuilds: the installed hm one commit behind
 // origin's main on a code path, far below the planner's thresholds for escalating to
 // a human, is still rebuilt and installed: rebuild_hm keeps the installed hm current
-// by itself, and the thresholds are the escalation's bar, not its (gt-72jahw).
+// by itself, and the thresholds are the escalation's bar, not its.
 func TestRebuildHMOneCommitDifferenceStillRebuilds(t *testing.T) {
 	t.Parallel()
 	r := newRebuildHMRig(t, rebuildHMBehindAnswers())
@@ -983,7 +983,7 @@ func TestRebuildHMInterval(t *testing.T) {
 // own Makefile stamps (LDFLAGS in hm/Makefile): hm's module path plus
 // internal/cli.Version. cmd/hm prints cli.Version, so any other symbol, main.Version
 // included, builds a binary that reports "dev" and fails the job's version check on
-// every install (gt-bllo8). A scratch build of hm with each target showed the
+// every install. A scratch build of hm with each target showed the
 // cli.Version stamp printing the sha and main.Version printing dev.
 func TestRebuildHMVersionVarIsHMsOwnStampTarget(t *testing.T) {
 	t.Parallel()
@@ -994,7 +994,7 @@ func TestRebuildHMVersionVarIsHMsOwnStampTarget(t *testing.T) {
 }
 
 // A panic in the pass ends the pass, not the daemon: it is recorded under
-// patrol:rebuild_hm and the running flag resets (gt-5s29no). The panic sits at the
+// patrol:rebuild_hm and the running flag resets. The panic sits at the
 // installed-hm path seam, the pass's first call, so no command runs. synctest.Wait
 // lets the goroutine's defers finish.
 func TestPatrolGuardRebuildHMSurvivesAPanic(t *testing.T) {

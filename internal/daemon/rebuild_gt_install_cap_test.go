@@ -7,7 +7,7 @@ import (
 	"github.com/steveyegge/gastown/internal/slot"
 )
 
-// TestRebuildGTStarvedEscalation_FiresAtThePoolInstallYield (gt-pa4tg) drives
+// TestRebuildGTStarvedEscalation_FiresAtThePoolInstallYield drives
 // the starvation alarm through the call site at the pool's install cap: the
 // duration a post-landing suite yields to an install in flight is also the
 // point this job escalates a binary that stays due. The rows run it at 45
@@ -47,7 +47,7 @@ func TestRebuildGTStarvedEscalation_FiresAtThePoolInstallYield(t *testing.T) {
 	}
 }
 
-// TestRebuildGTInstallCap_ReadsThePoolWithNothingInjected (gt-pa4tg) goes
+// TestRebuildGTInstallCap_ReadsThePoolWithNothingInjected goes
 // through the production read: with no test seam set, the cap is the town
 // pool's own InstallYield, and the starvation alarm fires at that duration and
 // not a minute before. The seam-driven test above cannot see a threshold that

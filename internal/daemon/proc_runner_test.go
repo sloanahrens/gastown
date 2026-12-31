@@ -8,7 +8,7 @@ import (
 // runCmd and combinedOutput are where the daemon's own commands are bounded:
 // the process group is what a context deadline reaches the whole tree
 // through, and the WaitDelay is what bounds the wait on the output pipes of
-// a child that outlives the command that started it (gt-7uyfc).
+// a child that outlives the command that started it.
 func TestRunCmdBoundsTheCommandsItRuns(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

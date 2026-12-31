@@ -13,9 +13,9 @@ import (
 // TestPromoterSkipsAppPromoteRigs: a rig whose promote_via leaves GitHub main
 // to gt promote has no daemon-side promoter on either path - the post-land
 // verdict or the tier sweep - while the same rig without the key promotes as
-// before; an unknown value is refused the same way and the refusal is logged
-// (gt-182zb). The opt-out line names the rig once per daemon run, however many
-// verdicts and sweep ticks build the owner (gt-mxa3op).
+// before; an unknown value is refused the same way and the refusal is logged.
+// The opt-out line names the rig once per daemon run, however many
+// verdicts and sweep ticks build the owner.
 func TestPromoterSkipsAppPromoteRigs(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

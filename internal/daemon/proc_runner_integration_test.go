@@ -22,7 +22,7 @@ import (
 // holding the stdout pipe the daemon's buffer copy reads, and assert the
 // single-flight flag goes back to false with the tick. While it is held every
 // later tick logs "previous tick still running" and the upgrade wait reads the
-// daemon as busy (gt-7uyfc).
+// daemon as busy.
 //
 // The two shapes of that pipe holder are different fixes, so each has its own
 // test: a command that has already exited leaves exec nothing to cancel and
