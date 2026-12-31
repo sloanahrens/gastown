@@ -145,7 +145,7 @@ func failingEventsExport(err error) jsonlTableExporter {
 // The failing ops below are the export's real filesystem work with one call
 // replaced by an error. A mode that refuses a write to a normal user still
 // accepts it from a process running as root, so the failure branches are
-// driven by an injected error instead (gt-l7eeb).
+// driven by an injected error instead.
 
 // eventsOpsWithWriteFile is osEventsExportOps with every write failing.
 func eventsOpsWithWriteFile(err error) eventsExportOps {
@@ -384,7 +384,7 @@ func TestAppendNewEventsReportsItsFailures(t *testing.T) {
 // TestExportEventsSkipsTheFallbackWhenTheIncrementalReadSpendsItsBudget: a
 // read that used the whole budget leaves nothing for the whole-table retry, so
 // the cycle fails with the export and its state as they were rather than start
-// a read it cannot finish (gt-l7eeb).
+// a read it cannot finish.
 func TestExportEventsSkipsTheFallbackWhenTheIncrementalReadSpendsItsBudget(t *testing.T) {
 	t.Parallel()
 	d, _ := backupTestDaemon(t)
@@ -409,7 +409,7 @@ func TestExportEventsSkipsTheFallbackWhenTheIncrementalReadSpendsItsBudget(t *te
 	before.assertHeld(t, dir)
 }
 
-// TestExportEventsChecksColumnsBeforeReading: a refused column read, or one that spends the budget, fails before any events statement (gt-dyr2j2).
+// TestExportEventsChecksColumnsBeforeReading: a refused column read, or one that spends the budget, fails before any events statement.
 func TestExportEventsChecksColumnsBeforeReading(t *testing.T) {
 	t.Parallel()
 	cut := []string{"old_value", "id", "issue_id", "event_type", "actor", "created_at", "comment", "new_value"}
@@ -597,7 +597,7 @@ func TestAppendEventRowsReportsItsFailures(t *testing.T) {
 }
 
 // TestVerifyJsonlShardsWith: the verify seam lists the table's shards and hands
-// them to verify; a directory it cannot list is refused (gt-nsefz0).
+// them to verify; a directory it cannot list is refused.
 func TestVerifyJsonlShardsWith(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -624,7 +624,7 @@ func TestVerifyJsonlShardsWith(t *testing.T) {
 }
 
 // TestEventsAppendCountsOnlyWhatItWrote: an append verifies only the shards it
-// rewrote and onward, expecting the old last shard's lines plus the rows appended (gt-nsefz0).
+// rewrote and onward, expecting the old last shard's lines plus the rows appended.
 func TestEventsAppendCountsOnlyWhatItWrote(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -653,7 +653,7 @@ func TestEventsAppendCountsOnlyWhatItWrote(t *testing.T) {
 }
 
 // TestExportAllEventsChecksShardsBeforeState: a completed full pass whose
-// shards do not add up to its rows fails and writes no completed state (gt-nsefz0).
+// shards do not add up to its rows fails and writes no completed state.
 func TestExportAllEventsChecksShardsBeforeState(t *testing.T) {
 	t.Parallel()
 	rows := []eventsTestRow{
@@ -774,7 +774,7 @@ func TestPublishEventShardsReportsAFailedWrite(t *testing.T) {
 // of the last shard; a mismatch, a completed state, a boundary that disagrees
 // with the last line and a state or shard it cannot read or parse are refused
 // with a reason beginning with its constant, and a boundary refusal names both
-// values (gt-jrc15s).
+// values.
 func TestEventsResumePoint(t *testing.T) {
 	t.Parallel()
 	at, start := "2026-10-31 10:00:02", "2026-10-31 10:00:00"

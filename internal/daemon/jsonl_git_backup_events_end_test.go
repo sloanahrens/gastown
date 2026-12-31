@@ -15,7 +15,7 @@ func eventsEndPage(rows ...json.RawMessage) func(string, string, int) ([]json.Ra
 }
 
 // TestGuardEventsEndEmptyBeforeLastKeyRefuses: a short page whose key is before
-// the last row is an error naming the events table, the page's rows and both keys (gt-39a77p).
+// the last row is an error naming the events table, the page's rows and both keys.
 func TestGuardEventsEndEmptyBeforeLastKeyRefuses(t *testing.T) {
 	t.Parallel()
 	row2 := json.RawMessage(`{"id":"e2","created_at":"2026-10-31 10:00:01"}`)
@@ -46,7 +46,7 @@ func TestGuardEventsEndEmptyBeforeLastKeyRefuses(t *testing.T) {
 }
 
 // TestGuardEventsEndAtLastKeyEnds: at or past the last row a short or empty page
-// ends the read, and so do a full page and an empty last key (gt-39a77p).
+// ends the read, and so do a full page and an empty last key.
 func TestGuardEventsEndAtLastKeyEnds(t *testing.T) {
 	t.Parallel()
 	row1 := json.RawMessage(`{"id":"e1","created_at":"2026-10-31 10:00:00"}`)
@@ -81,7 +81,7 @@ func TestGuardEventsEndAtLastKeyEnds(t *testing.T) {
 
 // TestGuardEventsEndReadErrors: an inner read error comes back unchanged, and a
 // short page whose last row has no readable key is an error naming the events
-// table (gt-39a77p).
+// table.
 func TestGuardEventsEndReadErrors(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("the read failed")

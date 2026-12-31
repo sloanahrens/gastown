@@ -230,8 +230,8 @@ func TestPlanImagePinsNamesAPinWhoseReadFailed(t *testing.T) {
 
 // TestPlanImagePinsUnreadableItemCarriesThePinReadError: the unreadable item
 // carries the pin's whole read error, its line breaks turned to spaces and cut
-// to 300 characters, so the next flap says why the pin cannot be read
-// (gt-s0x1bk). The cut is by characters, not bytes, so a multi-byte error keeps
+// to 300 characters, so the next flap says why the pin cannot be read.
+// The cut is by characters, not bytes, so a multi-byte error keeps
 // whole characters and the item stays valid UTF-8. An error whose text is empty
 // keeps the generic line.
 func TestPlanImagePinsUnreadableItemCarriesThePinReadError(t *testing.T) {
@@ -497,7 +497,7 @@ func TestPlanImagePinsAgeReadFailureKeepsTheCountRules(t *testing.T) {
 
 // TestPlanImagePinsAgeErrRaisesAnAgeUnreadableItem: a pin whose age read
 // failed is readable by count, so it still files, and its missing age raises
-// an unreadable item naming the pin and the age (gt-0hb3sx). A pin with no
+// an unreadable item naming the pin and the age. A pin with no
 // AgeErr raises no such item.
 func TestPlanImagePinsAgeErrRaisesAnAgeUnreadableItem(t *testing.T) {
 	t.Parallel()
@@ -548,7 +548,7 @@ func TestPlanImagePinsAgeIgnoresAPinWhoseReadFailed(t *testing.T) {
 
 // TestPlanImagePinsFilesOnRelevantCommitsOnly: the planner files on Behind, the
 // commits touching a devops pin's inputs, not on Total, every commit it trails
-// by. One relevant commit of 54 files nothing; twenty files one (gt-a682mo).
+// by. One relevant commit of 54 files nothing; twenty files one.
 func TestPlanImagePinsFilesOnRelevantCommitsOnly(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
@@ -565,7 +565,7 @@ func TestPlanImagePinsFilesOnRelevantCommitsOnly(t *testing.T) {
 
 // TestPlanImagePinsStaleItemNamesRelevantAndTotalCounts: a devops pin's stale
 // item names both counts; a pin with no Total, or with no input list (whose
-// Total is its Behind), keeps today's text (gt-a682mo).
+// Total is its Behind), keeps today's text.
 func TestPlanImagePinsStaleItemNamesRelevantAndTotalCounts(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)

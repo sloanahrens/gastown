@@ -11,7 +11,7 @@ import (
 )
 
 // TestEventsPageKeyset: the keyset a page's last row yields is its created_at
-// and id, and a row the next page cannot be read after is refused (gt-8ffoqv).
+// and id, and a row the next page cannot be read after is refused.
 func TestEventsPageKeyset(t *testing.T) {
 	t.Parallel()
 	const (
@@ -78,7 +78,7 @@ func TestEventsPageKeyset(t *testing.T) {
 }
 
 // TestWalkEventsRows: over a tie at the page's end WalkEventsRows returns the first
-// limit rows in (created_at, id) order, sends only After and Group, and wraps a read error (gt-9vyt3f).
+// limit rows in (created_at, id) order, sends only After and Group, and wraps a read error.
 func TestWalkEventsRows(t *testing.T) {
 	t.Parallel()
 	const t1, t2 = "2026-10-31 10:00:00", "2026-10-31 10:00:01"

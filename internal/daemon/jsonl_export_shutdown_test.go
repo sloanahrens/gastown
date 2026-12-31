@@ -13,9 +13,9 @@ var errExportKilled = errors.New("signal: killed")
 
 // TestJSONLExportShutdown: a cycle the daemon's shutdown cancels during its
 // exports raises no export alert and clears none, because the exports it
-// canceled are not failures of their databases (gt-tlahhv). An export that
+// canceled are not failures of their databases. An export that
 // fails with the context live still raises the alert. A canceled cycle also
-// records no run, so the restarted daemon backs up at once (gt-bv5wx5); a
+// records no run, so the restarted daemon backs up at once; a
 // cycle that ran to its end does record one.
 func TestJSONLExportShutdown(t *testing.T) {
 	t.Parallel()

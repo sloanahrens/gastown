@@ -251,7 +251,7 @@ func TestWriteTableShards_LeavesNoTempFiles(t *testing.T) {
 }
 
 // A swap a crash cut short leaves .bak files behind. The next export rewrites
-// the table whole, so they go before anything new is published (gt-fhcwe).
+// the table whole, so they go before anything new is published.
 func TestWriteTableShards_ClearsBackupsFromAnInterruptedSwap(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -282,7 +282,7 @@ func TestWriteTableShards_ClearsBackupsFromAnInterruptedSwap(t *testing.T) {
 }
 
 // A swap whose publish fails part way through puts the export that was there
-// back: the directory never keeps a shard from each generation (gt-fhcwe).
+// back: the directory never keeps a shard from each generation.
 func TestWriteTableShards_PublishFailurePutsTheOldExportBack(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -312,7 +312,7 @@ func TestWriteTableShards_PublishFailurePutsTheOldExportBack(t *testing.T) {
 }
 
 // A swap that fails while moving the old export aside puts back what it already
-// moved, so the failure leaves the export whole (gt-fhcwe).
+// moved, so the failure leaves the export whole.
 func TestWriteTableShards_SetAsideFailurePutsBackWhatItMoved(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -343,7 +343,7 @@ func TestWriteTableShards_SetAsideFailurePutsBackWhatItMoved(t *testing.T) {
 
 // A set-aside file that will not go leaves the directory holding two
 // generations of the export, so the new one is withdrawn rather than published
-// beside it (gt-fhcwe).
+// beside it.
 func TestWriteTableShards_UnremovableBackupWithdrawsTheNewExport(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -371,7 +371,7 @@ func TestWriteTableShards_UnremovableBackupWithdrawsTheNewExport(t *testing.T) {
 
 // A temp an earlier cycle left that will not go withdraws the new export, like
 // the set-aside shard it shares a stale tail with: the swap reports a failure
-// it took back, not an export that landed (gt-27gnb).
+// it took back, not an export that landed.
 func TestWriteTableShards_UnremovableTempWithdrawsTheNewExport(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -403,7 +403,7 @@ func TestWriteTableShards_UnremovableTempWithdrawsTheNewExport(t *testing.T) {
 }
 
 // An export that fails verification does not replace the last one that
-// verified; with none to put back it leaves nothing at all (gt-fhcwe).
+// verified; with none to put back it leaves nothing at all.
 func TestWriteTableShards_VerifyFailureLeavesTheLastExportInPlace(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -435,7 +435,7 @@ func TestWriteTableShards_VerifyFailureLeavesTheLastExportInPlace(t *testing.T) 
 }
 
 // A rollback that fails as well leaves the export with a gap in it, and the
-// error carries both failures rather than the first one alone (gt-fhcwe).
+// error carries both failures rather than the first one alone.
 func TestWriteTableShards_AFailedRollbackReportsBothFailures(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -464,7 +464,7 @@ func TestWriteTableShards_AFailedRollbackReportsBothFailures(t *testing.T) {
 }
 
 // A backup the cleanup cannot remove stops the swap before anything new reaches
-// the directory, so the export is left as it was (gt-fhcwe).
+// the directory, so the export is left as it was.
 func TestWriteTableShards_StuckBackupStopsTheSwap(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -493,7 +493,7 @@ func TestWriteTableShards_StuckBackupStopsTheSwap(t *testing.T) {
 }
 
 // A temp file a write failed on does not stay behind: the swap takes the temps
-// it already wrote with it (gt-fhcwe).
+// it already wrote with it.
 func TestWriteTableShards_WriteFailureClearsTheTempsItWrote(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -524,8 +524,7 @@ func TestWriteTableShards_WriteFailureClearsTheTempsItWrote(t *testing.T) {
 // A shard write that fails part way leaves no .jsonl.tmp in the export
 // directory, and a re-export that needs fewer shards takes the temps a longer
 // one left behind with it. The swap only knows the files jsonlShardPaths reads
-// as shards, so a temp it steps over is what the cycle's `git add -A` commits
-// (gt-1911b).
+// as shards, so a temp it steps over is what the cycle's `git add -A` commits.
 func TestWriteTableShards_FailedWriteLeavesNoTempFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -768,7 +767,7 @@ func TestSyncJsonlGitBackupCountsAndCommitsEveryShard(t *testing.T) {
 // TestSyncJsonlGitBackupHaltsWhenAShardCannotBeRead drives a cycle whose export
 // cannot be read back by the post-scrub check: the cycle halts before the
 // commit and raises the scrub alert, because the export it would push was never
-// checked for test pollution (gt-fhcwe).
+// checked for test pollution.
 func TestSyncJsonlGitBackupHaltsWhenAShardCannotBeRead(t *testing.T) {
 	t.Parallel()
 	d, f := backupTestDaemon(t)
