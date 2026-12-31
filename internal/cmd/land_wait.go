@@ -24,7 +24,7 @@ import (
 
 // landWaitInterval is how often the waiter re-reads the landing log. A bird
 // waits with nothing else to build, so a slow poll costs the host nothing and
-// still answers promptly after a landing (gt-hmxex).
+// still answers promptly after a landing.
 const landWaitInterval = 5 * time.Second
 
 // landWaitDetailMisses bounds the polls an outcome line waits for the bead's
@@ -36,7 +36,7 @@ const landWaitDetailMisses = 3
 // landWaitSettle is how long a refusal is held after its log line before its
 // record is read. The record is the bead write that follows the line, which
 // lands well inside this; a newer refusal may not have it yet, so the refusals
-// of its bead and kind wait with it (gt-hmxex).
+// of its bead and kind wait with it.
 const landWaitSettle = landWaitInterval * landWaitDetailMisses
 
 // landWaitPlainRE is what a printed branch, target or commit may hold: a plain
@@ -450,7 +450,7 @@ func landWaitLogPresent(dir string, since time.Time) error {
 }
 
 // landWaitAttemptOf is the attempt a refusal of kind on its nth refusal carries
-// in its record. A review's attempt is capped at the rework ceiling (gt-ern0y),
+// in its record. A review's attempt is capped at the rework ceiling,
 // and a gate or policy refusal numbers among its own kind, uncapped.
 func landWaitAttemptOf(kind string, n int) int {
 	if kind == string(land.RejectReview) {

@@ -199,7 +199,7 @@ func landOmStatsFromFiles(fsys landOmStatsFS, in landOmStatsInputs, since time.T
 
 // readLandOmStatsRecords reads the records source into memory once, so one
 // snapshot answers every report built from it. An absent default is nil; a
-// missing named path is the error openLandOmStatsSource gives (gt-4be1z5).
+// missing named path is the error openLandOmStatsSource gives.
 func readLandOmStatsRecords(fsys landOmStatsFS, in landOmStatsInputs) ([]byte, error) {
 	f, closeRecords, err := openLandOmStatsSource(fsys, in.records, in.recordsNamed)
 	if err != nil {
@@ -285,7 +285,7 @@ func writeLandOmStatsTable(w io.Writer, stats land.OmStats, since time.Time) {
 		writeLandOmStatsGroups(w, "Author", stats.Authors)
 	}
 	// The bird table is the crew records seen per bird; a range with none has
-	// nothing to show and prints no table (gt-kg8rha).
+	// nothing to show and prints no table.
 	if len(stats.CrewBirds) > 0 {
 		fmt.Fprintln(w)
 		writeLandOmStatsGroups(w, "Crew bird", stats.CrewBirds)

@@ -1,6 +1,6 @@
 package cmd
 
-// The class-rate aggregation behind `gt land om-stats --classes` (gt-sm3wgg):
+// The class-rate aggregation behind `gt land om-stats --classes`:
 // how often each class of the om-lessons table turns up in the town's reviews,
 // week by week, so a class that stops recurring after its fix landed shows
 // without a hand analysis.
@@ -63,7 +63,7 @@ func (w landOmStatsClassWeek) ratePer100(n int) float64 {
 // or a class. A finding joins the class omlessons.Classify names; a critical or
 // major severity counts as major, a minor or info one as minor, padded or
 // shifted in case as om writes it, and any other severity counts in neither, as
-// land's own readers count it as nothing (gt-oi4je). A finding no class matches
+// land's own readers count it as nothing. A finding no class matches
 // counts in no class, and `gt land om-lessons` lists those titles.
 func classRates(records []land.ReviewRecord) []landOmStatsClassWeek {
 	names := omlessons.ClassNames()
@@ -76,9 +76,9 @@ func classRates(records []land.ReviewRecord) []landOmStatsClassWeek {
 	tallies := map[time.Time]*landOmStatsWeekTally{}
 	for _, rec := range records {
 		// A follow-up queue line is the feed's bookkeeping rather than a
-		// verdict (gt-3arxj); a record with no attempt or no verdict judged
-		// nothing, and a review that judged nothing has no log line at all
-		// (gt-mctxx). A line with no instant names no week to count in.
+		// verdict; a record with no attempt or no verdict judged
+		// nothing, and a review that judged nothing has no log line at all.
+		// A line with no instant names no week to count in.
 		if rec.Queue != nil || rec.At.IsZero() || rec.Attempt <= 0 || strings.TrimSpace(rec.Verdict) == "" {
 			continue
 		}
@@ -107,7 +107,7 @@ func classRates(records []land.ReviewRecord) []landOmStatsClassWeek {
 // instant, counts as one line it could not use — the same lines land's own
 // report counts in OmStats.Skipped, so the two reports never disagree about a
 // torn log. A follow-up queue line is the feed's bookkeeping rather than a
-// verdict and is skipped uncounted (gt-3arxj). The returned slice carries the
+// verdict and is skipped uncounted. The returned slice carries the
 // parsed records whatever their attempt or verdict; classRates decides which
 // judged a tree.
 func readLandOmStatsClassRecords(data []byte) ([]land.ReviewRecord, int) {

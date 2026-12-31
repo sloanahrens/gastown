@@ -72,8 +72,8 @@ func runMailCheck(cmd *cobra.Command, args []string) error {
 	// at the next task boundary, normal/low is informational but still
 	// checked before going idle (prevents mail from sitting unread).
 	if mailCheckInject {
-		// Agent-side E-stop check. An E-stop never signals a running session
-		// (gt-4k3fj.4): it stops dispatch and restarts, and this reminder is
+		// Agent-side E-stop check. An E-stop never signals a running session:
+		// it stops dispatch and restarts, and this reminder is
 		// how a running agent learns to finish its step and wait.
 		if townRoot, twErr := workspace.FindFromCwd(); twErr == nil {
 			rigName := os.Getenv("GT_RIG")

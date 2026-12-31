@@ -1,4 +1,4 @@
-// gt kill-all: end every agent session, through the supervisor (gt-4k3fj.4).
+// gt kill-all: end every agent session, through the supervisor.
 //
 // An E-stop leaves running sessions alone; kill-all is the explicit verb that
 // ends them. It sets the E-stop first, so nothing dispatches into or restarts
