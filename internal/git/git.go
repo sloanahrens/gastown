@@ -1150,20 +1150,9 @@ func (g *Git) CloneBareWithBranch(url, dest, branch string) error {
 	return g.cloneInternal(url, dest, cloneOptions{bare: true, singleBranch: true, depth: 1, branch: branch})
 }
 
-// CloneBarePartial clones a bare repo with a partial clone filter (e.g. "blob:none", "tree:0").
-// Does not use --depth since partial clones handle size reduction via the filter.
-func (g *Git) CloneBarePartial(url, dest, filter string) error {
-	return g.cloneInternal(url, dest, cloneOptions{bare: true, singleBranch: true, filter: filter})
-}
-
 // CloneBarePartialWithBranch clones a bare repo with a partial clone filter and specific branch.
 func (g *Git) CloneBarePartialWithBranch(url, dest, filter, branch string) error {
 	return g.cloneInternal(url, dest, cloneOptions{bare: true, singleBranch: true, filter: filter, branch: branch})
-}
-
-// CloneBarePartialWithReference clones a bare repo with a partial clone filter and local reference.
-func (g *Git) CloneBarePartialWithReference(url, dest, filter, reference string) error {
-	return g.cloneInternal(url, dest, cloneOptions{bare: true, singleBranch: true, filter: filter, reference: reference})
 }
 
 // CloneBarePartialWithReferenceAndBranch clones a bare repo with a partial clone filter, local reference, and specific branch.
@@ -1195,11 +1184,6 @@ func configureHooksPath(run runFunc, repoPath string) error {
 		return fmt.Errorf("configuring hooks path: %s", strings.TrimSpace(stderr))
 	}
 	return nil
-}
-
-// ConfigureHooksPath sets core.hooksPath for the repo/worktree if .githooks exists.
-func (g *Git) ConfigureHooksPath() error {
-	return configureHooksPath(g.runner(), g.workDir)
 }
 
 // HooksPathTargetExists reports whether a core.hooksPath value names an existing
@@ -1287,12 +1271,6 @@ func configureRefspec(run runFunc, repoPath string, singleBranch bool) error {
 	}
 
 	return nil
-}
-
-// CloneBareWithReference clones a bare repository using a local repo as an object reference.
-// Uses --single-branch --depth 1 for efficiency on repos with many branches.
-func (g *Git) CloneBareWithReference(url, dest, reference string) error {
-	return g.cloneInternal(url, dest, cloneOptions{bare: true, reference: reference, singleBranch: true, depth: 1})
 }
 
 // CloneBareWithReferenceAndBranch clones a bare repo using a local reference, checking out a specific branch.
@@ -1727,23 +1705,6 @@ func (g *Git) MergeBase(a, b string) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
-// FirstParentLog returns the first-parent commits in base..head, oldest
-// first (git rev-list --first-parent --reverse base..head). When head was
-// built by merging N branches onto base one at a time (git merge --no-ff),
-// this returns exactly the N merge commits in merge order — used by the
-// editorial push precondition to find the actual commit that lands for
-// each stacked MR, as opposed to that MR's submitted branch tip.
-func (g *Git) FirstParentLog(base, head string) ([]string, error) {
-	out, err := g.run("rev-list", "--first-parent", "--reverse", base+".."+head)
-	if err != nil {
-		return nil, err
-	}
-	if strings.TrimSpace(out) == "" {
-		return nil, nil
-	}
-	return strings.Split(strings.TrimSpace(out), "\n"), nil
-}
-
 // CommitMessage is one commit's sha and full message.
 type CommitMessage struct {
 	SHA     string
@@ -2010,13 +1971,6 @@ func (g *Git) NotesShow(ref, commit string) (string, error) {
 	return out, nil
 }
 
-// NotesCopy copies the note on from to on under ref, overwriting any note
-// already on to (git notes --ref <ref> copy -f).
-func (g *Git) NotesCopy(ref, from, to string) error {
-	_, err := g.run("notes", "--ref", ref, "copy", "-f", from, to)
-	return err
-}
-
 // NoteEntry pairs a note's annotated object with its content under a notes ref.
 type NoteEntry struct {
 	// Annotated is the object (usually a commit) the note is attached to.
@@ -2195,12 +2149,6 @@ func (g *Git) Commit(message string) error {
 func (g *Git) CommitPaths(message string, paths ...string) error {
 	args := append([]string{"commit", "-m", message, "--"}, paths...)
 	_, err := g.run(args...)
-	return err
-}
-
-// CommitAll stages all changes and commits.
-func (g *Git) CommitAll(message string) error {
-	_, err := g.run("commit", "-am", message)
 	return err
 }
 
@@ -2744,12 +2692,6 @@ func (g *Git) HasUpstreamRemote() (bool, error) {
 	return true, nil
 }
 
-// FetchUpstream fetches from the upstream remote.
-func (g *Git) FetchUpstream() error {
-	_, err := g.run("fetch", "upstream")
-	return err
-}
-
 // Remotes returns the list of configured remote names.
 func (g *Git) Remotes() ([]string, error) {
 	out, err := g.run("remote")
@@ -2829,13 +2771,6 @@ func (g *Git) MergeSquash(branch, message string) error {
 	return err
 }
 
-// GetBranchCommitMessage returns the commit message of the HEAD commit on the given branch.
-// This is useful for preserving the original conventional commit message (feat:/fix:) when
-// performing squash merges.
-func (g *Git) GetBranchCommitMessage(branch string) (string, error) {
-	return g.run("log", "-1", "--format=%B", branch)
-}
-
 // RecentCommits returns the last n commits as one-line summaries (hash + subject).
 // Returns empty string if there are no commits or the repo is empty.
 func (g *Git) RecentCommits(n int) (string, error) {
@@ -2861,11 +2796,6 @@ func (g *Git) HasOpenPR(branch string) bool {
 	return g.HasOpenPullRequest(PullRequestRef{Branch: branch})
 }
 
-// FindPRNumber returns the GitHub PR number for the given branch, or 0 if none exists.
-func (g *Git) FindPRNumber(branch string) (int, error) {
-	return g.FindPRNumberForRef(PullRequestRef{Branch: branch})
-}
-
 // FindPRNumberForRef returns an open GitHub PR number using recorded PR identity
 // before falling back to an unambiguous target-repo branch lookup.
 func (g *Git) FindPRNumberForRef(ref PullRequestRef) (int, error) {
@@ -2880,12 +2810,6 @@ func (g *Git) FindPRNumberForRef(ref PullRequestRef) (int, error) {
 		return 0, nil
 	}
 	return pr.Number, nil
-}
-
-// IsPRApproved checks whether a GitHub PR has at least one approving review.
-// Returns true if approved, false if not (or on error).
-func (g *Git) IsPRApproved(prNumber int) (bool, error) {
-	return g.IsPullRequestApproved(&PullRequestInfo{Number: prNumber})
 }
 
 // IsPullRequestApproved checks whether a resolved GitHub PR has at least one approving review.
@@ -2910,13 +2834,6 @@ func (g *Git) IsPullRequestApproved(pr *PullRequestInfo) (bool, error) {
 	}
 	// APPROVED is the GitHub review decision when at least one approving review exists
 	return result.ReviewDecision == "APPROVED", nil
-}
-
-// GhPrMerge merges a GitHub PR using the gh CLI, respecting branch protection rules.
-// The method parameter should be "merge", "squash", or "rebase".
-// Returns the merge commit SHA on success.
-func (g *Git) GhPrMerge(prNumber int, method string) (string, error) {
-	return g.GhPrMergePullRequest(&PullRequestInfo{Number: prNumber}, method)
 }
 
 // GhPrMergePullRequest merges a resolved GitHub PR using its URL when available.
@@ -3035,24 +2952,9 @@ func (g *Git) RemoteHasRefs(remote string) (bool, error) {
 	return strings.TrimSpace(out) != "", nil
 }
 
-// ListPushRemoteRefs lists remote refs from the push URL when it differs from
-// the fetch URL. With a fork-based workflow (pushurl configured), branches are
-// pushed to the fork but ls-remote reads from the fetch URL (upstream). This
-// method queries the push URL so cleanup can find branches that were pushed.
-// Falls back to ListRemoteRefs if no custom push URL is configured.
-func (g *Git) ListPushRemoteRefs(remote, prefix string) ([]string, error) {
-	refsWithHashes, err := g.ListPushRemoteRefsWithHashes(remote, prefix)
-	if err != nil {
-		return nil, err
-	}
-	refs := make([]string, 0, len(refsWithHashes))
-	for _, ref := range refsWithHashes {
-		refs = append(refs, ref.Name)
-	}
-	return refs, nil
-}
-
-// ListPushRemoteRefsWithHashes is ListPushRemoteRefs with commit hashes.
+// ListPushRemoteRefsWithHashes returns the remote refs matching a prefix, each
+// with its commit hash. The refs are read from the push URL when it differs from
+// the fetch URL, so branches pushed to a fork are found; otherwise from the remote.
 func (g *Git) ListPushRemoteRefsWithHashes(remote, prefix string) ([]RemoteRef, error) {
 	return g.ListRemoteRefsWithHashes(g.pushTarget(remote), prefix)
 }
@@ -3173,12 +3075,6 @@ func (g *Git) AbortRebase() error {
 // CreateBranch creates a new branch.
 func (g *Git) CreateBranch(name string) error {
 	_, err := g.run("branch", name)
-	return err
-}
-
-// CreateBranchFrom creates a new branch from a specific ref.
-func (g *Git) CreateBranchFrom(name, ref string) error {
-	_, err := g.run("branch", name, ref)
 	return err
 }
 
@@ -3812,22 +3708,10 @@ func (g *Git) WorktreeAddDetached(path, ref string) error {
 	return initSubmodules(g.runnerWithHandleTimeout(), path)
 }
 
-// WorktreeAddExisting creates a new worktree at the given path for an existing branch.
-// Skips LFS smudge filter during checkout (see WorktreeAddFromRef).
-func (g *Git) WorktreeAddExisting(path, branch string) error {
-	if _, err := g.runWithEnv(
-		[]string{"worktree", "add", path, branch},
-		[]string{"GIT_LFS_SKIP_SMUDGE=1"},
-	); err != nil {
-		return err
-	}
-	return initSubmodules(g.runner(), path)
-}
-
 // WorktreeAddExistingNoSubmodules creates a worktree on an existing branch
 // without initializing its submodules, for a caller that needs only a checkout
 // standing on the branch (a push's HEAD) and throws it away right after.
-// WorktreeAddExisting would fetch submodules the caller never reads.
+// Initializing submodules would fetch ones that caller never reads.
 func (g *Git) WorktreeAddExistingNoSubmodules(path, branch string) error {
 	// "--" ends the options: the branch is a ref read from the repository, but
 	// an argument shaped like an option must never be parsed as one.
@@ -3913,44 +3797,6 @@ func (g *Git) WorktreeList() ([]Worktree, error) {
 	}
 
 	return worktrees, nil
-}
-
-// BranchCreatedDate returns the date when a branch was created.
-// This uses the committer date of the first commit on the branch.
-// Returns date in YYYY-MM-DD format.
-func (g *Git) BranchCreatedDate(branch string) (string, error) {
-	// Get the date of the first commit on the branch that's not on the default branch
-	// Use merge-base to find where the branch diverged
-	defaultBranch := g.RemoteDefaultBranch()
-	mergeBase, err := g.run("merge-base", defaultBranch, branch)
-	if err != nil {
-		// If merge-base fails, fall back to the branch tip's date
-		out, err := g.run("log", "-1", "--format=%cs", branch)
-		if err != nil {
-			return "", err
-		}
-		return out, nil
-	}
-
-	// Get the first commit after the merge base on this branch
-	out, err := g.run("log", "--format=%cs", "--reverse", mergeBase+".."+branch)
-	if err != nil {
-		return "", err
-	}
-
-	// Get the first line (first commit's date)
-	lines := strings.Split(out, "\n")
-	if len(lines) > 0 && lines[0] != "" {
-		return lines[0], nil
-	}
-
-	// If no commits after merge-base, the branch points to merge-base
-	// Return the merge-base commit date
-	out, err = g.run("log", "-1", "--format=%cs", mergeBase)
-	if err != nil {
-		return "", err
-	}
-	return out, nil
 }
 
 // CommitsAhead returns the number of commits that branch has ahead of base.
@@ -4282,31 +4128,6 @@ func (g *Git) unpushedCommits(branchPreservation func(localBranch, remote string
 		return 0, err
 	}
 	return status.UnpreservedPatchCount, nil
-}
-
-func (g *Git) countCommitsAhead(base string) (int, error) {
-	out, err := g.run("rev-list", "--count", base+"..HEAD")
-	if err != nil {
-		return 0, err
-	}
-
-	var count int
-	_, err = fmt.Sscanf(out, "%d", &count)
-	if err != nil {
-		return 0, fmt.Errorf("parsing unpushed count: %w", err)
-	}
-
-	return count, nil
-}
-
-func (g *Git) unpushedFromExactRemoteBranch(localBranch, remote string) (int, bool, error) {
-	remoteSHA, err := g.PushRemoteBranchTip(remote, localBranch)
-	if err != nil || remoteSHA == "" {
-		return 0, false, err
-	}
-
-	count, err := g.countCommitsAhead(remoteSHA)
-	return count, true, err
 }
 
 // BranchPreservationStatus describes whether HEAD is already preserved on a
@@ -4759,10 +4580,6 @@ func (g *Git) MergedTree(revA, revB string) (string, error) {
 		return "", fmt.Errorf("git merge-tree produced no tree for %s %s", shortSHA(revA), shortSHA(revB))
 	}
 	return fields[0], nil
-}
-
-func (g *Git) mergeTreeNoopAgainstRef(ref string) (bool, error) {
-	return g.mergeTreeNoopBetweenRefs("HEAD", ref)
 }
 
 func (g *Git) mergeTreeNoopBetweenRefs(head, ref string) (bool, error) {
