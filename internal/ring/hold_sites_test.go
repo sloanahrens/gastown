@@ -13,12 +13,12 @@ import (
 // holdSites are the production files that act on the Ring: each calls Hold once,
 // and nothing else from the package beyond the key resolver and its type. A
 // fourth reader that tested the Waned state or its expiry beside Hold would
-// re-implement the rule the helper states once (gt-6mlik.5).
+// re-implement the rule the helper states once.
 var holdSites = map[string]bool{
 	"dispatch/hold.go":         true,
 	"supervisor/supervisor.go": true,
 	"cmd/rig_helpers.go":       true,
-	// The daemon's standby check: heartbeat, tier sweep and gc read it (gt-6mlik.6).
+	// The daemon's standby check: heartbeat, tier sweep and gc read it.
 	"daemon/standby.go": true,
 }
 

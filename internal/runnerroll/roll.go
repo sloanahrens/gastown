@@ -29,7 +29,7 @@ type Target interface {
 // Verifier is an optional Target interface: a target that checks the live town
 // after it is ready. Run calls Verify after WaitReady succeeds and before it
 // releases the landing hold, so a roll that cannot confirm what it applied
-// leaves the hold taken for the overseer (gt-ie1tau).
+// leaves the hold taken for the overseer.
 type Verifier interface {
 	// Verify checks the live target and returns the checks it ran, one per line.
 	Verify(ctx context.Context) ([]string, error)

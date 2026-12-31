@@ -7,7 +7,7 @@ import (
 	"github.com/steveyegge/gastown/internal/git"
 )
 
-// TestRevertedPathsNamesOnlyAtAPathBoundary (gt-j5q4i): a reverted path counts
+// TestRevertedPathsNamesOnlyAtAPathBoundary: a reverted path counts
 // as named only when the description carries it as a whole path. A longer path
 // ending in it does not name it, so README.md and go.mod stay unnamed while the
 // path the description really writes — closed by a sentence period — is waived.
@@ -28,7 +28,7 @@ func TestRevertedPathsNamesOnlyAtAPathBoundary(t *testing.T) {
 	}
 }
 
-// TestNamedInDescriptionBoundaries (gt-j5q4i): the boundary rule, case by case.
+// TestNamedInDescriptionBoundaries: the boundary rule, case by case.
 // A path character on either side disqualifies the match, a sentence's trailing
 // period or comma does not, and an occurrence inside a longer path does not
 // hide a later occurrence that stands on its own.
@@ -65,7 +65,7 @@ func TestNamedInDescriptionBoundaries(t *testing.T) {
 	}
 }
 
-// TestNamedInDescriptionDirectories (gt-vpjtk, gt-vjdkl): a directory of at
+// TestNamedInDescriptionDirectories: a directory of at
 // least two components written with its trailing slash names every file under
 // it, at any depth, on a path boundary only. A directory without the slash, a
 // single top-level directory, or a sibling file, names nothing under it.

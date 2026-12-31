@@ -158,7 +158,7 @@ var reportReadOnlyClientMethods = map[string]bool{
 // observes every write on beads.Client. reportNoWriteStore embeds
 // BeadStore, so a Client method it does not override is satisfied by the
 // embedded store and a write through the guard goes unseen — which is how
-// DeleteIssues slipped past it when the method landed (gt-7iwy0.4.2). The
+// DeleteIssues slipped past it when the method landed. The
 // guard is read from this file's source rather than its Go method set, since
 // reflection reports the embedded store's methods as the guard's own.
 func TestReportNoWriteGuardCoversClient(t *testing.T) {
@@ -204,7 +204,7 @@ func TestReportNoWriteGuardCoversClient(t *testing.T) {
 // TestReportReadsBeadsThroughTheSeam pins that gt report reaches a store only
 // through beads.Client, never the raw bd escape hatch (Beads.Run). The escape
 // hatch hands out bd argv, which a non-bd adapter of the seam cannot serve,
-// so a call to it would pin the report to bd (gt-p85pw.15).
+// so a call to it would pin the report to bd.
 func TestReportReadsBeadsThroughTheSeam(t *testing.T) {
 	t.Parallel()
 	files, err := filepath.Glob("*.go")
@@ -545,7 +545,7 @@ func TestReportHourSpendNeedsAFreshReading(t *testing.T) {
 
 // TestReportHourUnavailableSections: a source that cannot be read names its
 // reason and the command still renders every other section. The attention
-// queue is one of the two whose writer lands later (gt-vsct7.2): with no
+// queue is one of the two whose writer lands later: with no
 // state.json there is nothing to show, and that reads as unavailable, not as
 // an empty queue.
 func TestReportHourUnavailableSections(t *testing.T) {

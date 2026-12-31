@@ -8,7 +8,7 @@ import (
 )
 
 // TestMain runs the package under the hermetic harness: the waiver reads beads
-// issues, so a test must never resolve the live town (gt-lwi).
+// issues, so a test must never resolve the live town.
 func TestMain(m *testing.M) {
 	os.Exit(testutil.HermeticMain(m))
 }
