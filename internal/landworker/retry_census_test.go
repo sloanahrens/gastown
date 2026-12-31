@@ -33,8 +33,8 @@ func censusReadThroughWrapper(t *testing.T) []beads.CensusRow {
 }
 
 // TestCensusNamesTheStepBehindTheRetryWrapper: the runtime stack through
-// RetryBeads names the landing step that decided to read, not the wrapper
-// (gt-krmal). Frame names spelled by hand cannot show the compiler writes the
+// RetryBeads names the landing step that decided to read, not the wrapper.
+// Frame names spelled by hand cannot show the compiler writes the
 // caller this way.
 //
 //testpolicy:allow parallel — reads the process-wide census counters, which another test must not share mid-run
@@ -51,7 +51,7 @@ func TestCensusNamesTheStepBehindTheRetryWrapper(t *testing.T) {
 
 // TestCensusFoldsTheStepOntoItsWrapperRow: the read the real stack records is
 // one the wrapper's budget row counts, so the gate still applies the rate
-// measured under the wrapper name (gt-krmal).
+// measured under the wrapper name.
 //
 //testpolicy:allow parallel — reads the process-wide census counters, which another test must not share mid-run
 func TestCensusFoldsTheStepOntoItsWrapperRow(t *testing.T) {

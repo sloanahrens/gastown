@@ -85,8 +85,8 @@ func TestRedMainGreenPromotesTheGreenCommitAndRecordsIt(t *testing.T) {
 }
 
 // The state stamps when a green verdict first named its commit, which is the
-// clock the townhealth promote field judges a waiting candidate by
-// (gt-fn9e6.39). A later verdict at the same commit is the same candidate and
+// clock the townhealth promote field judges a waiting candidate by.
+// A later verdict at the same commit is the same candidate and
 // leaves the stamp alone, so a restart that reruns the tip cannot make an
 // unpromoted candidate look fresh.
 func TestRedMainGreenStampsTheCandidateOnce(t *testing.T) {
@@ -167,7 +167,7 @@ func TestMainStateCarriesThePromotionRecordInTheSameFile(t *testing.T) {
 
 // verdictDuringPushRepo is a promotion target whose push writes the verdict
 // another writer of the record leaves while the push runs: the record's
-// last_green and last_run (gt-8iq4h).
+// last_green and last_run.
 type verdictDuringPushRepo struct {
 	stubPromoteRepo
 	state MainStateStore
@@ -187,8 +187,7 @@ func (r *verdictDuringPushRepo) PushWithEnv(_, refspec string, _ bool, _ []strin
 // TestRedMainPromoteKeepsAVerdictWrittenDuringThePush: the promotion push runs
 // for seconds against the network while the tier sweep and another verdict
 // write this same record, so the worker re-reads the record after the push and
-// replaces only the promotion State — a verdict written while it ran stays
-// (gt-8iq4h).
+// replaces only the promotion State — a verdict written while it ran stays.
 func TestRedMainPromoteKeepsAVerdictWrittenDuringThePush(t *testing.T) {
 	t.Parallel()
 	h := newRedMainHarness(t)
