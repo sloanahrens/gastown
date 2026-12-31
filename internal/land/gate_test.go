@@ -565,6 +565,9 @@ func TestWithSlotForCommandKeepsTheSlotOtherwise(t *testing.T) {
 // always-slotted gate's own (gt-7k0hz).
 func TestWithSlotForCommandLeavesTheResultAlone(t *testing.T) {
 	t.Parallel()
+	if _, ok := reflect.TypeOf(StepResult{}).FieldByName("ShellFailures"); ok {
+		t.Error("StepResult still carries ShellFailures; the shell tier is retired")
+	}
 	for _, tc := range []struct {
 		name   string
 		cmd    string

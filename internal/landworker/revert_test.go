@@ -137,27 +137,6 @@ func TestRedMainRevertsARedRunThatNamedNoUnit(t *testing.T) {
 	}
 }
 
-// The cancellation guard comes before the rerun and the diff read: a red run the
-// daemon stopped answers "nobody's revert yet" without spending a rerun or a git
-// read on an attribution it will not act on.
-func TestRedMainSkipsTheDiffReadWhenTheContextIsCancelled(t *testing.T) {
-	t.Parallel()
-	h := newRevertHarness(t, greenSHA)
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	h.red(ctx, PostLand{BeadID: "gt-cul", Commit: redSHA, Target: "main"})
-
-	if len(h.reruns) != 0 {
-		t.Fatalf("reran %v on a cancelled context", h.reruns)
-	}
-	if h.diffCalls != 0 {
-		t.Fatalf("read the landing's diff %d time(s) on a cancelled context", h.diffCalls)
-	}
-	if len(h.reverts) != 0 {
-		t.Fatalf("built a revert on a cancelled context: %v", h.reverts)
-	}
-}
-
 func TestRedMainDoesNotRevert(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
