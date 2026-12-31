@@ -16,7 +16,7 @@ import (
 // TestNewTownSpecStaleSeatsReadsTheTownsRecords: the memo built for a town
 // keeps a Stopped sandbox's seat name out of the draw while the town's seat
 // records do not name it, and draws it once a record exists. A record that
-// exists but cannot be read holds the name and traces why (gt-nk5sja).
+// exists but cannot be read holds the name and traces why.
 func TestNewTownSpecStaleSeatsReadsTheTownsRecords(t *testing.T) {
 	t.Parallel()
 	const sandboxName = "gt-furiosa"

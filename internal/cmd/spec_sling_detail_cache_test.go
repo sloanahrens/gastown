@@ -12,7 +12,7 @@ import (
 	"github.com/steveyegge/gastown/internal/dispatch"
 )
 
-// The sling child's duplicate check (gt-nebs9). A background sling runs as its
+// The sling child's duplicate check. A background sling runs as its
 // own `gt spec sling` process. It reads the cache file the tick that planned it
 // saved, through the env it runs its job with (specSlingEnv), shows only the
 // beads that file does not cover, and writes nothing back.

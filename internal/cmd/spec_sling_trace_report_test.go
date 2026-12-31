@@ -9,7 +9,7 @@ import (
 )
 
 // TestSpecSlingTraceReportWritesPhaseToWriter asserts a phase on the trace
-// newSpecSlingTrace returns reaches the writer as it ends (gt-ojc5t3). The
+// newSpecSlingTrace returns reaches the writer as it ends. The
 // clock is stepped inside the phase, so the duration is exact and no test sleeps.
 func TestSpecSlingTraceReportWritesPhaseToWriter(t *testing.T) {
 	t.Parallel()

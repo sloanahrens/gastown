@@ -12,7 +12,7 @@ import (
 	"github.com/steveyegge/gastown/internal/specdispatch"
 )
 
-// The split route (gt-5d9k2f.18): a bead whose estimate is at or over
+// The split route: a bead whose estimate is at or over
 // story_points.split_over_minutes on a rung of at least two inputs is labeled
 // for splitting instead of slung. The route ships off.
 
@@ -218,7 +218,7 @@ func TestSplitRungShapeEmbedActs(t *testing.T) {
 
 // TestSplitRungShapeEmbedIsHeld: a bead estimated at shape-embed at or over the
 // trigger is held with the split label and one comment, and one hold line is
-// logged, the same as the `all` rung (gt-vel5tc).
+// logged, the same as the `all` rung.
 func TestSplitRungShapeEmbedIsHeld(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown(cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z"))
@@ -250,7 +250,7 @@ func TestSplitRungShapeEmbedIsHeld(t *testing.T) {
 
 // TestSplitRungShapeEmbedLabelKept: a split label recorded at shape-embed is
 // kept over the trigger: the route does not act on shape-embed, so the label
-// is not stale and nothing reads it as a weak rung (gt-s93y6n, gt-ie2ehm). The
+// is not stale and nothing reads it as a weak rung. The
 // bead stays held, with no removal, no stale note, and no stale notice.
 func TestSplitRungShapeEmbedLabelKept(t *testing.T) {
 	t.Parallel()
@@ -424,7 +424,7 @@ func TestSpecDispatchSplitRouteAlreadyLabeledNotTouched(t *testing.T) {
 		t.Error("the route did not hold an already-labeled bead")
 	}
 	// The hold names what the label records, as the board's own split line
-	// does: one wording for one decision (gt-4yq0js).
+	// does: one wording for one decision.
 	for _, want := range []string{"gt-a: split: ", "estimated 20.0 min (sp:13, rung all)", "at or over the 15-minute trigger"} {
 		if !strings.Contains(step.Hold, want) {
 			t.Errorf("hold %q lacks %q", step.Hold, want)
@@ -441,14 +441,14 @@ func TestSpecDispatchSplitRouteAlreadyLabeledNotTouched(t *testing.T) {
 	}
 }
 
-// A bead sent back for rework is judged like any other bead (gt-r1dek8). Its
+// A bead sent back for rework is judged like any other bead. Its
 // work is on a branch, but a rework round is dispatched to a seat chosen by the
 // pool and rebuilds from main, so holding it for a split loses nothing the
 // exemption protected (gt-bj22wp's premise, checked against the 12-04 dispatch
 // lines). The findings a rejection appends can raise its estimate over the
 // trigger, and the route holds it when they do; under the trigger it is slung.
 // Its SpecStoryPoint prefix is what the gate line's -run filter selects; a
-// rename that drops the prefix hides the test from that filter (gt-g9gpv0).
+// rename that drops the prefix hides the test from that filter.
 func TestSpecStoryPointStepHoldsAReworkBeadOverTheTrigger(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -510,10 +510,10 @@ func TestSpecStoryPointStepHoldsAReworkBeadOverTheTrigger(t *testing.T) {
 
 // A rework bead that already wears the split label is held, not skipped: the
 // route writes no estimate for it and returns the hold line the label
-// records, as it does for any bead already labeled (gt-r1dek8). The ready query
+// records, as it does for any bead already labeled. The ready query
 // filters a split bead before the candidate loop, so the guard this pins is the
 // one for a label that lands mid-tick. Its SpecStoryPoint prefix is what the
-// gate line's -run filter selects (gt-g9gpv0).
+// gate line's -run filter selects.
 func TestSpecStoryPointStepHoldsAReworkBeadWithTheSplitLabel(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown()
@@ -819,7 +819,7 @@ func TestSplitLabelStale(t *testing.T) {
 // is stale whatever minutes it carries, while shape-embed is not weak: the
 // route does not act on it, so its label is kept. An acting rung keeps the
 // minutes-under-trigger rule and a label set with no readable rung keeps its
-// label (gt-ie2ehm, gt-y6jr7h).
+// label.
 func TestSplitLabelStaleOnWeakRung(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -921,7 +921,7 @@ func splitStaleLabels() []string {
 // bead to the same tick's candidate scan; a label the estimate still stands up
 // stays held with the line it had; and a removal that failed keeps the bead
 // held and reports the error. A weak-rung label is dropped whatever its
-// minutes, and its note names the rung rather than a trigger (gt-ie2ehm).
+// minutes, and its note names the rung rather than a trigger.
 func TestSplitLabelStaleDropped(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1034,7 +1034,7 @@ func TestSplitLabelStaleDropped(t *testing.T) {
 
 // A split label that landed after the board read is caught by the story-point
 // step before the sling: the same drop leaves its note, takes the label off,
-// and nothing holds the bead (gt-71y4v3).
+// and nothing holds the bead.
 func TestSplitLabelStaleDroppedMidTick(t *testing.T) {
 	t.Parallel()
 	held := cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z")
@@ -1205,7 +1205,7 @@ func TestSplitLabelStaleDryRun(t *testing.T) {
 // TestSpecDispatchSplitRouteEstimateFromLabels: an estimate that is already
 // current has no fresh numbers, so the route reads the labels the command
 // wrote. Two rungs or two points that disagree leave the value unset; two
-// minutes give the larger (gt-9bjb3m).
+// minutes give the larger.
 func TestSpecDispatchSplitRouteEstimateFromLabels(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1543,7 +1543,7 @@ func TestSpecDispatchSplitRouteVerdictRefusals(t *testing.T) {
 // skipped, with the route named, the minutes its labels record and the trigger
 // they are at or over: that line is the ledger's entry, and the dashboard's
 // ready row for the bead is what reads it to stop counting the bead as
-// dispatchable (gt-4yq0js).
+// dispatchable.
 func TestSpecDispatchReportsASplitHeldBeadSkipped(t *testing.T) {
 	t.Parallel()
 	held := cleanSpec("gt-split", 1, "2026-09-29T10:00:00Z")
@@ -1578,8 +1578,8 @@ func TestSpecDispatchReportsASplitHeldBeadSkipped(t *testing.T) {
 // A split-labelled bead the route's labels no longer stand up is still held —
 // the label is the split's record — so it is still reported, and the line says
 // what the labels say instead of claiming a trigger that does not hold. Rows:
-// no estimate at all, minutes with no rung, the trigger off (gt-4yq0js), and a
-// weak rung whose label the tick could not remove (gt-ie2ehm). A label the tick
+// no estimate at all, minutes with no rung, the trigger off, and a
+// weak rung whose label the tick could not remove. A label the tick
 // reads as stale is not in this table: it drops the label and offers the bead
 // instead of holding it (gt-71y4v3, TestSplitLabelStaleDropped).
 func TestSpecDispatchReportsASplitHeldBeadItsLabelsDoNotExplain(t *testing.T) {
@@ -1589,7 +1589,7 @@ func TestSpecDispatchReportsASplitHeldBeadItsLabelsDoNotExplain(t *testing.T) {
 		labels  []string
 		trigger float64
 		// removeErr makes the stale label's removal fail, which is the one way
-		// an estimate under the trigger is still held (gt-71y4v3).
+		// an estimate under the trigger is still held.
 		removeErr error
 		want      []string
 		refuse    []string
@@ -1628,7 +1628,7 @@ func TestSpecDispatchReportsASplitHeldBeadItsLabelsDoNotExplain(t *testing.T) {
 		},
 		{
 			// A weak rung makes the label stale, so a failed removal is the one
-			// way the bead is still held (gt-ie2ehm).
+			// way the bead is still held.
 			name:      "a shape-only rung, the removal failed",
 			labels:    []string{specdispatch.SplitLabel, "sp-rung:shape", "sp-minutes:10.4"},
 			trigger:   11,
@@ -1722,7 +1722,7 @@ func TestSpecSplitHysteresis(t *testing.T) {
 // TestSpecSplitHysteresisTwoLabels: a bead that wears two distinct sp-minutes
 // labels is judged against the larger (specEstimateFromLabels, gt-9bjb3m), so
 // two labels under the trigger keep the band and noise near the trigger does
-// not flip the bead, and a larger label at the trigger drops it (gt-qwqnp8).
+// not flip the bead, and a larger label at the trigger drops it.
 func TestSpecSplitHysteresisTwoLabels(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
