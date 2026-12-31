@@ -22,7 +22,7 @@ func seedEvent(t *testing.T, townRoot, eventType, actor string, payload map[stri
 
 // TestFilterLogEventsDropsNonLifecycleTypes covers the boundary gt log draws
 // now that the events log holds every type the town emits: the lifecycle view
-// stays the lifecycle view (gt-i057g).
+// stays the lifecycle view.
 func TestFilterLogEventsDropsNonLifecycleTypes(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -72,7 +72,7 @@ func TestFilterLogEventsAppliesTypeActorSinceAndTail(t *testing.T) {
 
 // TestLogTypeAliasKeepsDocumentedFilterValues covers the flag the help text has
 // always advertised: `--type crash` must still select crash records even though
-// they are written as session_death (gt-i057g).
+// they are written as session_death.
 func TestLogTypeAliasKeepsDocumentedFilterValues(t *testing.T) {
 	t.Parallel()
 	raw := []gtevents.Event{
@@ -91,7 +91,7 @@ func TestLogTypeAliasKeepsDocumentedFilterValues(t *testing.T) {
 }
 
 // TestRenderEventLineKeepsLifecyclePhrasing pins the operator-visible lines:
-// the retired townlog's vocabulary, read from the events log (gt-i057g).
+// the retired townlog's vocabulary, read from the events log.
 func TestRenderEventLineKeepsLifecyclePhrasing(t *testing.T) {
 	t.Parallel()
 	ts := time.Date(2026, 10, 1, 9, 44, 33, 0, time.Local).UTC().Format(time.RFC3339)

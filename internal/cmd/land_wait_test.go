@@ -350,7 +350,7 @@ func TestLandWaitPrintsOwnOutcomes(t *testing.T) {
 }
 
 // A refusal at the rework ceiling ends the loop: the bird is told the overseer
-// has the bead and not to push (gt-hmxex).
+// has the bead and not to push.
 func TestLandWaitThirdRefusalNamesTheOverseer(t *testing.T) {
 	t.Parallel()
 	var blocks []string
@@ -587,7 +587,7 @@ func TestLandWaitOurs(t *testing.T) {
 }
 
 // The command is discoverable where a bird looks for it: gt land --help lists it
-// with an example to copy (gt-hmxex).
+// with an example to copy.
 func TestLandHelpListsWait(t *testing.T) {
 	t.Parallel()
 	if c := lookupCommand(rootCmd, []string{"land", "wait"}); c == nil {
@@ -894,7 +894,7 @@ func TestLandWaitLogSourceRefusesADaemonPathThatIsAFile(t *testing.T) {
 // A refusal is held until its record can be read. While the newest refusal of
 // its bead and kind is unsettled, the earlier block is not read as the record
 // of a later refusal: nothing prints, and no refusal is given up on as missing.
-// Once the newest record lands, every refusal of the window prints (gt-hmxex).
+// Once the newest record lands, every refusal of the window prints.
 func TestLandWaitHoldsARefusalUntilItSettles(t *testing.T) {
 	t.Parallel()
 	first := landWaitRejectionNotes(1, "review", "crew/dunlin/gt-a-x", 0, nil)
@@ -936,7 +936,7 @@ func TestLandWaitHoldsARefusalUntilItSettles(t *testing.T) {
 }
 
 // Two refusals of one bead and kind in the same second are two outcomes: the
-// log's stamp does not fold the second into the first (gt-hmxex).
+// log's stamp does not fold the second into the first.
 func TestLandWaitPrintsEveryRefusalInTheSameSecond(t *testing.T) {
 	t.Parallel()
 	notes := map[string]string{"gt-a": landWaitHistory(

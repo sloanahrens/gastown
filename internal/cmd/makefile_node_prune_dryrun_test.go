@@ -8,7 +8,7 @@ import (
 
 // TestMakefilePrunesTheNodesAfterTheImageBuild pins where the opt-in sits in
 // polecat-image's recipe: one prune call, after the docker build, so nothing
-// prunes the sandbox nodes for an image that build has not made yet (gt-grnzj).
+// prunes the sandbox nodes for an image that build has not made yet.
 //
 // TestMakefileRunsTheNodePruneOnlyWhenAsked pins the other half of the opt-in,
 // the unset default and the guard. Reading the recipe keeps both halves in the

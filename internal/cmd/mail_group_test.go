@@ -85,7 +85,7 @@ func TestIsValidMemberPattern(t *testing.T) {
 
 // TestMemberPatternError: a rejected bare name says it is a group, queue, or
 // channel name and quotes the rule it broke, so the uppercase rejection is
-// explained rather than repeated as the token (gt-0w11c).
+// explained rather than repeated as the token.
 func TestMemberPatternError(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

@@ -9,7 +9,7 @@ import (
 )
 
 // TestMachineStdoutProblem: with --json, stdout must be one JSON value; with --quiet, nothing. A
-// notice on stdout fails either way, and empty output passes (gt-b9j3o.7).
+// notice on stdout fails either way, and empty output passes.
 func TestMachineStdoutProblem(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -84,7 +84,7 @@ func TestCheckMachineCommandRunsEachFlagAndFailsOnANotice(t *testing.T) {
 }
 
 // TestMachineStdoutProblemRefusesAnUnknownMode: a mode the checker does not know is an error, not a
-// pass, so a new flag cannot skip the check by accident (gt-b9j3o.7).
+// pass, so a new flag cannot skip the check by accident.
 func TestMachineStdoutProblemRefusesAnUnknownMode(t *testing.T) {
 	t.Parallel()
 	if err := machineStdoutProblem("yaml", []byte("a: 1")); err == nil {
@@ -93,7 +93,7 @@ func TestMachineStdoutProblemRefusesAnUnknownMode(t *testing.T) {
 }
 
 // TestCheckMachineCommandNamesTheCommand: a failure names the command and the flag, so the operator
-// knows which command wrote the line (gt-b9j3o.7).
+// knows which command wrote the line.
 func TestCheckMachineCommandNamesTheCommand(t *testing.T) {
 	t.Parallel()
 	run := func(args []string) ([]byte, error) { return []byte("note: x\n"), nil }

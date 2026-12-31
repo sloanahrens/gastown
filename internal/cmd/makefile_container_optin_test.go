@@ -16,7 +16,7 @@ var makefileOptInAssignment = regexp.MustCompile(`GT_TEST_DOCKER=(\S+)`)
 
 // initPoolEnv is the test-Dolt init pool override package beads reads at init()
 // (internal/beads/test_container.go). It must be in the environment before the
-// test binary starts, so the container make targets set it (gt-ik4a1.4.12),
+// test binary starts, so the container make targets set it,
 // and the literal they set is pinned against the town slot count below.
 const initPoolEnv = "GT_TEST_DOLT_INIT_CONCURRENCY"
 
@@ -47,8 +47,7 @@ func schedulerTownSlotCount(t *testing.T) string {
 }
 
 // TestMakefileHandsTheContainerOptInToTheSuite pins the Makefile link that
-// gt done's slot-free path rests on (gt-wx53, gt-0ss4), in its D9 form
-// (gt-ik4a1.1).
+// gt done's slot-free path rests on, in its D9 form.
 //
 // The gate decides it can run a rig's suite WITHOUT the town-wide
 // container-gate slot because the rig's command does not ask for containers,
@@ -63,8 +62,8 @@ func schedulerTownSlotCount(t *testing.T) string {
 // prefix overrides an inherited value, and one that expands a variable
 // ($${GT_TEST_DOCKER:-1}) lets the inherited value decide.
 //
-// The container tiers carry a second literal, the test-Dolt init pool
-// (gt-ik4a1.4.12): package beads reads GT_TEST_DOLT_INIT_CONCURRENCY in init()
+// The container tiers carry a second literal, the test-Dolt init pool:
+// package beads reads GT_TEST_DOLT_INIT_CONCURRENCY in init()
 // and otherwise caps test-Dolt inits at 4, so it has to be set before the test
 // binary starts and it must track the scheduler town slot count or town setup
 // queues as soon as that cap rises above the pool.
@@ -78,7 +77,7 @@ func TestMakefileHandsTheContainerOptInToTheSuite(t *testing.T) {
 		// suite lines must pin the test-Dolt init pool to townSlots.
 		containers bool
 	}{
-		// make gate's suite lives in its test stage, gate-test (gt-b5ugw).
+		// make gate's suite lives in its test stage, gate-test.
 		{"gate-test", "0", "1", false},
 		{"test-integration", "1", "0", true},
 		{"test-integration-wall", "1", "0", true},

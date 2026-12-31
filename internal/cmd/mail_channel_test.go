@@ -8,7 +8,7 @@ import (
 )
 
 // TestChannelNameError pins the channel-level consequence of sharing the group
-// name rule (gt-0w11c): a rejected name carries the channel's own message and
+// name rule: a rejected name carries the channel's own message and
 // the length bound, and channel create reports that same error before it looks
 // for a town.
 func TestChannelNameError(t *testing.T) {

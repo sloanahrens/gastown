@@ -6,7 +6,7 @@ import (
 )
 
 // nodePruneDefault is the opt-in's unset default: a build nobody asked to
-// prune leaves the sandbox nodes alone (gt-06ni7).
+// prune leaves the sandbox nodes alone.
 const nodePruneDefault = "POLE_NODE_PRUNE ?= 0"
 
 // nodePruneGuard is the conditional the prune call sits in: an exported or
@@ -14,8 +14,8 @@ const nodePruneDefault = "POLE_NODE_PRUNE ?= 0"
 const nodePruneGuard = "ifeq ($(POLE_NODE_PRUNE),1)"
 
 // TestMakefileRunsTheNodePruneOnlyWhenAsked pins both halves of the opt-in: the
-// unset default is off, and the recipe calls the prune only under =1
-// (gt-pkl4q). The shell cases run the recipe; this one reads it, so a default
+// unset default is off, and the recipe calls the prune only under =1.
+// The shell cases run the recipe; this one reads it, so a default
 // flipped to 1 or a call that escaped its guard fails here.
 func TestMakefileRunsTheNodePruneOnlyWhenAsked(t *testing.T) {
 	t.Parallel()
