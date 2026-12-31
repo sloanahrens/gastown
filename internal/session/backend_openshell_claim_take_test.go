@@ -19,7 +19,7 @@ func writeClaim(t *testing.T, town, session, content string) {
 // this session and gateway; a missing, held or foreign claim reports false with
 // a nil error, and a bad name or a claim it cannot read or decode is an error.
 // Every refused row holds nothing and leaves the claim file and lock as it found
-// them (gt-cqa7p9).
+// them.
 func TestOpenshellHalfMadeTake(t *testing.T) {
 	t.Parallel()
 	const session = "gt-box"

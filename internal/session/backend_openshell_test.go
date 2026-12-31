@@ -42,7 +42,7 @@ const (
 )
 
 // openshellTestTaskFile is the task text every shared test spawn carries, so a
-// spawn built from openshellSpawn needs no per-test task (gt-bkmmqw).
+// spawn built from openshellSpawn needs no per-test task.
 const openshellTestTaskFile = "## Goal\n\nFinish the hooked bead (gt-bkmmqw).\n"
 
 // openshellTestExcludePatterns stands in for rig.LocalExcludePatterns(): the
@@ -275,7 +275,7 @@ func TestOpenShellPrepareBuildsTheSandboxInOrder(t *testing.T) {
 // With forgejo_per_seat on, the create request names the seat's own
 // forgejo-seat-<polecat> in place of forgejo-polecat and keeps every other
 // provider. Each seat on one profile gets its own, the profile's slice is never
-// rewritten, and with the setting off the request is unchanged (gt-9x9wv8).
+// rewritten, and with the setting off the request is unchanged.
 func TestCreateSpecPerSeatForgejoProvider(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -314,7 +314,7 @@ func TestCreateSpecPerSeatForgejoProvider(t *testing.T) {
 
 // A create the gateway refuses because the seat's provider does not exist
 // returns that error and makes no second create: nothing retries with the
-// profile's forgejo-polecat (gt-9x9wv8).
+// profile's forgejo-polecat.
 func TestOpenShellPreparePerSeatForgejoProviderRefusalIsNotRetried(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -385,8 +385,7 @@ func (r *fakeImageRegistry) run(_ context.Context, args ...string) ([]byte, []by
 
 // useFakeDocker points a backend's image resolution at the fake host docker for a
 // docker-driver gateway, as dockerImageRef and imageGTFrom do in production, and at
-// reg for a pulling gateway, which reads the registry only and never calls docker
-// (gt-xzze6g).
+// reg for a pulling gateway, which reads the registry only and never calls docker.
 func useFakeDocker(b *openshellBackend, docker *fakeImageRegistry, reg *pinRegistry) {
 	b.docker = docker.run
 	b.imageRef = func(ctx context.Context, image string, pull bool) (resolvedImage, error) {
@@ -545,7 +544,7 @@ func TestOpenShellPreparePinsTheImageDigestItChecked(t *testing.T) {
 }
 
 // TestOpenShellPreparePinsThePulledDigestItChecked is the pulling gateway's half
-// of the pin (gt-jbuow): the registry is read for the tag, a rebuild moves the
+// of the pin: the registry is read for the tag, a rebuild moves the
 // tag in the registry before the create, and the sandbox is still created from
 // the manifest digest the read named, not from the tag.
 func TestOpenShellPreparePinsThePulledDigestItChecked(t *testing.T) {
@@ -576,7 +575,7 @@ func TestOpenShellPreparePinsThePulledDigestItChecked(t *testing.T) {
 }
 
 // TestOpenShellPrepareRefusesAPulledImageWithoutAVerifiedPin is the fail-closed
-// half of the pin (gt-jbuow): a registry that does not answer, answers with an
+// half of the pin: a registry that does not answer, answers with an
 // error, answers with no digest, a malformed one, or a well-formed one its body
 // does not hash to, or a reference that names no registry, refuses the spawn
 // before anything is pushed or created. Each case is its own, so a refusal cannot
@@ -776,7 +775,7 @@ func TestOpenShellPrepareRefusesAnUnresolvableImage(t *testing.T) {
 }
 
 // The backend's commenter is the store a spawn's prompt stamp writes through:
-// Prepare stamps the work bead the spec names (gt-2lu00).
+// Prepare stamps the work bead the spec names.
 func TestOpenShellPrepareStampsThePromptOnTheWorkBead(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -845,8 +844,8 @@ func TestOpenShellPrepareHandsBackTheSandboxEnv(t *testing.T) {
 		t.Errorf("Env[BEADS_DOLT_AUTO_START] = %q, want 0", got)
 	}
 	// The sandbox's Dolt endpoint is the skeleton's .beads/metadata.json, not
-	// an env var: a non-empty BEADS_DOLT_ key here would override that file
-	// (gt-lt6opj). BEADS_DOLT_AUTO_START is the one exception, kept above.
+	// an env var: a non-empty BEADS_DOLT_ key here would override that file.
+	// BEADS_DOLT_AUTO_START is the one exception, kept above.
 	for k, v := range prep.Env {
 		if strings.HasPrefix(k, "BEADS_DOLT_") && k != "BEADS_DOLT_AUTO_START" && v != "" {
 			t.Errorf("Env[%s] carries a non-empty BEADS_DOLT_ value; the sandbox env must carry none but BEADS_DOLT_AUTO_START", k)
@@ -858,7 +857,7 @@ func TestOpenShellPrepareHandsBackTheSandboxEnv(t *testing.T) {
 }
 
 // A profile that names a separate forgejo_host moves only the clone host: the
-// sandbox still reaches Dolt at the control-plane host (gt-k42fg).
+// sandbox still reaches Dolt at the control-plane host.
 func TestOpenShellForgejoHostFallsBackToTheControlPlaneHost(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -881,8 +880,7 @@ func TestOpenShellForgejoHostFallsBackToTheControlPlaneHost(t *testing.T) {
 }
 
 // Prepare gives the skeleton the control-plane host even when the profile names
-// another Forgejo host: only the clone URL the session start derives moves
-// (gt-k42fg).
+// another Forgejo host: only the clone URL the session start derives moves.
 func TestOpenShellPrepareKeepsDoltAtTheControlPlaneHost(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -1009,7 +1007,7 @@ func TestImageRefFor(t *testing.T) {
 	}
 }
 
-// TestPulledImage covers a pulling gateway's references (gt-xzze6g): the manifest
+// TestPulledImage covers a pulling gateway's references: the manifest
 // digest the registry holds for the tag names the create, the gt commit is read
 // from the config the registry serves, and docker is not involved. A reference
 // that names its digest is created as it stands. A reference that names no
@@ -1089,7 +1087,7 @@ type schemeTransport func(*http.Request) (*http.Response, error)
 func (f schemeTransport) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
 // TestRegistryInspectorReachesARegistryOverTLSUnlessLoopback is the scheme the
-// pulled digest is read over (gt-jbuow): a registry on any other host is reached
+// pulled digest is read over: a registry on any other host is reached
 // over https, and only a loopback host, which docker also reads as a local
 // registry, over plain HTTP.
 func TestRegistryInspectorReachesARegistryOverTLSUnlessLoopback(t *testing.T) {
@@ -1160,7 +1158,7 @@ func TestCheckImageGT(t *testing.T) {
 
 // An image behind the installed gt by commits that change no path `make build`
 // reads is not drift: the sandbox runs the same gt, so the check accepts it and
-// a manual install at a docs-only HEAD does not force a rebuild (gt-v18z6).
+// a manual install at a docs-only HEAD does not force a rebuild.
 func TestCheckImageGTAcceptsADocsOnlyGap(t *testing.T) {
 	t.Parallel()
 	const image, installed = openshellTestDriftedGT, openshellTestGTCommit
@@ -1284,7 +1282,7 @@ func TestImagePathsBetween(t *testing.T) {
 
 // The image's commit is written by the image, in a docker label and in its
 // `gt version` output, so a value git would read as an option is refused
-// before git's argv (gt-aq1d1).
+// before git's argv.
 func TestImagePathsBetweenRefusesValuesThatAreNotCommitIDs(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ name, from, to, wantErr string }{
@@ -1334,7 +1332,7 @@ func TestImagePathsBetweenRefusesValuesThatAreNotCommitIDs(t *testing.T) {
 
 // The comparison runs git in the town's gt source checkout, and a session
 // started inside a worktree or a hook carries GIT_DIR and its siblings, which
-// would point git at that repository instead (gt-aq1d1).
+// would point git at that repository instead.
 func TestGitCommandDropsTheCallersRepositoryEnvironment(t *testing.T) {
 	t.Parallel()
 	repoVars := []string{
@@ -1372,7 +1370,7 @@ func TestGitCommandDropsTheCallersRepositoryEnvironment(t *testing.T) {
 
 // A comparison git could not make is refused with its own reason: the gt
 // source checkout is the operator's fix, so a rebuild instruction would send
-// them to the wrong place (gt-aq1d1).
+// them to the wrong place.
 func TestCheckImageGTNamesAComparisonGitCouldNotMake(t *testing.T) {
 	t.Parallel()
 	const image, installed = openshellTestDriftedGT, openshellTestGTCommit
@@ -1393,7 +1391,7 @@ func TestCheckImageGTNamesAComparisonGitCouldNotMake(t *testing.T) {
 }
 
 // Commits off one line of history are drift git judged, so the refusal keeps
-// the rebuild instruction (gt-aq1d1).
+// the rebuild instruction.
 func TestCheckImageGTKeepsTheRebuildForCommitsOffOneLine(t *testing.T) {
 	t.Parallel()
 	const image, installed = openshellTestDriftedGT, openshellTestGTCommit
@@ -1541,8 +1539,8 @@ func TestOpenShellPrepareRefusesADriftedSandboxImage(t *testing.T) {
 // image, and the create names the registry digest read alongside it; a rebuild
 // that republishes the tag between that read and the pod's pull leaves the pod
 // running another image. The sandbox's own gt is what refuses it, and the
-// sandbox is deleted (gt-zdilt), so the gap costs a refused spawn rather than an
-// unverified sandbox (gt-16oj9, gt-jbuow).
+// sandbox is deleted, so the gap costs a refused spawn rather than an
+// unverified sandbox.
 func TestOpenShellPrepareRefusesAPulledSandboxThatDiffersFromTheCheckedImage(t *testing.T) {
 	t.Parallel()
 	local := openshellTestImageDigest
@@ -1580,7 +1578,7 @@ func TestOpenShellPrepareRefusesAPulledSandboxThatDiffersFromTheCheckedImage(t *
 // Both image checks accept an image whose gt is only non-build commits behind
 // the installed one: Prepare's host label check and the sandbox's own gt
 // version check read the same seam, so a docs-only install spawns without a
-// rebuild (gt-v18z6).
+// rebuild.
 func TestOpenShellPrepareAcceptsAnImageOnlyDocsBehind(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -1599,7 +1597,7 @@ func TestOpenShellPrepareAcceptsAnImageOnlyDocsBehind(t *testing.T) {
 
 // The in-sandbox check reads the sandbox's own gt, not the host label, so it
 // takes the ancestry rule too: an image the gateway runs that is only docs
-// behind the installed gt is not rolled back (gt-v18z6).
+// behind the installed gt is not rolled back.
 func TestOpenShellCheckSandboxGTAcceptsAnImageOnlyDocsBehind(t *testing.T) {
 	t.Parallel()
 	town, _ := openshellTown(t)
@@ -1616,7 +1614,7 @@ func TestOpenShellCheckSandboxGTAcceptsAnImageOnlyDocsBehind(t *testing.T) {
 
 // The comparison runs in the town's gt source checkout. When that checkout
 // cannot be located the commits cannot be compared, and the image is refused
-// rather than accepted on no evidence (gt-v18z6).
+// rather than accepted on no evidence.
 func TestOpenShellCheckSandboxGTRefusesWhenTheSourceCheckoutIsUnknown(t *testing.T) {
 	t.Parallel()
 	town, _ := openshellTown(t)
@@ -1640,7 +1638,7 @@ func TestOpenShellCheckSandboxGTRefusesWhenTheSourceCheckoutIsUnknown(t *testing
 
 // A create the gateway refuses asks whether the name is held, and a name no
 // sandbox holds leaves the create's own failure standing: nothing is deleted and
-// no further create runs (gt-vgm971).
+// no further create runs.
 func TestOpenShellPrepareCreateFailureWithTheNameFreeMakesNoFurtherCalls(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -2070,7 +2068,7 @@ func TestKubernetesDriverConfigMountsTheCacheClaimOutsideSandbox(t *testing.T) {
 // A kubernetes profile that names the shared cache claim points Go's build and
 // module caches into the two directories the seed Job fills, so a sandbox
 // compiles against the entries the seed wrote rather than whatever the image's
-// own defaults point at (gt-nposw).
+// own defaults point at.
 func TestContractGoCacheSetWhenClaimNamed(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -2099,8 +2097,7 @@ func TestContractGoCacheSetWhenClaimNamed(t *testing.T) {
 }
 
 // A kubernetes profile with no cache claim mounts nothing at sandboxCacheDir,
-// so the contract names neither cache and Go keeps the image's defaults
-// (gt-nposw).
+// so the contract names neither cache and Go keeps the image's defaults.
 func TestContractGoCacheAbsentWithoutClaim(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -2124,8 +2121,7 @@ func TestContractGoCacheAbsentWithoutClaim(t *testing.T) {
 }
 
 // A profile that is not the kubernetes driver has no claim mount, even when it
-// carries a claim name: an unset driver is docker, so both get neither key
-// (gt-nposw).
+// carries a claim name: an unset driver is docker, so both get neither key.
 func TestContractGoCacheAbsentOnOtherDriver(t *testing.T) {
 	t.Parallel()
 	for _, driver := range []string{"", DriverDocker} {
@@ -2156,7 +2152,7 @@ func TestContractGoCacheAbsentOnOtherDriver(t *testing.T) {
 
 // Each cache is the claim mount followed by exactly the seed Job's directory
 // name, so a seed that renames a directory moves the contract with it and the
-// sandbox never compiles against a directory the seed does not fill (gt-nposw).
+// sandbox never compiles against a directory the seed does not fill.
 // The check reads the relation back from the value rather than rebuilding it,
 // so a wrong join in production cannot pass as its own expectation.
 func TestContractGoCacheUsesSeedDirConstants(t *testing.T) {
@@ -2488,7 +2484,7 @@ func TestOpenShellPrepareRollbackRemovesTheRecord(t *testing.T) {
 
 // The common work path is the seat's start directory: every seat links its
 // worktree at /sandbox/gt/work, so Go's cache key holds that path and not the
-// seat's name (gt-f80lq2). The link command runs in a sandbox rooted in a temp
+// seat's name. The link command runs in a sandbox rooted in a temp
 // dir, so the test resolves the path the seat's shell starts in, not only the
 // argv populate issued.
 func TestSandboxCommonWorkLinksTheWorktree(t *testing.T) {
@@ -2540,7 +2536,7 @@ func TestSandboxCommonWorkLinksTheWorktree(t *testing.T) {
 	// The link is the last exec of populate, right after the redirect: the
 	// record is written on the host once the exec has succeeded. -T is pinned
 	// with the argv: without it, a real directory at the destination makes the
-	// command link inside it and exit 0 (gt-0b1ly9).
+	// command link inside it and exit 0.
 	calls := stageNames(fake.Calls())
 	if len(calls) < 2 {
 		t.Fatalf("openshell calls = %q; want the redirect and the link at the end", calls)
@@ -2810,7 +2806,7 @@ func TestCheckImageGTClassifiesDrift(t *testing.T) {
 
 // The registry client the spawn builds when none is injected carries an explicit
 // timeout, so a registry that stops answering ends the spawn with an error, and
-// an injected client is used as given (gt-jbuow).
+// an injected client is used as given.
 func TestRegistryHTTPClientIsBoundedWhenNoneIsGiven(t *testing.T) {
 	t.Parallel()
 	if got := registryHTTPClient(nil).Timeout; got != registryHTTPTimeout || got <= 0 {

@@ -135,8 +135,7 @@ func (f *fakePushGit) UpdateRef(ref, commit string) error {
 // anything is decided. A behind or equal origin counts as pushed, since the
 // clone fetches what origin holds. A local head that is ahead retries the plain
 // push, and a retry origin refuses is classified the same way, once. A diverged
-// branch is refused with the divergence named, and nothing is ever forced
-// (gt-gii34, gt-0361s2, gt-mqr7w1).
+// branch is refused with the divergence named, and nothing is ever forced.
 func TestPushOrAcceptRemoteAhead(t *testing.T) {
 	t.Parallel()
 	// git's refusal for a non-fast-forward push, over the lines git prints.
@@ -218,7 +217,7 @@ func TestPushOrAcceptRemoteAhead(t *testing.T) {
 // A sandbox rebases and pushes, so the host branch can hold a commit origin has
 // under another sha. When git cherry lists every local-only commit as "-", origin
 // holds the work by patch identity: the diverged branch is accepted and not
-// pushed again (gt-mqxa26).
+// pushed again.
 func TestPushDivergedAcceptedWhenLocalCommitsAreOnOrigin(t *testing.T) {
 	t.Parallel()
 	rejected := errors.New(" ! [rejected]        b -> b (non-fast-forward)")
@@ -240,7 +239,7 @@ func TestPushDivergedAcceptedWhenLocalCommitsAreOnOrigin(t *testing.T) {
 
 // A local commit origin does not hold by patch identity is a "+" line in git
 // cherry, so the divergence is refused with both heads, the merge-base and
-// "nothing is forced" named (gt-mqxa26).
+// "nothing is forced" named.
 func TestPushDivergedRefusedWhenLocalHasUniqueCommit(t *testing.T) {
 	t.Parallel()
 	rejected := errors.New(" ! [rejected]        b -> b (non-fast-forward)")
@@ -265,8 +264,7 @@ func TestPushDivergedRefusedWhenLocalHasUniqueCommit(t *testing.T) {
 }
 
 // A cherry that fails, or prints nothing for a diverged pair, is not a patch
-// match: the divergence is refused as it is today, and nothing is forced
-// (gt-mqxa26).
+// match: the divergence is refused as it is today, and nothing is forced.
 func TestPushDivergedRefusedWhenCherryFails(t *testing.T) {
 	t.Parallel()
 	rejected := errors.New(" ! [rejected]        b -> b (non-fast-forward)")
@@ -327,8 +325,7 @@ func divergedCloneScript(defaultHead string) map[string][]gitReply {
 
 // A clone whose head is origin's default-branch head holds no commit that
 // branch lacks, so the refused push loses nothing, whatever origin's copy of
-// the seat's branch holds. The stop goes on and nothing is pushed again
-// (gt-kid05s).
+// the seat's branch holds. The stop goes on and nothing is pushed again.
 func TestPushDivergedAcceptedWhenCloneHeadIsOnOriginDefault(t *testing.T) {
 	t.Parallel()
 	b, s := scriptedStopBackend(t, divergedCloneScript("aaa"))
@@ -341,7 +338,7 @@ func TestPushDivergedAcceptedWhenCloneHeadIsOnOriginDefault(t *testing.T) {
 }
 
 // A clone whose head is behind origin's default-branch head holds no commit
-// outside it either, so the stop goes on (gt-kid05s).
+// outside it either, so the stop goes on.
 func TestPushDivergedAcceptedWhenCloneHeadIsBehindOriginDefault(t *testing.T) {
 	t.Parallel()
 	b, s := scriptedStopBackend(t, divergedCloneScript("ccc"))
@@ -355,7 +352,7 @@ func TestPushDivergedAcceptedWhenCloneHeadIsBehindOriginDefault(t *testing.T) {
 
 // A count of the clone's commits outside origin's default branch that git
 // cannot give, by a failed command or an unparseable reply, is no answer: the
-// divergence is refused as it is today, and nothing is forced (gt-kid05s).
+// divergence is refused as it is today, and nothing is forced.
 func TestPushDivergedRefusedWhenCloneCountFails(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -388,7 +385,7 @@ func TestPushDivergedRefusedWhenCloneCountFails(t *testing.T) {
 
 // A clone with a commit outside origin's default branch that origin lacks by
 // patch identity stays refused: the count is 1, and git cherry lists that
-// commit as "+", so the patch check does not accept it (gt-kid05s).
+// commit as "+", so the patch check does not accept it.
 func TestPushDivergedRefusedWhenCloneHasUniqueCommit(t *testing.T) {
 	t.Parallel()
 	replies := divergedCloneScript("ccc")
@@ -407,12 +404,11 @@ func TestPushDivergedRefusedWhenCloneHasUniqueCommit(t *testing.T) {
 
 // TestPushRecordsThePublishedTip pins that every accepted push records the host
 // head at refs/gt/published/<branch>, a refused push records nothing, and a
-// failed record is reported to the warning writer without failing the push
-// (gt-iiwpry). A push that recreates a published branch origin deleted warns
+// failed record is reported to the warning writer without failing the push.
+// A push that recreates a published branch origin deleted warns
 // naming the branch and head, while a new or still-present branch warns
 // nothing. A failed read of the published marker, of origin or of the host head
-// keeps the push and writes its own line naming the branch and the error
-// (gt-gjbcu2).
+// keeps the push and writes its own line naming the branch and the error.
 func TestPushRecordsThePublishedTip(t *testing.T) {
 	t.Parallel()
 	rejected := errors.New(" ! [rejected]        b -> b (non-fast-forward)")
@@ -475,7 +471,7 @@ func (f *fakePublishedGit) UpdateRef(ref, commit string) error {
 
 // markPublished records the branch head at refs/gt/published/<branch>; a second
 // call after the head moved moves it, a Rev failure writes nothing, and an
-// UpdateRef failure returns its error (gt-bk46k4).
+// UpdateRef failure returns its error.
 func TestMarkPublished(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -513,7 +509,7 @@ func TestMarkPublished(t *testing.T) {
 }
 
 // TestHostTipSuperseded pins that a host head at or behind the published tip is
-// superseded, and that a head past it, a missing ref or a failed read is not (gt-bcizpl).
+// superseded, and that a head past it, a missing ref or a failed read is not.
 func TestHostTipSuperseded(t *testing.T) {
 	t.Parallel()
 	published := map[string]string{publishedRef("b"): "bbb"}
@@ -570,7 +566,7 @@ func (f *fakeHostBranchGit) Rev(ref string) (string, error) {
 // TestFastForwardHost pins that a superseded host branch is moved to origin's tip
 // by a backup ref then a reset, never a push; that a dirty worktree, a failed
 // backup, a failed reset and a head that is not origin's tip each refuse, and a
-// refusal writes no backup and runs no reset (gt-bcizpl).
+// refusal writes no backup and runs no reset.
 func TestFastForwardHost(t *testing.T) {
 	t.Parallel()
 	const (
@@ -613,7 +609,7 @@ func TestFastForwardHost(t *testing.T) {
 // TestPushMovesASupersededHostBranch pins that a diverged host branch whose tip
 // was published and that origin has replaced is moved to origin's tip with the
 // old tip backed up, and that every other diverged case is refused with nothing
-// moved (gt-bcizpl). A nil host goes through pushOrAcceptRemoteAhead with an
+// moved. A nil host goes through pushOrAcceptRemoteAhead with an
 // empty workDir, the case a push with no host worktree still refuses.
 func TestPushMovesASupersededHostBranch(t *testing.T) {
 	t.Parallel()

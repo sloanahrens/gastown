@@ -65,7 +65,7 @@ func TestOpenshellHalfMadeClaimLifeSpawnHoldsThenReleases(t *testing.T) {
 
 // TestOpenshellHalfMadeClaimLifeRollback: a failed populate revokes the seat token
 // while the claim lock is held, then removes the claim; a failed delete unlocks it
-// and revokes nothing (gt-5j8bcy).
+// and revokes nothing.
 func TestOpenshellHalfMadeClaimLifeRollback(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -111,7 +111,7 @@ func TestOpenshellHalfMadeClaimLifeRollback(t *testing.T) {
 }
 
 // TestOpenshellHalfMadeClaimLifeRemovalFailureIsNamed: a claim whose removal fails
-// after the record is a warning, and its lock is free (gt-5j8bcy).
+// after the record is a warning, and its lock is free.
 func TestOpenshellHalfMadeClaimLifeRemovalFailureIsNamed(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -141,7 +141,7 @@ func TestOpenshellHalfMadeClaimLifeRemovalFailureIsNamed(t *testing.T) {
 
 // TestOpenshellHalfMadeClaimLifeUnwritableClaimRollsBack: a claim write that fails
 // under the lock rolls back with the claim held, so the seat token is revoked before
-// the lock is released and no record is written (gt-5j8bcy).
+// the lock is released and no record is written.
 func TestOpenshellHalfMadeClaimLifeUnwritableClaimRollsBack(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -174,8 +174,7 @@ func TestOpenshellHalfMadeClaimLifeUnwritableClaimRollsBack(t *testing.T) {
 
 // TestOpenshellHalfMadeClaimLifeRefusedClaim: a claim refused before its lock is
 // taken may be another writer's, so the spawn deletes only the sandbox it created,
-// revokes no seat token, and leaves the record and the other writer's claim alone
-// (gt-5j8bcy).
+// revokes no seat token, and leaves the record and the other writer's claim alone.
 func TestOpenshellHalfMadeClaimLifeRefusedClaim(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

@@ -194,8 +194,7 @@ func TestOpenShellOpsProgressSampleTranscriptReadFailureIsUnknown(t *testing.T) 
 func TestOpenShellOpsProgressSampleReportsNoSession(t *testing.T) {
 	t.Parallel()
 	// A Dead answer over a non-terminal gateway phase names the phase, so a
-	// seat the gateway still calls Ready is told from one whose sandbox is gone
-	// (gt-1qx6lm).
+	// seat the gateway still calls Ready is told from one whose sandbox is gone.
 	tests := []struct {
 		name        string
 		fake        *sandbox.Fake
@@ -345,7 +344,7 @@ func TestOpenShellOpsDeleteRemovesTheSandboxAndItsRecord(t *testing.T) {
 // TestDeleteSeatSandbox: every seat delete logs how the seat ended, read from
 // its ended marker before the sandbox that holds it goes. The marker's text is
 // logged in full, a failed read is named "marker unread" and never stops the
-// delete, and a sandbox that is already gone logs nothing (gt-s76jzi).
+// delete, and a sandbox that is already gone logs nothing.
 func TestDeleteSeatSandbox(t *testing.T) {
 	t.Parallel()
 	const markerText = "1700000000 1 2"
@@ -651,7 +650,7 @@ func TestOpenShellOpsPushWorkWithoutACloneRefusesWithoutCalling(t *testing.T) {
 }
 
 // The in-sandbox runner passes git -C <clone dir> and the arguments to the
-// sandbox client as separate elements, and returns what git wrote (gt-c8rbn5).
+// sandbox client as separate elements, and returns what git wrote.
 func TestSandboxGitExecPassesGitDashCAndTheArguments(t *testing.T) {
 	t.Parallel()
 	fake := &sandbox.Fake{Reply: map[string]string{"exec": " M gastown/x.go\n"}}
@@ -677,7 +676,7 @@ func TestSandboxGitExecPassesGitDashCAndTheArguments(t *testing.T) {
 
 // An argument after the verb is never git's global option, so an attached form
 // of -c or -C reaches the subcommand instead of being refused as the global
-// flag (gt-c8rbn5).
+// flag.
 func TestSandboxGitExecSendsAnAttachedShortOption(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -710,7 +709,7 @@ func TestSandboxGitExecSendsAnAttachedShortOption(t *testing.T) {
 }
 
 // A sandbox the client reports as gone has no clone left to read, so the
-// runner answers ErrNothingToPush rather than a git failure (gt-c8rbn5).
+// runner answers ErrNothingToPush rather than a git failure.
 func TestSandboxGitExecOfAGoneSandboxIsNothingToPush(t *testing.T) {
 	t.Parallel()
 	fake := &sandbox.Fake{
@@ -726,7 +725,7 @@ func TestSandboxGitExecOfAGoneSandboxIsNothingToPush(t *testing.T) {
 }
 
 // Any other client failure comes back wrapped with the git verb and the
-// sandbox name, since the caller never saw the command it ran (gt-c8rbn5).
+// sandbox name, since the caller never saw the command it ran.
 func TestSandboxGitExecClientErrorNamesTheVerbAndTheSandbox(t *testing.T) {
 	t.Parallel()
 	fake := &sandbox.Fake{
@@ -745,7 +744,7 @@ func TestSandboxGitExecClientErrorNamesTheVerbAndTheSandbox(t *testing.T) {
 // With no runner linked a caller is refused, not handed the host worktree: a
 // sandbox seat's stub holds none of its work. This binary links the openshell
 // implementation, which TestOpenShellOpsHooksAreWiredToTheRecordBackend
-// checks; the seam here is what an unlinked binary runs (gt-c8rbn5).
+// checks; the seam here is what an unlinked binary runs.
 func TestSandboxGitRunnerRefusesWhenNoRunnerIsLinked(t *testing.T) {
 	t.Parallel()
 	runner, err := sandboxGitRunner(nil, "/town", SandboxRecord{Session: openshellTestSession})
@@ -768,7 +767,7 @@ func TestSandboxGitRunnerRefusesWhenNoRunnerIsLinked(t *testing.T) {
 
 // A clone dir that is empty, relative, or holds ".." or a newline is refused
 // before anything is sent; a valid one reaches the client as separate argv
-// elements (gt-c8rbn5).
+// elements.
 func TestSandboxGitExecRefusesACloneDirBeforeSending(t *testing.T) {
 	t.Parallel()
 	rec := pushRec("polecat/cheedo/gt-hwpfq+abc")
@@ -816,7 +815,7 @@ func TestSandboxGitExecRefusesACloneDirBeforeSending(t *testing.T) {
 
 // A verb outside the allowlist, each option shape that can change what git
 // runs, and an argument holding a newline or NUL are refused before anything
-// is sent to the sandbox (gt-c8rbn5).
+// is sent to the sandbox.
 func TestSandboxGitExecRefusesAVerbOrAnOptionBeforeSending(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -864,7 +863,7 @@ func TestSandboxGitExecRefusesAVerbOrAnOptionBeforeSending(t *testing.T) {
 }
 
 // The checkpoint revert guard runs its plumbing reads in a sandbox seat's
-// clone through this same runner (gt-fzuvn5), so the verbs it issues must be
+// clone through this same runner, so the verbs it issues must be
 // ones the refusal lets through: a refused `write-tree` fails the guard closed
 // and no checkpoint of the seat's work is ever created. internal/daemon's
 // TestCheckpointRevertGuardSandboxRunsOnlyAllowedVerbs records what the guard
@@ -872,7 +871,7 @@ func TestSandboxGitExecRefusesAVerbOrAnOptionBeforeSending(t *testing.T) {
 // keep a verb outside every caller's needs, such as gc, refused. The guard
 // reads the base ref's URL with `remote get-url` (CleanDefaultBranchBaseRef),
 // so that shape reaches the sandbox while a remote subcommand that writes the
-// clone's configuration is refused naming the subcommand (gt-fzuvn5).
+// clone's configuration is refused naming the subcommand.
 func TestSandboxGitRefusalAcceptsTheCheckpointRevertGuardVerbs(t *testing.T) {
 	t.Parallel()
 	const target = "0f9c2a3b4d5e6f708192a3b4c5d6e7f8091a2b3c"
@@ -928,7 +927,7 @@ func TestSandboxGitRefusalAcceptsTheCheckpointRevertGuardVerbs(t *testing.T) {
 }
 
 // The overrun guard reads the pushed head's committer time with `log -1`, a
-// verb the sandbox admits; `show -s` stays refused (gt-912rx7).
+// verb the sandbox admits; `show -s` stays refused.
 func TestSandboxGitRefusalAcceptsTheCommitTimeRead(t *testing.T) {
 	t.Parallel()
 	const head = "3b3697fe0c1d2e3f405162738495a6b7c8d9e0f1"
@@ -947,7 +946,7 @@ func TestSandboxGitRefusalAcceptsTheCommitTimeRead(t *testing.T) {
 	}
 }
 
-// Only the overrun count's untracked listing reaches a sandbox clone (gt-grwpd0).
+// Only the overrun count's untracked listing reaches a sandbox clone.
 func TestSandboxGitRefusalLsFilesOnlyTheUntrackedListing(t *testing.T) {
 	t.Parallel()
 	const lsFiles = "ls-" + "files" // split so the tree-scan guard does not read this data as a listing
@@ -979,7 +978,7 @@ func TestSandboxGitRefusalLsFilesOnlyTheUntrackedListing(t *testing.T) {
 }
 
 // Only the untracked-line count's grep reaches a sandbox clone, with an empty
-// pattern over relative paths inside it (gt-lmjw6x).
+// pattern over relative paths inside it.
 func TestSandboxGitRefusalGrepCountOnlyTheUntrackedCount(t *testing.T) {
 	t.Parallel()
 	const literal = "--literal-pathspecs"

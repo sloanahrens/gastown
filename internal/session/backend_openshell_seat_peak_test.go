@@ -70,7 +70,7 @@ func seatPeakWarnings(b *openshellBackend) *[]string {
 // TestSeatPeakReadRunsBeforeTheSeatSandboxIsDeleted pins the read's place in
 // the seat's end: the recorder is handed the record, the town root, the exec
 // seam and the time the read was taken, and the sandbox is deleted straight
-// after it, since the peak is gone with the sandbox (gt-wi50nw).
+// after it, since the peak is gone with the sandbox.
 func TestSeatPeakReadRunsBeforeTheSeatSandboxIsDeleted(t *testing.T) {
 	t.Parallel()
 	fake := &sandbox.Fake{Reply: map[string]string{"exec": "peak text\n"}}
@@ -122,7 +122,7 @@ func TestSeatPeakReadRunsBeforeTheSeatSandboxIsDeleted(t *testing.T) {
 
 // TestSeatPeakFailedReadWritesNoRowAndTheSeatEndCompletes is the seat end's
 // best effort: a read the gateway refuses writes no row, warns, and the
-// sandbox is still deleted, so a lost peak never keeps a seat alive (gt-wi50nw).
+// sandbox is still deleted, so a lost peak never keeps a seat alive.
 func TestSeatPeakFailedReadWritesNoRowAndTheSeatEndCompletes(t *testing.T) {
 	t.Parallel()
 	fake := &sandbox.Fake{
@@ -206,7 +206,7 @@ func TestSeatPeakHungReadWritesNoRowAndTheSeatEndCompletes(t *testing.T) {
 
 // TestSeatPeakProductionBoundIsTheDefault pins what a binary with no test value
 // does: the recorder is handed a context bounded by seatPeakTimeout, so the
-// production default is exercised and not only a value a test sets (gt-b3yb24).
+// production default is exercised and not only a value a test sets.
 func TestSeatPeakProductionBoundIsTheDefault(t *testing.T) {
 	t.Parallel()
 	fake := &sandbox.Fake{}
@@ -214,7 +214,7 @@ func TestSeatPeakProductionBoundIsTheDefault(t *testing.T) {
 	writeOpsRecord(t, b)
 	// The deadline is set between start and inside, so whatever the delete takes
 	// it lies within seatPeakTimeout of both: the production default, not a
-	// test's own value (gt-nyiu1v).
+	// test's own value.
 	start := time.Now()
 	var inside time.Time
 	var deadline time.Time
@@ -246,7 +246,7 @@ func TestSeatPeakProductionBoundIsTheDefault(t *testing.T) {
 // reported: a delete that fails keeps the record and the sandbox, so the next
 // attempt reads the peak again, and the seat's end must not also say the row is
 // lost. Warning there logged a peak warning on every seat delete whose gateway
-// was not live (gt-b3yb24).
+// was not live.
 func TestSeatPeakReadLostToAFailedDeleteIsNotWarned(t *testing.T) {
 	t.Parallel()
 	fake := &sandbox.Fake{
