@@ -759,8 +759,8 @@ func (m *SessionManager) Start(polecat string, opts SessionStartOptions) error {
 	// If an existing session's pane process has died, kill the stale session
 	// and proceed rather than returning ErrSessionRunning.
 	//
-	// For zombie detection, use IsAgentAliveChecked directly rather than the
-	// heartbeat-primary isSessionStale path. The pane process is often a
+	// For zombie detection, use IsAgentAliveChecked directly rather than a
+	// heartbeat-primary check. The pane process is often a
 	// shell or wrapper that outlives the agent, so heartbeat-fresh + pane-PID
 	// alive can hide a dead agent — wedging gt session restart with
 	// ErrSessionRunning on the very zombie state recovery is meant to handle.
@@ -1348,18 +1348,6 @@ func rigBackend(townRoot, rig string) (string, error) {
 		return beads.BackendDolt, nil
 	}
 	return name, nil
-}
-
-// isSessionStale checks if a tmux session's pane process has died.
-// A stale session exists in tmux but its main process (the agent) is no longer running.
-// This happens when the agent crashes during startup but tmux keeps the dead pane.
-// Delegates to isSessionProcessDead to avoid duplicating process-check logic.
-func (m *SessionManager) isSessionStale(sessionID string) bool {
-	var probe sessionProbe
-	if m.tmux != nil {
-		probe = m.tmux
-	}
-	return isSessionProcessDead(probe, sessionID, filepath.Dir(m.rig.Path))
 }
 
 // Stop terminates a polecat session and deletes the sandbox it ran in. When
