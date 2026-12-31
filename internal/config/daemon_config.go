@@ -473,7 +473,7 @@ type PatrolsConfig struct {
 	ScheduledSlings json.RawMessage `json:"scheduled_slings,omitempty"`
 
 	// LandingWorker lands work beads labeled gt:ready-to-land, one worker per rig
-	// (ADR 0004, gt-v4ssj.2). Opt-in: absent or enabled=false never lands.
+	// (ADR 0004). Opt-in: absent or enabled=false never lands.
 	LandingWorker *LandingWorkerConfig `json:"landing_worker,omitempty"`
 
 	// Steward and StewardPlan are retired job-runner patrol keys (gt-4rizh): nothing
@@ -514,7 +514,7 @@ type PatrolsConfig struct {
 	QuotaDog    json.RawMessage `json:"quota_dog,omitempty"`
 	QuotaResume json.RawMessage `json:"quota_resume,omitempty"`
 
-	// Witness, Deacon and PatrolWatchdog are retired (gt-4k3fj.6.1, ADR 0005):
+	// Witness, Deacon and PatrolWatchdog are retired (ADR 0005):
 	// nothing reads them. Declared so a daemon.json carrying them still decodes
 	// strictly and is kept verbatim through a rewrite so operator data is not
 	// dropped; delete by hand.
@@ -803,7 +803,7 @@ type WispReaperConfig struct {
 	// of the events table older than it are deleted in counted batches, and only
 	// those the events archive has already written out (gt-2i850). A database
 	// with no archive watermark deletes nothing. Empty leaves the step off
-	// (gt-hk21d, opt-in because deleting audit rows is the operator's call).
+	// (opt-in because deleting audit rows is the operator's call).
 	EventsRetentionStr string `json:"events_retention,omitempty"`
 
 	// ExtraBeadsRoots are directories searched for a database's beads
@@ -1024,7 +1024,7 @@ type ScheduledMaintenanceConfig struct {
 	ArchiveDir string `json:"archive_dir,omitempty"`
 
 	// TownStateBackupRoot is where the nightly town-state backup writes its
-	// dated nights (internal/daemon/town_state_nightly.go, gt-5dgbcy). A nil
+	// dated nights (internal/daemon/town_state_nightly.go). A nil
 	// pointer is the key left out of a present section: the step alerts rather
 	// than reads it as off, so a backup that does nothing because nobody set
 	// its root is never silent. A pointer to the empty string turns the step
@@ -2935,7 +2935,7 @@ func (c *FindingsFilerConfig) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// PatrolScanConfig configures the patrol_scan tick (ADR 0005, gt-4k3fj.6):
+// PatrolScanConfig configures the patrol_scan tick (ADR 0005):
 // the deterministic Go replacement for the witness LLM's patrol. Per rig it
 // restarts confirmed-dead polecats holding unfinished, unheld work through the
 // supervisor, closes orphaned work molecules of polecats that no longer exist,
@@ -3248,7 +3248,7 @@ func (c *SpecDispatchConfig) StoryPointsLintBudgetRequired() bool {
 }
 
 // TierSweepConfig holds configuration for the tier_sweep patrol
-// (internal/daemon/tier_sweep.go, gt-vsct7.5).
+// (internal/daemon/tier_sweep.go).
 type TierSweepConfig struct {
 	// Enabled turns the sweep on. Defaults to false: it runs the shell,
 	// integration and race tiers, so the operator opts in.
@@ -3284,7 +3284,7 @@ type TierSweepConfig struct {
 	// later cycle on a tip the record already judged: the old adoption of any
 	// finished result. False, the default, runs a fresh sweep on an unchanged
 	// red tip, so a red hold re-sweeps instead of stopping (gt-6prkmp). The
-	// tier sweep reads this key (gt-ntnk8b reads it).
+	// tier sweep reads this key.
 	ReuseFinishedResult bool `json:"reuse_finished_result,omitempty"`
 }
 

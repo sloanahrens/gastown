@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// The two-file layout (gt-y3pgh.7, D5 Q2). A town's config used to be
+// The two-file layout (D5 Q2). A town's config used to be
 // spread over mayor/town.json, mayor/rigs.json, mayor/overseer.json,
 // mayor/daemon.json and settings/escalation.json beside settings/config.json.
 // The two-file layout keeps two of them:
@@ -60,7 +60,7 @@ var sections = []section{
 	{dir: "mayor", file: "overseer.json", host: MachineConfigFile, key: "overseer"},
 	{dir: "mayor", file: "daemon.json", host: OperatorConfigFile, key: "daemon"},
 	{dir: "settings", file: "escalation.json", host: OperatorConfigFile, key: "escalation"},
-	// The town's signed lease (internal/ring, gt-6mlik.1) is not a retired
+	// The town's signed lease (internal/ring) is not a retired
 	// file: the machine file carries it as a section by design.
 	{host: MachineConfigFile, key: ringKey},
 }

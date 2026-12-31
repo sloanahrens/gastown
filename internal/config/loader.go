@@ -22,7 +22,7 @@ import (
 // resolveConfigMu serializes agent config resolution across all callers.
 // It dates from when resolutions shared a process-global agent registry.
 // Each resolution now builds its own registry for its town and rig
-// (AgentRegistryFor, gt-rg4f1), so the lock no longer guards registry state;
+// (AgentRegistryFor), so the lock no longer guards registry state;
 // it is kept so this fix does not also change resolution concurrency.
 var resolveConfigMu sync.Mutex
 
