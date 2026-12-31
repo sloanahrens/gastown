@@ -21,7 +21,7 @@ func TestManagedTargetKey(t *testing.T) {
 }
 
 // CheckManagedClaudeSettings passes only a file that exists, parses and
-// carries the managed hooks for its key (gt-4k3fj.8.3).
+// carries the managed hooks for its key.
 func TestCheckManagedClaudeSettings(t *testing.T) {
 	t.Parallel()
 	home := HomeAt(t.TempDir())

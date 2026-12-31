@@ -104,12 +104,12 @@ func applyOverride(result, override *HooksConfig) *HooksConfig {
 //
 // For a bare tool-name matcher (no parentheses, e.g. "Bash", "Edit|Write"),
 // a same-matcher override entry instead UNIONS its Hooks into the base
-// entry's Hooks list (gt-5ihs). Bare tool-name matchers are how every
+// entry's Hooks list. Bare tool-name matchers are how every
 // PreToolUse guard must route post-fix — Claude Code's matcher only ever
 // matches the tool name, so the built-in guards (pr-workflow,
 // dangerous-command, container-suite, bd-close-invariant) all share
 // shellExecutingToolMatcher ("Bash|Monitor"), and none carries an If field
-// (gt-3mp1) — each self-inspects tool_input.command instead. A role
+// — each self-inspects tool_input.command instead. A role
 // override (e.g. polecat-paths) and operator-supplied overrides may still
 // target the same bare tool-name matcher, with or without an If field of
 // their own, so a same-matcher override must UNION rather than replace:

@@ -9,7 +9,7 @@ import (
 )
 
 // Every Claude role's install writes the managed hooks gt hooks sync writes
-// for its key, not a static template (gt-4k3fj.8.3).
+// for its key, not a static template.
 func TestInstallForRole_ClaudeRolesGetManagedHooks(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct{ role, sub, key string }{
@@ -324,7 +324,7 @@ func TestInstallForRole_PolecatFailsClosedOnCorruptExistingSettings(t *testing.T
 }
 
 // An existing Claude settings file has its hooks replaced by the managed set
-// and keeps every other field (gt-4k3fj.8.3).
+// and keeps every other field.
 func TestInstallForRole_SyncsExistingKeepsOtherFields(t *testing.T) {
 	t.Parallel()
 	home := HomeAt(t.TempDir())

@@ -156,7 +156,7 @@ func TestValidTarget(t *testing.T) {
 		{"crew", true},
 		{"polecats", true},
 		{"polecat", true},
-		{"mayor", false}, // role retired (gt-rwp7z)
+		{"mayor", false}, // role retired
 		{"rig", false},
 		{"gastown/rig", false},
 		{"gastown/crew", true},
@@ -189,7 +189,7 @@ func TestNormalizeTarget(t *testing.T) {
 		{"polecat", "polecats", true},
 		{"gastown/polecats", "gastown/polecats", true},
 		{"gastown/polecat", "gastown/polecats", true},
-		{"mayor", "", false}, // role retired (gt-rwp7z)
+		{"mayor", "", false}, // role retired
 		{"invalid", "", false},
 		{"gastown/invalid", "", false},
 	}
@@ -583,7 +583,7 @@ func TestComputeExpectedNoBase(t *testing.T) {
 	// The mayor has no PreToolUse override of its own: it must still carry
 	// the ungated base guards from DefaultBase. dangerous-command comes from
 	// DefaultBase, so an override that replaced rather than unioned its
-	// shellExecutingToolMatcher entry would silently drop it (gt-8ki9).
+	// shellExecutingToolMatcher entry would silently drop it.
 	mayor, err := home.computeExpected("mayor")
 	if err != nil {
 		t.Fatalf("home.computeExpected(mayor) failed: %v", err)
@@ -603,7 +603,7 @@ func TestComputeExpectedNoBase(t *testing.T) {
 // (echo x{"a"}y, any JSON/dict literal), or an argument-position $(...)
 // substitution — as matching ANY pattern, so a deny hook gated by a
 // leading-* glob fires on unrelated commands. That took out a share of the
-// witness's patrol traffic (gt-3mp1). A guard that needs to discriminate on
+// witness's patrol traffic. A guard that needs to discriminate on
 // the command text must read tool_input.command off stdin instead, which is
 // what every built-in guard now does; an If that creeps back into the
 // defaults reintroduces the failure, so assert its absence here rather than
@@ -636,7 +636,7 @@ func TestBuiltinHooksNeverUseIf(t *testing.T) {
 // guard (one that reads tool_input.command off stdin and inspects it
 // directly, like dangerous-command and patrol-loop) needs, since it must run
 // unconditionally rather than depend on an "if" permission-glob to decide
-// when it's even invoked (gt-qqfy).
+// when it's even invoked.
 func requireUngatedGuardCommand(t *testing.T, label string, cfg *HooksConfig, commandSubstring string) {
 	t.Helper()
 	entry, ok := findPreToolUse(cfg, shellExecutingToolMatcher)
@@ -686,7 +686,7 @@ func TestComputeExpectedPolecatsGetPolecatPathsGuard(t *testing.T) {
 		t.Errorf("polecats shell entry missing %q, got: %+v", guardCommand, shellEntry.Hooks)
 	}
 	// The base's own guards share the bare shellExecutingToolMatcher matcher
-	// and must survive the union (gt-5ihs, gt-3mp1): pr-workflow, dangerous-command,
+	// and must survive the union: pr-workflow, dangerous-command,
 	// container-suite and bd-close-invariant are all self-filtering hooks with
 	// no If.
 	requireUngatedGuardCommand(t, "gastown/polecats", polecats, "tap guard pr-workflow")
@@ -763,7 +763,7 @@ func TestComputeExpectedWorkerRolesGetScriptFilesGuard(t *testing.T) {
 		if err != nil {
 			t.Fatalf("home.computeExpected(%s): %v", target, err)
 		}
-		// Bash is not judged by this guard (gt-b43ra): no entry under a shell
+		// Bash is not judged by this guard: no entry under a shell
 		// matcher may carry it.
 		for _, entry := range cfg.PreToolUse {
 			if !strings.Contains(entry.Matcher, "Bash") {
@@ -814,7 +814,7 @@ func TestComputeExpectedWorkerRolesGetScriptFilesGuard(t *testing.T) {
 // bd-create-store is declared in DefaultBase, so every role receives it as an
 // ungated guard on the shell-executing matcher. It self-filters on the polecat
 // role, and losing the entry would leave a polecat free to file a rig work bug
-// into the town store where its dispatcher never sees it (hq-mk51i).
+// into the town store where its dispatcher never sees it.
 func TestComputeExpectedBdCreateStoreGuardIsTownWide(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
@@ -960,7 +960,7 @@ func TestComputeExpectedPermissionRequestGuardReachesGeneratedSettings(t *testin
 	}
 
 	// Interactive roles must carry no PermissionRequest entry at all — their
-	// prompts stay with the person at the pane (gt-8stz).
+	// prompts stay with the person at the pane.
 	for _, target := range []string{"crew", "mayor", "witness", "refinery", "deacon"} {
 		cfg, err := home.computeExpected(target)
 		if err != nil {
@@ -1134,7 +1134,7 @@ func TestDiscoverTargets(t *testing.T) {
 		}
 	}
 	// A town may still hold the deleted roles' directories: they are not
-	// settings targets (gt-4k3fj.6.1, gt-rwp7z).
+	// settings targets.
 	for _, retired := range []string{"mayor", "deacon", "testrig/witness"} {
 		if found[retired] {
 			t.Errorf("retired role directory %q discovered as a target", retired)
@@ -1361,9 +1361,9 @@ func TestNoPreToolUseMatcherContainsParenthesis(t *testing.T) {
 	}
 }
 
-// A hooks-base.json written before gt costs was deleted (gt-638go.2) carries
+// A hooks-base.json written before gt costs was deleted carries
 // a Stop hook running "gt costs record". It must not reach the expected
-// config, or every sync rewrites a hook that fails on every Stop (gt-31vjc).
+// config, or every sync rewrites a hook that fails on every Stop.
 func TestComputeExpectedDropsRetiredCommandHooks(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()

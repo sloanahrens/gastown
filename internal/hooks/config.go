@@ -30,7 +30,7 @@ type HookEntry struct {
 // run 'rm -rf', a force push, or an unwrapped test suite through Monitor and
 // skip pr-workflow, dangerous-command, container-suite and bd-close-invariant
 // entirely, since Claude Code's hooks[].matcher only ever matches the tool
-// name (gt-5ihs) and none of these matchers named "Monitor" (gt-vx2mm).
+// name and none of these matchers named "Monitor".
 //
 // Add a tool here whenever Claude Code ships another one whose tool_input
 // carries a "command" field for a shell invocation (e.g. a future
@@ -48,9 +48,9 @@ type Hook struct {
 	// that Claude Code evaluates against the tool call in addition to the
 	// entry's Matcher. Matcher only ever matches the TOOL NAME (exact or
 	// regex, e.g. "Bash"); command-pattern conditions belong here, not in
-	// Matcher — a pattern written into Matcher never fires (gt-5ihs).
+	// Matcher — a pattern written into Matcher never fires.
 	//
-	// No BUILT-IN guard sets this field (gt-3mp1): Claude Code's "if"
+	// No BUILT-IN guard sets this field: Claude Code's "if"
 	// evaluator resolves commands it cannot statically analyze (a brace
 	// group containing a quoted string, an argument-position $(...)
 	// substitution) as matching ANY pattern, so a deny hook gated by a
@@ -363,13 +363,13 @@ func Merge(base, override *HooksConfig) *HooksConfig {
 // The successor picks up hooked work via SessionStart hook (gt prime --hook).
 func DefaultOverrides() map[string]*HooksConfig {
 	return map[string]*HooksConfig{
-		// Polecats: auto-run gt done on session Stop (gas-lob).
+		// Polecats: auto-run gt done on session Stop.
 		// Catches the "idle polecat" problem: polecats that finish work but
 		// forget to call gt done before the session ends. The polecat-stop-check
 		// command is idempotent — it checks heartbeat state and branch commits
 		// before deciding whether to run gt done.
 		//
-		// The same override carries the polecat-paths guard (gt-hmaf): a polecat
+		// The same override carries the polecat-paths guard: a polecat
 		// works in exactly one worktree, and one that edits a sibling's worktree
 		// corrupts a branch its owner cannot see (a local-model polecat did
 		// exactly that on 2026-09-16, editing CORAL's copy of
@@ -379,8 +379,8 @@ func DefaultOverrides() map[string]*HooksConfig {
 		// shellExecutingToolMatcher entry rather than replacing it, so the town-wide guards (pr-
 		// workflow, dangerous-command, container-suite) stay in force here.
 		//
-		// It also drains the session's nudge queue after every tool call
-		// (gt-drwph). The overrun guard queues its split-proposal nudge, and the
+		// It also drains the session's nudge queue after every tool call.
+		// The overrun guard queues its split-proposal nudge, and the
 		// UserPromptSubmit drain never fires while a polecat runs tool turns, so
 		// the nudge expired unseen.
 		"polecats": {
@@ -434,8 +434,8 @@ func DefaultOverrides() map[string]*HooksConfig {
 				{
 					// The interactive question tool is never answerable here,
 					// and the dialog it raises parks the session while tmux
-					// still reports it running — a polecat sat 4h26m on one
-					// (gt-163k8), and nothing sweeps such a dialog away.
+					// still reports it running — a polecat sat 4h26m on one,
+					// and nothing sweeps such a dialog away.
 					// Denying the tool the model calls on its own
 					// initiative is the half the PermissionRequest guard below
 					// cannot reach: that event answers a prompt the harness
@@ -448,14 +448,14 @@ func DefaultOverrides() map[string]*HooksConfig {
 				},
 			},
 			// An ask raised for a polecat has nobody to answer it, so the
-			// session parks while still reading as running (gt-8stz). The
+			// session parks while still reading as running. The
 			// guard turns the ask into a denial that names a retry that will
 			// not ask. Interactive roles carry no PermissionRequest entry, so
 			// their prompts keep reaching a person.
 			//
 			// The shell entry uses shellExecutingToolMatcher so a Monitor
 			// call, which runs the same command shape and can raise the same
-			// prompt, is denied instead of parking the session (gt-nol0q).
+			// prompt, is denied instead of parking the session.
 			PermissionRequest: []HookEntry{
 				{
 					Matcher: shellExecutingToolMatcher,
@@ -473,7 +473,7 @@ func DefaultOverrides() map[string]*HooksConfig {
 				},
 			},
 		},
-		// Crew workers: auto-cycle session on context compaction (gt-op78).
+		// Crew workers: auto-cycle session on context compaction.
 		// Instead of compacting (lossy), replace with fresh session that
 		// inherits hooked work. The --cycle flag does: collect state →
 		// send handoff mail → respawn pane with fresh Claude instance.
@@ -711,7 +711,7 @@ type configHome struct {
 }
 
 // GTDir is the per-user .gt directory, $GT_HOME/.gt else ~/.gt: the one
-// reader of GT_HOME (gt-y3pgh.2). Hook configs and gt's runtime data files
+// reader of GT_HOME. Hook configs and gt's runtime data files
 // (logs, command usage, cost records) live there.
 func GTDir() string { return envConfigHome().primaryDir() }
 
@@ -782,7 +782,7 @@ func overrideFileIn(dir, target string) string {
 
 // overrideEditPath returns the override file `gt hooks override` should open:
 // the one the cascading read finds, so an edit lands on the override in effect,
-// else the primary write target for a new override (gt-arz8h). A stat failure
+// else the primary write target for a new override. A stat failure
 // other than not-exist is returned rather than read as a missing override.
 func (h configHome) overrideEditPath(target string) (string, error) {
 	for _, dir := range h.configDirs() {
@@ -915,11 +915,11 @@ func ValidTarget(target string) bool {
 func DefaultBase() *HooksConfig {
 	return &HooksConfig{
 		// PreToolUse guards all route through the bare shellExecutingToolMatcher
-		// tool-name matcher (gt-5ihs, gt-vx2mm): Claude Code's hooks[].matcher
+		// tool-name matcher: Claude Code's hooks[].matcher
 		// matches the TOOL NAME only — a permission-rule pattern like
 		// "Bash(gh pr create*)" written into Matcher never fires.
 		//
-		// No guard here carries an If field (gt-3mp1). Claude Code's "if"
+		// No guard here carries an If field. Claude Code's "if"
 		// evaluator treats a command it cannot statically resolve — a brace
 		// group containing a quoted string (echo x{"a"}y, any JSON/dict
 		// literal), or an argument-position $(...) substitution — as matching
@@ -938,12 +938,12 @@ func DefaultBase() *HooksConfig {
 		// dead-duplicate matchers it once needed (the find/bfs/fd/rg/du/ grep
 		// -r/ls -R matchers included). container-suite is the same
 		// shape: it blocks a bare go test/make test on a testcontainers-backed
-		// package in polecat/refinery context unless wrapped in 'gt slot run'
-		// (gt-e2rs). bd-close-invariant is the town-wide half of the gt-6hmz
+		// package in polecat/refinery context unless wrapped in 'gt slot run'.
+		// bd-close-invariant is the town-wide half of the gt-6hmz
 		// close-time invariant: gt done applies it to its own self-close, but
 		// a raw `bd close <id>` from a Bash call is an external binary and
-		// never reaches gt's Go code, so the same predicate runs here
-		// (gt-arno). It is scoped to ids the current branch was cut for
+		// never reaches gt's Go code, so the same predicate runs here.
+		// It is scoped to ids the current branch was cut for
 		// (polecat/<name>/<bead-id>+<suffix>) and fails open on everything
 		// else, so it is a no-op for every other close in the town.
 		PreToolUse: []HookEntry{
@@ -967,8 +967,8 @@ func DefaultBase() *HooksConfig {
 						Command: gtCommand("gt tap guard bd-close-invariant"),
 					},
 					// bd-create-store refuses a polecat's bd create whose effective cwd
-					// resolves to the town (hq) store, where the rig never sees the bead
-					// (hq-mk51i). It self-filters on the polecat role.
+					// resolves to the town (hq) store, where the rig never sees the bead.
+					// It self-filters on the polecat role.
 					{
 						Type:    "command",
 						Command: gtCommand("gt tap guard bd-create-store"),
@@ -1081,7 +1081,7 @@ var retiredGTSubcommands = map[string]bool{
 }
 
 // retiredTapGuards are `gt tap guard` guards that were deleted with the
-// roles they served (gt-4k3fj.6.1): patrol-loop guarded the witness, deacon
+// roles they served: patrol-loop guarded the witness, deacon
 // and refinery patrols, boot-sendkeys the Boot watchdog.
 var retiredTapGuards = map[string]bool{
 	"boot-sendkeys": true,
@@ -1263,7 +1263,7 @@ func (h Home) SaveOverride(target string, cfg *HooksConfig) error {
 }
 
 // OverrideEditPath returns the override file `gt hooks override` should open
-// for this Home (gt-arz8h).
+// for this Home.
 func (h Home) OverrideEditPath(target string) (string, error) {
 	return h.h.overrideEditPath(target)
 }
