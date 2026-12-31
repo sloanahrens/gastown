@@ -80,7 +80,7 @@ func TestAggregateUsageCountsIncompleteRecordsApartFromTheTotals(t *testing.T) {
 
 // A record with no end time cannot be placed in any window. It is skipped and
 // counted, and neither the skip nor nonsense numbers in its other fields may
-// take the panel down: the scan's files are data, not a contract (gt-xyzs8).
+// take the panel down: the scan's files are data, not a contract.
 func TestAggregateUsageSkipsARecordWithNoEndRatherThanFailing(t *testing.T) {
 	t.Parallel()
 
@@ -283,7 +283,7 @@ func TestAggregateUsageNamesSlowWorkBeadsFor48Hours(t *testing.T) {
 
 // The payload's JSON names are the page's contract, and the record's are the
 // scan's: these lock both, so bead 3/3 can promise a page field that the reader
-// bead actually fills (gt-xyzs8).
+// bead actually fills.
 func TestUsagePayloadAndRecordCarryTheAgreedJSONNames(t *testing.T) {
 	t.Parallel()
 
@@ -391,7 +391,7 @@ func TestUsageRecordWorkspaceRoundTrip(t *testing.T) {
 }
 
 // The payload no longer carries the retired scan's unmatched count, and the
-// figures the page still draws keep their JSON names and values (gt-vh1oic).
+// figures the page still draws keep their JSON names and values.
 func TestUsageCarriesNoUnmatchedCount(t *testing.T) {
 	t.Parallel()
 

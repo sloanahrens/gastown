@@ -43,7 +43,7 @@ func reworkBars(t *testing.T, w ReworkWindow) map[float64]ReworkBar {
 // reviews: a bead belongs to the bar in force at its first review, first-try
 // approvals are beads whose first review approved, reviews per landed bead
 // averages over the beads with an approval, and a loop is a bead rejected three
-// times with no approval (gt-mctxx).
+// times with no approval.
 func TestAggregateReworkGroupsByTheBarAtAbeadsFirstReview(t *testing.T) {
 	t.Parallel()
 
@@ -233,7 +233,7 @@ func TestReworkNilReadKeepsTheLastStateAndDefaultsToAMinute(t *testing.T) {
 
 // A bead whose approvals the landing bounced for findings is a rejected bead,
 // not a first-try landing: the verdicts read approve and the table counts them
-// as the three rejections they were (gt-vu18r).
+// as the three rejections they were.
 func TestReworkSpanCountsFindingsBounce(t *testing.T) {
 	t.Parallel()
 	bounced := func(attempt int, hoursAgo float64) ReworkReview {
@@ -330,7 +330,7 @@ func TestReworkSpanReadsLegacyBouncesInAMixedVersionLog(t *testing.T) {
 // bead's own total: every review it had before landing, summed. A review the
 // log gave no duration for is left out of its bead's total and counted, and a
 // bead with no duration at all is left out of the mean rather than counted as
-// free (gt-uiiml).
+// free.
 func TestAggregateReworkMeanOMTime(t *testing.T) {
 	t.Parallel()
 

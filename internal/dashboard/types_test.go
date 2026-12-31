@@ -12,7 +12,7 @@ import (
 // A seat's clock is gate time, working time and the phase it is in, filled by
 // the hub from the overrun guard. A seat with no clock must marshal exactly as
 // before the fields existed, and a filled one must name them gate_sec,
-// working_sec and phase (gt-h9qvuc).
+// working_sec and phase.
 func TestPolecatJSONSeatClock(t *testing.T) {
 	t.Parallel()
 
@@ -58,7 +58,7 @@ func TestPolecatJSONSeatClock(t *testing.T) {
 
 // A state whose seats were never read has no summary time. time.Time ignores
 // omitempty, so a zero SummaryAt used to go out as 0001-01-01 and the page drew
-// "seats read" an age that no read made (gt-bfh09).
+// "seats read" an age that no read made.
 func TestStateSummaryAtZeroOmitted(t *testing.T) {
 	t.Parallel()
 

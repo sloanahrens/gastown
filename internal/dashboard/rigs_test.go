@@ -110,7 +110,7 @@ func TestRigRowsWithoutAQueueReading(t *testing.T) {
 
 // A rig row carries only what the Rigs panel draws. The open-seat count and the
 // name theme with its samples are retired, while the working count the panel
-// shows stays (gt-eeaiie).
+// shows stays.
 func TestRigRowCarriesNoRetiredKeys(t *testing.T) {
 	t.Parallel()
 	q := &Queue{Rigs: []Rig{{Name: "gastown", Ready: intp(1), Landing: intp(0)}}}

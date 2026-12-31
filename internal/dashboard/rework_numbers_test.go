@@ -8,7 +8,7 @@ import (
 )
 
 // TestStateCarriesNoReworkNumbers pins that the dashboard's rework numbers
-// reader is gone (gt-wmlcbl): no panel drew it, so the feed no longer carries
+// reader is gone: no panel drew it, so the feed no longer carries
 // the document and no poll starts for it. The first row sets State.ReworkNumbers
 // by reflection while the unchanged code still has the field, so that code
 // encodes the removed key and fails; the last rows fail there because State

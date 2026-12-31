@@ -284,8 +284,7 @@ func TestSystemUpdatesRowsReportsHowManyWereCut(t *testing.T) {
 // TestSystemUpdateRowsKeep holds the commits the section draws beside its newest
 // rows: the commit under a sweep in flight and the last green sweep's. A kept
 // commit the cap cut is drawn after the newest rows, a kept sha no joined commit
-// names is drawn with no stages, and a limit of zero or less draws no keep
-// (gt-hueeyb).
+// names is drawn with no stages, and a limit of zero or less draws no keep.
 func TestSystemUpdateRowsKeep(t *testing.T) {
 	t.Parallel()
 
@@ -633,7 +632,7 @@ func TestSystemUpdatesAheadCounts(t *testing.T) {
 		wantCut  int
 	}{
 		// The green commit is the oldest, so the cap cuts it; it is drawn beside the
-		// rows as the last green sweep, so one commit is left out (gt-hueeyb).
+		// rows as the last green sweep, so one commit is left out.
 		{name: "after the green sweep, the cap cut ones too", sweeps: eight, want: 7, wantCut: 1},
 		{
 			name:   "the green commit's own later roll does not count",

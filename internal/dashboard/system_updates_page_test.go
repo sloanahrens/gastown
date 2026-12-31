@@ -250,7 +250,7 @@ func TestSystemUpdatesPageDrawsTheEmptyStateAndCountNote(t *testing.T) {
 
 // The header says what the pane holds: the rows it drew, and when the row cap
 // cut commits, how many older ones are not shown. The count is of commits the
-// join knows, so it reads "older not shown", never "undeployed" (gt-3bhxmy).
+// join knows, so it reads "older not shown", never "undeployed".
 func TestSystemUpdatesPageDrawsTheCutCount(t *testing.T) {
 	t.Parallel()
 
@@ -338,8 +338,7 @@ func systemUpdateRowLeaf(t *testing.T, dom *pageDOM, row int, stage string) draw
 // Each row draws when it last changed right after its sha — the viewer's own
 // 24-hour clock, with the feed's full stamp and its age in the title — and every
 // stage chip's title names that stage's own time, not the row's, so a row whose
-// order looks wrong can be read against the times its stages reported
-// (gt-okg1kq).
+// order looks wrong can be read against the times its stages reported.
 func TestSystemUpdatesPageDrawsEachRowsTime(t *testing.T) {
 	t.Parallel()
 
@@ -397,7 +396,7 @@ func TestSystemUpdatesPageDrawsEachRowsTime(t *testing.T) {
 
 // A time the feed uses for "not yet" draws nothing: a running run reports the
 // epoch as its end, so its chip names when it started and never 1970, and a row
-// whose at is the zero time or missing draws no time at all (gt-okg1kq).
+// whose at is the zero time or missing draws no time at all.
 func TestSystemUpdatesPageDrawsNoEpochTime(t *testing.T) {
 	t.Parallel()
 
@@ -439,7 +438,7 @@ func TestSystemUpdatesPageDrawsNoEpochTime(t *testing.T) {
 
 // A stage the row holds no record for names no time, and a sweep's at belongs
 // only to the tiers that sweep recorded: a chip for a stage that never ran is
-// not dated by another stage's clock (gt-okg1kq).
+// not dated by another stage's clock.
 func TestSystemUpdatesPageDrawsNoTimeForAStageWithoutARecord(t *testing.T) {
 	t.Parallel()
 
@@ -510,7 +509,7 @@ func sweepTableLine(t *testing.T, dom *pageDOM, line int) []drawn {
 
 // renderSystemUpdatesAt draws the pane at a fixed clock: the when cells are
 // dated against the clock the render is handed rather than the wall clock, so a
-// test pins the day boundary (gt-h698cz).
+// test pins the day boundary.
 func renderSystemUpdatesAt(t *testing.T, dom *pageDOM, now time.Time, state map[string]any) {
 	t.Helper()
 
@@ -527,7 +526,7 @@ func renderSystemUpdatesAt(t *testing.T, dom *pageDOM, now time.Time, state map[
 // wall clock, so a row drawn on its own day is from today even when the run
 // starts at any moment: the test pins both sides of a local midnight. Read just
 // before that midnight the row is today and draws only its time; read just
-// after it, the same row keeps the day it was drawn for (gt-h698cz).
+// after it, the same row keeps the day it was drawn for.
 func TestSystemUpdatesWhenCellToday(t *testing.T) {
 	t.Parallel()
 
@@ -554,7 +553,7 @@ func TestSystemUpdatesWhenCellToday(t *testing.T) {
 }
 
 // The pane draws the section's sweeps as a table under the sweep block and
-// above its commit rows (gt-8a819i): one line per sweep, newest first, with the
+// above its commit rows: one line per sweep, newest first, with the
 // when, the commit, the three tier verdicts and the total, and a dash for a
 // total the record lost.
 func TestSystemUpdatesSweepTable(t *testing.T) {
@@ -563,7 +562,7 @@ func TestSystemUpdatesSweepTable(t *testing.T) {
 	dom := newPageDOM(t)
 	// The fixture's today sweep and the clock the pane draws at are the same
 	// fixed instant, so the row is from today whatever day the run happens on and
-	// the expectation cannot straddle local midnight (gt-h698cz).
+	// the expectation cannot straddle local midnight.
 	today := "2026-03-04T09:12:00Z"
 	now, err := time.Parse(time.RFC3339, today)
 	if err != nil {
@@ -632,7 +631,7 @@ func TestSystemUpdatesSweepTable(t *testing.T) {
 }
 
 // A reading with no sweeps draws no table, and neither does an unread sweep
-// source: an unread section is not one that says there were none (gt-8a819i).
+// source: an unread section is not one that says there were none.
 func TestSystemUpdatesSweepTableDrawsNothing(t *testing.T) {
 	t.Parallel()
 
@@ -674,7 +673,7 @@ func sweepFailedStage(tier, verdict string, failed any) map[string]any {
 }
 
 // A RED sweep that carries failed packages draws their names on one line under
-// the sweeps table and above the commit rows (gt-2y5tti): the sweep's commit,
+// the sweeps table and above the commit rows: the sweep's commit,
 // then each tier's failed packages.
 func TestSystemUpdatesRedPackagesDrawTheNames(t *testing.T) {
 	t.Parallel()
@@ -699,8 +698,8 @@ func TestSystemUpdatesRedPackagesDrawTheNames(t *testing.T) {
 
 // A sweep draws no failed line unless it is RED and names a package: a RED sweep
 // the feed sends no names for, a names list that is empty or blank or not a list,
-// a GREEN sweep that carries names, and an unread sweep source all draw none
-// (gt-2y5tti). The pane keeps the table and the commit row, or the commit row alone
+// a GREEN sweep that carries names, and an unread sweep source all draw none.
+// The pane keeps the table and the commit row, or the commit row alone
 // when the sweep source is unread.
 func TestSystemUpdatesRedPackagesDrawNoLine(t *testing.T) {
 	t.Parallel()
@@ -745,8 +744,8 @@ func sweepVerdictSweep(at string, stages ...any) map[string]any {
 	return row
 }
 
-// The sweeps table draws each sweep's shell, integration and race verdict
-// (gt-uccxvv): the word the sweep recorded, and a dash for a tier it did not
+// The sweeps table draws each sweep's shell, integration and race verdict:
+// the word the sweep recorded, and a dash for a tier it did not
 // run and for a stage that carries no verdict — never a question mark. A
 // stage for a tier the table has no column for is not drawn as one.
 func TestSystemUpdatesSweepVerdicts(t *testing.T) {

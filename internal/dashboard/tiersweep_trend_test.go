@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The feed carries no tiersweep block (gt-os24si): the poll that published it
+// The feed carries no tiersweep block: the poll that published it
 // and State.TierSweep are gone, while System updates reads the sweep reader
 // itself. The first row sets State.TierSweep by reflection when the unchanged
 // code still has the field, so that code encodes the removed key and fails.

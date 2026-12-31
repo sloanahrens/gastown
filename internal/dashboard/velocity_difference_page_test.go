@@ -10,7 +10,7 @@ import (
 
 // These tests drive renderTrend over the page's own fake DOM with a velocity
 // feed that carries the first and second differences, D1 and D2, and read back
-// the rows it drew (gt-vd91ny.7). The hours carry only what the row reads, so
+// the rows it drew. The hours carry only what the row reads, so
 // an hour with no difference is an hour with no keys at all.
 
 // velocityDifferencePane is the Landings reading with the given velocity hours

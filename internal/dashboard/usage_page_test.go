@@ -74,7 +74,7 @@ func TestUsagePanelNamesItsStates(t *testing.T) {
 
 // The Data quality fold ages the newest usage record, not a retired scan: a
 // recent stamp draws without the stale mark, and one past three hours draws
-// with it in the warning colour (gt-ncc4b2).
+// with it in the warning colour.
 func TestUsageStampNamesTheNewestRecord(t *testing.T) {
 	t.Parallel()
 
@@ -119,7 +119,7 @@ func TestUsageStampNamesTheNewestRecord(t *testing.T) {
 }
 
 // The Data quality fold drops the retired scan's unmatched count even when the
-// usage state carries it; the summary and its line hold the other two (gt-nxkvvw).
+// usage state carries it; the summary and its line hold the other two.
 func TestUsageQualityHasNoUnmatched(t *testing.T) {
 	t.Parallel()
 
@@ -198,7 +198,7 @@ func TestUsagePanelSetsNoMarkup(t *testing.T) {
 // The Cost panel no longer draws a Deep reviews fold, even when the reading it
 // is drawn from still carries the deep review state and its runs, so the block
 // is gone from the pane rather than merely empty. The usage folds around it are
-// drawn as before (gt-m3r1vv).
+// drawn as before.
 func TestCostPaneHasNoDeepReviewFold(t *testing.T) {
 	t.Parallel()
 

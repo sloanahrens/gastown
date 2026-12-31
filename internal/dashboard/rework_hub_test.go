@@ -6,7 +6,7 @@ import (
 )
 
 // TestReworkReadIsStamped: a good read stamps SourceRework, and a nil one is a
-// failure that keeps the last good table (gt-o5jkij).
+// failure that keeps the last good table.
 func TestReworkReadIsStamped(t *testing.T) {
 	t.Parallel()
 	t.Run("a good read stamps and a nil read keeps the last table", func(t *testing.T) {

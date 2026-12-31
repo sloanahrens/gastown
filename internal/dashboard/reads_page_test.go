@@ -9,7 +9,7 @@ import (
 
 // Every pane that keeps a last good value reads its own source's status, greys
 // what it is showing and colours its caption, so a failed or aged read is never
-// drawn as a current, empty one (gt-q6h8e).
+// drawn as a current, empty one.
 func TestThePageMarksAFailedOrStaleReading(t *testing.T) {
 	t.Parallel()
 
@@ -82,7 +82,7 @@ func TestThePageMarksAFailedOrStaleReading(t *testing.T) {
 }
 
 // A read stamped ahead of the browser's clock is age 0 and not stale, where it drew
-// "read – ago". A read never taken is stale with no age; an old read is stale (gt-65xfbq).
+// "read – ago". A read never taken is stale with no age; an old read is stale.
 func TestReadOfClampsAFutureStamp(t *testing.T) {
 	t.Parallel()
 
@@ -111,7 +111,7 @@ func TestReadOfClampsAFutureStamp(t *testing.T) {
 // A failed read names its reason where the operator reads that pane: the
 // polecats note, the strip's tips for waiting to land and needs you, and the
 // attention panel's line. The reason is drawn as text, so markup in it stays
-// literal, and the page holds it to 200 characters (gt-6qc3nw.2).
+// literal, and the page holds it to 200 characters.
 func TestPaneTipShowsWhy(t *testing.T) {
 	t.Parallel()
 

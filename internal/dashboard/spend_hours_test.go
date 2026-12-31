@@ -103,7 +103,7 @@ func TestReadSpendHoursSurvivesALineLongerThanAScannerToken(t *testing.T) {
 }
 
 // A malformed ledger line is skipped and reported, not read as zero: the reader
-// returns how many lines it skipped, and a blank line is not one (gt-idfec).
+// returns how many lines it skipped, and a blank line is not one.
 func TestReadSpendHoursReportsTheMalformedLinesItSkips(t *testing.T) {
 	t.Parallel()
 	ledger := "2026-10-25T16:05:00 balance=80.00\n" +

@@ -7,7 +7,7 @@ import (
 
 // The Rigs table says what each rig is doing now: how many of its polecats are
 // working, then the work ready and waiting to land. The Seats and the name
-// theme columns are gone (gt-3vzrtu).
+// theme columns are gone.
 func TestRigsPaneShowsWorking(t *testing.T) {
 	t.Parallel()
 
@@ -63,7 +63,7 @@ func TestRigsPaneShowsWorking(t *testing.T) {
 
 // Polecats are shown by their short name, because each rig names its polecats
 // from its own theme — except a short name that more than one rig in view
-// uses, which without its rig names none of them (gt-yieek).
+// uses, which without its rig names none of them.
 func TestPolecatNamesAreShortUnlessTwoRigsShareOne(t *testing.T) {
 	t.Parallel()
 
@@ -101,7 +101,7 @@ func TestPolecatNamesAreShortUnlessTwoRigsShareOne(t *testing.T) {
 
 	// A queued bead's holder reads in the Landings table's Polecat cell by the
 	// same rule: the short name, with the rig only where two rigs in view use
-	// that name. Read back as drawn, so the cell is what decides (gt-duuq1).
+	// that name. Read back as drawn, so the cell is what decides.
 	dom := newPageDOM(t)
 	dom.call(t, "renderTrend", map[string]any{
 		"polecats": []any{
