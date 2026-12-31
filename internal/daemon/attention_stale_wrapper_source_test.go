@@ -13,7 +13,7 @@ import (
 
 // TestStaleWrapperSource pins where the pod's stale-wrapper collector reads
 // from: the revision file under the town root, the gastown bare repository and
-// this build's commit. A host daemon builds none (gt-xz1bwr).
+// this build's commit. A host daemon builds none.
 func TestStaleWrapperSource(t *testing.T) {
 	t.Parallel()
 	const own = "fedcba9876543210fedcba9876543210fedcba98"

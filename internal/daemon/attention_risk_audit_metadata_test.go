@@ -12,8 +12,8 @@ import (
 )
 
 // TestAttentionRiskAuditReadsABeadWhoseLinkMetadataIsAnObject pins the audit's
-// batch read of a bead whose dependency metadata bd prints as a JSON object
-// (gt-euvnd): the read must parse it, and the pass must record the AUDITED line
+// batch read of a bead whose dependency metadata bd prints as a JSON object:
+// the read must parse it, and the pass must record the AUDITED line
 // with no error.
 func TestAttentionRiskAuditReadsABeadWhoseLinkMetadataIsAnObject(t *testing.T) {
 	t.Parallel()

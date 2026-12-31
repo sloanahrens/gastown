@@ -15,7 +15,7 @@ import (
 
 // TestRiskReadChunks pins how a rig's risk-path records are cut into bead
 // reads: consecutive chunks of at most riskReadChunkSize records, every record
-// once and in order, and no chunk for an empty input (gt-4vuv24).
+// once and in order, and no chunk for an empty input.
 func TestRiskReadChunks(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -62,8 +62,7 @@ func TestRiskReadChunks(t *testing.T) {
 // TestRiskReadChunkFails pins that riskReads asks for a rig's beads chunk by
 // chunk and that a failed chunk keeps its error to its own records: 120 records
 // are read in three batched calls, and when the second fails only its records
-// carry the error while the other chunks' records carry their issues
-// (gt-h3vez0).
+// carry the error while the other chunks' records carry their issues.
 func TestRiskReadChunkFails(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)

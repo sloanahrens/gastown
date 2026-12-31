@@ -12,8 +12,7 @@ import (
 
 // schedulerStoreItems ticks the daemon's collector set at now and returns the
 // scheduler.store_unreadable items it raises. Going through the set
-// attentionSources builds also proves the record is wired to the collector
-// (gt-5jgv7r).
+// attentionSources builds also proves the record is wired to the collector.
 func schedulerStoreItems(t *testing.T, d *Daemon, now time.Time) []attention.Item {
 	t.Helper()
 	for _, c := range d.attentionSources(now).collectors() {

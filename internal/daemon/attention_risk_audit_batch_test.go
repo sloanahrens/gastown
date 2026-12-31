@@ -13,7 +13,7 @@ import (
 )
 
 // batchAuditWorld is a town of three rigs of landed work beads whose work
-// beads are read through a counting batched source (gt-5req0).
+// beads are read through a counting batched source.
 type batchAuditWorld struct {
 	*riskAuditWorld
 	rigs    []string
@@ -49,7 +49,7 @@ func (w *batchAuditWorld) landIn(rig, id, head, notes string) {
 
 // 40 qualifying landing records over 3 rigs, six of them repeating a bead, are
 // read in one batched call per rig, with the repeats folded into one id each;
-// the one FAIL whose finding is closed is still written (gt-5req0).
+// the one FAIL whose finding is closed is still written.
 func TestRiskAuditReadsOneBatchPerRig(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
@@ -182,7 +182,7 @@ func TestRiskAuditStopsOnACanceledContext(t *testing.T) {
 	}
 }
 
-// riskIssuesBatch cuts the folded ids into calls of at most riskReadChunkSize; a failed call costs only its own ids, and once the context ends no further call is made (gt-jatltu).
+// riskIssuesBatch cuts the folded ids into calls of at most riskReadChunkSize; a failed call costs only its own ids, and once the context ends no further call is made.
 func TestRiskAuditCutsIdsIntoChunks(t *testing.T) {
 	t.Parallel()
 	recs := make([]land.LandingRecord, 121) // 121 records, 120 ids: the last repeats the first
@@ -218,7 +218,7 @@ func TestRiskAuditCutsIdsIntoChunks(t *testing.T) {
 	}
 }
 
-// A failed middle call costs only its own ids, so the FAIL in the last chunk is audited (gt-jatltu).
+// A failed middle call costs only its own ids, so the FAIL in the last chunk is audited.
 func TestRiskAuditAFailedMiddleCallCostsOnlyItsIDs(t *testing.T) {
 	t.Parallel()
 	f := newAttentionFixture(t, time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC))
@@ -240,7 +240,7 @@ func TestRiskAuditAFailedMiddleCallCostsOnlyItsIDs(t *testing.T) {
 	}
 }
 
-// A context that ends in the second call keeps the first call's beads for the collector and makes no third call (gt-jatltu).
+// A context that ends in the second call keeps the first call's beads for the collector and makes no third call.
 func TestRiskAuditEndedContextKeepsWhatItRead(t *testing.T) {
 	t.Parallel()
 	f := newAttentionFixture(t, time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC))

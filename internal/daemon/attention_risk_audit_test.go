@@ -163,7 +163,7 @@ func TestAttentionRiskAuditLeavesAnUnresolvedFailAlone(t *testing.T) {
 
 // A finding closed as resolved clears the FAIL; one closed for a reason that
 // abandons it — the "supersede:" and "cancel:" prefixes the town records
-// (gt-6hmz) — leaves it standing, whatever case it is written in.
+// — leaves it standing, whatever case it is written in.
 func TestAttentionRiskAuditHoldsAFailWhoseFindingWasAbandoned(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 16, 12, 0, 0, 0, time.UTC)
