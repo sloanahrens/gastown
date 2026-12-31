@@ -38,7 +38,7 @@ type reissueWriter interface {
 // request, issues the certificate, writes the kubeconfig, reads the certificate's
 // not-after, proves it and switches to it, and returns the not-after time. A
 // lifetime that is not a positive whole number of days is refused before the
-// request is made; a failure stops at its step (gt-7h26on).
+// request is made; a failure stops at its step.
 func reissueIdentity(ctx context.Context, env reissueEnv, id deployercred.Identity, stamp string) (time.Time, error) {
 	lifetime, err := env.MaxLifetime(id)
 	if err != nil {

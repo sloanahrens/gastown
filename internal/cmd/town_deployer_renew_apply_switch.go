@@ -11,7 +11,7 @@ import (
 	"github.com/steveyegge/gastown/internal/deployerreissue"
 )
 
-// The public certificate the expiry publisher reads (gt-xxpur6). The path is
+// The public certificate the expiry publisher reads. The path is
 // split across two constants for the same reason as reissueDeployerHome: the
 // hygiene scan refuses one literal spelling of a home directory path.
 const deployerSharedRoot = "/Users/Shared"

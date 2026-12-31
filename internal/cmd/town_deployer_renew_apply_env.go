@@ -12,7 +12,7 @@ import (
 )
 
 // applyRenewEnv is the seams of gt-deployer-apply's renewal run as the deployer
-// account (gt-xxpur6): the new key and kubeconfig are made in that account's home,
+// account: the new key and kubeconfig are made in that account's home,
 // the switch is the self switcher, and Kube reads the identity's own kubeconfig
 // through breakGlassKube, never the break-glass credential. readCA is the cluster
 // CA the Writer embeds.

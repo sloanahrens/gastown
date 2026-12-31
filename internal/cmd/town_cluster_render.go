@@ -118,8 +118,8 @@ type clusterRenderFlags struct {
 	confirmStopped     bool
 	withHelper         bool
 	proxyImage         string
-	gatewayProxyCPU    string // the gateway relay's CPU share, requests equal limits; empty renders the deploy default (gt-qebpjj)
-	registryProxyCPU   string // the registry relay's CPU share, requests equal limits; empty renders the deploy default (gt-qebpjj)
+	gatewayProxyCPU    string // the gateway relay's CPU share, requests equal limits; empty renders the deploy default
+	registryProxyCPU   string // the registry relay's CPU share, requests equal limits; empty renders the deploy default
 	polecatImage       string
 	peopleEaterImage   string
 	configDir          string
@@ -128,9 +128,9 @@ type clusterRenderFlags struct {
 	doltBackupHostPath string
 	// townStateBackupHostPath is the host directory the pod mounts at the same
 	// path: read-write in a live render and read-only in a rehearsal, which reads
-	// the archives it restores. Empty mounts nothing (gt-3c4ppq).
+	// the archives it restores. Empty mounts nothing.
 	townStateBackupHostPath string
-	// The cloud reports and releases host directories the pod mounts read-only, empty by default (gt-9gcfj3).
+	// The cloud reports and releases host directories the pod mounts read-only, empty by default.
 	cloudReportsHostPath  string
 	cloudReleasesHostPath string
 	// mountedSecrets names the optional daemon Secrets the render mounts when it
@@ -140,13 +140,13 @@ type clusterRenderFlags struct {
 	// mountedSecretsGiven is whether --mounted-secrets was named at all, so an
 	// explicit empty list stays apart from a flag that was never given: a given
 	// list mounts exactly its names and probes none, and an unset flag probes the
-	// host as it always has (gt-2w39no).
+	// host as it always has.
 	mountedSecretsGiven bool
 	dashboard           bool
 	// dashboardClaudeDir and daemonClaudeDir are the retired Mac-directory
 	// mounts. The flags stay registered so naming one is refused with the rows
 	// that replaced it, never read as an unknown flag; validate refuses either
-	// value and nothing copies it into Values (gt-ja7otj).
+	// value and nothing copies it into Values.
 	dashboardClaudeDir string
 	bdGatewayURL       string
 	// bdGatewayTokenSecret names the Secret the bd gateway's tokens are read from;
@@ -246,7 +246,7 @@ const (
 const peopleEaterSecretName = "people-eater" //nolint:gosec // a Secret name, not a credential
 
 // peopleEaterDocuments is the namespace and objects the recorded image renders, built
-// once for the render and the drift compare so the two cannot differ (gt-8j8584).
+// once for the render and the drift compare so the two cannot differ.
 func peopleEaterDocuments(f clusterRenderFlags) (string, []k8speopleeater.Object, error) {
 	namespace := f.namespace
 	if namespace == "" {
@@ -268,7 +268,7 @@ const defaultBdGatewayTokenSecret = "bd-gateway-tokens" //nolint:gosec // a Secr
 // defaultBdGatewayMaxConcurrent is the bd gateway's concurrency cap across its pods
 // when --bd-gateway-max-concurrent is not given: 8, below the about 12 simultaneous
 // new connections the path from the gateway's VM to the host's Dolt admits, since
-// each bd process opens its own (gt-w0iqhu).
+// each bd process opens its own.
 const defaultBdGatewayMaxConcurrent = 8
 
 // defaultBdGatewayReplicas is the bd gateway's replica count when --bd-gateway-replicas
@@ -337,7 +337,7 @@ type clusterRenderDeps struct {
 	// deploy/daemon/secrets.yaml renders the manifest deploy/daemon embeds
 	// instead of refusing. Only `gt town cluster render` sets it: a roll or a
 	// drift compare must not apply or compare a manifest the checkout does not
-	// hold, so every other caller leaves it false (gt-1m5sy4).
+	// hold, so every other caller leaves it false.
 	embeddedSecretsManifestOnMissing bool
 }
 
@@ -500,7 +500,7 @@ func runTownClusterRender(cmd *cobra.Command, _ []string) error {
 	d := realClusterRenderDeps(cmd.OutOrStdout())
 	// The embedded fallback belongs to this command alone: a roll or a drift
 	// compare reads the same values, and neither may use a manifest the
-	// checkout does not hold (gt-1m5sy4).
+	// checkout does not hold.
 	d.embeddedSecretsManifestOnMissing = true
 	// A recorded value is a default: the parsed flag set answers which flags the
 	// operator gave, and those win over the file.
@@ -1136,7 +1136,7 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 	// A render may run in a checkout with no secrets.yaml, so with
 	// embeddedSecretsManifestOnMissing a manifest that does not exist reads the
 	// copy deploy/daemon embeds. Only fs.ErrNotExist falls back: a manifest that
-	// is present but unreadable refuses for every caller (gt-1m5sy4).
+	// is present but unreadable refuses for every caller.
 	if d.embeddedSecretsManifestOnMissing && errors.Is(err, fs.ErrNotExist) {
 		data, err = daemonfiles.SecretsManifest, nil
 	}
@@ -1182,14 +1182,14 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 	// carries no live credential (withDefaults clears the cloud check, DeepSeek
 	// and SMTP keys, and the values refuse the hm config). A given list that
 	// names one is refused here rather than silently dropped, so a list never
-	// claims a mount the rehearsal does not make (gt-2w39no).
+	// claims a mount the rehearsal does not make.
 	if f.rehearsal && f.mountedSecretsGiven && (hmConfig || deepSeekBalanceKey || cloudCheckKey || smtpPassword) {
 		return k8sdaemon.Values{}, imagevalues.Values{}, "", fmt.Errorf("--mounted-secrets %q: a rehearsal mounts none of the four optional Secrets (%s, %s, %s, %s); drop the flag or render the live pod without --rehearsal", strings.Join(f.mountedSecrets, ","), secretMountHMConfig, secretMountDeepSeek, secretMountCloudCheck, secretMountSMTPPassword)
 	}
 	// A pod whose hm mounts no config reads its defaults, which name the pod's
 	// own loopback, so it reaches neither the town's database nor the host's
 	// embedder and reranker. The values are refused rather than a pod written
-	// that cannot work (gt-fg6ami). A given list names the mounts itself, so this
+	// that cannot work. A given list names the mounts itself, so this
 	// refusal is for an unset flag only.
 	if !f.mountedSecretsGiven && !f.rehearsal && !hmConfig {
 		return k8sdaemon.Values{}, imagevalues.Values{}, "", fmt.Errorf("the derived hm config is absent at %s: without it the pod's hm reads its defaults, which name the pod's own loopback; run gt daemon compose write first, and no file was written", hmConfigPath)
@@ -1235,16 +1235,16 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 	}
 	if !f.rehearsal {
 		// The live pod's arguments equal the live compose command's: the om token
-		// file and the forge host with the landing bot's token (gt-22wubb).
+		// file and the forge host with the landing bot's token.
 		v.OMToken = true
 		v.ForgeHost = strings.TrimSpace(f.forgeHost)
 		v.DoltBackupHostPath = f.doltBackupHostPath
 	}
 	// The daemon mounts the town-state directory read-write live and read-only in
-	// a rehearsal, so a named flag reaches Values in either render (gt-3c4ppq).
+	// a rehearsal, so a named flag reaches Values in either render.
 	v.TownStateBackupHostPath = f.townStateBackupHostPath
 	// The daemon mounts both cloud directories read-only in a rehearsal too, so a
-	// named flag reaches Values in either render (gt-9gcfj3).
+	// named flag reaches Values in either render.
 	v.CloudReportsHostPath = f.cloudReportsHostPath
 	v.CloudReleasesHostPath = f.cloudReleasesHostPath
 	// The daemon's tracker token rides on TRACKER_URL, which renders only with
@@ -1361,7 +1361,7 @@ func cloudCheckKeyConfigured(configDir string, lstat func(string) (fs.FileInfo, 
 // resolves to one. A directory, a special file or a dangling symlink is not
 // configured (the render goes on without the mount), since a create line over
 // it could not read it. A path that cannot be inspected for any other reason
-// refuses the render rather than guessing the file away (gt-hfcssw).
+// refuses the render rather than guessing the file away.
 func deepSeekBalanceKeyConfigured(configDir string, lstat, stat func(string) (fs.FileInfo, error)) (bool, error) {
 	return configFileConfigured(configDir, k8sdaemon.DeepSeekBalanceFile, "the deepseek balance key file", lstat, stat)
 }
@@ -1402,7 +1402,7 @@ func configFileConfigured(configDir, name, what string, lstat, stat func(string)
 // database and its embedder and reranker from that file, so a live render mounts
 // it and sets HM_CONFIG only when it is there, and refuses when it is absent: a
 // pod without it reads its defaults, which name the pod's own loopback. A path
-// that cannot be read for any other reason refuses the render too (gt-7vrjuo).
+// that cannot be read for any other reason refuses the render too.
 func hmConfigConfigured(path string, lstat func(string) (fs.FileInfo, error)) (bool, error) {
 	switch _, err := lstat(path); {
 	case errors.Is(err, fs.ErrNotExist):

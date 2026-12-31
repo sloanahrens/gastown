@@ -26,7 +26,7 @@ const renderFlagsSbxFileName = "render-flags-gt-sbx.json"
 // renderFlagsPathIn is the recorded-flags file's path under townRoot, the one
 // place its location is resolved: the render writes it and the replay reads it
 // through this function, so the two cannot disagree, as imagevalues.PathIn is
-// for the values file (gt-uzllg0).
+// for the values file.
 func renderFlagsPathIn(townRoot string) string {
 	return filepath.Join(townRoot, "gastown", renderFlagsRelPath)
 }
@@ -69,7 +69,7 @@ func recordedFlagsNote(path string, stat func(string) (fs.FileInfo, error)) stri
 // renderFlagsRecord is the typed file: the flags of `gt town cluster render`
 // as they were last given to a live render, one JSON field per flag. It is a
 // separate type from clusterRenderFlags so the file's schema is explicit and
-// the flag struct stays free of tags (gt-uzllg0).
+// the flag struct stays free of tags.
 //
 // Every field of clusterRenderFlags that names a flag has a field here of the
 // same name and type, apart from the two retired Mac-directory flags;
@@ -120,7 +120,7 @@ type renderFlagsRecord struct {
 	BdGatewayGoMemLimit           string `json:"bd_gateway_gomemlimit"`
 	// omitempty: a record without the bd_gateway_child_memory_limit key still loads in a build that predates the flag.
 	// A set value is still written and needs a deployer gt that knows the key (the older pinned build refuses a
-	// recorded 512MiB), so the deployer re-pin must come before the first non-empty record (gt-0lxviu).
+	// recorded 512MiB), so the deployer re-pin must come before the first non-empty record.
 	BdGatewayChildMemoryLimit string `json:"bd_gateway_child_memory_limit,omitempty"`
 	DashboardCPURequest       string `json:"dashboard_cpu_request"`
 	Tracker                   bool   `json:"tracker"`
@@ -161,7 +161,7 @@ type renderFlagsFile struct {
 	BdGatewayReplicas      *int    `json:"bd_gateway_replicas"`
 	Cluster                *string `json:"cluster"`
 	MountedSecretsGiven    *bool   `json:"mounted_secrets_given"`
-	// The two retired Mac-directory flags (gt-ja7otj). A file written before the
+	// The two retired Mac-directory flags. A file written before the
 	// mounts were removed still carries their keys; they are decoded here only so
 	// DisallowUnknownFields reads the record instead of refusing it, and their
 	// values are dropped rather than replayed.

@@ -20,8 +20,7 @@ import (
 )
 
 // townDeployerCmd holds the credential commands the deployer user runs on the
-// host; each one refuses a pod and a running user other than --as-user
-// (gt-5wyd9y).
+// host; each one refuses a pod and a running user other than --as-user.
 var townDeployerCmd = &cobra.Command{
 	Use:   "deployer",
 	Short: "Make the deployer's cluster credential as the deployer user",

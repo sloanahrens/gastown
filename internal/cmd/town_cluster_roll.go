@@ -291,7 +291,7 @@ func (a clusterRollApplier) Wired() error {
 	return nil
 }
 
-// recordedPolecatImage replaces a recorded polecat reference with the image values file's under dir (gt-3rpebl, gt-gjv3rh) and returns the roll's note.
+// recordedPolecatImage replaces a recorded polecat reference with the image values file's under dir and returns the roll's note.
 func recordedPolecatImage(recorded, dir string) (polecat, note string, err error) {
 	if recorded == "" {
 		return "", "", nil
@@ -327,7 +327,7 @@ func (a clusterRollApplier) manifests() (k8sdaemon.Manifests, error) {
 		return k8sdaemon.Manifests{}, fmt.Errorf("no live render has recorded its flags at %s, so there is no render to apply; run a live render with --record-flags first", recordPath)
 	}
 	// Written before the render, so a roll about to render from a stale record
-	// shows which file it read and how old it was in its first line (gt-06mbjc).
+	// shows which file it read and how old it was in its first line.
 	if a.notes != nil && a.render.stat != nil {
 		fmt.Fprintln(a.notes, recordedFlagsNote(recordPath, a.render.stat))
 	}

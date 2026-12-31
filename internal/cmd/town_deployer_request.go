@@ -20,7 +20,7 @@ import (
 // requestMode is the mode a request file carries. os.OpenFile's create mode is
 // cut by the process umask, which a writer whose umask hides group and other
 // read would leave the deployer unable to read, so the command chmods the file
-// to this mode (gt-v5dblz).
+// to this mode.
 const requestMode fs.FileMode = 0o644
 
 // requestStampLayout is the UTC stamp that starts a request id.
