@@ -219,17 +219,14 @@ func TestTierSweepRunningWalls(t *testing.T) {
 			t.Errorf("running walls = %v, want none", got)
 		}
 	})
-	t.Run("a shell finish with no start line carries its shell wall", func(t *testing.T) {
+	t.Run("a shell finish with no start line leaves nothing running", func(t *testing.T) {
 		t.Parallel()
 		r, _ := tierSweepTestReader(t,
 			"2026/10/04 16:05:00 tier_sweep: gastown: shell finished (exit 0) in 5m0s; last lines:",
 		)
 		ts := r.read(start.Add(6 * time.Minute))
-		if ts.Running == nil {
-			t.Fatalf("a finished shell stage with no swept line is a sweep in flight: %+v", ts)
-		}
-		if got := ts.Running.Walls; len(got) != 1 || got["shell"] != 300 {
-			t.Errorf("running walls = %v, want shell 300 alone", got)
+		if ts.Running != nil {
+			t.Fatalf("a shell finish with no start line leaves nothing running: %+v", ts.Running)
 		}
 	})
 }
@@ -251,29 +248,16 @@ func TestTierSweepSweptClosesTheStartedCycle(t *testing.T) {
 	}
 }
 
-// A log from a daemon that logs no cycle start is still read: the sweep reads
-// as running from the shell stage's finished line until the swept line closes
-// the cycle, the fallback for an older daemon or a restart mid-sweep.
-func TestTierSweepRunningWhileASweepIsInFlight(t *testing.T) {
+// A stage line opens no cycle: with no start line the rig is idle, not a
+// sweep in flight.
+func TestTierSweepRunningNeedsAStartLine(t *testing.T) {
 	t.Parallel()
-	shellDone := time.Date(2026, 10, 3, 22, 51, 48, 0, time.Local)
 	r, _ := tierSweepTestReader(t,
-		"2026/10/03 22:51:48 tier_sweep: gastown: shell finished (exit 0) in 1m5s; last lines:",
-		"tier-sweep: shell GREEN passed=6 failed=0 skipped=0 (logs /tmp/tier-sweep.x) in 1m4s",
+		"2026/10/04 14:01:05 tier_sweep: gastown: shell finished (exit 0) in 1m5s; last lines:",
 	)
-	ts := r.read(shellDone.Add(3 * time.Minute))
-	if ts.Running == nil {
-		t.Fatalf("a finished shell stage with no swept line is a sweep in flight: %+v", ts)
-	}
-	if run := ts.Running; run.Rig != "gastown" || run.Tier != "integration" || run.ElapsedSec != 180 {
-		t.Errorf("running = %+v", run)
-	}
-	if ts := r.read(shellDone.Add(tierSweepStaleAfter + time.Minute)); ts.Running != nil {
-		t.Errorf("a shell line older than the stage budget is not a live sweep: %+v", ts.Running)
-	}
-	r.parseLogLine("2026/10/03 23:00:19 tier_sweep: gastown: swept a9be03e4 (shell GREEN, integration GREEN, race GREEN) in 9m36s")
-	if ts := r.read(shellDone.Add(9 * time.Minute)); ts.Running != nil {
-		t.Errorf("a swept cycle still reads running: %+v", ts.Running)
+	ts := r.read(time.Date(2026, 10, 4, 14, 2, 5, 0, time.Local))
+	if ts.Running != nil {
+		t.Fatalf("a shell finish with no start line leaves nothing running: %+v", ts.Running)
 	}
 }
 
@@ -728,30 +712,6 @@ func TestTierSweepRunningProgressMissingFileKeepsTheObject(t *testing.T) {
 				t.Fatalf("running = %+v, want today's object %+v", ts.Running, want)
 			}
 		})
-	}
-}
-
-// TestTierSweepRunningProgressFallbackReadsNoFile: the fallback reading — a
-// shell-finished line with no start, for a log from a daemon that writes none —
-// names no sha, so no run directory is the cycle's. A progress file under the
-// rig's root then belongs to some other run and is not read: the fallback object
-// carries no stages and no unavailable note.
-func TestTierSweepRunningProgressFallbackReadsNoFile(t *testing.T) {
-	t.Parallel()
-	r, _ := tierSweepTestReader(t,
-		"2026/10/04 14:01:05 tier_sweep: gastown: shell finished (exit 0) in 1m5s; last lines:",
-	)
-	sweepRunsRootWith(t, r.sweepRunsRoot, "gastown", []sweepRunFixture{{"gastown-6193c7a7-integration-race", true, 5}})
-
-	ts := r.read(tierSweepProgressStart.Add(4 * time.Minute))
-	if ts.Unavailable {
-		t.Fatalf("a cycle the fallback reading names no sha for must not read a file: %+v", ts)
-	}
-	if ts.Running == nil || ts.Running.Tier != "integration" {
-		t.Fatalf("running = %+v, want the fallback's integration reading", ts.Running)
-	}
-	if len(ts.Running.Stages) != 0 {
-		t.Errorf("running stages = %+v, want none: the fallback knows no run", ts.Running.Stages)
 	}
 }
 

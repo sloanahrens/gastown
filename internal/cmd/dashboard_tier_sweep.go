@@ -65,12 +65,11 @@ var (
 )
 
 // tierSweepEvent is the newest thing the log said about one rig: a stage that
-// finished, or a whole cycle that swept. Which one it is decides whether a sweep
-// is in flight for that rig.
+// finished, or a whole cycle that swept (recorded with no stage). It moves a
+// started cycle's tier past the stage it names.
 type tierSweepEvent struct {
 	at    time.Time
 	stage string // the stage that finished, for a stage line
-	swept bool   // the line closed a cycle
 }
 
 // tierSweepStarted is a cycle the log opened and no swept line has closed: what
@@ -102,8 +101,7 @@ type tierSweepReader struct {
 	// parser follows the log's zone changes across scans.
 	parser *daemonlog.Parser
 	last   map[string]tierSweepEvent
-	// start holds the cycle each rig opened and has not closed. A rig absent
-	// from it is read the old way, off its shell stage's finished line.
+	// start holds the cycle each rig opened and has not closed.
 	start map[string]tierSweepStarted
 	// walls holds the tier wall times the stage lines have reported for a rig's
 	// cycle in flight, until its swept line closes it.
@@ -248,7 +246,7 @@ func (r *tierSweepReader) parseLogLine(line string) {
 			}
 		}
 		r.keep(row)
-		r.last[m[2]] = tierSweepEvent{at: at, swept: true}
+		r.last[m[2]] = tierSweepEvent{at: at}
 		delete(r.start, m[2])
 		delete(r.walls, m[2])
 		return
@@ -399,18 +397,14 @@ func parseTierSweepVerdicts(s string) []dashboard.TierSweepStage {
 // opened with a "sweep started" line and no swept line has closed is running by
 // definition: the line names the tiers the cycle will run, and its timestamp is
 // the cycle's start. The tier it is in follows the stage lines
-// logged since then, not the start line's first tier. A rig with no
-// open start is read the old way, for a log from a daemon that logs none: the
-// shell stage's finished line is the sign, a cycle whose integration stage
-// (which carries race) is running in the silence that follows.
+// logged since then, not the start line's first tier.
 //
 // The chosen cycle's finished tiers ride along: findSweepProgress names the
 // progress.json of its run under sweepRunsRoot, and readTierSweepProgress reads
 // it. That file also names the tier running now, which replaces the
 // stage-derived tier when it names one: the shared Job's stages are not one per
 // tier, so only the runner knows integration ended and race began.
-// Only the started reading knows the cycle's sha, so the fallback reading
-// carries none. A progress read that fails is returned with the run it belongs
+// A progress read that fails is returned with the run it belongs
 // to, for read to mark the section unavailable.
 func (r *tierSweepReader) running(now time.Time) (*dashboard.TierSweepRun, error) {
 	var best *dashboard.TierSweepRun
@@ -433,20 +427,6 @@ func (r *tierSweepReader) running(now time.Time) (*dashboard.TierSweepRun, error
 			continue
 		}
 		consider(&dashboard.TierSweepRun{Rig: rig, Tier: r.runningTier(rig, s), SHA: s.sha, Tiers: s.tiers, Since: s.at, ElapsedSec: elapsed, Walls: copyWalls(r.walls[rig])})
-	}
-	for rig, ev := range r.last {
-		if ev.swept || ev.stage != "shell" {
-			continue
-		}
-		if _, open := r.start[rig]; open {
-			// The cycle's own start line says better than this inference does.
-			continue
-		}
-		elapsed, ok := live(ev.at)
-		if !ok {
-			continue
-		}
-		consider(&dashboard.TierSweepRun{Rig: rig, Tier: "integration", Since: ev.at, ElapsedSec: elapsed, Walls: copyWalls(r.walls[rig])})
 	}
 	if best == nil || best.SHA == "" {
 		return best, nil
