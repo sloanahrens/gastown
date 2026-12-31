@@ -12,7 +12,7 @@ import (
 )
 
 // GateRun is one gate run's record. ParseGateRunLog fills the stage, verdict, vet, check,
-// cached-package and load fields from the run's job log; the other fields are set by whatever
+// cached-package, load and count fields from the run's job log; the other fields are set by whatever
 // records the run, not by the parser.
 type GateRun struct {
 	TS           time.Time        `json:"ts"`
@@ -62,6 +62,11 @@ type GateRun struct {
 	// FailedCheck is the check a failed run names: the FAILED line's stage, or the make
 	// target of its Error line when no FAILED line named one. Empty on a pass; old rows read "".
 	FailedCheck string `json:"failed_check,omitempty"`
+	// Print-only check counts; each is nil when the log has no such line, so absent differs from zero.
+	RedBasePassing      *int `json:"redbase_passing,omitempty"`
+	RedBaseNoResult     *int `json:"redbase_no_result,omitempty"`
+	ReturnCallSites     *int `json:"return_call_sites,omitempty"`
+	ReturnCallNotDriven *int `json:"return_call_not_driven,omitempty"`
 }
 
 // gateRunPackagesKept is how many packages a row stores: the slowest. The tier lists every
@@ -128,6 +133,13 @@ var gateFailedStageRE = regexp.MustCompile(`^gate: FAILED at (.+?)(?: \(.*)?(?: 
 // failure and error lines, which share the prefix, are not read as a wall.
 var vetWallRE = regexp.MustCompile(`^integration vet: \d+ packages in \d+ modules type-check with -tags integration in (\S+)$`)
 
+// The print-only check lines, each anchored at the start and matched up to the text the gate prints.
+var (
+	gateRedBasePassingRE  = regexp.MustCompile(`^redbase: \d+ new or changed test\(s\) in \d+ package\(s\), (\d+) passing without the change`)
+	gateRedBaseNoResultRE = regexp.MustCompile(`^redbase: (\d+) of \d+ red test\(s\) had no result on base:`)
+	gateErrBranchRE       = regexp.MustCompile(`^errbranch: would judge (\d+) added return call\(\.\.\.\) site\(s\), (\d+) not driven \(print only\)`)
+)
+
 // gateSeriesPrefix marks a tierwall series line printed into the job log for a CI gate, which has
 // no series file: "tierwall-series: <json>".
 const gateSeriesPrefix = "tierwall-series: "
@@ -156,10 +168,13 @@ type gateSeriesLine struct {
 // run forward, leaves its field zero, a tierwall line, a vet duration, a check line or a series
 // line it cannot read is skipped rather than read as a value, and a line without a leading
 // RFC3339 timestamp is skipped. Each text field it copies is cut to gateRunTextMax bytes on a
-// rune boundary.
+// rune boundary. The first redbase summary line sets RedBasePassing, the first no-result line
+// RedBaseNoResult, and the first errbranch would-judge line ReturnCallSites and
+// ReturnCallNotDriven; a count that does not fit an int leaves nil.
 func ParseGateRunLog(log string) GateRun {
 	var run GateRun
 	var task, lint, build, unit time.Time
+	var rbPass, rbNoRes, ebSeen bool
 	var tw gateTierwall
 	for _, line := range strings.Split(log, "\n") {
 		at, msg, ok := splitGateLine(line)
@@ -218,6 +233,20 @@ func ParseGateRunLog(log string) GateRun {
 				run.Checks = make(map[string]float64)
 			}
 			run.Checks[name] = s
+		case strings.HasPrefix(msg, "redbase: "):
+			if m := gateRedBasePassingRE.FindStringSubmatch(msg); m != nil && !rbPass {
+				rbPass, run.RedBasePassing = true, gateCount(m[1])
+			}
+			if m := gateRedBaseNoResultRE.FindStringSubmatch(msg); m != nil && !rbNoRes {
+				rbNoRes, run.RedBaseNoResult = true, gateCount(m[1])
+			}
+		case !ebSeen && strings.HasPrefix(msg, "errbranch: "):
+			if m := gateErrBranchRE.FindStringSubmatch(msg); m != nil {
+				ebSeen = true
+				if sites, notDriven := gateCount(m[1]), gateCount(m[2]); sites != nil && notDriven != nil {
+					run.ReturnCallSites, run.ReturnCallNotDriven = sites, notDriven
+				}
+			}
 		case strings.HasPrefix(msg, "tierwall: "):
 			tw.parse(&run, strings.TrimSuffix(strings.TrimPrefix(msg, "tierwall: "), "\r"))
 		case strings.HasPrefix(msg, gateSeriesPrefix):
@@ -341,6 +370,14 @@ func gatePole(pkgs []GateRunPackage) (string, float64) {
 		}
 	}
 	return name, s
+}
+
+// gateCount parses a count field; nil when it does not fit an int.
+func gateCount(field string) *int {
+	if v, err := strconv.Atoi(field); err == nil {
+		return &v
+	}
+	return nil
 }
 
 // splitGateLine splits a line into its RFC3339 timestamp and the text after it; ok is false when
