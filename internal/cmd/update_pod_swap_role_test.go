@@ -104,7 +104,7 @@ func podSwapUngranted(roleYAML []byte, calls []podSwapCall) ([]string, error) {
 }
 
 // TestPodDaemonSwapCallsAreGrantedByTheUpdateRole holds every call Apply makes to
-// the gt-update Role (gt-0e5e79, gt-ohe0hs).
+// the gt-update Role.
 func TestPodDaemonSwapCallsAreGrantedByTheUpdateRole(t *testing.T) {
 	t.Parallel()
 	fake := &podSwapFake{gateway: "registry.internal:5000/town/gastown-bd@sha256:" + strings.Repeat("4", 64), tracker: true, trackerBackupPresent: true}

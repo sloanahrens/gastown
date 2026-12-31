@@ -134,7 +134,7 @@ func TestUpdateTownValuesWritesOnAnOKPodRun(t *testing.T) {
 
 // TestUpdateTownSecretsManifest: an ok pod roll writes the checkout's
 // deploy/daemon/secrets.yaml from the commit the images pin, the copy the drift
-// compare reads (gt-94auc7). The bytes are the pinned commit's, never the
+// compare reads. The bytes are the pinned commit's, never the
 // embedded copy, and replace a copy already there. A commit with no manifest and
 // a path that cannot be made both refuse the command.
 func TestUpdateTownSecretsManifest(t *testing.T) {

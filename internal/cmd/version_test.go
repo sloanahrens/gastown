@@ -8,7 +8,7 @@ import (
 func TestResolveBranch_IgnoresCallerCwd(t *testing.T) {
 	t.Parallel()
 	// The test binary runs inside this repo, on whatever branch it is checked
-	// out to. An unstamped build must not report that branch (gt-t2fom).
+	// out to. An unstamped build must not report that branch.
 	if got := resolveBranch(""); got != "" {
 		t.Errorf("resolveBranch(\"\") = %q, want empty: an unstamped build must not read the caller's checkout", got)
 	}

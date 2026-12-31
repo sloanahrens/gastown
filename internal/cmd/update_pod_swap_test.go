@@ -2018,7 +2018,7 @@ func TestPodDaemonSwapPruneCronJobArgsRefusals(t *testing.T) {
 // patch and line: with no template difference the patch carries the manifest's args
 // and schedule with the pair's keep-digest and no suspend, and the line names the
 // changed values or says both are unchanged; with a template difference the patch
-// stays today's and the roll succeeds (gt-0rc0hx).
+// stays today's and the roll succeeds.
 func TestPodDaemonSwapPruneCronJobTakesManifestArgsAndSchedule(t *testing.T) {
 	t.Parallel()
 	oldArgs := []string{"update", "images", "prune", "--if-older-than", "120m", "--keep-digest", "sha256:" + strings.Repeat("d", 64)}

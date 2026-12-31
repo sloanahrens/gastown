@@ -154,7 +154,7 @@ func TestIntegrationWaitForDoltReady_WrapperTimesOutAndContinues(t *testing.T) {
 }
 
 // writeTownDoltPort gives the town at townRoot the Dolt endpoint port, the
-// only place gt reads it from (gt-y3pgh.3).
+// only place gt reads it from.
 func writeTownDoltPort(t *testing.T, townRoot string, port int) {
 	t.Helper()
 	dir := filepath.Join(townRoot, ".dolt-data")

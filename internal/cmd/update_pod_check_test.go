@@ -623,7 +623,7 @@ func TestPodPairDevTag(t *testing.T) {
 // daemon publishes the dev tag to: the town's Forgejo registry is wired to
 // refuse every read, and the check still passes because the daemon pod reports
 // the pair's digest. A check that went back to reading townImageRegistry fails
-// here (gt-5yh32c).
+// here.
 func TestPodPairDevTagNotFromTownRegistry(t *testing.T) {
 	t.Parallel()
 	path, _ := podPairValuesFile(t)

@@ -48,7 +48,7 @@ func TestIsTrackingTargetID(t *testing.T) {
 		{name: "external cross-rig", input: "external:om:om-95s.1", want: true},
 		{name: "external with dotted id", input: "external:ghostty:ghostty-123", want: true},
 
-		// The reported damage (gt-gsky): a convoy *title* recorded where an ID
+		// The reported damage: a convoy *title* recorded where an ID
 		// belongs. It reached the dependency table because the title starts with
 		// a short lowercase word, so ExtractPrefix found the om- rig and the
 		// target was wrapped as an external edge.
@@ -97,8 +97,8 @@ func TestValidateTrackingTargets(t *testing.T) {
 
 // TestAddTrackingRelation_RejectsNonBeadIDTarget pins the invariant that keeps
 // a phantom edge out of the dependency table: the write path refuses a target
-// that is not a bead ID instead of wrapping it into external:<rig>:<id>
-// (gt-gsky). It must refuse before touching the store, so no town workspace is
+// that is not a bead ID instead of wrapping it into external:<rig>:<id>.
+// It must refuse before touching the store, so no town workspace is
 // needed for the call to fail — a valid target here would instead try to open
 // one.
 func TestAddTrackingRelation_RejectsNonBeadIDTarget(t *testing.T) {
@@ -125,7 +125,7 @@ func (r *recordedTrackingDeps) AddTypedDependency(issue, dependsOn, depType stri
 }
 
 // Tracks edges are written through the bd client, with a cross-rig target
-// wrapped as external:<rig>:<id>, and nothing else is tried (gt-7iwy0.2).
+// wrapped as external:<rig>:<id>, and nothing else is tried.
 func TestTrackingRelationWritesThroughClient(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
