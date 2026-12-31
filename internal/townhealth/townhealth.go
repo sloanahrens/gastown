@@ -709,7 +709,7 @@ type Dispatcher interface {
 // green sweep last finished.
 type SweepRecord struct {
 	// Known is false when the record could not be read or carries no sweep
-	// state yet. An unknown record is never green (gt-82qa3x).
+	// state yet. An unknown record is never green.
 	Known bool
 	// RedCycles counts the consecutive cycles whose sweep was not fully
 	// green.
@@ -734,20 +734,20 @@ type Inputs struct {
 	Prev *Report
 	// DaemonStarted is when the daemon process started. The dispatch field
 	// reads it to tell a daemon too young to have ticked from one that has
-	// been up long enough to tick and has not (gt-xiw7o). Zero is an
+	// been up long enough to tick and has not. Zero is an
 	// unknown start.
 	DaemonStarted time.Time
 
 	// LandingPaused is the reason the overseer's landing hold stands, "" when
-	// no pause is on; Compute copies it to the report (gt-ckc93z).
+	// no pause is on; Compute copies it to the report.
 	LandingPaused string
 	// LandingPasses is the landing-worker passes in flight; Compute copies it
-	// to the report (gt-u98suh).
+	// to the report.
 	LandingPasses int
 	// PassesUnknown is true when no source counted the landing-worker passes,
 	// so the report reads them as unknown, not as a known zero. Compute copies
 	// it to the report as the negation of PassesKnown. The zero value keeps the
-	// count known (gt-a4j7df).
+	// count known.
 	PassesUnknown bool
 
 	Dolt        Dolt
@@ -768,7 +768,7 @@ type Inputs struct {
 	Sweep       Sweep
 	// LandingInfra is optional: nil is a town that does not probe Forgejo,
 	// and a town where no rig lands through it adds no forgejo or runner
-	// field either (gt-fn9e6.11).
+	// field either.
 	LandingInfra LandingInfra
 }
 
@@ -852,7 +852,7 @@ func dolt(ctx context.Context, in Inputs) Field {
 
 // ExecTaxLoadPerCoreLimit is the one-minute load average per logical core
 // above which a slow exec probe reads as a saturated host, standing in when
-// the host reported no CPU idle reading (gt-v50sn). The limit sits above one,
+// the host reported no CPU idle reading. The limit sits above one,
 // the first point of oversubscription, because macOS counts processes in
 // uninterruptible wait in its load average and a busy-but-progressing host
 // should keep the red reading; a grant actually lost reads over the
@@ -863,7 +863,7 @@ const ExecTaxLoadPerCoreLimit = 1.5
 // process tree, which is what the landing gate pays once per test binary.
 // The millisecond count is the report's to publish; the field is the verdict
 // on it. A red reading on a host with no CPU to spare is degraded instead,
-// naming the reading that says so (gt-v50sn, gt-auiji).
+// naming the reading that says so.
 func execTax(ctx context.Context, in Inputs, h HostLoad) (Field, *float64) {
 	if in.ExecTax == nil {
 		return unknown(FieldExecTax, "", "", errNotWired), nil
@@ -889,7 +889,7 @@ func execTax(ctx context.Context, in Inputs, h HostLoad) (Field, *float64) {
 // overloadedHost reports whether the host has too little CPU free to explain
 // a red exec-tax reading. CPUIdle decides it where the host reported one —
 // below hoststat.CPUIdleScarce, the share the dashboard's host tile turns
-// amber at (gt-auiji) — and the load average per core stands in where it did
+// amber at — and the load average per core stands in where it did
 // not; a town with no load source, or a host that reported neither, keeps the
 // probe's verdict.
 func overloadedHost(h HostLoad) bool {
@@ -912,7 +912,7 @@ func overloadReason(h HostLoad) string {
 
 // hostReading reads the host once per computation: the exec-tax probe's
 // corroboration and the host field both need it, and reading the host twice
-// would run its probes twice (gt-auiji).
+// would run its probes twice.
 func hostReading(ctx context.Context, in Inputs) (HostLoad, error) {
 	if in.Load == nil {
 		return HostLoad{}, errNotWired
@@ -926,7 +926,7 @@ func hostReading(ctx context.Context, in Inputs) (HostLoad, error) {
 // must not read as a failure, or this field would be worst exactly when the
 // host is busiest. A host that reported nothing has no field at all, because
 // an UNKNOWN outranks red in the town verdict and this reading is only ever
-// corroboration for the exec-tax probe (gt-auiji, gt-v50sn).
+// corroboration for the exec-tax probe.
 func host(h HostLoad, err error) (Field, bool) {
 	if err != nil {
 		return Field{}, false
@@ -1023,7 +1023,7 @@ func ticks(in Inputs) []Field {
 		switch {
 		case t.Err != nil:
 			// One tick's failed read is that tick's UNKNOWN, never the
-			// others' (gt-q1hyxt).
+			// others'.
 			fs = append(fs, unknown(FieldTick, "", t.Name, t.Err))
 			continue
 		case t.Interval <= 0:
@@ -1052,10 +1052,10 @@ func ticks(in Inputs) []Field {
 	return fs
 }
 
-// runningTick judges a tick whose pass is in flight by how long it has run (gt-kwlnj1).
+// runningTick judges a tick whose pass is in flight by how long it has run.
 // The start marker's write can fail and is only logged, so the last end is a
-// second witness: a last end six intervals old is red whatever the marker says
-// (gt-6gugus). It is held to TickRunRed, the same six-interval red.
+// second witness: a last end six intervals old is red whatever the marker says.
+// It is held to TickRunRed, the same six-interval red.
 func runningTick(now time.Time, th Thresholds, t Tick) Field {
 	running := now.Sub(t.RunningSince)
 	f := Field{Name: FieldTick, Subject: t.Name, Tag: Recorded, Verdict: Green, Value: "running " + runningFor(running) + "/" + Short(t.Interval)}
@@ -1077,9 +1077,9 @@ func runningTick(now time.Time, th Thresholds, t Tick) Field {
 
 // landings judges each rig's oldest pending submission age and counts the
 // day's landings. The age is judged against LandingWaitLimits, so the queue's
-// depth buys the wait it can legitimately take (gt-cpefw). A rig with nothing
+// depth buys the wait it can legitimately take. A rig with nothing
 // waiting is green however long since its last landing: the wait, not the
-// town's quiet, is what the field measures (gt-m36as). The count is nil when
+// town's quiet, is what the field measures. The count is nil when
 // any rig is unknown.
 func landings(ctx context.Context, in Inputs) (*int, []Field) {
 	if in.Landings == nil {
@@ -1118,7 +1118,7 @@ func landings(ctx context.Context, in Inputs) (*int, []Field) {
 		if n := failingAtLeast(rl.Failing, LandingFailDegraded); n > 0 {
 			// A landing that keeps failing is a queue the wait limits cannot
 			// see: the bead is not waiting for its turn, it is being retried
-			// and losing (gt-fn9e6.44).
+			// and losing.
 			f.Value = fmt.Sprintf("%s, %d failing", f.Value, n)
 			f.Verdict = f.Verdict.Worse(Degraded)
 			f.Detail = joinDetail(f.Detail, failingDetail(rl.Failing, in.Now))
@@ -1282,25 +1282,24 @@ func mainField(in Inputs, m RigMain) Field {
 	case check.Context == "" && check.Command == postLandPlaceholderCommand:
 		// The interim placeholder exits 0 without testing anything, so a
 		// green recorded under it is not evidence about main. Say so
-		// rather than reading the command as a check (gt-gg9hv.7.2).
+		// rather than reading the command as a check.
 		return unknown(FieldMain, m.Rig, "", errors.New("post-land check is a placeholder"))
 	case m.LastRun == "" && !check.Configured():
 		// No check is configured, so there is nothing to have a verdict
 		// about: n/a rather than UNKNOWN, which would read as a check
-		// that should have run (gt-fn9e6.34). A rig that once ran a check
+		// that should have run. A rig that once ran a check
 		// keeps its recorded verdict either way.
 		return Field{Name: FieldMain, Rig: m.Rig, Tag: Recorded, Verdict: Green, Value: "n/a", Detail: "no post_land_command configured"}
 	case m.LastRun == "" && !m.Landed:
 		// The landing worker has no landing record for this rig, so it has
 		// not landed since it was added and there is no verdict to have
 		// missed. The field reads NEW and green, so the town and the
-		// readiness probe are not held back by a rig just added
-		// (gt-30ehe8).
+		// readiness probe are not held back by a rig just added.
 		return Field{Name: FieldMain, Rig: m.Rig, Tag: New, Verdict: Green, Value: "no landing yet", Detail: "no post-landing verdict recorded yet"}
 	case m.LastRun == "":
 		// The rig has a landing record but no post-land verdict: no run of
 		// its check recorded one. Reading that green would hide a check
-		// that silently does nothing, so it stays UNKNOWN (gt-30ehe8).
+		// that silently does nothing, so it stays UNKNOWN.
 		return unknown(FieldMain, m.Rig, "", errors.New("landed, but no post-landing verdict recorded"))
 	case m.LastRun != m.LastGreen:
 		// A red verdict is a standing fact about LastRun, recorded at some
@@ -1323,8 +1322,8 @@ func mainField(in Inputs, m RigMain) Field {
 	}
 }
 
-// promotions judges each promoting rig's GitHub main beside its main field
-// (gt-fn9e6.39): the lag behind the rig's green commit, the last failure to
+// promotions judges each promoting rig's GitHub main beside its main field:
+// the lag behind the rig's green commit, the last failure to
 // promote, and two mains that diverged. A rig that promotes nothing is not
 // listed, so a town where no rig promotes grows no new field.
 func promotions(in Inputs) []Field {
@@ -1357,7 +1356,7 @@ func promoteField(in Inputs, p RigPromotion) Field {
 		// A divergence is judged before the questions below it: the first
 		// promotion attempt against a target nobody has reconciled records a
 		// divergence with no promotion behind it, and that is the loudest
-		// thing this field knows (gt-fn9e6.39).
+		// thing this field knows.
 		where := "the target's main"
 		if p.DivergedTip != "" {
 			where += " " + short(p.DivergedTip)
@@ -1381,8 +1380,7 @@ func promoteField(in Inputs, p RigPromotion) Field {
 	if p.ReleaseDriven {
 		// The target advances only to a published release, so this green
 		// candidate waits for the next one however long that takes: no wait
-		// degrades it, and a missing verdict time is not a question here
-		// (gt-9nigqs).
+		// degrades it, and a missing verdict time is not a question here.
 		return Field{Name: FieldPromote, Rig: p.Rig, Tag: Recorded, Verdict: Green, Value: value,
 			Detail: "awaiting the next release"}
 	}
@@ -1401,7 +1399,7 @@ func promoteField(in Inputs, p RigPromotion) Field {
 
 // firstPromotion reads a rig nobody has promoted to as NEW and green while its
 // first candidate is pending, so a new promote target does not hold the probe
-// back (gt-of8m17). The wait still degrades it unless the rig is release-driven.
+// back. The wait still degrades it unless the rig is release-driven.
 func firstPromotion(in Inputs, p RigPromotion) Field {
 	f := Field{Name: FieldPromote, Rig: p.Rig, Tag: New, Verdict: Green, Value: "never promoted"}
 	switch waited := in.Now.Sub(p.GreenAt); {
@@ -1434,7 +1432,7 @@ func config(in Inputs) Field {
 var personFields = []string{FieldNeedsOverseer, FieldNeedsOperator, FieldNeedsHuman}
 
 // needsHuman renders one field per person label, every time, named by the
-// label, so the line and the pill say which person must act (gt-slmaz). A
+// label, so the line and the pill say which person must act. A
 // label with nothing waiting is a green zero, not a missing field: a consumer
 // that reads an absent field as healthy would miss a hold under that label.
 func needsHuman(ctx context.Context, in Inputs) []Field {
@@ -1471,7 +1469,7 @@ func unknownPersonFields(err error) []Field {
 }
 
 // waitedOn names the person behind a person label, so the line and the pill
-// say who must act rather than speaking of "a person" (gt-l49x8). The old
+// say who must act rather than speaking of "a person". The old
 // needs-human label predates the split and was always the operator's; a label
 // outside the set names itself.
 func waitedOn(label string) string {
@@ -1548,19 +1546,18 @@ func seats(in Inputs) []Field {
 // it has not had the chance to tick yet, and reporting it red would fire on
 // every restart. A daemon that has been up longer than the window with the
 // patrol on and no hold and still has no tick in it is silent, which is the
-// failure this field exists to catch (gt-xiw7o).
+// failure this field exists to catch.
 //
 // A lift inside the window leaves no tick, since the ticker returns on a town
-// hold without one: that gap is green whatever the daemon's age (gt-w61yng).
+// hold without one: that gap is green whatever the daemon's age.
 //
 // A tick whose roster could not be read is not a full town: the field cannot
-// tell a free seat from a taken one, so it reads unknown rather than green
-// (gt-xiw7o).
+// tell a free seat from a taken one, so it reads unknown rather than green.
 //
 // Whatever the dispatcher's own state, the field carries the beads the
 // spec-dispatch-failed label is holding out of the queue: a healthy dispatcher
 // with three such beads is not a town an operator can leave alone, so the
-// count degrades a green verdict and rides in the value (gt-q6zoo).
+// count degrades a green verdict and rides in the value.
 func dispatch(in Inputs) Field {
 	if in.Dispatch == nil {
 		return unknown(FieldDispatch, "", "", errNotWired)
@@ -1589,7 +1586,7 @@ func dispatch(in Inputs) Field {
 
 // failedLabelCount is the newest tick's count of ready beads the
 // spec-dispatch-failed label is holding out of the queue; zero when no tick in
-// the window carried one (gt-q6zoo).
+// the window carried one.
 func failedLabelCount(ticks []DispatchTick) int {
 	if len(ticks) == 0 {
 		return 0
@@ -1599,7 +1596,7 @@ func failedLabelCount(ticks []DispatchTick) int {
 
 // withFailedLabels puts the beads the label is holding in front of the
 // operator: a dispatcher that is otherwise healthy still leaves them out of
-// the queue, so the field degrades and its value carries the count (gt-q6zoo).
+// the queue, so the field degrades and its value carries the count.
 //
 // The count rides as a parenthesised clause after whatever state the field
 // already reads ("ok (2 failed)", "off (2 failed)", "stalled (1 failed)"), so
@@ -1625,11 +1622,11 @@ func withFailedLabels(f Field, n int) Field {
 }
 
 // redHoldPrefix begins the dispatcher value that names the red hold kinds; the
-// line keeps its spacing where every other value is compacted (gt-xq3s9u).
+// line keeps its spacing where every other value is compacted.
 const redHoldPrefix = "held by red hold ("
 
 // rigRedHoldPrefix begins the dispatcher value that names the rig-scoped red
-// hold labels (gt-4g0rlu).
+// hold labels.
 const rigRedHoldPrefix = "rig held("
 
 // dispatchField judges the dispatcher's own state; dispatch adds the beads the
@@ -1637,23 +1634,22 @@ const rigRedHoldPrefix = "rig held("
 func dispatchField(in Inputs, rec DispatchRecord, ticks []DispatchTick, win time.Duration) Field {
 	// Checked first: while the red hold stands the dispatcher has stopped
 	// ticking by design, so the line must name the cause at once rather than
-	// read "silent" after the window or green while the daemon is young
-	// (gt-xq3s9u).
+	// read "silent" after the window or green while the daemon is young.
 	if rec.RedHold != "" {
 		return Field{Name: FieldDispatch, Tag: Recorded, Verdict: Red,
 			Value:  redHoldPrefix + rec.RedHold + ")",
 			Detail: "the red hold stands: " + rec.RedHold}
 	}
 	f := dispatchOwnState(in, rec, ticks, win)
-	// A rig-scoped red hold stops automatic dispatch for the named rigs alone
-	// (gt-kk2n8r), so it reddens an otherwise green field while the town hold
-	// above and a worse verdict keep saying what they say (gt-4g0rlu).
+	// A rig-scoped red hold stops automatic dispatch for the named rigs alone,
+	// so it reddens an otherwise green field while the town hold
+	// above and a worse verdict keep saying what they say.
 	if rec.RigRedHold != "" && f.Verdict == Green {
 		f.Verdict = Red
 		f.Value = rigRedHoldPrefix + rec.RigRedHold + ")"
 		f.Detail = "the rig red hold stands: " + rec.RigRedHold
 		// The operator's hold still stands behind the fault, and the field
-		// keeps its reason (gt-4g0rlu).
+		// keeps its reason.
 		if rec.Hold != "" {
 			f.Detail += "; operator hold: " + rec.Hold
 		}
@@ -1736,10 +1732,9 @@ func freeDispatchSeat(seats []DispatchSeat) bool {
 // exists to catch.
 //
 // A nil source adds no field: a daemon reads the sweep only once its source is
-// wired (gt-zme5gu), so a town that never asks the question must not turn the
+// wired, so a town that never asks the question must not turn the
 // whole pill UNKNOWN while it waits. A wired source that cannot read its
-// record reports Known false, which is the UNKNOWN that reaches an operator
-// (gt-82qa3x).
+// record reports Known false, which is the UNKNOWN that reaches an operator.
 func sweep(in Inputs) []Field {
 	if in.Sweep == nil {
 		return nil
