@@ -14,9 +14,9 @@ package daemon
 // does not move another's cadence. Each run lists the runner's
 // pod once, then execs once per volume that is due, in table order, into the
 // pod's dind container. ci-gocache is trimmed by the least-recently-used
-// program: the entries older than both ci_cache_max_age and the floor, then
-// the oldest above the floor while the volume is over its cap of
-// ci_gocache_cap_bytes. A capped volume (ci-npm) gets the age removal only
+// program: while the volume is over its cap, the oldest entries above the
+// floor until the excess is covered; at or under the cap it removes nothing.
+// A capped volume (ci-npm) gets the age removal only
 // while it is over its cap; at or under the cap the script removes nothing.
 // ci-gomod is capped the same way, but its entries are whole module directories
 // under pkg/mod and never single files: a module with files missing breaks the
@@ -390,10 +390,13 @@ removed=$((removed + index_files))
 fi
 ` + ciCacheTrimReport
 
-// ciCacheLRUTrimScript is the ci-gocache program: every file below the top level
-// past the age, then, while the selection still leaves the volume over its cap,
-// the files after them in mtime order, oldest first, until their sizes cover the
-// excess over the cap. Its arguments are argv data: the mode, the volume root,
+// ciCacheLRUTrimScript is the ci-gocache program: while the volume is over its
+// cap, the files below the top level past the floor in mtime order, oldest
+// first, until their sizes cover the excess over the cap; at or under the cap
+// it selects nothing. What bounds the disk for ci-gocache is
+// ci_gocache_cap_bytes on each runner's volume (live 48 GB, gate runner and
+// aux), and the control disk alert at 80%. Its arguments are argv data: the
+// mode, the volume root,
 // the age in minutes, the cap in KiB and the floor in minutes. It has two modes.
 // list removes nothing: it prints one line per selected file and then the three
 // lines the other programs print, with the size after equal to the size before.
@@ -419,11 +422,13 @@ fi
 //
 // The program lists once and sorts once. The floor is the one bound of the
 // listing (find -mmin +floor), so a file younger than the floor is not in the
-// list and nothing after it can select one, whatever the cap or the age. The
-// list is sorted once by mtime, oldest first, and read once to select: a file is
-// selected while it is past the age or the sizes taken so far are below the
-// excess, and the read stops at the first file that is neither, so the order is
-// the sort's and nothing past the file that covers the excess is selected.
+// list and nothing after it can select one, whatever the cap. The age argument
+// is validated but no longer used to select: only the excess over the cap
+// selects, so a volume at or under its cap selects nothing, however old its
+// files. The list is sorted once by mtime, oldest first, and read once to
+// select: a file is selected while the sizes taken so far are below the
+// excess, and the read stops once they cover it, so the order is the sort's
+// and nothing past the file that covers the excess is selected.
 // young_kib sums that same listing once more, in full, walking no path again. A
 // size is the file's bytes rounded up to a 4 KiB block, as du counts a cache
 // file. The
@@ -431,8 +436,8 @@ fi
 // BSD -f). Every line the program reads is one path, so the listing leaves out
 // any path that holds a newline (find -path with a newline pattern): such a path
 // is never selected, rather than read as a fragment of one. The three numbers it
-// is given are used in shell arithmetic, so it refuses anything but digits with
-// exit 2 before it computes with them; ciCacheLRUArgv builds them from integers.
+// is given are validated as digits, so it refuses anything but digits with exit
+// 2 before it computes with them; ciCacheLRUArgv builds them from integers.
 //
 // A selected file's age is only as good as the moment the listing was taken: Go
 // touches a cache file when it uses it, so a gate that reads one between the
@@ -460,7 +465,6 @@ case "$mode" in list|apply) ;; *) echo "the mode $mode is not this program's: on
 for n in "$age" "$cap" "$floor"; do
 case "$n" in ''|*[!0-9]*) echo "the age, the cap and the floor are whole numbers, not $n" >&2; exit 2;; esac
 done
-if [ "$age" -lt "$floor" ]; then age=$floor; fi
 nlpath=$(printf '*\n*')
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -474,9 +478,9 @@ sort -n "$tmp/files" > "$tmp/sorted"
 old=$(awk 'NF >= 3 { n += int(($2 + 4095) / 4096) * 4 } END { print n + 0 }' "$tmp/files")
 young=$((before - old))
 if [ "$young" -lt 0 ]; then young=0; fi
-awk -v now="$(date +%s)" -v age="$age" -v excess="$((before - cap))" '
+awk -v excess="$((before - cap))" '
 NF >= 3 {
-if (taken >= excess && now - $1 <= age * 60) exit
+if (excess <= 0 || taken >= excess) exit
 p = $0; sub(/^[0-9]+ [0-9]+ /, "", p)
 print p
 taken += int(($2 + 4095) / 4096) * 4
@@ -1029,17 +1033,17 @@ func (d *Daemon) ciCacheTrimVolume(ctx context.Context, mode string, at ciCacheE
 	ageText := ciCacheAgeText(time.Duration(minutes) * time.Minute)
 	switch {
 	case mode == agentconfig.DiskMaintenanceModeApply && v.lru:
-		// The selection removes past the age and then, while the volume is over
-		// its cap, down to the floor, so the line names the cap, not the age.
+		// The selection removes only while the volume is over its cap, oldest
+		// first, down to the floor, so the line names the cap, not the age.
 		d.logger.Printf("disk_maintenance: ci cache trim"+tag+": %s: removed %d %s, %s to %s, against its cap of %s",
 			v.name, reply.removed, v.unit(), before, after, polecatimage.Human(v.capKiB*1024))
 	case mode == agentconfig.DiskMaintenanceModeApply:
 		d.logger.Printf("disk_maintenance: ci cache trim"+tag+": %s: removed %d %s, %s to %s (older than %s)",
 			v.name, reply.removed, v.unit(), before, after, ageText)
 	case v.lru:
-		// The list selects past the age and then, while the volume is over its
-		// cap, down to the floor, so the line names the cap, not the age alone.
-		// The list mode reports after equal to before: it knows only the size it
+		// The list selects only while the volume is over its cap, oldest first,
+		// down to the floor, so the line names the cap, not the age. The list
+		// mode reports after equal to before: it knows only the size it
 		// starts from, so the line prints that one figure rather than claim the
 		// removal changes the volume's size.
 		d.logger.Printf("disk_maintenance: ci cache trim dry_run"+tag+": %s: would remove %d %s of %s, against its cap of %s; nothing removed",
