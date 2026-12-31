@@ -1,0 +1,400 @@
+package land
+
+import (
+	"context"
+	"errors"
+	"github.com/steveyegge/gastown/internal/beads"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// batchWorld is a batch fixture: origin main carries the om config and risk list.
+type batchWorld struct {
+	f     *landFixture
+	l     *Lander
+	store *AheadStore
+	repo  Repo
+	main0 string
+}
+
+func newBatchWorld(t *testing.T) *batchWorld {
+	t.Helper()
+	f := newLandFixture(t)
+	main0 := f.git.Commit(t, f.origin, "main", "main: config and risk list", map[string]string{
+		omConfigFile: keyOMConfig, RiskPathsFile: "risky/**\n"})
+	f.base = f.git.Commit(t, f.origin, "main", "main: b on main", map[string]string{"b.txt": "main-line\n"})
+	l := f.lander()
+	l.Reviewer = reuseLandReviewer{fakeReviewer: f.review, version: stubOMVersion}
+	store := TownAheadStore(f.town, "gastown")
+	store.Now = l.Now
+	l.Ahead = store
+	config := filepath.Join(t.TempDir(), "om.json")
+	if err := os.WriteFile(config, []byte("hello"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l.OMConfigPath = config
+	return &batchWorld{f: f, l: l, store: store, repo: f.git.Open(f.origin), main0: main0}
+}
+
+// addWork makes a branch, seeds its ready bead, and stores an approving review.
+func (bw *batchWorld) addWork(t *testing.T, bead, branch, from string, files map[string]string, seed bool, labels ...string) Work {
+	t.Helper()
+	f := bw.f
+	f.git.SetRef(t, f.origin, "refs/heads/"+branch, from)
+	head := f.git.Commit(t, f.origin, branch, "feat: "+bead, files)
+	w := Work{BeadID: bead, Rig: "gastown", Branch: branch, Head: head, Target: "main", Worker: "opal"}
+	f.bd.Seed(beads.Issue{ID: bead, Title: bead, Status: "hooked", Type: "task",
+		Assignee: "gastown/polecats/opal", Labels: append([]string{LabelReadyToLand}, labels...),
+		Notes: FormatReadyNote(w)})
+	if seed {
+		rec := reuseAskRecord(bw.key(t, w), f.base, bw.l.now().Add(-time.Minute))
+		if err := bw.store.Put(rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return w
+}
+func (bw *batchWorld) key(t *testing.T, w Work) ReviewKey {
+	t.Helper()
+	issue, err := bw.f.bd.Show(w.BeadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	op := bw.l.operatorConfig(w.BeadID)
+	accepted, _ := bw.l.acceptedRisks(w.BeadID, op)
+	in := BuildReviewInput(issue, bw.l.beadComments(issue), op, accepted, bw.l.roundsText(w.BeadID),
+		bw.f.base, w.Head, w.Branch, "", bw.repo)
+	key, _, err := bw.l.reviewKey(context.Background(), bw.repo, bw.repo, w, in, bw.f.base, w.Head)
+	if err != nil {
+		t.Fatalf("reviewKey: %v", err)
+	}
+	return key
+}
+func (bw *batchWorld) bead(t *testing.T, id string) *beads.Issue {
+	t.Helper()
+	is, err := bw.f.bd.Show(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return is
+}
+
+// TestStackBatchStacksDisjointBranches: two branches stack, the second on the first, no om.
+func TestStackBatchStacksDisjointBranches(t *testing.T) {
+	t.Parallel()
+	bw := newBatchWorld(t)
+	w1 := bw.addWork(t, "gt-one", "polecat/one/gt-one+x1", bw.f.base, map[string]string{"g1.txt": "one\n"}, true)
+	w2 := bw.addWork(t, "gt-two", "polecat/two/gt-two+x1", bw.f.base, map[string]string{"g2.txt": "two\n"}, true)
+	members, outcomes, cleanup := bw.l.stackBatch(context.Background(), []Work{w1, w2})
+	defer cleanup()
+	if len(outcomes) != 0 || len(members) != 2 {
+		t.Fatalf("members = %d, outcomes = %+v; want 2 members and no outcome", len(members), outcomes)
+	}
+	if n := len(bw.f.review.calls); n != 0 {
+		t.Errorf("om ran %d time(s); want 0", n)
+	}
+	m1, m2 := members[0].car.merged, members[1].car.merged
+	if m1 == "" || m2 == "" || m1 == m2 {
+		t.Fatalf("merged commits = %q, %q; want two distinct commits", m1, m2)
+	}
+	if p := bw.f.parents(m2); len(p) != 2 || p[0] != m1 {
+		t.Errorf("second merge parents = %v; want first parent %s", p, m1)
+	}
+	if members[1].car.base != m1 {
+		t.Errorf("second member base = %s; want %s", members[1].car.base, m1)
+	}
+	if members[0].reviewed.verdict.Verdict != VerdictApprove || members[1].reviewed.verdict.Verdict != VerdictApprove {
+		t.Errorf("verdicts = %q, %q; want the stored approve",
+			members[0].reviewed.verdict.Verdict, members[1].reviewed.verdict.Verdict)
+	}
+	if got := bw.f.originMain(); got != bw.f.base {
+		t.Errorf("origin/main moved to %s; want %s", got, bw.f.base)
+	}
+	dir := filepath.Join(bw.f.workRoot, "wt")
+	if _, err := os.Stat(dir); err != nil {
+		t.Fatalf("worktree before cleanup: %v; want it present", err)
+	}
+	cleanup()
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("worktree still present after cleanup: %v", err)
+	}
+}
+
+// TestStackBatchLeaves: every leaving reason sets its work aside and the stack goes on.
+func TestStackBatchLeaves(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		from     func(*batchWorld) string
+		files    map[string]string
+		seed     bool
+		labels   []string
+		conflict bool
+		firstBad bool
+		edit     func(*batchWorld, Work)
+	}{
+		{name: "risk path", files: map[string]string{"risky/x.txt": "x\n"}},
+		{name: "shared file", files: map[string]string{"g1.txt": "other\n"}, seed: true},
+		{name: "no stored review", files: map[string]string{"u.txt": "u\n"}},
+		{name: "no stored review first", files: map[string]string{"u.txt": "u\n"}, firstBad: true},
+		{name: "revert label", files: map[string]string{"r.txt": "r\n"}, seed: true, labels: []string{batchRevertLabel}},
+		{name: "later member conflict", from: func(bw *batchWorld) string { return bw.main0 },
+			files: map[string]string{"b.txt": "theirs\n"}, seed: true},
+		{name: "stored conflict", files: map[string]string{"s.txt": "s\n"}, conflict: true},
+		{name: "unreadable stored record", files: map[string]string{"un.txt": "un\n"},
+			edit: func(bw *batchWorld, bad Work) {
+				bw.store.readFile = func(path string) ([]byte, error) {
+					if strings.Contains(path, bad.BeadID) {
+						return nil, errors.New("record unreadable")
+					}
+					return os.ReadFile(path)
+				}
+			}},
+		{name: "missing head author", files: map[string]string{"au.txt": "au\n"}, seed: true,
+			edit: func(bw *batchWorld, bad Work) {
+				bw.l.authorOf = func(w Work) (Identity, error) {
+					if w.BeadID == bad.BeadID {
+						return Identity{}, errors.New("no head author")
+					}
+					return Identity{Name: "Seat Opal", Email: "opal@gastown.local"}, nil
+				}
+			}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			bw := newBatchWorld(t)
+			first := bw.addWork(t, "gt-one", "polecat/one/gt-one+x1", bw.f.base, map[string]string{"g1.txt": "one\n"}, true)
+			from := bw.f.base
+			if tc.from != nil {
+				from = tc.from(bw)
+			}
+			bad := bw.addWork(t, "gt-two", "polecat/two/gt-two+x1", from, tc.files, tc.seed, tc.labels...)
+			if tc.conflict {
+				rec := reuseAskRecord(bw.key(t, bad), bw.f.base, bw.l.now().Add(-time.Minute))
+				rec.Outcome, rec.Verdict = aheadOutcomeConflict, Verdict{}
+				if err := bw.store.Put(rec); err != nil {
+					t.Fatal(err)
+				}
+			}
+			last := bw.addWork(t, "gt-three", "polecat/three/gt-three+x1", bw.f.base, map[string]string{"g3.txt": "three\n"}, true)
+			if tc.edit != nil {
+				tc.edit(bw, bad)
+			}
+			works := []Work{first, bad, last}
+			if tc.firstBad {
+				works = []Work{bad, first, last}
+			}
+			before := bw.bead(t, bad.BeadID)
+			members, outcomes, cleanup := bw.l.stackBatch(context.Background(), works)
+			defer cleanup()
+			if len(members) != 2 {
+				t.Fatalf("members = %d (%+v); want 2", len(members), members)
+			}
+			if members[0].car.w.BeadID != first.BeadID || members[1].car.w.BeadID != last.BeadID {
+				t.Fatalf("members = %s, %s; want first and last", members[0].car.w.BeadID, members[1].car.w.BeadID)
+			}
+			if len(outcomes) != 1 || outcomes[0].Work.BeadID != bad.BeadID || !outcomes[0].Left ||
+				outcomes[0].Err != nil || outcomes[0].Result.LandedCommit != "" {
+				t.Fatalf("outcomes = %+v; want one Left outcome for %s", outcomes, bad.BeadID)
+			}
+			if p := bw.f.parents(members[1].car.merged); len(p) == 0 || p[0] != members[0].car.merged {
+				t.Errorf("last member parents = %v; want first parent %s", p, members[0].car.merged)
+			}
+			after := bw.bead(t, bad.BeadID)
+			if after.Status != before.Status || !slices.Equal(after.Labels, before.Labels) || after.Notes != before.Notes {
+				t.Errorf("left bead changed: status %s->%s labels %v->%v notes changed=%v",
+					before.Status, after.Status, before.Labels, after.Labels, after.Notes != before.Notes)
+			}
+			if n := len(bw.f.review.calls); n != 0 {
+				t.Errorf("om ran %d time(s); want 0", n)
+			}
+			if got := bw.f.originMain(); got != bw.f.base {
+				t.Errorf("origin/main moved to %s; want %s", got, bw.f.base)
+			}
+		})
+	}
+}
+
+// TestStackBatchCleanupRemovesWorktreeOnError: an error outcome still cleans up.
+func TestStackBatchCleanupRemovesWorktreeOnError(t *testing.T) {
+	t.Parallel()
+	bw := newBatchWorld(t)
+	first := bw.addWork(t, "gt-one", "polecat/one/gt-one+x1", bw.f.base, map[string]string{"g1.txt": "one\n"}, true)
+	missing := Work{BeadID: "gt-missing", Rig: "gastown", Branch: "polecat/x/gt-missing+x1", Head: bw.f.base, Target: "main"}
+	members, outcomes, cleanup := bw.l.stackBatch(context.Background(), []Work{first, missing})
+	if len(members) != 1 || len(outcomes) != 1 || outcomes[0].Err == nil || outcomes[0].Left {
+		t.Fatalf("members = %d, outcomes = %+v; want one member and one error outcome", len(members), outcomes)
+	}
+	dir := filepath.Join(bw.f.workRoot, "wt")
+	if _, err := os.Stat(dir); err != nil {
+		t.Fatalf("worktree before cleanup: %v; want it present", err)
+	}
+	cleanup()
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("worktree still present after cleanup: %v", err)
+	}
+}
+
+// TestStackBatchStoredRequestChangesRejects: a stored rejection rejects its bead only.
+func TestStackBatchStoredRequestChangesRejects(t *testing.T) {
+	t.Parallel()
+	bw := newBatchWorld(t)
+	first := bw.addWork(t, "gt-one", "polecat/one/gt-one+x1", bw.f.base, map[string]string{"g1.txt": "one\n"}, true)
+	bad := bw.addWork(t, "gt-two", "polecat/two/gt-two+x1", bw.f.base, map[string]string{"g2.txt": "two\n"}, false)
+	rec := reuseAskRecord(bw.key(t, bad), bw.f.base, bw.l.now().Add(-time.Minute))
+	rec.Verdict = storedOnlyRejection()
+	if err := bw.store.Put(rec); err != nil {
+		t.Fatal(err)
+	}
+	last := bw.addWork(t, "gt-three", "polecat/three/gt-three+x1", bw.f.base, map[string]string{"g3.txt": "three\n"}, true)
+	members, outcomes, cleanup := bw.l.stackBatch(context.Background(), []Work{first, bad, last})
+	defer cleanup()
+	if len(members) != 2 || members[0].car.w.BeadID != first.BeadID || members[1].car.w.BeadID != last.BeadID {
+		t.Fatalf("members = %d; want first and last stacked", len(members))
+	}
+	if len(outcomes) != 1 || outcomes[0].Work.BeadID != bad.BeadID || outcomes[0].Left {
+		t.Fatalf("outcomes = %+v; want one rejected outcome for %s", outcomes, bad.BeadID)
+	}
+	var rej *Rejection
+	if !errors.As(outcomes[0].Err, &rej) || rej.Kind != RejectReview || !rej.Rework {
+		t.Fatalf("outcome error = %T %v; want a rework review rejection", outcomes[0].Err, outcomes[0].Err)
+	}
+	b := bw.bead(t, bad.BeadID)
+	if b.Status != "open" || b.Assignee != "" || !beads.HasLabel(b, LabelRework) || beads.HasLabel(b, LabelReadyToLand) ||
+		!strings.Contains(b.Notes, MergeRejectionNoteMarker) {
+		t.Errorf("rejected bead: status=%s assignee=%q labels=%v notes=%q", b.Status, b.Assignee, b.Labels, b.Notes)
+	}
+	if n := len(bw.f.review.calls); n != 0 {
+		t.Errorf("om ran %d time(s); want 0", n)
+	}
+}
+
+// batchFailRepo makes the stack's path read or the second PatchID call fail.
+type batchFailRepo struct {
+	Repo
+	failDiff   bool
+	patchCalls *int
+}
+
+func (r batchFailRepo) DiffNameOnly(base, head string) ([]string, error) {
+	if r.failDiff {
+		return nil, errors.New("git diff: bad revision")
+	}
+	return r.Repo.DiffNameOnly(base, head)
+}
+func (r batchFailRepo) PatchID(base, head string) (string, error) {
+	if r.patchCalls != nil {
+		*r.patchCalls = *r.patchCalls + 1
+		if *r.patchCalls == 2 {
+			return "", errors.New("git patch-id failed")
+		}
+	}
+	return r.Repo.PatchID(base, head)
+}
+
+// TestStackBatchWorkErrors: a failed path read or patch-id is an error outcome.
+func TestStackBatchWorkErrors(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		second bool
+		wrap   func(*batchWorld)
+	}{
+		{name: "branch paths unreadable", wrap: func(bw *batchWorld) {
+			base := bw.l.openRepo
+			bw.l.openRepo = func(dir string) Repo { return batchFailRepo{Repo: base(dir), failDiff: true} }
+		}},
+		{name: "later member patch-id fails", second: true, wrap: func(bw *batchWorld) {
+			calls := 0
+			base := bw.l.openRepo
+			bw.l.openRepo = func(dir string) Repo { return batchFailRepo{Repo: base(dir), patchCalls: &calls} }
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			bw := newBatchWorld(t)
+			works := []Work{bw.addWork(t, "gt-one", "polecat/one/gt-one+x1", bw.f.base, map[string]string{"g1.txt": "one\n"}, true)}
+			wantMembers, wantStage := 0, "batch paths"
+			if tc.second {
+				works = append(works, bw.addWork(t, "gt-two", "polecat/two/gt-two+x1", bw.f.base, map[string]string{"g2.txt": "two\n"}, true))
+				wantMembers, wantStage = 1, "patch-id"
+			}
+			tc.wrap(bw)
+			members, outcomes, cleanup := bw.l.stackBatch(context.Background(), works)
+			defer cleanup()
+			if len(members) != wantMembers || len(outcomes) != 1 || outcomes[0].Left {
+				t.Fatalf("members = %d, outcomes = %+v; want %d members and one error outcome", len(members), outcomes, wantMembers)
+			}
+			var infra *InfraError
+			if !errors.As(outcomes[0].Err, &infra) || infra.Stage != wantStage {
+				t.Fatalf("outcome error = %v; want an *InfraError at stage %q", outcomes[0].Err, wantStage)
+			}
+		})
+	}
+}
+
+// TestReuseOnlyReviewStagesTheStoredVerdictOnly: reuseOnly runs no om, keeps the record.
+func TestReuseOnlyReviewStagesTheStoredVerdictOnly(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		seed       bool
+		edit       func(*AheadRecord)
+		unreadable bool
+		wantHit    bool
+	}{
+		{name: "reusable approve", seed: true, wantHit: true},
+		{name: "another head", seed: true, edit: func(rec *AheadRecord) { rec.Head = strings.Repeat("cd", 20) }},
+		{name: "no record"},
+		{name: "unreadable record", seed: true, unreadable: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f, l, store, key := reuseLandSetup(t)
+			rec := reuseAskRecord(key, f.base, l.now().Add(-time.Minute))
+			if tc.edit != nil {
+				tc.edit(&rec)
+			}
+			if tc.seed {
+				storedOnlyPut(t, store, rec)
+			}
+			if tc.unreadable {
+				l.Ahead.readFile = func(string) ([]byte, error) { return nil, errors.New("record unreadable") }
+			}
+			p, _, err := l.precheckCar(context.Background(), f.work)
+			if p == nil {
+				t.Fatalf("precheckCar: %v", err)
+			}
+			c, cleanup, _, err := l.mergeCar(context.Background(), p.g, p.issue, f.work, p.base, p.storedConflict, 0)
+			if c == nil {
+				t.Fatalf("mergeCar: %v", err)
+			}
+			defer cleanup()
+			c.reuseOnly = true
+			rv, err := l.reviewCar(WithLandingID(context.Background(), c.landingID), c)
+			if tc.wantHit {
+				if err != nil || rv.verdict.Verdict != VerdictApprove {
+					t.Fatalf("reviewCar = %q, %v; want the reused approve", rv.verdict.Verdict, err)
+				}
+			} else if !errors.Is(err, ErrNoStoredVerdict) {
+				t.Fatalf("reviewCar = %v; want ErrNoStoredVerdict", err)
+			}
+			if n := len(f.review.calls); n != 0 {
+				t.Errorf("om ran %d time(s) with reuseOnly; want 0", n)
+			}
+			if tc.seed {
+				l.Ahead.readFile = nil
+				if !storedOnlyHasRecord(t, f) {
+					t.Error("the stored record was deleted; reuseOnly consumes nothing")
+				}
+			}
+		})
+	}
+}
