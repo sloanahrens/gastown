@@ -1063,7 +1063,7 @@ func TestProvisionOrderClosedFirst(t *testing.T) {
 
 // TestProvisionOrderFinalPatch: a clean run ends with the final main rule, which patches the
 // landing bot onto the merge whitelist once the grants have made it a collaborator, and with
-// every role's grant in place (gt-fn9e6.23).
+// every role's grant in place.
 func TestProvisionOrderFinalPatch(t *testing.T) {
 	t.Parallel()
 	f := forgejotest.New()
@@ -1097,7 +1097,7 @@ func TestProvisionOrderFinalPatch(t *testing.T) {
 // TestProvisionOrderFinalPatchFails: a run that fails at the final rule patch leaves the
 // repository on the closed rule with every grant already made, so a provision that stops
 // part way never leaves main open; a repeat converges to the final rule, and a repeat of
-// that clean state sends no write (gt-fn9e6.23).
+// that clean state sends no write.
 func TestProvisionOrderFinalPatchFails(t *testing.T) {
 	t.Parallel()
 	f := forgejotest.New()
@@ -1164,7 +1164,7 @@ func TestProvisionOrderFinalPatchFails(t *testing.T) {
 // TestProvisionOrderBetweenGrants: a run that fails at the second grant leaves the closed main
 // rule and only the grant already made, so a provision that stops between the grants never
 // leaves main open; a repeat converges to the final rule with every grant, and a repeat of
-// that clean state sends no write (gt-fn9e6.23).
+// that clean state sends no write.
 func TestProvisionOrderBetweenGrants(t *testing.T) {
 	t.Parallel()
 	f := forgejotest.New()
@@ -1242,7 +1242,7 @@ func TestProvisionOrderBetweenGrants(t *testing.T) {
 
 // TestRunProtectsBeforeAccess: the closed main rule is written before the first collaborator
 // grant, and the final rule, which names the landing bot, only after the grant that makes it
-// a collaborator, which Forgejo requires (gt-fn9e6.23).
+// a collaborator, which Forgejo requires.
 func TestRunProtectsBeforeAccess(t *testing.T) {
 	t.Parallel()
 	f := forgejotest.New()
@@ -1273,7 +1273,7 @@ func TestRunViewerRoleReadsOnly(t *testing.T) {
 	f := forgejotest.New()
 	f.AddRepo(protectionRepo)
 	// The landing bot already holds write access, or the protection's whitelist entry is
-	// dropped and the run fails (gt-fn9e6.23).
+	// dropped and the run fails.
 	if status, _ := f.Call(t, http.MethodPut, "/repos/"+protectionRepo+"/collaborators/"+fixtureLandingBot, forgejotest.JSONBody(map[string]string{"permission": permissionWrite})); status != http.StatusNoContent {
 		t.Fatalf("grant %s write: status %d, want 204", fixtureLandingBot, status)
 	}
