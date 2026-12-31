@@ -15,7 +15,7 @@ import (
 // lock is taken before the pid file is written) or a damaged pid file. Either
 // way a live process holds the lock, so StopDaemon must say so and leave the
 // lock file in place: unlinking it lets the next gt up lock a fresh inode and
-// start a second daemon beside the first (gt-dicyp).
+// start a second daemon beside the first.
 func TestStopDaemonKeepsHeldLockWhenPIDUnknown(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

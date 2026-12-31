@@ -228,9 +228,8 @@ func TestCheckPolecatHealth_CrashFromWorkBeadWithoutAgentBead(t *testing.T) {
 
 // seedSeatTurn seeds the seat's intent record with a turn_state and the hooked
 // work bead, the way gt sling records agent_state=spawning at dispatch. updated
-// is the record's last write, which for a polecat that is up is still the spawn
-// (gt-i3ky2). The crash path reads this record and never the deleted agent bead
-// (gt-a58nn4).
+// is the record's last write, which for a polecat that is up is still the spawn.
+// The crash path reads this record and never the deleted agent bead.
 func seedSeatTurn(t *testing.T, townRoot, state string, updated time.Time) {
 	t.Helper()
 	if _, err := intent.Update(townRoot, intent.Seat{Rig: "myr", Role: constants.RolePolecat, Name: "mycat"},
@@ -262,7 +261,7 @@ func TestCheckPolecatHealth_SpawnGraceFromWorkBead(t *testing.T) {
 }
 
 // gt-6hby3: a recent bead write alone is not a dispatch (issue #1752): a
-// working polecat keeps writing its own bead. The record must be fresh too (gt-mlw14n).
+// working polecat keeps writing its own bead. The record must be fresh too.
 func TestCheckPolecatHealth_SpawnGraceNeedsASpawningAgentState(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -298,7 +297,7 @@ func TestCheckPolecatHealth_SpawnGraceNeedsASpawningAgentState(t *testing.T) {
 				t.Fatalf("crash detected = %v, want %v; log: %s", got, tc.crashed, logBuf)
 			}
 			// The crash path refuses on the seat's intent record alone; the
-			// deleted agent bead is never read (gt-a58nn4).
+			// deleted agent bead is never read.
 			if strings.Contains(bd.calls(t), "gt-myr-polecat-mycat") {
 				t.Fatalf("the crash path read an agent bead:\n%s", bd.calls(t))
 			}
@@ -356,7 +355,7 @@ func TestKillDefaultPrefixGhosts_HonorsTheTownEstop(t *testing.T) {
 }
 
 // The town e-stop holds dispatch and restarts, not upkeep: the heartbeat
-// still ensures Dolt under it and runs no lifecycle step (gt-4k3fj.8).
+// still ensures Dolt under it and runs no lifecycle step.
 func TestHeartbeat_EstopStillEnsuresDoltRefusesRestarts(t *testing.T) {
 	t.Parallel()
 	d := upgradeTestDaemon(t)

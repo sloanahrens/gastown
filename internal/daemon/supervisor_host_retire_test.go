@@ -13,8 +13,8 @@ import (
 	"github.com/steveyegge/gastown/internal/supervisor"
 )
 
-// The supervisor host no longer mirrors a seat's hold onto its agent bead
-// (gt-a2u8ad): a supervisor action writes the intent record, which is the
+// The supervisor host no longer mirrors a seat's hold onto its agent bead:
+// a supervisor action writes the intent record, which is the
 // seat's state, and calls no agent-bead method. The retired mirror built its
 // own beads client, so a test cannot hand it a fake; instead the town's
 // .beads is a regular file, which makes any agent-bead write fail at the

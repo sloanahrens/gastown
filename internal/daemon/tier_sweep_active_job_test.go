@@ -17,7 +17,7 @@ import (
 
 // otherRunJob is the name of a sweep Job the renderer makes for the same rig at
 // another sha: the Job a previous daemon's run left running, which holds the
-// repo claim this run would rewrite (gt-pihhr4).
+// repo claim this run would rewrite.
 func otherRunJob(g *guardFixture) string {
 	return otherRunJobAt(g, "fedcba9876543210fedcba9876543210fedcba98")
 }
@@ -439,7 +439,7 @@ func TestTierSweepBusyWaitStartsAtStageStart(t *testing.T) {
 // TestTierSweepBusyEscalationDeliveryFailureIsRetried: an escalation the
 // notifier refuses leaves no record and is logged with the Job named, so the
 // next cycle that meets the same Job raises it again; once delivered, the cycle
-// after that raises nothing more (gt-pihhr4).
+// after that raises nothing more.
 func TestTierSweepBusyEscalationDeliveryFailureIsRetried(t *testing.T) {
 	t.Parallel()
 	g := newGuardFixture(t, atHour(time.Now(), 15))
@@ -485,7 +485,7 @@ func TestTierSweepBusyEscalationDeliveryFailureIsRetried(t *testing.T) {
 // TestTierSweepBusyEscalationLeftByAPreviousDaemonIsClearedOnce: a daemon that
 // starts with no record of an open escalation cannot know whether its
 // predecessor left one for the rig, so the first launch since start clears the
-// rig's key once; the launch after it sends no further clear (gt-pihhr4).
+// rig's key once; the launch after it sends no further clear.
 func TestTierSweepBusyEscalationLeftByAPreviousDaemonIsClearedOnce(t *testing.T) {
 	t.Parallel()
 	g := newGuardFixture(t, atHour(time.Now(), 15))

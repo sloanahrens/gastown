@@ -9,7 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/tiersweep"
 )
 
-// The sweep-runs prune planner (gt-yh6bax) decides which tier-sweep output
+// The sweep-runs prune planner decides which tier-sweep output
 // directories under .runtime/sweep-runs/<rig> the disk maintenance patrol may
 // remove. A directory is kept unless it is both older than minAge and outside
 // the newest keepNewest, so the patrol removes only what the planner argued

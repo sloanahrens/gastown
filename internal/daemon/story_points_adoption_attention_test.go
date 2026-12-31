@@ -200,7 +200,7 @@ func TestStoryPointsAdoptionAttentionIsWiredAndRegistered(t *testing.T) {
 
 // TestStoryPointsRefusedAttention: the last two weekly outcomes both refused
 // raise one story-points:refused item; one refusal or a newer adoption raises
-// none, and refused lines leave the adopted item as it was (gt-ti2sdg).
+// none, and refused lines leave the adopted item as it was.
 func TestStoryPointsRefusedAttention(t *testing.T) {
 	t.Parallel()
 	refused := func(at, reason string) string {

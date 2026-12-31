@@ -55,7 +55,7 @@ func tierSweepRaceBead(t *testing.T, report string, failures ...string) (string,
 // lintTierSweepBead is the shape check `gt spec lint` runs: the built-in
 // template's sections, the acceptance items and the Size. It is LintShape, the
 // check the sweep itself asks: the target-path half needs a rig's repo, which
-// the sweep's text is not written against here (gt-7t1im).
+// the sweep's text is not written against here.
 func lintTierSweepBead(opts beads.CreateOptions) specdispatch.LintVerdict {
 	return lintTierSweepBeadAgainst(opts, tierSweepBuiltInTemplate)
 }
@@ -79,19 +79,18 @@ func tierSweepBeadSpec(opts beads.CreateOptions) specdispatch.Spec {
 // dispatcher would read for the operator's configured path. It stays LintShape:
 // LintWith also checks the Constraints paths against the target branch, and a
 // bead naming a path there needs a rig's repo the sweep's text is not written
-// against here (gt-7t1im).
+// against here.
 func lintTierSweepBeadAgainst(opts beads.CreateOptions, tmpl specdispatch.Template) specdispatch.LintVerdict {
 	return specdispatch.LintShape(tierSweepBeadSpec(opts), tmpl)
 }
 
 // lintTierSweepBeadBudget is the dispatcher's lint with the change budget
 // required (story_points.lint_budget_required), so a bead born without the
-// line is held unslung (gt-t8dfrz). The ceiling,
+// line is held unslung. The ceiling,
 // story_points.lint_budget_max_lines, is left off rather than copied here: a
 // copy would go stale when the operator changes that setting. It is asked only
 // where the bead's Constraints name no repo file, because LintWith checks those
-// paths against an inventory the sweep's text is not written against
-// (gt-7t1im).
+// paths against an inventory the sweep's text is not written against.
 func lintTierSweepBeadBudget(opts beads.CreateOptions) specdispatch.LintVerdict {
 	return specdispatch.LintWith(tierSweepBeadSpec(opts), tierSweepBuiltInTemplate, specdispatch.LintOptions{BudgetRequired: true})
 }
@@ -120,7 +119,7 @@ func tierSweepWriteTemplate(t *testing.T, d *Daemon, sections ...string) string 
 
 // The shape a sweep bead carries is the shape the dispatcher's configured
 // template asks for: an operator who adds a section gets a bead that carries
-// it, so the lint passes rather than holding the bead unshaped (gt-uzkic).
+// it, so the lint passes rather than holding the bead unshaped.
 func TestTierSweepBeadShapeUsesTheConfiguredTemplate(t *testing.T) {
 	t.Parallel()
 	logPath := tierSweepWriteTestLog(t, ""+
@@ -190,7 +189,7 @@ func TestTierSweepBeadShapeFallsBackWhenTheTemplateIsMissing(t *testing.T) {
 
 // A patrol block that does not parse is the other read that can fail. The
 // tick stops on that block, so the sweep only has to file a bead that passes
-// the built-in lint and does not panic or drop the filing (gt-uzkic).
+// the built-in lint and does not panic or drop the filing.
 func TestTierSweepBeadShapeFallsBackWhenThePatrolBlockIsUnreadable(t *testing.T) {
 	t.Parallel()
 	logPath := tierSweepWriteTestLog(t, ""+
@@ -228,7 +227,7 @@ func TestTierSweepBeadShapeFallsBackWhenThePatrolBlockIsUnreadable(t *testing.T)
 // departs from the spelling the host log showed still reaches the bead, so a
 // format this daemon cannot check against slowcheck's writer never costs the
 // polecat the evidence; a token that is not a test name yields no filter, since
-// a filter that matches nothing passes without running a test (gt-j6vlz).
+// a filter that matches nothing passes without running a test.
 func TestTierSweepSlowcheckFinding(t *testing.T) {
 	t.Parallel()
 	// The line hq-in8pg quotes from the host's sweep log.
@@ -293,7 +292,7 @@ func TestTierSweepSlowcheckFinding(t *testing.T) {
 // A cap trip writes no FAIL line: slowcheck's finding in the unit's own log is
 // the only record of it. The proof item names the test and the bead quotes the
 // finding inline, so a polecat that cannot open the host's log still knows a
-// cap trip from a real failure (gt-j6vlz).
+// cap trip from a real failure.
 func TestTierSweepBead_NamesASlowcheckOnlyRed(t *testing.T) {
 	t.Parallel()
 	const finding = "slowcheck: TestIntegrationX 42.5s in gt.local/devops/tests/host-rehearsal is over the 30s integration cap and is not in internal/testpolicy/slow.txt: it waits"
@@ -334,7 +333,7 @@ func TestTierSweepBead_NamesASlowcheckOnlyRed(t *testing.T) {
 // item names the test the marker opens with. slowcheck's source is in no repo of
 // this sandbox, so a line in a spelling the daemon has not seen must still reach
 // the polecat. A line whose token is no test name is quoted with no name in the
-// proof item, because a name that does not exist would ask for nothing (gt-j6vlz).
+// proof item, because a name that does not exist would ask for nothing.
 func TestTierSweepBead_QuotingDoesNotDependOnTheLineShape(t *testing.T) {
 	t.Parallel()
 	const pkg = "./tests/host-rehearsal"
@@ -401,7 +400,7 @@ func TestTierSweepBead_QuotingDoesNotDependOnTheLineShape(t *testing.T) {
 
 // A unit can fail both ways: a FAIL line in the stage log and a slowcheck
 // finding in its own log. The proof item names each test once, and a test only
-// a finding names is added rather than the finding being dropped (gt-j6vlz).
+// a finding names is added rather than the finding being dropped.
 func TestTierSweepBead_FailAndFindingNameEachOnce(t *testing.T) {
 	t.Parallel()
 	const pkg = "./internal/cmd"
@@ -438,7 +437,7 @@ func TestTierSweepBead_FailAndFindingNameEachOnce(t *testing.T) {
 
 // Filing a bead never depends on the unit log still existing: a missing
 // directory, a missing unit log and a log past the read limit all leave the
-// proof item without a name, a bounded description and a shaped bead (gt-j6vlz).
+// proof item without a name, a bounded description and a shaped bead.
 func TestTierSweepBead_UnreadableUnitLogFallsBack(t *testing.T) {
 	t.Parallel()
 	const finding = "slowcheck: TestIntegrationX 42.5s in gt.local/devops/tests/host-rehearsal is over the 30s integration cap and is not in internal/testpolicy/slow.txt: the test waits on a container\n"
@@ -493,7 +492,7 @@ func TestTierSweepBead_UnreadableUnitLogFallsBack(t *testing.T) {
 // A control character inside a finding leaves no residue when it is dropped: a
 // run of spaces around it reads as one, and a line cut short never ends on a
 // space before its "..." marker. The quoted line then reads as slowcheck's own
-// text, with nothing of this daemon's quoting in it (gt-j6vlz).
+// text, with nothing of this daemon's quoting in it.
 func TestTierSweepBead_QuotedFindingLeavesNoResidue(t *testing.T) {
 	t.Parallel()
 	const pkg = "./internal/cmd"
@@ -540,7 +539,7 @@ func TestTierSweepBead_QuotedFindingLeavesNoResidue(t *testing.T) {
 // A bead quotes a bounded, sanitized sample of the findings: three lines at
 // most, each cut to tierSweepFindingLineLen and marked, with control characters
 // dropped and invalid UTF-8 replaced, because the text is slowcheck's account of
-// someone else's test run and a polecat reads the bead (gt-j6vlz).
+// someone else's test run and a polecat reads the bead.
 func TestTierSweepBead_QuotesFindingsBoundedAndSanitized(t *testing.T) {
 	t.Parallel()
 	const pkg = "./internal/cmd"
@@ -624,7 +623,7 @@ func TestTierSweepBead_QuotesFindingsBoundedAndSanitized(t *testing.T) {
 // A red-tier bead is born shaped: its description carries every section the
 // dispatcher's lint reads, and the acceptance field holds the same items the
 // description does, because gt done reads the field while the dispatcher lints
-// the description (gt-1lzy1).
+// the description.
 func TestTierSweepBead_BornShaped(t *testing.T) {
 	t.Parallel()
 	logPath := tierSweepWriteTestLog(t, ""+
@@ -646,13 +645,13 @@ func TestTierSweepBead_BornShaped(t *testing.T) {
 		t.Fatalf("the filed bead fails the spec lint: %s\ndescription:\n%s", v.ShapeNote(), opts.Description)
 	}
 	// The dispatcher requires a Change line, so a bead born without one is
-	// held unslung (gt-t8dfrz).
+	// held unslung.
 	if v := lintTierSweepBeadBudget(opts); !v.Clean() {
 		t.Fatalf("the filed bead fails the required-budget lint: %s\ndescription:\n%s", v.ShapeNote(), opts.Description)
 	}
 	// Without the line the bead is refused, and the refusal is the budget's
 	// alone: asked without the requirement, the same bead lints clean, so the
-	// guard cannot pass on some other complaint (gt-t8dfrz).
+	// guard cannot pass on some other complaint.
 	oneWorker, _, _ := strings.Cut(tierSweepBeadSize, "\n")
 	noBudget := opts
 	noBudget.Description = strings.Replace(opts.Description, tierSweepBeadSize, oneWorker, 1)
@@ -717,7 +716,7 @@ func TestTierSweepBead_NamesTheFailingTests(t *testing.T) {
 // A failing package's bead quotes that package's own failing tests, each with
 // the first assertion line under it, and no other package's. The two logs are
 // one verbose run, where a test's output comes before its --- FAIL line, and one
-// non-verbose run, where it comes after, so both orders are read (gt-1comao).
+// non-verbose run, where it comes after, so both orders are read.
 func TestTierSweepBead_ListsEachFailingPackagesTests(t *testing.T) {
 	t.Parallel()
 	const (
@@ -794,9 +793,9 @@ func TestTierSweepBead_ListsEachFailingPackagesTests(t *testing.T) {
 
 // A unit whose logs name no failing test says why, rather than leaving the bead
 // without a reason. A unit whose log is not on disk says that instead. A unit a
-// slowcheck finding explains names no test and needs no such line (gt-1comao).
+// slowcheck finding explains names no test and needs no such line.
 // A unit that is the sweep's own reason, not a package or script, has no unit
-// log, so an integration or race bead quotes it (gt-2oyrcq).
+// log, so an integration or race bead quotes it.
 func TestTierSweepBead_SaysWhyAUnitNamesNoTest(t *testing.T) {
 	t.Parallel()
 	const pkg = "./internal/alpha"
@@ -894,7 +893,7 @@ func TestTierSweepBead_SaysWhyAUnitNamesNoTest(t *testing.T) {
 
 // The failing-test excerpt of one package is capped at tierSweepFailureLines
 // lines, and the bead says how many it cut, so a package that failed in bulk
-// does not bury the rest of its bead (gt-1comao).
+// does not bury the rest of its bead.
 func TestTierSweepBead_FailureExcerptIsCapped(t *testing.T) {
 	t.Parallel()
 	const pkg = "./internal/many"
@@ -922,7 +921,7 @@ func TestTierSweepBead_FailureExcerptIsCapped(t *testing.T) {
 	if got := strings.Count(desc, "  --- FAIL: "); got != tierSweepFailureLines/2 {
 		t.Errorf("excerpt quotes %d failing tests, want %d (the cap is %d lines):\n%s", got, tierSweepFailureLines/2, tierSweepFailureLines, desc)
 	}
-	// The acceptance command names every failing test (gt-k2lz3g), so the
+	// The acceptance command names every failing test, so the
 	// excerpt is read by its own "--- FAIL:" lines, not by the bare name.
 	if !strings.Contains(desc, "  --- FAIL: TestMany20\n") || strings.Contains(desc, "  --- FAIL: TestMany21") {
 		t.Errorf("excerpt does not stop at the twentieth failing test:\n%s", desc)
@@ -934,7 +933,7 @@ func TestTierSweepBead_FailureExcerptIsCapped(t *testing.T) {
 
 // testify prints a failed check as a bare "file.go:line: " header, with the
 // message on the lines after it, so the bead quotes that header as the failing
-// test's assertion (gt-bejn1a).
+// test's assertion.
 func TestTierSweepBead_QuotesATestifyAssertion(t *testing.T) {
 	t.Parallel()
 	const pkg = "./internal/testify"
@@ -966,8 +965,7 @@ func TestTierSweepBead_QuotesATestifyAssertion(t *testing.T) {
 }
 
 // A failing test whose unit log is unreadable quotes no assertion, and the bead
-// says the log could not be read, not that the log holds no assertion line
-// (gt-bejn1a).
+// says the log could not be read, not that the log holds no assertion line.
 func TestTierSweepBead_UnreadLogNamesNoAssertionAsMissing(t *testing.T) {
 	t.Parallel()
 	const pkg = "./internal/cmd"
@@ -996,7 +994,7 @@ func TestTierSweepBead_UnreadLogNamesNoAssertionAsMissing(t *testing.T) {
 
 // A unit the sweep ran both tagged and untagged names no test to re-run, since no
 // one command runs both, and its bead says so instead of quoting either run's
-// failures (gt-1comao).
+// failures.
 func TestTierSweepBead_MixedTagsQuotesNoFailure(t *testing.T) {
 	t.Parallel()
 	const pkg = "./internal/mix"
@@ -1031,7 +1029,7 @@ func TestTierSweepBead_MixedTagsQuotesNoFailure(t *testing.T) {
 	}
 }
 
-// A readable unit log is named on its own line after the detail; the acceptance names no path (gt-ilshew).
+// A readable unit log is named on its own line after the detail; the acceptance names no path.
 func TestTierSweepBeadNamesTheUnitLog(t *testing.T) {
 	t.Parallel()
 	const pkg = "./internal/cmd"
@@ -1052,7 +1050,7 @@ func TestTierSweepBeadNamesTheUnitLog(t *testing.T) {
 	}
 }
 
-// An unreadable unit log, or a unit that ran both tagged and untagged, names no unit log (gt-ilshew).
+// An unreadable unit log, or a unit that ran both tagged and untagged, names no unit log.
 func TestTierSweepBeadNamesNoUnitLogWhenNoneIsRead(t *testing.T) {
 	t.Parallel()
 	const pkg, body = "./internal/cmd", "--- FAIL: TestOne (0.00s)\n    one_test.go:4: nope\n"
@@ -1148,8 +1146,7 @@ func TestTierSweepBead_ReadsOnlyItsOwnUnitsFailures(t *testing.T) {
 }
 
 // A race failure's unit carries the entry's label, so the daemon finds the log
-// the sweep wrote under the labeled name and quotes the failing test from it
-// (gt-lzqiin).
+// the sweep wrote under the labeled name and quotes the failing test from it.
 func TestTierSweepBead_ReadsTheLabelledRaceLog(t *testing.T) {
 	t.Parallel()
 	const unit = "./internal/cmd~integration-walk"
@@ -1172,7 +1169,7 @@ func TestTierSweepBead_ReadsTheLabelledRaceLog(t *testing.T) {
 	}
 }
 
-// A unit's race report or panic is quoted before its failing tests (gt-d0ncqe).
+// A unit's race report or panic is quoted before its failing tests.
 func TestTierSweepBead_QuotesTheFirstDataRace(t *testing.T) {
 	t.Parallel()
 	const unit = "./internal/cmd~integration-walk"
@@ -1232,7 +1229,7 @@ func TestTierSweepBead_QuotesTheFirstDataRace(t *testing.T) {
 	})
 }
 
-// A unit with two logs quotes the first data race and the first panic, once each (gt-d0ncqe).
+// A unit with two logs quotes the first data race and the first panic, once each.
 func TestTierSweepBead_QuotesOneReportOfEachKind(t *testing.T) {
 	t.Parallel()
 	const unit = "./internal/cmd~integration-walk"
@@ -1257,7 +1254,7 @@ func TestTierSweepBead_QuotesOneReportOfEachKind(t *testing.T) {
 	}
 }
 
-// TestTierSweepFirstReports keeps one data race and one panic across a unit's logs (gt-d0ncqe).
+// TestTierSweepFirstReports keeps one data race and one panic across a unit's logs.
 func TestTierSweepFirstReports(t *testing.T) {
 	t.Parallel()
 	const race1, race2 = "WARNING: DATA RACE\nfirst race", "WARNING: DATA RACE\nsecond race"
@@ -1283,7 +1280,7 @@ func TestTierSweepFirstReports(t *testing.T) {
 
 // A race unit's name carries its entry's label, and the proof item names the
 // unit as the sweep reported it, so a seat reading the bead knows which entry
-// is red (gt-od1bx9, gt-1u0qww).
+// is red.
 func TestTierSweepLabeledUnitAsksForProof(t *testing.T) {
 	t.Parallel()
 	logPath := tierSweepWriteTestLog(t, ""+
@@ -1317,7 +1314,7 @@ func TestTierSweepLabeledUnitAsksForProof(t *testing.T) {
 
 // A runner's stage log holds summary lines alone, so a race red's failing tests
 // are named only in the unit's own log. The proof item names them from there
-// instead of leaving the box with no test to fix (gt-k2lz3g).
+// instead of leaving the box with no test to fix.
 func TestTierSweepUnitLogNamesTheProofItem(t *testing.T) {
 	t.Parallel()
 	const unit = "./internal/cmd~integration-walk"
@@ -1369,7 +1366,7 @@ func TestTierSweepBead_UntaggedUnitAsksForProof(t *testing.T) {
 }
 
 // A plain package gets the proof item: whether or not the sweep captured a
-// failing name, the box names no run and no log path (gt-1u0qww).
+// failing name, the box names no run and no log path.
 func TestTierSweepBeadForAPlainPackageAsksForProof(t *testing.T) {
 	t.Parallel()
 	named := tierSweepWriteTestLog(t, ""+
@@ -1414,7 +1411,7 @@ func TestTierSweepBeadForAPlainPackageAsksForProof(t *testing.T) {
 	}
 }
 
-// The sections ask for no run, and the bead lints clean (gt-ul7nw3).
+// The sections ask for no run, and the bead lints clean.
 func TestTierSweepBeadSectionsAskForNoRun(t *testing.T) {
 	t.Parallel()
 	d, _, bd, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
@@ -1543,7 +1540,7 @@ func TestTierSweepProofItem(t *testing.T) {
 
 // A failing name and a finding's test token are quoted into the proof item, so
 // a backtick or a semicolon in either never reaches it: only an identifier does,
-// and the item names the one real test (gt-ep59oq).
+// and the item names the one real test.
 func TestTierSweepProofItemNamesAreIdentifiers(t *testing.T) {
 	t.Parallel()
 	const pkg = "./internal/cmd"
@@ -1595,7 +1592,7 @@ func TestTierSweepProofItemNamesAreIdentifiers(t *testing.T) {
 // or a script, so the bead's prose names the tier: a polecat reading "Fix the
 // failure in no verdict line (exit 1)" learns nothing it can act on. The
 // failing-tests block quotes it once as the sweep's reason; the prose on either
-// side of that quote still names the tier (gt-2oyrcq).
+// side of that quote still names the tier.
 func TestTierSweepBead_StandInUnitNamesTheTier(t *testing.T) {
 	t.Parallel()
 	for _, unit := range []string{tierSweepNoName, "no verdict line (exit 1)", "no verdict line", "timeout"} {
@@ -1615,7 +1612,7 @@ func TestTierSweepBead_StandInUnitNamesTheTier(t *testing.T) {
 			}
 			// The failing-tests block quotes the stand-in once, as the sweep's
 			// reason; the prose on either side of that one quote must name the
-			// tier instead of reading the reason as a unit (gt-2oyrcq). Cutting
+			// tier instead of reading the reason as a unit. Cutting
 			// at the quote is what lets the check fail: a subject that leaked the
 			// stand-in into the sections sits after it.
 			reason := "no test names: the sweep named no failing unit; its reason is: " + unit
@@ -1703,7 +1700,7 @@ func TestTierSweepClipReadsWhitespaceControlsAsSpaces(t *testing.T) {
 
 // The summary's failed group is split on spaces, so a reason arrives as its
 // words: a sentence files one bead, not one per word, while the packages beside
-// it keep their own and the following words are one more reason (gt-d6zc1s).
+// it keep their own and the following words are one more reason.
 func TestTierSweepFailedWords(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1732,8 +1729,8 @@ func TestTierSweepFailedWords(t *testing.T) {
 }
 
 // TestTierSweepLogReports keeps the first race report and the first panic block,
-// race first. A race report is capped by tierSweepCapRace (gt-2ycdo5) and a panic
-// block at tierSweepReportLines lines (gt-b80cdw).
+// race first. A race report is capped by tierSweepCapRace and a panic
+// block at tierSweepReportLines lines.
 func TestTierSweepLogReports(t *testing.T) {
 	t.Parallel()
 	race := "WARNING: DATA RACE\nRead at 0x01\n  a.go:3\n=================="
@@ -1763,7 +1760,7 @@ func TestTierSweepLogReports(t *testing.T) {
 }
 
 // The failing-name list obeys the byte cap and its sentence, and one name over
-// the cap leaves the proof item with no name list (gt-r1vex4).
+// the cap leaves the proof item with no name list.
 func TestTierSweepBead_BoundsTheNamesAndALongName(t *testing.T) {
 	t.Parallel()
 	names := make([]string, 2000)
@@ -1792,7 +1789,7 @@ func TestTierSweepBead_BoundsTheNamesAndALongName(t *testing.T) {
 	}
 }
 
-// A list that fits carries every name and no left-out sentence (gt-r1vex4, gt-k2lz3g).
+// A list that fits carries every name and no left-out sentence.
 func TestTierSweepBead_FitsNamesEveryTest(t *testing.T) {
 	t.Parallel()
 	item := tierSweepAcceptanceItem("integration", "./internal/cmd",
@@ -1806,7 +1803,7 @@ func TestTierSweepBead_FitsNamesEveryTest(t *testing.T) {
 }
 
 // A held data race report names its two tests and counts the cascade line's
-// failures instead of listing them (gt-dgp4bz).
+// failures instead of listing them.
 func TestTierSweepRaceCascadeIsCountedNotListed(t *testing.T) {
 	t.Parallel()
 	const report = "WARNING: DATA RACE\n  example.com/pkg.TestRaceAlpha()\n  example.com/pkg.TestRaceBeta.func1()\n==================\n"
@@ -1828,7 +1825,7 @@ func TestTierSweepRaceCascadeIsCountedNotListed(t *testing.T) {
 
 // A test failing with its own assertion stays beside a race report, a second
 // race is counted not named, and without a race report every name is listed
-// as before (gt-dgp4bz).
+// as before.
 func TestTierSweepRaceCascadeKeepsOwnAssertionAndListsWithoutRace(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1860,7 +1857,7 @@ func TestTierSweepRaceCascadeKeepsOwnAssertionAndListsWithoutRace(t *testing.T) 
 }
 
 // A race report that names none of the failing tests still leaves the first
-// five names, so the bead has tests to name (gt-dgp4bz).
+// five names, so the bead has tests to name.
 func TestTierSweepRaceCascadeKeepsFiveWhenReportNamesNone(t *testing.T) {
 	t.Parallel()
 	var failures []string
@@ -1882,7 +1879,7 @@ func TestTierSweepRaceCascadeKeepsFiveWhenReportNamesNone(t *testing.T) {
 
 // A failing subtest is named by its top-level test in the logs, so a race
 // report naming that test keeps it listed while another test is counted as
-// cascade (gt-dgp4bz).
+// cascade.
 func TestTierSweepRaceCascadeKeepsARacingSubtest(t *testing.T) {
 	t.Parallel()
 	const report = "WARNING: DATA RACE\n  example.com/pkg.TestRaceAlpha()\n==================\n"
@@ -1897,7 +1894,7 @@ func TestTierSweepRaceCascadeKeepsARacingSubtest(t *testing.T) {
 }
 
 // A racing test named only in race report lines the cap cuts stays listed, while
-// the quoted report is still cut (gt-85smt9).
+// the quoted report is still cut.
 func TestTierSweepRaceCascadeKeepsANameTheCapCut(t *testing.T) {
 	t.Parallel()
 	report := "WARNING: DATA RACE\n  example.com/pkg.TestRaceAlpha()\n" +
