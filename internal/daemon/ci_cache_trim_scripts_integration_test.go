@@ -551,10 +551,10 @@ const (
 )
 
 // TestIntegrationCICacheTrimLRUSelects: over its cap the list program selects
-// the age rule's files and then the window's files oldest first, only until
-// their sizes cover the excess, and removes nothing. When the floor keeps the
-// volume over the cap, every window file is selected and none younger than the
-// floor is, whatever the cap.
+// the oldest past-floor files, only until their sizes cover the excess, and
+// removes nothing. When the floor keeps the volume over the cap, every
+// past-floor file is selected and none younger than the floor is, whatever
+// the cap.
 func TestIntegrationCICacheTrimLRUSelects(t *testing.T) {
 	t.Parallel()
 
@@ -572,7 +572,7 @@ func TestIntegrationCICacheTrimLRUSelects(t *testing.T) {
 		files, reply := ciCacheLRURead(t, stdout)
 		want := ciCacheLRUPaths(root, "00/old-3h", "ab/lru-100m", "00/lru-96m")
 		if !slices.Equal(files, want) {
-			t.Errorf("selected %v, want %v: the age rule's file (%d KiB), then the window's oldest until the %d KiB beyond it is covered, %d KiB over the cap in all", files, want, ageFileKiB, windowExcessKiB, ageFileKiB+windowExcessKiB)
+			t.Errorf("selected %v, want %v: the oldest past-floor files until the %d KiB excess is covered, %d KiB over the cap in all", files, want, windowExcessKiB, ageFileKiB+windowExcessKiB)
 		}
 		if reply.removed != int64(len(want)) {
 			t.Errorf("removed = %d, want %d", reply.removed, len(want))
@@ -615,6 +615,67 @@ func TestIntegrationCICacheTrimLRUSelects(t *testing.T) {
 			t.Errorf("the list removed files: %v, before %v", after, before)
 		}
 	})
+}
+
+// TestIntegrationCICacheTrimUnderCapKeepsOldEntries: a ci-gocache volume at or
+// under its cap keeps every file however old; over its cap apply removes the
+// oldest only until the excess is covered.
+func TestIntegrationCICacheTrimUnderCapKeepsOldEntries(t *testing.T) {
+	t.Parallel()
+	floor := strconv.Itoa(ciCacheLRUFloorMinutes)
+	for _, tt := range []struct {
+		name     string
+		capOf    func(before int64) int64
+		selected []string
+	}{
+		{"at the cap removes none", func(b int64) int64 { return b }, nil},
+		{"under the cap removes none", func(b int64) int64 { return b + 4096 }, nil},
+		{"over the cap removes the oldest until the excess is covered",
+			func(b int64) int64 { return b - windowExcessKiB }, []string{"00/old-3h", "ab/lru-100m"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			ciCacheLRUTreeWrite(t, root, time.Now())
+			before := ciCacheLRUBefore(t, root)
+			beforeFiles := ciCacheScriptFiles(t, root)
+			capArg := strconv.FormatInt(tt.capOf(before), 10)
+			want := ciCacheLRUPaths(root, tt.selected...)
+			// Age 1 minute: every tree file is far older than the age.
+			listed, stderr, status := ciCacheLRURun(t, ciCacheLRUTrimScript, "list", root, "1", capArg, floor)
+			if status != 0 {
+				t.Fatalf("the LRU list exited %d: %s", status, stderr)
+			}
+			files, reply := ciCacheLRURead(t, listed)
+			if !slices.Equal(files, want) {
+				t.Errorf("list selected %v, want %v", files, want)
+			}
+			if reply.removed != int64(len(want)) {
+				t.Errorf("list removed = %d, want %d", reply.removed, len(want))
+			}
+			if after := ciCacheScriptFiles(t, root); !slices.Equal(after, beforeFiles) {
+				t.Errorf("list removed files: %v, before %v", after, beforeFiles)
+			}
+			applied, stderr, status := ciCacheLRURun(t, ciCacheLRUTrimScript, "apply", root, "1", capArg, floor)
+			if status != 0 {
+				t.Fatalf("the LRU apply exited %d: %s", status, stderr)
+			}
+			reply, err := parseCICacheTrimReply([]byte(applied))
+			if err != nil {
+				t.Fatalf("the apply's reply does not parse: %v:\n%s", err, applied)
+			}
+			if reply.removed != int64(len(want)) {
+				t.Errorf("apply removed = %d, want %d", reply.removed, len(want))
+			}
+			kept := slices.Clone(beforeFiles)
+			for _, name := range tt.selected {
+				kept = slices.DeleteFunc(kept, func(n string) bool { return n == filepath.FromSlash(name) })
+			}
+			if got := ciCacheScriptFiles(t, root); !slices.Equal(got, kept) {
+				t.Errorf("the volume holds %v after the apply, want %v", got, kept)
+			}
+		})
+	}
 }
 
 // TestIntegrationCICacheTrimSelection feeds the selection parser the real list
@@ -917,41 +978,36 @@ func TestIntegrationCICacheTrimLRUFloorAtListing(t *testing.T) {
 }
 
 // TestIntegrationCICacheTrimLRUUnderCapAndMode: the cut is the sum beyond the
-// age rule, never a whole trim. A volume exactly at its cap still selects the
-// files past the age and nothing else; a volume one KiB over selects the oldest
-// file past the floor, whose size covers the excess; and the program has the two
-// modes list and apply, so any other mode is refused with exit 2 before it looks
-// at the volume.
+// cap. A volume exactly at its cap selects nothing however old its files; one
+// KiB over selects the oldest past-floor file, whose size covers the excess;
+// and any mode but list and apply is refused with exit 2 before it looks at
+// the volume.
 //
-// The over-cap case runs with an age past every file's, so the age rule selects
-// nothing and the selection is the cut's alone: removing the cut's exit selects
-// every past-floor file and turns it red, and deleting the mode guard lets each
-// other mode run as a list and turns the mode case red.
+// The over-cap case runs with an age past every file's: removing the cut's exit
+// selects every past-floor file and turns it red; deleting the mode guard lets
+// each other mode run as a list and turns the mode case red.
 func TestIntegrationCICacheTrimLRUUnderCapAndMode(t *testing.T) {
 	t.Parallel()
 
-	t.Run("at the cap the cut selects only the files past the age", func(t *testing.T) {
+	t.Run("at the cap the cut selects nothing", func(t *testing.T) {
 		t.Parallel()
 		root := t.TempDir()
 		ciCacheLRUTreeWrite(t, root, time.Now())
 		before := ciCacheLRUBefore(t, root)
 		beforeFiles := ciCacheScriptFiles(t, root)
 
-		// The cap is the volume's own size, so the excess is zero and the cut
-		// adds nothing to the age rule. A volume under its cap is the same
-		// branch and is covered by the capped apply's at-or-under table for its
-		// program, so only the boundary the cut's comparison turns on is here.
+		// The cap is the volume's own size, so the excess is zero and nothing
+		// is selected, however old the files.
 		stdout, stderr, status := ciCacheLRURun(t, ciCacheLRUTrimScript, "list", root, "120", strconv.FormatInt(before, 10), strconv.Itoa(ciCacheLRUFloorMinutes))
 		if status != 0 {
 			t.Fatalf("the LRU program exited %d: %s", status, stderr)
 		}
 		files, reply := ciCacheLRURead(t, stdout)
-		want := ciCacheLRUPaths(root, "00/old-3h")
-		if !slices.Equal(files, want) {
-			t.Errorf("selected %v, want only the file past the 120 minute age, %v: the excess is zero, so the cut adds nothing to the age rule", files, want)
+		if len(files) != 0 {
+			t.Errorf("selected %v, want none: the volume is at its cap", files)
 		}
-		if reply.removed != int64(len(want)) {
-			t.Errorf("removed = %d, want %d", reply.removed, len(want))
+		if reply.removed != 0 {
+			t.Errorf("removed = %d, want 0", reply.removed)
 		}
 		if reply.afterKiB != reply.beforeKiB {
 			t.Errorf("list reports the volume changing, %d to %d KiB", reply.beforeKiB, reply.afterKiB)
@@ -968,8 +1024,8 @@ func TestIntegrationCICacheTrimLRUUnderCapAndMode(t *testing.T) {
 		before := ciCacheLRUBefore(t, root)
 		beforeFiles := ciCacheScriptFiles(t, root)
 
-		// An age past every file's: no file is past the age, so the age rule
-		// selects none and only the cut can select.
+		// An age past every file's and a cap one KiB under the volume: only the
+		// cut selects.
 		stdout, stderr, status := ciCacheLRURun(t, ciCacheLRUTrimScript, "list", root, "600", strconv.FormatInt(before-1, 10), strconv.Itoa(ciCacheLRUFloorMinutes))
 		if status != 0 {
 			t.Fatalf("the LRU program exited %d: %s", status, stderr)
@@ -1376,16 +1432,11 @@ func TestIntegrationCICacheTrimLRUApplyFloorHolds(t *testing.T) {
 
 // TestIntegrationCICacheTrimLRUApplyFloorUnderCap proves the at-or-under-cap
 // case on apply: with the volume no bigger than its cap the cut selects
-// nothing, so apply removes only the files past the age and keeps every file
-// on the other side of it. The age is 120 minutes and the floor is the
-// configured 60, so only 00/old-3h is past the age; ab/lru-100m, 00/lru-96m
-// and ab/lru-90m sit between the floor and the age and are the files the cut
-// would take if it ignored the cap. apply removes files only, so both top-level
-// shard directories stay: 00 still holding lru-96m, ab its four files.
+// nothing, so apply removes no file and keeps every one, however old.
 //
-// Dropping the cap from the excess (excess=$before) makes the cut select those
-// three between-floor-and-age files as well, so removed becomes 4 and the kept
-// set assertion turns this test red.
+// Dropping the cap from the excess (excess=$before) makes the cut select the
+// files past the floor, so removed becomes 4 and the kept set assertion turns
+// this test red.
 func TestIntegrationCICacheTrimLRUApplyFloorUnderCap(t *testing.T) {
 	t.Parallel()
 
@@ -1401,6 +1452,7 @@ func TestIntegrationCICacheTrimLRUApplyFloorUnderCap(t *testing.T) {
 			root := t.TempDir()
 			ciCacheLRUTreeWrite(t, root, time.Now())
 			before := ciCacheLRUBefore(t, root)
+			beforeFiles := ciCacheScriptFiles(t, root)
 			capKiB := tt.capOf(before)
 
 			stdout, stderr, status := ciCacheLRURun(t, ciCacheLRUTrimScript, "apply", root, "120",
@@ -1412,30 +1464,17 @@ func TestIntegrationCICacheTrimLRUApplyFloorUnderCap(t *testing.T) {
 			if err != nil {
 				t.Fatalf("the apply's reply does not parse: %v:\n%s", err, stdout)
 			}
-
-			gone := ciCacheLRUPaths(root, "00/old-3h")
-			if want := int64(len(gone)); reply.removed != want {
-				t.Errorf("removed = %d, want the %d file past the age", reply.removed, want)
+			if reply.removed != 0 {
+				t.Errorf("removed = %d, want 0: at or under its cap the volume selects no file", reply.removed)
 			}
 			if reply.beforeKiB != before {
 				t.Errorf("before_kib = %d, want the volume's %d KiB", reply.beforeKiB, before)
 			}
-			for _, path := range gone {
-				if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
-					t.Errorf("the file past the age is still present after the apply: %s (stat error %v)", path, err)
-				}
-			}
-			kept := []string{
-				"trim.txt",
-				filepath.Join("ab", "lru-100m"), filepath.Join("00", "lru-96m"), filepath.Join("ab", "lru-90m"),
-				filepath.Join("ab", "mid-45m"), filepath.Join("ab", "fresh-10m"),
-			}
-			slices.Sort(kept)
-			if got := ciCacheScriptFiles(t, root); !slices.Equal(got, kept) {
-				t.Errorf("the volume holds %v after the apply, want only the files not past the age: %v", got, kept)
+			if got := ciCacheScriptFiles(t, root); !slices.Equal(got, beforeFiles) {
+				t.Errorf("the volume holds %v after the apply, want every file kept: %v", got, beforeFiles)
 			}
 			if after := ciCacheLRUBefore(t, root); reply.afterKiB != after {
-				t.Errorf("after_kib = %d, want the volume read again after the removal, %d KiB", reply.afterKiB, after)
+				t.Errorf("after_kib = %d, want the volume read again after the run, %d KiB", reply.afterKiB, after)
 			}
 			if reply.afterKiB > capKiB {
 				t.Errorf("after_kib = %d, want at or under the %d KiB cap", reply.afterKiB, capKiB)
@@ -2070,7 +2109,7 @@ func TestIntegrationCICacheTrimSweepsOnlyWhatItEmptiedOrWhatIsOld(t *testing.T) 
 			return stderr, status
 		},
 		"lru": func(t *testing.T, root string) (string, int) {
-			_, stderr, status := ciCacheLRURun(t, ciCacheLRUTrimScript, "apply", root, ciCacheScriptAgeMinutes, "1000000", "1")
+			_, stderr, status := ciCacheLRURun(t, ciCacheLRUTrimScript, "apply", root, ciCacheScriptAgeMinutes, "0", "1")
 			return stderr, status
 		},
 	}
