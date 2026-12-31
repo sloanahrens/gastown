@@ -22,7 +22,7 @@ func nukeHookRecord(town string) (hook, warn string) {
 }
 
 // TestAgentBeadRetireHookBeadAnswers: a record that answers returns its work
-// bead (gt-cleg72).
+// bead.
 func TestAgentBeadRetireHookBeadAnswers(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -37,7 +37,7 @@ func TestAgentBeadRetireHookBeadAnswers(t *testing.T) {
 
 // TestAgentBeadRetireHookBeadSilentAndUnreadable: a silent record answers no
 // work bead, and an unreadable record warns naming the seat and answers no
-// work bead; neither reads an agent bead (gt-cleg72).
+// work bead; neither reads an agent bead.
 func TestAgentBeadRetireHookBeadSilentAndUnreadable(t *testing.T) {
 	t.Parallel()
 	t.Run("silent", func(t *testing.T) {

@@ -267,7 +267,7 @@ func TestNukeReleasesHookedWorkWhenTheWorkIsMerged(t *testing.T) {
 		t.Errorf("bead after the nuke = %v, want it back to open and unassigned", got)
 	}
 	// Removal records the assignment it is about to clear, so the bead keeps
-	// the name of the polecat whose branch it came from (gt-zd7c).
+	// the name of the polecat whose branch it came from.
 	wantReassignment := nukeE2EBead + " " + nukeE2EAgent + "->"
 	if got := fmt.Sprint(f.store.reassignments); got != fmt.Sprint([]string{wantReassignment}) {
 		t.Errorf("recorded reassignments = %v, want [%q]", f.store.reassignments, wantReassignment)
@@ -335,7 +335,7 @@ func TestNukeHandsThePreRemovalVerdictToRemoval(t *testing.T) {
 // A nuke run from a shell inside the polecat's worktree is refused before it
 // changes anything: no session is stopped, no bead is read or released, and the
 // sandbox stays. Removal's own shell check came after the release, so the bead
-// went back to open while the worktree was still on disk (gt-m31te).
+// went back to open while the worktree was still on disk.
 func TestNukeFromInsideTheWorktreeRefusesBeforeTouchingAnything(t *testing.T) {
 	t.Parallel()
 	f := newNukeE2E(t)
@@ -540,7 +540,7 @@ func TestNukeThatProceedsBurnsTheMolecule(t *testing.T) {
 
 // TestPolecatNukeForgetsTheKeptSeatRecord drives the nuke with a kept record
 // for the nuked seat and one for another seat: the nuke removes the first and
-// leaves the second (gt-0qrsul).
+// leaves the second.
 func TestPolecatNukeForgetsTheKeptSeatRecord(t *testing.T) {
 	t.Parallel()
 	f := newNukeE2E(t)
@@ -566,7 +566,7 @@ func TestPolecatNukeForgetsTheKeptSeatRecord(t *testing.T) {
 
 // TestPolecatNukeWarnsWhenTheKeptRecordCannotBeRemoved pins that a failing
 // removal is a warning on the nuke's output and the nuke still succeeds: the
-// seat is already reset (gt-0qrsul).
+// seat is already reset.
 func TestPolecatNukeWarnsWhenTheKeptRecordCannotBeRemoved(t *testing.T) {
 	t.Parallel()
 	f := newNukeE2E(t)
@@ -675,7 +675,7 @@ func TestNukeOfAMissingPolecatFails(t *testing.T) {
 // TestAgentBeadRetireNukeNoReset drives a nuke over the one seat shape the old
 // reset ran in — no session, no worktree — against a fake bead client: the
 // remaining steps still run and the fake sees no agent-bead write. The seat has
-// no intent record, so the nuke names it as gone after those steps (gt-vawgg4).
+// no intent record, so the nuke names it as gone after those steps.
 func TestAgentBeadRetireNukeNoReset(t *testing.T) {
 	t.Parallel()
 	f := newNukeE2EMissingSeat(t)
@@ -716,7 +716,7 @@ func TestAgentBeadRetireNukeNoReset(t *testing.T) {
 // TestAgentBeadRetireNukeCallsNoAgentBead scans polecat.go for the retired
 // reset. TestAgentBeadRetireNukeNoReset sees only the client the nuke holds,
 // and the old reset reached bd through beads.New, so a re-added reset would
-// pass it. This guard fails on the names a re-add must use (gt-vawgg4).
+// pass it. This guard fails on the names a re-add must use.
 func TestAgentBeadRetireNukeCallsNoAgentBead(t *testing.T) {
 	t.Parallel()
 	root := modroot.Root(t)
@@ -740,7 +740,7 @@ func TestAgentBeadRetireNukeCallsNoAgentBead(t *testing.T) {
 
 // nukeTestClaimEnv is a seat environment with no live claim and a fixed clock,
 // so a reserve test's refuse function reads neither the real record nor the
-// real clock (gt-hbcl4d).
+// real clock.
 func nukeTestClaimEnv() sandboxSeatEnv {
 	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 	return sandboxSeatEnv{
@@ -766,7 +766,7 @@ func driveNukeWithReserve(f *nukeE2E, force bool, sessions *noSession, claimEnv 
 }
 
 // TestNukeReserveRefusedStopsBeforeTheKill: a refused reservation is the nuke's
-// error with the session still alive and the worktree still there (gt-hbcl4d).
+// error with the session still alive and the worktree still there.
 func TestNukeReserveRefusedStopsBeforeTheKill(t *testing.T) {
 	t.Parallel()
 	f := newNukeE2E(t)
@@ -790,7 +790,7 @@ func TestNukeReserveRefusedStopsBeforeTheKill(t *testing.T) {
 }
 
 // TestNukeReserveForceAndLateFailure: --force reserves with no refuse function,
-// and a later step's failure still lifts the park (gt-hbcl4d).
+// and a later step's failure still lifts the park.
 func TestNukeReserveForceAndLateFailure(t *testing.T) {
 	t.Parallel()
 	f := newNukeE2E(t)
@@ -811,7 +811,7 @@ func TestNukeReserveForceAndLateFailure(t *testing.T) {
 // TestNukeReserveLiveClaimThroughClaimEnv drives the reservation's refuse
 // function through the nuke with a claim planted in nukeDeps.ClaimEnv: a claim
 // inside the sling window stops the nuke with the bead named and no session
-// stop, while one past the window lets the nuke reach the kill (gt-hbcl4d).
+// stop, while one past the window lets the nuke reach the kill.
 func TestNukeReserveLiveClaimThroughClaimEnv(t *testing.T) {
 	t.Parallel()
 	slungAt := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
@@ -860,8 +860,7 @@ func TestNukeReserveLiveClaimThroughClaimEnv(t *testing.T) {
 }
 
 // TestNukeReserveUnreadableClaimStopsBeforeTheKill: a claim the nuke cannot
-// read refuses with the read error instead of reading as a clean seat
-// (gt-hbcl4d).
+// read refuses with the read error instead of reading as a clean seat.
 func TestNukeReserveUnreadableClaimStopsBeforeTheKill(t *testing.T) {
 	t.Parallel()
 	f := newNukeE2E(t)

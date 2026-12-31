@@ -130,7 +130,7 @@ func runPreserveNuke(f *nukeE2E, deps *nukeDeps) error {
 
 // A sandbox seat's work is pushed from inside its sandbox, so the host's local
 // ref of its branch is the spawn base. The preserve step must report origin's
-// tip and must not run the host push (gt-wz5ct4).
+// tip and must not run the host push.
 func TestNukePreserveForASandboxSeatReadsTheOriginTipNotTheHostRef(t *testing.T) {
 	t.Parallel()
 	f := newNukeE2E(t)
@@ -167,7 +167,7 @@ func TestNukePreserveForASandboxSeatReadsTheOriginTipNotTheHostRef(t *testing.T)
 
 // When origin does not hold a sandbox seat's branch, the nuke has no remote
 // copy of the work. It must say so, and never print the host path's "nothing
-// to preserve", which is the line this bead exists to remove (gt-wz5ct4).
+// to preserve", which is the line this bead exists to remove.
 func TestNukePreserveForASandboxSeatWithNoOriginBranchDoesNotSayNothingToPreserve(t *testing.T) {
 	t.Parallel()
 	f := newNukeE2E(t)
@@ -221,7 +221,7 @@ func TestNukePreserveForAHostSeatIsUnchanged(t *testing.T) {
 
 // The preserve step's line goes through preservedRefWords: a branch whose own
 // remote copy holds the tip is a backup, so the operator must never read it as
-// merged or "reachable from" a ref (gt-1k27vl). The outcome is stubbed as the
+// merged or "reachable from" a ref. The outcome is stubbed as the
 // own ref alone; the case where main also holds the tip is
 // TestPreserveBranchPrefersTheBranchsOwnRemoteRef in internal/git/preserve_test.go.
 func TestNukePreservePrintsTheClassifiedLine(t *testing.T) {
@@ -426,7 +426,7 @@ func TestNukeSeatOriginReadsTheAgentBeadKindAndOrigin(t *testing.T) {
 }
 
 // A tip on the branch's own remote copy is not a landing: the line says it is
-// on origin and never that it is "reachable from" a ref (gt-wz5ct4).
+// on origin and never that it is "reachable from" a ref.
 func TestNukePreserveLineSaysOnOriginForTheBranchsOwnRef(t *testing.T) {
 	t.Parallel()
 	const branch = "polecat/slit/gt-wz5ct4+mwodhucg"

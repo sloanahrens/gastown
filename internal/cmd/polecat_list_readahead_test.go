@@ -19,7 +19,7 @@ import (
 
 // readAheadBd answers the seat build from fixtures and records each batched
 // read's ids. bd sql fails, so no merge-request index can load through it; the
-// seat build reads none (gt-z3hbwr), so a build that still asked for one would
+// seat build reads none, so a build that still asked for one would
 // land in the recorded calls.
 type readAheadBd struct {
 	agent   []byte
@@ -159,8 +159,8 @@ func TestAgentBeadRetireListSilent(t *testing.T) {
 
 // TestPolecatListReadAheadAsksNoMergeRequestID is gt-z3hbwr: the seat build
 // resolves no merge-request id — not the rig index it used to load, not a
-// seat's active_mr, which the row builder leaves empty (gt-t9yiiw). The one
-// label read left is the dashboard's preload, which the check skips (gt-s01245).
+// seat's active_mr, which the row builder leaves empty. The one
+// label read left is the dashboard's preload, which the check skips.
 func TestPolecatListReadAheadAsksNoMergeRequestID(t *testing.T) {
 	t.Parallel()
 	rigPath, r, log := seatReadAheadBuild(t)

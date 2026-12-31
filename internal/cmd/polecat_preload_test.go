@@ -99,7 +99,7 @@ func (l *seatCallLog) run(_ context.Context, _ string, args []string) ([]byte, [
 		return nil, []byte("bd shim: the call is refused on this rig"), os.ErrInvalid
 	}
 	// bd answers the wisp list with a wrapper object, never a bare array; a fake
-	// that answers anything else makes the wisp read fail (gt-c07xhh).
+	// that answers anything else makes the wisp read fail.
 	if slices.Contains(args, "wisp") && slices.Contains(args, "list") {
 		return []byte(`{"wisps": [], "count": 0}`), nil, nil
 	}
@@ -169,7 +169,7 @@ func TestPolecatListTrackerRigWarnsNoPreload(t *testing.T) {
 //
 // The verdict is PreloadBeads' own — the only one — from the route that names
 // the wrapper's beads directory; this test pins it end to end through the seat
-// build (gt-mmgum).
+// build.
 func TestBuildRigSeatsTrackerRigSkipsPreload(t *testing.T) {
 	t.Parallel()
 	rigPath := routeRigTown(t, beads.BackendTracker)
@@ -217,8 +217,8 @@ func TestBuildRigSeatsDoltRigPreloadsOnce(t *testing.T) {
 // The rig here is named by a tracker route, and its own .beads is gone, so the
 // wrapper resolves to the rig root's .beads. The route's rig-name rule — a
 // route's first path element names its rig — matches that store, and the three
-// matchers agree on the answer: bdshim.Decide (gt-5faby6), backend.Open
-// (gt-fne7se) and onTrackerRoute (gt-w2qwf6) all call this layout a tracker
+// matchers agree on the answer: bdshim.Decide, backend.Open
+// and onTrackerRoute all call this layout a tracker
 // rig. The preload is skipped and nothing is warned, as in
 // TestBuildRigSeatsTrackerRigSkipsPreload.
 func TestBuildRigSeatsPreloadFollowsTheRouteMatchWhenTheRigStoreIsGone(t *testing.T) {
@@ -282,7 +282,7 @@ func TestBuildRigSeatsPreloadStillRunsForARigNoRouteNames(t *testing.T) {
 //
 // It asserts the warning preloadRigSeats owns, not the route read's own error
 // text: that the preload failed is the seat build's contract, and what the
-// beads package's error says is pinned there (gt-mmgum).
+// beads package's error says is pinned there.
 func TestBuildRigSeatsUnreadableRouteTableStillPreloads(t *testing.T) {
 	t.Parallel()
 	rigPath := routeRigTown(t, beads.BackendTracker)
@@ -312,7 +312,7 @@ func TestBuildRigSeatsUnreadableRouteTableStillPreloads(t *testing.T) {
 
 // gatewaySQLRefusal is the stderr bd prints when the gateway refuses its
 // `bd sql` call with HTTP 403: the read token may not run sql, a write-class
-// verb (gt-bbclhr). It is the wording gtwrap produces, which preloadRigSeats
+// verb. It is the wording gtwrap produces, which preloadRigSeats
 // reads.
 const gatewaySQLRefusal = "gtwrap: the bd gateway at http://gateway.test refused the call with HTTP 403: forbidden: bdgateway: token class may not run this verb (sql)"
 

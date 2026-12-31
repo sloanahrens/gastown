@@ -72,7 +72,7 @@ func TestPolecatSpawnGraceWindowReadsTownSettings(t *testing.T) {
 }
 
 // TestPolecatListJSONAddsAgentAndMRFields pins the additive contract for the
-// dashboard consumer (gt-kqi2): the new fields are present when known and
+// dashboard consumer: the new fields are present when known and
 // omitted when not, so existing JSON readers keep working.
 func TestPolecatListJSONAddsAgentAndMRFields(t *testing.T) {
 	t.Parallel()
