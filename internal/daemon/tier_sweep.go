@@ -1899,6 +1899,14 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 		// Nothing ran at all: the record would be a lie, so the cycle is not
 		// green and the last record stands.
 		d.logger.Print(tierSweepAbortedLine(rig, sha, "no stage ran"))
+		// A stage cut off before it printed a verdict still starves the tiers it
+		// never named. Without this write, a stage that goes silent every cycle
+		// never raises the starved count, so no attention item ever fires.
+		if aborted, ok := tierSweepAbortedRecord(state, starvedTiers, stages); ok {
+			if err := writeTierSweepState(d.config.TownRoot, rig, aborted); err != nil {
+				d.logger.Printf("tier_sweep: %s: writing the sweep record: %v", rig, err)
+			}
+		}
 		return false
 	}
 
@@ -2063,6 +2071,22 @@ func tierSweepStarvedCycles(prior map[string]int, results map[string]tierSweepTi
 		}
 	}
 	return out
+}
+
+// tierSweepAbortedRecord is the record a cycle leaves when no stage ran to a
+// verdict but a stage was cut off before it named some tiers. Only the starved
+// count moves: the tip, the last run and every verdict keep what the record had.
+// It returns false, and the record is not written, when no tier starved.
+func tierSweepAbortedRecord(state tierSweepState, starved map[string]bool, stages []tierSweepStage) (tierSweepState, bool) {
+	found := false
+	for _, on := range starved {
+		found = found || on
+	}
+	if !found {
+		return state, false
+	}
+	state.Starved = tierSweepStarvedCycles(state.Starved, nil, starved, stages)
+	return state, true
 }
 
 // tierSweepStageJudged reports whether a stage reported a summary line for
