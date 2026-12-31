@@ -2839,7 +2839,7 @@ func TestCandidateGateRecordsFailedTests(t *testing.T) {
 		wantTests []FailedTest
 		wantRead  string
 	}{
-		{"red run names its test", nil, []FailedTest{{Pkg: "github.com/x/a", Test: "TestThing"}}, FailedTestsNamed},
+		{"red run names its test", nil, []FailedTest{{Pkg: "github.com/x/a", Test: "TestThing", OnBase: "unknown", FileChanged: "unknown"}}, FailedTestsNamed},
 		{"unreadable log says log_unreadable", errors.New("log unreadable"), nil, FailedTestsLogUnreadable},
 	}
 	for _, tc := range tests {
@@ -2879,4 +2879,106 @@ func TestCandidateGateRecordsFailedTests(t *testing.T) {
 			t.Fatalf("recorded %+v; want one passed row with none of the three failed-test fields", recs)
 		}
 	})
+}
+
+// factsRedLog names TestThing in github.com/x/a, with the step marker the signature table needs.
+const factsRedLog = "2026-11-19T10:00:00Z " + runnerTaskLine + "\n" +
+	"⭐ Run Main actions/checkout@v4\n" +
+	"2026-11-19T10:01:00Z --- FAIL: TestThing (0.01s)\n2026-11-19T10:01:00Z FAIL\tgithub.com/x/a\t0.2s\n" +
+	"2026-11-19T10:02:28Z gate: FAILED at unit tier (Go suite, exit 1) after 139s wall\n"
+
+var factsBaseFiles = map[string]string{
+	"go.mod":        "module github.com/x/a\n",
+	"thing_test.go": "package a\n\nfunc TestThing(t *testing.T) {}\n",
+}
+
+// factsRepo resolves ^ to the first parent (gitfake's Rev cannot) and counts Rev calls.
+type factsRepo struct {
+	Repo
+	reads int
+}
+
+func (r *factsRepo) Rev(ref string) (string, error) {
+	r.reads++
+	sha, ok := strings.CutSuffix(ref, "^")
+	if !ok {
+		return r.Repo.Rev(ref)
+	}
+	parents, err := r.Repo.Parents(sha)
+	if err != nil {
+		return "", err
+	}
+	if len(parents) == 0 {
+		return "", fmt.Errorf("%s has no parent", shortSHA(sha))
+	}
+	return parents[0], nil
+}
+
+// TestCandidateGateFillsFailedTestFacts: a red run fills the facts from the gated commit's first parent; failed reads stay unknown; passed or silent runs read nothing.
+func TestCandidateGateFillsFailedTestFacts(t *testing.T) {
+	t.Parallel()
+	red := []FailedTest{{Pkg: "github.com/x/a", Test: "TestThing", OnBase: "yes", FileChanged: "no"}}
+	unknown := []FailedTest{{Pkg: "github.com/x/a", Test: "TestThing", OnBase: "unknown", FileChanged: "unknown"}}
+	for _, tc := range []struct {
+		name, runStatus, log, wantLogged string
+		status                           forgejo.CommitState
+		branch                           string
+		baseFiles                        map[string]string
+		pending                          bool
+		want                             CandidateState
+		wantTests                        []FailedTest
+		wantErr                          error
+		wantRecorded                     int
+		reads                            bool
+	}{
+		{name: "a red run records the facts against the first parent", runStatus: "failure", log: factsRedLog, status: forgejo.StateFailure, branch: "main", baseFiles: factsBaseFiles, want: CandidateFailed, wantTests: red, wantRecorded: 1, reads: true},
+		{name: "a failed Rev leaves both facts unknown", runStatus: "failure", log: factsRedLog, status: forgejo.StateFailure,
+			wantLogged: "could not be read for the failed test facts", branch: "candidate-root", want: CandidateFailed, wantTests: unknown, wantRecorded: 1, reads: true},
+		{name: "a failed facts read leaves both facts unknown", runStatus: "failure", log: factsRedLog, status: forgejo.StateFailure,
+			wantLogged: "failed test facts on", branch: "main", baseFiles: map[string]string{"go.mod": "go 1.24\n"}, want: CandidateFailed, wantTests: unknown, wantRecorded: 1, reads: true},
+		{name: "a passed run reads no facts", runStatus: "success", log: recordLogPass, status: forgejo.StateSuccess, branch: "main", want: CandidatePassed, wantRecorded: 1},
+		{name: "a silent run reads no facts", runStatus: candidateRunCancelled, log: recordLogRed, status: forgejo.StateFailure, branch: "main", want: CandidateSilent, wantErr: ErrCISilence},
+		{name: "an earlier pending red carries the facts", runStatus: "failure", log: factsRedLog, status: forgejo.StateFailure, branch: "main", baseFiles: factsBaseFiles, pending: true, want: CandidateFailed, wantTests: red, reads: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newLandFixture(t)
+			if tc.baseFiles != nil {
+				f.git.Commit(t, f.repo, "main", "base", tc.baseFiles)
+			}
+			sha := f.git.Commit(t, f.repo, tc.branch, "head", map[string]string{"c.txt": "x\n"})
+			w := f.work
+			if tc.pending {
+				w.PendingGate = sha
+			}
+			client := &fakeForgejo{
+				statuses: []forgejo.CommitStatus{status(tc.status, "ci / gate (push)")},
+				runs:     []forgejo.ActionRun{recordRun(sha, tc.runStatus)},
+				jobs:     []forgejo.ActionRunJob{{ID: 9, RunID: 7, Name: "gate", Status: tc.runStatus}},
+				log:      tc.log,
+			}
+			var recs []GateRun
+			var out strings.Builder
+			gate := fastGate(client)
+			gate.Out, gate.Recorder = &out, func(r GateRun) { recs = append(recs, r) }
+			repo := &factsRepo{Repo: f.git.Open(f.repo)}
+			res := gate.Run(context.Background(), repo, writeGateWorkflow(t, gateWorkflowYAML), w, sha)
+			if res.State != tc.want || !errors.Is(res.Err, tc.wantErr) || !slices.Equal(res.FailedTests, tc.wantTests) ||
+				len(recs) != tc.wantRecorded || (len(recs) == 1 && !slices.Equal(recs[0].FailedTests, tc.wantTests)) ||
+				(tc.want == CandidateFailed && !strings.Contains(res.Tail, "TestThing")) {
+				t.Fatalf("Run = state %v err %v tail %q tests %v recs %+v; want state %v err %v tests %v recs %d",
+					res.State, res.Err, res.Tail, res.FailedTests, recs, tc.want, tc.wantErr, tc.wantTests, tc.wantRecorded)
+			}
+			if !strings.Contains(out.String(), tc.wantLogged) {
+				t.Fatalf("log %q; want %q", out.String(), tc.wantLogged)
+			}
+			if (repo.reads > 0) != tc.reads {
+				t.Fatalf("Rev reads = %d; want reads=%v", repo.reads, tc.reads)
+			}
+			if tc.pending && (res.Branch != w.Candidate() || f.git.Ref(f.origin, "refs/heads/"+w.Candidate()) != "") {
+				t.Fatalf("branch %q with origin candidate %q; want the earlier red on %q and no push",
+					res.Branch, f.git.Ref(f.origin, "refs/heads/"+w.Candidate()), w.Candidate())
+			}
+		})
+	}
 }

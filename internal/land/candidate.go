@@ -359,6 +359,7 @@ func (g *CandidateGate) Run(ctx context.Context, wt Repo, dir string, w Work, he
 			// The verdict is about the earlier attempt's SHA, but it is this
 			// landing's candidate branch: the red's log line names it.
 			prior.Branch = res.Branch
+			g.fillFailedTestFacts(wt, &prior)
 			return prior
 		}
 	}
@@ -371,8 +372,34 @@ func (g *CandidateGate) Run(ctx context.Context, wt Repo, dir string, w Work, he
 	}
 	res.Pushed = true
 	res = g.wait(ctx, wf, res)
+	g.fillFailedTestFacts(wt, &res)
 	g.record(ctx, wf, w, res)
 	return res
+}
+
+// fillFailedTestFacts fills OnBase and FileChanged on a failed result whose
+// log names tests, read against the gated commit's first parent. A failed Rev
+// or facts read is logged and leaves the facts it could not judge unknown; the
+// verdict already decided does not change. A passed, silent or testless result
+// reads nothing.
+func (g *CandidateGate) fillFailedTestFacts(wt Repo, res *CandidateResult) {
+	if res.State != CandidateFailed || len(res.FailedTests) == 0 {
+		return
+	}
+	base, err := wt.Rev(res.SHA + "^")
+	if err != nil {
+		unknown := slices.Clone(res.FailedTests)
+		for i := range unknown {
+			unknown[i].OnBase, unknown[i].FileChanged = "unknown", "unknown"
+		}
+		res.FailedTests = unknown
+		g.logf("%s: the base of %s could not be read for the failed test facts: %v", res.Branch, shortSHA(res.SHA), err)
+		return
+	}
+	res.FailedTests, err = failedTestFacts(wt, base, res.SHA, res.FailedTests)
+	if err != nil {
+		g.logf("%s: the failed test facts on %s could not all be read: %v", res.Branch, shortSHA(res.SHA), err)
+	}
 }
 
 // record hands the finished gate run to Recorder. The run is the
