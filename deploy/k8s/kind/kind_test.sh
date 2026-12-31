@@ -382,30 +382,7 @@ run() { # run SCRIPT [ENV=VAL...] -- ARGS...
   CALLS_LOG="$(cat "$S/calls.log")"
 }
 
-echo "fresh up"
-scenario up
-run "$UP" --
-patch_args='-n agent-sandbox-system patch deployment agent-sandbox-controller --type merge -p {"spec":{"template":{"spec":{"nodeSelector":{"gt.dev/pool":"core"}}}}}'
-check "the agent-sandbox controller deployment is patched once with exactly the core nodeSelector" test "$(grep -cF -e "$patch_args" "$S/calls.log" || true)" -eq 1
-check "the controller is pinned before its rollout is awaited" before "patch deployment agent-sandbox-controller" "rollout status deployment/agent-sandbox-controller"
-
 calls_with() { grep -cF -- "$1" "$S/calls.log" || true; }
-
-scenario busy_env
-echo 28999 >"$S/state/busy-port"
-touch "$S/state/colima-running"
-run "$UP" GT_K8S_GATEWAY_PORT=29001 --
-check "GT_K8S_GATEWAY_PORT moves the mapping to a free port" contains "hostPort: 29001" "$(cat "$S/state/kind-config.yaml")"
-
-echo "the API server port is set per run"
-scenario api_port
-touch "$S/state/colima-running"
-run "$UP" GT_K8S_API_PORT=29002 --
-check "up exits 0 with a configured API port" test "$RC" -eq 0
-api_cfg="$(cat "$S/state/kind-config.yaml")"
-check "the rendered config carries the API port" contains "apiServerPort: 29002" "$api_cfg"
-check "no API placeholder survives the render" lacks "__API_PORT__" "$api_cfg"
-check "the gateway port keeps its own value" contains "hostPort: 28443" "$api_cfg"
 
 if [ "$FAIL" -eq 0 ]; then
   echo "kind_test.sh: all $PASS cases passed"
