@@ -9,7 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/hostload"
 )
 
-// vmRead answers lsof -p pid with paths[pid], failing a pid it has no path for (gt-co0vrw).
+// vmRead answers lsof -p pid with paths[pid], failing a pid it has no path for.
 func vmRead(paths map[string]string) func(time.Duration, string, ...string) (string, error) {
 	return func(_ time.Duration, _ string, args ...string) (string, error) {
 		path, ok := paths[args[1]]
@@ -20,7 +20,7 @@ func vmRead(paths map[string]string) func(time.Duration, string, ...string) (str
 	}
 }
 
-// checkVM runs one vmSeconds case: its seconds by VM and whether it got one error (gt-co0vrw).
+// checkVM runs one vmSeconds case: its seconds by VM and whether it got one error.
 func checkVM(t *testing.T, name string, procs []hostload.Proc, paths map[string]string, want map[string]float64, wantErr bool) {
 	got, errs := vmSeconds(procs, vmRead(paths))
 	if (len(errs) == 1) != wantErr || !reflect.DeepEqual(got, want) {
@@ -30,7 +30,7 @@ func checkVM(t *testing.T, name string, procs []hostload.Proc, paths map[string]
 
 // TestHostCPUReadVMs totals each VM's seconds: two processes of one VM add, an
 // unnamed and a non-VM process are ignored, and a failed lsof loses only its
-// process and reports one error (gt-co0vrw).
+// process and reports one error.
 func TestHostCPUReadVMs(t *testing.T) {
 	t.Parallel()
 	vm := func(pid int, sec float64) hostload.Proc {

@@ -10,15 +10,15 @@ import (
 )
 
 // exitCoder is a failed process's exit status, such as the *exec.ExitError the
-// read seam returns (gt-azuxeo).
+// read seam returns.
 type exitCoder interface {
 	ExitCode() int
 }
 
-// lsofVM names the VM pid runs through (gt-efoycy): lsof -p pid, then VMName.
+// lsofVM names the VM pid runs through: lsof -p pid, then VMName.
 // An exit 1 with no output is a process it cannot read, such as another user's
 // VM: that is the unnamed case, so it is skipped rather than an error reported
-// every minute (gt-azuxeo).
+// every minute.
 func lsofVM(pid int, read func(timeout time.Duration, name string, args ...string) (string, error)) (string, error) {
 	text, err := read(10*time.Second, "lsof", "-p", strconv.Itoa(pid))
 	if err != nil {

@@ -8,11 +8,11 @@ import (
 	"github.com/steveyegge/gastown/internal/hostload"
 )
 
-// psTimeout bounds the ps read, which lists every process once (gt-efoycy).
+// psTimeout bounds the ps read, which lists every process once.
 const psTimeout = 10 * time.Second
 
 // scannerSuffix ends the command of the antivirus scanner's daemon, whose CPU
-// seconds scannerSeconds adds up (gt-efoycy).
+// seconds scannerSeconds adds up.
 const scannerSuffix = "/BDLDaemon"
 
 // readProcs returns the Mac's process list from `ps -axo pid=,time=,comm=`

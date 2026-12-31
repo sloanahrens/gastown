@@ -23,8 +23,7 @@ func (f *fakeLsof) read(timeout time.Duration, name string, args ...string) (str
 }
 
 // fakeExit stands in for the *exec.ExitError the seam returns, so a test needs
-// no process: it names a process exit code the way exec.ExitError does
-// (gt-azuxeo).
+// no process: it names a process exit code the way exec.ExitError does.
 type fakeExit int
 
 func (e fakeExit) Error() string { return "exit status " + strconv.Itoa(int(e)) }
@@ -32,7 +31,7 @@ func (e fakeExit) ExitCode() int { return int(e) }
 
 // TestLsofVM names the VM an lsof read shows. An exit 1 with no output is a
 // process it cannot read (another user's VM), the same case as an unnamed VM;
-// every other failure is an error naming the pid (gt-azuxeo).
+// every other failure is an error naming the pid.
 func TestLsofVM(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {

@@ -1,5 +1,5 @@
 // Command gt-hostload appends one load, CPU, half-open and egress line to
-// per-day files once a minute (gt-emjwp9, gt-fjznor, gt-ztq31s, gt-wecada).
+// per-day files once a minute.
 package main
 
 import (
@@ -22,7 +22,7 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stderr, time.Now, sysctl, dialTCP))
 }
 
-// dialTCP connects to addr within timeout, marking a failed connect as data on the egress line (gt-wecada).
+// dialTCP connects to addr within timeout, marking a failed connect as data on the egress line.
 func dialTCP(timeout time.Duration, addr string) (time.Duration, error) {
 	start := time.Now()
 	conn, err := net.DialTimeout("tcp", addr, timeout)
@@ -91,7 +91,7 @@ func run(args []string, stderr io.Writer, now func() time.Time, read func(timeou
 	if step, err := appendHalfOpen(read, *dir, t); err != nil {
 		return fail(stderr, step, err)
 	}
-	// The three hosts the CI jobs need from outside (gt-wecada).
+	// The three hosts the CI jobs need from outside.
 	if step, err := appendEgress(dial, *dir, t, []string{"data.forgejo.org:443", "registry-1.docker.io:443", "auth.docker.io:443"}); err != nil {
 		return fail(stderr, step, err)
 	}
