@@ -165,7 +165,7 @@ func init() {
 	slingCmd.Flags().BoolVar(&slingForce, "force", false, "Force spawn even if polecat has unread mail")
 	slingCmd.Flags().BoolVar(&slingIgnoreBlockers, "ignore-blockers", false, "Dispatch a bead whose dependencies are still open, and record who did it in a bead comment")
 	slingCmd.Flags().StringVar(&slingAccount, "account", "", "Claude Code account handle to use")
-	slingCmd.Flags().StringVar(&slingAgent, "agent", "", "Override agent for this sling (e.g., claude, claude-haiku, or custom alias). A polecat_pool seat is honored or the sling is refused; the pool never swaps in the other seat")
+	slingCmd.Flags().StringVar(&slingAgent, "agent", "", "Override agent for this sling (e.g., sbx-flash or sbx-haiku). A polecat_pool seat is honored or the sling is refused; the pool never swaps in the other seat")
 	slingCmd.Flags().BoolVar(&slingHookRawBead, "hook-raw-bead", false, "Hook raw bead without default formula (expert mode)")
 	slingCmd.Flags().BoolVar(&slingNoMerge, "no-merge", false, "Skip merge queue on completion (keep work on feature branch for review)")
 	slingCmd.Flags().BoolVar(&slingNoBoot, "no-boot", false, "Skip rig boot after polecat spawn (avoids lock contention)")

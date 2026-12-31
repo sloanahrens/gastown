@@ -59,8 +59,8 @@ var poolSetCmd = &cobra.Command{
 every key gt pool does not own, keeps its value. A cap of 0 closes the seat but
 keeps its window and names.
 
-gt pool set claude-haiku=2 deepseek-flash=3
-gt pool set claude-haiku=0 --remove old-model --total 8
+gt pool set sbx-haiku=2 sbx-flash=3
+gt pool set sbx-haiku=0 --remove old-model --total 8
 
 The whole resulting map is validated with the seat loader before anything is
 written, so an unknown agent, a name in two seats or a window without a timezone
@@ -345,7 +345,7 @@ func parsePoolSeatCaps(args []string) ([]poolSeatCap, error) {
 		agent, count, ok := strings.Cut(arg, "=")
 		agent = strings.TrimSpace(agent)
 		if !ok || agent == "" {
-			return nil, fmt.Errorf("set %q: want <agent>=<cap>, as in gt pool set claude-haiku=2", arg)
+			return nil, fmt.Errorf("set %q: want <agent>=<cap>, as in gt pool set sbx-haiku=2", arg)
 		}
 		n, err := strconv.Atoi(strings.TrimSpace(count))
 		if err != nil || n < 0 {
