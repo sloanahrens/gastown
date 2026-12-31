@@ -36,7 +36,7 @@ func (f *serveCtxSteps) Plan(ctx context.Context, id string) (clusterapproval.Pl
 
 // TestTownDeployerServeCommand: serve is registered under gt town deployer, takes no
 // arguments, marks four flags required, and hands the run their values and the command's
-// context (gt-p1ej8c). It drives the wrapper with a fixed deployer user, so the user check
+// context. It drives the wrapper with a fixed deployer user, so the user check
 // that runs before the request is satisfied without reading the host's identity.
 func TestTownDeployerServeCommand(t *testing.T) { //testpolicy:allow parallel — it drives the process-wide serve command and the serveSteps seam init registers once
 	found := lookupCommand(townDeployerCmd, []string{"serve"})
@@ -121,7 +121,7 @@ func TestTownDeployerServeCommandFlagErrors(t *testing.T) {
 
 // TestTownDeployerServeRefusesUser: serve refuses inside a pod and when the
 // running user is not --as-user, by the rule the deployer credential commands
-// follow (gt-5wyd9y), before it reads the inbox (gt-n0zcwa). The inbox named
+// follow, before it reads the inbox. The inbox named
 // here does not exist, so a run that reached it would fail naming the inbox.
 func TestTownDeployerServeRefusesUser(t *testing.T) { //testpolicy:allow parallel — the last subtest drives the process-wide serveSteps seam
 	tests := []struct {
@@ -175,7 +175,7 @@ func TestTownDeployerServeRefusesUser(t *testing.T) { //testpolicy:allow paralle
 }
 
 // TestTownDeployerServeRefusesRelativeTown: a --town that is not an absolute path is
-// refused before the inbox is read, so the request stays in it and no step runs (gt-8pae9o).
+// refused before the inbox is read, so the request stays in it and no step runs.
 func TestTownDeployerServeRefusesRelativeTown(t *testing.T) { //testpolicy:allow parallel — it drives the process-wide serveSteps seam
 	// A fake steps seam keeps a run that forgot the refusal from planning for real.
 	serveSteps = &serveFakeSteps{}         //testpolicy:allow no-global-swap — the production steps seam, set for this run only
@@ -204,7 +204,7 @@ func TestTownDeployerServeRefusesRelativeTown(t *testing.T) { //testpolicy:allow
 
 // TestTownDeployerServeRefusesCluster: an unknown --cluster, gt-sbx with no or
 // a relative --sbx-inputs, and a --sbx-inputs without gt-sbx are each refused
-// before the inbox is read, so no request is taken (gt-fu89x8).
+// before the inbox is read, so no request is taken.
 func TestTownDeployerServeRefusesCluster(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

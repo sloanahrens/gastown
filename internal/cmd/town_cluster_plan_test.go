@@ -2004,7 +2004,7 @@ func planKubectlRecording(kube update.RunFunc, dry map[string]string) update.Run
 
 // planDryRunOf reads a call as the plan's server-side dry run of a file, and the
 // kubeconfig it carries; ok is false for any other call. --server-side may follow
-// --dry-run=server (gt-e5395y).
+// --dry-run=server.
 func planDryRunOf(name string, args []string) (file, kubeconfig string, ok bool) {
 	if name != "kubectl" || (len(args) != 6 && len(args) != 7) || args[0] != "--kubeconfig" ||
 		args[2] != "apply" || args[3] != "--dry-run=server" {

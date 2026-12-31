@@ -7,7 +7,7 @@ import (
 
 // TestTownClusterRenderCloudInputEnv holds the daemon env names to the cloud
 // flags: each is present at its flag's path when the flag is set, and absent,
-// empty value included, when it is not (gt-kvkia2).
+// empty value included, when it is not.
 func TestTownClusterRenderCloudInputEnv(t *testing.T) {
 	t.Parallel()
 	const reports, releases = "/Users/Shared/gt-cloud/reports", "/Users/Shared/gt-cloud/releases"

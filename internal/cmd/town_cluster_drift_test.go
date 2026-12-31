@@ -138,7 +138,7 @@ func driftAnswering(t *testing.T, m k8sdaemon.Manifests, mutate func(*testing.T,
 	}
 	// The hand-applied admission and RBAC objects are answered from the embedded
 	// documents, as the run's own compare reads them, so a case starts from a
-	// cluster in step (gt-aar839).
+	// cluster in step.
 	policyTargets, err := policyDriftTargets()
 	if err != nil {
 		t.Fatalf("reading the embedded admission and RBAC documents: %v", err)
@@ -154,7 +154,7 @@ func driftAnswering(t *testing.T, m k8sdaemon.Manifests, mutate func(*testing.T,
 		put(target.resource, target.namespace, target.object)
 	}
 	// Every other static object is answered from its embedded document too, so
-	// a case starts from a cluster in step (gt-w6g6ok).
+	// a case starts from a cluster in step.
 	staticTargets, _, err := staticObjectTargets(driftStaticSet(t), policyTargetsCovered)
 	if err != nil {
 		t.Fatalf("building the static objects' targets: %v", err)
@@ -561,8 +561,7 @@ func driftGatewayTokenSecret(t *testing.T, gateway k8sdaemon.Deployment) string 
 // embedded static set through the whole compare: a PriorityClass whose live
 // value differs is reported by kind, name and path with exit 1, and one the
 // cluster does not hold reports every field its document names as absent with
-// exit 1, since the compare exists to notice that the apply never made it
-// (gt-w6g6ok).
+// exit 1, since the compare exists to notice that the apply never made it.
 func TestTownClusterDriftStaticComparesAPriorityClassThroughTheCompare(t *testing.T) {
 	t.Parallel()
 	const resource = "priorityclass/gt-control-plane"
@@ -1169,7 +1168,7 @@ func TestTownClusterDriftCronJobsReportsAnAbsentCronJob(t *testing.T) {
 
 // driftPeopleEaterAnswering answers the people-eater objects the flags render as the
 // render writes them, the changed one absent or relabeled, and every other read
-// through answer, since driftAnswering knows no people-eater object (gt-8j8584).
+// through answer, since driftAnswering knows no people-eater object.
 func driftPeopleEaterAnswering(t *testing.T, answer update.RunFunc, flags clusterRenderFlags, changed string, absent bool) update.RunFunc {
 	t.Helper()
 	_, docs, err := peopleEaterDocuments(flags)
@@ -1205,7 +1204,7 @@ func driftPeopleEaterAnswering(t *testing.T, answer update.RunFunc, flags cluste
 
 // TestTownClusterDriftComparesThePeopleEaterService: a recorded people-eater image
 // compares its Deployment, its NetworkPolicies and its funnel CronJob, and a difference
-// or an absence exits 1 (gt-8j8584, gt-f9cloj).
+// or an absence exits 1.
 func TestTownClusterDriftComparesThePeopleEaterService(t *testing.T) {
 	t.Parallel()
 	image := "registry.example.test/people-eater@sha256:" + strings.Repeat("5", 64)
@@ -1242,7 +1241,7 @@ func TestTownClusterDriftComparesThePeopleEaterService(t *testing.T) {
 
 // TestTownClusterDriftNamesAForbiddenPeopleEaterPolicyAsNotCompared: a read the cluster
 // refuses as Forbidden names its policy as not compared and is no difference, and any
-// other failed read is an unreadable input (gt-f9cloj).
+// other failed read is an unreadable input.
 func TestTownClusterDriftNamesAForbiddenPeopleEaterPolicyAsNotCompared(t *testing.T) {
 	t.Parallel()
 	image := "registry.example.test/people-eater@sha256:" + strings.Repeat("5", 64)
@@ -1280,7 +1279,7 @@ func TestTownClusterDriftNamesAForbiddenPeopleEaterPolicyAsNotCompared(t *testin
 }
 
 // TestTownClusterDriftReadsNoPolicyWithoutAPeopleEaterImage: with no people-eater image
-// recorded, the compare reads no NetworkPolicy (gt-f9cloj).
+// recorded, the compare reads no NetworkPolicy.
 func TestTownClusterDriftReadsNoPolicyWithoutAPeopleEaterImage(t *testing.T) {
 	t.Parallel()
 	d, _, town := driftTestSeams(t, nil)
@@ -1294,7 +1293,7 @@ func TestTownClusterDriftReadsNoPolicyWithoutAPeopleEaterImage(t *testing.T) {
 	}
 }
 
-// TestTownClusterDriftRefusesAPeopleEaterImageThatIsNotADigest: an invalid config ends the run before any read (gt-8j8584).
+// TestTownClusterDriftRefusesAPeopleEaterImageThatIsNotADigest: an invalid config ends the run before any read.
 func TestTownClusterDriftRefusesAPeopleEaterImageThatIsNotADigest(t *testing.T) {
 	t.Parallel()
 	d, _, _ := driftTestSeams(t, func(f *clusterRenderFlags) { f.peopleEaterImage = "registry.example.test/people-eater:latest" })
@@ -1607,8 +1606,7 @@ func TestTownClusterDriftReportsEachRunnerDifference(t *testing.T) {
 
 // TestTownClusterDriftReportsAnAuxRunnerDifference holds the live aux Deployment's
 // replicas to two against the render's one, so the compare names
-// deployment/forgejo-runner-aux and the second runner cannot drift unseen
-// (gt-xdutdk).
+// deployment/forgejo-runner-aux and the second runner cannot drift unseen.
 func TestTownClusterDriftReportsAnAuxRunnerDifference(t *testing.T) {
 	t.Parallel()
 	d, out, town := driftTestSeams(t, nil)
@@ -1744,7 +1742,7 @@ func TestTownClusterDriftRefusesARunnerItCannotRender(t *testing.T) {
 
 // TestTownClusterDriftRefusesAnAuxRunnerItCannotRender holds an aux values file
 // that cannot be decoded and an aux build that refuses to the unreadable exit
-// status through both runners' render, naming the aux runner (gt-xdutdk).
+// status through both runners' render, naming the aux runner.
 func TestTownClusterDriftRefusesAnAuxRunnerItCannotRender(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1857,8 +1855,7 @@ func TestRunnerDriftTargetsRefusesAValueOrBuildItCannotRead(t *testing.T) {
 
 // driftPolicyReads is every hand-applied object the compare reads after the
 // render's objects, in the order policyDriftTargets lists them. It is derived
-// from that one list, so a test never repeats the objects the compare covers
-// (gt-aar839).
+// from that one list, so a test never repeats the objects the compare covers.
 func driftPolicyReads(t *testing.T) []string {
 	t.Helper()
 	targets, err := policyDriftTargets()
@@ -1912,7 +1909,7 @@ func TestTownClusterDriftStaticSetCopiesItsSlice(t *testing.T) {
 
 // driftStaticReads is every static object the compare reads after the
 // hand-applied policy rows, in the order staticObjectTargets lists them, derived
-// from that one list (gt-w6g6ok).
+// from that one list.
 func driftStaticReads(t *testing.T) []string {
 	t.Helper()
 	targets, _, err := staticObjectTargets(driftStaticSet(t), policyTargetsCovered)
@@ -1927,7 +1924,7 @@ func driftStaticReads(t *testing.T) []string {
 }
 
 // driftSecretLines is the not-compared line each static Secret prints, derived
-// from the same walk the compare uses (gt-w6g6ok).
+// from the same walk the compare uses.
 func driftSecretLines(t *testing.T) []string {
 	t.Helper()
 	_, notCompared, err := staticObjectTargets(driftStaticSet(t), policyTargetsCovered)
@@ -1965,7 +1962,7 @@ var driftReadPlurals = map[string]string{
 // shows here whichever flag renders it.
 func TestTownClusterDriftReadsMatchTheGolden(t *testing.T) {
 	t.Parallel()
-	// The people-eater image is recorded too, so the compare reads its NetworkPolicies (gt-f9cloj).
+	// The people-eater image is recorded too, so the compare reads its NetworkPolicies.
 	d, _, town := driftControlObjectSeams(t, func(f *clusterRenderFlags) {
 		f.trackerBackup = true
 		f.trackerBackupImage = "registry.example.test/postgres@sha256:" + strings.Repeat("4", 64)

@@ -407,7 +407,7 @@ func staticFileKeys(t *testing.T) []string {
 // TestTownClusterRenderStaticFlag holds --include-static to its one job: the
 // flag adds the static control-cluster set to the files written, as one block
 // right after the ServiceAccount, and leaves every object the default render
-// writes byte-for-byte as it was (gt-lz5nv1).
+// writes byte-for-byte as it was.
 func TestTownClusterRenderStaticFlag(t *testing.T) {
 	t.Parallel()
 	render := func(t *testing.T, include bool) []writtenFile {
@@ -481,8 +481,7 @@ func TestTownClusterRenderStaticFlag(t *testing.T) {
 
 // TestTownClusterRenderStaticSecretLines holds the static Secret to the render's
 // two treatments: it is written as the reviewed document byte for byte, and no
-// create line names it, since the render has no operator file to create it from
-// (gt-lz5nv1, gt-9ji9np).
+// create line names it, since the render has no operator file to create it from.
 func TestTownClusterRenderStaticSecretLines(t *testing.T) {
 	t.Parallel()
 	f := clusterRenderFixture(t)
@@ -571,7 +570,7 @@ func TestTownClusterRenderPrintsOneCreateLinePerMountedSecret(t *testing.T) {
 // patrol runs without its key and says so once, and a pod that mounts a Secret
 // the operator never created stays in ContainerCreating, so the render mounts
 // gt-cloud-check-gcp and prints its create line only when the config directory
-// holds the file (gt-c57pax).
+// holds the file.
 func TestTownClusterRenderMountsTheCloudCheckKeyOnlyWhenPresent(t *testing.T) {
 	t.Parallel()
 
@@ -642,7 +641,7 @@ func TestTownClusterRenderMountsTheCloudCheckKeyOnlyWhenPresent(t *testing.T) {
 // Secret mounts, and a town with no key runs unconfigured (one log line, no
 // fetch). The render mounts the Secret and prints its create line only when the
 // operator's config directory holds the deepseek.env file, and it never opens
-// that file, so the key cannot reach a manifest or the output (gt-hfcssw).
+// that file, so the key cannot reach a manifest or the output.
 func TestTownClusterRenderMountsTheDeepSeekBalanceKeyOnlyWhenPresent(t *testing.T) {
 	t.Parallel()
 
@@ -925,7 +924,7 @@ func TestSMTPPasswordConfiguredRefusesAnUnfollowableSymlink(t *testing.T) {
 
 // TestTownClusterRenderRehearsalIgnoresAnUnreadableDeepSeekKeyFile: a rehearsal
 // never mounts the DeepSeek balance key, so an unreadable key file cannot change
-// its manifest and the render must not refuse on it (gt-hfcssw).
+// its manifest and the render must not refuse on it.
 func TestTownClusterRenderRehearsalIgnoresAnUnreadableDeepSeekKeyFile(t *testing.T) {
 	t.Parallel()
 	f := clusterRenderFixture(t)
@@ -957,7 +956,7 @@ func TestTownClusterRenderRehearsalIgnoresAnUnreadableDeepSeekKeyFile(t *testing
 
 // TestTownClusterRenderPinsTheDeepSeekKeyPath: the mount path the render writes
 // is the path the patrol reads when the town names no key_file, so the mount
-// alone configures a pod (gt-hfcssw).
+// alone configures a pod.
 func TestTownClusterRenderPinsTheDeepSeekKeyPath(t *testing.T) {
 	t.Parallel()
 	if k8sdaemon.DeepSeekBalancePath != config.DeepSeekBalanceDefaultKeyFile {
@@ -971,7 +970,7 @@ func TestTownClusterRenderPinsTheDeepSeekKeyPath(t *testing.T) {
 // line that fills the Secret from the derived file under the town root. A live
 // render with no derived file refuses before a write, since the pod's hm would
 // read its defaults, which name the pod's own loopback; a rehearsal mounts none.
-// The manifest never carries the content (gt-7vrjuo, gt-fg6ami).
+// The manifest never carries the content.
 func TestTownClusterRenderMountsTheHMConfigOnlyWhenDerived(t *testing.T) {
 	t.Parallel()
 	derivedPath := func(town string) string {
@@ -2128,7 +2127,7 @@ func TestApplyObjectsRanksTheTrackerBackupClaimWithTheCronJob(t *testing.T) {
 
 // TestApplyObjectsKeepsTheStaticSet holds the split's one distinction: the
 // render's own Secrets are dropped and created from the operator's files, and a
-// static Secret is kept as the reviewed document the operator applies (gt-lz5nv1).
+// static Secret is kept as the reviewed document the operator applies.
 func TestApplyObjectsKeepsTheStaticSet(t *testing.T) {
 	t.Parallel()
 	reviewed := "kind: Secret\nmetadata:\n  name: sweep-runner-token\n  namespace: gt-sweeps\ntype: kubernetes.io/service-account-token\n"
@@ -2160,7 +2159,7 @@ func TestApplyObjectsKeepsTheStaticSet(t *testing.T) {
 // TestApplyObjectsRefusesAStaticKeyCollision holds the split's refusal: when a
 // stream Secret's key is both the render's own and a static document's, applying
 // the static bytes would stand in for the Secret the operator creates from its
-// files, so the render is refused with the key named (gt-9ji9np). A stream with
+// files, so the render is refused with the key named. A stream with
 // no collision keeps the static bytes as before.
 func TestApplyObjectsRefusesAStaticKeyCollision(t *testing.T) {
 	t.Parallel()
@@ -2387,9 +2386,8 @@ func daemonContainer(t *testing.T, out string) (args []string, mounts map[string
 
 // TestTownClusterRenderLiveCarriesTheEntrypointArguments holds the live
 // Deployment to the arguments and mounts the live compose command carries, so
-// the pod's git has the forge credential helper (gt-22wubb). The forge-reading
-// children read the same Forgejo, so the pod's environment names its API root
-// (gt-s0homy).
+// the pod's git has the forge credential helper. The forge-reading
+// children read the same Forgejo, so the pod's environment names its API root.
 func TestTownClusterRenderLiveCarriesTheEntrypointArguments(t *testing.T) {
 	t.Parallel()
 	f := clusterRenderFixture(t)
@@ -2488,7 +2486,7 @@ func TestTownClusterRenderRefusesTheDoltBackupHostPath(t *testing.T) {
 // TestTownClusterRenderLiveMountsTheDoltBackupHostPath holds a live render given
 // the host path to the host's backup directory: no dolt-backup claim is written.
 // Without the flag the claim is written. Either way the daemon names the backup
-// root the pod mounts the backups at (gt-cbsx3k).
+// root the pod mounts the backups at.
 func TestTownClusterRenderLiveMountsTheDoltBackupHostPath(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -3198,7 +3196,7 @@ func TestTownClusterRenderTrackerBackupFlag(t *testing.T) {
 
 // TestTownClusterRenderWritesTheRunningValuesFile holds a live render to the
 // town's own values file, the one the pair-ready check reads the running commit
-// from (gt-tju7oo). The write goes through the writeTownValues seam exactly once,
+// from. The write goes through the writeTownValues seam exactly once,
 // with the town's values path and the pair the render read.
 func TestTownClusterRenderWritesTheRunningValuesFile(t *testing.T) {
 	t.Parallel()
@@ -3547,7 +3545,7 @@ func TestClusterRenderRecordedFlagsLeaveDirAndOutEmpty(t *testing.T) {
 // TestTownClusterRenderStaticRecorded holds --include-static to the record file:
 // --record-flags saves it, --use-recorded restores it so a replay renders the
 // same static set, and a record written before the key existed reads it false,
-// the flag's default (gt-76p406).
+// the flag's default.
 func TestTownClusterRenderStaticRecorded(t *testing.T) {
 	t.Parallel()
 	f := clusterRenderFixture(t)
@@ -3870,7 +3868,7 @@ func TestRenderFlagsWithRecordedCoversTheFlagStruct(t *testing.T) {
 			full.daemonBdGatewayURLSet = true
 		case "dashboardClaudeDir", "daemonClaudeDir":
 			// Retired: the flags are refused, so the record holds neither and a
-			// replay leaves both empty (gt-ja7otj).
+			// replay leaves both empty.
 		case "townStateBackupHostPath":
 			// gt-3c4ppq adds the flag to the render; gt-6iyjli records and replays
 			// it, so the record holds no field for it until then.
@@ -3940,8 +3938,8 @@ func TestRenderFlagsWithRecordedKeepsWhatWasNamed(t *testing.T) {
 	}
 }
 
-// TestClusterRenderMountedSecrets is the --mounted-secrets list the render reads
-// (gt-2w39no). A given list mounts exactly its names, and the render probes none
+// TestClusterRenderMountedSecrets is the --mounted-secrets list the render reads.
+// A given list mounts exactly its names, and the render probes none
 // of the four host files: the towns here have no derived hm config, so a list
 // that named hm-config would be refused if the render still probed for it. A
 // rehearsal mounts none of the four, so a given list naming one is refused, and
@@ -4051,10 +4049,10 @@ func TestClusterRenderMountedSecrets(t *testing.T) {
 }
 
 // TestClusterRenderMountedSecretsUnset pins what an unset --mounted-secrets
-// keeps (gt-laomiu): the render probes the three host files as it did before
+// keeps: the render probes the three host files as it did before
 // the flag, renders when the derived hm config is present, and still refuses
-// when it is absent. How a given list resolves is TestClusterRenderMountedSecrets
-// (gt-2w39no); both read the unset path through the same render.
+// when it is absent. How a given list resolves is TestClusterRenderMountedSecrets;
+// both read the unset path through the same render.
 func TestClusterRenderMountedSecretsUnset(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

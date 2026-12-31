@@ -7,7 +7,7 @@ import (
 
 // TestClusterShapePlanIdPinsTheVector drives planID over a fixed pair of files
 // and pins the full id a later reader recomputes from the encoding the function
-// states, plus the short form that names it (gt-n9nr55).
+// states, plus the short form that names it.
 func TestClusterShapePlanIdPinsTheVector(t *testing.T) {
 	t.Parallel()
 	files := []planFile{
@@ -29,7 +29,7 @@ func TestClusterShapePlanIdPinsTheVector(t *testing.T) {
 
 // TestClusterShapePlanIdIsTheSameForTheSameFiles drives planID twice over
 // independently built copies of one file set: the id is deterministic, and the
-// short form is twelve hex digits of the full id's prefix (gt-n9nr55).
+// short form is twelve hex digits of the full id's prefix.
 func TestClusterShapePlanIdIsTheSameForTheSameFiles(t *testing.T) {
 	t.Parallel()
 	files := func() []planFile {
@@ -59,7 +59,7 @@ func TestClusterShapePlanIdIsTheSameForTheSameFiles(t *testing.T) {
 // TestClusterShapePlanIdChangesWithTheFileSet drives planID over one file set
 // and the sets that differ from it by a rename, a reorder or a changed byte:
 // each must give a different id, so none of the three is invisible in the plan
-// id (gt-n9nr55).
+// id.
 func TestClusterShapePlanIdChangesWithTheFileSet(t *testing.T) {
 	t.Parallel()
 	base := []planFile{
