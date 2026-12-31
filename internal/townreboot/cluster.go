@@ -10,7 +10,7 @@ import (
 // forgejoFix is the repair the operations doc's "After a Mac reboot" step 5
 // gives, copied here so a failing row prints it: clear the pod waiting out its
 // backoff, and when its log names host.lima.internal, the VM's resolver is the
-// cause and gt town vms start fixes it (gt-9deo22).
+// cause and gt town vms start fixes it.
 const forgejoFix = "delete a pod that is waiting out its backoff; " +
 	"if the pod log says lookup host.lima.internal, run gt town vms start"
 
@@ -39,14 +39,14 @@ type forgejoPodCondition struct {
 }
 
 // ForgejoCheck reads the pods in the forgejo namespace over run and passes when
-// every one of them is Ready; it is the operations doc's step 5 (gt-9deo22).
+// every one of them is Ready; it is the operations doc's step 5.
 func ForgejoCheck(run Runner) Check {
 	return Check{
 		Name: "5 forgejo",
 		Run: func(ctx context.Context) Result {
 			if run == nil {
 				// A check built without a runner is a wiring bug; a panic here
-				// would hide every check after it (gt-k3bf8x).
+				// would hide every check after it.
 				return Result{Detail: "no runner configured"}
 			}
 			out, err := run(ctx, "kubectl", "--context", "colima-gt-control",

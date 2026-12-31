@@ -11,7 +11,7 @@ import (
 
 // The image fixtures are written out here so the check's JSON tags are read
 // against the fields kubectl prints, and its header read against the lines curl
-// writes (gt-plvm2h).
+// writes.
 const (
 	polecatDigest  = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
 	otherDigest    = "sha256:2222222222222222222222222222222222222222222222222222222222222222"
@@ -88,7 +88,7 @@ func gatewayRow(run Runner) Row {
 // TestRebootCheckImageDigest pins the polecat image check's findings: OK when
 // the annotation digest equals the registry's header, a not-OK row naming both
 // digests and the render fix when they differ, and a not-OK row for every read
-// that cannot be made or parsed, which is never read as a match (gt-plvm2h).
+// that cannot be made or parsed, which is never read as a match.
 func TestRebootCheckImageDigest(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -211,7 +211,7 @@ func TestRebootCheckImageDigest(t *testing.T) {
 // TestRebootCheckImageDigestCommands pins that the check only reads: the Runner
 // sees the one kubectl get and one curl -sI, whether the digests agree or not,
 // and the curl's URL is the registryBase argument with the polecat image's
-// manifest path under it (gt-plvm2h).
+// manifest path under it.
 func TestRebootCheckImageDigestCommands(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -251,7 +251,7 @@ func TestRebootCheckImageDigestCommands(t *testing.T) {
 
 // TestRebootCheckImageDigestRegistryBase pins that a registry base the check
 // cannot build a manifest URL from is a not-OK row that runs no command, and
-// that the row never repeats a base that carries credentials (gt-plvm2h).
+// that the row never repeats a base that carries credentials.
 func TestRebootCheckImageDigestRegistryBase(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -301,7 +301,7 @@ func TestRebootCheckImageDigestRegistryBase(t *testing.T) {
 // ready replica, a not-OK row at none that names the missing Service endpoint
 // and the push fix, not deployed once the daemon answers the same read, and a
 // not-OK row for an answer carrying nothing, a failed anchor read or no
-// Deployment at all (gt-plvm2h, gt-47r2a5).
+// Deployment at all.
 func TestRebootCheckImageGateway(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -388,7 +388,7 @@ func TestRebootCheckImageGateway(t *testing.T) {
 // TestRebootCheckImageGatewayCommands pins that the gateway check only reads:
 // one named kubectl get whose verb sits where kubectl reads it, with the
 // gateway name and no flag past the read-only set, whether a replica is ready
-// or not (gt-plvm2h, gt-47r2a5).
+// or not.
 func TestRebootCheckImageGatewayCommands(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

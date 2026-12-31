@@ -4,7 +4,7 @@ import "testing"
 
 // TestSandboxGatewayHealthy pins the status line the sandbox gateway row reads:
 // only a whole line `Status: healthy`, after trimming spaces, counts; a line that
-// merely contains it does not (gt-wnqu38).
+// merely contains it does not.
 func TestSandboxGatewayHealthy(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

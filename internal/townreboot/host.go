@@ -13,11 +13,11 @@ type Runner func(ctx context.Context, name string, args ...string) ([]byte, erro
 
 // databaseContainers are the four containers the reboot leaves stopped; they
 // hold every bead, Forgejo's data, history-man's index and the tracker's
-// projects (gt-k3bf8x).
+// projects.
 var databaseContainers = []string{"gt-dolt", "hm-postgres", "forgejo-db-1", "tracker-tracker-db-1"}
 
 // databasesFix starts the four containers, the operations doc's repair for a
-// stopped database (gt-k3bf8x).
+// stopped database.
 const databasesFix = "docker --context desktop-linux start gt-dolt hm-postgres forgejo-db-1 tracker-tracker-db-1"
 
 // DatabaseCheck reads the running containers over run and passes when all four
@@ -28,7 +28,7 @@ func DatabaseCheck(run Runner) Check {
 		Run: func(ctx context.Context) Result {
 			if run == nil {
 				// A check built without a runner is a wiring bug; a panic here
-				// would hide every check after it (gt-k3bf8x).
+				// would hide every check after it.
 				return Result{Detail: "no runner configured"}
 			}
 			out, err := run(ctx, "docker", "--context", "desktop-linux", "ps", "--format", "{{.Names}}")

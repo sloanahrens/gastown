@@ -22,7 +22,7 @@ func databaseRow(run Runner) Row {
 
 // TestRebootCheckHostDatabasesRows pins the databases check's findings: OK when
 // all four containers are listed, a not-OK row with the start fix when one is
-// missing, and a not-OK row naming the error when the call fails (gt-k3bf8x).
+// missing, and a not-OK row naming the error when the call fails.
 func TestRebootCheckHostDatabasesRows(t *testing.T) {
 	t.Parallel()
 	const fix = "docker --context desktop-linux start gt-dolt hm-postgres forgejo-db-1 tracker-tracker-db-1"
@@ -91,7 +91,7 @@ func TestRebootCheckHostDatabasesRows(t *testing.T) {
 
 // TestRebootCheckHostDatabasesReadOnly pins that the check only reads: the
 // Runner sees the one ps call and never the start fix, whether or not a
-// database is missing (gt-k3bf8x).
+// database is missing.
 func TestRebootCheckHostDatabasesReadOnly(t *testing.T) {
 	t.Parallel()
 	psCall := []string{"docker", "--context", "desktop-linux", "ps", "--format", "{{.Names}}"}

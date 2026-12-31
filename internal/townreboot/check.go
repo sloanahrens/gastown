@@ -12,7 +12,7 @@ import (
 // bootNoiseNote is the doc's step 9. A daemon started with Forgejo unreadable
 // re-raises old post-land-unknown and deploy-pair-unreadable items for commits
 // days old; a person who reads those as reboot damage chases work the boot did
-// not cause (gt-g0adel).
+// not cause.
 const bootNoiseNote = "after a daemon start with Forgejo unreadable, older post-land-unknown and " +
 	"deploy-pair-unreadable items for commits days old are raised again; " +
 	"ack those as noise, not reboot damage"
