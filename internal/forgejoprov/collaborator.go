@@ -111,7 +111,7 @@ func (p *Provisioner) EnsureCollaborator(role, repo, permission string) error {
 
 // EnsureViewerAccess grants the dashboard's viewer bot read access on repo and reports
 // what it did. The dashboard's Forgejo panel reads every repository a run provisions
-// through the viewer bot (gt-fn9e6.49), so a run that does not provision the viewer role
+// through the viewer bot, so a run that does not provision the viewer role
 // itself grants it here. A run that does provision the viewer role grants it in its role
 // loop, so this does nothing then. A viewer bot that does not exist yet is skipped rather
 // than failing the run: a --role viewer run creates it.

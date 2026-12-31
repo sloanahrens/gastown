@@ -220,7 +220,7 @@ func heldIsExactly(held, want map[string]any) bool {
 }
 
 // heldNamesTeam reports whether held names a team on either whitelist: heldIsExactly carries
-// its want argument, so held compared with itself runs that function's team test (gt-2r9t2x)
+// its want argument, so held compared with itself runs that function's team test
 // and no second comparison of the two fields.
 func heldNamesTeam(held map[string]any) bool {
 	return !heldIsExactly(held, held)

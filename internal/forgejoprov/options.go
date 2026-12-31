@@ -1,6 +1,6 @@
 // Package forgejoprov is the command line of the forgejo-provision command as a
 // Go type: its flags, defaults, validation and role table. Run (run.go) spends
-// them. The shell script it replaced is deleted (gt-tpg0p.52).
+// them. The shell script it replaced is deleted.
 // Client.MintToken and Client.RevokeToken (scopedtoken.go)
 // mint and revoke one account's scoped token for callers outside that run.
 package forgejoprov
@@ -81,7 +81,7 @@ const (
 )
 
 // roleScopes is one row of the role table: the token scopes that role's bot is
-// minted with (gt-fn9e6.15).
+// minted with.
 type roleScopes struct {
 	name   string
 	scopes []string
