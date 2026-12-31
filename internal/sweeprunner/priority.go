@@ -55,7 +55,7 @@ var ControlPriorities = []ControlPriority{
 // workload's live pod runs at or below the sweep's priority, or while a live
 // pod's priority differs from the table's row for it. The Forgejo Deployments
 // carried no priorityClassName on 2026-11-05, so they ran at priority 0 and the
-// sweep, at a higher class, was free to shed them (gt-gg9hv.39).
+// sweep, at a higher class, was free to shed them.
 //
 // One kubectl call reads the pods across every namespace and the PriorityClass
 // objects the sweep compares against: the sweep's own priority is the value of

@@ -7,7 +7,7 @@ import (
 
 // TestGoCacheProgRunnerEnv holds the runner's GOCACHEPROG to the Spec's cap: a
 // positive cap renders the cache program with its store on the sweep cache
-// claim, and zero renders no variable, so the Job is as before (gt-7gezj1).
+// claim, and zero renders no variable, so the Job is as before.
 func TestGoCacheProgRunnerEnv(t *testing.T) {
 	t.Parallel()
 	const want = "/usr/local/bin/gt-gocacheprog -dir /var/cache/gt-sweep/gtprog -max-bytes 1073741824"
@@ -51,7 +51,7 @@ func TestGoCacheProgRunnerEnv(t *testing.T) {
 
 // TestGoCacheProgSpecRefusesNegative holds the Spec to a cap of zero or more:
 // a negative cap is refused by Render, naming the field, before any Job is
-// built (gt-7gezj1).
+// built.
 func TestGoCacheProgSpecRefusesNegative(t *testing.T) {
 	t.Parallel()
 	spec := goldenSpec()

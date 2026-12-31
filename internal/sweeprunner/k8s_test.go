@@ -44,7 +44,7 @@ func TestRenderJobGoldenMatches(t *testing.T) {
 // init container with restartPolicy Always and an exec startup probe on the
 // loopback port it binds, so the kubelet starts it before the runner and stops
 // it when the runner exits. As a regular container it outlived the runner, the
-// Job stayed Running and the run held its share until the deadline (gt-etbor).
+// Job stayed Running and the run held its share until the deadline.
 func TestRenderJobDindIsANativeSidecar(t *testing.T) {
 	t.Parallel()
 	plan, err := Kubernetes{}.Render(goldenSpec())
@@ -115,7 +115,7 @@ func TestSweepDNSOnlyOnTheJobPod(t *testing.T) {
 // TestDindCPUsShareRendersTheSidecarAndTheRunner holds the sidecar's CPU share
 // to the Spec's DindCPUs and the runner to the pod total less it: a Spec that
 // names none keeps the default 2, and one whose share leaves the runner nothing
-// is refused before a Job is rendered (gt-h7497c).
+// is refused before a Job is rendered.
 func TestDindCPUsShareRendersTheSidecarAndTheRunner(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -179,7 +179,7 @@ func TestDindCPUsShareRendersTheSidecarAndTheRunner(t *testing.T) {
 // an exec action, which the kubelet runs inside the dind container beside
 // dockerd. A tcpSocket or httpGet probe is dialed by the kubelet from the node's
 // network namespace, where the engine's loopback is not listening, so it would
-// never succeed and the runner would never start (gt-etbor).
+// never succeed and the runner would never start.
 func TestRenderJobStartupProbeRunsInsideThePod(t *testing.T) {
 	t.Parallel()
 	plan, err := Kubernetes{}.Render(goldenSpec())
@@ -207,7 +207,7 @@ func TestRenderJobStartupProbeRunsInsideThePod(t *testing.T) {
 // TestRenderJobRunnerDoesNotWaitForSidecarExit holds Job completion to the
 // runner: the pod's regular containers are the runner alone, so the Job reports
 // Complete when the runner exits rather than waiting for an engine that never
-// exits (gt-etbor).
+// exits.
 func TestRenderJobRunnerDoesNotWaitForSidecarExit(t *testing.T) {
 	t.Parallel()
 	plan, err := Kubernetes{}.Render(goldenSpec())
@@ -605,7 +605,7 @@ func TestRenderPlanSyncsTheRepoClaimFirst(t *testing.T) {
 
 // TestK8sPlanWaitsOutATerminatingSyncPodBeforeCreate holds the launch to waiting
 // for a sync pod an earlier run left terminating: the create fails AlreadyExists
-// while the pod is being deleted, and the wait never deletes a live one (gt-6k7wah).
+// while the pod is being deleted, and the wait never deletes a live one.
 func TestK8sPlanWaitsOutATerminatingSyncPodBeforeCreate(t *testing.T) {
 	t.Parallel()
 	spec := goldenSpec()
@@ -634,8 +634,8 @@ func TestK8sPlanWaitsOutATerminatingSyncPodBeforeCreate(t *testing.T) {
 // TestK8sPlanSyncsAMirrorNotTheLiveRepository holds the repo sync to a mirror git
 // keeps: a tar of the live repository breaks while a landing writes it (sweep
 // 9ef45e87), and a full fetch into an empty repository is OOM-killed in the
-// daemon pod (gt-2sylta), so the first launch clones and every later one fetches
-// the delta (gt-4dx0su).
+// daemon pod, so the first launch clones and every later one fetches
+// the delta.
 func TestK8sPlanSyncsAMirrorNotTheLiveRepository(t *testing.T) {
 	t.Parallel()
 	spec := goldenSpec()
@@ -673,8 +673,7 @@ func TestK8sPlanSyncsAMirrorNotTheLiveRepository(t *testing.T) {
 // TestMirrorCloneStepSkipsOnTheSharedMarker holds the clone step's skip text and
 // the exported marker together: a caller judging the step's output tells an
 // existing mirror's expected skip from a failed clone by matching
-// MirrorCloneSkipText, so the step must skip on the same text (gt-kvm5lp,
-// gt-gcz3g7).
+// MirrorCloneSkipText, so the step must skip on the same text.
 func TestMirrorCloneStepSkipsOnTheSharedMarker(t *testing.T) {
 	t.Parallel()
 	const want = "already exists and is not an empty directory"
@@ -692,8 +691,7 @@ func TestMirrorCloneStepSkipsOnTheSharedMarker(t *testing.T) {
 
 // TestK8sOutputClaimIsLabelledAndStaleOnesAreDeleted holds the output claim to a
 // label a later launch can find it by, and the launch to removing the rig's other
-// output claims: a run abandoned by a replaced daemon never tears its claim down
-// (gt-2zl428).
+// output claims: a run abandoned by a replaced daemon never tears its claim down.
 func TestK8sOutputClaimIsLabelledAndStaleOnesAreDeleted(t *testing.T) {
 	t.Parallel()
 	spec := goldenSpec()
@@ -748,8 +746,8 @@ func TestSyncPodHasNoServiceAccountToken(t *testing.T) {
 
 // TestHelperPodsEndWithoutTheDefaultGrace holds the reader and sync pods to a
 // one-second termination grace: they sleep, and sleep ignores SIGTERM, so
-// without it every delete waits out the default 30 seconds before the SIGKILL
-// (gt-e43ylr). The Job's pod template keeps the cluster default.
+// without it every delete waits out the default 30 seconds before the SIGKILL.
+// The Job's pod template keeps the cluster default.
 func TestHelperPodsEndWithoutTheDefaultGrace(t *testing.T) {
 	t.Parallel()
 	spec := goldenSpec()
@@ -1060,8 +1058,7 @@ func syncPodFromPlan(t *testing.T, plan Plan, spec Spec) Pod {
 
 // TestSweepReaderRunsAsTheRunnerUser holds the reader pod to the runner's user,
 // because a unit log the runner wrote owner-only is otherwise unreadable to the
-// copy, and the sync pod to root, where it chowns the tree the host copy leaves
-// (gt-axm4r7).
+// copy, and the sync pod to root, where it chowns the tree the host copy leaves.
 func TestSweepReaderRunsAsTheRunnerUser(t *testing.T) {
 	t.Parallel()
 	spec := goldenSpec()
@@ -1162,7 +1159,7 @@ func TestK8sPollCopiesTheResultOutOfTheClaim(t *testing.T) {
 // TestK8sCollectCopiesTheLogsDirectory holds the per-unit logs to the same
 // reader: the whole /out/logs directory is copied into the run's host directory
 // after result.json, and removed from the claim only after that copy, so a RED
-// summary's log path resolves on the host (gt-4lj2q).
+// summary's log path resolves on the host.
 func TestK8sCollectCopiesTheLogsDirectory(t *testing.T) {
 	t.Parallel()
 	spec := goldenSpec()
@@ -1744,7 +1741,7 @@ func planSteps(plan Plan) []Step {
 // every kubectl call that acts on a namespaced object carries -n <namespace>,
 // the two cluster-wide listings (-A) carry none, and every document the plan
 // applies carries metadata.namespace. A pod's kubectl otherwise acts in the pod's
-// own namespace, where the sweep role is not bound (gt-42xdun).
+// own namespace, where the sweep role is not bound.
 func TestK8sPlanNamesTheSweepNamespaceOnEveryCall(t *testing.T) {
 	t.Parallel()
 	for _, inCluster := range []bool{true, false} {
