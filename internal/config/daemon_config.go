@@ -21,7 +21,7 @@ import (
 	"unicode"
 )
 
-// The daemon patrol schema (gt-y3pgh.1): settings/config.json's "daemon"
+// The daemon patrol schema: settings/config.json's "daemon"
 // section on a two-file town, mayor/daemon.json on a five-file one. It lives
 // here, not in internal/daemon, so the config kernel decodes that document
 // strictly with the same types the daemon runs on; internal/daemon aliases
@@ -36,7 +36,7 @@ type DaemonPatrolConfig struct {
 	Version   int            `json:"version"`
 	Heartbeat *PatrolConfig  `json:"heartbeat,omitempty"`
 	Patrols   *PatrolsConfig `json:"patrols,omitempty"`
-	// Attention is retired (gt-3ey5j): attention.jev_triage was the planned
+	// Attention is retired: attention.jev_triage was the planned
 	// switch for the three-way Jev triage of the attention queue, and nothing
 	// read it. The triage and its replay are gone. It is declared so a
 	// daemon.json that still carries the block decodes under strict decoding,
@@ -64,8 +64,8 @@ type DaemonPatrolConfig struct {
 	ComposeProjectSetting string `json:"compose_project,omitempty"`
 
 	// OMTokenMetaSetting is the path of the small JSON sidecar whose expires_at
-	// field dates the subscription token om authenticates with in the container
-	// (gt-qpeei.37). Setting it is what tells gt doctor that this town runs om
+	// field dates the subscription token om authenticates with in the container.
+	// Setting it is what tells gt doctor that this town runs om
 	// on a token: unset, the expiry check is not applicable. It is a setting,
 	// not a GT_ variable, because the environment-read guard forbids a new one
 	// and the same town settings are read on both sides of the container
@@ -74,14 +74,14 @@ type DaemonPatrolConfig struct {
 
 	// ContainerOffSetting names the plugins and patrols this town's daemon does
 	// not run while it is the container: the ones that need the host's
-	// toolchain or engine (gt-1oz0t). The launchd daemon ignores it and runs
+	// toolchain or engine. The launchd daemon ignores it and runs
 	// everything. The host agent runs the same names on the host.
 	ContainerOffSetting []string `json:"container_off,omitempty"`
 
 	// PolecatImageSourceSetting names the CI registry repository the daemon's
 	// dev-tag step copies the polecat image from: a bare host:port and a
 	// repository path, such as forgejo:3000/bot-registry/gastown-polecat. Read
-	// through PolecatImageSource, so the default lives in one place (gt-f1igu0).
+	// through PolecatImageSource, so the default lives in one place.
 	PolecatImageSourceSetting string `json:"polecat_image_source,omitempty"`
 
 	// BondRootOnly asks for a root-only bond: a sling that reads it bonds the
@@ -151,22 +151,21 @@ const (
 
 	// ContainerNameEnv carries the container name the rendered compose file
 	// set beside the daemon into container mode, where it is the owner id the
-	// daemon writes into state.json (gt-qpeei.12). An empty value is a refused
+	// daemon writes into state.json. An empty value is a refused
 	// start, never a guessed id.
 	ContainerNameEnv = "GT_DAEMON_CONTAINER_NAME"
 
 	// TakeoverEnv is the variable the compose file passes through from the
 	// operator's `--takeover` start. A value of "1" lets the startup guard pass
-	// a recorded owner that the probe shows not running (gt-qpeei.27).
+	// a recorded owner that the probe shows not running.
 	TakeoverEnv = "GT_DAEMON_TAKEOVER"
 
 	// LaunchdJobEnv is the variable launchd sets to the job label of the
-	// process it started. The daemon no longer names a launchd owner from it
-	// (gt-o17leb).
+	// process it started. The daemon no longer names a launchd owner from it.
 	LaunchdJobEnv = "XPC_SERVICE_NAME"
 
 	// SystemdInvocationEnv is the variable systemd sets to the unit's
-	// invocation id, which is the systemd owner's id (gt-qpeei.12).
+	// invocation id, which is the systemd owner's id.
 	SystemdInvocationEnv = "INVOCATION_ID"
 
 	// DefaultContainerName and DefaultComposeProject name the container and
@@ -177,31 +176,30 @@ const (
 
 	// ScratchTownMarker is the file the runbook creates in the scratch town
 	// root. Its presence proves the directory is the scratch town, and it is
-	// visible from the host (gt-qpeei.26).
+	// visible from the host.
 	ScratchTownMarker = ".gt-scratch-town"
 
 	// ScratchInstallIncompleteMarker is the file the entrypoint creates in the
 	// scratch town root, exclusively, before it runs the install, and removes
 	// only after the install succeeded. While it exists the entrypoint starts
 	// no daemon, whatever mayor/town.json looks like, so an install that failed
-	// and could not be cleaned up never becomes a town the next start runs
-	// (gt-qpeei.26).
+	// and could not be cleaned up never becomes a town the next start runs.
 	ScratchInstallIncompleteMarker = ".gt-install-incomplete"
 
 	// ScratchTownFlag is the entrypoint flag, without its dashes, that asks for
 	// the scratch town's one install; the entrypoint registers it and the
-	// scratch render passes it, so both read one string (gt-qpeei.26).
+	// scratch render passes it, so both read one string.
 	ScratchTownFlag = "scratch-town"
 
 	// OMTokenFileFlag is the entrypoint flag, without its dashes, that names the
 	// file the om subscription token is read from; the entrypoint registers it
-	// and the scratch render can pass it, so both read one string (gt-qpeei.36).
+	// and the scratch render can pass it, so both read one string.
 	OMTokenFileFlag = "om-token-file" //nolint:gosec // a flag name, not a credential
 
 	// DoltHostFlag is the entrypoint flag, without its dashes, that names the
 	// Dolt server the scratch town's install uses; the entrypoint registers it
 	// and hands its value to `gt install` as the same flag, and the scratch
-	// render passes it, so all three read one string (gt-4f3j2). Only
+	// render passes it, so all three read one string. Only
 	// --scratch-town takes it: the live project's command line stays empty.
 	DoltHostFlag = "dolt-host"
 
@@ -217,13 +215,13 @@ const (
 	// token: the Forgejo's host:port, and the absolute path of the bot's token
 	// file. The entrypoint registers them, the scratch render passes them when
 	// the throwaway Forgejo is on, and the live render passes them when
-	// `gt daemon compose write` is given them, so every one reads one string
-	// (gt-2d6f2). They are taken together or not at all, in either container.
+	// `gt daemon compose write` is given them, so every one reads one string.
+	// They are taken together or not at all, in either container.
 	ForgeHostFlag      = "forge-host"
 	ForgeTokenFileFlag = "forge-token-file" //nolint:gosec // a flag name, not a credential
 
 	// GitCredentialForgejoCommand is the gt subcommand that answers git's
-	// credential protocol for a Forgejo from a bot's token file (gt-dhjz6).
+	// credential protocol for a Forgejo from a bot's token file.
 	GitCredentialForgejoCommand = "git-credential-forgejo" //nolint:gosec // a command name, not a credential
 )
 
@@ -231,7 +229,7 @@ const (
 // starting with a letter or digit (so a leading dash cannot read as a flag), a
 // colon and the port's digits, which the caller range-checks. The container
 // entrypoint and the live compose render both read it, so the host a render
-// writes into the command line is one the entrypoint accepts (gt-rpx80).
+// writes into the command line is one the entrypoint accepts.
 var ForgeHostPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*:([0-9]{1,5})$`)
 
 // SupervisorKind returns the configured supervisor kind, or "" when the town
@@ -336,13 +334,13 @@ func (c *DaemonPatrolConfig) ValidateContainerNames() error {
 
 // PatrolsConfig holds configuration for all patrols.
 type PatrolsConfig struct {
-	// Refinery is ignored (gt-v4ssj.6): it stays in the schema only so existing
+	// Refinery is ignored: it stays in the schema only so existing
 	// daemon.json files, which the kernel decodes strictly, still load.
 	// Deprecated: remove "patrols.refinery" from the daemon patrol config
 	// (settings/config.json's "daemon" section on a two-file town,
 	// mayor/daemon.json on a five-file one).
 	Refinery *PatrolConfig `json:"refinery,omitempty"`
-	// Mayor and MayorDispatch are retired (gt-rwp7z.3): nothing reads them. They
+	// Mayor and MayorDispatch are retired: nothing reads them. They
 	// are declared, like the other retired keys, so a daemon.json or
 	// settings/config.json carrying them still decodes under strict decoding and
 	// is kept verbatim on rewrite; absent from the active schema, no effect.
@@ -368,7 +366,7 @@ type PatrolsConfig struct {
 	EventsPrune          *EventsPruneConfig          `json:"events_prune,omitempty"`
 	TownStateBackup      *TownStateBackupConfig      `json:"town_state_backup,omitempty"`
 
-	// SpecSplit splits the beads carrying the split label (gt-tal4li). Off when
+	// SpecSplit splits the beads carrying the split label. Off when
 	// absent: a split rewrites the bead's scope into two new beads, so the
 	// operator turns the route on rather than an upgrade.
 	SpecSplit *PatrolConfig `json:"spec_split,omitempty"`
@@ -379,63 +377,63 @@ type PatrolsConfig struct {
 	// not as a heartbeat step.
 	WorkspaceReconcile *WorkspaceReconcileConfig `json:"workspace_reconcile,omitempty"`
 
-	// ResourceSampler appends the host's CPU and memory rows every interval
-	// (gt-qqwey). On when absent: the metrics snapshot reports a silent sampler
+	// ResourceSampler appends the host's CPU and memory rows every interval.
+	// On when absent: the metrics snapshot reports a silent sampler
 	// as an error, so a must-be-on sampler would leave every new town with that error.
 	ResourceSampler *PatrolConfig `json:"resource_sampler,omitempty"`
 
 	// SandboxSampler appends one row per live sandbox seat every interval, the sandbox
-	// series beside the host's in the metrics day file (gt-7d7jvn). Off when absent:
+	// series beside the host's in the metrics day file. Off when absent:
 	// each tick pays one exec per live seat through the sandbox gateway, so a town
 	// must ask for it.
 	SandboxSampler *PatrolConfig `json:"sandbox_sampler,omitempty"`
 
 	// ImagePins reads the image pins file and each pin's source tip every interval,
-	// and files one refresh bead for pins trailing their tip (gt-01lcq2). Off when
+	// and files one refresh bead for pins trailing their tip. Off when
 	// absent: each tick reaches git and the town's Forgejo with four tip reads and
 	// up to four compares, so a town turns it on rather than an upgrade.
 	ImagePins *PatrolConfig `json:"image_pins,omitempty"`
 
 	// ImagePinLayers checks every digest-pinned image's layers once a day, so a
-	// layer a registry no longer serves is found before the next images build
-	// (gt-rhrbyd). Off when absent: the check reads every pin from its registry,
+	// layer a registry no longer serves is found before the next images build.
+	// Off when absent: the check reads every pin from its registry,
 	// so a town turns it on rather than an upgrade.
 	ImagePinLayers *ImagePinLayersConfig `json:"image_pin_layers,omitempty"`
 
 	// DeepSeekBalance reads the DeepSeek account balance every interval from the
-	// key file its block names (gt-whaxw7). Off when absent: each tick spends
+	// key file its block names. Off when absent: each tick spends
 	// one request against the account's key, so a town turns it on rather than an
 	// upgrade.
 	DeepSeekBalance *DeepSeekBalanceConfig `json:"deepseek_balance,omitempty"`
 
 	// PeopleEater reads the people-eater service status every interval with the
-	// token its token file names (gt-2ne6ai). Off when absent: each tick sends
+	// token its token file names. Off when absent: each tick sends
 	// one request, so a town turns it on.
 	PeopleEater *PeopleEaterConfig `json:"people_eater,omitempty"`
 
-	// OmLessons turns a week of om review records into draft directive-edit beads
-	// (gt-vdy9do). Read OmLessonsConfig for the block and why the patrol is off
+	// OmLessons turns a week of om review records into draft directive-edit beads.
+	// Read OmLessonsConfig for the block and why the patrol is off
 	// when absent.
 	OmLessons *OmLessonsConfig `json:"om_lessons,omitempty"`
 
 	// ReworkNumbers writes one weekly document under .runtime holding the program's
-	// two numbers and each lever's deltas (gt-2232t4). Read ReworkNumbersConfig
+	// two numbers and each lever's deltas. Read ReworkNumbersConfig
 	// for the block and why the patrol is off when absent.
 	ReworkNumbers *ReworkNumbersConfig `json:"rework_numbers,omitempty"`
 
 	// OutboxPoll reads each running sandbox seat's outbox on its own cadence, so
 	// an escalation request reaches the host while the seat still runs, not only
-	// at its end (gt-dq4ce6). Off when absent: each tick reads every running seat
+	// at its end. Off when absent: each tick reads every running seat
 	// through the sandbox gateway, so a town turns it on rather than an upgrade.
 	OutboxPoll *OutboxPollConfig `json:"outbox_poll,omitempty"`
 
 	// ClusterDrift decides whether the daemon compares the live control cluster
-	// with a render of the green commit and raises cluster.drift when they differ
-	// (gt-b6j1k5). Off when absent: the compare reads the cluster, so the operator
+	// with a render of the green commit and raises cluster.drift when they differ.
+	// Off when absent: the compare reads the cluster, so the operator
 	// turns it on rather than an upgrade.
 	ClusterDrift *ClusterDriftPatrolConfig `json:"cluster_drift,omitempty"`
 
-	// RestartTracker is retired (gt-gqftr): no code reads it. Declared so a daemon.json
+	// RestartTracker is retired: no code reads it. Declared so a daemon.json
 	// carrying it still loads under strict decoding, is kept verbatim on rewrite; delete by hand.
 	RestartTracker json.RawMessage `json:"restart_tracker,omitempty"`
 
@@ -444,7 +442,7 @@ type PatrolsConfig struct {
 	GitHygiene *PatrolConfig `json:"git_hygiene,omitempty"`
 
 	// RebuildGT brings the installed gt binary in force from main when it falls
-	// behind (gt-oqbw). On when absent: a patrol that has to be switched on cannot
+	// behind. On when absent: a patrol that has to be switched on cannot
 	// prevent the staleness it exists for.
 	RebuildGT *PatrolConfig `json:"rebuild_gt,omitempty"`
 
@@ -463,11 +461,11 @@ type PatrolsConfig struct {
 	// operator turns it on.
 	RebuildHM *PatrolConfig `json:"rebuild_hm,omitempty"`
 
-	// MainBranchTest is retired (gt-v4ssj.4): it is accepted and ignored so a
+	// MainBranchTest is retired: it is accepted and ignored so a
 	// daemon.json that still carries it parses.
 	MainBranchTest json.RawMessage `json:"main_branch_test,omitempty"`
 
-	// ScheduledSlings is retired (hq-snx5p): no code reads it. Declared so a
+	// ScheduledSlings is retired: no code reads it. Declared so a
 	// daemon.json or settings/config.json carrying the block still decodes
 	// strictly and is kept verbatim on rewrite; delete by hand.
 	ScheduledSlings json.RawMessage `json:"scheduled_slings,omitempty"`
@@ -476,30 +474,30 @@ type PatrolsConfig struct {
 	// (ADR 0004). Opt-in: absent or enabled=false never lands.
 	LandingWorker *LandingWorkerConfig `json:"landing_worker,omitempty"`
 
-	// Steward and StewardPlan are retired job-runner patrol keys (gt-4rizh): nothing
+	// Steward and StewardPlan are retired job-runner patrol keys: nothing
 	// reads them. Declared as raw values, like the other retired keys, so a daemon.json
 	// or settings/config.json carrying a patrols.steward block still decodes strictly
 	// and is kept verbatim through a rewrite.
 	Steward     json.RawMessage `json:"steward,omitempty"`
 	StewardPlan json.RawMessage `json:"steward_plan,omitempty"`
 
-	// HMSyncRetired is the retired hm_sync patrol's key (gt-wvx115): nothing reads
+	// HMSyncRetired is the retired hm_sync patrol's key: nothing reads
 	// it. It is raw so a patrols.hm_sync block still decodes strictly and is kept
 	// verbatim through a rewrite. Delete the key from daemon.json by hand.
 	HMSyncRetired json.RawMessage `json:"hm_sync,omitempty"`
 
 	// LandingInfra probes the Forgejo instance and CI runners a cut-over rig lands
 	// through, so an outage shows on the town health line instead of only as a
-	// landing that never finishes (gt-fn9e6.11). On when absent: it only observes,
+	// landing that never finishes. On when absent: it only observes,
 	// and it makes no request where no rig carries merge_queue.forgejo.
 	LandingInfra *LandingInfraConfig `json:"landing_infra,omitempty"`
 
 	// TierSweep runs the integration and race tiers against origin/main on an
-	// interval, the tiers `make gate` does not run (gt-vsct7.5). Opt-in: it runs
+	// interval, the tiers `make gate` does not run. Opt-in: it runs
 	// the town's expensive suites.
 	TierSweep *TierSweepConfig `json:"tier_sweep,omitempty"`
 
-	// DoltBackup is retired (gt-8z769.5): nothing reads it. Declared so a daemon.json
+	// DoltBackup is retired: nothing reads it. Declared so a daemon.json
 	// carrying it still loads under strict decoding, is kept verbatim on rewrite; delete by hand.
 	DoltBackup json.RawMessage `json:"dolt_backup,omitempty"`
 
@@ -508,7 +506,7 @@ type PatrolsConfig struct {
 	// data dropped); delete the key from daemon.json by hand.
 	DoltRemotes json.RawMessage `json:"dolt_remotes,omitempty"`
 
-	// QuotaDog and QuotaResume are retired (gt-638go.2): nothing reads them.
+	// QuotaDog and QuotaResume are retired: nothing reads them.
 	// Declared so a daemon.json carrying them still decodes strictly and stays
 	// verbatim through a rewrite so operator data is not dropped; delete by hand.
 	QuotaDog    json.RawMessage `json:"quota_dog,omitempty"`
@@ -523,7 +521,7 @@ type PatrolsConfig struct {
 	PatrolWatchdog json.RawMessage `json:"patrol_watchdog,omitempty"`
 
 	// Reconciler judges every maintenance duty by the age of its last good result
-	// against a freshness limit (gt-709ssw). Read ReconcilerConfig for the block,
+	// against a freshness limit. Read ReconcilerConfig for the block,
 	// which is off when absent and ships in shadow when set.
 	Reconciler *ReconcilerConfig `json:"reconciler,omitempty"`
 }
@@ -603,8 +601,7 @@ func (c *UpdateConfig) Settings() (UpdateSettings, error) {
 // empty, and refusing one outside lo to hi rather than clamping it. A clamped
 // value would run with a bound the operator did not write. The update settings
 // and the squash block both read their durations through it, so the name
-// describes the bound it enforces, not the block it was first written for
-// (gt-u53z9u).
+// describes the bound it enforces, not the block it was first written for.
 func parseBoundedDuration(key, setting string, def, lo, hi time.Duration) (time.Duration, error) {
 	setting = strings.TrimSpace(setting)
 	if setting == "" {
@@ -630,8 +627,8 @@ type DoltServerConfig struct {
 
 	// Port and Host are the town's Dolt endpoint, filled from
 	// config.ResolveDoltEndpoint when the daemon builds its server manager.
-	// daemon.json may still carry them, but the values there are ignored
-	// (gt-y3pgh.9): mayor/town.json "dolt" is the one source.
+	// daemon.json may still carry them, but the values there are ignored:
+	// mayor/town.json "dolt" is the one source.
 	Port int    `json:"port,omitempty"`
 	Host string `json:"host,omitempty"`
 
@@ -651,13 +648,13 @@ type DoltServerConfig struct {
 	// AutoRestart decides whether the manager itself brings a crashed or
 	// unhealthy server back up. Nil means on; false leaves it as the check
 	// found it and raises the alert alone. A server that is simply not
-	// running is still started: that is a start, not a restart (gt-gqftr).
+	// running is still started: that is a start, not a restart.
 	AutoRestart *bool `json:"auto_restart,omitempty"`
 
 	// RestartDelayStr is the wait before the first restart after a crash
 	// (default "5s"); it doubles per restart, up to MaxRestartDelayStr. The
 	// five duration knobs take a string; a bare number is a type error
-	// rather than a nanosecond count (gt-gqftr). An unparseable or
+	// rather than a nanosecond count. An unparseable or
 	// non-positive string reads as the default.
 	RestartDelayStr string `json:"restart_delay,omitempty"`
 
@@ -683,7 +680,7 @@ type DoltServerConfig struct {
 
 // The dolt_server knobs' defaults, read through the accessors below. They live
 // here rather than at the call sites so a block that omits a key cannot fall
-// back to something else per caller (gt-gqftr).
+// back to something else per caller.
 const (
 	DefaultDoltRestartDelay         = 5 * time.Second
 	DefaultDoltMaxRestartDelay      = 5 * time.Minute
@@ -794,14 +791,14 @@ type WispReaperConfig struct {
 	StaleIssueAgeStr string `json:"stale_issue_age,omitempty"`
 
 	// AutoClose disarms ONLY the stale-issue auto-close step, leaving reap and
-	// purge running — the point of a dedicated knob (gt-2qzr), since dry_run
+	// purge running — the point of a dedicated knob, since dry_run
 	// pauses the whole patrol. nil means unset: the dog path keeps its default
 	// behavior while the inline fallback stays disarmed.
 	AutoClose *bool `json:"auto_close,omitempty"`
 
 	// EventsRetentionStr turns on events retention (e.g. "30d", "720h"): rows
 	// of the events table older than it are deleted in counted batches, and only
-	// those the events archive has already written out (gt-2i850). A database
+	// those the events archive has already written out. A database
 	// with no archive watermark deletes nothing. Empty leaves the step off
 	// (opt-in because deleting audit rows is the operator's call).
 	EventsRetentionStr string `json:"events_retention,omitempty"`
@@ -810,7 +807,7 @@ type WispReaperConfig struct {
 	// directory after the town root, so the reaper can reach a workspace
 	// outside the town (the claude database lives in the ~/.claude
 	// workspace). Empty searches the town alone. Read it through
-	// ParseExtraBeadsRoots, which refuses a relative path (gt-33etw).
+	// ParseExtraBeadsRoots, which refuses a relative path.
 	ExtraBeadsRoots []string `json:"extra_beads_roots,omitempty"`
 }
 
@@ -820,7 +817,7 @@ type WispReaperConfig struct {
 const maxDayCount = int64(math.MaxInt64) / int64(24*time.Hour)
 
 // ParseAgeDuration parses an age string, accepting the day suffix the retired
-// mol-dog-reaper formula emitted for its 30d default (gt-2qzr). time.ParseDuration
+// mol-dog-reaper formula emitted for its 30d default. time.ParseDuration
 // rejects "30d" as "unknown unit d".
 func ParseAgeDuration(s string) (time.Duration, error) {
 	s = strings.TrimSpace(s)
@@ -857,7 +854,7 @@ func (c *WispReaperConfig) EventsRetention() (time.Duration, error) {
 // absolute path is refused rather than skipped: a relative root is resolved
 // against the daemon's working directory, not the operator's, so it would
 // silently search a tree nobody meant while the databases it was added for
-// still had no writer (gt-33etw).
+// still had no writer.
 func (c *WispReaperConfig) ParseExtraBeadsRoots() ([]string, error) {
 	if c == nil || len(c.ExtraBeadsRoots) == 0 {
 		return nil, nil
@@ -985,7 +982,7 @@ type OverrunGuardConfig struct {
 
 	// SplitAddedLines is the runaway-bead tripwire: once the mark has gone out,
 	// a seat whose clone has added at least this many lines is stopped early
-	// and its bead handed back to be split (gt-1eg5u3). Zero or absent is off.
+	// and its bead handed back to be split. Zero or absent is off.
 	// A negative value loads with a warning and is kept as written; the guard
 	// reads it as off, and saving it is refused. Read it through
 	// SplitAddedLinesOrOff.
@@ -997,7 +994,7 @@ type OverrunGuardConfig struct {
 
 // SplitAddedLinesOrOff returns the runaway-bead tripwire's line count, or 0
 // (off) when the block is nil or sets none: an absent key, an explicit 0 and
-// the negative value the loader warns about all read as off (gt-1eg5u3).
+// the negative value the loader warns about all read as off.
 func (c *OverrunGuardConfig) SplitAddedLinesOrOff() int {
 	if c == nil || c.SplitAddedLines <= 0 {
 		return 0
@@ -1007,8 +1004,7 @@ func (c *OverrunGuardConfig) SplitAddedLinesOrOff() int {
 
 // ScheduledMaintenanceConfig holds configuration for the scheduled_maintenance
 // patrol, the town's one Dolt GC actor: the reconciler starts a cycle when a
-// duty is due, the window key is retired, and the schedule is fixed by policy
-// (gt-8z769.3).
+// duty is due, the window key is retired, and the schedule is fixed by policy.
 type ScheduledMaintenanceConfig struct {
 	// Enabled controls whether scheduled maintenance runs.
 	Enabled bool `json:"enabled"`
