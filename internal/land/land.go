@@ -35,18 +35,17 @@ type Beads interface {
 	AppendNotes(id, note string) error
 	// Comments is how reject tells a requeued rejection from one an
 	// interrupted pass left: both leave the bead ready with the refusal label
-	// gone, and only the requeue comment separates them (gt-en9gs), and how
-	// the verdict comment is checked for one this attempt already wrote
-	// (gt-uebmq).
+	// gone, and only the requeue comment separates them, and how
+	// the verdict comment is checked for one this attempt already wrote.
 	Comments(id string) ([]beads.Comment, error)
 	// AddComment writes the review record every landing leaves on its work
 	// bead: a rejection's note is not the only trace a review should leave,
-	// and an approved or waived landing has none otherwise (gt-uebmq), and the
-	// line a repeat of an already-filed finding leaves on its bead (gt-s01pn).
+	// and an approved or waived landing has none otherwise, and the
+	// line a repeat of an already-filed finding leaves on its bead.
 	AddComment(id, text string) error
 	// Children and CloseWithReason are what closing the molecule a landed
 	// bead carries needs: the walk down to its step wisps, then an unforced
-	// close of each (gt-oqz0r).
+	// close of each.
 	Children(parentID string) ([]*beads.Issue, error)
 	CloseWithReason(reason string, ids ...string) error
 }
@@ -60,17 +59,17 @@ type Repo interface {
 	FetchRefspecWithTimeout(remote, refspec string, timeout time.Duration) error
 	Rev(ref string) (string, error)
 	// UpdateRef points a full ref name at commit, creating or moving it: the
-	// local half of refs/landed/<bead> (gt-as9v8).
+	// local half of refs/landed/<bead>.
 	UpdateRef(ref, commit string) error
 	IsAncestor(ancestor, descendant string) (bool, error)
 	// HasObject reports whether the repository holds commit, which tells a
-	// missing branch's head from a read that failed (gt-4av3vd).
+	// missing branch's head from a read that failed.
 	HasObject(commit string) (bool, error)
 	// MergeBase is the best common ancestor of a and b, and it fails when the
 	// two share none (git merge-base exits 1 with no output): the point a
 	// squash of head onto base staged the head's change from, which is what
 	// the recovery of an unrecorded squash landing reads the head's own patch
-	// against (gt-064oh).
+	// against.
 	MergeBase(a, b string) (string, error)
 	PushRemoteBranchTip(remote, branch string) (string, error)
 	TreesIdentical(a, b string) (bool, error)
@@ -82,16 +81,16 @@ type Repo interface {
 	CommitLineStatsInRange(revRange string, limit int) ([]git.CommitLineStats, error)
 	// DiffNameOnly is the paths a change touches, and ShowFileAtRev reads one
 	// file at a revision. RiskPaths uses both to label a landing that touched
-	// a risk path without holding it (gt-vsct7.4).
+	// a risk path without holding it.
 	DiffNameOnly(base, head string) ([]string, error)
 	// DiffNumstat is `git diff --numstat --no-renames base..head`, the landed
 	// change's size: one line per changed path, "-" counts for a binary file.
-	// The landing records its sum (gt-8ldz1g).
+	// The landing records its sum.
 	DiffNumstat(base, head string) (string, error)
 	ShowFileAtRev(ref, path string) (string, error)
 	PatchID(base, head string) (string, error)
 	// PatchIDZeroContext is PatchID over a diff with no context lines, so an
-	// edit near the change does not alter it (gt-r5uwc).
+	// edit near the change does not alter it.
 	PatchIDZeroContext(base, head string) (string, error)
 	WorktreeAddDetached(path, ref string) error
 	WorktreeRemove(path string, force bool) error
@@ -109,20 +108,20 @@ type Repo interface {
 	Push(remote, refspec string, force bool) error
 	// PushForceWithLease and ListRemoteRefsWithHashes are how refs/landed/<bead>
 	// is moved on the remote: read what it holds, then overwrite exactly that
-	// value (gt-as9v8).
+	// value.
 	PushForceWithLease(remote, refspec, branchRef, expectedSHA string) error
 	ListRemoteRefsWithHashes(remote, prefix string) ([]git.RemoteRef, error)
 	VerifyPushedCommit(remote, branch, commit string) error
 	// VerifyPushedCommitReachableFromPushTarget is the read-back a shared
 	// target needs: another actor's landing may have advanced the tip between
 	// the merge and the read, so the landed commit has to be found in the
-	// branch's history rather than at its tip (gt-mdet3).
+	// branch's history rather than at its tip.
 	VerifyPushedCommitReachableFromPushTarget(remote, branch, commit string) error
 	// FindCommitMatchingSubject is the newest commit reachable from ref whose
 	// subject begins with prefix, which is how a landing's own merge commit
 	// is found on the target when no record of it was written. The subject,
 	// never the whole message: a revert of a landing quotes its subject, and
-	// reading that as the landing records the revert (gt-mdet3, gt-h7trd).
+	// reading that as the landing records the revert.
 	FindCommitMatchingSubject(ref, prefix string) (string, error)
 	// Parents is a commit's parents, for the base of a landing read back out
 	// of the target's history.
@@ -144,8 +143,7 @@ type Lander struct {
 	// added from. It is never checked out onto anything by Land.
 	Repo string
 	// Remote is the remote to fetch from and push to; "" means origin. The
-	// landing worker sets it to the rig's configured landing remote
-	// (gt-fn9e6.9).
+	// landing worker sets it to the rig's configured landing remote.
 	Remote string
 	// WorkRoot is a private directory (0700) the throwaway worktrees live in.
 	WorkRoot string
@@ -157,46 +155,45 @@ type Lander struct {
 	// lander that was not told its town reads no name as the operator's.
 	TownRoot string
 	// BeadsDir is the rig's .beads directory, exported as BEADS_DIR on the git
-	// handles the lander opens for its own reads and pushes (gt-xg33gs). Those
-	// handles run with every hook off, so no hook of the landing's reads it
-	// (gt-5nmfx4, gt-m0eiwk). Empty exports nothing.
+	// handles the lander opens for its own reads and pushes. Those
+	// handles run with every hook off, so no hook of the landing's reads it.
+	// Empty exports nothing.
 	BeadsDir string
 	// DeferBookkeeping stops a landing after the durable half of its record:
 	// recordDurable writes refs/landed/<bead> and the landings line, the record
 	// goes in Result.Deferred, and the bead note, the close and the follow-up
-	// feed are left to the pass that reads the record back (gt-i4kqoa). False
+	// feed are left to the pass that reads the record back. False
 	// records the landing in one pass.
 	DeferBookkeeping bool
 
 	// Candidate is the Forgejo gate that runs on the merged tree: the tree is
 	// pushed as land/<bead> and its CI verdict decides. It is required —
 	// merge_queue.forgejo is mandatory for any rig that lands, so a Lander
-	// without one is a rig that can no longer be landed and must fail closed
-	// (gt-fn9e6.32).
+	// without one is a rig that can no longer be landed and must fail closed.
 	Candidate Candidate
 	// Merger lands the merged tree through a Forgejo pull request: it posts
 	// om's verdict, opens land/<bead> -> the target and merges it pinned to
 	// the candidate commit. It is required beside Candidate; the local
-	// force-push the two replaced is gone (gt-fn9e6.32).
+	// force-push the two replaced is gone.
 	Merger Merger
 	// PinCopy, when set, answers a red candidate gate with a pin commit that
-	// copies the gate's digests into the pin file; nil is off (dv-2t4cs).
+	// copies the gate's digests into the pin file; nil is off.
 	PinCopy  *PinCopySettings
 	Reviewer Reviewer
 	Beads    Beads
 	Landings *LandingsFile
 	// Reviews, when set, receives one line per om verdict that judged a tree,
-	// the log the dashboard's rework table reads. Nil means off (gt-mctxx).
+	// the log the dashboard's rework table reads. Nil means off.
 	Reviews *ReviewsFile
 	// RoundsDir, when set, holds one rounds-<bead>.json per landing: the
 	// findings each om round raised and what became of them, the history
-	// gt-3l5qy hands om through --rounds-file (gt-yphcl). Empty means off.
+	// gt-3l5qy hands om through --rounds-file. Empty means off.
 	RoundsDir string
 	// RoundsFS, when set, is the filesystem the rounds ledger reads and writes
 	// through; nil means the host's, so a test drives a write failure with a fake.
 	RoundsFS LedgerFS
 	// roundsWarnMu guards roundsWarned: a bead whose ledger is unreadable is
-	// named once in the log, not on every round (gt-yphcl).
+	// named once in the log, not on every round.
 	roundsWarnMu sync.Mutex
 	roundsWarned map[string]bool
 	Out          io.Writer
@@ -204,62 +201,61 @@ type Lander struct {
 	// Followups, when set, is the beads surface the post-landing follow-up
 	// feed files through: a landing om approved gets shaped beads for the behavior
 	// minor findings that were not worth blocking on, or a comment on the bead an
-	// earlier landing filed for one (gt-s01pn, gt-wjtfzj). Nil
+	// earlier landing filed for one. Nil
 	// means off, and off means nothing in the feed runs.
 	Followups FollowupBeads
 	// FollowupSwitch, when set, is read once per landing with findings to file; off
 	// files and comments nothing, and a read error is logged and acted on as
-	// returned (gt-hqjr8a). Nil means on whenever Followups is set.
+	// returned. Nil means on whenever Followups is set.
 	FollowupSwitch func() (on bool, err error)
 	// FollowupBackpressure is the open om-followup count at which the feed
-	// stops filing. Zero means DefaultFollowupBackpressure (gt-4ty22).
+	// stops filing. Zero means DefaultFollowupBackpressure.
 	FollowupBackpressure int
 	// FollowupBudgetPercent is the share of the week's landings the feed may
 	// file as new beads. Zero means DefaultFollowupBudgetPercent and a negative
-	// percent is no budget (gt-y5wvum).
+	// percent is no budget.
 	FollowupBudgetPercent int
 	// FollowupAlert, when set, is told every time the backpressure bound keeps
 	// the feed from filing, so the findings lost to it are visible. It runs on
 	// the feed's own goroutine, which the feed's timeout can abandon; the
 	// lander holds no state between landings, so how often the loss reaches a
-	// human is the sink's own business (gt-4ty22). Nil reports nothing.
+	// human is the sink's own business. Nil reports nothing.
 	FollowupAlert func(message string)
 	// SourceSections, when set, reads the Constraints and Gate text of the work bead
 	// a landing files follow-up beads for, so each bead it files carries them for
 	// reference. It is read once per landing that files a bead; a failed read is
-	// logged and the bead is filed with today's body. Nil means today's body
-	// (gt-m0pfuq).
+	// logged and the bead is filed with today's body. Nil means today's body.
 	SourceSections func(beadID string) (constraints, gate string, err error)
 	// AcceptedRiskAlert, when set, raises the attention item the overseer sees
-	// for a review that was given an accepted risk (gt-tvhg8): key names the
+	// for a review that was given an accepted risk: key names the
 	// work bead and the head reviewed, so a repeat of the same review keeps
 	// one item. An error is logged and never fails the landing. Nil reports
 	// nothing.
 	AcceptedRiskAlert func(key, message string) error
 	// UsageSink, when set, is called once each time an om review returns, with
-	// the window the review ran in (gt-6qc3nw.13). It runs after the verdict
+	// the window the review ran in. It runs after the verdict
 	// is final, whatever the verdict, and cannot change the landing: what it
 	// does with its own errors is its business. Nil reports nothing.
 	UsageSink func(ctx context.Context, u ReviewUsage)
 	// BirdOwned, when set, reports whether a bead's assignee is a bird — a
 	// crew or operator identity, not a polecat seat — and so keeps the bead
-	// when its landing is rejected (gt-h4cvi). Nil reports no bead bird-owned,
+	// when its landing is rejected. Nil reports no bead bird-owned,
 	// which is the polecat behavior: every rejection resets the bead to open
 	// and unassigned.
 	BirdOwned func(assignee string) bool
 	// RejectionAlert, when set, raises the attention item a bird-owned
-	// rejection leaves for the bead's owner (gt-h4cvi): the key names the bead,
+	// rejection leaves for the bead's owner: the key names the bead,
 	// so a delivery repeated on a retried pass updates the one item. An error
 	// leaves the bead ready for that retry and is reported on the Rejection as
 	// RecordErr: the owner's only notice must not fail silently. Nil reports
 	// nothing.
 	RejectionAlert func(key, message string) error
 	// Rejected, when set, is told each refusal the lander records with the work
-	// and a copy whose slices are its own, after the refusal line is logged
-	// (gt-oz5etx). It cannot change the landing; nil reports nothing.
+	// and a copy whose slices are its own, after the refusal line is logged.
+	// It cannot change the landing; nil reports nothing.
 	Rejected func(w Work, rej Rejection)
 	// Records keeps landing records a bead write could not make, so the process
-	// does not lose them (gt-r2rmz6). Nil keeps none.
+	// does not lose them. Nil keeps none.
 	Records *RecordQueue
 	// auditTimeout overrides commentTimeout for the accepted-risk writes, so a
 	// test can reach the timeout without waiting it out. Zero keeps
@@ -279,7 +275,7 @@ type Lander struct {
 	// ReviewErrorRejects, when ReviewErrorLands is false, rejects a green
 	// merged tree whose om review produced no verdict (after the reviewer's
 	// own retries) to gt:needs-overseer, instead of stopping as an *InfraError
-	// that the next pass would retry and pay om for again (gt-b5ugw).
+	// that the next pass would retry and pay om for again.
 	ReviewErrorRejects bool
 	// ReviewErrorLandsLabels names labels whose beads land a green tree with
 	// om_verdict error when om returns no verdict, whatever
@@ -288,29 +284,29 @@ type Lander struct {
 	ReviewErrorLandsLabels []string
 	// OMDiffTooLargeLines is the merged-tree change size (lines added plus
 	// removed) past which an om execution error is reported as the diff being
-	// too large for om. Zero means DefaultOMDiffTooLargeLines (gt-hhid7).
+	// too large for om. Zero means DefaultOMDiffTooLargeLines.
 	OMDiffTooLargeLines int
 	// Slow reports a gate or om stage that runs past its threshold; nil
-	// reports nothing (gt-lcu5p).
+	// reports nothing.
 	Slow *SlowAlarm
 	// Stage, when set, is told each stage as the landing enters it, by the
 	// StageCI/StageOM names. It is how the daemon judges a pass by the stage
 	// it is running rather than by the pipeline as a whole; the work before
-	// the CI wait has no stage of its own and reports nothing (gt-84gcp).
+	// the CI wait has no stage of its own and reports nothing.
 	Stage func(beadID, stage string)
 	// CIFailure, when set, is told every red candidate-gate verdict as the
 	// gate reads it, before the rejection is written: the daemon's CI-failure
 	// watch turns a test failing on a second bead into an escalation and a
-	// repair bead (gt-xvw20). It runs on the landing's goroutine and must
+	// repair bead. It runs on the landing's goroutine and must
 	// return promptly; the watch does its alerting off it.
 	CIFailure func(f CIFailure)
 
 	// Ahead is the review-ahead store a review made before its landing is
-	// kept in, so the landing can reuse that verdict (gt-vq81d1). Nil means
+	// kept in, so the landing can reuse that verdict. Nil means
 	// the feature is off and every landing runs om inline.
 	Ahead *AheadStore
 	// OMConfigPath is the rig checkout's .om.json path the review key reads
-	// the config from. Nothing reads it yet (gt-vq81d1).
+	// the config from. Nothing reads it yet.
 	OMConfigPath string
 	// gitMu serializes the git calls the review pool and the landing make on
 	// this lander, so a ref or worktree lock a review holds between its own
@@ -324,15 +320,15 @@ type Lander struct {
 	authorOf func(w Work) (Identity, error)
 	// landingEnv is the test seam that is told the environment the merge handle
 	// is opened with, so a unit test can assert the merge commit's identity even
-	// when openRepo replaces the handle (gt-vuv2n).
+	// when openRepo replaces the handle.
 	landingEnv func(env []string)
 	// pinGit is the test seam that opens the git a pin copy is made through;
-	// nil means RevertGit(dir) (dv-2t4cs).
+	// nil means RevertGit(dir).
 	pinGit func(dir string) PinCopyGit
 }
 
 // PinCopySettings is the pin copy switch: the pin program's trusted inputs,
-// which a landing that changes any of them may not copy over (dv-2t4cs).
+// which a landing that changes any of them may not copy over.
 type PinCopySettings struct {
 	TrustPaths []string
 }
@@ -345,20 +341,20 @@ type Result struct {
 	Base string
 	// Gate is the merged tree's gate result, and GateNote is the gate line the
 	// record carries in its place for a landing whose gate result was never
-	// recorded (gt-mdet3).
+	// recorded.
 	Gate     GateResult
 	GateNote string
 	Verdict  Verdict
 	// RiskPaths are the changed paths the landing touched that matched
 	// RiskPathsFile at Base. They label the work bead and are written to the
-	// landing record; they never reject or delay the landing (gt-vsct7.4).
+	// landing record; they never reject or delay the landing.
 	RiskPaths []string
 	// RiskPathReviewSkippedBy is the label that left RiskPaths empty (RiskPathsRecorded).
 	RiskPathReviewSkippedBy string
 	// Deferred is the record a deferred landing wrote durably and did not write
 	// onto its bead: set when DeferBookkeeping is on and that write succeeded,
 	// nil when the landing recorded both halves in one pass or its durable
-	// write failed (gt-i4kqoa).
+	// write failed.
 	Deferred *LandingRecord
 }
 
@@ -372,16 +368,16 @@ const (
 	RejectEmpty     RejectionKind = "empty"
 	RejectPolicy    RejectionKind = "policy"
 	RejectNotPushed RejectionKind = "not_pushed"
-	// RejectTimeout is a gate stage that outlived its own timeout (gt-b5ugw).
+	// RejectTimeout is a gate stage that outlived its own timeout.
 	RejectTimeout RejectionKind = "timeout"
 	// RejectMergeRefused is a cut-over rig's PR the API refused as "not ready
 	// to be merged" (405) with the base unmoved: a required status is missing
-	// or red, which a retry never fixes, so a human owns it (gt-fn9e6.5).
+	// or red, which a retry never fixes, so a human owns it.
 	RejectMergeRefused RejectionKind = "merge_refused"
 	// RejectForgedStatus is a cut-over rig's candidate that failed the merge's
 	// creator check (verifyCreators): a required status was posted by an
 	// account the merge does not trust. Tampering with the gate is escalated,
-	// never merged (gt-fn9e6.7).
+	// never merged.
 	RejectForgedStatus RejectionKind = "forged_status"
 )
 
@@ -410,12 +406,11 @@ type Rejection struct {
 	Reason   string
 	GateTail string
 	// GateLog is where the rejected gate's whole job log is kept; the note
-	// names it so the excerpt can be checked against the full log (gt-wwqx8).
+	// names it so the excerpt can be checked against the full log.
 	GateLog  string
 	Findings []Finding
 	// Approved is set on a gate refusal that followed an om approve, so the
-	// note records that om answered this round even when it raised no findings
-	// (gt-xal5q).
+	// note records that om answered this round even when it raised no findings.
 	Approved    bool
 	Conflicting []string
 	// ReviewSummary and ReviewScore are om's, when om asked for changes.
@@ -424,31 +419,31 @@ type Rejection struct {
 	// ReviewVerdict is the verdict om reached, when the refusal came from one:
 	// request_changes for om's own refusal, approve for a landing the finding
 	// rules refused. A reader told request_changes beside the approve score of
-	// 0.90 would be told the opposite of what om said (gt-oi4je).
+	// 0.90 would be told the opposite of what om said.
 	ReviewVerdict string
 	// Rework is false when only a human can lift the refusal (no_merge), and at
 	// MaxReworkAttempts refusals of its kind, whatever that kind is: the loop,
-	// not the refusal, is what the ceiling stops (gt-phftg).
+	// not the refusal, is what the ceiling stops.
 	Rework bool
 	// BranchGone is set on a not-pushed refusal for a branch the remote does
-	// not have at all (gt-4av3vd).
+	// not have at all.
 	BranchGone bool
 	// NoEscalate is set on a human refusal whose lane already escalated. The zero
-	// value escalates, so a refusal the lane check never reached still alarms (gt-dtx3ht).
+	// value escalates, so a refusal the lane check never reached still alarms.
 	NoEscalate bool
 	// PriorEscalated is set when the lane's notes already carry the escalated
 	// marker, whatever this refusal's kind or rework: the worker raises again
-	// once the escalation that marker names has been closed (gt-fjzstx).
+	// once the escalation that marker names has been closed.
 	PriorEscalated bool
 	// TargetTip is the target commit the merge was built on, set on a conflict
 	// and on a gate refusal. The rejection line carries it for a conflict only:
 	// a conflicted merge writes no merge line, so that line is the one record
 	// of the target. The rejection note carries it too, so gt done can tell
-	// whether the target moved since a gate rejection (gt-xzu8hp).
+	// whether the target moved since a gate rejection.
 	TargetTip string
 	// Superseded is set when the re-read after the gate finds the bead closed,
 	// taken or no longer ready: the refusal is noted, but the worker writes no
-	// comment and raises no escalation for it (gt-favqpo). RecordErr carries
+	// comment and raises no escalation for it. RecordErr carries
 	// the re-read's account.
 	Superseded bool
 	RecordErr  error
@@ -499,7 +494,7 @@ func (e *MergeRefusedError) Unwrap() error { return e.Err }
 
 // ForgedStatusError is the forgery check refusing the candidate: a required
 // status on it was posted by an account the merge does not trust. No retry and
-// no author lifts it, so Land leaves it for a human (gt-fn9e6.7).
+// no author lifts it, so Land leaves it for a human.
 type ForgedStatusError struct {
 	// Reason names the status, the commit and the creator that failed, for the
 	// rejection note.
@@ -539,7 +534,7 @@ func (e *RecordError) Error() string {
 func (e *RecordError) Unwrap() error { return e.Err }
 
 // The landing pipeline's stages, as Lander reports them to Stage and as the
-// slow-landing alarm labels them (gt-lcu5p). Only the two the CI wait and the
+// slow-landing alarm labels them. Only the two the CI wait and the
 // review run have a timeout of their own; the rest are bounded by the
 // landing's overall budget.
 const (
@@ -549,8 +544,7 @@ const (
 
 // ciGateContext is the required status context the candidate gate polled, read
 // from the CI step it recorded (a CI StepResult carries the context in
-// Command). A merge with no context to verify is a misconfiguration
-// (gt-fn9e6.7).
+// Command). A merge with no context to verify is a misconfiguration.
 func ciGateContext(g GateResult) string {
 	for _, st := range g.Steps {
 		if st.Name == StageCI {
@@ -566,8 +560,8 @@ func ciGateContext(g GateResult) string {
 // takes.
 //
 // The run's own result comes back beside the verdict: a red or infra outcome
-// ends the landing without a merge, and the candidate branch has to go with it
-// (gt-k796q), so Land needs the branch the run pushed.
+// ends the landing without a merge, and the candidate branch has to go with it,
+// so Land needs the branch the run pushed.
 func (l *Lander) candidateGate(ctx context.Context, wt Repo, dir string, w Work, merged string) (CandidateResult, GateResult, error) {
 	start := time.Now()
 	cres := l.Candidate.Run(ctx, wt, dir, w, merged)
@@ -612,7 +606,7 @@ func (l *Lander) ciFailure(w Work, cres CandidateResult) {
 // after a terminal red or infra outcome ends the landing without a merge: the
 // branch has no owner left, and only a later attempt's force-push would
 // replace it, so a bead that is rejected or abandoned keeps one land/<bead>
-// branch on the remote forever (gt-k796q). Nothing is discarded for a green
+// branch on the remote forever. Nothing is discarded for a green
 // gate: the branch is the one the land PR opens on and, on the 409 rebuild
 // path, the one the retry's pullFor reuses.
 func (l *Lander) discardCandidate(ctx context.Context, w Work, cres *CandidateResult) {
@@ -655,7 +649,7 @@ type MergeRequest struct {
 	// MergePull whose response was lost — a client-side timeout the server may
 	// have completed — is decided by it, because only the target says whether
 	// the merge happened. Land sets it from its Repo; a nil one leaves such a
-	// timeout reported as the failure it may be (gt-mdet3).
+	// timeout reported as the failure it may be.
 	TargetHasCommit func(commit string) (bool, error)
 }
 
@@ -696,7 +690,7 @@ type ForgejoMerger struct {
 // land PR (reusing the one an earlier attempt left) and merges it pinned to
 // head. Each Forgejo call carries its own deadline, so one slow call neither
 // cancels the next nor turns a merge the server completed into a failure it
-// did not (gt-mdet3).
+// did not.
 func (m *ForgejoMerger) Merge(parent context.Context, req MergeRequest) error {
 	if err := m.postVerdict(parent, req.Head, req.Verdict); err != nil {
 		return err
@@ -796,7 +790,7 @@ func (m *ForgejoMerger) mergeAfterTimeout(parent context.Context, req MergeReque
 // deleteCandidate removes the land/<bead> candidate branch once the PR is
 // merged. Forgejo applies a repository's delete-branch-after-merge setting only
 // to a merge made in the web UI, never to one made through the API, so without
-// this the candidate branches accumulate on every landing (gt-fn9e6.21).
+// this the candidate branches accumulate on every landing.
 //
 // The deletion runs as the landing bot: the one account the landing path
 // pushes the candidate with. A failure is logged and ignored — the landing has
@@ -816,7 +810,7 @@ func (m *ForgejoMerger) deleteCandidate(parent context.Context, w Work) {
 
 // deleteSource removes the polecat/ or crew/ branch the landing's work came
 // from, once the merge is confirmed: the API merge leaves it on origin, and no
-// other step deletes it (gt-v37xc1). It is deleted only while its tip is still
+// other step deletes it. It is deleted only while its tip is still
 // w.Head, the merged commit: a crew bird may push a rework after submitting,
 // and a landing of an earlier head must never delete commits that did not
 // merge. A push between the read and the delete is lost with the branch, and
@@ -873,7 +867,7 @@ func (m *ForgejoMerger) postVerdict(parent context.Context, head string, verdict
 // comes from the Actions run — and om / review must be posted by the landing
 // bot. Every status carrying a context is checked, so one a user posted cannot
 // hide behind the one a workflow posted; a failure comes back as a
-// *ForgedStatusError, never a merge and never a retry (gt-fn9e6.7).
+// *ForgedStatusError, never a merge and never a retry.
 //
 // The "no user creator" half is a Forgejo behavior rather than a contract
 // (verified on 16.0.5), so a version that starts attributing Actions statuses
@@ -986,10 +980,10 @@ func (l *Lander) logf(format string, args ...any) {
 
 // review runs the landing's reviewer over the merged tree, naming the work bead
 // when the reviewer can carry it, so om can echo the id back and a mismatch
-// reaches the landing log (gt-pwvv4), and carrying the bead's acceptance text
-// so om judges the diff against what the bead asked for (gt-yl7n4) and the
-// previous round's findings so a rework round is scored against them
-// (gt-cz07b). A reviewer that implements only Review is called exactly as
+// reaches the landing log, and carrying the bead's acceptance text
+// so om judges the diff against what the bead asked for and the
+// previous round's findings so a rework round is scored against them.
+// A reviewer that implements only Review is called exactly as
 // before.
 func (l *Lander) review(ctx context.Context, in ReviewInput) (Verdict, error) {
 	in.Logf = l.logf
@@ -1000,9 +994,9 @@ func (l *Lander) review(ctx context.Context, in ReviewInput) (Verdict, error) {
 }
 
 // beadsEnv is BEADS_DIR for the two git handles the lander opens for its own
-// reads and pushes, when it was told its rig's beads store (gt-xg33gs). Both
-// run with every hook off, so the export reaches no hook of the landing's
-// (gt-5nmfx4, gt-m0eiwk). Nil exports nothing, so a lander never told a store
+// reads and pushes, when it was told its rig's beads store. Both
+// run with every hook off, so the export reaches no hook of the landing's.
+// Nil exports nothing, so a lander never told a store
 // behaves as before.
 func (l *Lander) beadsEnv() []string {
 	if l.BeadsDir == "" {
@@ -1015,7 +1009,7 @@ func (l *Lander) beadsEnv() []string {
 // are made through, with every repository hook off, that push's pre-push
 // included: the worker is the one legitimate pusher, so a rig's tracked
 // pre-push that runs `bd hooks run` cannot fail the landing in a pod whose bd
-// gateway refuses that verb (gt-sjwr7a, gt-m0eiwk).
+// gateway refuses that verb.
 func (l *Lander) open(dir string) Repo {
 	if l.openRepo != nil {
 		return l.openRepo(dir)
@@ -1032,10 +1026,10 @@ const gitCallTimeout = 2 * time.Minute
 
 // openLanding opens the merge candidate's worktree through a handle whose every
 // call carries env (CommittingEnv), so the merge commit's committer and author
-// are set explicitly (gt-dc4y3, gt-vuv2n), and runs with every repository hook
+// are set explicitly, and runs with every repository hook
 // off, the candidate push's pre-push included: the worker is the one legitimate
 // pusher, and a rig whose tracked pre-push runs `bd hooks run` can never pass it
-// in a pod where the bd gateway refuses that verb (gt-sjwr7a, gt-5nmfx4). The
+// in a pod where the bd gateway refuses that verb. The
 // polecat and crew handles take WithoutLocalHooks instead, so the fence stays on
 // for their pushes.
 func (l *Lander) openLanding(dir string, env []string) Repo {
@@ -1053,7 +1047,7 @@ func (l *Lander) openLanding(dir string, env []string) Repo {
 
 // landingCommitEnv is the environment the landing's merge commit is made under:
 // the landing committer and the author of the head, the seat that did the
-// work (gt-vuv2n). The author is read from the head commit itself, so a head
+// work. The author is read from the head commit itself, so a head
 // whose author is missing or unreadable is an error and no commit is made.
 // The landing never falls back to git config.
 func (l *Lander) landingCommitEnv(g Repo, w Work) ([]string, error) {
@@ -1081,8 +1075,8 @@ func (l *Lander) headAuthor(g Repo, w Work) (Identity, error) {
 }
 
 // rescoreMargin is how far below the rig's bar a rejection may score, with no
-// major or critical finding, and still earn a second om run on the same head
-// (gt-cz07b). Reviewer noise is real at this distance: the same head scored
+// major or critical finding, and still earn a second om run on the same head.
+// Reviewer noise is real at this distance: the same head scored
 // 0.78 in the daemon's run and 0.80 in the overseer's, so a diff whose true
 // score sits this close to the bar is decided by which run happened.
 const rescoreMargin = 0.03
@@ -1094,7 +1088,7 @@ const rescoreEpsilon = 1e-9
 
 // borderlineRejection reports whether v is a rejection a second om run may
 // flip: a request for changes with no major or critical finding that scored
-// within rescoreMargin of the rig's bar (gt-cz07b). A major finding is a
+// within rescoreMargin of the rig's bar. A major finding is a
 // judgment, not noise, so it never earns a rerun, and bar <= 0 means the tree
 // named no bar for a score to be near.
 func borderlineRejection(v Verdict, bar float64) bool {
@@ -1122,7 +1116,7 @@ func BlocksLanding(findings []Finding) bool {
 
 // blockingSeverity names the severity of the finding that refuses the work
 // whatever its score: critical when there is one, major otherwise, and "" when
-// there is neither (gt-oi4je). Info, or a string this review does not know, is
+// there is neither. Info, or a string this review does not know, is
 // not a severity that blocks.
 func blockingSeverity(findings []Finding) string {
 	blocking := ""
@@ -1138,7 +1132,7 @@ func blockingSeverity(findings []Finding) string {
 }
 
 // maxMinorFindings is how many minor findings an approving review may carry
-// into a landing (gt-oi4je). A sixth is the review saying the diff is not
+// into a landing. A sixth is the review saying the diff is not
 // ready, and one that landed would spend a follow-up bead on each.
 const maxMinorFindings = 5
 
@@ -1146,7 +1140,7 @@ const maxMinorFindings = 5
 // alone, or nil when they let it land. om scores a lone major inside the
 // approving band, so the score and the findings are two decisions and this is
 // the findings': an approval carries no major or critical finding and no more
-// than maxMinorFindings minors (gt-oi4je). A verdict that is not an approval is
+// than maxMinorFindings minors. A verdict that is not an approval is
 // refused or waived elsewhere, and this leaves it alone.
 //
 // Each reason ends in the verdict's score, which the dashboard's om-score
@@ -1184,8 +1178,7 @@ func minorFindings(findings []Finding) int {
 // borderline rejection, and returns the verdict the landing stands on: the
 // higher-scoring of the two runs, since either is as true as the other. A
 // rerun that reaches no verdict leaves the first standing, because a review
-// that produced one decided the landing and the rerun is a second opinion
-// (gt-cz07b).
+// that produced one decided the landing and the rerun is a second opinion.
 //
 // It is not a rework attempt. Nothing reaches the bead until the landing is
 // decided, so a rerun that stays a rejection records the one refusal the
