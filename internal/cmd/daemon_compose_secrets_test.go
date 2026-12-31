@@ -27,8 +27,7 @@ var _ templates.SecretFS = (*testutil.SecretFSProbe)(nil)
 // TestDaemonComposeSecretsManifestParses: the shipped deploy/daemon/secrets.yaml
 // parses and names a consumer and mode for every file, the notification scripts
 // are recorded as unclaimed rather than mounted, and the command refuses a
-// malformed manifest naming the entry, before it writes anything
-// (gt-gg9hv.66).
+// malformed manifest naming the entry, before it writes anything.
 func TestDaemonComposeSecretsManifestParses(t *testing.T) {
 	t.Parallel()
 
@@ -170,7 +169,7 @@ func TestDaemonComposeSecretsManifestParses(t *testing.T) {
 // opens none of the files it lists. The seam the render lstats through records
 // every call and refuses every content read, so a read would fail the render and
 // a successful render proves the listing alone was used, while no file's bytes
-// reach the compose file or the output (gt-gg9hv.66).
+// reach the compose file or the output.
 func TestDaemonComposeSecretsNeverReadsContents(t *testing.T) {
 	t.Parallel()
 	const marker = "placeholder-file-bytes-never-read"
@@ -246,7 +245,7 @@ func TestDaemonComposeSecretsNeverReadsContents(t *testing.T) {
 // pins its inode, so a rotated secret goes stale in the running container. Every
 // manifest render says so, on the warning stream so --print's output stays the
 // compose file, the shipped manifest's header says the same line, and the
-// rendered file mounts no directory of the config tree (gt-gg9hv.66).
+// rendered file mounts no directory of the config tree.
 func TestDaemonComposeSecretsSaysRotationNeedsARecreate(t *testing.T) {
 	t.Parallel()
 	configDir := t.TempDir()
@@ -343,7 +342,7 @@ func TestDaemonComposeSecretsSaysRotationNeedsARecreate(t *testing.T) {
 // one file that implements the seam and the command's dependency wiring (which
 // passes the host reader into the command, never a listed file) are the only
 // allowed places. A direct os.Open, os.ReadFile, os.OpenFile or ioutil.ReadFile
-// elsewhere fails (gt-gg9hv.66).
+// elsewhere fails.
 func TestDaemonComposeSecretsOpensOnlyThroughTheSeam(t *testing.T) {
 	t.Parallel()
 	const seamFile = "daemon_compose_secrets_fs.go"
@@ -493,8 +492,7 @@ func secretOpenSites(t *testing.T, path string, src []byte) []string {
 
 // TestDaemonComposeSecretsFlagNeedsConfigDir: --secrets-manifest is refused
 // blank and without --config-dir, writes nothing when either is refused, and the
-// flag reaches the spec through the real command when both are given
-// (gt-gg9hv.66).
+// flag reaches the spec through the real command when both are given.
 func TestDaemonComposeSecretsFlagNeedsConfigDir(t *testing.T) {
 	t.Parallel()
 	configDir := t.TempDir()

@@ -17,7 +17,7 @@ const composeTestTownStateVolume = "gt-live-town-state"
 
 // --town-state-volume reaches the render: the daemon mounts the external volume
 // at the town root instead of the Mac's bind, and the command prints the
-// rollback line after writing (gt-yjzepk.6).
+// rollback line after writing.
 func TestDaemonComposeTownStateWritesTheVolumeAndRollback(t *testing.T) {
 	t.Parallel()
 	r := newComposeRig(t)
@@ -68,7 +68,7 @@ func TestDaemonComposeTownStatePrintCarriesNoRollback(t *testing.T) {
 }
 
 // The volume name and a session-owned mount are each refused before any file is
-// written, naming the flag or the path (gt-yjzepk.6).
+// written, naming the flag or the path.
 func TestDaemonComposeTownStateRefusals(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

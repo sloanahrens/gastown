@@ -779,7 +779,7 @@ func TestImageTreeChangesNamesEachChange(t *testing.T) {
 // daemonModePlan is the plan a daemon build prints, recorded from the command
 // before --gateway was added; the rig's temporary root is written "<tmp>". The
 // hm line carries daemon.HMVersionVar()'s symbol, spliced in from the daemon
-// package so the expectation names no path of its own (gt-d6j2mo).
+// package so the expectation names no path of its own.
 var daemonModePlan = strings.ReplaceAll(`pins: <tmp>/image-pins
 pin bd: http://forgejo:3000/owner/beads.git at fedcba9876543210fedcba9876543210fedcba98
 pin om: http://forgejo:3000/owner/organic-mechanic.git at 00112233445566778899aabbccddeeff00112233
@@ -950,7 +950,7 @@ func TestDaemonImageDockerBuildIgnoresTheShellsDockerEnvironment(t *testing.T) {
 // builds with carries the symbol daemon.HMVersionVar names, the one the rebuild
 // job stamps, so a production image build stamps hm and BuildTools refuses an
 // empty symbol. The two are compared, never spelled, so the expectation cannot
-// drift from the daemon's (gt-d6j2mo).
+// drift from the daemon's.
 func TestDaemonImageBuilderTakesHMsStampSymbolFromTheDaemon(t *testing.T) {
 	t.Parallel()
 	r := newImageRig(t)
@@ -1176,8 +1176,7 @@ func TestDaemonImagePlanNamesThePins(t *testing.T) {
 
 // TestDaemonImageOwnerIsFlagThenTownThenDefault: the pins' {owner} expands to
 // --forge-owner when it is set, else to --town-root's forge.owner, else to the
-// setting's default; a named town with no town.json refuses before anything runs
-// (gt-ucigk3).
+// setting's default; a named town with no town.json refuses before anything runs.
 func TestDaemonImageOwnerIsFlagThenTownThenDefault(t *testing.T) {
 	t.Parallel()
 	gastownTown := imageTestTown(t, `{"type":"town","version":2,"name":"t","created_at":"2026-01-01T00:00:00Z","forge":{"owner":"gastown"}}`)
@@ -1242,7 +1241,7 @@ func imageTestTown(t *testing.T, townJSON string) string {
 // TestDaemonImageReadsTheTownOnlyForAPlaceholder: the town's forge.owner is read
 // only when the pins file holds {owner} and --forge-owner does not name it. The
 // town root here names no town.json, so a read of it refuses: a row that
-// succeeds did not read the town (gt-ucigk3).
+// succeeds did not read the town.
 func TestDaemonImageReadsTheTownOnlyForAPlaceholder(t *testing.T) {
 	t.Parallel()
 	missingTown := imageTestTown(t, "")
@@ -1297,7 +1296,7 @@ func ownerIs(owner string) func() (string, error) {
 // TestOwnerPlaceholderExpandsInEachGoReader: readImagePins expands the pins
 // file's {owner} with the setting's default, so the URLs are the ones the file
 // named before the placeholder; the parser refuses a placeholder nothing
-// expanded (gt-ucigk3).
+// expanded.
 func TestOwnerPlaceholderExpandsInEachGoReader(t *testing.T) {
 	t.Parallel()
 	body := ""

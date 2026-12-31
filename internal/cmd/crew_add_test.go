@@ -13,7 +13,7 @@ import (
 )
 
 // recordingCrewAddStore records the agent-bead writes a run makes. The crew
-// agent bead is retired (gt-tzyzb1), so each recorded call is a regression.
+// agent bead is retired, so each recorded call is a regression.
 type recordingCrewAddStore struct {
 	*beadsfake.Fake
 	calls []string
@@ -66,8 +66,7 @@ func TestAgentBeadRetireCrewAddNoBead(t *testing.T) {
 
 // TestCrewAddSaysThePodHoldsTheClone: a crew add through the Mac wrapper
 // leaves the workspace in the daemon pod, so the summary says so and drops the
-// cd hint that names a path absent on the Mac; an unwrapped run keeps the hint
-// (gt-52yuml).
+// cd hint that names a path absent on the Mac; an unwrapped run keeps the hint.
 func TestCrewAddSaysThePodHoldsTheClone(t *testing.T) {
 	t.Parallel()
 	neo := &crew.CrewWorker{Name: "neo", Rig: "mango", ClonePath: "/town/mango/crew/neo", Branch: "main"}

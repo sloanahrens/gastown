@@ -49,7 +49,7 @@ func TestConfigSetTrackerPortWritesTheTownEndpoint(t *testing.T) {
 
 // The port a freshly installed town already carries is the case gt config set
 // must change: the install stamp leaves an existing tracker entry alone, and
-// reusing it here silently wrote nothing (gt-p85pw.77).
+// reusing it here silently wrote nothing.
 func TestConfigSetTrackerPortOverwritesAnInstalledPort(t *testing.T) {
 	t.Parallel()
 	townRoot := setupTestTownForConfig(t)
