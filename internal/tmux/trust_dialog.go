@@ -12,8 +12,8 @@ import (
 // 2.1.274 renders Claude's "Quick safety check" dialog with cancel FIRST and
 // focused (TrustDialog component: cancelFirst+focus:"cancel", confirmLabel
 // "Yes, I trust this folder", cancelLabel "No, exit" -> exit), so pressing Enter
-// to "accept the pre-selected option" now quits Claude and kills the pane
-// (gt-nc1t). The same component shape is used by the bypass-permissions dialog.
+// to "accept the pre-selected option" now quits Claude and kills the pane.
+// The same component shape is used by the bypass-permissions dialog.
 //
 // The helpers below read the option list out of a captured pane and decide which
 // arrow keys move the cursor onto the trust-granting option, so the choice is
@@ -41,7 +41,7 @@ type trustOption struct {
 // trustKeyInterval is the pause between arrow keystrokes while moving the
 // selection, and before the Enter that confirms it. Sending the keys in one
 // burst lets the TUI read them as a single escape sequence and lose the arrow,
-// which would confirm whichever option was focused — the exit option (gt-nc1t).
+// which would confirm whichever option was focused — the exit option.
 // 250ms matches the delay the bypass dialog has been driven with.
 const trustKeyInterval = 250 * time.Millisecond
 
@@ -100,7 +100,7 @@ func parseTrustOptionLine(line string) (trustOption, bool) {
 // and a continuation line beginning "not ask for your approval..." must not be
 // read as a "No, ..." option. A phantom option between the focused one and the
 // trust option would send the cursor past it, and overshooting the end of the
-// list either wraps onto the exit option or parks on nothing (gt-nc1t).
+// list either wraps onto the exit option or parks on nothing.
 func trustOptionLabel(text string) (string, bool) {
 	label := stripTrustOptionNumber(text)
 	switch firstWord(label) {
@@ -155,8 +155,7 @@ func isAffirmativeTrustOption(label string) bool {
 //
 // It fails rather than guessing when the pane does not show exactly one focused
 // option and one trust-granting option: a wrong keypress here exits the agent and
-// destroys the session, which is the failure this logic exists to prevent
-// (gt-nc1t).
+// destroys the session, which is the failure this logic exists to prevent.
 func trustNavigation(content string) (key string, presses int, err error) {
 	opts := trustOptions(content)
 	if len(opts) == 0 {

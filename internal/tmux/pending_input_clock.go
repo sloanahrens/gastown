@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// How long input has been waiting (gt-afa7).
+// How long input has been waiting.
 //
 // The stall verdict is a conjunction: unsubmitted input is visible in the pane
 // AND a clock has run out on it. One of those clocks is #{window_activity},
@@ -19,7 +19,7 @@ import (
 //
 // It is not, on its own, evidence that anything is wrong: pane shape cannot
 // separate a wedged composer from a working agent legitimately carrying a queued
-// nudge (gt-hkhu), and input merely seen twice says nothing. So a run has to be
+// nudge, and input merely seen twice says nothing. So a run has to be
 // EARNED before its age may be acted on, by three things this clock also
 // records:
 //
@@ -40,7 +40,7 @@ const composerPendingSubdir = "composer_pending"
 // pendingInputMinSamples is how many consecutive observations must see the
 // composer pending before the age clock may speak. Two samples cannot separate
 // a run from a gap: input consumed and replaced between probes reads as one
-// continuous wait (gt-afa7).
+// continuous wait.
 const pendingInputMinSamples = 3
 
 // pendingInputMinSpan is the minimum wall-clock span those samples must cover.

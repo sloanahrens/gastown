@@ -118,7 +118,7 @@ func TestAcceptWorkspaceTrustDialog_StaleDialogTextIgnoresPrompt(t *testing.T) {
 // pane carrying a *parseable* option list, which is what a fully rendered and
 // then dismissed dialog leaves behind. The list parses, so the stale state has to
 // be caught before navigation or the function sends Down+Enter into the agent's
-// live composer (gt-sd1o).
+// live composer.
 func TestAcceptWorkspaceTrustDialog_StaleOptionsIgnorePrompt(t *testing.T) {
 	t.Parallel()
 	pane := &fakePane{content: claudeTrustDialogCancelFirst + "\n❯ "}

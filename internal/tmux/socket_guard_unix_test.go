@@ -107,7 +107,7 @@ func TestEnsureNewSessionSocketSafe(t *testing.T) {
 }
 
 // TestEnsureNewSessionSocketSafeRefusalLeadsWithProbeError: a sweep or a bead quotes only
-// the first line of a refusal (gt-n4j0yj), so the probe's error must come
+// the first line of a refusal, so the probe's error must come
 // first, inside the first 100 characters.
 func TestEnsureNewSessionSocketSafeRefusalLeadsWithProbeError(t *testing.T) {
 	t.Parallel()

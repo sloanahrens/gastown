@@ -475,7 +475,7 @@ func killTargets(t *testing.T, s *scripted, subs ...string) map[string]string {
 // TestKillSessionTargetsExactName: the kill path aims every session target at
 // the exact session name. tmux falls back to prefix matching when no session
 // carries the name outright, so a bare "kx" also names "kx-b": killing the
-// session called kx can silence its neighbor instead (gt-u4lr9).
+// session called kx can silence its neighbor instead.
 func TestKillSessionTargetsExactName(t *testing.T) {
 	t.Parallel()
 	f, _, _, _, _, _, _ := processTree()

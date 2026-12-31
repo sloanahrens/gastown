@@ -91,7 +91,7 @@ const (
 
 // unlinkDeadSocketFile removes a socket file nothing is listening on, and
 // leaves it in place otherwise. tmux does not unlink its socket when the server
-// exits, so without this the file outlives its server forever (gt-20di).
+// exits, so without this the file outlives its server forever.
 //
 // A live listener is left alone: a refused connection is the only proof that
 // nothing is behind the file. A path that is not a socket at all — a plain
