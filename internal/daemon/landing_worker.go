@@ -960,6 +960,11 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 	if lander.Records != nil {
 		records = lander.Records
 	}
+	// The batch size is read from the rig's own settings at each pass, so a
+	// change needs no daemon restart.
+	batchMax := &batchMaxSetting{rigPath: rigPath, logf: func(format string, args ...any) {
+		d.logger.Printf("landing_worker: %s: %s", rigName, fmt.Sprintf(format, args...))
+	}}
 	// The worker is the one legitimate pusher of a branch delete, which is a
 	// push, so its handle runs with every hook off, the pre-push included: a
 	// rig's tracked pre-push that chains `bd hooks run` cannot fail every delete
@@ -971,6 +976,7 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 		Beads:      bd,
 		Remote:     gitRemote{g: d.landingRemoteGitAtWith(repo, runGit).WithoutAllHooks(), remote: landingRemote, lock: lander.WithGitLock},
 		Lander:     lander,
+		BatchMax:   batchMax.read,
 		Records:    records,
 		Landings:   landings,
 		Backoff:    backoff,
@@ -1808,6 +1814,45 @@ func rigFollowupBudgetPercent(rigPath string) (int, error) {
 		return 0, nil
 	}
 	return settings.MergeQueue.FollowupBudgetPercent, nil
+}
+
+// rigBatchMax is merge_queue.batch_max from the rig's own settings/config.json
+// only, for the reason rigPostLandCommand reads its file. A missing file is the
+// default of 1 with no error.
+func rigBatchMax(rigPath string) (int, error) {
+	settings, err := config.LoadRigSettings(config.RigSettingsPath(rigPath))
+	if errors.Is(err, config.ErrNotFound) {
+		return 1, nil
+	}
+	if err != nil {
+		return 1, fmt.Errorf("reading merge_queue.batch_max: %w", err)
+	}
+	return settings.MergeQueue.GetBatchMax(), nil
+}
+
+// batchMaxSetting is merge_queue.batch_max as the landing worker reads it at
+// each pass, so a change needs no daemon restart. A failed read means 1 and is
+// logged once per distinct failure, not once per call; a good read clears it.
+type batchMaxSetting struct {
+	rigPath string
+	logf    func(format string, args ...any)
+	mu      sync.Mutex
+	logged  string
+}
+
+func (s *batchMaxSetting) read() int {
+	n, err := rigBatchMax(s.rigPath)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err == nil {
+		s.logged = ""
+		return n
+	}
+	if s.logged != err.Error() {
+		s.logged = err.Error()
+		s.logf("the rig settings file cannot be read, so a batch lands one at a time: %v", err)
+	}
+	return 1
 }
 
 // followupBackpressureAlertEvery is how often the feed's backpressure item may
