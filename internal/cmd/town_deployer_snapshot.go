@@ -182,7 +182,7 @@ func snapshotWrite(path string, data []byte) error {
 	return atomicfile.WriteFile(path, data, 0o644)
 }
 
-type snapshotPodList struct {
+type snapshotPodItems struct {
 	Items []snapshotPod `json:"items"`
 }
 type snapshotPod struct {
@@ -201,12 +201,13 @@ type snapshotContainer struct {
 	Image string `json:"image"`
 }
 
-// snapshotPeopleEaterImage refuses when the recorded people_eater_image differs from a pending or running people-eater pod's image unless --people-eater-image equals the record to name the change as intended. Funnel pods are skipped: a finished funnel Job keeps an older image. A recorded empty value checks nothing.
-func snapshotPeopleEaterImage(record []byte, flag string, pods snapshotPodList) error {
+// snapshotPeopleEaterImage refuses when the recorded people_eater_image differs from a pending or running people-eater pod's image unless --people-eater-image equals the record to name the change as intended.
+func snapshotPeopleEaterImage(record []byte, flag string, pods snapshotPodItems) error {
 	var rec renderFlagsRecord
 	if err := json.Unmarshal(record, &rec); err != nil {
 		return fmt.Errorf("gt town deployer snapshot: decoding the recorded flags: %w", err)
 	}
+	// A recorded empty value checks nothing.
 	if rec.PeopleEaterImage == "" {
 		return nil
 	}
@@ -215,6 +216,7 @@ func snapshotPeopleEaterImage(record []byte, flag string, pods snapshotPodList) 
 	}
 	sawPod := false
 	for _, pod := range pods.Items {
+		// Funnel pods are skipped: a finished funnel Job keeps an older image.
 		if !strings.HasPrefix(pod.Metadata.Name, k8speopleeater.Name+"-") || strings.HasPrefix(pod.Metadata.Name, k8speopleeater.FunnelName+"-") {
 			continue
 		}
@@ -288,7 +290,7 @@ func runTownDeployerSnapshotIn(env townDeployerSnapshotEnv) error {
 	if err != nil {
 		return fmt.Errorf("gt town deployer snapshot: listing the pods in namespace gt: %w", err)
 	}
-	var pods snapshotPodList
+	var pods snapshotPodItems
 	if err := json.Unmarshal(podList, &pods); err != nil {
 		return fmt.Errorf("gt town deployer snapshot: the pod list in namespace gt does not parse: %w", err)
 	}

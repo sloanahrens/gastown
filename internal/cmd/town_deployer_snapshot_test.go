@@ -601,7 +601,7 @@ func TestDeployerSnapshotPeopleEaterFlagAndRecord(t *testing.T) {
 	if err := runTownDeployerSnapshot(cmd, nil); err == nil || !strings.Contains(err.Error(), "reading --people-eater-image") {
 		t.Fatalf("runTownDeployerSnapshot = %v, want a refusal naming --people-eater-image", err)
 	}
-	if err := snapshotPeopleEaterImage([]byte("{"), "", snapshotPodList{}); err == nil || !strings.Contains(err.Error(), "decoding the recorded flags") {
+	if err := snapshotPeopleEaterImage([]byte("{"), "", snapshotPodItems{}); err == nil || !strings.Contains(err.Error(), "decoding the recorded flags") {
 		t.Fatalf("snapshotPeopleEaterImage = %v, want a refusal naming the decoding", err)
 	}
 }
