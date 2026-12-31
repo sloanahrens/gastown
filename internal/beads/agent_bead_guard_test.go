@@ -29,8 +29,8 @@ var agentBeadHelpers = map[string]bool{
 // TestNoShellBdWritesToAgentBeads is the gt-a6g structural guard. Agent beads
 // live in exactly one database per ID; the only code allowed to decide which
 // database is internal/beads. A shell `bd update <agentBeadID>` from an
-// arbitrary cwd resolves local-first and wrote the legacy town row for months
-// (hq-kt9y1). This test fails the build when that pattern reappears.
+// arbitrary cwd resolves local-first and wrote the legacy town row for months.
+// This test fails the build when that pattern reappears.
 func TestNoShellBdWritesToAgentBeads(t *testing.T) {
 	t.Parallel()
 	repoRoot := modroot.Root(t)

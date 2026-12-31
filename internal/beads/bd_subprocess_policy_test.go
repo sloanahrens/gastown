@@ -31,13 +31,13 @@ var hardenedPackages = []string{
 // Empty, because no constructor applies that policy any more: the four that did
 // went with gt-7iwy0.4.12, and every builder left is an env pass-through that
 // would skip the routing a gate-driving package's reads depend on. A hardened
-// package reaches bd through beads.Client. (gt-vlw61)
+// package reaches bd through beads.Client.
 var policyConstructors = map[string]bool{}
 
 // passThroughConstructors are the bd builders code outside internal/beads may
 // use. They apply machine mode and nothing else — a caller supplies dir and env,
 // so no env targeting and no process group — which is why hardenedPackages are
-// not among their callers. (gt-vlw61)
+// not among their callers.
 var passThroughConstructors = map[string]bool{
 	"CommandWithEnv":         true,
 	"CommandContextWithEnv":  true,
@@ -77,7 +77,7 @@ func TestBdSubprocessPolicyInHardenedPackages(t *testing.T) {
 // TestPassThroughConstructorsMatchExec fails when passThroughConstructors and the
 // exported func Command* declarations in exec.go disagree, so renaming or
 // deleting a constructor breaks this test rather than leaving a dead name in the
-// guidance (gt-vlw61).
+// guidance.
 func TestPassThroughConstructorsMatchExec(t *testing.T) {
 	t.Parallel()
 	declared := exportedCommandFuncs(t, filepath.Join(repoRootFromCaller(t), "internal", "beads", "exec.go"))
@@ -111,7 +111,7 @@ func exportedCommandFuncs(t *testing.T, path string) map[string]bool {
 // TestBdSubprocessPolicyDrivesTheFailingBranch scans a package body the test
 // writes itself: a pass-through constructor is reported and a Client call is
 // not, so both the empty allowlist and the Client route the caller is meant to
-// take are exercised (gt-vlw61).
+// take are exercised.
 func TestBdSubprocessPolicyDrivesTheFailingBranch(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

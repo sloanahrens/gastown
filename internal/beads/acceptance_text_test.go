@@ -34,7 +34,7 @@ func TestUncheckedAcceptanceTextReadsTheAcceptanceText(t *testing.T) {
 // TestUncheckedAcceptanceText_PrefixedAcceptanceHeading: the lint reads a
 // "## Acceptance criteria" section and dispatches the bead, so gt done and the
 // landing policy count the same section — a longer heading must not hide
-// unticked boxes from the refusal (gt-a4ay1).
+// unticked boxes from the refusal.
 func TestUncheckedAcceptanceText_PrefixedAcceptanceHeading(t *testing.T) {
 	t.Parallel()
 	issue := &Issue{Description: "## Goal\nx\n## Acceptance criteria\n- [ ] a\n- [x] b\n"}
@@ -86,7 +86,7 @@ func TestUncheckedAcceptanceTextMatchesLintItems(t *testing.T) {
 // TestUncheckedCriteriaReadsTheFieldOnly: the close gates share
 // UncheckedCriteria, and the description's section does not widen them: a bead
 // whose only boxes sit in that section keeps closing as it did before
-// gt-1mrji (gt-zep4x).
+// gt-1mrji.
 func TestUncheckedCriteriaReadsTheFieldOnly(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

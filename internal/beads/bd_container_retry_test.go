@@ -13,7 +13,7 @@ import (
 )
 
 // The two lines bd wrote when TestEngineerCloseMRWithReasonRecordsMergeCommit-
-// AndClearsActiveMR died on a saturated Docker VM (gt-6uhq). Kept verbatim:
+// AndClearsActiveMR died on a saturated Docker VM. Kept verbatim:
 // the retry keys off exactly this text, so a paraphrase here would test a
 // string bd never emits.
 const (
@@ -22,8 +22,8 @@ const (
 		`probing schema_migrations existence: invalid connection`
 )
 
-// observedCatalogRaceStderr is the line the refinery gates went red on
-// (gt-unq4l), verbatim. The database it names is not the one the command line
+// observedCatalogRaceStderr is the line the refinery gates went red on,
+// verbatim. The database it names is not the one the command line
 // named — bd was told to open testdb_21eb6271a1b36e34 and the store open died
 // on another test's testdb_e7165de82d57b7dd — which is the signature of the
 // server's catalog changing under the open rather than any fault of the
@@ -34,7 +34,7 @@ const observedCatalogRaceStderr = `Error: failed to open Dolt store: failed to i
 	`initial root for database testdb_e7165de82d57b7dd/`
 
 // observedLegacyWorkspaceStderr and observedAutoApplyRefusalStderr are the two
-// refusals the catalog-race retry missed (gt-w4sxk), verbatim from the gate log
+// refusals the catalog-race retry missed, verbatim from the gate log
 // that produced the bead. Both name a schema era for a testdb_ database Init
 // had minted microseconds earlier.
 const (
@@ -48,7 +48,7 @@ const (
 
 // initOnTestDatabaseArgs is the command shape every class above is retried on:
 // the argv is part of the predicate, so a test that passed the stderr without it
-// would not exercise the scoping (gt-w4sxk).
+// would not exercise the scoping.
 var initOnTestDatabaseArgs = []string{
 	"init", "--prefix", "pt13dd3b6a", "--quiet",
 	"--database", "testdb_21eb6271a1b36e34", "--server", "--server-port", "55069",
@@ -196,7 +196,7 @@ func TestBdInitRetryClearsACallerMadeEmptyWorkspace(t *testing.T) {
 // TestBdInitRetryLeavesAPreexistingWorkspaceAlone is that reset's safety
 // property: only a .beads the loop watched appear is ever cleared. A workspace
 // that was already there is its owner's, so Init keeps the behavior of retrying
-// a directory no retry can fix rather than deleting it (gt-o8i9f).
+// a directory no retry can fix rather than deleting it.
 func TestBdInitRetryLeavesAPreexistingWorkspaceAlone(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("test uses Unix shell script mock for bd")
@@ -227,7 +227,7 @@ func TestBdInitRetryLeavesAPreexistingWorkspaceAlone(t *testing.T) {
 
 // TestBdInitSchemaRaceRetryLeavesOtherCommandsAlone: the era class is the only
 // one scoped to the command, so the same stderr from anything but an init of a
-// testdb_ name is an answer and costs one bd process (gt-w4sxk).
+// testdb_ name is an answer and costs one bd process.
 func TestBdInitSchemaRaceRetryLeavesOtherCommandsAlone(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("test uses Unix shell script mock for bd")
@@ -383,7 +383,7 @@ func TestRetryableBdConnectionFailure(t *testing.T) {
 // TestRetryableBdCatalogRace pins the second class's edges against the first:
 // a store open lost to the test server's catalog is retried, the connection
 // markers that already had a class stay in that one, and no class reaches a
-// wrapper that is not pointed at the container (gt-unq4l).
+// wrapper that is not pointed at the container.
 func TestRetryableBdCatalogRace(t *testing.T) {
 	t.Parallel()
 	container := NewIsolatedWithPort(t.TempDir(), 55069)
@@ -433,7 +433,7 @@ func TestRetryableBdCatalogRace(t *testing.T) {
 	}
 }
 
-// TestRetryableBdInitSchemaRace pins the third class's edges (gt-w4sxk): the era
+// TestRetryableBdInitSchemaRace pins the third class's edges: the era
 // refusals are retried for an init of a testdb_ name and for nothing else, and
 // neither wider class absorbs them — a suite that reported one as a lost
 // container would skip a run that should stay red.
@@ -501,7 +501,7 @@ func TestRetryableBdInitSchemaRace(t *testing.T) {
 	}
 
 	// An era refusal says nothing about the container being gone, so a run that
-	// exhausts its retries on one fails rather than skipping (gt-cbtl).
+	// exhausts its retries on one fails rather than skipping.
 	if container.ContainerUnavailable(legacy) {
 		t.Error("a schema-era refusal was reported as the test container being gone")
 	}
@@ -509,7 +509,7 @@ func TestRetryableBdInitSchemaRace(t *testing.T) {
 
 // TestBdInitOnTestDatabase pins the argv the class above reads, which is the
 // whole of its blast radius: only Init passes a testdb_ --database, and only
-// against the container (gt-w4sxk).
+// against the container.
 func TestBdInitOnTestDatabase(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -537,7 +537,7 @@ func TestBdInitOnTestDatabase(t *testing.T) {
 // TestRemintTestDatabase pins the argv rewrite the reset uses: the minted name a
 // failed attempt used is replaced in both spellings the predicate accepts, the
 // caller's own slice is left alone, and an argv with no minted name comes back
-// unchanged (gt-o8i9f).
+// unchanged.
 func TestRemintTestDatabase(t *testing.T) {
 	t.Parallel()
 	const original = "testdb_1a13842eb92b6edf"
@@ -575,8 +575,8 @@ func TestRemintTestDatabase(t *testing.T) {
 }
 
 // TestCatalogRaceIsNotAContainerGoneSkip picks the wider of the two verdicts a
-// caller can reach from a spent retry, and pins the narrower one for this class
-// (gt-cbtl): a catalog race says nothing about the container being gone, so
+// caller can reach from a spent retry, and pins the narrower one for this class:
+// a catalog race says nothing about the container being gone, so
 // exhausting the retries on one leaves the suite red rather than skipping it
 // green.
 func TestCatalogRaceIsNotAContainerGoneSkip(t *testing.T) {
@@ -593,7 +593,7 @@ func TestCatalogRaceIsNotAContainerGoneSkip(t *testing.T) {
 }
 
 // TestContainerUnavailableNeverExcusesAProductionFailure pins the guard that
-// the container-backed suites' skip rides on (gt-cbtl): the predicate is scoped
+// the container-backed suites' skip rides on: the predicate is scoped
 // to a wrapper built for a test container, so no production caller can turn a
 // real failure into a skip.
 func TestContainerUnavailableNeverExcusesAProductionFailure(t *testing.T) {

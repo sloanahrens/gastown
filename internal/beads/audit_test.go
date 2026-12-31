@@ -9,8 +9,8 @@ import (
 )
 
 // TestDetachMoleculeWithAuditWritesTheAuditLogThroughBeads covers the one path
-// that keeps detach audit logging alive now that logDetachAudit is unexported
-// (gt-p85pw.6): DetachMoleculeWithAudit finds the sink by a type assertion on
+// that keeps detach audit logging alive now that logDetachAudit is unexported:
+// DetachMoleculeWithAudit finds the sink by a type assertion on
 // the Client, so a rename or a dropped assertion branch would leave every
 // detach unlogged without failing anything else. This drives the whole path
 // over a *Beads and reads the log back, so the branch is pinned behaviourally

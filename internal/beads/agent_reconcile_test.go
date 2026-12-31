@@ -7,7 +7,7 @@ import (
 
 // TestParseIssueTime covers the formats bd/Dolt actually emit. Fractional
 // seconds matter beyond reconciliation: the daemon's abandoned-wisp recovery
-// (gt-da2x) gates on this parse, and returning the zero time for a value it
+// gates on this parse, and returning the zero time for a value it
 // rejects silently disables that path. The tests that masked this built their
 // timestamps with second-precision RFC3339, which is the one shape that never
 // exercises the RFC3339Nano branch.

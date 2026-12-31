@@ -44,7 +44,7 @@ var bdContainerRetryWindow = 60 * time.Second
 
 // bdConnectionFailureMarkers are the stderr fragments that mean bd lost its
 // Dolt connection rather than answering the command. The observed shape
-// (gt-6uhq) carried two of them at once:
+// carried two of them at once:
 //
 //	show MR gt-rqn: bd show gt-rqn --json: [mysql] read tcp 127.0.0.1:65473->127.0.0.1:55107: i/o timeout
 //	Error: failed to open database: schema skew check: probing schema_migrations existence: invalid connection
@@ -70,7 +70,7 @@ var bdConnectionFailureMarkers = []string{
 
 // bdCatalogRaceMarkers are the stderr fragments that mean bd's store open died
 // on a database of the test Dolt server's that the session has no starting root
-// for (gt-unq4l).
+// for.
 //
 // The name in the message is never the caller's own database, and that mismatch
 // is the signature:
@@ -94,8 +94,7 @@ var bdCatalogRaceMarkers = []string{
 }
 
 // bdInitSchemaRaceMarkers are the stderr fragments that mean bd refused the
-// schema era of the workspace it opened instead of answering the command
-// (gt-w4sxk):
+// schema era of the workspace it opened instead of answering the command:
 //
 //	bd init --prefix pt42ed0697 --database testdb_1a13842eb92b6edf --server ...
 //	Error: legacy Dolt workspace detected; explicit migration is required ...
@@ -111,7 +110,7 @@ var bdCatalogRaceMarkers = []string{
 // the right one. The other is the loop's own leavings — a failed attempt writes
 // <dir>/.beads with a Dolt root but no config, and that shape is exactly what
 // the legacy guard refuses — so the retry re-reads the workspace the failure
-// just wrote (gt-o8i9f). bdInitRetryReset clears the second before each
+// just wrote. bdInitRetryReset clears the second before each
 // attempt; without it this class is bd answering a workspace the loop created,
 // which is what turned one attempt-1 catalog race into four more failures.
 //
@@ -167,7 +166,7 @@ func (b *Beads) targetsTestDoltContainer() bool {
 // ContainerUnavailable reports whether err is a lost connection to the
 // ephemeral test Dolt container rather than an answer from bd, so that a
 // container-backed suite can skip a container that is gone without excusing a
-// real failure (gt-cbtl). Only a wrapper built by NewIsolatedWithPort can
+// real failure. Only a wrapper built by NewIsolatedWithPort can
 // answer true, and the container retry loop has already spent its attempts by
 // the time a caller sees the error.
 //
@@ -214,7 +213,7 @@ func (b *Beads) retryableBdTransientFailure(args []string, err error) bool {
 // wrapper pointed at the test container, and never a subprocess killed at its
 // own deadline — that one is wedged, not contended: bd had its whole budget and
 // still said nothing, so retrying multiplies the wait for a failure that will
-// repeat (gt-824d). A marker in the message is bd saying it never reached the
+// repeat. A marker in the message is bd saying it never reached the
 // command, which is what makes the retry safe and what an answer — ErrNotFound
 // and behavioral refusals alike — is not.
 func (b *Beads) matchesTransientMarkers(err error, markers []string) bool {
@@ -320,8 +319,7 @@ func (b *Beads) runBdWithRetry(ctx context.Context, stdinData []byte, runEnv []s
 // explainPause reports a bd call that could not answer while the town's Dolt
 // pause marker holds as the pause ("Dolt paused by <actor> until <t>:
 // <reason>"), keeping ErrUnavailable and bd's own failure in its chain. Any
-// other error, and every error while Dolt is not paused, is unchanged
-// (gt-8z769.2).
+// other error, and every error while Dolt is not paused, is unchanged.
 func (b *Beads) explainPause(err error) error {
 	if !errors.Is(err, ErrUnavailable) {
 		return err
@@ -330,8 +328,7 @@ func (b *Beads) explainPause(err error) error {
 }
 
 // bdInitRetryReset repairs what a failed bd init attempt left in the caller's
-// directory, so the attempt that follows meets the directory attempt 1 did
-// (gt-o8i9f).
+// directory, so the attempt that follows meets the directory attempt 1 did.
 //
 // bd init writes <dir>/.beads and a Dolt root inside it before it writes the
 // server-mode config that says what that root is. An attempt that dies in
