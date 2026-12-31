@@ -11,7 +11,7 @@ import (
 
 // TestLandingRecordSPMinutesWritten: a landing writes the minutes its sp:
 // estimate was computed as and the reason the bead was slung to the landings
-// file, and leaves both out of the bead's LANDING RECORD block (gt-iwzoje).
+// file, and leaves both out of the bead's LANDING RECORD block.
 func TestLandingRecordSPMinutesWritten(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -50,8 +50,7 @@ func TestLandingRecordSPMinutesWritten(t *testing.T) {
 
 // TestLandingRecordSPMinutesOmitted: a landing with neither the minutes nor the
 // slung reason writes no sp_minutes or sp_slung key, and a landings line
-// written before these fields existed still reads back with them absent
-// (gt-iwzoje).
+// written before these fields existed still reads back with them absent.
 func TestLandingRecordSPMinutesOmitted(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)

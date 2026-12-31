@@ -9,7 +9,7 @@ import (
 
 // TestLandingRecordPriority: a landing writes the priority its work carries to
 // the landings file, and a landing whose priority was never read writes none.
-// Priority 0 is P0, so a bead at P0 still records its priority (gt-tnml1k).
+// Priority 0 is P0, so a bead at P0 still records its priority.
 func TestLandingRecordPriority(t *testing.T) {
 	t.Parallel()
 	p0, p1 := 0, 1

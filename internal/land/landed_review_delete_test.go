@@ -10,7 +10,7 @@ import (
 
 // TestLandedDeletesStoredReview: a landed bead's stored review is spent, so the
 // landing deletes it. A refused merge and a failed read-back keep it; a failed
-// delete is logged and the landing stays landed (gt-eq5nky).
+// delete is logged and the landing stays landed.
 func TestLandedDeletesStoredReview(t *testing.T) {
 	t.Parallel()
 	setup := func(t *testing.T, deferred bool) (*landFixture, *Lander) {
