@@ -58,7 +58,7 @@ type ReadySource struct {
 	Error  string         `json:"error,omitempty"`
 	// Capped is set when the source's ready query came back bounded (bd's
 	// default limit of 100): Issues is a page, and TrueCount is what bd's
-	// count probe proved exists beyond it (gt-m7pq).
+	// count probe proved exists beyond it.
 	Capped    bool `json:"capped,omitempty"`
 	TrueCount int  `json:"true_count,omitempty"`
 }
@@ -87,7 +87,7 @@ type ReadySummary struct {
 // so the caller must still run its filter pipeline over the returned issues.
 // classifyReadyErr flags src.Capped (and src.TrueCount, when the probe proved
 // one) and reports capped=true so the caller takes the "page is usable"
-// branch instead of the "no data, real failure" branch (gt-m7pq).
+// branch instead of the "no data, real failure" branch.
 //
 // Any other error means there is no page to show at all, so src.Error is set
 // and the caller must not run the filter pipeline over nil/stale issues.
@@ -109,8 +109,7 @@ func classifyReadyErr(src *ReadySource, err error) (capped bool) {
 //
 // Every capped source gets a note, including one whose true size the probe
 // could not prove (TrueCount unset): a capped source that renders exactly like
-// a complete one is the silent under-report, and "unknown" is not "none"
-// (gt-m7pq).
+// a complete one is the silent under-report, and "unknown" is not "none".
 func cappedNote(src ReadySource, count int) string {
 	switch {
 	case src.TrueCount > count:
@@ -137,7 +136,7 @@ func runReady(cmd *cobra.Command, args []string) error {
 func runReadyIn(townRoot string) error {
 	// Load rigs config. A corrupt rigs.json is an error: gt ready carries on
 	// with the town-only view otherwise, and an empty registry is no more
-	// ready than a missing one (gt-52mgl).
+	// ready than a missing one.
 	rigsConfigPath := constants.MayorRigsPath(townRoot)
 	rigsConfig, err := config.LoadRigsConfigOrEmpty(rigsConfigPath)
 	if err != nil {
@@ -185,7 +184,7 @@ func runReadyIn(townRoot string) error {
 			defer mu.Unlock()
 			src := ReadySource{Name: "town"}
 			if err == nil || classifyReadyErr(&src, err) {
-				// Filter out formula scaffolds (gt-579)
+				// Filter out formula scaffolds
 				formulaNames := getFormulaNames(townBeadsPath)
 				filtered := filterFormulaScaffolds(issues, formulaNames)
 				// Defense-in-depth: also filter wisps that shouldn't appear in ready work
@@ -218,7 +217,7 @@ func runReadyIn(townRoot string) error {
 			defer mu.Unlock()
 			src := ReadySource{Name: r.Name}
 			if err == nil || classifyReadyErr(&src, err) {
-				// Filter out formula scaffolds (gt-579)
+				// Filter out formula scaffolds
 				formulaNames := getFormulaNames(r.BeadsPath())
 				filtered := filterFormulaScaffolds(issues, formulaNames)
 				// Defense-in-depth: also filter wisps that shouldn't appear in ready work
@@ -304,8 +303,8 @@ func renderReady(w io.Writer, sources []ReadySource, townRoot string, jsonOut bo
 	// An all-sources failure is a failed command, not an empty town, so it is
 	// settled before either renderer runs: both print an all-clear for a
 	// zero-item result, and the JSON body is byte-identical to a genuinely idle
-	// town, so a caller reading the exit status took the failure for success
-	// (gt-an5b). Only the human path reported it, and only because this check
+	// town, so a caller reading the exit status took the failure for success.
+	// Only the human path reported it, and only because this check
 	// happened to sit after the render.
 	if len(failedSources) > 0 && len(failedSources) == len(sources) {
 		return fmt.Errorf("all sources failed to load: %s", strings.Join(failedSources, ", "))
@@ -347,7 +346,7 @@ func printReadyHuman(w io.Writer, result ReadyResult) error {
 	for _, src := range result.Sources {
 		// A capped page is data, not a failure: print the page it is, and
 		// say how much more exists so the number next to the name is not
-		// mistaken for the whole board (gt-m7pq).
+		// mistaken for the whole board.
 		if src.Error != "" && !src.Capped {
 			fmt.Fprintf(w, "%s %s\n", style.Dim.Render(src.Name+"/"), style.Warning.Render("(error: "+src.Error+")"))
 			continue
@@ -541,7 +540,7 @@ func filterIdentityBeads(issues []*beads.Issue) []*beads.Issue {
 			continue
 		}
 
-		// Filter alert records (gt-vwry)
+		// Filter alert records
 		if isAlertRecord(issue) {
 			continue
 		}
@@ -554,7 +553,7 @@ func filterIdentityBeads(issues []*beads.Issue) []*beads.Issue {
 // isAlertRecord reports whether an issue is a record of an alert rather than
 // work someone can pick up: an escalation, an escalation delivery copy, or a
 // stale record left by an alert producer before those producers keyed and
-// auto-closed their alerts (gt-vwry).
+// auto-closed their alerts.
 //
 // These are excluded from the Ready list for the same reason agent and rig
 // identity beads are: they have no owner and nobody can "do" them.
@@ -628,8 +627,8 @@ func readyIssueRoutesToSource(townRoot, source, issueID string) bool {
 
 // filterNonDispatchableBeads removes the bead families that record town
 // runtime rather than work: mail, escalations, identity, merge requests and
-// slots, queues, and the deacon's event records (gt-b9wq), and epics, which
-// are containers whose children are the work (gt-36lax).
+// slots, queues, and the deacon's event records, and epics, which
+// are containers whose children are the work.
 //
 // A ready row is a dispatch candidate, not a status: every ID this list emits
 // is one a caller may sling, so a row that no polecat can take is a row that

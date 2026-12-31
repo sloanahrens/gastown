@@ -120,7 +120,7 @@ func runRigDock(cmd *cobra.Command, args []string) error {
 	t := tmux.NewTmux()
 
 	// Stop polecat sessions if any: an operator stop, the supervisor's Stop,
-	// logged (gt-4k3fj.4.1).
+	// logged.
 	polecatMgr := supervisedPolecatSessions(t, r, "rig dock", operatorActor("gt rig dock"))
 	stoppedAgents, err := stopAndDockRig(townRoot, rigName, bd, rigBead.ID, polecatMgr)
 	if err != nil {

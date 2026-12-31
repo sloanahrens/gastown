@@ -441,7 +441,7 @@ func runRigAdd(cmd *cobra.Command, args []string) error {
 
 	// Load rigs config. A missing file is a town with no rigs yet; a file
 	// that does not parse is damage and registering a rig must not overwrite
-	// it with one entry (gt-52mgl).
+	// it with one entry.
 	rigsPath := filepath.Join(townRoot, "mayor", "rigs.json")
 	rigsConfig, err := config.LoadRigsConfigOrEmpty(rigsPath)
 	if err != nil {
@@ -510,8 +510,8 @@ func runRigAdd(cmd *cobra.Command, args []string) error {
 
 	// Route registration is handled inside AddRig, before agent bead creation, to
 	// avoid "no route found" warnings (#1424). The rig identity bead is created
-	// from the rig root, where the rig's beads live (gt-3lvcjz.17), after the
-	// gateway workspace step (gt-vk8kt4), so the push to the gateway is attempted
+	// from the rig root, where the rig's beads live, after the
+	// gateway workspace step, so the push to the gateway is attempted
 	// first.
 	var createIdentity func() (*beads.Issue, error)
 	if prefix := newRig.Config.Prefix; prefix != "" {
@@ -525,12 +525,12 @@ func runRigAdd(cmd *cobra.Command, args []string) error {
 	// in a temporary workspace and push the town copy, so the rig is usable through
 	// the gateway at once. A gateway or identity bead failure undoes the
 	// registration (rigAddAfterWorkspace), so no half-made rig stays registered and
-	// the steps below run only when both succeed (gt-40865m, gt-pfuhg4).
+	// the steps below run only when both succeed.
 	gatewayErr, identityErr := processRigAddWorkspace(os.Getenv).runWithIdentity(cmd.Context(), townRoot, name, newRig.Config.Prefix, createIdentity)
 	// The rest of the command runs only when the registration is kept: a failed
-	// gateway or identity step undoes it and returns its error (gt-pfuhg4).
+	// gateway or identity step undoes it and returns its error.
 	return rigAddContinue(processRigAddUndo(), townRoot, name, newRig.Config.Prefix, filepath.Join(townRoot, name), gatewayErr, identityErr, func() error {
-		// Auto-assign a namepool theme that doesn't collide with other rigs (gas-21k).
+		// Auto-assign a namepool theme that doesn't collide with other rigs.
 		autoAssignNamepoolTheme(os.Stdout, townRoot, name, mgr)
 
 		// Ensure hooks-base.json exists before syncing (needed for gt hooks diff).
@@ -919,7 +919,7 @@ func removeRigIn(townRoot, name string, force bool, reg *session.PrefixRegistry,
 	mgr := rig.NewManager(townRoot, rigsConfig, g)
 
 	// Only a registered rig has sessions: an unknown name's prefix falls back
-	// to "gt", which would match another rig's sessions (gt-bfo4z).
+	// to "gt", which would match another rig's sessions.
 	var sessions []string
 	var sessErr error
 	if mgr.RigExists(name) {
@@ -952,7 +952,7 @@ func removeRigIn(townRoot, name string, force bool, reg *session.PrefixRegistry,
 
 		// --force: kill all rig sessions (WARNING: may lose uncommitted work),
 		// through the supervisor: an operator stop, logged and not refused by
-		// an e-stop (gt-4k3fj.4.1).
+		// an e-stop.
 		fmt.Printf("Killing %d tmux session(s) for rig %s...\n", len(sessions), name)
 		var killErrors []string
 		for _, s := range sessions {
@@ -992,7 +992,7 @@ func removeRigIn(townRoot, name string, force bool, reg *session.PrefixRegistry,
 
 	// Remove only this rig's entry: rigsConfig was loaded before the session
 	// checks above, and saving it whole reverts a rig another gt process
-	// registered or parked in that window (gt-4iobv).
+	// registered or parked in that window.
 	if err := config.DeleteRigEntry(rigsPath, name); err != nil {
 		return fmt.Errorf("saving rigs config: %w", err)
 	}
@@ -1065,8 +1065,7 @@ func runRigAdopt(cmd *cobra.Command, args []string) error {
 		prefix:      rigAddPrefix,
 		force:       rigAddAdoptForce,
 		// An unreadable gateway answer is a refusal too, so adopt on a town
-		// whose Dolt cannot be read now refuses instead of warning and going on
-		// (gt-eqncrl).
+		// whose Dolt cannot be read now refuses instead of warning and going on.
 		grantCheck: func(m *rig.Manager, database string) error { return m.CheckGatewayGrant(database) },
 	}, func(workDir string) (string, error) {
 		return beads.NewPlain(workDir, nil).ConfigGet("issue_prefix")
@@ -1144,7 +1143,7 @@ func runRigAdopt(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	// Post-init identity verification (gt-79g): confirm metadata.json points to
+	// Post-init identity verification: confirm metadata.json points to
 	// the rig database and that bd can actually read the expected issue_prefix
 	// from it, before identity/agent beads are created against a broken database.
 	if err := mgr.VerifyRigIdentity(rigPath, name, result.BeadsPrefix); err != nil {
@@ -1154,7 +1153,7 @@ func runRigAdopt(cmd *cobra.Command, args []string) error {
 
 	// Create rig identity bead if prefix is set. An existing bead is left alone;
 	// a failed create undoes the registration and skips the rest of the command,
-	// so no registered rig lacks the bead its status reads (gt-40865m, gt-pfuhg4).
+	// so no registered rig lacks the bead its status reads.
 	rigBeadID := beads.RigBeadIDWithPrefix(result.BeadsPrefix, name)
 	var identityErr error
 	if result.BeadsPrefix != "" {
@@ -1176,9 +1175,9 @@ func runRigAdopt(cmd *cobra.Command, args []string) error {
 	}
 
 	// The rest of the command runs only when the registration is kept: a failed
-	// identity bead undoes it and returns its error (gt-pfuhg4).
+	// identity bead undoes it and returns its error.
 	tail := func() error {
-		// Auto-assign a namepool theme that doesn't collide with other rigs (gas-21k).
+		// Auto-assign a namepool theme that doesn't collide with other rigs.
 		autoAssignNamepoolTheme(os.Stdout, townRoot, name, mgr)
 
 		// Ensure hooks-base.json exists and sync hooks for the adopted rig.
@@ -1200,7 +1199,7 @@ func runRigAdopt(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 	// The gateway push runs after the identity bead, and a failed push undoes the
-	// registration as in gt rig add (gt-w47f4a).
+	// registration as in gt rig add.
 	return rigAdoptAfterIdentity(cmd.Context(), processRigAddWorkspace(os.Getenv), processRigAddUndo(), townRoot, name, result.BeadsPrefix, rigPath, identityErr, tail)
 }
 
@@ -1488,7 +1487,7 @@ func runRigShutdownIn(townRoot, rigName string, force, nuclear bool, open openRi
 	fmt.Printf("Shutting down rig %s...\n", style.Bold.Render(rigName))
 
 	// 1. Stop all polecat sessions
-	// An operator stop: the supervisor's Stop, logged (gt-4k3fj.4.1).
+	// An operator stop: the supervisor's Stop, logged.
 	errors := stopRigPolecats(open(r, "rig shutdown", operatorActor("gt rig shutdown")), force)
 
 	if len(errors) > 0 {
@@ -1646,7 +1645,7 @@ func runRigStatus(cmd *cobra.Command, args []string) error {
 			// Per gt-zecmc design: tmux is ground truth for observable states.
 			// If session is running but beads says done, the polecat is still alive.
 			// If session is dead but beads says working, show "stalled" so the
-			// operator can see unsubmitted work (gt-3071b). Previously this
+			// operator can see unsubmitted work. Previously this
 			// showed "done" which masked failures where polecats died before
 			// running gt done, leaving work stranded in worktrees.
 			displayState := pi.state
@@ -1735,7 +1734,7 @@ func runRigStopIn(townRoot string, rigNames []string, force, nuclear bool, open 
 		fmt.Printf("Stopping rig %s...\n", style.Bold.Render(rigName))
 
 		// 1. Stop all polecat sessions
-		// An operator stop: the supervisor's Stop, logged (gt-4k3fj.4.1).
+		// An operator stop: the supervisor's Stop, logged.
 		errors := stopRigPolecats(open(r, "rig stop", operatorActor("gt rig stop")), force)
 
 		if len(errors) > 0 {
@@ -1891,7 +1890,7 @@ func commitTownConfigChanges(townRoot, rigName string) {
 // commitTownConfigChangesWith is the commit for one git handle, so a test can
 // watch which paths it names without touching the town repo.
 //
-// The commit names the town files rather than the whole index (gt-2czgm): the
+// The commit names the town files rather than the whole index: the
 // town repo is shared, and a repo-wide commit would sweep up whatever else
 // happened to be staged in it.
 func commitTownConfigChangesWith(g townConfigGit, townRoot, rigName string) {
@@ -1977,7 +1976,7 @@ func isGitRemoteURL(s string) bool {
 
 // autoAssignNamepoolTheme picks a namepool theme for a new rig that doesn't collide
 // with themes already in use by other rigs. This ensures polecat names are unique
-// across rigs (gas-21k). If all built-in themes are taken, falls back to hash-based
+// across rigs. If all built-in themes are taken, falls back to hash-based
 // selection where collisions are possible but unavoidable. Progress and warnings
 // go to out.
 func autoAssignNamepoolTheme(out io.Writer, townRoot, rigName string, mgr *rig.Manager) {

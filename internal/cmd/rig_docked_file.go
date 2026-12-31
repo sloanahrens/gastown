@@ -15,8 +15,8 @@ import (
 )
 
 // rigDockedFileTTL is how long one tick's docked verdict answers for a later
-// tick: five minutes, the same bound the daemon's identity-bead memo keeps
-// (gt-z0dcj). The dock stamp `gt rig dock` and `gt rig undock` write drops a
+// tick: five minutes, the same bound the daemon's identity-bead memo keeps.
+// The dock stamp `gt rig dock` and `gt rig undock` write drops a
 // record sooner, so the window bounds only a label edited on the identity bead
 // by hand, and such an edit is seen within five minutes.
 const rigDockedFileTTL = 5 * time.Minute
