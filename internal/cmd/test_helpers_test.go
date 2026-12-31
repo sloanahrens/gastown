@@ -81,67 +81,14 @@ func sweepStaleGTBinaries() {
 	}
 }
 
-// icu4cHeader is the header Dolt's go-icu-regex dependency includes from
-// C++; the probe below compiles a translation unit that includes it.
-const icu4cHeader = "<unicode/regex.h>"
-
-// shellSplit splits s like cmd/go's shellQuotedSplit: runs of unquoted
-// whitespace separate fields; single and double quotes group, with backslash
-// escapes inside double quotes.
-func shellSplit(s string) []string {
-	var fields []string
-	var cur strings.Builder
-	inField := false
-	i := 0
-	for i < len(s) {
-		switch c := s[i]; c {
-		case ' ', '\t':
-			if inField {
-				fields = append(fields, cur.String())
-				cur.Reset()
-				inField = false
-			}
-			i++
-		case '"':
-			inField = true
-			i++
-			for i < len(s) && s[i] != '"' {
-				if s[i] == '\\' && i+1 < len(s) {
-					if n := s[i+1]; n == '"' || n == '\\' {
-						cur.WriteByte(n)
-						i += 2
-						continue
-					}
-				}
-				cur.WriteByte(s[i])
-				i++
-			}
-			if i < len(s) {
-				i++ // closing quote
-			}
-		case '\'':
-			inField = true
-			i++
-			for i < len(s) && s[i] != '\'' {
-				cur.WriteByte(s[i])
-				i++
-			}
-			if i < len(s) {
-				i++ // closing quote
-			}
-		default:
-			inField = true
-			if c == '\\' && i+1 < len(s) {
-				cur.WriteByte(s[i+1])
-				i += 2
-				continue
-			}
-			cur.WriteByte(c)
-			i++
+func equalStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
 		}
 	}
-	if inField || cur.Len() > 0 {
-		fields = append(fields, cur.String())
-	}
-	return fields
+	return true
 }
