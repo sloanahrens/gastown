@@ -14,7 +14,7 @@ import (
 
 // tailTickQuiet is a spec-dispatch tick with nothing to do, matching the
 // daemon's own line. The default view folds a repeat of it; --verbose keeps
-// both (gt-vxr95).
+// both.
 const tailTickQuiet = "spec_dispatch: tick: 4 candidate(s), roster deepseek-flash 0/3, 0 dispatched, 0 refused, 0 planning, 4 skipped, 0 failed, 0 held by the failed label; skipped: gt-a (unshaped: ## Gate)"
 
 // scriptedTailSource returns one scripted batch per poll, then nothing.
@@ -301,7 +301,7 @@ func TestBuildTailSources_WatchIsTownWide(t *testing.T) {
 
 // TestRunTailStream_FollowFoldsUpdatesAcrossPolls: in --follow one bead's
 // updates keep folding across polls, stay quiet while the run is live, and
-// print once with the count when the stream ends (gt-vxr95).
+// print once with the count when the stream ends.
 func TestRunTailStream_FollowFoldsUpdatesAcrossPolls(t *testing.T) {
 	t.Parallel()
 	src := &scriptedTailSource{batches: [][]tailLine{

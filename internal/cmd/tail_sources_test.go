@@ -756,7 +756,7 @@ func TestTailBeads_ConcurrentAskSharesTheInFlightRead(t *testing.T) {
 // TestTailBeads_CachesSuccessAndRetriesFailure: one bd show per new id, a
 // failed read cached as nothing so it is retried, and never an error. A
 // failure cached forever would blank that bead's title for the life of the
-// long-lived dashboard (gt-2czgm).
+// long-lived dashboard.
 func TestTailBeads_CachesSuccessAndRetriesFailure(t *testing.T) {
 	t.Parallel()
 	store := &fakeTailStore{
@@ -797,7 +797,7 @@ func TestTailBeads_CachesSuccessAndRetriesFailure(t *testing.T) {
 
 // TestTailBeads_EvictsTheLeastRecentlyUsed: past the cap the cache evicts the
 // least recently used id rather than refusing new ones, so a long-lived reader
-// keeps learning titles instead of freezing on its first max beads (gt-2czgm).
+// keeps learning titles instead of freezing on its first max beads.
 func TestTailBeads_EvictsTheLeastRecentlyUsed(t *testing.T) {
 	t.Parallel()
 	store := &fakeTailStore{issues: map[string]*beads.Issue{
@@ -1172,7 +1172,7 @@ func TestTailDeploySource_PrintsTheDeployedLineInItsWindow(t *testing.T) {
 
 // TestTailDeploySourceFirstReadHidesTheSummary: the summary stays zero while the
 // first daemon-log read replays, and after a failed first read until a later
-// poll reads the file; later polls publish as before (gt-cpr9eh).
+// poll reads the file; later polls publish as before.
 func TestTailDeploySourceFirstReadHidesTheSummary(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -1559,7 +1559,7 @@ func TestTailBeads_NotFoundIsAskedAgainAfterTheWindow(t *testing.T) {
 // verdict, a follow-up) does not hide it. A successful read that names no
 // submission, and a reader with no comment source, name no one, so the page
 // reads the landing as the operator's; a read that fails names the page's
-// unreadable-source mark, never the operator (gt-6ua0sn, gt-f1fc2f).
+// unreadable-source mark, never the operator.
 func TestTailBeadsSubmittedBy(t *testing.T) {
 	t.Parallel()
 	comments := []beads.Comment{
@@ -1602,7 +1602,7 @@ func TestTailBeadsSubmittedBy(t *testing.T) {
 
 // TestTailBeadsSubmittedByIsCached: a successful answer is reused inside
 // tailSubmitterTTL and read again once it passes. The dashboard asks each ops
-// row on every poll, and each ask was a bd comments subprocess (gt-f1fc2f).
+// row on every poll, and each ask was a bd comments subprocess.
 func TestTailBeadsSubmittedByIsCached(t *testing.T) {
 	t.Parallel()
 	clock := time.Date(2026, 11, 7, 12, 0, 0, 0, time.UTC)
@@ -1632,7 +1632,7 @@ func TestTailBeadsSubmittedByIsCached(t *testing.T) {
 
 // TestTailBeadsSubmittedByFailureIsNotCached: a read that failed answers the
 // unreadable mark and is retried on the next ask, so a transient failure does
-// not hold the page's "?" for the whole window (gt-f1fc2f).
+// not hold the page's "?" for the whole window.
 func TestTailBeadsSubmittedByFailureIsNotCached(t *testing.T) {
 	t.Parallel()
 	failing := true
@@ -1711,8 +1711,8 @@ func (s *fakeCommentStore) ReadCostSamples(_ context.Context, kind string, _ tim
 
 // TestTailBeadsFromStoreReadsComments: the production reader's comments
 // closure asks the same store the titles come from and returns its read, so a
-// landing's submitter is read through the wiring the dashboard uses
-// (gt-f1fc2f). A store that cannot be opened answers the same way a failed
+// landing's submitter is read through the wiring the dashboard uses.
+// A store that cannot be opened answers the same way a failed
 // comments read does.
 func TestTailBeadsFromStoreReadsComments(t *testing.T) {
 	t.Parallel()
@@ -1746,7 +1746,7 @@ func TestTailBeadsFromStoreReadsComments(t *testing.T) {
 // TestTailBeadsReadsCostSamplesThroughTheTownStore: the plan meter's rows come
 // through the store the hub's reader already opens, over the town's own
 // database, and a reader with no store reports that rather than answering a
-// town with no rows (gt-hutsr6).
+// town with no rows.
 func TestTailBeadsReadsCostSamplesThroughTheTownStore(t *testing.T) {
 	t.Parallel()
 
@@ -1784,7 +1784,7 @@ func TestTailBeadsReadsCostSamplesThroughTheTownStore(t *testing.T) {
 // TestOpenTailBeadsWithoutATown: a reader with no town to resolve a rig's beads
 // directory from names no title rather than reaching bd, and its comments read
 // reports the missing store instead of an empty answer. A submitter read then
-// answers the unreadable mark, never the operator (gt-f1fc2f).
+// answers the unreadable mark, never the operator.
 func TestOpenTailBeadsWithoutATown(t *testing.T) {
 	t.Parallel()
 	b := openTailBeads("", tailTitleCacheSize)
@@ -1801,8 +1801,7 @@ func TestOpenTailBeadsWithoutATown(t *testing.T) {
 
 // TestRejectedBeadFieldsReadsTheBeadsInBatches: a rejected Landings row's
 // priority, sp: estimate and agent come from one batched read of the beads and
-// one of the polecat identity beads they name — never one bd call per row
-// (gt-4ppnp3).
+// one of the polecat identity beads they name — never one bd call per row.
 func TestRejectedBeadFieldsReadsTheBeadsInBatches(t *testing.T) {
 	t.Parallel()
 	store := &fakeCommentStore{issues: map[string]*beads.Issue{
@@ -1837,7 +1836,7 @@ func TestRejectedBeadFieldsReadsTheBeadsInBatches(t *testing.T) {
 
 // TestRejectedBeadFieldsLeavesWhatTheBeadDoesNotCarry: a field the bead does
 // not carry is empty, a failed batch read is an error, and a reader with no
-// store reports that (gt-4ppnp3).
+// store reports that.
 func TestRejectedBeadFieldsLeavesWhatTheBeadDoesNotCarry(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -1926,7 +1925,7 @@ func TestRejectedBeadFieldsLeavesWhatTheBeadDoesNotCarry(t *testing.T) {
 // updates of one bead fold into one line carrying the last status and the
 // count, a repeated townhealth line and a repeated spec tick latch, and the
 // events cursor and the operator's own actor are trimmed before the line
-// renders (gt-ysuu89, gt-gxlcpp).
+// renders.
 func TestTailDefaultViewGolden(t *testing.T) {
 	t.Parallel()
 	const quietTick = "spec_dispatch: tick: 4 candidate(s), roster deepseek-flash 0/3, 0 dispatched, 0 refused, 0 planning, 4 skipped, 0 failed, 0 held by the failed label; skipped: gt-a (unshaped: ## Gate)"

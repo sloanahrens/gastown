@@ -130,7 +130,7 @@ func TestParseTailKinds(t *testing.T) {
 
 // TestTailKinds_DefaultIsLandingsDaemonWatch: gt tail offers the landings, the
 // daemon log and the watch feed, and --kind defaults to all three. The retired
-// events journal is not among them (gt-itjvy8).
+// events journal is not among them.
 func TestTailKinds_DefaultIsLandingsDaemonWatch(t *testing.T) {
 	t.Parallel()
 	want := []string{tailKindLandings, tailKindDaemon, tailKindWatch}
@@ -168,7 +168,7 @@ func TestTailCommandHelp_OffersNoEventsSource(t *testing.T) {
 
 // TestParseTailKinds_EventsIsRetired: a --kind that names the events journal
 // is refused with the retirement message, alone or beside another kind, so
-// runTail returns before any source is built (gt-itjvy8).
+// runTail returns before any source is built.
 func TestParseTailKinds_EventsIsRetired(t *testing.T) {
 	t.Parallel()
 	const want = "the events journal is retired: use the dashboard's Town activity pane"
@@ -455,7 +455,7 @@ func TestTailSummaryTracker_KeepsTheLineInsideTheTerminal(t *testing.T) {
 
 // TestRenderLine_NewAnnotations: the plain default view prints a comment's text
 // and a submitted line after the record, the verdict wins over either, and
-// --verbose and --iso keep the line as it was (gt-vxr95).
+// --verbose and --iso keep the line as it was.
 func TestRenderLine_NewAnnotations(t *testing.T) {
 	t.Parallel()
 	comment := tailLine{At: at("2026-09-30T13:50:00Z"), Rig: "gastown", Kind: tailKindEvents,

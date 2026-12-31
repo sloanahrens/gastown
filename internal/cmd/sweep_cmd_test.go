@@ -16,7 +16,7 @@ func TestSweepParentCommand(t *testing.T) {
 	if c.RunE == nil {
 		t.Fatal("gt sweep has no RunE; a missing subcommand would print help and exit 0")
 	}
-	// RunE writes SilenceUsage; run it on a copy (gt-8v6g40).
+	// RunE writes SilenceUsage; run it on a copy.
 	cp := *c
 	if code := exitCodeForError(cp.RunE(&cp, nil)); code != 2 {
 		t.Errorf("gt sweep with no subcommand exits %d, want 2", code)

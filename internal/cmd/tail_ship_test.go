@@ -16,7 +16,7 @@ import (
 )
 
 // --- ship definitions: gastown ships on the daemon restart, app rigs on their
-// staging deploy, and a rig with neither shows nothing at all (gt-lqqjj) ---
+// staging deploy, and a rig with neither shows nothing at all ---
 
 // shipRigOf is the routes table the tracker is given in a test, as a map from
 // bead to rig.
@@ -276,7 +276,7 @@ func writeTownFile(t *testing.T, path, data string) {
 // --- the Ship column reads a whole table of landings, not just a window: the
 // tracker is fed by the daemon log's read, so a landing older than the feed's
 // --since window has no record, and a record is what the cell reads
-// (gt-b5hw2) ---
+// ---
 
 // The daemon's own lines for one landing, as the log wrote them: gt-4b0i1
 // landed as its own merge 720b2c05, and the restart that shipped it installed
@@ -395,7 +395,7 @@ func TestTailDeploys_LogCutoffReachesTheHorizon(t *testing.T) {
 
 // --- a hand-slung landing is dated by the events journal, the clock the
 // Polecats table reads a seat's sling from: the daemon log holds no dispatch
-// line for a bead the operator slung while dispatch was held (gt-04hbp5) ---
+// line for a bead the operator slung while dispatch was held ---
 
 // shipSlungFake is the events journal's dispatch clock in a test: the sling
 // each bead was given, the error a reader whose log cannot be read answers, and
@@ -547,7 +547,7 @@ func TestTailDeploys_JournalErrorLeavesNoShipFields(t *testing.T) {
 
 // TestTailDeploys_JournalErrorIsTracedOnce: a journal that cannot be read is
 // traced in the why-log, one line per change rather than one per row read, so
-// an undated landing is not a dash with no reason anywhere (gt-oz9qn2).
+// an undated landing is not a dash with no reason anywhere.
 func TestTailDeploys_JournalErrorIsTracedOnce(t *testing.T) {
 	t.Parallel()
 	var logged []string
@@ -571,7 +571,7 @@ func TestTailDeploys_JournalErrorIsTracedOnce(t *testing.T) {
 // TestDashboardDeploys_TracesAnUnreadableJournal: the tracker the dashboard
 // builds is given the why-log too, so a journal it cannot read is traced where
 // the dashboard's other failed reads are, and the row is still left without a
-// ship time (gt-oz9qn2).
+// ship time.
 func TestDashboardDeploys_TracesAnUnreadableJournal(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -630,8 +630,7 @@ func TestDashboardDeploys_ReadsBackToTheLandingsTable(t *testing.T) {
 
 // TestSnapshotNamesTheWaitingBeads: the summary carries the ids of the beads
 // its Waiting count names, oldest first and capped at
-// dashboard.DeployWaitingBeadsMax, while Waiting itself stays the whole count
-// (gt-becesk).
+// dashboard.DeployWaitingBeadsMax, while Waiting itself stays the whole count.
 func TestSnapshotNamesTheWaitingBeads(t *testing.T) {
 	t.Parallel()
 
@@ -689,7 +688,7 @@ func TestSnapshotNamesTheWaitingBeads(t *testing.T) {
 
 // TestApplyDeployWaitingCarriesTheIds: dashboardSummary's copy of the waiting
 // figures is the pure helper, so a unit test drives it without the readers
-// that reach real processes (gt-becesk).
+// that reach real processes.
 func TestApplyDeployWaitingCarriesTheIds(t *testing.T) {
 	t.Parallel()
 	var s dashboard.Summary
@@ -703,7 +702,7 @@ func TestApplyDeployWaitingCarriesTheIds(t *testing.T) {
 }
 
 // TestApplyMainPicture drives dashboardSummary's copy of the main picture
-// read without the readers that reach real processes (gt-zztwqn).
+// read without the readers that reach real processes.
 func TestApplyMainPicture(t *testing.T) {
 	t.Parallel()
 

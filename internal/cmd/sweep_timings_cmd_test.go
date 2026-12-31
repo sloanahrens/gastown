@@ -8,7 +8,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// TestSweepTimingsCommand pins gt sweep timings' surface and its town refusal (gt-mqwf02).
+// TestSweepTimingsCommand pins gt sweep timings' surface and its town refusal.
 func TestSweepTimingsCommand(t *testing.T) {
 	t.Parallel()
 	if c := lookupCommand(rootCmd, []string{"sweep", "timings"}); c != sweepTimingsCmd {

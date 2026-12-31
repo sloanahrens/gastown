@@ -152,7 +152,7 @@ func TestTailClassOf(t *testing.T) {
 // sweep are both quiet, and the words they spend on nothing must not read as
 // failures. The two healthy lines are verbatim from daemon.log; the rest are
 // the same lines with one count moved off zero, which is the only thing that
-// should turn them red (gt-wjuxp).
+// should turn them red.
 func TestTailClassOf_ZeroCountSummaries(t *testing.T) {
 	t.Parallel()
 	const (
@@ -657,7 +657,7 @@ func TestTailDefaultView_DropsRepeatsAndKeepsReportingLines(t *testing.T) {
 			afterCount, beforeCount)
 	}
 	// The sample's run of one bead's status updates, written within a minute,
-	// folds to one line carrying the last status and the count (gt-vxr95).
+	// folds to one line carrying the last status and the count.
 	var foldedRun bool
 	for _, l := range newTailView(tailTestLoc, tailViewOptions{}).foldUpdates(lines, true) {
 		if l.Text == "update gt-ufjol status=open actor=gastown/polecats/malachite seq=6935 (×3)" {
@@ -701,7 +701,7 @@ func TestTailDefaultView_DropsRepeatsAndKeepsReportingLines(t *testing.T) {
 // TestTailSpecTickLatch_FoldsARepeatedTick: the dispatcher rewrites the same
 // tick every few seconds when nothing moved. An identical tick folds; one whose
 // counts moved, and one that dispatched a bead, show — and become the tick a
-// later repeat is measured against (gt-vxr95).
+// later repeat is measured against.
 func TestTailSpecTickLatch_FoldsARepeatedTick(t *testing.T) {
 	t.Parallel()
 	const (

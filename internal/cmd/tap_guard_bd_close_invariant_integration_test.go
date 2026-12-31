@@ -51,7 +51,7 @@ func TestIntegrationRunTapGuardBdCloseInvariant(t *testing.T) {
 
 	// DoneAliasCloseBlocked drives the alias through the guard's real entry
 	// point: `bd done` closes the bead exactly as `bd close` does, so it must
-	// meet the same refusal (gt-ltua8).
+	// meet the same refusal.
 	t.Run("DoneAliasCloseBlocked", func(t *testing.T) {
 		t.Parallel()
 		f := newBdCloseInvariantFixture(t, "polecat/malachite/gt-arno+muck73gu", 3)
@@ -144,7 +144,7 @@ func TestIntegrationRunTapGuardBdCloseInvariant(t *testing.T) {
 		// the whole difference between the two runs. A guard that ignored the
 		// check and judged this directory an agent context would refuse the
 		// first close too, failing the case rather than passing it for the
-		// wrong reason (gt-22hdp.59).
+		// wrong reason.
 		agentEnv := make(map[string]string, len(f.env)+1)
 		for k, v := range f.env {
 			agentEnv[k] = v
@@ -265,7 +265,6 @@ func buildBdCloseInvariantTown(t *testing.T, town, rig, branch string, commitsAh
 	// isGasTownAgentContext matches. Cloning work keeps the two from drifting;
 	// what NonAgentContextAllowed needs from it is that the guard resolve a
 	// branch and unmerged commits from it, so the only thing standing between
-	// `bd close gt-arno` and a refusal there is the agent-context check
-	// (gt-22hdp.59).
+	// `bd close gt-arno` and a refusal there is the agent-context check.
 	testRunGit(t, town, "clone", work, filepath.Join(town, "notes"))
 }
