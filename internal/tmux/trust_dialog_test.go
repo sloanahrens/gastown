@@ -302,7 +302,7 @@ func TestParseTrustOptionLineCursorMarkers(t *testing.T) {
 // TestLiveDialogsAreNotStale guards the order selectTrustDialogOption reads the
 // pane in: the stale check runs before the option list is parsed, so a live
 // dialog judged stale would go unanswered and fail the spawn. None of these
-// render a prompt below their option list (gt-sd1o).
+// render a prompt below their option list.
 func TestLiveDialogsAreNotStale(t *testing.T) {
 	t.Parallel()
 
@@ -326,7 +326,7 @@ func TestLiveDialogsAreNotStale(t *testing.T) {
 // TestStaleDialogWithOptionsIsStale is the state the stale check exists for: the
 // pane holds a whole dismissed dialog, option list included, above a live prompt.
 // The list still parses, so the prompt's position is the only signal that nothing
-// on screen is waiting to be answered (gt-sd1o).
+// on screen is waiting to be answered.
 func TestStaleDialogWithOptionsIsStale(t *testing.T) {
 	t.Parallel()
 

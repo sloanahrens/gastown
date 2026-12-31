@@ -111,7 +111,7 @@ func TestNewSessionWithCommand_Success(t *testing.T) {
 		t.Fatalf("create order = %v", order)
 	}
 	// Identity variables are cleared from the server's global environment
-	// before the session exists (gt-xyr).
+	// before the session exists.
 	if unset := s.find("set-environment"); len(unset) == 0 || !unset[0].has("-g", "-u", "CLAUDECODE") {
 		t.Errorf("set-environment calls = %v, want CLAUDECODE unset globally", unset)
 	}
@@ -202,7 +202,7 @@ func TestWaitForCommand_Timeout(t *testing.T) {
 
 // TestWaitForCommand_NoServer: a gone tmux server is reported at once, before
 // a poll interval passes; a transport error is not proof the server is gone and
-// keeps polling to the timeout (gt-gvo7xi).
+// keeps polling to the timeout.
 func TestWaitForCommand_NoServer(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

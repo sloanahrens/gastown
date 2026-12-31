@@ -9,7 +9,7 @@ import (
 
 // The clock exists to answer a question the pane cannot: how long has this
 // input been waiting? It must therefore ignore everything the session does and
-// measure only the wall time between observations (gt-afa7).
+// measure only the wall time between observations.
 //
 // The observations below are spaced like the daemon's heartbeat, and the
 // session id and progress digest are held fixed, which is the case a run is
@@ -38,7 +38,7 @@ func TestPendingInputClockMeasuresTimeSinceFirstObservation(t *testing.T) {
 // A run may not be measured from two samples a caller happened to take. The
 // gt-afa7 defect is exactly that: input seen at 15:40 and again at 15:50 reads
 // as ten continuous minutes even if the agent consumed a turn's worth of work
-// in between (gt-afa7).
+// in between.
 func TestPendingInputClockRequiresConsecutiveSamples(t *testing.T) {
 	t.Parallel()
 	clock := NewPendingInputClock(t.TempDir())
@@ -106,7 +106,7 @@ func TestPendingInputClockRestartsAfterInputIsConsumed(t *testing.T) {
 // The whole point of the progress digest: an agent that did any work during the
 // window restarts the clock. This is what keeps the age from acting on a
 // working or idle-await session that merely happens to be carrying a queued
-// nudge — the gt-hkhu false positive (gt-afa7).
+// nudge — the gt-hkhu false positive.
 func TestPendingInputClockRestartsWhenThePaneShowsProgress(t *testing.T) {
 	t.Parallel()
 	clock := NewPendingInputClock(t.TempDir())
@@ -130,7 +130,7 @@ func TestPendingInputClockRestartsWhenThePaneShowsProgress(t *testing.T) {
 // A stamp must not outlive the session that wrote it. Worktree and rig names are
 // reused, so a refinery restarted under the same name would otherwise inherit an
 // age of hours and be flushed on its first probe, before it had a chance to
-// consume the input (gt-afa7).
+// consume the input.
 func TestPendingInputClockRestartsWhenTheSessionIsRestarted(t *testing.T) {
 	t.Parallel()
 	clock := NewPendingInputClock(t.TempDir())

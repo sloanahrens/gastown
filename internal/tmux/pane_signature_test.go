@@ -3,7 +3,7 @@ package tmux
 import "testing"
 
 // TestIsVolatilePaneLine covers the strings that made a healthy polecat look
-// stalled (gt-xb27) alongside the pane content that must survive filtering —
+// stalled alongside the pane content that must survive filtering —
 // tool-call lines are the primary evidence of real work.
 func TestIsVolatilePaneLine(t *testing.T) {
 	t.Parallel()

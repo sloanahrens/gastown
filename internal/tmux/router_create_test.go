@@ -8,7 +8,7 @@ import (
 
 // A plain client whose router sends the session to a prefixed client must let
 // that client create it: the workDir and binary exist only in the sandbox, and
-// the host client's own checks would refuse them (gt-byiyo).
+// the host client's own checks would refuse them.
 //
 //testpolicy:allow parallel — installs the process-wide session router, which another test must not see mid-run
 func TestRoutedSessionCreateSkipsHostChecksOnThePlainClient(t *testing.T) {

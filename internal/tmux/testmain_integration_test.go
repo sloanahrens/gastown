@@ -17,7 +17,7 @@ import (
 // in order, each as the pair of options tmux needs: default-shell is the shell
 // tmux runs, default-command is the command line it starts it with. Every
 // candidate reads no startup file, so a session's first prompt is milliseconds
-// away instead of the seconds a heavy interactive rc costs (gt-n0jv).
+// away instead of the seconds a heavy interactive rc costs.
 var testServerShellCandidates = []struct {
 	binary  string
 	command string
@@ -57,7 +57,7 @@ func TestMain(m *testing.M) {
 	// Kill the test tmux server and restore the original socket state. Going
 	// through KillServer rather than a bare `tmux kill-server` is what unlinks
 	// the socket file: tmux leaves it behind, so every run of this package used
-	// to add one file to /tmp/tmux-<uid> that nothing removed (gt-20di).
+	// to add one file to /tmp/tmux-<uid> that nothing removed.
 	_ = NewTmuxWithSocket(socket).KillServer()
 	SetDefaultSocket("")
 
@@ -69,7 +69,7 @@ func TestMain(m *testing.M) {
 //
 // tmux runs the user's login shell for every new session, and that shell is not
 // free to start: on a machine whose ~/.zshrc sources nvm.sh each session shows a
-// blank pane for 4.4-5.4s before its first prompt (gt-n0jv). Tests that time an
+// blank pane for 4.4-5.4s before its first prompt. Tests that time an
 // operation gated on a prompt (AcceptWorkspaceTrustDialog, AcceptBypass-
 // PermissionsWarning) or that diff pane content across an Enter
 // (sendEnterVerified) are then measuring shell startup: gt-32pv taught them to
