@@ -1,6 +1,6 @@
 // Command preflight measures the exec tax in the process tree it runs in and
 // warns when that tree pays it, without failing: the gate's verdict is the
-// tree's tests, not the host (gt-2ycne.1).
+// tree's tests, not the host.
 //
 //	go run ./internal/exectax/cmd/preflight
 //

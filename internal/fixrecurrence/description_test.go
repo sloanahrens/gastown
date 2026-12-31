@@ -4,7 +4,7 @@ import "testing"
 
 const (
 	// wantTitleStrict is the confidence the fix-recurrence design gives a
-	// title classifier's strict, id-adjacent rule (gt-e9ur8q). The rows state
+	// title classifier's strict, id-adjacent rule. The rows state
 	// it here rather than reading the implementation, so a rule whose
 	// confidence drifts from its title counterpart fails.
 	wantTitleStrict = 0.9

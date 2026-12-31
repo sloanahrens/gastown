@@ -8,11 +8,10 @@ import (
 // A description is read with the title classifier's tight rules only: the ones
 // that put the cited id beside the signal phrase. The loose rules (still,
 // again, after, since anywhere in a body) were right 8 times in 24 on titles,
-// and a description is longer than a title, so they are left out here
-// (gt-y3n4au).
+// and a description is longer than a title, so they are left out here.
 const (
 	// descriptionTitleConfidence is the confidence the fix-recurrence design
-	// gives a title classifier's strict rule (gt-e9ur8q). Every rule here is
+	// gives a title classifier's strict rule. Every rule here is
 	// one of those; the loose rules are not.
 	descriptionTitleConfidence = 0.9
 	// descriptionScale weights a description against the title an agent writes

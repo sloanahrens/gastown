@@ -1,6 +1,6 @@
 // Package forgejoprobe is the command line of the Forgejo gate probe as a Go
 // type: its flags, defaults, validation and the names it derives from them. The
-// run that spends them arrives in later beads of the port (gt-tpg0p.85).
+// run that spends them arrives in later beads of the port.
 package forgejoprobe
 
 import (
@@ -359,7 +359,7 @@ func requireUnderTownRoot(townRoot, rig string) error {
 
 // defaultTownRoot is the town holding the rig's repository: $GT_TOWN_ROOT, else
 // $HOME/gt. $GT_ROOT is deliberately not read — workspace.TownRootFromEnv is
-// the one reader of the town root, and it reads no alias (gt-tpg0p.85).
+// the one reader of the town root, and it reads no alias.
 func defaultTownRoot(getenv func(string) string) string {
 	return firstNonEmpty(workspace.TownRootFromEnv(getenv), getenv("HOME")+"/gt")
 }
