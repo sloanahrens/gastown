@@ -14,7 +14,7 @@
 // a pause is desired=park there, and a seat the supervisor froze on an
 // exhausted restart budget reads as paused too. This package is the pause
 // view of that record; apart from Retire, which ends the hold and retires the
-// seat in the one write (gt-6ixtp), it never writes the record's other fields.
+// seat in the one write, it never writes the record's other fields.
 // Every scanner (Go and the stuck-agent dog's shell script alike) reads
 // this file and only this file to decide "is this agent paused".
 //
@@ -26,8 +26,7 @@
 // Every reader here fails CLOSED. A marker that exists but cannot be read or
 // parsed is reported as a pause, because the callers are don't-touch guards:
 // making a stuck agent wait is recoverable, restarting an agent the operator
-// deliberately parked is the incident this package exists to prevent
-// (gt-ahik, gt-wisp-6ajo).
+// deliberately parked is the incident this package exists to prevent.
 package agentpause
 
 import (
@@ -120,7 +119,7 @@ func readMarker(path string) (bool, *State, error) {
 // ParkedSeatRelease is how long a parked polecat with no session keeps its pool
 // seat. The overrun guard parks the seat it stops and crash detection skips a
 // parked seat, so nothing restarts it: without a release it held a seat for 23
-// hours (gt-t7k92). The pool's count (internal/cmd) and the daemon's skip line
+// hours. The pool's count (internal/cmd) and the daemon's skip line
 // (internal/daemon) both read it through ParkedStale.
 const ParkedSeatRelease = 30 * time.Minute
 
@@ -203,7 +202,7 @@ func clearHold(r *intent.Record, now time.Time) {
 // its hold (the overrun guard's). The two must not be separate writes: a hold
 // lifted on its own leaves the record at desired=run with a session that is
 // gone, which internal/townhealth reports as a dead seat until a later
-// liveness sample retires it (gt-6ixtp). Retiring while the hold still stands
+// liveness sample retires it. Retiring while the hold still stands
 // is also what makes the write retryable — no scanner starts a session on a
 // held seat, so nothing can take the name between the two. An agent with no
 // record is a no-op, as in Resume.
@@ -324,7 +323,7 @@ func AddressFromMarkerPath(path string) string {
 // every agent. That invariant is why `gt agent pause`/`resume` print this
 // form rather than the caller's address string: the operator reads the pause
 // output and the gt status banner side by side, and one agent under two names
-// is a copy-paste bug waiting to happen (gt-wisp-6ajo).
+// is a copy-paste bug waiting to happen.
 func AddressFor(rig, role, name string) string {
 	stem := role
 	if name != "" {
