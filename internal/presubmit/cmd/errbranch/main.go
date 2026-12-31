@@ -59,7 +59,7 @@ func main() {
 }
 
 // judge runs the check. With streamPath set, only the packages with a package-level pass in that
-// go test -json stream are judged: the other packages' cover blocks are dropped, so they are excluded.
+// go test -json stream are judged: a package without a pass has its returns filed in NotPassed.
 func judge(diff, profile io.Reader, module, streamPath string, nested, excluded func(path string) bool) (presubmit.Result, error) {
 	notPassed := func(string) bool { return false }
 	if streamPath != "" {
@@ -76,7 +76,26 @@ func judge(diff, profile io.Reader, module, streamPath string, nested, excluded 
 			return presubmit.Result{}, err
 		}
 	}
-	return presubmit.UntestedErrorBranches(diff, profile, module, nested, func(p string) bool { return notPassed(p) || excluded(p) })
+	res, err := presubmit.UntestedErrorBranches(diff, profile, module, nested, excluded)
+	if err != nil {
+		return res, err
+	}
+	return fileNotPassed(res, notPassed), nil
+}
+
+// fileNotPassed moves each unjudged return in a package that did not pass into NotPassed, keeping order.
+// A file the build constraints exclude never reaches here: it is already in Excluded.
+func fileNotPassed(res presubmit.Result, notPassed func(path string) bool) presubmit.Result {
+	var unjudged []presubmit.Finding
+	for _, f := range res.Unjudged {
+		if notPassed(f.Path) {
+			res.NotPassed = append(res.NotPassed, f)
+		} else {
+			unjudged = append(unjudged, f)
+		}
+	}
+	res.Unjudged = unjudged
+	return res
 }
 
 // passedPackages returns the packages with a package-level pass: a cached pass counts, and a test
@@ -131,11 +150,17 @@ func report(w io.Writer, res presubmit.Result) error {
 	for _, f := range res.Unjudged {
 		fmt.Fprintf(w, "%s:%d: added error return in a file the cover profile does not name: %s\n", f.Path, f.Line, f.Text)
 	}
+	for _, f := range res.NotPassed {
+		fmt.Fprintf(w, "%s:%d: package did not pass, not judged: %s\n", f.Path, f.Line, f.Text)
+	}
 	for _, f := range res.Findings {
 		fmt.Fprintf(w, "%s:%d: added error branch no test drives: %s\n", f.Path, f.Line, f.Text)
 	}
 	if len(res.Unjudged) > 0 {
 		return fmt.Errorf("errbranch: %d added error return(s) in files the cover profile does not name; they were not checked", len(res.Unjudged))
+	}
+	if res.Added > 0 && res.Judged == 0 && len(res.NotPassed) > 0 {
+		return fmt.Errorf("errbranch: judged none of the %d added error returns: %d are in packages that did not pass their tests", res.Added, len(res.NotPassed))
 	}
 	if res.Added > 0 && res.Judged == 0 {
 		return fmt.Errorf("errbranch: judged none of the %d added error returns: the cover profile names none of their files, so nothing was checked", res.Added)
