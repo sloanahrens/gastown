@@ -61,7 +61,7 @@ func TestDashPolecatStateFollowsTheInventory(t *testing.T) {
 // The row says which person must act: a bead labeled needs-overseer or
 // needs-operator reads as that label with its own text rather than as
 // needs-human, and a bead carrying two of the labels reads as the first step,
-// the overseer's (gt-slmaz).
+// the overseer's.
 func TestNeedsOverseerDashPolecatStateNamesThePersonLabel(t *testing.T) {
 	t.Parallel()
 	working := dashItem(polecat.StateWorking, polecat.WorkstateDisposition{})
@@ -87,7 +87,7 @@ func TestNeedsOverseerDashPolecatStateNamesThePersonLabel(t *testing.T) {
 
 // A seat inside its spawn grace is still starting: its git facts come from a
 // host worktree that may be a leftover of an earlier run, so a dirty worktree
-// does not make it recovery until the grace has passed (gt-915m14).
+// does not make it recovery until the grace has passed.
 func TestDashPolecatStateInsideSpawnGrace(t *testing.T) {
 	t.Parallel()
 	dirty := polecat.WorkstateDisposition{NeedsRecovery: true, Reason: "git-dirty"}
@@ -127,8 +127,7 @@ func TestDashPolecatStateInsideSpawnGrace(t *testing.T) {
 // TestDashPolecatStateUnmeasured: a finished seat whose recorded cleanup_status
 // is missing reads recovery, and when no live probe measured its git state the
 // row says so and names the command that reads it live instead of repeating the
-// bare cleanup-unknown hint. A seat a live probe measured keeps its own reason
-// (gt-bk2wkh).
+// bare cleanup-unknown hint. A seat a live probe measured keeps its own reason.
 func TestDashPolecatStateUnmeasured(t *testing.T) {
 	t.Parallel()
 	// A done seat with no assigned work reaches the cleanup-status predicate;
@@ -244,7 +243,7 @@ func TestBuildDashPolecats(t *testing.T) {
 // TestBuildDashPolecatsCapsTheBeadDescription: a seat row carries the bead's
 // description cut at dashboard.DescriptionCap characters (counted as runes, so
 // a multibyte description is not cut mid-character), trimmed, and a bead with
-// none carries none (gt-kk6gb). The description comes off the issue the seat
+// none carries none. The description comes off the issue the seat
 // already holds, so the row costs no read of its own.
 func TestBuildDashPolecatsCapsTheBeadDescription(t *testing.T) {
 	t.Parallel()
@@ -282,7 +281,7 @@ func reworkRows(issue *beads.Issue) []dashboard.Polecat {
 	return buildDashPolecats(dashPolecatInputs{Now: time.Date(2026, 11, 20, 18, 0, 0, 0, time.UTC), SessionsKnown: true, Seats: []dashSeat{seat}})
 }
 
-// A seat's row carries how many times its bead was refused for review (gt-k9s5lv).
+// A seat's row carries how many times its bead was refused for review.
 func TestPolecatRowReworkCountsRejections(t *testing.T) {
 	t.Parallel()
 	rejection := func(attempt int) string {
@@ -309,7 +308,7 @@ func TestPolecatRowReworkCountsRejections(t *testing.T) {
 }
 
 // A seat whose bead was not read keeps its row and an empty count; a failing
-// listing returns the poll's error instead (gt-k9s5lv). Inputs are built: (a)
+// listing returns the poll's error instead. Inputs are built: (a)
 // an unlisted hook, (b) notes with a quoted cut-off header, (c) a failing listing.
 func TestPolecatRowReworkUnreadableNotes(t *testing.T) {
 	t.Parallel()
@@ -366,7 +365,7 @@ func (c *countingBeads) ShowMultiple([]string) (map[string]*beads.Issue, error) 
 
 // TestSeatDescriptionCostsNoBeadRead: the description a seat row carries rides
 // on the issue the rig's one listing already returned, so adding a seat adds no
-// bd read per poll, and building the rows reads nothing (gt-kk6gb).
+// bd read per poll, and building the rows reads nothing.
 func TestSeatDescriptionCostsNoBeadRead(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 15, 18, 0, 0, 0, time.UTC)
@@ -472,7 +471,7 @@ func TestDashSeatKeyChangesWhenTheSpawnGraceEnds(t *testing.T) {
 // A sandboxed seat's session lives inside its sandbox, so the host tmux never
 // lists it. The table classifies seats from the registry's names too — the
 // answer gt polecat list reads — or every live sandbox seat reads sessionless
-// and shows stalled (gt-43k7c). A seat the patrol has recorded dead leaves
+// and shows stalled. A seat the patrol has recorded dead leaves
 // that answer.
 func TestDashSeatSessionsCountsTheSandboxRegistry(t *testing.T) {
 	t.Parallel()
@@ -494,7 +493,7 @@ func TestDashSeatSessionsCountsTheSandboxRegistry(t *testing.T) {
 
 // A sandbox seat is never shown stalled on the host tmux's silence: a live one
 // is working at any age, one the patrol has not sampled yet is starting, and
-// only the town's own answer of "not running" reads stalled (gt-43k7c).
+// only the town's own answer of "not running" reads stalled.
 func TestBuildDashPolecatsSandboxSeatLiveness(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 25, 8, 37, 0, 0, time.UTC)
@@ -549,9 +548,9 @@ func TestBuildDashPolecatsSandboxSeatLiveness(t *testing.T) {
 
 // A running sandbox seat's last activity is its session heartbeat, so the quiet
 // warning can fire for the seats that do the work. Without a heartbeat it stays
-// unknown, and a seat not running is never clocked by one (gt-09j5gz). The row
+// unknown, and a seat not running is never clocked by one. The row
 // names the heartbeat as LastActiveBy so the page does not read the time as its
-// session's last output; a tmux-clocked seat keeps the label empty (gt-stfbdl).
+// session's last output; a tmux-clocked seat keeps the label empty.
 func TestBuildDashPolecatsSandboxActivity(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
@@ -603,7 +602,7 @@ func TestBuildDashPolecatsSandboxActivity(t *testing.T) {
 }
 
 // The host tmux's clock beats a heartbeat for the same seat: a seat tmux lists
-// keeps the time tmux reports (gt-09j5gz).
+// keeps the time tmux reports.
 func TestBuildDashPolecatsTmuxTimeWins(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
@@ -626,7 +625,7 @@ func TestBuildDashPolecatsTmuxTimeWins(t *testing.T) {
 
 // The dashboard reads a running seat's heartbeat through the injected reader,
 // and the row takes it as the seat's last activity. The town is a temp dir and
-// the heartbeat is never read from disk (gt-09j5gz).
+// the heartbeat is never read from disk.
 func TestDashboardPolecatsReadsHeartbeats(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -656,7 +655,7 @@ func TestDashboardPolecatsReadsHeartbeats(t *testing.T) {
 
 // Only a running seat the host tmux does not clock is read. A seat that is not
 // running and a seat tmux clocks cost no read. A seat whose heartbeat does not
-// read keeps an unknown last activity, never a zero one (gt-09j5gz).
+// read keeps an unknown last activity, never a zero one.
 func TestDashboardPolecatsReadsHeartbeatsOnlyForSandboxSeats(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -720,7 +719,7 @@ func TestDashboardPolecatsReadsHeartbeatsOnlyForSandboxSeats(t *testing.T) {
 }
 
 // The Age column's clock is the bead's first dispatch across seats, which the
-// overrun guard judges too, so the two readings cannot disagree (gt-tzbtf). An
+// overrun guard judges too, so the two readings cannot disagree. An
 // unreadable event log is an error, not a town where no bead was ever
 // dispatched.
 func TestDashDispatchesReadTheBeadsFirstDispatch(t *testing.T) {
@@ -750,7 +749,7 @@ func TestDashDispatchesReadTheBeadsFirstDispatch(t *testing.T) {
 // The Age column shows the clock the overrun guard judges: a bead whose READY
 // TO LAND block records a submission that ended its run is dated from the
 // dispatch after it, so a rework re-slung after a landing rejection reads its
-// own age and not the submitted run's (gt-chd44). A bead the log does not date
+// own age and not the submitted run's. A bead the log does not date
 // gets the zero time, the agent bead no longer dating it (agent bead retirement).
 func TestDashHookTimeDatesASubmittedBeadFromItsRework(t *testing.T) {
 	t.Parallel()
@@ -790,7 +789,7 @@ func TestDashHookTimeDatesASubmittedBeadFromItsRework(t *testing.T) {
 
 // The Age of a seat the overrun guard restarted reads the restart the guard
 // saved for the run, the clock it stops the seat on, not the dispatch the run
-// began with (gt-y9lkx). A run with no saved restart keeps its dispatch.
+// began with. A run with no saved restart keeps its dispatch.
 func TestDashHookTimeDatesARestartedSeatFromTheGuardsRestart(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -842,7 +841,7 @@ func TestDashDispatchesReportAnUnreadableLog(t *testing.T) {
 
 // dashSeats fails closed on an unreadable dispatch record: the polecat panel
 // reads as unavailable (the hub keeps its last good list) rather than dating
-// every seat from a fallback the guard does not use (gt-tzbtf).
+// every seat from a fallback the guard does not use.
 func TestDashSeatsReportsAnUnreadableDispatchRecord(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -914,7 +913,7 @@ func TestDashSeatsReadsSeatAgentFromIntentRecord(t *testing.T) {
 }
 
 // The seat's record of the hook is carried to the pane, which falls back to it
-// when the feed holds no dispatch line for the bead (gt-jwmxo). A seat holding
+// when the feed holds no dispatch line for the bead. A seat holding
 // no work has no bead to date, so the time is not carried.
 func TestBuildDashPolecatsCarriesTheSeatsHookTime(t *testing.T) {
 	t.Parallel()
@@ -943,8 +942,8 @@ func TestBuildDashPolecatsCarriesTheSeatsHookTime(t *testing.T) {
 
 // A queued row is dated by its submit, not its hook: the bead's last write is
 // the label write gt done makes, which is the same field the Landings panel
-// ages the same bead's wait from, so the two readings cannot disagree
-// (gt-iv7jf). Every other state leaves the clock to the hook time the hub
+// ages the same bead's wait from, so the two readings cannot disagree.
+// Every other state leaves the clock to the hook time the hub
 // fills.
 func TestBuildDashPolecatsDatesAQueuedRowByItsSubmit(t *testing.T) {
 	t.Parallel()
@@ -980,7 +979,7 @@ func TestBuildDashPolecatsDatesAQueuedRowByItsSubmit(t *testing.T) {
 
 // A queued row whose last write does not parse has no submit clock the page can
 // read, so it dates the wait from the hook. The row says so: the fallback must
-// not pass for the submit time (gt-uqmdg).
+// not pass for the submit time.
 func TestBuildDashPolecatsSaysWhenAQueuedRowsLastWriteDoesNotParse(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 25, 18, 0, 0, 0, time.UTC)
@@ -1027,7 +1026,7 @@ func TestBuildDashPolecatsCarriesTheRigParkedFlag(t *testing.T) {
 
 // Each polecat row carries the agent its own session was started with, so a
 // session left over from before a model switch shows its own model beside one
-// started after it (gt-lqa6p).
+// started after it.
 func TestBuildDashPolecatsCarriesEachPolecatsAgent(t *testing.T) {
 	t.Parallel()
 	cap1 := polecat.WorkstateDisposition{CountsTowardCapacity: true}
@@ -1054,7 +1053,7 @@ func TestBuildDashPolecatsCarriesEachPolecatsAgent(t *testing.T) {
 
 // TestDashBeadSummary: a seat's hover text drops the dispatcher's attachment
 // lines (a multi-line attached_args included) and shows the bead's Goal body,
-// or the first paragraph when there is no Goal section (gt-dhc6o).
+// or the first paragraph when there is no Goal section.
 func TestDashBeadSummary(t *testing.T) {
 	t.Parallel()
 	block := beads.FormatAttachmentFields(&beads.AttachmentFields{
@@ -1094,7 +1093,7 @@ func TestDashBeadSummary(t *testing.T) {
 }
 
 // A finished seat with no bead reads with no state clock: the table draws it
-// without a since time, from the state its git facts give (gt-1liriv).
+// without a since time, from the state its git facts give.
 func TestDashboardPolecatsGivesASeatWithNoBeadNoStateClock(t *testing.T) {
 	t.Parallel()
 	town := dashSeatRigTown(t)
@@ -1120,8 +1119,7 @@ func TestDashboardPolecatsGivesASeatWithNoBeadNoStateClock(t *testing.T) {
 
 // A seats read that fails hides the table and names its reason on the summary:
 // the first line of the error, with no path beyond the file name. The next read
-// that succeeds carries no reason, so the page's note clears on that read
-// (gt-6qc3nw.2).
+// that succeeds carries no reason, so the page's note clears on that read.
 func TestDashboardSeatsErrorNamesWhy(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

@@ -208,7 +208,7 @@ func TestMetricsRepeatsMissingLogIsEmptyReport(t *testing.T) {
 }
 
 // The table says the log is missing, with its path, so an empty report from the
-// wrong town is not mistaken for a clean one (gt-algrd).
+// wrong town is not mistaken for a clean one.
 func TestMetricsRepeatsMissingLogIsSaidInTheTable(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

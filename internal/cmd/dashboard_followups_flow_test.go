@@ -48,7 +48,7 @@ func followupNine(now time.Time) []*beads.Issue {
 }
 
 // The reader counts the open beads and the ones filed in the last seven days,
-// and a reading it cannot trust is nil, never a partial flow (gt-b7h3pm).
+// and a reading it cannot trust is nil, never a partial flow.
 func TestDashFollowupsOpenAndFiled(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
@@ -95,7 +95,7 @@ func TestDashFollowupsOpenAndFiled(t *testing.T) {
 }
 
 // The flow carries the week's landings and the filed share: 20 landings since a
-// week before now and 5 filed give 25 percent (gt-qpwmo8).
+// week before now and 5 filed give 25 percent.
 func TestDashFollowupsCounts(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
@@ -129,7 +129,7 @@ func TestDashFollowupsZeroAndFailure(t *testing.T) {
 }
 
 // The flow carries how many rigs feed it: a rig counts when its settings turn
-// landing.followups on; a failed rig-list or settings read leaves it unknown (gt-my7eh0).
+// landing.followups on; a failed rig-list or settings read leaves it unknown.
 func TestDashFollowupsFeedingRigs(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)

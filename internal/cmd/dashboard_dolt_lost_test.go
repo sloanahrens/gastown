@@ -17,7 +17,7 @@ import (
 // TestDoltLostSectionTotalsPeakAndRows: buckets of 5, 40 and 394 in the last three
 // slots over two databases give the 10 minute, hour and 24 hour totals, the peak
 // bucket with its time and a row per database; an absent field is unknown, never
-// zero, and a field that read zero says so (gt-5zv50m).
+// zero, and a field that read zero says so.
 func TestDoltLostSectionTotalsPeakAndRows(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 22, 12, 45, 0, 0, time.UTC)
@@ -79,7 +79,7 @@ func TestDoltLostSectionTotalsPeakAndRows(t *testing.T) {
 // TestDoltLostSectionErrsOnAStaleProbeAndOnAMissingField runs the production probe
 // reader over real probe files in a temp town: a file older than the maximum age is
 // an error naming the age, a file without the dolt_conflicts key is an error
-// naming the publisher and a fresh file with the field reads (gt-y0h2p5).
+// naming the publisher and a fresh file with the field reads.
 func TestDoltLostSectionErrsOnAStaleProbeAndOnAMissingField(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 22, 12, 45, 0, 0, time.UTC)
@@ -121,7 +121,7 @@ func TestDoltLostSectionErrsOnAStaleProbeAndOnAMissingField(t *testing.T) {
 
 // TestDoltLostSectionShowsTheNewestSixBucketsOldestFirst: of a day of buckets, the
 // section lists the newest six, the oldest of them first; a series shorter than six
-// lists what there is (gt-y0h2p5).
+// lists what there is.
 func TestDoltLostSectionShowsTheNewestSixBucketsOldestFirst(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 11, 22, 0, 0, 0, 0, time.UTC)

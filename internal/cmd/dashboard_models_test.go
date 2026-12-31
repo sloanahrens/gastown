@@ -16,7 +16,7 @@ import (
 // The strip's seat count is the dispatcher's roster read over the same seat
 // picture, so the page cannot disagree with the occupancy a sling is refused
 // against: a 3-cap seat with three live polecats and two released parked seats
-// reads 3/3, never 5/3 (gt-ly90n).
+// reads 3/3, never 5/3.
 func TestTheHeaderSeatCountsAreTheDispatchersRoster(t *testing.T) {
 	t.Parallel()
 
@@ -57,7 +57,7 @@ func TestTheHeaderSeatCountsAreTheDispatchersRoster(t *testing.T) {
 
 // The header strip names the model a reviewer runs, not the command that runs
 // it: a backend is an argv, and its raw command line says nothing about which
-// model an operator is looking at (gt-bj47s).
+// model an operator is looking at.
 func TestOMModelName(t *testing.T) {
 	t.Parallel()
 
@@ -122,7 +122,7 @@ func writeOMConfig(t *testing.T, body string) string {
 const modelsSeatAgents = `"agents":{"deepseek-flash":{"command":"claude"},"claude-sonnet":{"command":"claude"},"claude-haiku":{"command":"claude"}}`
 
 // The strip reads both configs whole on every poll, so what it shows is what
-// the files say now (gt-bj47s).
+// the files say now.
 func TestModelsReaderReadsTheTownAndTheReviewer(t *testing.T) {
 	t.Parallel()
 
@@ -159,7 +159,7 @@ func TestModelsReaderReadsTheTownAndTheReviewer(t *testing.T) {
 }
 
 // A config the town cannot read leaves its field empty — the page calls that
-// unknown — and never stops the other config from reporting (gt-bj47s).
+// unknown — and never stops the other config from reporting.
 func TestModelsReaderLeavesAnUnreadableConfigUnknown(t *testing.T) {
 	t.Parallel()
 
@@ -228,8 +228,7 @@ func panelRole(t *testing.T, roles []dashboard.ModelRole, role string) dashboard
 
 // The panel lists every seat of polecat_pool.seats the way gt pool show does,
 // in the loader's order: an open seat with its agent and cap, a seat nothing may
-// fill as closed with the reason, by a cap of 0 or by its daily window
-// (gt-lqa6p, gt-mukgk).
+// fill as closed with the reason, by a cap of 0 or by its daily window.
 func TestModelsReaderListsEachSeat(t *testing.T) {
 	t.Parallel()
 
@@ -292,7 +291,7 @@ func TestModelsReaderListsEachSeat(t *testing.T) {
 
 // A seat map the loader rejects, or a settings file that does not parse, is one
 // unknown row naming the settings file: neither a table of seats the dispatcher
-// would refuse to run nor a closed one (gt-mukgk).
+// would refuse to run nor a closed one.
 func TestModelsReaderCallsAnUnreadableSeatMapUnknown(t *testing.T) {
 	t.Parallel()
 
@@ -317,9 +316,9 @@ func TestModelsReaderCallsAnUnreadableSeatMapUnknown(t *testing.T) {
 }
 
 // Each role names its model and the key it was read from, and a config the
-// town cannot read leaves its role unknown rather than empty (gt-lqa6p). The
+// town cannot read leaves its role unknown rather than empty. The
 // polecat and the deep review have no row: they run on the seats the seat table
-// lists (gt-mukgk).
+// lists.
 func TestModelsReaderListsTheModelPerRole(t *testing.T) {
 	t.Parallel()
 
@@ -357,7 +356,7 @@ func TestModelsReaderListsTheModelPerRole(t *testing.T) {
 
 // A role whose live setting differs from the town model table wears a drift
 // mark naming the table's value, the check gt-models.sh show makes; a table
-// nobody can read marks nothing (gt-lqa6p).
+// nobody can read marks nothing.
 func TestModelsReaderMarksDriftFromTheModelTable(t *testing.T) {
 	t.Parallel()
 
@@ -401,8 +400,7 @@ func TestModelsReaderMarksDriftFromTheModelTable(t *testing.T) {
 // hours count each agent's landings off the landings file, where the landing
 // worker records the agent the seat ran on, and its rejections off the review
 // log, where it records the verdicts that refused a landing. A record outside
-// the window, and one naming no agent (a crew landing), is counted for nobody
-// (gt-mukgk.6).
+// the window, and one naming no agent (a crew landing), is counted for nobody.
 func TestDashboardModelsCountsLandingsAndRejectionsPerAgent(t *testing.T) {
 	t.Parallel()
 
@@ -465,7 +463,7 @@ func TestDashboardModelsCountsLandingsAndRejectionsPerAgent(t *testing.T) {
 // review log that is there and cannot be read is a window the panel must not
 // show as empty, so the count names each source it lost. A file that is not
 // there, and a town that never wrote a rig registry, are an empty window and
-// name nothing (gt-h3cwd).
+// name nothing.
 func TestDashboardModelsNamesActivitySourcesItCouldNotRead(t *testing.T) {
 	t.Parallel()
 
@@ -517,7 +515,7 @@ func TestDashboardModelsNamesActivitySourcesItCouldNotRead(t *testing.T) {
 
 // TestDashboardModelsWithNoLandingsSaysNothing: a town that has never landed
 // has no per-agent rows, and the panel says nothing rather than inventing a
-// seat with zero landings (gt-mukgk.6).
+// seat with zero landings.
 func TestDashboardModelsWithNoLandingsSaysNothing(t *testing.T) {
 	t.Parallel()
 
@@ -529,7 +527,7 @@ func TestDashboardModelsWithNoLandingsSaysNothing(t *testing.T) {
 
 // A roster read that failed is not a roster of zero: the strip must be told the
 // read did not answer, so it says so instead of showing an empty seat. A read
-// that succeeded passes its counts through (gt-ly90n).
+// that succeeded passes its counts through.
 func TestDashboardSeatRosterFailedReadIsNotARoster(t *testing.T) {
 	t.Parallel()
 	failed := dashboardSeatRoster(poolShowLive{})

@@ -436,7 +436,7 @@ func TestQuestionsStripsControlCharactersAndCapsFields(t *testing.T) {
 
 // A ready-to-land read that fails names its reason, and the next read that
 // succeeds clears it. The failed read keeps no count, so the page cannot draw a
-// drained queue for it (gt-6qc3nw.2).
+// drained queue for it.
 func TestDashboardReadyAndQuestionsNameWhy(t *testing.T) {
 	t.Parallel()
 

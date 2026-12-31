@@ -10,7 +10,7 @@ import (
 )
 
 // A daemon restart rotates daemon.log to daemon-<UTC stamp>.log.gz, and the
-// panels count 24 hours of rejections and stage times (gt-qp3zw). These tests
+// panels count 24 hours of rejections and stage times. These tests
 // build the town's daemon directory in a temp dir and pin the clock.
 
 var omRotatedNow = time.Date(2026, 10, 31, 20, 0, 0, 0, time.UTC)

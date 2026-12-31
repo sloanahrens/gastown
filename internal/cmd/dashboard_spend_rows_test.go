@@ -53,7 +53,7 @@ func decodeDeepSeekReport(t *testing.T, out json.RawMessage) deepSeekReport {
 
 // TestResolveSpendServesDeepSeekRowsBeforeTheLedger: the town's deepseek_balance
 // rows answer the Cost panel's spend before the Mac's balance ledger, so a pod
-// with no Mac file still draws the panel (gt-u3fp8i). The poll takes the whole
+// with no Mac file still draws the panel. The poll takes the whole
 // series - the report's spent_ledger, credits and gaps are all-time figures -
 // and folds it oldest first, so the newest row is the balance and the ledger's
 // stamp. The why-log names the rows as the source that answered.
@@ -114,7 +114,7 @@ func TestResolveSpendServesDeepSeekRowsBeforeTheLedger(t *testing.T) {
 // TestResolveSpendServesTheLedgerWhileNoDeepSeekRowExists: while the town has no
 // deepseek_balance row the Mac's ledger answers, and the why-log names the
 // ledger beside the reason the rows did not, so a pane that fell back is not
-// read as a town with no rows (gt-u3fp8i).
+// read as a town with no rows.
 func TestResolveSpendServesTheLedgerWhileNoDeepSeekRowExists(t *testing.T) {
 	t.Parallel()
 
@@ -183,7 +183,7 @@ func TestResolveSpendReadsTheRowsOnEveryPoll(t *testing.T) {
 // is folded incrementally. The first poll takes the whole table; each later poll
 // reads only the rows written since the newest it holds - the cursor row can
 // come back with an inclusive since, and it is folded once - so the panel does
-// not re-read and re-fold the whole table on every poll (gt-u3fp8i).
+// not re-read and re-fold the whole table on every poll.
 func TestResolveSpendReadsOnlyTheRowsWrittenSinceTheLastPoll(t *testing.T) {
 	t.Parallel()
 

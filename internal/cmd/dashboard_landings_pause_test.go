@@ -9,8 +9,7 @@ import (
 )
 
 // TestDashboardLandingsPause: the Landings pane names the landing hold the
-// health report carries, and never reads a report it cannot trust as clear
-// (gt-ckc93z).
+// health report carries, and never reads a report it cannot trust as clear.
 func TestDashboardLandingsPause(t *testing.T) {
 	t.Parallel()
 	now := time.Now()

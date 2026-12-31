@@ -15,7 +15,7 @@ import (
 // resolveSpend, the production caller. The unit tier cannot set the environment
 // (docs/testing.md, `no-env`), so the read is tested here. The tool is written
 // without its execute bit, so a run that is attempted fails and logs the fallback;
-// a run that is skipped logs nothing (gt-30pmxi).
+// a run that is skipped logs nothing.
 func TestIntegrationResolveSpendReadsTheClusterSignalFromEnvironment(t *testing.T) {
 	const fallback = "spend tool read failed: no answer; the balance ledger answers"
 	tests := []struct {

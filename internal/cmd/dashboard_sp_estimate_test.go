@@ -15,7 +15,7 @@ import (
 
 // A seat's row carries the estimate its bead's sp: label holds, on its own
 // field, since the badge labels drop it. A bead with no estimate leaves the
-// field absent from the row and the JSON (gt-cdhagm).
+// field absent from the row and the JSON.
 func TestDashboardSeatCarriesTheSPEstimate(t *testing.T) {
 	t.Parallel()
 	cap1 := polecat.WorkstateDisposition{CountsTowardCapacity: true}
@@ -40,7 +40,7 @@ func TestDashboardSeatCarriesTheSPEstimate(t *testing.T) {
 }
 
 // A queued row carries the estimate its bead's sp: label holds, and a bead with
-// no estimate leaves it absent (gt-cdhagm).
+// no estimate leaves it absent.
 func TestDashboardQueueRowCarriesTheSPEstimate(t *testing.T) {
 	t.Parallel()
 	st := &fakeQueueStore{landing: []*beads.Issue{
@@ -65,7 +65,7 @@ func TestDashboardQueueRowCarriesTheSPEstimate(t *testing.T) {
 
 // A landed row carries the estimate its record holds, and its actual is the
 // points its polecat time earns. The actual is absent when the time is a lower
-// bound, an upper bound, or absent, and it needs no sp: label (gt-cdhagm).
+// bound, an upper bound, or absent, and it needs no sp: label.
 func TestDashboardLandedRowSPActual(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 13, 18, 0, 0, 0, time.UTC)

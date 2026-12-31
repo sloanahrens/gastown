@@ -62,7 +62,7 @@ func TestTierSweepReadsACycleFromTheLog(t *testing.T) {
 
 // The daemon's "sweep started" line states the cycle exactly: the rig is
 // running from that timestamp, over every tier the line names, until a swept
-// line closes it (gt-rntre).
+// line closes it.
 func TestTierSweepRunningFromTheSweepStartedLine(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 10, 4, 14, 0, 0, 0, time.Local)
@@ -113,7 +113,7 @@ func TestTierSweepRunningCarriesTheSHA(t *testing.T) {
 // TestTierSweepRunningAdvancesPastAFinishedStage: a started cycle's tier follows
 // the stage lines logged since it began, not the first tier of the start line.
 // The shell stage finishing moves the cycle into integration, which the stage
-// line names even though the same stage carries race (gt-5v4da7).
+// line names even though the same stage carries race.
 func TestTierSweepRunningAdvancesPastAFinishedStage(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 10, 4, 14, 0, 0, 0, time.Local)
@@ -151,7 +151,7 @@ func TestTierSweepRunningAdvancesPastAFinishedStage(t *testing.T) {
 // still the rig's newest stage line when the next cycle starts and no stage of
 // it has finished yet. That line predates the start line, so it says nothing
 // about the new cycle: the cycle stays in its first tier instead of advancing
-// to integration on the earlier cycle's work (gt-5v4da7).
+// to integration on the earlier cycle's work.
 func TestTierSweepRunningIgnoresAnEarlierCycle(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 10, 4, 14, 0, 0, 0, time.Local)
@@ -171,7 +171,7 @@ func TestTierSweepRunningIgnoresAnEarlierCycle(t *testing.T) {
 }
 
 // An odd-hour cycle is the shell tier alone, and the pane says so rather than
-// inferring an integration stage that will never run (gt-rntre).
+// inferring an integration stage that will never run.
 func TestTierSweepRunningShellOnlyCycle(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 10, 4, 15, 0, 0, 0, time.Local)
@@ -187,7 +187,7 @@ func TestTierSweepRunningShellOnlyCycle(t *testing.T) {
 
 // TestTierSweepRunningWalls: the running cycle carries the wall times its stage
 // lines have reported, shell included, so the page can net them off the running
-// tier's timer (gt-1u0eq7). A cycle no stage line has reported carries none.
+// tier's timer. A cycle no stage line has reported carries none.
 // Mutation: leave Walls unset in running() and the shell rows go red.
 func TestTierSweepRunningWalls(t *testing.T) {
 	t.Parallel()
@@ -310,7 +310,7 @@ func TestTierSweepRedNamesComeFromTheRecord(t *testing.T) {
 // A cycle that stopped early left the tier it never reached at whatever tip
 // that tier was last judged at, so the record can name more than one. The names
 // belong to the row for their own tip: attaching a red nobody re-ran to this
-// cycle's tip would date it to a commit it was never seen at (gt-euxf1). The
+// cycle's tip would date it to a commit it was never seen at. The
 // swept line is the one the daemon formats for such a cycle: the tier that did
 // not run is named with no verdict, so the row has no stage for it and its
 // carried names go unread.
@@ -339,7 +339,7 @@ func TestTierSweepCarriedTierNamesStayWithTheirOwnTip(t *testing.T) {
 
 // A stage the daemon started beside a busy CI runner is annotated "under load"
 // in the swept line. The annotation is not part of the verdict, so the panel
-// still reads GREEN and still attaches a RED tier's failing names (gt-5ejux).
+// still reads GREEN and still attaches a RED tier's failing names.
 func TestTierSweepUnderLoadAnnotationIsNotAVerdict(t *testing.T) {
 	t.Parallel()
 	r, _ := tierSweepTestReader(t, "2026/10/04 16:00:19 tier_sweep: gastown: swept a9be03e4 (shell GREEN, integration GREEN under load, race RED under load) in 9m36s")
@@ -422,8 +422,7 @@ func TestTierSweepScanIsIncremental(t *testing.T) {
 
 // TestTierSweepIgnoresARigTheRegistryDoesNotKnow: the rig reaches the record
 // path straight from a daemon-log line, so a name the town's registry does not
-// hold — here one carrying a path separator — must not be turned into a path
-// (gt-2czgm).
+// hold — here one carrying a path separator — must not be turned into a path.
 func TestTierSweepIgnoresARigTheRegistryDoesNotKnow(t *testing.T) {
 	t.Parallel()
 	r, _ := tierSweepTestReader(t, "2026/10/03 23:00:19 tier_sweep: ../escaped: swept a9be03e4 (shell GREEN, integration RED) in 9m36s")
@@ -550,7 +549,7 @@ func TestTierSweepTrendPerRigCarriesTierWalls(t *testing.T) {
 }
 
 // A stage the runner ran appends the split of its wall time after the duration:
-// the feed still reads the finish and charts the tier's run time (gt-qc72jj).
+// the feed still reads the finish and charts the tier's run time.
 // Mutation: drop the note from tierSweepStageRe and the integration wall goes
 // missing from the swept row.
 func TestTierSweepReadsARunnerStageLineWithItsTimingNote(t *testing.T) {
@@ -628,8 +627,8 @@ var tierSweepProgressStart = time.Date(2026, 10, 4, 14, 0, 0, 0, time.Local)
 
 // TestTierSweepRunningProgressFinishedTiers: the open cycle's finished tiers
 // ride on the running object, off the progress.json the runner rewrites after
-// each tier (gt-58mdg5). The file is the cycle's own run, found by the start
-// line's sha8 under the reader's sweep-runs root (gt-ph60ia).
+// each tier. The file is the cycle's own run, found by the start
+// line's sha8 under the reader's sweep-runs root.
 func TestTierSweepRunningProgressFinishedTiers(t *testing.T) {
 	t.Parallel()
 	r, _ := tierSweepTestReader(t, tierSweepProgressCycle...)
@@ -650,7 +649,7 @@ func TestTierSweepRunningProgressFinishedTiers(t *testing.T) {
 
 // TestTierSweepRunningTier: the running object's tier is the one the cycle's
 // progress file names as running, so the label moves to race when integration
-// ends inside the shared Job (gt-u4o5rk). The runner rewrites the file after
+// ends inside the shared Job. The runner rewrites the file after
 // each tier and writes no running tier once every tier has finished, so a file
 // naming none, like no file at all, leaves the tier the log's stage lines gave.
 // Mutation: drop the progress.Running assignment and the race row reads

@@ -160,7 +160,7 @@ func TestMetricsAnalysePrintsTheReceiptOfWhatItDid(t *testing.T) {
 
 // --box-search, --within-era and --under-minutes reach AnalysisOptions through
 // the analyse command the binary registers, and a negative bound or either
-// narrowing option without --box-search is refused (gt-r9vfkb, gt-pepnyc).
+// narrowing option without --box-search is refused.
 // The town lookup and the analysis are fakes, so only the flags, the options
 // they set and the refusals are under test.
 func TestMetricsAnalyseFlags(t *testing.T) {
@@ -256,9 +256,9 @@ func TestMetricsAnalyseNeedsATown(t *testing.T) {
 }
 
 // A town with no gt source checkout still analyses. The extract runs in
-// process (gt-fsoh3), so the command needs no gastown/cmd/gt/main.go. Both
+// process, so the command needs no gastown/cmd/gt/main.go. Both
 // cases drive runMetricsAnalyse, where the lookup that failed such a town used
-// to be (gt-w4brv): a reintroduced one leaves neither the not-due receipt nor
+// to be: a reintroduced one leaves neither the not-due receipt nor
 // the published panel.
 func TestRunMetricsAnalyseNeedsNoSourceCheckout(t *testing.T) {
 	t.Parallel()

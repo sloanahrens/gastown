@@ -18,7 +18,7 @@ func recordPoll(t *testing.T, cache *dashSeatCache, work string) dashSeat {
 	townRoot := dashSeatRigTown(t)
 	cache.storeOpts = []beads.Option{beads.WithDirRunner(func(_ context.Context, _ string, args []string) ([]byte, []byte, error) {
 		// The wisp list is read as a wrapper object, never the array the work
-		// reads answer with (gt-c07xhh).
+		// reads answer with.
 		if slices.Contains(args, "wisp") && slices.Contains(args, "list") {
 			return []byte(`{"wisps": [], "count": 0}`), nil, nil
 		}

@@ -68,7 +68,7 @@ directory. The dashboard reads those files and writes nothing.`
 // The hub the command builds answers /api/birds with the row for a bird that
 // wrote its daily report under the town's runtime directory, and serves the
 // bird's page from that directory. A hub wired to the town root instead of its
-// runtime directory answers no row and no page (gt-7f7nn).
+// runtime directory answers no row and no page.
 func TestDashboardHubServesTheBirdsRuntimeDir(t *testing.T) {
 	t.Parallel()
 
@@ -118,7 +118,7 @@ func TestDashboardHubServesTheBirdsRuntimeDir(t *testing.T) {
 
 // The hub marks the overseer's own report as the town's headline and no other
 // reporter's, so the page can draw the headline first without carrying a
-// reporter's name of its own (gt-5c4df). The name is the directory
+// reporter's name of its own. The name is the directory
 // internal/overseer keeps the overseer's files in, which is the one the
 // overseer writes its daily report under.
 func TestDashboardHubMarksTheOverseerHeadline(t *testing.T) {

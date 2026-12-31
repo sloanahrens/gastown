@@ -13,7 +13,7 @@ import (
 )
 
 // The Landings feed says when it could not read the daemon log, rather than
-// reporting no rejections (gt-st4dqq). Each row drives trendInputs with a daemon
+// reporting no rejections. Each row drives trendInputs with a daemon
 // log in a state the scan cannot read, or can, and checks what the trend names
 // as unread and what the scan still returns.
 
@@ -93,7 +93,7 @@ func TestDashboardTrendUnreadNamesTheDaemonLog(t *testing.T) {
 
 // TestDashboardTrendUnreadNamesLandingsFiles holds that a rig's landings file
 // whose last read failed is named in the trend's unread list, and a read with
-// no failure leaves the list as it was (gt-jpiyd4).
+// no failure leaves the list as it was.
 func TestDashboardTrendUnreadNamesLandingsFiles(t *testing.T) {
 	t.Parallel()
 	// landingsPath is a rig's landings file in town, with its directory made.

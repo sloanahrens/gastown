@@ -36,7 +36,7 @@ func writeBackoffFile(t *testing.T, townRoot, rig string, st landings.BackoffSta
 
 // A landing that is failing in backoff is a Landings row carrying the stage,
 // the run of failures, the next retry and the error, so the operator reads it
-// where they read the landings (gt-fn9e6.44).
+// where they read the landings.
 func TestBackoffRowsCarryTheFailure(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC)
@@ -88,7 +88,7 @@ func TestWithBackoffRowsPutsThemOnTop(t *testing.T) {
 // A landing the worker keeps retrying names the polecat or crew member its
 // submitted branch names, like a rejected row: a landing in backoff is one that
 // was submitted and is not clearing, and the bead's current holder is not who
-// submitted it. A bead with no submission record keeps the dash (gt-gclus).
+// submitted it. A bead with no submission record keeps the dash.
 func TestWithBackoffRowsNamesTheSubmitter(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC)
@@ -128,7 +128,7 @@ func TestWithBackoffRowsNamesTheSubmitter(t *testing.T) {
 }
 
 // A row that already names its submitter keeps it: the lookup fills the By of a
-// row that carries none and never replaces one the row has (gt-gclus).
+// row that carries none and never replaces one the row has.
 func TestWithBackoffRowsKeepsASubmitterTheRowCarries(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC)
@@ -155,7 +155,7 @@ func TestWithBackoffRowsKeepsASubmitterTheRowCarries(t *testing.T) {
 }
 
 // The pane reads every rig's snapshot, and a rig with nothing failing adds no
-// row (gt-fn9e6.44).
+// row.
 func TestDashBackoffReadsEveryRigsSnapshot(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -187,7 +187,7 @@ func countReads(b *dashBackoff) *int {
 
 // A backoff file the pane cannot read is named and read again, so its rows
 // return once the file does; a file that reads is not read again and a missing
-// one is not a failure (gt-3nprb1).
+// one is not a failure.
 func TestDashboardBackoffNamesAnUnreadableFile(t *testing.T) {
 	t.Parallel()
 	t.Run("an unreadable file is named, re-read and dropped when repaired", func(t *testing.T) {
@@ -247,7 +247,7 @@ func TestDashboardBackoffNamesAnUnreadableFile(t *testing.T) {
 }
 
 // The Trend closure names a rig whose backoff file it could not read, and
-// names none when every file reads (gt-3nprb1). The hub is built through the
+// names none when every file reads. The hub is built through the
 // constructor the dashboard uses, with a fake reader.
 func TestDashboardTrendNamesAnUnreadableBackoffFile(t *testing.T) {
 	t.Parallel()

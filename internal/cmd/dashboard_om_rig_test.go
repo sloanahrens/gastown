@@ -18,7 +18,7 @@ func omTestRead(data string) func() ([]byte, bool, error) {
 func omTestPtr(f float64) *float64 { return &f }
 
 // The panel reports the bar the landing worker holds a landing to: the rig's
-// own .om.json, not the user's om config (gt-ndbwf). The user config is the
+// own .om.json, not the user's om config. The user config is the
 // fallback only for a rig with none, and the caption says which one spoke.
 func TestOMPanelThresholdComesFromTheRigsOMJSON(t *testing.T) {
 	t.Parallel()
@@ -177,7 +177,7 @@ func omRigCfg(branch, forgejoURL string) string {
 // The panel reads the file at the rig's landing target, the branch the worker
 // merges onto. A rig that lands on master has its .om.json there, and a read at
 // origin/main would show the wrong bar or none while every stubbed-reader test
-// stays green (gt-8yk8n).
+// stays green.
 func TestReadRigOMJSON_UsesConfiguredDefaultBranch(t *testing.T) {
 	t.Parallel()
 	town := omRigTown(t, omRigCfg("master", ""))

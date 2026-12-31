@@ -21,7 +21,7 @@ func writeDashboardSettings(t *testing.T, townRoot, body string) {
 
 // The News pane runs unless settings/config.json turns it off, and a town with
 // no settings file at all has it on: a missing file is the default town, not a
-// switched-off pane (gt-9ktrr).
+// switched-off pane.
 func TestDashboardNewsEnabledDefaultsToOn(t *testing.T) {
 	t.Parallel()
 
@@ -50,7 +50,7 @@ func TestDashboardNewsEnabledDefaultsToOn(t *testing.T) {
 // The switch is read through the settings loader, which refuses a key it does
 // not know: a dashboard section written with a typo fails loudly instead of
 // quietly leaving the pane on, which is what a second, looser reader here would
-// do (gt-9ktrr).
+// do.
 func TestDashboardNewsEnabledRefusesAnUnknownKey(t *testing.T) {
 	t.Parallel()
 
@@ -65,7 +65,7 @@ func TestDashboardNewsEnabledRefusesAnUnknownKey(t *testing.T) {
 
 // The pane's reader is wired only when the switch is on, and the switch being
 // off leaves the hub with no news reader at all, so nothing fetches Hacker News
-// and the page draws no section (gt-9ktrr).
+// and the page draws no section.
 func TestDashboardNewsReaderFollowsTheSwitch(t *testing.T) {
 	t.Parallel()
 

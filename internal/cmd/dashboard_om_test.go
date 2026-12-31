@@ -488,7 +488,7 @@ func TestOMStageTimes(t *testing.T) {
 
 	// A landing om refused before the candidate was pushed names the skipped
 	// gate: neither a candidate-gate time nor an infrastructure failure, with
-	// om's own time still on the line (gt-g0w49).
+	// om's own time still on the line.
 	if l, g, o := omStageTimes("ci skipped (om rejected), om 12s"); l != nil || g != nil || !is(o, 12*time.Second) {
 		t.Errorf("skipped ci line = %v %v %v, want only om 12s", l, g, o)
 	}
@@ -611,8 +611,8 @@ func TestScanLogIsIncrementalAndSurvivesRotation(t *testing.T) {
 
 // A landing pass that stops on an infrastructure failure logs no [land] line,
 // only the worker's "landing failed" line, and that line must end the merge the
-// pass began: the pane showed the bead as running beside its backoff row
-// (gt-7lcem). The lines go through scanLog, whose prefilter decides which of
+// pass began: the pane showed the bead as running beside its backoff row.
+// The lines go through scanLog, whose prefilter decides which of
 // them the parser ever sees.
 func TestScanLogEndsAMergeAtTheLandingsOutcome(t *testing.T) {
 	t.Parallel()
@@ -662,7 +662,7 @@ func TestScanLogEndsAMergeAtTheLandingsOutcome(t *testing.T) {
 // A stored-only landing pass logs its merge line, then "<bead>: set aside: no
 // stored review to consume; it lands in its own turn" and returns. The set
 // aside must close that bead's merge and leave another bead's in flight alone,
-// so the pane stops showing the set-aside bead as merging (gt-vjqh5b). The
+// so the pane stops showing the set-aside bead as merging. The
 // lines go through scanLog, so its prefilter is exercised too.
 func TestOMSetAsideEndsOnlyItsBead(t *testing.T) {
 	t.Parallel()
@@ -687,7 +687,7 @@ func TestOMSetAsideEndsOnlyItsBead(t *testing.T) {
 }
 
 // A set aside ends only the pass it names; a later merge line for the same bead
-// is a new pass and lists it as running again (gt-vjqh5b).
+// is a new pass and lists it as running again.
 func TestOMMergeAfterSetAsideRunsAgain(t *testing.T) {
 	t.Parallel()
 	const (
@@ -738,7 +738,7 @@ func TestBuildOM(t *testing.T) {
 	om := buildOM(now, recs, stages, rejs, reviews, omConfig{Backend: []string{"/x/claude-deepseek-flash", "-p"}, Threshold: &thr, Depth: "standard", Timeout: 300})
 
 	// The backend is a command line; the panel names the model it runs, which
-	// for this wrapper is the family in its own name (gt-bj47s).
+	// for this wrapper is the family in its own name.
 	if om.Model != "flash" || om.Depth != "standard" {
 		t.Errorf("config = %q %q", om.Model, om.Depth)
 	}
@@ -1021,7 +1021,7 @@ func TestPercentile(t *testing.T) {
 }
 
 // TestReadOMRecordsReadsPastALongLine: a line longer than the scanner's buffer
-// must not hide every record after it (gt-2czgm).
+// must not hide every record after it.
 func TestReadOMRecordsReadsPastALongLine(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "om.jsonl")
@@ -1153,7 +1153,7 @@ func TestOMConfigAbsentIsNoConfig(t *testing.T) {
 // TestReviewPoolOMStageReusedFlag drives whole stage log lines through the
 // reader's parse, the call that builds omStage, and checks the Reused mark and
 // the om time. A reused landing's OM is the cost its stored review took, unless
-// the suffix is malformed; then the mark stays and there is no time (gt-i99dm3).
+// the suffix is malformed; then the mark stays and there is no time.
 func TestReviewPoolOMStageReusedFlag(t *testing.T) {
 	t.Parallel()
 	sec := func(n int) *time.Duration { d := time.Duration(n) * time.Second; return &d }
@@ -1198,7 +1198,7 @@ func TestReviewPoolOMStageReusedFlag(t *testing.T) {
 // TestReviewPoolOMPanelCountsReused: each window reports the stage records in it
 // that reused a stored review. A reused record built here with no OM carries no
 // time, so the median stays off the reviews om ran; a reused record whose suffix
-// parsed carries its cost and belongs in the figures (gt-i99dm3). The panel's
+// parsed carries its cost and belongs in the figures. The panel's
 // start covers a reused record older than every review om ran.
 func TestReviewPoolOMPanelCountsReused(t *testing.T) {
 	t.Parallel()
@@ -1260,7 +1260,7 @@ func TestReviewPoolOMPanelCountsReused(t *testing.T) {
 
 // TestDashboardOMReusedCostInFigures: a reused landing's parsed cost joins the
 // om median, p95 and daily average beside the reviews om ran; a reused suffix
-// that does not parse keeps the mark and adds no time (gt-i99dm3).
+// that does not parse keeps the mark and adds no time.
 func TestDashboardOMReusedCostInFigures(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.Local)

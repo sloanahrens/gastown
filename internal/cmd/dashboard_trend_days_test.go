@@ -17,10 +17,9 @@ import (
 // day with no landing is present with zero, a landing 14 days back or after now
 // is in no day, a UTC-stamped landing counts in its local day, and the window
 // across the America/Chicago fall-back on 2026-11-01 still has 14 consecutive
-// dates, with both of that day's repeated hours counted in it (gt-1vmtc9). Each
+// dates, with both of that day's repeated hours counted in it. Each
 // day also lists its landings per rig, sorted by name, with a landing that has
-// no rig counted under "unknown"; a quiet day lists none and encodes no rigs key
-// (gt-xxut49).
+// no rig counted under "unknown"; a quiet day lists none and encodes no rigs key.
 func TestDashboardTrendLandingDays(t *testing.T) {
 	t.Parallel()
 	chicago, err := time.LoadLocation("America/Chicago")
@@ -151,7 +150,7 @@ func TestDashboardTrendLandingDays(t *testing.T) {
 // trend as landing_days. Landings on two local days give the trend the same
 // days landingDays folds from those records, with both counts on their days.
 // A trend built from no landings still encodes landing_days as 14 zero days,
-// never null and never absent (gt-suxc7b).
+// never null and never absent.
 func TestDashboardTrendLandingDaysWired(t *testing.T) {
 	t.Parallel()
 	zone := time.FixedZone("test", -5*60*60)

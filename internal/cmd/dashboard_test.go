@@ -332,7 +332,7 @@ func TestDashboardEntryDropsClockAndKeepsTitle(t *testing.T) {
 }
 
 // dashWhy is the reason the page is sent: the error's first line, every path
-// cut to its file name, and held to dashWhyMax runes (gt-6qc3nw.2).
+// cut to its file name, and held to dashWhyMax runes.
 func TestDashWhyNamesTheFirstLineWithNoPath(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -355,7 +355,7 @@ func TestDashWhyNamesTheFirstLineWithNoPath(t *testing.T) {
 // A reason is logged and drawn as plain text: control characters and newlines
 // are gone, a secret the scrubber knows is its mask, and a reason over
 // dashWhyMax characters keeps its first dashWhyHead runes, the gap, and its end,
-// in the log line and in the page's data alike (gt-6qc3nw.2, gt-h2knpj).
+// in the log line and in the page's data alike.
 func TestWhyTextIsSafe(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct{ in, want string }{
@@ -411,7 +411,7 @@ func TestWhyTextIsSafe(t *testing.T) {
 
 // A failed read's reason is logged once per change: the same failure on every
 // poll is one line, a different failure logs again, and a read that comes back
-// logs again. The questions reader logs through the same log (gt-6qc3nw.2).
+// logs again. The questions reader logs through the same log.
 func TestDashboardWhyLoggedOncePerChange(t *testing.T) {
 	t.Parallel()
 	var lines []string

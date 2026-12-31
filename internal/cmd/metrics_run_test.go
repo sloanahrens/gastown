@@ -115,7 +115,7 @@ func TestMetricsRunCensusFlag(t *testing.T) {
 // TestMetricsRunCensusCallsTheWriter is gt-unau01's acceptance: with
 // --census-path set, writeCensus is called once with that path and the snapshot
 // the hour's own bd calls made, whether the hour succeeded or failed, and after
-// a failed hour the hour's error is the one reported (gt-ojdn7c). writeCensus is
+// a failed hour the hour's error is the one reported. writeCensus is
 // the package variable the command reads, so the test replaces it and reads the
 // rows where the command hands them over instead of from a file.
 //
@@ -862,7 +862,7 @@ func TestMetricsRunGapsFail(t *testing.T) {
 }
 
 // The gap message counts in the singular for one gap and in the plural above
-// it, so an operator reading a failed hour is not told "1 gaps" (gt-mhzci5).
+// it, so an operator reading a failed hour is not told "1 gaps".
 func TestMetricsRunGapsMessage(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -950,7 +950,7 @@ func TestMetricsRunGapsFooterErrors(t *testing.T) {
 // off: the options gt metrics run builds leave BoxSearch false, so no mango
 // command runs and the panel's targets is an empty list. The row drives the
 // hourly step's real options builder through a fake analysis run, so setting
-// BoxSearch true in the hourly run turns it red (gt-ltx5e9).
+// BoxSearch true in the hourly run turns it red.
 func TestMetricsRunLeavesBoxSearchOff(t *testing.T) {
 	t.Parallel()
 	const town = "/town"

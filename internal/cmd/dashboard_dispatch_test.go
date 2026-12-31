@@ -30,7 +30,7 @@ func TestParseDispatchTickCountsOnly(t *testing.T) {
 
 // The overlap-hold bypass count sits between the failed-label count and the
 // skipped list, and only on a tick that bypassed one; the skipped beads after
-// it still parse (gt-iydx1).
+// it still parse.
 func TestParseDispatchTickReadsTheOverlapBypassCount(t *testing.T) {
 	t.Parallel()
 	d := parseDispatchTick("2026/10/26 17:14:32 spec_dispatch: tick: 2 candidate(s), roster deepseek-flash 1/3, 1 dispatched, 0 refused, 0 planning, 1 skipped, 0 failed, 0 held by the failed label, 1 overlap hold bypassed; skipped: gt-b (no seat: full)", tickAt(2026, 10, 26, 17, 14, 32))
