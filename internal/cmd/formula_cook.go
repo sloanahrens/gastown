@@ -102,8 +102,7 @@ func bdFormulaEngine(site formulaSite) formulaEngine {
 }
 
 // bdFormulaEngineWith is bdFormulaEngine built with opts as well, so a sling
-// passing its stores' options counts the formula cook and bond on its trace
-// (gt-h3bka5).
+// passing its stores' options counts the formula cook and bond on its trace.
 func bdFormulaEngineWith(site formulaSite, opts []beads.Option) formulaEngine {
 	beadsDir := site.beadsDir
 	if beadsDir == "" {
@@ -124,7 +123,7 @@ func formulaEnv(townRoot string) []string {
 
 // formulaCooker reaches bd's cook. open is the engine at a site; nil is
 // bdFormulaEngine. opts are the sling's store construction options, so a
-// sling's cook is counted on its trace (gt-h3bka5).
+// sling's cook is counted on its trace.
 type formulaCooker struct {
 	open func(formulaSite) formulaEngine
 	opts []beads.Option

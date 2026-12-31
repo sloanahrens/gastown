@@ -205,7 +205,7 @@ func runHookOrStatus(cmd *cobra.Command, args []string) error {
 // writer it prints to, the target and JSON flags it was asked for, and the
 // bead status every seat outside file mode reads. beadStatus is
 // runMoleculeStatus in production; the field exists so a test of the file-mode
-// display can prove the bead read never runs (gt-5d9lft).
+// display can prove the bead read never runs.
 type hookSeatDeps struct {
 	taskPath   string
 	out        io.Writer
@@ -227,7 +227,7 @@ type hookSeatWork struct {
 // the JSON flag it set, and the bead status every seat outside file mode reads.
 // runHookStatusSeat composes it with the seat's own path, stdout and
 // runMoleculeStatus; a test composes the same deps over a temp seat, so the
-// wiring from the command line is driven (gt-5d9lft).
+// wiring from the command line is driven.
 func hookSeatDisplayDeps(args []string, taskPath string, out io.Writer, json bool, beadStatus func() error) hookSeatDeps {
 	return hookSeatDeps{
 		taskPath:   taskPath,
@@ -261,7 +261,7 @@ func runHookStatusSeat(cmd *cobra.Command, args []string) error {
 }
 
 // runHookStatusWith shows the hook on the caller's seat. A file-mode seat has
-// no route to Dolt (gt-1m0kb): it prints its own task from TASK.md, and
+// no route to Dolt: it prints its own task from TASK.md, and
 // deps.beadStatus, the bead read, never runs. Every other seat gets the bead
 // status exactly as before.
 //
@@ -424,7 +424,7 @@ func runHook(_ *cobra.Command, args []string) error {
 	// If there's an existing hooked bead, decide how the new hook replaces it.
 	// The old bead is left alone here: the new hook is written first and the
 	// replacement only carried out once that write is committed, so a hook that
-	// fails every retry leaves the previous hook exactly as it was (gt-34z9v).
+	// fails every retry leaves the previous hook exactly as it was.
 	var displaced *beads.Issue
 	var displacedByClose bool
 	if len(existingPinned) > 0 {
@@ -475,7 +475,7 @@ func runHook(_ *cobra.Command, args []string) error {
 
 	// Hook the new bead first, then release the bead it displaced. Ordering is
 	// the point: a hook that fails every retry must leave the previously hooked
-	// bead exactly as it was (gt-34z9v).
+	// bead exactly as it was.
 	if err := hookThenDisplace(displaced, func() error { return writeHookedBead(beadID, agentID) }, func(d *beads.Issue) error {
 		if displacedByClose {
 			return closeCompletedHookedMolecule(workDir, d.ID)
@@ -533,7 +533,7 @@ func writeHookedBeadOn(db beads.Client, sleep func(time.Duration), beadID, agent
 		hooked := beads.StatusHooked
 		if err := db.Update(beadID, beads.UpdateOptions{Status: &hooked, Assignee: &agentID}); err != nil {
 			lastErr = err
-			// A held refusal stands until its holder lets go, so a retry cannot change it (gt-hdgr3q).
+			// A held refusal stands until its holder lets go, so a retry cannot change it.
 			if isHeldRefusal(err) {
 				return fmt.Errorf("hooking bead refused: %w: %w", ErrBeadHeld, err)
 			}
@@ -571,7 +571,7 @@ func hookThenDisplace(displaced *beads.Issue, write func() error, release func(*
 // releaseBeadToOpen sets id back to open with no assignee, the same release
 // unhookFromPreviousOwner performs. The status and the assignee are cleared
 // together so a released bead does not keep naming the agent whose hook it
-// left (gt-34z9v).
+// left.
 func releaseBeadToOpen(db beads.Client, id string) error {
 	open, unassigned := string(beads.StatusOpen), ""
 	return db.Update(id, beads.UpdateOptions{Status: &open, Assignee: &unassigned})
@@ -629,7 +629,7 @@ const (
 
 // hookReplacementActionFor decides what a new hook does to the bead already
 // hooked. An incomplete bead is replaced only under force, so a pinned bead
-// attached to a root-only molecule is refused without --force (gt-thyafn).
+// attached to a root-only molecule is refused without --force.
 // hasAttachment says the decision concerns an attached molecule.
 func hookReplacementActionFor(b beads.Client, existing *beads.Issue, force bool) (action hookReplacementAction, hasAttachment bool) {
 	isComplete, hasAttachment := checkPinnedBeadComplete(b, existing)

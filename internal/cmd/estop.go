@@ -1,5 +1,5 @@
 // Emergency stop (gt estop / gt thaw): stop and resume dispatch and
-// restarts. Running sessions are never signaled (gt-4k3fj.4): the SIGTSTP
+// restarts. Running sessions are never signaled: the SIGTSTP
 // freeze this used to send is gone, since tmux SIGCONTs a stopped pane.
 //
 // Original implementation by outdoorsea (PR #3237). Cherry-picked for
@@ -379,7 +379,7 @@ func addEstopToStatus(w io.Writer, townRoot string) {
 }
 
 // addPausedToStatus prints a banner for every agent currently paused via
-// `gt agent pause` (gt-ahik). File layer only — cheap, no Dolt: one walk
+// `gt agent pause`. File layer only — cheap, no Dolt: one walk
 // of .runtime/agents, and the marker path names the agent.
 //
 // Writes to w (the status writer) rather than stdout so the banner is

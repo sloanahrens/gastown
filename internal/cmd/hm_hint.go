@@ -11,14 +11,14 @@ import (
 
 // hmSlowHintHeading introduces the town's prior records when a bead's text
 // mentions a slow or timed-out test. Spec lint and polecat prime share it, so
-// one hint reads the same at both points (gt-p07bw, gt-jamix).
+// one hint reads the same at both points.
 const hmSlowHintHeading = "hint: this bead mentions slow or timed-out tests; prior records:"
 
 // hmHitLine renders one hm hit for a hint line, shared so the spec lint and
-// polecat prime hints cannot drift apart (gt-jamix). The kind, id and title are
+// polecat prime hints cannot drift apart. The kind, id and title are
 // another agent's text from the hm index, so each is escaped: a newline in a
 // title must not forge a hint line, and an escape sequence must not move the
-// terminal (gt-xoqk0).
+// terminal.
 func hmHitLine(h hmhints.Hit) string {
 	return fmt.Sprintf("hm #%d %s %s: %s", h.Rank, hintText(h.Kind), hintText(h.ID), hintText(h.Title))
 }

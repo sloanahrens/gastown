@@ -191,7 +191,7 @@ func handoffPolecat(getenv func(string) string) (isPolecat bool, name string) {
 // environment environ. Polecats don't respawn themselves - Witness handles
 // lifecycle - so it calls gt done with DEFERRED status to preserve work
 // state, marked as handoff-originated so gt done preserves the session
-// instead of retiring it (gt-5g3e): a mid-work handoff must keep the polecat
+// instead of retiring it: a mid-work handoff must keep the polecat
 // (or its successor) going, exactly as polecat-CLAUDE.md promises.
 func polecatHandoffDoneCmd(environ []string) *exec.Cmd {
 	doneCmd := exec.Command("gt", "done", "--status", "DEFERRED")
@@ -268,7 +268,7 @@ func runHandoff(cmd *cobra.Command, args []string) error {
 
 	// Prompt for confirmation unless --yes/-y was passed or stdin is not a TTY.
 	// Only interactive (human) sessions get prompted; agent automation proceeds
-	// without blocking on stdin (gas-6z0).
+	// without blocking on stdin.
 	if !handoffYes && !handoffDryRun && term.IsTerminal(int(os.Stdin.Fd())) {
 		if !promptYesNo("Ready to hand off? This will restart the session.") {
 			fmt.Println("Handoff canceled.")
@@ -276,7 +276,7 @@ func runHandoff(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	// Enforce minimum handoff cooldown to prevent tight restart loops (gt-058d).
+	// Enforce minimum handoff cooldown to prevent tight restart loops.
 	// When a patrol agent (e.g., witness) completes quickly on idle rigs,
 	// it can hand off immediately and the daemon respawns, creating a crash loop.
 	enforceHandoffCooldown()
@@ -428,7 +428,7 @@ func handoffSession(p sessionHandoff, steps handoffSteps) error {
 		return nil
 	}
 
-	// Close any in-progress molecule steps before cycling (gt-e26g).
+	// Close any in-progress molecule steps before cycling.
 	// Without this, patrol agents that handoff mid-cycle leak orphaned wisps.
 	// Below the dry-run guard: a preview must not close the molecule.
 	steps.cleanupMolecule()
@@ -460,7 +460,7 @@ func handoffSession(p sessionHandoff, steps handoffSteps) error {
 		_ = events.LogFeed(events.TypeHandoff, agent, events.HandoffPayload(p.subject, true))
 	}
 
-	// NOTE: reportAgentState("stopped") removed (gt-zecmc)
+	// NOTE: reportAgentState("stopped") removed
 	// Agent liveness is observable from tmux - no need to record it in bead.
 	// "Discover, don't track" principle: reality is truth, state is derived.
 
@@ -468,7 +468,7 @@ func handoffSession(p sessionHandoff, steps handoffSteps) error {
 	// The marker is cleared by gt prime after it outputs the warning.
 	// This tells the new session "you're post-handoff, don't re-run /handoff"
 	// Both go under the successor's workDir, which may differ from our cwd.
-	// Record handoff time for cooldown enforcement (gt-058d).
+	// Record handoff time for cooldown enforcement.
 	recordHandoffState(plan, cwd, currentSession, "")
 
 	// NOTE: For self-handoff, we do NOT call KillPaneProcesses here.
@@ -520,7 +520,7 @@ func runHandoffAuto() error {
 		return nil
 	}
 
-	// Close any in-progress molecule steps before state save (gt-e26g).
+	// Close any in-progress molecule steps before state save.
 	cleanupMoleculeOnHandoff()
 
 	// Send handoff mail to self
@@ -558,7 +558,7 @@ func runHandoffAuto() error {
 }
 
 // runHandoffCycle performs a full session cycle — save state AND respawn.
-// This is the PreCompact-triggered session succession mechanism (gt-op78).
+// This is the PreCompact-triggered session succession mechanism.
 //
 // Unlike --auto (state only) or normal handoff (polecat→gt-done redirect),
 // --cycle always does a full respawn regardless of role. This enables
@@ -636,7 +636,7 @@ func runHandoffCycle() error {
 		return nil
 	}
 
-	// Close any in-progress molecule steps before cycling (gt-e26g).
+	// Close any in-progress molecule steps before cycling.
 	cleanupMoleculeOnHandoff()
 
 	// Send handoff mail to self (auto-hooked for successor).
@@ -661,7 +661,7 @@ func runHandoffCycle() error {
 	// Format: "session_id\nreason" — the reason enables isCompactResume()
 	// to detect compaction-triggered cycles and use a lighter continuation
 	// directive instead of full re-initialization. (GH#1965)
-	// The cooldown is recorded with it (gt-058d). Both go under the
+	// The cooldown is recorded with it. Both go under the
 	// successor's workDir, which may differ from our cwd, so the plan comes
 	// first.
 	//
@@ -691,7 +691,7 @@ func runHandoffCycle() error {
 	fmt.Fprintf(os.Stderr, "handoff --cycle: cycling session %s\n", currentSession)
 
 	// Refresh the tmux session env, which liveness checks read, so it names the
-	// agent the pane is about to run (gt-di8p).
+	// agent the pane is about to run.
 	updateSessionEnvForHandoff(reg, t, currentSession, os.LookupEnv)
 
 	// Respawn pane — this atomically kills current process and starts fresh
@@ -874,7 +874,7 @@ func agentNameForRole(role, workerName string) string {
 // authority — re-pinning the old preset made role_agents.<role> a write-once
 // setting, so the gastown witness kept spawning claude-opus after
 // role_agents.witness was set to claude-opus-cycle, and only an out-of-band
-// restart applied it (gt-di8p).
+// restart applied it.
 //
 // Two pins describe something live config does not, and are kept:
 //   - an explicit --agent override (config.EnvAgentOverride), which nothing
@@ -1099,7 +1099,7 @@ func buildRestartPlan(sessionName string, opts buildRestartCommandOpts) (restart
 			runtimeConfig = config.ResolveAgentConfig(townRoot, rigPath)
 		}
 		// Resolve ${VAR} references the same way the first-spawn path does, so
-		// a handoff re-exports the key rather than the reference (gt-yih1).
+		// a handoff re-exports the key rather than the reference.
 		// A reference to a settings/daemon.env entry is read by the
 		// command when it runs, so the secret stays out of argv (G3-18).
 		spawnEnv, err := config.ResolveSpawnEnv(townRoot, runtimeConfig.Env)
@@ -1117,8 +1117,7 @@ func buildRestartPlan(sessionName string, opts buildRestartCommandOpts) (restart
 		envMap["BD_ACTOR"] = gtRole
 		// The seat's bare name, matching config.AgentEnv at first spawn and
 		// the name gt done's rework lease compares; the compound address made
-		// every commit after the respawn read as another seat's divergence
-		// (gt-7a955).
+		// every commit after the respawn read as another seat's divergence.
 		maps.Copy(envMap, config.GitIdentityEnv(git.SeatIdentityFor(gtRole, "").Name))
 		if runtimeConfig.Session != nil && runtimeConfig.Session.SessionIDEnv != "" {
 			envMap["GT_SESSION_ID_ENV"] = runtimeConfig.Session.SessionIDEnv
@@ -1127,7 +1126,7 @@ func buildRestartPlan(sessionName string, opts buildRestartCommandOpts) (restart
 
 	// Record the agent the successor runs, so agent selection survives the
 	// handoff. After a role_agents re-resolution that is the newly resolved
-	// agent, not the preset this session was spawned with (gt-di8p).
+	// agent, not the preset this session was spawned with.
 	if resolvedAgent != "" {
 		envMap[config.EnvAgent] = resolvedAgent
 	}
@@ -1156,7 +1155,7 @@ func buildRestartPlan(sessionName string, opts buildRestartCommandOpts) (restart
 
 	// Add the provider settings from the current environment (not inherited
 	// by respawn-pane's fresh shell). Credentials are never among them: the
-	// respawn command is argv (gt-y3pgh.10). The agent's own env wins, as it
+	// respawn command is argv. The agent's own env wins, as it
 	// does at first spawn.
 	for k, v := range config.ProviderPassthroughEnv(getenv) {
 		if _, set := agentEnv[k]; !set {
@@ -1261,7 +1260,7 @@ func updateSessionEnvForHandoff(reg *session.PrefixRegistry, t *tmux.Tmux, sessi
 	// Same precedence rule as buildRestartCommandWithOpts: the pin loses to
 	// live config unless it is an explicit override. The session env must name
 	// the agent the pane is about to run, or liveness checks keep matching the
-	// previous agent's process names (gt-di8p). Pin and marker are both read
+	// previous agent's process names. Pin and marker are both read
 	// with the same priority as in buildRestartCommandWithOpts — a session env
 	// that disagrees with the command would report the wrong agent alive.
 	pinnedByOverride := getenv(config.EnvAgentOverride) == "1"
@@ -1383,7 +1382,7 @@ func sessionToGTRole(reg *session.PrefixRegistry, sessionName string) string {
 
 // townRootFrom is handoff's one town-root resolver: whatever walk returns, and
 // nothing else. A walk that fails or finds no town resolves to "" — there is no
-// second source to fall back to (gt-y3pgh.2.12).
+// second source to fall back to.
 func townRootFrom(walk func() (string, error)) string {
 	townRoot, err := walk()
 	if err != nil {
@@ -1397,7 +1396,7 @@ func townRootFrom(walk func() (string, error)) string {
 // (workspace.FindFromCwdOrError) when cwd detection fails: detached HEAD,
 // wrong branch, deleted worktree. The walker is the one source: handoff no
 // longer rescues a missing town root from the tmux global environment, which
-// went stale across a town move (gt-y3pgh.2.12).
+// went stale across a town move.
 func detectTownRootFromCwd() string {
 	return townRootFrom(workspace.FindFromCwdOrError)
 }
@@ -1538,7 +1537,7 @@ func respawnRemotePane(t *tmux.Tmux, targetSession, targetPane, restartCmd strin
 }
 
 // superviseHandoff runs run, which replaces sessionName's agent in its pane,
-// through the supervisor's Respawn (gt-4k3fj.4.1): a handoff is a restart,
+// through the supervisor's Respawn: a handoff is a restart,
 // so an e-stop, a parked seat or a gt down in progress refuses it and the
 // session keeps running. Respawn records the restart before run, because a
 // self-handoff's respawn ends this process. Outside a town there is nothing
@@ -1556,7 +1555,7 @@ func superviseHandoff(sessionName, verb, reason string, run func() error) error 
 // the session's first window, first pane (`session:0.0`, the target
 // GetPaneWorkDir reads). `list-panes -t <session>` targets the session's
 // *current* window instead, which follows whoever last attached, so a shell in
-// a second window is what that lists first (gt-uf8y2). The lookup asks through
+// a second window is what that lists first. The lookup asks through
 // a tmux client, so the session router sends a sandboxed session's question to
 // the sandbox's own tmux server; a host session is answered by the default
 // socket's server (sling 8, gt-nb840).
@@ -1953,7 +1952,7 @@ func collectGitStateWith(g handoffGit) string {
 }
 
 // cleanupMoleculeOnHandoff closes any in-progress molecule steps before session
-// handoff, preventing orphaned wisps from accumulating. (gt-e26g)
+// handoff, preventing orphaned wisps from accumulating.
 //
 // Without this, patrol agents (witness, refinery, deacon) that handoff mid-cycle
 // leave unfinished molecule steps open forever. The next session pours a new
@@ -2040,7 +2039,7 @@ func cleanupMoleculeOnHandoff() {
 
 // enforceHandoffCooldown sleeps if the last handoff was too recent.
 // This prevents tight restart loops when patrol agents (e.g., witness)
-// complete quickly on idle rigs and immediately hand off. (gt-058d)
+// complete quickly on idle rigs and immediately hand off.
 //
 // The cooldown is based on the modification time of the last_handoff_ts
 // file in the .runtime directory. If the file exists and was written

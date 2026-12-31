@@ -107,7 +107,7 @@ func runDown(cmd *cobra.Command, args []string) error {
 // downServices is gt down's teardown of the town-level services: the daemon,
 // Dolt, and the stray Dolt servers around them. None of it reads the rig
 // registry or needs tmux, so a town whose rigs.json will not load still gets
-// all of it (gt-sjtps). The fields are the seam a unit test replaces to watch
+// all of it. The fields are the seam a unit test replaces to watch
 // that happen without signaling the host's real daemon and Dolt, and without
 // reading the host's process table (docs/testing.md).
 type downServices struct {
@@ -122,7 +122,7 @@ type downServices struct {
 	// portConflict answers a dry run's imposter question: the pid holding the
 	// Dolt port that is not the town's server, and a description. nil reads the
 	// real lsof through doltserver.CheckPortConflict; a test sets it so the unit
-	// tier starts no external tool (gt-qpeei.20).
+	// tier starts no external tool.
 	portConflict func(townRoot string) (int, string)
 
 	// supervisor is how the town's daemon is supervised: it says whether the
@@ -150,8 +150,7 @@ type downSessionStops struct {
 func realDownSessionStops(t *tmux.Tmux, townRoot string, rigsConfig *config.RigsConfig, rigs []string) *downSessionStops {
 	// Every session gt down ends goes through the supervisor's operator
 	// stop: logged with the actor, and not refused by an e-stop, since an
-	// operator shutting the town down is what an e-stop asks for
-	// (gt-4k3fj.4.1).
+	// operator shutting the town down is what an e-stop asks for.
 	stop := downStop{tmux: t, sup: operatorSupervisor(townRoot), townRoot: townRoot, actor: operatorActor("gt down"), force: downForce}
 	return &downSessionStops{
 		polecats: func(force, dryRun bool) (int, int) {
@@ -189,8 +188,7 @@ func runDownIn(townRoot string) error {
 // to leave the town running either. The registry is only what names a rig's
 // sessions, so without it the session phases are skipped, reported, and the
 // shutdown still stops the daemon and Dolt, which need neither the registry
-// nor tmux, and still exits non-zero naming the load error (gt-52mgl,
-// gt-sjtps).
+// nor tmux, and still exits non-zero naming the load error.
 func runDownWith(townRoot string, svc downServices) error {
 	rigsConfig, rigsErr := config.LoadRigsConfigOrEmpty(constants.MayorRigsPath(townRoot))
 
@@ -198,7 +196,7 @@ func runDownWith(townRoot string, svc downServices) error {
 	// sessions they stop. A registry that will not load leaves nothing to
 	// name, so gt down does not open tmux for it: the legacy-socket sweep,
 	// --all's verification and --nuke go with the per-rig stops, and the
-	// services below are stopped without tmux (gt-sjtps).
+	// services below are stopped without tmux.
 	var t *tmux.Tmux
 	if rigsConfig != nil && svc.sessions == nil {
 		t = tmux.NewTmux()
@@ -247,7 +245,7 @@ func runDownWith(townRoot string, svc downServices) error {
 
 	// Phases 0.5 and 0.6: the per-rig agent sessions, polecats and crew. No
 	// registry means no tmux was opened for them, so they are reported as
-	// skipped and the services below still run (gt-sjtps).
+	// skipped and the services below still run.
 	crewStopped := 0
 	sessions := svc.sessions
 	if sessions == nil && t != nil {
@@ -303,7 +301,7 @@ func runDownWith(townRoot string, svc downServices) error {
 
 	// Phases 4 and 4b: the town-level services. They need neither the registry
 	// nor tmux, so they are stopped whether or not the session phases above
-	// ran (gt-sjtps).
+	// ran.
 	if !stopTownServices(townRoot, svc, downDryRun) {
 		allOK = false
 	}
@@ -311,7 +309,7 @@ func runDownWith(townRoot string, svc downServices) error {
 	// The tail of the shutdown reads tmux: the legacy-socket sweep, --all's
 	// verification and --nuke. A town whose registry would not load has no
 	// tmux open (see above), and the run already reports that and exits
-	// non-zero (gt-sjtps).
+	// non-zero.
 	if t != nil {
 		// Phase 4c: Clean up legacy socket sessions.
 		// Old binaries created sessions on the "default" tmux socket or on the
@@ -409,7 +407,7 @@ func runDownWith(townRoot string, svc downServices) error {
 	if rigsErr != nil {
 		// An unreadable registry is a failure with its own cause — the
 		// town-level services may well have stopped cleanly — so name it and
-		// the agents it left running, not "some services failed" (gt-sjtps).
+		// the agents it left running, not "some services failed".
 		// A dry run is included: it must not exit 0 over a town that a real
 		// run could not read.
 		fmt.Printf("%s Rig registry unreadable\n", style.Bold.Render("✗"))
@@ -447,7 +445,7 @@ func runDownWith(townRoot string, svc downServices) error {
 
 // reportRigSessionsSkipped warns that the session teardown was skipped because
 // the rig registry would not load, and why. It is the operator's notice that
-// the town stopped but the rigs did not (gt-sjtps).
+// the town stopped but the rigs did not.
 func reportRigSessionsSkipped(rigNames []string, rigsErr error) {
 	printDownStatus("Rig sessions", false,
 		fmt.Sprintf("%s not stopped: %v", rigAgentsNotStopped(rigNames), rigsErr))
@@ -457,7 +455,7 @@ func reportRigSessionsSkipped(rigNames []string, rigsErr error) {
 // in a container: the container stops through its supervisor's own compose
 // command, and no pid from daemon.lock or daemon.pid is signaled, because
 // that number comes from the container's namespace and names nothing — or an
-// unrelated process — on this host (gt-qpeei.20). handled is false for every
+// unrelated process — on this host. handled is false for every
 // other kind, which keeps the pid path gt down has always taken. It is also
 // false when the settings cannot be read and the town has no container
 // compose file: such a town is host-supervised, and the pid path is the one gt
@@ -516,7 +514,7 @@ func stopContainerDaemon(townRoot string, svc downServices, dryRun bool) (handle
 // .beads/dolt directories that would respawn one. It reports each phase as it
 // goes and returns whether every service it acted on reached the state it
 // wanted, so a town whose registry will not load stops the same services as
-// any other (gt-sjtps).
+// any other.
 func stopTownServices(townRoot string, svc downServices, dryRun bool) bool {
 	ok := true
 
@@ -653,7 +651,7 @@ func rigAgentsNotStopped(rigNames []string) string {
 // Returns the number of polecats stopped (or would be stopped in dry-run) and
 // the number whose stop failed.
 // rigsConfig is the town's rig registry; the caller skips this phase when it
-// is nil, which is what an unreadable rigs.json leaves it (gt-52mgl, gt-sjtps).
+// is nil, which is what an unreadable rigs.json leaves it.
 func stopAllPolecats(t *tmux.Tmux, stop downStop, townRoot string, rigsConfig *config.RigsConfig, rigNames []string, force bool, dryRun bool) (stopped, failed int) {
 	g := git.NewGit(townRoot)
 	rigMgr := rig.NewManager(townRoot, rigsConfig, g)
@@ -716,7 +714,7 @@ func stopAllPolecats(t *tmux.Tmux, stop downStop, townRoot string, rigsConfig *c
 // Returns the number of crew sessions stopped (or would be stopped in dry-run)
 // and the number whose stop failed.
 // rigsConfig is the town's rig registry; the caller skips this phase when it
-// is nil, which is what an unreadable rigs.json leaves it (gt-52mgl, gt-sjtps).
+// is nil, which is what an unreadable rigs.json leaves it.
 func stopAllCrew(t *tmux.Tmux, stop downStop, townRoot string, rigsConfig *config.RigsConfig, rigNames []string, dryRun bool) (stopped, failed int) {
 	g := git.NewGit(townRoot)
 	rigMgr := rig.NewManager(townRoot, rigsConfig, g)

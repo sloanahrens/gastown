@@ -38,7 +38,7 @@ func pushEscalatedBranch(g escalatePushGit) string {
 // pushExitStatus is git's exit status for a failed push, read from the
 // *git.GitError the push returns. It never reads the error's text: GitError
 // and a push's error both render captured stdout or stderr, which the
-// escalation line must not carry (gt-yxicfw).
+// escalation line must not carry.
 func pushExitStatus(err error) string {
 	var ge *git.GitError
 	if errors.As(err, &ge) {
