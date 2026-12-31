@@ -1,9 +1,9 @@
 package cmd
 
 // withSeatClaims returns the occupied seats followed by the claims none of them
-// already counts (gt-sofi3m): a sling's claim and the seat its spawn hooks name
-// one (agent, bead) (gt-il6mm7), and each covering seat counts one claim. A
-// parkedStale seat holds nothing (gt-t7k92), and a claim seat is the thing being
+// already counts: a sling's claim and the seat its spawn hooks name
+// one (agent, bead), and each covering seat counts one claim. A
+// parkedStale seat holds nothing, and a claim seat is the thing being
 // counted rather than the seat it becomes, so neither covers a claim.
 func withSeatClaims(sessions, claims []poolSession) []poolSession {
 	covering := map[string]int{}

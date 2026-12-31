@@ -250,7 +250,7 @@ func poolReconcileDispositionFor(townRoot string) func(rig, name string) (poleca
 // returned, and the note prints the seat as unknown rather than dropping it. A
 // submitted sandbox seat (DeadSubmitted) answers its sessionless disposition,
 // which reads idle-submitted; its live read has no session to say so, and the
-// note would otherwise tell the reader to act on a healthy seat (gt-6p3aas).
+// note would otherwise tell the reader to act on a healthy seat.
 func poolReconcileDispositionWith(read polecatDispositionFunc) func(rig, name string) (polecat.WorkstateDisposition, error) {
 	if read == nil {
 		return nil

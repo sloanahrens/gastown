@@ -7,7 +7,7 @@ type poolOccupancyTally struct {
 	Claim      int
 	DeadHooked int
 	// DeadHookedByClass splits DeadHooked by each seat's deadClass, which
-	// deadSeatClass names (gt-fp32o8).
+	// deadSeatClass names.
 	DeadHookedByClass map[string]int
 	Landing           int
 	Sessions          int
@@ -44,7 +44,7 @@ func (t *poolOccupancyTally) add(s poolSession) {
 // namedClassSplit returns byClass when every dead-hooked seat named its
 // disposition class, and nil when a seat's read named none: such a seat counts
 // under "", and a blank is not a name the pool count or the tick line can
-// print (gt-ueb3g2).
+// print.
 func namedClassSplit(byClass map[string]int) map[string]int {
 	if byClass[""] > 0 {
 		return nil
@@ -53,7 +53,7 @@ func namedClassSplit(byClass map[string]int) map[string]int {
 }
 
 // poolOccupancy counts the seats in sessions. Every seat counts toward a seat
-// cap except a parkedStale one, whose seat is released (gt-t7k92), so a
+// cap except a parkedStale one, whose seat is released, so a
 // parkedStale seat counts in no field. The flags are not exclusive, and nothing
 // is relabelled:
 //
@@ -73,8 +73,7 @@ func namedClassSplit(byClass map[string]int) map[string]int {
 // The one deliberate exception is the patrol's restart census, livePolecatCensus
 // in internal/daemon/patrol_scan_seatcap.go, which counts live sessions only. A
 // restart replaces a seat its crashed polecat already holds, so counting its
-// dead-hooked, landing and claim seats would hold that seat against itself
-// (gt-zwiww).
+// dead-hooked, landing and claim seats would hold that seat against itself.
 func poolOccupancy(sessions []poolSession) poolOccupancyCount {
 	c := poolOccupancyCount{ByAgent: map[string]poolOccupancyTally{}}
 	for _, s := range sessions {
