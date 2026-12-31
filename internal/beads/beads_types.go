@@ -34,8 +34,7 @@ const statusesSentinel = ".gt-statuses-configured"
 // ensuredMu guards the maps below and is held only for map access — never
 // across the bd work. Serializing one directory's setup against itself is
 // ensuredLocks' job (see lockEnsured), so setup work for distinct directories
-// runs concurrently instead of queueing behind one process-wide lock
-// (gt-ik4a1.4.11).
+// runs concurrently instead of queueing behind one process-wide lock.
 var (
 	ensuredMu    sync.Mutex
 	ensuredDirs  = make(map[string]bool)
@@ -97,7 +96,7 @@ func markEnsured(key string) {
 
 // FindTownRoot returns the Gas Town town root containing startDir: the
 // outermost directory holding a mayor/town.json. The walk itself belongs to
-// internal/workspace (gt-y3pgh.2) — this is beads' name for workspace.Find,
+// internal/workspace — this is beads' name for workspace.Find,
 // so rig repos that were originally standalone towns (and still carry their
 // own mayor/town.json) don't shadow the real town root above them.
 //
@@ -110,7 +109,7 @@ func markEnsured(key string) {
 // than naming it; FindTownRoot routes that refusal through
 // workspace.RefuseForbiddenRoot so an in-process caller reaching production
 // fails loudly under test, and a gt/bd subprocess falls back to its own beads
-// dir instead of production (gt-dr664).
+// dir instead of production.
 func FindTownRoot(startDir string) string {
 	root, err := workspace.Find(startDir)
 	if err != nil {
@@ -170,7 +169,7 @@ func ResolveRoutingTarget(townRoot, beadID, fallbackDir string) string {
 //
 // The sentinel file stores the configured custom and infra type lists. When
 // either list changes, the sentinel is detected as stale and types are
-// re-configured automatically (gt-zmy, gt-26f).
+// re-configured automatically.
 //
 // This function is thread-safe and idempotent.
 //
@@ -179,7 +178,7 @@ func ResolveRoutingTarget(townRoot, beadID, fallbackDir string) string {
 //
 // Under a bd gateway (BD_GATEWAY_URL set) this function does nothing: the gateway
 // owns the database, refuses bd init and bd config set, and rig add writes both
-// type keys into the rig's config.yaml instead (gt-nxehan).
+// type keys into the rig's config.yaml instead.
 func EnsureCustomTypes(beadsDir string) error {
 	return ensureCustomTypes(beadsDir, os.Getenv)
 }
@@ -255,7 +254,7 @@ func ensureCustomTypes(beadsDir string, getenv func(string) string) error {
 	// database (redirect mismatch, stale metadata, server not running).
 	// Without this check, the sentinel file below would cache a lie,
 	// causing all future EnsureCustomTypes calls to skip re-configuration.
-	// One bd read confirms both keys (gt-ik4a1.4.13).
+	// One bd read confirms both keys.
 	if err := verifyBDConfigSet(beadsDir, bdEnv, []configExpectation{
 		{key: "types.custom", want: customTypes},
 		{key: "types.infra", want: infraTypes},
@@ -280,7 +279,7 @@ func ensureCustomTypes(beadsDir string, getenv func(string) string) error {
 // Use this when the database rejects a custom type ("invalid issue type")
 // despite the sentinel claiming types are configured: sentinels written by
 // older gt versions (before the GH#2637 verify step) can cache a lie when
-// bd config set silently targeted the wrong database (gt-8po).
+// bd config set silently targeted the wrong database.
 func InvalidateTypeConfigCache(beadsDir string) {
 	// Hold this dir's lock so an in-flight setup cannot re-populate the cache
 	// behind the drop.
@@ -314,7 +313,7 @@ func setBDConfig(beadsDir string, env []string, key, value string) error {
 	util.SetDetachedProcessGroup(cmd)
 	// Set BEADS_DIR and BEADS_DOLT_SERVER_DATABASE explicitly to ensure bd
 	// operates on the correct database. Strip inherited values first — getenv()
-	// returns the first match (gt-uygpe).
+	// returns the first match.
 	cmd.Env = env
 	if output, err := bdConfigExecFn(cmd); err != nil {
 		return fmt.Errorf("configure %s in %s: %s: %w", key, beadsDir, strings.TrimSpace(string(output)), err)
@@ -330,7 +329,7 @@ type configExpectation struct {
 }
 
 // verifyBDConfigSet confirms every expectation against the database the pinned
-// env addresses, in ONE bd read (GH#2637; gt-ik4a1.4.13).
+// env addresses, in ONE bd read.
 //
 // bd config set returning 0 does not prove the write landed: it can silently
 // target another database (redirect mismatch, stale metadata, server not
@@ -556,7 +555,7 @@ func ensureDatabaseInitialized(beadsDir string) error {
 
 	// No database found — need to initialize. Name it: bd's own last resort is
 	// its built-in default "beads", which it creates on whatever server the
-	// environment points at (gt-170zk).
+	// environment points at.
 	dbName, err := InitDatabaseTarget(beadsDir)
 	if err != nil {
 		return err
@@ -578,7 +577,7 @@ func ensureDatabaseInitialized(beadsDir string) error {
 	util.SetDetachedProcessGroup(cmd)
 	initEnv := withDatabaseTarget(BuildMutationPinnedBDEnv(os.Environ(), beadsDir), dbName)
 	// This init builds its own argv, outside the wrapper's env paths, so the
-	// new-database opt-in is added here (be-d4v).
+	// new-database opt-in is added here.
 	cmd.Env = applyNewDatabaseOptIn(initEnv, initArgs)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		// Handle "already initialized" gracefully, matching install.go behavior.
@@ -587,7 +586,7 @@ func ensureDatabaseInitialized(beadsDir string) error {
 		outputStr := string(output)
 		if strings.Contains(outputStr, "already initialized") {
 			// Record the name even here: the workspace must not be left
-			// naming no database (gt-170zk).
+			// naming no database.
 			return EnsureMetadataDatabase(beadsDir, dbName)
 		}
 		return fmt.Errorf("bd init: %s: %w", strings.TrimSpace(outputStr), err)
@@ -595,7 +594,7 @@ func ensureDatabaseInitialized(beadsDir string) error {
 
 	// Record the name the init used: bd init --server writes dolt_mode=server
 	// without dolt_database (internal/rig/manager.go), leaving a workspace
-	// where later bd opens fall back to the default "beads" (gt-170zk).
+	// where later bd opens fall back to the default "beads".
 	if err := EnsureMetadataDatabase(beadsDir, dbName); err != nil {
 		return err
 	}
@@ -720,7 +719,7 @@ func ResetEnsuredDirs() {
 //
 // Without this filter, callers that merge the parsed value back into a
 // `bd config set` would pollute the config with strings like
-// "status.custom (not set)", which fail bd's regex validation (gt-kbi).
+// "status.custom (not set)", which fail bd's regex validation.
 //
 // Under machine mode bd prints {"key": ..., "value": ...} (value "" when the
 // key is unset), bare or inside the envelope; both are read too.

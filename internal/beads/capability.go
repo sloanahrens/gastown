@@ -21,7 +21,7 @@ func (b *Beads) UpdateOffersFlag(flag string) (bool, error) {
 
 // sampleOffersVerb reports whether the bd serving this store offers the sample
 // verb, read from its --help under ctx, and reads no database. A bd built
-// before the verb (be-1qqu) must be refused by name, not by its
+// before the verb must be refused by name, not by its
 // unknown-command exit.
 func (b *Beads) sampleOffersVerb(ctx context.Context) (bool, error) {
 	help, err := b.runWithStdinCtx(ctx, nil, "--help")

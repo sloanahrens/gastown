@@ -44,7 +44,7 @@ func SeedSampleFormula(f *Fake) {
 // the fake in the unit tier, *beads.Beads against a real bd in the integration
 // tier. newVerbs returns a seam that answers for the sample formula and for no
 // name the contract invents, so the fake and bd are held to one description of
-// the verb surface (gt-p85pw.11).
+// the verb surface.
 func RunFormulaContract(t *testing.T, newVerbs func(t *testing.T) beads.FormulaVerbs) {
 	t.Helper()
 

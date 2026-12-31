@@ -75,7 +75,7 @@ func sortedVerbNames(m map[string]string) []string {
 	return out
 }
 
-// TestFakeMethodSetMatchesClient is the one-interface rule (gt-7iwy0.4): the
+// TestFakeMethodSetMatchesClient is the one-interface rule: the
 // shared fake implements exactly beads.Client, beads.Admin and the named
 // seam interfaces (seamSurfaces) plus its listed test controls. A method on
 // the fake that is on none of them is a verb consumers would reach through
@@ -151,8 +151,8 @@ func TestContractCoversEveryClientMethod(t *testing.T) {
 	}
 }
 
-// engineVerbs is the third and last part of the one-interface rule
-// (gt-7iwy0.4): the *Beads methods that are neither Client nor Admin. Each is
+// engineVerbs is the third and last part of the one-interface rule:
+// the *Beads methods that are neither Client nor Admin. Each is
 // a bd verb or an engine-level operation a Client cannot express — a write
 // onto the store's own actor, a raw `bd sql` read, a database-level
 // migration — or a *Beads-only fast path over the preload snapshots. The

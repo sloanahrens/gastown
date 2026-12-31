@@ -210,7 +210,7 @@ func (b bdReservedKV) KVSet(key, value string) error {
 // TestFakeAdminContractHoldsUnderBDsKeyRule runs the admin contract on a store
 // that refuses bd's reserved "kv." namespace. A contract that writes such a key
 // fails the bd run only in the container tier, so this case catches it in the
-// unit tier (gt-dzvo3).
+// unit tier.
 func TestFakeAdminContractHoldsUnderBDsKeyRule(t *testing.T) {
 	t.Parallel()
 	RunAdminContract(t, func(t *testing.T) AdminClient { return bdReservedKV{New()} })
@@ -292,7 +292,7 @@ func TestWispGCCandidatesCascadeAndHooks(t *testing.T) {
 }
 
 // ListOptions.LabelsAny keeps an issue carrying at least one of the labels,
-// combines with Labels as an AND, and an empty entry names nothing (gt-5nq22).
+// combines with Labels as an AND, and an empty entry names nothing.
 func TestFakeListLabelsAny(t *testing.T) {
 	t.Parallel()
 	f := New()

@@ -96,7 +96,7 @@ func ParseRigFields(description string) *RigFields {
 // EnsureRigBead returns the rig identity bead, creating it if it doesn't exist.
 // This is idempotent: if the bead already exists, it is returned as-is.
 // Handles races and Dolt query hiccups where Show may fail even when the bead
-// exists (gt-d8681).
+// exists.
 func EnsureRigBead(c Client, name string, fields *RigFields) (*Issue, error) {
 	prefix := "gt"
 	if fields != nil && fields.Prefix != "" {
@@ -176,7 +176,7 @@ func createRigBeadOnStore(b *Beads, name string, fields *RigFields) (*Issue, err
 	if err != nil && strings.Contains(err.Error(), "invalid issue type") {
 		// The database rejected type=rig even though EnsureCustomTypes reported
 		// types configured: a stale .gt-types-configured sentinel can cache a
-		// lie when an older gt wrote type config to the wrong target (gt-8po).
+		// lie when an older gt wrote type config to the wrong target.
 		// Invalidate the cache, re-configure against the database, retry once.
 		InvalidateTypeConfigCache(b.getResolvedBeadsDir())
 		if typesErr := EnsureCustomTypes(b.getResolvedBeadsDir()); typesErr != nil {
