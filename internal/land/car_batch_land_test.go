@@ -115,7 +115,11 @@ func TestLandBatchLandsNothing(t *testing.T) {
 				t.Fatalf("outcomes = %+v; want one per work in order", out)
 			}
 			for _, o := range out {
-				if !o.Left || o.Err != nil || o.Result.LandedCommit != "" {
+				if tc.wantErr == "read-back" {
+					if o.Left || !errors.Is(o.Err, ErrReadBack) || o.Result.LandedCommit != "" {
+						t.Errorf("outcome = %+v; want an ErrReadBack outcome with nothing landed", o)
+					}
+				} else if !o.Left || o.Err != nil || o.Result.LandedCommit != "" {
 					t.Errorf("outcome = %+v; want Left with nothing written", o)
 				}
 				if b := bw.bead(t, o.Work.BeadID); b.Status != "hooked" || !beads.HasLabel(b, LabelReadyToLand) || strings.Contains(b.Notes, LandingNoteMarker) {
