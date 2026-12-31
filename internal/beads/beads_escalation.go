@@ -271,7 +271,7 @@ func escalationLabels(fields *EscalationFields) []string {
 // every escalation description is multi-line. Another Client creates through
 // its own Create, which is the seam it has.
 func CreateEscalationBead(c Client, title string, fields *EscalationFields) (*Issue, error) {
-	// Guard against flag-like titles (gt-e0kx5: --help garbage beads)
+	// Guard against flag-like titles (--help garbage beads)
 	if IsFlagLikeTitle(title) {
 		return nil, fmt.Errorf("refusing to create escalation bead: %w (got %q)", ErrFlagTitle, title)
 	}
@@ -778,7 +778,7 @@ var escalationStoreRead = readEscalationStore
 // escalationStores is the town store and every Dolt rig store the town's routes
 // name (gt-lqlupr). A tracker-backed route is not a Dolt store, and a route
 // whose beads directory is absent on disk (fs.ErrNotExist: an aliased rig never
-// checked out, gt-3vh2) holds no escalation, so neither is read; any other
+// checked out) holds no escalation, so neither is read; any other
 // stat error is an error naming the store, never a quiet skip; two routes that resolve to
 // one directory are read once. A routes file that cannot be read is an error.
 func escalationStores(b *Beads) ([]escalationStore, error) {

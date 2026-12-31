@@ -42,8 +42,7 @@ type CensusBudget struct {
 // post-install census; until then the names and numbers stay as measured.
 var censusCallerBudgets = []CensusBudget{
 	// Baseline 762 calls, 12.7 a minute: one ready-to-land list per rig per
-	// metrics sample (gt-hw6ih moves the column onto the landing worker's
-	// published count).
+	// metrics sample.
 	{Caller: "metrics.queueLandingColumn", CallsPerMinute: 12.70},
 	// Baseline 685 calls, 11.4 a minute: the landing worker re-reading every
 	// held bead each pass (gt-r9pj9). Summed through censusWrapperReads
@@ -53,7 +52,7 @@ var censusCallerBudgets = []CensusBudget{
 	// minute (gt-z0dcj).
 	{Caller: "daemon.(*Daemon).showRigBead", CallsPerMinute: 7.70},
 	// Baseline 414 calls, 6.9 a minute: the per-rig poll of ready-to-land,
-	// which stays (gt-r9pj9 leaves it alone). Summed through censusWrapperReads
+	// which stays. Summed through censusWrapperReads
 	// (gt-krmal).
 	{Caller: "landworker.RetryBeads.List", CallsPerMinute: 8.63},
 	// Re-based above its baseline rate (gt-1rub5): the scan reads each of the

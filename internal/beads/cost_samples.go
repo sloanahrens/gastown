@@ -10,7 +10,7 @@ import (
 )
 
 // Cost sample kinds. Every Sample carries one of these; bd keeps the rows in
-// one samples table and filters its list by kind (beads be-1qqu).
+// one samples table and filters its list by kind.
 const (
 	// SampleKindDeepSeekBalance is a DeepSeek account balance reading.
 	SampleKindDeepSeekBalance = "deepseek_balance"

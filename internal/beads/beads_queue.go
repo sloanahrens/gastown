@@ -168,7 +168,7 @@ func QueueBeadID(name string, isTownLevel bool) string {
 // The created_by field is populated from BD_ACTOR for provenance tracking;
 // Client.Create records the actor the raw call passed.
 func CreateQueueBead(c Client, id, title string, fields *QueueFields) (*Issue, error) {
-	// Guard against flag-like titles (gt-e0kx5: --help garbage beads)
+	// Guard against flag-like titles (--help garbage beads)
 	if IsFlagLikeTitle(title) {
 		return nil, fmt.Errorf("refusing to create queue bead: %w (got %q)", ErrFlagTitle, title)
 	}

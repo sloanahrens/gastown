@@ -137,7 +137,7 @@ func testContainerEnv() []string {
 
 // bdContainerSubprocessTimeout is the budget for a non-init bd call against
 // testutil's Dolt container. The shared container stalls calls under gate
-// load well past the steady-state 60s (gt-elvf4: a refinery test failed on a
+// load well past the steady-state 60s (a refinery test failed on a
 // 60s bd create); init keeps its own, larger bdInitSubprocessTimeout.
 const bdContainerSubprocessTimeout = 3 * time.Minute
 
@@ -210,7 +210,7 @@ func RunTestContainerInit(ctx context.Context, dir string, args []string, env []
 const testInitQuitGrace = 10 * time.Second
 
 // quitOnTimeout makes cmd's context deadline send bd SIGQUIT instead of
-// SIGKILL, so a hung test init (gt-16rk2: one sat in Wait4 for 5 minutes)
+// SIGKILL, so a hung test init (one sat in Wait4 for 5 minutes)
 // fails with bd's goroutine dump in its output: where it waited (the server,
 // a lock, a migration) is what the next diagnosis needs. WaitDelay bounds the
 // rest: a bd that ignores the signal is killed, and a child that inherited the
@@ -245,7 +245,7 @@ var testServerPorts struct {
 // RegisterTestServerPort records port as a Dolt test container this process
 // started. Only an isolated client on a registered port passes
 // BEADS_TEST_SERVER=1 to bd, which lets bd connect testdb_* databases; on any
-// other port bd's test-database firewall stays on (gt-fcxe9.9, deep review
+// other port bd's test-database firewall stays on (deep review
 // B2-03: an isolated client on 3307 used to mint testdb_* on production).
 // productionDoltPort and non-positive ports are ignored. testutil calls this
 // for every container it starts; nothing else should.

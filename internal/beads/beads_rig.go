@@ -217,7 +217,7 @@ func createRigBeadOverClient(c Client, name string, fields *RigFields) (*Issue, 
 
 // rigBeadIdentity validates a rig bead's name and state and returns its ID.
 func rigBeadIdentity(name string, fields *RigFields) (string, error) {
-	// Guard against flag-like rig names (gt-e0kx5: --help garbage beads)
+	// Guard against flag-like rig names (--help garbage beads)
 	if IsFlagLikeTitle(name) {
 		return "", fmt.Errorf("refusing to create rig bead: %w (got %q)", ErrFlagTitle, name)
 	}

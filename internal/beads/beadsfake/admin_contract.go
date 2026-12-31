@@ -91,7 +91,7 @@ func RunVersionContract(t *testing.T, newImpl func(t *testing.T) AdminClient) {
 // each refused — the refused writes leaving no row behind.
 //
 // It is separate from RunAdminContract because the bd on PATH predates the
-// samples table (beads be-1qqu): a store backed by that bd refuses the write by
+// samples table: a store backed by that bd refuses the write by
 // name and cannot answer the case, so only a store whose bd offers the verb
 // runs it. beadsfake's Fake runs it in the unit tier.
 func RunCostSamplesContract(t *testing.T, newClient func(t *testing.T) beads.Client) {
@@ -204,7 +204,7 @@ func contractCostSamples(t *testing.T, s *scope) {
 // behind.
 //
 // It is separate from RunAdminContract for the reason RunCostSamplesContract is:
-// a bd that predates the samples table (beads be-1qqu) refuses the write by name
+// a bd that predates the samples table refuses the write by name
 // and cannot answer the case, so only a store whose bd offers the verb runs it.
 // beadsfake's Fake runs it in the unit tier.
 func RunUsageRecordsContract(t *testing.T, newClient func(t *testing.T) beads.Client) {

@@ -240,7 +240,7 @@ type AgentFieldUpdates struct {
 // CompletionMetadata holds the fields written by gt done to record
 // polecat work completion on the agent bead. The witness survey-workers
 // step reads these fields to discover completion state from beads
-// instead of POLECAT_DONE mail (nudge-over-mail redesign, gt-x7t9).
+// instead of POLECAT_DONE mail (nudge-over-mail redesign).
 type CompletionMetadata struct {
 	ExitType       string // COMPLETED, ESCALATED, DEFERRED, PHASE_COMPLETE
 	MRID           string // MR bead ID (empty if no MR)
