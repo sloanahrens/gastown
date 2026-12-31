@@ -357,6 +357,9 @@ type Result struct {
 	RiskPaths []string
 	// RiskPathReviewSkippedBy is the label that left RiskPaths empty (RiskPathsRecorded).
 	RiskPathReviewSkippedBy string
+	// BatchBeads are the beads that landed together with this one, set only by a
+	// batch landing; a single landing leaves it empty.
+	BatchBeads []string
 	// Deferred is the record a deferred landing wrote durably and did not write
 	// onto its bead: set when DeferBookkeeping is on and that write succeeded,
 	// nil when the landing recorded both halves in one pass or its durable
@@ -2695,7 +2698,7 @@ func (l *Lander) recordDurable(g Repo, w Work, res Result) (LandingRecord, error
 		GateResult: gateRecord(res), OMVerdict: res.Verdict.Verdict, OMScore: res.Verdict.Score,
 		Route: route, Agent: w.Agent, Priority: w.Priority, SPEstimate: w.SPEstimate,
 		SPMinutes: w.SPMinutes, SPSlung: w.SPSlung, LandedAt: l.now().UTC(), RiskPaths: res.RiskPaths,
-		RiskPathReviewSkippedBy: res.RiskPathReviewSkippedBy,
+		RiskPathReviewSkippedBy: res.RiskPathReviewSkippedBy, BatchBeads: res.BatchBeads,
 	}
 	l.landingSize(g, &rec, res.Base, res.LandedCommit)
 	if err := l.writeLandedRef(g, rec); err != nil {

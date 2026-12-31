@@ -1636,6 +1636,79 @@ func TestSweepRunNote(t *testing.T) {
 	})
 }
 
+// TestSweepRunCarriesTheRaceTrialLine: the race tier's integration-tagged trial
+// prints its result on stderr, where the tail can drop it; the runner reads it
+// line by line and joins it into the race tier's note only.
+func TestSweepRunCarriesTheRaceTrialLine(t *testing.T) {
+	t.Parallel()
+	const (
+		trial       = "tier-sweep: race: integration-tagged trial: 45s, peak memory 104857600 bytes, passed=5 failed=0"
+		failedTrial = "tier-sweep: race: integration-tagged trial: 12s, peak memory 4096 bytes, passed=7 failed=2 failed: ./internal/cmd~tagged ./pkg/b~tagged"
+		noiseLine   = "internal/daemon: package still building\n"
+	)
+	noise := strings.Repeat(noiseLine, maxStderrCapture/len(noiseLine)+2)
+	// runCase runs a fake sweep written by write and returns the read tiers and log dir.
+	runCase := func(t *testing.T, tiers []string, write func(stdout, stderr io.Writer, logDir string)) (map[string]tierRead, string) {
+		t.Helper()
+		h := newHarness(t, nil, func(_ []string, o map[string]string, stdout, stderr io.Writer) int {
+			write(stdout, stderr, o[tiersweep.EnvLogDir])
+			return 0
+		})
+		return runAndReadAll(t, h, tiers...), filepath.Join(h.out, "logs")
+	}
+	bothGreen := func(stdout, stderr io.Writer, logDir string) {
+		fmt.Fprintf(stdout, "tier-sweep: integration GREEN passed=2 failed=0 skipped=0 (logs %s) in 1s\n", logDir)
+		fmt.Fprintf(stdout, "tier-sweep: race GREEN passed=3 failed=0 skipped=0 (logs %s) in 2s\n", logDir)
+	}
+	t.Run("a trial line past the stderr cap reaches only the race note", func(t *testing.T) {
+		t.Parallel()
+		got, _ := runCase(t, []string{"integration", "race"}, func(stdout, stderr io.Writer, logDir string) {
+			bothGreen(stdout, stderr, logDir)
+			fmt.Fprintln(stderr, trial)
+			io.WriteString(stderr, noise)
+		})
+		if !strings.Contains(got["race"].Note, trial) || strings.Contains(got["integration"].Note, trial) {
+			t.Errorf("notes race=%q integration=%q, want the trial line only in race", got["race"].Note, got["integration"].Note)
+		}
+	})
+	t.Run("no trial line leaves every note as it was", func(t *testing.T) {
+		t.Parallel()
+		got, _ := runCase(t, []string{"integration", "race"}, func(stdout, stderr io.Writer, logDir string) {
+			bothGreen(stdout, stderr, logDir)
+			io.WriteString(stderr, noise)
+		})
+		want := fmt.Sprintf("output truncated: %d bytes dropped from the head", len(noise)-maxStderrCapture)
+		if got["integration"].Note != want || got["race"].Note != want {
+			t.Errorf("notes integration=%q race=%q, want %q", got["integration"].Note, got["race"].Note, want)
+		}
+	})
+	t.Run("a failed trial names its packages beside a GREEN summary", func(t *testing.T) {
+		t.Parallel()
+		got, logDir := runCase(t, []string{"race"}, func(stdout, stderr io.Writer, logDir string) {
+			fmt.Fprintf(stdout, "tier-sweep: race GREEN passed=9 failed=0 skipped=0 (logs %s) in 30s\n", logDir)
+			fmt.Fprintln(stderr, failedTrial)
+		})
+		g := got["race"]
+		wantSummary := fmt.Sprintf("tier-sweep: race GREEN passed=9 failed=0 skipped=0 (logs %s) in 30s", logDir)
+		if g.Result.Verdict != "GREEN" || g.Summary != wantSummary {
+			t.Errorf("race = %+v, summary %q, want GREEN with summary %q", g.Result, g.Summary, wantSummary)
+		}
+		if !strings.Contains(g.Note, "./internal/cmd~tagged") || !strings.Contains(g.Note, "./pkg/b~tagged") {
+			t.Errorf("race note %q does not name both failed trial packages", g.Note)
+		}
+	})
+	t.Run("an unterminated trial line is flushed", func(t *testing.T) {
+		t.Parallel()
+		got, _ := runCase(t, []string{"race"}, func(stdout, stderr io.Writer, logDir string) {
+			bothGreen(stdout, stderr, logDir)
+			io.WriteString(stderr, trial)
+		})
+		if !strings.Contains(got["race"].Note, trial) {
+			t.Errorf("race note %q does not hold the unterminated trial line %q", got["race"].Note, trial)
+		}
+	})
+}
+
 // TestRunnerTurnsTheContainerTriggerOff: the runner container holds no town, so
 // the container-package trigger cannot keep its state there: every record fails
 // and no skip is ever found, so each container package runs and the run prints a

@@ -690,6 +690,10 @@ type LandingRecord struct {
 	// RiskPathReviewSkippedBy is the label that left RiskPaths empty; the note
 	// carries RiskPathReviewSkippedLine in place of the paths.
 	RiskPathReviewSkippedBy string `json:"risk_path_review_skipped_by,omitempty"`
+	// BatchBeads are the beads a batch landing landed with this one. It is
+	// written to the landings file only, not the note block, and a single
+	// landing leaves it empty and out of the JSON.
+	BatchBeads []string `json:"batch_beads,omitempty"`
 	// Agent is the agent the polecat's seat ran on, from its agent bead. A
 	// crew landing has no seat and records none, so the field is left out of
 	// the JSON and the note rather than written empty.

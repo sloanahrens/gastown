@@ -65,6 +65,7 @@ const (
 	// failedLabel opens the group a summary line carries its reasons in, as
 	// tiersweep.Summary writes it and the daemon reads it.
 	failedLabel = " failed: "
+	trialPrefix = tiersweep.Name + ": " + tiersweep.TierRace + ": integration-tagged trial: " // the race trial line on stderr
 )
 
 // sweepNoExit is what the Sweep seam and the built sweep's run return when the
@@ -260,6 +261,13 @@ func sweepTiers(opts options, work string, d Deps, stdout, stderr io.Writer) (ti
 	// log, and only the copy the result is built from is capped, at its end
 	// (gt-dibnm).
 	captured, sweepErrs := newTail(maxCaptureBytes), newTail(maxStderrCapture)
+	// Read the trial line from the stderr stream: the tail can drop it.
+	var trialLine string
+	errLines := &lineFeeder{feed: func(line string) {
+		if strings.HasPrefix(line, trialPrefix) {
+			trialLine = line
+		}
+	}}
 	// The progress record is written before the sweep starts, with the first tier
 	// running, and again whenever a summary line on the sweep's stdout changes it,
 	// so the dashboard can name the tier running now (gt-58mdg5). One goroutine
@@ -292,10 +300,11 @@ func sweepTiers(opts options, work string, d Deps, stdout, stderr io.Writer) (ti
 	}
 	code := d.Sweep(sweepArgs(work, opts.Tiers), overrides,
 		io.MultiWriter(stdout, captured, lines),
-		io.MultiWriter(stderr, sweepErrs))
+		io.MultiWriter(stderr, sweepErrs, errLines))
 	// A final summary line the sweep wrote without its newline is fed here, once
 	// the sweep has returned and no more of its stdout can arrive.
 	lines.Flush()
+	errLines.Flush()
 	// No exit status is no verdict: a sweep that was killed or never started did
 	// not produce one, so the run reports that it could not produce a result
 	// rather than recording a tier it does not know about (gt-dibnm).
@@ -303,7 +312,7 @@ func sweepTiers(opts options, work string, d Deps, stdout, stderr io.Writer) (ti
 		fmt.Fprintf(stderr, "%s: the sweep did not exit (%d): it was killed or never started\n", name, code)
 		return nil, false
 	}
-	return tiersFrom(opts.Tiers, reportOf(captured, sweepErrs), code, opts.logDir()), true
+	return tiersFrom(opts.Tiers, reportOf(captured, sweepErrs, trialLine), code, opts.logDir()), true
 }
 
 // recordProgress writes the progress record into dir. A write that fails is
@@ -455,13 +464,14 @@ type sweepReport struct {
 	// dropped is the note a result carries when the runner had to discard
 	// output, and empty when it kept everything the sweep printed.
 	dropped string
+	trial   string // the last race trial line on stderr, or empty
 }
 
 // reportOf reads the captures back once the sweep has exited. What the sweep
 // printed beyond the caps is gone, and a run that lost part of its evidence says
 // so in the result rather than reading as if it saw everything (gt-dibnm).
-func reportOf(stdout, stderrTail *tail) sweepReport {
-	rep := sweepReport{stdout: stdout.text(), stderr: stderrTail.text()}
+func reportOf(stdout, stderrTail *tail, trial string) sweepReport {
+	rep := sweepReport{stdout: stdout.text(), stderr: stderrTail.text(), trial: trial}
 	if dropped := stdout.dropped + stderrTail.dropped; dropped > 0 {
 		rep.dropped = fmt.Sprintf("output truncated: %d bytes dropped from the head", dropped)
 	}
@@ -522,6 +532,9 @@ func tiersFrom(tiers []string, rep sweepReport, code int, logDir string) []sweep
 			var contradiction string
 			line, contradiction = redOnFailure(line, tier, code)
 			note = joinNotes(note, contradiction)
+		}
+		if tier == tiersweep.TierRace && rep.trial != "" {
+			note = joinNotes(note, sanitize(rep.trial, maxSummaryBytes))
 		}
 		out = append(out, sweeprunner.Tier{Tier: tier, Summary: withinCap(line), Note: note})
 	}

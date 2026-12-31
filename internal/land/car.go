@@ -87,7 +87,13 @@ func (l *Lander) finishCar(ctx context.Context, c *car, res Result, verdict Verd
 		return Result{}, &InfraError{Stage: "read-back", Err: fmt.Errorf("%w: %v", ErrReadBack, err)}
 	}
 	l.logf("%s: landed %s on %s/%s (patch-id %s)", w.BeadID, shortSHA(merged), remote, w.Target, shortSHA(patchID))
+	return l.recordLanded(g, w, base, res)
+}
 
+// recordLanded records a landed car: it deletes the stored review the landing
+// spent, writes the durable record (and the bead half unless deferred), and
+// runs the follow-up feed. A batch landing records each member through it.
+func (l *Lander) recordLanded(g Repo, w Work, base string, res Result) (Result, error) {
 	// A landed bead's stored review is spent, and nothing expires it: leaving it
 	// keeps one record per bead forever. A failed delete is logged
 	// and changes nothing else, so the landing stays landed.
