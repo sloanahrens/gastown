@@ -615,6 +615,9 @@ GATE_WALLS = -jsonl .runtime/metrics/gate-walls.jsonl -run gate-$$(date +%s)-$$$
 gate-test: GATE_START := $(shell date +%s)
 gate-test:
 	@old=$$(umask); umask 022; echo "gate: umask was $$old, running under 0022" >&2
+	@# In CI pin tracked file times from their object ids so a fresh checkout hits Go's test cache;
+	@# a local checkout keeps its times, so only CI runs it.
+	@if [ "$$GITHUB_ACTIONS" = true ]; then umask 022; go run ./internal/presubmit/cmd/stabletimes || echo "gate: WARNING: could not set stable file times; the gate continues" >&2; fi
 	@echo "gate: build (go build ./... and the nested modules: $(NESTED_MODULES))" >&2
 	@umask 022; $(CPU_CLASS) go build ./... || { echo "gate: FAILED at build" >&2; exit 1; }
 	@# -o into a temp dir: `go build ./...` over a module with one main
