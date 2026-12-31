@@ -32,7 +32,7 @@ type Event struct {
 }
 
 // WorkspaceUnresolved is the workspace id stamped on an event whose town
-// workspace map cannot be read, so the event is still written (gt-91ty4).
+// workspace map cannot be read, so the event is still written.
 const WorkspaceUnresolved = "unresolved"
 
 // Visibility levels for events.
@@ -60,13 +60,13 @@ const (
 	// or `gt session restart` brought a seat back. It is the agent's own
 	// session_start (TypeSessionStart), seen from the command that asked for
 	// it — the record exists even when the session never gets far enough to
-	// prime and emit its own (gt-tcrgb, gt-i057g).
+	// prime and emit its own.
 	TypeWake = "wake"
 
 	// TypeHandoffNoPersist records a handoff whose mail never reached Dolt.
 	// A false handoff: the command failed and the successor will find an
 	// empty hook, so it is distinct from TypeHandoff rather than a field on
-	// one (gt-i057g).
+	// one.
 	TypeHandoffNoPersist = "handoff_nopersist"
 
 	// TypeOverrunStop records the overrun guard ending a bead's run: it
@@ -111,8 +111,8 @@ const (
 	TypeEscalationClosed  = "escalation_closed"
 	TypeEscalationDropped = "escalation_dropped" // gt escalate call itself failed — the alert never reached a bead
 	TypePatrolComplete    = "patrol_complete"
-	TypeDogCycleOutcome   = "dog_cycle_outcome" // A daemon dog job cycle with a failed step, recorded so a failure reaches readers of the feed (gt-i3rpw)
-	TypePatrolFailed      = "patrol_failed"     // A daemon patrol pass that failed and will be retried, recorded so the failure reaches readers of the feed (gt-f5oavm)
+	TypeDogCycleOutcome   = "dog_cycle_outcome" // A daemon dog job cycle with a failed step, recorded so a failure reaches readers of the feed
+	TypePatrolFailed      = "patrol_failed"     // A daemon patrol pass that failed and will be retried, recorded so the failure reaches readers of the feed
 
 	// Merge queue events (emitted by refinery)
 	TypeMergeStarted = "merge_started"
@@ -120,7 +120,7 @@ const (
 	TypeMergeFailed  = "merge_failed"
 	TypeMergeSkipped = "merge_skipped"
 
-	// Destructive Dolt cleanup audit events (gt-87a). Intent is written before
+	// Destructive Dolt cleanup audit events. Intent is written before
 	// the first DROP so a crash mid-cleanup still leaves a durable record.
 	TypeDoltCleanupIntent = "dolt_cleanup_intent" // Forced cleanup about to remove databases
 	TypeDoltCleanupDone   = "dolt_cleanup_done"   // Forced cleanup finished (even if 0 removed)
@@ -131,7 +131,7 @@ const (
 	TypeSchedulerDispatchFailed = "scheduler_dispatch_failed" // Bead dispatch failed (requeued)
 	TypeSchedulerCloseRetry     = "scheduler_close_retry"     // Context close needed last-resort attempt
 
-	// Container-gate slot telemetry (gt-dc81): one slot_wait per grant, one
+	// Container-gate slot telemetry: one slot_wait per grant, one
 	// slot_hold per release, so the cost of serializing container-backed suites
 	// townwide is measurable after the fact instead of inferred from panes.
 	TypeSlotWait = "slot_wait"
@@ -146,7 +146,7 @@ const (
 	// TypePolecatBranchRepairFailed records a session start whose worktree
 	// repair (moving off the base branch) did not run. It exists for the
 	// witness restart path, which discards the stderr warning that would
-	// otherwise be the only report (gt-ns8t).
+	// otherwise be the only report.
 	TypePolecatBranchRepairFailed = "polecat_branch_repair_failed"
 )
 
@@ -158,7 +158,7 @@ const EventsFile = ".events.jsonl"
 // see internal/cmd.AllRoles and detectActor). Named here, rather than
 // inlined at each call site, so gt doctor's test-leaks tolerance list
 // (internal/doctor.BuiltinActorPrefixes) can be verified against the same
-// values that actually get logged (gt-9pn).
+// values that actually get logged.
 const (
 	ActorGt     = "gt"     // town-infrastructure events: boot, halt, spawn
 	ActorDaemon = "daemon" // daemon-originated events, e.g. mass-death detection
@@ -169,7 +169,7 @@ const (
 // actor ("gt-opal", "hq-deacon"), a prefix the town does not know, so gt
 // doctor's test-leaks check would read the town's own housekeeping as leaked
 // test fixtures. The stamp is the whole test: a fixture actor logged with any
-// other caller is still reported (gt-d9423, gt-rqajq).
+// other caller is still reported.
 const (
 	CallerDaemon = "daemon"    // daemon crash detection and idle reap
 	CallerDoctor = "gt doctor" // gt doctor fix zombie-sessions / orphan-processes / orphan-sessions
@@ -185,7 +185,7 @@ var townProcessSessionCallers = map[string]bool{
 
 // IsTownProcessSessionCaller reports whether caller is a stamp the test-leaks
 // tripwire tolerates, the writer being the town rather than a test fixture
-// that reached the live events log (gt-x9o).
+// that reached the live events log.
 func IsTownProcessSessionCaller(caller string) bool {
 	return townProcessSessionCallers[caller]
 }
@@ -254,12 +254,12 @@ func writeFromCwd(event Event, findRoot func() (string, error)) error {
 func writeVia(event Event, underTest bool, getenv func(string) string, findRoot func() (string, error)) error {
 	// Test binaries often run with cwd inside a real checkout under the
 	// production town root; resolving from cwd would append fixture events
-	// to the operator's live ~/gt/.events.jsonl (gt-x9o). Tests that want
+	// to the operator's live ~/gt/.events.jsonl. Tests that want
 	// event output must pass an explicit town root via the *To variants.
 	//
 	// GT_TEST_HERMETIC covers gt subprocesses spawned by tests: they are not
 	// test binaries themselves, so testing.Testing() is false, but their cwd
-	// may still resolve to the operator's live town (gt-lwi). The hermetic
+	// may still resolve to the operator's live town. The hermetic
 	// test harness (internal/testutil) sets this variable.
 	if underTest || getenv("GT_TEST_HERMETIC") == "1" {
 		return nil
@@ -320,7 +320,7 @@ func writeTo(townRoot string, event Event) error {
 // payload's "rig" mapped through internal/workspaceid, or the town default
 // when the payload names none. An unreadable or malformed map, and a rig that
 // is present but not a usable prefix, are WorkspaceUnresolved rather than a
-// dropped event or a guessed id (gt-91ty4).
+// dropped event or a guessed id.
 func workspaceOf(townRoot string, payload map[string]interface{}) string {
 	m, err := loadWorkspaceMap(townRoot)
 	if err != nil {
@@ -642,8 +642,8 @@ type SessionStartInfo struct {
 // SessionPayload creates a payload for session start/end events.
 //
 // reason and caller are always emitted, even when empty-resolved, so a burst
-// of session_starts can be attributed without cross-referencing process PIDs
-// (gt-uj9k). "who requested it and why" is the field pair that was missing
+// of session_starts can be attributed without cross-referencing process PIDs.
+// "who requested it and why" is the field pair that was missing
 // when 4-8 unlogged refinery respawns went unexplained.
 func SessionPayload(info SessionStartInfo) map[string]interface{} {
 	p := map[string]interface{}{

@@ -9,8 +9,7 @@ import (
 // before gt done recorded the exit type, and one whose exit type is the
 // completed exit. An escalated or deferred exit submits nothing, and a status
 // the package cannot read or does not know is not read as a submission and is
-// not known either, so a reader that must rule out a duplicate can refuse
-// (gt-qqmae).
+// not known either, so a reader that must rule out a duplicate can refuse.
 func TestDoneEventIsSubmission(t *testing.T) {
 	t.Parallel()
 	unknown := strings.ToLower(DoneStatusEscalated)

@@ -59,7 +59,7 @@ func mustTime(t *testing.T, s string) time.Time {
 
 // A seat-to-seat handoff is the same run: a bead slung again by a seat — to the
 // same seat or another one — keeps the dispatch it first went out on, and a
-// done event ends the run so the dispatch after it starts over (gt-m14shr).
+// done event ends the run so the dispatch after it starts over.
 func TestDispatchStartCountsTheBeadsFirstDispatch(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -213,7 +213,7 @@ func TestDispatchStartsMatchesDispatchStartForEveryBead(t *testing.T) {
 
 // The clock a reader keeps current from the lines appended since its last read
 // must answer what a whole-log read answers: the dashboard's Age column and the
-// overrun guard read the same map (gt-tzbtf). Every chunk boundary is tried,
+// overrun guard read the same map. Every chunk boundary is tried,
 // including ones that split a bead's events.
 func TestDispatchClockMatchesAWholeLogReadInAnyChunking(t *testing.T) {
 	t.Parallel()
@@ -260,8 +260,7 @@ func TestDispatchClockStartsIsACopy(t *testing.T) {
 
 // A sling dated before a run's end belongs to the run that ended, even when the
 // log lists it after the end (a line written late): it must not start the next
-// run's clock. A sling dated exactly at the end is the new run's dispatch
-// (gt-tzbtf).
+// run's clock. A sling dated exactly at the end is the new run's dispatch.
 func TestDispatchStartIgnoresASlingDatedBeforeTheRunEnd(t *testing.T) {
 	t.Parallel()
 	late := []Event{
@@ -283,7 +282,7 @@ func TestDispatchStartIgnoresASlingDatedBeforeTheRunEnd(t *testing.T) {
 
 // StartBefore is the clock a landing reads: the dispatch of the run the bead's
 // latest run end at or before the landing closed, because the seat's own done
-// event has already ended the run the landing came from (gt-04hbp5). A run the
+// event has already ended the run the landing came from. A run the
 // log holds no sling for has no clock, whatever its end: the rework's sling is
 // not read back as the landing's, and the end is not read as a dispatch.
 func TestDispatchClockStartBefore(t *testing.T) {
@@ -385,7 +384,7 @@ func TestDispatchClockStartBefore(t *testing.T) {
 // so a rework slung after a landing rejection is dated from its re-sling. A
 // bead whose only sling is before the end is dated from the end itself until
 // the re-sling is logged, and a bead the log never dispatched has no clock from
-// this call at all (gt-chd44).
+// this call at all.
 func TestDispatchClockStartSinceAnEndOutsideTheLog(t *testing.T) {
 	t.Parallel()
 	evs := []Event{
@@ -452,8 +451,7 @@ func TestDispatchClockEndRunKeepsTheBoundary(t *testing.T) {
 
 // The spec dispatcher only slings a bead that is back in the pool, so no seat
 // holds the run its earlier sling began: a sling it writes starts a fresh
-// clock, and the time the held run spent is not the new seat's to answer for
-// (gt-3ga5l).
+// clock, and the time the held run spent is not the new seat's to answer for.
 func TestDispatchClockSpecDispatchSlingStartsNewRun(t *testing.T) {
 	t.Parallel()
 	clock := NewDispatchClock()
@@ -467,7 +465,7 @@ func TestDispatchClockSpecDispatchSlingStartsNewRun(t *testing.T) {
 
 // A sling by a hand — the overseer, a crew member, a sling whose actor the log
 // could not name — starts a new run, even to the seat that already holds the
-// bead (gt-m14shr): the overseer hand-slung gt-8r17fp with actor "unknown" and
+// bead: the overseer hand-slung gt-8r17fp with actor "unknown" and
 // the seat was stopped 35s into its run on the clock of the run before it.
 func TestDispatchClockAHandSlingStartsANewRun(t *testing.T) {
 	t.Parallel()
@@ -498,8 +496,8 @@ func TestDispatchClockAHandSlingStartsANewRun(t *testing.T) {
 }
 
 // Only the exact "<rig>/polecats/<name>" form is a seat. Anything else is not
-// one, and its sling starts a new run rather than inheriting the old clock
-// (gt-m14shr): a two-segment name, an empty rig or polecat, an extra segment,
+// one, and its sling starts a new run rather than inheriting the old clock:
+// a two-segment name, an empty rig or polecat, an extra segment,
 // the crew form, the bare role, or a casing role.Actor never writes.
 func TestDispatchClockAFormThatMerelyResemblesASeatStartsANewRun(t *testing.T) {
 	t.Parallel()
@@ -529,7 +527,7 @@ func TestDispatchClockAFormThatMerelyResemblesASeatStartsANewRun(t *testing.T) {
 
 // The seat forms internal/role writes keep the run: role.Actor(role.Polecat,
 // rig, name) is "<rig>/polecats/<name>" for any rig, and a seat-to-seat handoff
-// is the same run whatever rig it moves to (gt-m14shr). The forms role.Actor
+// is the same run whatever rig it moves to. The forms role.Actor
 // falls back to when the rig or the name is missing are not seats.
 func TestDispatchClockRoleActorSeatForms(t *testing.T) {
 	t.Parallel()
@@ -572,7 +570,7 @@ func TestDispatchClockRoleActorSeatForms(t *testing.T) {
 
 // A seat that slings the bead on keeps the run its dispatcher began: the seat
 // hands over a run that is still the bead's, and the earlier dispatch stays its
-// clock (gt-m14shr).
+// clock.
 func TestDispatchClockSeatSlingKeepsTheEarlierStart(t *testing.T) {
 	t.Parallel()
 	clock := NewDispatchClock()
@@ -626,7 +624,7 @@ func TestDispatchClockSpecDispatchSlingIsReplaySafe(t *testing.T) {
 
 // The incident fixture is order and replay safe: folding the two slings in at
 // any chunk boundary, or folding the same lines in twice, dates the run from
-// the hand sling (gt-m14shr).
+// the hand sling.
 func TestDispatchClockNonSeatSlingIsReplaySafe(t *testing.T) {
 	t.Parallel()
 	first := dispatchSlingEv("2026-11-12T09:00:00Z", "gt-a", SpecDispatchActor, "gastown/nux")
@@ -651,9 +649,9 @@ func TestDispatchClockNonSeatSlingIsReplaySafe(t *testing.T) {
 
 // A repeat spec-dispatch sling to the seat that already holds the bead is the
 // same run: it must not restart the clock, or a repeated sling could keep a
-// runaway bead from ever being stopped (gt-3ga5l). A sling to another seat
+// runaway bead from ever being stopped. A sling to another seat
 // means the bead went back to the pool, and the run the earlier seat held is
-// not the new seat's to answer for (gt-m14shr).
+// not the new seat's to answer for.
 func TestDispatchClockSpecDispatchSlingTargetDecidesTheRun(t *testing.T) {
 	t.Parallel()
 	const first = "2026-10-30T12:00:00Z"
@@ -701,7 +699,7 @@ func TestDispatchClockStopThenSameSeatSlingStartsNewRun(t *testing.T) {
 
 // DispatchedBy reads the run that was current at a bead's end, so a landing can
 // time a bead whose seat wrote no start event. The run's own done event is at
-// or after that end, so the clock must not let it drop the sling (gt-v7ptp).
+// or after that end, so the clock must not let it drop the sling.
 func TestDispatchedByReadsTheRunCurrentAtEnd(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -770,7 +768,7 @@ func TestDispatchedByReadsTheRunCurrentAtEnd(t *testing.T) {
 				t.Errorf("DispatchedBy = %v (%t), want %s", got, ok, tt.want)
 			}
 			// the seat is the one the dated sling named, so a landing can tell
-			// whose clock it is reading (gt-v7ptp).
+			// whose clock it is reading.
 			if want := "gastown/polecats/gt-a"; seat != want {
 				t.Errorf("seat = %q, want %q", seat, want)
 			}
@@ -790,11 +788,11 @@ func dispatchDoneEv(at, bead, status string) Event {
 }
 
 // An escalated seat submits nothing, so no submission repairs a lost done event
-// for it (gt-1m9gr): the event, or the run-end block gt done writes on the work
+// for it: the event, or the run-end block gt done writes on the work
 // bead for a sandbox seat whose log dies with it, is what says the run is over.
 // The next dispatch of the bead must start a fresh clock: a run left open dates
 // the next seat from the previous seat's sling, and the overrun guard stops it
-// at once on that clock (gt-ntvac).
+// at once on that clock.
 func TestDispatchClockEscalatedDoneEndsRun(t *testing.T) {
 	t.Parallel()
 	clock := NewDispatchClock()
@@ -827,7 +825,7 @@ func TestDispatchClockSubmittedDoneStillEndsRun(t *testing.T) {
 
 // A bead handed from one live seat to another keeps the clock it went out on:
 // neither seat ended its turn, so there is no run end between the slings and the
-// first dispatch stays the bead's clock (gt-ntvac, gt-3ga5l).
+// first dispatch stays the bead's clock.
 func TestDispatchClockHandoffKeepsClock(t *testing.T) {
 	t.Parallel()
 	clock := NewDispatchClock()
@@ -845,7 +843,7 @@ func TestDispatchClockHandoffKeepsClock(t *testing.T) {
 // exit ended the turn; it is not a condition on the end. A done whose status the
 // clock cannot read — an exit added later, or a value of another type — must
 // still end the run: leaving it open is the reading that hands the next seat the
-// previous seat's clock and stops it at once (gt-ntvac).
+// previous seat's clock and stops it at once.
 func TestDispatchClockADoneWithAnyStatusEndsTheRun(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

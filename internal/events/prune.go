@@ -53,8 +53,8 @@ func (r PruneResult) Pruned() bool { return r.BytesAfter < r.BytesBefore }
 // are only ever dropped from the front, cuts fall on line boundaries, and the
 // kept bytes are copied verbatim, so the newest line and any partial line a
 // crashed writer left are preserved exactly. The replacement is renamed over
-// path: events.Tail follows the rename and resumes after its anchor
-// (claude-9jq), and writers open the path fresh for every append.
+// path: events.Tail follows the rename and resumes after its anchor,
+// and writers open the path fresh for every append.
 func Prune(path string, opts PruneOptions, now time.Time) (PruneResult, error) {
 	timeout := opts.LockTimeout
 	if timeout <= 0 {
