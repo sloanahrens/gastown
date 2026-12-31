@@ -1,7 +1,7 @@
 // Package tmuxsweep finds and reaps the tmux servers test runs abandon. A
 // suite that dies before its cleanup leaves its private server running, and
 // its sessions read to the roster as phantom polecats: no worktree, no agent
-// bead, and a candidate for auto-nuke (gt-2bj). Every test server also leaves
+// bead, and a candidate for auto-nuke. Every test server also leaves
 // its socket file behind.
 //
 // The scan is deliberately two-sided. Killing a live server needs its owner
@@ -9,12 +9,12 @@
 // the sweep. Removing a file nothing is listening on needs neither — an
 // unserved socket is residue whoever made it, and requiring an owner pid there
 // is what let the litter accumulate, since a pid recycled onto an unrelated
-// live process made the file uncollectable forever (gt-20di).
+// live process made the file uncollectable forever.
 //
 // Both halves collect only on evidence that the server is gone, and a failed
 // probe is not that evidence: a file left behind is collected by the next
 // scan, while one removed out from under a live server leaves that server
-// outside the sweep for good (gt-ri37).
+// outside the sweep for good.
 //
 // The daemon runs this on a cadence and the doctor exposes it as the
 // tmux-test-socket check; internal/doctor cannot be imported here, since the
@@ -41,13 +41,13 @@ import (
 // socketName extracts the owning pid from a socket name: the trailing digit
 // run, which constants.TestSocketName puts there. The pid is what tells a
 // leftover from a run in flight, so a name without one is a socket the scan
-// cannot attribute (gt-2bj).
+// cannot attribute.
 var socketName = regexp.MustCompile(`^(?:gt-test|gt-h9z)-.*?(\d+)$`)
 
 // maxOwnerPid bounds what the trailing field may be read as. A pid fits in
 // int32 on every platform gt supports; anything larger is a timestamp, which is
 // always "dead" as a pid — the reading that would let this sweep kill a running
-// test's server (gt-20di).
+// test's server.
 const maxOwnerPid = math.MaxInt32
 
 // socketFamilies are the socket-name prefixes gt's suites bind their private
@@ -58,7 +58,7 @@ var socketFamilies = []string{"gt-test-", "gt-h9z-"}
 // sessionFamilies are the session-name prefixes those suites create. A server
 // holding anything else is left running even when its owner is gone — an
 // auto-nuke against the wrong session is the failure this guard exists to
-// prevent (gt-2bj). The cost: internal/daemon names its sessions after
+// prevent. The cost: internal/daemon names its sessions after
 // production (hq-dog-<name>) on a gt-test-* socket, so that server is not
 // collectable while it lives.
 var sessionFamilies = []string{"gt-test-", "gt-h9z-"}
@@ -211,7 +211,7 @@ func Scan(opts Options) (Report, error) {
 		}
 		if len(sessions) == 0 {
 			// The dial answered, so did the server, and it holds no sessions:
-			// it exited between the two, leaving the file behind (gt-2bj).
+			// it exited between the two, leaving the file behind.
 			r.StaleFiles = append(r.StaleFiles, socket)
 			continue
 		}
@@ -236,8 +236,7 @@ func Scan(opts Options) (Report, error) {
 // exited.
 //
 // Nothing unprobed is touched: those are the sockets Scan could not make a
-// finding about, and a reap has no more evidence than the scan it follows
-// (gt-ri37).
+// finding about, and a reap has no more evidence than the scan it follows.
 func Reap(opts Options, r Report) error {
 	var firstErr error
 	for _, socket := range r.Leftovers {
@@ -280,7 +279,7 @@ func allTestSessions(sessions []string) bool {
 // IsTestSessionName reports whether a tmux session name belongs to one of the
 // families gt's suites create. A session named otherwise is never swept: an
 // auto-nuke against the wrong session is the failure this guard exists to
-// prevent (gt-2bj).
+// prevent.
 func IsTestSessionName(session string) bool {
 	return hasAnyPrefix(session, sessionFamilies)
 }
@@ -312,8 +311,7 @@ func CandidateOwnerPid(socket string) (int, bool) {
 
 // evidence pairs each session with the pane pid and cwd that identify what
 // left it behind. Phantom sessions are short-lived, so a report that names
-// only the session leaves the reader where the name-only sightings did
-// (gt-2bj).
+// only the session leaves the reader where the name-only sightings did.
 func evidence(server Server, sessions []string) []string {
 	out := make([]string, 0, len(sessions))
 	for _, s := range sessions {
@@ -336,7 +334,7 @@ func evidence(server Server, sessions []string) []string {
 // State is what a dial of the socket file can conclude. The outcomes are not
 // two: only a refusal is evidence about the server, and reading a dial that
 // cannot be made as absence is how the sweep came to unlink the sockets of live
-// servers (gt-ri37).
+// servers.
 type State int
 
 const (
@@ -372,7 +370,7 @@ func DialState(path string) State {
 // The timeout is the one worth naming, because it is not hypothetical: a server
 // with a full listen queue accepts nothing until it drains, so a busy run's live
 // server presents as a dial that hangs, and calling that absence would unlink
-// the socket of a test in flight (gt-ri37).
+// the socket of a test in flight.
 func ClassifyDialErr(err error) State {
 	switch {
 	case errors.Is(err, syscall.ECONNREFUSED):
