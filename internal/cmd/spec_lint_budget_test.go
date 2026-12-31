@@ -41,7 +41,7 @@ func specLintBudgetSpec(id, line string) specdispatch.Spec {
 // town's own config read, and an unset block leaves both settings off and the
 // same beads clean. The command's options and the dispatcher tick's options are
 // built from the same config and carry the same settings, so a candidate the
-// seat's lint would refuse is refused at the tick too (gt-muzkwi).
+// seat's lint would refuse is refused at the tick too.
 func TestRunawayBeadBudgetLintReadsTheDaemonConfig(t *testing.T) {
 	t.Parallel()
 	over := specLintBudgetSpec("gt-over", "Change: at most 450 added lines in 3 files.")
@@ -116,8 +116,7 @@ func TestRunawayBeadBudgetLintReadsTheDaemonConfig(t *testing.T) {
 }
 
 // A negative lint_budget_max_lines stops gt spec lint at its settings read,
-// naming the key, rather than running with the budget gate silently off
-// (gt-p2zuge).
+// naming the key, rather than running with the budget gate silently off.
 func TestRunawayBeadBudgetNegativeStopsSpecLint(t *testing.T) {
 	t.Parallel()
 	sd := &config.SpecDispatchConfig{StoryPoints: &config.StoryPointsConfig{LintBudgetMaxLines: -5}}
@@ -131,8 +130,7 @@ func TestRunawayBeadBudgetNegativeStopsSpecLint(t *testing.T) {
 }
 
 // A negative lint_budget_max_lines stops the dispatch tick at its settings
-// read, naming the key, rather than running with the budget gate silently off
-// (gt-p2zuge).
+// read, naming the key, rather than running with the budget gate silently off.
 func TestRunawayBeadBudgetNegativeStopsDispatchTick(t *testing.T) {
 	t.Parallel()
 	sd := &config.SpecDispatchConfig{StoryPoints: &config.StoryPointsConfig{LintBudgetMaxLines: -5}}
@@ -157,7 +155,7 @@ const specNegativeBudgetDaemon = `{"type":"daemon-patrol-config","version":1,` +
 
 // gt spec lint reads the town's config before the bead, so a town whose change
 // budget is below zero answers with the refusal naming the key and never
-// reaches the bead (gt-p2zuge).
+// reaches the bead.
 func TestRunawayBeadBudgetNegativeStopsTheSpecLintCommand(t *testing.T) {
 	t.Parallel()
 	root := poolTestTown(t, specTickSettings, specNegativeBudgetDaemon)
@@ -172,7 +170,7 @@ func TestRunawayBeadBudgetNegativeStopsTheSpecLintCommand(t *testing.T) {
 
 // The dispatch tick stops on the same refusal before it reads a candidate, so
 // a town whose change budget is below zero dispatches nothing until the file
-// is fixed and the daemon logs why (gt-p2zuge).
+// is fixed and the daemon logs why.
 func TestRunawayBeadBudgetNegativeStopsTheDispatchTickCommand(t *testing.T) {
 	t.Parallel()
 	root := poolTestTown(t, specTickSettings, specNegativeBudgetDaemon)
@@ -192,7 +190,7 @@ func TestRunawayBeadBudgetNegativeStopsTheDispatchTickCommand(t *testing.T) {
 
 // TestSpecFollowupBudgetReadsTheRigMergeQueue: the lint's follow-up budget is
 // the bead rig's merge_queue settings, read as gt done reads them, and land's
-// defaults for a rig that sets none (gt-hixqtv).
+// defaults for a rig that sets none.
 func TestSpecFollowupBudgetReadsTheRigMergeQueue(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -218,7 +216,7 @@ func TestSpecFollowupBudgetReadsTheRigMergeQueue(t *testing.T) {
 
 // TestLintOptionsCarryTheFollowupBudget: the lint options carry the resolved
 // follow-up budget, so a rig that configures one has it read by the command's
-// lint and the tick's lint alike (gt-hixqtv).
+// lint and the tick's lint alike.
 func TestLintOptionsCarryTheFollowupBudget(t *testing.T) {
 	t.Parallel()
 	budget := func(rig string) (int, int) { return 150, 5 }

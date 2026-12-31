@@ -15,7 +15,7 @@ import (
 )
 
 // Pool count: a running sling and the roster seat that hooks its bead are one
-// seat (gt-75fma5). The roster counts a seat as soon as its session, claim,
+// seat. The roster counts a seat as soon as its session, claim,
 // hook or submission exists, and the tick adds every running sling to its
 // agent's live count, so one polecat read 10 on an 8-seat town. The seat's
 // hooked bead is what lets the tick tell the two apart.
@@ -113,7 +113,7 @@ func writeSeatClaimForBead(t *testing.T, townRoot, id, agent, bead string) {
 // counted twice for — the live session's hook, the dead-hooked seat's hook, the
 // claim's bead and the landing record's bead. A hook that names work already
 // landed, or one that cannot be read, carries none, so its sling counts as
-// before. The roster collects exactly the carried beads (gt-75fma5).
+// before. The roster collects exactly the carried beads.
 func TestPoolSeatSessionsCarryTheBeadTheirHookNames(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -193,7 +193,7 @@ func TestPoolSeatSessionsCarryTheBeadTheirHookNames(t *testing.T) {
 
 // TestSpecRosterHookedBeadsSkipAParkedStaleSeat keeps the released seat out of
 // the dedupe: a parked seat past its release holds nothing and counts nothing,
-// so a sling for its bead is not hidden behind it (gt-75fma5, gt-t7k92).
+// so a sling for its bead is not hidden behind it.
 func TestSpecRosterHookedBeadsSkipAParkedStaleSeat(t *testing.T) {
 	t.Parallel()
 	roster := specRosterFrom([]poolSession{
@@ -235,7 +235,7 @@ func TestSpecHookedMatch(t *testing.T) {
 
 // TestSpecInFlightMatchesAgentAndBead drives the roster into the in-flight
 // term: a seat on agent-a hooking gt-x covers a running sling for gt-x on
-// agent-a and leaves one for gt-x on agent-b counted (gt-s0p4q0).
+// agent-a and leaves one for gt-x on agent-b counted.
 func TestSpecInFlightMatchesAgentAndBead(t *testing.T) {
 	t.Parallel()
 	roster := specRosterFrom([]poolSession{

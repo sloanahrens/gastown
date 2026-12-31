@@ -28,7 +28,7 @@ func reworkLedger(points, n, reworked int) []land.LandingRecord {
 // TestSpecLintReworkAdviceLine: a bead at 8 points prints the rework rate of
 // the landings at 8 points and no other (the ledger holds ten reworked landings
 // at 5 points too, so the share of all landings reads differently), a bead with
-// no sp label prints no such line, and the lint exits 0 either way (gt-ntel2p).
+// no sp label prints no such line, and the lint exits 0 either way.
 func TestSpecLintReworkAdviceLine(t *testing.T) {
 	t.Parallel()
 	ledger := append(reworkLedger(8, 30, 8), reworkLedger(5, 10, 10)...)

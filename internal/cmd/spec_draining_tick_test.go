@@ -79,7 +79,7 @@ func TestSpecTickSlingSideReadsOnceAndSkipsOnTownTotal(t *testing.T) {
 	want := []string{
 		"gt-box2" + reason,
 		// gt-box is a container: at the town total it is refused before its
-		// children are read, like every other candidate (gt-n3l0sm).
+		// children are read, like every other candidate.
 		"gt-box" + reason,
 		"gt-c1" + reason,
 		"gt-c2" + reason,
@@ -194,7 +194,7 @@ func TestSpecTickRosterReadsSlingSideOnceAndCountsTheSpawn(t *testing.T) {
 	capable := map[string]string{"GT_ROLE": "gastown/polecats/capable", "GT_AGENT": "claude-sonnet"}
 	spawn := map[string]string{"GT_ROLE": "gastown/polecats/spawn", "GT_AGENT": "claude-sonnet"}
 	// Both seats were slung on claude-sonnet, so each has the record a sling
-	// leaves: the roster reads a live seat's agent from it (gt-5h87d7).
+	// leaves: the roster reads a live seat's agent from it.
 	for _, name := range []string{"capable", "spawn"} {
 		writeIntentRecord(t, intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: name}, town,
 			intent.Record{Agent: "claude-sonnet"})
@@ -252,8 +252,7 @@ func TestSpecTickRosterReadsSlingSideOnceAndCountsTheSpawn(t *testing.T) {
 // wiring over fakes: it counts what the sling's own read would (the live
 // sessions, plus the roster's dead-hooked seats), reads the town's total beside
 // the seat and for an agent with no seat, asks no room question for a town with
-// no cap, and reads a failed listing as an error rather than an empty pool
-// (gt-cx16fq, gt-uwnv23).
+// no cap, and reads a failed listing as an error rather than an empty pool.
 func TestSpecRecountSeatReadsTheSlingOccupancy(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -378,7 +377,7 @@ func TestSpecTickFailsClosedOnItsOccupancyRead(t *testing.T) {
 // each enter the total once, so it is 4 and a town of four takes no more. An in-flight
 // sling carries an agent, not a session key, so it cannot suppress or duplicate a held
 // session; a sling that spawned between the two reads is the one overlap, and it
-// errs toward fewer slings (gt-97ppg). Mutation: skip a held session whose agent has
+// errs toward fewer slings. Mutation: skip a held session whose agent has
 // a sling in flight, and the total reads 3 and the candidates are slung.
 func TestSpecTickCountsAnInFlightSlingAndADrainingSessionOnce(t *testing.T) {
 	t.Parallel()

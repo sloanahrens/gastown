@@ -1278,7 +1278,7 @@ func TestSpecEstimateLogFailureIsOneLineAndKeepsTheEstimate(t *testing.T) {
 		}
 	}
 	// A note naming the hash would record the missed line as appended, so the
-	// bead keeps no note until the retry writes one with the line (gt-l5buel).
+	// bead keeps no note until the retry writes one with the line.
 	if comments := specEstimateCommentsOn(t, db); len(comments) != 0 {
 		t.Fatalf("comments = %d, want none: the note waits for the log line", len(comments))
 	}
@@ -1296,7 +1296,7 @@ func TestSpecEstimateLogFailureIsOneLineAndKeepsTheEstimate(t *testing.T) {
 // TestSpecEstimateLogFailureIsRetriedOnTheNextRun: a failed append leaves the
 // bead without its note, so the next estimate appends the line it missed and
 // then records the hash. A note written on the failed run would read as
-// unchanged forever (gt-l5buel).
+// unchanged forever.
 func TestSpecEstimateLogFailureIsRetriedOnTheNextRun(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

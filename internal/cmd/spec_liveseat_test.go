@@ -121,7 +121,7 @@ func TestSpecDispatchRosterReadsTheLiveSandboxRecords(t *testing.T) {
 				}
 				// A sandbox deleted between the listing and the by-name read is
 				// listed and then not found. A dangling symlink produces that
-				// pair hermetically (gt-oz7ops).
+				// pair hermetically.
 				if err := os.Symlink(filepath.Join(town, "gone.json"), filepath.Join(session.SandboxRegistryDir(town), "gt-gone.json")); err != nil {
 					t.Fatalf("linking the deleted record: %v", err)
 				}
@@ -138,8 +138,7 @@ func TestSpecDispatchRosterReadsTheLiveSandboxRecords(t *testing.T) {
 				}
 				// ReadSandboxRecord answers ok=false for a name that cannot
 				// name a sandbox, the same as for a record deleted since the
-				// listing, so the roster checks the shape and refuses this one
-				// (gt-oz7ops).
+				// listing, so the roster checks the shape and refuses this one.
 				if err := os.WriteFile(filepath.Join(dir, "gt-bad name.json"), []byte("{}"), 0o644); err != nil {
 					t.Fatalf("writing the record: %v", err)
 				}

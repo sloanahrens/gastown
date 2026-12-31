@@ -589,7 +589,7 @@ func TestSpecEstimateAheadReadTimeoutEndsThePass(t *testing.T) {
 // aheadCurrentTick is one tick over the verdict fixture with the estimate-ahead
 // pass on, whose reader counts the beads it reads. The first current beads carry
 // a current estimate (labels and a note holding their sections' hash); the rest
-// carry none. It returns the ids the pass read (gt-ldwxio).
+// carry none. It returns the ids the pass read.
 func aheadCurrentTick(t *testing.T, v *verdictTick, current int) []string {
 	t.Helper()
 	for i := 0; i < current; i++ {
@@ -622,8 +622,8 @@ func aheadTickReads(t *testing.T, v *verdictTick) []string {
 
 // TestSpecEstimateAheadDoesNotRereadCurrentCandidates: a shaped candidate whose
 // estimate the pass found current is remembered with its board row and not read
-// again while the row is unmoved, so the eight-bead window moves down the board
-// (gt-ldwxio); a candidate whose row moved is read again.
+// again while the row is unmoved, so the eight-bead window moves down the board;
+// a candidate whose row moved is read again.
 func TestSpecEstimateAheadDoesNotRereadCurrentCandidates(t *testing.T) {
 	t.Parallel()
 	v := newVerdictTick(t, 10)
@@ -641,8 +641,7 @@ func TestSpecEstimateAheadDoesNotRereadCurrentCandidates(t *testing.T) {
 }
 
 // TestSpecEstimateAheadRemembersOnlyCurrentBeads: the pass reports a bead whose
-// estimate is current and none that it estimates or that is not estimable
-// (gt-ldwxio).
+// estimate is current and none that it estimates or that is not estimable.
 func TestSpecEstimateAheadRemembersOnlyCurrentBeads(t *testing.T) {
 	t.Parallel()
 	current := cleanSpec("gt-current", 1, "2026-09-29T10:00:00Z")
