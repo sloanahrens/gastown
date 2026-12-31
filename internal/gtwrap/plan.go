@@ -18,8 +18,10 @@ var tools = []string{"gt", "bd", "om", "hm"}
 var envPrefixes = []string{"GT_", "BEADS_", "BD_", "CLAUDE_"}
 
 // envNames are the exact variables that cross beyond those families: the
-// terminal variables, so a tool that lays out a screen knows the size it has.
-var envNames = []string{"TERM", "COLUMNS", "LINES"}
+// terminal variables, so a tool that lays out a screen knows the size it has, and
+// CLAUDECODE, so the wrapper in the container still sees that an agent made the
+// call and adds no operator actor.
+var envNames = []string{"TERM", "COLUMNS", "LINES", "CLAUDECODE"}
 
 // credentialWords mark a CLAUDE_ name as a credential whether or not the config
 // lists it. KEY also drops the mTLS client key path (CLAUDE_CODE_CLIENT_KEY),
@@ -48,9 +50,9 @@ const operatorActorEntry = "BD_ACTOR=operator"
 
 // withOperatorActor adds operatorActorEntry to forwarded for a gt or bd call on
 // a terminal when no actor and no CLAUDECODE, CLAUDE_AGENT_NAME or GT_ROLE is
-// set in env. The gate variables are read from the unfiltered env, since
-// CLAUDECODE does not cross. A caller's own actor wins and an empty BD_ACTOR
-// entry is replaced so the call carries one.
+// set in env. The gate variables are read from the unfiltered env. All of them
+// cross, so a second wrapper in the container decides the same way. A caller's
+// own actor wins and an empty BD_ACTOR entry is replaced so the call carries one.
 func withOperatorActor(tool string, env, forwarded []string, isTTY bool) []string {
 	if (tool != "gt" && tool != "bd") || !isTTY {
 		return forwarded
