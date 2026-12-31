@@ -240,7 +240,7 @@ func fakeKubectl(name, state, calls string, args []string) int {
 			fmt.Fprint(os.Stdout, "node/core-node\nnode/sandbox-node\n")
 		}
 	case strings.Contains(joined, "get secret openshell-client-tls"):
-		secretValue(joined)
+		secretValue(state, joined)
 	case strings.Contains(joined, "get configmap gt-bootstrap"):
 		if os.Getenv("STUB_BOOTSTRAP_READ_FAILS") != "" {
 			return 1
@@ -313,15 +313,27 @@ func patchBody(args []string) string {
 	return body
 }
 
-func secretValue(joined string) {
+func secretValue(state, joined string) {
 	i := strings.LastIndex(joined, "['")
 	if i < 0 {
 		return
 	}
 	name, _, ok := strings.Cut(joined[i+2:], "']")
-	if ok {
-		fmt.Fprintln(os.Stdout, base64.StdEncoding.EncodeToString([]byte("FAKE-"+name+"-SECRETVALUE")))
+	if !ok {
+		return
 	}
+	// STUB_SECRET_ROTATES serves a new CA on every read, as the chart's
+	// certificate job does between two exports, and remembers the value served
+	// last so a check can compare the exported copy against it.
+	if os.Getenv("STUB_SECRET_ROTATES") != "" && strings.ReplaceAll(name, `\`, "") == "ca.crt" {
+		n := atoi(readFileOr(state+"/secret-gen", "")) + 1
+		writeStateFile(state+"/secret-gen", strconv.Itoa(n)+"\n")
+		value := fmt.Sprintf("FAKE-ca.crt-SECRETVALUE-gen%d", n)
+		writeStateFile(state+"/last-ca", value)
+		fmt.Fprintln(os.Stdout, base64.StdEncoding.EncodeToString([]byte(value)))
+		return
+	}
+	fmt.Fprintln(os.Stdout, base64.StdEncoding.EncodeToString([]byte("FAKE-"+name+"-SECRETVALUE")))
 }
 
 func fakeHelm(name, state, calls string, args []string) int {
@@ -693,6 +705,7 @@ func TestIntegrationKindFakesRecordCalls(t *testing.T) {
 		{name: "kubectl get nodes -l gt.dev/pool missing layout", cmd: "kubectl get nodes -l gt.dev/pool -o name", state: []string{"no-layout"}, want: []string{"kubectl get nodes -l gt.dev/pool -o name ["}},
 		{name: "kubectl get nodes -l gt.dev/pool failing read", cmd: "kubectl get nodes -l gt.dev/pool -o name", state: []string{"kubectl-down"}, want: []string{"kubectl get nodes -l gt.dev/pool -o name ["}},
 		{name: "kubectl get configmap gt-bootstrap read fails", cmd: "kubectl -n openshell get configmap gt-bootstrap --ignore-not-found", env: []string{"STUB_BOOTSTRAP_READ_FAILS=1"}, want: []string{"kubectl -n openshell get configmap gt-bootstrap --ignore-not-found ["}},
+		{name: "kubectl get secret openshell-client-tls rotates the ca", cmd: "kubectl -n openshell get secret openshell-client-tls -o \"jsonpath={.data['ca\\.crt']}\"", env: []string{"STUB_SECRET_ROTATES=1"}, want: []string{"kubectl -n openshell get secret openshell-client-tls -o jsonpath={.data['ca\\.crt']} ["}},
 		{name: "kubectl get statefulset/openshell", cmd: "kubectl -n openshell get statefulset/openshell -o 'jsonpath={.spec.template.spec.containers[*].name}'", want: []string{"kubectl -n openshell get statefulset/openshell -o jsonpath={.spec.template.spec.containers[*].name} ["}},
 		{name: "kubectl get deployment agent-sandbox-controller", cmd: "kubectl -n agent-sandbox-system get deployment/agent-sandbox-controller -o 'jsonpath={.spec.template.spec.containers[*].name}'", want: []string{"kubectl -n agent-sandbox-system get deployment/agent-sandbox-controller -o jsonpath={.spec.template.spec.containers[*].name} ["}},
 		{name: "kubectl get deployment metrics-server", cmd: "kubectl -n kube-system get deployment metrics-server", want: []string{"kubectl -n kube-system get deployment metrics-server ["}},

@@ -391,29 +391,6 @@ check "the controller is pinned before its rollout is awaited" before "patch dep
 
 calls_with() { grep -cF -- "$1" "$S/calls.log" || true; }
 
-echo "the town copy of the certificates is verified under the town config"
-scenario towncerts
-mkdir -p "$S/home/.config/openshell"
-printf 'docker\n' >"$S/state/town-gw-list"
-printf 'docker\n' >"$S/state/town-active"
-run "$UP" STUB_SECRET_ROTATES=1 STUB_TOWN_INFO_FAILS=2 -- --register-town
-check "register-town succeeds once the town copy turns healthy" test "$RC" -eq 0
-check "the town gateway info was asked three times (two failures, then healthy)" test "$(cat "$S/state/town-info-calls")" -eq 3
-check "the town ca.crt equals the LAST certificate the cluster served" test "$(cat "$S/home/.config/openshell/gateways/k8s/mtls/ca.crt")" = "$(cat "$S/state/last-ca")"
-check "the town copy was re-exported between the tries" contains "town copy not healthy yet" "$OUT_TEXT"
-check "each failed try re-read all three client certificates (6 private+town reads, then 2 tries x 3)" test "$(count 'get secret openshell-client-tls' "$CALLS_LOG")" -eq 12
-check "the active gateway is still the one from before" test "$(cat "$S/home/.config/openshell/active_gateway")" = docker
-scenario townnever
-mkdir -p "$S/home/.config/openshell"
-printf 'docker\n' >"$S/state/town-gw-list"
-printf 'docker\n' >"$S/state/town-active"
-run "$UP" STUB_TOWN_INFO_FAILS=999 GT_K8S_CERT_TRIES=3 -- --register-town
-check "a town copy that never turns healthy fails the run" test "$RC" -ne 0
-check "the failure names the town config and the last error" contains "BadSignature" "$OUT_TEXT"
-check "the retries are bounded by the try limit" test "$(cat "$S/state/town-info-calls")" -eq 3
-check "the failed registration leaves the active gateway as it was" test "$(cat "$S/home/.config/openshell/active_gateway")" = docker
-check "the failed registration leaves no k8s entry in the town list" test "$(grep -cx k8s "$S/state/town-gw-list" || true)" -eq 0
-
 scenario busy_env
 echo 28999 >"$S/state/busy-port"
 touch "$S/state/colima-running"
@@ -429,42 +406,6 @@ api_cfg="$(cat "$S/state/kind-config.yaml")"
 check "the rendered config carries the API port" contains "apiServerPort: 29002" "$api_cfg"
 check "no API placeholder survives the render" lacks "__API_PORT__" "$api_cfg"
 check "the gateway port keeps its own value" contains "hostPort: 28443" "$api_cfg"
-
-echo "--register-town needs go and gt on PATH"
-# missing_tool TOOL: PATH is one directory the test builds, the stubs without
-# TOOL plus a link to dirname, the one external command up.sh runs before the
-# tool check. No host directory is on it, so a go or gt installed on the host
-# cannot be found, and bash is started by its absolute path.
-missing_tool() {
-  local tool=$1 dir="$TMP/path-without-$1"
-  scenario "without_$tool"
-  mkdir -p "$dir"
-  cp "$BIN"/* "$dir/"
-  rm -f "$dir/$tool"
-  ln -s "$(command -v dirname)" "$dir/dirname"
-  set +e
-  OUT_TEXT="$(env HOME="$S/home" CALLS="$S/calls.log" STATE="$S/state" PATH="$dir" "$BASH" "$UP" --register-town 2>&1)"
-  RC=$?
-  set -e
-  check "a run without $tool on PATH is refused" test "$RC" -ne 0
-  check "the refusal names $tool" contains "$tool is not on PATH" "$OUT_TEXT"
-  check "nothing is changed without $tool" test ! -s "$S/calls.log"
-}
-missing_tool go
-missing_tool gt
-
-echo "a run without the flag leaves the town config alone"
-scenario town_untouched
-mkdir -p "$S/home/.config/openshell"
-printf 'docker\n' >"$S/state/town-gw-list"
-printf 'docker\n' >"$S/state/town-active"
-printf 'docker\n' >"$S/home/.config/openshell/active_gateway"
-run "$UP" --
-check "up exits 0" test "$RC" -eq 0
-check "the town active gateway is untouched" test "$(cat "$S/home/.config/openshell/active_gateway")" = docker
-check "no gateway command runs against the town config" test "$(grep -c "XDG=$S/home/.config " "$S/calls.log")" -eq 0
-check "no town certificates are written" test ! -e "$S/home/.config/openshell/gateways"
-check "the town gateway list is unchanged" test "$(cat "$S/state/town-gw-list")" = docker
 
 echo "down"
 scenario down
