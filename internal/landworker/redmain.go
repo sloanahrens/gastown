@@ -213,7 +213,7 @@ func (r *RedMain) Red(ctx context.Context, cmd string, pl PostLand, res PostLand
 			// A verdict no rerun confirmed is a bead, never a revert
 			// (gt-gg9hv.7.1).
 			line += "; no revert: " + res.NoRevert
-		} else if did := r.maybeRevert(ctx, pl, redBlame(stillRed, res.ShellFailures)); did != "" {
+		} else if did := r.maybeRevert(ctx, pl, redBlame(stillRed)); did != "" {
 			line += "; " + did
 		}
 	}

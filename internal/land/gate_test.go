@@ -9,14 +9,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/lintlock"
-	"github.com/steveyegge/gastown/internal/shelltier"
 )
 
 // scriptedRun answers each step by its command string.
@@ -568,18 +566,16 @@ func TestWithSlotForCommandKeepsTheSlotOtherwise(t *testing.T) {
 func TestWithSlotForCommandLeavesTheResultAlone(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name          string
-		cmd           string
-		output        string
-		code          int
-		shellFailures []string
+		name   string
+		cmd    string
+		output string
+		code   int
 	}{
 		{
-			name:          "declared",
-			cmd:           "GT_TEST_DOCKER=0 bash scripts/post-land-shell.sh",
-			output:        "tier-sweep: shell RED passed=5 failed=1 skipped=0 failed: scripts/x.sh (logs /tmp/tier-sweep.aB12) in 2m14s\n",
-			code:          1,
-			shellFailures: []string{"scripts/x.sh"},
+			name:   "declared",
+			cmd:    "GT_TEST_DOCKER=0 bash scripts/post-land-shell.sh",
+			output: "tier-sweep: shell RED passed=5 failed=1 skipped=0 failed: scripts/x.sh (logs /tmp/tier-sweep.aB12) in 2m14s\n",
+			code:   1,
 		},
 		{
 			name:   "undeclared",
@@ -604,12 +600,11 @@ func TestWithSlotForCommandLeavesTheResultAlone(t *testing.T) {
 			base := CommandGate{Steps: []Step{{Name: "test", Command: tc.cmd}}}
 			slotted, slottedLog := runOnce(WithSlot(base, "/town", "gastown/post-land"))
 			free, freeLog := runOnce(WithSlotForCommand(base, "/town", "gastown/post-land", tc.cmd))
-			if !reflect.DeepEqual(free.ShellFailures, slotted.ShellFailures) || free.ExitCode != slotted.ExitCode ||
-				free.Tail != slotted.Tail || !reflect.DeepEqual(free.Packages, slotted.Packages) {
+			if free.ExitCode != slotted.ExitCode || free.Tail != slotted.Tail || !reflect.DeepEqual(free.Packages, slotted.Packages) {
 				t.Errorf("step = %+v, want the slotted one %+v", free, slotted)
 			}
-			if free.ExitCode != tc.code || !reflect.DeepEqual(free.ShellFailures, tc.shellFailures) || free.Tail == "" {
-				t.Errorf("step = %+v, want the command's own exit %d, shell failures %v and a tail", free, tc.code, tc.shellFailures)
+			if free.ExitCode != tc.code || free.Tail == "" {
+				t.Errorf("step = %+v, want the command's own exit %d and a tail", free, tc.code)
 			}
 			for _, p := range []string{slottedLog, freeLog} {
 				if _, err := os.Stat(p); err != nil {
@@ -777,158 +772,6 @@ func TestCommandGateStepTimeoutLeavesFastStepsAlone(t *testing.T) {
 	res := g.Run(context.Background(), "/w")
 	if _, timedOut := res.TimedOutStep(); !res.Passed || timedOut || len(s.calls) != 2 {
 		t.Fatalf("gate = %+v after %d call(s), want both stages passed", res, len(s.calls))
-	}
-}
-
-// TestShellTierInputsCoverTheManifestTriggers: the shell-tier rule the
-// post-land revert reads covers every trigger of every manifest entry, so a
-// landing that could have moved a shell test's verdict is never called
-// innocent (gt-u560q.9).
-func TestShellTierInputsCoverTheManifestTriggers(t *testing.T) {
-	t.Parallel()
-	entries := shelltier.Manifest()
-	if len(entries) == 0 {
-		t.Fatal("the shell tier manifest is empty, so the union covers nothing")
-	}
-	re := regexp.MustCompile(ShellTierInputs())
-	for _, e := range entries {
-		for _, trigger := range e.TriggersOrDefault() {
-			changed := trigger
-			if strings.HasSuffix(trigger, "/") {
-				changed = trigger + "changed.txt"
-			}
-			if !re.MatchString(changed) {
-				t.Errorf("%s: trigger %q does not match ShellTierInputs() = %q", e.Path, trigger, ShellTierInputs())
-			}
-		}
-	}
-	// A rule that matches everything would pass the loop above; a path no
-	// trigger names must not match.
-	for _, path := range []string{"docs/reference.md", "tracker/api/actor.go"} {
-		if re.MatchString(path) {
-			t.Errorf("ShellTierInputs() = %q matches %q, which no manifest trigger covers", ShellTierInputs(), path)
-		}
-	}
-}
-
-// TestShellTierInputsCoverTodaysRule: every path family a shell test can still
-// move matches, so a landing that could have moved one is never called
-// innocent (gt-u560q.9).
-func TestShellTierInputsCoverTodaysRule(t *testing.T) {
-	t.Parallel()
-	re := regexp.MustCompile(ShellTierInputs())
-	for _, path := range []string{
-		"scripts/test-makefile.sh",
-		"Makefile",
-		"internal/shelltier/manifest.go",
-		"cmd/tier-sweep/main.go",
-		"internal/tiersweep/gotier.go",
-	} {
-		if !re.MatchString(path) {
-			t.Errorf("%q: ShellTierInputs() = %q no longer matches a family the previous rule covered", path, ShellTierInputs())
-		}
-	}
-	// The Makefile trigger is a file, not a prefix.
-	if re.MatchString("Makefile.bak") {
-		t.Errorf("ShellTierInputs() = %q matches Makefile.bak", ShellTierInputs())
-	}
-}
-
-// TestShellTierInputsNameTheTierMachinery: the tier's own runner is an input
-// even when every manifest entry is exempt, which is when TriggersOrDefault
-// appends no GoTriggers. Dropping the machinery from the rule turns this red.
-func TestShellTierInputsNameTheTierMachinery(t *testing.T) {
-	t.Parallel()
-	exempt := []shelltier.Entry{
-		{Path: "scripts/one_test.sh", StubsGo: "none: names no go command"},
-		{Path: "scripts/two_test.sh", StubsGo: "stub: scripts/two_test.sh:3 defines a fake go"},
-	}
-	rule := shellTierInputsRE(exempt)
-	re := regexp.MustCompile(rule)
-	for _, path := range []string{
-		"internal/shelltier/manifest.go",
-		"cmd/tier-sweep/main.go",
-		"internal/tiersweep/gotier.go",
-	} {
-		if !re.MatchString(path) {
-			t.Errorf("%q: an all-exempt manifest dropped the tier's machinery from %q", path, rule)
-		}
-	}
-}
-
-// TestShellTierInputsAreTheUnionWhenItCoversTheMachinery: an entry without a
-// StubsGo reason pulls in GoTriggers, which names internal/ and cmd/, so the
-// rule is the manifest union and adds no machinery path of its own (gt-u560q.9).
-func TestShellTierInputsAreTheUnionWhenItCoversTheMachinery(t *testing.T) {
-	t.Parallel()
-	entries := []shelltier.Entry{{Path: "scripts/one_test.sh"}}
-	if got, want := shellTierInputsRE(entries), shellTierTriggersRE(entries[0].TriggersOrDefault()); got != want {
-		t.Fatalf("shellTierInputsRE(%v) = %q, want the union %q", entries, got, want)
-	}
-}
-
-// TestShellTierInputsOfAnEmptyUnionMatchNothing: a rule built from no trigger
-// can blame no landing for a shell failure.
-func TestShellTierInputsOfAnEmptyUnionMatchNothing(t *testing.T) {
-	t.Parallel()
-	if got := shellTierTriggersRE(nil); got != `^$` {
-		t.Fatalf("shellTierTriggersRE(nil) = %q, want ^$", got)
-	}
-}
-
-// postLandShellRedLine is a post-land run's own red summary, verbatim from
-// the gt-40so9 incident's post-land log: the run that blamed a Go-only
-// landing for a scripts/test-makefile.sh failure and opened the revert. The
-// "(logs DIR)" suffix is part of what cmd/tier-sweep prints, so a
-// parser that reads past it names the log directory as a failing script
-// (gt-40so9).
-const postLandShellRedLine = "tier-sweep: shell RED passed=5 failed=1 skipped=0 failed: scripts/test-makefile.sh (logs /var/folders/dx/ccj87p8d14l8cs64cnp691pm0000gn/T//tier-sweep.PpcO4T)"
-
-// TestCommandGateReadsShellFailuresFromAnyStep: the post-land command runs
-// the tier sweep inside its "test" step (the name that holds the container
-// slot), so the scripts its summary named are that step's shell failures too
-// (gt-40so9).
-func TestCommandGateReadsShellFailuresFromAnyStep(t *testing.T) {
-	t.Parallel()
-	const postLand = "bash scripts/post-land-shell.sh"
-	s := &scriptedRun{answers: map[string]scriptedAnswer{
-		postLand: {code: 1, output: postLandShellRedLine + "\n"},
-	}}
-	g := CommandGate{Steps: []Step{{Name: "test", Command: postLand}}}
-	g.run = s.run
-	res := g.Run(context.Background(), t.TempDir())
-	if res.Passed || res.Err != nil || len(res.Steps) != 1 {
-		t.Fatalf("gate = %+v, want the test step's failure", res)
-	}
-	if got := res.Steps[0].ShellFailures; !reflect.DeepEqual(got, []string{"scripts/test-makefile.sh"}) {
-		t.Fatalf("shell failures = %v, want just the script the summary named, not the log directory", got)
-	}
-}
-
-// TestParseShellTierFailuresReadsTheRealSummaryLine: the formats the parse
-// accepts, pinned to the one cmd/tier-sweep actually prints — with the
-// "(logs DIR)" suffix, with several names, and with none.
-func TestParseShellTierFailuresReadsTheRealSummaryLine(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name string
-		out  string
-		want []string
-	}{
-		{name: "the post-land run's line", out: postLandShellRedLine, want: []string{"scripts/test-makefile.sh"}},
-		{name: "several scripts", out: "tier-sweep: shell RED passed=8 failed=2 skipped=0 failed: scripts/a_test.sh plugins/b_test.sh (logs /tmp/tier-sweep.aB12)",
-			want: []string{"scripts/a_test.sh", "plugins/b_test.sh"}},
-		{name: "the elapsed time trails the names", out: "tier-sweep: shell RED passed=8 failed=2 skipped=0 failed: scripts/a_test.sh plugins/b_test.sh (logs /tmp/tier-sweep.aB12) in 2m14s",
-			want: []string{"scripts/a_test.sh", "plugins/b_test.sh"}},
-		{name: "a green run names none", out: "tier-sweep: shell GREEN passed=6 failed=0 skipped=0 (logs /tmp/tier-sweep.aB12) in 2m14s", want: nil},
-		{name: "a red run that named no script", out: "tier-sweep: shell RED passed=6 failed=1 skipped=0 (logs /tmp/tier-sweep.aB12)", want: nil},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			if got := parseShellTierFailures(tc.out + "\n"); !reflect.DeepEqual(got, tc.want) {
-				t.Fatalf("parseShellTierFailures(%q) = %v, want %v", tc.out, got, tc.want)
-			}
-		})
 	}
 }
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -13,7 +12,6 @@ import (
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/dispatch"
 	"github.com/steveyegge/gastown/internal/land"
-	"github.com/steveyegge/gastown/internal/shelltier"
 )
 
 const (
@@ -60,17 +58,6 @@ func newRevertHarness(t *testing.T, baseOfCulprit string) *revertHarness {
 
 func (h *revertHarness) red(ctx context.Context, pl PostLand) {
 	h.r.Red(ctx, "make test-slow", pl, PostLandResult{ExitCode: 2, Packages: pkgs(map[string]bool{pkgA: false})})
-}
-
-// redShell is a red run the post-land shell tier caused: it names no Go
-// package, only the script that failed, so nothing is rerun.
-func (h *revertHarness) redShell(ctx context.Context, pl PostLand, script string) {
-	h.redShells(ctx, pl, script)
-}
-
-// redShells is redShell for a run whose tier sweep named several scripts.
-func (h *revertHarness) redShells(ctx context.Context, pl PostLand, scripts ...string) {
-	h.r.Red(ctx, "bash scripts/post-land-shell.sh", pl, PostLandResult{ExitCode: 1, ShellFailures: scripts})
 }
 
 func (h *revertHarness) revertBeads(t *testing.T) []*beads.Issue {
@@ -122,213 +109,6 @@ func TestRedMainFilesARevertOfTheOnlyLandingSinceGreen(t *testing.T) {
 	}
 }
 
-// gt-40so9: at 4576c678 a Go-only landing (gt-vsct7.1) was reverted for a
-// scripts/test-makefile.sh failure it cannot have caused. A Go file under
-// tracker/, which no manifest trigger names, is the case that must not be
-// reverted.
-func TestRedMainSkipsTheRevertWhenTheLandingCannotHaveFailedTheScript(t *testing.T) {
-	t.Parallel()
-	h := newRevertHarness(t, greenSHA)
-	h.changed = []string{"tracker/api/actor.go", "docs/reference.md"}
-	h.redShell(context.Background(), PostLand{BeadID: "gt-cul", Commit: redSHA, Target: "main"}, "scripts/test-makefile.sh")
-
-	if len(h.reverts) != 0 || len(h.revertBeads(t)) != 0 {
-		t.Fatalf("reverted a landing that cannot have failed the script: %v %+v", h.reverts, h.revertBeads(t))
-	}
-	if s := h.lastStatus(); !strings.Contains(s, "no revert: scripts/test-makefile.sh: the landing changed no shell-tier input (tracker/api/actor.go, docs/reference.md)") {
-		t.Fatalf("status %q; want the skipped revert and why", s)
-	}
-	// The red-main bead stands: the failure is a human's call.
-	if open := h.open(t); len(open) != 1 || open[RedMainTitle("gastown", redMainNoPackage)] == nil {
-		t.Fatalf("red-main beads %+v; want the whole-command bead", open)
-	}
-}
-
-func TestRedMainRevertsWhenTheLandingTouchedTheFailingScript(t *testing.T) {
-	t.Parallel()
-	h := newRevertHarness(t, greenSHA)
-	h.changed = []string{"scripts/test-makefile.sh", "scripts/lib/install-gt-lib.sh"}
-	h.redShell(context.Background(), PostLand{BeadID: "gt-cul", Commit: redSHA, Target: "main"}, "scripts/test-makefile.sh")
-
-	rv := h.revertBeads(t)
-	if len(h.reverts) != 1 || len(rv) != 1 {
-		t.Fatalf("reverts %v, beads %+v; want the failing script's landing reverted", h.reverts, rv)
-	}
-	if s := h.lastStatus(); !strings.Contains(s, "reverting gt-cul as "+rv[0].ID) {
-		t.Fatalf("status %q", s)
-	}
-}
-
-// gt-r0vuk: the manifest decides a failing script's verdict by that script's
-// own triggers, not by the union every script contributes to. A landing that
-// changed a Go file no listed script runs on is not reverted for it, and one
-// that changed a path the script runs on still is.
-func TestRedMainBlamesAFailingScriptByItsOwnTriggers(t *testing.T) {
-	t.Parallel()
-	const (
-		// kind_test triggers on scripts/, the Makefile and deploy/, and so on
-		// no Go path.
-		kindTest = "deploy/k8s/kind/kind_test.sh"
-	)
-	for _, tc := range []struct {
-		name       string
-		changed    []string
-		script     string
-		wantRevert bool
-	}{
-		{name: "a Go change and a script that runs on no Go path", changed: []string{"internal/a/a.go"}, script: kindTest},
-		{name: "the file a trigger names", changed: []string{"Makefile"}, script: kindTest, wantRevert: true},
-		{name: "a file a file trigger only shares a prefix with", changed: []string{"Makefile.bak"}, script: kindTest},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			h := newRevertHarness(t, greenSHA)
-			h.changed = tc.changed
-			h.redShell(context.Background(), PostLand{BeadID: "gt-cul", Commit: redSHA, Target: "main"}, tc.script)
-
-			rv := h.revertBeads(t)
-			if tc.wantRevert {
-				if len(h.reverts) != 1 || len(rv) != 1 {
-					t.Fatalf("reverts %v, beads %+v; want the landing that changed an input of %s reverted", h.reverts, rv, tc.script)
-				}
-				if s := h.lastStatus(); !strings.Contains(s, "reverting gt-cul as "+rv[0].ID) {
-					t.Fatalf("status %q", s)
-				}
-				return
-			}
-			if len(h.reverts) != 0 || len(rv) != 0 {
-				t.Fatalf("reverted a landing that changed no input of %s: %v %+v", tc.script, h.reverts, rv)
-			}
-			want := "no revert: " + tc.script + ": the landing changed no input of the failing script (" + strings.Join(tc.changed, ", ") + ")"
-			if s := h.lastStatus(); !strings.Contains(s, want) {
-				t.Fatalf("status %q; want it to contain %q", s, want)
-			}
-		})
-	}
-}
-
-// gt-r0vuk: the tier's own machinery execs every script the manifest lists,
-// so a change there can move a verdict even for a script whose triggers name
-// no Go path. The per-script rule carries the machinery, as the union does.
-func TestRedMainRevertsWhenTheLandingTouchedTheShellTierRunner(t *testing.T) {
-	t.Parallel()
-	for _, changed := range []string{
-		"internal/shelltier/runner.go",
-		"cmd/tier-sweep/main.go",
-		"internal/tiersweep/sweep.go",
-	} {
-		t.Run(changed, func(t *testing.T) {
-			t.Parallel()
-			h := newRevertHarness(t, greenSHA)
-			h.changed = []string{changed}
-			// kind_test's own triggers name no Go path, so nothing of its own
-			// covers the runner.
-			h.redShell(context.Background(), PostLand{BeadID: "gt-cul", Commit: redSHA, Target: "main"}, "deploy/k8s/kind/kind_test.sh")
-
-			rv := h.revertBeads(t)
-			if len(h.reverts) != 1 || len(rv) != 1 {
-				t.Fatalf("reverts %v, beads %+v; want the runner change reverted", h.reverts, rv)
-			}
-		})
-	}
-}
-
-// gt-r0vuk: with several failing scripts the landing is the culprit when it
-// can have moved any one of them, and is spared only when it moved none. A
-// script the manifest does not list keeps the tier-wide union rule, so nothing
-// new escapes blame.
-func TestRedMainBlamesSeveralFailingScriptsByAnyOfTheirInputs(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name       string
-		changed    []string
-		scripts    []string
-		wantRevert bool
-		wantStatus string
-	}{
-		{
-			name:       "one of the scripts runs on the changed path",
-			changed:    []string{"Makefile"},
-			scripts:    []string{"deploy/k8s/kind/kind_test.sh", "scripts/test-makefile.sh"},
-			wantRevert: true,
-		},
-		{
-			// The unlisted script was judged by the union, so the status line
-			// names that rule rather than claiming a per-script one covered
-			// the whole set.
-			name:    "a listed and an unlisted script fail together",
-			changed: []string{"tracker/api/actor.go"},
-			scripts: []string{"deploy/k8s/kind/kind_test.sh", "scripts/test-makefile.sh"},
-			wantStatus: "no revert: deploy/k8s/kind/kind_test.sh, scripts/test-makefile.sh: " +
-				"the landing changed no shell-tier input (tracker/api/actor.go)",
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			h := newRevertHarness(t, greenSHA)
-			h.changed = tc.changed
-			h.redShells(context.Background(), PostLand{BeadID: "gt-cul", Commit: redSHA, Target: "main"}, tc.scripts...)
-
-			rv := h.revertBeads(t)
-			if tc.wantRevert {
-				if len(h.reverts) != 1 || len(rv) != 1 {
-					t.Fatalf("reverts %v, beads %+v; want the landing that moved a failing script reverted", h.reverts, rv)
-				}
-				if s := h.lastStatus(); !strings.Contains(s, "reverting gt-cul as "+rv[0].ID) {
-					t.Fatalf("status %q", s)
-				}
-				return
-			}
-			if len(h.reverts) != 0 || len(rv) != 0 {
-				t.Fatalf("reverted a landing that moved no failing script: %v %+v", h.reverts, rv)
-			}
-			if s := h.lastStatus(); !strings.Contains(s, tc.wantStatus) {
-				t.Fatalf("status %q; want it to contain %q", s, tc.wantStatus)
-			}
-		})
-	}
-}
-
-// TestTriggerCoversReadsLikeTheLandRule pins the trigger set a listed script
-// is judged by, and triggerCovers, to land.ShellTierInputs. The union is built
-// by the function the revert reads, so it carries the tier machinery as well
-// as every Entry.TriggersOrDefault trigger; over that full union a path is
-// covered exactly when the land rule matches it (gt-r0vuk).
-func TestTriggerCoversReadsLikeTheLandRule(t *testing.T) {
-	t.Parallel()
-	var union []string
-	for _, e := range shelltier.Manifest() {
-		union = append(union, shellScriptTriggers(e)...)
-	}
-	if len(union) == 0 {
-		t.Fatal("the shell tier manifest is empty, so the union covers nothing")
-	}
-	re := regexp.MustCompile(land.ShellTierInputs())
-	for _, machinery := range shellTierMachinery {
-		if !slices.Contains(union, machinery) {
-			t.Fatalf("the per-script union %v omits the tier machinery path %q", union, machinery)
-		}
-		if !re.MatchString(machinery) {
-			t.Errorf("land.ShellTierInputs() = %q does not match the tier machinery path %q, so the land rule and this rule disagree on the runner", land.ShellTierInputs(), machinery)
-		}
-	}
-	var paths []string
-	for _, trigger := range union {
-		paths = append(paths, trigger)
-		if strings.HasSuffix(trigger, "/") {
-			paths = append(paths, trigger+"changed.txt")
-		} else {
-			paths = append(paths, trigger+".bak", trigger+"/changed.txt")
-		}
-	}
-	paths = append(paths, "docs/reference.md", "tracker/api/actor.go")
-	for _, p := range paths {
-		if got, want := triggerCovers(union, []string{p}), re.MatchString(p); got != want {
-			t.Errorf("triggerCovers(%q) = %v, land.ShellTierInputs() = %q matches it: %v", p, got, land.ShellTierInputs(), want)
-		}
-	}
-}
-
 func TestRedMainSkipsTheRevertWhenTheDiffChangedNoGoInput(t *testing.T) {
 	t.Parallel()
 	h := newRevertHarness(t, greenSHA)
@@ -354,43 +134,6 @@ func TestRedMainRevertsARedRunThatNamedNoUnit(t *testing.T) {
 
 	if len(h.reverts) != 1 || len(h.revertBeads(t)) != 1 {
 		t.Fatalf("reverts %v, beads %+v; want the unnamed failure reverted", h.reverts, h.revertBeads(t))
-	}
-}
-
-// A red run that failed in two units is only the landing's doing when its
-// diff can have moved both.
-func TestRedMainSkipsTheRevertWhenOneFailingUnitIsUnattributable(t *testing.T) {
-	t.Parallel()
-	h := newRevertHarness(t, greenSHA)
-	h.changed = []string{"tracker/api/actor.go"}
-	h.r.Red(context.Background(), "bash scripts/post-land-shell.sh", PostLand{BeadID: "gt-cul", Commit: redSHA, Target: "main"},
-		PostLandResult{ExitCode: 2, Packages: pkgs(map[string]bool{pkgA: false}), ShellFailures: []string{"scripts/test-makefile.sh"}})
-
-	if len(h.reverts) != 0 || len(h.revertBeads(t)) != 0 {
-		t.Fatalf("reverted for a unit the diff cannot have moved: %v %+v", h.reverts, h.revertBeads(t))
-	}
-	if s := h.lastStatus(); !strings.Contains(s, "scripts/test-makefile.sh: the landing changed no shell-tier input") {
-		t.Fatalf("status %q; want the script it stopped at", s)
-	}
-}
-
-// The cancellation guard comes before the diff read (gt-40so9): a red run the
-// daemon stopped answers "nobody's revert yet" without spending a git read on
-// an attribution it will not act on. A shell failure reaches here whatever the
-// context says — nothing is rerun, so nothing checks the cancellation first.
-func TestRedMainSkipsTheDiffReadWhenTheContextIsCancelled(t *testing.T) {
-	t.Parallel()
-	h := newRevertHarness(t, greenSHA)
-	h.changed = []string{"scripts/test-makefile.sh"}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	h.redShell(ctx, PostLand{BeadID: "gt-cul", Commit: redSHA, Target: "main"}, "scripts/test-makefile.sh")
-
-	if h.diffCalls != 0 {
-		t.Fatalf("read the landing's diff %d time(s) on a cancelled context", h.diffCalls)
-	}
-	if len(h.reverts) != 0 {
-		t.Fatalf("built a revert on a cancelled context: %v", h.reverts)
 	}
 }
 

@@ -2046,7 +2046,7 @@ func postLandRun(repo, workRoot, logRoot, townRoot, rigName, remote string, time
 			return landworker.PostLandResult{ExitCode: -1, Err: res.Err, LogPath: logPath}
 		}
 		step := res.Steps[len(res.Steps)-1]
-		return landworker.PostLandResult{ExitCode: step.ExitCode, Tail: step.Tail, Packages: step.Packages, ShellFailures: step.ShellFailures, LogPath: logPath}
+		return landworker.PostLandResult{ExitCode: step.ExitCode, Tail: step.Tail, Packages: step.Packages, LogPath: logPath}
 	}
 }
 
