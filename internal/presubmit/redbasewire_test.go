@@ -94,7 +94,8 @@ func TestRedBaseRunCheck(t *testing.T) {
 			wantOK: true,
 			wantReport: "pkg/a/a_test.go:5: TestChanged passes without the change\n" +
 				"redbase: 2 new or changed test(s) in 2 package(s), 1 passing without the change\n" +
-				"redbase: passes: 1 new or changed test(s) red without the change\n",
+				"redbase: passes: 1 new or changed test(s) red without the change\n" +
+				"redbase: 1 of 1 red test(s) had no result on base: pkg/b/b_test.go:5 TestChanged\n",
 			wantRuns:   2,
 			wantRemove: 1,
 		},
@@ -181,7 +182,7 @@ func TestRedBaseRunCheckReportsAHang(t *testing.T) {
 				}}
 			var buf bytes.Buffer
 			ok, err := RedBaseRunCheck(a, "main", t.TempDir(), &buf)
-			want := "redbase: package ./pkg hung on base: go test timed out after 120s; running tests: " + tt.running + "; its new tests count as red\nredbase: 1 new or changed test(s) in 1 package(s), 0 passing without the change\n"
+			want := "redbase: package ./pkg hung on base: go test timed out after 120s; running tests: " + tt.running + "; its new tests count as red\nredbase: 1 new or changed test(s) in 1 package(s), 0 passing without the change\nredbase: 1 of 1 red test(s) had no result on base: pkg/a_test.go:5 TestChanged\n"
 			if !ok || err != nil || buf.String() != want {
 				t.Errorf("ok = %v, error = %v, report = %q; want ok, nil and %q", ok, err, buf.String(), want)
 			}

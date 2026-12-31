@@ -59,7 +59,7 @@ func TestJudgeRedBase(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			var runs []string
-			got, red, err := JudgeRedBaseRuns(RedBasePlanResult{Packages: tt.packages}, "tree", func(dir string, args []string) ([]byte, error) {
+			got, red, _, err := JudgeRedBaseRuns(RedBasePlanResult{Packages: tt.packages}, "tree", func(dir string, args []string) ([]byte, error) {
 				if dir != "tree" || len(args) == 0 {
 					t.Fatalf("go ran in %q with %v, want the tree and a package argument", dir, args)
 				}
@@ -80,6 +80,31 @@ func TestJudgeRedBase(t *testing.T) {
 				t.Errorf("JudgeRedBaseRuns = %v, %d, %v after runs %v; want %v, %d, nil after %v", got, red, err, runs, tt.want, tt.wantRed, tt.wantRuns)
 			}
 		})
+	}
+}
+
+// TestJudgeRedBaseRunsNoResult: a planned test with no event in a failed package is returned in noResult and counts red, a test with a fail event is only red, and noResult is sorted like findings.
+func TestJudgeRedBaseRunsNoResult(t *testing.T) {
+	t.Parallel()
+	plan := RedBasePlanResult{Packages: []RedBasePackage{
+		{Dir: "b", Tests: []RedBaseTest{{Name: "TestB", File: "b/b_test.go", Line: 1}}},
+		{Dir: "a", Tests: []RedBaseTest{
+			{Name: "TestFail", File: "a/a_test.go", Line: 1},
+			{Name: "TestUnrun", File: "a/a_test.go", Line: 2},
+		}},
+	}}
+	findings, red, noResult, err := JudgeRedBaseRuns(plan, "tree", func(_ string, args []string) ([]byte, error) {
+		if args[len(args)-1] == "./a" {
+			return []byte(`{"Action":"fail","Test":"TestFail"}` + "\n" + `{"Action":"fail","Package":"a"}` + "\n"), nil
+		}
+		return []byte(`{"Action":"fail","Package":"b"}` + "\n"), nil
+	})
+	want := []RedBaseFinding{
+		{Dir: "a", Test: RedBaseTest{Name: "TestUnrun", File: "a/a_test.go", Line: 2}},
+		{Dir: "b", Test: RedBaseTest{Name: "TestB", File: "b/b_test.go", Line: 1}},
+	}
+	if err != nil || findings != nil || red != 3 || !reflect.DeepEqual(noResult, want) {
+		t.Errorf("JudgeRedBaseRuns = %v, %d, %v, %v; want no findings, 3 red, %v, nil", findings, red, noResult, err, want)
 	}
 }
 

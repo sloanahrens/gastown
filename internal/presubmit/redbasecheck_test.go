@@ -3,6 +3,7 @@ package presubmit
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -15,6 +16,7 @@ type redBaseSteps struct {
 	planErr, treeErr, removeErr, judgeErr error
 	findings                              []RedBaseFinding
 	red                                   int
+	noResult                              []RedBaseFinding
 
 	treeCalls, removeCalls int
 	files                  []string
@@ -31,7 +33,9 @@ func (s *redBaseSteps) check(out io.Writer) (bool, error) {
 			}
 			return "tree", func() error { s.removeCalls++; return s.removeErr }, nil
 		},
-		func(RedBasePlanResult, string) ([]RedBaseFinding, int, error) { return s.findings, s.red, s.judgeErr },
+		func(RedBasePlanResult, string) ([]RedBaseFinding, int, []RedBaseFinding, error) {
+			return s.findings, s.red, s.noResult, s.judgeErr
+		},
 		out,
 	)
 }
@@ -101,6 +105,59 @@ func TestRedBaseCheck(t *testing.T) {
 			}
 			if tt.steps.treeCalls > 0 && !slices.Equal(tt.steps.files, []string{"a/a_test.go"}) {
 				t.Errorf("tree files = %v, want the plan's files", tt.steps.files)
+			}
+		})
+	}
+}
+
+// TestRedBaseCheckNamesTestsWithNoResult: tests the judge reports with no result on base are named in one line after the report, capped at ten with "and K more", on a passing and a failing report verdict alike, no line is written when there are none, and a failed write of the line is returned with a not-ok result.
+func TestRedBaseCheckNamesTestsWithNoResult(t *testing.T) {
+	t.Parallel()
+	plan := RedBasePlanResult{Packages: []RedBasePackage{{Dir: "a", Files: []string{"a/a_test.go"}, Tests: []RedBaseTest{{Name: "TestA", File: "a/a_test.go", Line: 1}}}}}
+	finding := RedBaseFinding{Dir: "a", Test: RedBaseTest{Name: "TestA", File: "a/a_test.go", Line: 1}}
+	summary := "redbase: 1 new or changed test(s) in 1 package(s), 0 passing without the change\n"
+	twelve := make([]RedBaseFinding, 12)
+	for i := range twelve {
+		twelve[i] = RedBaseFinding{Dir: "a", Test: RedBaseTest{Name: fmt.Sprintf("Test%02d", i+1), File: "a/a_test.go", Line: i + 1}}
+	}
+	lineFail := errors.New("no-result line write failed")
+	for _, tt := range []struct {
+		name       string
+		steps      redBaseSteps
+		failNth    int
+		writeErr   error
+		wantOK     bool
+		wantErr    string
+		wantReport string
+	}{
+		{"names the test with no result for a passing verdict", redBaseSteps{plan: plan, red: 2, noResult: []RedBaseFinding{finding}}, 0, nil, true, "",
+			summary + "redbase: 1 of 2 red test(s) had no result on base: a/a_test.go:1 TestA\n"},
+		{"writes no line when no test had no result", redBaseSteps{plan: plan, red: 2}, 0, nil, true, "", summary},
+		{"twelve tests name ten and count the rest", redBaseSteps{plan: plan, red: 12, noResult: twelve}, 0, nil, true, "",
+			summary + "redbase: 12 of 12 red test(s) had no result on base: a/a_test.go:1 Test01, a/a_test.go:2 Test02, a/a_test.go:3 Test03, a/a_test.go:4 Test04, a/a_test.go:5 Test05, a/a_test.go:6 Test06, a/a_test.go:7 Test07, a/a_test.go:8 Test08, a/a_test.go:9 Test09, a/a_test.go:10 Test10 and 2 more\n"},
+		{"names the test when the report found a finding", redBaseSteps{plan: plan, findings: []RedBaseFinding{finding}, red: 2, noResult: []RedBaseFinding{finding}}, 0, nil, true, "",
+			"a/a_test.go:1: TestA passes without the change\nredbase: 1 new or changed test(s) in 1 package(s), 1 passing without the change\nredbase: passes: 2 new or changed test(s) red without the change\nredbase: 1 of 2 red test(s) had no result on base: a/a_test.go:1 TestA\n"},
+		{"a failed line write is returned and not ok", redBaseSteps{plan: plan, red: 2, noResult: []RedBaseFinding{finding}}, 2, lineFail, false, "no-result line write failed", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var buf bytes.Buffer
+			var out io.Writer = &buf
+			if tt.failNth > 0 {
+				out = &failNth{n: tt.failNth, err: tt.writeErr}
+			}
+			ok, err := tt.steps.check(out)
+			if ok != tt.wantOK {
+				t.Errorf("ok = %v, want %v", ok, tt.wantOK)
+			}
+			if tt.wantErr == "" {
+				if err != nil || buf.String() != tt.wantReport {
+					t.Errorf("error = %v, report = %q; want nil and %q", err, buf.String(), tt.wantReport)
+				}
+				return
+			}
+			if err == nil || !errors.Is(err, tt.writeErr) || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Errorf("error = %v, want one naming %q", err, tt.wantErr)
 			}
 		})
 	}
