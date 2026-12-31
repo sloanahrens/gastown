@@ -5,7 +5,7 @@ import "testing"
 // The consecutive assignee-lock-timeout count is read from metadata, not from
 // the notes, and follows the bound-kill count's trust rule: no record is 0,
 // and a record this package cannot read is the retries spent, so a bead whose
-// history cannot be trusted is held for a person (gt-a4cdcd).
+// history cannot be trusted is held for a person.
 func TestLockTimeoutAttemptsReadsOnlyItsOwnMetadataKey(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -41,8 +41,7 @@ func TestLockTimeoutAttemptsReadsOnlyItsOwnMetadataKey(t *testing.T) {
 
 // A bead's comments record the timeout run when its count is gone: a deferral
 // comment is a run still in progress, the bound's own comment ends the run so a
-// person's label clear gets fresh retries, and the newest such comment decides
-// (gt-a4cdcd).
+// person's label clear gets fresh retries, and the newest such comment decides.
 func TestLockTimeoutRecordedReadsTheNewestRunComment(t *testing.T) {
 	t.Parallel()
 	deferred := "spec-dispatch: gt-a: sling deferred, sbx-flash's hook write lock stayed held for its whole wait (1 of 3): timed out"

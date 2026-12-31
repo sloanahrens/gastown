@@ -9,7 +9,7 @@ import (
 // With the setting unset the story-point size gate reads no label: a bead with
 // any sp-minutes label — one the setting would refuse, one that does not parse,
 // or two that disagree — lints exactly as a bead without labels does, verdict
-// line and warnings alike (gt-mtzx6s).
+// line and warnings alike.
 func TestStoryPointsLintOffChangesNothing(t *testing.T) {
 	t.Parallel()
 	plain := Lint(goodSpec(), defaultTemplate())
@@ -51,7 +51,7 @@ func TestStoryPointsLintOffChangesNothing(t *testing.T) {
 // whose rung is none, and a rework the overseer marked size-ok. A size-ok bead
 // that is not a rework is refused, and the refusal names the rework bead the
 // waiver is for. A label that cannot be read passes the gate but says so: an
-// unjudged bead is not a small one (gt-mtzx6s, gt-530mb8).
+// unjudged bead is not a small one.
 func TestStoryPointsLintGate(t *testing.T) {
 	t.Parallel()
 	const over = 11
@@ -167,7 +167,7 @@ func TestStoryPointsLintGate(t *testing.T) {
 
 // The gate reads the setting at its own decimal precision, so a fractional
 // lint_over_minutes is named as it was set rather than rounded to a whole
-// minute the operator did not write (gt-mtzx6s).
+// minute the operator did not write.
 func TestStoryPointsLintGateNamesAFractionalSetting(t *testing.T) {
 	t.Parallel()
 	s := sizedSpec("one worker, one MR", "sp-minutes:11.5")
@@ -179,7 +179,7 @@ func TestStoryPointsLintGateNamesAFractionalSetting(t *testing.T) {
 
 // The size gate is a refusal of a work bead, not of a display: LintShape is
 // asked where no dispatch is decided and takes no settings, so the over-size
-// bead keeps the clean shape it shows on a queue badge (gt-mtzx6s).
+// bead keeps the clean shape it shows on a queue badge.
 func TestStoryPointsLintGateIsNotAskedOfLintShape(t *testing.T) {
 	t.Parallel()
 	s := sizedSpec("one worker, one MR", "sp-minutes:12.3")
@@ -192,7 +192,7 @@ func TestStoryPointsLintGateIsNotAskedOfLintShape(t *testing.T) {
 	}
 }
 
-// size-ok waives a bead only with rework; either label alone does not (gt-530mb8).
+// size-ok waives a bead only with rework; either label alone does not.
 func TestSizeWaivedNeedsTheReworkLabel(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -211,8 +211,7 @@ func TestSizeWaivedNeedsTheReworkLabel(t *testing.T) {
 }
 
 // A bead whose shape already fails still lists the size refusal, so one gt
-// spec lint --json prints everything the filer has to fix at once
-// (gt-mtzx6s).
+// spec lint --json prints everything the filer has to fix at once.
 func TestStoryPointsLintGateJoinsTheShapeRefusals(t *testing.T) {
 	t.Parallel()
 	s := goodSpec()

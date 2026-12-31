@@ -27,7 +27,7 @@ func budgetWarnSpec(line string, boxes int) Spec {
 
 // budgetWarn40x4 is the WARN line a bead declaring 40 lines over 4 boxes gets:
 // the text changeBudgetWarnText formats for those numbers. Both tests that pin
-// it read this one literal (gt-ed0hjd).
+// it read this one literal.
 const budgetWarn40x4 = "declared 40 lines for 4 boxes: beads that landed on their first attempt added a median 34 lines per box"
 
 // budgetWarnings keeps the change budget's WARN line from warnings, whatever its
@@ -41,8 +41,7 @@ func budgetWarnings(warnings []string) []string {
 
 // A bead that declares 40 added lines for four acceptance boxes declares under
 // twenty lines per box, so the lint warns with the declared lines, the box
-// count and the measured median. It is a warning: the bead still dispatches
-// (gt-ed0hjd).
+// count and the measured median. It is a warning: the bead still dispatches.
 func TestRunawayBeadBudgetWarningNamesBothNumbers(t *testing.T) {
 	t.Parallel()
 
@@ -58,7 +57,7 @@ func TestRunawayBeadBudgetWarningNamesBothNumbers(t *testing.T) {
 
 // A budget at or over twenty lines per box is not warned, and neither is a bead
 // that declares no budget, one whose Change line does not parse, one with no
-// boxes to share the budget between, or a non-work bead (gt-ed0hjd).
+// boxes to share the budget between, or a non-work bead.
 func TestRunawayBeadBudgetWarningStaysSilent(t *testing.T) {
 	t.Parallel()
 
@@ -94,7 +93,7 @@ func TestRunawayBeadBudgetWarningStaysSilent(t *testing.T) {
 // The budget warning is advisory: it changes neither the route nor the exit
 // code. A bead under twenty lines per box dispatches exactly as the same bead
 // with no budget line does, and a bead refused for another reason keeps its
-// refusal while carrying the warning (gt-ed0hjd).
+// refusal while carrying the warning.
 func TestRunawayBeadBudgetWarningLeavesTheRoute(t *testing.T) {
 	t.Parallel()
 

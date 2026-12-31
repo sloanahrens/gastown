@@ -5,12 +5,12 @@ import (
 	"testing"
 )
 
-// TestLintFollowupBudget pins the follow-up budget refusal (gt-hixqtv): an
+// TestLintFollowupBudget pins the follow-up budget refusal: an
 // om-followup bead whose Change line declares more added lines or more files
 // than a follow-up bead may spend is refused, told to cut the bead by finding
 // or by file and not to declare more. A declaration within the budget, a bead
 // without the label, and a rig's configured budget larger than the default are
-// not refused. The declared-lines line is advice and never a refusal (gt-82g9zr),
+// not refused. The declared-lines line is advice and never a refusal,
 // so no refusal here tells a follow-up bead to declare more.
 func TestLintFollowupBudget(t *testing.T) {
 	t.Parallel()
