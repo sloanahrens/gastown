@@ -330,7 +330,7 @@ var ErrNoEndpoint = errors.New("town has no Dolt endpoint: mayor/town.json has n
 //
 // Host and Port are the town's endpoint (config.ResolveDoltEndpoint); Port is 0
 // when the town has none. Tunables and password are settings facts read from
-// the town's operational.dolt config (gt-y3pgh.2.3, .2.4); the password is a
+// the town's operational.dolt config; the password is a
 // ${VAR} reference into settings/daemon.env, never an environment variable of
 // this process (config.ResolveDoltPassword). A town setting neither user nor
 // password may use the settings directory's credential file; UserDSN carries
@@ -4688,7 +4688,7 @@ func (h *host) EnsureMetadataForBeadsDir(townRoot, beadsDir, rigName string, dol
 	// Fix wrong dolt_database values (not just empty). After a crash or rig
 	// addition, metadata.json can end up pointing to the wrong database name
 	// (e.g., "beads_gt" instead of "gastown"), causing PROJECT IDENTITY MISMATCH
-	// errors that are hard to diagnose and recover from. (gas-tc4)
+	// errors that are hard to diagnose and recover from.
 	if existing["dolt_database"] == nil || existing["dolt_database"] == "" {
 		existing["dolt_database"] = effectiveDB
 		changed = true
@@ -4887,7 +4887,7 @@ func (h *host) EnsureAllMetadata(townRoot string) (updated []string, errs []erro
 	// use different prefixes for the same rig (e.g. "gas" vs "gt" both map to
 	// "gastown"), multiple databases may exist for the same rig. Processing
 	// them all causes oscillation: each one overwrites the other's
-	// dolt_database correction on every startup. (gas-ar0)
+	// dolt_database correction on every startup.
 	rigCandidates := make(map[string][]string) // rig -> candidate db names
 	for _, dbName := range databases {
 		rigName := dbName
@@ -4908,7 +4908,7 @@ func (h *host) EnsureAllMetadata(townRoot string) (updated []string, errs []erro
 		//      exists — a stale alias left behind by a migration must not win
 		//      just because metadata.json still points at it.
 		//   2. Whatever is already in metadata.json (if it's among the valid
-		//      candidates), to avoid oscillating between aliases. (gas-ar0)
+		//      candidates), to avoid oscillating between aliases.
 		//   3. The first candidate (alphabetical, from os.ReadDir ordering).
 		dbName := candidates[0]
 		if reg, ok := registryDB[rigName]; ok && slices.Contains(candidates, reg) {

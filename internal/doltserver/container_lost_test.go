@@ -11,7 +11,7 @@ import (
 )
 
 // lostContainerMarkers are the error fragments that mean the test Dolt
-// container stopped answering, rather than Dolt answering the query (gt-qkuj).
+// container stopped answering, rather than Dolt answering the query.
 //
 // This package's container-backed tests reach that container with a raw
 // database/sql pool instead of through bd, so they cannot ride on
@@ -75,7 +75,7 @@ func isLostContainerErr(err error) bool {
 
 // failContainerErr fails t on err, and names a lost container as such.
 //
-// It used to skip on a lost container (gt-qkuj), reading the loss as a
+// It used to skip on a lost container, reading the loss as a
 // starved Docker VM. The loss was the container dying: the dolt-sql-server
 // image's entrypoint keeps running init SQL under `set -e` after dolt prints
 // "Server ready", and a test's CREATE DATABASE overlapping it made that SQL
@@ -91,7 +91,7 @@ func failContainerErr(t *testing.T, err error, what string) {
 	t.Fatalf("%s: %v", what, err)
 }
 
-// TestIsLostContainerErr pins the classifier's two edges (gt-qkuj): it must
+// TestIsLostContainerErr pins the classifier's two edges: it must
 // recognise the lost-connection shapes the gate actually produced, and it must
 // refuse everything else, because every false positive is a regression this
 // suite stops catching.

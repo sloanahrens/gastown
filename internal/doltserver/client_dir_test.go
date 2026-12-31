@@ -30,7 +30,7 @@ func isDir(t *testing.T, p string) bool {
 // TestConnectionCountClientDir: the connection-count call runs dolt in the data
 // directory when the town has one, and in a directory that exists under the town
 // root when it does not (a pod: the Dolt server is remote). A missing data
-// directory never reaches exec as the Dir (gt-1saf37).
+// directory never reaches exec as the Dir.
 func TestConnectionCountClientDir(t *testing.T) {
 	t.Parallel()
 	t.Run("a missing data directory runs in a private directory that exists", func(t *testing.T) {
