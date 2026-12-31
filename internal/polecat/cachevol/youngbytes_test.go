@@ -7,7 +7,7 @@ import (
 
 // TestYoungBuildBytes: the build-cache bytes the age floor keeps as of now, by the later of atime
 // and mtime; module entries count nothing, the boundary matches PlanTrim's verdict, and a zero now
-// is refused (gt-hnmotf).
+// is refused.
 func TestYoungBuildBytes(t *testing.T) {
 	t.Parallel()
 	now := at(24)

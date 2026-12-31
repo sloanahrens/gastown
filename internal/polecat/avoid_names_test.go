@@ -4,7 +4,7 @@ import "testing"
 
 // TestAllocateAndAddSkipsAnAvoidedName is the dispatcher's draw at the pool:
 // a name whose gateway sandbox is stale is marked in use for this allocation,
-// so the pool hands out the next free name instead (gt-zapy97).
+// so the pool hands out the next free name instead.
 func TestAllocateAndAddSkipsAnAvoidedName(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, _ := canonicalRig(t)

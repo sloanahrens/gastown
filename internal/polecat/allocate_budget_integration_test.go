@@ -199,7 +199,7 @@ func TestIntegrationAllocateAndAddGitProcesses(t *testing.T) {
 // its work merges into on every start point. Git records it itself when the
 // start point is a remote-tracking ref (the default), so the pin is not run
 // there; a base that is a local branch is not tracked by git, so the pin still
-// writes it, and git's own setup is forced on for the add (gt-gol613).
+// writes it, and git's own setup is forced on for the add.
 func TestIntegrationAllocateAndAddRecordsTheUpstream(t *testing.T) {
 	// The fixture turns git's own upstream setup off in the repository and in
 	// the global config, so the default row proves the worktree add records the

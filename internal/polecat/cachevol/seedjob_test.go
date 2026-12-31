@@ -110,8 +110,7 @@ func TestBuildSeedJobMountsTheClaimAndPutsTheCachesUnderIt(t *testing.T) {
 }
 
 // TestSeedContainerGOFLAGS pins the seed's compile flags: -gcflags and -trimpath are part of Go's
-// build cache key, so a seed entry written without the seats' flags is one no seat can reuse
-// (gt-pk7noy, gt-gd5ith).
+// build cache key, so a seed entry written without the seats' flags is one no seat can reuse.
 func TestSeedContainerGOFLAGS(t *testing.T) {
 	t.Parallel()
 	job, err := BuildSeedJob(seedInput())
@@ -138,8 +137,7 @@ func TestSeedContainerGOFLAGS(t *testing.T) {
 
 // TestBuildSeedJobGivesTheCloneContainerTheClaimToCheck pins the rerun's evidence: the init
 // container mounts the same claim the seed container fills, read-only and at the same path, so a
-// claim whose marker already holds the pins is cloned into nothing rather than cloned again
-// (gt-posdj).
+// claim whose marker already holds the pins is cloned into nothing rather than cloned again.
 func TestBuildSeedJobGivesTheCloneContainerTheClaimToCheck(t *testing.T) {
 	t.Parallel()
 	job, err := BuildSeedJob(seedInput())
@@ -392,7 +390,7 @@ func argValue(args []string, flag string) string {
 }
 
 // TestSeedJobSelectsAndToleratesThePool pins the placement the seed Job's pod carries: the node
-// label of the sandbox pool and the toleration that admits the pod to it (gt-5paez). Without them
+// label of the sandbox pool and the toleration that admits the pod to it. Without them
 // the Job cannot schedule where its claim's storage binds, and the seed never runs.
 func TestSeedJobSelectsAndToleratesThePool(t *testing.T) {
 	t.Parallel()

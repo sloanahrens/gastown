@@ -11,8 +11,8 @@ import (
 
 // gt-y6cja: the sling writes the agent it spawned the seat on into the seat's
 // intent record, in the same write as the hook bead, so the dashboard can name
-// the seat's agent after its session ends. No agent bead is written for it
-// (gt-1v6uq5), so these tests read the seat record.
+// the seat's agent after its session ends. No agent bead is written for it,
+// so these tests read the seat record.
 
 func TestAddWritesAgentWithHookBead(t *testing.T) {
 	t.Parallel()
@@ -48,8 +48,7 @@ func TestReuseWritesAgentWithHookBead(t *testing.T) {
 // The writes above go through AddWithOptions and ReuseIdlePolecat. A sling's
 // fresh allocation (AllocateAndAdd, AddNamedWithOptions) builds the polecat in
 // addWithOptionsLocked, and a repair rebuilds it in RepairWorktreeWithOptions;
-// each has its own claim that a missing Agent field would silently skip
-// (gt-224md).
+// each has its own claim that a missing Agent field would silently skip.
 
 func TestAllocateAndAddWritesAgentWithHookBead(t *testing.T) {
 	t.Parallel()
@@ -96,7 +95,7 @@ func TestRepairWritesAgentWithHookBead(t *testing.T) {
 }
 
 // A sling that names no agent claims nothing: the add path writes no claim, so
-// the seat has no record for the bead it was slung with (gt-wbokd1).
+// the seat has no record for the bead it was slung with.
 func TestAgentWritesWithoutAgentClaimNothing(t *testing.T) {
 	t.Parallel()
 	m, _, _ := addRig(t, func(t *testing.T, mayorRig, mayorBeads string) *polecatDB {
@@ -130,9 +129,9 @@ func readSeatRecord(t *testing.T, m *Manager, name string) intent.Record {
 
 // seedToast seeds toast's record on a canonical rig, its clock pinned so the
 // write's timestamp is checkable. gt-old is the settled turn's finished work
-// bead, seeded closed: the record naming it still leaves the seat reusable
-// (gt-r6dlhx). gt-done is the record's last work bead, seeded closed too, so it
-// can be shown (gt-mmmycx).
+// bead, seeded closed: the record naming it still leaves the seat reusable.
+// gt-done is the record's last work bead, seeded closed too, so it
+// can be shown.
 func seedToast(t *testing.T, rec intent.Record) *Manager {
 	t.Helper()
 	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
@@ -145,7 +144,7 @@ func seedToast(t *testing.T, rec intent.Record) *Manager {
 
 // A reuse claims the seat for its new hook bead in the same write that names
 // the agent, clearing the previous session's work so the seat is taken from the
-// moment it is reused (gt-wbokd1).
+// moment it is reused.
 func TestSeatAgentRecordReuse(t *testing.T) {
 	t.Parallel()
 	mgr := seedToast(t, intent.Record{Agent: "sbx-haiku", WorkBead: "gt-old", LastWorkBead: "gt-done"})
