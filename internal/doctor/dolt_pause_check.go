@@ -7,7 +7,7 @@ import (
 	"github.com/steveyegge/gastown/internal/doltpause"
 )
 
-// DoltPauseCheck warns about a Dolt pause marker left behind (gt-8z769.2):
+// DoltPauseCheck warns about a Dolt pause marker left behind:
 // one past its until (clients already ignore it, but its owner never lifted
 // it), one written more than doltpause.MaxDuration ago or running further
 // ahead than that, and one that cannot be parsed. An active, fresh pause is

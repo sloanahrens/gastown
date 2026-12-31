@@ -59,7 +59,7 @@ func daemonLivenessStatePath(townRoot string) string {
 func (c *DaemonLivenessCheck) Run(ctx *CheckContext) *CheckResult {
 	// In a container town a fresh heartbeat is not enough on its own: the
 	// container has to be up and to own the daemon that wrote it, and a
-	// reading that cannot say so is not health (gt-qpeei.20). The verdict's
+	// reading that cannot say so is not health. The verdict's
 	// state is the one judged below, so the two never read two documents.
 	verdict := judgeContainerDaemon(c.Name(), ctx.TownRoot, c.containerReading)
 	if verdict.isContainer && verdict.result != nil {

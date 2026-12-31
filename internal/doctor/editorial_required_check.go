@@ -29,8 +29,8 @@ func NewEditorialRequiredCheck() *EditorialRequiredCheck {
 // merge_queue.editorial.required.
 //
 // The rubric is read as the rig repo's main has it, so a clone that has not
-// pulled since the rubric landed does not read as a rig with no rubric
-// (gt-yj6g1). A repo this run cannot read warns rather than reporting none.
+// pulled since the rubric landed does not read as a rig with no rubric.
+// A repo this run cannot read warns rather than reporting none.
 func (c *EditorialRequiredCheck) Run(ctx *CheckContext) *CheckResult {
 	rigPath := ctx.RigPath()
 	if rigPath == "" {

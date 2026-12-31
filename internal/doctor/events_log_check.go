@@ -11,7 +11,7 @@ import (
 )
 
 // eventsLogWarnBytes is four times the daemon's default events_prune cap: a
-// file this big means the patrol is off or failing (gt-ori5j).
+// file this big means the patrol is off or failing.
 const eventsLogWarnBytes int64 = 64 << 20
 
 // EventsLogCheck reports the size of the town's raw event log, which only the

@@ -16,7 +16,7 @@ import (
 
 // EventsJournalCheck warns while any store's config has bd's events journal
 // on: nothing wants it on any more (Q135). bd writes a journal only when the
-// store's config.yaml turns it on (gt-7iwy0.7). Each store on or off is named
+// store's config.yaml turns it on. Each store on or off is named
 // in the details; only a store whose setting cannot be read fails the check.
 // The value is read with any inherited BD_EVENTS_JOURNAL removed.
 type EventsJournalCheck struct {

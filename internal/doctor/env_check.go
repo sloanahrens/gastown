@@ -53,7 +53,7 @@ var envCheckedRoles = map[session.Role]bool{
 
 // sessionGetenv resolves a session's expected agent env against the session
 // itself for GOFLAGS, so the verdict does not depend on the environment of the
-// process running the doctor (gt-jb4zh). Every other variable still reads
+// process running the doctor. Every other variable still reads
 // processEnv.
 func sessionGetenv(actual map[string]string, processEnv func(string) string) func(string) string {
 	return func(key string) string {

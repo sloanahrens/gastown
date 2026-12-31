@@ -16,7 +16,7 @@ import (
 // namespace and names nothing, or an unrelated process, on this host. The
 // doctor's daemon checks therefore read the town's daemon settings, the
 // daemon's own daemon/state.json and the container supervisor's state, and
-// read no pid (gt-qpeei.20).
+// read no pid.
 
 // containerDaemonReading is a container town's two daemon reports: state.json,
 // the daemon's own, and what the container supervisor says about the container.

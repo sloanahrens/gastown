@@ -60,7 +60,7 @@ func TestEditorialRequiredCheck_RubricPresentRequiredTrue(t *testing.T) {
 	tmpDir := t.TempDir()
 	rigName := "testrig"
 	// A rig config.json carries identity as well as merge_queue: with one
-	// loader for the file (gt-y3pgh.2.5) an identity-less file no longer
+	// loader for the file an identity-less file no longer
 	// decodes, so the fixture is shaped like a real one.
 	f := setupRigWithRubric(t, tmpDir, rigName,
 		`{"type":"rig","version":1,"name":"testrig","merge_queue":{"editorial":{"required":true}}}`)
@@ -129,7 +129,7 @@ func TestEditorialRequiredCheck_RubricOnMainCloneBehind(t *testing.T) {
 // the two reads ReadRepoFile makes report. Driving it through CheckContext's
 // own seam is what the test asserts the check does with a read failure, rather
 // than a fake world's accident of a .repo.git directory it has no repository
-// for (gt-yj6g1).
+// for.
 type unreadableRefs struct{ Repo }
 
 var errRigRepoUnreadable = errors.New("fatal: not a git repository")
@@ -141,7 +141,7 @@ func (unreadableRefs) ShowFileBytesAtRev(string, string) ([]byte, error) {
 }
 
 // TestEditorialRequiredCheck_UnreadableRepoWarnsNamingRig: a rig repo the run
-// cannot read is unknown, not a rig without a rubric (gt-yj6g1).
+// cannot read is unknown, not a rig without a rubric.
 func TestEditorialRequiredCheck_UnreadableRepoWarnsNamingRig(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
@@ -180,7 +180,7 @@ func writeStaleCloneRubric(t *testing.T, tmpDir, rigName string) {
 // TestEditorialRequiredCheck_RubricOnlyInTheCloneIsNoRubric: a rubric deleted on
 // main while the clone still holds it is not a rubric the rig has. A rig that
 // requires editorial review with no rubric on main warns and names the rig and
-// .om.json; the clone's copy does not make the rubric enforced (gt-yj6g1).
+// .om.json; the clone's copy does not make the rubric enforced.
 func TestEditorialRequiredCheck_RubricOnlyInTheCloneIsNoRubric(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()

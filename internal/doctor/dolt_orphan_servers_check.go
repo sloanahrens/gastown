@@ -10,7 +10,7 @@ import (
 // DoltOrphanServersCheck detects orphaned test 'dolt sql-server' processes —
 // left behind when an embedded-dolt test suite is killed at its timeout and
 // its shared/per-test server is reparented to init without teardown running
-// (gt-twil) — plus the stale beads-bd-tests-* temp dirs those dead servers
+// — plus the stale beads-bd-tests-* temp dirs those dead servers
 // leave in $TMPDIR.
 type DoltOrphanServersCheck struct {
 	FixableCheck
@@ -114,7 +114,7 @@ func dataDirOrNone(dir string) string {
 	return dir
 }
 
-// DestructiveFix marks this repair as destructive (gt-638go.3): it SIGTERMs orphaned Dolt servers.
+// DestructiveFix marks this repair as destructive: it SIGTERMs orphaned Dolt servers.
 func (c *DoltOrphanServersCheck) DestructiveFix() bool { return true }
 
 // Fix sends SIGTERM to every orphan tagged "orphan" (never "unexpected" —
