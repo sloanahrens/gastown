@@ -174,7 +174,7 @@ func (c *PatrolNotStuckCheck) checkStuckWispsDolt(ctx *CheckContext, rigPath str
 	var stuck []string
 	// Use UTC for cutoff: Dolt stores timestamps in UTC, and time.Parse
 	// without timezone info returns UTC times. Using local time here caused
-	// false "future timestamp" alarms every evening PDT (gt-ty4).
+	// false "future timestamp" alarms every evening PDT.
 	cutoff := time.Now().UTC().Add(-c.stuckThreshold)
 
 	for _, rec := range records[1:] { // Skip CSV header
@@ -363,7 +363,7 @@ func (c *PatrolPluginDriftCheck) Run(ctx *CheckContext) *CheckResult {
 }
 
 // Fix syncs runtime plugins from source, removing the ones source no longer
-// has (gt-bw1wo).
+// has.
 func (c *PatrolPluginDriftCheck) Fix(ctx *CheckContext) error {
 	if c.sourceDir == "" || c.targetDir == "" {
 		return fmt.Errorf("drift check did not run; cannot fix")

@@ -17,7 +17,7 @@ const omTokenWarnWindow = 30 * 24 * time.Hour
 
 // OMTokenExpiryCheck warns before the subscription token om authenticates with
 // in the daemon container expires. The token lasts a year and a dead one rejects
-// every landing to needs-human (gt-qpeei.37). It reads the expiry date from the
+// every landing to needs-human. It reads the expiry date from the
 // expires_at field of the JSON sidecar that daemon.om_token_meta names, and
 // never opens the token file: the sidecar is the only file it reads, and it
 // holds a date.

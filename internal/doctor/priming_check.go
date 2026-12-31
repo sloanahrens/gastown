@@ -132,7 +132,7 @@ func (c *PrimingCheck) checkRigPriming(townRoot string) []primingIssue {
 		return issues
 	}
 
-	// claude and claude-beads hold bead stores for ~/.claude and no registry names them (gt-d2re2l).
+	// claude and claude-beads hold bead stores for ~/.claude and no registry names them.
 	registered, err := registeredRigNames(townRoot)
 	if err != nil {
 		registered = nil
@@ -260,7 +260,7 @@ func (c *PrimingCheck) checkRigPriming(townRoot string) []primingIssue {
 	return issues
 }
 
-// DestructiveFix marks this repair as destructive (gt-638go.3): it removes settings and .beads directories.
+// DestructiveFix marks this repair as destructive: it removes settings and .beads directories.
 func (c *PrimingCheck) DestructiveFix() bool { return true }
 
 // Fix attempts to fix priming issues.

@@ -35,7 +35,7 @@ func NewRigBeadsCheck() *RigBeadsCheck {
 // registered rig when the town registry lists any: a route to a bead store that
 // is no rig (claude-beads) is neither checked nor fixed. A missing, empty or
 // unreadable registry drops nothing, so a town whose registry is absent behaves
-// as it always did (gt-2upol9).
+// as it always did.
 func routeRigs(townRoot string, routes []beads.Route) map[string]struct {
 	prefix    string
 	beadsPath string
@@ -149,7 +149,7 @@ func (c *RigBeadsCheck) Fix(ctx *CheckContext) error {
 
 		// Try to get git URL from rig config. A config.json that does not
 		// decode is reported once and leaves gitURL empty, the fallback this
-		// path always had (gt-8xk9k). The structured finding stays with
+		// path always had. The structured finding stays with
 		// RigConfigSyncCheck; this warning is the generic, once-per-rig line.
 		rigPath := filepath.Join(ctx.TownRoot, rigName)
 		gitURL := ""

@@ -134,7 +134,7 @@ func TestOverlayHealthCheck_MalformedTOML(t *testing.T) {
 }
 
 // TestOverlayHealthCheck_RigLevelDirIsReportedNotRead: there is one overlay
-// dir (gt-fd2cu.3). A rig-level overlay, and any .bak beside it, is reported as
+// dir. A rig-level overlay, and any .bak beside it, is reported as
 // unread, and --fix leaves it for an operator.
 func TestOverlayHealthCheck_RigLevelDirIsReportedNotRead(t *testing.T) {
 	t.Parallel()

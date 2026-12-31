@@ -19,8 +19,7 @@ var rigBDBinaryScanSubdirs = []string{"crew", "polecats", "refinery", "mayor"}
 const rigBDBinaryMaxDepth = 3
 
 // RigBDBinaryCheck reports executable files named bd left inside rig
-// worktrees, where a PATH search or a copy can reach the production binary
-// (hq-4exu7).
+// worktrees, where a PATH search or a copy can reach the production binary.
 type RigBDBinaryCheck struct {
 	BaseCheck
 }

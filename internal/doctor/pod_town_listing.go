@@ -14,7 +14,7 @@ import (
 // PodTownListing returns the claim listing of the town at townRoot: one line per
 // town copy file it holds, in PodTownListingFormat, which parsePodTownListing
 // reads back. gt town claim-listing prints it for the Mac-side mac-town-state
-// check (gt-xi5pa1). An unreadable registry or town file, or a root holding none
+// check. An unreadable registry or town file, or a root holding none
 // of the copy's files, is an error rather than a shorter listing that would read
 // as files the claim lacks.
 func PodTownListing(townRoot string) ([]byte, error) {

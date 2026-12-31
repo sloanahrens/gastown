@@ -197,7 +197,7 @@ func TestResolveRootFollowsASymlink(t *testing.T) {
 }
 
 // TestRoleOverridesHaveNoReader pins the premise of
-// OrphanedRoleOverridesCheck (gt-yip5x): no non-test Go file passes a "roles"
+// OrphanedRoleOverridesCheck: no non-test Go file passes a "roles"
 // segment to filepath.Join, the shape every on-disk path in this repo is built
 // with, so naming <town>/roles/*.toml and <rig>/roles/*.toml as dead config is
 // true of this tree. The reader that did was retired in gt-7mthw; role

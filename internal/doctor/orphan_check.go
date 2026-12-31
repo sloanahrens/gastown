@@ -55,7 +55,7 @@ func NewOrphanSessionCheckWithSessionLister(lister SessionLister) *OrphanSession
 	return check
 }
 
-// DestructiveFix marks this repair as destructive (gt-638go.3): it kills tmux sessions.
+// DestructiveFix marks this repair as destructive: it kills tmux sessions.
 func (c *OrphanSessionCheck) DestructiveFix() bool { return true }
 
 // Run checks for orphaned Gas Town tmux sessions.
@@ -149,7 +149,7 @@ func (c *OrphanSessionCheck) Fix(ctx *CheckContext) error {
 	}
 
 	// Orphans belong to no seat, so they go through KillStray: a town e-stop
-	// refuses, and every kill is logged with its actor (gt-4k3fj.3). A test
+	// refuses, and every kill is logged with its actor. A test
 	// lister that can kill is the killer.
 	var killer supervisor.Killer = tmux.NewTmux()
 	if k, ok := c.sessionLister.(supervisor.Killer); ok {
