@@ -9,7 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads/trackerclient"
 )
 
-// RegisterTrackerOpener makes the tracker opener the process default (hq-ft8uu).
+// RegisterTrackerOpener makes the tracker opener the process default.
 // The gt binary calls it once at start; package tests do not, so they keep bd.
 func RegisterTrackerOpener() {
 	registerTrackerOpener(beads.RegisterTrackerOpener, os.Getenv)

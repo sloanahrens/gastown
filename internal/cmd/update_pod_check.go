@@ -158,7 +158,7 @@ func daemonImageID(pod podItem) string {
 // checkPolecatTag reads the dev tag of the polecat image from the registry the
 // daemon publishes it to, through the daemon pod: only that pod reaches the
 // sandbox registry, and the tag lives there, not in the Forgejo registry the
-// town's images come from (gt-5yh32c). The daemon copies the tag in a start-time
+// town's images come from. The daemon copies the tag in a start-time
 // goroutine, so a read is polled up to podDevTagWait; a bound that passes fails
 // with the state it last saw.
 func (c podPairCheck) checkPolecatTag(ctx context.Context, polecat string) error {

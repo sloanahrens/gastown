@@ -99,7 +99,7 @@ func resolveBranch(stamped string) string {
 	}
 
 	// No cwd fallback: git run here reads the checkout the caller stands in,
-	// which need not be the one this binary was built from (gt-t2fom).
+	// which need not be the one this binary was built from.
 	return ""
 }
 

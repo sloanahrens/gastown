@@ -196,8 +196,8 @@ func TownImageRegistry(townRoot string) (imagevalues.Registry, error) {
 
 // townImageRegistry resolves the registry the town's images live in: the
 // Forgejo host and owner of the first rig patrols.tier_sweep.image_rigs names,
-// the rigs whose fully green sweep publishes a green ref for the image build
-// (gt-gg9hv.61). It reads the rig's Forgejo the way the rest of the town does
+// the rigs whose fully green sweep publishes a green ref for the image build.
+// It reads the rig's Forgejo the way the rest of the town does
 // (rig.ResolveForgejoConfig), so a fork's host and owner stay in its own config
 // and this package types neither.
 func townImageRegistry(townRoot string) (imagevalues.Registry, error) {
@@ -212,16 +212,16 @@ func townImageRegistry(townRoot string) (imagevalues.Registry, error) {
 	}
 	owner, _, err := land.RepoFromRemoteURL(remote)
 	// A rig whose registry bot writes only its own namespace names that account
-	// here; the remote's owner is the default (gt-69fgg3). A named account also
+	// here; the remote's owner is the default. A named account also
 	// stands in for a remote that names no owner, so the remote's owner is
-	// required only when no account is named (gt-5m3ai1).
+	// required only when no account is named.
 	registryOwner := strings.TrimSpace(fc.RegistryOwner)
 	switch {
 	case registryOwner != "":
 		owner = registryOwner
 	case err != nil:
 		// The remote URL can carry a credential in its user info, so the
-		// helper's text, which repeats it, stays out of this error (gt-atcddq).
+		// helper's text, which repeats it, stays out of this error.
 		// A URL that reached here and names no repository is one.
 		return imagevalues.Registry{}, fmt.Errorf("rig %s's merge_queue.forgejo.remote_url names no owner and repository, so there is no registry to read", rigName)
 	}
@@ -284,7 +284,7 @@ func productionPruneGreen(ctx context.Context, townRoot string) (map[string]bool
 // role's own token file; a test names one under its temporary directory. The
 // refs are pushed to the remote's owner and repository, which the registry's
 // owner may not be. The remote URL can carry a credential in its user info, so
-// its text stays out of these errors (gt-atcddq).
+// its text stays out of these errors.
 func pruneGreenRefs(ctx context.Context, rigName, remote, tokenPath string) (map[string]bool, error) {
 	ru, err := url.Parse(remote)
 	if err != nil {
@@ -590,7 +590,7 @@ func writeUpdateImagesPruneApply(w io.Writer, res update.PruneApplyResult) {
 // next scheduled run must have ended rather than the first time one may start.
 // A failed run keeps the due time the last ok run set, because a failure must not
 // push back the retry the schedule expects. With no ok run, or one that set no
-// due time, a failed run is due at its own end (gt-ery4np).
+// due time, a failed run is due at its own end.
 func updateImagesPruneRun(started, ended time.Time, ok bool, ifOlderThan time.Duration, lastGood *jobledger.Run, res update.PruneApplyResult) jobledger.Run {
 	run := jobledger.Run{
 		Job:       updateImagesPruneJob,

@@ -17,12 +17,12 @@ const pruneLiveReadTimeout = 30 * time.Second
 // own image.
 //
 // The read names no --context and no --kubeconfig: the prune runs in a pod,
-// where kubectl authenticates with the ServiceAccount (gt-ndp5w8).
+// where kubectl authenticates with the ServiceAccount.
 func pruneLiveReader(run diskmaint.Runner) func(ctx context.Context) (map[string]string, error) {
 	return func(ctx context.Context) (map[string]string, error) {
 		// The read passes no --request-timeout: in a pod that flag drops
 		// kubectl's in-cluster configuration and every request goes to
-		// localhost:8080 (gt-8nsq57). The deadline below bounds it instead.
+		// localhost:8080. The deadline below bounds it instead.
 		bounded, cancel := context.WithTimeout(ctx, pruneLiveReadTimeout)
 		defer cancel()
 		args := []string{"-n", "gt", "get", "deployment,cronjob,job,pod", "-o", "json"}

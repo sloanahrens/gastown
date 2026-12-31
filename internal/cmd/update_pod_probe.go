@@ -35,7 +35,7 @@ func podDaemonCommit(ctx context.Context, run update.RunFunc, kubeContext, names
 	}
 	// The container is named: with two or more containers kubectl prints a "Defaulted container ..."
 	// line first, and the runner joins stderr to the output, so the first-line rule below would read
-	// that notice instead of gt version (gt-14a3pr).
+	// that notice instead of gt version.
 	argv := append(podKubectlPrefix(kubeContext, namespace, inCluster), "exec", "deployment/"+deployment, "-c", k8sdaemon.Name, "--", "gt", "version")
 	out, exit, err := run(ctx, "", nil, "kubectl", argv...)
 	if err != nil {

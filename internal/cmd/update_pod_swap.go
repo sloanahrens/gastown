@@ -91,7 +91,7 @@ type podDaemonSwap struct {
 	marshal func(any) ([]byte, error)
 
 	// readPruneManifest reads deploy/k8s/registry-prune.yaml at commit. Nil
-	// refuses a committed pair (gt-6010kr).
+	// refuses a committed pair.
 	readPruneManifest func(commit string) ([]byte, error)
 }
 
@@ -107,11 +107,11 @@ const dashboardAbsentLine = "dashboard Deployment not found; not moved"
 const registryPruneAbsentLine = "registry prune CronJob not found; not moved"
 
 // registryPruneManifestRelPath is the manifest the roll compares the live prune
-// pod template with, read at the rolled commit (gt-6010kr).
+// pod template with, read at the rolled commit.
 const registryPruneManifestRelPath = "deploy/k8s/registry-prune.yaml"
 
 // registryPruneNoCommitLine is what Apply prints when the pair names no commit,
-// so the pod template compare is skipped (gt-6010kr).
+// so the pod template compare is skipped.
 const registryPruneNoCommitLine = "registry prune CronJob pod template compare skipped: the pair names no commit"
 
 // gatewayRolloutTimeout is the bound a digest install wires for the bd gateway's
@@ -359,7 +359,7 @@ func (s podDaemonSwap) dryRunPatch(ctx context.Context, p swapPatch) error {
 
 // waitDaemonDrain keeps every patch of this run back while a daemon pod is still
 // terminating, so a restore that patches the draining pod's own ReplicaSet up
-// cannot start a second daemon beside it (gt-bim9vg). It lists the daemon's pods
+// cannot start a second daemon beside it. It lists the daemon's pods
 // the way the crash probe does and, while any has a deletion timestamp, waits one
 // podDrainPoll and lists again. The bound is the latest of every deleting pod's
 // deletionTimestamp plus its own terminationGracePeriodSeconds, or
@@ -520,7 +520,7 @@ type cronJobMove struct {
 // When the pair names a commit and the live pod template matches the manifest at
 // that commit, the patch also takes the manifest's args and spec.schedule, with the
 // element after --keep-digest still the pair's digest and spec.suspend never set.
-// A manifest with no --keep-digest is refused before any patch (gt-0rc0hx).
+// A manifest with no --keep-digest is refused before any patch.
 func (s podDaemonSwap) pruneCronJob(ctx context.Context, pair update.ImagePair) (cronJobMove, error) {
 	const step = "the registry prune CronJob's existence read"
 	out, err := s.kubectlOutput(ctx, step, "get", "cronjob/"+registryPruneCronJob, "-o", "name", "--ignore-not-found")
@@ -582,8 +582,8 @@ func (s podDaemonSwap) pruneCronJob(ctx context.Context, pair update.ImagePair) 
 
 // checkPruneCronJobTemplate compares the live prune pod template with rolled at
 // pair.Commit, printing the drift line when it differs, and returns whether it
-// differed and the live schedule (gt-6010kr). A live CronJob with no spec.schedule
-// is refused before any patch (gt-0rc0hx).
+// differed and the live schedule. A live CronJob with no spec.schedule
+// is refused before any patch.
 func (s podDaemonSwap) checkPruneCronJobTemplate(ctx context.Context, pair update.ImagePair, rolled map[string]any) (bool, string, error) {
 	const step = "the registry prune CronJob's pod template read"
 	var live map[string]any
@@ -616,7 +616,7 @@ func (s podDaemonSwap) checkPruneCronJobTemplate(ctx context.Context, pair updat
 
 // pruneManifest is what the roll reads from deploy/k8s/registry-prune.yaml at the
 // rolled commit: the pod template it compares, and the args and schedule the patch
-// takes when the compare finds no difference (gt-0rc0hx).
+// takes when the compare finds no difference.
 type pruneManifest struct {
 	template map[string]any
 	args     []string
@@ -1160,7 +1160,7 @@ func registryPruneArgs(out string) []string {
 
 // registryPruneApplyLine is the one line the roll prints when it takes the prune
 // CronJob's args and schedule from the manifest: the old and new values when either
-// differs, or that both are unchanged (gt-0rc0hx).
+// differs, or that both are unchanged.
 func registryPruneApplyLine(commit string, oldArgs, newArgs []string, oldSchedule, newSchedule string) string {
 	if slices.Equal(oldArgs, newArgs) && oldSchedule == newSchedule {
 		return fmt.Sprintf("registry prune CronJob args and schedule unchanged from %s at %s", registryPruneManifestRelPath, commit)
@@ -1172,7 +1172,7 @@ func registryPruneApplyLine(commit string, oldArgs, newArgs []string, oldSchedul
 // cronJobPatch is the strategic-merge patch that sets the image and the args of the
 // registry prune CronJob's prune container in its job template. A strategic merge
 // replaces a container's args as one list, so args is the whole list. A non-empty
-// schedule also sets spec.schedule; spec.suspend is never set (gt-0rc0hx).
+// schedule also sets spec.schedule; spec.suspend is never set.
 func cronJobPatch(image string, args []string, schedule string) map[string]any {
 	container := map[string]any{"name": registryPruneContainer, "image": image, "args": args}
 	podSpec := map[string]any{"containers": []map[string]any{container}}

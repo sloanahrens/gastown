@@ -256,7 +256,7 @@ const (
 )
 
 // podSweepSmokeRecord reads and decodes the daemon's launch-smoke record in the
-// daemon pod through run (gt-r2497d). A missing record is not an error. No error
+// daemon pod through run. A missing record is not an error. No error
 // names the output, which can hold a secret.
 func podSweepSmokeRecord(target podDaemonTarget, run update.RunFunc) func(context.Context) (daemon.SweepSmokeRecord, bool, error) {
 	path := filepath.Join(constants.TownRuntimePath(k8sdaemon.TownRootPath), "tier-sweep", "launch-smoke.json")
