@@ -144,7 +144,7 @@ func TestCollectNodeDiskWarning(t *testing.T) {
 // The record keeps the share rounded to a whole percent, since it is the
 // human-facing figure, while the rule compares the unrounded share: 89.6% is
 // stored as 90 and still raises the warning, not the critical a rounded 90
-// would (gt-k116ee).
+// would.
 func TestCollectNodeDiskRecordsTheRoundedShareAndRulesOnTheUnroundedOne(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 10, 15, 0, 0, 0, time.UTC)
@@ -495,7 +495,7 @@ func TestPodRootDisk(t *testing.T) {
 
 // A daemon pod on a one-node control cluster reads that node from the pod's own
 // root and requests no stats summary; every other case reads each node's summary.
-// A failing space read is that node's error, logged once, never retried (gt-bzlk5g).
+// A failing space read is that node's error, logged once, never retried.
 func TestControlNodeDiskReadsThePodRoot(t *testing.T) {
 	t.Parallel()
 	const control, worker = "colima-gt-control", "colima-gt-worker"
@@ -876,7 +876,7 @@ func TestNodeDiskFailedSummaryDropsTheNodeNames(t *testing.T) {
 }
 
 // A failed node summary read logs one line naming the node and how long the
-// read ran, so the next failure shows what it waited on (gt-23pd25). A read
+// read ran, so the next failure shows what it waited on. A read
 // that succeeds logs no such line.
 func TestNodeDiskFailedReadLogsItsElapsedTime(t *testing.T) {
 	t.Parallel()
@@ -938,10 +938,10 @@ func TestNodeDiskFailedReadLogsItsElapsedTime(t *testing.T) {
 }
 
 // A failed node disk read's line names the bound that ended it: the tick
-// deadline when the caller's context is done, else the read's, else neither
-// (gt-6sjv94). The tick is checked first because the run derives from it.
+// deadline when the caller's context is done, else the read's, else neither.
+// The tick is checked first because the run derives from it.
 // The line also carries the control VM's CPU pressure from the seam, so the
-// failure joins the pressure it ran under (gt-i702n5); a pressure the seam
+// failure joins the pressure it ran under; a pressure the seam
 // cannot deliver reads n/a.
 func TestNodeDiskFailedReadLogsItsBound(t *testing.T) {
 	t.Parallel()

@@ -13,7 +13,7 @@ import (
 // registered in attention.go raises the probe item naming the not-published
 // sentinel and keeps the publisher item an earlier tick raised. A reader that
 // answered with no error would leave the daemon silent, and the probe item's
-// absence fails this test (gt-op5eqk).
+// absence fails this test.
 func TestBeadTablePublishOutsideContainerMode(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)

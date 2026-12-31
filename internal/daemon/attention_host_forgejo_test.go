@@ -632,7 +632,7 @@ func TestHostForgejoUnreadableSettingKeepsTheAlarm(t *testing.T) {
 // An empty or unreadable rig list is not a town without Forgejo: with the
 // alarm open it stays open, its summary says the list could not be read, and
 // nothing new is raised; a list read cleanly whose rigs name no Forgejo still
-// clears it (gt-gg9hv.36).
+// clears it.
 func TestHostForgejoEmptyRigListKeepsTheAlarm(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 16, 12, 0, 0, 0, time.UTC)

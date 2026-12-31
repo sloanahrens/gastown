@@ -22,7 +22,7 @@ func daemonWithRecorder(t *testing.T) (*Daemon, *notifyfake.Recorder) {
 
 // TestEscalateAlert_SendsTheStableKey pins the contract the dedupe depends on:
 // the daemon must hand gt escalate the same key every time a condition fires,
-// or a persisting condition mints a new bead per patrol cycle (gt-vwry).
+// or a persisting condition mints a new bead per patrol cycle.
 func TestEscalateAlert_SendsTheStableKey(t *testing.T) {
 	t.Parallel()
 	d, rec := daemonWithRecorder(t)

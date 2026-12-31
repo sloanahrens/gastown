@@ -13,7 +13,7 @@ import (
 
 // TestBeadTablePublishCollect: stale, failed and never published raise the
 // item; a fresh reading, a file without the field and a fake host without the
-// field raise none (gt-c1bq96).
+// field raise none.
 func TestBeadTablePublishCollect(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
@@ -106,7 +106,7 @@ func (h *beadTablePublishReadErrHost) BeadTablePublish() (*hostprobe.Field[hostp
 
 // TestBeadTablePublishCollectReadFailures: a failed read, a refused probe file
 // and the outside-container sentinel each raise the probe item, keep the earlier
-// publisher item and raise no publisher item of their own (gt-rvagcg).
+// publisher item and raise no publisher item of their own.
 func TestBeadTablePublishCollectReadFailures(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)

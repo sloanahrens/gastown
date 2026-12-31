@@ -12,7 +12,7 @@ import (
 // itself cannot read the cleanup state, so the collector registered in
 // attention.go raises the probe item naming why and keeps the cleanup item an
 // earlier tick raised. A reader that answered with no error would leave the
-// daemon silent, and the probe item's absence fails this test (gt-nc23ii).
+// daemon silent, and the probe item's absence fails this test.
 func TestDesktopPruneOutsideContainerMode(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)

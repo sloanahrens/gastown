@@ -13,7 +13,7 @@ import (
 	"github.com/steveyegge/gastown/internal/specdispatch"
 )
 
-// The idle-dispatcher rule (gt-wil0h): dispatch.idle holds while the spec
+// The idle-dispatcher rule: dispatch.idle holds while the spec
 // dispatcher's last attentionDispatchIdleTicks ticks each had a free seat and
 // a dispatchable bead and started nothing. Every other rule watches work that
 // exists; this one watches work that is not being started, such as a standoff
@@ -27,20 +27,20 @@ const (
 	// default cadence and still have the streak describe now. Past the bound
 	// the ticker is off or failing, and a stale streak would hold the item for
 	// good. A ticker that runs slower than the default gets its own cadence's
-	// bound instead, which is never shorter than this one (gt-icmdq).
+	// bound instead, which is never shorter than this one.
 	attentionDispatchIdleFresh = 10 * time.Minute
 	// attentionDispatchIdleGapIntervals is how many of the ticker's own intervals
-	// two ticks may be apart and still count as consecutive (gt-icmdq).
+	// two ticks may be apart and still count as consecutive.
 	attentionDispatchIdleGapIntervals = 5
 	// attentionDispatchIdleReasons is how many skip reasons the summary names.
 	attentionDispatchIdleReasons = 3
 	// attentionDispatchIdleKept bounds the tick observations the tracker keeps:
 	// a background sling amends the tick that planned it, which can be several
-	// ticks back (gt-pk2q8).
+	// ticks back.
 	attentionDispatchIdleKept = 64
 )
 
-// The empty-queue rule (gt-8mggr1): dispatch.empty holds while seats have been
+// The empty-queue rule: dispatch.empty holds while seats have been
 // free with nothing to dispatch for attentionDispatchEmptyAfter.
 const (
 	// attentionDispatchEmptyAfter is how long a free seat may sit with nothing
@@ -66,7 +66,7 @@ type dispatchIdleStatus struct {
 	EmptySince time.Time
 	// Fresh is how old At may be and still have the streak describe now: the
 	// ticker's own cadence, scaled, so a slow ticker's streak is not read as
-	// stale between two of its ticks (gt-icmdq).
+	// stale between two of its ticks.
 	Fresh time.Duration
 	// Roster is the newest idle tick's roster, as the tick printed it.
 	Roster string
@@ -83,8 +83,7 @@ type dispatchIdleReason struct {
 }
 
 // dispatchIdleObservation is one tick as the rule judged it, kept so that the
-// outcome of a sling the tick handed to the background can amend the verdict
-// (gt-pk2q8).
+// outcome of a sling the tick handed to the background can amend the verdict.
 type dispatchIdleObservation struct {
 	at      time.Time
 	report  specDispatchTickReport
@@ -117,11 +116,11 @@ type dispatchIdleTracker struct {
 	mu sync.Mutex
 	// interval is the ticker's cadence, set where the ticker starts. The
 	// consecutive-tick gap scales with it, so a ticker slower than the default
-	// still has consecutive ticks (gt-icmdq).
+	// still has consecutive ticks.
 	interval time.Duration
 	// observations are the newest ticks, oldest first. base, emptyBase and
 	// droppedAt (when the dropped tick ticked) carry the idle run and the empty
-	// run's start past the trim edge, so the gap rule sees across it (gt-pk2q8).
+	// run's start past the trim edge, so the gap rule sees across it.
 	observations []dispatchIdleObservation
 	base         int
 	droppedAt    time.Time
@@ -130,7 +129,7 @@ type dispatchIdleTracker struct {
 	// freshness check reads when the ticker last ran, not the idle run.
 	lastAt time.Time
 	// st is the run ending at the newest observation, recomputed when a tick,
-	// a sling outcome or a reset changes the observations (gt-pk2q8).
+	// a sling outcome or a reset changes the observations.
 	st dispatchIdleStatus
 }
 
@@ -145,7 +144,7 @@ func (t *dispatchIdleTracker) setInterval(d time.Duration) {
 // gap is how long the ticker may be quiet between two ticks and still have them
 // count as consecutive: attentionDispatchIdleGapIntervals of its own intervals.
 // A fixed five minutes would end the streak on every tick of a slower ticker,
-// and the idle alarm could never raise at all (gt-icmdq). The caller holds t.mu
+// and the idle alarm could never raise at all. The caller holds t.mu
 // — taking it here would deadlock against Observe and Status.
 func (t *dispatchIdleTracker) gap() time.Duration {
 	interval := t.interval
@@ -158,7 +157,7 @@ func (t *dispatchIdleTracker) gap() time.Duration {
 // fresh is how old the newest tick may be and still describe now. The floor
 // holds a ticker at the default cadence to the same bound as before; a slower
 // one is held to its own gap, which is longer, or its last tick would read as
-// stale for most of every interval (gt-icmdq). The caller holds t.mu.
+// stale for most of every interval. The caller holds t.mu.
 func (t *dispatchIdleTracker) fresh() time.Duration {
 	if g := t.gap(); g > attentionDispatchIdleFresh {
 		return g
@@ -170,9 +169,9 @@ func (t *dispatchIdleTracker) fresh() time.Duration {
 // dispatchable bead waited and nothing was dispatched. A held tick decided
 // nothing on purpose, and a roster that cannot be read could be hiding a full
 // town, so neither counts. A tick arriving more than gap after the last one
-// does not extend that run: the ticker was parked, failing or behind in between
-// (gt-icmdq). A tick that handed its slings to the background judges as
-// dispatched until each sling returns and resolveSling amends it (gt-pk2q8).
+// does not extend that run: the ticker was parked, failing or behind in between.
+// A tick that handed its slings to the background judges as
+// dispatched until each sling returns and resolveSling amends it.
 func (t *dispatchIdleTracker) Observe(r specDispatchTickReport, at time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -234,7 +233,7 @@ func (t *dispatchIdleTracker) emptyRunStart() time.Time {
 // it: the bead the tick counted as dispatched leaves that count, and a sling
 // that deferred, failed or never started joins the tick's waiting work. A tick
 // whose every sling came back without starting is the idle tick the rule
-// watches for (gt-pk2q8). A stale observation, already amended or trimmed,
+// watches for. A stale observation, already amended or trimmed,
 // changes nothing.
 func (t *dispatchIdleTracker) resolveSling(seq uint64, bead string, entry specDispatchTickEntry, result specSlingResult) {
 	if result == specSlingStarted || seq == 0 {
@@ -263,7 +262,7 @@ func (t *dispatchIdleTracker) resolveSling(seq uint64, bead string, entry specDi
 
 // removeDispatchedBead takes one bead out of a report's dispatched list and
 // reports whether it was there: the named bead, or one of them when the job
-// named no bead (gt-pk2q8).
+// named no bead.
 func removeDispatchedBead(r *specDispatchTickReport, bead string) bool {
 	for i, e := range r.Dispatched {
 		if bead != "" && e.Bead != bead {
@@ -278,7 +277,7 @@ func removeDispatchedBead(r *specDispatchTickReport, bead string) bool {
 // runEndingAt is the idle run ending at observation i: the idle observations
 // back to the last one that was not, extended by base when the run reaches the
 // oldest kept. A tick more than gap after the one before it starts a new run
-// rather than extending the old (gt-icmdq). The caller holds t.mu.
+// rather than extending the old. The caller holds t.mu.
 func (t *dispatchIdleTracker) runEndingAt(i int) int {
 	run := 0
 	for ; i >= 0; i-- {
@@ -302,9 +301,9 @@ func (t *dispatchIdleTracker) runEndingAt(i int) int {
 }
 
 // Reset ends the streak: the ticker did not tick, so the run of idle ticks
-// ending at the last observation is over (gt-icmdq). A barrier observation
+// ending at the last observation is over. A barrier observation
 // ends the run without dropping the ticks before it, which a sling still out
-// may yet amend (gt-pk2q8). The newest tick's time stays, which is what the
+// may yet amend. The newest tick's time stays, which is what the
 // freshness check reads.
 func (t *dispatchIdleTracker) Reset() {
 	t.mu.Lock()
@@ -392,7 +391,7 @@ func dispatchWorkExists(r specDispatchTickReport) bool {
 var notDispatchableReasons = []string{
 	// specSlingNotStartedReason is the daemon's own: a planned bead it did not
 	// start because a sling for it already runs or an upgrade restart is
-	// pending waits on neither the dispatcher nor a person (gt-pk2q8).
+	// pending waits on neither the dispatcher nor a person.
 	specSlingNotStartedReason,
 	specdispatch.SkipUnshaped,
 	specdispatch.SkipNotEligible,
@@ -405,19 +404,18 @@ var notDispatchableReasons = []string{
 	specdispatch.SkipRigHold,
 	specdispatch.SkipPerTickLimit,
 	// A bead the split route held waits on a person or bird to cut it into
-	// smaller beads; the split label excludes it from later ticks
-	// (gt-5d9k2f.18).
+	// smaller beads; the split label excludes it from later ticks.
 	specdispatch.SkipSplitOver,
 	// A candidate an unresolved blocker holds waits on that blocker's
 	// resolution, which a free seat does not change; reading it as the
 	// dispatcher's standoff would raise the rule over every bead a deferred
-	// blocker is holding (gt-ndad8). This is the tick's skip line alone: the
+	// blocker is holding. This is the tick's skip line alone: the
 	// peer-hold answer the overlap guard reads carries its own prefix, since a
-	// peer's hold is not a line this rule classifies (gt-mz7v7).
+	// peer's hold is not a line this rule classifies.
 	specdispatch.SkipBlocked,
 	// A candidate the landing gate holds waits on its rig's landing queue to
 	// drain, which a free seat does not change; counting it would read a held
-	// rig as the dispatcher's standoff (gt-e08761).
+	// rig as the dispatcher's standoff.
 	specdispatch.SkipLandingQueue,
 }
 
