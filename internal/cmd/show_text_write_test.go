@@ -7,7 +7,7 @@ import (
 )
 
 // The terminal path of gt show: bd's text is printed, and bd's failure comes
-// back as the command's error, unchanged (gt-p85pw.10). The function takes the
+// back as the command's error, unchanged. The function takes the
 // writer, so the test needs no terminal.
 func TestWriteShowTextPrintsTheTextAndReturnsTheError(t *testing.T) {
 	t.Parallel()
@@ -30,8 +30,7 @@ func TestWriteShowTextPrintsTheTextAndReturnsTheError(t *testing.T) {
 }
 
 // A writer that refuses the text makes writeShowText return the write error,
-// not bd's: a closed stdout is reported instead of being lost (gt-p85pw.10,
-// gt-g25ql).
+// not bd's: a closed stdout is reported instead of being lost.
 func TestWriteShowTextReturnsTheWriteError(t *testing.T) {
 	t.Parallel()
 	writeErr := errors.New("write |1: broken pipe")

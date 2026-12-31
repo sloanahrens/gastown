@@ -10,7 +10,7 @@ import (
 
 // TestRunShowWithPrintsBdTextAndReturnsItsError drives gt show's command body:
 // bd's text reaches the writer and bd's failure is the command's error, so a
-// failed read cannot become a silent exit 0 (gt-p85pw.10, gt-5bv77).
+// failed read cannot become a silent exit 0.
 func TestRunShowWithPrintsBdTextAndReturnsItsError(t *testing.T) {
 	t.Parallel()
 	bdErr := errors.New("bd show gt-x: exit status 1: no issue found")

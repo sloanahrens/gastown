@@ -11,7 +11,7 @@ import (
 )
 
 // TestDeliberateStopMarkerCoordinatesAreTheDetectorGate pins the one thing
-// gt session stop and the witness zombie detector have to agree on (gt-fojqs):
+// gt session stop and the witness zombie detector have to agree on:
 // the marker file. The detector's pauseGateSkip reads
 // agentpause.PauseGate(townRoot, rigName, constants.RolePolecat, polecatName);
 // the writer must land on exactly that path, or the operator's stop records
@@ -54,7 +54,7 @@ func TestDeliberateStopMarkerCoordinatesAreTheDetectorGate(t *testing.T) {
 
 // TestDeliberateStopMarkerKeepsAnExistingPause: a polecat parked by gt agent
 // pause is already covered by the gate, and its reason is the operator's.
-// Rewriting it with the stop reason would lose that (gt-fojqs).
+// Rewriting it with the stop reason would lose that.
 func TestDeliberateStopMarkerKeepsAnExistingPause(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -103,7 +103,7 @@ func TestDeliberateStopMarkerWithoutTownRoot(t *testing.T) {
 // TestClearParkedSession: an explicit start (gt session start or gt
 // session restart) puts the polecat back under the detector's watch, and
 // clearing is idempotent — a start on a polecat nobody stopped clears nothing
-// and reports nothing (gt-fojqs).
+// and reports nothing.
 func TestClearParkedSession(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -129,7 +129,7 @@ func TestClearParkedSession(t *testing.T) {
 
 // TestStartPolecatsWithWorkSkipsParkedPolecat: `gt up --restore` starts
 // polecats that have pinned work, so a town restart is another way a
-// deliberately stopped polecat comes back (gt-fojqs). The fake tmux fails
+// deliberately stopped polecat comes back. The fake tmux fails
 // session creation, so an unskipped polecat lands in the error map — that is
 // the control proving this test can see a start being attempted.
 func TestStartPolecatsWithWorkSkipsParkedPolecat(t *testing.T) {

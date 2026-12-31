@@ -25,7 +25,7 @@ func sessionRestartRun(t *testing.T, args ...string) (string, error) {
 // A restart that parsed its arguments and then failed prints its one error
 // line, while a mistyped invocation still prints the usage block. The block
 // after a runtime failure buried the cause, leaving a caller that keeps only
-// the last line with a flag description instead of the reason (gt-6hhp8).
+// the last line with a flag description instead of the reason.
 // Mutant: deleting the restart's SilenceUsage assignment fails the first case,
 // because cobra then prints the usage block after the runtime error.
 func TestSessionRestartFailurePrintsNoUsage(t *testing.T) {
@@ -61,7 +61,7 @@ func TestSessionRestartFailurePrintsNoUsage(t *testing.T) {
 }
 
 // A restart run with the command cobra passes it silences that command before
-// it fails, so the usage block cannot follow the reason (gt-43ciz). Mutant:
+// it fails, so the usage block cannot follow the reason. Mutant:
 // dropping the SilenceUsage assignment makes it fail, leaving the flag unset.
 func TestSessionRestartSilencesTheCommandItRuns(t *testing.T) {
 	t.Parallel()

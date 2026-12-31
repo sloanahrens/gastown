@@ -25,7 +25,7 @@ func TestSeatCmdIsRegisteredUnderTheRoot(t *testing.T) {
 // and exits 2, as every parent does (requireSubcommand), not help and exit 0.
 func TestSeatCmdBareRunIsAUsageError(t *testing.T) {
 	t.Parallel()
-	// RunE writes SilenceUsage; run it on a copy (gt-8v6g40).
+	// RunE writes SilenceUsage; run it on a copy.
 	cp := *seatCmd
 	err := cp.RunE(&cp, nil)
 	var exit *ExitCodeError

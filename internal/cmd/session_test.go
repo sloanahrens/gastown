@@ -63,7 +63,7 @@ func TestSessionStatusCmdJSONFlagWiring(t *testing.T) {
 // passes so its restart is attributable in the town log. The witness's
 // RestartPolecatSession calls `gt session restart --requested-by witness`; if
 // the flag binding is removed, that call fails and restarts stop happening, so
-// the wiring is asserted here rather than discovered in production (gt-tcrgb).
+// the wiring is asserted here rather than discovered in production.
 func TestSessionRestartRequestedByFlagWiring(t *testing.T) {
 	t.Parallel()
 	f := sessionRestartCmd.Flags().Lookup("requested-by")
@@ -77,7 +77,7 @@ func TestSessionRestartRequestedByFlagWiring(t *testing.T) {
 
 // TestSessionRestartWakeContext pins the distinction that was missing when a
 // witness restart of a hooked-but-idle polecat was mistaken for the checkpoint
-// dog spawning a session (gt-tcrgb): a restart must not write the bare
+// dog spawning a session: a restart must not write the bare
 // "resumed" line that `gt session start` writes, and when the caller names
 // itself the line has to carry it.
 func TestSessionRestartWakeContext(t *testing.T) {

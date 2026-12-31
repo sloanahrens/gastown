@@ -69,7 +69,7 @@ func sharedCmdNames(files []*ast.File) (map[string]bool, error) {
 
 // TestNoTestLooksUpASharedCommandWithFind fails when a test calls Find or
 // Traverse on a package-level command var the whole package shares: cobra
-// records the name on that command, a write parallel tests race on (gt-06ysvi).
+// records the name on that command, a write parallel tests race on.
 func TestNoTestLooksUpASharedCommandWithFind(t *testing.T) {
 	t.Parallel()
 	tree := gosrc.For(".")
