@@ -12,7 +12,7 @@ import (
 	"github.com/steveyegge/gastown/internal/testutil"
 )
 
-// TestMain runs the integration tier under the hermetic harness (gt-lwi):
+// TestMain runs the integration tier under the hermetic harness:
 // CheckBeads runs the real bd binary, which could otherwise reach live town
 // state.
 func TestMain(m *testing.M) {
