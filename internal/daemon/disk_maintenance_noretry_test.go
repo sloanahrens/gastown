@@ -10,7 +10,7 @@ import (
 // TestCacheTrimNoRetryAfterAFailedTrim pins the rule this bead removed the
 // 15-minute retry for: a trim that returns false records its conclusion at the
 // full interval like one that reached a verdict, and the trim next runs one
-// interval after it failed (gt-wkjdql, gt-euhewc).
+// interval after it failed.
 func TestCacheTrimNoRetryAfterAFailedTrim(t *testing.T) {
 	t.Parallel()
 	d, _, _ := diskMaintTestDaemon(t)
@@ -52,7 +52,7 @@ func TestCacheTrimNoRetryAfterAFailedTrim(t *testing.T) {
 // TestCacheTrimNoRetryRecordsTheConclusionWhenTheRunEnds pins gt-ummt9: the
 // cache trim's conclusion is the clock read after the trim returned, so a run
 // that takes minutes does not shorten the wait before the next one. A failed
-// run and a finished one both record the instant they ended (gt-wkjdql).
+// run and a finished one both record the instant they ended.
 func TestCacheTrimNoRetryRecordsTheConclusionWhenTheRunEnds(t *testing.T) {
 	t.Parallel()
 	for _, verdict := range []bool{false, true} {

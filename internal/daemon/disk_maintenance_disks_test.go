@@ -256,7 +256,7 @@ func TestDiskMaintenanceUnparsableDFIsUnreadable(t *testing.T) {
 			d, _, f := diskMaintTestDaemon(t)
 			d.diskMaint.readDisks = nil
 			// Every watched disk is named: one left out runs its real df, and
-			// the unit tier refuses the docker read (gt-dl4nv.16).
+			// the unit tier refuses the docker read.
 			healthy := func(context.Context) ([]byte, error) { return []byte(diskMaintHealthyDF), nil }
 			d.diskMaint.dfReaders = map[string]DFReader{
 				"mac":            tt.df,
@@ -628,7 +628,7 @@ func TestDiskMaintHostReadingsFromProbes(t *testing.T) {
 // TestDiskMaintHostDisksUnknownIsNotAnError: a stale file, an absent file and a
 // field the agent recorded as failed each leave the two readings out, log the
 // unknown line once, raise no unreadable alert and let the pass plan without
-// them (gt-1pyid).
+// them.
 func TestDiskMaintHostDisksUnknownIsNotAnError(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

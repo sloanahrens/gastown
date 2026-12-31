@@ -128,7 +128,7 @@ func containerManager(t *testing.T, townRoot string, lifecycle doltContainerLife
 
 // TestHealthRecoveryInExternalModeRestartsTheContainer: the daemon's health
 // recovery in container mode stops and starts the Docker container through
-// internal/doltserver and never the host process path (gt-xeb1x).
+// internal/doltserver and never the host process path.
 func TestHealthRecoveryInExternalModeRestartsTheContainer(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -163,7 +163,7 @@ func TestHealthRecoveryInExternalModeRestartsTheContainer(t *testing.T) {
 
 // TestEnsureRunning_ExternalContainerStartsAnUnansweredContainer: a tick that
 // finds the container not answering starts it through doltserver, never a host
-// process (gt-xeb1x).
+// process.
 func TestEnsureRunning_ExternalContainerStartsAnUnansweredContainer(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -188,7 +188,7 @@ func TestEnsureRunning_ExternalContainerStartsAnUnansweredContainer(t *testing.T
 // TestEnsureRunning_ExternalContainerReportsAPingFailure: a container whose
 // Dolt does not answer is an incident of its own, not a stopped container to
 // start: the tick writes the unhealthy signal, alerts the failure and heals it
-// with docker stop and start (gt-0v0bg).
+// with docker stop and start.
 func TestEnsureRunning_ExternalContainerReportsAPingFailure(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -222,7 +222,7 @@ func TestEnsureRunning_ExternalContainerReportsAPingFailure(t *testing.T) {
 
 // TestEnsureRunning_ExternalContainerPingFailureDefersToAGCInFlight: a ping
 // failure during a scheduled GC is deferred like the health check's other
-// restarts, so the container is left to finish the GC (gt-0v0bg).
+// restarts, so the container is left to finish the GC.
 func TestEnsureRunning_ExternalContainerPingFailureDefersToAGCInFlight(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -247,7 +247,7 @@ func TestEnsureRunning_ExternalContainerPingFailureDefersToAGCInFlight(t *testin
 
 // TestEnsureRunning_ExternalContainerPingFailureLeavesTheContainerUpWhenAutoRestartIsOff:
 // auto_restart:false still reports a ping failure, and leaves the container for
-// the operator instead of stopping and starting it (gt-0v0bg).
+// the operator instead of stopping and starting it.
 func TestEnsureRunning_ExternalContainerPingFailureLeavesTheContainerUpWhenAutoRestartIsOff(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -278,7 +278,7 @@ func TestEnsureRunning_ExternalContainerPingFailureLeavesTheContainerUpWhenAutoR
 // read is unknown, so the tick takes no action — no docker stop, no docker
 // start, no restart counted — and the next tick reads again; a successful read
 // that says stopped starts the container; a successful read that says running
-// plus a failed SQL ping takes the ping-failure incident path (gt-0v0bg).
+// plus a failed SQL ping takes the ping-failure incident path.
 func TestHealthTickDoesNotStopOrStartOnAFailedContainerStateRead(t *testing.T) {
 	t.Parallel()
 
@@ -368,7 +368,7 @@ func TestHealthTickDoesNotStopOrStartOnAFailedContainerStateRead(t *testing.T) {
 
 // TestIsRunningWithErrorRefusesAnUnusableContainerSetting: an unreadable
 // dolt.external_container is carried as the failure, never read as a stopped
-// container, by the reader that reports it (gt-0v0bg).
+// container, by the reader that reports it.
 func TestIsRunningWithErrorRefusesAnUnusableContainerSetting(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -389,7 +389,7 @@ func TestIsRunningWithErrorRefusesAnUnusableContainerSetting(t *testing.T) {
 // TestEnsureRunning_ExternalContainerSkipsTheHostIdentityCheck: a healthy
 // container is not restarted over the host filesystem's imposter check, which
 // cannot see inside the container and whose failure path would signal whatever
-// holds the port — the container's own forward (gt-xeb1x).
+// holds the port — the container's own forward.
 func TestEnsureRunning_ExternalContainerSkipsTheHostIdentityCheck(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -415,7 +415,7 @@ func TestEnsureRunning_ExternalContainerSkipsTheHostIdentityCheck(t *testing.T) 
 
 // TestStatus_ExternalContainerReadsTheListener: Status reports the container's
 // ping, with no pid, and reports an unusable dolt.external_container as an
-// error instead of a stopped server (gt-xeb1x).
+// error instead of a stopped server.
 func TestStatus_ExternalContainerReadsTheListener(t *testing.T) {
 	t.Parallel()
 	t.Run("a stopped container is not running, with no pid", func(t *testing.T) {
@@ -470,7 +470,7 @@ func TestStatus_ExternalContainerReadsTheListener(t *testing.T) {
 
 // TestExternalContainerRefusedWhenTheSettingIsUnusable: a dolt.external_container
 // that is not a Docker container name refuses the daemon's start and stop ticks
-// and touches neither the container nor a host process (gt-xeb1x).
+// and touches neither the container nor a host process.
 func TestExternalContainerRefusedWhenTheSettingIsUnusable(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

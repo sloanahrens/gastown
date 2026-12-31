@@ -19,7 +19,7 @@ import (
 // startVerifyManager returns a manager whose startLocked runs the real spawn
 // path against a fake `dolt` on PATH. body is the fake's shell script. The
 // health probe is stubbed to succeed, standing in for a foreign process that
-// holds the port and answers it (gt-4cu7u). Tests using it are not parallel:
+// holds the port and answers it. Tests using it are not parallel:
 // they set PATH.
 func startVerifyManager(t *testing.T, body string, listener func(m *DoltServerManager) int) *DoltServerManager {
 	t.Helper()

@@ -32,7 +32,7 @@ func testDoltServerDaemon(t *testing.T) *Daemon {
 		t.Skip("no shared Dolt container: container-backed tests are opt-in (" + testutil.DockerTestsEnv + "=1)")
 	}
 
-	// gt reads the endpoint from the town's config only (gt-y3pgh.3), so
+	// gt reads the endpoint from the town's config only, so
 	// the daemon gets a town whose endpoint is the container.
 	townRoot := t.TempDir()
 	dataDir := filepath.Join(townRoot, ".dolt-data")
@@ -60,7 +60,7 @@ func testDoltServerDaemon(t *testing.T) *Daemon {
 // package's container (each test's setup and verification statements). Dolt
 // DDL and commits are fsync-bound and serialized on the server, and the
 // container shares the Docker VM's disk with every other package's container
-// during a -p=8 gate: a 15s bound failed at host load ~59 (gt-81fp6). It guards
+// during a -p=8 gate: a 15s bound failed at host load ~59. It guards
 // only a disposable local container, so it costs time only when that container
 // is truly wedged.
 const testDoltSQLTimeout = 2 * time.Minute
@@ -89,7 +89,7 @@ func openTestDoltDB(d *Daemon, dbName string) (*sql.DB, error) {
 // storeTestSlots bounds how many store-backed tests this package runs at once.
 // Each store opens its own database and runs the full beads schema migration
 // against the single Dolt container TestMain starts; unbounded, that load
-// outruns the container and tests fail on "invalid connection" (gt-ihei).
+// outruns the container and tests fail on "invalid connection".
 var storeTestSlots = make(chan struct{}, 4)
 
 // takeStoreSlot claims one of storeTestSlots for the calling test and returns
