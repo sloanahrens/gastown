@@ -11,7 +11,7 @@ import (
 
 // TestSweepMemHost: a watch asks the fake Tick for a 500 ms ticker, stop reports
 // the fixture's peak or a failed read's error and stops the ticker; a host with
-// no CgroupDir or no Tick gets nil, and ProcessHost has a Tick (gt-v22m0o).
+// no CgroupDir or no Tick gets nil, and ProcessHost has a Tick.
 func TestSweepMemHost(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

@@ -6,7 +6,7 @@ import (
 )
 
 // cgroupNote reports a sweep's first cgroup sampling failure: a missing
-// reading costs its timings line, not the run's verdict (gt-3wb27k).
+// reading costs its timings line, not the run's verdict.
 type cgroupNote struct {
 	reported bool
 }

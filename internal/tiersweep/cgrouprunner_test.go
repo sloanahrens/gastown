@@ -28,7 +28,7 @@ func (f *fakeCounters) sample() (CgroupSample, error) {
 	return f.start, nil
 }
 
-// TestSweepCgroupRunner: a timing line carries the difference of the two reads its command was bracketed by; a nil or failing sampler writes no cgroup key and the package still passes (gt-d9eetx).
+// TestSweepCgroupRunner: a timing line carries the difference of the two reads its command was bracketed by; a nil or failing sampler writes no cgroup key and the package still passes.
 func TestSweepCgroupRunner(t *testing.T) {
 	t.Parallel()
 	start := CgroupSample{CPUUS: 100, ThrottledUS: 10, CPUStallUS: 5, IOStallUS: 6, MemStallUS: 7}

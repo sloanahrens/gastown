@@ -21,7 +21,7 @@ func runPeak(t *testing.T, peak func() func() (int64, error), exec Exec, createL
 }
 
 // TestSweepMemPeak: a fake Peak starts before each package's command and stops
-// after it, and its reading reaches the lines of a passing and a failing package (gt-0s5mz6).
+// after it, and its reading reaches the lines of a passing and a failing package.
 func TestSweepMemPeak(t *testing.T) {
 	t.Parallel()
 	var events []string
@@ -50,7 +50,7 @@ func TestSweepMemPeak(t *testing.T) {
 // TestSweepMemPeakOff: a nil Peak and a stop that fails leave the key out with
 // one pass and one fail and the failure is named once for two packages; a
 // package whose log cannot be created fails and starts no watch while the other
-// records its peak (gt-0s5mz6).
+// records its peak.
 func TestSweepMemPeakOff(t *testing.T) {
 	t.Parallel()
 	watches := 0

@@ -549,7 +549,7 @@ func TestGTBuildLogCannotBeCreated(t *testing.T) {
 
 // TestRunCarriesDepsCgoEnvToTheBuild: the cgo entries a run's Deps answer are
 // the ones the go build gets, so a unit test of Run never reaches the real ICU
-// lookup, which starts brew on a Mac (gt-0brwb). The environment the entries
+// lookup, which starts brew on a Mac. The environment the entries
 // are added to is the run's own.
 func TestRunCarriesDepsCgoEnvToTheBuild(t *testing.T) {
 	t.Parallel()
@@ -588,7 +588,7 @@ func TestRunCarriesDepsCgoEnvToTheBuild(t *testing.T) {
 // builds takes its cgo entries from the helper's testCgoEnv, so it never asks
 // buildflags.ICUCgoEnv, whether or not the host has brew. The seam is checked by
 // identity, without calling the fallback, so the guard is red on a host without
-// brew too and starts no brew on a Mac (gt-0brwb).
+// brew too and starts no brew on a Mac.
 func TestUnitSweepHelperAnswersTheCgoEnvItself(t *testing.T) {
 	t.Parallel()
 	fake := &fakeTier{head: "abc123"}

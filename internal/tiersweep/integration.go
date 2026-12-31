@@ -67,7 +67,7 @@ type Sweep struct {
 	Sample func() (CgroupSample, error)
 	// Peak starts a watch on the container's memory around each package's
 	// command, so a race line records the largest reading it reached. Run sets it
-	// from the host's CgroupDir and Tick; nil watches nothing (gt-0hbpc5).
+	// from the host's CgroupDir and Tick; nil watches nothing.
 	Peak func() (stop func() (int64, error))
 	// Walls is the previous run's wall time per tier and package, keyed by
 	// TimingsKey. Run sets it from TIER_SWEEP_TIMINGS before the first package
@@ -76,11 +76,10 @@ type Sweep struct {
 	// Began is handed to each parallel Runner as its Began; nil records nothing.
 	Began func(pkg string)
 	// Resume is the run's record of the packages already passed at this commit
-	// and skip list. Run sets it from TIER_SWEEP_RESUME; nil resumes nothing
-	// (gt-loqew).
+	// and skip list. Run sets it from TIER_SWEEP_RESUME; nil resumes nothing.
 	Resume *Resume
 	// Shards is the shard plan, from shard.txt: the packages the integration tier
-	// runs as K shards. Nil runs every package whole (gt-rw118).
+	// runs as K shards. Nil runs every package whole.
 	Shards map[string]int
 	// ShardErr is the error reading the shard plan. The integration tier is RED
 	// with no names when it is set: a plan that cannot be read runs nothing.
@@ -116,7 +115,7 @@ func (s *Sweep) Integration() (line string, red bool) {
 	elapsed := func() int { return int(s.Now().Sub(start) / time.Second) }
 	if s.ShardErr != nil {
 		// A shard plan that cannot be read runs nothing, so the tier fails closed,
-		// as a list that cannot be read does below (gt-rw118).
+		// as a list that cannot be read does below.
 		fmt.Fprintf(s.Stderr, "%s: %s: shard plan: %v\n", Name, TierIntegration, s.ShardErr)
 		return Summary(TierIntegration, s.Opts.LogDir, 0, 0, 0, "", elapsed())
 	}
@@ -137,13 +136,13 @@ func (s *Sweep) Integration() (line string, red bool) {
 		return Summary(TierIntegration, s.Opts.LogDir, 0, 0, 0, "", elapsed())
 	}
 	// The sweep builds gt once, before any package runs, and every go test
-	// environment names the binary when the build worked (gt-2daks). Only the
+	// environment names the binary when the build worked. Only the
 	// root's tagged packages have a helper that would build its own copy, so a
 	// plan without one is not worth a build.
 	env := s.exportEnv(tested, skipList)
 	if len(plan.root) > 0 {
 		// The binary's directory goes once every package that uses it has run,
-		// so a runner's work tree never loses it mid-tier (gt-pnzx3m).
+		// so a runner's work tree never loses it mid-tier.
 		gtBin, cleanup := s.buildGT()
 		defer cleanup()
 		if gtBin != "" {
@@ -170,16 +169,16 @@ func (s *Sweep) Integration() (line string, red bool) {
 	// The host-side tagged packages read go test's -json stream, so the slow tests
 	// inside them reach the next sweep's timings. The container list keeps the
 	// plain output it logs today: its wall is the container slot's, and the bead
-	// that added the test timings stops at this tier (gt-juo5e).
+	// that added the test timings stops at this tier.
 	root := runner.TierJSON(true, TierIntegration, ".", slotPrefix(s.Opts.Nice, s.Opts.NoSlot), taggedArgs, plan.root)
 	// The container tier runs its packages whole, so the shard plan is lifted for
-	// that call and put back for the nested modules' calls (gt-rw118).
+	// that call and put back for the nested modules' calls.
 	shards := runner.Shards
 	runner.Shards = nil
 	for _, pkg := range plan.docker {
 		if _, ok := shards[pkg]; ok {
 			// A shard.txt entry for a container package cannot take effect, so the
-			// package runs whole and the entry is named rather than dropped (gt-rw118).
+			// package runs whole and the entry is named rather than dropped.
 			fmt.Fprintf(s.Stderr, "%s: %s: shard plan: %s runs whole, the container tier does not shard\n", Name, TierDocker, pkg)
 		}
 	}

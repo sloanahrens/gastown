@@ -127,7 +127,7 @@ func (f *fakeTier) triggerCalls(verb string) []tierCall {
 // testCgoEnv is the CgoEnv seam of every Sweep a unit test builds and runs
 // through the gt build: it answers "no extra cgo entries" itself, so the build
 // never reaches buildflags.ICUCgoEnv, which starts `brew --prefix icu4c` on a
-// Mac and fails the package's subprocess tripwire (gt-0brwb). A test of the
+// Mac and fails the package's subprocess tripwire. A test of the
 // build's cgo entries sets its own canned CgoEnv, as
 // TestGTBuildCarriesTheICUCgoEnv does.
 func testCgoEnv([]string) []string { return nil }

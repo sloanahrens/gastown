@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// TestSweepCgroupReported: a cgroup sampling failure reaches stderr once per run and never changes a pass; a working sampler writes no cgroup line (gt-p24ou5).
+// TestSweepCgroupReported: a cgroup sampling failure reaches stderr once per run and never changes a pass; a working sampler writes no cgroup line.
 func TestSweepCgroupReported(t *testing.T) {
 	t.Parallel()
 	failing := func() (CgroupSample, error) { return CgroupSample{}, errors.New("cpu.stat: no usage_usec line") }

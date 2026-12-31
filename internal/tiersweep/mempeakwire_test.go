@@ -11,7 +11,7 @@ import (
 )
 
 // TestSweepMemPeakWired: a run with a Tick records the watched memory peak on a
-// race line; a host with no Tick records none (gt-0hbpc5).
+// race line; a host with no Tick records none.
 func TestSweepMemPeakWired(t *testing.T) {
 	t.Parallel()
 	logDir := t.TempDir()

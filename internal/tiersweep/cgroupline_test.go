@@ -11,7 +11,7 @@ import (
 )
 
 // TestSweepCgroupLine: report writes the cgroup sample a package result carries
-// on its line, and writes no cgroup key for one that carries none (gt-0rm5n0).
+// on its line, and writes no cgroup key for one that carries none.
 func TestSweepCgroupLine(t *testing.T) {
 	t.Parallel()
 	spent := &CgroupSample{CPUUS: 900, ThrottledUS: 80, CPUStallUS: 7, IOStallUS: 3, MemStallUS: 2}

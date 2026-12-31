@@ -18,7 +18,7 @@ func memstat(text string) func(string) ([]byte, error) {
 	}
 }
 
-// TestSweepMemRead: ReadMemoryUse sums the anon and shmem lines of memory.stat and neither inactive_anon nor file; an unreadable file and a missing or non-numeric anon or shmem line return 0 and an error naming the file (gt-t95aem).
+// TestSweepMemRead: ReadMemoryUse sums the anon and shmem lines of memory.stat and neither inactive_anon nor file; an unreadable file and a missing or non-numeric anon or shmem line return 0 and an error naming the file.
 func TestSweepMemRead(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
