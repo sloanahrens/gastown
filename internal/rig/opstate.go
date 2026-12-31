@@ -45,7 +45,7 @@ const rigDockedLabel = "status:docked"
 //
 // Parked comes first and fails closed: the registry record is read through
 // the config kernel (townconfig.IsParked), and a rig whose park state cannot
-// be read reads as parked (gt-y3pgh.4). Docked is the rig identity bead's
+// be read reads as parked. Docked is the rig identity bead's
 // status:docked label.
 //
 // This is the one definition `gt rig list` and the dashboard's Rigs and
@@ -67,7 +67,7 @@ func getOpState(townRoot, rigName string, store beads.Client) (OpState, string) 
 	// Prefix from the rig's own config.json, falling back to the town
 	// registry when config.json is missing. A config.json that exists but does
 	// not decode is reported: falling back there would read a different rig's
-	// prefix than the operator's file names (gt-w8dw5).
+	// prefix than the operator's file names.
 	var prefix string
 	rigCfg, cfgErr := LoadRigConfigIfPresent(rigPath)
 	if cfgErr != nil {

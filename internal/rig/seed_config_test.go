@@ -22,7 +22,7 @@ func (r *recordingConfigSetter) ConfigSet(key, value string) error {
 	return r.fail[key]
 }
 
-// TestSeedRigDatabaseConfigGoesThroughBd (gt-fcxe9.12): rig add writes the
+// TestSeedRigDatabaseConfigGoesThroughBd: rig add writes the
 // rig database's config through bd (bd config set, and the issue_prefix
 // seeder), never with REPLACE INTO config.
 func TestSeedRigDatabaseConfigGoesThroughBd(t *testing.T) {
@@ -63,7 +63,7 @@ func TestSeedRigDatabaseConfigReportsFailures(t *testing.T) {
 }
 
 // rig add stamps the town's endpoint into the rig's config.yaml through bd
-// config set, and nothing for a town without one (gt-y3pgh.3).
+// config set, and nothing for a town without one.
 func TestStampRigDoltEndpoint(t *testing.T) {
 	t.Parallel()
 	bd := &recordingConfigSetter{fail: map[string]error{"dolt.host": errors.New("boom")}}
@@ -101,7 +101,7 @@ func writeContainerHostTown(t *testing.T) string {
 // A rig's config.yaml is shared with the Mac through the town bind mount, so the
 // endpoint stamped into it is the one a non-container process resolves
 // (dolt.host), never dolt.container_host, which only resolves inside the
-// container (gt-qpeei.17). The container resolution is the control: it names
+// container. The container resolution is the control: it names
 // the other host for the same town.
 func TestPersistedDoltEndpointIsTheNonContainerEndpoint(t *testing.T) {
 	t.Parallel()

@@ -11,7 +11,7 @@ import (
 // TestIntegrationPersistedDoltEndpointIgnoresTheProcessMode sets the real
 // container-mode variable, which the unit tier cannot (docs/testing.md,
 // `no-env`): the live resolver then names dolt.container_host, and the endpoint
-// a rig's config.yaml records still names dolt.host (gt-qpeei.17).
+// a rig's config.yaml records still names dolt.host.
 func TestIntegrationPersistedDoltEndpointIgnoresTheProcessMode(t *testing.T) {
 	root := writeContainerHostTown(t)
 	t.Setenv(config.ContainerModeEnv, config.SupervisorContainer)

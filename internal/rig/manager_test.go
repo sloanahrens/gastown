@@ -320,7 +320,7 @@ func TestAddRig_EmptyRepositoryReturnsFriendlyError(t *testing.T) {
 }
 
 // A metadata.json write that fails fails the add by name, before InitRig can
-// pick the legacy folder (gt-tcxp3f).
+// pick the legacy folder.
 func TestAddRig_ClaimRootBeadsFailureNamesThePath(t *testing.T) {
 	t.Parallel()
 	root, rigsConfig := setupTestTown(t)
@@ -470,7 +470,7 @@ func TestEnsureGitignoreEntry_AppendsToExisting(t *testing.T) {
 
 // InitBeads writes no redirect and creates nothing under mayor/rig/.beads, for a
 // rig whose clone tracks beads and for one whose clone does not: the rig's
-// beads live at <rig>/.beads, so bd init runs there (gt-3lvcjz.17). The clone's
+// beads live at <rig>/.beads, so bd init runs there. The clone's
 // beads directory is listed before and after, and must be the same.
 func TestInitBeads_WritesNothingUnderMayorRigBeads(t *testing.T) {
 	t.Parallel()
@@ -540,7 +540,7 @@ func listRelTree(t *testing.T, dir string) []string {
 }
 
 // A .beads path that is a regular file fails InitBeads before any bd init runs,
-// and nothing is written under mayor/rig (gt-3lvcjz.16, gt-3lvcjz.17).
+// and nothing is written under mayor/rig.
 func TestInitBeads_BeadsPathThatIsAFileFails(t *testing.T) {
 	t.Parallel()
 	rigPath := t.TempDir()
@@ -561,7 +561,7 @@ func TestInitBeads_BeadsPathThatIsAFileFails(t *testing.T) {
 }
 
 // A <rig>/.beads that already holds config.yaml and metadata.json, as an
-// adopted tracked repo's does (gt-3lvcjz.16), is the rig's database: InitBeads
+// adopted tracked repo's does, is the rig's database: InitBeads
 // runs bd init at the rig root against them and writes no redirect, neither in
 // <rig>/.beads, which would point the database at itself, nor under mayor/rig.
 func TestInitBeads_RigBeadsFiles_InitsWithoutRedirect(t *testing.T) {
@@ -874,7 +874,7 @@ func TestBdSubprocessEnvUsesHardenedBDEnv(t *testing.T) {
 		t.Fatalf("BEADS_DOLT_SERVER_DATABASE = %q, want explicit_db", got["BEADS_DOLT_SERVER_DATABASE"])
 	}
 	// Outside a town there is no endpoint: bd gets the endpoint it
-	// inherited, and GT_DOLT_* is never translated (gt-y3pgh.3).
+	// inherited, and GT_DOLT_* is never translated.
 	if got["BEADS_DOLT_SERVER_HOST"] != "inherited-host" {
 		t.Fatalf("BEADS_DOLT_SERVER_HOST = %q, want the inherited host", got["BEADS_DOLT_SERVER_HOST"])
 	}
@@ -967,7 +967,7 @@ func TestBdSubprocessEnvClearsStaleHostWhenConfigHasNoHost(t *testing.T) {
 }
 
 // bd init gets the town's port; a town without an endpoint passes none
-// rather than a guessed default (gt-y3pgh.3).
+// rather than a guessed default.
 func TestBdInitServerPort(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -1118,7 +1118,7 @@ func TestDropRigOrphanDBs_ReportsSurvivingOrphan(t *testing.T) {
 }
 
 // A candidate that names another rig's database is live data, not the
-// schema-only artifact bd init leaves behind, so it survives (gt-1h1ea).
+// schema-only artifact bd init leaves behind, so it survives.
 func TestDropRigOrphanDBs_PreservesAnotherRigsDatabase(t *testing.T) {
 	t.Parallel()
 	dolt := newFakeDolt("beads_ab", "ab", "alpha_bravo")
@@ -1552,7 +1552,7 @@ func TestRegisterRig_DetectPushURLEmptyWhenPushEqualsFetch(t *testing.T) {
 }
 
 // TestRegisterRig_RecordsTheRigDatabase: adopting a rig records the database
-// its bd metadata.json names in the registry entry (gt-y3pgh.11).
+// its bd metadata.json names in the registry entry.
 func TestRegisterRig_RecordsTheRigDatabase(t *testing.T) {
 	t.Parallel()
 	root, rigsConfig := setupTestTown(t)
@@ -1900,7 +1900,7 @@ func TestAddRigDoesNotDropAnotherRigsDatabase(t *testing.T) {
 // TestAddRigRejectsDetectedPrefixOwnedByAnotherRig: the prefix check runs on
 // the derived value, but the clone's .beads/config.yaml replaces it, and
 // AppendRoute rewrites the path an existing prefix already has — so a detected
-// prefix another rig routes is refused with routes.jsonl untouched (gt-jj3n3).
+// prefix another rig routes is refused with routes.jsonl untouched.
 func TestAddRigRejectsDetectedPrefixOwnedByAnotherRig(t *testing.T) {
 	t.Parallel()
 	root, rigsConfig := setupTestTown(t)
@@ -2045,8 +2045,8 @@ func TestAddRig_FinishesWithoutAMayorClone(t *testing.T) {
 }
 
 // TestAddRigLeavesTheEventsJournalUnset: bd's default is off, so a rig added
-// from a repo that tracks no beads config writes no events-journal key
-// (gt-9pgbfm, gt-7bnbsd, gt-87ue9d). The key was written as true before.
+// from a repo that tracks no beads config writes no events-journal key.
+// The key was written as true before.
 func TestAddRigLeavesTheEventsJournalUnset(t *testing.T) {
 	t.Parallel()
 	root, rigsConfig := setupTestTown(t)
@@ -2082,8 +2082,8 @@ func trackedBeadsRepo(t *testing.T, f *gitfake.Fake, name, prefix string) string
 }
 
 // A repo that tracks .beads/ hands its files to the rig: they land in
-// <rig>/.beads, and no redirect is written into either beads directory
-// (gt-3lvcjz.16). The bytes are checked at the adopt step, TestAdoptTrackedBeads:
+// <rig>/.beads, and no redirect is written into either beads directory.
+// The bytes are checked at the adopt step, TestAdoptTrackedBeads:
 // later steps of the add rewrite the copy.
 func TestAddRig_AdoptsTrackedBeadsFilesIntoRigBeads(t *testing.T) {
 	t.Parallel()
@@ -2150,7 +2150,7 @@ func TestAddRig_TrackedBeadsWithoutAMayorClone(t *testing.T) {
 }
 
 // The prefix is the one config.yaml names, so an --prefix that disagrees is
-// refused, and one that matches or is absent is not (gt-3lvcjz.16).
+// refused, and one that matches or is absent is not.
 func TestAddRig_TrackedBeadsPrefix(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -2196,7 +2196,7 @@ func TestAddRig_TrackedBeadsPrefix(t *testing.T) {
 }
 
 // A tracked beads file that cannot be read fails the add and leaves no rig
-// behind: it is not taken for an untracked repo (gt-3lvcjz.16).
+// behind: it is not taken for an untracked repo.
 func TestAddRig_UnreadableTrackedBeadsFailsTheAdd(t *testing.T) {
 	t.Parallel()
 	root, rigsConfig := setupTestTown(t)
@@ -2227,7 +2227,7 @@ func TestAddRig_UnreadableTrackedBeadsFailsTheAdd(t *testing.T) {
 }
 
 // An untracked repo's beads init runs through InitBeads, and its refusal of a
-// bad prefix fails the add by name (gt-3lvcjz.16).
+// bad prefix fails the add by name.
 func TestAddRig_InvalidPrefixFailsTheBeadsInit(t *testing.T) {
 	t.Parallel()
 	root, rigsConfig := setupTestTown(t)
@@ -2246,8 +2246,7 @@ func TestAddRig_InvalidPrefixFailsTheBeadsInit(t *testing.T) {
 
 // mayorCloneNeeded names only the reasons a rig cannot be added without its
 // clone: --sparse-checkout. A tracked .beads/ is not one: its files are adopted
-// from the bare repo, which TestAddRig_TrackedBeadsWithoutAMayorClone drives
-// (gt-3lvcjz.16).
+// from the bare repo, which TestAddRig_TrackedBeadsWithoutAMayorClone drives.
 func TestMayorCloneNeeded(t *testing.T) {
 	t.Parallel()
 	// mayorCloneNeeded reads only the options, so a tracked-beads row has the
@@ -2269,7 +2268,7 @@ func TestMayorCloneNeeded(t *testing.T) {
 
 // --sparse-checkout configures the mayor clone's working tree, so a clone git
 // refuses fails that add too: the rig would otherwise drop an option the
-// operator asked for (gt-jmqc5).
+// operator asked for.
 func TestAddRig_RefusesToDropASparseCheckoutWithTheClone(t *testing.T) {
 	t.Parallel()
 	root, rigsConfig := setupTestTown(t)
@@ -2306,7 +2305,7 @@ type noRefFileReads struct{ Repo }
 
 // TestAdoptTrackedBeads adopts a bare repo's tracked beads files into a rig's
 // beads directory. The bytes are the repo's own, the trailing newline included,
-// and a read that fails writes nothing (gt-3lvcjz.16).
+// and a read that fails writes nothing.
 func TestAdoptTrackedBeads(t *testing.T) {
 	t.Parallel()
 	root, rigsConfig := setupTestTown(t)
@@ -2426,8 +2425,7 @@ func TestAdoptTrackedBeads(t *testing.T) {
 }
 
 // The route AddRig registers names the rig directory, <name>, even when the
-// clone holds a mayor/rig/.beads: the rig's beads live at <rig>/.beads
-// (gt-3lvcjz.17).
+// clone holds a mayor/rig/.beads: the rig's beads live at <rig>/.beads.
 func TestAddRig_RouteNamesTheRigDirectory(t *testing.T) {
 	t.Parallel()
 	root, rigsConfig := setupTestTown(t)
@@ -2838,7 +2836,7 @@ func TestAddRig_KeepsRegistryChangesLandedDuringClone(t *testing.T) {
 // The bd calls rig setup makes take the town's named Dolt endpoint, in place of
 // the harness poison the test process inherits. A rig's dir sits outside the
 // town tree, where bd cannot find the town to apply the endpoint itself. A town
-// that names no endpoint leaves the inherited environment as it is (gt-xnv94x).
+// that names no endpoint leaves the inherited environment as it is.
 
 // endpointTown is a town that names a Dolt endpoint or none, and the port its
 // rig's bd calls must dial.
@@ -2930,7 +2928,7 @@ func TestInitBeadsEveryBDCallTakesTheTownEndpoint(t *testing.T) {
 
 // AddRig's source-database init (a tracked repo with no database of its own)
 // runs bd with the town's named Dolt endpoint, in place of the harness poison
-// the process inherits, as every other bd call of rig setup does (gt-xnv94x).
+// the process inherits, as every other bd call of rig setup does.
 // The call is told apart from the later rig-level init by its options: only the
 // source init is given SkipAgents and the rig's name as its database, so the
 // test cannot pass on the later init alone.

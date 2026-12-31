@@ -88,7 +88,7 @@ func (r *Rig) BeadsPath() string {
 
 // DefaultBranch returns the configured default branch for this rig, falling
 // back to "main" when config.json is absent or leaves default_branch unset and
-// reporting a config.json that exists but does not decode (gt-w8dw5).
+// reporting a config.json that exists but does not decode.
 func (r *Rig) DefaultBranch() string {
 	cfg, err := LoadRigConfigIfPresent(r.Path)
 	if err != nil {

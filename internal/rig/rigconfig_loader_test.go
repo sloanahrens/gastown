@@ -10,7 +10,7 @@ import (
 )
 
 // TestLoadRigConfig_StrictUnknownKey covers the merge of rig.RigConfig into
-// config.RigConfig (gt-y3pgh.2.5): rig.LoadRigConfig now delegates to the
+// config.RigConfig: rig.LoadRigConfig now delegates to the
 // strict config.LoadRigConfig, so a <rig>/config.json an operator typo'd
 // fails closed instead of loading with the knob silently dropped — which is
 // how the old json.Unmarshal behavior taught operators to distrust config.

@@ -14,7 +14,7 @@ import (
 // the exported entry point itself, which the unit tier cannot: it opens a real
 // git, and that tier refuses git. What it writes into a fresh worktree's
 // info/exclude is exactly LocalExcludePatterns(), the list the sandbox seat
-// clone reads (gt-f57pof).
+// clone reads.
 func TestIntegrationEnsureLocalExcludePatternsWritesLocalExcludePatterns(t *testing.T) {
 	t.Parallel()
 	worktree := t.TempDir()

@@ -127,7 +127,7 @@ func TestOpState_Label(t *testing.T) {
 
 // TestGetOpState_ReadsIdentityBeadLabel covers docked: the rig identity
 // bead's status:docked label, read through bd. A status:parked label no
-// longer parks a rig (gt-y3pgh.4): parked lives in the registry.
+// longer parks a rig: parked lives in the registry.
 func TestGetOpState_ReadsIdentityBeadLabel(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
