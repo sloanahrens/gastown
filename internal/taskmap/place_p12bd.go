@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P12, half B part 4 (gt-mj7am4): the two gt slot verbs
+// Placements for batch P12, half B part 4: the two gt slot verbs
 // that run a suite through the container-gate slot and read whether it is
 // held, beside the slot parent and reap verb place_p12bc.go places, and the
 // two gt theme verbs that set a rig's tmux theme and restyle its running

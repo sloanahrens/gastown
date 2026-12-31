@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P12, half B part 2 (gt-ijo6p4): gt plugin sync, and the
+// Placements for batch P12, half B part 2: gt plugin sync, and the
 // three gt ring paths, the namespace itself and its forge and remove verbs.
 //
 // Group judgement: plugin sync sits in dispatch beside the plugin commands

@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P5, part 5 (gt-3u3nkj): gt polecat surviving-work and
+// Placements for batch P5, part 5: gt polecat surviving-work and
 // the session commands from gt session through gt session inject. Surviving-work
 // tells whether a gone polecat's unmerged work still exists, so the bead can
 // stay hooked. The session commands read, attach to or type into a polecat's

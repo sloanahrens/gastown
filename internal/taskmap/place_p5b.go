@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P5, part 2 (gt-fbm5x5): gt polecat git-state.
+// Placements for batch P5, part 2: gt polecat git-state.
 // Git-state sits in seats beside part 1's polecat commands.
 func init() {
 	Register(

@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P5, part 1 (gt-j669b4.9): gt polecat through
+// Placements for batch P5, part 1: gt polecat through
 // gt polecat gc. A polecat's identity outlives its session, so all five sit in
 // seats beside the identity and session commands that manage one.
 //

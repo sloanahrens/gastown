@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P5, part 4 (gt-3jvzja): gt polecat pool-init through
+// Placements for batch P5, part 4: gt polecat pool-init through
 // gt polecat status. Pool-init fills a rig with idle polecats, stale finds the
 // ones that are candidates for cleanup, remove gives one up, status shows one
 // polecat's state, and prune deletes merged polecat branches. All five sit

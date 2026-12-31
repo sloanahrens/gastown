@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P5, part 6 (gt-72lqd2): gt session list, gt session
+// Placements for batch P5, part 6: gt session list, gt session
 // restart, gt session start, gt session status and gt session stop. The bare
 // session command and its other subcommands are placed in place_p5e.go.
 //

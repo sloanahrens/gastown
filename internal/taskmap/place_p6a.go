@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P6 piece A (gt-j669b4.10): committing and submitting
+// Placements for batch P6 piece A: committing and submitting
 // work, wisp compaction, and the formula namespace. Group judgement: commit
 // and done sit in land because they prepare and submit a branch for landing;
 // compact and compact report sit in dolt because both work on the wisp records

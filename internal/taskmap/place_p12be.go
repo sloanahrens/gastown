@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P12, half B part 5 (gt-mv8adt): the CLI color-mode verb
+// Placements for batch P12, half B part 5: the CLI color-mode verb
 // beside the two theme verbs place_p12bd.go places, and the three tracker
 // paths.
 //
