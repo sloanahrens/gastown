@@ -659,7 +659,7 @@ type Mount struct {
 
 // townRootDirs are the directory names the manifest's rig rows are built from.
 // The manifest spells one rig row, the bare repository; the canonical clone row
-// is retired (gt-3lvcjz.26).
+// is retired.
 // The renderer imports only internal/manifestdata, so it passes the names in
 // itself; TestMountsMatchTheTownStateManifest holds the rendered table equal to
 // townstate.Default(), so a rename in internal/constants fails that test rather
@@ -718,19 +718,19 @@ type Values struct {
 	// DoltBackupHostPath is the host directory the live pod mounts at
 	// DoltBackupPath, read-write, in place of the dolt-backup claim. Set, the
 	// render writes no dolt-backup claim, since the pod reads the directory the
-	// Dolt container writes its backups to (gt-cbsx3k). Empty, the claim carries
+	// Dolt container writes its backups to. Empty, the claim carries
 	// the backups. It must equal DoltBackupPath, and a rehearsal refuses it.
 	DoltBackupHostPath string
 	// TownStateBackupHostPath is the host directory the live pod mounts
 	// read-write at the same path, so the town-state backups land where the host
 	// keeps them; a rehearsal mounts it read-only, since a rehearsal is the pod
-	// that proves a restore (gt-a5u9ts). The mount is TownStateBackupVolume. Set,
+	// that proves a restore. The mount is TownStateBackupVolume. Set,
 	// the path must be clean, absolute and no other mount's path; empty, the pod
 	// mounts nothing and the Deployment is the one before the volume.
 	TownStateBackupHostPath string
 	// CloudReportsHostPath is the host directory the cloud patrol writes its
 	// reports to, and CloudReleasesHostPath the release bot's ledger directory,
-	// each mounted read-only at the same path. Empty mounts nothing (gt-9gcfj3).
+	// each mounted read-only at the same path. Empty mounts nothing.
 	CloudReportsHostPath  string
 	CloudReleasesHostPath string
 	// StorageClass is the claims' storage class; DefaultStorageClass when
@@ -750,15 +750,15 @@ type Values struct {
 	// PeopleEaterSecret is the name of the people-eater service's Secret; set,
 	// the deployer-secret-names Role names it too.
 	PeopleEaterSecret string
-	// Image is the daemon reference read from deploy/values/images.yaml
-	// (gt-gg9hv.63): repo@sha256:<64 lowercase hex>. A tag is refused.
+	// Image is the daemon reference read from deploy/values/images.yaml:
+	// repo@sha256:<64 lowercase hex>. A tag is refused.
 	Image string
 	// ProxyImage is the image the two socat relays run, read from the registry
 	// by the overseer: repo@sha256:<64 lowercase hex>, because a tag would run
 	// what the registry holds at pull time. Set, a live pod carries
 	// registry-proxy and gateway-proxy in its network namespace, relaying
-	// 127.0.0.1:5001 and 127.0.0.1:28443 to the same ports on Values.HostGatewayIP
-	// (gt-ygx4qd). Empty, the pod carries neither and the Deployment says so;
+	// 127.0.0.1:5001 and 127.0.0.1:28443 to the same ports on Values.HostGatewayIP.
+	// Empty, the pod carries neither and the Deployment says so;
 	// set with an empty HostGatewayIP, a live render is refused, since the relay
 	// would name no host. A rehearsal never renders the relays, whatever this
 	// field holds, but still refuses a tag.
@@ -767,7 +767,7 @@ type Values struct {
 	// shares, whole cores or millicores as cpuRE reads them, such as 250m. Empty
 	// takes defaultGatewayProxyCPU (250m) and defaultRegistryProxyCPU (100m), the
 	// figures that replace the 10m share which throttled the gateway relay in 86
-	// percent of periods (gt-j9kj8y). A value cpuRE does not read is refused,
+	// percent of periods. A value cpuRE does not read is refused,
 	// naming the field, with or without ProxyImage. Each relay keeps requests
 	// equal to limits, so its share is promised rather than burst.
 	GatewayProxyCPU  string
@@ -794,7 +794,7 @@ type Values struct {
 	// CloudCheckKey mounts the operator's gt-cloud-check-gcp Secret at
 	// CloudCheckKeyPath. The command render sets it only when the operator's
 	// config directory holds the key file the Secret is created from, so a pod
-	// never waits on a Secret that was not created (gt-c57pax). A rehearsal
+	// never waits on a Secret that was not created. A rehearsal
 	// never mounts it.
 	CloudCheckKey bool
 	// DeepSeekBalanceKey mounts the operator's gt-deepseek-balance Secret at
@@ -802,7 +802,7 @@ type Values struct {
 	// command render sets it only when the operator's config directory holds the
 	// deepseek.env file the Secret is created from, so a pod never waits on a
 	// Secret that was not created; a town without the key runs the patrol
-	// unconfigured, which logs one line and fetches nothing (gt-hfcssw). A
+	// unconfigured, which logs one line and fetches nothing. A
 	// rehearsal never mounts it.
 	DeepSeekBalanceKey bool
 	// SMTPPassword mounts the gt-smtp Secret at SMTPSecretPath, the default SMTP
@@ -813,7 +813,7 @@ type Values struct {
 	// that path, so hm reads the derived config whose database and embedder and
 	// reranker URLs name the host. The command render sets it only when the derived
 	// file exists under the town root, so the pod never waits on a Secret that was
-	// not created, and a rehearsal never mounts it (gt-7vrjuo).
+	// not created, and a rehearsal never mounts it.
 	HMConfig bool
 	// ForgeHost is the forge host:port the pod's git asks. Set, the pod mounts
 	// the ForgeTokenFile Secret and passes --forge-host and
@@ -841,7 +841,7 @@ type Values struct {
 	TerminationGraceSeconds int
 	// ConfirmContainerStopped is the operator's acknowledgement that the Docker
 	// Desktop container is stopped. The live render refuses without it: only one
-	// of the container and the pod may own the town (gt-gg9hv.30). A rehearsal
+	// of the container and the pod may own the town. A rehearsal
 	// does not need it, because it never owns the town.
 	ConfirmContainerStopped bool
 	// HostGatewayIP is the address the control cluster's nodes reach the host
@@ -1161,7 +1161,7 @@ func Build(v Values) (Manifests, error) {
 		m.BdGatewayDeployment = bdGatewayDeployment(v, namespace)
 	}
 	// A host path replaces the dolt-backup claim, so the claim is not rendered:
-	// the pod mounts the directory the backups are written to (gt-cbsx3k).
+	// the pod mounts the directory the backups are written to.
 	if v.DoltBackupHostPath == "" {
 		c := claim(DoltBackupClaim, namespace, v.DoltBackupStorage, v.StorageClass)
 		m.DoltBackupClaim = &c
@@ -1393,7 +1393,7 @@ var (
 
 // openShellSecret is the daemon-openshell Secret: one placeholder key per file of
 // the openshell config tree, filled by the operator. The sandbox seats' gateway
-// calls are served by the mount this Secret backs (gt-nr548n).
+// calls are served by the mount this Secret backs.
 func openShellSecret(namespace string) Secret {
 	keys := make(map[string]string, len(openShellKeys))
 	for _, key := range openShellKeys {
@@ -1432,7 +1432,7 @@ func openShellVolume() Volume {
 
 // openShellMount is the read-only mount of the openshell config at the path
 // ConfigHomeEnv names beneath, so the daemon's openshell finds the gateways
-// there (gt-nr548n).
+// there.
 func openShellMount() VolumeMount {
 	return VolumeMount{Name: openShellVolumeName, MountPath: manifestdata.LiveOpenShellConfigPath, ReadOnly: true}
 }
@@ -1476,7 +1476,7 @@ func deployment(v Values, namespace string) (Deployment, error) {
 	grace := int64(v.TerminationGraceSeconds)
 	// The pause container is PID 1 of the shared namespace and reaps the orphans
 	// the daemon's finished commands leave; the pod held 352 zombies with the
-	// daemon as PID 1 and no init (gt-cw9072).
+	// daemon as PID 1 and no init.
 	shareProcessNamespace := true
 	vols, err := volumes(v)
 	if err != nil {
@@ -1531,8 +1531,8 @@ func deployment(v Values, namespace string) (Deployment, error) {
 //
 // The relays are native sidecars (init containers with restartPolicy Always), not
 // regular containers: the kubelet sends a regular container the daemon's SIGTERM
-// at once, so the gateway can go away while the daemon still drains its slings
-// (gt-d4jrdc). The kubelet stops a native sidecar only after every regular
+// at once, so the gateway can go away while the daemon still drains its slings.
+// The kubelet stops a native sidecar only after every regular
 // container has exited, so the relays outlive the drain. The control cluster runs
 // Kubernetes 1.35, where the form is GA.
 func proxyContainers(v Values) []Container {
@@ -1645,7 +1645,7 @@ func daemonContainer(v Values) Container {
 			// the reason on stderr (internal/cmd/status_health.go). Plain
 			// gt status --line is not used: its exit code is the verdict alone, so
 			// an accepted non-green state would hold the pod out of readiness. The
-			// image must carry the --ready flag (gt-f9a8fn, gt-pittz6).
+			// image must carry the --ready flag.
 			Exec:                &ExecAction{Command: []string{"gt", "status", "--line", "--ready"}},
 			InitialDelaySeconds: 30,
 			PeriodSeconds:       30,
@@ -1706,8 +1706,7 @@ func daemonArgs(v Values) []string {
 // names, the cloud directories the render mounts, and last the Ollama endpoint
 // its weekly story-points retrain embeds with.
 // The dashboard runs no retrain and reads no daemon gateway, so its container takes
-// containerEnvironment and its own pair (dashboardContainer) (gt-mu7e87,
-// gt-2bi7es).
+// containerEnvironment and its own pair (dashboardContainer).
 //
 // A pod with no gateway alias carries no endpoint: DoltHostName resolves in the
 // pod only through that alias, so a rehearsal, or a live render with no gateway
@@ -1729,7 +1728,7 @@ func daemonEnvironment(v Values) []EnvVar {
 	}
 	env = append(env, callerEnvironment(v)...)
 	// The cloud reporters read the directories this render mounts; naming neither
-	// mounts nothing, so the cloud step selects the Postgres source (gt-9936jc).
+	// mounts nothing, so the cloud step selects the Postgres source.
 	if v.CloudReportsHostPath != "" {
 		env = append(env, EnvVar{Name: cloudReportsEnv, Value: v.CloudReportsHostPath})
 	}
@@ -1771,7 +1770,7 @@ func sharedEnvironment(v Values) []EnvVar {
 	}
 	// The forge-reading children default to the pod's own loopback, which is not
 	// Forgejo, so a pod given a forge host names the host the git credential
-	// helper reads (gt-s0homy). ForgeHost is validated as host:port before this
+	// helper reads. ForgeHost is validated as host:port before this
 	// runs, and a rehearsal given one reads the same Forgejo, so it carries the
 	// name in every mode.
 	if v.ForgeHost != "" {
@@ -1799,7 +1798,7 @@ func callerEnvironment(v Values) []EnvVar {
 	}
 	// The live pod always names the backup root it mounts. The daemon falls back
 	// to a path that does not exist in the pod when the name is unset, and the
-	// town reads backup=none (gt-cbsx3k). validateEnv already holds a caller's
+	// town reads backup=none. validateEnv already holds a caller's
 	// value to DoltBackupPath, so this overwrites nothing the caller chose.
 	if !v.Rehearsal {
 		kept[doltBackupRootEnv] = DoltBackupPath
@@ -1902,7 +1901,7 @@ func dashboardDeployment(v Values, namespace string) (Deployment, error) {
 // only the daemon's retrain reads (daemonEnvironment). Set, Values.BdGatewayURL
 // adds the dashboard's own gateway pair after that list, and Values.BdGatewayPushURL
 // adds BD_GATEWAY_PUSH_URL; the daemon's pair is never carried here, since the
-// dashboard mounts no daemon token (gt-2bi7es), but the tracker token copy is mounted when set.
+// dashboard mounts no daemon token, but the tracker token copy is mounted when set.
 //
 // Its probes are curl on the index. The index is static HTML that reads no Dolt
 // (internal/dashboard/server.go), so a Dolt outage on the Mac does not restart the
@@ -1970,7 +1969,7 @@ func dashboardMounts(v Values) []VolumeMount {
 	}
 	if v.OMToken {
 		// The om config is read from the town-state volume beside the daemon's, at the
-		// same subPath; the token itself is not mounted (gt-m9zcvu).
+		// same subPath; the token itself is not mounted.
 		m = append(m, VolumeMount{
 			Name:      TownStateClaim,
 			MountPath: manifestdata.LiveOMConfigPath,
@@ -2091,8 +2090,7 @@ func trackerDeployment(v Values, namespace string) Deployment {
 // trackerContainer runs trackerd on its loopback port. trackerd refuses any other
 // listen, so the relay is the only way another pod reaches it. Its resources are
 // its own small pair (trackerResourceRequests and trackerResourceLimits), not the
-// daemon's Values.CPU and Values.Memory, which are sized for the whole town
-// (gt-pau2nv).
+// daemon's Values.CPU and Values.Memory, which are sized for the whole town.
 func trackerContainer(v Values) Container {
 	return Container{
 		Name:    TrackerName,
@@ -2288,7 +2286,7 @@ func volumes(v Values) ([]Volume, error) {
 		{Name: TownStateClaim, PersistentVolumeClaim: &PVCVolumeSource{ClaimName: TownStateClaim}},
 	}
 	// A rehearsal carries no landing work root, so it cannot write the live
-	// landing work (gt-e6gxt0).
+	// landing work.
 	if !v.Rehearsal {
 		vols = append(vols, Volume{Name: LandingWorkClaim, PersistentVolumeClaim: &PVCVolumeSource{ClaimName: LandingWorkClaim}})
 	}
@@ -2297,12 +2295,12 @@ func volumes(v Values) ([]Volume, error) {
 		Volume{Name: TempVolume, EmptyDir: &EmptyDirVolumeSource{}},
 	)
 	// The town-state archives are the host's, so the pod mounts the host
-	// directory read-write when Values names one (gt-a5u9ts).
+	// directory read-write when Values names one.
 	if v.TownStateBackupHostPath != "" {
 		vols = append(vols, townStateBackupVolume(v))
 	}
 	// The type is Directory, so a directory the operator has not created fails
-	// the pod rather than being created on the host (gt-9gcfj3).
+	// the pod rather than being created on the host.
 	if v.CloudReportsHostPath != "" {
 		vols = append(vols, Volume{Name: CloudReportsVolume, HostPath: &HostPathVolumeSource{Path: v.CloudReportsHostPath, Type: hostPathDirectory}})
 	}
@@ -2450,17 +2448,17 @@ func mounts(v Values) []VolumeMount {
 	}
 	m = append(m,
 		// A rehearsal must not write a backup of the live Dolt, so its claim is
-		// read-only there (gt-z4ag59).
+		// read-only there.
 		VolumeMount{Name: DoltBackupClaim, MountPath: DoltBackupPath, ReadOnly: v.Rehearsal},
 		VolumeMount{Name: TempVolume, MountPath: TempPath},
 	)
 	// The mount path is the host path itself, so what the pod writes there lands
 	// in the host directory. A rehearsal reads the archives and never writes
-	// them, as its dolt-backup claim is read-only (gt-a5u9ts).
+	// them, as its dolt-backup claim is read-only.
 	if v.TownStateBackupHostPath != "" {
 		m = append(m, VolumeMount{Name: TownStateBackupVolume, MountPath: v.TownStateBackupHostPath, ReadOnly: v.Rehearsal})
 	}
-	// The mount path is the host path itself, read-only in every render (gt-9gcfj3).
+	// The mount path is the host path itself, read-only in every render.
 	if v.CloudReportsHostPath != "" {
 		m = append(m, VolumeMount{Name: CloudReportsVolume, MountPath: v.CloudReportsHostPath, ReadOnly: true})
 	}
@@ -2537,7 +2535,7 @@ func mounts(v Values) []VolumeMount {
 	if v.OMToken {
 		// The om config names the token's container path, so it is mounted beside
 		// the token. It is read from the town-state volume, whose .runtime/container
-		// row is Private and keeps the file's mode (gt-nr548n).
+		// row is Private and keeps the file's mode.
 		m = append(m, VolumeMount{
 			Name:      TownStateClaim,
 			MountPath: manifestdata.LiveOMConfigPath,
@@ -2844,7 +2842,7 @@ func (v Values) secretEntry(name string) (manifestdata.SecretFile, bool) {
 // validateDoltBackupHostPath refuses a host path the pod could not use in
 // place of the claim: a rehearsal, whose claim is read-only and never owns the
 // live backups, and any directory but the one the Dolt container writes its
-// backups to, which is what DoltBackupPath names (gt-cbsx3k).
+// backups to, which is what DoltBackupPath names.
 func (v Values) validateDoltBackupHostPath() error {
 	switch {
 	case v.DoltBackupHostPath == "":
@@ -2862,7 +2860,7 @@ func (v Values) validateDoltBackupHostPath() error {
 // host; one that is not clean, since two spellings of a path would name two
 // volumes; and one another mount already holds, since a container cannot mount
 // two volumes at the same path. Empty means the pod mounts nothing, leaving the
-// Deployment as it was (gt-a5u9ts).
+// Deployment as it was.
 func (v Values) validateTownStateBackupHostPath() error {
 	path := v.TownStateBackupHostPath
 	if path == "" {
@@ -2883,8 +2881,7 @@ func (v Values) validateTownStateBackupHostPath() error {
 }
 
 // validateCloudInputHostPaths holds the two cloud directories to the rules
-// validateTownStateBackupHostPath states, each refusal naming its own field
-// (gt-9gcfj3).
+// validateTownStateBackupHostPath states, each refusal naming its own field.
 func (v Values) validateCloudInputHostPaths() error {
 	for _, c := range []struct {
 		field, path, volume string
@@ -3008,7 +3005,7 @@ func (v Values) validateDaemon() error {
 
 // validateImage refuses an image that is not the digest reference
 // deploy/values/images.yaml writes: a tag would let a pod run a commit the values
-// file does not name (gt-gg9hv.63).
+// file does not name.
 func (v Values) validateImage() error {
 	if !imageRefRE.MatchString(v.Image) {
 		return fmt.Errorf("Values.Image %q: want the daemon image by digest (repo@sha256:<64 lowercase hex>) from deploy/values/images.yaml; a tag is refused so the pod runs the commit the values file records", v.Image)
@@ -3675,7 +3672,7 @@ type PodSpec struct {
 	// ShareProcessNamespace makes the pod's containers share one process table. Set
 	// on the daemon pod alone: the pod's pause container is then PID 1 and reaps the
 	// children the daemon's finished commands leave, which no other pod in the render
-	// needs (gt-cw9072).
+	// needs.
 	ShareProcessNamespace *bool `yaml:"shareProcessNamespace,omitempty"`
 }
 
@@ -3786,7 +3783,7 @@ type EnvVar struct {
 
 // MarshalYAML keeps a literal entry's value in the manifest even when it is
 // empty, so a variable set to "" renders as `value: ""` and a reader can tell
-// it from one whose value was never given (gt-n11o4p). A Secret-backed entry
+// it from one whose value was never given. A Secret-backed entry
 // carries no value.
 func (e EnvVar) MarshalYAML() (any, error) {
 	written := struct {
