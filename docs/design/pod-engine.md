@@ -133,7 +133,6 @@ The `hm-sync` plugin runs the sync, and the daemon reads `hm status` after each 
 - `internal/land/gate.go` `runStep`
 - `internal/land/slow.go` `execOutput`
 - `internal/lock/lock.go` `realOutput`
-- `internal/mactests/cli.go` `ExecRunner`
 - `internal/metrics/runner.go` `osRun`
 - `internal/notify/pushcmd/pushcmd.go` `Run`
 - `internal/nudge/poller.go` `buildPollerCommand`
@@ -195,6 +194,7 @@ These unresolved programs are in packages the daemon does not reach, so the daem
 - `internal/gtwrap/native.go` `OSProcess.Run`
 - `internal/hmhints/hmhints.go` `ExecRunner`
 - `internal/holdclaim/holdclaim.go` `Kubectl`
+- `internal/mactests/cli.go` `ExecRunner`
 - `internal/polecat/imagectx/imagectx.go` `runArgv`
 - `internal/procutil/run.go` `Output`
 - `internal/procutil/run.go` `Start`
