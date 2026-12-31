@@ -284,8 +284,7 @@ func runJSON(id int, workflow, status, prettyRef, sha, created string) string {
 
 // gateCase is one input to the gate: the world before the run, and what the run
 // must do with it. Each case pins the gate's output lines and exit code for one
-// fixture, so a change in the gate's behaviour shows up as a failing row
-// (gt-tpg0p.4).
+// fixture, so a change in the gate's behaviour shows up as a failing row.
 type gateCase struct {
 	name     string
 	setup    func(h *harness)
@@ -1019,7 +1018,7 @@ func TestGate_ViewerTokenStaysOutOfOutput(t *testing.T) {
 
 // TestPromoteClassifies holds every gt promote message the plugin knows to its
 // outcome: a routine skip that logs gt promote's own line and does not fail the
-// run, or a hard failure naming the rig, the exit code and the cause (gt-lym1z).
+// run, or a hard failure naming the rig, the exit code and the cause.
 // A message the routine list does not name is hard, so a new one fails the run
 // until it is classified.
 func TestPromoteClassifies(t *testing.T) {
@@ -1154,7 +1153,7 @@ func TestPromoteClassifies(t *testing.T) {
 
 // TestPromoteAllContinuesPastFailure holds the run to checking every rig after
 // one fails: the failing rig is reported with its exit code and cause, a routine
-// skip stays a skip, and a later rig still promotes (gt-lym1z).
+// skip stays a skip, and a later rig still promotes.
 func TestPromoteAllContinuesPastFailure(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1198,7 +1197,7 @@ func TestPromoteAllContinuesPastFailure(t *testing.T) {
 
 // TestPromoteAllNoSkipMarkerOnFailure holds a run with two failing rigs to one
 // error naming both, one line each, and never the skipped marker: a receipt that
-// says skipped would hide rigs that cannot promote (gt-lym1z).
+// says skipped would hide rigs that cannot promote.
 func TestPromoteAllNoSkipMarkerOnFailure(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1234,7 +1233,7 @@ func TestPromoteAllNoSkipMarkerOnFailure(t *testing.T) {
 // TestPromoteAllCollectsReadErrors holds a Forgejo read failure to the rule a gt
 // promote refusal follows: it fails its rig, the loop checks the rigs after it,
 // and the run names every failed rig, one line each, in rigs.conf order, never
-// as skipped (gt-lym1z).
+// as skipped.
 func TestPromoteAllCollectsReadErrors(t *testing.T) {
 	t.Parallel()
 	const (
@@ -1325,8 +1324,7 @@ func TestPromoteAllCollectsReadErrors(t *testing.T) {
 // TestPluginDocStatesContract holds plugin.md and README.md to the contract the
 // code keeps: each routine skip is named, a missing promote_target is a hard
 // failure, the loop continues past a failing rig, and the run ends with one error
-// naming every failed rig. A stale statement of the old contract fails it
-// (gt-lym1z).
+// naming every failed rig. A stale statement of the old contract fails it.
 func TestPluginDocStatesContract(t *testing.T) {
 	t.Parallel()
 	plugin := readDoc(t, "plugin.md")
@@ -1558,7 +1556,7 @@ func TestReleaseCandidates(t *testing.T) {
 // TestPromoteCause holds the cause of a failed gt promote to the Error: line
 // with its prefix off, or to the first non-empty line before the usage block.
 // Flag help is never the cause, and with neither line the cause is a literal
-// naming the exit code, never an empty string (gt-lym1z).
+// naming the exit code, never an empty string.
 func TestPromoteCause(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1977,7 +1975,7 @@ func TestPromoteResult(t *testing.T) {
 // TestOwnerPlaceholderExpandsInEachGoReader: app-promote expands the rig list's
 // {owner} with the town's forge.owner, so rigs.conf reads as it did before the
 // placeholder; a repository holding an unexpanded one is refused before any
-// request (gt-ucigk3).
+// request.
 func TestOwnerPlaceholderExpandsInEachGoReader(t *testing.T) {
 	t.Parallel()
 	const owner = "gastown"
@@ -2024,7 +2022,7 @@ func TestOwnerPlaceholderExpandsInEachGoReader(t *testing.T) {
 
 // TestRigListRefusesATownWithNoTownJSON: a town root with no mayor/town.json
 // refuses the run before any read, rather than expanding the rig list with the
-// default owner (gt-ucigk3).
+// default owner.
 func TestRigListRefusesATownWithNoTownJSON(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -2043,8 +2041,7 @@ func TestRigListRefusesATownWithNoTownJSON(t *testing.T) {
 }
 
 // TestRigListRefusesABadForgeOwner: a town whose forge.owner is not a usable
-// name refuses the run before any read, and the failure names the rig list
-// (gt-ucigk3).
+// name refuses the run before any read, and the failure names the rig list.
 func TestRigListRefusesABadForgeOwner(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
