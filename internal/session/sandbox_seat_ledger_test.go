@@ -106,8 +106,7 @@ func TestSeatLineEndedAtIsTheInjectedClock(t *testing.T) {
 
 // A removal that fails writes no seat-end line, so the retry that removes the
 // record lines the seat once. The line used to be written before the unlink: a
-// failed removal put a line in the ledger, and the retry put a second one in
-// (gt-pe98l).
+// failed removal put a line in the ledger, and the retry put a second one in.
 func TestRemoveRetriedWritesOneSeatLine(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -283,8 +282,7 @@ func TestOpenShellPrepareRecordsTheRigsWorkspace(t *testing.T) {
 
 // A seat-end line that cannot be written does not turn a completed rollback
 // into a failed one: the sandbox and its record are gone, the loss is warned
-// like a failed token revoke, and the spawn's own failure is what returns
-// (gt-pe98l).
+// like a failed token revoke, and the spawn's own failure is what returns.
 func TestOpenShellPrepareRollbackWarnsWhenTheSeatLineCannotBeWritten(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -318,8 +316,7 @@ func TestOpenShellPrepareRollbackWarnsWhenTheSeatLineCannotBeWritten(t *testing.
 }
 
 // A town with no mayor/rigs.json (its registry is mayor/town.json) takes the
-// default prefix: only an absent registry file does, so the sandbox still spawns
-// (gt-1sriy).
+// default prefix: only an absent registry file does, so the sandbox still spawns.
 func TestSandboxRigPrefixAbsentRegistryTakesTheDefault(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -334,7 +331,7 @@ func TestSandboxRigPrefixAbsentRegistryTakesTheDefault(t *testing.T) {
 
 // The seat-end line names the bead the seat was submitted on, read from the
 // seat's intent record, so the landings join has a second bead-to-seat source
-// when the usage scan missed a run (gt-yhr6i).
+// when the usage scan missed a run.
 func TestSeatLineCarriesTheSubmittedBead(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -361,7 +358,7 @@ func TestSeatLineCarriesTheSubmittedBead(t *testing.T) {
 // The intent is keyed by seat, so it can hold a bead from another assignment.
 // The line names only the bead this record's own submission made: an intent
 // submitted before the record existed belongs to an earlier assignment, and one
-// that names a bead but is no longer submitted names nothing (gt-v5nb1).
+// that names a bead but is no longer submitted names nothing.
 func TestSeatLineNamesOnlyTheRecordsOwnSubmittedBead(t *testing.T) {
 	t.Parallel()
 	created := time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)
@@ -528,7 +525,7 @@ func TestSeatLineOmitsTheBeadWhenNoneIsKnown(t *testing.T) {
 
 // An intent record that cannot be read leaves the bead out of the line, and the
 // removal returns the read error: the seat still ended and its hours are still
-// metered, but the bead is not taken for absent (gt-yhr6i).
+// metered, but the bead is not taken for absent.
 func TestSeatLineLeavesOutAnUnreadableBead(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -561,8 +558,7 @@ func TestSeatLineLeavesOutAnUnreadableBead(t *testing.T) {
 // A record whose rig or polecat is not one plain path element names no seat, so
 // no intent is read for it. An intent file planted where the unchecked name
 // would lead is not this seat's, so the line leaves the bead out and the removal
-// stays a success, as the delete path's warning for such a record expects
-// (gt-yhr6i).
+// stays a success, as the delete path's warning for such a record expects.
 func TestSeatLineReadsNoIntentForARecordThatNamesNoSeat(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {

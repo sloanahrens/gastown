@@ -9,8 +9,7 @@ import (
 )
 
 // The spawn's work bead reaches the record, under the work_bead key a sampler
-// reads, so a seat's rows can be attributed without a bead read per tick
-// (gt-nf49je).
+// reads, so a seat's rows can be attributed without a bead read per tick.
 func TestOpenShellSpawnWritesTheWorkBead(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -65,7 +64,7 @@ func TestOpenShellSpawnWritesTheWorkBead(t *testing.T) {
 }
 
 // A record written before the field existed must keep reading: a missing or
-// empty key is an empty WorkBead, never an error (gt-nf49je).
+// empty key is an empty WorkBead, never an error.
 func TestSandboxRecordWithoutWorkBeadReadsEmpty(t *testing.T) {
 	t.Parallel()
 	const session = "gt-gastown-old-seat"

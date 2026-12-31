@@ -41,7 +41,7 @@ func pruneWireBackend(t *testing.T) (b *openshellBackend, warnings *[]string, ol
 }
 
 // TestSaveSeatTranscriptsPrunesTheArchive: every seat end prunes the transcript archive after it
-// archives: an archived transcript older than the keep goes and a younger one stays (gt-i55f4x).
+// archives: an archived transcript older than the keep goes and a younger one stays.
 func TestSaveSeatTranscriptsPrunesTheArchive(t *testing.T) {
 	t.Parallel()
 	b, warnings, oldPath, youngPath := pruneWireBackend(t)
@@ -60,7 +60,7 @@ func TestSaveSeatTranscriptsPrunesTheArchive(t *testing.T) {
 }
 
 // TestSaveSeatTranscriptsPruneFailureWarnsAndCopies: a prune that fails is warned once naming the
-// file and the seat's copy is still written (gt-i55f4x).
+// file and the seat's copy is still written.
 func TestSaveSeatTranscriptsPruneFailureWarnsAndCopies(t *testing.T) {
 	t.Parallel()
 	b, warnings, oldPath, _ := pruneWireBackend(t)
@@ -80,7 +80,7 @@ func TestSaveSeatTranscriptsPruneFailureWarnsAndCopies(t *testing.T) {
 
 // TestArchiveFSOrRealFillsEachField: a backend archiveFS that sets only some of its calls keeps
 // those and takes the real filesystem's for the rest, so a partly filled one is not silently
-// replaced whole (gt-i55f4x).
+// replaced whole.
 func TestArchiveFSOrRealFillsEachField(t *testing.T) {
 	t.Parallel()
 	var b openshellBackend

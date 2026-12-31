@@ -71,7 +71,7 @@ func TestSaveSeatTranscriptsArchivesThePreviousCopyOnlyWhenThereIsOne(t *testing
 
 // TestSaveSeatTranscriptsArchiveFailureWarnsAndStillCopies: an archive that cannot be written is
 // not the seat end's input: the failure is warned once naming the sandbox, nothing reaches the
-// archive, and the new session's copy is still written (gt-e6cjv3).
+// archive, and the new session's copy is still written.
 func TestSaveSeatTranscriptsArchiveFailureWarnsAndStillCopies(t *testing.T) {
 	t.Parallel()
 	fake := &sandbox.Fake{}

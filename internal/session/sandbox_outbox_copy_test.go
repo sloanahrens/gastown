@@ -147,7 +147,7 @@ func TestNoBeadAccessSeatEndCopiesTheOutboxFilesOut(t *testing.T) {
 // TestNoBeadAccessSeatEndCopiesTheOutboxAndTranscriptBeforeTheRemove: one
 // seat's whole copy-out, in the order the seat end makes it. Its outbox is
 // copied first, then the delete copies its transcripts, and the sandbox is
-// removed last, so both are on the host before it goes (gt-c6tofd).
+// removed last, so both are on the host before it goes.
 func TestNoBeadAccessSeatEndCopiesTheOutboxAndTranscriptBeforeTheRemove(t *testing.T) {
 	t.Parallel()
 	fake := &sandbox.Fake{}
@@ -455,7 +455,7 @@ func TestNoBeadAccessSeatEndCopyFailedDownloadIsAnError(t *testing.T) {
 // TestNoBeadAccessSeatEndCopyDownloadPastTheCapIsAnError: the listing's size is
 // only the sandbox's claim, so a download that actually wrote more than the cap
 // is refused and its partial copy removed, rather than leaving a file the
-// sandbox chose on the host (gt-c6tofd).
+// sandbox chose on the host.
 func TestNoBeadAccessSeatEndCopyDownloadPastTheCapIsAnError(t *testing.T) {
 	t.Parallel()
 	fake := &sandbox.Fake{}
@@ -523,8 +523,7 @@ func TestNoBeadAccessSeatEndCopyRecordThatNamesNoSeatIsRefused(t *testing.T) {
 
 // TestOpenShellPrepareClearsTheOutboxCopyOfAnEarlierRun: a seat starts with no
 // host outbox copy from an earlier run of its name, so a sandbox that vanishes
-// before its own copy-out leaves no earlier result to be read as this run's
-// (gt-45ld75).
+// before its own copy-out leaves no earlier result to be read as this run's.
 func TestOpenShellPrepareClearsTheOutboxCopyOfAnEarlierRun(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -551,7 +550,7 @@ func TestOpenShellPrepareClearsTheOutboxCopyOfAnEarlierRun(t *testing.T) {
 
 // TestSeatOutboxCopyOfAGoneSandboxKeepsAnExistingCopy: a copy that reads as not
 // found leaves the host copy alone, because before a new start it may be this
-// run's only one (gt-45ld75).
+// run's only one.
 func TestSeatOutboxCopyOfAGoneSandboxKeepsAnExistingCopy(t *testing.T) {
 	t.Parallel()
 	fake := &sandbox.Fake{
@@ -572,7 +571,7 @@ func TestSeatOutboxCopyOfAGoneSandboxKeepsAnExistingCopy(t *testing.T) {
 
 // TestOpenShellPrepareRefusesWhenTheEarlierOutboxCopyCannotBeCleared: a copy
 // that cannot be removed fails Prepare naming the sandbox, and the rollback
-// writes no sandbox record (gt-45ld75).
+// writes no sandbox record.
 func TestOpenShellPrepareRefusesWhenTheEarlierOutboxCopyCannotBeCleared(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)

@@ -16,7 +16,7 @@ import (
 
 // A sandbox whose gateway phase is a terminal failure cannot answer tmux — an
 // exec into it is refused — and the gateway keeps listing it, so without a
-// phase rule its seat reads Unknown forever (gt-tj446). Provisioning keeps its
+// phase rule its seat reads Unknown forever. Provisioning keeps its
 // grace, a Ready answer starts the clock over, and a gateway that cannot answer
 // keeps the seat.
 func TestSandboxLivenessDeadAfterThePhaseGrace(t *testing.T) {
@@ -60,7 +60,7 @@ func TestSandboxLivenessDeadAfterThePhaseGrace(t *testing.T) {
 
 // The grace runs from the phase's own transition, so a patrol that first looks
 // minutes into the failure declares the seat dead at once instead of holding it
-// for the sample lag plus the grace (gt-j18af).
+// for the sample lag plus the grace.
 func TestSandboxLivenessDeadFromTheGatewayTransitionTime(t *testing.T) {
 	t.Parallel()
 	const session = "gt-gastown-sandbox-late-sample"
@@ -366,7 +366,7 @@ func TestSandboxPhaseTerminal(t *testing.T) {
 
 // The phase clock belongs to the process, keyed by sandbox name, so the patrol
 // judges one sandbox across ticks even though each sample builds its backend
-// from the registry anew (gt-tj446). Two backends over one watch are two ticks.
+// from the registry anew. Two backends over one watch are two ticks.
 func TestSandboxPhaseClockIsSharedAcrossTicks(t *testing.T) {
 	t.Parallel()
 	const session = "gt-gastown-sandbox-shared"
