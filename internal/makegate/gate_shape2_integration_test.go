@@ -197,11 +197,11 @@ func targetRecipe(text, target string) []string {
 	return recipe
 }
 
-// slowTierNames matches every reference to the retired slow tier (gt-ik4a1.9).
+// slowTierNames matches every reference to the retired slow tier.
 var slowTierNames = regexp.MustCompile(`SLOW_(LIST|PKGS)|slow\.txt`)
 
 // TestIntegrationGateSlowTierIsGone checks "the slow tier is gone: no
-// slow.txt, and the Makefile names none (gt-ik4a1.9)".
+// slow.txt, and the Makefile names none".
 // Mutation: restore internal/testpolicy/slow.txt, or name a SLOW_LIST or
 // slow.txt in the Makefile, and a tier nothing runs is advertised again.
 func TestIntegrationGateSlowTierIsGone(t *testing.T) {

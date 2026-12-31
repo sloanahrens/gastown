@@ -518,7 +518,7 @@ func TestCIBaseDockerfileCleansGoCaches(t *testing.T) {
 }
 
 // cacheProgramDir is the program's store: a named volume first mounted at a
-// path the image lacks is created root-owned (gt-9ui7q). cacheImageCompile
+// path the image lacks is created root-owned. cacheImageCompile
 // stages the binary for the runner's Linux arm64 host, and cacheImageRemove
 // takes it out after the image build, keeping the build's exit status.
 const (
@@ -530,7 +530,7 @@ const (
 )
 
 // checkCIBaseCacheProgram reports why the ci-base build does not carry the Go
-// cache program (gt-yiohwp): the Dockerfile copies and checks the binary and
+// cache program: the Dockerfile copies and checks the binary and
 // creates its store for BASE_USER; the recipe refuses an empty CI_BASE_IMAGE
 // first, then compiles, builds and removes; .gitignore names the staging dir.
 func checkCIBaseCacheProgram(dockerfile, recipe, gitignore string) error {
@@ -570,7 +570,7 @@ func checkCIBaseCacheProgram(dockerfile, recipe, gitignore string) error {
 }
 
 // TestCIBaseImageCarriesTheCacheProgram checks the program's image layer and
-// the recipe that stages it (gt-yiohwp). Each row breaks one requirement, and
+// the recipe that stages it. Each row breaks one requirement, and
 // the check must refuse it.
 func TestCIBaseImageCarriesTheCacheProgram(t *testing.T) {
 	t.Parallel()
@@ -617,7 +617,7 @@ const bdStage = `go run ./internal/polecat/imagectx/cmd/build -bd-only -out "$(a
 const bdGuard = `|| { rm -rf "$(CI_BASE_CONTEXT)/bin"; exit 1; }`
 const bdTrap = `trap 'rm -f "$(CI_BASE_CONTEXT)/bd.commit"' EXIT`
 
-// checkCIBaseBD checks the pinned bd layer, recipe staging and .gitignore entry (gt-52zz4i).
+// checkCIBaseBD checks the pinned bd layer, recipe staging and .gitignore entry.
 func checkCIBaseBD(dockerfile, recipe, gitignore string) error {
 	run := ""
 	for _, in := range parseDockerfile(dockerfile) {
@@ -717,7 +717,7 @@ func checkCIBaseServerDolt(text string) error {
 	return nil
 }
 
-// TestCIBaseDockerfileServerDolt checks the town server's Dolt layer (gt-2o9xa4).
+// TestCIBaseDockerfileServerDolt checks the town server's Dolt layer.
 // Each broken row drops the sha256 check or the version test, or installs onto PATH.
 func TestCIBaseDockerfileServerDolt(t *testing.T) {
 	t.Parallel()

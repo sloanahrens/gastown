@@ -10,7 +10,7 @@ import (
 )
 
 // TestPolecatImageRecipe checks the polecat-image recipe is glue over the context
-// command (gt-gg9hv.33): the command runs before the engine build, the engine
+// command: the command runs before the engine build, the engine
 // build reads the context the command printed, and no recipe line before the
 // engine build reaches a container engine or cross-compiles on its own. The
 // integration tier runs the recipe for real under stub tools; this tier reads
@@ -56,7 +56,7 @@ func TestPolecatImageRecipe(t *testing.T) {
 }
 
 // TestPolecatImagePluginDocMatchesTheRecipe checks plugin.md describes the build
-// the recipe runs (gt-gg9hv.33): the doc names the context command the recipe
+// the recipe runs: the doc names the context command the recipe
 // calls first and the pins files that command reads, and names no input the
 // recipe has dropped. An agent or operator reads the doc to run the build, so a
 // dropped input left there sends them to set a variable the recipe ignores.

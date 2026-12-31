@@ -30,8 +30,8 @@ func buildLintpin(t *testing.T, g *GateSandbox) string {
 
 // TestIntegrationGolangciLintVersionPrintsThePin checks the image build's seam:
 // `make -s golangci-lint-version` prints the pin from its one home, so the
-// image recipe and the gate cannot install and require different versions
-// (gt-zzo1g2). Mutation: print another value and the image ships a linter the
+// image recipe and the gate cannot install and require different versions.
+// Mutation: print another value and the image ships a linter the
 // gate refuses.
 func TestIntegrationGolangciLintVersionPrintsThePin(t *testing.T) {
 	g := newGateSandbox(t)
@@ -46,7 +46,7 @@ func TestIntegrationGolangciLintVersionPrintsThePin(t *testing.T) {
 
 // TestIntegrationLintToolsSkipsAnAlreadyPinnedLinter checks that `make
 // lint-tools` compiles nothing when PATH already carries the pin, which is how
-// the gate runner gets its linter from the CI base image (gt-zzo1g2).
+// the gate runner gets its linter from the CI base image.
 // Mutation: install before checking, and every gate run compiles the linter.
 func TestIntegrationLintToolsSkipsAnAlreadyPinnedLinter(t *testing.T) {
 	g := newGateSandbox(t)
@@ -79,7 +79,7 @@ func TestIntegrationLintToolsInstallsAnotherVersion(t *testing.T) {
 
 // TestIntegrationLintRefusesALinterAtAnotherVersion checks the recipe's half of
 // the contract: `make lint` reads the linter from PATH and refuses one at
-// another version, naming the pin, before any lint runs (gt-zzo1g2).
+// another version, naming the pin, before any lint runs.
 // Mutation: drop the check from the recipe and the lint proceeds with 2.0.0.
 func TestIntegrationLintRefusesALinterAtAnotherVersion(t *testing.T) {
 	g := newGateSandbox(t)
@@ -96,7 +96,7 @@ func TestIntegrationLintRefusesALinterAtAnotherVersion(t *testing.T) {
 }
 
 // TestIntegrationLintRefusesAMissingLinter checks that an absent linter is a
-// refusal that names the pin, never a silent pass (gt-zzo1g2). Mutation: read
+// refusal that names the pin, never a silent pass. Mutation: read
 // the failed lookup as the pin, or drop the check, and lint runs.
 func TestIntegrationLintRefusesAMissingLinter(t *testing.T) {
 	g := newGateSandbox(t)

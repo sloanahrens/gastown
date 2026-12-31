@@ -10,7 +10,7 @@ import (
 // TestIntegrationCIBaseImagePassesThePin checks the image build's seam: the
 // recipe hands docker the version `make golangci-lint-version` prints, so the
 // image the gate runs on and the gate itself cannot install and require
-// different versions (gt-zzo1g2). Mutation: pass a literal, or drop the build
+// different versions. Mutation: pass a literal, or drop the build
 // arg, and the image can drift from the pin `make lint` refuses.
 func TestIntegrationCIBaseImagePassesThePin(t *testing.T) {
 	g := newGateSandbox(t)
@@ -27,7 +27,7 @@ func TestIntegrationCIBaseImagePassesThePin(t *testing.T) {
 
 // TestIntegrationCIBaseImageRefusesAnEmptyBase checks that the recipe names the
 // missing base and starts no build, which is what keeps an image from being
-// tagged for the gate without extending a runner image (gt-zzo1g2).
+// tagged for the gate without extending a runner image.
 // Mutation: default the base and the build runs against whatever the default
 // names.
 func TestIntegrationCIBaseImageRefusesAnEmptyBase(t *testing.T) {

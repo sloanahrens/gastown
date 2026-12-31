@@ -49,7 +49,7 @@ func lineOf(out, needle string) int {
 
 // repoRoot is the checkout under test. modroot finds it from the test's
 // working directory, which go test sets to the package directory, so the test
-// reads the same tree under go test -trimpath (gt-fb04i3).
+// reads the same tree under go test -trimpath.
 func repoRoot(t *testing.T) string {
 	t.Helper()
 	return modroot.Root(t)
@@ -67,7 +67,7 @@ func makefileText(t *testing.T, root string) string {
 }
 
 // golangciPin is the version the Makefile under test pins, read from the
-// checkout so no case repeats it (gt-zzo1g2).
+// checkout so no case repeats it.
 func golangciPin(t *testing.T) string {
 	t.Helper()
 	m := regexp.MustCompile(`(?m)^GOLANGCI_LINT_VERSION[ \t]*\?=[ \t]*(\S+)[ \t]*$`).FindStringSubmatch(makefileText(t, repoRoot(t)))

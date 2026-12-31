@@ -15,8 +15,8 @@ import (
 
 // mixedMakeTargets returns, per Makefile target, the line number (1-based) of
 // its first logical recipe line that holds $(MAKE) or ${MAKE} beside another
-// command: a `;`, `&&`, `||` or `|` outside the call (gt-33u7jn). GNU make runs
-// such a line even under `make -n` (gt-digv4n), so a dry run of the target is
+// command: a `;`, `&&`, `||` or `|` outside the call. GNU make runs
+// such a line even under `make -n`, so a dry run of the target is
 // not a dry run of what it recurses into. A line that is only `@$(MAKE) args`
 // or `$(MAKE) args` is not mixed.
 //
@@ -28,7 +28,7 @@ import (
 // leaves that rule line the nearest one, as it does for make.
 //
 // A text that is empty or only whitespace, or one holding no rule line, is an
-// error: a set computed from nothing must not read as a clean tree (gt-3hdoli).
+// error: a set computed from nothing must not read as a clean tree.
 func mixedMakeTargets(makefile string) (map[string]int, error) {
 	if strings.TrimSpace(makefile) == "" {
 		return nil, errors.New("the Makefile is empty")
@@ -119,8 +119,8 @@ func mixedMakeLine(line string) bool {
 // mixedGuardFindings returns one alarm per disagreement between the mixed
 // targets in root's Makefile and guarded, bead gt-az0vxj's list. A computed
 // target missing from the list names itself and its line; a listed name with no
-// mixed line is stale; a Makefile that cannot be read is an error (gt-jiwfzd),
-// and so is one the reader finds empty or rule-less (gt-3hdoli).
+// mixed line is stale; a Makefile that cannot be read is an error,
+// and so is one the reader finds empty or rule-less.
 func mixedGuardFindings(root string, guarded []string) ([]string, error) {
 	path := filepath.Join(root, "Makefile")
 	text, err := os.ReadFile(path)
@@ -169,7 +169,7 @@ func checkMixedGuard(t *testing.T, root string, want []string) {
 }
 
 // TestIntegrationMixedMakeTargetsAreGuarded requires the computed mixed-target
-// set to equal the guarded list exactly (gt-jiwfzd). Mutation: add a mixed
+// set to equal the guarded list exactly. Mutation: add a mixed
 // recipe line to any target and it fails naming it and its line; remove one
 // from a listed target and it fails naming that name as stale.
 func TestIntegrationMixedMakeTargetsAreGuarded(t *testing.T) {
@@ -177,7 +177,7 @@ func TestIntegrationMixedMakeTargetsAreGuarded(t *testing.T) {
 }
 
 // TestIntegrationMixedMakeScratchCopy drives both disagreements on scratch
-// Makefiles (gt-jiwfzd). Mutation: drop either check and its case passes.
+// Makefiles. Mutation: drop either check and its case passes.
 func TestIntegrationMixedMakeScratchCopy(t *testing.T) {
 	base := makefileText(t, repoRoot(t))
 	t.Run("an added mixed rule is named with its line", func(t *testing.T) {
@@ -194,7 +194,7 @@ func TestIntegrationMixedMakeScratchCopy(t *testing.T) {
 }
 
 // TestIntegrationMixedMakeUnreadable requires a Makefile the guard cannot read
-// to fail it instead of passing it (gt-3hdoli). Mutation: return an empty set
+// to fail it instead of passing it. Mutation: return an empty set
 // and no error from mixedMakeTargets for either cause and its row passes.
 func TestIntegrationMixedMakeUnreadable(t *testing.T) {
 	for _, tc := range []struct {
@@ -228,7 +228,7 @@ func TestIntegrationMixedMakeUnreadable(t *testing.T) {
 }
 
 // TestIntegrationMixedMakeReader checks the reader the guarded-list comparison
-// (gt-jiwfzd) is built on. Mutation: drop the separator check from
+// is built on. Mutation: drop the separator check from
 // mixedMakeLine, so a lone `@$(MAKE) args` line counts as mixed, and both the
 // snippet and checkout cases fail, the checkout one naming polecat-image,
 // check-forward-only and install-local.

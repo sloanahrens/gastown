@@ -20,7 +20,7 @@ import (
 //
 // The scratch checkout is a Sandbox (Checkout and Commit), whose git calls run
 // under sandboxEnv: an inherited GIT_DIR, GIT_CONFIG_PARAMETERS or global config
-// cannot decide what the fixture commits or what its tree guard sees (gt-n8354).
+// cannot decide what the fixture commits or what its tree guard sees.
 // Every make call runs under the same environment.
 //
 // Each case runs make, a process, so this file is integration tier
@@ -142,7 +142,7 @@ func newLabelScratch(t *testing.T) *polecatScratch {
 // sandboxEnv plus the fixture's environment plus extra (later values win). The
 // variables a case decides are removed from the caller's environment first, so
 // only the case names them: an inherited POLE_NODE_PRUNE would turn a default
-// case into its own opt-in (gt-pkl4q), and a removed flag leaves the Makefile's
+// case into its own opt-in, and a removed flag leaves the Makefile's
 // `?=` default in force.
 func (p *polecatScratch) run(t *testing.T, extra []string, args ...string) (string, error) {
 	t.Helper()
@@ -332,7 +332,7 @@ func TestIntegrationPolecatImageLabelsTheImageWithTheHelpersCommit(t *testing.T)
 }
 
 // TestIntegrationPolecatImageLeavesTheSandboxNodesAloneByDefault checks "a
-// default polecat-image leaves the sandbox nodes alone (gt-06ni7)".
+// default polecat-image leaves the sandbox nodes alone".
 // Mutation: default POLE_NODE_PRUNE to 1, and the stub go log records the
 // nodeprune command in a build nobody opted into.
 func TestIntegrationPolecatImageLeavesTheSandboxNodesAloneByDefault(t *testing.T) {
@@ -348,7 +348,7 @@ func TestIntegrationPolecatImageLeavesTheSandboxNodesAloneByDefault(t *testing.T
 }
 
 // TestIntegrationPolecatImagePrunesTheSandboxNodesOnOptIn checks "polecat-image
-// prunes the sandbox nodes after the build with POLE_NODE_PRUNE=1 (gt-06ni7)".
+// prunes the sandbox nodes after the build with POLE_NODE_PRUNE=1".
 // Mutation: drop the recursive $(MAKE) polecat-node-prune line, or invert the
 // ifeq so the flag no longer selects it, and the stub go log records no prune.
 func TestIntegrationPolecatImagePrunesTheSandboxNodesOnOptIn(t *testing.T) {
