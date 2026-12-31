@@ -344,7 +344,7 @@ func TestOpenShellChartAcceptsANetworkPolicy(t *testing.T) {
 
 // noNamespaceConfigMap is the OpenShell ConfigMap as helm prints it: no
 // metadata.namespace, and data.gateway.toml a block scalar with a blank line
-// after the marker and a final clip newline (gt-o0ffax).
+// after the marker and a final clip newline.
 const noNamespaceConfigMap = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: openshell-config\ndata:\n  gateway.toml: |\n\n    [openshell]\n    version = 2\n    [openshell.drivers.kubernetes]\n"
 
 // configMapValue returns the rendered ConfigMap document's data.gateway.toml.
@@ -381,7 +381,7 @@ func annotationValue(t *testing.T, doc []byte, key string) string {
 
 // A block scalar decodes to the exact text helm's output decodes to: in the
 // middle and last of helm's documents, with a keep-chomped scalar's blank line,
-// and whether or not the render fills its namespace (gt-o0ffax). A block scalar
+// and whether or not the render fills its namespace. A block scalar
 // on the gateway StatefulSet and the controller Deployment survives the
 // re-encode that patches those documents, and the trim drops only the blank
 // lines a value does not own.
@@ -481,7 +481,7 @@ func TestOpenShellChartKeepsBlockScalar(t *testing.T) {
 const statefulSetWithScalarDoc = "apiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: openshell\n  namespace: openshell\n  annotations:\n    note: |\n\n      [openshell]\n      version = 2\nspec:\n  serviceName: openshell\n  template:\n    spec:\n      containers:\n        - name: openshell\n"
 
 // A chart output with a comment-only document renders: helm and kubectl read it
-// as no object (gt-eaqof1).
+// as no object.
 func TestSplitDocumentsCommentOnlyChartRenders(t *testing.T) {
 	t.Parallel()
 	comments := "# Source: helm-chart/templates/backend-tls-policy.yaml\n# SPDX-FileCopyrightText: NVIDIA\n# SPDX-License-Identifier: Apache-2.0"

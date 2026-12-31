@@ -214,7 +214,7 @@ func TestSkeletonCarriesNoSecrets(t *testing.T) {
 }
 
 // TestSkeletonScrubsCopiedFiles: every copied file is scrubbed, not just the
-// settings documents (gt-2929c).
+// settings documents.
 func TestSkeletonScrubsCopiedFiles(t *testing.T) {
 	t.Parallel()
 
@@ -852,7 +852,7 @@ func TestSanitizeFileRejectsANonObjectJSON(t *testing.T) {
 // database's, and the UUID reads as a token to the value-shape rules, so the
 // two beads metadata files keep it. Credential-shaped values beside it stay
 // redacted. Directories named .beads are 0700 (bd warns otherwise); the rest
-// stay 0755 (gt-zkkdo).
+// stay 0755.
 func TestSkeletonKeepsProjectIDAndTightensBeadsDirs(t *testing.T) {
 	t.Parallel()
 
@@ -931,7 +931,7 @@ func TestSkeletonRejectsANonUUIDProjectID(t *testing.T) {
 
 // gt must read the scrubbed town settings back: a price per billion tokens
 // stays a number, while a string under that key and other numbers under
-// credential-named keys are still redacted (gt-zkkdo).
+// credential-named keys are still redacted.
 func TestScrubSettingsKeepsTheTokenPriceNumber(t *testing.T) {
 	t.Parallel()
 
@@ -981,7 +981,7 @@ func renderRigWithout(t *testing.T, drop []string, add map[string]string) (map[s
 // through a workspace whose metadata.json names it. Every rig the routes table
 // names therefore travels with the seat, pointed at the control plane and
 // keeping its identity; a rig the host has no workspace for is skipped rather
-// than failing the seat (gt-dmtmv).
+// than failing the seat.
 func TestSkeletonCarriesRoutedRigWorkspaces(t *testing.T) {
 	t.Parallel()
 
@@ -1021,7 +1021,7 @@ func TestSkeletonCarriesRoutedRigWorkspaces(t *testing.T) {
 // TestSkeletonRefusesAnUnusableRoutedRigWorkspace: the routed rigs are rendered
 // from host files like every other, so a metadata.json or config.yaml the
 // render cannot read stops it instead of shipping a seat that cannot reach that
-// rig's database (gt-dmtmv).
+// rig's database.
 func TestSkeletonRefusesAnUnusableRoutedRigWorkspace(t *testing.T) {
 	t.Parallel()
 
@@ -1144,8 +1144,7 @@ func renderTown(t *testing.T, townRoot string) (map[string][]byte, error) {
 
 // TestSkeletonRigConfigFromTheRigBeadsDir: a rig whose mayor/rig/.beads holds
 // only metadata.json and a redirect (devops, fractals, beaver, agentlab) keeps
-// its config in <rig>/.beads; the skeleton carries it to the tracked workspace
-// (gt-z7ut1).
+// its config in <rig>/.beads; the skeleton carries it to the tracked workspace.
 func TestSkeletonRigConfigFromTheRigBeadsDir(t *testing.T) {
 	t.Parallel()
 

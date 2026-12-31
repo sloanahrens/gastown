@@ -362,7 +362,7 @@ func TestUnknownCommandFlagAfterVerb(t *testing.T) {
 	}
 }
 
-// TestPolicyShowFlagsPlaced: show's boolean command flags (gt-1s9gas) may come
+// TestPolicyShowFlagsPlaced: show's boolean command flags may come
 // before "--", which ends the options so the id after it is an operand.
 func TestPolicyShowFlagsPlaced(t *testing.T) {
 	t.Parallel()
