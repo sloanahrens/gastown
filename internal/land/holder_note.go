@@ -3,7 +3,7 @@ package land
 import "strings"
 
 // HolderSeatNoteMarker opens the line naming the polecat seat a submission
-// claimed a bead from (gt-e93lin).
+// claimed a bead from.
 const HolderSeatNoteMarker = "HOLDER SEAT"
 
 // FormatHolderSeatNote renders the line HolderSeats reads for assignee,

@@ -166,7 +166,7 @@ func TestGateRunStoreOverlongLine(t *testing.T) {
 
 // TestGateRunStoreTornTail: a short write leaves a line with no newline. The next
 // append starts its row on a line of its own, so the row reads back and only the
-// fragment is skipped (gt-7i2okn).
+// fragment is skipped.
 func TestGateRunStoreTornTail(t *testing.T) {
 	t.Parallel()
 	first, last := sampleGateRun("gt-first"), sampleGateRun("gt-last")
@@ -261,8 +261,8 @@ func (f *fakeGateRunFS) Remove(string) error              { return nil }
 func (f *fakeGateRunFS) Rename(string, string) error      { return nil }
 func (f *fakeGateRunFS) ReadDir(string) ([]string, error) { return nil, nil }
 
-// memGateRunFS is an in-memory gateRunFS whose failures a row names by path part
-// (gt-t3upsa); a write or close that fails does so for the month file only.
+// memGateRunFS is an in-memory gateRunFS whose failures a row names by path part;
+// a write or close that fails does so for the month file only.
 type memGateRunFS struct {
 	files                          map[string][]byte
 	sizeErr, readErr, removeErr    error
@@ -392,7 +392,7 @@ const rotateLimit = 200
 // TestGateRunStoreRotates: the append that finds the log at the limit moves the
 // earlier rows into the month's gzip file and starts a new log holding the new
 // row, and a second rotation in the month adds a gzip member that reads back
-// with the first (gt-t3upsa).
+// with the first.
 func TestGateRunStoreRotates(t *testing.T) {
 	t.Parallel()
 	fsys := newMemGateRunFS()
@@ -424,7 +424,7 @@ func TestGateRunStoreRotates(t *testing.T) {
 }
 
 // TestGateRunStoreRotationFailure: a rotation that fails at any step is returned
-// after the row is appended, and the log still holds the rows it held (gt-t3upsa).
+// after the row is appended, and the log still holds the rows it held.
 func TestGateRunStoreRotationFailure(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("disk says no")
@@ -460,7 +460,7 @@ func TestGateRunStoreRotationFailure(t *testing.T) {
 }
 
 // TestGateRunStoreRotatesEachMonth: a log holding two months' rows leaves one
-// gzip file per month, each holding only its own rows (gt-t3upsa).
+// gzip file per month, each holding only its own rows.
 func TestGateRunStoreRotatesEachMonth(t *testing.T) {
 	t.Parallel()
 	fsys := newMemGateRunFS()
@@ -479,7 +479,7 @@ func TestGateRunStoreRotatesEachMonth(t *testing.T) {
 }
 
 // TestOSGateRunFSSize: a log that does not exist has size 0 and no error, and a
-// path the OS cannot stat is an error, not a size (gt-t3upsa).
+// path the OS cannot stat is an error, not a size.
 func TestOSGateRunFSSize(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -505,7 +505,7 @@ func TestOSGateRunFSSize(t *testing.T) {
 
 // TestOSGateRunFSEndsInNewline: a missing or empty log ends in a newline, a log
 // is read by its last byte, and a log that cannot be read is an error, never a
-// clean answer (gt-7i2okn).
+// clean answer.
 func TestOSGateRunFSEndsInNewline(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -597,7 +597,7 @@ func assertSecondAppendHeld(t *testing.T, h *holdingGateRunFS, started <-chan st
 // TestGateRunStoreAnAppendDuringARotationIsNotLost: a second append started while
 // the first holds a rotation open (its read of the log blocked) does not get past
 // the lock until the rotation is done, and afterwards every row is in the log or a
-// month file exactly once (gt-6wfk0k). The test is not parallel, so no other test
+// month file exactly once. The test is not parallel, so no other test
 // holds the log's mutex while it runs.
 //
 //testpolicy:allow parallel — holds the package-wide gate-run mutex that every other append in this package also takes
@@ -677,7 +677,7 @@ func TestGateRunStoreConcurrentAppendsLoseNothing(t *testing.T) {
 // TestGateRunStoreTwoAppendsAtTheLimitRotateOnce: two appends arriving at a log
 // that has reached the limit rotate it once: the second waits on the lock, finds
 // the log small again and appends without rotating, so the month file holds each
-// old row once and the two new rows are in the log (gt-53ezs0).
+// old row once and the two new rows are in the log.
 //
 //testpolicy:allow parallel — holds the package-wide gate-run mutex that every other append in this package also takes
 func TestGateRunStoreTwoAppendsAtTheLimitRotateOnce(t *testing.T) {
@@ -738,7 +738,7 @@ func gzipRows(t *testing.T, rows ...GateRun) []byte {
 // TestGateRunStoreRotationIsIdempotent: a rotation that runs again over rows it
 // already archived leaves each row once in the month file, tells two runs of one
 // bead apart, and a month file it cannot read or decode is an error that keeps the
-// log (gt-5acjcn).
+// log.
 func TestGateRunStoreRotationIsIdempotent(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("disk says no")
@@ -815,7 +815,7 @@ func TestGateRunStoreRotationIsIdempotent(t *testing.T) {
 // TestGateRunStoreKeepsWhatItCannotDecode: a line the rotation cannot decode is
 // appended byte for byte, with its newline, to gate-runs-rejects.jsonl before the
 // log is removed, the good rows are archived as before, and a rejects write that
-// fails (open, write or close) is an error that removes nothing (gt-a78yu0).
+// fails (open, write or close) is an error that removes nothing.
 func TestGateRunStoreKeepsWhatItCannotDecode(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("disk says no")
@@ -874,7 +874,7 @@ func TestGateRunStoreKeepsWhatItCannotDecode(t *testing.T) {
 
 // TestGateRunStoreACleanLogMakesNoRejectsFile: a rotation of a log whose lines all
 // decode never opens the rejects file, so no empty one is left beside the month
-// files (gt-pvw9j1).
+// files.
 func TestGateRunStoreACleanLogMakesNoRejectsFile(t *testing.T) {
 	t.Parallel()
 	fsys := newMemGateRunFS()
@@ -896,7 +896,7 @@ func TestGateRunStoreACleanLogMakesNoRejectsFile(t *testing.T) {
 
 // TestGateRunStoreFailedMonthWriteIsRetried: a month write that fails halfway
 // leaves the month file byte-identical and the rows in the log; the retry writes
-// the rest, and every row reads back exactly once (gt-gdtzyb).
+// the rest, and every row reads back exactly once.
 func TestGateRunStoreFailedMonthWriteIsRetried(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("disk says no")
@@ -939,8 +939,7 @@ func TestGateRunStoreFailedMonthWriteIsRetried(t *testing.T) {
 
 // TestGateRunStoreWriteMonthFile: each step of writing a month file whole fails
 // into an error that names the step and leaves the month file as it was, and a
-// partial temp file a failed write left behind is replaced, not appended to
-// (gt-gdtzyb).
+// partial temp file a failed write left behind is replaced, not appended to.
 func TestGateRunStoreWriteMonthFile(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("disk says no")
@@ -990,8 +989,7 @@ func TestGateRunStoreWriteMonthFile(t *testing.T) {
 // TestGateRunStoreRetention: a rotation deletes the month files that are past the
 // retention and keeps the newer ones, the current log and the rejects file; a
 // delete or a listing that fails is returned after the row is appended, with the
-// log holding the row; and an append that does not rotate deletes nothing
-// (gt-hixpa4).
+// log holding the row; and an append that does not rotate deletes nothing.
 func TestGateRunStoreRetention(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("disk says no")
@@ -1056,7 +1054,7 @@ func TestGateRunStoreRetention(t *testing.T) {
 }
 
 // TestOSGateRunFSReadDir: the real listing returns the names under a directory and
-// an error for one that does not exist (gt-hixpa4).
+// an error for one that does not exist.
 func TestOSGateRunFSReadDir(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -1074,7 +1072,7 @@ func TestOSGateRunFSReadDir(t *testing.T) {
 // TestGateRunStoreRetentionQuarantine: a month file whose year is outside the
 // retained years is never deleted however old the clock says it is, and each is
 // named once in the rotation's error; the months inside the years follow the
-// retention rule as before (gt-jir41w).
+// retention rule as before.
 func TestGateRunStoreRetentionQuarantine(t *testing.T) {
 	t.Parallel()
 	cur := gateRunsPath("/town")
@@ -1120,7 +1118,7 @@ func TestGateRunStoreRetentionQuarantine(t *testing.T) {
 // TestGateRunStoreRetentionReport: a rotation that deletes expired month files
 // says so in one line, with the sorted names, through the writer it is given; one
 // that deletes nothing says nothing; a delete that fails is returned and its file
-// is not named as deleted (gt-89vazh).
+// is not named as deleted.
 func TestGateRunStoreRetentionReport(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("disk says no")
@@ -1174,7 +1172,7 @@ func TestGateRunStoreRetentionReport(t *testing.T) {
 // TestGateRunStoreAReadDuringARotationWaitsForIt: a reader started while a rotation
 // is open (its read of the log blocked) does not reach the filesystem until the
 // rotation is done, and then sees the log the rotation left, so it never reads the
-// log between the rotation's removal and the new row's append (gt-vaakuz). The test
+// log between the rotation's removal and the new row's append. The test
 // is not parallel: it holds the package-wide gate-run mutex.
 //
 //testpolicy:allow parallel — holds the package-wide gate-run mutex that every other append in this package also takes
@@ -1219,7 +1217,7 @@ func TestGateRunStoreAReadDuringARotationWaitsForIt(t *testing.T) {
 
 // TestGateRunStoreRetentionClockBound: a rotation whose clock is more than 400 days
 // after the newest row it rotated deletes no month file and returns an error naming
-// both times, however far ahead the clock is; the row is still appended (gt-bta40p).
+// both times, however far ahead the clock is; the row is still appended.
 func TestGateRunStoreRetentionClockBound(t *testing.T) {
 	t.Parallel()
 	cur := gateRunsPath("/town")
@@ -1267,8 +1265,8 @@ func TestGateRunStoreRetentionClockBound(t *testing.T) {
 	}
 }
 
-// TestGateRunStoreRetentionClockEdges: the edges of the retention clock bound
-// (gt-eixoz3): a clock 399 days ahead of the newest row still prunes; a log with no
+// TestGateRunStoreRetentionClockEdges: the edges of the retention clock bound:
+// a clock 399 days ahead of the newest row still prunes; a log with no
 // decodable row has no newest ts and prunes; in the refusing case the append still
 // writes its row, the old rows reach their month file and the old log is gone; and a
 // gate that was merely quiet is refused once: the next rotation at the same clock

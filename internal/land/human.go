@@ -3,7 +3,7 @@ package land
 import "strings"
 
 // IsHumanActor reports whether actor is the human's recorded identity, the
-// identity a submission must never carry (gt-2ge3z).
+// identity a submission must never carry.
 //
 // The human is the town's overseer, whose name is configuration and is passed
 // in; nothing here names a person. The comparison is the whole identity, never

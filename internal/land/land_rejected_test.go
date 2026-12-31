@@ -8,7 +8,7 @@ import (
 
 // TestLanderReportsRejections: the Rejected hook hears each recorded refusal
 // once, after its line is logged, with a copy that cannot change the landing;
-// a landing reports nothing and a nil hook changes nothing (gt-oz5etx).
+// a landing reports nothing and a nil hook changes nothing.
 func TestLanderReportsRejections(t *testing.T) {
 	t.Parallel()
 	t.Run("a rejected landing reports its bead and kind", func(t *testing.T) {

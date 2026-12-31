@@ -315,7 +315,7 @@ func TestParseGateRunLogOverAndCached(t *testing.T) {
 
 // TestParseGateRunLogCountsCachedSeries: a tierwall series package line marked cached counts with
 // the plain "(cached)" ok lines, since the root module's unit tier writes JSON rather than those
-// lines (gt-9crwah).
+// lines.
 func TestParseGateRunLogCountsCachedSeries(t *testing.T) {
 	t.Parallel()
 	line := func(msg string) string { return "2026-11-19T10:02:00Z tierwall-series: " + msg + "\r\n" }
@@ -380,7 +380,7 @@ func TestParseGateRunLogLoad1(t *testing.T) {
 // TestParseGateRunLogKeepsTheSlowestPackages: a row stores the gateRunPackagesKept slowest
 // packages, slowest first with equal seconds in stream order, and the count of all of them. The
 // pole is read from the full list before the cut, so the 25th package in stream order, outside
-// the first 20, is still the pole and heads the kept list (gt-pfltie).
+// the first 20, is still the pole and heads the kept list.
 func TestParseGateRunLogKeepsTheSlowestPackages(t *testing.T) {
 	t.Parallel()
 	var log strings.Builder
@@ -540,7 +540,7 @@ func TestParseGateRunLogSlowTestsOneOverTheCap(t *testing.T) {
 // TestParseGateRunLogChecks reads the branch checks' timings: "gate: check <name> <seconds>s"
 // adds one entry, a name is cut like the other copied text, the first line for a name wins, and
 // a malformed, overflowing or past-the-cap line adds nothing. A record with no checks omits the
-// field from its JSON (gt-3ui5of).
+// field from its JSON.
 func TestParseGateRunLogChecks(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

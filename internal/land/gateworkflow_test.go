@@ -35,7 +35,7 @@ var fetchValueFlags = map[string]bool{
 // TestGateWorkflowFetchesMainNotAllBranches holds the committed gate workflow's
 // fetch to the refs the gate reads: the candidate and main with history, and no
 // other head. git describe needs the candidate's history back to a tag, which a
-// depth-1 checkout does not have (gt-ebco0).
+// depth-1 checkout does not have.
 func TestGateWorkflowFetchesMainNotAllBranches(t *testing.T) {
 	t.Parallel()
 	problems, deepensMain := gateFetchProblems(gateWorkflowSteps(t))
@@ -237,7 +237,7 @@ func fetchesEveryHead(words []string) bool {
 
 // TestGateFetchProblemsNamesEveryHeadFetch holds the guard to the fetches it
 // must refuse and the one shape it must allow. The bare fetch and --all have no
-// glob in their text, so a guard that matches text passes them (gt-xrovw).
+// glob in their text, so a guard that matches text passes them.
 func TestGateFetchProblemsNamesEveryHeadFetch(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -398,7 +398,7 @@ func TestBlobFilterProblem(t *testing.T) {
 }
 
 // TestGateWorkflowHeadFetchIsBlobless holds the committed gate workflow's
-// history fetch to a blobless one (gt-gyrhgu).
+// history fetch to a blobless one.
 func TestGateWorkflowHeadFetchIsBlobless(t *testing.T) {
 	t.Parallel()
 	if problem := blobFilterProblem(gateWorkflowSteps(t)); problem != "" {
