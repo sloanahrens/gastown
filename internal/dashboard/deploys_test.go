@@ -49,7 +49,7 @@ type deployStub struct {
 
 	// healthDeadline and jobsDeadline are the deadlines the checks' read and the
 	// deploy runs' jobs were called under: the checks run last on a budget of
-	// their own (gt-t9w60).
+	// their own.
 	healthDeadline time.Time
 	jobsDeadline   time.Time
 
@@ -137,8 +137,8 @@ func newDeployTestReader(stub *deployStub, repos []string) *DeployReader {
 
 // The deploy reader is to read the repos at once, so the stub it reads through
 // must answer several goroutines: eight call all three methods at the same
-// time, each call is recorded once, and the race detector finds no race
-// (gt-te2z63). The bubble's barrier joins them, so the counts read a settled
+// time, each call is recorded once, and the race detector finds no race.
+// The bubble's barrier joins them, so the counts read a settled
 // stub.
 func TestDeployStubAnswersSeveralReadsAtOnce(t *testing.T) {
 	t.Parallel()
@@ -356,7 +356,7 @@ func TestDeployThresholds(t *testing.T) {
 // A landing's staging deploy is a deploy the operator has to see: the block
 // follows staging.yml beside deploy.yml, names each row's workflow, and orders
 // the two together, so a landing that moved staging and a release that shipped
-// read as the one list of deploys they are (gt-2h2lx).
+// read as the one list of deploys they are.
 func TestDeployReaderTakesTheRunsOfBothWorkflows(t *testing.T) {
 	t.Parallel()
 
@@ -385,7 +385,7 @@ func TestDeployReaderTakesTheRunsOfBothWorkflows(t *testing.T) {
 // The runner-trouble inference reads the run, not the workflow it came from: a
 // staging run nothing has picked up says so on the clock a release's does, so
 // a landing whose staging deploy never starts reaches the operator the same
-// way (gt-2h2lx).
+// way.
 func TestDeployReaderSaysNoRunnerPickedUpAStagingRunThatWaited(t *testing.T) {
 	t.Parallel()
 
@@ -405,7 +405,7 @@ func TestDeployReaderSaysNoRunnerPickedUpAStagingRunThatWaited(t *testing.T) {
 // The two workflows share every cap: a repo's staging runs compete with its
 // releases for the newest deployRunsKept rows, and every row of both competes
 // for the deployJobsKept job fetches, so a busy week of landings cannot crowd
-// the releases out of the block, or the other way round (gt-2h2lx).
+// the releases out of the block, or the other way round.
 func TestDeployReaderCapsBothWorkflowsTogether(t *testing.T) {
 	t.Parallel()
 
@@ -645,7 +645,7 @@ func (s *answerInOrder) ListRuns(ctx context.Context, owner, repo string, f forg
 	return list, err
 }
 
-// The health block reads the same whichever repo answers first (gt-67efdd).
+// The health block reads the same whichever repo answers first.
 func TestDeployReaderHoldsTheHealthOrderWhenReposAnswerOutOfOrder(t *testing.T) {
 	t.Parallel()
 
@@ -762,7 +762,7 @@ func TestDeployReaderStripsAndCapsHostileStageNames(t *testing.T) {
 // Runs cost one call per repo and jobs cost one each, so the jobs are capped:
 // the newest runs get them and the rest carry their ref, commit, state and age
 // with no stages. A run past the cap is marked skipped, which is not the mark a
-// failed jobs call leaves — the page draws the two differently (gt-egffr).
+// failed jobs call leaves — the page draws the two differently.
 func TestDeployReaderFetchesJobsForTheNewestRunsOnly(t *testing.T) {
 	t.Parallel()
 
@@ -1098,7 +1098,7 @@ func TestDeployReaderCountsTheHealthWindowAndNoMore(t *testing.T) {
 }
 
 // A repo with no health run is drawn by whether it deploys: an app that does is
-// named with one row per environment saying it has no check yet (gt-b50vn).
+// named with one row per environment saying it has no check yet.
 func TestDeployReaderNamesADeployedAppWithNoScheduledChecks(t *testing.T) {
 	t.Parallel()
 
@@ -1525,7 +1525,7 @@ func TestDeployReaderNamesTheReposWhoseChecksNameNoEnvironment(t *testing.T) {
 
 // The checks read on a budget of their own, so a refresh whose deploy reads
 // spent the whole Forgejo timeout still reads them: the repo's health is neither
-// unread nor missing for want of time the deploys took (gt-bfh09).
+// unread nor missing for want of time the deploys took.
 func TestReadHealthHasOwnDeadline(t *testing.T) {
 	t.Parallel()
 
@@ -1549,7 +1549,7 @@ func TestReadHealthHasOwnDeadline(t *testing.T) {
 
 // A repo whose newest check failed and names no environment the block knows has
 // no row to carry the failure, so the strip is the only place it can show: it
-// is filed as failed, not as a repo whose checks are missing (gt-bfh09).
+// is filed as failed, not as a repo whose checks are missing.
 func TestFoldHealthUnknownEnvKeepsFailure(t *testing.T) {
 	t.Parallel()
 
@@ -1705,7 +1705,7 @@ func TestDeployReaderReadsAFinishedChecksJobsOnce(t *testing.T) {
 
 // Every repo's held checks are its own: a read fills only the map of checks it
 // saw, and the refresh merges them once every repo is read, so one repo's
-// checks cannot overwrite another's (gt-5o4qwr). The second refresh asks for no
+// checks cannot overwrite another's. The second refresh asks for no
 // ended run's jobs again, and each repo still draws its own result.
 func TestDeployReaderKeepsEachReposHeldChecksApart(t *testing.T) {
 	t.Parallel()
@@ -1812,7 +1812,7 @@ func TestDeployReaderKeepsAMarkerThroughAReadThatFails(t *testing.T) {
 
 // A refresh that cannot read a repo's runs — its deploy list failed, or its
 // health list did — keeps the checks the refresh before it read, or the next
-// refresh asks for a window of jobs again (gt-wwlpkr).
+// refresh asks for a window of jobs again.
 func TestDeployReaderKeepsChecksThroughAReadThatFails(t *testing.T) {
 	t.Parallel()
 

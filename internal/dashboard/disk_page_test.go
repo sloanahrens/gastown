@@ -383,7 +383,7 @@ func TestDiskGrowthWarnsUnderSevenDaysLeft(t *testing.T) {
 
 // A sample more than two hours old takes the warning colour and carries its
 // age, a fresh one draws as before, and a stamp the page cannot use (missing,
-// unparsable or before 2000) says the time is unknown in the warning colour (gt-doqmt9).
+// unparsable or before 2000) says the time is unknown in the warning colour.
 func TestDiskOldSampleWarns(t *testing.T) {
 	t.Parallel()
 

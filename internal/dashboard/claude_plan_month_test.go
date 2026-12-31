@@ -425,7 +425,7 @@ func TestClaudePlanReaderKeepsTheMonthsTheSeriesHasForgotten(t *testing.T) {
 }
 
 // A window both the history and the series name closes at the larger figure,
-// since the percentage only rises within one (gt-9sfwj8).
+// since the percentage only rises within one.
 func TestClaudePlanLargerCloseoutWins(t *testing.T) {
 	t.Parallel()
 
@@ -504,7 +504,7 @@ func TestClaudePlanLargerCloseoutWins(t *testing.T) {
 // A poll that first meets a reset after the tail has grown past the readings
 // that named the week before it still closes that week: its last percentage is
 // the newest reading from before its reset, so a reset nothing polled across
-// leaves no hole in the month (gt-qt4os).
+// leaves no hole in the month.
 func TestClaudePlanCloseoutSurvivesAGap(t *testing.T) {
 	t.Parallel()
 
@@ -568,7 +568,7 @@ func TestClaudePlanCloseoutSurvivesAGap(t *testing.T) {
 
 // A series longer than the tail read keeps its early weeks: a week whose readings
 // all lie before the tail is closed at its last reading, not left out because
-// the tail no longer holds it (gt-qr5tha).
+// the tail no longer holds it.
 func TestClaudePlanReaderClosesWeeksFromTheWholeSeries(t *testing.T) {
 	t.Parallel()
 
@@ -661,7 +661,7 @@ func TestReadClaudePlanSeriesSkipsALineThatDoesNotParse(t *testing.T) {
 
 // A whole read that fails on a line too long to scan, before the tail, leaves the
 // poll on the tail: the meter and the closeouts read what the tail holds, and the
-// failure is reported as the series read (gt-qr5tha).
+// failure is reported as the series read.
 func TestClaudePlanReaderFallsBackToTheTailWhenTheWholeReadFails(t *testing.T) {
 	t.Parallel()
 

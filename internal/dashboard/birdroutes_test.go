@@ -279,7 +279,7 @@ func TestBirdRoutesWithholdASecretPage(t *testing.T) {
 
 // A bird's topic pages are served by the same sandboxed route: a regular
 // <slug>.html directly inside its reports directory. A link, a name outside the
-// slug shape, daily.json and a dot segment are refused (gt-ylswr).
+// slug shape, daily.json and a dot segment are refused.
 func TestBirdTopicPageRoute(t *testing.T) {
 	t.Parallel()
 

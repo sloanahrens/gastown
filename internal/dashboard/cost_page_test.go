@@ -9,8 +9,7 @@ import (
 
 // The Cost panel is one section where DeepSeek and Usage were two, with the GCP
 // budget line beside them. There is no JS engine in the unit tier, so like the
-// other page tests these pin the lines the page draws from, not a rendered DOM
-// (gt-qqn0s).
+// other page tests these pin the lines the page draws from, not a rendered DOM.
 
 // The GCP line reads the budget_alert findings the Cloud panel's reader carries
 // and takes its colour from the finding's severity.

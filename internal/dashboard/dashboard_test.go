@@ -95,7 +95,7 @@ func TestWorkersRunOnlyWhileAPageIsOpenAndDue(t *testing.T) {
 // a whole interval had passed threw the tick away whenever it landed a hair
 // short of one, which is about half of them: the live dashboard's 10s machine
 // worker sampled at an effective 16s, so the Forgejo pane's 3min refresh became
-// 5-6min and a landing could sit unseen for two intervals (gt-faml5).
+// 5-6min and a landing could sit unseen for two intervals.
 func TestWorkersRunOnEveryTickWhileAPageIsOpen(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 3, 16, 0, 0, 0, time.UTC)
@@ -155,8 +155,8 @@ func TestWorkersRunOnEveryTickWhileAPageIsOpen(t *testing.T) {
 // A worker whose context has ended starts no further poll, even with a tick
 // waiting and a page open. select picks at random among ready cases, so without
 // the check a stopped hub started one more poll about half the time, and that
-// poll's children were in flight when the restart replaced the process
-// (gt-9rwye). The repetition makes the random pick reproducible.
+// poll's children were in flight when the restart replaced the process.
+// The repetition makes the random pick reproducible.
 func TestWorkerStartsNoPollOnceItsContextEnded(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 14, 8, 0, 0, 0, time.UTC)
@@ -180,7 +180,7 @@ func TestWorkerStartsNoPollOnceItsContextEnded(t *testing.T) {
 // A page connecting releases every worker at once. Handing one token per worker
 // down a shared channel released whichever workers happened to be parked and
 // left the rest to their ticker, so a pane could sit on a stale snapshot for a
-// whole interval after the page was opened (gt-faml5).
+// whole interval after the page was opened.
 func TestSubscribeReleasesEveryParkedWorker(t *testing.T) {
 	t.Parallel()
 	h := NewHub(Config{})
@@ -283,7 +283,7 @@ func TestTheSeatsDispatchTimeDatesTheAge(t *testing.T) {
 
 // The seat's dispatch time is the bead's own clock — the first dispatch across
 // seats, which the overrun guard judges — so a feed line for a later sling of
-// the same bead does not shorten the age (gt-tzbtf).
+// the same bead does not shorten the age.
 func TestTheSeatsDispatchTimeDatesTheAgeOverALaterFeedLine(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 11, 18, 0, 0, 0, time.UTC)
@@ -309,7 +309,7 @@ func TestTheSeatsDispatchTimeDatesTheAgeOverALaterFeedLine(t *testing.T) {
 // A seat with no dispatch time is not dated by the feed. The feed is a rolling
 // window with no record of the bead's done events, so one of its lines can
 // belong to an earlier run; the Age is left undated rather than dated from a
-// start the overrun guard does not use (gt-tzbtf).
+// start the overrun guard does not use.
 func TestAFeedDispatchLineDoesNotDateASeatWithNoDispatchTime(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 11, 18, 0, 0, 0, time.UTC)

@@ -8,7 +8,7 @@ import (
 // The header's hold chip draws the reader's verdict and never its own: a hold
 // in amber, a dispatching town in the quiet dim, and a file it could not read
 // as "hold?" — never "dispatch on", which would clear a hold nothing had ruled
-// out (gt-ifijm, gt-zzkhh).
+// out.
 func TestHoldChipDrawsTheReadersReading(t *testing.T) {
 	t.Parallel()
 
@@ -111,7 +111,7 @@ func TestHoldChipCarriesTheNoteAsText(t *testing.T) {
 }
 
 // The chip sits in the header right after the verdict pill, and the page's
-// redraw draws it (gt-zzkhh).
+// redraw draws it.
 func TestHoldChipSitsInTheHeaderAfterTheVerdictPill(t *testing.T) {
 	t.Parallel()
 
@@ -135,7 +135,7 @@ func TestHoldChipSitsInTheHeaderAfterTheVerdictPill(t *testing.T) {
 // Each class the drawing puts on the chip is one the stylesheet colours for the
 // chip: the class is the one the drawn chip wears, and the colour is read from
 // the rule's declarations, not matched as text, so a reformatted rule still
-// counts and a class the stylesheet never colours does not (gt-zzkhh).
+// counts and a class the stylesheet never colours does not.
 func TestHoldChipClassesAreColouredByTheStylesheet(t *testing.T) {
 	t.Parallel()
 

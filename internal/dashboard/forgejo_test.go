@@ -40,12 +40,12 @@ type forgejoStub struct {
 	// failPaths answers the status for one path, leaving the rest healthy.
 	failPaths map[string]int
 	// hangPaths answers only once the reader's per-call bound ends the request,
-	// and then as a failure — no sleep is involved (gt-p7lkd).
+	// and then as a failure — no sleep is involved.
 	hangPaths map[string]bool
 	// holdPaths parks a path until the test closes its channel, so a test can
 	// keep it in flight while the reader reaches its neighbors. The call's own
 	// context still ends the wait, so a reader that never gets there fails
-	// rather than hanging the suite (gt-p7lkd).
+	// rather than hanging the suite.
 	holdPaths map[string]chan struct{}
 	// started closes its channel when the path is asked for, before the path
 	// parks on its hold.
@@ -91,8 +91,7 @@ func (s *forgejoStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case r.URL.Path == "/api/v1/user/repos":
-		// One page of repos, then the empty page that ends the client's paging
-		// (gt-nlrpk).
+		// One page of repos, then the empty page that ends the client's paging.
 		if r.URL.Query().Get("page") != "1" {
 			_, _ = io.WriteString(w, `[]`)
 			return
@@ -135,7 +134,7 @@ func (s *forgejoStub) asked() []string {
 
 // activitiesAsked is what the stub was asked for bar the Actions section's runs
 // calls, which ride the same refresh: the repo selection is asserted through
-// the rest (gt-fn9e6.47).
+// the rest.
 func activitiesAsked(s *forgejoStub) []string {
 	var out []string
 	for _, p := range s.asked() {
@@ -249,7 +248,7 @@ func TestForgejoReaderMergesTheViewersRepos(t *testing.T) {
 	require.Empty(t, feed.Error)
 	require.Len(t, feed.Events, 2)
 	// The list call appears twice: the repos are paged to their end, and the
-	// empty second page is what says the first was the whole list (gt-nlrpk).
+	// empty second page is what says the first was the whole list.
 	assert.Equal(t, []string{
 		"/api/v1/user/repos",
 		"/api/v1/user/repos",
@@ -299,8 +298,7 @@ func TestForgejoReaderKeepsTheLastGoodFeedWhenARefreshFails(t *testing.T) {
 }
 
 // The snapshot's read time is what the page ages, so a failed refresh must not
-// reset it: the pane is serving the older read and has to be able to say so
-// (gt-faml5).
+// reset it: the pane is serving the older read and has to be able to say so.
 func TestForgejoFeedKeepsItsReadTimeAcrossAFailedRefresh(t *testing.T) {
 	t.Parallel()
 	stub := &forgejoStub{}
@@ -320,7 +318,7 @@ func TestForgejoFeedKeepsItsReadTimeAcrossAFailedRefresh(t *testing.T) {
 
 // A repo the viewer's token cannot read must not cost the panel the repos it
 // can, and must be named. Reading the subset silently is how om's landings went
-// missing with no error anywhere on the pane (gt-faml5).
+// missing with no error anywhere on the pane.
 func TestForgejoReaderNamesReposTheViewerCannotRead(t *testing.T) {
 	t.Parallel()
 	stub := &forgejoStub{failPaths: map[string]int{
@@ -341,8 +339,7 @@ func TestForgejoReaderNamesReposTheViewerCannotRead(t *testing.T) {
 
 // A repo whose feed outruns its call bound is named, and the repos that
 // answered still merge. Before the call bound existed, this repo spent the
-// whole refresh's deadline and the pane dropped every repo already read
-// (gt-p7lkd).
+// whole refresh's deadline and the pane dropped every repo already read.
 func TestForgejoReaderOneSlowRepoDoesNotBlankTheOthers(t *testing.T) {
 	t.Parallel()
 	stub := &forgejoStub{hangPaths: map[string]bool{"/api/v1/repos/operator/slow/activities/feeds": true}}
@@ -374,7 +371,7 @@ func TestForgejoReaderOneFailingRepoDoesNotBlankTheOthers(t *testing.T) {
 // while the first is still parked is what concurrency looks like, and no
 // stopwatch decides it. A reader that took them one after the other serves the
 // first from its own call bound and returns before the second is asked for, so
-// the test sees Read finish first and fails (gt-p7lkd).
+// the test sees Read finish first and fails.
 func TestForgejoReaderReadsTheReposConcurrently(t *testing.T) {
 	t.Parallel()
 	const (
@@ -409,7 +406,7 @@ func TestForgejoReaderReadsTheReposConcurrently(t *testing.T) {
 }
 
 // A refresh where every repo fails reads nothing, so it is a failed refresh
-// rather than a quiet town (gt-p7lkd).
+// rather than a quiet town.
 func TestForgejoReaderEveryRepoFailingIsAFailedRefresh(t *testing.T) {
 	t.Parallel()
 	stub := &forgejoStub{failPaths: map[string]int{
@@ -422,8 +419,7 @@ func TestForgejoReaderEveryRepoFailingIsAFailedRefresh(t *testing.T) {
 }
 
 // The same failed refresh after a good one keeps the last good feed and its
-// age, so the pane shows stale landings rather than a town with none
-// (gt-p7lkd).
+// age, so the pane shows stale landings rather than a town with none.
 func TestForgejoReaderKeepsTheLastGoodFeedWhenEveryRepoFails(t *testing.T) {
 	t.Parallel()
 	stub := &forgejoStub{}
@@ -445,8 +441,7 @@ func TestForgejoReaderKeepsTheLastGoodFeedWhenEveryRepoFails(t *testing.T) {
 
 // A refresh where every repo is invisible read nothing either. Storing it as a
 // good read would replace the last good feed with an empty one, so the pane
-// would report a town with no landings the moment a token lost its access
-// (gt-p7lkd).
+// would report a town with no landings the moment a token lost its access.
 func TestForgejoReaderDoesNotStoreAnAllInvisibleRefreshAsGood(t *testing.T) {
 	t.Parallel()
 	stub := &forgejoStub{}

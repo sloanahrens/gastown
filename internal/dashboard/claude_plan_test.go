@@ -304,7 +304,7 @@ func TestClaudePlanReaderTellsAMissingSeriesFromAnEmptyOne(t *testing.T) {
 	}
 	// A file the status line has not written yet is a read that found no
 	// samples, not a read that failed: the Cost charts say the status line has
-	// written nothing rather than that its series broke (gt-yxx98).
+	// written nothing rather than that its series broke.
 	if !missing.Samples.Read || missing.Samples.Failed || len(missing.Samples.Samples) != 0 {
 		t.Errorf("a missing series handed the charts %+v, want a read with no samples and no failure", missing.Samples)
 	}

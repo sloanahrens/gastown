@@ -11,7 +11,7 @@ import (
 )
 
 // costRenderCount is what the drawn Cost panel holds: the bars of each chart and
-// the limit lines, counted in the element tree the page built (gt-cmy73).
+// the limit lines, counted in the element tree the page built.
 type costRenderCount struct {
 	Daily  int `json:"daily"`
 	Gap    int `json:"gap"`
@@ -42,7 +42,7 @@ const costRenderJS = `(function () {
 
 // The Cost panel draws what the server built: the daily chart's bars and its
 // weekly limit line, and the hourly chart's bars, counted in the drawn element
-// tree from fixture records (gt-cmy73).
+// tree from fixture records.
 func TestCostPanelDrawsItsChartsFromTheServersData(t *testing.T) {
 	t.Parallel()
 
@@ -197,7 +197,7 @@ func costRenderPayload(t *testing.T, days map[string]float64) json.RawMessage {
 // The Cost panel draws the Claude series inside the same daily chart as the
 // DeepSeek bars, with a legend that carries the plan-equivalent label, a tooltip
 // on every bucket it drew, and a hatch on the buckets the series has no sample
-// for instead of a bar of zero (gt-yxx98).
+// for instead of a bar of zero.
 func TestCostPanelDrawsTheClaudeSeriesInTheSameChart(t *testing.T) {
 	t.Parallel()
 
@@ -262,7 +262,7 @@ func TestCostPanelDrawsTheClaudeSeriesInTheSameChart(t *testing.T) {
 // A chart whose samples could not be read says so on the panel instead of
 // drawing a series of zeros, and so does one the page has to drop because it
 // does not line up with the chart's buckets: a chart without Claude dollars is
-// never silent about why (gt-yxx98).
+// never silent about why.
 func TestCostPanelSaysWhyTheClaudeSeriesIsAbsent(t *testing.T) {
 	t.Parallel()
 
@@ -428,7 +428,7 @@ func minBarTop(bars []costBarGeom) float64 {
 
 // With two series the page draws what it drew before the series array: the same
 // marks in the same places, whether they come from the array or from the fields it
-// replaces (gt-derxf).
+// replaces.
 func TestCostBarChartTwoSeriesDrawTheOldShape(t *testing.T) {
 	t.Parallel()
 
@@ -522,7 +522,7 @@ func TestCostBarChartThreeSeriesDrawThreeBarsPerSlot(t *testing.T) {
 
 // A series with a reason, or with the wrong number of bars, is not drawn: a line
 // under the chart names it and why, the other series still draw, and the y scale
-// is the tallest bar drawn, not the one left out (gt-derxf).
+// is the tallest bar drawn, not the one left out.
 func TestCostBarChartDropsASeriesNotDrawnAndSaysWhy(t *testing.T) {
 	t.Parallel()
 
@@ -558,7 +558,7 @@ func TestCostBarChartDropsASeriesNotDrawnAndSaysWhy(t *testing.T) {
 
 // The first series' role (its bar class, gap tick and daily amount) belongs to the
 // series at the front of the array. A series left out does not pass it on: the
-// drawn series after it keeps the second series' look (gt-xzdna).
+// drawn series after it keeps the second series' look.
 func TestCostBarChartRoleFollowsTheArrayNotTheDrawnSeries(t *testing.T) {
 	t.Parallel()
 

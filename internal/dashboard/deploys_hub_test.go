@@ -6,7 +6,7 @@ import (
 )
 
 // TestDeploysReadIsStamped: a good read stamps SourceDeploys; a nil read is a
-// failure that keeps the last good block, and no reader records no source (gt-ve899w).
+// failure that keeps the last good block, and no reader records no source.
 func TestDeploysReadIsStamped(t *testing.T) {
 	t.Parallel()
 	t.Run("a good read stamps and a nil read keeps the last block", func(t *testing.T) {

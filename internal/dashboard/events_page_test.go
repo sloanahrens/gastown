@@ -13,7 +13,7 @@ import (
 )
 
 // The EVENTS panel is the page's history of the alerts that used to stack over
-// the panels as toasts (gt-wpgga). These tests run index.html's own script over
+// the panels as toasts. These tests run index.html's own script over
 // the stream stub and the fake clock (page_harness_test.go): an alert arrives on
 // the stream the way the server sends it, a state refresh carries the recent
 // list the way the hub sends it, and each test reads back the rows and the
@@ -302,7 +302,7 @@ func TestAlertsRaisedBeforeThePageOpenedAreReadNotUnread(t *testing.T) {
 // process numbers its alerts from one again. The page shows an alert once by id,
 // so each hub names its alerts with its own instance; a restart that reused the
 // old ids would have the page take the new hub's first alerts for repeats and
-// drop them (gt-wpgga).
+// drop them.
 func TestAlertsFromARestartedHubAreNotTakenForRepeats(t *testing.T) {
 	t.Parallel()
 
@@ -326,7 +326,7 @@ func TestAlertsFromARestartedHubAreNotTakenForRepeats(t *testing.T) {
 // events of each level inside the hour, then how long ago the newest event
 // arrived, which is the feed's first row. The count is taken from the alerts the
 // feed holds, so an event older than the hour is in the feed and out of the
-// count, and one the page cannot date is in neither (gt-y3fau).
+// count, and one the page cannot date is in neither.
 func TestEventsStatsCountTheLastHourByLevelAndAgeTheNewest(t *testing.T) {
 	t.Parallel()
 
@@ -418,7 +418,7 @@ func TestEventsStatsCountTheLastHourByLevelAndAgeTheNewest(t *testing.T) {
 // The stats ride the EVENTS heading beside the unread count, so a shut panel —
 // how the panel starts — still says what the last hour brought. They redraw
 // when an alert lands on the stream and when a state reading carries one in,
-// with no timer of their own (gt-y3fau).
+// with no timer of their own.
 func TestTheEventsHeaderShowsTheLastHourStatsBesideTheUnreadCount(t *testing.T) {
 	t.Parallel()
 
@@ -484,7 +484,7 @@ func TestTheEventsHeaderShowsTheLastHourStatsBesideTheUnreadCount(t *testing.T) 
 }
 
 // A feed with nothing in it has nothing to say about the hour, so the header
-// draws no chips at all (gt-y3fau).
+// draws no chips at all.
 func TestTheEventsHeaderShowsNoStatsForAnEmptyFeed(t *testing.T) {
 	t.Parallel()
 
@@ -537,7 +537,7 @@ func TestAlertsNewestHeaderMatchesFirstRow(t *testing.T) {
 
 // The EVENTS rows' time cell never wraps: the column it sat in was 62px, less
 // than the page's monospace needs for "14:28:28", so the operator's screenshot
-// showed one stamp over two lines ("14:28:2" above "8") (gt-y3fau). The harness
+// showed one stamp over two lines ("14:28:2" above "8"). The harness
 // has no layout engine, so the check is the cell the page draws the stamp in
 // and the declarations the row and that cell carry.
 func TestTheEventsTimeCellNeverWraps(t *testing.T) {
@@ -565,7 +565,7 @@ func TestTheEventsTimeCellNeverWraps(t *testing.T) {
 }
 
 // The event's text gets a full-width line of its own so it stays readable in a
-// narrow panel (gt-vsorla). The harness has no layout engine, so the check is
+// narrow panel. The harness has no layout engine, so the check is
 // the declarations the page carries for the row and the text cell.
 func TestEventsTextHasItsOwnLine(t *testing.T) {
 	t.Parallel()
@@ -652,7 +652,7 @@ func drawnStampCell(t *testing.T, dom *pageDOM) (row, stamp string) {
 }
 
 // The EVENTS panel says what its history keeps across a restart: the attention
-// alerts and the landing rejections (gt-km2t68). The line sits above the list and
+// alerts and the landing rejections. The line sits above the list and
 // is drawn with no event in it, so a reader who has seen no alert yet still learns
 // what the feed keeps, and it is not a row of the feed.
 func TestEventsSaysWhatIsKept(t *testing.T) {
@@ -676,7 +676,7 @@ func TestEventsSaysWhatIsKept(t *testing.T) {
 }
 
 // The line is dim, the color the page draws its captions in, so it reads as a
-// note about the feed and not as an alert (gt-km2t68).
+// note about the feed and not as an alert.
 func TestEventsKeptLineIsDim(t *testing.T) {
 	t.Parallel()
 

@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// The readings one second held on 2026-01-... (gt-x1rq13): several writers
+// The readings one second held on 2026-01-...: several writers
 // append to one series, and the ones that lag write a lower percentage for the
 // same window in the same second. The first line of the second is a lagging 0,
 // the current writers write 7, and the whole week's window resets at

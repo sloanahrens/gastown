@@ -23,7 +23,7 @@ func planHistoryRows(t *testing.T, path string) []ClaudePlanWeek {
 	return weeks
 }
 
-// appendClaudePlanWeeks seeds a history file for the tests that read one (gt-3a3ave).
+// appendClaudePlanWeeks seeds a history file for the tests that read one.
 func appendClaudePlanWeeks(path string, weeks []ClaudePlanWeek) error {
 	var buf bytes.Buffer
 	for _, week := range weeks {
@@ -128,7 +128,7 @@ func TestClaudePlanHistoryPath(t *testing.T) {
 	})
 }
 
-// A read writes neither the series nor the history; the daemon records the weeks (gt-3a3ave).
+// A read writes neither the series nor the history; the daemon records the weeks.
 func TestClaudePlanReaderWritesNothing(t *testing.T) {
 	t.Parallel()
 

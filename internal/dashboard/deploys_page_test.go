@@ -56,7 +56,7 @@ func TestDeploysBlockDrawsWhatTheReaderDecided(t *testing.T) {
 		`if (!d) { note.className = "r"; note.textContent = ""; box.append(el("div", "empty", "no viewer token")); return; }`,
 		// The note names every read that came back empty-handed, the scheduled
 		// checks included: a repo whose checks could not be listed is one the
-		// block could not ask, not one that answered with no checks (gt-t9w60).
+		// block could not ask, not one that answered with no checks.
 		`note.textContent = err ? "could not read the runs: " + err : [`,
 		`unreadable ? unreadable + (unreadable === 1 ? " repo unreadable" : " repos unreadable") : "",`,
 		`unchecked ? unchecked + (unchecked === 1 ? " repo's checks unreadable" : " repos' checks unreadable") : "",`,
@@ -73,12 +73,12 @@ func TestDeploysBlockDrawsWhatTheReaderDecided(t *testing.T) {
 		}
 	}
 
-	// The repo column is measured from the runs rather than fixed (gt-1hob8),
+	// The repo column is measured from the runs rather than fixed,
 	// so the longest name the block lists is the width of the column, with a
 	// character of slack for the rounding of a name that fits, and the header
 	// cells carry the same classes as the row cells they name. The ref column
 	// keeps its width and takes the staging tag's on top of it, so a list
-	// holding one still lines its refs up with the header (gt-2h2lx, gt-egffr).
+	// holding one still lines its refs up with the header.
 	for _, want := range []string{
 		`for (const r of runs) {`,
 		`widest = Math.max(widest, repoShort(r.repo).length);`,
@@ -94,8 +94,7 @@ func TestDeploysBlockDrawsWhatTheReaderDecided(t *testing.T) {
 
 	// The header takes the rows' font. The widths are in ch, and a ch is the
 	// drawing cell's own font's, so a header rule that set a font size would
-	// give its columns another width and land every header left of its column
-	// (gt-egffr).
+	// give its columns another width and land every header left of its column.
 	head := cssRule(t, ".dhead")
 	if strings.Contains(head, "font-size") {
 		t.Errorf(".dhead rule is %q: a font size of its own makes a ch-based column another width under the header than under the rows", head)
@@ -106,7 +105,7 @@ func TestDeploysBlockDrawsWhatTheReaderDecided(t *testing.T) {
 
 	// The row is the run: every cell of it, the stages after them and the
 	// reader's warning under that. The State cell is the page's own reading of
-	// the run's status (gt-egffr).
+	// the run's status.
 	row := pageFunc(t, "deployRow")
 	for _, want := range []string{
 		`if (repo.textContent !== r.repo) repo.title = r.repo;`,
@@ -125,8 +124,7 @@ func TestDeploysBlockDrawsWhatTheReaderDecided(t *testing.T) {
 	// The stage cell is the page's own chip vocabulary — the name, the glyph of
 	// the state, and the state's word on the chip's title — and the two ways a
 	// run's stages can be absent are drawn differently: a jobs call that failed
-	// says so, where a run past the job-fetch cap draws nothing at all
-	// (gt-egffr).
+	// says so, where a run past the job-fetch cap draws nothing at all.
 	stages := pageFunc(t, "deployStages")
 	for _, want := range []string{
 		`if (r.stages_unread) { cell.className += " title"; cell.textContent = "stages not read"; }`,
@@ -143,9 +141,9 @@ func TestDeploysBlockDrawsWhatTheReaderDecided(t *testing.T) {
 	}
 
 	// The repo and ref columns take their measured widths — the ref column one
-	// that holds a staging run's tag beside its ref (gt-2h2lx) — and the stage
+	// that holds a staging run's tag beside its ref — and the stage
 	// chips sit on the row's line while they fit, wrapping under it on a panel
-	// too narrow for both (gt-1hob8).
+	// too narrow for both.
 	for _, want := range []string{
 		`.drepo{flex:0 0 var(--drepo,15ch)}`,
 		`.dref{flex:0 0 var(--dref,13ch);display:flex;gap:4px;align-items:baseline}`,
@@ -168,7 +166,7 @@ func TestDeploysBlockDrawsWhatTheReaderDecided(t *testing.T) {
 // run "blocked" between one job finishing and the next being picked up, so a
 // run with a stage already succeeded or running is running, not blocked; a run
 // no stage has started in is still waiting, and says what the API said. The
-// API's own word stays on the cell's title (gt-egffr).
+// API's own word stays on the cell's title.
 func TestDeploysBlockReadsABlockedRunWithAStageDoneAsRunning(t *testing.T) {
 	t.Parallel()
 
@@ -195,7 +193,7 @@ func TestDeploysBlockReadsABlockedRunWithAStageDoneAsRunning(t *testing.T) {
 }
 
 // cssRule returns one rule's declarations from the page's style block, so a
-// test can hold a rule to its shape rather than to a pixel (gt-fn9e6.48).
+// test can hold a rule to its shape rather than to a pixel.
 func cssRule(t *testing.T, sel string) string {
 	t.Helper()
 
@@ -214,7 +212,7 @@ func cssRule(t *testing.T, sel string) string {
 // A staging run is told from a release at a glance: the reader names the
 // workflow each row came from, and the row whose workflow is staging.yml —
 // whose ref is the branch it deployed, where a release's is a tag — carries a
-// dim tag beside that ref. A release row carries none (gt-2h2lx).
+// dim tag beside that ref. A release row carries none.
 func TestDeploysBlockTagsAStagingRunAndNotARelease(t *testing.T) {
 	t.Parallel()
 
@@ -283,7 +281,7 @@ func TestDeploysBlockDrawsTheScheduledHealthRows(t *testing.T) {
 
 	// The header names the columns and takes the rows' font, for the reason the
 	// runs' header does: the widths are in ch, and a ch is the drawing font's
-	// own (gt-egffr).
+	// own.
 	head := pageFunc(t, "healthHead")
 	if !strings.Contains(head, `[["App", "happ"], ["Environment", "henv"], ["Result", "hstate"], ["Age", "hage"], ["Last green", "hgreen"], ["Passed", "hpass"]]`) {
 		t.Error("the scheduled rows' header does not name their columns")
@@ -627,7 +625,7 @@ func repoNames(runs map[string][]forgejo.ActionRun) []string {
 // pageTable reads one of the page's const value tables, so a test can hold the
 // words and colours the page draws with to the values the reader sends. The
 // page's functions cannot be run here — a JS engine is a subprocess, which
-// internal/testpolicy bans in the unit tier (gt-tq4ee) — so the table is the one
+// internal/testpolicy bans in the unit tier — so the table is the one
 // part of the rendering a test can read and hold.
 func pageTable(t *testing.T, name string) map[string]string {
 	t.Helper()
@@ -657,7 +655,7 @@ func pageTable(t *testing.T, name string) map[string]string {
 // that table is the whole rule and it can be held to the vocabulary the reader
 // sends without a JS engine: every status a row can carry is looked up here, and
 // no status but the pass and the failure may reach a colour. The unit tier runs
-// no subprocess and the repo has no page harness (gt-tq4ee), so the table, and
+// no subprocess and the repo has no page harness, so the table, and
 // the one expression healthRow draws from it, are what a test can hold — what
 // the reader hands the page is executed in
 // TestDeploysReaderFeedsTheStripWhatItMarks.
@@ -713,7 +711,7 @@ func TestDeploysBlockColoursOnlyThePassAndTheFailure(t *testing.T) {
 // them rather than drawing them as current; a fresh read and a feed with no read
 // entry draw as before. Each pane is drawn by a push after a fresh one, so a
 // push that moves only the read's status redraws it: its read list in PANES is
-// what makes that happen (gt-0ysc63).
+// what makes that happen.
 // Run: go test ./internal/dashboard/ -run TestDeploysPaneMarksAStaleRead
 func TestDeploysPaneMarksAStaleRead(t *testing.T) {
 	t.Parallel()

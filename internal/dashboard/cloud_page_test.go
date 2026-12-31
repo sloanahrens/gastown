@@ -25,7 +25,7 @@ func TestCloudPanelDrawsTheStateTheReaderDecided(t *testing.T) {
 		}
 	}
 
-	// The header is the run and its counts on one line (gt-1hob8): the projects
+	// The header is the run and its counts on one line: the projects
 	// the run watched ride the line's title rather than its width, and the
 	// counts sit beside it as chips with the zero ones left out and the same
 	// severity names the findings use.
@@ -64,7 +64,7 @@ func TestCloudPanelDrawsTheStateTheReaderDecided(t *testing.T) {
 	}
 }
 
-// A finding is one line until the operator opens it (gt-1hob8): the row is a
+// A finding is one line until the operator opens it: the row is a
 // button carrying a severity chip, the kind, the resource and the Detail cut to
 // the line, and the whole Detail twice: on the row's title, and in the block
 // the row opens under itself. Opening is page state rather than the drawn list,

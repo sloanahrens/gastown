@@ -36,8 +36,8 @@ func pageColumnKeys(t *testing.T) (left, right []string) {
 	return keys(cols[1]), keys(cols[2])
 }
 
-// beadsPageColumns is the grid's column order as the operator laid it out
-// (gt-70ortp, gt-z8ko31, gt-jhhg6y). It is the one place this file pins where a
+// beadsPageColumns is the grid's column order as the operator laid it out.
+// It is the one place this file pins where a
 // pane sits: the Beads tests take the pane above Beads from it instead of
 // restating that pair.
 func beadsPageColumns() (left, right []string) {
@@ -58,7 +58,7 @@ func paneAbove(t *testing.T, panes []string, key string) string {
 }
 
 // The Beads pane sits in the left column directly under Cost, the panel the
-// operator moved above it (gt-jhhg6y). The check reads the embedded markup's
+// operator moved above it. The check reads the embedded markup's
 // column order, not the source text around one id.
 func TestBeadsPaneSitsDirectlyUnderCost(t *testing.T) {
 	t.Parallel()
@@ -91,7 +91,7 @@ func TestOtherPanesKeepTheirColumnsAndOrder(t *testing.T) {
 
 // The page's sections, as the fake DOM folds them, list Beads directly after
 // Cost. The fake DOM lays sections out flat, so this reads document order only;
-// TestBeadsPaneSitsDirectlyUnderCost checks the column (gt-jhhg6y).
+// TestBeadsPaneSitsDirectlyUnderCost checks the column.
 func TestBeadsFoldFollowsCostOnThePage(t *testing.T) {
 	t.Parallel()
 

@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// The Town activity pane is the town's own feed (gt-l98ykr): the hub sends the
+// The Town activity pane is the town's own feed: the hub sends the
 // ring as one backlog frame on connect and each new journal line as an entry
 // frame, and the page draws them. These tests run index.html's own script over
 // the stream stub (page_harness_test.go) and drive the frames the server would

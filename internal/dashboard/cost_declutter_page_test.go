@@ -10,8 +10,7 @@ import (
 
 // The Cost panel's usage blocks are folds of their own: each closed on load with
 // one line on its heading and money and tokens in separate columns. These tests
-// run the page's own renderCost over a reading and read back what it drew
-// (gt-bocqt).
+// run the page's own renderCost over a reading and read back what it drew.
 
 // panelFoldState is one of a panel's folds as the page keeps it: whether it is
 // closed, the line its heading shows while closed, and what a redraw set in the

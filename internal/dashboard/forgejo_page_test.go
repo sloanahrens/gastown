@@ -9,7 +9,7 @@ import (
 
 // pageFunc returns the body of one top-level function of the embedded page.
 // The page is data-driven, so what its wiring reads and calls is what these
-// tests can hold it to (gt-fn9e6.48).
+// tests can hold it to.
 func pageFunc(t *testing.T, name string) string {
 	t.Helper()
 
@@ -27,7 +27,7 @@ func pageFunc(t *testing.T, name string) string {
 
 // The Actions section is drawn above the feed and left out entirely when the
 // server sends no actions — an older server, or a reader with nothing to
-// report — so the pane is then the feed it was before (gt-fn9e6.48).
+// report — so the pane is then the feed it was before.
 func TestForgejoActionsSectionSitsAboveTheFeedAndDegradesQuietly(t *testing.T) {
 	t.Parallel()
 
@@ -66,7 +66,7 @@ func TestForgejoActionsSectionSitsAboveTheFeedAndDegradesQuietly(t *testing.T) {
 
 // The stats line and the rows are drawn from the fields the backend sends, and
 // the status colours reuse the page's own tokens: success green, failure red,
-// running or waiting amber, cancelled or skipped muted (gt-fn9e6.48).
+// running or waiting amber, cancelled or skipped muted.
 func TestForgejoActionRowsCarryTheStatsAndTheStatusColours(t *testing.T) {
 	t.Parallel()
 
@@ -105,7 +105,7 @@ func TestForgejoActionRowsCarryTheStatsAndTheStatusColours(t *testing.T) {
 // every run the pane reads, and the name is what tells rigs apart. The column
 // is sized in characters — the longest repo name here plus the one a shortened
 // cell needs before the ellipsis rule can bite — and the cell keeps the full
-// owner/name on hover, which is the only place the owner survives (gt-fn9e6.54).
+// owner/name on hover, which is the only place the owner survives.
 func TestForgejoActionRepoCellShowsTheNameWithoutItsOwner(t *testing.T) {
 	t.Parallel()
 
@@ -144,7 +144,7 @@ func TestForgejoActionRepoCellShowsTheNameWithoutItsOwner(t *testing.T) {
 // character of slack, the way the repo column is sized — so a run whose title
 // names no polecat draws nothing there without shifting the columns after it,
 // and the name is truncated to the column with the whole name on the cell's
-// title (gt-qf6fx).
+// title.
 func TestForgejoActionRowShowsThePolecatAfterTheBead(t *testing.T) {
 	t.Parallel()
 
@@ -191,8 +191,7 @@ func TestForgejoActionRowShowsThePolecatAfterTheBead(t *testing.T) {
 // matched to a commit on main and opened from the pane. The cell is sized to
 // hold a hash and a number on one line, ahead of the took and ago columns; a
 // run the API sent no sha for draws nothing where a link would go, and the
-// row's tooltip keeps the full sha and the URL the columns ellipsized
-// (gt-qes2r).
+// row's tooltip keeps the full sha and the URL the columns ellipsized.
 func TestForgejoActionRowShowsTheCommitLinkedToTheRun(t *testing.T) {
 	t.Parallel()
 
@@ -230,8 +229,7 @@ func TestForgejoActionRowShowsTheCommitLinkedToTheRun(t *testing.T) {
 }
 
 // A running row's elapsed ticks every second from the start time, and the cells
-// carry the stamp they count from so the ticker moves them without a redraw
-// (gt-fn9e6.48).
+// carry the stamp they count from so the ticker moves them without a redraw.
 func TestForgejoRunningActionElapsedTicksEachSecond(t *testing.T) {
 	t.Parallel()
 
@@ -254,7 +252,7 @@ func TestForgejoRunningActionElapsedTicksEachSecond(t *testing.T) {
 // remembered per viewer. Storage that throws must not take the pane down: the
 // feed starts expanded and still folds for the session. Without an Actions
 // section the header is hidden and the feed is drawn as it was before, which is
-// what a server that sends no actions gets (gt-fn9e6.48).
+// what a server that sends no actions gets.
 func TestForgejoFeedFoldsOnItsOwnHeader(t *testing.T) {
 	t.Parallel()
 

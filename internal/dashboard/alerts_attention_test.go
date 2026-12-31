@@ -227,7 +227,7 @@ func eventKeys(evs []attention.Event) []string {
 // owner and waiting-on come from. A state the daemon has not written yet is no
 // items and no error, the same as the queue itself reads it; a state that is
 // there and cannot be read returns its error rather than passing for an empty
-// queue (gt-tv5v2).
+// queue.
 func TestAttentionFollowerReadsTheQueueItems(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

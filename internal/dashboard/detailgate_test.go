@@ -13,7 +13,7 @@ import (
 )
 
 // The bead-detail read starts a bd child on an HTTP goroutine. A restart that
-// execs with that child running strands it as defunct (gt-fekq1), so the
+// execs with that child running strands it as defunct, so the
 // detail read has to join the hub's quiesce. These tests drive a hub under
 // procutil.Stoppable, the way gt dashboard does, with a stubbed detail reader
 // that blocks until the test lets it go.
