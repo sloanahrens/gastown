@@ -28,7 +28,7 @@ type GateContainer struct {
 	// State is docker's own word for what the container is doing: "running"
 	// for one it is simply running, "created" for one the compose up after an
 	// image build has not started yet, "restarting" for one the daemon is
-	// bringing back up. Empty when the listing did not say (gt-4gixm).
+	// bringing back up. Empty when the listing did not say.
 	State string
 }
 
@@ -67,7 +67,7 @@ func (c GateContainer) HasKeepLabel() bool {
 // (internal/scratchtown): the directory its compose file must live under. The
 // project's name, container names and images are that package's constants, so
 // this package keeps no copy of the operator's conventions, and a container is
-// the project's only when every fact docker reports agrees (gt-4gixm).
+// the project's only when every fact docker reports agrees.
 type ScratchIdentity = scratchtown.Identity
 
 // HostScratchIdentity is the identity the operator's host documents; a home
@@ -88,7 +88,7 @@ func (c GateContainer) ScratchClass(id ScratchIdentity) scratchtown.Class {
 
 // ScratchBuild reports whether this is docker's build machinery for the
 // documented project; the gate's listing keeps it, so a build in flight is seen
-// rather than missed (gt-4gixm).
+// rather than missed.
 func (c GateContainer) ScratchBuild() bool {
 	return scratchtown.ProjectBuild(c.scratchData())
 }
@@ -129,7 +129,7 @@ func (c GateContainer) LabelSummary() string {
 // — a comma in a value shifts every column after it).
 //
 // Verified against Docker 29.8.0 on this host: CreatedAt arrives as
-// "2026-09-21 20:42:23 -0500 CDT", not RFC 3339 (gt-ul1k).
+// "2026-09-21 20:42:23 -0500 CDT", not RFC 3339.
 const dockerPSFormat = "{{json .}}"
 
 // dockerPSContainer is the subset of `docker ps --format {{json .}}` the gate
@@ -230,8 +230,7 @@ const (
 	// VerdictScratch means the container is the documented scratch project's
 	// and docker is steadily running it (scratchtown.Holder): a known holder that
 	// neither occupies the gate nor is debris, so a reader can tell "the scratch
-	// project holds this VM" from a live suite and from a reap's target
-	// (gt-4gixm).
+	// project holds this VM" from a live suite and from a reap's target.
 	VerdictScratch Verdict = "scratch"
 
 	// VerdictScratchBuild means the container is the documented scratch
@@ -239,7 +238,7 @@ const (
 	// creating or restarting one of its containers, or a build it started is in
 	// flight. The install's quiet check refuses while this is reported, because
 	// an image build and a Docker restart are what it protects, and no reap
-	// removes a container in this state (gt-4gixm).
+	// removes a container in this state.
 	VerdictScratchBuild Verdict = "scratch-building"
 )
 
@@ -255,7 +254,7 @@ type ContainerVerdict struct {
 	Reason    string
 
 	// OwnerGone is set on debris whose owner labels name a test process on
-	// this host that no longer exists (gt-ehlga). It is the one debris verdict
+	// this host that no longer exists. It is the one debris verdict
 	// that is certain rather than inferred, so it is the one Acquire removes
 	// on its own instead of leaving to 'gt slot reap'.
 	OwnerGone bool
@@ -263,9 +262,9 @@ type ContainerVerdict struct {
 
 // Blocks reports whether the container still occupies the gate: a live suite
 // does, and so does one whose age could not be established. Debris does not —
-// that is the whole point of the classification (gt-ul1k) — and neither does
+// that is the whole point of the classification — and neither does
 // the documented scratch project's known holder, which is a holder of the host
-// and not a suite competing for a slot (gt-4gixm). The project mid-work is a
+// and not a suite competing for a slot. The project mid-work is a
 // builder reading rather than a gate reading: the gate does not wait behind it,
 // and the install's quiet check is what refuses (see VerdictScratchBuild).
 func (v ContainerVerdict) Blocks() bool {
@@ -280,8 +279,7 @@ func (v ContainerVerdict) Blocks() bool {
 // logDebris records one container the gate is walking past, with the age and
 // the labels an operator needs to confirm the verdict before reaping — the
 // gate grants on debris now, so the evidence for that call has to be on the
-// record rather than inferred from a container someone removed by hand
-// (gt-ul1k).
+// record rather than inferred from a container someone removed by hand.
 func logDebris(w io.Writer, verdict ContainerVerdict) {
 	fmt.Fprintf(w, "gt slot: ignoring %s as stale debris (%s); labels: %s. Remove it with 'gt slot reap'.\n",
 		verdict.Container.Display(), verdict.Reason, verdict.Container.LabelSummary())
@@ -307,12 +305,12 @@ func debrisLogger(w io.Writer) func(ContainerVerdict) {
 // A container is live while it is younger than window, and after that only if
 // a ryuk reaper for its session is still running — a reaper's lifetime is its
 // session's, which is why the town's debris criterion is "older than the
-// window AND its reaper is gone" (gt-ul1k). A reaper starts with its session,
+// window AND its reaper is gone". A reaper starts with its session,
 // so past the window it stays live while a container of its session remains,
-// and so does that container (gt-2gjwu). That mutual support stops at four
+// and so does that container. That mutual support stops at four
 // windows: past that the session is debris whatever its members' ages, so a
 // crashed suite's container-and-reaper pair still clears by age instead of
-// keeping each other live forever (gt-xppn7). A reaper of any age with no
+// keeping each other live forever. A reaper of any age with no
 // container of its session left is debris: it is the last thing to exit a
 // session, so one that outlived its session leaked.
 //
@@ -334,7 +332,7 @@ func (p ownerProbe) classify(containers []GateContainer, now time.Time, window t
 	// sessionWindow bounds how long a container and its session's reaper may
 	// keep each other live after the container window has passed: long enough
 	// that a running suite is never reaped mid-run, finite so that a leaked
-	// pair still clears by age (gt-xppn7).
+	// pair still clears by age.
 	sessionWindow := 4 * window
 
 	// hasContainer marks the sessions that still have a non-reaper container.

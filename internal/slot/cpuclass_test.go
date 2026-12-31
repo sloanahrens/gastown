@@ -66,7 +66,7 @@ func mustAcquireCPU(t *testing.T, tg *testGate, town, role string, size int) *CP
 // driveCPU drives the fake clock until done yields. It advances one poll only
 // once waiters callers are asleep, so each poll is one pass by every caller
 // still waiting. Advancing on any one sleeper let a descheduled caller's cap
-// run out (gt-2nwgmv). The result is read before each advance, so no poll
+// run out. The result is read before each advance, so no poll
 // follows a grant.
 func driveCPU(t *testing.T, tg *testGate, done <-chan acquiredCPU, waiters int) acquiredCPU {
 	t.Helper()
@@ -743,7 +743,7 @@ func TestCPUClassExecSetsPriorityBeforeStarting(t *testing.T) {
 
 // TestCPUClassExecRunsWhenPriorityRefused: a kernel that refuses the priority
 // is reported by name, and the command still runs — the class is a load bound,
-// not a correctness guard, so it must not fail a crew's build (gt-bq68w).
+// not a correctness guard, so it must not fail a crew's build.
 // Mutation: return the priority error instead of reporting it, and the start
 // is never attempted.
 func TestCPUClassExecRunsWhenPriorityRefused(t *testing.T) {
@@ -770,7 +770,7 @@ func TestCPUClassExecRunsWhenPriorityRefused(t *testing.T) {
 
 // TestCPUShare: one CPU-class build's share is the host's cores divided by the
 // slot count, rounded down so concurrent builds together stay under the core
-// count (gt-70ic39). A size below one means no slot bound and grants the whole
+// count. A size below one means no slot bound and grants the whole
 // host; a core count below one still grants 1, because a GOMAXPROCS below one
 // leaves the setting unchanged, so the cap would not apply.
 // Mutation: round up (24 over 5 is 5) and the "rounds down" row fails.

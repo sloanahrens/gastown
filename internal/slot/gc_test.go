@@ -53,7 +53,7 @@ func acquireAndDrop(t *testing.T, tg *testGate, town string) {
 // TestDroppedHandleKeepsItsSlot: only Release (or the holder's death) ends a
 // hold. A Handle its holder stops referencing must not be garbage collected
 // into releasing the flock, or a second suite is admitted beside the first
-// with nothing on record (gt-1okjo).
+// with nothing on record.
 func TestDroppedHandleKeepsItsSlot(t *testing.T) {
 	t.Parallel()
 	tg := newTestGate(t)

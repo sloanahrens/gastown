@@ -13,8 +13,7 @@ import (
 // declares a data volume); dropping it strands one orphan volume per reap. It
 // is passed only for a container the gate can prove is its own debris, so the
 // other shape — the same removal without -v — is what an unlabelled lookalike
-// gets, its anonymous volume left behind rather than deleted with it
-// (gt-lsxps).
+// gets, its anonymous volume left behind rather than deleted with it.
 func TestDockerRmArgs(t *testing.T) {
 	t.Parallel()
 	got := dockerRmArgs("abc123", RemoveOptions{Volumes: true})

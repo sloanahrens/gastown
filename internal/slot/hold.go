@@ -3,7 +3,7 @@ package slot
 import "sync"
 
 // liveHolds keeps every flock this process holds reachable until its holder
-// releases it (gt-1okjo).
+// releases it.
 //
 // lock.FlockTryAcquire's unlock func is the only reference to the lock file it
 // opened, and os.File closes itself when it is garbage collected: closing the

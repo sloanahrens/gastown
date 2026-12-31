@@ -2,7 +2,7 @@
 // it starts from a crew checkout, and runs it unchanged everywhere else. The
 // gate and presubmit recipes call it ahead of their go build, vet and test
 // steps, so a burst of crew worktrees building at once queues instead of
-// starving the daemon, bd and the dispatcher (gt-bq68w). A queued command also
+// starving the daemon, bd and the dispatcher. A queued command also
 // gets GOMAXPROCS set to one slot's share of the cores divided by the packages
 // the build runs at once, so packages at once times cores per process stays
 // within one slot's share; each Go process it starts reads that as its own

@@ -10,8 +10,8 @@ import (
 	"github.com/steveyegge/gastown/internal/procid"
 )
 
-// Owner labels bind a test container to the process that started it
-// (gt-ehlga). The gate's other evidence — age, a ryuk reaper for the session,
+// Owner labels bind a test container to the process that started it.
+// The gate's other evidence — age, a ryuk reaper for the session,
 // image, a before/after diff — is a proxy for ownership, and each proxy can be
 // wrong in the direction that either leaks a container or kills a live run's.
 // A failed or killed gate left three Dolt containers with no ryuk reaper and
@@ -132,10 +132,10 @@ func (p ownerProbe) ownerVerdict(c GateContainer, now time.Time, window time.Dur
 // once per container, logging what it removed and why to w. Acquire
 // calls it for the verdicts Classify marked OwnerGone: the owner process is
 // certainly gone, so nothing live can be using the container, and leaving it
-// up would keep an ownerless container on the shared Docker VM (gt-ehlga).
+// up would keep an ownerless container on the shared Docker VM.
 // Anything else — an unlabeled or age-only debris container — is never
 // removed here.
-// A container carrying KeepLabel is left up here too, as it is by a reap (gt-awq73).
+// A container carrying KeepLabel is left up here too, as it is by a reap.
 func orphanRemover(rt ContainerRuntime, w io.Writer) func(ContainerVerdict) {
 	tried := map[string]bool{}
 	return func(verdict ContainerVerdict) {
@@ -147,7 +147,7 @@ func orphanRemover(rt ContainerRuntime, w io.Writer) func(ContainerVerdict) {
 		}
 		tried[verdict.Container.ID] = true
 		// Every verdict here is OwnerGone: the labels proved the container is
-		// the gate's, volume included (gt-kmjxq).
+		// the gate's, volume included.
 		if err := rt.Remove(verdict.Container.ID, RemoveOptions{Volumes: true}); err != nil {
 			fmt.Fprintf(w, "gt slot: could not remove orphaned %s (%s): %v. 'gt slot reap' will retry.\n",
 				verdict.Container.Display(), verdict.Reason, err)

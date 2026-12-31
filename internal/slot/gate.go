@@ -93,8 +93,8 @@ type RemoveOptions struct {
 	// An unlabelled lookalike — an operator's own dolthub/dolt-sql-server, a
 	// container named gt-dolt-dev — matches the same image/name substring as
 	// real debris, and nothing distinguishes its anonymous /var/lib/dolt
-	// volume from live data, so it is removed without -v and keeps its volume
-	// (gt-lsxps). Named volumes are never touched by -v either way.
+	// volume from live data, so it is removed without -v and keeps its volume.
+	// Named volumes are never touched by -v either way.
 	Volumes bool
 }
 

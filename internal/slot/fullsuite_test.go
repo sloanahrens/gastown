@@ -366,7 +366,7 @@ func TestFullSuite_DescendantUnderAWholeTreeHoldIsNotCapped(t *testing.T) {
 }
 
 // TestFullSuite_StaleMarkerDoesNotExemptTheCap: a marker outlives its hold in
-// every process spawned while it held (gt-off9), so a process carrying one is
+// every process spawned while it held, so a process carrying one is
 // not nested under a hold that is running now and still cedes to the cap.
 func TestFullSuite_StaleMarkerDoesNotExemptTheCap(t *testing.T) {
 	t.Parallel()
