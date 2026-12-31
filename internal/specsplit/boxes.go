@@ -14,7 +14,7 @@ import (
 // one package (such a spec is for Group), and a bullet naming the root package.
 //
 // The split answers the beads the package split cannot: a single-package bead
-// whose further boxes test code the first box's piece writes (gt-dvs3va).
+// whose further boxes test code the first box's piece writes.
 func GroupByBoxes(spec Spec) ([]FileGroup, error) {
 	dirs, err := newDirIndex(spec.Dirs)
 	if err != nil {

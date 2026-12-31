@@ -31,7 +31,7 @@ const (
 // All returns every Role Parse can produce. It is the enumeration half of the
 // single source of truth for actor construction: combined with Actor, it lets
 // a caller verify every actor string can be accounted for, instead of a
-// hand-maintained list kept in sync by hand (gt-9pn).
+// hand-maintained list kept in sync by hand.
 func All() []Role {
 	return []Role{Polecat, Crew, Unknown}
 }
@@ -65,14 +65,14 @@ func Parse(s string) (Role, string, string) {
 	// daemon/<job> (daemon/plugin for script plugins, daemon/spec-dispatch,
 	// daemon/patrol-scan, ...) is the daemon itself, never a polecat. Read
 	// through the rig/polecatName fallback below it was polecat "plugin" of
-	// rig "daemon", and gt sling refused every seat-refill dispatch (gt-vsc9w).
+	// rig "daemon", and gt sling refused every seat-refill dispatch.
 	if rig == "daemon" {
 		return Role(s), "", ""
 	}
 
 	switch parts[1] {
 	case "boot", "witness", "refinery":
-		// The boot, witness (gt-4k3fj.6.1) and refinery (gt-v4ssj.6) roles
+		// The boot, witness and refinery roles
 		// were deleted. A stale GT_ROLE of deacon/boot, <rig>/witness or
 		// <rig>/refinery is an unknown role, not a polecat of that name (a
 		// name the pool already reserves).

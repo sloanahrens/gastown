@@ -6,7 +6,7 @@
 // A running scratch project is a known holder of the host, not an unwrapped
 // container suite: it competes with nothing the town runs, so the container
 // gate neither waits behind it nor reaps it, and the install's quiet check
-// proceeds past it (gt-4gixm).
+// proceeds past it.
 //
 // That exemption is granted on what docker reports about a container, never on
 // what the container says about itself: a name, a label or an image alone is

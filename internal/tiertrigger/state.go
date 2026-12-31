@@ -152,7 +152,7 @@ type Package struct {
 // missing state file runs every package. A record whose commit can no longer
 // be diffed — history rewritten or garbage-collected — runs its package too,
 // since unreadable is not unchanged and one stale record must not stop the
-// sweep (gt-42nss). Those packages are also returned in unreadable with the
+// sweep. Those packages are also returned in unreadable with the
 // diff error, so the caller can name them: a persistently broken repository
 // otherwise turns every package into a full run with no signal (om).
 //

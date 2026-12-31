@@ -629,3 +629,7 @@ test_scope	polecat	"sh -c ls"	allow		gt-uvp2rq	04b2d2d978a1cce3eac7e29fbf6e4f6f7
 container_suite	polecat	"ls -l internal/cmd/testdata"	allow		gt-qhhl3y	d82598d8e01604e3002858d4e00ceeffef650d641141d30fdcd23dcbf38e5a0c
 dangerous	polecat	"ls -l internal/cmd/testdata"	allow		gt-qhhl3y	d82598d8e01604e3002858d4e00ceeffef650d641141d30fdcd23dcbf38e5a0c
 test_scope	polecat	"ls -l internal/cmd/testdata"	allow		gt-qhhl3y	d82598d8e01604e3002858d4e00ceeffef650d641141d30fdcd23dcbf38e5a0c
+# --- gt-gl4n5f: helpers removed with no verdict change; one real case per freeze guard carries the new stamp ---
+container_suite	polecat	"ls -l internal/cmd/testdata/guard_corpus.tsv"	allow		gt-gl4n5f	12b40dd937c0ddf934446191c9f524dbf7b8e178cc825cd8749b0e0c42e74de2
+dangerous	polecat	"ls -l internal/cmd/testdata/guard_corpus.tsv"	allow		gt-gl4n5f	12b40dd937c0ddf934446191c9f524dbf7b8e178cc825cd8749b0e0c42e74de2
+test_scope	polecat	"ls -l internal/cmd/testdata/guard_corpus.tsv"	allow		gt-gl4n5f	12b40dd937c0ddf934446191c9f524dbf7b8e178cc825cd8749b0e0c42e74de2

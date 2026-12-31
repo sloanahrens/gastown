@@ -6,7 +6,7 @@
 // restarts, kills or unhooks anything, and nothing reads the heartbeat except
 // to report it. The polecat heartbeat (internal/polecat/heartbeat.go) is a
 // different file with different readers; its consumers reap, which is why this
-// package does not share it (gt-3a6h6).
+// package does not share it.
 package overseer
 
 import (

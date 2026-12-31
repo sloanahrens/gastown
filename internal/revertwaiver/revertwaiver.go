@@ -3,8 +3,7 @@
 // A bead labeled deletes-by-spec directs its branch to remove the files its
 // description names, so the content those deletions revert is work, not a
 // stale tree. gt done's submit guard and checkpoint_dog's WIP guard both read
-// the waiver here, so the two cannot disagree on what a directed deletion is
-// (gt-p8k4i, gt-b8f9z).
+// the waiver here, so the two cannot disagree on what a directed deletion is.
 package revertwaiver
 
 import (
@@ -19,7 +18,7 @@ import (
 
 // Label marks a bead whose own description names the files its branch is meant
 // to delete. The label alone waives nothing, because the author of a bead can
-// label it (gt-b8f9z).
+// label it.
 const Label = "deletes-by-spec"
 
 // Note reports whether issue is a deletes-by-spec bead whose description names
@@ -63,14 +62,14 @@ func Paths(reverted []git.RevertedMerge, description string) (all, unnamed []str
 // slash is what makes it a directory: "internal/old" names no file under it,
 // and "internal/old/a.go" names that file only.
 //
-// The directory must be at least two components deep (gt-vjdkl). "internal/"
+// The directory must be at least two components deep. "internal/"
 // names nothing under it: a single top-level directory is prose, not a
 // directed deletion — a description that happens to say "rework internal/"
 // would otherwise waive the revert guard for the whole tree, far past the
 // bead's real scope.
 //
 // Either form must stand as a whole path rather than as a run of characters
-// inside a longer one (gt-j5q4i). A substring match only counts when path
+// inside a longer one. A substring match only counts when path
 // characters do not touch it, so "docs/README.md" does not name "README.md",
 // "internal/x.go.bak" does not name "internal/x.go", and "docs/" does not name
 // "mydocs/x.go" or "sub/docs/x.go" — a short path is not named by a longer one

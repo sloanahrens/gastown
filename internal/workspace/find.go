@@ -20,7 +20,7 @@ var ErrNotFound = errors.New("not in a Gas Town workspace")
 // running inside. Workspace resolution refuses to resolve to that root (or
 // anything inside it): test code and gt subprocesses whose cwd walks up into
 // the operator's real town behave as if no workspace were found, instead of
-// mutating production state (gt-lwi). Fixture towns in temp directories are
+// mutating production state. Fixture towns in temp directories are
 // unaffected.
 const EnvForbiddenTownRoot = "GT_TEST_FORBIDDEN_TOWN_ROOT"
 
@@ -87,7 +87,7 @@ func (e procEnv) guardForbiddenRoot(what, dir string) error {
 // under a `go test` binary it panics so an in-process resolver that reaches the
 // live town fails loudly at its call site rather than mutating production, and
 // everywhere else it returns the error so gt/bd subprocesses degrade to "no
-// town root" instead of crashing (gt-dr664).
+// town root" instead of crashing.
 //
 // Every in-process town-root resolver must route its refusal through here: a
 // resolver that returns the live root by some other path is exactly the leak
@@ -210,7 +210,7 @@ func FindFromCwdOrError() (string, error) {
 }
 
 // TownRootFromEnv is the one reader of the town root a process was spawned
-// with (gt-y3pgh.2): GT_TOWN_ROOT, the name the daemon, the tmux global
+// with: GT_TOWN_ROOT, the name the daemon, the tmux global
 // environment, and agent sessions all use. It does not check that the
 // directory is a town; callers that walk up from cwd consult it only when that
 // fails.

@@ -3,7 +3,7 @@
 //
 // The comparison exists because a worktree cut before a lockfile change
 // landed answers lint with the versions its setup installed: its lint passes
-// where the landing gate, which installs from the lockfile, fails (gt-wd12s).
+// where the landing gate, which installs from the lockfile, fails.
 // Only an npm tree is compared — one whose lockfile is pnpm-lock.yaml or
 // yarn.lock carries no package-lock.json to compare — and everything here is
 // a report for a caller to phrase, never a verdict.

@@ -8,7 +8,7 @@ import (
 )
 
 // gateRunPrefix opens the comment a failed or unrunnable local gate leaves on
-// the bead (gt-13dre6.17): "GATE RUN: " then the verdict and the wall.
+// the bead: "GATE RUN: " then the verdict and the wall.
 const gateRunPrefix = "GATE RUN: "
 
 // GateFacts reads the gate figures recorded on one bead: the last READY TO LAND

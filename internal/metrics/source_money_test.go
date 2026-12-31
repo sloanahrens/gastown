@@ -187,7 +187,7 @@ func TestSourceMoneyReadsTheCostPanelsFiles(t *testing.T) {
 }
 
 // A window spanning under six hours has no measured pace: the column stays nil
-// rather than reading as a measured zero (gt-45bddc).
+// rather than reading as a measured zero.
 func TestSourceMoneyPaceIsNilWhenTooYoung(t *testing.T) {
 	t.Parallel()
 	plan, _, _ := moneyTestPaths()

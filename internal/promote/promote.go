@@ -3,9 +3,9 @@
 //
 // It is the one thing that pushes a rig's main to GitHub: the red-main owner
 // calls the step on a green post-land verdict, and the tier sweep calls the
-// same step once a cycle covers every tier green (gt-fn9e6.38), so promotion
+// same step once a cycle covers every tier green, so promotion
 // rides the check that decides main is green instead of a Forgejo push mirror
-// that pushes every commit before any check has run (gt-fn9e6.37).
+// that pushes every commit before any check has run.
 //
 // A promotion never blocks the landing or post-land run it rides in: every
 // failure — a target that moved, an unreachable GitHub, a rejected push — is
@@ -61,8 +61,7 @@ type shallowRepo interface {
 
 // State is what a rig's promotion remembers between verdicts. It lives inside
 // the red-main state JSON (landworker.MainState) so the main verdict's owner
-// and every reader of a rig's promotion share one record and one file
-// (gt-fn9e6.38).
+// and every reader of a rig's promotion share one record and one file.
 type State struct {
 	// LastPromoted is the commit the target's main was last advanced to, or
 	// found already holding: a promotion that needs no push still records the
@@ -209,7 +208,7 @@ func (p *Promoter) Promote(st State, commit string) State {
 	// walk the real history instead.
 	pushEnv := append(p.keyEnv(), "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=pack.useBitmaps", "GIT_CONFIG_VALUE_0=false")
 	// A shallow boundary commit names a parent no pack holds, and GitHub's
-	// index-pack refuses the push, so the history is made whole first (gt-i38gi2).
+	// index-pack refuses the push, so the history is made whole first.
 	if err := p.unshallow(); err != nil {
 		p.logf("making the repository complete before pushing %s: %v", short(commit), err)
 		return p.recordError(st, fmt.Sprintf("making the repository complete before pushing %s: %v", short(commit), err))
@@ -339,7 +338,7 @@ func (p *Promoter) logf(format string, args ...any) {
 		return
 	}
 	// "promote" is this package's own component tag, not a caller's: two
-	// callers promote (gt-fn9e6.38), so a line naming either is wrong for the
+	// callers promote, so a line naming either is wrong for the
 	// other. The rig still leads the message, which is the position gt tail
 	// attributes a daemon line by.
 	p.Logf("promote: %s: %s", p.Rig, p.scrub(fmt.Sprintf(format, args...)))

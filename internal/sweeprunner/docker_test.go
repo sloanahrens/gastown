@@ -100,7 +100,7 @@ func TestDockerRenderGolden(t *testing.T) {
 // packages' half of the run: internal/testutil finds Docker with `docker info`
 // and dials a started Dolt container at 127.0.0.1:<published port>. Two
 // containers on a bridge network share no namespace, so the runner joins the
-// sidecar's, and the engine listens on that shared loopback (gt-9lmam).
+// sidecar's, and the engine listens on that shared loopback.
 // Mutation: give the runner the run's bridge network instead of
 // container:<sidecar> and a published port is not on its 127.0.0.1; drop the
 // sidecar's --host and the privileged engine answers whatever the run network
@@ -186,7 +186,7 @@ func TestDockerRenderPassesTheTiersItWasGiven(t *testing.T) {
 	}
 }
 
-// TestSpecBudgetTier: a Spec naming the budget tier is valid (gt-lomzfp).
+// TestSpecBudgetTier: a Spec naming the budget tier is valid.
 func TestSpecBudgetTier(t *testing.T) {
 	t.Parallel()
 	spec := goldenSpec()
@@ -288,7 +288,7 @@ type specRow struct {
 }
 
 // invalidSpecRows are the Specs every backend refuses, held in one table so a
-// row added for one backend is held to the other (gt-7zy61).
+// row added for one backend is held to the other.
 var invalidSpecRows = []specRow{
 	{"rig escapes its directory", "rig", func(s *Spec) { s.Rig = "../x" }},
 	{"rig is empty", "rig", func(s *Spec) { s.Rig = "" }},
@@ -397,7 +397,7 @@ func TestDockerRenderTeardownRemovesEveryObjectItMade(t *testing.T) {
 // TestDockerRenderGivesEachRunItsOwnObjects is the single-run invariant: every
 // object a run makes is named for that run, so a rerun of one rig and sha neither
 // inherits the first run's engine state nor has its objects removed by the other
-// run's teardown (gt-74ix9).
+// run's teardown.
 func TestDockerRenderGivesEachRunItsOwnObjects(t *testing.T) {
 	t.Parallel()
 	first, second := goldenSpec(), goldenSpec()
@@ -436,7 +436,7 @@ func TestDockerRenderGivesEachRunItsOwnObjects(t *testing.T) {
 
 // TestDockerRenderTeardownRunsAfterAFailedStart is the caller contract: the
 // runner step fails, and the run still removes every object the steps before it
-// made, each one named for this run alone (gt-74ix9).
+// made, each one named for this run alone.
 func TestDockerRenderTeardownRunsAfterAFailedStart(t *testing.T) {
 	t.Parallel()
 	spec := goldenSpec()
@@ -486,7 +486,7 @@ func TestDockerRenderTeardownRunsAfterAFailedStart(t *testing.T) {
 
 // TestTiersOrDefaultIsTheSweepsOwnDefault holds a run naming no tier to the tiers
 // a tier-sweep command line naming none runs, so the two lists cannot drift and a
-// run through the runner tests what a host sweep tests (gt-74ix9).
+// run through the runner tests what a host sweep tests.
 func TestTiersOrDefaultIsTheSweepsOwnDefault(t *testing.T) {
 	t.Parallel()
 	var host tiersweep.Host
@@ -591,7 +591,7 @@ func TestRunnerArgvDropsToThePolecatUser(t *testing.T) {
 	}
 }
 
-// The sweep sidecar runs SweepDindImage, followed by dockerd as its command (gt-2u79h).
+// The sweep sidecar runs SweepDindImage, followed by dockerd as its command.
 func TestDockerSidecarUsesTheSweepDindPinAndNamesDockerd(t *testing.T) {
 	t.Parallel()
 	if !sweepDindPinShape.MatchString(templates.SweepDindImage) {

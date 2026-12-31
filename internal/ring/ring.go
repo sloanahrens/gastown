@@ -9,7 +9,7 @@
 // signature covers are unambiguous: every signed field is length-prefixed,
 // so no two records share a signed form (canonical). Hold is the one reader
 // that acts on the Ring: the dispatch hold, the sling path and the supervisor
-// call it (gt-6mlik.5).
+// call it.
 package ring
 
 import (

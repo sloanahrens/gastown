@@ -714,7 +714,7 @@ func TestImagePinDurabilityHTTPRedirect(t *testing.T) {
 // TestImagePinDurabilityHTTPPlainHost drives the acceptance case: a host the
 // caller lists in PlainHosts is asked over http, token request included, and
 // every other host over https; a realm or a redirect that leaves a listed host
-// for another host is refused (gt-ex30sp).
+// for another host is refused.
 func TestImagePinDurabilityHTTPPlainHost(t *testing.T) {
 	t.Parallel()
 	digest := digestFor(0x58)
@@ -764,7 +764,7 @@ func TestImagePinDurabilityHTTPPlainHost(t *testing.T) {
 }
 
 // TestBlobExistsOverAPlainHost drives the blob half of the listed-host rule: a
-// blob on a listed host is asked over http, its token request too (gt-ex30sp).
+// blob on a listed host is asked over http, its token request too.
 func TestBlobExistsOverAPlainHost(t *testing.T) {
 	t.Parallel()
 	digest := digestFor(0x59)

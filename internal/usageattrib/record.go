@@ -269,7 +269,7 @@ func subagentShare(sub, total int64) float64 {
 	return float64(sub) / float64(total)
 }
 
-// unsafeFileChars matches the characters usage-attrib's safe() replaces in a bead name (gt-6qc3nw).
+// unsafeFileChars matches the characters usage-attrib's safe() replaces in a bead name.
 var unsafeFileChars = regexp.MustCompile(`[^A-Za-z0-9._-]`)
 
 // recordsSubdir is the directory under the usage root that holds one record file per bead and kind.

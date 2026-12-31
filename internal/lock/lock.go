@@ -9,7 +9,7 @@
 // A lock is stale only on evidence that the process which wrote it is gone: no
 // process has the pid, or the pid is live under a start token other than the
 // recorded one, which is what a reader sees once the writer died and the kernel
-// handed its number to a stranger (gt-xa65s). Stale locks are automatically
+// handed its number to a stranger. Stale locks are automatically
 // cleaned up.
 package lock
 
@@ -97,7 +97,7 @@ func (l *LockInfo) holderGone(table processTable) bool {
 // live holder gone hands a running agent's identity to a second one. The
 // evidence is a pid with no process, or a pid that carries a start token other
 // than the recorded one — a pid whose process died and whose number the kernel
-// reused, the case a bare pid reads as a live holder (gt-xa65s). A lock that
+// reused, the case a bare pid reads as a live holder. A lock that
 // recorded no token is that pid rule from before the token existed: its live
 // pid keeps the lock, since nothing in it can be disproved.
 func (l *LockInfo) holder(table processTable) (held bool, gone string) {
@@ -342,7 +342,7 @@ func (l *Lock) write(sessionID string) error {
 		Hostname:   hostname,
 	}
 	// The start token is what lets a later reader tell this process from
-	// whichever process the kernel hands the pid to next (gt-xa65s).
+	// whichever process the kernel hands the pid to next.
 	if token, alive := l.table(os.Getpid()); alive && token != "" {
 		info.Start = token
 	}

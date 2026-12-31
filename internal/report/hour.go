@@ -341,7 +341,7 @@ type reportSweepTier struct {
 	FailedNames []string `json:"failed_names,omitempty"`
 	// SHA is the tip this tier's verdict was taken at. It is the record's own
 	// last_sha for a tier the last cycle ran, and an earlier tip for a tier
-	// that cycle never reached (gt-euxf1).
+	// that cycle never reached.
 	SHA string `json:"sha,omitempty"`
 }
 
@@ -771,7 +771,7 @@ func (r HourRun) refillEpisodes() ([]reportEpisode, error) {
 }
 
 // reportTierSweepPath is one rig's tier-sweep record, which the daemon's
-// hourly sweep job writes (gt-vsct7.5).
+// hourly sweep job writes.
 func reportTierSweepPath(townRoot, rig string) string {
 	return filepath.Join(constants.TownRuntimePath(townRoot), "tier-sweep", rig+".json")
 }
@@ -895,8 +895,8 @@ func (r HourRun) collectSpend(doc *HourDoc) {
 }
 
 // collectAttention reads the daemon's attention state. A state.json that is
-// not there is unavailable, not empty: until the daemon's attention job runs
-// (gt-vsct7.2), no queue exists, and an empty queue and an unwritten one must
+// not there is unavailable, not empty: until the daemon's attention job runs,
+// no queue exists, and an empty queue and an unwritten one must
 // not read the same.
 func (r HourRun) collectAttention(doc *HourDoc) {
 	path := attention.StatePath(r.TownRoot)
@@ -1054,8 +1054,7 @@ func (r HourRun) renderSection(name string, doc *HourDoc) {
 				for _, tier := range s.Tiers {
 					// The tier's own tip: a cycle that did not reach a tier
 					// leaves the earlier verdict, and dating it by the last
-					// cycle's tip would name a commit nothing judged it at
-					// (gt-euxf1).
+					// cycle's tip would name a commit nothing judged it at.
 					r.row("%s  %s %s  %d passed, %d failed%s  sha %s  %s",
 						s.Rig, tier.Tier, reportOrDash(tier.Verdict), tier.Passed, tier.Failed,
 						reportFailedNames(tier.FailedNames), reportOrDash(shortHash(tier.SHA)), r.tierAge(s, tier))
@@ -1109,7 +1108,7 @@ func (r HourRun) sweptAge(t *time.Time) string {
 }
 
 // tierAge dates a tier's verdict only when the last cycle ran it: an empty
-// last_sha dates nothing, so two missing SHAs must not match (gt-euxf1).
+// last_sha dates nothing, so two missing SHAs must not match.
 func (r HourRun) tierAge(s reportSweepRig, tier reportSweepTier) string {
 	if s.LastSHA == "" || tier.SHA != s.LastSHA {
 		return "run time unknown, not in last cycle"

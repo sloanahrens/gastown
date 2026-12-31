@@ -511,7 +511,7 @@ func (m *Manager) SetNameAvoider(avoid func(string) bool) {
 
 // lockPolecat acquires an exclusive file lock for a specific polecat.
 // This prevents concurrent gt processes from racing on the same polecat's
-// filesystem operations (Add, Remove, RepairWorktree).
+// filesystem operations (Add, Remove, RepairWorktreeWithOptions).
 // Caller must defer fl.Unlock().
 func (m *Manager) lockPolecat(name string) (*flock.Flock, error) {
 	lockDir := filepath.Join(m.rig.Path, ".runtime", "locks")
@@ -2222,20 +2222,6 @@ func (m *Manager) ReleaseName(name string) {
 	_ = m.namePool.Save() // non-fatal: state file update
 }
 
-// RepairWorktree repairs a stale polecat by removing it and creating a fresh worktree.
-// This is NOT for normal operation - it handles reconciliation when AllocateName
-// returns a name that unexpectedly already exists (stale state recovery).
-//
-// The polecat starts with the latest code from origin/<default-branch>.
-// The name is preserved (not released to pool) since we're repairing immediately.
-// force controls whether to bypass uncommitted changes check.
-//
-// Branch naming: Each repair gets a unique branch (polecat/<name>-<timestamp>).
-// Old branches are left for garbage collection - they're never pushed to origin.
-func (m *Manager) RepairWorktree(name string, force bool) (*Polecat, error) {
-	return m.RepairWorktreeWithOptions(name, force, AddOptions{})
-}
-
 // removeFailedRepairWorktree tears down a repaired worktree that a failure
 // after the old clone was removed left at newClonePath, and polecatDir with it,
 // so m.exists(name) does not keep reporting a polecat whose clone is gone.
@@ -2247,7 +2233,10 @@ func removeFailedRepairWorktree(g gitRepo, polecatDir, newClonePath string) {
 }
 
 // RepairWorktreeWithOptions repairs a stale polecat and creates a fresh worktree with options.
-// This is NOT for normal operation - see RepairWorktree for context.
+// This is NOT for normal operation: it reconciles a name AllocateName returned
+// that unexpectedly already exists. Each repair gets a unique branch; old ones
+// are left for garbage collection and never pushed. force bypasses the
+// uncommitted-changes check.
 // Allows setting hook_bead atomically at repair time.
 // After repair, uses new structure: polecats/<name>/<rigname>/
 func (m *Manager) RepairWorktreeWithOptions(name string, force bool, opts AddOptions) (*Polecat, error) {
@@ -3729,7 +3718,7 @@ func (m *Manager) measureHostWorktreeFacts(facts *WorkstateFacts, fields *beads.
 	// It measures the same three facts as ProbeLiveGitState, then overlays MR
 	// target refs onto UnpushedCommits, so the count here can only be lower
 	// (less likely to block) than the list path's standalone probe.
-	// NOTE: this probe deliberately does NOT require IsWorktreeRoot, unlike
+	// NOTE: this probe deliberately does NOT require isWorktreeRoot, unlike
 	// ProbeLiveGitState. This path is also the reclaim gate for structurally
 	// broken polecats, whose whole point is that the worktree is gone or
 	// broken and there is nothing of its own left to measure. Making

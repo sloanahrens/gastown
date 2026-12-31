@@ -1,6 +1,6 @@
 // Package ringtest mints Ring records into a temporary town for other
 // packages' tests, so a test that needs a valid, waned or tampered One does
-// not hand-build one and get the signing fields subtly wrong (gt-6mlik.1).
+// not hand-build one and get the signing fields subtly wrong.
 package ringtest
 
 import (

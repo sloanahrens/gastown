@@ -260,13 +260,8 @@ func (d *slingDeps) scheduleSlingBead(beadID, rigName string, opts ScheduleOptio
 	return nil
 }
 
-// runBatchSchedule schedules multiple beads for deferred dispatch.
-// Returns error when all schedule attempts fail.
-func runBatchSchedule(beadIDs []string, rigName, townRoot string) error {
-	return runBatchScheduleWith(slingOptionsFromFlags(), beadIDs, rigName, townRoot)
-}
-
-// runBatchScheduleWith is runBatchSchedule with opts in place of the flags.
+// runBatchScheduleWith schedules multiple beads for deferred dispatch with the
+// options in o. It returns an error when all schedule attempts fail.
 func runBatchScheduleWith(o slingOptions, beadIDs []string, rigName, townRoot string) error {
 	if o.dryRun {
 		fmt.Printf("%s Would schedule %d beads to rig '%s':\n", style.Bold.Render("📋"), len(beadIDs), rigName)

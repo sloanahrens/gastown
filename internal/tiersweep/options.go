@@ -112,7 +112,7 @@ type Options struct {
 	NoSlot bool
 	// WorkDir is the absolute work tree a runner gave the sweep with --root: the
 	// gt binary is built under it, so the runner's deletion of the tree takes
-	// the binary with it (gt-pnzx3m). Empty on a host sweep, and for a relative
+	// the binary with it. Empty on a host sweep, and for a relative
 	// --root, which builds under a temporary directory instead.
 	WorkDir string
 }
@@ -182,8 +182,8 @@ type Host struct {
 	// Remove, RemoveAll, ReadDir, Lstat and MakeWritable are the only ways Run
 	// reaches a filesystem for cleanup, and it fills no os default for them: a
 	// host that leaves RemoveAll, ReadDir or Lstat nil has every cleanup skipped,
-	// and a nil Remove keeps the resume record, each named once on stderr
-	// (gt-xk9my); a nil MakeWritable only means a failed removal is not retried.
+	// and a nil Remove keeps the resume record, each named once on stderr;
+	// a nil MakeWritable only means a failed removal is not retried.
 	RemoveAll func(path string) error
 	// MakeWritable gives the directories under path their write bit, so removeTree
 	// can retry a removal a read-only module cache failed; nil is no retry.
@@ -270,7 +270,7 @@ func ParseOptions(args []string, host Host) (Options, error) {
 // for a package it skips entirely, or the -skip pattern for a package that
 // runs some of its tests. The first entry that names a pattern wins. An entry
 // that stops at the third colon names none, so it changes nothing and a later
-// entry for the same package still applies (gt-jtyrs).
+// entry for the same package still applies.
 func SkipFor(list, tier, pkg string) (whole bool, pattern string) {
 	prefix := tier + ":" + pkg
 	for _, entry := range strings.Fields(list) {

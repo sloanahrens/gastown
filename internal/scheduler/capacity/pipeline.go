@@ -36,7 +36,7 @@ type SlingContextFields struct {
 	// BlockerOverrideActor is the operator who slung the bead with
 	// --ignore-blockers. The queue dispatches as the daemon, so without this the
 	// comment the dispatch leaves would name the daemon instead of the person
-	// who took the risk (gt-e3hl2).
+	// who took the risk.
 	BlockerOverrideActor string `json:"blocker_override_actor,omitempty"`
 	Mode                 string `json:"mode,omitempty"`
 	DispatchFailures     int    `json:"dispatch_failures,omitempty"`
@@ -134,7 +134,7 @@ func BlockerAware(readyIDs map[string]bool) ReadinessFilter {
 // Messaging-labeled beads (gt:message / gt:handoff / gt:merge-request) are
 // filtered out defensively before any capacity math runs. They are inter-agent
 // communication artifacts and never dispatchable work; if any survived earlier
-// filtering they must not reach a polecat (gt-el4).
+// filtering they must not reach a polecat.
 func PlanDispatch(availableCapacity, batchSize int, ready []PendingBead) DispatchPlan {
 	ready, msgSkipped := FilterMessagingBeads(ready)
 
@@ -231,10 +231,9 @@ type DispatchParams struct {
 	ReviewOnly   bool
 	HookRawBead  bool
 	// IgnoreBlockers is the operator's override, carried through the queue so
-	// a deferred sling dispatches what the sling that queued it would have
-	// (gt-e3hl2).
+	// a deferred sling dispatches what the sling that queued it would have.
 	IgnoreBlockers bool
-	// BlockerOverrideActor is who that override's comment names (gt-e3hl2).
+	// BlockerOverrideActor is who that override's comment names.
 	BlockerOverrideActor string
 }
 
