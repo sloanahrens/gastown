@@ -9,7 +9,7 @@ import (
 // overseerRunningSeats reports how many polecat seats are working. It reads
 // without sweeping stale reservations, so a heartbeat check does not change the
 // town, and it returns a snapshot error rather than a zero: a caller must not
-// read an unreadable town as an idle one (gt-1l9x7e).
+// read an unreadable town as an idle one.
 func overseerRunningSeats(townRoot string, snapshot func(townRoot string, clean bool) (schedulerrun.Seats, error)) (int, error) {
 	seats, err := snapshot(townRoot, false)
 	if err != nil {
@@ -20,8 +20,8 @@ func overseerRunningSeats(townRoot string, snapshot func(townRoot string, clean 
 
 // overseerSeats reports the seat picture the overseer beat reads. It scans
 // every seat with polecatSeatSnapshotForTown, because the admission snapshot
-// behind schedulerSeats reports Working 0 at scheduler.max_polecats -1 or 0
-// (gt-k7qlpp). A scan error is returned as it comes.
+// behind schedulerSeats reports Working 0 at scheduler.max_polecats -1 or 0.
+// A scan error is returned as it comes.
 func overseerSeats(townRoot string, _ bool) (schedulerrun.Seats, error) {
 	snapshot, err := polecatSeatSnapshotForTown(slingStores{}, townRoot, townRegistry(), nil)
 	if err != nil {

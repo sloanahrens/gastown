@@ -22,7 +22,7 @@ type liveSeatCounter func(polecatName string) bool
 // cannot classify, and a gateway that did not answer all count. Only the
 // gateway's affirmative "gone" (polecat.SandboxSeatGitState's live source) does
 // not: a sandbox seat's directory is a seed worktree the sandbox never writes
-// to, so nothing live is left behind it (gt-xlazq).
+// to, so nothing live is left behind it.
 //
 // mgr.SeatFields answers the seat's agent from its intent record alone, and no
 // agent bead is read. A record that cannot be read returns true without asking

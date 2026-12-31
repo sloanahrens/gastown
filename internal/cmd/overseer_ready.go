@@ -33,7 +33,7 @@ func overseerBacklog(board func() specBoardRead, records func() ([]session.Sandb
 // countUnheldCandidates is the number of ready candidates no live sandbox
 // record holds: the dispatcher skips a candidate whose id a record's branch
 // names (specdispatch.LiveSeatHold), so the overseer beat's backlog must not
-// count it (gt-ic2vsw). gt-abc is counted while a record names gt-abcd, because
+// count it. gt-abc is counted while a record names gt-abcd, because
 // the hold matches a whole id token and not a shared prefix.
 func countUnheldCandidates(candidates []specCandidate, records []session.SandboxRecord) int {
 	n := 0

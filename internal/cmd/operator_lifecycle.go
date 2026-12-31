@@ -1,4 +1,4 @@
-// Operator kill and respawn verbs, through the supervisor (gt-4k3fj.4.1).
+// Operator kill and respawn verbs, through the supervisor.
 //
 // The supervisor is the one place a session is killed or replaced, so every
 // operator verb that does either goes through it and lands in
@@ -13,7 +13,7 @@
 //     dead session (--resume, or a zombie), gt crew at reviving an exited
 //     runtime. An e-stop means no restarts.
 //
-// Slice 2 (gt-4k3fj.4.1.1), per verb:
+// Slice 2, per verb:
 //
 //   - Stop: gt session stop, gt polecat nuke (and gt polecat stale
 //     --cleanup, which nukes), gt rig shutdown/stop/dock's polecat stops
