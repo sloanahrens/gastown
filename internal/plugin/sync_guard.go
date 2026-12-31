@@ -131,7 +131,7 @@ func insidePluginDir(p string) bool {
 // safe to replace. The plugin's declared binary and its per-OS build are build
 // outputs, not edits, whether or not the source has them: a rebuilt copy
 // differs by its build stamp rather than by an operator's hand, and plugin.md
-// names exactly the path the runner execs (gt-tpg0p.3). A source without that
+// names exactly the path the runner execs. A source without that
 // binary keeps the runtime one: the copy carries the bin/ files the source
 // lacks, so the plugin keeps its entry point. With nil history every other
 // differing file counts (fail closed).

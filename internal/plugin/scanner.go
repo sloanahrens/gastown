@@ -320,7 +320,7 @@ func pluginFrontmatter(content []byte) (*PluginFrontmatter, string, error) {
 // declaredBinaryOf returns the binary path a plugin directory's plugin.md
 // declares, relative to that directory, or "" when it declares none or cannot
 // be read. The sync guard reads it to tell a rebuilt build artifact from an
-// operator edit (gt-tpg0p.3).
+// operator edit.
 func declaredBinaryOf(pluginDir string) string {
 	content, err := os.ReadFile(filepath.Join(pluginDir, "plugin.md"))
 	if err != nil {
@@ -337,9 +337,9 @@ func declaredBinaryOf(pluginDir string) string {
 // way DiscoverAll dedupes it, and reports the scan's error rather than "plugin
 // not found" when discovery itself fails.
 func (s *Scanner) GetPlugin(name string) (*Plugin, error) {
-	// A plugin is identified by frontmatter name, not directory name (gt-v19m3),
+	// A plugin is identified by frontmatter name, not directory name,
 	// so finding one costs a full scan; each caller is a one-shot CLI command, so
-	// that scan is the command's cost (gt-ontk4).
+	// that scan is the command's cost.
 	plugins, err := s.DiscoverAll()
 	if err != nil {
 		return nil, err

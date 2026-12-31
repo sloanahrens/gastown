@@ -108,7 +108,7 @@ type ExecutionType string
 
 const (
 	// ExecTypeAgent is the default: markdown instructions for an agent. Nothing
-	// runs them automatically since the dog pack was retired (gt-ckunw).
+	// runs them automatically since the dog pack was retired.
 	ExecTypeAgent ExecutionType = "agent"
 
 	// ExecTypeScript means the daemon executes the plugin's command, binary,
@@ -164,7 +164,7 @@ type Execution struct {
 	// script plugin would share one exit code's meaning, so a plugin that
 	// happens to exit 3 for an unrelated reason (a shell builtin, a tool it
 	// shells out to) would have a real failure silently swallowed as a
-	// deferral (gt-oqbw).
+	// deferral.
 	AllowDeferredExit bool `json:"allow_deferred_exit,omitempty" toml:"allow_deferred_exit,omitempty"`
 }
 
