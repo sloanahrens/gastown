@@ -1,7 +1,6 @@
 # Property Layers: Multi-Level Configuration
 
 > Implementation guide for Gas Town's configuration system.
-> Created: 2025-01-06
 
 ## Overview
 
@@ -98,7 +97,7 @@ Each rig has an identity bead for operational state:
 id: gt-rig-gastown
 type: rig
 name: gastown
-repo: git@github.com:steveyegge/gastown.git
+repo: git@github.com:sloanahrens/gastown.git
 prefix: gt
 
 labels:
@@ -301,79 +300,11 @@ rig is skipped.
 
 ## Role Directives and Formula Overlays
 
-Directives extend the property layer model to agent behavior, with the same
-rig > town > system precedence as other config. Overlays add a single
-town-wide layer and no rig layer.
-
-### Directives (Behavioral Policy)
-
-Per-role Markdown files that modify agent behavior at prime time:
-
-```
-SYSTEM LAYER:   Embedded role template (compiled in)
-                        │ if directive exists
-                        ▼
-CENTRAL LAYER:  <town>/directives/_common.md  (every role, every rig)
-                <town>/directives/<role>.md
-                        │ concatenated with
-                        ▼
-RIG LAYER:      <town>/<rig>/.gastown/directives/_common.md (every role in that rig)
-                <town>/<rig>/.gastown/directives/<role>.md
-```
-
-`<town>` is the town root (`~/gt` on a default install). `<town>/directives/` is
-the deployed copy of the repo file: the gastown repo's `directives/` is the
-source, and the install writes this copy, which is never edited by hand. A rig's
-own layer sits in that rig's own repo. The pre-gt-oz73l directories
-`<town>/gastown/mayor/rig/directives/` (central) and `<town>/<rig>/directives/`
-(rig) are a fallback: a file there is read only when the layer's own path has no
-file of that name, and the reader logs the legacy path once. A rig's old
-`<town>/<rig>/mayor/rig/.gastown/directives/` is no longer read; when it is there
-and the rig's own directory is not, the reader logs once, naming both paths.
-
-Every file that exists concatenates, broadest first: central `_common`, rig
-`_common`, central `<role>`, rig `<role>`. The most specific file appears last
-and wins conflicts (same as CSS specificity — later rules override earlier
-ones).
-
-`gt prime` renders the files for the role it primes, at an agent's spawn into
-its system prompt file. A session with an empty `GT_ROLE`, or one run from the
-town root, resolves to the unknown role, which owns no file: only `_common.md`
-reaches it.
-
-A file named for no role loads for no one. `gt directive list` marks it
-`UNUSED (no such role)`, `gt doctor` warns, and `gt prime` prints the list;
-none of them delete it.
-
-### Overlays (Formula Modifications)
-
-Per-formula TOML files that modify individual steps:
-
-```
-SYSTEM LAYER:   Embedded formula (compiled in)
-                        │ if overlay exists
-                        ▼
-TOWN LAYER:     ~/gt/formula-overlays/<formula>.toml
-```
-
-Unlike directives, overlays have no rig layer: there is one overlay dir
-(gt-fd2cu.3).
-
-### Precedence Summary
-
-| Config Type | Town + Rig Interaction | Rationale |
-|-------------|----------------------|-----------|
-| Rig properties | First non-nil wins (override) | Standard config lookup |
-| Integer properties | Values stack (additive) | Allows adjustments |
-| Role directives | Concatenate (rig last) | Additive policy; rig gets last word |
-| Formula overlays | One town-wide layer; no rig copy | A single copy leaves nothing to reconcile (gt-fd2cu.3) |
-
-See [directives-and-overlays.md](directives-and-overlays.md) for the full
-reference with TOML format, examples, and `gt doctor` integration.
+See [directives-and-overlays.md](directives-and-overlays.md) for how role
+directives and formula overlays layer over these properties.
 
 ## Related Documents
 
-- `~/gt/docs/hop/PROPERTY-LAYERS.md` - Strategic architecture
 - `wisp-architecture.md` - Wisp system design
 - `agent-as-bead.md` - Agent identity beads (similar pattern)
 - [directives-and-overlays.md](directives-and-overlays.md) - Full reference
