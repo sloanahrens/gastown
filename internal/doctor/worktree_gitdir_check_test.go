@@ -382,7 +382,7 @@ func (indexUnreadableGit) WorktreeAddExistingForce(string, string) error {
 func (indexUnreadableGit) ReadTreeHead() error { return errReadTree }
 
 // A worktree registered by hand and left with no index reads as every tracked
-// file staged for deletion (gt-n9ps4). When populating the index fails, Fix
+// file staged for deletion. When populating the index fails, Fix
 // must report that worktree and the cause rather than claim the repair worked.
 func TestWorktreeGitdirCheck_FixReportsIndexPopulateFailure(t *testing.T) {
 	t.Parallel()

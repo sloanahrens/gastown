@@ -10,7 +10,7 @@ import (
 
 // writeTownRoutes writes a town's routes file in a temporary directory, so the
 // checks that read it read nothing outside the test. The path is spelled out
-// here rather than taken from the function under test (gt-rtxfy).
+// here rather than taken from the function under test.
 func writeTownRoutes(t *testing.T, routes string) string {
 	t.Helper()
 	town := t.TempDir()

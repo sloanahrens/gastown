@@ -93,7 +93,7 @@ func (c *ZombieSessionCheck) Run(ctx *CheckContext) *CheckResult {
 
 		// Check if Claude is running in this session. A failed query is
 		// UNKNOWN, never dead: under load `tmux show-environment` times out and
-		// the old error-dropping check turned that into a zombie kill (gt-fcxe9.1).
+		// the old error-dropping check turned that into a zombie kill.
 		alive, err := t.IsAgentAliveChecked(sess)
 		switch {
 		case err != nil:
@@ -144,7 +144,7 @@ func (c *ZombieSessionCheck) Run(ctx *CheckContext) *CheckResult {
 	}
 }
 
-// DestructiveFix marks this repair as destructive (gt-638go.3): it kills tmux sessions.
+// DestructiveFix marks this repair as destructive: it kills tmux sessions.
 func (c *ZombieSessionCheck) DestructiveFix() bool { return true }
 
 // Fix kills all zombie sessions (tmux sessions with no Claude running).
@@ -170,7 +170,7 @@ func (c *ZombieSessionCheck) Fix(ctx *CheckContext) error {
 		// Between Run() identifying zombies and Fix() killing them,
 		// a Claude process may have started (e.g., session was restarted).
 		// Only a confirmed "not alive" answer proceeds; a query error is
-		// UNKNOWN and the session is left alone (gt-fcxe9.1).
+		// UNKNOWN and the session is left alone.
 		if alive, err := t.IsAgentAliveChecked(sess); err != nil || alive {
 			continue
 		}
@@ -180,7 +180,7 @@ func (c *ZombieSessionCheck) Fix(ctx *CheckContext) error {
 			events.SessionDeathPayload(sess, "unknown", "zombie cleanup", events.CallerDoctor))
 
 		// Through the supervisor: a parked seat or an e-stop refuses, and the
-		// kill is logged with its actor (gt-4k3fj.3).
+		// kill is logged with its actor.
 		if err := killSessionForFix(ctx, t, sess, "zombie cleanup"); err != nil {
 			lastErr = err
 		}

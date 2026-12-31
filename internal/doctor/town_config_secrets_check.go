@@ -8,8 +8,8 @@ import (
 )
 
 // TownConfigSecretsCheck warns about agent env values in
-// settings/config.json that hold a token in plain text, by key path only
-// (gt-y3pgh.5). Tokens belong in settings/daemon.env, referenced by name.
+// settings/config.json that hold a token in plain text, by key path only.
+// Tokens belong in settings/daemon.env, referenced by name.
 // The town refuses to load them once secrets.refuse_literals is set; then
 // TownConfigParseCheck reports the refusal and this check has nothing to say.
 // It has no gt doctor fix: moving tokens is gt config secrets migrate, run by the

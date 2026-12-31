@@ -160,7 +160,7 @@ func (c *RigsRegistryExistsCheck) Run(ctx *CheckContext) *CheckResult {
 
 	// Name the file the registry was read from: on a migrated town
 	// mayor/rigs.json does not exist, and naming it sends an operator to a
-	// file nothing reads (gt-cfdqw).
+	// file nothing reads.
 	return &CheckResult{
 		Name:    c.Name(),
 		Status:  StatusOK,
