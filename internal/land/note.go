@@ -472,38 +472,6 @@ func parseRejectionBlock(block string) (RejectionNote, bool) {
 	return n, true
 }
 
-// RejectionForAttempt returns the MERGE REJECTION block that opened attempt in
-// notes: the review block carrying that attempt, or a gate or policy block of
-// the same count where no review block carries it.
-//
-// ParseRejectionNote reads the last block of the text it is given, so each
-// block is cut out up to the next header before it is parsed. The rework pass
-// labels a recorded round by it, so it lives beside the format it reads.
-func RejectionForAttempt(notes string, attempt int) (RejectionNote, bool) {
-	starts := rejectionBlockRE.FindAllStringIndex(notes, -1)
-	var review, other RejectionNote
-	haveReview, haveOther := false, false
-	for i, s := range starts {
-		end := len(notes)
-		if i+1 < len(starts) {
-			end = starts[i+1][0]
-		}
-		rej, parsed := ParseRejectionNote(notes[s[0]:end])
-		if !parsed || rej.Attempt != attempt {
-			continue
-		}
-		if rej.Kind == "" || rej.Kind == string(RejectReview) {
-			review, haveReview = rej, true
-		} else {
-			other, haveOther = rej, true
-		}
-	}
-	if haveReview {
-		return review, true
-	}
-	return other, haveOther
-}
-
 // priorReviewFindings is the previous round's findings for the next review over
 // a bead's diff. om classifies each as resolved, unresolved or regressed, so a
 // rework round is scored on what is still wrong rather than on a fresh set of

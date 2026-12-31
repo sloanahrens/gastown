@@ -901,18 +901,6 @@ func failureExcerpt(log string, budget int) string {
 	return strings.Join(out, "\n") + "\n"
 }
 
-// logHasFailure reports whether a job log names a failure at all: a failing
-// test, a unit-tier rule report, make's closing error, or the build-failed
-// marker.
-func logHasFailure(log string) bool {
-	for _, line := range logLines(log) {
-		if isFailureMarker(line) {
-			return true
-		}
-	}
-	return false
-}
-
 // logHasTestFailure reports whether a job log names a failing test or a
 // unit-tier rule report: a marker whose own line says what failed. A log ending
 // only in the summary lines every red ends with -- make's Error line, the
