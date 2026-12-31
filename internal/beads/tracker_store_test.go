@@ -700,11 +700,12 @@ func TestTrackerStorePartialCloseReachesCaller(t *testing.T) {
 }
 
 // trackerNoteStore records each comment, link, note and gate check in calls and
-// returns refuse. A comment written as an author records the author's name.
+// returns refuse. texts, when set, keeps each comment's text.
 type trackerNoteStore struct {
 	TrackerStore
 	calls  *[]string
 	refuse error
+	texts  *[]string
 }
 
 // note records name as a store call and returns refuse.
@@ -715,7 +716,10 @@ func (s trackerNoteStore) note(name string) error {
 
 func (s trackerNoteStore) AddComment(string, string) error { return s.note("AddComment") }
 
-func (s trackerNoteStore) AddCommentAs(_, author, _ string) error {
+func (s trackerNoteStore) AddCommentAs(_, author, text string) error {
+	if s.texts != nil {
+		*s.texts = append(*s.texts, text)
+	}
 	return s.note("AddCommentAs " + author)
 }
 
@@ -1655,6 +1659,59 @@ func TestOnTrackerRouteMatchesARigRootStore(t *testing.T) {
 			}
 			if got != tc.want {
 				t.Fatalf("onTrackerRoute() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestPlainAddCommentAsOnATrackerRig: a plain wrapper with BEADS_DIR on the town
+// routes AddCommentAs by bead id; a tracker rig writes through its store as the
+// wrapper's actor, a Dolt rig runs bd, and an unreadable route table errors.
+func TestPlainAddCommentAsOnATrackerRig(t *testing.T) {
+	t.Parallel()
+	const own, seat, text = "daemon/patrol", "agentlab/polecats/beaker", "first line\nsecond line"
+	cases := []struct {
+		name             string
+		backend, author  string
+		wantText         string
+		wantBD, badRoute bool
+	}{
+		{"tracker rig names a different author", BackendTracker, seat, text + "\n\n(written for " + seat + ")", false, false},
+		{"tracker rig with its own author keeps the text", BackendTracker, own, text, false, false},
+		{"Dolt rig runs bd with --author", "", seat, text, true, false},
+		{"unreadable route table is returned", BackendTracker, seat, "", false, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot := filepath.Dir(trackerRouteTown(t, tc.backend))
+			if tc.badRoute {
+				path := filepath.Join(townRoot, ".beads", RoutesFileName)
+				if err := errors.Join(os.Remove(path), os.Mkdir(path, 0o755)); err != nil {
+					t.Fatalf("make route table unreadable: %v", err)
+				}
+			}
+			var calls, texts []string
+			open := func(string, string) (TrackerStore, error) { return trackerNoteStore{calls: &calls, texts: &texts}, nil }
+			r := newRecorder(func([]string) reply { return reply{stdout: bdCreateJSON} })
+			b := NewPlain(townRoot, []string{"PATH=/usr/bin:/bin", "BEADS_DIR=" + filepath.Join(townRoot, ".beads")}, WithActor(own), WithTrackerOpener(open))
+			b.exec = r.exec
+			err := b.AddCommentAs("gt-abc", tc.author, text)
+			if tc.badRoute {
+				if err == nil || !strings.Contains(err.Error(), "reading the route table") || len(r.argvs()) != 0 {
+					t.Fatalf("AddCommentAs() error = %v, bd %q; want the route table read's error and no bd", err, r.argvs())
+				}
+				return
+			}
+			wantCalls, wantTexts := []string{"AddCommentAs " + own}, []string{tc.wantText}
+			wantBD := []string{"comments add gt-abc --author " + tc.author + " " + text}
+			if tc.wantBD {
+				wantCalls, wantTexts = nil, nil
+			} else {
+				wantBD = nil
+			}
+			if err != nil || !slices.Equal(r.argvs(), wantBD) || !slices.Equal(calls, wantCalls) || !slices.Equal(texts, wantTexts) {
+				t.Fatalf("AddCommentAs() error=%v bd %q store %q texts %q, want bd %q store %q texts %q", err, r.argvs(), calls, texts, wantBD, wantCalls, wantTexts)
 			}
 		})
 	}
