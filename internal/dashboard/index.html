@@ -19,14 +19,14 @@ h1{font-size:15px;margin:0;letter-spacing:.08em;text-transform:uppercase;color:v
 /* The header's dispatch-hold chip and the gt update chip beside it: one compact
    mark each. The hold chip is amber while the operator's hold file is present,
    quiet while the town is dispatching, and amber "hold?" when the file could
-   not be read (gt-zzkhh); the update chip is amber while a run is in flight or
+   not be read; the update chip is amber while a run is in flight or
    ended badly, and quiet for a run the operator stopped. */
 #hold,#update{padding:2px 9px;border-radius:999px;font-size:12px;border:1px solid currentColor;white-space:nowrap}
 #hold.warn,#update.warn{color:var(--amber)}
 #hold.quiet,#update.quiet{color:var(--dim)}
 #healthline{color:var(--dim);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Below 640 px the health line wraps instead of ending in an ellipsis: its tick
-   age and landed count sit at the end of the text, where the cut hid them (gt-ec79s). */
+   age and landed count sit at the end of the text, where the cut hid them. */
 @media (max-width:640px){#healthline{white-space:normal;text-overflow:clip}}
 #healthmark{white-space:nowrap}
 #strip{color:var(--dim);min-width:0}
@@ -89,7 +89,7 @@ td.n,th.n{text-align:right}
 @media (max-width:900px){.estsplit{grid-template-columns:1fr}}
 /* The velocity's difference rows, D1 and D2: one column per feed hour, each bar
    signed about the zero line and muted within noise. The label sits above the
-   row, so the columns take the points row's full width (gt-vd91ny.7). */
+   row, so the columns take the points row's full width. */
 .dbars{margin:2px 0}
 .dlabel{color:var(--dim);font-size:11px}
 .dbody{position:relative;display:flex;gap:2px;height:32px}
@@ -101,7 +101,7 @@ td.n,th.n{text-align:right}
 .dmute{opacity:.4}
 /* The landings head folds the day's figures and the per-hour bars away
    together, as the Actions feed folds under its own section; the table below
-   never folds (gt-q4cac). */
+   never folds. */
 .lheadbtn{display:flex;align-items:center;gap:6px;width:100%;background:none;border:0;padding:2px 0 3px;color:var(--dim);font:inherit;font-size:11px;letter-spacing:.04em;text-align:left;cursor:pointer}
 .lheadbtn:hover{color:var(--text)}
 .lheadbtn .caret{display:inline-block;width:10px}
@@ -141,21 +141,21 @@ tr.live,.ltrow.live{background:#101a13}
    bead, state, age, in that order — and the header row, every seat row and the
    rows of every fold take their tracks from it, so a column is as wide as the
    table's widest cell rather than the widest cell in one row, and a row cannot
-   start a column where its neighbour started another (gt-n7yb8). Each track is
+   start a column where its neighbour started another. Each track is
    named for the cell it holds so a swap in workHead cannot leave the template
    describing the old order. Only the bead takes what is left of the width, and
    at wide widths every track may shrink to nothing, so a long bead title cannot
    carry a row past its panel. Below 640 px the four tracks other than the bead
    hold their content instead (see the rule below). */
 /* The Polecat and Model tracks in the two tables below take their width from
-   these properties, so a width changed here changes both (gt-ultode). */
+   these properties, so a width changed here changes both. */
 .wtable,.ltable{--polecat-w:max-content;--model-w:max-content}
 .wtable{display:grid;grid-template-columns:[polecat] minmax(0,var(--polecat-w)) [agent] minmax(0,var(--model-w)) [bead] minmax(0,1fr) [state] minmax(0,max-content) [age] minmax(0,max-content) [points] minmax(0,max-content);gap:2px 8px;align-items:baseline}
 /* Below 640 px the four tracks other than the bead hold the width their text
    needs, so their text is not clipped by its own track at 470 px. The floor
    is minmax(max-content,max-content), not a bare max-content: a track's minimum
    is auto, which resolves to 0 here because .workrow>* sets min-width:0, so a bare
-   max-content lets the track shrink. Only the bead shrinks to make room (gt-ec79s);
+   max-content lets the track shrink. Only the bead shrinks to make room;
    if the four fixed tracks together exceed the panel, the grid overflows rather
    than shrinking them. */
 @media (max-width:640px){.wtable{grid-template-columns:[polecat] minmax(max-content,max-content) [agent] minmax(max-content,max-content) [bead] minmax(0,1fr) [state] minmax(max-content,max-content) [age] minmax(max-content,max-content) [points] minmax(max-content,max-content)}}
@@ -172,8 +172,7 @@ tr.live,.ltrow.live{background:#101a13}
 /* The Age cell's readings — how the time splits between work and gate, the
    round and the rework count — sit inline after the duration, each with a small
    gap, so a seat is one line however many it carries. The bead title is capped
-   so a long one ellipses near 40 characters instead of taking the row's room
-   (gt-l2gv8u). */
+   so a long one ellipses near 40 characters instead of taking the row's room. */
 .workrow .wsub,.workrow .wround,.workrow .wrework{font-size:11px;white-space:nowrap;margin-left:6px}
 .workrow .wcap{display:inline-block;max-width:40ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
 .workrow .whints{grid-column:1 / -1;overflow:visible;white-space:normal}
@@ -248,7 +247,7 @@ section[data-fold="forgejo"]>.body{overflow-x:auto}
 .fev .rp{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* The landings table draws its rows on the seat table's grid: the bead takes
    what is left of the width, and every row is a subgrid of the table so a header
-   cell and the cells under it cannot start at different places (gt-ultode). */
+   cell and the cells under it cannot start at different places. */
 .ltable{display:grid;grid-template-columns:[when] minmax(0,max-content) [polecat] minmax(0,var(--polecat-w)) [model] minmax(0,var(--model-w)) [bead] minmax(0,1fr) [state] minmax(0,max-content) [ptime] minmax(0,max-content) [points] minmax(0,max-content) [score] minmax(0,max-content) [gate] minmax(0,max-content) [om] minmax(0,max-content) [ship] minmax(0,max-content);gap:2px 8px;align-items:baseline}
 .ltrow{grid-column:1 / -1;display:grid;grid-template-columns:subgrid;align-items:baseline;padding:4px 0;border-top:1px solid var(--line)}
 .ltrow.hrow{color:var(--dim);font-size:11px;border-top:0}
@@ -258,14 +257,13 @@ section[data-fold="forgejo"]>.body{overflow-x:auto}
    rather than squeezing the title into a column of one-word fragments. */
 .ltrow .lbead{min-width:200px}
 /* The When cell is one reading, never a sentence split over two lines: "merging
-   47s" reads as one value (gt-u7xe9). */
+   47s" reads as one value. */
 .ltrow .when{white-space:nowrap}
 .lrows{max-height:70vh;overflow-y:auto}
 /* Below 640 px the eleven columns cannot sit side by side, so each row stacks: the
    bead first on a full line (its title two lines at most, the rest on its hover),
    then the other cells in a wrapping line, each led by its column's name because
-   the header row is hidden. Nothing is cut and the page does not scroll sideways
-   (gt-bqxpz). */
+   the header row is hidden. Nothing is cut and the page does not scroll sideways. */
 @media (max-width:640px){
   .ltable{display:block}
   .ltrow{display:flex;flex-wrap:wrap;gap:2px 12px;padding:6px 0;border-top:1px solid var(--line)}
@@ -284,7 +282,7 @@ section[data-fold="forgejo"]>.body{overflow-x:auto}
 /* A wide table in a narrow panel scrolls sideways, and the fade at the cut edge
    is the cue: a dim gradient under a panel-coloured cover that scrolls with the
    table, so the fade shows only while the table overflows. The Cost panel's
-   providers table and the Landings table share it (gt-k21do, gt-u7xe9). */
+   providers table and the Landings table share it. */
 .costscroll,.lrows{
   overflow-x:auto;
   background:
@@ -314,10 +312,10 @@ section[data-fold="forgejo"]>.body{overflow-x:auto}
    chips in pipeline order. A stage that never ran keeps the dim token. */
 .surow{display:flex;gap:4px;align-items:center;flex-wrap:wrap;padding:2px 0}
 /* The time a row last changed, drawn after its sha: dim like the sha, so the
-   row's stage colours stay the loudest thing on it (gt-okg1kq). */
+   row's stage colours stay the loudest thing on it. */
 .sutime{color:var(--dim)}
 /* The header's worst-state glyph. A class of its own because the retired Tier
-   sweeps icon's class must stay gone (gt-gfglv0, gt-jug4e0). */
+   sweeps icon's class must stay gone. */
 .suico{font-weight:700}
 /* The Maintenance jobs pane draws its rows with .surow and its header glyph
    with .suico; the rows that open runs and the switched-off line are controls. */
@@ -334,18 +332,18 @@ section[data-fold="forgejo"]>.body{overflow-x:auto}
 #events{max-height:40vh;overflow:auto;padding:4px 0}
 .evkept{color:var(--dim);font-size:11px;padding-top:4px}
 /* The stamp column is as wide as its stamp and the event's text spans the row
-   below it, so neither breaks up in a narrow panel (gt-y3fau, gt-vsorla). */
+   below it, so neither breaks up in a narrow panel. */
 .evrow{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;gap:8px;padding:2px 12px;overflow-wrap:anywhere}
 .evrow .t{white-space:nowrap}
 .evrow .x{grid-column:1 / -1}
 .evrow .t,.evrow .b,.evrow .x{color:var(--dim)}
 /* The EVENTS header's last-hour stats, in the colours the feed's rows carry for
-   each level, so the header is read the way the rows are (gt-y3fau). */
+   each level, so the header is read the way the rows are. */
 .echip{border:1px solid currentColor;border-radius:999px;padding:0 7px;font-size:11px;white-space:nowrap;color:var(--dim)}
 .echip.info{color:var(--blue)}.echip.warn{color:var(--amber)}.echip.crit{color:var(--red)}
 .evrow .k{font-weight:700}
 .evrow.info .k{color:var(--blue)}.evrow.warn .k{color:var(--amber)}.evrow.crit .k{color:var(--red)}
-/* Town activity (gt-l98ykr): the time column as wide as its stamp, the rig and
+/* Town activity: the time column as wide as its stamp, the rig and
    kind as wide as their words, the text taking the rest, so a narrow panel wraps
    a line rather than scrolling sideways. */
 #activity{max-height:40vh;overflow:auto;padding:4px 0}
@@ -484,7 +482,7 @@ a.dhrow:hover{background:#19212b}
 // blindBoxes is set for the length of a push to the detached box each closed
 // section's body ids answer with: a closed pane still draws its heading's note
 // and its section's summary line, while the body the reader cannot see costs
-// nothing until they open the section (gt-quuq5).
+// nothing until they open the section.
 let blindBoxes = null;
 const $ = id => (blindBoxes && blindBoxes[id]) || document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -503,10 +501,10 @@ const fmtDur = s => {
 // minute dropped ("26h") — fmtDur keeps minutes to 89 and pads that hour's
 // "00m", which a column of one kind of duration does not want. A positive
 // reading under a second reads "<1s" rather than a rounded zero. Null or zero
-// is a dash: a crew landing, or a record written before the reading existed
-// (gt-90wi1). A lower bound carries a trailing "+" (the figure may understate
+// is a dash: a crew landing, or a record written before the reading existed.
+// A lower bound carries a trailing "+" (the figure may understate
 // the time) and an upper bound a leading "≤" (it was read from the bead's
-// dispatch, so it may overstate it) (gt-v7ptp).
+// dispatch, so it may overstate it).
 const polecatDur = (secs, lower, upper) => {
   if (secs == null || !(secs > 0)) return "–";
   const s = Math.round(secs);
@@ -542,7 +540,7 @@ const money = v => v == null ? "–" : "$" + Number(v).toFixed(2);
 // intervals, is stale: the pane keeps drawing the last good value, greyed,
 // rather than letting it pass as current. The server stamps the same thing
 // (readStaleFactor, internal/dashboard/types.go); the age is measured again here
-// because it drifts between pushes, and the two factors must agree (gt-q6h8e).
+// because it drifts between pushes, and the two factors must agree.
 // A read that has never happened has no age (neverRead): it is stale, and the
 // pane says "never read" where an age would be.
 // A stamp ahead of the browser's clock is age 0: fmtDur draws a negative age as a dash.
@@ -573,7 +571,7 @@ function readAgeWords(r) {
 // readInput is the status fields readOf turns into what a pane draws: its stamp,
 // its interval and its two flags. A pane that calls readOf names this in its
 // read list, so a read that failed or moved on while its value did not still
-// draws the pane on a push (gt-quuq5).
+// draws the pane on a push.
 function readInput(s, source) {
   const x = (s && s.reads && s.reads[source]) || null;
   return x && [x.at, x.every_sec, x.error, x.stale];
@@ -649,7 +647,7 @@ function fact(box, value, name, opts) {
 // :subject — then the detail that explains it. A NEW cause is a rig with no
 // landing yet, not a fault, so it is marked NEW and the pill keeps the town
 // verdict's colour: the reader sees which rig is new without reading green as
-// broken (gt-30ehe8).
+// broken.
 function causeText(c) {
   let k = c.name || "";
   if (c.rig) k += "/" + c.rig;
@@ -673,8 +671,8 @@ function renderHealthMark(s) {
 // "hold?" when the file could not be read. Only a reading that says the file
 // is absent draws "dispatch on": a failed read, and equally a reading that
 // says neither present nor absent, tells the operator nothing, and "dispatch
-// on" would claim a hold is off that nothing has ruled out (gt-ifijm,
-// gt-zzkhh). The note and the age sit in the title, where a long note costs the
+// on" would claim a hold is off that nothing has ruled out.
+// The note and the age sit in the title, where a long note costs the
 // header no width. A reader that has not reported yet draws "dispatch ?"
 // rather than no chip, since an absent chip would read as a town that is
 // dispatching.
@@ -768,7 +766,7 @@ function seatCount(sr, m) {
 // seatFacts is the strip's seats: what each open seat runs and how full it is,
 // off the seat rows the reader fills from the dispatcher's roster, so the strip
 // counts the seats a sling is refused against rather than every polecat the
-// inventory lists (gt-ly90n). A closed seat, which nothing may fill, is left to
+// inventory lists. A closed seat, which nothing may fill, is left to
 // the models line; a seat whose config nobody could read says unknown rather
 // than passing as a seat nobody runs. No rows at all is a settings read that has
 // not come back, not a town with no seats: the reader always sends the seats it
@@ -813,7 +811,7 @@ function renderStrip(s) {
   box.replaceChildren();
   const sm = s.summary || {};
   // The verdicts the reader decided against the readings it holds, so no
-  // threshold is restated here (gt-ywlei).
+  // threshold is restated here.
   const a = s.strip || {};
 
   // Landings: the trend's own last 24 hours. No trend is a window nobody has
@@ -863,7 +861,7 @@ function renderStrip(s) {
 
   // Needs you: the human's share of the one attention list, off the same
   // payload the Attention panel draws, so the strip and the panel cannot
-  // disagree about what is waiting (gt-bi6w0).
+  // disagree about what is waiting.
   const at = s.attention || null;
   const failed = at ? (at.failed || []) : [], pending = at ? (at.pending || []) : [];
   const waiters = failed.join(" and the "), unread = pending.join(" and the ");
@@ -876,10 +874,10 @@ function renderStrip(s) {
     // A reader that capped rows out of the list never read their owner, so the
     // human's count is a floor: the strip draws "N+" rather than a number that
     // leaves the capped rows out in silence, and "?" rather than a zero that
-    // passes a count nobody made off as none (gt-bi6w0). Both figures count
+    // passes a count nobody made off as none. Both figures count
     // only the rows that need a person: a row in the pipeline is work already
     // in flight and clears without the human, so counting it here is what
-    // buried the ones that did need them (gt-tv5v2).
+    // buried the ones that did need them.
     const mine = at.mine || 0, capped = at.more || 0, unknown = capped > 0 && mine === 0;
     const needs = (at.rows || []).filter(needsYou).length;
     fact(box, unknown ? "?" : String(mine) + (capped ? "+" : ""), "needs you", {cls: a.needs_you || "",
@@ -892,7 +890,7 @@ function renderStrip(s) {
 
   // The overseer's standing and the dispatcher's last tick: the two readings of
   // the former Overseer panel that go stale and matter when they do, one place
-  // each (gt-ztrv1). The standing is the reader's own verdict against the silence
+  // each. The standing is the reader's own verdict against the silence
   // window the daemon's silent-overseer rule uses. The tick is aged live: the
   // dispatcher ticks every minute, so it reads amber past 150 s and alert red
   // past 300 s, the bound the dispatcher's own alert uses.
@@ -914,7 +912,7 @@ function renderStrip(s) {
 
   // The host: its idle share leads, and the load average trails it. macOS
   // counts running threads in its load average, so a load-led reading calls a
-  // busy host a drowning one (gt-auiji). Each of the load readings is drawn on
+  // busy host a drowning one. Each of the load readings is drawn on
   // its own, so one the host did not report never takes the others down with
   // it, and the colour is the reader's own verdict on the idle share.
   const m = s.machine || {};
@@ -1013,7 +1011,7 @@ function renderModelsPanel(s) {
   // agent missing from the table is one no record named, never one that
   // landed nothing. A source that could not be read is named under the table,
   // because without the name a lost file and an empty window are the same
-  // table (gt-h3cwd).
+  // table.
   const activityRows = activity.map(aa => {
     const tr = el("tr");
     const agent = el("td", "", seatName(aa.agent)); agent.title = aa.agent;
@@ -1096,7 +1094,7 @@ function polecatNames(polecats) {
 }
 // trendSeats is what the Landings pane takes from the seats: whether they were
 // read, and the name and rig polecatNames draws from; a working seat's times
-// move every frame and draw nothing here (gt-urccnx).
+// move every frame and draw nothing here.
 function trendSeats(polecats) {
   return polecats ? polecats.filter(p => p.name).map(p => [p.name, p.rig || ""]) : null;
 }
@@ -1110,7 +1108,7 @@ function renderRigs(s) {
   box.replaceChildren();
   const rows = s.rigs || [];
   // Every row is joined from the queue read the Beads panel draws from, so the two
-  // say the same thing about the same numbers (gt-q6h8e).
+  // say the same thing about the same numbers.
   const qr = readOf(s, "queue");
   paintsRead(box, $("rigsnote"), qr);
   if (!rows.length) { box.append(el("div", "empty", s.queue ? "no rigs" : "reading…")); $("rigsnote").textContent = ""; return; }
@@ -1153,7 +1151,7 @@ function worseRead(a, b) {
 }
 
 // workHead is a row of the seat table's grid, spanning the same six columns as
-// a seat row, so a heading cannot drift from the cells under it (gt-n7yb8).
+// a seat row, so a heading cannot drift from the cells under it.
 function workHead() {
   const tr = el("div", "workrow whead");
   [["Polecat", "the polecat, with its rig and last-24-hour landings on hover"], ["Model", "the model the seat's session was started with"],
@@ -1167,8 +1165,7 @@ function workHead() {
 let workSeatRows = [];
 
 // SPAWN_LONG is how long a spawning row may read before its age is warned: a
-// sling this old that has not put its session up is not starting, it is stuck
-// (gt-iv7jf).
+// sling this old that has not put its session up is not starting, it is stuck.
 const SPAWN_LONG = 5 * 60;
 
 // paintAges writes the two readings a seat's clock moves: the state badge's
@@ -1176,15 +1173,14 @@ const SPAWN_LONG = 5 * 60;
 // the row has been in the state it shows — a queued bead since its submit (the
 // clock the Landings panel ages the same bead by), any other since the bead was
 // dispatched. The dispatch time stays in the cell's tooltip, so the row still
-// says how long the bead has been in progress, across every seat that worked it
-// (gt-iv7jf, gt-tzbtf).
+// says how long the bead has been in progress, across every seat that worked it.
 function paintAges(r, now) {
   const p = r.p;
   const dispatchedSec = p.slung ? (now - new Date(p.slung).getTime()) / 1000 : null;
   const since = p.state_since ? (now - new Date(p.state_since).getTime()) / 1000 : dispatchedSec;
   const quiet = p.has_session && p.last_active ? (now - new Date(p.last_active).getTime()) / 1000 : null;
   // A time from the seat's heartbeat is its last gt or bd command, not the last
-  // output its session printed, so the tooltip names the clock it read (gt-stfbdl).
+  // output its session printed, so the tooltip names the clock it read.
   const silent = quiet != null ? " · " + (p.last_active_by === "heartbeat" ? "its last gt command was " : "its session last printed ") + fmtDur(quiet) + " ago" : "";
   const stuck = p.state === "spawning" && since > SPAWN_LONG ? "still spawning after " + fmtDur(since) : "";
   const dispatched = dispatchedSec == null ? "" : " · dispatched " + fmtDur(dispatchedSec) + " ago";
@@ -1196,17 +1192,16 @@ function paintAges(r, now) {
   r.age.textContent = aged ? (since == null ? "–" : fmtDur(since)) : "";
   r.age.title = aged ? (stuck || stateTip) + dispatched + silent : "";
   // The guard counts a seat's gate runs apart from its work, so a seat that
-  // has been charged gate time says how its age splits (gt-qjl0ym). textContent
+  // has been charged gate time says how its age splits. textContent
   // above cleared the cell, so the reading is drawn again on every pass. Each
   // reading is a span after the duration, not a block of its own, so the cell
-  // stays one line however many it carries (gt-l2gv8u).
+  // stays one line however many it carries.
   // The split does not wait on the phase: a sandbox seat never gets the
-  // activity its phase counts from (gt-urycmq). A seat refused for review says
-  // which round it is on, one above its refusals (gt-qjl0ym, gt-k9s5lv).
+  // activity its phase counts from. A seat refused for review says
+  // which round it is on, one above its refusals.
   if (p.bead && p.gate_sec > 0) r.age.append(el("span", "wsub", "working " + fmtDur(p.working_sec || 0) + ", gate " + fmtDur(p.gate_sec)));
   if (p.bead && p.reject_count > 0) r.age.append(el("span", "wround", "round " + (p.reject_count + 1)));
-  // The count itself, warned from the second refusal on so a repeat stands out
-  // (gt-addb76).
+  // The count itself, warned from the second refusal on so a repeat stands out.
   if (p.bead && p.reject_count >= 1) r.age.append(el("span", "wrework" + (p.reject_count >= 2 ? " warnc" : ""), "rework ×" + p.reject_count));
   // The Points cell reads the bead's estimate, then the elapsed time since
   // dispatch, which moves with the clock like the age does. A seat holding no
@@ -1237,7 +1232,7 @@ const modelWords = new Set(["sonnet", "opus", "haiku", "flash", "pro", "fable"])
 
 // shortAgent is the Agent cell's name: a sandbox seat by its short name, else a
 // model family without its provider prefix. A name that is not one of the model
-// words is a seat's own name rather than a model, and shows whole (gt-a12ozf).
+// words is a seat's own name rather than a model, and shows whole.
 function shortAgent(agent) {
   const seat = seatShortNames.get(agent);
   if (seat) return seat;
@@ -1259,7 +1254,7 @@ function workRow(names, p, now) {
   // A seat names a model only for a bead it holds: the agent a seat records is
   // the one its last job ran, and the model for a bead is picked when the bead
   // is dispatched, so a seat holding nothing has none to name whatever state
-  // the inventory reads it into (gt-hnztc, gt-70txs). The cell shows the agent
+  // the inventory reads it into. The cell shows the agent
   // without its provider prefix; the tooltip keeps the whole name.
   const noModel = !p.bead;
   const agent = noModel ? "" : (p.agent || (p.has_session ? "–" : ""));
@@ -1272,16 +1267,15 @@ function workRow(names, p, now) {
     if (p.priority != null) bd.append(document.createTextNode(" "), el("span", "tag p" + Math.min(p.priority, 4), "P" + p.priority));
     (p.labels || []).forEach(l => bd.append(document.createTextNode(" "), el("span", "tag warnc", l)));
     // The title is capped near 40 characters so a long one ellipses instead of
-    // taking the row's room; the cell's hover keeps it whole (gt-l2gv8u).
+    // taking the row's room; the cell's hover keeps it whole.
     if (p.title) bd.append(document.createTextNode(" "), el("span", "wtitle wcap", p.title));
     // The hover reads the bead's description under its id and title; a bead
-    // with no description hovers as its title alone (gt-kk6gb).
+    // with no description hovers as its title alone.
     bd.title = [p.bead, p.title].filter(Boolean).join(" ") + (p.description ? "\n\n" + p.description : "");
   } else if (p.rig && (p.state === "idle" || p.rig_parked)) {
     // The rig stands where the bead would, so a row the panel folds away still
     // says where the seat is — the inventory's reason for it ("reusable") says
-    // nothing there, and rides the hover instead of standing in the cell
-    // (gt-hnztc, gt-70txs).
+    // nothing there, and rides the hover instead of standing in the cell.
     bd.append(el("span", "wtitle", p.rig));
     bd.title = p.rig + (p.state === "idle" ? " — an idle seat holds no bead" : " — a seat in a parked rig holds no bead") +
       (p.reason ? " — " + p.reason : "");
@@ -1303,7 +1297,7 @@ function workRow(names, p, now) {
 }
 
 // The seat order in the Work table: the seats the town is using rank first,
-// and a state that wants an operator is folded below them (gt-n7yb8). A state
+// and a state that wants an operator is folded below them. A state
 // this table does not name draws with the live seats, last, so a state added
 // later is seen rather than hidden.
 const WORK_RANK = {working: 0, spawning: 1, queued: 2, gating: 3, quiet: 4,
@@ -1314,7 +1308,7 @@ const workRank = p => WORK_RANK[p.state] == null ? 10 : WORK_RANK[p.state];
 // workGroups is how the Polecats table splits the seats: the live seats at
 // work, the seats that want a look, the parked rigs and the idle pool. The
 // table draws these groups and the fold header counts the look and idle ones
-// from them, so the two cannot disagree (gt-lpo20).
+// from them, so the two cannot disagree.
 function workGroups(pcs) {
   pcs = pcs || [];
   return {
@@ -1332,7 +1326,7 @@ function workSeats(box, s, pcs, r) {
   workSeatRows = [];
   if (!pcs.length) {
     // An empty list is a town with no polecats only when the seats actually
-    // read (gt-q6h8e).
+    // read.
     box.append(el("div", "empty", r && r.stale ? "unavailable — the seats read failed or went stale" : s.summary ? "no polecats" : "reading…"));
     return;
   }
@@ -1351,7 +1345,7 @@ function workSeats(box, s, pcs, r) {
   live.forEach(p => table.append(workRow(names, p, now)));
   // A fold is a details holding only its summary; its rows ride beside it in
   // the table's grid through a wrapper, so a collapsed group's rows still line
-  // up with the live ones when it opens (gt-n7yb8).
+  // up with the live ones when it opens.
   const fold = (label, list, open, set) => {
     const d = document.createElement("details");
     d.className = "wfold";
@@ -1398,14 +1392,14 @@ function blockedLine(q, r) {
 // dispatchableCount is the queue's dispatchable figure: the shaped, unassigned
 // ready beads outside the town store, which is the ready list's "start now"
 // piece. The Beads fold header names it "dispatchable"; the panel's own header
-// counts it as the partition's "start now" tile (gt-lpo20, gt-xwul0).
+// counts it as the partition's "start now" tile.
 function dispatchableCount(q) {
   return ((q && q.ready) || []).filter(b => readyPiece(b) === "now").length;
 }
 
 // readyNotDispatchable is how many of the ready total no dispatcher will take:
 // the total less the rows in the dispatchable pieces and the cut rows the feed
-// never sent, so a capped feed never inflates it (gt-vlilx4).
+// never sent, so a capped feed never inflates it.
 function readyNotDispatchable(q) {
   const dispatched = ((q && q.ready) || []).filter(isReadyToDispatch).length;
   return Math.max(0, (q.ready_total || 0) - dispatched - readyUncounted(q));
@@ -1413,7 +1407,7 @@ function readyNotDispatchable(q) {
 
 // readyUncounted is how many ready beads the server counted but sent no row
 // for: the feed caps the rows it sends per store while ready_total stays exact,
-// so those beads belong to no piece (gt-h3yjd1). A total at or under the rows
+// so those beads belong to no piece. A total at or under the rows
 // sent leaves none. The feed always sends ready_total (Queue.ReadyTotal has no
 // omitempty), so the total is never missing here.
 function readyUncounted(q) {
@@ -1429,14 +1423,13 @@ function workQueue(box, s, q, r) {
   }
   const sum = el("div", "kv wsum");
   const add = (v, k, tip) => { const x = el("div"); x.title = tip; x.append(el("b", "", String(v)), el("span", "", k)); sum.append(x); };
-  // The header names what the ready list is made of (gt-xwul0): the same
+  // The header names what the ready list is made of: the same
   // pieces the chips filter by, in the same order, each tile saying the rule it
   // counts, and a piece counting nothing left out. The pieces are the header's
   // only count of ready beads; the ready total follows them, and the fold
   // summary keeps "dispatchable" for the start-now piece it has always named.
   // When the feed cut the rows, the beads it counted but sent no row for are a
-  // tile of their own before the ready total, so the tiles still add up to it
-  // (gt-h3yjd1).
+  // tile of their own before the ready total, so the tiles still add up to it.
   const pieces = {};
   ((q && q.ready) || []).forEach(b => { const k = readyPiece(b); pieces[k] = (pieces[k] || 0) + 1; });
   READY_PIECES.forEach(p => { if (pieces[p.key]) add(pieces[p.key], p.label, p.tip); });
@@ -1480,7 +1473,7 @@ function beadsKey(s) {
 
 // renderPolecats draws the Polecats panel: the seats table and its note. The note
 // and the ages are written on every call, above the unchanged-key early return,
-// so they keep moving between polls (gt-q6h8e).
+// so they keep moving between polls.
 function renderPolecats(s, force) {
   if (!force && pushSkip("polecats", s)) return;
   const box = $("polecats");
@@ -1611,7 +1604,7 @@ function backoffDetail(r) {
 // The beads waiting for the landing worker as rows, oldest wait first: the
 // Queue reader's landing list, so a bead submitted with gt done shows in the
 // pane that watches landings. A bead the worker has already taken has a live
-// row below, so it is dropped here — the live row wins (gt-zc45r).
+// row below, so it is dropped here — the live row wins.
 const QUEUED_LANDING_MAX = 10;
 function queuedLandings(s, rows) {
   const waiting = (s.queue && s.queue.landing) || [];
@@ -1633,10 +1626,10 @@ function queueHolder(b) {
 
 // Each poll redraws this pane, and the landings rows open in a new scroll box at
 // the top: landingsScroll reads where the old one was, and keepLandingsScroll sets
-// it on the new one once the rows are drawn (gt-tjlu6). A saved position of 0 is
+// it on the new one once the rows are drawn. A saved position of 0 is
 // left unwritten — the new box already stands there — because a scrollTop write
 // makes WebKit lay the whole table out inside the stream's event handler, even in
-// a hidden tab (gt-h3ze01).
+// a hidden tab.
 function landingsScroll(box) {
   const rows = box.querySelector(".lrows");
   return rows ? rows.scrollTop : 0;
@@ -1650,7 +1643,7 @@ function keepLandingsScroll(box, top) {
 // The landings head — the day's figures and the per-hour bars — folds away for
 // a reader who wants the table alone. The choice is remembered per viewer, and
 // storage that throws (private mode, a locked-down browser) leaves it open and
-// folding still works for the session (gt-q4cac).
+// folding still works for the session.
 const LANDINGS_HEAD_KEY = "gt-landings-head";
 let landingsHeadFolded = false;
 try { landingsHeadFolded = localStorage.getItem(LANDINGS_HEAD_KEY) === "folded"; } catch (e) {}
@@ -1658,7 +1651,7 @@ try { landingsHeadFolded = localStorage.getItem(LANDINGS_HEAD_KEY) === "folded";
 // The seat class the velocity rows follow, picked above the points row. The
 // choice lives here, not in the buttons, because renderTrend rebuilds the
 // buttons on every redraw; storage that throws leaves the choice in place for
-// the session (gt-vd91ny.8).
+// the session.
 const VELOCITY_CLASS_KEY = "gt-landings-velocity-class";
 let velocityClassChoice = "all";
 try { velocityClassChoice = localStorage.getItem(VELOCITY_CLASS_KEY) || "all"; } catch (e) {}
@@ -1702,7 +1695,7 @@ function loadSummary(loads) {
 // the row reads "too few" rather than a zero; both figures are zero there, and a
 // measured ratio is always above zero, since the actual and the estimate are both
 // positive. The day's skipped landings, those with no usable sp: estimate, ride
-// the row's title (gt-1xtwib).
+// the row's title.
 function estimateDayRows(days) {
   if (!days.length) return null;
   const box = el("div", "estdays");
@@ -1726,7 +1719,7 @@ function estimateDayRows(days) {
 // rigs draws a stack in place of the single bar, its hover lists the day's rig
 // counts in series order, and the rigs of the window get a legend under the
 // bars; a day without them draws the single bar as before. Null for no usable
-// day; non-object entries are skipped (gt-y0ed1a, gt-u2rt0m).
+// day; non-object entries are skipped.
 function landingDayBars(days) {
   if (!Array.isArray(days)) return null;
   const cols = days.filter(d => d && typeof d === "object");
@@ -1769,7 +1762,7 @@ function landingDayBars(days) {
 }
 
 // LANDING_RIG_COLORS is each rig's color on the landings-per-day chart, in the
-// order the operator listed them; an unlisted rig is LANDING_RIG_OTHER (gt-hbvh95).
+// order the operator listed them; an unlisted rig is LANDING_RIG_OTHER.
 const LANDING_RIG_COLORS = [
   ["gastown", "#58a6ff"], ["devops", "#3fb950"], ["beads", "#d29922"], ["om", "#b392f0"],
   ["hm", "#39c5bb"], ["mango", "#f0883e"], ["fractals", "#f778ba"], ["beaver", "#a5805a"],
@@ -1801,7 +1794,7 @@ function landingRigSeries(days) {
 // landingDayStack draws one day's bar as a stack as tall as the day's share of the
 // largest day (top): a segment per series rig that landed that day, bottom to top in
 // series order, as tall as its share of the day's total. A day with no total, no
-// largest day or no counted series rig draws nothing (gt-sq1rk7).
+// largest day or no counted series rig draws nothing.
 function landingDayStack(rigs, series, total, top) {
   if (!(total > 0) || !(top > 0)) return null;
   const counts = new Map();
@@ -1825,7 +1818,7 @@ function landingDayStack(rigs, series, total, top) {
 
 // landingRigLegend is the legend under the landings-per-day chart: one entry per
 // series rig in series order, a swatch in the rig's color and the rig's name with
-// its window total; an empty series draws nothing, so it returns null (gt-ecvgta).
+// its window total; an empty series draws nothing, so it returns null.
 function landingRigLegend(series) {
   const rigs = Array.isArray(series) ? series : [];
   if (!rigs.length) return null;
@@ -1844,7 +1837,7 @@ function landingRigLegend(series) {
 // each only when it is given, and the landings-per-day chart on the right. It
 // takes the elements estimateDayRows, estimateBandRows and landingDayBars return,
 // any of which may be null. With no chart there is nothing to set beside the text,
-// so it returns null (gt-03bioh).
+// so it returns null.
 function estimateSplit(day, bands, chart) {
   if (!chart) return null;
   const left = el("div", "estleft");
@@ -1861,7 +1854,7 @@ function estimateSplit(day, bands, chart) {
 // so, rather than lending those shares a weight they do not have; the figures
 // carry no colour verdict of their own, since the band is a profile, not a
 // threshold. A state with no panel, an unreadable one, or no landings at all
-// draws nothing, and a stale analysis says so beside the title (gt-ymqctj).
+// draws nothing, and a stale analysis says so beside the title.
 function estimateBandRows(m) {
   if (!m || m.state === "error" || m.state === "missing") return null;
   const bands = Array.isArray(m.estimate_bands) ? m.estimate_bands : [];
@@ -1899,7 +1892,7 @@ function landingsPauseNote(p) {
 }
 
 // unreadText names the inputs the trend could not read, so its figures read as
-// incomplete (gt-5yls2k). It is empty when every input read.
+// incomplete. It is empty when every input read.
 const unreadText = unread => unread.length ? "figures incomplete, could not read: " + unread.join(", ") : "";
 
 // trendClear empties the Landings body except the Polecats section. That section
@@ -1922,11 +1915,11 @@ function renderTrend(s) {
   const recent = (t && t.recent) || [];
   // A bead waiting for the worker has no row of its own in the trend: nothing
   // has landed. It comes from the Queue reader's list, and a queue alone is
-  // reason to show the section (gt-zc45r). The Polecats section lives in this
+  // reason to show the section. The Polecats section lives in this
   // block too, so a seats reading alone is reason to show it.
   const waiting = queuedLandings(s, recent);
   const paused = t && t.landings_paused;
-  // An unread input is reason to show the section too (gt-5yls2k).
+  // An unread input is reason to show the section too.
   const unread = (t && Array.isArray(t.unread) && t.unread) || [];
   if (!hours.length && !waiting.length && !s.polecats && !paused && !unread.length) { sec.hidden = true; trendClear(box); return; }
   sec.hidden = false;
@@ -1956,7 +1949,7 @@ function renderTrend(s) {
   $("trendnote").textContent = [landed + " landed · " + rejected + " rejected · " + waiting.length + " queued", unreadText(unread)].filter(Boolean).join(" · ");
 
   // The stats row stays above a head the reader can close; the bars and the
-  // notes fold away under it; the landings table below never folds (gt-q4cac).
+  // notes fold away under it; the landings table below never folds.
   const lhead = el("div", "lhead");
   const lhbtn = el("button", "lheadbtn");
   lhbtn.type = "button";
@@ -1980,7 +1973,7 @@ function renderTrend(s) {
   add(String(landed), "landed");
   // The landing rate: the day's average per hour, then the rolling hour up to
   // now. A feed that leaves the last-hour count unset reads as a dash, never as
-  // a count of zero (gt-n89i71).
+  // a count of zero.
   add((landed / 24).toFixed(1), "landings/h 24h", "the last 24 hours' landings, averaged per hour");
   add(t.landed_last_hour != null ? String(t.landed_last_hour) : "–", "last hour", "landings in the rolling 60 minutes up to now, not the last clock hour");
   add(String(rejected), "rejected", "rejections in the last 24 hours, whatever the reason", rejected ? "warnc" : "");
@@ -2018,9 +2011,9 @@ function renderTrend(s) {
   }
   lhbody.append(el("div", "k title", "landings per hour, red = rejected"), bars);
   // With a velocity feed, the points per hour sit in a second row under the
-  // landings bars, on the same hours, and the one axis labels both (gt-vd91ny.6).
+  // landings bars, on the same hours, and the one axis labels both.
   // The seat class picked above the points row sets both the points row and the
-  // differences (gt-vd91ny.8).
+  // differences.
   const vel = t.velocity ? velocityRows(t.velocity, hours, hhmm) : null;
   if (vel) {
     if (vel.pick) lhbody.append(vel.pick);
@@ -2029,17 +2022,17 @@ function renderTrend(s) {
   lhbody.append(timeAxis(t0, t1));
 
   // The differences draw over the feed's whole window, up to 72 hours, not the
-  // trend's 24: the feed judges each one against its whole series (gt-vd91ny.7).
+  // trend's 24: the feed judges each one against its whole series.
   if (vel) lhbody.append(vel.diff);
 
   // The daily estimate against actual sits under the hourly trend it judges:
-  // one row per landing day in the same window (gt-1xtwib). The estimate bands
+  // one row per landing day in the same window. The estimate bands
   // sit under the daily line: the rejected and overrun shares by estimate size
   // over the analysis's last 28 days. A state with no readable bands draws
-  // nothing (gt-cvz9fl).
+  // nothing.
   const est = estimateDayRows(t.estimate_days || []);
   const bands = estimateBandRows(s.mango);
-  // Both sit beside the landings-per-day chart as one split (gt-zabmlv). With no
+  // Both sit beside the landings-per-day chart as one split. With no
   // chart the split is null, and the two blocks stand one under the other.
   const split = estimateSplit(est, bands, landingDayBars(t.landing_days || []));
   if (split) {
@@ -2086,7 +2079,7 @@ function renderTrend(s) {
 // and no buttons, and a feed with one class or none draws no pick row. The whole
 // town's button is offered only when the feed carries its series; otherwise the
 // first class is pressed. A class with no landing with time draws its text in
-// place of the rows, never empty rows (gt-vd91ny.8, gt-xmkhfu).
+// place of the rows, never empty rows.
 function velocityRows(velocity, hours, hhmm) {
   const classes = velocity.classes || null;
   const names = classes ? (classes.all ? ["all"] : []).concat(Object.keys(classes).filter(k => k !== "all").sort()) : [];
@@ -2203,7 +2196,7 @@ function differenceBars(name, key, unit, what, hours, hhmm) {
 // holderCell is the Landings table's Polecat column for one row: the holder's
 // short name, its rig only where two rigs in view use that name, and the dash a
 // row with no holder draws. fallback stands in for a dash on the one row that
-// names its rig there instead (gt-duuq1).
+// names its rig there instead.
 function holderCell(names, rig, who, fallback) {
   const by = el("span", "lwho");
   if (who) { by.textContent = names.label(rig, who); by.title = rig ? rig + "/" + who : who; }
@@ -2217,7 +2210,7 @@ function holderCell(names, rig, who, fallback) {
 // no agent draws a dash, never an empty cell that reads as missing data: a
 // queued bead (the queue reading names no agent), a running landing (the record
 // is written when the landing ends) and a landing written before the field
-// existed (gt-tnml1k).
+// existed.
 function landingAgentCell(row, queued) {
   const c = el("span", "lmodel");
   if (row && row.agent) { c.textContent = shortAgent(row.agent); c.title = row.agent + " — the model the landing's polecat seat ran"; }
@@ -2233,7 +2226,7 @@ function landingAgentCell(row, queued) {
 // State cell already wears a pill (no review, om error), which keeps its own
 // word for the outcome. From the second refusal on the pill warns: a bead
 // refused twice has been through an overseer's decision, not only the worker's
-// own retry (gt-x8oh0q).
+// own retry.
 function landingRejectPill(n, landed, stateHasPill) {
   if (!(n > 0)) return null;
   const count = n === 1 ? "1 rejection" : n + " rejections";
@@ -2266,14 +2259,14 @@ function landingStateCell(r) {
 // row: the dev time the row carries, by polecatDur's one computation, and on
 // hover each seat's share of it, "2 attempts: 14m + 9m". An attempt whose span
 // never closed adds no time to the record and reads "open", and an attempt that
-// is itself a floor keeps its +, which is why the total may be a lower bound
-// (gt-90wi1). A bird or crew branch's landing has no polecat, so its cell
+// is itself a floor keeps its +, which is why the total may be a lower bound.
+// A bird or crew branch's landing has no polecat, so its cell
 // names the branch's agent ("crew/<agent>/...") or, when the branch names none,
-// says bird — never a dash, which would look like missing data (gt-kmp7c); the
-// tooltip says why there is no polecat time (gt-rxs7w, gt-830fd). A queued bead
+// says bird — never a dash, which would look like missing data; the
+// tooltip says why there is no polecat time. A queued bead
 // draws the reading its QueueBead carries — polecat_secs, the + of a lower
 // bound, and the dash when the spans log gave it none, never a figure guessed
-// from its wait (gt-p77nun).
+// from its wait.
 function polecatTimeCell(row) {
   const pc = el("span", "n", row.crew ? (row.crew_agent || "bird") : polecatDur(row.polecat_secs, row.polecat_lower_bound, row.polecat_upper_bound));
   const attempts = row.polecat_attempts || [];
@@ -2326,7 +2319,7 @@ function landingPointsCell(est, actual) {
 // beadIdCell writes a row's bead id into its Bead cell, then its priority pill
 // or, where the feed carries no priority, the dash that says so — a running
 // landing, one written before the landing record kept it, and a queue reading
-// with none (gt-tnml1k). Queued rows read the priority off QueueBead.
+// with none. Queued rows read the priority off QueueBead.
 function beadIdCell(c, id, priority) {
   c.append(el("span", "bead", id), document.createTextNode(" "));
   c.append(priority != null ? el("span", "tag p" + Math.min(priority, 4), "P" + priority) : el("span", "pnone", "–"));
@@ -2351,7 +2344,7 @@ function landingTable(s, names, rows, waiting) {
   LT_COLS.forEach(([h, tip, num]) => { const c = el("span", num ? "n" : "", h); if (tip) c.title = tip; hr.append(c); });
   tbl.append(hr);
   const today = new Date().toDateString();
-  // A queued bead reads in the same grid as a running one (gt-duuq1): the holder
+  // A queued bead reads in the same grid as a running one: the holder
   // is the bead's assignee, so it belongs in the Polecat column, and the title
   // and every reading then sit in the column the running and finished rows put
   // them. The wait is aged from the bead's last update — the label write gt done
@@ -2391,7 +2384,7 @@ function landingTable(s, names, rows, waiting) {
     // is the holder's for a live run; for a finished one it is read back from
     // the polecat roster, so a shared short name still gets its rig. A crew
     // row names the branch's agent: its assignee is whoever the bead stays
-    // slingable for, not the crew member who built it (gt-830fd).
+    // slingable for, not the crew member who built it.
     const who = (r.crew && r.crew_agent) || r.polecat || (r.route ? r.route.replace(/^overseer-/, "") : "");
     const rig = r.rig || names.rigOf(who);
     tr.append(holderCell(names, rig, who, r.outcome === "running" ? r.rig : ""));
@@ -2410,8 +2403,8 @@ function landingTable(s, names, rows, waiting) {
     tr.append(el("span", "n" + (r.score != null && thr != null && r.score < thr ? " badc" : ""), r.score != null ? r.score.toFixed(2) : "–"));
     tr.append(el("span", "n" + (r.gate_secs > 180 ? " warnc" : ""), r.gate_secs != null ? fmtDur(r.gate_secs) : "–"));
     // A reused landing ran no om, so its om cell says the review was reused
-    // rather than drawing the dash of a landing with no review (gt-amwavi). Its
-    // stored review's time, when it has one, stands before the word (gt-qr62xp).
+    // rather than drawing the dash of a landing with no review. Its
+    // stored review's time, when it has one, stands before the word.
     tr.append(el("span", "n" + (r.om_secs > 240 ? " warnc" : ""), r.om_secs != null ? fmtDur(r.om_secs) + (r.om_reused ? " reused" : "") : (r.om_reused ? "reused" : "–")));
     const ship = el("span", "n" + (r.ship_pending ? " warnc" : ""));
     const appRig = r.ship_via === "staging";
@@ -2428,7 +2421,7 @@ function landingTable(s, names, rows, waiting) {
     tbl.append(tr);
   }
   // Every finished landing of the window is a row; the rows scroll inside a fixed
-  // height, the header row stays put; the Beads panel scrolls its queue the same way (gt-1kttu).
+  // height, the header row stays put; the Beads panel scrolls its queue the same way.
   const lrows = el("div", "lrows");
   lrows.append(tbl);
   wrap.append(el("div", "k title", "landings: waiting to land first, then the ones running now and the ones parked in backoff, then every finished landing in the last 24 hours (newest first; hover a bead for its title, commit and stage times)"), lrows);
@@ -2444,7 +2437,7 @@ function landingTable(s, names, rows, waiting) {
 // old they are; a pane with nothing to show says why. The section is left out
 // entirely when the server sends no news, which is the pane switched off in
 // settings/config.json. Every string goes through el(), which writes
-// textContent, so a title carrying markup reads as that markup (gt-9ktrr).
+// textContent, so a title carrying markup reads as that markup.
 function renderNews(s) {
   if (pushSkip("news", s)) return;
   const sec = $("newssec"), box = $("news"), note = $("newsnote");
@@ -2504,7 +2497,7 @@ function renderMachine(s) {
 // finding is one line — severity, kind, resource, then as much of the Detail as
 // the line holds — and opening the row shows the whole Detail under it. The
 // opened rows live in cloudOpen, so the refresh that redraws the list leaves
-// them open (gt-1hob8).
+// them open.
 const CLOUD_SEV = {urgent: "sev-critical", normal: "sev-medium", low: "sev-low"};
 const cloudOpen = new Set();
 // A finding carries no id of its own, so a row is keyed by its own text. The
@@ -2711,7 +2704,7 @@ const DEPLOY_STAGING = "staging.yml";
 // The Ref column: the width it holds in the row's font, and the characters a
 // staging run's tag spends beside its ref — "staging" at the tag's 11px, plus
 // its padding, border and the gap before it. The column is measured from both,
-// so neither the ref nor the tag beside it is cut (gt-2h2lx).
+// so neither the ref nor the tag beside it is cut.
 const DEPLOY_REF_CH = 13;
 const DEPLOY_STAGING_TAG_CH = 9;
 
@@ -2741,17 +2734,17 @@ function renderDeploys(s) {
   // their absence is not something this note has to name.
   if (!runs.length && !health.length) { box.append(el("div", err ? "badc" : "empty", err ? "no deploy runs: " + err : "no deploy runs yet")); return; }
   // A read that failed or went old says so above the kept rows, and paintsRead
-  // greys them: the kept list is never drawn as current (gt-0ysc63).
+  // greys them: the kept list is never drawn as current.
   if (r && r.error) box.prepend(el("div", "surow badc", "the read failed; this is the last good list"));
   else if (r && r.stale) box.prepend(el("div", "surow warnc", "this deploy list is stale"));
   // The repo column is as wide as the longest name the block lists, plus one
   // character so the rounding of a name that fits does not ellipsize it, and
-  // no name is cut to make room for another (gt-1hob8, gt-egffr). The ref
+  // no name is cut to make room for another. The ref
   // column keeps the width it always held, and a staging run's tag rides inside
   // it, so a list holding one takes the tag's own width as well and shows no
-  // ref narrower than it would among releases (gt-2h2lx). Every header cell
+  // ref narrower than it would among releases. Every header cell
   // carries its column's class and the header takes the rows' font, since the
-  // widths are in ch and a ch is the drawing font's own (gt-egffr). The
+  // widths are in ch and a ch is the drawing font's own. The
   // scheduled rows' app column is measured the same way, from the apps they
   // name, which are not always the repos the runs below name.
   let widest = 0, tags = false, happ = 0;
@@ -2772,7 +2765,7 @@ function renderDeploys(s) {
   // The scheduled checks are the block's other kind of row, under the runs and
   // with a header of their own: one row is an app and an environment folded
   // over the day's checks, not a run, so it has no stages, commit or ref to
-  // line up with (gt-t9w60).
+  // line up with.
   if (health.length) box.append(healthHead());
   for (const h of health) box.append(healthRow(h));
 }
@@ -2783,8 +2776,8 @@ function renderDeploys(s) {
 // windows' rates and the days they leave at the week's pace. A row the reader
 // could not read, or has no sample for, says so rather than drawing a zero
 // share, and a snapshot that carries no disk reading at all is not a clear
-// disk. The reader keeps those states apart in the row's flags (gt-a4bhxc,
-// gt-u3ccue); this block only words them (gt-wa1bgd).
+// disk. The reader keeps those states apart in the row's flags;
+// this block only words them.
 function renderDisk(s) {
   if (pushSkip("disk", s)) return;
   const box = $("disk");
@@ -2810,7 +2803,7 @@ function renderDisk(s) {
   }
 }
 
-// DISK_SAMPLE_STALE_SEC is the age past which a disk's last sample is not current (gt-doqmt9).
+// DISK_SAMPLE_STALE_SEC is the age past which a disk's last sample is not current.
 const DISK_SAMPLE_STALE_SEC = 2 * 60 * 60;
 
 // diskGrowthText is one disk's growth as its line words it: the rates the
@@ -2846,7 +2839,7 @@ function diskGiB(bytes) {
 
 // healthHead is the scheduled rows' column names. Every header cell carries its
 // column's class, and the header takes the rows' font for the reason the runs'
-// header does: the widths are in ch (gt-egffr).
+// header does: the widths are in ch.
 function healthHead() {
   const head = el("div", "hhead");
   [["App", "happ"], ["Environment", "henv"], ["Result", "hstate"], ["Age", "hage"], ["Last green", "hgreen"], ["Passed", "hpass"]].forEach(([h, cls]) => head.append(el("span", cls, h)));
@@ -2908,7 +2901,7 @@ function healthRow(h) {
 // rather than a link to nowhere. The repo cell shows the shortened name with
 // the whole one on its title, the way the Actions rows name a repo. A staging
 // run's ref is the branch the landing deployed (main), where a release's is a
-// tag, so the ref cell carries the dim tag that names the kind (gt-2h2lx).
+// tag, so the ref cell carries the dim tag that names the kind.
 function deployRow(r) {
   const row = r.url ? el("a", "drow") : el("div", "drow");
   if (r.url) { row.href = r.url; row.target = "_blank"; row.rel = "noopener"; row.title = r.url; }
@@ -2923,7 +2916,7 @@ function deployRow(r) {
   const state = el("span", "dstate", deployState(r));
   // The cell says running for a run that is moving; the API's own word stays
   // on its title, since that is the status the reader inferred the run's
-  // trouble from (gt-egffr).
+  // trouble from.
   if (state.textContent !== (r.status || "–")) state.title = r.status;
   row.append(repo, ref, el("span", "dhash", r.hash || "–"), state, el("span", "dage", r.at ? age(r.at) : "–"), deployStages(r));
   if (r.warn) row.append(el("span", "dwarn warnc", r.warn));
@@ -2934,7 +2927,7 @@ function deployRow(r) {
 // moment between one job finishing and the next being picked up, so a run the
 // API calls blocked or waiting with a stage already succeeded or running is a
 // run that is moving: the cell says running. A run no stage has started in is
-// still waiting for its first stage and says what the API said (gt-egffr).
+// still waiting for its first stage and says what the API said.
 const DEPLOY_MOVING = {blocked: true, waiting: true};
 const DEPLOY_STARTED = {success: true, running: true};
 
@@ -2950,7 +2943,7 @@ function deployState(r) {
 // asked for jobs of and could not have says so rather than drawing a blank the
 // operator would read as a run with no stages; one past the job-fetch cap
 // draws nothing, since a line on every capped row doubles the block's height
-// for a stage list nobody can be shown (gt-egffr).
+// for a stage list nobody can be shown.
 function deployStages(r) {
   const cell = el("span", "dstage");
   const stages = r.stages || [];
@@ -2967,7 +2960,7 @@ function deployStages(r) {
   return cell;
 }
 
-// The System updates pane (gt-h18aif): the feed's joined section as one row per
+// The System updates pane: the feed's joined section as one row per
 // landed commit, newest first, a chip per stage in pipeline order. A stage the
 // commit never reached is grey; one missing while a source behind the section
 // could not be read is amber "not read", because an unreadable source is not a
@@ -2975,13 +2968,13 @@ function deployStages(r) {
 // passed.
 const SYSTEM_UPDATE_STAGES = ["post-land", "shell", "integration", "race", "images", "roll"];
 // A partial roll wears amber with the failure mark rather than failed's red:
-// the install and restart happened, the run did not pass (gt-c8yqh9).
+// the install and restart happened, the run did not pass.
 const SYSTEM_UPDATE_CHIPS = {ok: ["good", "✓", "passed"], failed: ["badc", "✗", "failed"], partial: ["warnc", "✗", "partial"], running: ["warnc", "◌", "running"], absent: ["absent", "–", "not run"], unknown: ["warnc", "?", "not read"]};
 // SYSTEM_UPDATE_SWEEP_TIERS is the tier list the sweeps table draws a verdict
-// column for, in the order the columns sit (gt-uccxvv).
+// column for, in the order the columns sit.
 const SYSTEM_UPDATE_SWEEP_TIERS = ["shell", "integration", "race"];
 
-// The pair chip (gt-jug4e0) sits between the images and roll chips and reads the
+// The pair chip sits between the images and roll chips and reads the
 // row's own Pair, as the hub classified it: a ready pair waits amber for its
 // roll, a building pair wears amber and the running mark, a failed, refused or
 // stuck pair is red, and an absent pair and one nobody classified are grey —
@@ -3007,7 +3000,7 @@ function systemUpdatePairChip(pair) {
 // systemUpdateStageState folds one stage of a row to its state: a pipeline run
 // is its status, the sweep a verdict per tier, a roll its outcome. A partial
 // roll gets its own state, never failed: it installed and restarted, and only a
-// later step did not pass (gt-c8yqh9).
+// later step did not pass.
 function systemUpdateStageState(row, stage) {
   if (stage === "post-land" || stage === "images") {
     const run = (row.runs || []).find(r => r.workflow === stage + ".yml");
@@ -3028,7 +3021,7 @@ function systemUpdateStageState(row, stage) {
 // systemUpdatePartialWord is a partial roll chip's word: the outcome and the
 // step the roll did not pass, so a roll that installed and restarted but could
 // not verify does not read like one that never installed. A record that names
-// no step keeps the outcome word alone, never a blank title (gt-c8yqh9).
+// no step keeps the outcome word alone, never a blank title.
 function systemUpdatePartialWord(roll) {
   return roll && roll.step ? "partial at " + roll.step : "partial";
 }
@@ -3038,14 +3031,14 @@ function systemUpdatePartialWord(roll) {
 // may have happened and its record been lost. A source the rows join at all
 // marks the whole section unavailable; the roll's own record marks only the roll,
 // a sweep that answered nil marks only the sweep, and a pipeline read that held
-// no earlier run marks only the two run stages (gt-nhdxkq).
+// no earlier run marks only the two run stages.
 function systemUpdateStageUnknown(su, stage) {
   if (stage === "roll") return !!(su.unavailable || su.roll_unknown);
   if (stage === "post-land" || stage === "images") return !!(su.unavailable || su.runs_unknown);
   return !!(su.unavailable || su.sweep_unknown);
 }
 
-// The pane's banner while a roll runs (gt-o8m8ho): its step, wall time and the
+// The pane's banner while a roll runs: its step, wall time and the
 // builds it moves between. The feed names only a roll in flight, so an ended
 // roll's banner stays SYSTEM_UPDATES_BANNER_STAY_MS after the first push without it.
 const SYSTEM_UPDATES_BANNER_STAY_MS = 10 * 60 * 1000;
@@ -3092,7 +3085,7 @@ function systemUpdateBannerRolledRow(roll, rows) {
 // the elapsed time from that roll's started_at and ended_at rather than the
 // last push's. A roll no row carries yet, and a row naming no known outcome,
 // read "ended", never the step the browser last saw; a row whose own stamps
-// are unusable keeps the outcome and the last push's time (gt-avxdbf).
+// are unusable keeps the outcome and the last push's time.
 function systemUpdateBannerEnded(roll, rows) {
   const row = systemUpdateBannerRolledRow(roll, rows), rec = row && row.roll, outcome = rec && rec.outcome;
   if (outcome !== "ok" && outcome !== "partial" && outcome !== "failed") return {word: "ended", cls: "", sec: roll.elapsed_sec};
@@ -3120,7 +3113,7 @@ function systemUpdateBannerLine(b, rows) {
   return line;
 }
 
-// systemUpdateSweepBlock is a running tier sweep's block (gt-iw2p6u): a header
+// systemUpdateSweepBlock is a running tier sweep's block: a header
 // naming the rig, the commit under sweep and the cycle's age, then one line per
 // tier the cycle runs, in order. A finished tier carries the verdict, counts and
 // duration its progress stage reports; a tier with a wall and no stage — the
@@ -3129,7 +3122,7 @@ function systemUpdateBannerLine(b, rows) {
 // elapsed, the cycle's age less every finished tier's wall; the tiers still
 // waiting a dash. Its caller draws it only while Now carries a sweep, and draws
 // none when the sweep could not be read, even though an older Now block still
-// names one (gt-bn5e6c).
+// names one.
 function systemUpdateSweepBlock(sweep) {
   const sha = String(sweep.sha || "").slice(0, 8) || "–";
   const head = el("div", "surow subanner");
@@ -3179,9 +3172,9 @@ function systemUpdateSweepBlock(sweep) {
 
 // systemUpdateSweepWhen is a sweep's at as the table draws it: the viewer's
 // 24-hour clock, with the date when the sweep is not from today, since the list
-// spans days (gt-8a819i); a stamp that is not a real time draws a dash. now is
+// spans days; a stamp that is not a real time draws a dash. now is
 // the clock the row is dated against, in epoch milliseconds, so a caller can
-// pass a fixed time; it defaults to the page's own clock (gt-h698cz).
+// pass a fixed time; it defaults to the page's own clock.
 function systemUpdateSweepWhen(at, now) {
   if (!systemUpdateTimeSet(at)) return "–";
   const d = new Date(at);
@@ -3191,7 +3184,7 @@ function systemUpdateSweepWhen(at, now) {
 }
 
 // systemUpdateSweepVerdict is one sweep's verdict for one tier as the table
-// draws it (gt-uccxvv): the word the sweep's stage recorded, or a dash for a
+// draws it: the word the sweep's stage recorded, or a dash for a
 // tier the sweep did not run and for a stage that carries no verdict.
 function systemUpdateSweepVerdict(stages, tier) {
   const stage = (stages || []).find(st => st.tier === tier);
@@ -3199,17 +3192,17 @@ function systemUpdateSweepVerdict(stages, tier) {
   return word || "–";
 }
 
-// systemUpdateSweepsTable is the table of the section's sweeps (gt-8a819i): one
+// systemUpdateSweepsTable is the table of the section's sweeps: one
 // line per sweep, in the feed's order, which is newest first, with the when,
 // the commit, the verdict of each tier in SYSTEM_UPDATE_SWEEP_TIERS and the
 // cycle's total. A tier column draws the verdict word the sweep recorded, and a
 // dash for a tier the sweep did not run and for a stage that carries no
-// verdict, never a question mark (gt-uccxvv). fmtDur draws a dash for a total
+// verdict, never a question mark. fmtDur draws a dash for a total
 // the record lost. An unread sweep source draws no table, and neither does a
 // reading with no sweeps: an unread section is not one that says there were
 // none. The failed packages of a RED sweep get their own line under it
 // (systemUpdateSweepFailedLines). now is the clock as systemUpdateSweepWhen
-// takes it (gt-h698cz).
+// takes it.
 function systemUpdateSweepsTable(su, now) {
   if (!su || systemUpdateStageUnknown(su, "sweep")) return null;
   const sweeps = su.sweeps || [];
@@ -3238,7 +3231,7 @@ function systemUpdateSweepsTable(su, now) {
 }
 
 // systemUpdateSweepFailedLines is the line each RED sweep draws under the sweeps
-// table (gt-2y5tti): the sweep's commit, then each tier's failed package names.
+// table: the sweep's commit, then each tier's failed package names.
 // A sweep is RED when a stage carries the RED verdict. A RED sweep the feed sends
 // no names for, a names list that is not a list or holds only blanks, and a sweep
 // that is not RED draw no line. It draws none either while the sweep source is
@@ -3265,15 +3258,14 @@ function systemUpdateSweepFailedLines(su) {
 // The pane header's icon follows the worst chip the pane drew, red above amber.
 // Green and grey earn no colour of their own — a pair is never green, and grey
 // is nothing read — so the icon stays the heading's muted dash unless a red or
-// amber chip is present. A colour the rank does not know ranks with them
-// (gt-jug4e0).
+// amber chip is present. A colour the rank does not know ranks with them.
 const SYSTEM_UPDATE_CHIP_RANK = {badc: 2, warnc: 1};
 
 // systemUpdateTimeSet says whether a stamp the feed may send is a time the
 // commit changed: it sends the zero time (0001-01-01T00:00:00Z) for a time no
 // stage reported and 1970-01-01T00:00:00Z for an ended time a run has not
 // reached, and neither is drawn. An unparseable stamp is not a time either, so
-// it draws nothing rather than a NaN (gt-okg1kq).
+// it draws nothing rather than a NaN.
 const SYSTEM_UPDATE_EPOCH_MS = Date.UTC(1970, 0, 1);
 function systemUpdateTimeSet(at) {
   if (!at) return false;
@@ -3282,7 +3274,7 @@ function systemUpdateTimeSet(at) {
 
 // systemUpdateAtWords is a row's at drawn after its sha: the viewer's own
 // 24-hour clock, titled with the feed's full RFC 3339 stamp and how long ago it
-// changed. A row with no real time draws nothing (gt-okg1kq).
+// changed. A row with no real time draws nothing.
 function systemUpdateAtWords(at) {
   if (!systemUpdateTimeSet(at)) return null;
   const span = el("span", "sutime", clock(at).slice(0, 5));
@@ -3292,14 +3284,14 @@ function systemUpdateAtWords(at) {
 
 // systemUpdateRunTime is a run's own stamp: when it ended, or when it started
 // while its end is not a real time — a running post-land run reports the epoch
-// as its end (gt-okg1kq).
+// as its end.
 function systemUpdateRunTime(run) {
   if (!run) return "";
   return systemUpdateTimeSet(run.ended) ? run.ended : run.started;
 }
 
 // systemUpdateRollTime is a roll's own stamp: when it ended, or when it started
-// while it still runs (an unended roll sends no ended_at) (gt-okg1kq).
+// while it still runs (an unended roll sends no ended_at).
 function systemUpdateRollTime(roll) {
   if (!roll) return "";
   return systemUpdateTimeSet(roll.ended_at) ? roll.ended_at : roll.started_at;
@@ -3307,8 +3299,7 @@ function systemUpdateRollTime(roll) {
 
 // systemUpdateStageTime is the stamp one stage chip names: the run that ran its
 // stage, the sweep's at for a tier that sweep recorded, and the roll's own end
-// (its start while it runs). A stage the row holds no record for has no time
-// (gt-okg1kq).
+// (its start while it runs). A stage the row holds no record for has no time.
 function systemUpdateStageTime(row, stage) {
   if (stage === "post-land" || stage === "images") {
     return systemUpdateRunTime((row.runs || []).find(r => r.workflow === stage + ".yml"));
@@ -3320,7 +3311,7 @@ function systemUpdateStageTime(row, stage) {
 
 // systemUpdateChip draws one chip: its colour class, the glyph its state
 // carries, and a title naming the state and, when the stage has one, that
-// stage's own time (gt-okg1kq).
+// stage's own time.
 function systemUpdateChip(name, cls, glyph, word, at) {
   const chip = el("span", "tag " + cls, name + " " + glyph);
   chip.title = name + ": " + word + (systemUpdateTimeSet(at) ? " · " + at + " · " + age(at) + " ago" : "");
@@ -3330,8 +3321,8 @@ function systemUpdateChip(name, cls, glyph, word, at) {
 // paintPaneIcon is a pane header's worst state, drawn from the chips the pane
 // itself drew: red while any chip is red, amber while one is amber, and the
 // heading's muted dash while none is. A grey chip never earns a colour here, so
-// a reading nobody made cannot make the heading read clear or alarmed
-// (gt-jug4e0). The System updates and Maintenance jobs panes share it.
+// a reading nobody made cannot make the heading read clear or alarmed.
+// The System updates and Maintenance jobs panes share it.
 function paintPaneIcon(id, chips) {
   const ico = $(id);
   if (!ico) return;
@@ -3346,10 +3337,10 @@ function paintPaneIcon(id, chips) {
   ico.title = why;
 }
 
-// paintSystemUpdatesIcon is the System updates header's worst state (gt-jug4e0).
+// paintSystemUpdatesIcon is the System updates header's worst state.
 function paintSystemUpdatesIcon(chips) { paintPaneIcon("systemupdatesico", chips); }
 
-// systemUpdateLastGreenLine is the line under the sweep block (gt-logvfe): the
+// systemUpdateLastGreenLine is the line under the sweep block: the
 // newest green sweep, its age and the commits main is ahead of it. A reading
 // with no ahead count, or an unknown sweep section, draws no line.
 function systemUpdateLastGreenLine(su) {
@@ -3363,8 +3354,8 @@ function systemUpdateLastGreenLine(su) {
 }
 
 // systemUpdateRenderDriftLine is the warning the update run's verify step leaves
-// when the render drift check could not read the cluster or found it differing
-// (gt-xr2l8v): the step's own detail, drawn as text. A run with no verify step,
+// when the render drift check could not read the cluster or found it differing:
+// the step's own detail, drawn as text. A run with no verify step,
 // a verify step with no such detail, or the detail on another step draws no line.
 function systemUpdateRenderDriftLine(u) {
   const verify = ((u && u.steps) || []).find(st => st && st.name === "verify");
@@ -3374,12 +3365,12 @@ function systemUpdateRenderDriftLine(u) {
 }
 
 // now is the clock as systemUpdateSweepWhen takes it, handed down so a caller
-// can pass a fixed time (gt-h698cz).
+// can pass a fixed time.
 function renderSystemUpdates(s, now) {
   const su = s.system_updates, banner = systemUpdateBannerRoll(su, Date.now());
   const sweep = su && su.now && su.now.sweep;
   // The sweep source may fail while an older Now block still names a running
-  // sweep, so an unknown sweep draws no banner (gt-bn5e6c).
+  // sweep, so an unknown sweep draws no banner.
   const sweepUnknown = !!su && systemUpdateStageUnknown(su, "sweep");
   if (pushSkip("systemupdates", s)) return;
   const box = $("systemupdates"), rows = (su && su.rows) || [], chips = [];
@@ -3419,12 +3410,12 @@ function renderSystemUpdates(s, now) {
   paintSystemUpdatesIcon(chips);
   // The header says what the pane holds and, when the row cap cut commits, how
   // many older ones it does not show. The count is of commits the join knows,
-  // so it reads "older not shown", never "undeployed" (gt-3bhxmy).
+  // so it reads "older not shown", never "undeployed".
   const more = (su && su.more) || 0;
   $("systemupdatesnote").textContent = (rows.length === 1 ? "1 commit" : rows.length + " commits") + (more ? " · " + more + " older not shown" : "");
 }
 
-// The Maintenance jobs pane (gt-6yof7o): one row per job from the Jobs section
+// The Maintenance jobs pane: one row per job from the Jobs section
 // the hub folds `gt jobs --json` into (jobs.go), and nothing the page fetches.
 // A row is the job's name, a chip coloured by the worst thing true of it, the
 // last run's age and duration, and its headline stat; clicking it opens the
@@ -3477,7 +3468,7 @@ const jobsFamilyOpen = new Set(), jobsFamilyFailing = new Set();
 // unknown, overdue, a failed run, no record, a switched-off job, a refused or
 // deferred run, a job with no cadence, then ok. A state or outcome this page
 // does not name is unknown, so a job the report does not vouch for never reads
-// as well (gt-6yof7o).
+// as well.
 function jobMark(r) {
   if (!r) return JOBS_MARKS.unknown;
   const state = r.state, outcome = r.outcome || "";
@@ -3507,7 +3498,7 @@ function jobRank(r) {
 // does not know with its name beside the raw figure rather than a guessed unit.
 // A gc that freed nothing or grew the database reports reclaimed_bytes at or
 // below zero, so the row names which way the figure went rather than drawing a
-// negative "reclaimed" (gt-x1s8op).
+// negative "reclaimed".
 function jobStatWords(h) {
   if (!h || typeof h.value !== "number") return "";
   if (h.name === "used_percent") return h.value + "%";
@@ -3602,7 +3593,7 @@ function jobsHead() {
 
 // jobFamilyWorst is a family's worst member: the first at the top rank, the
 // members coming worst first. An ok member beats a no-cadence one at a tie, since
-// no cadence ranks as ok (gt-8c9wde).
+// no cadence ranks as ok.
 function jobFamilyWorst(members) {
   const top = jobRank(members[0]);
   return members.find(m => jobRank(m) === top && jobMark(m) !== JOBS_MARKS.no_cadence) || members[0];
@@ -3639,7 +3630,7 @@ function jobsFamilyLine(f, open) {
 
 // renderJobs draws the pane from the state's Jobs section. A read that failed
 // or went old says so above the rows, and paintsRead greys them: the kept list
-// is never drawn as current (gt-16wpss).
+// is never drawn as current.
 function renderJobs(s) {
   if (pushSkip("jobs", s)) return;
   const r = readOf(s, "jobs"), j = s.jobs;
@@ -3647,7 +3638,7 @@ function renderJobs(s) {
   box.replaceChildren();
   paintsRead(box, note, r);
   const rows = (j && j.rows) || [], chips = [];
-  // A switched-off job waits behind one line at the end of the list (gt-ckjgki):
+  // A switched-off job waits behind one line at the end of the list:
   // the line opens on a click or the keyboard, its open state is read back on a
   // redraw as an opened job's runs are, and the off rows still count in the
   // header's job count (rows.length) and its chips.
@@ -3731,7 +3722,7 @@ function actsSum(a) {
 // repoShort is what the repo cell shows: the part after the last "/", because
 // the owner is the same for every run the panel reads and the name is the part
 // that tells rigs apart. A name already without an owner, and a trailing slash
-// with nothing after it, come back as they came — never empty (gt-fn9e6.54).
+// with nothing after it, come back as they came — never empty.
 function repoShort(name) {
   const s = name || "";
   const cut = s.lastIndexOf("/");
@@ -3804,7 +3795,7 @@ function actRow(a) {
 // the runs still queued or running (or a muted idle line when there are none),
 // a thin divider, then the newest completed. It is left out entirely when the
 // server sends no actions — an older server, or a reader that has nothing to
-// report — and then the pane is the feed it was before (gt-fn9e6.48).
+// report — and then the pane is the feed it was before.
 function renderForgejoActs(a) {
   const box = $("forgejoacts");
   box.replaceChildren();
@@ -3840,7 +3831,7 @@ function renderForgejo(s) {
   // A repo the viewer's token cannot read is named, and a repo this refresh
   // could not read is named apart from it: a permission to fix and an outage
   // to retry are different answers, and silently reading a subset is how a
-  // rig's landings went missing with no error anywhere (gt-faml5, gt-p7lkd).
+  // rig's landings went missing with no error anywhere.
   const missing = f.missing || [];
   if (missing.length) box.append(el("div", "badc title", "not readable by the viewer: " + missing.join(", ")));
   const failed = f.failed || [];
@@ -3859,7 +3850,7 @@ function renderForgejo(s) {
   }
   // The note ages the SNAPSHOT, not the newest event. A quiet repo's feed is
   // current with its newest event hours old, and a frozen pane is the other way
-  // round, so the event's age cannot tell them apart (gt-faml5).
+  // round, so the event's age cannot tell them apart.
   const read = Date.parse(f.at || "");
   const every = f.every_seconds || 0;
   const never = neverRead(f.at);
@@ -3948,14 +3939,14 @@ function renderOM(s) {
   paintsRead(box, $("omnote"), r);
   if (!om) {
     // A read that has failed says so; only a read that has not happened yet is
-    // still "reading…" (gt-q6h8e).
+    // still "reading…".
     box.append(el("div", "empty", r ? "unavailable — the om records could not be read" : "reading the landings and the daemon log…"));
     // The rework fold reads the review log, not the om records, so a failed or
-    // absent om read must not take it or its unreadable alarm with it (gt-ddxrq).
+    // absent om read must not take it or its unreadable alarm with it.
     omRework(box, s.rework);
     omReworkRead(s.rework, readOf(s, "rework"));
     // The weekly trend reads the Mango analysis, not the om records, so a
-    // failed om read draws it too, and it stays the body's last block (gt-6611bi).
+    // failed om read draws it too, and it stays the body's last block.
     const unreadableTrend = omWeeklyTrend(s.mango);
     if (unreadableTrend) box.append(unreadableTrend);
     $("omnote").textContent = "";
@@ -4034,12 +4025,12 @@ function renderOM(s) {
 
   // Stats: the windows table and the rejected, routes and risk-paths chips.
   // The reused count joins the counts only once a window has one, so a server
-  // that sends none draws the table it drew before (gt-q83zwr).
+  // that sends none draws the table it drew before.
   const wins = om.windows || [];
   const day = wins.find(w => w.label === "24h") || wins[0];
   const reusedCol = wins.some(w => w.reused);
   // om.rejects_unread says the review log could not be read, so the rejected
-  // counts the windows carry are unknown and must not draw as zero (gt-k0ou6m).
+  // counts the windows carry are unknown and must not draw as zero.
   const rejectsUnread = !!om.rejects_unread;
   const t = el("table");
   const hr = el("tr");
@@ -4065,12 +4056,12 @@ function renderOM(s) {
   rt.forEach(([k, n]) => meta.append(el("span", "tag", k + " " + n)));
   if (om.risk_paths) meta.append(document.createElement("br"), el("span", "title", "touched risk paths: "), el("span", "warnc", om.risk_paths + " landings"));
   // The summary's rejected figure says "not read" in the warning color too; the
-  // number branch keeps the summary literal the panel test pins (gt-k0ou6m).
+  // number branch keeps the summary literal the panel test pins.
   if (day && rejectsUnread) { const sum = el("summary", "title", ""); sum.append(document.createTextNode("Stats" + " · " + day.label + ": " + day.landed + " landed, "), el("span", "warnc", "not read"), document.createTextNode(" rejected")); fold(sum, openOMStats, v => { openOMStats = v; }, t, meta); }
   else fold("Stats" + (day ? " · " + day.label + ": " + day.landed + " landed, " + day.rejected + " rejected" : ""), openOMStats, v => { openOMStats = v; }, t, meta);
 
   // The rework fold sits under Stats: both read the review log, and the figures
-  // the note carries expand here (gt-ddxrq).
+  // the note carries expand here.
   omRework(box, s.rework);
   omReworkRead(s.rework, readOf(s, "rework"));
 
@@ -4113,7 +4104,7 @@ function renderOM(s) {
   fold("Scores" + (scored ? " · avg " + scored.avg_score.toFixed(2) : ""), openOMScores, v => { openOMScores = v; }, ...scoreKids);
 
   // The body ends with the weekly rejected-share trend, drawn from the Mango
-  // analysis rather than the om records (gt-6611bi).
+  // analysis rather than the om records.
   const weeklyTrend = omWeeklyTrend(s.mango);
   if (weeklyTrend) box.append(weeklyTrend);
 }
@@ -4173,12 +4164,12 @@ const QUESTION_OLDEST_SEC = 4 * 3600;
 // the one the panel opens on. The chips are the panel's whole filter: one list,
 // one chip per owner, opened on the human's rows — the panel that lists what
 // needs the human — so the overseer reads its own rows by switching its chip
-// rather than opening a second panel (gt-bi6w0).
+// rather than opening a second panel.
 const OWNERS = ["operator", "overseer"];
 const PANEL_OPENS_ON = "operator";
 
 // A row of the panel folds on its own, so one long question stops taking the
-// pane everything waiting shares (gt-1kaed). The choice is the reader's and
+// pane everything waiting shares. The choice is the reader's and
 // survives a reload in gt-attn-collapsed, a map of fold key to true.
 const ATTN_FOLD_KEY = "gt-attn-collapsed";
 function readAttnFolds() {
@@ -4187,7 +4178,7 @@ function readAttnFolds() {
 let attnFolds = readAttnFolds();
 // attnWritten is what the store held at this page's last write, so the next
 // write carries only the difference this page made: a fold set in another tab
-// is not undone by the next click here (gt-1kaed).
+// is not undone by the next click here.
 let attnWritten = Object.assign({}, attnFolds);
 
 // attnItemKey names the item a row is about, holding still while the row's
@@ -4232,7 +4223,7 @@ function keepAttnFolds(rows, failed, pending) {
 
 // foldAttnRow folds the row where it stands rather than redrawing the panel, so
 // the button the reader pressed keeps the keyboard and the next Enter folds the
-// next row (gt-1kaed).
+// next row.
 function foldAttnRow(head, caret, body, r) {
   const k = attnFoldKey(r);
   const folded = !attnFolds[k];
@@ -4247,7 +4238,7 @@ function foldAttnRow(head, caret, body, r) {
 // action — the open escalations, the overseer's open questions and the
 // attention queue's standing items — every row tagged with the owner who has to
 // move, so the human and the overseer read the same list and neither needs a
-// panel of their own (gt-bi6w0).
+// panel of their own.
 //
 // Every cell goes through el(), which writes textContent: a question, a
 // recommended answer and a queue summary are other agents' own words, and a tag
@@ -4267,8 +4258,7 @@ function renderAttention(s) {
   // hours, how long the oldest question among them has waited: the question is
   // the row type that stops the town until it is answered. The rows the readers
   // capped out are counted beside the shown ones only while the filter is
-  // showing the whole list, which is who the cap belongs to (gt-bi6w0,
-  // gt-tv5v2).
+  // showing the whole list, which is who the cap belongs to.
   const asks = shown.filter(r => r.kind === "question").map(r => r.age_sec).filter(a => a != null);
   const oldest = asks.length ? Math.max(...asks) : null;
   const stale = oldest != null && oldest > QUESTION_OLDEST_SEC;
@@ -4285,7 +4275,7 @@ function renderAttention(s) {
 // drawAttention draws the panel's body: the reads behind the list that have
 // something to say, then the rows the owner chips are showing. Switching a chip
 // redraws it, so the list holds the rows the reader asked for rather than
-// holding every row and hiding some (gt-bi6w0).
+// holding every row and hiding some.
 function drawAttention() {
   const box = $("attention");
   box.replaceChildren();
@@ -4324,7 +4314,7 @@ function drawAttention() {
   appendAcked(box, at);
 }
 
-// ackedOpen is the acknowledged line's fold: open across a redraw (gt-g67zxx).
+// ackedOpen is the acknowledged line's fold: open across a redraw.
 let ackedOpen = false;
 
 // ackedCount counts the listed acknowledged conditions and those past the cap.
@@ -4335,7 +4325,7 @@ function appendAcked(box, at) { if (ackedCount(at)) box.append(ackedLine(at)); }
 
 // ackedLine is the closed line counting the acknowledged conditions that still
 // stand, acked_more included, with the oldest age; opened, it draws one line per
-// condition with its summary and age (gt-g67zxx).
+// condition with its summary and age.
 function ackedLine(at) {
   const acked = (at && at.acked) || [];
   const n = ackedCount(at);
@@ -4403,8 +4393,7 @@ function renderOwnerChips(rows) {
 // The header is the fold's button, and only where there is something to fold: a
 // caret on a row that hides nothing promises a fold that never comes. The words
 // sit outside the button so the answer line can be dragged and copied whole,
-// and every cell goes through el(), which writes textContent and never markup
-// (gt-1kaed, gt-bi6w0).
+// and every cell goes through el(), which writes textContent and never markup.
 function attentionRow(r) {
   const words = attentionBody(r);
   const foldable = words.length > 0;
@@ -4427,7 +4416,7 @@ function attentionRow(r) {
     head.append(el("span", "tag rule", r.rule || ""));
     // A pipeline row says who holds the condition and what it is waiting on,
     // both on its header line: a reader can tell work in flight from work that
-    // needs them without opening the row (gt-tv5v2). "held by" rather than
+    // needs them without opening the row. "held by" rather than
     // "owner", which the row's own owner tag already says and says differently.
     if (r.held_by) head.append(el("span", "heldby", "held by " + r.held_by));
     if (r.waiting_on) head.append(el("span", "waiting", "waiting on " + r.waiting_on));
@@ -4449,7 +4438,7 @@ function attentionRow(r) {
   // A folded row is drawn without its words rather than over them, so the page's
   // find and its select-all do not read what the reader folded away. The box
   // below is what the fold empties and fills, which is why no other row is
-  // redrawn with it (gt-1kaed).
+  // redrawn with it.
   const body = el("div", "arow-body");
   if (!folded) body.append(...words);
   head.setAttribute("aria-expanded", folded ? "false" : "true");
@@ -4460,7 +4449,7 @@ function attentionRow(r) {
 
 // attentionBody is the words a row says under its header line, drawn by the row
 // and by the fold from the one function: a folded row cannot open onto cells a
-// redraw would not have drawn (gt-1kaed). The recommended answer is a paragraph
+// redraw would not have drawn. The recommended answer is a paragraph
 // and the row is a line the human scans, so a row carries its opening line.
 function attentionBody(r) {
   const body = [];
@@ -4663,7 +4652,7 @@ function omRework(box, r) {
 }
 
 // omReworkRead says above the rework fold's figures that their read failed or
-// went old, so the kept table is never drawn as current (gt-nnz6hq).
+// went old, so the kept table is never drawn as current.
 function omReworkRead(rw, r) {
   const f = panelFolds["om.rework"];
   if (!f || !rw || rw.unavailable || !r) return;
@@ -4774,8 +4763,7 @@ function jevPct(v) { return (v * 100).toFixed(1) + "%"; }
 // renderReports draws each bird's name as a link to its daily page, then a
 // yesterday link when it has one, then one link per topic page in the order the
 // row gives them. A name outside reportdir's shape is plain text, and so is a
-// topic page whose name is outside the reader's shape or is daily.html
-// (gt-xkl44z, gt-4p2zqf).
+// topic page whose name is outside the reader's shape or is daily.html.
 function renderReports(s) {
   if (pushSkip("reports", s)) return;
   const box = $("reports"), rows = s.birds || [];
@@ -5062,7 +5050,7 @@ function costBarChart(box, c, kind, providers) {
     }
   });
   // The limit is a dashed line only. Its words are a caption under the legend,
-  // not text over the bars, which the bars would overprint (gt-p39fq).
+  // not text over the bars, which the bars would overprint.
   if (c.limit) svg.append(svgEl("line", {x1: pad, x2: W - pad, y1: y(c.limit.value), y2: y(c.limit.value), class: "limit"}));
   box.append(svg);
   // The legend names each series the chart draws, since the colour is the only
@@ -5469,7 +5457,7 @@ function eventStats(lines, now) {
 // paintEventStats draws the header's stats as chips beside the unread count. They
 // ride the heading rather than the body, so a shut panel — how the panel starts —
 // still says how busy and how bad the hour has been; a feed with nothing to count
-// draws none (gt-y3fau).
+// draws none.
 function paintEventStats(now) {
   const chips = [];
   const st = eventStats(eventLines, now);
@@ -5667,13 +5655,12 @@ const SKIP_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)+(?:\.[a-z0-9]+)*: /;
 
 // skipWhy is a tick's skip reason without the "<bead id>: " the dispatcher
 // writes in front of it ("gt-vesnm: no seat: over the town total"). Only a
-// bead-id shape is cut: "held: ..." and "unshaped: ..." are reasons, not ids
-// (gt-fvtw7).
+// bead-id shape is cut: "held: ..." and "unshaped: ..." are reasons, not ids.
 function skipWhy(reason) {
   return String(reason || "").replace(SKIP_ID, "");
 }
 
-// skipClass says what a tick's skip reason means to the operator (gt-qt0ym):
+// skipClass says what a tick's skip reason means to the operator:
 // "waiting for a seat" when the reason begins "no seat" once the bead id is cut
 // (the bead is fine and every seat is taken or capped), "skipped" for any other
 // reason, an empty one included, which stays warning-coloured so a real defect
@@ -5684,16 +5671,16 @@ function skipClass(reason) {
 
 // TOWN_STORE is the town's own store. The spec dispatcher reads one store per
 // rig, so a bead here is never dispatched however well it is shaped, and the
-// ready view lists it under its own chip rather than as ready to dispatch
-// (gt-50dkq). "hq" is the store's name in the queue reader itself
+// ready view lists it under its own chip rather than as ready to dispatch.
+// "hq" is the store's name in the queue reader itself
 // (QueueBead.Rig in queue.go), and the reading carries no field naming which
 // store is the town's: this is that one name, in one place, for the page.
 const TOWN_STORE = "hq";
 const isTownStore = b => b.rig === TOWN_STORE;
 
 // HELD_LABELS are the labels that hold a ready bead for a person, so the page
-// does not count it as ready to dispatch however cleanly its text lints
-// (gt-bgumb7): humanHoldLabels and the operator reservation's label, which the
+// does not count it as ready to dispatch however cleanly its text lints:
+// humanHoldLabels and the operator reservation's label, which the
 // dispatcher's own hold rule refuses (internal/dispatch/dispatch_hold.go), the
 // crew-only label the spec dispatch never slings (specdispatch.CrewOnlyLabel),
 // and the "held" spelling the overseer's stale-hold alert reads as a hold on
@@ -5723,7 +5710,7 @@ const heldByLabel = b => heldLabelOn(b) !== "";
 // reported it under the route's own line, "split: " and then the estimate and
 // the trigger (specdispatch.SkipSplitOver, written by the tick's split-held
 // line). The page reads that report rather than deriving the threshold from the
-// bead's own labels, so the route's decision stays the dispatcher's (gt-bgumb7).
+// bead's own labels, so the route's decision stays the dispatcher's.
 // The page tests build their reasons from that constant, so a reworded prefix
 // fails them rather than silently counting held beads as ready
 // (TestQueueSplitHeldReadsTheDispatchersReasonLine). A row with no tick reason
@@ -5732,20 +5719,20 @@ function splitHeld(b) { return /^split: /.test(skipWhy(b.skip_reason || b.shape_
 
 // DISPATCH_PIECES are the pieces the "ready to dispatch" union is made of: the
 // beads the dispatcher would slot plus those its last tick passed over for a
-// seat or a guard (gt-qt0ym). The set is spelled as those three pieces so it,
-// the header and the chips are one definition and cannot disagree (gt-xwul0).
+// seat or a guard. The set is spelled as those three pieces so it,
+// the header and the chips are one definition and cannot disagree.
 const DISPATCH_PIECES = ["now", "seat", "guard"];
 function isReadyToDispatch(b) { return DISPATCH_PIECES.indexOf(readyPiece(b)) >= 0; }
 
 // READY_PIECES is the partition of the ready list the Beads header and its
-// chips both draw (gt-xwul0): every ready bead is in exactly one piece, and
+// chips both draw: every ready bead is in exactly one piece, and
 // the pieces add up to the ready rows this read carried. The order is the order
 // both draw. "now", "seat" and "guard" are the "ready to dispatch" union,
 // split by what the dispatcher's last tick decided; "split" is the beads the
 // split route holds, "claimed" the open beads an agent has claimed, and "held"
-// the beads a hold label holds, none of them ready to dispatch (gt-bgumb7);
+// the beads a hold label holds, none of them ready to dispatch;
 // the town store's beads are never dispatched, so they keep a piece of their
-// own (gt-50dkq). The header's ready total is the server's own count, exact
+// own. The header's ready total is the server's own count, exact
 // even when it capped the rows.
 const READY_PIECES = [
   {key: "now", label: "start now", chip: "start now", tip: "ready beads the spec dispatcher would slot on its next tick: shaped, unassigned and in a rig that is not parked"},
@@ -5760,12 +5747,12 @@ const READY_PIECES = [
 
 // readyPiece names the one piece of the ready list a bead belongs to. The
 // header counts these pieces, the chips filter by them and the row filter
-// reads them, so the three cannot say different things (gt-xwul0). A bead the
+// reads them, so the three cannot say different things. A bead the
 // split route holds, or one a hold label holds for a person, is that hold's
-// piece before it is the shape its text lints to (gt-bgumb7). A bead shaped
+// piece before it is the shape its text lints to. A bead shaped
 // "held" carries an assignee and no hold label, so it is claimed, perhaps by
 // an agent, and not ready to dispatch. The ready row's tag reads this same
-// rule, so a shape-held bead wears claimed rather than held (gt-ejkvre). A
+// rule, so a shape-held bead wears claimed rather than held. A
 // shape the dispatcher will not take and nobody holds (an epic, a bead for the
 // planner, a parked rig's bead) is the need-shaping piece: the page has no
 // other.
@@ -5807,7 +5794,7 @@ function seatPlaces(all, capped) {
 }
 
 // queueSkipLine is the dim line a ready row wears when the dispatcher's last
-// tick passed it over (gt-e2cif): the class the tick filed it under, how long
+// tick passed it over: the class the tick filed it under, how long
 // that verdict has stood — the time in the viewer's own clock, the tick count —
 // and the tick's own reason. A row the ledger does not hold gets null and no
 // line. The reason is another agent's text, so it is folded into a string that
@@ -5841,7 +5828,7 @@ function drawQueueList(box, s) {
     landing: "Submitted by a polecat or crew and waiting for the landing worker.",
     blocked: "Open beads waiting on another bead to close."}[qTab];
   // The help paragraph takes the place of rows the operator reads, so it folds
-  // behind a one-word disclosure beside the tabs (gt-mxn86). openQueueHelp
+  // behind a one-word disclosure beside the tabs. openQueueHelp
   // holds the open state, so the redraw that rebuilds this list every poll
   // leaves the help as the operator set it. The caption keeps a class of its
   // own: "empty" also marks the placeholder inside the scrolling rows, so a
@@ -5857,8 +5844,7 @@ function drawQueueList(box, s) {
   const [, , totalKey, listKey] = QTABS.find(t => t[0] === qTab);
   const all = q[listKey] || [];
   // A ledger the page cannot call current backs no skip at all: the note under
-  // the chips says why, and no chip, tag or row line says a bead is one
-  // (gt-e2cif).
+  // the chips says why, and no chip, tag or row line says a bead is one.
   const stale = !!q.verdicts_stale;
   // filters: which store, and (for the ready list) whether the dispatcher
   // would slot it
@@ -5869,17 +5855,17 @@ function drawQueueList(box, s) {
   // The town store's piece chip is drawn in the all-stores view alone, since a
   // single rig's view cannot hold it. A rig switch leaves its filter behind,
   // and it passes no row there, so the list would strand empty with no chip to
-  // clear it: clear the filter with the view that drew it (gt-xwul0).
+  // clear it: clear the filter with the view that drew it.
   if (qRig !== "all" && qShape === "town") qShape = "all";
   // The ready tab's all-stores view is the dispatcher's own set, and the town's
   // store is not in it: its beads are listed under their own chip instead. The
-  // landing and blocked views list it like any store (gt-50dkq).
+  // landing and blocked views list it like any store.
   const inStore = b => qRig === "all" ? qTab !== "ready" || !isTownStore(b) : b.rig === qRig;
   // listTotal is the count the all-stores view of this tab can draw: the
   // server's total for the list, less the town store's beads on the ready tab,
   // which that view leaves to the town's own chip. The per-store counts are
   // exact even when the server capped the rows, so the town's share comes off
-  // the total the server sent rather than out of the rows (gt-50dkq). Both are
+  // the total the server sent rather than out of the rows. Both are
   // counted in one pass over the list, so the town's share never exceeds it; a
   // reading that carries no total counts the rows in that view instead.
   const townTotal = qTab === "ready" ? (rigs[TOWN_STORE] || 0) : 0;
@@ -5907,14 +5893,14 @@ function drawQueueList(box, s) {
       const inRig = all.filter(inStore);
       // One chip: a bead the last tick passed over lints clean exactly like
       // one it has not reached yet, so both are "ready to dispatch" and the
-      // row's tag says which kind (gt-qt0ym, gt-e2cif). A bead the split route
+      // row's tag says which kind. A bead the split route
       // or a hold label keeps off the dispatcher is neither, and has its own
-      // chip below (gt-bgumb7).
+      // chip below.
       chip("ready to dispatch", inRig.filter(isReadyToDispatch).length, qShape === "ok", () => { qShape = qShape === "ok" ? "all" : "ok"; renderBeads(state, true); },
         "shaped, unassigned, in a rig that is not parked and held by neither the split route nor a hold label: the dispatcher takes these as seats free up");
       // The union's three pieces, then the rest of the ready list: the chips
       // read the same partition, in the same order, as the header, over the
-      // same rows (gt-xwul0).
+      // same rows.
       READY_PIECES.forEach(p => {
         if (p.key === "held" || p.key === "town") return;
         const on = qShape === p.key;
@@ -5923,12 +5909,12 @@ function drawQueueList(box, s) {
       // The held piece counts by the partition rule: only a bead a hold label
       // keeps for a person, whether or not it also has an assignee. A bead an
       // agent claimed with an assignee and no hold label is the claimed chip's,
-      // above (gt-j70o5, gt-bgumb7).
+      // above.
       chip("held", inRig.filter(b => readyPiece(b) === "held").length, qShape === "held", () => { qShape = qShape === "held" ? "all" : "held"; renderBeads(state, true); },
         "a hold label such as operator-only or held keeps it for a person");
       // The last piece of the partition: the town store's beads, which the
       // all-stores view leaves to a chip of their own and which no shape of is
-      // dispatched (gt-50dkq). It is drawn only here, where its count is the
+      // dispatched. It is drawn only here, where its count is the
       // town's own, and a second click clears it.
       if (qRig === "all") {
         const on = qShape === "town";
@@ -5940,7 +5926,7 @@ function drawQueueList(box, s) {
   }
   // A ledger the page cannot present as current says so once, above the rows:
   // a verdict nobody re-took is not a current skip, so the page draws the note
-  // and leaves the rows to the shape the lint gave them (gt-e2cif). A ledger
+  // and leaves the rows to the shape the lint gave them. A ledger
   // that could not be read at all has no time to age, and says that instead.
   if (stale) {
     // A ledger the server could not read carries no time, and one it sent with
@@ -5957,13 +5943,13 @@ function drawQueueList(box, s) {
   // The town store's own chip bypasses the shape filter: it lists every ready
   // bead the town holds, since no shape of it is dispatched. The town store's
   // piece chip lists the same beads from the all-stores view, so the ready
-  // view's own town rule steps aside for it (gt-50dkq, gt-xwul0).
+  // view's own town rule steps aside for it.
   const townPiece = qTab === "ready" && qRig === "all" && qShape === "town";
   const rows = all.filter(b => (townPiece ? isTownStore(b) : inStore(b)) && (qTab !== "ready" || townPiece || qRig === TOWN_STORE || readyShown(b, qShape)));
   if (!rows.length) {
     let msg;
     // The pane opens on the ready-to-dispatch view, so an empty one reports
-    // what the beads are waiting on instead of "no filter matched" (gt-x9gk4).
+    // what the beads are waiting on instead of "no filter matched".
     if (qTab === "ready" && qShape === "ok") {
       const inRig = all.filter(inStore);
       const shaping = inRig.filter(b => readyPiece(b) === "fix").length;
@@ -5976,13 +5962,12 @@ function drawQueueList(box, s) {
         if (split) parts.push(split === 1 ? "1 bead is held for splitting" : split + " beads are held for splitting");
         // A claimed bead has an assignee and no hold label, so the partition
         // calls it claimed: name it apart from the held beads, and drop either
-        // part when it has none to name (gt-3spbos).
+        // part when it has none to name.
         if (claimed) parts.push(claimed === 1 ? "1 bead claimed by an agent" : claimed + " beads claimed by an agent");
         if (held) parts.push(held === 1 ? "1 bead is held" : held + " beads are held");
       }
       // The dispatchable view leaves the town store out, so an empty one names
-      // the beads waiting there rather than reading as a town with no work
-      // (gt-50dkq).
+      // the beads waiting there rather than reading as a town with no work.
       const town = qRig === "all" ? all.filter(isTownStore).length : 0;
       if (town) parts.push(town === 1 ? "1 bead waits in the town store, which the dispatcher does not read" : town + " beads wait in the town store, which the dispatcher does not read");
       msg = "nothing is dispatchable right now" + (parts.length ? " — " + parts.join(", ") : "");
@@ -6008,19 +5993,18 @@ function drawQueueList(box, s) {
     head.append(idc);
     const t = el("span", "t", b.title || "(no title)");
     // A town-store row never reads "ready": the page shows it under its own
-    // chip, and the rule the tag would otherwise state does not reach it
-    // (gt-50dkq).
+    // chip, and the rule the tag would otherwise state does not reach it.
     if (isTownStore(b)) { const g = el("span", "tag", "not dispatched"); g.title = "the spec dispatcher reads each rig's store, never the town's, so this bead is not dispatched"; t.append(document.createTextNode(" "), g); }
     // A route or a label that holds a bead reads before the shape its text
-    // lints to, as it does in the pieces (gt-bgumb7): a bead nobody may sling
+    // lints to, as it does in the pieces: a bead nobody may sling
     // is not drawn as ready.
     else if (splitHeld(b)) { const g = el("span", "tag", "held for splitting"); g.title = "the split route holds this bead, which is not slung as it stands: " + (b.skip_reason || b.shape_note || ""); t.append(document.createTextNode(" "), g); }
     else if (heldByLabel(b)) { const g = el("span", "tag", "held"); g.title = "held by the label " + heldLabelOn(b) + ": the spec dispatcher slings only beads nobody holds"; t.append(document.createTextNode(" "), g); }
     else if (b.shape === "ok") { const g = el("span", "tag good", "ready"); g.title = "the spec dispatcher would slot this bead"; t.append(document.createTextNode(" "), g); }
     else if (b.shape === "skipped") {
       // A stale ledger's skipped shape is left over from a tick the page
-      // cannot vouch for, so the row is only "ready" (gt-e2cif). A current one
-      // is told by cause (gt-qt0ym): no free seat is waiting, in line; any
+      // cannot vouch for, so the row is only "ready". A current one
+      // is told by cause: no free seat is waiting, in line; any
       // other reason stays a warning with the reason in the tag.
       const reason = b.skip_reason || b.shape_note || "";
       if (stale) { const g = el("span", "tag good", "ready"); g.title = "the spec dispatcher would slot this bead"; t.append(document.createTextNode(" "), g); }
@@ -6034,7 +6018,7 @@ function drawQueueList(box, s) {
     else if (b.shape === "parked") { const g = el("span", "tag", "rig parked"); g.title = b.shape_note || ""; t.append(document.createTextNode(" "), g); }
     // The tag reads the piece readyPiece names, not the shape alone: a
     // shape-held bead carries an assignee and no hold label, so the piece calls
-    // it claimed and the row says claimed rather than held (gt-ejkvre).
+    // it claimed and the row says claimed rather than held.
     else if (b.shape === "held") { const g = el("span", "tag", readyPiece(b)); g.title = "an agent claimed this bead: it has an assignee and no hold label, so the spec dispatcher leaves it for that agent"; t.append(document.createTextNode(" "), g); }
     else if (b.shape === "fix") { const g = el("span", "tag warnc", "needs shaping"); g.title = b.shape_note || ""; t.append(document.createTextNode(" "), g); }
     else if (b.shape === "planning") { const g = el("span", "tag", "needs planning"); g.title = b.shape_note || ""; t.append(document.createTextNode(" "), g); }
@@ -6057,14 +6041,14 @@ function drawQueueList(box, s) {
   const shownInRig = rows.length;
   // The all-stores overflow counts what that view left off, so it reads the
   // same total its chip does: the town store's beads are under their own chip,
-  // not rows this view withheld (gt-50dkq).
+  // not rows this view withheld.
   const totalInRig = qRig === "all" ? listTotal : (rigs[qRig] || 0);
   if (qShape === "all" && totalInRig > shownInRig) box.append(el("div", "empty", "+" + (totalInRig - shownInRig) + " more, lower priority, not shown (pick a store to see its first " + 40 + ")"));
 }
 
 // A push draws a pane only when the reading it is drawn from changed since its
-// last draw, and leaves a closed section's body for the reader to open
-// (gt-quuq5). PANES is the one list of what a push draws: the section a pane
+// last draw, and leaves a closed section's body for the reader to open.
+// PANES is the one list of what a push draws: the section a pane
 // lives in (none for the top strip and the models line, which do not fold), the
 // body ids its draw writes, the reading it is drawn from, and the draw itself.
 // A field a draw reads belongs in its read list: a pane whose list leaves one
@@ -6103,8 +6087,8 @@ const PANES = {
   reports: {sec: "reports", body: ["reports"], read: s => [s.birds, readInput(s, "birds")], draw: s => renderReports(s)},
   // The om note and its rework fold both carry the review log's figures, so a
   // rework reading that moves draws the pane even when the om read has not
-  // changed (gt-bz0pn, gt-ddxrq). The body's weekly trend reads the Mango
-  // analysis, so a push that moves only s.mango redraws the pane too (gt-6611bi).
+  // changed. The body's weekly trend reads the Mango
+  // analysis, so a push that moves only s.mango redraws the pane too.
   om: {sec: "om", body: ["om"], read: s => [s.om, s.rework, readInput(s, "om"), readInput(s, "rework"), s.mango], draw: s => renderOM(s)},
   events: {sec: "events", body: ["events"], read: s => s.alerts, draw: s => renderEvents(s)},
 };
@@ -6124,7 +6108,7 @@ function paneFold(key) {
   return null;
 }
 // pushBegin opens a push. Every closed section's body ids answer with a detached
-// box for its length (gt-quuq5), and force redraws each pane whatever its
+// box for its length, and force redraws each pane whatever its
 // reading, which is what the 15 s tick asks for.
 function pushBegin(s, force) {
   pushing = s;
@@ -6177,7 +6161,7 @@ function renderAll() {
 // WebKit reaches EventSource.CLOSED after a failed reconnect and never calls
 // back. Nor does it notice a stream that stays open and sends nothing. Either
 // way the tab keeps a stale page until a manual reload, so a failed stream is
-// replaced on a backoff and a quiet one by a watchdog. (gt-rpble)
+// replaced on a backoff and a quiet one by a watchdog.
 const RECONNECT_MS = 2000, RECONNECT_CAP_MS = 15000;
 const WATCHDOG_MS = 10000, SILENT_MS = 90000;
 let stream = null;        // the live stream, so a replacement can close it
@@ -6188,7 +6172,7 @@ let lastEvent = 0;        // when the live stream last sent a named event
 // The two queue lists and the landing rows the state frame leaves out come as
 // their own events, and only when they changed. lists keeps each one's last
 // value, and mergeLists puts them back into a state frame before it draws, so
-// the page shows what it showed when the whole state came in one frame (gt-6ecd0).
+// the page shows what it showed when the whole state came in one frame.
 let lists = {};
 function mergeLists(st) {
   if (st.trend && "trend.recent" in lists) st.trend.recent = lists["trend.recent"];
@@ -6207,7 +6191,7 @@ function connect() {
   es.onopen = () => {
     // A connect that worked clears the backoff, and it clears it whatever the
     // page does next: the reload below ends this page, so a reset after it
-    // would never run (gt-3q3go).
+    // would never run.
     retryMs = 0;
     // The server restarts in place when the gt binary is replaced; a stream
     // that comes back after dropping may be a new build, so take its page.
@@ -6235,7 +6219,7 @@ function connect() {
 // dropStream records that the page's stream is gone, whether the browser said so
 // or the page found it out itself. The chip stops claiming the stream is live,
 // and the stream that follows is taken as a new build's page: whatever comes
-// back after a drop says nothing about the build this page is running (gt-3q3go).
+// back after a drop says nothing about the build this page is running.
 function dropStream() {
   dropped = true;
   $("conn").className = "off"; $("conn").textContent = "reconnecting";
@@ -6252,9 +6236,9 @@ function reconnectStream(failed) {
 initAlerts();
 // FOLD_KEY is where each section's fold is remembered: one map of the section's
 // own key to true when it is closed, so a retitled panel keeps the operator's
-// choice and every section folds the same way (gt-5de3i). The key was reset once
+// choice and every section folds the same way. The key was reset once
 // so every reader starts on the defaults below; the entries saved under the
-// earlier keys are not read (gt-3qvtgu).
+// earlier keys are not read.
 const FOLD_KEY = "gt-fold-2";
 // FOLD_DEFAULT_OPEN is the sections a reader with no saved choice sees open;
 // every other section starts closed. A pane that opts out with
@@ -6263,7 +6247,7 @@ const FOLD_KEY = "gt-fold-2";
 const FOLD_DEFAULT_OPEN = ["news", "landings"];
 // FOLD_ALWAYS_CLOSED is the sections that start closed on every load, whatever
 // was saved: the operator opens them for a look, and a reload closes them
-// again. A toggle still works for the rest of the page session (gt-7swd8).
+// again. A toggle still works for the rest of the page session.
 const FOLD_ALWAYS_CLOSED = ["cost"];
 // FOLD_AGE_RE matches one part of a note that says only how long ago its pane
 // was read — "read 51s ago", "seats read 3m ago" — or when the dispatcher last
@@ -6282,7 +6266,7 @@ function foldNoteIsAge(text) {
 const FOLD_SUMMARY = {
   // The Polecats panel in one line: the strip's working count, then the seats
   // the table folds under "needs a look" and its idle pool. Working is always
-  // said; a part counting nothing is left out (gt-lpo20).
+  // said; a part counting nothing is left out.
   polecats: s => {
     if (!s || !s.polecats) return null;
     const g = workGroups(s.polecats);
@@ -6292,10 +6276,10 @@ const FOLD_SUMMARY = {
     return parts.join(" · ");
   },
   // The Beads panel in one line: the four figures its summary row and blocked
-  // line read. No queue read yet is no line, not four zeros (gt-lpo20). The
-  // dispatchable figure takes a plus when the feed cut the rows it counts from
-  // (gt-h3yjd1). The ready figure names how much of the total no dispatcher
-  // will take, so 74 ready does not read as 74 available (gt-vlilx4).
+  // line read. No queue read yet is no line, not four zeros. The
+  // dispatchable figure takes a plus when the feed cut the rows it counts from.
+  // The ready figure names how much of the total no dispatcher
+  // will take, so 74 ready does not read as 74 available.
   beads: s => {
     const q = s && s.queue;
     if (!q) return null;
@@ -6324,7 +6308,7 @@ const FOLD_SUMMARY = {
 // FOLD_SUMMARY_ALWAYS is the sections whose summary stays in the header while
 // they are open, beside their note, rather than standing in for the note only
 // while closed: Polecats and Beads, whose count line is what the operator reads
-// the header for (gt-lpo20).
+// the header for.
 const FOLD_SUMMARY_ALWAYS = ["polecats", "beads"];
 // FOLD_ON_TOGGLE is what a section does when its reader opens or closes it, for
 // the one section whose unread count is cleared by opening it.
@@ -6410,7 +6394,7 @@ function foldable(root, opts) {
   const toggle = () => {
     fold.closed = !fold.closed;
     fold.paint(state);
-    // A closed section's body is skipped on every push (gt-quuq5), so opening
+    // A closed section's body is skipped on every push, so opening
     // it is what draws it.
     if (!fold.closed) openSection(key);
     foldSave(key, fold.closed);
@@ -6500,7 +6484,7 @@ paintActivity();
 connect();
 // A tab that comes back has a stream whose events may still be queued behind
 // the tab's own held timers, so the silence belongs to the tab, not the
-// stream (gt-t0qi7).
+// stream.
 document.addEventListener("visibilitychange", () => { if (!document.hidden) lastEvent = Date.now(); });
 // The watchdog is for a stream the browser has lost without saying so: a
 // half-open connection never reaches CLOSED and never calls back, and an open
@@ -6511,13 +6495,12 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) last
 // to drop rather than a server to wait for, and the margin is wide enough that
 // only a stalled or restarted server reaches it; a server quiet that long costs
 // the refresh that follows the drop, and the page holds the state it has until
-// then (gt-rpble, gt-3q3go).
+// then.
 // A tick more than two intervals after the last one is the page's own timer
 // having been held — a frozen or asleep tab — so the time it measures says
 // nothing about the stream, whose events may still be queued behind the tick.
 // Such a tick moves the clock and drops nothing; once the ticks run on time
-// again, SILENT_MS of them without a named event still replaces the stream
-// (gt-t0qi7).
+// again, SILENT_MS of them without a named event still replaces the stream.
 (() => {
   let lastTick = Date.now();
   setInterval(() => {
@@ -6534,7 +6517,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) last
 // Ages and elapsed times drift between pushes, and the clock is not part of a
 // pane's reading, so the tick redraws the panes whose drawing carries one from
 // the reading the page already holds — forced past the push's skip, and still
-// leaving a closed section's body alone (gt-quuq5).
+// leaving a closed section's body alone.
 setInterval(() => { if (state) { pushBegin(state, true); try { renderStrip(state); renderPolecats(state); renderBeads(state); renderForgejo(state); renderNews(state); renderHold(state); renderUpdate(state); renderRigs(state); renderMachine(state); renderDisk(state); renderCost(state); renderOM(state); renderDolt(state); renderAttention(state); renderCloud(state); renderExecutive(state); renderDeploys(state); renderTrend(state); renderSystemUpdates(state); renderJobs(state); renderEvents(state); paintActivityNote(); pushCommit(); } finally { pushEnd(); } paintFolds(state); } }, 15000);
 </script>
 </body>
