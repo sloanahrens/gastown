@@ -13,7 +13,7 @@ import (
 
 // namedSlingFake is a polecat manager with several polecats on disk. It
 // records every call so a test can prove a named sling touched only the
-// polecat it named (gt-2w4f9).
+// polecat it named.
 type namedSlingFake struct {
 	polecats map[string]*polecat.Polecat // name -> polecat on disk
 	idle     *polecat.Polecat            // what FindIdlePolecat would offer
@@ -286,7 +286,7 @@ func (f *namedSlingAddErrFake) AddNamedWithOptions(name string, opts polecat.Add
 
 // TestResolveTarget_DeadNamedPolecatKeepsItsName: the dead-polecat fallback
 // in resolveTarget must hand the named polecat to the spawn, for both target
-// forms. It used to pass only the rig, so the pool picked (gt-2w4f9, gt-n2gi).
+// forms. It used to pass only the rig, so the pool picked.
 func TestResolveTarget_DeadNamedPolecatKeepsItsName(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -327,7 +327,7 @@ func TestResolveTarget_DeadNamedPolecatKeepsItsName(t *testing.T) {
 // fallback must not spawn under --dry-run. It used to reuse the named
 // polecat for real (detach, reset --hard, clean -f, a new branch, hook_bead)
 // or build its worktree under --create, then let runSling return the dry-run
-// report (gt-hw2gj).
+// report.
 func TestResolveTarget_DryRunNamedPolecatKeepsHandsOff(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

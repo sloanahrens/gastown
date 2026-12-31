@@ -32,7 +32,7 @@ func pastTheLastSpawn() time.Time { return time.Now().UTC().Add(time.Minute) }
 // TestSlingRespawnSubmissionTime: what dates the round a sling follows. The
 // respawn limit is cleared on a dated submission, and a bead that has none —
 // including one that carries the rework label and nothing else — is a failed
-// start the limit still counts (gt-tatcn).
+// start the limit still counts.
 func TestSlingRespawnSubmissionTime(t *testing.T) {
 	t.Parallel()
 	stamped := time.Date(2026, 10, 15, 3, 4, 5, 0, time.UTC)
@@ -76,7 +76,7 @@ func TestSlingRespawnSubmissionTime(t *testing.T) {
 		{
 			// The label records the refusal, not when it happened, so it cannot
 			// date a round on its own: a rework bead whose polecat then dies at
-			// start must keep spending its limit (gt-tatcn).
+			// start must keep spending its limit.
 			name:   "the rework label alone dates nothing",
 			labels: []string{land.LabelRework},
 		},
@@ -97,7 +97,7 @@ func TestSlingRespawnSubmissionTime(t *testing.T) {
 }
 
 // TestSlingRespawnSubmissionTimeNilBead: a bead that could not be read is no
-// evidence of a submission, so nothing is cleared on its account (gt-tatcn).
+// evidence of a submission, so nothing is cleared on its account.
 func TestSlingRespawnSubmissionTimeNilBead(t *testing.T) {
 	t.Parallel()
 	if got := latestSubmissionTime(nil, []beads.Comment{{Text: "Submitted for landing (attempt 1)"}}); !got.IsZero() {
@@ -108,7 +108,7 @@ func TestSlingRespawnSubmissionTimeNilBead(t *testing.T) {
 // TestSlingRespawnClearsASubmittedRoundsCount: a bead at its respawn limit whose
 // last round reached a submission is dispatchable again, and a bead whose
 // polecat only ever died at start — with or without the rework label a refusal
-// left on it — is not (gt-tatcn). Every case runs against the real counter
+// left on it — is not. Every case runs against the real counter
 // state, through the guard the spawn path calls.
 func TestSlingRespawnClearsASubmittedRoundsCount(t *testing.T) {
 	t.Parallel()
@@ -178,8 +178,7 @@ func (commentsUnreadable) Comments(string) ([]beads.Comment, error) {
 
 // TestSlingRespawnClearsWhenCommentsAreUnreadable: a failed comment read is
 // reported and the round is still dated from the READY TO LAND block, so a
-// database that serves no comments cannot put a rework bead back at its limit
-// (gt-tatcn).
+// database that serves no comments cannot put a rework bead back at its limit.
 func TestSlingRespawnClearsWhenCommentsAreUnreadable(t *testing.T) {
 	t.Parallel()
 	townRoot, _ := rigTown(t)
@@ -205,7 +204,7 @@ func TestSlingRespawnClearsWhenCommentsAreUnreadable(t *testing.T) {
 
 // TestResetSlingRespawnClearsStartupBackoff: a respawn reset clears the startup
 // backoff of the bead it resets and not another's, and a reset that fails keeps
-// it (gt-43t42k).
+// it.
 func TestResetSlingRespawnClearsStartupBackoff(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// TestSlingInlineHookExpectsTheHolderItRead (gt-vj4h42): a hand sling to a
+// TestSlingInlineHookExpectsTheHolderItRead: a hand sling to a
 // target that is not a rig guards its hook write on the assignee read at the
 // start, or on "" after an unhook succeeded, and returns a refused hook error.
 func TestSlingInlineHookExpectsTheHolderItRead(t *testing.T) {

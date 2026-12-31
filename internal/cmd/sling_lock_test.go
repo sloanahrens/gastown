@@ -128,7 +128,7 @@ func TestTryAcquireSlingAssigneeLock_TimesOutOnAStuckHolder(t *testing.T) {
 // A give-up on the assignee lock is a typed error: the spec dispatcher answers
 // the timeout differently from every other sling failure, and it matches the
 // sentinel through the engine's "serializing hook write" wrap without reading
-// the message (gt-a4cdcd).
+// the message.
 func TestAssigneeLockTimeoutIsTyped(t *testing.T) {
 	t.Parallel()
 
@@ -544,7 +544,7 @@ func TestAssigneeLockHolderRecordGoesWhenTheSlingFails(t *testing.T) {
 // The dispatcher's deferral line carries the holder text: the line prints the
 // sling's error, so the holder the timeout names is what an operator reading
 // the tick's output sees. The name keeps the assignee lock's token, so a gate
-// run filtered on -run 'AssigneeLock|SlingLock' selects it (gt-7wb572).
+// run filtered on -run 'AssigneeLock|SlingLock' selects it.
 func TestSpecDeferralLineCarriesTheAssigneeLockHolder(t *testing.T) {
 	t.Parallel()
 
@@ -651,8 +651,7 @@ func TestSlingLocks_ReleaseRemovesSentinelFile(t *testing.T) {
 // the unlink finds the name gone and reopens (gt-xtfnq; the reopen itself is
 // pinned in internal/lock). Unlocking first would let a waiter lock the old
 // inode and then lose its name to this unlink. The name keeps the sling lock's
-// token, so a gate run filtered on -run 'AssigneeLock|SlingLock' selects it
-// (gt-7wb572).
+// token, so a gate run filtered on -run 'AssigneeLock|SlingLock' selects it.
 func TestSlingLockUnlinkThenUnlock_RemovesTheNameBeforeTheLockDrops(t *testing.T) {
 	t.Parallel()
 

@@ -8,8 +8,7 @@ import (
 // TestSlingRefusalNamesTheMolecules: when the safe-to-burn gate holds a bead
 // back (sling_helpers.go isOrphanMolecule), the refusal is the only record the
 // daemon's dispatch leaves behind, so it names the molecule ids. Without them
-// a molecule left attached by a refused re-sling cannot be found from the log
-// (gt-mddzp).
+// a molecule left attached by a refused re-sling cannot be found from the log.
 func TestSlingRefusalNamesTheMolecules(t *testing.T) {
 	t.Parallel()
 	h := newSlingHarness(t)

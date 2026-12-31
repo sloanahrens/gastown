@@ -11,7 +11,7 @@ import (
 // TestSlingRefusesWhenTheOperatorSettingsCannotBeRead: the operator guard reads
 // the identities from the town settings (operator.names), and a settings file
 // that does not parse refuses the sling before it writes anything, since
-// taking a bead the setting may reserve is what the guard prevents (gt-ywuip).
+// taking a bead the setting may reserve is what the guard prevents.
 func TestSlingRefusesWhenTheOperatorSettingsCannotBeRead(t *testing.T) {
 	t.Parallel()
 	h := newSlingHarness(t)

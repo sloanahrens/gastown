@@ -10,7 +10,7 @@ import (
 
 // TestNamedSlingRefusal_MapsTheVerdict: the dry-run peek turns the read-only
 // reuse verdict into the refusal a live sling would raise — the same text,
-// from the same builders (gt-yxc7m).
+// from the same builders.
 func TestNamedSlingRefusal_MapsTheVerdict(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -82,7 +82,7 @@ func TestNamedSlingRefusal_MapsTheVerdict(t *testing.T) {
 
 // TestResolveTarget_DryRunNamedPolecatRefusal: a dry run of a named sling
 // prints the refusal a live sling would raise instead of the reuse line, and
-// still resolves the target so the rest of the preview is printed (gt-yxc7m).
+// still resolves the target so the rest of the preview is printed.
 func TestResolveTarget_DryRunNamedPolecatRefusal(t *testing.T) {
 	t.Parallel()
 	h := newSlingHarness(t)
@@ -125,7 +125,7 @@ func TestResolveTarget_DryRunNamedPolecatRefusal(t *testing.T) {
 
 // TestResolveTarget_DryRunNamedPolecatEligible: when the peek has nothing to
 // report, the reuse line is still the preview — the refusal is additive, not a
-// replacement for the route (gt-yxc7m).
+// replacement for the route.
 func TestResolveTarget_DryRunNamedPolecatEligible(t *testing.T) {
 	t.Parallel()
 	h := newSlingHarness(t)

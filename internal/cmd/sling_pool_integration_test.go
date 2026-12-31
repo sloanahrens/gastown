@@ -15,7 +15,7 @@ import (
 // The pool's seat read with no probe and no landed opener set reads the
 // worktree and its landing evidence through real git, as the production pool
 // does. The seams are the modeled repository the unit tests pass in; this is
-// the wiring they bypass (gt-0laxm).
+// the wiring they bypass.
 func TestIntegrationPoolSeatReadsRealGitByDefault(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

@@ -14,7 +14,7 @@ import (
 // TestIsSlingRefusal pins which sling failures stop being "the command was
 // mistyped" and become "the command refused": the CLI drops cobra's usage block
 // for exactly these, and a wrong answer either buries a refusal's reason in
-// usage text or hides a real failure's help (gt-fudap).
+// usage text or hides a real failure's help.
 func TestIsSlingRefusal(t *testing.T) {
 	t.Parallel()
 
@@ -38,7 +38,7 @@ func TestIsSlingRefusal(t *testing.T) {
 		{"rig parked", parkedErr, true},
 		{"rig docked", dockedErr, true},
 		// The daemon reads a subprocess's text, where the sentinel is gone; the
-		// text alone must classify the same way (gt-d1wsm).
+		// text alone must classify the same way.
 		{"rig parked, text only", errors.New(parkedErr.Error()), true},
 		{"rig docked, text only", errors.New(dockedErr.Error()), true},
 		{"rig e-stopped, text only", errors.New(blockedErr.Error()), true},
@@ -63,7 +63,7 @@ func TestIsSlingRefusal(t *testing.T) {
 // (the store unreachable, the daemon restarting) and a refusal both print their
 // one error line, so a caller that keeps only the last line reads the cause.
 // The flag is set both ways, because the root pre-run silences every command
-// before it runs (gt-li1y8b).
+// before it runs.
 func TestSilenceUsageOnFailure(t *testing.T) {
 	t.Parallel()
 
