@@ -234,7 +234,7 @@ func TestExportImportRoundTrip(t *testing.T) {
 		"gastown/witness/state.json":       `{"w":"1"}`,
 		"gastown/refinery/state.json":      `{"r":"1"}`,
 		// A retired rig clone the town has not removed yet: the manifest carries no
-		// row for it (gt-3lvcjz.26), so it is neither exported nor imported.
+		// row for it, so it is neither exported nor imported.
 		"gastown/mayor/rig/README.md": "a retired clone\n",
 	}
 	for rel, content := range untouched {

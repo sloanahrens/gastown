@@ -223,7 +223,7 @@ func TestExportBackupKeepsTheRowsOfARigNamedForAToken(t *testing.T) {
 // directory is a row root, so the export walks a row whose own name holds
 // "token" instead of dropping it whole: its plain files reach the archive,
 // while a secret-shaped file and a secret-shaped directory below it are left
-// out and counted under SkipSecret without a name (gt-4kf6kk, gt-dyxlqp).
+// out and counted under SkipSecret without a name.
 func TestExportBackupKeepsATopLevelDirectoryRowNamedForAToken(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

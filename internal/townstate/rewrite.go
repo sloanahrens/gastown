@@ -36,7 +36,7 @@ const rewriteForgePrefix = "forgejo:3000/"
 // as internal/imagevalues holds it.
 var rewriteOwnerPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
 
-// townMayorDir is the mayor directory's name; the shared constant is not used here (gt-3lvcjz.26).
+// townMayorDir is the mayor directory's name; the shared constant is not used here.
 const townMayorDir = "mayor"
 
 // RewriteClass is one class of file a rewrite may change: its name for the

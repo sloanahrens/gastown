@@ -358,8 +358,8 @@ func (w *exportWalk) path(p, name string, info fs.FileInfo) error {
 }
 
 // redactInBackup reports whether a backup file is blanked in place when
-// flagged: a verdict file or a .jsonl review ledger under .runtime/landings/
-// (gt-5s1t7v, gt-iak970). A ledger line still flagged after redaction is left
+// flagged: a verdict file or a .jsonl review ledger under .runtime/landings/.
+// A ledger line still flagged after redaction is left
 // out by the .jsonl line filter.
 func redactInBackup(name string) bool {
 	return strings.HasPrefix(name, ".runtime/landings/")
@@ -406,15 +406,14 @@ func (w *exportWalk) file(p, name string, info fs.FileInfo) error {
 		// A flagged file under .runtime/landings/ keeps its token-shaped words
 		// blanked instead of being omitted whole; the result is judged again, so
 		// a file that still holds a credential is omitted and a still-flagged
-		// .jsonl ledger falls to the line filter below on the redacted bytes
-		// (gt-5s1t7v, gt-iak970).
+		// .jsonl ledger falls to the line filter below on the redacted bytes.
 		if res.IsFail() && redactInBackup(name) && len(data) <= maxFlaggedBytes && !bytes.HasPrefix(data, gzipMagic) {
 			data = RedactShapedWords(data)
 			res, why = judgeWhy(data)
 		}
 		// A flagged .jsonl keeps its clean lines and is listed with those left out.
 		// Any other flagged file is omitted whole, and so is a file over the bound
-		// or gzip, keeping the export's choices (gt-uxh1mi).
+		// or gzip, keeping the export's choices.
 		var partial string
 		if res.IsFail() && strings.HasSuffix(name, ".jsonl") && len(data) <= maxFlaggedBytes && !bytes.HasPrefix(data, gzipMagic) {
 			bound := w.opts.JSONLLineBound
@@ -476,7 +475,7 @@ func (w *exportWalk) spilledJSONL(f io.ReadCloser, name string, info fs.FileInfo
 		bound = maxFlaggedBytes
 	}
 	// A ledger under .runtime/landings/ has its token-shaped words blanked line
-	// by line (gt-4v6d36); any other .jsonl is filtered as before.
+	// by line; any other .jsonl is filtered as before.
 	var rewrite func([]byte) []byte
 	if redactInBackup(name) {
 		rewrite = RedactShapedWords

@@ -20,7 +20,7 @@ func nameWords(r rune) rune {
 // detector the export runs over file content (FindCredentials) as a JSON string,
 // because that detector reads a token-shaped word in a string value: the same rules
 // judge a name as judge the bytes it names, and no second pattern is kept here. The
-// nightly backup's log line withholds a name this reports (gt-ea3yjo).
+// nightly backup's log line withholds a name this reports.
 func NameHoldsCredential(name string) bool {
 	quoted, err := json.Marshal(strings.Map(nameWords, name))
 	if err != nil {

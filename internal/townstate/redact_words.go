@@ -58,7 +58,7 @@ func redactUnits(data []byte) ([]redactUnit, string) {
 }
 
 // redactStarts appends the byte offset in s of each word that any valueShapeSplits
-// split or the token-character pass flags (gt-bhimcy, gt-sxrzjo).
+// split or the token-character pass flags.
 func redactStarts(s string, starts []int) []int {
 	for _, split := range valueShapeSplits {
 		start := -1

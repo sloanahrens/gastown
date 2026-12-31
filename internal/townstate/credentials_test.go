@@ -66,7 +66,7 @@ func TestFindCredentials(t *testing.T) {
 		{"free text holds a token-shaped word", `{"note":"use sk-abcdefghijklmnopqrst for the build"}`, []string{"value:shape"}},
 		{"token-shaped words in a string and an array, one finding each", `{"a":"ghp_abcdefghijklmnopqr and AKIAABCDEFGHIJKLMNOP","list":["sk-abcdefghijklmnopqrst"]}`, []string{"value:shape", "value:shape", "value:shape"}},
 		{"top-level string holding a token-shaped word", `"sk-abcdefghijklmnopqrst"`, []string{"value:shape"}},
-		// An object key is judged by shape as a value is (gt-eksa5j).
+		// An object key is judged by shape as a value is.
 		{"a token as a top-level object key", `{"` + token + `":"x"}`, []string{"value:shape"}},
 		{"a token as a nested object key", `{"a":{"` + token + `":"x"}}`, []string{"value:shape"}},
 		{"a token inside a longer object key", `{"note ` + token + ` later":"x"}`, []string{"value:shape"}},
@@ -104,7 +104,7 @@ func TestFindCredentials(t *testing.T) {
 // The detector treats passwd, pwd, authorization, credentials and dsn as a
 // credential only when one whole word of the name equals it, the name split on
 // underscores, hyphens, dots and camel-case humps, while key, token, secret and
-// password keep matching anywhere (gt-06nqnk).
+// password keep matching anywhere.
 func TestCredentialNameWholeWords(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -146,8 +146,8 @@ func TestCredentialNameWholeWords(t *testing.T) {
 }
 
 // A string value that is a URL with a non-empty password in its userinfo is a
-// finding under any key, and the rule carries the key and never the value
-// (gt-06nqnk). A URL with a user and no password, or no userinfo, is not. A URL
+// finding under any key, and the rule carries the key and never the value.
+// A URL with a user and no password, or no userinfo, is not. A URL
 // url.Parse rejects or leaves without a userinfo still fails closed on its shape.
 func TestFindCredentialsUserinfoURL(t *testing.T) {
 	t.Parallel()
@@ -194,7 +194,7 @@ func TestFindCredentialsUserinfoURL(t *testing.T) {
 	}
 }
 
-// A compose list item, `- NAME=value`, is an env finding like the bare line (gt-slmjp2).
+// A compose list item, `- NAME=value`, is an env finding like the bare line.
 func TestFindCredentialsComposeListItem(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -228,7 +228,7 @@ func TestFindCredentialsComposeListItem(t *testing.T) {
 
 // A YAML mapping entry in text that is not valid JSON is a finding when the
 // last dotted segment of its key is a credential name and its value is a
-// secret (gt-b4uopc). The rule names the key, never the value.
+// secret. The rule names the key, never the value.
 func TestFindCredentialsReadsYAMLLines(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -280,7 +280,7 @@ func TestFindCredentialsReadsYAMLLines(t *testing.T) {
 
 // A single-line YAML flow mapping is read pair by pair: each key: value inside
 // the braces is judged by the same name and value rules a line entry uses, and
-// the rule names the pair's key, never the value (gt-z2ecny). The first row is
+// the rule names the pair's key, never the value. The first row is
 // the leak: an outer key that is not a credential name hides a credential pair,
 // so without the flow split it reads nil. A flow value that is empty or an
 // environment reference is clean.
@@ -321,7 +321,7 @@ func TestFindCredentialsReadsYAMLFlowMapping(t *testing.T) {
 // A TOML or INI assignment in text that is not valid JSON is a finding when the
 // last dotted segment of its key is a credential name and its value, quotes
 // stripped, is a secret: a bare key with a space before the =, and a quoted key
-// (either quote) beside = or the YAML-style colon (gt-ssxz66). The first row is
+// (either quote) beside = or the YAML-style colon. The first row is
 // the leak the rule closes; removing the tomlLine loop makes it read nil, which
 // is what shows the row covers the rule. A rule names the key, never the value.
 func TestFindCredentialsReadsTOMLAndINI(t *testing.T) {
@@ -356,8 +356,8 @@ func TestFindCredentialsReadsTOMLAndINI(t *testing.T) {
 	}
 }
 
-// A block scalar under a credential name is judged by its body, not its header
-// (gt-ultan3). The body is the value: a secret body is a finding for every header
+// A block scalar under a credential name is judged by its body, not its header.
+// The body is the value: a secret body is a finding for every header
 // form, and an empty, reference-only or comment-only body is clean. The body ends
 // at the first line at or below the key's indent. The rule names the key only.
 func TestFindCredentialsYAMLBlockScalar(t *testing.T) {
@@ -408,12 +408,12 @@ func TestFindCredentialsYAMLBlockScalar(t *testing.T) {
 	})
 }
 
-// Three edges of the block-scalar body reader, pinned without changing it
-// (gt-71o2v9). A blank body line is any line bytes.TrimSpace empties, so an
+// Three edges of the block-scalar body reader, pinned without changing it.
+// A blank body line is any line bytes.TrimSpace empties, so an
 // empty, form-feed-only or NBSP-only line does not end the body and the secret
 // after it is still found. A body line shaped like a mapping entry is judged as
 // its own entry too, so both findings are reported, and the token word in it is a
-// value:shape finding as every token in non-JSON text is (gt-xgijpb). Each row runs
+// value:shape finding as every token in non-JSON text is. Each row runs
 // in LF and CRLF and must give the same findings, because the CR must not leak into
 // the line text. These rows pin behaviour on main; the one token row was widened by
 // gt-xgijpb, and no other row changed.
@@ -449,7 +449,7 @@ func TestFindCredentialsYAMLBlockScalarBodyEdges(t *testing.T) {
 }
 
 // A mapping entry under a credential name whose value is on the lines below it
-// (gt-ffr5ej) is judged by that body. The first row is the leak: a plain scalar on
+// is judged by that body. The first row is the leak: a plain scalar on
 // the next line under an empty key was never read, so the secret was clean. A plain
 // scalar is judged by its first non-comment line and a list by every item. A body of
 // references, comments or nothing is clean, and a nested mapping is left to its own
@@ -637,7 +637,7 @@ func TestValueShape(t *testing.T) {
 
 // A token-shaped word is a value:shape finding in text that is not JSON, wherever
 // it sits: a log line, a markdown sentence, a YAML value or list item, a shell
-// header, a comment (gt-xgijpb). A commit SHA and ordinary prose are not. A NAME=value
+// header, a comment. A commit SHA and ordinary prose are not. A NAME=value
 // line is reported as its env rule and once more for its token word. Built from parts
 // so this file holds no token-shaped literal.
 func TestFindCredentialsTokenShapeInText(t *testing.T) {
@@ -712,7 +712,7 @@ func TestRedactJSON(t *testing.T) {
 
 // A credential-named key owns its array: every string element is a json:key
 // finding and its whole literal is replaced, so the document stays valid JSON and
-// no element survives in it (gt-ourmlj).
+// no element survives in it.
 func TestRedactJSONRedactsEveryStringInAnArrayUnderACredentialKey(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -754,7 +754,7 @@ func TestRedactJSONRedactsEveryStringInAnArrayUnderACredentialKey(t *testing.T) 
 // A credential-named key owns a number leaf too: the literal is a json:key finding
 // and replaced by the marker, so the document stays valid JSON and no number survives
 // in it. Only a number is one: a boolean and a null under such a key stay, and a number
-// under another key stays (gt-6seq32).
+// under another key stays.
 func TestRedactJSONRedactsANumberUnderACredentialKey(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -799,7 +799,7 @@ func TestRedactJSONRedactsANumberUnderACredentialKey(t *testing.T) {
 // segment exemption in isSecret leaves a token count whole, a number under a
 // non-credential key is never owned, and a boolean or null under a credential key
 // never reaches numberHit. Each row checks the input as well as the output, so a
-// row that starts redacting cannot pass on a clean-looking document (gt-sqxfuc).
+// row that starts redacting cannot pass on a clean-looking document.
 func TestRedactJSONNumberExemptions(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -839,7 +839,7 @@ func TestRedactJSONNumberExemptions(t *testing.T) {
 // A credential-named key owns the whole value under it, nested objects and arrays
 // included: every string and number leaf is a json:key finding and is replaced by
 // the marker, whatever the name of the key that holds it. A boolean, a null, an
-// empty string, a reference and a leaf under a plain key stay (gt-pwfy1z).
+// empty string, a reference and a leaf under a plain key stay.
 func TestRedactJSONRedactsEveryStringLeafOfANestedObject(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -927,7 +927,7 @@ func TestFindCredentialsLivetownSettings(t *testing.T) {
 
 // A number literal outside float64's range (9e99999) must not hide the document: the
 // decoder reads it as a number token, so a secret nested under a credential key is
-// still a finding, and the literal under a plain key is not one (gt-xctije).
+// still a finding, and the literal under a plain key is not one.
 func TestFindCredentialsOutOfRangeNumber(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -956,7 +956,7 @@ func TestFindCredentialsOutOfRangeNumber(t *testing.T) {
 
 // RedactJSON on a document with an out-of-range literal replaces the secret and the
 // literal under a credential key, leaves the literal under a plain key, and returns
-// valid JSON that no longer holds a finding (gt-xctije).
+// valid JSON that no longer holds a finding.
 func TestRedactJSONOutOfRangeNumber(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
