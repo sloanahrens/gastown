@@ -21,7 +21,7 @@ func ingestPriorTurn(townRoot string, seat intent.Seat, show func(id string) (*b
 // markSlungKeepingPriorTurn ingests the prior turn end, then claims the seat
 // for bead in one write with RecordClaim. The ingest must run first: it finds
 // the note through the slung bead RecordClaim replaces, so this order keeps
-// LastWorkBead naming the bead the seat last finished (gt-5rqwba). In
+// LastWorkBead naming the bead the seat last finished. In
 // startSession the bead read is one Show through the sling's own store,
 // bounded by bd's subprocess timeout; a failed ingest and a failed claim each
 // only warn.

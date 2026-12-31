@@ -15,9 +15,9 @@ import (
 // remediation; a runtime failure has its reason in the error. Cobra's usage
 // block otherwise follows the reason and buries it, and an automatic
 // dispatcher that logs only the last line of a failed sling then shows no cause
-// at all (gt-fudap, gt-thnbp). It sets the flag both ways: the root pre-run
+// at all. It sets the flag both ways: the root pre-run
 // silences every command before it runs, so a mistyped sling has to turn the
-// usage block back on (gt-li1y8b).
+// usage block back on.
 func silenceUsageOnFailure(cmd *cobra.Command, err error) {
 	if cmd == nil || err == nil {
 		return
@@ -30,8 +30,7 @@ func silenceUsageOnFailure(cmd *cobra.Command, err error) {
 // usage block stays under it. Every other failure from a sling that got as far
 // as running (the store unreachable, the daemon restarting, a refusal) prints
 // its one error line and nothing else, so a caller that keeps only the last
-// line of the output reads the reason and not the end of a usage block
-// (gt-thnbp).
+// line of the output reads the reason and not the end of a usage block.
 type slingUsageError struct{ err error }
 
 func (e *slingUsageError) Error() string { return e.err.Error() }

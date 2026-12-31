@@ -101,8 +101,8 @@ type slingDeps struct {
 	townOrEnv      func() (string, error)
 	// pendingInstall is the pending-install marker in force at now, or nil when
 	// no install is pending: the reader is installpending.Store.Pending, and a
-	// sling refuses on a marker that stands and proceeds without one
-	// (gt-2rp64). A test supplies its own reader, so none reads the live
+	// sling refuses on a marker that stands and proceeds without one.
+	// A test supplies its own reader, so none reads the live
 	// INSTALL_GT_DAEMON_DIR.
 	pendingInstall func(townRoot string, now time.Time) (*installpending.Marker, error)
 
@@ -159,7 +159,7 @@ type slingDeps struct {
 	// that seat, and an error when that seat is closed now; nil reads no label.
 	pinnedAgent func(townRoot, beadID string) (string, error)
 	// peekNamed is the named-polecat half of the same preview: a refusal the
-	// live sling would raise, or nil. See peekNamedPolecatSling (gt-yxc7m).
+	// live sling would raise, or nil. See peekNamedPolecatSling.
 	peekNamed func(townRoot, rigName string, opts SlingSpawnOptions) error
 	wakeRig   func(rigName string)
 
@@ -188,7 +188,7 @@ type slingDeps struct {
 	hookDir     func(townRoot, beadID, workDir string) string
 	storeFields func(townRoot, beadID string, updates beadFieldUpdates) error
 	// recordBlockerOverride appends the --ignore-blockers comment to the bead:
-	// the actor and the blockers the dispatch went over (gt-e3hl2).
+	// the actor and the blockers the dispatch went over.
 	recordBlockerOverride func(townRoot, beadID, actor string, blockers []string) error
 	hook                  func(beadID, targetAgent, hookDir, townRoot string, fields *beadFieldUpdates, expectAssignee *string) error
 	clearOrphanLabels     func(townRoot, beadID, workDir string)
@@ -206,7 +206,7 @@ type slingDeps struct {
 	// The sling context a scheduled bead waits in, in the target rig's beads.
 	slingContexts func(rigBeadsDir string) slingContextStore
 	// touchSlingContextStamp announces a created sling context to the dispatch
-	// heartbeat, whose scan skip rests on it (gt-66e5d).
+	// heartbeat, whose scan skip rests on it.
 	touchSlingContextStamp func(townRoot string, now time.Time) error
 
 	// Undoing a partial sling.
@@ -232,7 +232,7 @@ func realSlingDeps() *slingDeps {
 
 // realSlingDepsFor is realSlingDeps whose bd stores are built from stores. A
 // spec sling arrives through specSlingDeps with the tick trace's stores, so
-// every bd call it makes is counted on the step that spends it (gt-h3bka5);
+// every bd call it makes is counted on the step that spends it;
 // every other caller passes the zero slingStores, which is the bd on PATH and
 // counts nothing.
 func realSlingDepsFor(stores slingStores) *slingDeps {
