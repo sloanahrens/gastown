@@ -19,8 +19,8 @@ func autoSaveTipFixCommand(tip checkpoint.AutoSaveTip) string {
 }
 
 // autoSaveTipRefusalError refuses a branch whose tip is a machine-generated
-// commit, naming why the squash could not clear it and the command that does
-// (gt-iki6). Quietly submitting such a branch is what put f0a00f6 — a
+// commit, naming why the squash could not clear it and the command that does.
+// Quietly submitting such a branch is what put f0a00f6 — a
 // "WIP: checkpoint (auto)" subject — at the tip of main.
 func autoSaveTipRefusalError(tip checkpoint.AutoSaveTip, branch, why string) error {
 	return fmt.Errorf("refusing to submit branch %s: its tip is a machine-generated commit %q\n"+
@@ -34,7 +34,7 @@ func autoSaveTipRefusalError(tip checkpoint.AutoSaveTip, branch, why string) err
 // autoSaveSquashResetError names the state a squash that failed partway leaves
 // behind: the soft reset to the branch base already landed, so the branch holds
 // its changes staged and uncommitted and only the commit is missing. Submitting
-// that state would push a branch stripped of its commits (gt-iki6).
+// that state would push a branch stripped of its commits.
 func autoSaveSquashResetError(branch, baseRef string, cause error) error {
 	return fmt.Errorf("refusing to submit branch %s: squashing its machine-generated commits reset it to %s and re-committing failed: %v\n"+
 		"The branch's changes are staged on top of %s and no commit holds them. Commit them, then re-run gt done:\n\n"+

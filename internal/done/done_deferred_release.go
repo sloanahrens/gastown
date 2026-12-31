@@ -27,7 +27,7 @@ func (r *doneRun) releaseDeferred() error {
 }
 
 // releaseDeferredBead returns the bead a seat paused on DEFERRED to the open,
-// unassigned pool, so the seat's claim does not outlive its session (gt-tq23e9).
+// unassigned pool, so the seat's claim does not outlive its session.
 // The note names the reason the seat passed (its --finding texts). The attached
 // molecule is left as it is, as for any DEFERRED exit.
 //
@@ -59,7 +59,7 @@ func releaseDeferredBead(bd beads.Client, issueID, seat string, findings []strin
 	case !beads.IssueStatus(issue.Status).IsActionable():
 		// Not actionable: terminal, or parked as deferred or pinned while the
 		// seat held it. A parked bead is the person's hold on it, which this
-		// seat's exit must not lift (gt-tq23e9).
+		// seat's exit must not lift.
 		return nil
 	case strings.Contains(issueID, "-wfs-"):
 		// A workflow step's DEFERRED exit is a completion, not a pause (the

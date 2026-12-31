@@ -41,7 +41,7 @@ const (
 
 // EnvFromHandoff marks a `gt done` subprocess as gt handoff's polecat
 // redirect (handoff.go), not a directly- or agent-issued final status report.
-// Session retirement must not apply to this path (gt-5g3e): polecat-CLAUDE.md
+// Session retirement must not apply to this path: polecat-CLAUDE.md
 // promises a mid-work handoff continues the work.
 const EnvFromHandoff = "GT_DONE_FROM_HANDOFF"
 
@@ -82,12 +82,12 @@ const backendOpenShell = "openshell"
 func exitRetiresPolecatSession(exitType string, fromHandoff bool) bool {
 	// A handoff-triggered DEFERRED defers the work mid-task; the polecat (or its
 	// successor) is expected to keep going, so it must never be torn down here,
-	// regardless of exit type (gt-5g3e).
+	// regardless of exit type.
 	if fromHandoff {
 		return false
 	}
 	// A polecat that has signaled a final status and stays alive keeps spending
-	// tokens on work it already reported finished (gt-5g3e).
+	// tokens on work it already reported finished.
 	return isFinalDoneExitType(exitType)
 }
 
@@ -122,7 +122,7 @@ type PolecatWorktree struct {
 // doneLocalGate is gt done's pre-submit gate: the land.Gate seam, here in its
 // unit tier (no container slot) on the rebased branch. It is `make presubmit`,
 // the changed packages only, because the rig's Forgejo CI gate runs the full
-// `make gate` on the candidate branch (gt-ssyxd, gt-fn9e6.32). CheckNodeDeps
+// `make gate` on the candidate branch. CheckNodeDeps
 // is the pre-submit's own (nodedeps, gt-wd12s). Tests replace this variable.
 var doneLocalGate = func(townRoot, rigName, dir string) (land.Gate, error) {
 	g, err := land.RigGate(dir, rig.ResolveMergeQueueConfig(townRoot, rigName), true)
@@ -407,7 +407,7 @@ func retirePolecatSessionAfterDone(killer doneSessionKiller, reg *session.Prefix
 // retirePolecatSessionAfterFinalExit reports and, when the exit retires a host
 // tmux session, tears the polecat session down. The decision and the kill share
 // one function so a host retire cannot report itself and then skip the kill;
-// tests drive this path directly (gt-5g3e).
+// tests drive this path directly.
 //
 // Call it as gt done's last action. retirePolecatSessionAfterDone excludes the
 // caller's own PID, so the durable handoff writes above it still finish.
@@ -590,7 +590,7 @@ func (r *doneRun) selfReportCleanupStatus(g cleanupStatusGit, doneCleanupStatus 
 // failWithCleanupStatus records the worktree's git state in the seat's intent
 // record and returns err. Run stops through it on the errors that leave nothing
 // reported done (an ambiguous hook, a failed auto-save): the slot's reclaim
-// reads cleanup_status and cannot repair a missing one (hq-vx224).
+// reads cleanup_status and cannot repair a missing one.
 func (r *doneRun) failWithCleanupStatus(err error, g cleanupStatusGit, doneCleanupStatus string) error {
 	r.selfReportCleanupStatus(g, doneCleanupStatus)
 	return err
@@ -739,7 +739,7 @@ var generatedCommentPrefixes = []string{
 // doneSourceCloseSkipReason resolves HEAD in cwd and evaluates the close gate.
 // A HEAD that cannot be read is reported rather than silently dropped — the
 // review-only evidence check refuses on an empty head, and an operator reading
-// that refusal needs to see why the head is missing (gt-u0zq0) — and is then
+// that refusal needs to see why the head is missing — and is then
 // passed on empty, which is the fail-open side this gate has always taken for
 // state it cannot inspect.
 func doneSourceCloseSkipReason(cwd string, bd beads.Client, issueID string, issue *beads.Issue) (string, bool) {
@@ -845,7 +845,7 @@ func loadDoneSourceIssue(bd beads.Client, issueID string, issue *beads.Issue) (*
 // against. Without a dir the git command would run in the process working
 // directory, which need not be the polecat's worktree: a gt done that detected
 // its agent from the environment rather than the cwd would then validate
-// evidence against some other repository's HEAD (gt-u0zq0).
+// evidence against some other repository's HEAD.
 func CurrentReviewEvidenceHeadIn(dir string) (string, error) {
 	dir = strings.TrimSpace(dir)
 	where := "the current directory"
@@ -969,7 +969,7 @@ func isReviewEvidenceText(text string) bool {
 }
 
 // autoSaveSquashTitle builds the commit subject used when every commit on a
-// polecat branch is machine-generated (gt-3wf): a conventional-commit prefix
+// polecat branch is machine-generated: a conventional-commit prefix
 // from the issue type, the issue title, and the issue id. Returns "" when
 // neither the issue nor its id is known, letting the squash fall back to a
 // generic subject.
@@ -1040,7 +1040,7 @@ type doneRun struct {
 	sourceIssue *beads.Issue
 	sourceBD    beads.Client
 	// rigCfg is the rig's config.json the run loaded, or nil: the follow-up
-	// budget's two limits are read from it (gt-c9cp26).
+	// budget's two limits are read from it.
 	rigCfg *rig.RigConfig
 	opts   doneOptions
 	deps   doneSubmitDeps
@@ -1058,7 +1058,7 @@ type doneRun struct {
 	// without the run carrying one in production.
 	runEndAppender RunEndAppender
 	// gateNote is what the local gate cost, rendered for the READY TO LAND
-	// note's Gate line by runDoneLocalGate (gt-7o5cql).
+	// note's Gate line by runDoneLocalGate.
 	gateNote string
 	// now is the clock the presubmit slot wait is measured on. nil means
 	// time.Now; a test advances it instead of waiting out a slot.
@@ -1094,7 +1094,7 @@ func (r *doneRun) stdout() io.Writer {
 }
 
 // resolveLandingRemote is the rig's configured landing remote, which can fail
-// closed (gt-fn9e6.18).
+// closed.
 func (r *doneRun) resolveLandingRemote() (string, error) {
 	if r.deps.landingRemote != nil {
 		return r.deps.landingRemote(r.townRoot, r.rigName)
@@ -1109,7 +1109,7 @@ type doneSubmission struct {
 }
 
 // takeOwnBranch moves a seat that wakes on another seat's branch onto a branch
-// of its own (gt-tnnle6). The branch the worktree reads becomes r.branch, so
+// of its own. The branch the worktree reads becomes r.branch, so
 // the cleanup status, the push and the landing record all name the seat's
 // branch. The move is announced on stdout; a failed checkout stops the run
 // with the helper's error.
@@ -1131,7 +1131,7 @@ func Run(opts Options) error {
 	// Guard: Only polecats should call gt done
 	// Polecat sessions end with gt done — the session is cleaned up, but the
 	// polecat's persistent identity (agent bead, CV chain) survives across assignments.
-	// Crew submit their pushed branch for landing (gt-3e7tk); every other
+	// Crew submit their pushed branch for landing; every other
 	// identity is a polecat or refused below.
 	actor := getenv("BD_ACTOR")
 
@@ -1196,7 +1196,7 @@ func Run(opts Options) error {
 	cleanupStatus := opts.CleanupStatus
 	// failRun records the worktree's git state before returning err: a session
 	// that dies on this error must not strand its slot with cleanup_status
-	// missing (hq-vx224).
+	// missing.
 	failRun := func(err error) error {
 		return r.failWithCleanupStatus(err, r.g, cleanupStatus)
 	}
@@ -1247,7 +1247,7 @@ func Run(opts Options) error {
 		}
 	}
 
-	// Stale-branch guard (hq-l0fj): a redispatched polecat that reuses its
+	// Stale-branch guard: a redispatched polecat that reuses its
 	// previous work branch carries the OLD bead-id in the branch name. When the
 	// branch-derived id differs from the hooked bead, trust the hook. An
 	// explicit issue — --issue, or --bead, which fills the same slot the flag
@@ -1266,7 +1266,7 @@ func Run(opts Options) error {
 
 	// Findings describe defects met outside the task, so they go to the source
 	// bead before the submission: a submission that fails never reaches
-	// reportDone, and a finding is owed whatever the exit (gt-o85mj).
+	// reportDone, and a finding is owed whatever the exit.
 	if len(r.findings) > 0 && r.recordFindings != nil {
 		r.recordFindings(r.cwd, r.issueID, r.findings)
 	}
@@ -1297,8 +1297,8 @@ func Run(opts Options) error {
 		if err != nil {
 			// Nothing is reported done, but the worktree's git state is still
 			// recorded: a session that dies before re-running gt done must not
-			// strand its slot (hq-vx224). A size refusal ends the turn as
-			// ESCALATED instead (gt-fkhjrv).
+			// strand its slot. A size refusal ends the turn as
+			// ESCALATED instead.
 			return endRunOnSubmitFailure(r, cleanupStatus, err, failRun)
 		}
 	} else {
@@ -1356,13 +1356,13 @@ func popBranchStashes(g branchStashGit, current string) string {
 	return ""
 }
 
-// autoSaveUncommittedWork commits uncommitted work before any exit path
-// (gt-pvx): polecats have run gt done without committing thousands of lines,
+// autoSaveUncommittedWork commits uncommitted work before any exit path:
+// polecats have run gt done without committing thousands of lines,
 // then died. The commit is marked as an auto-save, runtime and overlay files
 // and throwaway files are left out, and deletions of tracked files are never
 // committed. Unmerged conflicts refuse a COMPLETED exit; DEFERRED and
 // ESCALATED submit nothing, so they skip the save and leave the conflict
-// visible to the cleanup status the caller re-observes (gt-v7dmq).
+// visible to the cleanup status the caller re-observes.
 //
 // A best-effort failure warns rather than returning: the safety net may miss,
 // but the run still records what it observed. The caller re-observes the
@@ -1393,7 +1393,7 @@ func autoSaveUncommittedWork(g autoSaveGit, cwd, branch, exitType string) error 
 		style.PrintWarning("auto-commit: git add failed: %v — uncommitted work may be at risk", addErr)
 		return nil
 	}
-	// Unstage Gas Town overlay files that git add -A picked up (gt-p35).
+	// Unstage Gas Town overlay files that git add -A picked up.
 	_ = g.ResetFiles("CLAUDE.local.md")
 	if claudeData, readErr := os.ReadFile(filepath.Join(cwd, "CLAUDE.md")); readErr == nil {
 		if strings.Contains(string(claudeData), templates.PolecatLifecycleMarker) {
@@ -1403,7 +1403,7 @@ func autoSaveUncommittedWork(g autoSaveGit, cwd, branch, exitType string) error 
 	for _, path := range workStatus.RuntimeArtifactPaths() {
 		_ = g.ResetFiles(path)
 	}
-	// Throwaway files stay untracked and are named (gt-ozo4).
+	// Throwaway files stay untracked and are named.
 	if throwaway := checkpoint.ThrowawayPaths(workStatus.UntrackedFiles); len(throwaway) > 0 {
 		_ = g.ResetFiles(throwaway...)
 		style.PrintWarning("auto-commit: left %d throwaway file(s) uncommitted: %s",
@@ -1436,7 +1436,7 @@ func submitForLanding(r *doneRun) error {
 		return fmt.Errorf("cannot submit the %s/master branch for landing", r.defaultBranch)
 	}
 
-	// Refuse uncommitted changes (hq-xthqf): they would be lost. Runtime
+	// Refuse uncommitted changes: they would be lost. Runtime
 	// artifacts (.claude/, .beads/, .runtime/ ...) are toolchain-managed and
 	// excluded.
 	workStatus, err := r.deps.repo.CheckUncommittedWork()
@@ -1452,7 +1452,7 @@ func submitForLanding(r *doneRun) error {
 	}
 
 	// no_merge / review_only are non-code tasks where zero commits is
-	// expected (GH#2496, gt-kvf); read them before the zero-commit guard.
+	// expected; read them before the zero-commit guard.
 	isNoMergeTask := false
 	reviewOnlySource := false
 	if r.issueID != "" {
@@ -1474,7 +1474,7 @@ func submitForLanding(r *doneRun) error {
 	// has nothing new to submit: the gate would judge the identical commit
 	// again and reach the same verdict. Stand down before the rebase, the gate
 	// and the push; the run falls through to the close path, which prints the
-	// reason and records it on the bead (gt-3e1z4).
+	// reason and records it on the bead.
 	if head, headErr := r.deps.repo.Rev("HEAD"); headErr == nil {
 		if _, standDown := ReworkUnchangedHeadMessage(sub.sourceIssue, head); standDown {
 			fmt.Printf("%s Not resubmitting: the head is unchanged since the rejection\n", style.Bold.Render("→"))
@@ -1487,9 +1487,9 @@ func submitForLanding(r *doneRun) error {
 		return err
 	}
 	// In fork-backed rigs the clean base is upstream/<target>, never the
-	// fork's origin/<target>. landingRemote is the rig's configured one
-	// (gt-fn9e6.9); a Forgejo remote_url no remote carries fails closed here,
-	// before anything is fetched or pushed (gt-fn9e6.18).
+	// fork's origin/<target>. landingRemote is the rig's configured one;
+	// a Forgejo remote_url no remote carries fails closed here,
+	// before anything is fetched or pushed.
 	repo := r.deps.repo
 	landingRemote, err := r.resolveLandingRemote()
 	if err != nil {
@@ -1525,7 +1525,7 @@ func submitForLanding(r *doneRun) error {
 	// A file-mode seat cannot read its bead, so its acceptance boxes are the
 	// ones in its own files: the same policy refusal, still before the rebase
 	// and the gate. The seat is found from the worktree the run submits from,
-	// not from HOME, which need not name this seat's root (gt-ubbo9f).
+	// not from HOME, which need not name this seat's root.
 	if err := RefuseUntickedSeatWork(r.cwd); err != nil {
 		return err
 	}
@@ -1552,7 +1552,7 @@ func submitForLanding(r *doneRun) error {
 	}
 
 	// Push submodule commits first, so the parent's pointer never names a
-	// commit the submodule's remote lacks (gt-dzs).
+	// commit the submodule's remote lacks.
 	if err := r.deps.pushSubmodules(baseRef); err != nil {
 		return err
 	}
@@ -1578,10 +1578,10 @@ func submitForLanding(r *doneRun) error {
 }
 
 // checkBranchForSubmit refuses a rebased branch that reverts work already
-// merged to the target (gt-63sz), adds throwaway files (gt-ozo4), puts a
-// follow-up bead's diff past its budget (gt-c9cp26), adds more lines than the
-// bead's declared limit allows a polecat (gt-r160a1), or is byte-identical to
-// a rejected attempt (gt-0jzd5), or adds a built executable (gt-a2g6rq).
+// merged to the target, adds throwaway files, puts a
+// follow-up bead's diff past its budget, adds more lines than the
+// bead's declared limit allows a polecat, or is byte-identical to
+// a rejected attempt, or adds a built executable.
 func checkBranchForSubmit(r *doneRun, sub doneSubmission, baseRef string) error {
 	if r.opts.allowReverts {
 		style.PrintWarning("skipping merged-work revert check (--allow-reverts): the branch may undo work merged to %s", baseRef)
@@ -1596,14 +1596,13 @@ func checkBranchForSubmit(r *doneRun, sub doneSubmission, baseRef string) error 
 		return err
 	}
 	// A follow-up bead fixes one finding from a passing review, so a branch
-	// past the rig's diff budget is a rework the finding did not ask for
-	// (gt-eyum7q, gt-3der6d, gt-c9cp26). Any other bead never reads the diff.
+	// past the rig's diff budget is a rework the finding did not ask for.
+	// Any other bead never reads the diff.
 	if err := FollowupBudgetCheck(r.g, sub.sourceIssue, baseRef, "HEAD", r.rigCfg); err != nil {
 		return err
 	}
 	// The Gate's -run patterns are checked here, where the branch holding the
-	// new tests exists: a pattern the spec lint could not judge on main
-	// (gt-hx8f5i).
+	// new tests exists: a pattern the spec lint could not judge on main.
 	if sub.sourceIssue != nil {
 		if err := checkGateStaticSelects(r.deps.listTests, r.cwd, specdispatch.Sections(sub.sourceIssue.Description)["gate"]); err != nil {
 			return err
@@ -1620,9 +1619,9 @@ func checkBranchForSubmit(r *doneRun, sub doneSubmission, baseRef string) error 
 		return r.g.AddedLinesSince(baseRef)
 	}, description, labels, r.opts.polecatEnv); err != nil {
 		// A sandbox seat stops on the size refusal and its clone is the only copy
-		// of its commits, as at a deferral: push first (gt-oq8lc, gt-5h8lim). A
-		// failed push still refuses, saying the sandbox holds the only copy
-		// (gt-96m2m0). An unreadable count is not that refusal and pushes nothing.
+		// of its commits, as at a deferral: push first. A
+		// failed push still refuses, saying the sandbox holds the only copy.
+		// An unreadable count is not that refusal and pushes nothing.
 		var refusal sizeRefusalError
 		if errors.As(err, &refusal) {
 			sha, pushErr := pushSandboxBranchBeforeDeferralTo(r.stdout(), r)
@@ -1632,7 +1631,7 @@ func checkBranchForSubmit(r *doneRun, sub doneSubmission, baseRef string) error 
 				err = pushedRefusal(refusal, sha, r.branch)
 			}
 			// The escalation carries the refusal this run returns, the sha or NOT
-			// pushed line included (gt-3odsvc).
+			// pushed line included.
 			raiseSizeEscalation(r, err)
 		}
 		return err
@@ -1645,7 +1644,7 @@ func checkBranchForSubmit(r *doneRun, sub doneSubmission, baseRef string) error 
 // rewriteBranchForSubmit squashes auto-save commits, then strips AI
 // attribution trailers (gt-v4ssj.10; after the squash, so the messages
 // checked are the ones that will land) and the Gas Town overlay from
-// CLAUDE.md / CLAUDE.local.md (gt-p35).
+// CLAUDE.md / CLAUDE.local.md.
 func rewriteBranchForSubmit(r *doneRun, sub doneSubmission, baseRef string) error {
 	if err := squashAutoSaveBeforeSubmit(r.g, r.cwd, r.branch, baseRef, sub.sourceIssue, r.issueID); err != nil {
 		return err
@@ -1659,7 +1658,7 @@ func rewriteBranchForSubmit(r *doneRun, sub doneSubmission, baseRef string) erro
 
 // resolveDoneTarget picks the branch to land on: --target, then the bead's
 // formula_vars base_branch, then the rig default. resolveMRTarget refuses a
-// self-target and an unexplained polecat/* target (gt-a8i3, gt-w2jc).
+// self-target and an unexplained polecat/* target.
 func resolveDoneTarget(r *doneRun, source *beads.Issue) (string, error) {
 	target := r.defaultBranch
 	explicit := false
@@ -1793,8 +1792,8 @@ func rebaseOntoTarget(g doneRepo, baseRef string) error {
 }
 
 // squashAutoSaveBeforeSubmit folds machine-generated commits (the gt-pvx
-// safety net, the checkpoint dog) into one commit named after the work
-// (gt-3wf), so none reaches the target (gt-iki6). The branch is pushed under
+// safety net, the checkpoint dog) into one commit named after the work,
+// so none reaches the target. The branch is pushed under
 // a lease afterwards, so a branch origin already has is rewritten too.
 func squashAutoSaveBeforeSubmit(g *git.Git, cwd, branch, baseRef string, issue *beads.Issue, issueID string) error {
 	tip, tipErr := checkpoint.InspectAutoSaveTip(cwd, baseRef, "HEAD")
@@ -1825,7 +1824,7 @@ const localGateNoteMaxPackages = 5
 const localGatePreVerifiedNote = "skipped (--pre-verified)"
 
 // LocalGateNote renders the READY TO LAND note's Gate text for a seat that ran
-// the gate itself (gt-ou4swg).
+// the gate itself.
 func LocalGateNote(res land.GateResult, slotWait time.Duration) string {
 	return localGateNote(res, slotWait)
 }
@@ -1844,7 +1843,7 @@ func localGateNote(res land.GateResult, slotWait time.Duration) string {
 	for _, s := range res.Steps {
 		wall += s.Elapsed
 		for _, p := range s.Packages {
-			if p.Timed { // a cached package cost no gate minutes (gt-1d8u0)
+			if p.Timed { // a cached package cost no gate minutes
 				pkgs = append(pkgs, p)
 			}
 		}
@@ -1870,8 +1869,8 @@ func localGateNote(res land.GateResult, slotWait time.Duration) string {
 
 // runDoneLocalGate runs the local pre-submit gate on the rebased tree at
 // head. A red gate exits 15 before anything is pushed. The run's cost is kept
-// on r for the READY TO LAND note (gt-7o5cql); a failed or unrunnable gate
-// leaves a record on the bead before it exits (gt-13dre6.17).
+// on r for the READY TO LAND note; a failed or unrunnable gate
+// leaves a record on the bead before it exits.
 func runDoneLocalGate(r *doneRun, head string) error {
 	if r.opts.preVerified {
 		// No path reaches here today (a polecat's Run refuses the flag and the
@@ -1886,7 +1885,7 @@ func runDoneLocalGate(r *doneRun, head string) error {
 	}
 	fmt.Printf("→ Running the local gate on %s\n", ShortSHA(head))
 	// The gate can run for many minutes; keep the exiting heartbeat fresh so
-	// no consumer reads this polecat as hung (gt-azmw).
+	// no consumer reads this polecat as hung.
 	stopHeartbeat := polecat.StartExitingHeartbeatKeepAlive(r.townRoot, r.heartbeatSession, "gt done", r.issueID)
 	ctx, cancel := context.WithTimeout(context.Background(), doneLocalGateBudget)
 	// A presubmit slot caps how many of these gates run townwide. Its wait is
@@ -1937,7 +1936,7 @@ func acquirePresubmitSlot(ctx context.Context, r *doneRun) (func(), error) {
 }
 
 // alreadyLandedAt reports the commit the bead's notes record as its landing: the
-// LANDING RECORD block the landing worker writes (gt-ijimsb). A READY TO LAND
+// LANDING RECORD block the landing worker writes. A READY TO LAND
 // block after that record means the bead was reopened with new work, which
 // submits normally, so only a record nothing was resubmitted after counts.
 func alreadyLandedAt(issue *beads.Issue) (string, bool) {
@@ -1956,18 +1955,18 @@ func alreadyLandedAt(issue *beads.Issue) (string, bool) {
 }
 
 // pushBranchForLanding pushes head to remote/<branch> under a lease on the
-// tip the remote had, then asserts the remote holds exactly head (gt-2wqt). A
+// tip the remote had, then asserts the remote holds exactly head. A
 // rebased or squashed branch replaces an earlier attempt's tip; a concurrent
 // push to the branch makes the lease fail instead of being clobbered. One retry
-// absorbs a push that errored while the remote took the objects (gt-0opm).
+// absorbs a push that errored while the remote took the objects.
 //
 // A bead whose notes already record a landing has nothing left to preserve, so
 // nothing is pushed: a lease cannot tell that origin's tip is the landed work
-// and would overwrite it (gt-ijimsb).
+// and would overwrite it.
 //
-// The remote is the rig's configured landing remote (gt-fn9e6.9), not an
+// The remote is the rig's configured landing remote, not an
 // assumed origin. Its resolution can fail closed; submitForLanding reaches it
-// first (gt-fn9e6.18).
+// first.
 func pushBranchForLanding(r *doneRun, sourceBD beads.Client, sourceIssue *beads.Issue, head, baseRef string) error {
 	if sha, landed := alreadyLandedAt(sourceIssue); landed {
 		fmt.Fprintf(r.stdout(), "gt done: %s already landed at %s; nothing pushed\n", r.issueID, sha)
@@ -1983,7 +1982,7 @@ func pushBranchForLanding(r *doneRun, sourceBD beads.Client, sourceIssue *beads.
 	seatEmail, _ := r.deps.repo.AuthorEmail()
 	// The seat's address comes from role.Actor rather than a hand-built copy,
 	// so the name gt commit authors under and the name this lease compares
-	// cannot be spelled differently here (gt-y5duc).
+	// cannot be spelled differently here.
 	seatAddress := role.Actor(role.Polecat, r.rigName, r.polecatName)
 	seat := git.SeatIdentityFor(seatAddress, seatEmail)
 	// The legacy address is the host's global email, read through the seam so a
@@ -2027,7 +2026,7 @@ func pushBranchForLanding(r *doneRun, sourceBD beads.Client, sourceIssue *beads.
 // record once its bead carries gt:ready-to-land. Between here and the landing
 // the seat has no session and its hook still holds the bead, which every
 // crash detector reads as a dead polecat with work; the record is the answer
-// they read before Dolt (gt-obbx2). The label stays authoritative, so a failed
+// they read before Dolt. The label stays authoritative, so a failed
 // write is a warning: the detectors that read the bead still see the label.
 func recordSubmittedIntent(r *doneRun) {
 	seat := supervisor.IntentSeat(supervisor.SeatFor(r.rigName, string(role.Polecat), r.polecatName))
@@ -2040,11 +2039,11 @@ func recordSubmittedIntent(r *doneRun) {
 // worker picks by in one bd update, then reads the bead back. One update is
 // one Dolt commit, and a bead that carries the label always says what to
 // land: a crash cannot split the two. The block carries the submission time,
-// which is what the landing worker orders the queue by (gt-t2jhf).
+// which is what the landing worker orders the queue by.
 //
 // The rig's ready stamp is touched last, after the write is verified, so an
 // idle rig's worker lists the board on its next pass instead of waiting for its
-// ceiling (gt-flo7a). A failed touch is a warning: the label is what queues the
+// ceiling. A failed touch is a warning: the label is what queues the
 // work, and the ceiling bounds the delay the stamp would have removed.
 func markReadyToLand(bd beads.Client, townRoot string, w land.Work) error {
 	if bd == nil {
@@ -2055,7 +2054,7 @@ func markReadyToLand(bd beads.Client, townRoot string, w land.Work) error {
 		AppendNotes: land.FormatReadyNote(w),
 		AddLabels:   []string{land.LabelReadyToLand},
 		// An overseer review covers one head; a submission brings a new one,
-		// so it must face om again (gt-g8t3m).
+		// so it must face om again.
 		RemoveLabels: []string{land.LabelRework, land.LabelOverseerReviewed},
 	}); err != nil {
 		return fmt.Errorf("adding %s: %w", land.LabelReadyToLand, err)
@@ -2074,7 +2073,7 @@ func markReadyToLand(bd beads.Client, townRoot string, w land.Work) error {
 	return nil
 }
 
-// markOverSizeAfterReady marks a submission over 300 added lines once its bead is ready to land (gt-kvhsuw).
+// markOverSizeAfterReady marks a submission over 300 added lines once its bead is ready to land.
 func markOverSizeAfterReady(r *doneRun, bd beads.Client, issue *beads.Issue, base, head string) {
 	var labels []string
 	if issue != nil {
@@ -2092,7 +2091,7 @@ func markOverSizeAfterReady(r *doneRun, bd beads.Client, issue *beads.Issue, bas
 // payload's status. gt done writes it for every exit, including ESCALATED,
 // which submits nothing, and DEFERRED. The dispatch clock ends the bead's run
 // on any done event; for a sandboxed escalation, whose event dies with its
-// town (gt-1m9gr), the run end that reaches the host is the bead's ESCALATED
+// town, the run end that reaches the host is the bead's ESCALATED
 // RUN END note (RecordEscalatedRunEnd, gt-ntvac).
 func (r *doneRun) recordDoneEvent(exitType string) {
 	logEvent := r.logEvent
@@ -2108,7 +2107,7 @@ func (r *doneRun) recordDoneEvent(exitType string) {
 // session. Only runs that succeeded reach it.
 func reportDone(r *doneRun, exitType string) error {
 	// Completion metadata on the agent bead is the audit trail for
-	// anomalies and crash recovery (gt-1qlg), and cleanup_status (ZFC #10) is
+	// anomalies and crash recovery, and cleanup_status (ZFC #10) is
 	// the self-report that decides whether the slot may be reclaimed. Both are
 	// gathered here and written with the hook clear and the final agent_state
 	// below: each agent-bead write is a Dolt commit, and one gt done used to
@@ -2133,7 +2132,7 @@ func reportDone(r *doneRun, exitType string) error {
 	// flushPending records the turn's end in the seat's intent record when the
 	// state callback did not. It writes no agent bead: the record is the only
 	// write this path makes, so a run whose state callback consumed nothing
-	// leaves its agent bead as it was (gt-hb7m62).
+	// leaves its agent bead as it was.
 	consumed := false
 	flushPending := func() {
 		if consumed {
@@ -2167,7 +2166,7 @@ func reportDone(r *doneRun, exitType string) error {
 
 	getenv := r.env
 	fromHandoff := getenv(EnvFromHandoff) == "1"
-	// A DEFERRED exit releases the bead it paused (gt-tq23e9). A handoff's
+	// A DEFERRED exit releases the bead it paused. A handoff's
 	// DEFERRED is not an exit: the successor session resumes the same bead.
 	if exitType == ExitDeferred && !fromHandoff {
 		if err := r.releaseDeferred(); err != nil {
@@ -2194,7 +2193,7 @@ type submodulePusher interface {
 // pushSubmoduleChanges detects submodules modified between baseRef
 // and HEAD, and pushes each submodule's new commit to its remote before the
 // parent repo push. This prevents the parent's submodule pointer from
-// referencing commits that don't exist on the submodule's remote (gt-dzs).
+// referencing commits that don't exist on the submodule's remote.
 //
 // A refused submodule push stops the submit: the parent would otherwise be
 // pushed and marked ready to land with a gitlink to a commit the submodule's
@@ -2263,7 +2262,7 @@ func NotifyDoneCloseSkipped(bd beads.Client, issueID, reason string) {
 
 // NotifyDoneEscalated records on the hooked bead that gt done --status
 // ESCALATED stopped the turn on a blocker, so the open bead says why it is
-// held (gt-tdxsx). The blocker itself is the escalation the polecat raised
+// held. The blocker itself is the escalation the polecat raised
 // with gt escalate; this comment is the pointer from the bead to that stop.
 func NotifyDoneEscalated(bd beads.Client, issueID string) {
 	if bd == nil || issueID == "" {
@@ -2286,11 +2285,11 @@ type RunEndAppender interface {
 
 // RecordEscalatedRunEnd appends the block that ends the bead's run to the work
 // bead's notes (land.FormatEscalatedEndNote). The done event says the same, but
-// a sandboxed seat writes its events into the skeleton town deleted with it
-// (gt-1m9gr), and an escalation submits nothing for the host to repair a lost
+// a sandboxed seat writes its events into the skeleton town deleted with it,
+// and an escalation submits nothing for the host to repair a lost
 // event from, so the bead's own notes are the copy that reaches the host. The
 // overrun guard dates the next seat's clock from it; without it the next seat
-// is stopped at once on the escalated seat's clock (gt-ntvac). A failed write
+// is stopped at once on the escalated seat's clock. A failed write
 // warns on warn, naming that consequence: the seat must not be left silently
 // to be stopped on the old clock.
 func RecordEscalatedRunEnd(bd RunEndAppender, issueID, seat string, at time.Time, warn io.Writer) {
@@ -2324,7 +2323,7 @@ func noteVerifiedPushFailure(sourceBD beads.Client, cwd, issueID, remote, branch
 }
 
 // verifyPushLanded asserts that the remote branch tip is exactly the commit
-// gt done is about to declare ready to land (gt-2wqt). It is the only source
+// gt done is about to declare ready to land. It is the only source
 // of the "Branch pushed" claim: a push that exits 0 while the remote keeps an
 // older tip is indistinguishable from success until ls-remote is compared
 // against HEAD.
@@ -2382,7 +2381,7 @@ func verifyPushLandedVia(g doneRepo, bare pushVerifier, remote, branch, commit s
 }
 
 // describePushVerificationFailure renders a failed push assertion with the full
-// local and remote SHAs (gt-2wqt): the operator has to see both to know how far
+// local and remote SHAs: the operator has to see both to know how far
 // behind the landing remote is before the work is re-pushed.
 func describePushVerificationFailure(g doneRepo, remote, branch, commit string, cause error) error {
 	remoteTip, tipErr := g.PushRemoteBranchTip(remote, branch)
@@ -2401,14 +2400,14 @@ func describePushVerificationFailure(g doneRepo, remote, branch, commit string, 
 // (GH #1348). A tip already at head is not re-sent. The retry in
 // landBranchPush calls this again, and it re-reads the tip each time.
 //
-// remote is the rig's configured landing remote (gt-fn9e6.9).
+// remote is the rig's configured landing remote.
 //
 // A lease alone would let gt done replace any tip it had just read, including
 // another session's rework of the same branch. So when the remote's tip is not
 // an ancestor of head, the change-sets are compared first
 // (recoverDivergedPush): a rebase or a rework on top of the remote's commits is
-// pushed over under the lease, and real divergence is refused (gt-bf5x,
-// gt-i0z3). rework carries a rejected landing's head and this seat's name, so a
+// pushed over under the lease, and real divergence is refused.
+// rework carries a rejected landing's head and this seat's name, so a
 // rework that changes content over the rejected submission is pushed too.
 func pushBranchToOrigin(g doneRepo, remote, townRoot, rigName, branch, head, baseRef string, rework reworkPush) error {
 	expected, err := g.PushRemoteBranchTip(remote, branch)
@@ -2452,7 +2451,7 @@ func pushBranchToOrigin(g doneRepo, remote, townRoot, rigName, branch, head, bas
 }
 
 // pushLandingRetryDelays is the wait before the single re-attempt a branch push
-// gets after its first attempt failed to prove out on origin (gt-0opm).
+// gets after its first attempt failed to prove out on origin.
 //
 // One retry, not a ladder: the failure this closes is a push whose command
 // reported an error while origin was taking the objects anyway, which resolves
@@ -2462,7 +2461,7 @@ var pushLandingRetryDelays = []time.Duration{3 * time.Second}
 
 // landBranchPush delivers the branch to origin and proves the commit arrived,
 // retrying the push and the assertion as one unit. It is the gate between a
-// push whose first attempt failed and the terminal exit (gt-0opm).
+// push whose first attempt failed and the terminal exit.
 //
 // A failed first attempt is not a verdict: `git push` reports an error for
 // outcomes that leave the branch on origin anyway — a client-side timeout after
@@ -2494,7 +2493,7 @@ func landBranchPush(attemptPush, verify func() error, sleep func(time.Duration),
 // unlandedPushMessage renders the terminal gt done error for a submission whose
 // branch never proved out on origin. The push-command error says why the send
 // broke and the assertion says where origin stands; a reader needs both. When
-// only the assertion failed, it is the whole story (gt-0opm).
+// only the assertion failed, it is the whole story.
 func unlandedPushMessage(branch string, pushErr, verifyErr error) string {
 	if pushErr == nil {
 		return verifyErr.Error()
@@ -2570,8 +2569,8 @@ func doneIssueFromFlags(opts Options) string {
 	return opts.Bead
 }
 
-// staleBranchGuardApplies reports whether gt done runs the stale-branch guard
-// (hq-l0fj): the branch must embed an issue id, the run must have an agent to
+// staleBranchGuardApplies reports whether gt done runs the stale-branch guard:
+// the branch must embed an issue id, the run must have an agent to
 // check that id against, and no explicit issue may name one instead.
 //
 // explicitIssue is --issue, else --bead: both fill the same slot, so --bead
@@ -2612,9 +2611,9 @@ func assignedIssueIDs(assigned []*beads.Issue) []string {
 
 // FindHookedBeadForAgent queries for the agent's current assignment bead.
 // This is the authoritative source for what work a polecat is doing, since the
-// work bead itself tracks status and assignee (hq-l6mm5).
+// work bead itself tracks status and assignee.
 //
-// Both hooked AND in_progress are checked (hq-xa4z): polecats routinely claim
+// Both hooked AND in_progress are checked: polecats routinely claim
 // their assignment with `bd update --status=in_progress` when starting work,
 // which made a hooked-only lookup blind to the active assignment — the stale-
 // branch guard and the hook fallback silently no-op'd (same class of bug as
@@ -2654,7 +2653,7 @@ func isPolecatActor(actor string) bool {
 // and CLAUDE.local.md before the branch is pushed. Polecats were committing the
 // overlay (which contains polecat lifecycle boilerplate like "Idle Polecat Heresy",
 // "gt done" protocol, etc.) into actual repos, overwriting project-specific CLAUDE.md
-// content. (gt-p35)
+// content.
 //
 // This runs after all commits but before push. If overlay files are detected in
 // the branch diff, they are restored (CLAUDE.md) or removed (CLAUDE.local.md)
@@ -2740,7 +2739,7 @@ func stripOverlayCLAUDEmd(g *git.Git, defaultBranch, baseRef string) bool {
 }
 
 // signalNonCompletedExit announces a DEFERRED or ESCALATED exit and, for a
-// sandbox seat, first puts the branch on origin (gt-oq8lc). r.deps is set by the
+// sandbox seat, first puts the branch on origin. r.deps is set by the
 // caller when the seat is a sandbox.
 func signalNonCompletedExit(r *doneRun, exitType string) {
 	fmt.Printf("%s Signaling %s\n", style.Bold.Render("→"), exitType)

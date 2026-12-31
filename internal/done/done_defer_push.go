@@ -11,8 +11,8 @@ import (
 
 // pushSandboxBranchBeforeDeferral pushes a sandbox seat's branch before a
 // DEFERRED or ESCALATED exit, or before the refusal of a size overrun that
-// stops the seat (gt-5h8lim), so the commits the exit leaves behind are on
-// origin (gt-oq8lc). A host seat's commits survive the exit in its worktree; a
+// stops the seat, so the commits the exit leaves behind are on
+// origin. A host seat's commits survive the exit in its worktree; a
 // sandbox clone is the only copy, and the Stop hook (rightly) keeps a sandbox
 // with unpushed commits alive, so without the push the work is stranded until
 // something rescues it by hand: devops/keel deferred a rebased rework that
@@ -35,7 +35,7 @@ func pushSandboxBranchBeforeDeferral(r *doneRun) {
 // pushSandboxBranchBeforeDeferralTo is pushSandboxBranchBeforeDeferral warning
 // to warn, so a test reads the warnings. It returns the sha origin holds for
 // the branch, read back by the landing push, or "" when this call pushed
-// nothing (gt-s0kxmj): a skipped state, a failed push, or a bead already
+// nothing: a skipped state, a failed push, or a bead already
 // landed, where the push does not run. The error it returns is the failure
 // that stopped the push and leaves cleanup_status unpushed, so a caller that
 // must refuse (the size refusal, gt-96m2m0) can say the sandbox holds the

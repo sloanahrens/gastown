@@ -8,7 +8,7 @@ import (
 )
 
 // recordGateRun records a gate run that did not pass on the bead, so a load
-// run can count it (gt-13dre6.17): "GATE RUN: " then the verdict, the wall and
+// run can count it: "GATE RUN: " then the verdict, the wall and
 // slot wait localGateNote renders, and the short head, and no gate output or
 // error text. A missing client or a refused write warns; the gate's exit
 // code and message are unchanged.

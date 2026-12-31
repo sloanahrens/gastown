@@ -17,7 +17,7 @@ import (
 // --head instead. The branch and head are the facts the worktree would have
 // supplied, so nothing in the worktree is read: the rig's bare repository
 // reads origin/<branch> and the head commit, and the local gate cannot run
-// here (gt-pyh5p6).
+// here.
 
 // crewFlagFacts validates the --branch and --head pair. Both or neither: a
 // lone flag names no submission. The branch is passed to the remote query, so
@@ -164,7 +164,7 @@ func submitCrewAbsentForLanding(r *doneRun, head string) error {
 	}
 	// The push check asked the remote only. This repository is the rig's bare
 	// repository, which a Mac crew clone shares no objects with, so the head
-	// commit is unreadable here until the branch is fetched (gt-rq6pqy).
+	// commit is unreadable here until the branch is fetched.
 	if err := r.deps.repo.FetchBranch("origin", r.branch); err != nil {
 		return fmt.Errorf("fetching %s into the rig's bare repository, so the head commit can be read: %w", r.branch, err)
 	}

@@ -10,11 +10,11 @@ import (
 
 // A crew submission carries the session's agent identity, never the human's:
 // the branch seat is crew/<agent> and the head commit's author and committer
-// are the agent (gt-dvotr). A hand-run wizard or a copied git identity
+// are the agent. A hand-run wizard or a copied git identity
 // otherwise lands the operator's name on the work.
 //
 // The human is the town's overseer, the identity configuration records and
-// the landing worker refuses a submission under (gt-2ge3z), so gt done reads
+// the landing worker refuses a submission under, so gt done reads
 // that one record rather than naming a person in code.
 
 // humanIdentity is the town's configured human: the overseer's name and
@@ -26,7 +26,7 @@ type humanIdentity struct {
 
 // loadHumanIdentity reads the human's identity from the town's configuration.
 // A town whose identity cannot be read gets an error, never an empty identity
-// that would let every branch and commit pass (gt-2ge3z).
+// that would let every branch and commit pass.
 func loadHumanIdentity(townRoot string) (humanIdentity, error) {
 	path := config.OverseerConfigPath(townRoot)
 	cfg, err := config.LoadOverseerConfig(path)

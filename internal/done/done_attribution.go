@@ -11,11 +11,11 @@ import (
 	"github.com/steveyegge/gastown/internal/style"
 )
 
-// This file keeps AI attribution out of the commit messages gt done submits
-// (gt-v4ssj.10). Claude Code appends a "Co-Authored-By: Claude ..." trailer and
+// This file keeps AI attribution out of the commit messages gt done submits.
+// Claude Code appends a "Co-Authored-By: Claude ..." trailer and
 // a "Generated with Claude Code" line to commits unless the prompt forbids it,
 // and the landing script refuses any branch carrying them: all work appears
-// human-authored. Two polecat branches (gt-fd2cu.4.1, gt-7g14a) reached landing
+// human-authored. Two polecat branches reached landing
 // with the trailer and were refused there. The polecat template now says not to
 // add it; this is the backstop for a session that did anyway.
 //
@@ -24,7 +24,7 @@ import (
 // subject, so that refuses and leaves the rewrite to the author.
 //
 // The predicate is land.IsAttribution, the one the landing gate refuses, so the
-// two cannot drift (gt-g5fkf).
+// two cannot drift.
 
 var (
 	// A Co-Authored-By trailer of any identity. A polecat has no human
@@ -87,7 +87,7 @@ func stripAttributionTrailers(g *git.Git, baseRef string) error {
 }
 
 // StripAttribution strips AI attribution lines from baseRef..HEAD, refusing an
-// attribution subject line; a submission that pushes the branch calls it first (gt-1g6h93).
+// attribution subject line; a submission that pushes the branch calls it first.
 func StripAttribution(g *git.Git, baseRef string) error {
 	return stripAttributionTrailers(g, baseRef)
 }
