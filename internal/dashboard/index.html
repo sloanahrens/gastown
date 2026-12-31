@@ -4602,8 +4602,11 @@ function costJevFold(box, s) {
   const rows = Array.isArray(s && s.cost_providers) ? s.cost_providers : [];
   if (!jev && !rows.some(p => p && p.id === "jev")) return;
   if (!jev) {
-    const missing = "the Jev spend could not be read";
-    panelFold(box, "cost.jev", "Jev spend", missing).body.append(el("div", "badc", missing));
+    // A Jev read that has never run says so in the empty style; a failed read is a fault.
+    const jevRow = rows.find(p => p && p.id === "jev");
+    const unread = jevRow.why === "the Jev spend has not been read yet";
+    const missing = unread ? jevRow.why : "the Jev spend could not be read";
+    panelFold(box, "cost.jev", "Jev spend", missing).body.append(el("div", unread ? "empty" : "badc", missing));
     return;
   }
   const calls = jev.calls + (jev.calls === 1 ? " call" : " calls") + (jev.window ? " in " + jev.window : "");

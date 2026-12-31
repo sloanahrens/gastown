@@ -1490,6 +1490,11 @@ func (h *Hub) costProviderRowsLocked(now time.Time, reads map[string]ReadStatus)
 	// kept rows. make, not append to nil, so an empty list still encodes as [].
 	rows := make([]CostProvider, len(h.costRows))
 	copy(rows, h.costRows)
+	// The not-read reason is set on the copy only: the kept rows keep the reason
+	// the build gave, so a read that then fails reads as failed, not as unread.
+	for i := range rows {
+		rows[i] = costFirstReadRow(rows[i], reads)
+	}
 	return rows
 }
 

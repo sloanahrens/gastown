@@ -76,6 +76,39 @@ func buildCostProviders(builders []costProviderBuilder, now time.Time, spend jso
 	return out
 }
 
+// jevNotReadWhy and deepSeekNotReadWhy are the reasons a row gives before its
+// source's first read. They are not the failure texts: a source that has never
+// been read has not failed.
+const (
+	jevNotReadWhy      = "the Jev spend has not been read yet"
+	deepSeekNotReadWhy = "the spend report has not been read yet"
+)
+
+// costFirstReadRow is p with its reason replaced by the source's not-read text
+// while that source has never been read: no successful read stamp and no failed
+// read. A row with no reason, a provider with no read source, and a source that
+// has been read are returned unchanged. A nil reads map means nothing has been
+// read.
+func costFirstReadRow(p CostProvider, reads map[string]ReadStatus) CostProvider {
+	var source, why string
+	switch p.ID {
+	case costProviderJev:
+		source, why = SourceJevSpend, jevNotReadWhy
+	case costProviderDeepSeek:
+		source, why = SourceSpend, deepSeekNotReadWhy
+	default:
+		return p
+	}
+	if p.Why == "" {
+		return p
+	}
+	if r := reads[source]; !r.At.IsZero() || r.Error {
+		return p
+	}
+	p.Why = why
+	return p
+}
+
 // deepSeekSpend is the fields of the spend report the DeepSeek row reads.
 type deepSeekSpend struct {
 	Balance      *float64         `json:"balance"`

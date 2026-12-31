@@ -296,6 +296,36 @@ func TestCostJevFoldLeavesTheDollarsToTheProviderRow(t *testing.T) {
 	}
 }
 
+// With no Jev read yet, the Jev fold says the read has not happened, in the empty
+// style; a failed read still draws as a fault.
+func TestCostJevFoldSaysNotReadYet(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name, why, class string
+	}{
+		{name: "never read", why: "the Jev spend has not been read yet", class: "empty"},
+		{name: "read failed", why: "the Jev spend could not be read", class: "badc"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			s := usageReading(time.Now())
+			delete(s, "jev_spend")
+			jev := jevProvider()
+			jev["why"] = tc.why
+			s["cost_providers"] = []any{deepSeekProvider(), jev}
+			dom := newPageDOM(t)
+			dom.call(t, "renderCost", s)
+
+			lines := panelFoldLines(t, dom, "cost.jev")
+			if len(lines) != 1 || lines[0].Text != tc.why || lines[0].Class != tc.class {
+				t.Errorf("jev fold lines = %+v, want one %q line with class %q", lines, tc.why, tc.class)
+			}
+		})
+	}
+}
+
 // A window with no usage, no top beads and no slow beads says so in each fold,
 // and a scan that never ran says so instead of an age.
 func TestCostPanelFoldsNameTheirEmptyStates(t *testing.T) {
