@@ -12,8 +12,7 @@ import (
 
 // The success line says what unsling did — released the work bead from the
 // agent — and what it did not do: the seat's agent bead is unchanged. The line
-// it replaced ("hook cleared") led an overseer to read a stopped seat as free
-// (gt-bi57a3).
+// it replaced ("hook cleared") led an overseer to read a stopped seat as free.
 func TestUnslingMessageSaysWhatItDid(t *testing.T) {
 	t.Parallel()
 	const agent = "gastown/polecats/p1"

@@ -16,7 +16,7 @@ import (
 var makefileBranchStamp = regexp.MustCompile(`(?m)^BRANCH := \$\(shell (.*)\)\s*$`)
 
 // TestIntegrationResolveBranchMakefileStampOnDetachedHead runs the Makefile's
-// BRANCH expression in a real repository (gt-t2fom). On a branch it prints the
+// BRANCH expression in a real repository. On a branch it prints the
 // branch name; on a detached HEAD it must print nothing, so the binary reports
 // no branch instead of the literal "HEAD".
 func TestIntegrationResolveBranchMakefileStampOnDetachedHead(t *testing.T) {

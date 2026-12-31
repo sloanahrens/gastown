@@ -885,7 +885,7 @@ func TestUpdateImagesCredentialTransport(t *testing.T) {
 	})
 
 	// The refusal is what a user reads when gt update images stops, so its text
-	// is pinned: a change that rewords it has to say so here (gt-4nlpw8).
+	// is pinned: a change that rewords it has to say so here.
 	t.Run("the refusal names the rule", func(t *testing.T) {
 		t.Parallel()
 		u, err := url.Parse("http://evil:3000/v2/town/gastown-daemon/manifests/" + testUpdateImagesTag)
@@ -1498,7 +1498,7 @@ func TestTownImageRegistryReadsTheTownsForgejo(t *testing.T) {
 }
 
 // TestTownImageRegistryReadsTheRegistryOwner: a rig names the registry account
-// separately from its remote's owner (gt-69fgg3). Set, it replaces the remote's
+// separately from its remote's owner. Set, it replaces the remote's
 // owner; empty or whitespace-only, it is the remote's owner as before; an
 // invalid value is refused, and the refusal names the setting.
 func TestTownImageRegistryReadsTheRegistryOwner(t *testing.T) {
@@ -1566,7 +1566,7 @@ func TestTownImageRegistryReadsTheRegistryOwner(t *testing.T) {
 // TestTownImageRegistryRescuesANoOwnerRemoteWithTheRegistryOwner: a rig's remote
 // that names no owner (http://forgejo:3000) is still readable when the rig names
 // its registry account, because the account, not the remote's owner, is what the
-// registry needs (gt-5m3ai1). With no account named, the remote's missing owner
+// registry needs. With no account named, the remote's missing owner
 // is still refused, and a named account is validated like any other.
 func TestTownImageRegistryRescuesANoOwnerRemoteWithTheRegistryOwner(t *testing.T) {
 	t.Parallel()
@@ -1673,8 +1673,7 @@ func writeTownFixture(t *testing.T, files map[string]string) string {
 // lives: with no --out the command writes the file at imagevalues.PathIn under
 // the town's gastown directory whatever directory it runs in, the verify probe
 // reads that same file back, and no other source in this package names the
-// file, so moving it changes one constant and every consumer follows
-// (gt-mwjtgg).
+// file, so moving it changes one constant and every consumer follows.
 //
 //testpolicy:allow parallel — moves the working directory, which another parallel test must not change mid-run
 func TestUpdateImagesUsesTheSharedPath(t *testing.T) {

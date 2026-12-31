@@ -301,7 +301,7 @@ func TestRunTrackerReplayPrintsTheSeqToResumeAfterAFailingBdCall(t *testing.T) {
 }
 
 // A creation replays with bd's defaults because the feed carries only its title;
-// the run says so on stderr instead of filling the fields in silently (gt-p85pw.71).
+// the run says so on stderr instead of filling the fields in silently.
 func TestRunTrackerReplayWarnsWhenACreationTookBdDefaults(t *testing.T) {
 	t.Parallel()
 	env := replayFixture([]api.Event{{Seq: 1, Op: "created", IssueID: "gt-1", NewValue: strPtr("Add x")}})
@@ -331,8 +331,7 @@ func TestRunTrackerReplayIsQuietWhenNothingWasCreated(t *testing.T) {
 }
 
 // The feed carries every rig on the tracker, so the command says how many
-// events it skipped for other rigs, and says nothing when there were none
-// (gt-0n2s6).
+// events it skipped for other rigs, and says nothing when there were none.
 func TestRunTrackerReplayReportsSkippedEventsOnlyWhenItSkippedSome(t *testing.T) {
 	t.Parallel()
 	const defaults = "warning: 1 created issue(s) replayed with bd's defaults for priority, type and description (the feed carries only the title); review them in the rig\n"
@@ -366,7 +365,7 @@ func TestRunTrackerReplayReportsSkippedEventsOnlyWhenItSkippedSome(t *testing.T)
 	}
 }
 
-// A negative --since-seq is refused before anything is read (gt-p85pw.71).
+// A negative --since-seq is refused before anything is read.
 func TestRunTrackerReplayRefusesANegativeSinceSeq(t *testing.T) {
 	t.Parallel()
 	env := replayFixture(nil)

@@ -50,19 +50,19 @@ func TestMaxConcurrentAgentStarts_Constant(t *testing.T) {
 }
 
 // =============================================================================
-// waitForDoltReady tests (gt-zou1n)
+// waitForDoltReady tests
 // Verifies that gt up waits for Dolt server readiness before starting agents.
 // =============================================================================
 
 // =============================================================================
-// recoverOrphanedBeads tests (gas-udp)
+// recoverOrphanedBeads tests
 // Verifies that gt up detects and recovers orphaned hooked beads after crash.
 // =============================================================================
 
 // TestWaitForDoltReady_NoServerMode: a town with no server-mode metadata has
 // nothing to wait for, so the readiness probe is never run and gt up says
 // nothing. Had the wait gone on to probe, the probe would have reported
-// ErrNoEndpoint as a warning (gt-zou1n).
+// ErrNoEndpoint as a warning.
 func TestWaitForDoltReady_NoServerMode(t *testing.T) {
 	t.Parallel()
 	var warn bytes.Buffer
@@ -80,7 +80,7 @@ func TestWaitForDoltReady_NoServerMode(t *testing.T) {
 }
 
 // gt up writes the formulas the binary ships, replacing a hand-edited copy,
-// and says nothing once the town already matches (gt-y3pgh.6).
+// and says nothing once the town already matches.
 func TestSyncUpFormulas_ReplacesDriftThenIsQuiet(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -118,7 +118,7 @@ func TestSyncUpFormulas_ReplacesDriftThenIsQuiet(t *testing.T) {
 
 // TestPolecatHasWorkHookedAndInProgress: `gt up --restore` must restart a
 // polecat whose slung bead sling left hooked, or the polecat flow claimed
-// in_progress, not only one holding a pinned bead (gt-b3qpu).
+// in_progress, not only one holding a pinned bead.
 func TestPolecatHasWorkHookedAndInProgress(t *testing.T) {
 	t.Parallel()
 	const agent = "gastown/polecats/p1"
@@ -262,7 +262,7 @@ func TestStartPolecatsWithWorkUsingProductionWiring(t *testing.T) {
 
 // gt up --json (and --restore --json) must leave stdout as one JSON document:
 // the parked-polecat lines go through upProgressWriter, which is silent under
-// --json and --quiet (gt-f0gp1).
+// --json and --quiet.
 func TestUpJSONStdoutIsOnlyJSON(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
