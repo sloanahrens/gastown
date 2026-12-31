@@ -559,24 +559,22 @@ func TestHostWithoutCleanupCallsIsLeftAlone(t *testing.T) {
 // the line of each directory the prune did remove.
 func TestPruneFailureIsNotAVerdict(t *testing.T) {
 	t.Parallel()
+	// race is the progress lines of the race tier's two packages, in run order.
+	const race = "tier-sweep: race ./internal/cmd~integration-walk ...\n" +
+		"tier-sweep: race ./r~all-packages ...\n"
 	cases := []struct {
 		name  string
 		setup func(r *rig)
-		// wantErr is a fragment of the one failure line; <logDir> is replaced
-		// by the rig's own log directory.
-		wantErr string
-		// wantWhole asserts that line whole, prefix and suffix included.
-		wantWhole bool
-		// wantPruned is a directory the prune removed before the failure; it
-		// keeps its own line, so the stderr has one more line than wantErr's.
-		wantPruned string
+		// wantStderr is every line the run writes, in order; <logDir> is
+		// replaced by the rig's own log directory.
+		wantStderr string
 	}{
 		{
 			name: "the directory listing fails",
 			setup: func(r *rig) {
 				r.readErr = errors.New("permission denied")
 			},
-			wantErr: "prune /tmp: permission denied",
+			wantStderr: "tier-sweep: prune /tmp: permission denied (the sweep goes on)\n" + race,
 		},
 		{
 			name: "an old directory cannot be deleted",
@@ -587,7 +585,7 @@ func TestPruneFailureIsNotAVerdict(t *testing.T) {
 				r.infos = map[string]fs.FileInfo{"/tmp/tier-sweep.old": dirInfo("tier-sweep.old", 4096, pruneOld)}
 				r.removeErrs = map[string]error{"/tmp/tier-sweep.old": errors.New("busy")}
 			},
-			wantErr: "prune /tmp: 1 of 1 could not be removed, first: busy",
+			wantStderr: "tier-sweep: prune /tmp: 1 of 1 could not be removed, first: busy (the sweep goes on)\n" + race,
 		},
 		{
 			name: "one old directory fails beside one that does not",
@@ -604,16 +602,15 @@ func TestPruneFailureIsNotAVerdict(t *testing.T) {
 				}
 				r.removeErrs = map[string]error{"/tmp/tier-sweep.aaa": errors.New("busy")}
 			},
-			wantErr:    "prune /tmp: 1 of 2 could not be removed, first: busy",
-			wantPruned: "tier-sweep: pruned /tmp/tier-sweep.bbb",
+			wantStderr: "tier-sweep: pruned /tmp/tier-sweep.bbb\n" +
+				"tier-sweep: prune /tmp: 1 of 2 could not be removed, first: busy (the sweep goes on)\n" + race,
 		},
 		{
 			name: "the run's own directory cannot be deleted",
 			setup: func(r *rig) {
 				r.removeErrs = map[string]error{r.logDir: errors.New("busy")}
 			},
-			wantErr:   "remove <logDir>: busy",
-			wantWhole: true,
+			wantStderr: race + "tier-sweep: remove <logDir>: busy (the sweep goes on)\n",
 		},
 	}
 	for _, tc := range cases {
@@ -625,37 +622,13 @@ func TestPruneFailureIsNotAVerdict(t *testing.T) {
 			if tc.setup != nil {
 				tc.setup(r)
 			}
-			wantErr := strings.ReplaceAll(tc.wantErr, "<logDir>", r.logDir)
 			greenLine := fmt.Sprintf("tier-sweep: race GREEN passed=2 failed=0 skipped=0 (logs %s) in 0s\n", r.logDir)
 			code, stdout, stderr := r.run("race")
 			if code != 0 || stdout != greenLine {
 				t.Errorf("code %d, stdout %q, want the GREEN line and exit 0 unchanged", code, stdout)
 			}
-			// The race tier announces each package with a progress line; the
-			// failure lines are the rest.
-			var lines []string
-			for _, l := range strings.Split(strings.TrimSuffix(stderr, "\n"), "\n") {
-				if !strings.HasPrefix(l, Name+": race ") || !strings.HasSuffix(l, " ...") {
-					lines = append(lines, l)
-				}
-			}
-			failure := strings.Join(lines, "\n") + "\n"
-			wantLines := 1
-			if tc.wantPruned != "" {
-				wantLines = 2
-				if !strings.Contains(failure, tc.wantPruned) {
-					t.Errorf("stderr = %q, want it to name the directory that was pruned %q", stderr, tc.wantPruned)
-				}
-			}
-			if len(lines) != wantLines {
-				t.Fatalf("stderr = %q, want exactly %d failure line(s)", stderr, wantLines)
-			}
-			if tc.wantWhole {
-				if want := fmt.Sprintf("%s: %s (%s)\n", Name, wantErr, sweepGoesOn); failure != want {
-					t.Errorf("failure lines = %q, want %q", failure, want)
-				}
-			} else if !strings.Contains(failure, wantErr) || !strings.Contains(failure, sweepGoesOn) {
-				t.Errorf("stderr = %q, want it to name %q and say the sweep goes on", stderr, wantErr)
+			if want := strings.ReplaceAll(tc.wantStderr, "<logDir>", r.logDir); stderr != want {
+				t.Errorf("stderr = %q, want %q", stderr, want)
 			}
 		})
 	}

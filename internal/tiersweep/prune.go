@@ -152,7 +152,7 @@ func chmodDirUnder(root, path string, mode fs.FileMode) error {
 	if err != nil {
 		return err
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }() // read-only handle: a close error cannot undo the chmod
 	rel, err := filepath.Rel(root, path)
 	if err != nil {
 		return err
