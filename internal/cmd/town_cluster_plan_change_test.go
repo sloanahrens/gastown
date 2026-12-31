@@ -64,11 +64,14 @@ func TestClusterShapePlanImageChanges(t *testing.T) {
 		name, diff string
 		want       []string
 	}{
-		{"a container image change", "-        image: old\n+        image: new", []string{"- image: old", "+ image: new"}},
-		{"an image list item", "+\t- image: new\n-\t- image: old", []string{"+ - image: new", "- - image: old"}},
-		{"an image change beside an env change", "-        image: old\n+        image: new\n-          value: secret-old\n+          value: secret-new", []string{"- image: old", "+ image: new"}},
-		{"no image line", "--- a/deploy.yaml\n+++ b/deploy.yaml\n@@ -1,2 +1,2 @@\n-  replicas: 1\n+  replicas: 2\n-        imagePullPolicy: Always\n+        imagePullPolicy: IfNotPresent\n         image: same", nil},
-		{"trailing spaces are trimmed", "-        image: old  \r\n+        image: new  ", []string{"- image: old", "+ image: new"}},
+		{"a container image change", "-        image: registry.example/gt:old\n+        image: registry.example/gt:new", []string{"- image: registry.example/gt:old", "+ image: registry.example/gt:new"}},
+		{"an image list item", "+\t- image: registry.example/gt:new\n-\t- image: registry.example/gt:old", []string{"+ - image: registry.example/gt:new", "- - image: registry.example/gt:old"}},
+		{"an image change beside an env change", "-        image: registry.example/gt:old\n+        image: registry.example/gt:new\n-          value: secret-old\n+          value: secret-new", []string{"- image: registry.example/gt:old", "+ image: registry.example/gt:new"}},
+		{"a digest image change", "-        image: registry.example/gt@sha256:old\n+        image: registry.example/gt@sha256:new", []string{"- image: registry.example/gt@sha256:old", "+ image: registry.example/gt@sha256:new"}},
+		{"a value that is one word with no colon", "-        image: plain\n+        image: registry.example/gt:new", []string{"+ image: registry.example/gt:new"}},
+		{"a value that is not one word", "-        image: registry.example/gt:old\n+        image: registry.example/gt:new default\n+        image: two: words", []string{"- image: registry.example/gt:old"}},
+		{"no image line", "--- a/deploy.yaml\n+++ b/deploy.yaml\n@@ -1,2 +1,2 @@\n-  replicas: 1\n+  replicas: 2\n-        imagePullPolicy: Always\n+        imagePullPolicy: IfNotPresent\n         image: registry.example/gt:same", nil},
+		{"trailing spaces are trimmed", "-        image: registry.example/gt:old  \r\n+        image: registry.example/gt:new  ", []string{"- image: registry.example/gt:old", "+ image: registry.example/gt:new"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

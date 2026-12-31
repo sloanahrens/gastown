@@ -65,7 +65,6 @@ const (
 // the cluster does not hold is marked absent with neither. The dry-run output is
 // recorded only for a run that passed or was deferred to phase P
 // (DryRunDeferred): a failed dry run ends the plan before plan.json is written.
-// ImageChanges holds the added and removed image lines of a file's diff.
 type planRecordFile struct {
 	Name            string `json:"name"`
 	Phase           string `json:"phase"`
@@ -77,7 +76,7 @@ type planRecordFile struct {
 	DryRun          string `json:"dry_run"`
 	Change          string `json:"change"`
 	DryRunDeferred  bool   `json:"dry_run_deferred,omitempty"`
-
+	// ImageChanges holds the added and removed image lines of the file's diff.
 	ImageChanges []string `json:"image_changes,omitempty"`
 }
 
@@ -247,7 +246,9 @@ func planDryRunOutputSuffix(out string) string {
 // the output, so no class is recorded that was not derived. A `Warning: `
 // line, such as kubectl's for an object with no last-applied annotation, names no verb
 // and is skipped; it stays in the recorded output. A serverside-applied
-// line reads as created.
+// line reads as created. Beside the class and created it returns the added and
+// removed image lines of a configured file's diff (planImageChanges), and none
+// for a file whose diff was not read.
 func planDryRunChange(ctx context.Context, kube update.RunFunc, kubeconfig, dir, name, out string) (planChange, bool, []string, error) {
 	worst := planChange("")
 	created, differs := false, false

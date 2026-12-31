@@ -64,7 +64,10 @@ func classifyDiff(exit int, out string) (planChange, error) {
 }
 
 // planImageChanges returns the added and removed image lines of a diff, trimmed
-// and signed + or -, in diff order. No other line is kept: values can carry tokens.
+// and signed + or -, in diff order. A line counts only when its YAML key is image
+// (also a `- image:` list item) and its value is one word holding a colon, a tag
+// or digest, so a config or data key named image never reaches the record. No
+// other line is kept: values can carry tokens.
 func planImageChanges(diff string) []string {
 	var changes []string
 	for _, line := range strings.Split(diff, "\n") {
@@ -73,8 +76,11 @@ func planImageChanges(diff string) []string {
 			continue
 		}
 		text := strings.TrimSpace(line[1:])
-		key, _, ok := strings.Cut(strings.TrimPrefix(text, "- "), ":")
+		key, value, ok := strings.Cut(strings.TrimPrefix(text, "- "), ":")
 		if !ok || strings.TrimSpace(key) != "image" {
+			continue
+		}
+		if fields := strings.Fields(value); len(fields) != 1 || !strings.Contains(fields[0], ":") {
 			continue
 		}
 		changes = append(changes, line[:1]+" "+text)

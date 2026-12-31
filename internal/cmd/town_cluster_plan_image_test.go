@@ -160,3 +160,69 @@ func TestClusterShapePlanImageChangesRecorded(t *testing.T) {
 		})
 	}
 }
+
+// TestClusterShapePlanImageChangesUnread: a file whose diff is not read records no
+// image_changes: one whose dry run reports it created, and one whose dry run is
+// deferred to phase P.
+func TestClusterShapePlanImageChangesUnread(t *testing.T) {
+	t.Parallel()
+	t.Run("a created file records none", func(t *testing.T) {
+		t.Parallel()
+		base := planKubectl(t)
+		created := 0
+		kube := func(ctx context.Context, workdir string, env []string, name string, args ...string) (string, int, error) {
+			if file, _, ok := planDryRunOf(name, args); ok {
+				if planDaemonFile(t, file) {
+					return "deployment.apps/daemon unchanged (server dry run)", 0, nil
+				}
+				created++
+				return "deployment.apps/x created (server dry run)", 0, nil
+			}
+			if _, _, ok := planDiffOf(name, args); ok {
+				t.Fatal("a created file was diffed, want no diff read")
+			}
+			return base(ctx, workdir, env, name, args...)
+		}
+		dir := planOut(t)
+		if err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTown(t), io.Discard), kube, io.Discard, dir, planTestKubeconfigs, atomicfile.WriteJSON); err != nil {
+			t.Fatalf("runTownClusterPlan: %v", err)
+		}
+		rec, body := readPlanRecord(t, dir)
+		if created == 0 {
+			t.Fatal("the plan sent no created dry run, so the created row proves nothing")
+		}
+		for _, f := range rec.Files {
+			if len(f.ImageChanges) != 0 {
+				t.Errorf("%s image_changes = %q, want none for a created file", f.Name, f.ImageChanges)
+			}
+		}
+		if strings.Contains(string(body), `"image_changes"`) {
+			t.Errorf("plan.json = %s, want no image_changes key for created files", body)
+		}
+	})
+	t.Run("a deferred dry run records none", func(t *testing.T) {
+		t.Parallel()
+		file := planDeferrableFile(t)
+		dir := planOut(t)
+		kube := planDeferringKube(planKubectlRendered(t, dir, planStaticLiveOneDrifted(t), nil), file, nil)
+		if err := runTownClusterPlan(t.Context(), clusterRenderDepsAt(t, planTown(t), io.Discard), kube, io.Discard, dir, planTestKubeconfigs, atomicfile.WriteJSON); err != nil {
+			t.Fatalf("running the plan: %v", err)
+		}
+		rec, body := readPlanRecord(t, dir)
+		deferred := false
+		for _, f := range rec.Files {
+			if f.Name == file {
+				deferred = f.DryRunDeferred
+			}
+			if len(f.ImageChanges) != 0 {
+				t.Errorf("%s image_changes = %q, want none", f.Name, f.ImageChanges)
+			}
+		}
+		if !deferred {
+			t.Fatalf("plan.json does not mark %s deferred, so the deferred row did not run", file)
+		}
+		if strings.Contains(string(body), `"image_changes"`) {
+			t.Errorf("plan.json = %s, want no image_changes key", body)
+		}
+	})
+}
