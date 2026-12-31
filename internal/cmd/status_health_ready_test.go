@@ -25,7 +25,7 @@ func TestStatusLineReadyExitCodes(t *testing.T) {
 		{Name: townhealth.FieldDolt, Tag: townhealth.Live, Verdict: townhealth.Red, Value: "p50 900ms"},
 		{Name: townhealth.FieldDispatch, Tag: townhealth.Recorded, Verdict: townhealth.Red, Value: "off"},
 	}
-	// needsOverseer is the incident the --ready flag is for (gt-pittz6): every
+	// needsOverseer is the incident the --ready flag is for: every
 	// serving row is healthy, and a bead waiting for the overseer is the only
 	// non-green row.
 	needsOverseer := []townhealth.Field{
@@ -182,7 +182,7 @@ func TestStatusFlagUsageIsOneLine(t *testing.T) {
 // TestStatusHelpNamesNewRig holds the Long help to the NEW tag: a rig with no
 // landing record is green and reads NEW in gt status, one that landed with no
 // verdict stays UNKNOWN, and the help must say both rather than leave the tag
-// unexplained (gt-30ehe8). The help is compared as one sentence, so rewrapping
+// unexplained. The help is compared as one sentence, so rewrapping
 // the prose does not fail the test.
 func TestStatusHelpNamesNewRig(t *testing.T) {
 	t.Parallel()
@@ -194,8 +194,8 @@ func TestStatusHelpNamesNewRig(t *testing.T) {
 
 // TestStatusHelpNamesTheReadyRule holds the Long help to the readiness rule
 // gt-pittz6 set: a non-green attention row is ready too, because it asks a
-// person to look rather than reporting that the daemon cannot serve
-// (gt-oxicgh). The help is compared as one sentence, so rewrapping the prose
+// person to look rather than reporting that the daemon cannot serve.
+// The help is compared as one sentence, so rewrapping the prose
 // does not fail the test.
 func TestStatusHelpNamesTheReadyRule(t *testing.T) {
 	t.Parallel()

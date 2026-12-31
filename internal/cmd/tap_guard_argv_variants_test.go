@@ -8,8 +8,8 @@ import (
 )
 
 // The guard matchers used to assume a fixed argv shape: `<shell> -c`, `git
-// push` with nothing between them, `bd close` with nothing between them
-// (gt-kocid). Each spelling below is the same command with a different argv,
+// push` with nothing between them, `bd close` with nothing between them.
+// Each spelling below is the same command with a different argv,
 // and the guard must see through all of them.
 
 func TestShellCFlagVariantsAreCheckedAsNestedCommands(t *testing.T) {
@@ -106,7 +106,7 @@ func TestParseBdCloseSegmentSkipsGlobalFlags(t *testing.T) {
 }
 
 // Every value-taking bd persistent flag skips its value before close. The guard
-// and cmdtree's scan read the one list cmdtree exports (gt-m8efc), so a flag
+// and cmdtree's scan read the one list cmdtree exports, so a flag
 // added there is covered here without a second edit.
 func TestParseBdCloseSegmentSkipsEveryBdValueFlag(t *testing.T) {
 	t.Parallel()

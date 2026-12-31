@@ -141,7 +141,7 @@ func TestBeadStatePausedStillShows(t *testing.T) {
 }
 
 // TestOutputStatusText_AgentBeadsUnread: a failed agent-bead read is named in
-// the text status, and no line appears when every read answered (gt-s5twej).
+// the text status, and no line appears when every read answered.
 func TestOutputStatusText_AgentBeadsUnread(t *testing.T) {
 	t.Parallel()
 	for _, unread := range [][]string{{"/town/rig-a"}, nil} {
@@ -210,7 +210,7 @@ func TestOutputStatusText_DoltCommitMarker(t *testing.T) {
 
 // The compactor's commit-line advisory marks the Services line beside the
 // commits-per-day meter, and only where the compactor reported a database over
-// its line (gt-3mu6q).
+// its line.
 func TestOutputStatusText_CompactorCommitAdvisoryMarker(t *testing.T) {
 	t.Parallel()
 

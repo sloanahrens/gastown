@@ -21,7 +21,7 @@ import (
 
 // The tick writes what it decided about every bead it did not sling to the
 // town's verdict ledger, so the dashboard and an operator can read why a bead
-// waits and since when (gt-8thox). A dry run decides without acting and
+// waits and since when. A dry run decides without acting and
 // records nothing, because its reasons would overwrite the real tick's.
 
 // specVerdictEnv is a fake tick wired to record into town's real ledger the
@@ -306,7 +306,7 @@ func TestSpecDispatchVerdictsLedgerFailureLeavesTheTick(t *testing.T) {
 		}
 		// A ledger that does not parse can never be read again, so the tick
 		// replaces it and says so: leaving it would warn on every tick and
-		// heal nothing (gt-tcsnr).
+		// heal nothing.
 		corrupt := []byte(`{"verdicts": {"gt-old": {"bead": "gt-old", "class": "skipped"}}`)
 		if err := os.WriteFile(path, corrupt, 0o644); err != nil {
 			t.Fatalf("planting the corrupt ledger: %v", err)
@@ -441,7 +441,7 @@ const specLedgerWait = 10 * time.Second
 // the ledger, and a second tick that comes meanwhile must neither wait on it,
 // since a stuck holder would hold up every later tick, nor save onto the file
 // the first is about to replace. It records nothing and says so, and the first
-// tick's verdicts land intact (gt-tcsnr).
+// tick's verdicts land intact.
 func TestSpecDispatchVerdictsOneTickAtATime(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -528,8 +528,7 @@ func TestSpecDispatchVerdictsOneTickAtATime(t *testing.T) {
 
 // TestSpecTickVerdictsLaterListWins: the class a bead in two lists keeps is
 // the later list's, and its reason is that list's line. The precedence is the
-// fold's list order, not the order the report happened to build the lists in
-// (gt-tcsnr).
+// fold's list order, not the order the report happened to build the lists in.
 func TestSpecTickVerdictsLaterListWins(t *testing.T) {
 	t.Parallel()
 	report := specDispatchReport{
@@ -558,7 +557,7 @@ func verdictClasses(report specDispatchReport) map[string]string {
 // TestSpecDispatchAtRecordsTheTownsLedger runs the production tick, the one the
 // daemon calls, over a town and reads the ledger back from that town's runtime
 // directory: the town a tick records to is wired in runSpecDispatchAt, and a
-// tick that lost that wiring would record nothing at all (gt-tcsnr).
+// tick that lost that wiring would record nothing at all.
 func TestSpecDispatchAtRecordsTheTownsLedger(t *testing.T) {
 	t.Parallel()
 	root := poolTestTown(t, specTickSettings, specTickDaemon)
