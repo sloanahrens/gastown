@@ -182,6 +182,9 @@ func (s *Sweep) Integration() (line string, red bool) {
 	}
 	docker := runner.TierJSON(true, TierDocker, ".", slotPrefix(s.Opts.Nice, s.Opts.NoSlot), nil, plan.docker)
 	runner.Shards = shards
+	for _, line := range runner.SkipLines(TierDocker) {
+		fmt.Fprintln(s.Stderr, line)
+	}
 	// Only a passing container run at a named commit earns the record. A red
 	// one leaves the state alone, so the next sweep runs those packages again,
 	// and a commit that cannot be named is never stamped.
@@ -208,19 +211,6 @@ func (s *Sweep) Integration() (line string, red bool) {
 		names = append(names, docker.FailedNames[1:]...)
 	}
 	return Summary(TierIntegration, s.Opts.LogDir, passed, failed, skipped, strings.Join(names, " "), elapsed())
-}
-
-// skippedLine is a tier's closing line: every skipped test, forty named at most.
-func skippedLine(tier string, skipped []string) string {
-	line := fmt.Sprintf("%s: %s: %d test(s) skipped in all", Name, tier, len(skipped))
-	if len(skipped) == 0 {
-		return line
-	}
-	named := strings.Join(skipped[:min(len(skipped), 40)], ", ")
-	if more := len(skipped) - 40; more > 0 {
-		named += fmt.Sprintf(", and %d more", more)
-	}
-	return line + ": " + named
 }
 
 // planIntegration lists what the integration tier runs. A list that cannot be

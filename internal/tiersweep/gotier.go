@@ -142,14 +142,14 @@ type Runner struct {
 	// stderr keeps the progress lines and the reports whole while a run of more
 	// than one job writes them from the dispatcher and the collector at once.
 	stderrMu sync.Mutex
-	// skipped is every skip noteSkipped saw as its package, test and reason,
-	// appended under stderrMu and read by SkippedTests and SkipLines.
+	// skipped is every skip noteSkipped saw as its tier, package, test and
+	// reason, appended under stderrMu and read by SkipLines.
 	skipped []skippedTest
 }
 
-// skippedTest is one skip a run saw: its package, test and reason.
+// skippedTest is one skip a run saw: its tier, package, test and reason.
 type skippedTest struct {
-	pkg, test, reason string
+	tier, pkg, test, reason string
 }
 
 // Counts is one tier's tally: the packages that passed, failed and were
@@ -653,7 +653,7 @@ func (r *Runner) noteSkipped(tier, name string, tests []TestTime) {
 	var skipped []string
 	for _, tt := range tests {
 		for _, sk := range tt.Skips {
-			r.skipped = append(r.skipped, skippedTest{pkg: name, test: sk.Test, reason: sk.Reason})
+			r.skipped = append(r.skipped, skippedTest{tier: tier, pkg: name, test: sk.Test, reason: sk.Reason})
 			if tt.Action == "skip" && sk.Test == tt.Test {
 				skipped = append(skipped, sk.Test)
 			}
@@ -670,36 +670,24 @@ func (r *Runner) noteSkipped(tier, name string, tests []TestTime) {
 	fmt.Fprintf(r.Stderr, "%s: %s %s: %d test(s) skipped: %s\n", Name, tier, name, len(skipped), named)
 }
 
-// SkippedTests returns the skipped top-level tests noteSkipped found, each as
-// "<package> <test>", sorted. It takes stderrMu, the lock noteSkipped runs under.
-func (r *Runner) SkippedTests() []string {
-	r.stderrMu.Lock()
-	defer r.stderrMu.Unlock()
-	var skipped []string
-	for _, sk := range r.skipped {
-		if !strings.Contains(sk.test, "/") {
-			skipped = append(skipped, sk.pkg+" "+sk.test)
-		}
-	}
-	sort.Strings(skipped)
-	return skipped
-}
-
-// SkipLines returns a tier's closing skip report: one line per reason, the most
-// frequent first with ties by reason, ten tests named per reason and twenty
-// reasons listed, then a count of the rest; with no skip, one line saying so.
-// Packages taken from the resume record are not run, so their skips are not
-// listed. It takes stderrMu, the lock noteSkipped runs under.
+// SkipLines returns a tier's closing skip report from the skips noteSkipped
+// recorded for that tier: one line per reason, the most frequent first with
+// ties by reason, ten tests named per reason and twenty reasons listed, then a
+// count of the rest; with no skip, one line saying so. Packages taken from the
+// resume record are not run, so their skips are not listed. It takes stderrMu,
+// the lock noteSkipped runs under.
 func (r *Runner) SkipLines(tier string) []string {
 	r.stderrMu.Lock()
 	skips := append([]skippedTest(nil), r.skipped...)
 	r.stderrMu.Unlock()
-	if len(skips) == 0 {
-		return []string{fmt.Sprintf("%s: %s: 0 test(s) skipped in all", Name, tier)}
-	}
 	byReason := map[string][]string{}
 	for _, sk := range skips {
-		byReason[sk.reason] = append(byReason[sk.reason], sk.pkg+" "+sk.test)
+		if sk.tier == tier {
+			byReason[sk.reason] = append(byReason[sk.reason], sk.pkg+" "+sk.test)
+		}
+	}
+	if len(byReason) == 0 {
+		return []string{fmt.Sprintf("%s: %s: 0 test(s) skipped in all", Name, tier)}
 	}
 	reasons := make([]string, 0, len(byReason))
 	for reason := range byReason {

@@ -129,7 +129,8 @@ func TestIntegrationRunsWithJSON(t *testing.T) {
 }
 
 // TestRaceAndContainerRunsNameSkips: a skip in a race run and a container run is
-// named in its tier's skipped line, and neither adds a slow-test timing line.
+// named in its tier's grouped skipped line, the fake printing the -json stream
+// only when the run asked for it, and neither adds a slow-test timing line.
 func TestRaceAndContainerRunsNameSkips(t *testing.T) {
 	t.Parallel()
 	stream := func(pkg string) string {
@@ -145,13 +146,14 @@ func TestRaceAndContainerRunsNameSkips(t *testing.T) {
 		return s
 	}
 	cases := []struct {
-		name, pkg, line string
-		newSweep        func(*testing.T, *fakeTier) *Sweep
-		run             func(*Sweep) (string, bool)
+		name, pkg, line, absent string
+		newSweep                func(*testing.T, *fakeTier) *Sweep
+		run                     func(*Sweep) (string, bool)
 	}{
-		{"race", "./internal/cmd", "tier-sweep: race: 1 test(s) skipped in all: ./internal/cmd~integration-walk TestSkipped",
+		{"race", "./internal/cmd", `tier-sweep: race: skipped "no reason given": 1 test(s): ./internal/cmd~integration-walk TestSkipped`, "",
 			raceSweep, func(s *Sweep) (string, bool) { return s.raceTier(raceRuns) }},
-		{"container", "./internal/beads", `tier-sweep: integration: skipped "no reason given": 1 test(s): ./internal/beads TestSkipped`,
+		{"container", "./internal/beads", `tier-sweep: integration-docker: skipped "no reason given": 1 test(s): ./internal/beads TestSkipped`,
+			"tier-sweep: integration: skipped",
 			newContainer, func(s *Sweep) (string, bool) { return s.Integration() }},
 	}
 	for _, tc := range cases {
@@ -162,13 +164,21 @@ func TestRaceAndContainerRunsNameSkips(t *testing.T) {
 			stderr := &bytes.Buffer{}
 			s.Stderr = stderr
 			s.Timings = OpenTimings(filepath.Join(s.Opts.LogDir, TimingsName), ProcessHost, io.Discard)
-			s.Exec = printingTier(fake, map[string]string{". " + tc.pkg: stream(tc.pkg)})
+			s.Exec = func(dir string, env []string, argv []string, out io.Writer) int {
+				if argv[0] == "gt" && jsonFlags(argv) > 0 && dir+" "+argv[len(argv)-1] == ". "+tc.pkg {
+					fmt.Fprint(out, stream(tc.pkg))
+				}
+				return fake.exec(dir, env, argv, out)
+			}
 			if line, red := tc.run(s); red {
 				t.Fatalf("%s = %q, RED; want GREEN", tc.name, line)
 			}
 			s.Timings.Close()
 			if got := stderr.String(); !strings.Contains(got, tc.line+"\n") {
 				t.Errorf("%s stderr = %q, want %q", tc.name, got, tc.line)
+			}
+			if tc.absent != "" && strings.Contains(stderr.String(), tc.absent) {
+				t.Errorf("%s stderr = %q, want no %q", tc.name, stderr.String(), tc.absent)
 			}
 			if got := readKind(t, filepath.Join(s.Opts.LogDir, TimingsName), kindTest); len(got) != 0 {
 				t.Errorf("%s test timings = %+v, want none", tc.name, got)

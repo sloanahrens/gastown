@@ -272,6 +272,8 @@ func (s *Sweep) raceTier(runs []raceRun) (line string, red bool) {
 		skipped += c.Skipped
 		names = append(names, c.FailedNames...)
 	}
-	fmt.Fprintln(s.Stderr, skippedLine(TierRace, runner.SkippedTests()))
+	for _, line := range runner.SkipLines(TierRace) {
+		fmt.Fprintln(s.Stderr, line)
+	}
 	return Summary(TierRace, s.Opts.LogDir, passed, failed, skipped, strings.Join(names, " "), elapsed())
 }
