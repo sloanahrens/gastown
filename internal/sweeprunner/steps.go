@@ -25,7 +25,7 @@ const stepTailLines = 8
 const stepRetryPause = 5 * time.Second
 
 // redactedValue stands for a token-looking value the output of a failed step
-// carried, so the failure message never quotes a credential (gt-d6hfcc).
+// carried, so the failure message never quotes a credential.
 const redactedValue = "[redacted]"
 
 // StepRunFunc runs one command the caller built and returns its stdout and
@@ -39,7 +39,7 @@ type StepRunFunc func(cmd *exec.Cmd) (stdout, stderr []byte, err error)
 // both times reports both attempts. A failed attempt's message carries the
 // last stepTailLines lines of its output, with token-looking values redacted.
 // A run canceled during that pause stops there with the failed attempt's exit
-// status, and never runs the second attempt (gt-dq6qpq).
+// status, and never runs the second attempt.
 func RunSteps(ctx context.Context, clock clockwork.Clock, run StepRunFunc, steps []Step) (string, int) {
 	var b strings.Builder
 	for _, step := range steps {
@@ -76,7 +76,7 @@ func RunSteps(ctx context.Context, clock clockwork.Clock, run StepRunFunc, steps
 			if step.MissingSource(output) {
 				// The source this step copies is absent, which the step declares
 				// is not a failure: a run that wrote no logs leaves /out/logs
-				// absent (gt-4lj2q). Any other failure still stops the run.
+				// absent. Any other failure still stops the run.
 				b.Write(stdout)
 				b.Write(stderr)
 				break

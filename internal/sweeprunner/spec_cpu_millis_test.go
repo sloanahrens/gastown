@@ -7,7 +7,7 @@ import (
 
 // TestSpecCPUMillis holds the millicore CPU requests to the run description:
 // ConfigSpec carries both from the runner block, and Validate refuses a value a
-// backend could not render, naming the field (gt-9ji7v9).
+// backend could not render, naming the field.
 func TestSpecCPUMillis(t *testing.T) {
 	t.Parallel()
 

@@ -18,18 +18,17 @@ import (
 
 // ResultVersion numbers the result.json format this package writes. Read
 // refuses any other number: an unknown version's fields mean nothing it can
-// check (gt-u00wo).
+// check.
 const ResultVersion = 1
 
 // ResultFileName is the result's name in the run's output directory: the host
 // directory Spec.OutDir names, which the runner mounts at OutputDir, and which
-// the daemon polls (gt-u00wo).
+// the daemon polls.
 const ResultFileName = "result.json"
 
 // maxResultBytes bounds what Read loads from a result file. A result is a few
 // KB; a file larger than this at the name is not one this package wrote, and
-// reading it whole would let a stray or hostile file cost the daemon its memory
-// (gt-u00wo).
+// reading it whole would let a stray or hostile file cost the daemon its memory.
 const maxResultBytes = 1 << 20
 
 // Result is one sweep run's outcome: what ran, at which commit, in what, and
@@ -68,7 +67,7 @@ type Tier struct {
 	// Command is the tier's command in the runner's tree, omitted when the
 	// runner recorded none.
 	Command string `json:"command,omitempty"`
-	// Note is optional text the daemon logs for the tier without changing its verdict (gt-nl4xwr).
+	// Note is optional text the daemon logs for the tier without changing its verdict.
 	Note string `json:"note,omitempty"`
 }
 
@@ -96,15 +95,15 @@ type TierResult struct {
 	Command string `json:"command,omitempty"`
 	// SlotWaitSeconds is how long a tier's stage waited for a container-gate
 	// slot. A runner holds its own reservation and waits on no gate, so it
-	// records none and the key stays out of its JSON (gt-u00wo).
+	// records none and the key stays out of its JSON.
 	SlotWaitSeconds int `json:"slot_wait_seconds,omitempty"`
 	// SHA is the commit the verdict was taken at.
 	SHA string `json:"sha,omitempty"`
 	// Cause names the step that stopped a no-result stage. The daemon sets it
-	// from a stage's output, so a runner record carries none (gt-jie24r).
+	// from a stage's output, so a runner record carries none.
 	Cause string `json:"cause,omitempty"`
 	// Empty marks a GREEN verdict that passed, failed and skipped nothing, so a
-	// tier that ran no commands does not read as an ordinary pass (gt-i61h4b).
+	// tier that ran no commands does not read as an ordinary pass.
 	Empty bool `json:"empty,omitempty"`
 }
 
@@ -144,7 +143,7 @@ func parseTierSummary(line string) (tier string, result TierResult, ok bool) {
 //
 // It refuses a tier it cannot convert instead of leaving it out: a tier
 // dropped from the map would read to the daemon as a tier that never ran, so a
-// partial conversion is a wrong answer, not a smaller one (gt-u00wo). The rules
+// partial conversion is a wrong answer, not a smaller one. The rules
 // are the ones Write and Read apply, so a file they accept always converts.
 func ToTierResults(r Result) (map[string]TierResult, error) {
 	out, err := tierResults(r)
@@ -160,7 +159,7 @@ func ToTierResults(r Result) (map[string]TierResult, error) {
 func tierResults(r Result) (map[string]TierResult, error) {
 	// A run that tested no tier says nothing about the tree, and converting it
 	// would hand the daemon an empty verdict map that reads as a clean sweep of
-	// nothing (gt-u00wo).
+	// nothing.
 	if len(r.Tiers) == 0 {
 		return nil, errors.New("names no tiers")
 	}
@@ -172,7 +171,7 @@ func tierResults(r Result) (map[string]TierResult, error) {
 		// The tier names a key in the daemon's state file, and the summary and
 		// command are free text that reach its dashboard: a tier name that is
 		// not one path segment, or a field holding a control character, is a
-		// value this package did not write and will not pass on (gt-u00wo).
+		// value this package did not write and will not pass on.
 		if !nameSegment(t.Tier) {
 			return nil, fmt.Errorf("tier %d (%q) is not a name: one path segment, with no whitespace or control character", i, t.Tier)
 		}
@@ -197,7 +196,7 @@ func tierResults(r Result) (map[string]TierResult, error) {
 		}
 		// A tier key names one verdict in the daemon's state file, so a second
 		// tier with the same name would replace the first without either being
-		// refused (gt-u00wo).
+		// refused.
 		if _, dup := out[name]; dup {
 			return nil, fmt.Errorf("tier %q appears twice", name)
 		}
@@ -232,8 +231,7 @@ func Read(dir, wantRig, wantSHA string) (Result, error) {
 	}
 	// The version is read before the rest. A file from a later format may hold
 	// fields of other types, and decoding those first would report a schema
-	// change as a torn file, which is a different thing to investigate
-	// (gt-u00wo).
+	// change as a torn file, which is a different thing to investigate.
 	var head struct {
 		Version int `json:"version"`
 	}
@@ -266,7 +264,7 @@ func Read(dir, wantRig, wantSHA string) (Result, error) {
 // The output directory is written by the container the sweep runs, which is the
 // untrusted side of the boundary, so a result is only ever a regular file: a
 // symlink there would be followed wherever it points, and a FIFO would block
-// the open until a writer appeared (gt-u00wo).
+// the open until a writer appeared.
 func readResultFile(path string) ([]byte, error) {
 	info, err := os.Lstat(path)
 	switch {
@@ -281,7 +279,7 @@ func readResultFile(path string) ([]byte, error) {
 	// over the same name between that check and this one: O_NOFOLLOW refuses a
 	// symlink, and O_NONBLOCK keeps a FIFO from holding the open until a writer
 	// appears (the read then fails at once rather than never returning). Read
-	// only ever reads a file this package published by rename (gt-u00wo).
+	// only ever reads a file this package published by rename.
 	f, err := os.OpenFile(path, os.O_RDONLY|oNoFollow|oNonBlock, 0) //nolint:gosec // G304: the caller's own run directory plus ResultFileName
 	if err != nil {
 		return nil, fmt.Errorf("sweeprunner: read result %s: %w", path, err)
@@ -357,7 +355,7 @@ func validateTierResult(tier string, result TierResult) error {
 	}
 	// Log and LogDir carry the one "(logs <dir>)" group, and the daemon joins
 	// that directory with unit log names, so a path that climbs or a relative
-	// one would leave the run's own output (gt-u00wo). Only shape is checked:
+	// one would leave the run's own output. Only shape is checked:
 	// the line prints the path inside the container, and the result records no
 	// other reference to the run's log root to compare it against.
 	if err := validateLogDir(result.LogDir); err != nil {
