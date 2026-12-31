@@ -24,7 +24,7 @@ func omAcceptsFindingIDs(rounds rendered) bool {
 
 // TestRoundsOMRulesRefusesAnIdlessFinding: Render refuses the ledger om would
 // refuse for an id-less finding, naming the round and finding, and an all-ids
-// ledger renders as before (gt-2rvuze).
+// ledger renders as before.
 func TestRoundsOMRulesRefusesAnIdlessFinding(t *testing.T) {
 	t.Parallel()
 	withIDs := []Finding{{ID: "F1", Path: "a.go", Title: "not atomic"}, {ID: "F2", Path: "b.go", Title: "name"}}
@@ -58,8 +58,7 @@ func TestRoundsOMRulesRefusesAnIdlessFinding(t *testing.T) {
 // TestRoundsOMRulesRefusesAnIdlessFindingOverTheCap: Render checks finding ids
 // at its cap-exceeded return too. A lane holding one round has nothing to drop,
 // so an id-less finding in a ledger too big for the cap would otherwise reach om
-// unchecked; it is refused instead, and the landing degrades to no rounds
-// (gt-2rvuze, gt-vd31vi).
+// unchecked; it is refused instead, and the landing degrades to no rounds.
 func TestRoundsOMRulesRefusesAnIdlessFindingOverTheCap(t *testing.T) {
 	t.Parallel()
 	findings := []Finding{
@@ -88,8 +87,7 @@ func TestRoundsOMRulesRefusesAnIdlessFindingOverTheCap(t *testing.T) {
 // TestRoundsOMRulesDropsAnIdlessFindingOverTheCap: the id check runs on the
 // rounds Render emits, so a round the byte cap drops takes its id-less finding
 // with it. The same ledger is refused while both rounds fit; at a cap only
-// round 2 meets it renders round 2 alone, every finding with an id
-// (gt-2rvuze).
+// round 2 meets it renders round 2 alone, every finding with an id.
 func TestRoundsOMRulesDropsAnIdlessFindingOverTheCap(t *testing.T) {
 	t.Parallel()
 	kept := []Finding{{ID: "F1", Path: "b.go", Title: "kept"}}
@@ -114,7 +112,7 @@ func TestRoundsOMRulesDropsAnIdlessFindingOverTheCap(t *testing.T) {
 
 // TestRoundsOMRulesDegradesTheLanding: a ledger Render refuses costs the
 // landing its rounds, not its review: no text, one log line for the bead, and
-// the review still runs (gt-2rvuze).
+// the review still runs.
 func TestRoundsOMRulesDegradesTheLanding(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)

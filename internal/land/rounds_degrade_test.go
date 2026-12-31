@@ -24,9 +24,9 @@ func (c *roundsCapture) ReviewBead(_ context.Context, in ReviewInput) (Verdict, 
 }
 
 // TestRoundsDegradeTheLandingOverARefusedLedger: an id-less finding makes the
-// ledger one Render refuses (gt-2rvuze), and that refusal costs the landing its
-// rounds, never the landing itself: the review is handed no rounds text
-// (gt-3r76hl). The review running, the log line and the completed landing are
+// ledger one Render refuses, and that refusal costs the landing its
+// rounds, never the landing itself: the review is handed no rounds text.
+// The review running, the log line and the completed landing are
 // TestRoundsOMRulesDegradesTheLanding's to assert.
 func TestRoundsDegradeTheLandingOverARefusedLedger(t *testing.T) {
 	t.Parallel()

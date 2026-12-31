@@ -8,8 +8,7 @@ import (
 
 // TestRoundsOMNumbersRefusesABreak: om's ParseRounds refuses a round number
 // below 1 or repeated; the checker Render calls refuses the same and passes 1
-// to n, so such a break degrades the landing instead of blocking it at om
-// (gt-smmlw4).
+// to n, so such a break degrades the landing instead of blocking it at om.
 func TestRoundsOMNumbersRefusesABreak(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

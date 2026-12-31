@@ -79,7 +79,7 @@ func renderedOf(t *testing.T, l *RoundsLedger, maxBytes int) rendered {
 
 // TestRoundsLedgerRoundTrip: append, settle and render a round through a temp
 // dir, and the round comes back with each finding's text and outcome and the
-// count still open (gt-yphcl).
+// count still open.
 func TestRoundsLedgerRoundTrip(t *testing.T) {
 	t.Parallel()
 	l := ledgerIn(t, "gt-abc")
@@ -187,7 +187,7 @@ func TestRoundsLedgerSettleReachesEveryRoundAndReportsAnUnknownFinding(t *testin
 
 // TestRoundsLedgerSettleByName: a key naming only the id settles the finding in
 // every file that raises it, the way a bare id in a comment does, and a key
-// naming a file settles only that file's (gt-yphcl).
+// naming a file settles only that file's.
 func TestRoundsLedgerSettleByName(t *testing.T) {
 	t.Parallel()
 	l := ledgerIn(t, "gt-abc")
@@ -216,7 +216,7 @@ func TestRoundsLedgerSettleByName(t *testing.T) {
 
 // TestRoundsLedgerReappendDoesNotSettleIdlessFindings: om findings need not
 // have ids, two of them in one file share a key, and neither inherits its
-// neighbor's outcome on a re-append (gt-yphcl).
+// neighbor's outcome on a re-append.
 func TestRoundsLedgerReappendDoesNotSettleIdlessFindings(t *testing.T) {
 	t.Parallel()
 	l := ledgerIn(t, "gt-abc")
@@ -232,7 +232,7 @@ func TestRoundsLedgerReappendDoesNotSettleIdlessFindings(t *testing.T) {
 	if err := l.Append(1, "head1", idless); err != nil {
 		t.Fatalf("re-append: %v", err)
 	}
-	// read the ledger, not Render: Render refuses an id-less finding (gt-2rvuze).
+	// read the ledger, not Render: Render refuses an id-less finding.
 	held, err := l.load()
 	if err != nil {
 		t.Fatalf("load: %v", err)
@@ -246,8 +246,7 @@ func TestRoundsLedgerReappendDoesNotSettleIdlessFindings(t *testing.T) {
 
 // TestRoundsLedgerReappendKeepsSettledOutcomes: a retry of the same attempt
 // re-appends the round, and the outcomes it recorded survive it; a takeover's
-// retry keeps its own lane's outcomes and inherits none from the polecat's
-// (gt-yphcl, gt-p28de8).
+// retry keeps its own lane's outcomes and inherits none from the polecat's.
 func TestRoundsLedgerReappendKeepsSettledOutcomes(t *testing.T) {
 	t.Parallel()
 	both := []Finding{{ID: "F1", Path: "a.go", Title: "raised"}, {ID: "F2", Path: "a.go", Title: "other"}}
@@ -276,8 +275,7 @@ func TestRoundsLedgerReappendKeepsSettledOutcomes(t *testing.T) {
 }
 
 // TestRoundsLedgerRenderDropsTheOldestRoundsOverTheCap: an output over the cap
-// keeps the newest rounds whole, and the newest round stays even alone over it
-// (gt-yphcl).
+// keeps the newest rounds whole, and the newest round stays even alone over it.
 func TestRoundsLedgerRenderDropsTheOldestRoundsOverTheCap(t *testing.T) {
 	t.Parallel()
 	l := ledgerIn(t, "gt-abc")
@@ -307,7 +305,7 @@ func TestRoundsLedgerRenderDropsTheOldestRoundsOverTheCap(t *testing.T) {
 
 // TestRoundsLedgerReportsACorruptFile: a ledger file that does not parse, or
 // records one round twice, is an error the caller treats as no history, and
-// the file is left for a human rather than overwritten (gt-yphcl).
+// the file is left for a human rather than overwritten.
 func TestRoundsLedgerReportsACorruptFile(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -347,7 +345,7 @@ func TestRoundsLedgerReportsACorruptFile(t *testing.T) {
 }
 
 // TestRoundsLedgerKeepsEachLanesRound: a round is keyed by its lane and its
-// number, so a takeover's round 1 adds beside the polecat's round 1 (gt-p28de8).
+// number, so a takeover's round 1 adds beside the polecat's round 1.
 func TestRoundsLedgerKeepsEachLanesRound(t *testing.T) {
 	t.Parallel()
 	l := ledgerIn(t, "gt-abc")
@@ -381,8 +379,7 @@ func TestRoundsLedgerKeepsEachLanesRound(t *testing.T) {
 
 // TestRoundsLedgerOrdersByLane: Render lists each lane's rounds together, lanes
 // in first-appearance order, keeping a pre-lane file's order, and over the byte
-// cap it drops each lane's earliest round so the newest of every lane survives
-// (gt-sp439m).
+// cap it drops each lane's earliest round so the newest of every lane survives.
 func TestRoundsLedgerOrdersByLane(t *testing.T) {
 	t.Parallel()
 	// The four rounds below render as 153 bytes, three as 115, two as 77, one as 39: 50 fits at most two, 120 three.
@@ -443,7 +440,7 @@ func TestRoundsLedgerReportsAFailedWrite(t *testing.T) {
 }
 
 // TestFindingOutcome: the mapping from the old outcome, the later round's
-// classification and the bead's comments to a finding's outcome (gt-yphcl).
+// classification and the bead's comments to a finding's outcome.
 // om's classification decides a finding nobody settled; a comment from the
 // allowlist settles it whatever the round said; omission settles nothing.
 func TestFindingOutcome(t *testing.T) {
@@ -497,7 +494,7 @@ func TestFindingOutcome(t *testing.T) {
 
 // TestLandRoundsLedgerRoundIsTheReviewsLogAttempt: the landing path records
 // each round through the same read of the bead the reviews log counts, so a
-// round and the attempt it names cannot drift apart (gt-yphcl).
+// round and the attempt it names cannot drift apart.
 func TestLandRoundsLedgerRoundIsTheReviewsLogAttempt(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -546,10 +543,10 @@ func TestLandRoundsLedgerRoundIsTheReviewsLogAttempt(t *testing.T) {
 }
 
 // TestLandRoundsLedgerCountsPastTheCeilingTheReviewsLogStopsAt pins the one
-// place the two records deliberately diverge (gt-k10bq): a round above
+// place the two records deliberately diverge: a round above
 // MaxReworkAttempts is still a round, so the ledger keeps its own count, while
 // the reviews log stops at the ceiling so its line matches the MERGE REJECTION
-// block the landing writes (gt-ern0y). Clamping either side loses what the
+// block the landing writes. Clamping either side loses what the
 // other reads.
 func TestLandRoundsLedgerCountsPastTheCeilingTheReviewsLogStopsAt(t *testing.T) {
 	t.Parallel()
@@ -583,7 +580,7 @@ func TestLandRoundsLedgerCountsPastTheCeilingTheReviewsLogStopsAt(t *testing.T) 
 
 // TestLandSurvivesACorruptRoundsLedger: the ledger is the landing's history,
 // not its precondition, so a file that does not parse costs a log line and the
-// landing rejects exactly as it did before (gt-yphcl).
+// landing rejects exactly as it did before.
 func TestLandSurvivesACorruptRoundsLedger(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -609,7 +606,7 @@ func TestLandSurvivesACorruptRoundsLedger(t *testing.T) {
 }
 
 // An unreadable rounds ledger is named once for its bead, not on every round:
-// the review runs without rounds and the log says so once (gt-yphcl).
+// the review runs without rounds and the log says so once.
 func TestLogRoundsNamesAnUnreadableLedgerOncePerBead(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "landing-gt-yphcl")
@@ -805,8 +802,7 @@ func TestLogRoundsKeepsARaisedFindingOpen(t *testing.T) {
 }
 
 // TestSettledFindingByDecision: only the overseer or the operator settles a
-// finding id, for both markers; a seat's answer or another id settles nothing
-// (gt-bj73dv).
+// finding id, for both markers; a seat's answer or another id settles nothing.
 func TestSettledFindingByDecision(t *testing.T) {
 	t.Parallel()
 	op := &config.OperatorConfig{Names: []string{"Test Operator"}}

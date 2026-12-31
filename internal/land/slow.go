@@ -18,7 +18,7 @@ import (
 )
 
 // DefaultSlowAfter is how long a landing's gate or om stage runs before the
-// slow-landing alarm fires. Normal landings take 2-5 minutes (gt-lcu5p).
+// slow-landing alarm fires. Normal landings take 2-5 minutes.
 const DefaultSlowAfter = 8 * time.Minute
 
 // slowCaptureBudget bounds the evidence capture, so a wedged ps or lsof never
@@ -31,7 +31,7 @@ const maxSlowPIDs = 20
 // SlowAlarm reports a landing stage that outlives After: one "[land] SLOW"
 // line and one escalation per stage (none for a queued ci stage, see Queued),
 // with the stage's process tree and open TCP peers saved beside the landing's
-// gate logs. It only reports; the stage deadlines kill (gt-b4w3y).
+// gate logs. It only reports; the stage deadlines kill.
 type SlowAlarm struct {
 	// After is the stage run time that raises the alarm; 0 turns it off.
 	After time.Duration

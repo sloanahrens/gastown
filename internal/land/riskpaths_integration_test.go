@@ -58,7 +58,7 @@ func TestIntegrationRiskPathsNonASCIIPath(t *testing.T) {
 // RiskPaths over real git: git's default rename detection pairs a moved file
 // and --name-only then prints the destination alone, whose path matches no
 // glob in internal/daemon/**. The move out of the glob is exactly what the
-// landing has to see, so the diff asks for both names (gt-j8m6g).
+// landing has to see, so the diff asks for both names.
 func TestIntegrationRiskPathsRenameOutOfRiskDir(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

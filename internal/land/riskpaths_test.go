@@ -253,7 +253,7 @@ func TestRiskPathsLandingStillLandsAndLabels(t *testing.T) {
 // A landing of a bead the review machinery filed records no risk path, so
 // neither the attention queue's landing.risk_path item nor the deep review's
 // landings mode reads it as one, and the note says the review the paths would
-// have asked for was skipped (gt-g349w).
+// have asked for was skipped.
 func TestReviewGeneratedLandingSkipsRiskPathReview(t *testing.T) {
 	t.Parallel()
 	for _, label := range []string{reviewDeepLabel, FollowUpLabel} {
@@ -272,7 +272,7 @@ func TestReviewGeneratedLandingSkipsRiskPathReview(t *testing.T) {
 
 // The recovery that finishes a landing whose record was never written reads
 // the bead's labels too: a review-generated bead whose merge took but whose
-// pass died before the record still lands with no risk path (gt-g349w).
+// pass died before the record still lands with no risk path.
 func TestReviewGeneratedUnrecordedLandingSkipsRiskPathReview(t *testing.T) {
 	t.Parallel()
 	f := reviewGeneratedRiskPathFixture(t, reviewDeepLabel)

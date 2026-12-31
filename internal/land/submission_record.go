@@ -60,7 +60,7 @@ func ReadSubmissionRecords(path string) ([]SubmissionRecord, error) {
 // from the first-sight log at path. The answer is the oldest record for the
 // key, because that is the first sight; a bead and head with no record answers
 // zero and no error, and the caller must read that as "the host saw nothing",
-// not as a time (gt-8yk78).
+// not as a time.
 func FirstSeenIn(path string) func(bead, head string) (time.Time, error) {
 	return func(bead, head string) (time.Time, error) {
 		recs, err := ReadSubmissionRecords(path)

@@ -6,14 +6,14 @@ import "strings"
 // gate workflow begins with a uses: actions/checkout step, so a job that reached a
 // step always carries the marker and a job the runner never started carries
 // none. Captured from a real run: testdata/normal-job-head.log has the marker,
-// testdata/start-failure.log (an unreachable image) does not (gt-fn9e6.30).
+// testdata/start-failure.log (an unreachable image) does not.
 const runMainMarker = "⭐ Run Main"
 
 // actionFetchFailureMarker is the line the runner prints when it cannot fetch
 // an action's repository before a step starts. Captured from a real run whose
 // checkout fetch answered HTTP 502, where the container was created and no step
 // ran: testdata/action-fetch-failure.log is the capture that separates this
-// from a container start failure (gt-t8m6ro).
+// from a container start failure.
 const actionFetchFailureMarker = "[runner]: could not fetch remote"
 
 // gateFacts is what an infrastructure signature may read about a red gate: the
@@ -44,8 +44,8 @@ type infraSignature struct {
 
 // infraSignatures is the table consulted when a required gate context is red.
 // First match wins; no match leaves the red a verdict on the work. Adding a
-// signature is a row here plus a test, and never a read of test output
-// (gt-fn9e6.30). The other two infrastructure outcomes are not reds and so are
+// signature is a row here plus a test, and never a read of test output.
+// The other two infrastructure outcomes are not reds and so are
 // not rows: a context that never reports inside the wait window, and a Forgejo
 // call that fails, already return ErrCISilence from wait and state
 // (candidate.go).
