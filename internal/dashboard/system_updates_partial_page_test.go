@@ -10,10 +10,10 @@ import (
 // read like a roll that never installed. These tests drive the
 // pane's own render function and read back the chip it drew.
 
-// rollChipAt is the roll chip's place in one row: the sha, the five stage chips
-// before it (post-land, shell, integration, race, images), the pair chip, then
-// the roll.
-const rollChipAt = 7
+// rollChipAt is the roll chip's place in one row: the sha, the four stage chips
+// before it (post-land, integration, race, images), the pair chip, then the
+// roll.
+const rollChipAt = 6
 
 // A partial roll is amber and names the step it missed, a failed roll keeps its
 // red ✗ and plain title whatever step its record names, and a partial roll whose

@@ -9,10 +9,10 @@ import (
 // classified from the attention queue and the images runs. These
 // tests drive the pane's own render function and read back the chip it drew.
 
-// pairChipAt is the pair chip's place in one row: the sha, the five stage chips
-// before it (post-land, shell, integration, race, images), then the pair chip,
-// then the roll.
-const pairChipAt = 6
+// pairChipAt is the pair chip's place in one row: the sha, the four stage chips
+// before it (post-land, integration, race, images), then the pair chip, then
+// the roll.
+const pairChipAt = 5
 
 // pairChipRow is one commit row whose pair state is state, with every stage
 // absent so the pair chip is the only one a test reads.

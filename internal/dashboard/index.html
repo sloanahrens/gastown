@@ -2966,13 +2966,13 @@ function deployStages(r) {
 // could not be read is amber "not read", because an unreadable source is not a
 // commit that skipped the stage. An unknown status or outcome is failed, never
 // passed.
-const SYSTEM_UPDATE_STAGES = ["post-land", "shell", "integration", "race", "images", "roll"];
+const SYSTEM_UPDATE_STAGES = ["post-land", "integration", "race", "images", "roll"];
 // A partial roll wears amber with the failure mark rather than failed's red:
 // the install and restart happened, the run did not pass.
 const SYSTEM_UPDATE_CHIPS = {ok: ["good", "✓", "passed"], failed: ["badc", "✗", "failed"], partial: ["warnc", "✗", "partial"], running: ["warnc", "◌", "running"], absent: ["absent", "–", "not run"], unknown: ["warnc", "?", "not read"]};
 // SYSTEM_UPDATE_SWEEP_TIERS is the tier list the sweeps table draws a verdict
 // column for, in the order the columns sit.
-const SYSTEM_UPDATE_SWEEP_TIERS = ["shell", "integration", "race"];
+const SYSTEM_UPDATE_SWEEP_TIERS = ["integration", "race"];
 
 // The pair chip sits between the images and roll chips and reads the
 // row's own Pair, as the hub classified it: a ready pair waits amber for its
@@ -3116,9 +3116,9 @@ function systemUpdateBannerLine(b, rows) {
 // systemUpdateSweepBlock is a running tier sweep's block: a header
 // naming the rig, the commit under sweep and the cycle's age, then one line per
 // tier the cycle runs, in order. A finished tier carries the verdict, counts and
-// duration its progress stage reports; a tier with a wall and no stage — the
-// shell tier runs on the host, before the job and outside its progress file —
-// carries that wall and claims no verdict; the tier running now carries its own
+// duration its progress stage reports; a tier with a wall and no stage —
+// it ran outside the job's progress file — carries that wall and claims no
+// verdict; the tier running now carries its own
 // elapsed, the cycle's age less every finished tier's wall; the tiers still
 // waiting a dash. Its caller draws it only while Now carries a sweep, and draws
 // none when the sweep could not be read, even though an older Now block still
