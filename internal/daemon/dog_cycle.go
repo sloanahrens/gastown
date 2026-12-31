@@ -37,13 +37,13 @@ type dogStep struct {
 // records each step as it finishes, and close reports
 // the cycle exactly once: a daemon log line for every cycle, plus a feed event
 // for a cycle with a failed step, so a failure reaches a reader who never sees
-// the daemon log (gt-i3rpw).
+// the daemon log.
 //
 // It writes nothing to beads. Each cycle used to pour a mol-dog-* wisp
 // molecule as its receipt and close its step wisps one bd call at a time;
 // under load those pours hit the 15s bd deadline or lost to Dolt
-// serialization, so the receipt skipped cycles the job itself could have run
-// (gt-4k3fj.8.1). Nothing ever picked the molecules up.
+// serialization, so the receipt skipped cycles the job itself could have run.
+// Nothing ever picked the molecules up.
 type dogCycle struct {
 	job    string
 	logger interface{ Printf(string, ...interface{}) }
@@ -73,7 +73,7 @@ func (c *dogCycle) closeStep(name string) {
 
 // skipStep records a step that ran and decided not to act. A skipped step is
 // not a failure: a job whose correct outcome is silence has to be able to say
-// so (gt-59o9).
+// so.
 func (c *dogCycle) skipStep(name, reason string) {
 	c.steps = append(c.steps, dogStep{name: name, result: dogStepSkipped, reason: reason})
 }

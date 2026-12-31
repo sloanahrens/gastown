@@ -89,7 +89,7 @@ func (d *Daemon) healthNotifyCommand() string {
 	return strings.TrimSpace(health.NotifyCommand)
 }
 
-// notifyHealthTransition is the notify-on-transition step (gt-s3rec.3): it
+// notifyHealthTransition is the notify-on-transition step: it
 // runs the operator's one notify command — the pager behind
 // `gt status --line`, config field operational.health.notify_command — once
 // for a crossing of the signal from green into red or unknown, with the line

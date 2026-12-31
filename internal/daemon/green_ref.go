@@ -21,7 +21,7 @@ import (
 // The image build reads a fully green sweep's commit from a branch, never a
 // tag: the build's version is `git describe --tags --always`, so a green-*
 // tag would become the nearest tag of every later commit and change the
-// version of every build, and a branch has neither problem (gt-gg9hv.61).
+// version of every build, and a branch has neither problem.
 const (
 	// greenRefKeep is how many green refs the remote keeps: a push retains the
 	// newest ones and deletes the rest.
@@ -166,7 +166,7 @@ func (p greenRefPusher) retain() (deleted, failures []string) {
 // greenRefReason is why a green ref write failed, in one line: the remote's
 // own message when it spoke, else the failure's class. Captured git output is
 // never printed whole and the error's text is not echoed, because a push's
-// stderr names the remote URL, which can carry the credential (gt-gg9hv.61).
+// stderr names the remote URL, which can carry the credential.
 func greenRefReason(err error) string {
 	var remote []string
 	for _, line := range strings.Split(err.Error(), "\n") {
@@ -260,7 +260,7 @@ func (s *greenRefPublishState) conflicted(rigName, sha12 string) {
 // landed proves the remote accepts this rig's green refs again, and a conflict
 // recorded for an earlier tip cannot clear by itself: nothing ever
 // force-updates that ref. Keeping it would leave the item standing after the
-// rig published a different commit (gt-atcddq).
+// rig published a different commit.
 func (s *greenRefPublishState) succeeded(rigName string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -323,7 +323,7 @@ func (s *greenRefPublishState) rigState(rigName string) *greenRefRigState {
 // for the image build, when tier_sweep.image_rigs names the rig. It runs
 // beside the promotion and never changes the sweep's verdict: a refusal or a
 // failed push is logged once an hour, retried by the next cycle, and raised as
-// an attention item on its own terms (gt-gg9hv.61).
+// an attention item on its own terms.
 func (d *Daemon) tierSweepPublishGreenRef(rigName, sha string) {
 	if sha == "" {
 		return
@@ -361,8 +361,7 @@ func (d *Daemon) tierSweepPublishGreenRef(rigName, sha string) {
 	if !pushed {
 		// The remote already held the ref at this commit, so no ref was
 		// written and the retention listing has nothing to prune. Running it
-		// every unchanged-main heartbeat dates every ref for no change
-		// (gt-atcddq).
+		// every unchanged-main heartbeat dates every ref for no change.
 		return
 	}
 	// A push that reached the remote is where retention runs: the refs are
@@ -402,7 +401,7 @@ func (d *Daemon) greenRefImageRigs() ([]string, error) {
 // log line and an item summary may carry; the wrapped error is kept as the
 // cause but its text is never printed, because resolution names
 // merge_queue.forgejo.remote_url and a remote URL can carry a credential in
-// its user info (gt-atcddq).
+// its user info.
 type greenRefRemoteError struct {
 	reason string
 	err    error // nil when the daemon refused the rig itself, not a wrapped cause
@@ -422,7 +421,7 @@ func (e *greenRefRemoteError) Unwrap() error { return e.err }
 // the landing bot's credential. A rig with no Forgejo block has no such
 // remote, and the publish is refused rather than sent to origin. The failure
 // carries a safe class for the caller to log, never the resolution error's own
-// text (gt-atcddq).
+// text.
 func (d *Daemon) greenRefRemote(rigName string) (greenRefGit, string, *greenRefRemoteError) {
 	repo := constants.RigBareRepoPath(filepath.Join(d.config.TownRoot, rigName))
 	g := d.gitAt(repo)

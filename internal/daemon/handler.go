@@ -43,7 +43,7 @@ func (s recorderSource) RecordRun(rec plugin.PluginRunRecord) (string, error) {
 // called from heartbeat.
 //
 // There is no agent behind a plugin any more: a script plugin runs in the
-// daemon and a failure logs and escalates (gt-ckunw). The LLM dog pack that
+// daemon and a failure logs and escalates. The LLM dog pack that
 // used to take non-script plugins and failed scripts was retired after its
 // dispatches stopped fixing what they were sent for.
 func (d *Daemon) handlePlugins() {
@@ -138,7 +138,7 @@ func (d *Daemon) dispatchPlugins(rigsConfig *config.RigsConfig) bool {
 		// itself, writes the run record when it finishes (with its real
 		// result), and the in-flight guard keeps the next heartbeat from
 		// starting a second copy. A plugin with nothing to execute has no
-		// runner since the dog pack was retired (gt-ckunw); it is left
+		// runner since the dog pack was retired; it is left
 		// unrecorded so the log keeps saying so.
 		if !runsAsScript(p) {
 			d.logger.Printf("Handler: skipping plugin %s (not a script plugin with a run.sh; nothing runs it)", p.Name)

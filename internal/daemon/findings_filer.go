@@ -12,7 +12,7 @@ import (
 	"github.com/steveyegge/gastown/internal/config"
 )
 
-// The findings_filer patrol (gt-rws9m): every interval it reads the FINDING:
+// The findings_filer patrol: every interval it reads the FINDING:
 // comments gt done recorded on the beads that closed, deferred or hooked in
 // the last day and files one Found bead per comment in the rig that owns it,
 // then marks the finding filed so the next pass files nothing for it. The

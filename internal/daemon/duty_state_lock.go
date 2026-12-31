@@ -11,7 +11,7 @@ import (
 
 // lockDutyState blocks until it holds the exclusive lock on the duty record
 // under townRoot and returns its release function. The lock keeps writers from
-// interleaving a read and write, which would drop a park (gt-64y56r).
+// interleaving a read and write, which would drop a park.
 func lockDutyState(townRoot string) (release func(), err error) {
 	// An empty root would lock where no other writer looks.
 	if townRoot == "" {

@@ -4,7 +4,7 @@ package daemon
 // its targets: per landing repository it lists every workflow run, plans the
 // deletes, and in apply mode removes them with the landing bot's token. The
 // runs table otherwise grows without bound, and an unfiltered listing on a
-// repository with thousands of runs takes tens of seconds (gt-573420).
+// repository with thousands of runs takes tens of seconds.
 //
 // A run is kept when it is among the newest keep_newest of its repository, when
 // it is younger than days, when it is not finished (waiting, running, blocked,

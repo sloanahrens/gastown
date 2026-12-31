@@ -20,7 +20,7 @@ const daemonActor = "daemon"
 // BD_ACTOR=daemon appended. PublishIdentity clears and sets the same variables
 // process-wide, so in a running daemon this restates what the child inherits;
 // building it here makes a gt child's identity independent of how the daemon
-// was started (gt-kyik6).
+// was started.
 func daemonGTEnv(base []string) []string {
 	env := slices.DeleteFunc(slices.Clone(base), func(kv string) bool {
 		k, _, _ := strings.Cut(kv, "=")
@@ -32,7 +32,7 @@ func daemonGTEnv(base []string) []string {
 // doltEndpointKeys are every variable bd reads to find its server. A daemon
 // environment that sets any of them names an endpoint as a whole, and that
 // endpoint is used whole: its host with the town's port would name a server
-// neither meant (gt-8txy8).
+// neither meant.
 //
 // BD_GATEWAY_URL and BD_GATEWAY_TOKEN_FILE are deliberately absent. They name a
 // gateway, not a Dolt server, and they reach the bd child through the inherited
@@ -51,7 +51,7 @@ var doltEndpointKeys = []string{"BEADS_DOLT_SERVER_HOST", "BEADS_DOLT_SERVER_POR
 // they do. An endpoint the daemon environment already names wins whole.
 // Outside container mode the environment is daemonGTEnv's unchanged; a run
 // that would have no endpoint is refused rather than started against bd's
-// default (gt-8txy8).
+// default.
 func pluginChildEnv(env scriptEnv, townRoot string) ([]string, error) {
 	child := daemonGTEnv(env.environ)
 	if !env.inContainer {
