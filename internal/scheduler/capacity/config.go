@@ -67,12 +67,6 @@ func (c *SchedulerConfig) GetSpawnDelay() time.Duration {
 	return ParseDurationOrDefault(c.SpawnDelay, 0)
 }
 
-// IsDeferred returns true when the scheduler is configured for deferred dispatch
-// (max_polecats > 0). Returns false for direct dispatch (-1) and disabled (0).
-func (c *SchedulerConfig) IsDeferred() bool {
-	return c.GetMaxPolecats() > 0
-}
-
 // ParseDurationOrDefault parses a Go duration string, returning fallback on error or empty input.
 func ParseDurationOrDefault(s string, fallback time.Duration) time.Duration {
 	if s == "" {
