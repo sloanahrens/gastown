@@ -1,5 +1,5 @@
 // Package spans records how long each polecat seat spent hooked on a bead and
-// summarizes that time per bead (gt-es74m).
+// summarizes that time per bead.
 //
 // The log is append-only JSONL, one file per bead, so recording never touches
 // bd or Dolt. Appends serialize on a per-bead lock file, so concurrent seats

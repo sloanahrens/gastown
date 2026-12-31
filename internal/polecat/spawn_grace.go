@@ -15,10 +15,10 @@ import (
 // and session exist, and nothing rewrites it until gt done: the bead stays
 // spawning for the whole run (gt-f77fr dropped the working write), so its
 // last write dates the spawn and callers pass that as updatedAt, never a work
-// bead's write, which a running polecat keeps refreshing (gt-i3ky2). Query
+// bead's write, which a running polecat keeps refreshing. Query
 // paths that synthesize "stalled" from "work assigned, no live session" would
 // otherwise call that polecat stalled within seconds of dispatch, and the
-// restart paths would chase a session that is still booting (gt-yteq). The
+// restart paths would chase a session that is still booting. The
 // window is the Witness's own startup grace
 // (config.RecoveryThresholds.HeartbeatStartupGrace, default 5m), so list,
 // capacity, manager and witness agree on when spawning ends.
@@ -47,7 +47,7 @@ func SpawnGrace(agentState string, updatedAt, now time.Time, grace time.Duration
 // stalled after it. work may be nil when the site has no bead to read. Every
 // "session dead, work assigned" site must build its state through this — a
 // grace applied at one site and hard-coded away at another reads the same
-// polecat two ways (gt-2540, gt-yteq).
+// polecat two ways.
 func sessionDownState(spawning bool, work *beads.Issue) State {
 	if IsSubmittedWork(work) {
 		return StateSubmitted

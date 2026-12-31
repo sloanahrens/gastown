@@ -23,7 +23,7 @@ const sandboxSeatTimeout = 15 * time.Second
 // its sandbox's name. ok is false for a host seat, whose worktree the caller
 // measures as before. The gateway's answer decides (SandboxSeatGitState,
 // gt-qq6rg); a caller that holds a gone seat's host worktree passes it to
-// SandboxSeatHostGitState (gt-zgoo3).
+// SandboxSeatHostGitState.
 type SandboxSeatProbe func(agent, sessionName string) (state LiveGitState, ok bool)
 
 // NewSandboxSeatProbe reads the seat map of the town at townRoot once, on the
@@ -42,7 +42,7 @@ func NewSandboxSeatProbe(townRoot string, exists func(gateway, name string) (boo
 }
 
 // NewSandboxSeatProbeWithPhase is NewSandboxSeatProbe that also asks the
-// gateway for the phase of a sandbox it lists, through phase (gt-dtel4n). A
+// gateway for the phase of a sandbox it lists, through phase. A
 // listed sandbox is then answered by SandboxSeatPhaseGitState, so a stopped one
 // names its stop and a phase the gateway cannot give is unknown. A nil phase
 // keeps NewSandboxSeatProbe's answer, the running sandbox's, which the list and
@@ -94,7 +94,7 @@ func NewSandboxSeatProbeWithPhase(townRoot string, exists func(gateway, name str
 			if phase != nil && found && existsErr == nil {
 				st, phaseErr := phase(gateway, sessionName)
 				if sandbox.IsNotFound(phaseErr) {
-					// The sandbox went between the two reads: gone, as Exists reads it (gt-0lxz9v).
+					// The sandbox went between the two reads: gone, as Exists reads it.
 					return SandboxSeatGitState("", false, nil, sessionName), true
 				}
 				return SandboxSeatPhaseGitState("", sessionName, st.Phase, phaseErr), true
@@ -134,15 +134,13 @@ func applySandboxSeatFacts(facts *WorkstateFacts, live LiveGitState, fields *bea
 
 // sandboxSeatNoBranchReason is why a sandbox seat that recorded no branch has
 // no branch to look for on origin. It opens every fail-closed answer this
-// package gives such a seat, with the case that kept it closed appended
-// (gt-cu66c, gt-xhnn3).
+// package gives such a seat, with the case that kept it closed appended.
 const sandboxSeatNoBranchReason = "the agent bead records no branch to look for on origin"
 
 // SandboxSeatOriginBranch is the branch the lost-work checks ask origin about
 // for a gone sandbox seat — the one its agent bead recorded — and, for a bead
 // that recorded none, the reason the answer is unknown, which is never the host
-// polecat's branch because that names a worktree the sandbox never wrote to
-// (gt-cu66c).
+// polecat's branch because that names a worktree the sandbox never wrote to.
 func SandboxSeatOriginBranch(fields *beads.AgentFields) (branch, unknownReason string) {
 	if fields != nil {
 		if branch = strings.TrimSpace(fields.Branch); branch != "" {
@@ -176,7 +174,7 @@ func SandboxSeatFieldsWithBranch(fields *beads.AgentFields, judged LiveGitState)
 // its recorded issue landed (closed with a landing record) and no branch named
 // for the seat and encoding that issue survives on origin; or its issue is open
 // or closed without a landing record and a branch named for this seat and
-// encoding that issue survives there, since it is the work itself (gt-xhnn3, gt-pgg20y).
+// encoding that issue survives there, since it is the work itself.
 //
 // It returns "" for a safe case and the fail-closed reason otherwise: an open
 // or unlanded issue with no branch of the seat's for it on origin (a
@@ -184,14 +182,13 @@ func SandboxSeatFieldsWithBranch(fields *beads.AgentFields, judged LiveGitState)
 // got), a seat name that cannot be established, an origin that cannot be
 // asked, or a landed issue with a branch for the seat and issue still on
 // origin. A nil issue is a bead that no longer exists, which leaves nothing at
-// risk, the answer both callers give a Show that reported it missing (gt-qq6rg.4).
+// risk, the answer both callers give a Show that reported it missing.
 //
 // seatName is the name the seat's branches are generated under
 // (polecat/<seat>/<issue>). originBranches reports every generated polecat
 // branch on origin that encodes issueID, most recently generated first; the
 // rule, not the seam, keeps only the ones named for seatName, so the manager
-// and check-recovery reach the same verdict through their own git handles
-// (gt-cu66c).
+// and check-recovery reach the same verdict through their own git handles.
 func SandboxSeatLandedWithoutBranch(seatName string, issue *beads.Issue, issueID string, originBranches func(issueID string) ([]string, error)) string {
 	if issue == nil {
 		return "" // the bead is gone: no unfinished work to lose
@@ -242,9 +239,9 @@ func SandboxSeatLandedWithoutBranch(seatName string, issue *beads.Issue, issueID
 // source issue) and whether a resume_branch on it or the seat's branch on origin
 // survives. Nothing is read from the stale host worktree. A bead, remote or
 // recorded branch that cannot be read or found leaves the git state unknown, never
-// lost or clean; a bead that no longer exists leaves nothing at risk (gt-qq6rg.4).
+// lost or clean; a bead that no longer exists leaves nothing at risk.
 // seatName is the polecat's name, which the branch of a seat that recorded none
-// is matched under (gt-xhnn3).
+// is matched under.
 func (m *Manager) applySandboxLostWorkFacts(facts *WorkstateFacts, fields *beads.AgentFields, sourceHint, seatName string) {
 	if fields == nil {
 		return
@@ -279,7 +276,7 @@ func (m *Manager) applySandboxLostWorkFacts(facts *WorkstateFacts, fields *beads
 			// A seat that recorded no branch is judged by its issue and its
 			// own branch: a landed issue with no seat branch on origin, or an
 			// open or unlanded issue with one, has nothing at risk; every
-			// other answer is a refusal (gt-xhnn3, gt-pgg20y).
+			// other answer is a refusal.
 			if reason := SandboxSeatLandedWithoutBranch(seatName, issue, workBead, func(issueID string) ([]string, error) {
 				return findSurvivingBranchesForIssue(m.gits, m.rig.Path, issueID)
 			}); reason != "" {
@@ -300,6 +297,6 @@ func (m *Manager) applySandboxLostWorkFacts(facts *WorkstateFacts, fields *beads
 	facts.SandboxWorkBead = workBead
 	// Preserved means nothing here is at risk: the branch is on origin, a bead
 	// names a resume_branch, or — with no branch recorded at all — the issue
-	// landed and no branch for it survives (gt-xhnn3).
+	// landed and no branch for it survives.
 	facts.SandboxBranchPreserved = preserved
 }

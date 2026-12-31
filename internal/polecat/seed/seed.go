@@ -1,6 +1,6 @@
 // Package seed plans and stages the sources the polecat image's Go caches are
 // built from: the rig the image is built at, at the build commit, and every
-// other rig at the commit deploy/polecat/seed-pins names (gt-1rz2r, gt-ieuvf).
+// other rig at the commit deploy/polecat/seed-pins names.
 package seed
 
 import (
@@ -144,7 +144,7 @@ func Stage(dest, town, buildRig, buildSrc string, sources []Source, git Git) err
 // Unpack writes a `git archive --format=tar` stream into dir, which it creates.
 // It refuses a tree that would write outside dir: the seed sits under the
 // repository, so an escaping link followed by a file through it would unpack
-// the tree elsewhere (gt-eu4u0).
+// the tree elsewhere.
 func Unpack(dir string, tree []byte) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err

@@ -12,7 +12,7 @@ import (
 // sandboxWorktreeFromEnv is the real worktree path a sandbox backend reports
 // for a session: the value of GT_POLECAT_PATH in the prepared environment. The
 // prepared work dir cannot stand in for it, because a backend may make it a
-// link path every seat shares (gt-f80lq2). A prepared environment that names
+// link path every seat shares. A prepared environment that names
 // no GT_POLECAT_PATH therefore has no worktree to map, and the launch refuses
 // it rather than place the sandbox town root where nothing exists.
 func sandboxWorktreeFromEnv(env map[string]string) (string, error) {

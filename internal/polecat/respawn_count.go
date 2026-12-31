@@ -47,8 +47,8 @@ type beadRespawnState struct {
 }
 
 // beadRespawnStateFile is the live location of the respawn counts, in
-// <town>/.runtime/ rather than the retired witness directory (gt-4k3fj.6.1).
-// The witness/ copy is migrated here on first use (gt-la690).
+// <town>/.runtime/ rather than the retired witness directory.
+// The witness/ copy is migrated here on first use.
 func beadRespawnStateFile(townRoot string) string {
 	return filepath.Join(townRoot, constants.DirRuntime, "bead-respawn-counts.json")
 }
@@ -56,7 +56,7 @@ func beadRespawnStateFile(townRoot string) string {
 // legacyBeadRespawnStateFile is where the counts sat while the witness role
 // owned them. The file is live state in towns built before the move, and
 // discarding it would hand every bead its full respawn budget back at once, so
-// it is read and merged into beadRespawnStateFile on first use (gt-la690).
+// it is read and merged into beadRespawnStateFile on first use.
 func legacyBeadRespawnStateFile(townRoot string) string {
 	return filepath.Join(townRoot, "witness", "bead-respawn-counts.json")
 }
@@ -67,7 +67,7 @@ func emptyBeadRespawnState() *beadRespawnState {
 
 // corruptRespawnStateError is a state file that was read but does not parse, as
 // against one that could not be read: only the first is a file `gt sling
-// respawn-reset` may move aside (gt-jw3ed).
+// respawn-reset` may move aside.
 type corruptRespawnStateError struct {
 	path string
 	err  error
@@ -82,7 +82,7 @@ func (e *corruptRespawnStateError) Unwrap() error { return e.err }
 // readBeadRespawnStateFile returns the state in path, or nil when the file is
 // not there. A file that cannot be read or parsed is an error, an empty state
 // being what re-arms every bead's respawn budget at once — the town-wide
-// breaker wipe a truncated file used to cause (gt-u3hc1).
+// breaker wipe a truncated file used to cause.
 func readBeadRespawnStateFile(path string) (*beadRespawnState, error) {
 	data, err := os.ReadFile(path) //nolint:gosec // G304: path from trusted townRoot
 	if err != nil {
@@ -105,8 +105,8 @@ func readBeadRespawnStateFile(path string) (*beadRespawnState, error) {
 // witness/ file while it is still there: a bead must never read as never
 // respawned just because the read happened before the migration's first write.
 // A missing file is an empty state; one that cannot be read or parsed is an
-// error (gt-u3hc1). A legacy file that does not parse names the command that
-// moves it aside, the only way out short of deleting it by hand (gt-jw3ed).
+// error. A legacy file that does not parse names the command that
+// moves it aside, the only way out short of deleting it by hand.
 func loadBeadRespawnState(townRoot string) (*beadRespawnState, error) {
 	state, err := readLiveBeadRespawnState(townRoot)
 	if err != nil {
@@ -125,7 +125,7 @@ func loadBeadRespawnState(townRoot string) (*beadRespawnState, error) {
 
 // readLiveBeadRespawnState reads bead-respawn-counts.json alone, the file every
 // writer starts from. A missing file is an empty state; one that cannot be read
-// or parsed is an error (gt-u3hc1).
+// or parsed is an error.
 func readLiveBeadRespawnState(townRoot string) (*beadRespawnState, error) {
 	state, err := readBeadRespawnStateFile(beadRespawnStateFile(townRoot))
 	if err != nil {
@@ -152,7 +152,7 @@ func corruptLegacyRespawnState(townRoot string, err error) *corruptRespawnStateE
 // its counts are unreadable but an operator may still recover them by hand.
 // A file already removed by someone else returns "", nil: the blocker this
 // clears is gone, and failing here would keep the reset down for a file the
-// operator already dealt with (gt-601lm).
+// operator already dealt with.
 func quarantineLegacyRespawnState(townRoot string) (string, error) {
 	legacy := legacyBeadRespawnStateFile(townRoot)
 	aside := fmt.Sprintf("%s.corrupt-%s", legacy, time.Now().UTC().Format("20060102T150405.000000000Z"))
@@ -194,8 +194,7 @@ func mergeBeadRespawnStates(dst, src *beadRespawnState) {
 // saveBeadRespawnState writes state beside its destination and renames it into
 // place, so a failed or partial write leaves the previous counts readable —
 // where truncating the file in place leaves the unparseable one that reads as
-// empty (gt-u3hc1). Once the rename lands the legacy witness/ copy is cleared
-// (gt-la690).
+// empty. Once the rename lands the legacy witness/ copy is cleared.
 func saveBeadRespawnState(townRoot string, state *beadRespawnState) error {
 	stateFile := beadRespawnStateFile(townRoot)
 	dir := filepath.Dir(stateFile)
@@ -232,7 +231,7 @@ func saveBeadRespawnState(townRoot string, state *beadRespawnState) error {
 // on disk, and a respawn that goes unrecorded because a stale file would not
 // delete is the spawn storm this counter exists to stop. The directory removal
 // fails whenever the operator's witness/ still holds anything else, which is
-// the point of trying it here rather than by hand (gt-la690).
+// the point of trying it here rather than by hand.
 func removeLegacyBeadRespawnState(townRoot string) {
 	legacy := legacyBeadRespawnStateFile(townRoot)
 	_ = os.Remove(legacy)
@@ -256,8 +255,7 @@ func respawnTownRoot(workDir string) string {
 // used to fail the open and fall through to an unlocked read-modify-write.
 //
 // A lock that cannot be taken is an error and never a silent fall-through —
-// every caller below is a read-modify-write that is only safe while holding it
-// (gt-u3hc1).
+// every caller below is a read-modify-write that is only safe while holding it.
 func lockRespawnState(townRoot string) (func(), error) {
 	stateFile := beadRespawnStateFile(townRoot)
 	if err := os.MkdirAll(filepath.Dir(stateFile), 0755); err != nil {
@@ -279,7 +277,7 @@ func lockRespawnState(townRoot string) (func(), error) {
 // State that cannot be read or locked blocks, and says so on stderr: the counts
 // are the only record that this bead is near its limit, and reading "could not
 // tell" as "never respawned" is what let a truncated file re-arm the breaker
-// town-wide (gt-u3hc1).
+// town-wide.
 func ShouldBlockRespawn(workDir, beadID string) bool {
 	respawnMu.Lock()
 	defer respawnMu.Unlock()
@@ -318,10 +316,10 @@ type RespawnCount struct {
 }
 
 // RespawnCounts returns every tracked bead's respawn count, sorted by count then
-// bead id, for the panel that lists the beads at the respawn limit (gt-6ttbf0).
+// bead id, for the panel that lists the beads at the respawn limit.
 // It takes no file lock: its reader runs on a read-only town mount, where
 // opening the writers' .flock fails, and every writer replaces the state by
-// rename, so a read sees a whole file (gt-9lyfrj). respawnMu still serializes
+// rename, so a read sees a whole file. respawnMu still serializes
 // it in process, and unreadable state is an error, never an empty list.
 func RespawnCounts(townRoot string) ([]RespawnCount, error) {
 	respawnMu.Lock()
@@ -371,7 +369,7 @@ func RespawnCounts(townRoot string) ([]RespawnCount, error) {
 // concurrent patrol cycles from racing on the load-modify-save cycle. A count
 // that cannot be recorded is an error rather than a silent skip: the caller's
 // respawn would otherwise proceed uncounted, which is the spawn storm this
-// counter exists to stop (gt-u3hc1).
+// counter exists to stop.
 func RecordBeadRespawn(workDir, beadID string) (int, error) {
 	mark, err := RecordBeadRespawnMark(workDir, beadID)
 	return mark.Count, err
@@ -418,7 +416,7 @@ func RecordBeadRespawnMark(workDir, beadID string) (RespawnMark, error) {
 // and already lost the increment, so nothing else comes off. Otherwise one
 // increment comes off and the other attempts' increments in the run stay. The
 // sling gives back an image-drift refusal, which is the seat's precondition
-// rather than a death of the bead (gt-cjmt5).
+// rather than a death of the bead.
 func GiveBackBeadRespawn(workDir, beadID string, mark RespawnMark) error {
 	if mark.Count <= 0 {
 		return nil
@@ -452,12 +450,12 @@ func GiveBackBeadRespawn(workDir, beadID string, mark RespawnMark) error {
 
 // ResetBeadRespawnCount resets the respawn counter for beadID to zero.
 // Used by `gt sling respawn-reset` to allow re-dispatch after investigation,
-// and by a deliberate sling when it creates its polecat (gt-jogkx).
+// and by a deliberate sling when it creates its polecat.
 //
 // It is the one path that moves a corrupt legacy witness/ file aside and goes
 // on: every other caller refuses on it, which blocks every bead until the file
 // is gone, so an operator who runs the reset has chosen to lose its counts.
-// A corrupt file at the live location is still refused (gt-jw3ed).
+// A corrupt file at the live location is still refused.
 func ResetBeadRespawnCount(workDir, beadID string) error {
 	respawnMu.Lock()
 	defer respawnMu.Unlock()
@@ -504,8 +502,7 @@ func ResetBeadRespawnCount(workDir, beadID string) error {
 // toward the limit. A spawn recorded before the newest submission is a round of
 // work instead: the polecat started, submitted, and the landing worker sent the
 // attempt back. Counting those spent a live bead's budget on work, and three
-// legitimate rework rounds put the fourth sling at the limit for good
-// (gt-tatcn).
+// legitimate rework rounds put the fourth sling at the limit for good.
 //
 // submitted is the bead's newest submission for landing, zero when none is
 // readable. Zero clears nothing, and neither does a submission older than the

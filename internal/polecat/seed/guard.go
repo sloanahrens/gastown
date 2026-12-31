@@ -14,7 +14,7 @@ import (
 // list.
 var ReadOnlyGitVerbs = []string{"rev-parse", "ls-tree", "show", "merge-base", "rev-list"}
 
-// Guard is the pin-drift check (gt-n3ewt): a committed pin for a rig other than
+// Guard is the pin-drift check: a committed pin for a rig other than
 // the build rig must carry every module that rig's main requires, so the image
 // can build the code main runs. A pin that is behind main but has the same module
 // set passes, with a note: a live rig's main moves every few minutes, and a

@@ -41,7 +41,7 @@ import (
 // gt sling. The feed event reaches an operator watching a witness-driven
 // restart: that path is `gt session restart` under util.ExecRun, which keeps
 // stderr only when the command exits non-zero, so a repair that fails while
-// the session still starts would otherwise leave no trace at all (gt-ns8t).
+// the session still starts would otherwise leave no trace at all.
 func reportBranchRepairFailure(townRoot, rigName, polecat, step string, err error) {
 	style.PrintWarning("polecat %s/%s: session branch repair did not run (%s): %v", rigName, polecat, step, err)
 	_ = events.LogFeedTo(townRoot, events.TypePolecatBranchRepairFailed, events.ActorGt, map[string]interface{}{
@@ -57,7 +57,7 @@ var (
 	ErrSessionRunning  = errors.New("session already running")
 	ErrSessionNotFound = errors.New("session not found")
 	ErrIssueInvalid    = errors.New("issue not found or tombstoned")
-	// ErrIssueTerminal is ErrIssueInvalid for a terminal bead: it renders no task file, so a refresh retry cannot succeed (gt-9xaaa5).
+	// ErrIssueTerminal is ErrIssueInvalid for a terminal bead: it renders no task file, so a refresh retry cannot succeed.
 	ErrIssueTerminal = fmt.Errorf("%w", ErrIssueInvalid)
 
 	// ErrSandboxNotRemoved is what Stop wraps when the session is already
@@ -69,8 +69,8 @@ var (
 	// ErrBaseBranchRepair reports the state the fresh-branch repair exists to
 	// prevent: a worktree on the canonical base branch that the repair could
 	// not move off it. Starting a session here is what mis-bases the work a
-	// polecat later submits (gt-032w), so callers fail the start instead of
-	// proceeding on the base branch (gt-ns8t).
+	// polecat later submits, so callers fail the start instead of
+	// proceeding on the base branch.
 	ErrBaseBranchRepair = errors.New("polecat worktree left on the base branch")
 )
 
@@ -84,8 +84,8 @@ type SessionManager struct {
 	// prefixes resolves the rig's session prefix; nil gives
 	// session.DefaultPrefix.
 	prefixes *session.PrefixRegistry
-	// hooks route the kills and replacements through the supervisor
-	// (gt-4k3fj.4.1); a nil hook goes straight to tmux.
+	// hooks route the kills and replacements through the supervisor;
+	// a nil hook goes straight to tmux.
 	hooks SessionHooks
 	// beadsAt opens the beads database in a resolved beads dir; nil is
 	// beads.NewPinned.
@@ -103,7 +103,7 @@ type SessionManager struct {
 	sandboxExists func(gateway, name string) (bool, error)
 	// sandboxStatus asks a gateway for a sandbox's phase when nil: a seam for
 	// the unit tier, which has no gateway. A stop reads it to find a seat whose
-	// sandbox has failed (gt-jhoi1).
+	// sandbox has failed.
 	sandboxStatus func(gateway, name string) (sandbox.Status, error)
 	taskRefresher func(ctx context.Context, townRoot, session, taskText string) (session.SandboxTaskRefreshResult, error) // session.SandboxTaskRefresher's hook, set in NewSessionManager; nil writes nothing.
 	// launchFn replaces launch when set: a seam so a test can see what Start
@@ -146,8 +146,8 @@ const (
 // open.
 const seatTokenIssueTimeout = 30 * time.Second
 
-// SessionHooks route a SessionManager's kills through the supervisor
-// (gt-4k3fj.4.1). Each nil hook kills straight through tmux.
+// SessionHooks route a SessionManager's kills through the supervisor.
+// Each nil hook kills straight through tmux.
 type SessionHooks struct {
 	// Stop ends a session in Stop: the supervisor's logged operator stop,
 	// set by the operator verbs that end a polecat (gt down, gt session
@@ -213,7 +213,7 @@ func NewSessionManager(t *tmux.Tmux, r *rig.Rig, prefixes *session.PrefixRegistr
 }
 
 // NewSessionManagerWithObserver is NewSessionManager whose worktree git handle
-// calls observe once per git process, as git.Git.WithRunObserver does (gt-74tzuk).
+// calls observe once per git process, as git.Git.WithRunObserver does.
 // A nil observe counts nothing.
 func NewSessionManagerWithObserver(t *tmux.Tmux, r *rig.Rig, prefixes *session.PrefixRegistry, observe func()) *SessionManager {
 	m := NewSessionManager(t, r, prefixes)
@@ -247,7 +247,7 @@ func polecatAgentEnvConfig(rig, polecat, townRoot, sessionID string, opts Sessio
 // sandboxSeatGoFlags adds the image's compile flag to a sandbox seat's go flags
 // unless the agent GOFLAGS or go_flags already names a -gcflags. A sandbox GOFLAGS
 // replaces the image's, so without it the seat compiles under cache keys no other
-// seat or the seed shares (gt-efdlfv). A tmux launch keeps its flags.
+// seat or the seed shares. A tmux launch keeps its flags.
 func sandboxSeatGoFlags(b session.Backend, agentGOFLAGS, seatFlags string) string {
 	if b == nil || b.Name() == session.BackendTmux {
 		return seatFlags
@@ -264,7 +264,7 @@ func sandboxSeatGoFlags(b session.Backend, agentGOFLAGS, seatFlags string) strin
 // from. A settings file that will not load is an error and not an empty pool:
 // the seat's backend comes from those same settings and a spawn refuses
 // without them, so failing here keeps one rule for a town config gt cannot
-// read (gt-3ueid) instead of handing every seat the default -p the operator's
+// read instead of handing every seat the default -p the operator's
 // cpus was there to lower.
 func (m *SessionManager) launchSeatPool(townRoot string) (*config.PolecatPool, error) {
 	if m.seatPool != nil {
@@ -499,7 +499,7 @@ func shouldCreateFreshSessionBranch(currentBranch, issue, canonicalBranch string
 // It returns ErrBaseBranchRepair when the repair was needed and the worktree
 // is still on the base branch. That case is an error rather than a log line
 // because nothing downstream can tell a session that opened on the base
-// branch from a healthy one (gt-ns8t).
+// branch from a healthy one.
 func (m *SessionManager) ensureCanonicalSessionBranch(g gitRepo, polecat string, opts SessionStartOptions) (string, error) {
 	townRoot := filepath.Dir(m.rig.Path)
 
@@ -516,7 +516,7 @@ func (m *SessionManager) ensureCanonicalSessionBranch(g gitRepo, polecat string,
 	if otherSeatSameIssueBranch(currentBranch, polecat, opts.Issue) {
 		// The keep rule below would return another seat's branch, and the
 		// sandbox clones whatever branch this returns. The cut is at HEAD, so it
-		// needs no start point and runs before the start point check (gt-2mkkj0).
+		// needs no start point and runs before the start point check.
 		return m.cutOwnBranchAtTip(g, polecat, opts, currentBranch, startPoint)
 	}
 	if startPoint == "" {
@@ -561,7 +561,7 @@ func (m *SessionManager) ensureCanonicalSessionBranch(g gitRepo, polecat string,
 	return m.cutFreshBranch(g, polecat, opts, currentBranch, startPoint)
 }
 
-// cutFreshBranch cuts a polecat branch from startPoint and pins its upstream there (gt-voz8q).
+// cutFreshBranch cuts a polecat branch from startPoint and pins its upstream there.
 func (m *SessionManager) cutFreshBranch(g gitRepo, polecat string, opts SessionStartOptions, currentBranch, startPoint string) (string, error) {
 	townRoot := filepath.Dir(m.rig.Path)
 	newBranch := m.freshBranchName(polecat, opts.Issue)
@@ -677,7 +677,7 @@ func (m *SessionManager) baseBranchRepairError(townRoot, polecat, currentBranch,
 
 // HasPolecat reports whether a polecat directory exists for name — the same
 // source the witness zombie detector walks when it decides which polecats it
-// may recover (gt-fojqs).
+// may recover.
 func (m *SessionManager) HasPolecat(polecat string) bool {
 	return m.hasPolecat(polecat)
 }
@@ -719,11 +719,11 @@ func (m *SessionManager) polecatSlot(polecat string) int {
 // runtime settings in the shared polecats parent directory (passed to Claude
 // Code via --settings flag) and Claude's folder-trust entry for the worktree.
 // Fresh polecat worktrees are never-before-trusted paths, and without the
-// pre-seeded trust entry the session stalls on the folder-trust dialog
-// (gt-22r, gt-yy9). Trust seeding is non-fatal — AcceptStartupDialogs remains
+// pre-seeded trust entry the session stalls on the folder-trust dialog.
+// Trust seeding is non-fatal — AcceptStartupDialogs remains
 // the in-pane backstop.
 // Every start syncs the managed settings and reports hooks:present or
-// hooks:absent for the session (gt-4k3fj.8.3).
+// hooks:absent for the session.
 func (m *SessionManager) ensureRuntimeWorkspace(polecat, workDir, runtimeConfigDir string, runtimeConfig *config.RuntimeConfig) error {
 	polecatSettingsDir := config.RoleSettingsDir("polecat", m.rig.Path)
 	hooksStatus, err := runtime.SyncSessionSettings(polecatSettingsDir, workDir, "polecat")
@@ -748,14 +748,14 @@ func (m *SessionManager) Start(polecat string, opts SessionStartOptions) error {
 
 	// Check if session already exists.
 	// If an existing session's pane process has died, kill the stale session
-	// and proceed rather than returning ErrSessionRunning (gt-jn40ft).
+	// and proceed rather than returning ErrSessionRunning.
 	//
 	// For zombie detection, use IsAgentAliveChecked directly rather than the
 	// heartbeat-primary isSessionStale path. The pane process is often a
 	// shell or wrapper that outlives the agent, so heartbeat-fresh + pane-PID
 	// alive can hide a dead agent — wedging gt session restart with
-	// ErrSessionRunning on the very zombie state recovery is meant to handle
-	// (hq-k1ot / np-tt5s). A false-negative here is recoverable: Start is
+	// ErrSessionRunning on the very zombie state recovery is meant to handle.
+	// A false-negative here is recoverable: Start is
 	// about to (re)create the session, so killing a transiently-misclassified
 	// healthy session just churns one creation cycle. Patrol-side cleanup
 	// (manager.go:cleanupOrphanedDirs) intentionally keeps the conservative
@@ -767,7 +767,7 @@ func (m *SessionManager) Start(polecat string, opts SessionStartOptions) error {
 	}
 	if running {
 		// A failed liveness query is UNKNOWN, not a zombie: refuse the start
-		// rather than kill a session that may be working (gt-fcxe9.1).
+		// rather than kill a session that may be working.
 		alive, aliveErr := m.tmux.IsAgentAliveChecked(sessionID)
 		if aliveErr != nil {
 			return fmt.Errorf("checking agent liveness in %s (not killing): %w", sessionID, aliveErr)
@@ -872,10 +872,10 @@ func (m *SessionManager) launch(polecat, sessionID string, opts SessionStartOpti
 	}
 
 	// Resolve through the role-aware resolver so --settings and
-	// --append-system-prompt-file are both attached (gt-lpb0).
+	// --append-system-prompt-file are both attached.
 	// An explicit --agent override still resolves that agent's own config
 	// rather than the default role agent, so WaitForRuntimeReady polls with
-	// the right readiness strategy for the agent that actually starts (gt-1j3m).
+	// the right readiness strategy for the agent that actually starts.
 	townRoot := filepath.Dir(m.rig.Path)
 	runtimeConfig, err := config.ResolveRoleAgentConfigWithOverride("polecat", townRoot, m.rig.Path, opts.Agent, polecat)
 	if err != nil {
@@ -890,7 +890,7 @@ func (m *SessionManager) launch(polecat, sessionID string, opts SessionStartOpti
 		return fmt.Errorf("sizing %s's go parallelism: %w", polecat, err)
 	}
 	// The seat this polecat fills is the resolved agent's, and its go_flags
-	// join the session's GOFLAGS (gt-gg9hv.42). SeatGoFlags validates them
+	// join the session's GOFLAGS. SeatGoFlags validates them
 	// here because the spawn reads the pool without the loader's Seats()
 	// pass, so an unaccepted flag must fail the launch rather than reach a
 	// GOFLAGS.
@@ -923,7 +923,7 @@ func (m *SessionManager) launch(polecat, sessionID string, opts SessionStartOpti
 	// Compute environment vars BEFORE creating the session so they can be
 	// passed to tmux via -e flags. Setting env via SetEnvironment after the
 	// pane starts only affects newly spawned panes — the running pane (and
-	// any subprocess Claude spawns, e.g. bd) keeps its original env (gt-neycp).
+	// any subprocess Claude spawns, e.g. bd) keeps its original env.
 	//
 	// GT_BRANCH and GT_POLECAT_PATH are critical for gt done's nuked-worktree
 	// fallback: when the polecat's cwd is deleted before gt done finishes,
@@ -1015,7 +1015,7 @@ func (m *SessionManager) launch(polecat, sessionID string, opts SessionStartOpti
 		// bead validateIssue read, so this makes no read of its own. With Issue
 		// empty it reads opts.TaskBead; an unusable bead leaves WorkBeadID empty.
 		taskID, taskIssue := m.taskBead(opts, workIssue, workDir)
-		// Taken before TASK.md renders, so a comment made during the spawn is not missed (gt-sodcn5).
+		// Taken before TASK.md renders, so a comment made during the spawn is not missed.
 		taskAt := time.Now().UTC()
 		prep, perr := b.Prepare(context.Background(), session.SpawnSpec{
 			TownRoot:    townRoot,
@@ -1027,7 +1027,7 @@ func (m *SessionManager) launch(polecat, sessionID string, opts SessionStartOpti
 			HostWorkDir: workDir,
 			// The seat clone owes the same worktree-local ignores as a host
 			// polecat clone, so the runtime paths stay untracked where the
-			// repo's .gitignore does not name them (gt-nzzisj).
+			// repo's .gitignore does not name them.
 			LocalExcludePatterns: rig.LocalExcludePatterns(),
 			WorkBeadID:           taskID,
 			TaskFile:             m.taskFileFor(taskIssue, workDir),
@@ -1043,7 +1043,7 @@ func (m *SessionManager) launch(polecat, sessionID string, opts SessionStartOpti
 		// registry record counts as a live session, so the seat looks occupied
 		// and no one gets to it: Stop returns ErrSessionNotFound when the tmux
 		// session never came up, so the kill path's cleanup never runs. This
-		// drops what this launch made, sandbox and record (gt-8a1ql).
+		// drops what this launch made, sandbox and record.
 		//
 		// A panic unwinds through this defer with the named result still nil,
 		// so it is recovered, the sandbox dropped, and the same value panicked
@@ -1114,7 +1114,7 @@ func (m *SessionManager) launch(polecat, sessionID string, opts SessionStartOpti
 	}
 
 	// One line per spawn so an operator can read the seat's final GOFLAGS
-	// while a flag is on trial on that one seat (gt-gg9hv.42).
+	// while a flag is on trial on that one seat.
 	seatName := seatAgent
 	if seatName == "" {
 		seatName = polecat
@@ -1126,11 +1126,11 @@ func (m *SessionManager) launch(polecat, sessionID string, opts SessionStartOpti
 	}
 	// This is the one place the polecat package creates a tmux session: the
 	// census may hold this seat's answer from before it existed, so drop it here
-	// and let the next has-session read ask tmux (gt-9qh6wp). A backend may also
+	// and let the next has-session read ask tmux. A backend may also
 	// drop it as it builds the sandbox; this drop is the one every backend gets.
 	session.ForgetSandboxCensus(sessionID)
 
-	// Record agent's pane_id for ZFC-compliant liveness checks (gt-qmsx).
+	// Record agent's pane_id for ZFC-compliant liveness checks.
 	// Declared pane identity replaces process-tree inference in IsRuntimeRunning
 	// and FindAgentPane. Legacy sessions without GT_PANE_ID fall back to scanning.
 	if paneID, err := m.tmux.GetPaneID(sessionID); err == nil {
@@ -1157,7 +1157,7 @@ func (m *SessionManager) launch(polecat, sessionID string, opts SessionStartOpti
 	_ = m.tmux.WaitForCommand(sessionID, constants.SupportedShells, constants.ClaudeStartTimeout)
 	// The startup waits below are their own phases, so the sling's
 	// "session start" mark, recorded when this launch returns, covers only the
-	// checks after them, and the slow wait can be named (gt-9l3xhn).
+	// checks after them, and the slow wait can be named.
 	opts.Trace.Mark("agent command wait")
 
 	// Accept startup dialogs (workspace trust + bypass permissions) if they appear
@@ -1225,7 +1225,7 @@ func (m *SessionManager) launch(polecat, sessionID string, opts SessionStartOpti
 		_ = session.TrackSessionPID(townRoot, sessionID, real)
 	}
 
-	// Touch initial heartbeat so liveness detection works from the start (gt-qjtq).
+	// Touch initial heartbeat so liveness detection works from the start.
 	// Subsequent touches happen on every gt command via persistentPreRun.
 	TouchSessionHeartbeat(townRoot, sessionID)
 
@@ -1344,7 +1344,7 @@ func rigBackend(townRoot, rig string) (string, error) {
 // isSessionStale checks if a tmux session's pane process has died.
 // A stale session exists in tmux but its main process (the agent) is no longer running.
 // This happens when the agent crashes during startup but tmux keeps the dead pane.
-// Delegates to isSessionProcessDead to avoid duplicating process-check logic (gt-qgzj1h).
+// Delegates to isSessionProcessDead to avoid duplicating process-check logic.
 func (m *SessionManager) isSessionStale(sessionID string) bool {
 	var probe sessionProbe
 	if m.tmux != nil {
@@ -1364,7 +1364,7 @@ func (m *SessionManager) Stop(polecat string, force bool) error {
 		// A seat whose sandbox has failed has no pod, so the probe finds no
 		// session or cannot reach one, and the sandbox would stay behind with its
 		// record. Its errored sandbox is removed here, once its intent record proves
-		// the work reached origin, so the seat name is free again (gt-jhoi1). A
+		// the work reached origin, so the seat name is free again. A
 		// failure is logged, and the stop answers as it did before.
 		m.removeErroredSandbox(polecat, sessionID)
 	}
@@ -1403,7 +1403,7 @@ func (m *SessionManager) Stop(polecat string, force bool) error {
 // endSeatSpan closes the attempt the stopped seat left open. The seat reported
 // no end of its own — a sandboxed one cannot, since it writes the log of the
 // sandbox's town rather than this one — and a stopping session is the last
-// moment the host sees it (gt-8yk78).
+// moment the host sees it.
 //
 // The close reads only the span store: a stop runs in gt down and gt polecat
 // nuke, which must not wait on Dolt, so the store answers which bead the seat
@@ -1460,7 +1460,7 @@ func (m *SessionManager) clock() clockwork.Clock {
 // session.CleanupErroredSandboxWithRecord). The deletion is refused unless the
 // seat's intent record proves its work reached origin (erroredSandboxKeep). A
 // record that is gone is rebuilt from the seat config's gateway for the agent, so
-// the seat name is still freed (gt-gqiew). A failure is logged and never
+// the seat name is still freed. A failure is logged and never
 // returned, so a stop answers the same whether or not the record was removed. A
 // host session has no record and no sandbox seat, and nothing happens.
 func (m *SessionManager) removeErroredSandbox(polecat, sessionID string) {
@@ -1503,7 +1503,7 @@ func (m *SessionManager) removeErroredSandbox(polecat, sessionID string) {
 
 // seatSandboxRecord is the registry record of a seat whose record is gone,
 // keyed by the gateway the town's seat config names for the seat's agent, so
-// its errored sandbox can be found and deleted by the seat's own name (gt-gqiew).
+// its errored sandbox can be found and deleted by the seat's own name.
 // It mirrors the daemon's seat end, which asks the seat config the same way.
 //
 // sandboxed is false for a host seat, which has no sandbox to remove. why names
@@ -1511,7 +1511,7 @@ func (m *SessionManager) removeErroredSandbox(polecat, sessionID string) {
 // or a sandbox seat was named. A silent seat record names no seat to delete, so
 // the gateway of every openshell seat is asked what it holds and each line
 // unnamedSandboxLines reports is warned here; nothing is deleted, since the
-// record that would prove the seat's work landed is gone (gt-xo4p78). The seat
+// record that would prove the seat's work landed is gone. The seat
 // record is read only when the town has an openshell seat, so a host stop in a
 // host-only town reads no record for a sandbox that cannot exist.
 func (m *SessionManager) seatSandboxRecord(polecat, sessionID string) (rec session.SandboxRecord, sandboxed bool, why string) {
@@ -1582,7 +1582,7 @@ func hasOpenShellSeat(seats []config.Seat) bool {
 // has_unpushed, since gt done stops on a failed push before the seat is ready. A
 // status other than clean, or no status, means commits may exist only in the
 // sandbox, and the sandbox is the only copy. The sandbox cannot be pushed from
-// here: an errored one has no pod to run the push in (gt-jhoi1).
+// here: an errored one has no pod to run the push in.
 func (m *SessionManager) erroredSandboxKeep(polecat string) string {
 	fields, err := m.polecatAgentFields(polecat)
 	if err != nil {
@@ -1648,7 +1648,7 @@ func (m *SessionManager) warnTaskFile(format string, args ...any) {
 // keeps its Dolt access. The seat gets no file and one warning naming the bead
 // instead, so the daemon's log is where a seat left without its TASK.md shows up.
 // A file-mode seat reads its assignment from that file alone, so the sandbox spawn
-// refuses it when the file is empty (gt-vcvu51). The file is left empty rather
+// refuses it when the file is empty. The file is left empty rather
 // than half-written: a seat must not read a file that silently omits what the
 // bead says.
 func (m *SessionManager) taskFileFor(issue *beads.Issue, workDir string) []byte {
@@ -1656,7 +1656,7 @@ func (m *SessionManager) taskFileFor(issue *beads.Issue, workDir string) []byte 
 }
 
 // taskFileSince is taskFileFor with the comments created after since in their own
-// section, for a running seat (gt-zbjl53). Unreadable times are left out of it.
+// section, for a running seat. Unreadable times are left out of it.
 func (m *SessionManager) taskFileSince(issue *beads.Issue, workDir string, since time.Time) []byte {
 	return m.renderTaskFile(issue, workDir, &since)
 }
@@ -1693,7 +1693,7 @@ func (m *SessionManager) renderTaskFile(issue *beads.Issue, workDir string, sinc
 	}
 	in := taskInputFromBead(fields)
 	if since != nil {
-		// The assignee's own comments (the seat's prompt stamp) stay out of the section (gt-o30ezq).
+		// The assignee's own comments (the seat's prompt stamp) stay out of the section.
 		for _, c := range in.Comments {
 			own := issue.Assignee != "" && c.Author == issue.Assignee
 			if !own && !c.Time.IsZero() && c.Time.After(*since) {
@@ -1713,8 +1713,8 @@ func (m *SessionManager) renderTaskFile(issue *beads.Issue, workDir string, sinc
 }
 
 // dependentOverseerComments is the OVERSEER records of the closed blocking beads
-// issue waited on, prefixed with their bead for a seat with no bead store
-// (gt-qcy5oa). It reads issue's dependency list and no bead of its own. A failed
+// issue waited on, prefixed with their bead for a seat with no bead store.
+// It reads issue's dependency list and no bead of its own. A failed
 // dependency comment read warns naming the bead and leaves its records out.
 func (m *SessionManager) dependentOverseerComments(issue *beads.Issue, workDir string) []beadTaskComment {
 	var out []beadTaskComment
@@ -1745,7 +1745,7 @@ func (m *SessionManager) dependentOverseerComments(issue *beads.Issue, workDir s
 // keeps looking occupied.
 //
 // The push comes first because the sandbox's clone is the only copy of commits
-// the seat never pushed (gt-hwpfq). A push that is refused keeps the sandbox and
+// the seat never pushed. A push that is refused keeps the sandbox and
 // its record, so those commits survive for the operator to recover.
 //
 // A registry that cannot be read is not a host session: it fails with
@@ -2067,8 +2067,7 @@ func (m *SessionManager) taskBead(opts SessionStartOptions, issue *beads.Issue, 
 
 // beadsFor opens the database issueID resolves to from fallbackDir. The
 // database is named by path, so a BEADS_DIR the session manager's own process
-// inherited cannot retarget the validateIssue read or the hookIssue write
-// (gt-9hou3).
+// inherited cannot retarget the validateIssue read or the hookIssue write.
 func (m *SessionManager) beadsFor(issueID, fallbackDir string) beads.Client {
 	beadsDir := beads.ResolveBeadsDir(m.resolveHookWorkDir(issueID, fallbackDir))
 	if m.beadsAt != nil {

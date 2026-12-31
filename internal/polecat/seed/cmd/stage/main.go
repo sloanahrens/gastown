@@ -1,6 +1,6 @@
 // Command stage writes the polecat image's seed sources: the rig the image is
 // built at, at the build commit, and every rig deploy/polecat/seed-pins pins,
-// at its pin (gt-1rz2r). `make polecat-seed-stage` runs it, and the Dockerfile
+// at its pin. `make polecat-seed-stage` runs it, and the Dockerfile
 // bind-mounts the directory it writes for the seed RUN that builds the image's
 // Go caches.
 package main

@@ -13,12 +13,12 @@ import (
 var ErrPolecatNeedsRecovery = errors.New("polecat needs recovery before reuse")
 
 // ErrPolecatParked marks a reuse refused because the polecat carries an
-// agentpause marker (gt-0r29l). ReuseIdlePolecat wraps it together with
+// agentpause marker. ReuseIdlePolecat wraps it together with
 // ErrPolecatNeedsRecovery, so callers that only care "allocate elsewhere"
 // keep working while a named sling can tell the operator to resume the park.
 var ErrPolecatParked = errors.New("polecat is parked")
 
-// ReserveForNuke parks name under the polecat lock so no sling claims it during a nuke (gt-4j4wj6).
+// ReserveForNuke parks name under the polecat lock so no sling claims it during a nuke.
 // A non-empty refuse() reason errors and changes nothing; a missing or parked seat gets a no-op release.
 func (m *Manager) ReserveForNuke(name string, refuse func() string) (release func() error, err error) {
 	fl, err := m.lockPolecat(name)
@@ -30,7 +30,7 @@ func (m *Manager) ReserveForNuke(name string, refuse func() string) (release fun
 		return func() error { return nil }, nil
 	}
 	// Ask before the parked check: a record that cannot be read reads as
-	// parked, and a claim on a parked seat is still refused (gt-hbcl4d).
+	// parked, and a claim on a parked seat is still refused.
 	if refuse != nil {
 		if reason := refuse(); reason != "" {
 			return nil, fmt.Errorf("polecat %s not reserved for nuke: %s", name, reason)
