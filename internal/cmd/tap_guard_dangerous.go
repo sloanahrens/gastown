@@ -121,8 +121,8 @@ func tapGuardDangerous(stdin io.Reader, stderr io.Writer, proc guardProcess) err
 
 	// The town root is resolved once per hook run and threaded down through
 	// the recursion, so a nested payload (bash -c "grep -r x /Users/me/gt")
-	// is judged against the same town tree as the top-level command
-	// (gt-6e2l). "" means "not inside a town" — see currentTownRoot.
+	// is judged against the same town tree as the top-level command.
+	// "" means "not inside a town" — see currentTownRoot.
 	sess := guardSession{proc: proc, townRoot: currentTownRoot(proc)}
 	if reason, alternative := evaluateDangerousCommand(command, 0, sess); reason != "" {
 		if alternative != "" {
@@ -149,7 +149,7 @@ func tapGuardDangerous(stdin io.Reader, stderr io.Writer, proc guardProcess) err
 // at all, so a caller can tell a host it read as idle from one it could not
 // read. An unread host holds nothing, because a CPU that could not be
 // measured is no evidence of a busy one and holding on it would stop every
-// suite start where top cannot be driven (gt-6rieh). proc supplies the
+// suite start where top cannot be driven. proc supplies the
 // working directory each segment is judged in (idleGateHeldAction), which
 // decides whether a make target is the whole-module Go action at all.
 func evaluateIdleGate(proc guardProcess, command string, hostCPUIdle func() (float64, bool)) (cpuIdle float64, idleKnown bool, heldAction string) {
@@ -167,7 +167,7 @@ func evaluateIdleGate(proc guardProcess, command string, hostCPUIdle func() (flo
 // maxDangerousNestDepth bounds the nested-payload recursion in
 // evaluateDangerousCommand so a pathological input (e.g. deeply chained
 // "eval eval eval ...") can't loop unboundedly. The bound fails closed: a
-// payload nested past it is refused rather than allowed unjudged (gt-7ydceb).
+// payload nested past it is refused rather than allowed unjudged.
 const maxDangerousNestDepth = 3
 
 // evaluateDangerousCommand runs every dangerous-pattern check against
@@ -189,7 +189,7 @@ const maxDangerousNestDepth = 3
 // parsed before it is judged, so a fragment the shell never runs is never
 // judged; one the parser cannot read is refused with the construct named,
 // because the parser's reading is the only structured reading the nested
-// checks have (gt-7ydceb). Bash-valid shapes the parser misreads are refused
+// checks have. Bash-valid shapes the parser misreads are refused
 // by the same gate, except the two judgeDisagreeingShellText reads; that
 // fail-closed trade is decided in gt-wnblap.
 func evaluateDangerousCommand(command string, depth int, sess guardSession) (reason, alternative string) {
@@ -205,7 +205,7 @@ func evaluateDangerousCommandWith(command string, depth int, sess guardSession, 
 	if err != nil {
 		// The parser could not read the command, so the command is refused whole,
 		// with the construct the parser named. No second reader judges its text
-		// for a dangerous operation to name instead (gt-a7jzr5).
+		// for a dangerous operation to name instead.
 		if depth > 0 {
 			return dangerousNestedUnreadable(err), ""
 		}
@@ -255,7 +255,7 @@ func dangerousReadTokens(command string) []string {
 //   - a `#` that starts a word (a shell comment), whose end the two readings
 //     spell differently: shellTokenize emits the newline after it as a
 //     separator, parsedTokens emits none, and a backslash before that newline
-//     is read by each on its own rule (gt-4otugt);
+//     is read by each on its own rule;
 //   - an ANSI-C string opened across a backslash-newline, which bash joins
 //     and the parser does not (dangerousANSICContinuation, gt-javvg).
 func dangerousParsedUnsafe(command string) bool {
@@ -335,7 +335,7 @@ func dangerousCommandWords(command string) []string {
 // matchers read the words the shell will pass — quoting resolved, expansions
 // kept as source text, redirections and here-document bodies out of the word
 // list — instead of a second tokenization of the text, so the parser's reading
-// is the reading the matchers take (gt-kr5vf). The done/slot loop rule keeps a
+// is the reading the matchers take. The done/slot loop rule keeps a
 // text reading for its loop keywords, which are not segments
 // (matchesDoneSlotLoop, run by judgeDangerousLoopText), and reads the
 // substitutions it judges from the parsed script (dangerousSubstitutionLoop).
@@ -456,7 +456,7 @@ func dangerousDeclarationHeredoc(script shellparse.Script) bool {
 // dangerousANSICContinuation reports whether text opens an ANSI-C string across
 // a backslash-newline ("$\\\n'"). bash deletes the continuation before it reads
 // the quote, so it reads a $'...' string; shellparse reads a parameter
-// expansion and splits the line differently (gt-javvg). judgeDisagreeingShellText
+// expansion and splits the line differently. judgeDisagreeingShellText
 // judges a line with this shape on its text, as bash reads it.
 func dangerousANSICContinuation(text string) bool {
 	for i := 0; i+1 < len(text); i++ {
@@ -476,7 +476,7 @@ func dangerousANSICContinuation(text string) bool {
 // text (judgeDisagreeingShellText); then the nested payloads the parser did read
 // on that line are judged as on any other line, because the shell runs each one
 // live. A payload the parser places elsewhere is not judged here; the parser's
-// reading is the only structured reading the nested checks have (gt-7ydceb).
+// reading is the only structured reading the nested checks have.
 // Pinned by TestDisagreeingShapesJudgeNestedPayloads.
 func judgeDisagreeingScript(script shellparse.Script, text string, depth int, sess guardSession, read dangerousReader) (reason, alternative string) {
 	if reason, alternative = judgeDisagreeingShellText(text, script, depth, sess, read); reason != "" {
@@ -491,7 +491,7 @@ func judgeDisagreeingScript(script shellparse.Script, text string, depth int, se
 // "<<" word, which the shell reads as a here-document operator and the parser
 // does not (declarationHeredocReaders strips its body), and an ANSI-C string
 // opened across a backslash-newline, which the shell joins before it reads the
-// quote and the parser does not (gt-javvg). The parser's tree is not the shell's
+// quote and the parser does not. The parser's tree is not the shell's
 // reading of these lines, so the text is the only reading the matchers have
 // there. Pinned by TestHeredocDoesNotHideRealCommand and
 // TestDangerousGuardANSICLineContinuation.
@@ -509,9 +509,9 @@ func judgeDisagreeingShellText(command string, script shellparse.Script, depth i
 // and close around their segments instead of being segments of their own ("for
 // i in 1 2; do gt done; done" flattens to one "gt done" segment). The rule is a
 // shape of the text — a block that CLOSES around a gt done or gt slot, a repeat
-// or an xargs beside one (gt-7dxw) — so it reads the text, not the parsed
+// or an xargs beside one — so it reads the text, not the parsed
 // Script. It answers only that rule: every other nested judgment comes from the
-// parsed Script (gt-7ydceb), and a file-written body it cannot read is refused,
+// parsed Script, and a file-written body it cannot read is refused,
 // not passed (doneSlotLoopFileWrittenBodies). The rule reads the unstripped text
 // because a heredoc body the command writes to a FILE can hold the retry script;
 // the heredoc bodies it finds are the parsed ones (doneSlotLoopFileWrittenBodies).
@@ -581,7 +581,7 @@ func judgeDangerousTokens(tokens, lowerTokens []string, sess guardSession) (reas
 
 // evaluateDangerousScriptNested judges the command lines one parsed script runs
 // through another shell, up to maxDangerousNestDepth; a script that nests past
-// that depth is refused, never allowed unjudged (gt-7ydceb). The text payloads
+// that depth is refused, never allowed unjudged. The text payloads
 // are judged as text — each is a command line of its own, parsed and gated by
 // evaluateDangerousCommand — and every substitution the shell expands is judged
 // as the already-parsed script it is.
@@ -592,7 +592,7 @@ func evaluateDangerousScriptNested(script shellparse.Script, depth int, sess gua
 	subs = append(subs, dangerousRecoveredSubs(script)...)
 	// A script that nests nothing is judged in full: its own words are the
 	// whole of what it runs. One that nests something at the cap has reached
-	// an unjudged payload, so the cap refuses it (gt-7ydceb).
+	// an unjudged payload, so the cap refuses it.
 	if depth >= maxDangerousNestDepth {
 		if len(payloads) > 0 || len(subs) > 0 {
 			return dangerousNestTooDeep(), ""
@@ -622,7 +622,7 @@ func evaluateDangerousScript(script shellparse.Script, depth int, sess guardSess
 	// top-level script is in judgeDangerousScript. The done/slot
 	// loop rule is not read here: a substitution keeps no text, so that rule
 	// cannot see a loop in its body, and dangerousSubstitutionLoop carries it
-	// from the parsed script of the line that holds the substitution (gt-7ydceb).
+	// from the parsed script of the line that holds the substitution.
 	tokens := dangerousTokenLine(script)
 	if reason, alternative = judgeDangerousTokens(tokens, toLowerTokens(tokens), sess); reason != "" {
 		return reason, alternative
@@ -650,8 +650,7 @@ func nestedCommands(script shellparse.Script) []string {
 // script. A body is data to its reader unless a shell invoker runs on its
 // reader line — the segment itself or one joined to it by a non-";" operator,
 // so "bash <<EOF" and "cat <<EOF | bash" both count while a bash on a later
-// line does not — and only stdin's body feeds a shell its script (gt-9g0y,
-// gt-ohe8n).
+// line does not — and only stdin's body feeds a shell its script.
 func dangerousHeredocBodies(script shellparse.Script) []string {
 	var bodies []string
 	for i, seg := range script.Segments {
@@ -678,7 +677,7 @@ func dangerousHeredocBodies(script shellparse.Script) []string {
 // is read by the process substitution's command. The text inside the parens is
 // cut out and parsed as the script it is, and judged like any other
 // substitution. Only an unquoted word is read: a quoted "<(...)" is text the
-// shell passes through (gt-lx8i8). Kept until shellparse reports these: gt-70q8j2.
+// shell passes through. Kept until shellparse reports these: gt-70q8j2.
 func dangerousRecoveredSubs(script shellparse.Script) []shellparse.Script {
 	var subs []shellparse.Script
 	var recover func(s shellparse.Script)
@@ -740,10 +739,10 @@ func dangerousScriptSubs(script shellparse.Script) []shellparse.Script {
 // and close around their segments instead of being segments of their own ("for
 // i in 1 2; do gt done; done" flattens to one "gt done" segment). The rule is a
 // shape of the text — a block that CLOSES around a gt done or gt slot, a repeat
-// or an xargs beside one (gt-7dxw) — so each body's text is read for it, and a
+// or an xargs beside one — so each body's text is read for it, and a
 // body's own substitutions are read one level deeper from its parsed Script. It
 // answers only that rule: every other nested judgment comes from the parsed
-// Script (gt-7ydceb).
+// Script.
 func dangerousSubstitutionLoop(script shellparse.Script, depth int, read dangerousReader) (reason, alternative string) {
 	if depth >= maxDangerousNestDepth {
 		return "", ""
@@ -779,7 +778,7 @@ func dangerousSubstitutionLoop(script shellparse.Script, depth int, read dangero
 // parsed script holds no substitution in it, yet the body is what a file it is
 // written to later runs, and what a shell it is fed to runs. The body is read as
 // a script of its own and judged as a command line is, so a loop in one of its
-// substitutions is refused whether or not a file is written (gt-bogfce). A body
+// substitutions is refused whether or not a file is written. A body
 // the parser cannot read that may hold a substitution is refused too, since no
 // substitution in it can be ruled out.
 func quotedHeredocBodyLoop(body string, depth int, read dangerousReader) (reason, alternative string) {
@@ -818,7 +817,7 @@ func dangerousNestedUnreadable(err error) string {
 }
 
 // dangerousNestTooDeep is the refusal for a payload nested past
-// maxDangerousNestDepth (gt-7ydceb). It names the cap so the operator can tell
+// maxDangerousNestDepth. It names the cap so the operator can tell
 // it from a payload the parser could not read.
 func dangerousNestTooDeep() string {
 	return fmt.Sprintf("nested command is deeper than maxDangerousNestDepth (%d), so it cannot be checked for dangerous operations", maxDangerousNestDepth)
@@ -843,7 +842,7 @@ var shellInvokers = map[string]bool{"bash": true, "sh": true, "zsh": true, "dash
 // invocation has none. -c may sit in a short-flag cluster ("-lc", "-ec",
 // "-ic"), after other options ("-x -c", "--norc -c") or after "-o name", and
 // the invoker may be a path ("/bin/bash"). The first operand is a script file:
-// a "-c" after it belongs to that script, not to the shell (gt-kocid).
+// a "-c" after it belongs to that script, not to the shell.
 //
 // Each o or O in a cluster ("-eo", "-euo", "-oc", "-O") owns the next word as
 // its value, so the payload is the word after the values.
@@ -893,8 +892,8 @@ func shellClusterValues(a string) int {
 // really runs, the argv as a command line of its own. slot.Run execs that
 // argv under the slot, so `gt slot run -- git reset --hard` is a git reset;
 // inCommandPosition treats a segment opening with gt as text-only, which hid
-// it from every matcher (gt-hqenc). slot's argv needs no `--` to be exec'd, so
-// the payload is the argv slot.Run will be handed either way (gt-sni9y). Each
+// it from every matcher. slot's argv needs no `--` to be exec'd, so
+// the payload is the argv slot.Run will be handed either way. Each
 // argv word is re-quoted, so a word with spaces (a commit message that names a
 // dangerous command) stays one word when the payload is judged. Every other gt
 // subcommand keeps its text-only treatment. tokens are shell-aware tokens (see
@@ -936,7 +935,7 @@ var slotRunFlagNames = map[string]bool{"role": true, "timeout": true, "nice": tr
 // those words wherever they sit, in either the separate (--role X) or glued
 // (--role=X) form, so the command starts at the first word left; a `--`
 // terminates that parsing and is dropped, and the words after it are
-// positional whatever they look like (gt-sni9y). words kept rather than
+// positional whatever they look like. words kept rather than
 // dropped matter as much as words dropped: the returned argv is what the slot
 // will really run, so judging it matches judging the command.
 func slotRunArgv(words []string) []string {
@@ -995,9 +994,9 @@ var heredocStartPattern = regexp.MustCompile(`<<(-?)[ \t]*(['"]?)([A-Za-z_][A-Za
 // reading commands, so stripping [bodyStart,bodyEnd) removes the body and its
 // terminator together. quoted is true when the delimiter is quoted: the shell
 // leaves such a body literal, while an unquoted one gets its $(...) and
-// backticks expanded (gt-x50o8). unterminated is true when no line equals the
+// backticks expanded. unterminated is true when no line equals the
 // delimiter, so the body runs to the end of the text — a span the strippers
-// refuse to act on (gt-79opc).
+// refuse to act on.
 type heredocSpan struct {
 	bodyStart    int
 	bodyEnd      int
@@ -1028,7 +1027,7 @@ type heredocReader struct {
 // parsed Script decides them: a "<<" is a redirection only where the shell reads
 // one, so a shift in an arithmetic expression, a "${v%<<x}" pattern, a comment
 // and a quoted string are excluded by the parser rather than by a second reader
-// of the shell's syntax (gt-yza8u, gt-dherr, gt-adt8r, gt-lx8i8). The one reader
+// of the shell's syntax. The one reader
 // the parser does not report is a declaration builtin's "<<" word, which
 // declarationHeredocReaders adds. Text the parser refuses has no spans, so
 // stripHeredocBodies returns it whole.
@@ -1123,7 +1122,7 @@ func heredocSpansFromScript(text string, script shellparse.Script) []heredocSpan
 		end, ok := heredocDelimiterEnd(text, start, r.doc.Delimiter)
 		if !ok {
 			// No line equals the delimiter: the body is the rest of the text.
-			// The span is recorded, but nothing strips it (gt-79opc).
+			// The span is recorded, but nothing strips it.
 			spans = append(spans, heredocSpan{bodyStart: start, bodyEnd: len(text), body: text[start:], quoted: r.doc.Quoted, unterminated: true, readerPipelineHasShell: r.readerPipelineHasShell})
 			cursor = len(text)
 			continue
@@ -1230,9 +1229,9 @@ func heredocDelimiterEnd(text string, bodyStart int, delimiter string) (int, boo
 // evaluate — so scanning it for dangerous fragments produces false
 // positives: "cat > note.md <<'EOF' ... git push --force ... EOF" blocked
 // an ordinary file write because the DATA it wrote happened to mention a
-// dangerous phrase (gt-mkrj). An unterminated heredoc is left in place: its
+// dangerous phrase. An unterminated heredoc is left in place: its
 // body is the whole tail of the text, so stripping on a match that may not
-// even be a redirection erased every command after it (gt-79opc).
+// even be a redirection erased every command after it.
 func stripHeredocBodies(command string) string {
 	stripped, _ := stripHeredocBodiesWithCuts(command)
 	return stripped
@@ -1336,7 +1335,7 @@ func heredocLineOperator(op string) bool {
 // bodies of unquoted heredocs. stripHeredocBodies drops those bodies before
 // its text is scanned, yet the shell expands "$(git reset --hard)" in
 // "cat > f <<EOF" while reading the body. A quoted tag keeps its body
-// literal, so its substitutions stay inert (gt-x50o8).
+// literal, so its substitutions stay inert.
 //
 // The parser does not tell a heredoc body's substitutions from a word's:
 // Segment.Subs holds both, with no offset that sets them apart. So every Sub of
@@ -1351,7 +1350,7 @@ func heredocLineOperator(op string) bool {
 // the shell removes when it cuts the body (substitutionBody, gt-h3312). A body
 // whose cut differs from Raw is returned both ways, so a nested command the shell
 // runs (an escaped inner backquote, an escaped dollar the cut unescapes) is
-// judged (gt-4wd164). The parser does not say which substitutions are backquotes,
+// judged. The parser does not say which substitutions are backquotes,
 // so a "$(...)" body with the same escapes is judged its cut too: a refusal it
 // may not need, never an allow.
 func heredocBodySubstitutions(command string) []string {
@@ -1400,7 +1399,7 @@ func backquoteBodyCut(body string) string {
 // skipLineContinuationBytes is skipLineContinuations for command's bytes: it
 // returns the offset of the first byte at or after i that is not part of a
 // backslash-newline pair. Callers reach it just past an unescaped "$", so no
-// pair is escaped by the byte before it (gt-javvg).
+// pair is escaped by the byte before it.
 func skipLineContinuationBytes(command string, i int) int {
 	for i+1 < len(command) && command[i] == '\\' && command[i+1] == '\n' {
 		i += 2
@@ -1411,9 +1410,9 @@ func skipLineContinuationBytes(command string, i int) int {
 // segmentCommandWordPastRedirections is segmentCommandWord with the leading
 // redirections stepped over, so the command the shell runs behind them is
 // judged: "2>/dev/null bash <<EOF" feeds bash the body exactly as "bash <<EOF"
-// does (gt-pdbzu). A redirection owns its target word, so the target is stepped
+// does. A redirection owns its target word, so the target is stepped
 // over with the operator. A process substitution word ahead of the command is
-// stepped over whole: it names a file, never the command that runs (gt-8rxxy).
+// stepped over whole: it names a file, never the command that runs.
 func segmentCommandWordPastRedirections(segment []string) (string, []string) {
 	word, args, _ := segmentCommandWordPastRedirectionsKeepingLead(segment)
 	return word, args
@@ -1453,7 +1452,7 @@ func segmentCommandWordPastRedirectionsKeepingLead(segment []string) (word strin
 // its own ("2> /dev/null") — and 0 when the first token is not a redirection.
 // A bare operator with no target left skips one token, so a caller can always
 // advance by the count. Every command-word scan reads a leading redirection
-// through this, so they step over the same shapes (gt-cwi1q).
+// through this, so they step over the same shapes.
 func redirectionSkip(segment []string) int {
 	if len(segment) == 0 {
 		return 0
@@ -1468,7 +1467,7 @@ func redirectionSkip(segment []string) int {
 // skipProcessSubstitution returns the tokens behind the "<(cmd)" or ">(cmd)"
 // substitution that starts at tokens[0], and false when it never closes. The
 // body may hold unquoted words, so the substitution is consumed by its
-// parentheses rather than by one token (gt-8rxxy).
+// parentheses rather than by one token.
 func skipProcessSubstitution(tokens []string) ([]string, bool) {
 	depth := 0
 	for i, word := range tokens {
@@ -1488,7 +1487,7 @@ func skipProcessSubstitution(tokens []string) ([]string, bool) {
 // Everything that marks a redirection apart from the file it names belongs to
 // the operator, so it is matched whole: the fd digits ("2>"), an fd allocated
 // by name ("{fd}>"), the "&" of "&>" and of ">&2", the doubled ">>" and "<<",
-// the strip-tabs "-" of "<<-", and the clobber "|" of ">|" (gt-8rxxy).
+// the strip-tabs "-" of "<<-", and the clobber "|" of ">|".
 //
 // A "<(cmd)" or ">(cmd)" process substitution is a word, not a redirection,
 // and redirectionWidth reports it as 0; segmentCommandWordPastRedirections
@@ -1584,7 +1583,7 @@ var shellVarAssignPattern = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)=(.*)$`
 // "x=/; bfs $x -name regex.h" assigns x=/ and then scans it. Without this,
 // matchesUnboundedScan only ever compared literal tokens against the
 // denylist, so routing the root path through a variable silently bypassed
-// it (gt-mkrj).
+// it.
 func shellVarAssignments(tokens []string) map[string]string {
 	vars := make(map[string]string)
 	for _, tok := range tokens {
@@ -1673,7 +1672,7 @@ func mayHoldSubstitution(command string) bool {
 
 // backslashesBefore counts the backslashes immediately preceding pos, which is
 // what decides whether the character at pos is escaped: an odd run escapes it,
-// an even run leaves it standing as syntax (gt-y6mhx).
+// an even run leaves it standing as syntax.
 func backslashesBefore(s string, pos int) int {
 	n := 0
 	for i := pos - 1; i >= 0 && s[i] == '\\'; i-- {
@@ -1686,7 +1685,7 @@ func backslashesBefore(s string, pos int) int {
 // shell would: quoted text becomes a single opaque token instead of being
 // re-split on whitespace, so a pattern living inside a quoted string (a sed
 // script, a jq filter, a mail body passed to -m) is never mistaken for a
-// standalone command-line argument (gt-mkrj). Falls back to naive whitespace
+// standalone command-line argument. Falls back to naive whitespace
 // splitting on malformed shell syntax (e.g. an unterminated quote) so a
 // parse failure fails toward still checking real risks rather than silently
 // allowing everything through.
@@ -1699,18 +1698,18 @@ func splitSpacedCommand(command, spaced string) []string {
 	tokens, err := shlex.Split(spaced)
 	if err != nil {
 		// The naive split keeps quote characters, which hid 'sudo and x="$("
-		// from the matchers (gt-h45w3). A command with a quote and a paren is
+		// from the matchers. A command with a quote and a paren is
 		// split by lenientShellWords, which reads the quotes; any other
 		// malformed command splits as before. It cuts the separators the words
 		// would otherwise fold in: a newline, ;, && or | left inside the
 		// enclosing word made a later line's "rm -rf /" read as an argument of
-		// the line before it (gt-w3j7z).
+		// the line before it.
 		if strings.ContainsAny(command, `"'`) && strings.ContainsAny(command, "()") {
 			return lenientShellSplit(command, true)
 		}
 		// Any other malformed command splits on whitespace over the spaced
 		// text, which keeps the separators spaceOutShellOperators made as
-		// tokens of their own (gt-w9eli).
+		// tokens of their own.
 		return strings.Fields(spaced)
 	}
 	// shlex returning nothing for text that still has words in it means it
@@ -1725,7 +1724,7 @@ func splitSpacedCommand(command, spaced string) []string {
 // lenientShellWords splits command into words the way shlex does, but never
 // fails: a quote left open runs to the end of the text, and a trailing
 // backslash is kept. shlex gives up on those, and this is what lets the
-// matchers see the words of `echo "$(" bash -c 'sudo x'` (gt-h45w3). A
+// matchers see the words of `echo "$(" bash -c 'sudo x'`. A
 // backslash escapes the next rune outside quotes, and inside double quotes only
 // before ", \, $ and a backtick, as the shell reads it. A word of empty quotes
 // stays as an empty word, as shlex returns it.
@@ -1740,8 +1739,7 @@ func lenientShellWords(command string) []string {
 // tokens spaceOutShellOperators gets shlex to produce. That is the only
 // separator reading a malformed command has: the spaced text shlex failed on
 // escapes its substitutions' quoting for shlex, which reads back as one long
-// quoted word, so a later line's command would ride into the line before it
-// (gt-w3j7z).
+// quoted word, so a later line's command would ride into the line before it.
 func lenientShellSplit(command string, separators bool) []string {
 	var words []string
 	var word strings.Builder
@@ -1773,7 +1771,7 @@ func lenientShellSplit(command string, separators bool) []string {
 		case separators && (r == ';' || r == '&' || r == '|' || r == '\n'):
 			if r == '&' && ((i > 0 && runes[i-1] == '>') || (i+1 < len(runes) && runes[i+1] == '>')) {
 				// A '&' touching a '>' is a redirection (2>&1, &>file),
-				// not a background operator (gt-wwwht).
+				// not a background operator.
 				word.WriteRune(r)
 				inWord = true
 				continue
@@ -1815,16 +1813,16 @@ func lenientShellSplit(command string, separators bool) []string {
 // adjacent word with no whitespace ("rm -rf /;echo done" has no space around
 // ';'). Without this, shlex — a generic word-splitter with no notion of shell
 // control operators — folds the operator into whichever word touches it
-// ("done;rm" as one token), hiding "rm" from every exact-token matcher
-// (gt-mkrj). A doubled "&&" or "||" is emitted as a single spaced-out token
+// ("done;rm" as one token), hiding "rm" from every exact-token matcher.
+// A doubled "&&" or "||" is emitted as a single spaced-out token
 // rather than two adjacent single-character ones, so a matcher keyed on the
 // whole operator (e.g. matchesPRWorkflowCommand's shellCommandSeparators)
 // sees it as one token instead of two "&" or "|" tokens that never equal
-// "&&"/"||" (gt-pjeh). An '&' touching a '>' is a redirection (2>&1, &>file)
+// "&&"/"||". An '&' touching a '>' is a redirection (2>&1, &>file)
 // rather than a background operator, so it is left glued to the redirect;
 // padding it would both split one redirection into three tokens and, now that
-// '&' separates segments, cut a command's own arguments off from it
-// (gt-wwwht). Characters inside single/double quotes, or escaped with a
+// '&' separates segments, cut a command's own arguments off from it.
+// Characters inside single/double quotes, or escaped with a
 // backslash outside quotes, are left untouched so quoted content (a sed
 // script containing '|', a jq filter) stays exactly as opaque as it was
 // before this pass.
@@ -1844,7 +1842,7 @@ func lenientShellSplit(command string, separators bool) []string {
 // removed here, keeping the words on either side glued exactly as the shell
 // would. Left raw, shlex buries the newline inside the following word and
 // the joined command ("git \" + newline + "  checkout -b x") is invisible to
-// those same matchers (gt-3j8u). Both rules are skipped inside single
+// those same matchers. Both rules are skipped inside single
 // quotes, where a backslash is literal and a newline is just a character.
 //
 // A $(...) or `...` command substitution opens a quoting SCOPE of its own:
@@ -1853,7 +1851,7 @@ func lenientShellSplit(command string, separators bool) []string {
 // body. With one flat quote flag the body's own '"' read as closing the
 // outer word, and shlex — which has no notion of scopes either — split the
 // rest of the body into standalone tokens, so a jq program's "//" alternative
-// operator arrived as a bare token and read as a scan root (gt-n8ir). A
+// operator arrived as a bare token and read as a scan root. A
 // scope opened from inside a double-quoted word therefore has its '"' and '\'
 // backslashed, which keeps the whole substitution inside the one opaque token
 // the enclosing quotes promise. Detection is not lost by that: quoted-text
@@ -1867,7 +1865,7 @@ func lenientShellSplit(command string, separators bool) []string {
 // group terminator from the ")" of a `case` pattern. Glued, "(git" and
 // "main)" hid a subshell's command word and its last word from the
 // dangerous-command matchers, which find their command by name and their
-// arguments per shell segment (gt-5eniu).
+// arguments per shell segment.
 func spaceOutShellOperators(command string) string {
 	var b strings.Builder
 	b.Grow(len(command) + 8)
@@ -1875,10 +1873,10 @@ func spaceOutShellOperators(command string) string {
 	escaped := false
 	// groupDepth counts the unquoted subshell groups — `( list )` — open at
 	// this level, so a `)` can be told from a `case` pattern's (`a)`), which
-	// opens no group and must stay glued to its pattern word (gt-5eniu).
+	// opens no group and must stay glued to its pattern word.
 	groupDepth := 0
-	// prevEscaped records whether the rune just consumed was backslash-escaped
-	// (gt-w6tug). An escaped ' ' or ';' is literal text inside the current
+	// prevEscaped records whether the rune just consumed was backslash-escaped.
+	// An escaped ' ' or ';' is literal text inside the current
 	// word, so a '#' right after one is mid-word and starts no comment;
 	// startsShellWord cannot see that from the previous rune alone.
 	prevEscaped := false
@@ -1886,7 +1884,7 @@ func spaceOutShellOperators(command string) string {
 	// runes[i-1] normally, but a backslash-newline is DELETED by the shell, so
 	// after one the rune that follows is really preceded by whatever came
 	// before the backslash and prevIdx is left pointing there rather than at
-	// the deleted newline (gt-aa1ji). It is -1 when nothing has been seen yet.
+	// the deleted newline. It is -1 when nothing has been seen yet.
 	// startsShellWord judges a word-leading '#' against runes[prevIdx] for the
 	// same reason it takes prevEscaped: the literal rune before the '#' is not
 	// always the one the shell saw.
@@ -1916,7 +1914,7 @@ func spaceOutShellOperators(command string) string {
 		if r == '\\' && !escaped && sc.quote != '\'' && i+1 < len(runes) && runes[i+1] == '\n' {
 			// Both runes are deleted, so the rune after them is preceded by
 			// whatever came before the backslash: leave prevIdx alone rather
-			// than advancing it past the deleted continuation (gt-aa1ji).
+			// than advancing it past the deleted continuation.
 			// Chained continuations carry the same rune forward.
 			i++
 			continue
@@ -1974,16 +1972,15 @@ func spaceOutShellOperators(command string) string {
 		case sc.quote == 0 && !sc.escapeForShlex && isANSICDollar(runes, i):
 			b.WriteRune('"')
 			scopes[len(scopes)-1].quote = '$'
-			// Land on the quote itself; the loop step moves past it (gt-javvg).
+			// Land on the quote itself; the loop step moves past it.
 			i = skipLineContinuations(runes, i+1)
 		case r == '$' && sc.quote == '"' && i+2 < len(runes) && quotedDollarParen(r, runes[i+1], runes[i+2]) && !quotedSubstitutionCloses(command, runes, i):
 			// A quoted dollar-paren — "$(" — whose substitution never closes
 			// ends the double-quoted word at the quote after the "(", so the
 			// ")" around it stays in view and the command glued inside is
-			// judged (gt-qg832). A substitution that does close is a quoting
+			// judged. A substitution that does close is a quoting
 			// scope of its own, taken by the "$(" branch below; reading this
-			// one flat turned a quoted argument's ";" into a separator
-			// (gt-l18zp).
+			// one flat turned a quoted argument's ";" into a separator.
 			scopes[len(scopes)-1].quotedParen = true
 			emit(r)
 		case r == '$' && sc.quote != '\'' && i+1 < len(runes) && runes[i+1] == '(':
@@ -2008,7 +2005,7 @@ func spaceOutShellOperators(command string) string {
 				// The word before the ")" that closes the substitution holding
 				// a quoted dollar-paren is an argument of its own: glued,
 				// "rm -rf /)" ends in "/)" and the root target is no token
-				// any matcher compares (gt-qg832). Only the substitution's OWN
+				// any matcher compares. Only the substitution's OWN
 				// ")" is padded — one nested inside it closes a group, and is
 				// emitted as in any other substitution body.
 				b.WriteString(" ) ")
@@ -2024,14 +2021,14 @@ func spaceOutShellOperators(command string) string {
 			// spaced so it is a token of its own and the command behind it
 			// stands in command position: glued, "(git" is one token, and every
 			// matcher that finds its command word by name (git push -f, rm -rf
-			// /, the polecat main-push) reads straight past it (gt-5eniu).
+			// /, the polecat main-push) reads straight past it.
 			b.WriteString(" ( ")
 			groupDepth++
 		case r == ')' && plainGroupScope(sc) && groupDepth > 0:
 			// The ")" that closes a group opened above is spaced the same way,
 			// so the group's last word is not glued to it and hidden from the
-			// matchers — "main)" hid a push destination, "-f)" a force flag
-			// (gt-5eniu). Only a PAIRED ")" is touched, so the ")" of a `case`
+			// matchers — "main)" hid a push destination, "-f)" a force flag.
+			// Only a PAIRED ")" is touched, so the ")" of a `case`
 			// pattern ("a)" in `case x in a) ...`) opens no group and stays
 			// with its pattern word, which trimShellKeywords reads.
 			b.WriteString(" ) ")
@@ -2051,7 +2048,7 @@ func spaceOutShellOperators(command string) string {
 			emit(r)
 		case r == '#' && sc.quote == 0 && startsShellWord(runes, prevIdx, prevEscaped):
 			// An unquoted word-leading '#' is a comment that runs to the end
-			// of its LINE (gt-vonb1). Drop it here, leaving the newline for
+			// of its LINE. Drop it here, leaving the newline for
 			// the separator rule below: left in, shlex would read the same
 			// '#' as a comment to the end of the WHOLE string — the newline
 			// already rewritten to " ; " — and swallow every later line.
@@ -2068,7 +2065,7 @@ func spaceOutShellOperators(command string) string {
 				// after a '>' is the clobber redirect (">|file", "2>|file",
 				// "{fd}>file"). Left glued each stays one token, so the
 				// operator and its target reach redirectionWidth whole and a
-				// command behind them is still found (gt-wwwht, gt-l18zp).
+				// command behind them is still found.
 				emit(r)
 			} else if (r == '&' || r == '|') && i+1 < len(runes) && runes[i+1] == r {
 				b.WriteRune(' ')
@@ -2086,9 +2083,9 @@ func spaceOutShellOperators(command string) string {
 		}
 		// Reset at the end of the body, not the top: the escaped branch above
 		// sets the flag and continues, so a top-of-body reset would clear it
-		// before the rune it describes (gt-w6tug). prevIdx records the rune the
+		// before the rune it describes. prevIdx records the rune the
 		// shell saw here too; the branches that 'continue' above skip it, which
-		// leaves the rune before a deleted backslash-newline in place (gt-aa1ji).
+		// leaves the rune before a deleted backslash-newline in place.
 		prevEscaped = false
 		prevIdx = i
 	}
@@ -2109,7 +2106,7 @@ func plainGroupScope(sc shellQuoteScope) bool {
 // dollar-paren shape "$(" — a substitution opener whose body begins with the
 // double quote the shell ends the surrounding double-quoted word at. The quote
 // walk in spaceOutShellOperators and the span scan in closingDoubleQuote judge
-// the shape here so the two agree on where that word ends (gt-qg832).
+// the shape here so the two agree on where that word ends.
 func quotedDollarParen(dollar, paren, quote rune) bool {
 	return dollar == '$' && paren == '(' && quote == '"'
 }
@@ -2117,7 +2114,7 @@ func quotedDollarParen(dollar, paren, quote rune) bool {
 // quotedSubstitutionCloses reports whether the substitution whose "$" stands
 // at rune i of runes closes within command. closingDoubleQuote skips a
 // substitution that closes whole; spaceOutShellOperators reads one flat only
-// when it does not, so the two agree on where the quoted word ends (gt-l18zp).
+// when it does not, so the two agree on where the quoted word ends.
 // Kept on the text answer: spaceOutShellOperators is shared by seven guards, and
 // retiring it is planned in gt-crn9gu.
 func quotedSubstitutionCloses(command string, runes []rune, i int) bool {
@@ -2127,8 +2124,8 @@ func quotedSubstitutionCloses(command string, runes []rune, i int) bool {
 
 // isANSICDollar reports whether the "$" at runes[i] opens a $'...' string. The
 // quote walk and spaceOutShellOperators judge the opener here, through
-// ansiCDollarQuote, so they agree on where a $'...' string starts (gt-0vbb2,
-// gt-h4go2). heredocLineEnd reads bytes forward and skips the second "$" of a
+// ansiCDollarQuote, so they agree on where a $'...' string starts.
+// heredocLineEnd reads bytes forward and skips the second "$" of a
 // "$$" in place for the same reason.
 func isANSICDollar(runes []rune, i int) bool {
 	return ansiCDollarQuote(len(runes), runesAt(runes), i) >= 0
@@ -2138,9 +2135,9 @@ func isANSICDollar(runes []rune, i int) bool {
 // $'...' string with, or -1, over the n characters at reads. The quote after a
 // "$" is an ANSI-C one only when the "$" is one the shell reads as a "$" of its
 // own. A backslash-escaped "$" is literal text, and the second "$" of "$$" is
-// the tail of the PID expansion, so "$$'" holds a plain quote after the PID
-// (gt-0vbb2). A backslash-newline between the "$" and the quote is deleted by
-// the shell, so the quote is still the one that follows it (gt-javvg).
+// the tail of the PID expansion, so "$$'" holds a plain quote after the PID.
+// A backslash-newline between the "$" and the quote is deleted by
+// the shell, so the quote is still the one that follows it.
 func ansiCDollarQuote(n int, at func(int) rune, dollar int) int {
 	if dollar < 0 || dollar >= n || at(dollar) != '$' || escapedAt(at, dollar) || pidTailAt(at, dollar) {
 		return -1
@@ -2164,7 +2161,7 @@ func runesAt(runes []rune) func(int) rune {
 
 // skipLineContinuations returns the index of the first rune at or after i that
 // is not part of a backslash-newline pair, which the shell deletes before it
-// reads the words around it (gt-javvg).
+// reads the words around it.
 func skipLineContinuations(runes []rune, i int) int {
 	for i+1 < len(runes) && runes[i] == '\\' && runes[i+1] == '\n' && !escapedRune(runes, i) {
 		i += 2
@@ -2175,7 +2172,7 @@ func skipLineContinuations(runes []rune, i int) int {
 // lineContinuationsBefore is the backward form of skipLineContinuations: it
 // returns the index just past the last rune before i that is not part of a
 // backslash-newline pair, so runes[result-1] is the rune the shell reads before
-// runes[i] (gt-javvg).
+// runes[i].
 func lineContinuationsBefore(runes []rune, i int) int {
 	for i >= 2 && runes[i-1] == '\n' && runes[i-2] == '\\' && !escapedRune(runes, i-2) {
 		i -= 2
@@ -2224,11 +2221,11 @@ func escapedAt(at func(int) rune, i int) bool {
 // prevIdx is the index of the rune the shell last saw, which is the rune
 // literally before the one under test except across a deleted backslash-newline
 // — spaceOutShellOperators passes the rune before the backslash there, because
-// the shell deletes both and the following rune is really preceded by it
-// (gt-aa1ji). prevEscaped says the rune before was backslash-escaped, which
+// the shell deletes both and the following rune is really preceded by it.
+// prevEscaped says the rune before was backslash-escaped, which
 // puts the next rune inside that same word — an escaped ' ' or ';' is literal
-// text, not a boundary — so it is never a word start (gt-w6tug). A '#' that
-// merely sits inside a word (a#b, ${#x}, $#) is not a comment (gt-vonb1).
+// text, not a boundary — so it is never a word start. A '#' that
+// merely sits inside a word (a#b, ${#x}, $#) is not a comment.
 func startsShellWord(runes []rune, prevIdx int, prevEscaped bool) bool {
 	if prevEscaped {
 		return false
@@ -2253,8 +2250,8 @@ var commandReservedWords = map[string]bool{
 }
 
 // endsCommandReservedWord reports whether the "(" after runes[prevIdx] stands
-// where the shell reads a command, because what ends there delimits at the "("
-// (gt-he2fi, gt-4jcks): one of commandReservedWords, or a "!" or "{", standing
+// where the shell reads a command, because what ends there delimits at the "(":
+// one of commandReservedWords, or a "!" or "{", standing
 // as a word of its own, or a ")" that closes a case pattern or a function's
 // "()". A word the shell read as part of a longer one (a "dothen" or an
 // escaped character) is not reserved. In a command bash accepts, a ")" glued
@@ -2281,7 +2278,7 @@ func endsCommandReservedWord(runes []rune, prevIdx int, prevEscaped bool) bool {
 
 // shellQuoteScope is one quoting scope in spaceOutShellOperators: the
 // top-level command line, or the body of a command substitution, which the
-// shell re-parses as a command with quoting of its own (gt-n8ir).
+// shell re-parses as a command with quoting of its own.
 type shellQuoteScope struct {
 	quote rune // the quote open in this scope: 0, '\'', '"' or '$' (an ANSI-C $'...' string)
 	subst bool // opened by "$(" — closed by the ")" matching its own depth
@@ -2290,13 +2287,13 @@ type shellQuoteScope struct {
 	// escapeForShlex backslashes every '"' and '\' this scope emits, so that
 	// a substitution opened inside a double-quoted word stays the one opaque
 	// token those quotes promise when shlex — which has no notion of scope
-	// nesting — splits the result (gt-n8ir).
+	// nesting — splits the result.
 	escapeForShlex bool
 	// quotedParen records a quoted dollar-paren — "$(" — read inside this
 	// substitution, which ends the double-quoted word it sits in. The ")"
 	// that closes this substitution — and only it, not a ")" nested inside —
 	// is then padded out, so a word glued to it ("/" in "rm -rf /)") is still
-	// an argument of its own (gt-qg832).
+	// an argument of its own.
 	quotedParen bool
 }
 
@@ -2355,7 +2352,7 @@ var alwaysRecursiveScanTools = map[string]bool{
 }
 
 // scanOptionRole is the part a dash-led argument plays in locating a scan
-// tool's search pattern (gt-yts7).
+// tool's search pattern.
 type scanOptionRole int
 
 const (
@@ -2378,7 +2375,7 @@ const (
 )
 
 // scanArgGrammar is a scan tool's option grammar as it bears on which
-// argument the tool reads as its search pattern (gt-yts7).
+// argument the tool reads as its search pattern.
 type scanArgGrammar struct {
 	// flagRoles maps each option that takes a value to the role its value
 	// plays. Options absent from it take no value.
@@ -2577,7 +2574,7 @@ func isCount(token string) bool {
 // other per-command matchers use (see shellCommandSeparators, gt-wisp-52y4).
 // A scan's flags and its root argument can only come from its own segment:
 // run to the end of the line instead and an unrelated later command supplies
-// them (gt-n8ir).
+// them.
 func commandArgs(tokens []string, i int) []string {
 	for j := i + 1; j < len(tokens); j++ {
 		if shellCommandSeparators[tokens[j]] {
@@ -2595,8 +2592,7 @@ func commandArgs(tokens []string, i int) []string {
 // separately, or ("", "") if the command is fine. tokens must be
 // original-case, shell-aware tokens (see shellTokenize) — quoted text (a
 // sed/jq script, a mail body) must arrive as one opaque token so a "//"
-// appearing inside it is never mistaken for a bare root-path argument
-// (gt-mkrj).
+// appearing inside it is never mistaken for a bare root-path argument.
 //
 // townRoot is the Gas Town root the guard resolved for this run, or "" when
 // not inside a town; it is the only caller-supplied state here, so the
@@ -2628,8 +2624,8 @@ func matchesUnboundedScan(tokens []string, sess guardSession) (string, string) {
 			continue
 		}
 
-		// The pattern argument is not the directory that shares its spelling
-		// (gt-yts7), but only where another argument names the path the walk
+		// The pattern argument is not the directory that shares its spelling,
+		// but only where another argument names the path the walk
 		// starts from. With no path argument the walker runs over cwd and the
 		// pattern keeps its old reading — nothing positional is a root there,
 		// which is the case the implied root below covers.
@@ -2638,7 +2634,7 @@ func matchesUnboundedScan(tokens []string, sess guardSession) (string, string) {
 			// A walker that names no path of its own starts at cwd, which no
 			// token in the invocation shows: grep -rn TODO in the town root
 			// walks the same tree as grep -rn TODO ~/gt, and the argument
-			// rules below see nothing to judge (gt-3e6wa). Resolve that
+			// rules below see nothing to judge. Resolve that
 			// implied root and put it through the same rules, so what makes a
 			// scan dangerous is the tree it walks, not whether the root was
 			// spelled.
@@ -2683,7 +2679,7 @@ func scanRootHazard(token, root string, sess guardSession) (label, suggestion st
 		return "the home directory " + token, homeScanSuggestion
 	}
 	// The same walkers rooted at the town tree: the town root, a rig root, a
-	// rig's worktree directory, or a .repo.git (gt-6e2l).
+	// rig's worktree directory, or a .repo.git.
 	if hazard := townScanHazard(root, sess.townRoot); hazard != "" {
 		return hazard, townScanSuggestion
 	}
@@ -2718,7 +2714,7 @@ func scanNoPathAlternative(cwd, suggestion string) string {
 // invocation names a path for the walk to start from. pattern is -1 whenever
 // no argument is exempt from being read as a path — for the tools that take no
 // pattern at all (find, bfs, du, ls), and for a pattern tool whose invocation
-// names no path, where the walker runs over cwd instead (gt-3e6wa).
+// names no path, where the walker runs over cwd instead.
 //
 // A tool with a pattern grammar (grep, rg, ag, fd) answers through it: the
 // positional arguments after the pattern are its paths. find and bfs name
@@ -2768,13 +2764,12 @@ func hasFileOperand(args []string) bool {
 // dirChangeCommands names the shell builtins the walk follows — the ones that
 // leave the shell in a different directory. cd and pushd name that directory as
 // an operand; popd takes it from the directory stack, which the walk does not
-// track, so a popd loses the directory rather than naming one (gt-n7ksl).
+// track, so a popd loses the directory rather than naming one.
 var dirChangeCommands = map[string]bool{"cd": true, "pushd": true, "popd": true}
 
 // scanWalkRoot resolves the directory a scan invocation walks when it names
 // no path of its own: the guard's working directory — the session's cwd —
-// moved by any cd, pushd or popd the invocation runs before the scan (gt-3e6wa,
-// gt-n7ksl).
+// moved by any cd, pushd or popd the invocation runs before the scan.
 //
 // tokens and scanIdx locate the scan in the invocation, so the directory
 // changes read here are the ones in earlier segments of the same shell line:
@@ -2786,7 +2781,7 @@ var dirChangeCommands = map[string]bool{"cd": true, "pushd": true, "popd": true}
 // unreadable working directory. An unknown root is not a hazard, so the caller
 // blocks nothing on it: the walk's two unnamed outcomes read the same here, and
 // the distinction cdWalkRoot draws between them is for the guards that refuse
-// on one (gt-ofj05).
+// on one.
 func scanWalkRoot(proc guardProcess, tokens []string, scanIdx int, vars map[string]string) (string, bool) {
 	root, err := proc.getwd()
 	if err != nil {
@@ -2800,7 +2795,7 @@ func scanWalkRoot(proc guardProcess, tokens []string, scanIdx int, vars map[stri
 // at the end of the cds it was given. The two outcomes without a directory are
 // separate because the callers do different things with them: a cd the guard
 // cannot place leaves the segment's targets unjudged, while the walk's other
-// give-up leaves the base standing (gt-0lzdi, gt-ofj05).
+// give-up leaves the base standing.
 type cdWalkStatus int
 
 const (
@@ -2835,25 +2830,25 @@ func cdWalkOutcome(status cdStatus) cdWalkStatus {
 // guards share: scanWalkRoot is this walk with the base taken from the process,
 // segmentWalkRoot is it applied to one segment of a line, and the shell-fed
 // heredoc recursion judges a body in the directory the shell had reached by the
-// time it read the body (gt-1cvqj, gt-v02wh). Every caller therefore agrees on
+// time it read the body. Every caller therefore agrees on
 // whether a given change carries forward, and the status says which directory
 // the walk has to name, if any (cdWalkStatus).
 //
 // A change this process cannot resolve loses the directory from that point on
-// rather than being guessed at (gt-n7ksl): the shell may or may not have moved,
+// rather than being guessed at: the shell may or may not have moved,
 // so what the commands after it run in is not something the walk can name. A cd
 // the shell refuses loses nothing: the shell stays where it was, so the walk
 // keeps the directory it already has and a relative target after the refusal
-// resolves against it (gt-34vra). A change carried by ";" or by nothing at all
+// resolves against it. A change carried by ";" or by nothing at all
 // is where that keeps going — the commands after a ";" certainly run, so a
 // later absolute target needs no base and names the directory again.
 //
-// An "&&" list stops at a change that does not resolve (gt-n7ksl): the list is
+// An "&&" list stops at a change that does not resolve: the list is
 // at its dead end, and no cd inside it after that point runs — `cd /nonexistent
 // && cd /tmp` never reaches /tmp. The list itself does end, at the ";" that
 // follows, and the shell reads on from there — `cd /nonexistent && true ; cd
 // /tmp` is in /tmp once the ";" is read — so the walk skips the list's
-// remainder and reads the changes from that ";" on (gt-34vra). A "||" or a
+// remainder and reads the changes from that ";" on. A "||" or a
 // background "&" in that remainder is not a point it reads from: the "||"
 // turns on whether the list left of it failed and the "&" runs what follows in
 // this shell, so the walk reports the line's outcome rather than name a
@@ -2870,13 +2865,13 @@ func cdWalkRoot(proc guardProcess, tokens []string, end int, base string, vars m
 	// in a child process, so no cd inside one is this shell's and the walk
 	// reads none of them: `cd A ; (cd B) ; make test` runs make in A. Only a
 	// "(" that opens a command is counted, so a quoted "(" used as an argument
-	// is not mistaken for one (gt-5eniu).
+	// is not mistaken for one.
 	subshells := 0
 	for i := 0; i < end; i++ {
 		if subshells > 0 {
 			// A "(" that opens a command nests one level deeper, so the ")"
 			// closing it leaves the walk inside the outer group: `cd A && (true;
-			// (true); cd B;) ; make test` runs make in A (gt-1daus).
+			// (true); cd B;) ; make test` runs make in A.
 			if tokens[i] == "(" && shellCommandStart(tokens, i) {
 				subshells++
 			} else if tokens[i] == ")" {
@@ -2887,7 +2882,7 @@ func cdWalkRoot(proc guardProcess, tokens []string, end int, base string, vars m
 		if tokens[i] == "(" && shellCommandStart(tokens, i) {
 			// A group still open at end holds the command the walk is placing,
 			// so its cds are that command's: `(cd A && make test)` runs make
-			// in A (gt-y1zks).
+			// in A.
 			if !subshellClosesBefore(tokens, i, end) {
 				continue
 			}
@@ -2905,7 +2900,7 @@ func cdWalkRoot(proc guardProcess, tokens []string, end int, base string, vars m
 		// shell's only when the "||" was taken: `cd <go tree> || cd <safe> &&
 		// make test` runs in the go tree, `cd <safe> || cd <rig root> && grep
 		// -rn TODO` in <safe>. A cd A the shell refuses did fail, so the "||"
-		// is taken and the directory the walk already had stands (gt-0lzdi).
+		// is taken and the directory the walk already had stands.
 		if sep < end && tokens[sep] == "||" {
 			if _, status := dirChangeTarget(proc, tokens[i], args, root, vars); status != cdRefused {
 				return "", cdWalkOutcome(status)
@@ -2917,11 +2912,11 @@ func cdWalkRoot(proc guardProcess, tokens []string, end int, base string, vars m
 		// own, so the walk keeps the working directory the shell already had.
 		// Reading the separator before the target drops an unresolvable change
 		// with them: it never reaches this shell, so it cannot make the
-		// directory unknown either (gt-n7ksl).
+		// directory unknown either.
 		//
 		// A brace group is no such subshell: it runs in this shell, and the ";"
 		// that must end its last command is the separator this reads, so
-		// `cd A ; { cd B ; } ; make test` runs make in B (gt-ajyw8).
+		// `cd A ; { cd B ; } ; make test` runs make in B.
 		if sep < end && tokens[sep] != "&&" && tokens[sep] != ";" {
 			continue
 		}
@@ -2934,11 +2929,11 @@ func cdWalkRoot(proc guardProcess, tokens []string, end int, base string, vars m
 		// A cd the shell refuses is one the walk can still name: the shell
 		// stays where it was, so the directory the walk already has stands,
 		// and a later relative target resolves against it rather than against
-		// nothing (gt-34vra). A change the walk cannot place may have moved
+		// nothing. A change the walk cannot place may have moved
 		// the shell into a directory the line never names, so that one drops
 		// the directory rather than be guessed at — but the walk keeps going,
 		// because a later absolute target needs no base and names the
-		// directory again (gt-n7ksl). Where it does not, this change's outcome
+		// directory again. Where it does not, this change's outcome
 		// is the line's; a change the guard cannot place is the stronger of
 		// the two, and stays the line's whatever a later refusal adds.
 		if status != cdRefused {
@@ -2951,7 +2946,7 @@ func cdWalkRoot(proc guardProcess, tokens []string, end int, base string, vars m
 		// runs — `cd /nonexistent && cd /tmp` never reaches /tmp, and naming it
 		// would judge the line in a tree the shell stays out of. The list does
 		// end, though, at the ";" that follows, and the shell reads on from
-		// there (gt-34vra), so the walk skips the list's remainder and reads
+		// there, so the walk skips the list's remainder and reads
 		// from that ";" — a cd inside the remainder is not one the shell
 		// reaches, and a "||" or a background "&" in it is a point the walk
 		// cannot name a directory from (cdWalkListEnd).
@@ -2987,7 +2982,7 @@ func subshellClosesBefore(tokens []string, open, end int) bool {
 
 // cdWalkListEnd returns the index of the ";" that ends the "&&" list a cd
 // dead-ended at — the point the shell reads on from, and so the first token
-// whose changes the walk may name a directory for (gt-34vra). It returns -1
+// whose changes the walk may name a directory for. It returns -1
 // when the list has no end in tokens[start:end), and when a "||" or a
 // background "&" comes first: the "||" turns on whether the list left of it
 // failed, and the "&" runs what follows in this shell, so neither leaves the
@@ -3007,7 +3002,7 @@ func cdWalkListEnd(tokens []string, start, end int) int {
 // segmentWalkRoot resolves the directory a guarded shell segment runs in: base
 // — the invocation's directory, or the directory a shell-fed heredoc's reader
 // line left the shell in — moved by the cd, pushd and popd segments earlier on
-// the same shell line, by cdWalkRoot's rules (gt-5mc21, gt-n7ksl). tokens[start]
+// the same shell line, by cdWalkRoot's rules. tokens[start]
 // is the segment's first token, so the walk reads the earlier segments' changes
 // and only those a "&&" or ";" carries — a change in a pipeline or a background
 // job, or one whose directory a "||" chain leaves open, is one the segment does
@@ -3016,14 +3011,14 @@ func cdWalkListEnd(tokens []string, start, end int) int {
 // The directory comes back as the tree it really names, symlinks resolved:
 // these rules ask which tree a command runs in, and a path reached through a
 // link carries the link's lexical parents, not the target's, so a link to a
-// package inside a Go tree would read as a non-Go directory (gt-ofj05).
+// package inside a Go tree would read as a non-Go directory.
 //
 // ok is false only for a cd this guard cannot place (cdWalkUnplaced), and the
 // callers refuse then, the reading an unplaceable make -C already gets: the
 // segment's directory decides what its targets name, so an unplaced one leaves
-// the question open rather than answered by the hook's cwd (gt-ofj05). The
+// the question open rather than answered by the hook's cwd. The
 // walk's other unnamed outcome — a "||" whose branch is unshown, a cd the shell
-// refuses — keeps the base (gt-0lzdi). A line that never changes directory
+// refuses — keeps the base. A line that never changes directory
 // resolves to base with ok true.
 func segmentWalkRoot(proc guardProcess, tokens []string, start int, base string, vars map[string]string) (string, bool) {
 	dir, status := cdWalkRoot(proc, tokens, start, base, vars)
@@ -3046,7 +3041,7 @@ func segmentWalkRoot(proc guardProcess, tokens []string, start int, base string,
 // The two groups differ in what the walk does with a cd inside them — a
 // subshell's change is not the shell's, a brace group's is, so cdWalkRoot
 // skips the subshell's contents — but both hold a command list, so the word
-// after either opens one (gt-ajyw8, gt-5eniu).
+// after either opens one.
 func shellCommandStart(tokens []string, i int) bool {
 	if i == 0 {
 		return true
@@ -3084,8 +3079,7 @@ const (
 // an unreadable working directory gives, and then only an absolute target
 // resolves: a relative one has no base to be resolved against, so resolving it
 // against this process's own directory would judge a tree the command never
-// named (gt-1cvqj) — and guessing one is what this walk exists not to do
-// (gt-n7ksl).
+// named — and guessing one is what this walk exists not to do.
 //
 // The status is cdUnknown for every spelling whose result this guard does not
 // name: a popd or a bare pushd, whose target is a directory-stack entry; `cd
@@ -3254,7 +3248,7 @@ func matchesDangerousRmRf(tokens []string) string {
 			}
 			// Flags are read across the whole invocation: -r -f, -fr,
 			// --recursive --force and --no-preserve-root all spell the same
-			// thing (gt-pb77k).
+			// thing.
 			recursive, force := false, false
 			for _, f := range segment[i+1:] {
 				switch {
@@ -3345,13 +3339,13 @@ func matchesPacmanInstall(tokens, lowerTokens []string) bool {
 
 // matchesPackageInstall blocks system package manager install commands and,
 // more narrowly, "pip install --system" and global npm installs. Each shell
-// segment is read as one invocation (gt-24lz6): the segment's command word —
+// segment is read as one invocation: the segment's command word —
 // basename, skipping env assignments, launchers and the redirections ahead of
 // it (segmentCommandWordPastRedirections) — is the package manager, and
 // "install" is one of that invocation's arguments, in any position so an
-// option before the subcommand ("apt-get -y install curl") is still blocked
-// (gt-qis3f), and "2>/dev/null apt-get install curl" is read as the install it
-// is (gt-8rxxy). tokens must be lowercased, shell-aware tokens (see
+// option before the subcommand ("apt-get -y install curl") is still blocked,
+// and "2>/dev/null apt-get install curl" is read as the install it
+// is. tokens must be lowercased, shell-aware tokens (see
 // shellTokenize).
 func matchesPackageInstall(tokens []string) string {
 	for _, segment := range splitShellSegments(tokens) {
@@ -3391,7 +3385,7 @@ func matchesPackageInstall(tokens []string) string {
 // (a path such as /usr/bin/git counts), push must be its subcommand after any
 // global options (-C dir, -c k=v), and the flag must be among push's own
 // arguments in the same shell segment, so a "-f" belonging to a later command
-// is not misread as a force push (gt-kocid). tokens must be lowercased,
+// is not misread as a force push. tokens must be lowercased,
 // shell-aware tokens (see shellTokenize).
 func matchesDangerousGitPush(tokens []string) string {
 	for _, segment := range splitShellSegments(tokens) {
@@ -3433,7 +3427,7 @@ func isForcePushArg(f string) bool {
 // and its allow-path suggestion for a polecat pushing the default branch.
 //
 // The alternative names the two flows that legitimately push a default branch
-// but get no env signal here (gt-deff): a release (beads-release /
+// but get no env signal here: a release (beads-release /
 // gastown-release) and a plugin script's own push when an agent runs its
 // instructions by hand. Neither gets a signal because a signal an agent sets
 // for itself is a user override, not a gate - only the landing worker's merge and
@@ -3458,7 +3452,7 @@ var polecatMainPushBranches = map[string]bool{"main": true, "master": true}
 // other polecat check (isPolecatSession, tap_guard.go) and for `gt sling`,
 // `gt hook` and `gt handoff`: one rule answers "is this a polecat", so a
 // session the town names a polecat gets the rule whatever markers its
-// environment happens to carry (gt-c38o). GT_POLECAT_PATH — exported to the
+// environment happens to carry. GT_POLECAT_PATH — exported to the
 // session at polecat spawn (internal/polecat/session_manager.go) — is the
 // fallback for a run with no role in its environment at all.
 func inPolecatSession(proc guardProcess) bool {
@@ -3477,7 +3471,7 @@ func inPolecatSession(proc guardProcess) bool {
 // pushes the default branch. Nothing enforced that. On 09-17 a polecat
 // (granite) ran `git push origin HEAD:main` from a detached HEAD after a
 // rebase, landing three raw checkpoint commits on origin/main with no MR, no
-// Refinery gates, and no om review (gt-ibt8) — the pre-push hook's branch
+// Refinery gates, and no om review — the pre-push hook's branch
 // allowlist let the default branch through for every caller, and the only
 // main-specific check was integration-branch content. This is the second of
 // three layers: the pre-push role check refuses the push itself, and this
@@ -3497,7 +3491,7 @@ func matchesPolecatMainPush(tokens []string, polecatSession bool) (reason, alter
 		return "", ""
 	}
 	// One invocation at a time: a ref or flag that belongs to a later command
-	// in the chain is not this push's argument (gt-yapnr).
+	// in the chain is not this push's argument.
 	for _, args := range gitSubcommandArgs(tokens, "push") {
 		for _, f := range args {
 			if f == "--all" || f == "--mirror" {
@@ -3649,7 +3643,7 @@ func matchesDangerousGitReset(tokens []string) (reason, alternative string) {
 func gitResetTarget(args []string) (string, bool) {
 	for _, f := range args {
 		// A bare "--" ends the revisions, so a target written after it is a
-		// pathspec and this invocation names none (gt-63sz).
+		// pathspec and this invocation names none.
 		if f == "--" {
 			return "", false
 		}
@@ -3670,7 +3664,7 @@ func gitResetTarget(args []string) (string, bool) {
 // remote-tracking ref where the matcher can read one:
 // `git reset --soft "$(git rev-parse origin/main)"`, `git reset --soft $BASE`
 // and `BASE=$(git rev-parse origin/main); git reset --soft $BASE` all reset
-// onto the remote's tip, and all three were allowed (gt-tao2j). The
+// onto the remote's tip, and all three were allowed. The
 // nested-command walk does not close this: it runs the substitution as a
 // command of its own, and `git rev-parse origin/main` is not a reset.
 //
@@ -3708,7 +3702,7 @@ const gitCleanReason = "git clean -f/--force deletes untracked files irreversibl
 // fragments present anywhere in the token list. Containment matched the words
 // wherever they landed, so a refinery merge step whose `test -f .git/MERGE_HEAD`
 // supplied the "-f" and whose `echo "clean"` supplied the "clean" was rejected
-// as a git clean (gt-775d). A mention behind a text-only command (echo, grep,
+// as a git clean. A mention behind a text-only command (echo, grep,
 // gt mail) is not an invocation; anything else is, the fail-closed reading
 // inCommandPosition states.
 //
@@ -3740,7 +3734,7 @@ const gitResetHardReason = "Hard reset discards all uncommitted changes irrevers
 
 // matchesGitResetHard blocks a `git reset` invocation carrying --hard.
 //
-// Structured like matchesGitClean, and for the same reason (gt-24lz6): the
+// Structured like matchesGitClean, and for the same reason: the
 // words are one invocation — "git" running, "reset" as its subcommand,
 // "--hard" among that invocation's own arguments — not three fragments free
 // to land anywhere in the token list. Containment matched them wherever they
@@ -3793,7 +3787,7 @@ var ddlDestructionPatterns = []struct {
 //
 // The verb and its object must be adjacent within one shell segment, with the
 // verb in command position — the same one-invocation reading as
-// matchesGitClean (gt-24lz6). Containment asked only that the two words appear
+// matchesGitClean. Containment asked only that the two words appear
 // somewhere in the token list, so a compound line with "drop" in one segment
 // and an unrelated "table" in another was rejected as SQL destruction.
 //
@@ -3839,7 +3833,7 @@ const goCleanSharedCacheAlternative = "Alternative: use 'go test -count=1' for a
 // combined with other clean flags (e.g. 'go clean -x -cache'). The go binary
 // may be path-qualified (/usr/local/go/bin/go), and Go's flag package accepts
 // one or two leading dashes and a =value suffix, so --modcache and
-// -modcache=true wipe the cache too (gt-5jir5). tokens must
+// -modcache=true wipe the cache too. tokens must
 // be lowercased, shell-aware tokens (see shellTokenize). inClean resets at
 // every shell operator so a flag on an unrelated LATER command on the same
 // line (e.g. "go clean -i; ls -la -cache") is never mistaken for one of
@@ -3870,7 +3864,7 @@ func matchesGoCleanSharedCache(tokens []string) (reason, alternative string) {
 // global -C dir flag (Go >= 1.20) may sit between the binary and the
 // subcommand. Without the walk, `go -C /tmp clean -modcache` reaches `clean`
 // with the directory before it, not `go`, and the invocation read as a plain
-// `clean` (gt-t7p80). Naming the invocation back to the operator needs the
+// `clean`. Naming the invocation back to the operator needs the
 // binary's own position, so the index is returned rather than a yes/no.
 //
 // The walk back from tokens[i] consumes exactly what -C costs: the flag in
@@ -3885,7 +3879,7 @@ func matchesGoCleanSharedCache(tokens []string) (reason, alternative string) {
 // to be a -C argument: a directory named `go` — `go -C /tmp/go test ./...` —
 // has the binary's own basename, so testing the word first named the directory
 // as the binary and the held invocation was spelled back as "/tmp/go test
-// ./...", which is no command at all (gt-7cmjp).
+// ./...", which is no command at all.
 func goBinaryBefore(tokens []string, i int) int {
 	for j := i - 1; j >= 0; j-- {
 		if isGoDirFlagValue(tokens[j]) {
@@ -3915,7 +3909,7 @@ func goSubcommandBefore(tokens []string, i int) bool {
 // between the binary and the subcommand: findInvocation requires the
 // subcommand to follow the binary directly, so a whole-module
 // `go -C /tmp test ./...` reached it as no invocation at all and the
-// full-suite HOLD never fired (gt-soohm).
+// full-suite HOLD never fired.
 func findGoSubcommand(tokens []string, sub string) int {
 	for i, tok := range tokens {
 		if tok == sub && goSubcommandBefore(tokens, i) {
@@ -3936,7 +3930,7 @@ var goBinaryNamePattern = regexp.MustCompile(`^go(tip|\d+(\.\d+)*((alpha|beta|rc
 // isGoBinaryName reports whether name is a Go toolchain binary. A `clean` run
 // through any of them wipes the same shared cache, so a versioned binary — a
 // pre-release no less than a release, and the same name golang.org/dl
-// installs — is not a reason to miss the subcommand (gt-y6mhx, gt-7cmjp).
+// installs — is not a reason to miss the subcommand.
 func isGoBinaryName(name string) bool {
 	return goBinaryNamePattern.MatchString(name)
 }
@@ -3972,7 +3966,7 @@ func isGoCleanSharedCacheFlag(tok string) bool {
 }
 
 // polecatFullSuiteUncachedReason is the block text for an uncached
-// whole-module 'go test' from a polecat seat (gt-v4r0x).
+// whole-module 'go test' from a polecat seat.
 const polecatFullSuiteUncachedReason = "'go test -count=1' over the whole module (./...) recompiles every package from scratch and discards each result, saturating the Go build cache and this shared host"
 
 const polecatFullSuiteUncachedAlternative = "Alternative: run 'make presubmit' — it lints, builds, and tests only the packages your branch changed against origin/main " +
@@ -3985,12 +3979,12 @@ const polecatFullSuiteUncachedAlternative = "Alternative: run 'make presubmit' �
 // order — recompiles and relinks every package and throws the results away,
 // so a seat that runs it competes with the very gate it is waiting on. Two
 // runs plus a landing gate on 10-03 drove load to 45-55 and stretched the
-// gate from ~30s to 5m02s (gt-v4r0x). 'make presubmit' already tests only
+// gate from ~30s to 5m02s. 'make presubmit' already tests only
 // the changed packages, so a seat has no need for the full-tree form.
 //
 // The invocation is located by its subcommand (goSubcommandBefore), not by a
 // 'go' token abutting 'test', so the -C dir flag between the two hides
-// nothing (gt-soohm).
+// nothing.
 //
 // Only the full-tree form is blocked. A plain cached 'go test ./...' (no
 // -count=1) reuses the shared cache and stays allowed; scoped uncached runs
@@ -4057,15 +4051,15 @@ func fullSuiteUncachedGoTest(rest []string) bool {
 // idle for a full-suite start to be permitted; below it the start is HELD
 // (exit 2, retryable). It is the barrier the rig's Host Hygiene directive
 // sets for running a full suite on the operator's shared host, and the
-// guard's job is to hold what that rule holds (gt-6rieh).
+// guard's job is to hold what that rule holds.
 const idleGateCPUIdleThreshold = 25
 
 // idleGateAlternative is the HOLD banner's suggested next step. The first
 // sentence is true of every held command and is fixed; the second names the
 // command that was actually held (heldAction), because advice to run a
 // different target — a fixed "use GOFLAGS=-p=8 make test" — cost a polecat
-// held on 'make build' a second full-module run instead of the one it wanted
-// (gt-p7g2m). GOFLAGS=-p=8 caps go's build parallelism for either target.
+// held on 'make build' a second full-module run instead of the one it wanted.
+// GOFLAGS=-p=8 caps go's build parallelism for either target.
 func idleGateAlternative(heldAction string) string {
 	return fmt.Sprintf("Wait 2 minutes and re-run this exact command; it will pass once the CPU is at least %d%% idle. ", idleGateCPUIdleThreshold) +
 		fmt.Sprintf("Avoid bare '%s' at full parallelism — use GOFLAGS=-p=8 %s.", heldAction, heldAction)
@@ -4073,8 +4067,8 @@ func idleGateAlternative(heldAction string) string {
 
 // idleGateHeldAction reports the held invocation's own spelling ("" when the
 // command is not gated). The HOLD banner names it back to the operator: a
-// polecat held on 'make build' must not be told to run the test suite
-// (gt-p7g2m), so the advice line is built from what was actually matched
+// polecat held on 'make build' must not be told to run the test suite,
+// so the advice line is built from what was actually matched
 // rather than a fixed target.
 //
 // It detects an unwrapped full-suite start: 'go test ./...', 'go build ./...',
@@ -4097,12 +4091,11 @@ func idleGateAlternative(heldAction string) string {
 // shared walk (segmentWalkRoot, over cdWalkRoot/dirChangeTarget: "&&" and ";"
 // carry the change, a "||" whose left cd resolves and a cd the shell refuses
 // both leave the directory unknown, and the hook cwd is the fallback) — and
-// held when the directory is one the walk cannot place at all (gt-ofj05).
+// held when the directory is one the walk cannot place at all.
 // Judging every segment against the hook cwd instead let an agent whose cwd is
 // a non-Go tree run the whole module suite with 'cd <go tree> && make test' —
-// the make target resolved in the non-Go tree, where it is not the module's
-// (gt-me4vs), the same hole the container-suite and test-scope rules had
-// (gt-5mc21).
+// the make target resolved in the non-Go tree, where it is not the module's,
+// the same hole the container-suite and test-scope rules had.
 func idleGateHeldAction(proc guardProcess, command string) string {
 	return idleGateHeldActionWith(proc, command, dangerousReadTokens)
 }
@@ -4193,7 +4186,7 @@ func idleGateHeldSegment(tokens []string, cwd string, cwdKnown bool) string {
 // operator as it was written, from the binary through the whole-repo argument
 // at sub+1 — "go test ./..." for the plain form, and "go -C /tmp test ./..."
 // when the -C dir flag sits between the two, so the advice line names the tree
-// the command actually runs in (gt-soohm). tokens is original-case (what the
+// the command actually runs in. tokens is original-case (what the
 // operator typed); lower is its lowercased twin, whose indices are the same
 // and which located the subcommand at sub.
 func goWholeRepoInvocation(tokens, lower []string, sub int) string {
@@ -4228,7 +4221,7 @@ func wholeRepoArgFollows(tokens []string, idx int) bool {
 // the host. ok is false when the sample could not take the reading, which
 // the gate reads as no evidence of a busy host. Only a command the gate
 // matched reaches this sample, so a gated suite start pays for it and no
-// other command does (gt-6rieh).
+// other command does.
 func actualHostCPUIdle() (cpuIdle float64, ok bool) {
 	idle := hoststat.Sample(context.Background()).CPUIdle
 	if idle == nil {
@@ -4241,7 +4234,7 @@ func actualHostCPUIdle() (cpuIdle float64, ok bool) {
 // printDangerousBlock's BLOCKED banner since this command is expected to
 // succeed on retry, not to be avoided entirely. heldAction is the gated
 // invocation evaluateIdleGate matched, named in the banner's advice line so
-// the suggestion matches the command it held (gt-p7g2m).
+// the suggestion matches the command it held.
 func printIdleGateHold(w io.Writer, cpuIdle float64, command, heldAction string) {
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "╔══════════════════════════════════════════════════════════════════╗")
@@ -4284,7 +4277,7 @@ var gitOptionsWithValue = map[string]bool{
 // invocation, each confined to its own shell segment so a later command in the
 // chain (&&, ;, |) never lends its words to an earlier one. git may be a path
 // (/usr/bin/git) and may carry global options (-C dir, -c k=v) before the
-// subcommand (gt-yapnr).
+// subcommand.
 func gitSubcommandArgs(tokens []string, sub string) [][]string {
 	var out [][]string
 	for _, segment := range splitShellSegments(tokens) {
