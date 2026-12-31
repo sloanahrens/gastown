@@ -9,8 +9,7 @@ import (
 
 // Classify is a fixed table over every kind: the pipeline kinds are pipeline
 // only when someone owns them or they wait on something, review-backlog is
-// always pipeline, and everything else, unknown kinds included, is act
-// (gt-x3qra).
+// always pipeline, and everything else, unknown kinds included, is act.
 func TestClassifyTableOverEveryKind(t *testing.T) {
 	t.Parallel()
 	pipelineWhenOwned := map[Kind]bool{KindRejectedTwice: true, KindTierSweepRed: true, KindRiskPath: true}
@@ -39,7 +38,7 @@ func TestClassifyTableOverEveryKind(t *testing.T) {
 }
 
 // A state item written before the owner and waiting-on fields existed reads
-// back unchanged, and an item without them writes without them (gt-x3qra).
+// back unchanged, and an item without them writes without them.
 func TestItemOwnerFieldsAreOmittedWhenEmpty(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)

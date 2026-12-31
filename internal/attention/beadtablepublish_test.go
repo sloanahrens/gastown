@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// TestHostBeadTablePublishTables pins the judge's kind, rule, flags and owner (gt-9twyk1).
+// TestHostBeadTablePublishTables pins the judge's kind, rule, flags and owner.
 func TestHostBeadTablePublishTables(t *testing.T) {
 	t.Parallel()
 
@@ -28,7 +28,7 @@ func TestHostBeadTablePublishTables(t *testing.T) {
 	}
 }
 
-// TestBeadTablePublishItems is the freshness arithmetic (gt-9twyk1).
+// TestBeadTablePublishItems is the freshness arithmetic.
 func TestBeadTablePublishItems(t *testing.T) {
 	t.Parallel()
 

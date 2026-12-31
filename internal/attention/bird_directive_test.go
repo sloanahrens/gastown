@@ -6,7 +6,7 @@ import (
 )
 
 // TestBirdDirectiveItem pins one key per bird, the :unreadable key for an entry
-// whose updated_at cannot be read, and a summary naming the bird (gt-0r15s5).
+// whose updated_at cannot be read, and a summary naming the bird.
 func TestBirdDirectiveItem(t *testing.T) {
 	t.Parallel()
 
@@ -24,7 +24,7 @@ func TestBirdDirectiveItem(t *testing.T) {
 }
 
 // TestBirdDirectiveRule pins the kind's rule, flags and owner: listed under
-// bird.directives, not waking, overseer-owned (gt-0r15s5).
+// bird.directives, not waking, overseer-owned.
 func TestBirdDirectiveRule(t *testing.T) {
 	t.Parallel()
 

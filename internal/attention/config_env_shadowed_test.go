@@ -6,7 +6,7 @@ import "testing"
 // container shadows resolves to config.env_shadowed, which asks the operator
 // action without waking anyone, and belongs to the overseer, who removes the
 // stale settings entry. A rule that fell to info would leave the stale entry
-// standing; a rule nobody owns is a queue row with no reader (gt-ih19g6).
+// standing; a rule nobody owns is a queue row with no reader.
 func TestConfigEnvShadowedItemRaisesTheAskRule(t *testing.T) {
 	t.Parallel()
 	it := Item{Kind: KindConfigEnvShadowed, Key: configEnvShadowedKeyForTest}

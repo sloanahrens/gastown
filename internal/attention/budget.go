@@ -15,7 +15,7 @@ const tierBudgetListMax = 10
 // TierBudgetItem returns an item for a budget run with any overrun or an
 // unreadable log. It lists confirmed non-wall overruns, wall overruns whose
 // package has no confirmed CPU overrun, and every unconfirmed non-wall overrun.
-// It returns false only when Over is empty and the log was readable (hq-jk295).
+// It returns false only when Over is empty and the log was readable.
 func TierBudgetItem(r tiersweep.BudgetRecord) (Item, bool) {
 	confirmedCPU := map[string]bool{}
 	for _, o := range r.Over {
@@ -102,7 +102,7 @@ func TierBudgetItem(r tiersweep.BudgetRecord) (Item, bool) {
 
 const tierBudgetStaleAfter = 72 * time.Hour
 
-// TierBudgetStaleItem returns an item when the daily unit tier time-budget check has no finished record within tierBudgetStaleAfter of now or has none at all, and none when the log was unreadable (hq-jk295).
+// TierBudgetStaleItem returns an item when the daily unit tier time-budget check has no finished record within tierBudgetStaleAfter of now or has none at all, and none when the log was unreadable.
 func TierBudgetStaleItem(r tiersweep.BudgetRecord, now time.Time) (Item, bool) {
 	if r.Unreadable != "" || (!r.At.IsZero() && now.Sub(r.At) <= tierBudgetStaleAfter) {
 		return Item{}, false

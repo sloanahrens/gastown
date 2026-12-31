@@ -12,7 +12,7 @@ import (
 
 // TestTierBudgetItem pins the item's cases: confirmed overruns cut after ten,
 // wall overruns listed apart, unconfirmed CPU, unmeasured and other-kind
-// overruns named, unreadable runs, and no item only when empty (hq-jk295).
+// overruns named, unreadable runs, and no item only when empty.
 func TestTierBudgetItem(t *testing.T) {
 	t.Parallel()
 	over := func(pkg, kind string, secs float64, ok bool) tiersweep.BudgetOver {
@@ -147,7 +147,7 @@ func TestTierBudgetWallFigures(t *testing.T) {
 	}
 }
 
-// TestTierBudgetStaleItem pins the stale-check cases (hq-jk295).
+// TestTierBudgetStaleItem pins the stale-check cases.
 func TestTierBudgetStaleItem(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)

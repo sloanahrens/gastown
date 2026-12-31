@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// TestHostDesktopPruneTables pins the judge's kind, rule, flags and owner (gt-xweapi).
+// TestHostDesktopPruneTables pins the judge's kind, rule, flags and owner.
 func TestHostDesktopPruneTables(t *testing.T) {
 	t.Parallel()
 
@@ -27,7 +27,7 @@ func TestHostDesktopPruneTables(t *testing.T) {
 	}
 }
 
-// TestDesktopPruneItems is the freshness arithmetic (gt-xweapi).
+// TestDesktopPruneItems is the freshness arithmetic.
 func TestDesktopPruneItems(t *testing.T) {
 	t.Parallel()
 
