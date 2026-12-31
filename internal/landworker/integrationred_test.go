@@ -15,7 +15,9 @@ import (
 // integrationRedTestBeads is the package's beads fake with one failing op.
 type integrationRedTestBeads struct {
 	*beadsfake.Fake
-	failOn string // "list", "create", "comment", "show" or "update"
+	failOn   string // "list", "create", "comment", "show" or "update"
+	metadata string // when set, Show returns the bead with these bytes as its metadata
+	updates  int    // the number of Update calls
 }
 
 func (b *integrationRedTestBeads) List(o beads.ListOptions) ([]*beads.Issue, error) {
@@ -42,9 +44,16 @@ func (b *integrationRedTestBeads) Show(id string) (*beads.Issue, error) {
 	if b.failOn == "show" {
 		return nil, errors.New("show failed")
 	}
-	return b.Fake.Show(id)
+	is, err := b.Fake.Show(id)
+	if is != nil && b.metadata != "" {
+		cp := *is
+		cp.Metadata = []byte(b.metadata)
+		is = &cp
+	}
+	return is, err
 }
 func (b *integrationRedTestBeads) Update(id string, o beads.UpdateOptions) error {
+	b.updates++
 	if b.failOn == "update" {
 		return errors.New("update failed")
 	}
@@ -329,17 +338,20 @@ func TestIntegrationRedFileRecordsRedCommit(t *testing.T) {
 		name       string
 		reds       []string // the commits filed, in order
 		isAncestor func(a, d string) (bool, error)
-		want       string // the red commit the one bead holds
+		want       string   // the red commit the one bead holds
+		logHas     []string // substrings one logged line must all contain, when set
 	}{
-		{"create", []string{"c1"}, nil, "c1"},
-		{"comment moves to a newer commit", []string{"c1", "c2"}, none, "c2"},
-		{"late red of an ancestor keeps the mark", []string{"c2", "c1"}, c1Before, "c2"},
-		{"unreadable ancestry writes", []string{"c2", "c1"}, unreadable, "c1"},
+		{"create", []string{"c1"}, nil, "c1", nil},
+		{"comment moves to a newer commit", []string{"c1", "c2"}, none, "c2", nil},
+		{"late red of an ancestor keeps the mark", []string{"c2", "c1"}, c1Before, "c2", nil},
+		{"unreadable ancestry writes", []string{"c2", "c1"}, unreadable, "c1", []string{"git failed", "recording c1"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			bd := &integrationRedTestBeads{Fake: beadsfake.New()}
-			r := &IntegrationRed{Rig: "gastown", Beads: bd, IsAncestor: tc.isAncestor}
+			var logs []string
+			r := &IntegrationRed{Rig: "gastown", Beads: bd, IsAncestor: tc.isAncestor,
+				Logf: func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }}
 			for _, c := range tc.reds {
 				if err := r.File(PostLand{BeadID: "gt-land-" + c, Commit: c}, []IntegrationFinding{a}); err != nil {
 					t.Fatal(err)
@@ -356,6 +368,16 @@ func TestIntegrationRedFileRecordsRedCommit(t *testing.T) {
 			if got, err := redCommit(is); err != nil || got != tc.want {
 				t.Fatalf("red_commit %q, err %v; want %q", got, err, tc.want)
 			}
+			if tc.logHas != nil && !slices.ContainsFunc(logs, func(l string) bool {
+				for _, s := range tc.logHas {
+					if !strings.Contains(l, s) {
+						return false
+					}
+				}
+				return true
+			}) {
+				t.Fatalf("logs %q; want one line with all of %q", logs, tc.logHas)
+			}
 		})
 	}
 }
@@ -369,6 +391,26 @@ func TestIntegrationRedFileReturnsAFailedRedCommitWrite(t *testing.T) {
 		if err := r.File(PostLand{BeadID: "gt-land1", Commit: "c1"}, []IntegrationFinding{{"red a", "commit c1: a failed"}}); err == nil || !strings.Contains(err.Error(), failOn+" failed") {
 			t.Fatalf("File with %s failing returned %v", failOn, err)
 		}
+	}
+}
+
+// TestIntegrationRedFileReturnsAnUnreadableRedCommit: a stored mark that is not a
+// string fails File, naming red_commit and the bead, and writes nothing.
+func TestIntegrationRedFileReturnsAnUnreadableRedCommit(t *testing.T) {
+	t.Parallel()
+	bd := &integrationRedTestBeads{Fake: beadsfake.New()}
+	is, err := bd.Create(beads.CreateOptions{Title: "red a", Labels: []string{LabelPostLandIntegrationRed}, Priority: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bd.metadata = `{"red_commit":3}`
+	r := &IntegrationRed{Rig: "gastown", Beads: bd}
+	err = r.File(PostLand{BeadID: "gt-land1", Commit: "c1"}, []IntegrationFinding{{"red a", "commit c1: a failed"}})
+	if err == nil || !strings.Contains(err.Error(), "red_commit") || !strings.Contains(err.Error(), is.ID) {
+		t.Fatalf("File returned %v; want an error naming red_commit and %s", err, is.ID)
+	}
+	if bd.updates != 0 {
+		t.Fatalf("File called Update %d times; want none for an unreadable mark", bd.updates)
 	}
 }
 
