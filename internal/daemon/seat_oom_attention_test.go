@@ -17,7 +17,7 @@ const seatOOMKill = `{"rig":"gastown","polecat":"capable","bead":"gt-abc12","end
 // TestSeatOOM: the newest row of a seat in the window decides, so a kill raises
 // one high item naming its seat, bead, count and limit, and a later clean or
 // unknown-count row clears it or decides nothing; a read error is returned and a
-// missing file is not (gt-a6pwoe).
+// missing file is not.
 func TestSeatOOM(t *testing.T) {
 	t.Parallel()
 	if c := collectorFor(t, &attentionSources{}, attention.KindSeatOOM); c.collect == nil || c.owns == nil {

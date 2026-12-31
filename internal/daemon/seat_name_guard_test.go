@@ -21,7 +21,7 @@ var seatNameGuardNow = time.Date(2026, 11, 14, 19, 40, 0, 0, time.UTC)
 
 // TestSeatNameGuardPassesOverAStaleSandboxName is the dispatcher's draw: a free
 // name whose gateway sandbox is in phase Error is not drawn, the next free name
-// is, and the line names the stale sandbox (gt-zapy97).
+// is, and the line names the stale sandbox.
 func TestSeatNameGuardPassesOverAStaleSandboxName(t *testing.T) {
 	t.Parallel()
 	guard := NewSeatNameGuard([]sandbox.Entry{
@@ -60,7 +60,7 @@ func TestSeatNameGuardPassesOverAStaleSandboxName(t *testing.T) {
 
 // TestSeatNameGuardRaisesTheStaleSeatItem is the second box: the stale sandbox
 // raises seat-sandbox-stale:<name>, naming the phase and how long it has been
-// in it (gt-zapy97).
+// in it.
 func TestSeatNameGuardRaisesTheStaleSeatItem(t *testing.T) {
 	t.Parallel()
 	guard := NewSeatNameGuard([]sandbox.Entry{{Name: "gt-dag", Phase: "Error"}}, seatNameGuardNow)
@@ -86,7 +86,7 @@ func TestSeatNameGuardRaisesTheStaleSeatItem(t *testing.T) {
 
 // TestSeatNameGuardQuotesTheSandboxNameDeleteCommand: the sandbox name comes
 // from the gateway's listing, so the suggested delete command carries it as one
-// quoted shell word, never as a second argument or a flag (gt-xrt3pb).
+// quoted shell word, never as a second argument or a flag.
 func TestSeatNameGuardQuotesTheSandboxNameDeleteCommand(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -119,7 +119,7 @@ func TestSeatNameGuardQuotesTheSandboxNameDeleteCommand(t *testing.T) {
 
 // TestSeatNameGuardLineWarnsBeforeTheDeleteCommand: a failed sandbox may hold
 // unsaved work, so the dispatcher line names the check and the runbook before
-// the delete command, which stays quoted after them (gt-1h6tbf).
+// the delete command, which stays quoted after them.
 func TestSeatNameGuardLineWarnsBeforeTheDeleteCommand(t *testing.T) {
 	t.Parallel()
 	guard := NewSeatNameGuard([]sandbox.Entry{{Name: "gt-dag", Phase: "Error"}}, seatNameGuardNow)
@@ -146,7 +146,7 @@ func TestSeatNameGuardLineWarnsBeforeTheDeleteCommand(t *testing.T) {
 
 // TestSeatNameGuardItemWarnsBeforeTheDeleteCommand: the attention item's summary
 // names the check and the runbook before the delete command; key and severity
-// are unchanged (gt-h88z0p).
+// are unchanged.
 func TestSeatNameGuardItemWarnsBeforeTheDeleteCommand(t *testing.T) {
 	t.Parallel()
 	guard := NewSeatNameGuard([]sandbox.Entry{{Name: "gt-dag", Phase: "Error"}}, seatNameGuardNow)
@@ -177,7 +177,7 @@ func TestSeatNameGuardItemWarnsBeforeTheDeleteCommand(t *testing.T) {
 
 // TestSeatNameGuardPointsAPendingDeleteAtTheRunbook: a delete the gateway
 // refuses as pending has no other way forward, so the line and the item name
-// the runbook section after the delete command (gt-nv1ulr).
+// the runbook section after the delete command.
 func TestSeatNameGuardPointsAPendingDeleteAtTheRunbook(t *testing.T) {
 	t.Parallel()
 	const pointer = `; if the delete answers "driver operation is still pending", follow docs/sandbox-rescue-runbook.md, "A delete refused as pending"`
@@ -197,7 +197,7 @@ func TestSeatNameGuardPointsAPendingDeleteAtTheRunbook(t *testing.T) {
 
 // TestGatewaySandboxListingBoundsTheReadWithTheCallersTimeout: the one listing
 // the attention collector and the sling tick share applies the caller's bound
-// to the gateway call (gt-xrt3pb).
+// to the gateway call.
 func TestGatewaySandboxListingBoundsTheReadWithTheCallersTimeout(t *testing.T) {
 	t.Parallel()
 	const timeout = time.Minute
@@ -224,7 +224,7 @@ func TestGatewaySandboxListingBoundsTheReadWithTheCallersTimeout(t *testing.T) {
 
 // TestSeatNameGuardLeavesReadyAndAbsentNamesAlone is the third box: a sandbox
 // the gateway reports Ready, a phase it does not leave on its own, and a name
-// with no sandbox at all are unaffected (gt-zapy97).
+// with no sandbox at all are unaffected.
 func TestSeatNameGuardLeavesReadyAndAbsentNamesAlone(t *testing.T) {
 	t.Parallel()
 	guard := NewSeatNameGuard([]sandbox.Entry{
@@ -252,7 +252,7 @@ func TestSeatNameGuardLeavesReadyAndAbsentNamesAlone(t *testing.T) {
 // TestSeatNameGuardCollectorCarriesTheAgeAcrossTicks drives the production
 // collector: the daemon's guard keeps the first reading of a stale sandbox, so
 // a later heartbeat's item names the age, and the sandbox leaving the listing
-// clears the item (gt-zapy97).
+// clears the item.
 func TestSeatNameGuardCollectorCarriesTheAgeAcrossTicks(t *testing.T) {
 	t.Parallel()
 	entries := []sandbox.Entry{{Name: "gt-dag", Phase: "Error"}}
@@ -290,7 +290,7 @@ func TestSeatNameGuardCollectorCarriesTheAgeAcrossTicks(t *testing.T) {
 
 // TestSeatNameGuardCollectorReportsAListingFailure: a listing that cannot be
 // read raises no item and reports the error, so collectAttention keeps the
-// previous tick's items rather than clearing them (gt-zapy97).
+// previous tick's items rather than clearing them.
 func TestSeatNameGuardCollectorReportsAListingFailure(t *testing.T) {
 	t.Parallel()
 	d := seatNameGuardDaemon(t)
@@ -309,7 +309,7 @@ func TestSeatNameGuardCollectorReportsAListingFailure(t *testing.T) {
 
 // TestSeatNameGuardCollectorKeepsTheStaleItemWhenTheListingFails drives the
 // merge the failed collector's report goes through: the previous tick's stale
-// item is kept, and another kind's item is not (gt-zapy97, gt-xrt3pb).
+// item is kept, and another kind's item is not.
 func TestSeatNameGuardCollectorKeepsTheStaleItemWhenTheListingFails(t *testing.T) {
 	t.Parallel()
 	d := seatNameGuardDaemon(t)
@@ -337,7 +337,7 @@ func TestSeatNameGuardCollectorKeepsTheStaleItemWhenTheListingFails(t *testing.T
 
 // TestSeatNameGuardCollectorReportsAnUnreadableProfileList: a town settings read
 // that fails is an unread answer, not a town with no gateway, so the collector
-// reports it and does not ask the gateway (gt-zapy97).
+// reports it and does not ask the gateway.
 func TestSeatNameGuardCollectorReportsAnUnreadableProfileList(t *testing.T) {
 	t.Parallel()
 	d := seatNameGuardDaemon(t)
@@ -364,7 +364,7 @@ func TestSeatNameGuardCollectorReportsAnUnreadableProfileList(t *testing.T) {
 
 // TestSeatNameGuardCollectorLeavesAHostOnlyTownAlone: a town that declares no
 // sandbox profile runs no gateway, so the collector asks it nothing and raises
-// nothing (gt-zapy97).
+// nothing.
 func TestSeatNameGuardCollectorLeavesAHostOnlyTownAlone(t *testing.T) {
 	t.Parallel()
 	d := seatNameGuardDaemon(t)
@@ -392,7 +392,7 @@ func TestSeatNameGuardCollectorLeavesAHostOnlyTownAlone(t *testing.T) {
 // and one seat-sandbox-stale item once it has been outside Ready for
 // sandboxstuck.After. A gateway time already past that threshold raises the
 // item on the first tick, first seen at that time. Provisioning is not a
-// failure phase, so no name is kept out of the draw (gt-u9qatj, gt-euv5r8).
+// failure phase, so no name is kept out of the draw.
 func TestSeatNameGuardRaisesAStuckSandbox(t *testing.T) {
 	t.Parallel()
 	d := seatNameGuardDaemon(t)
@@ -455,7 +455,7 @@ func TestSeatNameGuardRaisesAStuckSandbox(t *testing.T) {
 // collector: once a Provisioning sandbox has been outside Ready for
 // sandboxstuck.After, its item carries the Ready reason the status seam
 // reports, asked of the default gateway the listing reads; a failed-phase
-// sandbox's item is left alone and its name is never asked (gt-m7s2wf).
+// sandbox's item is left alone and its name is never asked.
 func TestSeatNameGuardStuckItemNamesTheReadyReason(t *testing.T) {
 	t.Parallel()
 	d := seatNameGuardDaemon(t)
@@ -511,7 +511,7 @@ func TestSeatNameGuardStuckItemNamesTheReadyReason(t *testing.T) {
 // TestSeatNameGuardStuckItemSurvivesAFailedRead drives the production
 // collector with a status seam that errors: the collector reports no error and
 // the stuck item stays, saying the reason was not read and carrying none of the
-// error's text (gt-m7s2wf).
+// error's text.
 func TestSeatNameGuardStuckItemSurvivesAFailedRead(t *testing.T) {
 	t.Parallel()
 	d := seatNameGuardDaemon(t)
@@ -542,7 +542,7 @@ func TestSeatNameGuardStuckItemSurvivesAFailedRead(t *testing.T) {
 
 // TestSeatNameGuardStuckReasonStopsAtTheTickDeadline: a tick whose context is
 // already done asks the gateway nothing for the stuck item, and the item stays,
-// saying the reason was not read (gt-m7s2wf).
+// saying the reason was not read.
 func TestSeatNameGuardStuckReasonStopsAtTheTickDeadline(t *testing.T) {
 	t.Parallel()
 	d := seatNameGuardDaemon(t)
@@ -587,8 +587,7 @@ type seatNameGuardTick struct {
 
 // TestSeatNameGuardObserve is the guard's picture across listings: a name is
 // trimmed, an empty name is ignored, a phase change starts the clock again, the
-// same failure keeps it, and a Since later than now is replaced by now
-// (gt-xtwkwg).
+// same failure keeps it, and a Since later than now is replaced by now.
 func TestSeatNameGuardObserve(t *testing.T) {
 	t.Parallel()
 	now := seatNameGuardNow
@@ -637,7 +636,7 @@ func TestSeatNameGuardObserve(t *testing.T) {
 
 // TestSeatNameGuardPolecats is the pool's refusal: only a sandbox named for a
 // polecat of the rig's prefix, with one name after the prefix and no slash,
-// keeps that polecat out of the draw (gt-xtwkwg).
+// keeps that polecat out of the draw.
 func TestSeatNameGuardPolecats(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -663,7 +662,7 @@ func TestSeatNameGuardPolecats(t *testing.T) {
 }
 
 // TestSeatNameGuardFindings: findings come back sorted by name whichever order
-// the listing named the sandboxes in (gt-xtwkwg).
+// the listing named the sandboxes in.
 func TestSeatNameGuardFindings(t *testing.T) {
 	t.Parallel()
 	want := []string{"gt-dag", "gt-nux"}
@@ -689,7 +688,7 @@ func TestSeatNameGuardFindings(t *testing.T) {
 
 // TestSeatNameGuardItems: an item's age runs from the first reading in the
 // current phase, and a reading in the future is an age of zero, not a negative
-// one (gt-xtwkwg).
+// one.
 func TestSeatNameGuardItems(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

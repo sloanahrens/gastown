@@ -12,7 +12,7 @@ import (
 // TestSeatNameGuardHoldsAnUnrecordedStoppedSandbox: a Stopped sandbox that no
 // seat record names keeps its seat name out of the draw, first seen at the
 // tick; a recorded stop, a live sandbox and no record reader do not. A record
-// that cannot be read holds its name and returns its error (gt-nk5sja).
+// that cannot be read holds its name and returns its error.
 func TestSeatNameGuardHoldsAnUnrecordedStoppedSandbox(t *testing.T) {
 	t.Parallel()
 	holdNow := seatNameGuardNow.Add(3 * time.Minute)
@@ -56,8 +56,7 @@ func TestSeatNameGuardHoldsAnUnrecordedStoppedSandbox(t *testing.T) {
 }
 
 // TestSeatNameGuardLeavesAFailingNameToObserve: a name Observe already holds
-// keeps its phase and first-seen time, and its record is not read again
-// (gt-nk5sja).
+// keeps its phase and first-seen time, and its record is not read again.
 func TestSeatNameGuardLeavesAFailingNameToObserve(t *testing.T) {
 	t.Parallel()
 	guard := NewSeatNameGuard([]sandbox.Entry{{Name: "gt-dag", Phase: "Error"}}, seatNameGuardNow)

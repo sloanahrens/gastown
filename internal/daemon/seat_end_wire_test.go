@@ -19,7 +19,7 @@ import (
 // stored and its outbox and transcript pulls skipped; a seat with no readable
 // record of its own, no comment, an unreadable bead or a predecessor's comment,
 // runs the pulls the end always ran; a record that cannot be stored keeps the
-// seat, the only copy of what it shipped (gt-g73e2q).
+// seat, the only copy of what it shipped.
 func TestSeatEndRecordWire(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC)
@@ -56,7 +56,7 @@ func TestSeatEndRecordWire(t *testing.T) {
 			f.seatDirs()
 			f.writeSeatRecordAt(start)
 			if tt.brokenStart {
-				// An unreadable sandbox record now keeps the seat (gt-42okop), so an
+				// An unreadable sandbox record now keeps the seat, so an
 				// unknown start is a record that carries no start stamp.
 				f.writeSeatRecordAt(time.Time{})
 			}

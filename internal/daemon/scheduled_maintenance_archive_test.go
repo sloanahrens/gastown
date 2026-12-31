@@ -247,7 +247,7 @@ func TestMaintenanceArchivesNewCommitsBeforeGc(t *testing.T) {
 // plus the hashes archived at it, not commit_order. A flatten replaces the
 // history with one root commit dated after the watermark; the run archives it
 // and every commit after it exactly once, and a second run over the same log
-// repeats neither the boundary commits nor anything below them (gt-7nxj4).
+// repeats neither the boundary commits nor anything below them.
 func TestMaintenanceCommitCursorSurvivesAFlatten(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -318,7 +318,7 @@ func TestMaintenanceCommitCursorSurvivesAFlatten(t *testing.T) {
 // commits the pre-flatten check counts — the dolt_log hashes no archive file
 // holds — so a commit dated before the watermark but missing from the files is
 // archived on the next run, exactly once, and the check then finds every log
-// hash in the set (gt-98eug).
+// hash in the set.
 func TestMaintenanceCommitExportSelectsByArchivedHashSet(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -1221,8 +1221,7 @@ func TestMaintenanceArchivesNewEventsRows(t *testing.T) {
 // ending at the newest written created_at minus the lookback and skips the ids
 // the watermark holds. A row inserted with an earlier created_at but not yet
 // archived is written exactly once; a row already in the set is not written
-// again; a row older than the window is the accepted limit and is not read
-// (gt-7nxj4).
+// again; a row older than the window is the accepted limit and is not read.
 func TestMaintenanceEventsCursorReadsBackThroughTheLookbackWindow(t *testing.T) {
 	t.Parallel()
 	columns := []string{"id", "issue_id", "created_at"}
@@ -1473,7 +1472,7 @@ func TestAppendArchiveTableRefusesAnUnreadablePath(t *testing.T) {
 
 // TestMaintenanceArchiveEventsRollsBackAFailedExport: rows written before the
 // watermark record fails are rolled back, so the file does not hold rows ahead
-// of the unadvanced watermark the next run would read again (gt-7nxj4).
+// of the unadvanced watermark the next run would read again.
 func TestMaintenanceArchiveEventsRollsBackAFailedExport(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -1517,7 +1516,7 @@ func TestMaintenanceArchiveEventsRollsBackAFailedExport(t *testing.T) {
 
 // TestMaintenanceArchiveRunsWhileALandingPassIsInFlight: the step only reads,
 // so a landing pass in flight does not defer it — waiting for a quiet moment
-// left the archive unrun for days (gt-3b4iou). The gc behind it still waits for
+// left the archive unrun for days. The gc behind it still waits for
 // the landing pass, as the write side always has.
 func TestMaintenanceArchiveRunsWhileALandingPassIsInFlight(t *testing.T) {
 	t.Parallel()
@@ -1585,7 +1584,7 @@ func TestMaintenanceArchiveBoundsTheWholeStep(t *testing.T) {
 
 // TestMaintenanceArchiveReportsAFailedRollback: an export that wrote rows and
 // then cannot undo them reports the failed rollback, so the leftover is visible
-// rather than read as a clean export (gt-7nxj4).
+// rather than read as a clean export.
 func TestMaintenanceArchiveReportsAFailedRollback(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -1679,7 +1678,7 @@ func TestEventsArchiveQueryReadsTheLookbackWindow(t *testing.T) {
 // BackupEventsPage statements, each ending LIMIT 200, with the collector's
 // cursor passed as it is: empty at/id for the first page with no window start
 // (no WHERE), the window start and first id with one, and the last row of a
-// full page for the next page (gt-g7vt04).
+// full page for the next page.
 func TestDoltArchiveEventsSendsKeysetPages(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -1745,7 +1744,7 @@ func TestDoltArchiveEventsSendsKeysetPages(t *testing.T) {
 
 // TestMaintenanceArchiveEventsPageFailureWritesNothing: a page query that
 // fails returns its error and writes no events file or watermark for that
-// database (gt-g7vt04).
+// database.
 func TestMaintenanceArchiveEventsPageFailureWritesNothing(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -1774,7 +1773,7 @@ func TestMaintenanceArchiveEventsPageFailureWritesNothing(t *testing.T) {
 // text (doltArchiveLogQuery) against an in-process MySQL engine, not a Go fake
 // that would only repeat its WHERE clause: an archived hash is excluded
 // whatever its date, a commit dated before the others is still selected, and
-// rows come back oldest first (gt-98eug).
+// rows come back oldest first.
 func TestCommitArchiveQuerySelectsByArchivedHashSet(t *testing.T) {
 	t.Parallel()
 	ctx, engine := newCommitArchiveEngine(t)
@@ -1798,8 +1797,7 @@ func TestCommitArchiveQuerySelectsByArchivedHashSet(t *testing.T) {
 
 // TestCommitArchiveQueryLeavesTheRestForTheNextRun: the export reads at most
 // the default commit bound per run; the rest are read by the next run from the
-// widened archived set, so the pre-flatten check's remainder shrinks to zero
-// (gt-98eug).
+// widened archived set, so the pre-flatten check's remainder shrinks to zero.
 func TestCommitArchiveQueryLeavesTheRestForTheNextRun(t *testing.T) {
 	t.Parallel()
 	ctx, engine := newCommitArchiveEngine(t)
@@ -1834,7 +1832,7 @@ func TestCommitArchiveQueryLeavesTheRestForTheNextRun(t *testing.T) {
 
 // archiveEngineMu lets one test at a time use an in-process engine: building one
 // rewrites go-mysql-server's global status variables, which every other engine's
-// session and queries read (gt-4rc7yf).
+// session and queries read.
 var archiveEngineMu sync.Mutex
 
 // holdArchiveEngine takes archiveEngineMu until t ends. It is registered before
@@ -1946,7 +1944,7 @@ func TestFirstUnarchivedCommitsStopsReadingAtTheBound(t *testing.T) {
 
 // TestEventsArchiveFirstReadIsBounded: a table with more rows than the per-run
 // bound is exported in bounded runs, oldest first; the next run reads the rest
-// from the advanced watermark, and no row is lost or written twice (gt-3w3hk).
+// from the advanced watermark, and no row is lost or written twice.
 func TestEventsArchiveFirstReadIsBounded(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -2008,7 +2006,7 @@ func TestEventsArchiveFirstReadIsBounded(t *testing.T) {
 
 // TestEventsArchiveRefusesAnIncompatibleHeader: appending to a file whose
 // header differs from the events table's current columns fails that database's
-// export, keeps its watermark, and names the database in the log (gt-3w3hk).
+// export, keeps its watermark, and names the database in the log.
 func TestEventsArchiveRefusesAnIncompatibleHeader(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -2047,7 +2045,7 @@ func TestEventsArchiveRefusesAnIncompatibleHeader(t *testing.T) {
 
 // TestEventsArchiveRefusesAnUnreadableHeader: a file that cannot be read as a
 // gzip CSV has no header the export can check, so the export is refused rather
-// than appended to blind (gt-3w3hk).
+// than appended to blind.
 func TestEventsArchiveRefusesAnUnreadableHeader(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -2081,7 +2079,7 @@ func TestEventsArchiveRefusesAnUnreadableHeader(t *testing.T) {
 
 // TestCheckEventsArchiveHeaderRefusals: a file the checker cannot open, or one
 // whose first record is not a CSV header, is refused, so no export appends
-// under a header it could not compare (gt-3w3hk).
+// under a header it could not compare.
 func TestCheckEventsArchiveHeaderRefusals(t *testing.T) {
 	t.Parallel()
 	columns := []string{"id", "created_at"}
@@ -2118,7 +2116,7 @@ func TestCheckEventsArchiveHeaderRefusals(t *testing.T) {
 
 // TestEventsArchiveBatchRefusals: an events result set the archive cannot read,
 // or one without the watermark's columns, is an error rather than an empty
-// batch the watermark would walk past (gt-3w3hk).
+// batch the watermark would walk past.
 func TestEventsArchiveBatchRefusals(t *testing.T) {
 	t.Parallel()
 	openRows := func(t *testing.T, server *archiveFakeServer) (*sql.DB, *sql.Rows) {
@@ -2160,7 +2158,7 @@ func TestEventsArchiveBatchRefusals(t *testing.T) {
 // TestDoltArchiveEventsRefusesAnUnreadableWatermark: the read's bound counts
 // only rows the watermark does not hold, so an unreadable watermark refuses the
 // read before it opens a connection instead of counting archived rows against
-// the bound (gt-3w3hk).
+// the bound.
 func TestDoltArchiveEventsRefusesAnUnreadableWatermark(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -2182,7 +2180,7 @@ func TestDoltArchiveEventsRefusesAnUnreadableWatermark(t *testing.T) {
 
 // TestArchiveTightensAnExistingLooseDirectory: the step sets an archive
 // directory that already exists to 0700, and a mode it cannot set is logged
-// once without failing the run (gt-3w3hk).
+// once without failing the run.
 func TestArchiveTightensAnExistingLooseDirectory(t *testing.T) {
 	t.Parallel()
 
@@ -2365,7 +2363,7 @@ func eventsArchiveEngineAnswer(ctx *gmssql.Context, engine *sqle.Engine) func(qu
 
 // TestArchiveLimitsDefaultTo5000: with neither setting present the archive step
 // reads the 5000-row default for each batch, the behavior before the settings
-// existed (gt-s6srv). The bounded reads at the default are driven by
+// existed. The bounded reads at the default are driven by
 // TestEventsArchiveFirstReadIsBounded and TestFirstUnarchivedCommitsStopsReadingAtTheBound,
 // so this test only pins the unset section to the defaults and builds no
 // fixture as large as them.
@@ -2388,7 +2386,7 @@ func TestArchiveLimitsDefaultTo5000(t *testing.T) {
 
 // TestArchiveLimitsComeFromConfig: small archive_commit_limit and
 // archive_events_limit settings bound the production reads, and each run's
-// watermark advances past exactly the rows it wrote (gt-s6srv).
+// watermark advances past exactly the rows it wrote.
 func TestArchiveLimitsComeFromConfig(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -2482,7 +2480,7 @@ func TestArchiveLimitsComeFromConfig(t *testing.T) {
 
 // TestMaintenanceArchiveRefusesABadLimitSetting: a negative batch bound is a
 // configuration error: the step archives nothing, escalates once naming the
-// key, and skips every database's gc (gt-s6srv).
+// key, and skips every database's gc.
 func TestMaintenanceArchiveRefusesABadLimitSetting(t *testing.T) {
 	t.Parallel()
 	bad := -1
@@ -2533,7 +2531,7 @@ func TestMaintenanceArchiveRefusesABadLimitSetting(t *testing.T) {
 // TestArchiveLoopTakesSeveralBatchesInOneCycle: a database 12 commits behind
 // with archive_commit_limit 5 is fully archived by one call to the step, in
 // three batches of 5, 5 and the short 2; its watermark ends at the last commit
-// written and the file holds all 12 rows (gt-o4sk8.1).
+// written and the file holds all 12 rows.
 func TestArchiveLoopTakesSeveralBatchesInOneCycle(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -2586,7 +2584,7 @@ func TestArchiveLoopTakesSeveralBatchesInOneCycle(t *testing.T) {
 
 // TestArchiveEventsLoopTakesSeveralBatchesInOneCycle: the events export takes
 // the same batches in one call — 12 rows with archive_events_limit 5 — and its
-// watermark ends at the last row written (gt-o4sk8.1).
+// watermark ends at the last row written.
 func TestArchiveEventsLoopTakesSeveralBatchesInOneCycle(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -2643,7 +2641,7 @@ func TestArchiveEventsLoopTakesSeveralBatchesInOneCycle(t *testing.T) {
 // TestEventsArchiveRunCursorResumesAndResetsPerRun: one run's second batch
 // starts paging after the first batch's last row, so a row backdated before
 // row 1 is not read by that run; a new run starts again from the watermark
-// minus the lookback, so it reads that row then (gt-1fj2lv).
+// minus the lookback, so it reads that row then.
 func TestEventsArchiveRunCursorResumesAndResetsPerRun(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -2716,7 +2714,7 @@ func TestEventsArchiveRunCursorResumesAndResetsPerRun(t *testing.T) {
 // TestEventsArchiveReReadDropsRunCursor: when a batch's first page is all
 // archived by the watermark, the re-read past it starts from that page's newest
 // created_at instead of the run's cursor, so the rows after the page are still
-// archived (gt-1fj2lv).
+// archived.
 func TestEventsArchiveReReadDropsRunCursor(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -2762,7 +2760,7 @@ func TestEventsArchiveReReadDropsRunCursor(t *testing.T) {
 // TestArchiveEventsLoopKeepsGoingPastTheLookbackReRead: the events read
 // re-reads its lookback window, so a page it returns can carry rows the
 // watermark already holds. A full page the export filters down to a few fresh
-// rows must not end the loop while more rows are still behind (gt-o4sk8.1).
+// rows must not end the loop while more rows are still behind.
 func TestArchiveEventsLoopKeepsGoingPastTheLookbackReRead(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -2833,7 +2831,7 @@ func TestArchiveEventsLoopKeepsGoingPastTheLookbackReRead(t *testing.T) {
 // already holds while rows after them are still behind. The export must read
 // past that page, not end the batch there: with five archived rows warm and a
 // five-row page over twelve hourly rows, one maintenance call still archives
-// all twelve (gt-o4sk8.1).
+// all twelve.
 func TestArchiveEventsFullPageOfArchivedRowsAdvances(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -2920,7 +2918,7 @@ func TestArchiveEventsFullPageOfArchivedRowsAdvances(t *testing.T) {
 // one page share a created_at and the first page is already archived, the read
 // cannot move past them. Ending the loop quietly would leave the database
 // behind on every cycle with nothing in the log, so the export fails, keeps the
-// watermark and names the cause (gt-o4sk8.1).
+// watermark and names the cause.
 func TestArchiveEventsOneTimestampFillingAPageFailsVisibly(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -2973,7 +2971,7 @@ func TestArchiveEventsOneTimestampFillingAPageFailsVisibly(t *testing.T) {
 // TestArchiveEventsRefusesAnUndateableArchivedPage: moving the read past a
 // full page of archived rows needs the page's newest created_at. A row the
 // export cannot date fails the batch and keeps the watermark, rather than
-// leaving the read where it was (gt-o4sk8.1).
+// leaving the read where it was.
 func TestArchiveEventsRefusesAnUndateableArchivedPage(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -3020,7 +3018,7 @@ func TestArchiveEventsRefusesAnUndateableArchivedPage(t *testing.T) {
 // bounds every database's extra batches. Once the first database's second
 // batch ends past the budget it takes no third one, and the next database still
 // takes its first. Both stop with history behind, so both are marked unarchived
-// and their gc is skipped (gt-o4sk8.1, gt-s5edka).
+// and their gc is skipped.
 func TestArchiveLoopStopsAtTheBudgetButEveryDatabaseGetsABatch(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -3081,8 +3079,7 @@ func TestArchiveLoopStopsAtTheBudgetButEveryDatabaseGetsABatch(t *testing.T) {
 
 // TestArchiveLoopStopsWhenNothingIsBehindOrThereIsNoProgress: a database with
 // no fresh rows costs one read and writes no file, and a batch that records the
-// watermark it started with ends the loop rather than repeating itself
-// (gt-o4sk8.1).
+// watermark it started with ends the loop rather than repeating itself.
 func TestArchiveLoopStopsWhenNothingIsBehindOrThereIsNoProgress(t *testing.T) {
 	t.Parallel()
 
@@ -3141,7 +3138,7 @@ func TestArchiveLoopStopsWhenNothingIsBehindOrThereIsNoProgress(t *testing.T) {
 
 // TestArchiveLoopStopsWhenABatchFailsMidLoop: a failure after a full batch ends
 // the loop, keeps the watermark that batch recorded, and names the export in one
-// escalation (gt-o4sk8.1).
+// escalation.
 func TestArchiveLoopStopsWhenABatchFailsMidLoop(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -3197,8 +3194,7 @@ const archiveTestMaxBatches = 3
 
 // TestArchiveLoopHasAnIterationBound: a read that never runs dry ends at the
 // per-cycle batch bound even when the injected clock never reaches the
-// deadline, says so, and marks the database unarchived so its gc is skipped
-// (gt-o4sk8.1, gt-s5edka).
+// deadline, says so, and marks the database unarchived so its gc is skipped.
 func TestArchiveLoopHasAnIterationBound(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -3249,7 +3245,7 @@ func TestArchiveBatchBoundDefaultsToTheConstant(t *testing.T) {
 // commit export stops at the archive_budget after a full batch may still be
 // behind, so it is marked unarchived, its gc is skipped, and the stop line
 // names the export and says why. A database that finished in the same run
-// still gets its gc (gt-s5edka).
+// still gets its gc.
 func TestMaintenanceArchiveBudgetStopSkipsGcOfThatDatabase(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -3306,7 +3302,7 @@ func TestMaintenanceArchiveBudgetStopSkipsGcOfThatDatabase(t *testing.T) {
 
 // TestMaintenanceArchiveBatchCapSkipsGcOfThatDatabase: a database whose export
 // ends at the per-cycle batch bound is marked unarchived, its gc is skipped,
-// and the stop line names the export and says why (gt-s5edka).
+// and the stop line names the export and says why.
 func TestMaintenanceArchiveBatchCapSkipsGcOfThatDatabase(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -3352,7 +3348,7 @@ func TestMaintenanceArchiveBatchCapSkipsGcOfThatDatabase(t *testing.T) {
 
 // TestMaintenanceArchiveEventsStopSkipsGcOfThatDatabase: an events export that
 // stops at the archive_budget counts the same as a commit export's — the
-// database is marked unarchived and its gc is skipped (gt-s5edka).
+// database is marked unarchived and its gc is skipped.
 func TestMaintenanceArchiveEventsStopSkipsGcOfThatDatabase(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -3410,7 +3406,7 @@ func TestMaintenanceArchiveEventsStopSkipsGcOfThatDatabase(t *testing.T) {
 
 // TestMaintenanceArchiveCaughtUpDatabasesStillGc: a database whose batch came
 // back short finished, so it is not marked unarchived and its gc runs in the
-// same cycle (gt-s5edka).
+// same cycle.
 func TestMaintenanceArchiveCaughtUpDatabasesStillGc(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -3438,7 +3434,7 @@ func TestMaintenanceArchiveCaughtUpDatabasesStillGc(t *testing.T) {
 // TestMaintenanceArchiveNoProgressStopLeavesDatabaseUnmarked: a full batch that
 // records the watermark it started with ends the export, and unlike a budget or
 // batch-bound stop it leaves nothing known behind: the database is not marked
-// unarchived, so its gc runs in the same cycle with no "skipped" line (gt-fa5sjm).
+// unarchived, so its gc runs in the same cycle with no "skipped" line.
 func TestMaintenanceArchiveNoProgressStopLeavesDatabaseUnmarked(t *testing.T) {
 	t.Parallel()
 
@@ -3500,7 +3496,7 @@ func TestMaintenanceArchiveNoProgressStopLeavesDatabaseUnmarked(t *testing.T) {
 
 // TestMaintenanceArchiveStopRaisesNoAttentionItem: a stop leaves the cycle's
 // outcome as a clean run's and raises no attention item, while an export that
-// fails still raises exactly one item and keeps its watermark (gt-s5edka).
+// fails still raises exactly one item and keeps its watermark.
 func TestMaintenanceArchiveStopRaisesNoAttentionItem(t *testing.T) {
 	t.Parallel()
 
@@ -3581,7 +3577,7 @@ func TestMaintenanceArchiveStopRaisesNoAttentionItem(t *testing.T) {
 // TestArchiveBudgetSetting: archive_budget unset reads ten minutes and "10m"
 // parses; a value below a minute, above the step's 30-minute timeout, or one
 // that does not parse is refused naming the key, and the step archives nothing
-// and runs no gc (gt-o4sk8.1).
+// and runs no gc.
 func TestArchiveBudgetSetting(t *testing.T) {
 	t.Parallel()
 
@@ -3645,7 +3641,7 @@ func TestArchiveBudgetSetting(t *testing.T) {
 
 // TestArchiveLimitsRefuseABadSettingAtTheRead: each production read refuses a
 // bound it cannot parse before opening a connection, so a caller that bypasses
-// the step's own check still fails closed and names the key (gt-s6srv).
+// the step's own check still fails closed and names the key.
 func TestArchiveLimitsRefuseABadSettingAtTheRead(t *testing.T) {
 	t.Parallel()
 	bad := -1
@@ -3704,8 +3700,8 @@ func TestArchiveLimitsRefuseABadSettingAtTheRead(t *testing.T) {
 
 // With an external Dolt server the history archive still runs before the
 // night's backup — the new commits are in the archive file when the backup
-// starts (gt-il6fuf) — and the gc that follows the backup now runs too, over
-// SQL, with the server's list and the week alone deciding (gt-lc16x3).
+// starts — and the gc that follows the backup now runs too, over
+// SQL, with the server's list and the week alone deciding.
 func TestMaintenanceArchiveRunsOnAnExternalServerBeforeBackupAndGC(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -3745,7 +3741,7 @@ func TestMaintenanceArchiveRunsOnAnExternalServerBeforeBackupAndGC(t *testing.T)
 
 // A run that follows nights with no archive catches up: every commit past the
 // stored watermark is written once, in order, and the watermark moves to the
-// newest one (gt-il6fuf).
+// newest one.
 func TestMaintenanceArchiveRemoteRunAfterSkippedNightsCatchesUp(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)

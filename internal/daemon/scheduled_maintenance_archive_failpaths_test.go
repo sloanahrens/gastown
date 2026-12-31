@@ -18,7 +18,7 @@ import (
 
 // The failure paths of the archive's readers and writers. The readers run on
 // an injected pool opener over a fake driver, so every refusal is reachable
-// without a Dolt server (gt-7nxj4).
+// without a Dolt server.
 
 // refusingWriter fails every write, the way a full disk does.
 type refusingWriter struct{}
@@ -487,7 +487,7 @@ func (r *archiveFakeRows) Next(dest []driver.Value) error {
 
 // TestEventsArchiveRowsKeepsNullDistinctFromEmpty: a NULL cell and an empty
 // string archive as different fields, and a value that is literally the NULL
-// marker is escaped rather than read back as a NULL (gt-7nxj4).
+// marker is escaped rather than read back as a NULL.
 func TestEventsArchiveRowsKeepsNullDistinctFromEmpty(t *testing.T) {
 	t.Parallel()
 	open := archiveFakeOpener(t, &archiveFakeServer{
@@ -624,7 +624,7 @@ func TestDoltArchiveLogFailures(t *testing.T) {
 
 // TestDoltArchiveLogKeepsNullMessageDistinctFromEmpty: a commit whose message
 // is NULL and one whose message is empty string archive as different fields,
-// as the events archive does (gt-7nxj4).
+// as the events archive does.
 func TestDoltArchiveLogKeepsNullMessageDistinctFromEmpty(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -735,7 +735,7 @@ func TestDoltArchiveEventsFailures(t *testing.T) {
 // TestUnarchivedEvents: the status count reads an open events result set with
 // the archive's own scanner, counts only the ids the watermark does not hold,
 // and refuses a result set it cannot read or one without the key columns
-// rather than reporting zero (gt-98eug).
+// rather than reporting zero.
 func TestUnarchivedEvents(t *testing.T) {
 	t.Parallel()
 

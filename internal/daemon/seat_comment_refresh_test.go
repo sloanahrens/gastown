@@ -30,7 +30,7 @@ func (r *seatCommentReader) Comments(string) ([]beads.Comment, error) {
 	return r.comments, nil
 }
 
-// A new comment refreshes the seat's TASK.md once, its own comment does not, and a failed read or refresh is retried next tick (gt-tudbcw).
+// A new comment refreshes the seat's TASK.md once, its own comment does not, and a failed read or refresh is retried next tick.
 func TestSeatCommentRefresh(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 1, 2, 3, 4, 0, 0, time.UTC)
@@ -79,7 +79,7 @@ func TestSeatCommentRefresh(t *testing.T) {
 }
 
 // A delivery logs one line naming the seat, bead and newest comment's time, and a
-// failed refresh logs its error on the retry line (gt-o30ezq).
+// failed refresh logs its error on the retry line.
 func TestSeatCommentRefreshLogsEachDelivery(t *testing.T) {
 	t.Parallel()
 	reader := &seatCommentReader{comments: []beads.Comment{{ID: "c1", Author: "overseer", CreatedAt: "2026-01-02T04:04:00Z"}}}
@@ -112,7 +112,7 @@ func TestSeatCommentRefreshLogsEachDelivery(t *testing.T) {
 }
 
 // A comment on a closed bead logs one line and records the comment as handled;
-// a newer comment is judged again (gt-9xaaa5).
+// a newer comment is judged again.
 func TestSeatCommentRefreshClosedBeadStopsRetrying(t *testing.T) {
 	t.Parallel()
 	reader := &seatCommentReader{comments: []beads.Comment{{ID: "c1", Author: "overseer", CreatedAt: "2026-01-02T04:04:00Z"}}}
@@ -142,7 +142,7 @@ func TestSeatCommentRefreshClosedBeadStopsRetrying(t *testing.T) {
 }
 
 // A refresh that reports nothing written logs no delivery line for that tick, names
-// the failure on the retry line, and the next tick tries again (gt-o30ezq).
+// the failure on the retry line, and the next tick tries again.
 func TestSeatCommentRefreshNothingWrittenRetries(t *testing.T) {
 	t.Parallel()
 	reader := &seatCommentReader{comments: []beads.Comment{{ID: "c1", Author: "overseer", CreatedAt: "2026-01-02T04:04:00Z"}}}

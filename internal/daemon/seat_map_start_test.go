@@ -73,7 +73,7 @@ func TestCheckSeatMapAtStart(t *testing.T) {
 
 // A helper that refuses proves nothing about the start unless Run calls it: a
 // daemon that never reaches the check starts on a map the operator cannot have
-// meant, and no test above notices (gt-uo9u3).
+// meant, and no test above notices.
 func TestRunRefusesStartOnInvalidSeatMap(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
