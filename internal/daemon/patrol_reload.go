@@ -95,7 +95,7 @@ func (d *Daemon) currentPatrolFailure() *patrolLoadFailure {
 }
 
 // reloadPatrolConfig is the heartbeat step that picks up an edit to the patrol
-// config (gt-6frjqf). It runs first in every heartbeat, so the rest of the
+// config. It runs first in every heartbeat, so the rest of the
 // heartbeat reads the edit. It parses only when a file's stamp changed since
 // the last read, so an unchanged file is not reparsed and a failure is logged
 // once per change.

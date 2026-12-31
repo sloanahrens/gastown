@@ -14,8 +14,8 @@ import (
 // gt-ima2 / gt-gxpwc: a patrol driven only by an in-process ticker resets its
 // countdown on every daemon restart, so a host restarting the daemon faster
 // than the ticker's interval starves the patrol outright — jsonl_git_backup
-// and wisp_reaper both did this in practice (gt-gxpwc), the same class
-// compactor_dog was fixed for (gt-ima2).
+// and wisp_reaper both did this in practice, the same class
+// compactor_dog was fixed for.
 //
 // evaluatePatrolDue is now the one function every ticker-driven patrol in
 // this package calls to decide due-ness, so this test walks a restart
@@ -234,7 +234,7 @@ func TestEvaluatePatrolDueWarnsOfCorruptRecordBesideInMemoryTime(t *testing.T) {
 // The in-memory completion is kept without its monotonic reading. The persisted
 // record has none, and a due-ness check that subtracts one from the other counts
 // wall time only when both lack it; with a reading kept, a host sleep after a
-// failed save would not age the interval (gt-cekkh). Checked by value, so no
+// failed save would not age the interval. Checked by value, so no
 // sleep is needed to see it.
 func TestPatrolLastRunMemoryKeepsNoMonotonicReading(t *testing.T) {
 	t.Parallel()

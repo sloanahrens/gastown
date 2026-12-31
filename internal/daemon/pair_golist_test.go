@@ -23,7 +23,7 @@ func goListLog(degraded bool) string {
 
 // unreadJobLogPairAPI answers like fakePairAPI but fails the log read of one job
 // only, so a log that cannot be read is not always the first one and the streak
-// counted before it must survive the failure (gt-deyufn).
+// counted before it must survive the failure.
 type unreadJobLogPairAPI struct {
 	*fakePairAPI
 	unreadJob int64

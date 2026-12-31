@@ -19,7 +19,7 @@ func (alertSenderPanicNotifier) Escalate(context.Context, notify.Escalation) err
 	panic("send boom")
 }
 
-// A panic in an async alert sender is recovered and logged once, naming the key (gt-34q8yd).
+// A panic in an async alert sender is recovered and logged once, naming the key.
 func TestPatrolGuardAlertSenders(t *testing.T) {
 	t.Parallel()
 	t.Run("raiseDoltAlert", func(t *testing.T) {
@@ -68,7 +68,7 @@ func escalateLogLines(got string) string {
 }
 
 // A panic under the guard is recovered, not re-raised, and recorded once as
-// patrol:<name>, which the heartbeat-step-panic collector raises (gt-5s29no).
+// patrol:<name>, which the heartbeat-step-panic collector raises.
 func TestRecoverPatrolPanicRecordsThePanic(t *testing.T) {
 	t.Parallel()
 	t0 := time.Date(2026, 12, 23, 3, 0, 0, 0, time.UTC)
@@ -92,7 +92,7 @@ func TestRecoverPatrolPanicRecordsThePanic(t *testing.T) {
 	}
 }
 
-// guardIteration recovers each panic and records it under patrol:<name> (gt-u3le78).
+// guardIteration recovers each panic and records it under patrol:<name>.
 func TestGuardIterationRecoversEachPanic(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -113,7 +113,7 @@ func TestGuardIterationRecoversEachPanic(t *testing.T) {
 	})
 }
 
-// assertPatrolPanicRecorded checks the one recorded panic is patrol:<name> (gt-5s29no).
+// assertPatrolPanicRecorded checks the one recorded panic is patrol:<name>.
 func assertPatrolPanicRecorded(t *testing.T, d *Daemon, name string) {
 	t.Helper()
 	recs := d.heartbeatPanics.since(time.Time{})

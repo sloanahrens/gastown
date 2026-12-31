@@ -14,7 +14,7 @@ import (
 
 // assertNoLandingWorkerRun fails unless the town records no landing_worker
 // completion. A missing file is a town that has recorded no run at all, which
-// is what the negative cases expect (gt-zv3ndb).
+// is what the negative cases expect.
 func assertNoLandingWorkerRun(t *testing.T, d *Daemon) {
 	t.Helper()
 	runs, err := ReadPatrolLastRuns(d.config.TownRoot)
@@ -32,8 +32,8 @@ func assertNoLandingWorkerRun(t *testing.T, d *Daemon) {
 // TestPatrolLastRunLandingWorkerRecordsAPass pins the landing_worker row's
 // last-run record: a completed pass, even one that found nothing, is a run,
 // while a pass that does not start — the patrol disabled — and a pass cut
-// short by shutdown record none (gt-zv3ndb). A held landing is the negative
-// rows of TestPatrolLastRunLandingWorkerHeldIsNotARun (gt-9jbyfx).
+// short by shutdown record none. A held landing is the negative
+// rows of TestPatrolLastRunLandingWorkerHeldIsNotARun.
 func TestPatrolLastRunLandingWorkerRecordsAPass(t *testing.T) {
 	t.Parallel()
 
@@ -104,8 +104,7 @@ func TestPatrolLastRunLandingWorkerRecordsAPass(t *testing.T) {
 // the row: a landing hold stops the pass before it starts, so a held town
 // records no landing_worker completion. Both ways a hold goes on are covered —
 // a job's in-memory hold and the overseer's landing.hold file read by the
-// heartbeat — so the record cannot claim a cadence the worker did not run at
-// (gt-9jbyfx).
+// heartbeat — so the record cannot claim a cadence the worker did not run at.
 func TestPatrolLastRunLandingWorkerHeldIsNotARun(t *testing.T) {
 	t.Parallel()
 

@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// TestPatrolTickChanges names only the patrols whose config cadence differs from the running ticker's (gt-nod7i5).
+// TestPatrolTickChanges names only the patrols whose config cadence differs from the running ticker's.
 func TestPatrolTickChanges(t *testing.T) {
 	t.Parallel()
 	cfg := func(p *PatrolsConfig) *DaemonPatrolConfig { return &DaemonPatrolConfig{Patrols: p} }
@@ -45,7 +45,7 @@ func TestPatrolTickChanges(t *testing.T) {
 	}
 }
 
-// TestPatrolTickerRecordsItsCadence checks the cadence patrolTicker records by name (gt-nod7i5).
+// TestPatrolTickerRecordsItsCadence checks the cadence patrolTicker records by name.
 func TestPatrolTickerRecordsItsCadence(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{logger: log.New(&lockedBuffer{}, "", 0)}
@@ -62,7 +62,7 @@ func writeOverrunSettings(t *testing.T, path, iv string) {
 	writeJSONFile(t, path, map[string]any{"type": "town-settings", "version": 1, "daemon": map[string]any{"type": "daemon-patrol-config", "version": 1, "patrols": map[string]any{"overrun_guard": map[string]any{"enabled": true, "interval": iv}}}})
 }
 
-// A reload logs the start cadence the running ticker keeps, also over reloads in a row (gt-nod7i5).
+// A reload logs the start cadence the running ticker keeps, also over reloads in a row.
 func TestPatrolReloadLogsTickChanges(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -102,7 +102,7 @@ func TestPatrolReloadLogsTickChanges(t *testing.T) {
 	}
 }
 
-// A reload that changes the spec_dispatch interval logs that the ticker and the idle gap keep the old cadence (gt-rgy2xo).
+// A reload that changes the spec_dispatch interval logs that the ticker and the idle gap keep the old cadence.
 func TestPatrolReloadLogsSpecDispatchKeeps(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -125,7 +125,7 @@ func TestPatrolReloadLogsSpecDispatchKeeps(t *testing.T) {
 	}
 }
 
-// A failed load keeps the config in force and logs no cadence line (gt-oyqprd). Start 20m (cadence 5m) differs from the default's cadence (nil config, 1m), so a loop that ran on nil would print one.
+// A failed load keeps the config in force and logs no cadence line. Start 20m (cadence 5m) differs from the default's cadence (nil config, 1m), so a loop that ran on nil would print one.
 func TestPatrolReloadFailedLoadLogsNoTickChange(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

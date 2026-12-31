@@ -386,7 +386,7 @@ func TestPairReadyRaisesOneItemForBothImages(t *testing.T) {
 // the values file naming the old commit, so through the file the green commit
 // the daemon already runs reads as newer. Judged against the commit the daemon
 // runs, that green is the running one, and a pair-ready item for it would
-// advertise a roll that is already done (gt-4mx0vs).
+// advertise a roll that is already done.
 func TestPairReadyRaisesNoReadyItemForTheBuildTheDaemonRuns(t *testing.T) {
 	t.Parallel()
 	fx := newPairFixture(t)
@@ -612,10 +612,10 @@ func TestPairReadyUnreadableSkewRaisesNoReadyItem(t *testing.T) {
 // TestPairReadyImagesAnswerForAnUnreadableCommit: the tier sweep asks the pair
 // check whether a commit's images are published before it re-runs the build. A
 // commit the check could not read answers neither failed nor published, which
-// the sweep reads as unanswered and never as a success (gt-ogt6jh, gt-opkfch).
+// the sweep reads as unanswered and never as a success.
 // A published pair whose bd pin's schema level cannot be read is one such
 // commit: the pass holds the unreadable item in place of the pair-ready item, so
-// the images are unmeasured (gt-5f0kue, gt-gyeeni).
+// the images are unmeasured.
 func TestPairReadyImagesAnswerForAnUnreadableCommit(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1192,7 +1192,7 @@ func TestPairReadyA404ReadsAsNoGreenRefs(t *testing.T) {
 // TestPairReadyReadsTheRepositoryOnlyAfterA404: a 404 from the refs listing is
 // the only thing a repository read disambiguates. A listing that answers is
 // judged with no repository read, so a repository read that would fail cannot
-// fail that pass; a 404 costs one read, not one per pass (gt-zuovzb).
+// fail that pass; a 404 costs one read, not one per pass.
 func TestPairReadyReadsTheRepositoryOnlyAfterA404(t *testing.T) {
 	t.Parallel()
 	t.Run("a good listing reads no repository and judges the greens", func(t *testing.T) {
@@ -1267,7 +1267,7 @@ func TestPairReadyOneBranchsFailedReadKeepsThePass(t *testing.T) {
 // TestPairReadyKindsHaveTheirOwnCollector: the pair items and the check's
 // unreadable items are two kinds from one read, so each has a collector of its
 // own. Each collector returns only its kind, and a failed collector keeps only
-// the previous items of its kind (gt-4nlpw8).
+// the previous items of its kind.
 func TestPairReadyKindsHaveTheirOwnCollector(t *testing.T) {
 	t.Parallel()
 	ready := attention.Item{Key: "deploy-pair-ready:gastown:" + pairGreen12, Kind: attention.KindDeployPairReady}
