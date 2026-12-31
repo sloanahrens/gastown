@@ -11,7 +11,7 @@ import (
 )
 
 // specStepClock is a clock a test moves by hand, so a step's reported time is
-// the amount the test's lint advanced it by, with no sleep (gt-dld6qn).
+// the amount the test's lint advanced it by, with no sleep.
 type specStepClock struct {
 	mu  sync.Mutex
 	now time.Time
@@ -31,7 +31,7 @@ func (c *specStepClock) advance(d time.Duration) {
 
 // TestSpecDispatchCandidateStepsSumPerStep is the acceptance case: two
 // candidates whose lint takes different amounts of the tick's clock report the
-// sum under the lint step (gt-dld6qn).
+// sum under the lint step.
 func TestSpecDispatchCandidateStepsSumPerStep(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown(
@@ -54,7 +54,7 @@ func TestSpecDispatchCandidateStepsSumPerStep(t *testing.T) {
 }
 
 // TestSpecDispatchCandidateStepsHeldTick: a held tick runs no candidate, so it
-// reports no step time and never lints (gt-dld6qn).
+// reports no step time and never lints.
 func TestSpecDispatchCandidateStepsHeldTick(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown(cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z"))
@@ -71,7 +71,7 @@ func TestSpecDispatchCandidateStepsHeldTick(t *testing.T) {
 }
 
 // TestSpecDispatchCandidateStepsNilTimer: a caller handed no timer still runs
-// the step it wraps and reports no time (gt-dld6qn).
+// the step it wraps and reports no time.
 func TestSpecDispatchCandidateStepsNilTimer(t *testing.T) {
 	t.Parallel()
 	var steps *specCandidateSteps
@@ -88,7 +88,7 @@ func TestSpecDispatchCandidateStepsNilTimer(t *testing.T) {
 
 // TestSpecDispatchCandidateStepsEstimateSum: two candidates whose estimate
 // takes different amounts of the tick's clock report the sum under the estimate
-// step (gt-wga76n).
+// step.
 func TestSpecDispatchCandidateStepsEstimateSum(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown(
@@ -113,7 +113,7 @@ func TestSpecDispatchCandidateStepsEstimateSum(t *testing.T) {
 
 // TestSpecDispatchCandidateStepsEstimateHeldBefore: a candidate the tick holds
 // before the story-point step is never estimated, so its estimate time is not
-// in the report (gt-wga76n).
+// in the report.
 func TestSpecDispatchCandidateStepsEstimateHeldBefore(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown(
@@ -144,7 +144,7 @@ func TestSpecDispatchCandidateStepsEstimateHeldBefore(t *testing.T) {
 }
 
 // TestSpecDispatchCandidateStepsEstimateHoldsCounted: the step that holds a
-// bead for splitting is still timed under estimate (gt-wga76n).
+// bead for splitting is still timed under estimate.
 func TestSpecDispatchCandidateStepsEstimateHoldsCounted(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown(cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z"))
@@ -170,7 +170,7 @@ func TestSpecDispatchCandidateStepsEstimateHoldsCounted(t *testing.T) {
 
 // TestSpecDispatchCandidateStepsLineNamesTheStepsInNameOrder: the cost line
 // names each candidates-phase step with its summed time in name order, so the
-// line reads the same from run to run (gt-3xfcel).
+// line reads the same from run to run.
 func TestSpecDispatchCandidateStepsLineNamesTheStepsInNameOrder(t *testing.T) {
 	t.Parallel()
 	steps := map[string]time.Duration{
@@ -185,7 +185,7 @@ func TestSpecDispatchCandidateStepsLineNamesTheStepsInNameOrder(t *testing.T) {
 }
 
 // TestSpecDispatchCandidateStepsLineUnchangedWithNone: a tick whose candidates
-// phase timed no step prints the line it always has (gt-3xfcel).
+// phase timed no step prints the line it always has.
 func TestSpecDispatchCandidateStepsLineUnchangedWithNone(t *testing.T) {
 	t.Parallel()
 	want := "tick cost: 0 bd read call(s) outside the sling path in 1.5s; 3 sling(s) in parallel, slowest 900ms"

@@ -198,7 +198,6 @@ func TestSpecDispatchDoesNotHoldThePairOnABareSpelling(t *testing.T) {
 // half of the rule: an open bead the board carries is a claim only when the
 // tick gets it onto a seat. A bead held for planning is never slung, so holding
 // its same-file candidate would hold that file for as long as the plan waits
-// (gt-n6jbw).
 func TestSpecDispatchDoesNotHoldForAPeerTheTickNeverSlings(t *testing.T) {
 	t.Parallel()
 	const claimFile = "src/lib/__tests__/wanderHops.test.ts"
@@ -580,7 +579,7 @@ func TestSpecDispatchHoldsWhenClaimsCannotBeRead(t *testing.T) {
 
 // TestSpecDispatchDoesNotHoldACandidateThatNamesNoTestFile: a candidate that
 // names no test file claims nothing, so a claim set that will not load must
-// not hold it (gt-n6jbw): only a candidate with a target to check waits on the
+// not hold it: only a candidate with a target to check waits on the
 // read.
 func TestSpecDispatchDoesNotHoldACandidateThatNamesNoTestFile(t *testing.T) {
 	t.Parallel()
@@ -603,7 +602,7 @@ func TestSpecDispatchDoesNotHoldACandidateThatNamesNoTestFile(t *testing.T) {
 
 // The tick builds a rig's target claims once: two candidates of one beads
 // directory share one read and one slice, and a candidate of another directory
-// reads its own (gt-w6oid6).
+// reads its own.
 func TestSpecClaimsMemoReadsOncePerDirectory(t *testing.T) {
 	t.Parallel()
 	dirs := map[string]string{"gt-a": "/town/gastown", "gt-b": "/town/gastown", "om-a": "/town/om"}
@@ -638,7 +637,7 @@ func TestSpecClaimsMemoReadsOncePerDirectory(t *testing.T) {
 }
 
 // A failed read holds that candidate only: it is returned, not remembered, so
-// the next candidate of the directory asks again (gt-w6oid6).
+// the next candidate of the directory asks again.
 func TestSpecClaimsMemoDoesNotRememberAnError(t *testing.T) {
 	t.Parallel()
 	failing := true
@@ -665,7 +664,7 @@ func TestSpecClaimsMemoDoesNotRememberAnError(t *testing.T) {
 // The memo changes nothing the claim rule decides: with the claims read through
 // it, the second bead of a target claim is still held by the first, which the
 // rule learns from the beads the tick slated, not from a fresher pool; and the
-// pool is read once for the three candidates (gt-w6oid6).
+// pool is read once for the three candidates.
 func TestSpecClaimsMemoStillHoldsTheSecondBeadOfATargetClaim(t *testing.T) {
 	t.Parallel()
 	const claimFile = "src/lib/__tests__/wanderHops.test.ts"
@@ -715,7 +714,7 @@ func TestSpecClaimsMemoStillHoldsTheSecondBeadOfATargetClaim(t *testing.T) {
 
 // The memo is keyed on the directory the town's routes give a bead: two beads
 // of one rig share a read and a bead of another rig reads its own, over the
-// production resolver (gt-w6oid6).
+// production resolver.
 func TestSpecClaimsMemoKeysOnTheRoutedBeadsDirectory(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

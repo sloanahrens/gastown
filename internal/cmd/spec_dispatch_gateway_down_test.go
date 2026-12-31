@@ -13,7 +13,7 @@ import (
 // gateway did not answer failed on the town's gateway, not on the bead. The
 // dispatcher defers it to the next tick and adds neither the failed label nor
 // a note, so a silent gateway does not hold a bead out of the queue until a
-// person clears it (gt-209vxx). The gateway's text must open the message or a
+// person clears it. The gateway's text must open the message or a
 // wrap segment: a bead note that only quotes the phrase still labels the bead.
 func TestSpecDispatchGatewayDownIsADeferral(t *testing.T) {
 	t.Parallel()

@@ -13,7 +13,7 @@ import (
 // TestSpecDispatchHeldBeadIsADeferral: a hook write another actor's hold
 // refuses is a deferral, not a defect of the bead. The holder owns the work, so
 // the dispatcher adds neither the failed label nor a note and the next tick
-// slings it again once the holder lets go (gt-0ndhcw). The bond-lock and
+// slings it again once the holder lets go. The bond-lock and
 // store-unavailable deferrals beside it stay pinned by
 // TestSpecDispatchOrdinaryFailureStillLabels and
 // TestSpecDispatchStoreUnavailableIsADeferral.
@@ -40,7 +40,7 @@ func TestSpecDispatchHeldBeadIsADeferral(t *testing.T) {
 
 // TestSpecDispatchSlingHeldIsADeferral: losing the per-bead sling lock to another
 // sling of the bead defers the bead unlabeled; the next tick slings it again once
-// the holder's sling ends (gt-n8osqa). The real-lock row pins the lock's refusal.
+// the holder's sling ends. The real-lock row pins the lock's refusal.
 func TestSpecDispatchSlingHeldIsADeferral(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -91,7 +91,7 @@ func TestSpecDispatchSlingHeldIsADeferral(t *testing.T) {
 }
 
 // TestSpecDispatchSlingHeldOtherFailureStillLabels: any other sling lock failure,
-// even one reading like the held text, still labels the bead (gt-n8osqa).
+// even one reading like the held text, still labels the bead.
 func TestSpecDispatchSlingHeldOtherFailureStillLabels(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

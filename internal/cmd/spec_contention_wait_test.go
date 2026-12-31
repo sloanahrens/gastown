@@ -10,7 +10,7 @@ import (
 )
 
 // A bead whose lost bond scheduled a retry still ahead is skipped with the
-// backoff line and takes no seat: the sling waits for the retry time (gt-6kg6xb).
+// backoff line and takes no seat: the sling waits for the retry time.
 func TestSpecContentionWaitARetryAheadIsSkippedWithNoSling(t *testing.T) {
 	t.Parallel()
 	retryAt := specTestNow.Add(30 * time.Second)
@@ -66,7 +66,7 @@ func TestSpecContentionWaitABeadWithNoScheduleIsSlung(t *testing.T) {
 }
 
 // A schedule that cannot be read has no retry time, so it holds nothing: the
-// bead is slung, and the later beads bound the schedule (gt-6kg6xb).
+// bead is slung, and the later beads bound the schedule.
 func TestSpecContentionWaitAnUnreadableScheduleDoesNotHold(t *testing.T) {
 	t.Parallel()
 	spec := cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z")
@@ -81,7 +81,7 @@ func TestSpecContentionWaitAnUnreadableScheduleDoesNotHold(t *testing.T) {
 
 // A retry_at that does not parse spends the schedule even beside a valid first
 // and attempts count, and a spent record holds nothing: the bead is slung with
-// no skip (gt-ugooyv).
+// no skip.
 func TestSpecContentionWaitBadRetryAt(t *testing.T) {
 	t.Parallel()
 	spec := cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z")
@@ -139,7 +139,7 @@ func TestSpecContentionWaitAWaitingBeadTakesNoSeat(t *testing.T) {
 	}
 }
 
-// A dry run predicts the live tick's hold (gt-qjlu07): a bead whose contention
+// A dry run predicts the live tick's hold: a bead whose contention
 // retry is still ahead is reported as held with its backoff time, not as
 // would-sling.
 func TestSpecContentionWaitDryRun(t *testing.T) {
@@ -162,7 +162,7 @@ func TestSpecContentionWaitDryRun(t *testing.T) {
 }
 
 // A dry run's re-read can fail; it then reports the bead as held, as the live
-// tick's failed re-read does, rather than as would-sling (gt-qjlu07).
+// tick's failed re-read does, rather than as would-sling.
 func TestSpecContentionWaitDryRunRereadFailureHolds(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown(cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z"))

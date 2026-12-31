@@ -16,7 +16,7 @@ import (
 
 // A bead whose contention outlasts the schedule is held for a person under its
 // own reason beside the failed label, and the dispatcher's retry after the
-// pause is dated on it (gt-nnq9a2).
+// pause is dated on it.
 func TestSpecContentionLabelALossPastTheWindowIsLabeled(t *testing.T) {
 	t.Parallel()
 	spec := cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z")
@@ -64,7 +64,7 @@ func TestSpecContentionLabelALossPastTheWindowIsLabeled(t *testing.T) {
 }
 
 // A loss inside the window is the deferral it always was: the next attempt is
-// scheduled, and no label holds the bead out of the queue (gt-kmkpao).
+// scheduled, and no label holds the bead out of the queue.
 func TestSpecContentionLabelALossInsideTheWindowIsNotLabeled(t *testing.T) {
 	t.Parallel()
 	spec := cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z")
@@ -91,7 +91,7 @@ func TestSpecContentionLabelALossInsideTheWindowIsNotLabeled(t *testing.T) {
 }
 
 // A failure of another kind ends a contended run: the contention label and the
-// schedule go, and the failed label is what a person clears (gt-nnq9a2).
+// schedule go, and the failed label is what a person clears.
 func TestSpecContentionLabelALaterFailureDropsTheContentionState(t *testing.T) {
 	t.Parallel()
 	spec := cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z")
@@ -126,7 +126,6 @@ func TestSpecContentionLabelALaterFailureDropsTheContentionState(t *testing.T) {
 
 // A drop that cannot be written is reported, and the contention label and its
 // schedule stay: the bead waits for a person, and the tick's log says why
-// (gt-nnq9a2).
 func TestSpecContentionLabelAFailedDropIsReported(t *testing.T) {
 	t.Parallel()
 	spec := cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z")
@@ -205,7 +204,7 @@ func (s contentionDropStore) Update(id string, opts beads.UpdateOptions) error {
 
 // The production drop removes the contention label and the three schedule keys
 // and nothing else: the failed and timeout labels, the kill count and any
-// other metadata stay for the reason a person reads (gt-nnq9a2).
+// other metadata stay for the reason a person reads.
 func TestSpecContentionLabelDropFromKeepsTheOtherState(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()
